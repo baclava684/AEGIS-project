@@ -1,0 +1,144 @@
+import { resolveForecast } from '../engine/learning.js';
+import { proposeStrategy } from '../engine/strategies.js';
+
+export const MCP_TOOL_DEFINITIONS = [
+  {
+    name: 'get_company_context',
+    requiredScope: 'read:vault',
+    description: 'Lit le vault Obsidian pour une entreprise (5 dernières analyses, recos ouvertes, prévisions, leçons, actualités 30j, stratégies exposées).',
+    inputSchema: {
+      type: 'object',
+      required: ['ticker'],
+      properties: { ticker: { type: 'string' } },
+    },
+  },
+  {
+    name: 'run_forecast',
+    requiredScope: 'write:analyses',
+    description: 'Exécute le pipeline complet en 5 étages (lecture vault préalable obligatoire + 7 couches + prévision P10–P90 + recommandation validée + persistance DB & vault).',
+    inputSchema: {
+      type: 'object',
+      required: ['ticker'],
+      properties: {
+        ticker: { type: 'string' },
+        horizon: { type: 'string', enum: ['1M', '3M', '6M', '1A'] },
+      },
+    },
+  },
+  {
+    name: 'write_vault_note',
+    requiredScope: 'write:vault',
+    description: 'Écrit ou met à jour de façon idempotente une note dans le vault Obsidian en préservant octet pour octet le bloc HUMAN.',
+    inputSchema: {
+      type: 'object',
+      required: ['id', 'type', 'filename', 'autoBody'],
+      properties: {
+        id: { type: 'string' },
+        type: { type: 'string' },
+        ticker: { type: 'string' },
+        filename: { type: 'string' },
+        autoBody: { type: 'string' },
+        links: { type: 'array', items: { type: 'string' } },
+        tags: { type: 'array', items: { type: 'string' } },
+      },
+    },
+  },
+  {
+    name: 'list_open_forecasts',
+    requiredScope: 'read:data',
+    description: 'Liste les prévisions ouvertes (optionnellement filtrées par ticker).',
+    inputSchema: {
+      type: 'object',
+      properties: { ticker: { type: 'string' } },
+    },
+  },
+  {
+    name: 'propose_strategy',
+    requiredScope: 'write:analyses',
+    description: 'Génère une proposition de stratégie contrainte (risque, drawdown, secteurs, exclusions, horizon, dividendes) et la persiste en DB + vault.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        risk_level: { type: 'string', enum: ['faible', 'moderee', 'elevee'] },
+        max_drawdown_pct: { type: 'number' },
+        sectors: { type: 'array', items: { type: 'string' } },
+        exclusions: { type: 'array', items: { type: 'string' } },
+        horizon: { type: 'string', enum: ['6M', '1A', '3A', '5A'] },
+        yield_ratio: { type: 'number' },
+        reinvest_dividends: { type: 'boolean' },
+      },
+    },
+  },
+  {
+    name: 'resolve_forecast',
+    requiredScope: 'write:analyses',
+    description: 'Résout une prévision à échéance contre le cours réel observé, calcule error_pct et Brier, et crée une leçon si nécessaire.',
+    inputSchema: {
+      type: 'object',
+      required: ['forecast_id', 'outcome_price'],
+      properties: {
+        forecast_id: { type: 'string' },
+        outcome_price: { type: 'number' },
+      },
+    },
+  },
+];
+
+export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
+  const def = MCP_TOOL_DEFINITIONS.find((t) => t.name === toolName);
+  if (!def) {
+    const err = new Error(`Outil MCP inconnu : ${toolName}`);
+    err.statusCode = 404;
+    throw err;
+  }
+  if (!ctx.security.hasScope(principal, def.requiredScope)) {
+    const err = new Error(`Scope insuffisant : ${def.requiredScope} requis.`);
+    err.statusCode = 403;
+    throw err;
+  }
+
+  let result;
+  switch (toolName) {
+    case 'get_company_context':
+      result = ctx.vault.getCompanyContext(args.ticker);
+      break;
+    case 'run_forecast':
+      result = await ctx.pipeline.runForCompany(args.ticker, { horizon: args.horizon || '3M' });
+      break;
+    case 'write_vault_note':
+      result = ctx.vault.upsertNote({
+        id: args.id,
+        type: args.type,
+        ticker: args.ticker || null,
+        filename: args.filename,
+        autoBody: args.autoBody,
+        links: args.links || [],
+        tags: args.tags || [],
+        source: { name: `mcp:${principal.actor}`, url: null, retrieved_at: new Date().toISOString() },
+      });
+      break;
+    case 'list_open_forecasts':
+      result = args.ticker
+        ? ctx.db.prepare("SELECT * FROM forecasts WHERE status = 'open' AND ticker = ? ORDER BY issued_at DESC").all(args.ticker)
+        : ctx.db.prepare("SELECT * FROM forecasts WHERE status = 'open' ORDER BY issued_at DESC").all();
+      break;
+    case 'propose_strategy':
+      result = proposeStrategy(ctx.db, ctx.vault, args);
+      break;
+    case 'resolve_forecast':
+      result = resolveForecast(ctx.db, ctx.vault, args.forecast_id, Number(args.outcome_price));
+      break;
+    default:
+      throw new Error(`Outil non implémenté : ${toolName}`);
+  }
+
+  ctx.security.audit({
+    actor: principal.actor,
+    action: `mcp:${toolName}`,
+    resource: args.ticker || args.id || args.forecast_id || 'global',
+    details: { args_keys: Object.keys(args || {}) },
+  });
+
+  return result;
+}

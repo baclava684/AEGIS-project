@@ -1,0 +1,25 @@
+{
+  "name": "meridien",
+  "version": "1.0.0",
+  "description": "Méridien — Plateforme autonome d'analyse boursière, prévision calibrée et mémoire centrale Obsidian",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "migrate": "node scripts/migrate.js",
+    "seed": "node scripts/seed.js",
+    "vault:sync": "node scripts/vault-sync.js",
+    "mcp": "node src/mcp/server.js",
+    "test": "node --test tests/*.test.js",
+    "lint": "node scripts/lint.js",
+    "typecheck": "node scripts/check-contracts.js",
+    "build": "node scripts/build.js",
+    "smoke": "node scripts/smoke-e2e.js",
+    "verify:all": "npm run lint && npm run typecheck && npm run test && npm run build && npm run smoke"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}
