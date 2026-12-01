@@ -1,0 +1,17 @@
+# Environnement & secrets
+.env
+.env.local
+
+# Base de données runtime, vault local & backups
+data/*.db
+data/*.db-shm
+data/*.db-wal
+Méridien-Vault/
+.vault-backups/
+*.log
+
+# Build & caches
+dist/
+node_modules/
+.cache/
+coverage/

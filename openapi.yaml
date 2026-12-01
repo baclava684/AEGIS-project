@@ -1,0 +1,242 @@
+openapi: 3.1.0
+info:
+  title: Méridien API
+  version: 1.0.0
+  description: API REST et point d'entrée MCP de la plateforme autonome d'analyse boursière Méridien.
+servers:
+  - url: /
+    description: Instance locale ou proxifiée (URLs relatives)
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: http
+      scheme: bearer
+      description: Clé API scoppée (`read:data`, `read:vault`, `write:vault`, `write:analyses`, `admin:jobs`)
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    HealthResponse:
+      type: object
+      required: [status, version, db, vault, sources, jobs]
+      properties:
+        status: { type: string, enum: [ok, degraded, down] }
+        version: { type: string }
+        timestamp: { type: string, format: date-time }
+        db: { type: string, enum: [ok, down] }
+        vault:
+          type: object
+          properties:
+            mode: { type: string }
+            synced_at: { type: [string, "null"] }
+            pending_writes: { type: integer }
+            integrity: { type: string }
+        sources: { type: object }
+        jobs: { type: object }
+    Forecast:
+      type: object
+      required: [id, ticker, issued_at, horizon, target_date, reference_price, p10, p50, p90, confidence, status]
+      properties:
+        id: { type: string, example: fc_2026-12-01_AIR_PA }
+        ticker: { type: string, example: AIR.PA }
+        issued_at: { type: string, format: date-time }
+        horizon: { type: string, enum: [1M, 3M, 6M, 1A] }
+        target_date: { type: string, format: date }
+        reference_price: { type: number, example: 172.4 }
+        p10: { type: number, example: 148.0 }
+        p50: { type: number, example: 181.5 }
+        p90: { type: number, example: 205.0 }
+        expected_return_pct: { type: number, example: 5.28 }
+        confidence: { type: number, example: 0.62 }
+        status: { type: string, enum: [open, resolved, invalidated] }
+        outcome_price: { type: [number, "null"] }
+        error_pct: { type: [number, "null"] }
+        brier: { type: [number, "null"] }
+paths:
+  /health:
+    get:
+      summary: État de santé réel (DB, Vault, Sources, Jobs)
+      responses:
+        "200":
+          description: Système opérationnel ou dégradé
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthResponse" }
+        "503":
+          description: Système en panne critique
+  /api/v1/overview:
+    get:
+      summary: Vue synthétique (sociétés, scorecard de calibration, prochains dividendes)
+      responses:
+        "200": { description: Synthèse retournée }
+  /api/v1/companies:
+    get:
+      summary: Liste des entreprises suivies
+      responses:
+        "200": { description: Liste des sociétés }
+  /api/v1/companies/{ticker}:
+    get:
+      summary: Fiche complète d'une société (cours, dividendes 3 dates, résultats, prévisions, leçons, contexte vault)
+      parameters:
+        - name: ticker
+          in: path
+          required: true
+          schema: { type: string, example: AIR.PA }
+      responses:
+        "200": { description: Fiche entreprise complète }
+        "404": { description: Société introuvable }
+  /api/v1/companies/{ticker}/analyze:
+    post:
+      summary: Exécuter le pipeline 5 étages (lecture vault préalable obligatoire -> 7 couches -> forecast -> reco -> persist)
+      parameters:
+        - name: ticker
+          in: path
+          required: true
+          schema: { type: string, example: AIR.PA }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                horizon: { type: string, enum: [1M, 3M, 6M, 1A], default: 3M }
+      responses:
+        "201": { description: Prévision et recommandation persistées en DB et vault }
+  /api/v1/forecasts:
+    get:
+      summary: Liste des prévisions et scorecard de calibration
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [open, resolved] }
+      responses:
+        "200": { description: Prévisions + scorecard }
+  /api/v1/forecasts/{id}/resolve:
+    post:
+      summary: Résoudre une prévision contre le cours réel et générer une leçon si nécessaire
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome_price]
+              properties:
+                outcome_price: { type: number, example: 184.2 }
+      responses:
+        "200": { description: Prévision résolue }
+  /api/v1/recommendations:
+    get:
+      summary: Liste des recommandations datées et étiquetées
+      responses:
+        "200": { description: Liste des recommandations }
+  /api/v1/strategies:
+    get:
+      summary: Liste des stratégies utilisateur et générées avec métriques de performance
+      responses:
+        "200": { description: Stratégies et runs }
+  /api/v1/strategies/propose:
+    post:
+      summary: Générer et enregistrer une nouvelle stratégie contrainte (DB + Vault)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                risk_level: { type: string, enum: [faible, moderee, elevee] }
+                max_drawdown_pct: { type: number }
+                sectors: { type: array, items: { type: string } }
+                exclusions: { type: array, items: { type: string } }
+                horizon: { type: string, enum: [6M, 1A, 3A, 5A] }
+                yield_ratio: { type: number }
+      responses:
+        "201": { description: Stratégie proposée créée }
+  /api/v1/calendar:
+    get:
+      summary: Calendrier boursier enrichi (dividendes 3 dates + résultats + macro)
+      responses:
+        "200": { description: Événements du calendrier }
+  /api/v1/discord:
+    get:
+      summary: Observatoire Discord (sources, contributeurs scorés bayésiens, prévisions)
+      responses:
+        "200": { description: Données Discord }
+  /api/v1/discord/ingest:
+    post:
+      summary: Extraire et normaliser une prévision depuis un message Discord autorisé
+      responses:
+        "201": { description: Prévision Discord enregistrée }
+        "422": { description: Rejetée (prix de référence ou ticker absent) }
+  /api/v1/reports:
+    get:
+      summary: Archive des rapports hebdomadaires
+      responses:
+        "200": { description: Liste des rapports }
+  /api/v1/reports/{week_iso}/markdown:
+    get:
+      summary: Télécharger le rapport hebdomadaire au format Markdown Obsidian
+      parameters:
+        - name: week_iso
+          in: path
+          required: true
+          schema: { type: string, example: 2026-W49 }
+      responses:
+        "200": { description: Fichier .md }
+  /api/v1/reports/generate:
+    post:
+      summary: Générer et valider le rapport hebdomadaire (anti-banalité ≥ 1200 mots)
+      responses:
+        "201": { description: Rapport généré et validé }
+        "422": { description: Rejeté par le validateur }
+  /api/v1/access-requests:
+    post:
+      summary: Demande d'accès sur invitation (honeypot + rate-limit 5 / 10 min / IP)
+      responses:
+        "201": { description: Demande enregistrée avec référence ACC-2026-XXXX }
+        "429": { description: Trop de tentatives }
+  /api/v1/mcp/tools:
+    get:
+      summary: Liste des outils MCP exposés et leurs schémas
+      responses:
+        "200": { description: Définitions MCP }
+  /api/v1/mcp/call:
+    post:
+      summary: Invoquer un outil MCP (authentification Bearer scoppée + audit obligatoire)
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tool]
+              properties:
+                tool: { type: string, example: get_company_context }
+                arguments: { type: object }
+      responses:
+        "200": { description: Résultat de l'outil }
+        "401": { description: Clé API invalide }
+        "403": { description: Scope insuffisant }
+  /api/v1/jobs/{name}/run:
+    post:
+      summary: Déclencher manuellement un job planifié (scope admin:jobs)
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string, example: vault_sync }
+      responses:
+        "200": { description: Résultat d'exécution du job }
+        "403": { description: Scope admin:jobs requis }
