@@ -183,6 +183,28 @@ export class JobScheduler {
     return { recovered_count: interrupted.length, replayed_vault_writes: replay.replayed, rerun_results: results };
   }
 
+  /** Annule (logiquement) un handler dépassant `timeoutMs` : la tentative est comptée en échec et le verrou libéré. */
+  async #withTimeout(promise, ms, jobName) {
+    let timer = null;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`Timeout job ${jobName} après ${ms} ms`)), ms);
+    });
+    try {
+      return await Promise.race([promise, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Garde un historique borné par job (les jobs à 60 s produisent ~1 400 lignes/jour sinon). */
+  #pruneJobRuns(jobName, keep = 200) {
+    this.db.prepare(`
+      DELETE FROM job_runs WHERE job = ? AND id NOT IN (
+        SELECT id FROM job_runs WHERE job = ? ORDER BY started_at DESC LIMIT ?
+      )
+    `).run(jobName, jobName, keep);
+  }
+
   async runJob(jobName, { customHandler = null } = {}) {
     const spec = JOB_SPECS.find((j) => j.name === jobName);
     const handler = customHandler || this.handlers[jobName];
@@ -205,7 +227,7 @@ export class JobScheduler {
     try {
       for (let attempt = 1; attempt <= spec.retries; attempt++) {
         try {
-          const res = await handler();
+          const res = await this.#withTimeout(Promise.resolve().then(() => handler()), spec.timeoutMs, jobName);
           const status = res?.degraded ? 'degraded' : 'ok';
           const endedAt = new Date().toISOString();
           this.db.prepare(`
@@ -234,23 +256,25 @@ export class JobScheduler {
       return { id: runId, job: jobName, status: 'failed', error: lastErr?.message, correlation_id: cid };
     } finally {
       this.releaseLock(jobName);
+      this.#pruneJobRuns(jobName);
     }
   }
 
+  /**
+   * Planifie TOUS les jobs déclarés dans `JOB_SPECS` (13) — pas seulement les 4 plus fréquents.
+   * Sans cela, la boucle d'apprentissage (resolve_forecasts → score_and_learn → weekly_report),
+   * les backups vault et le contrôle d'intégrité ne tournaient jamais automatiquement.
+   * Intervalles = `intervalMs` de la spec (la cadence fine type « dimanche 18:00 » reste indicative).
+   */
   start() {
     if (this.running) return;
     this.running = true;
-    // Planifier les jobs fréquents avec unref() pour ne pas bloquer la sortie propre des tests
-    const scheduled = [
-      { name: 'healthcheck', ms: 60_000 },
-      { name: 'vault_sync', ms: 5 * 60_000 },
-      { name: 'ingest_news', ms: 15 * 60_000 },
-      { name: 'ingest_quotes', ms: 60_000 },
-    ];
-    for (const s of scheduled) {
+    for (const spec of JOB_SPECS) {
+      if (!this.handlers[spec.name]) continue;
       const t = setInterval(() => {
-        this.runJob(s.name).catch(() => {});
-      }, s.ms);
+        this.runJob(spec.name).catch(() => {});
+      }, spec.intervalMs);
+      // unref() : ne bloque pas la sortie propre des tests / CLI
       if (typeof t.unref === 'function') t.unref();
       this.timers.push(t);
     }

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { assertOutcomePrice } from '../errors.js';
 
 const SHRINKAGE_ALPHA = 20;
 const MIN_RESOLVED_FOR_RELIABILITY = 20;
@@ -67,11 +68,26 @@ export function extractDiscordForecast(rawText, { author, sourceSlug, postedAt, 
 
 /**
  * Normalisation et ingestion : sans prix de référence, la prévision est jetée (§9.5).
+ * Les messages malformés (auteur/texte absent, source inconnue) sont refusés proprement
+ * (`accepted: false`) plutôt que de provoquer une violation de contrainte SQL (HTTP 500).
  */
 export function ingestDiscordMessage(db, message, { knownTickers = [] } = {}) {
-  const extracted = extractDiscordForecast(message.raw_text, {
-    author: message.author,
-    sourceSlug: message.source_slug,
+  const author = typeof message?.author === 'string' ? message.author.trim() : '';
+  const rawText = typeof message?.raw_text === 'string' ? message.raw_text : '';
+  if (!author || !rawText.trim()) {
+    return { accepted: false, reason: 'invalid_message_author_or_text_required', extracted: null };
+  }
+  const sourceSlug = typeof message.source_slug === 'string' && message.source_slug.trim() ? message.source_slug.trim() : null;
+  if (sourceSlug) {
+    const known = db.prepare('SELECT 1 AS ok FROM discord_sources WHERE slug = ?').get(sourceSlug);
+    if (!known) {
+      return { accepted: false, reason: 'unknown_source_slug', extracted: null };
+    }
+  }
+
+  const extracted = extractDiscordForecast(rawText, {
+    author,
+    sourceSlug,
     postedAt: message.posted_at,
     knownTickers,
   });
@@ -157,29 +173,38 @@ export function computeContributorScore({ nResolved, nCorrect, brier = null, bia
 }
 
 export function resolveDiscordForecast(db, forecastId, outcomePrice) {
+  const price = assertOutcomePrice(outcomePrice);
   const row = db.prepare('SELECT * FROM discord_forecasts WHERE id = ?').get(forecastId);
   if (!row) throw new Error(`Prévision Discord introuvable : ${forecastId}`);
+  // Idempotence : une prévision déjà résolue n'est jamais recomptée dans contributors.* (invariant §3.4)
+  if (row.status !== 'open') {
+    return { id: forecastId, status: row.status, already_resolved: true, requested_outcome_price: price, dirCorrect: null, brier: row.brier ?? null };
+  }
   if (row.reference_price === null) {
     db.prepare("UPDATE discord_forecasts SET status = 'non vérifiable', updated = ? WHERE id = ?").run(new Date().toISOString(), forecastId);
     return { status: 'non vérifiable' };
   }
 
-  const priceMove = outcomePrice - row.reference_price;
+  const priceMove = price - row.reference_price;
   const dirCorrect = (row.direction === 'bull' && priceMove > 0) || (row.direction === 'bear' && priceMove < 0);
   const targetHit = row.target_price !== null && (
-    (row.direction === 'bull' && outcomePrice >= row.target_price) ||
-    (row.direction === 'bear' && outcomePrice <= row.target_price)
+    (row.direction === 'bull' && price >= row.target_price) ||
+    (row.direction === 'bear' && price <= row.target_price)
   );
   const status = targetHit ? 'réalisée' : dirCorrect ? 'partiellement' : 'non réalisée';
   const y = dirCorrect ? 1 : 0;
   const brier = Number(Math.pow(row.extraction_confidence - y, 2).toFixed(4));
   const now = new Date().toISOString();
 
-  db.prepare(`
+  // Garde `AND status = 'open'` : deux résolutions concurrentes ne peuvent pas doubler le comptage
+  const upd = db.prepare(`
     UPDATE discord_forecasts
     SET status = ?, resolved_price = ?, outcome = ?, brier = ?, updated = ?
-    WHERE id = ?
-  `).run(status, outcomePrice, `Clôture ${outcomePrice} vs réf ${row.reference_price}`, brier, now, forecastId);
+    WHERE id = ? AND status = 'open'
+  `).run(status, price, `Clôture ${price} vs réf ${row.reference_price}`, brier, now, forecastId);
+  if (upd.changes === 0) {
+    return { id: forecastId, status: row.status, already_resolved: true, requested_outcome_price: price, dirCorrect: null, brier: null };
+  }
 
   // Recalculer le contributeur
   const contrib = db.prepare('SELECT * FROM contributors WHERE handle = ?').get(row.author);
@@ -202,5 +227,5 @@ export function resolveDiscordForecast(db, forecastId, outcomePrice) {
     );
   }
 
-  return { id: forecastId, status, dirCorrect, brier };
+  return { id: forecastId, status, dirCorrect, brier, already_resolved: false };
 }

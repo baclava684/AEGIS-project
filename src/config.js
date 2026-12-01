@@ -1,8 +1,28 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(__dirname, '..');
+
+/**
+ * Charge le fichier `.env` à la racine du dépôt (README, étape 1) dans `process.env`.
+ * - N'écrase jamais une variable déjà définie dans l'environnement (sémantique `--env-file`).
+ * - Silencieux si le fichier est absent ou illisible : la config retombe sur les défauts.
+ * - Exposé pour être testable ; appelé une fois au chargement du module.
+ */
+export function loadDotEnv(envPath = path.join(ROOT_DIR, '.env')) {
+  if (typeof process.loadEnvFile !== 'function') return false;
+  try {
+    if (!fs.existsSync(envPath)) return false;
+    process.loadEnvFile(envPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+loadDotEnv();
 
 function boolEnv(name, fallback) {
   const val = process.env[name];
@@ -22,6 +42,9 @@ export function loadConfig(overrides = {}) {
 
     host: process.env.HOST || '0.0.0.0',
     port: Number(process.env.PORT || 3000),
+
+    // Ne faire confiance à X-Forwarded-For QUE derrière un reverse proxy déclaré (sinon usurpation IP → contournement du rate-limit)
+    trustProxy: boolEnv('TRUST_PROXY', false),
 
     dbPath: path.resolve(ROOT_DIR, process.env.DB_PATH || './data/meridien.db'),
     vaultPath: path.resolve(ROOT_DIR, process.env.OBSIDIAN_VAULT_PATH || './Méridien-Vault'),

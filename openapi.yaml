@@ -129,9 +129,11 @@ paths:
               type: object
               required: [outcome_price]
               properties:
-                outcome_price: { type: number, example: 184.2 }
+                outcome_price: { type: number, example: 184.2, description: "Nombre fini et positif" }
       responses:
-        "200": { description: Prévision résolue }
+        "200": { description: "Prévision résolue (ou already_resolved: true si déjà résolue — aucun recomptage)" }
+        "400": { description: outcome_price invalide (non numérique, NaN, nul ou négatif) }
+        "404": { description: Prévision introuvable }
   /api/v1/recommendations:
     get:
       summary: Liste des recommandations datées et étiquetées
@@ -173,9 +175,42 @@ paths:
   /api/v1/discord/ingest:
     post:
       summary: Extraire et normaliser une prévision depuis un message Discord autorisé
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [raw_text, author]
+              properties:
+                raw_text: { type: string }
+                author: { type: string }
+                source_slug: { type: string, description: "Doit exister dans discord_sources" }
+                server: { type: string }
+                posted_at: { type: string, format: date-time }
       responses:
         "201": { description: Prévision Discord enregistrée }
-        "422": { description: Rejetée (prix de référence ou ticker absent) }
+        "422": { description: "Rejetée (prix de référence ou ticker absent, auteur/texte manquant, source inconnue)" }
+  /api/v1/discord/forecasts/{id}/resolve:
+    post:
+      summary: Résoudre un signal Discord contre le cours réel (idempotent — un signal déjà résolu n'est pas recompté)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome_price]
+              properties:
+                outcome_price: { type: number, example: 190.0 }
+      responses:
+        "200": { description: Signal résolu, ou already_resolved: true }
+        "400": { description: outcome_price invalide }
   /api/v1/reports:
     get:
       summary: Archive des rapports hebdomadaires
@@ -238,5 +273,6 @@ paths:
           required: true
           schema: { type: string, example: vault_sync }
       responses:
-        "200": { description: Résultat d'exécution du job }
+        "200": { description: "Résultat d'exécution du job (status ok ou degraded)" }
+        "500": { description: "Retries épuisés ou timeoutMs dépassé (status failed)" }
         "403": { description: Scope admin:jobs requis }

@@ -31,6 +31,26 @@ export class AnalysisPipeline {
   }
 
   /**
+   * Identifiant idempotent par jour : `<prefix>_<date>_<ticker>`. Si la clé existe déjà mais que
+   * la ligne est fermée (prévision `resolved`, recommandation `tenue`/`invalidée`), on frappe un
+   * identifiant horodaté plutôt que d'écraser une prévision résolue — sinon `error_pct` (calculé
+   * sur l'ancien P50) et le nouveau P50 divergent silencieusement dans la scorecard.
+   */
+  #mintDailyId(prefix, table, ticker, nowIso, openStatus) {
+    const datePart = nowIso.slice(0, 10);
+    const base = `${prefix}_${datePart}_${ticker.replace('.', '_')}`;
+    const timePart = nowIso.slice(11, 19).replace(/:/g, '');
+    const probe = this.db.prepare(`SELECT status FROM ${table} WHERE id = ?`);
+    let id = base;
+    for (let n = 1; n <= 100; n++) {
+      const row = probe.get(id);
+      if (!row || row.status === openStatus) return { id, suffix: n === 1 ? null : id.slice(base.length + 1) };
+      id = `${base}_${n === 1 ? timePart : `${timePart}-${n}`}`;
+    }
+    throw new Error(`Impossible de générer un identifiant unique pour ${base}`);
+  }
+
+  /**
    * Exécute le pipeline complet en 5 étages idempotents pour un ticker.
    * GARDE-FOU LOGICIEL (§10.5) : l'étape 2 (lecture vault) est obligatoire ;
    * si le vault est absent/inaccessible, le pipeline refuse de lancer une analyse aveugle.
@@ -316,7 +336,9 @@ export class AnalysisPipeline {
     const p90 = Number((p50 * (1 + 1.28 * periodVol)).toFixed(2));
     const confidence = Number(clamp(0.50 + Math.abs(compositeScore) * 0.35 - lessonPenalty - (degraded ? 0.08 : 0), 0.35, 0.85).toFixed(2));
 
-    const forecastId = `fc_${nowIso.slice(0, 10)}_${ticker.replace('.', '_')}`;
+    const fcMint = this.#mintDailyId('fc', 'forecasts', ticker, nowIso, 'open');
+    const forecastId = fcMint.id;
+    const fcNoteName = `FC--${nowIso.slice(0, 10)}--${ticker}${fcMint.suffix ? `--${fcMint.suffix}` : ''}`;
     const forecast = {
       id: forecastId,
       ticker,
@@ -387,7 +409,9 @@ export class AnalysisPipeline {
     const guardrail = applyDiscordGuardrail(rawAction, drivers);
     const finalAction = guardrail.action;
 
-    const recoId = `reco_${nowIso.slice(0, 10)}_${ticker.replace('.', '_')}`;
+    const recoMint = this.#mintDailyId('reco', 'recommendations', ticker, nowIso, 'en_cours');
+    const recoId = recoMint.id;
+    const recoNoteName = `RECO--${nowIso.slice(0, 10)}--${ticker}${recoMint.suffix ? `--${recoMint.suffix}` : ''}`;
     const recommendation = {
       id: recoId,
       ticker,
@@ -436,9 +460,11 @@ export class AnalysisPipeline {
       (id, ticker, issued_at, horizon, target_date, reference_price, p10, p50, p90, expected_return_pct, confidence, scenarios_json, drivers_json, invalidation_json, epistemic_json, sources_json, regime, degraded, missing_layers_json, status, correlation_id, source, schema_version, created, updated)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, 'méridien-engine', 1, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
+        issued_at=excluded.issued_at, horizon=excluded.horizon, target_date=excluded.target_date, reference_price=excluded.reference_price,
         p10=excluded.p10, p50=excluded.p50, p90=excluded.p90, expected_return_pct=excluded.expected_return_pct,
-        confidence=excluded.confidence, drivers_json=excluded.drivers_json, degraded=excluded.degraded,
-        missing_layers_json=excluded.missing_layers_json, updated=excluded.updated
+        confidence=excluded.confidence, scenarios_json=excluded.scenarios_json, drivers_json=excluded.drivers_json,
+        invalidation_json=excluded.invalidation_json, epistemic_json=excluded.epistemic_json, sources_json=excluded.sources_json,
+        degraded=excluded.degraded, missing_layers_json=excluded.missing_layers_json, correlation_id=excluded.correlation_id, updated=excluded.updated
     `).run(
       forecast.id, forecast.ticker, forecast.issued_at, forecast.horizon, forecast.target_date,
       forecast.reference_price, forecast.p10, forecast.p50, forecast.p90, forecast.expected_return_pct,
@@ -470,7 +496,7 @@ export class AnalysisPipeline {
       id: forecast.id,
       type: 'forecast',
       ticker,
-      filename: `FC--${nowIso.slice(0, 10)}--${ticker}.md`,
+      filename: `${fcNoteName}.md`,
       status: 'open',
       confidence: forecast.confidence,
       links: [ticker, recommendation.id],
@@ -492,7 +518,7 @@ ${drivers.map((d) => `- **${d.layer}** (poids ${d.weight}, dir ${d.direction}) :
       id: recommendation.id,
       type: 'recommendation',
       ticker,
-      filename: `RECO--${nowIso.slice(0, 10)}--${ticker}.md`,
+      filename: `${recoNoteName}.md`,
       status: 'en_cours',
       confidence: recommendation.conviction,
       links: [ticker, forecast.id],
@@ -509,7 +535,7 @@ ${recommendation.arguments.map((a) => `- **[${a.tag}]** ${a.text} _(${a.source},
 ## Garde-fous
 - Invalidation : ${recommendation.invalidation_level}
 - Date de revue obligatoire : ${recommendation.review_date}
-- Prévision liée : [[FC--${nowIso.slice(0, 10)}--${ticker}]]`,
+- Prévision liée : [[${fcNoteName}]]`,
     });
 
     artifacts.stages.persist = { at: new Date().toISOString(), vault_forecast: vaultFc, vault_reco: vaultReco };

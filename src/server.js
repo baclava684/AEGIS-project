@@ -45,10 +45,34 @@ async function readJsonBody(req, maxBytes = 256 * 1024) {
   });
 }
 
-function getClientIp(req) {
-  const fwd = req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.trim()) return fwd.split(',')[0].trim();
+/**
+ * IP cliente. `X-Forwarded-For` n'est honoré QUE si `TRUST_PROXY=true` (reverse proxy déclaré) :
+ * sinon n'importe quel client forge l'en-tête et contourne le rate-limit par IP.
+ */
+function getClientIp(req, trustProxy = false) {
+  if (trustProxy) {
+    const fwd = req.headers['x-forwarded-for'];
+    if (typeof fwd === 'string' && fwd.trim()) return fwd.split(',')[0].trim();
+  }
   return req.socket?.remoteAddress || 'unknown';
+}
+
+/** Référence de demande d'accès lisible (ACC-AAAA-NNNN) avec rejet en cas de collision UNIQUE. */
+function insertAccessRequest(ctx, body) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const ref = `ACC-${new Date().getFullYear()}-${crypto.randomInt(100000, 999999)}`;
+    const now = new Date().toISOString();
+    try {
+      ctx.db.prepare(`
+        INSERT INTO access_requests (id, reference, prenom, nom, email, telephone, profil, objectif, rgpd_consent, created)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+      `).run(`acc_${crypto.randomBytes(6).toString('hex')}`, ref, String(body.prenom).slice(0, 120), String(body.nom).slice(0, 120), String(body.email).slice(0, 254), body.telephone ? String(body.telephone).slice(0, 40) : null, String(body.profil).slice(0, 80), String(body.objectif).slice(0, 240), now);
+      return ref;
+    } catch (err) {
+      if (!/UNIQUE/.test(String(err.message))) throw err;
+    }
+  }
+  throw new Error('Impossible de générer une référence unique, réessayez.');
 }
 
 function extractApiKey(req) {
@@ -267,7 +291,7 @@ export function createHttpServer(ctx) {
 
         // Access requests (§8.1 — honeypot + rate-limit 5 / 10 min / IP)
         if (method === 'POST' && pathname === '/api/v1/access-requests') {
-          const ip = getClientIp(req);
+          const ip = getClientIp(req, ctx.config.trustProxy);
           const rl = ctx.security.checkRateLimit(`access:${ip}`, { maxRequests: 5, windowMs: 10 * 60 * 1000 });
           if (!rl.allowed) {
             return sendJson(res, 429, { error: 'Trop de tentatives. Réessayez plus tard.' }, { 'Retry-After': String(rl.retryAfterSec) });
@@ -279,12 +303,8 @@ export function createHttpServer(ctx) {
           if (!body.prenom || !body.nom || !body.email || !body.profil || !body.objectif || !body.rgpd) {
             return sendJson(res, 400, { error: 'Champs obligatoires manquants ou consentement RGPD non coché.' });
           }
-          const ref = `ACC-2026-${crypto.randomInt(1000, 9999)}`;
-          const now = new Date().toISOString();
-          ctx.db.prepare(`
-            INSERT INTO access_requests (id, reference, prenom, nom, email, telephone, profil, objectif, rgpd_consent, created)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
-          `).run(`acc_${crypto.randomBytes(6).toString('hex')}`, ref, body.prenom, body.nom, body.email, body.telephone || null, body.profil, String(body.objectif).slice(0, 240), now);
+          const ref = insertAccessRequest(ctx, body);
+          ctx.security.audit({ actor: `ip:${ip}`, action: 'access_request', resource: ref });
           return sendJson(res, 201, { reference: ref, status: 'received' });
         }
 
@@ -309,8 +329,9 @@ export function createHttpServer(ctx) {
           if (!ctx.security.hasScope(principal, 'admin:jobs')) return sendJson(res, 403, { error: 'Scope admin:jobs requis.' });
           const jobName = decodeURIComponent(jobRunMatch[1]);
           const out = await ctx.scheduler.runJob(jobName);
-          ctx.security.audit({ actor: principal.actor, action: 'job_run', resource: jobName });
-          return sendJson(res, 200, out);
+          ctx.security.audit({ actor: principal.actor, action: 'job_run', resource: jobName, correlationId: out.correlation_id, details: { status: out.status } });
+          // Un job en échec après épuisement des retries n'est pas un succès HTTP
+          return sendJson(res, out.status === 'failed' ? 500 : 200, out);
         }
 
         return sendJson(res, 404, { error: `Endpoint API introuvable : ${pathname}` });
