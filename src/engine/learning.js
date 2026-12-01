@@ -1,21 +1,44 @@
 import { slugify } from '../vault/vaultClient.js';
+import { assertOutcomePrice } from '../errors.js';
 
+/**
+ * Résout une prévision à échéance. Idempotente : une prévision déjà résolue n'est ni
+ * réécrite ni suivie d'une seconde leçon — on renvoie l'état stocké avec `already_resolved`.
+ */
 export function resolveForecast(db, vault, forecastId, outcomePrice, { resolvedAt = new Date().toISOString() } = {}) {
+  const price = assertOutcomePrice(outcomePrice);
   const fc = db.prepare('SELECT * FROM forecasts WHERE id = ?').get(forecastId);
   if (!fc) throw new Error(`Prévision introuvable : ${forecastId}`);
+  if (fc.status !== 'open') {
+    return {
+      forecast_id: forecastId,
+      outcome_price: fc.outcome_price,
+      requested_outcome_price: price,
+      error_pct: fc.error_pct,
+      direction_correct: Boolean(fc.direction_correct),
+      in_band: Boolean(fc.in_band),
+      brier: fc.brier,
+      lesson: null,
+      already_resolved: true,
+    };
+  }
 
   const predictedMove = fc.p50 - fc.reference_price;
-  const actualMove = outcomePrice - fc.reference_price;
-  const errorPct = Number((((outcomePrice - fc.p50) / Math.max(0.01, fc.p50)) * 100).toFixed(2));
+  const actualMove = price - fc.reference_price;
+  const errorPct = Number((((price - fc.p50) / Math.max(0.01, fc.p50)) * 100).toFixed(2));
   const directionCorrect = (predictedMove >= 0 && actualMove >= 0) || (predictedMove < 0 && actualMove < 0) ? 1 : 0;
-  const inBand = (outcomePrice >= fc.p10 && outcomePrice <= fc.p90) ? 1 : 0;
+  const inBand = (price >= fc.p10 && price <= fc.p90) ? 1 : 0;
   const brier = Number(Math.pow(fc.confidence - directionCorrect, 2).toFixed(4));
 
-  db.prepare(`
+  // Garde `AND status = 'open'` : deux résolutions concurrentes ne peuvent pas doubler la leçon
+  const upd = db.prepare(`
     UPDATE forecasts
     SET status = 'resolved', resolved_at = ?, outcome_price = ?, error_pct = ?, direction_correct = ?, in_band = ?, brier = ?, updated = ?
-    WHERE id = ?
-  `).run(resolvedAt, outcomePrice, errorPct, directionCorrect, inBand, brier, resolvedAt, forecastId);
+    WHERE id = ? AND status = 'open'
+  `).run(resolvedAt, price, errorPct, directionCorrect, inBand, brier, resolvedAt, forecastId);
+  if (upd.changes === 0) {
+    return { forecast_id: forecastId, outcome_price: null, requested_outcome_price: price, error_pct: null, direction_correct: false, in_band: false, brier: null, lesson: null, already_resolved: true };
+  }
 
   // Mettre à jour la recommandation associée si présente
   db.prepare(`
@@ -24,7 +47,7 @@ export function resolveForecast(db, vault, forecastId, outcomePrice, { resolvedA
     WHERE forecast_id = ?
   `).run(
     directionCorrect ? 'tenue' : 'invalidée',
-    `Clôture ${outcomePrice} vs P50 ${fc.p50} (erreur ${errorPct} %, Brier ${brier})`,
+    `Clôture ${price} vs P50 ${fc.p50} (erreur ${errorPct} %, Brier ${brier})`,
     resolvedAt,
     forecastId
   );
@@ -56,7 +79,7 @@ export function resolveForecast(db, vault, forecastId, outcomePrice, { resolvedA
       responsible_layer: worst.layer,
       error_type: errorType,
       error_pct: errorPct,
-      description: `Écart de ${errorPct} % sur ${fc.ticker} (réalisé ${outcomePrice} vs P50 ${fc.p50}, direction ${directionCorrect ? 'correcte' : 'fausse'}). Couche principalement fautive : ${worst.layer} (direction prévue ${worst.direction}).`,
+      description: `Écart de ${errorPct} % sur ${fc.ticker} (réalisé ${price} vs P50 ${fc.p50}, direction ${directionCorrect ? 'correcte' : 'fausse'}). Couche principalement fautive : ${worst.layer} (direction prévue ${worst.direction}).`,
       policy_change: `Surveillance renforcée de la couche ${worst.layer} ; éligible à la recalibration bornée au prochain cycle hebdomadaire (si n ≥ 30).`,
     };
 
@@ -89,7 +112,7 @@ export function resolveForecast(db, vault, forecastId, outcomePrice, { resolvedA
     }
   }
 
-  return { forecast_id: forecastId, outcome_price: outcomePrice, error_pct: errorPct, direction_correct: Boolean(directionCorrect), in_band: Boolean(inBand), brier, lesson };
+  return { forecast_id: forecastId, outcome_price: price, error_pct: errorPct, direction_correct: Boolean(directionCorrect), in_band: Boolean(inBand), brier, lesson, already_resolved: false };
 }
 
 export function recalibrateWeights(db, { regime = 'neutre', now = new Date().toISOString() } = {}) {

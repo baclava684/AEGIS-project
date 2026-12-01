@@ -8,6 +8,7 @@ export class CircuitBreaker {
     this.openedAt = null;
     this.lastError = null;
     this.lastSuccessAt = null;
+    this.probeInFlight = false; // HALF_OPEN n'autorise qu'UNE sonde à la fois
   }
 
   canRequest(now = Date.now()) {
@@ -19,8 +20,8 @@ export class CircuitBreaker {
       }
       return false;
     }
-    // HALF_OPEN allows 1 probe
-    return true;
+    // HALF_OPEN allows exactly 1 probe
+    return !this.probeInFlight;
   }
 
   recordSuccess(now = Date.now()) {
@@ -46,13 +47,17 @@ export class CircuitBreaker {
       err.code = 'CIRCUIT_OPEN';
       throw err;
     }
+    const isProbe = this.state === 'HALF_OPEN';
+    if (isProbe) this.probeInFlight = true;
     try {
       const result = await fn();
-      this.recordSuccess(now);
+      this.recordSuccess(Date.now());
       return result;
     } catch (err) {
-      this.recordFailure(err, now);
+      this.recordFailure(err, Date.now());
       throw err;
+    } finally {
+      if (isProbe) this.probeInFlight = false;
     }
   }
 

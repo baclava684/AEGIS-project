@@ -292,13 +292,32 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
   }
 
   /**
+   * Confinement SECURITY.md §1 : résout un chemin relatif au vault et REFUSE tout ce qui
+   * sort de `vaultPath` (traversée `..`, nom de fichier absolu…). S'applique aussi bien
+   * en écriture (`upsertNote`) qu'en lecture (`getCompanyContext` via l'index).
+   */
+  #resolveInsideVault(relPath) {
+    const root = path.resolve(this.vaultPath);
+    const abs = path.resolve(root, String(relPath || ''));
+    if (abs === root || !abs.startsWith(root + path.sep)) {
+      const err = new Error(`Chemin refusé hors du vault Obsidian : ${relPath}`);
+      err.code = 'VAULT_PATH_ESCAPE';
+      throw err;
+    }
+    return abs;
+  }
+
+  /**
    * Upsert idempotent par `id`.
    * - Zéro doublon garanti (lookup dans vault_index.json par `id`)
    * - Préservation OCTET POUR OCTET du bloc HUMAN:START..HUMAN:END
    * - Détection de conflit si le bloc AUTO a été modifié à la main
+   * - Tout `filename`/`folder` sortant du vault lève VAULT_PATH_ESCAPE avant toute écriture ou mise en file
    */
   upsertNote(note, { skipQueueOnFail = false } = {}) {
     const folder = note.folder || TYPE_TO_FOLDER[note.type] || '00_Inbox';
+    // Validation préalable du dossier : un `folder` fourni par l'appelant ne doit pas non plus sortir du vault
+    this.#resolveInsideVault(path.join(folder, note.filename || ''));
     const sectionName = note.sectionName || note.type || 'main';
     const autoStart = `<!-- AUTO:START:${sectionName} -->`;
     const autoEnd = `<!-- AUTO:END:${sectionName} -->`;
@@ -325,7 +344,8 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
       const idx = this.#loadIndex();
       const existingEntry = idx.entries[note.id];
       const relPath = existingEntry ? existingEntry.path : `${folder}/${note.filename}`;
-      const absPath = path.join(this.vaultPath, relPath);
+      // Seconde barrière : l'entrée d'index (ou un payload rejoué depuis vault_queue) peut avoir été corrompue
+      const absPath = this.#resolveInsideVault(relPath);
       fs.mkdirSync(path.dirname(absPath), { recursive: true });
 
       const now = new Date().toISOString();
@@ -444,7 +464,12 @@ ${diskAuto.trim()}
     const matching = allEntries.filter((e) => e.ticker === ticker || (e.links && e.links.some((l) => l.includes(ticker))));
 
     const readNote = (entry) => {
-      const full = path.join(this.vaultPath, entry.path);
+      let full;
+      try {
+        full = this.#resolveInsideVault(entry.path);
+      } catch {
+        return null; // entrée d'index corrompue pointant hors du vault : ignorée plutôt que lue
+      }
       if (!fs.existsSync(full)) return null;
       const raw = fs.readFileSync(full, 'utf8');
       const { meta, body } = parseFrontmatter(raw);

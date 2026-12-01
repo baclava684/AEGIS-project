@@ -42,6 +42,12 @@ export function migrateUp(db) {
   return newlyApplied;
 }
 
+/**
+ * Annule les `steps` dernières migrations appliquées, dans une transaction.
+ * La ligne `schema_migrations` est retirée AVANT l'exécution du script `down` : celui-ci peut
+ * (comme 001) dropper la table elle-même, et surtout un futur `002.down.sql` ne la droppera pas —
+ * sans cette suppression `migrateUp` ne rejouerait jamais la migration annulée.
+ */
 export function migrateDown(db, steps = 1) {
   const hasTable = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'").get();
   if (!hasTable) return [];
@@ -56,8 +62,16 @@ export function migrateDown(db, steps = 1) {
       throw new Error(`Migration down introuvable : ${downPath}`);
     }
     const sql = fs.readFileSync(downPath, 'utf8');
-    db.exec(sql);
-    reverted.push(version);
+    db.exec('BEGIN;');
+    try {
+      db.prepare('DELETE FROM schema_migrations WHERE version = ?').run(version);
+      db.exec(sql);
+      db.exec('COMMIT;');
+      reverted.push(version);
+    } catch (err) {
+      db.exec('ROLLBACK;');
+      throw err;
+    }
   }
   return reverted;
 }

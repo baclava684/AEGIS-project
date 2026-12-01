@@ -27,8 +27,11 @@ npm start                  # 5. Lancer le serveur HTTP + scheduler sur http://0.
 | `OBSIDIAN_VAULT_PATH` | `./Méridien-Vault` | Mode 1 : accès direct au vault Obsidian |
 | `OBSIDIAN_REST_URL` / `OBSIDIAN_REST_KEY` | vide | Mode 2 : repli Obsidian Local REST API |
 | `ENABLE_LIVE_FETCH` | `false` | Active ou désactive les appels externes |
-| `ENABLE_SCHEDULER` | `true` | Démarre les tâches périodiques internes |
+| `ENABLE_SCHEDULER` | `true` | Démarre les tâches périodiques internes (les 13 jobs de `JOB_SPECS`, cadence `intervalMs`) |
+| `TRUST_PROXY` | `false` | Honore `X-Forwarded-For` pour le rate-limit (à n'activer que derrière un reverse proxy de confiance) |
 | `DEFAULT_ADMIN_API_KEY` | dev key | Clé API scoppée initiale (à remplacer en prod) |
+
+> Le fichier `.env` à la racine est chargé automatiquement au démarrage (`src/config.js`), sans jamais écraser une variable déjà définie dans l'environnement. Le serveur MCP (`npm run mcp`) exige en revanche `MERIDIEN_API_KEY` **dans l'environnement** (aucun repli sur la clé admin).
 
 ## Carte du dépôt
 

@@ -68,6 +68,12 @@ export class SecurityManager {
 
   checkRateLimit(bucketKey, { maxRequests = 60, windowMs = 60_000 } = {}) {
     const now = Date.now();
+    // Éviction des seaux périmés : sinon chaque IP (ou X-Forwarded-For forgé) laisse une entrée vivante pour toujours
+    if (this.rateBuckets.size > 512) {
+      for (const [key, stamps] of this.rateBuckets) {
+        if (stamps.length === 0 || now - stamps[stamps.length - 1] >= windowMs) this.rateBuckets.delete(key);
+      }
+    }
     const history = (this.rateBuckets.get(bucketKey) || []).filter((ts) => now - ts < windowMs);
     if (history.length >= maxRequests) {
       this.rateBuckets.set(bucketKey, history);

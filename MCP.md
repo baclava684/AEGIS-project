@@ -1,6 +1,8 @@
 # MCP.md — Interface Model Context Protocol (Méridien)
 
-Méridien expose 6 outils sécurisés, accessibles soit via **stdio JSON-RPC 2.0** (`npm run mcp`, avec `MERIDIEN_API_KEY`), soit via **HTTP** (`POST /api/v1/mcp/call` avec `Authorization: Bearer <key>`). Toute invocation est soumise à vérification de scope et journalisée dans `audit_log`.
+Méridien expose 6 outils sécurisés, accessibles soit via **stdio JSON-RPC 2.0** (`npm run mcp`, avec `MERIDIEN_API_KEY` **obligatoire dans l'environnement** — le serveur refuse de démarrer sans clé ou avec une clé inactive/révoquée, code de sortie 2), soit via **HTTP** (`POST /api/v1/mcp/call` avec `Authorization: Bearer <key>`). Toute invocation est soumise à vérification de scope et journalisée dans `audit_log`.
+
+Règles du transport stdio : une requête sans `id` (notification JSON-RPC, ex. `notifications/initialized`) ne reçoit jamais de réponse ; une erreur métier (outil inconnu `-32000`, scope insuffisant `-32002`, chemin de note refusé) est renvoyée en erreur JSON-RPC sans interrompre le serveur. Les noms de fichiers passés à `write_vault_note` sont confinés au vault (`VAULT_PATH_ESCAPE` sinon).
 
 ## Catalogue des outils
 
@@ -33,5 +35,5 @@ Méridien expose 6 outils sécurisés, accessibles soit via **stdio JSON-RPC 2.0
 
 ### 6. `resolve_forecast`
 - **Scope requis** : `write:analyses`
-- **Entrée** : `{ "forecast_id": "fc_2026-12-01_AIR_PA", "outcome_price": 182.5 }`
-- **Sortie** : `{ forecast_id, outcome_price, error_pct, direction_correct, in_band, brier, lesson }`
+- **Entrée** : `{ "forecast_id": "fc_2026-12-01_AIR_PA", "outcome_price": 182.5 }` (`outcome_price` fini et positif, sinon 400)
+- **Sortie** : `{ forecast_id, outcome_price, error_pct, direction_correct, in_band, brier, lesson, already_resolved }` — une prévision déjà résolue est renvoyée telle quelle (`already_resolved: true`) sans nouvelle leçon.
