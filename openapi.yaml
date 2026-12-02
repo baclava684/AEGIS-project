@@ -650,7 +650,7 @@ paths:
         "200": { description: "Entrées d'audit + pagination" }
   /api/v1/admin/jobs:
     get:
-      summary: Spécifications des 13 jobs, cadence et prochaine échéance, verrous et exécutions récentes
+      summary: Spécifications des 15 jobs, cadence et prochaine échéance, verrous et exécutions récentes
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
