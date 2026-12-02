@@ -98,8 +98,18 @@ components:
         p10: { type: number, example: 148.0 }
         p50: { type: number, example: 181.5 }
         p90: { type: number, example: 205.0 }
-        expected_return_pct: { type: number, example: 5.28 }
-        confidence: { type: number, example: 0.62 }
+        expected_return_pct: { type: number, example: 5.28, description: "Mouvement du P50 (médiane), pas l'espérance mathématique" }
+        confidence: { type: number, example: 0.62, description: "Probabilité que la direction du P50 soit correcte, calibrée sur résultats attestés" }
+        scenarios:
+          type: object
+          description: Probabilités base/bull/bear issues de la distribution et normalisées à 1
+          properties:
+            base: { type: object }
+            bull: { type: object }
+            bear: { type: object }
+        model:
+          type: object
+          description: Modèle (nom/version/distribution), degrés de liberté, échelle, qualité, poids de calibration, espérance de rendement (mean_return_pct), régime descriptif et portée de calibration (ticker_horizon/regime/global). null pour les prévisions historiques sans métadonnée.
         status: { type: string, enum: [open, resolved, invalidated] }
         review_flagged: { type: integer, enum: [0, 1], description: "Revue humaine demandée (prévision dégradée, peu confiante ou garde-fou Discord)" }
         source: { type: string }

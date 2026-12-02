@@ -2,7 +2,121 @@ import crypto from 'node:crypto';
 import { slugify } from '../vault/vaultClient.js';
 import { httpError } from '../errors.js';
 import { historicalBacktest } from './backtest.js';
+import { buildMarketFeatures } from './forecasting.js';
+import {
+  constrainedScoreTiltedHrp,
+  correlationBetween,
+  covarianceFromReturns,
+  groupExposures,
+  portfolioVolatilityPct,
+  returnsFromCommonCloses,
+  riskContributions,
+} from './portfolio.js';
 import { hasVerifiedClose, isDemoSource, isUntrustedSource, marketDate, marketSchedule } from './marketQuotes.js';
+import { clamp, mean, median, simpleReturns, standardDeviation, medianAbsoluteDeviation } from './statistics.js';
+
+const STRATEGY_MODEL = 'meridien-multifactor-hrp-1.0.0';
+
+function finiteMean(values) {
+  const clean = values.filter(Number.isFinite);
+  return clean.length ? mean(clean) : null;
+}
+
+function robustZScores(valuesByTicker, tickers) {
+  const values = tickers.map((ticker) => valuesByTicker[ticker]).filter(Number.isFinite);
+  const center = median(values);
+  const mad = medianAbsoluteDeviation(values);
+  const deviation = standardDeviation(values);
+  const scale = Math.max(mad || 0, deviation || 0, 1e-9);
+  const result = {};
+  for (const ticker of tickers) {
+    const value = valuesByTicker[ticker];
+    result[ticker] = Number.isFinite(value) && center !== null
+      ? Number(clamp((value - center) / scale, -3, 3).toFixed(4))
+      : null;
+  }
+  return result;
+}
+
+function selectionScore({ factors, factorWeights, quality, riskLevel, targetVolatility }) {
+  const totalWeight = Object.values(factorWeights).reduce((sum, value) => sum + value, 0);
+  let weightedZ = 0;
+  let availableWeight = 0;
+  const contributions = {};
+  for (const [name, weight] of Object.entries(factorWeights)) {
+    const z = factors[name]?.z;
+    if (Number.isFinite(z)) {
+      weightedZ += z * weight;
+      availableWeight += weight;
+      contributions[name] = Number((z * weight / totalWeight).toFixed(4));
+    } else {
+      contributions[name] = null;
+    }
+  }
+  const coverage = totalWeight > 0 ? availableWeight / totalWeight : 0;
+  const normalizedSignal = totalWeight > 0 ? weightedZ / totalWeight : 0;
+  const information = clamp(coverage * (0.55 + 0.45 * quality), 0, 1);
+  let score = 50 + 18 * normalizedSignal * information - 7 * (1 - information);
+  const volatility = factors.low_risk?.raw === null || factors.low_risk?.raw === undefined ? null : -factors.low_risk.raw;
+  if (volatility !== null) {
+    const coefficient = riskLevel === 'faible' ? 0.80 : riskLevel === 'moderee' ? 0.40 : 0.15;
+    score -= Math.max(0, volatility * 100 - targetVolatility) * coefficient;
+  } else {
+    score -= riskLevel === 'faible' ? 6 : riskLevel === 'moderee' ? 3 : 1;
+  }
+  return {
+    score: Number(clamp(score, 1, 99).toFixed(3)),
+    coverage: Number(coverage.toFixed(4)),
+    information: Number(information.toFixed(4)),
+    contributions,
+  };
+}
+
+/**
+ * Sélection gloutonne diversifiée : pénalité sectorielle et pénalité de
+ * corrélation moyenne avec les titres déjà retenus. Une corrélation n'est
+ * calculée que sur la queue commune des rendements attestés ; sans historique
+ * suffisant, aucune pénalité n'est inventée.
+ */
+function diversifiedSelection(scored, limit = 4, { returnsByTicker = new Map(), correlationPenalty = 6 } = {}) {
+  const remaining = scored.slice();
+  const selected = [];
+  const selectionDiagnostics = [];
+  while (remaining.length && selected.length < Math.min(limit, scored.length)) {
+    let bestIndex = 0;
+    let bestAdjusted = -Infinity;
+    let bestDetail = null;
+    for (let index = 0; index < remaining.length; index += 1) {
+      const candidate = remaining[index];
+      const sameSector = selected.filter((item) => item.co.sector === candidate.co.sector).length;
+      const correlations = selected
+        .map((item) => correlationBetween(returnsByTicker.get(candidate.co.ticker), returnsByTicker.get(item.co.ticker)))
+        .filter((value) => Number.isFinite(value));
+      const averageCorrelation = correlations.length ? mean(correlations) : null;
+      const correlationDrag = averageCorrelation === null ? 0 : Math.max(0, averageCorrelation) * correlationPenalty;
+      const adjusted = candidate.score - sameSector * 5.5 - correlationDrag;
+      if (adjusted > bestAdjusted) {
+        bestAdjusted = adjusted;
+        bestIndex = index;
+        bestDetail = { sector_penalty: Number((sameSector * 5.5).toFixed(3)), average_correlation: averageCorrelation, correlation_penalty: Number(correlationDrag.toFixed(3)) };
+      }
+    }
+    const chosen = remaining.splice(bestIndex, 1)[0];
+    selected.push(chosen);
+    selectionDiagnostics.push({ ticker: chosen.co.ticker, adjusted_score: Number(bestAdjusted.toFixed(3)), ...bestDetail });
+  }
+  return { selected, selectionDiagnostics };
+}
+
+function allocationRationale(item) {
+  const factors = item.factor_scores;
+  const strengths = Object.entries(factors)
+    .filter(([, value]) => Number.isFinite(value?.z))
+    .sort((a, b) => Math.abs(b[1].z) - Math.abs(a[1].z))
+    .slice(0, 2)
+    .map(([name, value]) => `${name} ${value.z >= 0 ? 'favorable' : 'défavorable'} (z=${value.z})`);
+  return `Rendement ${item.divYield === null ? 'donnée manquante' : `${item.divYield.toFixed(2)} %`}, volatilité ${item.vol === null ? 'donnée manquante' : `${item.vol.toFixed(1)} %`}, secteur ${item.co.sector}. Score multifactoriel ${item.model_score}/100${strengths.length ? ` ; ${strengths.join(', ')}` : ''}${item.quality === 'demo' ? ' ; données de démonstration' : item.quality === 'unverified' ? ' ; provenance à vérifier' : ''}.`;
+}
 
 export async function proposeStrategy(db, vault, constraints = {}, { timezone = 'Europe/Paris' } = {}) {
   const {
@@ -20,6 +134,9 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
     throw httpError(400, 'Contraintes numériques invalides.');
   }
 
+  const yieldRatio = Number(yield_ratio);
+  const targetVolatility = Number(target_volatility);
+  const maxDrawdownTarget = Number(max_drawdown_pct);
   const exclSet = new Set(exclusions.map((e) => String(e).trim().toUpperCase()).filter(Boolean));
   const sectorFilter = sectors.map((s) => String(s).toLowerCase().trim()).filter(Boolean);
   const companies = db.prepare('SELECT * FROM companies').all();
@@ -30,31 +147,44 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
   const now = new Date();
   const nowIso = now.toISOString();
   const today = marketDate(now, timezone);
-  const scored = pool.map((co) => {
+  const featureByTicker = new Map();
+  const rawFactors = new Map();
+  const qualityByTicker = new Map();
+
+  const baseRows = pool.map((co) => {
     const div = db.prepare('SELECT yield_pct, source FROM dividends WHERE ticker = ? AND (announce_date IS NULL OR announce_date <= ?) AND julianday(created) <= julianday(?) ORDER BY fiscal_year DESC LIMIT 1').get(co.ticker, today, nowIso);
-    const earn = db.prepare('SELECT ebit_margin_pct, source FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC LIMIT 1').get(co.ticker, today, nowIso);
-    const fc = db.prepare("SELECT expected_return_pct, source, sources_json FROM forecasts WHERE ticker = ? AND status = 'open' AND julianday(issued_at) <= julianday(?) ORDER BY julianday(issued_at) DESC LIMIT 1").get(co.ticker, nowIso);
+    const earn = db.prepare('SELECT ebit_margin_pct, revenue, revenue_est, eps, eps_est, fcf, per, source FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC LIMIT 1').get(co.ticker, today, nowIso);
+    const fc = db.prepare("SELECT expected_return_pct, confidence, source, sources_json FROM forecasts WHERE ticker = ? AND status = 'open' AND julianday(issued_at) <= julianday(?) ORDER BY julianday(issued_at) DESC LIMIT 1").get(co.ticker, nowIso);
     const quoteToday = marketDate(now, marketSchedule(co.ticker)?.timezone || timezone);
-    const availableQuotes = db.prepare('SELECT ticker, date, close, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date < ? ORDER BY date DESC LIMIT 45').all(co.ticker, quoteToday);
-    const quotes = availableQuotes.filter((quote) => Number.isFinite(quote.close) && quote.close > 0 && hasVerifiedClose(quote, { now }));
-    const rets = [];
-    const gaps = [];
-    for (let i = 0; i < quotes.length - 1; i++) {
-      rets.push(quotes[i].close / quotes[i + 1].close - 1);
-      gaps.push((Date.parse(`${quotes[i].date}T00:00:00Z`) - Date.parse(`${quotes[i + 1].date}T00:00:00Z`)) / 86400000);
-    }
-    const span = gaps.reduce((sum, gap) => sum + gap, 0);
-    const age = quotes.length ? (Date.parse(`${quoteToday}T00:00:00Z`) - Date.parse(`${quotes[0].date}T00:00:00Z`)) / 86400000 : Infinity;
-    const regular = rets.length >= 20 && span > 0 && rets.length / span * 365.25 >= 200 && gaps.every((gap) => gap > 0 && gap <= 7) && age <= 7;
-    const mean = regular ? rets.reduce((a, b) => a + b, 0) / rets.length : null;
-    const vol = regular ? Math.sqrt(rets.reduce((a, r) => a + (r - mean) ** 2, 0) / rets.length) * Math.sqrt(252) * 100 : null;
+    const quoteRows = db.prepare('SELECT ticker, date, close, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date <= ? ORDER BY date DESC LIMIT 280').all(co.ticker, quoteToday);
+    const features = buildMarketFeatures(quoteRows, { now, ticker: co.ticker, timezone });
+    const verifiedRows = quoteRows.filter((quote) => Number.isFinite(quote.close) && quote.close > 0 && hasVerifiedClose(quote, { now }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const measuredVolatility = features.volatility.measured && verifiedRows.length >= 21
+      ? Number((features.volatility.annualized * 100).toFixed(2))
+      : null;
     const divYield = Number.isFinite(div?.yield_pct) ? div.yield_pct : null;
-    const growthComponents = [fc?.expected_return_pct, Number.isFinite(earn?.ebit_margin_pct) ? earn.ebit_margin_pct / 4 : null].filter(Number.isFinite);
-    const growthScore = growthComponents.length ? growthComponents.reduce((a, b) => a + b, 0) : null;
-    const riskPenalty = vol === null ? 0 : vol * (risk_level === 'faible' ? 0.45 : risk_level === 'moderee' ? 0.2 : 0.05);
-    const yWeight = Number(yield_ratio) / 100;
-    const score = Math.max(1, 20 + (divYield === null ? 0 : yWeight * divYield * 3.2) +
-      (growthScore === null ? 0 : (1 - yWeight) * growthScore) - riskPenalty);
+    const revenue = Number.isFinite(earn?.revenue) ? earn.revenue : null;
+    const fcfMargin = Number.isFinite(earn?.fcf) && revenue && revenue > 0 ? earn.fcf / revenue * 100 : null;
+    const margin = Number.isFinite(earn?.ebit_margin_pct) ? earn.ebit_margin_pct : null;
+    const qualityRaw = finiteMean([margin, fcfMargin]);
+    const surprise = Number.isFinite(earn?.eps) && Number.isFinite(earn?.eps_est) && earn.eps_est !== 0
+      ? (earn.eps - earn.eps_est) / Math.abs(earn.eps_est) * 100
+      : Number.isFinite(earn?.revenue) && Number.isFinite(earn?.revenue_est) && earn.revenue_est !== 0
+        ? (earn.revenue - earn.revenue_est) / Math.abs(earn.revenue_est) * 100
+        : null;
+    const growthRaw = finiteMean([
+      Number.isFinite(fc?.expected_return_pct) && Number.isFinite(fc?.confidence) ? fc.expected_return_pct * fc.confidence : null,
+      Number.isFinite(margin) ? margin / 4 : null,
+      surprise,
+    ]);
+    const earningsYield = Number.isFinite(earn?.per) && earn.per > 0 ? 100 / earn.per : null;
+    const fcfYield = Number.isFinite(earn?.fcf) && Number.isFinite(co.market_cap) && co.market_cap > 0 ? earn.fcf / co.market_cap * 100 : null;
+    const valueRaw = finiteMean([earningsYield, fcfYield]);
+    const momentumRaw = features.volatility.measured && features.momentum.m63 !== null
+      ? (Number.isFinite(features.momentum.risk_adjusted_63) ? features.momentum.risk_adjusted_63 : features.momentum.m63)
+      : null;
+    const lowRiskRaw = measuredVolatility === null ? null : -measuredVolatility / 100;
     let forecastSources = [];
     if (fc?.sources_json) {
       try {
@@ -66,38 +196,180 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
         }) : ['unverified:legacy / liste de sources de prévision invalide'];
       } catch { forecastSources = ['unverified:legacy / liste de sources de prévision invalide']; }
     }
-    const inputs = [co.source, div?.source, earn?.source, fc?.source, ...forecastSources, ...quotes.map((q) => q.source)].filter(Boolean);
+    const inputs = [co.source, div?.source, earn?.source, fc?.source, ...forecastSources, ...quoteRows.map((q) => q.source)].filter(Boolean);
     const quality = inputs.some(isDemoSource) ? 'demo' : inputs.some(isUntrustedSource) ? 'unverified' : 'declared';
-    return { co, divYield, vol: vol === null ? null : Number(vol.toFixed(2)), score, inputs, quality };
-  }).sort((a, b) => b.score - a.score);
+    const sourceQualityScore = quality === 'demo' ? 0.45 : quality === 'unverified' ? 0.65 : 1;
+    const modelDataQuality = clamp(features.quality.score * 0.5 + sourceQualityScore * 0.5, 0, 1);
+    featureByTicker.set(co.ticker, { features, verifiedRows });
+    qualityByTicker.set(co.ticker, modelDataQuality);
+    rawFactors.set(co.ticker, {
+      dividend: { raw: divYield },
+      quality: { raw: qualityRaw },
+      growth: { raw: growthRaw },
+      value: { raw: valueRaw },
+      momentum: { raw: momentumRaw },
+      low_risk: { raw: lowRiskRaw },
+    });
+    return { co, divYield, vol: measuredVolatility, quality, inputs, modelDataQuality, features, verifiedRows };
+  });
 
-  const selected = scored.slice(0, Math.min(4, scored.length));
-  const scoreSum = selected.reduce((a, s) => a + s.score, 0);
-  const allocations = selected.map((s) => ({
-    ticker: s.co.ticker, name: s.co.name, sector: s.co.sector,
-    weight: Number((s.score / scoreSum).toFixed(3)), dividend_yield: s.divYield, volatility: s.vol,
-    source_quality: s.quality,
-    rationale: `Rendement ${s.divYield === null ? 'donnée manquante' : `${s.divYield.toFixed(2)} %`}, volatilité ${s.vol === null ? 'donnée manquante' : `${s.vol.toFixed(1)} %`}, secteur ${s.co.sector}${s.quality === 'demo' ? ' ; données de démonstration' : s.quality === 'unverified' ? ' ; provenance à vérifier' : ''}.`,
+  const tickers = baseRows.map((row) => row.co.ticker);
+  const yWeight = yieldRatio / 100;
+  const baseFactorWeights = {
+    dividend: 0.05 + 0.50 * yWeight,
+    quality: 0.23,
+    growth: Math.max(0.05, 0.18 - 0.08 * yWeight),
+    value: 0.12,
+    momentum: risk_level === 'elevee' ? 0.15 : 0.10,
+    low_risk: risk_level === 'faible' ? 0.28 : risk_level === 'moderee' ? 0.16 : 0.06,
+  };
+  const factorWeightSum = Object.values(baseFactorWeights).reduce((sum, value) => sum + value, 0);
+  const factorWeights = Object.fromEntries(Object.entries(baseFactorWeights).map(([name, weight]) => [name, weight / factorWeightSum]));
+  const zByFactor = {};
+  for (const factorName of Object.keys(factorWeights)) {
+    const values = Object.fromEntries(tickers.map((ticker) => [ticker, rawFactors.get(ticker)[factorName].raw]));
+    zByFactor[factorName] = robustZScores(values, tickers);
+  }
+
+  const scored = baseRows.map((row) => {
+    const ticker = row.co.ticker;
+    const factors = {};
+    for (const factorName of Object.keys(factorWeights)) {
+      factors[factorName] = { raw: rawFactors.get(ticker)[factorName].raw, z: zByFactor[factorName][ticker] };
+    }
+    const result = selectionScore({
+      factors,
+      factorWeights,
+      quality: qualityByTicker.get(ticker),
+      riskLevel: risk_level,
+      targetVolatility,
+    });
+    return {
+      ...row,
+      factors,
+      factor_scores: factors,
+      model_score: result.score,
+      score: result.score,
+      score_coverage: result.coverage,
+      score_information: result.information,
+      score_contributions: result.contributions,
+    };
+  }).sort((a, b) => b.score - a.score || a.co.ticker.localeCompare(b.co.ticker));
+
+  // Rendements attestés de tout le pool classé : la sélection peut ainsi tenir
+  // compte de la corrélation réelle, pas seulement du secteur déclaré.
+  const candidateReturns = new Map(scored.map((item) => [item.co.ticker,
+    simpleReturns(item.verifiedRows.map((row) => row.close))]));
+  const selection = diversifiedSelection(scored, 4, { returnsByTicker: candidateReturns });
+  const selected = selection.selected;
+  const selectedTickers = selected.map((item) => item.co.ticker);
+  const selectedScores = Object.fromEntries(selected.map((item) => [item.co.ticker, item.model_score]));
+  const sectorByTicker = Object.fromEntries(selected.map((item) => [item.co.ticker, item.co.sector]));
+  // Les rendements servant à la covariance sont calculés sur les dates
+  // strictement communes : corréler des séries décalées fabriquerait un risque
+  // qui n'existe pas.
+  const closesByTicker = new Map(selected.map((item) => [item.co.ticker,
+    item.verifiedRows.map((row) => ({ date: row.date, close: row.close }))]));
+  const aligned = returnsFromCommonCloses(closesByTicker, selectedTickers);
+  const returnsByTicker = aligned.returns;
+  const basePositionCap = risk_level === 'faible' ? 0.25 : risk_level === 'moderee' ? 0.35 : 0.45;
+  const drawdownAdjustment = clamp(15 / maxDrawdownTarget, 0.60, 1.30);
+  const positionCap = clamp(basePositionCap * drawdownAdjustment, 0.20, 0.50);
+  const sectorCap = risk_level === 'faible' ? 0.45 : risk_level === 'moderee' ? 0.55 : 0.65;
+  const portfolio = constrainedScoreTiltedHrp({
+    returnsByTicker,
+    tickers: selectedTickers,
+    scores: selectedScores,
+    sectors: sectorByTicker,
+    positionCap,
+    sectorCap,
+    riskLevel: risk_level,
+  });
+  const covariance = covarianceFromReturns(returnsByTicker, selectedTickers);
+  const estimatedPortfolioVolatility = portfolioVolatilityPct(portfolio.weights, covariance);
+  const contributions = riskContributions(portfolio.weights, covariance, selectedTickers);
+  const contributionByTicker = new Map(contributions.map((item) => [item.ticker, item.contribution_pct]));
+  const sectorExposures = groupExposures(portfolio.weights, selectedTickers, sectorByTicker);
+
+  const allocations = selected.map((item, index) => ({
+    ticker: item.co.ticker,
+    name: item.co.name,
+    sector: item.co.sector,
+    weight: portfolio.weights[index],
+    dividend_yield: item.divYield,
+    volatility: item.vol,
+    source_quality: item.quality,
+    model_score: item.model_score,
+    score_coverage: item.score_coverage,
+    data_quality: Number(item.modelDataQuality.toFixed(4)),
+    factor_scores: item.factor_scores,
+    score_contributions: item.score_contributions,
+    risk_contribution_pct: contributionByTicker.get(item.co.ticker) ?? null,
+    rationale: allocationRationale(item),
   }));
-  const wSum = allocations.reduce((a, b) => a + b.weight, 0);
-  allocations[0].weight = Number((allocations[0].weight + (1 - wSum)).toFixed(3));
 
   const years = ({ '1A': 1, '3A': 3, '5A': 5 })[horizon] || 3;
-  const run = historicalBacktest(db, allocations, { now, years, reinvestDividends: reinvest_dividends, timezone });
+  const run = historicalBacktest(db, allocations, {
+    now,
+    years,
+    reinvestDividends: reinvest_dividends,
+    timezone,
+    rebalance: 'quarterly',
+    transactionCostBps: 10,
+    bootstrapSamples: 200,
+  });
   // La sélection de l'allocation dépend de tout le pool classé, pas seulement des valeurs retenues.
   const selectionSources = [...new Set(scored.flatMap((s) => s.inputs))].sort();
   const selectionDemo = selectionSources.some(isDemoSource);
   const selectionUnverified = selectionSources.some((source) => isUntrustedSource(source) && !isDemoSource(source));
+  run.methodology.selection_model = STRATEGY_MODEL;
   run.methodology.selection_sources = selectionSources;
   run.methodology.selection_demo_data = selectionDemo;
   run.methodology.selection_unverified_data = selectionUnverified;
+  run.methodology.selection_factor_weights = factorWeights;
+  run.methodology.selection_diversification = {
+    diagnostics: selection.selectionDiagnostics,
+    average_pairwise_correlation: (() => {
+      const values = [];
+      for (let i = 0; i < selectedTickers.length; i += 1) {
+        for (let j = i + 1; j < selectedTickers.length; j += 1) {
+          const correlation = correlationBetween(candidateReturns.get(selectedTickers[i]), candidateReturns.get(selectedTickers[j]));
+          if (Number.isFinite(correlation)) values.push(correlation);
+        }
+      }
+      const average = mean(values);
+      return average === null ? null : Number(average.toFixed(3));
+    })(),
+  };
+  run.methodology.selection_ranking = scored.map((item) => ({
+    ticker: item.co.ticker,
+    score: item.model_score,
+    coverage: item.score_coverage,
+    data_quality: Number(item.modelDataQuality.toFixed(4)),
+    factors: item.factor_scores,
+  }));
+  run.methodology.risk_constraints = {
+    requested: { risk_level, max_drawdown_pct: maxDrawdownTarget, target_volatility_pct: targetVolatility },
+    aligned_common_dates: aligned.dates.length,
+    applied: { position_cap_pct: Number((positionCap * 100).toFixed(2)), sector_cap_pct: Number((sectorCap * 100).toFixed(2)), rebalancing: 'quarterly', transaction_cost_bps: 10 },
+    estimated_portfolio_volatility_pct: estimatedPortfolioVolatility,
+    target_volatility_respected: estimatedPortfolioVolatility === null ? null : estimatedPortfolioVolatility <= targetVolatility,
+    sector_exposures: sectorExposures,
+    portfolio_construction: portfolio.diagnostics,
+  };
   run.methodology.demo_data ||= selectionDemo;
   if (selectionDemo) run.methodology.limitations.push('La sélection de l’allocation utilise des données de démonstration ; cette proposition ne représente pas le marché réel.');
   if (selectionUnverified) run.methodology.limitations.push('La sélection de l’allocation utilise une provenance historique incertaine qui exige une revue humaine.');
   run.methodology.selection_missing_volatility = selected.filter((item) => item.vol === null).map((item) => item.co.ticker);
+  run.methodology.limitations.push('Score multifactoriel robuste (dividende, qualité, croissance, valorisation, momentum, faible risque) et allocation HRP contrainte ; les facteurs absents réduisent la couverture, sans être remplacés par zéro.');
   run.methodology.limitations.push('Volatilité de sélection calculée sur au moins 20 rendements récents et réguliers issus de clôtures attestées.');
   if (run.methodology.selection_missing_volatility.length) {
     run.methodology.limitations.push(`Volatilité manquante pour ${run.methodology.selection_missing_volatility.join(', ')} : le classement n’applique pas de pénalité de volatilité à ces valeurs ; le niveau de risque demandé ne peut pas être vérifié.`);
+  }
+  if (estimatedPortfolioVolatility === null) {
+    run.methodology.limitations.push('Volatilité de portefeuille non calculable sans historique attesté commun suffisant ; les contributions au risque sont nulles.');
+  } else if (estimatedPortfolioVolatility > targetVolatility) {
+    run.methodology.limitations.push(`Volatilité de portefeuille estimée à ${estimatedPortfolioVolatility} %, supérieure à la cible de ${targetVolatility} % : aucun levier ni actif sans risque n'est inventé pour la masquer.`);
   }
   const strategySource = selectionDemo ? 'seed:derived-strategy / strategy-engine'
     : selectionUnverified ? 'unverified:legacy-derived / strategy-engine' : 'strategy-engine';
@@ -108,7 +380,7 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
   const id = `strat_${slug}`;
   const runId = `backtest_${slug}`;
   const usedSectors = [...new Set(allocations.map((a) => a.sector))];
-  const thesis = `Allocation ${author === 'engine' ? 'proposée par le moteur' : 'définie par l’utilisateur'} sur horizon ${horizon}, risque ${risk_level}. Drawdown cible ${max_drawdown_pct} % et volatilité cible ${target_volatility} % : objectifs indicatifs non garantis par le classement.`;
+  const thesis = `Allocation ${author === 'engine' ? 'proposée par le moteur' : 'définie par l’utilisateur'} sur horizon ${horizon}, risque ${risk_level}, par score multifactoriel et parité de risque hiérarchique. Drawdown cible ${max_drawdown_pct} % et volatilité cible ${target_volatility} % : objectifs indicatifs non garantis par le classement.`;
   const storedConstraints = { max_drawdown_pct, target_volatility, sectors, exclusions, yield_ratio, reinvest_dividends };
   db.exec('BEGIN;');
   try {
@@ -136,11 +408,23 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
       id, type: 'strategy', filename: `STRAT--${slug}.md`, status: 'proposée',
       links: allocations.map((a) => a.ticker), tags: ['strategie', author, risk_level],
       source: { name: strategySource, url: null, retrieved_at: nowIso },
-      autoBody: `# Stratégie — ${stratName}\n\n## Thèse & contraintes\n- ${thesis}\n\n## Reconstitution historique des cours\n- ${run.period} · ${run.observations} observations · rendement ${metric(run.total_return)} · CAGR ${metric(run.cagr)} · drawdown ${metric(run.max_drawdown)}.\n- ${run.methodology.limitations.join(' ')}\n\n## Allocation justifiée\n${allocations.map((a) => `- [[${a.ticker}]] : **${(a.weight * 100).toFixed(1)} %** — ${a.rationale}`).join('\n')}`,
+      autoBody: `# Stratégie — ${stratName}\n\n## Thèse & contraintes\n- ${thesis}\n\n## Reconstitution historique des cours\n- ${run.period} · ${run.observations} observations · rendement ${metric(run.total_return)} · CAGR ${metric(run.cagr)} · drawdown ${metric(run.max_drawdown)}.\n- ${run.methodology.limitations.join(' ')}\n\n## Construction du portefeuille\n- Modèle ${STRATEGY_MODEL}, HRP contraint, rééquilibrage trimestriel, coût simulé 10 pb.\n- Volatilité estimée : ${metric(estimatedPortfolioVolatility)} · cible ${target_volatility} %.\n- Exposition sectorielle : ${sectorExposures.map((item) => `${item.group} ${(item.weight * 100).toFixed(1)} %`).join(', ')}.\n\n## Allocation justifiée\n${allocations.map((a) => `- [[${a.ticker}]] : **${(a.weight * 100).toFixed(1)} %** — ${a.rationale}`).join('\n')}`,
     });
   }
-  return { id, slug, name: stratName, author, status: 'proposée', thesis, horizon, risk_level, source: strategySource,
-    sectors: usedSectors, allocations, run: { id: runId, ...run } };
+  return {
+    id,
+    slug,
+    name: stratName,
+    author,
+    status: 'proposée',
+    thesis,
+    horizon,
+    risk_level,
+    source: strategySource,
+    sectors: usedSectors,
+    allocations,
+    run: { id: runId, ...run },
+  };
 }
 
 /** Dernier calcul historique, ou ancien résultat étiqueté comme simulation non vérifiée. */
