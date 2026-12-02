@@ -30,5 +30,5 @@ chmod +x scripts/meridien-desktop.sh
 ```
 
 Pour un vrai raccourci : Automator → *Application* → *Exécuter un script shell* →
-`/chemin/vers/Projet-Vantex/scripts/meridien-desktop.sh`, puis remplacer l'icône de
+`/chemin/vers/Meridien/scripts/meridien-desktop.sh`, puis remplacer l'icône de
 l'application par `assets/icons/icon-512.png` (Copier/Coller dans *Lire les informations*).

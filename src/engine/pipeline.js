@@ -4,6 +4,14 @@ import { httpError } from '../errors.js';
 import { forecastNoteName, recommendationNoteName } from '../vault/noteNames.js';
 import { getVerifiedContributorScore, hasExplicitReferencePrice } from './discord.js';
 import { hasVerifiedOutcome, hasVerifiedClose, isDemoSource, isUntrustedSource, marketDate, marketSchedule, addCalendarDays } from './marketQuotes.js';
+import { buildCalibrationProfile } from './calibration.js';
+import {
+  FORECAST_MODEL,
+  buildMarketFeatures,
+  detectMarketRegime,
+  modelExplanation,
+  projectForecastDistribution,
+} from './forecasting.js';
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
@@ -22,6 +30,21 @@ function decayFactor(ageDays, halfLifeDays) {
 
 function addDaysIso(days, fromDate = new Date(), timezone = 'Europe/Paris') {
   return addCalendarDays(marketDate(fromDate, timezone), days);
+}
+
+function weightedNewsSignal(items, nowMs) {
+  const weights = items.map((item) => {
+    const impactWeight = item.impact === 'fort' ? 3 : item.impact === 'moyen' ? 2 : 1;
+    const age = daysBetween(item.date, nowMs);
+    return impactWeight * Math.exp(-Math.LN2 * age / 14);
+  });
+  const total = weights.reduce((sum, value) => sum + value, 0);
+  if (!(total > 0)) return { direction: 0, ageDays: 0, weight: 0 };
+  return {
+    direction: items.reduce((sum, item, index) => sum + item.sentiment * weights[index], 0) / total,
+    ageDays: items.reduce((sum, item, index) => sum + daysBetween(item.date, nowMs) * weights[index], 0) / total,
+    weight: total,
+  };
 }
 
 export class AnalysisPipeline {
@@ -125,7 +148,7 @@ export class AnalysisPipeline {
       this.logger?.warn(`Étage 1 INGEST dégradé pour ${ticker}`, { job: 'pipeline', correlationId: cid, context: { error: err.message } });
       quoteRes = { data: null, degraded: true, sourcesDown: ['quotes_primary', 'quotes_fallback'] };
     }
-    const quotes = this.db.prepare('SELECT ticker, date, close, volume, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0 ORDER BY date DESC LIMIT 60').all(ticker, quoteToday);
+    const quotes = this.db.prepare('SELECT ticker, date, close, volume, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0 ORDER BY date DESC LIMIT 280').all(ticker, quoteToday);
     const eligibleQuote = quoteRes.data?.date <= quoteToday ? quoteRes.data : null;
     const reference = eligibleQuote || quotes[0];
     const refPrice = reference?.close;
@@ -135,6 +158,16 @@ export class AnalysisPipeline {
       quoteRes = { ...quoteRes, degraded: true, sourcesDown: [...new Set([...quoteRes.sourcesDown, 'quote_stale'])] };
     }
     quoteRes.data = reference;
+
+    // L'estimation statistique utilise le même instant de marché que l'analyse.
+    // Le cours de référence est ajouté s'il vient d'être ingéré et n'est pas
+    // encore visible dans la fenêtre SQL.
+    const marketFeatures = buildMarketFeatures([reference, ...quotes], {
+      now,
+      ticker,
+      timezone: marketSchedule(ticker)?.timezone || this.timezone,
+    });
+    const referenceVerified = hasVerifiedClose({ ...reference, ticker }, { now });
 
     artifacts.stages.ingest = {
       at: new Date().toISOString(),
@@ -167,7 +200,9 @@ export class AnalysisPipeline {
     const weightRows = this.db.prepare('SELECT * FROM layer_weights WHERE regime = ?').all(this.regime);
     const weightMap = new Map(weightRows.map((w) => [w.layer, w]));
     const missingLayers = [...forceDegradedLayers];
-    if (quotes.length < 21 && !missingLayers.includes('volatilite')) missingLayers.push('volatilite');
+    if (!marketFeatures.volatility.measured && !missingLayers.includes('volatilite')) missingLayers.push('volatilite');
+    if (!referenceVerified && !missingLayers.includes('cours_reference_non_atteste')) missingLayers.push('cours_reference_non_atteste');
+    if (marketFeatures.quality.status === 'insufficient' && !missingLayers.includes('historique_insuffisant')) missingLayers.push('historique_insuffisant');
     const drivers = [];
 
     // Données de support en base
@@ -274,14 +309,20 @@ export class AnalysisPipeline {
       const avgDir = weightedSum / sevSum;
       const avgSev = sevSum / relevantMacros.length;
       const avgDur = Math.round(relevantMacros.reduce((a, m) => a + m.impact_duration_days, 0) / relevantMacros.length);
+      // L'âge était auparavant figé à 5 jours : deux publications identiques
+      // mais distantes de plusieurs mois recevaient la même décroissance.
+      const avgAge = relevantMacros.reduce((sum, m) => {
+        const stamp = m.created || m.updated || `${today}T00:00:00Z`;
+        return sum + daysBetween(stamp, nowMs) * Math.max(0.01, m.severity);
+      }, 0) / sevSum;
       await addLayer('macro', {
         direction: avgDir,
         intensity: 0.75,
         seriousness: avgSev,
         sourceConfidence: 0.85,
-        ageDays: 5,
+        ageDays: avgAge,
         horizonDays: avgDur,
-        label: `${relevantMacros.length} signaux macro (durée moy. ${avgDur} j, sérieux ${avgSev.toFixed(2)})`,
+        label: `${relevantMacros.length} signaux macro (durée moy. ${avgDur} j, sérieux ${avgSev.toFixed(2)}, âge pondéré ${avgAge.toFixed(0)} j)`,
         evidence: relevantMacros.map((m) => m.id),
       });
     } else {
@@ -291,14 +332,14 @@ export class AnalysisPipeline {
     // Couche 4 : Actualités & géopolitique (15%)
     const nonRegNews = recentNews.filter((n) => !n.regulation);
     if (nonRegNews.length > 0) {
-      const avgSent = nonRegNews.reduce((a, n) => a + n.sentiment, 0) / nonRegNews.length;
+      const newsSignal = weightedNewsSignal(nonRegNews, nowMs);
       await addLayer('actualites', {
-        direction: avgSent,
+        direction: newsSignal.direction,
         intensity: 0.75,
         seriousness: nonRegNews.some((n) => n.impact === 'fort') ? 0.9 : 0.65,
         sourceConfidence: 0.8,
-        ageDays: daysBetween(nonRegNews[0].date, nowMs),
-        label: `${nonRegNews.length} dépêches récentes (${nonRegNews[0].title.slice(0, 60)})`,
+        ageDays: newsSignal.ageDays,
+        label: `${nonRegNews.length} dépêches récentes, pondérées impact/récence (${nonRegNews[0].title.slice(0, 60)})`,
         evidence: nonRegNews.map((n) => n.id),
       });
     } else {
@@ -308,14 +349,14 @@ export class AnalysisPipeline {
     // Couche 5 : Politique & réglementation (10%)
     const regNews = recentNews.filter((n) => Boolean(n.regulation));
     if (regNews.length > 0) {
-      const avgReg = regNews.reduce((a, n) => a + n.sentiment, 0) / regNews.length;
+      const regulatorySignal = weightedNewsSignal(regNews, nowMs);
       await addLayer('politique', {
-        direction: avgReg,
+        direction: regulatorySignal.direction,
         intensity: 0.8,
         seriousness: 0.85,
         sourceConfidence: 0.85,
-        ageDays: daysBetween(regNews[0].date, nowMs),
-        label: `${regNews.length} élément(s) réglementaire(s) actif(s)`,
+        ageDays: regulatorySignal.ageDays,
+        label: `${regNews.length} élément(s) réglementaire(s) actif(s), pondérés impact/récence`,
         evidence: regNews.map((n) => n.id),
       });
     } else if (recentNews.length) {
@@ -377,8 +418,11 @@ export class AnalysisPipeline {
       });
     }
 
-    // Normalisation sur la somme des poids actifs (§9.2)
+    // Normalisation sur la somme des poids actifs (§9.2). La couverture est
+    // distincte : une couche absente ne rend pas les autres plus certaines.
     const activeWeightSum = drivers.reduce((acc, d) => acc + d.weight, 0) || 1;
+    const configuredWeightSum = weightRows.reduce((acc, row) => acc + row.weight, 0) || 0.95;
+    const signalCoverage = clamp(activeWeightSum / configuredWeightSum, 0, 1);
     const rawComposite = drivers.reduce((acc, d) => acc + d.contribution, 0);
     const compositeScore = clamp(rawComposite / activeWeightSum, -1, 1);
 
@@ -391,36 +435,57 @@ export class AnalysisPipeline {
       return forecast && hasVerifiedOutcome(forecast, { now, timezone: this.timezone });
     });
     const lessonPenalty = Math.min(0.12, verifiedLessons.length * 0.03);
-    const degraded = quoteRes.degraded || missingLayers.length > 0;
+    const degraded = quoteRes.degraded || missingLayers.length > 0 || marketFeatures.quality.status === 'insufficient';
 
     artifacts.stages.analysis = {
       at: new Date().toISOString(),
       composite_score: Number(compositeScore.toFixed(4)),
       active_layers: drivers.length,
+      signal_coverage: Number(signalCoverage.toFixed(4)),
       missing_layers: missingLayers,
       verified_lessons_count: verifiedLessons.length,
       lesson_penalty: lessonPenalty,
+      market_data_quality: marketFeatures.quality,
+      market_regime: detectMarketRegime(marketFeatures),
     };
 
     // =========================================================================
     // ÉTAGE 4 — FORECAST (P10 / P50 / P90, scénarios, invalidations, épistémique)
     // =========================================================================
     const horizonDays = horizon === '1M' ? 30 : horizon === '6M' ? 180 : horizon === '1A' ? 365 : 90;
-    // Estimation bornée sur la série ; si l'historique manque, plancher explicite du modèle.
-    const returns = [];
-    for (let i = 0; i < Math.min(quotes.length - 1, 30); i++) {
-      returns.push((quotes[i].close - quotes[i + 1].close) / Math.max(0.01, quotes[i + 1].close));
-    }
-    const meanR = returns.reduce((a, b) => a + b, 0) / Math.max(1, returns.length);
-    const variance = returns.reduce((a, r) => a + (r - meanR) ** 2, 0) / Math.max(1, returns.length);
-    const annVol = returns.length < 20 ? 0.12 : clamp(Math.sqrt(variance) * Math.sqrt(252), 0.12, 0.45);
-    const periodVol = annVol * Math.sqrt(horizonDays / 252);
 
-    const expectedReturn = clamp(compositeScore * 0.14 * (horizonDays / 90), -0.25, 0.25);
-    const p50 = Number((refPrice * (1 + expectedReturn)).toFixed(2));
-    const p10 = Number((p50 * (1 - 1.28 * periodVol)).toFixed(2));
-    const p90 = Number((p50 * (1 + 1.28 * periodVol)).toFixed(2));
-    const confidence = Number(clamp(0.50 + Math.abs(compositeScore) * 0.35 - lessonPenalty - (degraded ? 0.08 : 0), 0.35, 0.85).toFixed(2));
+    // Calibration strictement rétrospective : seules les prévisions résolues
+    // avant `now`, attestées et antérieures à la séance sont retenues.
+    const resolvedRows = this.db.prepare("SELECT * FROM forecasts WHERE status = 'resolved' ORDER BY resolved_at ASC").all();
+    const verifiedCalibrationRows = resolvedRows.filter((row) => hasVerifiedOutcome(row, { now, timezone: this.timezone }));
+    const tickerCalibrationRows = verifiedCalibrationRows.filter((row) => row.ticker === ticker && row.horizon === horizon);
+    const regimeCalibrationRows = verifiedCalibrationRows.filter((row) => row.regime === this.regime);
+    const calibrationScope = tickerCalibrationRows.length >= 20 ? 'ticker_horizon'
+      : regimeCalibrationRows.length >= 30 ? 'regime' : 'global';
+    const calibrationRows = calibrationScope === 'ticker_horizon' ? tickerCalibrationRows
+      : calibrationScope === 'regime' ? regimeCalibrationRows : verifiedCalibrationRows;
+    const calibrationProfile = buildCalibrationProfile(calibrationRows, {
+      now,
+      timezone: this.timezone,
+      regimeVolatility: marketFeatures.volatility.measured ? marketFeatures.volatility.annualized : null,
+    });
+    calibrationProfile.scope = calibrationScope;
+
+    const projection = projectForecastDistribution(marketFeatures, {
+      compositeScore,
+      signalCoverage,
+      horizonDays,
+      regime: this.regime,
+      calibration: calibrationProfile,
+      lessonPenalty,
+      now,
+    });
+    const { p10, p50, p90 } = projection;
+    const annVol = projection.annualized_volatility;
+    const expectedReturn = projection.expected_return;
+    const confidence = projection.confidence;
+    const marketRegime = detectMarketRegime(marketFeatures);
+    const explanations = modelExplanation(projection, marketFeatures);
 
     const provenanceRows = [reference, company, latestEarn, latestDiv, ...weightRows, ...allMacros, ...recentNews, ...quotes].filter(Boolean);
     const sources = [...new Map(provenanceRows.filter((row) => row.source).map((row) => [row.source,
@@ -440,12 +505,12 @@ export class AnalysisPipeline {
       p10,
       p50,
       p90,
-      expected_return_pct: Number((expectedReturn * 100).toFixed(2)),
+      expected_return_pct: projection.expected_return_pct,
       confidence,
       scenarios: {
-        base: { probability: 0.55, thesis: `Trajectoire centrale vers ${p50} ${company.currency} portée par les fondamentaux et le cycle sectoriel.`, triggers: ['Maintien de la guidance publiée'] },
-        bull: { probability: 0.25, thesis: `Extension vers ${p90} ${company.currency} sur surprise positive de marge ou détente taux.`, triggers: ['Surprise résultats > +5 %'] },
-        bear: { probability: 0.20, thesis: `Repli vers ${p10} ${company.currency} en cas de choc macro ou dégradation opérationnelle.`, triggers: [`Clôture sous ${p10} ${company.currency}`] },
+        base: { probability: projection.scenarios.base, thesis: `Trajectoire centrale vers ${p50} ${company.currency} portée par les fondamentaux et le cycle sectoriel.`, triggers: ['Maintien de la guidance publiée'] },
+        bull: { probability: projection.scenarios.bull, thesis: `Extension vers ${p90} ${company.currency} sur surprise positive de marge ou détente taux.`, triggers: ['Surprise résultats > +5 %'] },
+        bear: { probability: projection.scenarios.bear, thesis: `Repli vers ${p10} ${company.currency} en cas de choc macro ou dégradation opérationnelle.`, triggers: [`Clôture sous ${p10} ${company.currency}`] },
       },
       drivers,
       invalidation: [
@@ -459,16 +524,17 @@ export class AnalysisPipeline {
           latestDiv ? `Dividende enregistré${isDemoSource(latestDiv.source) ? ' de démonstration (fictif)' : ''} FY${latestDiv.fiscal_year} : ${latestDiv.amount} ${latestDiv.currency} (rendement ${latestDiv.yield_pct === null ? 'donnée manquante' : `${latestDiv.yield_pct} %`}), statut ${latestDiv.status}, ex-dividende ${latestDiv.ex_date || 'N/A'}.` : 'Aucun dividende enregistré en base.',
         ],
         estimations: [
-          `Score composite 7 couches : ${compositeScore.toFixed(3)} → cible P50 ${p50} ${company.currency} (${(expectedReturn * 100).toFixed(2)} %).`,
-          returns.length < 20
-            ? `Historique insuffisant (${returns.length} rendements) : hypothèse de volatilité plancher ${(annVol * 100).toFixed(1)} %, non mesurée, pour la bande P10–P90 [${p10} ; ${p90}].`
-            : `Volatilité estimée et bornée entre 12 et 45 % : ${(annVol * 100).toFixed(1)} % → bande P10–P90 [${p10} ; ${p90}].`,
+          `Score composite 7 couches : ${compositeScore.toFixed(3)}, couverture ${(signalCoverage * 100).toFixed(0)} % → cible P50 ${p50} ${company.currency} (${projection.expected_return_pct} %).`,
+          ...explanations,
         ],
         hypotheses: [
-          `Continuité du régime de marché « ${this.regime} » sur l’horizon ${horizon}.`,
+          `Continuité du régime de marché « ${this.regime} » sur l’horizon ${horizon} ; régime descriptif détecté : ${marketRegime.regime}.`,
           verifiedLessons.length > 0
             ? `Application d’une décote de confiance de −${(lessonPenalty * 100).toFixed(0)} pts suite aux ${verifiedLessons.length} enseignement(s) associés à des résultats attestés.`
             : 'Absence de choc réglementaire imprévu hors calendrier publié.',
+          calibrationProfile.n
+            ? `Calibration ${calibrationProfile.scope} sur ${calibrationProfile.n} résultat(s) attesté(s), sans utiliser les résultats postérieurs à l'émission.`
+            : 'Calibration historique indisponible : les paramètres sont des hypothèses de modèle, non un avantage statistique démontré.',
         ],
       },
       sources,
@@ -478,6 +544,9 @@ export class AnalysisPipeline {
       missing_layers: missingLayers,
       status: 'open',
       correlation_id: cid,
+      model: { ...projection.model, market_regime: marketRegime, calibration_scope: calibrationScope },
+      market_regime: marketRegime,
+      calibration_scope: calibrationScope,
     };
 
     const fcCheck = validateForecast(forecast);
@@ -486,7 +555,19 @@ export class AnalysisPipeline {
       throw httpError(422, `Forecast invalide : ${fcCheck.errors.join('; ')}`);
     }
 
-    artifacts.stages.forecast = { at: new Date().toISOString(), id: forecast.id, p10, p50, p90, confidence };
+    artifacts.stages.forecast = {
+      at: new Date().toISOString(),
+      id: forecast.id,
+      p10,
+      p50,
+      p90,
+      confidence,
+      model: FORECAST_MODEL,
+      distribution: projection.model.distribution,
+      data_quality: marketFeatures.quality,
+      calibration: { scope: calibrationScope, n: calibrationProfile.n, weight: projection.model.calibration_weight },
+      market_regime: marketRegime,
+    };
 
     // =========================================================================
     // ÉTAGE 5 — DECISION (Recommandation validée + garde-fou Discord)
@@ -502,6 +583,14 @@ export class AnalysisPipeline {
     const recoMint = this.#mintDailyId('reco', 'recommendations', ticker, nowIso, 'en_cours');
     const recoId = recoMint.id;
     const recoNoteName = recommendationNoteName({ id: recoId, created: nowIso, ticker });
+    // Annualisation composée, bornée à −95 % pour ne pas afficher une perte
+    // théorique supérieure à la mise initiale.
+    const annualizedExpectedReturn = clamp(
+      Math.sign(expectedReturn) * Math.expm1(Math.abs(Math.log1p(expectedReturn)) * 365 / horizonDays),
+      -0.95,
+      3,
+    );
+    const threeYearPriceReturn = Math.expm1(Math.log1p(expectedReturn) * 3 * 365 / horizonDays);
     const recommendation = {
       id: recoId,
       ticker,
@@ -516,15 +605,17 @@ export class AnalysisPipeline {
         { tag: 'HYPOTHÈSE', text: forecast.epistemic.hypotheses[0], source: 'méridien-engine', date: today },
       ],
       risks: [
-        { description: `Rupture du seuil technique et fondamental à ${p10} ${company.currency}`, probability: 0.20, impact: 'fort', mitigation: 'Revue immédiate après 2 clôtures sous le seuil' },
-        { description: `Dégradation macro sur le secteur ${company.sector}`, probability: 0.30, impact: 'moyen', mitigation: 'Suivi hebdomadaire des indicateurs couche 3' },
+        { description: `Rupture du seuil technique et fondamental à ${p10} ${company.currency}`, probability: projection.scenarios.bear, impact: 'fort', mitigation: 'Revue immédiate après 2 clôtures sous le seuil' },
+        { description: `Dégradation macro sur le secteur ${company.sector}`, probability: Number(clamp(0.15 + (1 - marketFeatures.quality.score) * 0.35, 0.1, 0.5).toFixed(2)), impact: 'moyen', mitigation: 'Suivi hebdomadaire des indicateurs couche 3' },
       ],
       potential: {
-        court: `${(expectedReturn * 100).toFixed(1)} % (3M)`,
-        moyen: `${(expectedReturn * 180).toFixed(1)} % (12M estimé)`,
-        long: Number.isFinite(latestDiv?.yield_pct) ? `${(expectedReturn * 300 + latestDiv.yield_pct * 3).toFixed(1)} % (3A, hypothèse de rendement constant)` : 'Donnée manquante : rendement du dividende non renseigné',
+        court: `${(expectedReturn * 100).toFixed(1)} % (${horizon})`,
+        moyen: `${(annualizedExpectedReturn * 100).toFixed(1)} % (12M annualisé)`,
+        long: Number.isFinite(latestDiv?.yield_pct)
+          ? `${(threeYearPriceReturn * 100 + latestDiv.yield_pct * 3).toFixed(1)} % (3A, dividende constant, hors réinvestissement)`
+          : `${(threeYearPriceReturn * 100).toFixed(1)} % (3A, dividende non renseigné)`,
       },
-      expected_return: Number.isFinite(latestDiv?.yield_pct) ? Number((expectedReturn * 100 + latestDiv.yield_pct * (horizonDays / 365)).toFixed(2)) : null,
+      expected_return: Number((expectedReturn * 100 + (Number.isFinite(latestDiv?.yield_pct) ? latestDiv.yield_pct * horizonDays / 365 : 0)).toFixed(2)),
       volatility: Number((annVol * 100).toFixed(2)),
       sector_comparison: { sector: company.sector, peers_count: sectorPeers.length, rank: null },
       invalidation_level: `Clôture < ${p10} ${company.currency} (2 séances consécutives)`,
@@ -554,15 +645,16 @@ export class AnalysisPipeline {
     try {
     const persistedForecast = this.db.prepare(`
       INSERT INTO forecasts
-      (id, ticker, issued_at, horizon, target_date, reference_price, p10, p50, p90, expected_return_pct, confidence, scenarios_json, drivers_json, invalidation_json, epistemic_json, sources_json, regime, degraded, missing_layers_json, status, review_flagged, correlation_id, source, schema_version, created, updated)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, 1, ?, ?)
+      (id, ticker, issued_at, horizon, target_date, reference_price, p10, p50, p90, expected_return_pct, confidence, scenarios_json, drivers_json, invalidation_json, epistemic_json, sources_json, regime, degraded, missing_layers_json, status, review_flagged, correlation_id, source, schema_version, created, updated, model_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, 1, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         issued_at=excluded.issued_at, horizon=excluded.horizon, target_date=excluded.target_date, reference_price=excluded.reference_price,
         p10=excluded.p10, p50=excluded.p50, p90=excluded.p90, expected_return_pct=excluded.expected_return_pct,
         confidence=excluded.confidence, scenarios_json=excluded.scenarios_json, drivers_json=excluded.drivers_json,
         invalidation_json=excluded.invalidation_json, epistemic_json=excluded.epistemic_json, sources_json=excluded.sources_json,
         degraded=excluded.degraded, missing_layers_json=excluded.missing_layers_json, review_flagged=excluded.review_flagged,
-        correlation_id=excluded.correlation_id, source=excluded.source, updated=excluded.updated
+        correlation_id=excluded.correlation_id, source=excluded.source, updated=excluded.updated,
+        model_json=excluded.model_json
       WHERE forecasts.status = 'open'
     `).run(
       forecast.id, forecast.ticker, forecast.issued_at, forecast.horizon, forecast.target_date,
@@ -570,7 +662,8 @@ export class AnalysisPipeline {
       forecast.confidence, JSON.stringify(forecast.scenarios), JSON.stringify(forecast.drivers),
       JSON.stringify(forecast.invalidation), JSON.stringify(forecast.epistemic), JSON.stringify(forecast.sources),
       forecast.regime, forecast.degraded ? 1 : 0, JSON.stringify(forecast.missing_layers),
-      reviewFlagged, cid, forecast.source, nowIso, nowIso
+      reviewFlagged, cid, forecast.source, nowIso, nowIso,
+      JSON.stringify({ ...projection.model, mean_return_pct: projection.mean_return_pct, market_regime: marketRegime, calibration_scope: calibrationScope }),
     );
     if (persistedForecast.changes === 0) throw httpError(409, 'La prévision a été résolue pendant l’analyse ; relancer le pipeline.');
 
@@ -617,6 +710,8 @@ export class AnalysisPipeline {
 - Notes liées lues avant analyse : **${vaultContext.total_related_notes}** (dont ${vaultContext.lessons.length} leçon(s)).
 - Cours réf. ${isDemoSource(reference.source) ? 'de démonstration (fictif)' : hasVerifiedClose({ ...reference, ticker }, { now }) ? 'de clôture attestée' : 'non attesté'} au ${reference.date} (source ${reference.source || 'inconnue'}) : **${refPrice} ${company.currency}** → P10 **${p10}** · P50 **${p50}** (${forecast.expected_return_pct}%) · P90 **${p90}**.
 - Confiance : **${confidence}** · Mode dégradé : ${degraded ? `OUI (${[...missingLayers, ...quoteRes.sourcesDown].join(', ')})` : 'non'}.
+- Modèle : **${FORECAST_MODEL.name} v${FORECAST_MODEL.version}** · Student-t ${projection.model.degrees_of_freedom} ddl · qualité données ${(marketFeatures.quality.score * 100).toFixed(0)} % · couverture couches ${(signalCoverage * 100).toFixed(0)} %.
+- Calibration : ${calibrationScope} (${calibrationProfile.n} résultat(s) attesté(s), poids ${(projection.model.calibration_weight * 100).toFixed(0)} %) · échelle intervalle ${projection.model.interval_scale_applied}.
 - Invalidation : ${forecast.invalidation[0].condition}.
 
 ## Couches & pondérations

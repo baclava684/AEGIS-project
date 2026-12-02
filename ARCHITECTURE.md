@@ -37,16 +37,36 @@ Sources externes (cours primaire + repli, 3 flux RSS news, dividendes, Discord a
 | Connecteurs live (opt-in) | `src/ingestion/live.js` | Cours CSV/JSON, RSS/Atom et flux JSON déclarés. Parseurs testés sur fixtures ; les fournisseurs actuels ne fournissent pas d'attestation de clôture. Aucun contournement de paywall ou d'authentification. |
 | Synchronisation Discord | `src/engine/discordSync.js` | Deux accès légitimes seulement : export JSON autorisé (idempotent par `source_message_id`) et bot officiel (curseur `last_message_id` par canal) ; résolution automatique des signaux échus. |
 | Moteur analytique | `src/engine/pipeline.js`, `validator.js` | Pipeline en 5 étages idempotents avec `correlation_id`. Bloque toute recommandation sans `review_date`, `invalidation_level`, `forecast_id` ou < 3 arguments étiquetés. |
+| Prévision & calibration | `src/engine/forecasting.js`, `calibration.js`, `statistics.js` | Distribution de Student-t sur rendements logarithmiques, volatilité EWMA/long terme/MAD, incertitude de paramètre, calibration de Platt et d'intervalle conditionnée au régime, sans fuite temporelle. Détail : [docs/ALGORITHM.md](./docs/ALGORITHM.md). |
+| Allocation | `src/engine/portfolio.js` | Covariance rétrécie sur dates communes, HRP, inclinaison par score, plafonds position/secteur par projections alternées, contributions au risque. |
 | Observatoire Discord | `src/engine/discord.js` | Extraction, rejet des messages sans prix de référence, shrinkage bayésien (α = 20, jamais fiable avant `n >= 20`), plafonnement à 40 % de la couche 7. |
 | Apprentissage | `src/engine/learning.js`, `marketQuotes.js` | Résolution automatique sur clôture attestée ; calcul, leçon et recalibration uniquement pour les résultats admissibles. Transaction SQLite et outbox pour la note de leçon ; recalibration bornée si `n >= 30` dans le régime. |
-| Stratégies | `src/engine/strategies.js`, `backtest.js` | Classement indicatif et reconstitution rétrospective des cours attestés, avec provenance, données manquantes et biais explicités ; les contraintes de risque ne sont pas garanties. |
+| Stratégies | `src/engine/strategies.js`, `backtest.js`, `portfolio.js` | Classement multifactoriel robuste, sélection diversifiée par secteur et corrélation, allocation HRP contrainte, reconstitution rétrospective des cours attestés avec rééquilibrage et coûts optionnels, provenance, données manquantes et biais explicités ; les contraintes de risque ne sont pas garanties. |
 | Rapport hebdo | `src/engine/weeklyReport.js` | Semaine courante uniquement, 9 sections et au moins 1 200 mots ; validateur anti-banalité et signalement des données insuffisantes. |
 | Scheduler | `src/scheduler/scheduler.js`, `calendar.js` | 13 jobs à cadences calendaires dans `TIMEZONE`, verrous SQLite, backoff et reprise sous hypothèse d'un scheduler unique. Un timeout ne tue pas le handler : aucun retry concurrent et verrou renouvelé jusqu'à sa fin effective. |
 | Sécurité & IA | `src/security/auth.js`, `src/mcp/*` | Clés API scoppées (`read:data`, `read:vault`, `write:vault`, `write:analyses`, `admin:jobs`), sessions cookie signées, anti-CSRF, rate-limit, journal `audit_log`, outils MCP. |
 | API HTTP | `src/server.js` | En-têtes de sécurité, CSP à nonce, pagination stricte, authentification des écritures, workflow d'administration, journal, 404 réels. |
 | Terminal web | `src/web/appHtml.js`, `src/web/appClient.js` | Shell HTML + client SPA sans dépendance : navigation, rendu des pages, console d'administration, session cookie. |
 
-## 3. Choix structurants et justifications
+## 3. Moteur prévisionnel et allocation
+
+Le détail mathématique, les garde-fous et le benchmark reproductible sont dans
+[docs/ALGORITHM.md](./docs/ALGORITHM.md). En résumé :
+
+- **Forecast** : Student-t à queues épaisses (degrés de liberté estimés puis
+  augmentés avec l'horizon), volatilité EWMA + long terme + MAD, traîne de
+  volatilité, incertitude de paramètre, correction d'intervalle empirique bornée.
+- **Calibration** : uniquement sur résultats attestés et déjà résolus ; Platt
+  régularisé, demi-vie 240 jours, pondération par similarité de régime,
+  asymétrie de prudence (on élargit plus volontiers qu'on ne resserre).
+- **Allocation** : HRP sur covariance rétrécie et dates communes, inclinaison
+  par score, contraintes de position/secteur par projections alternées avec
+  résidus mesurés.
+- **Apprentissage** : recalibration des couches bloquée sous `n = 30`, bornée à
+  ±0,03, normalisée exactement à 1 ; scorecard enrichie (Brier, log-loss,
+  compétence, ECE, Pinball, interval score, performance par couche).
+
+## 4. Choix structurants et justifications
 
 - **Node.js ≥ 22.16 natif (`node:sqlite`, `node:http`, `node:test`)** : zéro paquet runtime externe ; `node:sqlite` peut émettre un avertissement expérimental selon la version de Node.
 - **Vérité duale contrôlée (ADR-001)** : SQLite garantit l'atomicité des prix et des verrous ; Obsidian garantit la pérennité humaine, la lisibilité et le graphe de liens.
@@ -54,7 +74,7 @@ Sources externes (cours primaire + repli, 3 flux RSS news, dividendes, Discord a
 - **Authentification par défaut (ADR-007)** : lectures publiques, écritures protégées par clé scoppée ou session cookie ; le mode démonstration est une option explicite (`REQUIRE_AUTH_FOR_WRITES=false`), jamais un défaut.
 - **Connecteurs réseau opt-in (ADR-008)** : `ENABLE_LIVE_FETCH=false` par défaut ; les flux sous licence sont déclarés dans `.env` et l'absence de configuration produit une erreur explicite, jamais une donnée inventée.
 
-## 4. Authentification des écritures
+## 5. Authentification des écritures
 
 ```
 Client API ── Authorization: Bearer <clé> ──► verifyApiKey (SHA-256) ──► scopes ──► écriture + audit_log
@@ -63,7 +83,7 @@ Navigateur ── POST /api/v1/auth/login ─────► cookie mrd_session 
                  └─ la clé reste révoquable : une session liée à une clé révoquée est refusée
 ```
 
-## 5. Intégrité des résultats et provenance
+## 6. Intégrité des résultats et provenance
 
 - `quotes_daily.close_verified_at` et `close_verification` matérialisent une **attestation déclarée**, pas une preuve cryptographique. Les adaptateurs live intégrés n'en produisent pas ; l'import explicite accepte une preuve fournie par un opérateur ou fournisseur autorisé et la rejette si elle est invalide ou future.
 - La résolution automatique demande la date de séance exacte, une clôture attestée au moins une heure après la clôture normale locale et une prévision publiée avant le début de cette date de séance. Places reconnues : `.PA`, `.AS`, `.DE`, `.MI`, `.L` ; autres places non résolues automatiquement. Le week-end reporte au lundi, **sans calendrier complet des jours fériés ou séances écourtées** : une échéance fériée reste généralement en attente et la preuve comme le calendrier exigent une revue humaine.
@@ -71,9 +91,9 @@ Navigateur ── POST /api/v1/auth/login ─────► cookie mrd_session 
 - Le pipeline écrit prévision et recommandation dans une transaction SQLite, puis synchronise le vault. Lors de la résolution, prévision, recommandation, leçon et entrée de file de la leçon sont atomiques en SQLite ; l'écriture vault intervient après commit avec rejeu ciblé. Il n'y a pas de transaction distribuée SQLite/vault ; une file non vide dégrade la santé.
 - La reconstitution des stratégies applique l'allocation choisie aujourd'hui aux cours historiques : **biais d'anticipation**, sans validation prédictive indépendante. Sans données adéquates les métriques sont `null` ; les dividendes, frais, impôts, change, taux sans risque et indice ne sont pas modélisés. Le classement n'applique pas de pénalité de volatilité quand elle manque et ne garantit donc pas le risque demandé.
 
-## 6. Exploitation et limites de stockage
+## 7. Exploitation et limites de stockage
 
-- Les migrations 003/004 ajoutent et réparent les colonnes de provenance. `004.down` conserve volontairement les corrections de provenance et ne recrée pas les anciens Brier Discord ; sauvegarder avant migration et ne pas promettre une restauration logique parfaite par `down`. Les archives anciennes n'ayant pas conservé leurs sources ne peuvent pas toutes être identifiées automatiquement : audit humain nécessaire avant production.
+- Les migrations 003/004 ajoutent et réparent les colonnes de provenance ; 005 ajoute `forecasts.model_json` (version et diagnostics du modèle au moment de l'émission, `{}` pour l'historique). `004.down` conserve volontairement les corrections de provenance et ne recrée pas les anciens Brier Discord ; sauvegarder avant migration et ne pas promettre une restauration logique parfaite par `down`. Les archives anciennes n'ayant pas conservé leurs sources ne peuvent pas toutes être identifiées automatiquement : audit humain nécessaire avant production.
 - En filesystem, les écritures sont remplacées atomiquement et le verrou local est acquis de manière atomique. Les chemins et symlinks existants sont contrôlés, mais les contrôles puis opérations ne sont pas immunisés contre les courses TOCTOU : le vault et ses parents doivent être inscriptibles uniquement par des acteurs de confiance. Le verrou ne coordonne pas un éditeur externe qui l'ignore : une édition simultanée peut être écrasée entre lecture et remplacement. Suspendre les éditions humaines pendant la synchronisation et conserver des sauvegardes.
 - En REST Obsidian, le verrou est consulté puis écrit sans primitive atomique interprocessus : **un seul écrivain/scheduler** et arrêt complet avant intervention. Le snapshot distant n'est pas implémenté.
 - `vault_backup` réalise séparément un snapshot SQLite vérifié, un commit Git et un snapshot filesystem du vault. Ces opérations ne sont pas atomiques entre elles ; il faut arrêter les écritures pour obtenir un point de restauration cohérent et sauvegarder le vault distant par un moyen externe.
