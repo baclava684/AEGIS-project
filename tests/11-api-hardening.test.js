@@ -91,6 +91,21 @@ test('API : en-têtes de sécurité, CSP à nonce, routes SPA connues et 404 ré
     assert.match(landing.headers.get('content-security-policy'), /script-src 'unsafe-inline'/);
     assert.match(landing.headers.get('content-security-policy'), /connect-src 'self'/);
 
+    // Identité visuelle : favicon + icônes PWA servis en local, manifeste cohérent
+    for (const [asset, type] of [['/favicon.ico', /image\/x-icon/], ['/favicon.svg', /image\/svg\+xml/],
+      ['/icon-192.png', /image\/png/], ['/icon-512.png', /image\/png/], ['/apple-touch-icon.png', /image\/png/]]) {
+      const res = await call(h.base, asset);
+      assert.equal(res.status, 200, `asset ${asset}`);
+      assert.match(res.headers.get('content-type'), type);
+      assert.ok(Number(res.headers.get('content-length')) > 0);
+    }
+    const manifestRes = await call(h.base, '/manifest.webmanifest');
+    assert.equal(manifestRes.status, 200);
+    assert.match(manifestRes.headers.get('content-type'), /application\/manifest\+json/);
+    const manifest = await manifestRes.json();
+    assert.equal(manifest.start_url, '/');
+    assert.ok(manifest.icons.some((i) => i.src.startsWith('/icon-512.png') && i.sizes === '512x512'));
+
     const robots = await (await call(h.base, '/robots.txt')).text();
     assert.match(robots, /Disallow: \/admin/);
     const sitemap = await (await call(h.base, '/sitemap.xml')).text();
