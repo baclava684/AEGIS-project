@@ -51,8 +51,6 @@ export function loadConfig(overrides = {}) {
 
     // Ne faire confiance à X-Forwarded-For QUE derrière un reverse proxy déclaré (sinon usurpation IP → contournement du rate-limit)
     trustProxy: boolEnv('TRUST_PROXY', false),
-    // Fuseau d'interprétation des cadences calendaires des jobs (ADR-004/009)
-    timezone: process.env.TIMEZONE || 'Europe/Paris',
 
     dbPath: path.resolve(ROOT_DIR, process.env.DB_PATH || './data/meridien.db'),
     vaultPath: path.resolve(ROOT_DIR, process.env.OBSIDIAN_VAULT_PATH || './Méridien-Vault'),

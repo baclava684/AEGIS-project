@@ -106,7 +106,7 @@ export class IngestionService {
 
     // Toutes les sources cours disponibles sont essayées dans l’ordre, y compris la clé FMP.
     const quoteSources = ['quotes_primary', 'quotes_fallback', 'quotes_fmp']
-      .filter((name) => typeof this.adapters[name] === 'function');
+      .filter((name) => typeof this.adapters[name] === 'function' && (!this.enableLiveFetch || this.configuredSources?.[name] !== false));
     const sourcesDown = [];
     for (const srcName of quoteSources) {
       try {
@@ -190,14 +190,13 @@ export class IngestionService {
     try {
       const rates = await this.breakers.macro_frankfurter.execute(adapter);
       const base = String(rates.base || '').toUpperCase();
-      const previous = this.cache.get('macro:rates');
-      const previousRates = previous.hit && previous.value?.rates ? previous.value.rates : null;
+      const previousRateQuery = this.db.prepare("SELECT value FROM macro_signals WHERE indicator = ? AND source = 'live:frankfurter-ecb' AND period < ? ORDER BY period DESC LIMIT 1");
       const now = new Date().toISOString();
       const statements = [];
       for (const [currency, rateRaw] of Object.entries(rates.rates || {})) {
         const rate = Number(rateRaw);
         if (!Number.isFinite(rate) || rate <= 0) continue;
-        const previousRate = previousRates?.[currency] != null ? Number(previousRates[currency]) : null;
+        const previousRate = previousRateQuery.get(`Taux ${base}/${currency}`, rates.date)?.value ?? null;
         let direction = 0;
         let severity = 0;
         if (previousRate && Number.isFinite(previousRate) && previousRate > 0) {
@@ -272,6 +271,7 @@ export class IngestionService {
     const sourcesDown = [];
     const sourcesIncomplete = [];
     for (const srcName of ['news_rss_1', 'news_rss_2', 'news_rss_3']) {
+      if (this.enableLiveFetch && this.configuredSources?.[srcName] === false) continue;
       try {
         const items = await this.breakers[srcName].execute(() => this.adapters[srcName]());
         if (Array.isArray(items)) {
@@ -355,7 +355,7 @@ export class IngestionService {
       }
       const label = item.label || 'Non précisé';
       stmt.run(
-        item.id || `div_${item.ticker}_${year}_${String(label).toLowerCase().replace(/\s+/g, '_')}`,
+        item.id || `div_${item.ticker}_${year}_${String(label).toLowerCase().replace(/\s+/g, '_')}${item.ex_date ? `_${item.ex_date}` : ''}`,
         item.ticker, year, label, amount,
         item.yield_pct ?? null, item.announce_date ?? null, item.ex_date ?? null, item.pay_date ?? null,
         currency, item.status || 'unknown', item.source || 'ingestion', now, now,
@@ -397,13 +397,17 @@ export class IngestionService {
   /** Ingestion dividendes : flux déclaré puis historique public Yahoo ; déduplication et fusion idempotentes. */
   async fetchDividends() {
     const sourcesDown = [];
+    const sourcesIncomplete = [];
     const all = [];
     for (const srcName of ['dividends_feed', 'dividends_yahoo']) {
       const adapter = this.adapters[srcName];
-      if (typeof adapter !== 'function') continue;
+      if (typeof adapter !== 'function' || (this.enableLiveFetch && this.configuredSources?.[srcName] === false)) continue;
       try {
         const rows = await this.breakers[srcName].execute(adapter);
-        if (Array.isArray(rows)) all.push(...rows);
+        if (Array.isArray(rows)) {
+          all.push(...rows);
+          if (rows.failed_tickers?.length) sourcesIncomplete.push({ source: srcName, failed_tickers: rows.failed_tickers });
+        }
       } catch (err) {
         sourcesDown.push(srcName);
         this.logger.warn(`Flux dividendes indisponible (${srcName})`, {
@@ -417,7 +421,7 @@ export class IngestionService {
     for (const item of all) {
       if (item?.id) byId.set(item.id, item);
     }
-    return { items: [...byId.values()], degraded: sourcesDown.length > 0, sourcesDown };
+    return { items: [...byId.values()], degraded: sourcesDown.length > 0 || sourcesIncomplete.length > 0, sourcesDown, sourcesIncomplete };
   }
 
   /** Ingestion résultats : flux déclaré puis Financial Modeling Prep lorsque la clé est disponible. */
@@ -426,7 +430,7 @@ export class IngestionService {
     const all = [];
     for (const srcName of ['earnings_feed']) {
       const adapter = this.adapters[srcName];
-      if (typeof adapter !== 'function') continue;
+      if (typeof adapter !== 'function' || (this.enableLiveFetch && this.configuredSources?.[srcName] === false)) continue;
       try {
         const rows = await this.breakers[srcName].execute(adapter);
         if (Array.isArray(rows)) all.push(...rows);

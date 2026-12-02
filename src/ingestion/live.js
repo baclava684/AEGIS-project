@@ -310,7 +310,7 @@ export function normalizeDividends(rows) {
         dates.some((date) => date != null && !isValidCivilDate(date))) return null;
     const label = String(r.label || 'Non précisé');
     return {
-      id: r.id || `div_${ticker}_${fiscalYear}_${slug(label)}`,
+      id: r.id || `div_${ticker}_${fiscalYear}_${slug(label)}${dates[1] ? `_${dates[1]}` : ''}`,
       ticker,
       fiscal_year: fiscalYear,
       label,
@@ -394,16 +394,15 @@ export function parseYahooDividends(payload, ticker) {
   }
   const result = data?.chart?.result?.[0];
   const dividends = result?.events?.dividends;
-  if (!result || !dividends || typeof dividends !== 'object') {
-    return [];
-  }
-  return Object.values(dividends).map((dividend, index) => {
+  if (!result || typeof result !== 'object') throw new Error(`Réponse dividendes Yahoo invalide pour ${ticker}.`);
+  if (!dividends || typeof dividends !== 'object') return [];
+  return Object.values(dividends).map((dividend) => {
     const timestamp = Number(dividend.date);
     if (!Number.isFinite(timestamp) || timestamp <= 0) return null;
     const date = new Date(timestamp * 1000).toISOString().slice(0, 10);
     const amount = Number(dividend.amount);
     return {
-      id: `div_yahoo_${ticker}_${date}_${index}`,
+      id: `div_yahoo_${ticker}_${date}`,
       ticker,
       fiscal_year: Number(date.slice(0, 4)),
       label: 'Dividende Yahoo',
@@ -465,16 +464,22 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch }) {
     );
   };
 
-  const firstYahooUrl = config.yahooChartUrls?.[0] || config.quotesFallbackUrl;
-  const yahooQuote = async (ticker) => parseYahooChart(
-    await fetchText(urlFor(firstYahooUrl, ticker), {
-      fetchImpl,
-      timeoutMs,
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Meridien/1.0)', Accept: 'application/json' },
-    }),
-    ticker,
-    'quotes_fallback',
-  );
+  // Le fallback explicite est prioritaire ; les hôtes Yahoo servent de replis.
+  const yahooUrls = [...new Set([config.quotesFallbackUrl, ...(config.yahooChartUrls || [])].filter(Boolean))];
+  const yahooFetch = async (ticker, { dividends = false } = {}) => {
+    for (const template of yahooUrls) {
+      try {
+        const url = new URL(urlFor(template, ticker));
+        if (dividends) { url.searchParams.set('range', '5y'); url.searchParams.set('interval', '1d'); url.searchParams.set('events', 'div'); }
+        const text = await fetchText(url.toString(), {
+          fetchImpl, timeoutMs, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Meridien/1.0)', Accept: 'application/json' },
+        });
+        return dividends ? parseYahooDividends(text, ticker) : parseYahooChart(text, ticker, 'quotes_fallback');
+      } catch { /* Essayer l'hôte suivant, sans exposer les URL et jetons. */ }
+    }
+    throw new Error('Toutes les sources Yahoo sont indisponibles.');
+  };
+  const yahooQuote = (ticker) => yahooFetch(ticker);
 
   const fmpRequest = async (endpoint, params, label) => {
     if (!config.fmpApiKey) {
@@ -505,25 +510,19 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch }) {
       ? async () => normalizeDividends(safeJson(await fetchText(config.dividendsFeedUrl, {
         fetchImpl, timeoutMs, headers: { Accept: 'application/json', ...tokenHeader(config.dividendsFeedToken) },
       }), 'dividendes'))
-      : async () => parseYahooDividends(
-        await fetchText(urlFor(firstYahooUrl, db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker LIMIT 1').get()?.ticker || ''), {
-          fetchImpl,
-          timeoutMs,
-          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Meridien/1.0)', Accept: 'application/json' },
-        }),
-        db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker LIMIT 1').get()?.ticker || '',
-      ),
+      : notConfigured('Flux dividendes', 'DIVIDENDS_FEED_URL'),
     dividends_yahoo: async () => {
-      const ticker = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker LIMIT 1').get()?.ticker;
-      if (!ticker) throw new Error('Aucun ticker de surveillance disponible pour les dividendes Yahoo.');
-      return parseYahooDividends(
-        await fetchText(urlFor(firstYahooUrl, ticker), {
-          fetchImpl,
-          timeoutMs,
-          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Meridien/1.0)', Accept: 'application/json' },
-        }),
-        ticker,
-      );
+      const tickers = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker').all().map((row) => row.ticker);
+      if (!tickers.length) throw new Error('Aucun ticker de surveillance disponible pour les dividendes Yahoo.');
+      const rows = [];
+      const failed = [];
+      for (const ticker of tickers) {
+        try { rows.push(...await yahooFetch(ticker, { dividends: true })); }
+        catch { failed.push(ticker); }
+      }
+      if (failed.length === tickers.length) throw new Error('Dividendes Yahoo indisponibles pour tous les tickers.');
+      Object.defineProperty(rows, 'failed_tickers', { value: failed, enumerable: false });
+      return rows;
     },
     earnings_feed: config.earningsFeedUrl
       ? async () => normalizeEarnings(safeJson(await fetchText(config.earningsFeedUrl, {
