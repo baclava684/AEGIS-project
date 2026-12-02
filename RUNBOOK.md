@@ -64,3 +64,13 @@ cd Méridien-Vault && git log -n 5 --oneline && git checkout <commit> -- .
 cp -a ./.vault-backups/vault-snapshot-YYYY-MM-DD/. ./Méridien-Vault/
 npm run vault:sync
 ```
+
+## 8. Raccourci de bureau
+
+Pour créer un raccourci « Méridien » sur le bureau (Windows `.lnk`, macOS `.command`, Linux `.desktop`) :
+
+```bash
+node scripts/install-shortcut.js
+```
+
+Option `--dir <dossier>` pour cibler un autre emplacement. Le raccourci exécute `scripts/launch.js` : il démarre le serveur s'il ne tourne pas déjà (port `PORT`, 3000 par défaut), puis ouvre le terminal dans le navigateur. Fermer la fenêtre du raccourci arrête le serveur. Prérequis : Node.js ≥ 22 et dépôt cloné sur la machine.
