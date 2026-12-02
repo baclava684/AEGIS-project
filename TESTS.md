@@ -4,6 +4,7 @@
 
 ```bash
 npm test              # Suite complète node:test (tests/*.test.js)
+npm run benchmark:algorithm # Benchmark synthétique déterministe ancienne règle vs moteur v2
 npm run lint          # Syntaxe JS, JSON-LD, zéro CDN dans meridien.html, zéro localhost navigateur
 npm run typecheck     # Contrats WCAG 2.2 AA, budgets poids, docs obligatoires
 npm run build         # Artefacts dist/ + manifeste SHA-256 + vérification budgets
@@ -15,7 +16,7 @@ npm run verify:all    # Enchaîne lint + typecheck + test + build + smoke
 
 | Fichier de test | Ce qui est prouvé |
 |---|---|
-| `tests/01-migrations.test.js` | Migrations `up → down → up`, clés étrangères et réparation de variantes incomplètes de 003. `004.down` conserve volontairement les corrections ; la descente 003 retire des colonnes et n'est pas une sauvegarde des données. |
+| `tests/01-migrations.test.js` | Migrations 001→005 `up → down → up`, clés étrangères et réparation de variantes incomplètes de 003. `004.down` conserve volontairement les corrections ; la descente 003 retire des colonnes et n'est pas une sauvegarde des données. |
 | `tests/02-vault.test.js` | Double exécution de `syncAllFromDb` → **zéro doublon** ; édition dans `<!-- HUMAN:START -->` préservée **octet pour octet sur 3 cycles de sync** ; conflit sur bloc `AUTO` détecté et journalisé dans `00_Inbox/conflicts/` ; backup Git + contrôle d'intégrité SHA-256 ; file persistante `vault_queue` rejouée après déverrouillage. |
 | `tests/03-pipeline-engine.test.js` | Lecture obligatoire du vault **avant** prévision (prouvée par log + `artifacts.stages.context.vault_read === true`) ; validation P10 < P50 < P90, invalidation, étiquettes `[FAIT]/[ESTIMATION]/[HYPOTHÈSE]` ; rejet des recommandations invalides. |
 | `tests/04-discord.test.js` | Contributeur `n = 5` → `reliability_tier = 'insufficient_sample'`, `is_reliable = false`, `layer_weight = 0` ; contributeur `n = 25` → score bayésien calculé ; rejet des messages sans prix de référence ; garde-fou Discord > 35 % sans corroboration couche dure → rétrogradation en `surveiller`. |
@@ -34,6 +35,7 @@ npm run verify:all    # Enchaîne lint + typecheck + test + build + smoke
 | `tests/17-vault-integrity.test.js` | Reconstruction et renommage d'index, doublons/liens/alias, intégrité `HUMAN`, symlinks, concurrence locale et backup ; serveur REST simulé. |
 | `tests/18-production-and-backup.test.js` | Configuration de production, refus démo/legacy, clé et révocation, sauvegarde SQLite/WAL, vérification, restauration, snapshots distincts et mode REST dégradé simulé. |
 | `tests/19-transaction-recovery.test.js` | Rollback résolution/pipeline, outbox de leçon et rejeu concurrent, conservation du verrou tant que le handler ayant dépassé son timeout n'a pas fini. |
+| `tests/20-algorithm-core.test.js` | Socle v2 : quantiles/Student-t/EWMA, Platt et courbe de fiabilité, calibration d'intervalle (asymétrie, régime), absence de fuite temporelle, prévision P10–P90 cohérente, HRP et contraintes réellement faisables, recalibration n≥30 normalisée, coûts de rééquilibrage, exposition du modèle dans le pipeline. |
 
 Le nombre de tests et les résultats effectifs sont ceux affichés par `npm run verify:all`. Les intégrations réseau, Discord et Obsidian REST sont testées par fixtures ou serveurs simulés, **pas** par connexion à un compte ou fournisseur réel. Un smoke local réussi n'atteste ni les données de marché ni un déploiement de production.
 
