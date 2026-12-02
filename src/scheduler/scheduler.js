@@ -148,7 +148,10 @@ export class JobScheduler {
       score_and_learn: async () => {
         const recal = recalibrateWeights(this.db, { timezone: this.timezone });
         const card = await computeCalibrationScorecard(this.db, this.vault, { timezone: this.timezone });
-        return { rows: card.n_resolved, degraded: Boolean(card.brier_alert_3w), details: { recalibrated: recal.recalibrated } };
+        return { rows: card.n_resolved, degraded: Boolean(card.brier_alert_3w), details: {
+          recalibrated: recal.recalibrated, n_observations: recal.n_observations, reason: recal.reason ?? null,
+          brier_alert_3w: card.brier_alert_3w, coverage_p10_p90: card.coverage_p10_p90,
+        } };
       },
       weekly_report: async () => {
         // Dépend de score_and_learn : ne publie pas si le dernier score_and_learn a échoué

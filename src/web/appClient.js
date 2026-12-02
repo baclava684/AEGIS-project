@@ -459,9 +459,14 @@
           <div class="c-card"><div class="c-card__label">Brier moyen</div><div class="c-card__value t-accent">${sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : missing}</div></div>
           <div class="c-card"><div class="c-card__label">Couverture P10–P90</div><div class="c-card__value">${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : missing}</div></div>
         </div>
+        <div class="c-grid-3">
+          <div class="c-card"><div class="c-card__label">Log-loss moyen</div><div class="c-card__value">${sc.log_loss_mean !== null && sc.log_loss_mean !== undefined ? fmt(sc.log_loss_mean, 3) : missing}</div><div class="t-micro">Plus bas = meilleur</div></div>
+          <div class="c-card"><div class="c-card__label">Compétence Brier</div><div class="c-card__value">${sc.brier_skill_score !== null && sc.brier_skill_score !== undefined ? fmt(sc.brier_skill_score, 3) : missing}</div><div class="t-micro">Face au taux de base (0 = aucun apport)</div></div>
+          <div class="c-card"><div class="c-card__label">Pinball P50</div><div class="c-card__value">${sc.interval_metrics?.pinball_p50 !== null && sc.interval_metrics?.pinball_p50 !== undefined ? fmt(sc.interval_metrics.pinball_p50, 3) : missing}</div><div class="t-micro">Perte normalisée au cours de référence</div></div>
+        </div>
         <div class="c-table-wrap">
           <table class="c-table">
-            <thead><tr><th>Émise le</th><th>Ticker</th><th>Horizon</th><th class="is-num">Réf.</th><th class="is-num">P50</th><th class="is-num">Réalisé</th><th class="is-num">Erreur %</th><th class="is-num">Brier</th><th>Statut</th></tr></thead>
+            <thead><tr><th>Émise le</th><th>Ticker</th><th>Horizon</th><th class="is-num">Réf.</th><th class="is-num">P50</th><th>Modèle</th><th class="is-num">Réalisé</th><th class="is-num">Erreur %</th><th class="is-num">Brier</th><th>Statut</th></tr></thead>
             <tbody>
               ${data.forecasts.map((f) => `<tr>
                 <td class="t-mono">${esc(String(f.issued_at).slice(0, 10))}</td>
@@ -469,6 +474,7 @@
                 <td class="t-mono">${esc(f.horizon)}</td>
                 <td class="is-num">${fmt(f.reference_price)}</td>
                 <td class="is-num t-accent">${fmt(f.p50)}</td>
+                <td class="t-micro">${f.model ? `${esc(String(f.model.version || '—'))} · ν ${f.model.degrees_of_freedom ?? '—'} · ${esc(String(f.model.calibration_scope || '—'))}` : '—'}</td>
                 <td class="is-num">${f.outcome_price !== null ? `${fmt(f.outcome_price)}<br><span class="t-micro">${f.outcome_verified ? 'attesté' : 'non vérifié ou démo'}</span>` : missing}</td>
                 <td class="is-num">${f.error_pct !== null ? `${fmt(f.error_pct, 1)} %` : '—'}</td>
                 <td class="is-num">${f.outcome_verified && f.brier !== null ? fmt(f.brier, 3) : '—'}</td>
@@ -777,9 +783,18 @@
             <p>Chaque prévision résolue produit une erreur, un Brier score et, si l’écart dépasse 10 %, une leçon archivée. La recalibration des poids exige au moins 30 prévisions résolues dans le régime courant et reste bornée à ±0,03 par cycle dans [0,05 ; 0,35].</p>
           </div>
           <div class="c-card">
+            <div class="c-card__label">Modèle prévisionnel v2</div>
+            <p>Distribution de Student-t à queues épaisses sur rendements logarithmiques, volatilité EWMA mêlée au long terme et à un estimateur robuste, degrés de liberté amortis par l’agrégation d’horizon. La confiance combine la qualité des données et la probabilité directionnelle de la distribution, puis une calibration de Platt estimée uniquement sur des résultats attestés déjà résolus. Les intervalles P10–P90 sont corrigés par une échelle empirique bornée, conditionnée au régime de volatilité.</p>
+          </div>
+          <div class="c-card">
             <div class="c-card__label">Garde-fous Discord</div>
             <p>Score shrunk p̂ = (k + 20 × 0,5) / (n + 20). Aucun contributeur n’est pondéré avant n ≥ 20 résolutions, le poids individuel est plafonné à 0,40, et une contribution Discord supérieure à 35 % sans couche dure la corroborant rétrograde l’action en « surveiller ».</p>
           </div>
+        </section>
+
+        <section class="c-card">
+          <div class="c-card__label">Allocation hiérarchique du risque</div>
+          <p>Les portefeuilles combinent une parité de risque hiérarchique (HRP) sur covariance rétrécie et dates strictement communes, une inclinaison modérée par score multifactoriel et des plafonds de position et de secteur appliqués par projections alternées. Les contributions au risque, le nombre effectif de paris et les résidus de contraintes sont exposés ; aucune volatilité cible n’est maquillée par un levier fictif.</p>
         </section>
 
         <section class="c-card">
