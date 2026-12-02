@@ -88,7 +88,7 @@ test('Connecteurs live : parseurs purs (Stooq, chart JSON, RSS, flux JSON) et d�
     { ticker: 'AIR.PA', fiscal_year: 2027, amount: 'N/A' },
   ]);
   assert.equal(divs.length, 1);
-  assert.equal(divs[0].id, 'div_AIR.PA_2027_annuel');
+  assert.equal(divs[0].id, 'div_AIR.PA_2027_annuel_2027-04-20');
   assert.equal(divs[0].ex_date, '2027-04-20');
   const earns = normalizeEarnings([{ ticker: 'AIR.PA', period: '2026-Q4', datePublication: '2027-02-15', revenue: 18e9 }]);
   assert.equal(earns[0].id, 'earn_AIR.PA_2026-Q4');
@@ -168,7 +168,7 @@ test('Connecteurs live : adaptateurs réseau (fetch injecté), flux non configur
     assert.equal(news.length, 2);
     await assert.rejects(adapters.news_rss_2(), /NEWS_RSS_N_URL/);
     const yahooDividends = await adapters.dividends_yahoo();
-    assert.equal(yahooDividends.length, 2);
+    assert.equal(yahooDividends.length, 16);
     await assert.rejects(adapters.macro_frankfurter(), /indisponible/);
 
     // HTTP non OK, timeout, et jeton transmis au flux sous licence

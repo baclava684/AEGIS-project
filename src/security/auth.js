@@ -206,17 +206,21 @@ export class SecurityManager {
     const now = Date.now();
     // Éviction des seaux périmés : sinon chaque IP (ou X-Forwarded-For forgé) laisse une entrée vivante pour toujours
     if (this.rateBuckets.size > 512) {
-      for (const [key, stamps] of this.rateBuckets) {
-        if (stamps.length === 0 || now - stamps[stamps.length - 1] >= windowMs) this.rateBuckets.delete(key);
+      for (const [key, bucket] of this.rateBuckets) {
+        // Anciens tableaux tolérés pour les fixtures ; chaque vrai seau conserve sa propre échéance.
+        const expiresAt = Array.isArray(bucket) ? (bucket.at(-1) ?? 0) + windowMs : bucket.expiresAt;
+        if (expiresAt <= now) this.rateBuckets.delete(key);
       }
     }
-    const history = (this.rateBuckets.get(bucketKey) || []).filter((ts) => now - ts < windowMs);
+    const bucket = this.rateBuckets.get(bucketKey);
+    const history = (Array.isArray(bucket) ? bucket : bucket?.stamps || []).filter((ts) => now - ts < windowMs);
+    const save = () => this.rateBuckets.set(bucketKey, { stamps: history, expiresAt: (history.at(-1) ?? now) + windowMs });
     if (history.length >= maxRequests) {
-      this.rateBuckets.set(bucketKey, history);
+      save();
       return { allowed: false, remaining: 0, retryAfterSec: Math.ceil((windowMs - (now - history[0])) / 1000) };
     }
     history.push(now);
-    this.rateBuckets.set(bucketKey, history);
+    save();
     return { allowed: true, remaining: maxRequests - history.length, retryAfterSec: 0 };
   }
 

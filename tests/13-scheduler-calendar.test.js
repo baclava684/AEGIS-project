@@ -125,6 +125,7 @@ test('Scheduler : start() arme les 15 jobs sur leur prochaine échéance, exécu
     });
     fast.start();
     await new Promise((resolve) => setTimeout(resolve, 140));
+    assert.ok(fast.timers.length <= 1, 'les timers déclenchés ne s’accumulent pas');
     fast.stop();
     const runs = db.prepare("SELECT COUNT(*) AS c FROM job_runs WHERE job = 'healthcheck'").get().c;
     assert.ok(runs >= 2, `le job doit s'être exécuté plusieurs fois (${runs})`);

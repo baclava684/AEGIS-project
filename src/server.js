@@ -238,11 +238,12 @@ export function buildHealthPayload(ctx) {
 
   let status = 'ok';
   if (!dbOk || !vault.available) status = 'down';
-  else if (sources.overall !== 'ok' || llmHealth.overall === 'down' || unverifiedLegacy || vault.pending_writes > 0 || vault.integrity !== 'ok' || jobsWithIssues.length > 0 ||
+  else if ((ctx.bootstrapStatus && ctx.bootstrapStatus !== 'ready') || sources.overall !== 'ok' || llmHealth.overall === 'down' || unverifiedLegacy || vault.pending_writes > 0 || vault.integrity !== 'ok' || jobsWithIssues.length > 0 ||
     (ctx.config.appEnv === 'production' && scheduler !== 'running')) status = 'degraded';
 
   return {
     status,
+    bootstrap: ctx.bootstrapStatus || 'ready',
     jobs_with_issues: jobsWithIssues,
     scheduler,
     version: ctx.config.version,
@@ -321,16 +322,24 @@ export function createHttpServer(ctx) {
     return principal;
   }
 
-  const server = http.createServer(async (req, res) => {
-    const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'meridien.local'}`);
-    const pathname = urlObj.pathname;
+  const activeRequests = new Set();
+  const handleRequest = async (req, res) => {
     const method = req.method || 'GET';
+    let urlObj;
+    try {
+      if (!req.url?.startsWith('/') || req.url.startsWith('//')) throw new Error('invalid target');
+      urlObj = new URL(req.url, 'http://localhost');
+    } catch { return sendJson(res, 400, { error: 'URL invalide.' }); }
+    const pathname = urlObj.pathname;
 
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
     const isSecure = Boolean(req.socket?.encrypted) || (config.trustProxy && req.headers['x-forwarded-proto'] === 'https');
     if (isSecure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 
     try {
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && ctx.bootstrapStatus && ctx.bootstrapStatus !== 'ready') {
+        return sendJson(res, 503, { error: 'Initialisation en cours ou échouée.' });
+      }
       // 1. Santé & observabilité (§11.4)
       if (method === 'GET' && pathname === '/health') {
         const payload = buildHealthPayload(ctx);
@@ -664,7 +673,7 @@ export function createHttpServer(ctx) {
               source: { name: 'Méridien Journal', url: `/journal/${slug}`, retrieved_at: now },
             });
           } catch (err) {
-            vaultResult = { queued: false, error: err.message };
+            vaultResult = { queued: false, error: 'Écriture du vault indisponible.' };
           }
           security.audit({ actor: principal.actor, action: existing ? 'journal_update' : 'journal_create', resource: slug, details: { vault_queued: Boolean(vaultResult?.queued) } });
           return sendJson(res, existing ? 200 : 201, {
@@ -864,43 +873,71 @@ export function createHttpServer(ctx) {
       return sendJson(res, 405, { error: 'Méthode non autorisée' }, { Allow: 'GET, POST' });
     } catch (err) {
       const code = err.statusCode || 500;
-      ctx.logger?.error(`Erreur HTTP ${method} ${pathname}`, { job: 'http', context: { error: err.message, code } });
-      return sendJson(res, code, { error: err.message });
+      ctx.logger?.error(`Erreur HTTP ${method}`, { job: 'http', context: { code, error: code >= 500 ? 'Erreur interne (détails masqués).' : 'Requête refusée.' } });
+      return sendJson(res, code, { error: code >= 500 ? 'Erreur interne du serveur.' : err.message });
     }
+  };
+  const server = http.createServer((req, res) => {
+    const work = handleRequest(req, res);
+    activeRequests.add(work);
+    work.then(() => activeRequests.delete(work), () => activeRequests.delete(work));
   });
-
+  server.drainRequests = async () => { while (activeRequests.size) await Promise.allSettled([...activeRequests]); };
   return server;
+}
+
+/** Start bootstrap exactly once; never start scheduling after a failed recovery or shutdown. */
+export function startDeferredBootstrap(ctx, bootstrap = runBootstrap) {
+  if (ctx.bootstrapPromise) return ctx.bootstrapPromise;
+  ctx.bootstrapStatus = 'starting';
+  ctx.bootstrapPromise = Promise.resolve().then(() => bootstrap(ctx)).then(() => {
+    ctx.bootstrapStatus = 'ready';
+    if (!ctx.shuttingDown && ctx.config.enableScheduler) ctx.scheduler.start();
+  }).catch(() => {
+    ctx.bootstrapStatus = 'failed';
+    ctx.scheduler.stop();
+    ctx.logger.error('Bootstrap différé échoué ; détails sensibles masqués.', { job: 'bootstrap' });
+  });
+  return ctx.bootstrapPromise;
+}
+
+/** Drain bootstrap, HTTP handlers and jobs (including timed-out handlers) before closing SQLite. */
+export async function shutdownServer(server, ctx, { timeoutMs = 30_000 } = {}) {
+  ctx.shuttingDown = true;
+  ctx.scheduler.stop();
+  const closed = new Promise((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+  server.closeIdleConnections?.();
+  let timer;
+  try {
+    await Promise.race([
+      (async () => {
+        await Promise.all([closed, server.drainRequests(), ctx.bootstrapPromise || Promise.resolve()]);
+        await ctx.scheduler.drain();
+      })(),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Délai d’arrêt dépassé ; travaux encore actifs.')), timeoutMs); }),
+    ]);
+    ctx.close();
+  } finally { clearTimeout(timer); }
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  // Contexte rapide : le bootstrap lourd (seed, synchronisation vault,
-  // prévisions initiales, rapport hebdo, intégrité) est différé après le
-  // listen HTTP afin de ne pas retarder l'accès à l'application.
-  const ctx = await createAppContext({
-    skipBootstrapSync: true,
-    skipRecovery: true,
-    startScheduler: false,
-  });
+  const ctx = await createAppContext({ skipBootstrapSync: true, skipRecovery: true, startScheduler: false });
+  ctx.bootstrapStatus = 'starting';
   const server = createHttpServer(ctx);
   server.listen(ctx.config.port, ctx.config.host, () => {
     ctx.logger.info(`Méridien démarré sur http://${ctx.config.host}:${ctx.config.port}`, {
-      job: 'server',
-      context: { vault: ctx.config.vaultPath, db: ctx.config.dbPath, auth_writes: ctx.config.requireAuthForWrites },
+      job: 'server', context: { auth_writes: ctx.config.requireAuthForWrites },
     });
-    // Bootstrap différé : ne bloque pas l'accès à l'application.
-    runBootstrap(ctx).catch((err) => {
-      ctx.logger.error('Bootstrap différé échoué', { error: err.message });
-    });
-    if (ctx.config.enableScheduler) {
-      ctx.scheduler.start();
-    }
+    startDeferredBootstrap(ctx);
   });
 
-  const shutdown = () => {
-    ctx.close();
-    server.closeAllConnections?.();
-    server.close(() => process.exit(0));
+  let stopping = false;
+  const shutdown = async () => {
+    if (stopping) return;
+    stopping = true;
+    try { await shutdownServer(server, ctx); process.exit(0); }
+    catch { ctx.logger.error('Arrêt forcé : travaux encore actifs.', { job: 'server' }); process.exit(1); }
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);

@@ -40,8 +40,8 @@ Ce document permet à toute IA autorisée de comprendre, modifier et tester Mér
 ```bash
 npm run verify:all
 # Exécute dans l'ordre :
-# 1. npm run lint            (syntaxe JS, JSON-LD, zéro CDN, zéro localhost navigateur)
-# 2. npm run typecheck       (contrastes WCAG AA, budgets, docs obligatoires)
+# 1. npm run check:syntax    (syntaxe JS, JSON-LD, zéro CDN, zéro localhost navigateur)
+# 2. npm run check:contracts (contrastes WCAG AA, budgets, docs obligatoires ; pas une vérification de types)
 # 3. npm test                (suite complète unitaires + intégration + résilience)
 # 4. npm run build           (artefacts dist/ + manifeste SHA-256)
 # 5. npm run smoke           (parcours HTTP E2E de bout en bout)
