@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { ROOT_DIR } from './config.js';
-import { createAppContext } from './app.js';
+import { createAppContext, runBootstrap } from './app.js';
 import { renderLiveAppHtml } from './web/appHtml.js';
 import { computeCalibrationScorecard, resolveForecast } from './engine/learning.js';
 import { proposeStrategy } from './engine/strategies.js';
@@ -837,13 +837,27 @@ export function createHttpServer(ctx) {
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const ctx = await createAppContext();
+  // Contexte rapide : le bootstrap lourd (seed, synchronisation vault,
+  // prévisions initiales, rapport hebdo, intégrité) est différé après le
+  // listen HTTP afin de ne pas retarder l'accès à l'application.
+  const ctx = await createAppContext({
+    skipBootstrapSync: true,
+    skipRecovery: true,
+    startScheduler: false,
+  });
   const server = createHttpServer(ctx);
   server.listen(ctx.config.port, ctx.config.host, () => {
     ctx.logger.info(`Méridien démarré sur http://${ctx.config.host}:${ctx.config.port}`, {
       job: 'server',
       context: { vault: ctx.config.vaultPath, db: ctx.config.dbPath, auth_writes: ctx.config.requireAuthForWrites },
     });
+    // Bootstrap différé : ne bloque pas l'accès à l'application.
+    runBootstrap(ctx).catch((err) => {
+      ctx.logger.error('Bootstrap différé échoué', { error: err.message });
+    });
+    if (ctx.config.enableScheduler) {
+      ctx.scheduler.start();
+    }
   });
 
   const shutdown = () => {

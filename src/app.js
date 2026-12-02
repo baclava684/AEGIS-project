@@ -11,6 +11,49 @@ import { JobScheduler } from './scheduler/scheduler.js';
 import { SecurityManager } from './security/auth.js';
 import { generateWeeklyReport } from './engine/weeklyReport.js';
 
+/**
+ * Bootstrap lourd (seed, synchronisation vault, prévisions initiales, rapport
+ * hebdo, intégrité, reprise des jobs). Extraite de `createAppContext` afin
+ * de pouvoir être exécutée après que le serveur HTTP écoute, sans retarder
+ * l'accès à l'application.
+ */
+export async function runBootstrap({
+  db,
+  vault,
+  pipeline,
+  ingestion,
+  logger,
+  config,
+  scheduler,
+  skipSeed = false,
+  skipRecovery = false,
+}) {
+  // 1) Jeu de démonstration si la base est vide
+  const companyCount = db.prepare('SELECT COUNT(*) AS c FROM companies').get().c;
+  if (companyCount === 0 && !skipSeed) {
+    seedDatabase(db, { adminApiKey: config.defaultAdminApiKey });
+  }
+
+  // 2) Synchronisation vault, 3) prévisions initiales & rapport hebdo, 4) intégrité
+  await vault.syncAllFromDb(db);
+  const openFcCount = db.prepare("SELECT COUNT(*) AS c FROM forecasts WHERE status = 'open'").get().c;
+  if (openFcCount === 0) {
+    for (const t of ['AIR.PA', 'MC.PA', 'TTE.PA', 'SU.PA', 'SAN.PA']) {
+      await pipeline.runForCompany(t);
+    }
+  }
+  const repCount = db.prepare('SELECT COUNT(*) AS c FROM weekly_reports').get().c;
+  if (repCount === 0) {
+    await generateWeeklyReport(db, vault, { sourcesHealth: ingestion.getSourcesHealth() });
+  }
+  await vault.integrityCheck();
+
+  // Reprise automatique de tout job tué en cours avant redémarrage
+  if (!skipRecovery) {
+    await scheduler.recoverInterruptedJobs();
+  }
+}
+
 export async function createAppContext(options = {}) {
   const cfg = loadConfig(options.configOverrides || {});
   const logger = new Logger({ silent: Boolean(options.silentLogs) });
@@ -80,23 +123,7 @@ export async function createAppContext(options = {}) {
   // Initialisation cohérente si base fraîchement seedée :
   // 1) synchroniser le vault, 2) produire au moins une prévision ouverte & un rapport hebdo vérifié
   if (options.skipBootstrapSync !== true) {
-    await vault.syncAllFromDb(db);
-    const openFcCount = db.prepare("SELECT COUNT(*) AS c FROM forecasts WHERE status = 'open'").get().c;
-    if (openFcCount === 0) {
-      for (const t of ['AIR.PA', 'MC.PA', 'TTE.PA', 'SU.PA', 'SAN.PA']) {
-        await pipeline.runForCompany(t);
-      }
-    }
-    const repCount = db.prepare('SELECT COUNT(*) AS c FROM weekly_reports').get().c;
-    if (repCount === 0) {
-      await generateWeeklyReport(db, vault, { sourcesHealth: ingestion.getSourcesHealth() });
-    }
-    await vault.integrityCheck();
-  }
-
-  // Reprise automatique de tout job tué en cours avant redémarrage
-  if (options.skipRecovery !== true) {
-    await scheduler.recoverInterruptedJobs();
+    await runBootstrap({ db, vault, pipeline, ingestion, logger, config: cfg, scheduler, skipSeed: options.skipSeed, skipRecovery: options.skipRecovery });
   }
 
   if (options.startScheduler !== false && cfg.enableScheduler) {
