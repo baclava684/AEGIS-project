@@ -785,8 +785,8 @@
         </section>
 
         <section class="c-card">
-          <div class="c-card__label">Limites</div>
-          <p>Les analyses sont informatives et ne constituent pas un conseil en investissement. Une performance passée ne préjuge pas d’une performance future. Une donnée absente reste affichée comme manquante : elle n’est jamais remplacée par une estimation silencieuse.</p>
+          <div class="c-card__label">Données manquantes</div>
+          <p>Une donnée absente reste affichée comme manquante : elle n’est jamais remplacée par une estimation silencieuse.</p>
         </section>
       </div>`;
   }
@@ -1272,13 +1272,27 @@
   window.addEventListener('popstate', () => navigate(window.location.pathname, false));
 
   const themeBtn = document.getElementById('app-theme-btn');
+  const SUN_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+  const MOON_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+  function applyTheme(theme) {
+    const t = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', t);
+    if (themeBtn) {
+      themeBtn.innerHTML = t === 'dark' ? SUN_ICON : MOON_ICON;
+      const label = t === 'dark' ? 'Passer en mode jour' : 'Passer en mode nuit';
+      themeBtn.setAttribute('aria-label', label);
+      themeBtn.setAttribute('title', label);
+    }
+  }
   const savedTheme = localStorage.getItem('meridien_theme') || config.themeDefault || 'dark';
-  document.documentElement.setAttribute('data-theme', savedTheme === 'light' ? 'light' : 'dark');
-  themeBtn.addEventListener('click', () => {
-    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', next);
-    localStorage.setItem('meridien_theme', next);
-  });
+  applyTheme(savedTheme);
+  if (themeBtn) {
+    themeBtn.addEventListener('click', () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+      localStorage.setItem('meridien_theme', next);
+    });
+  }
 
   // --- Interactions 3D : inclinaison douce des cartes au survol (désactivée si mouvement réduit) ---
   const prefersReducedMotion = typeof window.matchMedia === 'function'
