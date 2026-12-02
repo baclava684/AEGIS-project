@@ -105,10 +105,12 @@ export async function createAppContext(options = {}) {
     logger,
     enableLiveFetch: cfg.enableLiveFetch,
     timezone: cfg.timezone,
-    configuredSources: {
-      quotes_primary: Boolean(cfg.quotesPrimaryUrl), quotes_fallback: Boolean(cfg.quotesFallbackUrl),
+    configuredSources: options.configuredSources || {
+      quotes_primary: Boolean(cfg.quotesPrimaryUrl), quotes_fallback: Boolean(cfg.quotesFallbackUrl || cfg.yahooChartUrls?.length),
+      quotes_fmp: Boolean(cfg.fmpApiKey),
       news_rss_1: Boolean(cfg.newsRssUrls[0]), news_rss_2: Boolean(cfg.newsRssUrls[1]), news_rss_3: Boolean(cfg.newsRssUrls[2]),
-      dividends_feed: Boolean(cfg.dividendsFeedUrl), earnings_feed: Boolean(cfg.earningsFeedUrl),
+      dividends_feed: Boolean(cfg.dividendsFeedUrl), dividends_yahoo: Boolean(cfg.quotesFallbackUrl || cfg.yahooChartUrls?.length),
+      earnings_feed: Boolean(cfg.earningsFeedUrl || cfg.fmpApiKey), macro_frankfurter: Boolean(cfg.frankfurterBaseUrl),
     },
     // Adaptateurs réseau construits UNIQUEMENT si ENABLE_LIVE_FETCH=true (sinon base locale déterministe)
     liveAdapters: cfg.enableLiveFetch ? createLiveAdapters({ db, config: cfg, fetchImpl: options.fetchImpl || fetch }) : null,

@@ -748,7 +748,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
         id: d.id,
         type: 'dividend',
         ticker: d.ticker,
-        filename: `DIV--${d.ticker}--${d.fiscal_year}-${slugify(d.label)}.md`,
+        filename: `DIV--${d.ticker}--${d.fiscal_year}-${slugify(d.label)}${d.ex_date ? `-${d.ex_date}` : ''}.md`,
         status: d.status,
         links: [d.ticker],
         tags: ['dividende', slugify(d.ticker)],

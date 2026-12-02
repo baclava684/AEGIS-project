@@ -4,7 +4,7 @@ Plateforme d'analyse boursière calibrée, avec mémoire durable Obsidian.
 
 > « Ne jamais repartir de zéro. » Chaque analyse lit le vault Obsidian avant d'être produite, mesure ses propres erreurs à échéance et documente ses enseignements.
 
-Méridien combine une base transactionnelle SQLite (vérité numérique), un vault Obsidian (mémoire humaine et graphe de connaissances), un moteur de prévision calibré et un scheduler de 13 jobs. Il expose un terminal web, une API REST et un serveur MCP pour IA.
+Méridien combine une base transactionnelle SQLite (vérité numérique), un vault Obsidian (mémoire humaine et graphe de connaissances), un moteur de prévision calibré et un scheduler de 15 jobs. Il expose un terminal web, une API REST et un serveur MCP pour IA.
 
 ## Ce que fait Méridien
 
@@ -24,9 +24,9 @@ Méridien combine une base transactionnelle SQLite (vérité numérique), un vau
 
 ```bash
 cp .env.example .env       # Configuration locale (les secrets réels restent hors Git)
-npm run migrate            # Migrations SQLite 001 à 005
+npm run migrate            # Migrations SQLite 001 à 006
 npm run seed               # Jeu FICTIF de démonstration — jamais en production
-npm run verify:all         # Lint, contrats, tests, build et smoke E2E
+npm run verify:all         # Syntaxe, contrats, tests, build et smoke E2E
 npm start                  # HTTP + scheduler sur 0.0.0.0:3000
 ```
 
@@ -62,7 +62,7 @@ Le fichier `.env` à la racine est chargé automatiquement au démarrage, sans j
 | `OBSIDIAN_REST_URL` / `OBSIDIAN_REST_KEY` | vide | Mode 2 : Obsidian Local REST API (un seul écrivain, HTTPS + TLS vérifié en production) |
 | `ENABLE_LIVE_FETCH` | `false` (code) | `true` : connecteurs réseau (cours, RSS, flux JSON déclarés) |
 | `ENABLE_LLM` | `true` | Enrichissement LLM des 7 couches (narration + tilt borné étiqueté ESTIMATION) |
-| `ENABLE_SCHEDULER` | `true` | 13 jobs de `JOB_SPECS` sur cadence calendaire (`TIMEZONE`, défaut `Europe/Paris`) |
+| `ENABLE_SCHEDULER` | `true` | 15 jobs de `JOB_SPECS` sur cadence calendaire (`TIMEZONE`, défaut `Europe/Paris`) |
 | `REQUIRE_AUTH_FOR_WRITES` | `true` | Toute écriture API exige une clé scoppée ou une session ; `false` = démo locale uniquement |
 | `SESSION_SECRET` / `SESSION_TTL_MS` / `COOKIE_SECURE` | dev / 8 h / `false` | Signature, durée et transport des sessions (secret fort + `true` obligatoires en production) |
 | `DEFAULT_ADMIN_API_KEY` | clé de développement | Clé initiale, créée uniquement si aucune clé n'existe |
@@ -98,7 +98,7 @@ Sources (cours, RSS, dividendes, Discord autorisé)
 | `src/vault/` | Vault Obsidian : index, verrous, blocs `AUTO`/`HUMAN`, graphe, backup |
 | `src/ingestion/` | Connecteurs redondants, circuit breakers, cache SWR, connecteurs live opt-in |
 | `src/engine/` | Pipeline 5 étages, prévision Student-t, calibration, HRP, apprentissage, stratégies, rapport hebdo |
-| `src/scheduler/` | 13 jobs calendaires, verrous SQLite, reprise après crash |
+| `src/scheduler/` | 15 jobs calendaires, verrous SQLite, reprise après crash |
 | `src/security/` | Clés API scoppées, sessions signées, anti-CSRF, rate-limit, audit |
 | `src/mcp/` | 6 outils MCP (stdio JSON-RPC 2.0 + pont HTTP) |
 | `src/web/` | Terminal SPA sans dépendance, branché sur l'API live |
@@ -147,7 +147,7 @@ SQLite et le vault n'ont **pas de snapshot atomique commun** : pour un point de 
 ## Vérification
 
 ```bash
-npm run verify:all   # lint + typecheck (contrats) + tests + build + smoke E2E
+npm run verify:all   # check:syntax + check:contracts + tests + build + smoke E2E
 npm test             # Suite node:test (unitaires, intégration, résilience, API, SPA, MCP)
 npm run benchmark:algorithm   # Benchmark déterministe ancien moteur vs moteur v2
 ```

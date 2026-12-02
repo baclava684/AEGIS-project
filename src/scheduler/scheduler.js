@@ -46,6 +46,8 @@ export class JobScheduler {
     this.specs = specs;
     this.ownerId = `worker_${process.pid}_${crypto.randomBytes(3).toString('hex')}`;
     this.timers = [];
+    this.activeJobs = new Set();
+    this.activeHandlers = new Set();
     this.nextRuns = {};
     this.running = false;
     this.handlers = this.#buildHandlers();
@@ -72,7 +74,7 @@ export class JobScheduler {
       ingest_dividends: async () => {
         const result = await this.ingestion.fetchDividends();
         const persisted = this.ingestion.persistDividends(result.items);
-        return { rows: persisted, degraded: result.degraded, details: { fetched: result.items.length, sources_down: result.sourcesDown } };
+        return { rows: persisted, degraded: result.degraded, details: { fetched: result.items.length, sources_down: result.sourcesDown, sources_incomplete: result.sourcesIncomplete } };
       },
       ingest_earnings: async () => {
         const result = await this.ingestion.fetchEarnings();
@@ -305,7 +307,20 @@ export class JobScheduler {
     `).run(jobName, jobName, keep);
   }
 
-  async runJob(jobName, { customHandler = null } = {}) {
+  runJob(jobName, options = {}) {
+    const work = this.#runJob(jobName, options);
+    this.activeJobs.add(work);
+    work.then(() => this.activeJobs.delete(work), () => this.activeJobs.delete(work));
+    return work;
+  }
+
+  async drain() {
+    while (this.activeJobs.size || this.activeHandlers.size) {
+      await Promise.allSettled([...this.activeJobs, ...this.activeHandlers]);
+    }
+  }
+
+  async #runJob(jobName, { customHandler = null } = {}) {
     const spec = this.specs.find((j) => j.name === jobName);
     const handler = customHandler || this.handlers[jobName];
     if (!spec || !handler) throw new Error(`Job inconnu : ${jobName}`);
@@ -330,7 +345,10 @@ export class JobScheduler {
       for (let attempt = 1; attempt <= spec.retries; attempt++) {
         lastAttempt = attempt;
         try {
-          const res = await this.#withTimeout(Promise.resolve().then(() => handler()), spec.timeoutMs, jobName);
+          const work = Promise.resolve().then(() => handler());
+          this.activeHandlers.add(work);
+          work.then(() => this.activeHandlers.delete(work), () => this.activeHandlers.delete(work));
+          const res = await this.#withTimeout(work, spec.timeoutMs, jobName);
           const status = res?.degraded ? 'degraded' : 'ok';
           const endedAt = new Date().toISOString();
           const details = res?.details ?? null;
@@ -389,7 +407,7 @@ export class JobScheduler {
   }
 
   /**
-   * Planifie TOUS les jobs déclarés dans `JOB_SPECS` (13) selon leur cadence calendaire
+   * Planifie TOUS les jobs déclarés dans `JOB_SPECS` (15) selon leur cadence calendaire
    * (`schedule`), interprétée dans le fuseau configuré : intervalle éventuellement restreint à une
    * fenêtre, heure quotidienne ou heure hebdomadaire. Chaque job est réarmé après exécution ;
    * `runJob()` (déclenchement manuel) ignore les fenêtres.
@@ -408,6 +426,7 @@ export class JobScheduler {
     const next = nextRunAt(spec.schedule, now, this.timezone);
     this.nextRuns[spec.name] = next.toISOString();
     const timer = setTimeout(async () => {
+      this.timers = this.timers.filter((item) => item !== timer);
       if (!this.running) return;
       try {
         await this.runJob(spec.name);
