@@ -101,13 +101,13 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
   let result;
   switch (toolName) {
     case 'get_company_context':
-      result = ctx.vault.getCompanyContext(args.ticker);
+      result = await ctx.vault.getCompanyContext(args.ticker);
       break;
     case 'run_forecast':
       result = await ctx.pipeline.runForCompany(args.ticker, { horizon: args.horizon || '3M' });
       break;
     case 'write_vault_note':
-      result = ctx.vault.upsertNote({
+      result = await ctx.vault.upsertNote({
         id: args.id,
         type: args.type,
         ticker: args.ticker || null,
@@ -124,13 +124,18 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
         : ctx.db.prepare("SELECT * FROM forecasts WHERE status = 'open' ORDER BY issued_at DESC").all();
       break;
     case 'propose_strategy':
-      result = proposeStrategy(ctx.db, ctx.vault, args);
+      result = await proposeStrategy(ctx.db, ctx.vault, args);
       break;
     case 'resolve_forecast':
-      result = resolveForecast(ctx.db, ctx.vault, args.forecast_id, Number(args.outcome_price));
+      result = await resolveForecast(ctx.db, ctx.vault, args.forecast_id, Number(args.outcome_price));
       break;
-    default:
-      throw new Error(`Outil non implémenté : ${toolName}`);
+    default: {
+      // Inatteignable tant que le switch couvre MCP_TOOL_DEFINITIONS ; garde-fou explicite pour toute
+      // définition ajoutée sans implémentation (sinon erreur 500 opaque au lieu d'un message clair).
+      const err = new Error(`Outil MCP déclaré mais non implémenté : ${toolName}`);
+      err.statusCode = 501;
+      throw err;
+    }
   }
 
   ctx.security.audit({

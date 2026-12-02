@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { assertOutcomePrice } from '../errors.js';
+import { assertOutcomePrice, httpError } from '../errors.js';
 
 const SHRINKAGE_ALPHA = 20;
 const MIN_RESOLVED_FOR_RELIABILITY = 20;
@@ -85,6 +85,16 @@ export function ingestDiscordMessage(db, message, { knownTickers = [] } = {}) {
     }
   }
 
+  // Idempotence de la synchronisation (bot officiel / export autorisé) : un même message source
+  // n'est jamais ingéré deux fois, même si l'export est relu ou le curseur de pagination recule.
+  const sourceMessageId = message.source_message_id ? String(message.source_message_id).slice(0, 64) : null;
+  if (sourceSlug && sourceMessageId) {
+    const duplicate = db.prepare('SELECT id FROM discord_forecasts WHERE source_slug = ? AND source_message_id = ?').get(sourceSlug, sourceMessageId);
+    if (duplicate) {
+      return { accepted: false, reason: 'duplicate_message', duplicate_of: duplicate.id, extracted: null };
+    }
+  }
+
   const extracted = extractDiscordForecast(rawText, {
     author,
     sourceSlug,
@@ -107,13 +117,13 @@ export function ingestDiscordMessage(db, message, { knownTickers = [] } = {}) {
   const now = new Date().toISOString();
   db.prepare(`
     INSERT INTO discord_forecasts
-    (id, source_slug, raw_text, author, posted_at, ticker, direction, reference_price, target_price, deadline, extraction_confidence, needs_human_review, status, source, schema_version, created, updated)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, 1, ?, ?)
+    (id, source_slug, raw_text, author, posted_at, ticker, direction, reference_price, target_price, deadline, extraction_confidence, needs_human_review, status, source_message_id, source, schema_version, created, updated)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, 1, ?, ?)
   `).run(
     extracted.id, extracted.source_slug, extracted.raw_text, extracted.author, extracted.posted_at,
     extracted.ticker, extracted.direction, extracted.reference_price, extracted.target_price,
     extracted.deadline, extracted.extraction_confidence, extracted.needs_human_review,
-    `discord:${extracted.source_slug || 'manual'}`, now, now
+    sourceMessageId, `discord:${extracted.source_slug || 'manual'}`, now, now
   );
 
   // S'assurer que le contributeur existe
@@ -175,7 +185,7 @@ export function computeContributorScore({ nResolved, nCorrect, brier = null, bia
 export function resolveDiscordForecast(db, forecastId, outcomePrice) {
   const price = assertOutcomePrice(outcomePrice);
   const row = db.prepare('SELECT * FROM discord_forecasts WHERE id = ?').get(forecastId);
-  if (!row) throw new Error(`Prévision Discord introuvable : ${forecastId}`);
+  if (!row) throw httpError(404, `Prévision Discord introuvable : ${forecastId}`);
   // Idempotence : une prévision déjà résolue n'est jamais recomptée dans contributors.* (invariant §3.4)
   if (row.status !== 'open') {
     return { id: forecastId, status: row.status, already_resolved: true, requested_outcome_price: price, dirCorrect: null, brier: row.brier ?? null };

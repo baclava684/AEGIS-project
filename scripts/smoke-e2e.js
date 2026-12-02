@@ -42,10 +42,19 @@ try {
   assert.ok(ficheApi.vault_context.total_related_notes > 0);
 
   // 4. Lancement d'une prévision temps réel via pipeline (lecture vault -> forecast -> reco)
-  const analyzeRes = await fetch(`${base}/api/v1/companies/AIR.PA/analyze`, {
+  //    Toute écriture exige une clé scoppée : 401 sans clé, 201 avec la clé admin.
+  const analyzeBody = JSON.stringify({ horizon: '3M' });
+  const noAuth = await fetch(`${base}/api/v1/companies/AIR.PA/analyze`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ horizon: '3M' }),
+    body: analyzeBody,
+  });
+  assert.equal(noAuth.status, 401);
+  const adminAuth = { 'Content-Type': 'application/json', Authorization: `Bearer ${ctx.config.defaultAdminApiKey}` };
+  const analyzeRes = await fetch(`${base}/api/v1/companies/AIR.PA/analyze`, {
+    method: 'POST',
+    headers: adminAuth,
+    body: analyzeBody,
   });
   assert.equal(analyzeRes.status, 201);
   const analyzed = await analyzeRes.json();
@@ -63,11 +72,55 @@ try {
   assert.ok(reps.reports.length >= 1);
   assert.ok(reps.reports[0].word_count >= 1200);
 
-  // 7. Santé /health + SEO
-  const health = await (await fetch(`${base}/health`)).json();
+  // 7. Santé /health, en-têtes de sécurité + SEO
+  const healthRes = await fetch(`${base}/health`);
+  assert.equal(healthRes.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(healthRes.headers.get('x-frame-options'), 'DENY');
+  const health = await healthRes.json();
   assert.equal(health.status, 'ok');
   assert.equal(health.db, 'ok');
   assert.equal(health.vault.integrity, 'ok');
+
+  // 8. Pages SPA (shell + code client) et 404 réel
+  for (const route of ['/analyses', '/journal', '/methode', '/acces', '/styleguide', '/admin', '/status']) {
+    assert.equal((await fetch(`${base}${route}`)).status, 200, `route ${route}`);
+  }
+  assert.equal((await fetch(`${base}/inconnu`)).status, 404);
+  const appJs = await fetch(`${base}/app.js`);
+  assert.equal(appJs.status, 200);
+  assert.match(appJs.headers.get('content-type'), /javascript/);
+
+  // 9. Journal : création authentifiée -> DB + note vault
+  const postRes = await fetch(`${base}/api/v1/journal`, {
+    method: 'POST',
+    headers: adminAuth,
+    body: JSON.stringify({
+      title: 'Smoke — lecture du carnet de commandes',
+      body_md: '## Carnet\n\n' + 'Le carnet de commandes constitue un indicateur avancé de la visibilité du chiffre d’affaires. '.repeat(3),
+      tags: ['smoke'],
+    }),
+  });
+  assert.equal(postRes.status, 201);
+  const post = await postRes.json();
+  assert.equal(post.vault.queued, false);
+  assert.ok(fs.existsSync(path.join(tmp, 'vault', '15_Journal', `POST--${post.post.slug}.md`)));
+  assert.equal((await (await fetch(`${base}/api/v1/journal/${post.post.slug}`)).json()).post.title, 'Smoke — lecture du carnet de commandes');
+
+  // 10. Administration : approbation d'une demande d'accès -> clé à moindre privilège
+  const reqRes = await fetch(`${base}/api/v1/access-requests`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prenom: 'Smoke', nom: 'Test', email: 'smoke@meridien.local', profil: 'particulier', objectif: 'Vérification de bout en bout', rgpd: true }),
+  });
+  assert.equal(reqRes.status, 201);
+  const reference = (await reqRes.json()).reference;
+  assert.match(reference, /^ACC-\d{4}-\d{6}$/);
+  const approve = await fetch(`${base}/api/v1/admin/access-requests/${reference}/approve`, { method: 'POST', headers: adminAuth, body: '{}' });
+  assert.equal(approve.status, 200);
+  const granted = (await approve.json()).api_key;
+  assert.deepEqual(granted.scopes, ['read:data', 'read:vault']);
+  assert.equal((await fetch(`${base}/api/v1/overview`, { headers: { Authorization: `Bearer ${granted.key}` } })).status, 200);
+  assert.equal((await fetch(`${base}/api/v1/admin/api-keys`, { headers: { Authorization: `Bearer ${granted.key}` } })).status, 403);
 
   const robots = await (await fetch(`${base}/robots.txt`)).text();
   assert.ok(robots.includes('Disallow: /styleguide'));
@@ -75,12 +128,15 @@ try {
   assert.ok(sitemap.includes('/analyses/AIR.PA'));
 
   console.log('Smoke E2E OK :', JSON.stringify({
-    routes_checked: ['/', '/meridien.html', '/analyses/AIR.PA', '/api/v1/companies/AIR.PA/analyze', '/api/v1/forecasts', '/api/v1/reports', '/health', '/robots.txt', '/sitemap.xml'],
+    routes_checked: ['/', '/meridien.html', '/analyses/AIR.PA', '/journal', '/methode', '/acces', '/styleguide', '/admin', '/app.js', '/inconnu (404)',
+      '/api/v1/companies/AIR.PA/analyze (401 puis 201)', '/api/v1/forecasts', '/api/v1/reports', '/api/v1/journal', '/api/v1/admin/access-requests', '/health', '/robots.txt', '/sitemap.xml'],
     vault_read_before_forecast: analyzed.artifacts.stages.context.vault_read,
     forecast_p50: analyzed.forecast.p50,
     weekly_report_words: reps.reports[0].word_count,
     brier_mean: fcs.scorecard.brier_mean,
     health_status: health.status,
+    journal_vault_note: `15_Journal/POST--${post.post.slug}.md`,
+    access_reference: reference,
   }, null, 2));
 } finally {
   server.close();

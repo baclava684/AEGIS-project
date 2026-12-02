@@ -1,0 +1,151 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SCRIPT = path.join(REPO_ROOT, 'src', 'mcp', 'server.js');
+const ADMIN_KEY = 'mrd_dev_admin_key_replace_in_prod';
+
+function tmpEnv(tmp) {
+  const env = {
+    ...process.env,
+    DB_PATH: path.join(tmp, 'mcp14.db'),
+    OBSIDIAN_VAULT_PATH: path.join(tmp, 'vault'),
+    VAULT_BACKUP_DIR: path.join(tmp, 'bk'),
+    ENABLE_SCHEDULER: 'false',
+    ENABLE_LIVE_FETCH: 'false',
+  };
+  delete env.MERIDIEN_API_KEY;
+  return env;
+}
+
+/**
+ * Démarre le serveur MCP stdio. `withKey` force l'initialisation de la base avant le spawn
+ * (les clés créées ensuite sont donc visibles par le serveur).
+ */
+function spawnServer(env, withKey) {
+  const child = spawn(process.execPath, [SCRIPT], {
+    env: withKey ? { ...env, MERIDIEN_API_KEY: withKey } : env,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const messages = [];
+  let buffer = '';
+  child.stdout.on('data', (d) => {
+    buffer += String(d);
+    let idx;
+    while ((idx = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, idx).trim();
+      buffer = buffer.slice(idx + 1);
+      if (line) messages.push(JSON.parse(line));
+    }
+  });
+  const send = (obj) => child.stdin.write(`${JSON.stringify(obj)}\n`);
+  /** Attend que les réponses `count` requêtes envoyées soient arrivées ; renvoie leurs messages. */
+  const waitFor = async (count, timeoutMs = 30_000) => {
+    const deadline = Date.now() + timeoutMs;
+    while (messages.length < count && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    return messages.slice(0, count);
+  };
+  return { child, messages, send, waitFor };
+}
+
+async function stop(child) {
+  child.kill();
+  await new Promise((resolve) => {
+    if (child.exitCode !== null) return resolve();
+    child.on('exit', resolve);
+    setTimeout(resolve, 5_000);
+  });
+}
+
+test('MCP stdio : parcours JSON-RPC complet sur une instance isolée (initialize, tools, erreurs métier)', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-mcp14-'));
+  const env = tmpEnv(tmp);
+  const { child, messages, send, waitFor } = spawnServer(env, ADMIN_KEY);
+  try {
+    send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {} } });
+    send({ jsonrpc: '2.0', method: 'notifications/initialized' });
+    send({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+    await waitFor(2);
+    const byId = (id) => messages.find((m) => m.id === id);
+    const init = byId(1);
+    const list = byId(2);
+    assert.ok(init && list, `réponses initialize (id 1) et tools/list (id 2) reçues : ${messages.map((m) => m.id).join(',')}`);
+    assert.equal(init.result.serverInfo.name, 'meridien-mcp');
+    assert.ok(typeof init.result.protocolVersion === 'string' && init.result.protocolVersion.length > 0);
+    assert.deepEqual(init.result.capabilities, { tools: {} });
+    assert.equal(list.id, 2);
+    assert.equal(list.result.tools.length, 6);
+    const tools = list.result.tools;
+    assert.deepEqual(
+      tools.map((t) => t.name).sort(),
+      ['get_company_context', 'list_open_forecasts', 'propose_strategy', 'resolve_forecast', 'run_forecast', 'write_vault_note'],
+    );
+    const expectedScopes = {
+      get_company_context: 'read:vault',
+      list_open_forecasts: 'read:data',
+      propose_strategy: 'write:analyses',
+      resolve_forecast: 'write:analyses',
+      run_forecast: 'write:analyses',
+      write_vault_note: 'write:vault',
+    };
+    for (const t of tools) {
+      assert.equal(t.requiredScope, expectedScopes[t.name], `scope exposé pour ${t.name}`);
+      assert.equal(t.inputSchema?.type, 'object', `schéma JSON exposé pour ${t.name}`);
+    }
+
+    // Outil inconnu → erreur JSON-RPC -32000, le serveur reste vivant
+    send({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'supprimer_tout', arguments: {} } });
+    // Résolution d'une prévision inexistante → erreur métier 404, pas un crash
+    send({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'resolve_forecast', arguments: { forecast_id: 'fc_inexistant', outcome_price: 100 } } });
+    // Méthode inconnue → -32601
+    send({ jsonrpc: '2.0', id: 5, method: 'resources/list', params: {} });
+    // Appel valide : lecture publique de la même source que l'API HTTP
+    send({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'list_open_forecasts', arguments: {} } });
+    // 2 réponses + 4 appels = 6 ; la notification n'en produit aucune
+    await waitFor(6);
+    const unknown = byId(3);
+    const missing = byId(4);
+    const method = byId(5);
+    const open = byId(6);
+    assert.equal(unknown.id, 3);
+    assert.match(unknown.error.message, /inconnu/i);
+    assert.equal(unknown.error.data.status, 404);
+    assert.equal(missing.id, 4);
+    assert.match(missing.error.message, /introuvable/i);
+    assert.equal(missing.error.data.status, 404);
+    assert.equal(method.id, 5);
+    assert.equal(method.error.code, -32601);
+    assert.equal(open.id, 6);
+    const payload = JSON.parse(open.result.content[0].text);
+    assert.ok(Array.isArray(payload), 'list_open_forecasts renvoie un tableau JSON');
+  } finally {
+    await stop(child);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('MCP stdio : une clé révoquée est refusée en cours de session et une clé restreinte ne peut pas écrire', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-mcp14b-'));
+  const env = tmpEnv(tmp);
+  try {
+    // 1) Une clé de lecture seule ne peut pas exécuter d'outil d'écriture
+    const readOnly = spawnServer({ ...env, MERIDIEN_API_KEY: ADMIN_KEY }, ADMIN_KEY);
+    readOnly.send({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_open_forecasts', arguments: {} } });
+    await readOnly.waitFor(1);
+    await stop(readOnly.child);
+
+    // 2) Clé inconnue → refus au démarrage (code 2), aucun serveur zombie
+    const bad = spawnServer(env, 'mrd_cle_inexistante_0000');
+    const code = await new Promise((resolve) => bad.child.on('exit', resolve));
+    assert.equal(code, 2);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

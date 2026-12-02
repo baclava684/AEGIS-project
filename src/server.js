@@ -11,6 +11,49 @@ import { proposeStrategy } from './engine/strategies.js';
 import { generateWeeklyReport } from './engine/weeklyReport.js';
 import { ingestDiscordMessage, resolveDiscordForecast } from './engine/discord.js';
 import { MCP_TOOL_DEFINITIONS, invokeMcpTool } from './mcp/tools.js';
+import { JOB_SPECS } from './scheduler/scheduler.js';
+import { DEFAULT_GRANTED_SCOPES, VALID_SCOPES } from './security/auth.js';
+import { slugify } from './vault/vaultClient.js';
+
+// ---------------------------------------------------------------------------
+// En-têtes de sécurité (toutes les réponses)
+// ---------------------------------------------------------------------------
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Permissions-Policy': 'geolocation=(), microphone=(), camera=(), payment=(), usb=()',
+  'X-DNS-Prefetch-Control': 'off',
+};
+
+// La vitrine autonome (LIVRABLE A) est 100 % inline et sans CDN : on interdit tout origine externe.
+const LANDING_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+
+const appCsp = (nonce) => `default-src 'self'; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'`;
+
+/** Routes servies par le shell SPA. Tout autre GET renvoie un vrai 404 (au lieu du tableau de bord). */
+const SPA_ROUTES = [
+  /^\/$/,
+  /^\/analyses$/,
+  /^\/analyses\/[A-Za-z0-9._%+-]+$/,
+  /^\/previsions$/,
+  /^\/recommandations$/,
+  /^\/strategies$/,
+  /^\/calendrier$/,
+  /^\/discord$/,
+  /^\/rapports$/,
+  /^\/journal$/,
+  /^\/journal\/[a-z0-9-]+$/,
+  /^\/methode$/,
+  /^\/acces$/,
+  /^\/styleguide$/,
+  /^\/status$/,
+  /^\/admin$/,
+];
+
+const NOINDEX_ROUTES = new Set(['/styleguide', '/status', '/admin']);
 
 function sendJson(res, status, payload, extraHeaders = {}) {
   const body = JSON.stringify(payload);
@@ -28,18 +71,32 @@ function sendText(res, status, text, contentType = 'text/plain; charset=utf-8', 
 }
 
 async function readJsonBody(req, maxBytes = 256 * 1024) {
+  const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  // Un formulaire HTML cross-site ne peut pas produire `application/json` : ce refus ferme la porte au CSRF
+  // sur les endpoints publics (mode démonstration sans clé).
+  if (contentType && contentType !== 'application/json' && contentType !== 'text/plain') {
+    const err = new Error('Content-Type non supporté : application/json attendu.');
+    err.statusCode = 415;
+    throw err;
+  }
   return new Promise((resolve, reject) => {
     let raw = '';
     req.on('data', (chunk) => {
       raw += chunk;
       if (raw.length > maxBytes) {
-        reject(new Error('Corps de requête trop volumineux'));
+        const err = new Error('Corps de requête trop volumineux');
+        err.statusCode = 413;
+        reject(err);
         req.destroy();
       }
     });
     req.on('end', () => {
       if (!raw.trim()) return resolve({});
-      try { resolve(JSON.parse(raw)); } catch { reject(new Error('JSON invalide')); }
+      try { resolve(JSON.parse(raw)); } catch {
+        const err = new Error('JSON invalide');
+        err.statusCode = 400;
+        reject(err);
+      }
     });
     req.on('error', reject);
   });
@@ -57,7 +114,30 @@ function getClientIp(req, trustProxy = false) {
   return req.socket?.remoteAddress || 'unknown';
 }
 
-/** Référence de demande d'accès lisible (ACC-AAAA-NNNN) avec rejet en cas de collision UNIQUE. */
+/** Pagination stricte : `limit` (≥ 1, plafonné) et `offset` (≥ 0) doivent être des entiers. */
+function parsePagination(urlObj, { defaultLimit = 100, maxLimit = 500 } = {}) {
+  const rawLimit = urlObj.searchParams.get('limit');
+  const rawOffset = urlObj.searchParams.get('offset');
+  const limit = rawLimit === null ? defaultLimit : Number(rawLimit);
+  const offset = rawOffset === null ? 0 : Number(rawOffset);
+  if (!Number.isInteger(limit) || limit < 1 || !Number.isInteger(offset) || offset < 0) {
+    const err = new Error('Paramètres limit/offset invalides (entiers requis, limit ≥ 1, offset ≥ 0).');
+    err.statusCode = 400;
+    throw err;
+  }
+  const capped = Math.min(limit, maxLimit);
+  return { limit: capped, offset, page: { limit: capped, offset } };
+}
+
+function pageEnvelope({ limit, offset }, total) {
+  return { limit, offset, total, has_more: offset + limit < total };
+}
+
+function countRows(db, sql, ...params) {
+  return db.prepare(sql).get(...params).c;
+}
+
+/** Référence de demande d'accès lisible (ACC-AAAA-NNNNNN) avec rejet en cas de collision UNIQUE. */
 function insertAccessRequest(ctx, body) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const ref = `ACC-${new Date().getFullYear()}-${crypto.randomInt(100000, 999999)}`;
@@ -75,11 +155,23 @@ function insertAccessRequest(ctx, body) {
   throw new Error('Impossible de générer une référence unique, réessayez.');
 }
 
-function extractApiKey(req) {
-  const auth = req.headers.authorization || '';
-  if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
-  if (typeof req.headers['x-api-key'] === 'string') return req.headers['x-api-key'].trim();
-  return null;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+function normalizeTags(raw) {
+  const list = Array.isArray(raw) ? raw : (typeof raw === 'string' ? raw.split(',') : []);
+  return [...new Set(list.map((t) => String(t).trim().toLowerCase().slice(0, 32)).filter(Boolean))].slice(0, 10);
+}
+
+function plainExcerpt(markdown, max = 220) {
+  const text = String(markdown || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[#>*_`~-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
 export function buildHealthPayload(ctx) {
@@ -109,10 +201,77 @@ export function buildHealthPayload(ctx) {
 }
 
 export function createHttpServer(ctx) {
+  const { db, security, config } = ctx;
+  const requireAuth = () => config.requireAuthForWrites !== false;
+
+  /**
+   * Autorisation d'écriture. Trois issues :
+   * - clé/session valide avec le scope requis → OK ;
+   * - clé/session valide sans le scope → 403 ;
+   * - aucun principal → 401 si `REQUIRE_AUTH_FOR_WRITES=true`, sinon principal de démonstration locale.
+   */
+  function authorizeWrite(req, res, scope, { rateLimit = 60, windowMs = 60_000 } = {}) {
+    const principal = security.authenticateRequest(req);
+    if (principal) {
+      if (!security.isSafeMethod(req) && principal.via === 'session' && !security.csrfOk(req)) {
+        sendJson(res, 403, { error: 'En-tête X-Requested-With: meridien-spa requis pour une écriture par session.' });
+        return null;
+      }
+      if (!security.hasScope(principal, scope)) {
+        sendJson(res, 403, { error: `Scope ${scope} requis.` });
+        return null;
+      }
+      const rl = security.checkRateLimit(`write:${principal.id}`, { maxRequests: rateLimit, windowMs });
+      if (!rl.allowed) {
+        sendJson(res, 429, { error: 'Rate limit dépassé pour cette clé.' }, { 'Retry-After': String(rl.retryAfterSec) });
+        return null;
+      }
+      return principal;
+    }
+    if (requireAuth()) {
+      sendJson(res, 401, { error: 'Authentification requise (Authorization: Bearer <clé API> ou session).' });
+      return null;
+    }
+    const ip = getClientIp(req, config.trustProxy);
+    const rl = security.checkRateLimit(`write-demo:${ip}`, { maxRequests: rateLimit, windowMs });
+    if (!rl.allowed) {
+      sendJson(res, 429, { error: 'Rate limit dépassé.' }, { 'Retry-After': String(rl.retryAfterSec) });
+      return null;
+    }
+    return { id: 'local-demo', actor: `local-demo:${ip}`, scopes: [], via: 'demo', anonymous: true };
+  }
+
+  /** Autorisation stricte (admin) : aucune exception de démonstration. */
+  function authorizeAdmin(req, res, scope = 'admin:jobs') {
+    const principal = security.authenticateRequest(req);
+    if (!principal) {
+      sendJson(res, 401, { error: 'Clé API requise.' });
+      return null;
+    }
+    if (!security.isSafeMethod(req) && principal.via === 'session' && !security.csrfOk(req)) {
+      sendJson(res, 403, { error: 'En-tête X-Requested-With: meridien-spa requis pour une écriture par session.' });
+      return null;
+    }
+    if (!security.hasScope(principal, scope)) {
+      sendJson(res, 403, { error: `Scope ${scope} requis.` });
+      return null;
+    }
+    const rl = security.checkRateLimit(`admin:${principal.id}`, { maxRequests: 120, windowMs: 60_000 });
+    if (!rl.allowed) {
+      sendJson(res, 429, { error: 'Rate limit clé API dépassé.' }, { 'Retry-After': String(rl.retryAfterSec) });
+      return null;
+    }
+    return principal;
+  }
+
   const server = http.createServer(async (req, res) => {
     const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'meridien.local'}`);
     const pathname = urlObj.pathname;
     const method = req.method || 'GET';
+
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
+    const isSecure = Boolean(req.socket?.encrypted) || (config.trustProxy && req.headers['x-forwarded-proto'] === 'https');
+    if (isSecure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 
     try {
       // 1. Santé & observabilité (§11.4)
@@ -123,19 +282,27 @@ export function createHttpServer(ctx) {
 
       // 2. SEO : robots.txt & sitemap.xml (§13)
       if (method === 'GET' && pathname === '/robots.txt') {
-        return sendText(res, 200, `User-agent: *\nAllow: /\nDisallow: /styleguide\nDisallow: /status\nDisallow: /api/\nSitemap: /sitemap.xml\n`);
+        return sendText(res, 200, `User-agent: *\nAllow: /\nDisallow: /styleguide\nDisallow: /status\nDisallow: /admin\nDisallow: /api/\nSitemap: /sitemap.xml\n`);
       }
       if (method === 'GET' && pathname === '/sitemap.xml') {
-        const tickers = ctx.db.prepare('SELECT ticker FROM companies ORDER BY ticker ASC').all().map((r) => r.ticker);
-        const paths = ['/', '/methode', '/analyses', '/previsions', '/recommandations', '/strategies', '/calendrier', '/discord', '/rapports', '/acces', '/journal', ...tickers.map((t) => `/analyses/${t}`)];
+        const tickers = db.prepare('SELECT ticker FROM companies ORDER BY ticker ASC').all().map((r) => r.ticker);
+        const slugs = db.prepare('SELECT slug FROM journal_posts ORDER BY published_at DESC').all().map((r) => r.slug);
+        const paths = ['/', '/methode', '/analyses', '/previsions', '/recommandations', '/strategies', '/calendrier', '/discord', '/rapports', '/acces', '/journal',
+          ...tickers.map((t) => `/analyses/${t}`), ...slugs.map((s) => `/journal/${s}`)];
         const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((p) => `  <url><loc>https://meridien.local${p}</loc></url>`).join('\n')}\n</urlset>`;
         return sendText(res, 200, xml, 'application/xml; charset=utf-8');
       }
 
-      // 3. LIVRABLE A (fichier autonome) & OpenAPI spec
+      // 3. Code client du terminal (zéro dépendance, même origine) — chargé par le shell SPA
+      if (method === 'GET' && pathname === '/app.js') {
+        const js = fs.readFileSync(path.join(ROOT_DIR, 'src', 'web', 'appClient.js'), 'utf8');
+        return sendText(res, 200, js, 'application/javascript; charset=utf-8', { 'Cache-Control': 'no-cache' });
+      }
+
+      // 4. LIVRABLE A (fichier autonome) & OpenAPI spec
       if (method === 'GET' && pathname === '/meridien.html') {
         const html = fs.readFileSync(path.join(ROOT_DIR, 'meridien.html'), 'utf8');
-        return sendText(res, 200, html, 'text/html; charset=utf-8');
+        return sendText(res, 200, html, 'text/html; charset=utf-8', { 'Content-Security-Policy': LANDING_CSP });
       }
       if (method === 'GET' && pathname === '/openapi.yaml') {
         const specPath = path.join(ROOT_DIR, 'openapi.yaml');
@@ -148,86 +315,153 @@ export function createHttpServer(ctx) {
       // API REST v1
       // =======================================================================
       if (pathname.startsWith('/api/v1/')) {
-        // Overview
+        const ip = getClientIp(req, config.trustProxy);
+
+        // Rate-limit de lecture global (par IP) — les endpoints d'écriture ont leur propre seau
+        if (method === 'GET') {
+          const rl = security.checkRateLimit(`read:${ip}`, { maxRequests: 600, windowMs: 60_000 });
+          if (!rl.allowed) return sendJson(res, 429, { error: 'Trop de requêtes. Réessayez dans un instant.' }, { 'Retry-After': String(rl.retryAfterSec) });
+        }
+
+        // ---- Authentification du terminal web (session par cookie HttpOnly) ----
+        if (method === 'POST' && pathname === '/api/v1/auth/login') {
+          const rl = security.checkRateLimit(`login:${ip}`, { maxRequests: 10, windowMs: 5 * 60_000 });
+          if (!rl.allowed) return sendJson(res, 429, { error: 'Trop de tentatives de connexion.' }, { 'Retry-After': String(rl.retryAfterSec) });
+          const body = await readJsonBody(req);
+          const session = security.createSessionForKey(typeof body.api_key === 'string' ? body.api_key.trim() : '');
+          if (!session) {
+            security.audit({ actor: `ip:${ip}`, action: 'auth_login_failed', resource: 'session' });
+            return sendJson(res, 401, { error: 'Clé API invalide ou révoquée.' });
+          }
+          security.audit({ actor: session.principal.actor, action: 'auth_login', resource: 'session', details: { via: 'cookie' } });
+          return sendJson(res, 200, {
+            authenticated: true,
+            principal: { id: session.principal.id, name: session.principal.name, scopes: session.principal.scopes },
+            expires_at: new Date(session.payload.exp).toISOString(),
+          }, { 'Set-Cookie': security.sessionCookieHeader(session.token) });
+        }
+        if (method === 'POST' && pathname === '/api/v1/auth/logout') {
+          const principal = security.authenticateRequest(req);
+          if (principal) security.audit({ actor: principal.actor, action: 'auth_logout', resource: 'session' });
+          return sendJson(res, 200, { authenticated: false }, { 'Set-Cookie': security.sessionCookieHeader('', { clear: true }) });
+        }
+        if (method === 'GET' && pathname === '/api/v1/auth/me') {
+          const principal = security.authenticateRequest(req);
+          return sendJson(res, 200, principal
+            ? { authenticated: true, principal: { id: principal.id, name: principal.name, scopes: principal.scopes, via: principal.via } }
+            : { authenticated: false, principal: null, demo_writes: !requireAuth() });
+        }
+
+        // ---- Overview ----
         if (method === 'GET' && pathname === '/api/v1/overview') {
-          const companies = ctx.db.prepare('SELECT * FROM companies ORDER BY ticker ASC').all().map((c) => {
-            const q = ctx.db.prepare('SELECT close, date FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 1').get(c.ticker);
-            const fc = ctx.db.prepare("SELECT p50, confidence, status FROM forecasts WHERE ticker = ? ORDER BY issued_at DESC LIMIT 1").get(c.ticker);
-            const rec = ctx.db.prepare('SELECT action, conviction FROM recommendations WHERE ticker = ? ORDER BY created DESC LIMIT 1').get(c.ticker);
+          const companies = db.prepare('SELECT * FROM companies ORDER BY ticker ASC').all().map((c) => {
+            const q = db.prepare('SELECT close, date FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 1').get(c.ticker);
+            const fc = db.prepare("SELECT p50, confidence, status, review_flagged FROM forecasts WHERE ticker = ? ORDER BY issued_at DESC LIMIT 1").get(c.ticker);
+            const rec = db.prepare('SELECT action, conviction FROM recommendations WHERE ticker = ? ORDER BY created DESC LIMIT 1').get(c.ticker);
             return {
               ...c,
               latest_close: q?.close ?? null,
               latest_date: q?.date ?? null,
               latest_p50: fc?.p50 ?? null,
               latest_action: rec?.action ?? null,
+              latest_review_flagged: fc?.review_flagged === 1,
             };
           });
-          const scorecard = computeCalibrationScorecard(ctx.db);
-          const upcoming_dividends = ctx.db.prepare('SELECT * FROM dividends ORDER BY ex_date ASC LIMIT 12').all();
+          const scorecard = await computeCalibrationScorecard(db);
+          const upcoming_dividends = db.prepare('SELECT * FROM dividends ORDER BY ex_date ASC LIMIT 12').all();
           return sendJson(res, 200, { companies, scorecard, upcoming_dividends });
         }
 
-        // Companies list
+        // ---- Companies ----
         if (method === 'GET' && pathname === '/api/v1/companies') {
-          const rows = ctx.db.prepare('SELECT * FROM companies ORDER BY ticker ASC').all();
-          return sendJson(res, 200, { companies: rows });
+          const pg = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
+          const total = countRows(db, 'SELECT COUNT(*) AS c FROM companies');
+          const rows = db.prepare('SELECT * FROM companies ORDER BY ticker ASC LIMIT ? OFFSET ?').all(pg.limit, pg.offset);
+          return sendJson(res, 200, { companies: rows, pagination: pageEnvelope(pg, total) });
         }
 
-        // Company detail
         const companyMatch = pathname.match(/^\/api\/v1\/companies\/([^/]+)$/);
         if (method === 'GET' && companyMatch) {
           const ticker = decodeURIComponent(companyMatch[1]);
-          const company = ctx.db.prepare('SELECT * FROM companies WHERE ticker = ?').get(ticker);
+          const company = db.prepare('SELECT * FROM companies WHERE ticker = ?').get(ticker);
           if (!company) return sendJson(res, 404, { error: `Société introuvable : ${ticker}` });
-          const quotes = ctx.db.prepare('SELECT * FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 90').all(ticker);
-          const earnings = ctx.db.prepare('SELECT * FROM earnings WHERE ticker = ? ORDER BY date_publication DESC').all(ticker);
-          const dividends = ctx.db.prepare('SELECT * FROM dividends WHERE ticker = ? ORDER BY fiscal_year DESC').all(ticker);
-          const forecasts = ctx.db.prepare('SELECT * FROM forecasts WHERE ticker = ? ORDER BY issued_at DESC LIMIT 10').all(ticker);
-          const recommendations = ctx.db.prepare('SELECT * FROM recommendations WHERE ticker = ? ORDER BY created DESC LIMIT 10').all(ticker);
-          const lessons = ctx.db.prepare('SELECT * FROM lessons WHERE ticker = ? ORDER BY date DESC').all(ticker);
-          const vault_context = ctx.vault.getCompanyContext(ticker);
+          const quotes = db.prepare('SELECT * FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 90').all(ticker);
+          const earnings = db.prepare('SELECT * FROM earnings WHERE ticker = ? ORDER BY date_publication DESC').all(ticker);
+          const dividends = db.prepare('SELECT * FROM dividends WHERE ticker = ? ORDER BY fiscal_year DESC').all(ticker);
+          const forecasts = db.prepare('SELECT * FROM forecasts WHERE ticker = ? ORDER BY issued_at DESC LIMIT 10').all(ticker);
+          const recommendations = db.prepare('SELECT * FROM recommendations WHERE ticker = ? ORDER BY created DESC LIMIT 10').all(ticker);
+          const lessons = db.prepare('SELECT * FROM lessons WHERE ticker = ? ORDER BY date DESC').all(ticker);
+          const vault_context = await ctx.vault.getCompanyContext(ticker);
           return sendJson(res, 200, { company, quotes, earnings, dividends, forecasts, recommendations, lessons, vault_context });
         }
 
         // Trigger company analysis pipeline (vault read → 7 layers → forecast → reco → persist)
         const analyzeMatch = pathname.match(/^\/api\/v1\/companies\/([^/]+)\/analyze$/);
         if (method === 'POST' && analyzeMatch) {
+          const principal = authorizeWrite(req, res, 'write:analyses');
+          if (!principal) return undefined;
           const ticker = decodeURIComponent(analyzeMatch[1]);
           const body = await readJsonBody(req);
           const result = await ctx.pipeline.runForCompany(ticker, { horizon: body.horizon || '3M' });
-          ctx.security.audit({ actor: 'web-ui', action: 'run_analysis', resource: ticker, correlationId: result.artifacts.correlation_id });
+          security.audit({ actor: principal.actor, action: 'run_analysis', resource: ticker, correlationId: result.artifacts.correlation_id });
           return sendJson(res, 201, result);
         }
 
-        // Forecasts list + scorecard
+        // ---- Forecasts ----
         if (method === 'GET' && pathname === '/api/v1/forecasts') {
+          const pg = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
           const status = urlObj.searchParams.get('status');
-          const forecasts = status
-            ? ctx.db.prepare('SELECT * FROM forecasts WHERE status = ? ORDER BY issued_at DESC LIMIT 100').all(status)
-            : ctx.db.prepare('SELECT * FROM forecasts ORDER BY issued_at DESC LIMIT 100').all();
-          const scorecard = computeCalibrationScorecard(ctx.db);
-          return sendJson(res, 200, { forecasts, scorecard });
+          const ticker = urlObj.searchParams.get('ticker');
+          const where = [];
+          const params = [];
+          if (status) { where.push('status = ?'); params.push(status); }
+          if (ticker) { where.push('ticker = ?'); params.push(ticker); }
+          const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+          const total = countRows(db, `SELECT COUNT(*) AS c FROM forecasts ${clause}`, ...params);
+          const forecasts = db.prepare(`SELECT * FROM forecasts ${clause} ORDER BY issued_at DESC LIMIT ? OFFSET ?`).all(...params, pg.limit, pg.offset);
+          const scorecard = await computeCalibrationScorecard(db);
+          return sendJson(res, 200, { forecasts, scorecard, pagination: pageEnvelope(pg, total) });
         }
 
-        // Resolve forecast
         const resolveMatch = pathname.match(/^\/api\/v1\/forecasts\/([^/]+)\/resolve$/);
         if (method === 'POST' && resolveMatch) {
+          const principal = authorizeWrite(req, res, 'write:analyses');
+          if (!principal) return undefined;
           const fcId = decodeURIComponent(resolveMatch[1]);
           const body = await readJsonBody(req);
           if (typeof body.outcome_price !== 'number') return sendJson(res, 400, { error: 'outcome_price numérique requis' });
-          const out = resolveForecast(ctx.db, ctx.vault, fcId, body.outcome_price);
+          const out = await resolveForecast(db, ctx.vault, fcId, body.outcome_price);
+          security.audit({ actor: principal.actor, action: 'resolve_forecast', resource: fcId, details: { outcome_price: body.outcome_price } });
           return sendJson(res, 200, out);
         }
 
-        // Recommendations
-        if (method === 'GET' && pathname === '/api/v1/recommendations') {
-          const recommendations = ctx.db.prepare('SELECT * FROM recommendations ORDER BY created DESC LIMIT 100').all();
-          return sendJson(res, 200, { recommendations });
+        // Revue humaine d'une prévision signalée (colonne `review_flagged`)
+        const reviewMatch = pathname.match(/^\/api\/v1\/forecasts\/([^/]+)\/review$/);
+        if (method === 'POST' && reviewMatch) {
+          const principal = authorizeWrite(req, res, 'write:analyses');
+          if (!principal) return undefined;
+          const fcId = decodeURIComponent(reviewMatch[1]);
+          const body = await readJsonBody(req);
+          if (typeof body.flagged !== 'boolean') return sendJson(res, 400, { error: 'flagged (booléen) requis' });
+          const row = db.prepare('SELECT id, status FROM forecasts WHERE id = ?').get(fcId);
+          if (!row) return sendJson(res, 404, { error: `Prévision introuvable : ${fcId}` });
+          const note = body.reason ? String(body.reason).slice(0, 400) : null;
+          db.prepare('UPDATE forecasts SET review_flagged = ?, updated = ? WHERE id = ?').run(body.flagged ? 1 : 0, new Date().toISOString(), fcId);
+          security.audit({ actor: principal.actor, action: body.flagged ? 'forecast_flag_review' : 'forecast_clear_review', resource: fcId, details: { reason: note } });
+          return sendJson(res, 200, { id: fcId, review_flagged: body.flagged, status: row.status, reason: note });
         }
 
-        // Strategies list + propose
+        // ---- Recommendations ----
+        if (method === 'GET' && pathname === '/api/v1/recommendations') {
+          const pg = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
+          const total = countRows(db, 'SELECT COUNT(*) AS c FROM recommendations');
+          const recommendations = db.prepare('SELECT * FROM recommendations ORDER BY created DESC LIMIT ? OFFSET ?').all(pg.limit, pg.offset);
+          return sendJson(res, 200, { recommendations, pagination: pageEnvelope(pg, total) });
+        }
+
+        // ---- Strategies ----
         if (method === 'GET' && pathname === '/api/v1/strategies') {
-          const strategies = ctx.db.prepare(`
+          const strategies = db.prepare(`
             SELECT s.*, r.cagr, r.volatility, r.sharpe, r.max_drawdown, r.dividend_yield, r.vs_benchmark, r.curve_json
             FROM strategies s
             LEFT JOIN strategy_runs r ON r.strategy_slug = s.slug
@@ -236,63 +470,143 @@ export function createHttpServer(ctx) {
           return sendJson(res, 200, { strategies });
         }
         if (method === 'POST' && pathname === '/api/v1/strategies/propose') {
+          const principal = authorizeWrite(req, res, 'write:analyses');
+          if (!principal) return undefined;
           const body = await readJsonBody(req);
-          const created = proposeStrategy(ctx.db, ctx.vault, body);
+          const created = await proposeStrategy(db, ctx.vault, body);
+          security.audit({ actor: principal.actor, action: 'propose_strategy', resource: created.slug });
           return sendJson(res, 201, created);
         }
 
-        // Calendar (dividends with 3 dates + earnings + macro)
+        // ---- Calendar (dividends with 3 dates + earnings + macro) ----
         if (method === 'GET' && pathname === '/api/v1/calendar') {
-          const dividends = ctx.db.prepare('SELECT * FROM dividends ORDER BY ex_date ASC').all();
-          const earnings = ctx.db.prepare('SELECT * FROM earnings ORDER BY date_publication DESC').all();
-          const macro = ctx.db.prepare('SELECT * FROM macro_signals ORDER BY severity DESC').all();
+          const dividends = db.prepare('SELECT * FROM dividends ORDER BY ex_date ASC').all();
+          const earnings = db.prepare('SELECT * FROM earnings ORDER BY date_publication DESC').all();
+          const macro = db.prepare('SELECT * FROM macro_signals ORDER BY severity DESC').all();
           return sendJson(res, 200, { dividends, earnings, macro });
         }
 
-        // Discord observatory
+        // ---- Discord observatory ----
         if (method === 'GET' && pathname === '/api/v1/discord') {
-          const sources = ctx.db.prepare('SELECT * FROM discord_sources').all();
-          const contributors = ctx.db.prepare('SELECT * FROM contributors ORDER BY shrunk_score DESC').all();
-          const forecasts = ctx.db.prepare('SELECT * FROM discord_forecasts ORDER BY posted_at DESC LIMIT 50').all();
+          const sources = db.prepare('SELECT * FROM discord_sources').all();
+          const contributors = db.prepare('SELECT * FROM contributors ORDER BY shrunk_score DESC').all();
+          const forecasts = db.prepare('SELECT * FROM discord_forecasts ORDER BY posted_at DESC LIMIT 50').all();
           return sendJson(res, 200, { sources, contributors, forecasts });
         }
         if (method === 'POST' && pathname === '/api/v1/discord/ingest') {
+          const principal = authorizeWrite(req, res, 'write:analyses');
+          if (!principal) return undefined;
           const body = await readJsonBody(req);
-          const tickers = ctx.db.prepare('SELECT ticker FROM companies').all().map((c) => c.ticker);
-          const resIng = ingestDiscordMessage(ctx.db, body, { knownTickers: tickers });
+          const tickers = db.prepare('SELECT ticker FROM companies').all().map((c) => c.ticker);
+          const resIng = ingestDiscordMessage(db, body, { knownTickers: tickers });
+          security.audit({ actor: principal.actor, action: 'discord_ingest', resource: resIng.forecast?.id || 'rejected', details: { accepted: resIng.accepted, reason: resIng.reason ?? null } });
           return sendJson(res, resIng.accepted ? 201 : 422, resIng);
         }
         const discResMatch = pathname.match(/^\/api\/v1\/discord\/forecasts\/([^/]+)\/resolve$/);
         if (method === 'POST' && discResMatch) {
+          const principal = authorizeWrite(req, res, 'write:analyses');
+          if (!principal) return undefined;
           const body = await readJsonBody(req);
-          const out = resolveDiscordForecast(ctx.db, decodeURIComponent(discResMatch[1]), Number(body.outcome_price));
+          const id = decodeURIComponent(discResMatch[1]);
+          const out = resolveDiscordForecast(db, id, Number(body.outcome_price));
+          security.audit({ actor: principal.actor, action: 'discord_resolve', resource: id });
           return sendJson(res, 200, out);
         }
 
-        // Weekly reports
+        // ---- Weekly reports ----
         if (method === 'GET' && pathname === '/api/v1/reports') {
-          const reports = ctx.db.prepare('SELECT * FROM weekly_reports ORDER BY week_iso DESC').all();
-          return sendJson(res, 200, { reports });
+          const pg = parsePagination(urlObj, { defaultLimit: 52, maxLimit: 200 });
+          const total = countRows(db, 'SELECT COUNT(*) AS c FROM weekly_reports');
+          const reports = db.prepare('SELECT * FROM weekly_reports ORDER BY week_iso DESC LIMIT ? OFFSET ?').all(pg.limit, pg.offset);
+          return sendJson(res, 200, { reports, pagination: pageEnvelope(pg, total) });
         }
         const repMdMatch = pathname.match(/^\/api\/v1\/reports\/([^/]+)\/markdown$/);
         if (method === 'GET' && repMdMatch) {
           const weekIso = decodeURIComponent(repMdMatch[1]);
-          const row = ctx.db.prepare('SELECT markdown FROM weekly_reports WHERE week_iso = ?').get(weekIso);
+          const row = db.prepare('SELECT markdown FROM weekly_reports WHERE week_iso = ?').get(weekIso);
           if (!row) return sendJson(res, 404, { error: 'Rapport introuvable' });
           return sendText(res, 200, row.markdown, 'text/markdown; charset=utf-8', {
             'Content-Disposition': `attachment; filename="RAPPORT--${weekIso}.md"`,
           });
         }
         if (method === 'POST' && pathname === '/api/v1/reports/generate') {
+          const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 10 });
+          if (!principal) return undefined;
           const body = await readJsonBody(req);
-          const rep = generateWeeklyReport(ctx.db, ctx.vault, { weekIso: body.week_iso || null, sourcesHealth: ctx.ingestion.getSourcesHealth() });
+          const rep = await generateWeeklyReport(db, ctx.vault, { weekIso: body.week_iso || null, sourcesHealth: ctx.ingestion.getSourcesHealth() });
+          security.audit({ actor: principal.actor, action: 'generate_report', resource: rep.week_iso || body.week_iso || 'current', details: { valid: rep.validation.valid } });
           return sendJson(res, rep.validation.valid ? 201 : 422, rep);
         }
 
-        // Access requests (§8.1 — honeypot + rate-limit 5 / 10 min / IP)
+        // ---- Journal (notes d'analyse publiées) ----
+        if (method === 'GET' && pathname === '/api/v1/journal') {
+          const pg = parsePagination(urlObj, { defaultLimit: 20, maxLimit: 100 });
+          const total = countRows(db, 'SELECT COUNT(*) AS c FROM journal_posts');
+          const posts = db.prepare('SELECT id, slug, title, excerpt, tags_json, published_at, source FROM journal_posts ORDER BY published_at DESC LIMIT ? OFFSET ?').all(pg.limit, pg.offset).map((p) => ({
+            ...p,
+            tags: JSON.parse(p.tags_json || '[]'),
+            tags_json: undefined,
+          }));
+          return sendJson(res, 200, { posts, pagination: pageEnvelope(pg, total) });
+        }
+        const journalMatch = pathname.match(/^\/api\/v1\/journal\/([^/]+)$/);
+        if (method === 'GET' && journalMatch) {
+          const slug = decodeURIComponent(journalMatch[1]);
+          const post = db.prepare('SELECT * FROM journal_posts WHERE slug = ?').get(slug);
+          if (!post) return sendJson(res, 404, { error: `Article introuvable : ${slug}` });
+          return sendJson(res, 200, { post: { ...post, tags: JSON.parse(post.tags_json || '[]') } });
+        }
+        if (method === 'POST' && pathname === '/api/v1/journal') {
+          const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 30 });
+          if (!principal) return undefined;
+          const body = await readJsonBody(req);
+          const title = String(body.title || '').trim();
+          const markdown = String(body.body_md || '').trim();
+          if (title.length < 5 || title.length > 200) return sendJson(res, 400, { error: 'title requis (5 à 200 caractères).' });
+          if (markdown.length < 80) return sendJson(res, 400, { error: 'body_md requis (au moins 80 caractères).' });
+          if (markdown.length > 200_000) return sendJson(res, 400, { error: 'body_md trop volumineux (200 000 caractères max).' });
+          const slug = body.slug ? String(body.slug).trim().toLowerCase() : slugify(title);
+          if (!SLUG_RE.test(slug) || slug.length > 80) return sendJson(res, 400, { error: 'slug invalide (minuscules, chiffres et tirets uniquement).' });
+          const existing = db.prepare('SELECT id, created FROM journal_posts WHERE slug = ?').get(slug);
+          const now = new Date().toISOString();
+          const excerpt = String(body.excerpt || '').trim().slice(0, 400) || plainExcerpt(markdown);
+          const tags = normalizeTags(body.tags);
+          const publishedAt = body.published_at ? String(body.published_at).slice(0, 30) : now;
+          const id = existing?.id || `post_${crypto.randomBytes(6).toString('hex')}`;
+          db.prepare(`
+            INSERT INTO journal_posts (id, slug, title, excerpt, body_md, tags_json, published_at, source, schema_version, created, updated)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+            ON CONFLICT(slug) DO UPDATE SET
+              title=excluded.title, excerpt=excluded.excerpt, body_md=excluded.body_md, tags_json=excluded.tags_json,
+              published_at=excluded.published_at, source=excluded.source, updated=excluded.updated
+          `).run(id, slug, title, excerpt, markdown, JSON.stringify(tags), publishedAt, `api:${principal.actor}`, existing?.created || now, now);
+
+          // Mémoire durable : la note est aussi écrite dans le vault (idempotent, bloc HUMAN préservé)
+          let vaultResult = null;
+          try {
+            vaultResult = await ctx.vault.upsertNote({
+              id: `post_${slug}`,
+              type: 'journal',
+              ticker: null,
+              filename: `POST--${slug}.md`,
+              autoBody: markdown,
+              status: 'published',
+              tags,
+              source: { name: 'Méridien Journal', url: `/journal/${slug}`, retrieved_at: now },
+            });
+          } catch (err) {
+            vaultResult = { queued: false, error: err.message };
+          }
+          security.audit({ actor: principal.actor, action: existing ? 'journal_update' : 'journal_create', resource: slug, details: { vault_queued: Boolean(vaultResult?.queued) } });
+          return sendJson(res, existing ? 200 : 201, {
+            post: { id, slug, title, excerpt, tags, published_at: publishedAt, source: `api:${principal.actor}` },
+            vault: vaultResult,
+          });
+        }
+
+        // ---- Access requests (§8.1 — honeypot + rate-limit 5 / 10 min / IP) ----
         if (method === 'POST' && pathname === '/api/v1/access-requests') {
-          const ip = getClientIp(req, ctx.config.trustProxy);
-          const rl = ctx.security.checkRateLimit(`access:${ip}`, { maxRequests: 5, windowMs: 10 * 60 * 1000 });
+          const rl = security.checkRateLimit(`access:${ip}`, { maxRequests: 5, windowMs: 10 * 60 * 1000 });
           if (!rl.allowed) {
             return sendJson(res, 429, { error: 'Trop de tentatives. Réessayez plus tard.' }, { 'Retry-After': String(rl.retryAfterSec) });
           }
@@ -303,19 +617,141 @@ export function createHttpServer(ctx) {
           if (!body.prenom || !body.nom || !body.email || !body.profil || !body.objectif || !body.rgpd) {
             return sendJson(res, 400, { error: 'Champs obligatoires manquants ou consentement RGPD non coché.' });
           }
-          const ref = insertAccessRequest(ctx, body);
-          ctx.security.audit({ actor: `ip:${ip}`, action: 'access_request', resource: ref });
-          return sendJson(res, 201, { reference: ref, status: 'received' });
+          if (!EMAIL_RE.test(String(body.email).trim())) {
+            return sendJson(res, 400, { error: 'Adresse e-mail invalide.' });
+          }
+          const ref = insertAccessRequest(ctx, { ...body, email: String(body.email).trim() });
+          security.audit({ actor: `ip:${ip}`, action: 'access_request', resource: ref });
+          return sendJson(res, 201, { reference: ref, status: 'pending' });
         }
 
-        // Protected AI / Admin endpoints (require scoped API key)
+        // ---- Administration (scope admin:jobs) ----
+        if (method === 'GET' && pathname === '/api/v1/admin/access-requests') {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          const pg = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
+          const status = urlObj.searchParams.get('status') || 'pending';
+          if (!['pending', 'approved', 'rejected', 'all'].includes(status)) return sendJson(res, 400, { error: 'status invalide (pending, approved, rejected, all).' });
+          const clause = status === 'all' ? '' : 'WHERE status = ?';
+          const params = status === 'all' ? [] : [status];
+          const total = countRows(db, `SELECT COUNT(*) AS c FROM access_requests ${clause}`, ...params);
+          const requests = db.prepare(`SELECT * FROM access_requests ${clause} ORDER BY created DESC LIMIT ? OFFSET ?`).all(...params, pg.limit, pg.offset);
+          return sendJson(res, 200, { requests, pagination: pageEnvelope(pg, total) });
+        }
+        const approveMatch = pathname.match(/^\/api\/v1\/admin\/access-requests\/([^/]+)\/(approve|reject)$/);
+        if (method === 'POST' && approveMatch) {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          const reference = decodeURIComponent(approveMatch[1]);
+          const decision = approveMatch[2];
+          const body = await readJsonBody(req);
+          const row = db.prepare('SELECT * FROM access_requests WHERE reference = ?').get(reference);
+          if (!row) return sendJson(res, 404, { error: `Demande introuvable : ${reference}` });
+          if (row.status !== 'pending') return sendJson(res, 409, { error: `Demande déjà traitée (${row.status}).` });
+          const now = new Date().toISOString();
+          const note = body.note ? String(body.note).slice(0, 400) : null;
+
+          if (decision === 'reject') {
+            db.prepare('UPDATE access_requests SET status = ?, decided_at = ?, decided_by = ?, decision_note = ? WHERE reference = ?')
+              .run('rejected', now, principal.actor, note, reference);
+            security.audit({ actor: principal.actor, action: 'access_request_reject', resource: reference, details: { note } });
+            return sendJson(res, 200, { reference, status: 'rejected', decided_at: now });
+          }
+
+          const scopes = body.scopes === undefined ? DEFAULT_GRANTED_SCOPES : body.scopes;
+          if (!Array.isArray(scopes) || scopes.some((s) => !VALID_SCOPES.includes(s)) || scopes.includes('admin:jobs')) {
+            return sendJson(res, 400, { error: `Scopes invalides : ${VALID_SCOPES.filter((s) => s !== 'admin:jobs').join(', ')} uniquement.` });
+          }
+          const created = security.createApiKey({ name: `Accès ${row.prenom} ${row.nom} (${reference})`.slice(0, 120), scopes });
+          db.prepare('UPDATE access_requests SET status = ?, decided_at = ?, decided_by = ?, decision_note = ?, api_key_id = ? WHERE reference = ?')
+            .run('approved', now, principal.actor, note, created.id, reference);
+          security.audit({ actor: principal.actor, action: 'access_request_approve', resource: reference, details: { api_key_id: created.id, scopes: created.scopes } });
+          // La clé en clair n'est renvoyée qu'une seule fois : elle n'est stockée que hachée (SHA-256)
+          return sendJson(res, 200, {
+            reference,
+            status: 'approved',
+            decided_at: now,
+            api_key: { id: created.id, name: created.name, key: created.key, scopes: created.scopes },
+            delivery: 'one_time',
+          });
+        }
+
+        if (method === 'GET' && pathname === '/api/v1/admin/api-keys') {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          return sendJson(res, 200, { api_keys: security.listApiKeys() });
+        }
+        if (method === 'POST' && pathname === '/api/v1/admin/api-keys') {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          const body = await readJsonBody(req);
+          const created = security.createApiKey({ name: body.name, scopes: body.scopes });
+          security.audit({ actor: principal.actor, action: 'api_key_create', resource: created.id, details: { scopes: created.scopes } });
+          return sendJson(res, 201, { api_key: created, delivery: 'one_time' });
+        }
+        const revokeMatch = pathname.match(/^\/api\/v1\/admin\/api-keys\/([^/]+)\/revoke$/);
+        if (method === 'POST' && revokeMatch) {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          const id = decodeURIComponent(revokeMatch[1]);
+          if (id === principal.id) return sendJson(res, 400, { error: 'Impossible de révoquer la clé utilisée pour cette requête.' });
+          const revoked = security.revokeApiKey(id);
+          if (!revoked) return sendJson(res, 404, { error: `Clé introuvable ou déjà révoquée : ${id}` });
+          security.audit({ actor: principal.actor, action: 'api_key_revoke', resource: id });
+          return sendJson(res, 200, { id, active: false });
+        }
+
+        if (method === 'GET' && pathname === '/api/v1/admin/audit') {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          const pg = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 500 });
+          const total = countRows(db, 'SELECT COUNT(*) AS c FROM audit_log');
+          const entries = db.prepare('SELECT * FROM audit_log ORDER BY ts DESC LIMIT ? OFFSET ?').all(pg.limit, pg.offset);
+          return sendJson(res, 200, { entries, pagination: pageEnvelope(pg, total) });
+        }
+
+        if (method === 'GET' && pathname === '/api/v1/admin/jobs') {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          const locks = db.prepare('SELECT * FROM job_locks ORDER BY job ASC').all();
+          const runs = db.prepare('SELECT * FROM job_runs ORDER BY started_at DESC LIMIT 100').all().map((r) => ({
+            ...r,
+            details: (() => { try { return JSON.parse(r.details_json || '{}'); } catch { return {}; } })(),
+          }));
+          return sendJson(res, 200, { specs: JOB_SPECS, status: ctx.scheduler.getJobsStatus(), next_runs: ctx.scheduler.nextRuns, locks, runs });
+        }
+
+        if (method === 'POST' && pathname === '/api/v1/admin/vault/replay-queue') {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          const out = await ctx.vault.replayQueue();
+          security.audit({ actor: principal.actor, action: 'vault_replay_queue', resource: 'vault_queue', details: out });
+          return sendJson(res, 200, out);
+        }
+        if (method === 'POST' && pathname === '/api/v1/admin/vault/integrity') {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          const out = await ctx.vault.integrityCheck();
+          security.audit({ actor: principal.actor, action: 'vault_integrity_check', resource: 'vault', details: { ok: out.ok } });
+          return sendJson(res, 200, out);
+        }
+        if (method === 'POST' && pathname === '/api/v1/admin/vault/snapshot') {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          const out = await ctx.vault.createSnapshot();
+          security.audit({ actor: principal.actor, action: 'vault_snapshot', resource: 'vault', details: { created: Boolean(out.created) } });
+          return sendJson(res, 200, out);
+        }
+
+        // ---- MCP (ADR-006) : mêmes outils que le serveur stdio ----
         if (method === 'GET' && pathname === '/api/v1/mcp/tools') {
           return sendJson(res, 200, { tools: MCP_TOOL_DEFINITIONS });
         }
         if (method === 'POST' && pathname === '/api/v1/mcp/call') {
-          const principal = ctx.security.verifyApiKey(extractApiKey(req));
+          const principal = security.authenticateRequest(req);
           if (!principal) return sendJson(res, 401, { error: 'Clé API manquante ou invalide.' });
-          const rl = ctx.security.checkRateLimit(`key:${principal.id}`, { maxRequests: 120, windowMs: 60_000 });
+          if (principal.via === 'session') return sendJson(res, 403, { error: 'Le pont MCP HTTP exige une clé API (pas une session cookie).' });
+          const rl = security.checkRateLimit(`key:${principal.id}`, { maxRequests: 120, windowMs: 60_000 });
           if (!rl.allowed) return sendJson(res, 429, { error: 'Rate limit clé API dépassé.' });
           const body = await readJsonBody(req);
           const out = await invokeMcpTool({ toolName: body.tool, args: body.arguments || {}, principal, ctx });
@@ -324,12 +760,12 @@ export function createHttpServer(ctx) {
 
         const jobRunMatch = pathname.match(/^\/api\/v1\/jobs\/([^/]+)\/run$/);
         if (method === 'POST' && jobRunMatch) {
-          const principal = ctx.security.verifyApiKey(extractApiKey(req));
-          if (!principal) return sendJson(res, 401, { error: 'Clé API requise.' });
-          if (!ctx.security.hasScope(principal, 'admin:jobs')) return sendJson(res, 403, { error: 'Scope admin:jobs requis.' });
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
           const jobName = decodeURIComponent(jobRunMatch[1]);
+          if (!JOB_SPECS.some((s) => s.name === jobName)) return sendJson(res, 404, { error: `Job inconnu : ${jobName}` });
           const out = await ctx.scheduler.runJob(jobName);
-          ctx.security.audit({ actor: principal.actor, action: 'job_run', resource: jobName, correlationId: out.correlation_id, details: { status: out.status } });
+          security.audit({ actor: principal.actor, action: 'job_run', resource: jobName, correlationId: out.correlation_id, details: { status: out.status } });
           // Un job en échec après épuisement des retries n'est pas un succès HTTP
           return sendJson(res, out.status === 'failed' ? 500 : 200, out);
         }
@@ -341,12 +777,22 @@ export function createHttpServer(ctx) {
       // WEB APPLICATION FRONT-END ROUTES (SPA SSR shell)
       // =======================================================================
       if (method === 'GET') {
-        const noindex = pathname === '/styleguide' || pathname === '/status';
-        const html = renderLiveAppHtml({ brandName: ctx.config.brandName, initialRoute: pathname });
-        return sendText(res, 200, html, 'text/html; charset=utf-8', noindex ? { 'X-Robots-Tag': 'noindex, nofollow' } : {});
+        const known = SPA_ROUTES.some((re) => re.test(pathname));
+        const nonce = crypto.randomBytes(16).toString('base64');
+        const html = renderLiveAppHtml({
+          brandName: config.brandName,
+          initialRoute: known ? pathname : '/404',
+          nonce,
+          themeDefault: config.themeDefault,
+          locale: config.primaryLocale,
+        });
+        const headers = { 'Content-Security-Policy': appCsp(nonce) };
+        if (!known) headers['X-Robots-Tag'] = 'noindex, nofollow';
+        else if (NOINDEX_ROUTES.has(pathname)) headers['X-Robots-Tag'] = 'noindex, nofollow';
+        return sendText(res, known ? 200 : 404, html, 'text/html; charset=utf-8', headers);
       }
 
-      return sendJson(res, 405, { error: 'Méthode non autorisée' });
+      return sendJson(res, 405, { error: 'Méthode non autorisée' }, { Allow: 'GET, POST' });
     } catch (err) {
       const code = err.statusCode || 500;
       ctx.logger?.error(`Erreur HTTP ${method} ${pathname}`, { job: 'http', context: { error: err.message, code } });
@@ -364,12 +810,13 @@ if (isMain) {
   server.listen(ctx.config.port, ctx.config.host, () => {
     ctx.logger.info(`Méridien démarré sur http://${ctx.config.host}:${ctx.config.port}`, {
       job: 'server',
-      context: { vault: ctx.config.vaultPath, db: ctx.config.dbPath },
+      context: { vault: ctx.config.vaultPath, db: ctx.config.dbPath, auth_writes: ctx.config.requireAuthForWrites },
     });
   });
 
   const shutdown = () => {
     ctx.close();
+    server.closeAllConnections?.();
     server.close(() => process.exit(0));
   };
   process.on('SIGINT', shutdown);

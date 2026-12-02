@@ -2,6 +2,8 @@
 
 ## 1. Un job planifié échoue (`status: "failed"` dans `/health`)
 
+> Les cadences sont calendaires (ADR-009) : `GET /api/v1/admin/jobs` renvoie pour chaque job sa `schedule` et sa `next_run_at`. Un job manqué pendant un arrêt ne rattrape pas les occurrences passées.
+
 1. Consulter `/health` ou la table `job_runs` + `errors` dans SQLite :
    ```bash
    node -e "import {openDatabase} from './src/db/database.js'; const db=openDatabase('./data/meridien.db'); console.log(db.prepare('SELECT * FROM job_runs ORDER BY started_at DESC LIMIT 10').all());"
@@ -28,7 +30,29 @@
 2. **Vault verrouillé** : si `.vault.lock` subsiste après un crash (> 30 s), le moteur le purge automatiquement. Les écritures en attente restent dans `vault_queue` et sont rejouées à la synchronisation suivante (`npm run vault:sync`).
 3. **Vérifier l'intégrité** : lancer `integrity_check` via l'API ou `npm run vault:sync` pour lister les fichiers sans frontmatter, les liens cassés et les écarts SHA-256.
 
-## 4. Restaurer un backup du vault
+## 4. Console d'administration (`/admin`)
+
+1. Se connecter avec une clé API `admin:jobs` (en développement : `DEFAULT_ADMIN_API_KEY`). La session est un cookie `HttpOnly` expirant après `SESSION_TTL_MS`.
+2. **Demandes d'accès** : approuver délivre une clé `read:data` + `read:vault` affichée **une seule fois** — la copier avant de quitter la page ; refuser enregistre la décision.
+3. **Clés API** : créer (scopes explicites) ou révoquer ; la révocation coupe immédiatement les sessions et les agents qui l'utilisent.
+4. **Opérations vault** : contrôle d'intégrité, rejeu de la file `vault_queue`, snapshot.
+5. **Jobs** : exécuter un job à la demande et consulter son statut ; le journal d'audit liste les 20 dernières actions.
+
+## 5. Activer les connecteurs live
+
+1. Renseigner `ENABLE_LIVE_FETCH=true` dans `.env`, puis les URL des sources : `QUOTES_PRIMARY_URL`, `QUOTES_FALLBACK_URL`, `NEWS_RSS_1_URL`…`NEWS_RSS_3_URL`.
+2. Les flux sous licence (dividendes, résultats) exigent `DIVIDENDS_FEED_URL` / `EARNINGS_FEED_TOKEN` et `EARNINGS_FEED_URL` / `EARNINGS_FEED_TOKEN` ; un flux non configuré produit une erreur explicite, jamais une donnée inventée.
+3. Redémarrer, puis vérifier `/status` : chaque source passe de `never_run` à `ok` ; un échec répété ouvre le circuit breaker et bascule en mode dégradé.
+4. Pour revenir au mode local déterministe : `ENABLE_LIVE_FETCH=false`.
+
+## 6. Synchronisation Discord
+
+1. Déclarer chaque canal dans `discord_sources` (`access_mode` = `bot_official` ou `authorized_export`).
+2. `bot_official` : renseigner `DISCORD_BOT_TOKEN` et `channel_id` ; la synchronisation est incrémentale (`last_message_id`).
+3. `authorized_export` : renseigner `DISCORD_EXPORT_PATH` (JSON) ; l'ingestion est idempotente par `source_message_id`, un même export peut être relu sans doublon.
+4. Le job `discord_ingest` (30 min) ingère puis résout les signaux arrivés à échéance. Sans configuration, il reste silencieux.
+
+## 7. Restaurer un backup du vault
 
 Le job `vault_backup` (cadence 24 h à compter du démarrage du processus) exécute un commit Git dans `Méridien-Vault/.git` et copie un snapshot dans `VAULT_BACKUP_DIR` (`./.vault-backups/vault-snapshot-YYYY-MM-DD`). Il fait partie des 13 jobs planifiés par `scheduler.start()` ; vérifier son `last_status` dans `/health` après chaque redéploiement.
 

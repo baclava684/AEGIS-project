@@ -25,11 +25,17 @@ npm start                  # 5. Lancer le serveur HTTP + scheduler sur http://0.
 | `HOST` / `PORT` | `0.0.0.0` / `3000` | Écoute serveur HTTP |
 | `DB_PATH` | `./data/meridien.db` | Base SQLite transactionnelle |
 | `OBSIDIAN_VAULT_PATH` | `./Méridien-Vault` | Mode 1 : accès direct au vault Obsidian |
-| `OBSIDIAN_REST_URL` / `OBSIDIAN_REST_KEY` | vide | Mode 2 : repli Obsidian Local REST API |
-| `ENABLE_LIVE_FETCH` | `false` | Active ou désactive les appels externes |
-| `ENABLE_SCHEDULER` | `true` | Démarre les tâches périodiques internes (les 13 jobs de `JOB_SPECS`, cadence `intervalMs`) |
+| `OBSIDIAN_VAULT_MODE` | `auto` | `auto` (REST si URL + clé), `filesystem` ou `rest` |
+| `OBSIDIAN_REST_URL` / `OBSIDIAN_REST_KEY` | vide | Mode 2 : Obsidian Local REST API |
+| `ENABLE_LIVE_FETCH` | `false` | `true` : connecteurs réseau (cours, RSS, flux JSON déclarés) ; `false` : base locale déterministe |
+| `QUOTES_*_URL`, `NEWS_RSS_*`, `DIVIDENDS_FEED_*`, `EARNINGS_FEED_*` | voir `.env.example` | Sources live (modèles d'URL, noms, jetons) |
+| `ENABLE_SCHEDULER` | `true` | Démarre les 13 jobs de `JOB_SPECS` sur leur cadence calendaire (fenêtre ouvrée, heure quotidienne ou hebdomadaire) |
+| `TIMEZONE` | `Europe/Paris` | Fuseau d'interprétation des cadences (changements d'heure compris) |
 | `TRUST_PROXY` | `false` | Honore `X-Forwarded-For` pour le rate-limit (à n'activer que derrière un reverse proxy de confiance) |
+| `REQUIRE_AUTH_FOR_WRITES` | `true` | Toute écriture API exige une clé scoppée ou une session ; `false` = instance locale de démonstration |
+| `SESSION_SECRET` / `SESSION_TTL_MS` / `COOKIE_SECURE` | dev / 8 h / `false` | Signature, durée et transport des sessions cookie |
 | `DEFAULT_ADMIN_API_KEY` | dev key | Clé API scoppée initiale (à remplacer en prod) |
+| `DISCORD_BOT_TOKEN` / `DISCORD_EXPORT_PATH` | vide | Synchronisation Discord autorisée (bot officiel ou export JSON) |
 
 > Le fichier `.env` à la racine est chargé automatiquement au démarrage (`src/config.js`), sans jamais écraser une variable déjà définie dans l'environnement. Le serveur MCP (`npm run mcp`) exige en revanche `MERIDIEN_API_KEY` **dans l'environnement** (aucun repli sur la clé admin).
 
@@ -43,17 +49,32 @@ src/
   server.js                Serveur HTTP + API REST /api/v1/* + /health + SEO
   config.js / logger.js    Configuration et journaux structurés JSON
   db/                      SQLite (node:sqlite), migrator, seeds
-  ingestion/               Circuit breakers, cache SWR, connecteurs multi-sources
-  vault/                   Moteur Obsidian (index, verrous, blocs AUTO/HUMAN, graphe, backup)
-  engine/                  Pipeline 5 étages, 7 couches, validateur, Discord, apprentissage, stratégies, rapport hebdo
+  ingestion/               Circuit breakers, cache SWR, connecteurs locaux + connecteurs live (live.js)
+  vault/                   Moteur Obsidian (index, verrous, blocs AUTO/HUMAN, graphe, backup, Mode 1 + Mode 2 REST)
+  engine/                  Pipeline 5 étages, 7 couches, validateur, Discord (+ discordSync), apprentissage, stratégies, rapport hebdo
   scheduler/               13 jobs, verrous distribués SQLite, reprise après crash
-  security/                Clés API scoppées, sessions, rate-limit, journal d'audit
+  security/                Clés API scoppées, sessions signées, anti-CSRF, rate-limit, journal d'audit
   mcp/                     Outils MCP + serveur stdio JSON-RPC 2.0
-  web/                     Interface web complète branchée sur l'API live
+  web/                     Shell HTML (appHtml.js) + client SPA (appClient.js) branchés sur l'API live
 scripts/                   CLI migrate, seed, vault-sync, lint, check-contracts, build, smoke-e2e
-tests/                     Suite automatisée node:test (unitaires, intégration, résilience)
-docs/adr/                  6 Architecture Decision Records
+tests/                     Suite automatisée node:test (unitaires, intégration, résilience, API, SPA)
+docs/adr/                  9 Architecture Decision Records
 ```
+
+## Pages du terminal web
+
+| Route | Contenu |
+|---|---|
+| `/` | Vue globale : calibration, sociétés, dividendes à venir |
+| `/analyses`, `/analyses/{ticker}` | Liste des valeurs, fiche société (graphique, prévision, arguments, risques, leçons) |
+| `/previsions`, `/recommandations`, `/strategies`, `/calendrier`, `/discord`, `/rapports` | Suivi, décisions, génération, calendrier, observatoire, rapports |
+| `/journal`, `/journal/{slug}` | Notes d'analyse publiées (DB + vault `15_Journal/`) |
+| `/methode`, `/acces`, `/styleguide`, `/status` | Méthode, demande d'accès, composants, santé |
+| `/admin` | Console d'administration : demandes d'accès, clés API, audit, jobs, opérations vault |
+
+Les lectures sont publiques ; les écritures exigent une clé API scoppée (`Authorization: Bearer`) ou une session cookie
+ouverte dans `/admin`. Le rapport et le formulaire de la vitrine `/meridien.html` utilisent l'API réelle quand la page
+est servie par le moteur, et conservent un repli de démonstration hors ligne.
 
 ## Documentation complémentaire
 

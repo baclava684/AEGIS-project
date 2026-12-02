@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import { slugify } from '../vault/vaultClient.js';
+import { httpError } from '../errors.js';
 
-export function proposeStrategy(db, vault, constraints = {}) {
+export async function proposeStrategy(db, vault, constraints = {}) {
   const {
     name = null,
     risk_level = 'moderee',
@@ -26,7 +27,7 @@ export function proposeStrategy(db, vault, constraints = {}) {
   });
 
   const pool = candidates.length >= 2 ? candidates : companies.filter((c) => !exclSet.has(c.ticker.toUpperCase()));
-  if (pool.length === 0) throw new Error('Aucune société compatible avec ces exclusions.');
+  if (pool.length === 0) throw httpError(422, 'Aucune société compatible avec ces exclusions.');
 
   // Scorer chaque candidat selon rendement dividende, résultats FCF, prévisions et volatilité
   const scored = pool.map((co) => {
@@ -115,7 +116,7 @@ export function proposeStrategy(db, vault, constraints = {}) {
   );
 
   if (vault) {
-    vault.upsertNote({
+    await vault.upsertNote({
       id,
       type: 'strategy',
       filename: `STRAT--${slug}.md`,

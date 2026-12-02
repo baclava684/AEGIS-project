@@ -1,8 +1,17 @@
 openapi: 3.1.0
 info:
   title: Méridien API
-  version: 1.0.0
-  description: API REST et point d'entrée MCP de la plateforme autonome d'analyse boursière Méridien.
+  version: 1.1.0
+  description: |
+    API REST et point d'entrée MCP de la plateforme autonome d'analyse boursière Méridien.
+
+    **Authentification** — les lectures sont publiques. Toute écriture exige :
+    - une clé API scoppée (`Authorization: Bearer <clé>` ou `X-API-Key`), ou
+    - une session cookie `mrd_session` (HttpOnly, SameSite=Strict) ouverte via `POST /api/v1/auth/login`,
+      accompagnée de l'en-tête `X-Requested-With: meridien-spa` pour les requêtes non sûres (anti-CSRF).
+
+    Le mode démonstration local (`REQUIRE_AUTH_FOR_WRITES=false`) rouvre les écritures sans clé ;
+    les endpoints d'administration et le pont MCP restent toujours protégés.
 servers:
   - url: /
     description: Instance locale ou proxifiée (URLs relatives)
@@ -12,12 +21,36 @@ components:
       type: http
       scheme: bearer
       description: Clé API scoppée (`read:data`, `read:vault`, `write:vault`, `write:analyses`, `admin:jobs`)
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: mrd_session
+      description: "Session signée HMAC-SHA256 (cookie HttpOnly, SameSite=Strict) — écrire avec l'en-tête X-Requested-With: meridien-spa"
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      description: Nombre maximal de lignes (entier ≥ 1, plafonné selon l'endpoint)
+      schema: { type: integer, minimum: 1, default: 100 }
+    Offset:
+      name: offset
+      in: query
+      description: Décalage de pagination (entier ≥ 0)
+      schema: { type: integer, minimum: 0, default: 0 }
   schemas:
     ErrorResponse:
       type: object
       required: [error]
       properties:
         error: { type: string }
+    Pagination:
+      type: object
+      required: [limit, offset, total, has_more]
+      properties:
+        limit: { type: integer }
+        offset: { type: integer }
+        total: { type: integer }
+        has_more: { type: boolean }
     HealthResponse:
       type: object
       required: [status, version, db, vault, sources, jobs]
@@ -29,7 +62,7 @@ components:
         vault:
           type: object
           properties:
-            mode: { type: string }
+            mode: { type: string, enum: [filesystem, rest] }
             synced_at: { type: [string, "null"] }
             pending_writes: { type: integer }
             integrity: { type: string }
@@ -51,9 +84,22 @@ components:
         expected_return_pct: { type: number, example: 5.28 }
         confidence: { type: number, example: 0.62 }
         status: { type: string, enum: [open, resolved, invalidated] }
+        review_flagged: { type: integer, enum: [0, 1], description: "Revue humaine demandée (prévision dégradée, peu confiante ou garde-fou Discord)" }
         outcome_price: { type: [number, "null"] }
         error_pct: { type: [number, "null"] }
         brier: { type: [number, "null"] }
+    JournalPost:
+      type: object
+      required: [slug, title, excerpt, published_at]
+      properties:
+        id: { type: string }
+        slug: { type: string, example: pourquoi-le-brier-score-remplace-les-opinions }
+        title: { type: string }
+        excerpt: { type: string }
+        body_md: { type: string }
+        tags: { type: array, items: { type: string } }
+        published_at: { type: string, format: date-time }
+        source: { type: string }
 paths:
   /health:
     get:
@@ -66,6 +112,32 @@ paths:
               schema: { $ref: "#/components/schemas/HealthResponse" }
         "503":
           description: Système en panne critique
+  /api/v1/auth/login:
+    post:
+      summary: Ouvrir une session cookie à partir d'une clé API valide
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [api_key]
+              properties:
+                api_key: { type: string, example: mrd_… }
+      responses:
+        "200": { description: "Session ouverte (Set-Cookie: mrd_session; HttpOnly; SameSite=Strict)" }
+        "401": { description: Clé API invalide ou révoquée }
+        "429": { description: Trop de tentatives (10 / 5 min / IP) }
+  /api/v1/auth/logout:
+    post:
+      summary: Fermer la session (cookie effacé)
+      responses:
+        "200": { description: Session fermée }
+  /api/v1/auth/me:
+    get:
+      summary: État de la session courante
+      responses:
+        "200": { description: "{ authenticated, principal, demo_writes }" }
   /api/v1/overview:
     get:
       summary: Vue synthétique (sociétés, scorecard de calibration, prochains dividendes)
@@ -74,8 +146,12 @@ paths:
   /api/v1/companies:
     get:
       summary: Liste des entreprises suivies
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       responses:
-        "200": { description: Liste des sociétés }
+        "200": { description: "Sociétés + pagination" }
+        "400": { description: Paramètres limit/offset invalides }
   /api/v1/companies/{ticker}:
     get:
       summary: Fiche complète d'une société (cours, dividendes 3 dates, résultats, prévisions, leçons, contexte vault)
@@ -90,6 +166,9 @@ paths:
   /api/v1/companies/{ticker}/analyze:
     post:
       summary: Exécuter le pipeline 5 étages (lecture vault préalable obligatoire -> 7 couches -> forecast -> reco -> persist)
+      security:
+        - ApiKeyAuth: []
+        - SessionCookie: []
       parameters:
         - name: ticker
           in: path
@@ -104,6 +183,10 @@ paths:
                 horizon: { type: string, enum: [1M, 3M, 6M, 1A], default: 3M }
       responses:
         "201": { description: Prévision et recommandation persistées en DB et vault }
+        "401": { description: Authentification requise }
+        "403": { description: "Scope write:analyses requis (ou en-tête anti-CSRF absent)" }
+        "404": { description: Société introuvable }
+        "422": { description: Aucun cours de référence exploitable }
   /api/v1/forecasts:
     get:
       summary: Liste des prévisions et scorecard de calibration
@@ -111,11 +194,20 @@ paths:
         - name: status
           in: query
           schema: { type: string, enum: [open, resolved] }
+        - name: ticker
+          in: query
+          schema: { type: string, example: AIR.PA }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       responses:
-        "200": { description: Prévisions + scorecard }
+        "200": { description: "Prévisions + scorecard + pagination" }
+        "400": { description: Paramètres limit/offset invalides }
   /api/v1/forecasts/{id}/resolve:
     post:
       summary: Résoudre une prévision contre le cours réel et générer une leçon si nécessaire
+      security:
+        - ApiKeyAuth: []
+        - SessionCookie: []
       parameters:
         - name: id
           in: path
@@ -133,12 +225,42 @@ paths:
       responses:
         "200": { description: "Prévision résolue (ou already_resolved: true si déjà résolue — aucun recomptage)" }
         "400": { description: outcome_price invalide (non numérique, NaN, nul ou négatif) }
+        "401": { description: Authentification requise }
+        "403": { description: Scope write:analyses requis }
+        "404": { description: Prévision introuvable }
+  /api/v1/forecasts/{id}/review:
+    post:
+      summary: Poser ou lever le drapeau de revue humaine d'une prévision (`review_flagged`)
+      security:
+        - ApiKeyAuth: []
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [flagged]
+              properties:
+                flagged: { type: boolean }
+                reason: { type: string, maxLength: 400 }
+      responses:
+        "200": { description: "{ id, review_flagged, status, reason }" }
+        "400": { description: flagged manquant ou non booléen }
         "404": { description: Prévision introuvable }
   /api/v1/recommendations:
     get:
       summary: Liste des recommandations datées et étiquetées
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       responses:
-        "200": { description: Liste des recommandations }
+        "200": { description: "Recommandations + pagination" }
   /api/v1/strategies:
     get:
       summary: Liste des stratégies utilisateur et générées avec métriques de performance
@@ -147,6 +269,9 @@ paths:
   /api/v1/strategies/propose:
     post:
       summary: Générer et enregistrer une nouvelle stratégie contrainte (DB + Vault)
+      security:
+        - ApiKeyAuth: []
+        - SessionCookie: []
       requestBody:
         content:
           application/json:
@@ -162,6 +287,9 @@ paths:
                 yield_ratio: { type: number }
       responses:
         "201": { description: Stratégie proposée créée }
+        "401": { description: Authentification requise }
+        "403": { description: Scope write:analyses requis }
+        "422": { description: Aucune société compatible avec ces exclusions }
   /api/v1/calendar:
     get:
       summary: Calendrier boursier enrichi (dividendes 3 dates + résultats + macro)
@@ -175,6 +303,9 @@ paths:
   /api/v1/discord/ingest:
     post:
       summary: Extraire et normaliser une prévision depuis un message Discord autorisé
+      security:
+        - ApiKeyAuth: []
+        - SessionCookie: []
       requestBody:
         required: true
         content:
@@ -186,14 +317,20 @@ paths:
                 raw_text: { type: string }
                 author: { type: string }
                 source_slug: { type: string, description: "Doit exister dans discord_sources" }
+                source_message_id: { type: string, description: "Identifiant du message source (idempotence)" }
                 server: { type: string }
                 posted_at: { type: string, format: date-time }
       responses:
         "201": { description: Prévision Discord enregistrée }
-        "422": { description: "Rejetée (prix de référence ou ticker absent, auteur/texte manquant, source inconnue)" }
+        "401": { description: Authentification requise }
+        "403": { description: Scope write:analyses requis }
+        "422": { description: "Rejetée (prix de référence ou ticker absent, auteur/texte manquant, source inconnue, message déjà ingéré)" }
   /api/v1/discord/forecasts/{id}/resolve:
     post:
       summary: Résoudre un signal Discord contre le cours réel (idempotent — un signal déjà résolu n'est pas recompté)
+      security:
+        - ApiKeyAuth: []
+        - SessionCookie: []
       parameters:
         - name: id
           in: path
@@ -211,11 +348,15 @@ paths:
       responses:
         "200": { description: Signal résolu, ou already_resolved: true }
         "400": { description: outcome_price invalide }
+        "404": { description: Signal introuvable }
   /api/v1/reports:
     get:
       summary: Archive des rapports hebdomadaires
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       responses:
-        "200": { description: Liste des rapports }
+        "200": { description: "Rapports + pagination" }
   /api/v1/reports/{week_iso}/markdown:
     get:
       summary: Télécharger le rapport hebdomadaire au format Markdown Obsidian
@@ -226,18 +367,239 @@ paths:
           schema: { type: string, example: 2026-W49 }
       responses:
         "200": { description: Fichier .md }
+        "404": { description: Rapport introuvable }
   /api/v1/reports/generate:
     post:
       summary: Générer et valider le rapport hebdomadaire (anti-banalité ≥ 1200 mots)
+      security:
+        - ApiKeyAuth: []
+        - SessionCookie: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                week_iso: { type: string, example: 2026-W50 }
       responses:
         "201": { description: Rapport généré et validé }
+        "401": { description: Authentification requise }
+        "403": { description: Scope write:analyses requis }
         "422": { description: Rejeté par le validateur }
+  /api/v1/journal:
+    get:
+      summary: Liste des articles du journal (métadonnées uniquement)
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200": { description: "Articles + pagination" }
+    post:
+      summary: Créer ou mettre à jour un article (idempotent par slug) et le synchroniser dans le vault (`15_Journal/POST--<slug>.md`)
+      security:
+        - ApiKeyAuth: []
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, body_md]
+              properties:
+                title: { type: string, minLength: 5, maxLength: 200 }
+                body_md: { type: string, minLength: 80, maxLength: 200000 }
+                slug: { type: string, description: "Minuscules, chiffres et tirets (dérivé du titre si absent)" }
+                excerpt: { type: string, maxLength: 400 }
+                tags: { type: array, items: { type: string }, maxItems: 10 }
+                published_at: { type: string, format: date-time }
+      responses:
+        "201": { description: Article créé }
+        "200": { description: Article mis à jour (slug existant) }
+        "400": { description: Titre, corps ou slug invalide }
+        "401": { description: Authentification requise }
+        "403": { description: Scope write:analyses requis }
+  /api/v1/journal/{slug}:
+    get:
+      summary: Article complet (corps Markdown)
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Article }
+        "404": { description: Article introuvable }
   /api/v1/access-requests:
     post:
       summary: Demande d'accès sur invitation (honeypot + rate-limit 5 / 10 min / IP)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prenom, nom, email, profil, objectif, rgpd]
+              properties:
+                prenom: { type: string }
+                nom: { type: string }
+                email: { type: string, format: email }
+                telephone: { type: [string, "null"] }
+                profil: { type: string }
+                objectif: { type: string, maxLength: 240 }
+                rgpd: { type: boolean }
+                _company: { type: string, description: "Honeypot — toute valeur non vide rejette la demande" }
       responses:
-        "201": { description: Demande enregistrée avec référence ACC-2026-XXXX }
+        "201": { description: "Demande enregistrée avec référence ACC-YYYY-NNNNNN (statut pending)" }
+        "400": { description: Champs manquants, e-mail invalide ou honeypot rempli }
+        "415": { description: Content-Type non JSON }
         "429": { description: Trop de tentatives }
+  /api/v1/admin/access-requests:
+    get:
+      summary: Demandes d'accès filtrées par statut (scope admin:jobs)
+      security:
+        - ApiKeyAuth: []
+        - SessionCookie: []
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, approved, rejected, all], default: pending }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200": { description: "Demandes + pagination" }
+        "401": { description: Clé API requise }
+        "403": { description: Scope admin:jobs requis }
+  /api/v1/admin/access-requests/{reference}/approve:
+    post:
+      summary: Approuver une demande et délivrer une clé API à moindre privilège (affichée une seule fois)
+      security:
+        - ApiKeyAuth: []
+        - SessionCookie: []
+      parameters:
+        - name: reference
+          in: path
+          required: true
+          schema: { type: string, example: ACC-2026-123456 }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                scopes: { type: array, items: { type: string, enum: [read:data, read:vault, write:vault, write:analyses] }, default: [read:data, read:vault] }
+                note: { type: string, maxLength: 400 }
+      responses:
+        "200": { description: "{ reference, status: approved, api_key: { id, name, key, scopes }, delivery: one_time }" }
+        "400": { description: Scopes invalides ou tentative d'escalade vers admin:jobs }
+        "404": { description: Demande introuvable }
+        "409": { description: Demande déjà traitée }
+  /api/v1/admin/access-requests/{reference}/reject:
+    post:
+      summary: Refuser une demande d'accès
+      security:
+        - ApiKeyAuth: []
+        - SessionCookie: []
+      parameters:
+        - name: reference
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: { type: string, maxLength: 400 }
+      responses:
+        "200": { description: "{ reference, status: rejected, decided_at }" }
+        "404": { description: Demande introuvable }
+        "409": { description: Demande déjà traitée }
+  /api/v1/admin/api-keys:
+    get:
+      summary: Liste des clés API (jamais le hash ni la clé en clair)
+      security:
+        - ApiKeyAuth: []
+        - SessionCookie: []
+      responses:
+        "200": { description: Clés API }
+    post:
+      summary: Créer une clé API scoppée (clé en clair renvoyée une seule fois)
+      security:
+        - ApiKeyAuth: []
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, scopes]
+              properties:
+                name: { type: string, maxLength: 120 }
+                scopes: { type: array, items: { type: string, enum: [read:data, read:vault, write:vault, write:analyses, admin:jobs] }, minItems: 1 }
+      responses:
+        "201": { description: "{ api_key: { id, name, key, scopes }, delivery: one_time }" }
+        "400": { description: Nom ou scopes invalides }
+  /api/v1/admin/api-keys/{id}/revoke:
+    post:
+      summary: Révoquer une clé API (invalide immédiatement les sessions associées)
+      security:
+        - ApiKeyAuth: []
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: "{ id, active: false }" }
+        "400": { description: Impossible de révoquer sa propre clé }
+        "404": { description: Clé introuvable ou déjà révoquée }
+  /api/v1/admin/audit:
+    get:
+      summary: Journal d'audit horodaté
+      security:
+        - ApiKeyAuth: []
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200": { description: "Entrées d'audit + pagination" }
+  /api/v1/admin/jobs:
+    get:
+      summary: Spécifications des 13 jobs, cadence et prochaine échéance, verrous et exécutions récentes
+      security:
+        - ApiKeyAuth: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "{ specs, status (window, schedule, next_run_at…), next_runs, locks, runs }" }
+  /api/v1/admin/vault/replay-queue:
+    post:
+      summary: Rejouer la file persistante d'écritures vault
+      security:
+        - ApiKeyAuth: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "{ replayed, remaining }" }
+  /api/v1/admin/vault/integrity:
+    post:
+      summary: Lancer le contrôle d'intégrité du vault
+      security:
+        - ApiKeyAuth: []
+        - SessionCookie: []
+      responses:
+        "200": { description: Rapport d'intégrité }
+  /api/v1/admin/vault/snapshot:
+    post:
+      summary: Créer un snapshot du vault (Mode 1 uniquement)
+      security:
+        - ApiKeyAuth: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "{ created, path } ou { created: false, skipped: rest }" }
   /api/v1/mcp/tools:
     get:
       summary: Liste des outils MCP exposés et leurs schémas
@@ -245,7 +607,7 @@ paths:
         "200": { description: Définitions MCP }
   /api/v1/mcp/call:
     post:
-      summary: Invoquer un outil MCP (authentification Bearer scoppée + audit obligatoire)
+      summary: Invoquer un outil MCP (clé API scoppée obligatoire + audit — une session cookie est refusée)
       security:
         - ApiKeyAuth: []
       requestBody:
@@ -261,12 +623,13 @@ paths:
       responses:
         "200": { description: Résultat de l'outil }
         "401": { description: Clé API invalide }
-        "403": { description: Scope insuffisant }
+        "403": { description: Scope insuffisant ou session cookie }
   /api/v1/jobs/{name}/run:
     post:
       summary: Déclencher manuellement un job planifié (scope admin:jobs)
       security:
         - ApiKeyAuth: []
+        - SessionCookie: []
       parameters:
         - name: name
           in: path
@@ -274,5 +637,7 @@ paths:
           schema: { type: string, example: vault_sync }
       responses:
         "200": { description: "Résultat d'exécution du job (status ok ou degraded)" }
-        "500": { description: "Retries épuisés ou timeoutMs dépassé (status failed)" }
+        "401": { description: Clé API requise }
         "403": { description: Scope admin:jobs requis }
+        "404": { description: Job inconnu }
+        "500": { description: "Retries épuisés ou timeoutMs dépassé (status failed)" }

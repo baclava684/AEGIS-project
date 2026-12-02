@@ -8,13 +8,16 @@ Ce document permet à toute IA autorisée de comprendre, modifier et tester Mér
 - **Langue** : Interface utilisateur, documentation, notes Obsidian et rapports en **français (FR-FR)** ; identifiants de code et SQL en anglais snake_case/camelCase cohérent.
 - **Données manquantes** : ne jamais afficher `0` pour une valeur inconnue ; retourner `null` en API/DB et afficher le badge `Donnée manquante` dans l'UI.
 - **URLs navigateur** : toujours relatives (`/api/v1/...`, `/health`), jamais `localhost` ni `127.0.0.1`.
+- **URLs absolues** : uniquement en configuration (`.env`, valeurs par défaut des sources live) et dans la documentation d'exploitation (`RUNBOOK.md`) ; les tests peuvent joindre un serveur éphémère sur `127.0.0.1` avec un port alloué par l'OS.
 
 ## 2. Où écrire quoi
 
 | Besoin | Emplacement |
 |---|---|
 | Nouvelle table / colonne | `migrations/00X_*.up.sql` + `migrations/00X_*.down.sql` |
-| Nouveau connecteur externe | `src/ingestion/connectors.js` (avec son `CircuitBreaker` dédié) |
+| Nouveau connecteur externe | `src/ingestion/connectors.js` (adaptateur + `CircuitBreaker` dédié) ; adaptateur réseau dans `src/ingestion/live.js` + variables dans `.env.example` |
+| Nouvelle source Discord | `src/engine/discordSync.js` (uniquement `bot_official` ou `authorized_export`) |
+| Nouvelle page / route du terminal | `src/web/appClient.js` (rendu) + `SPA_ROUTES` dans `src/server.js` + `openapi.yaml` si API |
 | Nouvelle règle de scoring / couche | `src/engine/pipeline.js` + `src/engine/validator.js` |
 | Nouvelle note Obsidian | `src/vault/vaultClient.js` via `upsertNote()` uniquement |
 | Nouveau job périodique | `src/scheduler/scheduler.js` (`JOB_SPECS` + handler idempotent) |
@@ -29,6 +32,8 @@ Ce document permet à toute IA autorisée de comprendre, modifier et tester Mér
 5. **Validateur rapport hebdo** : ne jamais assouplir le plancher de 1200 mots, les 9 sections obligatoires ou la liste des platitudes interdites.
 6. **Garde-fous d'accessibilité & budgets** : contrastes ≥ WCAG 2.2 AA, `prefers-reduced-motion`, zéro CDN dans `meridien.html`, zéro terme interdit (« garantie », « sans risque », « imbattable »).
 7. **Secrets** : jamais de clé réelle, token Discord ou mot de passe commité dans le dépôt.
+8. **Écritures authentifiées** : toute écriture API exige une clé scoppée ou une session (anti-CSRF inclus). Le mode démonstration (`REQUIRE_AUTH_FOR_WRITES=false`) est une option explicite et ne doit jamais devenir le défaut ; l'administration et le pont MCP restent toujours protégés.
+9. **Vitrine autonome** : `meridien.html` doit rester fonctionnel hors ligne ; tout appel API y est conditionné à `location.protocol` http(s) et possède un repli local.
 
 ## 4. Protocole obligatoire avant tout commit
 

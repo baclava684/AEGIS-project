@@ -5,6 +5,7 @@ import { migrateUp } from './db/migrator.js';
 import { seedDatabase } from './db/seed.js';
 import { ObsidianVaultClient } from './vault/vaultClient.js';
 import { IngestionService } from './ingestion/connectors.js';
+import { createLiveAdapters } from './ingestion/live.js';
 import { AnalysisPipeline } from './engine/pipeline.js';
 import { JobScheduler } from './scheduler/scheduler.js';
 import { SecurityManager } from './security/auth.js';
@@ -28,16 +29,21 @@ export async function createAppContext(options = {}) {
     backupDir: cfg.vaultBackupDir,
     restUrl: cfg.obsidianRestUrl,
     restKey: cfg.obsidianRestKey,
+    vaultMode: cfg.vaultMode,
+    restTimeoutMs: cfg.obsidianRestTimeoutMs,
+    restTlsVerify: cfg.obsidianRestTlsVerify,
     db,
     logger,
     engineId: cfg.engineId,
   });
-  vault.ensureStructure();
+  await vault.ensureStructure();
 
   const ingestion = new IngestionService({
     db,
     logger,
     enableLiveFetch: cfg.enableLiveFetch,
+    // Adaptateurs réseau construits UNIQUEMENT si ENABLE_LIVE_FETCH=true (sinon base locale déterministe)
+    liveAdapters: cfg.enableLiveFetch ? createLiveAdapters({ db, config: cfg, fetchImpl: options.fetchImpl || fetch }) : null,
     adapters: options.adapters || {},
   });
 
@@ -55,17 +61,26 @@ export async function createAppContext(options = {}) {
     pipeline,
     logger,
     backoffMs: options.backoffMs || [2000, 8000, 30000],
+    discord: {
+      botToken: cfg.discordBotToken,
+      exportPath: cfg.discordExportPath,
+      apiBase: cfg.discordApiBase,
+    },
+    timezone: cfg.timezone,
+    ...(options.schedulerSpecs ? { specs: options.schedulerSpecs } : {}),
   });
 
   const security = new SecurityManager({
     db,
     sessionSecret: cfg.sessionSecret,
+    sessionTtlMs: cfg.sessionTtlMs,
+    cookieSecure: cfg.cookieSecure,
   });
 
   // Initialisation cohérente si base fraîchement seedée :
   // 1) synchroniser le vault, 2) produire au moins une prévision ouverte & un rapport hebdo vérifié
   if (options.skipBootstrapSync !== true) {
-    vault.syncAllFromDb(db);
+    await vault.syncAllFromDb(db);
     const openFcCount = db.prepare("SELECT COUNT(*) AS c FROM forecasts WHERE status = 'open'").get().c;
     if (openFcCount === 0) {
       for (const t of ['AIR.PA', 'MC.PA', 'TTE.PA', 'SU.PA', 'SAN.PA']) {
@@ -74,9 +89,9 @@ export async function createAppContext(options = {}) {
     }
     const repCount = db.prepare('SELECT COUNT(*) AS c FROM weekly_reports').get().c;
     if (repCount === 0) {
-      generateWeeklyReport(db, vault, { sourcesHealth: ingestion.getSourcesHealth() });
+      await generateWeeklyReport(db, vault, { sourcesHealth: ingestion.getSourcesHealth() });
     }
-    vault.integrityCheck();
+    await vault.integrityCheck();
   }
 
   // Reprise automatique de tout job tué en cours avant redémarrage
