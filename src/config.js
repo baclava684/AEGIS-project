@@ -78,6 +78,34 @@ export function loadConfig(overrides = {}) {
     earningsFeedUrl: process.env.EARNINGS_FEED_URL || '',
     earningsFeedToken: process.env.EARNINGS_FEED_TOKEN || '',
 
+    // Financial Modeling Prep : clé fournie par l'opérateur, conservée hors Git dans .env.
+    // L'URL est configurée par défaut ; la clé active le connecteur quand elle est présente.
+    fmpApiKey: process.env.FMP_API_KEY || '',
+    fmpBaseUrl: process.env.FMP_BASE_URL || 'https://financialmodelingprep.com/stable',
+    // Yahoo Finance : endpoints publics non documentés, sans clé. Conserver deux hôtes pour la redondance.
+    yahooChartUrls: [process.env.YAHOO_CHART_URL_1 || 'https://query1.finance.yahoo.com/v8/finance/chart/{ticker}?interval=1d&range=5d&events=div%7Csplits',
+      process.env.YAHOO_CHART_URL_2 || 'https://query2.finance.yahoo.com/v8/finance/chart/{ticker}?interval=1d&range=5d&events=div%7Csplits'],
+    // Taux de change officiels sans clé (Frankfurter / Banque centrale européenne).
+    frankfurterBaseUrl: process.env.FRANKFURTER_BASE_URL || 'https://api.frankfurter.dev/v2',
+    frankfurterBaseCurrency: (process.env.FRANKFURTER_BASE_CURRENCY || 'EUR').toUpperCase(),
+    frankfurterQuoteCurrencies: (process.env.FRANKFURTER_QUOTE_CURRENCIES || 'USD,GBP,JPY,CHF,CAD')
+      .split(',').map((currency) => currency.trim().toUpperCase()).filter(Boolean),
+
+    // Moteur LLM multi-fournisseurs : enrichissement des 7 couches d'analyse.
+    // enableLlm active le router ; les clés sans clé répondent immédiatement, les
+    // autres fournisseurs s'activent dès que leur clé est fournie dans l'environnement.
+    enableLlm: boolEnv('ENABLE_LLM', true),
+    llmTimeoutMs: intEnv('LLM_TIMEOUT_MS', 20_000),
+    llmKeys: {
+      GROQ_API_KEY: process.env.GROQ_API_KEY || '',
+      OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || '',
+      GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
+      CLOUDFLARE_API_KEY: process.env.CLOUDFLARE_API_KEY || '',
+      NVIDIA_API_KEY: process.env.NVIDIA_API_KEY || '',
+      MODELSCOPE_API_KEY: process.env.MODELSCOPE_API_KEY || '',
+      COHERE_API_KEY: process.env.COHERE_API_KEY || '',
+    },
+
     // Mutations HTTP protégées par clé API scoppée (défaut sécurisé). `false` = instance locale de démonstration.
     requireAuthForWrites: boolEnv('REQUIRE_AUTH_FOR_WRITES', true),
     sessionSecret: process.env.SESSION_SECRET || 'meridien-dev-session-secret-replace-in-prod-32c',
@@ -114,13 +142,16 @@ export function productionConfigErrors(cfg) {
     catch { return false; }
   };
   if (cfg.obsidianRestUrl && (!cfg.obsidianRestTlsVerify || !validHttps(cfg.obsidianRestUrl))) issues.push('Le vault REST doit utiliser HTTPS avec vérification TLS en production.');
-  if (cfg.enableLiveFetch) {
-    if (!cfg.quotesPrimaryUrl || !cfg.quotesFallbackUrl) issues.push('Deux URL de cours sont requises en mode live.');
-    for (const [name, url] of [['QUOTES_PRIMARY_URL', cfg.quotesPrimaryUrl], ['QUOTES_FALLBACK_URL', cfg.quotesFallbackUrl],
+    if (cfg.enableLiveFetch) {
+      if (!cfg.quotesPrimaryUrl || !cfg.quotesFallbackUrl) issues.push('Deux URL de cours sont requises en mode live.');
+      for (const [name, url] of [['QUOTES_PRIMARY_URL', cfg.quotesPrimaryUrl], ['QUOTES_FALLBACK_URL', cfg.quotesFallbackUrl],
       ...cfg.newsRssUrls.map((url, i) => [`NEWS_RSS_${i + 1}_URL`, url]),
-      ['DIVIDENDS_FEED_URL', cfg.dividendsFeedUrl], ['EARNINGS_FEED_URL', cfg.earningsFeedUrl]]) {
+      ...cfg.yahooChartUrls.map((url, i) => [`YAHOO_CHART_URL_${i + 1}`, url]),
+      ['DIVIDENDS_FEED_URL', cfg.dividendsFeedUrl], ['EARNINGS_FEED_URL', cfg.earningsFeedUrl],
+      ['FMP_BASE_URL', cfg.fmpBaseUrl], ['FRANKFURTER_BASE_URL', cfg.frankfurterBaseUrl]]) {
       if (url && !validHttps(url)) issues.push(`${name} doit utiliser HTTPS, sans identifiants dans l’URL.`);
     }
+    if (cfg.fmpApiKey && (cfg.fmpApiKey.length < 12 || cfg.fmpApiKey.includes(' '))) issues.push('FMP_API_KEY doit être un jeton sans espace d’au moins 12 caractères.');
   }
   if (cfg.discordBotToken) {
     try {

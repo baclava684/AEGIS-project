@@ -48,13 +48,58 @@ function weightedNewsSignal(items, nowMs) {
 }
 
 export class AnalysisPipeline {
-  constructor({ db, vault, ingestion, logger, regime = 'neutre', timezone = 'Europe/Paris' }) {
+  constructor({ db, vault, ingestion, logger, llm = null, regime = 'neutre', timezone = 'Europe/Paris' }) {
     this.db = db;
     this.vault = vault;
     this.ingestion = ingestion;
     this.logger = logger;
+    this.llm = llm;
     this.regime = regime;
     this.timezone = timezone;
+  }
+
+  /**
+   * Enrichit une couche par le moteur LLM multi-fournisseurs.
+   * Le LLM ne remplace jamais le signal déterministe : il produit une narration et un
+   * léger ajustement directionnel BORNE (tilt, étiqueté ESTIMATION) qui affine la
+   * direction déjà calculée. Si le LLM est absent ou dégradé, la couche conserve son
+   * signal déterministe (aucune valeur inventée). Retourne null si la couche est absente.
+   */
+  async #enrichLayer(layerKey, signal, ticker = '') {
+    if (!signal || !this.llm) return signal;
+    try {
+      const res = await this.llm.analyzeLayer(layerKey, {
+        ticker,
+        label: signal.label || '',
+        direction: signal.direction,
+        evidence: signal.evidence || [],
+        facts: signal.facts || '',
+      });
+      if (res.degraded) {
+        signal.llm = { provider: null, tilt: 0, narrative: '', degraded: true, sources_down: res.sources_down || [] };
+        return signal;
+      }
+      const tilt = Number(res.tilt) || 0;
+      const enriched = {
+        ...signal,
+        direction: clamp(signal.direction + tilt, -1, 1),
+        llm: {
+          provider: res.provider,
+          model: res.model,
+          tilt,
+          narrative: res.narrative || '',
+          degraded: false,
+          tag: 'ESTIMATION',
+        },
+      };
+      return enriched;
+    } catch (err) {
+      this.logger?.warn(`Enrichissement LLM en échec pour la couche ${layerKey}`, {
+        job: 'pipeline', context: { layer: layerKey, error: 'Échec du connecteur LLM (détails masqués).' },
+      });
+      signal.llm = { provider: null, tilt: 0, narrative: '', degraded: true, sources_down: [] };
+      return signal;
+    }
   }
 
   /**
@@ -182,8 +227,10 @@ export class AnalysisPipeline {
       WHERE df.ticker = ? AND df.status = 'open'
     `).all(ticker);
 
-    const addLayer = (layerKey, signal) => {
+    const addLayer = async (layerKey, signal) => {
       const cfg = weightMap.get(layerKey) || { weight: 0.10, decay_days: 60 };
+      // Enrichissement LLM : affine (sans remplacer) le signal déterministe.
+      signal = await this.#enrichLayer(layerKey, signal, ticker);
       if (forceDegradedLayers.includes(layerKey) || !signal) {
         if (!missingLayers.includes(layerKey)) missingLayers.push(layerKey);
         return;
@@ -207,6 +254,7 @@ export class AnalysisPipeline {
         expires_at: addDaysIso(cfg.decay_days, now, this.timezone),
         label: signal.label,
         evidence: signal.evidence || [],
+        llm: signal.llm || null,
       });
     };
 
@@ -220,7 +268,7 @@ export class AnalysisPipeline {
         : revSurprise;
       const marginBonus = Number.isFinite(latestEarn.ebit_margin_pct) ? (latestEarn.ebit_margin_pct >= 15 ? 0.25 : 0.05) : 0;
       const dir = clamp(revSurprise * 8 + epsSurprise * 4 + marginBonus, -1, 1);
-      addLayer('fondamentaux', {
+      await addLayer('fondamentaux', {
         direction: dir,
         intensity: 0.8,
         seriousness: 0.9,
@@ -230,14 +278,14 @@ export class AnalysisPipeline {
         evidence: [latestEarn.id],
       });
     } else {
-      addLayer('fondamentaux', null);
+      await addLayer('fondamentaux', null);
     }
 
     // Couche 2 : Dividendes (12%)
     if (latestDiv && Number.isFinite(latestDiv.yield_pct)) {
       const yld = latestDiv.yield_pct;
       const dir = clamp((yld - 1.5) / 4, -0.4, 0.85);
-      addLayer('dividendes', {
+      await addLayer('dividendes', {
         direction: dir,
         intensity: 0.7,
         seriousness: 0.8,
@@ -247,7 +295,7 @@ export class AnalysisPipeline {
         evidence: [latestDiv.id],
       });
     } else {
-      addLayer('dividendes', null);
+      await addLayer('dividendes', null);
     }
 
     // Couche 3 : Macro & cycle (15%) — prend en compte durée d'impact et degré de sérieux
@@ -267,7 +315,7 @@ export class AnalysisPipeline {
         const stamp = m.created || m.updated || `${today}T00:00:00Z`;
         return sum + daysBetween(stamp, nowMs) * Math.max(0.01, m.severity);
       }, 0) / sevSum;
-      addLayer('macro', {
+      await addLayer('macro', {
         direction: avgDir,
         intensity: 0.75,
         seriousness: avgSev,
@@ -278,14 +326,14 @@ export class AnalysisPipeline {
         evidence: relevantMacros.map((m) => m.id),
       });
     } else {
-      addLayer('macro', null);
+      await addLayer('macro', null);
     }
 
     // Couche 4 : Actualités & géopolitique (15%)
     const nonRegNews = recentNews.filter((n) => !n.regulation);
     if (nonRegNews.length > 0) {
       const newsSignal = weightedNewsSignal(nonRegNews, nowMs);
-      addLayer('actualites', {
+      await addLayer('actualites', {
         direction: newsSignal.direction,
         intensity: 0.75,
         seriousness: nonRegNews.some((n) => n.impact === 'fort') ? 0.9 : 0.65,
@@ -295,14 +343,14 @@ export class AnalysisPipeline {
         evidence: nonRegNews.map((n) => n.id),
       });
     } else {
-      addLayer('actualites', null);
+      await addLayer('actualites', null);
     }
 
     // Couche 5 : Politique & réglementation (10%)
     const regNews = recentNews.filter((n) => Boolean(n.regulation));
     if (regNews.length > 0) {
       const regulatorySignal = weightedNewsSignal(regNews, nowMs);
-      addLayer('politique', {
+      await addLayer('politique', {
         direction: regulatorySignal.direction,
         intensity: 0.8,
         seriousness: 0.85,
@@ -312,16 +360,16 @@ export class AnalysisPipeline {
         evidence: regNews.map((n) => n.id),
       });
     } else if (recentNews.length) {
-      addLayer('politique', { direction: 0, intensity: 0.25, seriousness: 0.5, sourceConfidence: 0.8, ageDays: 10, label: 'Aucun article réglementaire dans les dépêches enregistrées', evidence: [] });
+      await addLayer('politique', { direction: 0, intensity: 0.25, seriousness: 0.5, sourceConfidence: 0.8, ageDays: 10, label: 'Aucun article réglementaire dans les dépêches enregistrées', evidence: [] });
     } else {
-      addLayer('politique', null);
+      await addLayer('politique', null);
     }
 
     // Couche 6 : Secteur & perspectives (13%) — momentum relatif sur 30 séances
     const pNow = quotes[0]?.close ?? refPrice;
     const p30 = quotes[Math.min(quotes.length - 1, 29)]?.close ?? refPrice;
     const mom30 = (pNow - p30) / Math.max(0.01, p30);
-    addLayer('secteur', quotes.length < 2 ? null : {
+    await addLayer('secteur', quotes.length < 2 ? null : {
       direction: clamp(mom30 * 5, -0.85, 0.85),
       intensity: 0.7,
       seriousness: 0.75,
@@ -349,7 +397,7 @@ export class AnalysisPipeline {
         weightedDir += sign * w;
         wSum += w;
       }
-      addLayer('discord', {
+      await addLayer('discord', {
         direction: wSum > 0 ? weightedDir / wSum : 0,
         intensity: clamp(wSum * 2, 0.2, 0.8),
         seriousness: 0.65,
@@ -359,7 +407,7 @@ export class AnalysisPipeline {
         evidence: eligibleDiscord.map((d) => d.id),
       });
     } else {
-      addLayer('discord', {
+      await addLayer('discord', {
         direction: 0,
         intensity: 0,
         seriousness: 0.5,

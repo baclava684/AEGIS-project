@@ -156,10 +156,16 @@ test('Santé : sources non vérifiées, job en échec et URL/jetons masqués dan
       adapters: {
         quotes_primary: async () => { throw new Error(`https://exemple.test/?token=${secret}`); },
         quotes_fallback: async (ticker) => ({ ticker, date: new Date().toISOString().slice(0, 10), close: 100, source: 'fixture:cours' }),
+      },
+      configuredSources: {
+        quotes_primary: true, quotes_fallback: true, quotes_fmp: false,
+        news_rss_1: false, news_rss_2: false, news_rss_3: false,
+        dividends_feed: false, dividends_yahoo: false, earnings_feed: false, macro_frankfurter: false,
       } });
     const initial = ctx.ingestion.getSourcesHealth();
     assert.equal(initial.sources.quotes_primary.status, 'never_run');
-    assert.equal(initial.sources.news_rss_1.status, 'disabled');
+    assert.equal(initial.sources.news_rss_1.status, 'never_run');
+    assert.equal(initial.sources.macro_frankfurter.status, 'never_run');
     await ctx.ingestion.fetchQuote('AIR.PA', { forceRefresh: true });
     await ctx.scheduler.runJob('healthcheck', { customHandler: async () => { throw new Error(`https://job.test/?token=${secret}`); } });
     server = createHttpServer(ctx);
