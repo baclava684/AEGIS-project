@@ -13,6 +13,9 @@ const ctx = await createAppContext({
     dbPath: path.join(tmp, 'smoke.db'),
     vaultPath: path.join(tmp, 'vault'),
     vaultBackupDir: path.join(tmp, 'backups'),
+    enableLiveFetch: false,
+    enableLlm: false,
+    enableScheduler: false,
   },
 });
 

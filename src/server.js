@@ -222,6 +222,7 @@ export function buildHealthPayload(ctx) {
     dbOk = false;
   }
   const sources = ctx.ingestion.getSourcesHealth();
+  const llmHealth = ctx.llm ? ctx.llm.getHealth() : { overall: 'disabled', mode: 'disabled', sourcesDown: [], sourcesUnverified: [], sources: {} };
   const { path: _privateVaultPath, ...vault } = ctx.vault.getStatus();
   const jobs = Object.fromEntries(Object.entries(ctx.scheduler.getJobsStatus()).map(([name, job]) => [name,
     { ...job, last_error: job.last_error ? 'Erreur du job ; consulter les journaux administrateur.' : null }]));
@@ -230,7 +231,7 @@ export function buildHealthPayload(ctx) {
 
   let status = 'ok';
   if (!dbOk || !vault.available) status = 'down';
-  else if (sources.overall !== 'ok' || unverifiedLegacy || vault.pending_writes > 0 || vault.integrity !== 'ok' || jobsWithIssues.length > 0 ||
+  else if (sources.overall !== 'ok' || llmHealth.overall === 'down' || unverifiedLegacy || vault.pending_writes > 0 || vault.integrity !== 'ok' || jobsWithIssues.length > 0 ||
     (ctx.config.appEnv === 'production' && scheduler !== 'running')) status = 'degraded';
 
   return {
@@ -244,6 +245,7 @@ export function buildHealthPayload(ctx) {
     unverified_legacy_data: unverifiedLegacy,
     vault,
     sources,
+    llm: llmHealth,
     jobs,
   };
 }
