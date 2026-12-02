@@ -1,5 +1,6 @@
 import { CircuitBreaker } from './circuitBreaker.js';
 import { StaleWhileRevalidateCache, CACHE_TTLS } from './cache.js';
+import { hasVerifiedClose, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 
 function toArray(value) {
   if (Array.isArray(value)) return value;
@@ -21,10 +22,12 @@ export class IngestionService {
    * @param {object} [opts.liveAdapters]    adaptateurs réseau construits par `createLiveAdapters()`
    * @param {object} [opts.adapters]        surcharges explicites (tests, fournisseurs spécifiques)
    */
-  constructor({ db, logger, enableLiveFetch = false, adapters = {}, liveAdapters = null }) {
+  constructor({ db, logger, enableLiveFetch = false, adapters = {}, liveAdapters = null, configuredSources = null, timezone = 'Europe/Paris' }) {
     this.db = db;
     this.logger = logger;
     this.enableLiveFetch = enableLiveFetch;
+    this.configuredSources = configuredSources;
+    this.timezone = timezone;
     this.cache = new StaleWhileRevalidateCache();
 
     // Au moins 2 sources pour les cours (primaire + repli), 3 pour les news (RSS indépendants)
@@ -56,18 +59,23 @@ export class IngestionService {
   }
 
   async #defaultLocalQuote(ticker, sourceName) {
-    const row = this.db.prepare('SELECT close, date, volume FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 1').get(ticker);
+    const today = marketDate(new Date(), marketSchedule(ticker)?.timezone || this.timezone);
+    const row = this.db.prepare('SELECT close, date, open, high, low, volume, adj_close, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0 ORDER BY date DESC LIMIT 1').get(ticker, today);
     if (!row) throw new Error(`Aucun cours connu pour ${ticker}`);
     // En mode offline déterministe, on renvoie la dernière clôture fiable horodatée sans inventer de bruit
     return {
       ticker,
       date: row.date,
       close: row.close,
-      open: row.close,
-      high: row.close,
-      low: row.close,
+      open: row.open,
+      high: row.high,
+      low: row.low,
       volume: row.volume,
-      source: this.enableLiveFetch ? `${sourceName}:live-fallback` : `${sourceName}:local-db`,
+      adj_close: row.adj_close,
+      source: row.source,
+      close_verified_at: row.close_verified_at,
+      close_verification: row.close_verification,
+      adapter: this.enableLiveFetch ? `${sourceName}:live-fallback` : `${sourceName}:local-db`,
     };
   }
 
@@ -90,31 +98,51 @@ export class IngestionService {
     const cacheKey = `quote:${ticker}`;
     const cached = this.cache.get(cacheKey);
     if (cached.hit && !cached.stale && !forceRefresh) {
-      return { data: cached.value, degraded: false, sourcesDown: [], fromCache: true };
+      return { data: cached.value.data, degraded: cached.value.degraded, sourcesDown: cached.value.sourcesDown, fromCache: true };
     }
 
     const sourcesDown = [];
     for (const srcName of ['quotes_primary', 'quotes_fallback']) {
       try {
-        const quote = await this.breakers[srcName].execute(() => this.adapters[srcName](ticker));
-        this.cache.set(cacheKey, quote, CACHE_TTLS.quotes);
+        const quote = await this.breakers[srcName].execute(async () => {
+          const q = await this.adapters[srcName](ticker);
+          const date = String(q?.date || '');
+          if (q?.ticker !== ticker || !Number.isFinite(q?.close) || q.close <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+              !Number.isFinite(Date.parse(`${date}T00:00:00Z`)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date ||
+              date > marketDate(new Date(), marketSchedule(ticker)?.timezone || this.timezone)) {
+            throw new Error(`Cours invalide ou non daté pour ${ticker}`);
+          }
+          if ((q.close_verified_at != null || q.close_verification != null) && !hasVerifiedClose(q, { timezone: this.timezone })) {
+            throw new Error(`Attestation de clôture invalide pour ${ticker}`);
+          }
+          return q;
+        });
         const now = new Date().toISOString();
         this.db.prepare(`
-          INSERT INTO quotes_daily (id, ticker, date, open, high, low, close, volume, adj_close, source, schema_version, created, updated)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-          ON CONFLICT(ticker, date) DO UPDATE SET close=excluded.close, volume=excluded.volume, source=excluded.source, updated=excluded.updated
+          INSERT INTO quotes_daily (id, ticker, date, open, high, low, close, volume, adj_close, source, schema_version, created, updated, close_verified_at, close_verification)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+          ON CONFLICT(ticker, date) DO UPDATE SET
+            open=excluded.open, high=excluded.high, low=excluded.low, close=excluded.close, volume=excluded.volume,
+            adj_close=excluded.adj_close, source=excluded.source, updated=excluded.updated,
+            close_verified_at=CASE WHEN excluded.close_verified_at IS NOT NULL THEN excluded.close_verified_at
+              WHEN quotes_daily.close=excluded.close AND quotes_daily.source=excluded.source THEN quotes_daily.close_verified_at ELSE NULL END,
+            close_verification=CASE WHEN excluded.close_verified_at IS NOT NULL THEN excluded.close_verification
+              WHEN quotes_daily.close=excluded.close AND quotes_daily.source=excluded.source THEN quotes_daily.close_verification ELSE NULL END
         `).run(
           `q_${ticker}_${quote.date}`, ticker, quote.date,
-          quote.open ?? quote.close, quote.high ?? quote.close, quote.low ?? quote.close,
-          quote.close, quote.volume ?? null, quote.close, quote.source, now, now
+          quote.open ?? null, quote.high ?? null, quote.low ?? null,
+          quote.close, quote.volume ?? null, quote.adj_close ?? null, quote.source || srcName, now, now,
+          quote.close_verified_at ?? null, quote.close_verification ?? null
         );
-        return { data: quote, degraded: sourcesDown.length > 0, sourcesDown, fromCache: false };
+        const result = { data: quote, degraded: sourcesDown.length > 0, sourcesDown: [...sourcesDown] };
+        this.cache.set(cacheKey, result, CACHE_TTLS.quotes);
+        return { ...result, fromCache: false };
       } catch (err) {
         sourcesDown.push(srcName);
         this.logger.warn(`Source cours en échec (${srcName}) pour ${ticker}`, {
           job: 'ingest_quotes',
           errorClass: 'transient',
-          context: { ticker, source: srcName, error: err.message },
+          context: { ticker, source: srcName, error: 'Échec du connecteur de cours (détails sensibles masqués).' },
         });
       }
     }
@@ -122,7 +150,7 @@ export class IngestionService {
     // Toutes les sources cours sont indisponibles → cache conservé + mode dégradé explicite
     if (cached.hit) {
       return {
-        data: cached.value,
+        data: cached.value.data,
         degraded: true,
         sourcesDown,
         fromCache: true,
@@ -131,7 +159,8 @@ export class IngestionService {
     }
 
     // Dernier repli : dernière clôture en base transactionnelle
-    const dbFallback = this.db.prepare('SELECT * FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 1').get(ticker);
+    const today = marketDate(new Date(), marketSchedule(ticker)?.timezone || this.timezone);
+    const dbFallback = this.db.prepare('SELECT * FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0 ORDER BY date DESC LIMIT 1').get(ticker, today);
     if (dbFallback) {
       return {
         data: dbFallback,
@@ -148,16 +177,20 @@ export class IngestionService {
   async fetchNews() {
     const collected = [];
     const sourcesDown = [];
+    const sourcesIncomplete = [];
     for (const srcName of ['news_rss_1', 'news_rss_2', 'news_rss_3']) {
       try {
         const items = await this.breakers[srcName].execute(() => this.adapters[srcName]());
-        if (Array.isArray(items)) collected.push(...items);
+        if (Array.isArray(items)) {
+          collected.push(...items);
+          if (items.rejected_dates > 0) sourcesIncomplete.push({ source: srcName, rejected_dates: items.rejected_dates });
+        }
       } catch (err) {
         sourcesDown.push(srcName);
         this.logger.warn(`Flux actualités indisponible (${srcName})`, {
           job: 'ingest_news',
           errorClass: 'transient',
-          context: { source: srcName, error: err.message },
+          context: { source: srcName, error: 'Échec du flux d’actualités (détails sensibles masqués).' },
         });
       }
     }
@@ -167,8 +200,9 @@ export class IngestionService {
     }
     return {
       items: [...dedup.values()],
-      degraded: sourcesDown.length > 0,
+      degraded: sourcesDown.length > 0 || sourcesIncomplete.length > 0,
       sourcesDown,
+      sourcesIncomplete,
     };
   }
 
@@ -185,8 +219,8 @@ export class IngestionService {
     `);
     let written = 0;
     for (const item of items || []) {
-      const sentiment = Number(item?.sentiment);
-      if (!item?.id || !item.title || !item.date || !Number.isFinite(sentiment)) {
+      const sentiment = item?.sentiment == null || item.sentiment === '' ? NaN : Number(item.sentiment);
+      if (!item?.id || !item.title || !isValidCivilDate(item.date) || item.date > now.slice(0, 10) || !Number.isFinite(sentiment)) {
         this.logger.warn('Actualité ignorée (champs obligatoires manquants)', { job: 'ingest_news', errorClass: 'permanent', context: { id: item?.id ?? null } });
         continue;
       }
@@ -212,20 +246,26 @@ export class IngestionService {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
       ON CONFLICT DO UPDATE SET
         amount=excluded.amount, yield_pct=excluded.yield_pct, announce_date=excluded.announce_date,
-        ex_date=excluded.ex_date, pay_date=excluded.pay_date, status=excluded.status, source=excluded.source, updated=excluded.updated
+        ex_date=excluded.ex_date, pay_date=excluded.pay_date, currency=excluded.currency, status=excluded.status, source=excluded.source, updated=excluded.updated
     `);
     let written = 0;
     for (const item of items || []) {
       const amount = Number(item?.amount);
-      if (!item?.ticker || !known.has(item.ticker) || !Number.isFinite(amount) || amount <= 0 || !Number.isFinite(Number(item.fiscal_year))) {
-        this.logger.warn('Dividende ignoré (ticker inconnu ou montant/exercice invalide)', { job: 'ingest_dividends', errorClass: 'permanent', context: { ticker: item?.ticker ?? null } });
+      const year = Number(item?.fiscal_year);
+      const currency = String(item?.currency || '').trim().toUpperCase();
+      const dates = [item?.announce_date, item?.ex_date, item?.pay_date];
+      if (!item?.ticker || !known.has(item.ticker) || !Number.isFinite(amount) || amount <= 0 ||
+          item.fiscal_year == null || !Number.isInteger(year) || year < 1900 || year > 2200 || !/^[A-Z]{3}$/.test(currency) ||
+          dates.some((date) => date != null && !isValidCivilDate(date))) {
+        this.logger.warn('Dividende ignoré (ticker, montant, exercice, devise ou date invalide)', { job: 'ingest_dividends', errorClass: 'permanent', context: { ticker: item?.ticker ?? null } });
         continue;
       }
+      const label = item.label || 'Non précisé';
       stmt.run(
-        item.id || `div_${item.ticker}_${item.fiscal_year}_${String(item.label || 'Annuel').toLowerCase().replace(/\s+/g, '_')}`,
-        item.ticker, Number(item.fiscal_year), item.label || 'Annuel', amount,
+        item.id || `div_${item.ticker}_${year}_${String(label).toLowerCase().replace(/\s+/g, '_')}`,
+        item.ticker, year, label, amount,
         item.yield_pct ?? null, item.announce_date ?? null, item.ex_date ?? null, item.pay_date ?? null,
-        item.currency || 'EUR', item.status || 'announced', item.source || 'ingestion', now, now,
+        currency, item.status || 'unknown', item.source || 'ingestion', now, now,
       );
       written += 1;
     }
@@ -246,7 +286,7 @@ export class IngestionService {
     `);
     let written = 0;
     for (const item of items || []) {
-      if (!item?.ticker || !known.has(item.ticker) || !item.period || !item.date_publication) {
+      if (!item?.ticker || !known.has(item.ticker) || !item.period || !isValidCivilDate(item.date_publication)) {
         this.logger.warn('Résultat ignoré (ticker inconnu, période ou date manquante)', { job: 'ingest_earnings', errorClass: 'permanent', context: { ticker: item?.ticker ?? null } });
         continue;
       }
@@ -263,17 +303,27 @@ export class IngestionService {
 
   getSourcesHealth() {
     const out = {};
-    let downCount = 0;
     for (const [name, br] of Object.entries(this.breakers)) {
       const st = br.status();
-      const health = st.state === 'OPEN' ? 'down' : st.consecutive_failures > 0 ? 'degraded' : 'ok';
-      if (health !== 'ok') downCount += 1;
-      out[name] = { status: health, ...st };
+      const configured = !this.enableLiveFetch || !this.configuredSources || this.configuredSources[name] !== false;
+      let health;
+      if (!configured) health = 'disabled';
+      else if (st.state === 'OPEN') health = 'down';
+      else if (st.consecutive_failures > 0) health = 'degraded';
+      else if (this.enableLiveFetch && !st.last_success_at) health = 'never_run';
+      else health = 'ok';
+      out[name] = { ...st, status: health, last_error: st.last_error ? 'Erreur de source : consulter les journaux d’exploitation.' : null };
     }
+    const entries = Object.entries(out);
+    const sourcesDown = entries.filter(([, v]) => v.status === 'down' || v.status === 'degraded').map(([k]) => k);
+    const sourcesUnverified = entries.filter(([, v]) => v.status === 'never_run').map(([k]) => k);
+    const sourcesDisabled = entries.filter(([, v]) => v.status === 'disabled').map(([k]) => k);
+    const configured = entries.filter(([, v]) => v.status !== 'disabled');
+    const allDown = configured.length > 0 && configured.every(([, v]) => v.status === 'down');
     return {
-      overall: downCount === 0 ? 'ok' : downCount === Object.keys(this.breakers).length ? 'down' : 'degraded',
-      sourcesDown: Object.entries(out).filter(([, v]) => v.status !== 'ok').map(([k]) => k),
-      sources: out,
+      overall: allDown ? 'down' : (sourcesDown.length || sourcesUnverified.length ? 'degraded' : 'ok'),
+      mode: this.enableLiveFetch ? 'live' : 'local',
+      sourcesDown, sourcesUnverified, sourcesDisabled, sources: out,
     };
   }
 }

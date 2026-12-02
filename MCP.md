@@ -15,13 +15,13 @@ Règles du transport stdio : une requête sans `id` (notification JSON-RPC, ex. 
 - **Scope requis** : `write:analyses`
 - **Entrée** : `{ "ticker": "AIR.PA", "horizon": "3M" }` (`1M | 3M | 6M | 1A`)
 - **Sortie** : `{ forecast, recommendation, vaultContext, artifacts }`
-- **Garantie** : lit obligatoirement le vault avant calcul, valide la fourchette P10–P90, l'invalidation, les 3 étiquettes épistémiques et le garde-fou Discord.
+- **Comportement** : lit le vault avant calcul et valide la fourchette, l'invalidation, les étiquettes et le garde-fou Discord. Un manque de données peut produire une prévision dégradée et une recommandation `surveiller` ; la provenance et les hypothèses doivent être examinées.
 
 ### 3. `write_vault_note`
 - **Scope requis** : `write:vault`
 - **Entrée** : `{ "id": "note_123", "type": "news", "ticker": "AIR.PA", "filename": "NEWS--2026-12-01--exemple.md", "autoBody": "...", "links": ["AIR.PA"], "tags": ["actualite"] }`
 - **Sortie** : `{ queued, id, path, conflict, hash }`
-- **Garantie** : upsert idempotent par `id`, préservation octet pour octet du bloc `HUMAN`. Le type `journal` écrit dans `15_Journal/`.
+- **Comportement** : upsert par `id` et préservation du bloc `HUMAN` non ambigu en l'absence d'édition externe simultanée ; en cas d'indisponibilité l'écriture peut être mise en file. Doublons d'ID, collisions ou blocs `HUMAN` mal formés sont refusés. Le mode REST impose un seul écrivain ; les contrôles de symlinks filesystem ne constituent pas une protection contre toutes les courses TOCTOU. Le type `journal` écrit dans `15_Journal/`.
 
 ### 4. `list_open_forecasts`
 - **Scope requis** : `read:data`
@@ -31,9 +31,11 @@ Règles du transport stdio : une requête sans `id` (notification JSON-RPC, ex. 
 ### 5. `propose_strategy`
 - **Scope requis** : `write:analyses`
 - **Entrée** : `{ "name": "Europe Cash-Flow", "risk_level": "moderee", "max_drawdown_pct": 15, "sectors": ["Industrie"], "exclusions": ["OR.PA"], "horizon": "3A", "yield_ratio": 45, "reinvest_dividends": true }`
-- **Sortie** : `{ id, slug, name, status: "proposée", allocations[], run: { cagr, volatility, sharpe, max_drawdown, vs_benchmark } }`
+- **Sortie** : `{ id, slug, name, source, status: "proposée", allocations[], run: { cagr, volatility, sharpe, max_drawdown, vs_benchmark, methodology } }`. Les valeurs indisponibles sont `null`.
+- **Limites** : reconstitution des clôtures attestées avec l'allocation actuelle, donc biais d'anticipation ; pas de dividendes, frais, impôts, change, Sharpe ou indice inventés. La sélection peut utiliser des données de démonstration ou de provenance incertaine, signalées dans `source` et `methodology`. Une volatilité de sélection manquante est signalée et ne permet pas de vérifier le niveau de risque demandé.
 
 ### 6. `resolve_forecast`
 - **Scope requis** : `write:analyses`
 - **Entrée** : `{ "forecast_id": "fc_2026-12-01_AIR_PA", "outcome_price": 182.5 }` (`outcome_price` fini et positif, sinon 400)
-- **Sortie** : `{ forecast_id, outcome_price, error_pct, direction_correct, in_band, brier, lesson, already_resolved }` — une prévision déjà résolue est renvoyée telle quelle (`already_resolved: true`) sans nouvelle leçon.
+- **Sortie** : `{ forecast_id, outcome_price, outcome_verified, error_pct, direction_correct, in_band, brier, lesson, vault_queued, already_resolved }`.
+- **Important** : ce prix manuel n'est pas une clôture attestée (`outcome_verified: false`, `brier: null`, `lesson: null`) ; il est exclu de la calibration et ne déclenche pas de leçon. Il n'est pas automatiquement remplacé par un cours ultérieur. Une prévision déjà résolue est renvoyée sans recomptage et peut conserver un résultat antérieur vérifié. La résolution automatique exige une preuve distincte, les conditions de séance et une revue du calendrier détaillées dans [RUNBOOK.md](./RUNBOOK.md).

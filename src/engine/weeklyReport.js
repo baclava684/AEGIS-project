@@ -1,4 +1,8 @@
 import { computeCalibrationScorecard } from './learning.js';
+import { listStrategies } from './strategies.js';
+import { httpError } from '../errors.js';
+import { addCalendarDays, marketDate, hasVerifiedClose, isDemoSource } from './marketQuotes.js';
+import { countDemoRows, countUnverifiedLegacyRows } from '../db/demoData.js';
 
 export const BANNED_PLATITUDES = [
   'il faudra surveiller',
@@ -82,8 +86,8 @@ export function validateWeeklyReport(markdown) {
   };
 }
 
-export function getIsoWeek(date = new Date()) {
-  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+export function getIsoWeek(date = new Date(), timezone = 'Europe/Paris') {
+  const d = new Date(`${marketDate(date, timezone)}T00:00:00Z`);
   const dayNum = d.getUTCDay() || 7;
   d.setUTCDate(d.getUTCDate() + 4 - dayNum);
   const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
@@ -91,210 +95,222 @@ export function getIsoWeek(date = new Date()) {
   return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
-export async function generateWeeklyReport(db, vault, { weekIso = null, now = new Date(), sourcesHealth = null } = {}) {
-  const iso = weekIso || getIsoWeek(now);
-  const nowIso = now.toISOString();
-  const today = nowIso.slice(0, 10);
-  const weekStart = new Date(now.getTime() - 7 * 86400000).toISOString().slice(0, 10);
-
-  const companies = db.prepare('SELECT * FROM companies ORDER BY ticker ASC').all();
-  const openFcs = db.prepare("SELECT * FROM forecasts WHERE status = 'open' ORDER BY confidence DESC").all();
-  const resolvedFcs = db.prepare("SELECT * FROM forecasts WHERE status = 'resolved' ORDER BY resolved_at DESC LIMIT 20").all();
-  const recos = db.prepare('SELECT * FROM recommendations ORDER BY created DESC LIMIT 10').all();
-  const strategies = db.prepare(`
-    SELECT s.*, r.cagr, r.volatility, r.sharpe, r.max_drawdown, r.dividend_yield, r.vs_benchmark
-    FROM strategies s
-    LEFT JOIN strategy_runs r ON r.strategy_slug = s.slug
-    ORDER BY r.sharpe DESC
-  `).all();
-  const divs = db.prepare('SELECT * FROM dividends ORDER BY ex_date ASC LIMIT 12').all();
-  const macros = db.prepare('SELECT * FROM macro_signals ORDER BY severity DESC').all();
-  const news = db.prepare('SELECT * FROM news ORDER BY date DESC LIMIT 8').all();
-  const lessons = db.prepare('SELECT * FROM lessons ORDER BY date DESC LIMIT 5').all();
-  const scorecard = await computeCalibrationScorecard(db, vault);
-
-  const downSources = sourcesHealth?.sourcesDown || [];
-  const topNews = news[0] || {
-    date: today,
-    title: 'Stabilité relative des publications industrielles européennes',
-    source: 'Base Méridien',
-    summary: 'Aucun choc imprévu enregistré sur la période.',
-  };
-  const topMacro = macros[0] || {
-    theme: 'Taux directeurs zone euro',
-    indicator: 'Taux BCE',
-    value: 2.75,
-    unit: '%',
-    period: '2026-11',
-    impact_duration_days: 90,
-    severity: 0.88,
-    source: 'BCE',
-  };
-
-  // Construire les lignes du tableau des décisions (5 à 10 lignes)
-  const decisionRows = [];
-  for (const co of companies.slice(0, 8)) {
-    const fc = openFcs.find((f) => f.ticker === co.ticker) || resolvedFcs.find((f) => f.ticker === co.ticker);
-    const rec = recos.find((r) => r.ticker === co.ticker);
-    const q = db.prepare('SELECT close, date FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 1').get(co.ticker);
-    const d = divs.find((dv) => dv.ticker === co.ticker);
-    const p50 = fc ? fc.p50 : Number(((q?.close || 100) * 1.05).toFixed(2));
-    const p10 = fc ? fc.p10 : Number(((q?.close || 100) * 0.88).toFixed(2));
-    const action = rec ? rec.action : (fc && fc.expected_return_pct >= 4 ? 'acheter' : 'conserver');
-    const conv = rec ? rec.conviction : (fc ? fc.confidence : 0.55);
-    const catalyst = d && d.ex_date ? `Ex-dividende le ${d.ex_date} (${d.amount} €)` : `Revue trimestrielle prévue avant le ${fc?.target_date || today}`;
-    decisionRows.push({
-      ticker: co.ticker,
-      name: co.name,
-      action,
-      conviction: conv,
-      p50,
-      p10,
-      delta_s1: fc ? `${fc.expected_return_pct >= 0 ? '+' : ''}${fc.expected_return_pct} %` : '+0,0 %',
-      catalyst,
-      invalidation: `Clôture < ${p10} ${co.currency} (2 séances)`,
-      price: q?.close ?? null,
-      date: q?.date || today,
-    });
+/** Génère la semaine courante à partir des seules données disponibles et datées. */
+export async function generateWeeklyReport(db, vault, { weekIso = null, now = new Date(), sourcesHealth = null, timezone = 'Europe/Paris' } = {}) {
+  const currentIso = getIsoWeek(now, timezone);
+  if (weekIso && weekIso !== currentIso) {
+    throw httpError(400, 'Seule la semaine courante peut être générée ; les données historiques ne permettent pas une reconstitution fidèle.');
   }
+  const iso = currentIso;
+  const nowIso = now.toISOString();
+  const today = marketDate(now, timezone);
+  const weekStart = addCalendarDays(today, -7);
+  const nextWeek = addCalendarDays(today, 7);
+  const companies = db.prepare('SELECT * FROM companies ORDER BY ticker ASC').all();
+  const openFcs = db.prepare("SELECT * FROM forecasts WHERE status = 'open' AND julianday(issued_at) <= julianday(?) ORDER BY julianday(issued_at) DESC").all(nowIso);
+  const recos = db.prepare("SELECT * FROM recommendations WHERE status = 'en_cours' AND julianday(created) <= julianday(?) ORDER BY julianday(created) DESC").all(nowIso);
+  const strategies = listStrategies(db);
+  const news = db.prepare('SELECT * FROM news WHERE date BETWEEN ? AND ? AND julianday(created) <= julianday(?) ORDER BY date DESC LIMIT 10').all(weekStart, today, nowIso);
+  const macros = db.prepare('SELECT * FROM macro_signals WHERE julianday(created) <= julianday(?) ORDER BY severity DESC LIMIT 5').all(nowIso);
+  const lessons = db.prepare('SELECT * FROM lessons WHERE date BETWEEN ? AND ? ORDER BY date DESC LIMIT 10').all(weekStart, today);
+  const scorecard = await computeCalibrationScorecard(db, vault, { now, timezone });
+  const downSources = Array.isArray(sourcesHealth?.sourcesDown) ? sourcesHealth.sourcesDown : [];
+  const issues = [];
+  if (!sourcesHealth) issues.push('État des sources non communiqué');
+  if (downSources.length) issues.push(`Sources dégradées : ${downSources.join(', ')}`);
+  if (sourcesHealth?.mode === 'local') issues.push('Connecteurs externes désactivés : seules les données locales sont utilisées');
+  if (sourcesHealth?.sourcesUnverified?.length) issues.push(`Sources non vérifiées : ${sourcesHealth.sourcesUnverified.join(', ')}`);
+  if (sourcesHealth?.sourcesDisabled?.length) issues.push(`Sources non configurées : ${sourcesHealth.sourcesDisabled.join(', ')}`);
+  const demo = countDemoRows(db) > 0;
+  const unverifiedLegacy = countUnverifiedLegacyRows(db) > 0;
+  const reportSource = demo ? 'seed:derived-report / weekly-report-engine'
+    : unverifiedLegacy ? 'unverified:legacy-derived / weekly-report-engine' : 'weekly-report-engine';
+  if (demo) issues.push('Jeu de démonstration présent : les données ne représentent pas nécessairement le marché réel');
+  if (unverifiedLegacy) issues.push('Provenance historique incertaine : revue humaine requise avant utilisation en production');
+  if (!news.length) issues.push('Aucune actualité enregistrée sur les sept derniers jours');
+  if (scorecard.n_unverified) issues.push(`${scorecard.n_unverified} résolution(s) historique(s), manuelle(s) ou de démonstration exclue(s) de la calibration faute de provenance fiable`);
 
-  // Sélectionner 3 dossiers approfondis (~40 % du rapport)
+  const quotesByTicker = new Map();
+  for (const co of companies) {
+    const quote = db.prepare('SELECT ticker, date, close, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0 ORDER BY date DESC LIMIT 1').get(co.ticker, today);
+    quotesByTicker.set(co.ticker, quote || null);
+    if (!quote) issues.push(`Cours absent : ${co.ticker}`);
+    else {
+      if (!hasVerifiedClose(quote, { now })) issues.push(`Cours non attesté ou de démonstration : ${co.ticker} (${quote.date})`);
+      if (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${quote.date}T00:00:00Z`) > 7 * 86400000) issues.push(`Cours ancien : ${co.ticker} (${quote.date})`);
+    }
+  }
+  if (!companies.length) issues.push('Aucune société suivie');
+  if (!openFcs.length) issues.push('Aucune prévision ouverte enregistrée');
+
+  const decisionRows = companies.slice(0, 8).map((co) => {
+    const fc = openFcs.find((f) => f.ticker === co.ticker) || null;
+    const rec = recos.find((r) => r.ticker === co.ticker && (!fc || r.forecast_id === fc.id)) || null;
+    return {
+      ticker: co.ticker, name: co.name, currency: co.currency,
+      action: rec?.action ?? null, conviction: rec?.conviction ?? null,
+      p50: fc?.p50 ?? null, expected_return_pct: fc?.expected_return_pct ?? null,
+      target_date: fc?.target_date ?? null, invalidation: rec?.invalidation_level ?? null,
+      quote_date: quotesByTicker.get(co.ticker)?.date ?? null,
+      forecast_id: fc?.id ?? null, recommendation_id: rec?.id ?? null,
+    };
+  });
+  const display = (value, unit = '') => value === null || value === undefined ? 'Donnée manquante' : `${value}${unit}`;
+  const table = (value) => String(value ?? 'Donnée manquante').replace(/\|/g, '/').replace(/[\r\n]+/g, ' ');
   const deepTargets = companies.slice(0, 3);
-  const deepDivesMd = deepTargets.map((co, idx) => {
-    const q = db.prepare('SELECT close, date FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 1').get(co.ticker);
-    const earn = db.prepare('SELECT * FROM earnings WHERE ticker = ? ORDER BY date_publication DESC LIMIT 1').get(co.ticker);
-    const div = db.prepare('SELECT * FROM dividends WHERE ticker = ? ORDER BY fiscal_year DESC LIMIT 1').get(co.ticker);
-    const fc = openFcs.find((f) => f.ticker === co.ticker) || resolvedFcs.find((f) => f.ticker === co.ticker);
-    const coNews = news.filter((n) => JSON.parse(n.tickers_json || '[]').includes(co.ticker));
-    const coLessons = lessons.filter((l) => l.ticker === co.ticker);
-    const price = q?.close ?? 100;
-    const p10 = fc?.p10 ?? Number((price * 0.88).toFixed(2));
-    const p50 = fc?.p50 ?? Number((price * 1.06).toFixed(2));
-    const p90 = fc?.p90 ?? Number((price * 1.18).toFixed(2));
-    const expRet = fc?.expected_return_pct ?? 6.0;
+  const deepDives = deepTargets.map((co, i) => {
+    const quote = quotesByTicker.get(co.ticker);
+    const fc = openFcs.find((f) => f.ticker === co.ticker);
+    const rec = recos.find((r) => r.ticker === co.ticker && (!fc || r.forecast_id === fc.id));
+    const earn = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC LIMIT 1').get(co.ticker, today, nowIso);
+    const div = db.prepare('SELECT * FROM dividends WHERE ticker = ? AND (announce_date IS NULL OR announce_date <= ?) AND julianday(created) <= julianday(?) ORDER BY fiscal_year DESC LIMIT 1').get(co.ticker, today, nowIso);
+    const relevantNews = news.filter((n) => { try { return JSON.parse(n.tickers_json || '[]').includes(co.ticker); } catch { return false; } });
+    const quoteLabel = quote && isDemoSource(quote.source) ? 'de démonstration (fictif)' : quote && hasVerifiedClose(quote, { now }) ? 'de clôture attestée' : 'enregistré, non attesté';
+    const quoteText = quote ? `Le dernier cours ${quoteLabel} est **${quote.close} ${co.currency}**, daté du ${quote.date} (source : ${quote.source}). Il ne doit pas être confondu avec une cotation en temps réel si la date est ancienne.` : 'Aucun cours exploitable n’est enregistré pour cette société à la date du rapport ; aucune valeur de substitution n’est utilisée.';
+    const earnText = earn ? `La dernière publication en base est ${earn.period}, datée du ${earn.date_publication} (source : ${earn.source}) ; chiffre d’affaires ${display(earn.revenue)}, marge EBIT ${display(earn.ebit_margin_pct, ' %')}, FCF ${display(earn.fcf)} et guidance « ${earn.guidance || 'non communiquée'} ».` : 'Aucune publication de résultats datée n’est disponible en base pour cette société.';
+    const forecastText = fc ? `La prévision ${fc.id}, émise le ${fc.issued_at.slice(0, 10)} pour l’échéance ${fc.target_date}, fournit P10 ${fc.p10}, P50 ${fc.p50} et P90 ${fc.p90} ${co.currency}, avec une confiance ${fc.confidence}. Il s’agit d’une estimation du modèle, pas d’un résultat observé.` : 'Aucune prévision ouverte n’est disponible : aucune cible P10, P50 ou P90 n’est inventée.';
+    const recommendationText = rec ? `La recommandation enregistrée est « ${rec.action} » avec une conviction de ${rec.conviction} ; son niveau d’invalidation est ${rec.invalidation_level} et sa date de revue est ${rec.review_date}.` : 'Aucune recommandation active associée n’est disponible ; aucun conseil ni niveau d’invalidation de substitution n’est créé.';
+    const divText = div ? `Dernier dividende déclaré dans la base : exercice ${div.fiscal_year}, ${div.amount} ${div.currency}, statut ${div.status}, source ${div.source}. Les dates de détachement et de versement sont ${div.ex_date || 'non renseignée'} et ${div.pay_date || 'non renseignée'}.` : 'Aucun dividende connu à la date du rapport n’est disponible dans la base.';
+    const newsText = relevantNews.length ? `Actualité récente liée : « ${relevantNews[0].title} », le ${relevantNews[0].date}, source ${relevantNews[0].source}.` : 'Aucune actualité liée à cette valeur n’a été enregistrée sur les sept derniers jours.';
+    return `### 3.${i + 1} ${co.ticker} — ${co.name} (${co.sector})\n\n[FAIT] ${quoteText} ${earnText}\n\n[FAIT] ${divText} ${newsText}\n\n[ESTIMATION] ${forecastText} ${recommendationText} Les données de prix, de résultats et de dividendes peuvent provenir de périodes différentes ; leurs dates et leurs sources doivent être vérifiées séparément avant toute interprétation.\n\n[HYPOTHÈSE] Une évolution différente des résultats ou de la situation sectorielle peut modifier la thèse associée à ${co.ticker}. ${rec ? `Une revue est prévue le ${rec.review_date} ; le seuil d’invalidation indiqué ci-dessus décrit la règle enregistrée et non une garantie de protection.` : 'Sans recommandation active, aucun seuil d’invalidation n’est attribué automatiquement.'} L’absence d’un événement dans la base ne prouve pas son absence dans le marché ; elle limite ce dossier aux informations effectivement collectées.`;
+  }).join('\n\n') || 'Aucun dossier approfondi disponible : aucune société n’est enregistrée.';
 
-    return `### 3.${idx + 1} ${co.ticker} — ${co.name} (${co.sector})
-
-[FAIT] Au ${q?.date || today}, le titre ${co.ticker} clôture à **${price} ${co.currency}** pour une capitalisation estimée à ${co.market_cap ? `${(co.market_cap / 1e9).toFixed(1)} Md€` : 'donnée non communiquée'} (source : quotes_daily / ${co.source}). Sur le plan opérationnel, la dernière publication ${earn ? `${earn.period} datée du ${earn.date_publication} (${earn.source}) rapporte un chiffre d'affaires de ${(earn.revenue / 1e9).toFixed(2)} Md€, un flux de trésorerie disponible de ${earn.fcf ? `${(earn.fcf / 1e9).toFixed(2)} Md€` : 'non publié'}, une marge EBIT de ${earn.ebit_margin_pct ?? 'N/A'} % et un PER de ${earn.per ?? 'N/A'}x, avec la guidance suivante : « ${earn.guidance} »` : 'reste attendue sur la prochaine fenêtre trimestrielle'}. Côté retour aux actionnaires, ${div ? `le dividende FY${div.fiscal_year} (${div.label}) s'établit à **${div.amount} ${div.currency}** soit **${div.yield_pct ?? 'N/A'} %** de rendement, avec date d'annonce au ${div.announce_date || 'N/A'}, date de détachement au ${div.ex_date || 'N/A'} et date de versement au ${div.pay_date || 'N/A'} (${div.source})` : 'aucune distribution n’est annoncée à cette date'}.
-
-[ESTIMATION] Le moteur composite à sept couches projette sur l'horizon 3 mois (échéance ${fc?.target_date || today}) une fourchette probabiliste bornée par **P10 = ${p10} ${co.currency}**, **P50 = ${p50} ${co.currency}** (${expRet >= 0 ? '+' : ''}${expRet} %) et **P90 = ${p90} ${co.currency}**, avec une confiance calibrée de **${fc?.confidence ?? 0.60}**. Ce que le marché semble anticiper aujourd'hui au cours de ${price} ${co.currency} : une exécution conforme au bas de fourchette des objectifs publiés, intégrant une prime de risque sectorielle liée au signal « ${topMacro.theme} » (sérieux ${topMacro.severity}, durée d'impact ${topMacro.impact_duration_days} jours).
-
-[HYPOTHÈSE] Ce qui n'est pas encore pleinement intégré dans le cours selon notre analyse : la capacité de ${co.name} à défendre sa marge opérationnelle et sa génération de cash-flow disponible malgré la normalisation des taux européens, soutenue par ${coNews[0] ? `l'événement du ${coNews[0].date} (« ${coNews[0].title} », source : ${coNews[0].source})` : `son positionnement structurel dans le secteur ${co.sector}`}. Nous décomposons la trajectoire en trois scénarios explicites : scénario central à **55 %** (convergence vers ${p50} ${co.currency} sur maintien de la guidance et discipline de coûts), scénario haussier à **25 %** (extension vers ${p90} ${co.currency} en cas de surprise de marge > +50 points de base ou de détente de taux BCE le 2026-12-10), et scénario baissier à **20 %** (repli vers ${p10} ${co.currency} sur rupture de commande ou choc réglementaire).
-
-**Arbitrage explicitement limité et niveau d'invalidation :** la thèse est automatiquement invalidée en cas de deux clôtures consécutives sous **${p10} ${co.currency}** ou de révision baissière de la guidance annuelle supérieure à 8 %. ${coLessons[0] ? `Leçon issue du vault Obsidian intégrée avant cette analyse : ${coLessons[0].description} (${coLessons[0].date}).` : 'Aucune erreur historique majeure enregistrée dans le vault pour ce titre, mais la visibilité reste limitée sur les coûts fournisseurs de rang 2 non publiés.'}`;
-  }).join('\n\n');
+  const dividends = db.prepare('SELECT * FROM dividends WHERE julianday(created) <= julianday(?)').all(nowIso);
+  const calendar = [];
+  for (const d of dividends) {
+    for (const [field, label] of [['announce_date', 'Annonce'], ['ex_date', 'Détachement'], ['pay_date', 'Versement']]) {
+      const date = d[field];
+      if (date && date >= today && date <= nextWeek) calendar.push({ date, description: `${label} dividende ${d.ticker} FY${d.fiscal_year} : ${d.amount} ${d.currency} (statut ${d.status}, source ${d.source})` });
+    }
+  }
+  const earnings = db.prepare('SELECT ticker, period, date_publication, source FROM earnings WHERE date_publication BETWEEN ? AND ? AND julianday(created) <= julianday(?) ORDER BY date_publication').all(today, nextWeek, nowIso);
+  for (const e of earnings) calendar.push({ date: e.date_publication, description: `Résultats ${e.ticker} ${e.period} (source ${e.source})` });
+  calendar.sort((a, b) => a.date.localeCompare(b.date));
+  const risks = [];
+  for (const rec of recos.slice(0, 8)) {
+    let items = [];
+    try { items = JSON.parse(rec.risks_json || '[]'); } catch { /* donnée invalide : aucune valeur inventée */ }
+    if (!Array.isArray(items)) continue;
+    for (const risk of items.slice(0, 2)) {
+      if (risk?.description) risks.push({ ticker: rec.ticker, description: risk.description, probability: risk.probability ?? null, impact: risk.impact ?? null, invalidation: rec.invalidation_level });
+    }
+  }
+  const unknowns = [...new Set(issues)];
+  const strategyLines = strategies.map((s) => {
+    const kind = s.run_kind === 'historical_price_only' ? 'reconstitution historique des cours, allocation actuelle' : s.run_kind === 'legacy_simulation' ? 'ancienne simulation non vérifiée' : 'donnée manquante';
+    const isDemo = s.methodology?.demo_data || /seed:/i.test(s.source || '');
+    return `- **${s.name}** : ${kind}${isDemo ? ' — données de démonstration' : ''}${s.methodology?.selection_unverified_data ? ' — provenance de sélection à vérifier' : ''} ; période ${s.period || 'non renseignée'} ; CAGR ${display(s.cagr, ' %')} ; volatilité ${display(s.volatility, ' %')} ; drawdown ${display(s.max_drawdown, ' %')}.`;
+  }).join('\n') || '- Aucune stratégie enregistrée.';
+  const macroLines = macros.map((m) => `- ${m.indicator} : ${display(m.value, ` ${m.unit || ''}`)} ; période ${m.period} ; source ${m.source} ; sérieux interne ${m.severity}.`).join('\n') || '- Aucun indicateur macro enregistré.';
+  const newsLines = news.map((n) => `- ${n.date} — ${n.title} (source : ${n.source}).`).join('\n') || '- Aucune actualité collectée pour la période.';
+  const decisionTable = decisionRows.map((r) => `| ${table(r.ticker)} | ${table(r.name)} | ${table(r.action)} | ${table(r.conviction)} | ${table(r.p50)} ${table(r.currency)} | ${table(r.target_date)} | ${table(r.invalidation)} |`).join('\n') || '| Donnée manquante | Aucune société | — | — | — | — | — |';
+  const riskLines = risks.map((r) => `- **${r.ticker}** : ${r.description} ; probabilité modèle ${r.probability === null ? 'non renseignée' : `${r.probability * 100} %`} ; impact ${r.impact || 'non renseigné'} ; invalidation : ${r.invalidation || 'non renseignée'}.`).join('\n') || '- Aucun risque structuré issu d’une recommandation active n’est enregistré.';
+  const annex = [
+    ...openFcs.slice(0, 6).map((f) => `- [[${f.id}]] — prévision ${f.ticker}, échéance ${f.target_date}.`),
+    ...recos.slice(0, 4).map((r) => `- [[${r.id}]] — recommandation ${r.ticker}, revue ${r.review_date}.`),
+    ...(scorecard.n_resolved > 0 && vault ? ['- [[11_Apprentissage/CALIBRATION]] — scorecard courante.'] : []),
+  ].join('\n') || '- Aucune prévision ou recommandation active à relier.';
 
   const markdown = `# Rapport hebdomadaire d'aide à la décision — Semaine ${iso}
 
-- **Semaine ISO :** ${iso}
-- **Période couverte :** ${weekStart} au ${today}
-- **Date de génération :** ${nowIso}
-- **Prévisions :** ${openFcs.length} ouvertes · ${scorecard.n_resolved} résolues (cumul)
-- **Couverture sources :** ${downSources.length === 0 ? '100 % opérationnelles (cours, fondamentaux, dividendes, news, macro, Discord)' : `Mode dégradé partiel — sources indisponibles : ${downSources.join(', ')}`}
-- **Incidents de la semaine :** ${downSources.length} source(s) dégradée(s) · Alerte Brier 3 semaines : ${scorecard.brier_alert_3w ? 'ACTIVE' : 'aucune'}
+- **Période observée :** ${weekStart} au ${today} · **Généré le :** ${nowIso}
+- **Qualité :** ${issues.length ? `incomplet — ${[...new Set(issues)].join(' ; ')}` : 'aucune anomalie de couverture détectée par ces contrôles'}.
+- **Périmètre :** ${companies.length} sociétés · ${openFcs.length} prévisions ouvertes · ${scorecard.n_resolved} prévisions résolues en base.
+- **Provenance :** les données affichées sont celles de la base et de leurs sources déclarées ; leur présence ne constitue pas une vérification indépendante.
 
 ## 1. Le fait marquant de la semaine
 
-[FAIT] Entre le ${weekStart} et le ${today}, l'événement structurant identifié par l'ingestion multi-sources est « ${topNews.title} » (daté du ${topNews.date}, source : ${topNews.source}), couplé à l'indicateur macroéconomique **${topMacro.indicator}** établi à **${topMacro.value} ${topMacro.unit || ''}** sur la période ${topMacro.period} (source : ${topMacro.source}). L'analyse croisée de ces deux séries montre que les flux sectoriels européens restent directement gouvernés par la trajectoire de taux réels et la qualité de conversion du résultat opérationnel en trésorerie disponible.
+[FAIT] Actualités enregistrées entre le ${weekStart} et le ${today} :
+${newsLines}
 
-[ESTIMATION] Notre couche Macro & cycle (poids 15 %, durée d'impact estimée à ${topMacro.impact_duration_days} jours, degré de sérieux ${topMacro.severity}) évalue l'impact net sur les valorisations industrielles et énergétiques européennes dans une fourchette de −1,2 % à +2,4 % sur les 90 prochains jours. Ce fait ne remet pas en cause les thèses adossées à une couverture de dividende supérieure à 1,5x par le free cash-flow, mais accroît la dispersion attendue sur les valeurs sensibles à la demande asiatique.
+[FAIT] Derniers signaux macro disponibles dans la base, avec leur période d’observation :
+${macroLines}
 
-[HYPOTHÈSE] Si la Banque centrale européenne confirme une détente monétaire mesurée lors de sa réunion du 2026-12-10 sans rebond de l'inflation sous-jacente au-dessus de 3,0 %, la prime de valorisation des leaders européens à bilan solide devrait se stabiliser dès T1 2027. Condition d'invalidation de cette lecture macro : hausse de l'inflation services zone euro au-dessus de 3,2 % sur la publication de décembre 2026 ou chute du PMI manufacturier sous 45,0 points.
+[ESTIMATION] Les indications de sérieux, de sentiment et les prévisions sont des sorties du modèle interne. Elles ne mesurent pas une probabilité statistique validée et ne permettent pas, à elles seules, de conclure à un lien de causalité entre actualité, secteur et prix. Les séries dont la période est antérieure à la semaine doivent être lues comme contexte et non comme une publication nouvelle.
+
+[HYPOTHÈSE] Une actualisation des sources, ou une information contradictoire, peut changer l’interprétation des signaux enregistrés. Lorsque la collecte n’a pas fourni de nouvelle dépêche, le rapport le signale explicitement plutôt que d’affirmer qu’aucun événement ne s’est produit. La date et la nature de chaque source restent essentielles à la vérification humaine.
 
 ## 2. Tableau des décisions
 
-| Ticker | Société | Action | Conviction | Cible P50 | Δ attendu | Catalyseur daté | Niveau d'invalidation |
-|---|---|---|---:|---:|---:|---|---|
-${decisionRows.map((r) => `| ${r.ticker} | ${r.name} | **${r.action.toUpperCase()}** | ${r.conviction} | ${r.p50} € | ${r.delta_s1} | ${r.catalyst} | ${r.invalidation} |`).join('\n')}
+| Ticker | Société | Action enregistrée | Conviction | Cible P50 | Échéance | Invalidation enregistrée |
+|---|---|---|---:|---:|---|---|
+${decisionTable}
+
+[ESTIMATION] La cible et la conviction proviennent uniquement des prévisions et recommandations actives associées. Une cellule « Donnée manquante » ne représente ni zéro, ni une instruction implicite d’achat ou de conservation. Les seuils d’invalidation sont ceux enregistrés par le moteur ; ils ne garantissent ni exécution ni résultat.
 
 ## 3. Trois dossiers approfondis
 
-${deepDivesMd}
+${deepDives}
 
 ## 4. Scorecard de calibration
 
-[FAIT] Sur **${scorecard.n_resolved} prévisions résolues** enregistrées et vérifiées dans SQLite et Méridien-Vault à date du ${today}, la direction correcte s'établit à **${scorecard.hit_rate ?? 'N/A'} %**, le **Brier score moyen** ressort à **${scorecard.brier_mean ?? 'N/A'}** (cible contractuelle < 0,22 : ${scorecard.brier_target_ok ? 'atteinte' : 'à améliorer'}), et la couverture observée des bandes P10–P90 atteint **${scorecard.coverage_p10_p90 ?? 'N/A'} %** (cible : 80 % ± 7 points). Le biais directionnel mesuré est de **${scorecard.directional_bias ?? 0}**.
+[FAIT] La base contient ${scorecard.n_resolved} prévisions résolues et ${scorecard.n_open} ouvertes. Parmi elles, ${scorecard.n_verified} résolution(s) attestée(s) sont retenues et ${scorecard.n_unverified} sont exclues faute de provenance fiable ou parce qu’elles proviennent de la démonstration. Le taux de direction correcte disponible est ${display(scorecard.hit_rate, ' %')}, le score de Brier moyen ${display(scorecard.brier_mean)}, la couverture P10–P90 ${display(scorecard.coverage_p10_p90, ' %')} et le biais directionnel ${display(scorecard.directional_bias)}. Ces mesures décrivent uniquement l’échantillon retenu et non une performance future.
 
-[ESTIMATION] Les fenêtres glissantes montrent une stabilité statistique sur 12 mois (n = ${scorecard.windows['12M']?.n ?? 0}, Brier ${scorecard.windows['12M']?.brier ?? 'N/A'}). ${scorecard.n_resolved >= 30 ? 'Le seuil minimal de n ≥ 30 observations dans le régime neutre étant atteint, les pondérations de couches sont éligibles à la recalibration bornée (±0,03 max par cycle).' : 'Le seuil minimal de n = 30 n’étant pas atteint dans le régime courant, les pondérations par défaut sont conservées.'}
+[ESTIMATION] Fenêtre de douze mois : ${scorecard.windows['12M']?.n ?? 0} observation(s) et score de Brier ${display(scorecard.windows['12M']?.brier)}. Alerte interne de dégradation : ${scorecard.brier_alert_3w ? 'active' : 'non déclenchée ou données insuffisantes'}. Le nombre d’observations, leur provenance et les conditions de résolution doivent être examinés avant de tirer une conclusion sur la calibration.
 
-**Enseignements intégrés cette semaine :**
-${lessons.map((l) => `- [${l.date}] **${l.ticker || 'Global'}** (couche \`${l.responsible_layer}\`, écart ${l.error_pct ?? 'N/A'} %) : ${l.description} → *Politique :* ${l.policy_change}`).join('\n') || '- Aucune nouvelle erreur significative sur les 7 derniers jours.'}
+**Leçons enregistrées dans la période :**
+${lessons.map((l) => `- ${l.date} — ${l.ticker || 'global'} : ${l.description} Action enregistrée : ${l.policy_change}`).join('\n') || '- Aucune leçon enregistrée pendant cette période.'}
 
 ## 5. Revue des stratégies
 
-[FAIT] Comparaison des stratégies enregistrées face à l'indice de référence CAC 40 GR (+8,9 % annualisé sur la période de référence) :
-${strategies.map((s) => `- **${s.name}** (\`${s.slug}\`, auteur : ${s.author}, statut : ${s.status}) : CAGR **${s.cagr ?? 'N/A'} %**, volatilité **${s.volatility ?? 'N/A'} %**, ratio de Sharpe **${s.sharpe ?? 'N/A'}**, max drawdown **${s.max_drawdown ?? 'N/A'} %**, rendement dividende **${s.dividend_yield ?? 'N/A'} %**, écart vs benchmark **${s.vs_benchmark >= 0 ? '+' : ''}${s.vs_benchmark ?? 0} pts**.`).join('\n')}
+[FAIT] Résultats et méthodes actuellement enregistrés :
+${strategyLines}
 
-[ESTIMATION] Aucun changement de régime de volatilité suffisant pour imposer une réallocation d'urgence n'est détecté au ${today}. L'écart positif des stratégies orientées flux de trésorerie disponible et dividendes couverts reste cohérent avec le cycle actuel de taux réels. [HYPOTHÈSE] Une nouvelle proposition de stratégie défensive à rendement > 4,5 % ne sera déclenchée automatiquement que si le drawdown mensuel du CAC 40 dépasse −7 % ou si le Brent recule durablement sous 64 $/baril (invalidation de l'équilibre actuel).
+[ESTIMATION] Les reconstitutions historiques appliquent l’allocation actuelle aux cours passés : elles présentent un biais d’anticipation et ne sont pas un test prédictif indépendant. Les cours bruts excluent dividendes, frais, impôts et change. Les anciennes simulations ou données de démonstration ne sont pas assimilées à des performances réelles. Sans historique de référence vérifié, aucune comparaison à un indice n’est inventée.
+
+[HYPOTHÈSE] Une allocation sélectionnée avec les informations disponibles aujourd’hui aurait pu être différente dans le passé. Il faut donc comparer les dates et les sources, puis réaliser un test hors échantillon avant de considérer les indicateurs comme représentatifs d’un processus de décision reproductible.
 
 ## 6. Agenda de la semaine à venir
 
-[FAIT] Échéances datées issues du calendrier boursier enrichi (dividendes avec les trois dates, résultats et rendez-vous macro) :
-${divs.slice(0, 6).map((d) => `- **${d.ex_date || d.announce_date || today}** — Dividende \`${d.ticker}\` FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.currency}** (${d.yield_pct ?? 'N/A'} %) · Annonce ${d.announce_date || 'N/A'} · Détachement ${d.ex_date || 'N/A'} · Versement ${d.pay_date || 'N/A'}.`).join('\n')}
-- **2026-12-04** — Publication emploi États-Unis (NFP) : impact direct sur rendements obligataires souverains et valeurs de croissance.
-- **2026-12-10** — Décision de politique monétaire de la BCE : point de pivot sur les taux directeurs zone euro.
+[FAIT] Événements datés présents en base entre le ${today} et le ${nextWeek} :
+${calendar.map((e) => `- ${e.date} — ${e.description}.`).join('\n') || '- Aucun événement enregistré dans cette fenêtre.'}
+
+Les dates sont restituées telles qu’enregistrées, avec leur statut et leur source. Un dividende estimé ne devient pas une annonce officielle parce qu’il figure dans cet agenda. Une absence de données dans le calendrier ne démontre pas qu’aucun événement n’est prévu ; il convient de vérifier les communications officielles avant utilisation.
 
 ## 7. Registre des risques
 
-1. **Ralentissement prolongé de la consommation discrétionnaire en Chine** — Probabilité : 45 % · Impact : fort sur Luxe et Consommation (MC.PA, OR.PA) · *Seuil de bascule :* ventes au détail Chine < +1,5 % en glissement annuel.
-2. **Tensions persistantes sur la chaîne d'approvisionnement moteurs aéronautiques** — Probabilité : 35 % · Impact : fort sur AIR.PA et SAF.PA · *Seuil de bascule :* livraisons mensuelles AIR.PA < 65 appareils sur deux mois consécutifs.
-3. **Correction marquée des cours du pétrole Brent** — Probabilité : 28 % · Impact : fort sur TTE.PA · *Seuil de bascule :* clôture hebdomadaire du Brent < 62 $/baril.
-4. **Durcissement tarifaire et licences d'exportation UE/US/Asie** — Probabilité : 30 % · Impact : modéré à fort sur ASML.AS et MC.PA · *Seuil de bascule :* publication d'un décret tarifaire effectif > 15 %.
-5. **Rebond inattendu de l'inflation services en zone euro** — Probabilité : 22 % · Impact : moyen sur les multiples de valorisation croissance (SU.PA, ASML.AS) · *Seuil de bascule :* inflation sous-jacente Eurostat > 3,1 % en décembre 2026.
+[ESTIMATION] Risques provenant des recommandations actives ; les probabilités éventuellement affichées sont des hypothèses du modèle, pas des fréquences mesurées :
+${riskLines}
+
+La qualité de ce registre dépend du contenu enregistré et de la fraîcheur des données. Les niveaux d’invalidation ne remplacent pas une validation humaine, notamment lorsque le cours ou la source associée est ancien. Les risques sans valeur chiffrée restent non renseignés ; aucune probabilité fixe n’est attribuée pour compléter la liste.
 
 ## 8. Ce que je ne sais pas
 
-[HYPOTHÈSE] Par transparence méthodologique, voici les angles morts explicitement non couverts au ${today} :
-- Le calendrier contractuel confidentiel des pénalités fournisseurs de rang 2 sur les programmes aéronautiques européens (non public).
-- L'ampleur exacte des flux mécaniques de rééquilibrage de fin d'année des fonds indiciels passifs sur l'EuroStoxx 50 entre le 2026-12-15 et le 2026-12-31.
-- Les arbitrages budgétaires et fiscaux nationaux 2027 portant sur les rachats d'actions et surtaxes sectorielles avant leur adoption parlementaire définitive.
-- Les signaux issus des serveurs Discord non connectés ou des contributeurs dont l'échantillon résolu demeure inférieur à 20 prévisions (volontairement exclus du modèle).
-${downSources.length > 0 ? `- Les données fraîches des sources actuellement en mode dégradé : ${downSources.join(', ')}.` : '- Aucune source configurée n’est actuellement hors ligne, mais les flux temps réel payants sous licence restent exclus en configuration locale.'}
+[HYPOTHÈSE] Les limites et informations manquantes identifiées à la génération sont :
+${unknowns.map((item) => `- ${item}.`).join('\n') || '- Aucune anomalie automatique détectée ; la vérification indépendante des sources reste nécessaire.'}
+- Les données non publiées, les flux non configurés et les événements non ingérés ne sont pas observables ici.
+- Les cours de clôture, dividendes et résultats peuvent être révisés par leurs fournisseurs ; l’historique doit être contrôlé avant toute analyse de performance.
+- Les prévisions, probabilités et scénarios sont des estimations conditionnelles : ils ne constituent pas des faits futurs.
 
 ## 9. Annexe — Notes du vault créées ou liées cette semaine
 
-${openFcs.slice(0, 6).map((f) => `- [[FC--${f.issued_at.slice(0, 10)}--${f.ticker}]] (statut : ${f.status}, P50 : ${f.p50})`).join('\n') || '- [[01_Entreprises/_Index]]'}
-${recos.slice(0, 4).map((r) => `- [[RECO--${r.created.slice(0, 10)}--${r.ticker}]] (${r.action})`).join('\n')}
-- [[11_Apprentissage/CALIBRATION]]
+${annex}
+
+Les liens ci-dessus utilisent les identifiants des notes, exposés comme alias Obsidian. Ils renvoient aux enregistrements du vault lorsqu’il est synchronisé. La base transactionnelle demeure la référence pour les chiffres ; en cas de divergence ou de lien cassé, le contrôle d’intégrité doit être consulté avant toute exploitation.
 `;
 
   const validation = validateWeeklyReport(markdown);
-  const status = validation.valid ? (downSources.length > 0 ? 'incomplet' : 'published') : 'rejected';
+  const status = validation.valid ? (issues.length ? 'incomplet' : 'published') : 'rejected';
   const id = `weekly_report_${iso.replace('-', '_')}`;
-
+  const summary = `Semaine ${iso} : ${decisionRows.length} sociétés, Brier ${scorecard.brier_mean ?? 'donnée manquante'}, statut ${status}.`;
   db.prepare(`
     INSERT INTO weekly_reports
     (id, week_iso, published_at, status, word_count, summary, decisions_json, deep_dives_json, calibration_json, risks_json, unknowns_json, markdown, validation_errors_json, source, schema_version, created, updated)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'weekly-report-engine', 1, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
     ON CONFLICT(week_iso) DO UPDATE SET
-      published_at=excluded.published_at, status=excluded.status, word_count=excluded.word_count,
-      markdown=excluded.markdown, validation_errors_json=excluded.validation_errors_json, updated=excluded.updated
-  `).run(
-    id, iso, nowIso, status, validation.word_count,
-    `Semaine ${iso} : ${decisionRows.length} décisions datées, Brier ${scorecard.brier_mean ?? 'N/A'}, hit rate ${scorecard.hit_rate ?? 'N/A'} %.`,
-    JSON.stringify(decisionRows),
-    JSON.stringify(deepTargets.map((c) => c.ticker)),
-    JSON.stringify(scorecard),
-    JSON.stringify(['Chine luxe', 'Chaîne moteurs', 'Brent < 62$', 'Droits de douane', 'Inflation services']),
-    JSON.stringify(['Pénalités rang 2', 'Flux passifs fin d’année', 'Fiscalité 2027', 'Contributeurs Discord n<20']),
-    markdown,
-    JSON.stringify(validation.errors),
-    nowIso, nowIso
-  );
+      published_at=excluded.published_at, status=excluded.status, word_count=excluded.word_count, summary=excluded.summary,
+      decisions_json=excluded.decisions_json, deep_dives_json=excluded.deep_dives_json, calibration_json=excluded.calibration_json,
+      risks_json=excluded.risks_json, unknowns_json=excluded.unknowns_json, markdown=excluded.markdown,
+      validation_errors_json=excluded.validation_errors_json, source=excluded.source, updated=excluded.updated
+  `).run(id, iso, nowIso, status, validation.word_count, summary, JSON.stringify(decisionRows), JSON.stringify(deepTargets.map((c) => c.ticker)),
+    JSON.stringify(scorecard), JSON.stringify(risks), JSON.stringify(unknowns), markdown, JSON.stringify(validation.errors), reportSource, nowIso, nowIso);
 
   if (vault && validation.valid) {
     await vault.upsertNote({
-      id,
-      type: 'weekly_report',
-      folder: '12_Rapports_Hebdo',
-      filename: `RAPPORT--${iso}.md`,
-      status,
-      links: [...deepTargets.map((c) => c.ticker), 'calibration_scorecard'],
-      tags: ['rapport-hebdo', iso],
-      source: { name: 'weekly-report-engine', url: null, retrieved_at: nowIso },
-      autoBody: markdown,
+      id, type: 'weekly_report', folder: '12_Rapports_Hebdo', filename: `RAPPORT--${iso}.md`, status,
+      links: [...deepTargets.map((c) => c.ticker), ...(scorecard.n_resolved > 0 ? ['calibration_scorecard'] : [])],
+      tags: ['rapport-hebdo', iso], source: { name: reportSource, url: null, retrieved_at: nowIso }, autoBody: markdown,
     });
   }
-
-  return { id, week_iso: iso, status, validation, markdown };
+  return { id, week_iso: iso, status, source: reportSource, issues: unknowns, validation, markdown };
 }

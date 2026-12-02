@@ -1,66 +1,61 @@
-# RUNBOOK.md — Procédures d'exploitation & reprise sur incident
+# RUNBOOK.md — Exploitation et reprise sur incident
 
-## 1. Un job planifié échoue (`status: "failed"` dans `/health`)
+## 1. Mise en service sûre
 
-> Les cadences sont calendaires (ADR-009) : `GET /api/v1/admin/jobs` renvoie pour chaque job sa `schedule` et sa `next_run_at`. Un job manqué pendant un arrêt ne rattrape pas les occurrences passées.
+1. Utiliser **Node.js ≥ 22.16** et une base/vault réservés à l'environnement. Avant toute migration sur une base existante, effectuer et vérifier des sauvegardes. Les migrations 003 et 004 modifient la provenance ; `004.down` conserve intentionnellement ses corrections et ne rétablit pas les anciens Brier Discord.
+2. Configurer `NODE_ENV=production`, `REQUIRE_AUTH_FOR_WRITES=true`, `COOKIE_SECURE=true`, `SESSION_SECRET` et `DEFAULT_ADMIN_API_KEY` : deux secrets aléatoires distincts d'au moins 32 caractères. Ne pas placer de secrets réels dans le dépôt. Prévoir un reverse proxy HTTPS, pare-feu, contrôle d'accès, horloge synchronisée, supervision et sauvegardes hors site ; la longueur seule ne prouve pas l'entropie.
+3. La clé initiale n'est créée que si la table des clés est vide. Changer `DEFAULT_ADMIN_API_KEY` ne remplace pas une clé existante : créer et distribuer une nouvelle clé admin avant de révoquer l'ancienne. Une clé révoquée ne sera pas réactivée au redémarrage.
+4. `npm run migrate`, puis importer des données autorisées comme indiqué plus bas. **Ne jamais utiliser `npm run seed` en production.** Le serveur refuse les sources `seed:*`, `unverified:legacy*` et la clé de développement active ; examiner et corriger les données avec leur provenance plutôt que de les rebaptiser artificiellement. L'absence de ces marqueurs ne prouve pas que toutes les archives historiques sont fiables : auditer en particulier les anciens rapports et stratégies dont la provenance n'a pas été conservée.
+5. `npm run ops:check` examine la configuration, la base, des cours récents et les sauvegardes, sans sonder le réseau ; `npm run ops:check -- --online` sonde les sources configurées depuis l'environnement qui exécutera l'application. Ce diagnostic ne certifie ni les données, ni les licences, ni le TLS externe, ni une restauration. Vérifier ces points manuellement.
+6. N'exécuter **qu'un scheduler actif** par base, notamment au démarrage/reprise. Pour le vault REST, un seul processus écrivain est impératif. Le moteur peut démarrer sans sociétés en production, mais il n'a alors aucune donnée réelle à analyser.
 
-1. Consulter `/health` ou la table `job_runs` + `errors` dans SQLite :
-   ```bash
-   node -e "import {openDatabase} from './src/db/database.js'; const db=openDatabase('./data/meridien.db'); console.log(db.prepare('SELECT * FROM job_runs ORDER BY started_at DESC LIMIT 10').all());"
-   ```
-2. Vérifier si `error_class` vaut `transient` (timeout réseau, source temporairement indisponible) ou `permanent` (schéma modifié, validation rejetée). Un handler qui dépasse `timeoutMs` est coupé et compté comme une tentative en échec (`Timeout job <nom> après N ms`).
-3. Relancer manuellement le job une fois la cause traitée :
+## 2. Job échoué ou bloqué
+
+1. Consulter `/health` (statut synthétique, messages sensibles masqués), `/api/v1/admin/jobs`, les journaux administrateur et `job_runs`. Les jobs `failed` ou `degraded`, une file vault non vide ou une intégrité vault incorrecte dégradent `/health`. Le scheduler arrêté dégrade aussi la santé en production.
+2. Un échec ordinaire peut être retenté selon la politique de backoff du job. **Un timeout ne stoppe pas la Promise du handler** : le client reçoit `failed`, aucun retry concurrent n'est lancé et le verrou est renouvelé jusqu'à la fin réelle du handler. Un handler définitivement bloqué conserve donc le verrou pendant la vie du processus. Ne pas supprimer le verrou ni relancer tant que ce handler peut encore écrire.
+3. Après traitement de la cause et arrêt confirmé du handler, un administrateur peut relancer le job :
    ```bash
    curl -X POST http://127.0.0.1:3000/api/v1/jobs/vault_sync/run \
      -H "Authorization: Bearer $DEFAULT_ADMIN_API_KEY"
    ```
-   La réponse est `200` si le job a abouti (`ok`/`degraded`) et **`500`** si les retries ont été épuisés (`status: "failed"`). L'historique `job_runs` est borné à 200 lignes par job.
-4. Si un processus a été tué brutalement (`SIGKILL`), le redémarrage de `npm start` appelle automatiquement `scheduler.recoverInterruptedJobs()` : les verrous orphelins sont libérés, la file `vault_queue` est rejouée et les jobs interrompus sont relancés sans doublon.
+   Ici la clé doit être disponible dans l'environnement du shell ; ne pas la coller dans l'historique. `200` couvre `ok`, `degraded` **et** `skipped: true, reason: lock_held` ; vérifier le corps. Un échec final renvoie `500`.
+4. Après un arrêt brutal, démarrer un seul processus. `recoverInterruptedJobs()` marque les exécutions restées `running`, rejoue la file vault puis relance les jobs concernés ; il suppose qu'aucun autre scheduler ne travaille encore. Une exécution déjà marquée `failed` par timeout n'est pas considérée comme `running` à reprendre automatiquement. Les occurrences calendaires manquées pendant l'arrêt ne sont pas toutes rattrapées.
 
-## 2. Une source externe tombe (mode dégradé affiché)
+## 3. Vault divergent ou verrouillé
 
-1. L'UI affiche automatiquement la bannière `Données partielles` avec la liste `sourcesDown`.
-2. Le circuit breaker s'ouvre après 5 échecs consécutifs pour 10 minutes, puis tente 1 sonde (`HALF_OPEN`).
-3. Pendant ce temps, le repli (`quotes_fallback` ou les 2 autres flux RSS) et le cache SWR maintiennent le service disponible sans bloquer les autres couches.
-4. Vérifier la connectivité/licence de la source, puis surveiller le retour automatique à `CLOSED` sur `/status`.
+1. Consulter `/api/v1/admin/vault/integrity` (POST authentifié) : doublons d'ID, liens cassés ou ambigus, index incohérent, blocs `HUMAN` mal formés, hashes différents. Ne pas effacer les notes humaines ; résoudre les ambiguïtés et conserver une copie. Les conflits `AUTO` sont enregistrés sous `00_Inbox/conflicts/` ; déplacer le contenu pertinent dans le bloc `HUMAN` de la note cible après examen.
+2. **Filesystem** : `.vault.lock` est acquis atomiquement. Un verrou de plus de 30 s n'est récupérable automatiquement que si le PID enregistré est considéré mort ; un verrou mal formé ou un fichier `.vault.lock.reclaim` résiduel peut nécessiter une intervention. Le test PID suppose un espace de processus fiable : ne pas partager le vault entre machines/conteneurs avec espaces PID différents sans coordination externe.
+3. **REST** : le test puis l'écriture du verrou ne sont pas atomiques entre processus. Un seul écrivain est autorisé ; tout verrou résiduel, même ancien, exige un examen humain. Arrêter et vérifier tous les écrivains, conserver une copie du fichier de verrou et du vault, puis retirer le verrou orphelin par le moyen d'administration approprié avant redémarrage. Ne jamais le purger simplement parce que 30 s se sont écoulées.
+4. Après correction, rejouer la file via `POST /api/v1/admin/vault/replay-queue`, ou le job `vault_sync`, puis relancer le contrôle d'intégrité. Ne pas supposer qu'un rejeu a réussi tant que `remaining` ou `pending_writes` n'est pas nul. `npm run vault:sync` synchronise aussi la base et peut déclencher la reprise de jobs au démarrage : ne l'utiliser que lorsque les autres écrivains sont arrêtés.
+5. Les contrôles de symlinks détectent les liens présents mais ne ferment pas toutes les courses entre vérification et écriture. Réserver les permissions d'écriture du vault **et de ses répertoires parents** à des comptes de confiance. Un éditeur Obsidian qui ne respecte pas le verrou peut modifier une note entre sa lecture et son remplacement : suspendre les éditions humaines pendant la synchronisation, puis vérifier les blocs `HUMAN` et conserver des sauvegardes.
 
-## 3. Le vault Obsidian diverge ou est verrouillé
+## 4. Sauvegarde et restauration
 
-1. **Conflit sur bloc `AUTO`** : aucune note humaine n'est jamais perdue. Ouvrir `Méridien-Vault/00_Inbox/conflicts/CONFLICT--*.md`, recopier ce qui est pertinent dans le bloc `<!-- HUMAN:START -->` de la note cible, puis archiver le fichier de conflit dans `99_Archive/`.
-2. **Vault verrouillé** : si `.vault.lock` subsiste après un crash (> 30 s), le moteur le purge automatiquement. Les écritures en attente restent dans `vault_queue` et sont rejouées à la synchronisation suivante (`npm run vault:sync`).
-3. **Vérifier l'intégrité** : lancer `integrity_check` via l'API ou `npm run vault:sync` pour lister les fichiers sans frontmatter, les liens cassés et les écarts SHA-256.
+Le job `vault_backup` s'exécute à **03:00 dans `TIMEZONE`** : il produit un snapshot SQLite vérifié (`integrity_check` et `foreign_key_check`), puis un commit Git et un snapshot filesystem du vault. Les deux snapshots ne sont **pas atomiques ensemble**. En mode REST, SQLite est sauvegardé mais le vault distant n'est ni commité ni sauvegardé automatiquement ; le job est alors dégradé. Prévoir une sauvegarde externe du vault REST.
 
-## 4. Console d'administration (`/admin`)
+Pour un point de restauration cohérent, arrêter tous les écrivains et le scheduler, vérifier l'absence de travail en cours, puis sauvegarder SQLite et le vault sans reprise entre les deux. `npm run db:backup` crée un fichier privé dans `VAULT_BACKUP_DIR/sqlite/`; sauvegarder le vault arrêté par un procédé externe fiable et chiffré. En fonctionnement, le snapshot SQLite seul reste cohérent en mode WAL, mais ne constitue pas une sauvegarde commune avec le vault. Les snapshots locaux du job excluent `.git` et les verrous. Tester régulièrement la restauration sur une copie isolée, vérifier les permissions et conserver les sauvegardes hors machine.
 
-1. Se connecter avec une clé API `admin:jobs` (en développement : `DEFAULT_ADMIN_API_KEY`). La session est un cookie `HttpOnly` expirant après `SESSION_TTL_MS`.
-2. **Demandes d'accès** : approuver délivre une clé `read:data` + `read:vault` affichée **une seule fois** — la copier avant de quitter la page ; refuser enregistre la décision.
-3. **Clés API** : créer (scopes explicites) ou révoquer ; la révocation coupe immédiatement les sessions et les agents qui l'utilisent.
-4. **Opérations vault** : contrôle d'intégrité, rejeu de la file `vault_queue`, snapshot.
-5. **Jobs** : exécuter un job à la demande et consulter son statut ; le journal d'audit liste les 20 dernières actions.
-
-## 5. Activer les connecteurs live
-
-1. Renseigner `ENABLE_LIVE_FETCH=true` dans `.env`, puis les URL des sources : `QUOTES_PRIMARY_URL`, `QUOTES_FALLBACK_URL`, `NEWS_RSS_1_URL`…`NEWS_RSS_3_URL`.
-2. Les flux sous licence (dividendes, résultats) exigent `DIVIDENDS_FEED_URL` / `EARNINGS_FEED_TOKEN` et `EARNINGS_FEED_URL` / `EARNINGS_FEED_TOKEN` ; un flux non configuré produit une erreur explicite, jamais une donnée inventée.
-3. Redémarrer, puis vérifier `/status` : chaque source passe de `never_run` à `ok` ; un échec répété ouvre le circuit breaker et bascule en mode dégradé.
-4. Pour revenir au mode local déterministe : `ENABLE_LIVE_FETCH=false`.
-
-## 6. Synchronisation Discord
-
-1. Déclarer chaque canal dans `discord_sources` (`access_mode` = `bot_official` ou `authorized_export`).
-2. `bot_official` : renseigner `DISCORD_BOT_TOKEN` et `channel_id` ; la synchronisation est incrémentale (`last_message_id`).
-3. `authorized_export` : renseigner `DISCORD_EXPORT_PATH` (JSON) ; l'ingestion est idempotente par `source_message_id`, un même export peut être relu sans doublon.
-4. Le job `discord_ingest` (30 min) ingère puis résout les signaux arrivés à échéance. Sans configuration, il reste silencieux.
-
-## 7. Restaurer un backup du vault
-
-Le job `vault_backup` (cadence 24 h à compter du démarrage du processus) exécute un commit Git dans `Méridien-Vault/.git` et copie un snapshot dans `VAULT_BACKUP_DIR` (`./.vault-backups/vault-snapshot-YYYY-MM-DD`). Il fait partie des 13 jobs planifiés par `scheduler.start()` ; vérifier son `last_status` dans `/health` après chaque redéploiement.
+Restauration SQLite, **service arrêté** :
 
 ```bash
-# Option A : revenir au commit précédent dans le vault
-cd Méridien-Vault && git log -n 5 --oneline && git checkout <commit> -- .
-
-# Option B : restaurer un snapshot quotidien complet
-cp -a ./.vault-backups/vault-snapshot-YYYY-MM-DD/. ./Méridien-Vault/
-npm run vault:sync
+# Une base existante est protégée par défaut. --force conserve une copie préalable.
+npm run db:restore -- ./chemin/vers/snapshot.sqlite --force
 ```
+
+Le script valide le snapshot et refuse de restaurer si des fichiers `-wal` ou `-shm` sont présents. Ne pas les supprimer aveuglément : ils peuvent contenir des transactions ; conserver une copie cohérente DB/WAL/SHM et faire examiner/recoverer la base avant de poursuivre. Pour le vault, restaurer le snapshot correspondant dans un emplacement vide isolé, vérifier son contenu et ses blocs `HUMAN`, puis le mettre en place après sauvegarde de l'ancien vault. Redémarrer un seul écrivain, examiner la file, synchroniser si nécessaire et contrôler l'intégrité. Les sauvegardes SQLite/vault non simultanées peuvent nécessiter une réconciliation manuelle.
+
+## 5. Importer des données autorisées et activer les connecteurs live
+
+`npm run import:market -- ./donnees-autorisees.json` accepte un objet JSON avec `companies` (tableau obligatoire) et `quotes` (tableau optionnel). Chaque société exige `ticker`, `name`, `sector`, `country`, `currency` et `source`. Chaque cours exige `ticker`, `date` (`AAAA-MM-JJ`), `close` (nombre strictement positif) et `source`. Les champs `open`, `high`, `low`, `adj_close`, `volume` sont optionnels ; aucune valeur manquante n'est fabriquée. L'import est transactionnel et un ticker de cours doit exister dans la base ou dans l'import.
+
+Une clôture ne doit être attestée que si une source autorisée l'a explicitement vérifiée : fournir ensemble `close_verified_at` (ISO avec fuseau) et `close_verification` (description réelle de l'attestation). Pour les places prises en charge, l'horodatage doit être au moins une heure après la clôture normale et ne pas être futur. La preuve est une déclaration, pas une signature ; l'opérateur doit vérifier le fournisseur. Modifier le cours ou sa source sans nouvelle preuve invalide l'ancienne. Une prévision doit avoir été émise avant le début de la date de séance pour entrer dans la calibration.
+
+Configurer `ENABLE_LIVE_FETCH=true`, les deux URL de cours, les flux RSS souhaités, et si disponibles `DIVIDENDS_FEED_URL`/`DIVIDENDS_FEED_TOKEN` et `EARNINGS_FEED_URL`/`EARNINGS_FEED_TOKEN`. En production, les URL doivent être HTTPS sans identifiants intégrés ; aucune redirection n'est suivie. Vérifier les droits d'utilisation, la disponibilité et la qualité de chaque fournisseur. Les connecteurs de cours intégrés ne fournissent **pas** d'attestation de clôture : une cotation live seule ne débloque pas la résolution automatique.
+
+Le calendrier gère les week-ends et les horaires normaux de `.PA`, `.AS`, `.DE`, `.MI`, `.L` ; il ne couvre pas exhaustivement jours fériés et séances écourtées. Examiner les échéances bloquées et les attestations, sans remplacer un jour manquant par un cours antérieur. Les flux RSS sans date de publication utilisable sont rejetés ou signalés incomplets ; les formats acceptés sont les dates ISO et les timestamps ISO avec fuseau, ou les dates RFC usuelles avec année à quatre chiffres et fuseau explicite. En cas de source HS, surveiller le mode dégradé et la réouverture du circuit breaker ; un cache ou un repli n'atteste pas une clôture.
+
+## 6. Synchronisation Discord et console d'administration
+
+- Déclarer uniquement les canaux autorisés dans `discord_sources` : `bot_official` avec `DISCORD_BOT_TOKEN` et `channel_id`, ou `authorized_export` avec `DISCORD_EXPORT_PATH`. Le job ingère dans sa fenêtre configurée puis tente la résolution des échéances attestées. Les intégrations dépendent des permissions et du service réel ; un test simulé ne les valide pas.
+- L'ingestion exige un auteur, un texte, une date de publication valide non future, un ticker et un prix d'entrée explicite. Une cible seule ne vaut pas prix d'entrée. Sans échéance explicite, le signal nécessite une revue humaine. La confiance d'extraction n'est pas une probabilité de succès ; le Brier Discord reste `null`.
+- Dans `/admin`, approuver une demande délivre une clé à moindre privilège une seule fois ; créer/révoquer les clés, rejouer la file et contrôler l'intégrité y sont audités. Une session liée à une clé révoquée est invalidée immédiatement.

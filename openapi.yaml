@@ -11,7 +11,14 @@ info:
       accompagnée de l'en-tête `X-Requested-With: meridien-spa` pour les requêtes non sûres (anti-CSRF).
 
     Le mode démonstration local (`REQUIRE_AUTH_FOR_WRITES=false`) rouvre les écritures sans clé ;
-    les endpoints d'administration et le pont MCP restent toujours protégés.
+    les endpoints d'administration et le pont MCP restent toujours protégés. Les fiches publiques
+    peuvent inclure des extraits et des notes HUMAN du vault : protéger l'accès réseau si nécessaire.
+
+    Les prix saisis manuellement sont non attestés et exclus de la calibration. La résolution
+    automatique exige la séance exacte et une attestation déclarative ; les fournisseurs live
+    intégrés ne l'émettent pas et le calendrier des jours fériés/séances écourtées est incomplet.
+    Les données seed sont fictives, les métriques indisponibles restent null, et les stratégies
+    sont des reconstitutions historiques rétrospectives avec biais d'anticipation.
 servers:
   - url: /
     description: Instance locale ou proxifiée (URLs relatives)
@@ -21,6 +28,11 @@ components:
       type: http
       scheme: bearer
       description: Clé API scoppée (`read:data`, `read:vault`, `write:vault`, `write:analyses`, `admin:jobs`)
+    ApiKeyHeader:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Alternative à Authorization Bearer avec les mêmes scopes
     SessionCookie:
       type: apiKey
       in: cookie
@@ -59,13 +71,18 @@ components:
         version: { type: string }
         timestamp: { type: string, format: date-time }
         db: { type: string, enum: [ok, down] }
+        scheduler: { type: string, enum: [running, stopped, disabled] }
+        demo_data: { type: [boolean, "null"], description: Présence de données marquées de démonstration }
+        unverified_legacy_data: { type: [boolean, "null"], description: Présence de provenance historique incertaine }
+        jobs_with_issues: { type: array, items: { type: string } }
         vault:
           type: object
           properties:
             mode: { type: string, enum: [filesystem, rest] }
             synced_at: { type: [string, "null"] }
             pending_writes: { type: integer }
-            integrity: { type: string }
+            available: { type: boolean }
+            integrity: { type: string, enum: [ok, degraded, unchecked] }
         sources: { type: object }
         jobs: { type: object }
     Forecast:
@@ -85,9 +102,29 @@ components:
         confidence: { type: number, example: 0.62 }
         status: { type: string, enum: [open, resolved, invalidated] }
         review_flagged: { type: integer, enum: [0, 1], description: "Revue humaine demandée (prévision dégradée, peu confiante ou garde-fou Discord)" }
+        source: { type: string }
         outcome_price: { type: [number, "null"] }
+        outcome_quote_date: { type: [string, "null"], format: date }
+        outcome_quote_source: { type: [string, "null"] }
+        outcome_quote_verified_at: { type: [string, "null"], format: date-time }
+        outcome_quote_verification: { type: [string, "null"] }
+        outcome_verified: { type: boolean, description: Admissibilité vérifiée pour la calibration }
         error_pct: { type: [number, "null"] }
+        brier: { type: [number, "null"], description: Masqué si le résultat n'est pas vérifié }
+    ManualForecastResolution:
+      type: object
+      description: Une nouvelle résolution manuelle n'est pas attestée ; une résolution préexistante peut être attestée.
+      properties:
+        forecast_id: { type: string }
+        outcome_price: { type: [number, "null"] }
+        outcome_verified: { type: boolean }
+        error_pct: { type: [number, "null"] }
+        direction_correct: { type: [boolean, "null"] }
+        in_band: { type: [boolean, "null"] }
         brier: { type: [number, "null"] }
+        lesson: { type: [object, "null"] }
+        vault_queued: { type: boolean }
+        already_resolved: { type: boolean }
     JournalPost:
       type: object
       required: [slug, title, excerpt, published_at]
@@ -103,7 +140,8 @@ components:
 paths:
   /health:
     get:
-      summary: État de santé réel (DB, Vault, Sources, Jobs)
+      summary: État de santé (DB, Vault, Sources, Jobs)
+      description: Une santé ok ne certifie ni les données financières, ni les sauvegardes, ni la sécurité du déploiement. File vault, intégrité, provenance legacy ou jobs en anomalie dégradent le statut.
       responses:
         "200":
           description: Système opérationnel ou dégradé
@@ -155,6 +193,7 @@ paths:
   /api/v1/companies/{ticker}:
     get:
       summary: Fiche complète d'une société (cours, dividendes 3 dates, résultats, prévisions, leçons, contexte vault)
+      description: Lecture publique ; le contexte peut comprendre des extraits de notes et le contenu HUMAN lié à la société.
       parameters:
         - name: ticker
           in: path
@@ -168,6 +207,7 @@ paths:
       summary: Exécuter le pipeline 5 étages (lecture vault préalable obligatoire -> 7 couches -> forecast -> reco -> persist)
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
         - SessionCookie: []
       parameters:
         - name: ticker
@@ -182,7 +222,7 @@ paths:
               properties:
                 horizon: { type: string, enum: [1M, 3M, 6M, 1A], default: 3M }
       responses:
-        "201": { description: Prévision et recommandation persistées en DB et vault }
+        "201": { description: Prévision et recommandation persistées en DB ; synchronisation vault immédiate ou mise en file }
         "401": { description: Authentification requise }
         "403": { description: "Scope write:analyses requis (ou en-tête anti-CSRF absent)" }
         "404": { description: Société introuvable }
@@ -190,6 +230,7 @@ paths:
   /api/v1/forecasts:
     get:
       summary: Liste des prévisions et scorecard de calibration
+      description: La scorecard distingue n_resolved, n_verified et n_unverified ; seules les clôtures admissibles sont utilisées. Les valeurs indisponibles et Brier non vérifiés sont null.
       parameters:
         - name: status
           in: query
@@ -204,9 +245,11 @@ paths:
         "400": { description: Paramètres limit/offset invalides }
   /api/v1/forecasts/{id}/resolve:
     post:
-      summary: Résoudre une prévision contre le cours réel et générer une leçon si nécessaire
+      summary: Enregistrer un prix manuel de résolution
+      description: Le prix transmis ici est non attesté, exclu de la calibration et ne crée pas de leçon automatique. Une prévision déjà résolue reste inchangée ; le prix fourni ne remplace pas son résultat.
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
         - SessionCookie: []
       parameters:
         - name: id
@@ -223,8 +266,12 @@ paths:
               properties:
                 outcome_price: { type: number, example: 184.2, description: "Nombre fini et positif" }
       responses:
-        "200": { description: "Prévision résolue (ou already_resolved: true si déjà résolue — aucun recomptage)" }
-        "400": { description: outcome_price invalide (non numérique, NaN, nul ou négatif) }
+        "200":
+          description: Prix manuel enregistré, ou résultat préexistant si already_resolved est vrai
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ManualForecastResolution" }
+        "400": { description: "outcome_price invalide (non numérique, NaN, nul ou négatif)" }
         "401": { description: Authentification requise }
         "403": { description: Scope write:analyses requis }
         "404": { description: Prévision introuvable }
@@ -233,6 +280,7 @@ paths:
       summary: Poser ou lever le drapeau de revue humaine d'une prévision (`review_flagged`)
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
         - SessionCookie: []
       parameters:
         - name: id
@@ -263,14 +311,17 @@ paths:
         "200": { description: "Recommandations + pagination" }
   /api/v1/strategies:
     get:
-      summary: Liste des stratégies utilisateur et générées avec métriques de performance
+      summary: Liste des stratégies utilisateur et générées
+      description: Les résultats historiques utilisent les clôtures attestées et l'allocation actuelle avec biais d'anticipation. Les anciennes simulations sont étiquetées ; les métriques manquantes sont null.
       responses:
         "200": { description: Stratégies et runs }
   /api/v1/strategies/propose:
     post:
-      summary: Générer et enregistrer une nouvelle stratégie contrainte (DB + Vault)
+      summary: Générer et enregistrer une proposition de stratégie (DB + vault)
+      description: Les objectifs de risque et drawdown sont indicatifs, non garantis. La méthodologie expose les sources, lacunes et biais ; une volatilité manquante ne démontre pas un risque faible.
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
         - SessionCookie: []
       requestBody:
         content:
@@ -280,13 +331,17 @@ paths:
               properties:
                 name: { type: string }
                 risk_level: { type: string, enum: [faible, moderee, elevee] }
-                max_drawdown_pct: { type: number }
+                max_drawdown_pct: { type: number, exclusiveMinimum: 0 }
+                target_volatility: { type: number, exclusiveMinimum: 0 }
                 sectors: { type: array, items: { type: string } }
                 exclusions: { type: array, items: { type: string } }
-                horizon: { type: string, enum: [6M, 1A, 3A, 5A] }
-                yield_ratio: { type: number }
+                horizon: { type: string, enum: [1A, 3A, 5A] }
+                yield_ratio: { type: number, minimum: 0, maximum: 100 }
+                reinvest_dividends: { type: boolean, description: Le réinvestissement demandé n'est pas modélisé dans la reconstitution des cours }
+                author: { type: string, enum: [engine, user] }
       responses:
-        "201": { description: Stratégie proposée créée }
+        "201": { description: "Stratégie créée avec source, allocations et run.methodology" }
+        "400": { description: Contraintes invalides }
         "401": { description: Authentification requise }
         "403": { description: Scope write:analyses requis }
         "422": { description: Aucune société compatible avec ces exclusions }
@@ -298,6 +353,7 @@ paths:
   /api/v1/discord:
     get:
       summary: Observatoire Discord (sources, contributeurs scorés bayésiens, prévisions)
+      description: La confiance d'extraction n'est pas une probabilité de succès ; les Brier Discord sont null. Les résultats non attestés ou nécessitant revue sont exclus du classement.
       responses:
         "200": { description: Données Discord }
   /api/v1/discord/ingest:
@@ -305,6 +361,7 @@ paths:
       summary: Extraire et normaliser une prévision depuis un message Discord autorisé
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
         - SessionCookie: []
       requestBody:
         required: true
@@ -312,24 +369,26 @@ paths:
           application/json:
             schema:
               type: object
-              required: [raw_text, author]
+              required: [raw_text, author, posted_at]
               properties:
-                raw_text: { type: string }
+                raw_text: { type: string, description: Doit contenir un ticker et un prix d'entrée explicite ; une cible seule ne suffit pas }
                 author: { type: string }
                 source_slug: { type: string, description: "Doit exister dans discord_sources" }
                 source_message_id: { type: string, description: "Identifiant du message source (idempotence)" }
                 server: { type: string }
-                posted_at: { type: string, format: date-time }
+                posted_at: { type: string, format: date-time, description: Horodatage explicite non futur avec fuseau }
       responses:
-        "201": { description: Prévision Discord enregistrée }
+        "201": { description: Prévision Discord enregistrée ; revue humaine si échéance ou extraction insuffisante }
         "401": { description: Authentification requise }
         "403": { description: Scope write:analyses requis }
-        "422": { description: "Rejetée (prix de référence ou ticker absent, auteur/texte manquant, source inconnue, message déjà ingéré)" }
+        "422": { description: "Rejetée (date de publication invalide ou manquante, prix d'entrée ou ticker absent, auteur/texte manquant, source inconnue, message déjà ingéré)" }
   /api/v1/discord/forecasts/{id}/resolve:
     post:
-      summary: Résoudre un signal Discord contre le cours réel (idempotent — un signal déjà résolu n'est pas recompté)
+      summary: Enregistrer un prix manuel pour un signal Discord (idempotent)
+      description: La résolution manuelle n'est pas attestée et n'entre pas dans le classement fiable ; le Brier Discord reste null.
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
         - SessionCookie: []
       parameters:
         - name: id
@@ -346,7 +405,7 @@ paths:
               properties:
                 outcome_price: { type: number, example: 190.0 }
       responses:
-        "200": { description: Signal résolu, ou already_resolved: true }
+        "200": { description: "Signal résolu, ou already_resolved: true" }
         "400": { description: outcome_price invalide }
         "404": { description: Signal introuvable }
   /api/v1/reports:
@@ -370,9 +429,11 @@ paths:
         "404": { description: Rapport introuvable }
   /api/v1/reports/generate:
     post:
-      summary: Générer et valider le rapport hebdomadaire (anti-banalité ≥ 1200 mots)
+      summary: Générer et valider le rapport de la semaine courante (anti-banalité ≥ 1200 mots)
+      description: Les lacunes ou sources incertaines produisent un statut incomplet ; aucune reconstitution historique d'une semaine antérieure n'est promise.
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
         - SessionCookie: []
       requestBody:
         content:
@@ -382,7 +443,8 @@ paths:
               properties:
                 week_iso: { type: string, example: 2026-W50 }
       responses:
-        "201": { description: Rapport généré et validé }
+        "201": { description: Rapport généré et validé avec status published ou incomplet et provenance }
+        "400": { description: Seule la semaine courante peut être générée }
         "401": { description: Authentification requise }
         "403": { description: Scope write:analyses requis }
         "422": { description: Rejeté par le validateur }
@@ -398,6 +460,7 @@ paths:
       summary: Créer ou mettre à jour un article (idempotent par slug) et le synchroniser dans le vault (`15_Journal/POST--<slug>.md`)
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
         - SessionCookie: []
       requestBody:
         required: true
@@ -416,7 +479,7 @@ paths:
       responses:
         "201": { description: Article créé }
         "200": { description: Article mis à jour (slug existant) }
-        "400": { description: Titre, corps ou slug invalide }
+        "400": { description: "Titre, corps ou slug invalide" }
         "401": { description: Authentification requise }
         "403": { description: Scope write:analyses requis }
   /api/v1/journal/{slug}:
@@ -451,7 +514,7 @@ paths:
                 _company: { type: string, description: "Honeypot — toute valeur non vide rejette la demande" }
       responses:
         "201": { description: "Demande enregistrée avec référence ACC-YYYY-NNNNNN (statut pending)" }
-        "400": { description: Champs manquants, e-mail invalide ou honeypot rempli }
+        "400": { description: "Champs manquants, e-mail invalide ou honeypot rempli" }
         "415": { description: Content-Type non JSON }
         "429": { description: Trop de tentatives }
   /api/v1/admin/access-requests:
@@ -459,6 +522,7 @@ paths:
       summary: Demandes d'accès filtrées par statut (scope admin:jobs)
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
         - SessionCookie: []
       parameters:
         - name: status
@@ -475,6 +539,7 @@ paths:
       summary: Approuver une demande et délivrer une clé API à moindre privilège (affichée une seule fois)
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
         - SessionCookie: []
       parameters:
         - name: reference
@@ -499,6 +564,7 @@ paths:
       summary: Refuser une demande d'accès
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
         - SessionCookie: []
       parameters:
         - name: reference
@@ -521,6 +587,7 @@ paths:
       summary: Liste des clés API (jamais le hash ni la clé en clair)
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
         - SessionCookie: []
       responses:
         "200": { description: Clés API }
@@ -528,6 +595,7 @@ paths:
       summary: Créer une clé API scoppée (clé en clair renvoyée une seule fois)
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
         - SessionCookie: []
       requestBody:
         required: true
@@ -547,6 +615,7 @@ paths:
       summary: Révoquer une clé API (invalide immédiatement les sessions associées)
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
         - SessionCookie: []
       parameters:
         - name: id
@@ -562,6 +631,7 @@ paths:
       summary: Journal d'audit horodaté
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
         - SessionCookie: []
       parameters:
         - $ref: "#/components/parameters/Limit"
@@ -573,6 +643,7 @@ paths:
       summary: Spécifications des 13 jobs, cadence et prochaine échéance, verrous et exécutions récentes
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
         - SessionCookie: []
       responses:
         "200": { description: "{ specs, status (window, schedule, next_run_at…), next_runs, locks, runs }" }
@@ -581,6 +652,7 @@ paths:
       summary: Rejouer la file persistante d'écritures vault
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
         - SessionCookie: []
       responses:
         "200": { description: "{ replayed, remaining }" }
@@ -589,14 +661,17 @@ paths:
       summary: Lancer le contrôle d'intégrité du vault
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
         - SessionCookie: []
       responses:
         "200": { description: Rapport d'intégrité }
   /api/v1/admin/vault/snapshot:
     post:
       summary: Créer un snapshot du vault (Mode 1 uniquement)
+      description: Aucun snapshot du vault distant en mode REST. Le snapshot vault n'est pas atomique avec la sauvegarde SQLite.
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
         - SessionCookie: []
       responses:
         "200": { description: "{ created, path } ou { created: false, skipped: rest }" }
@@ -610,6 +685,7 @@ paths:
       summary: Invoquer un outil MCP (clé API scoppée obligatoire + audit — une session cookie est refusée)
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
       requestBody:
         required: true
         content:
@@ -627,8 +703,10 @@ paths:
   /api/v1/jobs/{name}/run:
     post:
       summary: Déclencher manuellement un job planifié (scope admin:jobs)
+      description: Un timeout n'annule pas le handler ; le verrou est conservé jusqu'à sa fin effective et aucun retry concurrent n'est lancé.
       security:
         - ApiKeyAuth: []
+        - ApiKeyHeader: []
         - SessionCookie: []
       parameters:
         - name: name
@@ -636,7 +714,7 @@ paths:
           required: true
           schema: { type: string, example: vault_sync }
       responses:
-        "200": { description: "Résultat d'exécution du job (status ok ou degraded)" }
+        "200": { description: "Résultat d'exécution du job (status ok ou degraded), ou skipped avec reason lock_held" }
         "401": { description: Clé API requise }
         "403": { description: Scope admin:jobs requis }
         "404": { description: Job inconnu }

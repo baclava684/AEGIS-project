@@ -536,9 +536,10 @@ test('Prévisions : une prévision dégradée est marquée à revoir, et la revu
       degradedCtx.close();
     }
 
-    // Une analyse normale n'est pas marquée
+    // Les données de démonstration sont elles aussi dégradées et exigent une revue explicite.
     const run = await ctx.pipeline.runForCompany('SU.PA');
-    assert.equal(ctx.db.prepare('SELECT review_flagged FROM forecasts WHERE id = ?').get(run.forecast.id).review_flagged, 0);
+    assert.equal(ctx.db.prepare('SELECT review_flagged FROM forecasts WHERE id = ?').get(run.forecast.id).review_flagged, 1);
+    assert.ok(run.forecast.missing_layers.includes('donnees_demo'));
 
     // L'API expose l'état et permet de lever/poser le drapeau
     const list = await (await call(base, '/api/v1/forecasts?limit=200')).json();

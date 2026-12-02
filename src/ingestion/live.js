@@ -10,6 +10,7 @@
  * Les parseurs sont purs et testés sur fixtures : aucune dépendance réseau dans les tests.
  */
 import crypto from 'node:crypto';
+import { isValidCivilDate } from '../engine/marketQuotes.js';
 
 const USER_AGENT = 'Meridien/1.0 (+https://meridien.local)';
 
@@ -49,8 +50,17 @@ function slug(input) {
 }
 
 function numOrNull(v) {
+  if (v === null || v === undefined || String(v).trim() === '') return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
+}
+
+function requireQuoteDate(value, ticker) {
+  const date = String(value || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(`${date}T00:00:00Z`)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) {
+    throw new Error(`Date de cours manquante ou invalide pour ${ticker}`);
+  }
+  return date;
 }
 
 function countWords(text, words) {
@@ -75,13 +85,16 @@ export async function fetchText(url, { fetchImpl = fetch, timeoutMs = 8_000, hea
   try {
     const res = await fetchImpl(url, {
       headers: { 'User-Agent': USER_AGENT, Accept: '*/*', ...headers },
+      redirect: 'error', // ne jamais transmettre un jeton à une cible de redirection inattendue
       signal: controller.signal,
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status} sur ${url}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status} de la source`);
     return await res.text();
   } catch (err) {
-    if (err && err.name === 'AbortError') throw new Error(`Timeout ${timeoutMs} ms sur ${url}`);
-    throw err;
+    if (err && err.name === 'AbortError') throw new Error(`Timeout ${timeoutMs} ms de la source`);
+    if (/^HTTP \d{3} de la source$/.test(err?.message || '')) throw err;
+    // Les exceptions réseau peuvent contenir une URL, un jeton ou une réponse fournisseur.
+    throw new Error('Connexion ou réponse de la source indisponible.');
   } finally {
     clearTimeout(timer);
   }
@@ -99,14 +112,14 @@ export function parseStooqCsv(csv, ticker, sourceName = 'quotes_primary') {
   };
   const close = Number(get('close'));
   if (!Number.isFinite(close) || close <= 0) {
-    throw new Error(`Cours indisponible pour ${ticker} (${row.join(', ')})`);
+    throw new Error(`Cours indisponible pour ${ticker}`);
   }
   return {
     ticker,
-    date: get('date') || new Date().toISOString().slice(0, 10),
-    open: numOrNull(get('open')) ?? close,
-    high: numOrNull(get('high')) ?? close,
-    low: numOrNull(get('low')) ?? close,
+    date: requireQuoteDate(get('date'), ticker),
+    open: numOrNull(get('open')),
+    high: numOrNull(get('high')),
+    low: numOrNull(get('low')),
     close,
     volume: numOrNull(get('volume')),
     source: `${sourceName}:stooq-csv`,
@@ -125,7 +138,7 @@ export function parseYahooChart(payload, ticker, sourceName = 'quotes_fallback')
   }
   const result = data?.chart?.result?.[0];
   if (!result) {
-    throw new Error(data?.chart?.error?.description || `Aucune donnée de cours pour ${ticker}`);
+    throw new Error(`Aucune donnée de cours pour ${ticker}`);
   }
   const meta = result.meta || {};
   const timestamps = Array.isArray(result.timestamp) ? result.timestamp : [];
@@ -139,13 +152,14 @@ export function parseYahooChart(payload, ticker, sourceName = 'quotes_fallback')
   }
   const close = idx >= 0 ? Number(quote.close[idx]) : Number(meta.regularMarketPrice);
   if (!Number.isFinite(close) || close <= 0) throw new Error(`Cours indisponible pour ${ticker}`);
-  const epoch = idx >= 0 ? timestamps[idx] : (meta.regularMarketTime || Math.floor(Date.now() / 1000));
+  const epoch = idx >= 0 ? Number(timestamps[idx]) : Number(meta.regularMarketTime);
+  if (!Number.isFinite(epoch) || epoch <= 0 || !Number.isFinite(new Date(epoch * 1000).getTime())) throw new Error(`Date de cours manquante ou invalide pour ${ticker}`);
   return {
     ticker,
-    date: new Date(epoch * 1000).toISOString().slice(0, 10),
-    open: idx >= 0 ? (numOrNull(quote.open?.[idx]) ?? close) : close,
-    high: idx >= 0 ? (numOrNull(quote.high?.[idx]) ?? close) : close,
-    low: idx >= 0 ? (numOrNull(quote.low?.[idx]) ?? close) : close,
+    date: requireQuoteDate(new Date(epoch * 1000).toISOString().slice(0, 10), ticker),
+    open: idx >= 0 ? numOrNull(quote.open?.[idx]) : null,
+    high: idx >= 0 ? numOrNull(quote.high?.[idx]) : null,
+    low: idx >= 0 ? numOrNull(quote.low?.[idx]) : null,
     close,
     volume: idx >= 0 ? numOrNull(quote.volume?.[idx]) : null,
     source: `${sourceName}:chart-json`,
@@ -171,6 +185,29 @@ function tagValue(block, name) {
   const cdata = value.match(/^<!\[CDATA\[([\s\S]*?)\]\]>$/);
   if (cdata) value = cdata[1];
   return value;
+}
+
+// Un parseur Date permissif peut transformer « 30 Feb » en 2 mars. Ne conserver
+// que des formats usuels à date civile vérifiable, sans inventer de fuseau horaire.
+function parsePublishedDate(value) {
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  const iso = text.match(/^(\d{4}-\d{2}-\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-](\d{2}):(\d{2})))?$/i);
+  if (iso) {
+    if (!isValidCivilDate(iso[1]) || (iso[2] !== undefined &&
+        (+iso[2] > 23 || +iso[3] > 59 || +iso[4] > 59 || (iso[5] !== undefined && (+iso[5] > 23 || +iso[6] > 59))))) return null;
+  } else {
+    const rfc = text.match(/^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s+)?(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s+(UT|UTC|GMT|[ECMP][SD]T|[+-]\d{4})$/i);
+    if (!rfc) return null;
+    const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+    const civilDate = `${rfc[3]}-${String(months.indexOf(rfc[2].toLowerCase()) + 1).padStart(2, '0')}-${rfc[1].padStart(2, '0')}`;
+    const zone = rfc[7];
+    // Date.parse interprète les années RFC 0000–0099 comme 1900/2000 : les refuser.
+    if (+rfc[3] < 100 || !isValidCivilDate(civilDate) || +rfc[4] > 23 || +rfc[5] > 59 || +(rfc[6] || 0) > 59 ||
+        (/^[+-]/.test(zone) && (+zone.slice(1, 3) > 23 || +zone.slice(3) > 59))) return null;
+  }
+  const date = new Date(text);
+  return Number.isFinite(date.getTime()) ? date : null;
 }
 
 export function detectTickers(text, companies) {
@@ -199,6 +236,8 @@ export function detectTickers(text, companies) {
 /**
  * Flux RSS 2.0 ou Atom -> lignes `news` normalisées (id stable par guid/lien/titre).
  * Le sentiment, l'impact et le caractère réglementaire sont heuristiques et déterministes.
+ * Les articles sans date de publication valable (ou future) sont exclus, jamais antidatés
+ * ni datés du jour. Un flux partiel expose son nombre de dates rejetées à l'ingestion.
  */
 export function parseRssFeed(xml, { sourceName = 'Flux RSS', companies = [], now = new Date() } = {}) {
   const text = String(xml || '');
@@ -208,8 +247,8 @@ export function parseRssFeed(xml, { sourceName = 'Flux RSS', companies = [], now
   ].map((m) => m[1]);
   if (blocks.length === 0) throw new Error(`Flux RSS illisible ou vide (${sourceName})`);
 
-  const today = now.toISOString().slice(0, 10);
   const items = [];
+  let rejectedDates = 0;
   for (const block of blocks) {
     const title = stripTags(tagValue(block, 'title'));
     if (!title) continue;
@@ -217,9 +256,14 @@ export function parseRssFeed(xml, { sourceName = 'Flux RSS', companies = [], now
     const atomHref = block.match(/<link[^>]*\shref=["']([^"']+)["']/i);
     const link = (linkTag && !linkTag.includes('<') ? linkTag.trim() : null) || (atomHref ? atomHref[1] : null);
     const guid = tagValue(block, 'guid') || tagValue(block, 'id') || link || title;
-    const rawDate = tagValue(block, 'pubDate') || tagValue(block, 'published') || tagValue(block, 'updated') || tagValue(block, 'dc:date');
-    const parsedDate = rawDate ? new Date(rawDate) : null;
-    const date = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toISOString().slice(0, 10) : today;
+    // Atom « updated » peut dater une modification, pas la publication initiale.
+    const rawDate = tagValue(block, 'pubDate') || tagValue(block, 'published') || tagValue(block, 'dc:date');
+    const parsedDate = parsePublishedDate(rawDate);
+    if (!parsedDate || parsedDate > now) {
+      rejectedDates += 1;
+      continue;
+    }
+    const date = parsedDate.toISOString().slice(0, 10);
     const description = tagValue(block, 'description') || tagValue(block, 'summary') || tagValue(block, 'content:encoded') || tagValue(block, 'content') || '';
     const summary = stripTags(description).slice(0, 600) || title;
     const haystack = `${title} ${summary}`;
@@ -245,6 +289,8 @@ export function parseRssFeed(xml, { sourceName = 'Flux RSS', companies = [], now
       regulation,
     });
   }
+  if (!items.length && rejectedDates) throw new Error(`Flux RSS sans date de publication valide (${sourceName})`);
+  Object.defineProperty(items, 'rejected_dates', { value: rejectedDates, enumerable: false });
   return items;
 }
 
@@ -252,11 +298,17 @@ export function parseRssFeed(xml, { sourceName = 'Flux RSS', companies = [], now
 export function normalizeDividends(rows) {
   if (!Array.isArray(rows)) throw new Error('Flux dividendes : tableau JSON attendu');
   return rows.map((r) => {
+    if (!r || typeof r !== 'object') return null;
     const ticker = String(r.ticker || '').toUpperCase();
-    const fiscalYear = Number(r.fiscal_year ?? r.fiscalYear);
+    const yearValue = r.fiscal_year ?? r.fiscalYear;
+    const fiscalYear = Number(yearValue);
     const amount = Number(r.amount);
-    if (!ticker || !Number.isFinite(fiscalYear) || !Number.isFinite(amount) || amount <= 0) return null;
-    const label = String(r.label || 'Annuel');
+    const currency = String(r.currency || '').trim().toUpperCase();
+    const dates = [r.announce_date ?? r.announceDate, r.ex_date ?? r.exDate, r.pay_date ?? r.payDate];
+    if (!ticker || yearValue == null || !Number.isInteger(fiscalYear) || fiscalYear < 1900 || fiscalYear > 2200 ||
+        !Number.isFinite(amount) || amount <= 0 || !/^[A-Z]{3}$/.test(currency) ||
+        dates.some((date) => date != null && !isValidCivilDate(date))) return null;
+    const label = String(r.label || 'Non précisé');
     return {
       id: r.id || `div_${ticker}_${fiscalYear}_${slug(label)}`,
       ticker,
@@ -267,8 +319,8 @@ export function normalizeDividends(rows) {
       announce_date: r.announce_date ?? r.announceDate ?? null,
       ex_date: r.ex_date ?? r.exDate ?? null,
       pay_date: r.pay_date ?? r.payDate ?? null,
-      currency: r.currency || 'EUR',
-      status: r.status || 'announced',
+      currency,
+      status: r.status || 'unknown',
       source: r.source || 'live:dividends-feed',
     };
   }).filter(Boolean);
@@ -278,10 +330,11 @@ export function normalizeDividends(rows) {
 export function normalizeEarnings(rows) {
   if (!Array.isArray(rows)) throw new Error('Flux résultats : tableau JSON attendu');
   return rows.map((r) => {
+    if (!r || typeof r !== 'object') return null;
     const ticker = String(r.ticker || '').toUpperCase();
     const period = String(r.period || '');
     const datePublication = r.date_publication ?? r.datePublication ?? null;
-    if (!ticker || !period || !datePublication) return null;
+    if (!ticker || !period || !isValidCivilDate(datePublication)) return null;
     return {
       id: r.id || `earn_${ticker}_${period}`,
       ticker,
@@ -315,6 +368,9 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch }) {
     throw new Error(`${label} non configuré : renseignez ${envName} dans .env (ENABLE_LIVE_FETCH=true).`);
   };
   const tokenHeader = (token) => (token ? { Authorization: `Bearer ${token}` } : {});
+  const safeJson = (text, label) => {
+    try { return JSON.parse(text); } catch { throw new Error(`Réponse ${label} illisible (JSON attendu).`); }
+  };
 
   const newsAdapter = (url, name) => {
     if (!url) return notConfigured(`Flux d'actualités « ${name} »`, 'NEWS_RSS_N_URL');
@@ -339,14 +395,14 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch }) {
     news_rss_2: newsAdapter(config.newsRssUrls?.[1], config.newsRssNames?.[1] || 'Flux RSS 2'),
     news_rss_3: newsAdapter(config.newsRssUrls?.[2], config.newsRssNames?.[2] || 'Flux RSS 3'),
     dividends_feed: config.dividendsFeedUrl
-      ? async () => normalizeDividends(JSON.parse(await fetchText(config.dividendsFeedUrl, {
+      ? async () => normalizeDividends(safeJson(await fetchText(config.dividendsFeedUrl, {
         fetchImpl, timeoutMs, headers: { Accept: 'application/json', ...tokenHeader(config.dividendsFeedToken) },
-      })))
+      }), 'dividendes'))
       : notConfigured('Flux dividendes', 'DIVIDENDS_FEED_URL'),
     earnings_feed: config.earningsFeedUrl
-      ? async () => normalizeEarnings(JSON.parse(await fetchText(config.earningsFeedUrl, {
+      ? async () => normalizeEarnings(safeJson(await fetchText(config.earningsFeedUrl, {
         fetchImpl, timeoutMs, headers: { Accept: 'application/json', ...tokenHeader(config.earningsFeedToken) },
-      })))
+      }), 'résultats'))
       : notConfigured('Flux résultats', 'EARNINGS_FEED_URL'),
   };
 }

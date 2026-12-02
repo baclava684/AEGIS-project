@@ -1,9 +1,19 @@
 import crypto from 'node:crypto';
+import path from 'node:path';
+import { backupDatabase } from '../db/backup.js';
 import { newCorrelationId } from '../logger.js';
 import { resolveForecast, recalibrateWeights, computeCalibrationScorecard } from '../engine/learning.js';
 import { generateWeeklyReport } from '../engine/weeklyReport.js';
+import { findClosingQuote, marketDate, hasVerifiedOutcome } from '../engine/marketQuotes.js';
 import { ingestDiscordExport, pollDiscordBot, resolveDueDiscordForecasts } from '../engine/discordSync.js';
 import { nextRunAt, describeSchedule } from './calendar.js';
+
+function safeJobError(err) {
+  if (err?.code === 'JOB_TIMEOUT') return 'Délai du job dépassé ; exécution encore en cours, verrou conservé.';
+  const safeCodes = new Set(['VAULT_LOCKED', 'VAULT_UNAVAILABLE', 'VAULT_DUPLICATE_ID', 'VAULT_FILENAME_COLLISION', 'VAULT_HUMAN_BLOCK_INVALID', 'VAULT_PATH_ESCAPE', 'ERR_SQLITE_ERROR']);
+  const code = safeCodes.has(err?.code) ? ` (${err.code})` : '';
+  return `Échec du job${code} ; détails sensibles masqués.`;
+}
 
 export const JOB_SPECS = [
   { name: 'ingest_quotes', schedule: { everyMs: 60_000, days: [1, 2, 3, 4, 5], from: '09:00', to: '17:35' }, timeoutMs: 20_000, window: '09:00-17:35 CET ouvrés', retries: 3 },
@@ -55,7 +65,7 @@ export class JobScheduler {
       ingest_news: async () => {
         const res = await this.ingestion.fetchNews();
         const persisted = this.ingestion.persistNews(res.items);
-        return { rows: persisted, degraded: res.degraded, details: { fetched: res.items.length, sources_down: res.sourcesDown } };
+        return { rows: persisted, degraded: res.degraded, details: { fetched: res.items.length, sources_down: res.sourcesDown, sources_incomplete: res.sourcesIncomplete } };
       },
       ingest_dividends: async () => {
         const items = await this.ingestion.breakers.dividends_feed.execute(() => this.ingestion.adapters.dividends_feed());
@@ -79,8 +89,8 @@ export class JobScheduler {
             rows += details.export.accepted;
           } catch (err) {
             degraded = true;
-            details.export_error = err.message;
-            this.logger?.warn('Ingestion export Discord en échec', { job: 'discord_ingest', errorClass: 'transient', context: { error: err.message } });
+            details.export_error = 'Export Discord indisponible ou invalide.';
+            this.logger?.warn('Ingestion export Discord en échec', { job: 'discord_ingest', errorClass: 'transient', context: { error: details.export_error } });
           }
         }
         if (this.discord.botToken) {
@@ -90,15 +100,16 @@ export class JobScheduler {
             if (details.bot.errors.length > 0) degraded = true;
           } catch (err) {
             degraded = true;
-            details.bot_error = err.message;
-            this.logger?.warn('Synchronisation bot Discord en échec', { job: 'discord_ingest', errorClass: 'transient', context: { error: err.message } });
+            details.bot_error = 'Synchronisation Discord indisponible.';
+            this.logger?.warn('Synchronisation bot Discord en échec', { job: 'discord_ingest', errorClass: 'transient', context: { error: details.bot_error } });
           }
         }
         if (!this.discord.exportPath && !this.discord.botToken) {
           details.note = 'Aucune source Discord configurée (DISCORD_EXPORT_PATH / DISCORD_BOT_TOKEN).';
         }
-        details.resolution = resolveDueDiscordForecasts(this.db);
+        details.resolution = resolveDueDiscordForecasts(this.db, { timezone: this.timezone });
         rows += details.resolution.resolved;
+        if (details.resolution.skipped) degraded = true;
         return { rows, degraded, details };
       },
       forecast_run: async () => {
@@ -113,20 +124,30 @@ export class JobScheduler {
         return { rows, degraded };
       },
       resolve_forecasts: async () => {
-        const today = new Date().toISOString().slice(0, 10);
+        const now = new Date();
+        const today = marketDate(now, this.timezone);
         const due = this.db.prepare("SELECT * FROM forecasts WHERE status = 'open' AND target_date <= ?").all(today);
         let rows = 0;
+        const pending = [];
+        const vaultPending = [];
         for (const fc of due) {
-          const q = this.db.prepare('SELECT close FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 1').get(fc.ticker);
-          if (!q) continue;
-          await resolveForecast(this.db, this.vault, fc.id, q.close);
+          const q = findClosingQuote(this.db, fc.ticker, fc.target_date, { now, timezone: this.timezone });
+          if (!q || !hasVerifiedOutcome({ ...fc, resolved_at: now.toISOString(), outcome_price: q.close, outcome_quote_date: q.date,
+            outcome_quote_source: q.source, outcome_quote_verified_at: q.close_verified_at, outcome_quote_verification: q.close_verification },
+          { now, timezone: this.timezone })) {
+            pending.push({ id: fc.id, ticker: fc.ticker, target_date: fc.target_date });
+            continue;
+          }
+          const outcome = await resolveForecast(this.db, this.vault, fc.id, q.close, { resolvedAt: now.toISOString(), quoteDate: q.date, quoteSource: q.source,
+            quoteVerifiedAt: q.close_verified_at, quoteVerification: q.close_verification, timezone: this.timezone });
+          if (outcome.vault_queued) vaultPending.push(fc.id);
           rows += 1;
         }
-        return { rows, degraded: false };
+        return { rows, degraded: pending.length > 0 || vaultPending.length > 0, details: { due: due.length, pending, vault_pending: vaultPending } };
       },
       score_and_learn: async () => {
-        const recal = recalibrateWeights(this.db);
-        const card = await computeCalibrationScorecard(this.db, this.vault);
+        const recal = recalibrateWeights(this.db, { timezone: this.timezone });
+        const card = await computeCalibrationScorecard(this.db, this.vault, { timezone: this.timezone });
         return { rows: card.n_resolved, degraded: Boolean(card.brier_alert_3w), details: { recalibrated: recal.recalibrated } };
       },
       weekly_report: async () => {
@@ -135,7 +156,7 @@ export class JobScheduler {
         if (lastLearn && lastLearn.status === 'failed') {
           throw new Error('Publication bloquée : score_and_learn en échec.');
         }
-        const rep = await generateWeeklyReport(this.db, this.vault, { sourcesHealth: this.ingestion.getSourcesHealth() });
+        const rep = await generateWeeklyReport(this.db, this.vault, { sourcesHealth: this.ingestion.getSourcesHealth(), timezone: this.timezone });
         if (!rep.validation.valid) {
           throw new Error(`Rapport rejeté par le validateur : ${rep.validation.errors.join(' | ')}`);
         }
@@ -143,12 +164,15 @@ export class JobScheduler {
       },
       vault_sync: async () => {
         const res = await this.vault.syncAllFromDb(this.db);
-        return { rows: res.written, degraded: false };
+        const pending = this.vault.getStatus().pending_writes;
+        return { rows: res.written, degraded: pending > 0, details: { pending_writes: pending } };
       },
       vault_backup: async () => {
+        if (!this.vault.backupDir) throw new Error('VAULT_BACKUP_DIR requis pour sauvegarder SQLite.');
+        const database = await backupDatabase(this.db, path.join(this.vault.backupDir, 'sqlite'));
         const gitRes = await this.vault.gitBackup();
         const snap = await this.vault.createSnapshot();
-        return { rows: gitRes.files + (snap.created ? 1 : 0), degraded: false };
+        return { rows: gitRes.files + (snap.created ? 1 : 0) + 1, degraded: !snap.created, details: { database, vault: snap, git: gitRes } };
       },
       integrity_check: async () => {
         const report = await this.vault.integrityCheck();
@@ -221,11 +245,16 @@ export class JobScheduler {
     return { recovered_count: interrupted.length, replayed_vault_writes: replay.replayed, rerun_results: results };
   }
 
-  /** Annule (logiquement) un handler dépassant `timeoutMs` : la tentative est comptée en échec et le verrou libéré. */
+  /** Un délai ne peut pas annuler une Promise : conserver le travail réel pour protéger le verrou. */
   async #withTimeout(promise, ms, jobName) {
     let timer = null;
     const timeout = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`Timeout job ${jobName} après ${ms} ms`)), ms);
+      timer = setTimeout(() => {
+        const err = new Error(`Timeout job ${jobName} après ${ms} ms`);
+        err.code = 'JOB_TIMEOUT';
+        err.inFlight = promise;
+        reject(err);
+      }, ms);
     });
     try {
       return await Promise.race([promise, timeout]);
@@ -262,8 +291,11 @@ export class JobScheduler {
     `).run(runId, jobName, startedAt, cid);
 
     let lastErr = null;
+    let inFlightAfterTimeout = null;
+    let lastAttempt = 0;
     try {
       for (let attempt = 1; attempt <= spec.retries; attempt++) {
+        lastAttempt = attempt;
         try {
           const res = await this.#withTimeout(Promise.resolve().then(() => handler()), spec.timeoutMs, jobName);
           const status = res?.degraded ? 'degraded' : 'ok';
@@ -274,13 +306,18 @@ export class JobScheduler {
           `).run(endedAt, status, attempt, res?.rows ?? 0, JSON.stringify(details ?? {}), runId);
           return { id: runId, job: jobName, status, attempt, rows: res?.rows ?? 0, details, correlation_id: cid };
         } catch (err) {
-          lastErr = err;
+          lastErr = safeJobError(err);
           this.logger?.warn(`Échec job ${jobName} (tentative ${attempt}/${spec.retries})`, {
             job: jobName,
             correlationId: cid,
-            errorClass: attempt < spec.retries ? 'transient' : 'permanent',
-            context: { error: err.message },
+            errorClass: attempt < spec.retries && err.code !== 'JOB_TIMEOUT' ? 'transient' : 'permanent',
+            context: { error: lastErr },
           });
+          // Le handler n'est pas annulé par Promise.race : pas de nouvelle tentative concurrente.
+          if (err.code === 'JOB_TIMEOUT') {
+            inFlightAfterTimeout = err.inFlight;
+            break;
+          }
           if (attempt < spec.retries) {
             const delay = this.backoffMs[attempt - 1] ?? 100;
             await new Promise((r) => setTimeout(r, delay));
@@ -291,10 +328,29 @@ export class JobScheduler {
       const endedAt = new Date().toISOString();
       this.db.prepare(`
         UPDATE job_runs SET ended_at = ?, status = 'failed', attempt = ?, error = ? WHERE id = ?
-      `).run(endedAt, spec.retries, lastErr?.message || 'Erreur inconnue', runId);
-      return { id: runId, job: jobName, status: 'failed', error: lastErr?.message, correlation_id: cid };
+      `).run(endedAt, lastAttempt, lastErr || 'Erreur inconnue', runId);
+      return { id: runId, job: jobName, status: 'failed', error: lastErr, correlation_id: cid };
     } finally {
-      this.releaseLock(jobName);
+      if (inFlightAfterTimeout) {
+        // Renouveler le bail tant que le handler continue réellement, même si le client
+        // a déjà reçu un échec. Après crash, le bail expire ; au redémarrage, un seul
+        // scheduler est autorisé à effectuer la reprise.
+        const renew = () => {
+          try {
+            this.db.prepare('UPDATE job_locks SET expires_at = ? WHERE job = ? AND owner = ?')
+              .run(new Date(Date.now() + spec.timeoutMs + 30_000).toISOString(), jobName, this.ownerId);
+          } catch { clearInterval(heartbeat); }
+        };
+        const heartbeat = setInterval(renew, Math.max(1000, Math.min(5000, spec.timeoutMs)));
+        heartbeat.unref?.();
+        const release = () => {
+          clearInterval(heartbeat);
+          try { this.releaseLock(jobName); } catch { /* base fermée pendant l'arrêt */ }
+        };
+        inFlightAfterTimeout.then(release, release);
+      } else {
+        this.releaseLock(jobName);
+      }
       this.#pruneJobRuns(jobName);
     }
   }

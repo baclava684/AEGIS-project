@@ -102,12 +102,14 @@
         + ` · File attente : ${h.vault.pending_writes}`;
 
       const banner = document.getElementById('degraded-banner');
-      if (h.status !== 'ok') {
+      if (h.status !== 'ok' || h.demo_data || h.unverified_legacy_data) {
         banner.hidden = false;
         document.getElementById('degraded-banner-text').textContent =
-          `Données partielles — mode ${h.status.toUpperCase()}`
-          + ` · Sources indisponibles : ${((h.sources?.sourcesDown || []).join(', ') || 'aucune')}`
-          + ` · Dernière synchro vault fiable : ${h.vault.synced_at || 'inconnue'}`;
+          (h.demo_data ? 'Données de démonstration présentes : chiffres fictifs, ne pas utiliser pour une décision réelle. ' : '')
+          + (h.unverified_legacy_data ? 'Provenance historique incertaine : revue humaine requise. ' : '')
+          + (h.status !== 'ok' ? `Données partielles — mode ${h.status.toUpperCase()}`
+            + ` · Sources indisponibles : ${((h.sources?.sourcesDown || []).join(', ') || 'aucune')}`
+            + ` · Dernière synchro vault : ${h.vault.synced_at || 'inconnue'}` : '');
       } else {
         banner.hidden = true;
       }
@@ -264,7 +266,7 @@
         </section>
 
         <div class="c-grid-4">
-          <article class="c-card"><div class="c-card__label">Prévisions résolues</div><div class="c-card__value">${sc.n_resolved}</div><div class="t-micro">Ouvertes : ${sc.n_open}</div></article>
+          <article class="c-card"><div class="c-card__label">Prévisions résolues</div><div class="c-card__value">${sc.n_resolved}</div><div class="t-micro">Ouvertes : ${sc.n_open} · Attestées : ${sc.n_verified} · Exclues : ${sc.n_unverified}</div></article>
           <article class="c-card"><div class="c-card__label">Direction correcte</div><div class="c-card__value t-up">${sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : missing}</div><div class="t-micro">Couverture P10–P90 : ${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : 'N/A'}</div></article>
           <article class="c-card"><div class="c-card__label">Brier score moyen</div><div class="c-card__value t-accent">${sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : missing}</div><div class="t-micro">Cible contractuelle &lt; 0,22</div></article>
           <article class="c-card"><div class="c-card__label">Sociétés &amp; Vault</div><div class="c-card__value">${overview.companies.length}</div><div class="t-micro">Intégrité vault : ${esc(health?.vault?.integrity || 'ok')}</div></article>
@@ -279,7 +281,7 @@
                   <td class="t-mono"><a href="/analyses/${encodeURIComponent(c.ticker)}" data-link style="color:var(--accent);text-decoration:none;font-weight:600;">${esc(c.ticker)}</a></td>
                   <td>${esc(c.name)}</td>
                   <td style="color:var(--text-low);">${esc(c.sector)}</td>
-                  <td class="is-num">${c.latest_close !== null ? `${fmt(c.latest_close)} ${esc(c.currency)}` : missing}</td>
+                  <td class="is-num">${c.latest_close !== null ? `${fmt(c.latest_close)} ${esc(c.currency)}<br><span class="t-micro">${esc(c.latest_date || 'Date inconnue')} · ${esc(c.latest_source || 'Source inconnue')} · ${c.latest_close_verified ? 'clôture attestée' : 'clôture non attestée'}</span>` : missing}</td>
                   <td class="is-num t-accent">${c.latest_p50 !== null ? `${fmt(c.latest_p50)} ${esc(c.currency)}` : missing}</td>
                   <td>${c.latest_action ? `<span class="c-chip c-chip--estimation">${esc(c.latest_action)}</span>` : missing}${c.latest_review_flagged ? ' <span class="c-chip c-chip--warn">À revoir</span>' : ''}</td>
                 </tr>`).join('')}
@@ -303,7 +305,7 @@
     const overview = await api('/api/v1/overview');
     root.innerHTML = `
       <div style="display:grid;gap:20px;">
-        ${pageHeader('Univers suivi · 8 valeurs', 'Analyses par société', '<a href="/methode" data-link class="c-btn c-btn--ghost c-btn--sm">Lire la méthode</a>')}
+        ${pageHeader(`Univers suivi · ${overview.companies.length} valeurs`, 'Analyses par société', '<a href="/methode" data-link class="c-btn c-btn--ghost c-btn--sm">Lire la méthode</a>')}
         <p>Chaque fiche déclenche le pipeline en 5 étages : lecture obligatoire du vault, 7 couches pondérées, prévision P10–P90, recommandation datée et persistance en base puis dans Obsidian.</p>
         <div class="c-table-wrap">
           <table class="c-table">
@@ -314,7 +316,7 @@
                 <td>${esc(c.name)}<br><span class="t-micro">${esc(c.isin || 'ISIN manquant')}</span></td>
                 <td style="color:var(--text-low);">${esc(c.sector)}</td>
                 <td class="t-mono">${esc(c.country || '—')}</td>
-                <td class="is-num">${c.latest_close !== null ? `${fmt(c.latest_close)} ${esc(c.currency)}` : missing}</td>
+                <td class="is-num">${c.latest_close !== null ? `${fmt(c.latest_close)} ${esc(c.currency)}<br><span class="t-micro">${esc(c.latest_date || 'Date inconnue')} · ${esc(c.latest_source || 'Source inconnue')} · ${c.latest_close_verified ? 'clôture attestée' : 'clôture non attestée'}</span>` : missing}</td>
                 <td class="is-num t-accent">${c.latest_p50 !== null ? `${fmt(c.latest_p50)} ${esc(c.currency)}` : missing}</td>
                 <td>${c.latest_action ? `<span class="c-chip c-chip--estimation">${esc(c.latest_action)}</span>` : missing}</td>
                 <td>${c.latest_review_flagged ? '<span class="c-chip c-chip--warn">À revoir</span>' : '<span class="t-micro">—</span>'}</td>
@@ -345,7 +347,7 @@
             <h1>${esc(c.ticker)} — ${esc(c.name)}</h1>
           </div>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-            <span class="t-num" style="font-size:1.5rem;font-weight:600;">${data.quotes[0] ? `${fmt(data.quotes[0].close)} ${esc(c.currency)}` : missing}</span>
+            <span><span class="t-num" style="font-size:1.5rem;font-weight:600;">${data.quotes[0] ? `${fmt(data.quotes[0].close)} ${esc(c.currency)}` : missing}</span>${data.quotes[0] ? `<br><span class="t-micro">${esc(data.quotes[0].date)} · ${esc(data.quotes[0].source)} · ${data.quotes[0].close_verified ? 'clôture attestée' : 'clôture non attestée'}</span>` : ''}</span>
             ${rec ? `<span class="c-chip c-chip--estimation">${esc(rec.action)} · ${fmt(rec.conviction)}</span>` : ''}
             <button type="button" class="c-btn c-btn--primary c-btn--sm" id="run-analysis-btn">Relancer l’analyse (Vault + 7 couches)</button>
           </div>
@@ -356,7 +358,7 @@
             <div class="c-card__label">Historique + MM20 + Bande P10–P90 <span class="t-accent">${fc ? `Horizon ${esc(fc.horizon)}` : ''}</span></div>
             ${renderSvgChart(data.quotes, fc)}
             <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding-top:10px;border-top:1px solid var(--line-subtle);">
-              <div><div class="t-micro">Dividende annoncé</div><div class="t-num">${div ? `${fmt(div.amount)} ${esc(div.currency)}` : missing}</div></div>
+              <div><div class="t-micro">Dividende (${esc(div?.status || 'statut inconnu')})</div><div class="t-num">${div ? `${fmt(div.amount)} ${esc(div.currency)}` : missing}</div></div>
               <div><div class="t-micro">Date d’annonce</div><div class="t-num">${esc(div?.announce_date || 'N/A')}</div></div>
               <div><div class="t-micro">Détachement (ex)</div><div class="t-num t-accent">${esc(div?.ex_date || 'N/A')}</div></div>
               <div><div class="t-micro">Versement</div><div class="t-num t-up">${esc(div?.pay_date || 'N/A')}</div></div>
@@ -452,7 +454,7 @@
       <div style="display:grid;gap:20px;">
         <h1>Prévisions &amp; Calibration</h1>
         <div class="c-grid-4">
-          <div class="c-card"><div class="c-card__label">Résolues</div><div class="c-card__value">${sc.n_resolved}</div></div>
+          <div class="c-card"><div class="c-card__label">Résolues</div><div class="c-card__value">${sc.n_resolved}</div><div class="t-micro">Attestées : ${sc.n_verified} · Exclues : ${sc.n_unverified}</div></div>
           <div class="c-card"><div class="c-card__label">Hit rate</div><div class="c-card__value t-up">${sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : missing}</div></div>
           <div class="c-card"><div class="c-card__label">Brier moyen</div><div class="c-card__value t-accent">${sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : missing}</div></div>
           <div class="c-card"><div class="c-card__label">Couverture P10–P90</div><div class="c-card__value">${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : missing}</div></div>
@@ -467,9 +469,9 @@
                 <td class="t-mono">${esc(f.horizon)}</td>
                 <td class="is-num">${fmt(f.reference_price)}</td>
                 <td class="is-num t-accent">${fmt(f.p50)}</td>
-                <td class="is-num">${f.outcome_price !== null ? fmt(f.outcome_price) : missing}</td>
+                <td class="is-num">${f.outcome_price !== null ? `${fmt(f.outcome_price)}<br><span class="t-micro">${f.outcome_verified ? 'attesté' : 'non vérifié ou démo'}</span>` : missing}</td>
                 <td class="is-num">${f.error_pct !== null ? `${fmt(f.error_pct, 1)} %` : '—'}</td>
-                <td class="is-num">${f.brier !== null ? fmt(f.brier, 3) : '—'}</td>
+                <td class="is-num">${f.outcome_verified && f.brier !== null ? fmt(f.brier, 3) : '—'}</td>
                 <td><span class="c-chip ${f.status === 'open' ? 'c-chip--estimation' : 'c-chip--fait'}">${esc(f.status)}</span>${reviewChip(f)}</td>
               </tr>`).join('')}
             </tbody>
@@ -502,12 +504,13 @@
     root.innerHTML = `
       <div style="display:grid;gap:22px;">
         ${pageHeader('Utilisateur &amp; propositions automatiques', 'Stratégies d’investissement')}
+        <p class="t-micro">Les reconstitutions utilisent les cours disponibles et l’allocation actuelle : elles sont rétrospectives, hors dividendes et frais, et ne constituent pas une validation prédictive. Les anciennes simulations sont signalées.</p>
         <div class="c-table-wrap">
           <table class="c-table">
             <thead><tr><th>Stratégie</th><th>Auteur</th><th>Statut</th><th class="is-num">CAGR</th><th class="is-num">Volatilité</th><th class="is-num">Sharpe</th><th class="is-num">Max DD</th><th class="is-num">Div.</th></tr></thead>
             <tbody>
               ${data.strategies.map((s) => `<tr>
-                <td><strong>${esc(s.name)}</strong><br><span class="t-micro">${esc(String(s.thesis || '').slice(0, 90))}</span></td>
+                <td><strong>${esc(s.name)}</strong><br><span class="t-micro">${esc(s.methodology?.label || 'Donnée manquante')} · ${esc(s.period || 'Période inconnue')}${s.methodology?.demo_data ? ' · Données de démonstration' : ''}${s.methodology?.selection_unverified_data ? ' · Provenance à vérifier' : ''}${s.methodology?.selection_missing_volatility?.length ? ' · Risque de sélection non vérifié' : ''}</span><br><span class="t-micro">${esc(String(s.thesis || '').slice(0, 90))}</span></td>
                 <td><span class="c-chip ${s.author === 'engine' ? 'c-chip--estimation' : 'c-chip--fait'}">${esc(s.author)}</span></td>
                 <td class="t-mono">${esc(s.status)}</td>
                 <td class="is-num t-up">${s.cagr !== null ? `${fmt(s.cagr, 1)} %` : missing}</td>

@@ -64,7 +64,7 @@ export const MCP_TOOL_DEFINITIONS = [
         max_drawdown_pct: { type: 'number' },
         sectors: { type: 'array', items: { type: 'string' } },
         exclusions: { type: 'array', items: { type: 'string' } },
-        horizon: { type: 'string', enum: ['6M', '1A', '3A', '5A'] },
+        horizon: { type: 'string', enum: ['1A', '3A', '5A'] },
         yield_ratio: { type: 'number' },
         reinvest_dividends: { type: 'boolean' },
       },
@@ -73,7 +73,7 @@ export const MCP_TOOL_DEFINITIONS = [
   {
     name: 'resolve_forecast',
     requiredScope: 'write:analyses',
-    description: 'Résout une prévision à échéance contre le cours réel observé, calcule error_pct et Brier, et crée une leçon si nécessaire.',
+    description: 'Enregistre un prix manuel non attesté ; il est exclu de la calibration et ne crée pas de leçon automatique.',
     inputSchema: {
       type: 'object',
       required: ['forecast_id', 'outcome_price'],
@@ -124,10 +124,10 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
         : ctx.db.prepare("SELECT * FROM forecasts WHERE status = 'open' ORDER BY issued_at DESC").all();
       break;
     case 'propose_strategy':
-      result = await proposeStrategy(ctx.db, ctx.vault, args);
+      result = await proposeStrategy(ctx.db, ctx.vault, args, { timezone: ctx.config.timezone });
       break;
     case 'resolve_forecast':
-      result = await resolveForecast(ctx.db, ctx.vault, args.forecast_id, Number(args.outcome_price));
+      result = await resolveForecast(ctx.db, ctx.vault, args.forecast_id, Number(args.outcome_price), { timezone: ctx.config.timezone });
       break;
     default: {
       // Inatteignable tant que le switch couvre MCP_TOOL_DEFINITIONS ; garde-fou explicite pour toute

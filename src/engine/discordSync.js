@@ -11,7 +11,8 @@
  * `ingestDiscordMessage()` (règle stricte §9.5).
  */
 import fs from 'node:fs';
-import { ingestDiscordMessage, resolveDiscordForecast } from './discord.js';
+import { ingestDiscordMessage, resolveDiscordForecast, hasExplicitReferencePrice } from './discord.js';
+import { findClosingQuote, marketDate, hasVerifiedOutcome } from './marketQuotes.js';
 
 function knownTickers(db) {
   return db.prepare('SELECT ticker FROM companies').all().map((r) => r.ticker);
@@ -86,7 +87,7 @@ export function ingestDiscordExport(db, { exportPath }) {
     const result = ingestDiscordMessage(db, {
       raw_text: msg.content,
       author: msg.author,
-      posted_at: msg.timestamp || new Date().toISOString(),
+      posted_at: msg.timestamp,
       source_slug: source.slug,
       source_message_id: msg.id,
       server: source.server,
@@ -138,11 +139,14 @@ export async function pollDiscordBot(db, { token, apiBase = 'https://discord.com
           'User-Agent': 'MeridienBot (https://meridien.local, 1.0)',
           Accept: 'application/json',
         },
+        redirect: 'error',
+        signal: AbortSignal.timeout(10_000),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       messages = await res.json();
     } catch (err) {
-      summary.errors.push({ source: source.slug, error: err.message });
+      const safe = /^HTTP \d{3}$/.test(err?.message || '') ? err.message : 'Connexion ou réponse Discord indisponible.';
+      summary.errors.push({ source: source.slug, error: safe });
       continue;
     }
     if (!Array.isArray(messages)) continue;
@@ -158,7 +162,7 @@ export async function pollDiscordBot(db, { token, apiBase = 'https://discord.com
       const result = ingestDiscordMessage(db, {
         raw_text: m.content || '',
         author: m.author?.username || m.author?.global_name || '',
-        posted_at: m.timestamp || new Date().toISOString(),
+        posted_at: m.timestamp,
         source_slug: source.slug,
         source_message_id: String(m.id),
         server: source.server,
@@ -175,20 +179,22 @@ export async function pollDiscordBot(db, { token, apiBase = 'https://discord.com
   return summary;
 }
 
-/** Résout à échéance les signaux Discord ouverts dont la date limite est dépassée. */
-export function resolveDueDiscordForecasts(db, { today = new Date().toISOString().slice(0, 10) } = {}) {
+/** Résout à échéance uniquement sur la clôture de la séance attendue. */
+export function resolveDueDiscordForecasts(db, { now = new Date(), timezone = 'Europe/Paris', today = marketDate(now, timezone) } = {}) {
   const due = db.prepare("SELECT * FROM discord_forecasts WHERE status = 'open' AND deadline IS NOT NULL AND deadline <= ?").all(today);
   let resolved = 0;
   let skipped = 0;
   for (const row of due) {
-    const quote = row.ticker
-      ? db.prepare('SELECT close FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 1').get(row.ticker)
-      : null;
-    if (!quote || !(quote.close > 0)) {
-      skipped += 1; // aucun cours de clôture exploitable : le signal reste ouvert
+    const quote = findClosingQuote(db, row.ticker, row.deadline, { now, timezone, today });
+    if (row.needs_human_review !== 0 || !['bull', 'bear'].includes(row.direction) || !hasExplicitReferencePrice(row) ||
+        !quote || !hasVerifiedOutcome({ ...row, updated: now.toISOString(), resolved_price: quote.close, outcome_quote_date: quote.date,
+      outcome_quote_source: quote.source, outcome_quote_verified_at: quote.close_verified_at, outcome_quote_verification: quote.close_verification },
+    { now, timezone })) {
+      skipped += 1; // clôture ou provenance valide absente : ne pas inventer de résultat
       continue;
     }
-    resolveDiscordForecast(db, row.id, quote.close);
+    resolveDiscordForecast(db, row.id, quote.close, { resolvedAt: now.toISOString(), quoteDate: quote.date, quoteSource: quote.source,
+      quoteVerifiedAt: quote.close_verified_at, quoteVerification: quote.close_verification, timezone });
     resolved += 1;
   }
   return { due: due.length, resolved, skipped };

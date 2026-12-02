@@ -1,0 +1,14 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { config } from '../src/config.js';
+import { openDatabase, closeDatabase } from '../src/db/database.js';
+import { backupDatabase } from '../src/db/backup.js';
+
+if (!fs.existsSync(config.dbPath)) throw new Error('Base SQLite introuvable ; aucune base vide ne sera créée.');
+const db = openDatabase(config.dbPath);
+try {
+  const result = await backupDatabase(db, path.join(config.vaultBackupDir, 'sqlite'));
+  console.log(JSON.stringify(result, null, 2));
+} finally {
+  closeDatabase(db);
+}

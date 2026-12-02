@@ -30,6 +30,15 @@ export function hashApiKey(rawKey) {
   return crypto.createHash('sha256').update(String(rawKey)).digest('hex');
 }
 
+/** Initialisation des seuls paramètres du modèle, sans aucune donnée de démonstration. */
+export function initializeLayerWeights(db) {
+  const now = new Date().toISOString();
+  const insert = db.prepare(`INSERT OR IGNORE INTO layer_weights
+    (id, layer, regime, weight, default_weight, decay_days, n_observations, updated_at, justification, source, schema_version, created, updated)
+    VALUES (?, ?, 'neutre', ?, ?, ?, 0, ?, 'Pondération initiale non calibrée', 'engine:default', 1, ?, ?)`);
+  for (const layer of DEFAULT_LAYERS) insert.run(`lw_${layer.layer}_neutre`, layer.layer, layer.weight, layer.weight, layer.decay_days, now, now, now);
+}
+
 export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_prod' } = {}) {
   const now = '2026-12-01T07:00:00+01:00';
   const source = 'seed:meridien-demo-2026';
@@ -98,7 +107,7 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
       ['ASML.AS', '2026-Q3', '2026-10-16', 7.5e9, 7.2e9, 5.28, 4.91, 'Commandes nettes 3,8 Md€, prudence 2027 hors IA', 4.9e9, -1.2e9, 34.6, 32.7, 'Communiqué ASML T3 2026'],
     ];
     for (const e of earningsData) {
-      insEarn.run(`earn_${e[0]}_${e[1]}`, ...e, now, now);
+      insEarn.run(`earn_${e[0]}_${e[1]}`, ...e.slice(0, -1), `${source} / exemple : ${e.at(-1)}`, now, now);
     }
 
     // 4. Dividends (with ALL 3 dates: announce_date, ex_date, pay_date + 5-year history)
@@ -122,7 +131,7 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
       ['ASML.AS', 2026, 'Acompte T4', 1.60, 0.89, '2027-01-29', '2027-02-11', '2027-02-19', 'estimated', 'Politique ASML'],
     ];
     for (const d of divSchedule) {
-      insDiv.run(`div_${d[0]}_${d[1]}_${d[2].toLowerCase().replace(/\s+/g, '_')}`, ...d, now, now);
+      insDiv.run(`div_${d[0]}_${d[1]}_${d[2].toLowerCase().replace(/\s+/g, '_')}`, ...d.slice(0, -1), `${source} / exemple : ${d.at(-1)}`, now, now);
     }
 
     // 5. Macro signals (with impact_duration_days & severity)
@@ -139,7 +148,7 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
       ['macro_tarifs_us', 'Politique commerciale US/UE', 'Risque droits de douane ciblés', 10.0, '%', '2026-Q4', -0.40, 180, 0.70, ['Luxe', 'Semi-conducteurs', 'Consommation'], 'Calendrier USTR (2026-11-20)'],
     ];
     for (const m of macros) {
-      insMacro.run(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], JSON.stringify(m[9]), m[10], now, now);
+      insMacro.run(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], JSON.stringify(m[9]), `${source} / exemple : ${m[10]}`, now, now);
     }
 
     // 6. News
@@ -156,7 +165,7 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
       ['news_2026_11_22_asml_export', '2026-11-22', 'Précisions réglementaires néerlandaises sur les licences de maintenance DUV', 'Ministère commerce NL', 'https://meridien.local/sources/asml-reg', 'Encadrement prolongé des licences de services Chine, impact chiffré à −3 % sur les services 2027.', -0.50, ['ASML.AS'], ['Semi-conducteurs'], 'fort', 1],
     ];
     for (const n of newsItems) {
-      insNews.run(n[0], n[1], n[2], n[3], n[4], n[5], n[6], JSON.stringify(n[7]), JSON.stringify(n[8]), n[9], n[10], now, now);
+      insNews.run(n[0], n[1], n[2], `${source} / exemple : ${n[3]}`, n[4], n[5], n[6], JSON.stringify(n[7]), JSON.stringify(n[8]), n[9], n[10], now, now);
     }
 
     // 7. Discord sources, contributors (with n < 20 AND n >= 20), and forecasts
@@ -176,18 +185,18 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
     `);
     const alpha = 20;
     const seedContribs = [
-      ['v_delacroix', 'Bourse Europe Alpha', 41, 38, 27, 0.172, 0.04],
-      ['m_kessler', 'Value & Dividendes FR', 31, 29, 19, 0.198, 0.08],
-      ['s_renard', 'Macro Desk Privé', 26, 24, 13, 0.236, -0.06],
-      ['l_moreau', 'Bourse Europe Alpha', 14, 12, 10, 0.165, 0.19],
-      ['k_benali', 'Macro Desk Privé', 7, 5, 4, null, null],
+      ['v_delacroix', 'Bourse Europe Alpha', 41, 38, 27, 0.04],
+      ['m_kessler', 'Value & Dividendes FR', 31, 29, 19, 0.08],
+      ['s_renard', 'Macro Desk Privé', 26, 24, 13, -0.06],
+      ['l_moreau', 'Bourse Europe Alpha', 14, 12, 10, 0.19],
+      ['k_benali', 'Macro Desk Privé', 7, 5, 4, null],
     ];
-    for (const [handle, server, nf, nr, nc, brier, bias] of seedContribs) {
+    for (const [handle, server, nf, nr, nc, bias] of seedContribs) {
       const hitRate = nr > 0 ? Number((nc / nr).toFixed(4)) : null;
       const shrunk = Number(((nc + alpha * 0.5) / (nr + alpha)).toFixed(4));
       const tier = nr < 20 ? 'insufficient_sample' : shrunk >= 0.58 ? 'reliable' : shrunk >= 0.50 ? 'neutral' : 'weak';
       const weight = nr < 20 ? 0 : Number(Math.min(0.4, Math.max(0, shrunk - 0.5) * Math.sqrt(nr / (nr + alpha))).toFixed(4));
-      insContrib.run(`contrib_${handle}`, handle, server, nf, nr, nc, hitRate, brier, bias, shrunk, tier, weight, source, now, now);
+      insContrib.run(`contrib_${handle}`, handle, server, nf, nr, nc, hitRate, null, bias, shrunk, tier, weight, source, now, now);
     }
 
     const insDFc = db.prepare(`
@@ -197,9 +206,9 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
     `);
     insDFc.run('dfc_2026_11_25_air', 'bourse-europe-alpha', 'Long $AIR.PA à 170€, cible 185€ d’ici fin février 2027 sur accélération cadences A320.', 'v_delacroix', '2026-11-25T14:20:00+01:00', 'AIR.PA', 'bull', 170.0, 185.0, '2027-02-28', 0.91, 0, 'open', null, null, null, source, now, now);
     insDFc.run('dfc_2026_11_26_tte', 'value-dividendes-fr', '$TTE.PA achat zone 61€, objectif 68€ horizon 3 mois avec dividende 5,2 %.', 'm_kessler', '2026-11-26T09:45:00+01:00', 'TTE.PA', 'bull', 61.0, 68.0, '2027-02-26', 0.88, 0, 'open', null, null, null, source, now, now);
-    insDFc.run('dfc_2026_08_10_mc', 'macro-desk-prive', 'Prudence sur $MC.PA à 685€, risque retour 640€ avant novembre sur ralentissement Chine.', 's_renard', '2026-08-10T11:00:00+01:00', 'MC.PA', 'bear', 685.0, 640.0, '2026-11-10', 0.86, 0, 'réalisée', 641.2, 'Direction et cible atteintes', 0.11, source, now, now);
+    insDFc.run('dfc_2026_08_10_mc', 'macro-desk-prive', 'Prudence sur $MC.PA à 685€, risque retour 640€ avant novembre sur ralentissement Chine.', 's_renard', '2026-08-10T11:00:00+01:00', 'MC.PA', 'bear', 685.0, 640.0, '2026-11-10', 0.86, 0, 'réalisée', 641.2, 'Direction et cible atteintes', null, source, now, now);
 
-    // 8. Historical resolved forecasts (36 resolved → enables real calibration & Brier stats)
+    // 8. Exemples historiques fictifs : jamais retenus pour une calibration réelle.
     const insFc = db.prepare(`
       INSERT OR IGNORE INTO forecasts
       (id, ticker, issued_at, horizon, target_date, reference_price, p10, p50, p90, expected_return_pct, confidence, scenarios_json, drivers_json, invalidation_json, epistemic_json, sources_json, regime, degraded, missing_layers_json, status, review_flagged, resolved_at, outcome_price, error_pct, direction_correct, in_band, brier, correlation_id, source, schema_version, created, updated)
