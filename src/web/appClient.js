@@ -248,10 +248,13 @@
         <section class="c-hero3d" aria-label="Méridien — globe de données">
           <div class="c-hero3d__scene" aria-hidden="true">
             <div class="c-hero3d__globe">
-              <span class="c-hero3d__ring"></span>
-              <span class="c-hero3d__ring"></span>
-              <span class="c-hero3d__ring"></span>
-              <span class="c-hero3d__ring"></span>
+              <span class="c-hero3d__ring c-hero3d__ring--y-0"></span>
+              <span class="c-hero3d__ring c-hero3d__ring--y-45"></span>
+              <span class="c-hero3d__ring c-hero3d__ring--y-90"></span>
+              <span class="c-hero3d__ring c-hero3d__ring--y-135"></span>
+              <span class="c-hero3d__ring c-hero3d__ring--x"></span>
+              <span class="c-hero3d__meridian c-hero3d__meridian--a"></span>
+              <span class="c-hero3d__meridian c-hero3d__meridian--b"></span>
               <span class="c-hero3d__core"></span>
               <span class="c-hero3d__orbit"><i></i></span>
             </div>
@@ -297,6 +300,14 @@
           </div>
         </div>
       </div>`;
+
+    // L'écran de démarrage s'efface dès que le tableau de bord est rendu
+    // (pas de délai artificiel : il disparaît dès que le contenu est prêt).
+    const splash = document.getElementById('app-splash');
+    if (splash) {
+      splash.classList.add('is-hidden');
+      splash.addEventListener('transitionend', () => splash.remove(), { once: true });
+    }
   }
 
   async function renderAnalyses() {
@@ -1285,16 +1296,31 @@
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!prefersReducedMotion && typeof document.addEventListener === 'function') {
     document.addEventListener('pointermove', (e) => {
+      // Inclinaison douce des cartes au survol
       const card = e.target && e.target.closest ? e.target.closest('.c-card') : null;
-      if (!card || card.classList.contains('c-login__card')) return;
-      const r = card.getBoundingClientRect();
-      if (!r.width || !r.height) return;
-      const dx = (e.clientX - r.left) / r.width - 0.5;
-      const dy = (e.clientY - r.top) / r.height - 0.5;
-      card.style.transform = `perspective(900px) rotateY(${(dx * 4).toFixed(2)}deg) rotateX(${(-dy * 4).toFixed(2)}deg) translateY(-3px)`;
+      if (card && !card.classList.contains('c-login__card')) {
+        const r = card.getBoundingClientRect();
+        if (r.width && r.height) {
+          const dx = (e.clientX - r.left) / r.width - 0.5;
+          const dy = (e.clientY - r.top) / r.height - 0.5;
+          card.style.transform = `perspective(900px) rotateY(${(dx * 4).toFixed(2)}deg) rotateX(${(-dy * 4).toFixed(2)}deg) translateY(-3px)`;
+        }
+      }
+      // Inclinaison réactive de la scène 3D du globe selon le pointeur (profondeur)
+      const scene = document.querySelector('.c-hero3d__scene');
+      if (scene) {
+        const r = scene.getBoundingClientRect();
+        if (r.width && r.height) {
+          const dx = (e.clientX - r.left) / r.width - 0.5;
+          const dy = (e.clientY - r.top) / r.height - 0.5;
+          scene.style.transform = `perspective(900px) rotateX(${(-dy * 6).toFixed(2)}deg) rotateY(${(dx * 6).toFixed(2)}deg)`;
+        }
+      }
     });
     document.addEventListener('pointerleave', () => {
       document.querySelectorAll('.c-card').forEach((card) => { card.style.transform = ''; });
+      const scene = document.querySelector('.c-hero3d__scene');
+      if (scene) scene.style.transform = '';
     }, true);
   }
 
