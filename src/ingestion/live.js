@@ -1,0 +1,352 @@
+/**
+ * Connecteurs « live » (ADR-005) — activés uniquement si `ENABLE_LIVE_FETCH=true`.
+ *
+ * Règles de conformité :
+ * - aucune source payante, authentifiée ou protégée par captcha n'est contournée ;
+ * - les flux sous licence ou nécessitant un accès légitime sont déclarés dans `.env.example`
+ *   (URL + jeton) et restent désactivés tant que l'utilisateur ne les renseigne pas ;
+ * - chaque donnée ramenée porte sa provenance explicite (`source`).
+ *
+ * Les parseurs sont purs et testés sur fixtures : aucune dépendance réseau dans les tests.
+ */
+import crypto from 'node:crypto';
+
+const USER_AGENT = 'Meridien/1.0 (+https://meridien.local)';
+
+const STOOQ_SUFFIX = {
+  PA: 'fr', AS: 'nl', DE: 'de', MI: 'it', L: 'uk', BR: 'be', LS: 'pt', MC: 'es',
+  HE: 'fi', ST: 'se', OL: 'no', CO: 'dk', SW: 'ch', VI: 'at',
+};
+
+const POSITIVE_WORDS = [
+  'hausse', 'croissance', 'record', 'commande', 'contrat', 'dividende', 'relevement', 'relèvement',
+  'depasse', 'dépasse', 'gain', 'succes', 'succès', 'acceleration', 'accélération', 'investit',
+  'expansion', 'partenariat', 'benefice', 'bénéfice', 'amelioration', 'amélioration', 'rebond',
+];
+const NEGATIVE_WORDS = [
+  'baisse', 'chute', 'recul', 'ralentissement', 'sanction', 'amende', 'perte', 'retard', 'rappel',
+  'crise', 'conflit', 'greve', 'grève', 'fermeture', 'suppression', 'enquete', 'enquête', 'inflation',
+  'dette', 'deficit', 'déficit', 'effondrement', 'alerte',
+];
+const STRONG_IMPACT_WORDS = [
+  'resultats', 'résultats', 'acquisition', 'fusion', 'offre', 'rappel', 'sanction', 'amende', 'alerte',
+  'chute', 'krach', 'relevement', 'relèvement', 'abaissement', 'guidance', 'prevision', 'prévision', 'contrat',
+];
+const REGULATION_WORDS = [
+  'reglementation', 'réglementation', 'reglement', 'règlement', 'directive', 'decret', 'décret', 'loi',
+  'arrete', 'arrêté', 'sanction', 'amf', 'acpr', 'bce', 'sec', 'antitrust', 'concurrence', 'douane',
+  'tarif', 'licence', 'exportation', 'conformite', 'conformité',
+];
+
+function escapeRe(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function slug(input) {
+  return String(input || '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'item';
+}
+
+function numOrNull(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function countWords(text, words) {
+  const lower = String(text || '').toLowerCase();
+  let count = 0;
+  for (const w of words) {
+    if (lower.includes(w)) count += 1;
+  }
+  return count;
+}
+
+/** `AIR.PA` -> `air.fr` (convention Stooq pour Euronext). */
+export function stooqSymbol(ticker) {
+  const [code, market] = String(ticker || '').split('.');
+  const suffix = market ? STOOQ_SUFFIX[market.toUpperCase()] : null;
+  return suffix ? `${code.toLowerCase()}.${suffix}` : code.toLowerCase();
+}
+
+export async function fetchText(url, { fetchImpl = fetch, timeoutMs = 8_000, headers = {} } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(url, {
+      headers: { 'User-Agent': USER_AGENT, Accept: '*/*', ...headers },
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status} sur ${url}`);
+    return await res.text();
+  } catch (err) {
+    if (err && err.name === 'AbortError') throw new Error(`Timeout ${timeoutMs} ms sur ${url}`);
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** CSV Stooq : `Date,Time,Open,High,Low,Close,Volume` (valeurs `N/D` si indisponible). */
+export function parseStooqCsv(csv, ticker, sourceName = 'quotes_primary') {
+  const lines = String(csv || '').trim().split(/\r?\n/).filter(Boolean);
+  if (lines.length < 2) throw new Error(`Réponse CSV vide pour ${ticker}`);
+  const header = lines[0].split(',').map((h) => h.trim().toLowerCase());
+  const row = lines[1].split(',').map((c) => c.trim());
+  const get = (name) => {
+    const idx = header.indexOf(name);
+    return idx >= 0 ? row[idx] : undefined;
+  };
+  const close = Number(get('close'));
+  if (!Number.isFinite(close) || close <= 0) {
+    throw new Error(`Cours indisponible pour ${ticker} (${row.join(', ')})`);
+  }
+  return {
+    ticker,
+    date: get('date') || new Date().toISOString().slice(0, 10),
+    open: numOrNull(get('open')) ?? close,
+    high: numOrNull(get('high')) ?? close,
+    low: numOrNull(get('low')) ?? close,
+    close,
+    volume: numOrNull(get('volume')),
+    source: `${sourceName}:stooq-csv`,
+  };
+}
+
+/** JSON `chart` Yahoo : dernière séance disposant d'une clôture. */
+export function parseYahooChart(payload, ticker, sourceName = 'quotes_fallback') {
+  let data = payload;
+  if (typeof payload === 'string') {
+    try {
+      data = JSON.parse(payload);
+    } catch {
+      throw new Error(`Réponse JSON illisible pour ${ticker}`);
+    }
+  }
+  const result = data?.chart?.result?.[0];
+  if (!result) {
+    throw new Error(data?.chart?.error?.description || `Aucune donnée de cours pour ${ticker}`);
+  }
+  const meta = result.meta || {};
+  const timestamps = Array.isArray(result.timestamp) ? result.timestamp : [];
+  const quote = result.indicators?.quote?.[0] || {};
+  let idx = -1;
+  for (let i = timestamps.length - 1; i >= 0; i--) {
+    if (Number.isFinite(quote.close?.[i])) {
+      idx = i;
+      break;
+    }
+  }
+  const close = idx >= 0 ? Number(quote.close[idx]) : Number(meta.regularMarketPrice);
+  if (!Number.isFinite(close) || close <= 0) throw new Error(`Cours indisponible pour ${ticker}`);
+  const epoch = idx >= 0 ? timestamps[idx] : (meta.regularMarketTime || Math.floor(Date.now() / 1000));
+  return {
+    ticker,
+    date: new Date(epoch * 1000).toISOString().slice(0, 10),
+    open: idx >= 0 ? (numOrNull(quote.open?.[idx]) ?? close) : close,
+    high: idx >= 0 ? (numOrNull(quote.high?.[idx]) ?? close) : close,
+    low: idx >= 0 ? (numOrNull(quote.low?.[idx]) ?? close) : close,
+    close,
+    volume: idx >= 0 ? numOrNull(quote.volume?.[idx]) : null,
+    source: `${sourceName}:chart-json`,
+  };
+}
+
+function decodeEntities(text) {
+  return String(text)
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ')
+    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
+    .replace(/&amp;/g, '&');
+}
+
+function stripTags(html) {
+  return decodeEntities(String(html || '').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+}
+
+function tagValue(block, name) {
+  const match = block.match(new RegExp(`<${escapeRe(name)}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escapeRe(name)}>`, 'i'));
+  if (!match) return null;
+  let value = match[1].trim();
+  const cdata = value.match(/^<!\[CDATA\[([\s\S]*?)\]\]>$/);
+  if (cdata) value = cdata[1];
+  return value;
+}
+
+export function detectTickers(text, companies) {
+  const found = [];
+  for (const co of companies) {
+    const ticker = String(co.ticker);
+    const code = ticker.split('.')[0];
+    const patterns = [
+      new RegExp(`\\b${escapeRe(ticker)}\\b`, 'i'),
+      new RegExp(`\\$${escapeRe(code)}\\b`),
+    ];
+    let aliases = [];
+    try {
+      aliases = Array.isArray(co.aliases_json) ? co.aliases_json : JSON.parse(co.aliases_json || '[]');
+    } catch {
+      aliases = [];
+    }
+    for (const alias of aliases) {
+      if (String(alias).length >= 4) patterns.push(new RegExp(`\\b${escapeRe(alias)}\\b`, 'i'));
+    }
+    if (patterns.some((re) => re.test(text))) found.push(ticker);
+  }
+  return [...new Set(found)];
+}
+
+/**
+ * Flux RSS 2.0 ou Atom -> lignes `news` normalisées (id stable par guid/lien/titre).
+ * Le sentiment, l'impact et le caractère réglementaire sont heuristiques et déterministes.
+ */
+export function parseRssFeed(xml, { sourceName = 'Flux RSS', companies = [], now = new Date() } = {}) {
+  const text = String(xml || '');
+  const blocks = [
+    ...text.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi),
+    ...text.matchAll(/<entry(?:\s[^>]*)?>([\s\S]*?)<\/entry>/gi),
+  ].map((m) => m[1]);
+  if (blocks.length === 0) throw new Error(`Flux RSS illisible ou vide (${sourceName})`);
+
+  const today = now.toISOString().slice(0, 10);
+  const items = [];
+  for (const block of blocks) {
+    const title = stripTags(tagValue(block, 'title'));
+    if (!title) continue;
+    const linkTag = tagValue(block, 'link');
+    const atomHref = block.match(/<link[^>]*\shref=["']([^"']+)["']/i);
+    const link = (linkTag && !linkTag.includes('<') ? linkTag.trim() : null) || (atomHref ? atomHref[1] : null);
+    const guid = tagValue(block, 'guid') || tagValue(block, 'id') || link || title;
+    const rawDate = tagValue(block, 'pubDate') || tagValue(block, 'published') || tagValue(block, 'updated') || tagValue(block, 'dc:date');
+    const parsedDate = rawDate ? new Date(rawDate) : null;
+    const date = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toISOString().slice(0, 10) : today;
+    const description = tagValue(block, 'description') || tagValue(block, 'summary') || tagValue(block, 'content:encoded') || tagValue(block, 'content') || '';
+    const summary = stripTags(description).slice(0, 600) || title;
+    const haystack = `${title} ${summary}`;
+    const tickers = detectTickers(haystack, companies);
+    const sectors = [...new Set(companies.filter((c) => tickers.includes(c.ticker)).map((c) => c.sector))];
+    const pos = countWords(haystack, POSITIVE_WORDS);
+    const neg = countWords(haystack, NEGATIVE_WORDS);
+    const sentiment = Number(((pos - neg) / (pos + neg + 2)).toFixed(2));
+    const impact = countWords(title, STRONG_IMPACT_WORDS) > 0 ? 'fort' : (tickers.length > 0 ? 'moyen' : 'faible');
+    const regulation = countWords(haystack, REGULATION_WORDS) > 0 ? 1 : 0;
+
+    items.push({
+      id: `news_${crypto.createHash('sha1').update(String(guid)).digest('hex').slice(0, 16)}`,
+      date,
+      title: title.slice(0, 280),
+      source: sourceName,
+      url: link || null,
+      summary,
+      sentiment,
+      tickers,
+      sectors,
+      impact,
+      regulation,
+    });
+  }
+  return items;
+}
+
+/** Flux JSON de dividendes (fournisseur sous licence, déclaré par l'utilisateur). */
+export function normalizeDividends(rows) {
+  if (!Array.isArray(rows)) throw new Error('Flux dividendes : tableau JSON attendu');
+  return rows.map((r) => {
+    const ticker = String(r.ticker || '').toUpperCase();
+    const fiscalYear = Number(r.fiscal_year ?? r.fiscalYear);
+    const amount = Number(r.amount);
+    if (!ticker || !Number.isFinite(fiscalYear) || !Number.isFinite(amount) || amount <= 0) return null;
+    const label = String(r.label || 'Annuel');
+    return {
+      id: r.id || `div_${ticker}_${fiscalYear}_${slug(label)}`,
+      ticker,
+      fiscal_year: fiscalYear,
+      label,
+      amount,
+      yield_pct: numOrNull(r.yield_pct ?? r.yieldPct),
+      announce_date: r.announce_date ?? r.announceDate ?? null,
+      ex_date: r.ex_date ?? r.exDate ?? null,
+      pay_date: r.pay_date ?? r.payDate ?? null,
+      currency: r.currency || 'EUR',
+      status: r.status || 'announced',
+      source: r.source || 'live:dividends-feed',
+    };
+  }).filter(Boolean);
+}
+
+/** Flux JSON de résultats trimestriels (fournisseur sous licence, déclaré par l'utilisateur). */
+export function normalizeEarnings(rows) {
+  if (!Array.isArray(rows)) throw new Error('Flux résultats : tableau JSON attendu');
+  return rows.map((r) => {
+    const ticker = String(r.ticker || '').toUpperCase();
+    const period = String(r.period || '');
+    const datePublication = r.date_publication ?? r.datePublication ?? null;
+    if (!ticker || !period || !datePublication) return null;
+    return {
+      id: r.id || `earn_${ticker}_${period}`,
+      ticker,
+      period,
+      date_publication: String(datePublication),
+      revenue: numOrNull(r.revenue),
+      revenue_est: numOrNull(r.revenue_est ?? r.revenueEst),
+      eps: numOrNull(r.eps),
+      eps_est: numOrNull(r.eps_est ?? r.epsEst),
+      guidance: r.guidance ?? null,
+      fcf: numOrNull(r.fcf),
+      net_debt: numOrNull(r.net_debt ?? r.netDebt),
+      per: numOrNull(r.per),
+      ebit_margin_pct: numOrNull(r.ebit_margin_pct ?? r.ebitMarginPct),
+      source: r.source || 'live:earnings-feed',
+    };
+  }).filter(Boolean);
+}
+
+/**
+ * Construit les 7 adaptateurs live. Tout flux non configuré lève une erreur explicite :
+ * le circuit breaker et le mode dégradé prennent le relais sans inventer de données.
+ */
+export function createLiveAdapters({ db, config, fetchImpl = fetch }) {
+  const companies = db.prepare('SELECT ticker, name, sector, aliases_json FROM companies').all();
+  const timeoutMs = config.liveFetchTimeoutMs || 8_000;
+  const urlFor = (template, ticker) => String(template)
+    .replaceAll('{ticker}', encodeURIComponent(ticker))
+    .replaceAll('{symbol}', encodeURIComponent(stooqSymbol(ticker)));
+  const notConfigured = (label, envName) => async () => {
+    throw new Error(`${label} non configuré : renseignez ${envName} dans .env (ENABLE_LIVE_FETCH=true).`);
+  };
+  const tokenHeader = (token) => (token ? { Authorization: `Bearer ${token}` } : {});
+
+  const newsAdapter = (url, name) => {
+    if (!url) return notConfigured(`Flux d'actualités « ${name} »`, 'NEWS_RSS_N_URL');
+    return async () => parseRssFeed(
+      await fetchText(url, { fetchImpl, timeoutMs, headers: { Accept: 'application/rss+xml, application/xml, text/xml' } }),
+      { sourceName: name, companies },
+    );
+  };
+
+  return {
+    quotes_primary: async (ticker) => parseStooqCsv(
+      await fetchText(urlFor(config.quotesPrimaryUrl, ticker), { fetchImpl, timeoutMs }),
+      ticker,
+      'quotes_primary',
+    ),
+    quotes_fallback: async (ticker) => parseYahooChart(
+      await fetchText(urlFor(config.quotesFallbackUrl, ticker), { fetchImpl, timeoutMs }),
+      ticker,
+      'quotes_fallback',
+    ),
+    news_rss_1: newsAdapter(config.newsRssUrls?.[0], config.newsRssNames?.[0] || 'Flux RSS 1'),
+    news_rss_2: newsAdapter(config.newsRssUrls?.[1], config.newsRssNames?.[1] || 'Flux RSS 2'),
+    news_rss_3: newsAdapter(config.newsRssUrls?.[2], config.newsRssNames?.[2] || 'Flux RSS 3'),
+    dividends_feed: config.dividendsFeedUrl
+      ? async () => normalizeDividends(JSON.parse(await fetchText(config.dividendsFeedUrl, {
+        fetchImpl, timeoutMs, headers: { Accept: 'application/json', ...tokenHeader(config.dividendsFeedToken) },
+      })))
+      : notConfigured('Flux dividendes', 'DIVIDENDS_FEED_URL'),
+    earnings_feed: config.earningsFeedUrl
+      ? async () => normalizeEarnings(JSON.parse(await fetchText(config.earningsFeedUrl, {
+        fetchImpl, timeoutMs, headers: { Accept: 'application/json', ...tokenHeader(config.earningsFeedToken) },
+      })))
+      : notConfigured('Flux résultats', 'EARNINGS_FEED_URL'),
+  };
+}

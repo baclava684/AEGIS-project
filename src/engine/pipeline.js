@@ -1,5 +1,6 @@
 import { newCorrelationId } from '../logger.js';
 import { validateForecast, validateRecommendation, applyDiscordGuardrail } from './validator.js';
+import { httpError } from '../errors.js';
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
@@ -47,7 +48,7 @@ export class AnalysisPipeline {
       if (!row || row.status === openStatus) return { id, suffix: n === 1 ? null : id.slice(base.length + 1) };
       id = `${base}_${n === 1 ? timePart : `${timePart}-${n}`}`;
     }
-    throw new Error(`Impossible de générer un identifiant unique pour ${base}`);
+    throw httpError(409, `Impossible de générer un identifiant unique pour ${base}`);
   }
 
   /**
@@ -62,7 +63,7 @@ export class AnalysisPipeline {
     const artifacts = { correlation_id: cid, ticker, stages: {} };
 
     const company = this.db.prepare('SELECT * FROM companies WHERE ticker = ?').get(ticker);
-    if (!company) throw new Error(`Entreprise inconnue : ${ticker}`);
+    if (!company) throw httpError(404, `Entreprise inconnue : ${ticker}`);
 
     // =========================================================================
     // ÉTAGE 1 — INGEST
@@ -76,7 +77,7 @@ export class AnalysisPipeline {
     }
     const quotes = this.db.prepare('SELECT date, close, volume FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 60').all(ticker);
     const refPrice = quoteRes.data?.close ?? quotes[0]?.close;
-    if (!refPrice) throw new Error(`Aucun cours de référence disponible pour ${ticker}`);
+    if (!refPrice) throw httpError(422, `Aucun cours de référence disponible pour ${ticker}`);
 
     artifacts.stages.ingest = {
       at: new Date().toISOString(),
@@ -89,9 +90,9 @@ export class AnalysisPipeline {
     // ÉTAGE 2 — CONTEXT (Consultation OBLIGATOIRE du vault Obsidian AVANT analyse)
     // =========================================================================
     if (!this.vault) {
-      throw new Error('Garde-fou §10.5 : impossible de lancer une analyse sans client Obsidian Vault.');
+      throw httpError(503, 'Garde-fou §10.5 : impossible de lancer une analyse sans client Obsidian Vault.');
     }
-    const vaultContext = this.vault.getCompanyContext(ticker);
+    const vaultContext = await this.vault.getCompanyContext(ticker);
     artifacts.stages.context = {
       at: vaultContext.read_at,
       vault_read: true,
@@ -393,7 +394,7 @@ export class AnalysisPipeline {
     const fcCheck = validateForecast(forecast);
     if (!fcCheck.valid) {
       this.logger?.error(`Forecast rejeté par le validateur (${ticker})`, { job: 'pipeline', correlationId: cid, context: { errors: fcCheck.errors } });
-      throw new Error(`Forecast invalide : ${fcCheck.errors.join('; ')}`);
+      throw httpError(422, `Forecast invalide : ${fcCheck.errors.join('; ')}`);
     }
 
     artifacts.stages.forecast = { at: new Date().toISOString(), id: forecast.id, p10, p50, p90, confidence };
@@ -447,31 +448,35 @@ export class AnalysisPipeline {
     const recoCheck = validateRecommendation(recommendation);
     if (!recoCheck.valid) {
       this.logger?.error(`Recommandation rejetée par le validateur (${ticker})`, { job: 'pipeline', correlationId: cid, context: { errors: recoCheck.errors } });
-      throw new Error(`Recommandation invalide : ${recoCheck.errors.join('; ')}`);
+      throw httpError(422, `Recommandation invalide : ${recoCheck.errors.join('; ')}`);
     }
 
     artifacts.stages.decision = { at: new Date().toISOString(), id: recommendation.id, action: finalAction, guardrail };
 
     // =========================================================================
+    // Revue humaine : une prévision dégradée (couche manquante), peu confiante, ou dont la part Discord
+    // a déclenché le garde-fou §9.6 est marquée `review_flagged` jusqu'à validation explicite.
+    const reviewFlagged = (forecast.degraded || forecast.confidence < 0.45 || guardrail.downgraded || guardrail.discordShare > 0.35) ? 1 : 0;
+
     // PERSIST — DB (vérité transactionnelle) → Vault (mémoire durable)
     // =========================================================================
     this.db.prepare(`
       INSERT INTO forecasts
-      (id, ticker, issued_at, horizon, target_date, reference_price, p10, p50, p90, expected_return_pct, confidence, scenarios_json, drivers_json, invalidation_json, epistemic_json, sources_json, regime, degraded, missing_layers_json, status, correlation_id, source, schema_version, created, updated)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, 'méridien-engine', 1, ?, ?)
+      (id, ticker, issued_at, horizon, target_date, reference_price, p10, p50, p90, expected_return_pct, confidence, scenarios_json, drivers_json, invalidation_json, epistemic_json, sources_json, regime, degraded, missing_layers_json, status, review_flagged, correlation_id, source, schema_version, created, updated)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, 'méridien-engine', 1, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         issued_at=excluded.issued_at, horizon=excluded.horizon, target_date=excluded.target_date, reference_price=excluded.reference_price,
         p10=excluded.p10, p50=excluded.p50, p90=excluded.p90, expected_return_pct=excluded.expected_return_pct,
         confidence=excluded.confidence, scenarios_json=excluded.scenarios_json, drivers_json=excluded.drivers_json,
         invalidation_json=excluded.invalidation_json, epistemic_json=excluded.epistemic_json, sources_json=excluded.sources_json,
-        degraded=excluded.degraded, missing_layers_json=excluded.missing_layers_json, correlation_id=excluded.correlation_id, updated=excluded.updated
+        degraded=excluded.degraded, missing_layers_json=excluded.missing_layers_json, review_flagged=excluded.review_flagged, correlation_id=excluded.correlation_id, updated=excluded.updated
     `).run(
       forecast.id, forecast.ticker, forecast.issued_at, forecast.horizon, forecast.target_date,
       forecast.reference_price, forecast.p10, forecast.p50, forecast.p90, forecast.expected_return_pct,
       forecast.confidence, JSON.stringify(forecast.scenarios), JSON.stringify(forecast.drivers),
       JSON.stringify(forecast.invalidation), JSON.stringify(forecast.epistemic), JSON.stringify(forecast.sources),
       forecast.regime, forecast.degraded ? 1 : 0, JSON.stringify(forecast.missing_layers),
-      cid, nowIso, nowIso
+      reviewFlagged, cid, nowIso, nowIso
     );
 
     this.db.prepare(`
@@ -492,7 +497,7 @@ export class AnalysisPipeline {
     );
 
     // Écriture immédiate dans le vault (avec file de repli si verrouillé)
-    const vaultFc = this.vault.upsertNote({
+    const vaultFc = await this.vault.upsertNote({
       id: forecast.id,
       type: 'forecast',
       ticker,
@@ -514,7 +519,7 @@ export class AnalysisPipeline {
 ${drivers.map((d) => `- **${d.layer}** (poids ${d.weight}, dir ${d.direction}) : ${d.label}`).join('\n')}`,
     });
 
-    const vaultReco = this.vault.upsertNote({
+    const vaultReco = await this.vault.upsertNote({
       id: recommendation.id,
       type: 'recommendation',
       ticker,

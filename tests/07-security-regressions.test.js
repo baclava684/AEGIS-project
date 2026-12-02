@@ -56,22 +56,22 @@ test('Vault : tout filename sortant du vault est refusé avant écriture ou mise
     const outside = path.join(tmp, 'ESCAPED.md');
     const queuedBefore = ctx.db.prepare('SELECT COUNT(*) AS c FROM vault_queue').get().c;
 
-    assert.throws(
-      () => ctx.vault.upsertNote({ id: 'evil_rel', type: 'news', filename: '../../ESCAPED.md', autoBody: '# x' }),
+    await assert.rejects(
+      ctx.vault.upsertNote({ id: 'evil_rel', type: 'news', filename: '../../ESCAPED.md', autoBody: '# x' }),
       (err) => err.code === 'VAULT_PATH_ESCAPE'
     );
-    assert.throws(
-      () => ctx.vault.upsertNote({ id: 'evil_dir', type: 'news', folder: '../../../', filename: 'ESCAPED.md', autoBody: '# x' }),
+    await assert.rejects(
+      ctx.vault.upsertNote({ id: 'evil_dir', type: 'news', folder: '../../../', filename: 'ESCAPED.md', autoBody: '# x' }),
       (err) => err.code === 'VAULT_PATH_ESCAPE'
     );
     // Entrée d'index corrompue pointant hors du vault : l'écriture refuse, la lecture ignore
-    ctx.vault.ensureStructure();
+    await ctx.vault.ensureStructure();
     const idxPath = path.join(tmp, 'vault', 'vault_index.json');
     const idx = JSON.parse(fs.readFileSync(idxPath, 'utf8'));
     idx.entries.evil_idx = { id: 'evil_idx', path: '../../../etc/passwd', type: 'news' };
     fs.writeFileSync(idxPath, JSON.stringify(idx), 'utf8');
-    assert.throws(
-      () => ctx.vault.upsertNote({ id: 'evil_idx', type: 'news', filename: 'x.md', autoBody: '# x' }),
+    await assert.rejects(
+      ctx.vault.upsertNote({ id: 'evil_idx', type: 'news', filename: 'x.md', autoBody: '# x' }),
       (err) => err.code === 'VAULT_PATH_ESCAPE'
     );
 
@@ -80,7 +80,7 @@ test('Vault : tout filename sortant du vault est refusé avant écriture ou mise
     assert.equal(fs.existsSync(path.join(tmp, 'vault', '.vault.lock')), false, 'Le verrou ne doit pas rester posé après un refus');
 
     // Chemin légitime : toujours accepté
-    const ok = ctx.vault.upsertNote({ id: 'ok_note', type: 'news', ticker: 'AIR.PA', filename: 'NEWS--ok.md', autoBody: '# ok' });
+    const ok = await ctx.vault.upsertNote({ id: 'ok_note', type: 'news', ticker: 'AIR.PA', filename: 'NEWS--ok.md', autoBody: '# ok' });
     assert.equal(ok.queued, false);
     assert.ok(fs.existsSync(path.join(tmp, 'vault', '09_Actualites', 'NEWS--ok.md')));
   } finally {
@@ -116,21 +116,21 @@ test('Résolution : jamais deux comptages, jamais de NaN, jamais de seconde leç
     // --- Forecast : résolution, puis seconde résolution = no-op
     const run = await ctx.pipeline.runForCompany('SU.PA');
     const lessonsBefore = ctx.db.prepare('SELECT COUNT(*) AS c FROM lessons').get().c;
-    const f1 = resolveForecast(ctx.db, ctx.vault, run.forecast.id, run.forecast.p50 * 0.8);
+    const f1 = await resolveForecast(ctx.db, ctx.vault, run.forecast.id, run.forecast.p50 * 0.8);
     assert.equal(f1.already_resolved, false);
     assert.ok(f1.lesson, 'Erreur > 10 % → leçon créée');
     const lessonsAfterFirst = ctx.db.prepare('SELECT COUNT(*) AS c FROM lessons').get().c;
     assert.equal(lessonsAfterFirst, lessonsBefore + 1);
 
-    const f2 = resolveForecast(ctx.db, ctx.vault, run.forecast.id, run.forecast.p50 * 0.5);
+    const f2 = await resolveForecast(ctx.db, ctx.vault, run.forecast.id, run.forecast.p50 * 0.5);
     assert.equal(f2.already_resolved, true);
     assert.equal(f2.outcome_price, f1.outcome_price, 'Le résultat stocké ne doit pas être réécrit');
     assert.equal(f2.lesson, null);
     assert.equal(ctx.db.prepare('SELECT COUNT(*) AS c FROM lessons').get().c, lessonsAfterFirst, 'Pas de seconde leçon');
 
-    assert.throws(() => resolveForecast(ctx.db, ctx.vault, run.forecast.id, NaN), (e) => e.statusCode === 400);
-    assert.throws(() => resolveForecast(ctx.db, ctx.vault, run.forecast.id, -1), (e) => e.statusCode === 400);
-    assert.throws(() => resolveForecast(ctx.db, ctx.vault, 'fc_inexistant', 100), /introuvable/i);
+    await assert.rejects(resolveForecast(ctx.db, ctx.vault, run.forecast.id, NaN), (e) => e.statusCode === 400);
+    await assert.rejects(resolveForecast(ctx.db, ctx.vault, run.forecast.id, -1), (e) => e.statusCode === 400);
+    await assert.rejects(resolveForecast(ctx.db, ctx.vault, 'fc_inexistant', 100), /introuvable/i);
   } finally {
     ctx.close();
     fs.rmSync(tmp, { recursive: true, force: true });
@@ -178,7 +178,7 @@ test('Pipeline : ré-analyse J+0 d’une prévision résolue → nouvel id horod
     assert.equal(ctx.db.prepare("SELECT COUNT(*) AS c FROM forecasts WHERE ticker = 'SAN.PA' AND issued_at LIKE ?", ).get(`${run1.forecast.issued_at.slice(0, 10)}%`).c, 1);
 
     // Résolution puis ré-analyse le même jour : la ligne résolue doit rester intacte
-    resolveForecast(ctx.db, ctx.vault, id1, run1.forecast.p50 * 0.7);
+    await resolveForecast(ctx.db, ctx.vault, id1, run1.forecast.p50 * 0.7);
     const resolvedBefore = ctx.db.prepare('SELECT id, status, p50, horizon, target_date, error_pct, outcome_price FROM forecasts WHERE id = ?').get(id1);
     assert.equal(resolvedBefore.status, 'resolved');
 
@@ -296,12 +296,13 @@ test('API : rate-limit non contournable par X-Forwarded-For, outcome_price inval
     const ing = ingestDiscordMessage(ctx.db, {
       raw_text: 'Achat $TTE.PA à 61€, cible 70€.', author: 'http_tester', source_slug: 'value-dividendes-fr', posted_at: '2026-11-28T10:00:00Z',
     }, { knownTickers: ['TTE.PA'] });
-    const badRes = await postJson(base, `/api/v1/discord/forecasts/${ing.forecast.id}/resolve`, { outcome_price: 'abc' });
+    const adminAuth = { Authorization: `Bearer ${ctx.config.defaultAdminApiKey}` };
+    const badRes = await postJson(base, `/api/v1/discord/forecasts/${ing.forecast.id}/resolve`, { outcome_price: 'abc' }, adminAuth);
     assert.equal(badRes.status, 400);
     assert.equal(ctx.db.prepare('SELECT status FROM discord_forecasts WHERE id = ?').get(ing.forecast.id).status, 'open');
 
     // Ingestion Discord malformée → 422 et non 500
-    const badIngest = await postJson(base, '/api/v1/discord/ingest', { raw_text: 'Achat $AIR.PA à 172€', author: 'x', source_slug: 'inconnue' });
+    const badIngest = await postJson(base, '/api/v1/discord/ingest', { raw_text: 'Achat $AIR.PA à 172€', author: 'x', source_slug: 'inconnue' }, adminAuth);
     assert.equal(badIngest.status, 422);
 
     // Job en échec (retries épuisés) → HTTP 500, pas 200

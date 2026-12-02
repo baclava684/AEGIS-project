@@ -49,7 +49,7 @@
         "inLanguage": "fr-FR",
         "potentialAction": {
           "@type": "SearchAction",
-          "target": "https://meridien.local/#analyses?q={search_term_string}",
+          "target": "https://meridien.local/#apercu-fiche?q={search_term_string}",
           "query-input": "required name=search_term_string"
         }
       },
@@ -58,7 +58,7 @@
         "itemListElement": [
           { "@type": "ListItem", "position": 1, "name": "Accueil", "item": "https://meridien.local/" },
           { "@type": "ListItem", "position": 2, "name": "Méthode", "item": "https://meridien.local/#methode" },
-          { "@type": "ListItem", "position": 3, "name": "Analyses", "item": "https://meridien.local/#analyses" }
+          { "@type": "ListItem", "position": 3, "name": "Analyses", "item": "https://meridien.local/#apercu-fiche" }
         ]
       },
       {
@@ -1937,7 +1937,7 @@ Vérifier l'impact de la grève fournisseurs Toulouse avant renforcement.
             <h2 id="rep-title">Le rendez-vous du lundi, 7 h 00</h2>
             <p class="t-lead">Trois dossiers approfondis, un tableau de décisions datées, une scorecard de calibration, et la liste honnête de ce que le système ne sait pas.</p>
           </div>
-          <button type="button" class="c-btn c-btn--primary" id="download-report-btn">Télécharger RAPPORT--2026-W49.md</button>
+          <button type="button" class="c-btn c-btn--primary" id="download-report-btn">Télécharger le dernier rapport (.md)</button>
         </div>
 
         <div class="l-grid">
@@ -2166,11 +2166,11 @@ Vérifier l'impact de la grève fournisseurs Toulouse avant renforcement.
 
         <div class="c-footer__col">
           <span class="t-micro">Légal &amp; Conformité</span>
-          <a href="#legal-mentions" class="js-open-legal" data-legal="mentions">Mentions légales</a>
-          <a href="#legal-confidentialite" class="js-open-legal" data-legal="confidentialite">Politique de confidentialité</a>
-          <a href="#legal-cgu" class="js-open-legal" data-legal="cgu">Conditions d'utilisation</a>
-          <a href="#legal-cookies" class="js-open-legal" data-legal="cookies">Gestion des cookies</a>
-          <a href="#legal-avertissement" class="js-open-legal" data-legal="avertissement">Avertissement investissement</a>
+          <a id="legal-mentions" href="#legal-mentions" class="js-open-legal" data-legal="mentions">Mentions légales</a>
+          <a id="legal-confidentialite" href="#legal-confidentialite" class="js-open-legal" data-legal="confidentialite">Politique de confidentialité</a>
+          <a id="legal-cgu" href="#legal-cgu" class="js-open-legal" data-legal="cgu">Conditions d'utilisation</a>
+          <a id="legal-cookies" href="#legal-cookies" class="js-open-legal" data-legal="cookies">Gestion des cookies</a>
+          <a id="legal-avertissement" href="#legal-avertissement" class="js-open-legal" data-legal="avertissement">Avertissement investissement</a>
         </div>
 
         <div class="c-footer__col">
@@ -2775,7 +2775,30 @@ Vérifier l'impact de la grève fournisseurs Toulouse avant renforcement.
     /* =====================================================================
        TÉLÉCHARGEMENT DU RAPPORT HEBDOMADAIRE .MD (≥ 1200 mots, 9 sections)
        ===================================================================== */
-    document.getElementById('download-report-btn').addEventListener('click', () => {
+    document.getElementById('download-report-btn').addEventListener('click', async () => {
+      // Servie par le moteur (http/https) : on télécharge le dernier rapport réellement généré et validé.
+      if (location.protocol === 'http:' || location.protocol === 'https:') {
+        try {
+          const res = await fetch('/api/v1/reports?limit=1', { headers: { Accept: 'application/json' } });
+          if (res.ok) {
+            const data = await res.json();
+            const latest = (data.reports || [])[0];
+            if (latest && latest.week_iso) {
+              const link = document.createElement('a');
+              link.href = '/api/v1/reports/' + encodeURIComponent(latest.week_iso) + '/markdown';
+              link.download = 'RAPPORT--' + latest.week_iso + '.md';
+              document.body.appendChild(link);
+              link.click();
+              link.remove();
+              track('report_download', { week_iso: latest.week_iso, source: 'api' });
+              showToast('Rapport RAPPORT--' + latest.week_iso + '.md téléchargé (généré par le moteur).');
+              return;
+            }
+          }
+        } catch (err) {
+          /* API absente : repli sur le rapport de démonstration ci-dessous */
+        }
+      }
       const md = `---
 id: weekly_report_2026_W49
 type: weekly_report
@@ -2849,8 +2872,8 @@ generated_by: méridien-engine@1.0.0
       a.download = 'RAPPORT--2026-W49.md';
       a.click();
       URL.revokeObjectURL(url);
-      track('report_download', { week_iso: '2026-W49' });
-      showToast('Rapport RAPPORT--2026-W49.md téléchargé.');
+      track('report_download', { week_iso: '2026-W49', source: 'demo' });
+      showToast('Démo hors-ligne : rapport d’exemple RAPPORT--2026-W49.md téléchargé.');
     });
 
     /* =====================================================================
@@ -2891,7 +2914,7 @@ generated_by: méridien-engine@1.0.0
       inp.addEventListener('blur', () => validateField(id));
     });
 
-    accessForm.addEventListener('submit', (e) => {
+    accessForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const t0 = performance.now();
       const fields = ['prenom', 'nom', 'email', 'tel', 'profil', 'objectif', 'rgpd'];
@@ -2918,19 +2941,60 @@ generated_by: méridien-engine@1.0.0
       btn.disabled = true;
       track('form_submit', { form_id: 'access_request', fields_count: 6, has_phone: Boolean(document.getElementById('inp-tel').value.trim()) });
 
-      setTimeout(() => {
-        const ref = `ACC-2026-${Math.floor(1000 + Math.random() * 9000)}`;
-        const profil = document.getElementById('inp-profil').value;
-        document.getElementById('access-form-card').innerHTML = `
-          <div style="display:grid;gap:14px;">
-            <span class="c-chip c-chip--up" style="width:fit-content;">Demande enregistrée</span>
-            <h3>Référence <span class="t-mono t-accent">${ref}</span></h3>
-            <p>Votre demande (profil : <strong>${profil}</strong>) a été enregistrée localement en mode démonstration. En production, elle est persistée côté serveur avec réponse sous 72 h.</p>
-            <p class="c-card__meta">Aucune donnée personnelle n’a été transmise à un tiers.</p>
-          </div>
-        `;
-        track('submit_success', { form_id: 'access_request', reference: ref, duration_ms: Math.round(performance.now() - t0) });
-      }, 320);
+      const payload = {
+        prenom: document.getElementById('inp-prenom').value.trim(),
+        nom: document.getElementById('inp-nom').value.trim(),
+        email: document.getElementById('inp-email').value.trim(),
+        telephone: document.getElementById('inp-tel').value.trim() || null,
+        profil: document.getElementById('inp-profil').value,
+        objectif: document.getElementById('inp-objectif').value.trim(),
+        rgpd: document.getElementById('inp-rgpd').checked,
+        _company: '',
+      };
+      const servedByEngine = location.protocol === 'http:' || location.protocol === 'https:';
+      let ref = null;
+      let status = 'pending';
+      let mode = 'demo';
+      let failure = null;
+      if (servedByEngine) {
+        try {
+          const res = await fetch('/api/v1/access-requests', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.reference) {
+            ref = data.reference;
+            status = data.status || 'pending';
+            mode = 'api';
+          } else {
+            failure = data.error || ('Demande refusée (HTTP ' + res.status + ').');
+          }
+        } catch (err) {
+          failure = 'Serveur injoignable : ' + err.message;
+        }
+      }
+      if (failure) {
+        btn.classList.remove('is-loading');
+        btn.disabled = false;
+        track('submit_error', { form_id: 'access_request', error_code: 'server', message: failure });
+        showToast(failure);
+        return;
+      }
+      if (!ref) ref = `ACC-DEMO-${Math.floor(100000 + Math.random() * 900000)}`;
+      const profil = payload.profil;
+      document.getElementById('access-form-card').innerHTML = `
+        <div style="display:grid;gap:14px;">
+          <span class="c-chip c-chip--up" style="width:fit-content;">Demande enregistrée</span>
+          <h3>Référence <span class="t-mono t-accent">${ref}</span></h3>
+          ${mode === 'api'
+            ? `<p>Votre demande (profil : <strong>${profil}</strong>) a été enregistrée côté serveur. Statut : <strong>${status}</strong>. Conservez cette référence : elle sera demandée lors de la validation par l’administrateur.</p>`
+            : `<p>Votre demande (profil : <strong>${profil}</strong>) a été enregistrée localement en <strong>mode démonstration hors-ligne</strong> : aucune donnée n’a été transmise. Ouvrez la page depuis le serveur Méridien pour l’enregistrer réellement.</p>`}
+          <p class="c-card__meta">Aucune donnée personnelle n’a été transmise à un tiers.</p>
+        </div>
+      `;
+      track('submit_success', { form_id: 'access_request', reference: ref, mode, duration_ms: Math.round(performance.now() - t0) });
     });
 
     /* =====================================================================

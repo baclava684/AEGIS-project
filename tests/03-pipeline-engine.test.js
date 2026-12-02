@@ -20,7 +20,7 @@ test('Pipeline 5 étages : lecture vault obligatoire AVANT prévision, invalidat
 
   try {
     // Pré-synchroniser le vault pour avoir l'historique & les leçons lisibles
-    ctx.vault.syncAllFromDb(ctx.db);
+    await ctx.vault.syncAllFromDb(ctx.db);
 
     const eventsOrder = [];
     const origGetContext = ctx.vault.getCompanyContext.bind(ctx.vault);

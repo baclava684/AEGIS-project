@@ -1,0 +1,264 @@
+/**
+ * Backends de stockage du vault Obsidian.
+ *
+ * - `FsVaultStorage`   : Mode 1 — accès système direct (prioritaire, `OBSIDIAN_VAULT_PATH`).
+ * - `RestVaultStorage` : Mode 2 — repli Obsidian Local REST API (conteneur sans montage du vault).
+ *
+ * Les deux implémentent exactement la même interface asynchrone, ce qui permet à
+ * `ObsidianVaultClient` d'appliquer une seule fois les invariants (idempotence par `id`,
+ * préservation des blocs `HUMAN`, détection de conflit, file de reprise) quel que soit le mode.
+ *
+ * Tous les chemins sont RELATIFS au vault, en POSIX (`/`), et validés par
+ * `normalizeVaultRelPath()` : c'est la barrière de confinement SECURITY.md §1.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import http from 'node:http';
+import https from 'node:https';
+
+function pathEscape(raw) {
+  const err = new Error(`Chemin refusé hors du vault Obsidian : ${raw}`);
+  err.code = 'VAULT_PATH_ESCAPE';
+  err.statusCode = 400;
+  return err;
+}
+
+function unavailable(message, cause = null) {
+  const err = new Error(message);
+  err.code = 'VAULT_UNAVAILABLE';
+  if (cause) err.cause = cause;
+  return err;
+}
+
+/**
+ * Normalise un chemin relatif au vault et REFUSE tout ce qui pourrait en sortir :
+ * chemin absolu, lecteur Windows, segment `..`, octet NUL. Retourne un chemin POSIX.
+ */
+export function normalizeVaultRelPath(relPath) {
+  const raw = String(relPath ?? '');
+  if (raw.includes('\0')) throw pathEscape(raw);
+  const unified = raw.replace(/\\/g, '/');
+  if (unified.startsWith('/') || /^[A-Za-z]:/.test(unified)) throw pathEscape(raw);
+  const parts = [];
+  for (const seg of unified.split('/')) {
+    if (seg === '' || seg === '.') continue;
+    if (seg === '..') throw pathEscape(raw);
+    parts.push(seg);
+  }
+  if (parts.length === 0) throw pathEscape(raw);
+  return parts.join('/');
+}
+
+function isExcluded(rel, excludeDirs) {
+  const segments = rel.split('/');
+  return segments.some((s) => s.startsWith('.') || excludeDirs.includes(s));
+}
+
+// ---------------------------------------------------------------------------
+// Mode 1 — système de fichiers
+// ---------------------------------------------------------------------------
+export class FsVaultStorage {
+  constructor(rootPath) {
+    this.kind = 'filesystem';
+    this.rootPath = path.resolve(rootPath);
+  }
+
+  #abs(rel) {
+    const safe = normalizeVaultRelPath(rel);
+    const abs = path.resolve(this.rootPath, safe);
+    // Seconde barrière : même avec un chemin normalisé, on vérifie l'appartenance à la racine.
+    if (abs !== this.rootPath && !abs.startsWith(this.rootPath + path.sep)) throw pathEscape(rel);
+    return abs;
+  }
+
+  async mkdirs(folders) {
+    for (const folder of folders) {
+      fs.mkdirSync(path.join(this.rootPath, folder), { recursive: true });
+    }
+  }
+
+  async read(rel) {
+    try {
+      return fs.readFileSync(this.#abs(rel), 'utf8');
+    } catch (err) {
+      if (err.code === 'ENOENT') return null;
+      throw err;
+    }
+  }
+
+  async write(rel, content) {
+    const abs = this.#abs(rel);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, content, 'utf8');
+  }
+
+  async exists(rel) {
+    return fs.existsSync(this.#abs(rel));
+  }
+
+  async remove(rel) {
+    try {
+      fs.unlinkSync(this.#abs(rel));
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+    }
+  }
+
+  /** Liste récursive des fichiers (chemins relatifs POSIX), hors dotfiles et dossiers exclus. */
+  async list({ excludeDirs = [] } = {}) {
+    const out = [];
+    const walk = (dir, prefix) => {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (ent.name.startsWith('.') || excludeDirs.includes(ent.name)) continue;
+        const rel = prefix ? `${prefix}/${ent.name}` : ent.name;
+        if (ent.isDirectory()) walk(path.join(dir, ent.name), rel);
+        else out.push(rel);
+      }
+    };
+    walk(this.rootPath, '');
+    return out.sort();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Mode 2 — Obsidian Local REST API
+// ---------------------------------------------------------------------------
+function httpRequest(url, { method = 'GET', headers = {}, body = null, timeoutMs = 10_000, rejectUnauthorized = true, agent = undefined } = {}) {
+  return new Promise((resolve, reject) => {
+    let target;
+    try {
+      target = new URL(url);
+    } catch (err) {
+      reject(unavailable(`URL Obsidian REST invalide : ${url}`, err));
+      return;
+    }
+    const lib = target.protocol === 'https:' ? https : http;
+    const req = lib.request(target, { method, headers, rejectUnauthorized, agent }, (res) => {
+      const chunks = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => resolve({ status: res.statusCode || 0, headers: res.headers, text: Buffer.concat(chunks).toString('utf8') }));
+    });
+    req.setTimeout(timeoutMs, () => {
+      req.destroy(unavailable(`Timeout Obsidian REST après ${timeoutMs} ms (${method} ${target.pathname})`));
+    });
+    req.on('error', (err) => {
+      reject(err.code === 'VAULT_UNAVAILABLE' ? err : unavailable(`Obsidian REST injoignable : ${err.message}`, err));
+    });
+    if (body !== null) req.write(body);
+    req.end();
+  });
+}
+
+export class RestVaultStorage {
+  /**
+   * @param {object} opts
+   * @param {string} opts.baseUrl           ex. `https://127.0.0.1:27124`
+   * @param {string} opts.apiKey            clé du plugin Local REST API
+   * @param {number} [opts.timeoutMs]
+   * @param {boolean} [opts.rejectUnauthorized] `false` pour accepter le certificat auto-signé du plugin
+   * @param {Function} [opts.requestImpl]  injection pour les tests
+   */
+  constructor({ baseUrl, apiKey, timeoutMs = 10_000, rejectUnauthorized = true, requestImpl = httpRequest }) {
+    this.kind = 'rest';
+    this.baseUrl = String(baseUrl || '').replace(/\/+$/, '');
+    this.apiKey = apiKey;
+    this.timeoutMs = timeoutMs;
+    this.rejectUnauthorized = rejectUnauthorized;
+    this.requestImpl = requestImpl;
+    if (!this.baseUrl) throw new Error('OBSIDIAN_REST_URL requis pour le mode REST du vault.');
+    // Agent dédié SANS keep-alive : après un redémarrage du plugin, un socket poolé réutilisé
+    // échouerait en « socket hang up » au lieu de retenter proprement sur une connexion neuve.
+    const isHttps = this.baseUrl.startsWith('https:');
+    this.agent = isHttps
+      ? new https.Agent({ keepAlive: false, rejectUnauthorized })
+      : new http.Agent({ keepAlive: false });
+  }
+
+  #url(rel) {
+    const safe = normalizeVaultRelPath(rel);
+    const encoded = safe.split('/').map((s) => encodeURIComponent(s)).join('/');
+    return `${this.baseUrl}/vault/${encoded}`;
+  }
+
+  async #call(method, rel, body = null) {
+    const headers = {
+      Authorization: `Bearer ${this.apiKey}`,
+      Accept: 'text/markdown, application/json',
+    };
+    if (body !== null) {
+      headers['Content-Type'] = 'text/markdown; charset=utf-8';
+      headers['Content-Length'] = String(Buffer.byteLength(body, 'utf8'));
+    }
+    return this.requestImpl(this.#url(rel), {
+      method,
+      headers,
+      body,
+      timeoutMs: this.timeoutMs,
+      rejectUnauthorized: this.rejectUnauthorized,
+      agent: this.agent,
+    });
+  }
+
+  /** Le plugin crée implicitement les dossiers lors d'un `PUT` : aucun `mkdir` nécessaire. */
+  async mkdirs() {}
+
+  async read(rel) {
+    const res = await this.#call('GET', rel);
+    if (res.status === 404) return null;
+    if (res.status >= 400) throw unavailable(`Lecture Obsidian REST refusée (${res.status}) pour ${rel}`);
+    return res.text;
+  }
+
+  async write(rel, content) {
+    const res = await this.#call('PUT', rel, String(content));
+    if (res.status >= 400) throw unavailable(`Écriture Obsidian REST refusée (${res.status}) pour ${rel}`);
+  }
+
+  async exists(rel) {
+    return (await this.read(rel)) !== null;
+  }
+
+  async remove(rel) {
+    const res = await this.#call('DELETE', rel);
+    if (res.status >= 400 && res.status !== 404) {
+      throw unavailable(`Suppression Obsidian REST refusée (${res.status}) pour ${rel}`);
+    }
+  }
+
+  async #listDir(dirRel) {
+    const url = dirRel
+      ? `${this.baseUrl}/vault/${dirRel.split('/').map((s) => encodeURIComponent(s)).join('/')}/`
+      : `${this.baseUrl}/vault/`;
+    const res = await this.requestImpl(url, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${this.apiKey}`, Accept: 'application/json' },
+      timeoutMs: this.timeoutMs,
+      rejectUnauthorized: this.rejectUnauthorized,
+      agent: this.agent,
+    });
+    if (res.status >= 400) throw unavailable(`Listage Obsidian REST refusé (${res.status}) pour ${dirRel || '/'}`);
+    let parsed;
+    try {
+      parsed = JSON.parse(res.text);
+    } catch (err) {
+      throw unavailable('Réponse de listage Obsidian REST illisible (JSON attendu).', err);
+    }
+    const files = Array.isArray(parsed) ? parsed : (parsed.files || []);
+    return files.map((f) => String(f));
+  }
+
+  async list({ excludeDirs = [] } = {}) {
+    const out = [];
+    const walk = async (dirRel) => {
+      for (const entry of await this.#listDir(dirRel)) {
+        const name = entry.replace(/\/+$/, '');
+        if (!name || name.startsWith('.') || excludeDirs.includes(name)) continue;
+        const rel = dirRel ? `${dirRel}/${name}` : name;
+        if (entry.endsWith('/')) await walk(rel);
+        else out.push(rel);
+      }
+    };
+    await walk('');
+    return out.sort();
+  }
+}

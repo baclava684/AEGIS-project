@@ -19,7 +19,7 @@ function countMarkdownFiles(dir) {
   return count;
 }
 
-test('Vault Obsidian : double sync -> zéro doublon, édition HUMAN préservée sur 3 cycles, conflit détecté, file de reprise & backup Git', () => {
+test('Vault Obsidian : double sync -> zéro doublon, édition HUMAN préservée sur 3 cycles, conflit détecté, file de reprise & backup Git', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-vault-'));
   const db = openDatabase(path.join(tmp, 'test.db'));
   const vaultPath = path.join(tmp, 'Méridien-Vault');
@@ -29,18 +29,18 @@ test('Vault Obsidian : double sync -> zéro doublon, édition HUMAN préservée 
     migrateUp(db);
     seedDatabase(db);
     const vault = new ObsidianVaultClient({ vaultPath, backupDir, db });
-    vault.ensureStructure();
+    await vault.ensureStructure();
 
     // 1. Double exécution de sync -> ZÉRO doublon
-    vault.syncAllFromDb(db);
+    await vault.syncAllFromDb(db);
     const countAfter1 = countMarkdownFiles(vaultPath);
     assert.ok(countAfter1 > 20, 'Des notes doivent être générées');
 
-    vault.syncAllFromDb(db);
+    await vault.syncAllFromDb(db);
     const countAfter2 = countMarkdownFiles(vaultPath);
     assert.equal(countAfter2, countAfter1, 'Double sync ne doit créer aucun doublon');
 
-    const integrity1 = vault.integrityCheck();
+    const integrity1 = await vault.integrityCheck();
     assert.equal(integrity1.ok, true);
     assert.equal(integrity1.duplicate_ids.length, 0);
 
@@ -55,7 +55,7 @@ test('Vault Obsidian : double sync -> zéro doublon, édition HUMAN préservée 
     fs.writeFileSync(airNotePath, editedAir, 'utf8');
 
     for (let cycle = 1; cycle <= 3; cycle++) {
-      vault.syncAllFromDb(db);
+      await vault.syncAllFromDb(db);
       const after = fs.readFileSync(airNotePath, 'utf8');
       const extracted = extractBlock(after, '<!-- HUMAN:START -->', '<!-- HUMAN:END -->');
       assert.equal(extracted, humanNoteExact, `Le bloc HUMAN doit être préservé octet pour octet (cycle ${cycle})`);
@@ -66,7 +66,7 @@ test('Vault Obsidian : double sync -> zéro doublon, édition HUMAN préservée 
     const tamperedAuto = beforeConflict.replace('<!-- AUTO:START:company -->\n', '<!-- AUTO:START:company -->\nMODIFICATION_MANUELLE_AUTO\n');
     fs.writeFileSync(airNotePath, tamperedAuto, 'utf8');
 
-    const upsertRes = vault.upsertNote({
+    const upsertRes = await vault.upsertNote({
       id: 'co_AIR_PA',
       type: 'company',
       ticker: 'AIR.PA',
@@ -81,7 +81,7 @@ test('Vault Obsidian : double sync -> zéro doublon, édition HUMAN préservée 
 
     // 4. Vault verrouillé -> écriture mise en file persistante vault_queue -> rejouée proprement
     vault.simulateUnavailable = true;
-    const queuedRes = vault.upsertNote({
+    const queuedRes = await vault.upsertNote({
       id: 'news_queued_test',
       type: 'news',
       ticker: 'AIR.PA',
@@ -92,16 +92,16 @@ test('Vault Obsidian : double sync -> zéro doublon, édition HUMAN préservée 
     assert.equal(vault.getStatus().pending_writes, 1);
 
     vault.simulateUnavailable = false;
-    const replay = vault.replayQueue();
+    const replay = await vault.replayQueue();
     assert.equal(replay.replayed, 1);
     assert.equal(replay.remaining, 0);
     assert.ok(fs.existsSync(path.join(vaultPath, '09_Actualites', 'NEWS--2026-12-01--queued.md')));
 
     // 5. Git backup & snapshot quotidien
-    const gitRes = vault.gitBackup();
+    const gitRes = await vault.gitBackup();
     assert.equal(gitRes.committed, true);
     assert.ok(gitRes.files > 0);
-    const snap = vault.createSnapshot();
+    const snap = await vault.createSnapshot();
     assert.equal(snap.created, true);
     assert.ok(fs.existsSync(snap.path));
   } finally {

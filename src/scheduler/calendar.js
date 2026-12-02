@@ -1,0 +1,136 @@
+/**
+ * Planification calendaire des jobs (ADR-004) — fonctions pures, sans dépendance.
+ *
+ * Une `schedule` décrit l'une des trois cadences :
+ * - `{ everyMs, days?, from?, to? }` : intervalle, éventuellement restreint à une fenêtre locale ;
+ * - `{ dailyAt: 'HH:MM', days? }`    : une fois par jour à l'heure locale ;
+ * - `{ weeklyAt: { weekday, at } }`  : une fois par semaine (`weekday` 0 = dimanche … 6 = samedi).
+ *
+ * Les heures sont interprétées dans le fuseau configuré (`TIMEZONE`, défaut `Europe/Paris`),
+ * ce qui inclut les changements d'heure.
+ */
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function toMinutes(hhmm) {
+  const [h, m] = String(hhmm).split(':').map(Number);
+  return h * 60 + m;
+}
+
+/** Décompose un instant en heure locale du fuseau donné. */
+export function zonedParts(date, timeZone = 'Europe/Paris') {
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour12: false,
+    weekday: 'short',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  const parts = Object.fromEntries(fmt.formatToParts(date).map((p) => [p.type, p.value]));
+  let hour = Number(parts.hour);
+  if (hour === 24) hour = 0; // certaines implémentations rendent « 24 » pour minuit
+  return {
+    year: Number(parts.year),
+    month: Number(parts.month),
+    day: Number(parts.day),
+    hour,
+    minute: Number(parts.minute),
+    second: Number(parts.second),
+    weekday: WEEKDAYS.indexOf(parts.weekday),
+  };
+}
+
+/** Convertit une heure locale (fuseau donné) en instant UTC. */
+export function zonedTimeToUtc({ year, month, day, hour = 0, minute = 0 }, timeZone = 'Europe/Paris') {
+  const target = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
+  let guess = target;
+  for (let i = 0; i < 3; i++) {
+    const p = zonedParts(new Date(guess), timeZone);
+    const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+    guess += target - asUtc;
+  }
+  return new Date(guess);
+}
+
+function inWindow(parts, schedule) {
+  if (Array.isArray(schedule.days) && !schedule.days.includes(parts.weekday)) return false;
+  const minutes = parts.hour * 60 + parts.minute;
+  if (schedule.from && minutes < toMinutes(schedule.from)) return false;
+  if (schedule.to && minutes > toMinutes(schedule.to)) return false;
+  return true;
+}
+
+function addDays({ year, month, day }, n) {
+  const next = new Date(Date.UTC(year, month - 1, day + n));
+  return { year: next.getUTCFullYear(), month: next.getUTCMonth() + 1, day: next.getUTCDate() };
+}
+
+/** Prochaine ouverture de fenêtre strictement après `afterMs`. */
+function nextWindowStart(afterMs, schedule, timeZone) {
+  const [fh, fm] = String(schedule.from || '00:00').split(':').map(Number);
+  let cursor = zonedParts(new Date(afterMs), timeZone);
+  for (let i = 0; i < 8; i++) {
+    const candidate = zonedTimeToUtc({ year: cursor.year, month: cursor.month, day: cursor.day, hour: fh, minute: fm }, timeZone);
+    const parts = zonedParts(candidate, timeZone);
+    const dayAllowed = !Array.isArray(schedule.days) || schedule.days.includes(parts.weekday);
+    if (dayAllowed && candidate.getTime() > afterMs) return candidate;
+    cursor = addDays(cursor, 1);
+  }
+  throw new Error('Aucune fenêtre de planification trouvée dans les 8 prochains jours.');
+}
+
+/** Prochain instant d'exécution d'une `schedule`, strictement après `from`. */
+export function nextRunAt(schedule, from = new Date(), timeZone = 'Europe/Paris') {
+  const fromDate = from instanceof Date ? from : new Date(from);
+  const fromMs = fromDate.getTime();
+
+  if (schedule.everyMs) {
+    const candidate = new Date(fromMs + schedule.everyMs);
+    const hasWindow = Array.isArray(schedule.days) || schedule.from || schedule.to;
+    if (!hasWindow || inWindow(zonedParts(candidate, timeZone), schedule)) return candidate;
+    return nextWindowStart(candidate.getTime(), schedule, timeZone);
+  }
+
+  const parts = zonedParts(fromDate, timeZone);
+  if (schedule.dailyAt) {
+    const [h, m] = String(schedule.dailyAt).split(':').map(Number);
+    let cursor = { year: parts.year, month: parts.month, day: parts.day };
+    for (let i = 0; i < 8; i++) {
+      const candidate = zonedTimeToUtc({ ...cursor, hour: h, minute: m }, timeZone);
+      const dayAllowed = !Array.isArray(schedule.days) || schedule.days.includes(zonedParts(candidate, timeZone).weekday);
+      if (dayAllowed && candidate.getTime() > fromMs) return candidate;
+      cursor = addDays(cursor, 1);
+    }
+    throw new Error('Aucun jour de planification trouvé dans les 8 prochains jours.');
+  }
+
+  if (schedule.weeklyAt) {
+    const [h, m] = String(schedule.weeklyAt.at).split(':').map(Number);
+    let cursor = { year: parts.year, month: parts.month, day: parts.day };
+    for (let i = 0; i < 8; i++) {
+      const candidate = zonedTimeToUtc({ ...cursor, hour: h, minute: m }, timeZone);
+      const dayAllowed = zonedParts(candidate, timeZone).weekday === schedule.weeklyAt.weekday;
+      if (dayAllowed && candidate.getTime() > fromMs) return candidate;
+      cursor = addDays(cursor, 1);
+    }
+    throw new Error('Aucun jour de planification trouvé dans les 8 prochains jours.');
+  }
+
+  throw new Error('Schedule invalide : everyMs, dailyAt ou weeklyAt attendu.');
+}
+
+/** Libellé lisible d'une `schedule` (pour l'API d'administration). */
+export function describeSchedule(schedule) {
+  if (schedule.everyMs) {
+    const base = `toutes les ${Math.round(schedule.everyMs / 1000)} s`;
+    const win = [schedule.from, schedule.to].filter(Boolean).join('–');
+    return win ? `${base} (${win})` : base;
+  }
+  if (schedule.dailyAt) return `quotidien ${schedule.dailyAt}`;
+  if (schedule.weeklyAt) return `hebdomadaire ${WEEKDAYS[schedule.weeklyAt.weekday]} ${schedule.weeklyAt.at}`;
+  return 'inconnu';
+}

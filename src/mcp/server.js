@@ -65,10 +65,6 @@ rl.on('line', async (line) => {
     }
 
     if (req.method === 'tools/call') {
-      if (!principal) {
-        send({ jsonrpc: '2.0', id: req.id, error: { code: -32001, message: 'Clé API invalide ou révoquée' } });
-        return;
-      }
       try {
         const out = await invokeMcpTool({
           toolName: req.params?.name,

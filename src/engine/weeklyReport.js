@@ -91,7 +91,7 @@ export function getIsoWeek(date = new Date()) {
   return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
-export function generateWeeklyReport(db, vault, { weekIso = null, now = new Date(), sourcesHealth = null } = {}) {
+export async function generateWeeklyReport(db, vault, { weekIso = null, now = new Date(), sourcesHealth = null } = {}) {
   const iso = weekIso || getIsoWeek(now);
   const nowIso = now.toISOString();
   const today = nowIso.slice(0, 10);
@@ -111,7 +111,7 @@ export function generateWeeklyReport(db, vault, { weekIso = null, now = new Date
   const macros = db.prepare('SELECT * FROM macro_signals ORDER BY severity DESC').all();
   const news = db.prepare('SELECT * FROM news ORDER BY date DESC LIMIT 8').all();
   const lessons = db.prepare('SELECT * FROM lessons ORDER BY date DESC LIMIT 5').all();
-  const scorecard = computeCalibrationScorecard(db, vault);
+  const scorecard = await computeCalibrationScorecard(db, vault);
 
   const downSources = sourcesHealth?.sourcesDown || [];
   const topNews = news[0] || {
@@ -283,7 +283,7 @@ ${recos.slice(0, 4).map((r) => `- [[RECO--${r.created.slice(0, 10)}--${r.ticker}
   );
 
   if (vault && validation.valid) {
-    vault.upsertNote({
+    await vault.upsertNote({
       id,
       type: 'weekly_report',
       folder: '12_Rapports_Hebdo',

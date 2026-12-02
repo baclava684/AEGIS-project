@@ -1,14 +1,14 @@
 import { slugify } from '../vault/vaultClient.js';
-import { assertOutcomePrice } from '../errors.js';
+import { assertOutcomePrice, httpError } from '../errors.js';
 
 /**
  * Résout une prévision à échéance. Idempotente : une prévision déjà résolue n'est ni
  * réécrite ni suivie d'une seconde leçon — on renvoie l'état stocké avec `already_resolved`.
  */
-export function resolveForecast(db, vault, forecastId, outcomePrice, { resolvedAt = new Date().toISOString() } = {}) {
+export async function resolveForecast(db, vault, forecastId, outcomePrice, { resolvedAt = new Date().toISOString() } = {}) {
   const price = assertOutcomePrice(outcomePrice);
   const fc = db.prepare('SELECT * FROM forecasts WHERE id = ?').get(forecastId);
-  if (!fc) throw new Error(`Prévision introuvable : ${forecastId}`);
+  if (!fc) throw httpError(404, `Prévision introuvable : ${forecastId}`);
   if (fc.status !== 'open') {
     return {
       forecast_id: forecastId,
@@ -94,7 +94,7 @@ export function resolveForecast(db, vault, forecastId, outcomePrice, { resolvedA
     );
 
     if (vault) {
-      vault.upsertNote({
+      await vault.upsertNote({
         id: lesson.id,
         type: 'lesson',
         ticker: fc.ticker,
@@ -178,7 +178,7 @@ export function recalibrateWeights(db, { regime = 'neutre', now = new Date().toI
   };
 }
 
-export function computeCalibrationScorecard(db, vault = null) {
+export async function computeCalibrationScorecard(db, vault = null) {
   const resolved = db.prepare("SELECT * FROM forecasts WHERE status = 'resolved' ORDER BY resolved_at ASC").all();
   const openCount = db.prepare("SELECT COUNT(*) AS c FROM forecasts WHERE status = 'open'").get().c;
   const n = resolved.length;
@@ -243,7 +243,7 @@ export function computeCalibrationScorecard(db, vault = null) {
   };
 
   if (vault) {
-    vault.upsertNote({
+    await vault.upsertNote({
       id: 'calibration_scorecard',
       type: 'calibration',
       folder: '11_Apprentissage',

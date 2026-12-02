@@ -120,7 +120,7 @@ test('Résilience, Scheduler, Sécurité API, Stratégies & MCP : source coupée
     // 5. Génération de stratégie via API -> persistée DB + Vault
     const stratRes = await fetch(`${base}/api/v1/strategies/propose`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ctx.config.defaultAdminApiKey}` },
       body: JSON.stringify({ name: 'Europe Dividendes Test', risk_level: 'faible', max_drawdown_pct: 12, yield_ratio: 70 }),
     });
     assert.equal(stratRes.status, 201);

@@ -22,7 +22,7 @@ test('Boucle d’apprentissage : résolution -> error_pct, Brier, lesson auto ; 
     // 1. Créer une prévision ouverte puis la résoudre avec une erreur significative (> 10 %)
     const run = await ctx.pipeline.runForCompany('AIR.PA', { horizon: '3M' });
     const shockPrice = Number((run.forecast.p50 * 0.80).toFixed(2)); // -20 % vs P50 -> erreur > 10 %
-    const resolved = resolveForecast(ctx.db, ctx.vault, run.forecast.id, shockPrice);
+    const resolved = await resolveForecast(ctx.db, ctx.vault, run.forecast.id, shockPrice);
 
     assert.ok(typeof resolved.error_pct === 'number' && Math.abs(resolved.error_pct) > 10);
     assert.ok(typeof resolved.brier === 'number' && resolved.brier >= 0 && resolved.brier <= 1);
@@ -44,13 +44,13 @@ test('Boucle d’apprentissage : résolution -> error_pct, Brier, lesson auto ; 
     assert.equal(recalBlocked.recalibrated, false);
 
     // 3. Scorecard de calibration
-    const scorecard = computeCalibrationScorecard(ctx.db, ctx.vault);
+    const scorecard = await computeCalibrationScorecard(ctx.db, ctx.vault);
     assert.ok(scorecard.n_resolved >= 30);
     assert.ok(typeof scorecard.brier_mean === 'number');
     assert.ok(typeof scorecard.coverage_p10_p90 === 'number');
 
     // 4. Rapport hebdomadaire généré -> passe le validateur (>= 1200 mots, 9 sections, étiquettes épistémiques)
-    const rep = generateWeeklyReport(ctx.db, ctx.vault, { weekIso: '2026-W50' });
+    const rep = await generateWeeklyReport(ctx.db, ctx.vault, { weekIso: '2026-W50' });
     assert.equal(rep.validation.valid, true, `Rapport généré doit être valide : ${rep.validation.errors.join(' | ')}`);
     assert.ok(rep.validation.word_count >= 1200, `Rapport trop court : ${rep.validation.word_count} mots`);
     assert.ok(fs.existsSync(path.join(tmp, 'vault', '12_Rapports_Hebdo', 'RAPPORT--2026-W50.md')));

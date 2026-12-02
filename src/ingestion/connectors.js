@@ -1,8 +1,27 @@
 import { CircuitBreaker } from './circuitBreaker.js';
 import { StaleWhileRevalidateCache, CACHE_TTLS } from './cache.js';
 
+function toArray(value) {
+  if (Array.isArray(value)) return value;
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 export class IngestionService {
-  constructor({ db, logger, enableLiveFetch = false, adapters = {} }) {
+  /**
+   * @param {object} opts
+   * @param {boolean} [opts.enableLiveFetch] active les adaptateurs réseau (sinon base locale déterministe)
+   * @param {object} [opts.liveAdapters]    adaptateurs réseau construits par `createLiveAdapters()`
+   * @param {object} [opts.adapters]        surcharges explicites (tests, fournisseurs spécifiques)
+   */
+  constructor({ db, logger, enableLiveFetch = false, adapters = {}, liveAdapters = null }) {
     this.db = db;
     this.logger = logger;
     this.enableLiveFetch = enableLiveFetch;
@@ -19,14 +38,20 @@ export class IngestionService {
       earnings_feed: new CircuitBreaker('earnings_feed'),
     };
 
+    const localAdapters = {
+      quotes_primary: (ticker) => this.#defaultLocalQuote(ticker, 'quotes_primary'),
+      quotes_fallback: (ticker) => this.#defaultLocalQuote(ticker, 'quotes_fallback'),
+      news_rss_1: () => this.#defaultLocalNews('rss_amf_officiel'),
+      news_rss_2: () => this.#defaultLocalNews('rss_eurostat_macro'),
+      news_rss_3: () => this.#defaultLocalNews('rss_presse_eco'),
+      dividends_feed: () => this.#defaultLocalDividends(),
+      earnings_feed: () => this.#defaultLocalEarnings(),
+    };
+
     this.adapters = {
-      quotes_primary: adapters.quotes_primary || ((ticker) => this.#defaultLocalQuote(ticker, 'quotes_primary')),
-      quotes_fallback: adapters.quotes_fallback || ((ticker) => this.#defaultLocalQuote(ticker, 'quotes_fallback')),
-      news_rss_1: adapters.news_rss_1 || (() => this.#defaultLocalNews('rss_amf_officiel')),
-      news_rss_2: adapters.news_rss_2 || (() => this.#defaultLocalNews('rss_eurostat_macro')),
-      news_rss_3: adapters.news_rss_3 || (() => this.#defaultLocalNews('rss_presse_eco')),
-      dividends_feed: adapters.dividends_feed || (() => this.#defaultLocalDividends()),
-      earnings_feed: adapters.earnings_feed || (() => this.#defaultLocalEarnings()),
+      ...localAdapters,
+      ...(enableLiveFetch && liveAdapters ? liveAdapters : {}),
+      ...adapters,
     };
   }
 
@@ -145,6 +170,95 @@ export class IngestionService {
       degraded: sourcesDown.length > 0,
       sourcesDown,
     };
+  }
+
+  /** Persistance idempotente des actualités (étage 1 INGEST → SQLite). */
+  persistNews(items) {
+    const now = new Date().toISOString();
+    const stmt = this.db.prepare(`
+      INSERT INTO news (id, date, title, source, url, summary, sentiment, tickers_json, sectors_json, impact, regulation, schema_version, created, updated)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        date=excluded.date, title=excluded.title, source=excluded.source, url=excluded.url, summary=excluded.summary,
+        sentiment=excluded.sentiment, tickers_json=excluded.tickers_json, sectors_json=excluded.sectors_json,
+        impact=excluded.impact, regulation=excluded.regulation, updated=excluded.updated
+    `);
+    let written = 0;
+    for (const item of items || []) {
+      const sentiment = Number(item?.sentiment);
+      if (!item?.id || !item.title || !item.date || !Number.isFinite(sentiment)) {
+        this.logger.warn('Actualité ignorée (champs obligatoires manquants)', { job: 'ingest_news', errorClass: 'permanent', context: { id: item?.id ?? null } });
+        continue;
+      }
+      const impact = ['fort', 'moyen', 'faible'].includes(item.impact) ? item.impact : 'moyen';
+      stmt.run(
+        item.id, item.date, String(item.title).slice(0, 280), item.source || 'inconnu', item.url ?? null,
+        String(item.summary || item.title).slice(0, 2000), Math.max(-1, Math.min(1, sentiment)),
+        JSON.stringify(toArray(item.tickers ?? item.tickers_json)),
+        JSON.stringify(toArray(item.sectors ?? item.sectors_json)),
+        impact, item.regulation ? 1 : 0, now, now,
+      );
+      written += 1;
+    }
+    return written;
+  }
+
+  /** Persistance idempotente des dividendes (clé métier : ticker + exercice + libellé). */
+  persistDividends(items) {
+    const now = new Date().toISOString();
+    const known = new Set(this.db.prepare('SELECT ticker FROM companies').all().map((r) => r.ticker));
+    const stmt = this.db.prepare(`
+      INSERT INTO dividends (id, ticker, fiscal_year, label, amount, yield_pct, announce_date, ex_date, pay_date, currency, status, source, schema_version, created, updated)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+      ON CONFLICT DO UPDATE SET
+        amount=excluded.amount, yield_pct=excluded.yield_pct, announce_date=excluded.announce_date,
+        ex_date=excluded.ex_date, pay_date=excluded.pay_date, status=excluded.status, source=excluded.source, updated=excluded.updated
+    `);
+    let written = 0;
+    for (const item of items || []) {
+      const amount = Number(item?.amount);
+      if (!item?.ticker || !known.has(item.ticker) || !Number.isFinite(amount) || amount <= 0 || !Number.isFinite(Number(item.fiscal_year))) {
+        this.logger.warn('Dividende ignoré (ticker inconnu ou montant/exercice invalide)', { job: 'ingest_dividends', errorClass: 'permanent', context: { ticker: item?.ticker ?? null } });
+        continue;
+      }
+      stmt.run(
+        item.id || `div_${item.ticker}_${item.fiscal_year}_${String(item.label || 'Annuel').toLowerCase().replace(/\s+/g, '_')}`,
+        item.ticker, Number(item.fiscal_year), item.label || 'Annuel', amount,
+        item.yield_pct ?? null, item.announce_date ?? null, item.ex_date ?? null, item.pay_date ?? null,
+        item.currency || 'EUR', item.status || 'announced', item.source || 'ingestion', now, now,
+      );
+      written += 1;
+    }
+    return written;
+  }
+
+  /** Persistance idempotente des résultats (clé métier : ticker + période). */
+  persistEarnings(items) {
+    const now = new Date().toISOString();
+    const known = new Set(this.db.prepare('SELECT ticker FROM companies').all().map((r) => r.ticker));
+    const stmt = this.db.prepare(`
+      INSERT INTO earnings (id, ticker, period, date_publication, revenue, revenue_est, eps, eps_est, guidance, fcf, net_debt, per, ebit_margin_pct, source, schema_version, created, updated)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+      ON CONFLICT DO UPDATE SET
+        date_publication=excluded.date_publication, revenue=excluded.revenue, revenue_est=excluded.revenue_est,
+        eps=excluded.eps, eps_est=excluded.eps_est, guidance=excluded.guidance, fcf=excluded.fcf,
+        net_debt=excluded.net_debt, per=excluded.per, ebit_margin_pct=excluded.ebit_margin_pct, source=excluded.source, updated=excluded.updated
+    `);
+    let written = 0;
+    for (const item of items || []) {
+      if (!item?.ticker || !known.has(item.ticker) || !item.period || !item.date_publication) {
+        this.logger.warn('Résultat ignoré (ticker inconnu, période ou date manquante)', { job: 'ingest_earnings', errorClass: 'permanent', context: { ticker: item?.ticker ?? null } });
+        continue;
+      }
+      stmt.run(
+        item.id || `earn_${item.ticker}_${item.period}`, item.ticker, item.period, item.date_publication,
+        item.revenue ?? null, item.revenue_est ?? null, item.eps ?? null, item.eps_est ?? null, item.guidance ?? null,
+        item.fcf ?? null, item.net_debt ?? null, item.per ?? null, item.ebit_margin_pct ?? null,
+        item.source || 'ingestion', now, now,
+      );
+      written += 1;
+    }
+    return written;
   }
 
   getSourcesHealth() {

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { FsVaultStorage, RestVaultStorage, normalizeVaultRelPath } from './storage.js';
 
 export const VAULT_FOLDERS = [
   '00_Inbox',
@@ -20,6 +21,7 @@ export const VAULT_FOLDERS = [
   '12_Rapports_Hebdo',
   '13_Templates',
   '14_Attachments',
+  '15_Journal',
   '99_Archive',
 ];
 
@@ -40,7 +42,12 @@ export const TYPE_TO_FOLDER = {
   lesson: '11_Apprentissage',
   calibration: '11_Apprentissage',
   weekly_report: '12_Rapports_Hebdo',
+  journal: '15_Journal',
 };
+
+const INDEX_REL_PATH = 'vault_index.json';
+const LOCK_REL_PATH = '.vault.lock';
+const LOCK_STALE_MS = 30_000;
 
 export function sha256(text) {
   return `sha256:${crypto.createHash('sha256').update(String(text), 'utf8').digest('hex')}`;
@@ -119,8 +126,42 @@ export function extractBlock(text, startMarker, endMarker) {
   return text.slice(sIdx + startMarker.length, eIdx);
 }
 
+function lockedError() {
+  const err = new Error('Vault temporairement verrouillé ou indisponible');
+  err.code = 'VAULT_LOCKED';
+  return err;
+}
+
+function invalidFilename(filename) {
+  const err = new Error(`Nom de fichier de note invalide (attendu : « nom.md ») : ${String(filename)}`);
+  err.code = 'VAULT_INVALID_FILENAME';
+  err.statusCode = 400;
+  return err;
+}
+
 export class ObsidianVaultClient {
-  constructor({ vaultPath, backupDir = null, restUrl = '', restKey = '', db = null, logger = null, engineId = 'méridien-engine@1.0.0' }) {
+  /**
+   * @param {object} opts
+   * @param {string} opts.vaultPath        racine du vault (Mode 1)
+   * @param {string} [opts.backupDir]     dossier des snapshots (Mode 1 uniquement)
+   * @param {string} [opts.restUrl]       URL de l'Obsidian Local REST API (Mode 2)
+   * @param {string} [opts.restKey]       clé Bearer du plugin REST
+   * @param {'auto'|'filesystem'|'rest'} [opts.vaultMode] `auto` : REST si `restUrl` + `restKey` sont fournis
+   * @param {object} [opts.storage]       backend injecté (tests)
+   */
+  constructor({
+    vaultPath,
+    backupDir = null,
+    restUrl = '',
+    restKey = '',
+    vaultMode = 'auto',
+    restTimeoutMs = 10_000,
+    restTlsVerify = true,
+    db = null,
+    logger = null,
+    engineId = 'méridien-engine@1.0.0',
+    storage = null,
+  } = {}) {
     this.vaultPath = vaultPath;
     this.backupDir = backupDir;
     this.restUrl = restUrl;
@@ -128,33 +169,58 @@ export class ObsidianVaultClient {
     this.db = db;
     this.logger = logger;
     this.engineId = engineId;
-    this.indexPath = path.join(this.vaultPath, 'vault_index.json');
-    this.lockPath = path.join(this.vaultPath, '.vault.lock');
-    this.mode = 'filesystem';
     this.lastSyncAt = null;
     this.lastIntegrity = null;
     this.simulateUnavailable = false;
+
+    const mode = String(vaultMode || 'auto').toLowerCase();
+    const wantsRest = mode === 'rest' || (mode === 'auto' && Boolean(restUrl) && Boolean(restKey));
+    if (mode === 'rest' && !restUrl) {
+      throw new Error('OBSIDIAN_VAULT_MODE=rest exige OBSIDIAN_REST_URL (et OBSIDIAN_REST_KEY).');
+    }
+    this.storage = storage || (wantsRest
+      ? new RestVaultStorage({ baseUrl: restUrl, apiKey: restKey, timeoutMs: restTimeoutMs, rejectUnauthorized: restTlsVerify })
+      : new FsVaultStorage(vaultPath));
+    this.mode = this.storage.kind;
   }
 
-  ensureStructure() {
-    fs.mkdirSync(this.vaultPath, { recursive: true });
-    for (const folder of VAULT_FOLDERS) {
-      fs.mkdirSync(path.join(this.vaultPath, folder), { recursive: true });
+  async ensureStructure() {
+    await this.storage.mkdirs(VAULT_FOLDERS);
+    await this.#writeTemplates();
+    if (!(await this.storage.exists(INDEX_REL_PATH))) {
+      await this.#saveIndex({ schema_version: 1, updated_at: new Date().toISOString(), entries: {} });
     }
-    this.#writeTemplates();
-    if (!fs.existsSync(this.indexPath)) {
-      this.#saveIndex({ schema_version: 1, updated_at: new Date().toISOString(), entries: {} });
-    }
-    const indexMd = path.join(this.vaultPath, '01_Entreprises', '_Index.md');
-    if (!fs.existsSync(indexMd)) {
-      fs.writeFileSync(indexMd, '# Index des entreprises suivies\n\n<!-- AUTO:START:index -->\n_(En attente de synchronisation)_\n<!-- AUTO:END:index -->\n\n## Notes personnelles\n<!-- HUMAN:START -->\n<!-- HUMAN:END -->\n', 'utf8');
+    const indexMd = '01_Entreprises/_Index.md';
+    if (!(await this.storage.exists(indexMd))) {
+      // Même structure que `upsertNote` (frontmatter + AUTO/HUMAN) : sans cela, `integrityCheck()`
+      // signalerait à tort un frontmatter manquant sur un vault tout neuf.
+      const now = new Date().toISOString();
+      const autoBody = '# Index des entreprises suivies\n\n_(En attente de synchronisation)_';
+      const composedBody = `<!-- AUTO:START:index -->\n${autoBody}\n<!-- AUTO:END:index -->\n\n## Notes personnelles\n<!-- HUMAN:START -->\n\n<!-- HUMAN:END -->\n`;
+      const meta = {
+        id: 'index_entreprises',
+        type: 'company',
+        ticker: null,
+        created: now,
+        updated: now,
+        source: { name: 'Méridien', url: null, retrieved_at: now },
+        status: 'active',
+        confidence: null,
+        links: [],
+        tags: ['index'],
+        schema_version: 1,
+        generated_by: this.engineId,
+        auto_hash: sha256(autoBody),
+        hash: sha256(composedBody),
+      };
+      await this.storage.write(indexMd, `${buildFrontmatter(meta)}\n${composedBody}`);
     }
   }
 
-  #writeTemplates() {
-    const tplPath = path.join(this.vaultPath, '13_Templates', 'TEMPLATE--note-meridien.md');
-    if (!fs.existsSync(tplPath)) {
-      fs.writeFileSync(tplPath, `---
+  async #writeTemplates() {
+    const tplRel = '13_Templates/TEMPLATE--note-meridien.md';
+    if (await this.storage.exists(tplRel)) return;
+    await this.storage.write(tplRel, `---
 id: template_note
 type: company
 ticker: null
@@ -178,85 +244,79 @@ hash: sha256:template
 <!-- HUMAN:START -->
 Espace réservé à l'utilisateur : jamais modifié par le moteur.
 <!-- HUMAN:END -->
-`, 'utf8');
-    }
+`);
   }
 
-  #loadIndex() {
-    if (!fs.existsSync(this.indexPath)) {
+  async #loadIndex() {
+    const raw = await this.storage.read(INDEX_REL_PATH);
+    if (raw === null) {
       return { schema_version: 1, updated_at: new Date().toISOString(), entries: {} };
     }
     try {
-      return JSON.parse(fs.readFileSync(this.indexPath, 'utf8'));
+      return JSON.parse(raw);
     } catch {
       return this.rebuildIndex();
     }
   }
 
-  #saveIndex(idx) {
+  async #saveIndex(idx) {
     idx.updated_at = new Date().toISOString();
-    fs.writeFileSync(this.indexPath, JSON.stringify(idx, null, 2), 'utf8');
+    await this.storage.write(INDEX_REL_PATH, JSON.stringify(idx, null, 2));
   }
 
-  rebuildIndex() {
-    this.ensureStructure();
+  async rebuildIndex() {
+    await this.ensureStructure();
     const entries = {};
-    const walk = (dir) => {
-      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-        if (ent.name.startsWith('.') || ent.name === '13_Templates' || ent.name === '14_Attachments') continue;
-        const full = path.join(dir, ent.name);
-        if (ent.isDirectory()) {
-          walk(full);
-        } else if (ent.name.endsWith('.md') && !ent.name.startsWith('_')) {
-          const rel = path.relative(this.vaultPath, full).replace(/\\/g, '/');
-          const content = fs.readFileSync(full, 'utf8');
-          const { meta } = parseFrontmatter(content);
-          if (meta && meta.id) {
-            entries[meta.id] = {
-              id: meta.id,
-              path: rel,
-              type: meta.type || 'unknown',
-              ticker: meta.ticker || null,
-              status: meta.status || null,
-              updated: meta.updated || null,
-              links: Array.isArray(meta.links) ? meta.links : [],
-              hash: sha256(content),
-              auto_hash: meta.auto_hash || null,
-            };
-          }
-        }
+    const files = await this.storage.list({ excludeDirs: ['13_Templates', '14_Attachments'] });
+    for (const rel of files) {
+      const base = rel.split('/').pop();
+      if (!rel.endsWith('.md') || base.startsWith('_')) continue;
+      const content = await this.storage.read(rel);
+      if (content === null) continue;
+      const { meta } = parseFrontmatter(content);
+      if (meta && meta.id) {
+        entries[meta.id] = {
+          id: meta.id,
+          path: rel,
+          type: meta.type || 'unknown',
+          ticker: meta.ticker || null,
+          status: meta.status || null,
+          updated: meta.updated || null,
+          links: Array.isArray(meta.links) ? meta.links : [],
+          hash: sha256(content),
+          auto_hash: meta.auto_hash || null,
+        };
       }
-    };
-    walk(this.vaultPath);
+    }
     const idx = { schema_version: 1, updated_at: new Date().toISOString(), entries };
-    this.#saveIndex(idx);
+    await this.#saveIndex(idx);
     return idx;
   }
 
-  #acquireFileLock() {
-    if (this.simulateUnavailable) {
-      const err = new Error('Vault temporairement verrouillé ou indisponible');
-      err.code = 'VAULT_LOCKED';
-      throw err;
-    }
-    // Stale lock recovery (> 30 s)
-    if (fs.existsSync(this.lockPath)) {
-      const stat = fs.statSync(this.lockPath);
-      if (Date.now() - stat.mtimeMs < 30000) {
+  /**
+   * Verrou d'écriture inter-processus. Le contenu porte l'horodatage d'acquisition : un verrou
+   * abandonné après crash (> 30 s) est purgé automatiquement, y compris en Mode 2 (REST) où le
+   * `mtime` du fichier n'est pas exposé par l'API.
+   */
+  async #acquireLock() {
+    if (this.simulateUnavailable) throw lockedError();
+    const existing = await this.storage.read(LOCK_REL_PATH);
+    if (existing !== null) {
+      const acquiredAt = Number(String(existing).split(':')[1]);
+      if (Number.isFinite(acquiredAt) && Date.now() - acquiredAt < LOCK_STALE_MS) {
         const err = new Error('Verrou vault actif (.vault.lock)');
         err.code = 'VAULT_LOCKED';
         throw err;
       }
-      fs.unlinkSync(this.lockPath);
     }
-    fs.writeFileSync(this.lockPath, `${process.pid}:${Date.now()}`, 'utf8');
+    await this.storage.write(LOCK_REL_PATH, `${process.pid}:${Date.now()}`);
   }
 
-  #releaseFileLock() {
+  async #releaseLock() {
     try {
-      if (fs.existsSync(this.lockPath)) fs.unlinkSync(this.lockPath);
+      await this.storage.remove(LOCK_REL_PATH);
     } catch {
-      // ignore
+      // ignore : un verrou périmé sera purgé au prochain cycle
     }
   }
 
@@ -272,14 +332,14 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
     return qid;
   }
 
-  replayQueue() {
+  async replayQueue() {
     if (!this.db) return { replayed: 0, remaining: 0 };
     const rows = this.db.prepare('SELECT * FROM vault_queue ORDER BY created ASC').all();
     let replayed = 0;
     for (const row of rows) {
       try {
         const payload = JSON.parse(row.payload_json);
-        this.upsertNote(payload, { skipQueueOnFail: true });
+        await this.upsertNote(payload, { skipQueueOnFail: true });
         this.db.prepare('DELETE FROM vault_queue WHERE id = ?').run(row.id);
         replayed += 1;
       } catch (err) {
@@ -291,20 +351,15 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
     return { replayed, remaining };
   }
 
-  /**
-   * Confinement SECURITY.md §1 : résout un chemin relatif au vault et REFUSE tout ce qui
-   * sort de `vaultPath` (traversée `..`, nom de fichier absolu…). S'applique aussi bien
-   * en écriture (`upsertNote`) qu'en lecture (`getCompanyContext` via l'index).
-   */
-  #resolveInsideVault(relPath) {
-    const root = path.resolve(this.vaultPath);
-    const abs = path.resolve(root, String(relPath || ''));
-    if (abs === root || !abs.startsWith(root + path.sep)) {
-      const err = new Error(`Chemin refusé hors du vault Obsidian : ${relPath}`);
-      err.code = 'VAULT_PATH_ESCAPE';
-      throw err;
-    }
-    return abs;
+  #queueOrThrow(note, err, skipQueueOnFail) {
+    if (skipQueueOnFail || !this.db) throw err;
+    this.enqueueWrite(note, err.message);
+    this.logger?.warn(`Écriture vault mise en file persistante (${note.id})`, {
+      job: 'vault_sync',
+      errorClass: 'transient',
+      context: { note_id: note.id, reason: err.message, mode: this.mode },
+    });
+    return { queued: true, id: note.id, conflict: false };
   }
 
   /**
@@ -314,10 +369,20 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
    * - Détection de conflit si le bloc AUTO a été modifié à la main
    * - Tout `filename`/`folder` sortant du vault lève VAULT_PATH_ESCAPE avant toute écriture ou mise en file
    */
-  upsertNote(note, { skipQueueOnFail = false } = {}) {
-    const folder = note.folder || TYPE_TO_FOLDER[note.type] || '00_Inbox';
-    // Validation préalable du dossier : un `folder` fourni par l'appelant ne doit pas non plus sortir du vault
-    this.#resolveInsideVault(path.join(folder, note.filename || ''));
+  async upsertNote(note, { skipQueueOnFail = false } = {}) {
+    if (!note || typeof note !== 'object' || !note.id) {
+      const err = new Error('Note invalide : `id` obligatoire.');
+      err.statusCode = 400;
+      throw err;
+    }
+    if (!note.filename || !String(note.filename).endsWith('.md')) throw invalidFilename(note.filename);
+
+    // Validation préalable du chemin : un `folder`/`filename` fourni par l'appelant ne doit jamais sortir du vault.
+    // Chaque partie est validée SÉPARÉMENT : un `filename` absolu (`/etc/passwd.md`) est refusé au lieu d'être
+    // silencieusement imbriqué sous le dossier de la note.
+    const safeFolder = normalizeVaultRelPath(note.folder || TYPE_TO_FOLDER[note.type] || '00_Inbox');
+    const safeFilename = normalizeVaultRelPath(note.filename);
+    const requestedRel = `${safeFolder}/${safeFilename}`;
     const sectionName = note.sectionName || note.type || 'main';
     const autoStart = `<!-- AUTO:START:${sectionName} -->`;
     const autoEnd = `<!-- AUTO:END:${sectionName} -->`;
@@ -325,28 +390,17 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
     const humanEnd = '<!-- HUMAN:END -->';
 
     try {
-      this.ensureStructure();
-      this.#acquireFileLock();
+      await this.ensureStructure();
+      await this.#acquireLock();
     } catch (err) {
-      if (!skipQueueOnFail && this.db) {
-        this.enqueueWrite(note, err.message);
-        this.logger?.warn(`Écriture vault mise en file persistante (${note.id})`, {
-          job: 'vault_sync',
-          errorClass: 'transient',
-          context: { note_id: note.id, reason: err.message },
-        });
-        return { queued: true, id: note.id, conflict: false };
-      }
-      throw err;
+      return this.#queueOrThrow(note, err, skipQueueOnFail);
     }
 
     try {
-      const idx = this.#loadIndex();
+      const idx = await this.#loadIndex();
       const existingEntry = idx.entries[note.id];
-      const relPath = existingEntry ? existingEntry.path : `${folder}/${note.filename}`;
       // Seconde barrière : l'entrée d'index (ou un payload rejoué depuis vault_queue) peut avoir été corrompue
-      const absPath = this.#resolveInsideVault(relPath);
-      fs.mkdirSync(path.dirname(absPath), { recursive: true });
+      const relPath = existingEntry ? normalizeVaultRelPath(existingEntry.path) : requestedRel;
 
       const now = new Date().toISOString();
       let humanContent = '\n';
@@ -354,8 +408,8 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
       let conflict = false;
       let created = note.created || now;
 
-      if (fs.existsSync(absPath)) {
-        const diskText = fs.readFileSync(absPath, 'utf8');
+      const diskText = await this.storage.read(relPath);
+      if (diskText !== null) {
         const { meta: oldMeta, body: oldBody } = parseFrontmatter(diskText);
         if (oldMeta?.created) created = oldMeta.created;
 
@@ -371,15 +425,15 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
           if (currentDiskAutoHash !== existingEntry.auto_hash) {
             conflict = true;
             const conflictName = `CONFLICT--${now.slice(0, 10)}--${slugify(note.id)}.md`;
-            const conflictPath = path.join(this.vaultPath, '00_Inbox', 'conflicts', conflictName);
-            fs.writeFileSync(conflictPath, `---
+            const conflictRel = `00_Inbox/conflicts/${conflictName}`;
+            await this.storage.write(conflictRel, `---
 id: conflict_${slugify(note.id)}_${Date.now()}
 type: conflict
 ticker: ${note.ticker || 'null'}
 created: ${now}
 updated: ${now}
 status: open
-links: [${JSON.stringify(path.basename(relPath, '.md'))}]
+links: [${JSON.stringify(path.posix.basename(relPath, '.md'))}]
 ---
 # Conflit détecté sur ${relPath}
 
@@ -390,7 +444,7 @@ La version manuelle a été sauvegardée ci-dessous sans aucune perte ; le bloc 
 \`\`\`markdown
 ${diskAuto.trim()}
 \`\`\`
-`, 'utf8');
+`);
             this.logger?.warn(`Conflit détecté et journalisé pour ${note.id}`, {
               job: 'vault_sync',
               errorClass: 'transient',
@@ -432,7 +486,7 @@ ${diskAuto.trim()}
       };
 
       const fullDoc = `${buildFrontmatter(meta)}\n${composedBody}`;
-      fs.writeFileSync(absPath, fullDoc, 'utf8');
+      await this.storage.write(relPath, fullDoc);
 
       idx.entries[note.id] = {
         id: note.id,
@@ -445,39 +499,42 @@ ${diskAuto.trim()}
         hash: sha256(fullDoc),
         auto_hash: autoHash,
       };
-      this.#saveIndex(idx);
+      await this.#saveIndex(idx);
       this.lastSyncAt = now;
 
       return { queued: false, id: note.id, path: relPath, conflict, hash: idx.entries[note.id].hash };
+    } catch (err) {
+      // Une indisponibilité réseau du backend (Mode 2) est transitoire : on met en file persistante.
+      if (err.code === 'VAULT_UNAVAILABLE') return this.#queueOrThrow(note, err, skipQueueOnFail);
+      throw err;
     } finally {
-      this.#releaseFileLock();
+      await this.#releaseLock();
     }
   }
 
   /**
    * §10.2 & §10.5 — Consultation autonome OBLIGATOIRE du vault AVANT chaque analyse.
    */
-  getCompanyContext(ticker) {
-    this.ensureStructure();
-    const idx = this.#loadIndex();
+  async getCompanyContext(ticker) {
+    await this.ensureStructure();
+    const idx = await this.#loadIndex();
     const allEntries = Object.values(idx.entries);
     const matching = allEntries.filter((e) => e.ticker === ticker || (e.links && e.links.some((l) => l.includes(ticker))));
 
-    const readNote = (entry) => {
-      let full;
+    const readNote = async (entry) => {
+      let raw;
       try {
-        full = this.#resolveInsideVault(entry.path);
+        raw = await this.storage.read(entry.path);
       } catch {
-        return null; // entrée d'index corrompue pointant hors du vault : ignorée plutôt que lue
+        return null; // entrée d'index corrompue pointant hors du vault (ou illisible) : ignorée plutôt que lue
       }
-      if (!fs.existsSync(full)) return null;
-      const raw = fs.readFileSync(full, 'utf8');
+      if (raw === null) return null;
       const { meta, body } = parseFrontmatter(raw);
       const human = extractBlock(body, '<!-- HUMAN:START -->', '<!-- HUMAN:END -->')?.trim() || '';
       return { ...entry, meta, human_notes: human, excerpt: body.slice(0, 600) };
     };
 
-    const notes = matching.map(readNote).filter(Boolean);
+    const notes = (await Promise.all(matching.map(readNote))).filter(Boolean);
     const analyses = notes.filter((n) => n.type === 'company' || n.type === 'forecast' || n.type === 'earnings').slice(0, 5);
     const openRecommendations = notes.filter((n) => n.type === 'recommendation' && (n.status === 'open' || n.status === 'en_cours'));
     const openForecasts = notes.filter((n) => n.type === 'forecast' && n.status === 'open');
@@ -485,15 +542,17 @@ ${diskAuto.trim()}
     const lessons = notes.filter((n) => n.type === 'lesson');
     const cutoff30 = Date.now() - 30 * 86400000;
     const recentNews = notes.filter((n) => n.type === 'news' && (!n.updated || Date.parse(n.updated) >= cutoff30));
-    const exposedStrategies = allEntries
-      .filter((e) => e.type === 'strategy' && (e.links?.includes(ticker) || e.links?.some((l) => l.includes(ticker))))
-      .map(readNote)
-      .filter(Boolean);
+    const exposedStrategies = (await Promise.all(
+      allEntries
+        .filter((e) => e.type === 'strategy' && (e.links?.includes(ticker) || e.links?.some((l) => l.includes(ticker))))
+        .map(readNote),
+    )).filter(Boolean);
 
     const context = {
       ticker,
       read_at: new Date().toISOString(),
-      vault_path: this.vaultPath,
+      vault_path: this.mode === 'filesystem' ? this.vaultPath : this.restUrl,
+      vault_mode: this.mode,
       total_related_notes: notes.length,
       analyses,
       open_recommendations: openRecommendations,
@@ -512,6 +571,7 @@ ${diskAuto.trim()}
         lessons: lessons.length,
         open_forecasts: openForecasts.length,
         recent_news: recentNews.length,
+        mode: this.mode,
       },
     });
     return context;
@@ -520,12 +580,12 @@ ${diskAuto.trim()}
   /**
    * Synchronise toute la DB vers le vault en construisant le réseau de connaissances (§10.6).
    */
-  syncAllFromDb(db) {
-    this.ensureStructure();
+  async syncAllFromDb(db) {
+    await this.ensureStructure();
     let written = 0;
 
     // Rejouer la file persistante d'abord
-    if (this.db) this.replayQueue();
+    if (this.db) await this.replayQueue();
 
     const companies = db.prepare('SELECT * FROM companies ORDER BY ticker ASC').all();
     const strategies = db.prepare('SELECT * FROM strategies').all();
@@ -555,7 +615,7 @@ ${diskAuto.trim()}
         ...coRecos.slice(0, 2).map((r) => `RECO--${r.created.slice(0, 10)}--${c.ticker}`),
         ...exposedStrats.map((s) => `STRAT--${s.slug}`),
       ];
-      this.upsertNote({
+      await this.upsertNote({
         id: c.id,
         type: 'company',
         ticker: c.ticker,
@@ -581,7 +641,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
     }
 
     // Mettre à jour 01_Entreprises/_Index.md
-    this.upsertNote({
+    await this.upsertNote({
       id: 'index_entreprises',
       type: 'company',
       folder: '01_Entreprises',
@@ -595,7 +655,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
 
     // 2. Dividendes (04_Dividendes)
     for (const d of dividends) {
-      this.upsertNote({
+      await this.upsertNote({
         id: d.id,
         type: 'dividend',
         ticker: d.ticker,
@@ -615,7 +675,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
 
     // 3. Résultats (03_Resultats)
     for (const e of earnings) {
-      this.upsertNote({
+      await this.upsertNote({
         id: e.id,
         type: 'earnings',
         ticker: e.ticker,
@@ -637,7 +697,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
     const sectorsSet = new Set(companies.map((c) => c.sector));
     for (const sec of sectorsSet) {
       const secCos = companies.filter((c) => c.sector === sec).map((c) => c.ticker);
-      this.upsertNote({
+      await this.upsertNote({
         id: `sector_${slugify(sec)}`,
         type: 'sector',
         filename: `SECTEUR--${slugify(sec)}.md`,
@@ -650,7 +710,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
     }
     for (const m of macros) {
       const mSectors = JSON.parse(m.sectors_json || '[]');
-      this.upsertNote({
+      await this.upsertNote({
         id: m.id,
         type: 'macro',
         filename: `MACRO--${slugify(m.theme)}.md`,
@@ -681,7 +741,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
         ...impactedFcs.map((f) => `FC--${f.issued_at.slice(0, 10)}--${f.ticker}`),
         ...impactedStrats.map((s) => `STRAT--${s.slug}`),
       ];
-      this.upsertNote({
+      await this.upsertNote({
         id: n.id,
         type: 'news',
         ticker: nTickers[0] || null,
@@ -708,7 +768,7 @@ ${n.summary}`,
     for (const f of forecasts) {
       const invalidation = JSON.parse(f.invalidation_json || '[]');
       const drivers = JSON.parse(f.drivers_json || '[]');
-      this.upsertNote({
+      await this.upsertNote({
         id: f.id,
         type: 'forecast',
         ticker: f.ticker,
@@ -736,7 +796,7 @@ ${invalidation.map((inv) => `- Invalidation : ${inv.condition} → ${inv.action}
     // 7. Recommandations (06_Recommandations)
     for (const r of recos) {
       const args = JSON.parse(r.arguments_json || '[]');
-      this.upsertNote({
+      await this.upsertNote({
         id: r.id,
         type: 'recommendation',
         ticker: r.ticker,
@@ -762,7 +822,7 @@ ${args.map((a) => `- [${a.tag}] ${a.text} _(source : ${a.source || 'modèle'})_`
     // 8. Stratégies (07_Strategies)
     for (const s of strategies) {
       const allocs = JSON.parse(s.allocations_json || '[]');
-      this.upsertNote({
+      await this.upsertNote({
         id: s.id,
         type: 'strategy',
         filename: `STRAT--${s.slug}.md`,
@@ -781,7 +841,7 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
 
     // 9. Discord (10_Discord)
     for (const c of contributors) {
-      this.upsertNote({
+      await this.upsertNote({
         id: c.id,
         type: 'discord_contributor',
         filename: `CONTRIB--${slugify(c.handle)}.md`,
@@ -796,7 +856,7 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
       written += 1;
     }
     for (const df of discordFcs) {
-      this.upsertNote({
+      await this.upsertNote({
         id: df.id,
         type: 'discord_forecast',
         ticker: df.ticker,
@@ -815,7 +875,7 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
 
     // 10. Leçons d'apprentissage (11_Apprentissage)
     for (const l of lessons) {
-      this.upsertNote({
+      await this.upsertNote({
         id: l.id,
         type: 'lesson',
         ticker: l.ticker,
@@ -834,7 +894,7 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
 
     // 11. Rapports hebdomadaires (12_Rapports_Hebdo)
     for (const rep of reports) {
-      this.upsertNote({
+      await this.upsertNote({
         id: rep.id,
         type: 'weekly_report',
         filename: `RAPPORT--${rep.week_iso}.md`,
@@ -846,11 +906,13 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
       written += 1;
     }
 
-    return { written, synced_at: this.lastSyncAt };
+    return { written, synced_at: this.lastSyncAt, mode: this.mode };
   }
 
-  gitBackup() {
-    this.ensureStructure();
+  /** Backup Git local : Mode 1 uniquement (le Mode 2 n'a pas d'accès shell au vault). */
+  async gitBackup() {
+    if (this.mode !== 'filesystem') return { committed: false, files: 0, skipped: 'rest' };
+    await this.ensureStructure();
     const gitDir = path.join(this.vaultPath, '.git');
     const opts = { cwd: this.vaultPath, stdio: 'pipe' };
     if (!fs.existsSync(gitDir)) {
@@ -866,9 +928,10 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
     return { committed: true, files: count };
   }
 
-  createSnapshot() {
-    if (!this.backupDir) return { created: false };
-    this.ensureStructure();
+  /** Snapshot quotidien : Mode 1 uniquement. */
+  async createSnapshot() {
+    if (this.mode !== 'filesystem' || !this.backupDir) return { created: false, skipped: this.mode === 'rest' ? 'rest' : 'no_backup_dir' };
+    await this.ensureStructure();
     const stamp = new Date().toISOString().slice(0, 10);
     const dest = path.join(this.backupDir, `vault-snapshot-${stamp}`);
     fs.mkdirSync(dest, { recursive: true });
@@ -879,9 +942,9 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
     return { created: true, path: dest };
   }
 
-  integrityCheck() {
-    this.ensureStructure();
-    const idx = this.#loadIndex();
+  async integrityCheck() {
+    await this.ensureStructure();
+    const idx = await this.#loadIndex();
     const missingFrontmatter = [];
     const duplicateIds = [];
     const hashMismatches = [];
@@ -889,23 +952,13 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
     const seenIds = new Map();
     const existingBasenames = new Set();
 
-    const files = [];
-    const walk = (dir) => {
-      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-        if (ent.name.startsWith('.') || ent.name === '13_Templates' || ent.name === '14_Attachments' || ent.name === '00_Inbox') continue;
-        const full = path.join(dir, ent.name);
-        if (ent.isDirectory()) walk(full);
-        else if (ent.name.endsWith('.md')) {
-          files.push(full);
-          existingBasenames.add(path.basename(ent.name, '.md'));
-        }
-      }
-    };
-    walk(this.vaultPath);
+    const files = (await this.storage.list({ excludeDirs: ['13_Templates', '14_Attachments', '00_Inbox'] }))
+      .filter((rel) => rel.endsWith('.md'));
+    for (const rel of files) existingBasenames.add(path.posix.basename(rel, '.md'));
 
-    for (const full of files) {
-      const rel = path.relative(this.vaultPath, full).replace(/\\/g, '/');
-      const content = fs.readFileSync(full, 'utf8');
+    for (const rel of files) {
+      const content = await this.storage.read(rel);
+      if (content === null) continue;
       const { meta } = parseFrontmatter(content);
       if (!meta || !meta.id) {
         missingFrontmatter.push(rel);
@@ -934,6 +987,7 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
 
     const report = {
       checked_at: new Date().toISOString(),
+      mode: this.mode,
       total_files: files.length,
       ok: missingFrontmatter.length === 0 && duplicateIds.length === 0,
       missing_frontmatter: missingFrontmatter,
@@ -951,7 +1005,7 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
       : 0;
     return {
       mode: this.mode,
-      path: this.vaultPath,
+      path: this.mode === 'filesystem' ? this.vaultPath : this.restUrl,
       synced_at: this.lastSyncAt,
       pending_writes: pendingWrites,
       integrity: this.lastIntegrity ? (this.lastIntegrity.ok ? 'ok' : 'degraded') : 'unchecked',

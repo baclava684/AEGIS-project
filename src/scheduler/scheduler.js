@@ -2,33 +2,39 @@ import crypto from 'node:crypto';
 import { newCorrelationId } from '../logger.js';
 import { resolveForecast, recalibrateWeights, computeCalibrationScorecard } from '../engine/learning.js';
 import { generateWeeklyReport } from '../engine/weeklyReport.js';
+import { ingestDiscordExport, pollDiscordBot, resolveDueDiscordForecasts } from '../engine/discordSync.js';
+import { nextRunAt, describeSchedule } from './calendar.js';
 
 export const JOB_SPECS = [
-  { name: 'ingest_quotes', intervalMs: 60_000, timeoutMs: 20_000, window: '09:00-17:35 CET ouvrés', retries: 3 },
-  { name: 'ingest_news', intervalMs: 15 * 60_000, timeoutMs: 60_000, window: '24/7', retries: 3 },
-  { name: 'ingest_dividends', intervalMs: 24 * 3600_000, timeoutMs: 120_000, window: '06:10 CET', retries: 3 },
-  { name: 'ingest_earnings', intervalMs: 24 * 3600_000, timeoutMs: 120_000, window: '06:20 CET', retries: 3 },
-  { name: 'discord_ingest', intervalMs: 30 * 60_000, timeoutMs: 90_000, window: '07:00-23:00 CET', retries: 2 },
-  { name: 'forecast_run', intervalMs: 7 * 24 * 3600_000, timeoutMs: 15 * 60_000, window: 'Dimanche 18:00 CET', retries: 2 },
-  { name: 'resolve_forecasts', intervalMs: 24 * 3600_000, timeoutMs: 5 * 60_000, window: '18:30 CET', retries: 3 },
-  { name: 'score_and_learn', intervalMs: 7 * 24 * 3600_000, timeoutMs: 10 * 60_000, window: 'Lundi 05:30 CET', retries: 2 },
-  { name: 'weekly_report', intervalMs: 7 * 24 * 3600_000, timeoutMs: 10 * 60_000, window: 'Lundi 07:00 CET', retries: 1 },
-  { name: 'vault_sync', intervalMs: 5 * 60_000, timeoutMs: 60_000, window: '5 min + événementiel', retries: 3 },
-  { name: 'vault_backup', intervalMs: 24 * 3600_000, timeoutMs: 5 * 60_000, window: '03:00 CET', retries: 2 },
-  { name: 'integrity_check', intervalMs: 7 * 24 * 3600_000, timeoutMs: 10 * 60_000, window: 'Dimanche 04:00 CET', retries: 1 },
-  { name: 'healthcheck', intervalMs: 60_000, timeoutMs: 5_000, window: '1 min', retries: 1 },
+  { name: 'ingest_quotes', schedule: { everyMs: 60_000, days: [1, 2, 3, 4, 5], from: '09:00', to: '17:35' }, timeoutMs: 20_000, window: '09:00-17:35 CET ouvrés', retries: 3 },
+  { name: 'ingest_news', schedule: { everyMs: 15 * 60_000 }, timeoutMs: 60_000, window: '24/7', retries: 3 },
+  { name: 'ingest_dividends', schedule: { dailyAt: '06:10' }, timeoutMs: 120_000, window: '06:10 CET', retries: 3 },
+  { name: 'ingest_earnings', schedule: { dailyAt: '06:20' }, timeoutMs: 120_000, window: '06:20 CET', retries: 3 },
+  { name: 'discord_ingest', schedule: { everyMs: 30 * 60_000, from: '07:00', to: '23:00' }, timeoutMs: 90_000, window: '07:00-23:00 CET', retries: 2 },
+  { name: 'forecast_run', schedule: { weeklyAt: { weekday: 0, at: '18:00' } }, timeoutMs: 15 * 60_000, window: 'Dimanche 18:00 CET', retries: 2 },
+  { name: 'resolve_forecasts', schedule: { dailyAt: '18:30' }, timeoutMs: 5 * 60_000, window: '18:30 CET', retries: 3 },
+  { name: 'score_and_learn', schedule: { weeklyAt: { weekday: 1, at: '05:30' } }, timeoutMs: 10 * 60_000, window: 'Lundi 05:30 CET', retries: 2 },
+  { name: 'weekly_report', schedule: { weeklyAt: { weekday: 1, at: '07:00' } }, timeoutMs: 10 * 60_000, window: 'Lundi 07:00 CET', retries: 1 },
+  { name: 'vault_sync', schedule: { everyMs: 5 * 60_000 }, timeoutMs: 60_000, window: '5 min + événementiel', retries: 3 },
+  { name: 'vault_backup', schedule: { dailyAt: '03:00' }, timeoutMs: 5 * 60_000, window: '03:00 CET', retries: 2 },
+  { name: 'integrity_check', schedule: { weeklyAt: { weekday: 0, at: '04:00' } }, timeoutMs: 10 * 60_000, window: 'Dimanche 04:00 CET', retries: 1 },
+  { name: 'healthcheck', schedule: { everyMs: 60_000 }, timeoutMs: 5_000, window: '1 min', retries: 1 },
 ];
 
 export class JobScheduler {
-  constructor({ db, vault, ingestion, pipeline, logger, backoffMs = [2000, 8000, 30000] }) {
+  constructor({ db, vault, ingestion, pipeline, logger, backoffMs = [2000, 8000, 30000], discord = {}, timezone = 'Europe/Paris', specs = JOB_SPECS }) {
     this.db = db;
     this.vault = vault;
     this.ingestion = ingestion;
     this.pipeline = pipeline;
     this.logger = logger;
     this.backoffMs = backoffMs;
+    this.discord = discord;
+    this.timezone = timezone;
+    this.specs = specs;
     this.ownerId = `worker_${process.pid}_${crypto.randomBytes(3).toString('hex')}`;
     this.timers = [];
+    this.nextRuns = {};
     this.running = false;
     this.handlers = this.#buildHandlers();
   }
@@ -48,20 +54,52 @@ export class JobScheduler {
       },
       ingest_news: async () => {
         const res = await this.ingestion.fetchNews();
-        return { rows: res.items.length, degraded: res.degraded };
+        const persisted = this.ingestion.persistNews(res.items);
+        return { rows: persisted, degraded: res.degraded, details: { fetched: res.items.length, sources_down: res.sourcesDown } };
       },
       ingest_dividends: async () => {
         const items = await this.ingestion.breakers.dividends_feed.execute(() => this.ingestion.adapters.dividends_feed());
-        return { rows: items.length, degraded: false };
+        const persisted = this.ingestion.persistDividends(items);
+        return { rows: persisted, degraded: false, details: { fetched: items.length } };
       },
       ingest_earnings: async () => {
         const items = await this.ingestion.breakers.earnings_feed.execute(() => this.ingestion.adapters.earnings_feed());
-        return { rows: items.length, degraded: false };
+        const persisted = this.ingestion.persistEarnings(items);
+        return { rows: persisted, degraded: false, details: { fetched: items.length } };
       },
       discord_ingest: async () => {
-        // Silencieux et journalisé si aucun bot/export externe configuré (arbitrage A5)
-        const count = this.db.prepare('SELECT COUNT(*) AS c FROM discord_forecasts').get().c;
-        return { rows: count, degraded: false };
+        // Deux modes autorisés (ADR-005) : export JSON local et/ou bot officiel. Sans configuration,
+        // le job reste silencieux (arbitrage A5) mais résout toujours les signaux arrivés à échéance.
+        const details = {};
+        let rows = 0;
+        let degraded = false;
+        if (this.discord.exportPath) {
+          try {
+            details.export = ingestDiscordExport(this.db, { exportPath: this.discord.exportPath });
+            rows += details.export.accepted;
+          } catch (err) {
+            degraded = true;
+            details.export_error = err.message;
+            this.logger?.warn('Ingestion export Discord en échec', { job: 'discord_ingest', errorClass: 'transient', context: { error: err.message } });
+          }
+        }
+        if (this.discord.botToken) {
+          try {
+            details.bot = await pollDiscordBot(this.db, { token: this.discord.botToken, apiBase: this.discord.apiBase });
+            rows += details.bot.accepted;
+            if (details.bot.errors.length > 0) degraded = true;
+          } catch (err) {
+            degraded = true;
+            details.bot_error = err.message;
+            this.logger?.warn('Synchronisation bot Discord en échec', { job: 'discord_ingest', errorClass: 'transient', context: { error: err.message } });
+          }
+        }
+        if (!this.discord.exportPath && !this.discord.botToken) {
+          details.note = 'Aucune source Discord configurée (DISCORD_EXPORT_PATH / DISCORD_BOT_TOKEN).';
+        }
+        details.resolution = resolveDueDiscordForecasts(this.db);
+        rows += details.resolution.resolved;
+        return { rows, degraded, details };
       },
       forecast_run: async () => {
         const tickers = this.db.prepare('SELECT ticker FROM companies WHERE watchlist = 1').all().map((r) => r.ticker);
@@ -81,14 +119,14 @@ export class JobScheduler {
         for (const fc of due) {
           const q = this.db.prepare('SELECT close FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 1').get(fc.ticker);
           if (!q) continue;
-          resolveForecast(this.db, this.vault, fc.id, q.close);
+          await resolveForecast(this.db, this.vault, fc.id, q.close);
           rows += 1;
         }
         return { rows, degraded: false };
       },
       score_and_learn: async () => {
         const recal = recalibrateWeights(this.db);
-        const card = computeCalibrationScorecard(this.db, this.vault);
+        const card = await computeCalibrationScorecard(this.db, this.vault);
         return { rows: card.n_resolved, degraded: Boolean(card.brier_alert_3w), details: { recalibrated: recal.recalibrated } };
       },
       weekly_report: async () => {
@@ -97,23 +135,23 @@ export class JobScheduler {
         if (lastLearn && lastLearn.status === 'failed') {
           throw new Error('Publication bloquée : score_and_learn en échec.');
         }
-        const rep = generateWeeklyReport(this.db, this.vault, { sourcesHealth: this.ingestion.getSourcesHealth() });
+        const rep = await generateWeeklyReport(this.db, this.vault, { sourcesHealth: this.ingestion.getSourcesHealth() });
         if (!rep.validation.valid) {
           throw new Error(`Rapport rejeté par le validateur : ${rep.validation.errors.join(' | ')}`);
         }
         return { rows: 1, degraded: rep.status === 'incomplet' };
       },
       vault_sync: async () => {
-        const res = this.vault.syncAllFromDb(this.db);
+        const res = await this.vault.syncAllFromDb(this.db);
         return { rows: res.written, degraded: false };
       },
       vault_backup: async () => {
-        const gitRes = this.vault.gitBackup();
-        const snap = this.vault.createSnapshot();
+        const gitRes = await this.vault.gitBackup();
+        const snap = await this.vault.createSnapshot();
         return { rows: gitRes.files + (snap.created ? 1 : 0), degraded: false };
       },
       integrity_check: async () => {
-        const report = this.vault.integrityCheck();
+        const report = await this.vault.integrityCheck();
         return { rows: report.total_files, degraded: !report.ok };
       },
       healthcheck: async () => {
@@ -169,7 +207,7 @@ export class JobScheduler {
     }
 
     // Rejouer les écritures vault en attente
-    const replay = this.vault.replayQueue();
+    const replay = await this.vault.replayQueue();
 
     // Relancer de manière idempotente chaque job unique interrompu
     const uniqueJobs = [...new Set(recoveredJobs)];
@@ -206,7 +244,7 @@ export class JobScheduler {
   }
 
   async runJob(jobName, { customHandler = null } = {}) {
-    const spec = JOB_SPECS.find((j) => j.name === jobName);
+    const spec = this.specs.find((j) => j.name === jobName);
     const handler = customHandler || this.handlers[jobName];
     if (!spec || !handler) throw new Error(`Job inconnu : ${jobName}`);
 
@@ -230,10 +268,11 @@ export class JobScheduler {
           const res = await this.#withTimeout(Promise.resolve().then(() => handler()), spec.timeoutMs, jobName);
           const status = res?.degraded ? 'degraded' : 'ok';
           const endedAt = new Date().toISOString();
+          const details = res?.details ?? null;
           this.db.prepare(`
-            UPDATE job_runs SET ended_at = ?, status = ?, attempt = ?, rows = ?, error = NULL WHERE id = ?
-          `).run(endedAt, status, attempt, res?.rows ?? 0, runId);
-          return { id: runId, job: jobName, status, attempt, rows: res?.rows ?? 0, correlation_id: cid };
+            UPDATE job_runs SET ended_at = ?, status = ?, attempt = ?, rows = ?, details_json = ?, error = NULL WHERE id = ?
+          `).run(endedAt, status, attempt, res?.rows ?? 0, JSON.stringify(details ?? {}), runId);
+          return { id: runId, job: jobName, status, attempt, rows: res?.rows ?? 0, details, correlation_id: cid };
         } catch (err) {
           lastErr = err;
           this.logger?.warn(`Échec job ${jobName} (tentative ${attempt}/${spec.retries})`, {
@@ -261,37 +300,53 @@ export class JobScheduler {
   }
 
   /**
-   * Planifie TOUS les jobs déclarés dans `JOB_SPECS` (13) — pas seulement les 4 plus fréquents.
-   * Sans cela, la boucle d'apprentissage (resolve_forecasts → score_and_learn → weekly_report),
-   * les backups vault et le contrôle d'intégrité ne tournaient jamais automatiquement.
-   * Intervalles = `intervalMs` de la spec (la cadence fine type « dimanche 18:00 » reste indicative).
+   * Planifie TOUS les jobs déclarés dans `JOB_SPECS` (13) selon leur cadence calendaire
+   * (`schedule`), interprétée dans le fuseau configuré : intervalle éventuellement restreint à une
+   * fenêtre, heure quotidienne ou heure hebdomadaire. Chaque job est réarmé après exécution ;
+   * `runJob()` (déclenchement manuel) ignore les fenêtres.
    */
   start() {
     if (this.running) return;
     this.running = true;
-    for (const spec of JOB_SPECS) {
+    for (const spec of this.specs) {
       if (!this.handlers[spec.name]) continue;
-      const t = setInterval(() => {
-        this.runJob(spec.name).catch(() => {});
-      }, spec.intervalMs);
-      // unref() : ne bloque pas la sortie propre des tests / CLI
-      if (typeof t.unref === 'function') t.unref();
-      this.timers.push(t);
+      this.#arm(spec);
     }
   }
 
+  #arm(spec) {
+    const now = new Date();
+    const next = nextRunAt(spec.schedule, now, this.timezone);
+    this.nextRuns[spec.name] = next.toISOString();
+    const timer = setTimeout(async () => {
+      if (!this.running) return;
+      try {
+        await this.runJob(spec.name);
+      } catch {
+        // runJob journalise déjà l'échec ; on réarme dans tous les cas
+      }
+      if (this.running) this.#arm(spec);
+    }, Math.max(0, next.getTime() - now.getTime()));
+    // unref() : ne bloque pas la sortie propre des tests / CLI
+    if (typeof timer.unref === 'function') timer.unref();
+    this.timers.push(timer);
+  }
+
   stop() {
-    for (const t of this.timers) clearInterval(t);
+    for (const t of this.timers) clearTimeout(t);
     this.timers = [];
+    this.nextRuns = {};
     this.running = false;
   }
 
   getJobsStatus() {
     const out = {};
-    for (const spec of JOB_SPECS) {
+    for (const spec of this.specs) {
       const last = this.db.prepare('SELECT * FROM job_runs WHERE job = ? ORDER BY started_at DESC LIMIT 1').get(spec.name);
       out[spec.name] = {
         window: spec.window,
+        schedule: describeSchedule(spec.schedule),
+        next_run_at: this.nextRuns[spec.name] || null,
         last_status: last ? last.status : 'never_run',
         last_started_at: last ? last.started_at : null,
         last_ended_at: last ? last.ended_at : null,
