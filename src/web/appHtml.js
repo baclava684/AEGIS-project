@@ -239,7 +239,7 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <span class="c-chip c-chip--fait" id="session-badge">Session…</span>
         <a href="/meridien.html" class="c-btn c-btn--ghost c-btn--sm" title="Ouvrir la landing autonome LIVRABLE A">Vitrine HTML</a>
-        <button type="button" class="c-btn c-btn--ghost c-btn--sm" id="app-theme-btn">Thème</button>
+        <button type="button" class="c-btn c-btn--ghost c-btn--sm" id="app-theme-btn" aria-label="Basculer le thème clair ou sombre" title="Changer de thème"></button>
       </div>
     </div>
   </header>
@@ -257,7 +257,6 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
   <footer class="c-footer">
     <div class="l-wrap" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:14px;align-items:center;">
       <div id="footer-health" class="c-status c-status--ok"><span class="c-status__dot"></span>Vérification de la santé système…</div>
-      <div>Analyses informatives — ne constituent pas un conseil en investissement. Performance passée ≠ performance future.</div>
     </div>
   </footer>
 
