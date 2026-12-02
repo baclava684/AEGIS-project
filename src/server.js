@@ -31,7 +31,7 @@ const SECURITY_HEADERS = {
 };
 
 // La vitrine autonome (LIVRABLE A) est 100 % inline et sans CDN : on interdit tout origine externe.
-const LANDING_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+const LANDING_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 const appCsp = (nonce) => `default-src 'self'; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'`;
 
@@ -70,6 +70,35 @@ function sendJson(res, status, payload, extraHeaders = {}) {
 function sendText(res, status, text, contentType = 'text/plain; charset=utf-8', extraHeaders = {}) {
   res.writeHead(status, { 'Content-Type': contentType, ...extraHeaders });
   res.end(text);
+}
+
+// Icônes/matière de marque : fichiers binaires servis depuis `assets/` (liste blanche stricte, pas de traversée).
+const BRAND_ASSETS = new Map([
+  ['/favicon.ico', ['icons/favicon.ico', 'image/x-icon']],
+  ['/favicon.svg', ['icons/favicon.svg', 'image/svg+xml']],
+  ['/logo.svg', ['icons/logo.svg', 'image/svg+xml']],
+  ['/icon-192.png', ['icons/icon-192.png', 'image/png']],
+  ['/icon-256.png', ['icons/icon-256.png', 'image/png']],
+  ['/icon-512.png', ['icons/icon-512.png', 'image/png']],
+  ['/apple-touch-icon.png', ['icons/apple-touch-icon.png', 'image/png']],
+  ['/manifest.webmanifest', ['manifest.webmanifest', 'application/manifest+json; charset=utf-8']],
+]);
+
+function sendBrandAsset(res, pathname) {
+  const entry = BRAND_ASSETS.get(pathname);
+  if (!entry) return false;
+  const [relPath, contentType] = entry;
+  const filePath = path.join(ROOT_DIR, 'assets', relPath);
+  if (!fs.existsSync(filePath)) return false;
+  const body = fs.readFileSync(filePath);
+  res.writeHead(200, {
+    'Content-Type': contentType,
+    'Content-Length': String(body.length),
+    'Cache-Control': 'public, max-age=3600',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(body);
+  return true;
 }
 
 async function readJsonBody(req, maxBytes = 256 * 1024) {
@@ -317,6 +346,9 @@ export function createHttpServer(ctx) {
         const js = fs.readFileSync(path.join(ROOT_DIR, 'src', 'web', 'appClient.js'), 'utf8');
         return sendText(res, 200, js, 'application/javascript; charset=utf-8', { 'Cache-Control': 'no-cache' });
       }
+
+      // 3 bis. Identité visuelle : favicon, icônes PWA, manifeste (aucune dépendance externe)
+      if (method === 'GET' && sendBrandAsset(res, pathname)) return;
 
       // 4. LIVRABLE A (fichier autonome) & OpenAPI spec
       if (method === 'GET' && pathname === '/meridien.html') {

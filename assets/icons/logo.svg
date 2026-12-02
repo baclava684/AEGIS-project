@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Logo Méridien">
+  <defs>
+    <radialGradient id="m-up-glow" cx="0.26" cy="0.24" r="0.6">
+      <stop offset="0" stop-color="#2FD37F" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="#2FD37F" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="m-down-glow" cx="0.76" cy="0.82" r="0.6">
+      <stop offset="0" stop-color="#F0554F" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#F0554F" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#07090B"/>
+  <rect width="512" height="512" rx="112" fill="url(#m-up-glow)"/>
+  <rect width="512" height="512" rx="112" fill="url(#m-down-glow)"/>
+  <circle cx="256" cy="256" r="152" fill="none" stroke="#969EA6" stroke-opacity="0.36" stroke-width="5"/>
+  <path d="M164 348 L208 194" fill="none" stroke="#2FD37F" stroke-width="40" stroke-linecap="round"/>
+  <path d="M208 194 L256 296" fill="none" stroke="#F0554F" stroke-width="40" stroke-linecap="round"/>
+  <path d="M256 296 L304 194" fill="none" stroke="#2FD37F" stroke-width="40" stroke-linecap="round"/>
+  <path d="M304 194 L348 348" fill="none" stroke="#F0554F" stroke-width="40" stroke-linecap="round"/>
+  <rect x="1" y="1" width="510" height="510" rx="112" fill="none" stroke="#969EA6" stroke-opacity="0.22" stroke-width="2"/>
+</svg>

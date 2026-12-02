@@ -18,6 +18,8 @@
     "typecheck": "node scripts/check-contracts.js",
     "build": "node scripts/build.js",
     "smoke": "node scripts/smoke-e2e.js",
+    "desktop": "bash scripts/meridien-desktop.sh",
+    "desktop:install": "bash scripts/install-desktop-shortcut.sh",
     "verify:all": "npm run lint && npm run typecheck && npm run test && npm run build && npm run smoke",
     "db:backup": "node scripts/db-backup.js",
     "db:restore": "node scripts/db-restore.js",

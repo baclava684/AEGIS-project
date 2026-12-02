@@ -247,6 +247,24 @@
           <a href="/analyses/AIR.PA" data-link class="c-btn c-btn--primary c-btn--sm">Ouvrir AIR.PA</a>
           <a href="/rapports" data-link class="c-btn c-btn--ghost c-btn--sm">Rapport hebdo</a>`)}
 
+        <section class="c-hero3d" aria-label="Méridien — globe de données">
+          <div class="c-hero3d__scene" aria-hidden="true">
+            <div class="c-hero3d__globe">
+              <span class="c-hero3d__ring"></span>
+              <span class="c-hero3d__ring"></span>
+              <span class="c-hero3d__ring"></span>
+              <span class="c-hero3d__ring"></span>
+              <span class="c-hero3d__core"></span>
+              <span class="c-hero3d__orbit"><i></i></span>
+            </div>
+          </div>
+          <div class="c-hero3d__body">
+            <div class="c-card__label">Terminal en ligne</div>
+            <h2 class="c-hero3d__title">Chaque couche de données converge vers une décision.</h2>
+            <p class="t-micro" style="margin:0;">Fondamentaux, dividendes, macro, actualités et signaux de marché consolidés dans un même référentiel, avec mémoire Obsidian et calibration continue.</p>
+          </div>
+        </section>
+
         <div class="c-grid-4">
           <article class="c-card"><div class="c-card__label">Prévisions résolues</div><div class="c-card__value">${sc.n_resolved}</div><div class="t-micro">Ouvertes : ${sc.n_open} · Attestées : ${sc.n_verified} · Exclues : ${sc.n_unverified}</div></article>
           <article class="c-card"><div class="c-card__label">Direction correcte</div><div class="c-card__value t-up">${sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : missing}</div><div class="t-micro">Couverture P10–P90 : ${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : 'N/A'}</div></article>
@@ -931,23 +949,69 @@
     const me = await api('/api/v1/auth/me');
     if (!me.authenticated) {
       root.innerHTML = `
-        <div style="display:grid;gap:20px;max-width:56ch;">
-          <h1>Administration</h1>
-          <p>Connectez-vous avec une clé API disposant du scope <code>admin:jobs</code>. La session est portée par un cookie HttpOnly (SameSite=Strict) et expire automatiquement.</p>
-          <form class="c-card" id="admin-login-form">
-            <div class="c-field"><label for="adm-key">Clé API</label><input id="adm-key" type="password" autocomplete="current-password" required placeholder="mrd_…"></div>
-            <div style="display:flex;justify-content:flex-end;"><button type="submit" class="c-btn c-btn--primary">Se connecter</button></div>
-          </form>
-          <p class="t-micro">En développement, la clé par défaut est définie par <code>DEFAULT_ADMIN_API_KEY</code> (voir <code>.env.example</code>).</p>
-        </div>`;
-      document.getElementById('admin-login-form').addEventListener('submit', async (e) => {
+        <section class="c-login">
+          <div class="c-login__card c-card" id="login-card">
+            <div class="c-login__logo" aria-hidden="true">
+              <svg viewBox="0 0 512 512" focusable="false"><circle cx="256" cy="256" r="152" fill="none" stroke="#969EA6" stroke-opacity="0.4" stroke-width="8"/><path d="M164 348 L208 194" fill="none" stroke="#2FD37F" stroke-width="40" stroke-linecap="round"/><path d="M208 194 L256 296" fill="none" stroke="#F0554F" stroke-width="40" stroke-linecap="round"/><path d="M256 296 L304 194" fill="none" stroke="#2FD37F" stroke-width="40" stroke-linecap="round"/><path d="M304 194 L348 348" fill="none" stroke="#F0554F" stroke-width="40" stroke-linecap="round"/></svg>
+            </div>
+            <h1 class="c-login__title">Connexion au terminal</h1>
+            <p class="t-micro" style="margin:0;">Clé API disposant du scope <code>admin:jobs</code>. La session est portée par un cookie HttpOnly (SameSite=Strict) et expire automatiquement.</p>
+            <form class="c-login__form" id="admin-login-form" novalidate>
+              <div class="c-field">
+                <label for="adm-key">Clé API</label>
+                <input id="adm-key" type="password" autocomplete="current-password" required placeholder="mrd_…">
+              </div>
+              <button type="submit" class="c-btn c-btn--primary" id="login-submit">
+                <span class="c-btn__spinner" aria-hidden="true"></span>
+                <span id="login-submit-label">Se connecter</span>
+              </button>
+            </form>
+            <div class="c-login__success" id="login-success" hidden>
+              <svg class="c-login__check" viewBox="0 0 64 64" aria-hidden="true">
+                <circle cx="32" cy="32" r="24" fill="none" stroke="var(--accent)" stroke-width="3"/>
+                <path d="M21 33l8 8 16-16" fill="none" stroke="var(--accent)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <p class="t-micro" style="margin:0;">Session ouverte, chargement du terminal…</p>
+            </div>
+            <p class="t-micro" style="margin:0;">En développement, la clé par défaut est définie par <code>DEFAULT_ADMIN_API_KEY</code> (voir <code>.env.example</code>).</p>
+          </div>
+        </section>`;
+      const loginForm = document.getElementById('admin-login-form');
+      loginForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        const card = document.getElementById('login-card');
+        const button = document.getElementById('login-submit');
+        const label = document.getElementById('login-submit-label');
+        const keyField = document.getElementById('adm-key');
+        if (!keyField.value.trim()) {
+          card.classList.remove('is-error');
+          card.classList.add('is-error');
+          setTimeout(() => card.classList.remove('is-error'), 600);
+          keyField.focus();
+          notify('Renseignez votre clé API.', 'error');
+          return;
+        }
+        button.classList.add('is-loading');
+        card.classList.add('is-connecting');
+        if (label) label.textContent = 'Connexion…';
         try {
-          await api('/api/v1/auth/login', { method: 'POST', body: JSON.stringify({ api_key: document.getElementById('adm-key').value.trim() }) });
+          await api('/api/v1/auth/login', { method: 'POST', body: JSON.stringify({ api_key: keyField.value.trim() }) });
+          button.classList.remove('is-loading');
+          card.classList.remove('is-connecting');
+          loginForm.hidden = true;
+          const success = document.getElementById('login-success');
+          if (success) success.hidden = false;
           notify('Session ouverte.', 'ok');
           await refreshSessionBadge();
-          await renderAdmin();
+          setTimeout(() => { renderAdmin().catch(() => {}); }, 700);
         } catch (err) {
+          button.classList.remove('is-loading');
+          card.classList.remove('is-connecting');
+          if (label) label.textContent = 'Se connecter';
+          card.classList.remove('is-error');
+          void card.offsetWidth;
+          card.classList.add('is-error');
+          setTimeout(() => card.classList.remove('is-error'), 600);
           notify(err.message, 'error');
         }
       });
@@ -1218,6 +1282,24 @@
     document.documentElement.setAttribute('data-theme', next);
     localStorage.setItem('meridien_theme', next);
   });
+
+  // --- Interactions 3D : inclinaison douce des cartes au survol (désactivée si mouvement réduit) ---
+  const prefersReducedMotion = typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!prefersReducedMotion && typeof document.addEventListener === 'function') {
+    document.addEventListener('pointermove', (e) => {
+      const card = e.target && e.target.closest ? e.target.closest('.c-card') : null;
+      if (!card || card.classList.contains('c-login__card')) return;
+      const r = card.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const dx = (e.clientX - r.left) / r.width - 0.5;
+      const dy = (e.clientY - r.top) / r.height - 0.5;
+      card.style.transform = `perspective(900px) rotateY(${(dx * 4).toFixed(2)}deg) rotateX(${(-dy * 4).toFixed(2)}deg) translateY(-3px)`;
+    });
+    document.addEventListener('pointerleave', () => {
+      document.querySelectorAll('.c-card').forEach((card) => { card.style.transform = ''; });
+    }, true);
+  }
 
   refreshSessionBadge();
   refreshHealth();

@@ -18,6 +18,30 @@ En développement, le premier démarrage d'une base sans société charge aussi 
 
 En production, l'application **ne charge pas** le seed et refuse une base contenant des sources `seed:*`, des données historiques `unverified:legacy*` ou la clé administrateur de développement active. Utiliser une base distincte avec données autorisées et suivre [RUNBOOK.md](./RUNBOOK.md) avant toute exposition publique.
 
+## Raccourci bureau, logo & identité visuelle
+
+```bash
+npm run desktop:install    # installe l'icône + le raccourci « Méridien » sur le Bureau
+npm run desktop            # démarre le serveur local et ouvre le terminal dans le navigateur
+```
+
+Installateur : détecte le Bureau (`xdg-user-dir DESKTOP`, `~/Bureau`, `~/Desktop`), copie
+l'icône dans `~/.local/share/icons/hicolor/512x512/apps/` et installe `meridien.desktop`
+(Bureau + menu d'applications, marqué « de confiance » pour GNOME). Windows et macOS :
+voir `assets/desktop/README.md`.
+
+Identité : `assets/icons/logo.svg` (même source que l'icône de fenêtre) décliné en
+`favicon.svg`, `favicon.ico`, `icon-192.png`, `icon-256.png`, `icon-512.png`,
+`apple-touch-icon.png` et `assets/manifest.webmanifest` (PWA installable). Les routes
+`/favicon.ico`, `/favicon.svg`, `/icon-*.png`, `/apple-touch-icon.png` et
+`/manifest.webmanifest` sont servies par `src/server.js` depuis une liste blanche stricte :
+zéro CDN, zéro requête tierce.
+
+Le terminal intègre des éléments 3D et des animations d'entrée : globe méridien en CSS 3D
+sur la vue d'ensemble, inclinaison douce des cartes au pointeur, apparition échelonnée des
+blocs, carte de connexion animée (logo flottant, spinner, coche tracée, secousse sur erreur).
+Tout est neutralisé sous `prefers-reduced-motion: reduce`.
+
 ## Deux livrables complémentaires (arbitrage A1)
 
 - **LIVRABLE A (`meridien.html`)** : landing + démonstrateur autonome en **un seul fichier HTML**, zéro CDN, zéro build, ouvrable par double-clic hors ligne. Aussi servi à `/meridien.html`.
@@ -64,7 +88,8 @@ src/
   security/                Clés API scoppées, sessions signées, anti-CSRF, rate-limit, journal d'audit
   mcp/                     Outils MCP + serveur stdio JSON-RPC 2.0
   web/                     Shell HTML (appHtml.js) + client SPA (appClient.js) branchés sur l'API live
-scripts/                   CLI migrate, seed, vault-sync, lint, check-contracts, build, smoke-e2e
+assets/                    Logo SVG maître, icônes favicon/PWA, manifeste, raccourcis bureau
+scripts/                   CLI migrate, seed, vault-sync, lint, check-contracts, build, smoke-e2e, lanceur bureau
 tests/                     Suite automatisée node:test (unitaires, intégration, résilience, API, SPA)
 docs/adr/                  9 Architecture Decision Records
 ```

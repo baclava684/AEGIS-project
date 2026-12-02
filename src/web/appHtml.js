@@ -17,6 +17,13 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
   <title>${safeBrand} — Terminal d'analyse boursière &amp; mémoire Obsidian</title>
   <meta name="description" content="Application web d'analyse financière multi-couches, prévisions P10–P90 calibrées, stratégies comparées, calendrier dividendes et mémoire centrale Obsidian.">
   <meta name="color-scheme" content="dark light">
+  <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico?v=2" sizes="any">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+  <link rel="manifest" href="/manifest.webmanifest?v=2">
+  <meta name="theme-color" content="#07090B" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F7F6F2" media="(prefers-color-scheme: light)">
+  <meta property="og:image" content="/icon-512.png?v=2">
   <style${nonceAttr}>
     :root {
       --font-display: "Suisse Int'l", "Inter Tight", "Helvetica Neue", Inter, system-ui, sans-serif;
@@ -131,6 +138,78 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
     .c-prose a { color:var(--accent); }
     fieldset { color:var(--text-mid); }
     #session-badge { text-transform:none; letter-spacing:0; }
+
+    /* --- Logo, éléments 3D & animations (connexion) --- */
+    .c-brand { perspective: 600px; }
+    .c-brand__logo { width:34px; height:34px; flex:none; filter: drop-shadow(0 4px 10px rgba(47,211,127,.28)); transition: transform var(--dur-2) var(--ease-out-quart), filter var(--dur-2); }
+    .c-brand:hover .c-brand__logo, .c-brand:focus-visible .c-brand__logo { transform: rotateY(22deg) rotateX(8deg) scale(1.08); filter: drop-shadow(0 8px 18px rgba(47,211,127,.45)); }
+    .c-card { transform-style: preserve-3d; transition: transform var(--dur-2) var(--ease-out-quart), box-shadow var(--dur-2) var(--ease-out-quart), border-color var(--dur-2); }
+    .c-card:hover { transform: translateY(-3px) rotateX(1.5deg) rotateY(-1.5deg); border-color: var(--accent-line); box-shadow: 0 18px 40px -18px rgba(0,0,0,.55), 0 0 0 1px var(--accent-line); }
+    .c-btn { transform: translateZ(0); }
+    .c-btn--primary:hover:not(:disabled) { transform: translateY(-1px); }
+    .c-btn:active:not(:disabled) { transform: translateY(0) scale(.98); }
+    @keyframes m-fade-up { from { opacity:0; transform: translateY(14px); } to { opacity:1; transform:none; } }
+    #app-main > div > * { animation: m-fade-up .5s var(--ease-out-quart) both; }
+    #app-main > div > *:nth-child(2) { animation-delay: 60ms; }
+    #app-main > div > *:nth-child(3) { animation-delay: 120ms; }
+    #app-main > div > *:nth-child(4) { animation-delay: 180ms; }
+    #app-main > div > *:nth-child(5) { animation-delay: 240ms; }
+    #app-main > div > *:nth-child(6) { animation-delay: 300ms; }
+    #app-main > div > *:nth-child(7) { animation-delay: 360ms; }
+    #app-main > div > *:nth-child(8) { animation-delay: 420ms; }
+    .c-login { display:grid; place-items:center; padding-block: clamp(24px, 6vh, 64px); perspective: 1000px; }
+    .c-login__card { width:100%; max-width:440px; text-align:center; gap:16px; padding:32px 28px; position:relative; overflow:hidden; }
+    .c-login__card::before { content:""; position:absolute; inset:0; background: radial-gradient(ellipse 70% 40% at 20% 0%, rgba(47,211,127,.16), transparent 70%), radial-gradient(ellipse 70% 40% at 85% 100%, rgba(240,85,79,.14), transparent 70%); pointer-events:none; }
+    .c-login__logo { width:84px; height:84px; margin-inline:auto; animation: m-float 5s ease-in-out infinite; filter: drop-shadow(0 10px 24px rgba(47,211,127,.3)) drop-shadow(0 4px 14px rgba(240,85,79,.22)); }
+    .c-login__logo svg { width:100%; height:100%; display:block; }
+    @keyframes m-float { 0%,100% { transform: translateY(0) rotateY(0deg); } 50% { transform: translateY(-6px) rotateY(14deg); } }
+    .c-login__title { font-size:1.6rem; }
+    .c-login__form { display:grid; gap:14px; text-align:left; }
+    .c-login__form .c-field input { transition: border-color var(--dur-2), box-shadow var(--dur-2), transform var(--dur-2); }
+    .c-login__form .c-field input:focus { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); transform: translateY(-1px); }
+    .c-btn__spinner { width:16px; height:16px; border-radius:50%; border:2px solid currentColor; border-top-color: transparent; animation: m-spin .7s linear infinite; display:none; }
+    .c-btn.is-loading .c-btn__spinner { display:inline-block; }
+    .c-btn.is-loading { opacity:.85; pointer-events:none; }
+    @keyframes m-spin { to { transform: rotate(360deg); } }
+    .c-login__card.is-connecting { animation: m-pulse-glow 1.2s ease-in-out infinite; }
+    @keyframes m-pulse-glow { 0%,100% { box-shadow: 0 0 0 1px var(--accent-line); } 50% { box-shadow: 0 0 0 1px var(--accent-line), 0 0 32px -6px var(--accent-glow); } }
+    .c-login__card.is-error { animation: m-shake .45s ease; border-color: rgba(240,85,79,.55); }
+    @keyframes m-shake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-8px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(5px); } }
+    .c-login__success { display:grid; place-items:center; gap:10px; }
+    .c-login__check { width:64px; height:64px; }
+    .c-login__check circle { stroke-dasharray: 160; stroke-dashoffset: 160; animation: m-draw .6s ease forwards; }
+    .c-login__check path { stroke-dasharray: 48; stroke-dashoffset: 48; animation: m-draw .4s .5s ease forwards; }
+    @keyframes m-draw { to { stroke-dashoffset: 0; } }
+
+    /* --- Scène 3D : globe méridien (CSS 3D pur, zéro image) --- */
+    .c-hero3d { position:relative; display:grid; grid-template-columns: minmax(180px, 260px) 1fr; align-items:center; gap:24px; padding:24px; overflow:hidden;
+      background: radial-gradient(ellipse 60% 120% at 12% 50%, rgba(47,211,127,.13), transparent 62%), radial-gradient(ellipse 45% 90% at 34% 88%, rgba(240,85,79,.09), transparent 70%), var(--bg-elev-1); border:1px solid var(--line); border-radius:var(--r-lg); }
+    .c-hero3d__scene { perspective: 800px; display:grid; place-items:center; min-height:200px; }
+    .c-hero3d__globe { position:relative; width:150px; height:150px; transform-style:preserve-3d; animation: m-globe-spin 22s linear infinite; }
+    .c-hero3d__ring { position:absolute; inset:0; border-radius:50%; border:1px solid rgba(47,211,127,.38); }
+    .c-hero3d__ring:nth-child(1) { transform: rotateY(0deg); }
+    .c-hero3d__ring:nth-child(2) { transform: rotateY(60deg); }
+    .c-hero3d__ring:nth-child(3) { transform: rotateY(120deg); }
+    .c-hero3d__ring:nth-child(4) { transform: rotateX(72deg); border-color: rgba(240,85,79,.55); box-shadow: 0 0 18px -6px rgba(240,85,79,.25); }
+    .c-hero3d__core { position:absolute; inset:44px; border-radius:50%; background: radial-gradient(circle at 32% 28%, rgba(47,211,127,.18), transparent 70%); border:1px solid rgba(47,211,127,.4);
+      box-shadow: inset 0 0 24px -8px rgba(47,211,127,.3), 0 0 32px -14px rgba(47,211,127,.35); animation: m-core-pulse 4s var(--ease-out-quart) infinite; }
+    .c-hero3d__orbit { position:absolute; inset:-16px; border-radius:50%; transform: rotateX(76deg) rotateZ(0deg); animation: m-orbit 9s linear infinite; }
+    .c-hero3d__orbit i { position:absolute; top:-4px; left:50%; width:8px; height:8px; margin-left:-4px; border-radius:50%; background:#F0554F; box-shadow: 0 0 12px 2px rgba(240,85,79,.4); }
+    @keyframes m-globe-spin { from { transform: rotateX(-14deg) rotateY(0deg); } to { transform: rotateX(-14deg) rotateY(360deg); } }
+    @keyframes m-orbit { from { transform: rotateX(76deg) rotateZ(0deg); } to { transform: rotateX(76deg) rotateZ(360deg); } }
+    @keyframes m-core-pulse { 0%,100% { transform: scale(1); opacity:.9; } 50% { transform: scale(1.08); opacity:1; } }
+    .c-hero3d__title { font-size: clamp(1.1rem, 2.2vw, 1.5rem); margin:6px 0 8px; letter-spacing:-0.02em; }
+    @media (max-width: 640px) { .c-hero3d { grid-template-columns: 1fr; text-align:left; } .c-hero3d__scene { min-height:170px; } }
+    .c-hero3d__body { display:grid; gap:6px; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .c-login__logo, .c-hero3d__globe, .c-hero3d__core, .c-hero3d__orbit,
+      #app-main > div > *, .c-btn__spinner, .c-login__check circle, .c-login__check path { animation: none !important; }
+      .c-login__check circle { stroke-dashoffset: 0; }
+      .c-login__check path { stroke-dashoffset: 0; }
+      .c-card:hover, .c-brand:hover .c-brand__logo, .c-brand:focus-visible .c-brand__logo { transform: none; }
+      .c-login__card.is-connecting, .c-login__card.is-error { animation: none !important; }
+    }
   </style>
 </head>
 <body>
@@ -139,7 +218,7 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
   <header class="c-header">
     <div class="l-wrap c-header__inner">
       <a href="/" class="c-brand" data-link>
-        <span class="c-brand__mark" aria-hidden="true">M</span>
+        <svg class="c-brand__logo" viewBox="0 0 512 512" role="img" aria-label="Logo ${safeBrand}"><defs><radialGradient id="brand-up" cx="0.26" cy="0.24" r="0.6"><stop offset="0" stop-color="#2FD37F" stop-opacity="0.2"/><stop offset="1" stop-color="#2FD37F" stop-opacity="0"/></radialGradient><radialGradient id="brand-down" cx="0.76" cy="0.82" r="0.6"><stop offset="0" stop-color="#F0554F" stop-opacity="0.18"/><stop offset="1" stop-color="#F0554F" stop-opacity="0"/></radialGradient></defs><rect width="512" height="512" rx="112" fill="#07090B"/><rect width="512" height="512" rx="112" fill="url(#brand-up)"/><rect width="512" height="512" rx="112" fill="url(#brand-down)"/><circle cx="256" cy="256" r="152" fill="none" stroke="#969EA6" stroke-opacity="0.36" stroke-width="5"/><path d="M164 348 L208 194" fill="none" stroke="#2FD37F" stroke-width="40" stroke-linecap="round"/><path d="M208 194 L256 296" fill="none" stroke="#F0554F" stroke-width="40" stroke-linecap="round"/><path d="M256 296 L304 194" fill="none" stroke="#2FD37F" stroke-width="40" stroke-linecap="round"/><path d="M304 194 L348 348" fill="none" stroke="#F0554F" stroke-width="40" stroke-linecap="round"/><rect x="1" y="1" width="510" height="510" rx="112" fill="none" stroke="#969EA6" stroke-opacity="0.22" stroke-width="2"/></svg>
         <span>${safeBrand}</span>
       </a>
       <nav class="c-nav" aria-label="Navigation principale" id="main-nav">
