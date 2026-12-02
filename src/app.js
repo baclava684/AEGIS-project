@@ -7,6 +7,7 @@ import { countDemoRows, countUnverifiedLegacyRows } from './db/demoData.js';
 import { ObsidianVaultClient } from './vault/vaultClient.js';
 import { IngestionService } from './ingestion/connectors.js';
 import { createLiveAdapters } from './ingestion/live.js';
+import { createLlmRouter, resolveLlmProviders } from './engine/llm.js';
 import { AnalysisPipeline } from './engine/pipeline.js';
 import { JobScheduler } from './scheduler/scheduler.js';
 import { SecurityManager } from './security/auth.js';
@@ -71,11 +72,24 @@ export async function createAppContext(options = {}) {
     adapters: options.adapters || {},
   });
 
+  // Moteur LLM multi-fournisseurs : enrichissement des 7 couches d'analyse.
+  // Construit dès que ENABLE_LLM=true ; les fournisseurs keyless répondent sans clé,
+  // les autres s'activent dès que leur clé est fournie dans l'environnement.
+  const llm = cfg.enableLlm
+    ? createLlmRouter({
+      providers: resolveLlmProviders(cfg),
+      fetchImpl: options.fetchImpl || fetch,
+      timeoutMs: cfg.llmTimeoutMs,
+      logger,
+    })
+    : null;
+
   const pipeline = new AnalysisPipeline({
     db,
     vault,
     ingestion,
     logger,
+    llm,
     timezone: cfg.timezone,
   });
 
@@ -134,6 +148,7 @@ export async function createAppContext(options = {}) {
     db,
     vault,
     ingestion,
+    llm,
     pipeline,
     scheduler,
     security,

@@ -34,11 +34,14 @@ export class IngestionService {
     this.breakers = {
       quotes_primary: new CircuitBreaker('quotes_primary'),
       quotes_fallback: new CircuitBreaker('quotes_fallback'),
+      quotes_fmp: new CircuitBreaker('quotes_fmp'),
       news_rss_1: new CircuitBreaker('news_rss_1'),
       news_rss_2: new CircuitBreaker('news_rss_2'),
       news_rss_3: new CircuitBreaker('news_rss_3'),
       dividends_feed: new CircuitBreaker('dividends_feed'),
+      dividends_yahoo: new CircuitBreaker('dividends_yahoo'),
       earnings_feed: new CircuitBreaker('earnings_feed'),
+      macro_frankfurter: new CircuitBreaker('macro_frankfurter'),
     };
 
     const localAdapters = {
@@ -101,8 +104,11 @@ export class IngestionService {
       return { data: cached.value.data, degraded: cached.value.degraded, sourcesDown: cached.value.sourcesDown, fromCache: true };
     }
 
+    // Toutes les sources cours disponibles sont essayées dans l’ordre, y compris la clé FMP.
+    const quoteSources = ['quotes_primary', 'quotes_fallback', 'quotes_fmp']
+      .filter((name) => typeof this.adapters[name] === 'function');
     const sourcesDown = [];
-    for (const srcName of ['quotes_primary', 'quotes_fallback']) {
+    for (const srcName of quoteSources) {
       try {
         const quote = await this.breakers[srcName].execute(async () => {
           const q = await this.adapters[srcName](ticker);
@@ -172,6 +178,93 @@ export class IngestionService {
     }
 
     throw new Error(`Impossible de récupérer le cours de ${ticker} (sources HS : ${sourcesDown.join(', ')})`);
+  }
+
+  /** Ingestion macro : taux de change officiels, normalisés en signaux de direction. */
+  async fetchMacro() {
+    const adapter = this.adapters.macro_frankfurter;
+    if (typeof adapter !== 'function') {
+      return { items: [], degraded: true, sourcesDown: ['macro_frankfurter'], sourcesIncomplete: [] };
+    }
+    const sourcesDown = [];
+    try {
+      const rates = await this.breakers.macro_frankfurter.execute(adapter);
+      const base = String(rates.base || '').toUpperCase();
+      const previous = this.cache.get('macro:rates');
+      const previousRates = previous.hit && previous.value?.rates ? previous.value.rates : null;
+      const now = new Date().toISOString();
+      const statements = [];
+      for (const [currency, rateRaw] of Object.entries(rates.rates || {})) {
+        const rate = Number(rateRaw);
+        if (!Number.isFinite(rate) || rate <= 0) continue;
+        const previousRate = previousRates?.[currency] != null ? Number(previousRates[currency]) : null;
+        let direction = 0;
+        let severity = 0;
+        if (previousRate && Number.isFinite(previousRate) && previousRate > 0) {
+          direction = Math.round(((rate - previousRate) / previousRate) * 1000) / 1000;
+          severity = Math.min(1, Math.abs(direction) / 2);
+        }
+        statements.push({
+          id: `macro_fx_${base}${currency}_${rates.date}`,
+          theme: 'Change et liquidité',
+          indicator: `Taux ${base}/${currency}`,
+          value: rate,
+          unit: 'rate',
+          period: rates.date,
+          direction,
+          impact_duration_days: 5,
+          severity,
+          sectors_json: JSON.stringify([]),
+          source: 'live:frankfurter-ecb',
+          schema_version: 1,
+          created: now,
+          updated: now,
+        });
+      }
+      this.cache.set('macro:rates', rates, CACHE_TTLS.macro);
+      this.persistMacro(statements);
+      return { items: statements, degraded: false, sourcesDown: [], sourcesIncomplete: [] };
+    } catch (err) {
+      sourcesDown.push('macro_frankfurter');
+      this.logger.warn('Flux macro indisponible', {
+        job: 'ingest_macro',
+        errorClass: 'transient',
+        context: { source: 'macro_frankfurter', error: 'Taux de change indisponibles (détails sensibles masqués).' },
+      });
+      return { items: [], degraded: true, sourcesDown, sourcesIncomplete: [] };
+    }
+  }
+
+  /** Persistance idempotente des signaux macro (clé : identifiant du signal). */
+  persistMacro(items) {
+    const now = new Date().toISOString();
+    const stmt = this.db.prepare(`
+      INSERT INTO macro_signals
+      (id, theme, indicator, value, unit, period, direction, impact_duration_days, severity, sectors_json, source, schema_version, created, updated)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        theme=excluded.theme, indicator=excluded.indicator, value=excluded.value, unit=excluded.unit, period=excluded.period,
+        direction=excluded.direction, impact_duration_days=excluded.impact_duration_days, severity=excluded.severity,
+        sectors_json=excluded.sectors_json, source=excluded.source, updated=excluded.updated
+    `);
+    let written = 0;
+    for (const item of items || []) {
+      const value = Number(item?.value);
+      const direction = Number(item?.direction);
+      const severity = Number(item?.severity);
+      if (!item?.id || !item.indicator || !Number.isFinite(value) || value <= 0 || !Number.isFinite(direction) ||
+          !Number.isFinite(severity) || severity < 0 || severity > 1) {
+        this.logger.warn('Signal macro ignoré (champs invalides)', { job: 'ingest_macro', errorClass: 'permanent', context: { id: item?.id ?? null } });
+        continue;
+      }
+      stmt.run(
+        item.id, String(item.theme).slice(0, 120), String(item.indicator).slice(0, 120), value,
+        item.unit || null, String(item.period), direction, Number(item.impact_duration_days || 0),
+        Math.max(0, Math.min(1, severity)), item.sectors_json || '[]', item.source || 'ingestion', now, now,
+      );
+      written += 1;
+    }
+    return written;
   }
 
   async fetchNews() {
@@ -301,10 +394,64 @@ export class IngestionService {
     return written;
   }
 
+  /** Ingestion dividendes : flux déclaré puis historique public Yahoo ; déduplication et fusion idempotentes. */
+  async fetchDividends() {
+    const sourcesDown = [];
+    const all = [];
+    for (const srcName of ['dividends_feed', 'dividends_yahoo']) {
+      const adapter = this.adapters[srcName];
+      if (typeof adapter !== 'function') continue;
+      try {
+        const rows = await this.breakers[srcName].execute(adapter);
+        if (Array.isArray(rows)) all.push(...rows);
+      } catch (err) {
+        sourcesDown.push(srcName);
+        this.logger.warn(`Flux dividendes indisponible (${srcName})`, {
+          job: 'ingest_dividends',
+          errorClass: 'transient',
+          context: { source: srcName, error: 'Dividendes indisponibles (détails sensibles masqués).' },
+        });
+      }
+    }
+    const byId = new Map();
+    for (const item of all) {
+      if (item?.id) byId.set(item.id, item);
+    }
+    return { items: [...byId.values()], degraded: sourcesDown.length > 0, sourcesDown };
+  }
+
+  /** Ingestion résultats : flux déclaré puis Financial Modeling Prep lorsque la clé est disponible. */
+  async fetchEarnings() {
+    const sourcesDown = [];
+    const all = [];
+    for (const srcName of ['earnings_feed']) {
+      const adapter = this.adapters[srcName];
+      if (typeof adapter !== 'function') continue;
+      try {
+        const rows = await this.breakers[srcName].execute(adapter);
+        if (Array.isArray(rows)) all.push(...rows);
+      } catch (err) {
+        sourcesDown.push(srcName);
+        this.logger.warn(`Flux résultats indisponible (${srcName})`, {
+          job: 'ingest_earnings',
+          errorClass: 'transient',
+          context: { source: srcName, error: 'Résultats indisponibles (détails sensibles masqués).' },
+        });
+      }
+    }
+    const byId = new Map();
+    for (const item of all) {
+      if (item?.id) byId.set(item.id, item);
+    }
+    return { items: [...byId.values()], degraded: sourcesDown.length > 0, sourcesDown };
+  }
+
   getSourcesHealth() {
     const out = {};
     for (const [name, br] of Object.entries(this.breakers)) {
       const st = br.status();
+      // Les sources automatiques sont déclarées activées dès que l’ingestion live est ouverte ;
+      // leur présence dans la configuration reste implicite pour les repli redondants.
       const configured = !this.enableLiveFetch || !this.configuredSources || this.configuredSources[name] !== false;
       let health;
       if (!configured) health = 'disabled';
