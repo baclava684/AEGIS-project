@@ -207,7 +207,14 @@ function plainExcerpt(markdown, max = 220) {
 
 function publicForecast(row, timezone) {
   const outcomeVerified = hasVerifiedOutcome(row, { timezone });
-  return { ...row, brier: outcomeVerified ? row.brier : null, outcome_verified: outcomeVerified };
+  let model = null;
+  if (row.model_json) {
+    try {
+      const parsed = JSON.parse(row.model_json);
+      if (parsed && typeof parsed === 'object' && Object.keys(parsed).length) model = parsed;
+    } catch { model = null; }
+  }
+  return { ...row, brier: outcomeVerified ? row.brier : null, outcome_verified: outcomeVerified, model };
 }
 
 export function buildHealthPayload(ctx) {

@@ -18,7 +18,7 @@ Ce document permet à toute IA autorisée de comprendre, modifier et tester Mér
 | Nouveau connecteur externe | `src/ingestion/connectors.js` (adaptateur + `CircuitBreaker` dédié) ; adaptateur réseau dans `src/ingestion/live.js` + variables dans `.env.example` |
 | Nouvelle source Discord | `src/engine/discordSync.js` (uniquement `bot_official` ou `authorized_export`) |
 | Nouvelle page / route du terminal | `src/web/appClient.js` (rendu) + `SPA_ROUTES` dans `src/server.js` + `openapi.yaml` si API |
-| Nouvelle règle de scoring / couche | `src/engine/pipeline.js` + `src/engine/validator.js` |
+| Nouvelle règle de scoring / couche | `src/engine/pipeline.js` + `src/engine/validator.js` ; statistiques dans `src/engine/statistics.js`, prévision dans `forecasting.js`, calibration dans `calibration.js` |
 | Nouvelle note Obsidian | `src/vault/vaultClient.js` via `upsertNote()` uniquement |
 | Nouveau job périodique | `src/scheduler/scheduler.js` (`JOB_SPECS` + handler idempotent) |
 | Nouvel outil IA / MCP | `src/mcp/tools.js` + mise à jour de `MCP.md` et `openapi.yaml` |

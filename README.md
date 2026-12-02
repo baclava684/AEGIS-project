@@ -8,7 +8,7 @@ Prérequis : **Node.js ≥ 22.16.0** (`node:sqlite` et sa fonction de sauvegarde
 
 ```bash
 cp .env.example .env       # Configuration locale, sans secrets réels dans Git
-npm run migrate            # Migrations SQLite 001 à 004
+npm run migrate            # Migrations SQLite 001 à 005
 npm run seed               # Jeu FICTIF facultatif, interdit en production
 npm run verify:all         # Lint, contrats, tests, build et smoke
 npm start                  # HTTP + scheduler ; écouter sur 0.0.0.0:3000
@@ -83,13 +83,13 @@ src/
   db/                      SQLite (node:sqlite), migrator, seeds
   ingestion/               Circuit breakers, cache SWR, connecteurs locaux + connecteurs live (live.js)
   vault/                   Moteur Obsidian (index, verrous, blocs AUTO/HUMAN, graphe, backup, Mode 1 + Mode 2 REST)
-  engine/                  Pipeline 5 étages, 7 couches, validateur, Discord (+ discordSync), apprentissage, stratégies, rapport hebdo
+  engine/                  Pipeline 5 étages, 7 couches, prévision Student-t (forecasting), calibration (calibration), HRP (portfolio), apprentissage, stratégies, rapport hebdo
   scheduler/               13 jobs, verrous distribués SQLite, reprise après crash
   security/                Clés API scoppées, sessions signées, anti-CSRF, rate-limit, journal d'audit
   mcp/                     Outils MCP + serveur stdio JSON-RPC 2.0
   web/                     Shell HTML (appHtml.js) + client SPA (appClient.js) branchés sur l'API live
 assets/                    Logo SVG maître, icônes favicon/PWA, manifeste, raccourcis bureau
-scripts/                   CLI migrate, seed, vault-sync, lint, check-contracts, build, smoke-e2e, lanceur bureau
+scripts/                   CLI migrate, seed, vault-sync, lint, check-contracts, build, smoke-e2e, benchmark-algorithm, lanceur bureau
 tests/                     Suite automatisée node:test (unitaires, intégration, résilience, API, SPA)
 docs/adr/                  9 Architecture Decision Records
 ```
@@ -119,6 +119,7 @@ est servie par le moteur, et conservent un repli de démonstration hors ligne.
 ## Documentation complémentaire
 
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — Flux, responsabilités et choix techniques
+- [docs/ALGORITHM.md](./docs/ALGORITHM.md) — Moteur prévisionnel v2, calibration, HRP et benchmark reproductible
 - [AGENTS.md](./AGENTS.md) — Contrat destiné aux IA autorisées
 - [openapi.yaml](./openapi.yaml) — Spécification complète de l'API REST
 - [MCP.md](./MCP.md) — Outils exposés aux IA (entrées/sorties/scopes)

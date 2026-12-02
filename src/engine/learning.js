@@ -2,6 +2,15 @@ import crypto from 'node:crypto';
 import { slugify } from '../vault/vaultClient.js';
 import { assertOutcomePrice, httpError } from '../errors.js';
 import { hasVerifiedOutcome, marketDate } from './marketQuotes.js';
+import {
+  clamp,
+  intervalScore,
+  logLoss,
+  mean,
+  pinballLoss,
+} from './statistics.js';
+import { summarizeBinaryCalibration } from './calibration.js';
+import { recalibrateLayerWeights } from './recalibration.js';
 
 async function replayForecastLessons(db, vault, forecastId) {
   if (!vault || vault.db !== db || typeof vault.replayQueue !== 'function') return false;
@@ -119,68 +128,10 @@ export async function resolveForecast(db, vault, forecastId, outcomePrice, { res
     vault_queued: vaultQueued, already_resolved: false };
 }
 
-export function recalibrateWeights(db, { regime = 'neutre', now = new Date().toISOString(), timezone = 'Europe/Paris' } = {}) {
-  const resolved = db.prepare("SELECT * FROM forecasts WHERE status = 'resolved' AND regime = ?").all(regime)
-    .filter((row) => hasVerifiedOutcome(row, { now: new Date(now), timezone }));
-  const currentWeights = db.prepare('SELECT * FROM layer_weights WHERE regime = ?').all(regime);
-
-  // Règle stricte §9.6 : pas de modification si n < 30 dans le régime courant
-  if (resolved.length < 30) {
-    return {
-      recalibrated: false,
-      reason: `Échantillon insuffisant dans le régime « ${regime} » (n = ${resolved.length} < 30). Pondérations par défaut conservées.`,
-      n_observations: resolved.length,
-      weights: currentWeights,
-    };
-  }
-
-  // Mesurer le pouvoir prédictif moyen par couche
-  const layerStats = new Map();
-  for (const w of currentWeights) {
-    layerStats.set(w.layer, { hits: 0, total: 0 });
-  }
-  for (const fc of resolved) {
-    const actualSign = (fc.outcome_price - fc.reference_price) >= 0 ? 1 : -1;
-    const drivers = JSON.parse(fc.drivers_json || '[]');
-    for (const d of drivers) {
-      if (!layerStats.has(d.layer) || !d.direction) continue;
-      const st = layerStats.get(d.layer);
-      st.total += 1;
-      if (Math.sign(d.direction) === actualSign) st.hits += 1;
-    }
-  }
-
-  const rawNew = [];
-  for (const w of currentWeights) {
-    const st = layerStats.get(w.layer);
-    const acc = st && st.total >= 10 ? st.hits / st.total : 0.5;
-    // Ajustement borné (±0.03 max par cycle autour du poids courant, dans [0.05, 0.35])
-    const delta = Math.max(-0.03, Math.min(0.03, (acc - 0.5) * 0.08));
-    const bounded = Math.max(0.05, Math.min(0.35, w.weight + delta));
-    rawNew.push({ layer: w.layer, weight: bounded, acc, total: st?.total || 0 });
-  }
-
-  const sumW = rawNew.reduce((a, b) => a + b.weight, 0) || 1;
-  const upd = db.prepare(`
-    UPDATE layer_weights
-    SET weight = ?, n_observations = ?, updated_at = ?, justification = ?, updated = ?
-    WHERE layer = ? AND regime = ?
-  `);
-
-  const updatedWeights = [];
-  for (const item of rawNew) {
-    const norm = Number((item.weight / sumW).toFixed(4));
-    const justif = `Recalibration bornée sur n=${resolved.length} prévisions (${item.layer} acc=${(item.acc * 100).toFixed(1)} %)`;
-    upd.run(norm, resolved.length, now, justif, now, item.layer, regime);
-    updatedWeights.push({ layer: item.layer, weight: norm, accuracy: Number(item.acc.toFixed(3)) });
-  }
-
-  return {
-    recalibrated: true,
-    regime,
-    n_observations: resolved.length,
-    weights: updatedWeights,
-  };
+export function recalibrateWeights(db, options = {}) {
+  // Contrat historique conservé : la logique v2 (pondération temporelle,
+  // rétrécissement bayésien, normalisation exacte) vit dans recalibration.js.
+  return recalibrateLayerWeights(db, options);
 }
 
 export async function computeCalibrationScorecard(db, vault = null, { now = new Date(), timezone = 'Europe/Paris' } = {}) {
@@ -188,19 +139,107 @@ export async function computeCalibrationScorecard(db, vault = null, { now = new 
   const resolved = allResolved.filter((row) => hasVerifiedOutcome(row, { now, timezone }));
   const openCount = db.prepare("SELECT COUNT(*) AS c FROM forecasts WHERE status = 'open'").get().c;
   const n = resolved.length;
-  const mean = (values) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
-  const rounded = (value, digits) => value === null ? null : Number(value.toFixed(digits));
+  const rounded = (value, digits) => value === null || !Number.isFinite(value) ? null : Number(value.toFixed(digits));
   const brierValues = (rows) => rows.map((f) => f.brier).filter((v) => Number.isFinite(v) && v >= 0 && v <= 1);
   const directionValues = (rows) => rows.map((f) => f.direction_correct).filter((v) => v === 0 || v === 1);
   const coverageValues = resolved.map((f) => f.in_band).filter((v) => v === 0 || v === 1);
-  const biases = resolved.filter((f) => Number.isFinite(f.p50) && Number.isFinite(f.outcome_price) && f.reference_price > 0)
-    .map((f) => (f.p50 - f.outcome_price) / f.reference_price);
+  const priceRows = resolved.filter((f) => [f.p10, f.p50, f.p90, f.outcome_price, f.reference_price].every(Number.isFinite) &&
+    f.reference_price > 0 && f.p10 > 0 && f.p10 < f.p50 && f.p50 < f.p90);
+  const biases = priceRows.map((f) => (f.p50 - f.outcome_price) / f.reference_price);
   const hit = mean(directionValues(resolved));
   const coverageMean = mean(coverageValues);
   const brierMean = rounded(mean(brierValues(resolved)), 4);
   const hitRate = hit === null ? null : rounded(hit * 100, 2);
   const coverage = coverageMean === null ? null : rounded(coverageMean * 100, 2);
   const bias = rounded(mean(biases), 4);
+
+  // Diagnostic probabiliste : Brier/log-loss, compétence face au taux de base,
+  // courbe de fiabilité. Aucune observation manquante n'est imputée.
+  const binarySamples = resolved
+    .filter((f) => Number.isFinite(f.confidence) && (f.direction_correct === 0 || f.direction_correct === 1))
+    .map((f) => ({ probability: clamp(f.confidence, 0.001, 0.999), outcome: f.direction_correct ? 1 : 0, weight: 1 }));
+  const binary = summarizeBinaryCalibration(binarySamples, { bins: 5 });
+  const logLossMean = binarySamples.length
+    ? rounded(mean(binarySamples.map((sample) => logLoss(sample.probability, sample.outcome))), 4)
+    : null;
+
+  // Diagnostics d'intervalle : Pinball (quantiles), interval score de Gneiting
+  // et largeur relative. Les prix sont normalisés par le cours de référence
+  // afin que des titres de niveaux très différents restent comparables.
+  const pinball = { p10: [], p50: [], p90: [] };
+  const intervalScores = [];
+  const widths = [];
+  for (const row of priceRows) {
+    const scale = row.reference_price;
+    pinball.p10.push(pinballLoss(row.outcome_price, row.p10, 0.10) / scale * 100);
+    pinball.p50.push(pinballLoss(row.outcome_price, row.p50, 0.50) / scale * 100);
+    pinball.p90.push(pinballLoss(row.outcome_price, row.p90, 0.90) / scale * 100);
+    const score = intervalScore(row.outcome_price, row.p10, row.p90, 0.20);
+    if (Number.isFinite(score)) intervalScores.push(score / scale * 100);
+    widths.push((row.p90 - row.p10) / scale * 100);
+  }
+  const intervalMetrics = {
+    n: priceRows.length,
+    pinball_p10: rounded(mean(pinball.p10), 4),
+    pinball_p50: rounded(mean(pinball.p50), 4),
+    pinball_p90: rounded(mean(pinball.p90), 4),
+    mean_interval_score_pct: rounded(mean(intervalScores), 4),
+    mean_width_pct: rounded(mean(widths), 4),
+    coverage_pct: coverage,
+    coverage_target_ok: coverage === null ? null : coverage >= 73 && coverage <= 87,
+    note: 'Pertes normalisées en % du cours de référence ; plus bas = meilleur.',
+  };
+
+  const horizons = [...new Set(resolved.map((f) => f.horizon || 'inconnu'))].sort();
+  const coverageByHorizon = Object.fromEntries(horizons.map((horizon) => {
+    const rows = resolved.filter((f) => (f.horizon || 'inconnu') === horizon);
+    const values = rows.map((f) => f.in_band).filter((v) => v === 0 || v === 1);
+    const horizonHit = mean(directionValues(rows));
+    const avgs = values.length ? mean(values) * 100 : null;
+    return [horizon, {
+      n: rows.length,
+      coverage_pct: rounded(avgs, 2),
+      hit_rate: horizonHit === null ? null : rounded(horizonHit * 100, 2),
+      brier: rounded(mean(brierValues(rows)), 4),
+    }];
+  }));
+
+  // Performance par couche : force du signal utilisée comme pondération, donc
+  // une couche à faible conviction ne peut pas dominer le diagnostic.
+  const layerStats = new Map();
+  for (const row of resolved) {
+    let drivers = [];
+    try {
+      const parsed = JSON.parse(row.drivers_json || '[]');
+      drivers = Array.isArray(parsed) ? parsed : [];
+    } catch { drivers = []; }
+    const actualSign = (row.outcome_price - row.reference_price) >= 0 ? 1 : -1;
+    for (const driver of drivers) {
+      if (!driver?.layer || !Number.isFinite(driver.direction) || driver.direction === 0) continue;
+      const intensity = clamp(Number(driver.intensity ?? 1), 0, 1);
+      const seriousness = clamp(Number(driver.seriousness ?? 1), 0, 1);
+      const sourceConfidence = clamp(Number(driver.source_confidence ?? 1), 0, 1);
+      const strength = clamp(Math.abs(driver.direction) * intensity * seriousness * sourceConfidence, 0, 1);
+      if (strength < 0.03) continue;
+      if (!layerStats.has(driver.layer)) layerStats.set(driver.layer, { layer: driver.layer, signals: 0, weighted_strength: 0, weighted_hits: 0 });
+      const stat = layerStats.get(driver.layer);
+      stat.signals += 1;
+      stat.weighted_strength += strength;
+      stat.weighted_hits += strength * (Math.sign(driver.direction) === actualSign ? 1 : 0);
+    }
+  }
+  const layerPerformance = [...layerStats.values()].map((stat) => {
+    const raw = stat.weighted_strength > 0 ? stat.weighted_hits / stat.weighted_strength : null;
+    const shrunk = stat.weighted_strength > 0 ? (stat.weighted_hits + 1) / (stat.weighted_strength + 2) : null;
+    return {
+      layer: stat.layer,
+      n_signals: stat.signals,
+      weighted_strength: Number(stat.weighted_strength.toFixed(3)),
+      accuracy: rounded(raw, 4),
+      shrunk_accuracy: rounded(shrunk, 4),
+      status: stat.signals < 10 ? 'échantillon_insuffisant' : 'observé',
+    };
+  }).sort((a, b) => (b.accuracy ?? -1) - (a.accuracy ?? -1) || a.layer.localeCompare(b.layer));
 
   const nowMs = now.getTime();
   const windowStats = (days) => {
@@ -209,7 +248,13 @@ export async function computeCalibrationScorecard(db, vault = null, { now = new 
       return Number.isFinite(date) && date <= nowMs && nowMs - date <= days * 86400000;
     });
     const subsetHit = mean(directionValues(subset));
-    return { n: subset.length, hit_rate: subsetHit === null ? null : rounded(subsetHit * 100, 2), brier: rounded(mean(brierValues(subset)), 4) };
+    const subsetSamples = subset.filter((f) => Number.isFinite(f.confidence) && (f.direction_correct === 0 || f.direction_correct === 1));
+    return {
+      n: subset.length,
+      hit_rate: subsetHit === null ? null : rounded(subsetHit * 100, 2),
+      brier: rounded(mean(brierValues(subset)), 4),
+      log_loss: subsetSamples.length ? rounded(mean(subsetSamples.map((f) => logLoss(clamp(f.confidence, 0.001, 0.999), f.direction_correct ? 1 : 0))), 4) : null,
+    };
   };
   // Trois semaines calendaires consécutives, sans remplir les périodes absentes avec 0,25.
   const day = new Date(`${marketDate(now, timezone)}T00:00:00Z`);
@@ -230,15 +275,31 @@ export async function computeCalibrationScorecard(db, vault = null, { now = new 
   const scorecard = {
     generated_at: now.toISOString(), n_resolved: allResolved.length, n_verified: n, n_unverified: allResolved.length - n, n_open: openCount,
     n_brier_scored: brierValues(resolved).length, n_direction_scored: directionValues(resolved).length,
+    n_log_loss_scored: binarySamples.length,
     hit_rate: hitRate, brier_mean: brierMean,
     brier_target_ok: brierMean === null ? null : brierMean < 0.22,
+    log_loss_mean: logLossMean,
+    brier_skill_score: binary.brier_skill_score,
+    expected_calibration_error: binary.expected_calibration_error,
+    maximum_calibration_error: binary.maximum_calibration_error,
+    base_rate: binary.base_rate,
+    mean_probability: binary.mean_probability,
+    calibration_curve: binary.reliability,
     coverage_p10_p90: coverage, coverage_target_ok: coverage === null ? null : coverage >= 73 && coverage <= 87,
     directional_bias: bias, brier_alert_3w: brierAlert3w,
+    interval_metrics: intervalMetrics,
+    coverage_by_horizon: coverageByHorizon,
+    layer_performance: layerPerformance,
     windows: { '3M': windowStats(90), '6M': windowStats(180), '12M': windowStats(365) },
   };
 
   if (vault) {
     const display = (value, unit = '') => value === null ? 'Donnée manquante' : `${value}${unit}`;
+    const curveText = scorecard.calibration_curve.filter((bucket) => bucket.n > 0)
+      .map((bucket) => `[${bucket.lower.toFixed(2)}–${bucket.upper.toFixed(2)}] prévu ${bucket.mean_predicted?.toFixed(2) ?? 'n/a'} / observé ${bucket.observed_frequency?.toFixed(2) ?? 'n/a'} (${bucket.n})`).join(' · ') || 'données insuffisantes';
+    const layerText = layerPerformance.length
+      ? layerPerformance.map((item) => `${item.layer} ${item.accuracy === null ? 'n/a' : `${(item.accuracy * 100).toFixed(1)} %`}${item.status === 'échantillon_insuffisant' ? ' (n<10)' : ''}`).join(' · ')
+      : 'aucun signal exploitable';
     await vault.upsertNote({
       id: 'calibration_scorecard', type: 'calibration', folder: '11_Apprentissage', filename: 'CALIBRATION.md',
       status: brierAlert3w ? 'alert' : (n ? 'ok' : 'incomplet'), tags: ['calibration', 'apprentissage'],
@@ -247,7 +308,11 @@ export async function computeCalibrationScorecard(db, vault = null, { now = new 
 - Les résolutions historiques, manuelles non attestées et de démonstration ne participent pas à la calibration.
 - Direction correcte : **${display(hitRate, ' %')}** (${scorecard.n_direction_scored} observations)
 - Brier moyen : **${display(brierMean)}** (${scorecard.n_brier_scored} observations)
-- Couverture P10–P90 : **${display(coverage, ' %')}**
+- Log-loss moyen : **${display(logLossMean)}** · compétence Brier : **${display(scorecard.brier_skill_score)}** · ECE : **${display(scorecard.expected_calibration_error)}**
+- Couverture P10–P90 : **${display(coverage, ' %')}** (cible 73–87 %)
+- Pinball normalisé : **P10 ${display(intervalMetrics.pinball_p10)} · P50 ${display(intervalMetrics.pinball_p50)} · P90 ${display(intervalMetrics.pinball_p90)}** ; interval score **${display(intervalMetrics.mean_interval_score_pct)}**
+- Courbe de fiabilité : ${curveText}
+- Performance par couche (précision pondérée par la force du signal) : ${layerText}
 - Biais directionnel : **${display(bias)}**
 - Alerte dégradation 3 semaines : **${brierAlert3w ? 'ACTIVE — REVUE OBLIGATOIRE' : 'non déclenchée ou données insuffisantes'}**`,
     });
