@@ -65,7 +65,8 @@ try {
   // 5. Liste des prévisions + calibration
   const fcs = await (await fetch(`${base}/api/v1/forecasts`)).json();
   assert.ok(fcs.scorecard.n_resolved >= 30);
-  assert.ok(typeof fcs.scorecard.brier_mean === 'number');
+  assert.equal(fcs.scorecard.n_verified, 0, 'Le seed est une démonstration, pas un historique attesté');
+  assert.equal(fcs.scorecard.brier_mean, null, 'Aucun Brier réel inventé à partir du seed');
 
   // 6. Rapports hebdomadaires
   const reps = await (await fetch(`${base}/api/v1/reports`)).json();

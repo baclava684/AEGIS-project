@@ -124,14 +124,16 @@ test('Discord sync : bot officiel (API mockée) incrémental par curseur, et ré
     assert.equal(due.accepted, true);
     db.prepare(`INSERT INTO discord_forecasts (id, source_slug, raw_text, author, posted_at, ticker, direction, reference_price, target_price, deadline, extraction_confidence, needs_human_review, status, source, schema_version, created, updated)
       VALUES ('dfc_sans_cours', 'bourse-europe-alpha', 'Achat sans cours', 'fantome', '2026-10-01T09:00:00Z', NULL, 'bull', 10, 12, '2026-11-01', 0.8, 0, 'open', 'test', 1, '2026-10-01T09:00:00Z', '2026-10-01T09:00:00Z')`).run();
-    const resolution = resolveDueDiscordForecasts(db, { today: '2026-12-02' });
+    // La cotation du lundi 2 novembre est une fixture explicitement attestée après clôture.
+    db.prepare("UPDATE quotes_daily SET source='test:fixture', close_verified_at='2026-11-02T18:45:00+01:00', close_verification='fixture de clôture officielle' WHERE ticker='SAN.PA' AND date='2026-11-02'").run();
+    const resolution = resolveDueDiscordForecasts(db, { now: new Date('2026-12-02T12:00:00Z'), today: '2026-12-02' });
     assert.equal(resolution.due, 2);
     assert.equal(resolution.resolved, 1);
     assert.equal(resolution.skipped, 1);
     assert.notEqual(db.prepare('SELECT status FROM discord_forecasts WHERE id = ?').get(due.forecast.id).status, 'open');
     assert.equal(db.prepare("SELECT status FROM discord_forecasts WHERE id = 'dfc_sans_cours'").get().status, 'open');
     // Idempotent : un second passage ne recompte rien
-    assert.equal(resolveDueDiscordForecasts(db, { today: '2026-12-02' }).resolved, 0);
+    assert.equal(resolveDueDiscordForecasts(db, { now: new Date('2026-12-02T12:00:00Z'), today: '2026-12-02' }).resolved, 0);
   } finally {
     closeDatabase(db);
     fs.rmSync(tmp, { recursive: true, force: true });

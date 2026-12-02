@@ -103,10 +103,11 @@ test('Résolution : jamais deux comptages, jamais de NaN, jamais de seconde leç
     assert.equal(ing.accepted, true);
     const r1 = resolveDiscordForecast(ctx.db, ing.forecast.id, 190);
     assert.equal(r1.already_resolved, false);
+    assert.equal(r1.outcome_verified, false, 'Une saisie manuelle sans preuve ne contribue pas au classement');
     const r2 = resolveDiscordForecast(ctx.db, ing.forecast.id, 190);
     assert.equal(r2.already_resolved, true);
     const contrib = ctx.db.prepare("SELECT n_resolved, n_correct FROM contributors WHERE handle = 'idem_tester'").get();
-    assert.deepEqual({ ...contrib }, { n_resolved: 1, n_correct: 1 });
+    assert.deepEqual({ ...contrib }, { n_resolved: 0, n_correct: 0 });
 
     // --- Prix invalide rejeté (400) pour les deux moteurs
     for (const bad of [NaN, -5, 0, null, undefined, 'abc']) {
@@ -116,7 +117,12 @@ test('Résolution : jamais deux comptages, jamais de NaN, jamais de seconde leç
     // --- Forecast : résolution, puis seconde résolution = no-op
     const run = await ctx.pipeline.runForCompany('SU.PA');
     const lessonsBefore = ctx.db.prepare('SELECT COUNT(*) AS c FROM lessons').get().c;
-    const f1 = await resolveForecast(ctx.db, ctx.vault, run.forecast.id, run.forecast.p50 * 0.8);
+    ctx.db.prepare("UPDATE forecasts SET issued_at='2026-08-30T10:00:00Z', target_date='2026-11-30', source='test:fixture', sources_json='[]' WHERE id=?").run(run.forecast.id);
+    const f1 = await resolveForecast(ctx.db, ctx.vault, run.forecast.id, run.forecast.p50 * 0.8, {
+      resolvedAt: '2026-12-01T20:00:00Z', quoteDate: '2026-11-30', quoteSource: 'test:fixture',
+      quoteVerifiedAt: '2026-11-30T19:00:00Z', quoteVerification: 'Clôture de fixture',
+    });
+    assert.equal(f1.outcome_verified, true);
     assert.equal(f1.already_resolved, false);
     assert.ok(f1.lesson, 'Erreur > 10 % → leçon créée');
     const lessonsAfterFirst = ctx.db.prepare('SELECT COUNT(*) AS c FROM lessons').get().c;
@@ -200,9 +206,10 @@ test('Pipeline : ré-analyse J+0 d’une prévision résolue → nouvel id horod
     assert.notEqual(run2.recommendation.id, run1.recommendation.id);
 
     // Notes vault distinctes (pas de collision de nom de fichier)
-    const fcNotes = fs.readdirSync(path.join(tmp, 'vault', '05_Previsions')).filter((f) => f.startsWith('FC--'));
-    assert.ok(fcNotes.some((f) => f === `FC--${run1.forecast.issued_at.slice(0, 10)}--SAN.PA.md`));
-    assert.ok(fcNotes.some((f) => f !== `FC--${run1.forecast.issued_at.slice(0, 10)}--SAN.PA.md` && f.includes('SAN.PA')), 'seconde note de prévision avec suffixe');
+    const fcNotes = fs.readdirSync(path.join(tmp, 'vault', '05_Previsions')).filter((f) => f.startsWith(`FC--${run1.forecast.issued_at.slice(0, 10)}--SAN.PA--`));
+    assert.equal(fcNotes.length, 2, 'deux prévisions du même jour ont des noms distincts et stables');
+    assert.ok(fcNotes.some((f) => fs.readFileSync(path.join(tmp, 'vault', '05_Previsions', f), 'utf8').includes(`id: ${id1}`)));
+    assert.ok(fcNotes.some((f) => fs.readFileSync(path.join(tmp, 'vault', '05_Previsions', f), 'utf8').includes(`id: ${run2.forecast.id}`)));
   } finally {
     ctx.close();
     fs.rmSync(tmp, { recursive: true, force: true });
@@ -212,7 +219,7 @@ test('Pipeline : ré-analyse J+0 d’une prévision résolue → nouvel id horod
 // ---------------------------------------------------------------------------
 // 5. Scheduler : tous les jobs déclarés sont planifiés ; timeoutMs appliqué ; job_runs borné
 // ---------------------------------------------------------------------------
-test('Scheduler : start() planifie les 13 jobs, un handler bloquant est coupé au timeout, job_runs reste borné', async () => {
+test('Scheduler : start() planifie les 13 jobs, le timeout conserve le verrou jusqu’à la fin et job_runs reste borné', async () => {
   const { ctx, tmp } = await makeCtx();
   const spec = JOB_SPECS.find((s) => s.name === 'healthcheck');
   const originalTimeout = spec.timeoutMs;
@@ -223,10 +230,15 @@ test('Scheduler : start() planifie les 13 jobs, un handler bloquant est coupé a
     assert.equal(ctx.scheduler.timers.length, 0);
 
     spec.timeoutMs = 40;
-    const out = await ctx.scheduler.runJob('healthcheck', { customHandler: () => new Promise((r) => setTimeout(r, 400)) });
+    let finish;
+    const gate = new Promise((resolve) => { finish = resolve; });
+    const out = await ctx.scheduler.runJob('healthcheck', { customHandler: () => gate });
     assert.equal(out.status, 'failed');
-    assert.match(out.error || '', /Timeout/);
-    assert.equal(ctx.db.prepare("SELECT COUNT(*) AS c FROM job_locks WHERE job = 'healthcheck'").get().c, 0, 'verrou libéré après timeout');
+    assert.match(out.error || '', /Délai.*verrou conservé/);
+    assert.equal(ctx.db.prepare("SELECT COUNT(*) AS c FROM job_locks WHERE job = 'healthcheck'").get().c, 1, 'verrou conservé tant que le handler tourne');
+    finish();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(ctx.db.prepare("SELECT COUNT(*) AS c FROM job_locks WHERE job = 'healthcheck'").get().c, 0, 'verrou libéré après la fin réelle');
 
     // Historique borné par job
     for (let i = 0; i < 230; i++) {
@@ -311,7 +323,8 @@ test('API : rate-limit non contournable par X-Forwarded-For, outcome_price inval
     assert.equal(jobRes.status, 500);
     const jobBody = await jobRes.json();
     assert.equal(jobBody.status, 'failed');
-    assert.match(jobBody.error, /boom/);
+    assert.match(jobBody.error, /détails sensibles masqués/);
+    assert.doesNotMatch(jobBody.error, /boom/);
   } finally {
     server.close();
     ctx.close();

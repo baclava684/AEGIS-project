@@ -4,6 +4,22 @@ import { ROOT_DIR } from '../config.js';
 
 const MIGRATIONS_DIR = path.join(ROOT_DIR, 'migrations');
 
+/** Certaines bases de développement ont déjà enregistré une variante antérieure de 003.
+ * SQLite ne supporte pas ADD COLUMN IF NOT EXISTS ; réparer uniquement les colonnes absentes,
+ * dans la transaction de 004, sans réinitialiser les données ni présumer d'une attestation. */
+function repairLegacy003(db) {
+  const columns = {
+    quotes_daily: ['close_verified_at', 'close_verification'],
+    forecasts: ['outcome_quote_date', 'outcome_quote_source', 'outcome_quote_verified_at', 'outcome_quote_verification'],
+    discord_forecasts: ['outcome_quote_date', 'outcome_quote_source', 'outcome_quote_verified_at', 'outcome_quote_verification'],
+  };
+  for (const [table, names] of Object.entries(columns)) {
+    const present = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((col) => col.name));
+    if (!present.size) throw new Error(`Migration 004 : table ${table} manquante.`);
+    for (const name of names) if (!present.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} TEXT`);
+  }
+}
+
 function listMigrationVersions() {
   return fs.readdirSync(MIGRATIONS_DIR)
     .filter((f) => f.endsWith('.up.sql'))
@@ -29,6 +45,7 @@ export function migrateUp(db) {
     const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, `${version}.up.sql`), 'utf8');
     db.exec('BEGIN;');
     try {
+      if (version === '004_legacy_integrity') repairLegacy003(db);
       db.exec(sql);
       db.prepare('INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (?, ?)')
         .run(version, new Date().toISOString());

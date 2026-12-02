@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import https from 'node:https';
+import crypto from 'node:crypto';
 
 function pathEscape(raw) {
   const err = new Error(`Chemin refusé hors du vault Obsidian : ${raw}`);
@@ -68,12 +69,24 @@ export class FsVaultStorage {
     const abs = path.resolve(this.rootPath, safe);
     // Seconde barrière : même avec un chemin normalisé, on vérifie l'appartenance à la racine.
     if (abs !== this.rootPath && !abs.startsWith(this.rootPath + path.sep)) throw pathEscape(rel);
+    // Refuser un lien symbolique dans tout segment existant : la validation lexicale seule
+    // autoriserait un dossier du vault à rediriger l'écriture vers l'extérieur.
+    let current = this.rootPath;
+    try { if (fs.lstatSync(current).isSymbolicLink()) throw pathEscape(rel); }
+    catch (err) { if (err.code !== 'ENOENT') throw err; }
+    for (const part of safe.split('/')) {
+      current = path.join(current, part);
+      try { if (fs.lstatSync(current).isSymbolicLink()) throw pathEscape(rel); }
+      catch (err) { if (err.code !== 'ENOENT') throw err; }
+    }
     return abs;
   }
 
   async mkdirs(folders) {
     for (const folder of folders) {
-      fs.mkdirSync(path.join(this.rootPath, folder), { recursive: true });
+      const abs = this.#abs(folder);
+      fs.mkdirSync(abs, { recursive: true });
+      this.#abs(folder); // refuser également un segment modifié pendant l'opération
     }
   }
 
@@ -89,7 +102,49 @@ export class FsVaultStorage {
   async write(rel, content) {
     const abs = this.#abs(rel);
     fs.mkdirSync(path.dirname(abs), { recursive: true });
-    fs.writeFileSync(abs, content, 'utf8');
+    const tmp = `${abs}.tmp-${crypto.randomBytes(8).toString('hex')}`;
+    try {
+      fs.writeFileSync(tmp, content, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+      fs.renameSync(tmp, abs);
+    } finally {
+      fs.rmSync(tmp, { force: true });
+    }
+  }
+
+  /** Acquisition atomique locale. Un verrou périmé n'est retiré que si son PID n'existe plus. */
+  async acquireLock(rel, value, staleMs) {
+    const abs = this.#abs(rel);
+    const create = () => {
+      try { fs.writeFileSync(abs, value, { encoding: 'utf8', flag: 'wx', mode: 0o600 }); return true; }
+      catch (err) { if (err.code === 'EEXIST') return false; throw err; }
+    };
+    if (create()) return true;
+    const recovery = `${abs}.reclaim`;
+    let fd;
+    try {
+      try { fd = fs.openSync(recovery, 'wx', 0o600); }
+      catch (err) { if (err.code === 'EEXIST') return false; throw err; }
+      const old = fs.readFileSync(abs, 'utf8');
+      const [pidString, stampString] = old.split(':');
+      const pid = Number(pidString);
+      const stamp = Number(stampString);
+      let processAlive = true;
+      if (Number.isInteger(pid) && pid > 0) {
+        try { process.kill(pid, 0); } catch (err) { if (err.code === 'ESRCH') processAlive = false; }
+      }
+      if (!processAlive && Number.isFinite(stamp) && Date.now() - stamp >= staleMs) fs.unlinkSync(abs);
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+    } finally {
+      if (fd !== undefined) { fs.closeSync(fd); fs.rmSync(recovery, { force: true }); }
+    }
+    return create();
+  }
+
+  async releaseLock(rel, value) {
+    const abs = this.#abs(rel);
+    try { if (fs.readFileSync(abs, 'utf8') === value) fs.unlinkSync(abs); }
+    catch (err) { if (err.code !== 'ENOENT') throw err; }
   }
 
   async exists(rel) {
@@ -129,7 +184,7 @@ function httpRequest(url, { method = 'GET', headers = {}, body = null, timeoutMs
     try {
       target = new URL(url);
     } catch (err) {
-      reject(unavailable(`URL Obsidian REST invalide : ${url}`, err));
+      reject(unavailable('URL Obsidian REST invalide.', err));
       return;
     }
     const lib = target.protocol === 'https:' ? https : http;
@@ -139,10 +194,10 @@ function httpRequest(url, { method = 'GET', headers = {}, body = null, timeoutMs
       res.on('end', () => resolve({ status: res.statusCode || 0, headers: res.headers, text: Buffer.concat(chunks).toString('utf8') }));
     });
     req.setTimeout(timeoutMs, () => {
-      req.destroy(unavailable(`Timeout Obsidian REST après ${timeoutMs} ms (${method} ${target.pathname})`));
+      req.destroy(unavailable(`Timeout Obsidian REST après ${timeoutMs} ms (${method})`));
     });
     req.on('error', (err) => {
-      reject(err.code === 'VAULT_UNAVAILABLE' ? err : unavailable(`Obsidian REST injoignable : ${err.message}`, err));
+      reject(err.code === 'VAULT_UNAVAILABLE' ? err : unavailable('Obsidian REST injoignable.', err));
     });
     if (body !== null) req.write(body);
     req.end();

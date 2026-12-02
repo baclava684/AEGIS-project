@@ -1,0 +1,116 @@
+import { zonedParts, zonedTimeToUtc } from '../scheduler/calendar.js';
+
+/** Refuse notamment les dates normalisées implicitement par JavaScript (30 février, etc.). */
+export function isValidCivilDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+/** Une échéance le week-end attend le lundi ; un jour férié non couvert reste en attente. */
+export function expectedClosingDate(deadline) {
+  if (!isValidCivilDate(deadline)) return null;
+  const date = new Date(`${deadline}T00:00:00Z`);
+  if (date.getUTCDay() === 6) date.setUTCDate(date.getUTCDate() + 2);
+  else if (date.getUTCDay() === 0) date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
+export function marketDate(now = new Date(), timezone = 'Europe/Paris') {
+  const parts = zonedParts(now, timezone);
+  return `${parts.year}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+}
+
+/** Décalage de dates civiles, indépendant des changements d'heure. */
+export function addCalendarDays(date, days) {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+}
+
+/** Seules les places dont les heures normales sont connues sont éligibles automatiquement.
+ * Les séances écourtées/jours fériés ne sont pas déduits de cette table : une attestation
+ * explicite reste obligatoire, et une prévision du jour même n'est jamais calibrée. */
+const MARKET_SCHEDULES = {
+  PA: { timezone: 'Europe/Paris', closeHour: 17, closeMinute: 30 },
+  AS: { timezone: 'Europe/Amsterdam', closeHour: 17, closeMinute: 30 },
+  DE: { timezone: 'Europe/Berlin', closeHour: 17, closeMinute: 30 },
+  MI: { timezone: 'Europe/Rome', closeHour: 17, closeMinute: 30 },
+  L: { timezone: 'Europe/London', closeHour: 16, closeMinute: 30 },
+};
+
+export function marketSchedule(ticker) {
+  const suffix = String(ticker || '').toUpperCase().match(/\.([A-Z]+)$/)?.[1];
+  return suffix ? (MARKET_SCHEDULES[suffix] || null) : null;
+}
+
+export function isDemoSource(value) {
+  return /^seed:|(?:^|[/: _-])demo(?:[/: _-]|$)|démonstration/i.test(String(value || ''));
+}
+
+export function isUntrustedSource(value) {
+  return isDemoSource(value) || /^unverified:legacy/i.test(String(value || ''));
+}
+
+/** Une attestation est une déclaration explicite d'un fournisseur ou opérateur de confiance,
+ * pas une preuve cryptographique. Elle n'est acceptée qu'une heure après la clôture normale,
+ * selon le fuseau de la place identifiée par le ticker. */
+export function hasVerifiedClose(quote, { now = new Date() } = {}) {
+  const date = String(quote?.date || '');
+  const market = marketSchedule(quote?.ticker);
+  if (!market || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !expectedClosingDate(date) || expectedClosingDate(date) !== date) return false;
+  const verifiedAt = String(quote?.close_verified_at || '');
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(verifiedAt) ||
+      !isValidCivilDate(verifiedAt.slice(0, 10))) return false;
+  if (typeof quote?.close_verification !== 'string' || !quote.close_verification.trim() ||
+      typeof quote?.source !== 'string' || !quote.source.trim() || isUntrustedSource(quote.source)) return false;
+  const timestamp = Date.parse(verifiedAt);
+  const [year, month, day] = date.split('-').map(Number);
+  const close = zonedTimeToUtc({ year, month, day, hour: market.closeHour, minute: market.closeMinute }, market.timezone).getTime();
+  return Number.isFinite(timestamp) && timestamp >= close + 3600000 && timestamp <= now.getTime();
+}
+
+/** Les résultats historiques ou manuels sans provenance ne servent pas à calibrer le modèle.
+ * La prévision doit précéder le jour de séance pour éviter toute fuite d'information même
+ * en cas de séance écourtée non connue du calendrier. */
+export function hasVerifiedOutcome(row, { now = new Date() } = {}) {
+  const deadline = row?.target_date || row?.deadline;
+  const resolved = Date.parse(row?.resolved_at || row?.updated || '');
+  const price = row?.outcome_price ?? row?.resolved_price;
+  const expected = expectedClosingDate(deadline);
+  const market = marketSchedule(row?.ticker);
+  const issued = Date.parse(row?.issued_at || row?.posted_at || '');
+  if (!expected || !market || !Number.isFinite(issued)) return false;
+  const [year, month, day] = expected.split('-').map(Number);
+  const startOfSessionDate = zonedTimeToUtc({ year, month, day }, market.timezone).getTime();
+  if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(resolved) || resolved > now.getTime() || issued >= startOfSessionDate ||
+      row?.outcome_quote_date !== expected || typeof row?.source !== 'string' || !row.source.trim() ||
+      isUntrustedSource(row.source) || isUntrustedSource(row?.outcome_quote_source)) return false;
+  if (row.sources_json != null) {
+    try {
+      const sources = JSON.parse(row.sources_json);
+      if (!Array.isArray(sources) || sources.some((item) => {
+        if (typeof item === 'string') return !item.trim() || isUntrustedSource(item);
+        if (!item || typeof item !== 'object' || Array.isArray(item)) return true;
+        const names = [item.name, item.source].filter((value) => typeof value === 'string' && value.trim());
+        return !names.length || names.some(isUntrustedSource);
+      })) return false;
+    } catch { return false; }
+  }
+  return hasVerifiedClose({ ticker: row.ticker, date: row.outcome_quote_date, source: row.outcome_quote_source,
+    close_verified_at: row.outcome_quote_verified_at, close_verification: row.outcome_quote_verification },
+  { now: new Date(resolved) });
+}
+
+/**
+ * Sélection conservatrice : séance attendue exacte ET attestation explicite de clôture.
+ * Les cotations intrajournalières, anciennes sans provenance, des places non prises en
+ * charge ou du mauvais jour restent en attente. Un jour férié exige une revue humaine.
+ */
+export function findClosingQuote(db, ticker, deadline, { now = new Date(), timezone = 'Europe/Paris', today = null } = {}) {
+  const expected = expectedClosingDate(deadline);
+  const localToday = marketDate(now, marketSchedule(ticker)?.timezone || timezone);
+  const asOf = today || localToday;
+  if (!ticker || !expected || expected > asOf || expected > localToday) return null;
+  const row = db.prepare('SELECT ticker, date, close, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date = ?').get(ticker, expected);
+  if (!row || !Number.isFinite(row.close) || row.close <= 0 || !hasVerifiedClose(row, { now })) return null;
+  return row;
+}

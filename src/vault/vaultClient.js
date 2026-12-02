@@ -3,6 +3,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { FsVaultStorage, RestVaultStorage, normalizeVaultRelPath } from './storage.js';
+import { forecastNoteName, recommendationNoteName } from './noteNames.js';
+import { getVerifiedContributorScore } from '../engine/discord.js';
+import { hasVerifiedOutcome, hasVerifiedClose, isDemoSource, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 
 export const VAULT_FOLDERS = [
   '00_Inbox',
@@ -48,6 +51,8 @@ export const TYPE_TO_FOLDER = {
 const INDEX_REL_PATH = 'vault_index.json';
 const LOCK_REL_PATH = '.vault.lock';
 const LOCK_STALE_MS = 30_000;
+// Protection des écritures concurrentes au sein d'un même processus, y compris en mode REST.
+const ACTIVE_LOCKS = new Set();
 
 export function sha256(text) {
   return `sha256:${crypto.createHash('sha256').update(String(text), 'utf8').digest('hex')}`;
@@ -160,6 +165,7 @@ export class ObsidianVaultClient {
     db = null,
     logger = null,
     engineId = 'méridien-engine@1.0.0',
+    timezone = 'Europe/Paris',
     storage = null,
   } = {}) {
     this.vaultPath = vaultPath;
@@ -169,6 +175,7 @@ export class ObsidianVaultClient {
     this.db = db;
     this.logger = logger;
     this.engineId = engineId;
+    this.timezone = timezone;
     this.lastSyncAt = null;
     this.lastIntegrity = null;
     this.simulateUnavailable = false;
@@ -182,38 +189,66 @@ export class ObsidianVaultClient {
       ? new RestVaultStorage({ baseUrl: restUrl, apiKey: restKey, timeoutMs: restTimeoutMs, rejectUnauthorized: restTlsVerify })
       : new FsVaultStorage(vaultPath));
     this.mode = this.storage.kind;
+    this.lockKey = this.storage.rootPath || this.storage.baseUrl || String(vaultPath || restUrl);
+    this.lockValue = null;
   }
 
   async ensureStructure() {
     await this.storage.mkdirs(VAULT_FOLDERS);
-    await this.#writeTemplates();
-    if (!(await this.storage.exists(INDEX_REL_PATH))) {
-      await this.#saveIndex({ schema_version: 1, updated_at: new Date().toISOString(), entries: {} });
-    }
+    const template = '13_Templates/TEMPLATE--note-meridien.md';
     const indexMd = '01_Entreprises/_Index.md';
-    if (!(await this.storage.exists(indexMd))) {
-      // Même structure que `upsertNote` (frontmatter + AUTO/HUMAN) : sans cela, `integrityCheck()`
-      // signalerait à tort un frontmatter manquant sur un vault tout neuf.
-      const now = new Date().toISOString();
-      const autoBody = '# Index des entreprises suivies\n\n_(En attente de synchronisation)_';
-      const composedBody = `<!-- AUTO:START:index -->\n${autoBody}\n<!-- AUTO:END:index -->\n\n## Notes personnelles\n<!-- HUMAN:START -->\n\n<!-- HUMAN:END -->\n`;
-      const meta = {
-        id: 'index_entreprises',
-        type: 'company',
-        ticker: null,
-        created: now,
-        updated: now,
-        source: { name: 'Méridien', url: null, retrieved_at: now },
-        status: 'active',
-        confidence: null,
-        links: [],
-        tags: ['index'],
-        schema_version: 1,
-        generated_by: this.engineId,
-        auto_hash: sha256(autoBody),
-        hash: sha256(composedBody),
-      };
-      await this.storage.write(indexMd, `${buildFrontmatter(meta)}\n${composedBody}`);
+    const templateExists = await this.storage.exists(template);
+    const jsonExists = await this.storage.exists(INDEX_REL_PATH);
+    if (templateExists && jsonExists) {
+      if (await this.storage.exists(indexMd)) return;
+      // Un index de sociétés déplacé et déjà référencé est valide ; éviter un scan
+      // complet du vault à chaque écriture après ce renommage manuel.
+      try {
+        const index = JSON.parse(await this.storage.read(INDEX_REL_PATH));
+        const moved = index?.entries?.index_entreprises?.path;
+        if (moved && await this.storage.exists(normalizeVaultRelPath(moved))) return;
+      } catch { /* un index abîmé est reconstruit sous verrou ci-dessous */ }
+    }
+
+    // Les créations initiales sont protégées elles aussi : jamais deux initialisations
+    // concurrentes ne peuvent écraser l'index, le template ou un bloc HUMAN.
+    await this.#acquireLock();
+    try {
+      await this.#writeTemplates();
+      if (!(await this.storage.exists(indexMd))) {
+        // Un utilisateur peut avoir renommé l'index des entreprises : rechercher son id
+        // avant de créer une nouvelle note, même si l'index JSON était partiel.
+        const scanned = await this.#rebuildIndexFromStorage();
+        if (!scanned.entries.index_entreprises) {
+          // Même structure que `upsertNote` (frontmatter + AUTO/HUMAN) : sans cela, `integrityCheck()`
+          // signalerait à tort un frontmatter manquant sur un vault tout neuf.
+          const now = new Date().toISOString();
+          const autoBody = '# Index des entreprises suivies\n\n_(En attente de synchronisation)_';
+          const composedBody = `<!-- AUTO:START:index -->\n${autoBody}\n<!-- AUTO:END:index -->\n\n## Notes personnelles\n<!-- HUMAN:START -->\n\n<!-- HUMAN:END -->\n`;
+          const meta = {
+            id: 'index_entreprises',
+            type: 'company',
+            ticker: null,
+            created: now,
+            updated: now,
+            source: { name: 'Méridien', url: null, retrieved_at: now },
+            status: 'active',
+            confidence: null,
+            links: [],
+            tags: ['index'],
+            schema_version: 1,
+            generated_by: this.engineId,
+            auto_hash: sha256(autoBody),
+            hash: sha256(composedBody),
+          };
+          await this.storage.write(indexMd, `${buildFrontmatter(meta)}\n${composedBody}`);
+          await this.#rebuildIndexFromStorage();
+        }
+      }
+      // Un index perdu ne signifie pas un vault vide.
+      if (!(await this.storage.exists(INDEX_REL_PATH))) await this.#rebuildIndexFromStorage();
+    } finally {
+      await this.#releaseLock();
     }
   }
 
@@ -249,13 +284,17 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
 
   async #loadIndex() {
     const raw = await this.storage.read(INDEX_REL_PATH);
-    if (raw === null) {
-      return { schema_version: 1, updated_at: new Date().toISOString(), entries: {} };
-    }
+    if (raw === null) return this.#rebuildIndexFromStorage();
     try {
-      return JSON.parse(raw);
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.entries || typeof parsed.entries !== 'object' || Array.isArray(parsed.entries) ||
+          Object.entries(parsed.entries).some(([id, entry]) => !entry || typeof entry !== 'object' || entry.id !== id || typeof entry.path !== 'string')) {
+        throw new Error('Index invalide');
+      }
+      if (parsed.duplicate_ids !== undefined && !Array.isArray(parsed.duplicate_ids)) throw new Error('Index invalide');
+      return parsed;
     } catch {
-      return this.rebuildIndex();
+      return this.#rebuildIndexFromStorage();
     }
   }
 
@@ -266,57 +305,75 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
 
   async rebuildIndex() {
     await this.ensureStructure();
+    await this.#acquireLock();
+    try { return await this.#rebuildIndexFromStorage(); }
+    finally { await this.#releaseLock(); }
+  }
+
+  async #rebuildIndexFromStorage() {
     const entries = {};
-    const files = await this.storage.list({ excludeDirs: ['13_Templates', '14_Attachments'] });
+    const duplicateIds = [];
+    const files = await this.storage.list({ excludeDirs: ['13_Templates', '14_Attachments', 'conflicts'] });
     for (const rel of files) {
-      const base = rel.split('/').pop();
-      if (!rel.endsWith('.md') || base.startsWith('_')) continue;
+      if (!rel.endsWith('.md')) continue;
       const content = await this.storage.read(rel);
       if (content === null) continue;
       const { meta } = parseFrontmatter(content);
-      if (meta && meta.id) {
-        entries[meta.id] = {
-          id: meta.id,
-          path: rel,
-          type: meta.type || 'unknown',
-          ticker: meta.ticker || null,
-          status: meta.status || null,
-          updated: meta.updated || null,
-          links: Array.isArray(meta.links) ? meta.links : [],
-          hash: sha256(content),
-          auto_hash: meta.auto_hash || null,
-        };
+      if (!meta?.id) continue;
+      if (entries[meta.id]) {
+        // Conserver les deux fichiers et refuser un upsert ambigu plutôt que perdre un bloc HUMAN.
+        duplicateIds.push({ id: meta.id, files: [entries[meta.id].path, rel] });
+        continue;
       }
+      entries[meta.id] = {
+        id: meta.id,
+        path: rel,
+        type: meta.type || 'unknown',
+        ticker: meta.ticker || null,
+        status: meta.status || null,
+        updated: meta.updated || null,
+        links: Array.isArray(meta.links) ? meta.links : [],
+        hash: sha256(content),
+        auto_hash: meta.auto_hash || null,
+      };
     }
-    const idx = { schema_version: 1, updated_at: new Date().toISOString(), entries };
+    const idx = { schema_version: 1, updated_at: new Date().toISOString(), entries, duplicate_ids: duplicateIds };
     await this.#saveIndex(idx);
+    this.lastIntegrity = null; // la reconstruction invalide l'ancien rapport, un nouveau contrôle est nécessaire
     return idx;
   }
 
-  /**
-   * Verrou d'écriture inter-processus. Le contenu porte l'horodatage d'acquisition : un verrou
-   * abandonné après crash (> 30 s) est purgé automatiquement, y compris en Mode 2 (REST) où le
-   * `mtime` du fichier n'est pas exposé par l'API.
-   */
+  /** Verrou atomique en filesystem ; REST exige un seul processus écrivain (pas de PUT conditionnel). */
   async #acquireLock() {
-    if (this.simulateUnavailable) throw lockedError();
-    const existing = await this.storage.read(LOCK_REL_PATH);
-    if (existing !== null) {
-      const acquiredAt = Number(String(existing).split(':')[1]);
-      if (Number.isFinite(acquiredAt) && Date.now() - acquiredAt < LOCK_STALE_MS) {
-        const err = new Error('Verrou vault actif (.vault.lock)');
-        err.code = 'VAULT_LOCKED';
-        throw err;
+    if (this.simulateUnavailable || ACTIVE_LOCKS.has(this.lockKey)) throw lockedError();
+    ACTIVE_LOCKS.add(this.lockKey);
+    const value = `${process.pid}:${Date.now()}:${crypto.randomBytes(12).toString('hex')}`;
+    try {
+      if (this.storage.acquireLock) {
+        if (!(await this.storage.acquireLock(LOCK_REL_PATH, value, LOCK_STALE_MS))) throw lockedError();
+      } else {
+        // L'API REST ne fournit pas d'opération atomique : un verrou existant, même ancien,
+        // doit être examiné manuellement après arrêt du seul écrivain autorisé.
+        if ((await this.storage.read(LOCK_REL_PATH)) !== null) throw lockedError();
+        await this.storage.write(LOCK_REL_PATH, value);
       }
+      this.lockValue = value;
+    } catch (err) {
+      ACTIVE_LOCKS.delete(this.lockKey);
+      throw err;
     }
-    await this.storage.write(LOCK_REL_PATH, `${process.pid}:${Date.now()}`);
   }
 
   async #releaseLock() {
     try {
-      await this.storage.remove(LOCK_REL_PATH);
+      if (!this.lockValue) return;
+      if (this.storage.releaseLock) await this.storage.releaseLock(LOCK_REL_PATH, this.lockValue);
+      else if ((await this.storage.read(LOCK_REL_PATH)) === this.lockValue) await this.storage.remove(LOCK_REL_PATH);
     } catch {
-      // ignore : un verrou périmé sera purgé au prochain cycle
+      // REST : un verrou résiduel impose une revue humaine après arrêt de l'écrivain.
+    } finally {
+      this.lockValue = null;
+      ACTIVE_LOCKS.delete(this.lockKey);
     }
   }
 
@@ -332,22 +389,25 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
     return qid;
   }
 
-  async replayQueue() {
+  async replayQueue({ noteId = null } = {}) {
     if (!this.db) return { replayed: 0, remaining: 0 };
-    const rows = this.db.prepare('SELECT * FROM vault_queue ORDER BY created ASC').all();
+    const rows = noteId === null ? this.db.prepare('SELECT * FROM vault_queue ORDER BY created ASC').all()
+      : this.db.prepare('SELECT * FROM vault_queue WHERE note_id = ? ORDER BY created ASC').all(noteId);
     let replayed = 0;
     for (const row of rows) {
       try {
         const payload = JSON.parse(row.payload_json);
         await this.upsertNote(payload, { skipQueueOnFail: true });
-        this.db.prepare('DELETE FROM vault_queue WHERE id = ?').run(row.id);
-        replayed += 1;
+        // Un autre producteur peut avoir mis une nouvelle version en file pendant l'écriture.
+        const deleted = this.db.prepare('DELETE FROM vault_queue WHERE id = ? AND payload_json = ?').run(row.id, row.payload_json);
+        replayed += Number(deleted.changes);
       } catch (err) {
-        this.db.prepare('UPDATE vault_queue SET attempts = attempts + 1, last_error = ?, updated = ? WHERE id = ?')
-          .run(err.message, new Date().toISOString(), row.id);
+        this.db.prepare('UPDATE vault_queue SET attempts = attempts + 1, last_error = ?, updated = ? WHERE id = ? AND payload_json = ?')
+          .run(err.message, new Date().toISOString(), row.id, row.payload_json);
       }
     }
-    const remaining = this.db.prepare('SELECT COUNT(*) AS c FROM vault_queue').get().c;
+    const remaining = noteId === null ? this.db.prepare('SELECT COUNT(*) AS c FROM vault_queue').get().c
+      : this.db.prepare('SELECT COUNT(*) AS c FROM vault_queue WHERE note_id = ?').get(noteId).c;
     return { replayed, remaining };
   }
 
@@ -393,11 +453,21 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
       await this.ensureStructure();
       await this.#acquireLock();
     } catch (err) {
-      return this.#queueOrThrow(note, err, skipQueueOnFail);
+      if (err.code === 'VAULT_LOCKED' || err.code === 'VAULT_UNAVAILABLE') return this.#queueOrThrow(note, err, skipQueueOnFail);
+      throw err;
     }
 
     try {
-      const idx = await this.#loadIndex();
+      let idx = await this.#loadIndex();
+      // Un index partiel ou un fichier déplacé ne doit jamais recréer une seconde note.
+      const indexed = idx.entries[note.id];
+      if (!indexed || !(await this.storage.exists(normalizeVaultRelPath(indexed.path)))) idx = await this.#rebuildIndexFromStorage();
+      if ((idx.duplicate_ids || []).some((item) => item.id === note.id) ||
+          (this.lastIntegrity?.duplicate_ids || []).some((item) => item.id === note.id)) {
+        const err = new Error(`Plusieurs notes portent l'identifiant ${note.id} : réconcilier les blocs HUMAN puis reconstruire l'index.`);
+        err.code = 'VAULT_DUPLICATE_ID';
+        throw err;
+      }
       const existingEntry = idx.entries[note.id];
       // Seconde barrière : l'entrée d'index (ou un payload rejoué depuis vault_queue) peut avoir été corrompue
       const relPath = existingEntry ? normalizeVaultRelPath(existingEntry.path) : requestedRel;
@@ -407,16 +477,26 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
       let extraOutsideHuman = '';
       let conflict = false;
       let created = note.created || now;
+      let existingAliases = [];
 
       const diskText = await this.storage.read(relPath);
       if (diskText !== null) {
         const { meta: oldMeta, body: oldBody } = parseFrontmatter(diskText);
+        if (!oldMeta?.id || oldMeta.id !== note.id) {
+          const err = new Error(`Collision de nom : ${relPath} appartient à ${oldMeta?.id || 'un fichier sans identifiant'}, pas à ${note.id}.`);
+          err.code = 'VAULT_FILENAME_COLLISION';
+          throw err;
+        }
         if (oldMeta?.created) created = oldMeta.created;
+        if (Array.isArray(oldMeta?.aliases)) existingAliases = oldMeta.aliases;
 
         const extractedHuman = extractBlock(oldBody, humanStart, humanEnd);
-        if (extractedHuman !== null) {
-          humanContent = extractedHuman;
+        if (extractedHuman === null || oldBody.split(humanStart).length !== 2 || oldBody.split(humanEnd).length !== 2) {
+          const err = new Error(`Bloc HUMAN absent, incomplet ou ambigu dans ${relPath} ; aucune écriture effectuée.`);
+          err.code = 'VAULT_HUMAN_BLOCK_INVALID';
+          throw err;
         }
+        humanContent = extractedHuman;
 
         // Vérification de conflit sur bloc AUTO (si quelqu'un a modifié le bloc AUTO à la main)
         const diskAuto = extractBlock(oldBody, autoStart, autoEnd);
@@ -478,6 +558,8 @@ ${diskAuto.trim()}
         status: note.status || 'open',
         confidence: note.confidence ?? null,
         links: Array.isArray(note.links) ? [...new Set(note.links)] : [],
+        // Obsidian résout [[id]] par l'alias, pas par le champ YAML id.
+        aliases: [...new Set([...existingAliases, ...(Array.isArray(note.aliases) ? note.aliases : []), String(note.id)])],
         tags: Array.isArray(note.tags) ? [...new Set(note.tags)] : [],
         schema_version: 1,
         generated_by: this.engineId,
@@ -517,7 +599,9 @@ ${diskAuto.trim()}
    */
   async getCompanyContext(ticker) {
     await this.ensureStructure();
-    const idx = await this.#loadIndex();
+    await this.#acquireLock();
+    let idx;
+    try { idx = await this.#loadIndex(); } finally { await this.#releaseLock(); }
     const allEntries = Object.values(idx.entries);
     const matching = allEntries.filter((e) => e.ticker === ticker || (e.links && e.links.some((l) => l.includes(ticker))));
 
@@ -525,8 +609,9 @@ ${diskAuto.trim()}
       let raw;
       try {
         raw = await this.storage.read(entry.path);
-      } catch {
-        return null; // entrée d'index corrompue pointant hors du vault (ou illisible) : ignorée plutôt que lue
+      } catch (err) {
+        if (err.code === 'VAULT_PATH_ESCAPE') return null; // chemin corrompu, jamais suivi
+        throw err; // un vault indisponible ne doit pas autoriser une analyse aveugle
       }
       if (raw === null) return null;
       const { meta, body } = parseFrontmatter(raw);
@@ -551,7 +636,7 @@ ${diskAuto.trim()}
     const context = {
       ticker,
       read_at: new Date().toISOString(),
-      vault_path: this.mode === 'filesystem' ? this.vaultPath : this.restUrl,
+      vault_path: this.getStatus().path,
       vault_mode: this.mode,
       total_related_notes: notes.length,
       analyses,
@@ -582,6 +667,8 @@ ${diskAuto.trim()}
    */
   async syncAllFromDb(db) {
     await this.ensureStructure();
+    // Détecte également les doublons ajoutés hors de l'application depuis la dernière sync.
+    await this.rebuildIndex();
     let written = 0;
 
     // Rejouer la file persistante d'abord
@@ -603,7 +690,9 @@ ${diskAuto.trim()}
     // 1. Entreprises (01_Entreprises) + Index vivant
     const indexRows = [];
     for (const c of companies) {
-      const latestQ = db.prepare('SELECT close, date FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 1').get(c.ticker);
+      const quoteToday = marketDate(new Date(), marketSchedule(c.ticker)?.timezone || this.timezone);
+      const latestQ = db.prepare('SELECT ticker, close, date, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date <= ? ORDER BY date DESC LIMIT 1').get(c.ticker, quoteToday);
+      const quoteLabel = latestQ && isDemoSource(latestQ.source) ? 'démonstration (fictif)' : latestQ && hasVerifiedClose(latestQ) ? 'clôture attestée' : 'non attesté';
       const coDivs = dividends.filter((d) => d.ticker === c.ticker);
       const coFcs = forecasts.filter((f) => f.ticker === c.ticker);
       const coRecos = recos.filter((r) => r.ticker === c.ticker);
@@ -611,8 +700,8 @@ ${diskAuto.trim()}
       const exposedStrats = strategies.filter((s) => JSON.parse(s.allocations_json || '[]').some((a) => a.ticker === c.ticker));
       const links = [
         `SECTEUR--${slugify(c.sector)}`,
-        ...coFcs.slice(0, 3).map((f) => `FC--${f.issued_at.slice(0, 10)}--${c.ticker}`),
-        ...coRecos.slice(0, 2).map((r) => `RECO--${r.created.slice(0, 10)}--${c.ticker}`),
+        ...coFcs.slice(0, 3).map((f) => f.id),
+        ...coRecos.slice(0, 2).map((r) => r.id),
         ...exposedStrats.map((s) => `STRAT--${s.slug}`),
       ];
       await this.upsertNote({
@@ -628,16 +717,16 @@ ${diskAuto.trim()}
 
 ## Contexte
 - Secteur : [[SECTEUR--${slugify(c.sector)}]] (${c.sector}) · Pays : ${c.country} · ISIN : ${c.isin || 'inconnu'}
-- Dernier cours connu : ${latestQ ? `${latestQ.close} ${c.currency} (${latestQ.date})` : 'donnée manquante'}
+- Dernier cours enregistré : ${latestQ ? `${latestQ.close} ${c.currency} (${latestQ.date}, ${quoteLabel}, source ${latestQ.source})` : 'donnée manquante'}
 - Prévisions enregistrées : ${coFcs.length} · Leçons apprises : ${coLessons.length}
 - Stratégies exposées : ${exposedStrats.map((s) => `[[STRAT--${s.slug}]]`).join(', ') || 'aucune'}
 
 ## Dividendes (annonce · détachement · versement)
-${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.currency}** (${d.yield_pct ?? 'N/A'} %) · Annonce ${d.announce_date || 'N/A'} · Détachement ${d.ex_date || 'N/A'} · Versement ${d.pay_date || 'N/A'}`).join('\n') || '- Aucun dividende enregistré.'}
+${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.currency}** (${d.yield_pct ?? 'N/A'} %) · statut ${d.status}${isDemoSource(d.source) ? ' · démonstration (fictif)' : ''} · source ${d.source} · Annonce ${d.announce_date || 'N/A'} · Détachement ${d.ex_date || 'N/A'} · Versement ${d.pay_date || 'N/A'}`).join('\n') || '- Aucun dividende enregistré.'}
 `,
       });
       written += 1;
-      indexRows.push(`- [[${c.ticker}]] — ${c.name} (${c.sector}) · ${latestQ ? `${latestQ.close} ${c.currency}` : 'N/A'}`);
+      indexRows.push(`- [[${c.ticker}]] — ${c.name} (${c.sector}) · ${latestQ ? `${latestQ.close} ${c.currency} (${latestQ.date}, ${quoteLabel})` : 'N/A'}`);
     }
 
     // Mettre à jour 01_Entreprises/_Index.md
@@ -665,7 +754,8 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
         tags: ['dividende', slugify(d.ticker)],
         source: { name: d.source, url: null, retrieved_at: d.updated },
         autoBody: `# Dividende ${d.ticker} — FY${d.fiscal_year} (${d.label})
-- Montant annoncé : **${d.amount} ${d.currency}** (rendement ${d.yield_pct ?? 'null'} %)
+- Statut : ${d.status} · source : ${d.source}${isDemoSource(d.source) ? ' · EXEMPLE DE DÉMONSTRATION FICTIF' : ''}
+- Montant enregistré : **${d.amount} ${d.currency}** (rendement ${d.yield_pct === null ? 'donnée manquante' : `${d.yield_pct} %`})
 - Date d'annonce : ${d.announce_date || 'donnée manquante'}
 - Date de détachement (ex-dividende) : ${d.ex_date || 'donnée manquante'}
 - Date de versement : ${d.pay_date || 'donnée manquante'}`,
@@ -685,6 +775,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
         tags: ['resultats', slugify(e.ticker)],
         source: { name: e.source, url: null, retrieved_at: e.date_publication },
         autoBody: `# Résultats ${e.ticker} — ${e.period}
+- Source : ${e.source}${isDemoSource(e.source) ? ' · EXEMPLE DE DÉMONSTRATION FICTIF' : ''}
 - Date de publication : ${e.date_publication}
 - Chiffre d'affaires : ${e.revenue ?? 'null'} (estimation : ${e.revenue_est ?? 'null'})
 - FCF : ${e.fcf ?? 'null'} · Dette nette : ${e.net_debt ?? 'null'} · PER : ${e.per ?? 'null'}
@@ -719,7 +810,8 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
         tags: ['macro', slugify(m.theme)],
         source: { name: m.source, url: null, retrieved_at: m.updated },
         autoBody: `# Macro — ${m.theme}
-- Indicateur : ${m.indicator} = **${m.value ?? 'null'} ${m.unit || ''}** (${m.period})
+- Source : ${m.source}${isDemoSource(m.source) ? ' · EXEMPLE DE DÉMONSTRATION FICTIF' : ''}
+- Indicateur : ${m.indicator} = **${m.value ?? 'donnée manquante'} ${m.unit || ''}** (${m.period})
 - Direction : ${m.direction} · Durée d'impact : **${m.impact_duration_days} jours** · Degré de sérieux : **${m.severity}**
 - Secteurs exposés : ${mSectors.map((s) => `[[SECTEUR--${slugify(s)}]]`).join(', ')}`,
       });
@@ -738,7 +830,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
       const links = [
         ...nTickers,
         ...nSectors.map((s) => `SECTEUR--${slugify(s)}`),
-        ...impactedFcs.map((f) => `FC--${f.issued_at.slice(0, 10)}--${f.ticker}`),
+        ...impactedFcs.map((f) => f.id),
         ...impactedStrats.map((s) => `STRAT--${s.slug}`),
       ];
       await this.upsertNote({
@@ -753,9 +845,9 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
         autoBody: `# ${n.title}
 
 ## Contexte
-- Date : ${n.date} · Impact : **${n.impact}** · Sentiment : ${n.sentiment} · Réglementaire : ${n.regulation ? 'oui' : 'non'}
+- Date : ${n.date} · Source : ${n.source}${isDemoSource(n.source) ? ' · EXEMPLE DE DÉMONSTRATION FICTIF' : ''} · Impact : **${n.impact}** · Sentiment : ${n.sentiment} · Réglementaire : ${n.regulation ? 'oui' : 'non'}
 - Entreprises liées : ${nTickers.map((t) => `[[${t}]]`).join(', ') || 'aucune'}
-- Prévisions ouvertes à revoir : ${impactedFcs.map((f) => `[[FC--${f.issued_at.slice(0, 10)}--${f.ticker}]]`).join(', ') || 'aucune'}
+- Prévisions ouvertes à revoir : ${impactedFcs.map((f) => `[[${f.id}]]`).join(', ') || 'aucune'}
 - Stratégies exposées : ${impactedStrats.map((s) => `[[STRAT--${s.slug}]]`).join(', ') || 'aucune'}
 
 ## Synthèse
@@ -772,7 +864,7 @@ ${n.summary}`,
         id: f.id,
         type: 'forecast',
         ticker: f.ticker,
-        filename: `FC--${f.issued_at.slice(0, 10)}--${f.ticker}--${slugify(f.id).slice(-8)}.md`,
+        filename: `${forecastNoteName(f)}.md`,
         status: f.status,
         confidence: f.confidence,
         links: [f.ticker],
@@ -781,10 +873,10 @@ ${n.summary}`,
         autoBody: `# Prévision ${f.ticker} (${f.horizon}) — ${f.id}
 
 ## Contexte
-- Émise le ${f.issued_at} · Échéance : ${f.target_date} · Statut : **${f.status}**
+- Émise le ${f.issued_at} · Échéance : ${f.target_date} · Statut : **${f.status}** · Source : ${f.source}${isDemoSource(f.source) ? ' · PRÉVISION DE DÉMONSTRATION FICTIVE' : ''}
 - Référence : ${f.reference_price} · Fourchette : P10 **${f.p10}** · P50 **${f.p50}** (${f.expected_return_pct}%) · P90 **${f.p90}**
 - Confiance : ${f.confidence} · Mode dégradé : ${f.degraded ? 'OUI' : 'non'}
-${f.status === 'resolved' ? `- Résultat réel : ${f.outcome_price} · Erreur : ${f.error_pct}% · Brier : ${f.brier}` : '- En attente de résolution à échéance.'}
+${f.status === 'resolved' ? `- Résultat ${hasVerifiedOutcome(f, { timezone: this.timezone }) ? `attesté au ${f.outcome_quote_date} (source ${f.outcome_quote_source})` : 'non vérifié ou de démonstration'} : ${f.outcome_price} · Erreur : ${f.error_pct}% · Brier : ${hasVerifiedOutcome(f, { timezone: this.timezone }) && f.brier !== null ? f.brier : 'non retenu'}` : '- En attente de résolution à échéance.'}
 
 ## Facteurs & Invalidations
 ${drivers.map((d) => `- [${d.layer}] direction ${d.direction} (poids ${d.weight}) : ${d.label}`).join('\n')}
@@ -800,7 +892,7 @@ ${invalidation.map((inv) => `- Invalidation : ${inv.condition} → ${inv.action}
         id: r.id,
         type: 'recommendation',
         ticker: r.ticker,
-        filename: `RECO--${r.created.slice(0, 10)}--${r.ticker}--${slugify(r.id).slice(-6)}.md`,
+        filename: `${recommendationNoteName(r)}.md`,
         status: r.status,
         confidence: r.conviction,
         links: [r.ticker, r.forecast_id],
@@ -822,6 +914,16 @@ ${args.map((a) => `- [${a.tag}] ${a.text} _(source : ${a.source || 'modèle'})_`
     // 8. Stratégies (07_Strategies)
     for (const s of strategies) {
       const allocs = JSON.parse(s.allocations_json || '[]');
+      const backtest = db.prepare('SELECT * FROM strategy_backtests WHERE strategy_slug = ? ORDER BY created DESC, id DESC LIMIT 1').get(s.slug);
+      const legacy = backtest ? null : db.prepare('SELECT * FROM strategy_runs WHERE strategy_slug = ? ORDER BY created DESC, id DESC LIMIT 1').get(s.slug);
+      let performance = 'Aucun résultat historique enregistré.';
+      if (backtest) {
+        let methodology = {};
+        try { methodology = JSON.parse(backtest.methodology_json); } catch { /* signale l'absence de méthode lisible */ }
+        const metric = (value) => value === null ? 'donnée manquante' : `${value} %`;
+        const limitations = Array.isArray(methodology.limitations) ? methodology.limitations : ['Méthodologie illisible : vérifier la base.'];
+        performance = `Reconstitution historique des cours, allocation actuelle — ${backtest.period} · ${backtest.observations} observations attestées · rendement ${metric(backtest.total_return)} · CAGR ${metric(backtest.cagr)} · drawdown ${metric(backtest.max_drawdown)}.\n- ${limitations.join(' ')}`;
+      } else if (legacy) performance = 'Ancienne simulation ou résultat non vérifié : méthode et sources insuffisamment documentées, ne pas interpréter comme un backtest.';
       await this.upsertNote({
         id: s.id,
         type: 'strategy',
@@ -829,9 +931,13 @@ ${args.map((a) => `- [${a.tag}] ${a.text} _(source : ${a.source || 'modèle'})_`
         status: s.status,
         links: allocs.map((a) => a.ticker),
         tags: ['strategie', s.author, s.risk_level],
+        source: { name: s.source, url: null, retrieved_at: s.updated },
         autoBody: `# Stratégie — ${s.name}
-- Auteur : ${s.author} · Horizon : ${s.horizon} · Risque : ${s.risk_level} · Statut : ${s.status}
+- Auteur : ${s.author} · Horizon : ${s.horizon} · Risque : ${s.risk_level} · Statut : ${s.status} · Source : ${s.source}
 - Thèse : ${s.thesis}
+
+## Résultat et méthode
+- ${performance}
 
 ## Allocation
 ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** — ${a.rationale}`).join('\n')}`,
@@ -839,19 +945,35 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
       written += 1;
     }
 
-    // 9. Discord (10_Discord)
+    // 9. Discord (10_Discord) : créer les cibles avant de lier les contributeurs.
+    const discordServers = [...new Set(contributors.map((c) => c.server).filter(Boolean))];
+    for (const server of discordServers) {
+      const members = contributors.filter((c) => c.server === server);
+      await this.upsertNote({
+        id: `discord_server_${slugify(server)}`,
+        type: 'discord_source',
+        filename: `SERVEUR--${slugify(server)}.md`,
+        status: 'active',
+        links: members.map((c) => c.id),
+        tags: ['discord', 'serveur'],
+        autoBody: `# Serveur Discord — ${server}\n\nContributeurs suivis : ${members.map((c) => `[[${c.id}]]`).join(', ') || 'aucun'}.`,
+      });
+      written += 1;
+    }
     for (const c of contributors) {
+      const score = getVerifiedContributorScore(db, c.handle, { timezone: this.timezone });
       await this.upsertNote({
         id: c.id,
         type: 'discord_contributor',
         filename: `CONTRIB--${slugify(c.handle)}.md`,
-        status: c.reliability_tier,
-        confidence: c.shrunk_score,
+        status: score.reliability_tier,
+        confidence: score.shrunk_score,
         links: [`SERVEUR--${slugify(c.server)}`],
-        tags: ['discord', c.reliability_tier],
+        tags: ['discord', score.reliability_tier],
         autoBody: `# Contributeur Discord — ${c.handle}
-- Serveur : ${c.server} · Résolues : **${c.n_resolved}** · Hit rate : ${c.hit_rate ?? 'null'}
-- Score bayésien (α=20) : **${c.shrunk_score}** · Tier : **${c.reliability_tier}** · Poids couche 7 : ${c.layer_weight}`,
+- Serveur : ${c.server} · Résolutions directionnelles admissibles : **${score.n_resolved}** · Non attestées : ${score.n_unverified} · Autres exclusions : ${score.n_ineligible} · Hit rate : ${score.hit_rate ?? 'donnée manquante'}
+- Brier Discord : donnée manquante (la confiance d’extraction n’est pas une probabilité de réussite).
+- Score bayésien (α=20) : **${score.shrunk_score}** · Tier : **${score.reliability_tier}** · Poids couche 7 : ${score.layer_weight}`,
       });
       written += 1;
     }
@@ -913,99 +1035,159 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
   async gitBackup() {
     if (this.mode !== 'filesystem') return { committed: false, files: 0, skipped: 'rest' };
     await this.ensureStructure();
-    const gitDir = path.join(this.vaultPath, '.git');
-    const opts = { cwd: this.vaultPath, stdio: 'pipe' };
-    if (!fs.existsSync(gitDir)) {
-      execFileSync('git', ['init', '-q'], opts);
-      execFileSync('git', ['config', 'user.email', 'meridien-engine@local'], opts);
-      execFileSync('git', ['config', 'user.name', 'Méridien Engine'], opts);
+    await this.#acquireLock();
+    try {
+      const gitDir = path.join(this.vaultPath, '.git');
+      const opts = { cwd: this.vaultPath, stdio: 'pipe' };
+      if (!fs.existsSync(gitDir)) {
+        execFileSync('git', ['init', '-q'], opts);
+        execFileSync('git', ['config', 'user.email', 'meridien-engine@local'], opts);
+        execFileSync('git', ['config', 'user.name', 'Méridien Engine'], opts);
+      }
+      // Une ancienne sauvegarde pouvait avoir suivi le verrou : le retirer aussi de l'index,
+      // sans supprimer le fichier que nous détenons actuellement.
+      execFileSync('git', ['rm', '--cached', '--ignore-unmatch', '-f', '-q', '--', LOCK_REL_PATH, `${LOCK_REL_PATH}.reclaim`], opts);
+      execFileSync('git', ['add', '-A', '--', '.', ':(exclude).vault.lock', ':(exclude).vault.lock.reclaim'], opts);
+      const staged = execFileSync('git', ['diff', '--cached', '--name-only'], opts).toString().trim();
+      if (!staged) return { committed: false, files: 0 };
+      const count = staged.split('\n').length;
+      execFileSync('git', ['commit', '-q', '-m', `sync: ${count} fichiers`], opts);
+      return { committed: true, files: count };
+    } finally {
+      await this.#releaseLock();
     }
-    execFileSync('git', ['add', '-A'], opts);
-    const status = execFileSync('git', ['status', '--porcelain'], opts).toString().trim();
-    if (!status) return { committed: false, files: 0 };
-    const count = status.split('\n').length;
-    execFileSync('git', ['commit', '-q', '-m', `sync: ${count} fichiers`], opts);
-    return { committed: true, files: count };
   }
 
-  /** Snapshot quotidien : Mode 1 uniquement. */
+  /** Snapshot Mode 1 distinct à chaque exécution, sans copier le verrou ou le dépôt Git. */
   async createSnapshot() {
     if (this.mode !== 'filesystem' || !this.backupDir) return { created: false, skipped: this.mode === 'rest' ? 'rest' : 'no_backup_dir' };
     await this.ensureStructure();
-    const stamp = new Date().toISOString().slice(0, 10);
-    const dest = path.join(this.backupDir, `vault-snapshot-${stamp}`);
-    fs.mkdirSync(dest, { recursive: true });
-    fs.cpSync(this.vaultPath, dest, {
-      recursive: true,
-      filter: (src) => !src.includes(`${path.sep}.git`),
-    });
-    return { created: true, path: dest };
+    const source = path.resolve(this.vaultPath);
+    const backupRoot = path.resolve(this.backupDir);
+    if (backupRoot === source || backupRoot.startsWith(source + path.sep)) throw new Error('Le dossier des sauvegardes doit être extérieur au vault.');
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const dest = path.join(backupRoot, `vault-snapshot-${stamp}-${crypto.randomBytes(4).toString('hex')}`);
+    await this.#acquireLock();
+    try {
+      fs.mkdirSync(dest, { recursive: true, mode: 0o700 });
+      fs.cpSync(source, dest, {
+        recursive: true,
+        filter: (src) => {
+          if (src.split(path.sep).some((part) => part === '.git' || part === LOCK_REL_PATH || part === `${LOCK_REL_PATH}.reclaim`)) return false;
+          if (fs.lstatSync(src).isSymbolicLink()) {
+            const err = new Error('Snapshot refusé : lien symbolique dans le vault.');
+            err.code = 'VAULT_PATH_ESCAPE';
+            throw err;
+          }
+          return true;
+        },
+      });
+      return { created: true, path: dest };
+    } catch (err) {
+      fs.rmSync(dest, { recursive: true, force: true });
+      throw err;
+    } finally {
+      await this.#releaseLock();
+    }
   }
 
   async integrityCheck() {
     await this.ensureStructure();
+    await this.#acquireLock();
+    try {
     const idx = await this.#loadIndex();
     const missingFrontmatter = [];
     const duplicateIds = [];
     const hashMismatches = [];
     const brokenLinks = [];
+    const ambiguousLinks = [];
+    const malformedHumanBlocks = [];
+    const missingIndexEntries = [];
     const seenIds = new Map();
-    const existingBasenames = new Set();
+    const targets = new Map();
+    const addTarget = (name, rel) => {
+      if (!targets.has(name)) targets.set(name, new Set());
+      targets.get(name).add(rel);
+    };
+    const documents = [];
 
-    const files = (await this.storage.list({ excludeDirs: ['13_Templates', '14_Attachments', '00_Inbox'] }))
+    const files = (await this.storage.list({ excludeDirs: ['13_Templates', '14_Attachments', 'conflicts'] }))
       .filter((rel) => rel.endsWith('.md'));
-    for (const rel of files) existingBasenames.add(path.posix.basename(rel, '.md'));
-
     for (const rel of files) {
       const content = await this.storage.read(rel);
       if (content === null) continue;
-      const { meta } = parseFrontmatter(content);
+      const { meta, body } = parseFrontmatter(content);
+      documents.push({ rel, content, meta, body });
+      addTarget(path.posix.basename(rel, '.md'), rel);
+      addTarget(rel.slice(0, -3), rel);
+      if (Array.isArray(meta?.aliases)) for (const alias of meta.aliases) addTarget(String(alias), rel);
+    }
+
+    for (const { rel, content, meta, body } of documents) {
       if (!meta || !meta.id) {
         missingFrontmatter.push(rel);
         continue;
       }
-      if (seenIds.has(meta.id)) {
-        duplicateIds.push({ id: meta.id, files: [seenIds.get(meta.id), rel] });
-      } else {
-        seenIds.set(meta.id, rel);
-      }
+      if (seenIds.has(meta.id)) duplicateIds.push({ id: meta.id, files: [seenIds.get(meta.id), rel] });
+      else seenIds.set(meta.id, rel);
       const indexed = idx.entries[meta.id];
-      if (indexed && indexed.hash !== sha256(content)) {
-        hashMismatches.push(rel);
-      }
-      if (Array.isArray(meta.links)) {
-        for (const l of meta.links) {
-          if (!l) continue;
-          const matchesId = Boolean(idx.entries[l]);
-          const matchesFile = existingBasenames.has(l);
-          if (!matchesId && !matchesFile) {
-            brokenLinks.push({ from: rel, target: l });
-          }
-        }
+      if (!indexed || indexed.path !== rel) missingIndexEntries.push(rel);
+      else if (indexed.hash !== sha256(content)) hashMismatches.push(rel);
+      const humanStart = '<!-- HUMAN:START -->';
+      const humanEnd = '<!-- HUMAN:END -->';
+      if (extractBlock(body, humanStart, humanEnd) === null || body.split(humanStart).length !== 2 || body.split(humanEnd).length !== 2) malformedHumanBlocks.push(rel);
+      const autoMatch = body.match(/<!-- AUTO:START:([^>]+?) -->/);
+      const auto = autoMatch ? extractBlock(body, autoMatch[0], `<!-- AUTO:END:${autoMatch[1]} -->`) : null;
+      if (meta.auto_hash && (auto === null || sha256(auto.trim()) !== meta.auto_hash) && !hashMismatches.includes(rel)) hashMismatches.push(rel);
+
+      const refs = Array.isArray(meta.links) ? [...meta.links] : [];
+      // Ne pas interpréter les exemples littéraux contenus dans un bloc de code comme des liens.
+      const markdown = body.replace(/```[\s\S]*?```/g, '');
+      for (const match of markdown.matchAll(/\[\[([^\[\]]+)\]\]/g)) refs.push(match[1]);
+      for (const ref of new Set(refs)) {
+        const target = String(ref || '').split('|')[0].split('#')[0].trim().replace(/\.md$/i, '');
+        if (target && !targets.has(target)) brokenLinks.push({ from: rel, target });
+        else if (target && targets.get(target).size > 1) ambiguousLinks.push({ from: rel, target, files: [...targets.get(target)] });
       }
     }
 
+    const indexedPaths = new Set(documents.map((d) => d.rel));
+    const orphanedIndexEntries = Object.values(idx.entries).filter((entry) => !indexedPaths.has(entry.path)).map((entry) => entry.id);
     const report = {
       checked_at: new Date().toISOString(),
       mode: this.mode,
       total_files: files.length,
-      ok: missingFrontmatter.length === 0 && duplicateIds.length === 0,
+      ok: missingFrontmatter.length === 0 && duplicateIds.length === 0 && hashMismatches.length === 0 && malformedHumanBlocks.length === 0 &&
+        missingIndexEntries.length === 0 && orphanedIndexEntries.length === 0 && brokenLinks.length === 0 && ambiguousLinks.length === 0,
       missing_frontmatter: missingFrontmatter,
+      malformed_human_blocks: malformedHumanBlocks,
       duplicate_ids: duplicateIds,
       hash_mismatches: hashMismatches,
+      missing_index_entries: missingIndexEntries,
+      orphaned_index_entries: orphanedIndexEntries,
+      broken_links_count: brokenLinks.length,
       broken_links: brokenLinks.slice(0, 50),
+      ambiguous_links_count: ambiguousLinks.length,
+      ambiguous_links: ambiguousLinks.slice(0, 50),
     };
     this.lastIntegrity = report;
     return report;
+    } finally {
+      await this.#releaseLock();
+    }
   }
 
   getStatus() {
     const pendingWrites = this.db
       ? this.db.prepare('SELECT COUNT(*) AS c FROM vault_queue').get().c
       : 0;
+    let safePath = this.vaultPath;
+    if (this.mode === 'rest') {
+      try { safePath = new URL(this.restUrl).origin; } catch { safePath = null; }
+    }
     return {
       mode: this.mode,
-      path: this.mode === 'filesystem' ? this.vaultPath : this.restUrl,
+      path: safePath,
       synced_at: this.lastSyncAt,
       pending_writes: pendingWrites,
       integrity: this.lastIntegrity ? (this.lastIntegrity.ok ? 'ok' : 'degraded') : 'unchecked',

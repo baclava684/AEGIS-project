@@ -37,6 +37,7 @@ function intEnv(name, fallback) {
 
 export function loadConfig(overrides = {}) {
   const cfg = {
+    appEnv: process.env.NODE_ENV || 'development',
     brandName: process.env.BRAND_NAME || 'Méridien',
     landingVariant: Number(process.env.LANDING_VARIANT || 1),
     primaryLocale: process.env.PRIMARY_LOCALE || 'fr-FR',
@@ -61,7 +62,7 @@ export function loadConfig(overrides = {}) {
     // auto : Mode 2 (REST) uniquement si URL + clé sont fournies ; `filesystem` force le Mode 1
     vaultMode: process.env.OBSIDIAN_VAULT_MODE || 'auto',
     obsidianRestTimeoutMs: intEnv('OBSIDIAN_REST_TIMEOUT_MS', 10_000),
-    // Le plugin Local REST API utilise un certificat auto-signé : mettre false pour l'accepter
+    // La vérification TLS ne peut être désactivée qu'en développement isolé.
     obsidianRestTlsVerify: boolEnv('OBSIDIAN_REST_TLS_VERIFY', true),
 
     enableLiveFetch: boolEnv('ENABLE_LIVE_FETCH', false),
@@ -93,3 +94,42 @@ export function loadConfig(overrides = {}) {
 }
 
 export const config = loadConfig();
+
+/** Contrôles bloquants activés explicitement par NODE_ENV=production ; aucun secret n'est affiché. */
+export function productionConfigErrors(cfg) {
+  if (cfg.appEnv !== 'production') return [];
+  const issues = [];
+  const unsafeSecret = (value) => typeof value !== 'string' || value.length < 32 || /change[-_ ]?me|replace[-_ ]?in[-_ ]?prod|mrd_dev|meridien-dev/i.test(value);
+  if (unsafeSecret(cfg.sessionSecret)) issues.push('SESSION_SECRET doit être aléatoire, distinct et comporter au moins 32 caractères.');
+  if (unsafeSecret(cfg.defaultAdminApiKey)) issues.push('DEFAULT_ADMIN_API_KEY doit être aléatoire et comporter au moins 32 caractères.');
+  if (cfg.sessionSecret === cfg.defaultAdminApiKey) issues.push('SESSION_SECRET et DEFAULT_ADMIN_API_KEY doivent être distincts.');
+  if (cfg.requireAuthForWrites !== true) issues.push('REQUIRE_AUTH_FOR_WRITES doit rester activé.');
+  if (cfg.cookieSecure !== true) issues.push('COOKIE_SECURE=true est requis derrière HTTPS.');
+  if ((cfg.vaultMode === 'rest' || (cfg.vaultMode === 'auto' && cfg.obsidianRestUrl)) && (!cfg.obsidianRestUrl || !cfg.obsidianRestKey)) {
+    issues.push('Le mode REST exige OBSIDIAN_REST_URL et OBSIDIAN_REST_KEY.');
+  }
+  if (!['auto', 'filesystem', 'rest'].includes(cfg.vaultMode)) issues.push('OBSIDIAN_VAULT_MODE doit valoir auto, filesystem ou rest.');
+  const validHttps = (value) => {
+    try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password && Boolean(url.hostname); }
+    catch { return false; }
+  };
+  if (cfg.obsidianRestUrl && (!cfg.obsidianRestTlsVerify || !validHttps(cfg.obsidianRestUrl))) issues.push('Le vault REST doit utiliser HTTPS avec vérification TLS en production.');
+  if (cfg.enableLiveFetch) {
+    if (!cfg.quotesPrimaryUrl || !cfg.quotesFallbackUrl) issues.push('Deux URL de cours sont requises en mode live.');
+    for (const [name, url] of [['QUOTES_PRIMARY_URL', cfg.quotesPrimaryUrl], ['QUOTES_FALLBACK_URL', cfg.quotesFallbackUrl],
+      ...cfg.newsRssUrls.map((url, i) => [`NEWS_RSS_${i + 1}_URL`, url]),
+      ['DIVIDENDS_FEED_URL', cfg.dividendsFeedUrl], ['EARNINGS_FEED_URL', cfg.earningsFeedUrl]]) {
+      if (url && !validHttps(url)) issues.push(`${name} doit utiliser HTTPS, sans identifiants dans l’URL.`);
+    }
+  }
+  if (cfg.discordBotToken) {
+    try {
+      const discord = new URL(cfg.discordApiBase);
+      if (!validHttps(cfg.discordApiBase) || discord.hostname !== 'discord.com' || discord.port) throw new Error('origine');
+    } catch { issues.push('DISCORD_API_BASE doit viser l’API HTTPS officielle de discord.com.'); }
+  }
+  const vault = path.resolve(cfg.vaultPath);
+  const backups = path.resolve(cfg.vaultBackupDir);
+  if (backups === vault || backups.startsWith(vault + path.sep)) issues.push('VAULT_BACKUP_DIR doit être extérieur au vault.');
+  return issues;
+}

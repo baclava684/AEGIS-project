@@ -4,7 +4,7 @@
   "description": "Méridien — Plateforme autonome d'analyse boursière, prévision calibrée et mémoire centrale Obsidian",
   "type": "module",
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.16.0"
   },
   "scripts": {
     "start": "node src/server.js",
@@ -18,7 +18,11 @@
     "typecheck": "node scripts/check-contracts.js",
     "build": "node scripts/build.js",
     "smoke": "node scripts/smoke-e2e.js",
-    "verify:all": "npm run lint && npm run typecheck && npm run test && npm run build && npm run smoke"
+    "verify:all": "npm run lint && npm run typecheck && npm run test && npm run build && npm run smoke",
+    "db:backup": "node scripts/db-backup.js",
+    "db:restore": "node scripts/db-restore.js",
+    "import:market": "node scripts/import-market.js",
+    "ops:check": "node scripts/check-readiness.js"
   },
   "dependencies": {},
   "devDependencies": {}

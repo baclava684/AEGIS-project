@@ -1,0 +1,11 @@
+DROP TABLE IF EXISTS strategy_backtests;
+ALTER TABLE discord_forecasts DROP COLUMN outcome_quote_verification;
+ALTER TABLE discord_forecasts DROP COLUMN outcome_quote_verified_at;
+ALTER TABLE discord_forecasts DROP COLUMN outcome_quote_source;
+ALTER TABLE discord_forecasts DROP COLUMN outcome_quote_date;
+ALTER TABLE forecasts DROP COLUMN outcome_quote_verification;
+ALTER TABLE forecasts DROP COLUMN outcome_quote_verified_at;
+ALTER TABLE forecasts DROP COLUMN outcome_quote_source;
+ALTER TABLE forecasts DROP COLUMN outcome_quote_date;
+ALTER TABLE quotes_daily DROP COLUMN close_verification;
+ALTER TABLE quotes_daily DROP COLUMN close_verified_at;

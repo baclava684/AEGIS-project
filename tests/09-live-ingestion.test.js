@@ -60,7 +60,7 @@ test('Connecteurs live : parseurs purs (Stooq, chart JSON, RSS, flux JSON) et d�
   assert.equal(yahoo.close, 173.5);
   assert.equal(yahoo.date, '2026-11-01');
   assert.equal(yahoo.source, 'quotes_fallback:chart-json');
-  assert.throws(() => parseYahooChart('{"chart":{"result":null,"error":{"description":"Not Found"}}}', 'AIR.PA'), /Not Found/);
+  assert.throws(() => parseYahooChart('{"chart":{"result":null,"error":{"description":"Not Found"}}}', 'AIR.PA'), /Aucune donnée de cours/);
 
   const companies = [
     { ticker: 'AIR.PA', sector: 'Aéronautique & Défense', aliases_json: '["Airbus","A320"]' },
@@ -84,7 +84,7 @@ test('Connecteurs live : parseurs purs (Stooq, chart JSON, RSS, flux JSON) et d�
   assert.deepEqual(detectTickers('Renforcement sur $TTE.PA et LVMH', [{ ticker: 'MC.PA', aliases_json: '["LVMH"]' }, { ticker: 'TTE.PA', aliases_json: '["Total"]' }]), ['MC.PA', 'TTE.PA']);
 
   const divs = normalizeDividends([
-    { ticker: 'air.pa', fiscalYear: 2027, amount: 2.3, label: 'Annuel', exDate: '2027-04-20' },
+    { ticker: 'air.pa', fiscalYear: 2027, amount: 2.3, label: 'Annuel', exDate: '2027-04-20', currency: 'EUR' },
     { ticker: 'AIR.PA', fiscal_year: 2027, amount: 'N/A' },
   ]);
   assert.equal(divs.length, 1);
@@ -163,7 +163,8 @@ test('Ingestion : les adaptateurs live ne sont utilisés que si ENABLE_LIVE_FETC
     // Mode offline par défaut : adaptateurs locaux, provenance explicite
     const offline = new IngestionService({ db, logger: silentLogger });
     const local = await offline.fetchQuote('AIR.PA', { forceRefresh: true });
-    assert.equal(local.data.source, 'quotes_primary:local-db');
+    assert.equal(local.data.source, 'seed:meridien-demo-2026', 'La provenance du cours local est conservée');
+    assert.equal(local.data.adapter, 'quotes_primary:local-db');
 
     const liveAdapters = {
       quotes_primary: async (ticker) => ({ ticker, date: '2026-12-02', close: 180.5, open: 179, high: 181, low: 178, volume: 1500000, source: 'quotes_primary:test-live' }),
@@ -202,6 +203,66 @@ test('Ingestion : les adaptateurs live ne sont utilisés que si ENABLE_LIVE_FETC
     assert.equal(live.persistEarnings([{ ticker: 'AIR.PA', period: '2026-Q4', date_publication: '2027-02-16', guidance: 'Guidance révisée' }]), 1);
     assert.equal(db.prepare('SELECT COUNT(*) AS c FROM earnings WHERE ticker = ? AND period = ?').get('AIR.PA', '2026-Q4').c, 1);
     assert.equal(db.prepare('SELECT guidance FROM earnings WHERE ticker = ? AND period = ?').get('AIR.PA', '2026-Q4').guidance, 'Guidance révisée');
+  } finally {
+    closeDatabase(db);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('RSS : dates RFC et ISO vérifiées sans normaliser les dates civiles impossibles', () => {
+  const now = new Date('2026-12-02T12:00:00Z');
+  const xml = `<rss><channel>
+    <item><guid>rfc-ok</guid><title>RFC valide</title><pubDate>Thu, 29 Feb 2024 10:00:00 +0200</pubDate></item>
+    <item><guid>iso-ok</guid><title>ISO valide</title><pubDate>2026-12-01T10:00:00+02:00</pubDate></item>
+    <item><guid>date-ok</guid><title>Date seule</title><dc:date>2026-11-30</dc:date></item>
+    <item><guid>rfc-bad</guid><title>RFC impossible</title><pubDate>Thu, 30 Feb 2024 10:00:00 GMT</pubDate></item>
+    <item><guid>rfc-zone</guid><title>Fuseau impossible</title><pubDate>01 Dec 2026 10:00:00 +1260</pubDate></item>
+    <item><guid>rfc-year</guid><title>Année réinterprétée</title><pubDate>01 Jan 0099 10:00:00 GMT</pubDate></item>
+    <item><guid>iso-time</guid><title>Heure normalisée</title><published>2026-12-01T24:00:00Z</published></item>
+    <item><guid>iso-no-zone</guid><title>Fuseau absent</title><published>2026-12-01T10:00:00</published></item>
+    <item><guid>future</guid><title>Futur</title><pubDate>03 Dec 2026 10:00:00 GMT</pubDate></item>
+  </channel></rss>`;
+  const items = parseRssFeed(xml, { now });
+  assert.deepEqual(items.map((item) => item.date), ['2024-02-29', '2026-12-01', '2026-11-30']);
+  assert.equal(items.rejected_dates, 6);
+});
+
+test('Flux externes : dates de publication absentes et devises inconnues ne sont pas inventées', async () => {
+  const { db, tmp } = makeDb();
+  try {
+    const now = new Date('2026-12-02T12:00:00Z');
+    const partial = `<rss><channel>
+      <item><guid>ok</guid><title>Airbus</title><pubDate>2026-12-01T10:00:00Z</pubDate></item>
+      <item><guid>missing</guid><title>Sans date</title></item>
+      <item><guid>invalid</guid><title>Date impossible</title><pubDate>2026-02-30T10:00:00Z</pubDate></item>
+      <item><guid>future</guid><title>Futur</title><pubDate>2026-12-03T10:00:00Z</pubDate></item>
+      <entry><id>updated-only</id><title>Mise à jour</title><updated>2026-12-01T00:00:00Z</updated></entry>
+    </channel></rss>`;
+    const items = parseRssFeed(partial, { sourceName: 'Fixture', now });
+    assert.equal(items.length, 1); assert.equal(items[0].date, '2026-12-01');
+    assert.equal(items.rejected_dates, 4);
+    assert.throws(() => parseRssFeed('<rss><item><title>Sans date</title></item></rss>', { now }), /sans date de publication valide/);
+    const ingest = new IngestionService({ db, logger: silentLogger, adapters: {
+      news_rss_1: async () => items, news_rss_2: async () => [], news_rss_3: async () => [],
+    } });
+    const summary = await ingest.fetchNews();
+    assert.equal(summary.degraded, true);
+    assert.deepEqual(summary.sourcesIncomplete, [{ source: 'news_rss_1', rejected_dates: 4 }]);
+    assert.equal(ingest.persistNews([...summary.items, { id: 'bad', title: 'Date invalide', date: '2026-02-30', sentiment: 0 }]), 1);
+
+    const rows = normalizeDividends([
+      { ticker: 'AIR.PA', fiscal_year: 2026, amount: 2.3 },
+      { ticker: 'AIR.PA', fiscal_year: null, amount: 2.3, currency: 'EUR' },
+      { ticker: 'AIR.PA', fiscal_year: 2026, amount: 2.3, currency: 'EUR', ex_date: '2026-02-30' },
+      { ticker: 'AIR.PA', fiscal_year: 2026, amount: 2.3, currency: 'USD' },
+    ]);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].currency, 'USD'); assert.equal(rows[0].label, 'Non précisé'); assert.equal(rows[0].status, 'unknown');
+    assert.equal(ingest.persistDividends(rows), 1);
+    assert.equal(ingest.persistDividends([{ ...rows[0], currency: 'GBP' }]), 1);
+    assert.equal(db.prepare('SELECT currency FROM dividends WHERE id=?').get(rows[0].id).currency, 'GBP');
+    assert.deepEqual(normalizeEarnings([{ ticker: 'AIR.PA', period: '2026-Q4', date_publication: '2026-02-30' }]), []);
+    assert.equal(ingest.persistEarnings([{ ticker: 'AIR.PA', period: '2026-Q4', date_publication: '2026-02-30' }]), 0);
   } finally {
     closeDatabase(db);
     fs.rmSync(tmp, { recursive: true, force: true });

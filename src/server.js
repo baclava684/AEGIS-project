@@ -7,11 +7,13 @@ import { ROOT_DIR } from './config.js';
 import { createAppContext } from './app.js';
 import { renderLiveAppHtml } from './web/appHtml.js';
 import { computeCalibrationScorecard, resolveForecast } from './engine/learning.js';
-import { proposeStrategy } from './engine/strategies.js';
+import { proposeStrategy, listStrategies } from './engine/strategies.js';
 import { generateWeeklyReport } from './engine/weeklyReport.js';
-import { ingestDiscordMessage, resolveDiscordForecast } from './engine/discord.js';
+import { ingestDiscordMessage, resolveDiscordForecast, getVerifiedContributorScore } from './engine/discord.js';
 import { MCP_TOOL_DEFINITIONS, invokeMcpTool } from './mcp/tools.js';
 import { JOB_SPECS } from './scheduler/scheduler.js';
+import { countDemoRows, countUnverifiedLegacyRows } from './db/demoData.js';
+import { hasVerifiedClose, hasVerifiedOutcome, marketDate, marketSchedule } from './engine/marketQuotes.js';
 import { DEFAULT_GRANTED_SCOPES, VALID_SCOPES } from './security/auth.js';
 import { slugify } from './vault/vaultClient.js';
 
@@ -174,26 +176,43 @@ function plainExcerpt(markdown, max = 220) {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
+function publicForecast(row, timezone) {
+  const outcomeVerified = hasVerifiedOutcome(row, { timezone });
+  return { ...row, brier: outcomeVerified ? row.brier : null, outcome_verified: outcomeVerified };
+}
+
 export function buildHealthPayload(ctx) {
   let dbOk = true;
+  let demoData = null;
+  let unverifiedLegacy = null;
   try {
     ctx.db.prepare('SELECT 1').get();
+    demoData = countDemoRows(ctx.db) > 0;
+    unverifiedLegacy = countUnverifiedLegacyRows(ctx.db) > 0;
   } catch {
     dbOk = false;
   }
   const sources = ctx.ingestion.getSourcesHealth();
-  const vault = ctx.vault.getStatus();
-  const jobs = ctx.scheduler.getJobsStatus();
+  const { path: _privateVaultPath, ...vault } = ctx.vault.getStatus();
+  const jobs = Object.fromEntries(Object.entries(ctx.scheduler.getJobsStatus()).map(([name, job]) => [name,
+    { ...job, last_error: job.last_error ? 'Erreur du job ; consulter les journaux administrateur.' : null }]));
+  const jobsWithIssues = Object.entries(jobs).filter(([, job]) => ['failed', 'degraded'].includes(job.last_status)).map(([name]) => name);
+  const scheduler = ctx.scheduler.running ? 'running' : (ctx.config.enableScheduler ? 'stopped' : 'disabled');
 
   let status = 'ok';
   if (!dbOk || !vault.available) status = 'down';
-  else if (sources.overall !== 'ok' || vault.pending_writes > 0 || vault.integrity === 'degraded') status = 'degraded';
+  else if (sources.overall !== 'ok' || unverifiedLegacy || vault.pending_writes > 0 || vault.integrity !== 'ok' || jobsWithIssues.length > 0 ||
+    (ctx.config.appEnv === 'production' && scheduler !== 'running')) status = 'degraded';
 
   return {
     status,
+    jobs_with_issues: jobsWithIssues,
+    scheduler,
     version: ctx.config.version,
     timestamp: new Date().toISOString(),
     db: dbOk ? 'ok' : 'down',
+    demo_data: demoData,
+    unverified_legacy_data: unverifiedLegacy,
     vault,
     sources,
     jobs,
@@ -354,21 +373,26 @@ export function createHttpServer(ctx) {
 
         // ---- Overview ----
         if (method === 'GET' && pathname === '/api/v1/overview') {
+          const now = new Date();
+          const today = marketDate(now, config.timezone);
           const companies = db.prepare('SELECT * FROM companies ORDER BY ticker ASC').all().map((c) => {
-            const q = db.prepare('SELECT close, date FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 1').get(c.ticker);
-            const fc = db.prepare("SELECT p50, confidence, status, review_flagged FROM forecasts WHERE ticker = ? ORDER BY issued_at DESC LIMIT 1").get(c.ticker);
-            const rec = db.prepare('SELECT action, conviction FROM recommendations WHERE ticker = ? ORDER BY created DESC LIMIT 1').get(c.ticker);
+            const quoteToday = marketDate(now, marketSchedule(c.ticker)?.timezone || config.timezone);
+            const q = db.prepare('SELECT ticker, close, date, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date <= ? ORDER BY date DESC LIMIT 1').get(c.ticker, quoteToday);
+            const fc = db.prepare("SELECT p50, confidence, status, review_flagged FROM forecasts WHERE ticker = ? AND julianday(issued_at) <= julianday(?) ORDER BY julianday(issued_at) DESC LIMIT 1").get(c.ticker, now.toISOString());
+            const rec = db.prepare('SELECT action, conviction FROM recommendations WHERE ticker = ? AND julianday(created) <= julianday(?) ORDER BY julianday(created) DESC LIMIT 1').get(c.ticker, now.toISOString());
             return {
               ...c,
               latest_close: q?.close ?? null,
               latest_date: q?.date ?? null,
+              latest_source: q?.source ?? null,
+              latest_close_verified: q ? hasVerifiedClose(q, { timezone: config.timezone }) : false,
               latest_p50: fc?.p50 ?? null,
               latest_action: rec?.action ?? null,
               latest_review_flagged: fc?.review_flagged === 1,
             };
           });
-          const scorecard = await computeCalibrationScorecard(db);
-          const upcoming_dividends = db.prepare('SELECT * FROM dividends ORDER BY ex_date ASC LIMIT 12').all();
+          const scorecard = await computeCalibrationScorecard(db, null, { timezone: config.timezone });
+          const upcoming_dividends = db.prepare('SELECT * FROM dividends WHERE ex_date >= ? AND julianday(created) <= julianday(?) ORDER BY ex_date ASC LIMIT 12').all(today, now.toISOString());
           return sendJson(res, 200, { companies, scorecard, upcoming_dividends });
         }
 
@@ -385,11 +409,16 @@ export function createHttpServer(ctx) {
           const ticker = decodeURIComponent(companyMatch[1]);
           const company = db.prepare('SELECT * FROM companies WHERE ticker = ?').get(ticker);
           if (!company) return sendJson(res, 404, { error: `Société introuvable : ${ticker}` });
-          const quotes = db.prepare('SELECT * FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 90').all(ticker);
-          const earnings = db.prepare('SELECT * FROM earnings WHERE ticker = ? ORDER BY date_publication DESC').all(ticker);
+          const now = new Date();
+          const today = marketDate(now, config.timezone);
+          const quoteToday = marketDate(now, marketSchedule(ticker)?.timezone || config.timezone);
+          const quotes = db.prepare('SELECT * FROM quotes_daily WHERE ticker = ? AND date <= ? ORDER BY date DESC LIMIT 90').all(ticker, quoteToday)
+            .map((q) => ({ ...q, close_verified: hasVerifiedClose(q, { timezone: config.timezone }) }));
+          const earnings = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? ORDER BY date_publication DESC').all(ticker, today);
           const dividends = db.prepare('SELECT * FROM dividends WHERE ticker = ? ORDER BY fiscal_year DESC').all(ticker);
-          const forecasts = db.prepare('SELECT * FROM forecasts WHERE ticker = ? ORDER BY issued_at DESC LIMIT 10').all(ticker);
-          const recommendations = db.prepare('SELECT * FROM recommendations WHERE ticker = ? ORDER BY created DESC LIMIT 10').all(ticker);
+          const forecasts = db.prepare('SELECT * FROM forecasts WHERE ticker = ? AND julianday(issued_at) <= julianday(?) ORDER BY julianday(issued_at) DESC LIMIT 10').all(ticker, now.toISOString())
+            .map((f) => publicForecast(f, config.timezone));
+          const recommendations = db.prepare('SELECT * FROM recommendations WHERE ticker = ? AND julianday(created) <= julianday(?) ORDER BY julianday(created) DESC LIMIT 10').all(ticker, now.toISOString());
           const lessons = db.prepare('SELECT * FROM lessons WHERE ticker = ? ORDER BY date DESC').all(ticker);
           const vault_context = await ctx.vault.getCompanyContext(ticker);
           return sendJson(res, 200, { company, quotes, earnings, dividends, forecasts, recommendations, lessons, vault_context });
@@ -418,8 +447,9 @@ export function createHttpServer(ctx) {
           if (ticker) { where.push('ticker = ?'); params.push(ticker); }
           const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
           const total = countRows(db, `SELECT COUNT(*) AS c FROM forecasts ${clause}`, ...params);
-          const forecasts = db.prepare(`SELECT * FROM forecasts ${clause} ORDER BY issued_at DESC LIMIT ? OFFSET ?`).all(...params, pg.limit, pg.offset);
-          const scorecard = await computeCalibrationScorecard(db);
+          const forecasts = db.prepare(`SELECT * FROM forecasts ${clause} ORDER BY issued_at DESC LIMIT ? OFFSET ?`).all(...params, pg.limit, pg.offset)
+            .map((f) => publicForecast(f, config.timezone));
+          const scorecard = await computeCalibrationScorecard(db, null, { timezone: config.timezone });
           return sendJson(res, 200, { forecasts, scorecard, pagination: pageEnvelope(pg, total) });
         }
 
@@ -430,7 +460,7 @@ export function createHttpServer(ctx) {
           const fcId = decodeURIComponent(resolveMatch[1]);
           const body = await readJsonBody(req);
           if (typeof body.outcome_price !== 'number') return sendJson(res, 400, { error: 'outcome_price numérique requis' });
-          const out = await resolveForecast(db, ctx.vault, fcId, body.outcome_price);
+          const out = await resolveForecast(db, ctx.vault, fcId, body.outcome_price, { timezone: config.timezone });
           security.audit({ actor: principal.actor, action: 'resolve_forecast', resource: fcId, details: { outcome_price: body.outcome_price } });
           return sendJson(res, 200, out);
         }
@@ -461,19 +491,14 @@ export function createHttpServer(ctx) {
 
         // ---- Strategies ----
         if (method === 'GET' && pathname === '/api/v1/strategies') {
-          const strategies = db.prepare(`
-            SELECT s.*, r.cagr, r.volatility, r.sharpe, r.max_drawdown, r.dividend_yield, r.vs_benchmark, r.curve_json
-            FROM strategies s
-            LEFT JOIN strategy_runs r ON r.strategy_slug = s.slug
-            ORDER BY s.created DESC
-          `).all();
+          const strategies = listStrategies(db);
           return sendJson(res, 200, { strategies });
         }
         if (method === 'POST' && pathname === '/api/v1/strategies/propose') {
           const principal = authorizeWrite(req, res, 'write:analyses');
           if (!principal) return undefined;
           const body = await readJsonBody(req);
-          const created = await proposeStrategy(db, ctx.vault, body);
+          const created = await proposeStrategy(db, ctx.vault, body, { timezone: config.timezone });
           security.audit({ actor: principal.actor, action: 'propose_strategy', resource: created.slug });
           return sendJson(res, 201, created);
         }
@@ -489,8 +514,11 @@ export function createHttpServer(ctx) {
         // ---- Discord observatory ----
         if (method === 'GET' && pathname === '/api/v1/discord') {
           const sources = db.prepare('SELECT * FROM discord_sources').all();
-          const contributors = db.prepare('SELECT * FROM contributors ORDER BY shrunk_score DESC').all();
-          const forecasts = db.prepare('SELECT * FROM discord_forecasts ORDER BY posted_at DESC LIMIT 50').all();
+          const contributors = db.prepare('SELECT * FROM contributors').all().map((c) => ({ ...c,
+            ...getVerifiedContributorScore(db, c.handle, { timezone: config.timezone }) }))
+            .sort((a, b) => b.shrunk_score - a.shrunk_score);
+          const forecasts = db.prepare('SELECT * FROM discord_forecasts ORDER BY posted_at DESC LIMIT 50').all()
+            .map((row) => ({ ...row, brier: null, outcome_verified: hasVerifiedOutcome(row, { timezone: config.timezone }) }));
           return sendJson(res, 200, { sources, contributors, forecasts });
         }
         if (method === 'POST' && pathname === '/api/v1/discord/ingest') {
@@ -508,7 +536,7 @@ export function createHttpServer(ctx) {
           if (!principal) return undefined;
           const body = await readJsonBody(req);
           const id = decodeURIComponent(discResMatch[1]);
-          const out = resolveDiscordForecast(db, id, Number(body.outcome_price));
+          const out = resolveDiscordForecast(db, id, Number(body.outcome_price), { timezone: config.timezone });
           security.audit({ actor: principal.actor, action: 'discord_resolve', resource: id });
           return sendJson(res, 200, out);
         }
@@ -533,7 +561,7 @@ export function createHttpServer(ctx) {
           const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 10 });
           if (!principal) return undefined;
           const body = await readJsonBody(req);
-          const rep = await generateWeeklyReport(db, ctx.vault, { weekIso: body.week_iso || null, sourcesHealth: ctx.ingestion.getSourcesHealth() });
+          const rep = await generateWeeklyReport(db, ctx.vault, { weekIso: body.week_iso || null, sourcesHealth: ctx.ingestion.getSourcesHealth(), timezone: config.timezone });
           security.audit({ actor: principal.actor, action: 'generate_report', resource: rep.week_iso || body.week_iso || 'current', details: { valid: rep.validation.valid } });
           return sendJson(res, rep.validation.valid ? 201 : 422, rep);
         }
