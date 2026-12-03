@@ -83,9 +83,21 @@ test('le lanceur Unix utilise un profil dédié pour ouvrir le plein écran sans
   assert.equal((await stat(profilePath)).isDirectory(), true);
 });
 
-test('le lanceur Windows conserve le plein écran standard et son repli par défaut', async () => {
+test('le lanceur Windows délègue le plein écran natif avec repli par défaut', async () => {
   const launcher = await readFile(path.join(ROOT_DIR, 'assets/desktop/Meridien.bat'), 'utf8');
-  assert.match(launcher, /start "" "%BROWSER%" "--user-data-dir=%BROWSER_PROFILE%" --no-first-run --no-default-browser-check --start-maximized --start-fullscreen --new-window "%URL%"/);
+  assert.ok(launcher.includes('scripts\\meridien-windows-fullscreen.ps1'));
+  assert.ok(launcher.includes('powershell.exe -NoLogo'));
   assert.match(launcher, /else \(\r?\n\s*start "" "%URL%"/);
   assert.doesNotMatch(launcher, /^\s*start .*--kiosk/m);
+});
+
+test('le lanceur PowerShell active Brave et envoie un vrai F11 sans kiosque', async () => {
+  const launcher = await readFile(path.join(ROOT_DIR, 'scripts/meridien-windows-fullscreen.ps1'), 'utf8');
+  assert.ok(launcher.includes('UrlAssociations\\http\\UserChoice'));
+  assert.ok(launcher.includes('$programFilesX86\\BraveSoftware\\Brave-Browser\\Application\\brave.exe'));
+  assert.ok(launcher.includes('Start-Process -FilePath $browserPath'));
+  assert.ok(launcher.includes('[Microsoft.VisualBasic.Interaction]::AppActivate($process.Id)'));
+  assert.ok(launcher.includes("[System.Windows.Forms.SendKeys]::SendWait('{F11}')"));
+  assert.ok(launcher.includes("'--start-maximized'"));
+  assert.doesNotMatch(launcher, /--start-fullscreen|--kiosk/);
 });

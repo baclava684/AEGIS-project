@@ -186,7 +186,7 @@ npm run desktop
 
 Avec un navigateur compatible (Chrome, Chromium, Edge, Brave ou Vivaldi), le lanceur ouvre une nouvelle fenêtre en plein écran. **F11** permet toujours de quitter puis de réactiver ce mode ; le mode kiosque n'est pas utilisé. Si le navigateur n'est pas détecté sous Linux, son exécutable peut être précisé avec `MERIDIEN_BROWSER=/chemin/vers/navigateur npm run desktop`.
 
-Un profil navigateur dédié et persistant évite qu'une instance déjà ouverte ignore les options de démarrage. Il conserve les réglages de Méridien séparément de votre navigation habituelle.
+Un profil navigateur dédié et persistant évite qu'une instance déjà ouverte ignore les options de démarrage. Il conserve les réglages de Méridien séparément de votre navigation habituelle. Sous Windows, le lanceur PowerShell active cette fenêtre puis envoie un **F11 natif**, y compris avec Brave.
 
 Détail : `assets/desktop/README.md`.
 
