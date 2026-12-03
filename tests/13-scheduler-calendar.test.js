@@ -31,7 +31,7 @@ test('Calendrier : conversions de fuseau (heure locale ↔ UTC, heure d’hiver 
   assert.equal(zonedParts(at('2026-12-06T22:30:00Z'), PARIS).weekday, 0); // dimanche 23:30 à Paris (UTC+1)
 });
 
-test('Calendrier : les 13 jobs respectent leur fenêtre documentée', () => {
+test('Calendrier : les 15 jobs respectent leur fenêtre documentée', () => {
   const spec = (name) => JOB_SPECS.find((s) => s.name === name).schedule;
 
   // Mercredi 09:30 Paris : les cours passent, la prochaine exécution est une minute plus tard
@@ -97,7 +97,7 @@ test('Calendrier : les 13 jobs respectent leur fenêtre documentée', () => {
   assert.throws(() => nextRunAt({}, wed), /Schedule invalide/);
 });
 
-test('Scheduler : start() arme les 13 jobs sur leur prochaine échéance, exécute puis réarme ; runJob() ignore les fenêtres', async () => {
+test('Scheduler : start() arme les 15 jobs sur leur prochaine échéance, exécute puis réarme ; runJob() ignore les fenêtres', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-cal-'));
   const db = openDatabase(path.join(tmp, 'cal.db'));
   migrateUp(db);
@@ -105,8 +105,8 @@ test('Scheduler : start() arme les 13 jobs sur leur prochaine échéance, exécu
   try {
     const scheduler = new JobScheduler({ db, vault: null, ingestion: null, pipeline: null, logger: silent, timezone: PARIS });
     scheduler.start();
-    assert.equal(scheduler.timers.length, 13);
-    assert.equal(Object.keys(scheduler.nextRuns).length, 13);
+    assert.equal(scheduler.timers.length, 15);
+    assert.equal(Object.keys(scheduler.nextRuns).length, 15);
     for (const s of JOB_SPECS) {
       const next = new Date(scheduler.nextRuns[s.name]);
       assert.ok(next.getTime() > Date.now() - 1000, `${s.name} planifié`);
@@ -125,6 +125,7 @@ test('Scheduler : start() arme les 13 jobs sur leur prochaine échéance, exécu
     });
     fast.start();
     await new Promise((resolve) => setTimeout(resolve, 140));
+    assert.ok(fast.timers.length <= 1, 'les timers déclenchés ne s’accumulent pas');
     fast.stop();
     const runs = db.prepare("SELECT COUNT(*) AS c FROM job_runs WHERE job = 'healthcheck'").get().c;
     assert.ok(runs >= 2, `le job doit s'être exécuté plusieurs fois (${runs})`);

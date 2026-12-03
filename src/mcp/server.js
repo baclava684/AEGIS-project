@@ -79,13 +79,13 @@ rl.on('line', async (line) => {
         });
       } catch (err) {
         // Erreur métier (outil inconnu, scope insuffisant, chemin hors vault…) → erreur JSON-RPC, pas un crash
-        send({ jsonrpc: '2.0', id: req.id, error: { code: err.statusCode === 403 ? -32002 : -32000, message: err.message, data: { status: err.statusCode || 500, code: err.code || null } } });
+        send({ jsonrpc: '2.0', id: req.id, error: { code: err.statusCode === 403 ? -32002 : -32000, message: err.statusCode >= 400 && err.statusCode < 500 ? err.message : 'Erreur interne du serveur.', data: { status: err.statusCode || 500, code: err.code || null } } });
       }
       return;
     }
 
     send({ jsonrpc: '2.0', id: req.id, error: { code: -32601, message: `Méthode non supportée : ${req.method}` } });
   } catch (err) {
-    send({ jsonrpc: '2.0', id: req.id, error: { code: -32000, message: err.message } });
+    send({ jsonrpc: '2.0', id: req.id, error: { code: -32000, message: 'Erreur interne du serveur.' } });
   }
 });

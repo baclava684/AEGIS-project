@@ -8,7 +8,7 @@ import { migrateUp } from '../src/db/migrator.js';
 import { seedDatabase } from '../src/db/seed.js';
 import { IngestionService } from '../src/ingestion/connectors.js';
 import {
-  createLiveAdapters, parseStooqCsv, parseYahooChart, parseRssFeed,
+  createLiveAdapters, parseStooqCsv, parseYahooChart, parseFmpQuote, parseYahooDividends, parseFrankfurterRates, parseRssFeed,
   normalizeDividends, normalizeEarnings, stooqSymbol, detectTickers,
 } from '../src/ingestion/live.js';
 import { loadConfig } from '../src/config.js';
@@ -88,11 +88,36 @@ test('Connecteurs live : parseurs purs (Stooq, chart JSON, RSS, flux JSON) et d�
     { ticker: 'AIR.PA', fiscal_year: 2027, amount: 'N/A' },
   ]);
   assert.equal(divs.length, 1);
-  assert.equal(divs[0].id, 'div_AIR.PA_2027_annuel');
+  assert.equal(divs[0].id, 'div_AIR.PA_2027_annuel_2027-04-20');
   assert.equal(divs[0].ex_date, '2027-04-20');
   const earns = normalizeEarnings([{ ticker: 'AIR.PA', period: '2026-Q4', datePublication: '2027-02-15', revenue: 18e9 }]);
   assert.equal(earns[0].id, 'earn_AIR.PA_2026-Q4');
   assert.throws(() => normalizeDividends({ rows: [] }), /tableau JSON attendu/);
+});
+
+test('Connecteurs live : parseurs redondants FMP, Yahoo dividendes et Frankfurter', () => {
+  const fmp = parseFmpQuote([{
+    date: '2026-12-01', open: 170.1, high: 173.2, low: 169.4, price: 172.8, volume: 987654,
+  }], 'AIR.PA');
+  assert.equal(fmp.close, 172.8);
+  assert.equal(fmp.date, '2026-12-01');
+  assert.equal(fmp.source, 'quotes_primary:fmp-quote-json');
+
+  const yahoo = parseYahooDividends({
+    chart: { result: [{
+      meta: { currency: 'EUR' },
+      events: { dividends: { 1793433600: { date: 1793433600, amount: 3.2 } } },
+    }] },
+  }, 'AIR.PA');
+  assert.equal(yahoo.length, 1);
+  assert.equal(yahoo[0].ex_date, '2026-10-31');
+  assert.equal(yahoo[0].amount, 3.2);
+  assert.equal(yahoo[0].currency, 'EUR');
+  assert.deepEqual(parseYahooDividends({ chart: { result: [{}] } }, 'AIR.PA'), []);
+
+  const rates = parseFrankfurterRates({ date: '2026-12-02', base: 'EUR', rates: { USD: 1.089, GBP: 0.852 } });
+  assert.deepEqual(rates, { date: '2026-12-02', base: 'EUR', rates: { USD: 1.089, GBP: 0.852 } });
+  assert.throws(() => parseFrankfurterRates('{"base":"EUR"}'), /incomplète/);
 });
 
 test('Connecteurs live : adaptateurs réseau (fetch injecté), flux non configurés explicites, timeout', async () => {
@@ -102,7 +127,8 @@ test('Connecteurs live : adaptateurs réseau (fetch injecté), flux non configur
     const fetchImpl = async (url, opts = {}) => {
       calls.push(url);
       if (url.includes('stooq')) return { ok: true, status: 200, text: async () => 'Date,Time,Open,High,Low,Close,Volume\n2026-12-02,17:35,172,174,171,173.2,900000\n' };
-      if (url.includes('chart')) return { ok: true, status: 200, text: async () => JSON.stringify({ chart: { result: [{ meta: { regularMarketPrice: 61.9 }, timestamp: [1793577600], indicators: { quote: [{ close: [61.9] }] } }] } }) };
+      if (url.includes('chart')) return { ok: true, status: 200, text: async () => JSON.stringify({ chart: { result: [{ meta: { regularMarketPrice: 61.9, currency: 'EUR' }, timestamp: [1793577600], indicators: { quote: [{ close: [61.9] }] }, events: { dividends: { 1793577600: { date: 1793577600, amount: 1.8 }, 1793488000: { date: 1793488000, amount: 1.7 } } } }] } }) };
+      if (url.includes('financialmodelingprep.com')) return { ok: true, status: 200, text: async () => JSON.stringify([{ date: '2026-12-02', open: 171, high: 173, low: 170, price: 172.8, volume: 1000 }]) };
       if (url.includes('rss')) return { ok: true, status: 200, text: async () => RSS_FIXTURE };
       if (url.includes('feed.example')) return { ok: true, status: 200, text: async () => '[]' };
       if (url.includes('boom')) return { ok: false, status: 503, text: async () => 'unavailable' };
@@ -117,13 +143,16 @@ test('Connecteurs live : adaptateurs réseau (fetch injecté), flux non configur
     const config = {
       ...loadConfig(),
       liveFetchTimeoutMs: 30,
+      fmpApiKey: 'test-fmp-key',
       quotesPrimaryUrl: 'https://stooq.example/q/l/?s={symbol}&f=sd2t2ohlcv&h&e=csv',
       quotesFallbackUrl: 'https://chart.example/v8/finance/chart/{ticker}?interval=1d',
+      yahooChartUrls: ['https://chart.example/v8/finance/chart/{ticker}?interval=1d'],
       newsRssUrls: ['https://rss.example/feed', '', ''],
       newsRssNames: ['Dépêches', 'Flux 2', 'Flux 3'],
       dividendsFeedUrl: '',
-      earningsFeedUrl: 'https://feed.example/earnings',
+      earningsFeedUrl: '',
       earningsFeedToken: 'tok',
+      frankfurterBaseUrl: 'https://frankfurter.example/v2',
     };
     const adapters = createLiveAdapters({ db, config, fetchImpl });
 
@@ -132,12 +161,15 @@ test('Connecteurs live : adaptateurs réseau (fetch injecté), flux non configur
     assert.ok(calls[0].includes('s=air.fr'), `symbole Stooq attendu dans ${calls[0]}`);
     const q2 = await adapters.quotes_fallback('TTE.PA');
     assert.equal(q2.close, 61.9);
+    const q3 = await adapters.quotes_fmp('AIR.PA');
+    assert.equal(q3.close, 172.8);
 
     const news = await adapters.news_rss_1();
     assert.equal(news.length, 2);
     await assert.rejects(adapters.news_rss_2(), /NEWS_RSS_N_URL/);
-    await assert.rejects(adapters.dividends_feed(), /DIVIDENDS_FEED_URL/);
-    assert.equal((await adapters.earnings_feed()).length, 0);
+    const yahooDividends = await adapters.dividends_yahoo();
+    assert.equal(yahooDividends.length, 16);
+    await assert.rejects(adapters.macro_frankfurter(), /indisponible/);
 
     // HTTP non OK, timeout, et jeton transmis au flux sous licence
     const failing = createLiveAdapters({ db, config: { ...config, quotesPrimaryUrl: 'https://boom.example/{ticker}', newsRssUrls: ['https://slow.example/feed', '', ''] }, fetchImpl });
@@ -151,6 +183,13 @@ test('Connecteurs live : adaptateurs réseau (fetch injecté), flux non configur
       fetchImpl: async (url, opts) => { tokenCalls.push(opts.headers.Authorization); return { ok: true, status: 200, text: async () => '[]' }; },
     }).earnings_feed();
     assert.equal(tokenCalls[0], 'Bearer tok');
+
+    const macro = await createLiveAdapters({
+      db,
+      config: { ...config, frankfurterBaseUrl: 'https://rates.example/v2' },
+      fetchImpl: async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ date: '2026-12-02', base: 'EUR', rates: { USD: 1.1 } }) }),
+    }).macro_frankfurter();
+    assert.equal(macro.rates.USD, 1.1);
   } finally {
     closeDatabase(db);
     fs.rmSync(tmp, { recursive: true, force: true });

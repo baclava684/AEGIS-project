@@ -181,23 +181,58 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
     .c-login__check path { stroke-dasharray: 48; stroke-dashoffset: 48; animation: m-draw .4s .5s ease forwards; }
     @keyframes m-draw { to { stroke-dashoffset: 0; } }
 
+    /* --- Écran de démarrage (splash) — s'efface dès que le terminal est prêt --- */
+    #app-splash.c-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 700;
+      display: grid;
+      place-items: center;
+      background: var(--bg-base);
+      color: var(--text-hi);
+      transition: opacity var(--dur-3) var(--ease-out-quart);
+      isolation: isolate;
+    }
+    #app-splash.c-splash.is-hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .c-splash__inner { display: grid; align-items: center; gap: 14px; text-align: center; }
+    .c-splash__mark { width: 48px; height: 48px; flex: none; filter: drop-shadow(0 8px 20px rgba(47,211,127,.35)); animation: m-splash-float 3s ease-in-out infinite; }
+    .c-splash__brand { font-family: var(--font-display); font-weight: 600; font-size: clamp(1.25rem, 2.5vw, 1.75rem); letter-spacing: -0.02em; }
+    .c-splash__msg { font-family: var(--font-mono); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-mid); }
+    .c-splash__bar { width: clamp(140px, 25vw, 260px); height: 2px; background: var(--line-base); border-radius: 2px; overflow: hidden; position: relative; }
+    .c-splash__bar::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: m-splash-bar 1.6s ease-in-out infinite; }
+    @keyframes m-splash-float { 0%, 100% { transform: translateY(0) rotateY(0deg); } 50% { transform: translateY(-8px) rotateY(8deg); } }
+    @keyframes m-splash-bar { to { transform: translateX(220%); } }
+
     /* --- Scène 3D : globe méridien (CSS 3D pur, zéro image) --- */
-    .c-hero3d { position:relative; display:grid; grid-template-columns: minmax(180px, 260px) 1fr; align-items:center; gap:24px; padding:24px; overflow:hidden;
-      background: radial-gradient(ellipse 60% 120% at 12% 50%, rgba(47,211,127,.13), transparent 62%), radial-gradient(ellipse 45% 90% at 34% 88%, rgba(240,85,79,.09), transparent 70%), var(--bg-elev-1); border:1px solid var(--line); border-radius:var(--r-lg); }
-    .c-hero3d__scene { perspective: 800px; display:grid; place-items:center; min-height:200px; }
-    .c-hero3d__globe { position:relative; width:150px; height:150px; transform-style:preserve-3d; animation: m-globe-spin 22s linear infinite; }
-    .c-hero3d__ring { position:absolute; inset:0; border-radius:50%; border:1px solid rgba(47,211,127,.38); }
-    .c-hero3d__ring:nth-child(1) { transform: rotateY(0deg); }
-    .c-hero3d__ring:nth-child(2) { transform: rotateY(60deg); }
-    .c-hero3d__ring:nth-child(3) { transform: rotateY(120deg); }
-    .c-hero3d__ring:nth-child(4) { transform: rotateX(72deg); border-color: rgba(240,85,79,.55); box-shadow: 0 0 18px -6px rgba(240,85,79,.25); }
-    .c-hero3d__core { position:absolute; inset:44px; border-radius:50%; background: radial-gradient(circle at 32% 28%, rgba(47,211,127,.18), transparent 70%); border:1px solid rgba(47,211,127,.4);
-      box-shadow: inset 0 0 24px -8px rgba(47,211,127,.3), 0 0 32px -14px rgba(47,211,127,.35); animation: m-core-pulse 4s var(--ease-out-quart) infinite; }
-    .c-hero3d__orbit { position:absolute; inset:-16px; border-radius:50%; transform: rotateX(76deg) rotateZ(0deg); animation: m-orbit 9s linear infinite; }
-    .c-hero3d__orbit i { position:absolute; top:-4px; left:50%; width:8px; height:8px; margin-left:-4px; border-radius:50%; background:#F0554F; box-shadow: 0 0 12px 2px rgba(240,85,79,.4); }
-    @keyframes m-globe-spin { from { transform: rotateX(-14deg) rotateY(0deg); } to { transform: rotateX(-14deg) rotateY(360deg); } }
-    @keyframes m-orbit { from { transform: rotateX(76deg) rotateZ(0deg); } to { transform: rotateX(76deg) rotateZ(360deg); } }
-    @keyframes m-core-pulse { 0%,100% { transform: scale(1); opacity:.9; } 50% { transform: scale(1.08); opacity:1; } }
+    .c-hero3d { position:relative; display:grid; grid-template-columns: minmax(170px, 270px) 1fr; align-items:center; gap:24px; padding:20px; overflow:hidden;
+      background:
+        radial-gradient(ellipse 60% 120% at 12% 50%, rgba(47,211,127,.10), transparent 62%),
+        radial-gradient(ellipse 45% 90% at 34% 88%, rgba(240,85,79,.07), transparent 70%),
+        var(--bg-elev-1);
+      border:1px solid var(--line-base);
+      border-radius:var(--r-lg);
+      box-shadow: 0 20px 50px -20px rgba(0,0,0,.35); }
+    .c-hero3d__scene { perspective: 900px; display:grid; place-items:center; min-height:210px; }
+    .c-hero3d__globe { position:relative; width:160px; height:160px; transform-style:preserve-3d; animation: m-globe-spin 26s linear infinite; }
+    .c-hero3d__ring { position:absolute; inset:0; border-radius:50%; border:1px solid rgba(47,211,127,.34); opacity:.85; }
+    .c-hero3d__ring--y-0 { transform: rotateY(0deg); }
+    .c-hero3d__ring--y-45 { transform: rotateY(45deg); border-color: rgba(200,169,106,.4); }
+    .c-hero3d__ring--y-90 { transform: rotateY(90deg); border-color: rgba(200,169,106,.5); }
+    .c-hero3d__ring--y-135 { transform: rotateY(135deg); border-color: rgba(47,211,127,.34); }
+    .c-hero3d__ring--x { transform: rotateX(72deg); border-color: rgba(240,85,79,.5); box-shadow: 0 0 18px -6px rgba(240,85,79,.22); }
+    .c-hero3d__meridian { position:absolute; inset:0; border-radius:50%; border:1px solid rgba(200,169,106,.22); opacity:.7; }
+    .c-hero3d__meridian--a { transform: rotateX(60deg) rotateZ(18deg); }
+    .c-hero3d__meridian--b { transform: rotateX(50deg) rotateZ(-22deg); border-color: rgba(47,211,127,.18); }
+    .c-hero3d__core { position:absolute; inset:46px; border-radius:50%; background: radial-gradient(circle at 35% 30%, rgba(47,211,127,.25), transparent 68%); border:1px solid rgba(47,211,127,.45);
+      box-shadow: inset 0 0 26px -8px rgba(47,211,127,.35), 0 0 34px -12px rgba(47,211,127,.3); animation: m-core-pulse 4s var(--ease-out-quart) infinite; }
+    .c-hero3d__orbit { position:absolute; inset:-14px; border-radius:50%; transform: rotateX(78deg) rotateZ(0deg); animation: m-orbit 10s linear infinite; }
+    .c-hero3d__orbit i { position:absolute; top:-4px; left:50%; width:9px; height:9px; margin-left:-4px; border-radius:50%; background:#F0554F; box-shadow: 0 0 14px 2px rgba(240,85,79,.45); }
+    @keyframes m-globe-spin { from { transform: rotateX(-12deg) rotateY(0deg); } to { transform: rotateX(-12deg) rotateY(360deg); } }
+    @keyframes m-orbit { from { transform: rotateX(78deg) rotateZ(0deg); } to { transform: rotateX(78deg) rotateZ(360deg); } }
+    @keyframes m-core-pulse { 0%,100% { transform: scale(1); opacity:.85; } 50% { transform: scale(1.1); opacity:1; } }
     .c-hero3d__title { font-size: clamp(1.1rem, 2.2vw, 1.5rem); margin:6px 0 8px; letter-spacing:-0.02em; }
     @media (max-width: 640px) { .c-hero3d { grid-template-columns: 1fr; text-align:left; } .c-hero3d__scene { min-height:170px; } }
     .c-hero3d__body { display:grid; gap:6px; }
@@ -209,6 +244,8 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
       .c-login__check path { stroke-dashoffset: 0; }
       .c-card:hover, .c-brand:hover .c-brand__logo, .c-brand:focus-visible .c-brand__logo { transform: none; }
       .c-login__card.is-connecting, .c-login__card.is-error { animation: none !important; }
+      #app-splash.c-splash { transition-duration: 0.01ms !important; }
+      .c-splash__mark, .c-splash__bar::after { animation: none !important; }
     }
   </style>
 </head>
@@ -253,6 +290,17 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
       ? '<div style="display:grid;gap:16px;max-width:60ch;"><span class="t-micro">Erreur 404</span><h1>Page introuvable</h1><p>Cette adresse ne correspond à aucune page du terminal.</p><div><a href="/" class="c-btn c-btn--primary">Retour à la vue globale</a></div></div>'
       : `<p class="t-micro">Chargement du terminal ${safeBrand}…</p>`}
   </main>
+
+  <div id="app-splash" class="c-splash" role="status" aria-label="Chargement du terminal Méridien" aria-live="polite">
+    <div class="c-splash__inner">
+      <svg class="c-splash__mark" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><defs><radialGradient id="splash-up" cx="0.26" cy="0.24" r="0.6"><stop offset="0" stop-color="#2FD37F" stop-opacity="0.2"/><stop offset="1" stop-color="#2FD37F" stop-opacity="0"/></radialGradient><radialGradient id="splash-down" cx="0.76" cy="0.82" r="0.6"><stop offset="0" stop-color="#F0554F" stop-opacity="0.18"/><stop offset="1" stop-color="#F0554F" stop-opacity="0"/></radialGradient></defs><rect width="512" height="512" rx="112" fill="#07090B"/><rect width="512" height="512" rx="112" fill="url(#splash-up)"/><rect width="512" height="512" rx="112" fill="url(#splash-down)"/><circle cx="256" cy="256" r="152" fill="none" stroke="#969EA6" stroke-opacity="0.36" stroke-width="5"/><path d="M164 348 L208 194" fill="none" stroke="#2FD37F" stroke-width="40" stroke-linecap="round"/><path d="M208 194 L256 296" fill="none" stroke="#F0554F" stroke-width="40" stroke-linecap="round"/><path d="M256 296 L304 194" fill="none" stroke="#2FD37F" stroke-width="40" stroke-linecap="round"/><path d="M304 194 L348 348" fill="none" stroke="#F0554F" stroke-width="40" stroke-linecap="round"/><rect x="1" y="1" width="510" height="510" rx="112" fill="none" stroke="#969EA6" stroke-opacity="0.22" stroke-width="2"/></svg>
+      <div class="c-splash__text">
+        <div class="c-splash__brand">Méridien</div>
+        <div class="c-splash__msg">Chargement du terminal…</div>
+      </div>
+      <div class="c-splash__bar"></div>
+    </div>
+  </div>
 
   <footer class="c-footer">
     <div class="l-wrap" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:14px;align-items:center;">

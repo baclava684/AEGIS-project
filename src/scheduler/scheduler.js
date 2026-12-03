@@ -20,8 +20,10 @@ export const JOB_SPECS = [
   { name: 'ingest_news', schedule: { everyMs: 15 * 60_000 }, timeoutMs: 60_000, window: '24/7', retries: 3 },
   { name: 'ingest_dividends', schedule: { dailyAt: '06:10' }, timeoutMs: 120_000, window: '06:10 CET', retries: 3 },
   { name: 'ingest_earnings', schedule: { dailyAt: '06:20' }, timeoutMs: 120_000, window: '06:20 CET', retries: 3 },
+  { name: 'ingest_macro', schedule: { everyMs: 30 * 60_000 }, timeoutMs: 30_000, window: '24/7', retries: 3 },
   { name: 'discord_ingest', schedule: { everyMs: 30 * 60_000, from: '07:00', to: '23:00' }, timeoutMs: 90_000, window: '07:00-23:00 CET', retries: 2 },
   { name: 'forecast_run', schedule: { weeklyAt: { weekday: 0, at: '18:00' } }, timeoutMs: 15 * 60_000, window: 'Dimanche 18:00 CET', retries: 2 },
+  { name: 'llm_analyze', schedule: { everyMs: 15 * 60_000, days: [1, 2, 3, 4, 5], from: '09:00', to: '17:35' }, timeoutMs: 20 * 60_000, window: '09:00-17:35 CET ouvrés', retries: 2 },
   { name: 'resolve_forecasts', schedule: { dailyAt: '18:30' }, timeoutMs: 5 * 60_000, window: '18:30 CET', retries: 3 },
   { name: 'score_and_learn', schedule: { weeklyAt: { weekday: 1, at: '05:30' } }, timeoutMs: 10 * 60_000, window: 'Lundi 05:30 CET', retries: 2 },
   { name: 'weekly_report', schedule: { weeklyAt: { weekday: 1, at: '07:00' } }, timeoutMs: 10 * 60_000, window: 'Lundi 07:00 CET', retries: 1 },
@@ -44,6 +46,8 @@ export class JobScheduler {
     this.specs = specs;
     this.ownerId = `worker_${process.pid}_${crypto.randomBytes(3).toString('hex')}`;
     this.timers = [];
+    this.activeJobs = new Set();
+    this.activeHandlers = new Set();
     this.nextRuns = {};
     this.running = false;
     this.handlers = this.#buildHandlers();
@@ -68,14 +72,18 @@ export class JobScheduler {
         return { rows: persisted, degraded: res.degraded, details: { fetched: res.items.length, sources_down: res.sourcesDown, sources_incomplete: res.sourcesIncomplete } };
       },
       ingest_dividends: async () => {
-        const items = await this.ingestion.breakers.dividends_feed.execute(() => this.ingestion.adapters.dividends_feed());
-        const persisted = this.ingestion.persistDividends(items);
-        return { rows: persisted, degraded: false, details: { fetched: items.length } };
+        const result = await this.ingestion.fetchDividends();
+        const persisted = this.ingestion.persistDividends(result.items);
+        return { rows: persisted, degraded: result.degraded, details: { fetched: result.items.length, sources_down: result.sourcesDown, sources_incomplete: result.sourcesIncomplete } };
       },
       ingest_earnings: async () => {
-        const items = await this.ingestion.breakers.earnings_feed.execute(() => this.ingestion.adapters.earnings_feed());
-        const persisted = this.ingestion.persistEarnings(items);
-        return { rows: persisted, degraded: false, details: { fetched: items.length } };
+        const result = await this.ingestion.fetchEarnings();
+        const persisted = this.ingestion.persistEarnings(result.items);
+        return { rows: persisted, degraded: result.degraded, details: { fetched: result.items.length, sources_down: result.sourcesDown } };
+      },
+      ingest_macro: async () => {
+        const result = await this.ingestion.fetchMacro();
+        return { rows: result.items.length, degraded: result.degraded, details: { fetched: result.items.length, sources_down: result.sourcesDown } };
       },
       discord_ingest: async () => {
         // Deux modes autorisés (ADR-005) : export JSON local et/ou bot officiel. Sans configuration,
@@ -122,6 +130,30 @@ export class JobScheduler {
           rows += 1;
         }
         return { rows, degraded };
+      },
+      llm_analyze: async () => {
+        // Analyse temps réel multi-actions en heures de marché : le pipeline déterministe
+        // + enrichissement LLM multi-fournisseurs (rotation des clés gratuites).
+        const tickers = this.db.prepare('SELECT ticker FROM companies WHERE watchlist = 1').all().map((r) => r.ticker);
+        let rows = 0;
+        let degraded = false;
+        let llmDegraded = false;
+        const llmProviders = this.pipeline.llm ? Object.keys(this.pipeline.llm.getHealth().sources) : [];
+        for (const t of tickers) {
+          try {
+            const res = await this.pipeline.runForCompany(t);
+            if (res.forecast.degraded) degraded = true;
+            rows += 1;
+          } catch (err) {
+            degraded = true;
+            this.logger?.warn(`Analyse LLM en échec pour ${t}`, { job: 'llm_analyze', errorClass: 'transient', context: { error: 'Échec du job (détails masqués).' } });
+          }
+        }
+        if (llmProviders.length > 0 && this.pipeline.llm) {
+          const llmHealth = this.pipeline.llm.getHealth();
+          llmDegraded = llmHealth.overall !== 'ok';
+        }
+        return { rows, degraded: degraded || llmDegraded, details: { tickers: rows, llm_providers: llmProviders } };
       },
       resolve_forecasts: async () => {
         const now = new Date();
@@ -275,7 +307,20 @@ export class JobScheduler {
     `).run(jobName, jobName, keep);
   }
 
-  async runJob(jobName, { customHandler = null } = {}) {
+  runJob(jobName, options = {}) {
+    const work = this.#runJob(jobName, options);
+    this.activeJobs.add(work);
+    work.then(() => this.activeJobs.delete(work), () => this.activeJobs.delete(work));
+    return work;
+  }
+
+  async drain() {
+    while (this.activeJobs.size || this.activeHandlers.size) {
+      await Promise.allSettled([...this.activeJobs, ...this.activeHandlers]);
+    }
+  }
+
+  async #runJob(jobName, { customHandler = null } = {}) {
     const spec = this.specs.find((j) => j.name === jobName);
     const handler = customHandler || this.handlers[jobName];
     if (!spec || !handler) throw new Error(`Job inconnu : ${jobName}`);
@@ -300,7 +345,10 @@ export class JobScheduler {
       for (let attempt = 1; attempt <= spec.retries; attempt++) {
         lastAttempt = attempt;
         try {
-          const res = await this.#withTimeout(Promise.resolve().then(() => handler()), spec.timeoutMs, jobName);
+          const work = Promise.resolve().then(() => handler());
+          this.activeHandlers.add(work);
+          work.then(() => this.activeHandlers.delete(work), () => this.activeHandlers.delete(work));
+          const res = await this.#withTimeout(work, spec.timeoutMs, jobName);
           const status = res?.degraded ? 'degraded' : 'ok';
           const endedAt = new Date().toISOString();
           const details = res?.details ?? null;
@@ -359,7 +407,7 @@ export class JobScheduler {
   }
 
   /**
-   * Planifie TOUS les jobs déclarés dans `JOB_SPECS` (13) selon leur cadence calendaire
+   * Planifie TOUS les jobs déclarés dans `JOB_SPECS` (15) selon leur cadence calendaire
    * (`schedule`), interprétée dans le fuseau configuré : intervalle éventuellement restreint à une
    * fenêtre, heure quotidienne ou heure hebdomadaire. Chaque job est réarmé après exécution ;
    * `runJob()` (déclenchement manuel) ignore les fenêtres.
@@ -378,6 +426,7 @@ export class JobScheduler {
     const next = nextRunAt(spec.schedule, now, this.timezone);
     this.nextRuns[spec.name] = next.toISOString();
     const timer = setTimeout(async () => {
+      this.timers = this.timers.filter((item) => item !== timer);
       if (!this.running) return;
       try {
         await this.runJob(spec.name);

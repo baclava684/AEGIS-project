@@ -1,137 +1,221 @@
-# Méridien — Plateforme d'analyse boursière calibrée & mémoire Obsidian
+# Méridien
+
+Plateforme d'analyse boursière calibrée, avec mémoire durable Obsidian.
 
 > « Ne jamais repartir de zéro. » Chaque analyse lit le vault Obsidian avant d'être produite, mesure ses propres erreurs à échéance et documente ses enseignements.
 
-## Démarrage local
+Méridien combine une base transactionnelle SQLite (vérité numérique), un vault Obsidian (mémoire humaine et graphe de connaissances), un moteur de prévision calibré et un scheduler de 15 jobs. Il expose un terminal web, une API REST et un serveur MCP pour IA.
 
-Prérequis : **Node.js ≥ 22.16.0** (`node:sqlite` et sa fonction de sauvegarde), npm et Git pour la sauvegarde locale du vault. Aucune dépendance npm externe à installer.
+## Sommaire
+
+1. [Télécharger le projet](#1-télécharger-le-projet)
+2. [Prérequis](#2-prérequis)
+3. [Configurer l'application](#3-configurer-lapplication)
+4. [Démarrer l'application (développement)](#4-démarrer-lapplication-développement)
+5. [Démarrer l'application (production)](#5-démarrer-lapplication-production)
+6. [Vérifier le bon fonctionnement](#6-vérifier-le-bon-fonctionnement)
+7. [Raccourci bureau (optionnel)](#7-raccourci-bureau-optionnel)
+8. [Documentation complémentaire](#8-documentation-complémentaire)
+
+---
+
+## 1. Télécharger le projet
 
 ```bash
-cp .env.example .env       # Configuration locale, sans secrets réels dans Git
-npm run migrate            # Migrations SQLite 001 à 005
-npm run seed               # Jeu FICTIF facultatif, interdit en production
-npm run verify:all         # Lint, contrats, tests, build et smoke
-npm start                  # HTTP + scheduler ; écouter sur 0.0.0.0:3000
+# Cloner le dépôt
+git clone https://github.com/baclava684/Meridian-project.git
+
+# Entrer dans le dossier
+cd Meridian-project
 ```
 
-En développement, le premier démarrage d'une base sans société charge aussi le jeu de démonstration automatiquement. Ses cours, états financiers et historiques **ne sont pas des données de marché**. Ils sont signalés dans l'interface et exclus de la calibration ; ne les utilisez pas pour une décision réelle. La vitrine `meridien.html` possède également un repli de démonstration hors ligne.
+Le projet ne contient aucune dépendance npm externe : il fonctionne uniquement avec les modules natifs de Node.js. Aucun `npm install` n'est nécessaire.
 
-En production, l'application **ne charge pas** le seed et refuse une base contenant des sources `seed:*`, des données historiques `unverified:legacy*` ou la clé administrateur de développement active. Utiliser une base distincte avec données autorisées et suivre [RUNBOOK.md](./RUNBOOK.md) avant toute exposition publique.
+---
 
-## Raccourci bureau, logo & identité visuelle
+## 2. Prérequis
+
+| Outil | Version minimale | Rôle |
+|-------|------------------|------|
+| Node.js | ≥ 22.16.0 | Runtime de l'application (utilise `node:sqlite`) |
+| npm | livré avec Node.js | Scripts de démarrage, migration, test |
+| Git | quelconque | Clonage du dépôt |
+
+Vérifiez votre installation :
 
 ```bash
-npm run desktop:install    # installe l'icône + le raccourci « Méridien » sur le Bureau
-npm run desktop            # démarre le serveur local et ouvre le terminal dans le navigateur
+node --version      # doit afficher v22.16.0 ou plus
+npm --version
+git --version
 ```
 
-Installateur : détecte le Bureau (`xdg-user-dir DESKTOP`, `~/Bureau`, `~/Desktop`), copie
-l'icône dans `~/.local/share/icons/hicolor/512x512/apps/` et installe `meridien.desktop`
-(Bureau + menu d'applications, marqué « de confiance » pour GNOME). Windows et macOS :
-voir `assets/desktop/README.md`.
+---
 
-Identité : `assets/icons/logo.svg` (même source que l'icône de fenêtre) décliné en
-`favicon.svg`, `favicon.ico`, `icon-192.png`, `icon-256.png`, `icon-512.png`,
-`apple-touch-icon.png` et `assets/manifest.webmanifest` (PWA installable). Les routes
-`/favicon.ico`, `/favicon.svg`, `/icon-*.png`, `/apple-touch-icon.png` et
-`/manifest.webmanifest` sont servies par `src/server.js` depuis une liste blanche stricte :
-zéro CDN, zéro requête tierce.
+## 3. Configurer l'application
 
-Le terminal intègre des éléments 3D et des animations d'entrée : globe méridien en CSS 3D
-sur la vue d'ensemble, inclinaison douce des cartes au pointeur, apparition échelonnée des
-blocs, carte de connexion animée (logo flottant, spinner, coche tracée, secousse sur erreur).
-Tout est neutralisé sous `prefers-reduced-motion: reduce`.
+### 3.1 Copier le fichier d'exemple d'environnement
 
-## Deux livrables complémentaires (arbitrage A1)
-
-- **LIVRABLE A (`meridien.html`)** : landing + démonstrateur autonome en **un seul fichier HTML**, zéro CDN, zéro build, ouvrable par double-clic hors ligne. Aussi servi à `/meridien.html`.
-- **LIVRABLE B (`src/`, `migrations/`, `scripts/`)** : application complète (serveur HTTP, API REST, base transactionnelle SQLite, client vault Obsidian idempotent, moteur 7 couches, observatoire Discord, boucle d'apprentissage, rapport hebdomadaire validé, scheduler 13 jobs, serveur MCP).
-
-## Variables d'environnement clés
-
-| Variable | Défaut | Rôle |
-|---|---|---|
-| `BRAND_NAME` | `Méridien` | Nom affiché dans l'UI |
-| `HOST` / `PORT` | `0.0.0.0` / `3000` | Écoute serveur HTTP |
-| `NODE_ENV` | `development` | `production` active les contrôles bloquants et interdit le seed |
-| `DB_PATH` | `./data/meridien.db` | Base SQLite transactionnelle |
-| `VAULT_BACKUP_DIR` | `./.vault-backups` | Snapshots SQLite et vault, hors du vault |
-| `OBSIDIAN_VAULT_PATH` | `./Méridien-Vault` | Mode 1 : accès direct au vault Obsidian |
-| `OBSIDIAN_VAULT_MODE` | `auto` | `auto` (REST si URL + clé), `filesystem` ou `rest` |
-| `OBSIDIAN_REST_URL` / `OBSIDIAN_REST_KEY` | vide | Mode 2 : Obsidian Local REST API ; un seul écrivain, HTTPS et vérification TLS en production |
-| `ENABLE_LIVE_FETCH` | `false` | `true` : connecteurs réseau (cours, RSS, flux JSON déclarés) ; `false` : base locale déterministe |
-| `QUOTES_*_URL`, `NEWS_RSS_*`, `DIVIDENDS_FEED_*`, `EARNINGS_FEED_*` | voir `.env.example` | Sources live (modèles d'URL, noms, jetons) |
-| `ENABLE_SCHEDULER` | `true` | Démarre les 13 jobs de `JOB_SPECS` sur leur cadence calendaire (fenêtre ouvrée, heure quotidienne ou hebdomadaire) |
-| `TIMEZONE` | `Europe/Paris` | Fuseau d'interprétation des cadences (changements d'heure compris) |
-| `TRUST_PROXY` | `false` | Honore `X-Forwarded-For` pour le rate-limit (à n'activer que derrière un reverse proxy de confiance) |
-| `REQUIRE_AUTH_FOR_WRITES` | `true` | Toute écriture API exige une clé scoppée ou une session ; `false` = instance locale de démonstration |
-| `SESSION_SECRET` / `SESSION_TTL_MS` / `COOKIE_SECURE` | dev / 8 h / `false` | Signature, durée et transport des sessions ; secret fort et `COOKIE_SECURE=true` obligatoires en production |
-| `DEFAULT_ADMIN_API_KEY` | clé de développement | Clé initiale forte, distincte du secret de session ; initialisée uniquement si aucune clé n'existe |
-| `DISCORD_BOT_TOKEN` / `DISCORD_EXPORT_PATH` | vide | Synchronisation Discord autorisée (bot officiel ou export JSON) |
-
-> Le fichier `.env` à la racine est chargé automatiquement au démarrage (`src/config.js`), sans jamais écraser une variable déjà définie dans l'environnement. Le serveur MCP (`npm run mcp`) exige en revanche `MERIDIEN_API_KEY` **dans l'environnement** (aucun repli sur la clé admin).
-
-## Carte du dépôt
-
-```
-meridien.html              LIVRABLE A (landing autonome hors ligne, Variante 1)
-migrations/                Migrations SQLite réversibles (up / down)
-src/
-  app.js                   Bootstrap applicatif (DB, Vault, Ingestion, Pipeline, Scheduler)
-  server.js                Serveur HTTP + API REST /api/v1/* + /health + SEO
-  config.js / logger.js    Configuration et journaux structurés JSON
-  db/                      SQLite (node:sqlite), migrator, seeds
-  ingestion/               Circuit breakers, cache SWR, connecteurs locaux + connecteurs live (live.js)
-  vault/                   Moteur Obsidian (index, verrous, blocs AUTO/HUMAN, graphe, backup, Mode 1 + Mode 2 REST)
-  engine/                  Pipeline 5 étages, 7 couches, prévision Student-t (forecasting), calibration (calibration), HRP (portfolio), apprentissage, stratégies, rapport hebdo
-  scheduler/               13 jobs, verrous distribués SQLite, reprise après crash
-  security/                Clés API scoppées, sessions signées, anti-CSRF, rate-limit, journal d'audit
-  mcp/                     Outils MCP + serveur stdio JSON-RPC 2.0
-  web/                     Shell HTML (appHtml.js) + client SPA (appClient.js) branchés sur l'API live
-assets/                    Logo SVG maître, icônes favicon/PWA, manifeste, raccourcis bureau
-scripts/                   CLI migrate, seed, vault-sync, lint, check-contracts, build, smoke-e2e, benchmark-algorithm, lanceur bureau
-tests/                     Suite automatisée node:test (unitaires, intégration, résilience, API, SPA)
-docs/adr/                  10 Architecture Decision Records
+```bash
+cp .env.example .env
 ```
 
-## Pages du terminal web
+Le fichier `.env` est lu automatiquement au démarrage. Il ne remplace jamais une variable déjà définie dans votre environnement.
 
-| Route | Contenu |
-|---|---|
-| `/` | Vue globale : calibration, sociétés, dividendes à venir |
-| `/analyses`, `/analyses/{ticker}` | Liste des valeurs, fiche société (graphique, prévision, arguments, risques, leçons) |
-| `/previsions`, `/recommandations`, `/strategies`, `/calendrier`, `/discord`, `/rapports` | Suivi, décisions, génération, calendrier, observatoire, rapports |
-| `/journal`, `/journal/{slug}` | Notes d'analyse publiées (DB + vault `15_Journal/`) |
-| `/methode`, `/acces`, `/styleguide`, `/status` | Méthode, demande d'accès, composants, santé |
-| `/admin` | Console d'administration : demandes d'accès, clés API, audit, jobs, opérations vault |
+### 3.2 Variables essentielles à vérifier dans `.env`
 
-Les lectures sont publiques, y compris des extraits et notes `HUMAN` du vault liés aux fiches sociétés : ne pas y placer de contenu confidentiel sur une instance exposée sans protection supplémentaire. Les écritures exigent une clé API scoppée (`Authorization: Bearer`) ou une session cookie
-ouverte dans `/admin`. Le rapport et le formulaire de la vitrine `/meridien.html` utilisent l'API réelle quand la page
-est servie par le moteur, et conservent un repli de démonstration hors ligne.
+| Variable | Défaut | Commentaire |
+|----------|--------|-------------|
+| `NODE_ENV` | `development` | Mettez `production` en déploiement réel |
+| `HOST` | `0.0.0.0` | Adresse d'écoute du serveur HTTP |
+| `PORT` | `3000` | Port du serveur HTTP |
+| `DB_PATH` | `./data/meridien.db` | Chemin de la base SQLite |
+| `OBSIDIAN_VAULT_PATH` | `./Méridien-Vault` | Chemin vers votre vault Obsidian |
+| `OBSIDIAN_VAULT_MODE` | `auto` | `auto` \| `filesystem` \| `rest` |
+| `SESSION_SECRET` | `change-me-...` | **À changer impérativement en production** (min. 32 caractères) |
+| `DEFAULT_ADMIN_API_KEY` | clé de dev | **À remplacer en production** |
+| `REQUIRE_AUTH_FOR_WRITES` | `true` | Gardez `true` sauf instance de démo locale |
 
-## Données, résultats et limites
+Les variables supplémentaires (sources live, LLM, Discord, TLS, etc.) figurent toutes dans `.env.example` avec leurs valeurs par défaut.
 
-- L'import transactionnel `npm run import:market -- <fichier.json>` accepte des sociétés et des cours autorisés ; le format et les précautions figurent dans le [runbook](./RUNBOOK.md#5-importer-des-données-autorisées-et-activer-les-connecteurs-live). Les fournisseurs live actuels **n'attestent pas** qu'un cours est la clôture définitive.
-- La résolution automatique et la calibration requièrent une clôture de la séance exacte, une provenance déclarée et une attestation explicite horodatée. Une saisie manuelle via l'API ou MCP reste non attestée et n'alimente pas automatiquement l'apprentissage. Les attestations sont déclaratives, non cryptographiques. Le calendrier ne couvre pas tous les jours fériés ni les séances écourtées : revue humaine nécessaire.
-- Les stratégies reconstituent des **cours historiques attestés appliqués à l'allocation actuelle** : il existe un biais d'anticipation. Les dividendes, frais, impôts, change, Sharpe ou indice non documentés ne sont pas inventés. Une volatilité manquante ne prouve pas un faible risque. Le rapport généré concerne uniquement la semaine courante et signale les lacunes.
-- La sauvegarde et la restauration doivent être testées : `npm run db:backup`, `npm run db:restore -- <snapshot.sqlite> [--force]` et `npm run ops:check [-- --online]`. SQLite et le vault n'ont **pas de snapshot atomique commun** ; le vault REST doit être sauvegardé séparément et n'accepte qu'un seul écrivain. Les sondes ne remplacent pas la vérification humaine de la sécurité, des licences et des données réelles.
+> **Important :** ne commitez jamais votre `.env` contenant de vrais secrets (clés API, tokens Discord, `SESSION_SECRET`). Il est déjà ignoré par Git via `.gitignore`.
 
-## Documentation complémentaire
+---
 
-- [ARCHITECTURE.md](./ARCHITECTURE.md) — Flux, responsabilités et choix techniques
-- [docs/ALGORITHM.md](./docs/ALGORITHM.md) — Moteur prévisionnel v2, calibration, HRP et benchmark reproductible
-- [AGENTS.md](./AGENTS.md) — Contrat destiné aux IA autorisées
-- [openapi.yaml](./openapi.yaml) — Spécification complète de l'API REST
-- [MCP.md](./MCP.md) — Outils exposés aux IA (entrées/sorties/scopes)
-- [RUNBOOK.md](./RUNBOOK.md) — Procédures incidents, divergences vault et restauration
-- [SECURITY.md](./SECURITY.md) — Surface d'attaque, scopes et rotation de secrets
-- [DEPENDENCIES.md](./DEPENDENCIES.md) — Inventaire et justification (0 dépendance runtime externe)
-- [TESTS.md](./TESTS.md) — Couverture et commandes de vérification
-- [docs/AUDIT-INITIAL.md](./docs/AUDIT-INITIAL.md) — Audit initial : défauts identifiés et mesures avant
-- [docs/RESEARCH-SIX-REPOS.md](./docs/RESEARCH-SIX-REPOS.md) — Étude comparée de six dépôts de référence
-- [docs/LICENSE-ANALYSIS.md](./docs/LICENSE-ANALYSIS.md) — Licences étudiées et compatibilité (0 dépendance)
-- [docs/TARGET-ARCHITECTURE.md](./docs/TARGET-ARCHITECTURE.md) — Architecture cible et état d'avancement
-- [docs/PLAN-PRIORISE.md](./docs/PLAN-PRIORISE.md) — Plan priorisé et choix écartés
-- [docs/BENCHMARKS.md](./docs/BENCHMARKS.md) — Benchmarks avant/après, comparaisons et limites
-- [docs/MAINTENANCE.md](./docs/MAINTENANCE.md) — Guide de maintenance et d'évolution
-- [docs/LIMITATIONS-ROADMAP.md](./docs/LIMITATIONS-ROADMAP.md) — Limites restantes et feuille de route
+## 4. Démarrer l'application (développement)
+
+```bash
+# 1. Appliquer les migrations SQLite (versions 001 à 006)
+npm run migrate
+
+# 2. Charger le jeu de démonstration (FICTIF — jamais en production)
+npm run seed
+
+# 3. Démarrer le serveur HTTP + scheduler
+npm start
+```
+
+Ou en mode rechargement automatique à chaque modification :
+
+```bash
+npm run dev
+```
+
+Ouvrez ensuite votre navigateur sur :
+
+```
+http://localhost:3000
+```
+
+### Ce qu'il se passe au premier démarrage
+
+- Une base SQLite vide est créée à l'emplacement `DB_PATH`.
+- En développement, un jeu de données de démonstration se charge automatiquement : ses cours, états financiers et historiques **ne sont pas des données de marché**, sont signalés dans l'interface et exclus de la calibration. Ne les utilisez pas pour une décision d'investissement réelle.
+- Le terminal web est accessible à `/`, les analyses à `/analyses`, l'administration à `/admin`, et la santé du service à `/health`.
+
+---
+
+## 5. Démarrer l'application (production)
+
+```bash
+# 1. Passer en mode production
+export NODE_ENV=production
+
+# 2. Appliquer les migrations
+npm run migrate
+
+# 3. Démarrer le service
+npm start
+```
+
+En production :
+- Le jeu de démonstration est **interdit** (le seed ne s'exécute pas).
+- Les contrôles de sécurité sont activés (HTTPS fortement recommandé, `COOKIE_SECURE=true`, `SESSION_SECRET` fort).
+- Toute écriture API exige une clé API scopée ou une session ouverte.
+
+Pour servir l'application derrière un reverse proxy (Nginx, Caddy, Traefik…), mettez `TRUST_PROXY=true` **uniquement** si le proxy est de confiance et définit `X-Forwarded-For`.
+
+---
+
+## 6. Vérifier le bon fonctionnement
+
+### Test complet recommandé
+
+```bash
+npm run verify:all
+```
+
+Cette commande exécute, dans l'ordre :
+1. `npm run check:syntax` — syntaxe JS, JSON-LD, zéro CDN, zéro `localhost` côté navigateur
+2. `npm run check:contrats` — contrastes WCAG 2.2 AA, budgets, documentation obligatoire
+3. `npm test` — suite complète (unitaires, intégration, résilience, API, SPA, MCP)
+4. `npm run build` — artefacts `dist/` + manifeste SHA-256
+5. `npm run smoke` — parcours HTTP de bout en bout
+
+### Commandes utiles d'exploitation
+
+| Commande | Rôle |
+|----------|------|
+| `npm test` | Lance la suite de tests `node:test` |
+| `npm run db:backup` | Snapshot SQLite vérifié |
+| `npm run db:restore -- <fichier.sqlite>` | Restauration (service arrêté) |
+| `npm run ops:check [-- --online]` | Diagnostic de préparation |
+| `npm run mcp` | Serveur MCP (stdio + pont HTTP) |
+| `npm run import:market -- <fichier.json>` | Import de données de marché autorisées |
+
+### Santé du service
+
+Une fois démarré, consultez :
+
+```
+http://localhost:3000/health
+```
+
+---
+
+## 7. Raccourci bureau (optionnel)
+
+Windows et macOS :
+
+```bash
+# Créer l'icône + raccourci « Méridien » sur le Bureau
+npm run desktop:install
+
+# Démarrer le serveur local et ouvrir le terminal en plein écran
+npm run desktop
+```
+
+Avec un navigateur compatible (Chrome, Chromium, Edge, Brave ou Vivaldi), le lanceur ouvre une nouvelle fenêtre en plein écran. **F11** permet toujours de quitter puis de réactiver ce mode ; le mode kiosque n'est pas utilisé. Si le navigateur n'est pas détecté sous Linux, son exécutable peut être précisé avec `MERIDIEN_BROWSER=/chemin/vers/navigateur npm run desktop`.
+
+Un profil navigateur dédié et persistant évite qu'une instance déjà ouverte ignore les options de démarrage. Il conserve les réglages de Méridien séparément de votre navigation habituelle. Sous Windows, le lanceur PowerShell active cette fenêtre puis envoie un **F11 natif**, y compris avec Brave.
+
+Détail : `assets/desktop/README.md`.
+
+---
+
+## 8. Documentation complémentaire
+
+| Document | Contenu |
+|----------|---------|
+| [ARCHITECTURE.md](./ARCHITECTURE.md) | Flux, responsabilités, choix techniques |
+| [docs/ALGORITHM.md](./docs/ALGORITHM.md) | Moteur prévisionnel v2, calibration, HRP |
+| [AGENTS.md](./AGENTS.md) | Contrat de contribution pour IA autorisées |
+| [openapi.yaml](./openapi.yaml) | Spécification complète de l'API REST |
+| [MCP.md](./MCP.md) | Outils MCP : entrées, sorties, scopes |
+| [RUNBOOK.md](./RUNBOOK.md) | Mise en service, incidents, sauvegarde, restauration |
+| [SECURITY.md](./SECURITY.md) | Modèle de sécurité, scopes, rotation des secrets |
+| [DEPENDENCIES.md](./DEPENDENCIES.md) | Inventaire des dépendances (0 paquet runtime externe) |
+| [TESTS.md](./TESTS.md) | Stratégie de test, couverture, commandes |
+| [docs/AUDIT-INITIAL.md](./docs/AUDIT-INITIAL.md) | Audit initial : défauts identifiés et mesures avant |
+| [docs/RESEARCH-SIX-REPOS.md](./docs/RESEARCH-SIX-REPOS.md) | Étude comparée de six dépôts de référence |
+| [docs/LICENSE-ANALYSIS.md](./docs/LICENSE-ANALYSIS.md) | Licences étudiées et compatibilité (0 dépendance) |
+| [docs/TARGET-ARCHITECTURE.md](./docs/TARGET-ARCHITECTURE.md) | Architecture cible et état d'avancement |
+| [docs/PLAN-PRIORISE.md](./docs/PLAN-PRIORISE.md) | Plan priorisé et choix écartés |
+| [docs/BENCHMARKS.md](./docs/BENCHMARKS.md) | Benchmarks avant/après, comparaisons et limites |
+| [docs/MAINTENANCE.md](./docs/MAINTENANCE.md) | Guide de maintenance et d'évolution |
+| [docs/LIMITATIONS-ROADMAP.md](./docs/LIMITATIONS-ROADMAP.md) | Limites restantes et feuille de route |
+
+---
+
+## ⚠️ Avertissement
+
+Méridien est un **outil d'aide à la décision, pas un conseil en investissement**. Ses résultats dépendent de la qualité des données et des hypothèses, et doivent être relus avant toute décision. Le jeu de démonstration contient des données fictives et ne doit jamais servir de base à une décision réelle.

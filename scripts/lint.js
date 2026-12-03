@@ -64,7 +64,7 @@ if (externalUrls.length > 0) {
 }
 
 if (errors > 0) {
-  console.error(`Lint échoué avec ${errors} erreur(s).`);
+  console.error(`Vérification de syntaxe échouée avec ${errors} erreur(s).`);
   process.exit(1);
 }
-console.log(`Lint OK : ${jsFiles.length} fichiers JS + meridien.html (JSON-LD, JS inline, zéro CDN) vérifiés.`);
+console.log(`Vérification de syntaxe OK : ${jsFiles.length} fichiers JS + meridien.html (JSON-LD, JS inline, zéro CDN) vérifiés.`);
