@@ -1,77 +1,84 @@
 # Analyse des licences
 
-- **Date** : 2026-12-02 (Phase 3 du plan en dix phases ; §4 étendu le
-  2026-12-03 après la prédation de code)
-- **Règle** : aucune intégration de code externe sans vérification de licence ;
-  le projet Méridien maintient **zéro dépendance runtime** (`DEPENDENCIES.md`),
-  donc aucun fichier ni aucune ligne des dépôts étudiés n'est copié ni lié.
-  Les **neuf méthodes adaptées de Vibe-Trading (MIT)** sont des
-  réimplémentations attribuées (§4) — pas d'extraction de fichiers.
+- **Date** : 2026-12-02 (Phase 3) ; **révision** : 2026-12-03 après audit des
+  ports `src/engine/quant/` et ajout de `THIRD_PARTY_NOTICES.md`.
+- **Règle** : aucune intégration de code externe sans vérification de licence.
+- **État** : zéro dépendance runtime (`package.json`, `DEPENDENCIES.md`), mais
+  **dix modules** de `src/engine/quant/` sont des ports de code tiers sous
+  licence permissive. Les avis exigés par ces licences sont dans
+  [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).
 
-## 1. Licences des six dépôts étudiés
+## 1. Licences des six dépôts étudiés (vérifiées via l'API GitHub le 2026-12-03)
 
-| Dépôt | Licence (vérifiée dans le dépôt) | Statut du code | Décision |
+| Dépôt | Licence | Statut du code | Décision |
 |---|---|---|---|
-| Backtrader | **GPL-3.0** | Copyleft fort : toute dérivé doit être GPL | **Exclu** — aucune copie, aucun code dérivé. Étude conceptuelle uniquement |
-| StockSharp | **EULA propriétaire** (stocksharp.com/en/products/eula/) — *pas* une licence open source | Usage selon conditions propriétaires | **Exclu** — aucune réutilisation, même partielle. Étude documentaire seule |
-| Zipline | Apache-2.0 | Permissive, attribution requise | Réutilisable si besoin — **non nécessaire** (zéro dépendance) |
-| QuantConnect LEAN | Apache-2.0 | Permissive, attribution requise | Idem — référence architecturale sans copie |
-| TradingAgents | Apache-2.0 (+ OFL pour les assets) | Permissive | Idem — patterns conceptuels documentés dans `RESEARCH-SIX-REPOS.md` |
-| Vibe-Trading | **MIT** (+ NOTICE) | Permissive, très souple | **9 méthodes réimplémentées et attribuées** (§4) ; zéro dépendance runtime maintenu |
+| Backtrader | **GPL-3.0** | Copyleft fort : tout dérivé doit être GPL | **Exclu** — aucune copie, aucun code dérivé. Étude conceptuelle |
+| StockSharp | **EULA propriétaire** (licence « Other » côté GitHub) | Usage selon conditions propriétaires | **Exclu** — aucune réutilisation, même partielle |
+| Zipline | Apache-2.0 | Permissive, attribution requise | Aucun code repris — étude conceptuelle |
+| QuantConnect LEAN | Apache-2.0 | Permissive, attribution requise | Aucun code repris — référence architecturale |
+| TradingAgents | Apache-2.0 | Permissive | Aucun code repris — étude conceptuelle |
+| Vibe-Trading | **MIT** (+ `NOTICE`) | Permissive | **Code dérivé porté** (§3) ; zéro dépendance runtime maintenue |
 
 ## 2. Compatibilité avec Méridien
 
-- **Aucun fichier importé, neuf méthodes réimplémentées.** Les six dépôts
-  sont des sources d'étude ; aucune extraction de fichier n'a eu lieu. Les
-  adaptations de code (§4) sont des **réimplémentations attribuées** de
-  méthodes MIT de Vibe-Trading — commentaires d'en-tête citant la fonction
-  amont, écarts d'adaptation documentés (SLSQP → itération sans
-  dépendance, etc.). Les autres similarités (diagnostics descriptifs,
-  structure épistémique, hypothèses contradictoires) sont des
-  *implémentations originales* ou des standards de la discipline, pas des
-  emprunts.
-- **Zéro dépendance runtime** : rien à vérifier dans `package.json`
-  (aucune entrée `dependencies`). Le critère « licences avant intégration » est
-  donc satisfait à la source : il n'y a rien à intégrer.
-- **GPL/propriétaire tenus à distance** : Backtrader et StockSharp ne sont
-  même pas clonés dans le dépôt (clones d'étude en `/tmp/studies/`, hors
-  arbre Git) — aucun risque de contamination par copie accidentelle.
+- **Aucune dépendance runtime** : `package.json` ne déclare aucun paquet. Le
+  critère « licences avant intégration » reste satisfait à la source.
+- **GPL/propriétaire tenus à distance** : Backtrader et StockSharp ne sont pas
+  clonés dans le dépôt ; aucun risque de contamination par copie accidentelle.
+- **MIT et BSD-3 sont compatibles** avec un projet propriétaire ou sous licence
+  permissive, à condition de conserver les avis — ce qui est désormais fait.
 
-## 3. Licence du projet
+## 3. Code dérivé effectivement présent (porté)
 
-Le dépôt racine ne contient pas (encore) de fichier `LICENSE` : c'est un
-choix de l'auteur du dépôt (droit d'auteur par défaut, tous droits réservés).
-Rien dans cette mission ne le modifie — en ajouter un serait une décision
-juridique de l'utilisateur, non de l'agent. La présente analyse documente
-l'état : si une licence permissive (MIT/Apache-2.0) est choisie plus tard,
-elle sera compatible avec l'ensemble du code actuel puisqu'aucun code GPL ou
-propriétaire n'y est incorporé.
+Neuf modules JavaScript sont des **ports adaptatifs** de fichiers Python de
+`agent/src/quantlib/` (Vibe-Trading, MIT). `linalg.js` est original.
 
-## 4. Attribution
+| Fichier Méridien | Fichier amont (Vibe-Trading, MIT) |
+|---|---|
+| `src/engine/quant/credit.js` | `agent/src/quantlib/credit.py` |
+| `src/engine/quant/crossvalidation.js` | `agent/src/quantlib/crossvalidation.py` |
+| `src/engine/quant/factormodel.js` | `agent/src/quantlib/factormodel.py` |
+| `src/engine/quant/fixedincome.js` | `agent/src/quantlib/fixedincome.py` |
+| `src/engine/quant/options.js` | `agent/src/quantlib/options.py` |
+| `src/engine/quant/performance.js` | `agent/src/quantlib/performance.py` |
+| `src/engine/quant/risk.js` | `agent/src/quantlib/risk.py` |
+| `src/engine/quant/timeseries.js` | `agent/src/quantlib/timeseries.py` |
+| `src/engine/quant/varbacktest.js` | `agent/src/quantlib/var_backtest.py` |
 
-**Neuf méthodes adaptées de Vibe-Trading (MIT, « Copyright (c) 2026
-Vibe-Trading Contributors »)** sont codées dans Méridien depuis le
-2026-12-02. Chacune porte un commentaire d'en-tête citant la fonction amont ;
-la licence MIT intégrale du dépôt amont reste consultable dans le clone
-d'étude (`/tmp/studies/Vibe-Trading/LICENSE`).
+À cela s'ajoutent :
 
-| # | Méthode codée dans Méridien | Source amont (Vibe-Trading, MIT) | Fichier Méridien |
-|---|---|---|---|
-| 1 | Test de permutation apparié bilatéral | `agent/backtest/validation.py`, `monte_carlo_test` | `scripts/benchmark-algorithm.js` |
-| 2 | IC bootstrap percentile du Sharpe | `agent/backtest/validation.py`, `bootstrap_sharpe_ci` | `scripts/benchmark-algorithm.js` |
-| 3 | Walk-forward en N fenêtres + taux de consistance | `agent/backtest/validation.py`, `walk_forward_analysis` | `scripts/benchmark-algorithm.js` |
-| 4 | Turnover entre fenêtres `0,5 × Σ|Δw|` | `agent/backtest/metrics.py`, `calc_turnover_series` | `scripts/benchmark-algorithm.js` |
-| 5 | Ratio d'Omega (seuil 0) | `agent/backtest/metrics.py` (calcul `gain/loss`) | `src/engine/statistics.js`, `src/engine/backtest.js` |
-| 6 | Pondération inverse-volatilité | `agent/backtest/optimizers/equal_volatility.py` | `src/engine/portfolio.js` |
-| 7 | Contribution au risque égale (ERC) | `agent/backtest/optimizers/risk_parity.py` | `src/engine/portfolio.js` |
-| 8 | Taux de diversification `(w'σ)/√(w'Σw)` | `agent/backtest/risk_xray.py`, `_diversification` | `src/engine/portfolio.js` |
-| 9 | Déclencheur de Schmitt (hystérésis de régime) | `agent/backtest/regime.py`, `detect_regimes` | `src/engine/forecasting.js` |
+- les **tables de MacKinnon** de `statsmodels/tsa/adfvalues.py` (**BSD-3-Clause**)
+  reprises dans `timeseries.js` ;
+- **neuf méthodes statistiques** réimplémentées d'après `agent/backtest/` de
+  Vibe-Trading (MIT) : test de permutation, IC bootstrap du Sharpe,
+  walk-forward, turnover, ratio d'Omega, inverse-volatilité, ERC, taux de
+  diversification, hystérésis de régime — dans `scripts/benchmark-algorithm.js`,
+  `src/engine/statistics.js`, `portfolio.js`, `backtest.js`, `forecasting.js`.
 
-Écarts d'adaptation assumés et documentés : l'ERC amont utilise SLSQP
-(`scipy`) — remplacé par une itération multiplicative sans dépendance ;
-l'hystérésis amont s'applique à une densité de corrélation — transposé sur le
-chemin de volatilité de Méridien ; le walk-forward amont mesure des rendements
-de fenêtre — transposé sur la couverture d'intervalle. Les licences des autres
-dépôts (Apache-2.0 Lean, EULA StockSharp, GPL backtrader, pas de licence
-TradingAgents) restent **concept seulement** : aucune ligne de ces dépôts
-n'est intégrée (§1, §2).
+**Correction par rapport à la version précédente de ce document** : il affirmait
+« aucun fichier importé, neuf méthodes réimplémentées » et renvoyait la licence
+MIT intégrale à un clone éphémère (`/tmp/studies/…`). C'était insuffisant au
+regard de la clause MIT (« The above copyright notice and this permission
+notice shall be included in all copies or substantial portions ») et de la
+clause BSD-3 (a). `THIRD_PARTY_NOTICES.md` contient désormais les deux textes
+intégraux et l'inventaire fichier par fichier.
+
+## 4. Vérifications effectuées
+
+- Licence, `NOTICE` et texte MIT de Vibe-Trading relus depuis le dépôt amont
+  (API GitHub, 2026-12-03). Copyright : « Copyright (c) 2026 Vibe-Trading
+  Contributors » ; `NOTICE` : « Copyright 2026 HKUDS contributors ».
+- Licence BSD-3 et en-tête de `adfvalues.py` relus depuis `statsmodels`.
+- Les neuf fichiers amont portés ne référencent **aucune** dépendance tierce
+  (Qlib, etc.) : le `NOTICE` amont mentionne Qlib pour d'autres modules, non
+  portés ici.
+- Les fichiers dérivés portent en en-tête le nom du fichier amont, la licence
+  et les écarts d'adaptation.
+
+## 5. Licence du projet
+
+Le dépôt racine ne contient pas de fichier `LICENSE` : c'est un choix de
+l'auteur (droit d'auteur par défaut, tous droits réservés). Rien dans cette
+mission ne le modifie — en ajouter un est une décision juridique de
+l'utilisateur. Le code tiers incorporé étant MIT/BSD-3, le projet pourra
+adopter une licence permissive sans incompatibilité.
