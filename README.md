@@ -149,7 +149,7 @@ npm run verify:all
 
 Cette commande exécute, dans l'ordre :
 1. `npm run check:syntax` — syntaxe JS, JSON-LD, zéro CDN, zéro `localhost` côté navigateur
-2. `npm run check:contrats` — contrastes WCAG 2.2 AA, budgets, documentation obligatoire
+2. `npm run check:contracts` — contrastes WCAG 2.2 AA, budgets, documentation obligatoire
 3. `npm test` — suite complète (unitaires, intégration, résilience, API, SPA, MCP)
 4. `npm run build` — artefacts `dist/` + manifeste SHA-256
 5. `npm run smoke` — parcours HTTP de bout en bout

@@ -108,12 +108,17 @@ test('MCP stdio : parcours JSON-RPC complet sur une instance isolée (initialize
     send({ jsonrpc: '2.0', id: 5, method: 'resources/list', params: {} });
     // Appel valide : lecture publique de la même source que l'API HTTP
     send({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'list_open_forecasts', arguments: {} } });
-    // 2 réponses + 4 appels = 6 ; la notification n'en produit aucune
-    await waitFor(6);
+    // Arguments hors contrat : enum et champ requis refusés avant le métier.
+    send({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'run_forecast', arguments: { ticker: 'AIR.PA', horizon: '2M' } } });
+    send({ jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'write_vault_note', arguments: { id: 'x', type: 'news', filename: 'x.md' } } });
+    // 2 réponses + 6 appels = 8 ; la notification n'en produit aucune
+    await waitFor(8);
     const unknown = byId(3);
     const missing = byId(4);
     const method = byId(5);
     const open = byId(6);
+    const badHorizon = byId(7);
+    const missingAutoBody = byId(8);
     assert.equal(unknown.id, 3);
     assert.match(unknown.error.message, /inconnu/i);
     assert.equal(unknown.error.data.status, 404);
@@ -125,6 +130,11 @@ test('MCP stdio : parcours JSON-RPC complet sur une instance isolée (initialize
     assert.equal(open.id, 6);
     const payload = JSON.parse(open.result.content[0].text);
     assert.ok(Array.isArray(payload), 'list_open_forecasts renvoie un tableau JSON');
+    assert.equal(badHorizon.error.code, -32602);
+    assert.equal(badHorizon.error.data.status, 400);
+    assert.equal(badHorizon.error.data.code, 'MCP_INVALID_ARGUMENTS');
+    assert.equal(missingAutoBody.error.code, -32602);
+    assert.equal(missingAutoBody.error.data.code, 'MCP_INVALID_ARGUMENTS');
   } finally {
     await stop(child);
     fs.rmSync(tmp, { recursive: true, force: true });
