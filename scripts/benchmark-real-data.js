@@ -43,7 +43,7 @@ import {
   summarizeRecords,
   temporalStability,
 } from '../src/engine/validation/metrics.js';
-import { REAL_DATA_SOURCE, equalWeightedMarketIndex, parseStockCsv, volatilityRegimes } from '../src/engine/validation/realData.js';
+import { REAL_DATA_SOURCE, causalVolatilityRegimes, equalWeightedMarketIndex, parseStockCsv, volatilityRegimes } from '../src/engine/validation/realData.js';
 
 const TRADING_DAYS = 252;
 const DEFAULT_DATA_PATH = 'data/external/all_stocks_5yr.csv';
@@ -141,6 +141,7 @@ async function main() {
   const market = { tickers, rowsByTicker };
   const index = equalWeightedMarketIndex(rowsByTicker);
   const regimes = volatilityRegimes(index);
+  const causalRegimes = causalVolatilityRegimes(index);
 
   const report = {
     generated_at: new Date().toISOString(),
@@ -151,6 +152,7 @@ async function main() {
       step: 'Pas par défaut égal à l\'horizon : les horizons ne se chevauchent pas.',
       inference: 'Bootstrap et permutation par blocs de dates contiguës (dépendance transversale et temporelle conservée).',
       attestation: 'Aucune attestation de clôture : mode all_available_degraded, qualité réduite — identique au banc synthétique.',
+      regimes: 'Deux stratifications sont fournies : ex post (descriptive, seuils pleine période) et causale (terciles expansifs du passé seul, utilisable en temps réel).',
     },
     horizons: {},
   };
@@ -182,6 +184,7 @@ async function main() {
         bootstrap_ci: bootstrap,
         effective_independent_dates: dependence,
         by_market_regime: summarizeBy(records, (record) => regimes.get(record.date) || null),
+        by_causal_market_regime: summarizeBy(records, (record) => causalRegimes.get(record.date) || null),
         temporal_stability: temporalStability(records, Math.min(5, evaluation.dates.length)),
       };
     }

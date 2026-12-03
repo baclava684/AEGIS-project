@@ -22,6 +22,8 @@
 | L12 | **Puissance statistique insuffisante à 90 et 180 j** | 11 et 5 blocs indépendants ; p(bloc) 0,146 et 0,455 | Un écart non significatif **ne démontre pas** l'absence d'écart ; allonger l'historique ou regrouper les horizons |
 | L13 | **Taux directionnel du P50 inférieur au hasard sur données réelles** | 46,5 % / 47,1 % / 45,3 % à 30 / 90 / 180 j (`BENCHMARKS.md` §7.2) | Le score composite n'est jamais validé (`compositeScore = 0`) ; la dérive neutre produit un biais baissier. Corriger exige des données fondamentales et d'actualité horodatées |
 | L15 | **Le tilt de score composite n'a pas de valeur prédictive démontrée** | IC de rang +0,001 / +0,043 / +0,037 (p 0,97 / 0,42 / 0,63) ; le gain directionnel s'inverse quand le marché baisse (`BENCHMARKS.md` §7.8) | En production, avec les seules cotations, la couche 6 (momentum 30 j du titre) est la seule active et applique ce tilt non validé. Neutralisation = décision utilisateur |
+| L16 | **Simulateur événementiel simplifié et non intégré** | `docs/EVENT-SIMULATION.md` : pas de carnet d'ordres, latence, marge, change ni fiscalité ; prix ajustés requis en amont | Les résultats sont des diagnostics de recherche ; aucune intégration production ni revendication de profitabilité |
+| L17 | **Registre de prévisions non alimenté par la production** | `forecastTracker.js` est autonome et testé, mais aucune prévision réelle n'y est encore enregistrée | L'utilité du suivi reste à démontrer sur des prévisions réelles échues, sans modifier le modèle de production |
 | L14 | **Avantage de v2 spécifique à un DGP** | v2 bat l'ancienne règle 10/12 graines sous régimes, 3/12 sous GARCH, 5/12 sous sauts ; jamais significatif (`BENCHMARKS.md` §7.1) | Ne pas présenter v2 comme supérieur dans l'absolu ; l'écart réel à 30 j (p 0,001) est la seule preuve indépendante |
 
 ## 2. Limites structurelles assumées
@@ -38,7 +40,7 @@
   (seuil anti-bruit, pas une garantie de qualité).
 - **Zéro dépendance** : tout est écrit à la main (statistiques, calibration,
   HRP) — puissance de maintenance maximale, mais pas de « bibliothèque battle
-  testée » derrière chaque formule. Les tests (225 au 2026-12-03) portent cette
+  testée » derrière chaque formule. Les tests (274 au 2026-12-03) portent cette
   responsabilité.
 - **Score composite non validé** (L13) : la qualité prédictive du signal
   directionnel n'est mesurée nulle part, faute de données fondamentales et
@@ -95,7 +97,9 @@
 7. **Ensembles légers** : comparer médiane vs moyenne des scénarios P10/P50/P90
    — seulement si une OOS réelle le justifie.
 8. **Paper trading prolongé** : journaliser les prévisions en conditions
-   réelles sans exécution, pour une vraie courbe de fiabilité hors synthétique.
+   réelles sans exécution, pour une vraie courbe de fiabilité hors synthétique ;
+   utiliser les run cards du simulateur et le registre chaîné, sans brancher
+   d'ordre réel ni modifier automatiquement le modèle.
 
 ### Long terme
 

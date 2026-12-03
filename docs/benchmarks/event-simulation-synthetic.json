@@ -1,0 +1,879 @@
+{
+  "model": "meridien-event-simulation-benchmark",
+  "version": "1.0.0",
+  "mode": "research_synthetic_only",
+  "real_orders_enabled": false,
+  "warning": "DGP synthétique : OHLC dérivés des clôtures, volume constant. Aucun résultat de marché réel ou de profitabilité.",
+  "generated_at": "2026-12-03T21:40:08.454Z",
+  "seed": 20261202,
+  "data": {
+    "algorithm": "sha256",
+    "hash": "38d825f62e31593f1579d0194cde9f9513f872ee24c6281d24cdb84a40e2f641",
+    "tickers": [
+      "SYN1",
+      "SYN2",
+      "SYN3",
+      "SYN4",
+      "SYN5",
+      "SYN6"
+    ],
+    "rows": 3432,
+    "sessions": 572,
+    "first_date": "2020-01-02",
+    "last_date": "2022-03-11"
+  },
+  "config": {
+    "initialCash": 100000,
+    "feeBps": 5,
+    "slippageBps": 5,
+    "maxVolumeShare": 0.1,
+    "maxPositionWeight": 0.5,
+    "maxGrossExposure": 1,
+    "riskFreeRatePct": 0
+  },
+  "comparison": {
+    "buy_and_hold_equal": {
+      "status": "completed",
+      "total_return_pct": 13.9485,
+      "cagr_pct": 6.1508,
+      "volatility_annualized_pct": 24.3207,
+      "sharpe": 0.2529,
+      "max_drawdown_pct": -37.0447,
+      "total_fees": 49.85,
+      "total_slippage": 49.82,
+      "total_turnover_pct": 99.52,
+      "fills": 6
+    },
+    "equal_weight_monthly": {
+      "status": "completed",
+      "total_return_pct": 14.2291,
+      "cagr_pct": 6.2703,
+      "volatility_annualized_pct": 24.206,
+      "sharpe": 0.259,
+      "max_drawdown_pct": -36.6376,
+      "total_fees": 83.1,
+      "total_slippage": 83.08,
+      "total_turnover_pct": 170.52,
+      "fills": 147
+    },
+    "momentum_63_top2": {
+      "status": "completed",
+      "total_return_pct": 42.5997,
+      "cagr_pct": 17.6123,
+      "volatility_annualized_pct": 22.1276,
+      "sharpe": 0.7959,
+      "max_drawdown_pct": -15.7292,
+      "total_fees": 616.82,
+      "total_slippage": 616.8,
+      "total_turnover_pct": 1110.68,
+      "fills": 40
+    },
+    "inverse_volatility_63": {
+      "status": "completed",
+      "total_return_pct": 9.8585,
+      "cagr_pct": 4.3918,
+      "volatility_annualized_pct": 22.0408,
+      "sharpe": 0.1993,
+      "max_drawdown_pct": -34.6926,
+      "total_fees": 103.98,
+      "total_slippage": 103.96,
+      "total_turnover_pct": 219.07,
+      "fills": 134
+    }
+  },
+  "walk_forward": {
+    "buy_and_hold_equal": {
+      "folds": [
+        {
+          "fold": 0,
+          "train": {
+            "start": "2020-01-02",
+            "end": "2020-10-07",
+            "sessions": 200
+          },
+          "test": {
+            "start": "2020-10-15",
+            "end": "2021-02-03",
+            "sessions": 80
+          },
+          "total_return_pct": -12.363,
+          "sharpe": null,
+          "max_drawdown_pct": -16.4137
+        },
+        {
+          "fold": 1,
+          "train": {
+            "start": "2020-01-02",
+            "end": "2021-01-27",
+            "sessions": 280
+          },
+          "test": {
+            "start": "2021-02-04",
+            "end": "2021-05-26",
+            "sessions": 80
+          },
+          "total_return_pct": -14.8021,
+          "sharpe": null,
+          "max_drawdown_pct": -21.8947
+        },
+        {
+          "fold": 2,
+          "train": {
+            "start": "2020-01-02",
+            "end": "2021-05-19",
+            "sessions": 360
+          },
+          "test": {
+            "start": "2021-05-27",
+            "end": "2021-09-15",
+            "sessions": 80
+          },
+          "total_return_pct": 8.1112,
+          "sharpe": null,
+          "max_drawdown_pct": -11.5726
+        },
+        {
+          "fold": 3,
+          "train": {
+            "start": "2020-01-02",
+            "end": "2021-09-08",
+            "sessions": 440
+          },
+          "test": {
+            "start": "2021-09-16",
+            "end": "2022-01-05",
+            "sessions": 80
+          },
+          "total_return_pct": 21.0137,
+          "sharpe": null,
+          "max_drawdown_pct": -7.4497
+        }
+      ],
+      "out_of_sample": {
+        "total_return_pct": -2.3165,
+        "sharpe": -0.0672,
+        "max_drawdown_pct": -36.7296,
+        "total_fees": 170.94,
+        "observations": 320
+      }
+    },
+    "equal_weight_monthly": {
+      "folds": [
+        {
+          "fold": 0,
+          "train": {
+            "start": "2020-01-02",
+            "end": "2020-10-07",
+            "sessions": 200
+          },
+          "test": {
+            "start": "2020-10-15",
+            "end": "2021-02-03",
+            "sessions": 80
+          },
+          "total_return_pct": -12.3593,
+          "sharpe": null,
+          "max_drawdown_pct": -16.411
+        },
+        {
+          "fold": 1,
+          "train": {
+            "start": "2020-01-02",
+            "end": "2021-01-27",
+            "sessions": 280
+          },
+          "test": {
+            "start": "2021-02-04",
+            "end": "2021-05-26",
+            "sessions": 80
+          },
+          "total_return_pct": -14.8331,
+          "sharpe": null,
+          "max_drawdown_pct": -21.9635
+        },
+        {
+          "fold": 2,
+          "train": {
+            "start": "2020-01-02",
+            "end": "2021-05-19",
+            "sessions": 360
+          },
+          "test": {
+            "start": "2021-05-27",
+            "end": "2021-09-15",
+            "sessions": 80
+          },
+          "total_return_pct": 8.0129,
+          "sharpe": null,
+          "max_drawdown_pct": -11.6228
+        },
+        {
+          "fold": 3,
+          "train": {
+            "start": "2020-01-02",
+            "end": "2021-09-08",
+            "sessions": 440
+          },
+          "test": {
+            "start": "2021-09-16",
+            "end": "2022-01-05",
+            "sessions": 80
+          },
+          "total_return_pct": 21.0428,
+          "sharpe": null,
+          "max_drawdown_pct": -7.4497
+        }
+      ],
+      "out_of_sample": {
+        "total_return_pct": -2.4132,
+        "sharpe": -0.07,
+        "max_drawdown_pct": -36.7875,
+        "total_fees": 185.48,
+        "observations": 320
+      }
+    },
+    "momentum_63_top2": {
+      "folds": [
+        {
+          "fold": 0,
+          "train": {
+            "start": "2020-01-02",
+            "end": "2020-10-07",
+            "sessions": 200
+          },
+          "test": {
+            "start": "2020-10-15",
+            "end": "2021-02-03",
+            "sessions": 80
+          },
+          "total_return_pct": -11.4835,
+          "sharpe": null,
+          "max_drawdown_pct": -15.7244
+        },
+        {
+          "fold": 1,
+          "train": {
+            "start": "2020-01-02",
+            "end": "2021-01-27",
+            "sessions": 280
+          },
+          "test": {
+            "start": "2021-02-04",
+            "end": "2021-05-26",
+            "sessions": 80
+          },
+          "total_return_pct": 0,
+          "sharpe": null,
+          "max_drawdown_pct": 0
+        },
+        {
+          "fold": 2,
+          "train": {
+            "start": "2020-01-02",
+            "end": "2021-05-19",
+            "sessions": 360
+          },
+          "test": {
+            "start": "2021-05-27",
+            "end": "2021-09-15",
+            "sessions": 80
+          },
+          "total_return_pct": 7.0557,
+          "sharpe": null,
+          "max_drawdown_pct": -0.8101
+        },
+        {
+          "fold": 3,
+          "train": {
+            "start": "2020-01-02",
+            "end": "2021-09-08",
+            "sessions": 440
+          },
+          "test": {
+            "start": "2021-09-16",
+            "end": "2022-01-05",
+            "sessions": 80
+          },
+          "total_return_pct": 23.9589,
+          "sharpe": null,
+          "max_drawdown_pct": -8.8642
+        }
+      ],
+      "out_of_sample": {
+        "total_return_pct": 17.4658,
+        "sharpe": 0.5581,
+        "max_drawdown_pct": -17.2024,
+        "total_fees": 370.3,
+        "observations": 320
+      }
+    },
+    "inverse_volatility_63": {
+      "folds": [
+        {
+          "fold": 0,
+          "train": {
+            "start": "2020-01-02",
+            "end": "2020-10-07",
+            "sessions": 200
+          },
+          "test": {
+            "start": "2020-10-15",
+            "end": "2021-02-03",
+            "sessions": 80
+          },
+          "total_return_pct": -12.1927,
+          "sharpe": null,
+          "max_drawdown_pct": -15.924
+        },
+        {
+          "fold": 1,
+          "train": {
+            "start": "2020-01-02",
+            "end": "2021-01-27",
+            "sessions": 280
+          },
+          "test": {
+            "start": "2021-02-04",
+            "end": "2021-05-26",
+            "sessions": 80
+          },
+          "total_return_pct": -13.5861,
+          "sharpe": null,
+          "max_drawdown_pct": -20.1282
+        },
+        {
+          "fold": 2,
+          "train": {
+            "start": "2020-01-02",
+            "end": "2021-05-19",
+            "sessions": 360
+          },
+          "test": {
+            "start": "2021-05-27",
+            "end": "2021-09-15",
+            "sessions": 80
+          },
+          "total_return_pct": 7.9927,
+          "sharpe": null,
+          "max_drawdown_pct": -10.6395
+        },
+        {
+          "fold": 3,
+          "train": {
+            "start": "2020-01-02",
+            "end": "2021-09-08",
+            "sessions": 440
+          },
+          "test": {
+            "start": "2021-09-16",
+            "end": "2022-01-05",
+            "sessions": 80
+          },
+          "total_return_pct": 20.3261,
+          "sharpe": null,
+          "max_drawdown_pct": -6.733
+        }
+      ],
+      "out_of_sample": {
+        "total_return_pct": -1.4019,
+        "sharpe": -0.0439,
+        "max_drawdown_pct": -34.8247,
+        "total_fees": 199.09,
+        "observations": 320
+      }
+    }
+  },
+  "cost_sensitivity": [
+    {
+      "name": "zero",
+      "costs": {
+        "feeBps": 0,
+        "slippageBps": 0,
+        "maxVolumeShare": null
+      },
+      "status": "completed",
+      "metrics": {
+        "total_return_pct": 14.4512,
+        "cagr_pct": 6.3647,
+        "sharpe": 0.2629,
+        "max_drawdown_pct": -36.6395,
+        "total_fees": 0,
+        "total_turnover_pct": 169.93
+      }
+    },
+    {
+      "name": "base",
+      "costs": {
+        "feeBps": 5,
+        "slippageBps": 5,
+        "maxVolumeShare": 0.1
+      },
+      "status": "completed",
+      "metrics": {
+        "total_return_pct": 14.2291,
+        "cagr_pct": 6.2703,
+        "sharpe": 0.259,
+        "max_drawdown_pct": -36.6376,
+        "total_fees": 83.1,
+        "total_turnover_pct": 170.52
+      }
+    },
+    {
+      "name": "eleve",
+      "costs": {
+        "feeBps": 25,
+        "slippageBps": 25,
+        "fixedFee": 1,
+        "maxVolumeShare": 0.02
+      },
+      "status": "completed",
+      "metrics": {
+        "total_return_pct": 13.2693,
+        "cagr_pct": 5.8611,
+        "sharpe": 0.242,
+        "max_drawdown_pct": -36.7343,
+        "total_fees": 562.78,
+        "total_turnover_pct": 170.98
+      }
+    }
+  ],
+  "causal_regimes": {
+    "calme": {
+      "observations": 44,
+      "total_return_pct": -3.067,
+      "mean_daily_return_pct": -0.0668,
+      "volatility_annualized_pct": 14.259,
+      "sharpe": -1.1811,
+      "max_drawdown_pct": -7.648,
+      "positive_days_pct": 45.45
+    },
+    "modere": {
+      "observations": 93,
+      "total_return_pct": 15.8391,
+      "mean_daily_return_pct": 0.1656,
+      "volatility_annualized_pct": 19.4039,
+      "sharpe": 2.1505,
+      "max_drawdown_pct": -8.2682,
+      "positive_days_pct": 52.69
+    },
+    "stress": {
+      "observations": 350,
+      "total_return_pct": 3.1612,
+      "mean_daily_return_pct": 0.0244,
+      "volatility_annualized_pct": 28.1019,
+      "sharpe": 0.2191,
+      "max_drawdown_pct": -32.4454,
+      "positive_days_pct": 50.29
+    }
+  },
+  "bootstrap_equal_weight": {
+    "observations": 571,
+    "block_length": 20,
+    "iterations": 500,
+    "confidence": 0.95,
+    "intervals": {
+      "total_return_pct": {
+        "median": 12.6314,
+        "ci_low": -32.4381,
+        "ci_high": 121.3322
+      },
+      "sharpe": {
+        "median": 0.3409,
+        "ci_low": -0.6935,
+        "ci_high": 1.434
+      },
+      "max_drawdown_pct": {
+        "median": -24.9094,
+        "ci_low": -46.1233,
+        "ci_high": -13.949
+      }
+    },
+    "probability_positive_total_return_pct": 68
+  },
+  "run_cards": {
+    "buy_and_hold_equal": {
+      "schema": "meridien-run-card/v1",
+      "run_id": "run_2bffd38172f3a9e3",
+      "created_at": "2026-12-03T00:00:00.000Z",
+      "mode": "research_backtest_only",
+      "real_orders_enabled": false,
+      "strategy": {
+        "name": "buy_and_hold_equal",
+        "parameters": {}
+      },
+      "data": {
+        "algorithm": "sha256",
+        "hash": "38d825f62e31593f1579d0194cde9f9513f872ee24c6281d24cdb84a40e2f641",
+        "tickers": [
+          "SYN1",
+          "SYN2",
+          "SYN3",
+          "SYN4",
+          "SYN5",
+          "SYN6"
+        ],
+        "rows": 3432,
+        "sessions": 572,
+        "first_date": "2020-01-02",
+        "last_date": "2022-03-11"
+      },
+      "config": {
+        "initialCash": 100000,
+        "feeBps": 5,
+        "fixedFee": 0,
+        "slippageBps": 5,
+        "priceImpact": 0,
+        "maxVolumeShare": 0.1,
+        "fractional": false,
+        "maxPositionWeight": 0.5,
+        "maxGrossExposure": 1,
+        "maxDrawdownPct": null,
+        "maxOrderNotional": null,
+        "riskFreeRatePct": 0,
+        "startDate": null,
+        "endDate": null,
+        "historyLookback": 260
+      },
+      "status": "completed",
+      "halt_reason": null,
+      "metrics": {
+        "observations": 572,
+        "start_date": "2020-01-02",
+        "end_date": "2022-03-11",
+        "calendar_days": 799,
+        "initial_cash": 100000,
+        "final_equity": 113948.46,
+        "total_return_pct": 13.9485,
+        "cagr_pct": 6.1508,
+        "volatility_annualized_pct": 24.3207,
+        "sharpe": 0.2529,
+        "sortino": 0.3801,
+        "calmar": 0.166,
+        "max_drawdown_pct": -37.0447,
+        "longest_drawdown_observations": 312,
+        "value_at_risk_95_daily_pct": -2.3473,
+        "expected_shortfall_95_daily_pct": -3.2384,
+        "omega_ratio": 1.0641,
+        "ulcer_index_pct": 16.4968,
+        "positive_days_pct": 50.26,
+        "average_exposure_pct": 99.55,
+        "average_cash_pct": 0.45,
+        "total_turnover_pct": 99.52,
+        "average_daily_turnover_pct": 0.174,
+        "total_fees": 49.85,
+        "total_slippage": 49.82,
+        "orders": 6,
+        "filled_orders": 6,
+        "partially_filled_orders": 0,
+        "rejected_or_expired_orders": 0,
+        "fills": 6,
+        "risk_free_rate_pct": 0,
+        "methodology": {
+          "returns": "close_to_close_on_marked_equity",
+          "annualization": 252,
+          "risk_free_rate_source": "user_supplied_unverified",
+          "limitations": [
+            "Les métriques décrivent cette simulation, pas une performance future.",
+            "Les prix doivent être ajustés des splits et dividendes en amont ; le moteur ne les reconstitue pas.",
+            "Le slippage est un modèle déterministe, pas une garantie d’exécution de marché."
+          ]
+        }
+      },
+      "warnings": [],
+      "notes": [],
+      "limitations": [
+        "Simulation historique, sans exécution réelle ni garantie de liquidité future.",
+        "Les prix doivent être ajustés des opérations sur titres en amont.",
+        "Les performances ne sont pas des prévisions ; toute réutilisation exige une validation hors échantillon."
+      ]
+    },
+    "equal_weight_monthly": {
+      "schema": "meridien-run-card/v1",
+      "run_id": "run_b3e9dfb2f50329f5",
+      "created_at": "2026-12-03T00:00:00.000Z",
+      "mode": "research_backtest_only",
+      "real_orders_enabled": false,
+      "strategy": {
+        "name": "equal_weight_monthly",
+        "parameters": {}
+      },
+      "data": {
+        "algorithm": "sha256",
+        "hash": "38d825f62e31593f1579d0194cde9f9513f872ee24c6281d24cdb84a40e2f641",
+        "tickers": [
+          "SYN1",
+          "SYN2",
+          "SYN3",
+          "SYN4",
+          "SYN5",
+          "SYN6"
+        ],
+        "rows": 3432,
+        "sessions": 572,
+        "first_date": "2020-01-02",
+        "last_date": "2022-03-11"
+      },
+      "config": {
+        "initialCash": 100000,
+        "feeBps": 5,
+        "fixedFee": 0,
+        "slippageBps": 5,
+        "priceImpact": 0,
+        "maxVolumeShare": 0.1,
+        "fractional": false,
+        "maxPositionWeight": 0.5,
+        "maxGrossExposure": 1,
+        "maxDrawdownPct": null,
+        "maxOrderNotional": null,
+        "riskFreeRatePct": 0,
+        "startDate": null,
+        "endDate": null,
+        "historyLookback": 260
+      },
+      "status": "completed",
+      "halt_reason": null,
+      "metrics": {
+        "observations": 572,
+        "start_date": "2020-01-02",
+        "end_date": "2022-03-11",
+        "calendar_days": 799,
+        "initial_cash": 100000,
+        "final_equity": 114229.13,
+        "total_return_pct": 14.2291,
+        "cagr_pct": 6.2703,
+        "volatility_annualized_pct": 24.206,
+        "sharpe": 0.259,
+        "sortino": 0.3899,
+        "calmar": 0.1711,
+        "max_drawdown_pct": -36.6376,
+        "longest_drawdown_observations": 312,
+        "value_at_risk_95_daily_pct": -2.3202,
+        "expected_shortfall_95_daily_pct": -3.2283,
+        "omega_ratio": 1.0651,
+        "ulcer_index_pct": 16.2253,
+        "positive_days_pct": 50.26,
+        "average_exposure_pct": 99.45,
+        "average_cash_pct": 0.55,
+        "total_turnover_pct": 170.52,
+        "average_daily_turnover_pct": 0.2981,
+        "total_fees": 83.1,
+        "total_slippage": 83.08,
+        "orders": 147,
+        "filled_orders": 147,
+        "partially_filled_orders": 0,
+        "rejected_or_expired_orders": 0,
+        "fills": 147,
+        "risk_free_rate_pct": 0,
+        "methodology": {
+          "returns": "close_to_close_on_marked_equity",
+          "annualization": 252,
+          "risk_free_rate_source": "user_supplied_unverified",
+          "limitations": [
+            "Les métriques décrivent cette simulation, pas une performance future.",
+            "Les prix doivent être ajustés des splits et dividendes en amont ; le moteur ne les reconstitue pas.",
+            "Le slippage est un modèle déterministe, pas une garantie d’exécution de marché."
+          ]
+        }
+      },
+      "warnings": [],
+      "notes": [],
+      "limitations": [
+        "Simulation historique, sans exécution réelle ni garantie de liquidité future.",
+        "Les prix doivent être ajustés des opérations sur titres en amont.",
+        "Les performances ne sont pas des prévisions ; toute réutilisation exige une validation hors échantillon."
+      ]
+    },
+    "momentum_63_top2": {
+      "schema": "meridien-run-card/v1",
+      "run_id": "run_d6ef74e9f6d6b8b9",
+      "created_at": "2026-12-03T00:00:00.000Z",
+      "mode": "research_backtest_only",
+      "real_orders_enabled": false,
+      "strategy": {
+        "name": "momentum_63_top2",
+        "parameters": {}
+      },
+      "data": {
+        "algorithm": "sha256",
+        "hash": "38d825f62e31593f1579d0194cde9f9513f872ee24c6281d24cdb84a40e2f641",
+        "tickers": [
+          "SYN1",
+          "SYN2",
+          "SYN3",
+          "SYN4",
+          "SYN5",
+          "SYN6"
+        ],
+        "rows": 3432,
+        "sessions": 572,
+        "first_date": "2020-01-02",
+        "last_date": "2022-03-11"
+      },
+      "config": {
+        "initialCash": 100000,
+        "feeBps": 5,
+        "fixedFee": 0,
+        "slippageBps": 5,
+        "priceImpact": 0,
+        "maxVolumeShare": 0.1,
+        "fractional": false,
+        "maxPositionWeight": 0.5,
+        "maxGrossExposure": 1,
+        "maxDrawdownPct": null,
+        "maxOrderNotional": null,
+        "riskFreeRatePct": 0,
+        "startDate": null,
+        "endDate": null,
+        "historyLookback": 260
+      },
+      "status": "completed",
+      "halt_reason": null,
+      "metrics": {
+        "observations": 572,
+        "start_date": "2020-01-02",
+        "end_date": "2022-03-11",
+        "calendar_days": 799,
+        "initial_cash": 100000,
+        "final_equity": 142599.69,
+        "total_return_pct": 42.5997,
+        "cagr_pct": 17.6123,
+        "volatility_annualized_pct": 22.1276,
+        "sharpe": 0.7959,
+        "sortino": 1.2047,
+        "calmar": 1.1197,
+        "max_drawdown_pct": -15.7292,
+        "longest_drawdown_observations": 262,
+        "value_at_risk_95_daily_pct": -2.2147,
+        "expected_shortfall_95_daily_pct": -3.407,
+        "omega_ratio": 1.2121,
+        "ulcer_index_pct": 9.6239,
+        "positive_days_pct": 31.35,
+        "average_exposure_pct": 54.75,
+        "average_cash_pct": 45.25,
+        "total_turnover_pct": 1110.68,
+        "average_daily_turnover_pct": 1.9417,
+        "total_fees": 616.82,
+        "total_slippage": 616.8,
+        "orders": 40,
+        "filled_orders": 36,
+        "partially_filled_orders": 4,
+        "rejected_or_expired_orders": 0,
+        "fills": 40,
+        "risk_free_rate_pct": 0,
+        "methodology": {
+          "returns": "close_to_close_on_marked_equity",
+          "annualization": 252,
+          "risk_free_rate_source": "user_supplied_unverified",
+          "limitations": [
+            "Les métriques décrivent cette simulation, pas une performance future.",
+            "Les prix doivent être ajustés des splits et dividendes en amont ; le moteur ne les reconstitue pas.",
+            "Le slippage est un modèle déterministe, pas une garantie d’exécution de marché."
+          ]
+        }
+      },
+      "warnings": [],
+      "notes": [],
+      "limitations": [
+        "Simulation historique, sans exécution réelle ni garantie de liquidité future.",
+        "Les prix doivent être ajustés des opérations sur titres en amont.",
+        "Les performances ne sont pas des prévisions ; toute réutilisation exige une validation hors échantillon."
+      ]
+    },
+    "inverse_volatility_63": {
+      "schema": "meridien-run-card/v1",
+      "run_id": "run_04c852389ac2f318",
+      "created_at": "2026-12-03T00:00:00.000Z",
+      "mode": "research_backtest_only",
+      "real_orders_enabled": false,
+      "strategy": {
+        "name": "inverse_volatility_63",
+        "parameters": {}
+      },
+      "data": {
+        "algorithm": "sha256",
+        "hash": "38d825f62e31593f1579d0194cde9f9513f872ee24c6281d24cdb84a40e2f641",
+        "tickers": [
+          "SYN1",
+          "SYN2",
+          "SYN3",
+          "SYN4",
+          "SYN5",
+          "SYN6"
+        ],
+        "rows": 3432,
+        "sessions": 572,
+        "first_date": "2020-01-02",
+        "last_date": "2022-03-11"
+      },
+      "config": {
+        "initialCash": 100000,
+        "feeBps": 5,
+        "fixedFee": 0,
+        "slippageBps": 5,
+        "priceImpact": 0,
+        "maxVolumeShare": 0.1,
+        "fractional": false,
+        "maxPositionWeight": 0.5,
+        "maxGrossExposure": 1,
+        "maxDrawdownPct": null,
+        "maxOrderNotional": null,
+        "riskFreeRatePct": 0,
+        "startDate": null,
+        "endDate": null,
+        "historyLookback": 260
+      },
+      "status": "completed",
+      "halt_reason": null,
+      "metrics": {
+        "observations": 572,
+        "start_date": "2020-01-02",
+        "end_date": "2022-03-11",
+        "calendar_days": 799,
+        "initial_cash": 100000,
+        "final_equity": 109858.52,
+        "total_return_pct": 9.8585,
+        "cagr_pct": 4.3918,
+        "volatility_annualized_pct": 22.0408,
+        "sharpe": 0.1993,
+        "sortino": 0.2996,
+        "calmar": 0.1266,
+        "max_drawdown_pct": -34.6926,
+        "longest_drawdown_observations": 312,
+        "value_at_risk_95_daily_pct": -2.1782,
+        "expected_shortfall_95_daily_pct": -2.9792,
+        "omega_ratio": 1.0556,
+        "ulcer_index_pct": 15.3046,
+        "positive_days_pct": 43.96,
+        "average_exposure_pct": 88.3,
+        "average_cash_pct": 11.7,
+        "total_turnover_pct": 219.07,
+        "average_daily_turnover_pct": 0.383,
+        "total_fees": 103.98,
+        "total_slippage": 103.96,
+        "orders": 134,
+        "filled_orders": 134,
+        "partially_filled_orders": 0,
+        "rejected_or_expired_orders": 0,
+        "fills": 134,
+        "risk_free_rate_pct": 0,
+        "methodology": {
+          "returns": "close_to_close_on_marked_equity",
+          "annualization": 252,
+          "risk_free_rate_source": "user_supplied_unverified",
+          "limitations": [
+            "Les métriques décrivent cette simulation, pas une performance future.",
+            "Les prix doivent être ajustés des splits et dividendes en amont ; le moteur ne les reconstitue pas.",
+            "Le slippage est un modèle déterministe, pas une garantie d’exécution de marché."
+          ]
+        }
+      },
+      "warnings": [],
+      "notes": [],
+      "limitations": [
+        "Simulation historique, sans exécution réelle ni garantie de liquidité future.",
+        "Les prix doivent être ajustés des opérations sur titres en amont.",
+        "Les performances ne sont pas des prévisions ; toute réutilisation exige une validation hors échantillon."
+      ]
+    }
+  }
+}

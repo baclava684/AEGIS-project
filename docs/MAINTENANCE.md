@@ -26,6 +26,11 @@
 | Diagnostics descriptifs | `src/engine/diagnostics.js` | **Jamais** importer pipeline/forecasting ; toujours exposer `applicable` |
 | Métriques de mesure | `scripts/benchmark-algorithm.js` | Seed figé ; ajouter une métrique = contrôle neutre requis (§4) |
 | Coûts / exécution | `src/engine/backtest.js`, `strategies.js`, `portfolio.js` | Fees/slippage toujours modélisés ; aucun ordre réel |
+| Simulateur événementiel | `src/engine/simulation/*` | Décision à `t`, exécution à `t+1` ; aucun ordre réel ; tests 35 |
+| Validation de stratégies | `src/engine/simulation/validation.js` | Splits chronologiques, embargo, OOS, coûts, ablation ; tests 36 |
+| Registre de prévisions | `src/engine/forecastTracker.js` | Append-only, hypothèses/incertitude/limites obligatoires, résolution non anticipée ; tests 37 |
+| Preuves externes | `src/engine/evidence.js` | Contenu non fiable, jamais d'instruction exécutée ; secrets masqués au mieux |
+| Harnais de prévision | `src/engine/validation/harness.js` | Alignement par date effective ; contexte borné sans `rows`/`start` ; tests 32 et 36 |
 | Scorecard | `src/engine/learning.js` | Modifier une métrique consommée par tests/05, 16, 20 exige une validation séparée |
 | Schéma SQL | `migrations/NNN_*.up.sql` + `.down.sql` | Jamais de migration sans `.down` ; relire `DEPENDENCIES.md` |
 | Contrats API | `openapi.yaml` | Les ajouts de champs réponse sont additives ; les changements de code d'erreur ne le sont pas |
