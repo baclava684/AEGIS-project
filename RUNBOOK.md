@@ -75,3 +75,20 @@ Le repli Yahoo des dividendes interroge chaque valeur surveillée sur cinq ans ;
 Le serveur accepte les lectures pendant le bootstrap ; les écritures reçoivent 503 jusqu’à la fin de la récupération. `/health` expose `bootstrap` ; un échec empêche le scheduler de démarrer et exige une intervention. À SIGTERM/SIGINT, les connexions, le bootstrap et les jobs en cours sont drainés avant fermeture SQLite, avec un délai maximal de 30 secondes ; si ce délai est dépassé le processus se termine en erreur et la reprise peut être nécessaire.
 
 Les snapshots SQLite et vault ne sont pas purgés automatiquement. Définir une rétention externe adaptée (par exemple conserver des copies quotidiennes, hebdomadaires et hors site), surveiller l’espace disque et les échecs de sauvegarde, tester les restaurations avant toute purge, et ne jamais supprimer l’unique copie vérifiée.
+
+## 7. Laboratoire de recherche quantitative
+
+Le registre est consultable avec une clé d'administration (scope `admin:jobs`). La commande est synchrone et bornée ; le résultat reste expérimental, même si la réponse contient `candidate_for_human_review` :
+
+```bash
+curl -X POST http://127.0.0.1:3000/api/v1/admin/research/run \
+  -H "Authorization: Bearer $DEFAULT_ADMIN_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"ticker":"AIR.PA","horizon":5,"candidate_limit":128,"costs_bps":10,"seed":20261203}'
+```
+
+Lister les expériences, y compris les échecs, via `GET /api/v1/admin/research/experiments`; consulter un détail paginé via `GET /api/v1/admin/research/experiments/{id}` et les définitions via `/api/v1/admin/research/features`. Le service requiert des clôtures attestées par défaut. `allow_unverified=true` est réservé au mode exploratoire hors production et les sources seed/demo restent exclues. Un test final historique réutilisé à travers plusieurs expériences n'est plus indépendant ; conserver l'intégralité des tentatives et réserver de nouvelles périodes pour les confirmations.
+
+Pour automatiser le cycle hebdomadaire, activer volontairement `ENABLE_RESEARCH_AUTORUN=true` avec `ENABLE_SCHEDULER=true`. Un job supplémentaire `research_discovery` est alors ajouté, le dimanche à 22 h (fuseau `TIMEZONE`) ; il traite un seul ticker surveillé par passage et exige au moins 301 clôtures déclarées attestées. Sinon il est omis, et il ne fait aucun backfill de données. Les décisions de recherche ne mettent jamais à jour les prévisions, poids, stratégies ou modèles de production.
+
+Voir [`docs/QUANTITATIVE-RESEARCH.md`](./docs/QUANTITATIVE-RESEARCH.md) pour les formules, seuils, limites statistiques et décisions Ray/Dask/Polars/DuckDB/PyTorch/JAX. Le socle actuel n'a ni calcul distribué, ni GPU, ni modèles Transformer/TCN/RNN entraînés ; le nombre de configurations générables ne préjuge d'aucune performance.
