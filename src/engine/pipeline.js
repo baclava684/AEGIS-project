@@ -1,4 +1,5 @@
 import { newCorrelationId } from '../logger.js';
+import { resolveForecastHorizon } from './horizons.js';
 import { validateForecast, validateRecommendation, applyDiscordGuardrail } from './validator.js';
 import { httpError } from '../errors.js';
 import { forecastNoteName, recommendationNoteName } from '../vault/noteNames.js';
@@ -129,6 +130,11 @@ export class AnalysisPipeline {
    * si le vault est absent/inaccessible, le pipeline refuse de lancer une analyse aveugle.
    */
   async runForCompany(ticker, { horizon = '3M', now = new Date(), correlationId = null, forceDegradedLayers = [] } = {}) {
+    // Valider avant toute ingestion ou écriture : une valeur non scalaire/inconnue
+    // ne doit jamais laisser une prévision partiellement persistée.
+    const resolvedHorizon = resolveForecastHorizon(horizon);
+    horizon = resolvedHorizon.horizon;
+    const horizonDays = resolvedHorizon.days;
     const cid = correlationId || newCorrelationId('pipe');
     const nowIso = now.toISOString();
     const nowMs = now.getTime();
@@ -472,8 +478,6 @@ export class AnalysisPipeline {
     // =========================================================================
     // ÉTAGE 4 — FORECAST (P10 / P50 / P90, scénarios, invalidations, épistémique)
     // =========================================================================
-    const horizonDays = horizon === '1M' ? 30 : horizon === '6M' ? 180 : horizon === '1A' ? 365 : 90;
-
     // Calibration strictement rétrospective : seules les prévisions résolues
     // avant `now`, attestées et antérieures à la séance sont retenues.
     const resolvedRows = this.db.prepare("SELECT * FROM forecasts WHERE status = 'resolved' ORDER BY resolved_at ASC").all();

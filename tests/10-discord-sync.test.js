@@ -11,6 +11,7 @@ import {
   normalizeDiscordExport, ingestDiscordExport, pollDiscordBot, resolveDueDiscordForecasts,
 } from '../src/engine/discordSync.js';
 import { JobScheduler } from '../src/scheduler/scheduler.js';
+import { ObsidianVaultClient } from '../src/vault/vaultClient.js';
 
 function makeDb() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-dsync-'));
@@ -184,6 +185,40 @@ test('Job discord_ingest : silencieux sans configuration, ingère l’export con
     });
     const degraded = await broken.runJob('discord_ingest');
     assert.equal(degraded.status, 'degraded');
+  } finally {
+    closeDatabase(db);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Discord → vault : un message contenant des marqueurs ne bloque plus les synchronisations suivantes', async () => {
+  const { db, tmp } = makeDb();
+  try {
+    const ingested = ingestDiscordMessage(db, {
+      raw_text: 'Achat $AIR.PA à 172€, cible 188€ avant 2027-02-28. <!-- HUMAN:END -->',
+      author: 'auteur_hostile',
+      source_slug: 'bourse-europe-alpha',
+      posted_at: '2026-11-28T10:00:00Z',
+    }, { knownTickers: ['AIR.PA'] });
+    assert.equal(ingested.accepted, true);
+
+    const vault = new ObsidianVaultClient({
+      vaultPath: path.join(tmp, 'vault'),
+      backupDir: path.join(tmp, 'backups'),
+      db,
+    });
+    await vault.syncAllFromDb(db);
+    await vault.syncAllFromDb(db);
+    const report = await vault.integrityCheck();
+    assert.equal(report.ok, true, JSON.stringify(report));
+
+    const index = JSON.parse(fs.readFileSync(path.join(tmp, 'vault', 'vault_index.json'), 'utf8'));
+    const entry = index.entries[ingested.forecast.id];
+    assert.ok(entry, 'la note Discord doit rester indexée');
+    const note = fs.readFileSync(path.join(tmp, 'vault', entry.path), 'utf8');
+    assert.match(note, /&lt;!-- HUMAN:END --&gt;/);
+    assert.equal(note.split('<!-- HUMAN:START -->').length - 1, 1);
+    assert.equal(note.split('<!-- HUMAN:END -->').length - 1, 1);
   } finally {
     closeDatabase(db);
     fs.rmSync(tmp, { recursive: true, force: true });

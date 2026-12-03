@@ -370,6 +370,13 @@ test('MCP stdio : sans MERIDIEN_API_KEY → code 2 ; avec clé → initialize + 
   const noKey = spawn(process.execPath, [script], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   const noKeyCode = await new Promise((resolve) => noKey.on('exit', resolve));
   assert.equal(noKeyCode, 2, 'Le serveur MCP doit refuser de démarrer sans clé');
+  assert.equal(fs.existsSync(path.join(tmp, 'mcp.db')), false, 'aucune base ne doit être créée sans clé');
+  assert.equal(fs.existsSync(path.join(tmp, 'vault')), false, 'aucun vault ne doit être écrit sans clé');
+
+  const badKey = spawn(process.execPath, [script], { env: { ...env, MERIDIEN_API_KEY: 'mrd_cle_invalide' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const badKeyCode = await new Promise((resolve) => badKey.on('exit', resolve));
+  assert.equal(badKeyCode, 2, 'une clé inconnue doit être refusée avant bootstrap');
+  assert.equal(fs.existsSync(path.join(tmp, 'mcp.db')), false, 'une clé invalide ne doit pas créer la base');
 
   const withKey = spawn(process.execPath, [script], { env: { ...env, MERIDIEN_API_KEY: 'mrd_dev_admin_key_replace_in_prod' }, stdio: ['pipe', 'pipe', 'pipe'] });
   const lines = [];

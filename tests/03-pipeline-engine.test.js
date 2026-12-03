@@ -94,3 +94,35 @@ test('Pipeline 5 étages : lecture vault obligatoire AVANT prévision, invalidat
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('Pipeline : horizon invalide rejeté avant toute écriture DB ou vault', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-horizon-'));
+  const ctx = await createAppContext({
+    startScheduler: false,
+    silentLogs: true,
+    skipBootstrapSync: true,
+    configOverrides: {
+      dbPath: path.join(tmp, 'horizon.db'),
+      vaultPath: path.join(tmp, 'vault'),
+      vaultBackupDir: path.join(tmp, 'backups'),
+    },
+  });
+  try {
+    const counts = () => ({
+      forecasts: ctx.db.prepare('SELECT COUNT(*) AS c FROM forecasts').get().c,
+      recommendations: ctx.db.prepare('SELECT COUNT(*) AS c FROM recommendations').get().c,
+      queue: ctx.db.prepare('SELECT COUNT(*) AS c FROM vault_queue').get().c,
+    });
+    const before = counts();
+    for (const horizon of [5, '2M', '3M; DROP TABLE forecasts']) {
+      await assert.rejects(
+        ctx.pipeline.runForCompany('AIR.PA', { horizon }),
+        (err) => err.code === 'INVALID_HORIZON' && err.statusCode === 400,
+      );
+    }
+    assert.deepEqual(counts(), before, 'aucune ligne ne doit être écrite pour un horizon invalide');
+  } finally {
+    ctx.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
