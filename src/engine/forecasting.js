@@ -96,7 +96,11 @@ export function buildMarketFeatures(quotes, {
   const ewmaVarianceValue = ewmaVariance(returns, { lambda: 0.965 });
   const ewmaVol = ewmaVarianceValue === null ? null : Math.sqrt(ewmaVarianceValue) * Math.sqrt(TRADING_DAYS_PER_YEAR);
   const longRunVol = longRun === null ? null : longRun * Math.sqrt(TRADING_DAYS_PER_YEAR);
-  const robustSigma = median(winsorized.map((value) => Math.abs(value - (median(winsorized) ?? 0)))) * 1.482602218505602;
+  // Médiane calculée une seule fois : l'appel précédent la recalculait pour
+  // chaque élément (259 tris de 259 valeurs par appel, ~11 ms). Le résultat
+  // est identique bit à bit, le coût devient linéaire.
+  const winsorizedMedian = median(winsorized) ?? 0;
+  const robustSigma = median(winsorized.map((value) => Math.abs(value - winsorizedMedian))) * 1.482602218505602;
   const robustVol = robustSigma === null || !winsorized.length ? null : robustSigma * Math.sqrt(TRADING_DAYS_PER_YEAR);
   let annualizedVolatility = null;
   if (measured) {
@@ -269,8 +273,11 @@ export function projectForecastDistribution(features, {
   const lastReturn = features?.returns?.at(-1) ?? 0;
   const rho = clamp(features?.autocorrelation_1 ?? 0, -0.5, 0.5);
   const meanReversion = clamp(-rho * lastReturn * 0.25, -0.03, 0.03);
-  const regimeMultiplier = regime === 'crise' ? 0.65 : regime === 'expansion' ? 1.08 : 1;
-  const rawDrift = (signalAlpha + trendAlpha + meanReversion) * regimeMultiplier;
+  // Le régime reste descriptif (ADR-010) : il n'entre dans aucune formule de
+  // dérive. Un multiplicateur testait autrefois 'crise'/'expansion', valeurs
+  // que `detectMarketRegime` ne produit jamais — code mort supprimé le
+  // 2026-12-03 plutôt que réactivé sans validation expérimentale.
+  const rawDrift = signalAlpha + trendAlpha + meanReversion;
   const informationShrinkage = (0.30 + 0.70 * quality) * (0.45 + 0.55 * coverage);
   const locationBias = clamp(calibration?.intervals?.location_bias ?? 0, -0.05, 0.05);
   const volatilityDrag = 0.5 * horizonVolatility * horizonVolatility * (0.5 + 0.5 * quality);

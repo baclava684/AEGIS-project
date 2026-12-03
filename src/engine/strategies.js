@@ -73,12 +73,35 @@ function selectionScore({ factors, factorWeights, quality, riskLevel, targetVola
 }
 
 /**
+ * Corrélation de deux séries de clôtures **sur leurs dates communes**.
+ *
+ * `correlationBetween` apparie les rendements par indice : deux séries de
+ * longueurs différentes (séances manquantes, introduction récente) seraient
+ * comparées à des dates différentes. Avant le 2026-12-03, la pénalité de
+ * corrélation de la sélection utilisait cet appariement par indice et pouvait
+ * donc mesurer une corrélation qui n'existe pas.
+ *
+ * @param {Map<string, number>} closesA  date → clôture
+ * @param {Map<string, number>} closesB  date → clôture
+ * @returns {number|null} Corrélation, ou `null` si moins de 4 dates communes.
+ */
+function alignedCorrelation(closesA, closesB) {
+  if (!closesA || !closesB) return null;
+  const dates = [...closesA.keys()].filter((date) => closesB.has(date)).sort();
+  if (dates.length < 4) return null;
+  return correlationBetween(
+    simpleReturns(dates.map((date) => closesA.get(date))),
+    simpleReturns(dates.map((date) => closesB.get(date))),
+  );
+}
+
+/**
  * Sélection gloutonne diversifiée : pénalité sectorielle et pénalité de
  * corrélation moyenne avec les titres déjà retenus. Une corrélation n'est
- * calculée que sur la queue commune des rendements attestés ; sans historique
+ * calculée que sur les dates communes des clôtures attestées ; sans historique
  * suffisant, aucune pénalité n'est inventée.
  */
-function diversifiedSelection(scored, limit = 4, { returnsByTicker = new Map(), correlationPenalty = 6 } = {}) {
+function diversifiedSelection(scored, limit = 4, { closesByTicker = new Map(), correlationPenalty = 6 } = {}) {
   const remaining = scored.slice();
   const selected = [];
   const selectionDiagnostics = [];
@@ -90,7 +113,7 @@ function diversifiedSelection(scored, limit = 4, { returnsByTicker = new Map(), 
       const candidate = remaining[index];
       const sameSector = selected.filter((item) => item.co.sector === candidate.co.sector).length;
       const correlations = selected
-        .map((item) => correlationBetween(returnsByTicker.get(candidate.co.ticker), returnsByTicker.get(item.co.ticker)))
+        .map((item) => alignedCorrelation(closesByTicker.get(candidate.co.ticker), closesByTicker.get(item.co.ticker)))
         .filter((value) => Number.isFinite(value));
       const averageCorrelation = correlations.length ? mean(correlations) : null;
       const correlationDrag = averageCorrelation === null ? 0 : Math.max(0, averageCorrelation) * correlationPenalty;
@@ -256,11 +279,11 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
     };
   }).sort((a, b) => b.score - a.score || a.co.ticker.localeCompare(b.co.ticker));
 
-  // Rendements attestés de tout le pool classé : la sélection peut ainsi tenir
-  // compte de la corrélation réelle, pas seulement du secteur déclaré.
-  const candidateReturns = new Map(scored.map((item) => [item.co.ticker,
-    simpleReturns(item.verifiedRows.map((row) => row.close))]));
-  const selection = diversifiedSelection(scored, 4, { returnsByTicker: candidateReturns });
+  // Clôtures attestées de tout le pool classé, par date : la sélection peut
+  // ainsi tenir compte de la corrélation réelle, pas seulement du secteur déclaré.
+  const candidateCloses = new Map(scored.map((item) => [item.co.ticker,
+    new Map(item.verifiedRows.map((row) => [row.date, row.close]))]));
+  const selection = diversifiedSelection(scored, 4, { closesByTicker: candidateCloses });
   const selected = selection.selected;
   const selectedTickers = selected.map((item) => item.co.ticker);
   const selectedScores = Object.fromEntries(selected.map((item) => [item.co.ticker, item.model_score]));
@@ -273,7 +296,11 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
   const aligned = returnsFromCommonCloses(closesByTicker, selectedTickers);
   const returnsByTicker = aligned.returns;
   const basePositionCap = risk_level === 'faible' ? 0.25 : risk_level === 'moderee' ? 0.35 : 0.45;
-  const drawdownAdjustment = clamp(15 / maxDrawdownTarget, 0.60, 1.30);
+  // Une cible de drawdown plus serrée que 15 % doit **réduire** la
+  // concentration, une cible plus large l'augmenter. Le rapport était inversé
+  // avant le 2026-12-03 : demander 5 % de drawdown maximum relevait le plafond
+  // de position de 30 %, et en demander 35 % le réduisait de 40 %.
+  const drawdownAdjustment = clamp(maxDrawdownTarget / 15, 0.60, 1.30);
   const positionCap = clamp(basePositionCap * drawdownAdjustment, 0.20, 0.50);
   const sectorCap = risk_level === 'faible' ? 0.45 : risk_level === 'moderee' ? 0.55 : 0.65;
   const portfolio = constrainedScoreTiltedHrp({
@@ -333,7 +360,7 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
       const values = [];
       for (let i = 0; i < selectedTickers.length; i += 1) {
         for (let j = i + 1; j < selectedTickers.length; j += 1) {
-          const correlation = correlationBetween(candidateReturns.get(selectedTickers[i]), candidateReturns.get(selectedTickers[j]));
+          const correlation = alignedCorrelation(candidateCloses.get(selectedTickers[i]), candidateCloses.get(selectedTickers[j]));
           if (Number.isFinite(correlation)) values.push(correlation);
         }
       }
@@ -348,10 +375,23 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
     data_quality: Number(item.modelDataQuality.toFixed(4)),
     factors: item.factor_scores,
   }));
+  const positionCapRaised = portfolio.diagnostics.position_cap > positionCap + 1e-9;
+  const sectorCapRaised = portfolio.diagnostics.sector_cap > sectorCap + 1e-9;
+  if (positionCapRaised) {
+    run.methodology.limitations.push(`Plafond de position demandé ${(positionCap * 100).toFixed(2)} % infaisable avec ${selectedTickers.length} positions : relevé à ${(portfolio.diagnostics.position_cap * 100).toFixed(2)} % (1 / nombre de positions).`);
+  }
+  if (sectorCapRaised) {
+    run.methodology.limitations.push(`Plafond sectoriel demandé ${(sectorCap * 100).toFixed(2)} % infaisable avec ${new Set(Object.values(sectorByTicker)).size} secteurs distincts : relevé à ${(portfolio.diagnostics.sector_cap * 100).toFixed(2)} %.`);
+  }
   run.methodology.risk_constraints = {
-    requested: { risk_level, max_drawdown_pct: maxDrawdownTarget, target_volatility_pct: targetVolatility },
+    requested: { risk_level, max_drawdown_pct: maxDrawdownTarget, target_volatility_pct: targetVolatility, position_cap_pct: Number((positionCap * 100).toFixed(2)), sector_cap_pct: Number((sectorCap * 100).toFixed(2)) },
     aligned_common_dates: aligned.dates.length,
-    applied: { position_cap_pct: Number((positionCap * 100).toFixed(2)), sector_cap_pct: Number((sectorCap * 100).toFixed(2)), rebalancing: 'quarterly', transaction_cost_bps: 10 },
+    applied: {
+      position_cap_pct: Number((portfolio.diagnostics.position_cap * 100).toFixed(2)),
+      sector_cap_pct: Number((portfolio.diagnostics.sector_cap * 100).toFixed(2)),
+      rebalancing: 'quarterly',
+      transaction_cost_bps: 10,
+    },
     estimated_portfolio_volatility_pct: estimatedPortfolioVolatility,
     target_volatility_respected: estimatedPortfolioVolatility === null ? null : estimatedPortfolioVolatility <= targetVolatility,
     sector_exposures: sectorExposures,

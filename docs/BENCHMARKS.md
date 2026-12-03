@@ -1,6 +1,10 @@
 # Benchmarks avant / après
 
 - **Date** : 2026-12-02 (Phases 2 et 8 du plan en dix phases)
+- **Mise à jour** : 2026-12-03 — §7 ajouté (robustesse multi-DGP, données
+  réelles, calibration, estimateurs de volatilité, validation VaR) et §3.1/§3.3
+  corrigés. **Les §1 à §6 décrivent un banc à graine unique ; lire §7 avant
+  d'en tirer une conclusion.**
 - **Commande** : `npm run benchmark:algorithm` (ou `--json`)
 - **Reproductibilité** : seed 20261202, données 100 % synthétiques, aucune
   donnée de marché réelle.
@@ -75,6 +79,13 @@ reste trop étroite pour la suite — et couvre mieux dès que la volatilité
 monte. C'est exactement le genre de faiblesse que l'injection de régimes rend
 visible et que l'ancien DGP masquait.
 
+> **Correction (2026-12-03, voir §7.1).** Ce tableau porte sur **une seule
+> graine**. Sur 12 graines indépendantes, la couverture calme moyenne est
+> **77,5 %** (47,2 % à 98,3 %), compatible avec la cible : la « sous-couverture
+> en régime calme » n'est **pas** une propriété du modèle mais un aléa de cette
+> réalisation. Le vrai défaut est le **changement de régime non annoncé**
+> (σ sous-estimée de 40 % quand l'horizon chevauche une transition).
+
 **Calibration walk-forward** (inchangée, défauts `CAL_*` conservés) :
 couverture 69,74 % mais interval score **78,32** (pire que 65,79 sans
 calibration) et RMSE 21,20 (pire que 19,45). 11 configurations de
@@ -137,6 +148,13 @@ résamples avec remise, 41 fenêtres) :
 | HRP même sélection | 0,424 | [−0,181 ; 0,945] |
 | Inverse-volatilité | 0,330 | [−0,200 ; 0,841] |
 | Contribution égale (ERC) | 0,334 | [−0,215 ; 0,877] |
+
+> **Correction (2026-12-03, voir §7.1).** Les quatre p-values de prévision
+> ci-dessus sont **invalides** : 846 paires ne sont pas 846 observations
+> indépendantes (horizon 90 séances, pas de 5 → 17 recouvrements par
+> observation ; 6 titres partagent un facteur marché). Avec des blocs de dates
+> contiguës, la p-value médiane sur 12 graines passe de 0,005 à **0,37**.
+> L'écart d'interval score reste réel mais n'est **pas** établi significatif.
 
 **Lecture honnête** : les IC des cinq stratégies **se recouvrent
 largement** — sur 41 fenêtres, l'écart de Sharpe entre l'ancienne règle et
@@ -205,8 +223,8 @@ métriques de couverture avant tout.
 
 | Étape | Avant | Après |
 |---|---|---|
-| `npm test` | 82/82, 41,1 s | **92/92**, ~44 s |
-| Benchmark | 12,2 s | ~15 s (6 stratégies, turnover, walk-forward) |
+| `npm test` | 82/82, 41,1 s | 92/92 (2026-12-02) → **225/225** (2026-12-03) |
+| Benchmark | 12,2 s | ~15 s (2026-12-02) → **3,3 s** après le correctif O(n² log n) de `buildMarketFeatures` (sortie bit-identique) |
 | `npm run verify:all` | vert | **vert** (lint, contrats, tests, build, smoke) |
 | Benchmark neutre (DGP figé) | — | **identique au baseline** (contrôle) : 8 clés additives, 0 retrait, 0 modification |
 
@@ -216,4 +234,166 @@ métriques de couverture avant tout.
 - Aucun gain de calibration (prouvé négatif, documenté).
 - Aucune amélioration de la scorecard production (non étendue — voir
   `LIMITATIONS-ROADMAP.md`).
-- La couverture < 80 % en régime calme reste ouverte (feuille de route).
+- ~~La couverture < 80 % en régime calme reste ouverte~~ — **rectifié** :
+  artefact de graine unique (§3.1, §7.1).
+
+---
+
+## 7. Validation indépendante (2026-12-03)
+
+Les §1 à §6 reposent sur **un marché synthétique, une graine, 846 prévisions
+dépendantes**. Cette section les confronte à des preuves indépendantes.
+Rapports complets : `docs/benchmarks/*.json`. Détail des défauts : `AUDIT-2026-12-03.md`.
+
+### 7.1 Robustesse multi-DGP — `scripts/benchmark-robustness.js`
+
+12 graines (20261202 + i·7919), horizon 90, pas 5, 2 000 tirages, blocs de
+18 dates contiguës. Couverture en % (moyenne ± écart-type [min ; max]) :
+
+| Famille de DGP | Couverture v2 | Couverture ancien | IS v2 | IS ancien | v2 gagne | p(bloc) < 0,05 | p(bloc) médiane |
+|---|---|---|---|---|---|---|---|
+| Régimes | 72,1 ± 11,3 [52,6 ; 87,7] | 63,6 ± 11,6 [46,1 ; 81,1] | 74,40 ± 29,87 | 79,55 ± 33,06 | 10/12 | 1/12 | 0,37 |
+| GARCH(1,1) | 80,8 ± 4,9 | 80,9 ± 5,9 | 42,97 ± 17,36 | 42,84 ± 18,67 | 3/12 | 2/12 | 0,53 |
+| Sauts (Merton) | 74,9 ± 7,2 | 75,7 ± 10,4 | 60,58 ± 7,71 | 60,70 ± 8,78 | 5/12 | 2/12 | 0,56 |
+
+**Conclusion** : l'avantage de v2 sur l'ancienne règle est **propre au DGP à
+régimes** et n'est significatif dans aucune famille. Les p-values naïves du
+§3.3 (0,0005) surestiment la certitude d'un facteur ~75.
+
+Couverture par régime (moyenne sur 12 graines, DGP à régimes) :
+
+| Modèle | Calme | Modéré | Stress | Dispersion (écart-type sur 12 graines) |
+|---|---|---|---|---|
+| v2 | 77,5 | 71,8 | 69,0 | ± 11,3 |
+| Ancien | 77,4 | 63,7 | 54,8 | ± 11,6 |
+| v2 calibré (walk-forward) | 78,5 | 77,4 | 80,6 | **± 5,1** |
+
+La calibration walk-forward **stabilise la couverture** sous changements de
+régime (écart-type divisé par 2,2) mais **dégrade l'interval score** sous GARCH
+(47,38 contre 42,97) et sous sauts (65,19 contre 60,58). Elle n'est pas
+activée par défaut.
+
+### 7.2 Premier banc sur données réelles — `scripts/benchmark-real-data.js`
+
+`plotly/datasets` `all_stocks_5yr.csv` (MIT), 498 titres, 2013-02-08 →
+2018-02-07, sha256 `6aea253c…`. Horizons **non chevauchants**, 2 000 tirages.
+
+| Horizon | Dates | Couverture v2 [IC 95 %] | IS v2 | IS ancien | ΔIS | p(bloc) | Direction P50 |
+|---|---|---|---|---|---|---|---|
+| 30 j | 33 | 82,14 % [78,4 ; 85,6] | 28,40 | 30,84 | −2,40 | **0,001** | 46,5 % |
+| 90 j | 11 | 82,53 % [75,7 ; 87,2] | 49,11 | 55,61 | −6,35 | 0,146 | 47,1 % |
+| 180 j | 5 | 84,19 % [80,6 ; 87,5] | 70,66 | 92,06 | −21,05 | 0,455 | 45,3 % |
+
+- Sur données réelles, v2 **couvre légèrement plus que la cible** (82-84 %
+  pour 80 %) et bat l'ancienne règle à tous les horizons ; l'écart n'est
+  significatif qu'à 30 jours (puissance insuffisante à 90 et 180 j).
+- Le **taux directionnel du P50 est inférieur au hasard** (45-47 %) : avec un
+  score composite nul, la dérive neutre produit un biais baissier systématique.
+  C'est la manifestation mesurée du défaut A7 (score composite jamais validé).
+- **Biais de survivance** : seuls les titres présents dans l'indice fin 2018
+  figurent. Ces chiffres sont optimistes et non généralisables.
+
+### 7.3 Calibration walk-forward sur données réelles
+
+| Horizon | Couverture calibrée | Couverture v2 | IS calibré | ΔIS | p(bloc) |
+|---|---|---|---|---|---|
+| 30 j | 80,92 % | 82,14 % | 28,432 | +0,023 | 0,93 |
+| 90 j | 82,14 % | 82,53 % | 48,068 | −1,087 | 0,53 |
+
+Neutre sur l'intervalle score ; rapproche la couverture de la cible à 30 j.
+Combiné à §7.1 : la calibration est un **stabilisateur de couverture sous
+régimes**, pas une amélioration de précision. Défauts inchangés.
+
+### 7.4 Expérience : 8 estimateurs de volatilité alternatifs — aucun retenu
+
+Mêmes variables, même projection ; seule la volatilité change. EWMA λ 0,94 /
+0,90, volatilité longue 780 j, réversion vers la moyenne ρ = 0,97 / 0,98,
+HAR-RV, GARCH(1,1), plancher conservateur. ΔIS vs v2 (négatif = mieux) :
+
+| Terrain | Meilleur candidat | ΔIS | p | Verdict |
+|---|---|---|---|---|
+| Réel 30 j | v2 (référence) | — | — | EWMA, GARCH et plancher **significativement moins bons** (p ≤ 0,004) |
+| Réel 90 j | réversion ρ = 0,97 | −0,66 | 0,22 | non significatif |
+| Réel 180 j | réversion ρ = 0,97 | −0,54 | 0,31 | non significatif |
+| Régimes × 12 | plancher | −0,97 (moy.) | 2 gains / 1 perte sig. | non robuste |
+| GARCH × 12 | EWMA 0,94 / longue 780 j | −0,27 | 2/12 sig. | contredit par le réel 30 j |
+| Sauts × 12 | HAR | −0,59 | 1/12 sig. (en défaveur) | non robuste |
+
+**Décision** : estimateur v2 conservé. Un estimateur qui gagne sur un DGP et
+perd sur les autres n'est pas une amélioration.
+
+### 7.5 Validation du modèle de risque — `src/engine/riskModel.js`
+
+VaR historique glissante (250 j, 95 %) confrontée aux rendements réalisés,
+désormais exposée dans `methodology.risk_metrics.var_model_validation` :
+
+| Série de test | Dépassements | Attendus | Kupiec p | Verdict |
+|---|---|---|---|---|
+| Gaussienne iid, σ = 1,2 % (1 250 obs.) | 58 | 62,5 | 0,55 | modèle accepté (zone verte) |
+| Volatilité × 5 en cours d'échantillon | 90 | 62,5 | 0,0008 | modèle **rejeté** — détecte l'inadéquation |
+
+Test de non-fuite : un choc en position `t` n'entre pas dans la VaR jugée en `t`.
+
+### 7.6 Performance
+
+| Mesure | Avant | Après |
+|---|---|---|
+| `buildMarketFeatures` (600 lignes) | 11,41 ms/appel | **1,66 ms** (×6,9) |
+| Banc réel 30 j (498 titres, 2 000 tirages) | 191,0 s | **33,0 s** |
+| Banc réel 90 j | 61,2 s | **10,6 s** |
+| Banc réel 180 j | 27,6 s | **4,7 s** |
+| Benchmark historique | 12,0 s | **3,3 s** |
+
+Sortie bit-identique : SHA-256 identique sur 35 jeux de variables ; interval
+score et couverture du banc réel inchangés au quatrième décimale.
+
+### 7.8 Valeur prédictive du tilt de score composite — `scripts/experiment-signal.js`
+
+Le banc évalue `compositeScore = 0`. En production, quand seules les cotations
+sont disponibles, la couche 6 est la seule active : le score vaut
+`clamp(mom30 × 5, ±0,85)` et la couverture `0,137`. Effet **isolé** de ce tilt
+(mêmes variables, même couverture), 498 titres, horizons non chevauchants :
+
+| Horizon | ΔIS (tilt) | p | Δ taux directionnel | p | IC de rang | p (signe par blocs) | Base haussière |
+|---|---|---|---|---|---|---|---|
+| 30 j | +0,213 | 0,097 | +5,8 pts | 0,0075 | +0,001 | 0,97 | 59,0 % |
+| 90 j | +0,011 | 0,97 | +11,1 pts | 0,0039 | +0,043 | 0,42 | 64,2 % |
+| 180 j | +0,316 | 0,50 | +12,8 pts | 0,0625 | +0,037 | 0,63 | 65,9 % |
+
+Le taux directionnel progresse significativement, **mais** :
+
+| Contrôle | Résultat à 30 j |
+|---|---|
+| IC de rang tilt → rendement | +0,001 (p 0,97) : aucun classement |
+| Dates haussières (26) — exactitude équilibrée | 45,9 → 54,1 % avec le tilt |
+| Dates baissières (7) — exactitude équilibrée | **57,2 → 49,7 %** : l'effet s'inverse |
+| Règle triviale « toujours haussier » | 59,0 % — au-dessus de tous les modèles |
+
+Sur DGP synthétiques sans momentum (3 familles × 12 graines), l'IC moyen vaut
++0,005 / +0,016 / −0,000 et l'exactitude équilibrée bouge de +1,7 / +2,2 /
+−2,4 pts : un monde sans signal produit des écarts de même ampleur.
+
+**Conclusion** : le gain directionnel est un artefact de la dérive haussière du
+marché, pas une valeur prédictive. `compositeScore = 0` est justifié dans le
+banc ; aucune modification de production n'est appliquée.
+
+### 7.9 Contraintes de risque des stratégies — trois défauts corrigés
+
+| Défaut | Avant | Après |
+|---|---|---|
+| A11 — cible de drawdown | 5 % de drawdown max → plafond de position **45,5 %** ; 35 % → 21 % | 5 % → **21 %** ; 35 % → 45,5 % |
+| A12 — corrélation de sélection | appariement par indice : +1 sur un couple dont la corrélation réelle est −1 | dates communes : −1, aucune pénalité |
+| A13 — plafond publié | plafond demandé publié (21 %) alors que 25 % appliqués | plafond effectif publié + limitation explicite |
+
+Tests : `tests/34-strategy-constraints.test.js` (3 tests ; ils échouent contre
+le comportement antérieur).
+
+### 7.10 Ce qui reste non démontré
+
+- Tout avantage **prédictif directionnel** : le score composite n'est jamais
+  mesuré (§A7) et le P50 est biaisé à la baisse sur données réelles.
+- Toute robustesse en marché baissier : la fenêtre réelle 2013-2018 est un
+  bull market ; les DGP synthétiques ne sont pas des marchés.
+- Les écarts réels non significatifs à 90/180 j **ne démontrent pas** l'absence
+  d'écart (11 et 5 blocs indépendants).
+- Aucun résultat ne constitue un conseil en investissement.

@@ -115,3 +115,22 @@ test('LLM : sans fournisseur actif, santé est disabled', () => {
   assert.equal(health.overall, 'disabled');
   assert.equal(health.mode, 'disabled');
 });
+
+test('LLM : désactivé par défaut (aucune sortie de données vers un tiers sans opt-in explicite)', async () => {
+  const { loadConfig } = await import('../src/config.js');
+  const previous = process.env.ENABLE_LLM;
+  delete process.env.ENABLE_LLM;
+  try {
+    const config = loadConfig({});
+    assert.equal(config.enableLlm, false, 'ENABLE_LLM doit être faux par défaut');
+  } finally {
+    if (previous !== undefined) process.env.ENABLE_LLM = previous;
+  }
+  process.env.ENABLE_LLM = 'true';
+  try {
+    assert.equal(loadConfig({}).enableLlm, true, 'l\'opt-in explicite doit rester possible');
+  } finally {
+    delete process.env.ENABLE_LLM;
+    if (previous !== undefined) process.env.ENABLE_LLM = previous;
+  }
+});

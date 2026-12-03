@@ -161,6 +161,11 @@ Cette commande exécute, dans l'ordre :
 | `npm run ops:check [-- --online]` | Diagnostic de préparation |
 | `npm run mcp` | Serveur MCP (stdio + pont HTTP) |
 | `npm run import:market -- <fichier.json>` | Import de données de marché autorisées |
+| `node scripts/benchmark-algorithm.js --json` | Benchmark synthétique déterministe (ancienne règle vs v2) |
+| `node scripts/benchmark-robustness.js` | Robustesse multi-DGP multi-graines (inférence par blocs) |
+| `node scripts/benchmark-real-data.js --download` | Banc sur données réelles (CSV MIT, non commité) |
+| `node scripts/experiment-volatility.js` | Comparaison d'estimateurs de volatilité |
+| `node scripts/experiment-signal.js` | Valeur prédictive du tilt de score composite |
 
 ### Santé du service
 
@@ -206,11 +211,14 @@ Détail : `assets/desktop/README.md`.
 | [DEPENDENCIES.md](./DEPENDENCIES.md) | Inventaire des dépendances (0 paquet runtime externe) |
 | [TESTS.md](./TESTS.md) | Stratégie de test, couverture, commandes |
 | [docs/AUDIT-INITIAL.md](./docs/AUDIT-INITIAL.md) | Audit initial : défauts identifiés et mesures avant |
+| [docs/AUDIT-2026-12-03.md](./docs/AUDIT-2026-12-03.md) | Audit de vérification : défauts A1–A10, corrections, mesures, limites |
+| [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) | Textes de licence MIT / BSD-3 et inventaire des ports |
 | [docs/RESEARCH-SIX-REPOS.md](./docs/RESEARCH-SIX-REPOS.md) | Étude comparée de six dépôts de référence |
 | [docs/LICENSE-ANALYSIS.md](./docs/LICENSE-ANALYSIS.md) | Licences étudiées et compatibilité (0 dépendance) |
 | [docs/TARGET-ARCHITECTURE.md](./docs/TARGET-ARCHITECTURE.md) | Architecture cible et état d'avancement |
 | [docs/PLAN-PRIORISE.md](./docs/PLAN-PRIORISE.md) | Plan priorisé et choix écartés |
-| [docs/BENCHMARKS.md](./docs/BENCHMARKS.md) | Benchmarks avant/après, comparaisons et limites |
+| [docs/BENCHMARKS.md](./docs/BENCHMARKS.md) | Benchmarks avant/après, robustesse, données réelles, limites |
+| [docs/benchmarks/](./docs/benchmarks/) | Rapports JSON des mesures (robustesse, données réelles, volatilité) |
 | [docs/MAINTENANCE.md](./docs/MAINTENANCE.md) | Guide de maintenance et d'évolution |
 | [docs/LIMITATIONS-ROADMAP.md](./docs/LIMITATIONS-ROADMAP.md) | Limites restantes et feuille de route |
 
