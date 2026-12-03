@@ -15,6 +15,7 @@ import {
   TRADING_DAYS_PER_YEAR,
   autocorrelation,
   clamp,
+  ewmaVariance,
   logReturns,
   mean,
   median,
@@ -23,7 +24,6 @@ import {
   studentTCdf,
   studentTQuantile,
   trendRegression,
-  variance,
   winsorize,
 } from './statistics.js';
 
@@ -90,15 +90,10 @@ export function buildMarketFeatures(quotes, {
   const latestAgeDays = latest ? Math.max(0, (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${latest.date}T00:00:00Z`)) / DAY_MS) : null;
   const measured = returns.length >= 20 && regularity.regular;
   const longRun = standardDeviation(winsorize(returns, 0.01, 0.99));
-  let ewmaVarianceValue = null;
-  if (returns.length) {
-    // Lambda long pour l'horizon de plusieurs mois ; on évite une réaction
-    // excessive à un unique gap tout en conservant les chocs dans les queues.
-    const lambda = 0.965;
-    let current = variance(returns) ?? returns[0] ** 2;
-    for (const value of returns) current = lambda * current + (1 - lambda) * value * value;
-    ewmaVarianceValue = Math.max(0, current);
-  }
+  // EWMA λ long (0.965) pour l'horizon de plusieurs mois : on évite une
+  // réaction excessive à un unique gap tout en conservant les chocs dans les
+  // queues. Calcul délégué au socle statistique (source de vérité unique).
+  const ewmaVarianceValue = ewmaVariance(returns, { lambda: 0.965 });
   const ewmaVol = ewmaVarianceValue === null ? null : Math.sqrt(ewmaVarianceValue) * Math.sqrt(TRADING_DAYS_PER_YEAR);
   const longRunVol = longRun === null ? null : longRun * Math.sqrt(TRADING_DAYS_PER_YEAR);
   const robustSigma = median(winsorized.map((value) => Math.abs(value - (median(winsorized) ?? 0)))) * 1.482602218505602;

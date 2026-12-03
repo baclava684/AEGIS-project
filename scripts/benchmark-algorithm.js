@@ -15,6 +15,7 @@
 
 import {
   clamp,
+  downsideDeviation,
   intervalScore,
   logReturns,
   maxDrawdown,
@@ -29,7 +30,6 @@ import { buildCalibrationProfile } from '../src/engine/calibration.js';
 import {
   constrainedScoreTiltedHrp,
   covarianceFromReturns,
-  portfolioVolatilityPct,
   riskContributions,
 } from '../src/engine/portfolio.js';
 
@@ -37,6 +37,20 @@ const TRADING_DAYS = 252;
 const HORIZON_DAYS = 90;
 const WARMUP = 280;
 const DAY_MS = 86400000;
+/** Début et longueur du marché synthétique — partagés avec `regimeOf()`. */
+const SYNTHETIC_START = Date.parse('2020-01-02T00:00:00Z');
+const SYNTHETIC_DAYS = 1500;
+
+/**
+ * Régime de volatilité d'une date sur le marché synthétique : mêmes bornes
+ * (40 % / 70 % du calendrier) que `volatilityPath` dans `syntheticMarket`.
+ */
+function regimeOf(dateIso) {
+  const dayIndex = Math.floor((Date.parse(`${dateIso}T00:00:00Z`) - SYNTHETIC_START) / DAY_MS);
+  if (dayIndex < SYNTHETIC_DAYS * 0.4) return 'calme';
+  if (dayIndex < SYNTHETIC_DAYS * 0.7) return 'modere';
+  return 'stress';
+}
 
 /** Générateur de Student-t standardisé (variance 1) par transformée inverse. */
 function standardizedStudentT(random, degreesOfFreedom) {
@@ -45,7 +59,7 @@ function standardizedStudentT(random, degreesOfFreedom) {
   return raw / Math.sqrt(degreesOfFreedom / (degreesOfFreedom - 2));
 }
 
-function syntheticMarket({ seed = 20261202, assets = 6, days = 1500 } = {}) {
+function syntheticMarket({ seed = 20261202, assets = 6, days = SYNTHETIC_DAYS } = {}) {
   const random = mulberry32(seed);
   const tickers = Array.from({ length: assets }, (_, index) => `SYN${index + 1}`);
   const sectorOf = (index) => `Secteur${Math.floor(index / 2)}`;
@@ -53,13 +67,15 @@ function syntheticMarket({ seed = 20261202, assets = 6, days = 1500 } = {}) {
   const marketShock = [];
   const sectorShocks = new Map();
   for (let index = 0; index < 20; index += 1) sectorShocks.set(`Secteur${index}`, []);
-  // Trois régimes de volatilité, sans annonce : le modèle ne les connaît pas.
+  // Trois régimes de volatilité persistants, sans annonce : le modèle ne les
+  // connaît pas. Le choc marché de chaque séance est `volatilityPath[dayIndex]`
+  // (volatilité du régime en cours) × Student-t standardisé — la volatilité
+  // conditionnelle du régime est donc réellement injectée dans les prix.
   const volatilityPath = Array.from({ length: days }, (_, index) => {
     if (index < days * 0.4) return 0.010;
     if (index < days * 0.7) return 0.016;
     return 0.024;
   });
-  const factorVolatility = Array.from({ length: days }, () => 0.012 + 0.006 * Math.abs(standardizedStudentT(random, 4)));
   const rowsByTicker = new Map(tickers.map((ticker) => [ticker, []]));
   const prices = new Map(tickers.map((ticker) => [ticker, 100 + random() * 40]));
   // Hétérogénéité volontaire : bêta, chargement sectoriel et risque spécifique
@@ -70,15 +86,13 @@ function syntheticMarket({ seed = 20261202, assets = 6, days = 1500 } = {}) {
     idiosyncraticVol: 0.005 + 0.0015 * (index % 4),
     drift: 0.00012 + 0.00004 * index,
   }]));
-  const start = Date.parse('2020-01-02T00:00:00Z');
-  let tradingIndex = 0;
+  const start = SYNTHETIC_START;
   for (let dayIndex = 0; dayIndex < days; dayIndex += 1) {
     const date = new Date(start + dayIndex * DAY_MS);
     if (date.getUTCDay() === 0 || date.getUTCDay() === 6) continue;
     const iso = date.toISOString().slice(0, 10);
-    marketShock.push(factorVolatility[tradingIndex] * standardizedStudentT(random, 5));
+    marketShock.push(volatilityPath[dayIndex] * standardizedStudentT(random, 5));
     for (const key of sectorShocks.keys()) sectorShocks.get(key).push(0.008 * standardizedStudentT(random, 4));
-    tradingIndex += 1;
     tickers.forEach((ticker) => {
       const sector = sectors[ticker];
       const profile = profiles[ticker];
@@ -120,22 +134,73 @@ function scoreInterval(forecast, actual, referencePrice) {
   const pinball = (pinballLoss(actual, forecast.p10, 0.1) +
     pinballLoss(actual, forecast.p50, 0.5) + pinballLoss(actual, forecast.p90, 0.9)) / 3 / scale * 100;
   const interval = intervalScore(actual, forecast.p10, forecast.p90, 0.2) / scale * 100;
+  const predictedMove = forecast.p50 - referencePrice;
+  const actualMove = actual - referencePrice;
+  const absErrorPct = Math.abs(forecast.p50 - actual) / scale * 100;
   return {
     covered: actual >= forecast.p10 && actual <= forecast.p90 ? 1 : 0,
     pinball,
     interval,
     width: (forecast.p90 - forecast.p10) / scale * 100,
+    abs_error_pct: absErrorPct,
+    sq_error_pct: absErrorPct * absErrorPct,
+    // P50 = référence → aucun appel directionnel (null, jamais 0) : le taux de
+    // réussite n'est calculé que sur les périodes où le modèle tranche.
+    direction_correct: predictedMove === 0 ? null : ((predictedMove > 0) === (actualMove > 0) ? 1 : 0),
   };
 }
 
 function summarize(records) {
   const avg = (key) => mean(records.map((record) => record[key]));
+  // Moyenne sur les valeurs finies uniquement ; null si aucune (jamais 0).
+  const finiteAvg = (key) => {
+    const values = records.map((record) => record[key]).filter((value) => Number.isFinite(value));
+    return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+  };
+  const coverageOf = (rows) => (rows.length
+    ? Number((mean(rows.map((row) => row.covered)) * 100).toFixed(2))
+    : null);
+  const directional = records.map((record) => record.direction_correct).filter((value) => value === 0 || value === 1);
+  const mae = finiteAvg('abs_error_pct');
+  const mse = finiteAvg('sq_error_pct');
+  // Stabilité par moitié chronologique : les records sont poussés dans
+  // l'ordre des dates d'évaluation.
+  const half = Math.floor(records.length / 2);
+  const firstHalf = records.slice(0, half);
+  const secondHalf = records.slice(half);
+  const firstCoverage = coverageOf(firstHalf);
+  const secondCoverage = coverageOf(secondHalf);
+  const byRegime = {};
+  for (const regime of ['calme', 'modere', 'stress']) {
+    const subset = records.filter((record) => record.regime === regime);
+    byRegime[regime] = subset.length
+      ? {
+        n: subset.length,
+        coverage_pct: Number((mean(subset.map((row) => row.covered)) * 100).toFixed(2)),
+        interval_score_pct: Number(mean(subset.map((row) => row.interval)).toFixed(4)),
+      }
+      : { n: 0, coverage_pct: null, interval_score_pct: null };
+  }
   return {
     n: records.length,
     coverage_pct: Number((avg('covered') * 100).toFixed(2)),
     pinball_pct: Number(avg('pinball').toFixed(4)),
     interval_score_pct: Number(avg('interval').toFixed(4)),
     width_pct: Number(avg('width').toFixed(4)),
+    mae_pct: mae === null ? null : Number(mae.toFixed(4)),
+    rmse_pct: mse === null ? null : Number(Math.sqrt(mse).toFixed(4)),
+    hit_rate_pct: directional.length ? Number((mean(directional) * 100).toFixed(2)) : null,
+    directional_calls: directional.length,
+    stability: {
+      first_half_n: firstHalf.length,
+      second_half_n: secondHalf.length,
+      first_half_coverage_pct: firstCoverage,
+      second_half_coverage_pct: secondCoverage,
+      coverage_gap_pts: firstCoverage !== null && secondCoverage !== null
+        ? Number(Math.abs(firstCoverage - secondCoverage).toFixed(2))
+        : null,
+    },
+    by_regime: byRegime,
   };
 }
 
@@ -163,6 +228,12 @@ function forecastBenchmark(market, { evaluations = 120 } = {}) {
       profile = buildCalibrationProfile(eligible, {
         now: new Date(`${asOf}T20:00:00Z`),
         regimeVolatility: probe.volatility.measured ? probe.volatility.annualized : null,
+        intervalOptions: {
+          targetCoverage: Number(process.env.CAL_TARGET || 0.8),
+          regimeBandwidth: Number(process.env.CAL_BANDWIDTH || 0.45),
+          halfLifeDays: Number(process.env.CAL_HALFLIFE || 240),
+        },
+        halfLifeDays: Number(process.env.CAL_HALFLIFE || 240),
       });
       batchesSinceRebuild = 0;
     }
@@ -185,10 +256,19 @@ function forecastBenchmark(market, { evaluations = 120 } = {}) {
         now,
       };
       const projection = projectForecastDistribution(features, options);
-      const calibratedProjection = projectForecastDistribution(features, { ...options, calibration: profile });
-      oldRecords.push(scoreInterval(oldForecast, future.close, features.last_close));
-      newRecords.push(scoreInterval(projection, future.close, features.last_close));
-      calibratedRecords.push(scoreInterval(calibratedProjection, future.close, features.last_close));
+      const calibratedProfile = {
+        ...profile,
+        intervals: {
+          ...profile.intervals,
+          location_bias: (profile.intervals?.location_bias ?? 0) * Number(process.env.CAL_LOCATION_MULT ?? 1),
+          interval_scale: 1 + ((profile.intervals?.interval_scale ?? 1) - 1) * Number(process.env.CAL_SCALE_MULT ?? 1),
+        },
+      };
+      const calibratedProjection = projectForecastDistribution(features, { ...options, calibration: calibratedProfile });
+      const asOfRegime = regimeOf(asOf);
+      oldRecords.push({ ...scoreInterval(oldForecast, future.close, features.last_close), regime: asOfRegime });
+      newRecords.push({ ...scoreInterval(projection, future.close, features.last_close), regime: asOfRegime });
+      calibratedRecords.push({ ...scoreInterval(calibratedProjection, future.close, features.last_close), regime: asOfRegime });
       const predictedMove = projection.p50 - features.last_close;
       const actualMove = future.close - features.last_close;
       realized.push({
@@ -274,11 +354,29 @@ function allocationBenchmark(market, { windows = 40, lookback = 260 } = {}) {
       const daily = values.slice(1).map((value, index) => value / values[index] - 1);
       const contributions = riskContributions(weights, covariance, tickers)
         .filter((item) => item.weight > 0).map((item) => item.contribution_pct);
+      const meanDaily = mean(daily);
+      const stdDaily = standardDeviation(daily);
+      const annualizedReturn = meanDaily === null ? null : meanDaily * TRADING_DAYS;
+      const downside = downsideDeviation(daily, 0, TRADING_DAYS);
+      const maxDrawdownValue = maxDrawdown(values).max_drawdown;
       return {
-        volatility: standardDeviation(daily) * Math.sqrt(TRADING_DAYS) * 100,
-        drawdown: maxDrawdown(values).max_drawdown * 100,
+        volatility: stdDaily === null ? null : stdDaily * Math.sqrt(TRADING_DAYS) * 100,
+        drawdown: maxDrawdownValue * 100,
         risk_dispersion: contributions.length < 2 ? 0 : standardDeviation(contributions, { sample: true }) ?? 0,
         max_risk_contribution: contributions.length ? Math.max(...contributions) : 0,
+        annualized_return_pct: annualizedReturn === null ? null : annualizedReturn * 100,
+        // Sans taux sans risque (0) : moyenne / volatilité annualisées.
+        sharpe: annualizedReturn !== null && stdDaily > 0
+          ? Number((annualizedReturn / (stdDaily * Math.sqrt(TRADING_DAYS))).toFixed(4))
+          : null,
+        // MAR = 0 : rendement annualisé / volatilité baissière annualisée.
+        sortino: annualizedReturn !== null && downside > 0
+          ? Number((annualizedReturn / downside).toFixed(4))
+          : null,
+        // Rendement annualisé / drawdown maximal (magnitude positive).
+        calmar: annualizedReturn !== null && maxDrawdownValue < 0
+          ? Number((annualizedReturn / Math.abs(maxDrawdownValue)).toFixed(4))
+          : null,
       };
     };
     oldResults.push(realized(greedyWeights));
@@ -286,12 +384,24 @@ function allocationBenchmark(market, { windows = 40, lookback = 260 } = {}) {
     newResults.push(realized(hrp.weights));
     selectedHrpResults.push(realized(selectedHrpWeights));
   }
-  const average = (rows, key) => mean(rows.map((row) => row[key]));
+  // Moyenne sur les valeurs finies uniquement ; null si aucune (jamais 0).
+  const average = (rows, key) => {
+    const values = rows.map((row) => row[key]).filter((value) => Number.isFinite(value));
+    return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+  };
+  const avg3 = (rows, key) => {
+    const value = average(rows, key);
+    return value === null ? null : Number(value.toFixed(3));
+  };
   const summarizeAllocation = (rows) => ({
-    realized_volatility_pct: Number(average(rows, 'volatility').toFixed(3)),
-    realized_max_drawdown_pct: Number(average(rows, 'drawdown').toFixed(3)),
-    risk_contribution_dispersion: Number(average(rows, 'risk_dispersion').toFixed(3)),
-    max_risk_contribution_pct: Number(average(rows, 'max_risk_contribution').toFixed(3)),
+    realized_volatility_pct: avg3(rows, 'volatility'),
+    realized_max_drawdown_pct: avg3(rows, 'drawdown'),
+    risk_contribution_dispersion: avg3(rows, 'risk_dispersion'),
+    max_risk_contribution_pct: avg3(rows, 'max_risk_contribution'),
+    annualized_return_pct: avg3(rows, 'annualized_return_pct'),
+    sharpe: avg3(rows, 'sharpe'),
+    sortino: avg3(rows, 'sortino'),
+    calmar: avg3(rows, 'calmar'),
   });
   return {
     windows: oldResults.length,
@@ -321,6 +431,9 @@ function main() {
     return;
   }
   const delta = (next, previous, key, lowerIsBetter = true) => {
+    if (!Number.isFinite(next[key]) || !Number.isFinite(previous[key])) {
+      return `${previous[key] ?? 'n/a'} → ${next[key] ?? 'n/a'} (non comparable)`;
+    }
     const change = next[key] - previous[key];
     const relative = previous[key] !== 0 ? change / Math.abs(previous[key]) * 100 : null;
     const verdict = lowerIsBetter ? (change < 0 ? 'amélioration' : 'dégradation') : (change > 0 ? 'amélioration' : 'dégradation');
@@ -339,10 +452,23 @@ function main() {
   console.log(`  Pinball normalisé              : ${delta(forecast.new_student_t_ewma, forecast.old_normal_1_28_sigma, 'pinball_pct')}`);
   console.log(`  Interval score normalisé       : ${delta(forecast.new_student_t_ewma, forecast.old_normal_1_28_sigma, 'interval_score_pct')}`);
   console.log(`  Largeur moyenne P10–P90        : ${delta(forecast.new_student_t_ewma, forecast.old_normal_1_28_sigma, 'width_pct')}`);
+  console.log(`  MAE sur P50                    : ${delta(forecast.new_student_t_ewma, forecast.old_normal_1_28_sigma, 'mae_pct')}`);
+  console.log(`  RMSE sur P50                   : ${delta(forecast.new_student_t_ewma, forecast.old_normal_1_28_sigma, 'rmse_pct')}`);
+  const hitOld = forecast.old_normal_1_28_sigma.hit_rate_pct;
+  const hitNew = forecast.new_student_t_ewma.hit_rate_pct;
+  console.log(`  Taux de direction (P50)        : ${hitOld ?? 'n/a'} % → ${hitNew ?? 'n/a'} % (${forecast.new_student_t_ewma.directional_calls} appels directionnels)`);
+  const stability = forecast.new_student_t_ewma.stability;
+  console.log(`  Stabilité demi-échantillon    : couverture ${stability.first_half_coverage_pct} % → ${stability.second_half_coverage_pct} % (écart ${stability.coverage_gap_pts} pts)`);
+  const regimes = forecast.new_student_t_ewma.by_regime;
+  console.log(`  Couverture par régime (v2)     : calme ${regimes.calme.coverage_pct} %, modéré ${regimes.modere.coverage_pct} %, stress ${regimes.stress.coverage_pct} %`);
   console.log(`  + calibration walk-forward    : couverture ${forecast.new_student_t_ewma_calibrated.coverage_pct} %, pinball ${forecast.new_student_t_ewma_calibrated.pinball_pct}, interval score ${forecast.new_student_t_ewma_calibrated.interval_score_pct}`);
   console.log(`Allocation : ${allocation.windows} fenêtres de ${allocation.horizon_days} séances`);
   console.log(`  Volatilité réalisée moyenne    : ${delta(allocation.new_hrp_constrained, allocation.old_greedy_equal_weight, 'realized_volatility_pct')}`);
   console.log(`  Drawdown maximal moyen         : ${delta(allocation.new_hrp_constrained, allocation.old_greedy_equal_weight, 'realized_max_drawdown_pct', false)}`);
+  console.log(`  Rendement annualisé moyen      : ${delta(allocation.new_hrp_constrained, allocation.old_greedy_equal_weight, 'annualized_return_pct', false)}`);
+  console.log(`  Sharpe moyen                   : ${delta(allocation.new_hrp_constrained, allocation.old_greedy_equal_weight, 'sharpe', false)}`);
+  console.log(`  Sortino moyen                  : ${delta(allocation.new_hrp_constrained, allocation.old_greedy_equal_weight, 'sortino', false)}`);
+  console.log(`  Calmar moyen                   : ${delta(allocation.new_hrp_constrained, allocation.old_greedy_equal_weight, 'calmar', false)}`);
   console.log(`  Équipondération même sélection : ${JSON.stringify(allocation.equal_weight_same_selection)}`);
   console.log(`  HRP contraint                  : ${JSON.stringify(allocation.new_hrp_constrained)}`);
   console.log(`  Contribution au risque max     : ${delta(allocation.new_hrp_constrained, allocation.equal_weight_same_selection, 'max_risk_contribution_pct')}`);

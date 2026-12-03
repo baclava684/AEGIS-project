@@ -91,7 +91,7 @@ src/
 assets/                    Logo SVG maître, icônes favicon/PWA, manifeste, raccourcis bureau
 scripts/                   CLI migrate, seed, vault-sync, lint, check-contracts, build, smoke-e2e, benchmark-algorithm, lanceur bureau
 tests/                     Suite automatisée node:test (unitaires, intégration, résilience, API, SPA)
-docs/adr/                  9 Architecture Decision Records
+docs/adr/                  10 Architecture Decision Records
 ```
 
 ## Pages du terminal web
@@ -127,3 +127,11 @@ est servie par le moteur, et conservent un repli de démonstration hors ligne.
 - [SECURITY.md](./SECURITY.md) — Surface d'attaque, scopes et rotation de secrets
 - [DEPENDENCIES.md](./DEPENDENCIES.md) — Inventaire et justification (0 dépendance runtime externe)
 - [TESTS.md](./TESTS.md) — Couverture et commandes de vérification
+- [docs/AUDIT-INITIAL.md](./docs/AUDIT-INITIAL.md) — Audit initial : défauts identifiés et mesures avant
+- [docs/RESEARCH-SIX-REPOS.md](./docs/RESEARCH-SIX-REPOS.md) — Étude comparée de six dépôts de référence
+- [docs/LICENSE-ANALYSIS.md](./docs/LICENSE-ANALYSIS.md) — Licences étudiées et compatibilité (0 dépendance)
+- [docs/TARGET-ARCHITECTURE.md](./docs/TARGET-ARCHITECTURE.md) — Architecture cible et état d'avancement
+- [docs/PLAN-PRIORISE.md](./docs/PLAN-PRIORISE.md) — Plan priorisé et choix écartés
+- [docs/BENCHMARKS.md](./docs/BENCHMARKS.md) — Benchmarks avant/après, comparaisons et limites
+- [docs/MAINTENANCE.md](./docs/MAINTENANCE.md) — Guide de maintenance et d'évolution
+- [docs/LIMITATIONS-ROADMAP.md](./docs/LIMITATIONS-ROADMAP.md) — Limites restantes et feuille de route

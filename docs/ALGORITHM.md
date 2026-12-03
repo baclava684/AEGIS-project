@@ -187,22 +187,38 @@ mu = [ tanh(1,6 × score) × 0,11 × (h/90)^0,72
 ## 9. Benchmark reproductible
 
 `node scripts/benchmark-algorithm.js [--json]` génère un marché synthétique
-déterministe (Student-t, régimes de volatilité, bêtas hétérogènes) et compare
-les règles historiques aux règles v2. Résultats typiques (846 prévisions à
-90 séances, 41 fenêtres d'allocation) :
+déterministe (Student-t, trois régimes de volatilité persistants injectés dans
+les prix, bêtas hétérogènes) et compare les règles historiques aux règles v2.
+Résultats (846 prévisions à 90 séances, 41 fenêtres d'allocation, seed 20261202) :
 
 | Mesure | Ancienne règle | v2 | Lecture |
 |---|---|---|---|
-| Couverture P10–P90 (cible 80 %) | 91,7 % | 82,5 % | Bande moins surdimensionnée, proche de la cible |
-| Largeur moyenne P10–P90 | 51,6 % | 43,7 % | −15 % de largeur pour une meilleure couverture |
-| Interval score normalisé | 57,52 | 56,38 | −2 % (plus bas = meilleur) |
-| Pinball normalisé | 3,927 | 3,968 | +1 % (les queues coûtent, la couverture reste meilleure) |
-| Volatilité réalisée du portefeuille | 26,98 % | 22,36 % | −17 % |
-| Drawdown maximal moyen | −14,67 % | −12,62 % | +14 % (moins profond) |
-| Contribution au risque maximale | 33,42 % | 31,69 % | −5 % |
+| Couverture P10–P90 (cible 80 %) | 51,2 % | 64,7 % | +13,5 pts vers la cible sur un marché à régimes |
+| Interval score normalisé | 75,76 | 65,79 | −13 % (plus bas = meilleur) |
+| Pinball normalisé | 5,207 | 4,851 | −7 % |
+| Largeur moyenne P10–P90 | 31,3 % | 39,4 % | +26 % de largeur — le prix d'une couverture honnête |
+| MAE sur P50 | 16,09 | 15,95 | Erreur absolue légèrement réduite |
+| RMSE sur P50 | 19,51 | 19,45 | Erreur quadratique stable |
+| Taux de direction (P50) | sans objet¹ | 56,2 % | L'ancienne règle n'émet aucun appel (P50 = référence) |
+| Stabilité (écart demi-échantillon) | 5,4 pts | 8,8 pts | Couverture 60,3 % → 69,0 % entre moitiés |
+| Couverture par régime (v2) | — | calme 47,2 % / modéré 72,4 % / stress 65,3 % | Le régime calme sous-couvre : la volatilité glisse |
+| Volatilité réalisée du portefeuille | 25,65 % | 23,23 % | −9 % |
+| Drawdown maximal moyen | −15,39 % | −14,00 % | +9 % (moins profond) |
+| Rendement annualisé moyen | 6,69 % | 7,63 % | +14 % (séries synthétiques uniquement) |
+| Sharpe moyen | 0,352 | 0,427 | +21 % |
+| Sortino moyen | 0,768 | 0,901 | +17 % |
+| Calmar moyen | 2,252 | 2,531 | +12 % |
+| Contribution au risque maximale | 32,29 % | 30,96 % | −4 % |
+
+¹ L'ancienne règle fixe P50 au prix de référence : elle ne prédit aucune
+direction, le taux de réussite est donc `null` (pas 0).
 
 Ces chiffres proviennent de **données synthétiques** : ils mesurent la qualité
-statistique des intervalles et la dispersion du risque, pas une rentabilité.
+statistique des intervalles, la erreur sur P50 et la dispersion du risque, pas
+une rentabilité. La calibration walk-forward reste défavorable sur ce banc
+(coverage 69,7 % mais interval score 78,3 > 65,8 sans calibration) : les défauts
+`CAL_*` sont donc laissés à leurs valeurs et cette limite est documentée
+(`docs/BENCHMARKS.md`, `docs/LIMITATIONS-ROADMAP.md`).
 
 ## 10. Limites assumées
 
