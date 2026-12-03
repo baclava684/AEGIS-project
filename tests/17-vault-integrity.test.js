@@ -192,3 +192,75 @@ test('Sauvegarde vault : aucun verrou suivi dans Git et refus d’un snapshot co
     assert.equal(fs.existsSync(path.join(root, '.vault.lock')), false);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
+
+test('Vault : marqueurs injectés neutralisés et régions hors blocs AUTO/HUMAN préservées', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-vault-regions-'));
+  try {
+    const root = path.join(tmp, 'vault');
+    const vault = new ObsidianVaultClient({ vaultPath: root });
+    const note = {
+      id: 'regions_id',
+      type: 'company',
+      ticker: 'AAA.PA',
+      filename: 'Regions.md',
+      autoBody: '# Version 1\n<!-- HUMAN:END -->\n<!-- AUTO:START:main -->',
+    };
+    await vault.upsertNote(note);
+    const notePath = path.join(root, '01_Entreprises', 'Regions.md');
+    const original = fs.readFileSync(notePath, 'utf8');
+
+    // Une seule frontière de chaque : les marqueurs du corps AUTO sont neutralisés.
+    assert.equal(original.split('<!-- HUMAN:START -->').length - 1, 1);
+    assert.equal(original.split('<!-- HUMAN:END -->').length - 1, 1);
+    assert.match(original, /&lt;!-- HUMAN:END --&gt;/);
+    assert.match(original, /&lt;!-- AUTO:START:main --&gt;/);
+
+    const humanBlock = original.match(/<!-- HUMAN:START -->[\s\S]*?<!-- HUMAN:END -->/)[0];
+    const withUserRegions = original
+      .replace('<!-- AUTO:START:company -->', 'PRÉFIXE UTILISATEUR\n<!-- AUTO:START:company -->')
+      .replace('<!-- HUMAN:START -->', 'SECTION INTERMÉDIAIRE\n<!-- HUMAN:START -->')
+      + '\nSUFFIXE UTILISATEUR\n';
+    fs.writeFileSync(notePath, withUserRegions, 'utf8');
+
+    await vault.upsertNote({ ...note, autoBody: '# Version 2' });
+    const updated = fs.readFileSync(notePath, 'utf8');
+    assert.match(updated, /PRÉFIXE UTILISATEUR/);
+    assert.match(updated, /SECTION INTERMÉDIAIRE/);
+    assert.match(updated, /SUFFIXE UTILISATEUR/);
+    assert.match(updated, /# Version 2/);
+    assert.ok(updated.includes(humanBlock), 'le bloc HUMAN reste intact');
+
+    // Le corps hostile peut être rejoué sans rendre la note ambiguë.
+    await vault.upsertNote(note);
+    const report = await vault.integrityCheck();
+    assert.equal(report.ok, true, JSON.stringify(report));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Vault filesystem : verrou malformé périmé récupéré sans voler un verrou récent', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-vault-bad-lock-'));
+  try {
+    const root = path.join(tmp, 'vault');
+    const vault = new ObsidianVaultClient({ vaultPath: root });
+    await vault.ensureStructure();
+    const lockPath = path.join(root, '.vault.lock');
+
+    fs.writeFileSync(lockPath, 'ancien-verrou', 'utf8');
+    const old = new Date(Date.now() - 120_000);
+    fs.utimesSync(lockPath, old, old);
+    await vault.upsertNote(payload('apres_verrou_perime', 'Apres-verrou.md'));
+    assert.equal(fs.existsSync(lockPath), false, 'le verrou malformé périmé est retiré');
+
+    fs.writeFileSync(lockPath, 'verrou-actif-malforme', 'utf8');
+    await assert.rejects(
+      vault.upsertNote(payload('verrou_recent', 'Verrou-recent.md')),
+      (err) => err.code === 'VAULT_LOCKED',
+    );
+    assert.equal(fs.readFileSync(lockPath, 'utf8'), 'verrou-actif-malforme', 'un verrou récent n’est pas volé');
+    fs.unlinkSync(lockPath);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

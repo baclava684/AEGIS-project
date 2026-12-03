@@ -111,7 +111,13 @@ export class FsVaultStorage {
     }
   }
 
-  /** Acquisition atomique locale. Un verrou périmé n'est retiré que si son PID n'existe plus. */
+  /**
+   * Acquisition atomique locale.
+   * - verrou bien formé : retiré si le PID est mort ET que le bail est expiré ;
+   * - verrou mal formé (crash pendant l'écriture, ancien format) : récupéré
+   *   uniquement après `staleMs` d'après son mtime, sans voler un verrou actif ;
+   * - verrou de récupération `.reclaim` résiduel : même règle de péremption.
+   */
   async acquireLock(rel, value, staleMs) {
     const abs = this.#abs(rel);
     const create = () => {
@@ -120,23 +126,43 @@ export class FsVaultStorage {
     };
     if (create()) return true;
     const recovery = `${abs}.reclaim`;
+    const isStale = (file, maxAgeMs = staleMs) => {
+      try { return Date.now() - fs.statSync(file).mtimeMs >= maxAgeMs; }
+      catch (err) { if (err.code === 'ENOENT') return false; throw err; }
+    };
+    const openRecovery = () => {
+      try { return fs.openSync(recovery, 'wx', 0o600); }
+      catch (err) {
+        if (err.code !== 'EEXIST') throw err;
+        // Le verrou de récupération ne protège qu'une section très courte :
+        // exiger une péremption longue avant de le considérer comme résiduel.
+        if (!isStale(recovery, Math.max(staleMs, 5 * 60_000))) return null;
+        try { fs.unlinkSync(recovery); } catch (unlinkErr) { if (unlinkErr.code !== 'ENOENT') throw unlinkErr; }
+        try { return fs.openSync(recovery, 'wx', 0o600); }
+        catch (retryErr) { if (retryErr.code === 'EEXIST') return null; throw retryErr; }
+      }
+    };
     let fd;
     try {
-      try { fd = fs.openSync(recovery, 'wx', 0o600); }
-      catch (err) { if (err.code === 'EEXIST') return false; throw err; }
+      fd = openRecovery();
+      if (fd === null) return false;
       const old = fs.readFileSync(abs, 'utf8');
-      const [pidString, stampString] = old.split(':');
-      const pid = Number(pidString);
-      const stamp = Number(stampString);
-      let processAlive = true;
-      if (Number.isInteger(pid) && pid > 0) {
-        try { process.kill(pid, 0); } catch (err) { if (err.code === 'ESRCH') processAlive = false; }
+      const parsed = /^(\d+):(\d+):[A-Za-z0-9]+$/.exec(old.trim());
+      if (!parsed) {
+        if (isStale(abs)) fs.unlinkSync(abs);
+      } else {
+        const pid = Number(parsed[1]);
+        const stamp = Number(parsed[2]);
+        let processAlive = true;
+        if (Number.isInteger(pid) && pid > 0) {
+          try { process.kill(pid, 0); } catch (err) { if (err.code === 'ESRCH') processAlive = false; }
+        }
+        if (!processAlive && Number.isFinite(stamp) && Date.now() - stamp >= staleMs) fs.unlinkSync(abs);
       }
-      if (!processAlive && Number.isFinite(stamp) && Date.now() - stamp >= staleMs) fs.unlinkSync(abs);
     } catch (err) {
       if (err.code !== 'ENOENT') throw err;
     } finally {
-      if (fd !== undefined) { fs.closeSync(fd); fs.rmSync(recovery, { force: true }); }
+      if (fd !== undefined && fd !== null) { fs.closeSync(fd); fs.rmSync(recovery, { force: true }); }
     }
     return create();
   }
