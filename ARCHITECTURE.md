@@ -110,3 +110,26 @@ Navigateur ── POST /api/v1/auth/login ─────► cookie mrd_session 
 - En REST Obsidian, le verrou est consulté puis écrit sans primitive atomique interprocessus : **un seul écrivain/scheduler** et arrêt complet avant intervention. Le snapshot distant n'est pas implémenté.
 - `vault_backup` réalise séparément un snapshot SQLite vérifié, un commit Git et un snapshot filesystem du vault. Ces opérations ne sont pas atomiques entre elles ; il faut arrêter les écritures pour obtenir un point de restauration cohérent et sauvegarder le vault distant par un moyen externe.
 - `/health` peut être `degraded` pour source, intégrité vault, file d'attente, provenance historique incertaine ou job en échec ; en production, un scheduler arrêté le dégrade aussi. Le statut `ok` n'atteste ni les données financières ni les sauvegardes ni la sécurité du déploiement.
+
+## 8. Moteur de découverte (`src/engine/discovery/`)
+
+Couche séparée de l'application HTTP, sans dépendance externe : ingestion et
+contrôle qualité, registre scellé de 93 variables causales, criblage
+statistique (IC par date, Newey-West, FDR), modèles (ridge, elastic net,
+forêts/boosting par histogrammes, GP symbolique), recherche multi-objectif
+(successive halving, NSGA-II), simulation d'exécution avec coûts, validation
+indépendante (walk-forward purgé/embargoé, PSR/DSR, PBO, reality check) et
+holdout final à usage unique.
+
+Invariants :
+
+- aucune ligne de holdout n'entre dans un pli de recherche (vérifié pli par
+  pli avant toute évaluation) ;
+- un candidat ne peut pas certifier sa propre découverte : la validation est
+  une étape distincte, les agents n'ont que proposition et analyse ;
+- les échecs, élagages et rejets restent dans la base de recherche ;
+- génération, lancement, achèvement, crible initial et validation
+  indépendante sont comptés séparément.
+
+Documentation : `docs/DISCOVERY-PLATFORM.md` (conception et mesures),
+`docs/DISCOVERY-REPORT.md` (résultats et limites), CLI `npm run discover`.

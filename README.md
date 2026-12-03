@@ -222,6 +222,9 @@ Détail : `assets/desktop/README.md`.
 | [docs/TARGET-ARCHITECTURE.md](./docs/TARGET-ARCHITECTURE.md) | Architecture cible et état d'avancement |
 | [docs/PLAN-PRIORISE.md](./docs/PLAN-PRIORISE.md) | Plan priorisé et choix écartés |
 | [docs/BENCHMARKS.md](./docs/BENCHMARKS.md) | Benchmarks avant/après, robustesse, données réelles, limites |
+| [docs/DISCOVERY-PLATFORM.md](./docs/DISCOVERY-PLATFORM.md) | Moteur de découverte : modules, invariants de validation, tests, mesures |
+| [docs/DISCOVERY-REPORT.md](./docs/DISCOVERY-REPORT.md) | Rapport final : résultats mesurés, composants rejetés, limites, prochaines étapes |
+| [docs/REPO-EVALUATION-MATRIX.md](./docs/REPO-EVALUATION-MATRIX.md) | Matrice d'évaluation des dépôts (licences vérifiées, décisions) |
 | [docs/benchmarks/](./docs/benchmarks/) | Rapports JSON des mesures (robustesse, données réelles, volatilité) |
 | [docs/MAINTENANCE.md](./docs/MAINTENANCE.md) | Guide de maintenance et d'évolution |
 | [docs/LIMITATIONS-ROADMAP.md](./docs/LIMITATIONS-ROADMAP.md) | Limites restantes et feuille de route |

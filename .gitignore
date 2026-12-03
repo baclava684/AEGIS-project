@@ -7,6 +7,10 @@ data/*.db
 data/*.db-shm
 data/*.db-wal
 
+# Campagnes de découverte (bases de recherche et artefacts locaux)
+data/discovery-runs/
+data/research-artifacts/
+
 # Données de marché externes (validation) — jamais commitées, voir THIRD_PARTY_NOTICES.md §5
 data/external/
 Méridien-Vault/

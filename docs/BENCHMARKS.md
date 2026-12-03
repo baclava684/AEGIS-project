@@ -437,3 +437,165 @@ momentum exploitable : un seul DGP, pas de test de significativité entre
 stratégies, OHLC/volume simplifiés, pas de marché réel. Le résultat sert de
 contrôle de bon fonctionnement et de point de comparaison pour de futures
 expériences multi-DGP.
+
+## 8. Moteur de découverte (2026-12-03)
+
+Banc : `npm run benchmark:discovery` (`scripts/benchmark-discovery.js`),
+résultats bruts dans `docs/benchmarks/discovery-benchmark-2026-12-03.json`.
+
+### 8.1 Conditions de mesure
+
+| Élément | Valeur |
+| --- | --- |
+| Node.js | v22.22.3 |
+| Processeur | Intel Xeon @ 2.60 GHz, **2 cœurs** |
+| RAM totale | 3 940 Mo |
+| Plateforme | linux 6.1.158+ |
+| Panels | synthétiques déterministes (`src/engine/discovery/synthetic.js`), aucune donnée de marché |
+| Mesures | meilleur temps sur 1 à 3 répétitions, graines fixées, RSS relevé en fin de section |
+| Empreinte du run | `5afbc33f3ce0bb15` (hash des résultats hors RSS) |
+
+Ce banc mesure des **coûts de calcul** et un **taux de calibration
+statistique**. Il ne mesure aucune performance de marché.
+
+### 8.2 Variables : avant / après optimisation
+
+Le calcul des variables était en O(n × fenêtre) avec allocation par fenêtre.
+Réécriture en O(n) (sommes préfixes pour les moments, files monotones pour les
+extrêmes, entropie de permutation incrémentale, séries dérivées mémoïsées) et
+équivalence numérique vérifiée contre les implémentations naïves (écart max
+< 1e-9, aucun décalage de `null`).
+
+| Mesure (20 symboles × 400 barres = 8 000 barres, 93 variables) | Avant | Après | Facteur |
+| --- | ---: | ---: | ---: |
+| Durée totale des variables | 15 414,7 ms | **159,3 ms** | **×96,8** |
+| Barres/s | 519 | 50 219 | ×96,8 |
+| Valeurs de variable/s | 48 266 | 4 670 340 | ×96,8 |
+| Variable la plus coûteuse | `parkinson_126` : 2 289,9 ms | `spectral_entropy_64` : 49,3 ms | ×46 |
+
+Les deux mesures proviennent du même banc, avant puis après la réécriture
+(l'« avant » est le premier passage enregistré de `scripts/benchmark-discovery.js`,
+conservé dans l'historique du dépôt).
+
+### 8.3 Modèles d'arbres : avant / après
+
+Profilage isolé (6 000 lignes × 10 variables, `RandomForestModel` 20 arbres
+profondeur 6, `GradientBoostingModel` 20 arbres profondeur 3) :
+
+| Modèle | Avant | Après | Facteur |
+| --- | ---: | ---: | ---: |
+| Forêt aléatoire | 12 607 ms | **157 ms** | **×80** |
+| Gradient boosting | 5 286 ms | **113 ms** | **×47** |
+
+Causes : splits par tri complet à chaque nœud et `splice` O(n²) pour
+l'échantillonnage du boosting. Remplacés par des histogrammes de quantiles
+précalculés (une passe par nœud) et un Fisher-Yates partiel O(n).
+
+Contrôle de qualité (2 000 lignes non linéaires, `sin(2a) + b²`) :
+
+| Modèle | R² test |
+| --- | ---: |
+| Ridge (α = 0,01) | 0,022 |
+| Forêt aléatoire (40 arbres) | 0,687 |
+| Gradient boosting (60 arbres) | 0,709 |
+
+La vitesse n'a donc pas dégradé la qualité : les arbres restent nettement
+meilleurs que la régression linéaire sur une relation non linéaire, et la
+reproductibilité à graine fixe est testée.
+
+### 8.4 Mise à l'échelle du panel et caches
+
+| Panel | À froid | Cache chaud | Lignes/s (froid) | RSS |
+| --- | ---: | ---: | ---: | ---: |
+| 10 symboles × 500 j (5 000 barres) | 186,1 ms | 63,3 ms | 26 864 | 177,8 Mo |
+| 25 symboles × 500 j (12 500 barres) | 412,5 ms | 164,9 ms | 30 301 | 304,0 Mo |
+| 50 symboles × 500 j (25 000 barres) | 787,9 ms | 465,8 ms | 31 729 | 425,4 Mo |
+
+Le débit par ligne est quasi linéaire ; le RSS croît avec le nombre de séries
+mémoïsées (le cache LRU est borné, mais les matrices de variables du jeu de
+données restent en mémoire).
+
+Deux caches distincts sont mesurés :
+
+- **Cache de variables** (LRU par dataset × variable × symbole) : un second
+  passage sur le même panel coûte 63 ms au lieu de 186 ms (×2,9), et sert
+  directement la reprise d'une campagne.
+- **Cache de criblage** (tests univariés par pli × variable, plafonds séparés
+  par type d'entrée) : il évite de retester les mêmes variables d'un candidat à
+  l'autre. Avec un plafond commun de 256 entrées, le cache était thrashé
+  (279 entrées nécessaires pour 93 variables × 3 plis) ; les plafonds séparés
+  ont supprimé ce comportement.
+
+### 8.5 Matrice partagée vs recalcul par candidat
+
+Cinq candidats sur un panel de 8 000 barres et 51 variables :
+
+| Approche | Durée totale | Par candidat |
+| --- | ---: | ---: |
+| Matrice de variables partagée + cache | **232,0 ms** | 46 ms |
+| Recalcul complet de la matrice par candidat | 926,4 ms | 185 ms |
+
+**Gain ×3,99** (×4,78 sur un passage antérieur avec une autre composition de
+panel). C'est le principal levier d'échelle : sans matrice partagée, chaque essai
+paye l'extraction complète.
+
+### 8.6 Évaluation et backtest
+
+| Mesure | Valeur |
+| --- | --- |
+| Évaluation d'un candidat (9 000 lignes, 3 plis, sélection incluse) | moyenne **289 ms**, médiane mesurée séparément **≈ 105 ms** |
+| Débit correspondant | **207 candidats/min** (moyenne), ≈ 570/min sur la médiane |
+| Backtest (25 symboles × 500 séances, rebalancement) | 44,8 ms → **279 268 barres/s** |
+
+La moyenne est tirée par les candidats à large pool (75–93 variables) : le
+criblage corrèle chaque variable candidate aux variables déjà retenues. Les
+candidats à pool étroit (2–12 variables) descendent à 60–110 ms.
+
+### 8.7 Calibration statistique (détection vs faux positifs)
+
+Protocole identique dans les deux blocs : walk-forward purgé, FDR BY, PSR,
+PBO, White reality check, holdout **non consommé**. 16 symboles × 420 séances,
+budget 8 candidats, 3 plis de recherche, 3 plis de validation.
+
+Bloc A — configuration par défaut (horizon 5, portefeuille long-only) :
+
+| Monde | Graines | Expériences | Détections statistiques | Validations | Faux positifs |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Sans signal | 1–5 | 75 | 0 | 0 | **0 %** |
+| Signal lag-1 injecté | 31, 32 | 30 | 4 | 0 | — |
+
+Bloc B — configuration alignée sur le signal (horizon 1, portefeuille
+long-short, coûts 3 + 1 bp) :
+
+| Monde | Graines | Expériences | Détections statistiques | Validations | Faux positifs / détection |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Sans signal | 1–3 | 45 | 0 | 0 | **0 %** |
+| Signal lag-1 injecté | 31, 32 | 30 | 4 | **3** | **100 %** (2/2 runs) |
+
+Lecture honnête :
+
+- Le filtre ne valide **aucun** candidat sur 8 runs sans signal (0/8 runs,
+  0/120 expériences) : pas de faux positif observé sur cet échantillon.
+- Le signal injecté est détecté statistiquement dans les deux blocs (IC rang
+  positif, q-value significative, PBO bas, reality check significatif), mais
+  la **validation économique** (`portfolio_positive_after_costs`) échoue en
+  horizon 5 / long-only : un IC positif ne suffit pas à produire un Sharpe
+  positif après coûts.
+- En configuration alignée (horizon 1, long-short), la détection devient
+  complète : 3 validations sur 2 runs, toujours 0 faux positif sur 3 runs nuls.
+- La porte économique est donc contraignante par construction — c'est le
+  comportement voulu, pas un réglage destiné à faire passer des candidats.
+
+### 8.8 Ce que ces mesures ne montrent pas
+
+- Aucune exécution sur données de marché réelles n'est incluse ici ; le banc
+  « données réelles » (§7.2) concerne le moteur prévisionnel, pas la découverte.
+- Les débits sont ceux d'une machine à **2 cœurs** ; aucune parallélisation
+  multi-processus n'est implémentée, donc aucun gain de cœur n'est revendiqué.
+- Le « million d'expériences » n'est pas atteint : à ~200–570 candidats/min,
+  une campagne de 10 000 évaluations prend 20–50 minutes de calcul pur, avant
+  validation indépendante. Toute extrapolation au-delà est une projection, pas
+  une mesure.
+- La calibration porte sur 10 runs synthétiques : 0/8 faux positifs ne prouve
+  pas un taux de faux positifs nul, seulement l'absence d'observation sur cet
+  échantillon.
