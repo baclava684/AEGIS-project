@@ -22,7 +22,7 @@ import {
   summarizeRecords,
   temporalStability,
 } from '../src/engine/validation/metrics.js';
-import { evaluationStarts, runForecastEvaluation } from '../src/engine/validation/harness.js';
+import { compareModels, evaluationStarts, runForecastEvaluation } from '../src/engine/validation/harness.js';
 import {
   DGP_FAMILIES,
   buildSyntheticMarket,
@@ -31,7 +31,7 @@ import {
   regimeOf,
   regimeSwitchingMarket,
 } from '../src/engine/validation/synthetic.js';
-import { equalWeightedMarketIndex, parseStockCsv, volatilityRegimes } from '../src/engine/validation/realData.js';
+import { causalVolatilityRegimes, equalWeightedMarketIndex, parseStockCsv, volatilityRegimes } from '../src/engine/validation/realData.js';
 
 function record(date, overrides = {}) {
   return {
@@ -415,4 +415,113 @@ test('meanSignFlipTest : les blocs neutralisent une dépendance de moyenne', () 
   assert.equal(blocked.exact, false);
   assert.ok(blocked.p_value > 0.05, `blocs p = ${blocked.p_value}`);
   assert.equal(blocked.observed_mean, 0.04);
+});
+
+
+test('harness : contexte borné — aucune série future ni indice de fuite exposé', () => {
+  const market = regimeSwitchingMarket({ seed: 11, days: 700 });
+  let calls = 0;
+  runForecastEvaluation({
+    market,
+    models: {
+      sonde: (features, context) => {
+        calls += 1;
+        assert.equal(Object.hasOwn(context, 'rows'), false, 'la série complète ne doit pas être exposée');
+        assert.equal(Object.hasOwn(context, 'start'), false, 'un indice dans la série complète ne doit pas être exposé');
+        assert.equal(Object.isFrozen(context), true);
+        assert.equal(Object.isFrozen(context.history), true);
+        assert.ok(context.history.length > 0);
+        assert.ok(context.history.at(-1).date <= context.asOf);
+        assert.ok(context.history.every((row) => row.date <= context.asOf));
+        return { p10: features.last_close * 0.9, p50: features.last_close, p90: features.last_close * 1.1 };
+      },
+    },
+    horizonDays: 30,
+    stepDays: 30,
+    warmup: 280,
+  });
+  assert.ok(calls > 0);
+});
+
+test('harness : alignement par date effective, jamais par indice de ligne', () => {
+  const dates = Array.from({ length: 14 }, (_, index) => new Date(Date.UTC(2024, 0, 1 + index)).toISOString().slice(0, 10));
+  const makeRows = (ticker, skip = new Set()) => dates.filter((_, index) => !skip.has(index))
+    .map((date, index) => ({ ticker, date, close: 100 + index, volume: 1000, source: 'test' }));
+  const referenceRows = makeRows('AAA');
+  // BBB n'a pas la séance d'indice 4 : les fenêtres qui la traversent ne
+  // doivent pas être appariées avec une séance voisine.
+  const market = {
+    tickers: ['AAA', 'BBB'],
+    rowsByTicker: new Map([
+      ['AAA', referenceRows],
+      ['BBB', makeRows('BBB', new Set([4]))],
+    ]),
+  };
+  const evaluation = runForecastEvaluation({
+    market,
+    models: {
+      constant: (features) => ({ p10: features.last_close * 0.9, p50: features.last_close, p90: features.last_close * 1.1 }),
+    },
+    horizonDays: 2,
+    stepDays: 1,
+    warmup: 2,
+  });
+  assert.ok(evaluation.meta.skipped.missing_session >= 1, 'la séance absente est comptée');
+  assert.ok(evaluation.meta.skipped.horizon_mismatch >= 1, 'les calendriers incompatibles sont comptés');
+  for (const record of evaluation.records.constant) {
+    assert.equal(record.resolved_date, dates[dates.indexOf(record.date) + 2]);
+    const tickerRows = market.rowsByTicker.get(record.ticker);
+    assert.ok(tickerRows.some((row) => row.date === record.date));
+    assert.ok(tickerRows.some((row) => row.date === record.resolved_date));
+  }
+  // Aucun enregistrement BBB ne peut prétendre qu'une fenêtre de deux séances
+  // de référence contient aussi deux séances BBB si une séance manque.
+  const crossing = evaluation.records.constant.filter((record) => record.ticker === 'BBB'
+    && dates.indexOf(record.date) < 4 && dates.indexOf(record.resolved_date) > 4);
+  assert.deepEqual(crossing, []);
+});
+
+test('compareModels : inférence par blocs réellement appliquée', () => {
+  const make = (better) => Array.from({ length: 8 }, (_, index) => ({
+    date: `2024-01-0${index + 1}`,
+    dateIndex: index,
+    ticker: 'AAA',
+    interval: better ? 1 : 2,
+    pinball: 1,
+    absError: 1,
+    covered: 1,
+    width: 10,
+    direction: better ? 1 : 0,
+  }));
+  const comparison = compareModels(make(true), make(false), { blockLength: 1, iterations: 100 });
+  assert.equal(comparison.interval.mean_diff, -1);
+  assert.equal(comparison.interval.p_value, 0.007813);
+  assert.equal(comparison.interval.exact, true);
+  assert.equal(comparison.direction.n_pairs, 8);
+  assert.throws(() => compareModels(make(true), [], { blockLength: 1 }), RangeError);
+});
+
+test('parseStockCsv : rejette une date civile impossible même si Date.parse la normalise', () => {
+  const csv = [
+    'date,open,high,low,close,volume,Name',
+    '2020-02-30,1,1,1,10,100,AAA',
+    '2020-02-28,1,1,1,11,100,AAA',
+  ].join('\n');
+  const parsed = parseStockCsv(csv, { minObservations: 1 });
+  assert.deepEqual(parsed.rowsByTicker.get('AAA').map((row) => row.date), ['2020-02-28']);
+  assert.equal(parsed.stats.rejected, 1);
+});
+
+test('causalVolatilityRegimes : les seuils ne dépendent que du passé', () => {
+  const dates = Array.from({ length: 8 }, (_, index) => `2024-02-0${index + 1}`);
+  const base = { dates, volatility: [1, 2, 3, 4, 0.5, 2.5, 3.5, 100] };
+  const causal = causalVolatilityRegimes(base, { minObservations: 3 });
+  assert.equal(causal.has(dates[2]), false);
+  assert.equal(causal.get(dates[3]), 'stress');
+  assert.equal(causal.get(dates[4]), 'calme');
+  const withoutFutureShock = causalVolatilityRegimes({ dates: dates.slice(0, 7), volatility: base.volatility.slice(0, 7) }, { minObservations: 3 });
+  for (const date of dates.slice(3, 7)) assert.equal(causal.get(date), withoutFutureShock.get(date));
+  // La version ex post reste disponible, mais elle est explicitement non causale.
+  const exPost = volatilityRegimes({ dates, volatility: [1, 1, 1, 1, 1, 1, 1, 100] });
+  assert.ok(exPost.size > 0);
 });

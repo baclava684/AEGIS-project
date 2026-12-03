@@ -225,6 +225,9 @@ Détail : `assets/desktop/README.md`.
 | [docs/benchmarks/](./docs/benchmarks/) | Rapports JSON des mesures (robustesse, données réelles, volatilité) |
 | [docs/MAINTENANCE.md](./docs/MAINTENANCE.md) | Guide de maintenance et d'évolution |
 | [docs/LIMITATIONS-ROADMAP.md](./docs/LIMITATIONS-ROADMAP.md) | Limites restantes et feuille de route |
+| [docs/EVENT-SIMULATION.md](./docs/EVENT-SIMULATION.md) | Simulateur événementiel de recherche : contrat causal, coûts, validation, limites |
+| [docs/FORECAST-GOVERNANCE.md](./docs/FORECAST-GOVERNANCE.md) | Registre de prévisions auditable et preuves Obsidian/Discord non fiables |
+| [docs/AUDIT-ADDENDUM-2026-12-03.md](./docs/AUDIT-ADDENDUM-2026-12-03.md) | Corrections du harnais, avant/après vérifiable, nouveaux modules |
 
 ---
 
