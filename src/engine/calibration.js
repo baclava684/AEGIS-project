@@ -9,7 +9,6 @@
 import {
   clamp,
   effectiveSampleSize,
-  finiteValues,
   logLoss,
   mean,
   sigmoid,
@@ -232,6 +231,7 @@ export function empiricalIntervalCalibration(rows, {
   maximumNarrowing = 0.1,
   regimeVolatility = null,
   regimeBandwidth = 0.45,
+  targetCoverage = 0.8,
 } = {}) {
   const eligible = (rows || []).filter((row) => Number.isFinite(row?.outcome_price) && row.outcome_price > 0 &&
     Number.isFinite(row?.p10) && Number.isFinite(row?.p50) && Number.isFinite(row?.p90) &&
@@ -264,7 +264,7 @@ export function empiricalIntervalCalibration(rows, {
   const halfWidths = usable.map((row) => Math.max((row.p90 - row.p10) / 2, row.reference_price * 0.005, 0.01));
   const standardized = usable.map((row, index) => Math.abs(row.outcome_price - row.p50) / halfWidths[index]);
   const relativeErrors = usable.map((row) => (row.outcome_price - row.p50) / row.reference_price);
-  const rawScale = weightedQuantile(standardized, weights, 0.8);
+  const rawScale = weightedQuantile(standardized, weights, clamp(targetCoverage, 0.5, 0.98));
   const shrink = nEff / (nEff + 20);
   // Asymétrie assumée : élargir une bande est prudent, la réduire ne l'est pas.
   // Une baisse de volatilité peut être transitoire ; on ne resserre donc que
@@ -291,6 +291,7 @@ export function buildCalibrationProfile(rows, {
   timezone = 'Europe/Paris',
   halfLifeDays = 240,
   regimeVolatility = null,
+  intervalOptions = {},
 } = {}) {
   const sorted = (rows || []).slice().sort((a, b) => String(a.resolved_at || '').localeCompare(String(b.resolved_at || '')));
   const weights = temporalWeights(sorted, now, halfLifeDays);
@@ -302,7 +303,7 @@ export function buildCalibrationProfile(rows, {
   })).filter((sample) => sample.outcome !== null && sample.weight > 0);
   const calibrator = fitPlattCalibrator(binary);
   const summary = summarizeBinaryCalibration(binary);
-  const intervals = empiricalIntervalCalibration(sorted, { now, halfLifeDays, regimeVolatility });
+  const intervals = empiricalIntervalCalibration(sorted, { now, halfLifeDays, regimeVolatility, ...intervalOptions });
   const outcomes = binary.map((sample) => sample.outcome);
   return {
     timezone,
@@ -342,13 +343,4 @@ export function calibrationDiagnostics(profile) {
     },
     intervals: profile.intervals,
   };
-}
-
-export function finiteOrNull(value, digits = 4) {
-  return Number.isFinite(value) ? Number(value.toFixed(digits)) : null;
-}
-
-export function meanFinite(values) {
-  const clean = finiteValues(values);
-  return clean.length ? mean(clean) : null;
 }

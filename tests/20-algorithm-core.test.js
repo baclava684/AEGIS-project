@@ -153,6 +153,18 @@ test('Statistiques : quantiles, Student-t, pertes et drawdown sans imputation', 
   assert.ok(Math.abs(medianAbsoluteDeviation([1, 2, 3, 4, 5]) - 1.482602218505602) < 1e-9);
   assert.deepEqual(simpleReturns([100, 110, 99]).map((value) => Number(value.toFixed(4))), [0.1, -0.1]);
   assert.ok(ewmaVariance([0.01, -0.02, 0.015], { lambda: 0.94 }) > 0);
+  // Épinglage du dédoublonnage EWMA : λ=0,965 partagé reproduit bit à bit
+  // l'ancien calcul inline de forecasting (seed variance puis boucle).
+  const ewmaFixture = [0.01, -0.02, 0.015, 0.004, -0.011, 0.008, 0.002];
+  const inlineEwma = (() => {
+    let current = variance(ewmaFixture) ?? ewmaFixture[0] ** 2;
+    for (const value of ewmaFixture) current = 0.965 * current + (1 - 0.965) * value * value;
+    return Math.max(0, current);
+  })();
+  assert.equal(ewmaVariance(ewmaFixture, { lambda: 0.965 }), inlineEwma,
+    "ewmaVariance(λ=0,965) doit égaler l'implémentation inline historique");
+  assert.equal(ewmaVariance([], { lambda: 0.965 }), null);
+  assert.equal(ewmaVariance([0.02], { lambda: 0.965 }), 0.02 * 0.02);
   assert.ok(Math.abs(effectiveSampleSize([1, 1, 1, 1]) - 4) < 1e-12);
   assert.ok(Math.abs(effectiveSampleSize([1, 0, 0]) - 1) < 1e-12);
   assert.deepEqual(winsorize([1, 2, 3, 4, 5, 100], 0.1, 0.9).length, 6);
@@ -242,6 +254,19 @@ test('Calibration empirique : élargissement, asymétrie de prudence et pondéra
   assert.equal(empty.interval_scale, 1);
   assert.equal(empty.location_bias, 0);
 
+  // Cible de couverture optionnelle (défaut 0,8) : un quantile plus élevé
+  // élargit la bande brute, et la valeur est bornée à [0,5 ; 0,98].
+  const scale80 = empiricalIntervalCalibration(rows, { now: AS_OF, targetCoverage: 0.8 });
+  const scale90 = empiricalIntervalCalibration(rows, { now: AS_OF, targetCoverage: 0.9 });
+  assert.ok(scale90.raw_interval_scale >= scale80.raw_interval_scale,
+    `Un quantile de couverture plus élevé ne peut qu'élargir (${scale90.raw_interval_scale} vs ${scale80.raw_interval_scale})`);
+  const scale99 = empiricalIntervalCalibration(rows, { now: AS_OF, targetCoverage: 0.99 });
+  const scale98 = empiricalIntervalCalibration(rows, { now: AS_OF, targetCoverage: 0.98 });
+  assert.equal(scale99.raw_interval_scale, scale98.raw_interval_scale, 'targetCoverage doit être borné à 0,98');
+  const scale30 = empiricalIntervalCalibration(rows, { now: AS_OF, targetCoverage: 0.3 });
+  const scale50 = empiricalIntervalCalibration(rows, { now: AS_OF, targetCoverage: 0.5 });
+  assert.equal(scale30.raw_interval_scale, scale50.raw_interval_scale, 'targetCoverage doit être borné à 0,5');
+
   const profile = buildCalibrationProfile([
     ...Array.from({ length: 40 }, (_, index) => ({
       horizon: '3M', confidence: 0.7, direction_correct: index % 2,
@@ -253,6 +278,24 @@ test('Calibration empirique : élargissement, asymétrie de prudence et pondéra
   assert.ok(profile.n_directional > 0);
   assert.ok(profile.calibrator.predict(0.7) > 0 && profile.calibrator.predict(0.7) < 1);
   assert.ok(profile.effective_sample_size > 0);
+
+  // intervalOptions est propagé jusqu'à l'étalonnage d'intervalle.
+  const profileTarget = buildCalibrationProfile([
+    ...Array.from({ length: 40 }, (_, index) => ({
+      horizon: '3M', confidence: 0.7, direction_correct: index % 2,
+      p10: 90, p50: 101, p90: 112, reference_price: 100, outcome_price: index % 2 ? 112 : 92,
+      resolved_at: `2026-${String(1 + (index % 10)).padStart(2, '0')}-10T20:00:00Z`,
+    })),
+  ], { now: AS_OF, intervalOptions: { targetCoverage: 0.9 } });
+  const directTarget = empiricalIntervalCalibration([
+    ...Array.from({ length: 40 }, (_, index) => ({
+      horizon: '3M', confidence: 0.7, direction_correct: index % 2,
+      p10: 90, p50: 101, p90: 112, reference_price: 100, outcome_price: index % 2 ? 112 : 92,
+      resolved_at: `2026-${String(1 + (index % 10)).padStart(2, '0')}-10T20:00:00Z`,
+    })),
+  ], { now: AS_OF, targetCoverage: 0.9 });
+  assert.equal(profileTarget.intervals.raw_interval_scale, directTarget.raw_interval_scale,
+    'intervalOptions.targetCoverage doit atteindre empiricalIntervalCalibration');
 });
 
 test('Prévisions : Student-t, horizon agrégé, absence de fuite et qualité prudente', () => {
