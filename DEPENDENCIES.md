@@ -11,6 +11,21 @@
 | `node:http` | Serveur HTTP, API REST, `/health`, en-têtes de sécurité | `express` / `fastify` — surcouche superflue pour ~20 routes typées. |
 | `node:crypto` | SHA-256 (hashes vault & clés API), HMAC-SHA256 (sessions), nonces CSP | `bcryptjs` / `jsonwebtoken` — inutile pour des clés aléatoires 192 bits. |
 | `node:test` + `node:assert` | Tests unitaires, d'intégration et de résilience | `jest` / `vitest` — 200+ sous-dépendances pour le même résultat. |
-| `node:fs` / `node:child_process` | Accès direct vault Obsidian (Mode 1) + commits Git locaux |
-| `fetch` (runtime) | Connecteurs live et synchronisation bot Discord, uniquement si activés | `axios` / `undici` — `fetch` est natif et suffisant. | Librairies wrapper inutiles. |
-| SVG + CSS + JS vanilla | Dataviz (bande P10–P90, calibration, courbes stratégies, graphe Obsidian) et animations | `chart.js` / `d3` / `gsap` — 100–300 Ko évités, budget JS gzip divisé par 5. |
+| `node:fs` / `node:child_process` | Accès direct vault Obsidian (Mode 1) + commits Git locaux | — |
+| `fetch` (runtime) | Connecteurs live et synchronisation bot Discord, uniquement si activés | `axios` / `undici` — `fetch` est natif et suffisant. |
+| SVG + CSS + JS vanilla | Dataviz et interface sans CDN | `chart.js` / `d3` / `gsap` — dépendances non justifiées au regard du budget. |
+| Tableaux typés JS + `node:crypto` | Calcul vectorisé léger, features, AST symbolique et hachage de dataset | NumPy/Pandas introduiraient une seconde pile runtime pour des séries actuellement limitées. |
+
+## Évaluation des frameworks de recherche (décision 2026-12-03)
+
+| Technologie | Usage possible | Décision actuelle |
+|---|---|---|
+| Ray / Dask | Exécution parallèle/distribuée d'expériences | **Différé** : le corpus et les budgets de recherche actuels ne justifient pas un cluster ; l'API borne le travail. L'interface d'expérimentation doit rester séparable avant une adoption future. |
+| Polars | Transformations de grands panneaux, expressions columnar | **Différé** : aucun benchmark sur un univers historique sans biais ; le volume du service actuel est modeste. À réévaluer si la préparation devient le coût dominant. |
+| DuckDB | Analytique locale columnar/Parquet | **Différé** : SQLite reste le registre transactionnel ; un moteur analytique peut être évalué si les datasets externes versionnés grossissent. |
+| PyTorch / JAX | Représentation auto-supervisée, réseaux temporels, accélération GPU | **Non intégrés** : aucune preuve que la profondeur est justifiée par la quantité de données indépendantes. Pas de modèle Transformer/TCN/RNN entraîné ou de performance revendiquée. |
+| LightGBM / CatBoost, bibliothèques GBDT | Baseline non linéaire tabulaire | **Non intégrées** : source de dépendance runtime et/ou de distribution non disponible dans le socle ; il faut d'abord une validation point-in-time multi-actifs et un benchmark OOS. |
+
+Les helpers locaux couvrent une grille lazy, random search, un TPE-like discret, mutations évolutionnaires, successive halving, correction FDR, DSR et PBO. Ce sont des primitives expérimentales testées par le dépôt, pas l'équivalent complet d'Optuna, Hyperband, Ray Tune ou d'un stack de recherche industriel.
+
+Le point de référence reproductible `npm run benchmark:quant-research` exécute features + validation sur 10 000 barres synthétiques et 128 candidats en 2 237 ms dans le sandbox (hors génération, DB et attestation). Il justifie le maintien du moteur local borné pour ce profil précis ; il ne permet pas de conclure sur un univers multi-actifs réel. Aucun framework externe n'a été comparé ou intégré.

@@ -1,7 +1,7 @@
 # Moteur de découverte — conception, garanties, mesures
 
 Ce document décrit ce qui est réellement implémenté dans
-`src/engine/discovery/` (≈ 6 200 lignes de source, 33 tests dédiés ; 269 tests au total avec les suites existantes), les
+`src/engine/discovery/` (≈ 6 200 lignes de source, 33 tests dédiés ; 322 tests au total avec les suites existantes), les
 invariants tenus, et les mesures effectuées. Il ne décrit pas une intention :
 chaque garantie listée est couverte par un test ou par le banc
 `scripts/benchmark-discovery.js`.
@@ -139,15 +139,15 @@ accéder au holdout. Ces trois opérations lèvent `Privilège refusé` — test
 
 ## 9. Couverture de tests
 
-33 tests dédiés, ajoutés aux 236 tests existants (269 au total, 0 échec) :
+33 tests dédiés, ajoutés aux suites existantes (322 tests au total après fusion de `main`, 0 échec) :
 
 | Fichier | Tests | Ce qui est épinglé |
 | --- | ---: | --- |
-| `tests/35-discovery-data-features.test.js` | 7 | canonicalisation, doublons/dates, étiquettes, couverture, registre scellé, **non-anticipation**, matrice cross-sectionnelle |
-| `tests/36-discovery-statistics-validation.test.js` | 8 | HAC, BH/BY, PSR/DSR, PBO, reality check, purge/embargo, holdout à usage unique, modèles |
-| `tests/37-discovery-search-symbolic-store.test.js` | 8 | espace/graines, successive halving, NSGA-II, recherche aléatoire, expressions/GP, store (dédup, échecs, checkpoints), permissions d'agent |
-| `tests/38-discovery-engine-integration.test.js` | 8 | calibration monde nul/signal, holdout unique, compteurs distincts, lineage, reproductibilité, invariance de permutation, absence de holdout dans les plis, agents |
-| `tests/39-discovery-cli.test.js` | 2 | étude CLI de bout en bout, cohérence base/rapport, essai à blanc sans artefact |
+| `tests/40-discovery-data-features.test.js` | 7 | canonicalisation, doublons/dates, étiquettes, couverture, registre scellé, **non-anticipation**, matrice cross-sectionnelle |
+| `tests/41-discovery-statistics-validation.test.js` | 8 | HAC, BH/BY, PSR/DSR, PBO, reality check, purge/embargo, holdout à usage unique, modèles |
+| `tests/42-discovery-search-symbolic-store.test.js` | 8 | espace/graines, successive halving, NSGA-II, recherche aléatoire, expressions/GP, store (dédup, échecs, checkpoints), permissions d'agent |
+| `tests/43-discovery-engine-integration.test.js` | 8 | calibration monde nul/signal, holdout unique, compteurs distincts, lineage, reproductibilité, invariance de permutation, absence de holdout dans les plis, agents |
+| `tests/44-discovery-cli.test.js` | 2 | étude CLI de bout en bout, cohérence base/rapport, essai à blanc sans artefact |
 
 ## 10. Mesures
 
@@ -174,3 +174,27 @@ taux de calibration, pas une performance de marché.
   des séries ; sous 8 dates alignées ils sont désactivés plutôt que simulés.
 - **Pas de comparaison croisée** avec Qlib/vectorbt/tsfresh : impossible sans
   exécuter Python, hors du périmètre du runtime.
+
+## 12. Relation avec le laboratoire `src/engine/research/`
+
+La fusion de `main` a apporté un **laboratoire de recherche** distinct
+(`src/engine/research/`, migration `007_quantitative_research`, API et job
+autonome opt-in). Les deux couches partagent des intentions mais pas le même
+contrat :
+
+| Aspect | `engine/research/` (main) | `engine/discovery/` (cette branche) |
+| --- | --- | --- |
+| usage | service HTTP + job planifié, 250 candidats/appel, 4 lancements/h | CLI et module, campagnes longues hors requête |
+| variables | catalogue OHLCV + DSL d'expressions fermé | 93 définitions versionnées, test de troncature systématique |
+| recherche | random, TPE discret, mutations, successive halving | + NSGA-II, GP symbolique Pareto |
+| validation | walk-forward, test verrouillé, FDR BY, DSR, PBO | + coffre de holdout à usage unique, reality check, purge/embargo vérifiés pli par pli |
+| exécution | rendements de facteur, coûts de rotation | portefeuille complet : poids contraints, lag, slippage, impact, turnover |
+| persistance | tables 007 + registre des essais | base de recherche séparée, artefacts SHA-256, checkpoints |
+
+**C'est une duplication à traiter, pas un acquis.** Deux moteurs qui
+implémentent FDR/DSR/PBO séparément peuvent diverger. Décision immédiate :
+aucun des deux n'est supprimé sans mesure ; la consolidation est inscrite
+comme tâche P4-12 dans `docs/PLAN-PRIORISE.md`. Piste privilégiée : faire de
+`discovery/` le noyau statistique (features causales, holdout, coûts) et de
+`research/` la façade applicative (API, scheduler, registre SQLite applicatif),
+en supprimant les implémentations redondantes après tests de non-régression.
