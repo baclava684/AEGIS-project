@@ -8,9 +8,15 @@
  *
  * Garanties :
  * - À chaque date d'émission, un modèle ne reçoit que les lignes de cotation
- *   dont la date est ≤ à la date d'émission (`rows.filter(r => r.date <= asOf)`).
- * - Le réalisé est la clôture située exactement `horizonDays` séances plus tard
- *   dans la série du titre (aucun recalage « au plus proche » qui tricherait).
+ *   dont la date est ≤ à la date d'émission (`history`, copie figée).
+ * - Le contexte ne contient **aucune série future** : une stratégie ne peut
+ *   donc pas contourner le walk-forward en lisant `rows[start + horizon]`.
+ * - Les titres sont alignés par **date effective**, jamais par indice de
+ *   ligne. Une séance absente ou un calendrier incompatible entraîne une
+ *   exclusion comptée, pas un appariement avec une date voisine.
+ * - Le réalisé est la clôture de la date d'échéance du calendrier de
+ *   référence, exactement `horizonDays` séances plus tard, et le nombre de
+ *   séances du titre doit également correspondre.
  * - Les variables de marché sont construites une seule fois par couple
  *   (date, titre) et transmises à tous les modèles.
  *
@@ -18,7 +24,7 @@
  */
 
 import { buildMarketFeatures } from '../forecasting.js';
-import { scoreForecast } from './metrics.js';
+import { pairedBlockPermutation, scoreForecast } from './metrics.js';
 
 const DAY_MS = 86400000;
 
@@ -51,10 +57,34 @@ export function evaluationStarts(rows, { warmup, horizonDays, stepDays, maxDates
  * @returns {Object} Variables `buildMarketFeatures`.
  */
 export function featuresAt(rows, start, ticker) {
+  if (!Array.isArray(rows) || !rows[start]) throw new RangeError('featuresAt : indice de séance invalide.');
   const asOf = rows[start].date;
   const now = new Date(`${asOf}T20:00:00Z`);
-  const history = rows.filter((row) => row.date <= asOf);
+  const history = rows.slice(0, start + 1);
   return buildMarketFeatures(history, { now, ticker, timezone: 'UTC' });
+}
+
+/**
+ * Index date → position, en refusant les dates dupliquées et les séries non
+ * strictement chronologiques. Cette seconde garde est indispensable :
+ * `featuresAt` borne l'historique par position, ce qui ne serait pas causal
+ * sur une série désordonnée.
+ */
+function datePositions(rows, ticker) {
+  const positions = new Map();
+  let previous = null;
+  for (let index = 0; index < rows.length; index += 1) {
+    const date = rows[index]?.date;
+    if (typeof date !== 'string' || positions.has(date)) {
+      throw new RangeError(`Série ${ticker} invalide : date absente ou dupliquée (${date}).`);
+    }
+    if (previous !== null && date <= previous) {
+      throw new RangeError(`Série ${ticker} non chronologique : ${previous} puis ${date}.`);
+    }
+    positions.set(date, index);
+    previous = date;
+  }
+  return positions;
 }
 
 /**
@@ -87,17 +117,29 @@ export function runForecastEvaluation({
   calibrationEvery = 10,
 }) {
   const { tickers, rowsByTicker } = market;
+  if (!Array.isArray(tickers) || !tickers.length) throw new RangeError('Le marché doit contenir au moins un titre.');
+  if (new Set(tickers).size !== tickers.length) throw new RangeError('Le marché contient des tickers dupliqués.');
   const reference = rowsByTicker.get(tickers[0]);
+  if (!Array.isArray(reference) || !reference.length) throw new RangeError(`Série de référence absente : ${tickers[0]}.`);
   const starts = evaluationStarts(reference, { warmup, horizonDays, stepDays, maxDates });
+  const positionsByTicker = new Map(tickers.map((ticker) => {
+    const rows = rowsByTicker.get(ticker);
+    if (!Array.isArray(rows)) throw new RangeError(`Série absente : ${ticker}.`);
+    return [ticker, datePositions(rows, ticker)];
+  }));
   const records = Object.fromEntries([...Object.keys(models), ...Object.keys(calibratedModels)].map((name) => [name, []]));
   const resolved = [];
   const dates = [];
+  const skipped = { missing_session: 0, insufficient_history: 0, missing_maturity: 0, horizon_mismatch: 0, invalid_features: 0 };
   let profile = null;
   let sinceRebuild = Infinity;
   const baseName = Object.keys(models)[0];
+  if (!baseName) throw new RangeError('Au moins un modèle de référence est requis.');
 
   for (const start of starts) {
     const asOf = reference[start].date;
+    const maturity = reference[start + horizonDays];
+    if (!maturity) continue;
     dates.push(asOf);
     if (calibrationProvider && sinceRebuild >= calibrationEvery) {
       // Walk-forward strict : seuls les résultats dont l'échéance est ≤ asOf.
@@ -109,23 +151,41 @@ export function runForecastEvaluation({
     const dateIndex = dates.length - 1;
     for (const ticker of tickers) {
       const rows = rowsByTicker.get(ticker);
-      const future = rows[start + horizonDays];
-      if (!future) continue;
-      const features = featuresAt(rows, start, ticker);
-      if (!Number.isFinite(features.last_close)) continue;
-      const context = {
+      const positions = positionsByTicker.get(ticker);
+      // Alignement par date effective : aucune cotation d'un autre jour n'est
+      // substituée, et aucun indice de la série de référence n'est supposé
+      // correspondre à la même séance chez tous les titres.
+      const tickerStart = positions.get(asOf);
+      if (tickerStart === undefined) { skipped.missing_session += 1; continue; }
+      if (tickerStart < warmup) { skipped.insufficient_history += 1; continue; }
+      const futureIndex = positions.get(maturity.date);
+      if (futureIndex === undefined) { skipped.missing_maturity += 1; continue; }
+      if (futureIndex - tickerStart !== horizonDays) { skipped.horizon_mismatch += 1; continue; }
+      const future = rows[futureIndex];
+      const features = featuresAt(rows, tickerStart, ticker);
+      if (!Number.isFinite(features.last_close)) { skipped.invalid_features += 1; continue; }
+      // `history` est une copie bornée : le modèle ne reçoit ni la série
+      // complète, ni l'indice permettant d'aller chercher le futur.
+      const history = Object.freeze(rows.slice(0, tickerStart + 1).map((row) => Object.freeze({ ...row })));
+      const context = Object.freeze({
         asOf,
         now: new Date(`${asOf}T20:00:00Z`),
         ticker,
         horizonDays,
-        start,
-        rows,
-        history: rows.filter((row) => row.date <= asOf),
-      };
+        history,
+      });
       for (const [name, model] of Object.entries(models)) {
         const forecast = model(features, context);
         records[name].push({
-          date: asOf, dateIndex, ticker,
+          date: asOf,
+          dateIndex,
+          ticker,
+          resolved_date: future.date,
+          reference_price: features.last_close,
+          outcome_price: future.close,
+          p10: forecast.p10,
+          p50: forecast.p50,
+          p90: forecast.p90,
           ...scoreForecast(forecast, future.close, features.last_close),
         });
         if (name === baseName) {
@@ -148,7 +208,15 @@ export function runForecastEvaluation({
       for (const [name, model] of Object.entries(calibratedModels)) {
         const forecast = model(features, context, profile);
         records[name].push({
-          date: asOf, dateIndex, ticker,
+          date: asOf,
+          dateIndex,
+          ticker,
+          resolved_date: future.date,
+          reference_price: features.last_close,
+          outcome_price: future.close,
+          p10: forecast.p10,
+          p50: forecast.p50,
+          p90: forecast.p90,
           ...scoreForecast(forecast, future.close, features.last_close),
         });
       }
@@ -159,7 +227,7 @@ export function runForecastEvaluation({
     dates,
     horizonDays,
     stepDays,
-    meta: { tickers: tickers.length, dates: dates.length, warmup, calibrationEvery },
+    meta: { tickers: tickers.length, dates: dates.length, warmup, calibrationEvery, skipped },
   };
 }
 
@@ -175,15 +243,29 @@ export function runForecastEvaluation({
  * @param {number} [options.seed=20261202]
  * @returns {Object}
  */
-export function compareModels(recordsA, recordsB, { blockLength, iterations = 2000, seed = 20261202 } = {}) {
-  const metrics = ['interval', 'pinball', 'absError', 'covered', 'width'];
+export function compareModels(recordsA, recordsB, { blockLength = 1, iterations = 2000, seed = 20261202 } = {}) {
+  if (!Array.isArray(recordsA) || !Array.isArray(recordsB) || recordsA.length !== recordsB.length) {
+    throw new RangeError('compareModels : les deux séries doivent avoir la même longueur.');
+  }
+  const metrics = ['interval', 'pinball', 'absError', 'covered', 'width', 'direction'];
   const result = {};
   for (const metric of metrics) {
-    const differences = recordsA.map((record, index) => record[metric] - recordsB[index][metric]);
+    const differences = recordsA.map((record, index) => {
+      if (metric === 'direction'
+        && !((record.direction === 0 || record.direction === 1)
+          && (recordsB[index].direction === 0 || recordsB[index].direction === 1))) return null;
+      return record[metric] - recordsB[index][metric];
+    });
     const valid = differences.filter(Number.isFinite);
+    const inference = pairedBlockPermutation(recordsA, recordsB, { metric, blockLength, iterations, seed });
     result[metric] = {
       mean_diff: valid.length ? Number((valid.reduce((sum, value) => sum + value, 0) / valid.length).toFixed(4)) : null,
       n_pairs: valid.length,
+      p_value: inference.p_value,
+      min_p_value: inference.min_p_value,
+      blocks: inference.blocks,
+      dates: inference.dates,
+      exact: inference.exact,
     };
   }
   return result;

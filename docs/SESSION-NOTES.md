@@ -138,3 +138,42 @@ Détail et mesures : `docs/AUDIT-2026-12-03.md` (A1 à A10). Résumé :
        compléter `RESEARCH-SIX-REPOS.md`.
 6. [ ] `npm run verify:all` complet après resynchronisation documentaire.
 7. [ ] Audit final.
+
+---
+
+## Continuation 2026-12-03 — branche `arena/1e360d95-meridian-project`
+
+### Terminé et vérifié
+
+- Harnais de prévision : alignement par date effective, exclusions comptées,
+  rejet des séries non chronologiques, contexte borné sans `rows`/`start`,
+  direction nulle exclue des paires, régimes causaux ajoutés.
+- `scripts/experiment-signal.js` : suppression de la lecture directe du futur ;
+  réalisé rattaché depuis les enregistrements notés. Exécution synthétique de
+  contrôle réussie.
+- Nouveau simulateur événementiel indépendant (`src/engine/simulation/`) :
+  exécution différée, coûts/liquidité, cibles/ordres, risque, métriques,
+  baselines, walk-forward, OOS, sensibilités, ablation, régimes, bootstrap et
+  run cards. Aucun ordre réel.
+- Gouvernance : `forecastTracker.js` (registre chaîné, résolution contrôlée,
+  évaluation, persistance atomique) et `evidence.js` (preuves non fiables,
+  citations, masquage de secrets).
+- Banc synthétique reproductible : `scripts/benchmark-simulation.js`, rapport
+  `docs/benchmarks/event-simulation-synthetic.json`.
+- Documentation : `EVENT-SIMULATION.md`, `FORECAST-GOVERNANCE.md`,
+  `AUDIT-ADDENDUM-2026-12-03.md`, ADR-011/012, TESTS/README/MAINTENANCE/
+  TARGET-ARCHITECTURE/LIMITATIONS/BENCHMARKS mis à jour.
+- `npm run verify:all` : syntaxe 122 fichiers OK, contrats OK, **274 tests,
+  23 suites, 0 échec**, build OK, smoke E2E OK.
+
+### Reste à faire (non revendiqué)
+
+- Exécuter le banc réel quand `data/external/all_stocks_5yr.csv` est disponible
+  (absent ici) ; ne pas extrapoler les résultats synthétiques.
+- Étendre le banc du simulateur à plusieurs DGP/graines et à un test de
+  significativité entre stratégies, sans sélectionner le meilleur backtest.
+- Alimenter le registre avec des prévisions réelles échues ; décider ensuite,
+  sur preuves, d'une intégration au pipeline. Production inchangée.
+- Revérifier les révisions/licences des six dépôts si une intégration de code
+  est envisagée ; les documents existants restent la référence, mais cette
+  session n'a pas recloné les dépôts externes.
