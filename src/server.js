@@ -103,9 +103,10 @@ function sendBrandAsset(res, pathname) {
 
 async function readJsonBody(req, maxBytes = 256 * 1024) {
   const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
-  // Un formulaire HTML cross-site ne peut pas produire `application/json` : ce refus ferme la porte au CSRF
+  // Un formulaire HTML cross-site peut produire `text/plain` (enctype) mais pas
+  // `application/json` : refuser les types « simple request » ferme la porte au CSRF
   // sur les endpoints publics (mode démonstration sans clé).
-  if (contentType && contentType !== 'application/json' && contentType !== 'text/plain') {
+  if (contentType && contentType !== 'application/json') {
     const err = new Error('Content-Type non supporté : application/json attendu.');
     err.statusCode = 415;
     throw err;

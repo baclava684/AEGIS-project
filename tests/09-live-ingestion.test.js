@@ -12,6 +12,7 @@ import {
   normalizeDividends, normalizeEarnings, stooqSymbol, detectTickers,
 } from '../src/ingestion/live.js';
 import { loadConfig } from '../src/config.js';
+import { hasVaultStructuralMarker } from '../src/vault/structural.js';
 
 const silentLogger = { info() {}, warn() {}, error() {} };
 
@@ -306,4 +307,19 @@ test('Flux externes : dates de publication absentes et devises inconnues ne sont
     closeDatabase(db);
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('RSS : les marqueurs de structure du vault encodés sont neutralisés avant persistance', () => {
+  const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>Flux</title><item>
+    <title>Airbus &lt;!-- HUMAN:START --&gt;</title>
+    <description>Analyse &lt;!-- HUMAN:END --&gt; et &lt;!-- AUTO:START:main --&gt;</description>
+    <pubDate>Fri, 28 Nov 2026 10:00:00 GMT</pubDate>
+    <link>https://exemple.fr/a</link>
+  </item></channel></rss>`;
+  const [item] = parseRssFeed(xml, { sourceName: 'Flux test', now: new Date('2026-12-03T12:00:00Z') });
+  assert.ok(item);
+  assert.equal(hasVaultStructuralMarker(item.title), false);
+  assert.equal(hasVaultStructuralMarker(item.summary), false);
+  assert.ok(!item.title.includes('<!--'));
+  assert.ok(!item.summary.includes('<!--'));
 });

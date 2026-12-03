@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { FsVaultStorage, RestVaultStorage, normalizeVaultRelPath } from './storage.js';
+import { escapeVaultStructuralMarkers } from './structural.js';
 import { forecastNoteName, recommendationNoteName } from './noteNames.js';
 import { getVerifiedContributorScore } from '../engine/discord.js';
 import { hasVerifiedOutcome, hasVerifiedClose, isDemoSource, marketDate, marketSchedule } from '../engine/marketQuotes.js';
@@ -443,7 +444,14 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
     const safeFolder = normalizeVaultRelPath(note.folder || TYPE_TO_FOLDER[note.type] || '00_Inbox');
     const safeFilename = normalizeVaultRelPath(note.filename);
     const requestedRel = `${safeFolder}/${safeFilename}`;
-    const sectionName = note.sectionName || note.type || 'main';
+    const sectionName = String(note.sectionName || note.type || 'main');
+    // Le nom de section est interpolé dans un marqueur : il doit rester un identifiant simple.
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(sectionName)) {
+      const err = new Error(`Nom de section AUTO invalide : ${sectionName}`);
+      err.code = 'VAULT_INVALID_SECTION';
+      err.statusCode = 400;
+      throw err;
+    }
     const autoStart = `<!-- AUTO:START:${sectionName} -->`;
     const autoEnd = `<!-- AUTO:END:${sectionName} -->`;
     const humanStart = '<!-- HUMAN:START -->';
@@ -474,7 +482,10 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
 
       const now = new Date().toISOString();
       let humanContent = '\n';
-      let extraOutsideHuman = '';
+      // Régions non administrées : conservées octet pour octet autour des blocs gérés.
+      let prefixOutsideAuto = '';
+      let middleOutsideAuto = '\n\n## Notes personnelles\n';
+      let suffixOutsideHuman = '\n';
       let conflict = false;
       let created = note.created || now;
       let existingAliases = [];
@@ -498,8 +509,33 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
         }
         humanContent = extractedHuman;
 
+        // Repérer les marqueurs AUTO réellement présents : un renommage de type ne doit pas
+        // faire perdre les régions personnalisées ni empêcher la détection de conflit.
+        const autoStarts = [...oldBody.matchAll(/<!-- AUTO:START:([^>]+?) -->/g)];
+        const autoEnds = [...oldBody.matchAll(/<!-- AUTO:END:([^>]+?) -->/g)];
+        const humanStartIdx = oldBody.indexOf(humanStart);
+        const humanEndIdx = oldBody.indexOf(humanEnd);
+        const oldAutoStart = autoStarts.length === 1 ? autoStarts[0][0] : null;
+        const oldAutoEnd = autoEnds.length === 1 ? autoEnds[0][0] : null;
+        const autoStartIdx = oldAutoStart ? oldBody.indexOf(oldAutoStart) : -1;
+        const autoEndIdx = oldAutoEnd ? oldBody.indexOf(oldAutoEnd) : -1;
+        const sameSection = autoStarts[0]?.[1] === autoEnds[0]?.[1];
+        if (!oldAutoStart || !oldAutoEnd || !sameSection || autoStarts.length !== 1 || autoEnds.length !== 1 ||
+            autoStartIdx < 0 || autoEndIdx < autoStartIdx + oldAutoStart.length || humanStartIdx < autoEndIdx + oldAutoEnd.length ||
+            humanEndIdx < humanStartIdx + humanStart.length) {
+          const err = new Error(`Structure AUTO/HUMAN absente, ambiguë ou désordonnée dans ${relPath} ; aucune écriture effectuée.`);
+          err.code = 'VAULT_LAYOUT_INVALID';
+          throw err;
+        }
+
+        // Tout ce qui n'appartient ni au bloc AUTO ni au bloc HUMAN est une région
+        // utilisateur : préfixe, section intermédiaire (y compris son titre) et suffixe.
+        prefixOutsideAuto = oldBody.slice(0, autoStartIdx);
+        middleOutsideAuto = oldBody.slice(autoEndIdx + oldAutoEnd.length, humanStartIdx);
+        suffixOutsideHuman = oldBody.slice(humanEndIdx + humanEnd.length);
+
         // Vérification de conflit sur bloc AUTO (si quelqu'un a modifié le bloc AUTO à la main)
-        const diskAuto = extractBlock(oldBody, autoStart, autoEnd);
+        const diskAuto = extractBlock(oldBody, oldAutoStart, oldAutoEnd);
         if (existingEntry && existingEntry.auto_hash && diskAuto !== null) {
           const currentDiskAutoHash = sha256(diskAuto.trim());
           if (currentDiskAutoHash !== existingEntry.auto_hash) {
@@ -533,20 +569,15 @@ ${diskAuto.trim()}
           }
         }
 
-        // Préserver toute section personnalisée ajoutée hors AUTO et hors "## Notes personnelles"
-        const afterAutoIdx = oldBody.indexOf(autoEnd);
-        const humanHeadingIdx = oldBody.indexOf('## Notes personnelles');
-        if (afterAutoIdx !== -1 && humanHeadingIdx !== -1 && humanHeadingIdx > afterAutoIdx + autoEnd.length) {
-          const middle = oldBody.slice(afterAutoIdx + autoEnd.length, humanHeadingIdx).trim();
-          if (middle) extraOutsideHuman = `\n\n${middle}`;
-        }
       }
 
-      const autoBodyTrimmed = String(note.autoBody || '').trim();
+      // Le corps AUTO peut provenir d'une source externe (Discord, RSS, MCP…) :
+      // les marqueurs réservés sont neutralisés avant toute écriture.
+      const autoBodyTrimmed = escapeVaultStructuralMarkers(String(note.autoBody || '').trim());
       const autoHash = sha256(autoBodyTrimmed);
 
       const composedBody =
-        `${autoStart}\n${autoBodyTrimmed}\n${autoEnd}${extraOutsideHuman}\n\n## Notes personnelles\n${humanStart}${humanContent}${humanEnd}\n`;
+        `${prefixOutsideAuto}${autoStart}\n${autoBodyTrimmed}\n${autoEnd}${middleOutsideAuto}${humanStart}${humanContent}${humanEnd}${suffixOutsideHuman}`;
 
       const meta = {
         id: note.id,

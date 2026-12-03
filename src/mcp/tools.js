@@ -85,6 +85,46 @@ export const MCP_TOOL_DEFINITIONS = [
   },
 ];
 
+
+function invalidArguments(message) {
+  const err = new Error(`Arguments MCP invalides : ${message}`);
+  err.statusCode = 400;
+  err.code = 'MCP_INVALID_ARGUMENTS';
+  return err;
+}
+
+/**
+ * Validation serveur minimale du sous-ensemble JSON Schema exposé aux clients.
+ * Les schémas sont des contrats : les appliquer ici évite qu'un appelant IA ou
+ * HTTP contourne required/type/enum et atteigne la base avec des valeurs invalides.
+ */
+export function validateMcpToolArguments(definition, args) {
+  if (args === undefined) args = {};
+  if (!args || typeof args !== 'object' || Array.isArray(args)) throw invalidArguments('un objet est attendu.');
+  const schema = definition?.inputSchema || {};
+  const properties = schema.properties || {};
+  for (const name of schema.required || []) {
+    if (args[name] === undefined || args[name] === null) throw invalidArguments(`champ requis absent : ${name}.`);
+  }
+  for (const [name, rule] of Object.entries(properties)) {
+    const value = args[name];
+    if (value === undefined || value === null) continue;
+    if (rule.type === 'string' && typeof value !== 'string') throw invalidArguments(`${name} doit être une chaîne.`);
+    if (rule.type === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) throw invalidArguments(`${name} doit être un nombre fini.`);
+    if (rule.type === 'boolean' && typeof value !== 'boolean') throw invalidArguments(`${name} doit être un booléen.`);
+    if (rule.type === 'array') {
+      if (!Array.isArray(value)) throw invalidArguments(`${name} doit être un tableau.`);
+      if (rule.items?.type === 'string' && value.some((item) => typeof item !== 'string')) {
+        throw invalidArguments(`${name} ne doit contenir que des chaînes.`);
+      }
+    }
+    if (Array.isArray(rule.enum) && !rule.enum.includes(value)) {
+      throw invalidArguments(`${name} doit valoir ${rule.enum.join(', ')}.`);
+    }
+  }
+  return args;
+}
+
 export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
   const def = MCP_TOOL_DEFINITIONS.find((t) => t.name === toolName);
   if (!def) {
@@ -97,6 +137,7 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
     err.statusCode = 403;
     throw err;
   }
+  args = validateMcpToolArguments(def, args);
 
   let result;
   switch (toolName) {
