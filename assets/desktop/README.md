@@ -1,7 +1,9 @@
 # Raccourci bureau — Méridien
 
 Le logo et l'icône sont dans `assets/icons/` (`logo.svg` maître, `icon-512.png`, `favicon.ico`).
-Le raccourci pointe sur le serveur local : il démarre `src/server.js` puis ouvre le navigateur.
+Le raccourci pointe sur le serveur local : il démarre `src/server.js` puis ouvre une nouvelle fenêtre du navigateur en plein écran lorsqu'un navigateur compatible est détecté (Chrome, Chromium, Edge, Brave ou Vivaldi).
+
+Le lanceur utilise le plein écran standard du navigateur, **pas le mode kiosque** : **F11** permet donc toujours de quitter le plein écran, puis d'y revenir. Si aucun navigateur compatible n'est détecté, le navigateur par défaut est ouvert normalement et F11 reste disponible manuellement.
 
 ## Linux (recommandé)
 
@@ -13,6 +15,12 @@ bash scripts/install-desktop-shortcut.sh --uninstall
 L'installateur détecte le Bureau (`~/Bureau`, `~/Desktop` ou `xdg-user-dir DESKTOP`),
 copie l'icône dans `~/.local/share/icons/hicolor/512x512/apps/meridien.png`
 et installe l'entrée `meridien.desktop` (marquée « de confiance » pour GNOME).
+
+Si l'exécutable du navigateur n'est pas dans le `PATH`, il peut être indiqué explicitement :
+
+```bash
+MERIDIEN_BROWSER=/chemin/vers/chromium npm run desktop
+```
 
 ## Windows
 

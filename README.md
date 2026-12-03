@@ -36,8 +36,10 @@ Ouvrez ensuite `http://localhost:3000`. En développement, une base vide charge 
 
 ```bash
 npm run desktop:install    # Icône + raccourci « Méridien » sur le Bureau
-npm run desktop            # Démarre le serveur local et ouvre le terminal
+npm run desktop            # Démarre le serveur local et ouvre le terminal en plein écran
 ```
+
+Avec un navigateur compatible (Chrome, Chromium, Edge, Brave ou Vivaldi), le lanceur ouvre une nouvelle fenêtre en plein écran. **F11** permet toujours de quitter puis de réactiver ce mode ; le mode kiosque n'est pas utilisé. Si le navigateur n'est pas détecté sous Linux, son exécutable peut être précisé avec `MERIDIEN_BROWSER=/chemin/vers/navigateur npm run desktop`.
 
 Voir `assets/desktop/README.md` pour Windows et macOS.
 
