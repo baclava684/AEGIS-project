@@ -1,0 +1,281 @@
+/**
+ * Protocole de validation chronologique et verrouillage du holdout final.
+ *
+ * Le moteur de découverte n'a pas le droit de transformer le holdout en
+ * ensemble d'entraînement par essais répétés. Le `HoldoutVault` réserve une
+ * évaluation unique par jeu de données ; une seconde tentative est refusée
+ * même si la première a échoué. Les splits de développement restent purgés
+ * des étiquettes qui chevauchent le début du test.
+ *
+ * @module engine/discovery/validation
+ */
+
+import { directionalMetrics, regressionMetrics } from './models.js';
+import { deflatedSharpeRatio, neweyWestTest, probabilisticSharpeRatio, sharpeRatio } from './statistics.js';
+import { mean, quantile, spearman, standardDeviation } from './canonical.js';
+
+/** Sépare les dates de développement du holdout final (dernières dates). */
+export function assignFinalHoldout(dataset, { fraction = 0.2, startDate = null, minDates = 20 } = {}) {
+  if (!(fraction > 0 && fraction < 1)) throw new RangeError('fraction de holdout invalide.');
+  const dates = dataset.dates;
+  const holdoutCount = Math.max(minDates, Math.ceil(dates.length * fraction));
+  if (holdoutCount >= dates.length - 10) throw new RangeError('Holdout trop grand : développement insuffisant.');
+  const start = startDate || dates[dates.length - holdoutCount];
+  if (!dates.includes(start)) throw new RangeError(`Date de holdout inconnue : ${start}`);
+  const holdoutDates = dates.filter((date) => date >= start);
+  const developmentDates = dates.filter((date) => date < start);
+  return {
+    ...dataset,
+    holdout: {
+      start_date: holdoutDates[0],
+      end_date: holdoutDates.at(-1),
+      dates: holdoutDates,
+      fraction: holdoutDates.length / dates.length,
+      access_policy: 'single_evaluation_per_dataset',
+    },
+    developmentDates,
+    developmentIndices: dataset.rows.map((row, index) => row.date < start ? index : -1).filter((index) => index >= 0),
+    holdoutIndices: dataset.rows.map((row, index) => row.date >= start ? index : -1).filter((index) => index >= 0),
+  };
+}
+
+/**
+ * Walk-forward de panel : chaque pli teste un bloc de dates postérieur à son
+ * entraînement. Les lignes dont l'étiquette finit dans le test sont purgées ;
+ * un embargo additionnel peut retirer les dates juste avant le test.
+ */
+export function panelWalkForwardSplits(dataset, {
+  folds = 4,
+  horizon = 1,
+  embargo = 0,
+  minTrainDates = 60,
+  trainWindowDates = null,
+  holdoutStart = null,
+} = {}) {
+  const cutoff = holdoutStart || dataset.holdout?.start_date || null;
+  const dates = dataset.dates.filter((date) => !cutoff || date < cutoff);
+  if (dates.length < folds + 2) throw new RangeError('Pas assez de dates pour le walk-forward.');
+  const block = Math.floor(dates.length / (folds + 1));
+  if (block < 2) throw new RangeError('Blocs de test trop petits.');
+  const dateToIndex = new Map(dataset.dates.map((date, index) => [date, index]));
+  const rowsByDate = new Map();
+  for (let index = 0; index < dataset.rows.length; index += 1) {
+    const row = dataset.rows[index];
+    if (cutoff && row.date >= cutoff) continue;
+    if (!rowsByDate.has(row.date)) rowsByDate.set(row.date, []);
+    rowsByDate.get(row.date).push(index);
+  }
+  const splits = [];
+  for (let fold = 0; fold < folds; fold += 1) {
+    const testStartIndex = (fold + 1) * block;
+    const testEndIndex = fold === folds - 1 ? dates.length : Math.min(dates.length, (fold + 2) * block);
+    if (testStartIndex >= testEndIndex) continue;
+    const testDates = dates.slice(testStartIndex, testEndIndex);
+    const testSet = new Set(testDates);
+    const test = [];
+    for (const date of testDates) test.push(...(rowsByDate.get(date) || []));
+    const testStartGlobal = dateToIndex.get(testDates[0]);
+    const gapStart = Math.max(0, testStartGlobal - Math.max(0, embargo));
+    const train = [];
+    let purged = 0;
+    let embargoed = 0;
+    for (const [date, indices] of rowsByDate) {
+      if (date >= testDates[0]) continue;
+      const globalDateIndex = dateToIndex.get(date);
+      if (trainWindowDates && globalDateIndex < gapStart - trainWindowDates) continue;
+      for (const index of indices) {
+        const label = dataset.rows[index].labels?.[`h${horizon}`];
+        if (!label) continue; // le train doit posséder une cible réalisée
+        if (globalDateIndex >= gapStart) { embargoed += 1; continue; }
+        const endDateIndex = dateToIndex.get(label.end_date);
+        if (!Number.isFinite(endDateIndex)) continue;
+        if (endDateIndex >= testStartGlobal) { purged += 1; continue; }
+        train.push(index);
+      }
+    }
+    const trainDates = [...new Set(train.map((index) => dataset.rows[index].date))].sort();
+    if (trainDates.length < minTrainDates || !test.length) continue;
+    splits.push({
+      fold: splits.length,
+      train,
+      test,
+      train_dates: trainDates,
+      test_dates: testDates,
+      test_start: testDates[0],
+      test_end: testDates.at(-1),
+      purged,
+      embargoed,
+      horizon,
+      embargo,
+      train_window_dates: trainWindowDates,
+    });
+  }
+  if (!splits.length) throw new RangeError('Aucun pli exploitable : augmentez l’historique ou réduisez minTrainDates/folds.');
+  return splits;
+}
+
+/** Vérifie les invariants anti-fuite d'un split de panel. */
+export function assertSplitIntegrity(split, dataset, horizon = 1) {
+  const trainSet = new Set(split.train);
+  const shared = split.test.filter((index) => trainSet.has(index));
+  const testStart = Math.min(...split.test.map((index) => dataset.rows[index].date_index));
+  const overlap = [];
+  for (const index of split.train) {
+    const label = dataset.rows[index].labels?.[`h${horizon}`];
+    if (!label) continue;
+    const endDate = dataset.dates.indexOf(label.end_date);
+    if (endDate >= testStart) overlap.push(index);
+  }
+  const futureTrain = split.train.filter((index) => dataset.rows[index].date_index >= testStart);
+  return {
+    clean: shared.length === 0 && overlap.length === 0 && futureTrain.length === 0,
+    shared,
+    overlapping_labels: overlap,
+    future_train: futureTrain,
+  };
+}
+
+function quantileMembers(rows, fraction) {
+  if (!rows.length) return [];
+  const count = Math.max(1, Math.floor(rows.length * fraction));
+  return rows.slice(0, count);
+}
+
+/**
+ * Métriques de prédictions hors échantillon appariées par date.
+ * `predictions` : {date,date_index,symbol,actual,predicted,fold}.
+ */
+export function evaluatePredictions(predictions, {
+  horizon = 1,
+  topFraction = 0.2,
+  trialSharpes = [],
+  trialCount = null,
+} = {}) {
+  const valid = predictions.filter((row) => Number.isFinite(row.actual) && Number.isFinite(row.predicted));
+  if (!valid.length) {
+    return { n: 0, status: 'insufficient_predictions', rank_ic: null, icir: null, p_value: null };
+  }
+  const byDate = new Map();
+  for (const row of valid) {
+    if (!byDate.has(row.date)) byDate.set(row.date, []);
+    byDate.get(row.date).push(row);
+  }
+  const icSeries = [];
+  const longReturns = [];
+  const longShortReturns = [];
+  const topTurnoverProxies = [];
+  let previousTop = new Set();
+  for (const [date, rows] of [...byDate].sort(([left], [right]) => left.localeCompare(right))) {
+    if (rows.length >= 4) {
+      const ic = spearman(rows.map((row) => row.predicted), rows.map((row) => row.actual));
+      if (Number.isFinite(ic)) icSeries.push({ date, ic, n: rows.length });
+    }
+    const ranked = rows.slice().sort((left, right) => right.predicted - left.predicted);
+    const top = quantileMembers(ranked, topFraction);
+    const bottom = quantileMembers(ranked.slice().reverse(), topFraction);
+    longReturns.push(mean(top.map((row) => row.actual)) ?? 0);
+    longShortReturns.push((mean(top.map((row) => row.actual)) ?? 0) - (mean(bottom.map((row) => row.actual)) ?? 0));
+    const topSet = new Set(top.map((row) => row.symbol));
+    if (previousTop.size) {
+      const union = new Set([...previousTop, ...topSet]);
+      let changed = 0;
+      for (const symbol of union) if (previousTop.has(symbol) !== topSet.has(symbol)) changed += 1;
+      topTurnoverProxies.push(changed / Math.max(1, union.size));
+    }
+    previousTop = topSet;
+  }
+  const icValues = icSeries.map((item) => item.ic);
+  const icTest = neweyWestTest(icValues, { lag: Math.min(Math.max(0, horizon - 1), Math.max(0, Math.floor(icValues.length / 4))) });
+  const regression = regressionMetrics(valid.map((row) => row.actual), valid.map((row) => row.predicted));
+  const direction = directionalMetrics(valid.map((row) => row.actual), valid.map((row) => row.predicted));
+  const actualMean = mean(valid.map((row) => row.actual)) ?? 0;
+  const sse = valid.reduce((sum, row) => sum + (row.actual - row.predicted) ** 2, 0);
+  const sst = valid.reduce((sum, row) => sum + (row.actual - actualMean) ** 2, 0);
+  const sstZero = valid.reduce((sum, row) => sum + row.actual ** 2, 0);
+  const byFold = new Map();
+  for (const row of valid) {
+    if (!byFold.has(row.fold)) byFold.set(row.fold, []);
+    byFold.get(row.fold).push(row);
+  }
+  const folds = [...byFold].map(([fold, rows]) => ({
+    fold,
+    n: rows.length,
+    mean_actual: mean(rows.map((row) => row.actual)),
+    mean_predicted: mean(rows.map((row) => row.predicted)),
+    rank_ic: rows.length >= 4 ? spearman(rows.map((row) => row.predicted), rows.map((row) => row.actual)) : null,
+  }));
+  const foldIcs = folds.map((fold) => fold.rank_ic).filter(Number.isFinite);
+  const psr = probabilisticSharpeRatio(longShortReturns);
+  const dsr = deflatedSharpeRatio(longShortReturns, { trialSharpes, trialCount: trialCount ?? trialSharpes.length });
+  return {
+    status: 'ok',
+    n: valid.length,
+    dates: byDate.size,
+    folds: folds.length,
+    rank_ic: icTest.mean,
+    rank_ic_std: standardDeviation(icValues, { ddof: 1 }),
+    icir: icTest.mean !== null && standardDeviation(icValues, { ddof: 1 }) > 1e-12
+      ? icTest.mean / standardDeviation(icValues, { ddof: 1 }) : null,
+    ic_t_statistic: icTest.t_statistic,
+    p_value: icTest.p_value,
+    hac_lag: icTest.lag,
+    positive_ic_rate: icValues.length ? icValues.filter((value) => value > 0).length / icValues.length : null,
+    regression,
+    directional: direction,
+    r2_out_of_sample: sst > 1e-24 ? 1 - sse / sst : null,
+    r2_zero_benchmark: sstZero > 1e-24 ? 1 - sse / sstZero : null,
+    fold_metrics: folds,
+    fold_ic_mean: foldIcs.length ? mean(foldIcs) : null,
+    fold_ic_min: foldIcs.length ? Math.min(...foldIcs) : null,
+    fold_sign_consistency: foldIcs.length ? foldIcs.filter((value) => value > 0).length / foldIcs.length : null,
+    quantile_long_return_mean: mean(longReturns),
+    quantile_long_short_return_mean: mean(longShortReturns),
+    quantile_long_short_sharpe: sharpeRatio(longShortReturns),
+    psr: psr.psr,
+    deflated_sharpe: dsr.dsr,
+    deflated_sharpe_details: dsr,
+    top_turnover_proxy: mean(topTurnoverProxies),
+    ic_series: icSeries,
+    long_short_returns: longShortReturns,
+  };
+}
+
+/**
+ * Coffre de holdout : une seule évaluation, enregistrée avant l'exécution.
+ * `store` doit exposer reserveHoldoutAccess/getHoldoutAccess/completeHoldoutAccess.
+ */
+export class HoldoutVault {
+  constructor(store, datasetId, { maxEvaluations = 1 } = {}) {
+    if (maxEvaluations !== 1) throw new RangeError('Le holdout final exige maxEvaluations = 1.');
+    this.store = store;
+    this.datasetId = datasetId;
+    this.maxEvaluations = maxEvaluations;
+  }
+
+  status() {
+    const access = this.store.getHoldoutAccess(this.datasetId);
+    return {
+      dataset_id: this.datasetId,
+      locked: Boolean(access),
+      access,
+      policy: 'single_evaluation_per_dataset',
+    };
+  }
+
+  evaluateOnce({ candidateId, evaluator }) {
+    const existing = this.store.getHoldoutAccess(this.datasetId);
+    if (existing) {
+      throw new Error(`Holdout déjà consommé par ${existing.candidate_id} le ${existing.accessed_at}. Toute nouvelle évaluation serait une fuite de sélection.`);
+    }
+    if (typeof evaluator !== 'function') throw new TypeError('evaluator doit être une fonction.');
+    this.store.reserveHoldoutAccess(this.datasetId, candidateId);
+    try {
+      const result = evaluator();
+      this.store.completeHoldoutAccess(this.datasetId, { status: 'completed', result });
+      return result;
+    } catch (error) {
+      this.store.completeHoldoutAccess(this.datasetId, { status: 'failed', error: String(error?.message || error) });
+      throw error;
+    }
+  }
+}

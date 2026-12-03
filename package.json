@@ -15,6 +15,7 @@
     "mcp": "node src/mcp/server.js",
     "test": "node --test tests/*.test.js",
     "benchmark:algorithm": "node scripts/benchmark-algorithm.js",
+    "benchmark:discovery": "node scripts/benchmark-discovery.js",
     "lint": "node scripts/lint.js",
     "build": "node scripts/build.js",
     "smoke": "node scripts/smoke-e2e.js",
@@ -26,7 +27,8 @@
     "import:market": "node scripts/import-market.js",
     "ops:check": "node scripts/check-readiness.js",
     "check:syntax": "node scripts/lint.js",
-    "check:contracts": "node scripts/check-contracts.js"
+    "check:contracts": "node scripts/check-contracts.js",
+    "discover": "node scripts/discover.js"
   },
   "dependencies": {},
   "devDependencies": {}
