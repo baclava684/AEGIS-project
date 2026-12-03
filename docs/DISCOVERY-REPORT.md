@@ -1,0 +1,154 @@
+# Rapport final — moteur de découverte quantitative
+
+Date : 2026-12-03. Branche : `arena/a3650eee-meridian-project`.
+Périmètre : recherche historique, backtest, simulation papier. **Aucun ordre
+réel n'a été passé, aucun compte de courtage n'a été connecté**, et le module
+ne contient aucun code d'exécution d'ordre.
+
+Ce rapport ne dit que ce qui a été exécuté. Les chiffres renvoient à
+`docs/BENCHMARKS.md` §8 et à
+`docs/benchmarks/discovery-benchmark-2026-12-03.json` (empreinte
+`5afbc33f3ce0bb15`).
+
+## 1. Ce qui a été livré
+
+| Livrable | Emplacement | État |
+| --- | --- | --- |
+| Moteur de découverte (16 modules, ≈ 6 200 lignes) | `src/engine/discovery/` | implémenté, testé |
+| CLI d'étude reproductible | `scripts/discover.js` (`npm run discover`) | exécutée de bout en bout |
+| Banc de mesure | `scripts/benchmark-discovery.js` (`npm run benchmark:discovery`) | exécuté, résultats JSON |
+| Tests dédiés | `tests/35…39-discovery-*.test.js` (33 tests ; **269 tests au total, 0 échec**) | passants |
+| Matrice d'évaluation des dépôts | `docs/REPO-EVALUATION-MATRIX.md` | licences vérifiées le 2026-12-03 via l'API GitHub |
+| Conception et garanties | `docs/DISCOVERY-PLATFORM.md` | à jour |
+| Mesures | `docs/BENCHMARKS.md` §8 | chiffres réels |
+
+Chaîne complète vérifiée par la CLI et les tests : ingestion → qualité →
+matrice de variables → recherche (successive halving) → front de Pareto →
+validation indépendante → holdout unique, avec persistance SQLite et artefacts
+hachés.
+
+## 2. Résultats mesurés
+
+### 2.1 Performance (2 cœurs, données synthétiques)
+
+| Mesure | Avant | Après |
+| --- | ---: | ---: |
+| 93 variables sur 8 000 barres | 15 414,7 ms | **159,3 ms** (×96,8) |
+| Forêt aléatoire 20 arbres (6 000 × 10) | 12 607 ms | **157 ms** (×80) |
+| Gradient boosting 20 arbres | 5 286 ms | **113 ms** (×47) |
+| Matrice partagée vs recalcul (5 candidats) | 926,4 ms | **232,0 ms** (×3,99) |
+| Évaluation d'un candidat | — | 105 ms (médiane) / 289 ms (moyenne) |
+| Backtest 25 × 500 séances | — | 44,8 ms (279 268 barres/s) |
+
+Points importants : ces gains viennent d'algorithmes (fenêtres O(n), splits par
+histogrammes, caches séparés), pas de matériel supplémentaire ni de
+parallélisme. Aucune mesure ne démontre une supériorité face à Qlib,
+vectorbt ou tsfresh.
+
+### 2.2 Qualité statistique
+
+- **Monde sans signal** : 8 runs (120 expériences), **0 candidat validé**,
+  0 détection statistique.
+- **Signal lag-1 injecté, configuration par défaut (horizon 5, long-only)** :
+  détection statistique 4 fois sur 30 expériences, **0 validation
+  économique** (Sharpe après coûts négatif).
+- **Signal lag-1, configuration alignée (horizon 1, long-short, coûts 3+1 bp)** :
+  4 détections statistiques, **3 validations sur 2 runs**, 0 faux positif sur
+  3 runs nuls.
+- Le holdout final a été consommé une seule fois dans l'essai CLI de
+  démonstration ; le second appel lève une erreur. Il n'a pas été utilisé pour
+  choisir un modèle.
+
+### 2.3 Ce que cela ne prouve pas
+
+- 0/8 faux positifs ne prouve pas un taux nul : l'échantillon est trop petit.
+- Les panels sont synthétiques ; rien ne généralise à un marché réel.
+- La détection dépend du couple horizon/portefeuille : c'est une propriété du
+  signal injecté et du protocole, pas une garantie de robustesse générale.
+
+## 3. Défauts trouvés et corrigés pendant cette phase
+
+| Défaut | Preuve | Correction |
+| --- | --- | --- |
+| Variables en O(n × fenêtre) avec allocations par fenêtre (`parkinson_126` : 2,3 s) | banc §8.2 | sommes préfixes, files monotones, entropie incrémentale, séries mémoïsées ; équivalence numérique vérifiée |
+| Forêt/boosting très lents (tri complet par nœud, `splice` O(n²)) | profil CPU, 12,6 s / 5,3 s | histogrammes de quantiles + Fisher-Yates partiel ; 157 ms / 113 ms |
+| Cache de criblage thrashé (plafond commun 256 < 93 variables × 3 plis) | 300+ misses pour 279 entrées utiles | plafonds distincts par type de cache |
+| Corrélation gloutonne O(k² n log n) | profil CPU (10 % + 10 %) | rangs précalculés une fois par variable, corrélation sans allocation |
+| Empreinte de panel dépendante de l'ordre d'ingestion | deux livraisons permutées → deux `dataset_id` | tri (symbole, date) avant hachage + test d'invariance |
+| `mergedConfig` laissait passer des clés `undefined` | CLI en échec sur `modelTypes` absent | clés `undefined` ignorées ; défaut explicite `modelTypes: null` |
+| `summary()` sans `runId` renvoyait `run: null` | test d'intégration | recherche du dernier run du jeu de données |
+| Rapport CLI utilisait le résumé de `run()` au lieu du run persisté | `pareto_size` indéfini | fusion résumé persisté + compteurs frais |
+
+Ces défauts ont été trouvés par exécution (tests, CLI, profilage), pas par
+relecture.
+
+## 4. Composants rejetés et raisons
+
+| Composant | Raison du rejet |
+| --- | --- |
+| backtrader (GPL-3.0) | licence incompatible ; modèle événementiel non nécessaire |
+| deap (LGPL-3.0) | licence incompatible ; NSGA-II réimplémenté |
+| vectorbt (Apache-2.0 + Commons Clause) | clause non OSI ; aucun code copié, idées seulement |
+| StockSharp (EULA) | propriétaire, connectivité courtier hors périmètre |
+| TA-Lib (C/Cython) | dépendance native ; indicateurs réimplémentés et testés |
+| Qlib, tsfresh, Optuna, MLflow, alphalens, pyfolio, scikit-learn, statsmodels | stacks Python/pandas ; idées reprises, code réécrit et testé ici |
+| skfolio, Riskfolio-Lib | hors chemin critique (allocation avancée) ; réévaluables plus tard |
+
+Détail complet, avec URL, licences, étoiles et dates de vérification :
+`docs/REPO-EVALUATION-MATRIX.md`.
+
+## 5. Limites
+
+1. **Échelle** : ~200–570 candidats/min sur 2 cœurs. Le million d'expériences
+   n'est pas atteint et ne serait pas scientifiquement utile en l'état : le
+   goulot est le criblage et la validation, pas la génération.
+2. **Pas de parallélisme** : aucun worker, aucun multi-processus ; les
+   checkpoints existent mais la reprise reste séquentielle.
+3. **Données** : les essais portent sur des panels synthétiques et, via la CLI,
+   sur les fichiers fournis par l'utilisateur. Aucune campagne sur données de
+   marché réelles n'est incluse dans ce rapport.
+4. **Modèles** : arbres approchés par bins (pas de splits exacts), ridge sans
+   recherche d'hyperparamètre interne, GP symbolique limitée à de petites
+   populations.
+5. **Coûts** : commission + slippage + impact paramétriques, sans carnet
+   d'ordres, sans latence, sans contrainte de liquidité intraday.
+6. **Validation** : PBO et reality check désactivés sous 8 dates alignées ;
+   les seuils (PSR ≥ 0,9, consistance de signe ≥ 0,6) sont des choix
+   conservateurs non optimisés empiriquement.
+7. **Généralisation** : les résultats de calibration viennent de 10 runs
+   synthétiques ; aucun intervalle de confiance sur le taux de faux positifs
+   n'est revendiqué.
+
+## 6. Risques
+
+| Risque | Impact | Atténuation actuelle | Reste à faire |
+| --- | --- | --- | --- |
+| Surapprentissage par recherche massive | découvertes non reproductibles | holdout unique, FDR BY, DSR avec nombre d'essais, PBO | suivre le taux de validation hors échantillon par campagne |
+| Fuite temporelle dans une nouvelle variable | résultats invalides | test de troncature sur chaque variable sélectionnée | appliquer le test à toute nouvelle définition avant enregistrement |
+| Biais de sélection des données importées | résultats non généralisables | rapport de couverture, trous signalés, splits non corrigés | exiger des sources point-in-time documentées |
+| Coûts sous-estimés | Sharpe irréaliste | scénarios 0/1/2/5×, contrôle « Sharpe après coûts > 0 » | ajouter un modèle d'impact dépendant de la volatilité |
+| Dépendance à SQLite expérimental (`node:sqlite`) | rupture à une montée de version Node | version Node épinglée `>=22.16` | surveiller les changements d'API |
+| Agents utilisés comme certification | gouvernance contournée | permissions testées (proposer/analyser seulement) | journaliser toute tentative refusée |
+
+## 7. Prochaines tâches (dans l'ordre)
+
+1. **Campagne sur données réelles** : importer un historique multi-symboles
+   point-in-time, exécuter `npm run discover`, publier les compteurs et les
+   taux de validation — sans changer les seuils après coup.
+2. **Parallélisation des évaluations** : workers `node:worker_threads` sur des
+   plis indépendants, avec checkpoints déjà en place ; mesurer le gain réel
+   plutôt que de l'extrapoler.
+3. **Criblage par lots** : vectoriser les tests univariés sur toutes les
+   variables d'un pli (rangs par date mis en cache), viser < 30 ms par candidat
+   à pool large.
+4. **Robustesse de la validation** : estimer le taux de faux positifs sur
+   ≥ 100 runs nuls et publier un intervalle de confiance, pas un pourcentage
+   ponctuel.
+5. **Diversification des découvertes** : ajouter des objectifs de nouveauté
+   (corrélation entre candidats du front) pour éviter un front de Pareto
+   composé de variantes quasi identiques.
+6. **Registre de variables extensible** : permettre l'enregistrement de
+   nouvelles définitions avec test de troncature obligatoire à l'enregistrement.
+7. **Reprise de campagne** : tester explicitement l'interruption en cours de
+   recherche puis la reprise depuis les checkpoints (aujourd'hui la mécanique
+   existe mais n'est couverte que par le store, pas par un run interrompu).

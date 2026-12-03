@@ -9,6 +9,8 @@ node scripts/benchmark-robustness.js   # Robustesse multi-DGP multi-graines (inf
 node scripts/benchmark-real-data.js --download  # Banc sur données réelles (CSV MIT, non commité)
 node scripts/experiment-volatility.js  # Comparaison d'estimateurs de volatilité (walk-forward)
 node scripts/experiment-signal.js      # Valeur prédictive du tilt de score composite (IC, exactitude équilibrée)
+npm run discover                     # Étude de découverte reproductible (CLI, recherche historique seule)
+npm run benchmark:discovery          # Banc du moteur de découverte (variables, échelle, caches, calibration)
 npm run check:syntax  # Syntaxe JS, JSON-LD, zéro CDN dans meridien.html, zéro localhost navigateur
 npm run check:contracts # Contrats WCAG 2.2 AA, budgets poids, docs obligatoires (pas de vérification de types)
 npm run build         # Artefacts dist/ + manifeste SHA-256 + vérification budgets
@@ -55,6 +57,11 @@ npm run verify:all    # Enchaîne check:syntax + check:contracts + test + build 
 | `tests/32-validation-engine.test.js` | Moteur de validation : métriques, bootstrap et permutation **par blocs** (les tests échouent si les blocs sont remplacés par des observations isolées), p-value exacte par énumération, générateurs de DGP déterministes, banc sans fuite temporelle, parseur de données réelles. |
 | `tests/33-risk-model.test.js` | Validation VaR hors échantillon : couverture correcte sur rendements iid, **détection** d'un modèle inadéquat (volatilité qui change), **absence de fuite** (la VaR jugée en `t` n'intègre jamais le rendement de `t`), échantillons insuffisants → statut explicite, déterminisme. |
 | `tests/34-strategy-constraints.test.js` | Contraintes de risque de `proposeStrategy` : une cible de drawdown plus serrée **réduit** le plafond de position (sens inversé avant le 2026-12-03) ; corrélation de sélection calculée sur les **dates communes** (un appariement par indice rapportait +1 là où la corrélation réelle est −1) ; plafond publié = plafond appliqué, avec limitation quand il a été relevé ; données non attestées → aucune métrique inventée. |
+| `tests/35-discovery-data-features.test.js` | Canonicalisation, doublons/dates, étiquettes forward, couverture, registre scellé de 93 variables, **non-anticipation prouvée** (troncature du futur), matrice cross-sectionnelle. |
+| `tests/36-discovery-statistics-validation.test.js` | Newey-West, FDR BH/BY, PSR/DSR, PBO, White reality check, purge/embargo des plis, holdout à usage unique, modèles (ridge/forêt/boosting reproductibles). |
+| `tests/37-discovery-search-symbolic-store.test.js` | Espace de recherche versionné et reproductible, successive halving, NSGA-II, recherche aléatoire dédupliquée, expressions/GP protégées, store (dédup, échecs conservés, checkpoints, holdout réservé), permissions d'agent. |
+| `tests/38-discovery-engine-integration.test.js` | Calibration : 0 validation sur monde sans signal, validation sur signal injecté ; holdout unique même après échec ; compteurs distincts (généré ≠ lancé ≠ terminé ≠ validé) ; lineage run/jeu/hypothèse/artefact ; reproductibilité ; invariance de permutation ; aucune ligne de holdout dans les plis. |
+| `tests/39-discovery-cli.test.js` | Étude CLI de bout en bout (rapport, summary.json, base de recherche cohérente), essai à blanc sans artefact, holdout non consommé sans candidat validé. |
 | `tests/22-desktop-fullscreen.test.js` | Lancement Unix avec faux navigateur : profil dédié créé et transmis même avec espaces, options de maximisation et `--start-fullscreen`, URL et port corrects, sans mode kiosque ; sous Windows, délégation PowerShell, détection du navigateur Chromium par défaut (notamment Brave), activation de sa fenêtre et envoi du **F11 natif**, sans mode kiosque. |
 
 **État au 2026-12-03** : `npm test` → **236 tests, 23 suites, 0 échec**.
