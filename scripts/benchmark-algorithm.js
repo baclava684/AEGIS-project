@@ -150,6 +150,68 @@ function scoreInterval(forecast, actual, referencePrice) {
   };
 }
 
+/**
+ * Test de permutation apparié (signes), **bilatéral** : fraction des
+ * réaffectations aléatoires de signe dont la moyenne absolue des différences
+ * atteint l'observée. Hypothèse nulle : les deux règles sont
+ * indistinguables sur la population d'évaluations ; le signe de
+ * `observed_mean_diff` donne le sens (négatif = v2 plus faible = meilleure
+ * pour un score où le bas est mieux). Correction de Monte-Carlo (+1)/(n+1)
+ * pour ne jamais afficher p = 0.
+ *
+ * Méthode adaptée de Vibe-Trading (MIT), agent/backtest/validation.py
+ * (monte_carlo_test) — couche de mesure uniquement, aucune décision.
+ */
+function permutationPValue(differences, { seed = 20261202, iterations = 2000 } = {}) {
+  const values = differences.filter(Number.isFinite);
+  if (values.length < 10) return null;
+  const observed = Math.abs(mean(values));
+  const random = mulberry32(seed);
+  let extreme = 0;
+  for (let index = 0; index < iterations; index += 1) {
+    let sum = 0;
+    for (const value of values) sum += random() < 0.5 ? -value : value;
+    if (Math.abs(sum / values.length) >= observed) extreme += 1;
+  }
+  return {
+    p_value: Number(((extreme + 1) / (iterations + 1)).toFixed(4)),
+    observed_mean_diff: Number(mean(values).toFixed(4)),
+    n_pairs: values.length,
+    iterations,
+  };
+}
+
+/**
+ * IC bootstrap percentile de la moyenne (résamples avec remise, tirages
+ * déterministes). Méthode adaptée de Vibe-Trading (MIT), agent/backtest/
+ * validation.py (bootstrap_sharpe_ci) — couche de mesure uniquement.
+ */
+function bootstrapMeanCi(values, { seed = 20261202, iterations = 2000, confidence = 0.95 } = {}) {
+  const clean = values.filter(Number.isFinite);
+  if (clean.length < 10) return null;
+  const random = mulberry32(seed);
+  const stats = [];
+  for (let index = 0; index < iterations; index += 1) {
+    let sum = 0;
+    for (let draw = 0; draw < clean.length; draw += 1) {
+      sum += clean[Math.floor(random() * clean.length)];
+    }
+    stats.push(sum / clean.length);
+  }
+  stats.sort((left, right) => left - right);
+  const alpha = (1 - confidence) / 2;
+  const lower = stats[Math.floor(alpha * iterations)];
+  const upper = stats[Math.min(iterations - 1, Math.floor((1 - alpha) * iterations))];
+  return {
+    mean: Number(mean(clean).toFixed(4)),
+    ci_low: Number(lower.toFixed(4)),
+    ci_high: Number(upper.toFixed(4)),
+    confidence,
+    n: clean.length,
+    iterations,
+  };
+}
+
 function summarize(records) {
   const avg = (key) => mean(records.map((record) => record[key]));
   // Moyenne sur les valeurs finies uniquement ; null si aucune (jamais 0).
@@ -286,12 +348,23 @@ function forecastBenchmark(market, { evaluations = 120 } = {}) {
       });
     }
   }
+  // Significativité (Vibe-Trading, MIT) : records appariés par évaluation —
+  // même date, même ticker, deux règles. Différences v2 − ancien : négatif =
+  // amélioration. Champs additifs, tirages déterministes.
+  const pairedDiff = (left, right, key) => left.map((record, index) => record[key] - right[index][key]);
   return {
     horizon_days: HORIZON_DAYS,
     evaluations: oldRecords.length,
     old_normal_1_28_sigma: summarize(oldRecords),
     new_student_t_ewma: summarize(newRecords),
     new_student_t_ewma_calibrated: summarize(calibratedRecords),
+    significance: {
+      note: 'Test de permutation apparié bilatéral (signes, 2000 tirages, correction +1) — v2 minus ancien ; p faible = écart distinguishable du bruit, le sens est dans observed_mean_diff.',
+      interval_score: permutationPValue(pairedDiff(newRecords, oldRecords, 'interval')),
+      pinball: permutationPValue(pairedDiff(newRecords, oldRecords, 'pinball')),
+      mae: permutationPValue(pairedDiff(newRecords, oldRecords, 'abs_error_pct')),
+      coverage: permutationPValue(pairedDiff(newRecords, oldRecords, 'covered')),
+    },
   };
 }
 
@@ -410,6 +483,13 @@ function allocationBenchmark(market, { windows = 40, lookback = 260 } = {}) {
     equal_weight_same_selection: summarizeAllocation(equalWeightResults),
     hrp_same_selection: summarizeAllocation(selectedHrpResults),
     new_hrp_constrained: summarizeAllocation(newResults),
+    // IC bootstrap percentile 95 % du Sharpe moyen par stratégie (Vibe-Trading,
+    // MIT) — champs additifs, tirages déterministes.
+    sharpe_ci95: {
+      old_greedy_equal_weight: bootstrapMeanCi(oldResults.map((row) => row.sharpe), { seed: 20261202 }),
+      new_hrp_constrained: bootstrapMeanCi(newResults.map((row) => row.sharpe), { seed: 20261203 }),
+      hrp_same_selection: bootstrapMeanCi(selectedHrpResults.map((row) => row.sharpe), { seed: 20261204 }),
+    },
   };
 }
 
@@ -461,6 +541,9 @@ function main() {
   console.log(`  Stabilité demi-échantillon    : couverture ${stability.first_half_coverage_pct} % → ${stability.second_half_coverage_pct} % (écart ${stability.coverage_gap_pts} pts)`);
   const regimes = forecast.new_student_t_ewma.by_regime;
   console.log(`  Couverture par régime (v2)     : calme ${regimes.calme.coverage_pct} %, modéré ${regimes.modere.coverage_pct} %, stress ${regimes.stress.coverage_pct} %`);
+  const sig = forecast.significance;
+  const fmtP = (entry) => entry === null ? 'n/a' : `p = ${entry.p_value} (Δ moyen ${entry.observed_mean_diff})`;
+  console.log(`  Permutation v2−ancien          : interval ${fmtP(sig.interval_score)}, pinball ${fmtP(sig.pinball)}, MAE ${fmtP(sig.mae)}, couverture ${fmtP(sig.coverage)}`);
   console.log(`  + calibration walk-forward    : couverture ${forecast.new_student_t_ewma_calibrated.coverage_pct} %, pinball ${forecast.new_student_t_ewma_calibrated.pinball_pct}, interval score ${forecast.new_student_t_ewma_calibrated.interval_score_pct}`);
   console.log(`Allocation : ${allocation.windows} fenêtres de ${allocation.horizon_days} séances`);
   console.log(`  Volatilité réalisée moyenne    : ${delta(allocation.new_hrp_constrained, allocation.old_greedy_equal_weight, 'realized_volatility_pct')}`);
@@ -473,6 +556,9 @@ function main() {
   console.log(`  HRP contraint                  : ${JSON.stringify(allocation.new_hrp_constrained)}`);
   console.log(`  Contribution au risque max     : ${delta(allocation.new_hrp_constrained, allocation.equal_weight_same_selection, 'max_risk_contribution_pct')}`);
   console.log(`  Dispersion des contributions   : ${delta(allocation.new_hrp_constrained, allocation.equal_weight_same_selection, 'risk_contribution_dispersion')}`);
+  const ci = allocation.sharpe_ci95;
+  const fmtCi = (entry) => entry === null ? 'n/a' : `[${entry.ci_low} ; ${entry.ci_high}] (moyenne ${entry.mean})`;
+  console.log(`  IC bootstrap 95 % du Sharpe    : ancien ${fmtCi(ci.old_greedy_equal_weight)} ; v2 ${fmtCi(ci.new_hrp_constrained)} ; HRP même sélection ${fmtCi(ci.hrp_same_selection)}`);
 }
 
 main();
