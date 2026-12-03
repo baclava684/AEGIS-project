@@ -362,6 +362,26 @@ export function intervalScore(actual, lower, upper, alpha = 0.2) {
   return width + lowerPenalty + upperPenalty;
 }
 
+/**
+ * Ratio d'Omega au seuil donné : masse de gains au-dessus du seuil divisée
+ * par la masse de pertes en dessous. Sensible à toute la distribution, pas
+ * seulement à la variance ; renvoie null quand la masse de pertes est
+ * nulle (convention Vibe-Trading, MIT — agent/backtest/metrics.py).
+ */
+export function omegaRatio(returns, threshold = 0) {
+  const clean = finiteValues(returns);
+  if (clean.length < 2) return null;
+  let gains = 0;
+  let losses = 0;
+  for (const value of clean) {
+    const excess = value - threshold;
+    if (excess > 0) gains += excess;
+    else if (excess < 0) losses -= excess;
+  }
+  if (losses <= 1e-12) return null;
+  return Number((gains / losses).toFixed(4));
+}
+
 export function maxDrawdown(values) {
   const clean = finiteValues(values);
   if (!clean.length) return null;

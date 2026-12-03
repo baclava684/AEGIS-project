@@ -12,6 +12,7 @@ import {
   mean,
   median,
   mulberry32,
+  omegaRatio,
   quantile,
   standardDeviation,
   ulcerIndex,
@@ -98,6 +99,10 @@ function advancedRiskMetrics(dates, values, returns, { maxDrawdownValue, cagr, r
     value_at_risk_95_daily_pct: expectedShortfall.value_at_risk === null ? null : round(expectedShortfall.value_at_risk * 100, 4),
     expected_shortfall_95_daily_pct: expectedShortfall.expected_shortfall === null ? null : round(expectedShortfall.expected_shortfall * 100, 4),
     tail_ratio: lowerTail !== null && upperTail !== null && Math.abs(lowerTail) > 1e-12 ? round(upperTail / Math.abs(lowerTail), 4) : null,
+    // Ratio d'Omega (gain seuil 0 %) : agrège tout le bilan rendement/risque
+    // en un seul nombre au-dessus de 1. Méthode issue de Vibe-Trading (MIT),
+    // agent/backtest/metrics.py `omega_ratio`.
+    omega_ratio: omegaRatio(returns, 0),
     ulcer_index_pct: round(ulcerIndex(values), 4),
     best_day_pct: returns.length ? round(Math.max(...returns) * 100, 4) : null,
     worst_day_pct: returns.length ? round(Math.min(...returns) * 100, 4) : null,

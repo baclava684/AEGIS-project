@@ -246,6 +246,88 @@ export function hierarchicalRiskParity(returnsByTicker, tickers) {
   };
 }
 
+/**
+ * Poids à volatilité égale (inverse-vol) : chaque titre reçoit un poids
+ * proportionnel à 1/σ_i, sans modèle de covariance complet. Repli
+ * équipondéré si une volatilité est nulle ou indisponible.
+ * Concept adapté de Vibe-Trading (MIT), backtest/optimizers/equal_volatility.py.
+ */
+export function equalVolatilityWeights(returnsByTicker, tickers) {
+  if (!tickers.length) return { weights: [], method: 'empty' };
+  const vols = tickers.map((ticker) => standardDeviation(returnsByTicker.get(ticker) || []));
+  if (vols.some((vol) => vol === null || !(vol > 0))) {
+    return { weights: tickers.map(() => 1 / tickers.length), method: 'equal_weight_fallback' };
+  }
+  const inverse = vols.map((vol) => 1 / vol);
+  return { weights: normalized(inverse), method: 'equal_volatility' };
+}
+
+/**
+ * Ponds à contribution de risque égale (ERC) : itère
+ * w_i ← w_i × (V/n) / RC_i puis renormalise jusqu'à ce que chaque
+ * contribution RC_i = w_i·(Σw)_i soit à ±tolérance de V/n. Repli
+ * inverse-vol si la covariance est dégénérée ou si l'itération diverge.
+ * Concept adapté de Vibe-Trading (MIT), backtest/optimizers/risk_parity.py
+ * (leur version SLSQP est remplacée par une répartition proportionnelle
+ * sans dépendance d'optimiseur).
+ */
+export function equalRiskContributionWeights(covariance, { iterations = 500, tolerance = 1e-9 } = {}) {
+  const n = covariance?.matrix?.length ?? 0;
+  if (!n || covariance.tickers.length !== n) return { weights: [], method: 'empty', converged: false, iterations: 0 };
+  const vols = covariance.matrix.map((row, index) => Math.sqrt(Math.max(0, row[index])));
+  if (vols.some((vol) => !(vol > 1e-12))) {
+    return { weights: normalized(vols.map((vol) => (vol > 1e-12 ? 1 / vol : 1))), method: 'inverse_volatility_fallback', converged: false, iterations: 0 };
+  }
+  let weights = normalized(vols.map((vol) => 1 / vol));
+  let converged = false;
+  let used = 0;
+  for (used = 0; used < iterations; used += 1) {
+    const marginal = covariance.matrix.map((row) => row.reduce((sum, value, column) => sum + value * weights[column], 0));
+    const portfolioVarianceValue = weights.reduce((sum, weight, index) => sum + weight * marginal[index], 0);
+    if (!(portfolioVarianceValue > 0) || !Number.isFinite(portfolioVarianceValue)) break;
+    const target = portfolioVarianceValue / n;
+    let maxDeviation = 0;
+    const next = weights.map((weight, index) => {
+      const contribution = weight * marginal[index];
+      maxDeviation = Math.max(maxDeviation, Math.abs(contribution / target - 1));
+      return weight * (target / Math.max(contribution, 1e-18));
+    });
+    if (next.some((value) => !Number.isFinite(value) || value < 0)) break;
+    weights = normalized(next);
+    if (maxDeviation < tolerance) {
+      converged = true;
+      break;
+    }
+  }
+  if (!converged) {
+    return {
+      weights: normalized(vols.map((vol) => 1 / vol)),
+      method: 'inverse_volatility_fallback',
+      converged: false,
+      iterations: used,
+    };
+  }
+  return { weights, method: 'equal_risk_contribution', converged: true, iterations: used };
+}
+
+/**
+ * Ratio de diversification (w'σ) / √(w'Σw) : combien de fois la somme des
+ * volatilités pondérées dépasse la volatilité réelle du portefeuille.
+ * ≥ 1 ;1 = actifs parfaitement corrélés. Concept adapté de Vibe-Trading
+ * (MIT), backtest/risk_xray.py `_diversification`.
+ */
+export function diversificationRatio(weights, covariance) {
+  if (!covariance?.matrix?.length || covariance.tickers.length !== weights.length || !weights.length) return null;
+  let weightedVolatility = 0;
+  for (let index = 0; index < weights.length; index += 1) {
+    const vol = Math.sqrt(Math.max(0, covariance.matrix[index][index]));
+    weightedVolatility += Math.abs(weights[index]) * vol;
+  }
+  const portfolioVarianceValue = portfolioVariance(weights, covariance);
+  if (!(portfolioVarianceValue > 0)) return null;
+  return Number((weightedVolatility / Math.sqrt(portfolioVarianceValue)).toFixed(4));
+}
+
 /** Projection simplexe avec bornes hautes, par remplissage itératif. */
 export function projectWithCaps(rawWeights, caps, { total = 1, iterations = 100 } = {}) {
   const size = rawWeights.length;
@@ -401,6 +483,11 @@ export function constrainedScoreTiltedHrp({
       covariance_shrinkage: hrp.covariance?.shrinkage ?? null,
       effective_bets: Number((effectiveNumberOfBets(rounded) || 0).toFixed(3)),
       hhi: Number(herfindahl(rounded).toFixed(4)),
+      // Ratios descriptifs Vibe-Trading (MIT) : taux de diversification de
+      // l'allocation retenue + référence inverse-volatilité sur le même
+      // échantillon — mesurés, jamais cotés (ADR-010).
+      diversification_ratio: diversificationRatio(rounded, hrp.covariance),
+      inverse_volatility_weights: equalVolatilityWeights(returnsByTicker, tickers).weights,
       constraint_residuals: violations,
     },
   };
