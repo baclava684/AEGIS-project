@@ -37,7 +37,7 @@ npm run verify:all    # Enchaîne check:syntax + check:contracts + test + build 
 | `tests/19-transaction-recovery.test.js` | Rollback résolution/pipeline, outbox de leçon et rejeu concurrent, conservation du verrou tant que le handler ayant dépassé son timeout n'a pas fini. |
 | `tests/21-review-regressions.test.js` | Host malformé et erreurs masquées ; fenêtres de rate-limit ; migration et événements de dividendes ; macro persistée ; failover Yahoo, couverture et santé ; bootstrap et arrêt ordonné. |
 | `tests/20-algorithm-core.test.js` | Socle v2 : quantiles/Student-t/EWMA, Platt et courbe de fiabilité, calibration d'intervalle (asymétrie, régime), absence de fuite temporelle, prévision P10–P90 cohérente, HRP et contraintes réellement faisables, recalibration n≥30 normalisée, coûts de rééquilibrage, exposition du modèle dans le pipeline. |
-| `tests/22-desktop-fullscreen.test.js` | Lancement Unix avec faux navigateur : ouverture d'une nouvelle fenêtre avec `--start-fullscreen`, URL et port corrects, sans mode kiosque ; contrat équivalent et repli du lanceur Windows. |
+| `tests/22-desktop-fullscreen.test.js` | Lancement Unix avec faux navigateur : profil dédié créé et transmis même avec espaces, options de maximisation et `--start-fullscreen`, URL et port corrects, sans mode kiosque ; contrat équivalent et repli du lanceur Windows. |
 
 Le nombre de tests et les résultats effectifs sont ceux affichés par `npm run verify:all`. Les intégrations réseau, Discord et Obsidian REST sont testées par fixtures ou serveurs simulés, **pas** par connexion à un compte ou fournisseur réel. Un smoke local réussi n'atteste ni les données de marché ni un déploiement de production.
 
