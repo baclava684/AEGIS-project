@@ -12,6 +12,7 @@ import { AnalysisPipeline } from './engine/pipeline.js';
 import { JobScheduler } from './scheduler/scheduler.js';
 import { SecurityManager } from './security/auth.js';
 import { generateWeeklyReport } from './engine/weeklyReport.js';
+import { QuantResearchEngine } from './engine/research/engine.js';
 
 /**
  * Bootstrap lourd (seed, synchronisation vault, prévisions initiales, rapport
@@ -138,11 +139,15 @@ export async function createAppContext(options = {}) {
     timezone: cfg.timezone,
   });
 
+  const research = new QuantResearchEngine({ db, logger });
   const scheduler = new JobScheduler({
     db,
     vault,
     ingestion,
     pipeline,
+    research,
+    researchAutoRun: cfg.enableResearchAutoRun,
+    production: cfg.appEnv === 'production',
     logger,
     backoffMs: options.backoffMs || [2000, 8000, 30000],
     discord: {
@@ -180,6 +185,7 @@ export async function createAppContext(options = {}) {
     pipeline,
     scheduler,
     security,
+    research,
     close() {
       scheduler.stop();
       closeDatabase(db);

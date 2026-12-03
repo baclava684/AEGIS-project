@@ -15,6 +15,7 @@
     "mcp": "node src/mcp/server.js",
     "test": "node --test tests/*.test.js",
     "benchmark:algorithm": "node scripts/benchmark-algorithm.js",
+    "benchmark:quant-research": "node scripts/benchmark-quant-research.js",
     "lint": "node scripts/lint.js",
     "build": "node scripts/build.js",
     "smoke": "node scripts/smoke-e2e.js",
