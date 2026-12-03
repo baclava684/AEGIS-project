@@ -22,7 +22,7 @@
 | **Zipline** | 288 (py) | 114 070 | 88 | 2020-10-14 | Apache-2.0 |
 | **Backtrader** | 345 (py) | 55 529 | 95 | 2023-04 | **GPL-3.0** |
 | **TradingAgents** | 162 (ts) | 41 654 | **0** | 2026-11-25 (v1.0.1) | Apache-2.0 |
-| *Méridien (référence, 2026-12-03)* | *src : 19 262 LOC / tests : 8 152 LOC / scripts : 1 930 LOC* | — | *225 tests, 35 fichiers* | — | *décision utilisateur* |
+| *Méridien (référence, 2026-12-03)* | *src : 19 262 LOC / tests : 8 152 LOC / scripts : 1 930 LOC* | — | *231 tests, 35 fichiers* | — | *décision utilisateur* |
 
 Les six dépôts représentent ~2,1 M de lignes étudiées. Méridien est deux
 ordres de grandeur plus petit : l'étude porte sur des **patrons** (motifs
