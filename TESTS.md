@@ -4,11 +4,13 @@
 
 ```bash
 npm test              # Suite complète node:test (tests/*.test.js)
+npm run test:simulation # Tests ciblés simulateur + validation + gouvernance
 npm run benchmark:algorithm # Benchmark synthétique déterministe ancienne règle vs moteur v2
 node scripts/benchmark-robustness.js   # Robustesse multi-DGP multi-graines (inférence par blocs)
 node scripts/benchmark-real-data.js --download  # Banc sur données réelles (CSV MIT, non commité)
 node scripts/experiment-volatility.js  # Comparaison d'estimateurs de volatilité (walk-forward)
 node scripts/experiment-signal.js      # Valeur prédictive du tilt de score composite (IC, exactitude équilibrée)
+npm run benchmark:simulation           # Banc synthétique du simulateur événementiel (walk-forward, coûts, régimes)
 npm run check:syntax  # Syntaxe JS, JSON-LD, zéro CDN dans meridien.html, zéro localhost navigateur
 npm run check:contracts # Contrats WCAG 2.2 AA, budgets poids, docs obligatoires (pas de vérification de types)
 npm run build         # Artefacts dist/ + manifeste SHA-256 + vérification budgets
@@ -55,9 +57,12 @@ npm run verify:all    # Enchaîne check:syntax + check:contracts + test + build 
 | `tests/32-validation-engine.test.js` | Moteur de validation : métriques, bootstrap et permutation **par blocs** (les tests échouent si les blocs sont remplacés par des observations isolées), p-value exacte par énumération, générateurs de DGP déterministes, banc sans fuite temporelle, parseur de données réelles. |
 | `tests/33-risk-model.test.js` | Validation VaR hors échantillon : couverture correcte sur rendements iid, **détection** d'un modèle inadéquat (volatilité qui change), **absence de fuite** (la VaR jugée en `t` n'intègre jamais le rendement de `t`), échantillons insuffisants → statut explicite, déterminisme. |
 | `tests/34-strategy-constraints.test.js` | Contraintes de risque de `proposeStrategy` : une cible de drawdown plus serrée **réduit** le plafond de position (sens inversé avant le 2026-12-03) ; corrélation de sélection calculée sur les **dates communes** (un appariement par indice rapportait +1 là où la corrélation réelle est −1) ; plafond publié = plafond appliqué, avec limitation quand il a été relevé ; données non attestées → aucune métrique inventée. |
+| `tests/35-event-simulation.test.js` | Simulateur événementiel : décision à la clôture et exécution à l'ouverture suivante ; market/limit/stop ; frais et slippage ; participation au volume ; partiels et GTC ; cash jamais négatif ; kill-switch ; historique causal figé ; baselines et comparaison. |
+| `tests/36-research-validation.test.js` | Protocoles de recherche : empreinte des données, splits chronologiques avec embargo, walk-forward et chaînage OOS, sensibilités paramètres/coûts, ablation, régimes, bootstrap par blocs, run cards ; régressions du harnais (série désordonnée, direction nulle). |
+| `tests/37-forecast-tracker.test.js` | Registre de prévisions append-only : hypothèses/incertitude/limites obligatoires, chaîne SHA-256, résolution sans look-ahead, évaluation, persistance atomique ; preuves Obsidian/Discord non fiables, secrets masqués et citations vérifiables. |
 | `tests/22-desktop-fullscreen.test.js` | Lancement Unix avec faux navigateur : profil dédié créé et transmis même avec espaces, options de maximisation et `--start-fullscreen`, URL et port corrects, sans mode kiosque ; sous Windows, délégation PowerShell, détection du navigateur Chromium par défaut (notamment Brave), activation de sa fenêtre et envoi du **F11 natif**, sans mode kiosque. |
 
-**État au 2026-12-03** : `npm test` → **231 tests, 23 suites, 0 échec**.
+**État au 2026-12-03** : `npm test` → **274 tests comptés par node:test, 23 suites, 0 échec** (dernière exécution : 52 s).
 Le nombre de tests et les résultats effectifs sont ceux affichés par `npm run verify:all`. Les intégrations réseau, Discord et Obsidian REST sont testées par fixtures ou serveurs simulés, **pas** par connexion à un compte ou fournisseur réel. Un smoke local réussi n'atteste ni les données de marché ni un déploiement de production.
 
 ## Seuils bloquants

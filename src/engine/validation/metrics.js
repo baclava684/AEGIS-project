@@ -254,6 +254,9 @@ export function pairedBlockPermutation(recordsA, recordsB, { metric, blockLength
     const a = recordsA[index];
     const b = recordsB[index];
     if (a.date !== b.date || a.ticker !== b.ticker) throw new RangeError('Appariement invalide : les enregistrements ne correspondent pas.');
+    // `direction = null` signifie « aucun appel directionnel » : la paire
+    // est exclue, jamais convertie en succès ou échec par coercition JS.
+    if (metric === 'direction' && !((a.direction === 0 || a.direction === 1) && (b.direction === 0 || b.direction === 1))) continue;
     const difference = a[metric] - b[metric];
     if (!Number.isFinite(difference)) continue;
     if (!byDate.has(a.date)) byDate.set(a.date, { sum: 0, n: 0 });
