@@ -16,6 +16,9 @@ if errorlevel 1 (
 )
 
 REM Plein écran standard : F11 reste disponible (pas de mode --kiosk).
+REM Le profil dédié évite qu'une instance déjà ouverte ignore les options.
+set "BROWSER_PROFILE=%LocalAppData%\Meridien\ChromiumProfile"
+if not exist "%BROWSER_PROFILE%" mkdir "%BROWSER_PROFILE%"
 set "BROWSER="
 for %%B in (
   "%ProgramFiles%\Google\Chrome\Application\chrome.exe"
@@ -33,7 +36,7 @@ for %%B in (
 )
 
 if defined BROWSER (
-  start "" "%BROWSER%" --start-fullscreen --new-window "%URL%"
+  start "" "%BROWSER%" "--user-data-dir=%BROWSER_PROFILE%" --no-first-run --no-default-browser-check --start-maximized --start-fullscreen --new-window "%URL%"
 ) else (
   start "" "%URL%"
 )

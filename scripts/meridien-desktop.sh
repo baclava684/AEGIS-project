@@ -10,6 +10,12 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PORT="${PORT:-3000}"
 URL="http://localhost:${PORT}/"
 LOG="${TMPDIR:-/tmp}/meridien-server.log"
+if [[ "${OSTYPE:-}" == darwin* ]]; then
+  DEFAULT_BROWSER_PROFILE="$HOME/Library/Application Support/Meridien/ChromiumProfile"
+else
+  DEFAULT_BROWSER_PROFILE="${XDG_DATA_HOME:-$HOME/.local/share}/meridien/chromium-profile"
+fi
+BROWSER_PROFILE="${MERIDIEN_BROWSER_PROFILE:-$DEFAULT_BROWSER_PROFILE}"
 
 cd "$ROOT_DIR"
 
@@ -38,15 +44,21 @@ if ! is_up; then
 fi
 
 # --start-fullscreen reproduit F11, contrairement à --kiosk qui le désactive.
+# Un profil dédié empêche une instance déjà ouverte du navigateur d'ignorer
+# les options de démarrage. Il conserve les réglages de Méridien entre les lancements.
 # MERIDIEN_BROWSER permet d'indiquer un exécutable Chromium non présent dans PATH.
+mkdir -p "$BROWSER_PROFILE"
 launch_fullscreen_browser() {
   local browser
   for browser in \
     "${MERIDIEN_BROWSER:-}" \
     google-chrome google-chrome-stable chromium chromium-browser \
-    microsoft-edge microsoft-edge-stable brave-browser vivaldi-stable; do
+    microsoft-edge microsoft-edge-stable brave-browser brave vivaldi-stable vivaldi; do
     if [ -n "$browser" ] && command -v "$browser" >/dev/null 2>&1; then
-      "$browser" --start-fullscreen --new-window "$URL" >/dev/null 2>&1 &
+      "$browser" \
+        --user-data-dir="$BROWSER_PROFILE" \
+        --no-first-run --no-default-browser-check \
+        --start-maximized --start-fullscreen --new-window "$URL" >/dev/null 2>&1 &
       return 0
     fi
   done
@@ -58,7 +70,10 @@ launch_macos_fullscreen_browser() {
   local app
   for app in "Google Chrome" "Chromium" "Microsoft Edge" "Brave Browser" "Vivaldi"; do
     if open -Ra "$app" >/dev/null 2>&1; then
-      open -a "$app" "$URL" --args --start-fullscreen --new-window >/dev/null 2>&1 &
+      open -n -a "$app" "$URL" --args \
+        --user-data-dir="$BROWSER_PROFILE" \
+        --no-first-run --no-default-browser-check \
+        --start-maximized --start-fullscreen --new-window >/dev/null 2>&1 &
       return 0
     fi
   done

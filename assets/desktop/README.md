@@ -5,6 +5,12 @@ Le raccourci pointe sur le serveur local : il démarre `src/server.js` puis ouvr
 
 Le lanceur utilise le plein écran standard du navigateur, **pas le mode kiosque** : **F11** permet donc toujours de quitter le plein écran, puis d'y revenir. Si aucun navigateur compatible n'est détecté, le navigateur par défaut est ouvert normalement et F11 reste disponible manuellement.
 
+Un profil Chromium dédié et persistant empêche une instance déjà ouverte du navigateur d'ignorer les options de démarrage. Les préférences et la session de Méridien sont conservées entre les lancements, séparément de votre navigation habituelle :
+
+- Linux : `${XDG_DATA_HOME:-~/.local/share}/meridien/chromium-profile` ;
+- macOS : `~/Library/Application Support/Meridien/ChromiumProfile` ;
+- Windows : `%LOCALAPPDATA%\Meridien\ChromiumProfile`.
+
 ## Linux (recommandé)
 
 ```bash
@@ -21,6 +27,8 @@ Si l'exécutable du navigateur n'est pas dans le `PATH`, il peut être indiqué 
 ```bash
 MERIDIEN_BROWSER=/chemin/vers/chromium npm run desktop
 ```
+
+Sous Linux et macOS, `MERIDIEN_BROWSER_PROFILE` permet également de remplacer le chemin du profil dédié.
 
 ## Windows
 
