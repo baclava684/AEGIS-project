@@ -18,6 +18,9 @@ async function makeCtx(extraConfig = {}) {
       vaultPath: path.join(tmp, 'vault'),
       vaultBackupDir: path.join(tmp, 'backups'),
       sessionSecret: 'test-secret-hardening',
+      enableLiveFetch: false,
+      enableLlm: false,
+      enableScheduler: false,
       ...extraConfig,
     },
   });
@@ -467,8 +470,8 @@ test('Admin : jobs, intégrité et file vault pilotables ; jobs inconnus refusé
     const auth = ADMIN(ctx);
 
     const jobs = await (await call(base, '/api/v1/admin/jobs', { headers: auth })).json();
-    assert.equal(jobs.specs.length, 13);
-    assert.equal(Object.keys(jobs.status).length, 13);
+    assert.equal(jobs.specs.length, 15);
+    assert.equal(Object.keys(jobs.status).length, 15);
     assert.ok(Array.isArray(jobs.locks));
 
     assert.equal((await call(base, '/api/v1/jobs/inconnu/run', { method: 'POST', body: {}, headers: auth })).status, 404);

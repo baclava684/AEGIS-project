@@ -310,7 +310,7 @@ export function normalizeDividends(rows) {
         dates.some((date) => date != null && !isValidCivilDate(date))) return null;
     const label = String(r.label || 'Non précisé');
     return {
-      id: r.id || `div_${ticker}_${fiscalYear}_${slug(label)}`,
+      id: r.id || `div_${ticker}_${fiscalYear}_${slug(label)}${dates[1] ? `_${dates[1]}` : ''}`,
       ticker,
       fiscal_year: fiscalYear,
       label,
@@ -355,8 +355,91 @@ export function normalizeEarnings(rows) {
 }
 
 /**
- * Construit les 7 adaptateurs live. Tout flux non configuré lève une erreur explicite :
+ * Cours Financial Modeling Prep : `/quote` renvoie un tableau contenant
+ * `price`, `date`, `open`, `high`, `low`, `volume` et `changesPercentage`.
+ * Le marché de listing peut différer du code ticker d’origine ; la cotation n’est pas attestée de clôture.
+ */
+export function parseFmpQuote(payload, ticker, sourceName = 'quotes_primary') {
+  let data = payload;
+  if (typeof payload === 'string') {
+    try { data = JSON.parse(payload); } catch { throw new Error(`Réponse ${sourceName} illisible (JSON attendu).`); }
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row || typeof row !== 'object') throw new Error(`Aucune donnée de cours pour ${ticker}`);
+  const close = numOrNull(row.price ?? row.close ?? row.regularMarketPrice);
+  const rawDate = String(row.date ?? '');
+  const epochDate = row.date ? '' : (row.regularMarketTime ? new Date(Number(row.regularMarketTime) * 1000).toISOString().slice(0, 10) : '');
+  const date = requireQuoteDate(rawDate || epochDate, ticker);
+  if (!close || close <= 0) throw new Error(`Cours indisponible pour ${ticker}`);
+  return {
+    ticker,
+    date,
+    open: numOrNull(row.open ?? row.regularMarketOpen),
+    high: numOrNull(row.high ?? row.regularMarketDayHigh),
+    low: numOrNull(row.low ?? row.regularMarketDayLow),
+    close,
+    volume: numOrNull(row.volume),
+    source: `${sourceName}:fmp-quote-json`,
+  };
+}
+
+/**
+ * Historique des dividendes Yahoo via `events=div` du chart public : chaque événement
+ * porte une date Unix (ex-date) et un montant. Aucune date non fournie n’est fabriquée.
+ */
+export function parseYahooDividends(payload, ticker) {
+  let data = payload;
+  if (typeof payload === 'string') {
+    try { data = JSON.parse(payload); } catch { throw new Error(`Réponse dividendes Yahoo illisible pour ${ticker}.`); }
+  }
+  const result = data?.chart?.result?.[0];
+  const dividends = result?.events?.dividends;
+  if (!result || typeof result !== 'object') throw new Error(`Réponse dividendes Yahoo invalide pour ${ticker}.`);
+  if (!dividends || typeof dividends !== 'object') return [];
+  return Object.values(dividends).map((dividend) => {
+    const timestamp = Number(dividend.date);
+    if (!Number.isFinite(timestamp) || timestamp <= 0) return null;
+    const date = new Date(timestamp * 1000).toISOString().slice(0, 10);
+    const amount = Number(dividend.amount);
+    return {
+      id: `div_yahoo_${ticker}_${date}`,
+      ticker,
+      fiscal_year: Number(date.slice(0, 4)),
+      label: 'Dividende Yahoo',
+      amount,
+      yield_pct: null,
+      announce_date: null,
+      ex_date: date,
+      pay_date: null,
+      currency: String(result.meta?.currency || '').trim().toUpperCase(),
+      status: 'unknown',
+      source: 'live:yahoo-dividends',
+    };
+  }).filter((row) => row && Number.isFinite(row.amount) && row.amount > 0 && /^[A-Z]{3}$/.test(row.currency));
+}
+
+/** Taux de change officiels Frankfurter : point unique ou série historique. */
+export function parseFrankfurterRates(payload) {
+  let data = payload;
+  if (typeof payload === 'string') {
+    try { data = JSON.parse(payload); } catch { throw new Error('Réponse taux de change illisible (JSON attendu).'); }
+  }
+  const date = String(data?.date || '');
+  if (!isValidCivilDate(date) || !data?.base || !data?.rates || typeof data.rates !== 'object') {
+    throw new Error('Réponse taux de change incomplète.');
+  }
+  return { date, base: String(data.base).toUpperCase(), rates: data.rates };
+}
+
+/**
+ * Construit les adaptateurs live. Tout flux non configuré lève une erreur explicite :
  * le circuit breaker et le mode dégradé prennent le relais sans inventer de données.
+ *
+ * Redondance intentionnelle :
+ * - cours : Stooq puis Yahoo ; FMP s’ajoute comme source résiliente lorsque la clé est fournie.
+ * - dividendes : flux déclaré, puis historique public Yahoo ; résultats : FMP puis flux déclaré.
+ * - actualités : trois flux RSS indépendants.
+ * - macro : Frankfurter (taux officiels), sans clé.
  */
 export function createLiveAdapters({ db, config, fetchImpl = fetch }) {
   const companies = db.prepare('SELECT ticker, name, sector, aliases_json FROM companies').all();
@@ -368,6 +451,7 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch }) {
     throw new Error(`${label} non configuré : renseignez ${envName} dans .env (ENABLE_LIVE_FETCH=true).`);
   };
   const tokenHeader = (token) => (token ? { Authorization: `Bearer ${token}` } : {});
+  const fmpHeader = (apiKey) => (apiKey ? { apikey: apiKey } : {});
   const safeJson = (text, label) => {
     try { return JSON.parse(text); } catch { throw new Error(`Réponse ${label} illisible (JSON attendu).`); }
   };
@@ -380,16 +464,44 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch }) {
     );
   };
 
+  // Le fallback explicite est prioritaire ; les hôtes Yahoo servent de replis.
+  const yahooUrls = [...new Set([config.quotesFallbackUrl, ...(config.yahooChartUrls || [])].filter(Boolean))];
+  const yahooFetch = async (ticker, { dividends = false } = {}) => {
+    for (const template of yahooUrls) {
+      try {
+        const url = new URL(urlFor(template, ticker));
+        if (dividends) { url.searchParams.set('range', '5y'); url.searchParams.set('interval', '1d'); url.searchParams.set('events', 'div'); }
+        const text = await fetchText(url.toString(), {
+          fetchImpl, timeoutMs, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Meridien/1.0)', Accept: 'application/json' },
+        });
+        return dividends ? parseYahooDividends(text, ticker) : parseYahooChart(text, ticker, 'quotes_fallback');
+      } catch { /* Essayer l'hôte suivant, sans exposer les URL et jetons. */ }
+    }
+    throw new Error('Toutes les sources Yahoo sont indisponibles.');
+  };
+  const yahooQuote = (ticker) => yahooFetch(ticker);
+
+  const fmpRequest = async (endpoint, params, label) => {
+    if (!config.fmpApiKey) {
+      throw new Error(`Source FMP « ${label} » non configurée : renseignez FMP_API_KEY dans .env.`);
+    }
+    const url = new URL(`${String(config.fmpBaseUrl).replace(/\/$/, '')}/${endpoint}`);
+    for (const [key, value] of Object.entries(params || {})) url.searchParams.set(key, String(value));
+    url.searchParams.set('apikey', config.fmpApiKey);
+    return safeJson(await fetchText(url.toString(), { fetchImpl, timeoutMs, headers: { Accept: 'application/json', ...fmpHeader(config.fmpApiKey) } }), label);
+  };
+
   return {
     quotes_primary: async (ticker) => parseStooqCsv(
       await fetchText(urlFor(config.quotesPrimaryUrl, ticker), { fetchImpl, timeoutMs }),
       ticker,
       'quotes_primary',
     ),
-    quotes_fallback: async (ticker) => parseYahooChart(
-      await fetchText(urlFor(config.quotesFallbackUrl, ticker), { fetchImpl, timeoutMs }),
+    quotes_fallback: yahooQuote,
+    quotes_fmp: async (ticker) => parseFmpQuote(
+      await fmpRequest('quote', { symbol: ticker }, 'cours FMP'),
       ticker,
-      'quotes_fallback',
+      'quotes_fmp',
     ),
     news_rss_1: newsAdapter(config.newsRssUrls?.[0], config.newsRssNames?.[0] || 'Flux RSS 1'),
     news_rss_2: newsAdapter(config.newsRssUrls?.[1], config.newsRssNames?.[1] || 'Flux RSS 2'),
@@ -399,10 +511,36 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch }) {
         fetchImpl, timeoutMs, headers: { Accept: 'application/json', ...tokenHeader(config.dividendsFeedToken) },
       }), 'dividendes'))
       : notConfigured('Flux dividendes', 'DIVIDENDS_FEED_URL'),
+    dividends_yahoo: async () => {
+      const tickers = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker').all().map((row) => row.ticker);
+      if (!tickers.length) throw new Error('Aucun ticker de surveillance disponible pour les dividendes Yahoo.');
+      const rows = [];
+      const failed = [];
+      for (const ticker of tickers) {
+        try { rows.push(...await yahooFetch(ticker, { dividends: true })); }
+        catch { failed.push(ticker); }
+      }
+      if (failed.length === tickers.length) throw new Error('Dividendes Yahoo indisponibles pour tous les tickers.');
+      Object.defineProperty(rows, 'failed_tickers', { value: failed, enumerable: false });
+      return rows;
+    },
     earnings_feed: config.earningsFeedUrl
       ? async () => normalizeEarnings(safeJson(await fetchText(config.earningsFeedUrl, {
         fetchImpl, timeoutMs, headers: { Accept: 'application/json', ...tokenHeader(config.earningsFeedToken) },
       }), 'résultats'))
-      : notConfigured('Flux résultats', 'EARNINGS_FEED_URL'),
+      : async () => {
+        const tickers = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker').all().map((row) => row.ticker);
+        if (!tickers.length) return [];
+        const rows = [];
+        for (const ticker of tickers) {
+          rows.push(...normalizeEarnings(await fmpRequest('earnings', { symbol: ticker }, `résultats FMP ${ticker}`)));
+        }
+        return rows;
+      },
+    macro_frankfurter: async () => {
+      const url = `${String(config.frankfurterBaseUrl).replace(/\/$/, '')}/latest?base=${encodeURIComponent(config.frankfurterBaseCurrency)}`
+        + `&quotes=${encodeURIComponent(config.frankfurterQuoteCurrencies.join(','))}`;
+      return parseFrankfurterRates(await fetchText(url, { fetchImpl, timeoutMs, headers: { Accept: 'application/json' } }));
+    },
   };
 }

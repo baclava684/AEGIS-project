@@ -7,10 +7,54 @@ import { countDemoRows, countUnverifiedLegacyRows } from './db/demoData.js';
 import { ObsidianVaultClient } from './vault/vaultClient.js';
 import { IngestionService } from './ingestion/connectors.js';
 import { createLiveAdapters } from './ingestion/live.js';
+import { createLlmRouter, resolveLlmProviders } from './engine/llm.js';
 import { AnalysisPipeline } from './engine/pipeline.js';
 import { JobScheduler } from './scheduler/scheduler.js';
 import { SecurityManager } from './security/auth.js';
 import { generateWeeklyReport } from './engine/weeklyReport.js';
+
+/**
+ * Bootstrap lourd (seed, synchronisation vault, prévisions initiales, rapport
+ * hebdo, intégrité, reprise des jobs). Extraite de `createAppContext` afin
+ * de pouvoir être exécutée après que le serveur HTTP écoute, sans retarder
+ * l'accès à l'application.
+ */
+export async function runBootstrap({
+  db,
+  vault,
+  pipeline,
+  ingestion,
+  logger,
+  config,
+  scheduler,
+  skipSeed = false,
+  skipRecovery = false,
+}) {
+  // 1) Jeu de démonstration si la base est vide (hors production)
+  const companyCount = db.prepare('SELECT COUNT(*) AS c FROM companies').get().c;
+  if (companyCount === 0 && !skipSeed && config.appEnv !== 'production') {
+    seedDatabase(db, { adminApiKey: config.defaultAdminApiKey });
+  }
+
+  // 2) Synchronisation vault, 3) prévisions initiales & rapport hebdo, 4) intégrité
+  await vault.syncAllFromDb(db);
+  const openFcCount = db.prepare("SELECT COUNT(*) AS c FROM forecasts WHERE status = 'open'").get().c;
+  if (openFcCount === 0 && config.appEnv !== 'production') {
+    const tickers = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 AND EXISTS (SELECT 1 FROM quotes_daily q WHERE q.ticker = companies.ticker) ORDER BY ticker LIMIT 5').all();
+    for (const { ticker } of tickers) await pipeline.runForCompany(ticker);
+  }
+  const repCount = db.prepare('SELECT COUNT(*) AS c FROM weekly_reports').get().c;
+  const actualCompanies = db.prepare('SELECT COUNT(*) AS c FROM companies').get().c;
+  if (repCount === 0 && config.appEnv !== 'production' && actualCompanies > 0) {
+    await generateWeeklyReport(db, vault, { sourcesHealth: ingestion.getSourcesHealth(), timezone: config.timezone });
+  }
+  await vault.integrityCheck();
+
+  // Reprise automatique de tout job tué en cours avant redémarrage
+  if (!skipRecovery) {
+    await scheduler.recoverInterruptedJobs();
+  }
+}
 
 export async function createAppContext(options = {}) {
   const cfg = loadConfig(options.configOverrides || {});
@@ -61,21 +105,36 @@ export async function createAppContext(options = {}) {
     logger,
     enableLiveFetch: cfg.enableLiveFetch,
     timezone: cfg.timezone,
-    configuredSources: {
-      quotes_primary: Boolean(cfg.quotesPrimaryUrl), quotes_fallback: Boolean(cfg.quotesFallbackUrl),
+    configuredSources: options.configuredSources || {
+      quotes_primary: Boolean(cfg.quotesPrimaryUrl), quotes_fallback: Boolean(cfg.quotesFallbackUrl || cfg.yahooChartUrls?.length),
+      quotes_fmp: Boolean(cfg.fmpApiKey),
       news_rss_1: Boolean(cfg.newsRssUrls[0]), news_rss_2: Boolean(cfg.newsRssUrls[1]), news_rss_3: Boolean(cfg.newsRssUrls[2]),
-      dividends_feed: Boolean(cfg.dividendsFeedUrl), earnings_feed: Boolean(cfg.earningsFeedUrl),
+      dividends_feed: Boolean(cfg.dividendsFeedUrl), dividends_yahoo: Boolean(cfg.quotesFallbackUrl || cfg.yahooChartUrls?.length),
+      earnings_feed: Boolean(cfg.earningsFeedUrl || cfg.fmpApiKey), macro_frankfurter: Boolean(cfg.frankfurterBaseUrl),
     },
     // Adaptateurs réseau construits UNIQUEMENT si ENABLE_LIVE_FETCH=true (sinon base locale déterministe)
     liveAdapters: cfg.enableLiveFetch ? createLiveAdapters({ db, config: cfg, fetchImpl: options.fetchImpl || fetch }) : null,
     adapters: options.adapters || {},
   });
 
+  // Moteur LLM multi-fournisseurs : enrichissement des 7 couches d'analyse.
+  // Construit dès que ENABLE_LLM=true ; les fournisseurs keyless répondent sans clé,
+  // les autres s'activent dès que leur clé est fournie dans l'environnement.
+  const llm = cfg.enableLlm
+    ? createLlmRouter({
+      providers: resolveLlmProviders(cfg),
+      fetchImpl: options.fetchImpl || fetch,
+      timeoutMs: cfg.llmTimeoutMs,
+      logger,
+    })
+    : null;
+
   const pipeline = new AnalysisPipeline({
     db,
     vault,
     ingestion,
     logger,
+    llm,
     timezone: cfg.timezone,
   });
 
@@ -102,26 +161,9 @@ export async function createAppContext(options = {}) {
     cookieSecure: cfg.cookieSecure,
   });
 
-  // Initialisation cohérente si base fraîchement seedée :
-  // 1) synchroniser le vault, 2) produire au moins une prévision ouverte & un rapport hebdo vérifié
+  // Initialisation cohérente si base fraîchement seedée : bootstrap lourd
   if (options.skipBootstrapSync !== true) {
-    await vault.syncAllFromDb(db);
-    const openFcCount = db.prepare("SELECT COUNT(*) AS c FROM forecasts WHERE status = 'open'").get().c;
-    if (openFcCount === 0 && cfg.appEnv !== 'production') {
-      const tickers = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 AND EXISTS (SELECT 1 FROM quotes_daily q WHERE q.ticker = companies.ticker) ORDER BY ticker LIMIT 5').all();
-      for (const { ticker } of tickers) await pipeline.runForCompany(ticker);
-    }
-    const repCount = db.prepare('SELECT COUNT(*) AS c FROM weekly_reports').get().c;
-    const actualCompanies = db.prepare('SELECT COUNT(*) AS c FROM companies').get().c;
-    if (repCount === 0 && cfg.appEnv !== 'production' && actualCompanies > 0) {
-      await generateWeeklyReport(db, vault, { sourcesHealth: ingestion.getSourcesHealth(), timezone: cfg.timezone });
-    }
-    await vault.integrityCheck();
-  }
-
-  // Reprise automatique de tout job tué en cours avant redémarrage
-  if (options.skipRecovery !== true) {
-    await scheduler.recoverInterruptedJobs();
+    await runBootstrap({ db, vault, pipeline, ingestion, logger, config: cfg, scheduler, skipSeed: options.skipSeed, skipRecovery: options.skipRecovery });
   }
 
   if (options.startScheduler !== false && cfg.enableScheduler) {
@@ -134,6 +176,7 @@ export async function createAppContext(options = {}) {
     db,
     vault,
     ingestion,
+    llm,
     pipeline,
     scheduler,
     security,
