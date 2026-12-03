@@ -50,6 +50,30 @@ test('Pipeline 5 étages : lecture vault obligatoire AVANT prévision, invalidat
     assert.ok(res.forecast.epistemic.estimations.length > 0);
     assert.ok(res.forecast.epistemic.hypotheses.length > 0);
 
+    // Diagnostics descriptifs (ADR-010) : exposés partout, jamais décisionnels.
+    const diag = res.artifacts.stages.analysis.diagnostics;
+    assert.ok(diag && typeof diag === 'object');
+    assert.deepEqual(
+      Object.keys(diag).sort(),
+      ['contradiction', 'divergence', 'fundamentals', 'returns', 'undervaluation', 'volume'],
+    );
+    for (const [key, result] of Object.entries(diag)) {
+      assert.equal(typeof result.applicable, 'boolean', `diagnostic ${key} : applicable doit être un booléen`);
+    }
+    // Seed : une seule publication par ticker → tendance non concluante.
+    assert.equal(diag.fundamentals.applicable, false);
+    // Persisté avec la prévision (épistémique) et sous forme de drapeaux (modèle).
+    assert.deepEqual(res.forecast.epistemic.diagnostics, diag);
+    const storedDiag = ctx.db.prepare('SELECT epistemic_json, model_json FROM forecasts WHERE id = ?')
+      .get(res.forecast.id);
+    assert.deepEqual(JSON.parse(storedDiag.epistemic_json).diagnostics, diag);
+    const storedFlags = JSON.parse(storedDiag.model_json).diagnostic_flags;
+    assert.ok(Array.isArray(storedFlags));
+    for (const flag of storedFlags) assert.match(flag, /^[a-z_]+$/);
+    // Les diagnostics ne modifient pas le score composite : il reste borné [-1, 1].
+    assert.ok(res.artifacts.stages.analysis.composite_score >= -1
+      && res.artifacts.stages.analysis.composite_score <= 1);
+
     // Contrats recommandation
     assert.equal(res.recommendation.forecast_id, res.forecast.id);
     assert.ok(res.recommendation.arguments.length >= 3);

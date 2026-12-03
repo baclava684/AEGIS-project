@@ -15,6 +15,7 @@ import {
   TRADING_DAYS_PER_YEAR,
   autocorrelation,
   clamp,
+  ewmaVariance,
   logReturns,
   mean,
   median,
@@ -23,7 +24,6 @@ import {
   studentTCdf,
   studentTQuantile,
   trendRegression,
-  variance,
   winsorize,
 } from './statistics.js';
 
@@ -90,15 +90,10 @@ export function buildMarketFeatures(quotes, {
   const latestAgeDays = latest ? Math.max(0, (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${latest.date}T00:00:00Z`)) / DAY_MS) : null;
   const measured = returns.length >= 20 && regularity.regular;
   const longRun = standardDeviation(winsorize(returns, 0.01, 0.99));
-  let ewmaVarianceValue = null;
-  if (returns.length) {
-    // Lambda long pour l'horizon de plusieurs mois ; on évite une réaction
-    // excessive à un unique gap tout en conservant les chocs dans les queues.
-    const lambda = 0.965;
-    let current = variance(returns) ?? returns[0] ** 2;
-    for (const value of returns) current = lambda * current + (1 - lambda) * value * value;
-    ewmaVarianceValue = Math.max(0, current);
-  }
+  // EWMA λ long (0.965) pour l'horizon de plusieurs mois : on évite une
+  // réaction excessive à un unique gap tout en conservant les chocs dans les
+  // queues. Calcul délégué au socle statistique (source de vérité unique).
+  const ewmaVarianceValue = ewmaVariance(returns, { lambda: 0.965 });
   const ewmaVol = ewmaVarianceValue === null ? null : Math.sqrt(ewmaVarianceValue) * Math.sqrt(TRADING_DAYS_PER_YEAR);
   const longRunVol = longRun === null ? null : longRun * Math.sqrt(TRADING_DAYS_PER_YEAR);
   const robustSigma = median(winsorized.map((value) => Math.abs(value - (median(winsorized) ?? 0)))) * 1.482602218505602;
@@ -298,8 +293,10 @@ export function projectForecastDistribution(features, {
   const upperInnovation = studentTQuantile(0.90, degreesOfFreedom) * totalScale;
   const { p10, p50, p90 } = orderedPriceLevels(referencePrice, mu + lowerInnovation, mu, mu + upperInnovation);
   const expectedReturn = p50 / referencePrice - 1;
-  // Espérance mathématique du rendement (≠ médiane) : utile pour comparer une
-  // prime de risque, sans remplacer le P50 affiché comme trajectoire centrale.
+  // Moment moyen log-normale apparié (e^(mu+σ²/2)−1) — PAS l'espérance
+  // exacte de la Student-t prédictive, dont la fonction génératrice n'existe
+  // pas (queues plus lourdes que la log-normale). Utile pour comparer une
+  // prime de risque ; le P50 reste la trajectoire centrale affichée.
   const meanReturn = Math.exp(mu + 0.5 * totalScale * totalScale) - 1;
   const scenarios = scenarioProbabilities(mu, totalScale, degreesOfFreedom, compositeScore, quality);
 
@@ -378,6 +375,50 @@ export function projectForecastDistribution(features, {
 }
 
 /** Régime descriptif, non utilisé comme vérité : il accompagne l'analyse. */
+/**
+ * Lissage causal (moyenne rétrograde) d'un chemin de volatilité — jamais
+ * centré : une fenêtre centrée lirait le futur (leçon Vibe-Trading, MIT,
+ * agent/backtest/regime.py `detect_regimes`).
+ */
+function trailingMean(values, window = 5) {
+  const smoothed = [];
+  for (let index = 0; index < values.length; index += 1) {
+    const from = Math.max(0, index - window + 1);
+    const slice = values.slice(from, index + 1).filter(Number.isFinite);
+    smoothed.push(slice.length ? mean(slice) : null);
+  }
+  return smoothed;
+}
+
+/**
+ * Chemin de volatilité annualisée glissant (fenêtre `window` séances) lissé
+ * rétrograde. Renvoie [] si l'historique est trop court pour mesurer.
+ */
+function annualizedVolPath(returns, { window = 20, smooth = 5 } = {}) {
+  if (!Array.isArray(returns) || returns.length < window) return [];
+  const raw = [];
+  for (let end = window; end <= returns.length; end += 1) {
+    const deviation = standardDeviation(returns.slice(end - window, end));
+    raw.push(deviation === null ? null : deviation * Math.sqrt(TRADING_DAYS_PER_YEAR));
+  }
+  return trailingMean(raw, smooth).filter(Number.isFinite);
+}
+
+/**
+ * Déclencheur de Schmitt (hystérésis) sur le chemin de volatilité :
+ * entrée en stress dès `enter`, sortie seulement sous `exit` — la bande
+ * morte [exit, enter[ supprime le va-et-vient sur le seuil. Renvoie l'état
+ * final du chemin. Concept adapté de Vibe-Trading (MIT), regime.py.
+ */
+function hysteresisStress(volPath, { enter = 0.38, exit = 0.30 } = {}) {
+  let stress = false;
+  for (const value of volPath) {
+    if (!stress && value >= enter) stress = true;
+    else if (stress && value <= exit) stress = false;
+  }
+  return stress;
+}
+
 export function detectMarketRegime(features) {
   const annualizedVol = features?.volatility?.annualized ?? null;
   const trend = features?.trend?.annualized_return ?? null;
@@ -385,8 +426,21 @@ export function detectMarketRegime(features) {
   if (!features?.volatility?.measured || !Number.isFinite(annualizedVol) || !Number.isFinite(trend)) {
     return { regime: 'indetermine', confidence: 0, reason: 'Volatilité non mesurée ou historique insuffisant : aucun régime n’est affirmé.' };
   }
-  if (annualizedVol >= 0.38 || (drawdown !== null && drawdown <= -0.20)) {
-    return { regime: 'stress', confidence: Number(clamp(0.5 + annualizedVol, 0.5, 0.9).toFixed(2)), reason: 'Volatilité élevée ou drawdown supérieur à 20 %.' };
+  // Hystérésis : l'état du chemin (entrée 38 %, sortie 30 %) recouvre le
+  // seuil ponctuel — jamais substitutif, jamais descendant : un stress
+  // détecté à l'instant t reste détecté, un chemin entré puis refroidi
+  // dans la bande morte reste en stress jusqu'à la sortie franchie.
+  const volPath = annualizedVolPath(features.returns);
+  const pathStress = hysteresisStress(volPath);
+  if (pathStress || annualizedVol >= 0.38 || (drawdown !== null && drawdown <= -0.20)) {
+    const hysteresisOnly = pathStress && annualizedVol < 0.38 && !(drawdown !== null && drawdown <= -0.20);
+    return {
+      regime: 'stress',
+      confidence: Number(clamp(0.5 + annualizedVol, 0.5, 0.9).toFixed(2)),
+      reason: hysteresisOnly
+        ? 'Hystérésis de volatilité : seuil d’entrée franchi dans la fenêtre, sortie (30 %) pas encore atteinte.'
+        : 'Volatilité élevée ou drawdown supérieur à 20 %.',
+    };
   }
   if (trend >= 0.08) return { regime: 'haussier', confidence: Number(clamp(0.5 + (features.trend.r_squared || 0) * 0.4, 0.5, 0.9).toFixed(2)), reason: 'Tendance annualisée positive et structurée.' };
   if (trend <= -0.08) return { regime: 'baissier', confidence: Number(clamp(0.5 + (features.trend.r_squared || 0) * 0.4, 0.5, 0.9).toFixed(2)), reason: 'Tendance annualisée négative et structurée.' };

@@ -1,0 +1,105 @@
+# Limites restantes et feuille de route
+
+- **Date** : 2026-12-02 (Phase 10 du plan en dix phases)
+- **Principe** : tout ce qui n'est pas démontré ici est explicitement hors
+  champ ; rien de ce document n'est présenté comme opérationnel.
+
+## 1. Limites démontrées (avec preuve)
+
+| # | Limite | Preuve / mesure | Impact |
+|---|---|---|---|
+| L1 | **Calibration walk-forward qui n'améliore pas le banc** | 11 configurations testées : toutes dégradent l'interval score vs non-calibré (meilleur : 56,73 vs 56,38 sur l'ancien DGP ; sur le DGP corrigé 78,32 vs 65,79). `BENCHMARKS.md` §3.1 | Les défauts `CAL_*` restent inchangés ; aucune amélioration calibration n'est revendiquée |
+| L2 | **Sous-couverture en régime calme** | Couverture par régime v2 : calme 47,2 % / modéré 72,4 % / stress 65,3 % (`BENCHMARKS.md` §3.1) | La bande glisse trop lentement à la transition haussière de volatilité |
+| L3 | **Dispersion des contributions de risque plus élevée avec HRP** | 6,98 (EW) → 9,42 (HRP contraint), +34,9 %, alors que RC max et volatilité baissent (`ALGORITHM.md` §10) | Aucun indicateur unique ne suffit ; à surveiller |
+| L4 | **Données 100 % synthétiques** | `synthetic_data: true` dans chaque sortie du banc | Aucune conclusion sur performance réelle ; aucun avantage de marché démontré |
+| L5 | **Une seule publication par ticker dans le seed** | `fundamentalTrend.applicable === false` asserté dans tests/03 | La tendance fondamentale reste non conclusive tant que l'historique `earnings` n'est pas réellement alimenté (≥3 périodes) |
+| L6 | **Scorecard production sans MAE/RMSE/stabilité** | `learning.js` inchangé ; le banc mesure ces métriques en premier | Extension à valider séparément (règle : pas de modification de production sans validation expérimentale) |
+| L7 | **Pas de LICENSE racine** | `LICENSE-ANALYSIS.md` §3 | Décision juridique de l'utilisateur, pas de l'agent |
+| L8 | **Hétérogénéité temporelle de la couverture** | Walk-forward 5 fenêtres (v2) : 50,0 / 56,5 / 85,3 / 39,4 / 92,8 % — consistance 40 % (`BENCHMARKS.md` §3.4) | L'écart de moitiés (8,8 pts) masquait des oscillations bien plus fortes ; aucun des 3 modèles ne dépasse 2 fenêtres/5 au-dessus de 70 % |
+| L9 | **Écart de Sharpe non établi face aux règles simples** | IC bootstrap 95 % qui se recouvrent : v2 [−0,157 ; 0,974], inv-vol [−0,200 ; 0,841], ERC [−0,215 ; 0,877] (`BENCHMARKS.md` §3.3) | Sur 41 fenêtres, l'avantage Sharpe de l'HRP face aux règles gratuites n'est pas distinguable du bruit |
+
+## 2. Limites structurelles assumées
+
+- **Aucune prédiction de rupture non annoncée** : aucun modèle ne anticipe un
+  changement de régime non prévu (`ALGORITHM.md` §10).
+- **Backtest rétrospectif** : biais d'anticipation inhérent ; ne remplace ni un
+  paper trading prolongé ni une validation OOS réelle.
+- **Obsidian comme base de connaissances** : le vault est source *d'historisation*
+  pas source *de vérité* ; les blocs `HUMAN` sont la seule partie réellement
+  fiablee, le reste est reconstruction (`AGENTS.md` §3).
+- **Discord comme evidence** : les prévisions Discord ne sont scorées qu'à
+  n ≥ 20 avec attestation — en dessous, aucune statistique n'est produite
+  (seuil anti-bruit, pas une garantie de qualité).
+- **Zéro dépendance** : tout est écrit à la main (statistiques, calibration,
+  HRP) — puissance de maintenance maximale, mais pas de « bibliothèque battle
+  testée » derrière chaque formule. Les tests (91) portent cette responsabilité.
+
+## 3. Fonctionnalités rejetées (et pourquoi)
+
+| Fonctionnalité | Raison du rejet |
+|---|---|
+| Ordres réels / connecteur de trading | **Interdit par la mission** — aucune exception |
+| Intégration de code Backtrader (GPL-3.0) | Contamination GPL ; zéro dépendance |
+| Intégration de code StockSharp | EULA propriétaire |
+| Agents LLM multiples type TradingAgents | Dépendance runtime + coût non borné + aucun test de leur part + interdiction de modifier le comportement modèle sans validation |
+| Calibration « forcée » pour gonfler le banc | Les données disent le contraire ; forcer serait une fausse démonstration |
+| Persistance SQL dédiée des diagnostics | `epistemic_json`/`model_json` suffisent ; migration = risque sans valeur |
+| Ensembles de modèles (mean/median blending) | Nécessite des données réelles multiples et une OOS indépendante — pas démontrable ici |
+| Scorecard étendue en même temps que le banc | Étendre un artefact de mesure consommé par 3 tests sans séparer la validation = dette méthodologique |
+
+## 4. Feuille de route priorisée
+
+### Court terme (prochaine itération)
+
+1. **Régler L2** : élargir la bande en anticipant la volatilité EWMA montante
+   (ex. : pondérer la volatilité la plus haute des N derniers jours dans le
+   blend) — à valider sur le banc avec contrôle neutre, et accepter que cela
+   coûte de la largeur.
+2. **Étendre la scorecard** (L6) : MAE/RMSE/hit rate/stabilité dans
+   `learning.js` avec migration des assertions tests/05, 16, 20 — démarche
+   séparée, testée isolément.
+3. **Alimenter l'historique `earnings`** (L5) : importer ≥3 périodes réelles
+   attestées par connecteur autorisé pour rendre `fundamentalTrend`
+   applicable en production.
+4. **Calibration** : soit accepter L1 comme défaut documenté, soit tester
+   (expérience dédiée) un shrinkage de `interval_scale` vers 1 quand nEff est
+   faible — jamais branché sans chiffres.
+
+### Moyen terme
+
+5. **Validation croisée sur données réelles** : les méthodes
+   Vibe-Trading (p-values de permutation, IC bootstrap de Sharpe — MIT)
+   sont désormais **codées au banc** (`scripts/benchmark-algorithm.js`,
+   voir `BENCHMARKS.md` §3.3) ; resterait à les appliquer sur les
+   prévisions réelles accumulées dans la scorecard.
+6. ~~**Détection de changement de régime améliorée**~~ — **FAIT** :
+   hystérésis de Schmitt (concept Vibe-Trading, MIT) codée dans
+   `detectMarketRegime` (`src/engine/forecasting.js`), bande morte 30–38 %,
+   testée dans `tests/20-algorithm-core.test.js`.
+7. **Ensembles légers** : comparer médiane vs moyenne des scénarios P10/P50/P90
+   — seulement si une OOS réelle le justifie.
+8. **Paper trading prolongé** : journaliser les prévisions en conditions
+   réelles sans exécution, pour une vraie courbe de fiabilité hors synthétique.
+
+### Long terme
+
+9. **Hybride quant/fondamental mesuré** : évaluer l'apport des diagnostics
+   fondamentaux (`fundamentalTrend`, `undervaluationSignal`) comme *features*
+   d'une expérience dédiée — jamais directement dans le score.
+10. **Architecture plugin** (concept LEAN) : rendre les couches de
+    l'étage ANALYSE remplaçables par configuration si le besoin apparaît.
+11. **LICENSE** : décision de l'utilisateur, `LICENSE-ANALYSIS.md` fournit
+    l'analyse de compatibilité.
+
+## 5. Critères de sortie de chaque limite
+
+| Limite | Condition de clôture |
+|---|---|
+| L1 | Une configuration gagne l'interval score vs non-calibré sur ≥2 DGP, avec OOS — sinon reste ouverte |
+| L2 | Couverture régime calme ≥ 60 % sans dégrader l'interval score global de > 5 % |
+| L3 | Dispersion RC ≤ celle de l'EW, ou justification documentée |
+| L4 | Courbe de fiabilité sur prévisions réelles attestées (n ≥ 100) |
+| L5 | ≥3 périodes `earnings` attestées par ticker en base |
+| L6 | Scorecard étendue, 3 suites de tests mises à jour, `verify:all` vert |
+| L8 | Couverture dans chaque fenêtre walk-forward entre 60 % et 90 % (consistance ≥ 80 %) sur ≥2 DGP |
+| L9 | IC bootstrap des Sharpe non recouvrants, ou abandon documenté du critère Sharpe au profit du couple (dispersion RC, turnover) |

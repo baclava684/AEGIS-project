@@ -26,6 +26,7 @@ import {
   medianAbsoluteDeviation,
   mulberry32,
   normalQuantile,
+  omegaRatio,
   pinballLoss,
   quantile,
   simpleReturns,
@@ -54,7 +55,10 @@ import {
   constrainedScoreTiltedHrp,
   correlationBetween,
   covarianceFromReturns,
+  diversificationRatio,
   effectiveNumberOfBets,
+  equalRiskContributionWeights,
+  equalVolatilityWeights,
   herfindahl,
   hierarchicalRiskParity,
   projectWithCaps,
@@ -153,6 +157,18 @@ test('Statistiques : quantiles, Student-t, pertes et drawdown sans imputation', 
   assert.ok(Math.abs(medianAbsoluteDeviation([1, 2, 3, 4, 5]) - 1.482602218505602) < 1e-9);
   assert.deepEqual(simpleReturns([100, 110, 99]).map((value) => Number(value.toFixed(4))), [0.1, -0.1]);
   assert.ok(ewmaVariance([0.01, -0.02, 0.015], { lambda: 0.94 }) > 0);
+  // Épinglage du dédoublonnage EWMA : λ=0,965 partagé reproduit bit à bit
+  // l'ancien calcul inline de forecasting (seed variance puis boucle).
+  const ewmaFixture = [0.01, -0.02, 0.015, 0.004, -0.011, 0.008, 0.002];
+  const inlineEwma = (() => {
+    let current = variance(ewmaFixture) ?? ewmaFixture[0] ** 2;
+    for (const value of ewmaFixture) current = 0.965 * current + (1 - 0.965) * value * value;
+    return Math.max(0, current);
+  })();
+  assert.equal(ewmaVariance(ewmaFixture, { lambda: 0.965 }), inlineEwma,
+    "ewmaVariance(λ=0,965) doit égaler l'implémentation inline historique");
+  assert.equal(ewmaVariance([], { lambda: 0.965 }), null);
+  assert.equal(ewmaVariance([0.02], { lambda: 0.965 }), 0.02 * 0.02);
   assert.ok(Math.abs(effectiveSampleSize([1, 1, 1, 1]) - 4) < 1e-12);
   assert.ok(Math.abs(effectiveSampleSize([1, 0, 0]) - 1) < 1e-12);
   assert.deepEqual(winsorize([1, 2, 3, 4, 5, 100], 0.1, 0.9).length, 6);
@@ -242,6 +258,19 @@ test('Calibration empirique : élargissement, asymétrie de prudence et pondéra
   assert.equal(empty.interval_scale, 1);
   assert.equal(empty.location_bias, 0);
 
+  // Cible de couverture optionnelle (défaut 0,8) : un quantile plus élevé
+  // élargit la bande brute, et la valeur est bornée à [0,5 ; 0,98].
+  const scale80 = empiricalIntervalCalibration(rows, { now: AS_OF, targetCoverage: 0.8 });
+  const scale90 = empiricalIntervalCalibration(rows, { now: AS_OF, targetCoverage: 0.9 });
+  assert.ok(scale90.raw_interval_scale >= scale80.raw_interval_scale,
+    `Un quantile de couverture plus élevé ne peut qu'élargir (${scale90.raw_interval_scale} vs ${scale80.raw_interval_scale})`);
+  const scale99 = empiricalIntervalCalibration(rows, { now: AS_OF, targetCoverage: 0.99 });
+  const scale98 = empiricalIntervalCalibration(rows, { now: AS_OF, targetCoverage: 0.98 });
+  assert.equal(scale99.raw_interval_scale, scale98.raw_interval_scale, 'targetCoverage doit être borné à 0,98');
+  const scale30 = empiricalIntervalCalibration(rows, { now: AS_OF, targetCoverage: 0.3 });
+  const scale50 = empiricalIntervalCalibration(rows, { now: AS_OF, targetCoverage: 0.5 });
+  assert.equal(scale30.raw_interval_scale, scale50.raw_interval_scale, 'targetCoverage doit être borné à 0,5');
+
   const profile = buildCalibrationProfile([
     ...Array.from({ length: 40 }, (_, index) => ({
       horizon: '3M', confidence: 0.7, direction_correct: index % 2,
@@ -253,6 +282,24 @@ test('Calibration empirique : élargissement, asymétrie de prudence et pondéra
   assert.ok(profile.n_directional > 0);
   assert.ok(profile.calibrator.predict(0.7) > 0 && profile.calibrator.predict(0.7) < 1);
   assert.ok(profile.effective_sample_size > 0);
+
+  // intervalOptions est propagé jusqu'à l'étalonnage d'intervalle.
+  const profileTarget = buildCalibrationProfile([
+    ...Array.from({ length: 40 }, (_, index) => ({
+      horizon: '3M', confidence: 0.7, direction_correct: index % 2,
+      p10: 90, p50: 101, p90: 112, reference_price: 100, outcome_price: index % 2 ? 112 : 92,
+      resolved_at: `2026-${String(1 + (index % 10)).padStart(2, '0')}-10T20:00:00Z`,
+    })),
+  ], { now: AS_OF, intervalOptions: { targetCoverage: 0.9 } });
+  const directTarget = empiricalIntervalCalibration([
+    ...Array.from({ length: 40 }, (_, index) => ({
+      horizon: '3M', confidence: 0.7, direction_correct: index % 2,
+      p10: 90, p50: 101, p90: 112, reference_price: 100, outcome_price: index % 2 ? 112 : 92,
+      resolved_at: `2026-${String(1 + (index % 10)).padStart(2, '0')}-10T20:00:00Z`,
+    })),
+  ], { now: AS_OF, targetCoverage: 0.9 });
+  assert.equal(profileTarget.intervals.raw_interval_scale, directTarget.raw_interval_scale,
+    'intervalOptions.targetCoverage doit atteindre empiricalIntervalCalibration');
 });
 
 test('Prévisions : Student-t, horizon agrégé, absence de fuite et qualité prudente', () => {
@@ -372,6 +419,88 @@ test('Portefeuille : HRP, covariance alignée, bornes de position et de secteur'
   assert.ok(Math.abs(aligned.returns.get('AAA')[0] - (12 / 11 - 1)) < 1e-12);
 });
 
+test('Prédation Vibe-Trading : omega, règles de référence et hystérésis de régime', () => {
+  // --- Ratio d'Omega (metrics.py) : > 1 quand le bilan gain/perte est favorable.
+  const mixed = [0.01, -0.02, 0.03, -0.005, 0.02, -0.01];
+  const omega = omegaRatio(mixed, 0);
+  assert.ok(omega !== null && omega > 1, `Omega d'une série mixte doit dépasser 1 (${omega})`);
+  assert.equal(omegaRatio([0.01, 0.02, 0.03], 0), null, 'Sans perte, omega non défini');
+  assert.equal(omegaRatio([0.01], 0), null, 'Série trop courte');
+  assert.equal(omegaRatio([0.01, -0.02], 0), 0.5, 'Deux éléments suffisent : gains 0,01 / pertes 0,02');
+  assert.equal(omegaRatio([0, 0, 0], 0), null, 'Masse nulle, non défini');
+
+  // --- Règles de référence : inverse-volatilité et contribution égale.
+  const random = mulberry32(7);
+  const tickers = ['AAA', 'BBB', 'CCC', 'DDD'];
+  const returnsByTicker = new Map(tickers.map((ticker) => [ticker, []]));
+  for (let index = 0; index < 200; index += 1) {
+    const common = 0.006 * (random() * 2 - 1);
+    returnsByTicker.get('AAA').push(common + 0.004 * (random() * 2 - 1));
+    returnsByTicker.get('BBB').push(1.5 * common + 0.008 * (random() * 2 - 1));
+    returnsByTicker.get('CCC').push(0.5 * common + 0.003 * (random() * 2 - 1));
+    returnsByTicker.get('DDD').push(2 * common + 0.012 * (random() * 2 - 1));
+  }
+  const invVol = equalVolatilityWeights(returnsByTicker, tickers);
+  assert.equal(invVol.method, 'equal_volatility');
+  assert.ok(Math.abs(invVol.weights.reduce((sum, weight) => sum + weight, 0) - 1) < 1e-9);
+  // L'actif le plus volatil (DDD) doit recevoir le poids le plus faible.
+  const dddIndex = tickers.indexOf('DDD');
+  const cccIndex = tickers.indexOf('CCC');
+  assert.ok(invVol.weights[dddIndex] < invVol.weights[cccIndex]);
+
+  const covariance = covarianceFromReturns(returnsByTicker, tickers);
+  const erc = equalRiskContributionWeights(covariance);
+  assert.equal(erc.method, 'equal_risk_contribution');
+  assert.equal(erc.converged, true, 'ERC doit converger sur une covariance régulière');
+  assert.ok(Math.abs(erc.weights.reduce((sum, weight) => sum + weight, 0) - 1) < 1e-9);
+  const ercContributions = riskContributions(erc.weights, covariance, tickers)
+    .map((item) => item.contribution_pct);
+  const contributionSpread = Math.max(...ercContributions) - Math.min(...ercContributions);
+  assert.ok(contributionSpread < 0.5, `ERC doit égaliser les contributions (écart ${contributionSpread})`);
+  // Covariance dégénérée : repli inverse-volatilité assumé, jamais d'exception.
+  const degenerate = equalRiskContributionWeights({
+    matrix: [[0, 0], [0, 0]], tickers: ['X', 'Y'], observations: 10, shrinkage: 0,
+  });
+  assert.equal(degenerate.method, 'inverse_volatility_fallback');
+  assert.ok(degenerate.weights.every((weight) => Number.isFinite(weight)));
+
+  // --- Taux de diversification : ≥ 1, égal à 1 pour deux actifs parfaitement corrélés.
+  const dr = diversificationRatio(erc.weights, covariance);
+  assert.ok(dr !== null && dr >= 1);
+  const perfectlyCorrelated = {
+    matrix: [[0.04, 0.06], [0.06, 0.09]], tickers: ['X', 'Y'], observations: 100, shrinkage: 0,
+  };
+  const drOne = diversificationRatio([0.5, 0.5], perfectlyCorrelated);
+  assert.ok(Math.abs(drOne - 1) < 1e-9, `DR de corr=1 doit valoir 1 (${drOne})`);
+  assert.equal(diversificationRatio([0.5, 0.5], null), null);
+
+  // --- Hystérésis de Schmitt (regime.py) : bande morte 30–38 %.
+  const alternating = (annualized, length) => {
+    const step = annualized / Math.sqrt(252);
+    return Array.from({ length }, (_, index) => (index % 2 === 0 ? step : -step));
+  };
+  const features = (annualized, returns) => ({
+    volatility: { measured: true, annualized },
+    trend: { annualized_return: 0.02 },
+    drawdown_from_peak: null,
+    returns,
+  });
+  // 1) Entrée franchie puis refroidissement dans la bande morte : stress maintenu.
+  const inBand = detectMarketRegime(features(0.34, [...alternating(0.45, 130), ...alternating(0.34, 130)]));
+  assert.equal(inBand.regime, 'stress');
+  assert.ok(inBand.reason.includes('Hystérésis'));
+  // 2) Jamais entré : pas de stress (même snapshot à 0,34).
+  assert.equal(detectMarketRegime(features(0.34, alternating(0.30, 260))).regime, 'neutre');
+  // 3) Entré puis sorti sous 30 % : retour au neutre.
+  assert.equal(detectMarketRegime(features(0.34, [...alternating(0.45, 130), ...alternating(0.28, 130)])).regime, 'neutre');
+  // 4) Seuil ponctuel historique préservé (snapshot 0,45).
+  assert.equal(detectMarketRegime(features(0.45, alternating(0.30, 260))).regime, 'stress');
+  // 5) Drawdown historique préservé.
+  assert.equal(detectMarketRegime({ ...features(0.30, alternating(0.30, 260)), drawdown_from_peak: -0.25 }).regime, 'stress');
+  // 6) Court historique : indéterminé, jamais un régime affirmé.
+  assert.equal(detectMarketRegime({ volatility: { measured: false }, returns: [] }).regime, 'indetermine');
+});
+
 test('Recalibration : seuil n≥30, bornes, pondération temporelle et normalisation exacte', () => {
   const layerNames = DEFAULT_LAYERS.map((layer) => layer.layer);
   const driversFor = (index, right) => layerNames.map((layer, layerIndex) => ({
@@ -468,6 +597,9 @@ test('Backtest : rééquilibrage coûteux, métriques de risque et méthodologie
     assert.ok(costly.methodology.risk_metrics.initial_cost_pct > 0);
     assert.ok(costly.methodology.risk_metrics.turnover_pct > 0);
     assert.equal(costly.methodology.risk_metrics.rebalance_count > 0, true);
+    // Omega (Vibe-Trading, MIT) : présent, fini, et > 0 sur une série mixte.
+    assert.ok(Number.isFinite(costly.methodology.risk_metrics.omega_ratio));
+    assert.ok(costly.methodology.risk_metrics.omega_ratio > 0);
     const bootstrapped = historicalBacktest(h.db, allocations, { now: AS_OF, years: 2, bootstrapSamples: 120 });
     assert.equal(bootstrapped.methodology.bootstrap.samples, 120);
     assert.ok(bootstrapped.methodology.bootstrap.probability_positive_pct >= 0);

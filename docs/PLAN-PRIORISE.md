@@ -1,0 +1,57 @@
+# Plan priorisé
+
+- **Date** : 2026-12-02 (Phase 5 du plan en dix phases)
+- **Critère** : criticité du défaut × valeur métier × risque ; qualité > vitesse,
+  petite amélioration démontrée > transformation superficielle.
+
+## P0 — Défauts critiques (faussent les mesures ou les décisions)
+
+| # | Défaut | Action | Statut |
+|---|---|---|---|
+| P0-1 | DGP du banc : `volatilityPath` mort, régimes jamais injectés | Câbler `marketShock = volatilityPath[dayIndex] × t5`, supprimer `factorVolatility` | ✅ fait, testé |
+| P0-2 | `earnings LIMIT 1` : aucune tendance fondamentale possible | `LIMIT 8` point-in-time, `latestEarn = history[0]` | ✅ fait, testé |
+| P0-3 | Volume jamais analysé | `detectVolumeAnomalies()` (z robuste MAD) | ✅ fait, testé |
+
+## P1 — Métriques exigées par la mission (avant/après objectivable)
+
+| # | Manque | Action | Statut |
+|---|---|---|---|
+| P1-1 | Pas de MAE/RMSE sur P50 | `scoreInterval` + `summarize` : `mae_pct`, `rmse_pct` | ✅ fait |
+| P1-2 | Pas de taux directionnel | `direction_correct` (null si P50 = référence) + `hit_rate_pct` | ✅ fait |
+| P1-3 | Pas de stabilité temporelle | Stabilité demi-échantillon (couverture 1ʳᵉ/2ᵉ moitié, écart) | ✅ fait |
+| P1-4 | Pas de Sharpe/Sortino/Calmar | `realized()` + `summarizeAllocation` : 4 métriques × 4 stratégies | ✅ fait |
+| P1-5 | Pas de mesure par régime | `regimeOf()` → `by_regime` (calme/modéré/stress) | ✅ fait |
+
+## P2 — Détection d'intelligence (mission explicite)
+
+| # | Manque | Action | Statut |
+|---|---|---|---|
+| P2-1 | Aucun détecteur (anomalies, divergences, contradictions) | `src/engine/diagnostics.js` : 6 diagnostics, strictement descriptifs (ADR-010) | ✅ fait, 9 tests |
+| P2-2 | Exposition des diagnostics | artifacts + `epistemic` + `model_json.diagnostic_flags` | ✅ fait, testé |
+| P2-3 | EWMA dupliqué + 5 exports morts | Dédoublonnage (épinglage bit-à-bit) + suppression | ✅ fait |
+| P2-4 | Cible de calibration non réglable | Option `targetCoverage` (bornée 0,5–0,98) + `intervalOptions` | ✅ fait, testé |
+
+## P3 — Documentation et vérification (livrables de mission)
+
+| # | Livrable | Statut |
+|---|---|---|
+| P3-1 | Audit initial | ✅ `docs/AUDIT-INITIAL.md` |
+| P3-2 | Étude six dépôts | ✅ `docs/RESEARCH-SIX-REPOS.md` |
+| P3-3 | Analyse de licences | ✅ `docs/LICENSE-ANALYSIS.md` |
+| P3-4 | Architecture cible | ✅ `docs/TARGET-ARCHITECTURE.md` |
+| P3-5 | Benchmarks avant/après | ✅ `docs/BENCHMARKS.md` |
+| P3-6 | Guide de maintenance | ✅ `docs/MAINTENANCE.md` |
+| P3-7 | Limites + roadmap | ✅ `docs/LIMITATIONS-ROADMAP.md` |
+| P3-8 | ADR diagnostics + refresh ALGORITHM §9 | ✅ `adr/010`, `ALGORITHM.md` |
+| P3-9 | `verify:all` vert + commit | ✅ 91/91 tests |
+
+## Écarté (volontairement) et raisons
+
+| Élément | Raison |
+|---|---|
+| MAE/RMSE dans la scorecard production (`learning.js`) | Étendre la scorecard change un artefact de mesure déjà consommé par3 tests ; le banc démontre d'abord les métriques, l'extension fera l'objet d'une validation séparée (règle : pas de modification de production sans validation) |
+| Migration SQL dédiée pour les diagnostics | `epistemic_json` + `model_json` suffisent ; une migration ajouterait du risque sans valeur |
+| Calibration « forcée » pour améliorer le banc | Les 11 configurations testées dégradent toutes l'interval score vs non-calibré — forcer serait mentir ; défauts inchangés, compromis documenté |
+| Intégration de code des 6 dépôts | Licences (GPL/EULA) ou zéro-dépendance imposée ; adaptations conceptuelles uniquement — **exception ultérieure** : neuf méthodes MIT de Vibe-Trading réimplémentées et attribuées (2026-12-03, `LICENSE-ANALYSIS.md` §4), zéro dépendance runtime maintenu |
+| Ensembles de modèles / stacking | Nécessite des données réelles multiples et une validation OOS indépendante — roadmap, pas de fausse démonstration |
+| Ordres réels / connecteurs de trading | Interdit par la mission |
