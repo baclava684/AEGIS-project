@@ -236,11 +236,21 @@ export function availableAt(bars, asOf) {
 /**
  * Étiquettes forward alignées sur l'indice de la barre d'émission.
  *
+ * `executionLag` décale l'entrée simulée. Avec un signal calculé à la clôture
+ * de `t` et une exécution à la clôture de `t + executionLag`, la cible
+ * exploitable est `close[t+lag+h] / close[t+lag] - 1`, et non
+ * `close[t+h] / close[t] - 1` : cette dernière contient une variation que le
+ * portefeuille ne peut pas capter. C'est le même principe que la cible Qlib
+ * `Ref($close, -2) / Ref($close, -1) - 1` pour une exécution au jour suivant.
+ *
  * @param {Object[]} bars barres d'un seul symbole, triées.
  * @param {number[]} horizons horizons en nombre de barres.
- * @returns {Map<number, Object>} index → { [`h${h}`]: {value,endDate,endIndex,direction} }
+ * @param {Object} options
+ * @param {number} options.executionLag barres entre émission et exécution.
+ * @returns {Map<number, Object>} index d'émission → étiquettes.
  */
-export function forwardLabels(bars, horizons = [1]) {
+export function forwardLabels(bars, horizons = [1], { executionLag = 0 } = {}) {
+  if (!Number.isInteger(executionLag) || executionLag < 0) throw new RangeError('executionLag doit être un entier >= 0.');
   const cleanHorizons = [...new Set(horizons)].sort((a, b) => a - b);
   for (const horizon of cleanHorizons) {
     if (!Number.isInteger(horizon) || horizon < 1) throw new RangeError('Les horizons doivent être des entiers >= 1.');
@@ -248,13 +258,15 @@ export function forwardLabels(bars, horizons = [1]) {
   const result = new Map();
   for (let index = 0; index < bars.length; index += 1) {
     const labels = {};
+    const entryIndex = index + executionLag;
     for (const horizon of cleanHorizons) {
-      const endIndex = index + horizon;
-      if (endIndex >= bars.length) {
+      const endIndex = entryIndex + horizon;
+      if (entryIndex >= bars.length || endIndex >= bars.length) {
         labels[`h${horizon}`] = null;
         continue;
       }
-      const start = bars[index];
+      const emission = bars[index];
+      const start = bars[entryIndex];
       const end = bars[endIndex];
       if (!(start.close > 0) || !(end.close > 0)) {
         labels[`h${horizon}`] = null;
@@ -266,7 +278,11 @@ export function forwardLabels(bars, horizons = [1]) {
         simple_return: end.close / start.close - 1,
         start_date: start.date,
         end_date: end.date,
+        entry_index: entryIndex,
         end_index: endIndex,
+        emission_date: emission.date,
+        emission_index: index,
+        execution_lag: executionLag,
         direction: value > 0 ? 1 : value < 0 ? 0 : null,
       };
     }
