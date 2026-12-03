@@ -639,3 +639,15 @@ test('Pipeline : le modèle v2 est exposé et les probabilités de scénarios so
     assert.ok(Array.isArray(scorecard.layer_performance));
   } finally { ctx.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
 });
+
+test('A3 — le régime est descriptif : il n\'entre dans aucune formule de dérive', () => {
+  const quotes = Array.from({ length: 300 }, (_, index) => ({
+    date: new Date(Date.UTC(2024, 0, 1) + index * 86400000).toISOString().slice(0, 10),
+    close: 100 * Math.exp(0.0004 * index + 0.01 * Math.sin(index / 7)),
+    source: 'test',
+  }));
+  const features = buildMarketFeatures(quotes, { now: new Date('2024-10-27T20:00:00Z'), ticker: 'TEST.PA', timezone: 'UTC' });
+  const drifts = ['neutre', 'stress', 'haussier', 'baissier', 'indetermine', 'crise', 'expansion']
+    .map((regime) => projectForecastDistribution(features, { regime, horizonDays: 90 }).model.log_drift);
+  assert.equal(new Set(drifts).size, 1, `la dérive varie avec le régime : ${drifts.join(', ')}`);
+});

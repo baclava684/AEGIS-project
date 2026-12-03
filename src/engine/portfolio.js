@@ -477,8 +477,14 @@ export function constrainedScoreTiltedHrp({
       hrp_order: hrp.order,
       hrp_weights: hrp.weights.map((value) => Number(value.toFixed(4))),
       score_tilt_strength: tiltStrength,
+      // Plafonds demandés puis réellement appliqués : quand le nombre de
+      // positions rend le plafond infaisable (n × plafond < 1), le plafond est
+      // relevé à 1/n — le rapport doit le dire au lieu d'annoncer une borne
+      // qui n'a pas été respectée.
+      position_cap_requested: positionCap,
       position_cap: Number(effectivePositionCap.toFixed(4)),
-      sector_cap: sectorCap,
+      sector_cap_requested: sectorCap,
+      sector_cap: Number(feasibleSectorCap.toFixed(4)),
       covariance_observations: hrp.covariance?.observations ?? 0,
       covariance_shrinkage: hrp.covariance?.shrinkage ?? null,
       effective_bets: Number((effectiveNumberOfBets(rounded) || 0).toFixed(3)),
