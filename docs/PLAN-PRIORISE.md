@@ -52,6 +52,6 @@
 | MAE/RMSE dans la scorecard production (`learning.js`) | Étendre la scorecard change un artefact de mesure déjà consommé par3 tests ; le banc démontre d'abord les métriques, l'extension fera l'objet d'une validation séparée (règle : pas de modification de production sans validation) |
 | Migration SQL dédiée pour les diagnostics | `epistemic_json` + `model_json` suffisent ; une migration ajouterait du risque sans valeur |
 | Calibration « forcée » pour améliorer le banc | Les 11 configurations testées dégradent toutes l'interval score vs non-calibré — forcer serait mentir ; défauts inchangés, compromis documenté |
-| Intégration de code des 6 dépôts | Licences (GPL/EULA) ou zéro-dépendance imposée ; adaptations conceptuelles uniquement |
+| Intégration de code des 6 dépôts | Licences (GPL/EULA) ou zéro-dépendance imposée ; adaptations conceptuelles uniquement — **exception ultérieure** : neuf méthodes MIT de Vibe-Trading réimplémentées et attribuées (2026-12-03, `LICENSE-ANALYSIS.md` §4), zéro dépendance runtime maintenu |
 | Ensembles de modèles / stacking | Nécessite des données réelles multiples et une validation OOS indépendante — roadmap, pas de fausse démonstration |
 | Ordres réels / connecteurs de trading | Interdit par la mission |

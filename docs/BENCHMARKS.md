@@ -82,7 +82,7 @@ calibration) et RMSE 21,20 (pire que 19,45). 11 configurations de
 l'interval score vs non-calibré. **Aucune amélioration calibration n'est
 revendiquée** — les défauts restent à 0,8 / 1,0 / 1,0.
 
-### 3.2 Allocation (41 fenêtres de 90 séances, 4 stratégies)
+### 3.2 Allocation (41 fenêtres de 90 séances, 6 stratégies)
 
 | Stratégie | Volatilité | Drawdown | Dispersion RC | RC max | Rendement ann. | Sharpe | Sortino | Calmar |
 |---|---|---|---|---|---|---|---|---|
@@ -90,9 +90,16 @@ revendiquée** — les défauts restent à 0,8 / 1,0 / 1,0.
 | EW même sélection¹ | 25,645 % | −15,389 % | 6,982 | 32,286 % | 6,687 % | 0,352 | 0,768 | 2,252 |
 | HRP même sélection¹ | 24,035 % | −14,359 % | 10,693 | 38,171 % | 7,291 % | 0,424 | 0,896 | 2,519 |
 | **v2 HRP contraint** | **23,225 %** | **−13,997 %** | 9,421 | **30,957 %** | **7,633 %** | **0,427** | **0,901** | **2,531** |
+| Inverse-volatilité² | 24,511 % | −14,862 % | **0,797** | 17,738 % | 5,862 % | 0,330 | 0,738 | 2,283 |
+| Contribution égale (ERC)² | 24,348 % | −14,786 % | **0,000** | **16,670 %** | 5,834 % | 0,334 | 0,744 | 2,271 |
 
 ¹ « Même sélection » isole l'effet de l'allocation de l'effet de sélection :
 la différence ancienne→v2 n'est pas un biais de sélection de titres.
+² Règles simples de référence (Vibe-Trading, MIT) ajoutées à la prédation de
+code : elles posent la question « l'HRP bat-il des règles gratuites ? ». La
+réponse sur ce banc : le Sharpe est le plus élevé avec HRP, mais les règles
+simples égalisent les contributions au risque (dispersion ≤ 0,8 pt, RC max
+16,7 % exacte pour 6 actifs) à turnover quasi nul — voir §3.3.
 
 **Δ ancienne règle → v2** : volatilité −9,4 %, drawdown +9 % (moins profond),
 rendement annualisé +14,1 %, **Sharpe +21,3 %, Sortino +17,3 %, Calmar +12,4 %**,
@@ -128,17 +135,54 @@ résamples avec remise, 41 fenêtres) :
 | Ancienne (gloutonne EW) | 0,352 | [−0,226 ; 0,888] |
 | v2 HRP contraint | 0,428 | [−0,157 ; 0,974] |
 | HRP même sélection | 0,424 | [−0,181 ; 0,945] |
+| Inverse-volatilité | 0,330 | [−0,200 ; 0,841] |
+| Contribution égale (ERC) | 0,334 | [−0,215 ; 0,877] |
 
-**Lecture honnête** : les IC des trois stratégies **se recouvrent
+**Lecture honnête** : les IC des cinq stratégies **se recouvrent
 largement** — sur 41 fenêtres, l'écart de Sharpe entre l'ancienne règle et
-v2 n'est **pas** distinguishable du bruit à ce seuil de confiance. Les
+v2 n'est **pas** distinguishable du bruit à ce seuil de confiance, et les
+règles simples sont tout aussi indistinguables. Les
 gains de Sharpe/Sortino/Calmar du §3.2 sont des écarts de moyennes
 observés, pas des différences statistiquement établies. C'est exactement
 l'usage prévu de ces méthodes : ne pas surinterpréter un banc de 41
 fenêtres. Les écarts de **risque** (volatilité, drawdown, RC max) et
 d'**interval score** restent les conclusions solides.
 
-### 3.4 Rendement : prudence méthodologique
+### 3.4 Turnover et walk-forward (mesures ajoutées par la prédation)
+
+**Turnover entre fenêtres consécutives** — convention Vibe-Trading (MIT),
+`0,5 × Σ|w_t − w_{t−1}|`, première fenêtre exclue :
+
+| Stratégie | Turnover moyen |
+|---|---|
+| Ancienne (gloutonne EW) | 0,1375 |
+| HRP même sélection | 0,2225 |
+| **v2 HRP contraint** | **0,0820** |
+| Inverse-volatilité | 0,0048 |
+| Contribution égale (ERC) | 0,0049 |
+
+L'HRP contraint divise par 1,7 le churn de l'ancienne règle ; les règles
+simples, elles, sont quasi statiques (17 fois moins de turnover que l'HRP).
+Le turnover est un coût caché : sur données réelles, chaque unité de
+`0,5 × Σ|Δw|` se paie en frais.
+
+**Walk-forward à 5 fenêtres chronologiques** (concept Vibe-Trading, MIT,
+`agent/validation.py`) — couverture P10–P90 par fenêtre :
+
+| Modèle | Fenêtres | Couverture par fenêtre (%) | Consistance¹ |
+|---|---|---|---|
+| Ancienne règle | 5 | 47,1 / 32,4 / 81,2 / 25,3 / 70,5 | 40 % |
+| v2 | 5 | 50,0 / 56,5 / 85,3 / 39,4 / 92,8 | 40 % |
+| v2 calibré | 5 | 47,7 / 60,0 / 97,7 / 44,7 / 99,4 | 40 % |
+
+¹ Fraction des fenêtres dont la couverture tient la cible moins 10 points
+(≥ 70 %). **Résultat honnête** : l'écart de moitiés (8,8 pts) masquait une
+hétérogénéité temporelle bien plus forte — la couverture v2 oscille de 39 %
+à 93 % selon la fenêtre, et aucun des trois modèles ne dépasse 2 fenêtres
+sur 5 au-dessus du seuil. La stabilité temporelle reste un point ouvert
+(`LIMITATIONS-ROADMAP.md`), maintenant *mesuré* au lieu d'estimé.
+
+### 3.5 Rendement : prudence méthodologique
 
 Les rendements, Sharpe, Sortino et Calmar ci-dessus sont calculés sur
 **séries synthétiques déterministes**. Ils servent à comparer des stratégies
@@ -161,10 +205,10 @@ métriques de couverture avant tout.
 
 | Étape | Avant | Après |
 |---|---|---|
-| `npm test` | 82/82, 41,1 s | **91/91**, ~44 s |
-| Benchmark | 12,2 s | ~13 s (métriques supplémentaires) |
+| `npm test` | 82/82, 41,1 s | **92/92**, ~44 s |
+| Benchmark | 12,2 s | ~15 s (6 stratégies, turnover, walk-forward) |
 | `npm run verify:all` | vert | **vert** (lint, contrats, tests, build, smoke) |
-| Benchmark neutre (DGP figé) | — | **identique au baseline** (contrôle) |
+| Benchmark neutre (DGP figé) | — | **identique au baseline** (contrôle) : 8 clés additives, 0 retrait, 0 modification |
 
 ## 6. Ce qui n'est pas démontré
 

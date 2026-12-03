@@ -76,8 +76,9 @@ Lecture de `agent/backtest/` (régime, validation, métriques, run cards).
 | Mécanisme Vibe | État dans Méridien |
 |---|---|
 | Test de permutation + IC bootstrap | **Adopté au banc** (§8, `scripts/benchmark-algorithm.js`) ; restait noté « candidat » dans la feuille de route |
-| Walk-forward, rendements de frontière inclus | Stabilité demi-échantillon déjà au banc (`benchmark-algorithm.js` L168) ; walk-forward complet = item feuille de route |
-| Hystérésis de densité d'arêtes | Item feuille de route (`docs/LIMITATIONS-ROADMAP.md` §4), en complément de `detectMarketRegime` |
+| Walk-forward, rendements de frontière inclus | **Adopté au banc** : 5 fenêtres chronologiques + taux de consistance (`walk_forward` dans le JSON, §8) ; la stabilité demi-échantillon reste en complément |
+| Hystérésis de densité d'arêtes | **Adopté en code** (§8) : déclencheur de Schmitt sur le chemin de volatilité dans `detectMarketRegime` (`src/engine/forecasting.js`) |
+| Omega, inverse-volatilité, ERC, taux de diversification, turnover | **Adoptés en code** (§8) : `statistics.js`, `portfolio.js`, `backtest.js`, banc |
 | Entrées figées sha256 | Partiel : seed déterministe 20261202 + DGP figé ; snapshots hashés = item feuille de route |
 | Run card de provenance | Partiel : `correlation_id` + artefacts `stages.*` du pipeline ; run card dédiée = item feuille de route |
 | Docstring qui borne le périmètre (« pas de OOS ») | Discipline reprise : aucun chiffre du banc n'est présenté comme OOS réel (`docs/BENCHMARKS.md` §6) |
@@ -254,8 +255,12 @@ Lecture de `agent/backtest/` (régime, validation, métriques, run cards).
 | # | Mécanisme étudié | Dépôt (fichier) | Statut | Emplacement Méridien |
 |---|---|---|---|---|
 | 1 | Test de permutation + IC bootstrap | Vibe `validation.py` L34/L152 | **Adopté (banc)** | `scripts/benchmark-algorithm.js` §significance |
-| 2 | Walk-forward, frontières incluses | Vibe `validation.py` L248 | Partiel | `benchmark-algorithm.js` L168 (demi-échantillon) ; complet = feuille de route |
-| 3 | Hystérésis Schmitt de régime | Vibe `regime.py` L60 | Feuille de route | `docs/LIMITATIONS-ROADMAP.md` §4 |
+| 2 | Walk-forward, frontières incluses | Vibe `validation.py` L248 | **Adopté (banc)** | `benchmark-algorithm.js` `walkForwardConsistency` (5 fenêtres + consistance) |
+| 3 | Hystérésis Schmitt de régime | Vibe `regime.py` L60 | **Adopté (code)** | `src/engine/forecasting.js` `detectMarketRegime` (bande 30–38 %) |
+| 3b | Ratio d'Omega | Vibe `metrics.py` L638 | **Adopté (code)** | `src/engine/statistics.js` `omegaRatio` ; `backtest.js` `risk_metrics.omega_ratio` |
+| 3c | Inverse-volatilité + ERC | Vibe `optimizers/equal_volatility.py`, `risk_parity.py` | **Adopté (code)** | `src/engine/portfolio.js` `equalVolatilityWeights`, `equalRiskContributionWeights` |
+| 3d | Taux de diversification | Vibe `risk_xray.py` L380 `_diversification` | **Adopté (code)** | `src/engine/portfolio.js` `diversificationRatio` (diagnostics HRP) |
+| 3e | Turnover `0,5 × Σ|Δw|` | Vibe `metrics.py` L501 `calc_turnover_series` | **Adopté (banc)** | `benchmark-algorithm.js` `turnoverBetweenWindows` |
 | 4 | Entrées figées sha256 / run card | Vibe `frozen.py`, `run_card.py` | Partiel | seed 20261202, `correlation_id`, `stages.*` |
 | 5 | Étiquetage épistémique, citation par id | TradingAgents `prompts.ts` | Adopté (concept) | `pipeline.js` L492 `epistemic` ; `weeklyReport.js` étiquettes |
 | 6 | Leçon sans hindsight | TradingAgents `LESSON_SYSTEM` | Adopté (concept) | `learning.js` (leçon vérifiée, pénalité min(0,12 ; 3×)) |
@@ -269,20 +274,42 @@ Lecture de `agent/backtest/` (régime, validation, métriques, run cards).
 
 ## 8. Méthodes adoptées en code (cette itération)
 
-Deux méthodes de `Vibe-Trading/agent/backtest/validation.py` (**licence
-MIT**, méthodes statistiques génériques) ont été **adaptées et codées** dans
-`scripts/benchmark-algorithm.js` — couche de mesure uniquement, aucun
-comportement de décision modifié :
+**Neuf méthodes de Vibe-Trading (licence MIT, méthodes statistiques
+génériques)** ont été adaptées et codées dans Méridien. Deux couches
+distinctes :
 
-1. **Test de permutation apparié** (signes) sur les différences
-   interval score / pinball / MAE entre règle ancienne et v2, même
-   exécution ; et sur les écarts de Sharpe par fenêtre d'allocation.
+**Couche de mesure** — `scripts/benchmark-algorithm.js`, aucun comportement
+de décision modifié, champs **additifs** dans le JSON (contrôle neutre :
+0 retrait, 0 modification sur les métriques existantes) :
+
+1. **Test de permutation apparié** bilatéral (signes) sur les différences
+   interval score / pinball / MAE / couverture entre règle ancienne et v2.
 2. **IC bootstrap percentile 95 %** du Sharpe moyen par stratégie
    (fenêtres rééchantillonnées avec remise).
+3. **Walk-forward à 5 fenêtres chronologiques** : couverture par fenêtre +
+   taux de consistance (fenêtres dont la couverture tient la cible − 10 pts).
+4. **Turnover entre fenêtres** `0,5 × Σ|Δw|` par stratégie — la frénésie de
+   rééquilibrage devient mesurable (glouton 0,138 ; HRP 0,082 ; inv-vol
+   0,005).
 
-Tirages déterministes (seed 20261202, `mulberry32`), champs **additifs**
-dans le JSON du banc (contrôle neutre : toutes les métriques existantes
-inchangées). Attribution : commentaire d'en-tête dans le script +
+**Couche d'algorithme** — `src/engine/`, testée dans
+`tests/20-algorithm-core.test.js` (test « Prédation Vibe-Trading ») :
+
+5. **Ratio d'Omega** (`omegaRatio`, gain seuil 0) : exposé dans
+   `risk_metrics.omega_ratio` du backtest.
+6. **Pondération inverse-volatilité** (`equalVolatilityWeights`) : règle de
+   référence au banc + composante déjà utilisée dans le mélange 85/15 HRP.
+7. **Contribution au risque égale** (`equalRiskContributionWeights`) :
+   itération multiplicative sans dépendance (SLSQP scipy remplacé), repli
+   inverse-volatilité assumé sur covariance dégénérée.
+8. **Taux de diversification** (`diversificationRatio`) : ajouté aux
+   diagnostics HRP (descriptif, jamais coté — ADR-010).
+9. **Déclencheur de Schmitt** dans `detectMarketRegime` : bande morte
+   30–38 % sur le chemin rétrograde de volatilité — supprime le
+   va-et-vient sur le seuil, seuil ponctuel et drawdown préservés.
+
+Tirages déterministes (seed 20261202, `mulberry32`). Attribution complète :
+commentaires d'en-tête dans chaque fichier + tableau
 `docs/LICENSE-ANALYSIS.md` §4.
 
 ## 9. Choix rejetés et raisons
@@ -299,6 +326,10 @@ inchangées). Attribution : commentaire d'en-tête dans le script +
 
 ## 10. Compatibilité et licence
 
-Voir `docs/LICENSE-ANALYSIS.md` : aucun code des six dépôts n'est copié ;
-les adaptations sont conceptuelles et documentées ; les deux méthodes
-statistiques codées (§8) proviennent d'un dépôt MIT et sont attribuées.
+Voir `docs/LICENSE-ANALYSIS.md` §4 : **neuf méthodes** ont été adaptées en
+code (§8), toutes issues du seul dépôt **Vibe-Trading (MIT)** et toutes
+attribuées (commentaires d'en-tête + tableau d'attribution). Les autres
+dépôts restent conceptuels : Lean (Apache-2.0) et Zipline (Apache-2.0) sont
+étudiés sans copie de code, StockSharp (EULA) et backtrader (GPL-3.0) sont
+étudiés sans aucune réutilisation, TradingAgents est ignoré faute de tests
+et de licence exploitable. Aucun code GPL ou propriétaire n'est incorporé.

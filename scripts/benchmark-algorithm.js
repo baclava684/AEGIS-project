@@ -30,6 +30,8 @@ import { buildCalibrationProfile } from '../src/engine/calibration.js';
 import {
   constrainedScoreTiltedHrp,
   covarianceFromReturns,
+  equalRiskContributionWeights,
+  equalVolatilityWeights,
   riskContributions,
 } from '../src/engine/portfolio.js';
 
@@ -262,7 +264,32 @@ function summarize(records) {
         ? Number(Math.abs(firstCoverage - secondCoverage).toFixed(2))
         : null,
     },
+    // Walk-forward en 5 fenêtres chronologiques (concept Vibe-Trading, MIT,
+    // agent/validation.py) : la couverture par fenêtre + un taux de
+    // consistance — la fraction de fenêtres dont la couverture tient la
+    // cible moins 10 points. Décrit la stabilité ; ne note pas la prévision.
+    walk_forward: walkForwardConsistency(records, 5),
     by_regime: byRegime,
+  };
+}
+
+function walkForwardConsistency(records, windows) {
+  if (!records.length) return { windows: 0, coverage_by_window: [], consistency_rate_pct: null };
+  const size = Math.ceil(records.length / windows);
+  const coverageByWindow = [];
+  for (let index = 0; index < windows; index += 1) {
+    const slice = records.slice(index * size, (index + 1) * size);
+    if (!slice.length) continue;
+    coverageByWindow.push(Number((mean(slice.map((row) => row.covered)) * 100).toFixed(2)));
+  }
+  const bar = Number((Number(process.env.CAL_TARGET || 0.8) * 100) - 10);
+  const consistent = coverageByWindow.filter((value) => value >= bar).length;
+  return {
+    windows: coverageByWindow.length,
+    coverage_by_window: coverageByWindow,
+    consistency_rate_pct: coverageByWindow.length
+      ? Number((consistent / coverageByWindow.length * 100).toFixed(2))
+      : null,
   };
 }
 
@@ -374,6 +401,14 @@ function allocationBenchmark(market, { windows = 40, lookback = 260 } = {}) {
   const equalWeightResults = [];
   const newResults = [];
   const selectedHrpResults = [];
+  const invVolResults = [];
+  const ercResults = [];
+  const oldWeights = [];
+  const equalWeightsHistory = [];
+  const newWeights = [];
+  const selectedHrpWeightsHistory = [];
+  const invVolWeights = [];
+  const ercWeights = [];
   const lastIndex = rowsByTicker.get(tickers[0]).length - HORIZON_DAYS - 1;
   const step = Math.max(1, Math.floor((lastIndex - lookback) / windows));
   for (let end = lookback; end < lastIndex; end += step) {
@@ -416,6 +451,11 @@ function allocationBenchmark(market, { windows = 40, lookback = 260 } = {}) {
       return index === -1 ? 0 : selectedHrp.weights[index];
     });
     const covariance = covarianceFromReturns(returnsByTicker, tickers);
+    // Deux règles simples de référence (Vibe-Trading, MIT) : inverse-volatilité
+    // et contribution au risque égale — posent la question scientifique
+    // « l'HRP bat-il des règles gratuites ? » sur les mêmes fenêtres.
+    const invVol = equalVolatilityWeights(returnsByTicker, tickers);
+    const erc = equalRiskContributionWeights(covariance);
     const realized = (weights) => {
       const paths = tickers.map((ticker) => {
         const rows = rowsByTicker.get(ticker);
@@ -456,6 +496,14 @@ function allocationBenchmark(market, { windows = 40, lookback = 260 } = {}) {
     equalWeightResults.push(realized(equalWeights));
     newResults.push(realized(hrp.weights));
     selectedHrpResults.push(realized(selectedHrpWeights));
+    invVolResults.push(realized(invVol.weights));
+    ercResults.push(realized(erc.weights));
+    oldWeights.push(greedyWeights);
+    equalWeightsHistory.push(equalWeights);
+    newWeights.push(hrp.weights);
+    selectedHrpWeightsHistory.push(selectedHrpWeights);
+    invVolWeights.push(invVol.weights);
+    ercWeights.push(erc.weights);
   }
   // Moyenne sur les valeurs finies uniquement ; null si aucune (jamais 0).
   const average = (rows, key) => {
@@ -483,14 +531,49 @@ function allocationBenchmark(market, { windows = 40, lookback = 260 } = {}) {
     equal_weight_same_selection: summarizeAllocation(equalWeightResults),
     hrp_same_selection: summarizeAllocation(selectedHrpResults),
     new_hrp_constrained: summarizeAllocation(newResults),
+    // Règles simples de référence (Vibe-Trading, MIT) — champs additifs.
+    inverse_volatility: summarizeAllocation(invVolResults),
+    equal_risk_contribution: summarizeAllocation(ercResults),
     // IC bootstrap percentile 95 % du Sharpe moyen par stratégie (Vibe-Trading,
     // MIT) — champs additifs, tirages déterministes.
     sharpe_ci95: {
       old_greedy_equal_weight: bootstrapMeanCi(oldResults.map((row) => row.sharpe), { seed: 20261202 }),
       new_hrp_constrained: bootstrapMeanCi(newResults.map((row) => row.sharpe), { seed: 20261203 }),
       hrp_same_selection: bootstrapMeanCi(selectedHrpResults.map((row) => row.sharpe), { seed: 20261204 }),
+      inverse_volatility: bootstrapMeanCi(invVolResults.map((row) => row.sharpe), { seed: 20261205 }),
+      equal_risk_contribution: bootstrapMeanCi(ercResults.map((row) => row.sharpe), { seed: 20261206 }),
     },
+    // Turnover entre fenêtres consécutives (convention Vibe-Trading, MIT) :
+    // 0,5 × Σ|Δw| — mesure la frénésie de rééquilibrage d'une règle face à
+    // une autre, sur les poids réellement retenus à chaque fenêtre.
+    turnover_between_windows: turnoverBetweenWindows([
+      ['old_greedy_equal_weight', oldWeights],
+      ['equal_weight_same_selection', equalWeightsHistory],
+      ['new_hrp_constrained', newWeights],
+      ['hrp_same_selection', selectedHrpWeightsHistory],
+      ['inverse_volatility', invVolWeights],
+      ['equal_risk_contribution', ercWeights],
+    ]),
   };
+}
+
+/**
+ * Turnover moyen entre fenêtres consécutives : 0,5 × Σ|w_t − w_{t−1}|
+ * (convention Vibe-Trading, MIT, agent/engines/turnover_aware.py). La
+ * première fenêtre est exclue (aucune fenêtre précédente).
+ */
+function turnoverBetweenWindows(strategyHistories) {
+  const result = {};
+  for (const [name, history] of strategyHistories) {
+    if (!history || history.length < 2) { result[name] = null; continue; }
+    let total = 0;
+    for (let index = 1; index < history.length; index += 1) {
+      total += history[index].reduce((sum, weight, assetIndex) =>
+        sum + Math.abs(weight - history[index - 1][assetIndex]), 0) / 2;
+    }
+    result[name] = Number((total / (history.length - 1)).toFixed(4));
+  }
+  return result;
 }
 
 function main() {
@@ -539,6 +622,8 @@ function main() {
   console.log(`  Taux de direction (P50)        : ${hitOld ?? 'n/a'} % → ${hitNew ?? 'n/a'} % (${forecast.new_student_t_ewma.directional_calls} appels directionnels)`);
   const stability = forecast.new_student_t_ewma.stability;
   console.log(`  Stabilité demi-échantillon    : couverture ${stability.first_half_coverage_pct} % → ${stability.second_half_coverage_pct} % (écart ${stability.coverage_gap_pts} pts)`);
+  const wf = forecast.new_student_t_ewma.walk_forward;
+  console.log(`  Walk-forward 5 fenêtres       : couverture [${wf.coverage_by_window.join(', ')}] % ; consistance ${wf.consistency_rate_pct} %`);
   const regimes = forecast.new_student_t_ewma.by_regime;
   console.log(`  Couverture par régime (v2)     : calme ${regimes.calme.coverage_pct} %, modéré ${regimes.modere.coverage_pct} %, stress ${regimes.stress.coverage_pct} %`);
   const sig = forecast.significance;
@@ -559,6 +644,10 @@ function main() {
   const ci = allocation.sharpe_ci95;
   const fmtCi = (entry) => entry === null ? 'n/a' : `[${entry.ci_low} ; ${entry.ci_high}] (moyenne ${entry.mean})`;
   console.log(`  IC bootstrap 95 % du Sharpe    : ancien ${fmtCi(ci.old_greedy_equal_weight)} ; v2 ${fmtCi(ci.new_hrp_constrained)} ; HRP même sélection ${fmtCi(ci.hrp_same_selection)}`);
+  console.log(`  Règles simples (Vibe, MIT)     : inverse-vol sharpe ${allocation.inverse_volatility.sharpe} (disp ${allocation.inverse_volatility.risk_contribution_dispersion}) ; ERC sharpe ${allocation.equal_risk_contribution.sharpe} (disp ${allocation.equal_risk_contribution.risk_contribution_dispersion})`);
+  console.log(`  IC Sharpe règles simples       : inv-vol ${fmtCi(ci.inverse_volatility)} ; ERC ${fmtCi(ci.equal_risk_contribution)}`);
+  const turnover = allocation.turnover_between_windows;
+  console.log(`  Turnover moyen entre fenêtres  : ancien ${turnover.old_greedy_equal_weight} ; v2 ${turnover.new_hrp_constrained} ; inv-vol ${turnover.inverse_volatility} ; ERC ${turnover.equal_risk_contribution}`);
 }
 
 main();

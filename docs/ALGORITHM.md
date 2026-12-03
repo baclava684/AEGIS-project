@@ -8,12 +8,12 @@ Les modules concernés sont :
 
 | Module | Rôle |
 |---|---|
-| `src/engine/statistics.js` | Primitives pures : quantiles, Student-t, EWMA, pertes de prévision, drawdown, bootstrap déterministe. |
-| `src/engine/forecasting.js` | Variables de marché, distribution prédictive, scénarios, régime, explicabilité. |
+| `src/engine/statistics.js` | Primitives pures : quantiles, Student-t, EWMA, pertes de prévision, drawdown, ratio d'Omega, bootstrap déterministe. |
+| `src/engine/forecasting.js` | Variables de marché, distribution prédictive, scénarios, régime à hystérésis, explicabilité. |
 | `src/engine/calibration.js` | Calibration probabiliste (Platt), fiabilité, calibration d'intervalle conditionnée au régime. |
-| `src/engine/portfolio.js` | Covariance rétrécie, HRP, contraintes de position/secteur, contributions au risque. |
+| `src/engine/portfolio.js` | Covariance rétrécie, HRP, règles de référence (inverse-volatilité, contribution égale), taux de diversification, contraintes de position/secteur, contributions au risque. |
 | `src/engine/recalibration.js` | Recalibration bornée des sept couches (pondération temporelle et bayésienne). |
-| `src/engine/backtest.js` | Reconstitution historique, rééquilibrage, coûts, métriques de risque, bootstrap par blocs. |
+| `src/engine/backtest.js` | Reconstitution historique, rééquilibrage, coûts, métriques de risque (dont Omega), bootstrap par blocs. |
 | `src/engine/learning.js` | Résolution, leçons, scorecard enrichie, contrat historique `recalibrateWeights`. |
 
 ## 1. Invariants non négociables
@@ -54,6 +54,13 @@ Les modules concernés sont :
 - Régime descriptif (`haussier`, `baissier`, `stress`, `neutre`, `indetermine`)
   qui n'est **jamais** utilisé comme vérité : il accompagne l'analyse et ne
   déclenche aucune action à lui seul. Il exige une volatilité réellement mesurée.
+  **Hystérésis de Schmitt** (adaptée de Vibe-Trading, MIT) : le stress est
+  déclaré dès que le chemin lissé de volatilité franchit 38 % dans la fenêtre,
+  et n'est levé que sous 30 % — la bande morte [30 %; 38 %[ supprime le
+  va-et-vient sur le seuil. Le seuil ponctuel (snapshot ≥ 38 %) et le drawdown
+  ≥ 20 % restent des déclencheurs indépendants ; un régime jamais entré dans
+  le chemin reste `neutre`. Aucune donnée future n'est lue : le chemin est
+  rétrograde (moyenne glissante non centrée).
 
 ## 3. Distribution prédictive à queues épaisses
 
@@ -83,6 +90,13 @@ mu = [ tanh(1,6 × score) × 0,11 × (h/90)^0,72
   prudemment resserré, jamais au-delà de 10 %.
 - `p50 = référence × e^mu` ; niveaux arrondis et strictement ordonnés même sur
   les très petits prix.
+- **`mean_return_pct` ≠ P50** : `mean_return_pct` est la moyenne **log-normale**
+  `e^(mu + σ²/2) − 1` — un moment apparié, pas l'espérance exacte de la
+  Student-t prédictive (dont la fonction génératrice n'existe pas, les queues
+  étant plus lourdes que la log-normale). `p50` est la médiane du modèle
+  (`référence × e^mu`). Les deux chiffres répondent à des questions différentes
+  et ne sont jamais interchangés ; la projection en euros (`expected_return_pct`)
+  suit la médiane, pas la moyenne log-normale.
 - Scénarios : probabilités issues de `P(rendement > 0)` de la Student-t décalée,
   pondérées par la qualité, normalisées à 1 et bornées individuellement.
 - **Confiance** : `0,40 × heuristique(qualité, couverture, leçons)
@@ -139,7 +153,16 @@ mu = [ tanh(1,6 × score) × 0,11 × (h/90)^0,72
    laisser un secteur à 57 % pour une cible de 55 %.
 6. **Diagnostics** : ordre HRP, poids HRP, nombre effectif de paris, HHI,
    contributions au risque, expositions sectorielles, volatilité estimée du
-   portefeuille et comparaison à la cible (sans levier inventé).
+   portefeuille et comparaison à la cible (sans levier inventé), **taux de
+   diversification** (`DR = moyenne(σ_i) / σ_p`, ≥ 1, issu de Vibe-Trading,
+   MIT) et **poids inverse-volatilité de référence** sur le même échantillon —
+   descriptifs, jamais cotés (ADR-010).
+7. **Règles simples de référence** : `equalVolatilityWeights` (poids ∝ 1/σ)
+   et `equalRiskContributionWeights` (itération multiplicative
+   `w_i ← w_i · (V/n)/RC_i`, graine inverse-volatilité, arrêt à `max|RC_i −
+   V/n| < 10⁻⁹` ou 500 itérations, repli inverse-volatilité assumé). Elles
+   servent de jauge dans le benchmark : toute allocation avancée est jugée
+   face à ces règles gratuites, pas seulement face à l'ancienne règle.
 
 ## 6. Recalibration des sept couches
 
@@ -210,6 +233,32 @@ Résultats (846 prévisions à 90 séances, 41 fenêtres d'allocation, seed 2026
 | Calmar moyen | 2,252 | 2,531 | +12 % |
 | Contribution au risque maximale | 32,29 % | 30,96 % | −4 % |
 
+**Règles simples de référence** (ajoutées à partir de Vibe-Trading, MIT, sur les
+mêmes 41 fenêtres) :
+
+| Règle | Sharpe | Dispersion des contributions | Turnover moyen entre fenêtres |
+|---|---|---|---|
+| Équipondération gloutonne (ancien) | 0,352 | 6,98 | 0,138 |
+| HRP contraint (v2) | 0,427 | 9,42 | 0,082 |
+| Inverse-volatilité | 0,330 | 0,80 | 0,005 |
+| Contribution au risque égale (ERC) | 0,334 | 0,00 | 0,005 |
+
+Lecture honnête : sur ce banc, l'HRP obtient le Sharpe le plus élevé **et** le
+turnover le plus faible des règles « intelligentes », mais les règles simples
+égalisent presque parfaitement les contributions au risque (dispersion ≤ 0,8 pt
+contre 9,4) à turnover quasi nul. Les IC bootstrap 95 % des Sharpe se
+recouvrent toutes (v2 [−0,157 ; 0,974], inv-vol [−0,200 ; 0,841],
+ERC [−0,215 ; 0,877]) : **aucun écart de Sharpe n'est établi statistiquement**.
+Le turnover entre fenêtres (0,5 × Σ|Δw|, convention Vibe-Trading) mesure la
+frénésie de rééquilibrage : l'équipondération gloutonne tourne 1,7 fois plus
+que l'HRP, et l'HRP tourne 17 fois plus que les règles quasi-statiques
+(inverse-volatilité, ERC).
+
+Le walk-forward à 5 fenêtres chronologiques (concept Vibe-Trading) expose la
+couverture par fenêtre et un taux de consistance (fraction des fenêtres dont la
+couverture tient la cible − 10 pts) : la stabilité temporelle est décrite
+fenêtre par fenêtre, pas seulement par un écart de moitiés.
+
 ¹ L'ancienne règle fixe P50 au prix de référence : elle ne prédit aucune
 direction, le taux de réussite est donc `null` (pas 0).
 
@@ -229,9 +278,12 @@ une rentabilité. La calibration walk-forward reste défavorable sur ce banc
 - HRP optimise la dispersion du risque, pas le rendement espéré ; l'inclinaison
   par score peut dégrader localement la parité de risque, ce qui est mesuré. Le
   benchmark montre d'ailleurs une dispersion des contributions plus élevée avec
-  HRP (10,1 pts) qu'avec l'équipondération (7,7 pts) sur ce jeu synthétique,
-  alors que la contribution maximale et la volatilité baissent : aucun indicateur
-  unique ne résume la qualité d'une allocation.
+  HRP (9,42 pts) qu'avec l'équipondération (6,98 pts), et bien plus élevée
+  qu'avec les règles simples de référence (inv-vol 0,80 ; ERC 0,00), alors que
+  la contribution maximale, la volatilité et le turnover baissent : aucun
+  indicateur unique ne résume la qualité d'une allocation, et l'avantage Sharpe
+  de l'HRP face aux règles gratuites n'est pas établi statistiquement (IC qui se
+  recouvrent, `BENCHMARKS.md` §3.3).
 - Le backtest est rétrospectif et souffre du biais d'anticipation ; il ne
   remplace ni un paper trading ni une validation hors échantillon réelle.
 - Toute amélioration doit être jugée sur la scorecard (couverture, Brier,

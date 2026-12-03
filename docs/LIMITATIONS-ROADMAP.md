@@ -15,6 +15,8 @@
 | L5 | **Une seule publication par ticker dans le seed** | `fundamentalTrend.applicable === false` asserté dans tests/03 | La tendance fondamentale reste non conclusive tant que l'historique `earnings` n'est pas réellement alimenté (≥3 périodes) |
 | L6 | **Scorecard production sans MAE/RMSE/stabilité** | `learning.js` inchangé ; le banc mesure ces métriques en premier | Extension à valider séparément (règle : pas de modification de production sans validation expérimentale) |
 | L7 | **Pas de LICENSE racine** | `LICENSE-ANALYSIS.md` §3 | Décision juridique de l'utilisateur, pas de l'agent |
+| L8 | **Hétérogénéité temporelle de la couverture** | Walk-forward 5 fenêtres (v2) : 50,0 / 56,5 / 85,3 / 39,4 / 92,8 % — consistance 40 % (`BENCHMARKS.md` §3.4) | L'écart de moitiés (8,8 pts) masquait des oscillations bien plus fortes ; aucun des 3 modèles ne dépasse 2 fenêtres/5 au-dessus de 70 % |
+| L9 | **Écart de Sharpe non établi face aux règles simples** | IC bootstrap 95 % qui se recouvrent : v2 [−0,157 ; 0,974], inv-vol [−0,200 ; 0,841], ERC [−0,215 ; 0,877] (`BENCHMARKS.md` §3.3) | Sur 41 fenêtres, l'avantage Sharpe de l'HRP face aux règles gratuites n'est pas distinguable du bruit |
 
 ## 2. Limites structurelles assumées
 
@@ -70,8 +72,10 @@
    sont désormais **codées au banc** (`scripts/benchmark-algorithm.js`,
    voir `BENCHMARKS.md` §3.3) ; resterait à les appliquer sur les
    prévisions réelles accumulées dans la scorecard.
-6. **Détection de changement de régime améliorée** : hystérésis de densité
-   d'arêtes (concept Vibe-Trading) en complément de `detectMarketRegime`.
+6. ~~**Détection de changement de régime améliorée**~~ — **FAIT** :
+   hystérésis de Schmitt (concept Vibe-Trading, MIT) codée dans
+   `detectMarketRegime` (`src/engine/forecasting.js`), bande morte 30–38 %,
+   testée dans `tests/20-algorithm-core.test.js`.
 7. **Ensembles légers** : comparer médiane vs moyenne des scénarios P10/P50/P90
    — seulement si une OOS réelle le justifie.
 8. **Paper trading prolongé** : journaliser les prévisions en conditions
@@ -97,3 +101,5 @@
 | L4 | Courbe de fiabilité sur prévisions réelles attestées (n ≥ 100) |
 | L5 | ≥3 périodes `earnings` attestées par ticker en base |
 | L6 | Scorecard étendue, 3 suites de tests mises à jour, `verify:all` vert |
+| L8 | Couverture dans chaque fenêtre walk-forward entre 60 % et 90 % (consistance ≥ 80 %) sur ≥2 DGP |
+| L9 | IC bootstrap des Sharpe non recouvrants, ou abandon documenté du critère Sharpe au profit du couple (dispersion RC, turnover) |

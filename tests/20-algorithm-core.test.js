@@ -26,6 +26,7 @@ import {
   medianAbsoluteDeviation,
   mulberry32,
   normalQuantile,
+  omegaRatio,
   pinballLoss,
   quantile,
   simpleReturns,
@@ -54,7 +55,10 @@ import {
   constrainedScoreTiltedHrp,
   correlationBetween,
   covarianceFromReturns,
+  diversificationRatio,
   effectiveNumberOfBets,
+  equalRiskContributionWeights,
+  equalVolatilityWeights,
   herfindahl,
   hierarchicalRiskParity,
   projectWithCaps,
@@ -415,6 +419,88 @@ test('Portefeuille : HRP, covariance alignée, bornes de position et de secteur'
   assert.ok(Math.abs(aligned.returns.get('AAA')[0] - (12 / 11 - 1)) < 1e-12);
 });
 
+test('Prédation Vibe-Trading : omega, règles de référence et hystérésis de régime', () => {
+  // --- Ratio d'Omega (metrics.py) : > 1 quand le bilan gain/perte est favorable.
+  const mixed = [0.01, -0.02, 0.03, -0.005, 0.02, -0.01];
+  const omega = omegaRatio(mixed, 0);
+  assert.ok(omega !== null && omega > 1, `Omega d'une série mixte doit dépasser 1 (${omega})`);
+  assert.equal(omegaRatio([0.01, 0.02, 0.03], 0), null, 'Sans perte, omega non défini');
+  assert.equal(omegaRatio([0.01], 0), null, 'Série trop courte');
+  assert.equal(omegaRatio([0.01, -0.02], 0), 0.5, 'Deux éléments suffisent : gains 0,01 / pertes 0,02');
+  assert.equal(omegaRatio([0, 0, 0], 0), null, 'Masse nulle, non défini');
+
+  // --- Règles de référence : inverse-volatilité et contribution égale.
+  const random = mulberry32(7);
+  const tickers = ['AAA', 'BBB', 'CCC', 'DDD'];
+  const returnsByTicker = new Map(tickers.map((ticker) => [ticker, []]));
+  for (let index = 0; index < 200; index += 1) {
+    const common = 0.006 * (random() * 2 - 1);
+    returnsByTicker.get('AAA').push(common + 0.004 * (random() * 2 - 1));
+    returnsByTicker.get('BBB').push(1.5 * common + 0.008 * (random() * 2 - 1));
+    returnsByTicker.get('CCC').push(0.5 * common + 0.003 * (random() * 2 - 1));
+    returnsByTicker.get('DDD').push(2 * common + 0.012 * (random() * 2 - 1));
+  }
+  const invVol = equalVolatilityWeights(returnsByTicker, tickers);
+  assert.equal(invVol.method, 'equal_volatility');
+  assert.ok(Math.abs(invVol.weights.reduce((sum, weight) => sum + weight, 0) - 1) < 1e-9);
+  // L'actif le plus volatil (DDD) doit recevoir le poids le plus faible.
+  const dddIndex = tickers.indexOf('DDD');
+  const cccIndex = tickers.indexOf('CCC');
+  assert.ok(invVol.weights[dddIndex] < invVol.weights[cccIndex]);
+
+  const covariance = covarianceFromReturns(returnsByTicker, tickers);
+  const erc = equalRiskContributionWeights(covariance);
+  assert.equal(erc.method, 'equal_risk_contribution');
+  assert.equal(erc.converged, true, 'ERC doit converger sur une covariance régulière');
+  assert.ok(Math.abs(erc.weights.reduce((sum, weight) => sum + weight, 0) - 1) < 1e-9);
+  const ercContributions = riskContributions(erc.weights, covariance, tickers)
+    .map((item) => item.contribution_pct);
+  const contributionSpread = Math.max(...ercContributions) - Math.min(...ercContributions);
+  assert.ok(contributionSpread < 0.5, `ERC doit égaliser les contributions (écart ${contributionSpread})`);
+  // Covariance dégénérée : repli inverse-volatilité assumé, jamais d'exception.
+  const degenerate = equalRiskContributionWeights({
+    matrix: [[0, 0], [0, 0]], tickers: ['X', 'Y'], observations: 10, shrinkage: 0,
+  });
+  assert.equal(degenerate.method, 'inverse_volatility_fallback');
+  assert.ok(degenerate.weights.every((weight) => Number.isFinite(weight)));
+
+  // --- Taux de diversification : ≥ 1, égal à 1 pour deux actifs parfaitement corrélés.
+  const dr = diversificationRatio(erc.weights, covariance);
+  assert.ok(dr !== null && dr >= 1);
+  const perfectlyCorrelated = {
+    matrix: [[0.04, 0.06], [0.06, 0.09]], tickers: ['X', 'Y'], observations: 100, shrinkage: 0,
+  };
+  const drOne = diversificationRatio([0.5, 0.5], perfectlyCorrelated);
+  assert.ok(Math.abs(drOne - 1) < 1e-9, `DR de corr=1 doit valoir 1 (${drOne})`);
+  assert.equal(diversificationRatio([0.5, 0.5], null), null);
+
+  // --- Hystérésis de Schmitt (regime.py) : bande morte 30–38 %.
+  const alternating = (annualized, length) => {
+    const step = annualized / Math.sqrt(252);
+    return Array.from({ length }, (_, index) => (index % 2 === 0 ? step : -step));
+  };
+  const features = (annualized, returns) => ({
+    volatility: { measured: true, annualized },
+    trend: { annualized_return: 0.02 },
+    drawdown_from_peak: null,
+    returns,
+  });
+  // 1) Entrée franchie puis refroidissement dans la bande morte : stress maintenu.
+  const inBand = detectMarketRegime(features(0.34, [...alternating(0.45, 130), ...alternating(0.34, 130)]));
+  assert.equal(inBand.regime, 'stress');
+  assert.ok(inBand.reason.includes('Hystérésis'));
+  // 2) Jamais entré : pas de stress (même snapshot à 0,34).
+  assert.equal(detectMarketRegime(features(0.34, alternating(0.30, 260))).regime, 'neutre');
+  // 3) Entré puis sorti sous 30 % : retour au neutre.
+  assert.equal(detectMarketRegime(features(0.34, [...alternating(0.45, 130), ...alternating(0.28, 130)])).regime, 'neutre');
+  // 4) Seuil ponctuel historique préservé (snapshot 0,45).
+  assert.equal(detectMarketRegime(features(0.45, alternating(0.30, 260))).regime, 'stress');
+  // 5) Drawdown historique préservé.
+  assert.equal(detectMarketRegime({ ...features(0.30, alternating(0.30, 260)), drawdown_from_peak: -0.25 }).regime, 'stress');
+  // 6) Court historique : indéterminé, jamais un régime affirmé.
+  assert.equal(detectMarketRegime({ volatility: { measured: false }, returns: [] }).regime, 'indetermine');
+});
+
 test('Recalibration : seuil n≥30, bornes, pondération temporelle et normalisation exacte', () => {
   const layerNames = DEFAULT_LAYERS.map((layer) => layer.layer);
   const driversFor = (index, right) => layerNames.map((layer, layerIndex) => ({
@@ -511,6 +597,9 @@ test('Backtest : rééquilibrage coûteux, métriques de risque et méthodologie
     assert.ok(costly.methodology.risk_metrics.initial_cost_pct > 0);
     assert.ok(costly.methodology.risk_metrics.turnover_pct > 0);
     assert.equal(costly.methodology.risk_metrics.rebalance_count > 0, true);
+    // Omega (Vibe-Trading, MIT) : présent, fini, et > 0 sur une série mixte.
+    assert.ok(Number.isFinite(costly.methodology.risk_metrics.omega_ratio));
+    assert.ok(costly.methodology.risk_metrics.omega_ratio > 0);
     const bootstrapped = historicalBacktest(h.db, allocations, { now: AS_OF, years: 2, bootstrapSamples: 120 });
     assert.equal(bootstrapped.methodology.bootstrap.samples, 120);
     assert.ok(bootstrapped.methodology.bootstrap.probability_positive_pct >= 0);
