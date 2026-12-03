@@ -5,6 +5,7 @@ import { forecastNoteName, recommendationNoteName } from '../vault/noteNames.js'
 import { getVerifiedContributorScore, hasExplicitReferencePrice } from './discord.js';
 import { hasVerifiedOutcome, hasVerifiedClose, isDemoSource, isUntrustedSource, marketDate, marketSchedule, addCalendarDays } from './marketQuotes.js';
 import { buildCalibrationProfile } from './calibration.js';
+import { runDiagnostics, diagnosticFlags } from './diagnostics.js';
 import {
   FORECAST_MODEL,
   buildMarketFeatures,
@@ -205,8 +206,11 @@ export class AnalysisPipeline {
     if (marketFeatures.quality.status === 'insufficient' && !missingLayers.includes('historique_insuffisant')) missingLayers.push('historique_insuffisant');
     const drivers = [];
 
-    // Données de support en base
-    const latestEarn = this.db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC LIMIT 1').get(ticker, today, nowIso);
+    // Données de support en base. Huit dernières publications point-in-time
+    // (mêmes prédicats d'attestation) : la plus récente pilote la couche, le
+    // reste alimente le diagnostic de tendance fondamentale (ADR-010).
+    const earningsHistory = this.db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC LIMIT 8').all(ticker, today, nowIso);
+    const latestEarn = earningsHistory[0] ?? null;
     const latestDiv = this.db.prepare('SELECT * FROM dividends WHERE ticker = ? AND (announce_date IS NULL OR announce_date <= ?) AND julianday(created) <= julianday(?) ORDER BY fiscal_year DESC LIMIT 1').get(ticker, today, nowIso);
     const allMacros = this.db.prepare('SELECT * FROM macro_signals WHERE julianday(created) <= julianday(?)').all(nowIso);
     const recentNews = this.db.prepare('SELECT * FROM news WHERE date <= ? AND julianday(created) <= julianday(?) ORDER BY date DESC LIMIT 40').all(today, nowIso).filter((n) => {
@@ -437,6 +441,20 @@ export class AnalysisPipeline {
     const lessonPenalty = Math.min(0.12, verifiedLessons.length * 0.03);
     const degraded = quoteRes.degraded || missingLayers.length > 0 || marketFeatures.quality.status === 'insufficient';
 
+    // Diagnostics descriptifs (ADR-010) : jamais pondérés, jamais décisionnels.
+    const fundamentalDirection = drivers.find((driver) => driver.layer === 'fondamentaux')?.direction ?? null;
+    const diagnostics = runDiagnostics({
+      quotes,
+      returns: marketFeatures.returns,
+      drivers,
+      momentum63: marketFeatures.momentum.m63,
+      fundamentalDirection,
+      earningsHistory,
+      per: latestEarn?.per ?? null,
+      yieldPct: latestDiv?.yield_pct ?? null,
+    });
+    const diagnosticFlagList = diagnosticFlags(diagnostics);
+
     artifacts.stages.analysis = {
       at: new Date().toISOString(),
       composite_score: Number(compositeScore.toFixed(4)),
@@ -447,6 +465,8 @@ export class AnalysisPipeline {
       lesson_penalty: lessonPenalty,
       market_data_quality: marketFeatures.quality,
       market_regime: detectMarketRegime(marketFeatures),
+      diagnostics,
+      diagnostic_flags: diagnosticFlagList,
     };
 
     // =========================================================================
@@ -536,6 +556,9 @@ export class AnalysisPipeline {
             ? `Calibration ${calibrationProfile.scope} sur ${calibrationProfile.n} résultat(s) attesté(s), sans utiliser les résultats postérieurs à l'émission.`
             : 'Calibration historique indisponible : les paramètres sont des hypothèses de modèle, non un avantage statistique démontré.',
         ],
+        // Diagnostics descriptifs (ADR-010) : exposés pour relecture humaine,
+        // jamais lus par un calculateur de score.
+        diagnostics,
       },
       sources,
       source: pipelineSource,
@@ -663,7 +686,7 @@ export class AnalysisPipeline {
       JSON.stringify(forecast.invalidation), JSON.stringify(forecast.epistemic), JSON.stringify(forecast.sources),
       forecast.regime, forecast.degraded ? 1 : 0, JSON.stringify(forecast.missing_layers),
       reviewFlagged, cid, forecast.source, nowIso, nowIso,
-      JSON.stringify({ ...projection.model, mean_return_pct: projection.mean_return_pct, market_regime: marketRegime, calibration_scope: calibrationScope }),
+      JSON.stringify({ ...projection.model, mean_return_pct: projection.mean_return_pct, market_regime: marketRegime, calibration_scope: calibrationScope, diagnostic_flags: diagnosticFlagList }),
     );
     if (persistedForecast.changes === 0) throw httpError(409, 'La prévision a été résolue pendant l’analyse ; relancer le pipeline.');
 

@@ -69,25 +69,6 @@ export function weightedMean(values, weights) {
   return weightSum > 0 ? sum / weightSum : null;
 }
 
-export function weightedVariance(values, weights, { sample = false } = {}) {
-  const avg = weightedMean(values, weights);
-  if (avg === null) return null;
-  let sum = 0;
-  let weightSum = 0;
-  let squareSum = 0;
-  for (let index = 0; index < values.length; index += 1) {
-    const value = values[index];
-    const weight = weights[index];
-    if (!Number.isFinite(value) || !Number.isFinite(weight) || weight <= 0) continue;
-    sum += weight * (value - avg) ** 2;
-    weightSum += weight;
-    squareSum += weight * weight;
-  }
-  if (weightSum <= 0 || squareSum <= 0) return null;
-  const correction = sample ? weightSum - squareSum / weightSum : weightSum;
-  return correction > 0 ? sum / correction : null;
-}
-
 export function effectiveSampleSize(weights) {
   const clean = finiteValues(weights).filter((weight) => weight > 0);
   const sum = clean.reduce((total, weight) => total + weight, 0);
@@ -158,17 +139,6 @@ export function ewmaVariance(returns, { lambda = 0.94 } = {}) {
   let current = variance(clean) ?? clean[0] * clean[0];
   for (const value of clean) current = decay * current + (1 - decay) * value * value;
   return Math.max(0, current);
-}
-
-export function ewmaSeries(returns, { lambda = 0.94 } = {}) {
-  const clean = finiteValues(returns);
-  if (!clean.length) return [];
-  const decay = clamp(lambda, 0.5, 0.999);
-  let current = variance(clean) ?? clean[0] * clean[0];
-  return clean.map((value) => {
-    current = decay * current + (1 - decay) * value * value;
-    return current;
-  });
 }
 
 export function downsideDeviation(returns, minimumAcceptableReturn = 0, annualization = 1) {
@@ -392,6 +362,26 @@ export function intervalScore(actual, lower, upper, alpha = 0.2) {
   return width + lowerPenalty + upperPenalty;
 }
 
+/**
+ * Ratio d'Omega au seuil donné : masse de gains au-dessus du seuil divisée
+ * par la masse de pertes en dessous. Sensible à toute la distribution, pas
+ * seulement à la variance ; renvoie null quand la masse de pertes est
+ * nulle (convention Vibe-Trading, MIT — agent/backtest/metrics.py).
+ */
+export function omegaRatio(returns, threshold = 0) {
+  const clean = finiteValues(returns);
+  if (clean.length < 2) return null;
+  let gains = 0;
+  let losses = 0;
+  for (const value of clean) {
+    const excess = value - threshold;
+    if (excess > 0) gains += excess;
+    else if (excess < 0) losses -= excess;
+  }
+  if (losses <= 1e-12) return null;
+  return Number((gains / losses).toFixed(4));
+}
+
 export function maxDrawdown(values) {
   const clean = finiteValues(values);
   if (!clean.length) return null;
@@ -481,11 +471,4 @@ export function mulberry32(seed) {
     value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
     return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-/** Moyenne géométrique des facteurs, utile pour agréger des scores positifs. */
-export function geometricMean(values) {
-  const clean = finiteValues(values).filter((value) => value > 0);
-  if (!clean.length) return null;
-  return Math.exp(clean.reduce((sum, value) => sum + Math.log(value), 0) / clean.length);
 }
