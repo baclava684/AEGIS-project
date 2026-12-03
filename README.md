@@ -4,7 +4,7 @@ Plateforme d'analyse boursière calibrée, avec mémoire durable Obsidian.
 
 > « Ne jamais repartir de zéro. » Chaque analyse lit le vault Obsidian avant d'être produite, mesure ses propres erreurs à échéance et documente ses enseignements.
 
-Méridien combine une base transactionnelle SQLite (vérité numérique), un vault Obsidian (mémoire humaine et graphe de connaissances), un moteur de prévision calibré et un scheduler de 15 jobs. Il expose un terminal web, une API REST et un serveur MCP pour IA.
+Méridien combine une base transactionnelle SQLite (vérité numérique), un vault Obsidian (mémoire humaine et graphe de connaissances), un moteur de prévision calibré, un registre de recherche quantitative reproductible et un scheduler de 15 jobs (avec un job de découverte optionnel). Il expose un terminal web, une API REST et un serveur MCP pour IA.
 
 ## Sommaire
 
@@ -74,6 +74,7 @@ Le fichier `.env` est lu automatiquement au démarrage. Il ne remplace jamais un
 | `SESSION_SECRET` | `change-me-...` | **À changer impérativement en production** (min. 32 caractères) |
 | `DEFAULT_ADMIN_API_KEY` | clé de dev | **À remplacer en production** |
 | `REQUIRE_AUTH_FOR_WRITES` | `true` | Gardez `true` sauf instance de démo locale |
+| `ENABLE_RESEARCH_AUTORUN` | `false` | Job hebdomadaire de recherche sur clôtures attestées uniquement ; activation volontaire |
 
 Les variables supplémentaires (sources live, LLM, Discord, TLS, etc.) figurent toutes dans `.env.example` avec leurs valeurs par défaut.
 
@@ -84,7 +85,7 @@ Les variables supplémentaires (sources live, LLM, Discord, TLS, etc.) figurent 
 ## 4. Démarrer l'application (développement)
 
 ```bash
-# 1. Appliquer les migrations SQLite (versions 001 à 006)
+# 1. Appliquer les migrations SQLite (versions 001 à 007)
 npm run migrate
 
 # 2. Charger le jeu de démonstration (FICTIF — jamais en production)
@@ -99,6 +100,8 @@ Ou en mode rechargement automatique à chaque modification :
 ```bash
 npm run dev
 ```
+
+Le laboratoire de recherche quantitatif est consultable par l'API admin et n'altère jamais les modèles de production. Pour ajouter le job de découverte hebdomadaire (un titre par passage, clôtures attestées requises), activez explicitement `ENABLE_RESEARCH_AUTORUN=true` ; il reste désactivé par défaut. Détails et limites : [`docs/QUANTITATIVE-RESEARCH.md`](./docs/QUANTITATIVE-RESEARCH.md).
 
 Ouvrez ensuite votre navigateur sur :
 
@@ -203,6 +206,7 @@ Détail : `assets/desktop/README.md`.
 |----------|---------|
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Flux, responsabilités, choix techniques |
 | [docs/ALGORITHM.md](./docs/ALGORITHM.md) | Moteur prévisionnel v2, calibration, HRP |
+| [docs/QUANTITATIVE-RESEARCH.md](./docs/QUANTITATIVE-RESEARCH.md) | Découverte de features symboliques, validation multi-fidélité, corrections statistiques et registre expérimental |
 | [AGENTS.md](./AGENTS.md) | Contrat de contribution pour IA autorisées |
 | [openapi.yaml](./openapi.yaml) | Spécification complète de l'API REST |
 | [MCP.md](./MCP.md) | Outils MCP : entrées, sorties, scopes |
