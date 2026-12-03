@@ -397,3 +397,43 @@ le comportement antérieur).
 - Les écarts réels non significatifs à 90/180 j **ne démontrent pas** l'absence
   d'écart (11 et 5 blocs indépendants).
 - Aucun résultat ne constitue un conseil en investissement.
+
+### 7.11 Banc synthétique du simulateur événementiel — `scripts/benchmark-simulation.js`
+
+Objet : vérifier de bout en bout le nouveau simulateur (causalité, coûts,
+walk-forward, baselines, régimes, bootstrap). **Ce n'est pas un résultat de
+marché** : le DGP est synthétique, les OHLC sont dérivés des clôtures et le
+volume est constant. Rapport complet : `docs/benchmarks/event-simulation-synthetic.json`.
+
+- Données : 6 actifs, 572 séances (2020-01-02 → 2022-03-11), graine 20261202,
+  empreinte `38d825f62e31593f…` (SHA-256 complet dans le JSON).
+- Coûts de base : 5 bps de frais + 5 bps de slippage, participation ≤ 10 %,
+  poids ≤ 50 %, taux sans risque 0 (choix explicite du banc).
+- Walk-forward : 4 plis, 200 séances d'apprentissage, 80 de test, embargo 5,
+  fenêtre expansive.
+
+| Stratégie | Rendement plein échantillon | Sharpe | Max DD | Rendement OOS chaîné | Sharpe OOS | Max DD OOS |
+|---|---:|---:|---:|---:|---:|
+| Achat-conservation équipondéré | 13,95 % | 0,253 | −37,04 % | −2,32 % | −0,067 | −36,73 % |
+| Équipondération mensuelle | 14,23 % | 0,259 | −36,64 % | −2,41 % | −0,070 | −36,79 % |
+| Momentum 63 j top 2 absolu | 42,60 % | 0,796 | −15,73 % | 17,47 % | 0,558 | −17,20 % |
+| Inverse-volatilité 63 j | 9,86 % | 0,199 | −34,69 % | −1,40 % | −0,044 | −34,82 % |
+
+Sensibilité aux coûts de l'équipondération mensuelle :
+
+| Scénario | Rendement | Frais | Turnover |
+|---|---:|---:|---:|
+| Zéro | 14,45 % | 0 | 169,93 % |
+| Base | 14,23 % | 83,10 | 170,52 % |
+| Élevé (25 bps + 25 bps + 1 fixe, volume 2 %) | 13,27 % | 562,78 | 170,98 % |
+
+Le bootstrap par blocs (20 séances, 500 tirages) de l'équipondération donne un
+rendement médian de 12,63 %, IC 95 % **[−32,44 % ; +121,33 %]** : l'incertitude
+d'échantillonnage est très large et interdit de conclure à une supériorité.
+
+**Lecture** : sur ce DGP particulier, le momentum top 2 fait mieux que les
+baselines, y compris hors échantillon. Cela **ne démontre pas** une prime de
+momentum exploitable : un seul DGP, pas de test de significativité entre
+stratégies, OHLC/volume simplifiés, pas de marché réel. Le résultat sert de
+contrôle de bon fonctionnement et de point de comparaison pour de futures
+expériences multi-DGP.
