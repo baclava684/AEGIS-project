@@ -55,3 +55,21 @@
 | Intégration de code des 6 dépôts | Licences (GPL/EULA) ou zéro-dépendance imposée ; adaptations conceptuelles uniquement — **exception ultérieure** : neuf méthodes MIT de Vibe-Trading réimplémentées et attribuées (2026-12-03, `LICENSE-ANALYSIS.md` §4), zéro dépendance runtime maintenu |
 | Ensembles de modèles / stacking | Nécessite des données réelles multiples et une validation OOS indépendante — roadmap, pas de fausse démonstration |
 | Ordres réels / connecteurs de trading | Interdit par la mission |
+
+## P4 — Plateforme de découverte (phase du 2026-12-03)
+
+| # | Manque | Action | Statut |
+|---|---|---|---|
+| P4-1 | Aucune génération massive de variables | Registre scellé de 93 variables causales + transformations cross-sectionnelles | ✅ fait, testé (non-anticipation) |
+| P4-2 | Pas de criblage statistique | IC par date, Newey-West HAC, FDR BH/BY, redondance, stabilité | ✅ fait, testé |
+| P4-3 | Pas de séparation recherche / validation | Walk-forward purgé/embargoé, holdout scellé à usage unique, PBO, reality check | ✅ fait, testé |
+| P4-4 | Pas de recherche multi-objectif | Successive halving, NSGA-II, déduplication, checkpoints, Pareto | ✅ fait, testé |
+| P4-5 | Pas de traçabilité des essais | Base SQLite (runs, expériences, événements, artefacts SHA-256), échecs conservés | ✅ fait, testé |
+| P4-6 | Pas de simulation d'exécution réaliste | Poids cibles contraints, lag d'exécution, commission/slippage/impact, scénarios de coûts | ✅ fait, testé |
+| P4-7 | Agents sans cadre de permissions | Proposition/analyse uniquement ; validation et holdout interdits (testé) | ✅ fait, testé |
+| P4-8 | Performance insuffisante | Fenêtres O(n), arbres par histogrammes, caches séparés — mesuré (§8 des benchmarks) | ✅ fait, mesuré |
+| P4-9 | Échelle million d'expériences | Parallélisation workers + criblage par lots + campagne sur données réelles | ⏳ ouvert (prochaine étape) |
+| P4-10 | Taux de faux positifs avec IC | ≥ 100 runs nuls, intervalle de confiance publié | ⏳ ouvert |
+| P4-11 | Reprise après interruption en cours de run | Mécanique de checkpoints existante, test d'interruption à écrire | ⏳ ouvert |
+
+Détail : `docs/DISCOVERY-PLATFORM.md` et `docs/DISCOVERY-REPORT.md`.

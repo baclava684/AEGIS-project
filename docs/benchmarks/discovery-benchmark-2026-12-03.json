@@ -1,0 +1,437 @@
+{
+  "generated_at": "2026-12-03T22:49:07.602Z",
+  "hardware": {
+    "node": "v22.22.3",
+    "platform": "linux 6.1.158+",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.60GHz",
+    "cores": 2,
+    "total_memory_mb": 3940,
+    "rss_start_mb": 54.9,
+    "rss_end_mb": 518.2
+  },
+  "quick": false,
+  "sections": {
+    "features": {
+      "symbols": 20,
+      "bars": 8000,
+      "features": 93,
+      "total_ms": 149.1,
+      "bars_per_second": 53656,
+      "feature_values_per_second": 4990020,
+      "slowest": [
+        {
+          "name": "spectral_entropy_64",
+          "family": "frequency",
+          "lookback": 65,
+          "ms": 38.217
+        },
+        {
+          "name": "permutation_entropy_63",
+          "family": "entropy",
+          "lookback": 64,
+          "ms": 7.067
+        },
+        {
+          "name": "permutation_entropy_21",
+          "family": "entropy",
+          "lookback": 22,
+          "ms": 5.806
+        },
+        {
+          "name": "range_position_5",
+          "family": "normalization",
+          "lookback": 5,
+          "ms": 3.589
+        },
+        {
+          "name": "realized_skew_63",
+          "family": "distribution",
+          "lookback": 64,
+          "ms": 2.743
+        },
+        {
+          "name": "realized_skew_21",
+          "family": "distribution",
+          "lookback": 22,
+          "ms": 2.736
+        },
+        {
+          "name": "realized_kurtosis_63",
+          "family": "distribution",
+          "lookback": 64,
+          "ms": 2.328
+        },
+        {
+          "name": "realized_kurtosis_21",
+          "family": "distribution",
+          "lookback": 22,
+          "ms": 1.957
+        }
+      ],
+      "fastest": [
+        {
+          "name": "momentum_126",
+          "family": "momentum",
+          "lookback": 127,
+          "ms": 0.208
+        },
+        {
+          "name": "momentum_63",
+          "family": "momentum",
+          "lookback": 64,
+          "ms": 0.216
+        },
+        {
+          "name": "momentum_42",
+          "family": "momentum",
+          "lookback": 43,
+          "ms": 0.231
+        },
+        {
+          "name": "momentum_5",
+          "family": "momentum",
+          "lookback": 6,
+          "ms": 0.267
+        },
+        {
+          "name": "momentum_252",
+          "family": "momentum",
+          "lookback": 253,
+          "ms": 0.272
+        }
+      ],
+      "sum_individual_ms": 123
+    },
+    "panel_scaling": [
+      {
+        "symbols": 10,
+        "days": 500,
+        "bars": 5000,
+        "rows_per_second_cold": 27045,
+        "cold_ms": 184.9,
+        "warm_ms": 59.1,
+        "no_cache_ms": 192.9,
+        "cache_hits": 930,
+        "cache_misses": 0,
+        "cache_hit_rate": 0.5,
+        "rss_mb": 179.2
+      },
+      {
+        "symbols": 25,
+        "days": 500,
+        "bars": 12500,
+        "rows_per_second_cold": 26697,
+        "cold_ms": 468.2,
+        "warm_ms": 168.6,
+        "no_cache_ms": 434.8,
+        "cache_hits": 2325,
+        "cache_misses": 0,
+        "cache_hit_rate": 0.5,
+        "rss_mb": 302.9
+      },
+      {
+        "symbols": 50,
+        "days": 500,
+        "bars": 25000,
+        "rows_per_second_cold": 32862,
+        "cold_ms": 760.8,
+        "warm_ms": 591.2,
+        "no_cache_ms": 906.7,
+        "cache_hits": 4650,
+        "cache_misses": 0,
+        "cache_hit_rate": 0.5,
+        "rss_mb": 433.8
+      }
+    ],
+    "shared_matrix": {
+      "panel_bars": 8000,
+      "features": 51,
+      "candidates": 5,
+      "shared_total_ms": 211.3,
+      "naive_total_ms": 896.4,
+      "naive_per_candidate_ms": 179.3,
+      "speedup_vs_naive": 4.24
+    },
+    "evaluation": {
+      "dataset_rows": 9000,
+      "folds": 3,
+      "candidates_timed": 6,
+      "mean_ms_per_candidate": 292.5,
+      "candidates_per_minute": 205.1,
+      "per_model": [
+        {
+          "model": "mean",
+          "ms": 77.33311599999979,
+          "rank_ic": null,
+          "predictions": 5400
+        },
+        {
+          "model": "ridge",
+          "ms": 1346.757681,
+          "rank_ic": 0.10291283764967976,
+          "predictions": 5400
+        },
+        {
+          "model": "random_forest",
+          "ms": 77.8776200000002,
+          "rank_ic": 0.02500032226405141,
+          "predictions": 1800
+        },
+        {
+          "model": "elastic_net",
+          "ms": 91.58429399999932,
+          "rank_ic": -0.0477694235588972,
+          "predictions": 5400
+        },
+        {
+          "model": "elastic_net",
+          "ms": 56.04661699999997,
+          "rank_ic": null,
+          "predictions": 5400
+        },
+        {
+          "model": "ridge",
+          "ms": 105.48413099999925,
+          "rank_ic": 0.0937844611528822,
+          "predictions": 5400
+        }
+      ]
+    },
+    "backtest": {
+      "symbols": 25,
+      "dates": 500,
+      "bars": 12500,
+      "ms": 42.7,
+      "bars_per_second": 292561,
+      "rebalances": 25,
+      "sharpe": -1.633,
+      "total_return_pct": -32.89,
+      "costs_paid": 0
+    },
+    "calibration": {
+      "protocol": "walk-forward purge + FDR BY + PSR + PBO + reality check, holdout non consommé",
+      "runs": [
+        {
+          "world": "null",
+          "seed": 1,
+          "target_horizon": 5,
+          "portfolio_mode": "top_k",
+          "duration_ms": 4377,
+          "generated": 8,
+          "experiments": 15,
+          "completed": 8,
+          "pruned": 4,
+          "failed": 0,
+          "screen_passes": 1,
+          "validated": 0,
+          "pbo": 0,
+          "reality_check_p": 0.3086913086913087,
+          "statistical_detection": 0
+        },
+        {
+          "world": "null",
+          "seed": 2,
+          "target_horizon": 5,
+          "portfolio_mode": "top_k",
+          "duration_ms": 2820,
+          "generated": 8,
+          "experiments": 15,
+          "completed": 8,
+          "pruned": 4,
+          "failed": 0,
+          "screen_passes": 0,
+          "validated": 0,
+          "pbo": 0.6666666666666666,
+          "reality_check_p": 0.32867132867132864,
+          "statistical_detection": 0
+        },
+        {
+          "world": "null",
+          "seed": 3,
+          "target_horizon": 5,
+          "portfolio_mode": "top_k",
+          "duration_ms": 3453,
+          "generated": 8,
+          "experiments": 15,
+          "completed": 8,
+          "pruned": 4,
+          "failed": 0,
+          "screen_passes": 1,
+          "validated": 0,
+          "pbo": 0.6666666666666666,
+          "reality_check_p": 0.07192807192807193,
+          "statistical_detection": 0
+        },
+        {
+          "world": "null",
+          "seed": 4,
+          "target_horizon": 5,
+          "portfolio_mode": "top_k",
+          "duration_ms": 3377,
+          "generated": 8,
+          "experiments": 15,
+          "completed": 8,
+          "pruned": 4,
+          "failed": 0,
+          "screen_passes": 0,
+          "validated": 0,
+          "pbo": 1,
+          "reality_check_p": 0.9660339660339661,
+          "statistical_detection": 0
+        },
+        {
+          "world": "null",
+          "seed": 5,
+          "target_horizon": 5,
+          "portfolio_mode": "top_k",
+          "duration_ms": 3008,
+          "generated": 8,
+          "experiments": 15,
+          "completed": 8,
+          "pruned": 4,
+          "failed": 0,
+          "screen_passes": 0,
+          "validated": 0,
+          "pbo": 0.6666666666666666,
+          "reality_check_p": 0.3546453546453546,
+          "statistical_detection": 0
+        },
+        {
+          "world": "signal",
+          "seed": 31,
+          "target_horizon": 5,
+          "portfolio_mode": "top_k",
+          "duration_ms": 3510,
+          "generated": 8,
+          "experiments": 15,
+          "completed": 8,
+          "pruned": 4,
+          "failed": 0,
+          "screen_passes": 2,
+          "validated": 0,
+          "pbo": 0,
+          "reality_check_p": 0.000999000999000999,
+          "statistical_detection": 2
+        },
+        {
+          "world": "signal",
+          "seed": 32,
+          "target_horizon": 5,
+          "portfolio_mode": "top_k",
+          "duration_ms": 4184,
+          "generated": 8,
+          "experiments": 15,
+          "completed": 8,
+          "pruned": 4,
+          "failed": 0,
+          "screen_passes": 2,
+          "validated": 0,
+          "pbo": 0,
+          "reality_check_p": 0.000999000999000999,
+          "statistical_detection": 2
+        }
+      ],
+      "null_false_positive_rate": 0,
+      "effect_detection_rate": 0,
+      "null_statistical_detection_rate": 0,
+      "effect_statistical_detection_rate": 1,
+      "note": "config par défaut : horizon 5, portefeuille long-only — le signal lag-1 injecté est trop court pour ce protocole"
+    },
+    "calibration_matched": {
+      "protocol": "horizon 1, portefeuille long-short, coûts 3+1 bp, mêmes plis et mêmes seuils",
+      "runs": [
+        {
+          "world": "null",
+          "seed": 1,
+          "target_horizon": 1,
+          "portfolio_mode": "long_short",
+          "duration_ms": 3882,
+          "generated": 8,
+          "experiments": 15,
+          "completed": 8,
+          "pruned": 4,
+          "failed": 0,
+          "screen_passes": 1,
+          "validated": 0,
+          "pbo": 0,
+          "reality_check_p": 0.3086913086913087,
+          "statistical_detection": 0
+        },
+        {
+          "world": "null",
+          "seed": 2,
+          "target_horizon": 1,
+          "portfolio_mode": "long_short",
+          "duration_ms": 2846,
+          "generated": 8,
+          "experiments": 15,
+          "completed": 8,
+          "pruned": 4,
+          "failed": 0,
+          "screen_passes": 0,
+          "validated": 0,
+          "pbo": 0.6666666666666666,
+          "reality_check_p": 0.32867132867132864,
+          "statistical_detection": 0
+        },
+        {
+          "world": "null",
+          "seed": 3,
+          "target_horizon": 1,
+          "portfolio_mode": "long_short",
+          "duration_ms": 2535,
+          "generated": 8,
+          "experiments": 15,
+          "completed": 8,
+          "pruned": 4,
+          "failed": 0,
+          "screen_passes": 1,
+          "validated": 0,
+          "pbo": 1,
+          "reality_check_p": 0.07192807192807193,
+          "statistical_detection": 0
+        },
+        {
+          "world": "signal",
+          "seed": 31,
+          "target_horizon": 1,
+          "portfolio_mode": "long_short",
+          "duration_ms": 3190,
+          "generated": 8,
+          "experiments": 15,
+          "completed": 8,
+          "pruned": 4,
+          "failed": 0,
+          "screen_passes": 2,
+          "validated": 1,
+          "pbo": 0,
+          "reality_check_p": 0.000999000999000999,
+          "statistical_detection": 2
+        },
+        {
+          "world": "signal",
+          "seed": 32,
+          "target_horizon": 1,
+          "portfolio_mode": "long_short",
+          "duration_ms": 3616,
+          "generated": 8,
+          "experiments": 15,
+          "completed": 8,
+          "pruned": 4,
+          "failed": 0,
+          "screen_passes": 2,
+          "validated": 2,
+          "pbo": 0,
+          "reality_check_p": 0.000999000999000999,
+          "statistical_detection": 2
+        }
+      ],
+      "null_false_positive_rate": 0,
+      "effect_detection_rate": 1,
+      "null_statistical_detection_rate": 0,
+      "effect_statistical_detection_rate": 1,
+      "note": "configuration alignée sur la structure du signal injecté (autocorrélation de lag 1)"
+    }
+  },
+  "digest": "2f9a8bf7e0ac7325"
+}
