@@ -4,7 +4,7 @@ import { backupDatabase } from '../db/backup.js';
 import { newCorrelationId } from '../logger.js';
 import { resolveForecast, recalibrateWeights, computeCalibrationScorecard } from '../engine/learning.js';
 import { generateWeeklyReport } from '../engine/weeklyReport.js';
-import { findClosingQuote, marketDate, hasVerifiedOutcome } from '../engine/marketQuotes.js';
+import { findClosingQuote, marketDate, hasVerifiedClose, hasVerifiedOutcome } from '../engine/marketQuotes.js';
 import { ingestDiscordExport, pollDiscordBot, resolveDueDiscordForecasts } from '../engine/discordSync.js';
 import { nextRunAt, describeSchedule } from './calendar.js';
 
@@ -33,8 +33,17 @@ export const JOB_SPECS = [
   { name: 'healthcheck', schedule: { everyMs: 60_000 }, timeoutMs: 5_000, window: '1 min', retries: 1 },
 ];
 
+/** Job de recherche autonome volontairement séparé et désactivé par défaut. */
+export const RESEARCH_JOB_SPEC = {
+  name: 'research_discovery',
+  schedule: { weeklyAt: { weekday: 0, at: '22:00' } },
+  timeoutMs: 15 * 60_000,
+  window: 'Dimanche 22:00 (fuseau TIMEZONE, opt-in)',
+  retries: 1,
+};
+
 export class JobScheduler {
-  constructor({ db, vault, ingestion, pipeline, logger, backoffMs = [2000, 8000, 30000], discord = {}, timezone = 'Europe/Paris', specs = JOB_SPECS }) {
+  constructor({ db, vault, ingestion, pipeline, logger, backoffMs = [2000, 8000, 30000], discord = {}, timezone = 'Europe/Paris', specs = JOB_SPECS, research = null, researchAutoRun = false, production = false }) {
     this.db = db;
     this.vault = vault;
     this.ingestion = ingestion;
@@ -43,7 +52,12 @@ export class JobScheduler {
     this.backoffMs = backoffMs;
     this.discord = discord;
     this.timezone = timezone;
-    this.specs = specs;
+    this.research = research;
+    this.researchAutoRun = researchAutoRun === true;
+    this.production = production === true;
+    this.specs = this.researchAutoRun && !specs.some((spec) => spec.name === RESEARCH_JOB_SPEC.name)
+      ? [...specs, RESEARCH_JOB_SPEC]
+      : specs;
     this.ownerId = `worker_${process.pid}_${crypto.randomBytes(3).toString('hex')}`;
     this.timers = [];
     this.activeJobs = new Set();
@@ -216,6 +230,49 @@ export class JobScheduler {
       healthcheck: async () => {
         const src = this.ingestion.getSourcesHealth();
         return { rows: Object.keys(src.sources).length, degraded: src.overall !== 'ok' };
+      },
+      research_discovery: async () => {
+        if (!this.researchAutoRun || !this.research) return { rows: 0, details: { status: 'disabled' } };
+        const today = marketDate(new Date(), this.timezone);
+        const target = this.db.prepare(`
+          SELECT c.ticker
+          FROM companies c
+          WHERE c.watchlist = 1
+          ORDER BY COALESCE((SELECT MAX(e.created_at) FROM research_experiments e WHERE e.ticker = c.ticker), '') ASC, c.ticker ASC
+          LIMIT 1
+        `).get();
+        if (!target) return { rows: 0, details: { status: 'skipped', reason: 'no_watchlist_tickers' } };
+        const quotes = this.db.prepare(`
+          SELECT ticker, date, close, source, close_verified_at, close_verification
+          FROM quotes_daily WHERE ticker = ? AND date <= ? ORDER BY date DESC LIMIT 10000
+        `).all(target.ticker, today);
+        const verifiedCount = quotes.filter((quote) => hasVerifiedClose(quote)).length;
+        if (verifiedCount < 301) {
+          return { rows: 0, degraded: true, details: {
+            ticker: target.ticker,
+            status: 'skipped_insufficient_verified_history',
+            verified_observations: verifiedCount,
+            required_observations: 301,
+          } };
+        }
+        const result = this.research.run({
+          ticker: target.ticker,
+          horizon: 5,
+          candidateLimit: 128,
+          costsBps: 10,
+          actor: 'scheduler:research_discovery',
+          asOf: today,
+          allowUnverified: false,
+          production: this.production,
+        });
+        return { rows: result.experiment_count || 0, degraded: result.status !== 'completed', details: {
+          experiment_id: result.experiment_id,
+          ticker: result.ticker,
+          decision: result.decision,
+          candidate_count: result.candidates_generated,
+          dataset_version: result.dataset_version,
+          data_cutoff: result.data_cutoff,
+        } };
       },
     };
   }
@@ -407,7 +464,7 @@ export class JobScheduler {
   }
 
   /**
-   * Planifie TOUS les jobs déclarés dans `JOB_SPECS` (15) selon leur cadence calendaire
+   * Planifie tous les jobs présents dans `this.specs` (15 de base, plus recherche si opt-in)
    * (`schedule`), interprétée dans le fuseau configuré : intervalle éventuellement restreint à une
    * fenêtre, heure quotidienne ou heure hebdomadaire. Chaque job est réarmé après exécution ;
    * `runJob()` (déclenchement manuel) ignore les fenêtres.

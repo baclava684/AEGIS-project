@@ -71,5 +71,6 @@
 | P4-9 | Échelle million d'expériences | Parallélisation workers + criblage par lots + campagne sur données réelles | ⏳ ouvert (prochaine étape) |
 | P4-10 | Taux de faux positifs avec IC | ≥ 100 runs nuls, intervalle de confiance publié | ⏳ ouvert |
 | P4-11 | Reprise après interruption en cours de run | Mécanique de checkpoints existante, test d'interruption à écrire | ⏳ ouvert |
+| P4-12 | Duplication `engine/research/` (main) ↔ `engine/discovery/` | Comparer FDR/DSR/PBO sur les mêmes séries, faire de `discovery/` le noyau statistique et de `research/` la façade API | ⏳ ouvert |
 
 Détail : `docs/DISCOVERY-PLATFORM.md` et `docs/DISCOVERY-REPORT.md`.

@@ -17,7 +17,7 @@ Ce rapport ne dit que ce qui a été exécuté. Les chiffres renvoient à
 | Moteur de découverte (16 modules, ≈ 6 200 lignes) | `src/engine/discovery/` | implémenté, testé |
 | CLI d'étude reproductible | `scripts/discover.js` (`npm run discover`) | exécutée de bout en bout |
 | Banc de mesure | `scripts/benchmark-discovery.js` (`npm run benchmark:discovery`) | exécuté, résultats JSON |
-| Tests dédiés | `tests/35…39-discovery-*.test.js` (33 tests ; **269 tests au total, 0 échec**) | passants |
+| Tests dédiés | `tests/40…44-discovery-*.test.js` (33 tests ; **322 tests au total après fusion de `main`, 0 échec**) | passants |
 | Matrice d'évaluation des dépôts | `docs/REPO-EVALUATION-MATRIX.md` | licences vérifiées le 2026-12-03 via l'API GitHub |
 | Conception et garanties | `docs/DISCOVERY-PLATFORM.md` | à jour |
 | Mesures | `docs/BENCHMARKS.md` §8 | chiffres réels |
@@ -97,6 +97,24 @@ relecture.
 Détail complet, avec URL, licences, étoiles et dates de vérification :
 `docs/REPO-EVALUATION-MATRIX.md`.
 
+## 4 bis. Duplication avec `src/engine/research/` (fusion de `main`)
+
+Pendant cette branche, `main` a fusionné un laboratoire de recherche distinct
+(`src/engine/research/`, migration 007, API et job opt-in). Les deux couches
+implémentent des idées voisines (FDR, DSR, PBO, walk-forward) avec des
+contrats différents : `research/` est intégré au service HTTP et borné en
+débit ; `discovery/` est une couche de campagne hors requête, avec registre de
+variables causal, coffre de holdout, NSGA-II/GP et simulation d'exécution
+complète.
+
+Aucun des deux moteurs n'a été supprimé : le faire sans mesure reviendrait à
+remplacer un composant éprouvé par un autre non mesuré dans le contexte de
+l'autre. La consolidation est une tâche ouverte (P4-12), avec une piste
+explicite : `discovery/` comme noyau statistique, `research/` comme façade
+applicative. Tant que ce n'est pas fait, deux implémentations de FDR/DSR/PBO
+coexistent et peuvent diverger : c'est un risque de maintenance assumé et
+documenté.
+
 ## 5. Limites
 
 1. **Échelle** : ~200–570 candidats/min sur 2 cœurs. Le million d'expériences
@@ -129,6 +147,7 @@ Détail complet, avec URL, licences, étoiles et dates de vérification :
 | Coûts sous-estimés | Sharpe irréaliste | scénarios 0/1/2/5×, contrôle « Sharpe après coûts > 0 » | ajouter un modèle d'impact dépendant de la volatilité |
 | Dépendance à SQLite expérimental (`node:sqlite`) | rupture à une montée de version Node | version Node épinglée `>=22.16` | surveiller les changements d'API |
 | Agents utilisés comme certification | gouvernance contournée | permissions testées (proposer/analyser seulement) | journaliser toute tentative refusée |
+| Deux moteurs de recherche (`research/` et `discovery/`) | divergence des statistiques, double maintenance | contrats documentés, tests séparés | consolider (P4-12) après mesure comparative |
 
 ## 7. Prochaines tâches (dans l'ordre)
 
@@ -152,3 +171,6 @@ Détail complet, avec URL, licences, étoiles et dates de vérification :
 7. **Reprise de campagne** : tester explicitement l'interruption en cours de
    recherche puis la reprise depuis les checkpoints (aujourd'hui la mécanique
    existe mais n'est couverte que par le store, pas par un run interrompu).
+8. **Consolidation `research/` ↔ `discovery/`** (P4-12) : comparer les deux
+   implémentations de FDR/DSR/PBO sur les mêmes séries, puis faire converger
+   l'API applicative vers le noyau `discovery/` sans supprimer de test.

@@ -12,6 +12,13 @@
  * @module engine/validation/realData
  */
 
+/** Date civile ISO stricte : rejette aussi les dates normalisées par Date.parse (30 février). */
+function isCivilDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 /** Source de référence utilisée par le banc de données réelles. */
 export const REAL_DATA_SOURCE = Object.freeze({
   name: 'plotly/datasets — all_stocks_5yr.csv',
@@ -59,7 +66,7 @@ export function parseStockCsv(text, { source = 'dataset:real', minObservations =
     const close = Number(fields[closeIndex]);
     const ticker = (fields[nameIndex] || '').trim();
     const volume = volumeIndex >= 0 ? Number(fields[volumeIndex]) : null;
-    const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(`${date}T00:00:00Z`));
+    const validDate = isCivilDate(date);
     if (!validDate || !ticker || !Number.isFinite(close) || close <= 0) {
       stats.rejected += 1;
       continue;
@@ -126,6 +133,11 @@ export function equalWeightedMarketIndex(rowsByTicker) {
 /**
  * Classe chaque date dans un tercile de volatilité de marché réalisée.
  *
+ * **Descriptif ex post uniquement** : les seuils utilisent toute la période,
+ * y compris le futur. Ne jamais utiliser cette fonction pour générer un signal
+ * ou une décision en temps réel. Pour un usage causal, voir
+ * `causalVolatilityRegimes`.
+ *
  * @param {{dates: string[], volatility: (number|null)[]}} index
  * @returns {Map<string, 'calme'|'modere'|'stress'>}
  */
@@ -140,5 +152,33 @@ export function volatilityRegimes(index) {
     if (!Number.isFinite(value)) return;
     regimes.set(date, value <= low ? 'calme' : value <= high ? 'modere' : 'stress');
   });
+  return regimes;
+}
+
+
+/**
+ * Régimes de volatilité **causaux** : à chaque date, les terciles sont estimés
+ * sur les volatilités strictement antérieures (fenêtre expansive). Les
+ * `minObservations` premières mesures servent d'historique et ne reçoivent
+ * aucun régime. Aucun seuil ne dépend du futur.
+ *
+ * @param {{dates: string[], volatility: (number|null)[]}} index
+ * @param {Object} [options]
+ * @param {number} [options.minObservations=63] Nombre minimal de mesures passées.
+ * @returns {Map<string, 'calme'|'modere'|'stress'>}
+ */
+export function causalVolatilityRegimes(index, { minObservations = 63 } = {}) {
+  const regimes = new Map();
+  if (!index?.dates?.length || !Array.isArray(index.volatility)) return regimes;
+  const minimum = Math.max(3, Math.floor(minObservations));
+  for (let position = 0; position < index.dates.length; position += 1) {
+    const current = index.volatility[position];
+    if (!Number.isFinite(current)) continue;
+    const past = index.volatility.slice(0, position).filter(Number.isFinite).sort((left, right) => left - right);
+    if (past.length < minimum) continue;
+    const low = past[Math.floor(past.length / 3)];
+    const high = past[Math.floor((2 * past.length) / 3)];
+    regimes.set(index.dates[position], current <= low ? 'calme' : current <= high ? 'modere' : 'stress');
+  }
   return regimes;
 }

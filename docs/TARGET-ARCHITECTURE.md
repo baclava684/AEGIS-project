@@ -47,11 +47,12 @@ auditable.
 | Analyse fondamentale | couche `fondamentaux` + `fundamentalTrend` (8 publications) | ✅ étendu (Phase 6) |
 | Analyse « multi-agent » (hypothèses indépendantes, contradiction, synthèse tracée) | bloc `epistemic` (faits/estimations/hypotheses) + `signalContradiction` | ✅ étendu (Phase 6) |
 | Prévision probabiliste (horizons, hypothèses, incertitude, limites) | `forecasting.js` + `ALGORITHM.md` §3–4 | ✅ en place |
-| Backtest sans exécution réelle | `backtest.js` + banc synthétique | ✅ en place |
+| Backtest sans exécution réelle | `backtest.js` + banc synthétique ; simulateur événementiel `simulation/` (recherche) | ✅ en place ; simulateur 🧪 expérimental |
 | Risque (volatilité, drawdown, exposition, concentration, corrélation) | `portfolio.js` (HRP contraint) + métriques du banc | ✅ enrichi (Sharpe/Sortino/Calmar) |
-| Validation chronologique / walk-forward / OOS | profil reconstruit sur résultats résolus antérieurs + stabilité demi-échantillon + couverture par régime | ✅ mesuré (Phase 6) |
+| Validation chronologique / walk-forward / OOS | profil reconstruit sur résultats résolus antérieurs + stabilité demi-échantillon + couverture par régime ; `simulation/validation.js` pour les stratégies | ✅ mesuré ; protocoles de stratégie 🧪 expérimentaux |
 | Détection de changement de régime | `detectMarketRegime` (descriptif) + régimes du banc | ✅ en place / mesuré |
 | Boucle d'apprentissage auditable (prévisions → issues → erreurs → réévaluation) | `learning.js` + `recalibration.js` + vault | ✅ en place |
+| Gouvernance des prévisions et preuves | `forecastTracker.js` + `evidence.js` : registre chaîné, citations non fiables, évaluation | 🧪 expérimental, non branché à la production |
 | Ensemble / hybrides quant-fundamental | — | ⏳ roadmap (`LIMITATIONS-ROADMAP.md`) |
 
 ## 3. Règles invariantes maintenues
@@ -62,6 +63,8 @@ auditable.
 4. Calibration strictement rétrospective (aucun résultat postérieur à l'émission).
 5. Diagnostics descriptifs **jamais** dans le score (ADR-010, test statique).
 6. Aucun ordre financier réel possible : backtest et paper trading uniquement.
+   Le simulateur événementiel et le registre de prévisions sont des modules de
+   recherche isolés ; leur intégration au pipeline exige une validation dédiée.
 7. `npm run verify:all` vert avant tout commit.
 
 ## 4. Dette résiduelle assumée
