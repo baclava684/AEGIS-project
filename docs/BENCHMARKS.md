@@ -103,7 +103,42 @@ RC maximale −4,1 %.
 baissent — comme déjà noté à l'§10 d'ALGORITHM.md. Aucun indicateur unique ne
 résume la qualité d'une allocation.
 
-### 3.3 Rendement : prudence méthodologique
+### 3.3 Significativité des écarts (test de permutation + IC bootstrap)
+
+Méthodes adaptées de Vibe-Trading (**MIT**, `agent/backtest/validation.py`),
+codées dans `scripts/benchmark-algorithm.js` — couche de mesure uniquement.
+Tirages déterministes (seed 20261202), champs additifs (contrôle neutre :
+0 écart sur les métriques existantes).
+
+**Prévision — permutation appariée bilatérale** (signes, 2 000 tirages,
+correction Monte-Carlo +1 ; 846 paires v2−ancien, même exécution) :
+
+| Métrique | Δ moyen (v2 − ancien) | p | Verdict |
+|---|---|---|---|
+| Interval score | −9,971 | **0,0005** | écart distinguishable du bruit |
+| Pinball | −0,356 | **0,0005** | idem |
+| MAE | −0,140 | **0,029** | idem (seuil 5 %) |
+| Couverture (0/1) | +0,135 | **0,0005** | idem — la couverture change bien |
+
+**Allocation — IC bootstrap percentile 95 % du Sharpe moyen** (2 000
+résamples avec remise, 41 fenêtres) :
+
+| Stratégie | Moyenne | IC 95 % |
+|---|---|---|
+| Ancienne (gloutonne EW) | 0,352 | [−0,226 ; 0,888] |
+| v2 HRP contraint | 0,428 | [−0,157 ; 0,974] |
+| HRP même sélection | 0,424 | [−0,181 ; 0,945] |
+
+**Lecture honnête** : les IC des trois stratégies **se recouvrent
+largement** — sur 41 fenêtres, l'écart de Sharpe entre l'ancienne règle et
+v2 n'est **pas** distinguishable du bruit à ce seuil de confiance. Les
+gains de Sharpe/Sortino/Calmar du §3.2 sont des écarts de moyennes
+observés, pas des différences statistiquement établies. C'est exactement
+l'usage prévu de ces méthodes : ne pas surinterpréter un banc de 41
+fenêtres. Les écarts de **risque** (volatilité, drawdown, RC max) et
+d'**interval score** restent les conclusions solides.
+
+### 3.4 Rendement : prudence méthodologique
 
 Les rendements, Sharpe, Sortino et Calmar ci-dessus sont calculés sur
 **séries synthétiques déterministes**. Ils servent à comparer des stratégies

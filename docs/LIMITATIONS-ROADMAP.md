@@ -65,9 +65,11 @@
 
 ### Moyen terme
 
-5. **Validation croisée sur données réelles** : appliquer les méthodes
-   Vibe-Trading (p-values de permutation, IC bootstrap de Sharpe — MIT) sur
-   les prévisions réelles accumulées dans la scorecard.
+5. **Validation croisée sur données réelles** : les méthodes
+   Vibe-Trading (p-values de permutation, IC bootstrap de Sharpe — MIT)
+   sont désormais **codées au banc** (`scripts/benchmark-algorithm.js`,
+   voir `BENCHMARKS.md` §3.3) ; resterait à les appliquer sur les
+   prévisions réelles accumulées dans la scorecard.
 6. **Détection de changement de régime améliorée** : hystérésis de densité
    d'arêtes (concept Vibe-Trading) en complément de `detectMarketRegime`.
 7. **Ensembles légers** : comparer médiane vs moyenne des scénarios P10/P50/P90

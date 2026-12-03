@@ -42,6 +42,13 @@ propriétaire n'y est incorporé.
 
 ## 4. Attribution
 
-Aucune attribution requise aujourd'hui (aucun code réutilisé). Si une méthode
-issue de Vibe-Trading (MIT) ou d'un dépôt Apache-2.0 était un jour codée telle
-quelle, la NOTICE/licence correspondante serait ajoutée au dépôt à ce moment.
+**Deux méthodes statistiques adaptées de Vibe-Trading (MIT)** sont codées
+dans `scripts/benchmark-algorithm.js` depuis le 2026-12-02 : le test de
+permutation apparié (adapté de `agent/backtest/validation.py`,
+`monte_carlo_test`) et l'IC bootstrap percentile (`bootstrap_sharpe_ci`).
+L'adaptation est mentionnée dans les commentaires d'en-tête des fonctions et
+dans `docs/RESEARCH-SIX-REPOS.md` §8 ; la licence MIT intégrale du dépôt
+amont reste consultable dans le clone d'étude. Aucun autre code des six
+dépôts n'est intégré. Si une méthode supplémentaire était un jour codée
+telle quelle, la NOTICE/licence correspondante serait ajoutée au dépôt à ce
+moment.
