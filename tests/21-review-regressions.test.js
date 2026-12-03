@@ -88,6 +88,31 @@ test('Signaux macro : les lectures répétées et redémarrages comparent à la 
   } finally { closeDatabase(db); }
 });
 
+test('Signaux macro : une période future ou invalide est rejetée (aucune anticipation)', async () => {
+  const db = openDatabase(':memory:'); migrateUp(db);
+  try {
+    const mk = (date, value = 1.1) => new IngestionService({ db, logger, adapters: { macro_frankfurter: async () => ({ base: 'EUR', date, rates: { USD: value } }) } });
+    const today = new Date().toISOString().slice(0, 10);
+    const future = new Date(Date.parse(`${today}T00:00:00Z`) + 2 * 86400000).toISOString().slice(0, 10);
+    const rejected = await mk(future).fetchMacro();
+    assert.equal(rejected.degraded, true);
+    assert.deepEqual(rejected.sourcesDown, ['macro_frankfurter']);
+    assert.equal(rejected.items.length, 0);
+    assert.equal(db.prepare('SELECT COUNT(*) AS c FROM macro_signals').get().c, 0);
+    for (const invalid of ['', '2026-13-01', 'hier', null]) {
+      const result = await mk(invalid).fetchMacro();
+      assert.equal(result.degraded, true, `période ${invalid}`);
+      assert.equal(db.prepare('SELECT COUNT(*) AS c FROM macro_signals').get().c, 0);
+    }
+    // La date du jour reste acceptée.
+    const accepted = await mk(today, 1.2).fetchMacro();
+    assert.equal(accepted.degraded, false);
+    assert.equal(db.prepare('SELECT COUNT(*) AS c FROM macro_signals').get().c, 1);
+    // `persistMacro` refuse aussi une période non civile, même en appel direct.
+    assert.equal(new IngestionService({ db, logger }).persistMacro([{ id: 'x', indicator: 'Taux EUR/USD', value: 1.1, direction: 0, severity: 0.1, period: '2026-02-30' }]), 0);
+  } finally { closeDatabase(db); }
+});
+
 test('Yahoo : priorité configurée, repli de serveur et dividendes par ticker avec échec partiel', async () => {
   const db = openDatabase(':memory:'); migrateUp(db); seedDatabase(db);
   try {

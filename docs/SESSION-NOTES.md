@@ -33,6 +33,7 @@ Détail et mesures : `docs/AUDIT-2026-12-03.md` (A1 à A10). Résumé :
 | A11 | Contrainte de drawdown inversée (`proposeStrategy`) | **corrigé** — 5 % de drawdown max → plafond 21 % (45,5 % avant) |
 | A12 | Corrélation de sélection appariée par indice, pas par date | **corrigé** — `alignedCorrelation` sur dates communes |
 | A13 | Plafond de position publié ≠ plafond appliqué | **corrigé** — plafond effectif publié + limitation |
+| A14 | Signal macro à période future accepté (anticipation) | **corrigé** — rejet des périodes futures ou non civiles |
 
 ## Résultats mesurés (2026-12-03)
 
@@ -102,7 +103,7 @@ Détail et mesures : `docs/AUDIT-2026-12-03.md` (A1 à A10). Résumé :
   comportement antérieur.
 
 ### Suite de tests
-- `npm test` : **230 tests, 23 suites, 0 échec** (200 à l'ouverture de session).
+- `npm test` : **231 tests, 23 suites, 0 échec** (200 à l'ouverture de session).
 - `npm run check:syntax` : OK (107 fichiers JS + `meridien.html`).
 - `npm run check:contracts` : OK (11 paires WCAG, 15 docs).
 

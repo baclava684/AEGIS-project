@@ -190,6 +190,14 @@ export class IngestionService {
     try {
       const rates = await this.breakers.macro_frankfurter.execute(adapter);
       const base = String(rates.base || '').toUpperCase();
+      // Garde-fou anti-anticipation : le pipeline consomme les signaux macro
+      // filtrés sur leur date d'insertion (`created`), pas sur leur période.
+      // Une période future ou invalide deviendrait donc immédiatement
+      // utilisable — elle est rejetée ici (la source est comptée en échec).
+      const today = marketDate(new Date(), this.timezone);
+      if (!isValidCivilDate(String(rates.date || '')) || rates.date > today) {
+        throw new Error('Date de taux de change invalide ou future.');
+      }
       const previousRateQuery = this.db.prepare("SELECT value FROM macro_signals WHERE indicator = ? AND source = 'live:frankfurter-ecb' AND period < ? ORDER BY period DESC LIMIT 1");
       const now = new Date().toISOString();
       const statements = [];
@@ -252,7 +260,7 @@ export class IngestionService {
       const direction = Number(item?.direction);
       const severity = Number(item?.severity);
       if (!item?.id || !item.indicator || !Number.isFinite(value) || value <= 0 || !Number.isFinite(direction) ||
-          !Number.isFinite(severity) || severity < 0 || severity > 1) {
+          !Number.isFinite(severity) || severity < 0 || severity > 1 || !isValidCivilDate(String(item.period || ''))) {
         this.logger.warn('Signal macro ignoré (champs invalides)', { job: 'ingest_macro', errorClass: 'permanent', context: { id: item?.id ?? null } });
         continue;
       }
