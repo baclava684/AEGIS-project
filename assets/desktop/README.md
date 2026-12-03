@@ -38,6 +38,8 @@ Sous Linux et macOS, `MERIDIEN_BROWSER_PROFILE` permet également de remplacer l
 
 `Meridien.url` est une alternative : raccourci Internet avec icône personnalisée.
 
+Sous Windows, `scripts/meridien-windows-fullscreen.ps1` recherche d'abord le navigateur Chromium par défaut (dont Brave), puis dans les emplacements d'installation usuels. Après l'ouverture de sa fenêtre dédiée, il lui envoie la touche **F11** native au lieu de dépendre de `--start-fullscreen`. Le mode kiosque n'est jamais activé et F11 reste donc utilisable. Le script utilise uniquement PowerShell et les bibliothèques Windows déjà présentes ; il ne télécharge rien.
+
 ## macOS
 
 ```bash
