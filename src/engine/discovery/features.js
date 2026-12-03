@@ -700,7 +700,10 @@ export function buildFeatureDataset(bars, {
   interactions = [],
   datasetHash = null,
   cache = null,
+  // Aligné par défaut sur runBacktest (signal à t, exécution à t+1).
+  executionLag = 1,
 } = {}) {
+  if (!Number.isInteger(executionLag) || executionLag < 0) throw new RangeError('executionLag doit être un entier >= 0.');
   const bySymbol = groupBarsBySymbol(bars);
   const baseIds = featureIds || registry.list().map((definition) => definition.id);
   for (const id of baseIds) registry.get(id); // validation précoce
@@ -725,7 +728,7 @@ export function buildFeatureDataset(bars, {
   const labelsBySymbol = new Map();
   for (const [symbol, symbolBars] of bySymbol) {
     const computed = computeSymbolFeatures(symbolBars, registry, baseIds, { cache, datasetHash, symbol });
-    const labelMap = forwardLabels(symbolBars, horizons);
+    const labelMap = forwardLabels(symbolBars, horizons, { executionLag });
     labelsBySymbol.set(symbol, labelMap);
     for (let index = 0; index < symbolBars.length; index += 1) {
       const bar = symbolBars[index];
@@ -804,6 +807,7 @@ export function buildFeatureDataset(bars, {
     dates,
     symbols: [...bySymbol.keys()].sort(),
     horizons,
+    executionLag,
     registry,
     manifest: registry.manifest().filter((definition) => baseIds.includes(definition.id)),
   };

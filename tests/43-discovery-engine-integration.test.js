@@ -161,6 +161,85 @@ test('invariance de permutation : l’ordre d’entrée ne change ni jeu ni déc
   engineB.close();
 });
 
+test('cible et purge alignées sur l’exécution : aucune étiquette ne chevauche le test', () => {
+  const bars = makeBars({ symbols: SYMBOLS, days: 220, seed: 91, predictive: true });
+  const engine = freshEngine(fastConfig('lag-alignment', { seed: 7 }));
+  const prepared = engine.prepareDataset(bars, { source: 'lag-test' });
+  const lag = engine.config.costs.executionLag;
+  assert.equal(prepared.dataset.executionLag, lag);
+  assert.equal(lag, 1);
+  for (const [symbol, symbolBars] of prepared.barsBySymbol) {
+    for (const row of prepared.dataset.rows.filter((item) => item.symbol === symbol)) {
+      const label = row.labels.h3;
+      if (!label) continue;
+      const entry = symbolBars[row.bar_index + lag];
+      const end = symbolBars[row.bar_index + lag + 3];
+      assert.equal(label.start_date, entry.date);
+      assert.equal(label.end_date, end.date);
+      assert.ok(Math.abs(label.value - Math.log(end.close / entry.close)) < 1e-12);
+    }
+  }
+  const folds = engine.searchFolds(prepared.dataset);
+  for (const fold of folds) {
+    const testStart = Math.min(...fold.test.map((index) => prepared.dataset.rows[index].date_index));
+    for (const index of fold.train) {
+      const label = prepared.dataset.rows[index].labels.h3;
+      if (!label) continue;
+      assert.ok(prepared.dataset.dates.indexOf(label.end_date) < testStart, 'purge doit utiliser la fin de la cible exécutable');
+    }
+  }
+  engine.close();
+});
+
+test('identité de protocole : des coûts ou fenêtres différents ne partagent pas une expérience', () => {
+  const candidate = {
+    kind: 'baseline',
+    seed: 1,
+    model: { type: 'ridge', alpha: 0.1 },
+    featureIds: ['f1'],
+    featureSelection: { enabled: false },
+    target: { horizon: 1, field: 'value' },
+    portfolio: { mode: 'top_k', topK: 5 },
+  };
+  const base = fastConfig('protocol-id');
+  const engineA = freshEngine(base);
+  const engineB = freshEngine({ ...base, costs: { ...base.costs, executionLag: 2 } });
+  const engineC = freshEngine(base);
+  const a = engineA.experimentFor(candidate, 'ds-protocol', 'search:r1', 1);
+  const b = engineB.experimentFor(candidate, 'ds-protocol', 'search:r1', 1);
+  const c = engineC.experimentFor(candidate, 'ds-protocol', 'search:r1', 1);
+  assert.notEqual(a.hash, b.hash, 'un lag d’exécution différent change la mesure');
+  assert.equal(a.hash, c.hash, 'le même protocole reste reproductible');
+  engineA.close();
+  engineB.close();
+  engineC.close();
+});
+
+test('validation indépendante : fenêtre strictement postérieure à la recherche', () => {
+  const { result, engine } = effect;
+  const dataset = result.prepared.dataset;
+  assert.ok(dataset.validation?.start_date);
+  assert.ok(dataset.validation.start_date > dataset.searchDates.at(-1));
+  assert.ok(dataset.validation.end_date < dataset.holdout.start_date);
+  const searchFolds = engine.searchFolds(dataset);
+  assert.ok(searchFolds.length > 0);
+  for (const fold of searchFolds) {
+    assert.ok(fold.test_dates.every((date) => date < dataset.validation.start_date));
+    assert.ok(fold.train_dates.every((date) => date < dataset.validation.start_date));
+  }
+  const validationFolds = engine.independentFolds(dataset, 1);
+  assert.ok(validationFolds.length > 0);
+  for (const fold of validationFolds) {
+    assert.ok(fold.test_dates.every((date) => date >= dataset.validation.start_date && date < dataset.holdout.start_date));
+    assert.ok(fold.train_dates.at(-1) < fold.test_start);
+    const integrity = assertSplitIntegrity(fold, dataset, 1);
+    assert.equal(integrity.clean, true);
+  }
+  assert.ok(result.summary.independent_validation.trial_count >= 1);
+  assert.ok(result.validation.evaluations.every((item) => item.validation?.trial_count === result.validation.trialCount));
+  assert.ok(result.validation.evaluations.every((item) => item.evaluation.metrics.deflated_sharpe_details.trial_count === result.validation.trialCount));
+});
+
 test('aucune ligne de holdout ne participe à l’entraînement ou au test des plis de recherche', () => {
   const { result } = effect;
   const dataset = result.prepared.dataset;

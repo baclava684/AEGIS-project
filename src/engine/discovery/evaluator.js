@@ -350,6 +350,8 @@ export class DiscoveryEvaluator {
     field = candidate.target?.field || 'value',
     featureIds = null,
     runPortfolio = true,
+    trialSharpes = null,
+    trialCount = null,
   }) {
     const pool = featureIds || candidate.featureIds || this.featureIds;
     const plan = this.resourcePlan(resource);
@@ -386,8 +388,11 @@ export class DiscoveryEvaluator {
     const metrics = evaluatePredictions(predictions, {
       horizon,
       topFraction: candidate.portfolio?.topFraction ?? this.portfolioConfig.topFraction ?? 0.2,
-      trialSharpes: candidate.trialSharpes || [],
-      trialCount: candidate.trialCount ?? null,
+      // Le DSR doit voir tous les essais de la campagne, pas seulement le
+      // finaliste. Les Sharpes des autres candidats fournissent la dispersion
+      // du maximum attendu sous l'hypothèse nulle.
+      trialSharpes: trialSharpes ?? candidate.trialSharpes ?? [],
+      trialCount: trialCount ?? candidate.trialCount ?? null,
     });
     let portfolio = null;
     if (runPortfolio && metrics.dates >= 3) {

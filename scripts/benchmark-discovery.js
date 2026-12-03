@@ -270,7 +270,7 @@ const results = {
   }
   for (const seed of seeds) await runCase({ seed, predictive: false });
   for (const seed of effectSeeds) await runCase({ seed, predictive: true });
-  // Configuration alignée : le signal injecté est une autocorrélation de lag 1,
+  // Configuration alignée : le signal injecté est une autocorrélation de lag 2,
   // donc horizon 1 et portefeuille long-short (neutre au marché).
   const matchedNullSeeds = QUICK ? [1] : [1, 2, 3];
   for (const seed of matchedNullSeeds) await runCase({ seed, predictive: false, matched: true, target: { horizon: 1, field: 'value' } });
@@ -288,14 +288,14 @@ const results = {
     };
   };
   results.sections.calibration = {
-    protocol: 'walk-forward purge + FDR BY + PSR + PBO + reality check, holdout non consommé',
+    protocol: 'cible alignée sur l’exécution (lag 1) + fenêtre de validation disjointe + walk-forward purgé + FDR BY + PSR/DSR + PBO + reality check, holdout non consommé',
     ...summarize(runs),
-    note: 'config par défaut : horizon 5, portefeuille long-only — le signal lag-1 injecté est trop court pour ce protocole',
+    note: 'config par défaut : horizon 5, portefeuille long-only — le signal lag-2 injecté est exploitable au close suivant mais n’est pas toujours monétisé par ce portefeuille',
   };
   results.sections.calibration_matched = {
     protocol: 'horizon 1, portefeuille long-short, coûts 3+1 bp, mêmes plis et mêmes seuils',
     ...summarize(matchedRuns),
-    note: 'configuration alignée sur la structure du signal injecté (autocorrélation de lag 1)',
+    note: 'configuration alignée sur la structure du signal injecté (autocorrélation de lag 2, exploitable au close suivant)',
   };
 }
 
