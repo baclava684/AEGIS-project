@@ -175,7 +175,9 @@ function decodeEntities(text) {
 }
 
 function stripTags(html) {
-  return decodeEntities(String(html || '').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+  // Décoder AVANT de retirer les balises : une entrée `&lt;!-- HUMAN:END --&gt;`
+  // ne doit pas redevenir un marqueur actif après le nettoyage.
+  return decodeEntities(String(html || '')).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function tagValue(block, name) {

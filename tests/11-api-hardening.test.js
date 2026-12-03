@@ -178,6 +178,15 @@ test('API : toute écriture exige une clé scoppée (401 sans clé, 403 sans sco
       body: 'prenom=a&nom=b',
     });
     assert.equal(form.status, 415);
+
+    // text/plain est lui aussi un « simple request » forgeable par un formulaire :
+    // il ne doit pas contourner la barrière CSRF des endpoints publics.
+    const textPlain = await fetch(`${base}/api/v1/access-requests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({ prenom: 'A', nom: 'B', email: 'a@b.fr', profil: 'particulier', objectif: 'test', rgpd: true }),
+    });
+    assert.equal(textPlain.status, 415);
   } finally {
     await teardown(h);
   }
@@ -193,6 +202,12 @@ test('API : REQUIRE_AUTH_FOR_WRITES=false rouvre explicitement le mode démonstr
     assert.equal(me.demo_writes, true);
     // Les endpoints d'administration restent verrouillés
     assert.equal((await call(h.base, '/api/v1/admin/api-keys')).status, 401);
+    const crossSiteForm = await fetch(`${h.base}/api/v1/journal`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({ title: 'CSRF text plain', body_md: 'x'.repeat(100) }),
+    });
+    assert.equal(crossSiteForm.status, 415, 'le mode démo ne doit pas accepter une écriture text/plain forgeable');
   } finally {
     await teardown(h);
   }
