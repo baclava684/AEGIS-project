@@ -1,7 +1,7 @@
 @echo off
 REM ---------------------------------------------------------------
 REM  Méridien — lanceur Windows
-REM  Démarre le serveur local (si absent) puis ouvre le navigateur.
+REM  Démarre le serveur local (si absent) puis ouvre le terminal en plein écran.
 REM ---------------------------------------------------------------
 setlocal
 set "ROOT=%~dp0..\.."
@@ -15,5 +15,26 @@ if errorlevel 1 (
   timeout /t 3 /nobreak >nul
 )
 
-start "" "%URL%"
+REM Plein écran standard : F11 reste disponible (pas de mode --kiosk).
+set "BROWSER="
+for %%B in (
+  "%ProgramFiles%\Google\Chrome\Application\chrome.exe"
+  "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"
+  "%LocalAppData%\Google\Chrome\Application\chrome.exe"
+  "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"
+  "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
+  "%LocalAppData%\Microsoft\Edge\Application\msedge.exe"
+  "%ProgramFiles%\BraveSoftware\Brave-Browser\Application\brave.exe"
+  "%LocalAppData%\BraveSoftware\Brave-Browser\Application\brave.exe"
+  "%ProgramFiles%\Chromium\Application\chrome.exe"
+  "%LocalAppData%\Chromium\Application\chrome.exe"
+) do (
+  if not defined BROWSER if exist %%B set "BROWSER=%%~B"
+)
+
+if defined BROWSER (
+  start "" "%BROWSER%" --start-fullscreen --new-window "%URL%"
+) else (
+  start "" "%URL%"
+)
 endlocal
