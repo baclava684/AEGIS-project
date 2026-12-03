@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Méridien API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     API REST et point d'entrée MCP de la plateforme autonome d'analyse boursière Méridien.
 
@@ -648,9 +648,94 @@ paths:
         - $ref: "#/components/parameters/Offset"
       responses:
         "200": { description: "Entrées d'audit + pagination" }
+  /api/v1/admin/research/experiments:
+    get:
+      summary: Lister les expériences de recherche quantitative, y compris les échecs
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: ticker
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { type: string, enum: [queued, running, completed, failed] }
+      responses:
+        "200": { description: "Expériences enregistrées + pagination" }
+        "401": { description: Clé API requise }
+        "403": { description: Scope admin:jobs requis }
+  /api/v1/admin/research/experiments/{id}:
+    get:
+      summary: Consulter une expérience et ses résultats candidat paginés
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200": { description: Expérience, résultats et pagination }
+        "401": { description: Clé API requise }
+        "403": { description: Scope admin:jobs requis }
+        "404": { description: Expérience introuvable }
+  /api/v1/admin/research/features:
+    get:
+      summary: Consulter le catalogue de définitions et l'historique d'évaluation des features
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200": { description: Catalogue paginé des features }
+        "401": { description: Clé API requise }
+        "403": { description: Scope admin:jobs requis }
+  /api/v1/admin/research/run:
+    post:
+      summary: Lancer une recherche alpha locale bornée et l'enregistrer
+      description: "Traitement CPU synchrone, plafonné à 250 candidats par appel et quatre lancements/heure. Les clôtures attestées sont exigées par défaut ; les résultats ne modifient jamais les modèles de production et ne créent aucun ordre de marché."
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ticker]
+              properties:
+                ticker: { type: string, example: AIR.PA }
+                horizon: { type: integer, minimum: 1, maximum: 252, default: 5 }
+                candidate_limit: { type: integer, minimum: 1, maximum: 250, default: 128 }
+                costs_bps: { type: number, minimum: 0, maximum: 500, default: 10 }
+                seed: { type: integer, default: 20261203 }
+                as_of: { type: string, format: date }
+                allow_unverified: { type: boolean, default: false, description: "Mode exploratoire non production ; les sources seed/demo restent exclues" }
+                include_point_in_time_events: { type: boolean, default: false, description: "Inclut les résultats horodatés par date de publication ; les features restent explicitement non vintage-safe" }
+                windows: { type: array, maxItems: 10, items: { type: integer, minimum: 2, maximum: 2520 } }
+                hypothesis: { type: string, maxLength: 500 }
+      responses:
+        "201": { description: Expérience terminée ou rejetée pour qualité, persistée dans le registre }
+        "400": { description: Paramètres invalides }
+        "401": { description: Clé API requise }
+        "403": { description: Scope admin:jobs requis }
+        "429": { description: Limite de lancements atteinte }
   /api/v1/admin/jobs:
     get:
-      summary: Spécifications des 15 jobs, cadence et prochaine échéance, verrous et exécutions récentes
+      summary: Spécifications des 15 jobs de base (plus recherche opt-in), cadence, verrous et exécutions récentes
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
