@@ -180,9 +180,11 @@ Windows et macOS :
 # Créer l'icône + raccourci « Méridien » sur le Bureau
 npm run desktop:install
 
-# Démarrer le serveur local et ouvrir le terminal
+# Démarrer le serveur local et ouvrir le terminal en plein écran
 npm run desktop
 ```
+
+Avec un navigateur compatible (Chrome, Chromium, Edge, Brave ou Vivaldi), le lanceur ouvre une nouvelle fenêtre en plein écran. **F11** permet toujours de quitter puis de réactiver ce mode ; le mode kiosque n'est pas utilisé. Si le navigateur n'est pas détecté sous Linux, son exécutable peut être précisé avec `MERIDIEN_BROWSER=/chemin/vers/navigateur npm run desktop`.
 
 Détail : `assets/desktop/README.md`.
 
