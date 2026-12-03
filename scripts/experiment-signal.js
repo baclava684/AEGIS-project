@@ -104,7 +104,8 @@ function model({ tilt, coverage, capture = null }) {
       now: context.now,
     });
     if (capture) {
-      const future = context.rows[context.start + context.horizonDays];
+      // La capture ne lit aucune série future : le réalisé est rattaché après
+      // l'évaluation depuis les enregistrements notés par le harnais.
       capture.push({
         date: context.asOf,
         ticker: context.ticker,
@@ -112,7 +113,7 @@ function model({ tilt, coverage, capture = null }) {
         // pas : c'est le signal dont on mesure la valeur prédictive.
         tilt: momentumCompositeScore(context.history),
         predictedUp: projection.p50 > features.last_close,
-        realizedReturn: future.close / features.last_close - 1,
+        realizedReturn: null,
       });
     }
     return projection;
@@ -217,6 +218,26 @@ function buildModels() {
     momentum: model({ tilt: true, coverage: PRODUCTION_COVERAGE }),
     momentum_couv1: model({ tilt: true, coverage: 1 }),
   };
+}
+
+/**
+ * Rattache le réalisé aux captures depuis les enregistrements du modèle neutre.
+ * Les deux tableaux suivent le même ordre (date, titre) et ont même longueur.
+ */
+function completeCapture(capture, records) {
+  if (capture.length !== records.length) {
+    throw new RangeError(`Capture désalignée : ${capture.length} signaux, ${records.length} enregistrements.`);
+  }
+  return capture.map((item, index) => {
+    const record = records[index];
+    if (item.date !== record.date || item.ticker !== record.ticker) {
+      throw new RangeError(`Capture désalignée à l'index ${index} : ${item.ticker}/${record.ticker}.`);
+    }
+    if (!(record.reference_price > 0) || !(record.outcome_price > 0)) {
+      throw new RangeError(`Prix de référence ou réalisé invalide à l'index ${index}.`);
+    }
+    return { ...item, realizedReturn: record.outcome_price / record.reference_price - 1 };
+  });
 }
 
 /** Remplace les directions nulles par NaN pour que les paires sans appel soient exclues. */
@@ -340,7 +361,7 @@ async function main() {
       const started = Date.now();
       const evaluation = runForecastEvaluation({ market, models: buildModels(), horizonDays, stepDays, warmup: 260 });
       const blockLength = overlapBlockLength(horizonDays, stepDays);
-      const described = describe('réel', evaluation, blockLength, options.iterations, realizedCapture);
+      const described = describe('réel', evaluation, blockLength, options.iterations, completeCapture(realizedCapture, evaluation.records.neutre));
       described.elapsed_ms = Date.now() - started;
       report.real.horizons.push(described);
       printReport(described);
@@ -355,7 +376,7 @@ async function main() {
       const market = buildSyntheticMarket(family, { seed });
       const evaluation = runForecastEvaluation({ market, models: buildModels(), horizonDays: 90, stepDays: 5, warmup: 260 });
       const blockLength = overlapBlockLength(90, 5);
-      const described = describe(`${family} seed ${seed}`, evaluation, blockLength, options.iterations, realizedCapture);
+      const described = describe(`${family} seed ${seed}`, evaluation, blockLength, options.iterations, completeCapture(realizedCapture, evaluation.records.neutre));
       runs.push({
         seed,
         base_rate_up_pct: described.base_rate_up_pct,
