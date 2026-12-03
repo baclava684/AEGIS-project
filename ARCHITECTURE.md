@@ -43,6 +43,9 @@ Sources externes (cours primaire + repli, 3 flux RSS news, dividendes, Discord a
 | Observatoire Discord | `src/engine/discord.js` | Extraction, rejet des messages sans prix de référence, shrinkage bayésien (α = 20, jamais fiable avant `n >= 20`), plafonnement à 40 % de la couche 7. |
 | Apprentissage | `src/engine/learning.js`, `marketQuotes.js` | Résolution automatique sur clôture attestée ; calcul, leçon et recalibration uniquement pour les résultats admissibles. Transaction SQLite et outbox pour la note de leçon ; recalibration bornée si `n >= 30` dans le régime. |
 | Stratégies | `src/engine/strategies.js`, `backtest.js`, `portfolio.js` | Classement multifactoriel robuste, sélection diversifiée par secteur et corrélation, allocation HRP contrainte, reconstitution rétrospective des cours attestés avec rééquilibrage et coûts optionnels, provenance, données manquantes et biais explicités ; les contraintes de risque ne sont pas garanties. |
+| Bibliothèque quantitative | `src/engine/quant/*` (10 modules) | Mesures de risque, économétrie, performance, crédit, modèles factoriels, taux, backtest VaR, validation croisée purgée, options. Ports de Vibe-Trading (MIT) et tables de MacKinnon (statsmodels, BSD-3) — voir [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md). `risk.js` et `varbacktest.js` sont consommés en production par `riskModel.js` ; les autres modules sont utilisés par les scripts de validation. |
+| Modèle de risque | `src/engine/riskModel.js` | Validation **hors échantillon** de la VaR : à chaque date, VaR historique glissante (250 j, 95 %) estimée sur le passé seul, puis Kupiec, Christoffersen, couverture conditionnelle et zone supervisée. Exposée dans `methodology.risk_metrics.var_model_validation` ; `null` explicite si l'échantillon est insuffisant. |
+| Moteur de validation | `src/engine/validation/*` | Mesures de qualité de prévision, inférence **par blocs de dates contiguës** (bootstrap, permutation appariée, nombre effectif d'observations), trois familles de DGP déterministes, banc d'évaluation sans fuite temporelle, parseur de données réelles. Utilisé par `scripts/benchmark-robustness.js`, `benchmark-real-data.js`, `experiment-volatility.js`. |
 | Rapport hebdo | `src/engine/weeklyReport.js` | Semaine courante uniquement, 9 sections et au moins 1 200 mots ; validateur anti-banalité et signalement des données insuffisantes. |
 | Scheduler | `src/scheduler/scheduler.js`, `calendar.js` | 15 jobs à cadences calendaires dans `TIMEZONE`, verrous SQLite, backoff et reprise sous hypothèse d'un scheduler unique. Un timeout ne tue pas le handler : aucun retry concurrent et verrou renouvelé jusqu'à sa fin effective. |
 | Sécurité & IA | `src/security/auth.js`, `src/mcp/*` | Clés API scoppées (`read:data`, `read:vault`, `write:vault`, `write:analyses`, `admin:jobs`), sessions cookie signées, anti-CSRF, rate-limit, journal `audit_log`, outils MCP. |
@@ -66,6 +69,12 @@ Le détail mathématique, les garde-fous et le benchmark reproductible sont dans
 - **Apprentissage** : recalibration des couches bloquée sous `n = 30`, bornée à
   ±0,03, normalisée exactement à 1 ; scorecard enrichie (Brier, log-loss,
   compétence, ECE, Pinball, interval score, performance par couche).
+- **Validation** : les mesures de couverture, d'intervalle score et de pinball
+  sont confrontées à des **blocs de dates contiguës** (horizons qui se
+  recouvrent, facteur marché commun) et non à des observations isolées. Le
+  générateur de `validation/synthetic.js` est identique bit à bit à celui de
+  `scripts/benchmark-algorithm.js` ; le banc réel (`scripts/benchmark-real-data.js`)
+  utilise des horizons non chevauchants. Résultats : [docs/BENCHMARKS.md](./docs/BENCHMARKS.md) §7.
 
 ## 4. Choix structurants et justifications
 
@@ -74,6 +83,7 @@ Le détail mathématique, les garde-fous et le benchmark reproductible sont dans
 - **Double livrable front (arbitrage A1)** : `meridien.html` reste 100 % autonome hors ligne (zéro build, zéro CDN) et bascule sur l'API réelle quand il est servi par le moteur ; `src/web/appClient.js` consomme `/api/v1/*` via URLs relatives.
 - **Authentification par défaut (ADR-007)** : lectures publiques, écritures protégées par clé scoppée ou session cookie ; le mode démonstration est une option explicite (`REQUIRE_AUTH_FOR_WRITES=false`), jamais un défaut.
 - **Connecteurs réseau opt-in (ADR-008)** : `ENABLE_LIVE_FETCH=false` par défaut ; les flux sous licence sont déclarés dans `.env` et l'absence de configuration produit une erreur explicite, jamais une donnée inventée.
+- **Moteur LLM opt-in** : `ENABLE_LLM=false` par défaut (2026-12-03). Les fournisseurs sans clé transmettaient le ticker, les titres de dépêches et les faits à des tiers non authentifiés, et le tilt de score rendait la prévision non reproductible sans gain mesuré. L'activation est une décision explicite de l'opérateur.
 
 ## 5. Authentification des écritures
 

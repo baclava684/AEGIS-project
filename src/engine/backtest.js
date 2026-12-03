@@ -3,6 +3,7 @@ import {
   hasVerifiedClose,
   marketDate,
 } from './marketQuotes.js';
+import { rollingVarBacktest } from './riskModel.js';
 import {
   clamp,
   downsideDeviation,
@@ -113,6 +114,11 @@ function advancedRiskMetrics(dates, values, returns, { maxDrawdownValue, cagr, r
     turnover_pct: round(rebalanceTurnover * 100, 4),
     risk_metrics_observations: returns.length,
     risk_free_rate_modeled: false,
+    // Validation hors échantillon du modèle de risque : la VaR historique
+    // glissante (fenêtre 250 j, 95 %) est confrontée aux rendements réalisés
+    // (Kupiec, Christoffersen, couverture conditionnelle). `null` si
+    // l'échantillon est trop court — jamais un verdict inventé.
+    var_model_validation: rollingVarBacktest(returns, { confidence: 0.95, window: 250 }),
   };
 }
 
@@ -187,6 +193,7 @@ export function historicalBacktest(db, allocations, {
       'CAGR fourni uniquement sur au moins 365 jours ; volatilité annualisée approximative sur au moins 20 rendements et une série suffisamment régulière.',
       ...(!comparableCurrency ? ['Devises différentes ou inconnues : aucune agrégation sans taux de change vérifiés.'] : []),
       'Sharpe et comparaison à un indice non calculés sans taux et historique de référence vérifiés.',
+      'La validation VaR (Kupiec/Christoffersen) porte sur une VaR historique glissante à 95 % ; elle mesure la couverture du modèle de risque, pas la qualité de l’allocation.',
       ...(reinvestDividends ? ['Le réinvestissement des dividendes demandé n’est pas modélisé dans ce calcul.'] : []),
       ...(demo ? ['Des cours proviennent du jeu de démonstration : les résultats ne décrivent pas le marché réel.'] : []),
       ...(rebalance !== 'none' ? [`Rééquilibrage ${rebalance} simulé ; le coût forfaitaire de ${transactionCostBps} pb ne couvre ni spread, ni slippage, ni impact de marché.`] : []),

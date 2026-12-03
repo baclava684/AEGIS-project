@@ -1,0 +1,6064 @@
+{
+  "generated_at": "2026-12-03T20:11:41.782Z",
+  "methodology": {
+    "families": [
+      "regime_switching",
+      "garch",
+      "jump_diffusion"
+    ],
+    "seeds": [
+      20261202,
+      20269121,
+      20277040,
+      20284959,
+      20292878,
+      20300797,
+      20308716,
+      20316635,
+      20324554,
+      20332473,
+      20340392,
+      20348311
+    ],
+    "horizon_days": 90,
+    "step_days": 5,
+    "block_length": 18,
+    "inference": "Bootstrap et permutation par blocs de dates contiguës ; p-value minimale atteignable rapportée.",
+    "note": "Données 100 % synthétiques : aucune conclusion de performance de marché."
+  },
+  "families": {
+    "regime_switching": {
+      "runs": [
+        {
+          "seed": 20261202,
+          "elapsed_ms": 2679,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 64.66,
+              "interval_score_pct": 65.7875,
+              "pinball_pct": 4.851,
+              "width_pct": 39.4296,
+              "mae_pct": 15.9486,
+              "rmse_pct": 19.4523,
+              "hit_rate_pct": 56.15,
+              "directional_calls": 846,
+              "coverage_ci": [
+                47.5177,
+                78.9598
+              ],
+              "interval_ci": [
+                51.0242,
+                84.1062
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 17.21,
+                "autocorr_lag1": 0.8526,
+                "integrated_autocorr_time": 8.194
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 47.22,
+                  "interval_score_pct": 74.8328,
+                  "pinball_pct": 5.0954,
+                  "width_pct": 26.8489,
+                  "mae_pct": 15.6056,
+                  "rmse_pct": 18.5566,
+                  "hit_rate_pct": 55,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 72.4,
+                  "interval_score_pct": 52.556,
+                  "pinball_pct": 4.0203,
+                  "width_pct": 36.0539,
+                  "mae_pct": 13.6109,
+                  "rmse_pct": 16.8406,
+                  "hit_rate_pct": 56.77,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 65.25,
+                  "interval_score_pct": 78.0311,
+                  "pinball_pct": 5.8262,
+                  "width_pct": 52.0564,
+                  "mae_pct": 19.3509,
+                  "rmse_pct": 23.0041,
+                  "hit_rate_pct": 56.03,
+                  "directional_calls": 282
+                }
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 51.18,
+              "interval_score_pct": 75.7583,
+              "pinball_pct": 5.2068,
+              "width_pct": 31.2946,
+              "mae_pct": 16.0889,
+              "rmse_pct": 19.51,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                34.1608,
+                66.3121
+              ],
+              "interval_ci": [
+                56.0691,
+                101.7404
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 15,
+                "autocorr_lag1": 0.8387,
+                "integrated_autocorr_time": 9.402
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 44.44,
+                  "interval_score_pct": 74.4836,
+                  "pinball_pct": 5.0729,
+                  "width_pct": 26.1343,
+                  "mae_pct": 15.5409,
+                  "rmse_pct": 18.2919,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 59.38,
+                  "interval_score_pct": 60.273,
+                  "pinball_pct": 4.3253,
+                  "width_pct": 30.0467,
+                  "mae_pct": 13.8972,
+                  "rmse_pct": 17.0339,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 44.33,
+                  "interval_score_pct": 97.6583,
+                  "pinball_pct": 6.4925,
+                  "width_pct": 36.2877,
+                  "mae_pct": 19.4231,
+                  "rmse_pct": 23.0922,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                }
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 70.21,
+              "interval_score_pct": 78.0182,
+              "pinball_pct": 5.4983,
+              "width_pct": 53.3667,
+              "mae_pct": 17.3864,
+              "rmse_pct": 21.226,
+              "hit_rate_pct": 38.53,
+              "directional_calls": 846,
+              "coverage_ci": [
+                49.409,
+                87.8251
+              ],
+              "interval_ci": [
+                62.2167,
+                97.8687
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 15.51,
+                "autocorr_lag1": 0.8963,
+                "integrated_autocorr_time": 9.09
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 45,
+                  "interval_score_pct": 84.2664,
+                  "pinball_pct": 5.6727,
+                  "width_pct": 27.9071,
+                  "mae_pct": 17.1829,
+                  "rmse_pct": 20.7054,
+                  "hit_rate_pct": 51.67,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 82.81,
+                  "interval_score_pct": 66.5241,
+                  "pinball_pct": 4.5747,
+                  "width_pct": 55.3513,
+                  "mae_pct": 14.1432,
+                  "rmse_pct": 17.7364,
+                  "hit_rate_pct": 49.48,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 69.15,
+                  "interval_score_pct": 89.6817,
+                  "pinball_pct": 6.6448,
+                  "width_pct": 66.9151,
+                  "mae_pct": 21.9325,
+                  "rmse_pct": 25.4877,
+                  "hit_rate_pct": 15.25,
+                  "directional_calls": 282
+                }
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.0195,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -9.9709,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.0195,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.1348,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.0195,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 12.2308,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20269121,
+          "elapsed_ms": 2522,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 73.05,
+              "interval_score_pct": 69.2724,
+              "pinball_pct": 4.9327,
+              "width_pct": 39.1124,
+              "mae_pct": 15.7418,
+              "rmse_pct": 21.6742,
+              "hit_rate_pct": 36.29,
+              "directional_calls": 846,
+              "coverage_ci": [
+                55.9102,
+                89.4799
+              ],
+              "interval_ci": [
+                44.3409,
+                98.6663
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 13.37,
+                "autocorr_lag1": 0.8574,
+                "integrated_autocorr_time": 10.546
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 98.33,
+                  "interval_score_pct": 30.6875,
+                  "pinball_pct": 1.987,
+                  "width_pct": 29.7743,
+                  "mae_pct": 5.7846,
+                  "rmse_pct": 7.1191,
+                  "hit_rate_pct": 47.78,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 75,
+                  "interval_score_pct": 56.7957,
+                  "pinball_pct": 4.2701,
+                  "width_pct": 38.5207,
+                  "mae_pct": 14.2612,
+                  "rmse_pct": 17.8111,
+                  "hit_rate_pct": 36.2,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 54.26,
+                  "interval_score_pct": 110.8907,
+                  "pinball_pct": 7.7153,
+                  "width_pct": 45.8787,
+                  "mae_pct": 24.1135,
+                  "rmse_pct": 30.7405,
+                  "hit_rate_pct": 29.08,
+                  "directional_calls": 282
+                }
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 65.6,
+              "interval_score_pct": 74.2788,
+              "pinball_pct": 5.0014,
+              "width_pct": 32.357,
+              "mae_pct": 15.1526,
+              "rmse_pct": 20.8624,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                47.3995,
+                83.2151
+              ],
+              "interval_ci": [
+                44.1207,
+                112.7861
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 12.67,
+                "autocorr_lag1": 0.8722,
+                "integrated_autocorr_time": 11.132
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 96.11,
+                  "interval_score_pct": 29.0743,
+                  "pinball_pct": 1.9213,
+                  "width_pct": 27.8254,
+                  "mae_pct": 5.7129,
+                  "rmse_pct": 7.0352,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 65.36,
+                  "interval_score_pct": 58.1277,
+                  "pinball_pct": 4.2124,
+                  "width_pct": 31.7755,
+                  "mae_pct": 13.6487,
+                  "rmse_pct": 16.9842,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 46.45,
+                  "interval_score_pct": 125.1257,
+                  "pinball_pct": 8.0418,
+                  "width_pct": 36.0415,
+                  "mae_pct": 23.2257,
+                  "rmse_pct": 29.6872,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                }
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 78.49,
+              "interval_score_pct": 59.4206,
+              "pinball_pct": 4.4638,
+              "width_pct": 41.0369,
+              "mae_pct": 14.899,
+              "rmse_pct": 20.2169,
+              "hit_rate_pct": 62.41,
+              "directional_calls": 846,
+              "coverage_ci": [
+                65.13,
+                90.8983
+              ],
+              "interval_ci": [
+                42.5497,
+                76.9171
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 11.53,
+                "autocorr_lag1": 0.8134,
+                "integrated_autocorr_time": 12.234
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 97.78,
+                  "interval_score_pct": 29.9515,
+                  "pinball_pct": 1.9626,
+                  "width_pct": 28.954,
+                  "mae_pct": 5.7855,
+                  "rmse_pct": 7.1475,
+                  "hit_rate_pct": 52.78,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 71.09,
+                  "interval_score_pct": 56.6412,
+                  "pinball_pct": 4.2027,
+                  "width_pct": 35.7723,
+                  "mae_pct": 13.8878,
+                  "rmse_pct": 17.3863,
+                  "hit_rate_pct": 57.55,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 76.24,
+                  "interval_score_pct": 82.0153,
+                  "pinball_pct": 6.416,
+                  "width_pct": 55.9184,
+                  "mae_pct": 22.093,
+                  "rmse_pct": 27.9631,
+                  "hit_rate_pct": 75.18,
+                  "directional_calls": 282
+                }
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.5486,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -5.0064,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.0117,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.0745,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.3774,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -9.8519,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20277040,
+          "elapsed_ms": 2565,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 79.08,
+              "interval_score_pct": 57.8978,
+              "pinball_pct": 4.1257,
+              "width_pct": 40.3928,
+              "mae_pct": 13.1744,
+              "rmse_pct": 18.2475,
+              "hit_rate_pct": 31.8,
+              "directional_calls": 846,
+              "coverage_ci": [
+                65.3664,
+                89.5981
+              ],
+              "interval_ci": [
+                44.6502,
+                71.9546
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 20.4,
+                "autocorr_lag1": 0.7171,
+                "integrated_autocorr_time": 6.911
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 59.44,
+                  "interval_score_pct": 60.6328,
+                  "pinball_pct": 4.2121,
+                  "width_pct": 29.4745,
+                  "mae_pct": 13.1462,
+                  "rmse_pct": 16.7458,
+                  "hit_rate_pct": 30.56,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 91.93,
+                  "interval_score_pct": 40.7255,
+                  "pinball_pct": 2.6611,
+                  "width_pct": 36.881,
+                  "mae_pct": 7.8213,
+                  "rmse_pct": 10.4912,
+                  "hit_rate_pct": 41.93,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 74.11,
+                  "interval_score_pct": 79.5356,
+                  "pinball_pct": 6.0648,
+                  "width_pct": 52.1439,
+                  "mae_pct": 20.4817,
+                  "rmse_pct": 25.8853,
+                  "hit_rate_pct": 18.79,
+                  "directional_calls": 282
+                }
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 72.81,
+              "interval_score_pct": 58.8092,
+              "pinball_pct": 4.054,
+              "width_pct": 32.4817,
+              "mae_pct": 12.5621,
+              "rmse_pct": 17.3577,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                58.2742,
+                85.6974
+              ],
+              "interval_ci": [
+                42.7209,
+                76.6668
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 21.8,
+                "autocorr_lag1": 0.705,
+                "integrated_autocorr_time": 6.467
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 58.89,
+                  "interval_score_pct": 57.9353,
+                  "pinball_pct": 4.0709,
+                  "width_pct": 28.2388,
+                  "mae_pct": 12.8385,
+                  "rmse_pct": 16.3167,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 90.1,
+                  "interval_score_pct": 37.0758,
+                  "pinball_pct": 2.492,
+                  "width_pct": 31.0918,
+                  "mae_pct": 7.5367,
+                  "rmse_pct": 10.1763,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 58.16,
+                  "interval_score_pct": 88.9615,
+                  "pinball_pct": 6.1702,
+                  "width_pct": 37.0826,
+                  "mae_pct": 19.2287,
+                  "rmse_pct": 24.3498,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                }
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 82.74,
+              "interval_score_pct": 60.4506,
+              "pinball_pct": 4.1225,
+              "width_pct": 44.9352,
+              "mae_pct": 12.6451,
+              "rmse_pct": 17.2678,
+              "hit_rate_pct": 54.26,
+              "directional_calls": 846,
+              "coverage_ci": [
+                67.2577,
+                94.4444
+              ],
+              "interval_ci": [
+                49.8605,
+                72.0553
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 23.84,
+                "autocorr_lag1": 0.7037,
+                "integrated_autocorr_time": 5.913
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 58.33,
+                  "interval_score_pct": 65.2153,
+                  "pinball_pct": 4.376,
+                  "width_pct": 28.4895,
+                  "mae_pct": 13.2129,
+                  "rmse_pct": 16.8337,
+                  "hit_rate_pct": 30,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 96.35,
+                  "interval_score_pct": 48.2018,
+                  "pinball_pct": 2.9312,
+                  "width_pct": 46.6567,
+                  "mae_pct": 7.947,
+                  "rmse_pct": 10.3395,
+                  "hit_rate_pct": 56.51,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 79.79,
+                  "interval_score_pct": 74.0884,
+                  "pinball_pct": 5.583,
+                  "width_pct": 53.0884,
+                  "mae_pct": 18.68,
+                  "rmse_pct": 23.8344,
+                  "hit_rate_pct": 66.67,
+                  "directional_calls": 282
+                }
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.821,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.9114,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.0506,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.0626,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.3774,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 2.5528,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20284959,
+          "elapsed_ms": 2501,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 87.71,
+              "interval_score_pct": 45.2497,
+              "pinball_pct": 3.1379,
+              "width_pct": 39.3445,
+              "mae_pct": 9.7773,
+              "rmse_pct": 12.5472,
+              "hit_rate_pct": 50,
+              "directional_calls": 846,
+              "coverage_ci": [
+                83.4515,
+                91.844
+              ],
+              "interval_ci": [
+                40.7345,
+                49.7892
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 11.75,
+                "autocorr_lag1": 0.6976,
+                "integrated_autocorr_time": 12
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 87.78,
+                  "interval_score_pct": 36.7995,
+                  "pinball_pct": 2.4814,
+                  "width_pct": 30.8976,
+                  "mae_pct": 7.5288,
+                  "rmse_pct": 9.5374,
+                  "hit_rate_pct": 68.33,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 88.54,
+                  "interval_score_pct": 42.8886,
+                  "pinball_pct": 3.0466,
+                  "width_pct": 38.8445,
+                  "mae_pct": 9.7021,
+                  "rmse_pct": 12.1891,
+                  "hit_rate_pct": 50.52,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 86.52,
+                  "interval_score_pct": 53.8587,
+                  "pinball_pct": 3.6811,
+                  "width_pct": 45.417,
+                  "mae_pct": 11.3149,
+                  "rmse_pct": 14.5576,
+                  "hit_rate_pct": 37.59,
+                  "directional_calls": 282
+                }
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 81.09,
+              "interval_score_pct": 43.29,
+              "pinball_pct": 3.0371,
+              "width_pct": 34.048,
+              "mae_pct": 9.5646,
+              "rmse_pct": 12.2852,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                74.4681,
+                87.5887
+              ],
+              "interval_ci": [
+                38.8951,
+                47.7314
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 36.5,
+                "autocorr_lag1": 0.6208,
+                "integrated_autocorr_time": 3.864
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 87.78,
+                  "interval_score_pct": 36.8905,
+                  "pinball_pct": 2.5392,
+                  "width_pct": 30.7998,
+                  "mae_pct": 7.8573,
+                  "rmse_pct": 9.8503,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 78.39,
+                  "interval_score_pct": 41.8492,
+                  "pinball_pct": 3.019,
+                  "width_pct": 33.5584,
+                  "mae_pct": 9.7442,
+                  "rmse_pct": 12.2218,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 80.5,
+                  "interval_score_pct": 49.3368,
+                  "pinball_pct": 3.3795,
+                  "width_pct": 36.7881,
+                  "mae_pct": 10.4098,
+                  "rmse_pct": 13.6911,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                }
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 83.1,
+              "interval_score_pct": 45.5897,
+              "pinball_pct": 3.2191,
+              "width_pct": 36.337,
+              "mae_pct": 10.1969,
+              "rmse_pct": 13.1307,
+              "hit_rate_pct": 46.81,
+              "directional_calls": 846,
+              "coverage_ci": [
+                76.5957,
+                89.2435
+              ],
+              "interval_ci": [
+                39.7539,
+                51.1966
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 30.2,
+                "autocorr_lag1": 0.67,
+                "integrated_autocorr_time": 4.668
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 90,
+                  "interval_score_pct": 34.7518,
+                  "pinball_pct": 2.3119,
+                  "width_pct": 29.9539,
+                  "mae_pct": 6.9212,
+                  "rmse_pct": 8.8253,
+                  "hit_rate_pct": 71.11,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 79.43,
+                  "interval_score_pct": 45.4066,
+                  "pinball_pct": 3.3337,
+                  "width_pct": 35.3264,
+                  "mae_pct": 10.9206,
+                  "rmse_pct": 13.5765,
+                  "hit_rate_pct": 37.24,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 83.69,
+                  "interval_score_pct": 52.757,
+                  "pinball_pct": 3.6423,
+                  "width_pct": 41.7875,
+                  "mae_pct": 11.3022,
+                  "rmse_pct": 14.7153,
+                  "hit_rate_pct": 44.33,
+                  "directional_calls": 282
+                }
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.2451,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 1.9597,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.0039,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.0662,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.7977,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.34,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20292878,
+          "elapsed_ms": 2567,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 52.6,
+              "interval_score_pct": 150.3311,
+              "pinball_pct": 9.4693,
+              "width_pct": 42.1948,
+              "mae_pct": 26.7493,
+              "rmse_pct": 36.9322,
+              "hit_rate_pct": 52.72,
+              "directional_calls": 846,
+              "coverage_ci": [
+                32.6241,
+                73.2861
+              ],
+              "interval_ci": [
+                79.4423,
+                231.028
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 11.26,
+                "autocorr_lag1": 0.9102,
+                "integrated_autocorr_time": 12.521
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 91.11,
+                  "interval_score_pct": 33.7878,
+                  "pinball_pct": 2.2744,
+                  "width_pct": 31.114,
+                  "mae_pct": 6.8888,
+                  "rmse_pct": 8.6514,
+                  "hit_rate_pct": 72.22,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 42.19,
+                  "interval_score_pct": 202.8959,
+                  "pinball_pct": 12.2877,
+                  "width_pct": 40.9973,
+                  "mae_pct": 33.1467,
+                  "rmse_pct": 43.2323,
+                  "hit_rate_pct": 30.47,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 42.2,
+                  "interval_score_pct": 153.1428,
+                  "pinball_pct": 10.2239,
+                  "width_pct": 50.8981,
+                  "mae_pct": 30.7149,
+                  "rmse_pct": 38.7185,
+                  "hit_rate_pct": 70.57,
+                  "directional_calls": 282
+                }
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 46.1,
+              "interval_score_pct": 161.76,
+              "pinball_pct": 9.8492,
+              "width_pct": 36.1555,
+              "mae_pct": 26.7433,
+              "rmse_pct": 36.751,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                26.7139,
+                67.2577
+              ],
+              "interval_ci": [
+                86.6764,
+                248.1125
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 10.94,
+                "autocorr_lag1": 0.9151,
+                "integrated_autocorr_time": 12.889
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 90.56,
+                  "interval_score_pct": 33.8013,
+                  "pinball_pct": 2.3499,
+                  "width_pct": 31.0673,
+                  "mae_pct": 7.3392,
+                  "rmse_pct": 9.0924,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 35.42,
+                  "interval_score_pct": 208.1432,
+                  "pinball_pct": 12.3377,
+                  "width_pct": 34.9835,
+                  "mae_pct": 32.3974,
+                  "rmse_pct": 42.4693,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 32.27,
+                  "interval_score_pct": 180.2754,
+                  "pinball_pct": 11.2475,
+                  "width_pct": 40.9992,
+                  "mae_pct": 31.4297,
+                  "rmse_pct": 39.2826,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                }
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 79.55,
+              "interval_score_pct": 135.505,
+              "pinball_pct": 8.9089,
+              "width_pct": 84.9833,
+              "mae_pct": 26.3522,
+              "rmse_pct": 35.8799,
+              "hit_rate_pct": 61.7,
+              "directional_calls": 846,
+              "coverage_ci": [
+                59.6927,
+                94.4444
+              ],
+              "interval_ci": [
+                84.7762,
+                198.7408
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 11.8,
+                "autocorr_lag1": 0.9287,
+                "integrated_autocorr_time": 11.949
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 90,
+                  "interval_score_pct": 35.4816,
+                  "pinball_pct": 2.4078,
+                  "width_pct": 31.1567,
+                  "mae_pct": 7.3504,
+                  "rmse_pct": 9.3593,
+                  "hit_rate_pct": 53.33,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 61.72,
+                  "interval_score_pct": 183.414,
+                  "pinball_pct": 11.4312,
+                  "width_pct": 75.0341,
+                  "mae_pct": 31.9042,
+                  "rmse_pct": 41.7934,
+                  "hit_rate_pct": 72.14,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 97.16,
+                  "interval_score_pct": 134.1119,
+                  "pinball_pct": 9.6239,
+                  "width_pct": 132.8886,
+                  "mae_pct": 30.921,
+                  "rmse_pct": 37.7851,
+                  "hit_rate_pct": 52.84,
+                  "directional_calls": 282
+                }
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.0661,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -11.4288,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.035,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.065,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.8444,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -14.8261,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20300797,
+          "elapsed_ms": 2602,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 57.21,
+              "interval_score_pct": 109.053,
+              "pinball_pct": 7.2166,
+              "width_pct": 39.5028,
+              "mae_pct": 21.4891,
+              "rmse_pct": 30.308,
+              "hit_rate_pct": 47.16,
+              "directional_calls": 846,
+              "coverage_ci": [
+                41.6076,
+                73.1678
+              ],
+              "interval_ci": [
+                64.0714,
+                163.5018
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 23.37,
+                "autocorr_lag1": 0.898,
+                "integrated_autocorr_time": 6.034
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 60,
+                  "interval_score_pct": 51.8467,
+                  "pinball_pct": 3.7635,
+                  "width_pct": 28.9694,
+                  "mae_pct": 12.2115,
+                  "rmse_pct": 14.5341,
+                  "hit_rate_pct": 67.78,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 55.73,
+                  "interval_score_pct": 104.1449,
+                  "pinball_pct": 6.8498,
+                  "width_pct": 38.8208,
+                  "mae_pct": 20.2696,
+                  "rmse_pct": 25.9493,
+                  "hit_rate_pct": 53.39,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 57.45,
+                  "interval_score_pct": 152.2509,
+                  "pinball_pct": 9.9203,
+                  "width_pct": 47.155,
+                  "mae_pct": 29.0714,
+                  "rmse_pct": 41.2791,
+                  "hit_rate_pct": 25.53,
+                  "directional_calls": 282
+                }
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 51.42,
+              "interval_score_pct": 116.0744,
+              "pinball_pct": 7.41,
+              "width_pct": 33.371,
+              "mae_pct": 21.2449,
+              "rmse_pct": 29.7829,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                35.5792,
+                68.2033
+              ],
+              "interval_ci": [
+                64.1413,
+                177.9454
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 21.62,
+                "autocorr_lag1": 0.9102,
+                "integrated_autocorr_time": 6.521
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 57.22,
+                  "interval_score_pct": 52.4883,
+                  "pinball_pct": 3.8439,
+                  "width_pct": 28.8576,
+                  "mae_pct": 12.5656,
+                  "rmse_pct": 14.7329,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 51.3,
+                  "interval_score_pct": 111.0503,
+                  "pinball_pct": 7.0741,
+                  "width_pct": 32.8049,
+                  "mae_pct": 20.2344,
+                  "rmse_pct": 25.8171,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 47.87,
+                  "interval_score_pct": 163.5026,
+                  "pinball_pct": 10.1436,
+                  "width_pct": 37.0226,
+                  "mae_pct": 28.1608,
+                  "rmse_pct": 40.186,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                }
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 70.45,
+              "interval_score_pct": 106.1012,
+              "pinball_pct": 7.0841,
+              "width_pct": 60.9883,
+              "mae_pct": 21.2844,
+              "rmse_pct": 30.0595,
+              "hit_rate_pct": 57.8,
+              "directional_calls": 846,
+              "coverage_ci": [
+                51.4184,
+                86.9976
+              ],
+              "interval_ci": [
+                73.1638,
+                142.6786
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 18.25,
+                "autocorr_lag1": 0.8742,
+                "integrated_autocorr_time": 7.727
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 67.78,
+                  "interval_score_pct": 46.0566,
+                  "pinball_pct": 3.3368,
+                  "width_pct": 29.831,
+                  "mae_pct": 10.8092,
+                  "rmse_pct": 13.1377,
+                  "hit_rate_pct": 71.11,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 59.64,
+                  "interval_score_pct": 120.5274,
+                  "pinball_pct": 7.8497,
+                  "width_pct": 59.6205,
+                  "mae_pct": 22.9928,
+                  "rmse_pct": 28.9803,
+                  "hit_rate_pct": 28.91,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 86.88,
+                  "interval_score_pct": 124.7833,
+                  "pinball_pct": 8.4335,
+                  "width_pct": 82.7384,
+                  "mae_pct": 25.6443,
+                  "rmse_pct": 38.1695,
+                  "hit_rate_pct": 88.65,
+                  "directional_calls": 282
+                }
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.1284,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -7.0214,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.0117,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.0579,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.8755,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -2.9518,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20308716,
+          "elapsed_ms": 2429,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 86.64,
+              "interval_score_pct": 50.2068,
+              "pinball_pct": 3.5732,
+              "width_pct": 40.1913,
+              "mae_pct": 11.3978,
+              "rmse_pct": 15.657,
+              "hit_rate_pct": 41.13,
+              "directional_calls": 846,
+              "coverage_ci": [
+                74.8227,
+                95.2719
+              ],
+              "interval_ci": [
+                40.7144,
+                62.7423
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 19.19,
+                "autocorr_lag1": 0.7463,
+                "integrated_autocorr_time": 7.349
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 90,
+                  "interval_score_pct": 32.6991,
+                  "pinball_pct": 2.2283,
+                  "width_pct": 27.475,
+                  "mae_pct": 6.83,
+                  "rmse_pct": 9.2812,
+                  "hit_rate_pct": 37.78,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 79.69,
+                  "interval_score_pct": 56.7877,
+                  "pinball_pct": 4.1665,
+                  "width_pct": 39.2691,
+                  "mae_pct": 13.6415,
+                  "rmse_pct": 18.1534,
+                  "hit_rate_pct": 38.8,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 93.97,
+                  "interval_score_pct": 52.4209,
+                  "pinball_pct": 3.6237,
+                  "width_pct": 49.5638,
+                  "mae_pct": 11.2582,
+                  "rmse_pct": 15.2218,
+                  "hit_rate_pct": 46.45,
+                  "directional_calls": 282
+                }
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 76.71,
+              "interval_score_pct": 51.0532,
+              "pinball_pct": 3.5411,
+              "width_pct": 32.1391,
+              "mae_pct": 11.0362,
+              "rmse_pct": 15.2137,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                60.6383,
+                88.5343
+              ],
+              "interval_ci": [
+                37.6446,
+                71.0408
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 16.68,
+                "autocorr_lag1": 0.7475,
+                "integrated_autocorr_time": 8.451
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 87.22,
+                  "interval_score_pct": 32.157,
+                  "pinball_pct": 2.1603,
+                  "width_pct": 26.3455,
+                  "mae_pct": 6.5302,
+                  "rmse_pct": 9.1488,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 68.49,
+                  "interval_score_pct": 62.461,
+                  "pinball_pct": 4.3092,
+                  "width_pct": 31.5162,
+                  "mae_pct": 13.363,
+                  "rmse_pct": 17.8518,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 81.21,
+                  "interval_score_pct": 47.5808,
+                  "pinball_pct": 3.3767,
+                  "width_pct": 36.6853,
+                  "mae_pct": 10.7439,
+                  "rmse_pct": 14.387,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                }
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 85.82,
+              "interval_score_pct": 52.219,
+              "pinball_pct": 3.6411,
+              "width_pct": 42.4343,
+              "mae_pct": 11.403,
+              "rmse_pct": 15.4247,
+              "hit_rate_pct": 48.23,
+              "directional_calls": 846,
+              "coverage_ci": [
+                74.3499,
+                94.5626
+              ],
+              "interval_ci": [
+                43.1095,
+                62.8891
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 36.07,
+                "autocorr_lag1": 0.726,
+                "integrated_autocorr_time": 3.909
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 93.89,
+                  "interval_score_pct": 30.0974,
+                  "pinball_pct": 2.0276,
+                  "width_pct": 27.7472,
+                  "mae_pct": 6.146,
+                  "rmse_pct": 8.183,
+                  "hit_rate_pct": 56.67,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 79.69,
+                  "interval_score_pct": 59.4952,
+                  "pinball_pct": 4.157,
+                  "width_pct": 42.8618,
+                  "mae_pct": 13.0431,
+                  "rmse_pct": 17.2489,
+                  "hit_rate_pct": 60.94,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 89.01,
+                  "interval_score_pct": 56.4312,
+                  "pinball_pct": 3.9686,
+                  "width_pct": 51.2268,
+                  "mae_pct": 12.5251,
+                  "rmse_pct": 16.3058,
+                  "hit_rate_pct": 25.53,
+                  "directional_calls": 282
+                }
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.8911,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.8464,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.0117,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.0993,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.4553,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 2.0122,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20316635,
+          "elapsed_ms": 2493,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 75.65,
+              "interval_score_pct": 65.2976,
+              "pinball_pct": 4.892,
+              "width_pct": 39.7718,
+              "mae_pct": 16.2924,
+              "rmse_pct": 22.7542,
+              "hit_rate_pct": 33.33,
+              "directional_calls": 846,
+              "coverage_ci": [
+                66.3121,
+                84.6336
+              ],
+              "interval_ci": [
+                44.8405,
+                88.2482
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 9.53,
+                "autocorr_lag1": 0.6495,
+                "integrated_autocorr_time": 14.794
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 82.22,
+                  "interval_score_pct": 34.8894,
+                  "pinball_pct": 2.5985,
+                  "width_pct": 28.8167,
+                  "mae_pct": 8.613,
+                  "rmse_pct": 10.9555,
+                  "hit_rate_pct": 34.44,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 84.11,
+                  "interval_score_pct": 45.988,
+                  "pinball_pct": 3.3168,
+                  "width_pct": 35.8438,
+                  "mae_pct": 10.7031,
+                  "rmse_pct": 13.3287,
+                  "hit_rate_pct": 30.47,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 59.93,
+                  "interval_score_pct": 111.0011,
+                  "pinball_pct": 8.5009,
+                  "width_pct": 52.113,
+                  "mae_pct": 28.8052,
+                  "rmse_pct": 35.1389,
+                  "hit_rate_pct": 36.52,
+                  "directional_calls": 282
+                }
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 67.85,
+              "interval_score_pct": 74.4695,
+              "pinball_pct": 5.1135,
+              "width_pct": 33.7706,
+              "mae_pct": 15.7871,
+              "rmse_pct": 22.2106,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                50.1182,
+                84.1608
+              ],
+              "interval_ci": [
+                44.0851,
+                108.19
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 7.97,
+                "autocorr_lag1": 0.725,
+                "integrated_autocorr_time": 17.7
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 87.78,
+                  "interval_score_pct": 34.2079,
+                  "pinball_pct": 2.496,
+                  "width_pct": 30.1539,
+                  "mae_pct": 8.1345,
+                  "rmse_pct": 10.5144,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 81.77,
+                  "interval_score_pct": 44.6941,
+                  "pinball_pct": 3.199,
+                  "width_pct": 32.341,
+                  "mae_pct": 10.2552,
+                  "rmse_pct": 12.84,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 36.17,
+                  "interval_score_pct": 140.7137,
+                  "pinball_pct": 9.3912,
+                  "width_pct": 38.0258,
+                  "mae_pct": 28.2046,
+                  "rmse_pct": 34.422,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                }
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 83.69,
+              "interval_score_pct": 56.3038,
+              "pinball_pct": 4.2523,
+              "width_pct": 41.6865,
+              "mae_pct": 14.2531,
+              "rmse_pct": 20.3722,
+              "hit_rate_pct": 72.58,
+              "directional_calls": 846,
+              "coverage_ci": [
+                78.1324,
+                88.7707
+              ],
+              "interval_ci": [
+                42.1784,
+                72.6058
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 8.46,
+                "autocorr_lag1": 0.5921,
+                "integrated_autocorr_time": 16.669
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 84.44,
+                  "interval_score_pct": 36.5306,
+                  "pinball_pct": 2.6742,
+                  "width_pct": 30.3501,
+                  "mae_pct": 8.7393,
+                  "rmse_pct": 10.9958,
+                  "hit_rate_pct": 42.22,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 88.8,
+                  "interval_score_pct": 42.1011,
+                  "pinball_pct": 2.9133,
+                  "width_pct": 35.8584,
+                  "mae_pct": 9.0595,
+                  "rmse_pct": 11.6114,
+                  "hit_rate_pct": 72.92,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 76.24,
+                  "interval_score_pct": 88.2649,
+                  "pinball_pct": 7.0829,
+                  "width_pct": 56.8588,
+                  "mae_pct": 24.8446,
+                  "rmse_pct": 31.3737,
+                  "hit_rate_pct": 91.49,
+                  "directional_calls": 282
+                }
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.3696,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -9.1719,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.1751,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.078,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.0973,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -8.9938,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20324554,
+          "elapsed_ms": 2577,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 70.92,
+              "interval_score_pct": 82.8814,
+              "pinball_pct": 5.3899,
+              "width_pct": 38.8049,
+              "mae_pct": 15.7633,
+              "rmse_pct": 25.4618,
+              "hit_rate_pct": 65.96,
+              "directional_calls": 846,
+              "coverage_ci": [
+                52.3641,
+                89.3617
+              ],
+              "interval_ci": [
+                47.7409,
+                136.8071
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 19.23,
+                "autocorr_lag1": 0.8298,
+                "integrated_autocorr_time": 7.331
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 92.78,
+                  "interval_score_pct": 30.5472,
+                  "pinball_pct": 2.1027,
+                  "width_pct": 28.4858,
+                  "mae_pct": 6.5065,
+                  "rmse_pct": 7.9688,
+                  "hit_rate_pct": 55,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 59.38,
+                  "interval_score_pct": 69.7013,
+                  "pinball_pct": 4.7428,
+                  "width_pct": 36.1686,
+                  "mae_pct": 14.5163,
+                  "rmse_pct": 17.5295,
+                  "hit_rate_pct": 82.03,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 72.7,
+                  "interval_score_pct": 134.2337,
+                  "pinball_pct": 8.3694,
+                  "width_pct": 48.9813,
+                  "mae_pct": 23.3699,
+                  "rmse_pct": 38.5481,
+                  "hit_rate_pct": 51.06,
+                  "directional_calls": 282
+                }
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 61.58,
+              "interval_score_pct": 88.4782,
+              "pinball_pct": 5.6603,
+              "width_pct": 32.9643,
+              "mae_pct": 16.2662,
+              "rmse_pct": 25.3001,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                42.5532,
+                81.2057
+              ],
+              "interval_ci": [
+                48.1156,
+                148.4854
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 17.47,
+                "autocorr_lag1": 0.8402,
+                "integrated_autocorr_time": 8.073
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 93.89,
+                  "interval_score_pct": 31.0901,
+                  "pinball_pct": 2.1098,
+                  "width_pct": 29.4699,
+                  "mae_pct": 6.4407,
+                  "rmse_pct": 7.7653,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 47.66,
+                  "interval_score_pct": 76.3947,
+                  "pinball_pct": 5.1552,
+                  "width_pct": 31.4583,
+                  "mae_pct": 15.6522,
+                  "rmse_pct": 18.539,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 59.93,
+                  "interval_score_pct": 141.5631,
+                  "pinball_pct": 8.6144,
+                  "width_pct": 37.2454,
+                  "mae_pct": 23.3737,
+                  "rmse_pct": 37.6003,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                }
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 76.83,
+              "interval_score_pct": 85.7742,
+              "pinball_pct": 5.3359,
+              "width_pct": 41.2155,
+              "mae_pct": 14.8606,
+              "rmse_pct": 25.7089,
+              "hit_rate_pct": 70.45,
+              "directional_calls": 846,
+              "coverage_ci": [
+                58.2742,
+                93.617
+              ],
+              "interval_ci": [
+                46.149,
+                151.4416
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 16.64,
+                "autocorr_lag1": 0.8428,
+                "integrated_autocorr_time": 8.475
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 93.89,
+                  "interval_score_pct": 30.5881,
+                  "pinball_pct": 2.1706,
+                  "width_pct": 28.7777,
+                  "mae_pct": 6.9058,
+                  "rmse_pct": 8.2981,
+                  "hit_rate_pct": 55.56,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 72.92,
+                  "interval_score_pct": 59.1728,
+                  "pinball_pct": 3.9431,
+                  "width_pct": 38.7212,
+                  "mae_pct": 11.8242,
+                  "rmse_pct": 14.6763,
+                  "hit_rate_pct": 90.36,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 71.28,
+                  "interval_score_pct": 157.2226,
+                  "pinball_pct": 9.2529,
+                  "width_pct": 52.5511,
+                  "mae_pct": 24.0729,
+                  "rmse_pct": 40.5658,
+                  "hit_rate_pct": 52.84,
+                  "directional_calls": 282
+                }
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.3619,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -5.5968,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.0195,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.0934,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.8599,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 2.8928,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20332473,
+          "elapsed_ms": 2442,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 65.48,
+              "interval_score_pct": 85.9467,
+              "pinball_pct": 5.9704,
+              "width_pct": 41.9102,
+              "mae_pct": 18.6331,
+              "rmse_pct": 24.2286,
+              "hit_rate_pct": 43.5,
+              "directional_calls": 846,
+              "coverage_ci": [
+                45.6265,
+                82.3877
+              ],
+              "interval_ci": [
+                57.0267,
+                123.0086
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 15.92,
+                "autocorr_lag1": 0.8416,
+                "integrated_autocorr_time": 8.856
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 90,
+                  "interval_score_pct": 32.706,
+                  "pinball_pct": 2.2225,
+                  "width_pct": 28.1071,
+                  "mae_pct": 6.7941,
+                  "rmse_pct": 9.1448,
+                  "hit_rate_pct": 43.33,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 39.58,
+                  "interval_score_pct": 124.7029,
+                  "pinball_pct": 8.6014,
+                  "width_pct": 38.8395,
+                  "mae_pct": 26.6678,
+                  "rmse_pct": 31.3728,
+                  "hit_rate_pct": 52.34,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 85.11,
+                  "interval_score_pct": 67.1557,
+                  "pinball_pct": 4.78,
+                  "width_pct": 54.9021,
+                  "mae_pct": 15.249,
+                  "rmse_pct": 19.1686,
+                  "hit_rate_pct": 31.56,
+                  "directional_calls": 282
+                }
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 53.9,
+              "interval_score_pct": 93.5711,
+              "pinball_pct": 6.1641,
+              "width_pct": 32.8323,
+              "mae_pct": 18.2701,
+              "rmse_pct": 23.7314,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                32.6241,
+                73.5225
+              ],
+              "interval_ci": [
+                56.9542,
+                139.2525
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 13.59,
+                "autocorr_lag1": 0.8491,
+                "integrated_autocorr_time": 10.373
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 88.89,
+                  "interval_score_pct": 31.5389,
+                  "pinball_pct": 2.1512,
+                  "width_pct": 26.8647,
+                  "mae_pct": 6.5997,
+                  "rmse_pct": 8.9267,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 24.22,
+                  "interval_score_pct": 146.1117,
+                  "pinball_pct": 9.3405,
+                  "width_pct": 31.2294,
+                  "mae_pct": 26.8207,
+                  "rmse_pct": 31.2397,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 71.99,
+                  "interval_score_pct": 61.6216,
+                  "pinball_pct": 4.4001,
+                  "width_pct": 38.8239,
+                  "mae_pct": 14.0761,
+                  "rmse_pct": 17.6002,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                }
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 78.25,
+              "interval_score_pct": 88.1088,
+              "pinball_pct": 5.8306,
+              "width_pct": 65.6284,
+              "mae_pct": 17.3621,
+              "rmse_pct": 22.7048,
+              "hit_rate_pct": 67.14,
+              "directional_calls": 846,
+              "coverage_ci": [
+                58.8652,
+                92.3168
+              ],
+              "interval_ci": [
+                67.2934,
+                109.2812
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 13.69,
+                "autocorr_lag1": 0.8152,
+                "integrated_autocorr_time": 10.302
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 90,
+                  "interval_score_pct": 31.7444,
+                  "pinball_pct": 2.1901,
+                  "width_pct": 28.4974,
+                  "mae_pct": 6.7917,
+                  "rmse_pct": 8.8826,
+                  "hit_rate_pct": 51.67,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 59.9,
+                  "interval_score_pct": 101.3244,
+                  "pinball_pct": 7.4431,
+                  "width_pct": 54.6814,
+                  "mae_pct": 24.3936,
+                  "rmse_pct": 29.2592,
+                  "hit_rate_pct": 78.91,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 95.74,
+                  "interval_score_pct": 106.0903,
+                  "pinball_pct": 5.9587,
+                  "width_pct": 104.2358,
+                  "mae_pct": 14.5342,
+                  "rmse_pct": 18.1773,
+                  "hit_rate_pct": 60.99,
+                  "directional_calls": 282
+                }
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.2296,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -7.6245,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.0039,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.1158,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.9377,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 2.1621,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20340392,
+          "elapsed_ms": 2573,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 67.49,
+              "interval_score_pct": 59.2791,
+              "pinball_pct": 4.202,
+              "width_pct": 38.3253,
+              "mae_pct": 13.3563,
+              "rmse_pct": 16.7321,
+              "hit_rate_pct": 62.65,
+              "directional_calls": 846,
+              "coverage_ci": [
+                50.1182,
+                83.2151
+              ],
+              "interval_ci": [
+                45.4262,
+                75.4462
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 17.62,
+                "autocorr_lag1": 0.8391,
+                "integrated_autocorr_time": 8.004
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 62.78,
+                  "interval_score_pct": 48.8424,
+                  "pinball_pct": 3.5952,
+                  "width_pct": 26.9502,
+                  "mae_pct": 11.8025,
+                  "rmse_pct": 14.1582,
+                  "hit_rate_pct": 26.11,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 79.17,
+                  "interval_score_pct": 54.8992,
+                  "pinball_pct": 3.5659,
+                  "width_pct": 36.7066,
+                  "mae_pct": 10.4156,
+                  "rmse_pct": 14.1891,
+                  "hit_rate_pct": 57.03,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 54.61,
+                  "interval_score_pct": 71.905,
+                  "pinball_pct": 5.4556,
+                  "width_pct": 47.7903,
+                  "mae_pct": 18.3525,
+                  "rmse_pct": 20.9233,
+                  "hit_rate_pct": 93.62,
+                  "directional_calls": 282
+                }
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 58.75,
+              "interval_score_pct": 66.9543,
+              "pinball_pct": 4.5653,
+              "width_pct": 32.7867,
+              "mae_pct": 14.0008,
+              "rmse_pct": 17.4911,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                37.3522,
+                77.5414
+              ],
+              "interval_ci": [
+                46.6327,
+                90.1584
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 11.49,
+                "autocorr_lag1": 0.8335,
+                "integrated_autocorr_time": 12.273
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 66.67,
+                  "interval_score_pct": 45.116,
+                  "pinball_pct": 3.3542,
+                  "width_pct": 28.37,
+                  "mae_pct": 11.1018,
+                  "rmse_pct": 13.2832,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 74.22,
+                  "interval_score_pct": 55.4739,
+                  "pinball_pct": 3.6338,
+                  "width_pct": 31.848,
+                  "mae_pct": 10.7079,
+                  "rmse_pct": 14.2972,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 32.62,
+                  "interval_score_pct": 96.5265,
+                  "pinball_pct": 6.6067,
+                  "width_pct": 36.8841,
+                  "mae_pct": 20.3351,
+                  "rmse_pct": 22.9533,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                }
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 73.64,
+              "interval_score_pct": 61.1692,
+              "pinball_pct": 4.2128,
+              "width_pct": 42.6823,
+              "mae_pct": 13.0428,
+              "rmse_pct": 16.1991,
+              "hit_rate_pct": 61.47,
+              "directional_calls": 846,
+              "coverage_ci": [
+                56.6194,
+                89.0071
+              ],
+              "interval_ci": [
+                49.4103,
+                77.6092
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 19.11,
+                "autocorr_lag1": 0.8668,
+                "integrated_autocorr_time": 7.378
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 65.56,
+                  "interval_score_pct": 44.7178,
+                  "pinball_pct": 3.36,
+                  "width_pct": 26.4494,
+                  "mae_pct": 11.2167,
+                  "rmse_pct": 13.3321,
+                  "hit_rate_pct": 42.22,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 81.77,
+                  "interval_score_pct": 67.6164,
+                  "pinball_pct": 4.2305,
+                  "width_pct": 47.6503,
+                  "mae_pct": 11.8597,
+                  "rmse_pct": 15.7165,
+                  "hit_rate_pct": 45.05,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 67.73,
+                  "interval_score_pct": 62.891,
+                  "pinball_pct": 4.7329,
+                  "width_pct": 46.2788,
+                  "mae_pct": 15.8193,
+                  "rmse_pct": 18.3693,
+                  "hit_rate_pct": 96.1,
+                  "directional_calls": 282
+                }
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.4708,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -7.6751,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.1206,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.0875,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.6265,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 1.8901,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20348311,
+          "elapsed_ms": 2550,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 84.4,
+              "interval_score_pct": 51.5405,
+              "pinball_pct": 3.621,
+              "width_pct": 42.0698,
+              "mae_pct": 11.4177,
+              "rmse_pct": 15.3522,
+              "hit_rate_pct": 45.98,
+              "directional_calls": 846,
+              "coverage_ci": [
+                76.0047,
+                92.0804
+              ],
+              "interval_ci": [
+                41.2559,
+                62.1355
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 11.26,
+                "autocorr_lag1": 0.7878,
+                "integrated_autocorr_time": 12.526
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 67.78,
+                  "interval_score_pct": 48.6485,
+                  "pinball_pct": 3.4059,
+                  "width_pct": 27.6257,
+                  "mae_pct": 10.706,
+                  "rmse_pct": 13.7938,
+                  "hit_rate_pct": 36.11,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 94.27,
+                  "interval_score_pct": 40.6577,
+                  "pinball_pct": 2.5764,
+                  "width_pct": 38.6171,
+                  "mae_pct": 7.3268,
+                  "rmse_pct": 9.0793,
+                  "hit_rate_pct": 56.77,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 81.56,
+                  "interval_score_pct": 68.2055,
+                  "pinball_pct": 5.1806,
+                  "width_pct": 55.991,
+                  "mae_pct": 17.4427,
+                  "rmse_pct": 21.7571,
+                  "hit_rate_pct": 37.59,
+                  "directional_calls": 282
+                }
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 76.71,
+              "interval_score_pct": 50.0479,
+              "pinball_pct": 3.5223,
+              "width_pct": 33.5547,
+              "mae_pct": 11.1245,
+              "rmse_pct": 14.8826,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                67.3759,
+                86.052
+              ],
+              "interval_ci": [
+                37.9502,
+                63.9122
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 22.84,
+                "autocorr_lag1": 0.7637,
+                "integrated_autocorr_time": 6.175
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 68.89,
+                  "interval_score_pct": 46.0643,
+                  "pinball_pct": 3.2192,
+                  "width_pct": 27.3675,
+                  "mae_pct": 10.1021,
+                  "rmse_pct": 13.1244,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 88.02,
+                  "interval_score_pct": 35.553,
+                  "pinball_pct": 2.4269,
+                  "width_pct": 31.8236,
+                  "mae_pct": 7.4508,
+                  "rmse_pct": 9.1399,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 66.31,
+                  "interval_score_pct": 72.3285,
+                  "pinball_pct": 5.2075,
+                  "width_pct": 39.8612,
+                  "mae_pct": 16.7794,
+                  "rmse_pct": 20.9946,
+                  "hit_rate_pct": null,
+                  "directional_calls": 0
+                }
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 81.68,
+              "interval_score_pct": 55.9631,
+              "pinball_pct": 3.9438,
+              "width_pct": 43.6532,
+              "mae_pct": 12.4701,
+              "rmse_pct": 16.2513,
+              "hit_rate_pct": 38.77,
+              "directional_calls": 846,
+              "coverage_ci": [
+                71.8676,
+                90.7801
+              ],
+              "interval_ci": [
+                46.9647,
+                65.3839
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 24.53,
+                "autocorr_lag1": 0.7283,
+                "integrated_autocorr_time": 5.749
+              },
+              "by_regime": {
+                "calme": {
+                  "n": 180,
+                  "dates": 30,
+                  "coverage_pct": 65,
+                  "interval_score_pct": 53.2116,
+                  "pinball_pct": 3.8275,
+                  "width_pct": 30.6114,
+                  "mae_pct": 12.3225,
+                  "rmse_pct": 14.8131,
+                  "hit_rate_pct": 26.11,
+                  "directional_calls": 180
+                },
+                "modere": {
+                  "n": 384,
+                  "dates": 64,
+                  "coverage_pct": 95.05,
+                  "interval_score_pct": 47.524,
+                  "pinball_pct": 2.97,
+                  "width_pct": 45.3072,
+                  "mae_pct": 8.3154,
+                  "rmse_pct": 10.2535,
+                  "hit_rate_pct": 41.41,
+                  "directional_calls": 384
+                },
+                "stress": {
+                  "n": 282,
+                  "dates": 47,
+                  "coverage_pct": 74.11,
+                  "interval_score_pct": 69.2109,
+                  "pinball_pct": 5.344,
+                  "width_pct": 49.7256,
+                  "mae_pct": 18.2217,
+                  "rmse_pct": 22.563,
+                  "hit_rate_pct": 43.26,
+                  "directional_calls": 282
+                }
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.5409,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 1.4925,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.0195,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.0768,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.1907,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 4.4226,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        }
+      ],
+      "aggregate": {
+        "v2": {
+          "coverage_pct": {
+            "n": 12,
+            "mean": 72.0742,
+            "std": 11.2508,
+            "min": 52.6,
+            "median": 73.05,
+            "max": 87.71
+          },
+          "interval_score_pct": {
+            "n": 12,
+            "mean": 74.3953,
+            "std": 29.8687,
+            "min": 45.2497,
+            "median": 65.7875,
+            "max": 150.3311
+          },
+          "width_pct": {
+            "n": 12,
+            "mean": 40.0875,
+            "std": 1.3116,
+            "min": 38.3253,
+            "median": 39.7718,
+            "max": 42.1948
+          },
+          "mae_pct": {
+            "n": 12,
+            "mean": 15.8118,
+            "std": 4.7508,
+            "min": 9.7773,
+            "median": 15.7633,
+            "max": 26.7493
+          },
+          "hit_rate_pct": {
+            "n": 12,
+            "mean": 47.2225,
+            "std": 10.9114,
+            "min": 31.8,
+            "median": 47.16,
+            "max": 65.96
+          },
+          "coverage_by_regime": {
+            "calme": {
+              "n": 12,
+              "mean": 77.4533,
+              "std": 16.9316,
+              "min": 47.22,
+              "median": 87.78,
+              "max": 98.33
+            },
+            "modere": {
+              "n": 12,
+              "mean": 71.8325,
+              "std": 18.5776,
+              "min": 39.58,
+              "median": 79.17,
+              "max": 94.27
+            },
+            "stress": {
+              "n": 12,
+              "mean": 68.9725,
+              "std": 15.8396,
+              "min": 42.2,
+              "median": 72.7,
+              "max": 93.97
+            }
+          }
+        },
+        "ancien": {
+          "coverage_pct": {
+            "n": 12,
+            "mean": 63.6417,
+            "std": 11.627,
+            "min": 46.1,
+            "median": 65.6,
+            "max": 81.09
+          },
+          "interval_score_pct": {
+            "n": 12,
+            "mean": 79.5454,
+            "std": 33.0604,
+            "min": 43.29,
+            "median": 74.4695,
+            "max": 161.76
+          },
+          "width_pct": {
+            "n": 12,
+            "mean": 33.1463,
+            "std": 1.2152,
+            "min": 31.2946,
+            "median": 32.9643,
+            "max": 36.1555
+          },
+          "mae_pct": {
+            "n": 12,
+            "mean": 15.6534,
+            "std": 4.797,
+            "min": 9.5646,
+            "median": 15.7871,
+            "max": 26.7433
+          },
+          "hit_rate_pct": {
+            "n": 0,
+            "mean": null,
+            "std": null,
+            "min": null,
+            "max": null,
+            "median": null
+          },
+          "coverage_by_regime": {
+            "calme": {
+              "n": 12,
+              "mean": 77.3617,
+              "std": 17.2228,
+              "min": 44.44,
+              "median": 87.78,
+              "max": 96.11
+            },
+            "modere": {
+              "n": 12,
+              "mean": 63.6942,
+              "std": 20.7917,
+              "min": 24.22,
+              "median": 68.49,
+              "max": 90.1
+            },
+            "stress": {
+              "n": 12,
+              "mean": 54.8175,
+              "std": 17.5747,
+              "min": 32.27,
+              "median": 58.16,
+              "max": 81.21
+            }
+          }
+        },
+        "v2_calibre": {
+          "coverage_pct": {
+            "n": 12,
+            "mean": 78.7042,
+            "std": 5.1378,
+            "min": 70.21,
+            "median": 79.55,
+            "max": 85.82
+          },
+          "interval_score_pct": {
+            "n": 12,
+            "mean": 73.7186,
+            "std": 26.3664,
+            "min": 45.5897,
+            "median": 61.1692,
+            "max": 135.505
+          },
+          "width_pct": {
+            "n": 12,
+            "mean": 49.9123,
+            "std": 14.1102,
+            "min": 36.337,
+            "median": 43.6532,
+            "max": 84.9833
+          },
+          "mae_pct": {
+            "n": 12,
+            "mean": 15.513,
+            "std": 4.5613,
+            "min": 10.1969,
+            "median": 14.8606,
+            "max": 26.3522
+          },
+          "hit_rate_pct": {
+            "n": 12,
+            "mean": 56.6792,
+            "std": 11.5165,
+            "min": 38.53,
+            "median": 61.47,
+            "max": 72.58
+          },
+          "coverage_by_regime": {
+            "calme": {
+              "n": 12,
+              "mean": 78.4725,
+              "std": 17.2446,
+              "min": 45,
+              "median": 90,
+              "max": 97.78
+            },
+            "modere": {
+              "n": 12,
+              "mean": 77.4308,
+              "std": 12.7412,
+              "min": 59.64,
+              "median": 79.69,
+              "max": 96.35
+            },
+            "stress": {
+              "n": 12,
+              "mean": 80.585,
+              "std": 9.9433,
+              "min": 67.73,
+              "median": 79.79,
+              "max": 97.16
+            }
+          }
+        }
+      },
+      "v2_beats_ancien_runs": 10,
+      "v2_beats_ancien_pct": 83.3,
+      "significant_runs_p_lt_0_05": 1,
+      "calibrated_beats_v2_runs": 4,
+      "calibrated_beats_v2_pct": 33.3
+    },
+    "garch": {
+      "runs": [
+        {
+          "seed": 20261202,
+          "elapsed_ms": 1641,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 82.62,
+              "interval_score_pct": 34.9644,
+              "pinball_pct": 2.5445,
+              "width_pct": 27.9956,
+              "mae_pct": 8.274,
+              "rmse_pct": 10.509,
+              "hit_rate_pct": 44.09,
+              "directional_calls": 846,
+              "coverage_ci": [
+                69.5035,
+                91.7258
+              ],
+              "interval_ci": [
+                30.6218,
+                41.547
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 25.55,
+                "autocorr_lag1": 0.5239,
+                "integrated_autocorr_time": 5.518
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 85.7,
+              "interval_score_pct": 34.4123,
+              "pinball_pct": 2.5263,
+              "width_pct": 29.103,
+              "mae_pct": 8.2755,
+              "rmse_pct": 10.479,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                74.5863,
+                93.7352
+              ],
+              "interval_ci": [
+                30.6911,
+                39.7176
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 28.07,
+                "autocorr_lag1": 0.4456,
+                "integrated_autocorr_time": 5.023
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 77.9,
+              "interval_score_pct": 39.3209,
+              "pinball_pct": 2.6922,
+              "width_pct": 29.8851,
+              "mae_pct": 8.2889,
+              "rmse_pct": 10.456,
+              "hit_rate_pct": 56.38,
+              "directional_calls": 846,
+              "coverage_ci": [
+                59.9291,
+                93.1442
+              ],
+              "interval_ci": [
+                33.0562,
+                46.8591
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 21.11,
+                "autocorr_lag1": 0.6407,
+                "integrated_autocorr_time": 6.68
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.3385,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.5521,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.2218,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.0307,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.1284,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 4.3565,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20269121,
+          "elapsed_ms": 1732,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 84.04,
+              "interval_score_pct": 44.4274,
+              "pinball_pct": 3.0456,
+              "width_pct": 31.622,
+              "mae_pct": 9.3881,
+              "rmse_pct": 12.7783,
+              "hit_rate_pct": 45.63,
+              "directional_calls": 846,
+              "coverage_ci": [
+                74.3499,
+                92.5532
+              ],
+              "interval_ci": [
+                35.6835,
+                57.3344
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 17.02,
+                "autocorr_lag1": 0.8541,
+                "integrated_autocorr_time": 8.286
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 80.61,
+              "interval_score_pct": 43.6669,
+              "pinball_pct": 3.0009,
+              "width_pct": 28.6365,
+              "mae_pct": 9.2718,
+              "rmse_pct": 12.5042,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                69.6217,
+                89.5981
+              ],
+              "interval_ci": [
+                34.5592,
+                57.6005
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 16.75,
+                "autocorr_lag1": 0.829,
+                "integrated_autocorr_time": 8.42
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 83.69,
+              "interval_score_pct": 50.3096,
+              "pinball_pct": 3.2752,
+              "width_pct": 36.7088,
+              "mae_pct": 9.5893,
+              "rmse_pct": 12.9193,
+              "hit_rate_pct": 52.72,
+              "directional_calls": 846,
+              "coverage_ci": [
+                70.0946,
+                95.6265
+              ],
+              "interval_ci": [
+                40.5983,
+                62.3491
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 18.89,
+                "autocorr_lag1": 0.8368,
+                "integrated_autocorr_time": 7.463
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.4008,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.7605,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.0584,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.0343,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.0817,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 5.8822,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20277040,
+          "elapsed_ms": 1741,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 77.07,
+              "interval_score_pct": 54.3337,
+              "pinball_pct": 3.6637,
+              "width_pct": 34.9751,
+              "mae_pct": 11.1153,
+              "rmse_pct": 15.4616,
+              "hit_rate_pct": 43.62,
+              "directional_calls": 846,
+              "coverage_ci": [
+                56.6194,
+                94.4444
+              ],
+              "interval_ci": [
+                35.2937,
+                79.3801
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 7.29,
+                "autocorr_lag1": 0.9253,
+                "integrated_autocorr_time": 19.343
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 77.54,
+              "interval_score_pct": 56.0086,
+              "pinball_pct": 3.6392,
+              "width_pct": 33.6183,
+              "mae_pct": 10.6332,
+              "rmse_pct": 14.8235,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                55.2009,
+                96.0993
+              ],
+              "interval_ci": [
+                34.9769,
+                84.2573
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 7.8,
+                "autocorr_lag1": 0.9374,
+                "integrated_autocorr_time": 18.07
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 80.5,
+              "interval_score_pct": 61.1603,
+              "pinball_pct": 4.0334,
+              "width_pct": 44.4308,
+              "mae_pct": 11.9682,
+              "rmse_pct": 16.6279,
+              "hit_rate_pct": 43.03,
+              "directional_calls": 846,
+              "coverage_ci": [
+                59.8109,
+                97.3995
+              ],
+              "interval_ci": [
+                43.6136,
+                84.646
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 6.63,
+                "autocorr_lag1": 0.9152,
+                "integrated_autocorr_time": 21.262
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.5564,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -1.675,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.7198,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.0047,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.1284,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 6.8266,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20284959,
+          "elapsed_ms": 1811,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 73.05,
+              "interval_score_pct": 94.3796,
+              "pinball_pct": 5.593,
+              "width_pct": 36.9576,
+              "mae_pct": 14.682,
+              "rmse_pct": 23.9327,
+              "hit_rate_pct": 56.38,
+              "directional_calls": 846,
+              "coverage_ci": [
+                46.9267,
+                96.3357
+              ],
+              "interval_ci": [
+                38.93,
+                162.8159
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 6.15,
+                "autocorr_lag1": 0.9417,
+                "integrated_autocorr_time": 22.943
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 74.11,
+              "interval_score_pct": 97.7744,
+              "pinball_pct": 5.7378,
+              "width_pct": 33.7464,
+              "mae_pct": 14.8722,
+              "rmse_pct": 24.1274,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                47.0449,
+                98.9362
+              ],
+              "interval_ci": [
+                35.5059,
+                177.5474
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 6.01,
+                "autocorr_lag1": 0.955,
+                "integrated_autocorr_time": 23.447
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 74.59,
+              "interval_score_pct": 122.1792,
+              "pinball_pct": 6.6554,
+              "width_pct": 70.9208,
+              "mae_pct": 15.4963,
+              "rmse_pct": 23.6373,
+              "hit_rate_pct": 44.8,
+              "directional_calls": 846,
+              "coverage_ci": [
+                48.227,
+                96.4539
+              ],
+              "interval_ci": [
+                68.2983,
+                182.0106
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 7.36,
+                "autocorr_lag1": 0.9215,
+                "integrated_autocorr_time": 19.156
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.7354,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -3.3948,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.6265,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.0106,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.0817,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 27.7996,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20292878,
+          "elapsed_ms": 1934,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 85.46,
+              "interval_score_pct": 35.0147,
+              "pinball_pct": 2.4738,
+              "width_pct": 29.7186,
+              "mae_pct": 7.84,
+              "rmse_pct": 9.7864,
+              "hit_rate_pct": 41.61,
+              "directional_calls": 846,
+              "coverage_ci": [
+                77.5414,
+                92.7896
+              ],
+              "interval_ci": [
+                31.8234,
+                38.8303
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 20.19,
+                "autocorr_lag1": 0.67,
+                "integrated_autocorr_time": 6.985
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 87.83,
+              "interval_score_pct": 33.7175,
+              "pinball_pct": 2.3843,
+              "width_pct": 29.1947,
+              "mae_pct": 7.5625,
+              "rmse_pct": 9.4793,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                79.5508,
+                94.3262
+              ],
+              "interval_ci": [
+                30.8402,
+                37.3592
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 18.52,
+                "autocorr_lag1": 0.7341,
+                "integrated_autocorr_time": 7.613
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 79.67,
+              "interval_score_pct": 37.1894,
+              "pinball_pct": 2.7178,
+              "width_pct": 29.2678,
+              "mae_pct": 8.869,
+              "rmse_pct": 10.898,
+              "hit_rate_pct": 37.59,
+              "directional_calls": 846,
+              "coverage_ci": [
+                68.6761,
+                89.0071
+              ],
+              "interval_ci": [
+                32.0456,
+                42.6714
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 17.79,
+                "autocorr_lag1": 0.7922,
+                "integrated_autocorr_time": 7.927
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.0428,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 1.2972,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.2996,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.0236,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.1907,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 2.1747,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20300797,
+          "elapsed_ms": 1656,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 79.31,
+              "interval_score_pct": 40.6097,
+              "pinball_pct": 2.9247,
+              "width_pct": 30.0825,
+              "mae_pct": 9.4264,
+              "rmse_pct": 12.1847,
+              "hit_rate_pct": 53.19,
+              "directional_calls": 846,
+              "coverage_ci": [
+                67.4941,
+                90.0709
+              ],
+              "interval_ci": [
+                32.7707,
+                50.4216
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 19.35,
+                "autocorr_lag1": 0.8831,
+                "integrated_autocorr_time": 7.289
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 80.73,
+              "interval_score_pct": 40.208,
+              "pinball_pct": 2.918,
+              "width_pct": 29.9994,
+              "mae_pct": 9.4665,
+              "rmse_pct": 12.0832,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                68.3215,
+                92.1986
+              ],
+              "interval_ci": [
+                32.0275,
+                51.057
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 17.79,
+                "autocorr_lag1": 0.9067,
+                "integrated_autocorr_time": 7.925
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 75.06,
+              "interval_score_pct": 42.1641,
+              "pinball_pct": 3.073,
+              "width_pct": 29.8304,
+              "mae_pct": 10.0052,
+              "rmse_pct": 12.5385,
+              "hit_rate_pct": 47.28,
+              "directional_calls": 846,
+              "coverage_ci": [
+                63.357,
+                86.052
+              ],
+              "interval_ci": [
+                34.7558,
+                49.7401
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 22.48,
+                "autocorr_lag1": 0.8407,
+                "integrated_autocorr_time": 6.271
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.6109,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.4017,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.4864,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.0142,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.5953,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 1.5544,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20308716,
+          "elapsed_ms": 1738,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 73.4,
+              "interval_score_pct": 36.7533,
+              "pinball_pct": 2.6596,
+              "width_pct": 24.6295,
+              "mae_pct": 8.607,
+              "rmse_pct": 10.4919,
+              "hit_rate_pct": 52.01,
+              "directional_calls": 846,
+              "coverage_ci": [
+                58.156,
+                84.9882
+              ],
+              "interval_ci": [
+                29.9,
+                46.751
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 15.43,
+                "autocorr_lag1": 0.8337,
+                "integrated_autocorr_time": 9.139
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 71.99,
+              "interval_score_pct": 36.0066,
+              "pinball_pct": 2.6082,
+              "width_pct": 23.0622,
+              "mae_pct": 8.4479,
+              "rmse_pct": 10.3563,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                55.6738,
+                84.87
+              ],
+              "interval_ci": [
+                28.0084,
+                47.5308
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 13.47,
+                "autocorr_lag1": 0.8491,
+                "integrated_autocorr_time": 10.465
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 78.96,
+              "interval_score_pct": 39.87,
+              "pinball_pct": 2.8587,
+              "width_pct": 29.4366,
+              "mae_pct": 9.1779,
+              "rmse_pct": 11.2236,
+              "hit_rate_pct": 57.57,
+              "directional_calls": 846,
+              "coverage_ci": [
+                62.8842,
+                91.253
+              ],
+              "interval_ci": [
+                33.0395,
+                48.8709
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 16.23,
+                "autocorr_lag1": 0.8349,
+                "integrated_autocorr_time": 8.688
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.5253,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.7466,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.3774,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.0142,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.1284,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 3.1167,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20316635,
+          "elapsed_ms": 1779,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 83.57,
+              "interval_score_pct": 41.2204,
+              "pinball_pct": 2.8995,
+              "width_pct": 29.4319,
+              "mae_pct": 9.1531,
+              "rmse_pct": 12.9175,
+              "hit_rate_pct": 39.95,
+              "directional_calls": 846,
+              "coverage_ci": [
+                71.7494,
+                91.844
+              ],
+              "interval_ci": [
+                29.6799,
+                55.5491
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 11.93,
+                "autocorr_lag1": 0.849,
+                "integrated_autocorr_time": 11.816
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 81.44,
+              "interval_score_pct": 42.5583,
+              "pinball_pct": 2.905,
+              "width_pct": 26.9537,
+              "mae_pct": 8.9184,
+              "rmse_pct": 12.6549,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                67.8487,
+                91.9622
+              ],
+              "interval_ci": [
+                29.052,
+                59.3186
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 13.96,
+                "autocorr_lag1": 0.8613,
+                "integrated_autocorr_time": 10.098
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 81.68,
+              "interval_score_pct": 39.8181,
+              "pinball_pct": 2.8638,
+              "width_pct": 27.4389,
+              "mae_pct": 9.2194,
+              "rmse_pct": 12.603,
+              "hit_rate_pct": 52.72,
+              "directional_calls": 846,
+              "coverage_ci": [
+                71.513,
+                88.6525
+              ],
+              "interval_ci": [
+                28.9824,
+                53.1095
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 8.7,
+                "autocorr_lag1": 0.8302,
+                "integrated_autocorr_time": 16.212
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.3774,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -1.3379,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.2996,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.0213,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.2062,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -1.4023,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20324554,
+          "elapsed_ms": 1696,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 77.42,
+              "interval_score_pct": 34.5484,
+              "pinball_pct": 2.4316,
+              "width_pct": 25.5324,
+              "mae_pct": 7.6801,
+              "rmse_pct": 9.5552,
+              "hit_rate_pct": 52.84,
+              "directional_calls": 846,
+              "coverage_ci": [
+                62.8842,
+                88.5343
+              ],
+              "interval_ci": [
+                29.4797,
+                40.8487
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 36.2,
+                "autocorr_lag1": 0.442,
+                "integrated_autocorr_time": 3.895
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 75.3,
+              "interval_score_pct": 33.6581,
+              "pinball_pct": 2.3807,
+              "width_pct": 23.1348,
+              "mae_pct": 7.5527,
+              "rmse_pct": 9.4579,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                60.4019,
+                86.4066
+              ],
+              "interval_ci": [
+                27.3471,
+                41.5791
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 26.77,
+                "autocorr_lag1": 0.4741,
+                "integrated_autocorr_time": 5.266
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 78.13,
+              "interval_score_pct": 36.706,
+              "pinball_pct": 2.4861,
+              "width_pct": 27.9458,
+              "mae_pct": 7.5751,
+              "rmse_pct": 9.672,
+              "hit_rate_pct": 63.36,
+              "directional_calls": 846,
+              "coverage_ci": [
+                63.1206,
+                89.8345
+              ],
+              "interval_ci": [
+                31.9861,
+                42.6326
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 51.8,
+                "autocorr_lag1": 0.3616,
+                "integrated_autocorr_time": 2.722
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.572,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.8903,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.1284,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.0213,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.2218,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 2.1576,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20332473,
+          "elapsed_ms": 1794,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 81.09,
+              "interval_score_pct": 31.6129,
+              "pinball_pct": 2.374,
+              "width_pct": 25.3931,
+              "mae_pct": 7.9212,
+              "rmse_pct": 9.8715,
+              "hit_rate_pct": 40.07,
+              "directional_calls": 846,
+              "coverage_ci": [
+                75.4137,
+                86.5248
+              ],
+              "interval_ci": [
+                28.2339,
+                35.1975
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 43.13,
+                "autocorr_lag1": 0.6223,
+                "integrated_autocorr_time": 3.269
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 80.73,
+              "interval_score_pct": 31.1659,
+              "pinball_pct": 2.3225,
+              "width_pct": 23.6925,
+              "mae_pct": 7.702,
+              "rmse_pct": 9.6662,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                72.695,
+                87.9433
+              ],
+              "interval_ci": [
+                27.1715,
+                35.6371
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 35.23,
+                "autocorr_lag1": 0.6797,
+                "integrated_autocorr_time": 4.002
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 82.39,
+              "interval_score_pct": 32.911,
+              "pinball_pct": 2.4288,
+              "width_pct": 26.436,
+              "mae_pct": 7.9909,
+              "rmse_pct": 9.7573,
+              "hit_rate_pct": 57.8,
+              "directional_calls": 846,
+              "coverage_ci": [
+                76.0047,
+                88.6525
+              ],
+              "interval_ci": [
+                29.798,
+                36.2404
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 33.13,
+                "autocorr_lag1": 0.6875,
+                "integrated_autocorr_time": 4.255
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.6342,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.4469,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.8599,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.0035,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.5642,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 1.2982,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20340392,
+          "elapsed_ms": 1621,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 89.24,
+              "interval_score_pct": 33.0234,
+              "pinball_pct": 2.3326,
+              "width_pct": 28.6034,
+              "mae_pct": 7.3912,
+              "rmse_pct": 9.3816,
+              "hit_rate_pct": 43.74,
+              "directional_calls": 846,
+              "coverage_ci": [
+                82.6241,
+                95.8629
+              ],
+              "interval_ci": [
+                29.1419,
+                36.8721
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 32.02,
+                "autocorr_lag1": 0.6471,
+                "integrated_autocorr_time": 4.403
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 92.67,
+              "interval_score_pct": 31.8487,
+              "pinball_pct": 2.2585,
+              "width_pct": 29.7945,
+              "mae_pct": 7.181,
+              "rmse_pct": 9.0334,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                87.9433,
+                96.5721
+              ],
+              "interval_ci": [
+                30.2121,
+                33.8893
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 36.06,
+                "autocorr_lag1": 0.5436,
+                "integrated_autocorr_time": 3.91
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 85.58,
+              "interval_score_pct": 32.8783,
+              "pinball_pct": 2.3527,
+              "width_pct": 26.8696,
+              "mae_pct": 7.5408,
+              "rmse_pct": 9.5529,
+              "hit_rate_pct": 47.4,
+              "directional_calls": 846,
+              "coverage_ci": [
+                77.0686,
+                93.617
+              ],
+              "interval_ci": [
+                28.4412,
+                38.1989
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 31.19,
+                "autocorr_lag1": 0.735,
+                "integrated_autocorr_time": 4.52
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.3152,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 1.1746,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.2218,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.0343,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.8755,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.1451,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20348311,
+          "elapsed_ms": 1641,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 83.33,
+              "interval_score_pct": 34.7232,
+              "pinball_pct": 2.5308,
+              "width_pct": 27.27,
+              "mae_pct": 8.2402,
+              "rmse_pct": 10.3301,
+              "hit_rate_pct": 37.71,
+              "directional_calls": 846,
+              "coverage_ci": [
+                73.1678,
+                91.844
+              ],
+              "interval_ci": [
+                30.211,
+                42.4065
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 22.06,
+                "autocorr_lag1": 0.7993,
+                "integrated_autocorr_time": 6.392
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 82.15,
+              "interval_score_pct": 33.0967,
+              "pinball_pct": 2.4442,
+              "width_pct": 24.9966,
+              "mae_pct": 8.0456,
+              "rmse_pct": 10.034,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                71.3948,
+                90.7801
+              ],
+              "interval_ci": [
+                27.8856,
+                41.7671
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 20.67,
+                "autocorr_lag1": 0.8135,
+                "integrated_autocorr_time": 6.82
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 88.65,
+              "interval_score_pct": 34.1037,
+              "pinball_pct": 2.2992,
+              "width_pct": 30.0302,
+              "mae_pct": 6.9745,
+              "rmse_pct": 8.8915,
+              "hit_rate_pct": 71.39,
+              "directional_calls": 846,
+              "coverage_ci": [
+                80.4965,
+                96.2175
+              ],
+              "interval_ci": [
+                31.1801,
+                36.9233
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 35.86,
+                "autocorr_lag1": 0.5249,
+                "integrated_autocorr_time": 3.931
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.0272,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 1.6265,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.3463,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.0118,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.8599,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.6196,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        }
+      ],
+      "aggregate": {
+        "v2": {
+          "coverage_pct": {
+            "n": 12,
+            "mean": 80.8,
+            "std": 4.8925,
+            "min": 73.05,
+            "median": 82.62,
+            "max": 89.24
+          },
+          "interval_score_pct": {
+            "n": 12,
+            "mean": 42.9676,
+            "std": 17.3617,
+            "min": 31.6129,
+            "median": 36.7533,
+            "max": 94.3796
+          },
+          "width_pct": {
+            "n": 12,
+            "mean": 29.351,
+            "std": 3.7488,
+            "min": 24.6295,
+            "median": 29.4319,
+            "max": 36.9576
+          },
+          "mae_pct": {
+            "n": 12,
+            "mean": 9.1432,
+            "std": 2.0219,
+            "min": 7.3912,
+            "median": 8.607,
+            "max": 14.682
+          },
+          "hit_rate_pct": {
+            "n": 12,
+            "mean": 45.9033,
+            "std": 6.1537,
+            "min": 37.71,
+            "median": 44.09,
+            "max": 56.38
+          }
+        },
+        "ancien": {
+          "coverage_pct": {
+            "n": 12,
+            "mean": 80.9,
+            "std": 5.8755,
+            "min": 71.99,
+            "median": 80.73,
+            "max": 92.67
+          },
+          "interval_score_pct": {
+            "n": 12,
+            "mean": 42.8435,
+            "std": 18.6746,
+            "min": 31.1659,
+            "median": 36.0066,
+            "max": 97.7744
+          },
+          "width_pct": {
+            "n": 12,
+            "mean": 27.9944,
+            "std": 3.7121,
+            "min": 23.0622,
+            "median": 29.103,
+            "max": 33.7464
+          },
+          "mae_pct": {
+            "n": 12,
+            "mean": 8.9941,
+            "std": 2.0964,
+            "min": 7.181,
+            "median": 8.4479,
+            "max": 14.8722
+          },
+          "hit_rate_pct": {
+            "n": 0,
+            "mean": null,
+            "std": null,
+            "min": null,
+            "max": null,
+            "median": null
+          }
+        },
+        "v2_calibre": {
+          "coverage_pct": {
+            "n": 12,
+            "mean": 80.5667,
+            "std": 4.1261,
+            "min": 74.59,
+            "median": 80.5,
+            "max": 88.65
+          },
+          "interval_score_pct": {
+            "n": 12,
+            "mean": 47.3842,
+            "std": 24.8867,
+            "min": 32.8783,
+            "median": 39.8181,
+            "max": 122.1792
+          },
+          "width_pct": {
+            "n": 12,
+            "mean": 34.1001,
+            "std": 12.6499,
+            "min": 26.436,
+            "median": 29.8304,
+            "max": 70.9208
+          },
+          "mae_pct": {
+            "n": 12,
+            "mean": 9.3913,
+            "std": 2.3436,
+            "min": 6.9745,
+            "median": 9.1779,
+            "max": 15.4963
+          },
+          "hit_rate_pct": {
+            "n": 12,
+            "mean": 52.67,
+            "std": 9.3804,
+            "min": 37.59,
+            "median": 52.72,
+            "max": 71.39
+          }
+        }
+      },
+      "v2_beats_ancien_runs": 3,
+      "v2_beats_ancien_pct": 25,
+      "significant_runs_p_lt_0_05": 2,
+      "calibrated_beats_v2_runs": 3,
+      "calibrated_beats_v2_pct": 25
+    },
+    "jump_diffusion": {
+      "runs": [
+        {
+          "seed": 20261202,
+          "elapsed_ms": 1575,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 72.34,
+              "interval_score_pct": 66.6005,
+              "pinball_pct": 4.6642,
+              "width_pct": 38.9442,
+              "mae_pct": 14.6649,
+              "rmse_pct": 19.155,
+              "hit_rate_pct": 60.05,
+              "directional_calls": 846,
+              "coverage_ci": [
+                55.3191,
+                85.9338
+              ],
+              "interval_ci": [
+                45.3149,
+                101.9522
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 11.55,
+                "autocorr_lag1": 0.9336,
+                "integrated_autocorr_time": 12.203
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 71.28,
+              "interval_score_pct": 65.3356,
+              "pinball_pct": 4.6641,
+              "width_pct": 38.9339,
+              "mae_pct": 14.9177,
+              "rmse_pct": 19.3443,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                54.8463,
+                85.1064
+              ],
+              "interval_ci": [
+                45.5091,
+                97.6853
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 11.48,
+                "autocorr_lag1": 0.9185,
+                "integrated_autocorr_time": 12.283
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 70.92,
+              "interval_score_pct": 76.6097,
+              "pinball_pct": 5.1272,
+              "width_pct": 40.4316,
+              "mae_pct": 15.4413,
+              "rmse_pct": 20.454,
+              "hit_rate_pct": 49.53,
+              "directional_calls": 846,
+              "coverage_ci": [
+                50.4728,
+                88.1797
+              ],
+              "interval_ci": [
+                47.3996,
+                123.4365
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 9.94,
+                "autocorr_lag1": 0.9491,
+                "integrated_autocorr_time": 14.19
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.4397,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 1.2649,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.6654,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.0106,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.1751,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 10.0092,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20269121,
+          "elapsed_ms": 1615,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 83.81,
+              "interval_score_pct": 52.3614,
+              "pinball_pct": 3.5036,
+              "width_pct": 41.8632,
+              "mae_pct": 10.5495,
+              "rmse_pct": 13.4777,
+              "hit_rate_pct": 67.38,
+              "directional_calls": 846,
+              "coverage_ci": [
+                68.7943,
+                94.4444
+              ],
+              "interval_ci": [
+                41.927,
+                66.6106
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 10.97,
+                "autocorr_lag1": 0.8469,
+                "integrated_autocorr_time": 12.857
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 84.99,
+              "interval_score_pct": 54.9635,
+              "pinball_pct": 3.6639,
+              "width_pct": 45.6113,
+              "mae_pct": 10.9909,
+              "rmse_pct": 13.9472,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                69.74,
+                95.8629
+              ],
+              "interval_ci": [
+                46.6585,
+                67.7978
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 11.45,
+                "autocorr_lag1": 0.8309,
+                "integrated_autocorr_time": 12.312
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 82.62,
+              "interval_score_pct": 51.8396,
+              "pinball_pct": 3.4791,
+              "width_pct": 39.5928,
+              "mae_pct": 10.5067,
+              "rmse_pct": 13.5447,
+              "hit_rate_pct": 68.91,
+              "directional_calls": 846,
+              "coverage_ci": [
+                67.4941,
+                94.208
+              ],
+              "interval_ci": [
+                41.615,
+                65.9768
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 12.52,
+                "autocorr_lag1": 0.8419,
+                "integrated_autocorr_time": 11.26
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.1751,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -2.6021,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.0039,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.0118,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.5486,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.5218,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20277040,
+          "elapsed_ms": 1610,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 70.33,
+              "interval_score_pct": 67.9868,
+              "pinball_pct": 4.6107,
+              "width_pct": 39.4289,
+              "mae_pct": 14.0666,
+              "rmse_pct": 17.8724,
+              "hit_rate_pct": 58.04,
+              "directional_calls": 846,
+              "coverage_ci": [
+                49.0544,
+                87.9433
+              ],
+              "interval_ci": [
+                46.0974,
+                95.6444
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 12.81,
+                "autocorr_lag1": 0.9103,
+                "integrated_autocorr_time": 11.003
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 70.33,
+              "interval_score_pct": 66.9365,
+              "pinball_pct": 4.6265,
+              "width_pct": 40.2066,
+              "mae_pct": 14.3717,
+              "rmse_pct": 18.1238,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                49.1726,
+                87.8251
+              ],
+              "interval_ci": [
+                46.3177,
+                93.4026
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 12.2,
+                "autocorr_lag1": 0.9004,
+                "integrated_autocorr_time": 11.553
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 78.37,
+              "interval_score_pct": 72.665,
+              "pinball_pct": 4.89,
+              "width_pct": 53.5764,
+              "mae_pct": 14.8072,
+              "rmse_pct": 19.2527,
+              "hit_rate_pct": 45.27,
+              "directional_calls": 846,
+              "coverage_ci": [
+                56.8558,
+                94.9173
+              ],
+              "interval_ci": [
+                55.6585,
+                92.8626
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 16.13,
+                "autocorr_lag1": 0.8872,
+                "integrated_autocorr_time": 8.743
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.7432,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 1.0502,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 1,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.2062,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 4.6783,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20284959,
+          "elapsed_ms": 1626,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 81.91,
+              "interval_score_pct": 52.5336,
+              "pinball_pct": 3.8794,
+              "width_pct": 40.6365,
+              "mae_pct": 12.7695,
+              "rmse_pct": 16.163,
+              "hit_rate_pct": 42.32,
+              "directional_calls": 846,
+              "coverage_ci": [
+                71.7494,
+                90.4255
+              ],
+              "interval_ci": [
+                43.9255,
+                65.4864
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 24.15,
+                "autocorr_lag1": 0.8897,
+                "integrated_autocorr_time": 5.838
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 86.29,
+              "interval_score_pct": 52.6394,
+              "pinball_pct": 3.8229,
+              "width_pct": 43.6319,
+              "mae_pct": 12.4093,
+              "rmse_pct": 15.6682,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                78.3688,
+                93.2624
+              ],
+              "interval_ci": [
+                45.8773,
+                62.7331
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 26.23,
+                "autocorr_lag1": 0.8774,
+                "integrated_autocorr_time": 5.376
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 79.2,
+              "interval_score_pct": 59.5232,
+              "pinball_pct": 4.2087,
+              "width_pct": 44.2708,
+              "mae_pct": 13.3479,
+              "rmse_pct": 16.9713,
+              "hit_rate_pct": 42.2,
+              "directional_calls": 846,
+              "coverage_ci": [
+                65.9574,
+                90.7801
+              ],
+              "interval_ci": [
+                48.8001,
+                72.5994
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 24.7,
+                "autocorr_lag1": 0.8746,
+                "integrated_autocorr_time": 5.709
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.9377,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.1058,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.0506,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.0437,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.0195,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 6.9895,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20292878,
+          "elapsed_ms": 1764,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 73.29,
+              "interval_score_pct": 60.9629,
+              "pinball_pct": 4.1497,
+              "width_pct": 38.9382,
+              "mae_pct": 12.7054,
+              "rmse_pct": 16.5259,
+              "hit_rate_pct": 48.82,
+              "directional_calls": 846,
+              "coverage_ci": [
+                55.5556,
+                89.1253
+              ],
+              "interval_ci": [
+                45.3215,
+                79.6614
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 14.26,
+                "autocorr_lag1": 0.8668,
+                "integrated_autocorr_time": 9.888
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 79.43,
+              "interval_score_pct": 59.4241,
+              "pinball_pct": 4.1047,
+              "width_pct": 43.1083,
+              "mae_pct": 12.7434,
+              "rmse_pct": 16.4629,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                61.1111,
+                93.7352
+              ],
+              "interval_ci": [
+                46.7551,
+                76.7705
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 12.5,
+                "autocorr_lag1": 0.8715,
+                "integrated_autocorr_time": 11.283
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 77.66,
+              "interval_score_pct": 66.4046,
+              "pinball_pct": 4.5249,
+              "width_pct": 42.3825,
+              "mae_pct": 13.8683,
+              "rmse_pct": 18.0854,
+              "hit_rate_pct": 42.2,
+              "directional_calls": 846,
+              "coverage_ci": [
+                57.565,
+                93.617
+              ],
+              "interval_ci": [
+                45.2617,
+                94.1993
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 11.38,
+                "autocorr_lag1": 0.9024,
+                "integrated_autocorr_time": 12.387
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.5642,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 1.5388,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.1284,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.0615,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.4086,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 5.4417,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20300797,
+          "elapsed_ms": 1557,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 60.52,
+              "interval_score_pct": 70.1071,
+              "pinball_pct": 5.0625,
+              "width_pct": 38.7235,
+              "mae_pct": 16.3533,
+              "rmse_pct": 19.3994,
+              "hit_rate_pct": 58.51,
+              "directional_calls": 846,
+              "coverage_ci": [
+                43.7352,
+                76.8322
+              ],
+              "interval_ci": [
+                52.0283,
+                92.7516
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 8.62,
+                "autocorr_lag1": 0.8533,
+                "integrated_autocorr_time": 16.358
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 54.02,
+              "interval_score_pct": 76.0957,
+              "pinball_pct": 5.3331,
+              "width_pct": 37.0093,
+              "mae_pct": 16.7796,
+              "rmse_pct": 19.8789,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                32.7423,
+                74.8227
+              ],
+              "interval_ci": [
+                53.9557,
+                101.7867
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 6.76,
+                "autocorr_lag1": 0.8722,
+                "integrated_autocorr_time": 20.844
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 60.52,
+              "interval_score_pct": 74.3442,
+              "pinball_pct": 5.459,
+              "width_pct": 42.0797,
+              "mae_pct": 17.8852,
+              "rmse_pct": 21.0295,
+              "hit_rate_pct": 42.2,
+              "directional_calls": 846,
+              "coverage_ci": [
+                43.617,
+                76.2411
+              ],
+              "interval_ci": [
+                54.0607,
+                100.8265
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 9.13,
+                "autocorr_lag1": 0.8668,
+                "integrated_autocorr_time": 15.442
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.2685,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -5.9886,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.1518,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.065,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.1751,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 4.2371,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20308716,
+          "elapsed_ms": 1614,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 74.11,
+              "interval_score_pct": 59.368,
+              "pinball_pct": 4.3936,
+              "width_pct": 39.0626,
+              "mae_pct": 14.4881,
+              "rmse_pct": 17.8033,
+              "hit_rate_pct": 45.74,
+              "directional_calls": 846,
+              "coverage_ci": [
+                60.8747,
+                85.461
+              ],
+              "interval_ci": [
+                44.974,
+                79.6587
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 13.26,
+                "autocorr_lag1": 0.8521,
+                "integrated_autocorr_time": 10.631
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 76.95,
+              "interval_score_pct": 58.9775,
+              "pinball_pct": 4.3498,
+              "width_pct": 40.9006,
+              "mae_pct": 14.3034,
+              "rmse_pct": 17.6117,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                63.948,
+                87.234
+              ],
+              "interval_ci": [
+                45.1096,
+                79.5029
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 12.84,
+                "autocorr_lag1": 0.8769,
+                "integrated_autocorr_time": 10.982
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 67.02,
+              "interval_score_pct": 64.3141,
+              "pinball_pct": 4.7365,
+              "width_pct": 38.3664,
+              "mae_pct": 15.556,
+              "rmse_pct": 19.1963,
+              "hit_rate_pct": 39.95,
+              "directional_calls": 846,
+              "coverage_ci": [
+                54.2553,
+                78.487
+              ],
+              "interval_ci": [
+                47.6249,
+                88.8981
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 12.13,
+                "autocorr_lag1": 0.8618,
+                "integrated_autocorr_time": 11.624
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.7743,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.3905,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.0661,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.0284,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.2529,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 4.9461,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20316635,
+          "elapsed_ms": 1570,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 79.91,
+              "interval_score_pct": 56.9857,
+              "pinball_pct": 4.0769,
+              "width_pct": 44.2212,
+              "mae_pct": 13.064,
+              "rmse_pct": 16.7004,
+              "hit_rate_pct": 49.53,
+              "directional_calls": 846,
+              "coverage_ci": [
+                67.6123,
+                91.3712
+              ],
+              "interval_ci": [
+                48.365,
+                67.0937
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 25.99,
+                "autocorr_lag1": 0.7416,
+                "integrated_autocorr_time": 5.425
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 85.82,
+              "interval_score_pct": 57.6564,
+              "pinball_pct": 4.1132,
+              "width_pct": 50.3403,
+              "mae_pct": 13.1477,
+              "rmse_pct": 16.6354,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                73.7589,
+                95.6265
+              ],
+              "interval_ci": [
+                52.2775,
+                64.3555
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 25.93,
+                "autocorr_lag1": 0.6661,
+                "integrated_autocorr_time": 5.438
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 79.2,
+              "interval_score_pct": 61.305,
+              "pinball_pct": 4.3005,
+              "width_pct": 47.26,
+              "mae_pct": 13.5422,
+              "rmse_pct": 16.9331,
+              "hit_rate_pct": 46.93,
+              "directional_calls": 846,
+              "coverage_ci": [
+                63.7116,
+                92.3168
+              ],
+              "interval_ci": [
+                52.7487,
+                73.4461
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 22.69,
+                "autocorr_lag1": 0.7311,
+                "integrated_autocorr_time": 6.214
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.6887,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.6708,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.0973,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.0591,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.2685,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 4.3194,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20324554,
+          "elapsed_ms": 1558,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 71.39,
+              "interval_score_pct": 63.7501,
+              "pinball_pct": 4.5955,
+              "width_pct": 41.2014,
+              "mae_pct": 14.8232,
+              "rmse_pct": 18.4687,
+              "hit_rate_pct": 42.08,
+              "directional_calls": 846,
+              "coverage_ci": [
+                57.0922,
+                85.3428
+              ],
+              "interval_ci": [
+                51.1815,
+                80.2414
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 22.73,
+                "autocorr_lag1": 0.6853,
+                "integrated_autocorr_time": 6.204
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 72.58,
+              "interval_score_pct": 59.6482,
+              "pinball_pct": 4.4243,
+              "width_pct": 39.9786,
+              "mae_pct": 14.6159,
+              "rmse_pct": 18.1689,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                58.6288,
+                86.052
+              ],
+              "interval_ci": [
+                47.8886,
+                74.0531
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 22.04,
+                "autocorr_lag1": 0.6699,
+                "integrated_autocorr_time": 6.397
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 76.24,
+              "interval_score_pct": 66.867,
+              "pinball_pct": 4.7565,
+              "width_pct": 50.0165,
+              "mae_pct": 15.1658,
+              "rmse_pct": 18.7366,
+              "hit_rate_pct": 42.2,
+              "directional_calls": 846,
+              "coverage_ci": [
+                62.4113,
+                89.8345
+              ],
+              "interval_ci": [
+                58.9053,
+                75.3984
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 34,
+                "autocorr_lag1": 0.6284,
+                "integrated_autocorr_time": 4.148
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.0195,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 4.1019,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.5564,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.0118,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.7043,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 3.1169,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20332473,
+          "elapsed_ms": 1619,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 85.46,
+              "interval_score_pct": 45.6658,
+              "pinball_pct": 3.3221,
+              "width_pct": 38.1255,
+              "mae_pct": 10.7992,
+              "rmse_pct": 13.6382,
+              "hit_rate_pct": 52.01,
+              "directional_calls": 846,
+              "coverage_ci": [
+                78.6052,
+                91.4894
+              ],
+              "interval_ci": [
+                42.2138,
+                49.2696
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 42.52,
+                "autocorr_lag1": 0.655,
+                "integrated_autocorr_time": 3.316
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 86.88,
+              "interval_score_pct": 44.1594,
+              "pinball_pct": 3.2574,
+              "width_pct": 38.2595,
+              "mae_pct": 10.7123,
+              "rmse_pct": 13.384,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                81.6785,
+                91.6076
+              ],
+              "interval_ci": [
+                41.1251,
+                47.2149
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 42.61,
+                "autocorr_lag1": 0.6549,
+                "integrated_autocorr_time": 3.309
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 85.46,
+              "interval_score_pct": 49.8513,
+              "pinball_pct": 3.5059,
+              "width_pct": 41.3436,
+              "mae_pct": 11.0651,
+              "rmse_pct": 13.8432,
+              "hit_rate_pct": 52.72,
+              "directional_calls": 846,
+              "coverage_ci": [
+                76.4775,
+                92.7896
+              ],
+              "interval_ci": [
+                44.6821,
+                56.2601
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 28.59,
+                "autocorr_lag1": 0.7357,
+                "integrated_autocorr_time": 4.931
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.035,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 1.5064,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.5019,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.0142,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.0973,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 4.1855,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20340392,
+          "elapsed_ms": 1563,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 77.9,
+              "interval_score_pct": 60.4443,
+              "pinball_pct": 4.0455,
+              "width_pct": 40.3868,
+              "mae_pct": 12.1844,
+              "rmse_pct": 16.5775,
+              "hit_rate_pct": 49.88,
+              "directional_calls": 846,
+              "coverage_ci": [
+                63.357,
+                91.6076
+              ],
+              "interval_ci": [
+                44.7686,
+                80.2711
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 15.39,
+                "autocorr_lag1": 0.9149,
+                "integrated_autocorr_time": 9.162
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 79.2,
+              "interval_score_pct": 59.1008,
+              "pinball_pct": 3.9826,
+              "width_pct": 40.9335,
+              "mae_pct": 12.0754,
+              "rmse_pct": 16.4977,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                64.3026,
+                92.9078
+              ],
+              "interval_ci": [
+                44.1935,
+                76.5764
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 16.1,
+                "autocorr_lag1": 0.8958,
+                "integrated_autocorr_time": 8.756
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 76.6,
+              "interval_score_pct": 68.6456,
+              "pinball_pct": 4.5299,
+              "width_pct": 44.1478,
+              "mae_pct": 13.4505,
+              "rmse_pct": 17.7396,
+              "hit_rate_pct": 43.62,
+              "directional_calls": 846,
+              "coverage_ci": [
+                61.3475,
+                90.7801
+              ],
+              "interval_ci": [
+                52.0439,
+                88.8255
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 16.99,
+                "autocorr_lag1": 0.9062,
+                "integrated_autocorr_time": 8.299
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.6265,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 1.3436,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.284,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.013,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.0195,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 8.2013,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        },
+        {
+          "seed": 20348311,
+          "elapsed_ms": 1575,
+          "models": {
+            "v2": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 67.97,
+              "interval_score_pct": 70.1934,
+              "pinball_pct": 4.7577,
+              "width_pct": 41.0595,
+              "mae_pct": 14.5073,
+              "rmse_pct": 17.9953,
+              "hit_rate_pct": 73.64,
+              "directional_calls": 846,
+              "coverage_ci": [
+                48.4634,
+                86.2884
+              ],
+              "interval_ci": [
+                50.2694,
+                93.3838
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 14.12,
+                "autocorr_lag1": 0.8628,
+                "integrated_autocorr_time": 9.987
+              }
+            },
+            "ancien": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 60.99,
+              "interval_score_pct": 73.4366,
+              "pinball_pct": 4.9953,
+              "width_pct": 40.1511,
+              "mae_pct": 15.2844,
+              "rmse_pct": 18.9001,
+              "hit_rate_pct": null,
+              "directional_calls": 0,
+              "coverage_ci": [
+                38.7707,
+                82.9787
+              ],
+              "interval_ci": [
+                51.5785,
+                98.4359
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 11.33,
+                "autocorr_lag1": 0.8816,
+                "integrated_autocorr_time": 12.443
+              }
+            },
+            "v2_calibre": {
+              "n": 846,
+              "dates": 141,
+              "coverage_pct": 77.3,
+              "interval_score_pct": 69.9021,
+              "pinball_pct": 4.5742,
+              "width_pct": 48.3653,
+              "mae_pct": 13.4648,
+              "rmse_pct": 16.5996,
+              "hit_rate_pct": 76.71,
+              "directional_calls": 846,
+              "coverage_ci": [
+                59.1017,
+                93.9716
+              ],
+              "interval_ci": [
+                56.2026,
+                85.7623
+              ],
+              "effective_dates": {
+                "n": 141,
+                "n_effective": 23.29,
+                "autocorr_lag1": 0.8197,
+                "integrated_autocorr_time": 6.053
+              }
+            }
+          },
+          "significance": {
+            "interval_v2_vs_ancien": {
+              "p_value": 0.2296,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -3.2432,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "coverage_v2_vs_ancien": {
+              "p_value": 0.0506,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": 0.0697,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            },
+            "interval_calibre_vs_v2": {
+              "p_value": 0.9689,
+              "min_p_value": 0.007813,
+              "observed_mean_diff": -0.2913,
+              "blocks": 8,
+              "dates": 141,
+              "block_length": 18,
+              "iterations": 256,
+              "exact": true
+            }
+          }
+        }
+      ],
+      "aggregate": {
+        "v2": {
+          "coverage_pct": {
+            "n": 12,
+            "mean": 74.9117,
+            "std": 7.2106,
+            "min": 60.52,
+            "median": 74.11,
+            "max": 85.46
+          },
+          "interval_score_pct": {
+            "n": 12,
+            "mean": 60.58,
+            "std": 7.7084,
+            "min": 45.6658,
+            "median": 60.9629,
+            "max": 70.1934
+          },
+          "width_pct": {
+            "n": 12,
+            "mean": 40.216,
+            "std": 1.7173,
+            "min": 38.1255,
+            "median": 40.3868,
+            "max": 44.2212
+          },
+          "mae_pct": {
+            "n": 12,
+            "mean": 13.4146,
+            "std": 1.7204,
+            "min": 10.5495,
+            "median": 14.0666,
+            "max": 16.3533
+          },
+          "hit_rate_pct": {
+            "n": 12,
+            "mean": 54,
+            "std": 9.7817,
+            "min": 42.08,
+            "median": 52.01,
+            "max": 73.64
+          }
+        },
+        "ancien": {
+          "coverage_pct": {
+            "n": 12,
+            "mean": 75.73,
+            "std": 10.4363,
+            "min": 54.02,
+            "median": 79.2,
+            "max": 86.88
+          },
+          "interval_score_pct": {
+            "n": 12,
+            "mean": 60.6978,
+            "std": 8.7834,
+            "min": 44.1594,
+            "median": 59.4241,
+            "max": 76.0957
+          },
+          "width_pct": {
+            "n": 12,
+            "mean": 41.5887,
+            "std": 3.6411,
+            "min": 37.0093,
+            "median": 40.9006,
+            "max": 50.3403
+          },
+          "mae_pct": {
+            "n": 12,
+            "mean": 13.5293,
+            "std": 1.8234,
+            "min": 10.7123,
+            "median": 14.3034,
+            "max": 16.7796
+          },
+          "hit_rate_pct": {
+            "n": 0,
+            "mean": null,
+            "std": null,
+            "min": null,
+            "max": null,
+            "median": null
+          }
+        },
+        "v2_calibre": {
+          "coverage_pct": {
+            "n": 12,
+            "mean": 75.9258,
+            "std": 6.811,
+            "min": 60.52,
+            "median": 77.66,
+            "max": 85.46
+          },
+          "interval_score_pct": {
+            "n": 12,
+            "mean": 65.1893,
+            "std": 8.3666,
+            "min": 49.8513,
+            "median": 66.867,
+            "max": 76.6097
+          },
+          "width_pct": {
+            "n": 12,
+            "mean": 44.3194,
+            "std": 4.6094,
+            "min": 38.3664,
+            "median": 44.1478,
+            "max": 53.5764
+          },
+          "mae_pct": {
+            "n": 12,
+            "mean": 14.0084,
+            "std": 1.9923,
+            "min": 10.5067,
+            "median": 13.8683,
+            "max": 17.8852
+          },
+          "hit_rate_pct": {
+            "n": 12,
+            "mean": 49.37,
+            "std": 11.6414,
+            "min": 39.95,
+            "median": 45.27,
+            "max": 76.71
+          }
+        }
+      },
+      "v2_beats_ancien_runs": 5,
+      "v2_beats_ancien_pct": 41.7,
+      "significant_runs_p_lt_0_05": 2,
+      "calibrated_beats_v2_runs": 2,
+      "calibrated_beats_v2_pct": 16.7
+    }
+  }
+}

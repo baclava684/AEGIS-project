@@ -90,9 +90,13 @@ export function loadConfig(overrides = {}) {
       .split(',').map((currency) => currency.trim().toUpperCase()).filter(Boolean),
 
     // Moteur LLM multi-fournisseurs : enrichissement des 7 couches d'analyse.
-    // enableLlm active le router ; les clés sans clé répondent immédiatement, les
-    // autres fournisseurs s'activent dès que leur clé est fournie dans l'environnement.
-    enableLlm: boolEnv('ENABLE_LLM', true),
+    // DÉSACTIVÉ par défaut (opt-in explicite). Raisons : (1) les fournisseurs
+    // « keyless » sont des tiers non authentifiés — leur transmettre le ticker,
+    // les titres de dépêches et les faits d'analyse est une sortie de données
+    // hors du dépôt ; (2) le tilt LLM modifie le score composite, donc la
+    // prévision n'est plus reproductible ; (3) aucun gain prédictif mesuré.
+    // Activer en connaissance de cause avec ENABLE_LLM=true.
+    enableLlm: boolEnv('ENABLE_LLM', false),
     llmTimeoutMs: intEnv('LLM_TIMEOUT_MS', 20_000),
     llmKeys: {
       GROQ_API_KEY: process.env.GROQ_API_KEY || '',
