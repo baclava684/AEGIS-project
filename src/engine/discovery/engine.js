@@ -17,7 +17,7 @@ import path from 'node:path';
 import { canonicalize, seededRandom, sha256, stableId } from './canonical.js';
 import { normalizeBars, coverageReport, panelSummary } from './data.js';
 import { createStandardFeatureRegistry, buildFeatureDataset, FeatureCache } from './features.js';
-import { assignFinalHoldout, panelWalkForwardSplits, assertSplitIntegrity, HoldoutVault } from './validation.js';
+import { assignFinalHoldout, assignValidationWindow, panelWalkForwardSplits, assertSplitIntegrity, HoldoutVault } from './validation.js';
 import { SearchSpace, configHash, successiveHalving, nsga2, hyperband, randomSearch } from './search.js';
 import { falseDiscoveryRate, probabilityOfBacktestOverfitting, whiteRealityCheck } from './statistics.js';
 import { ResearchStore } from './store.js';
@@ -67,10 +67,16 @@ export const DEFAULT_DISCOVERY_CONFIG = Object.freeze({
     minTrainDates: 80,
     trainWindowDates: null,
     maxCandidates: 5,
+    // Fenêtre temporelle disjointe de la recherche. Mettre 0 pour désactiver
+    // explicitement (déconseillé : la validation redevient une relecture des
+    // dates ayant servi à sélectionner les candidats).
+    windowFraction: 0.3,
+    windowMinDates: 20,
     fdrAlpha: 0.1,
     fdrMethod: 'BY',
     minFoldConsistency: 0.6,
     minPsr: 0.9,
+    minDsr: 0.8,
     maxPbo: 0.5,
   },
   portfolio: {
@@ -237,8 +243,31 @@ export function hypothesisForCandidate(candidate) {
   };
 }
 
-function candidateHashFor(datasetId, candidate) {
-  return configHash({ datasetId, candidate });
+/**
+ * Empreinte du protocole d'évaluation. Deux runs qui changent les coûts, les
+ * fenêtres ou les plis ne doivent pas partager silencieusement la même ligne
+ * d'expérience : le candidat est identique, mais la mesure ne l'est pas.
+ */
+function protocolFingerprint(config) {
+  return {
+    version: DISCOVERY_VERSION,
+    costs: config.costs,
+    portfolio: config.portfolio,
+    holdout: config.holdout,
+    target: config.target,
+    validation: config.validation,
+    search_folds: {
+      folds: config.search.folds,
+      embargo: config.search.embargo,
+      minTrainDates: config.search.minTrainDates,
+      trainWindowDates: config.search.trainWindowDates,
+      maxResource: config.search.maxResource,
+    },
+  };
+}
+
+function candidateHashFor(datasetId, candidate, config) {
+  return configHash({ datasetId, candidate, protocol: protocolFingerprint(config) });
 }
 
 function artifactSafe(value) {
@@ -323,8 +352,18 @@ export class DiscoveryEngine {
       interactions,
       datasetHash: normalized.datasetHash,
       cache: this.featureCache,
+      // La cible doit être celle que le portefeuille peut réellement capter :
+      // signal à la clôture t, entrée à t + executionLag.
+      executionLag: this.config.costs.executionLag ?? 0,
     });
     const withHoldout = assignFinalHoldout(dataset, this.config.holdout);
+    const validationConfig = this.config.validation || {};
+    const withWindows = validationConfig.windowFraction > 0
+      ? assignValidationWindow(withHoldout, {
+        fraction: validationConfig.windowFraction,
+        minDates: validationConfig.windowMinDates ?? 20,
+      })
+      : withHoldout;
     this.store.saveDataset({
       id: normalized.datasetId,
       hash: normalized.datasetHash,
@@ -334,11 +373,17 @@ export class DiscoveryEngine {
       startDate: normalized.quality.start_date,
       endDate: normalized.quality.end_date,
       quality: normalized.quality,
-      schema: { features: this.registry.manifest(), coverage, summary: panelSummary(normalized.bars) },
+      schema: {
+        features: this.registry.manifest(),
+        coverage,
+        summary: panelSummary(normalized.bars),
+        execution_lag: withWindows.executionLag,
+        validation_window: withWindows.validation || null,
+      },
     });
     this.store.saveFeatures(this.registry.list());
     return {
-      dataset: withHoldout,
+      dataset: withWindows,
       bars: normalized.bars,
       barsBySymbol: new Map([...Map.groupBy(normalized.bars, (bar) => bar.symbol)].map(([symbol, rows]) => [symbol, rows.slice().sort((a, b) => a.date.localeCompare(b.date))])),
       quality: normalized.quality,
@@ -349,6 +394,11 @@ export class DiscoveryEngine {
   }
 
   createEvaluator(prepared, overrides = {}) {
+    const datasetLag = prepared.dataset.executionLag ?? 0;
+    const overrideLag = overrides.costConfig?.executionLag;
+    if (overrideLag !== undefined && overrideLag !== datasetLag) {
+      throw new RangeError(`executionLag=${overrideLag} incompatible avec les cibles du dataset (executionLag=${datasetLag}). Reconstruire le dataset plutôt que mélanger deux conventions.`);
+    }
     return new DiscoveryEvaluator({
       dataset: prepared.dataset,
       barsBySymbol: prepared.barsBySymbol,
@@ -356,7 +406,7 @@ export class DiscoveryEngine {
       featureIds: this.registry.list().map((definition) => definition.id),
       searchConfig: { ...this.config.search, ...overrides.searchConfig },
       portfolioConfig: { ...this.config.portfolio, ...overrides.portfolioConfig },
-      costConfig: { ...this.config.costs, ...overrides.costConfig },
+      costConfig: { ...this.config.costs, ...overrides.costConfig, executionLag: datasetLag },
       seed: this.config.seed,
     });
   }
@@ -368,7 +418,8 @@ export class DiscoveryEngine {
       embargo: this.config.search.embargo,
       minTrainDates: this.config.search.minTrainDates,
       trainWindowDates: this.config.search.trainWindowDates,
-      holdoutStart: dataset.holdout?.start_date,
+      // La recherche s'arrête avant la fenêtre de validation indépendante.
+      holdoutStart: dataset.validation?.start_date || dataset.holdout?.start_date,
     });
   }
 
@@ -380,6 +431,9 @@ export class DiscoveryEngine {
       minTrainDates: this.config.validation.minTrainDates,
       trainWindowDates: this.config.validation.trainWindowDates,
       holdoutStart: dataset.holdout?.start_date,
+      // Les plis de validation ne testent que la fenêtre réservée, jamais les
+      // dates ayant servi à générer/sélectionner les candidats.
+      testStartDate: dataset.validation?.start_date || null,
     });
   }
 
@@ -408,7 +462,7 @@ export class DiscoveryEngine {
   }
 
   experimentFor(candidate, datasetId, stage, resource) {
-    const hash = candidateHashFor(datasetId, candidate);
+    const hash = candidateHashFor(datasetId, candidate, this.config);
     const hypothesis = hypothesisForCandidate(candidate);
     const existing = this.store.findByCandidateHash(datasetId, hash, stage);
     if (existing) return { experiment: existing, hash, resumed: true };
@@ -446,7 +500,7 @@ export class DiscoveryEngine {
     return { path: filePath, sha256: digest, bytes: Buffer.byteLength(text) };
   }
 
-  async evaluateAndRecord({ candidate, datasetId, stage, resource, evaluator, folds, horizon, field, runPortfolio = true }) {
+  async evaluateAndRecord({ candidate, datasetId, stage, resource, evaluator, folds, horizon, field, runPortfolio = true, trialSharpes = null, trialCount = null }) {
     const { experiment, resumed } = this.experimentFor(candidate, datasetId, stage, resource);
     if (resumed && ['completed', 'validated', 'rejected', 'pruned'].includes(experiment.status)) {
       const artifactFile = this.artifactPath(experiment.id);
@@ -481,7 +535,7 @@ export class DiscoveryEngine {
     }
     this.store.markLaunched(experiment.id, { resource, codeCommit: this.codeCommit });
     try {
-      const evaluation = evaluator.evaluate(candidate, { folds, resource, horizon, field, runPortfolio });
+      const evaluation = evaluator.evaluate(candidate, { folds, resource, horizon, field, runPortfolio, trialSharpes, trialCount });
       const stored = resultForStore(evaluation);
       this.store.markCompleted(experiment.id, {
         metrics: stored,
@@ -544,7 +598,7 @@ export class DiscoveryEngine {
             embargo: this.config.search.embargo,
             minTrainDates: this.config.search.minTrainDates,
             trainWindowDates: this.config.search.trainWindowDates,
-            holdoutStart: prepared.dataset.holdout?.start_date,
+            holdoutStart: prepared.dataset.validation?.start_date || prepared.dataset.holdout?.start_date,
           }));
       }
       return foldCache.get(horizon);
@@ -639,14 +693,42 @@ export class DiscoveryEngine {
     return records;
   }
 
+  /**
+   * Distribution des essais de recherche pour le DSR. Les candidats élagués
+   * comptent aussi : les retirer du nombre d'essais ou de la dispersion
+   * sous-estimerait le maximum attendu sous l'hypothèse nulle.
+   */
+  searchTrialStatistics(datasetId) {
+    const experiments = this.store.listExperiments({ limit: 100000 })
+      .filter((experiment) => experiment.dataset_id === datasetId && String(experiment.stage).startsWith('search:'));
+    const trialSharpes = [];
+    for (const experiment of experiments) {
+      const candidates = [
+        experiment.objectives?.long_short_sharpe,
+        experiment.objectives?.portfolio_sharpe,
+        experiment.metrics?.objectives?.long_short_sharpe,
+        experiment.metrics?.metrics?.quantile_long_short_sharpe,
+      ];
+      const value = candidates.find((item) => Number.isFinite(item));
+      if (Number.isFinite(value)) trialSharpes.push(value);
+    }
+    return { trialCount: this.store.countSearchTrials(datasetId), trialSharpes };
+  }
+
   async runIndependentValidation({ prepared, evaluator, candidateRecords, runId = null }) {
     const datasetId = prepared.datasetId;
     const validationConfig = this.config.validation;
+    const { trialCount, trialSharpes } = this.searchTrialStatistics(datasetId);
     const selected = candidateRecords.slice(0, validationConfig.maxCandidates);
     const evaluations = [];
     for (const record of selected) {
       const candidate = record.candidate;
-      const folds = this.independentFolds(prepared.dataset, candidate.target?.horizon || this.config.target.horizon);
+      const horizon = candidate.target?.horizon || this.config.target.horizon;
+      const folds = this.independentFolds(prepared.dataset, horizon);
+      for (const fold of folds) {
+        const integrity = assertSplitIntegrity(fold, prepared.dataset, horizon);
+        if (!integrity.clean) throw new Error(`Fuite détectée dans le pli de validation ${fold.fold} : arrêt.`);
+      }
       const result = await this.evaluateAndRecord({
         candidate,
         datasetId,
@@ -654,9 +736,11 @@ export class DiscoveryEngine {
         resource: this.config.search.maxResource,
         evaluator,
         folds,
-        horizon: candidate.target?.horizon || this.config.target.horizon,
+        horizon,
         field: candidate.target?.field || this.config.target.field,
         runPortfolio: true,
+        trialSharpes,
+        trialCount,
       });
       evaluations.push({ ...result, parent: record });
     }
@@ -676,7 +760,6 @@ export class DiscoveryEngine {
         try { realityCheck = whiteRealityCheck(aligned.matrix, { blockLength: 5, iterations: 1000, seed: this.config.seed }); } catch (error) { realityCheck = { error: String(error.message || error) }; }
       }
     }
-    const trialCount = this.store.countSearchTrials(datasetId);
     const validated = [];
     for (const item of completed) {
       const metrics = item.evaluation.metrics;
@@ -687,6 +770,7 @@ export class DiscoveryEngine {
         positive_rank_ic: Number.isFinite(metrics.rank_ic) && metrics.rank_ic > 0,
         fold_consistency: (metrics.fold_sign_consistency ?? 0) >= validationConfig.minFoldConsistency,
         psr: (metrics.psr ?? 0) >= validationConfig.minPsr,
+        deflated_sharpe: (metrics.deflated_sharpe ?? 0) >= (validationConfig.minDsr ?? 0),
         pbo_ok: !pbo || !Number.isFinite(pbo.pbo) || pbo.pbo <= validationConfig.maxPbo,
         reality_check: !realityCheck || !Number.isFinite(realityCheck.p_value) || realityCheck.p_value <= validationConfig.fdrAlpha,
         portfolio_positive_after_costs: (objectives.portfolio_sharpe ?? -Infinity) > 0,
@@ -722,7 +806,7 @@ export class DiscoveryEngine {
 
   async evaluateFinalHoldout({ prepared, evaluator, candidate, candidateId = null }) {
     const datasetId = prepared.datasetId;
-    const hash = candidateHashFor(datasetId, candidate);
+    const hash = candidateHashFor(datasetId, candidate, this.config);
     const independent = this.store.findByCandidateHash(datasetId, hash, 'independent');
     if (!independent || independent.status !== 'validated') {
       throw new Error('Le holdout final est réservé à un candidat ayant réussi la validation indépendante.');
@@ -731,6 +815,7 @@ export class DiscoveryEngine {
     const holdout = prepared.dataset.holdout;
     const horizon = candidate.target?.horizon || this.config.target.horizon;
     const field = candidate.target?.field || this.config.target.field;
+    const { trialCount, trialSharpes } = this.searchTrialStatistics(datasetId);
     const fold = {
       fold: 0,
       train: purgedDevelopmentIndices(prepared.dataset, horizon, holdout.start_date, this.config.holdout.embargo ?? 0),
@@ -750,6 +835,8 @@ export class DiscoveryEngine {
           horizon,
           field,
           runPortfolio: true,
+          trialSharpes,
+          trialCount,
         });
         const stored = resultForStore(evaluation);
         const experiment = this.store.createExperiment({
@@ -862,7 +949,7 @@ export class DiscoveryEngine {
         embargo: this.config.search.embargo,
         minTrainDates: this.config.search.minTrainDates,
         trainWindowDates: this.config.search.trainWindowDates,
-        holdoutStart: prepared.dataset.holdout?.start_date,
+        holdoutStart: prepared.dataset.validation?.start_date || prepared.dataset.holdout?.start_date,
       });
       for (const fold of folds) splitChecks.push({ horizon, fold: fold.fold, ...assertSplitIntegrity(fold, prepared.dataset, horizon) });
     }
@@ -890,6 +977,13 @@ export class DiscoveryEngine {
     const summary = {
       ...this.summary(prepared.datasetId, id),
       duration_ms: Date.now() - started,
+      execution_lag: prepared.dataset.executionLag ?? 0,
+      search_window: prepared.dataset.searchDates?.length ? {
+        start_date: prepared.dataset.searchDates[0],
+        end_date: prepared.dataset.searchDates.at(-1),
+        dates: prepared.dataset.searchDates.length,
+      } : null,
+      validation_window: prepared.dataset.validation || null,
       search: {
         method: this.config.search.method,
         generated_candidates: search.generated.candidates.length,

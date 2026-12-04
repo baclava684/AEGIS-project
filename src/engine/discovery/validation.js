@@ -40,9 +40,48 @@ export function assignFinalHoldout(dataset, { fraction = 0.2, startDate = null, 
 }
 
 /**
+ * Réserve une fenêtre de validation strictement postérieure à la recherche.
+ *
+ * Sans cette séparation, une « validation indépendante » qui rejoue d'autres
+ * plis sur les mêmes dates que la recherche reste conditionnée par la
+ * sélection : les candidats ont déjà influencé le choix des variables, des
+ * modèles et des hyperparamètres sur ces observations. Ici, les dates de
+ * validation sont retirées de tous les plis de recherche. Elles ne servent
+ * qu'une fois les candidats figés ; le holdout final reste ensuite intouché.
+ */
+export function assignValidationWindow(dataset, { fraction = 0.2, startDate = null, minDates = 20 } = {}) {
+  if (!(fraction > 0 && fraction < 1)) throw new RangeError('fraction de validation invalide.');
+  const developmentDates = dataset.developmentDates || dataset.dates;
+  const count = Math.max(minDates, Math.ceil(developmentDates.length * fraction));
+  if (count >= developmentDates.length - 10) throw new RangeError('Fenêtre de validation trop grande : recherche insuffisante.');
+  const start = startDate || developmentDates[developmentDates.length - count];
+  if (!developmentDates.includes(start)) throw new RangeError(`Date de validation inconnue : ${start}`);
+  const validationDates = developmentDates.filter((date) => date >= start);
+  const searchDates = developmentDates.filter((date) => date < start);
+  const validationSet = new Set(validationDates);
+  return {
+    ...dataset,
+    validation: {
+      start_date: validationDates[0],
+      end_date: validationDates.at(-1),
+      dates: validationDates,
+      fraction: validationDates.length / developmentDates.length,
+      access_policy: 'after_search_only',
+    },
+    searchDates,
+    searchIndices: dataset.rows.map((row, index) => row.date < start && (!dataset.holdout || row.date < dataset.holdout.start_date) ? index : -1).filter((index) => index >= 0),
+    validationIndices: dataset.rows.map((row, index) => validationSet.has(row.date) ? index : -1).filter((index) => index >= 0),
+  };
+}
+
+/**
  * Walk-forward de panel : chaque pli teste un bloc de dates postérieur à son
  * entraînement. Les lignes dont l'étiquette finit dans le test sont purgées ;
  * un embargo additionnel peut retirer les dates juste avant le test.
+ *
+ * `testStartDate` restreint les blocs test à une fenêtre de validation
+ * postérieure : l'entraînement peut utiliser tout le passé, mais aucun pli de
+ * recherche ne peut être tiré de cette fenêtre.
  */
 export function panelWalkForwardSplits(dataset, {
   folds = 4,
@@ -51,11 +90,16 @@ export function panelWalkForwardSplits(dataset, {
   minTrainDates = 60,
   trainWindowDates = null,
   holdoutStart = null,
+  testStartDate = null,
 } = {}) {
   const cutoff = holdoutStart || dataset.holdout?.start_date || null;
   const dates = dataset.dates.filter((date) => !cutoff || date < cutoff);
   if (dates.length < folds + 2) throw new RangeError('Pas assez de dates pour le walk-forward.');
-  const block = Math.floor(dates.length / (folds + 1));
+  const testPool = testStartDate ? dates.filter((date) => date >= testStartDate) : dates;
+  if (testStartDate && !testPool.length) throw new RangeError(`Fenêtre de validation vide à partir de ${testStartDate}.`);
+  const block = testStartDate
+    ? Math.floor(testPool.length / folds)
+    : Math.floor(dates.length / (folds + 1));
   if (block < 2) throw new RangeError('Blocs de test trop petits.');
   const dateToIndex = new Map(dataset.dates.map((date, index) => [date, index]));
   const rowsByDate = new Map();
@@ -67,10 +111,12 @@ export function panelWalkForwardSplits(dataset, {
   }
   const splits = [];
   for (let fold = 0; fold < folds; fold += 1) {
-    const testStartIndex = (fold + 1) * block;
-    const testEndIndex = fold === folds - 1 ? dates.length : Math.min(dates.length, (fold + 2) * block);
+    const testStartIndex = testStartDate ? fold * block : (fold + 1) * block;
+    const testEndIndex = testStartDate
+      ? (fold === folds - 1 ? testPool.length : Math.min(testPool.length, (fold + 1) * block))
+      : (fold === folds - 1 ? dates.length : Math.min(dates.length, (fold + 2) * block));
     if (testStartIndex >= testEndIndex) continue;
-    const testDates = dates.slice(testStartIndex, testEndIndex);
+    const testDates = (testStartDate ? testPool : dates).slice(testStartIndex, testEndIndex);
     const testSet = new Set(testDates);
     const test = [];
     for (const date of testDates) test.push(...(rowsByDate.get(date) || []));

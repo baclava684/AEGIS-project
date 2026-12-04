@@ -67,6 +67,24 @@ test('étiquettes forward alignées sur la barre d’émission, sans valeur term
   assert.equal(labels.get(2).h1.direction, 1);
 });
 
+test('étiquettes forward avec délai d’exécution : la cible exclut le mouvement non captable', () => {
+  const bars = [
+    { symbol: 'AAA', date: '2024-01-01', close: 100 },
+    { symbol: 'AAA', date: '2024-01-02', close: 110 },
+    { symbol: 'AAA', date: '2024-01-03', close: 99 },
+    { symbol: 'AAA', date: '2024-01-04', close: 121 },
+  ];
+  const labels = forwardLabels(bars, [1, 2], { executionLag: 1 });
+  assert.equal(labels.get(0).h1.entry_index, 1);
+  assert.equal(labels.get(0).h1.end_index, 2);
+  assert.equal(labels.get(0).h1.execution_lag, 1);
+  assert.ok(Math.abs(labels.get(0).h1.value - Math.log(99 / 110)) < 1e-12);
+  assert.ok(Math.abs(labels.get(0).h2.value - Math.log(121 / 110)) < 1e-12);
+  assert.equal(labels.get(2).h1, null, 'la barre terminale ne doit pas inventer une entrée/sortie');
+  assert.throws(() => forwardLabels(bars, [1], { executionLag: -1 }), /executionLag/);
+  assert.throws(() => forwardLabels(bars, [1], { executionLag: 0.5 }), /executionLag/);
+});
+
 test('couverture et disponibilité temporelle', () => {
   const bars = [
     { symbol: 'AAA', date: '2024-01-01', close: 10, available_at: '2024-01-02T00:00:00Z' },
@@ -103,6 +121,22 @@ test('variables causales : tronquer le futur ne change pas la valeur au temps t'
     if (a === null) assert.equal(b, null);
     else assert.ok(Math.abs(a - b) < 1e-12, `fuite détectée pour ${registry.get(id).name}`);
   }
+});
+
+test('matrice de variables : les cibles portent le délai d’exécution configuré', () => {
+  const bars = [
+    { symbol: 'AAA', date: '2024-01-01', close: 100 },
+    { symbol: 'AAA', date: '2024-01-02', close: 110 },
+    { symbol: 'AAA', date: '2024-01-03', close: 99 },
+    { symbol: 'AAA', date: '2024-01-04', close: 121 },
+  ];
+  const dataset = buildFeatureDataset(bars, { horizons: [1], executionLag: 1 });
+  const first = dataset.rows.find((row) => row.date === '2024-01-01');
+  assert.equal(dataset.executionLag, 1);
+  assert.equal(buildFeatureDataset(bars, { horizons: [1] }).executionLag, 1, 'le défaut doit suivre runBacktest');
+  assert.equal(first.labels.h1.entry_index, 1);
+  assert.ok(Math.abs(first.labels.h1.value - Math.log(99 / 110)) < 1e-12);
+  assert.throws(() => buildFeatureDataset(bars, { executionLag: -1 }), /executionLag/);
 });
 
 test('matrice de variables : cross-section par date et profil de couverture', () => {

@@ -28,6 +28,8 @@ test('CLI : étude reproductible, rapport écrit, compteurs cohérents', () => {
   assert.ok(summary.dataset_id.startsWith('ds_'));
   assert.equal(summary.counters.experiments, summary.counters.completed + summary.counters.pruned + summary.counters.rejected + summary.counters.failed);
   assert.ok(summary.counters.generated >= 1);
+  assert.equal(summary.execution_lag, 1);
+  assert.ok(summary.search_window.end_date < summary.validation_window.start_date);
   assert.equal(summary.holdout_requested, false);
   assert.equal(summary.holdout, null);
   const report = fs.readFileSync(path.join(runDir, 'REPORT.md'), 'utf8');

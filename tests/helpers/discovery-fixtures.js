@@ -7,12 +7,14 @@ export function makeBars({
   seed = 42,
   startDate = '2021-01-04',
   predictive = false,
+  predictiveLag = 2,
 } = {}) {
+  if (!Number.isInteger(predictiveLag) || predictiveLag < 1) throw new RangeError('predictiveLag doit être un entier >= 1.');
   const random = seededRandom(seed);
   const bars = [];
   const start = Date.parse(`${startDate}T00:00:00Z`);
   const state = Object.fromEntries(symbols.map((symbol) => [symbol, 40 + random() * 60]));
-  const previousReturns = Object.fromEntries(symbols.map((symbol) => [symbol, 0]));
+  const returnHistory = Object.fromEntries(symbols.map((symbol) => [symbol, []]));
   let calendarDay = 0;
   let session = 0;
   while (session < days) {
@@ -24,7 +26,10 @@ export function makeBars({
     for (let symbolIndex = 0; symbolIndex < symbols.length; symbolIndex += 1) {
       const symbol = symbols[symbolIndex];
       const previous = state[symbol];
-      const signal = predictive ? previousReturns[symbol] * 0.25 : 0;
+      const history = returnHistory[symbol];
+      const signal = predictive && history.length >= predictiveLag
+        ? history[history.length - predictiveLag] * 0.25
+        : 0;
       const idio = normalFromRandom(random) * 0.009;
       const logReturn = market + signal + idio;
       const close = previous * Math.exp(logReturn);
@@ -41,7 +46,7 @@ export function makeBars({
         volume: 500000 + Math.floor(random() * 1500000),
         source: 'synthetic-test',
       });
-      previousReturns[symbol] = logReturn;
+      history.push(logReturn);
       state[symbol] = close;
     }
     session += 1;
