@@ -123,10 +123,15 @@ holdout final à usage unique.
 
 Invariants :
 
-- aucune ligne de holdout n'entre dans un pli de recherche (vérifié pli par
-  pli avant toute évaluation) ;
+- aucune ligne de holdout n'entre dans un pli de recherche ou de validation
+  (vérifié pli par pli avant toute évaluation) ;
+- la recherche, la validation indépendante et le holdout occupent des fenêtres
+  chronologiques disjointes ; les cibles et la purge incluent le lag
+  d'exécution ;
 - un candidat ne peut pas certifier sa propre découverte : la validation est
   une étape distincte, les agents n'ont que proposition et analyse ;
+- le DSR de validation reçoit le nombre d'essais et la dispersion des Sharpes
+  de toute la recherche, pas seulement ceux du finaliste ;
 - les échecs, élagages et rejets restent dans la base de recherche ;
 - génération, lancement, achèvement, crible initial et validation
   indépendante sont comptés séparément.

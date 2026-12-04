@@ -453,7 +453,7 @@ résultats bruts dans `docs/benchmarks/discovery-benchmark-2026-12-03.json`.
 | Plateforme | linux 6.1.158+ |
 | Panels | synthétiques déterministes (`src/engine/discovery/synthetic.js`), aucune donnée de marché |
 | Mesures | meilleur temps sur 1 à 3 répétitions, graines fixées, RSS relevé en fin de section |
-| Empreinte du run | `5afbc33f3ce0bb15` (hash des résultats hors RSS) |
+| Empreinte du run | `42a61e1795daa903` (hash des résultats hors RSS) |
 
 Ce banc mesure des **coûts de calcul** et un **taux de calibration
 statistique**. Il ne mesure aucune performance de marché.
@@ -468,10 +468,10 @@ extrêmes, entropie de permutation incrémentale, séries dérivées mémoïsée
 
 | Mesure (20 symboles × 400 barres = 8 000 barres, 93 variables) | Avant | Après | Facteur |
 | --- | ---: | ---: | ---: |
-| Durée totale des variables | 15 414,7 ms | **159,3 ms** | **×96,8** |
-| Barres/s | 519 | 50 219 | ×96,8 |
-| Valeurs de variable/s | 48 266 | 4 670 340 | ×96,8 |
-| Variable la plus coûteuse | `parkinson_126` : 2 289,9 ms | `spectral_entropy_64` : 49,3 ms | ×46 |
+| Durée totale des variables | 15 414,7 ms | **136,0 ms** | **×113,3** |
+| Barres/s | 519 | 58 815 | ×113,3 |
+| Valeurs de variable/s | 48 266 | 5 469 834 | ×113,3 |
+| Variable la plus coûteuse | `parkinson_126` : 2 289,9 ms | `spectral_entropy_64` : 52,2 ms | ×43,9 |
 
 Les deux mesures proviennent du même banc, avant puis après la réécriture
 (l'« avant » est le premier passage enregistré de `scripts/benchmark-discovery.js`,
@@ -507,9 +507,9 @@ reproductibilité à graine fixe est testée.
 
 | Panel | À froid | Cache chaud | Lignes/s (froid) | RSS |
 | --- | ---: | ---: | ---: | ---: |
-| 10 symboles × 500 j (5 000 barres) | 186,1 ms | 63,3 ms | 26 864 | 177,8 Mo |
-| 25 symboles × 500 j (12 500 barres) | 412,5 ms | 164,9 ms | 30 301 | 304,0 Mo |
-| 50 symboles × 500 j (25 000 barres) | 787,9 ms | 465,8 ms | 31 729 | 425,4 Mo |
+| 10 symboles × 500 j (5 000 barres) | 198,3 ms | 80,3 ms | 25 219 | 169,8 Mo |
+| 25 symboles × 500 j (12 500 barres) | 453,0 ms | 230,0 ms | 27 594 | 213,0 Mo |
+| 50 symboles × 500 j (25 000 barres) | 783,0 ms | 587,1 ms | 31 929 | 483,6 Mo |
 
 Le débit par ligne est quasi linéaire ; le RSS croît avec le nombre de séries
 mémoïsées (le cache LRU est borné, mais les matrices de variables du jeu de
@@ -518,7 +518,7 @@ données restent en mémoire).
 Deux caches distincts sont mesurés :
 
 - **Cache de variables** (LRU par dataset × variable × symbole) : un second
-  passage sur le même panel coûte 63 ms au lieu de 186 ms (×2,9), et sert
+  passage sur le même panel coûte 80,3 ms au lieu de 198,3 ms (×2,5), et sert
   directement la reprise d'une campagne.
 - **Cache de criblage** (tests univariés par pli × variable, plafonds séparés
   par type d'entrée) : il évite de retester les mêmes variables d'un candidat à
@@ -532,20 +532,19 @@ Cinq candidats sur un panel de 8 000 barres et 51 variables :
 
 | Approche | Durée totale | Par candidat |
 | --- | ---: | ---: |
-| Matrice de variables partagée + cache | **232,0 ms** | 46 ms |
-| Recalcul complet de la matrice par candidat | 926,4 ms | 185 ms |
+| Matrice de variables partagée + cache | **364,3 ms** | 73 ms |
+| Recalcul complet de la matrice par candidat | 994,0 ms | 199 ms |
 
-**Gain ×3,99** (×4,78 sur un passage antérieur avec une autre composition de
-panel). C'est le principal levier d'échelle : sans matrice partagée, chaque essai
-paye l'extraction complète.
+**Gain ×2,73**. C'est le principal levier d'échelle : sans matrice partagée,
+chaque essai paye l'extraction complète.
 
 ### 8.6 Évaluation et backtest
 
 | Mesure | Valeur |
 | --- | --- |
-| Évaluation d'un candidat (9 000 lignes, 3 plis, sélection incluse) | moyenne **289 ms**, médiane mesurée séparément **≈ 105 ms** |
-| Débit correspondant | **207 candidats/min** (moyenne), ≈ 570/min sur la médiane |
-| Backtest (25 symboles × 500 séances, rebalancement) | 44,8 ms → **279 268 barres/s** |
+| Évaluation d'un candidat (9 000 lignes, 3 plis, sélection incluse) | moyenne **300,7 ms** |
+| Débit correspondant | **199,6 candidats/min** (moyenne) |
+| Backtest (25 symboles × 500 séances, rebalancement) | 54,9 ms → **227 803 barres/s** |
 
 La moyenne est tirée par les candidats à large pool (75–93 variables) : le
 criblage corrèle chaque variable candidate aux variables déjà retenues. Les
@@ -553,16 +552,18 @@ candidats à pool étroit (2–12 variables) descendent à 60–110 ms.
 
 ### 8.7 Calibration statistique (détection vs faux positifs)
 
-Protocole identique dans les deux blocs : walk-forward purgé, FDR BY, PSR,
-PBO, White reality check, holdout **non consommé**. 16 symboles × 420 séances,
-budget 8 candidats, 3 plis de recherche, 3 plis de validation.
+Protocole identique dans les deux blocs : cible alignée sur l'exécution
+(`executionLag = 1`), fenêtre de validation disjointe (30 % du développement),
+walk-forward purgé/embargoé, FDR BY, PSR/DSR avec tous les essais, PBO, White
+reality check, holdout **non consommé**. 16 symboles × 420 séances, budget 8
+candidats, 3 plis de recherche, 3 plis de validation.
 
 Bloc A — configuration par défaut (horizon 5, portefeuille long-only) :
 
-| Monde | Graines | Expériences | Détections statistiques | Validations | Faux positifs |
+| Monde | Graines | Expériences | Détections statistiques | Validations | Faux positifs / détection |
 | --- | --- | ---: | ---: | ---: | ---: |
 | Sans signal | 1–5 | 75 | 0 | 0 | **0 %** |
-| Signal lag-1 injecté | 31, 32 | 30 | 4 | 0 | — |
+| Signal lag-2 injecté | 31, 32 | 30 | 4 | 1 | **50 %** (1/2 runs) |
 
 Bloc B — configuration alignée sur le signal (horizon 1, portefeuille
 long-short, coûts 3 + 1 bp) :
@@ -570,21 +571,24 @@ long-short, coûts 3 + 1 bp) :
 | Monde | Graines | Expériences | Détections statistiques | Validations | Faux positifs / détection |
 | --- | --- | ---: | ---: | ---: | ---: |
 | Sans signal | 1–3 | 45 | 0 | 0 | **0 %** |
-| Signal lag-1 injecté | 31, 32 | 30 | 4 | **3** | **100 %** (2/2 runs) |
+| Signal lag-2 injecté | 31, 32 | 30 | 4 | 2 | **100 %** (2/2 runs) |
 
 Lecture honnête :
 
 - Le filtre ne valide **aucun** candidat sur 8 runs sans signal (0/8 runs,
   0/120 expériences) : pas de faux positif observé sur cet échantillon.
-- Le signal injecté est détecté statistiquement dans les deux blocs (IC rang
-  positif, q-value significative, PBO bas, reality check significatif), mais
-  la **validation économique** (`portfolio_positive_after_costs`) échoue en
-  horizon 5 / long-only : un IC positif ne suffit pas à produire un Sharpe
-  positif après coûts.
-- En configuration alignée (horizon 1, long-short), la détection devient
-  complète : 3 validations sur 2 runs, toujours 0 faux positif sur 3 runs nuls.
-- La porte économique est donc contraignante par construction — c'est le
-  comportement voulu, pas un réglage destiné à faire passer des candidats.
+- Le générateur injecte une autocorrélation de **lag 2**, et non de lag 1 :
+  avec une exécution au close suivant, un signal de lag 1 porte sur un
+  mouvement déjà réalisé avant l'entrée. Les cibles sont désormais calculées
+  sur la fenêtre réellement captable.
+- Le signal est détecté statistiquement dans les deux blocs, mais la
+  **validation économique** (`portfolio_positive_after_costs`) n'aboutit
+  qu'une fois sur deux en horizon 5 / long-only : un IC positif ne suffit pas
+  à produire un Sharpe positif après coûts.
+- En configuration alignée (horizon 1, long-short), les deux runs de signal
+  produisent un candidat validé, toujours sans faux positif sur les runs nuls.
+- Ces taux portent sur 2 graines de signal : ils vérifient le mécanisme de
+  calibration, pas une puissance statistique générale.
 
 ### 8.8 Ce que ces mesures ne montrent pas
 
@@ -592,10 +596,11 @@ Lecture honnête :
   « données réelles » (§7.2) concerne le moteur prévisionnel, pas la découverte.
 - Les débits sont ceux d'une machine à **2 cœurs** ; aucune parallélisation
   multi-processus n'est implémentée, donc aucun gain de cœur n'est revendiqué.
-- Le « million d'expériences » n'est pas atteint : à ~200–570 candidats/min,
-  une campagne de 10 000 évaluations prend 20–50 minutes de calcul pur, avant
-  validation indépendante. Toute extrapolation au-delà est une projection, pas
-  une mesure.
-- La calibration porte sur 10 runs synthétiques : 0/8 faux positifs ne prouve
-  pas un taux de faux positifs nul, seulement l'absence d'observation sur cet
-  échantillon.
+- Le « million d'expériences » n'est pas atteint : à 199,6 candidats/min en
+  moyenne, une campagne de 10 000 évaluations prend ≈ 50 minutes de calcul pur,
+  avant validation indépendante. Toute extrapolation au-delà est une
+  projection, pas une mesure.
+- La calibration porte sur 12 runs synthétiques (8 nuls, 4 avec signal) :
+  0/8 faux positifs ne prouve pas un taux de faux positifs nul, seulement
+  l'absence d'observation sur cet échantillon. Les taux de détection reposent
+  sur 2 graines de signal par bloc.

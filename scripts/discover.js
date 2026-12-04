@@ -37,6 +37,7 @@ function parseArguments(argv) {
     maxValidationCandidates: 2,
     holdout: false,
     predictive: false,
+    signalLag: 2,
     dryRun: false,
     out: null,
     json: false,
@@ -70,6 +71,7 @@ function parseArguments(argv) {
       case '--out': options.out = next(); break;
       case '--holdout': options.holdout = true; break;
       case '--predictive': options.predictive = true; break;
+      case '--signal-lag': options.signalLag = Number(next()); break;
       case '--dry-run': options.dryRun = true; break;
       case '--json': options.json = true; break;
       case '--quiet': options.quiet = true; break;
@@ -116,7 +118,13 @@ function loadBars(options) {
     }
   }
   const symbols = options.symbols || Array.from({ length: 6 }, (_, index) => `SYN${String(index + 1).padStart(2, '0')}`);
-  const bars = syntheticPanel({ symbols, days: options.days, seed: options.seed, predictive: options.predictive });
+  const bars = syntheticPanel({
+    symbols,
+    days: options.days,
+    seed: options.seed,
+    predictive: options.predictive,
+    signalLag: options.signalLag,
+  });
   return {
     bars,
     provenance: {
@@ -125,7 +133,7 @@ function loadBars(options) {
       rows_read: bars.length,
       rejected_or_unparseable: 0,
       note: options.predictive
-        ? 'autocorrélation de lag 1 injectée : sert à tester la puissance de détection, pas une performance de marché'
+        ? `autocorrélation de lag ${options.signalLag} injectée : sert à tester la puissance de détection, pas une performance de marché`
         : 'marche aléatoire : sert à vérifier l’absence de faux positifs',
       read_at: new Date().toISOString(),
     },
@@ -179,6 +187,9 @@ function renderReport({ options, provenance, result, config }) {
   lines.push('```json');
   lines.push(JSON.stringify({
     seed: config.seed,
+    execution_lag: summary.execution_lag,
+    search_window: summary.search_window,
+    validation_window: summary.validation_window,
     search: { budget: config.search.budget, folds: config.search.folds, maxResource: config.search.maxResource, reductionFactor: config.search.reductionFactor },
     validation: config.validation,
     costs: config.costs,
@@ -259,7 +270,7 @@ function format(value) {
 async function main() {
   const options = parseArguments(process.argv.slice(2));
   if (options.help) {
-    console.log(describe({ ...options, input: null, db: null, holdout: false, budget: 8, folds: 3, maxResource: 2, validationFolds: 3, maxValidationCandidates: 2, seed: 20261203 }) + '\nOptions : --input, --db, --symbols, --days, --seed, --budget, --folds, --max-resource, --reduction-factor, --validation-folds, --max-validation-candidates, --models, --cost-bps, --slippage-bps, --holdout, --predictive, --dry-run, --out, --json, --quiet');
+    console.log(describe({ ...options, input: null, db: null, holdout: false, budget: 8, folds: 3, maxResource: 2, validationFolds: 3, maxValidationCandidates: 2, seed: 20261203 }) + '\nOptions : --input, --db, --symbols, --days, --seed, --budget, --folds, --max-resource, --reduction-factor, --validation-folds, --max-validation-candidates, --models, --cost-bps, --slippage-bps, --holdout, --predictive, --signal-lag, --dry-run, --out, --json, --quiet');
     return;
   }
   if (!options.quiet) console.log(describe(options));
@@ -340,6 +351,9 @@ async function main() {
     fs.writeFileSync(path.join(runRoot, 'summary.json'), `${JSON.stringify({
       run_id: result.runId,
       dataset_id: finalSummary.dataset_id,
+      execution_lag: finalSummary.execution_lag,
+      search_window: finalSummary.search_window,
+      validation_window: finalSummary.validation_window,
       counters: {
         generated: finalSummary.generated_candidates,
         experiments: finalSummary.experiments_total,

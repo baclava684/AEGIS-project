@@ -60,9 +60,38 @@ Python.
 
 - Aucune comparaison de performance n'a été faite entre nos modules et ces
   dépôts : les exécuter demanderait d'installer Python, pandas et leurs
-  dépendances, ce que le runtime du projet exclut.
+  dépendances, qui ne font pas partie du runtime Node actuel. Ce choix d'intégration n'est pas une impossibilité technique d'évaluer Python séparément.
 - Les nombres d'étoiles ne mesurent ni la qualité du code ni la validité
   statistique des méthodes.
 - Les idées reprises (successive halving, NSGA-II, FDR, HAC, PBO) sont des
   méthodes publiées ; les implémentations sont indépendantes et testées, mais
   elles ne bénéficient pas de la revue de code de ces projets.
+
+## 5. Vérification au niveau des sources (clones superficiels, 2026-12-03)
+
+Les huit dépôts ci-dessous ont été clonés avec `git clone --depth 1` dans un
+répertoire temporaire, **sans installation, sans exécution de leur code et sans
+copie dans le dépôt**. Les fichiers sources ont été ouverts directement. Les
+commits sont ceux des clones ; les dates de push API du tableau ci-dessus
+peuvent différer (autres branches).
+
+| Dépôt | Commit cloné | Fichiers sources inspectés | Constat |
+| --- | --- | --- | --- |
+| `microsoft/qlib` | `5435523` (2026-10-08) | `qlib/workflow/task/gen.py` (`RollingGen`, `task_generator`), `qlib/data/dataset/handler.py` (`DataHandler`), `qlib/data/ops.py` (`Rolling`, `Ref`), `examples/benchmarks/LightGBM/workflow_config_lightgbm_Alpha158.yaml` | MIT confirmé. Les workflows utilisent bien la cible `Ref($close, -2) / Ref($close, -1) - 1`, qui exclut le mouvement déjà réalisé avant l'exécution : c'est le même alignement que notre `executionLag = 1`. Rolling et recorder confirment l'intérêt d'une séparation tâches/runs, sans reprise de code. |
+| `polakowo/vectorbt` | `16eae93` (2026-11-28) | `LICENSE.md`, `vectorbt/portfolio/base.py` (`Portfolio`, `from_signals`) | Licence **Apache-2.0 + Commons Clause** confirmée dans le texte (« right to Sell » exclu). Séparation signaux/portefeuille confirmée ; non-OSI, donc idées seulement. |
+| `blue-yonder/tsfresh` | `655cddf` (2026-11-30) | `tsfresh/feature_selection/relevance.py` (`calculate_relevance_table`, `fdr_bh`/`fdr_by`), `selection.py`, `transformers/feature_selector.py` | MIT confirmé. La sélection repose bien sur des p-values de pertinence puis Benjamini-Hochberg/Yekutieli ; notre pipeline IC/HAC → FDR suit la même logique, sans les extracteurs pandas. |
+| `optuna/optuna` | `a2b99b2` (2026-11-30) | `optuna/pruners/_successive_halving.py`, `optuna/pruners/_median.py`, `optuna/study/study.py` (`Study.optimize`), `optuna/storages/_rdb/models.py` | MIT confirmé. Successive halving et stockage relationnel confirmés. Notre implémentation reste déterministe et SQLite, sans reprendre TPE ni le code async. |
+| `mlflow/mlflow` | `6e9bca3` (2026-12-03) | `mlflow/store/artifact/artifact_repo.py`, `mlflow/store/artifact/cli.py`, `mlflow/server/auth/sqlalchemy_store.py` | Apache-2.0 confirmé. Le modèle runs/params/métriques/artefacts et le store SQL confirment le choix d'un registre local ; aucun serveur ni client MLflow n'est nécessaire ici. |
+| `trevorstephens/gplearn` | `0390aea` (2026-01-11) | `gplearn/_program.py` (fitness, `parsimony_coefficient`), `gplearn/functions.py` (opérateurs protégés), `gplearn/tests/test_functions.py` | BSD-3-Clause confirmé. Opérateurs protégés et pénalité de parcimonie confirmés ; notre GP reprend ces principes avec simplification et front de Pareto, sans code copié. |
+| `HKUDS/Vibe-Trading` | `b997a1d` (2026-12-03) | `agent/backtest/`, `agent/cli/commands/execution.py`, `live.py`, `paper_trade.py`, `agent/tests/` | MIT confirmé. Le dépôt contient une chaîne d'exécution live/paper et des connecteurs ; ces chemins sont explicitement hors périmètre ici. Seules les idées de journalisation et de séparation proposition/évaluation sont retenues. |
+| `TauricResearch/TradingAgents` | `121265d` (2026-11-25) | `src/agents/`, `src/engine/`, `src/tools/`, `specs/agents/` ; recherche de tests | Apache-2.0 confirmé. Aucun fichier de test trouvé dans le clone ; architecture de rôles/débats non déterministe, inadaptée à une validation statistique reproductible sans harnais supplémentaire. |
+
+Portée de cette vérification : six dépôts ont fait l'objet d'une lecture de
+fichiers sources ciblés ; pour Vibe-Trading et TradingAgents, les preuves
+supplémentaires ci-dessus portent sur les licences et l'arborescence, et non
+sur une revue complète de leurs implémentations. Les autres entrées restent
+une présélection documentaire/métadonnées et ne constituent pas une revue
+source exhaustive de tous les candidats demandés. Le point le plus
+utile pour ce dépôt est la convention de cible de Qlib, qui a directement
+motivé la correction d'alignement `executionLag` dans `data.js`, `features.js`
+et les plis de purge.

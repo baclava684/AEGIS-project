@@ -1,6 +1,6 @@
 # Rapport final — moteur de découverte quantitative
 
-Date : 2026-12-03. Branche : `arena/a3650eee-meridian-project`.
+Date : 2026-12-03. Branche : `arena/5e79fa4c-meridian-project`.
 Périmètre : recherche historique, backtest, simulation papier. **Aucun ordre
 réel n'a été passé, aucun compte de courtage n'a été connecté**, et le module
 ne contient aucun code d'exécution d'ordre.
@@ -8,16 +8,16 @@ ne contient aucun code d'exécution d'ordre.
 Ce rapport ne dit que ce qui a été exécuté. Les chiffres renvoient à
 `docs/BENCHMARKS.md` §8 et à
 `docs/benchmarks/discovery-benchmark-2026-12-03.json` (empreinte
-`5afbc33f3ce0bb15`).
+`42a61e1795daa903`).
 
 ## 1. Ce qui a été livré
 
 | Livrable | Emplacement | État |
 | --- | --- | --- |
-| Moteur de découverte (16 modules, ≈ 6 200 lignes) | `src/engine/discovery/` | implémenté, testé |
+| Moteur de découverte (16 modules, 6 796 lignes) | `src/engine/discovery/` | implémenté, testé |
 | CLI d'étude reproductible | `scripts/discover.js` (`npm run discover`) | exécutée de bout en bout |
 | Banc de mesure | `scripts/benchmark-discovery.js` (`npm run benchmark:discovery`) | exécuté, résultats JSON |
-| Tests dédiés | `tests/40…44-discovery-*.test.js` (33 tests ; **322 tests au total après fusion de `main`, 0 échec**) | passants |
+| Tests dédiés | `tests/40…44-discovery-*.test.js` (38 tests ; **327 tests au total, 0 échec**) | passants |
 | Matrice d'évaluation des dépôts | `docs/REPO-EVALUATION-MATRIX.md` | licences vérifiées le 2026-12-03 via l'API GitHub |
 | Conception et garanties | `docs/DISCOVERY-PLATFORM.md` | à jour |
 | Mesures | `docs/BENCHMARKS.md` §8 | chiffres réels |
@@ -33,12 +33,12 @@ hachés.
 
 | Mesure | Avant | Après |
 | --- | ---: | ---: |
-| 93 variables sur 8 000 barres | 15 414,7 ms | **159,3 ms** (×96,8) |
+| 93 variables sur 8 000 barres | 15 414,7 ms | **136,0 ms** (×113,3) |
 | Forêt aléatoire 20 arbres (6 000 × 10) | 12 607 ms | **157 ms** (×80) |
 | Gradient boosting 20 arbres | 5 286 ms | **113 ms** (×47) |
-| Matrice partagée vs recalcul (5 candidats) | 926,4 ms | **232,0 ms** (×3,99) |
-| Évaluation d'un candidat | — | 105 ms (médiane) / 289 ms (moyenne) |
-| Backtest 25 × 500 séances | — | 44,8 ms (279 268 barres/s) |
+| Matrice partagée vs recalcul (5 candidats) | 994,0 ms | **364,3 ms** (×2,73) |
+| Évaluation d'un candidat | — | 300,7 ms (moyenne), 199,6 candidats/min |
+| Backtest 25 × 500 séances | — | 54,9 ms (227 803 barres/s) |
 
 Points importants : ces gains viennent d'algorithmes (fenêtres O(n), splits par
 histogrammes, caches séparés), pas de matériel supplémentaire ni de
@@ -49,12 +49,13 @@ vectorbt ou tsfresh.
 
 - **Monde sans signal** : 8 runs (120 expériences), **0 candidat validé**,
   0 détection statistique.
-- **Signal lag-1 injecté, configuration par défaut (horizon 5, long-only)** :
-  détection statistique 4 fois sur 30 expériences, **0 validation
-  économique** (Sharpe après coûts négatif).
-- **Signal lag-1, configuration alignée (horizon 1, long-short, coûts 3+1 bp)** :
-  4 détections statistiques, **3 validations sur 2 runs**, 0 faux positif sur
+- **Signal lag-2 injecté, configuration par défaut (horizon 5, long-only)** :
+  4 détections statistiques sur 30 expériences, **1 validation sur 2 runs**.
+- **Signal lag-2, configuration alignée (horizon 1, long-short, coûts 3+1 bp)** :
+  4 détections statistiques, **2 validations sur 2 runs**, 0 faux positif sur
   3 runs nuls.
+- La cible est alignée sur l'exécution (`close[t+1+h]/close[t+1]-1`) et la
+  validation utilise une fenêtre chronologique disjointe de la recherche.
 - Le holdout final a été consommé une seule fois dans l'essai CLI de
   démonstration ; le second appel lève une erreur. Il n'a pas été utilisé pour
   choisir un modèle.
@@ -62,6 +63,7 @@ vectorbt ou tsfresh.
 ### 2.3 Ce que cela ne prouve pas
 
 - 0/8 faux positifs ne prouve pas un taux nul : l'échantillon est trop petit.
+- Les taux de détection reposent sur 2 graines de signal par bloc.
 - Les panels sont synthétiques ; rien ne généralise à un marché réel.
 - La détection dépend du couple horizon/portefeuille : c'est une propriété du
   signal injecté et du protocole, pas une garantie de robustesse générale.
@@ -78,6 +80,10 @@ vectorbt ou tsfresh.
 | `mergedConfig` laissait passer des clés `undefined` | CLI en échec sur `modelTypes` absent | clés `undefined` ignorées ; défaut explicite `modelTypes: null` |
 | `summary()` sans `runId` renvoyait `run: null` | test d'intégration | recherche du dernier run du jeu de données |
 | Rapport CLI utilisait le résumé de `run()` au lieu du run persisté | `pareto_size` indéfini | fusion résumé persisté + compteurs frais |
+| Cible `close[t+h]/close[t]` alors que l'exécution est à `t+1` | le mouvement `t → t+1` était compté avant l'entrée | cible `close[t+1+h]/close[t+1]`, métadonnées d'entrée/sortie, purge sur la fin réelle |
+| « Validation indépendante » rejouée sur les dates de recherche | les candidats avaient déjà influencé la sélection sur ces dates | fenêtre de validation chronologique disjointe (30 % du développement) |
+| DSR de validation calculé sans les essais de recherche | `trialCount` non transmis, dispersion des Sharpes absente | nombre d'essais et Sharpes de tous les candidats (élagués inclus) injectés dans le DSR |
+| Expériences dédupliquées sans le protocole | deux runs avec coûts/fenêtres différents partageaient la même ligne | empreinte candidat + protocole (coûts, holdout, validation, plis) |
 
 Ces défauts ont été trouvés par exécution (tests, CLI, profilage), pas par
 relecture.
