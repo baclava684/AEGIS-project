@@ -224,6 +224,8 @@ export class AnalysisPipeline {
       const ss = JSON.parse(n.sectors_json || '[]');
       return ts.includes(ticker) || ss.includes(company.sector);
     });
+    // Comptage de métadonnées de comparaison uniquement : aucun score sectoriel
+    // n'est calculé à partir de cette liste (ADR-013).
     const sectorPeers = this.db.prepare('SELECT ticker FROM companies WHERE sector = ?').all(company.sector);
     const inputRows = [company, reference, latestEarn, latestDiv, ...weightRows, ...allMacros, ...recentNews, ...quotes].filter(Boolean);
     const demoInputs = inputRows.some((row) => isDemoSource(row.source));
@@ -375,19 +377,11 @@ export class AnalysisPipeline {
       await addLayer('politique', null);
     }
 
-    // Couche 6 : Secteur & perspectives (13%) — momentum relatif sur 30 séances
-    const pNow = quotes[0]?.close ?? refPrice;
-    const p30 = quotes[Math.min(quotes.length - 1, 29)]?.close ?? refPrice;
-    const mom30 = (pNow - p30) / Math.max(0.01, p30);
-    await addLayer('secteur', quotes.length < 2 ? null : {
-      direction: clamp(mom30 * 5, -0.85, 0.85),
-      intensity: 0.7,
-      seriousness: 0.75,
-      sourceConfidence: 0.9,
-      ageDays: 0,
-      label: `Secteur ${company.sector} (${sectorPeers.length} pairs suivis, momentum 30j ${(mom30 * 100).toFixed(1)} %)`,
-      evidence: [company.ticker],
-    });
+    // Couche 6 : Secteur & perspectives (13%) — désactivée jusqu'à disposer
+    // d'un signal sectoriel relatif et d'une validation prédictive indépendante.
+    // Le momentum propre au titre n'est pas une mesure de secteur et les essais
+    // disponibles n'établissent pas sa valeur prédictive (ADR-013).
+    await addLayer('secteur', null);
 
     // Couche 7 : Signal Discord pondéré par la fiabilité bayésienne (n >= 20 uniquement)
     const verifiedScores = new Map();
@@ -548,7 +542,7 @@ export class AnalysisPipeline {
           latestDiv ? `Dividende enregistré${isDemoSource(latestDiv.source) ? ' de démonstration (fictif)' : ''} FY${latestDiv.fiscal_year} : ${latestDiv.amount} ${latestDiv.currency} (rendement ${latestDiv.yield_pct === null ? 'donnée manquante' : `${latestDiv.yield_pct} %`}), statut ${latestDiv.status}, ex-dividende ${latestDiv.ex_date || 'N/A'}.` : 'Aucun dividende enregistré en base.',
         ],
         estimations: [
-          `Score composite 7 couches : ${compositeScore.toFixed(3)}, couverture ${(signalCoverage * 100).toFixed(0)} % → cible P50 ${p50} ${company.currency} (${projection.expected_return_pct} %).`,
+          `Score composite des couches disponibles : ${compositeScore.toFixed(3)}, couverture ${(signalCoverage * 100).toFixed(0)} % → cible P50 ${p50} ${company.currency} (${projection.expected_return_pct} %).`,
           ...explanations,
         ],
         hypotheses: [

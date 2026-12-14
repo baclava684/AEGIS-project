@@ -50,11 +50,6 @@ export function normalizeVaultRelPath(relPath) {
   return parts.join('/');
 }
 
-function isExcluded(rel, excludeDirs) {
-  const segments = rel.split('/');
-  return segments.some((s) => s.startsWith('.') || excludeDirs.includes(s));
-}
-
 // ---------------------------------------------------------------------------
 // Mode 1 — système de fichiers
 // ---------------------------------------------------------------------------

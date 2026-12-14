@@ -1,7 +1,7 @@
 # DEPENDENCIES.md — Inventaire et justifications
 
 **Budget contractuel (§11.2)** : ≤ 25 paquets runtime externes.
-**État réel** : **0 paquet runtime externe** (`dependencies: {}`, `devDependencies: {}`).
+**État réel** : **0 paquet runtime externe** (`dependencies: {}`) ; deux dépendances de développement (`eslint`, `globals`) pour les règles statiques ciblées. `package-lock.json` épingle l'arbre de développement.
 
 ## Modules natifs Node.js 22 utilisés
 
@@ -15,6 +15,12 @@
 | `fetch` (runtime) | Connecteurs live et synchronisation bot Discord, uniquement si activés | `axios` / `undici` — `fetch` est natif et suffisant. |
 | SVG + CSS + JS vanilla | Dataviz et interface sans CDN | `chart.js` / `d3` / `gsap` — dépendances non justifiées au regard du budget. |
 | Tableaux typés JS + `node:crypto` | Calcul vectorisé léger, features, AST symbolique et hachage de dataset | NumPy/Pandas introduiraient une seconde pile runtime pour des séries actuellement limitées. |
+
+## Outil de développement
+
+| Paquet | Rôle | Limite |
+|---|---|---|
+| `eslint` + `globals` (`devDependencies`) | Variables inutilisées, identifiants non définis et règles statiques ciblées via `npm run check:lint` ; versions verrouillées par `package-lock.json` | Aucun lint de style complet ni vérification de types. Non requis pour lancer le service. |
 
 ## Évaluation des frameworks de recherche (décision 2026-12-03)
 

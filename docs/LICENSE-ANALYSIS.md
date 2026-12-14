@@ -3,6 +3,7 @@
 - **Date** : 2026-12-02 (Phase 3) ; **révision** : 2026-12-03 après audit des
   ports `src/engine/quant/` et ajout de `THIRD_PARTY_NOTICES.md`.
 - **Règle** : aucune intégration de code externe sans vérification de licence.
+- **Licence du dépôt** : aucune licence générale n'est déclarée à la racine. Les licences tierces répertoriées ci-dessous ne confèrent pas automatiquement de droits sur le code original de Méridien ; le propriétaire doit décider et ajouter une licence racine avant redistribution.
 - **État** : zéro dépendance runtime (`package.json`, `DEPENDENCIES.md`), mais
   **dix modules** de `src/engine/quant/` sont des ports de code tiers sous
   licence permissive. Les avis exigés par ces licences sont dans
