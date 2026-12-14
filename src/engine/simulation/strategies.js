@@ -137,7 +137,16 @@ export function compareStrategies({ bars, strategies, ...config }) {
 
 /** Utilitaire de signal momentum exporté pour les expériences. */
 export function momentumScore(history, ticker, { lookback = 126, skip = 0 } = {}) {
-  return trailingReturn(history, ticker, lookback + skip);
+  if (!Number.isInteger(lookback) || lookback < 1 || !Number.isInteger(skip) || skip < 0) {
+    throw new RangeError('lookback doit être positif et skip doit être un entier positif ou nul.');
+  }
+  const required = lookback + skip + 1;
+  const rows = history.window(ticker, required);
+  if (rows.length < required) return null;
+  const end = rows.length - 1 - skip;
+  const start = end - lookback;
+  if (start < 0 || !(rows[start].close > 0) || !(rows[end].close > 0)) return null;
+  return rows[end].close / rows[start].close - 1;
 }
 /**
  * Stratégies témoins minimales. Elles ne constituent pas des recommandations :

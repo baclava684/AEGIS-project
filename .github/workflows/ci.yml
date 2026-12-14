@@ -17,5 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Syntaxe, contrats, tests, build et smoke
+      - name: Installer les outils de développement verrouillés
+        run: npm ci
+      - name: Syntaxe, lint, contrats, tests, build et smoke
         run: npm run verify:all

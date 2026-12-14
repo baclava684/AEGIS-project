@@ -279,6 +279,6 @@ test('spreadTermStructure : grille émetteurs × dixièmes, tenor manquant → N
   assert.throws(() => spreadTermStructure({}, {}), RangeError);
   assert.throws(() => spreadTermStructure({ A: { 1: 0.05 } }, {}, { inputUnit: 'zzz' }), RangeError);
   // Tenor entier vs flottant : mêmes colonnes.
-  const mixed = spreadTermStructure({ A: { 5: 0.06, 5.0: 0.06 } }, { 5: 0.035 }, { inputUnit: 'decimal', decimals: null });
+  const mixed = spreadTermStructure({ A: { 5: 0.06, '5.0': 0.06 } }, { 5: 0.035, '5.0': 0.035 }, { inputUnit: 'decimal', decimals: null });
   assert.ok(Math.abs(mixed[0]['5Y_spread_bp'] - 250) < 1e-9, `raw=${mixed[0]['5Y_spread_bp']}`);
 });

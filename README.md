@@ -19,7 +19,7 @@ Suppose you assign a 70% probability to a stock rising over the next month. One 
 | Stage | What Méridien does |
 | --- | --- |
 | Before a forecast | Reads company notes and previous analyses from your vault. |
-| During analysis | Combines seven scoring layers and records forecasts in a structured SQLite ledger. |
+| During analysis | Uses a seven-layer scoring framework with the [unvalidated sector signal neutralized](docs/adr/013-neutralisation-momentum-non-valide.md) and records forecasts in a structured SQLite ledger. |
 | At the forecast horizon | Compares predictions with observed outcomes when eligible market data is available. |
 | Next review | Updates Markdown notes while preserving your designated `HUMAN` sections. |
 
@@ -27,7 +27,7 @@ Use the web terminal, integrate the [REST API](openapi.yaml), or connect an AI a
 
 ## Run the demo
 
-You need [Node.js 22.16 or newer](https://nodejs.org/en/download) with npm. **No `npm install` required.** The interface and most technical guides are in French.
+You need [Node.js 22.16 or newer](https://nodejs.org/en/download) with npm. **No `npm install` required for the demo; the app has no external runtime dependencies.** The interface and most technical guides are in French.
 
 ### 1. Get the source
 
@@ -90,8 +90,11 @@ npm run benchmark:algorithm -- --json
 For code changes, [browse issues](https://github.com/baclava684/Meridian-project/issues), fork the repository, and make one focused change. Check the [architecture](ARCHITECTURE.md) and [test guide](TESTS.md), then run:
 
 ```bash
+npm ci  # Install locked development tools, including ESLint
 npm run verify:all
 ```
+
+`verify:all` runs syntax checks, ESLint, contract checks, the test suite, the build, and an end-to-end smoke test.
 
 Open a pull request describing the problem, your solution, and how you tested it. Include before-and-after screenshots for interface changes or reproducible results for model changes.
 
@@ -115,3 +118,7 @@ Before using real data, start with a clean database and vault. Read the [deploym
 | Start the MCP server | `npm run mcp` |
 
 [Roadmap](docs/LIMITATIONS-ROADMAP.md) · [Maintenance](docs/MAINTENANCE.md) · [Dependencies](DEPENDENCIES.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [All technical docs](docs/)
+
+## License
+
+The repository has no project-wide license. [Third-party notices](THIRD_PARTY_NOTICES.md) cover only the listed components. Ask the owner for permission before redistributing the project.
