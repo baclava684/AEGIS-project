@@ -8,8 +8,8 @@
 ## 1. Protocole non négociable (rappel AGENTS.md)
 
 1. Lire `AGENTS.md` (conventions, invariants, format de rapport).
-2. `npm run verify:all` **vert** avant tout commit :
-   lint → contrats → tests → build → smoke.
+2. `npm ci` pour installer les outils de développement verrouillés, puis `npm run verify:all` **vert** avant tout commit :
+   syntaxe → ESLint → contrats → tests → build → smoke.
 3. Rapport final en **7 sections** (changements / tests / incomplet /
    autonomie / accès / décisions par défaut / risques).
 4. Documentation et UI en **français (FR-FR)** ; `null` (jamais 0) pour une
@@ -22,7 +22,7 @@
 | Nouvelle statistique | `src/engine/statistics.js` | Fonctions pures, `null` si échantillon insuffisant, test dans `tests/20` |
 | Comportement prévisionnel | `src/engine/forecasting.js` | Aucune donnée postérieure à `now` ; EWMA partagé via `ewmaVariance` (ne pas re-coder en inline) |
 | Calibration | `src/engine/calibration.js` | Rétrospectif strict ; `targetCoverage` borné [0,5 ; 0,98] |
-| Score des 7 couches | `src/engine/pipeline.js` (`addLayer`, `DEFAULT_LAYERS` dans `seed.js`) | Ne jamais faire entrer un diagnostic dans le composite (ADR-010) |
+| Score des couches | `src/engine/pipeline.js` (`addLayer`, `DEFAULT_LAYERS` dans `seed.js`) | Couche secteur neutralisée selon ADR-013 ; ne jamais faire entrer un diagnostic dans le composite (ADR-010) |
 | Diagnostics descriptifs | `src/engine/diagnostics.js` | **Jamais** importer pipeline/forecasting ; toujours exposer `applicable` |
 | Métriques de mesure | `scripts/benchmark-algorithm.js` | Seed figé ; ajouter une métrique = contrôle neutre requis (§4) |
 | Coûts / exécution | `src/engine/backtest.js`, `strategies.js`, `portfolio.js` | Fees/slippage toujours modélisés ; aucun ordre réel |
@@ -100,8 +100,8 @@ ADR distinct. Procedure :
 | Signal | Seuil d'action |
 |---|---|
 | `npm run verify:all` | Doit être vert ; 1 échec = pas de commit |
-| Temps `npm test` | Référence ~44 s ; une hausse > 50 % = investiguer |
-| Nombre de tests | 91 au 2026-12-02 ; ne jamais en supprimer sans justification écrite |
+| Temps `npm test` | Dernière mesure locale : ~61 s ; comparer à environnement équivalent et investiguer une hausse > 50 % |
+| Nombre de tests | 330 au 2026-12-14 ; ne jamais en supprimer sans justification écrite |
 | Couverture de documents contractuels | `check-contracts.js` (15 docs, WCAG, budgets HTML) |
 | Benchmark `--json` | Comparer à `docs/BENCHMARKS.md` §3 à chaque release |
 | Dernier commit des dépendances étudiées | Réétudier un dépôt dormant depuis > 2 ans seulement si un besoin concret apparaît |

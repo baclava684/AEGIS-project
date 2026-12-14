@@ -14,15 +14,14 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { canonicalize, seededRandom, sha256, stableId } from './canonical.js';
+import { seededRandom, sha256, stableId } from './canonical.js';
 import { normalizeBars, coverageReport, panelSummary } from './data.js';
 import { createStandardFeatureRegistry, buildFeatureDataset, FeatureCache } from './features.js';
 import { assignFinalHoldout, assignValidationWindow, panelWalkForwardSplits, assertSplitIntegrity, HoldoutVault } from './validation.js';
-import { SearchSpace, configHash, successiveHalving, nsga2, hyperband, randomSearch } from './search.js';
+import { SearchSpace, configHash, successiveHalving, nsga2, randomSearch } from './search.js';
 import { falseDiscoveryRate, probabilityOfBacktestOverfitting, whiteRealityCheck } from './statistics.js';
 import { ResearchStore } from './store.js';
 import { DiscoveryEvaluator, OBJECTIVE_DIRECTIONS, objectiveRecord, compactMetrics, compactObjectives, purgedDevelopmentIndices, dailyLongShortReturns, alignSeries } from './evaluator.js';
-import { labelVector } from './featureSelection.js';
 
 export const DISCOVERY_VERSION = '1.0.0';
 

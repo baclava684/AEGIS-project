@@ -34,17 +34,20 @@ Ce document permet à toute IA autorisée de comprendre, modifier et tester Mér
 7. **Secrets** : jamais de clé réelle, token Discord ou mot de passe commité dans le dépôt.
 8. **Écritures authentifiées** : toute écriture API exige une clé scoppée ou une session (anti-CSRF inclus). Le mode démonstration (`REQUIRE_AUTH_FOR_WRITES=false`) est une option explicite et ne doit jamais devenir le défaut ; l'administration et le pont MCP restent toujours protégés.
 9. **Vitrine autonome** : `meridien.html` doit rester fonctionnel hors ligne ; tout appel API y est conditionné à `location.protocol` http(s) et possède un repli local.
+10. **Signal sectoriel** : le momentum propre à un titre ne peut pas être étiqueté ou utilisé comme signal sectoriel. La couche `secteur` reste indisponible dans le score tant qu'un signal relatif point-in-time n'est pas validé conformément à ADR-013.
 
 ## 4. Protocole obligatoire avant tout commit
 
 ```bash
+npm ci
 npm run verify:all
 # Exécute dans l'ordre :
 # 1. npm run check:syntax    (syntaxe JS, JSON-LD, zéro CDN, zéro localhost navigateur)
-# 2. npm run check:contracts (contrastes WCAG AA, budgets, docs obligatoires ; pas une vérification de types)
-# 3. npm test                (suite complète unitaires + intégration + résilience)
-# 4. npm run build           (artefacts dist/ + manifeste SHA-256)
-# 5. npm run smoke           (parcours HTTP E2E de bout en bout)
+# 2. npm run check:lint      (ESLint : variables inutilisées et erreurs statiques sélectionnées)
+# 3. npm run check:contracts (contrastes WCAG AA, budgets, docs obligatoires ; pas une vérification de types)
+# 4. npm test                (suite complète unitaires + intégration + résilience)
+# 5. npm run build           (artefacts dist/ + manifeste SHA-256)
+# 6. npm run smoke           (parcours HTTP E2E de bout en bout)
 ```
 
 ## 5. Format de compte rendu imposé

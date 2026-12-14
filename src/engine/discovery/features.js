@@ -14,7 +14,7 @@
  * @module engine/discovery/features
  */
 
-import { averageRanks, clamp, mean, quantile, stableId, standardDeviation } from './canonical.js';
+import { averageRanks, clamp, mean, stableId, standardDeviation } from './canonical.js';
 import { groupBarsBySymbol, forwardLabels, marketReturnByDate } from './data.js';
 
 const EPSILON = 1e-12;
@@ -31,12 +31,6 @@ function windowInvalidCounts(values) {
     counts[index + 1] = counts[index] + (Number.isFinite(values[index]) ? 0 : 1);
   }
   return counts;
-}
-
-function rollingWindow(values, index, window) {
-  if (index + 1 < window) return null;
-  const slice = values.slice(index + 1 - window, index + 1);
-  return slice.every(Number.isFinite) ? slice : null;
 }
 
 function returnsFromCloses(bars) {

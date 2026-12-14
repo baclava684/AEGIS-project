@@ -47,8 +47,8 @@ export function validateRecommendation(reco) {
 
 /**
  * Garde-fou §9.5 : si la contribution Discord dépasse 35 % du score composite,
- * une couche dure (fondamentaux, dividendes ou secteur) doit corroborer dans le même sens,
- * sinon la recommandation est dégradée en `surveiller`.
+ * une couche dure (fondamentaux, dividendes ou, si elle est disponible et validée, secteur)
+ * doit corroborer dans le même sens, sinon la recommandation est dégradée en `surveiller`.
  */
 export function applyDiscordGuardrail(action, drivers) {
   const totalAbs = drivers.reduce((acc, d) => acc + Math.abs(d.contribution || 0), 0);
@@ -70,7 +70,7 @@ export function applyDiscordGuardrail(action, drivers) {
       action: 'surveiller',
       downgraded: true,
       discordShare: Number(discordShare.toFixed(4)),
-      reason: 'Garde-fou Discord : contribution > 35 % sans corroboration par une couche dure (fondamentaux/dividendes/secteur).',
+      reason: 'Garde-fou Discord : contribution > 35 % sans corroboration par une couche dure disponible (fondamentaux/dividendes/secteur validé).',
     };
   }
 

@@ -63,10 +63,10 @@ function authenticateBeforeBootstrap(raw) {
   } finally {
     db?.close();
   }
-  return { cfg, principal };
+  return { principal };
 }
 
-const { cfg, principal: preAuth } = authenticateBeforeBootstrap(rawKey);
+const { principal: preAuth } = authenticateBeforeBootstrap(rawKey);
 if (!preAuth) {
   console.error('MERIDIEN_API_KEY invalide ou révoquée (aucune clé active ne correspond).');
   process.exit(2);

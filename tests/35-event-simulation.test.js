@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { runEventBacktest } from '../src/engine/simulation/engine.js';
 import { affordableBuyQuantity, simulateFill, triggeredPrice } from '../src/engine/simulation/execution.js';
 import { normalizeMarketBars } from '../src/engine/simulation/market.js';
-import { buyAndHoldStrategy, compareStrategies, equalWeightStrategy, momentumTopKStrategy } from '../src/engine/simulation/strategies.js';
+import { buyAndHoldStrategy, compareStrategies, equalWeightStrategy, momentumScore, momentumTopKStrategy } from '../src/engine/simulation/strategies.js';
 
 function bar(ticker, date, open, high, low, close, volume = 100000) {
   return { ticker, date, open, high, low, close, volume };
@@ -25,6 +25,18 @@ function flatBars(ticker, closes, { opens = null, volumes = null } = {}) {
     volumes?.[index] ?? 100000,
   ));
 }
+
+test('momentumScore : export correctement calculé avec fenêtre de skip et historique insuffisant', () => {
+  const rows = flatBars('AAA', [100, 110, 120, 130, 140]);
+  const history = {
+    window: (ticker, count) => ticker === 'AAA' ? rows.slice(-count) : [],
+  };
+  assert.ok(Math.abs(momentumScore(history, 'AAA', { lookback: 3, skip: 1 }) - 0.3) < 1e-12);
+  assert.ok(Math.abs(momentumScore(history, 'AAA', { lookback: 3 }) - (140 / 110 - 1)) < 1e-12);
+  assert.equal(momentumScore({ window: () => rows.slice(0, 2) }, 'AAA', { lookback: 3 }), null);
+  assert.throws(() => momentumScore(history, 'AAA', { lookback: 0 }), /lookback/);
+  assert.throws(() => momentumScore(history, 'AAA', { lookback: 3, skip: -1 }), /skip/);
+});
 
 test('simulation : décision à la clôture, exécution à l’ouverture suivante seulement', () => {
   const bars = [

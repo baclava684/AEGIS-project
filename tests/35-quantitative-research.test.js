@@ -11,7 +11,7 @@ import { describeExpression, evaluateExpression, expressionId, generateExpressio
 import { benjaminiHochberg, benjaminiYekutieli, deflatedSharpeRatio, probabilityOfBacktestOverfitting } from '../src/engine/research/statistics.js';
 import { deduplicateConfigurations, iterateGrid, searchSpaceSize, successiveHalving } from '../src/engine/research/search.js';
 import { tpeInspiredSuggestions } from '../src/engine/research/tpe.js';
-import { evaluateFactorWalkForward, evaluateLockedOutOfSample } from '../src/engine/research/validation.js';
+import { buildForwardReturnSamples, evaluateFactorWalkForward, evaluateLockedOutOfSample } from '../src/engine/research/validation.js';
 import { QuantResearchEngine, runAlphaDiscovery } from '../src/engine/research/engine.js';
 import { createAppContext } from '../src/app.js';
 import { createHttpServer } from '../src/server.js';
@@ -191,6 +191,24 @@ test('research.search : grille lazy, déduplication, random/evolution-compatible
   assert.ok(tpe.every((candidate) => !observations.some((item) => JSON.stringify(item.configuration) === JSON.stringify(candidate.configuration))));
 });
 
+test('research.validation : les barres désordonnées, dates dupliquées ou dates civiles invalides sont rejetées', () => {
+  const ascending = [
+    { date: '2024-01-02', close: 100 },
+    { date: '2024-01-03', close: 101 },
+    { date: '2024-01-04', close: 102 },
+  ];
+  const samples = buildForwardReturnSamples(ascending, 1);
+  assert.deepEqual(samples.map((sample) => [sample.date, sample.label_end_date]), [
+    ['2024-01-02', '2024-01-03'],
+    ['2024-01-03', '2024-01-04'],
+  ]);
+  assert.throws(() => buildForwardReturnSamples([...ascending].reverse(), 1), /non chronologique/);
+  assert.throws(() => buildForwardReturnSamples([ascending[0], ascending[0], ascending[2]], 1), /date dupliquée/);
+  assert.throws(() => buildForwardReturnSamples([
+    ascending[0], { date: '2024-02-30', close: 101 }, ascending[2],
+  ], 1), /Date de barre invalide/);
+});
+
 test('research.validation : walk-forward chronologique purgé, holdout séparé et coûts', () => {
   const bars = makeBars(900);
   const matrix = buildMarketFeatureMatrix(bars, { asOf: bars.at(-1).date, windows: [5, 10, 20, 63, 126] });
@@ -327,9 +345,8 @@ test('research API : registre privé, écriture admin-only et validation de budg
         created, updated, close_verified_at, close_verification
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
     `);
-    let insertedQuotes = 0;
     let calendarDay = 0;
-    const insertNextWeekdayQuote = () => {
+    const insertNextWeekdayQuote = (sequence) => {
       let date;
       let weekday;
       do {
@@ -337,22 +354,21 @@ test('research API : registre privé, écriture admin-only et validation de budg
         calendarDay += 1;
         weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
       } while (weekday === 0 || weekday === 6);
-      const close = 100 * Math.exp(insertedQuotes * 0.0001 + Math.sin(insertedQuotes / 8) * 0.02);
+      const close = 100 * Math.exp(sequence * 0.0001 + Math.sin(sequence / 8) * 0.02);
       insertQuote.run(
-        `research_quote_${insertedQuotes}`, 'AIR.PA', date,
-        close * 0.999, close * 1.01, close * 0.99, close, 1000 + insertedQuotes,
+        `research_quote_${sequence}`, 'AIR.PA', date,
+        close * 0.999, close * 1.01, close * 0.99, close, 1000 + sequence,
         'fixture:attested-market', createdAt, createdAt, `${date}T23:00:00.000Z`, 'verified test fixture',
       );
-      insertedQuotes += 1;
     };
-    while (insertedQuotes < 300) insertNextWeekdayQuote();
+    for (let sequence = 0; sequence < 300; sequence += 1) insertNextWeekdayQuote(sequence);
     assert.equal(ctx.db.prepare('SELECT COUNT(*) AS n FROM quotes_daily WHERE ticker = ?').get('AIR.PA').n, 300);
     const insufficientHistoryRun = await ctx.scheduler.runJob('research_discovery');
     assert.equal(insufficientHistoryRun.status, 'degraded');
     assert.equal(insufficientHistoryRun.details.status, 'skipped_insufficient_verified_history');
     assert.equal(insufficientHistoryRun.details.verified_observations, 300);
 
-    insertNextWeekdayQuote();
+    insertNextWeekdayQuote(300);
     assert.equal(ctx.db.prepare('SELECT COUNT(*) AS n FROM quotes_daily WHERE ticker = ?').get('AIR.PA').n, 301);
     const discoveryRun = await ctx.scheduler.runJob('research_discovery');
     assert.equal(discoveryRun.status, 'ok');

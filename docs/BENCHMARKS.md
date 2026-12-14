@@ -373,9 +373,15 @@ Sur DGP synthétiques sans momentum (3 familles × 12 graines), l'IC moyen vaut
 +0,005 / +0,016 / −0,000 et l'exactitude équilibrée bouge de +1,7 / +2,2 /
 −2,4 pts : un monde sans signal produit des écarts de même ampleur.
 
-**Conclusion** : le gain directionnel est un artefact de la dérive haussière du
-marché, pas une valeur prédictive. `compositeScore = 0` est justifié dans le
-banc ; aucune modification de production n'est appliquée.
+**Conclusion de l'expérience du 2026-12-03** : le gain directionnel est un
+artefact de la dérive haussière du marché, pas une valeur prédictive.
+`compositeScore = 0` est justifié dans le banc ; à cette date, aucune
+modification de production n'était appliquée.
+
+**Mise à jour du 2026-12-14** : la couche `secteur` de production a été
+neutralisée par ADR-013. Elle utilisait le momentum individuel du titre et
+n'est pas réactivée tant qu'un signal sectoriel relatif n'a pas passé une
+validation indépendante.
 
 ### 7.9 Contraintes de risque des stratégies — trois défauts corrigés
 
