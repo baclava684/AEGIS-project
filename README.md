@@ -4,6 +4,8 @@ Plateforme d'analyse boursière calibrée, avec mémoire durable Obsidian.
 
 > « Ne jamais repartir de zéro. » Chaque analyse lit le vault Obsidian avant d'être produite, mesure ses propres erreurs à échéance et documente ses enseignements.
 
+> **Licence du dépôt :** aucune licence générale n'est actuellement déclarée à la racine. `THIRD_PARTY_NOTICES.md` couvre les portions tierces, mais ne détermine pas les droits applicables au reste du projet ; une décision du propriétaire est nécessaire avant toute redistribution.
+
 Méridien combine une base transactionnelle SQLite (vérité numérique), un vault Obsidian (mémoire humaine et graphe de connaissances), un moteur de prévision calibré, un registre de recherche quantitative reproductible et un scheduler de 15 jobs (avec un job de découverte optionnel). Il expose un terminal web, une API REST et un serveur MCP pour IA.
 
 ## Sommaire
@@ -29,7 +31,7 @@ git clone https://github.com/baclava684/Meridian-project.git
 cd Meridian-project
 ```
 
-Le projet ne contient aucune dépendance npm externe : il fonctionne uniquement avec les modules natifs de Node.js. Aucun `npm install` n'est nécessaire.
+L'application n'a aucune dépendance npm d'exécution : elle utilise les modules natifs de Node.js. `npm install` n'est pas nécessaire pour `npm start` ; il installe les outils de lint (dépendances de développement) requis par `npm run verify:all` et les tests de contribution.
 
 ---
 
@@ -144,15 +146,17 @@ Pour servir l'application derrière un reverse proxy (Nginx, Caddy, Traefik…),
 ### Test complet recommandé
 
 ```bash
+npm ci                 # une fois après le clonage : outils de développement verrouillés
 npm run verify:all
 ```
 
 Cette commande exécute, dans l'ordre :
 1. `npm run check:syntax` — syntaxe JS, JSON-LD, zéro CDN, zéro `localhost` côté navigateur
-2. `npm run check:contracts` — contrastes WCAG 2.2 AA, budgets, documentation obligatoire
-3. `npm test` — suite complète (unitaires, intégration, résilience, API, SPA, MCP)
-4. `npm run build` — artefacts `dist/` + manifeste SHA-256
-5. `npm run smoke` — parcours HTTP de bout en bout
+2. `npm run check:lint` — règles ESLint contre les variables mortes et erreurs statiques sélectionnées
+3. `npm run check:contracts` — contrastes WCAG 2.2 AA, budgets, documentation obligatoire
+4. `npm test` — suite complète (unitaires, intégration, résilience, API, SPA, MCP)
+5. `npm run build` — artefacts `dist/` + manifeste SHA-256
+6. `npm run smoke` — parcours HTTP de bout en bout
 
 ### Commandes utiles d'exploitation
 
@@ -228,6 +232,7 @@ Détail : `assets/desktop/README.md`.
 | [docs/benchmarks/](./docs/benchmarks/) | Rapports JSON des mesures (robustesse, données réelles, volatilité) |
 | [docs/MAINTENANCE.md](./docs/MAINTENANCE.md) | Guide de maintenance et d'évolution |
 | [docs/LIMITATIONS-ROADMAP.md](./docs/LIMITATIONS-ROADMAP.md) | Limites restantes et feuille de route |
+| [docs/adr/013-neutralisation-momentum-non-valide.md](./docs/adr/013-neutralisation-momentum-non-valide.md) | Neutralisation de la couche sectorielle non validée |
 | [docs/EVENT-SIMULATION.md](./docs/EVENT-SIMULATION.md) | Simulateur événementiel de recherche : contrat causal, coûts, validation, limites |
 | [docs/FORECAST-GOVERNANCE.md](./docs/FORECAST-GOVERNANCE.md) | Registre de prévisions auditable et preuves Obsidian/Discord non fiables |
 | [docs/AUDIT-ADDENDUM-2026-12-03.md](./docs/AUDIT-ADDENDUM-2026-12-03.md) | Corrections du harnais, avant/après vérifiable, nouveaux modules |

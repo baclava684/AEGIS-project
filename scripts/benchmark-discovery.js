@@ -25,7 +25,7 @@ import {
   buildFeatureDataset,
   FeatureCache,
 } from '../src/engine/discovery/features.js';
-import { assignFinalHoldout, panelWalkForwardSplits } from '../src/engine/discovery/validation.js';
+import { panelWalkForwardSplits } from '../src/engine/discovery/validation.js';
 import { DiscoveryEngine } from '../src/engine/discovery/engine.js';
 import { runBacktest, scoresToTargetWeights } from '../src/engine/discovery/backtest.js';
 

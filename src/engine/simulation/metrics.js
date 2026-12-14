@@ -110,7 +110,3 @@ export function summarizeSimulation({
     },
   };
 }
-
-function riskFreeRateRate(value) {
-  return value;
-}
