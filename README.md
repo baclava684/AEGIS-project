@@ -1,239 +1,117 @@
-# Méridien
+<p align="center"><img src="assets/icons/icon-192.png" width="80" alt="Méridien"></p>
 
-Plateforme d'analyse boursière calibrée, avec mémoire durable Obsidian.
+# Méridien — Stock market analysis with an Obsidian research journal
 
-> « Ne jamais repartir de zéro. » Chaque analyse lit le vault Obsidian avant d'être produite, mesure ses propres erreurs à échéance et documente ses enseignements.
+**What did you predict last quarter, why did you believe it, and how close were you?**
 
-Méridien combine une base transactionnelle SQLite (vérité numérique), un vault Obsidian (mémoire humaine et graphe de connaissances), un moteur de prévision calibré, un registre de recherche quantitative reproductible et un scheduler de 15 jobs (avec un job de découverte optionnel). Il expose un terminal web, une API REST et un serveur MCP pour IA.
+Méridien is a self-hosted stock research terminal that connects probabilistic forecasts to the notes behind them. It reads your Obsidian vault before each analysis, tracks outcomes in SQLite, and brings past mistakes into your next review.
 
-## Sommaire
+[**⬇ Download ZIP**](https://github.com/baclava684/Meridian-project/archive/refs/heads/main.zip) · [Run the demo](#run-the-demo) · [Explore the research](#explore-the-research) · [Contribute](#join-the-project)
 
-1. [Télécharger le projet](#1-télécharger-le-projet)
-2. [Prérequis](#2-prérequis)
-3. [Configurer l'application](#3-configurer-lapplication)
-4. [Démarrer l'application (développement)](#4-démarrer-lapplication-développement)
-5. [Démarrer l'application (production)](#5-démarrer-lapplication-production)
-6. [Vérifier le bon fonctionnement](#6-vérifier-le-bon-fonctionnement)
-7. [Raccourci bureau (optionnel)](#7-raccourci-bureau-optionnel)
-8. [Documentation complémentaire](#8-documentation-complémentaire)
+[![CI](https://github.com/baclava684/Meridian-project/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/baclava684/Meridian-project/actions/workflows/ci.yml)
+[![Node.js 22.16+](https://img.shields.io/badge/Node.js-22.16%2B-346751)](https://nodejs.org/en/download)
+[![GitHub stars](https://img.shields.io/github/stars/baclava684/Meridian-project?style=social)](https://github.com/baclava684/Meridian-project/stargazers)
 
----
+## How it works
 
-## 1. Télécharger le projet
+Suppose you assign a 70% probability to a stock rising over the next month. One correct call tells you little. **Across many comparable forecasts made at 70%, did the stock rise about seven times in ten?** That's the question calibration helps answer.
+
+| Stage | What Méridien does |
+| --- | --- |
+| Before a forecast | Reads company notes and previous analyses from your vault. |
+| During analysis | Combines seven scoring layers and records forecasts in a structured SQLite ledger. |
+| At the forecast horizon | Compares predictions with observed outcomes when eligible market data is available. |
+| Next review | Updates Markdown notes while preserving your designated `HUMAN` sections. |
+
+Use the web terminal, integrate the [REST API](openapi.yaml), or connect an AI assistant through the [Model Context Protocol (MCP) server](MCP.md).
+
+## Run the demo
+
+You need [Node.js 22.16 or newer](https://nodejs.org/en/download) with npm. **No `npm install` required.** The interface and most technical guides are in French.
+
+### 1. Get the source
+
+[Download the latest `main` branch as a ZIP](https://github.com/baclava684/Meridian-project/archive/refs/heads/main.zip), extract it, and open a terminal in the folder containing `package.json`. No Git required.
+
+Prefer Git? Run these commands instead:
 
 ```bash
-# Cloner le dépôt
 git clone https://github.com/baclava684/Meridian-project.git
-
-# Entrer dans le dossier
 cd Meridian-project
 ```
 
-Le projet ne contient aucune dépendance npm externe : il fonctionne uniquement avec les modules natifs de Node.js. Aucun `npm install` n'est nécessaire.
+### 2. Configure a local workspace
 
----
-
-## 2. Prérequis
-
-| Outil | Version minimale | Rôle |
-|-------|------------------|------|
-| Node.js | ≥ 22.16.0 | Runtime de l'application (utilise `node:sqlite`) |
-| npm | livré avec Node.js | Scripts de démarrage, migration, test |
-| Git | quelconque | Clonage du dépôt |
-
-Vérifiez votre installation :
-
-```bash
-node --version      # doit afficher v22.16.0 ou plus
-npm --version
-git --version
-```
-
----
-
-## 3. Configurer l'application
-
-### 3.1 Copier le fichier d'exemple d'environnement
+Copy `.env.example` to `.env` using your file manager or terminal:
 
 ```bash
 cp .env.example .env
 ```
 
-Le fichier `.env` est lu automatiquement au démarrage. Il ne remplace jamais une variable déjà définie dans votre environnement.
+On Windows PowerShell, use `Copy-Item .env.example .env`. Set `HOST=127.0.0.1` in `.env` to keep the demo on your computer. Leave the database and vault paths at their defaults so the demo stays separate from your own research.
 
-### 3.2 Variables essentielles à vérifier dans `.env`
-
-| Variable | Défaut | Commentaire |
-|----------|--------|-------------|
-| `NODE_ENV` | `development` | Mettez `production` en déploiement réel |
-| `HOST` | `0.0.0.0` | Adresse d'écoute du serveur HTTP |
-| `PORT` | `3000` | Port du serveur HTTP |
-| `DB_PATH` | `./data/meridien.db` | Chemin de la base SQLite |
-| `OBSIDIAN_VAULT_PATH` | `./Méridien-Vault` | Chemin vers votre vault Obsidian |
-| `OBSIDIAN_VAULT_MODE` | `auto` | `auto` \| `filesystem` \| `rest` |
-| `SESSION_SECRET` | `change-me-...` | **À changer impérativement en production** (min. 32 caractères) |
-| `DEFAULT_ADMIN_API_KEY` | clé de dev | **À remplacer en production** |
-| `REQUIRE_AUTH_FOR_WRITES` | `true` | Gardez `true` sauf instance de démo locale |
-| `ENABLE_RESEARCH_AUTORUN` | `false` | Job hebdomadaire de recherche sur clôtures attestées uniquement ; activation volontaire |
-
-Les variables supplémentaires (sources live, LLM, Discord, TLS, etc.) figurent toutes dans `.env.example` avec leurs valeurs par défaut.
-
-> **Important :** ne commitez jamais votre `.env` contenant de vrais secrets (clés API, tokens Discord, `SESSION_SECRET`). Il est déjà ignoré par Git via `.gitignore`.
-
----
-
-## 4. Démarrer l'application (développement)
+### 3. Start the terminal
 
 ```bash
-# 1. Appliquer les migrations SQLite (versions 001 à 007)
 npm run migrate
-
-# 2. Charger le jeu de démonstration (FICTIF — jamais en production)
 npm run seed
-
-# 3. Démarrer le serveur HTTP + scheduler
 npm start
 ```
 
-Ou en mode rechargement automatique à chaque modification :
+Open [the terminal](http://localhost:3000), then visit [Analyses](http://localhost:3000/analyses). Compare a company’s analysis with its Markdown notes in `Méridien-Vault/`. If the page doesn’t load, check [service health](http://localhost:3000/health) and the terminal logs.
+
+Stop with `Ctrl+C`. Next time, just run `npm start`. Prefer a dedicated window? See the [desktop launcher guide](assets/desktop/README.md).
+
+> **Demo data is fictional and excluded from calibration.** Never seed a production database. Méridien is a research tool, not investment advice.
+
+## Explore the research
+
+The quantitative research lab tests candidate signals separately from production models. Weekly discovery is off by default and requires verified closing prices. You can reproduce a synthetic benchmark without a live market feed:
 
 ```bash
-npm run dev
+npm run benchmark:algorithm -- --json
 ```
 
-Le laboratoire de recherche quantitatif est consultable par l'API admin et n'altère jamais les modèles de production. Pour ajouter le job de découverte hebdomadaire (un titre par passage, clôtures attestées requises), activez explicitement `ENABLE_RESEARCH_AUTORUN=true` ; il reste désactivé par défaut. Détails et limites : [`docs/QUANTITATIVE-RESEARCH.md`](./docs/QUANTITATIVE-RESEARCH.md).
+- **How are forecasts built?** Read the [forecasting algorithm](docs/ALGORITHM.md) and [forecast governance](docs/FORECAST-GOVERNANCE.md).
+- **Do the results hold up?** Inspect the [benchmarks and limitations](docs/BENCHMARKS.md), [raw reports](docs/benchmarks/), and [rejected experiments](docs/DISCOVERY-REPORT.md).
+- **Want to test a signal?** Start with the [quantitative research guide](docs/QUANTITATIVE-RESEARCH.md) and [event-driven simulation](docs/EVENT-SIMULATION.md).
 
-Ouvrez ensuite votre navigateur sur :
+## Join the project
 
-```
-http://localhost:3000
-```
+**A useful first contribution is a question the demo couldn't answer.** [Open an issue](https://github.com/baclava684/Meridian-project/issues/new) with what you tried, what you expected, and what happened. Use fictional examples and remove private notes, credentials, and portfolio details.
 
-### Ce qu'il se passe au premier démarrage
+| If you enjoy… | Try this first |
+| --- | --- |
+| Equity research | Walk through one demo analysis and flag a conclusion that needs clearer evidence. |
+| Statistics | Reproduce a benchmark and share a case where the baseline wins. |
+| Writing or design | Translate a setup guide or suggest a clearer way to display uncertainty. |
+| JavaScript | Add a regression test for missing market data or preservation of handwritten notes. |
 
-- Une base SQLite vide est créée à l'emplacement `DB_PATH`.
-- En développement, un jeu de données de démonstration se charge automatiquement : ses cours, états financiers et historiques **ne sont pas des données de marché**, sont signalés dans l'interface et exclus de la calibration. Ne les utilisez pas pour une décision d'investissement réelle.
-- Le terminal web est accessible à `/`, les analyses à `/analyses`, l'administration à `/admin`, et la santé du service à `/health`.
-
----
-
-## 5. Démarrer l'application (production)
-
-```bash
-# 1. Passer en mode production
-export NODE_ENV=production
-
-# 2. Appliquer les migrations
-npm run migrate
-
-# 3. Démarrer le service
-npm start
-```
-
-En production :
-- Le jeu de démonstration est **interdit** (le seed ne s'exécute pas).
-- Les contrôles de sécurité sont activés (HTTPS fortement recommandé, `COOKIE_SECURE=true`, `SESSION_SECRET` fort).
-- Toute écriture API exige une clé API scopée ou une session ouverte.
-
-Pour servir l'application derrière un reverse proxy (Nginx, Caddy, Traefik…), mettez `TRUST_PROXY=true` **uniquement** si le proxy est de confiance et définit `X-Forwarded-For`.
-
----
-
-## 6. Vérifier le bon fonctionnement
-
-### Test complet recommandé
+For code changes, [browse issues](https://github.com/baclava684/Meridian-project/issues), fork the repository, and make one focused change. Check the [architecture](ARCHITECTURE.md) and [test guide](TESTS.md), then run:
 
 ```bash
 npm run verify:all
 ```
 
-Cette commande exécute, dans l'ordre :
-1. `npm run check:syntax` — syntaxe JS, JSON-LD, zéro CDN, zéro `localhost` côté navigateur
-2. `npm run check:contracts` — contrastes WCAG 2.2 AA, budgets, documentation obligatoire
-3. `npm test` — suite complète (unitaires, intégration, résilience, API, SPA, MCP)
-4. `npm run build` — artefacts `dist/` + manifeste SHA-256
-5. `npm run smoke` — parcours HTTP de bout en bout
+Open a pull request describing the problem, your solution, and how you tested it. Include before-and-after screenshots for interface changes or reproducible results for model changes.
 
-### Commandes utiles d'exploitation
+**Want to help without writing code?** [Star Méridien on GitHub](https://github.com/baclava684/Meridian-project) to find it again, or share it with someone who keeps an investment journal. Ask them how they check their old predictions.
 
-| Commande | Rôle |
-|----------|------|
-| `npm test` | Lance la suite de tests `node:test` |
-| `npm run db:backup` | Snapshot SQLite vérifié |
-| `npm run db:restore -- <fichier.sqlite>` | Restauration (service arrêté) |
-| `npm run ops:check [-- --online]` | Diagnostic de préparation |
-| `npm run mcp` | Serveur MCP (stdio + pont HTTP) |
-| `npm run import:market -- <fichier.json>` | Import de données de marché autorisées |
-| `node scripts/benchmark-algorithm.js --json` | Benchmark synthétique déterministe (ancienne règle vs v2) |
-| `node scripts/benchmark-robustness.js` | Robustesse multi-DGP multi-graines (inférence par blocs) |
-| `node scripts/benchmark-real-data.js --download` | Banc sur données réelles (CSV MIT, non commité) |
-| `node scripts/experiment-volatility.js` | Comparaison d'estimateurs de volatilité |
-| `node scripts/experiment-signal.js` | Valeur prédictive du tilt de score composite |
+## Operate your own instance
 
-### Santé du service
+Before using real data, start with a clean database and vault. Read the [deployment runbook](RUNBOOK.md) and [security guide](SECURITY.md). The demo settings are not safe for public deployment.
 
-Une fois démarré, consultez :
+- Set `NODE_ENV=production`, replace `DEFAULT_ADMIN_API_KEY`, and generate a strong `SESSION_SECRET` of at least 32 characters. Never commit `.env`.
+- Use HTTPS, set `COOKIE_SECURE=true`, and keep `REQUIRE_AUTH_FOR_WRITES=true`. Enable `TRUST_PROXY` only behind a trusted proxy.
+- Review [configuration options](.env.example), run `npm run migrate` and `npm run ops:check`, then start with `npm start`.
 
-```
-http://localhost:3000/health
-```
+| Task | Command |
+| --- | --- |
+| Restart automatically during development | `npm run dev` |
+| Run the test suite | `npm test` |
+| Import authorized market data | `npm run import:market -- prices.json` |
+| Create a verified SQLite backup | `npm run db:backup` |
+| Restore with the service stopped | `npm run db:restore -- backup.sqlite` |
+| Start the MCP server | `npm run mcp` |
 
----
-
-## 7. Raccourci bureau (optionnel)
-
-Windows et macOS :
-
-```bash
-# Créer l'icône + raccourci « Méridien » sur le Bureau
-npm run desktop:install
-
-# Démarrer le serveur local et ouvrir le terminal en plein écran
-npm run desktop
-```
-
-Avec un navigateur compatible (Chrome, Chromium, Edge, Brave ou Vivaldi), le lanceur ouvre une nouvelle fenêtre en plein écran. **F11** permet toujours de quitter puis de réactiver ce mode ; le mode kiosque n'est pas utilisé. Si le navigateur n'est pas détecté sous Linux, son exécutable peut être précisé avec `MERIDIEN_BROWSER=/chemin/vers/navigateur npm run desktop`.
-
-Un profil navigateur dédié et persistant évite qu'une instance déjà ouverte ignore les options de démarrage. Il conserve les réglages de Méridien séparément de votre navigation habituelle. Sous Windows, le lanceur PowerShell active cette fenêtre puis envoie un **F11 natif**, y compris avec Brave.
-
-Détail : `assets/desktop/README.md`.
-
----
-
-## 8. Documentation complémentaire
-
-| Document | Contenu |
-|----------|---------|
-| [ARCHITECTURE.md](./ARCHITECTURE.md) | Flux, responsabilités, choix techniques |
-| [docs/ALGORITHM.md](./docs/ALGORITHM.md) | Moteur prévisionnel v2, calibration, HRP |
-| [docs/QUANTITATIVE-RESEARCH.md](./docs/QUANTITATIVE-RESEARCH.md) | Découverte de features symboliques, validation multi-fidélité, corrections statistiques et registre expérimental |
-| [AGENTS.md](./AGENTS.md) | Contrat de contribution pour IA autorisées |
-| [openapi.yaml](./openapi.yaml) | Spécification complète de l'API REST |
-| [MCP.md](./MCP.md) | Outils MCP : entrées, sorties, scopes |
-| [RUNBOOK.md](./RUNBOOK.md) | Mise en service, incidents, sauvegarde, restauration |
-| [SECURITY.md](./SECURITY.md) | Modèle de sécurité, scopes, rotation des secrets |
-| [DEPENDENCIES.md](./DEPENDENCIES.md) | Inventaire des dépendances (0 paquet runtime externe) |
-| [TESTS.md](./TESTS.md) | Stratégie de test, couverture, commandes |
-| [docs/AUDIT-INITIAL.md](./docs/AUDIT-INITIAL.md) | Audit initial : défauts identifiés et mesures avant |
-| [docs/AUDIT-2026-12-03.md](./docs/AUDIT-2026-12-03.md) | Audit de vérification : défauts A1–A10, corrections, mesures, limites |
-| [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) | Textes de licence MIT / BSD-3 et inventaire des ports |
-| [docs/RESEARCH-SIX-REPOS.md](./docs/RESEARCH-SIX-REPOS.md) | Étude comparée de six dépôts de référence |
-| [docs/LICENSE-ANALYSIS.md](./docs/LICENSE-ANALYSIS.md) | Licences étudiées et compatibilité (0 dépendance) |
-| [docs/TARGET-ARCHITECTURE.md](./docs/TARGET-ARCHITECTURE.md) | Architecture cible et état d'avancement |
-| [docs/PLAN-PRIORISE.md](./docs/PLAN-PRIORISE.md) | Plan priorisé et choix écartés |
-| [docs/BENCHMARKS.md](./docs/BENCHMARKS.md) | Benchmarks avant/après, robustesse, données réelles, limites |
-| [docs/DISCOVERY-PLATFORM.md](./docs/DISCOVERY-PLATFORM.md) | Moteur de découverte : modules, invariants de validation, tests, mesures |
-| [docs/DISCOVERY-REPORT.md](./docs/DISCOVERY-REPORT.md) | Rapport final : résultats mesurés, composants rejetés, limites, prochaines étapes |
-| [docs/REPO-EVALUATION-MATRIX.md](./docs/REPO-EVALUATION-MATRIX.md) | Matrice d'évaluation des dépôts (licences vérifiées, décisions) |
-| [docs/benchmarks/](./docs/benchmarks/) | Rapports JSON des mesures (robustesse, données réelles, volatilité) |
-| [docs/MAINTENANCE.md](./docs/MAINTENANCE.md) | Guide de maintenance et d'évolution |
-| [docs/LIMITATIONS-ROADMAP.md](./docs/LIMITATIONS-ROADMAP.md) | Limites restantes et feuille de route |
-| [docs/EVENT-SIMULATION.md](./docs/EVENT-SIMULATION.md) | Simulateur événementiel de recherche : contrat causal, coûts, validation, limites |
-| [docs/FORECAST-GOVERNANCE.md](./docs/FORECAST-GOVERNANCE.md) | Registre de prévisions auditable et preuves Obsidian/Discord non fiables |
-| [docs/AUDIT-ADDENDUM-2026-12-03.md](./docs/AUDIT-ADDENDUM-2026-12-03.md) | Corrections du harnais, avant/après vérifiable, nouveaux modules |
-
----
-
-## ⚠️ Avertissement
-
-Méridien est un **outil d'aide à la décision, pas un conseil en investissement**. Ses résultats dépendent de la qualité des données et des hypothèses, et doivent être relus avant toute décision. Le jeu de démonstration contient des données fictives et ne doit jamais servir de base à une décision réelle.
+[Roadmap](docs/LIMITATIONS-ROADMAP.md) · [Maintenance](docs/MAINTENANCE.md) · [Dependencies](DEPENDENCIES.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [All technical docs](docs/)
