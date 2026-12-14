@@ -2,6 +2,7 @@
 
 - **Statut** : Accepté
 - **Date** : 2026-12-01
+- **Évolution** : la couche secteur de production est neutralisée depuis le 2026-12-14 ; voir ADR-013.
 
 ## Contexte
 Les recommandations doivent éviter l'arbitraire, le sur-apprentissage sur petits échantillons et le biais de popularité communautaire.

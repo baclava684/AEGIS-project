@@ -1,4 +1,3 @@
-const SQRT_2PI = Math.sqrt(2 * Math.PI);
 const EULER_MASCHERONI = 0.5772156649015329;
 
 export function finiteValues(values) {

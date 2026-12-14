@@ -87,6 +87,13 @@ describe('quant.fixedincome — cash-flows, prix, YTM', () => {
     assert.throws(() => bondCashflows(NaN, COUPON, N, FREQ), /doit être fini/);
   });
 
+  it('accruedInterest : endpoints, prorata et bornes du règlement', () => {
+    assert.equal(accruedInterest(FACE, COUPON, FREQ, '2024-01-01', '2024-01-01', '2024-07-01'), 0);
+    assert.equal(accruedInterest(FACE, COUPON, FREQ, '2024-01-01', '2024-04-01', '2024-07-01'), 1.25);
+    assert.equal(accruedInterest(FACE, COUPON, FREQ, '2024-01-01', '2024-07-01', '2024-07-01'), 2.5);
+    assert.throws(() => accruedInterest(FACE, COUPON, FREQ, '2024-01-01', '2024-08-01', '2024-07-01'), /doit tomber/);
+  });
+
   it('bondPrice oracle + compounding continue + gardes', () => {
     const price = bondPrice(FACE, COUPON, YTM, N, FREQ);
     assert.ok(Math.abs(price - BOND.price) < 1e-12, String(price));

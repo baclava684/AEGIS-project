@@ -3,6 +3,7 @@
 ## Commandes
 
 ```bash
+npm ci                # Installer les outils de développement verrouillés (une fois par checkout)
 npm test              # Suite complète node:test (tests/*.test.js)
 npm run test:simulation # Tests ciblés simulateur + validation + gouvernance
 npm run benchmark:algorithm # Benchmark synthétique déterministe ancienne règle vs moteur v2
@@ -14,10 +15,11 @@ npm run discover                     # Étude de découverte reproductible (CLI,
 npm run benchmark:discovery          # Banc du moteur de découverte (variables, échelle, caches, calibration)
 npm run benchmark:simulation           # Banc synthétique du simulateur événementiel (walk-forward, coûts, régimes)
 npm run check:syntax  # Syntaxe JS, JSON-LD, zéro CDN dans meridien.html, zéro localhost navigateur
-npm run check:contracts # Contrats WCAG 2.2 AA, budgets poids, docs obligatoires (pas de vérification de types)
+npm run check:lint    # ESLint : variables inutilisées et erreurs statiques sélectionnées (pas de vérification de types)
+npm run check:contracts # Contrats WCAG 2.2 AA, budgets poids, docs obligatoires
 npm run build         # Artefacts dist/ + manifeste SHA-256 + vérification budgets
 npm run smoke         # Parcours HTTP E2E complet (accueil → 401 puis analyse authentifiée → prévisions → rapport → journal → administration → /health)
-npm run verify:all    # Enchaîne check:syntax + check:contracts + test + build + smoke
+npm run verify:all    # Enchaîne syntax + lint + contracts + tests + build + smoke
 ```
 
 ## Périmètre couvert
@@ -59,8 +61,8 @@ npm run verify:all    # Enchaîne check:syntax + check:contracts + test + build 
 | `tests/32-validation-engine.test.js` | Moteur de validation : métriques, bootstrap et permutation **par blocs** (les tests échouent si les blocs sont remplacés par des observations isolées), p-value exacte par énumération, générateurs de DGP déterministes, banc sans fuite temporelle, parseur de données réelles. |
 | `tests/33-risk-model.test.js` | Validation VaR hors échantillon : couverture correcte sur rendements iid, **détection** d'un modèle inadéquat (volatilité qui change), **absence de fuite** (la VaR jugée en `t` n'intègre jamais le rendement de `t`), échantillons insuffisants → statut explicite, déterminisme. |
 | `tests/34-strategy-constraints.test.js` | Contraintes de risque de `proposeStrategy` : une cible de drawdown plus serrée **réduit** le plafond de position (sens inversé avant le 2026-12-03) ; corrélation de sélection calculée sur les **dates communes** (un appariement par indice rapportait +1 là où la corrélation réelle est −1) ; plafond publié = plafond appliqué, avec limitation quand il a été relevé ; données non attestées → aucune métrique inventée. |
-| `tests/35-quantitative-research.test.js` | Catalogue OHLCV et features cross-sectionnelles, fenêtres et cutoff, DSL symbolique fermé, random/TPE/successive halving, FDR/DSR/PBO, labels non chevauchants, walk-forward purgé et holdout, coûts, persistance des essais, sélection des 10 000 lignes récentes, contrôle API ; scheduler opt-in (300 clôtures rejetées, 301 acceptées) et aucune promotion automatique. |
-| `tests/35-event-simulation.test.js` | Simulateur événementiel : décision à la clôture et exécution à l'ouverture suivante ; market/limit/stop ; frais et slippage ; participation au volume ; partiels et GTC ; cash jamais négatif ; kill-switch ; historique causal figé ; baselines et comparaison. |
+| `tests/35-quantitative-research.test.js` | Catalogue OHLCV et features cross-sectionnelles, fenêtres et cutoff, DSL symbolique fermé, random/TPE/successive halving, FDR/DSR/PBO, labels non chevauchants, validation des dates strictement chronologiques (ordre, doublons, date civile), walk-forward purgé et holdout, coûts, persistance des essais, sélection des 10 000 lignes récentes, contrôle API ; scheduler opt-in (300 clôtures rejetées, 301 acceptées) et aucune promotion automatique. |
+| `tests/35-event-simulation.test.js` | Simulateur événementiel : décision à la clôture et exécution à l'ouverture suivante ; market/limit/stop ; frais et slippage ; participation au volume ; partiels et GTC ; cash jamais négatif ; kill-switch ; historique causal figé ; baselines et comparaison ; utilitaire `momentumScore` (fenêtre de skip, historique insuffisant et paramètres invalides). |
 | `tests/36-research-validation.test.js` | Protocoles de recherche : empreinte des données, splits chronologiques avec embargo, walk-forward et chaînage OOS, sensibilités paramètres/coûts, ablation, régimes, bootstrap par blocs, run cards ; régressions du harnais (série désordonnée, direction nulle). |
 | `tests/37-forecast-tracker.test.js` | Registre de prévisions append-only : hypothèses/incertitude/limites obligatoires, chaîne SHA-256, résolution sans look-ahead, évaluation, persistance atomique ; preuves Obsidian/Discord non fiables, secrets masqués et citations vérifiables. |
 | `tests/40-discovery-data-features.test.js` | Canonicalisation, doublons/dates, étiquettes forward, **cible alignée sur le lag d'exécution**, couverture, registre scellé de 93 variables, **non-anticipation prouvée** (troncature du futur), matrice cross-sectionnelle. |
@@ -70,8 +72,7 @@ npm run verify:all    # Enchaîne check:syntax + check:contracts + test + build 
 | `tests/44-discovery-cli.test.js` | Étude CLI de bout en bout (rapport, summary.json, base de recherche cohérente), essai à blanc sans artefact, holdout non consommé sans candidat validé. |
 | `tests/22-desktop-fullscreen.test.js` | Lancement Unix avec faux navigateur : profil dédié créé et transmis même avec espaces, options de maximisation et `--start-fullscreen`, URL et port corrects, sans mode kiosque ; sous Windows, délégation PowerShell, détection du navigateur Chromium par défaut (notamment Brave), activation de sa fenêtre et envoi du **F11 natif**, sans mode kiosque. |
 
-**État au 2026-12-03** : `npm test` → **327 tests comptés par node:test, 0 échec** (289 après fusion de la PR #19 : simulateur événementiel, validation de recherche et gouvernance des prévisions ; + 38 tests du moteur de découverte `tests/40…44`).
-Le nombre de tests et les résultats effectifs sont ceux affichés par `npm run verify:all`. Les intégrations réseau, Discord et Obsidian REST sont testées par fixtures ou serveurs simulés, **pas** par connexion à un compte ou fournisseur réel. Un smoke local réussi n'atteste ni les données de marché ni un déploiement de production.
+**Dernière mesure au 2026-12-14** : `npm run verify:all` → **330 tests, 0 échec**, syntaxe, ESLint, contrats, build et smoke OK (environ 72 s dans cet environnement). Les intégrations réseau, Discord et Obsidian REST sont testées par fixtures ou serveurs simulés, **pas** par connexion à un compte ou fournisseur réel. Un smoke local réussi n'atteste ni les données de marché ni un déploiement de production. Le point de mesure antérieur de 327 tests (2026-12-03) est historique.
 
 ## Seuils bloquants
 
@@ -79,4 +80,4 @@ Le nombre de tests et les résultats effectifs sont ceux affichés par `npm run 
 - Contrastes WCAG 2.2 AA ≥ 4,5:1 vérifiés mathématiquement.
 - `meridien.html` < 700 Ko brut, CSS gzip < 25 Ko, JS gzip < 60 Ko.
 
-`npm run lint` reste un alias de compatibilité pour `check:syntax` ; ce projet ne dispose pas actuellement de vérification statique de types ou de lint sémantique.
+`npm run lint` exécute `check:syntax` puis ESLint. ESLint couvre les variables inutilisées et un ensemble ciblé d'erreurs statiques ; aucune vérification de types n'est activée pour le moment.

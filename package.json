@@ -19,12 +19,13 @@
     "benchmark:discovery": "node scripts/benchmark-discovery.js",
     "benchmark:quant-research": "node scripts/benchmark-quant-research.js",
     "benchmark:simulation": "node scripts/benchmark-simulation.js",
-    "lint": "node scripts/lint.js",
+    "lint": "node scripts/lint.js && eslint src scripts tests",
+    "check:lint": "eslint src scripts tests",
     "build": "node scripts/build.js",
     "smoke": "node scripts/smoke-e2e.js",
     "desktop": "bash scripts/meridien-desktop.sh",
     "desktop:install": "bash scripts/install-desktop-shortcut.sh",
-    "verify:all": "npm run check:syntax && npm run check:contracts && npm run test && npm run build && npm run smoke",
+    "verify:all": "npm run check:syntax && npm run check:lint && npm run check:contracts && npm run test && npm run build && npm run smoke",
     "db:backup": "node scripts/db-backup.js",
     "db:restore": "node scripts/db-restore.js",
     "import:market": "node scripts/import-market.js",
@@ -33,6 +34,8 @@
     "check:contracts": "node scripts/check-contracts.js",
     "discover": "node scripts/discover.js"
   },
-  "dependencies": {},
-  "devDependencies": {}
+  "devDependencies": {
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0"
+  }
 }

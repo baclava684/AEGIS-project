@@ -177,3 +177,28 @@ Détail et mesures : `docs/AUDIT-2026-12-03.md` (A1 à A10). Résumé :
 - Revérifier les révisions/licences des six dépôts si une intégration de code
   est envisagée ; les documents existants restent la référence, mais cette
   session n'a pas recloné les dépôts externes.
+
+---
+
+## Mise à jour de maintenance — 2026-12-14
+
+- `src/engine/research/validation.js` rejette maintenant les barres aux dates
+  invalides, dupliquées ou non chronologiques ; test de régression ajouté.
+- La couche de score `secteur` a été neutralisée dans le pipeline : le momentum
+  individuel n'est plus présenté comme signal sectoriel ni transmis au score.
+  Décision et critères de réactivation : `docs/adr/013-neutralisation-momentum-non-valide.md`.
+- Un contrôle ESLint ciblé (`no-undef`, variables inutilisées et erreurs
+  statiques sélectionnées) a été ajouté avec `eslint` et `globals` en dépendances
+  de développement, verrouillées par `package-lock.json`. La CI installe via
+  `npm ci` avant `verify:all`.
+- Le contrôle a également exposé un export `momentumScore` qui appelait une
+  fonction inexistante ; l'implémentation respecte maintenant `lookback` et
+  `skip`, avec tests d'historique insuffisant et paramètres invalides.
+- Plusieurs imports, variables et fonctions mortes ont été retirés ; le test de
+  tenors flottants a été rendu non ambigu, et un test d'intérêts courus a été
+  ajouté.
+- Licence : le dépôt n'a toujours pas de licence générale à la racine. README
+  et analyse des licences le signalent explicitement ; la décision relève du
+  propriétaire.
+- Vérification : `npm run verify:all` — **330 tests, 0 échec**, syntaxe, lint,
+  contrats, build et smoke réussis ; environ 72 s dans cet environnement.

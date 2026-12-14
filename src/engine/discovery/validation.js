@@ -12,7 +12,7 @@
 
 import { directionalMetrics, regressionMetrics } from './models.js';
 import { deflatedSharpeRatio, neweyWestTest, probabilisticSharpeRatio, sharpeRatio } from './statistics.js';
-import { mean, quantile, spearman, standardDeviation } from './canonical.js';
+import { mean, spearman, standardDeviation } from './canonical.js';
 
 /** Sépare les dates de développement du holdout final (dernières dates). */
 export function assignFinalHoldout(dataset, { fraction = 0.2, startDate = null, minDates = 20 } = {}) {
@@ -117,7 +117,6 @@ export function panelWalkForwardSplits(dataset, {
       : (fold === folds - 1 ? dates.length : Math.min(dates.length, (fold + 2) * block));
     if (testStartIndex >= testEndIndex) continue;
     const testDates = (testStartDate ? testPool : dates).slice(testStartIndex, testEndIndex);
-    const testSet = new Set(testDates);
     const test = [];
     for (const date of testDates) test.push(...(rowsByDate.get(date) || []));
     const testStartGlobal = dateToIndex.get(testDates[0]);
