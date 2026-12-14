@@ -43,6 +43,11 @@ test('Pipeline 5 étages : lecture vault obligatoire AVANT prévision, invalidat
     assert.ok(res.vaultContext.total_related_notes > 0);
     assert.ok(res.vaultContext.lessons.length >= 1, 'La leçon historique AIR.PA doit être lue depuis le vault');
 
+    // Le signal sectoriel reste absent jusqu’à disposer de données sectorielles
+    // relatives et d’une validation prédictive ; le momentum titre seul ne confirme rien.
+    assert.ok(res.forecast.missing_layers.includes('secteur'));
+    assert.ok(!res.forecast.drivers.some((driver) => driver.layer === 'secteur'));
+
     // Contrats forecast
     assert.ok(res.forecast.p10 < res.forecast.p50 && res.forecast.p50 < res.forecast.p90);
     assert.ok(res.forecast.invalidation.length > 0);

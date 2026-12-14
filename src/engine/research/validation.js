@@ -15,11 +15,24 @@ function validClose(value) {
   return Number.isFinite(Number(value)) && Number(value) > 0;
 }
 
+function validCivilDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const timestamp = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+}
+
 /** Alignement du feature au close t avec la cible log(C_(t+h)/C_t). */
 export function buildForwardReturnSamples(bars, horizon, { stride = horizon } = {}) {
   if (!Array.isArray(bars) || bars.length < 2) throw new RangeError('Au moins deux bougies sont nécessaires.');
   if (!Number.isInteger(horizon) || horizon < 1 || horizon > 2520 || !Number.isInteger(stride) || stride < horizon) {
     throw new RangeError('horizon doit être positif et stride doit être ≥ horizon (labels non chevauchants).');
+  }
+  for (let index = 0; index < bars.length; index += 1) {
+    const date = bars[index]?.date;
+    if (!validCivilDate(date)) throw new RangeError(`Date de barre invalide à l’indice ${index} : YYYY-MM-DD attendu.`);
+    if (index > 0 && date <= bars[index - 1].date) {
+      throw new RangeError(`Série de barres non chronologique ou date dupliquée à l’indice ${index}.`);
+    }
   }
   const samples = [];
   for (let index = 0; index + horizon < bars.length; index += stride) {

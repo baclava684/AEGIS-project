@@ -44,8 +44,6 @@ const VALUES = {
 const SIZES = [1.0, -0.5, 0.2, 0.0, 0.7, -0.3, 0.9, 0.1, -0.8, 0.4];
 const STYLE_VALUES = [0.1, 0.4, -0.3, 0.6, -0.1, 0.5, -0.2, 0.8, 0.3, -0.4];
 const ASSETS10 = Object.keys(CAPS);
-const sizeExps = Object.fromEntries(ASSETS10.map((a, i) => [a, SIZES[i]]));
-const valueExps = Object.fromEntries(ASSETS10.map((a, i) => [a, STYLE_VALUES[i]]));
 const expsFrame = () => frame(ASSETS10, ['size', 'value'],
   ASSETS10.map((_, i) => [SIZES[i], STYLE_VALUES[i]]));
 

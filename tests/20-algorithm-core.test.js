@@ -579,7 +579,6 @@ test('Backtest : rééquilibrage coûteux, métriques de risque et méthodologie
       const date = new Date(Date.parse('2024-01-02T00:00:00Z') + index * 86400000);
       if (date.getUTCDay() === 0 || date.getUTCDay() === 6) continue;
       const iso = date.toISOString().slice(0, 10);
-      const source = h.db.prepare('SELECT 1 FROM quotes_daily WHERE ticker = ? AND date = ?');
       const insert = h.db.prepare(`INSERT OR REPLACE INTO quotes_daily (ticker, date, close, source, close_verified_at, close_verification, created, updated)
         VALUES (?, ?, ?, 'fixture:cours', ?, 'Clôture de fixture', ?, ?)`);
       insert.run('AAA.PA', iso, 100 + index * 0.12 + 8 * Math.sin(index / 9), `${iso}T19:00:00Z`, AS_OF.toISOString(), AS_OF.toISOString());

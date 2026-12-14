@@ -11,7 +11,6 @@ import {
   historicalExpectedShortfall,
   maxDrawdown,
   mean,
-  median,
   mulberry32,
   omegaRatio,
   quantile,

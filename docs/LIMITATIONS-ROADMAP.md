@@ -21,7 +21,7 @@
 | L11 | **Fenêtre réelle unique, sans marché baissier** | 2013-02-08 → 2018-02-07 : un seul cycle haussier | Aucune preuve de robustesse en crise ; les DGP synthétiques (régimes, GARCH, sauts) ne sont pas des marchés |
 | L12 | **Puissance statistique insuffisante à 90 et 180 j** | 11 et 5 blocs indépendants ; p(bloc) 0,146 et 0,455 | Un écart non significatif **ne démontre pas** l'absence d'écart ; allonger l'historique ou regrouper les horizons |
 | L13 | **Taux directionnel du P50 inférieur au hasard sur données réelles** | 46,5 % / 47,1 % / 45,3 % à 30 / 90 / 180 j (`BENCHMARKS.md` §7.2) | Le score composite n'est jamais validé (`compositeScore = 0`) ; la dérive neutre produit un biais baissier. Corriger exige des données fondamentales et d'actualité horodatées |
-| L15 | **Le tilt de score composite n'a pas de valeur prédictive démontrée** | IC de rang +0,001 / +0,043 / +0,037 (p 0,97 / 0,42 / 0,63) ; le gain directionnel s'inverse quand le marché baisse (`BENCHMARKS.md` §7.8) | En production, avec les seules cotations, la couche 6 (momentum 30 j du titre) est la seule active et applique ce tilt non validé. Neutralisation = décision utilisateur |
+| L15 | **Le tilt de score composite n'a pas de valeur prédictive démontrée** | IC de rang +0,001 / +0,043 / +0,037 (p 0,97 / 0,42 / 0,63) ; le gain directionnel s'inverse quand le marché baisse (`BENCHMARKS.md` §7.8) | **Neutralisé le 2026-12-14** par ADR-013 : la couche secteur est absente du score tant qu'un signal sectoriel relatif n'est pas validé. Réactivation conditionnée aux critères de sortie |
 | L16 | **Simulateur événementiel simplifié et non intégré** | `docs/EVENT-SIMULATION.md` : pas de carnet d'ordres, latence, marge, change ni fiscalité ; prix ajustés requis en amont | Les résultats sont des diagnostics de recherche ; aucune intégration production ni revendication de profitabilité |
 | L17 | **Registre de prévisions non alimenté par la production** | `forecastTracker.js` est autonome et testé, mais aucune prévision réelle n'y est encore enregistrée | L'utilité du suivi reste à démontrer sur des prévisions réelles échues, sans modifier le modèle de production |
 | L14 | **Avantage de v2 spécifique à un DGP** | v2 bat l'ancienne règle 10/12 graines sous régimes, 3/12 sous GARCH, 5/12 sous sauts ; jamais significatif (`BENCHMARKS.md` §7.1) | Ne pas présenter v2 comme supérieur dans l'absolu ; l'écart réel à 30 j (p 0,001) est la seule preuve indépendante |
@@ -123,7 +123,7 @@
 | L11 | Période réelle couvrant au moins un marché baissier (2007-2009 ou 2020) avec données sous licence |
 | L12 | p(bloc) < 0,05 sur ≥ 20 blocs indépendants à 90 j |
 | L13 | Taux directionnel > 50 % avec IC par blocs excluant 50 %, sur données horodatées sans fuite |
-| L15 | IC de rang du tilt significativement non nul sur ≥ 2 horizons et stable en marché baissier — ou neutralisation du tilt en production |
+| L15 | **Déjà neutralisé** par ADR-013 ; clôture seulement après validation OOS d'un vrai signal sectoriel relatif sur ≥ 2 horizons, stable en marché baissier |
 | L14 | Avantage de v2 significatif (p(bloc) < 0,05) sur ≥ 2 familles de DGP |
 | L5 | ≥3 périodes `earnings` attestées par ticker en base |
 | L6 | Scorecard étendue, 3 suites de tests mises à jour, `verify:all` vert |

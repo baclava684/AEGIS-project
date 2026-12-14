@@ -12,7 +12,7 @@
  * @module engine/discovery/symbolic
  */
 
-import { mean, seededRandom, spearman, stableId } from './canonical.js';
+import { seededRandom, spearman, stableId } from './canonical.js';
 
 const BINARY_OPERATORS = ['add', 'subtract', 'multiply', 'protected_div', 'max', 'min'];
 const UNARY_OPERATORS = ['neg', 'abs', 'tanh', 'square', 'sign', 'log_abs', 'sqrt_abs'];

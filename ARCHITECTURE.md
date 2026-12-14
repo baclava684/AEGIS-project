@@ -12,7 +12,7 @@ Sources externes (cours primaire + repli, 3 flux RSS news, dividendes, Discord a
 [2] CONTEXT ◄────────── Obsidian Vault (OBSIDIAN_VAULT_PATH : mémoire durable & graphe)
         │                (lecture obligatoire avant chaque analyse — garde-fou logiciel)
         ▼
-[3] ANALYSIS ─────────► 7 couches pondérées à décroissance temporelle
+[3] ANALYSIS ─────────► 7 couches configurées ; couche secteur neutralisée (ADR-013)
         │
         ▼
 [4] FORECAST ─────────► P10 / P50 / P90 + scénarios + invalidations + [FAIT/ESTIMATION/HYPOTHÈSE]
