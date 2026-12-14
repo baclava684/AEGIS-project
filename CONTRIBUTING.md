@@ -1,12 +1,12 @@
 # Contributing to Méridien
 
-You can start in English or French. If this is your first contribution, say so and tell us which step you need help with. A clear question is enough to start a conversation.
+I welcome any contribution. If this is your first contribution, say so and tell us which step you need help with. A clear question is enough to start a conversation.
 
 ## Start with a shared example
 
 [Search existing issues](https://github.com/baclava684/Meridian-project/issues) before [opening a new one](https://github.com/baclava684/Meridian-project/issues/new/choose). Add your evidence to an existing thread where possible. For example:
 
-> I couldn't tell whether a missing value meant zero or unavailable. I can write a short explanation in French. Could someone help me create a demo case and check how a screen reader announces it?
+> I couldn't tell whether a missing value meant zero or unavailable. I can write a short explanation in English. Could someone help me create a demo case and check how a screen reader announces it?
 
 For larger changes, agree on a small first milestone before writing code. Comment with what you plan to tackle. If you pause, leave a short handoff: what worked, what failed, and the next step. Others can continue without repeating your work.
 
