@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/icons/icon-192.png" width="80" alt="Méridien"></p>
 
-# Méridien — Stock market analysis with an Obsidian research journal
+# Méridien : Stock market analysis with an Obsidian research journal
 
 **What did you predict last quarter, why did you believe it, and how close were you?**
 
