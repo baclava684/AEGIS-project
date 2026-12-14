@@ -6,11 +6,13 @@
 
 Méridien is a self-hosted stock research terminal that connects probabilistic forecasts to the notes behind them. It reads your Obsidian vault before each analysis, tracks outcomes in SQLite, and brings past mistakes into your next review.
 
-[**⬇ Download ZIP**](https://github.com/baclava684/Meridian-project/archive/refs/heads/main.zip) · [Run the demo](#run-the-demo) · [Explore the research](#explore-the-research) · [Contribute](#join-the-project)
+[**⬇ Download ZIP**](https://github.com/baclava684/Meridian-project/archive/refs/heads/main.zip) · [Run the demo](#run-the-demo) · [Explore the research](#explore-the-research) · [Help build Méridien](#join-the-project)
 
 [![CI](https://github.com/baclava684/Meridian-project/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/baclava684/Meridian-project/actions/workflows/ci.yml)
 [![Node.js 22.16+](https://img.shields.io/badge/Node.js-22.16%2B-346751)](https://nodejs.org/en/download)
 [![GitHub stars](https://img.shields.io/github/stars/baclava684/Meridian-project?style=social)](https://github.com/baclava684/Meridian-project/stargazers)
+
+**Help shape the next version.** We're building a research terminal where anyone can challenge a forecast, reproduce a result, or make the evidence easier to understand. [Pick a first contribution](#join-the-project) or [propose an idea](https://github.com/baclava684/Meridian-project/issues/new?template=proposal.md). No coding experience required.
 
 ## How it works
 
@@ -78,14 +80,22 @@ npm run benchmark:algorithm -- --json
 
 ## Join the project
 
-**A useful first contribution is a question the demo couldn't answer.** [Open an issue](https://github.com/baclava684/Meridian-project/issues/new) with what you tried, what you expected, and what happened. Use fictional examples and remove private notes, credentials, and portfolio details.
+Our goal is a community where investors, researchers, designers, and developers build on each other's work. One person can spot a confusing forecast, another can reproduce it, and a third can turn that example into a regression test. **You don't have to do all three.**
 
-| If you enjoy… | Try this first |
+### Pick your first contribution
+
+| Try this | Share your work |
 | --- | --- |
-| Equity research | Walk through one demo analysis and flag a conclusion that needs clearer evidence. |
-| Statistics | Reproduce a benchmark and share a case where the baseline wins. |
-| Writing or design | Translate a setup guide or suggest a clearer way to display uncertainty. |
-| JavaScript | Add a regression test for missing market data or preservation of handwritten notes. |
+| Open the demo and find one chart or label you can't explain. | [Report a problem](https://github.com/baclava684/Meridian-project/issues/new?template=problem.md) |
+| Help someone reproduce a reported issue, even if it works on your machine. | [Find a conversation](https://github.com/baclava684/Meridian-project/issues) |
+| Translate a French setup step or sketch a clearer way to show uncertainty. | [Suggest an improvement](https://github.com/baclava684/Meridian-project/issues/new?template=proposal.md) |
+| Reproduce a benchmark and document where the baseline wins. Negative results count. | [Share an experiment](https://github.com/baclava684/Meridian-project/issues/new?template=experiment.md) |
+
+**Looking for a bigger challenge?** Explore the [roadmap](docs/LIMITATIONS-ROADMAP.md), then propose one small milestone with a way to measure success. Tell others where you need a collaborator: data review, design, implementation, or testing.
+
+### Make your first pull request
+
+Read the [contribution guide](CONTRIBUTING.md) for examples, review guidelines, and how to coordinate with other contributors.
 
 For code changes, [browse issues](https://github.com/baclava684/Meridian-project/issues), fork the repository, and make one focused change. Check the [architecture](ARCHITECTURE.md) and [test guide](TESTS.md), then run:
 
