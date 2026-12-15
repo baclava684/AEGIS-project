@@ -336,3 +336,23 @@ test('Alertes politiques, délais de déclaration et dividendes à venir : fourc
     assert.equal(evaluateAlerts(db, { asOf: '2026-12-08' }).triggered, 0, 'idempotent');
   } finally { closeDatabase(db); }
 });
+
+test('MCP : list_alert_events ne renvoie que les alertes de la clé appelante ; outils dividendes en lecture', async () => {
+  const { invokeMcpTool } = await import('../src/mcp/tools.js');
+  const { SecurityManager } = await import('../src/security/auth.js');
+  const db = fixtureDb();
+  try {
+    createAlertRule(db, 'key_a', { name: 'A', kind: 'price_change_pct', params: { threshold_pct: 5, direction: 'either' } });
+    createAlertRule(db, 'key_b', { name: 'B', kind: 'price_change_pct', ticker: 'CCC', params: { threshold_pct: 5, direction: 'up' } });
+    evaluateAlerts(db, { asOf: '2026-12-04' });
+    const ctx = { db, security: new SecurityManager({ db, sessionSecret: 'x'.repeat(40) }), config: { timezone: 'Europe/Paris' } };
+    const a = await invokeMcpTool({ toolName: 'list_alert_events', args: {}, principal: { id: 'key_a', actor: 'a', scopes: ['read:data'] }, ctx });
+    assert.ok(a.data.length > 0 && a.data.every((e) => e.rule_name === 'A'));
+    const admin = await invokeMcpTool({ toolName: 'list_alert_events', args: {}, principal: { id: 'admin_x', actor: 'x', scopes: ['admin:jobs'] }, ctx });
+    assert.equal(admin.data.length, 0, 'même un administrateur ne lit pas les alertes d’une autre clé');
+    await assert.rejects(invokeMcpTool({ toolName: 'list_alert_events', args: {}, principal: { id: 'v', actor: 'v', scopes: ['research:run'] }, ctx }), (e) => e.statusCode === 403);
+    await assert.rejects(invokeMcpTool({ toolName: 'list_dividend_events', args: { timing: 'soon' }, principal: { id: 'key_a', actor: 'a', scopes: ['read:data'] }, ctx }), (e) => e.statusCode === 400);
+    const yields = await invokeMcpTool({ toolName: 'get_dividend_yields', args: { ticker: 'aaa' }, principal: { id: 'key_a', actor: 'a', scopes: ['read:data'] }, ctx });
+    assert.ok(Array.isArray(yields.data) && yields.warnings.some((w) => w.includes('pas un meilleur investissement')));
+  } finally { closeDatabase(db); }
+});
