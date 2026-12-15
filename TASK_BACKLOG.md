@@ -269,3 +269,10 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 - [x] Conversations persistantes par clé, idée → configuration vérifiée, actions confirmées, expériences réelles
 - [ ] Dialogue multi-tours et narration LLM optionnelle (décision d'egress requise)
 - [ ] Import de messages Discord dans l'assistant ; export de conversation
+
+
+## Obsidian (§5.11) — 2026-12-15
+
+- [x] Accueil et cartes de contenu, modèles, frontmatter standardisé, audit en lecture seule
+- [ ] Notes d'initiés, politiques et alertes dans le vault (cartes correspondantes encore vides)
+- [ ] Tableaux de bord natifs (Dataview) — dépendance de plugin à décider par l'utilisateur
