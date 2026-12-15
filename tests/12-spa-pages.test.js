@@ -285,6 +285,7 @@ test('SPA : les paramètres permettent de basculer l’interface en anglais', as
     const ui = await bootClient(s.base, '/settings');
     await ui.waitFor(() => ui.root.innerHTML.includes('Paramètres'), 'page paramètres');
     assert.ok(ui.root.innerHTML.includes('Langue de l’interface'), 'sélecteur de langue présent');
+    assert.ok(ui.root.innerHTML.includes('data-motion="off"'), 'zone paramètres sans inclinaison 3D');
     const en = ui.dataEls().find((el) => el.dataset.locale === 'en');
     assert.ok(en, 'bouton English présent');
     await en.trigger('click');
