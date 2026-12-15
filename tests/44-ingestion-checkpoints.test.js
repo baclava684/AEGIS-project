@@ -8,6 +8,7 @@ import { openDatabase } from '../src/db/database.js';
 import { migrateUp, migrateDown } from '../src/db/migrator.js';
 import { createInsiderAdapter } from '../src/ingestion/insider.js';
 import { readIngestionCheckpoint, writeIngestionCheckpoint } from '../src/ingestion/checkpoints.js';
+import { upFrom, downFrom } from './helpers/migrations.js';
 
 const seedWatchlist=(db)=>{
   const insert=db.prepare(`INSERT INTO companies (id,ticker,name,sector,country,source,created,updated) VALUES (?,?,?,'Fixture','US','test:fixture','2026-12-14','2026-12-14')`);
@@ -32,10 +33,10 @@ test('Checkpoint : validation, upsert idempotent, isolation source et migration 
     writeIngestionCheckpoint(db,'insider_edgar',null);
     assert.equal(readIngestionCheckpoint(db,'insider_edgar').nextTicker,null);
     assert.equal(readIngestionCheckpoint(db,'other_source').nextTicker,'CCC');
-    assert.deepEqual(migrateDown(db,5),['014_sec_shared_quota','013_sec_filing_queue','012_sec_filing_observations','011_insider_filing_metadata','010_ingestion_checkpoints']);
+    assert.deepEqual(migrateDown(db, downFrom('010').length), downFrom('010'));
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM companies').get().n,3);
     assert.equal(db.prepare('SELECT close FROM quotes_daily WHERE id=?').get('fixture').close,10);
-    assert.deepEqual(migrateUp(db),['010_ingestion_checkpoints','011_insider_filing_metadata','012_sec_filing_observations','013_sec_filing_queue', '014_sec_shared_quota']);
+    assert.deepEqual(migrateUp(db),upFrom('010'));
     assert.equal(readIngestionCheckpoint(db,'insider_edgar'),null);
   } finally {db.close();}
 });

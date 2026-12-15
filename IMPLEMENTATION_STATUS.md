@@ -24,7 +24,7 @@ Aucune fonctionnalité n’est dite opérationnelle live sur la seule base de sa
 | Info Trading | Chronologie insider/politique/news, liens fiches et MCP | Tests dates/symboles/seed/API + navigateur | Co-occurrences, pas de preuve d’indépendance ni de signal prédictif |
 | Laboratoire quantitatif | Interface des API recherche administrateur, hypothèses et registre | DOM authentifié + navigateur | Expérimental, aucune promotion automatique en production |
 | MCP | 10 outils scoppés/audités | Tests stdio + HTTP/scopes | Pas de collecteur réseau déclenché par les nouveaux outils de lecture |
-| SQLite/infrastructure | Migrations up/down 001–014, 17 jobs | Rollback/replay, régressions et smoke | Instance locale, SQLite expérimental Node signalé |
+| SQLite/infrastructure | Migrations up/down 001–021, 18 jobs | Rollback/replay, régressions et smoke | Instance locale, SQLite expérimental Node signalé |
 | Obsidian | Socle et préservation HUMAN conservés | Tests vault et lecture avant prévision | Pas de nouvelles notes politiques nominatives automatiques |
 | Sécurité | Import admin, validation atomique, opt-in HATVP, liens et rendu échappés | Tests auth/CSRF/scopes, analyse statique | Pas de pentest externe ni validation juridique |
 
@@ -127,3 +127,61 @@ Preuve multiprocessus ciblée livrée, pas certification : tests54 trois scénar
 ## Fencing SQLite et quota partagé SEC — 2026-12-14
 
 Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables main existantes hors job_locks), contrôle owner/génération/expiration/validité monotone. Scheduler renouvelle dès exécution et backoff, ne ressuscite pas bail expiré, refuse retries/succès après perte ; libération conditionnée génération. Migration014 ajoute quotaSEC partagé par base, autorisations150ms sans crédits/réservations futures ; adaptateur injecte db au client, stockage indisponible ferme les départs. SIGSTOP/SIGCONT avec expirationréelle et successeur refuse ancienwriter ; quota4processus testé à horloge contrôlée. Tests54 cinq scénarios×10répétitions=50/50 ; tests55 cinq contrôlesfence/horloge/quota/backoff. Finalverify416/23/0,syntaxe193/lint/contrats/build/smoke. Migration rollbackfixtures réindexées après premierfull5échecs. Aucun nouveaupaquet/live/baseutilisateurmigrée. Sauvegardeavantmigration014. Limites : seules connexions/schema connus et handlersscopés protégés ; fichiersvault/effetsdistants/clientsSECsansquotaDb/interbases/IP restent hors garantie, donc mono-instanceproductionrecommandé. Voir docs/SCHEDULER-FENCING-AND-QUOTA.md.
+
+
+## Registre fournisseurs et coffre de clés — 2026-12-15
+
+| Domaine | Réalisation | Vérification | Limite majeure |
+|---|---|---|---|
+| Registre fournisseurs (§5.6) | 10 fournisseurs, activation à chaud, état de connexion fondé sur un test réel | Suite 56, navigateur 4/4 | Quotas/tarifs non vérifiés en ligne (`last_verified_at: null`) |
+| Clés fournisseurs | Coffre AES-256-GCM écriture seule, remplacement/révocation, audit sans secret | Suite 56 + revue sécurité | Secrets d'instance, pas par utilisateur ; ressaisie après rotation de clé maîtresse |
+| Tests de connexion | FMP, Alpha Vantage, Finnhub, Twelve Data, Frankfurter | Réponses simulées | **Non vérifié contre les API réelles** |
+
+Alpha Vantage, Finnhub et Twelve Data : registre seul (aucun adaptateur d'ingestion). Dernier verify:all 431/0.
+
+
+## Rôles et permissions — 2026-12-15
+
+| Domaine | Réalisation | Vérification | Limite majeure |
+|---|---|---|---|
+| Rôles (§5.9) | viewer/analyst/researcher/admin/owner sur clés API, matrice servie et affichée | Suite 57, navigateur 4/4, revue sécurité | Pas de comptes nominatifs (mot de passe, MFA) ; principal = clé API |
+| Laboratoire | Accessible avec `research:run` sans administration | Navigateur (session chercheur réelle) | Toujours expérimental, aucune promotion en production |
+| Audit | `read:audit` ; refus de création/rôle audités | Suite 57 | Pas d'export ni de rétention définie |
+
+Dernier verify:all 436/0.
+
+
+## Dividendes — 2026-12-15
+
+| Domaine | Réalisation | Vérification | Limite majeure |
+|---|---|---|---|
+| Dividendes (§5.4) | Calendrier, rendement 12 mois expliqué, divergences, fréquence observée, avertissements | Suite 58, navigateur 4/4 (fixtures), revue quant | Pas de forward yield, pas de soutenabilité, données réelles dépendantes des sources configurées |
+
+Base de démonstration : aucun dividende fictif affiché (exclusion vérifiée par test).
+
+
+## Alertes de marché — 2026-12-15
+
+| Domaine | Réalisation | Vérification | Limite majeure |
+|---|---|---|---|
+| Alertes (§5.5) | Règles par clé, évaluation planifiée/manuelle idempotente, historique lu/non lu | Suite 61, navigateur 4/4 | Univers local, pas de notification hors application ni d'alerte initiés/dividendes |
+
+
+## Assistant et alertes étendues — 2026-12-15
+
+| Domaine | Réalisation | Vérification | Limite majeure |
+|---|---|---|---|
+| Assistant (§5.7) | Idée → données mesurées → configuration → actions confirmées (stratégie, expérience réelle) | Suite 64, navigateur 4/4 | Mots-clés, pas de LLM ni de dialogue multi-tours |
+| Alertes (§5.2/5.4/5.5) | Cours, initiés, élus, délais, dividendes, badge non-lus | Suite 61, navigateur 4/4 | Univers local, pas de notification hors application |
+
+
+## Fin de session — 2026-12-15 (branche `claude/busy-feynman-s2s2c5`)
+
+| Domaine | Réalisation | Vérification | Limite majeure |
+|---|---|---|---|
+| Statistiques research/ (P4-12) | Une donnée manquante n'est plus comptée comme 0 (`finiteValues`) | Test 65 (échoue sur l'ancien code) | Walk-forward des deux moteurs toujours séparé |
+| Obsidian (§5.11) | `00_Home/MOC--Tableaux-de-bord.md` : 9 tableaux natifs Bases via `upsertNote()` | Test 63, YAML PyYAML 9/9 | Rendu dans Obsidian non vérifié (application absente) |
+| Alertes dividendes | Consolidation par ex-date (une ligne perdue auparavant), concordance/divergence des sources, filtre `sources` | Test 61, navigateur 4/4 | « Distinctes » ≠ « indépendantes » |
+| Import Discord (§5.8) | Message collé → conversation de l'assistant, origine conservée (migration 021), extraction, contradictions, statut non validé | Test 69, navigateur 4/4, OpenAPI 74 chemins | Extraction par motifs ; pas d'import en lot |
+| Rendement indiqué/forward | Écarté (aucune annonce future ni type de distribution structuré) | Décision documentée (docs/DIVIDENDS.md) | Reprise si une source structurée existe |
+| P4-10 après correction du PBO | 23/1000 identiques, PBO identique sur les 1 000 graines | docs/experiments/d-null-strict-pbofix-1000.json | Générateur synthétique seulement |

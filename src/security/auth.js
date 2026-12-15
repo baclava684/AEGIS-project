@@ -1,7 +1,10 @@
 import crypto from 'node:crypto';
 import { hashApiKey } from '../db/seed.js';
+import { ALL_SCOPES, ROLES, ROLE_NAMES, inferRole, isPrivileged, scopesGrant } from './roles.js';
 
-export const VALID_SCOPES = ['read:data', 'read:vault', 'write:vault', 'write:analyses', 'admin:jobs'];
+export const VALID_SCOPES = [...ALL_SCOPES];
+/** Intervalle minimal entre deux écritures de last_used_at pour une même clé (limite l'amplification d'écriture). */
+const LAST_USED_RESOLUTION_MS = 60_000;
 
 /** Scopes accordés par défaut à une demande d'accès approuvée (moindre privilège). */
 export const DEFAULT_GRANTED_SCOPES = ['read:data', 'read:vault'];
@@ -55,40 +58,125 @@ export class SecurityManager {
   // ---------------------------------------------------------------------------
   // Clés API (SHA-256, scopes ADR-006)
   // ---------------------------------------------------------------------------
-  createApiKey({ name, scopes }) {
-    const cleanName = String(name || '').trim().slice(0, 120);
-    if (!cleanName) throw httpError(400, 'Nom de clé requis.');
+  /** Résout `{ role }` ou `{ scopes }` en liste de scopes validée et rôle enregistré. */
+  resolveGrant({ role, scopes }) {
+    if (role !== undefined && role !== null) {
+      if (typeof role !== 'string' || !ROLE_NAMES.includes(role)) throw httpError(400, `Rôle invalide : ${ROLE_NAMES.join(', ')} attendus.`);
+      if (scopes !== undefined && scopes !== null) throw httpError(400, 'Indiquer un rôle ou une liste de scopes, pas les deux.');
+      return { role, scopes: [...ROLES[role].scopes] };
+    }
     if (!Array.isArray(scopes)) throw httpError(400, 'Liste de scopes requise.');
     const invalid = scopes.filter((s) => !VALID_SCOPES.includes(s));
-    if (invalid.length > 0) throw httpError(400, `Scopes invalides : ${invalid.join(', ')}.`);
+    if (invalid.length > 0) throw httpError(400, `Scopes invalides : ${invalid.map((s) => String(s).slice(0, 40)).join(', ')}.`);
     const cleanScopes = [...new Set(scopes)];
     if (cleanScopes.length === 0) throw httpError(400, 'Au moins un scope valide requis.');
+    // admin:owner n'a de sens qu'avec admin:jobs : sinon une clé « propriétaire » ne pourrait rien administrer.
+    if (cleanScopes.includes('admin:owner') && !cleanScopes.includes('admin:jobs')) throw httpError(400, 'admin:owner exige admin:jobs.');
+    return { role: inferRole(cleanScopes), scopes: cleanScopes };
+  }
+
+  /**
+   * Garde-fou d'escalade : on n'accorde que ce que l'on détient, et la gestion d'une clé
+   * administrative (admin:jobs / admin:owner) exige admin:owner. `actor` absent = appel interne (seed, tests).
+   */
+  assertCanGrant(actor, scopes) {
+    if (!actor) return;
+    if (isPrivileged(scopes) && !this.hasScope(actor, 'admin:owner')) {
+      throw httpError(403, 'Scope admin:owner requis pour gérer une clé administrateur.');
+    }
+    const missing = scopes.filter((s) => !this.hasScope(actor, s));
+    if (missing.length) throw httpError(403, `Impossible d'accorder des scopes non détenus : ${missing.join(', ')}.`);
+  }
+
+  createApiKey({ name, scopes, role } = {}, { actor = null } = {}) {
+    const cleanName = String(name || '').trim().slice(0, 120);
+    if (!cleanName) throw httpError(400, 'Nom de clé requis.');
+    const grant = this.resolveGrant({ role, scopes });
+    this.assertCanGrant(actor, grant.scopes);
 
     const rawKey = `mrd_${crypto.randomBytes(24).toString('hex')}`;
     const id = `key_${crypto.randomBytes(6).toString('hex')}`;
     const now = new Date().toISOString();
     this.db.prepare(`
-      INSERT INTO api_keys (id, name, key_hash, scopes_json, active, created)
-      VALUES (?, ?, ?, ?, 1, ?)
-    `).run(id, cleanName, hashApiKey(rawKey), JSON.stringify(cleanScopes), now);
-    return { id, name: cleanName, key: rawKey, scopes: cleanScopes, created: now };
+      INSERT INTO api_keys (id, name, key_hash, scopes_json, active, created, role)
+      VALUES (?, ?, ?, ?, 1, ?, ?)
+    `).run(id, cleanName, hashApiKey(rawKey), JSON.stringify(grant.scopes), now, grant.role);
+    return { id, name: cleanName, key: rawKey, scopes: grant.scopes, role: grant.role, created: now };
   }
 
   listApiKeys() {
-    return this.db.prepare('SELECT id, name, scopes_json, active, created, revoked_at FROM api_keys ORDER BY created DESC').all().map((r) => ({
-      id: r.id,
-      name: r.name,
-      scopes: JSON.parse(r.scopes_json || '[]'),
-      active: r.active === 1,
-      created: r.created,
-      revoked_at: r.revoked_at ?? null,
-    }));
+    return this.db.prepare('SELECT id, name, scopes_json, active, created, revoked_at, role, last_used_at FROM api_keys ORDER BY created DESC').all().map((r) => {
+      const scopes = JSON.parse(r.scopes_json || '[]');
+      return {
+        id: r.id,
+        name: r.name,
+        scopes,
+        role: r.role ?? inferRole(scopes),
+        active: r.active === 1,
+        created: r.created,
+        revoked_at: r.revoked_at ?? null,
+        last_used_at: r.last_used_at ?? null,
+      };
+    });
   }
 
-  revokeApiKey(id) {
+  #activeOwnerCount(excludingId) {
+    return this.db.prepare(`
+      SELECT COUNT(*) AS n FROM api_keys
+      WHERE active = 1 AND id != ? AND json_valid(scopes_json) AND json_type(scopes_json) = 'array'
+        AND EXISTS (SELECT 1 FROM json_each(api_keys.scopes_json) WHERE value = 'admin:owner')
+        AND EXISTS (SELECT 1 FROM json_each(api_keys.scopes_json) WHERE value = 'admin:jobs')
+    `).get(excludingId).n;
+  }
+
+  #keyRow(id) {
+    return this.db.prepare('SELECT * FROM api_keys WHERE id = ?').get(String(id)) || null;
+  }
+
+  /**
+   * Révocation. Avec `actor` (API) : clé administrative ⇒ admin:owner requis ; la dernière clé
+   * propriétaire active est protégée. Sans `actor` (exploitation locale, incident) : toujours possible.
+   */
+  revokeApiKey(id, { actor = null } = {}) {
+    const row = this.#keyRow(id);
+    if (!row || row.active !== 1) return false;
+    const scopes = JSON.parse(row.scopes_json || '[]');
+    if (actor && isPrivileged(scopes) && !this.hasScope(actor, 'admin:owner')) {
+      throw httpError(403, 'Scope admin:owner requis pour révoquer une clé administrateur.');
+    }
+    // Anti-verrouillage via l'API seulement : un exploitant (appel interne, incident) peut toujours révoquer.
+    if (actor && scopes.includes('admin:owner') && this.#activeOwnerCount(row.id) === 0) {
+      throw httpError(409, 'Impossible de révoquer la dernière clé propriétaire active.');
+    }
     const now = new Date().toISOString();
-    const res = this.db.prepare('UPDATE api_keys SET active = 0, revoked_at = ? WHERE id = ? AND active = 1').run(now, id);
+    const res = this.db.prepare('UPDATE api_keys SET active = 0, revoked_at = ? WHERE id = ? AND active = 1').run(now, row.id);
     return res.changes > 0;
+  }
+
+  /** Change le rôle d'une clé active : ses scopes deviennent exactement ceux du rôle. */
+  setApiKeyRole(id, role, { actor }) {
+    const row = this.#keyRow(id);
+    if (!row || row.active !== 1) throw httpError(404, `Clé introuvable ou révoquée : ${String(id).slice(0, 64)}`);
+    const grant = this.resolveGrant({ role });
+    const current = JSON.parse(row.scopes_json || '[]');
+    // Modifier une clé administrative, ou en créer une, relève du propriétaire.
+    this.assertCanGrant(actor, [...new Set([...grant.scopes, ...(isPrivileged(current) ? ['admin:owner'] : [])])]);
+    if (current.includes('admin:owner') && !grant.scopes.includes('admin:owner') && this.#activeOwnerCount(row.id) === 0) {
+      throw httpError(409, 'Impossible de rétrograder la dernière clé propriétaire active.');
+    }
+    this.db.prepare('UPDATE api_keys SET scopes_json = ?, role = ? WHERE id = ? AND active = 1').run(JSON.stringify(grant.scopes), grant.role, row.id);
+    return this.listApiKeys().find((k) => k.id === row.id);
+  }
+
+  #touch(row) {
+    const last = row.last_used_at ? Date.parse(row.last_used_at) : 0;
+    const now = Date.now();
+    if (Number.isFinite(last) && now - last < LAST_USED_RESOLUTION_MS) return;
+    try {
+      this.db.prepare('UPDATE api_keys SET last_used_at = ? WHERE id = ?').run(new Date(now).toISOString(), row.id);
+    } catch {
+      // Base en lecture seule ou verrouillée : l'horodatage d'usage est indicatif, jamais bloquant.
+    }
   }
 
   verifyApiKey(rawKey) {
@@ -96,18 +184,20 @@ export class SecurityManager {
     const h = hashApiKey(rawKey);
     const row = this.db.prepare('SELECT * FROM api_keys WHERE key_hash = ? AND active = 1').get(h);
     if (!row) return null;
+    this.#touch(row);
     return {
       id: row.id,
       name: row.name,
       actor: `apikey:${row.id}`,
       scopes: JSON.parse(row.scopes_json || '[]'),
+      role: row.role ?? inferRole(JSON.parse(row.scopes_json || '[]')),
       via: 'api-key',
     };
   }
 
   hasScope(principal, requiredScope) {
     if (!principal) return false;
-    return principal.scopes.includes(requiredScope) || principal.scopes.includes('admin:jobs');
+    return scopesGrant(principal.scopes, requiredScope);
   }
 
   // ---------------------------------------------------------------------------
@@ -167,11 +257,13 @@ export class SecurityManager {
     if (!session) return null;
     const row = this.db.prepare('SELECT * FROM api_keys WHERE id = ? AND active = 1').get(session.sub);
     if (!row) return null;
+    this.#touch(row);
     return {
       id: row.id,
       name: row.name,
       actor: `session:${row.id}`,
       scopes: JSON.parse(row.scopes_json || '[]'),
+      role: row.role ?? inferRole(JSON.parse(row.scopes_json || '[]')),
       via: 'session',
     };
   }

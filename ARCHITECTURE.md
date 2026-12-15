@@ -48,8 +48,8 @@ Sources externes (cours primaire + repli, 3 flux RSS news, dividendes, Discord a
 | Moteur de validation | `src/engine/validation/*` | Mesures de qualité de prévision, inférence **par blocs de dates contiguës** (bootstrap, permutation appariée, nombre effectif d'observations), trois familles de DGP déterministes, banc d'évaluation sans fuite temporelle, parseur de données réelles. Utilisé par `scripts/benchmark-robustness.js`, `benchmark-real-data.js`, `experiment-volatility.js`. |
 | Laboratoire de recherche | `src/engine/research/*`, migration 007 | Features OHLCV documentées, alignement transversal et d'événements, expressions symboliques fermées, recherche bornée successive-halving, FDR/DSR/PBO, walk-forward avec holdout, registre durable et API admin. Promotion interdite par conception. Job hebdomadaire `research_discovery` opt-in (`ENABLE_RESEARCH_AUTORUN=false` par défaut) ; pas de calcul distribué ni de réseaux profonds. Voir [docs/QUANTITATIVE-RESEARCH.md](./docs/QUANTITATIVE-RESEARCH.md). |
 | Rapport hebdo | `src/engine/weeklyReport.js` | Semaine courante uniquement, 9 sections et au moins 1 200 mots ; validateur anti-banalité et signalement des données insuffisantes. |
-| Scheduler | `src/scheduler/scheduler.js`, `calendar.js` | 17 jobs de base à cadences calendaires dans `TIMEZONE`, verrous SQLite, backoff et reprise sous hypothèse d'un scheduler unique ; le job `research_discovery` est ajouté uniquement si `ENABLE_RESEARCH_AUTORUN=true`. Un timeout ne tue pas le handler : aucun retry concurrent et verrou renouvelé jusqu'à sa fin effective. |
-| Sécurité & IA | `src/security/auth.js`, `src/mcp/*` | Clés API scoppées (`read:data`, `read:vault`, `write:vault`, `write:analyses`, `admin:jobs`), sessions cookie signées, anti-CSRF, rate-limit, journal `audit_log`, outils MCP. |
+| Scheduler | `src/scheduler/scheduler.js`, `calendar.js` | 18 jobs de base à cadences calendaires dans `TIMEZONE`, verrous SQLite, backoff et reprise sous hypothèse d'un scheduler unique ; le job `research_discovery` est ajouté uniquement si `ENABLE_RESEARCH_AUTORUN=true`. Un timeout ne tue pas le handler : aucun retry concurrent et verrou renouvelé jusqu'à sa fin effective. |
+| Sécurité & IA | `src/security/auth.js`, `src/mcp/*` | Clés API scoppées (`read:data`, `read:vault`, `write:vault`, `write:analyses`, `research:run`, `read:audit`, `admin:jobs`, `admin:owner`) et rôles nommés (`src/security/roles.js`, migration 016), sessions cookie signées, anti-CSRF, rate-limit, journal `audit_log`, outils MCP. |
 | API HTTP | `src/server.js` | En-têtes de sécurité, CSP à nonce, pagination stricte, authentification des écritures, workflow d'administration, journal, 404 réels. |
 | Terminal web | `src/web/appHtml.js`, `src/web/appClient.js` | Shell HTML + client SPA sans dépendance : navigation, rendu des pages, console d'administration, session cookie. |
 
@@ -164,7 +164,7 @@ Contrats et limites : `docs/INSIDER.md`. Validation live SEC non effectuée.
   les fiches sociétés et le tableau de bord. Laboratoire utilise les endpoints
   administrateur existants, sans promotion en production.
 - API d’import politique admin avec anti-CSRF, validation atomique et audit.
-  Trois outils MCP de lecture additionnels ; total 10 outils et 17 jobs.
+  Trois outils MCP de lecture additionnels ; total 13 outils MCP et 18 jobs (alertes et dividendes ajoutés le 15/12/2026).
 - Correctif du splash initial et tableaux défilants accessibles au clavier.
 
 Voir les contrats dans `openapi.yaml`, `MCP.md` et les documents dédiés

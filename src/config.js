@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { masterKeyStatus } from './security/secretBox.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(__dirname, '..');
@@ -84,6 +85,10 @@ export function loadConfig(overrides = {}) {
     // L'URL est configurée par défaut ; la clé active le connecteur quand elle est présente.
     fmpApiKey: process.env.FMP_API_KEY || '',
     fmpBaseUrl: process.env.FMP_BASE_URL || 'https://financialmodelingprep.com/stable',
+    // Clé maîtresse du stockage chiffré des clés fournisseurs (Admin › Fournisseurs).
+    // 32 octets aléatoires en base64 ou hex ; sans elle, aucune clé fournisseur n'est stockée.
+    providerSecretsKey: process.env.PROVIDER_SECRETS_KEY || '',
+    providerSecretsKeyVersion: intEnv('PROVIDER_SECRETS_KEY_VERSION', 1),
     // Yahoo Finance : endpoints publics non documentés, sans clé. Conserver deux hôtes pour la redondance.
     yahooChartUrls: [process.env.YAHOO_CHART_URL_1 || 'https://query1.finance.yahoo.com/v8/finance/chart/{ticker}?interval=1d&range=5d&events=div%7Csplits',
       process.env.YAHOO_CHART_URL_2 || 'https://query2.finance.yahoo.com/v8/finance/chart/{ticker}?interval=1d&range=5d&events=div%7Csplits'],
@@ -137,6 +142,8 @@ export function productionConfigErrors(cfg) {
   if (unsafeSecret(cfg.sessionSecret)) issues.push('SESSION_SECRET doit être aléatoire, distinct et comporter au moins 32 caractères.');
   if (unsafeSecret(cfg.defaultAdminApiKey)) issues.push('DEFAULT_ADMIN_API_KEY doit être aléatoire et comporter au moins 32 caractères.');
   if (cfg.sessionSecret === cfg.defaultAdminApiKey) issues.push('SESSION_SECRET et DEFAULT_ADMIN_API_KEY doivent être distincts.');
+  if (cfg.providerSecretsKey && masterKeyStatus(cfg.providerSecretsKey) !== 'ok') issues.push('PROVIDER_SECRETS_KEY doit contenir 32 octets aléatoires (base64 ou 64 caractères hexadécimaux).');
+  if (cfg.providerSecretsKey && [cfg.sessionSecret, cfg.defaultAdminApiKey].includes(cfg.providerSecretsKey)) issues.push('PROVIDER_SECRETS_KEY doit être distincte des autres secrets.');
   if (cfg.requireAuthForWrites !== true) issues.push('REQUIRE_AUTH_FOR_WRITES doit rester activé.');
   if (cfg.cookieSecure !== true) issues.push('COOKIE_SECURE=true est requis derrière HTTPS.');
   if ((cfg.vaultMode === 'rest' || (cfg.vaultMode === 'auto' && cfg.obsidianRestUrl)) && (!cfg.obsidianRestUrl || !cfg.obsidianRestKey)) {

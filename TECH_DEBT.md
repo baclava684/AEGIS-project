@@ -120,7 +120,7 @@
 ### TD-015: No Root LICENSE (L7) — résolu (2026-12-15)
 - **Severity**: Low (legal)
 - **Description**: Repository had no project-wide license. `THIRD_PARTY_NOTICES.md` covered only listed components.
-- **Resolution**: `LICENSE` (MIT, copyright 2026 baclava684) ajouté à la racine, `package.json` déclare `"license": "MIT"`, README et `docs/LICENSE-ANALYSIS.md` mis à jour ; les notices tierces (Vibe-Trading MIT, statsmodels BSD-3) restent dans `THIRD_PARTY_NOTICES.md`. Test de garde : `tests/64-repo-hygiene.test.js`.
+- **Resolution**: `LICENSE` (MIT, copyright 2026 baclava684) ajouté à la racine, `package.json` déclare `"license": "MIT"`, README et `docs/LICENSE-ANALYSIS.md` mis à jour ; les notices tierces (Vibe-Trading MIT, statsmodels BSD-3) restent dans `THIRD_PARTY_NOTICES.md`. Test de garde : `tests/78-repo-hygiene.test.js`.
 
 ---
 

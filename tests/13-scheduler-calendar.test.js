@@ -31,7 +31,7 @@ test('Calendrier : conversions de fuseau (heure locale ↔ UTC, heure d’hiver 
   assert.equal(zonedParts(at('2026-12-06T22:30:00Z'), PARIS).weekday, 0); // dimanche 23:30 à Paris (UTC+1)
 });
 
-test('Calendrier : les 17 jobs respectent leur fenêtre documentée', () => {
+test('Calendrier : les 18 jobs respectent leur fenêtre documentée', () => {
   const spec = (name) => JOB_SPECS.find((s) => s.name === name).schedule;
 
   // Mercredi 09:30 Paris : les cours passent, la prochaine exécution est une minute plus tard
@@ -54,6 +54,11 @@ test('Calendrier : les 17 jobs respectent leur fenêtre documentée', () => {
   assert.equal(nextRunAt(spec('ingest_news'), wed).getTime() - wed.getTime(), 15 * 60_000);
   assert.equal(nextRunAt(spec('vault_sync'), wed).getTime() - wed.getTime(), 5 * 60_000);
   assert.equal(nextRunAt(spec('healthcheck'), wed).getTime() - wed.getTime(), 60_000);
+  // Alertes : toutes les 5 min en semaine 09:05–18:00 ; samedi → lundi 09:05.
+  assert.equal(hhmm(nextRunAt(spec('evaluate_alerts'), wed)), '09:35');
+  const saturday = nextRunAt(spec('evaluate_alerts'), at('2026-12-05T10:00:00Z'));
+  assert.equal(ymd(saturday), '2026-12-07');
+  assert.equal(hhmm(saturday), '09:05');
 
   // Discord : 07:00–23:00 ; à 23:30 on attend le lendemain 07:00
   const late = at('2026-12-02T22:30:00Z');
@@ -97,7 +102,7 @@ test('Calendrier : les 17 jobs respectent leur fenêtre documentée', () => {
   assert.throws(() => nextRunAt({}, wed), /Schedule invalide/);
 });
 
-test('Scheduler : start() arme les 17 jobs sur leur prochaine échéance, exécute puis réarme ; runJob() ignore les fenêtres', async () => {
+test('Scheduler : start() arme les 18 jobs sur leur prochaine échéance, exécute puis réarme ; runJob() ignore les fenêtres', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-cal-'));
   const db = openDatabase(path.join(tmp, 'cal.db'));
   migrateUp(db);
@@ -105,8 +110,8 @@ test('Scheduler : start() arme les 17 jobs sur leur prochaine échéance, exécu
   try {
     const scheduler = new JobScheduler({ db, vault: null, ingestion: null, pipeline: null, logger: silent, timezone: PARIS });
     scheduler.start();
-    assert.equal(scheduler.timers.length, 17);
-    assert.equal(Object.keys(scheduler.nextRuns).length, 17);
+    assert.equal(scheduler.timers.length, 18);
+    assert.equal(Object.keys(scheduler.nextRuns).length, 18);
     for (const s of JOB_SPECS) {
       const next = new Date(scheduler.nextRuns[s.name]);
       assert.ok(next.getTime() > Date.now() - 1000, `${s.name} planifié`);

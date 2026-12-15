@@ -2,6 +2,11 @@ import { listSecQueue, retrySecQueueEntry } from './ingestion/secQueueAdmin.js';
 import { getSecDiagnostics } from './ingestion/secDiagnostics.js';
 import { listPolitical, normalizeUsDisclosure, persistPolitical } from './ingestion/political.js';
 import { computeMovers } from './engine/movers.js';
+import { computeMarketSignals } from './engine/marketSignals.js';
+import { listDividendEvents, computeDividendYields } from './engine/dividends.js';
+import { summarizeDataQuality } from './engine/dataQuality.js';
+import { createConversation, listConversations, getConversation, postMessage, decideAction, importDiscordMessage, conversationToMarkdown } from './engine/assistant.js';
+import { createAlertRule, listAlertRules, updateAlertRule, listAlertEvents, markAlertEventsRead, evaluateAlerts } from './engine/alerts.js';
 import { crossReference } from './engine/crossref.js';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -19,6 +24,7 @@ import { MCP_TOOL_DEFINITIONS, invokeMcpTool } from './mcp/tools.js';
 import { countDemoRows, countUnverifiedLegacyRows } from './db/demoData.js';
 import { hasVerifiedClose, hasVerifiedOutcome, isValidCivilDate, marketDate, marketSchedule } from './engine/marketQuotes.js';
 import { DEFAULT_GRANTED_SCOPES, VALID_SCOPES } from './security/auth.js';
+import { PERMISSION_MATRIX, PRIVILEGED_SCOPES, ROLES, SCOPE_DESCRIPTIONS, isPrivileged } from './security/roles.js';
 import { slugify } from './vault/vaultClient.js';
 
 // ---------------------------------------------------------------------------
@@ -54,6 +60,10 @@ const SPA_ROUTES = [
   /^\/cross-ref\/[A-Za-z0-9._%^-]+$/,
   /^\/insider\/[A-Za-z0-9._%^-]+$/,
   /^\/movers$/,
+  /^\/dividendes$/,
+  /^\/alertes$/,
+  /^\/assistant$/,
+  /^\/donnees$/,
   /^\/cross-ref$/,
   /^\/insider$/,
   /^\/discord$/,
@@ -441,7 +451,7 @@ export function createHttpServer(ctx) {
         if (method === 'GET' && pathname === '/api/v1/auth/me') {
           const principal = security.authenticateRequest(req);
           return sendJson(res, 200, principal
-            ? { authenticated: true, principal: { id: principal.id, name: principal.name, scopes: principal.scopes, via: principal.via } }
+            ? { authenticated: true, principal: { id: principal.id, name: principal.name, scopes: principal.scopes, role: principal.role ?? null, via: principal.via } }
             : { authenticated: false, principal: null, demo_writes: !requireAuth() });
         }
 
@@ -650,6 +660,210 @@ export function createHttpServer(ctx) {
           if (country !== null && !/^[A-Z]{2}$/.test(country)) return sendJson(res, 400, { error: 'Pays invalide (code ISO à deux lettres majuscules).' });
           return sendJson(res, 200, computeMovers(db, { limit, date, country }));
         }
+        if (method === 'GET' && pathname === '/api/v1/movers/signals') {
+          const keys = [...urlObj.searchParams.keys()];
+          if (keys.some((k) => !['date', 'country', 'limit'].includes(k)) || new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Paramètres inconnus ou répétés.' });
+          const { limit } = parsePagination(urlObj, { defaultLimit: 20, maxLimit: 100 });
+          const date = urlObj.searchParams.get('date') || marketDate(new Date(), config.timezone);
+          if (!isValidCivilDate(date) || date > marketDate(new Date(), config.timezone)) return sendJson(res, 400, { error: 'Date invalide ou future.' });
+          const country = urlObj.searchParams.get('country');
+          if (country !== null && !/^[A-Z]{2}$/.test(country)) return sendJson(res, 400, { error: 'Pays invalide (code ISO à deux lettres majuscules).' });
+          return sendJson(res, 200, computeMarketSignals(db, { date, limit, country }));
+        }
+        // ---- Assistant de stratégie : conversations par clé, actions exécutées après confirmation ----
+        if (pathname.startsWith('/api/v1/assistant/')) {
+          const reader = () => {
+            const principal = security.authenticateRequest(req);
+            if (principal) {
+              if (!security.hasScope(principal, 'read:data')) { sendJson(res, 403, { error: 'Scope read:data requis.' }); return null; }
+              return principal;
+            }
+            if (!requireAuth()) return { id: 'local-demo', actor: 'local-demo', scopes: [], via: 'demo' };
+            sendJson(res, 401, { error: 'Authentification requise : les conversations sont propres à chaque clé.' });
+            return null;
+          };
+          const readObject = async () => {
+            const body = await readJsonBody(req, 8192);
+            if (!body || typeof body !== 'object' || Array.isArray(body)) throw Object.assign(new Error('Objet JSON attendu.'), { statusCode: 400 });
+            return body;
+          };
+          if (method === 'GET' && pathname === '/api/v1/assistant/conversations') {
+            const principal = reader();
+            if (!principal) return undefined;
+            return sendJson(res, 200, { conversations: listConversations(db, principal.id) });
+          }
+          if (method === 'POST' && pathname === '/api/v1/assistant/imports/discord') {
+            const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 30 });
+            if (!principal) return undefined;
+            // 4 000 caractères accentués peuvent dépasser 8 Kio une fois encodés en JSON.
+            const body = await readJsonBody(req, 32_768);
+            const conversation = importDiscordMessage(db, principal.id, body, { actor: principal.actor });
+            security.audit({ actor: principal.actor, action: 'assistant_discord_import', resource: conversation.id,
+              details: { origin_id: conversation.origin.id, has_message_url: Boolean(conversation.origin.message_url) } });
+            return sendJson(res, 201, { conversation });
+          }
+          if (method === 'POST' && pathname === '/api/v1/assistant/conversations') {
+            const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 30 });
+            if (!principal) return undefined;
+            const conversation = createConversation(db, principal.id, await readObject());
+            security.audit({ actor: principal.actor, action: 'assistant_conversation_create', resource: conversation.id });
+            return sendJson(res, 201, { conversation });
+          }
+          const exportMatch = pathname.match(/^\/api\/v1\/assistant\/conversations\/(cnv_[a-f0-9]{16})\/export$/);
+          if (method === 'GET' && exportMatch) {
+            const principal = reader();
+            if (!principal) return undefined;
+            const format = urlObj.searchParams.get('format') || 'md';
+            if (!['md', 'json'].includes(format)) return sendJson(res, 400, { error: 'format : md ou json.' });
+            const conversation = getConversation(db, principal.id, exportMatch[1]);
+            const filename = `ASSISTANT--${conversation.id}.${format}`;
+            if (format === 'json') {
+              return sendText(res, 200, `${JSON.stringify({ exported_at: new Date().toISOString(), conversation }, null, 2)}\n`, 'application/json; charset=utf-8', { 'Content-Disposition': `attachment; filename="${filename}"` });
+            }
+            return sendText(res, 200, conversationToMarkdown(conversation), 'text/markdown; charset=utf-8', { 'Content-Disposition': `attachment; filename="${filename}"` });
+          }
+          const convMatch = pathname.match(/^\/api\/v1\/assistant\/conversations\/(cnv_[a-f0-9]{16})(\/messages)?$/);
+          if (method === 'GET' && convMatch && !convMatch[2]) {
+            const principal = reader();
+            if (!principal) return undefined;
+            return sendJson(res, 200, { conversation: getConversation(db, principal.id, convMatch[1]) });
+          }
+          if (method === 'POST' && convMatch && convMatch[2]) {
+            const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 30 });
+            if (!principal) return undefined;
+            const body = await readObject();
+            const conversation = postMessage(db, principal.id, convMatch[1], body.text);
+            security.audit({ actor: principal.actor, action: 'assistant_message', resource: convMatch[1] });
+            return sendJson(res, 201, { conversation });
+          }
+          const actionMatch = pathname.match(/^\/api\/v1\/assistant\/actions\/(act_[a-f0-9]{16})\/(confirm|reject)$/);
+          if (method === 'POST' && actionMatch) {
+            const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 30 });
+            if (!principal) return undefined;
+            const [, actionId, decision] = actionMatch;
+            const executors = {
+              saveStrategy: (payload) => proposeStrategy(db, ctx.vault, payload, { timezone: config.timezone })
+                .then((created) => ({ strategy_slug: created.slug, name: created.name ?? null })),
+              runExperiment: async (payload) => {
+                // Même frontière que le laboratoire : scope research:run et quota de 4 lancements par heure.
+                if (!security.hasScope(principal, 'research:run')) throw Object.assign(new Error('Scope research:run requis pour lancer une expérience.'), { statusCode: 403 });
+                const rl = security.checkRateLimit(`research:${principal.id}`, { maxRequests: 4, windowMs: 60 * 60 * 1000 });
+                if (!rl.allowed) throw Object.assign(new Error('Limite de recherches atteinte : 4 lancements par heure.'), { statusCode: 429 });
+                const result = ctx.research.run({
+                  ticker: payload.ticker, horizon: payload.horizon, candidateLimit: payload.candidate_limit, costsBps: payload.costs_bps,
+                  seed: 20261203, windows: payload.windows, hypothesis: payload.hypothesis, allowUnverified: false,
+                  actor: principal.actor, production: config.appEnv === 'production',
+                });
+                return { experiment_id: result.experiment_id, decision: result.decision, candidates_generated: result.candidates_generated, ticker: result.ticker };
+              },
+            };
+            const outcome = await decideAction(db, principal.id, actionId, decision, { actor: principal.actor, executors });
+            security.audit({ actor: principal.actor, action: `assistant_action_${decision}`, resource: actionId, details: { status: outcome.status } });
+            return sendJson(res, 200, { action: outcome });
+          }
+          return sendJson(res, 404, { error: 'Route de l’assistant inconnue.' });
+        }
+
+        // ---- Alertes de marché : règles et déclenchements propres à chaque clé (src/engine/alerts.js) ----
+        if (pathname.startsWith('/api/v1/alerts/')) {
+          // Lecture : clé ou session avec read:data ; en démonstration locale explicite, propriétaire « local-demo ».
+          const owner = () => {
+            const principal = security.authenticateRequest(req);
+            if (principal) {
+              if (!security.hasScope(principal, 'read:data')) { sendJson(res, 403, { error: 'Scope read:data requis.' }); return null; }
+              return principal;
+            }
+            if (!requireAuth()) return { id: 'local-demo', actor: 'local-demo', scopes: [], via: 'demo' };
+            sendJson(res, 401, { error: 'Authentification requise : les alertes sont propres à chaque clé.' });
+            return null;
+          };
+          const readObject = async () => {
+            const body = await readJsonBody(req, 4096);
+            if (!body || typeof body !== 'object' || Array.isArray(body)) throw Object.assign(new Error('Objet JSON attendu.'), { statusCode: 400 });
+            return body;
+          };
+          if (method === 'GET' && pathname === '/api/v1/alerts/rules') {
+            const principal = owner();
+            if (!principal) return undefined;
+            return sendJson(res, 200, { rules: listAlertRules(db, principal.id) });
+          }
+          if (method === 'GET' && pathname === '/api/v1/alerts/events') {
+            const principal = owner();
+            if (!principal) return undefined;
+            const keys = [...urlObj.searchParams.keys()];
+            if (keys.some((k) => !['unread', 'limit', 'offset'].includes(k)) || new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Paramètres inconnus ou répétés.' });
+            const unread = urlObj.searchParams.get('unread');
+            if (unread !== null && !['0', '1'].includes(unread)) return sendJson(res, 400, { error: 'unread : 0 ou 1.' });
+            const { limit, offset } = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
+            return sendJson(res, 200, listAlertEvents(db, principal.id, { unreadOnly: unread === '1', limit, offset }));
+          }
+          if (method === 'POST' && pathname === '/api/v1/alerts/rules') {
+            const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 30 });
+            if (!principal) return undefined;
+            const rule = createAlertRule(db, principal.id, await readObject());
+            security.audit({ actor: principal.actor, action: 'alert_rule_create', resource: rule.id, details: { kind: rule.kind, ticker: rule.ticker } });
+            return sendJson(res, 201, { rule });
+          }
+          const ruleAction = pathname.match(/^\/api\/v1\/alerts\/rules\/(alr_[a-f0-9]{16})\/(active|delete)$/);
+          if (method === 'POST' && ruleAction) {
+            const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 30 });
+            if (!principal) return undefined;
+            const [, id, action] = ruleAction;
+            const result = action === 'delete'
+              ? updateAlertRule(db, principal.id, id, { remove: true })
+              : updateAlertRule(db, principal.id, id, { active: (await readObject()).active });
+            security.audit({ actor: principal.actor, action: action === 'delete' ? 'alert_rule_delete' : 'alert_rule_update', resource: id });
+            return sendJson(res, 200, action === 'delete' ? result : { rule: result });
+          }
+          if (method === 'POST' && pathname === '/api/v1/alerts/events/read') {
+            const principal = authorizeWrite(req, res, 'write:analyses');
+            if (!principal) return undefined;
+            const body = await readObject();
+            const result = markAlertEventsRead(db, principal.id, { ids: body.ids ?? null, all: body.all === true });
+            security.audit({ actor: principal.actor, action: 'alert_events_read', resource: principal.id, details: { updated: result.updated, all: body.all === true } });
+            return sendJson(res, 200, result);
+          }
+          if (method === 'POST' && pathname === '/api/v1/alerts/evaluate') {
+            const principal = authorizeWrite(req, res, 'write:analyses');
+            if (!principal) return undefined;
+            // Quota propre à l'évaluation : ne consomme pas celui des autres écritures, et inversement.
+            const rl = security.checkRateLimit(`alerts-eval:${principal.id}`, { maxRequests: 6, windowMs: 60_000 });
+            if (!rl.allowed) return sendJson(res, 429, { error: 'Trop d’évaluations : réessayez plus tard.' }, { 'Retry-After': String(rl.retryAfterSec) });
+            const report = evaluateAlerts(db, { asOf: marketDate(new Date(), config.timezone), ownerKeyId: principal.id, allowDemoOwner: !requireAuth() });
+            security.audit({ actor: principal.actor, action: 'alert_evaluate', resource: principal.id, details: { triggered: report.triggered, checked: report.checked } });
+            return sendJson(res, 200, { report });
+          }
+          return sendJson(res, 404, { error: 'Route d’alerte inconnue.' });
+        }
+
+        // ---- Qualité et provenance des données locales (comptes seulement, lecture publique comme l'aperçu) ----
+        if (method === 'GET' && pathname === '/api/v1/data/quality') {
+          if ([...urlObj.searchParams.keys()].length) return sendJson(res, 400, { error: 'Aucun paramètre attendu.' });
+          return sendJson(res, 200, { ...summarizeDataQuality(db), sources: ctx.ingestion.getSourcesHealth() });
+        }
+
+        // ---- Dividendes : calendrier et rendement glissant calculé (src/engine/dividends.js) ----
+        if (method === 'GET' && (pathname === '/api/v1/dividends' || pathname === '/api/v1/dividends/yields')) {
+          const isYields = pathname.endsWith('/yields');
+          const allowed = isYields
+            ? ['as_of', 'country', 'currency', 'ticker', 'watchlist', 'limit', 'offset']
+            : ['as_of', 'from', 'to', 'ticker', 'country', 'currency', 'timing', 'watchlist', 'limit', 'offset'];
+          const keys = [...urlObj.searchParams.keys()];
+          if (new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Paramètres répétés interdits.' });
+          const unknown = keys.filter((k) => !allowed.includes(k));
+          if (unknown.length) return sendJson(res, 400, { error: `Paramètres inconnus : ${unknown.map((k) => k.slice(0, 32)).join(', ')}.` });
+          const today = marketDate(new Date(), config.timezone);
+          const asOf = urlObj.searchParams.get('as_of') || today;
+          if (!isValidCivilDate(asOf) || asOf > today) return sendJson(res, 400, { error: 'Date de référence invalide ou future.' });
+          const { limit, offset } = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
+          const opt = (name) => urlObj.searchParams.get(name);
+          const ticker = opt('ticker') === null ? null : opt('ticker').toUpperCase();
+          if (opt('watchlist') !== null && !['0', '1'].includes(opt('watchlist'))) return sendJson(res, 400, { error: 'watchlist : 0 ou 1.' });
+          const common = { asOf, ticker, country: opt('country'), currency: opt('currency'), watchlistOnly: opt('watchlist') === '1', limit, offset };
+          return sendJson(res, 200, isYields
+            ? computeDividendYields(db, common)
+            : listDividendEvents(db, { ...common, from: opt('from'), to: opt('to'), timing: opt('timing') }));
+        }
         const crossRefMatch = pathname.match(/^\/api\/v1\/cross-ref\/([^/]+)$/);
         if (method === 'GET' && crossRefMatch) {
           const days = Number(urlObj.searchParams.get('days') || 90);
@@ -857,10 +1071,11 @@ export function createHttpServer(ctx) {
           }
 
           const scopes = body.scopes === undefined ? DEFAULT_GRANTED_SCOPES : body.scopes;
-          if (!Array.isArray(scopes) || scopes.some((s) => !VALID_SCOPES.includes(s)) || scopes.includes('admin:jobs')) {
-            return sendJson(res, 400, { error: `Scopes invalides : ${VALID_SCOPES.filter((s) => s !== 'admin:jobs').join(', ')} uniquement.` });
+          // Une demande d'accès publique n'obtient jamais de scope administratif (admin:jobs, admin:owner).
+          if (!Array.isArray(scopes) || scopes.some((s) => !VALID_SCOPES.includes(s)) || isPrivileged(scopes)) {
+            return sendJson(res, 400, { error: `Scopes invalides : ${VALID_SCOPES.filter((s) => !PRIVILEGED_SCOPES.includes(s)).join(', ')} uniquement.` });
           }
-          const created = security.createApiKey({ name: `Accès ${row.prenom} ${row.nom} (${reference})`.slice(0, 120), scopes });
+          const created = security.createApiKey({ name: `Accès ${row.prenom} ${row.nom} (${reference})`.slice(0, 120), scopes }, { actor: principal });
           db.prepare('UPDATE access_requests SET status = ?, decided_at = ?, decided_by = ?, decision_note = ?, api_key_id = ? WHERE reference = ?')
             .run('approved', now, principal.actor, note, created.id, reference);
           security.audit({ actor: principal.actor, action: 'access_request_approve', resource: reference, details: { api_key_id: created.id, scopes: created.scopes } });
@@ -882,9 +1097,16 @@ export function createHttpServer(ctx) {
         if (method === 'POST' && pathname === '/api/v1/admin/api-keys') {
           const principal = authorizeAdmin(req, res);
           if (!principal) return undefined;
-          const body = await readJsonBody(req);
-          const created = security.createApiKey({ name: body.name, scopes: body.scopes });
-          security.audit({ actor: principal.actor, action: 'api_key_create', resource: created.id, details: { scopes: created.scopes } });
+          const body = (await readJsonBody(req, 4096)) ?? {};
+          if (typeof body !== 'object' || Array.isArray(body)) return sendJson(res, 400, { error: 'Objet JSON attendu.' });
+          let created;
+          try {
+            created = security.createApiKey({ name: body.name, scopes: body.scopes, role: body.role }, { actor: principal });
+          } catch (err) {
+            if (err.statusCode === 403) security.audit({ actor: principal.actor, action: 'api_key_create_denied', resource: 'api_keys', details: { role: typeof body.role === 'string' ? body.role.slice(0, 20) : null } });
+            throw err;
+          }
+          security.audit({ actor: principal.actor, action: 'api_key_create', resource: created.id, details: { role: created.role, scopes: created.scopes } });
           return sendJson(res, 201, { api_key: created, delivery: 'one_time' });
         }
         const revokeMatch = pathname.match(/^\/api\/v1\/admin\/api-keys\/([^/]+)\/revoke$/);
@@ -893,10 +1115,98 @@ export function createHttpServer(ctx) {
           if (!principal) return undefined;
           const id = decodeURIComponent(revokeMatch[1]);
           if (id === principal.id) return sendJson(res, 400, { error: 'Impossible de révoquer la clé utilisée pour cette requête.' });
-          const revoked = security.revokeApiKey(id);
+          const revoked = security.revokeApiKey(id, { actor: principal });
           if (!revoked) return sendJson(res, 404, { error: `Clé introuvable ou déjà révoquée : ${id}` });
           security.audit({ actor: principal.actor, action: 'api_key_revoke', resource: id });
           return sendJson(res, 200, { id, active: false });
+        }
+        const roleMatch = pathname.match(/^\/api\/v1\/admin\/api-keys\/([^/]+)\/role$/);
+        if (method === 'POST' && roleMatch) {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          const id = decodeURIComponent(roleMatch[1]);
+          const body = (await readJsonBody(req, 1024)) ?? {};
+          if (typeof body !== 'object' || Array.isArray(body)) return sendJson(res, 400, { error: 'Objet JSON attendu.' });
+          if (id === principal.id) return sendJson(res, 400, { error: 'Impossible de modifier le rôle de la clé utilisée pour cette requête.' });
+          let updated;
+          try {
+            updated = security.setApiKeyRole(id, body.role, { actor: principal });
+          } catch (err) {
+            if (err.statusCode === 403 || err.statusCode === 409) security.audit({ actor: principal.actor, action: 'api_key_role_change_denied', resource: id, details: { status: err.statusCode, role: typeof body.role === 'string' ? body.role.slice(0, 20) : null } });
+            throw err;
+          }
+          security.audit({ actor: principal.actor, action: 'api_key_role_change', resource: id, details: { role: updated.role, scopes: updated.scopes } });
+          return sendJson(res, 200, { api_key: updated });
+        }
+        if (method === 'GET' && pathname === '/api/v1/admin/permissions') {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          return sendJson(res, 200, {
+            roles: Object.entries(ROLES).map(([id, role]) => ({ id, label: role.label, description: role.description, scopes: role.scopes })),
+            scopes: Object.entries(SCOPE_DESCRIPTIONS).map(([id, description]) => ({ id, description })),
+            matrix: PERMISSION_MATRIX,
+            notes: [
+              'Les scopes sont contrôlés côté serveur sur chaque route ; masquer un bouton n’est pas une frontière.',
+              'admin:jobs couvre tous les scopes métier ; seul admin:owner permet de gérer les clés administrateur.',
+              'Le rôle est un libellé d’administration ; une clé « custom » porte une combinaison libre de scopes.',
+            ],
+          });
+        }
+
+        // Registre fournisseurs et coffre de clés (migration 015). Le secret n'est jamais renvoyé ni journalisé.
+        if (method === 'GET' && pathname === '/api/v1/admin/providers') {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          return sendJson(res, 200, { providers: ctx.providers.list(), storage: ctx.providers.storageStatus() });
+        }
+        const providerAction = pathname.match(/^\/api\/v1\/admin\/providers\/([a-z0-9_]{1,64})\/(credential|credential\/revoke|enabled|test)$/);
+        if (method === 'POST' && providerAction) {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          const [, providerId, action] = providerAction;
+          try {
+            const readObject = async (max) => {
+              const body = await readJsonBody(req, max);
+              if (!body || typeof body !== 'object' || Array.isArray(body)) throw Object.assign(new Error('Objet JSON attendu.'), { statusCode: 400 });
+              return body;
+            };
+            if (action === 'credential') {
+              const body = await readObject(4096);
+              let result;
+              try {
+                result = ctx.providers.setCredential(providerId, body.secret, principal.actor);
+              } catch (err) {
+                // Tentative refusée tracée sans aucune donnée soumise (ni secret, ni longueur).
+                security.audit({ actor: principal.actor, action: 'provider_credential_rejected', resource: providerId, details: { status: err.statusCode || 500, code: err.code || null } });
+                throw err;
+              }
+              // Audit : empreinte et identifiants uniquement, jamais la valeur.
+              security.audit({ actor: principal.actor, action: 'provider_credential_set', resource: providerId,
+                details: { credential_id: result.provider.credential.id, fingerprint: result.provider.credential.fingerprint, replaced: result.replaced } });
+              return sendJson(res, 201, { provider: result.provider, replaced: result.replaced, delivery: 'write_only' });
+            }
+            if (action === 'credential/revoke') {
+              const before = ctx.providers.describe(providerId).credential;
+              const provider = ctx.providers.revokeCredential(providerId, principal.actor);
+              security.audit({ actor: principal.actor, action: 'provider_credential_revoke', resource: providerId, details: { credential_id: before.id } });
+              return sendJson(res, 200, { provider });
+            }
+            if (action === 'enabled') {
+              const body = await readObject(1024);
+              const provider = ctx.providers.setEnabled(providerId, body.enabled, principal.actor);
+              security.audit({ actor: principal.actor, action: body.enabled ? 'provider_enable' : 'provider_disable', resource: providerId });
+              return sendJson(res, 200, { provider });
+            }
+            const rl = security.checkRateLimit(`provider-test:${principal.id}`, { maxRequests: 6, windowMs: 60_000 });
+            if (!rl.allowed) return sendJson(res, 429, { error: 'Trop de tests fournisseurs : réessayez plus tard.' }, { 'Retry-After': String(rl.retryAfterSec) });
+            const result = await ctx.providers.test(providerId);
+            security.audit({ actor: principal.actor, action: 'provider_test', resource: providerId, details: { status: result.status, http_status: result.http_status } });
+            return sendJson(res, 200, { result, provider: ctx.providers.describe(providerId) });
+          } catch (err) {
+            // 503 explicite (clé maîtresse absente) : message d'exploitation sûr, sans détail interne.
+            if (err.code === 'secrets_storage_unavailable') return sendJson(res, 503, { error: err.message, code: err.code });
+            throw err;
+          }
         }
 
         if (method === 'GET' && pathname === '/api/v1/admin/insider/queue') {
@@ -923,7 +1233,7 @@ export function createHttpServer(ctx) {
         }
 
         if (method === 'GET' && pathname === '/api/v1/admin/audit') {
-          const principal = authorizeAdmin(req, res);
+          const principal = authorizeAdmin(req, res, 'read:audit');
           if (!principal) return undefined;
           const pg = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 500 });
           const total = countRows(db, 'SELECT COUNT(*) AS c FROM audit_log');
@@ -932,7 +1242,7 @@ export function createHttpServer(ctx) {
         }
 
         if (method === 'GET' && pathname === '/api/v1/admin/research/experiments') {
-          const principal = authorizeAdmin(req, res);
+          const principal = authorizeAdmin(req, res, 'research:run');
           if (!principal) return undefined;
           const pg = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
           const ticker = urlObj.searchParams.get('ticker');
@@ -944,7 +1254,7 @@ export function createHttpServer(ctx) {
 
         const researchExperimentPrefix = '/api/v1/admin/research/experiments/';
         if (method === 'GET' && pathname.startsWith(researchExperimentPrefix) && pathname.length > researchExperimentPrefix.length) {
-          const principal = authorizeAdmin(req, res);
+          const principal = authorizeAdmin(req, res, 'research:run');
           if (!principal) return undefined;
           const pg = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
           const rawExperimentId = pathname.slice(researchExperimentPrefix.length);
@@ -957,14 +1267,14 @@ export function createHttpServer(ctx) {
         }
 
         if (method === 'GET' && pathname === '/api/v1/admin/research/features') {
-          const principal = authorizeAdmin(req, res);
+          const principal = authorizeAdmin(req, res, 'research:run');
           if (!principal) return undefined;
           const pg = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
           return sendJson(res, 200, ctx.research.listFeatures({ limit: pg.limit, offset: pg.offset }));
         }
 
         if (method === 'POST' && pathname === '/api/v1/admin/research/run') {
-          const principal = authorizeAdmin(req, res);
+          const principal = authorizeAdmin(req, res, 'research:run');
           if (!principal) return undefined;
           const rl = security.checkRateLimit(`research:${principal.id}`, { maxRequests: 4, windowMs: 60 * 60 * 1000 });
           if (!rl.allowed) return sendJson(res, 429, { error: 'Limite de recherches atteinte : 4 lancements par heure.' }, { 'Retry-After': String(rl.retryAfterSec) });
