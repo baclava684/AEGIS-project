@@ -29,7 +29,7 @@ Use the web terminal, integrate the [REST API](openapi.yaml), or connect an AI a
 
 ## Run the demo
 
-You need [Node.js 22.16 or newer](https://nodejs.org/en/download) with npm. **No `npm install` required for the demo; the app has no external runtime dependencies.**
+You need [Node.js 22.16 or newer](https://nodejs.org/en/download) with npm. **No `npm install` required for the demo; the app has no external runtime dependencies.** The interface is available in French and English (switch in **Settings**).
 
 ### 1. Get the source
 
