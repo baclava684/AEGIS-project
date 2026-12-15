@@ -130,9 +130,10 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
   if (!news.length) issues.push('Aucune actualité enregistrée sur les sept derniers jours');
   if (scorecard.n_unverified) issues.push(`${scorecard.n_unverified} résolution(s) historique(s), manuelle(s) ou de démonstration exclue(s) de la calibration faute de provenance fiable`);
 
+  const latestQuote = db.prepare('SELECT ticker, date, close, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0 ORDER BY date DESC LIMIT 1');
   const quotesByTicker = new Map();
   for (const co of companies) {
-    const quote = db.prepare('SELECT ticker, date, close, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0 ORDER BY date DESC LIMIT 1').get(co.ticker, today);
+    const quote = latestQuote.get(co.ticker, today);
     quotesByTicker.set(co.ticker, quote || null);
     if (!quote) issues.push(`Cours absent : ${co.ticker}`);
     else {
@@ -143,35 +144,38 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
   if (!companies.length) issues.push('Aucune société suivie');
   if (!openFcs.length) issues.push('Aucune prévision ouverte enregistrée');
 
-  const decisionRows = companies.slice(0, 8).map((co) => {
+  const dossiers = companies.slice(0, 8).map((co) => {
     const fc = openFcs.find((f) => f.ticker === co.ticker) || null;
     const rec = recos.find((r) => r.ticker === co.ticker && (!fc || r.forecast_id === fc.id)) || null;
+    return { co, fc, rec, quote: quotesByTicker.get(co.ticker) };
+  });
+  const decisionRows = dossiers.map(({ co, fc, rec, quote }) => {
     return {
       ticker: co.ticker, name: co.name, currency: co.currency,
       action: rec?.action ?? null, conviction: rec?.conviction ?? null,
       p50: fc?.p50 ?? null, expected_return_pct: fc?.expected_return_pct ?? null,
       target_date: fc?.target_date ?? null, invalidation: rec?.invalidation_level ?? null,
-      quote_date: quotesByTicker.get(co.ticker)?.date ?? null,
+      quote_date: quote?.date ?? null,
       forecast_id: fc?.id ?? null, recommendation_id: rec?.id ?? null,
     };
   });
   const display = (value, unit = '') => value === null || value === undefined ? 'Donnée manquante' : `${value}${unit}`;
   const table = (value) => String(value ?? 'Donnée manquante').replace(/\|/g, '/').replace(/[\r\n]+/g, ' ');
-  const deepTargets = companies.slice(0, 3);
-  const deepDives = deepTargets.map((co, i) => {
-    const quote = quotesByTicker.get(co.ticker);
-    const fc = openFcs.find((f) => f.ticker === co.ticker);
-    const rec = recos.find((r) => r.ticker === co.ticker && (!fc || r.forecast_id === fc.id));
-    const earn = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC LIMIT 1').get(co.ticker, today, nowIso);
-    const div = db.prepare('SELECT * FROM dividends WHERE ticker = ? AND (announce_date IS NULL OR announce_date <= ?) AND julianday(created) <= julianday(?) ORDER BY fiscal_year DESC LIMIT 1').get(co.ticker, today, nowIso);
-    const relevantNews = news.filter((n) => { try { return JSON.parse(n.tickers_json || '[]').includes(co.ticker); } catch { return false; } });
+  const latestDividend = db.prepare('SELECT * FROM dividends WHERE ticker = ? AND (announce_date IS NULL OR announce_date <= ?) AND julianday(created) <= julianday(?) ORDER BY fiscal_year DESC LIMIT 1');
+  const latestEarnings = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC LIMIT 1');
+  const detailed = dossiers.slice(0, 3);
+  const deepTargets = detailed.map(({ co }) => co);
+  const deepDives = detailed.map(({ co, fc, rec, quote }, i) => {
+    const earn = latestEarnings.get(co.ticker, today, nowIso);
+    const div = latestDividend.get(co.ticker, today, nowIso);
+    const relevantNews = news.find((n) => { try { return JSON.parse(n.tickers_json || '[]').includes(co.ticker); } catch { return false; } });
     const quoteLabel = quote && isDemoSource(quote.source) ? 'de démonstration (fictif)' : quote && hasVerifiedClose(quote, { now }) ? 'de clôture attestée' : 'enregistré, non attesté';
     const quoteText = quote ? `Le dernier cours ${quoteLabel} est **${quote.close} ${co.currency}**, daté du ${quote.date} (source : ${quote.source}). Il ne doit pas être confondu avec une cotation en temps réel si la date est ancienne.` : 'Aucun cours exploitable n’est enregistré pour cette société à la date du rapport ; aucune valeur de substitution n’est utilisée.';
     const earnText = earn ? `La dernière publication en base est ${earn.period}, datée du ${earn.date_publication} (source : ${earn.source}) ; chiffre d’affaires ${display(earn.revenue)}, marge EBIT ${display(earn.ebit_margin_pct, ' %')}, FCF ${display(earn.fcf)} et guidance « ${earn.guidance || 'non communiquée'} ».` : 'Aucune publication de résultats datée n’est disponible en base pour cette société.';
     const forecastText = fc ? `La prévision ${fc.id}, émise le ${fc.issued_at.slice(0, 10)} pour l’échéance ${fc.target_date}, fournit P10 ${fc.p10}, P50 ${fc.p50} et P90 ${fc.p90} ${co.currency}, avec une confiance ${fc.confidence}. Il s’agit d’une estimation du modèle, pas d’un résultat observé.` : 'Aucune prévision ouverte n’est disponible : aucune cible P10, P50 ou P90 n’est inventée.';
     const recommendationText = rec ? `La recommandation enregistrée est « ${rec.action} » avec une conviction de ${rec.conviction} ; son niveau d’invalidation est ${rec.invalidation_level} et sa date de revue est ${rec.review_date}.` : 'Aucune recommandation active associée n’est disponible ; aucun conseil ni niveau d’invalidation de substitution n’est créé.';
     const divText = div ? `Dernier dividende déclaré dans la base : exercice ${div.fiscal_year}, ${div.amount} ${div.currency}, statut ${div.status}, source ${div.source}. Les dates de détachement et de versement sont ${div.ex_date || 'non renseignée'} et ${div.pay_date || 'non renseignée'}.` : 'Aucun dividende connu à la date du rapport n’est disponible dans la base.';
-    const newsText = relevantNews.length ? `Actualité récente liée : « ${relevantNews[0].title} », le ${relevantNews[0].date}, source ${relevantNews[0].source}.` : 'Aucune actualité liée à cette valeur n’a été enregistrée sur les sept derniers jours.';
+    const newsText = relevantNews ? `Actualité récente liée : « ${relevantNews.title} », le ${relevantNews.date}, source ${relevantNews.source}.` : 'Aucune actualité liée à cette valeur n’a été enregistrée sur les sept derniers jours.';
     return `### 3.${i + 1} ${co.ticker} — ${co.name} (${co.sector})\n\n[FAIT] ${quoteText} ${earnText}\n\n[FAIT] ${divText} ${newsText}\n\n[ESTIMATION] ${forecastText} ${recommendationText} Les données de prix, de résultats et de dividendes peuvent provenir de périodes différentes ; leurs dates et leurs sources doivent être vérifiées séparément avant toute interprétation.\n\n[HYPOTHÈSE] Une évolution différente des résultats ou de la situation sectorielle peut modifier la thèse associée à ${co.ticker}. ${rec ? `Une revue est prévue le ${rec.review_date} ; le seuil d’invalidation indiqué ci-dessus décrit la règle enregistrée et non une garantie de protection.` : 'Sans recommandation active, aucun seuil d’invalidation n’est attribué automatiquement.'} L’absence d’un événement dans la base ne prouve pas son absence dans le marché ; elle limite ce dossier aux informations effectivement collectées.`;
   }).join('\n\n') || 'Aucun dossier approfondi disponible : aucune société n’est enregistrée.';
 
