@@ -167,3 +167,16 @@ pas de pentest externe, pas de test humain lecteur d’écran. Voir
 - **Corrections issues de l'analyse** : étiquette AES-GCM de 16 octets exigée dans le coffre de clés ; analyse Discord
   rendue linéaire (déni de service par blancs répétés) ; repli d'i18n échappé.
 - Détail, outils, versions et limites : [`docs/oss/SECURITY-SCAN.md`](docs/oss/SECURITY-SCAN.md).
+
+## Sessions web enregistrées côté serveur (migration 022)
+
+Avant : le cookie de session était seulement signé (HMAC) ; « Se déconnecter » effaçait le cookie du navigateur
+courant, mais une copie (autre ordinateur, cookie volé) restait valable jusqu'à son expiration (8 h) sauf
+révocation de la clé entière. Désormais chaque connexion crée une ligne `web_sessions` (identifiant aléatoire
+128 bits, clé, dates, agent utilisateur tronqué, IP hachée par HMAC) ; un cookie n'est accepté que si sa session
+existe, n'est ni expirée ni révoquée. La déconnexion révoque la session côté serveur ; la page Admin/Session liste
+les appareils et permet de déconnecter l'un d'eux ou tous les autres (`/api/v1/auth/sessions*`, CSRF exigé,
+audité, isolé par clé). La révocation d'une clé marque ses sessions. Les cookies émis avant la migration ne sont plus
+acceptés (reconnexion une fois). Patron de référence : sessions serveur de Better Auth (MIT, `listSessions`,
+`revokeSession`, `revokeOtherSessions`), réimplémenté sans dépendance. Tests : `tests/73-web-sessions.test.js` ;
+scénario navigateur à deux contextes : `tests/browser/multi-pc.cjs`.

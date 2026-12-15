@@ -431,12 +431,12 @@ export function createHttpServer(ctx) {
           const rl = security.checkRateLimit(`login:${ip}`, { maxRequests: 10, windowMs: 5 * 60_000 });
           if (!rl.allowed) return sendJson(res, 429, { error: 'Trop de tentatives de connexion.' }, { 'Retry-After': String(rl.retryAfterSec) });
           const body = await readJsonBody(req);
-          const session = security.createSessionForKey(typeof body.api_key === 'string' ? body.api_key.trim() : '');
+          const session = security.createSessionForKey(typeof body.api_key === 'string' ? body.api_key.trim() : '', { userAgent: req.headers['user-agent'] ?? null, ip });
           if (!session) {
             security.audit({ actor: `ip:${ip}`, action: 'auth_login_failed', resource: 'session' });
             return sendJson(res, 401, { error: 'Clé API invalide ou révoquée.' });
           }
-          security.audit({ actor: session.principal.actor, action: 'auth_login', resource: 'session', details: { via: 'cookie' } });
+          security.audit({ actor: session.principal.actor, action: 'auth_login', resource: `session:${session.payload.jti.slice(0, 8)}`, details: { via: 'cookie' } });
           return sendJson(res, 200, {
             authenticated: true,
             principal: { id: session.principal.id, name: session.principal.name, scopes: session.principal.scopes },
@@ -445,8 +445,34 @@ export function createHttpServer(ctx) {
         }
         if (method === 'POST' && pathname === '/api/v1/auth/logout') {
           const principal = security.authenticateRequest(req);
-          if (principal) security.audit({ actor: principal.actor, action: 'auth_logout', resource: 'session' });
+          // Déconnexion effective côté serveur : le cookie, même copié ailleurs, ne vaut plus rien.
+          if (principal?.session_id) security.revokeSession(principal.id, principal.session_id, 'logout');
+          if (principal) security.audit({ actor: principal.actor, action: 'auth_logout', resource: principal.session_id ? `session:${principal.session_id.slice(0, 8)}` : 'session' });
           return sendJson(res, 200, { authenticated: false }, { 'Set-Cookie': security.sessionCookieHeader('', { clear: true }) });
+        }
+        // ---- Sessions de la clé connectée (multi-appareils) : liste, révocation ciblée, « déconnecter les autres » ----
+        if (pathname === '/api/v1/auth/sessions' || pathname.startsWith('/api/v1/auth/sessions/')) {
+          const principal = security.authenticateRequest(req);
+          if (!principal) return sendJson(res, 401, { error: 'Authentification requise.' });
+          if (method === 'GET' && pathname === '/api/v1/auth/sessions') {
+            return sendJson(res, 200, { sessions: security.listSessions(principal.id, { currentSessionId: principal.session_id ?? null }), current_session_id: principal.session_id ?? null });
+          }
+          if (method !== 'POST') return sendJson(res, 405, { error: 'Méthode non autorisée.' });
+          // Écriture par cookie : en-tête anti-CSRF exigé, comme pour toute écriture du terminal.
+          if (principal.via === 'session' && !security.csrfOk(req)) return sendJson(res, 403, { error: 'En-tête anti-CSRF requis.' });
+          const rl = security.checkRateLimit(`sessions:${principal.id}`, { maxRequests: 30, windowMs: 60_000 });
+          if (!rl.allowed) return sendJson(res, 429, { error: 'Trop de requêtes.' }, { 'Retry-After': String(rl.retryAfterSec) });
+          if (pathname === '/api/v1/auth/sessions/revoke-others') {
+            const out = security.revokeOtherSessions(principal.id, principal.session_id ?? null);
+            security.audit({ actor: principal.actor, action: 'auth_sessions_revoke_others', resource: 'session', details: { revoked: out.revoked } });
+            return sendJson(res, 200, out);
+          }
+          const revokeMatch = pathname.match(/^\/api\/v1\/auth\/sessions\/([a-f0-9]{32})\/revoke$/);
+          if (!revokeMatch) return sendJson(res, 404, { error: 'Route inconnue.' });
+          const out = security.revokeSession(principal.id, revokeMatch[1], 'user_revoked');
+          security.audit({ actor: principal.actor, action: 'auth_session_revoke', resource: `session:${revokeMatch[1].slice(0, 8)}` });
+          const self = revokeMatch[1] === principal.session_id;
+          return sendJson(res, 200, { ...out, current: self }, self ? { 'Set-Cookie': security.sessionCookieHeader('', { clear: true }) } : {});
         }
         if (method === 'GET' && pathname === '/api/v1/auth/me') {
           const principal = security.authenticateRequest(req);
