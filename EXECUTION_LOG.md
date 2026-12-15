@@ -332,3 +332,6 @@ ses correctifs éventuels feront l'objet d'un commit séparé.
 
 Revue des alertes : 5 défauts vérifiés corrigés (séance non clôturée, clés révoquées, arrondi flottant,
 franchissement symétrique, audit/quota dédié) + test de régression. verify:all 449/0, navigateur 4/4.
+
+Dette des tests de migration résolue : `tests/helpers/migrations.js` lit `migrations/` ; 7 suites utilisent
+upFrom/downFrom. Preuve : migration 018 fictive ajoutée puis retirée, 42/42 sans modification. verify:all 449/0.

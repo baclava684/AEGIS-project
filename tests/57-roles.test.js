@@ -8,6 +8,7 @@ import { createHttpServer } from '../src/server.js';
 import { openDatabase, closeDatabase } from '../src/db/database.js';
 import { migrateUp, migrateDown } from '../src/db/migrator.js';
 import { ROLES, ROLE_NAMES, ALL_SCOPES, PERMISSION_MATRIX, scopesGrant, inferRole, isPrivileged } from '../src/security/roles.js';
+import { upFrom, downFrom } from './helpers/migrations.js';
 
 test('Rôles : définitions cohérentes, admin:owner jamais implicite, inférence exacte', () => {
   for (const name of ROLE_NAMES) {
@@ -38,14 +39,14 @@ test('Migration 016 : clés admin existantes conservent leur pouvoir (admin:owne
   const db = openDatabase(path.join(tmp, 'db.sqlite'));
   try {
     migrateUp(db);
-    migrateDown(db, 2);
+    migrateDown(db, downFrom('016').length);
     const ins = db.prepare('INSERT INTO api_keys (id, name, key_hash, scopes_json, active, created) VALUES (?, ?, ?, ?, 1, ?)');
     ins.run('k_admin', 'Ancienne admin', 'h1', JSON.stringify(['read:data', 'admin:jobs']), '2026-01-01T00:00:00Z');
     ins.run('k_reader', 'Ancien lecteur', 'h2', JSON.stringify(['read:data']), '2026-01-01T00:00:00Z');
     ins.run('k_broken', 'JSON invalide', 'h3', 'pas du json', '2026-01-01T00:00:00Z');
     ins.run('k_object', 'Objet', 'h4', JSON.stringify({ k: 'admin:jobs' }), '2026-01-01T00:00:00Z');
     ins.run('k_string', 'Chaîne', 'h5', JSON.stringify('admin:jobs'), '2026-01-01T00:00:00Z');
-    assert.deepEqual(migrateUp(db), ['016_api_key_roles', '017_market_alerts']);
+    assert.deepEqual(migrateUp(db), upFrom('016'));
     const row = (id) => db.prepare('SELECT scopes_json, role, last_used_at FROM api_keys WHERE id = ?').get(id);
     assert.deepEqual(JSON.parse(row('k_admin').scopes_json), ['read:data', 'admin:jobs', 'admin:owner']);
     assert.equal(row('k_admin').role, 'owner');
@@ -58,13 +59,13 @@ test('Migration 016 : clés admin existantes conservent leur pouvoir (admin:owne
     }
     assert.throws(() => db.prepare("UPDATE api_keys SET role = 'superuser' WHERE id = 'k_reader'").run(), /CHECK/);
     db.prepare("UPDATE api_keys SET scopes_json = ? WHERE id = 'k_reader'").run(JSON.stringify(['read:data', 'research:run', 'read:audit']));
-    assert.deepEqual(migrateDown(db, 2), ['017_market_alerts', '016_api_key_roles']);
+    assert.deepEqual(migrateDown(db, downFrom('016').length), downFrom('016'));
     assert.deepEqual(JSON.parse(db.prepare("SELECT scopes_json FROM api_keys WHERE id = 'k_admin'").get().scopes_json), ['read:data', 'admin:jobs']);
     assert.deepEqual(JSON.parse(db.prepare("SELECT scopes_json FROM api_keys WHERE id = 'k_reader'").get().scopes_json), ['read:data']);
     assert.deepEqual(JSON.parse(db.prepare("SELECT scopes_json FROM api_keys WHERE id = 'k_object'").get().scopes_json), { k: 'admin:jobs' }, 'rollback : objet jamais converti en tableau de scopes');
     assert.equal(JSON.parse(db.prepare("SELECT scopes_json FROM api_keys WHERE id = 'k_string'").get().scopes_json), 'admin:jobs');
     assert.ok(!db.prepare('PRAGMA table_info(api_keys)').all().some((c) => c.name === 'role' || c.name === 'last_used_at'));
-    assert.deepEqual(migrateUp(db), ['016_api_key_roles', '017_market_alerts']);
+    assert.deepEqual(migrateUp(db), upFrom('016'));
   } finally {
     closeDatabase(db);
     fs.rmSync(tmp, { recursive: true, force: true });

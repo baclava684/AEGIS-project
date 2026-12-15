@@ -250,4 +250,4 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 - [x] Règles variation/volume/franchissement, anti-doublon, isolation par clé, job et page
 - [ ] Alertes initiés, politiques, dividendes, dépôts amendés
 - [ ] Badge de non-lus dans la navigation ; notifications hors application
-- [ ] Dette : tests de rollback codant en dur la liste des migrations (réindexés à 015, 016, 017)
+- [x] Dette : tests de rollback codant en dur la liste des migrations — résolue par `tests/helpers/migrations.js` (vérifié avec une migration 018 fictive : 42/42 sans modification)
