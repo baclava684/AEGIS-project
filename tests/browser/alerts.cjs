@@ -62,6 +62,23 @@ const axeSource = process.env.AXE_TOOLS_DIR
           assert.equal(await page.locator('[data-alert-read]').count(), 2);
           await page.locator('[data-alert-read]').first().click();
           await page.waitForFunction(() => document.querySelectorAll('[data-alert-read]').length === 1);
+          // Alerte d'initiés : déclarants, codes et lien SEC affichés, langage neutre.
+          await page.getByLabel('Type').selectOption('insider_filing');
+          assert.equal(await page.getByLabel('Fenêtre (jours de dépôt)').isVisible(), true);
+          assert.equal(await page.getByLabel('Seuil (%)').isVisible(), false);
+          await page.getByLabel('Nom').fill('Dépôts AIR');
+          await page.getByLabel('Symbole').fill('AIR.PA');
+          await page.getByLabel('Fenêtre (jours de dépôt)').fill('5');
+          const insiderRule = page.waitForResponse((r) => r.url().endsWith('/api/v1/alerts/rules') && r.request().method() === 'POST');
+          await page.getByRole('button', { name: 'Créer la règle' }).click();
+          assert.equal((await insiderRule).status(), 201);
+          await page.getByText('Dépôts AIR').first().waitFor();
+          await page.getByRole('button', { name: 'Évaluer maintenant' }).click();
+          await page.waitForFunction(() => document.querySelector('[aria-label="Déclenchements d’alertes"]')?.textContent.includes('Fixture Owner A'));
+          const insiderTable = await page.getByRole('region', { name: 'Déclenchements d’alertes' }).innerText();
+          assert.ok(insiderTable.includes('2 déclaration(s)') && insiderTable.includes('Fixture Owner B') && /codes : p, s/i.test(insiderTable), insiderTable);
+          assert.ok(!/suspect/i.test(insiderTable));
+          assert.equal(await page.locator('a[href="https://www.sec.gov/Archives/fixture-a"]').count(), 1);
           // Suppression : refus de confirmation = aucune écriture.
           let posts = 0;
           page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/delete')) posts += 1; });

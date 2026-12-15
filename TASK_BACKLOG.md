@@ -248,7 +248,8 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 ## Alertes (§5.5) — 2026-12-15
 
 - [x] Règles variation/volume/franchissement, anti-doublon, isolation par clé, job et page
-- [ ] Alertes initiés, politiques, dividendes, dépôts amendés
+- [x] Alertes initiés (nouvelle déclaration, plusieurs déclarants, codes, 4/A signalé)
+- [ ] Alertes politiques, dividendes, retard de déclaration inhabituel, sources concordantes
 - [ ] Badge de non-lus dans la navigation ; notifications hors application
 - [x] Dette : tests de rollback codant en dur la liste des migrations — résolue par `tests/helpers/migrations.js` (vérifié avec une migration 018 fictive : 42/42 sans modification)
 
