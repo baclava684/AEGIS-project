@@ -18,6 +18,26 @@ export const NAV_SECTION = 'navigation';
 export const STANDARD_FRONTMATTER_KEYS = ['id', 'type', 'created', 'updated', 'source', 'tags'];
 
 export const HOME_NOTE = Object.freeze({ id: 'moc_accueil', filename: 'MOC--Accueil.md', title: 'Accueil Méridien' });
+export const DASHBOARD_NOTE = Object.freeze({ id: 'moc_tableaux_de_bord', filename: 'MOC--Tableaux-de-bord.md', title: 'Tableaux de bord' });
+
+/**
+ * Tableaux de bord natifs Obsidian (Bases, plugin cœur, Obsidian ≥ 1.9) embarqués dans des blocs ```base.
+ * Ils filtrent sur les propriétés standard écrites par `upsertNote()` (`type`, `status`, `ticker`, `updated`)
+ * et excluent toujours les modèles de `13_Templates/` (qui portent eux aussi un `type`).
+ * Syntaxe : https://help.obsidian.md/bases/syntax (filters and/or/not, views table, groupBy, order, limit).
+ */
+export const DASHBOARD_SPECS = Object.freeze([
+  { key: 'projets', title: 'Projets et statut de développement', types: ['project'], groupBy: 'status', columns: ['status', 'updated'] },
+  { key: 'recherche', title: 'Recherche quantitative', types: ['research', 'model', 'feature', 'lesson', 'calibration'], groupBy: 'type', columns: ['type', 'status', 'updated'] },
+  { key: 'experiences', title: 'Expériences', types: ['experiment'], groupBy: 'status', columns: ['status', 'confidence', 'updated'] },
+  { key: 'previsions', title: 'Prévisions et recommandations', types: ['forecast', 'recommendation'], groupBy: 'type', columns: ['ticker', 'status', 'confidence', 'updated'] },
+  { key: 'intelligence', title: 'Intelligence de marché', types: ['news', 'macro', 'dividend', 'market_event', 'earnings'], groupBy: 'type', columns: ['ticker', 'status', 'updated'] },
+  { key: 'strategies', title: 'Stratégies et Discord', types: ['strategy', 'discord_source', 'discord_contributor', 'discord_forecast'], groupBy: 'type', columns: ['status', 'updated'] },
+  { key: 'securite', title: 'Sécurité', types: ['security_incident'], groupBy: 'status', columns: ['status', 'updated'] },
+  { key: 'decisions', title: 'Décisions', types: ['architecture_decision', 'adr', 'decision'], groupBy: 'status', columns: ['type', 'status', 'updated'] },
+  { key: 'integrations', title: 'Intégrations API', types: ['api_provider'], groupBy: 'status', columns: ['status', 'updated'] },
+]);
+const DASHBOARD_ROW_LIMIT = 200;
 
 const MAX_LINKS_PER_SECTION = 300;
 
@@ -326,6 +346,7 @@ export function classifyVaultNotes(files, entries = []) {
   const inbox = [];
   const unclassified = [];
   let conflicts = 0;
+  const typeCounts = {};
   const keyNotes = { index: null, calibration: null, latestReport: null };
 
   for (const rel of [...new Set(files)].filter((f) => f.endsWith('.md')).sort()) {
@@ -338,6 +359,7 @@ export function classifyVaultNotes(files, entries = []) {
     }
     const entry = byPath.get(rel);
     if (entry?.type === 'moc') continue;
+    if (entry?.type) typeCounts[entry.type] = (typeCounts[entry.type] || 0) + 1;
     if (entry?.id === 'index_entreprises') keyNotes.index = rel;
     if (entry?.id === 'calibration_scorecard') keyNotes.calibration = rel;
     if (entry?.type === 'weekly_report' && (!keyNotes.latestReport || noteBasename(rel) > noteBasename(keyNotes.latestReport))) keyNotes.latestReport = rel;
@@ -346,7 +368,7 @@ export function classifyVaultNotes(files, entries = []) {
     else if (top === '00_Inbox' && top !== rel) inbox.push(rel);
     else unclassified.push(rel);
   }
-  return { hubs, inbox, unclassified, conflicts, keyNotes };
+  return { hubs, inbox, unclassified, conflicts, keyNotes, typeCounts };
 }
 
 function renderList(rels, { recentFirst = false, emptyText = '_Aucune note pour l’instant._' } = {}) {
@@ -378,7 +400,7 @@ export function renderHubBody(hub, plan, { templateLink = null } = {}) {
 }
 
 /** Corps AUTO de l'accueil. `hubLinks` ne contient que les cartes effectivement présentes. */
-export function renderHomeBody(plan, hubLinks) {
+export function renderHomeBody(plan, hubLinks, { dashboardRel = null } = {}) {
   const parts = [
     `# ${HOME_NOTE.title}`,
     '',
@@ -390,6 +412,7 @@ export function renderHomeBody(plan, hubLinks) {
   for (const { hub, rel } of hubLinks) {
     parts.push(`- ${wikilink(rel, hub.title)} — ${hubNoteCount(hub.key, plan)} note(s) · ${hub.description}`);
   }
+  if (dashboardRel) parts.push(`- ${wikilink(dashboardRel, DASHBOARD_NOTE.title)} — vues natives Obsidian (Bases) par type et statut.`);
   const keys = [
     [plan.keyNotes.index, 'Index des entreprises'],
     [plan.keyNotes.calibration, 'Scorecard de calibration'],
@@ -403,5 +426,51 @@ export function renderHomeBody(plan, hubLinks) {
     '- Le contenu entre `HUMAN:START` et `HUMAN:END` n’est jamais modifié par le moteur.',
     '- Les blocs `AUTO` sont régénérés ; une modification manuelle y est sauvegardée en conflit dans `00_Inbox/conflicts/`.',
     '- Audit en lecture seule : `npm run vault:audit`.');
+  return parts.join('\n');
+}
+
+/** Bloc ```base d'un tableau de bord (YAML conforme à la syntaxe Bases ; chaînes JSON = YAML valide). */
+export function renderBaseBlock(spec) {
+  const q = (value) => JSON.stringify(value);
+  const lines = [
+    '```base',
+    'filters:',
+    '  and:',
+    '    - file.ext == "md"',
+    '    - not:',
+    `        - file.inFolder(${q(TEMPLATES_FOLDER)})`,
+    `        - file.inFolder(${q(NAV_FOLDER)})`,
+    '    - or:',
+    ...spec.types.map((type) => `        - ${q(`type == ${q(type)}`)}`),
+    'views:',
+    '  - type: table',
+    `    name: ${q(spec.title)}`,
+    `    limit: ${DASHBOARD_ROW_LIMIT}`,
+    '    groupBy:',
+    `      property: note.${spec.groupBy}`,
+    '      direction: ASC',
+    '    order:',
+    '      - file.name',
+    ...spec.columns.map((column) => `      - note.${column}`),
+    '```',
+  ];
+  return lines.join('\n');
+}
+
+/** Corps AUTO des tableaux de bord : déterministe (comptes issus de l'index, aucune date). */
+export function renderDashboardsBody(plan) {
+  const counts = plan.typeCounts || {};
+  const parts = [
+    `# ${DASHBOARD_NOTE.title}`,
+    '',
+    '> Vues natives Obsidian (plugin cœur **Bases**, Obsidian ≥ 1.9). Sans ce plugin, chaque bloc s’affiche comme du code :',
+    '> les cartes de contenu de `00_Home/` restent la navigation de référence. Les comptes indiqués sont ceux de l’index',
+    '> `vault_index.json` à la dernière synchronisation ; les tableaux, eux, se recalculent en direct dans Obsidian.',
+  ];
+  for (const spec of DASHBOARD_SPECS) {
+    const total = spec.types.reduce((sum, type) => sum + (counts[type] || 0), 0);
+    const detail = spec.types.map((type) => `\`${type}\` ${counts[type] || 0}`).join(' · ');
+    parts.push('', `## ${spec.title} (${total})`, `Types : ${detail}.`, '', renderBaseBlock(spec));
+  }
   return parts.join('\n');
 }

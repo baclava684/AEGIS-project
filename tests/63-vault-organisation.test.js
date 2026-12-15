@@ -12,7 +12,7 @@ import { seedDatabase } from '../src/db/seed.js';
 import { ObsidianVaultClient, VAULT_FOLDERS, extractBlock, parseFrontmatter } from '../src/vault/vaultClient.js';
 import { FsVaultStorage } from '../src/vault/storage.js';
 import { auditVault } from '../src/vault/audit.js';
-import { HUB_SPECS, TEMPLATE_SPECS, STANDARD_FRONTMATTER_KEYS } from '../src/vault/organisation.js';
+import { DASHBOARD_SPECS, HUB_SPECS, TEMPLATE_SPECS, STANDARD_FRONTMATTER_KEYS, renderBaseBlock } from '../src/vault/organisation.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HUMAN_RE = /<!-- HUMAN:START -->[\s\S]*?<!-- HUMAN:END -->/;
@@ -162,7 +162,7 @@ test('Organisation : blocs HUMAN des cartes et modèles édités par un utilisat
     const fourth = await vault.buildNavigation();
     assert.deepEqual(fourth.templates.created, ['13_Templates/TEMPLATE--depot.md']);
     assert.equal(fs.readdirSync(path.join(vaultPath, '13_Templates')).filter((f) => f.endsWith('.md')).length, TEMPLATE_SPECS.length + 1);
-    assert.equal(fs.readdirSync(path.join(vaultPath, '00_Home')).length, HUB_SPECS.length + 1, 'zéro doublon de carte');
+    assert.equal(fs.readdirSync(path.join(vaultPath, '00_Home')).length, HUB_SPECS.length + 2, 'zéro doublon de carte (cartes + accueil + tableaux de bord)');
 
     const integrity = await vault.integrityCheck();
     assert.equal(integrity.ok, true, JSON.stringify(integrity));
@@ -236,6 +236,37 @@ test('Audit vault : détecte liens cassés, orphelines, frontmatter absent, doub
     assert.equal(absent.ok, false);
     assert.match(absent.error, /introuvable/);
     assert.equal(fs.existsSync(missing), false);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Tableaux de bord Bases : structure YAML attendue, modèles et cartes exclus, comptes issus de l’index, lien depuis l’accueil', async () => {
+  for (const spec of DASHBOARD_SPECS) {
+    const lines = renderBaseBlock(spec).split('\n');
+    assert.equal(lines[0], '```base');
+    assert.equal(lines.at(-1), '```');
+    // Indentation YAML par multiples de 2, aucune tabulation ; filtres d'exclusion présents pour chaque tableau.
+    assert.ok(lines.slice(1, -1).every((l) => !l.includes('\t') && (l.length - l.trimStart().length) % 2 === 0), spec.key);
+    assert.ok(lines.includes('        - file.inFolder("13_Templates")') && lines.includes('        - file.inFolder("00_Home")'));
+    for (const type of spec.types) assert.ok(lines.includes(`        - ${JSON.stringify(`type == "${type}"`)}`), `${spec.key}:${type}`);
+    assert.ok(lines.includes(`      property: note.${spec.groupBy}`));
+    for (const column of spec.columns) assert.ok(lines.includes(`      - note.${column}`), `${spec.key}:${column}`);
+  }
+  const { tmp, vaultPath } = tmpVault();
+  try {
+    const vault = new ObsidianVaultClient({ vaultPath });
+    await vault.upsertNote({ id: 'news_a', type: 'news', ticker: 'ALP.PA', filename: 'NEWS--a.md', tags: ['actualite'], autoBody: '# A' });
+    await vault.upsertNote({ id: 'news_b', type: 'news', ticker: 'ALP.PA', filename: 'NEWS--b.md', tags: ['actualite'], autoBody: '# B' });
+    const first = await vault.buildNavigation();
+    assert.equal(first.hubs.find((h) => h.id === 'moc_tableaux_de_bord').status, 'written');
+    const dash = fs.readFileSync(path.join(vaultPath, '00_Home', 'MOC--Tableaux-de-bord.md'), 'utf8');
+    assert.match(dash, /## Intelligence de marché \(2\)/);
+    assert.match(dash, /`news` 2/);
+    assert.doesNotMatch(dash, /`project` [1-9]/, 'les modèles (type project) ne sont pas comptés');
+    assert.match(fs.readFileSync(path.join(vaultPath, '00_Home', 'MOC--Accueil.md'), 'utf8'), /\[\[00_Home\/MOC--Tableaux-de-bord\|Tableaux de bord\]\]/);
+    const again = await vault.buildNavigation();
+    assert.equal(again.hubs.find((h) => h.id === 'moc_tableaux_de_bord').status, 'unchanged', 'idempotent');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

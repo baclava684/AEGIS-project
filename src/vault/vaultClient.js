@@ -6,8 +6,8 @@ import { FsVaultStorage, RestVaultStorage, normalizeVaultRelPath } from './stora
 import { escapeVaultStructuralMarkers } from './structural.js';
 import { forecastNoteName, recommendationNoteName } from './noteNames.js';
 import {
-  HOME_NOTE, HUB_SPECS, NAV_FOLDER, NAV_SECTION, TEMPLATES_FOLDER, TEMPLATE_SPECS,
-  classifyVaultNotes, renderHomeBody, renderHubBody, templateDocument, wikilink,
+  DASHBOARD_NOTE, HOME_NOTE, HUB_SPECS, NAV_FOLDER, NAV_SECTION, TEMPLATES_FOLDER, TEMPLATE_SPECS,
+  classifyVaultNotes, renderDashboardsBody, renderHomeBody, renderHubBody, templateDocument, wikilink,
 } from './organisation.js';
 import { getVerifiedContributorScore } from '../engine/discord.js';
 import { hasVerifiedOutcome, hasVerifiedClose, isDemoSource, marketDate, marketSchedule } from '../engine/marketQuotes.js';
@@ -1191,8 +1191,10 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
       const rel = await write(hub, body, [], [hub.key]);
       if (rel) hubLinks.push({ hub, rel });
     }
+    const dashboardRel = await write(DASHBOARD_NOTE, renderDashboardsBody(plan), [], ['tableaux-de-bord']);
     const homeLinks = hubLinks.map(({ rel }) => path.posix.basename(rel, '.md'));
-    await write(HOME_NOTE, renderHomeBody(plan, hubLinks), homeLinks, ['accueil']);
+    if (dashboardRel) homeLinks.push(path.posix.basename(dashboardRel, '.md'));
+    await write(HOME_NOTE, renderHomeBody(plan, hubLinks, { dashboardRel }), homeLinks, ['accueil']);
     return { templates, hubs, errors };
   }
 
