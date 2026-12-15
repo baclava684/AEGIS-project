@@ -216,3 +216,34 @@ test('Revue quant : annulé/estimé exclus, double comptage annuel signalé, cal
     assert.ok(computeDividendYields(db, { asOf: '2026-12-15', ticker: 'AAA' }).data[0].flags.includes('reference_price_not_attested'));
   } finally { closeDatabase(db); }
 });
+
+test('Soutenabilité : taux de distribution sur 4 trimestres consécutifs publiés, jamais extrapolé', async () => {
+  const { trailingEps } = await import('../src/engine/dividends.js');
+  const q = (period, pub, eps, source = 'live:earnings') => ({ period, date_publication: pub, eps, source });
+  const rows = [q('2025-Q4', '2026-02-10', 1), q('2026-Q1', '2026-05-10', 1), q('2026-Q2', '2026-08-10', 1), q('2026-Q3', '2026-11-10', 1.5), q('2026-Q4', '2027-02-10', 9)];
+  assert.deepEqual(trailingEps(rows, '2026-12-15'), { value: 4.5, reason: null, periods: ['2026-Q3', '2026-Q2', '2026-Q1', '2025-Q4'], published_through: '2026-11-10' }, 'Q4 2026 publié après la date : ignoré');
+  assert.equal(trailingEps(rows, '2026-10-01').reason, 'fewer_than_4_published_quarters');
+  assert.equal(trailingEps([q('2025-Q1', '2025-05-01', 1), q('2025-Q3', '2025-11-01', 1), q('2025-Q4', '2026-02-01', 1), q('2026-Q1', '2026-05-01', 1)], '2026-12-01').reason, 'non_consecutive_quarters');
+  assert.equal(trailingEps([q('2025-Q4', '2026-02-10', 1), q('2026-Q1', '2026-05-10', null), q('2026-Q2', '2026-08-10', 1), q('2026-Q3', '2026-11-10', 1)], '2026-12-15').reason, 'missing_eps');
+  assert.equal(trailingEps(rows.map((r) => ({ ...r, source: 'seed:demo' })), '2026-12-15').reason, 'fewer_than_4_published_quarters', 'démonstration exclue');
+  assert.equal(trailingEps([q('FY2025', '2026-03-01', 4)], '2026-12-15').reason, 'fewer_than_4_published_quarters', 'période annuelle non interprétée comme trimestre');
+
+  const db = fixtureDb();
+  try {
+    const ins = db.prepare('INSERT INTO earnings (id, ticker, period, date_publication, eps, source, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    for (const [i, r] of rows.slice(0, 4).entries()) ins.run(`e${i}`, 'AAA', r.period, r.date_publication, r.eps, r.source, NOW, NOW);
+    for (const [i, r] of rows.slice(0, 4).entries()) ins.run(`d${i}`, 'DDD', r.period, r.date_publication, i === 0 ? -6 : 0.5, r.source, NOW, NOW);
+    const out = computeDividendYields(db, { asOf: '2026-12-15' });
+    const by = Object.fromEntries(out.data.map((r) => [r.ticker, r]));
+    // AAA : 2,5 détachés / BPA 4,5 = 55,6 %.
+    assert.ok(Math.abs(by.AAA.sustainability.payout_ratio - 2.5 / 4.5) < 1e-12);
+    assert.ok(Math.abs(by.AAA.sustainability.earnings_cover - 4.5 / 2.5) < 1e-12);
+    assert.equal(by.AAA.sustainability.free_cash_flow_cover, null);
+    assert.match(by.AAA.sustainability.currency_assumption, /devise de cotation/);
+    // DDD : BPA glissant −4,5 → pas de ratio.
+    assert.equal(by.DDD.sustainability.payout_ratio, null);
+    assert.deepEqual(by.DDD.sustainability.flags, ['non_positive_earnings']);
+    // CCC : rendement indisponible (divergence) → pas de taux de distribution.
+    assert.equal(by.CCC.sustainability.payout_ratio, null);
+  } finally { closeDatabase(db); }
+});

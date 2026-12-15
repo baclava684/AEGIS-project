@@ -383,3 +383,10 @@ Branche isolée fusionnée sans conflit : 00_Home (accueil + 8 cartes via upsert
 existants seulement), 11 modèles écrits une seule fois hors index (même schéma que le modèle historique
 TEMPLATE--note-meridien.md, jamais réécrits), frontmatter standardisé, `npm run vault:audit` en lecture seule.
 Vérification sur la base fusionnée : verify:all 460/0 ; vault généré réel : 131 notes, 0 lien cassé, 0 orpheline.
+
+
+## Soutenabilité des dividendes — 2026-12-15
+
+Taux de distribution point-in-time (4 trimestres consécutifs publiés, sources éligibles, BPA > 0), couverture,
+signal « distribution > bénéfice », devise du BPA déclarée comme hypothèse. Suite 58 : 6 tests. Navigateur 4/4
+(fixtures : 97,6 %). verify:all 461/0.

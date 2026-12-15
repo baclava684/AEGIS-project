@@ -79,7 +79,11 @@ conservé (demandé par le cahier des charges) mais sans mise en valeur et sous 
   Les montants Yahoo sont ceux du fournisseur (éventuellement ajustés des divisions) et son
   `fiscal_year` est l'année de l'ex-date, pas un exercice comptable.
 - Pas de rendement prévisionnel (forward) ni indiqué : seulement historique (trailing).
-- Pas de soutenabilité : ni résultat par action, ni flux de trésorerie, ni endettement fiables localement.
+- Soutenabilité partielle : taux de distribution = dividendes détachés sur 12 mois ÷ BPA des 4 derniers trimestres
+  consécutifs publiés au plus tard à la date de référence (sources éligibles). BPA négatif ou nul → aucun ratio ;
+  distribution supérieure au bénéfice signalée. La devise du BPA n'est pas stockée : supposée égale à la devise de
+  cotation (hypothèse affichée). Couverture par flux de trésorerie libre et endettement : non calculés (nombre
+  d'actions indisponible).
 - Pas de vue calendrier mensuelle graphique ni de watchlist dédiée ; pas d'outil MCP dividendes.
 - Le cours est supposé coté dans la devise de la société (`companies.currency`), faute de colonne
   devise sur `quotes_daily`.

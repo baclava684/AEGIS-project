@@ -44,6 +44,7 @@ const axeSource = process.env.AXE_TOOLS_DIR
         assert.ok(yieldsText.includes('Un rendement élevé n’est pas un meilleur investissement.'));
         assert.ok(/sources divergentes/i.test(yieldsText), 'divergence affichée');
         assert.ok(/rendement élevé : vérifier/i.test(yieldsText), 'rendement élevé signalé');
+        assert.ok(/Distribution : [0-9]+,[0-9] % du BPA/.test(yieldsText), 'taux de distribution affiché');
         assert.ok(/devise du versement/i.test(yieldsText), 'devise incohérente signalée');
         await page.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });
         await page.waitForTimeout(300);
