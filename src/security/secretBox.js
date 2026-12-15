@@ -14,6 +14,8 @@ import crypto from 'node:crypto';
 const KEY_BYTES = 32;
 const IV_BYTES = 12;
 
+const GCM_TAG_BYTES = 16;
+
 export class SecretBoxError extends Error {
   constructor(message, code) {
     super(message);
@@ -69,7 +71,7 @@ export class SecretBox {
   seal(plaintext, { providerId, credentialId }) {
     if (typeof plaintext !== 'string' || plaintext.length === 0) throw new SecretBoxError('Secret vide.', 'secret_invalid');
     const iv = crypto.randomBytes(IV_BYTES);
-    const cipher = crypto.createCipheriv('aes-256-gcm', this.#encKey, iv);
+    const cipher = crypto.createCipheriv('aes-256-gcm', this.#encKey, iv, { authTagLength: GCM_TAG_BYTES });
     cipher.setAAD(aadFor(providerId, credentialId));
     const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
     return {
@@ -85,9 +87,13 @@ export class SecretBox {
       throw new SecretBoxError('Secret chiffré avec une autre version de clé.', 'secret_key_version');
     }
     try {
-      const decipher = crypto.createDecipheriv('aes-256-gcm', this.#encKey, Buffer.from(record.iv, 'base64'));
+      // Étiquette d'authentification de 16 octets exactement : sans authTagLength, Node accepterait une étiquette
+      // tronquée (4 à 15 octets), ce qui rendrait une contrefaçon beaucoup moins coûteuse.
+      const tag = Buffer.from(String(record.auth_tag ?? ''), 'base64');
+      if (tag.length !== GCM_TAG_BYTES) throw new Error('auth_tag_length');
+      const decipher = crypto.createDecipheriv('aes-256-gcm', this.#encKey, Buffer.from(record.iv, 'base64'), { authTagLength: GCM_TAG_BYTES });
       decipher.setAAD(aadFor(providerId, credentialId));
-      decipher.setAuthTag(Buffer.from(record.auth_tag, 'base64'));
+      decipher.setAuthTag(tag);
       return Buffer.concat([decipher.update(Buffer.from(record.ciphertext, 'base64')), decipher.final()]).toString('utf8');
     } catch {
       // Ne jamais remonter le détail OpenSSL : il n'aide pas l'opérateur et peut aider un attaquant.

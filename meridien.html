@@ -2232,7 +2232,7 @@ Vérifier l'impact de la grève fournisseurs Toulouse avant renforcement.
        §18 — DATA LAYER & CONSENTEMENT RGPD (zéro PII)
        ===================================================================== */
     window.dataLayer = window.dataLayer || [];
-    const CONSENT_KEY = 'meridien_consent_v1';
+    const CONSENT_KEY = 'meridien_consent_v1'; // gitleaks:allow — nom d'entrée localStorage, pas un secret
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     function hasAnalyticsConsent() {

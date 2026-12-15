@@ -1,0 +1,7 @@
+# Constats gitleaks examinés (docs/oss/SECURITY-SCAN.md). Chaque ligne = empreinte exacte d'un constat historique.
+# 1. INCIDENT RÉEL : clé Financial Modeling Prep commitée dans .env.example le 2026-12-02 (388d84b), retirée dans 2f7548d.
+#    Ignorée ici seulement pour que la CI détecte les NOUVEAUX secrets ; la clé doit être considérée comme compromise
+#    et révoquée par son propriétaire. Réécrire l'historique est une décision du propriétaire du dépôt.
+388d84bf0a22dcbefe6081e5cd4b7c20e89fca2a:.env.example:generic-api-key:41
+# 2. Faux positif : `CONSENT_KEY = 'meridien_consent_v1'` est un nom d'entrée localStorage (marqué gitleaks:allow depuis).
+3a9b94f63e39f7071e8d76a0cc41de88e76d23a5:meridien.html:generic-api-key:2228
