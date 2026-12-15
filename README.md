@@ -2,7 +2,7 @@
 
 # Méridien : Seven-layer stock research, built to learn from every forecast
 
-**Turn scattered market signals into a structured investment thesis—and keep the evidence behind every call.**
+**Turn scattered market signals into a structured investment thesis and keep the evidence behind every call.**
 
 Méridien is a self-hosted equity research terminal for investors who want more than a one-line stock rating. It brings company fundamentals, dividends, macro conditions, news, policy, sector context, and carefully governed community signals into one transparent analysis. Each run produces a dated, probabilistic forecast, records its assumptions, and connects the result to your Obsidian research journal so you can see what worked, what did not, and why.
 
