@@ -1,3 +1,4 @@
+import { evaluateAlerts } from '../engine/alerts.js';
 import crypto from 'node:crypto';
 import { installJobWriteFence, runWithJobLease } from './writeFence.js';
 import path from 'node:path';
@@ -34,6 +35,8 @@ export const JOB_SPECS = [
   { name: 'vault_backup', schedule: { dailyAt: '03:00' }, timeoutMs: 5 * 60_000, window: '03:00 CET', retries: 2 },
   { name: 'integrity_check', schedule: { weeklyAt: { weekday: 0, at: '04:00' } }, timeoutMs: 10 * 60_000, window: 'Dimanche 04:00 CET', retries: 1 },
   { name: 'healthcheck', schedule: { everyMs: 60_000 }, timeoutMs: 5_000, window: '1 min', retries: 1 },
+  // Alertes de marché : après les cours, sur les seules observations locales éligibles (idempotent).
+  { name: 'evaluate_alerts', schedule: { everyMs: 5 * 60_000, days: [1, 2, 3, 4, 5], from: '09:05', to: '18:00' }, timeoutMs: 30_000, window: '09:05-18:00 CET ouvrés', retries: 2 },
 ];
 
 /** Job de recherche autonome volontairement séparé et désactivé par défaut. */
@@ -244,6 +247,10 @@ export class JobScheduler {
       healthcheck: async () => {
         const src = this.ingestion.getSourcesHealth();
         return { rows: Object.keys(src.sources).length, degraded: src.overall !== 'ok' };
+      },
+      evaluate_alerts: async () => {
+        const report = evaluateAlerts(this.db, { asOf: marketDate(new Date(), this.timezone) });
+        return { rows: report.triggered, details: report };
       },
       research_discovery: async () => {
         if (!this.researchAutoRun || !this.research) return { rows: 0, details: { status: 'disabled' } };

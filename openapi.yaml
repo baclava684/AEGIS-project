@@ -257,6 +257,120 @@ paths:
         '401': { description: "Authentification requise" }
         '403': { description: "Scope admin ou anti-CSRF insuffisant" }
         '413': { description: "Corps supérieur à 256 KiB" }
+  /api/v1/alerts/rules:
+    get:
+      summary: Règles d'alerte de la clé connectée (read:data ; jamais celles d'une autre clé)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "{ rules: [{ id, name, kind, ticker, scope, params, active, created_at, updated_at }] }" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope read:data requis" }
+    post:
+      summary: Créer une règle (write:analyses, 50 règles maximum par clé)
+      description: |
+        `kind` : price_change_pct { threshold_pct 0,1–100, direction up|down|either },
+        volume_ratio { min_ratio 1–100, lookback 5–60 (défaut 20) }, price_cross { level > 0, direction above|below, ticker obligatoire }.
+        `ticker` absent = watchlist au moment de l'évaluation.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, kind, params]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                kind: { type: string, enum: [price_change_pct, volume_ratio, price_cross] }
+                ticker: { type: [string, "null"], pattern: '^[A-Za-z0-9.^_-]{1,24}$' }
+                params: { type: object }
+      responses:
+        "201": { description: "{ rule }" }
+        "400": { description: "Règle invalide ou symbole inconnu" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope write:analyses requis ou en-tête anti-CSRF manquant" }
+        "409": { description: "Limite de règles atteinte" }
+  /api/v1/alerts/rules/{id}/active:
+    post:
+      summary: Activer ou mettre en pause une règle de la clé connectée
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^alr_[a-f0-9]{16}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [active], properties: { active: { type: boolean } } }
+      responses:
+        "200": { description: "{ rule }" }
+        "400": { description: "Champ active booléen requis" }
+        "404": { description: "Règle introuvable (ou appartenant à une autre clé)" }
+  /api/v1/alerts/rules/{id}/delete:
+    post:
+      summary: Supprimer une règle et ses déclenchements
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^alr_[a-f0-9]{16}$' } }
+      responses:
+        "200": { description: "{ id, deleted: true }" }
+        "404": { description: "Règle introuvable (ou appartenant à une autre clé)" }
+  /api/v1/alerts/events:
+    get:
+      summary: Déclenchements de la clé connectée, du plus récent au plus ancien
+      description: |
+        Chaque déclenchement porte la date de l'observation, l'instant d'évaluation, la mesure, le seuil, les deux
+        observations comparées, leur source et l'attestation de clôture. Aucune cause n'est attribuée.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: unread, in: query, schema: { type: string, enum: ["0", "1"] } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200": { description: "{ data, unread, pagination }" }
+        "400": { description: "Paramètre invalide, inconnu ou répété" }
+        "401": { description: "Authentification requise" }
+  /api/v1/alerts/events/read:
+    post:
+      summary: Marquer des déclenchements comme lus (ids, 1 à 200, ou all = true)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { ids: { type: array, items: { type: string }, maxItems: 200 }, all: { type: boolean } } }
+      responses:
+        "200": { description: "{ updated }" }
+        "400": { description: "ids ou all requis" }
+  /api/v1/alerts/evaluate:
+    post:
+      summary: Évaluer maintenant les règles actives de la clé connectée (6 par minute)
+      description: Idempotent — un déclenchement existant (règle, titre, date d'observation) n'est jamais dupliqué. Observations de plus de 4 jours ignorées.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "{ report: { as_of, rules, checked, triggered, duplicates_ignored, skipped: { insufficient_data, stale_observation } } }" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope write:analyses requis" }
   /api/v1/dividends:
     get:
       summary: Calendrier des dividendes (sources éligibles, aucune date inventée)

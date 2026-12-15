@@ -3,6 +3,7 @@ import { getSecDiagnostics } from './ingestion/secDiagnostics.js';
 import { listPolitical, normalizeUsDisclosure, persistPolitical } from './ingestion/political.js';
 import { computeMovers } from './engine/movers.js';
 import { listDividendEvents, computeDividendYields } from './engine/dividends.js';
+import { createAlertRule, listAlertRules, updateAlertRule, listAlertEvents, markAlertEventsRead, evaluateAlerts } from './engine/alerts.js';
 import { crossReference } from './engine/crossref.js';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -57,6 +58,7 @@ const SPA_ROUTES = [
   /^\/insider\/[A-Za-z0-9._%^-]+$/,
   /^\/movers$/,
   /^\/dividendes$/,
+  /^\/alertes$/,
   /^\/cross-ref$/,
   /^\/insider$/,
   /^\/discord$/,
@@ -653,6 +655,72 @@ export function createHttpServer(ctx) {
           if (country !== null && !/^[A-Z]{2}$/.test(country)) return sendJson(res, 400, { error: 'Pays invalide (code ISO à deux lettres majuscules).' });
           return sendJson(res, 200, computeMovers(db, { limit, date, country }));
         }
+        // ---- Alertes de marché : règles et déclenchements propres à chaque clé (src/engine/alerts.js) ----
+        if (pathname.startsWith('/api/v1/alerts/')) {
+          // Lecture : clé ou session avec read:data ; en démonstration locale explicite, propriétaire « local-demo ».
+          const owner = () => {
+            const principal = security.authenticateRequest(req);
+            if (principal) {
+              if (!security.hasScope(principal, 'read:data')) { sendJson(res, 403, { error: 'Scope read:data requis.' }); return null; }
+              return principal;
+            }
+            if (!requireAuth()) return { id: 'local-demo', actor: 'local-demo', scopes: [], via: 'demo' };
+            sendJson(res, 401, { error: 'Authentification requise : les alertes sont propres à chaque clé.' });
+            return null;
+          };
+          const readObject = async () => {
+            const body = await readJsonBody(req, 4096);
+            if (!body || typeof body !== 'object' || Array.isArray(body)) throw Object.assign(new Error('Objet JSON attendu.'), { statusCode: 400 });
+            return body;
+          };
+          if (method === 'GET' && pathname === '/api/v1/alerts/rules') {
+            const principal = owner();
+            if (!principal) return undefined;
+            return sendJson(res, 200, { rules: listAlertRules(db, principal.id) });
+          }
+          if (method === 'GET' && pathname === '/api/v1/alerts/events') {
+            const principal = owner();
+            if (!principal) return undefined;
+            const keys = [...urlObj.searchParams.keys()];
+            if (keys.some((k) => !['unread', 'limit', 'offset'].includes(k)) || new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Paramètres inconnus ou répétés.' });
+            const unread = urlObj.searchParams.get('unread');
+            if (unread !== null && !['0', '1'].includes(unread)) return sendJson(res, 400, { error: 'unread : 0 ou 1.' });
+            const { limit, offset } = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
+            return sendJson(res, 200, listAlertEvents(db, principal.id, { unreadOnly: unread === '1', limit, offset }));
+          }
+          if (method === 'POST' && pathname === '/api/v1/alerts/rules') {
+            const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 30 });
+            if (!principal) return undefined;
+            const rule = createAlertRule(db, principal.id, await readObject());
+            security.audit({ actor: principal.actor, action: 'alert_rule_create', resource: rule.id, details: { kind: rule.kind, ticker: rule.ticker } });
+            return sendJson(res, 201, { rule });
+          }
+          const ruleAction = pathname.match(/^\/api\/v1\/alerts\/rules\/(alr_[a-f0-9]{16})\/(active|delete)$/);
+          if (method === 'POST' && ruleAction) {
+            const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 30 });
+            if (!principal) return undefined;
+            const [, id, action] = ruleAction;
+            const result = action === 'delete'
+              ? updateAlertRule(db, principal.id, id, { remove: true })
+              : updateAlertRule(db, principal.id, id, { active: (await readObject()).active });
+            security.audit({ actor: principal.actor, action: action === 'delete' ? 'alert_rule_delete' : 'alert_rule_update', resource: id });
+            return sendJson(res, 200, action === 'delete' ? result : { rule: result });
+          }
+          if (method === 'POST' && pathname === '/api/v1/alerts/events/read') {
+            const principal = authorizeWrite(req, res, 'write:analyses');
+            if (!principal) return undefined;
+            const body = await readObject();
+            return sendJson(res, 200, markAlertEventsRead(db, principal.id, { ids: body.ids ?? null, all: body.all === true }));
+          }
+          if (method === 'POST' && pathname === '/api/v1/alerts/evaluate') {
+            const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 6 });
+            if (!principal) return undefined;
+            const report = evaluateAlerts(db, { asOf: marketDate(new Date(), config.timezone), ownerKeyId: principal.id });
+            return sendJson(res, 200, { report });
+          }
+          return sendJson(res, 404, { error: 'Route d’alerte inconnue.' });
+        }
+
         // ---- Dividendes : calendrier et rendement glissant calculé (src/engine/dividends.js) ----
         if (method === 'GET' && (pathname === '/api/v1/dividends' || pathname === '/api/v1/dividends/yields')) {
           const isYields = pathname.endsWith('/yields');
