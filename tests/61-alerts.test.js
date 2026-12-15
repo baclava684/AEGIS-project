@@ -20,6 +20,9 @@ function fixtureDb() {
   company.run('c2', 'BBB', 'Beta', 1, NOW, NOW);
   company.run('c3', 'CCC', 'Gamma', 0, NOW, NOW);
   company.run('c4', 'DDD', 'Demo', 1, NOW, NOW);
+  // Propriétaires actifs : les règles de clés révoquées ou inconnues ne sont pas évaluées.
+  const key = db.prepare("INSERT INTO api_keys (id, name, key_hash, scopes_json, active, created) VALUES (?, ?, ?, '[\"read:data\"]', 1, ?)");
+  for (const id of ['key_a', 'key_b', 'k']) key.run(id, id, `hash_${id}`, NOW);
   const q = db.prepare('INSERT INTO quotes_daily (id, ticker, date, close, volume, source, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
   // 21 séances pour AAA (volume moyen 1000, dernier 5000), dernière hausse +10 %.
   for (let i = 0; i < 21; i += 1) {
@@ -166,4 +169,59 @@ test('API alertes : 401/403, propriété par clé, CSRF de session, évaluation 
   assert.equal((await call('POST', '/api/v1/alerts/rules', null, rule, { Cookie: cookie, 'X-Requested-With': 'meridien-spa' })).status, 201);
   assert.equal(ctx.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'alert_rule_create'").get().n, 2);
   assert.equal((await fetch(`${base}/alertes`)).status, 200);
+});
+
+test('Revue : séance non clôturée ignorée, clé révoquée non évaluée, arrondi flottant, franchissement au niveau exact', () => {
+  const db = fixtureDb();
+  try {
+    const q = db.prepare('INSERT INTO quotes_daily (id, ticker, date, close, volume, source, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    const rule = createAlertRule(db, 'key_a', { name: 'BBB −5 %', kind: 'price_change_pct', ticker: 'BBB', params: { threshold_pct: 5, direction: 'down' } });
+    // Ligne du jour (asOf) non attestée, cours intrajournalier −30 % : ignorée ; la comparaison porte sur les séances clôturées.
+    q.run('b3', 'BBB', '2026-12-04', 65.8, 10, 'live:quotes_primary', NOW, NOW);
+    const report = evaluateAlerts(db, { asOf: '2026-12-04' });
+    assert.equal(report.skipped.session_not_closed, 1);
+    const ev = listAlertEvents(db, 'key_a').data.find((e) => e.rule_id === rule.id);
+    assert.equal(ev.observation_date, '2026-12-03', 'jamais figé sur un cours intrajournalier');
+    assert.ok(Math.abs(ev.measured_value - -6) < 1e-9);
+    // Clôture attestée (au moins une heure après la clôture de la place) : la séance du jour devient évaluable.
+    db.prepare("INSERT INTO companies (id, ticker, name, sector, country, currency, watchlist, source, created, updated) VALUES ('cz', 'ZZZ.PA', 'Zeta', 'T', 'FR', 'EUR', 0, 'fixture:test', ?, ?)").run(NOW, NOW);
+    q.run('z1', 'ZZZ.PA', '2026-12-03', 100, 10, 'live:quotes_primary', NOW, NOW);
+    q.run('z2', 'ZZZ.PA', '2026-12-04', 90, 10, 'live:quotes_primary', NOW, NOW);
+    const zRule = createAlertRule(db, 'key_a', { name: 'Zeta', kind: 'price_change_pct', ticker: 'ZZZ.PA', params: { threshold_pct: 5, direction: 'down' } });
+    evaluateAlerts(db, { asOf: '2026-12-04' });
+    assert.equal(listAlertEvents(db, 'key_a').data.filter((e) => e.rule_id === zRule.id).length, 0, 'non attestée : pas de déclenchement le jour même');
+    db.prepare("UPDATE quotes_daily SET close_verified_at = '2026-12-04T20:00:00Z', close_verification = 'provider_attested' WHERE id = 'z2'").run();
+    evaluateAlerts(db, { asOf: '2026-12-04' });
+    assert.ok(listAlertEvents(db, 'key_a').data.some((e) => e.rule_id === zRule.id && e.observation_date === '2026-12-04' && e.details.close_attested === true));
+
+    // Clé révoquée : ses règles ne déclenchent plus ; « local-demo » seulement en démonstration explicite.
+    const revoked = createAlertRule(db, 'key_b', { name: 'CCC', kind: 'price_change_pct', ticker: 'CCC', params: { threshold_pct: 1, direction: 'up' } });
+    db.prepare("UPDATE api_keys SET active = 0 WHERE id = 'key_b'").run();
+    evaluateAlerts(db, { asOf: '2026-12-04' });
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM alert_events WHERE rule_id = ?').get(revoked.id).n, 0);
+    const demo = createAlertRule(db, 'local-demo', { name: 'Démo', kind: 'price_change_pct', ticker: 'CCC', params: { threshold_pct: 1, direction: 'up' } });
+    evaluateAlerts(db, { asOf: '2026-12-04' });
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM alert_events WHERE rule_id = ?').get(demo.id).n, 0);
+    evaluateAlerts(db, { asOf: '2026-12-04', allowDemoOwner: true });
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM alert_events WHERE rule_id = ?').get(demo.id).n, 1);
+  } finally { closeDatabase(db); }
+
+  const db2 = openDatabase(':memory:');
+  try {
+    migrateUp(db2);
+    db2.prepare("INSERT INTO companies (id, ticker, name, sector, country, currency, watchlist, source, created, updated) VALUES ('x', 'XXX', 'X', 'T', 'FR', 'EUR', 1, 'fixture:test', ?, ?)").run(NOW, NOW);
+    db2.prepare("INSERT INTO api_keys (id, name, key_hash, scopes_json, active, created) VALUES ('o', 'o', 'h', '[]', 1, ?)").run(NOW);
+    const q = db2.prepare('INSERT INTO quotes_daily (id, ticker, date, close, volume, source, created, updated) VALUES (?, ?, ?, ?, 1, ?, ?, ?)');
+    q.run('1', 'XXX', '2026-12-01', 100, 'live:q', NOW, NOW);
+    q.run('2', 'XXX', '2026-12-02', 101.1, 'live:q', NOW, NOW);
+    createAlertRule(db2, 'o', { name: 'arrondi', kind: 'price_change_pct', ticker: 'XXX', params: { threshold_pct: 1.1, direction: 'up' } });
+    assert.equal(evaluateAlerts(db2, { asOf: '2026-12-03' }).triggered, 1, '100 → 101,1 atteint 1,1 % malgré l’arrondi flottant');
+    // Franchissement : 101,1 → 100 (niveau exact) puis 100 → 99 : « en dessous » au passage sous le niveau.
+    q.run('3', 'XXX', '2026-12-03', 100, 'live:q', NOW, NOW);
+    q.run('4', 'XXX', '2026-12-04', 99, 'live:q', NOW, NOW);
+    createAlertRule(db2, 'o', { name: 'sous 100', kind: 'price_cross', ticker: 'XXX', params: { level: 100, direction: 'below' } });
+    assert.equal(evaluateAlerts(db2, { asOf: '2026-12-04' }).skipped.session_not_closed, 2, 'séance du jour non attestée, comptée pour chacune des deux règles');
+    const below = evaluateAlerts(db2, { asOf: '2026-12-05' });
+    assert.equal(below.triggered, 1, 'de ≥ niveau à < niveau');
+  } finally { closeDatabase(db2); }
 });

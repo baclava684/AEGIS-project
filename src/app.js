@@ -171,6 +171,7 @@ export async function createAppContext(options = {}) {
     research,
     researchAutoRun: cfg.enableResearchAutoRun,
     production: cfg.appEnv === 'production',
+    alertsAllowDemoOwner: cfg.requireAuthForWrites === false,
     logger,
     backoffMs: options.backoffMs || [2000, 8000, 30000],
     discord: {

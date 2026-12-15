@@ -820,11 +820,12 @@
           <tbody>${events.data.map((e) => `<tr>
             <td>${esc(e.rule_name)}<br><span class="t-micro">${kindLabel(e.kind)}</span></td>
             <td><a href="/analyses/${encodeURIComponent(e.ticker)}" data-link>${esc(e.ticker)}</a></td>
-            <td class="is-num">${measured(e)}<br><span class="t-micro">${t('alerts.threshold')} ${e.kind === 'price_change_pct' ? `${fmt(e.threshold, 2)} %` : fmt(e.threshold, 4)}</span></td>
+            <td class="is-num">${measured(e)}<br><span class="t-micro">${t('alerts.threshold')} ${e.kind === 'price_change_pct' ? `${fmt(e.threshold, 2)} %` : e.kind === 'volume_ratio' ? `× ${fmt(e.threshold, 2)}` : fmt(e.threshold, 4)}</span></td>
             <td>${esc(dateFr(e.details.previous_date) || e.details.previous_date)} → ${esc(dateFr(e.observation_date) || e.observation_date)}<br><span class="t-micro">${t('alerts.evaluatedAt')} ${esc(dateTimeFr(e.triggered_at) || e.triggered_at)}</span>${e.details.gap_days > 4 ? `<br><span class="c-chip c-chip--warn">${t('alerts.gap', { n: e.details.gap_days })}</span>` : ''}</td>
             <td style="font-size:12px;">${esc(e.details.source)}<br>${e.details.close_attested ? t('common.closedVerified') : t('common.closedUnverified')}</td>
             <td>${e.read_at ? `<span class="c-chip c-chip--fait">${t('alerts.read')}</span>` : `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-alert-read="${esc(e.id)}" aria-label="${t('alerts.markRead')} — ${esc(e.ticker)}">${t('alerts.markRead')}</button>`}</td>
           </tr>`).join('') || `<tr><td colspan="6">${t('alerts.noEvents')}</td></tr>`}</tbody></table></div>
+        ${events.pagination.has_more ? `<p class="t-micro">${t('alerts.truncated', { shown: events.data.length, total: events.pagination.total })}</p>` : ''}
         <p class="t-micro">${t('alerts.causalityNote')}</p>
       </section>
     </section>`;
@@ -862,7 +863,7 @@
       try {
         const out = await api('/api/v1/alerts/evaluate', { method: 'POST', body: '{}' });
         await renderAlerts();
-        const msg = t('alerts.evaluated', { triggered: out.report.triggered, checked: out.report.checked, insufficient: out.report.skipped.insufficient_data, stale: out.report.skipped.stale_observation });
+        const msg = t('alerts.evaluated', { triggered: out.report.triggered, checked: out.report.checked, insufficient: out.report.skipped.insufficient_data, stale: out.report.skipped.stale_observation, open: out.report.skipped.session_not_closed });
         const st = document.getElementById('alerts-status');
         if (st) st.textContent = msg;
         notify(msg, 'ok');

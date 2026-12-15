@@ -329,3 +329,6 @@ mention « aucune cause attribuée »), job `evaluate_alerts` (18 jobs), 7 route
 propriété par clé, page `/alertes` FR/EN. Suite 61 (4 tests), tests 11/12/13 étendus, rollbacks réindexés
 pour 017. verify:all 448/23/0, OpenAPI 68. Navigateur 4/4 sur cours fixtures. Revue indépendante en cours :
 ses correctifs éventuels feront l'objet d'un commit séparé.
+
+Revue des alertes : 5 défauts vérifiés corrigés (séance non clôturée, clés révoquées, arrondi flottant,
+franchissement symétrique, audit/quota dédié) + test de régression. verify:all 449/0, navigateur 4/4.

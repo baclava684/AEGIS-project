@@ -8,6 +8,9 @@ import { isValidCivilDate, hasVerifiedClose } from './marketQuotes.js';
  * - Règles possédées par une clé API (`owner_key_id`) : une clé ne voit ni ne modifie celles d'une autre.
  * - Évaluation sur les cours locaux éligibles (démonstration/non vérifié exclus), jamais sur des
  *   données inventées ; une observation trop ancienne ne déclenche pas (données retardées signalées).
+ * - Séances clôturées seulement : la ligne du jour est réécrite pendant la séance ; elle n'est évaluée
+ *   que si sa clôture est attestée. Un déclenchement n'est donc jamais figé sur un cours intrajournalier.
+ * - Seules les règles de clés actives sont évaluées (et celles de « local-demo » en démonstration explicite).
  * - Anti-doublon : (règle, titre, date d'observation) unique ; réévaluer est idempotent.
  * - Langage neutre : un déclenchement décrit une observation, il n'en affirme jamais la cause.
  */
@@ -17,6 +20,8 @@ export const MAX_RULES_PER_OWNER = 50;
 /** Âge maximal (jours calendaires) d'une observation pour déclencher : couvre un week-end prolongé. */
 export const MAX_OBSERVATION_AGE_DAYS = 4;
 const DAY_MS = 86_400_000;
+/** Tolérance relative aux arrondis flottants : 100 → 101,1 doit atteindre un seuil de 1,1 %. */
+const EPS = 1e-9;
 
 function httpError(statusCode, message) {
   const err = new Error(message);
@@ -136,18 +141,21 @@ export function markAlertEventsRead(db, ownerKeyId, { ids = null, all = false } 
  * Évalue toutes les règles actives (ou celles d'un propriétaire) à la date `asOf`.
  * Retourne un rapport ; les déclenchements déjà enregistrés ne sont jamais dupliqués.
  */
-export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null } = {}) {
+export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, allowDemoOwner = false } = {}) {
   if (!isValidCivilDate(asOf)) throw httpError(400, 'Date de référence invalide.');
   registerSourcePolicy(db);
-  const rules = db.prepare(`SELECT * FROM alert_rules WHERE active = 1 ${ownerKeyId ? 'AND owner_key_id = ?' : ''} ORDER BY id`)
-    .all(...(ownerKeyId ? [ownerKeyId] : []));
+  // Clé révoquée ou inconnue : ses règles ne sont plus évaluées (rien ne s'accumule sans lecteur possible).
+  const rules = db.prepare(`SELECT r.* FROM alert_rules r WHERE r.active = 1
+    AND (EXISTS (SELECT 1 FROM api_keys k WHERE k.id = r.owner_key_id AND k.active = 1) OR (r.owner_key_id = 'local-demo' AND ? = 1))
+    ${ownerKeyId ? 'AND r.owner_key_id = ?' : ''} ORDER BY r.id`)
+    .all(allowDemoOwner ? 1 : 0, ...(ownerKeyId ? [ownerKeyId] : []));
   const watchlist = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker').all().map((r) => r.ticker);
   const quotesStmt = db.prepare(`SELECT ticker, date, close, volume, source, close_verified_at, close_verification FROM quotes_daily
     WHERE ticker = ? AND date <= ? AND meridien_source_eligible(source) = 1 AND close > 0 ORDER BY date DESC LIMIT ?`);
   const insert = db.prepare(`INSERT OR IGNORE INTO alert_events
     (id, rule_id, owner_key_id, ticker, observation_date, triggered_at, measured_value, threshold, details_json)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-  const report = { as_of: asOf, rules: rules.length, checked: 0, triggered: 0, duplicates_ignored: 0, skipped: { insufficient_data: 0, stale_observation: 0 } };
+  const report = { as_of: asOf, rules: rules.length, checked: 0, triggered: 0, duplicates_ignored: 0, skipped: { insufficient_data: 0, stale_observation: 0, session_not_closed: 0 } };
   const cache = new Map();
   const history = (ticker, n) => {
     const key = `${ticker}:${n}`;
@@ -161,7 +169,13 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null }
     for (const ticker of tickers) {
       report.checked += 1;
       const need = rule.kind === 'volume_ratio' ? params.lookback + 1 : 2;
-      const quotes = history(ticker, need);
+      let quotes = history(ticker, need + 1);
+      // Ligne de la séance en cours non attestée : ignorée, on évalue la dernière séance clôturée.
+      if (quotes.length && quotes[0].date >= asOf && !hasVerifiedClose(quotes[0])) {
+        report.skipped.session_not_closed += 1;
+        quotes = quotes.slice(1);
+      }
+      quotes = quotes.slice(0, need);
       if (quotes.length < need) { report.skipped.insufficient_data += 1; continue; }
       const [current, previous] = quotes;
       const age = daysBetween(current.date, asOf);
@@ -173,13 +187,14 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null }
       if (rule.kind === 'price_change_pct') {
         measured = changePct;
         threshold = params.threshold_pct;
-        hit = params.direction === 'up' ? changePct >= threshold
-          : params.direction === 'down' ? changePct <= -threshold : Math.abs(changePct) >= threshold;
+        hit = params.direction === 'up' ? changePct >= threshold - EPS
+          : params.direction === 'down' ? changePct <= -threshold + EPS : Math.abs(changePct) >= threshold - EPS;
       } else if (rule.kind === 'price_cross') {
         measured = current.close;
         threshold = params.level;
+        // Changement d'état symétrique : « au-dessus » = de < niveau à ≥ niveau ; « en dessous » = de ≥ niveau à < niveau.
         hit = params.direction === 'above' ? previous.close < params.level && current.close >= params.level
-          : previous.close > params.level && current.close <= params.level;
+          : previous.close >= params.level && current.close < params.level;
       } else {
         const past = quotes.slice(1);
         if (!Number.isFinite(current.volume) || past.some((q) => !Number.isFinite(q.volume))) { report.skipped.insufficient_data += 1; continue; }
@@ -187,7 +202,7 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null }
         if (!(avg > 0)) { report.skipped.insufficient_data += 1; continue; }
         measured = current.volume / avg;
         threshold = params.min_ratio;
-        hit = measured >= threshold;
+        hit = measured >= threshold - EPS;
       }
       if (!hit || !Number.isFinite(measured)) continue;
       const details = {
