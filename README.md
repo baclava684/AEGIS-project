@@ -80,7 +80,7 @@ npm run benchmark:algorithm -- --json
 
 ## Join the project
 
-Our goal is a community where investors, researchers, designers, and developers build on each other's work. One person can spot a confusing forecast, another can reproduce it, and a third can turn that example into a regression test. **You don't have to do all three.**
+Our goal is a community where investors, researchers, designers, and developers build on each other's work — improving the terminal's interface and refining the forecasting algorithm together. One person can spot a confusing forecast, another can reproduce it, and a third can turn that example into a regression test. **You don't have to do all three.**
 
 ### Pick your first contribution
 
