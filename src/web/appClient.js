@@ -305,31 +305,31 @@
           <article class="c-card"><div class="c-card__label">${t('dashboard.companiesVault')}</div><div class="c-card__value">${overview.companies.length}</div><div class="t-micro">${t('dashboard.vaultIntegrity')} : ${esc(health?.vault?.integrity || 'ok')}</div></article>
         </div>
 
-        <div class="c-asym">
-          <div class="c-table-wrap" tabindex="0" role="region" aria-label="Tableau défilant horizontalement">
-            <table class="c-table">
-              <thead><tr><th>${t('dashboard.ticker')}</th><th>${t('dashboard.company')}</th><th>${t('dashboard.sector')}</th><th class="is-num">${t('dashboard.price')}</th><th class="is-num">${t('dashboard.targetP50')}</th><th>${t('dashboard.reco')}</th></tr></thead>
-              <tbody>
-                ${overview.companies.map((c) => `<tr>
-                  <td class="t-mono"><a href="/analyses/${encodeURIComponent(c.ticker)}" data-link style="color:var(--accent);text-decoration:none;font-weight:600;">${esc(c.ticker)}</a></td>
-                  <td>${esc(c.name)}</td>
-                  <td style="color:var(--text-low);">${esc(c.sector)}</td>
-                  <td class="is-num">${c.latest_close !== null ? `${fmt(c.latest_close)} ${esc(c.currency)}<br><span class="t-micro">${esc(c.latest_date || t('common.dateUnknown'))} · ${esc(c.latest_source || t('common.sourceUnknown'))} · ${c.latest_close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : t('common.missing')}</td>
-                  <td class="is-num t-accent">${c.latest_p50 !== null ? `${fmt(c.latest_p50)} ${esc(c.currency)}` : t('common.missing')}</td>
-                  <td>${c.latest_action ? `<span class="c-chip c-chip--estimation">${esc(c.latest_action)}</span>` : t('common.missing')}${c.latest_review_flagged ? ` <span class="c-chip c-chip--warn">${t('common.review')}</span>` : ''}</td>
-                </tr>`).join('')}
-              </tbody>
-            </table>
-          </div>
-          <div class="c-card">
-            <div class="c-card__label">${t('dashboard.upcomingDividends')}</div>
-            ${overview.upcoming_dividends.slice(0, 5).map((d) => `
+        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${esc(t('dashboard.tableAria'))}">
+          <table class="c-table c-dashboard-table">
+            <thead><tr><th>${t('dashboard.ticker')}</th><th>${t('dashboard.company')}</th><th>${t('dashboard.sector')}</th><th class="is-num">${t('dashboard.price')}</th><th class="is-num">${t('dashboard.targetP50')}</th><th>${t('dashboard.reco')}</th></tr></thead>
+            <tbody>
+              ${overview.companies.map((c) => `<tr>
+                <td class="t-mono" data-label="${esc(t('dashboard.ticker'))}"><a href="/analyses/${encodeURIComponent(c.ticker)}" data-link style="color:var(--accent);text-decoration:none;font-weight:600;">${esc(c.ticker)}</a></td>
+                <td data-label="${esc(t('dashboard.company'))}">${esc(c.name)}</td>
+                <td data-label="${esc(t('dashboard.sector'))}" style="color:var(--text-low);">${esc(c.sector)}</td>
+                <td class="is-num" data-label="${esc(t('dashboard.price'))}">${c.latest_close !== null ? `<span class="c-dash-price">${fmt(c.latest_close)} ${esc(c.currency)}</span><span class="t-micro c-dash-price__meta">${esc(c.latest_date || t('common.dateUnknown'))} · ${esc(c.latest_source || t('common.sourceUnknown'))} · ${c.latest_close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : t('common.missing')}</td>
+                <td class="is-num t-accent" data-label="${esc(t('dashboard.targetP50'))}">${c.latest_p50 !== null ? `${fmt(c.latest_p50)} ${esc(c.currency)}` : t('common.missing')}</td>
+                <td data-label="${esc(t('dashboard.reco'))}">${c.latest_action ? `<span class="c-chip c-chip--estimation">${esc(c.latest_action)}</span>` : t('common.missing')}${c.latest_review_flagged ? ` <span class="c-chip c-chip--warn">${t('common.review')}</span>` : ''}</td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+        <div class="c-card">
+          <div class="c-card__label">${t('dashboard.upcomingDividends')}</div>
+          ${overview.upcoming_dividends.length ? `<div class="c-dash-dividends">
+            ${overview.upcoming_dividends.map((d) => `
               <div style="padding:10px;background:var(--bg-void);border:1px solid var(--line-subtle);border-radius:6px;display:grid;gap:4px;">
-                <div style="display:flex;justify-content:space-between;"><strong class="t-mono">${esc(d.ticker)}</strong><span class="t-mono t-accent">${fmt(d.amount)} ${esc(d.currency)} (${d.yield_pct ? `${fmt(d.yield_pct)} %` : t('common.na')})</span></div>
+                <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><strong class="t-mono">${esc(d.ticker)}</strong><span class="t-mono t-accent">${fmt(d.amount)} ${esc(d.currency)} (${d.yield_pct ? `${fmt(d.yield_pct)} %` : t('common.na')})</span></div>
                 <div class="t-micro">${t('dashboard.announcement')} ${esc(d.announce_date || t('common.na'))} · ${t('dashboard.exDate')} ${esc(d.ex_date || t('common.na'))} · ${t('dashboard.payment')} ${esc(d.pay_date || t('common.na'))}</div>
               </div>
             `).join('')}
-          </div>
+          </div>` : `<p class="t-micro">${t('dashboard.noUpcoming')}</p>`}
         </div>
       </div>`;
 

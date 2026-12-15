@@ -147,6 +147,21 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
     .c-table thead th { background:var(--bg-elev-2); font-family:var(--font-mono); font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--text-low); white-space:nowrap; }
     .c-table .is-num { text-align:right; font-family:var(--font-mono); white-space:nowrap; }
     .c-table tbody tr:hover { background:rgba(255,255,255,.025); }
+    /* Vue globale : tableau pleine largeur, toutes colonnes visibles sans défilement horizontal.
+       La provenance du cours passe à la ligne sous le montant au lieu d'élargir la colonne. */
+    .c-dashboard-table td { vertical-align:top; }
+    .c-dashboard-table .c-dash-price { display:block; }
+    .c-dashboard-table .c-dash-price__meta { display:block; max-width:26ch; margin-left:auto; text-align:right; line-height:1.45; white-space:normal; overflow-wrap:anywhere; }
+    .c-dash-dividends { display:grid; gap:10px; grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr)); }
+    @media (max-width: 860px) {
+      .c-dashboard-table thead { display:none; }
+      .c-dashboard-table, .c-dashboard-table tbody, .c-dashboard-table tr, .c-dashboard-table td { display:block; width:100%; }
+      .c-dashboard-table tr { padding:10px 0; border-bottom:1px solid var(--line-subtle); }
+      .c-dashboard-table tr:last-child { border-bottom:0; }
+      .c-dashboard-table td, .c-dashboard-table td.is-num { padding:4px 14px; border:0; text-align:left; white-space:normal; }
+      .c-dashboard-table td::before { content:attr(data-label); display:block; margin-bottom:2px; font-family:var(--font-mono); font-size:11px; letter-spacing:.07em; text-transform:uppercase; color:var(--text-low); }
+      .c-dashboard-table .c-dash-price__meta { max-width:none; margin-left:0; text-align:left; }
+    }
 
     .c-field { display:grid; gap:6px; }
     .c-field label { font-size:13px; color:var(--text-hi); }
