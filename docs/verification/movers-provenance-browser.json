@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-14",
+  "scope": "movers_provenance_synthetic_fixtures",
+  "live_collection": false,
+  "browser_version": "158.0.8127.0",
+  "checks": [
+    {
+      "width": 1440,
+      "theme": "light",
+      "rows": 3,
+      "overflow": false,
+      "axe_violations": [],
+      "provenance_assertions": true
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "rows": 3,
+      "overflow": false,
+      "axe_violations": [],
+      "provenance_assertions": true
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "rows": 3,
+      "overflow": false,
+      "axe_violations": [],
+      "provenance_assertions": true
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "rows": 3,
+      "overflow": false,
+      "axe_violations": [],
+      "provenance_assertions": true
+    }
+  ],
+  "errors": []
+}

@@ -138,3 +138,123 @@ Invariants :
 
 Documentation : `docs/DISCOVERY-PLATFORM.md` (conception et mesures),
 `docs/DISCOVERY-REPORT.md` (résultats et limites), CLI `npm run discover`.
+
+
+## V8 — déclarations d’initiés (tranche 5.1)
+
+`src/ingestion/insider.js` → adaptateur `insider_edgar` dans `live.js` →
+`IngestionService.fetchInsider/persistInsider` → SQLite migration 008.
+Job quotidien `ingest_insider`, trois endpoints `/api/v1/insider*`, page `/insider`
+et outil MCP de lecture. Les transactions et dépôts gardent des dates séparées ;
+la clé accession/déclarant/ligne assure l’idempotence sans fusionner les NULL.
+Navigation regroupée à boutons de divulgation, sans menu horizontal défilant.
+Contrats et limites : `docs/INSIDER.md`. Validation live SEC non effectuée.
+
+
+## V8 — politique, mouvements, croisements et laboratoire
+
+- `src/ingestion/political.js` : catalogue HATVP borné et normaliseur d’import US
+  revu humainement → table `political_disclosures` (009). Pas de transaction déduite
+  du patrimoine. Collecte HATVP opt-in ; job hebdomadaire avec circuit breaker.
+- `src/engine/movers.js` : classement descriptif sur les cours SQLite non seed,
+  à date commune ; réutilise les ingestions existantes, pas de scraper NASDAQ.
+- `src/engine/crossref.js` : chronologie insider/politique/news, symbole exact,
+  dates distinctes, limites de couverture et absence de validation prédictive.
+- Pages `/politique`, `/movers`, `/cross-ref/:ticker`, `/recherche`, liens depuis
+  les fiches sociétés et le tableau de bord. Laboratoire utilise les endpoints
+  administrateur existants, sans promotion en production.
+- API d’import politique admin avec anti-CSRF, validation atomique et audit.
+  Trois outils MCP de lecture additionnels ; total 10 outils et 17 jobs.
+- Correctif du splash initial et tableaux défilants accessibles au clavier.
+
+Voir les contrats dans `openapi.yaml`, `MCP.md` et les documents dédiés
+`docs/POLITICAL-DISCLOSURES.md`, `docs/MARKET-MOVERS.md`, `docs/CROSS-REFERENCING.md`.
+Les limites du plan initial sont explicites dans `docs/V8-DELIVERY.md`.
+
+### Transport SEC isolé et annulable
+
+`src/ingestion/secClient.js` porte le quota de processus, la borne des corps lus,
+les timeouts et l’annulation. `insider.js` conserve le parsing et l’orchestration,
+avec cache CIK par client et budget global configurable (120 s, plafond 150 s).
+Les résultats partiels sont conservés et le job reçoit `budget_exhausted` ; une
+rotation en mémoire évite la famine de fin de watchlist. Pas de checkpoint durable.
+Détails : `docs/SEC-RESILIENCE.md`, tests 43. Aucune nouvelle migration ou API.
+
+### Priorité SEC persistante (010)
+
+`src/ingestion/checkpoints.js` lit/écrit `ingestion_checkpoints` par source via
+requêtes liées et UPSERT. L’adaptateur SEC relit la priorité à chaque passage,
+y compris après reconstruction, et sauvegarde la rotation après interruption.
+La priorité n’est pas une liste de dépôts traités : pas de saut de téléchargement,
+pas de promesse d’exhaustivité. Le verrou de job existant reste nécessaire.
+Migration additive 010 sans modification des transactions, cours ou API publiques.
+
+
+## Métadonnées SEC — 2026-12-14
+
+Migration 011 : form_type/accepted_at/retrieved_at nullable sur insider_transactions. secMetadata.js normalise les timestamps explicitement zonés en UTC, sans extrapolation depuis filing_date. La persistance enrichit seulement les champs null et préserve les valeurs financières. Le curseur 010 reste indépendant et n’indique aucune complétude.
+
+
+## Registre SEC — 2026-12-14
+
+sec_filing_observations (012) journalise l’état terminal observé de chaque dépôt découvert par passage. L’adaptateur renvoie les observations sans les écrire, le service les transporte même sur échec total, le job les persiste avec les transactions sous SAVEPOINT. Clé passage/accession/CIK, nouvelle tentative historisée, même lot idempotent. Aucun saut réseau fondé sur cet historique. Ce n’est pas un journal écrit avant requête.
+
+
+## Diagnostic SEC — 2026-12-14
+
+secDiagnostics.js fournit une vue opérationnelle bornée du registre 012 : une lecture de 5000 + 1 lignes ordonnées par rowid, filtrage ensuite, pagination interne et curseur before_id pour fenêtres anciennes. Aucun décompte historique global ou taux de couverture. Route admin:jobs uniquement, sans nouvelle table ou écriture. La première fenêtre non bornée peut bouger entre requêtes ; pas de garantie de snapshot multi-requêtes.
+
+
+## Provenance des croisements — 2026-12-14
+
+Croisements : récupération connue et stockage local exposés séparément ; accepted_at/form_type SEC ne changent pas le filtre de dépôt. Exclusion seed/unverified/vides avant LIMIT, borne interne 1–100. News sans heure de récupération attestée : retrieved_at null, created présenté uniquement comme stored_at.
+
+
+## Fiabilité movers — 2026-12-14
+
+Movers conserve la comparaison au prédécesseur disponible, sans sauter une source non admissible ; exclusions avec motifs uniques. retrieved_at reste null sans preuve, created/updated exposés séparément. Deux validations hasVerifiedClose conditionnent comparison_attested. Aucun couplage scoring/prévision.
+
+
+## Interface diagnostic SEC — 2026-12-14
+
+L’administration monte un panneau de diagnostic indépendant : API lecture seule, pagination25, pile de curseurs de fenêtre, génération de requête et vérification de connexion DOM avant application. Gestion d’erreur locale pour ne pas casser les autres opérations admin. Aucun nouveau job/table/endpoint/dépendance runtime.
+
+
+## Politique commune de provenance — 2026-12-14
+
+La politique source est installée à l’entrée des calculs movers/crossref, une fois par objet connexion, sans modifier le schéma. Même prédicat JS/SQLite pour provenance non vide sans marqueurs connus. Une provenance admissible n’est pas une attestation ; couverture expose source_policy et avertissement explicite.
+
+
+## File SEC durable — 2026-12-14
+
+013 introduit une file séparée de l’historique012. La file conserve le travail jusqu’au commit conjoint des lignes/observations et de son acquittement. Reprise ne dépend pas du catalogue pour travail déjà connu. Journal avant archives/XML, pas avant catalogue/submissions. Needs_review après3échecs, pas de purge ; concurrence distribuée non couverte.
+
+
+## Revue administrative de file SEC — 2026-12-14
+
+secQueueAdmin sépare consultation bornée et commande reprise. Le POST ne crée aucun job ; il change needs_review→pending sous comparaison de tentative/compteur puis audit STRICT, transactionjointe. Les tentatives cumulées restent ; les échecs de cycle et intention active sont réinitialisés avec avant-image auditée. Pas de lease ou snapshot inter-requêtes.
+
+
+## Diagnostic de rétention — 2026-12-14
+
+Diagnostic de rétention autonome sans chargement config. Connexion readOnly existante, courte transaction de lecture, échantillons anciens par stockage et non par date. Seuil non fourni null ; dates ambiguës/futures séparées. Pas de mutation, de migration ou d’exécuteur de purge. Mesures fichiers explicitement distinctes du snapshot SQL.
+
+
+## Respect des baux à la reprise — 2026-12-14
+
+Reprise scheduler sécurisée : recoverInterruptedJobs décide sous BEGIN IMMEDIATE et ne retire plus un bail futur ou illisible ; deferred_count rend les refus visibles. Un bail absent/expiré permet le classement recovered, avec rollback sur erreur. Trois tests52 (dont deux connexions SQLite, pas deux processus OS) et fixture06 corrigée vers expiration réelle. Dernier verify:all403tests/23suites/0échec,syntaxe188/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Pas de garantie multi-worker/exactly-once : fencing, horloge et effets externes restent ouverts ; déploiement mono-instance recommandé. Après crash avec bail futur, prévoir une nouvelle reprise après expiration si scheduler désactivé. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md.
+
+
+## Cycle de verrou scheduler — 2026-12-14
+
+Acquisition alignée sur reprise : expiration illisible bloquée, pas assimilée à un abandon. Échec INSERT initial job_runs : libération du bail de notre owner et aucun handler démarré. tests53 ajoute trois tests (invalidité/expiration, registre refusé puis relance réussie, ancien owner ne supprime pas successeur). verify:all406tests/23suites/0échec,syntaxe189/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md complété. Crash entre acquisition et registre ou base indisponible peuvent laisser un bail jusqu’à expiration ; fencing/multi-processus non certifiés, mono-instance recommandé.
+
+
+## Vérification entre processus OS — 2026-12-14
+
+Les verrous scheduler sont des baux par nom dejob ; testsOS exclusivitétantquevalides. Ils ne couvrent pas appels directs/effetsinterjobs/quotasglobaux. Exactly-onceexterne nécessite idempotence cible ou protocoletransactionnel, pas seulement verrou/transactionSQLite. Rapport docs/SCHEDULER-PROCESS-VERIFICATION.md.
+
+
+## Fencing SQLite et quota partagé SEC — 2026-12-14
+
+Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables main existantes hors job_locks), contrôle owner/génération/expiration/validité monotone. Scheduler renouvelle dès exécution et backoff, ne ressuscite pas bail expiré, refuse retries/succès après perte ; libération conditionnée génération. Migration014 ajoute quotaSEC partagé par base, autorisations150ms sans crédits/réservations futures ; adaptateur injecte db au client, stockage indisponible ferme les départs. SIGSTOP/SIGCONT avec expirationréelle et successeur refuse ancienwriter ; quota4processus testé à horloge contrôlée. Tests54 cinq scénarios×10répétitions=50/50 ; tests55 cinq contrôlesfence/horloge/quota/backoff. Finalverify416/23/0,syntaxe193/lint/contrats/build/smoke. Migration rollbackfixtures réindexées après premierfull5échecs. Aucun nouveaupaquet/live/baseutilisateurmigrée. Sauvegardeavantmigration014. Limites : seules connexions/schema connus et handlersscopés protégés ; fichiersvault/effetsdistants/clientsSECsansquotaDb/interbases/IP restent hors garantie, donc mono-instanceproductionrecommandé. Voir docs/SCHEDULER-FENCING-AND-QUOTA.md.

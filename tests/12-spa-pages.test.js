@@ -15,6 +15,8 @@ import { createHttpServer } from '../src/server.js';
 class El {
   constructor(id = '') {
     this.id = id;
+    this.isConnected = true;
+    this.formData = {};
     this._html = '';
     this.attributes = {};
     this.listeners = {};
@@ -30,6 +32,9 @@ class El {
 
   set innerHTML(v) {
     this._html = String(v);
+    if (this.id === 'sec-diagnostics' || this.id === 'sec-queue') {
+      for (const m of this._html.matchAll(/id="([^"]+)"/g)) harness.elements.set(m[1], new El(m[1]));
+    }
     if (this.id === 'app-main') {
       for (const m of this._html.matchAll(/id="([^"]+)"/g)) harness.elements.set(m[1], new El(m[1]));
       harness.dataEls = [];
@@ -59,7 +64,11 @@ class El {
 
   toggleAttribute(k, on) { if (on) this.attributes[k] = ''; else delete this.attributes[k]; }
 
-  querySelector() { return new El(); }
+  querySelector(sel) {
+    if(sel==='form' && this.id==='sec-diagnostics')return harness.elements.get('sec-diagnostics-form');
+    if(sel.startsWith('#'))return harness.elements.get(sel.slice(1)) || new El();
+    return new El();
+  }
 
   querySelectorAll(sel) {
     const m = /^\[data-([a-z-]+)\]$/.exec(sel);
@@ -91,9 +100,19 @@ async function bootClient(base, initialRoute) {
   configEl.textContent = JSON.stringify({ initialRoute, themeDefault: 'dark', locale: 'fr-FR', brandName: 'Méridien' });
   harness.elements.set('app-main', root);
   harness.elements.set('app-config', configEl);
-  const navLinks = ['/', '/analyses', '/previsions', '/recommandations', '/strategies', '/calendrier', '/discord', '/rapports', '/journal', '/methode', '/acces', '/status', '/admin']
+  const navLinks = ['/', '/analyses', '/previsions', '/recommandations', '/strategies', '/calendrier', '/insider', '/politique', '/movers', '/cross-ref', '/recherche', '/discord', '/rapports', '/journal', '/methode', '/acces', '/status', '/admin']
     .map((href) => { const el = new El(); el.setAttribute('href', href); return el; });
 
+  const navToggles = ['analyses', 'signaux', 'recherche', 'admin'].map((name) => {
+    const toggle = new El();
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-controls', `nav-menu-${name}`);
+    const panel = new El(`nav-menu-${name}`);
+    panel.hidden = true;
+    panel.querySelector = () => null;
+    harness.elements.set(panel.id, panel);
+    return toggle;
+  });
   const docListeners = {};
   let cookie = '';
   const document = {
@@ -101,7 +120,7 @@ async function bootClient(base, initialRoute) {
       if (!harness.elements.has(id)) harness.elements.set(id, new El(id));
       return harness.elements.get(id);
     },
-    querySelectorAll: (sel) => (sel === '#main-nav a' ? navLinks : []),
+    querySelectorAll: (sel) => (sel === '#main-nav a' ? navLinks : sel === '.c-nav__toggle' ? navToggles : []),
     addEventListener: (type, fn) => { (docListeners[type] ||= []).push(fn); },
     createElement: (tag) => new El(tag),
     body: new El('body'),
@@ -122,6 +141,15 @@ async function bootClient(base, initialRoute) {
     fetch: fetchImpl,
     Intl,
     URL,
+    URLSearchParams,
+    // Node FormData n’accepte pas un formulaire DOM ; simuler ici sa surface navigateur.
+    FormData: class extends FormData {
+      constructor(form) {
+        super();
+        if(form!==undefined && !(form instanceof El))throw new TypeError('Formulaire du harnais requis.');
+        for(const [key,value] of Object.entries(form?.formData||{}))this.append(key,value);
+      }
+    },
     setTimeout,
     clearTimeout,
     performance,
@@ -159,7 +187,7 @@ async function bootClient(base, initialRoute) {
     await waitFor(() => root.innerHTML !== before && root.innerHTML.includes(marker), `${route} → ${marker}`);
     assert.ok(!root.innerHTML.includes('<h2>Erreur</h2>'), `la page ${route} ne doit pas afficher d’erreur : ${root.innerHTML.slice(0, 300)}`);
   };
-  return { root, waitFor, navigate, elements: harness.elements, dataEls: () => harness.dataEls };
+  return { root, waitFor, navigate, navToggles, docListeners, elements: harness.elements, dataEls: () => harness.dataEls };
 }
 
 async function makeServer() {
@@ -181,6 +209,18 @@ test('SPA : toutes les pages se rendent sans erreur (vue globale, analyses, soci
     await ui.waitFor(() => ui.root.innerHTML.includes('Vue d’ensemble Méridien'), 'tableau de bord');
     assert.ok(ui.root.innerHTML.includes('Brier score moyen'));
     assert.ok(ui.root.innerHTML.includes('AIR.PA'));
+    assert.equal(ui.elements.get('app-splash').hidden,true,'le splash ne bloque plus le terminal');
+    await ui.navToggles[0].trigger('click');
+    assert.equal(ui.navToggles[0].getAttribute('aria-expanded'), 'true');
+    assert.equal(ui.elements.get('nav-menu-analyses').hidden, false);
+    await ui.navToggles[1].trigger('click');
+    assert.equal(ui.elements.get('nav-menu-analyses').hidden, true, 'un seul panneau ouvert');
+    for (const fn of ui.docListeners.keydown) fn({ key: 'Escape' });
+    assert.equal(ui.elements.get('nav-menu-signaux').hidden, true);
+    await ui.navToggles[0].trigger('click');
+    for (const fn of ui.docListeners.focusin) fn({ target: { closest: () => null } });
+    assert.equal(ui.elements.get('nav-menu-analyses').hidden, true, 'sortie clavier ferme le panneau');
+
 
     await ui.navigate('/analyses', 'Analyses par société');
     assert.ok(ui.root.innerHTML.includes('NL0000235190'), 'ISIN affiché');
@@ -194,6 +234,18 @@ test('SPA : toutes les pages se rendent sans erreur (vue globale, analyses, soci
     assert.ok(ui.root.innerHTML.includes('Générer &amp; persister'));
     await ui.navigate('/calendrier', 'Calendrier boursier enrichi');
     assert.ok(ui.root.innerHTML.includes('Publications de résultats'));
+    await ui.navigate('/insider', 'Transactions d’initiés');
+    assert.ok(ui.root.innerHTML.includes('Aucune déclaration disponible'));
+    await ui.navigate('/politique', 'Déclarations politiques');
+    assert.ok(ui.root.innerHTML.includes('Aucune déclaration disponible'));
+    await ui.navigate('/movers', 'Mouvements de marché');
+    assert.ok(ui.root.innerHTML.includes('Pas assez de cours non fictifs'));
+    await ui.navigate('/cross-ref', 'Info Trading');
+    assert.ok(ui.root.innerHTML.includes('Saisissez un symbole'));
+    await ui.navigate('/cross-ref/AIR.PA', 'Info Trading');
+    assert.ok(ui.root.innerHTML.includes('Aucun document correspondant'));
+    await ui.navigate('/recherche', 'Laboratoire quantitatif');
+    assert.ok(ui.root.innerHTML.includes('Accès administrateur requis'));
     await ui.navigate('/discord', 'Observatoire Discord');
     assert.ok(ui.root.innerHTML.includes('Échantillon insuffisant'));
     assert.ok(ui.root.innerHTML.includes('Mode : authorized_export'));
@@ -244,6 +296,16 @@ test('SPA : console d’administration — connexion par clé, approbation d’u
     await ui.waitFor(() => ui.root.innerHTML.includes('Demandes d’accès en attente'), 'console admin');
     assert.ok(ui.root.innerHTML.includes(reference));
     assert.ok(ui.root.innerHTML.includes('Jeanne Dupont'));
+    await ui.waitFor(()=>ui.elements.get('sec-diagnostics-status')?.textContent.includes('observations examinées'),'diagnostic SEC chargé');
+    assert.ok(ui.elements.get('sec-diagnostics-results').innerHTML.includes('Aucune observation'));
+    await ui.waitFor(()=>ui.elements.get('sec-queue-status')?.textContent.includes('entrées examinées'),'file SEC chargée');
+    assert.ok(ui.elements.get('sec-queue-results').innerHTML.includes('Aucune entrée'));
+    ui.elements.get('sec-diagnostics-form').formData={ticker:'FIXTURE',status:'parsed'};
+    await ui.elements.get('sec-diagnostics-form').trigger('submit');
+    await ui.waitFor(()=>ui.elements.get('sec-diagnostics-status')?.textContent.includes('observations examinées'),'diagnostic filtré');
+    await ui.navigate('/recherche', 'Laboratoire quantitatif');
+    assert.ok(ui.root.innerHTML.includes('Tester une hypothèse'));
+    await ui.navigate('/admin', 'Demandes d’accès en attente');
 
     // Approbation : la clé est affichée une seule fois
     const approveBtn = ui.dataEls().find((el) => el.dataset.approve === reference);

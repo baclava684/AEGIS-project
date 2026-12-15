@@ -1,6 +1,6 @@
 # MCP.md — Interface Model Context Protocol (Méridien)
 
-Méridien expose 6 outils sécurisés, accessibles soit via **stdio JSON-RPC 2.0** (`npm run mcp`, avec `MERIDIEN_API_KEY` **obligatoire dans l'environnement** — le serveur refuse de démarrer sans clé ou avec une clé inactive/révoquée, code de sortie 2), soit via **HTTP** (`POST /api/v1/mcp/call` avec `Authorization: Bearer <key>` — une session cookie du terminal est refusée, `403`). Toute invocation est soumise à vérification de scope et journalisée dans `audit_log`.
+Méridien expose 10 outils sécurisés, accessibles soit via **stdio JSON-RPC 2.0** (`npm run mcp`, avec `MERIDIEN_API_KEY` **obligatoire dans l'environnement** — le serveur refuse de démarrer sans clé ou avec une clé inactive/révoquée, code de sortie 2), soit via **HTTP** (`POST /api/v1/mcp/call` avec `Authorization: Bearer <key>` — une session cookie du terminal est refusée, `403`). Toute invocation est soumise à vérification de scope et journalisée dans `audit_log`.
 
 Règles du transport stdio : une requête sans `id` (notification JSON-RPC, ex. `notifications/initialized`) ne reçoit jamais de réponse ; une erreur métier (outil inconnu `-32000`, scope insuffisant `-32002`, chemin de note refusé) est renvoyée en erreur JSON-RPC sans interrompre le serveur. Les arguments sont validés côté serveur contre `inputSchema` (`required`, types et énumérations) avant le métier ; une violation renvoie `-32602`. Les noms de fichiers passés à `write_vault_note` sont confinés au vault (`VAULT_PATH_ESCAPE` sinon).
 
@@ -39,3 +39,29 @@ Règles du transport stdio : une requête sans `id` (notification JSON-RPC, ex. 
 - **Entrée** : `{ "forecast_id": "fc_2026-12-01_AIR_PA", "outcome_price": 182.5 }` (`outcome_price` fini et positif, sinon 400)
 - **Sortie** : `{ forecast_id, outcome_price, outcome_verified, error_pct, direction_correct, in_band, brier, lesson, vault_queued, already_resolved }`.
 - **Important** : ce prix manuel n'est pas une clôture attestée (`outcome_verified: false`, `brier: null`, `lesson: null`) ; il est exclu de la calibration et ne déclenche pas de leçon. Il n'est pas automatiquement remplacé par un cours ultérieur. Une prévision déjà résolue est renvoyée sans recomptage et peut conserver un résultat antérieur vérifié. La résolution automatique exige une preuve distincte, les conditions de séance et une revue du calendrier détaillées dans [RUNBOOK.md](./RUNBOOK.md).
+
+### 7. `list_insider_transactions`
+- **Scope requis** : `read:data`.
+- **Entrée** : `{ "ticker": "AAPL" }`.
+- **Sortie** : 100 dernières lignes Form 4 stockées, dates et URL source incluses.
+- Aucun appel réseau ni prédiction ; co-déclarants et amendements non consolidés.
+  Voir `docs/INSIDER.md` avant toute interprétation.
+
+### 8. `list_political_disclosures`
+- **Scope** : `read:data` ; arguments facultatifs `ticker`, `person_id`, `country` (FR/US).
+- **Sortie** : `{data,meta,coverage}`, 50 lignes maximum. HATVP est un catalogue de
+  documents, pas une liste de transactions. US limité aux imports humains.
+
+### 9. `get_market_movers`
+- **Scope** : `read:data` ; aucun argument.
+- **Sortie** : classement local de hausses, baisses et volumes, sources et dates.
+  Seed exclu ; pas de couverture exhaustive du marché ou de temps réel.
+
+### 10. `cross_reference_sources`
+- **Scope** : `read:data` ; `ticker` requis.
+- **Sortie** : chronologie 90 jours des pièces liées explicitement au symbole,
+  provenance et couverture incluses. Aucune causalité ni score prédictif.
+
+Ces trois outils sont des lectures SQLite auditées, pas des collectes réseau.
+Références : `docs/POLITICAL-DISCLOSURES.md`, `docs/MARKET-MOVERS.md`,
+`docs/CROSS-REFERENCING.md`.

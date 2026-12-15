@@ -72,6 +72,20 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
     .c-nav a { padding:8px 11px; min-height:40px; display:inline-flex; align-items:center; text-decoration:none; color:var(--text-mid); font-size:13.5px; border-radius:6px; transition:color var(--dur-1), background var(--dur-1); }
     .c-nav a:hover, .c-nav a[aria-current="page"] { color:var(--text-hi); background:var(--line-subtle); }
     .c-nav a[aria-current="page"] { color:var(--accent); }
+    .c-nav__group { position:relative; }
+    .c-nav__toggle { display:inline-flex; align-items:center; gap:6px; padding:8px 11px; min-height:40px; background:none; border:0; cursor:pointer; color:var(--text-mid); font:inherit; font-size:13.5px; border-radius:6px; transition:color var(--dur-1), background var(--dur-1); }
+    .c-nav__toggle:hover, .c-nav__toggle[aria-expanded="true"] { color:var(--text-hi); background:var(--line-subtle); }
+    .c-nav__toggle.is-active { color:var(--accent); }
+    .c-nav__caret { width:10px; height:10px; flex:none; transition:transform var(--dur-1); }
+    .c-nav__toggle[aria-expanded="true"] .c-nav__caret { transform:rotate(180deg); }
+    .c-nav__panel { position:absolute; top:calc(100% + 6px); left:0; min-width:216px; display:grid; gap:2px; padding:6px; background:var(--bg-elev-2); border:1px solid var(--line-base); border-radius:var(--r-md); box-shadow:0 18px 44px rgba(0,0,0,.38); z-index:210; }
+    .c-nav__panel[hidden] { display:none; }
+    .c-nav__panel a { width:100%; }
+    @media (max-width:640px) {
+      .c-nav { position:relative; width:100%; }
+      .c-nav__group { position:static; }
+      .c-nav__panel { left:0; right:0; min-width:0; }
+    }
 
     .c-degraded-banner { background:var(--warn-soft); border-bottom:1px solid rgba(232,163,61,.4); color:var(--text-hi); padding:10px 0; font-size:13px; }
     .c-degraded-banner[hidden] { display:none; }
@@ -82,11 +96,11 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
     .c-grid-2 { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:20px; }
     .c-asym { display:grid; grid-template-columns:minmax(0,7fr) minmax(0,5fr); gap:24px; align-items:start; }
 
-    .c-card { background:var(--bg-elev-1); border:1px solid var(--line-base); border-radius:var(--r-md); padding:20px; display:grid; gap:12px; }
+    .c-card { min-width:0; background:var(--bg-elev-1); border:1px solid var(--line-base); border-radius:var(--r-md); padding:20px; display:grid; gap:12px; }
     .c-card__label { font-family:var(--font-mono); font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--text-low); display:flex; justify-content:space-between; align-items:center; gap:8px; }
     .c-card__value { font-family:var(--font-mono); font-size:clamp(1.4rem,2.4vw,2rem); font-weight:500; color:var(--text-hi); }
 
-    .c-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:0 18px; border-radius:var(--r-md); font-size:13.5px; font-weight:500; text-decoration:none; cursor:pointer; border:1px solid transparent; transition:all var(--dur-2) var(--ease-out-quart); }
+    .c-btn { background:var(--bg-elev-2); color:var(--text-hi); display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:0 18px; border-radius:var(--r-md); font-size:13.5px; font-weight:500; text-decoration:none; cursor:pointer; border:1px solid transparent; transition:all var(--dur-2) var(--ease-out-quart); }
     .c-btn--primary { background:var(--text-hi); color:var(--text-invert); }
     .c-btn--primary:hover:not(:disabled) { box-shadow:0 0 0 1px var(--accent-line), 0 10px 28px -12px var(--accent-glow); }
     .c-btn--ghost { background:transparent; color:var(--text-hi); border-color:var(--line-strong); }
@@ -109,7 +123,8 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
     .c-status--degraded .c-status__dot { background:var(--warn); }
     .c-status--down .c-status__dot { background:var(--down); }
 
-    .c-table-wrap { overflow-x:auto; border:1px solid var(--line-base); border-radius:var(--r-md); background:var(--bg-elev-1); }
+    .c-table-wrap { min-width:0; max-width:100%; overflow-x:auto; border:1px solid var(--line-base); border-radius:var(--r-md); background:var(--bg-elev-1); }
+    .c-table a { color:var(--text-hi); text-decoration:underline; text-underline-offset:.15em; }
     .c-table { width:100%; border-collapse:collapse; font-size:13.5px; }
     .c-table th, .c-table td { padding:11px 14px; text-align:left; border-bottom:1px solid var(--line-subtle); }
     .c-table thead th { background:var(--bg-elev-2); font-family:var(--font-mono); font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--text-low); white-space:nowrap; }
@@ -122,7 +137,7 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
     .c-code { margin:0; padding:16px; background:var(--bg-void); border:1px solid var(--line-base); border-radius:var(--r-md); font-family:var(--font-mono); font-size:12px; line-height:1.6; overflow-x:auto; white-space:pre-wrap; color:var(--text-mid); }
 
     .c-footer { background:var(--bg-void); border-top:1px solid var(--line-base); padding:28px 0; font-size:12.5px; color:var(--text-low); }
-    @media (max-width: 980px) { .c-grid-4, .c-grid-3, .c-grid-2, .c-asym { grid-template-columns: 1fr; } }
+    @media (max-width: 980px) { .c-grid-4, .c-grid-3, .c-grid-2, .c-asym { grid-template-columns: minmax(0,1fr); } }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration:0.01ms !important; animation-duration:0.01ms !important; } }
     .c-toast { position:fixed; right:20px; bottom:20px; z-index:950; max-width:min(420px,calc(100vw - 40px)); padding:12px 16px; border-radius:var(--r-md); border:1px solid var(--line-strong); background:var(--bg-elev-2); color:var(--text-hi); font-size:13.5px; box-shadow:0 18px 40px -18px rgba(0,0,0,.6); }
     .c-toast[hidden] { display:none; }
@@ -193,6 +208,7 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
       transition: opacity var(--dur-3) var(--ease-out-quart);
       isolation: isolate;
     }
+    #app-splash[hidden] { display:none; }
     #app-splash.c-splash.is-hidden {
       opacity: 0;
       pointer-events: none;
@@ -259,19 +275,45 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
         <span>${safeBrand}</span>
       </a>
       <nav class="c-nav" aria-label="Navigation principale" id="main-nav">
-        <a href="/" data-link>Vue globale</a>
-        <a href="/analyses" data-link>Analyses</a>
-        <a href="/previsions" data-link>Prévisions</a>
-        <a href="/recommandations" data-link>Recommandations</a>
-        <a href="/strategies" data-link>Stratégies</a>
-        <a href="/calendrier" data-link>Calendrier</a>
-        <a href="/discord" data-link>Discord</a>
-        <a href="/rapports" data-link>Rapports</a>
-        <a href="/journal" data-link>Journal</a>
-        <a href="/methode" data-link>Méthode</a>
-        <a href="/acces" data-link>Accès</a>
-        <a href="/status" data-link>Santé</a>
-        <a href="/admin" data-link>Admin</a>
+        <a href="/" data-link>Vue d’ensemble</a>
+        <div class="c-nav__group">
+          <button type="button" class="c-nav__toggle" aria-expanded="false" aria-controls="nav-menu-analyses">Analyses<svg class="c-nav__caret" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="c-nav__panel" id="nav-menu-analyses" hidden>
+            <a href="/analyses" data-link>Sociétés</a>
+            <a href="/previsions" data-link>Prévisions</a>
+            <a href="/recommandations" data-link>Recommandations</a>
+            <a href="/strategies" data-link>Stratégies</a>
+            <a href="/calendrier" data-link>Calendrier</a>
+          </div>
+        </div>
+        <div class="c-nav__group">
+          <button type="button" class="c-nav__toggle" aria-expanded="false" aria-controls="nav-menu-signaux">Signaux<svg class="c-nav__caret" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="c-nav__panel" id="nav-menu-signaux" hidden>
+            <a href="/insider" data-link>Insider</a>
+            <a href="/politique" data-link>Déclarations politiques</a>
+            <a href="/movers" data-link>Mouvements de marché</a>
+            <a href="/cross-ref" data-link>Croisement des sources</a>
+            <a href="/discord" data-link>Discord</a>
+          </div>
+        </div>
+        <div class="c-nav__group">
+          <button type="button" class="c-nav__toggle" aria-expanded="false" aria-controls="nav-menu-recherche">Recherche<svg class="c-nav__caret" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="c-nav__panel" id="nav-menu-recherche" hidden>
+            <a href="/recherche" data-link>Laboratoire quantitatif</a>
+            <a href="/rapports" data-link>Rapports</a>
+            <a href="/journal" data-link>Journal</a>
+            <a href="/methode" data-link>Méthode</a>
+          </div>
+        </div>
+        <div class="c-nav__group">
+          <button type="button" class="c-nav__toggle" aria-expanded="false" aria-controls="nav-menu-admin">Admin<svg class="c-nav__caret" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="c-nav__panel" id="nav-menu-admin" hidden>
+            <a href="/admin" data-link>Console admin</a>
+            <a href="/acces" data-link>Accès</a>
+            <a href="/status" data-link>Santé</a>
+            <a href="/styleguide" data-link>Styleguide</a>
+          </div>
+        </div>
       </nav>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <span class="c-chip c-chip--fait" id="session-badge">Session…</span>
