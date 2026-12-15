@@ -274,12 +274,12 @@ All 16 existing pages preserved. Navigation redesigned (grouped dropdowns). Comp
 
 ## 8. Testing Strategy
 
-**New test suites**:
-- `tests/38-insider-ingestion.test.js` — EDGAR parser, CIK lookup, XML parsing
-- `tests/39-political-ingestion.test.js` — HATVP parser, House PDF parser, Senate eFD parser
-- `tests/40-movers.test.js` — NASDAQ API, movers computation
-- `tests/41-cross-ref.test.js` — Cross-referencing logic
-- `tests/42-v7-api.test.js` — New API endpoints contract
+**New test suites** (livrées ; les noms initialement prévus `38-insider-ingestion`, `39-political-ingestion` et `42-v7-api` ont été fusionnés dans les suites réelles ci-dessous) :
+- `tests/38-insider.test.js` — parsing Form 4/EDGAR, persistance idempotente, API, SPA, MCP protégé
+- `tests/39-political.test.js` — HATVP (CSV cité/multiligne), imports US revus, upsert et atomicité
+- `tests/40-movers.test.js` — calcul des mouvements, exclusions de provenance, attestations
+- `tests/41-crossref.test.js` — croisement des sources, dates distinctes, absence de causalité
+- `tests/42-intelligence-api.test.js` — contrat des endpoints intelligence et permissions MCP/HTTP
 
 **Test patterns** (follow existing):
 - Parser tests: Fixtures from real API responses (saved JSON/XML)

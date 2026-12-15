@@ -394,11 +394,11 @@
           </div>
         </div>
 
-        <section class="c-card" aria-label="Documents croisés">
-          <h2>Documents croisés — recherche, pas prédiction</h2>
-          <p>Initiés : ${data.intelligence?.coverage?.insider ?? 0} · Politique : ${data.intelligence?.coverage?.political ?? 0} · Actualités : ${data.intelligence?.coverage?.news ?? 0}. Sources indépendantes non vérifiées.</p>
-          <p>Les documents HATVP sans symbole vérifié ne sont pas assimilés à des opérations.</p>
-          <button class="c-btn" id="company-crossref" type="button">Examiner la chronologie sourcée</button>
+        <section class="c-card" aria-label="${t('company.crossrefAria')}">
+          <h2>${t('company.crossrefTitle')}</h2>
+          <p>${t('company.crossrefCoverage', { insider: data.intelligence?.coverage?.insider ?? 0, political: data.intelligence?.coverage?.political ?? 0, news: data.intelligence?.coverage?.news ?? 0 })}</p>
+          <p>${t('company.crossrefHatvp')}</p>
+          <button class="c-btn" id="company-crossref" type="button">${t('company.crossrefButton')}</button>
         </section>
 
         <div class="c-asym">
@@ -483,7 +483,7 @@
         try {
           await api(`/api/v1/forecasts/${encodeURIComponent(fc.id)}/review`, {
             method: 'POST',
-            body: JSON.stringify({ flagged: fc.review_flagged !== 1, reason: 'Action depuis la fiche société' }),
+            body: JSON.stringify({ flagged: fc.review_flagged !== 1, reason: t('company.reviewReason') }),
           });
           notify(fc.review_flagged === 1 ? t('company.reviewFlagCleared') : t('company.reviewRequested'), 'ok');
           await renderCompany(ticker);
@@ -515,7 +515,7 @@
           <div class="c-card"><div class="c-card__label">${t('forecasts.brierSkill')}</div><div class="c-card__value">${sc.brier_skill_score !== null && sc.brier_skill_score !== undefined ? fmt(sc.brier_skill_score, 3) : t('common.missing')}</div><div class="t-micro">${t('forecasts.baseRate')}</div></div>
           <div class="c-card"><div class="c-card__label">${t('forecasts.pinball')}</div><div class="c-card__value">${sc.interval_metrics?.pinball_p50 !== null && sc.interval_metrics?.pinball_p50 !== undefined ? fmt(sc.interval_metrics.pinball_p50, 3) : t('common.missing')}</div><div class="t-micro">${t('forecasts.normalizedLoss')}</div></div>
         </div>
-        <div class="c-table-wrap" tabindex="0" role="region" aria-label="Tableau défilant horizontalement">
+        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
             <thead><tr><th>${t('forecasts.issued')}</th><th>${t('dashboard.ticker')}</th><th>${t('forecasts.horizon')}</th><th class="is-num">${t('forecasts.reference')}</th><th class="is-num">${t('analyses.p50')}</th><th>${t('forecasts.model')}</th><th class="is-num">${t('forecasts.realized')}</th><th class="is-num">${t('forecasts.errorPct')}</th><th class="is-num">${t('forecasts.brier')}</th><th>${t('common.status')}</th></tr></thead>
             <tbody>
@@ -659,24 +659,24 @@
       return;
     }
     root.innerHTML = `<section style="display:grid;gap:20px;">
-      <h1>Laboratoire quantitatif</h1><p>Recherche expérimentale reproductible. Les résultats, y compris négatifs, restent enregistrés. Aucune promotion automatique vers les prévisions ou les stratégies en production.</p>
-      <form id="research-run" class="c-card"><h2>Tester une hypothèse</h2>
-        <label class="c-field">Symbole <input name="ticker" required maxlength="32"></label>
-        <label class="c-field">Hypothèse <textarea name="hypothesis" maxlength="500" rows="3" required></textarea></label>
-        <label class="c-field">Horizon (séances) <input name="horizon" type="number" min="1" max="252" value="5" required></label>
-        <label class="c-field">Budget de candidats <input name="candidate_limit" type="number" min="1" max="250" value="32" required></label>
-        <label class="c-field">Coût par rotation (points de base) <input name="costs_bps" type="number" min="0" max="500" value="10" required></label>
-        <p>Les données non attestées restent refusées ; aucun assouplissement des garde-fous depuis l’interface. Un historique insuffisant peut conduire au rejet de l’expérience.</p>
-        <button type="submit" class="c-btn">Lancer la recherche bornée</button><p id="research-run-status" role="status"></p>
+      <h1>${t('research.title')}</h1><p>${t('research.intro')}</p>
+      <form id="research-run" class="c-card"><h2>${t('research.hypothesisTitle')}</h2>
+        <label class="c-field">${t('research.symbol')} <input name="ticker" required maxlength="32"></label>
+        <label class="c-field">${t('research.hypothesis')} <textarea name="hypothesis" maxlength="500" rows="3" required></textarea></label>
+        <label class="c-field">${t('research.horizon')} <input name="horizon" type="number" min="1" max="252" value="5" required></label>
+        <label class="c-field">${t('research.candidateBudget')} <input name="candidate_limit" type="number" min="1" max="250" value="32" required></label>
+        <label class="c-field">${t('research.costsBps')} <input name="costs_bps" type="number" min="0" max="500" value="10" required></label>
+        <p>${t('research.guardrails')}</p>
+        <button type="submit" class="c-btn">${t('research.launch')}</button><p id="research-run-status" role="status"></p>
       </form>
-      <h2>Registre des expériences (${result.pagination.total})</h2>
-      <div class="c-table-wrap" tabindex="0" role="region" aria-label="Tableau défilant horizontalement"><table class="c-table"><thead><tr><th>Titre</th><th>Hypothèse</th><th>État / décision</th><th>Création</th><th>Détails</th></tr></thead><tbody>${result.experiments.map((r) => `<tr><td>${esc(r.ticker)}</td><td>${esc(r.hypothesis)}</td><td>${esc(r.status)}<br>${esc(r.final_decision)}</td><td>${dateTimeFr(r.created_at) || t('common.missing')}</td><td><button class="c-btn" type="button" data-research-detail="${esc(r.id)}">Examiner</button></td></tr>`).join('') || '<tr><td colspan="5">Aucune expérience enregistrée.</td></tr>'}</tbody></table></div>
-      <div style="display:flex;gap:12px;"><button class="c-btn" id="research-prev" ${offset === 0 ? 'disabled' : ''}>Précédent</button><button class="c-btn" id="research-next" ${!result.pagination.has_more ? 'disabled' : ''}>Suivant</button></div>
-      <section class="c-card" id="research-detail" aria-live="polite"><h2>Protocole et résultats</h2><p>Sélectionnez une expérience pour consulter son protocole et les candidats.</p></section>
+      <h2>${t('research.registry', { n: result.pagination.total })}</h2>
+      <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table"><thead><tr><th>${t('research.colTitle')}</th><th>${t('research.colHypothesis')}</th><th>${t('research.colState')}</th><th>${t('research.colCreated')}</th><th>${t('research.colDetails')}</th></tr></thead><tbody>${result.experiments.map((r) => `<tr><td>${esc(r.ticker)}</td><td>${esc(r.hypothesis)}</td><td>${esc(r.status)}<br>${esc(r.final_decision)}</td><td>${dateTimeFr(r.created_at) || t('common.missing')}</td><td><button class="c-btn" type="button" data-research-detail="${esc(r.id)}">${t('research.inspect')}</button></td></tr>`).join('') || `<tr><td colspan="5">${t('research.empty')}</td></tr>`}</tbody></table></div>
+      <div style="display:flex;gap:12px;"><button class="c-btn" id="research-prev" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button class="c-btn" id="research-next" ${!result.pagination.has_more ? 'disabled' : ''}>${t('common.next')}</button></div>
+      <section class="c-card" id="research-detail" aria-live="polite"><h2>${t('research.protocol')}</h2><p>${t('research.selectHint')}</p></section>
     </section>`;
     const detail = async (id) => {
       const data = await api(`/api/v1/admin/research/experiments/${encodeURIComponent(id)}?limit=100`);
-      document.getElementById('research-detail').innerHTML = `<h2>Protocole et résultats</h2><p>${data.candidate_pagination.total} candidat(s) · affichage limité à 100. Aucune métrique manquante remplacée par zéro.</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;">${esc(JSON.stringify(data,null,2))}</pre>`;
+      document.getElementById('research-detail').innerHTML = `<h2>${t('research.protocol')}</h2><p>${t('research.candidates', { n: data.candidate_pagination.total })}</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;">${esc(JSON.stringify(data,null,2))}</pre>`;
     };
     document.querySelectorAll('[data-research-detail]').forEach((button) => button.addEventListener('click', () => detail(button.dataset.researchDetail).catch((err) => notify(err.message))));
     document.getElementById('research-prev').addEventListener('click', () => renderResearch(Math.max(0,offset-25)).catch((err) => notify(err.message)));
@@ -685,10 +685,10 @@
       event.preventDefault();
       const form = new FormData(event.currentTarget), status = document.getElementById('research-run-status');
       const button = event.currentTarget.querySelector('button[type="submit"]');
-      button.disabled = true; status.textContent = 'Recherche en cours…';
+      button.disabled = true; status.textContent = t('research.running');
       try {
         const result = await api('/api/v1/admin/research/run', { method:'POST', body: JSON.stringify({ ticker:String(form.get('ticker')).trim().toUpperCase(), hypothesis:String(form.get('hypothesis')), horizon:Number(form.get('horizon')), candidate_limit:Number(form.get('candidate_limit')), costs_bps:Number(form.get('costs_bps')), allow_unverified:false }) });
-        status.textContent = 'Expérience enregistrée. Actualisez le registre pour la retrouver.';
+        status.textContent = t('research.saved');
         if (result.experiment?.id) await detail(result.experiment.id);
       } catch (err) { status.textContent = err.message; }
       finally { button.disabled = false; }
@@ -699,7 +699,7 @@
     try {
       const parsed = new URL(url);
       return ['https:', 'http:'].includes(parsed.protocol) && !parsed.username && !parsed.password
-        ? `<a href="${esc(parsed.href)}" target="_blank" rel="noopener noreferrer">Source ↗</a>` : t('common.missing');
+        ? `<a href="${esc(parsed.href)}" target="_blank" rel="noopener noreferrer">${t('common.sourceLink')}</a>` : t('common.missing');
     } catch { return t('common.missing'); }
   }
 
@@ -707,23 +707,23 @@
     const query = new URLSearchParams({ limit: '50', offset: String(offset), ...filters });
     const result = await api(`/api/v1/political?${query}`);
     root.innerHTML = `<section style="display:grid;gap:20px;">
-      <h1>Déclarations politiques — documents et opérations</h1>
-      <p>HATVP : catalogue d’intérêts/patrimoine, pas de flux d’achats et ventes. US : imports revus humainement, non certifiés par la plateforme. Aucun rapprochement ticker par déduction.</p>
+      <h1>${t('political.title')}</h1>
+      <p>${t('political.intro')}</p>
       <form id="political-filters" class="c-card">
-        <label class="c-field">Déclarant <input name="search" value="${esc(filters.search || '')}" maxlength="150"></label>
-        <label class="c-field">Pays <select name="country"><option value="">Tous</option>${['FR','US'].map((c) => `<option ${filters.country === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
-        <label class="c-field">Nature <select name="kind"><option value="">Toutes</option><option value="document" ${filters.kind === 'document' ? 'selected' : ''}>Documents</option><option value="transaction" ${filters.kind === 'transaction' ? 'selected' : ''}>Opérations</option></select></label>
-        <label class="c-field">Symbole vérifié <input name="ticker" value="${esc(filters.ticker || '')}" maxlength="24"></label>
-        <button type="submit" class="c-btn">Rechercher</button>
+        <label class="c-field">${t('political.declarant')} <input name="search" value="${esc(filters.search || '')}" maxlength="150"></label>
+        <label class="c-field">${t('political.country')} <select name="country"><option value="">${t('political.all')}</option>${['FR','US'].map((c) => `<option ${filters.country === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+        <label class="c-field">${t('political.kind')} <select name="kind"><option value="">${t('political.allKinds')}</option><option value="document" ${filters.kind === 'document' ? 'selected' : ''}>${t('political.documents')}</option><option value="transaction" ${filters.kind === 'transaction' ? 'selected' : ''}>${t('political.operations')}</option></select></label>
+        <label class="c-field">${t('political.verifiedTicker')} <input name="ticker" value="${esc(filters.ticker || '')}" maxlength="24"></label>
+        <button type="submit" class="c-btn">${t('political.search')}</button>
       </form>
-      <p>${esc(result.meta.total)} ligne(s) · ${offset + (result.data.length ? 1 : 0)}–${offset + result.data.length}. Collecte HATVP désactivée par défaut : activation explicite dans la configuration locale.</p>
-      <div class="c-table-wrap" tabindex="0" role="region" aria-label="Tableau défilant horizontalement"><table class="c-table"><caption>Documents sourcés — dates et montants non déduits</caption>
-      <thead><tr><th>Déclarant / fonction</th><th>Pays / nature</th><th>Actif</th><th>Opération</th><th>Montant déclaré</th><th>Dépôt / publication</th><th>Source / collecte</th></tr></thead>
-      <tbody>${result.data.map((r) => `<tr><td><a href="/politique/person/${encodeURIComponent(r.person_id)}" data-link>${esc(r.person_name)}</a><br>${esc(r.role || '')}<br><span class="t-micro">${esc(r.person_id)}</span></td><td>${esc(r.country)} · ${esc(r.document_type)}<br>${r.record_kind === 'document' ? 'Document — pas une transaction' : 'Opération revue humainement'}</td><td>${r.ticker ? `<a href="/cross-ref/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a>` : t('common.missing')}<br>${esc(r.asset_name || '')}</td><td>${esc(r.transaction_type || '')}<br>${dateFr(r.transaction_date) || t('common.missing')}</td><td>${r.amount_min === null && r.amount_max === null ? t('common.missing') : `${fmt(r.amount_min) ?? '?'} – ${fmt(r.amount_max) ?? '?'} ${esc(r.currency || 'devise inconnue')}`}</td><td>${dateFr(r.filing_date) || t('common.missing')}<br>${dateFr(r.publication_date) || t('common.missing')}</td><td>${intelligenceSource(r.source_url)}<br>${esc(r.verification_status)}<br>${dateTimeFr(r.retrieved_at) || t('common.missing')}</td></tr>`).join('') || '<tr><td colspan="7">Aucune déclaration disponible. Aucun exemple financier n’est ajouté.</td></tr>'}</tbody></table></div>
-      <div style="display:flex;gap:12px;"><button id="political-prev" class="c-btn" ${offset === 0 ? 'disabled' : ''}>Précédent</button><button id="political-next" class="c-btn" ${offset + result.data.length >= result.meta.total ? 'disabled' : ''}>Suivant</button></div>
-      <details class="c-card"><summary>Import US — administrateur uniquement</summary>
-        <p>Obtenez les documents par un accès licite et vérifiez les conditions de réutilisation House/Senate. La plateforme ne contourne ni accord utilisateur ni CAPTCHA. Les champs reviewed et lawful_access_confirmed doivent être explicitement vrais. Chaque opération nécessite un identifiant de ligne stable, une source officielle et une revue du ticker. Voir docs/POLITICAL-DISCLOSURES.md.</p>
-        <form id="political-import"><label class="c-field">Objet JSON avec tableau records <textarea id="political-json" rows="8" required spellcheck="false" placeholder='{"records":[]}'></textarea></label><button type="submit" class="c-btn">Importer les lignes vérifiées</button><p id="political-import-result" role="status"></p></form>
+      <p>${t('political.summary', { total: esc(result.meta.total), from: offset + (result.data.length ? 1 : 0), to: offset + result.data.length })}</p>
+      <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table"><caption>${t('political.caption')}</caption>
+      <thead><tr><th>${t('political.colPerson')}</th><th>${t('political.colCountryKind')}</th><th>${t('political.colAsset')}</th><th>${t('political.colTransaction')}</th><th>${t('political.colAmount')}</th><th>${t('political.colFiling')}</th><th>${t('political.colSource')}</th></tr></thead>
+      <tbody>${result.data.map((r) => `<tr><td><a href="/politique/person/${encodeURIComponent(r.person_id)}" data-link>${esc(r.person_name)}</a><br>${esc(r.role || '')}<br><span class="t-micro">${esc(r.person_id)}</span></td><td>${esc(r.country)} · ${esc(r.document_type)}<br>${r.record_kind === 'document' ? t('political.documentNotTransaction') : t('political.operationHumanReviewed')}</td><td>${r.ticker ? `<a href="/cross-ref/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a>` : t('common.missing')}<br>${esc(r.asset_name || '')}</td><td>${esc(r.transaction_type || '')}<br>${dateFr(r.transaction_date) || t('common.missing')}</td><td>${r.amount_min === null && r.amount_max === null ? t('common.missing') : `${fmt(r.amount_min) ?? '?'} – ${fmt(r.amount_max) ?? '?'} ${esc(r.currency || t('political.unknownCurrency'))}`}</td><td>${dateFr(r.filing_date) || t('common.missing')}<br>${dateFr(r.publication_date) || t('common.missing')}</td><td>${intelligenceSource(r.source_url)}<br>${esc(r.verification_status)}<br>${dateTimeFr(r.retrieved_at) || t('common.missing')}</td></tr>`).join('') || `<tr><td colspan="7">${t('political.empty')}</td></tr>`}</tbody></table></div>
+      <div style="display:flex;gap:12px;"><button id="political-prev" class="c-btn" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button id="political-next" class="c-btn" ${offset + result.data.length >= result.meta.total ? 'disabled' : ''}>${t('common.next')}</button></div>
+      <details class="c-card"><summary>${t('political.importTitle')}</summary>
+        <p>${t('political.importIntro')}</p>
+        <form id="political-import"><label class="c-field">${t('political.importJson')} <textarea id="political-json" rows="8" required spellcheck="false" placeholder='{"records":[]}'></textarea></label><button type="submit" class="c-btn">${t('political.importButton')}</button><p id="political-import-result" role="status"></p></form>
       </details>
     </section>`;
     const run = (nextFilters, nextOffset = 0) => renderPolitical(nextFilters, nextOffset).catch((err) => notify(err.message));
@@ -739,7 +739,7 @@
       try {
         const body = JSON.parse(document.getElementById('political-json').value);
         const result = await api('/api/v1/political/import', { method: 'POST', body: JSON.stringify(body) });
-        status.textContent = `${result.rows} ligne(s) importée(s). Relancez la recherche pour actualiser.`;
+        status.textContent = t('political.imported', { n: result.rows });
         document.getElementById('political-json').value = '';
       } catch (err) { status.textContent = err.message; }
     });
@@ -750,13 +750,13 @@
     if (!filters.country) delete filters.country;
     const [result, signals] = await Promise.all([api(`/api/v1/movers?${new URLSearchParams(filters)}`), api(`/api/v1/movers/signals?${new URLSearchParams(filters)}`)]);
     const signalTable = (title, rows, value, extra) => `<section class="c-card"><h3 style="margin:0;font-size:15px;">${title}</h3><div class="c-table-wrap" tabindex="0" role="region" aria-label="${esc(title)}"><table class="c-table"><thead><tr><th>${t('signals.colTicker')}</th><th class="is-num">${t('signals.colValue')}</th><th>${t('signals.colDetail')}</th></tr></thead><tbody>${rows.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a><br><span class="t-micro">${esc(r.date)} · ${esc(r.source)}${r.close_attested ? '' : ` · ${t('common.closedUnverified')}`}</span></td><td class="is-num">${value(r)}</td><td style="font-size:12px;">${extra(r)}</td></tr>`).join('') || `<tr><td colspan="3">${t('signals.none')}</td></tr>`}</tbody></table></div></section>`;
-    const ranking = (title, rows) => `<section class="c-card"><h2>${title}</h2><div class="c-table-wrap" tabindex="0" role="region" aria-label="Tableau défilant horizontalement"><table class="c-table"><thead><tr><th>Titre</th><th>Variation brute</th><th>Volume titres</th><th>Observations / source</th></tr></thead><tbody>${rows.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a><br>${esc(r.currency)}</td><td>${fmt(r.change_pct)} %</td><td>${fmt(r.volume,0) ?? t('common.missing')}</td><td>${esc(r.previous_date)} → ${esc(r.date)}<br>${esc(r.source)}<br>${r.close_attested ? 'Attestation déclarative présente' : 'Clôture non attestée'}<br>Collecte : ${dateTimeFr(r.retrieved_at) || t('common.missing')}</td></tr>`).join('') || '<tr><td colspan="4">Pas assez de cours non fictifs comparables.</td></tr>'}</tbody></table></div></section>`;
+    const ranking = (title, rows) => `<section class="c-card"><h2>${title}</h2><div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table"><thead><tr><th>${t('movers.colTicker')}</th><th>${t('movers.colChange')}</th><th>${t('movers.colVolume')}</th><th>${t('movers.colSource')}</th></tr></thead><tbody>${rows.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a><br>${esc(r.currency)}</td><td>${fmt(r.change_pct)} %</td><td>${fmt(r.volume,0) ?? t('common.missing')}</td><td>${esc(r.previous_date)} → ${esc(r.date)}<br>${esc(r.source)}<br>${r.close_attested ? t('movers.attestationPresent') : t('movers.attestationMissing')}<br>${t('movers.retrieved')} ${dateTimeFr(r.retrieved_at) || t('common.missing')}</td></tr>`).join('') || `<tr><td colspan="4">${t('movers.empty')}</td></tr>`}</tbody></table></div></section>`;
     root.innerHTML = `<section style="display:grid;gap:20px;">
-      <h1>Mouvements de marché — univers local</h1>
-      <p>Variation entre les deux dernières observations disponibles. Ni temps réel, ni classement de tout le marché. Les cours de démonstration et de provenance historique incertaine sont exclus.</p>
-      <form id="movers-filters" class="c-card"><label class="c-field">Date limite <input type="date" name="date" value="${esc(filters.date || result.requested_date)}"></label><label class="c-field">Pays de la société <input name="country" value="${esc(filters.country || '')}" maxlength="2" pattern="[A-Za-z]{2}" placeholder="FR"></label><button type="submit" class="c-btn">Actualiser</button></form>
-      <p>Dernière observation : ${esc(result.as_of || 'aucune')} · ${result.coverage.comparable} titre(s) comparables, ${result.coverage.excluded} exclu(s). Les dates peuvent révéler des cours anciens.</p>
-      <div class="c-grid-3">${ranking('Hausses',result.gainers)}${ranking('Baisses',result.losers)}${ranking('Volumes les plus élevés',result.active)}</div>
+      <h1>${t('movers.title')}</h1>
+      <p>${t('movers.intro')}</p>
+      <form id="movers-filters" class="c-card"><label class="c-field">${t('movers.dateLimit')} <input type="date" name="date" value="${esc(filters.date || result.requested_date)}"></label><label class="c-field">${t('movers.companyCountry')} <input name="country" value="${esc(filters.country || '')}" maxlength="2" pattern="[A-Za-z]{2}" placeholder="FR"></label><button type="submit" class="c-btn">${t('movers.refresh')}</button></form>
+      <p>${t('movers.summary', { date: esc(result.as_of || t('movers.none')), comparable: result.coverage.comparable, excluded: result.coverage.excluded })}</p>
+      <div class="c-grid-3">${ranking(t('movers.gainers'),result.gainers)}${ranking(t('movers.losers'),result.losers)}${ranking(t('movers.mostActive'),result.active)}</div>
       <div class="c-card">${result.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}</div>
       <h2>${t('signals.title')}</h2>
       <p class="t-micro" style="margin:0;">${t('signals.coverage', { evaluated: signals.coverage.evaluated, total: signals.coverage.companies, stale: signals.coverage.stale_or_missing })}</p>
@@ -872,7 +872,7 @@
         [t('assistant.import.importedAt'), `${esc(dateTimeFr(o.imported_at) || o.imported_at)} · ${esc(o.imported_by)}`],
         [t('assistant.import.link'), o.message_url ? discordLink(o.message_url) || esc(o.message_url) : t('common.missing')],
       ];
-      const levelText = (l) => `${t(`assistant.import.level.${l.kind}`)} ${fmt(l.value, 2)} <span class="t-micro">(« ${esc(l.text)} »)</span>`;
+      const levelText = (l) => `${t(`assistant.import.level.${l.kind}`)} ${fmt(l.value, 2)} <span class="t-micro">(${t('common.quoted', { text: esc(l.text) })})</span>`;
       return `<section aria-labelledby="assistant-origin-title" style="display:grid;gap:10px;border:1px solid var(--line-base);border-radius:8px;padding:12px;">
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
           <h3 id="assistant-origin-title" style="margin:0;font-size:15px;">${t('assistant.import.originTitle')}</h3>
@@ -886,7 +886,7 @@
         ${listBlock(t('assistant.import.entry'), x.entry_conditions.map(esc))}
         ${listBlock(t('assistant.import.exit'), x.exit_conditions.map(esc))}
         ${listBlock(t('assistant.import.contradictions'), x.contradictions.map(esc), true)}
-        ${listBlock(t('assistant.import.promises'), x.unverifiable_promises.map((w) => `« ${esc(w)} »`), true)}
+        ${listBlock(t('assistant.import.promises'), x.unverifiable_promises.map((w) => t('common.quoted', { text: esc(w) })), true)}
         ${listBlock(t('assistant.import.priceChecks'), x.price_checks.map((c) => t('assistant.import.priceCheck', { level: levelText(c), close: fmt(c.last_close, 2), date: esc(c.last_close_date), gap: fmt(c.gap_pct, 1) })), true)}
         ${listBlock(t('assistant.import.missing'), x.missing.map(esc))}
         ${listBlock(t('assistant.import.related'), x.related_strategies.map((r) => `${esc(r.name)} <span class="t-micro">${esc([...r.shared_sectors, ...r.mentioned_tickers].join(', '))}</span>`))}
@@ -1312,15 +1312,15 @@
     const ticker = filters.ticker || '';
     const result = ticker ? await api(`/api/v1/cross-ref/${encodeURIComponent(ticker)}?${new URLSearchParams({ days: filters.days || '90' })}`) : null;
     root.innerHTML = `<section style="display:grid;gap:20px;">
-      <h1>Info Trading — croisement des sources</h1>
-      <p>Regrouper les dépôts d’initiés, opérations politiques revues et actualités mentionnant explicitement un symbole. Une co-occurrence n’est ni une preuve de causalité, ni un signal d’achat ou de vente.</p>
-      <form id="crossref-filters" class="c-card"><label class="c-field">Symbole exact <input name="ticker" required maxlength="24" value="${esc(ticker)}" placeholder="AAPL"></label><label class="c-field">Fenêtre en jours <input type="number" name="days" min="1" max="366" value="${esc(filters.days || '90')}"></label><button type="submit" class="c-btn">Croiser les documents</button></form>
+      <h1>${t('crossref.title')}</h1>
+      <p>${t('crossref.intro')}</p>
+      <form id="crossref-filters" class="c-card"><label class="c-field">${t('crossref.exactTicker')} <input name="ticker" required maxlength="24" value="${esc(ticker)}" placeholder="AAPL"></label><label class="c-field">${t('crossref.windowDays')} <input type="number" name="days" min="1" max="366" value="${esc(filters.days || '90')}"></label><button type="submit" class="c-btn">${t('crossref.run')}</button></form>
       ${result ? `<h2>${esc(result.ticker)} · ${esc(result.from_date)} → ${esc(result.as_of)}</h2>
-        <div class="c-grid-3"><div class="c-card">Initiés : ${result.coverage.insider}</div><div class="c-card">Politique : ${result.coverage.political}</div><div class="c-card">Actualités : ${result.coverage.news}</div></div>
-        <p>${result.coverage.truncated ? 'Résultats tronqués à 100 lignes par famille.' : 'Maximum 100 lignes par famille.'} Sources indépendantes : non vérifiées. Score prédictif : non calculé.</p>
-        <div class="c-table-wrap" tabindex="0" role="region" aria-label="Tableau défilant horizontalement"><table class="c-table"><caption>Chronologie par date de publication ou dépôt</caption><thead><tr><th>Famille</th><th>Document</th><th>Opération</th><th>Publication / dépôt</th><th>Collecte / source</th></tr></thead><tbody>${result.entries.map((r) => `<tr><td>${esc(r.type)}</td><td>${esc(r.label)}</td><td>${dateFr(r.event_date) || t('common.missing')}</td><td>${dateFr(r.disclosed_at) || t('common.missing')}</td><td>${dateTimeFr(r.retrieved_at) || t('common.missing')}<br>${esc(r.source)} · ${intelligenceSource(r.source_url)}</td></tr>`).join('') || '<tr><td colspan="5">Aucun document correspondant. Cela ne prouve pas l’absence d’activité.</td></tr>'}</tbody></table></div>
+        <div class="c-grid-3"><div class="c-card">${t('crossref.insiders', { n: result.coverage.insider })}</div><div class="c-card">${t('crossref.politics', { n: result.coverage.political })}</div><div class="c-card">${t('crossref.news', { n: result.coverage.news })}</div></div>
+        <p>${result.coverage.truncated ? t('crossref.truncated') : t('crossref.maxRows')} ${t('crossref.disclaimer')}</p>
+        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table"><caption>${t('crossref.caption')}</caption><thead><tr><th>${t('crossref.colFamily')}</th><th>${t('crossref.colDocument')}</th><th>${t('crossref.colTransaction')}</th><th>${t('crossref.colDisclosed')}</th><th>${t('crossref.colSource')}</th></tr></thead><tbody>${result.entries.map((r) => `<tr><td>${esc(r.type)}</td><td>${esc(r.label)}</td><td>${dateFr(r.event_date) || t('common.missing')}</td><td>${dateFr(r.disclosed_at) || t('common.missing')}</td><td>${dateTimeFr(r.retrieved_at) || t('common.missing')}<br>${esc(r.source)} · ${intelligenceSource(r.source_url)}</td></tr>`).join('') || `<tr><td colspan="5">${t('crossref.empty')}</td></tr>`}</tbody></table></div>
         <div class="c-card">${result.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}</div>
-        <a href="/api/v1/cross-ref/${encodeURIComponent(result.ticker)}?days=${encodeURIComponent(result.days)}">Ouvrir le résultat JSON sourcé</a>` : '<p>Saisissez un symbole pour examiner les pièces disponibles. Aucun nom de personne n’est rapproché automatiquement d’une société.</p>'}
+        <a href="/api/v1/cross-ref/${encodeURIComponent(result.ticker)}?days=${encodeURIComponent(result.days)}">${t('crossref.openJson')}</a>` : `<p>${t('crossref.prompt')}</p>`}
     </section>`;
     document.getElementById('crossref-filters').addEventListener('submit', (e) => {
       e.preventDefault(); const form = new FormData(e.currentTarget);
@@ -1336,26 +1336,26 @@
       try {
         const parsed = new URL(url);
         return parsed.protocol === 'https:' && parsed.hostname === 'www.sec.gov'
-          ? `<a href="${esc(parsed.href)}" target="_blank" rel="noopener noreferrer">Form 4 ↗</a>` : t('common.missing');
+          ? `<a href="${esc(parsed.href)}" target="_blank" rel="noopener noreferrer">${t('common.form4Link')}</a>` : t('common.missing');
       } catch { return t('common.missing'); }
     };
     root.innerHTML = `
       <section style="display:grid;gap:20px;">
-        <h1>Transactions d’initiés — SEC Form 4</h1>
-        <p>Déclarations publiques américaines, non recommandations. Une déclaration peut être tardive ou amendée ; un achat ou une vente ne prouve pas une intention de marché.</p>
+        <h1>${t('insider.title')}</h1>
+        <p>${t('insider.intro')}</p>
         <form id="insider-filters" class="c-card">
-          <label class="c-field">Symbole <input name="ticker" value="${esc(filters.ticker || '')}" placeholder="AAPL" maxlength="24"></label>
-          <label class="c-field">Opération <select name="transaction_code"><option value="">Toutes</option><option value="P" ${filters.transaction_code === 'P' ? 'selected' : ''}>Achats (P)</option><option value="S" ${filters.transaction_code === 'S' ? 'selected' : ''}>Ventes (S)</option></select></label>
-          <button class="c-btn" type="submit">Filtrer</button>
+          <label class="c-field">${t('insider.symbol')} <input name="ticker" value="${esc(filters.ticker || '')}" placeholder="AAPL" maxlength="24"></label>
+          <label class="c-field">${t('insider.operation')} <select name="transaction_code"><option value="">${t('insider.all')}</option><option value="P" ${filters.transaction_code === 'P' ? 'selected' : ''}>${t('insider.buys')}</option><option value="S" ${filters.transaction_code === 'S' ? 'selected' : ''}>${t('insider.sells')}</option></select></label>
+          <button class="c-btn" type="submit">${t('insider.filter')}</button>
         </form>
-        <p>${esc(result.meta.total)} ligne(s) correspondant aux filtres · affichage de 50 lignes par page. Devise non attestée par le connecteur ; aucune conversion. Instruments dérivés et non dérivés ne sont pas additionnés.</p>
-        <div class="c-table-wrap" tabindex="0" role="region" aria-label="Tableau défilant horizontalement"><table class="c-table">
-          <caption>Dates d’opération, de dépôt et de collecte distinctes</caption>
-          <thead><tr><th>Société</th><th>Déclarant</th><th>Opération / dépôt</th><th>Code</th><th>Quantité</th><th>Prix déclaré</th><th>Quantité × prix</th><th>Source / collecte</th></tr></thead>
-          <tbody>${rows.map((r) => `<tr><td>${esc(r.ticker)}<br>${esc(r.issuer_name)}</td><td>${esc(r.reporting_owner_name)}<br>${esc(r.officer_title || '')}</td><td>${dateFr(r.transaction_date) || t('common.missing')}<br>${dateFr(r.filing_date) || t('common.missing')}</td><td>${esc(r.transaction_code)}<br>${r.instrument_type === 'derivative' ? 'Dérivé' : 'Non dérivé'}</td><td>${fmt(r.shares) ?? t('common.missing')}</td><td>${fmt(r.price_per_share) ?? t('common.missing')}</td><td>${fmt(r.total_value) ?? t('common.missing')}</td><td>${sourceLink(r.filing_url)}<br>${esc(r.created_at)}</td></tr>`).join('') || '<tr><td colspan="8">Aucune déclaration disponible. Aucun enregistrement financier de démonstration n’est créé pour cette page.</td></tr>'}</tbody>
+        <p>${t('insider.summary', { total: esc(result.meta.total) })}</p>
+        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table">
+          <caption>${t('insider.caption')}</caption>
+          <thead><tr><th>${t('insider.colCompany')}</th><th>${t('insider.colOwner')}</th><th>${t('insider.colOperation')}</th><th>${t('insider.colCode')}</th><th>${t('insider.colShares')}</th><th>${t('insider.colPrice')}</th><th>${t('insider.colValue')}</th><th>${t('insider.colSource')}</th></tr></thead>
+          <tbody>${rows.map((r) => `<tr><td>${esc(r.ticker)}<br>${esc(r.issuer_name)}</td><td>${esc(r.reporting_owner_name)}<br>${esc(r.officer_title || '')}</td><td>${dateFr(r.transaction_date) || t('common.missing')}<br>${dateFr(r.filing_date) || t('common.missing')}</td><td>${esc(r.transaction_code)}<br>${r.instrument_type === 'derivative' ? t('insider.derivative') : t('insider.nonDerivative')}</td><td>${fmt(r.shares) ?? t('common.missing')}</td><td>${fmt(r.price_per_share) ?? t('common.missing')}</td><td>${fmt(r.total_value) ?? t('common.missing')}</td><td>${sourceLink(r.filing_url)}<br>${esc(r.created_at)}</td></tr>`).join('') || `<tr><td colspan="8">${t('insider.empty')}</td></tr>`}</tbody>
         </table></div>
-        <div style="display:flex;gap:12px;"><button class="c-btn" id="insider-prev" ${offset === 0 ? 'disabled' : ''}>Précédent</button><button class="c-btn" id="insider-next" ${offset + rows.length >= result.meta.total ? 'disabled' : ''}>Suivant</button></div>
-        <p>Couverture : titres suivis présents dans EDGAR, cinq dépôts récents maximum par titre et par passage. Les marchés FR/UE ne sont pas couverts par ce connecteur.</p>
+        <div style="display:flex;gap:12px;"><button class="c-btn" id="insider-prev" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button class="c-btn" id="insider-next" ${offset + rows.length >= result.meta.total ? 'disabled' : ''}>${t('common.next')}</button></div>
+        <p>${t('insider.coverage')}</p>
       </section>`;
     document.getElementById('insider-prev').addEventListener('click', () => renderInsider(filters,Math.max(0,offset-50)).catch((err) => notify(err.message)));
     document.getElementById('insider-next').addEventListener('click', () => renderInsider(filters,offset+50).catch((err) => notify(err.message)));
@@ -1455,7 +1455,7 @@
           <div class="c-card"><div class="c-card__label">${t('status.vault')}</div><div class="c-card__value">${esc(h.vault.integrity)}</div><div class="t-micro">${t('status.pendingFile')} ${h.vault.pending_writes} · ${t('status.mode')} ${esc(h.vault.mode)}</div></div>
           <div class="c-card"><div class="c-card__label">${t('status.externalSources')}</div><div class="c-card__value">${esc(h.sources.overall)}</div><div class="t-micro">${t('status.sourcesDownShort')} : ${(h.sources.sourcesDown || []).join(', ') || t('status.noneDown')}</div></div>
         </div>
-        <div class="c-table-wrap" tabindex="0" role="region" aria-label="Tableau défilant horizontalement">
+        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
             <thead><tr><th>${t('status.job')}</th><th>${t('status.window')}</th><th>${t('status.lastStatus')}</th><th class="is-num">${t('status.rows')}</th><th>${t('status.lastEnd')}</th><th>${t('status.error')}</th></tr></thead>
             <tbody>
@@ -1843,19 +1843,25 @@
 
   /** Diagnostic admin : lecture seule, compteurs limités à la fenêtre de stockage. */
   function mountSecDiagnostics(target) {
-    const labels = { discovered:'Découvert, non tenté', fetch_failed:'Récupération échouée', parse_failed:'Extraction rejetée', no_usable_rows:'Sans ligne exploitable', parsed:'Lignes extraites' };
-    target.innerHTML = `<h2 id="sec-diagnostics-title">Diagnostic des dépôts SEC</h2>
-      <p>Registre local des passages, pas une mesure de couverture de la SEC. Aucun téléchargement n’est déclenché ici.</p>
+    const labels = {
+      discovered: t('secDiag.status.discovered'),
+      fetch_failed: t('secDiag.status.fetch_failed'),
+      parse_failed: t('secDiag.status.parse_failed'),
+      no_usable_rows: t('secDiag.status.no_usable_rows'),
+      parsed: t('secDiag.status.parsed'),
+    };
+    target.innerHTML = `<h2 id="sec-diagnostics-title">${t('secDiag.title')}</h2>
+      <p>${t('secDiag.intro')}</p>
       <form id="sec-diagnostics-form" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;">
-        <label class="c-field">Symbole SEC <input name="ticker" maxlength="24" pattern="[A-Za-z0-9.^_-]{1,24}" placeholder="AAPL"></label>
-        <div class="c-field"><label for="sec-diagnostics-state">État SEC</label><select id="sec-diagnostics-state" name="status"><option value="">Tous les états</option>${Object.entries(labels).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></div>
-        <label class="c-field">Accession SEC <input name="accession_number" pattern="[0-9]{10}-[0-9]{2}-[0-9]{6}" placeholder="0000000000-00-000000"></label>
-        <label class="c-field">Découverte UTC — depuis <input type="date" name="from_date"></label>
-        <label class="c-field">Découverte UTC — jusqu’au <input type="date" name="to_date"></label>
-        <button class="c-btn" type="submit">Filtrer les observations SEC</button>
-        <button class="c-btn c-btn--ghost" type="button" id="sec-diagnostics-reset">Réinitialiser le diagnostic</button>
+        <label class="c-field">${t('secDiag.ticker')} <input name="ticker" maxlength="24" pattern="[A-Za-z0-9.^_-]{1,24}" placeholder="AAPL"></label>
+        <div class="c-field"><label for="sec-diagnostics-state">${t('secDiag.state')}</label><select id="sec-diagnostics-state" name="status"><option value="">${t('secDiag.allStates')}</option>${Object.entries(labels).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></div>
+        <label class="c-field">${t('secDiag.accession')} <input name="accession_number" pattern="[0-9]{10}-[0-9]{2}-[0-9]{6}" placeholder="0000000000-00-000000"></label>
+        <label class="c-field">${t('secDiag.from')} <input type="date" name="from_date"></label>
+        <label class="c-field">${t('secDiag.to')} <input type="date" name="to_date"></label>
+        <button class="c-btn" type="submit">${t('secDiag.filter')}</button>
+        <button class="c-btn c-btn--ghost" type="button" id="sec-diagnostics-reset">${t('secDiag.reset')}</button>
       </form>
-      <p>Les filtres portent sur au plus 5 000 observations stockées par fenêtre. Une fenêtre sans résultat peut avoir un historique plus ancien. Les dates filtrent la découverte locale UTC, pas la transaction ou le dépôt.</p>
+      <p>${t('secDiag.windowNote')}</p>
       <p id="sec-diagnostics-status" tabindex="-1" role="status" aria-live="polite"></p>
       <p id="sec-diagnostics-error" role="alert"></p>
       <div id="sec-diagnostics-results" style="min-width:0;"></div>`;
@@ -1871,25 +1877,25 @@
       if (windows.at(-1)!==null) params.set('before_id',String(windows.at(-1)));
       target.setAttribute('aria-busy','true');
       target.querySelectorAll('button,input,select').forEach((el)=>{el.disabled=true;});
-      status.textContent='Chargement des observations SEC…'; error.textContent=''; results.innerHTML='';
+      status.textContent=t('secDiag.loading'); error.textContent=''; results.innerHTML='';
       try {
         const report=await api(`/api/v1/admin/insider/observations?${params}`);
         if (current!==generation || !target.isConnected) return;
         const pg=report.pagination, cv=report.coverage;
-        status.textContent=`Fenêtre ${windows.length} : ${cv.scanned} observations examinées, ${pg.total_in_window} correspondant aux filtres. ${report.summary.distinct_filings} dépôts distincts dans ces résultats. Page ${Math.floor(offset/25)+1}.`;
-        results.innerHTML=`<p>${cv.history_truncated?'Historique local tronqué : une fenêtre plus ancienne est disponible.':'Fin de l’historique local parcouru — ne signifie pas couverture complète de la SEC.'}</p>
+        status.textContent=t('secDiag.windowStatus', { window: windows.length, scanned: cv.scanned, matched: pg.total_in_window, filings: report.summary.distinct_filings, page: Math.floor(offset/25)+1 });
+        results.innerHTML=`<p>${cv.history_truncated?t('secDiag.truncated'):t('secDiag.end')}</p>
           <ul>${Object.entries(report.summary.counts_by_status).map(([key,count])=>`<li>${esc(labels[key]||key)} : ${esc(count)}</li>`).join('')}</ul>
-          <p>« Sans ligne exploitable » ne prouve pas l’absence de transaction. « Lignes extraites » ne compte pas les nouvelles insertions financières.</p>
-          <div class="c-table-wrap" tabindex="0" role="region" aria-label="Observations SEC, tableau défilant horizontalement"><table class="c-table">
-            <caption>Observations du registre local — ordre de stockage décroissant</caption>
-            <thead><tr><th scope="col">Dépôt / titre</th><th scope="col">État / erreur</th><th scope="col">Date de dépôt</th><th scope="col">Acceptation SEC</th><th scope="col">Découverte UTC</th><th scope="col">Récupération XML</th><th scope="col">Lignes extraites</th></tr></thead>
-            <tbody>${report.data.map((row)=>`<tr><td>${esc(row.accession_number)}<br>${esc(row.ticker)} · ${esc(row.form_type)}<br>CIK ${esc(row.cik)}</td><td>${esc(labels[row.status]||row.status)}<br>${esc(row.error_code||'')}</td><td>${dateFr(row.filing_date)||t('common.missing')}</td><td>${dateTimeFr(row.accepted_at)||t('common.missing')}</td><td>${esc(row.observed_at)}</td><td>${dateTimeFr(row.retrieved_at)||t('common.missing')}</td><td>${row.row_count===null?t('common.missing'):esc(row.row_count)}</td></tr>`).join('')||'<tr><td colspan="7">Aucune observation correspondant aux filtres dans cette fenêtre.</td></tr>'}</tbody></table></div>
-          <p>Les heures d’acceptation et de récupération sont affichées dans le fuseau du navigateur. Elles ne prouvent pas une publication instantanée. La première fenêtre peut évoluer entre deux lectures ; aucun snapshot historique n’est garanti.</p>
+          <p>${t('secDiag.note')}</p>
+          <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('secDiag.tableAria')}"><table class="c-table">
+            <caption>${t('secDiag.caption')}</caption>
+            <thead><tr><th scope="col">${t('secDiag.colFiling')}</th><th scope="col">${t('secDiag.colState')}</th><th scope="col">${t('secDiag.colFilingDate')}</th><th scope="col">${t('secDiag.colAccepted')}</th><th scope="col">${t('secDiag.colObserved')}</th><th scope="col">${t('secDiag.colRetrieved')}</th><th scope="col">${t('secDiag.colRows')}</th></tr></thead>
+            <tbody>${report.data.map((row)=>`<tr><td>${esc(row.accession_number)}<br>${esc(row.ticker)} · ${esc(row.form_type)}<br>CIK ${esc(row.cik)}</td><td>${esc(labels[row.status]||row.status)}<br>${esc(row.error_code||'')}</td><td>${dateFr(row.filing_date)||t('common.missing')}</td><td>${dateTimeFr(row.accepted_at)||t('common.missing')}</td><td>${esc(row.observed_at)}</td><td>${dateTimeFr(row.retrieved_at)||t('common.missing')}</td><td>${row.row_count===null?t('common.missing'):esc(row.row_count)}</td></tr>`).join('')||`<tr><td colspan="7">${t('secDiag.empty')}</td></tr>`}</tbody></table></div>
+          <p>${t('secDiag.timeNote')}</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="c-btn" data-sec-nav="previous" ${offset===0?'disabled':''}>Page précédente SEC</button>
-            <button type="button" class="c-btn" data-sec-nav="next" ${pg.has_more_in_window?'':'disabled'}>Page suivante SEC</button>
-            <button type="button" class="c-btn" data-sec-nav="newer" ${windows.length>1?'':'disabled'}>Fenêtre plus récente SEC</button>
-            <button type="button" class="c-btn" data-sec-nav="older" ${cv.history_truncated?'':'disabled'}>Fenêtre plus ancienne SEC</button>
+            <button type="button" class="c-btn" data-sec-nav="previous" ${offset===0?'disabled':''}>${t('secDiag.prev')}</button>
+            <button type="button" class="c-btn" data-sec-nav="next" ${pg.has_more_in_window?'':'disabled'}>${t('secDiag.next')}</button>
+            <button type="button" class="c-btn" data-sec-nav="newer" ${windows.length>1?'':'disabled'}>${t('secDiag.newer')}</button>
+            <button type="button" class="c-btn" data-sec-nav="older" ${cv.history_truncated?'':'disabled'}>${t('secDiag.older')}</button>
           </div>`;
         results.querySelectorAll('[data-sec-nav]').forEach((button)=>button.addEventListener('click',()=>{
           if(button.dataset.secNav==='previous')offset=Math.max(0,offset-25);
@@ -1900,7 +1906,7 @@
         }));
       } catch (err) {
         if (current!==generation || !target.isConnected) return;
-        status.textContent='Diagnostic SEC indisponible ; aucune absence d’activité ne peut en être déduite.';
+        status.textContent=t('secDiag.unavailable');
         error.textContent=err.message;
       } finally {
         if (current===generation && target.isConnected) {
@@ -1916,14 +1922,14 @@
   }
 
   function mountSecQueue(target) {
-    target.innerHTML=`<h2 id="sec-queue-title">File durable SEC — revue des échecs</h2>
-      <p>Lecture locale et remise en attente après revue. Aucun téléchargement immédiat, aucune correction financière, aucune suppression.</p>
+    target.innerHTML=`<h2 id="sec-queue-title">${t('secQueue.title')}</h2>
+      <p>${t('secQueue.intro')}</p>
       <form id="sec-queue-filters" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;">
-        <label class="c-field">Symbole de la file SEC <input id="sec-queue-ticker" maxlength="24" pattern="[A-Za-z0-9.^_-]{1,24}"></label>
-        <div class="c-field"><label for="sec-queue-state">État de la file SEC</label><select id="sec-queue-state"><option value="needs_review">À revoir</option><option value="pending">En attente</option><option value="">Tous les états</option></select></div>
-        <button type="submit" class="c-btn">Actualiser la file SEC</button>
+        <label class="c-field">${t('secQueue.ticker')} <input id="sec-queue-ticker" maxlength="24" pattern="[A-Za-z0-9.^_-]{1,24}"></label>
+        <div class="c-field"><label for="sec-queue-state">${t('secQueue.state')}</label><select id="sec-queue-state"><option value="needs_review">${t('secQueue.needsReview')}</option><option value="pending">${t('secQueue.pending')}</option><option value="">${t('secQueue.allStates')}</option></select></div>
+        <button type="submit" class="c-btn">${t('secQueue.refresh')}</button>
       </form>
-      <p>Au plus 1 000 entrées par fenêtre. Un résultat vide ne prouve pas une file entière vide. Les titres hors watchlist ne peuvent pas être remis en attente ici.</p>
+      <p>${t('secQueue.windowNote')}</p>
       <p id="sec-queue-status" role="status" tabindex="-1"></p><p id="sec-queue-message" role="status"></p><p id="sec-queue-error" role="alert"></p>
       <div id="sec-queue-results" style="min-width:0;"></div><div id="sec-queue-confirm"></div>`;
     const form=target.querySelector('#sec-queue-filters'),status=target.querySelector('#sec-queue-status');
@@ -1937,16 +1943,16 @@
       if(ticker)params.set('ticker',ticker);if(state)params.set('state',state);
       if(windows.at(-1)!==null)params.set('before_id',String(windows.at(-1)));
       target.setAttribute('aria-busy','true');form.querySelectorAll('input,select,button').forEach((el)=>{el.disabled=true;});
-      results.innerHTML='';confirmation.innerHTML='';error.textContent='';status.textContent='Chargement de la file SEC…';
+      results.innerHTML='';confirmation.innerHTML='';error.textContent='';status.textContent=t('secQueue.loading');
       try {
         const report=await api(`/api/v1/admin/insider/queue?${params}`);
         if(current!==generation||!target.isConnected)return;
-        status.textContent=`Fenêtre ${windows.length} : ${report.coverage.scanned} entrées examinées, ${report.pagination.total_in_window} correspondant aux filtres. Page ${Math.floor(offset/25)+1}.`;
-        results.innerHTML=`<p>${report.coverage.history_truncated?'File tronquée : poursuivre vers une fenêtre ancienne même si aucun résultat ne correspond.':'Fin de la fenêtre parcourue, sans garantie de couverture SEC.'}</p>
-          <div class="c-table-wrap" tabindex="0" role="region" aria-label="File durable SEC, tableau défilant horizontalement"><table class="c-table"><caption>Travail SEC conservé localement — ordre de stockage décroissant</caption>
-          <thead><tr><th scope="col">Dépôt / titre</th><th scope="col">État / watchlist</th><th scope="col">Tentatives cumulées / échecs du cycle</th><th scope="col">Dernière intention / erreur</th><th scope="col">Action après revue</th></tr></thead>
-          <tbody>${report.data.map((row,index)=>`<tr><td>${esc(row.accession_number)}<br>${esc(row.ticker)} · CIK ${esc(row.cik)}</td><td>${row.state==='needs_review'?'À revoir':'En attente'}<br>${row.in_watchlist?'Dans la watchlist':'Hors watchlist'}</td><td>${esc(row.attempt_count)} / ${esc(row.failure_count)}</td><td>${dateTimeFr(row.last_attempt_at)||t('common.missing')}<br>${esc(row.last_error_code||'')}</td><td>${row.state==='needs_review'&&row.in_watchlist?`<button type="button" class="c-btn" data-sec-review="${index}">Revoir ${esc(row.accession_number)}</button>`:'Aucune action de reprise disponible'}</td></tr>`).join('')||'<tr><td colspan="5">Aucune entrée correspondant aux filtres dans cette fenêtre.</td></tr>'}</tbody></table></div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">${[['previous','Page précédente de la file',offset>0],['next','Page suivante de la file',report.pagination.has_more_in_window],['newer','Fenêtre plus récente de la file',windows.length>1],['older','Fenêtre plus ancienne de la file',report.coverage.history_truncated]].map(([key,label,enabled])=>`<button type="button" class="c-btn" data-sec-queue-nav="${key}" ${enabled?'':'disabled'}>${label}</button>`).join('')}</div>`;
+        status.textContent=t('secQueue.windowStatus', { window: windows.length, scanned: report.coverage.scanned, matched: report.pagination.total_in_window, page: Math.floor(offset/25)+1 });
+        results.innerHTML=`<p>${report.coverage.history_truncated?t('secQueue.truncated'):t('secQueue.end')}</p>
+          <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('secQueue.tableAria')}"><table class="c-table"><caption>${t('secQueue.caption')}</caption>
+          <thead><tr><th scope="col">${t('secQueue.colFiling')}</th><th scope="col">${t('secQueue.colState')}</th><th scope="col">${t('secQueue.colAttempts')}</th><th scope="col">${t('secQueue.colLastAttempt')}</th><th scope="col">${t('secQueue.colAction')}</th></tr></thead>
+          <tbody>${report.data.map((row,index)=>`<tr><td>${esc(row.accession_number)}<br>${esc(row.ticker)} · CIK ${esc(row.cik)}</td><td>${row.state==='needs_review'?t('secQueue.needsReview'):t('secQueue.pending')}<br>${row.in_watchlist?t('secQueue.inWatchlist'):t('secQueue.outWatchlist')}</td><td>${esc(row.attempt_count)} / ${esc(row.failure_count)}</td><td>${dateTimeFr(row.last_attempt_at)||t('common.missing')}<br>${esc(row.last_error_code||'')}</td><td>${row.state==='needs_review'&&row.in_watchlist?`<button type="button" class="c-btn" data-sec-review="${index}">${t('secQueue.review', { accession: esc(row.accession_number) })}</button>`:t('secQueue.noAction')}</td></tr>`).join('')||`<tr><td colspan="5">${t('secQueue.empty')}</td></tr>`}</tbody></table></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">${[['previous',t('secQueue.navPrev'),offset>0],['next',t('secQueue.navNext'),report.pagination.has_more_in_window],['newer',t('secQueue.navNewer'),windows.length>1],['older',t('secQueue.navOlder'),report.coverage.history_truncated]].map(([key,label,enabled])=>`<button type="button" class="c-btn" data-sec-queue-nav="${key}" ${enabled?'':'disabled'}>${label}</button>`).join('')}</div>`;
         results.querySelectorAll('[data-sec-queue-nav]').forEach((button)=>button.addEventListener('click',()=>{
           if(button.dataset.secQueueNav==='previous')offset=Math.max(0,offset-25);
           if(button.dataset.secQueueNav==='next')offset+=25;
@@ -1956,11 +1962,11 @@
         }));
         results.querySelectorAll('[data-sec-review]').forEach((button)=>button.addEventListener('click',()=>{
           const row=report.data[Number(button.dataset.secReview)];
-          confirmation.innerHTML=`<form id="sec-queue-review-form" class="c-card"><h3>Revue du dépôt ${esc(row.accession_number)}</h3>
-            <p>Cette action autorise un futur essai du collecteur. Elle ne valide pas le contenu du dépôt et ne déclenche pas le job.</p>
-            <div class="c-field"><label for="sec-queue-reason">Motif de reprise SEC</label><select id="sec-queue-reason" required><option value="">Choisir un motif</option><option value="source_recovered">Source rétablie après contrôle</option><option value="parser_updated">Parseur corrigé et vérifié</option><option value="manual_review_completed">Document et erreur revus manuellement</option></select></div>
-            <label style="display:flex;gap:8px;align-items:center;"><input id="sec-queue-consent" type="checkbox" required> J’ai contrôlé le motif d’échec et je demande un nouvel essai.</label>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="submit" class="c-btn">Confirmer la remise en attente SEC</button><button type="button" id="sec-queue-cancel" class="c-btn c-btn--ghost">Annuler la revue SEC</button></div></form>`;
+          confirmation.innerHTML=`<form id="sec-queue-review-form" class="c-card"><h3>${t('secQueue.reviewTitle', { accession: esc(row.accession_number) })}</h3>
+            <p>${t('secQueue.reviewIntro')}</p>
+            <div class="c-field"><label for="sec-queue-reason">${t('secQueue.reason')}</label><select id="sec-queue-reason" required><option value="">${t('secQueue.chooseReason')}</option><option value="source_recovered">${t('secQueue.reasonSource')}</option><option value="parser_updated">${t('secQueue.reasonParser')}</option><option value="manual_review_completed">${t('secQueue.reasonManual')}</option></select></div>
+            <label style="display:flex;gap:8px;align-items:center;"><input id="sec-queue-consent" type="checkbox" required> ${t('secQueue.consent')}</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="submit" class="c-btn">${t('secQueue.confirm')}</button><button type="button" id="sec-queue-cancel" class="c-btn c-btn--ghost">${t('secQueue.cancel')}</button></div></form>`;
           const reviewForm=confirmation.querySelector('form');
           confirmation.querySelector('#sec-queue-reason').focus();
           confirmation.querySelector('#sec-queue-cancel').addEventListener('click',()=>{confirmation.innerHTML='';button.focus();});
@@ -1973,14 +1979,14 @@
             try {
               await api('/api/v1/admin/insider/queue/retry',{method:'POST',body:JSON.stringify({cik:row.cik,accession_number:row.accession_number,expected_last_attempt_id:row.last_attempt_id,expected_failure_count:row.failure_count,reason,confirm:true})});
               if(!target.isConnected)return;
-              await load(true);message.textContent='Dépôt remis en attente et revue auditée. Aucun téléchargement n’a été lancé.';
+              await load(true);message.textContent=t('secQueue.requeued');
             } catch(err) {
               if(!target.isConnected)return;
-              await load(true);error.textContent=`Remise en attente non effectuée : ${err.message}`;
+              await load(true);error.textContent=t('secQueue.requeueFailed', { message: err.message });
             }
           });
         }));
-      } catch(err) {if(current===generation&&target.isConnected){status.textContent='File SEC indisponible, état inconnu.';error.textContent=err.message;}}
+      } catch(err) {if(current===generation&&target.isConnected){status.textContent=t('secQueue.unavailable');error.textContent=err.message;}}
       finally {if(current===generation&&target.isConnected){target.removeAttribute('aria-busy');form.querySelectorAll('input,select,button').forEach((el)=>{el.disabled=false;});if(focus)status.focus({preventScroll:true});}}
     };
     form.addEventListener('submit',(event)=>{event.preventDefault();windows=[null];offset=0;message.textContent='';load(true);});
