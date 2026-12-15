@@ -164,13 +164,13 @@ Avec accès externe : validation réelle des fournisseurs (clés), SEC avec cont
 
 ## Reprise — fin de session 2026-12-15 (branche `claude/busy-feynman-s2s2c5`)
 
-État : arbre propre hors fichiers de mesure en cours ; `npm run verify:all` 484 tests / 0 échec au dernier commit
+État : arbre propre hors fichiers de mesure en cours ; `npm run verify:all` 485 tests / 0 échec au dernier commit
 de code ; OpenAPI 75 chemins ; migrations jusqu'à 021. Rapport de session : `docs/op/REPORT-2026-12-15.md`.
 
 Faisable sans accès externe, par ordre de valeur :
-1. P4-9 : mesurer le gain de vitesse réel (`node scripts/benchmark-parallel-search.js --out docs/experiments/P4-9-parallel-search.json`)
-   sur une machine sans autre charge ; documenter le gain ou son absence.
-2. Watchlist dédiée aux dividendes ; permissions par ressource (stratégie, portefeuille).
+1. P4-9 : gain mesuré (×1,20 / ×1,30) ; suite : paralléliser la validation indépendante, criblage par lots,
+   mesure au-delà de 3 workers sur une machine plus large (`--out=…`, forme avec « = »).
+2. Permissions par ressource (stratégie, portefeuille).
 3. P4-12 restant : fusion du walk-forward seulement si une mesure la justifie.
 
 Exige une décision ou un accès :

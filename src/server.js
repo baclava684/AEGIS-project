@@ -846,8 +846,8 @@ export function createHttpServer(ctx) {
         if (method === 'GET' && (pathname === '/api/v1/dividends' || pathname === '/api/v1/dividends/yields')) {
           const isYields = pathname.endsWith('/yields');
           const allowed = isYields
-            ? ['as_of', 'country', 'currency', 'ticker', 'limit', 'offset']
-            : ['as_of', 'from', 'to', 'ticker', 'country', 'currency', 'timing', 'limit', 'offset'];
+            ? ['as_of', 'country', 'currency', 'ticker', 'watchlist', 'limit', 'offset']
+            : ['as_of', 'from', 'to', 'ticker', 'country', 'currency', 'timing', 'watchlist', 'limit', 'offset'];
           const keys = [...urlObj.searchParams.keys()];
           if (new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Paramètres répétés interdits.' });
           const unknown = keys.filter((k) => !allowed.includes(k));
@@ -858,7 +858,8 @@ export function createHttpServer(ctx) {
           const { limit, offset } = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
           const opt = (name) => urlObj.searchParams.get(name);
           const ticker = opt('ticker') === null ? null : opt('ticker').toUpperCase();
-          const common = { asOf, ticker, country: opt('country'), currency: opt('currency'), limit, offset };
+          if (opt('watchlist') !== null && !['0', '1'].includes(opt('watchlist'))) return sendJson(res, 400, { error: 'watchlist : 0 ou 1.' });
+          const common = { asOf, ticker, country: opt('country'), currency: opt('currency'), watchlistOnly: opt('watchlist') === '1', limit, offset };
           return sendJson(res, 200, isYields
             ? computeDividendYields(db, common)
             : listDividendEvents(db, { ...common, from: opt('from'), to: opt('to'), timing: opt('timing') }));

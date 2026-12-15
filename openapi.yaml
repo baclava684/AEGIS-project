@@ -520,6 +520,7 @@ paths:
         - { name: ticker, in: query, schema: { type: string, pattern: '^[A-Za-z0-9.^_-]{1,24}$' } }
         - { name: country, in: query, schema: { type: string, pattern: '^[A-Z]{2}$' } }
         - { name: currency, in: query, schema: { type: string, pattern: '^[A-Z]{3}$' }, description: "Devise de cotation de la société (même sens que /yields)" }
+        - { name: watchlist, in: query, schema: { type: string, enum: ['0', '1'] }, description: "1 : sociétés de la watchlist seulement" }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
       responses:
@@ -540,6 +541,7 @@ paths:
         - { name: ticker, in: query, schema: { type: string, pattern: '^[A-Za-z0-9.^_-]{1,24}$' } }
         - { name: country, in: query, schema: { type: string, pattern: '^[A-Z]{2}$' } }
         - { name: currency, in: query, schema: { type: string, pattern: '^[A-Z]{3}$' } }
+        - { name: watchlist, in: query, schema: { type: string, enum: ['0', '1'] }, description: "1 : sociétés de la watchlist seulement" }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
       responses:

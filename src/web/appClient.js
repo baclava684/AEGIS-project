@@ -1159,9 +1159,10 @@
     const shiftMonth = (delta) => { const d = new Date(Date.UTC(monthYear, monthIndex - 1 + delta, 1)); return d.toISOString().slice(0, 7); };
     const filters = { timing: 'upcoming', ...(state.filters || {}) };
     const clean = (obj) => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== ''));
-    const calendarQuery = clean({ timing: filters.timing === 'all' ? '' : filters.timing, country: filters.country, currency: filters.currency, ticker: filters.ticker, limit: '200' });
-    const yieldsQuery = clean({ country: filters.country, currency: filters.currency, ticker: filters.ticker, limit: '200' });
-    const monthQuery = clean({ from: `${month}-01`, to: `${month}-${String(monthDays).padStart(2, '0')}`, country: filters.country, currency: filters.currency, ticker: filters.ticker, limit: '500' });
+    const wl = filters.watchlist ? '1' : '';
+    const calendarQuery = clean({ timing: filters.timing === 'all' ? '' : filters.timing, country: filters.country, currency: filters.currency, ticker: filters.ticker, watchlist: wl, limit: '200' });
+    const yieldsQuery = clean({ country: filters.country, currency: filters.currency, ticker: filters.ticker, watchlist: wl, limit: '200' });
+    const monthQuery = clean({ from: `${month}-01`, to: `${month}-${String(monthDays).padStart(2, '0')}`, country: filters.country, currency: filters.currency, ticker: filters.ticker, watchlist: wl, limit: '500' });
     const [events, yields, monthEvents] = await Promise.all([
       api(`/api/v1/dividends?${new URLSearchParams(calendarQuery)}`),
       api(`/api/v1/dividends/yields?${new URLSearchParams(yieldsQuery)}`),
@@ -1233,6 +1234,7 @@
         <div class="c-field"><label for="div-ticker">${t('dividends.filterTicker')}</label><input id="div-ticker" name="ticker" maxlength="24" value="${esc(filters.ticker || '')}" placeholder="TTE.PA"></div>
         <div class="c-field"><label for="div-country">${t('dividends.filterCountry')}</label><input id="div-country" name="country" maxlength="2" value="${esc(filters.country || '')}" placeholder="FR"></div>
         <div class="c-field"><label for="div-currency">${t('dividends.filterCurrency')}</label><input id="div-currency" name="currency" maxlength="3" value="${esc(filters.currency || '')}" placeholder="EUR"></div>
+        <label style="display:flex;gap:6px;align-items:center;min-height:44px;"><input type="checkbox" name="watchlist" value="1" ${filters.watchlist ? 'checked' : ''}> ${t('dividends.filterWatchlist')}</label>
         <button class="c-btn" type="submit">${t('dividends.apply')}</button>
       </form>
       <div role="tablist" aria-label="${t('dividends.title')}" style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -1301,6 +1303,7 @@
         ticker: String(form.get('ticker') || '').trim().toUpperCase(),
         country: String(form.get('country') || '').trim().toUpperCase(),
         currency: String(form.get('currency') || '').trim().toUpperCase(),
+        watchlist: form.get('watchlist') === '1',
       } }).catch((err) => notify(err.message, 'error'));
     });
   }

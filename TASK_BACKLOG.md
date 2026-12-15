@@ -239,7 +239,7 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 - [x] Rendement prévisionnel/indiqué : REJETÉ en l'état (aucune annonce future ni type ordinaire/exceptionnel structuré ; voir docs/DIVIDENDS.md)
 - [x] Alertes dividendes (consolidées par ex-date, concordance des sources) ; outils MCP `list_dividend_events`, `get_dividend_yields`
 - [x] Vue calendrier mensuelle (grille/agenda, sources concordantes ou divergentes)
-- [ ] Watchlist dédiée aux dividendes
+- [x] Filtre watchlist sur les dividendes (calendrier, mois, rendements)
 - [ ] Conversion des sous-unités (pence) et ex-dates Yahoo en fuseau de la place
 
 
