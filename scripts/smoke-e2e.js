@@ -102,7 +102,7 @@ try {
   assert.equal(health.vault.integrity, 'ok');
 
   // 8. Pages SPA (shell + code client) et 404 réel
-  for (const route of ['/analyses', '/insider', '/politique', '/movers', '/cross-ref', '/cross-ref/AIR.PA', '/recherche', '/journal', '/methode', '/acces', '/styleguide', '/admin', '/status']) {
+  for (const route of ['/analyses', '/insider', '/politique', '/movers', '/cross-ref', '/cross-ref/AIR.PA', '/recherche', '/journal', '/methode', '/acces', '/styleguide', '/admin', '/settings', '/parametres', '/status']) {
     assert.equal((await fetch(`${base}${route}`)).status, 200, `route ${route}`);
   }
   assert.equal((await fetch(`${base}/inconnu`)).status, 404);
@@ -148,7 +148,7 @@ try {
   assert.ok(sitemap.includes('/analyses/AIR.PA'));
 
   console.log('Smoke E2E OK :', JSON.stringify({
-    routes_checked: ['/insider', '/politique', '/movers', '/cross-ref', '/cross-ref/AIR.PA', '/recherche', '/', '/meridien.html', '/analyses/AIR.PA', '/journal', '/methode', '/acces', '/styleguide', '/admin', '/app.js', '/inconnu (404)',
+    routes_checked: ['/insider', '/politique', '/movers', '/cross-ref', '/cross-ref/AIR.PA', '/recherche', '/', '/meridien.html', '/analyses/AIR.PA', '/journal', '/methode', '/acces', '/styleguide', '/admin', '/settings', '/parametres', '/app.js', '/inconnu (404)',
       '/api/v1/companies/AIR.PA/analyze (401 puis 201)', '/api/v1/forecasts', '/api/v1/reports', '/api/v1/journal', '/api/v1/admin/access-requests', '/api/v1/admin/insider/observations (401 puis 200)', '/health', '/robots.txt', '/sitemap.xml'],
     vault_read_before_forecast: analyzed.artifacts.stages.context.vault_read,
     forecast_p50: analyzed.forecast.p50,
