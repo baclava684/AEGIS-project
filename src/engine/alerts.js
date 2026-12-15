@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { isEligibleIntelligenceSource, registerSourcePolicy } from './sourcePolicy.js';
 import { isValidCivilDate, hasVerifiedClose } from './marketQuotes.js';
+import { consolidatePayments } from './dividends.js';
 
 /**
  * Alertes de marché (cahier des charges §5.5).
@@ -19,6 +20,12 @@ export const ALERT_KINDS = Object.freeze(['price_change_pct', 'volume_ratio', 'p
 /** Types évalués sur des documents (dépôts, déclarations, dividendes) plutôt que sur des cours. */
 export const DOCUMENT_KINDS = Object.freeze(['political_transaction', 'disclosure_delay', 'dividend_event']);
 export const INSIDER_KINDS = Object.freeze(['insider_filing', 'insider_cluster']);
+/**
+ * Filtre de sources des alertes dividendes : `any` (tout événement), `concordant` (≥ 2 sources distinctes,
+ * même montant et même devise), `divergent` (sources en désaccord). « Distinctes » ≠ « indépendantes » :
+ * deux fournisseurs peuvent reprendre la même origine.
+ */
+export const DIVIDEND_SOURCE_FILTERS = Object.freeze(['any', 'concordant', 'divergent']);
 /** Codes SEC Form 4 courants : achat, vente, attribution, exercice, retenue fiscale, don. */
 export const INSIDER_CODES = Object.freeze(['P', 'S', 'A', 'M', 'F', 'G']);
 export const MAX_RULES_PER_OWNER = 50;
@@ -85,7 +92,9 @@ export function validateRuleInput(input) {
   } else if (input.kind === 'dividend_event') {
     const horizonDays = p.horizon_days === undefined ? 14 : p.horizon_days;
     if (!Number.isInteger(horizonDays) || horizonDays < 1 || horizonDays > 90) throw httpError(400, 'horizon_days entier entre 1 et 90.');
-    params = { horizon_days: horizonDays };
+    const sources = p.sources === undefined ? 'any' : p.sources;
+    if (!DIVIDEND_SOURCE_FILTERS.includes(sources)) throw httpError(400, `sources : ${DIVIDEND_SOURCE_FILTERS.join(', ')}.`);
+    params = { horizon_days: horizonDays, sources };
   } else if (input.kind === 'insider_cluster') {
     if (!Number.isInteger(p.min_owners) || p.min_owners < 2 || p.min_owners > 20) throw httpError(400, 'min_owners entier entre 2 et 20.');
     const windowDays = p.window_days === undefined ? 30 : p.window_days;
@@ -209,7 +218,7 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
   const insiderDelayStmt = db.prepare(`SELECT accession_number, reporting_owner_name, transaction_date, filing_date, transaction_code, filing_url, source
     FROM insider_transactions WHERE ticker = ? AND filing_date > ? AND filing_date <= ? AND meridien_source_eligible(source) = 1
     ORDER BY filing_date, accession_number`);
-  const dividendStmt = db.prepare(`SELECT id, amount, currency, ex_date, pay_date, announce_date, status, source, created FROM dividends
+  const dividendStmt = db.prepare(`SELECT id, label, amount, currency, ex_date, pay_date, announce_date, status, source, created FROM dividends
     WHERE ticker = ? AND ex_date > ? AND ex_date <= ? AND meridien_source_eligible(source) = 1 AND status NOT IN ('cancelled')
       AND COALESCE(announce_date, substr(created, 1, 10)) <= ?
     ORDER BY ex_date, id`);
@@ -244,12 +253,33 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
       return;
     }
     if (rule.kind === 'dividend_event') {
-      const rows = dividendStmt.all(ticker, asOf, shift(asOf, params.horizon_days), asOf);
-      for (const r of rows) {
-        record(rule, ticker, r.ex_date, r.amount, params.horizon_days, {
-          amount: r.amount, currency: r.currency, ex_date: r.ex_date, pay_date: r.pay_date ?? null, announce_date: r.announce_date ?? null,
-          status: r.status, source: r.source, days_until_ex: daysBetween(asOf, r.ex_date), params,
-          note: 'Événement annoncé ou stocké : un dividende peut être modifié ou annulé avant son détachement.',
+      // Un déclenchement par ex-date (clé unique règle/ticker/date) : toutes les lignes de cette date sont
+      // consolidées — plusieurs versements d'une source s'additionnent, deux sources sont comparées.
+      // Avant : seule la première ligne déclenchait, les autres étaient comptées comme doublons.
+      const rows = dividendStmt.all(ticker, asOf, shift(asOf, params.horizon_days), asOf).filter((r) => isEligibleIntelligenceSource(r.source));
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      const filter = params.sources || 'any';
+      for (const payment of consolidatePayments(rows)) {
+        const concordance = payment.divergent ? 'divergent' : payment.source_count > 1 ? 'concordant' : 'single_source';
+        if (filter !== 'any' && filter !== concordance) continue;
+        const daysUntilEx = daysBetween(asOf, payment.ex_date);
+        const first = byId.get(payment.sources[0].rows[0].id);
+        record(rule, ticker, payment.ex_date, daysUntilEx, params.horizon_days, {
+          // Montant consolidé seulement si les sources concordent ; sinon null et montants par source.
+          amount: payment.amount, currency: payment.currency, ex_date: payment.ex_date,
+          pay_date: first.pay_date ?? null, announce_date: first.announce_date ?? null, status: first.status, source: first.source,
+          concordance, source_count: payment.source_count,
+          sources: payment.sources.map((src) => ({
+            source: src.source, amount: src.amount, currency: src.currency,
+            rows: src.rows.map((row) => {
+              const raw = byId.get(row.id);
+              return { id: row.id, label: row.label, amount: row.amount, currency: row.currency, status: raw.status, announce_date: raw.announce_date ?? null, pay_date: raw.pay_date ?? null };
+            }),
+          })),
+          days_until_ex: daysUntilEx, params: { ...params, sources: filter },
+          note: concordance === 'divergent'
+            ? 'Sources en désaccord sur le montant ou la devise : aucun montant n’est retenu. Consulter les documents d’origine.'
+            : 'Événement annoncé ou stocké : un dividende peut être modifié ou annulé avant son détachement. Sources distinctes ne veut pas dire indépendantes.',
         });
       }
       return;

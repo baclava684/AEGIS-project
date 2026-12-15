@@ -51,6 +51,26 @@ historique d'alertes.
 - Badge de navigation : « Alertes (N) » avec libellé accessible, rafraîchi à chaque rendu de la page.
 - Migration 019 : même reconstruction ordonnée que 018 ; le test 018 ne dépend plus des migrations suivantes.
 
+## Dividendes : consolidation par ex-date et concordance des sources (15/12/2026)
+
+**Défaut corrigé.** La clé d'unicité des événements est (règle, ticker, date). Quand deux lignes partageaient
+une ex-date — deux sources, ou un versement ordinaire et un exceptionnel d'une même source — seule la première
+déclenchait ; les suivantes étaient comptées comme doublons et disparaissaient. Désormais, les lignes d'une
+ex-date sont consolidées avec la règle de l'onglet Dividendes (`consolidatePayments`) : versements d'une même
+source additionnés, sources comparées entre elles.
+
+- `details.concordance` : `single_source`, `concordant` (≥ 2 sources distinctes, même montant au millionième et
+  même devise) ou `divergent`. En cas de divergence, `details.amount` est `null` et `details.sources` liste le
+  montant de chaque source : aucun montant n'est choisi à la place de l'utilisateur.
+- Paramètre `sources` : `any` (défaut, comportement des règles existantes), `concordant`, `divergent`.
+- `measured_value` vaut désormais le nombre de jours avant l'ex-date (comparé à `threshold` = horizon). Le
+  montant est dans `details.amount`. Les événements enregistrés avant ce changement gardent leur ancienne
+  valeur (le montant) ; l'interface lit le montant dans les détails pour les deux.
+- « Distinctes » ne veut pas dire « indépendantes » : deux fournisseurs peuvent reprendre la même origine.
+  L'interface le précise.
+- Test : `tests/61-alerts.test.js` (« une ex-date à plusieurs lignes ») — trois ex-dates (concordante,
+  divergente, deux versements d'une source), zéro faux doublon, filtres `concordant`/`divergent`.
+
 ## Revue indépendante
 
 Aucune fuite entre propriétaires ni injection. Défauts vérifiés, corrigés et testés (suite 61, test 5) :
@@ -86,6 +106,7 @@ ultérieure d'un cours antérieur ne réécrit pas un déclenchement déjà enre
 ## Limites
 
 - Univers local seulement : aucune alerte sur des titres non suivis ou sans cours éligibles.
-- Pas de notification hors application (courriel, push) ; badge de navigation non livré.
-- Pas d'alertes sur dépôts d'initiés, politiques ou dividendes : extension prévue sur le même modèle.
+- Pas de notification hors application (courriel, push). Le badge de navigation est livré (migration 019).
+- Concordance limitée aux dividendes : les dépôts d'initiés et d'élus n'ont qu'une source officielle chacun
+  dans le dépôt (SEC, House Clerk/Sénat), il n'y a donc rien à rapprocher automatiquement.
 - Pas de rapprochement automatique avec des actualités (corrélation ≠ causalité).
