@@ -6,6 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createAppContext } from '../src/app.js';
 import { createHttpServer } from '../src/server.js';
+import { I18N_CATALOG } from '../src/web/i18n.js';
 
 // ---------------------------------------------------------------------------
 // Harnais DOM minimal : suffisant pour exécuter `src/web/appClient.js` hors navigateur
@@ -82,13 +83,14 @@ class El {
 }
 
 const harness = { elements: new Map(), dataEls: [] };
+let savedLocale = null;
 
-async function bootClient(base, initialRoute) {
+async function bootClient(base, initialRoute, locale = 'fr-FR') {
   harness.elements = new Map();
   harness.dataEls = [];
   const root = new El('app-main');
   const configEl = new El('app-config');
-  configEl.textContent = JSON.stringify({ initialRoute, themeDefault: 'dark', locale: 'fr-FR', brandName: 'Méridien' });
+  configEl.textContent = JSON.stringify({ initialRoute, themeDefault: 'dark', locale, brandName: 'Méridien', translations: I18N_CATALOG });
   harness.elements.set('app-main', root);
   harness.elements.set('app-config', configEl);
   const navLinks = ['/', '/analyses', '/previsions', '/recommandations', '/strategies', '/calendrier', '/discord', '/rapports', '/journal', '/methode', '/acces', '/status', '/admin']
@@ -118,7 +120,7 @@ async function bootClient(base, initialRoute) {
   const context = vm.createContext({
     document,
     window: { location: { pathname: initialRoute, protocol: 'http:' }, addEventListener() {}, history: { pushState() {} } },
-    localStorage: { getItem: () => null, setItem() {} },
+    localStorage: { getItem: (key) => (key === 'meridien_locale' ? savedLocale : null), setItem() {} },
     fetch: fetchImpl,
     Intl,
     URL,
@@ -157,17 +159,17 @@ async function bootClient(base, initialRoute) {
     }
     // Le contenu doit avoir changé : le marqueur peut déjà exister sur la page précédente
     await waitFor(() => root.innerHTML !== before && root.innerHTML.includes(marker), `${route} → ${marker}`);
-    assert.ok(!root.innerHTML.includes('<h2>Erreur</h2>'), `la page ${route} ne doit pas afficher d’erreur : ${root.innerHTML.slice(0, 300)}`);
+    assert.ok(!root.innerHTML.includes('<h2>Erreur</h2>') && !root.innerHTML.includes('<h2>Error</h2>'), `la page ${route} ne doit pas afficher d’erreur : ${root.innerHTML.slice(0, 300)}`);
   };
-  return { root, waitFor, navigate, elements: harness.elements, dataEls: () => harness.dataEls };
+  return { root, waitFor, navigate, elements: harness.elements, dataEls: () => harness.dataEls, documentElement: document.documentElement };
 }
 
-async function makeServer() {
+async function makeServer(overrides = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-spa-'));
   const ctx = await createAppContext({
     startScheduler: false,
     silentLogs: true,
-    configOverrides: { dbPath: path.join(tmp, 'spa.db'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backups'), sessionSecret: 'spa-secret' },
+    configOverrides: { dbPath: path.join(tmp, 'spa.db'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backups'), sessionSecret: 'spa-secret', ...overrides },
   });
   const server = createHttpServer(ctx);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -271,6 +273,93 @@ test('SPA : console d’administration — connexion par clé, approbation d’u
     await ui.elements.get('adm-logout').trigger('click');
     await ui.waitFor(() => ui.root.innerHTML.includes('Se connecter'), 'retour au formulaire de connexion');
   } finally {
+    await new Promise((resolve) => s.server.close(resolve));
+    s.ctx.close();
+    fs.rmSync(s.tmp, { recursive: true, force: true });
+  }
+});
+
+test('SPA : les paramètres permettent de basculer l’interface en anglais', async () => {
+  const s = await makeServer();
+  try {
+    const ui = await bootClient(s.base, '/settings');
+    await ui.waitFor(() => ui.root.innerHTML.includes('Paramètres'), 'page paramètres');
+    assert.ok(ui.root.innerHTML.includes('Langue de l’interface'), 'sélecteur de langue présent');
+    const en = ui.dataEls().find((el) => el.dataset.locale === 'en');
+    assert.ok(en, 'bouton English présent');
+    await en.trigger('click');
+    await ui.waitFor(() => ui.root.innerHTML.includes('Interface language'), 'rendu anglais');
+    assert.ok(ui.root.innerHTML.includes('Settings'), 'titre localisé');
+    assert.equal(ui.documentElement.getAttribute('lang'), 'en');
+    assert.ok(ui.root.innerHTML.includes('Theme'), 'page paramètres localisée');
+  } finally {
+    await new Promise((resolve) => s.server.close(resolve));
+    s.ctx.close();
+    fs.rmSync(s.tmp, { recursive: true, force: true });
+  }
+});
+
+test('SPA : toutes les pages se rendent en anglais sans erreur', async () => {
+  const s = await makeServer();
+  try {
+    const ui = await bootClient(s.base, '/', 'en');
+    await ui.waitFor(() => ui.root.innerHTML.includes('Méridien overview'), 'tableau de bord anglais');
+    assert.ok(ui.root.innerHTML.includes('Mean Brier score'));
+    await ui.navigate('/analyses', 'Company analyses');
+    await ui.navigate('/analyses/AIR.PA', 'Airbus SE');
+    await ui.navigate('/previsions', 'Forecasts &amp; Calibration');
+    await ui.navigate('/recommandations', 'Dated recommendations');
+    await ui.navigate('/strategies', 'Investment strategies');
+    await ui.navigate('/calendrier', 'Enriched market calendar');
+    await ui.navigate('/discord', 'Discord observatory');
+    await ui.navigate('/rapports', 'Weekly reports');
+    await ui.navigate('/journal', 'Journal');
+    await ui.navigate('/methode', 'Méridien Method');
+    await ui.navigate('/acces', 'Request access');
+    await ui.navigate('/styleguide', 'Style guide');
+    await ui.navigate('/status', 'Health');
+    await ui.navigate('/admin', 'Sign in');
+    await ui.navigate('/inconnu', 'Page not found');
+  } finally {
+    await new Promise((resolve) => s.server.close(resolve));
+    s.ctx.close();
+    fs.rmSync(s.tmp, { recursive: true, force: true });
+  }
+});
+
+test('SPA : le shell SSR suit la locale du serveur et embarque les deux dictionnaires', async () => {
+  const fr = await makeServer();
+  const en = await makeServer({ primaryLocale: 'en' });
+  try {
+    const frHtml = await (await fetch(`${fr.base}/`)).text();
+    assert.ok(frHtml.includes('<html lang="fr"'), 'langue fr-FR dans le shell');
+    assert.ok(frHtml.includes('Vue globale'), 'navigation française rendue côté serveur');
+    assert.ok(frHtml.includes('"translations"'), 'dictionnaires injectés dans le shell');
+    assert.ok(frHtml.includes('"en"'), 'locale anglaise disponible dans le shell');
+
+    const enHtml = await (await fetch(`${en.base}/`)).text();
+    assert.ok(enHtml.includes('<html lang="en"'), 'langue anglaise dans le shell');
+    assert.ok(enHtml.includes('Dashboard'), 'navigation anglaise rendue côté serveur');
+    assert.ok(enHtml.includes('"fr-FR"'), 'dictionnaire français toujours disponible');
+    assert.ok(enHtml.includes('Settings'), 'page paramètres annoncée');
+  } finally {
+    await Promise.all([fr, en].map(async (s) => {
+      await new Promise((resolve) => s.server.close(resolve));
+      s.ctx.close();
+      fs.rmSync(s.tmp, { recursive: true, force: true });
+    }));
+  }
+});
+
+test('SPA : le choix de langue mémorisé l’emporte sur la locale serveur', async () => {
+  const s = await makeServer();
+  try {
+    savedLocale = 'en';
+    const ui = await bootClient(s.base, '/', 'fr-FR');
+    await ui.waitFor(() => ui.root.innerHTML.includes('Méridien overview'), 'tableau de bord anglais malgré le shell FR');
+    assert.equal(ui.documentElement.getAttribute('lang'), 'en');
+  } finally {
+    savedLocale = null;
     await new Promise((resolve) => s.server.close(resolve));
     s.ctx.close();
     fs.rmSync(s.tmp, { recursive: true, force: true });
