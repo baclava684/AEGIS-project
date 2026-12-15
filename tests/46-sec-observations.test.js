@@ -8,6 +8,7 @@ import { migrateUp, migrateDown } from '../src/db/migrator.js';
 import { createInsiderAdapter } from '../src/ingestion/insider.js';
 import { IngestionService } from '../src/ingestion/connectors.js';
 import { JobScheduler } from '../src/scheduler/scheduler.js';
+import { upFrom, downFrom } from './helpers/migrations.js';
 
 const accession=(n)=>`0000000001-26-${String(n).padStart(6,'0')}`;
 const xml='<ownershipDocument><issuer><issuerCik>1</issuerCik><issuerName>Fixture</issuerName></issuer><reportingOwner><reportingOwnerId><rptOwnerCik>2</rptOwnerCik><rptOwnerName>Fixture Owner</rptOwnerName></reportingOwnerId></reportingOwner><nonDerivativeTransaction><transactionDate><value>2026-12-10</value></transactionDate><transactionCode>P</transactionCode></nonDerivativeTransaction></ownershipDocument>';
@@ -113,9 +114,9 @@ test('SEC registre : validation de provenance et rollback de migration sans alt√
       assert.equal(saved().length,0);
     }
     service.persistInsider(result.items,result);
-    assert.deepEqual(migrateDown(db,6),['017_market_alerts', '016_api_key_roles', '015_provider_registry','014_sec_shared_quota','013_sec_filing_queue','012_sec_filing_observations']);
+    assert.deepEqual(migrateDown(db, downFrom('012').length), downFrom('012'));
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM insider_transactions').get().n,1);
-    assert.deepEqual(migrateUp(db),['012_sec_filing_observations','013_sec_filing_queue', '014_sec_shared_quota','015_provider_registry', '016_api_key_roles', '017_market_alerts']);assert.equal(saved().length,0);
+    assert.deepEqual(migrateUp(db),upFrom('012'));assert.equal(saved().length,0);
   } finally {db.close();}
 });
 
