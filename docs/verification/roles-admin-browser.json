@@ -1,0 +1,32 @@
+{
+  "checked_at": "2026-12-15T14:44:21.688Z",
+  "base_url_kind": "isolated-local",
+  "scope": "/admin (page entière pour axe)",
+  "checks": [
+    {
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false,
+      "axe_violations": []
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "axe_violations": []
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "axe_violations": []
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "axe_violations": []
+    }
+  ],
+  "page_errors": []
+}

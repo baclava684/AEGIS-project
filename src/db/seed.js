@@ -316,7 +316,12 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
     );
 
     // 12. Default scoped API key for local administration & AI tools
-    const insKey = db.prepare(`
+    // Schéma antérieur à 016 (tests de rollback) : pas de colonne role ni de scopes de rôle.
+    const hasRole = db.prepare('PRAGMA table_info(api_keys)').all().some((c) => c.name === 'role');
+    const insKey = db.prepare(hasRole ? `
+      INSERT OR IGNORE INTO api_keys (id, name, key_hash, scopes_json, active, created, role)
+      VALUES (?, ?, ?, ?, 1, ?, 'owner')
+    ` : `
       INSERT OR IGNORE INTO api_keys (id, name, key_hash, scopes_json, active, created)
       VALUES (?, ?, ?, ?, 1, ?)
     `);
@@ -324,7 +329,9 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
       'key_default_admin',
       'Local Dev Admin Key',
       hashApiKey(adminApiKey),
-      JSON.stringify(['read:data', 'read:vault', 'write:vault', 'write:analyses', 'admin:jobs']),
+      JSON.stringify(hasRole
+        ? ['read:data', 'read:vault', 'write:vault', 'write:analyses', 'research:run', 'read:audit', 'admin:jobs', 'admin:owner']
+        : ['read:data', 'read:vault', 'write:vault', 'write:analyses', 'admin:jobs']),
       now
     );
 

@@ -5,10 +5,16 @@ import { execFileSync } from 'node:child_process';
 import { FsVaultStorage, RestVaultStorage, normalizeVaultRelPath } from './storage.js';
 import { escapeVaultStructuralMarkers } from './structural.js';
 import { forecastNoteName, recommendationNoteName } from './noteNames.js';
+import {
+  DASHBOARD_NOTE, HOME_NOTE, HUB_SPECS, NAV_FOLDER, NAV_SECTION, TEMPLATES_FOLDER, TEMPLATE_SPECS,
+  classifyVaultNotes, renderDashboardsBody, renderHomeBody, renderHubBody, templateDocument, wikilink,
+} from './organisation.js';
 import { getVerifiedContributorScore } from '../engine/discord.js';
 import { hasVerifiedOutcome, hasVerifiedClose, isDemoSource, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 
 export const VAULT_FOLDERS = [
+  // Ajout additif (§5.11) : accueil et cartes de contenu. Les dossiers historiques ne bougent pas.
+  '00_Home',
   '00_Inbox',
   '00_Inbox/conflicts',
   '01_Entreprises',
@@ -47,6 +53,7 @@ export const TYPE_TO_FOLDER = {
   calibration: '11_Apprentissage',
   weekly_report: '12_Rapports_Hebdo',
   journal: '15_Journal',
+  moc: '00_Home',
 };
 
 const INDEX_REL_PATH = 'vault_index.json';
@@ -429,8 +436,10 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
    * - Préservation OCTET POUR OCTET du bloc HUMAN:START..HUMAN:END
    * - Détection de conflit si le bloc AUTO a été modifié à la main
    * - Tout `filename`/`folder` sortant du vault lève VAULT_PATH_ESCAPE avant toute écriture ou mise en file
+   * - `skipUnchanged` : aucune réécriture si le bloc AUTO et les métadonnées gérées sont identiques
+   *   (le champ `updated` reste alors stable : deux exécutions produisent des fichiers identiques)
    */
-  async upsertNote(note, { skipQueueOnFail = false } = {}) {
+  async upsertNote(note, { skipQueueOnFail = false, skipUnchanged = false } = {}) {
     if (!note || typeof note !== 'object' || !note.id) {
       const err = new Error('Note invalide : `id` obligatoire.');
       err.statusCode = 400;
@@ -489,6 +498,7 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
       let conflict = false;
       let created = note.created || now;
       let existingAliases = [];
+      let previous = null;
 
       const diskText = await this.storage.read(relPath);
       if (diskText !== null) {
@@ -536,6 +546,7 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
 
         // Vérification de conflit sur bloc AUTO (si quelqu'un a modifié le bloc AUTO à la main)
         const diskAuto = extractBlock(oldBody, oldAutoStart, oldAutoEnd);
+        previous = { meta: oldMeta, autoStart: oldAutoStart, diskAuto };
         if (existingEntry && existingEntry.auto_hash && diskAuto !== null) {
           const currentDiskAutoHash = sha256(diskAuto.trim());
           if (currentDiskAutoHash !== existingEntry.auto_hash) {
@@ -548,8 +559,11 @@ type: conflict
 ticker: ${note.ticker || 'null'}
 created: ${now}
 updated: ${now}
+source: { name: "Méridien", url: null, retrieved_at: ${JSON.stringify(now)} }
 status: open
 links: [${JSON.stringify(path.posix.basename(relPath, '.md'))}]
+tags: ["conflit"]
+generated_by: ${this.engineId}
 ---
 # Conflit détecté sur ${relPath}
 
@@ -575,6 +589,42 @@ ${diskAuto.trim()}
       // les marqueurs réservés sont neutralisés avant toute écriture.
       const autoBodyTrimmed = escapeVaultStructuralMarkers(String(note.autoBody || '').trim());
       const autoHash = sha256(autoBodyTrimmed);
+      const links = Array.isArray(note.links) ? [...new Set(note.links)] : [];
+      // Frontmatter standardisé : toute note générée porte au moins une étiquette (son type).
+      const tags = Array.isArray(note.tags) && note.tags.length ? [...new Set(note.tags)] : [slugify(note.type || 'note')];
+
+      if (skipUnchanged && previous && !conflict) {
+        const old = previous.meta;
+        const sameList = (a, b) => Array.isArray(a) && JSON.stringify(a) === JSON.stringify(b);
+        const aliases = Array.isArray(old.aliases) ? old.aliases.map(String) : [];
+        const unchanged = previous.autoStart === autoStart && previous.diskAuto !== null &&
+          sha256(previous.diskAuto.trim()) === autoHash && old.auto_hash === autoHash &&
+          old.type === note.type && (old.ticker ?? null) === (note.ticker ?? null) &&
+          old.status === (note.status || 'open') && (old.confidence ?? null) === (note.confidence ?? null) &&
+          sameList(old.links, links) && sameList(old.tags, tags) && old.schema_version === 1 &&
+          old.generated_by === this.engineId &&
+          [String(note.id), ...(Array.isArray(note.aliases) ? note.aliases.map(String) : [])].every((a) => aliases.includes(a));
+        if (unchanged) {
+          // Aucune écriture de note : seul l'index est réaligné si une édition HUMAN a changé l'empreinte.
+          const diskHash = sha256(diskText);
+          const entry = idx.entries[note.id];
+          if (!entry || entry.path !== relPath || entry.hash !== diskHash || entry.auto_hash !== autoHash) {
+            idx.entries[note.id] = {
+              id: note.id,
+              path: relPath,
+              type: old.type,
+              ticker: old.ticker ?? null,
+              status: old.status ?? null,
+              updated: old.updated ?? null,
+              links: old.links,
+              hash: diskHash,
+              auto_hash: autoHash,
+            };
+            await this.#saveIndex(idx);
+          }
+          return { queued: false, id: note.id, path: relPath, conflict: false, unchanged: true, hash: diskHash };
+        }
+      }
 
       const composedBody =
         `${prefixOutsideAuto}${autoStart}\n${autoBodyTrimmed}\n${autoEnd}${middleOutsideAuto}${humanStart}${humanContent}${humanEnd}${suffixOutsideHuman}`;
@@ -588,10 +638,10 @@ ${diskAuto.trim()}
         source: note.source || { name: 'Méridien', url: null, retrieved_at: now },
         status: note.status || 'open',
         confidence: note.confidence ?? null,
-        links: Array.isArray(note.links) ? [...new Set(note.links)] : [],
+        links,
         // Obsidian résout [[id]] par l'alias, pas par le champ YAML id.
         aliases: [...new Set([...existingAliases, ...(Array.isArray(note.aliases) ? note.aliases : []), String(note.id)])],
-        tags: Array.isArray(note.tags) ? [...new Set(note.tags)] : [],
+        tags,
         schema_version: 1,
         generated_by: this.engineId,
         auto_hash: autoHash,
@@ -1059,7 +1109,93 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
       written += 1;
     }
 
-    return { written, synced_at: this.lastSyncAt, mode: this.mode };
+    // 12. Navigation (§5.11) : accueil + cartes de contenu, idempotentes et non bloquantes.
+    const navigation = await this.buildNavigation();
+
+    return { written, synced_at: this.lastSyncAt, mode: this.mode, navigation };
+  }
+
+  /**
+   * Modèles de `13_Templates/` : création si absents, JAMAIS de réécriture d'un fichier existant
+   * (une édition utilisateur, blocs HUMAN compris, reste intacte octet pour octet).
+   * Les modèles sont exclus de l'index par conception (leurs `id` sont des placeholders).
+   * À appeler sous verrou.
+   */
+  async #ensureTemplateFiles() {
+    const created = [];
+    const existing = [];
+    for (const spec of TEMPLATE_SPECS) {
+      const rel = `${TEMPLATES_FOLDER}/${spec.filename}`;
+      if (await this.storage.exists(rel)) { existing.push(rel); continue; }
+      await this.storage.write(rel, templateDocument(spec));
+      created.push(rel);
+    }
+    return { created, existing };
+  }
+
+  /**
+   * Régénère l'accueil `00_Home/MOC--Accueil.md` et une carte de contenu par domaine.
+   * - écritures exclusivement via `upsertNote()` (blocs HUMAN préservés, zéro doublon par `id`) ;
+   * - liens uniquement vers des fichiers listés dans le vault à cet instant ;
+   * - `skipUnchanged` : une seconde exécution sans changement ne réécrit aucun fichier.
+   * Une carte en échec (bloc HUMAN invalide, collision de nom…) est signalée sans interrompre la sync.
+   */
+  async buildNavigation() {
+    await this.ensureStructure();
+    let templates;
+    let files;
+    let entries;
+    await this.#acquireLock();
+    try {
+      templates = await this.#ensureTemplateFiles();
+      const idx = await this.#loadIndex();
+      entries = Object.values(idx.entries);
+      files = (await this.storage.list({ excludeDirs: ['14_Attachments'] })).filter((rel) => rel.endsWith('.md'));
+    } finally {
+      await this.#releaseLock();
+    }
+    const plan = classifyVaultNotes(files, entries);
+    const now = new Date().toISOString();
+    const hubs = [];
+    const errors = [];
+    const write = async (spec, autoBody, links, extraTags) => {
+      try {
+        const res = await this.upsertNote({
+          id: spec.id,
+          type: 'moc',
+          folder: NAV_FOLDER,
+          filename: spec.filename,
+          sectionName: NAV_SECTION,
+          status: 'active',
+          links,
+          tags: ['moc', 'navigation', ...extraTags],
+          source: { name: 'Méridien — navigation', url: null, retrieved_at: now },
+          autoBody,
+        }, { skipUnchanged: true });
+        const status = res.queued ? 'queued' : res.unchanged ? 'unchanged' : 'written';
+        hubs.push({ id: spec.id, path: res.path || null, status });
+        return res.queued ? null : res.path;
+      } catch (err) {
+        errors.push({ id: spec.id, code: err.code || 'ERROR', message: err.message });
+        this.logger?.warn(`Carte de contenu non régénérée (${spec.id})`, {
+          job: 'vault_sync', errorClass: 'permanent', context: { note_id: spec.id, code: err.code || null },
+        });
+        return null;
+      }
+    };
+
+    const decisionTemplate = plan.hubs.modeles[0].find((rel) => rel.endsWith('/TEMPLATE--decision-architecture.md'));
+    const hubLinks = [];
+    for (const hub of HUB_SPECS) {
+      const body = renderHubBody(hub, plan, { templateLink: decisionTemplate ? wikilink(decisionTemplate, 'modèle de décision d’architecture') : null });
+      const rel = await write(hub, body, [], [hub.key]);
+      if (rel) hubLinks.push({ hub, rel });
+    }
+    const dashboardRel = await write(DASHBOARD_NOTE, renderDashboardsBody(plan), [], ['tableaux-de-bord']);
+    const homeLinks = hubLinks.map(({ rel }) => path.posix.basename(rel, '.md'));
+    if (dashboardRel) homeLinks.push(path.posix.basename(dashboardRel, '.md'));
+    await write(HOME_NOTE, renderHomeBody(plan, hubLinks, { dashboardRel }), homeLinks, ['accueil']);
+    return { templates, hubs, errors };
   }
 
   /** Backup Git local : Mode 1 uniquement (le Mode 2 n'a pas d'accès shell au vault). */
@@ -1142,8 +1278,15 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
     };
     const documents = [];
 
-    const files = (await this.storage.list({ excludeDirs: ['13_Templates', '14_Attachments', 'conflicts'] }))
+    const listed = (await this.storage.list({ excludeDirs: ['14_Attachments', 'conflicts'] }))
       .filter((rel) => rel.endsWith('.md'));
+    // Les modèles ne sont pas des notes indexées, mais restent des cibles de lien valides (carte « Modèles »).
+    const templatePrefix = `${TEMPLATES_FOLDER}/`;
+    for (const rel of listed.filter((r) => r.startsWith(templatePrefix))) {
+      addTarget(path.posix.basename(rel, '.md'), rel);
+      addTarget(rel.slice(0, -3), rel);
+    }
+    const files = listed.filter((rel) => !rel.startsWith(templatePrefix));
     for (const rel of files) {
       const content = await this.storage.read(rel);
       if (content === null) continue;

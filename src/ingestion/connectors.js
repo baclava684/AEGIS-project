@@ -195,6 +195,10 @@ export class IngestionService {
   /** Ingestion macro : taux de change officiels, normalisés en signaux de direction. */
   async fetchMacro() {
     const adapter = this.adapters.macro_frankfurter;
+    // Fournisseur désactivé dans le registre (Admin › Fournisseurs) : aucune requête.
+    if (this.enableLiveFetch && this.configuredSources?.macro_frankfurter === false) {
+      return { items: [], disabled: true, degraded: false, sourcesDown: [], sourcesIncomplete: [] };
+    }
     if (typeof adapter !== 'function') {
       return { items: [], degraded: true, sourcesDown: ['macro_frankfurter'], sourcesIncomplete: [] };
     }

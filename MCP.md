@@ -1,6 +1,6 @@
 # MCP.md — Interface Model Context Protocol (Méridien)
 
-Méridien expose 10 outils sécurisés, accessibles soit via **stdio JSON-RPC 2.0** (`npm run mcp`, avec `MERIDIEN_API_KEY` **obligatoire dans l'environnement** — le serveur refuse de démarrer sans clé ou avec une clé inactive/révoquée, code de sortie 2), soit via **HTTP** (`POST /api/v1/mcp/call` avec `Authorization: Bearer <key>` — une session cookie du terminal est refusée, `403`). Toute invocation est soumise à vérification de scope et journalisée dans `audit_log`.
+Méridien expose 13 outils sécurisés, accessibles soit via **stdio JSON-RPC 2.0** (`npm run mcp`, avec `MERIDIEN_API_KEY` **obligatoire dans l'environnement** — le serveur refuse de démarrer sans clé ou avec une clé inactive/révoquée, code de sortie 2), soit via **HTTP** (`POST /api/v1/mcp/call` avec `Authorization: Bearer <key>` — une session cookie du terminal est refusée, `403`). Toute invocation est soumise à vérification de scope et journalisée dans `audit_log`.
 
 Règles du transport stdio : une requête sans `id` (notification JSON-RPC, ex. `notifications/initialized`) ne reçoit jamais de réponse ; une erreur métier (outil inconnu `-32000`, scope insuffisant `-32002`, chemin de note refusé) est renvoyée en erreur JSON-RPC sans interrompre le serveur. Les arguments sont validés côté serveur contre `inputSchema` (`required`, types et énumérations) avant le métier ; une violation renvoie `-32602`. Les noms de fichiers passés à `write_vault_note` sont confinés au vault (`VAULT_PATH_ESCAPE` sinon).
 
@@ -65,3 +65,18 @@ Règles du transport stdio : une requête sans `id` (notification JSON-RPC, ex. 
 Ces trois outils sont des lectures SQLite auditées, pas des collectes réseau.
 Références : `docs/POLITICAL-DISCLOSURES.md`, `docs/MARKET-MOVERS.md`,
 `docs/CROSS-REFERENCING.md`.
+
+### 11. `list_dividend_events`
+- **Scope** : `read:data` ; `ticker` et `timing` (`upcoming`, `past`, `undated`) facultatifs.
+- **Sortie** : calendrier éligible (démonstration exclue), ex-date, paiement, annonce, statut, source,
+  `known_at` ; aucune date inventée, `record_date` toujours nulle. Voir `docs/DIVIDENDS.md`.
+
+### 12. `get_dividend_yields`
+- **Scope** : `read:data` ; `ticker` facultatif.
+- **Sortie** : rendement 12 mois recalculé avec son calcul, ou `unavailable_reason` ; taux de distribution
+  point-in-time si possible. Un rendement élevé est signalé, jamais présenté comme meilleur.
+
+### 13. `list_alert_events`
+- **Scope** : `read:data` ; `unread_only` facultatif.
+- **Sortie** : déclenchements d'alertes **de la clé appelante uniquement** (un administrateur ne voit pas ceux
+  d'une autre clé). Observations sans attribution de cause. Voir `docs/ALERTS.md`.

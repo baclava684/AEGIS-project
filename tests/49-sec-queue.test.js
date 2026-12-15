@@ -10,6 +10,7 @@ import { migrateUp, migrateDown } from '../src/db/migrator.js';
 import { createInsiderAdapter } from '../src/ingestion/insider.js';
 import { IngestionService } from '../src/ingestion/connectors.js';
 import { queueSecFilings, pendingSecFilings } from '../src/ingestion/secQueue.js';
+import { upFrom, downFrom } from './helpers/migrations.js';
 const accession='0000000001-26-000001';
 const filing={accessionNumber:accession,filingDate:'2026-12-11',formType:'4',acceptedAt:null,primaryDocument:'owner.xml'};
 const xml='<ownershipDocument><issuer><issuerCik>1</issuerCik><issuerName>Fixture</issuerName><issuerTradingSymbol>FIXTURE</issuerTradingSymbol></issuer><reportingOwner><reportingOwnerId><rptOwnerCik>2</rptOwnerCik><rptOwnerName>Fixture Owner</rptOwnerName></reportingOwnerId></reportingOwner><nonDerivativeTransaction><transactionDate><value>2026-12-10</value></transactionDate><transactionCode>P</transactionCode></nonDerivativeTransaction></ownershipDocument>';
@@ -137,10 +138,10 @@ test('SEC journal : watchlist retirée sans requête, validation et migration do
     const rows=await adapterFor(db,async()=>{throw new Error('unexpected network');})();assert.deepEqual(rows,[]);
     assert.equal(pendingSecFilings(db,'FIXTURE').length,1);
     db.exec("INSERT INTO insider_transactions (transaction_index,instrument_type,cik,ticker,issuer_name,reporting_owner_cik,reporting_owner_name,transaction_date,filing_date,transaction_code,accession_number) VALUES ('non_derivative:0','non_derivative','1','FIXTURE','Fixture','2','Fixture owner','2026-12-10','2026-12-11','P','fixture:migration')");
-    assert.deepEqual(migrateDown(db,2),['014_sec_shared_quota','013_sec_filing_queue']);
+    assert.deepEqual(migrateDown(db, downFrom('013').length), downFrom('013'));
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM insider_transactions').get().n,1);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM companies').get().n,1);
-    assert.deepEqual(migrateUp(db),['013_sec_filing_queue','014_sec_shared_quota']);assert.equal(pendingSecFilings(db,'FIXTURE').length,0);
+    assert.deepEqual(migrateUp(db),upFrom('013'));assert.equal(pendingSecFilings(db,'FIXTURE').length,0);
   } finally {db.close();}
 });
 

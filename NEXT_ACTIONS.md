@@ -132,3 +132,49 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 ## Résolution conflits PR #34 — 2026-12-14
 
 Intégration origin/main (54007fb) dans la branche courante, sans changer de branche. Quatre conflits résolus en conservant union des routes V8/settings/parametres, navigationgroupée accessible, traductions FR/EN et testsparamètres. Nouvelles clési18n pour navigationV8 ; usageslegacy missing remplacés par traductioncommune aprèslint26erreurs détectées. npmci puis verify:all final420tests/23suites/0échec,syntaxe194JS/lint/contrats/build/smoke. Pasdenouveautestbrowser ou live.
+
+
+## Registre fournisseurs — 2026-12-15
+
+Lot livré (voir docs/PROVIDER-REGISTRY.md). Pour l'exploiter : définir `PROVIDER_SECRETS_KEY`
+(32 octets aléatoires), saisir les clés dans /admin, tester avec `ENABLE_LIVE_FETCH=true`.
+Suite immédiate : rôles et matrice de permissions (§5.9), en cours sur la même branche.
+Ensuite : adaptateurs d'ingestion réels pour les fournisseurs « registre seul » après test réel réussi.
+
+
+## Rôles — 2026-12-15
+
+Lot livré (docs/PERMISSIONS.md). Après déploiement de 016 : ré-attribuer `admin` aux clés d'automatisation
+promues `owner`. Lot suivant en cours : onglet Dividendes (moteur `src/engine/dividends.js` et tests 58
+préparés hors commit dans le répertoire de travail de la session).
+
+
+## Dividendes — 2026-12-15
+
+Livré (docs/DIVIDENDS.md). En cours : P4-10, campagne de 300 runs nuls × 2 configurations
+(`npm run benchmark:null-fpr`), résultats attendus dans docs/experiments/.
+
+
+## P4-10 / P4-11 — 2026-12-15
+
+Mesurés et testés (docs/experiments/P4-10-null-fpr.md, tests 60). Prochaines pistes sans accès externe :
+P4-12 (consolidation research/ ↔ discovery/), alertes Market Movers (§5.5), Discord sous Stratégies (§5.1).
+Avec accès externe : validation réelle des fournisseurs (clés), SEC avec contact réel, AMF/Info-financière.
+
+
+## Reprise — fin de session 2026-12-15 (branche `claude/busy-feynman-s2s2c5`)
+
+État : arbre propre hors fichiers de mesure en cours ; `npm run verify:all` 485 tests / 0 échec au dernier commit
+de code ; OpenAPI 75 chemins ; migrations jusqu'à 021. Rapport de session : `docs/op/REPORT-2026-12-15.md`.
+
+Faisable sans accès externe, par ordre de valeur :
+1. P4-9 : gain mesuré (×1,20 / ×1,30) ; suite : paralléliser la validation indépendante, criblage par lots,
+   mesure au-delà de 3 workers sur une machine plus large (`--out=…`, forme avec « = »).
+2. Permissions par ressource (stratégie, portefeuille).
+3. P4-12 restant : fusion du walk-forward seulement si une mesure la justifie.
+
+Exige une décision ou un accès :
+- Clés fournisseurs réelles + `ENABLE_LIVE_FETCH=true` pour tester Alpha Vantage / Finnhub / Twelve Data / FMP.
+- `SEC_CONTACT_EMAIL` réel ; AMF / Info-financière (hôtes non autorisés dans cette session).
+- Comptes nominatifs (mot de passe, MFA) ; notifications hors application (canal externe) ; narration LLM de l'assistant (egress).
+- Rendu des tableaux Bases dans Obsidian (application absente ici).

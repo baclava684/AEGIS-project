@@ -115,6 +115,11 @@ test('Connecteurs live : parseurs redondants FMP, Yahoo dividendes et Frankfurte
   assert.equal(yahoo[0].amount, 3.2);
   assert.equal(yahoo[0].currency, 'EUR');
   assert.deepEqual(parseYahooDividends({ chart: { result: [{}] } }, 'AIR.PA'), []);
+  // Sous-unités (pence, cents sud-africains, agorot) : jamais requalifiées en GBP/ZAR/ILS (montant ×100).
+  for (const currency of ['GBp', 'GBX', 'ZAc', 'ILA']) {
+    assert.deepEqual(parseYahooDividends({ chart: { result: [{ meta: { currency }, events: { dividends: { 1793433600: { date: 1793433600, amount: 32 } } } }] } }, 'BP.L'), [], currency);
+  }
+  assert.equal(parseYahooDividends({ chart: { result: [{ meta: { currency: 'GBP' }, events: { dividends: { 1793433600: { date: 1793433600, amount: 0.08 } } } }] } }, 'X.L')[0].currency, 'GBP');
 
   const rates = parseFrankfurterRates({ date: '2026-12-02', base: 'EUR', rates: { USD: 1.089, GBP: 0.852 } });
   assert.deepEqual(rates, { date: '2026-12-02', base: 'EUR', rates: { USD: 1.089, GBP: 0.852 } });
