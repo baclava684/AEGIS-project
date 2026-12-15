@@ -1,0 +1,38 @@
+{
+  "base_is_isolated_instance": true,
+  "steps": [
+    {
+      "step": 1,
+      "name": "Connexion de la même clé depuis deux contextes indépendants"
+    },
+    {
+      "step": 2,
+      "name": "Règle créée sur A visible sur B après rechargement (persistance serveur)",
+      "propagation_ms": 452
+    },
+    {
+      "step": 3,
+      "name": "Confirmation concurrente de la même action : exactement une exécution, l’autre reçoit 409",
+      "statuses": [
+        200,
+        409
+      ]
+    },
+    {
+      "step": 4,
+      "name": "Coupure réseau de B, modification sur A, reconnexion : état récupéré, sans doublon"
+    },
+    {
+      "step": 5,
+      "name": "localStorage effacé sur B : données toujours présentes (source de vérité serveur)"
+    },
+    {
+      "step": 6,
+      "name": "Session de B révoquée depuis l’interface de A : B n’accède plus aux données protégées, A reste connecté"
+    },
+    {
+      "step": 7,
+      "name": "Autre clé : aucune lecture ni écriture des données de A (404)"
+    }
+  ]
+}

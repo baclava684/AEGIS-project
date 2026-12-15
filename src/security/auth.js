@@ -5,6 +5,9 @@ import { ALL_SCOPES, ROLES, ROLE_NAMES, inferRole, isPrivileged, scopesGrant } f
 export const VALID_SCOPES = [...ALL_SCOPES];
 /** Intervalle minimal entre deux écritures de last_used_at pour une même clé (limite l'amplification d'écriture). */
 const LAST_USED_RESOLUTION_MS = 60_000;
+/** Sessions expirées conservées pour l'historique « appareils » avant purge. */
+const SESSION_HISTORY_MS = 7 * 24 * 3600 * 1000;
+const SESSION_ID_RE = /^[a-f0-9]{32}$/;
 
 /** Scopes accordés par défaut à une demande d'accès approuvée (moindre privilège). */
 export const DEFAULT_GRANTED_SCOPES = ['read:data', 'read:vault'];
@@ -150,6 +153,10 @@ export class SecurityManager {
     }
     const now = new Date().toISOString();
     const res = this.db.prepare('UPDATE api_keys SET active = 0, revoked_at = ? WHERE id = ? AND active = 1').run(now, row.id);
+    // Les sessions de la clé sont déjà refusées (clé inactive) ; on les marque pour que la liste soit exacte.
+    if (res.changes > 0) {
+      this.db.prepare("UPDATE web_sessions SET revoked_at = ?, revoked_reason = 'key_revoked' WHERE key_id = ? AND revoked_at IS NULL").run(now, row.id);
+    }
     return res.changes > 0;
   }
 
@@ -176,6 +183,17 @@ export class SecurityManager {
       this.db.prepare('UPDATE api_keys SET last_used_at = ? WHERE id = ?').run(new Date(now).toISOString(), row.id);
     } catch {
       // Base en lecture seule ou verrouillée : l'horodatage d'usage est indicatif, jamais bloquant.
+    }
+  }
+
+  #touchSession(row) {
+    const last = row.last_seen_at ? Date.parse(row.last_seen_at) : 0;
+    const now = Date.now();
+    if (Number.isFinite(last) && now - last < LAST_USED_RESOLUTION_MS) return;
+    try {
+      this.db.prepare('UPDATE web_sessions SET last_seen_at = ? WHERE id = ?').run(new Date(now).toISOString(), row.id);
+    } catch {
+      // Indicatif seulement, jamais bloquant.
     }
   }
 
@@ -228,8 +246,12 @@ export class SecurityManager {
     return payload;
   }
 
-  /** Ouvre une session pour une clé API valide ; la clé reste révoquable à tout instant. */
-  createSessionForKey(rawKey) {
+  /**
+   * Ouvre une session pour une clé API valide. Chaque session est enregistrée côté serveur (`web_sessions`) :
+   * elle peut être listée et révoquée individuellement (déconnexion d'un autre appareil) sans révoquer la clé.
+   * Ni l'adresse IP ni le cookie ne sont stockés en clair : IP hachée (HMAC, 16 hex), agent utilisateur tronqué.
+   */
+  createSessionForKey(rawKey, { userAgent = null, ip = null } = {}) {
     const principal = this.verifyApiKey(rawKey);
     if (!principal) return null;
     const now = Date.now();
@@ -239,9 +261,54 @@ export class SecurityManager {
       scopes: principal.scopes,
       iat: now,
       exp: now + this.sessionTtlMs,
-      jti: crypto.randomBytes(8).toString('hex'),
+      jti: crypto.randomBytes(16).toString('hex'),
     };
+    this.db.prepare('DELETE FROM web_sessions WHERE expires_at < ?').run(new Date(now - SESSION_HISTORY_MS).toISOString());
+    this.db.prepare(`INSERT INTO web_sessions (id, key_id, created_at, expires_at, last_seen_at, user_agent, ip_hash)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`).run(payload.jti, principal.id, new Date(now).toISOString(), new Date(payload.exp).toISOString(),
+      new Date(now).toISOString(), userAgent ? String(userAgent).replace(/[\u0000-\u001f]/g, ' ').slice(0, 200) : null, ip ? this.#ipHash(ip) : null);
     return { token: this.signSession(payload), principal, payload };
+  }
+
+  #ipHash(ip) {
+    return crypto.createHmac('sha256', this.sessionSecret).update(`ip:${ip}`).digest('hex').slice(0, 16);
+  }
+
+  /** Session enregistrée, active et non expirée, appartenant à la clé `keyId`. */
+  #activeSession(jti, keyId) {
+    if (typeof jti !== 'string' || !SESSION_ID_RE.test(jti)) return null;
+    return this.db.prepare('SELECT * FROM web_sessions WHERE id = ? AND key_id = ? AND revoked_at IS NULL AND expires_at > ?')
+      .get(jti, keyId, new Date().toISOString()) ?? null;
+  }
+
+  /** Sessions de la clé (actives d'abord), sans jamais exposer d'identifiant réseau en clair. */
+  listSessions(keyId, { currentSessionId = null } = {}) {
+    const now = new Date().toISOString();
+    return this.db.prepare(`SELECT id, created_at, expires_at, last_seen_at, revoked_at, revoked_reason, user_agent FROM web_sessions
+      WHERE key_id = ? ORDER BY (revoked_at IS NULL AND expires_at > ?) DESC, created_at DESC LIMIT 50`).all(keyId, now)
+      .map((r) => ({
+        ...r,
+        status: r.revoked_at ? 'revoked' : r.expires_at <= now ? 'expired' : 'active',
+        current: r.id === currentSessionId,
+      }));
+  }
+
+  /** Révoque une session de la clé (404 si elle n'existe pas pour cette clé : jamais celle d'une autre clé). */
+  revokeSession(keyId, sessionId, reason = 'user_revoked') {
+    if (typeof sessionId !== 'string' || !SESSION_ID_RE.test(sessionId)) throw httpError(404, 'Session introuvable.');
+    const row = this.db.prepare('SELECT id, revoked_at FROM web_sessions WHERE id = ? AND key_id = ?').get(sessionId, keyId);
+    if (!row) throw httpError(404, 'Session introuvable.');
+    if (row.revoked_at) return { id: row.id, revoked: false, already_revoked: true };
+    this.db.prepare('UPDATE web_sessions SET revoked_at = ?, revoked_reason = ? WHERE id = ? AND revoked_at IS NULL')
+      .run(new Date().toISOString(), reason, sessionId);
+    return { id: sessionId, revoked: true };
+  }
+
+  /** Révoque toutes les sessions actives de la clé sauf `keepSessionId` (« déconnecter les autres appareils »). */
+  revokeOtherSessions(keyId, keepSessionId) {
+    const res = this.db.prepare(`UPDATE web_sessions SET revoked_at = ?, revoked_reason = 'revoke_others'
+      WHERE key_id = ? AND revoked_at IS NULL AND id <> ?`).run(new Date().toISOString(), keyId, String(keepSessionId ?? ''));
+    return { revoked: res.changes };
   }
 
   /**
@@ -257,8 +324,13 @@ export class SecurityManager {
     if (!session) return null;
     const row = this.db.prepare('SELECT * FROM api_keys WHERE id = ? AND active = 1').get(session.sub);
     if (!row) return null;
+    // Signature valide ne suffit plus : la session doit exister côté serveur et ne pas être révoquée.
+    const registered = this.#activeSession(session.jti, row.id);
+    if (!registered) return null;
     this.#touch(row);
+    this.#touchSession(registered);
     return {
+      session_id: registered.id,
       id: row.id,
       name: row.name,
       actor: `session:${row.id}`,

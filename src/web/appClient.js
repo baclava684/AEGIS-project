@@ -1737,6 +1737,46 @@
    * Registre fournisseurs et coffre de clés (admin). Le secret saisi n'est conservé dans aucune variable
    * au-delà de la requête : le champ est vidé avant même la réponse et rien n'est relu depuis le serveur.
    */
+  /**
+   * Sessions de la clé connectée (multi-appareils) : chaque connexion est enregistrée côté serveur, peut être
+   * révoquée individuellement ou en bloc (« autres appareils »). Les adresses IP ne sont jamais affichées.
+   */
+  function mountSessions(target) {
+    if (!target) return;
+    const load = async () => {
+      let data;
+      try { data = await api('/api/v1/auth/sessions'); } catch (err) { target.innerHTML = `<p>${esc(err.message)}</p>`; return; }
+      const active = data.sessions.filter((x) => x.status === 'active');
+      const statusChip = (x) => (x.current ? `<span class="c-chip c-chip--up">${t('sessions.current')}</span>`
+        : `<span class="c-chip ${x.status === 'active' ? 'c-chip--fait' : 'c-chip--missing'}">${t(`sessions.status.${x.status}`)}</span>${x.revoked_reason ? `<br><span class="t-micro">${t(`sessions.reason.${x.revoked_reason}`)}</span>` : ''}`);
+      target.innerHTML = `<h2 id="sessions-title" style="margin:0 0 6px;font-size:16px;">${t('sessions.title')}</h2>
+        <p style="font-size:13px;margin:0 0 8px;">${t('sessions.intro')}</p>
+        <div class="c-table-wrap" tabindex="0" role="region" aria-labelledby="sessions-title"><table class="c-table">
+          <thead><tr><th>${t('sessions.device')}</th><th>${t('sessions.opened')}</th><th>${t('sessions.lastSeen')}</th><th>${t('sessions.expires')}</th><th>${t('sessions.state')}</th><th><span class="u-sr-only">${t('sessions.actions')}</span></th></tr></thead>
+          <tbody>${data.sessions.map((x) => `<tr>
+            <td style="font-size:12.5px;overflow-wrap:anywhere;">${x.user_agent ? esc(x.user_agent) : t('common.missing')}</td>
+            <td>${esc(dateTimeFr(x.created_at) || x.created_at)}</td>
+            <td>${x.last_seen_at ? esc(dateTimeFr(x.last_seen_at) || x.last_seen_at) : t('common.missing')}</td>
+            <td>${esc(dateTimeFr(x.expires_at) || x.expires_at)}</td>
+            <td>${statusChip(x)}</td>
+            <td>${x.status === 'active' && !x.current ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-session-revoke="${esc(x.id)}">${t('sessions.revoke')}</button>` : ''}</td>
+          </tr>`).join('') || `<tr><td colspan="6">${t('sessions.none')}</td></tr>`}</tbody></table></div>
+        ${active.length > 1 ? `<p style="margin:10px 0 0;"><button type="button" class="c-btn c-btn--sm" id="sessions-revoke-others">${t('sessions.revokeOthers', { n: active.length - (data.current_session_id ? 1 : 0) })}</button></p>` : ''}`;
+      target.querySelectorAll('[data-session-revoke]').forEach((btn) => btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try { await api(`/api/v1/auth/sessions/${encodeURIComponent(btn.dataset.sessionRevoke)}/revoke`, { method: 'POST', body: '{}' }); notify(t('sessions.revoked'), 'ok'); await load(); }
+        catch (err) { notify(err.message, 'error'); btn.disabled = false; }
+      }));
+      document.getElementById('sessions-revoke-others')?.addEventListener('click', async (e) => {
+        if (!window.confirm(t('sessions.confirmOthers'))) return;
+        e.currentTarget.disabled = true;
+        try { const out = await api('/api/v1/auth/sessions/revoke-others', { method: 'POST', body: '{}' }); notify(t('sessions.revokedN', { n: out.revoked }), 'ok'); await load(); }
+        catch (err) { notify(err.message, 'error'); }
+      });
+    };
+    load().catch((err) => notify(err.message, 'error'));
+  }
+
   function mountProviders(target) {
     const stateChip = (state) => {
       const kind = state === 'verified' ? 'c-chip--up'
@@ -2078,7 +2118,9 @@
               <a href="/" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.dashboard')}</a>
             </div>
           </section>
+          <section id="sessions" class="c-card" aria-labelledby="sessions-title"></section>
         </div>`;
+      mountSessions(document.getElementById('sessions'));
       document.getElementById('adm-logout').addEventListener('click', async () => {
         await api('/api/v1/auth/logout', { method: 'POST' });
         notify(t('admin.loggedOut'), 'ok');
@@ -2200,6 +2242,7 @@
         </section>
 
         <section id="providers" class="c-card" aria-labelledby="providers-title"></section>
+        <section id="sessions" class="c-card" aria-labelledby="sessions-title"></section>
         <section id="sec-diagnostics" class="c-card" aria-labelledby="sec-diagnostics-title"></section>
         <section id="sec-queue" class="c-card" aria-labelledby="sec-queue-title"></section>
 
@@ -2223,6 +2266,7 @@
       </div>`;
 
     mountProviders(document.getElementById('providers'));
+    mountSessions(document.getElementById('sessions'));
     mountSecDiagnostics(document.getElementById('sec-diagnostics'));
     mountSecQueue(document.getElementById('sec-queue'));
 
