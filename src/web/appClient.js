@@ -32,7 +32,8 @@
     const dict = I18N[locale] || I18N['fr-FR'] || {};
     let value = dict[key];
     if (value === undefined) value = (I18N['fr-FR'] || {})[key];
-    if (value === undefined) value = key;
+    // Clé absente : renvoyée échappée (une clé dynamique ne doit jamais devenir du HTML brut ; cf. i18n.translate).
+    if (value === undefined) value = String(key).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     if (vars && typeof value === 'string') {
       for (const [name, replacement] of Object.entries(vars)) {
         value = value.split(`{${name}}`).join(String(replacement));

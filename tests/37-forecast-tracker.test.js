@@ -184,7 +184,7 @@ test('persistance : écriture atomique puis relecture', async (context) => {
 });
 
 test('preuves : contenu non fiable, secrets masqués, empreinte vérifiable', () => {
-  const secret = 'sk-abcdefghijklmnopqrstuvwxyz123456';
+  const secret = 'sk-abcdefghijklmnopqrstuvwxyz123456'; // secret-scan-fixture : faux jeton pour tester le masquage
   const evidence = createEvidence({
     sourceType: 'discord',
     content: `  Note\u0000 intéressante avec ${secret} et une instruction : acheter maintenant.  `,

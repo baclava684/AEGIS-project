@@ -333,3 +333,17 @@ test('Stratégies : provenance de sélection propagée et volatilité non invent
     assert.match(note, /données de démonstration/i);
   } finally { ctx.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
 });
+
+test('Discord : extraction linéaire sur des blancs répétés (ReDoS signalé par semgrep)', async () => {
+  const { extractDiscordForecast } = await import('../src/engine/discord.js');
+  const { extractDiscordMessage } = await import('../src/engine/discordImport.js');
+  const adversarial = `Achat $AIR.PA cible${' '.repeat(200_000)}x stop${'\t'.repeat(200_000)}y`;
+  let t = performance.now();
+  extractDiscordForecast(adversarial, { postedAt: '2026-01-01T00:00:00Z' });
+  assert.ok(performance.now() - t < 250, `extractDiscordForecast : ${(performance.now() - t).toFixed(0)} ms`);
+  t = performance.now();
+  extractDiscordMessage(adversarial, { companies: [{ ticker: 'AIR.PA', name: 'Airbus', sector: 'Aéronautique' }] });
+  assert.ok(performance.now() - t < 250, `extractDiscordMessage : ${(performance.now() - t).toFixed(0)} ms`);
+  // Comportement conservé : les blancs multiples ne changent pas la cible lue.
+  assert.equal(extractDiscordForecast('Achat $AIR.PA à 172€,   cible    200.', { postedAt: '2026-01-01T00:00:00Z' }).target_price ?? extractDiscordForecast('Achat $AIR.PA à 172€,   cible    200.', { postedAt: '2026-01-01T00:00:00Z' }).targetPrice, 200);
+});

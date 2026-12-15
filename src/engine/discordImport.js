@@ -10,6 +10,8 @@
  * Discord n'est lu (seules voies d'ingestion automatique : bot officiel ou export autorisé, `discordSync.js`).
  */
 
+import { normalizeWhitespace } from './discord.js';
+
 export const MAX_IMPORT_TEXT = 4000;
 const MAX_LABEL = 120;
 const MAX_ITEMS = 8;
@@ -89,7 +91,9 @@ function sentences(text) {
  * Extraction structurée. `companies` : titres suivis localement ; `strategies` : stratégies existantes
  * ({ id, name, sectors_json, risk_level, horizon }) ; `lastCloses` : dernier cours éligible par ticker.
  */
-export function extractDiscordMessage(text, { companies = [], strategies = [], lastCloses = new Map(), idea = null } = {}) {
+export function extractDiscordMessage(rawText, { companies = [], strategies = [], lastCloses = new Map(), idea = null } = {}) {
+  // Analyse sur une copie aux blancs normalisés (linéaire) ; le texte original est conservé par l'appelant.
+  const text = normalizeWhitespace(rawText);
   const n = norm(text);
   const lines = sentences(text);
   const known = new Map(companies.map((c) => [c.ticker.toUpperCase(), c.ticker]));

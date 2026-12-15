@@ -1719,7 +1719,9 @@ export function translate(locale, key, vars) {
   const dict = CATALOG[normalizeLocale(locale)] || CATALOG[DEFAULT_LOCALE];
   let value = dict[key];
   if (value === undefined) value = CATALOG[DEFAULT_LOCALE][key];
-  if (value === undefined) value = key;
+  // Clé absente : la clé elle-même est renvoyée, échappée. Les clés dynamiques (`alerts.dir.${valeur}`) ne doivent
+  // jamais insérer une valeur inattendue comme HTML brut (durcissement après revue semgrep).
+  if (value === undefined) value = String(key).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   if (vars && typeof value === 'string') {
     for (const [name, replacement] of Object.entries(vars)) {
       value = value.split(`{${name}}`).join(String(replacement));

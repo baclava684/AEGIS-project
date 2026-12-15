@@ -43,6 +43,7 @@ npm ci
 npm run verify:all
 # Exécute dans l'ordre :
 # 1. npm run check:syntax    (syntaxe JS, JSON-LD, zéro CDN, zéro localhost navigateur)
+# 1b. npm run check:secrets  (secrets : valeurs dans .env.example, formats de jetons dans les fichiers suivis)
 # 2. npm run check:lint      (ESLint : variables inutilisées et erreurs statiques sélectionnées)
 # 3. npm run check:contracts (contrastes WCAG AA, budgets, docs obligatoires ; pas une vérification de types)
 # 4. npm test                (suite complète unitaires + intégration + résilience)
