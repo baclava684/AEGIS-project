@@ -21,8 +21,19 @@ import {
 import { normalCdf as exactNormalCdf } from '../quant/linalg.js';
 import { normalQuantile } from '../statistics.js';
 
+/**
+ * Valeurs numériques finies. Une donnée manquante (`null`, `undefined`, chaîne
+ * vide) ou un booléen est ignoré, jamais compté comme 0 (AGENTS.md : « null
+ * jamais 0 »). Les chaînes numériques (« 0.01 ») restent acceptées, comme avant.
+ */
 export function finiteValues(values) {
-  return Array.from(values || [], Number).filter(Number.isFinite);
+  return Array.from(values || [], toFiniteOrNaN).filter(Number.isFinite);
+}
+
+function toFiniteOrNaN(value) {
+  if (value === null || value === undefined || typeof value === 'boolean') return Number.NaN;
+  if (typeof value === 'string' && value.trim() === '') return Number.NaN;
+  return Number(value);
 }
 
 export function mean(values) {
