@@ -70,7 +70,7 @@ Copy `.env.example` to `.env` using your file manager or terminal:
 cp .env.example .env
 ```
 
-On Windows PowerShell, use `Copy-Item .env.example .env`. Set `HOST=127.0.0.1` in `.env` to keep the demo on your computer. Leave the database and vault paths at their defaults so the demo stays separate from your own research.
+On Windows PowerShell, use `Copy-Item .env.example .env`. The example already binds the server to `HOST=127.0.0.1` and keeps live network fetching off (`ENABLE_LIVE_FETCH=false`), so the demo stays local and offline by default. Leave the database and vault paths at their defaults so the demo stays separate from your own research.
 
 ### 3. Start the terminal
 
@@ -134,6 +134,8 @@ Open a pull request describing the problem, your solution, and how you tested it
 
 Before using real data, start with a clean database and vault. Read the [deployment runbook](RUNBOOK.md) and [security guide](SECURITY.md). The demo settings are not safe for public deployment.
 
+Prefer containers? A minimal `Dockerfile` (Node 22, zero runtime dependencies) is included: `docker build -t meridien .` then `docker run -p 127.0.0.1:3000:3000 -v meridien-data:/app/data meridien`. The image binds `0.0.0.0` inside the container and expects secrets through `-e` variables; never bake a `.env` into it.
+
 - Set `NODE_ENV=production`, replace `DEFAULT_ADMIN_API_KEY`, and generate a strong `SESSION_SECRET` of at least 32 characters. Never commit `.env`.
 - Use HTTPS, set `COOKIE_SECURE=true`, and keep `REQUIRE_AUTH_FOR_WRITES=true`. Enable `TRUST_PROXY` only behind a trusted proxy.
 - Review [configuration options](.env.example), run `npm run migrate` and `npm run ops:check`, then start with `npm start`.
@@ -146,12 +148,13 @@ Before using real data, start with a clean database and vault. Read the [deploym
 | Create a verified SQLite backup | `npm run db:backup` |
 | Restore with the service stopped | `npm run db:restore -- backup.sqlite` |
 | Start the MCP server | `npm run mcp` |
+| Run in a container | `docker build -t meridien . && docker run -p 127.0.0.1:3000:3000 -v meridien-data:/app/data meridien` |
 
 [Roadmap](docs/LIMITATIONS-ROADMAP.md) · [Maintenance](docs/MAINTENANCE.md) · [Dependencies](DEPENDENCIES.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [All technical docs](docs/)
 
 ## License
 
-The repository has no project-wide license. [Third-party notices](THIRD_PARTY_NOTICES.md) cover only the listed components. Ask the owner for permission before redistributing the project.
+Méridien is released under the [MIT License](LICENSE). Third-party components keep their own licenses ([third-party notices](THIRD_PARTY_NOTICES.md)).
 
 ## Intelligence financière intégrée (V8)
 
