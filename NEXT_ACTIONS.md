@@ -153,3 +153,10 @@ préparés hors commit dans le répertoire de travail de la session).
 
 Livré (docs/DIVIDENDS.md). En cours : P4-10, campagne de 300 runs nuls × 2 configurations
 (`npm run benchmark:null-fpr`), résultats attendus dans docs/experiments/.
+
+
+## P4-10 / P4-11 — 2026-12-15
+
+Mesurés et testés (docs/experiments/P4-10-null-fpr.md, tests 60). Prochaines pistes sans accès externe :
+P4-12 (consolidation research/ ↔ discovery/), alertes Market Movers (§5.5), Discord sous Stratégies (§5.1).
+Avec accès externe : validation réelle des fournisseurs (clés), SEC avec contact réel, AMF/Info-financière.

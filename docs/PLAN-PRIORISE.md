@@ -69,7 +69,7 @@
 | P4-7 | Agents sans cadre de permissions | Proposition/analyse uniquement ; validation et holdout interdits (testé) | ✅ fait, testé |
 | P4-8 | Performance insuffisante | Fenêtres O(n), arbres par histogrammes, caches séparés — mesuré (§8 des benchmarks) | ✅ fait, mesuré |
 | P4-9 | Échelle million d'expériences | Parallélisation workers + criblage par lots + campagne sur données réelles | ⏳ ouvert (prochaine étape) |
-| P4-10 | Taux de faux positifs avec IC | 300 runs nuls (config. défaut) : 5/300 = 1,67 %, IC 95 % Clopper-Pearson [0,54 % ; 3,85 %] — `docs/experiments/P4-10-null-fpr.md` ; configuration « matched » en cours | 🟡 partiel |
+| P4-10 | Taux de faux positifs avec IC | 300 runs nuls par configuration : défaut 5/300 = 1,67 % [0,54 % ; 3,85 %], « matched » 9/300 = 3,00 % [1,38 % ; 5,62 %] (IC 95 % Clopper-Pearson) — `docs/experiments/P4-10-null-fpr.md` | ✅ mesuré (synthétique) |
 | P4-11 | Reprise après interruption en cours de run | Test SIGKILL réel en pleine recherche puis reprise : aucune duplication, aucune réévaluation (`started_at` inchangé), résultat identique au run ininterrompu (`tests/60-discovery-resume.test.js`, 3/3 répétitions) | ✅ fait, testé |
 | P4-12 | Duplication `engine/research/` (main) ↔ `engine/discovery/` | Comparer FDR/DSR/PBO sur les mêmes séries, faire de `discovery/` le noyau statistique et de `research/` la façade API | ⏳ ouvert |
 

@@ -17,16 +17,19 @@ Date : 15 décembre 2026 · script `scripts/benchmark-null-fpr.js` (`npm run ben
 | Configuration | Runs | Faux positifs | Taux | IC 95 % Clopper-Pearson | Détections statistiques (FDR + IC > 0) |
 |---|---|---|---|---|---|
 | Défaut (horizon 5, long-only), graines 1000–1299 | 300/300 | 5 | 1,67 % | [0,54 % ; 3,85 %] | 21/300 |
+| « Matched » (horizon 1, long-short, coûts 3 + 1 pb), graines 2000–2299 | 300/300 | 9 | 3,00 % | [1,38 % ; 5,62 %] | 20/300 |
 
-Données brutes par run : `null-fpr-default-2026-12-15.json` (durée médiane 3,7 s par run, 3 travailleurs,
-373 s au total). Les 5 runs faux positifs ont chacun **un** candidat validé, avec des p-values de Reality
+Données brutes par run : `null-fpr-default-2026-12-15.json` (3 travailleurs, 373 s) et
+`null-fpr-matched-2026-12-15.json` (442 s). Les 5 runs faux positifs ont chacun **un** candidat validé, avec des p-values de Reality
 Check entre 0,001 et 0,027 et un PBO de 0 ou 0,33.
 
 ## Lecture
 
 - Le précédent constat « 0 faux positif sur 8 runs » était compatible avec ce taux : 8 runs ne
   permettaient pas de le voir. Le taux **n'est pas nul**.
-- Il reste sous le niveau nominal des tests (α = 0,10) : le protocole est conservateur dans ce cadre,
+- La configuration « matched », utilisée pour détecter le signal injecté du banc, a un taux plus élevé
+  (3,00 %, borne haute 5,62 %) ; les intervalles se recouvrent, l'écart n'est pas établi.
+- Les deux restent sous le niveau nominal des tests (α = 0,10) : le protocole est conservateur dans ce cadre,
   sans être sans erreur. Une validation isolée dans des données réelles doit donc rester présentée comme
   une hypothèse à confirmer, jamais comme une découverte acquise.
 - Portée : ce générateur synthétique et cette configuration uniquement ; aucune généralisation au marché.
@@ -35,4 +38,8 @@ Check entre 0,001 et 0,027 et un PBO de 0 ou 0,33.
 
 ```bash
 node scripts/benchmark-null-fpr.js --runs 300 --concurrency 3 --config default --seed-base 1000 --out docs/experiments/null-fpr-default-2026-12-15.json
+```
+
+```bash
+node scripts/benchmark-null-fpr.js --runs 300 --concurrency 3 --config matched --seed-base 2000 --out docs/experiments/null-fpr-matched-2026-12-15.json
 ```

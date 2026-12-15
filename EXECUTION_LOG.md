@@ -316,3 +316,6 @@ résultat identique au run ininterrompu, 3/3 répétitions. Une première versio
 été corrigée après diagnostic : transition d'élagage légitime, pas une relance. P4-10 : script à
 travailleurs avec IC Clopper-Pearson/Wilson (tests 59), campagne 300 runs nuls configuration défaut :
 5/300 = 1,67 % [0,54 % ; 3,85 %]. Configuration « matched » en cours. verify:all 444/23/0.
+
+P4-10 terminé : configuration « matched » 9/300 = 3,00 % [1,38 % ; 5,62 %] (442 s). Les deux configurations
+sont sous α = 0,10 nominal, non nulles ; aucun seuil modifié.

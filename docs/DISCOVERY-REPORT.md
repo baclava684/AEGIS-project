@@ -141,7 +141,8 @@ documenté.
    conservateurs non optimisés empiriquement.
 7. **Généralisation** : les résultats de calibration viennent de runs
    synthétiques. Mise à jour du 15 décembre 2026 (P4-10) : sur 300 mondes nuls,
-   5 runs (1,67 %, IC 95 % [0,54 % ; 3,85 %]) valident un faux positif — le
+   5 runs (1,67 %, IC 95 % [0,54 % ; 3,85 %]) valident un faux positif en
+   configuration par défaut, 9 (3,00 %, [1,38 % ; 5,62 %]) en « matched » — le
    « 0/8 » du §2.2 ne signifiait pas un taux nul. Voir
    `docs/experiments/P4-10-null-fpr.md`.
 
