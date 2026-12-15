@@ -71,6 +71,6 @@
 | P4-9 | Échelle million d'expériences | Parallélisation workers + criblage par lots + campagne sur données réelles | ⏳ ouvert (prochaine étape) |
 | P4-10 | Taux de faux positifs avec IC | ≥ 100 runs nuls, intervalle de confiance publié | ⏳ ouvert |
 | P4-11 | Reprise après interruption en cours de run | Mécanique de checkpoints existante, test d'interruption à écrire | ⏳ ouvert |
-| P4-12 | Duplication `engine/research/` (main) ↔ `engine/discovery/` | Comparer FDR/DSR/PBO sur les mêmes séries, faire de `discovery/` le noyau statistique et de `research/` la façade API | ⏳ ouvert |
+| P4-12 | Duplication `engine/research/` (main) ↔ `engine/discovery/` | Comparer FDR/DSR/PBO sur les mêmes séries, faire de `discovery/` le noyau statistique et de `research/` la façade API | 🟡 statistiques faites : comparaison mesurée (`scripts/compare-statistics.js`, `docs/experiments/P4-12-statistics-comparison.json`), FDR/HAC/PSR/DSR/PBO/Φ/Pearson de `research/` délèguent au noyau, PBO du noyau corrigé (toutes les C(S,S/2) combinaisons), test 65 ; restent les helpers `mean`/`sampleVariance` de `research/` (coercition null→0) et la fusion walk-forward/recherche |
 
 Détail : `docs/DISCOVERY-PLATFORM.md` et `docs/DISCOVERY-REPORT.md`.
