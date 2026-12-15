@@ -39,6 +39,18 @@ historique d'alertes.
   parente) pour élargir le `CHECK` sans suppression en cascade ; rollback retirant seulement les règles
   d'initiés. Testé (suite 61, test 7).
 
+## Extension : élus, délais de déclaration, dividendes (migration 019)
+
+- `political_transaction` : transactions d'élus publiées dans la fenêtre (version courante seulement) ;
+  fourchette déclarée affichée telle quelle (jamais de montant exact), dates d'opération, de dépôt et de
+  publication distinctes, délai de déclaration, statut de vérification, lien vers le document officiel.
+- `disclosure_delay` : délai opération → dépôt supérieur à un seuil (initiés, élus ou les deux), dédoublonné
+  par dépôt ; « un délai long n'est pas, en soi, une irrégularité ».
+- `dividend_event` : ex-date connue dans l'horizon choisi ; annulés et événements non encore connus à la
+  date d'évaluation exclus.
+- Badge de navigation : « Alertes (N) » avec libellé accessible, rafraîchi à chaque rendu de la page.
+- Migration 019 : même reconstruction ordonnée que 018 ; le test 018 ne dépend plus des migrations suivantes.
+
 ## Revue indépendante
 
 Aucune fuite entre propriétaires ni injection. Défauts vérifiés, corrigés et testés (suite 61, test 5) :

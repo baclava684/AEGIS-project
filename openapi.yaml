@@ -275,6 +275,9 @@ paths:
         volume_ratio { min_ratio 1–100, lookback 5–60 (défaut 20) }, price_cross { level > 0, direction above|below, ticker obligatoire }.
         insider_filing { window_days 1–30 (défaut 3), codes ⊆ [P,S,A,M,F,G] ou null } : un déclenchement par date de dépôt SEC ;
         insider_cluster { min_owners 2–20, window_days 1–90 (défaut 30) } : déclarants distincts dans la fenêtre.
+        political_transaction { window_days 1–60 (défaut 7) } : transactions d'élus publiées (version courante seulement, fourchettes déclarées) ;
+        disclosure_delay { max_days 1–365, scope insider|political|both, window_days 1–60 } : délai opération → dépôt ;
+        dividend_event { horizon_days 1–90 (défaut 14) } : ex-date connue à venir, annulés exclus.
         Aucune opération n'est qualifiée de positive, négative ou suspecte.
         `ticker` absent = watchlist au moment de l'évaluation.
       security:
@@ -290,7 +293,7 @@ paths:
               required: [name, kind, params]
               properties:
                 name: { type: string, minLength: 1, maxLength: 120 }
-                kind: { type: string, enum: [price_change_pct, volume_ratio, price_cross, insider_filing, insider_cluster] }
+                kind: { type: string, enum: [price_change_pct, volume_ratio, price_cross, insider_filing, insider_cluster, political_transaction, disclosure_delay, dividend_event] }
                 ticker: { type: [string, "null"], pattern: '^[A-Za-z0-9.^_-]{1,24}$' }
                 params: { type: object }
       responses:

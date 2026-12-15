@@ -15,7 +15,9 @@ import { isValidCivilDate, hasVerifiedClose } from './marketQuotes.js';
  * - Langage neutre : un déclenchement décrit une observation, il n'en affirme jamais la cause.
  */
 
-export const ALERT_KINDS = Object.freeze(['price_change_pct', 'volume_ratio', 'price_cross', 'insider_filing', 'insider_cluster']);
+export const ALERT_KINDS = Object.freeze(['price_change_pct', 'volume_ratio', 'price_cross', 'insider_filing', 'insider_cluster', 'political_transaction', 'disclosure_delay', 'dividend_event']);
+/** Types évalués sur des documents (dépôts, déclarations, dividendes) plutôt que sur des cours. */
+export const DOCUMENT_KINDS = Object.freeze(['political_transaction', 'disclosure_delay', 'dividend_event']);
 export const INSIDER_KINDS = Object.freeze(['insider_filing', 'insider_cluster']);
 /** Codes SEC Form 4 courants : achat, vente, attribution, exercice, retenue fiscale, don. */
 export const INSIDER_CODES = Object.freeze(['P', 'S', 'A', 'M', 'F', 'G']);
@@ -70,6 +72,20 @@ export function validateRuleInput(input) {
       codes = [...new Set(p.codes)].sort();
     }
     params = { window_days: windowDays, codes };
+  } else if (input.kind === 'political_transaction') {
+    const windowDays = p.window_days === undefined ? 7 : p.window_days;
+    if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 60) throw httpError(400, 'window_days entier entre 1 et 60.');
+    params = { window_days: windowDays };
+  } else if (input.kind === 'disclosure_delay') {
+    if (!Number.isInteger(p.max_days) || p.max_days < 1 || p.max_days > 365) throw httpError(400, 'max_days entier entre 1 et 365.');
+    if (!['insider', 'political', 'both'].includes(p.scope)) throw httpError(400, 'scope : insider, political ou both.');
+    const windowDays = p.window_days === undefined ? 7 : p.window_days;
+    if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 60) throw httpError(400, 'window_days entier entre 1 et 60.');
+    params = { max_days: p.max_days, scope: p.scope, window_days: windowDays };
+  } else if (input.kind === 'dividend_event') {
+    const horizonDays = p.horizon_days === undefined ? 14 : p.horizon_days;
+    if (!Number.isInteger(horizonDays) || horizonDays < 1 || horizonDays > 90) throw httpError(400, 'horizon_days entier entre 1 et 90.');
+    params = { horizon_days: horizonDays };
   } else if (input.kind === 'insider_cluster') {
     if (!Number.isInteger(p.min_owners) || p.min_owners < 2 || p.min_owners > 20) throw httpError(400, 'min_owners entier entre 2 et 20.');
     const windowDays = p.window_days === undefined ? 30 : p.window_days;
@@ -185,9 +201,95 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
     FROM insider_transactions WHERE ticker = ? AND filing_date > ? AND filing_date <= ? AND meridien_source_eligible(source) = 1
     ORDER BY filing_date, accession_number`);
   const shift = (date, days) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+  const politicalStmt = db.prepare(`SELECT id, source, person_name, role, country, transaction_type, transaction_date, filing_date, publication_date,
+      amount_min, amount_max, currency, source_url, verification_status, asset_name
+    FROM political_disclosures WHERE ticker = ? AND is_current = 1 AND record_kind = 'transaction'
+      AND COALESCE(publication_date, filing_date) > ? AND COALESCE(publication_date, filing_date) <= ?
+    ORDER BY COALESCE(publication_date, filing_date), id`);
+  const insiderDelayStmt = db.prepare(`SELECT accession_number, reporting_owner_name, transaction_date, filing_date, transaction_code, filing_url, source
+    FROM insider_transactions WHERE ticker = ? AND filing_date > ? AND filing_date <= ? AND meridien_source_eligible(source) = 1
+    ORDER BY filing_date, accession_number`);
+  const dividendStmt = db.prepare(`SELECT id, amount, currency, ex_date, pay_date, announce_date, status, source, created FROM dividends
+    WHERE ticker = ? AND ex_date > ? AND ex_date <= ? AND meridien_source_eligible(source) = 1 AND status NOT IN ('cancelled')
+      AND COALESCE(announce_date, substr(created, 1, 10)) <= ?
+    ORDER BY ex_date, id`);
+  const neutral = 'Document public : aucune opération n’est qualifiée de positive, négative, suspecte ou illégale.';
+  const record = (rule, ticker, obsDate, measured, threshold, details) => {
+    const res = insert.run(`ale_${crypto.randomBytes(8).toString('hex')}`, rule.id, rule.owner_key_id, ticker, obsDate, triggeredAt, measured, threshold, JSON.stringify(details));
+    if (res.changes) report.triggered += 1; else report.duplicates_ignored += 1;
+  };
+  const delayDays = (from, to) => (from && to ? daysBetween(from, to) : null);
+  const evaluateDocumentRule = (rule, params, ticker) => {
+    if (rule.kind === 'political_transaction') {
+      const rows = politicalStmt.all(ticker, shift(asOf, -params.window_days), asOf);
+      const byDate = new Map();
+      for (const r of rows) {
+        const key = r.publication_date ?? r.filing_date;
+        byDate.set(key, [...(byDate.get(key) || []), r]);
+      }
+      for (const [date, list] of byDate) {
+        record(rule, ticker, date, list.length, 1, {
+          disclosures: list.slice(0, 20).map((r) => ({
+            person: r.person_name, role: r.role ?? null, country: r.country, source: r.source, asset: r.asset_name ?? null,
+            transaction_type: r.transaction_type ?? null, transaction_date: r.transaction_date ?? null, filing_date: r.filing_date ?? null,
+            publication_date: r.publication_date ?? null,
+            // Fourchette déclarée uniquement : jamais de montant exact déduit.
+            amount_range: { min: r.amount_min ?? null, max: r.amount_max ?? null, currency: r.currency ?? null },
+            disclosure_delay_days: delayDays(r.transaction_date, r.filing_date), verification_status: r.verification_status,
+            source_url: r.source_url,
+          })),
+          count: list.length, params, note: neutral,
+        });
+      }
+      return;
+    }
+    if (rule.kind === 'dividend_event') {
+      const rows = dividendStmt.all(ticker, asOf, shift(asOf, params.horizon_days), asOf);
+      for (const r of rows) {
+        record(rule, ticker, r.ex_date, r.amount, params.horizon_days, {
+          amount: r.amount, currency: r.currency, ex_date: r.ex_date, pay_date: r.pay_date ?? null, announce_date: r.announce_date ?? null,
+          status: r.status, source: r.source, days_until_ex: daysBetween(asOf, r.ex_date), params,
+          note: 'Événement annoncé ou stocké : un dividende peut être modifié ou annulé avant son détachement.',
+        });
+      }
+      return;
+    }
+    // disclosure_delay : délai entre opération et dépôt supérieur au seuil (déclarations déposées dans la fenêtre).
+    const late = [];
+    if (params.scope !== 'political') {
+      for (const r of insiderDelayStmt.all(ticker, shift(asOf, -params.window_days), asOf)) {
+        if (!isEligibleIntelligenceSource(r.source)) continue;
+        const d = delayDays(r.transaction_date, r.filing_date);
+        if (d !== null && d > params.max_days) late.push({ kind: 'insider', filing_date: r.filing_date, transaction_date: r.transaction_date, delay_days: d, who: r.reporting_owner_name, reference: r.accession_number, url: r.filing_url ?? null });
+      }
+    }
+    if (params.scope !== 'insider') {
+      for (const r of politicalStmt.all(ticker, shift(asOf, -params.window_days), asOf)) {
+        const d = delayDays(r.transaction_date, r.filing_date);
+        if (d !== null && d > params.max_days) late.push({ kind: 'political', filing_date: r.filing_date, transaction_date: r.transaction_date, delay_days: d, who: r.person_name, reference: r.id, url: r.source_url });
+      }
+    }
+    const byDate = new Map();
+    for (const l of late) byDate.set(l.filing_date, [...(byDate.get(l.filing_date) || []), l]);
+    for (const [date, list] of byDate) {
+      // Dédoublonnage par référence de dépôt : plusieurs lignes d'une même déclaration comptent une fois.
+      const unique = [...new Map(list.map((l) => [`${l.kind}:${l.reference}`, l])).values()];
+      record(rule, ticker, date, Math.max(...unique.map((l) => l.delay_days)), params.max_days, {
+        late: unique.slice(0, 20), count: unique.length, params,
+        note: 'Délai de déclaration observé (date d’opération → date de dépôt). Un délai long n’est pas, en soi, une irrégularité.',
+      });
+    }
+  };
   for (const rule of rules) {
     const params = JSON.parse(rule.params_json);
     const tickers = rule.ticker ? [rule.ticker] : watchlist;
+    if (DOCUMENT_KINDS.includes(rule.kind)) {
+      for (const ticker of tickers) {
+        report.checked += 1;
+        evaluateDocumentRule(rule, params, ticker);
+      }
+      continue;
+    }
     if (INSIDER_KINDS.includes(rule.kind)) {
       for (const ticker of tickers) {
         report.checked += 1;

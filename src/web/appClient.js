@@ -784,10 +784,33 @@
       if (r.kind === 'volume_ratio') return t('alerts.desc.volume', { ratio: fmt(p.min_ratio, 2), n: p.lookback });
       if (r.kind === 'insider_filing') return t('alerts.desc.insiderFiling', { days: p.window_days, codes: p.codes ? esc(p.codes.join(', ')) : t('alerts.allCodes') });
       if (r.kind === 'insider_cluster') return t('alerts.desc.insiderCluster', { n: p.min_owners, days: p.window_days });
+      if (r.kind === 'political_transaction') return t('alerts.desc.political', { days: p.window_days });
+      if (r.kind === 'disclosure_delay') return t('alerts.desc.delay', { n: p.max_days, scope: t(`alerts.scope.${p.scope}`), days: p.window_days });
+      if (r.kind === 'dividend_event') return t('alerts.desc.dividend', { days: p.horizon_days });
       return t('alerts.desc.cross', { level: fmt(p.level, 4), dir: t(`alerts.dir.${p.direction}`) });
     };
     const isInsider = (k) => k === 'insider_filing' || k === 'insider_cluster';
-    const measured = (e) => (e.kind === 'price_change_pct' ? `${fmt(e.measured_value, 2)} %` : e.kind === 'volume_ratio' ? `× ${fmt(e.measured_value, 2)}`
+    const isDocument = (k) => ['political_transaction', 'disclosure_delay', 'dividend_event'].includes(k);
+    const safeLink = (url, label) => {
+      try { const u = new URL(url); return u.protocol === 'https:' ? `<a href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>` : ''; } catch { return ''; }
+    };
+    const range = (r) => (r.min === null && r.max === null ? t('common.missing') : `${r.min !== null ? fmt(r.min, 0) : '?'} – ${r.max !== null ? fmt(r.max, 0) : '?'} ${esc(r.currency || '')}`);
+    const documentCells = (e) => {
+      const d = e.details;
+      if (e.kind === 'political_transaction') {
+        return [`${t('alerts.publishedOn')} ${esc(dateFr(e.observation_date) || e.observation_date)}`,
+          d.disclosures.map((x) => `${esc(x.person)}${x.role ? ` (${esc(x.role)})` : ''} · ${esc(x.transaction_type || '')} · ${t('alerts.declaredRange')} ${range(x.amount_range)}<br><span class="t-micro">${t('alerts.transactedOn')} ${esc(x.transaction_date || '?')} · ${t('alerts.filedOn')} ${esc(x.filing_date || '?')}${x.disclosure_delay_days !== null ? ` · ${t('alerts.delay', { n: x.disclosure_delay_days })}` : ''}</span> ${safeLink(x.source_url, t('alerts.document'))}`).join('<br>')];
+      }
+      if (e.kind === 'disclosure_delay') {
+        return [`${t('alerts.filedOn')} ${esc(dateFr(e.observation_date) || e.observation_date)}`,
+          d.late.map((x) => `${esc(x.who)} · ${t(`alerts.scope.${x.kind}`)} · ${t('alerts.delay', { n: x.delay_days })}<br><span class="t-micro">${t('alerts.transactedOn')} ${esc(x.transaction_date)}</span> ${x.url ? safeLink(x.url, t('alerts.document')) : ''}`).join('<br>')];
+      }
+      return [`${t('alerts.exDate')} ${esc(dateFr(d.ex_date) || d.ex_date)}<br><span class="t-micro">${t('alerts.inDays', { n: d.days_until_ex })}${d.pay_date ? ` · ${t('alerts.payDate')} ${esc(dateFr(d.pay_date) || d.pay_date)}` : ''}</span>`,
+        `${esc(d.source)}<br><span class="t-micro">${esc(t(`dividends.status.${['announced', 'paid', 'estimated', 'cancelled'].includes(d.status) ? d.status : 'unknown'}`))}</span>`];
+    };
+    const measured = (e) => (e.kind === 'dividend_event' ? `${fmt(e.measured_value, 4)} ${esc(e.details.currency || '')}`
+      : e.kind === 'political_transaction' ? t('alerts.filings', { n: e.measured_value })
+        : e.kind === 'disclosure_delay' ? t('alerts.delay', { n: e.measured_value }) : e.kind === 'price_change_pct' ? `${fmt(e.measured_value, 2)} %` : e.kind === 'volume_ratio' ? `× ${fmt(e.measured_value, 2)}`
       : e.kind === 'insider_filing' ? t('alerts.filings', { n: e.measured_value }) : e.kind === 'insider_cluster' ? t('alerts.owners', { n: e.measured_value }) : fmt(e.measured_value, 4));
     const secLink = (url) => {
       try { const u = new URL(url); return u.protocol === 'https:' && u.hostname === 'www.sec.gov' ? `<a href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">Form 4 ↗</a>` : ''; } catch { return ''; }
@@ -805,14 +828,17 @@
         <h2 id="alerts-new-title">${t('alerts.newRule')}</h2>
         <form id="alert-form" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;" novalidate>
           <div class="c-field"><label for="al-name">${t('alerts.name')}</label><input id="al-name" name="name" maxlength="120" required></div>
-          <div class="c-field"><label for="al-kind">${t('alerts.kindLabel')}</label><select id="al-kind" name="kind">${['price_change_pct', 'volume_ratio', 'price_cross', 'insider_filing', 'insider_cluster'].map((k) => `<option value="${k}">${kindLabel(k)}</option>`).join('')}</select></div>
+          <div class="c-field"><label for="al-kind">${t('alerts.kindLabel')}</label><select id="al-kind" name="kind">${['price_change_pct', 'volume_ratio', 'price_cross', 'insider_filing', 'insider_cluster', 'political_transaction', 'disclosure_delay', 'dividend_event'].map((k) => `<option value="${k}">${kindLabel(k)}</option>`).join('')}</select></div>
           <div class="c-field"><label for="al-ticker">${t('alerts.ticker')}</label><input id="al-ticker" name="ticker" maxlength="24" placeholder="${t('alerts.tickerPlaceholder')}"></div>
           <div class="c-field" data-kind-field="price_change_pct"><label for="al-pct">${t('alerts.thresholdPct')}</label><input id="al-pct" name="threshold_pct" type="number" min="0.1" max="100" step="0.1" value="5"></div>
           <div class="c-field" data-kind-field="price_change_pct"><label for="al-dir">${t('alerts.direction')}</label><select id="al-dir" name="direction">${['up', 'down', 'either'].map((d) => `<option value="${d}">${t(`alerts.dir.${d}`)}</option>`).join('')}</select></div>
           <div class="c-field" data-kind-field="volume_ratio" hidden><label for="al-ratio">${t('alerts.minRatio')}</label><input id="al-ratio" name="min_ratio" type="number" min="1" max="100" step="0.1" value="3"></div>
           <div class="c-field" data-kind-field="volume_ratio" hidden><label for="al-lookback">${t('alerts.lookback')}</label><input id="al-lookback" name="lookback" type="number" min="5" max="60" step="1" value="20"></div>
           <div class="c-field" data-kind-field="price_cross" hidden><label for="al-level">${t('alerts.level')}</label><input id="al-level" name="level" type="number" min="0" step="any"></div>
-          <div class="c-field" data-kind-field="insider_filing insider_cluster" hidden><label for="al-window">${t('alerts.windowDays')}</label><input id="al-window" name="window_days" type="number" min="1" max="90" step="1" value="7"></div>
+          <div class="c-field" data-kind-field="disclosure_delay" hidden><label for="al-maxdays">${t('alerts.maxDelay')}</label><input id="al-maxdays" name="max_days" type="number" min="1" max="365" step="1" value="45"></div>
+          <div class="c-field" data-kind-field="disclosure_delay" hidden><label for="al-scope">${t('alerts.scopeLabel')}</label><select id="al-scope" name="scope">${['both', 'insider', 'political'].map((v) => `<option value="${v}">${t(`alerts.scope.${v}`)}</option>`).join('')}</select></div>
+          <div class="c-field" data-kind-field="dividend_event" hidden><label for="al-horizon">${t('alerts.horizonDays')}</label><input id="al-horizon" name="horizon_days" type="number" min="1" max="90" step="1" value="14"></div>
+          <div class="c-field" data-kind-field="insider_filing insider_cluster political_transaction disclosure_delay" hidden><label for="al-window">${t('alerts.windowDays')}</label><input id="al-window" name="window_days" type="number" min="1" max="90" step="1" value="7"></div>
           <div class="c-field" data-kind-field="insider_cluster" hidden><label for="al-owners">${t('alerts.minOwners')}</label><input id="al-owners" name="min_owners" type="number" min="2" max="20" step="1" value="3"></div>
           <fieldset class="c-field" data-kind-field="insider_filing" hidden style="border:1px solid var(--line-base);border-radius:6px;padding:6px 10px;"><legend class="t-micro">${t('alerts.codesLegend')}</legend>
             <div style="display:flex;gap:10px;flex-wrap:wrap;">${['P', 'S', 'A', 'M', 'F', 'G'].map((c) => `<label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" name="codes" value="${c}"> ${c}</label>`).join('')}</div></fieldset>
@@ -842,15 +868,17 @@
           <tbody>${events.data.map((e) => `<tr>
             <td>${esc(e.rule_name)}<br><span class="t-micro">${kindLabel(e.kind)}</span></td>
             <td><a href="/analyses/${encodeURIComponent(e.ticker)}" data-link>${esc(e.ticker)}</a></td>
-            <td class="is-num">${measured(e)}${isInsider(e.kind) ? '' : `<br><span class="t-micro">${t('alerts.threshold')} ${e.kind === 'price_change_pct' ? `${fmt(e.threshold, 2)} %` : e.kind === 'volume_ratio' ? `× ${fmt(e.threshold, 2)}` : fmt(e.threshold, 4)}</span>`}</td>
-            <td>${observationCell(e)}</td>
-            <td style="font-size:12px;">${sourceCell(e)}</td>
+            <td class="is-num">${measured(e)}${isInsider(e.kind) || isDocument(e.kind) ? '' : `<br><span class="t-micro">${t('alerts.threshold')} ${e.kind === 'price_change_pct' ? `${fmt(e.threshold, 2)} %` : e.kind === 'volume_ratio' ? `× ${fmt(e.threshold, 2)}` : fmt(e.threshold, 4)}</span>`}</td>
+            <td>${isDocument(e.kind) ? documentCells(e)[0] : observationCell(e)}</td>
+            <td style="font-size:12px;">${isDocument(e.kind) ? documentCells(e)[1] : sourceCell(e)}</td>
             <td>${e.read_at ? `<span class="c-chip c-chip--fait">${t('alerts.read')}</span>` : `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-alert-read="${esc(e.id)}" aria-label="${t('alerts.markRead')} — ${esc(e.ticker)}">${t('alerts.markRead')}</button>`}</td>
           </tr>`).join('') || `<tr><td colspan="6">${t('alerts.noEvents')}</td></tr>`}</tbody></table></div>
         ${events.pagination.has_more ? `<p class="t-micro">${t('alerts.truncated', { shown: events.data.length, total: events.pagination.total })}</p>` : ''}
         <p class="t-micro">${t('alerts.causalityNote')}</p>
       </section>
     </section>`;
+    // Badge de navigation aligné sur l'état affiché (création, évaluation, lecture).
+    refreshSessionBadge();
     const kindSelect = document.getElementById('al-kind');
     const syncKind = () => root.querySelectorAll('[data-kind-field]').forEach((el) => { el.hidden = !el.dataset.kindField.split(' ').includes(kindSelect.value); });
     kindSelect.addEventListener('change', syncKind);
@@ -869,6 +897,9 @@
         : kind === 'volume_ratio' ? { min_ratio: num('min_ratio'), lookback: num('lookback') }
           : kind === 'insider_filing' ? { window_days: num('window_days'), codes: codes.length ? codes : null }
             : kind === 'insider_cluster' ? { window_days: num('window_days'), min_owners: num('min_owners') }
+              : kind === 'political_transaction' ? { window_days: num('window_days') }
+                : kind === 'disclosure_delay' ? { max_days: num('max_days'), scope: String(f.get('scope')), window_days: num('window_days') }
+                  : kind === 'dividend_event' ? { horizon_days: num('horizon_days') }
               : { level: num('level'), direction: String(f.get('cross_direction')) };
       const ticker = String(f.get('ticker') || '').trim().toUpperCase();
       act(() => api('/api/v1/alerts/rules', { method: 'POST', body: JSON.stringify({ name: String(f.get('name') || '').trim(), kind, ticker: ticker || null, params }) }), t('alerts.created'));
@@ -2159,6 +2190,21 @@
     }
   }
 
+  /** Nombre de déclenchements non lus dans le lien de navigation « Alertes » (session avec read:data). */
+  async function refreshAlertsBadge(scopes) {
+    const link = document.getElementById('nav-alerts-link');
+    if (!link) return;
+    const base = t('nav.alerts');
+    const canRead = Array.isArray(scopes) && (scopes.includes('read:data') || scopes.includes('admin:jobs'));
+    let unread = 0;
+    if (canRead) {
+      try { unread = (await api('/api/v1/alerts/events?unread=1&limit=1')).unread || 0; } catch { unread = 0; }
+    }
+    link.textContent = unread > 0 ? `${base} (${unread})` : base;
+    if (unread > 0) link.setAttribute('aria-label', t('nav.alertsUnread', { n: unread }));
+    else link.removeAttribute('aria-label');
+  }
+
   async function refreshSessionBadge() {
     const badge = document.getElementById('session-badge');
     if (!badge) return;
@@ -2166,6 +2212,7 @@
       const me = await api('/api/v1/auth/me');
       badge.textContent = me.authenticated ? t('common.sessionNamed', { name: me.principal.name }) : t('common.notConnected');
       badge.className = `c-chip ${me.authenticated ? 'c-chip--up' : 'c-chip--fait'}`;
+      refreshAlertsBadge(me.authenticated ? (me.principal.scopes || []) : null);
     } catch {
       badge.textContent = t('common.unknownSession');
     }
