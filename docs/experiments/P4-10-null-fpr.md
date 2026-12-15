@@ -31,6 +31,22 @@ calculés : désactivés sous 8 dates alignées). Le validateur (`src/engine/dis
 (il relève d'une décision méthodologique, à trancher avant toute campagne réelle) ; il est consigné dans
 `TASK_BACKLOG.md`.
 
+## Option `requireComputableChecks` : mesure appariée (mêmes graines)
+
+| Monde (config. « matched ») | Mode historique | Mode strict | Différence |
+|---|---|---|---|
+| Nul, graines 2000–2299 | 9/300 = 3,00 % [1,38 % ; 5,62 %] | 8/300 = 2,67 % [1,16 % ; 5,19 %] | −1 faux positif : graine 2233, seul cas à PBO/RC non calculables ; les 8 autres identiques |
+| Signal injecté, graines 3000–3099 | 68/100 = 68,0 % [57,9 % ; 77,0 %] | 68/100 = 68,0 % [57,9 % ; 77,0 %] | 0 : mêmes 68 graines détectées |
+
+Fichiers : `null-fpr-matched-strict-2026-12-15.json`, `signal-power-matched-2026-12-15.json`,
+`signal-power-matched-strict-2026-12-15.json`. Les détections statistiques (FDR + IC > 0) sont 100/100 dans le
+monde avec signal : l'écart avec 68 % vient des autres contrôles (PSR, PBO, Reality Check, Sharpe après coûts).
+
+**Recommandation** : activer `requireComputableChecks` par défaut. Dans cette mesure, il retire un faux positif
+sans perdre aucune détection. Limite : un seul cas concerné sur 300 ; l'effet réel dépendra de la fréquence des
+fenêtres trop courtes sur données réelles. Activer l'option modifie l'empreinte de protocole (les nouveaux runs
+réévaluent leurs candidats ; les anciens restent stockés). Décision laissée à l'utilisateur.
+
 ## Lecture
 
 - Le précédent constat « 0 faux positif sur 8 runs » était compatible avec ce taux : 8 runs ne
