@@ -23,14 +23,14 @@ import { fileURLToPath } from 'node:url';
 const SELF = fileURLToPath(import.meta.url);
 
 /** Configuration identique au banc de calibration (scripts/benchmark-discovery.js, section 6). */
-export function nullRunConfig({ seed, matched }) {
+export function nullRunConfig({ seed, matched, strict = false }) {
   return {
     datasetName: `fpr-${matched ? 'matched' : 'default'}-null-${seed}`,
     seed: 5000 + seed,
     target: matched ? { horizon: 1, field: 'value' } : undefined,
     holdout: { fraction: 0.2, minDates: 40 },
     search: { budget: 8, folds: 3, minTrainDates: 80, minResource: 1, maxResource: 2, reductionFactor: 2, modelTypes: ['mean', 'ridge', 'random_forest'] },
-    validation: { folds: 3, minTrainDates: 80, maxCandidates: 3 },
+    validation: { folds: 3, minTrainDates: 80, maxCandidates: 3, ...(strict ? { requireComputableChecks: true } : {}) },
     ...(matched ? {
       portfolio: { mode: 'long_short', topFraction: 0.3, maxWeight: 0.2, longOnly: false },
       costs: { transactionCostBps: 3, slippageBps: 1 },
@@ -90,11 +90,11 @@ export function wilson(k, n, z = 1.959963984540054) {
 }
 
 // ------------------------------------------------------------------ exécution d'un run
-async function runOne({ seed, matched }) {
+async function runOne({ seed, matched, strict = false, predictive = false }) {
   const { syntheticPanel } = await import('../src/engine/discovery/synthetic.js');
   const { DiscoveryEngine } = await import('../src/engine/discovery/engine.js');
-  const bars = syntheticPanel({ symbols: 16, days: 420, seed, predictive: false });
-  const engine = new DiscoveryEngine({ dbPath: ':memory:', config: nullRunConfig({ seed, matched }) });
+  const bars = syntheticPanel({ symbols: 16, days: 420, seed, predictive });
+  const engine = new DiscoveryEngine({ dbPath: ':memory:', config: nullRunConfig({ seed, matched, strict }) });
   const started = performance.now();
   try {
     const out = await engine.run({ bars, dataset: { source: 'bench-null-fpr' } });
@@ -120,7 +120,7 @@ async function runOne({ seed, matched }) {
 
 if (!isMainThread) {
   // Travailleur : exécute séquentiellement les graines reçues et renvoie chaque résultat.
-  for (const seed of workerData.seeds) parentPort.postMessage(await runOne({ seed, matched: workerData.matched }));
+  for (const seed of workerData.seeds) parentPort.postMessage(await runOne({ seed, matched: workerData.matched, strict: workerData.strict, predictive: workerData.predictive }));
 } else if (process.argv[1] === SELF) {
   const arg = (name, fallback) => {
     const i = process.argv.indexOf(`--${name}`);
@@ -131,6 +131,10 @@ if (!isMainThread) {
   const configName = arg('config', 'default');
   const seedBase = Number(arg('seed-base', '1000'));
   const outFile = arg('out', null);
+  const strict = process.argv.includes('--strict');
+  const world = arg('world', 'null');
+  if (!['null', 'signal'].includes(world)) { console.error('--world : null ou signal.'); process.exit(2); }
+  const predictive = world === 'signal';
   if (!Number.isInteger(runs) || runs < 1 || !['default', 'matched'].includes(configName) || !Number.isInteger(seedBase)) {
     console.error('Paramètres invalides.');
     process.exit(2);
@@ -141,7 +145,7 @@ if (!isMainThread) {
   const started = performance.now();
   const results = [];
   await Promise.all(buckets.map((bucket) => new Promise((resolve, reject) => {
-    const worker = new Worker(SELF, { workerData: { seeds: bucket, matched } });
+    const worker = new Worker(SELF, { workerData: { seeds: bucket, matched, strict, predictive } });
     worker.on('message', (r) => {
       results.push(r);
       if (results.length % 10 === 0 || results.length === runs) process.stderr.write(`… ${results.length}/${runs} runs\n`);
@@ -159,8 +163,9 @@ if (!isMainThread) {
     task: 'P4-10',
     generated_at: new Date().toISOString(),
     node: process.version,
-    config: { name: configName, ...nullRunConfig({ seed: 0, matched }), datasetName: undefined, seed: undefined, artifactsDir: undefined },
-    panel: { symbols: 16, days: 420, predictive: false, seeds: { from: seedBase, to: seedBase + runs - 1 } },
+    config: { name: configName, strict, ...nullRunConfig({ seed: 0, matched, strict }), datasetName: undefined, seed: undefined, artifactsDir: undefined },
+    world,
+    panel: { symbols: 16, days: 420, predictive, seeds: { from: seedBase, to: seedBase + runs - 1 } },
     runs_requested: runs,
     runs_completed: ok.length,
     runs_failed: results.length - ok.length,
@@ -175,14 +180,16 @@ if (!isMainThread) {
     wall_clock_s: Math.round((performance.now() - started) / 1000),
     concurrency,
     per_run: results,
-    interpretation: 'Proportion de mondes nuls où au moins un candidat est validé indépendamment (taux d’erreur par famille au niveau du run). Mesure valable pour ce générateur synthétique et cette configuration uniquement.',
+    interpretation: predictive
+      ? 'Monde avec signal injecté : proportion de runs validant au moins un candidat (puissance de détection). Le champ false_positive_* désigne ici des validations, pas des erreurs.'
+      : 'Proportion de mondes nuls où au moins un candidat est validé indépendamment (taux d’erreur par famille au niveau du run). Mesure valable pour ce générateur synthétique et cette configuration uniquement.',
   };
   const json = `${JSON.stringify(report, null, 2)}\n`;
   if (outFile) fs.writeFileSync(outFile, json);
   const pct = (x) => `${(100 * x).toFixed(2)} %`;
-  console.log(`Runs nuls : ${ok.length}/${runs} terminés (${report.runs_failed} en erreur), ${report.wall_clock_s} s, ${concurrency} travailleurs`);
+  console.log(`Monde ${world}${strict ? ' (contrôles obligatoires)' : ''} — runs : ${ok.length}/${runs} terminés (${report.runs_failed} en erreur), ${report.wall_clock_s} s, ${concurrency} travailleurs`);
   if (ok.length) {
-    console.log(`Faux positifs (≥ 1 candidat validé) : ${fpRuns}/${ok.length} = ${pct(report.false_positive_run_rate)}`);
+    console.log(`${predictive ? 'Détections validées' : 'Faux positifs'} (≥ 1 candidat validé) : ${fpRuns}/${ok.length} = ${pct(report.false_positive_run_rate)}`);
     console.log(`IC 95 % Clopper-Pearson : [${pct(report.clopper_pearson_95.lower)} ; ${pct(report.clopper_pearson_95.upper)}]`);
     console.log(`IC 95 % Wilson : [${pct(report.wilson_95.lower)} ; ${pct(report.wilson_95.upper)}]`);
     console.log(`Détections statistiques (FDR + IC de rang > 0) : ${detectRuns}/${ok.length}`);
