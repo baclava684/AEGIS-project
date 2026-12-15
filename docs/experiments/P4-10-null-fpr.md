@@ -45,7 +45,11 @@ monde avec signal : l'écart avec 68 % vient des autres contrôles (PSR, PBO, Re
 **Recommandation** : activer `requireComputableChecks` par défaut. Dans cette mesure, il retire un faux positif
 sans perdre aucune détection. Limite : un seul cas concerné sur 300 ; l'effet réel dépendra de la fréquence des
 fenêtres trop courtes sur données réelles. Activer l'option modifie l'empreinte de protocole (les nouveaux runs
-réévaluent leurs candidats ; les anciens restent stockés). Décision laissée à l'utilisateur.
+réévaluent leurs candidats ; les anciens restent stockés).
+
+**Décision (15 décembre 2026, utilisateur)** : option activée par défaut dans le moteur
+(`requireComputableChecks: true`). Le script reproduit l'ancien comportement avec `--historical`.
+Une campagne plus large est ensuite lancée pour confirmer l'effet (section suivante).
 
 ## Lecture
 
