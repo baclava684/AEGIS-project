@@ -367,3 +367,11 @@ avec `--historical` pour l'ancien comportement. verify:all 453/0. Campagne élar
 Migration 019, types political_transaction / disclosure_delay / dividend_event, badge « Alertes (N) ».
 Le contrôle navigateur a trouvé un défaut réel (badge non rafraîchi après « Évaluer maintenant »), corrigé.
 Suite 61 : 8 tests. verify:all 454/0, OpenAPI 68, navigateur 4/4.
+
+
+## Assistant de stratégie — 2026-12-15
+
+Migration 020, `src/engine/assistant.js` (déterministe, sans LLM externe), 5 routes, page /assistant sous
+Stratégies, exécution sur confirmation via proposeStrategy et research.run (expérience réellement exécutée en
+test). Correctif transversal : liens sans classe stylés (contraste AA sombre). verify:all 456/0, OpenAPI 72,
+navigateur : assistant, navigation stratégies, fournisseurs, rôles 4/4 chacun.

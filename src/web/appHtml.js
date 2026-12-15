@@ -140,6 +140,8 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
 
     .c-table-wrap { min-width:0; max-width:100%; overflow-x:auto; border:1px solid var(--line-base); border-radius:var(--r-md); background:var(--bg-elev-1); }
     .c-table a { color:var(--text-hi); text-decoration:underline; text-underline-offset:.15em; }
+    /* Liens de contenu sans classe : jamais le bleu par défaut du navigateur (contraste insuffisant en thème sombre). */
+    #app-main a:not([class]) { color:var(--text-hi); text-decoration:underline; text-underline-offset:.15em; }
     .c-table { width:100%; border-collapse:collapse; font-size:13.5px; }
     .c-table th, .c-table td { padding:11px 14px; text-align:left; border-bottom:1px solid var(--line-subtle); }
     .c-table thead th { background:var(--bg-elev-2); font-family:var(--font-mono); font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--text-low); white-space:nowrap; }
@@ -299,6 +301,7 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
             <a href="/recommandations" data-link data-i18n="nav.recommendations">${tr('nav.recommendations')}</a>
             <a href="/strategies" data-link data-i18n="nav.strategies">${tr('nav.strategies')}</a>
             <a href="/discord" data-link data-i18n="nav.discordSub" class="c-nav__sub">${tr('nav.discordSub')}</a>
+            <a href="/assistant" data-link data-i18n="nav.assistantSub" class="c-nav__sub">${tr('nav.assistantSub')}</a>
             <a href="/calendrier" data-link data-i18n="nav.calendar">${tr('nav.calendar')}</a>
           </div>
         </div>
