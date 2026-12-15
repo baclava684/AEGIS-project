@@ -2,6 +2,7 @@ import { listSecQueue, retrySecQueueEntry } from './ingestion/secQueueAdmin.js';
 import { getSecDiagnostics } from './ingestion/secDiagnostics.js';
 import { listPolitical, normalizeUsDisclosure, persistPolitical } from './ingestion/political.js';
 import { computeMovers } from './engine/movers.js';
+import { computeMarketSignals } from './engine/marketSignals.js';
 import { listDividendEvents, computeDividendYields } from './engine/dividends.js';
 import { summarizeDataQuality } from './engine/dataQuality.js';
 import { createConversation, listConversations, getConversation, postMessage, decideAction } from './engine/assistant.js';
@@ -658,6 +659,16 @@ export function createHttpServer(ctx) {
           const country = urlObj.searchParams.get('country');
           if (country !== null && !/^[A-Z]{2}$/.test(country)) return sendJson(res, 400, { error: 'Pays invalide (code ISO à deux lettres majuscules).' });
           return sendJson(res, 200, computeMovers(db, { limit, date, country }));
+        }
+        if (method === 'GET' && pathname === '/api/v1/movers/signals') {
+          const keys = [...urlObj.searchParams.keys()];
+          if (keys.some((k) => !['date', 'country', 'limit'].includes(k)) || new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Paramètres inconnus ou répétés.' });
+          const { limit } = parsePagination(urlObj, { defaultLimit: 20, maxLimit: 100 });
+          const date = urlObj.searchParams.get('date') || marketDate(new Date(), config.timezone);
+          if (!isValidCivilDate(date) || date > marketDate(new Date(), config.timezone)) return sendJson(res, 400, { error: 'Date invalide ou future.' });
+          const country = urlObj.searchParams.get('country');
+          if (country !== null && !/^[A-Z]{2}$/.test(country)) return sendJson(res, 400, { error: 'Pays invalide (code ISO à deux lettres majuscules).' });
+          return sendJson(res, 200, computeMarketSignals(db, { date, limit, country }));
         }
         // ---- Assistant de stratégie : conversations par clé, actions exécutées après confirmation ----
         if (pathname.startsWith('/api/v1/assistant/')) {

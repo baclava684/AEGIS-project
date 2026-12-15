@@ -406,3 +406,9 @@ sources d'ingestion, fournisseurs pour les administrateurs). Audit navigateur de
 
 Campagne élargie P4-10 : strict = historique sur 1 000 nuls (23/1000) et 300 signal (215/300), aucune graine différente ;
 documenté comme garde-fou sans effet mesurable, pas comme amélioration chiffrée.
+
+
+## Signaux de marché complémentaires — 2026-12-15
+
+52 semaines (classés par dépassement relatif), gaps, volume relatif, volatilité 20/60 sur cours éligibles ;
+route /api/v1/movers/signals, section /movers, tests 67. verify:all 466/0, OpenAPI 73.

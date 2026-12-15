@@ -748,7 +748,8 @@
   async function renderMovers(filters = {}) {
     filters = { ...filters };
     if (!filters.country) delete filters.country;
-    const result = await api(`/api/v1/movers?${new URLSearchParams(filters)}`);
+    const [result, signals] = await Promise.all([api(`/api/v1/movers?${new URLSearchParams(filters)}`), api(`/api/v1/movers/signals?${new URLSearchParams(filters)}`)]);
+    const signalTable = (title, rows, value, extra) => `<section class="c-card"><h3 style="margin:0;font-size:15px;">${title}</h3><div class="c-table-wrap" tabindex="0" role="region" aria-label="${esc(title)}"><table class="c-table"><thead><tr><th>${t('signals.colTicker')}</th><th class="is-num">${t('signals.colValue')}</th><th>${t('signals.colDetail')}</th></tr></thead><tbody>${rows.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a><br><span class="t-micro">${esc(r.date)} · ${esc(r.source)}${r.close_attested ? '' : ` · ${t('common.closedUnverified')}`}</span></td><td class="is-num">${value(r)}</td><td style="font-size:12px;">${extra(r)}</td></tr>`).join('') || `<tr><td colspan="3">${t('signals.none')}</td></tr>`}</tbody></table></div></section>`;
     const ranking = (title, rows) => `<section class="c-card"><h2>${title}</h2><div class="c-table-wrap" tabindex="0" role="region" aria-label="Tableau défilant horizontalement"><table class="c-table"><thead><tr><th>Titre</th><th>Variation brute</th><th>Volume titres</th><th>Observations / source</th></tr></thead><tbody>${rows.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a><br>${esc(r.currency)}</td><td>${fmt(r.change_pct)} %</td><td>${fmt(r.volume,0) ?? t('common.missing')}</td><td>${esc(r.previous_date)} → ${esc(r.date)}<br>${esc(r.source)}<br>${r.close_attested ? 'Attestation déclarative présente' : 'Clôture non attestée'}<br>Collecte : ${dateTimeFr(r.retrieved_at) || t('common.missing')}</td></tr>`).join('') || '<tr><td colspan="4">Pas assez de cours non fictifs comparables.</td></tr>'}</tbody></table></div></section>`;
     root.innerHTML = `<section style="display:grid;gap:20px;">
       <h1>Mouvements de marché — univers local</h1>
@@ -757,6 +758,16 @@
       <p>Dernière observation : ${esc(result.as_of || 'aucune')} · ${result.coverage.comparable} titre(s) comparables, ${result.coverage.excluded} exclu(s). Les dates peuvent révéler des cours anciens.</p>
       <div class="c-grid-3">${ranking('Hausses',result.gainers)}${ranking('Baisses',result.losers)}${ranking('Volumes les plus élevés',result.active)}</div>
       <div class="c-card">${result.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}</div>
+      <h2>${t('signals.title')}</h2>
+      <p class="t-micro" style="margin:0;">${t('signals.coverage', { evaluated: signals.coverage.evaluated, total: signals.coverage.companies, stale: signals.coverage.stale_or_missing })}</p>
+      <div class="c-grid-3">
+        ${signalTable(t('signals.highs'), signals.new_52w_highs, (r) => `+${fmt(r.beyond_pct, 2)} %`, (r) => t('signals.highDetail', { close: fmt(r.close, 2), prev: fmt(r.previous_high, 2), n: r.observations }))}
+        ${signalTable(t('signals.lows'), signals.new_52w_lows, (r) => `−${fmt(r.beyond_pct, 2)} %`, (r) => t('signals.lowDetail', { close: fmt(r.close, 2), prev: fmt(r.previous_low, 2), n: r.observations }))}
+        ${signalTable(t('signals.gaps'), signals.largest_gaps, (r) => `${fmt(r.gap_pct, 2)} %`, (r) => t('signals.gapDetail', { open: fmt(r.open, 2), prev: fmt(r.previous_close, 2), date: esc(r.previous_date) }))}
+        ${signalTable(t('signals.relVolume'), signals.relative_volume, (r) => `× ${fmt(r.ratio, 2)}`, (r) => t('signals.relVolumeDetail', { v: fmt(r.volume, 0), avg: fmt(r.average_20, 0) }))}
+        ${signalTable(t('signals.volChange'), signals.volatility_change, (r) => `× ${fmt(r.ratio, 2)}`, (r) => t('signals.volDetail', { recent: fmt(r.recent_20_annualized_pct, 1), prior: fmt(r.prior_60_annualized_pct, 1) }))}
+      </div>
+      <div class="c-card">${signals.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}</div>
     </section>`;
     document.getElementById('movers-filters').addEventListener('submit', (e) => {
       e.preventDefault(); const form = new FormData(e.currentTarget);
