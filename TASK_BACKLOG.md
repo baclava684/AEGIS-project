@@ -241,7 +241,7 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 
 ## Découverte — constats P4-10 (2026-12-15)
 
-- [ ] Décider si un contrôle PBO / Reality Check non calculable doit bloquer la validation (aujourd'hui : compté comme réussi ; 1 faux positif sur 9 en « matched » dans ce cas)
+- [ ] **Décision utilisateur** : activer `validation.requireComputableChecks` par défaut (option livrée ; mesure appariée : −1 faux positif sur 300, 0 détection perdue sur 100)
 - [ ] P4-12 : consolidation `research/` ↔ `discovery/`
 
 
