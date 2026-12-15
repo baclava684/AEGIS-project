@@ -3,19 +3,24 @@
  * Le comportement vit dans `src/web/appClient.js` (servi sous /app.js) : aucun script inline,
  * ce qui permet une CSP stricte `script-src 'self' 'nonce-…'`.
  */
-export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/', nonce = '', themeDefault = 'dark', locale = 'fr-FR' } = {}) {
+import { I18N_CATALOG, normalizeLocale, translate } from './i18n.js';
+
+export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/', nonce = '', themeDefault = 'dark', locale = 'fr-FR', translations = I18N_CATALOG } = {}) {
   const safeBrand = String(brandName).replace(/[<>&\"]/g, '');
   const nonceAttr = nonce ? ` nonce="${String(nonce).replace(/[^A-Za-z0-9+/=]/g, '')}"` : '';
   const theme = themeDefault === 'light' ? 'light' : 'dark';
+  const normalizedLocale = normalizeLocale(locale);
+  const htmlLang = normalizedLocale === 'en' ? 'en' : 'fr';
+  const tr = (key, vars) => translate(normalizedLocale, key, vars);
   // `<` est échappé pour qu'aucune valeur ne puisse fermer la balise de configuration
-  const bootConfig = JSON.stringify({ initialRoute, themeDefault: theme, locale, brandName: safeBrand }).replace(/</g, '\\u003c');
+  const bootConfig = JSON.stringify({ initialRoute, themeDefault: theme, locale: normalizedLocale, brandName: safeBrand, translations }).replace(/</g, '\\u003c');
   return `<!DOCTYPE html>
-<html lang="fr" data-theme="${theme}">
+<html lang="${htmlLang}" data-theme="${theme}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${safeBrand} — Terminal d'analyse boursière &amp; mémoire Obsidian</title>
-  <meta name="description" content="Application web d'analyse financière multi-couches, prévisions P10–P90 calibrées, stratégies comparées, calendrier dividendes et mémoire centrale Obsidian.">
+  <title>${tr('app.title', { brand: safeBrand })}</title>
+  <meta name="description" content="${tr('app.description')}">
   <meta name="color-scheme" content="dark light">
   <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico?v=2" sizes="any">
@@ -107,6 +112,13 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
     .c-btn--ghost:hover:not(:disabled) { background:var(--bg-elev-2); border-color:var(--accent-line); }
     .c-btn--sm { min-height:38px; padding:0 12px; font-size:12.5px; }
     .c-btn:disabled { opacity:.45; cursor:not-allowed; }
+    .c-seg { display:inline-flex; gap:4px; padding:4px; border:1px solid var(--line-base); border-radius:8px; background:var(--bg-void); }
+    .c-seg__btn { min-height:38px; padding:0 16px; border-radius:6px; border:1px solid transparent; background:transparent; color:var(--text-mid); font-size:13px; font-weight:500; cursor:pointer; transition: background var(--dur-1) var(--ease-out-quart), color var(--dur-1) var(--ease-out-quart), transform var(--dur-1) var(--ease-out-quart), box-shadow var(--dur-1); }
+    .c-seg__btn:hover { color:var(--text-hi); }
+    .c-seg__btn:active { transform: scale(.97); }
+    .c-seg__btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    .c-seg__btn.is-active { background:var(--text-hi); color:var(--text-invert); box-shadow: 0 1px 0 rgba(255,255,255,.08) inset; }
+    .c-seg__btn.is-active:hover { color:var(--text-invert); }
 
     .c-chip { display:inline-flex; align-items:center; gap:6px; padding:3px 8px; border-radius:4px; font-family:var(--font-mono); font-size:11px; text-transform:uppercase; letter-spacing:.05em; border:1px solid var(--line-strong); }
     .c-chip--fait { background:rgba(255,255,255,.04); color:var(--text-hi); }
@@ -274,51 +286,52 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
         <svg class="c-brand__logo" viewBox="0 0 512 512" role="img" aria-label="Logo ${safeBrand}"><defs><radialGradient id="brand-up" cx="0.26" cy="0.24" r="0.6"><stop offset="0" stop-color="#2FD37F" stop-opacity="0.2"/><stop offset="1" stop-color="#2FD37F" stop-opacity="0"/></radialGradient><radialGradient id="brand-down" cx="0.76" cy="0.82" r="0.6"><stop offset="0" stop-color="#F0554F" stop-opacity="0.18"/><stop offset="1" stop-color="#F0554F" stop-opacity="0"/></radialGradient></defs><rect width="512" height="512" rx="112" fill="#07090B"/><rect width="512" height="512" rx="112" fill="url(#brand-up)"/><rect width="512" height="512" rx="112" fill="url(#brand-down)"/><circle cx="256" cy="256" r="152" fill="none" stroke="#969EA6" stroke-opacity="0.36" stroke-width="5"/><path d="M164 348 L208 194" fill="none" stroke="#2FD37F" stroke-width="40" stroke-linecap="round"/><path d="M208 194 L256 296" fill="none" stroke="#F0554F" stroke-width="40" stroke-linecap="round"/><path d="M256 296 L304 194" fill="none" stroke="#2FD37F" stroke-width="40" stroke-linecap="round"/><path d="M304 194 L348 348" fill="none" stroke="#F0554F" stroke-width="40" stroke-linecap="round"/><rect x="1" y="1" width="510" height="510" rx="112" fill="none" stroke="#969EA6" stroke-opacity="0.22" stroke-width="2"/></svg>
         <span>${safeBrand}</span>
       </a>
-      <nav class="c-nav" aria-label="Navigation principale" id="main-nav">
-        <a href="/" data-link>Vue d’ensemble</a>
+      <nav class="c-nav" aria-label="${tr('common.mainNav')}" id="main-nav">
+        <a href="/" data-link data-i18n="nav.dashboard">${tr('nav.dashboard')}</a>
         <div class="c-nav__group">
-          <button type="button" class="c-nav__toggle" aria-expanded="false" aria-controls="nav-menu-analyses">Analyses<svg class="c-nav__caret" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button type="button" class="c-nav__toggle" aria-expanded="false" aria-controls="nav-menu-analyses"><span data-i18n="nav.analyses">${tr('nav.analyses')}</span><svg class="c-nav__caret" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <div class="c-nav__panel" id="nav-menu-analyses" hidden>
-            <a href="/analyses" data-link>Sociétés</a>
-            <a href="/previsions" data-link>Prévisions</a>
-            <a href="/recommandations" data-link>Recommandations</a>
-            <a href="/strategies" data-link>Stratégies</a>
-            <a href="/calendrier" data-link>Calendrier</a>
+            <a href="/analyses" data-link data-i18n="nav.companies">${tr('nav.companies')}</a>
+            <a href="/previsions" data-link data-i18n="nav.forecasts">${tr('nav.forecasts')}</a>
+            <a href="/recommandations" data-link data-i18n="nav.recommendations">${tr('nav.recommendations')}</a>
+            <a href="/strategies" data-link data-i18n="nav.strategies">${tr('nav.strategies')}</a>
+            <a href="/calendrier" data-link data-i18n="nav.calendar">${tr('nav.calendar')}</a>
           </div>
         </div>
         <div class="c-nav__group">
-          <button type="button" class="c-nav__toggle" aria-expanded="false" aria-controls="nav-menu-signaux">Signaux<svg class="c-nav__caret" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button type="button" class="c-nav__toggle" aria-expanded="false" aria-controls="nav-menu-signaux"><span data-i18n="nav.signals">${tr('nav.signals')}</span><svg class="c-nav__caret" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <div class="c-nav__panel" id="nav-menu-signaux" hidden>
-            <a href="/insider" data-link>Insider</a>
-            <a href="/politique" data-link>Déclarations politiques</a>
-            <a href="/movers" data-link>Mouvements de marché</a>
-            <a href="/cross-ref" data-link>Croisement des sources</a>
-            <a href="/discord" data-link>Discord</a>
+            <a href="/insider" data-link data-i18n="nav.insider">${tr('nav.insider')}</a>
+            <a href="/politique" data-link data-i18n="nav.political">${tr('nav.political')}</a>
+            <a href="/movers" data-link data-i18n="nav.movers">${tr('nav.movers')}</a>
+            <a href="/cross-ref" data-link data-i18n="nav.crossref">${tr('nav.crossref')}</a>
+            <a href="/discord" data-link data-i18n="nav.discord">${tr('nav.discord')}</a>
           </div>
         </div>
         <div class="c-nav__group">
-          <button type="button" class="c-nav__toggle" aria-expanded="false" aria-controls="nav-menu-recherche">Recherche<svg class="c-nav__caret" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button type="button" class="c-nav__toggle" aria-expanded="false" aria-controls="nav-menu-recherche"><span data-i18n="nav.research">${tr('nav.research')}</span><svg class="c-nav__caret" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <div class="c-nav__panel" id="nav-menu-recherche" hidden>
-            <a href="/recherche" data-link>Laboratoire quantitatif</a>
-            <a href="/rapports" data-link>Rapports</a>
-            <a href="/journal" data-link>Journal</a>
-            <a href="/methode" data-link>Méthode</a>
+            <a href="/recherche" data-link data-i18n="nav.researchLab">${tr('nav.researchLab')}</a>
+            <a href="/rapports" data-link data-i18n="nav.reports">${tr('nav.reports')}</a>
+            <a href="/journal" data-link data-i18n="nav.journal">${tr('nav.journal')}</a>
+            <a href="/methode" data-link data-i18n="nav.method">${tr('nav.method')}</a>
           </div>
         </div>
         <div class="c-nav__group">
-          <button type="button" class="c-nav__toggle" aria-expanded="false" aria-controls="nav-menu-admin">Admin<svg class="c-nav__caret" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button type="button" class="c-nav__toggle" aria-expanded="false" aria-controls="nav-menu-admin"><span data-i18n="nav.admin">${tr('nav.admin')}</span><svg class="c-nav__caret" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <div class="c-nav__panel" id="nav-menu-admin" hidden>
-            <a href="/admin" data-link>Console admin</a>
-            <a href="/acces" data-link>Accès</a>
-            <a href="/status" data-link>Santé</a>
-            <a href="/styleguide" data-link>Styleguide</a>
+            <a href="/admin" data-link data-i18n="nav.adminConsole">${tr('nav.adminConsole')}</a>
+            <a href="/acces" data-link data-i18n="nav.access">${tr('nav.access')}</a>
+            <a href="/status" data-link data-i18n="nav.status">${tr('nav.status')}</a>
+            <a href="/settings" data-link data-i18n="nav.settings">${tr('nav.settings')}</a>
+            <a href="/styleguide" data-link data-i18n="nav.styleguide">${tr('nav.styleguide')}</a>
           </div>
         </div>
       </nav>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <span class="c-chip c-chip--fait" id="session-badge">Session…</span>
-        <a href="/meridien.html" class="c-btn c-btn--ghost c-btn--sm" title="Ouvrir la landing autonome LIVRABLE A">Vitrine HTML</a>
-        <button type="button" class="c-btn c-btn--ghost c-btn--sm" id="app-theme-btn" aria-label="Basculer le thème clair ou sombre" title="Changer de thème"></button>
+        <span class="c-chip c-chip--fait" id="session-badge">${tr('common.loading')}</span>
+        <a href="/meridien.html" class="c-btn c-btn--ghost c-btn--sm" title="Ouvrir la landing autonome" data-i18n="nav.landing">${tr('nav.landing')}</a>
+        <button type="button" class="c-btn c-btn--ghost c-btn--sm" id="app-theme-btn" aria-label="${tr('common.themeTitle')}" title="${tr('common.themeTitle')}"></button>
       </div>
     </div>
   </header>
@@ -329,16 +342,16 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
 
   <main id="app-main" class="l-wrap" tabindex="-1">
     ${initialRoute === '/404'
-      ? '<div style="display:grid;gap:16px;max-width:60ch;"><span class="t-micro">Erreur 404</span><h1>Page introuvable</h1><p>Cette adresse ne correspond à aucune page du terminal.</p><div><a href="/" class="c-btn c-btn--primary">Retour à la vue globale</a></div></div>'
-      : `<p class="t-micro">Chargement du terminal ${safeBrand}…</p>`}
+      ? `<div style="display:grid;gap:16px;max-width:60ch;"><span class="t-micro">${tr('notfound.kicker')}</span><h1>${tr('notfound.title')}</h1><p>${tr('notfound.body')}</p><div><a href="/" class="c-btn c-btn--primary">${tr('notfound.back')}</a></div></div>`
+      : `<p class="t-micro">${tr('common.loadingTerminal')}</p>`}
   </main>
 
-  <div id="app-splash" class="c-splash" role="status" aria-label="Chargement du terminal Méridien" aria-live="polite">
+  <div id="app-splash" class="c-splash" role="status" aria-label="${tr('app.splashAria', { brand: safeBrand })}" aria-live="polite">
     <div class="c-splash__inner">
       <svg class="c-splash__mark" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><defs><radialGradient id="splash-up" cx="0.26" cy="0.24" r="0.6"><stop offset="0" stop-color="#2FD37F" stop-opacity="0.2"/><stop offset="1" stop-color="#2FD37F" stop-opacity="0"/></radialGradient><radialGradient id="splash-down" cx="0.76" cy="0.82" r="0.6"><stop offset="0" stop-color="#F0554F" stop-opacity="0.18"/><stop offset="1" stop-color="#F0554F" stop-opacity="0"/></radialGradient></defs><rect width="512" height="512" rx="112" fill="#07090B"/><rect width="512" height="512" rx="112" fill="url(#splash-up)"/><rect width="512" height="512" rx="112" fill="url(#splash-down)"/><circle cx="256" cy="256" r="152" fill="none" stroke="#969EA6" stroke-opacity="0.36" stroke-width="5"/><path d="M164 348 L208 194" fill="none" stroke="#2FD37F" stroke-width="40" stroke-linecap="round"/><path d="M208 194 L256 296" fill="none" stroke="#F0554F" stroke-width="40" stroke-linecap="round"/><path d="M256 296 L304 194" fill="none" stroke="#2FD37F" stroke-width="40" stroke-linecap="round"/><path d="M304 194 L348 348" fill="none" stroke="#F0554F" stroke-width="40" stroke-linecap="round"/><rect x="1" y="1" width="510" height="510" rx="112" fill="none" stroke="#969EA6" stroke-opacity="0.22" stroke-width="2"/></svg>
       <div class="c-splash__text">
-        <div class="c-splash__brand">Méridien</div>
-        <div class="c-splash__msg">Chargement du terminal…</div>
+        <div class="c-splash__brand">${safeBrand}</div>
+        <div class="c-splash__msg">${tr('common.loadingTerminal')}</div>
       </div>
       <div class="c-splash__bar"></div>
     </div>
@@ -346,7 +359,7 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
 
   <footer class="c-footer">
     <div class="l-wrap" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:14px;align-items:center;">
-      <div id="footer-health" class="c-status c-status--ok"><span class="c-status__dot"></span>Vérification de la santé système…</div>
+      <div id="footer-health" class="c-status c-status--ok"><span class="c-status__dot"></span>${tr('common.healthChecking')}</div>
     </div>
   </footer>
 

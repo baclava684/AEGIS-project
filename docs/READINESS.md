@@ -5,7 +5,7 @@ des rapports de chaque tranche. Ne pas lire un ancien compteur comme résultat a
 
 ## Vérifié localement
 
-- `npm run verify:all` : **416 tests, 23 suites, 0 échec** ; syntaxe 193 JS,
+- `npm run verify:all` : **420 tests, 23 suites, 0 échec** ; syntaxe 194 JS,
   lint, contrats, build et smoke HTTP.
 - OpenAPI 3.1 : 53 chemins validés.
 - Dernier contrôle navigateur admin : 4 combinaisons peuplées, rapport

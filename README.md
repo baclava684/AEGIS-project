@@ -1,10 +1,12 @@
 <p align="center"><img src="assets/icons/icon-192.png" width="80" alt="Méridien"></p>
 
-# Méridien : Stock market analysis with an Obsidian research journal
+# Méridien : Seven-layer stock research, built to learn from every forecast
 
-**What did you predict last quarter, why did you believe it, and how close were you?**
+**Turn scattered market signals into a structured investment thesis—and keep the evidence behind every call.**
 
-Méridien is a self-hosted stock research terminal that connects probabilistic forecasts to the notes behind them. It reads your Obsidian vault before each analysis, tracks outcomes in SQLite, and brings past mistakes into your next review.
+Méridien is a self-hosted equity research terminal for investors who want more than a one-line stock rating. It brings company fundamentals, dividends, macro conditions, news, policy, sector context, and carefully governed community signals into one transparent analysis. Each run produces a dated, probabilistic forecast, records its assumptions, and connects the result to your Obsidian research journal so you can see what worked, what did not, and why.
+
+Designed for independent investors and research teams, Méridien combines a polished web terminal with a local-first SQLite ledger, an Obsidian knowledge base, a REST API, and an MCP interface for AI assistants. You keep control of your workspace; the method stays inspectable and the forecasts can be checked against outcomes. Méridien is a decision-support and research tool—not investment advice or a promise of returns.
 
 [**⬇ Download ZIP**](https://github.com/baclava684/Meridian-project/archive/refs/heads/main.zip) · [Run the demo](#run-the-demo) · [Explore the research](#explore-the-research) · [Help build Méridien](#join-the-project)
 
@@ -21,15 +23,33 @@ Suppose you assign a 70% probability to a stock rising over the next month. One 
 | Stage | What Méridien does |
 | --- | --- |
 | Before a forecast | Reads company notes and previous analyses from your vault. |
-| During analysis | Uses a seven-layer scoring framework with the [unvalidated sector signal neutralized](docs/adr/013-neutralisation-momentum-non-valide.md) and records forecasts in a structured SQLite ledger. |
+| During analysis | Scores the thesis through seven weighted lenses, labels evidence as fact, estimate, or hypothesis, and records the dated forecast and its assumptions in SQLite. |
 | At the forecast horizon | Compares predictions with observed outcomes when eligible market data is available. |
-| Next review | Updates Markdown notes while preserving your designated `HUMAN` sections. |
+| Next review | Learns from resolved forecasts and updates Markdown notes while preserving your designated `HUMAN` sections. |
+
+### Seven layers. One explainable investment thesis.
+
+Instead of letting one headline or metric dominate the decision, Méridien brings seven complementary perspectives together. Each layer has a transparent baseline weight (neutral regime), a defined role, and a visible contribution to the analysis. The weights are recalibrated cautiously from resolved forecasts—not tuned to promise a particular outcome.
+
+| Analysis layer | Baseline weight | What it contributes |
+| --- | ---: | --- |
+| **Fundamentals** | 25% | Results, cash flows, and balance-sheet context: the company’s financial footing. |
+| **Dividends** | 12% | Dividend amount, ex-dividend date, and coverage: income and sustainability context. |
+| **Macro** | 15% | Rates, inflation, and energy: the wider forces that can change the investment case. |
+| **News** | 15% | News feeds, sentiment, and potential impact: a view of what is changing now. |
+| **Policy** | 10% | Regulation, sanctions, and tariffs: policy risks and catalysts. |
+| **Sector** | 13% | Relative positioning: how the company sits within its industry. |
+| **Community signals** | 10% | Authorized Discord contributors, with Bayesian shrinkage and safeguards against uncorroborated crowd influence. |
+
+*Weights shown are the documented neutral-regime starting weights and total 100%. Missing evidence stays missing; it is not silently replaced with a made-up value. An experimental sector-momentum signal is deliberately neutralized until it is validated.*
+
+The output is more than a score: it includes a P10–P50–P90 forecast range, a dated recommendation, assumptions, and invalidation conditions. Forecasts can then be reviewed against verified outcomes, helping you build a repeatable process rather than relying on memory or hindsight.
 
 Use the web terminal, integrate the [REST API](openapi.yaml), or connect an AI assistant through the [Model Context Protocol (MCP) server](MCP.md).
 
 ## Run the demo
 
-You need [Node.js 22.16 or newer](https://nodejs.org/en/download) with npm. **No `npm install` required for the demo; the app has no external runtime dependencies.** The interface and most technical guides are in French.
+You need [Node.js 22.16 or newer](https://nodejs.org/en/download) with npm. **No `npm install` required for the demo; the app has no external runtime dependencies.** The interface is available in French and English (switch in **Settings**).
 
 ### 1. Get the source
 
@@ -80,7 +100,7 @@ npm run benchmark:algorithm -- --json
 
 ## Join the project
 
-Our goal is a community where investors, researchers, designers, and developers build on each other's work. One person can spot a confusing forecast, another can reproduce it, and a third can turn that example into a regression test. **You don't have to do all three.**
+Our goal is a community where investors, researchers, designers, and developers build on each other's work — improving the terminal's interface and refining the forecasting algorithm together. One person can spot a confusing forecast, another can reproduce it, and a third can turn that example into a regression test. **You don't have to do all three.**
 
 ### Pick your first contribution
 
@@ -88,7 +108,7 @@ Our goal is a community where investors, researchers, designers, and developers 
 | --- | --- |
 | Open the demo and find one chart or label you can't explain. | [Report a problem](https://github.com/baclava684/Meridian-project/issues/new?template=problem.md) |
 | Help someone reproduce a reported issue, even if it works on your machine. | [Find a conversation](https://github.com/baclava684/Meridian-project/issues) |
-| Translate a French setup step or sketch a clearer way to show uncertainty. | [Suggest an improvement](https://github.com/baclava684/Meridian-project/issues/new?template=proposal.md) |
+| Improve a setup step or sketch a clearer way to show uncertainty. | [Suggest an improvement](https://github.com/baclava684/Meridian-project/issues/new?template=proposal.md) |
 | Reproduce a benchmark and document where the baseline wins. Negative results count. | [Share an experiment](https://github.com/baclava684/Meridian-project/issues/new?template=experiment.md) |
 
 **Looking for a bigger challenge?** Explore the [roadmap](docs/LIMITATIONS-ROADMAP.md), then propose one small milestone with a way to measure success. Tell others where you need a collaborator: data review, design, implementation, or testing.

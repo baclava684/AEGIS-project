@@ -5,7 +5,7 @@ Ce document permet à toute IA autorisée de comprendre, modifier et tester Mér
 ## 1. Conventions de code
 
 - **Runtime** : Node.js ≥ 22, ES Modules (`"type": "module"`). Zéro framework front, zéro dépendance runtime externe non justifiée dans `DEPENDENCIES.md`.
-- **Langue** : Interface utilisateur, documentation, notes Obsidian et rapports en **français (FR-FR)** ; identifiants de code et SQL en anglais snake_case/camelCase cohérent.
+- **Langue** : Interface utilisateur en **français (FR-FR) par défaut**, internationalisée en anglais via `src/web/i18n.js` et le sélecteur « Paramètres » ; documentation, notes Obsidian et rapports restent en français. Identifiants de code et SQL en anglais snake_case/camelCase cohérent.
 - **Données manquantes** : ne jamais afficher `0` pour une valeur inconnue ; retourner `null` en API/DB et afficher le badge `Donnée manquante` dans l'UI.
 - **URLs navigateur** : toujours relatives (`/api/v1/...`, `/health`), jamais `localhost` ni `127.0.0.1`.
 - **URLs absolues** : uniquement en configuration (`.env`, valeurs par défaut des sources live) et dans la documentation d'exploitation (`RUNBOOK.md`) ; les tests peuvent joindre un serveur éphémère sur `127.0.0.1` avec un port alloué par l'OS.
