@@ -396,3 +396,10 @@ signal « distribution > bénéfice », devise du BPA déclarée comme hypothès
 
 13 outils (list_dividend_events, get_dividend_yields, list_alert_events propriétaire seulement, même pour un
 administrateur). Tests 07/14/15/61 mis à jour. verify:all 462/0.
+
+
+## Données et intégrations + audit transversal du site — 2026-12-15
+
+Page /donnees et GET /api/v1/data/quality (ventilation éligibles/démonstration/non vérifiées par jeu de données,
+sources d'ingestion, fournisseurs pour les administrateurs). Audit navigateur de 24 routes × visiteur/admin ×
+2 largeurs × 2 thèmes = 192 combinaisons : 0 erreur JS, 0 débordement, 0 violation axe. verify:all 464/0.

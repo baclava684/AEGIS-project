@@ -764,6 +764,42 @@
     });
   }
 
+  /** Données et intégrations : qualité et provenance par jeu de données, sources d'ingestion, fournisseurs. */
+  async function renderData() {
+    const [q, me] = await Promise.all([api('/api/v1/data/quality'), api('/api/v1/auth/me')]);
+    const isAdmin = Boolean(me.authenticated && (me.principal.scopes || []).includes('admin:jobs'));
+    const pct = (a, b) => (b > 0 ? `${fmt((a / b) * 100, 1)} %` : t('common.dash'));
+    const statusChip = (st) => `<span class="c-chip ${st === 'ok' ? 'c-chip--up' : st === 'down' ? 'c-chip--down' : st === 'disabled' ? 'c-chip--missing' : 'c-chip--warn'}">${t(`data.sourceStatus.${['ok', 'down', 'degraded', 'never_run', 'disabled'].includes(st) ? st : 'degraded'}`)}</span>`;
+    root.innerHTML = `<section style="display:grid;gap:20px;">
+      <h1>${t('data.title')}</h1>
+      <p>${t('data.intro')}</p>
+      <section class="c-card" aria-labelledby="data-quality-title">
+        <h2 id="data-quality-title">${t('data.qualityTitle')}</h2>
+        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('data.qualityTitle')}"><table class="c-table">
+          <thead><tr><th>${t('data.colDataset')}</th><th class="is-num">${t('data.colTotal')}</th><th class="is-num">${t('data.colEligible')}</th><th class="is-num">${t('data.colExcluded')}</th><th>${t('data.colLatest')}</th><th>${t('data.colSources')}</th></tr></thead>
+          <tbody>${q.datasets.map((d) => `<tr>
+            <td>${esc(d.label)}</td>
+            <td class="is-num">${d.total}</td>
+            <td class="is-num">${d.eligible}<br><span class="t-micro">${pct(d.eligible, d.total)}</span></td>
+            <td class="is-num">${d.excluded.demo + d.excluded.unverified + d.excluded.blank_or_other}<br><span class="t-micro">${t('data.excludedDetail', { demo: d.excluded.demo, unverified: d.excluded.unverified })}</span></td>
+            <td>${d.latest_eligible_date ? esc(dateFr(String(d.latest_eligible_date).slice(0, 10)) || d.latest_eligible_date) : t('common.missing')}</td>
+            <td style="font-size:12px;">${d.top_sources.map((src) => `${esc(src.source)} (${src.rows})${src.eligible ? '' : ` <span class="c-chip c-chip--missing">${t('data.excludedChip')}</span>`}`).join('<br>') || t('common.dash')}</td>
+          </tr>`).join('')}</tbody></table></div>
+        ${q.notes.map((n) => `<p class="t-micro" style="margin:0;">${esc(n)}</p>`).join('')}
+      </section>
+      <section class="c-card" aria-labelledby="data-sources-title">
+        <h2 id="data-sources-title">${t('data.sourcesTitle')}</h2>
+        <p class="t-micro" style="margin:0;">${t('data.mode', { mode: esc(q.sources.mode), overall: esc(q.sources.overall) })}</p>
+        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('data.sourcesTitle')}"><table class="c-table">
+          <thead><tr><th>${t('data.colSource')}</th><th>${t('data.colState')}</th><th>${t('data.colLastSuccess')}</th><th class="is-num">${t('data.colFailures')}</th></tr></thead>
+          <tbody>${Object.entries(q.sources.sources).map(([name, st]) => `<tr><td class="t-mono">${esc(name)}</td><td>${statusChip(st.status)}</td><td>${st.last_success_at ? esc(dateTimeFr(st.last_success_at) || st.last_success_at) : t('common.missing')}</td><td class="is-num">${Number.isFinite(st.consecutive_failures) ? st.consecutive_failures : t('common.dash')}</td></tr>`).join('')}</tbody></table></div>
+      </section>
+      ${isAdmin ? '<section id="providers" class="c-card" aria-labelledby="providers-title"></section>'
+        : `<section class="c-card"><h2>${t('providers.title')}</h2><p>${t('data.providersAdminOnly')}</p><a href="/admin" data-link class="c-btn c-btn--ghost">${t('nav.adminConsole')}</a></section>`}
+    </section>`;
+    if (isAdmin) mountProviders(document.getElementById('providers'));
+  }
+
   /**
    * Assistant de stratégie (mode déterministe) : idée → compréhension, données vérifiées, configuration,
    * manques et actions proposées. Rien n'est exécuté sans confirmation explicite.
@@ -2242,6 +2278,7 @@
     [/^\/dividendes$/, () => renderDividends()],
     [/^\/alertes$/, () => renderAlerts()],
     [/^\/assistant$/, () => renderAssistant()],
+    [/^\/donnees$/, () => renderData()],
     [/^\/cross-ref$/, () => renderCrossRef()],
     [/^\/insider$/, () => renderInsider()],
     [/^\/discord$/, renderDiscord],

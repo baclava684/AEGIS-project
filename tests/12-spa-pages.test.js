@@ -245,6 +245,8 @@ test('SPA : toutes les pages se rendent sans erreur (vue globale, analyses, soci
     assert.ok(ui.root.innerHTML.includes('Aucune déclaration disponible'));
     await ui.navigate('/movers', 'Mouvements de marché');
     assert.ok(ui.root.innerHTML.includes('Pas assez de cours non fictifs'));
+    await ui.navigate('/donnees', 'Qualité et provenance par jeu de données');
+    assert.ok(ui.root.innerHTML.includes('Sources d’ingestion'));
     await ui.navigate('/alertes', 'Alertes de marché');
     assert.ok(ui.root.innerHTML.includes('Nouvelle règle') || ui.root.innerHTML.includes('propres à chaque clé'));
     await ui.navigate('/dividendes', 'Rendement 12 mois');
