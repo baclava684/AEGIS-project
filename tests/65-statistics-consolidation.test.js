@@ -174,3 +174,11 @@ test('non-régression : la façade research/ reproduit l’instantané pré-dél
   walk(before.hac_auto, after.hac_auto, `${fixedName}.hac_auto`, 0, diffs);
   assert.deepEqual(diffs, [], 'le test HAC de research/ est inchangé sur la série constante');
 });
+
+test('donnée manquante : la façade research/ ignore null/undefined/""/booléens au lieu de les compter comme 0', () => {
+  assert.deepEqual(research.finiteValues([1, null, undefined, '', true, false, '2', Number.NaN, 3]), [1, 2, 3]);
+  assert.equal(research.mean([1, null]), 1);
+  assert.equal(research.mean([null, undefined]), null);
+  assert.equal(research.sampleVariance([1, null, 3]), 2);
+  assert.equal(research.hacMeanTest([0.01, null, 0.02, null, 0.03]).n, 3);
+});

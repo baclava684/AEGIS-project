@@ -145,7 +145,7 @@ parenthèses, cas où une seule implémentation rend `null`) :
 | DSR à variance égale | 6,93e-8 (10) | précision de Φ ; n = 3 |
 | Newey–West : moyenne / erreur standard / p-value | 0 / 4,3e-4 / 5,6e-2 (4 à 8) | même noyau de Bartlett ; conventions de garde (n ≥ 3 vs n ≥ 4, retard plafonné à n−1 vs n−2, variance plancher 0 vs 1e-24) — écarts seulement pour n ≤ 4 ou série constante |
 | PBO CSCV | **0,5** (noyau vs research/) | défaut 2 + conventions de rang |
-| moyenne | 0,5 | research/ convertit `null` en 0 (`Number(null)`), le noyau l'ignore |
+| moyenne | 0,5 | research/ convertissait `null` en 0 (`Number(null)`), le noyau l'ignore — corrigé (défaut 3) |
 
 **Défauts trouvés et corrigés.**
 
@@ -202,9 +202,16 @@ research/, FDR BY, PSR ≥ 0,9 inchangés).
 - *Newey–West* : gardes différentes pour n ≤ 4 et séries constantes (voir
   tableau).
 
-**Ce qui reste.** Les helpers descriptifs `mean`/`sampleVariance` de
-research/ (coercition `null → 0`, non alignée sur le noyau pour ne pas
-modifier les sorties de l'API) ; les moteurs de walk-forward, de recherche et
+**Corrigé ensuite (défaut 3).** Les helpers descriptifs de research/
+(`finiteValues`, donc `mean`, `sampleVariance`, `hacMeanTest`, DSR)
+convertissaient `null`, `undefined`, `''` et les booléens en nombres
+(`Number(null) = 0`) : une donnée manquante comptait comme un rendement nul,
+contraire à l'invariant « null jamais 0 ». Ils l'ignorent désormais ; les
+chaînes numériques restent acceptées. Test 65 (échoue sur l'ancien code).
+L'instantané de non-régression ne contenait aucune valeur manquante et reste
+identique.
+
+**Ce qui reste.** Les moteurs de walk-forward, de recherche et
 de persistance des deux couches restent séparés : leurs contrats diffèrent
 (§12 de `docs/DISCOVERY-PLATFORM.md`) et aucune mesure ne justifie encore leur
 fusion.
@@ -269,5 +276,5 @@ fusion.
    recherche puis la reprise depuis les checkpoints (aujourd'hui la mécanique
    existe mais n'est couverte que par le store, pas par un run interrompu).
 8. **Consolidation `research/` ↔ `discovery/`** (P4-12) : statistiques
-   faites (§4 ter) ; restent les helpers descriptifs de research/ et le
-   walk-forward, sans supprimer de test.
+   et helpers descriptifs faits (§4 ter) ; reste le walk-forward, sans
+   supprimer de test.
