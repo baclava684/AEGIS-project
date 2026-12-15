@@ -225,3 +225,63 @@ test('Revue : séance non clôturée ignorée, clé révoquée non évaluée, ar
     assert.equal(below.triggered, 1, 'de ≥ niveau à < niveau');
   } finally { closeDatabase(db2); }
 });
+
+test('Alertes initiés : nouvelle déclaration groupée par date de dépôt, regroupement de dirigeants, codes, démonstration exclue', () => {
+  const db = fixtureDb();
+  try {
+    const ins = db.prepare(`INSERT INTO insider_transactions (transaction_index, instrument_type, cik, ticker, issuer_name, reporting_owner_cik, reporting_owner_name,
+      officer_title, is_director, is_officer, transaction_date, filing_date, transaction_code, accession_number, filing_url, source, form_type)
+      VALUES (?, 'non_derivative', '1', ?, 'Alpha', ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?)`);
+    ins.run('0', 'AAA', '100', 'Owner One', 'CEO', '2026-11-28', '2026-12-01', 'P', '0000000001-26-000001', 'https://www.sec.gov/a1', 'sec_edgar', '4');
+    ins.run('1', 'AAA', '100', 'Owner One', 'CEO', '2026-11-28', '2026-12-01', 'P', '0000000001-26-000001', 'https://www.sec.gov/a1', 'sec_edgar', '4');
+    ins.run('0', 'AAA', '200', 'Owner Two', 'CFO', '2026-11-30', '2026-12-01', 'S', '0000000001-26-000002', 'https://www.sec.gov/a2', 'sec_edgar', '4');
+    ins.run('0', 'AAA', '300', 'Owner Three', null, '2026-12-01', '2026-12-03', 'A', '0000000001-26-000003', null, 'sec_edgar', '4/A');
+    ins.run('0', 'BBB', '900', 'Demo Owner', null, '2026-12-01', '2026-12-02', 'P', '0000000009-26-000009', null, 'seed:demo', '4');
+    const filing = createAlertRule(db, 'key_a', { name: 'Dépôts AAA', kind: 'insider_filing', ticker: 'AAA', params: { window_days: 7 } });
+    const buys = createAlertRule(db, 'key_a', { name: 'Achats', kind: 'insider_filing', params: { window_days: 7, codes: ['P'] } });
+    const cluster = createAlertRule(db, 'key_a', { name: 'Trois dirigeants', kind: 'insider_cluster', params: { min_owners: 3, window_days: 30 } });
+    assert.throws(() => createAlertRule(db, 'key_a', { name: 'x', kind: 'insider_filing', params: { codes: ['Z'] } }), /codes/);
+    assert.throws(() => createAlertRule(db, 'key_a', { name: 'x', kind: 'insider_cluster', params: { min_owners: 1 } }), /min_owners/);
+
+    evaluateAlerts(db, { asOf: '2026-12-04' });
+    const events = listAlertEvents(db, 'key_a', { limit: 200 }).data;
+    const of = (rule) => events.filter((e) => e.rule_id === rule.id).sort((a, b) => a.observation_date.localeCompare(b.observation_date));
+    // Deux dates de dépôt → deux déclenchements ; le 1er décembre regroupe deux déclarations (lignes dédupliquées par accession).
+    assert.deepEqual(of(filing).map((e) => [e.observation_date, e.measured_value]), [['2026-12-01', 2], ['2026-12-03', 1]]);
+    const dec1 = of(filing)[0].details;
+    assert.deepEqual(dec1.codes, ['P', 'S']);
+    assert.equal(dec1.owner_count, 2);
+    assert.match(dec1.note, /ni achat ni vente/);
+    assert.equal(of(filing)[1].details.amendments, true, 'dépôt amendé 4/A signalé');
+    // Filtre de codes : seuls les achats (P) ; BBB (démonstration) exclu.
+    assert.deepEqual(of(buys).map((e) => [e.ticker, e.observation_date]), [['AAA', '2026-12-01']]);
+    // Regroupement : 3 dirigeants distincts dans la fenêtre → un déclenchement daté du dernier dépôt.
+    assert.deepEqual(of(cluster).map((e) => [e.ticker, e.observation_date, e.measured_value]), [['AAA', '2026-12-03', 3]]);
+    // Idempotence ; fenêtre dépassée → rien de nouveau.
+    assert.equal(evaluateAlerts(db, { asOf: '2026-12-04' }).triggered, 0);
+    assert.equal(evaluateAlerts(db, { asOf: '2027-02-15' }).triggered, 0);
+  } finally { closeDatabase(db); }
+});
+
+test('Migration 018 : reconstruction sans perte des déclenchements ; rollback retirant seulement les règles d’initiés', async () => {
+  const { migrateDown } = await import('../src/db/migrator.js');
+  const db = openDatabase(':memory:');
+  try {
+    migrateUp(db);
+    migrateDown(db, 1); // retour à 017
+    db.prepare("INSERT INTO alert_rules (id, owner_key_id, name, kind, ticker, params_json, active, created_at, updated_at) VALUES ('alr_price', 'k', 'p', 'price_change_pct', NULL, '{}', 1, ?, ?)").run(NOW, NOW);
+    db.prepare("INSERT INTO alert_events (id, rule_id, owner_key_id, ticker, observation_date, triggered_at, measured_value, threshold, details_json, read_at) VALUES ('ale_1', 'alr_price', 'k', 'AAA', '2026-12-01', ?, 6, 5, '{}', ?)").run(NOW, NOW);
+    assert.deepEqual(migrateUp(db), ['018_insider_alerts']);
+    assert.equal(db.prepare("SELECT read_at FROM alert_events WHERE id = 'ale_1'").get().read_at, NOW, 'déclenchement et état de lecture conservés');
+    db.prepare("INSERT INTO alert_rules (id, owner_key_id, name, kind, ticker, params_json, active, created_at, updated_at) VALUES ('alr_ins', 'k', 'i', 'insider_filing', NULL, '{}', 1, ?, ?)").run(NOW, NOW);
+    db.prepare("INSERT INTO alert_events (id, rule_id, owner_key_id, ticker, observation_date, triggered_at, measured_value, threshold, details_json) VALUES ('ale_2', 'alr_ins', 'k', 'AAA', '2026-12-01', ?, 1, 1, '{}')").run(NOW);
+    // La clé étrangère et la cascade sont toujours actives après reconstruction.
+    assert.throws(() => db.prepare("INSERT INTO alert_events (id, rule_id, owner_key_id, ticker, observation_date, triggered_at, measured_value, threshold, details_json) VALUES ('x', 'nope', 'k', 'A', '2026-12-01', ?, 1, 1, '{}')").run(NOW), /FOREIGN KEY/);
+    assert.deepEqual(migrateDown(db, 1), ['018_insider_alerts']);
+    assert.deepEqual(db.prepare('SELECT id FROM alert_rules ORDER BY id').all().map((r) => r.id), ['alr_price']);
+    assert.deepEqual(db.prepare('SELECT id FROM alert_events ORDER BY id').all().map((r) => r.id), ['ale_1']);
+    assert.throws(() => db.prepare("INSERT INTO alert_rules (id, owner_key_id, name, kind, ticker, params_json, active, created_at, updated_at) VALUES ('z', 'k', 'z', 'insider_cluster', NULL, '{}', 1, ?, ?)").run(NOW, NOW), /CHECK/);
+    db.prepare("DELETE FROM alert_rules WHERE id = 'alr_price'").run();
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM alert_events').get().n, 0, 'cascade intacte après rollback');
+  } finally { closeDatabase(db); }
+});

@@ -342,3 +342,11 @@ upFrom/downFrom. Preuve : migration 018 fictive ajoutée puis retirée, 42/42 sa
 §5.1 : Discord retiré du groupe « Signaux », placé sous Stratégies (groupe Analyses, retrait visuel),
 sous-navigation « Vue d’ensemble / Idées Discord » avec `aria-current` et fil d'Ariane sur /discord.
 Navigateur 4/4 (`docs/verification/strategies-nav-browser.json`), verify:all 449/0.
+
+
+## Alertes d'initiés — 2026-12-15
+
+Migration 018 (CHECK élargi par reconstruction sans cascade), types `insider_filing` et `insider_cluster`
+(SEC Form 4 locaux éligibles, groupement par date de dépôt, codes filtrables, 4/A signalé, langage neutre),
+formulaire et affichage dédiés. Suite 61 : 7 tests (dont migration 018). verify:all 451/0, OpenAPI 68,
+navigateur 4/4 avec déclarations fixtures. Les tests de migration n'ont pas eu à être modifiés.
