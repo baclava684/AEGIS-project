@@ -412,3 +412,13 @@ documenté comme garde-fou sans effet mesurable, pas comme amélioration chiffr�
 
 52 semaines (classés par dépassement relatif), gaps, volume relatif, volatilité 20/60 sur cours éligibles ;
 route /api/v1/movers/signals, section /movers, tests 67. verify:all 466/0, OpenAPI 73.
+
+
+## P4-9 : évaluation parallèle (déterministe) et fusion P4-12 — 2026-12-15
+
+P4-12 (délégué, fusionné, 475/0) : FDR/HAC/PSR/DSR/PBO/Φ/Pearson de research/ délèguent au noyau discovery/ ;
+bugs corrigés : PBO du noyau (moitié des combinaisons seulement, 2/3 → 5/6 sur exemple manuel), Sharpe ≈ 1,5e15
+sur série constante dans research/. Re-mesure P4-10 avec PBO corrigé lancée (mêmes graines).
+P4-9 : `search.workers` (défaut 1) → pool worker_threads, concurrence bornée par échelon, écritures dans le fil
+principal ; résultats strictement identiques au séquentiel (tests 68). Gain de vitesse non encore mesuré sur cœurs
+libres. verify:all 477/0.
