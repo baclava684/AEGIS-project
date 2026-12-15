@@ -214,6 +214,12 @@ test('SPA : toutes les pages se rendent sans erreur (vue globale, analyses, soci
     await ui.waitFor(() => ui.root.innerHTML.includes('Vue d’ensemble Méridien'), 'tableau de bord');
     assert.ok(ui.root.innerHTML.includes('Brier score moyen'));
     assert.ok(ui.root.innerHTML.includes('AIR.PA'));
+    // Vue globale : tableau pleine largeur (plus de colonne latérale étroite ni de défilement horizontal)
+    assert.ok(ui.root.innerHTML.includes('c-dashboard-table'), 'tableau du tableau de bord en pleine largeur');
+    assert.ok(ui.root.innerHTML.includes('data-label="Cible P50"') && ui.root.innerHTML.includes('data-label="Reco"'), 'toutes les colonnes présentes');
+    assert.ok(ui.root.innerHTML.includes('c-dash-dividends'), 'dividendes à venir en grille pleine largeur');
+    assert.ok(!ui.root.innerHTML.includes('c-asym'), 'plus de mise en page asymétrique sur la vue globale');
+    assert.ok(!ui.root.innerHTML.includes('Tableau défilant horizontalement'), 'plus de tableau défilant sur la vue globale');
     assert.equal(ui.elements.get('app-splash').hidden,true,'le splash ne bloque plus le terminal');
     await ui.navToggles[0].trigger('click');
     assert.equal(ui.navToggles[0].getAttribute('aria-expanded'), 'true');
