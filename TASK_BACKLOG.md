@@ -219,3 +219,12 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 - [ ] Adaptateurs d'ingestion Alpha Vantage / Finnhub / Twelve Data (après test réel réussi)
 - [ ] Suivi de consommation de quota par fournisseur
 - [ ] Clés par utilisateur (dépend du modèle de comptes)
+
+
+## Rôles et permissions (§5.9) — 2026-12-15
+
+- [x] Rôles nommés, matrice appliquée côté serveur, anti-escalade, anti-verrouillage, audit des refus
+- [x] Laboratoire ouvert au rôle Chercheur sans administration
+- [x] Dernière utilisation des clés
+- [ ] Comptes utilisateurs nominatifs (identifiant, mot de passe/MFA, profils) — décision produit requise
+- [ ] Permissions par ressource (stratégie, portefeuille)

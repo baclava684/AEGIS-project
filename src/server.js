@@ -19,6 +19,7 @@ import { MCP_TOOL_DEFINITIONS, invokeMcpTool } from './mcp/tools.js';
 import { countDemoRows, countUnverifiedLegacyRows } from './db/demoData.js';
 import { hasVerifiedClose, hasVerifiedOutcome, isValidCivilDate, marketDate, marketSchedule } from './engine/marketQuotes.js';
 import { DEFAULT_GRANTED_SCOPES, VALID_SCOPES } from './security/auth.js';
+import { PERMISSION_MATRIX, PRIVILEGED_SCOPES, ROLES, SCOPE_DESCRIPTIONS, isPrivileged } from './security/roles.js';
 import { slugify } from './vault/vaultClient.js';
 
 // ---------------------------------------------------------------------------
@@ -441,7 +442,7 @@ export function createHttpServer(ctx) {
         if (method === 'GET' && pathname === '/api/v1/auth/me') {
           const principal = security.authenticateRequest(req);
           return sendJson(res, 200, principal
-            ? { authenticated: true, principal: { id: principal.id, name: principal.name, scopes: principal.scopes, via: principal.via } }
+            ? { authenticated: true, principal: { id: principal.id, name: principal.name, scopes: principal.scopes, role: principal.role ?? null, via: principal.via } }
             : { authenticated: false, principal: null, demo_writes: !requireAuth() });
         }
 
@@ -857,10 +858,11 @@ export function createHttpServer(ctx) {
           }
 
           const scopes = body.scopes === undefined ? DEFAULT_GRANTED_SCOPES : body.scopes;
-          if (!Array.isArray(scopes) || scopes.some((s) => !VALID_SCOPES.includes(s)) || scopes.includes('admin:jobs')) {
-            return sendJson(res, 400, { error: `Scopes invalides : ${VALID_SCOPES.filter((s) => s !== 'admin:jobs').join(', ')} uniquement.` });
+          // Une demande d'accès publique n'obtient jamais de scope administratif (admin:jobs, admin:owner).
+          if (!Array.isArray(scopes) || scopes.some((s) => !VALID_SCOPES.includes(s)) || isPrivileged(scopes)) {
+            return sendJson(res, 400, { error: `Scopes invalides : ${VALID_SCOPES.filter((s) => !PRIVILEGED_SCOPES.includes(s)).join(', ')} uniquement.` });
           }
-          const created = security.createApiKey({ name: `Accès ${row.prenom} ${row.nom} (${reference})`.slice(0, 120), scopes });
+          const created = security.createApiKey({ name: `Accès ${row.prenom} ${row.nom} (${reference})`.slice(0, 120), scopes }, { actor: principal });
           db.prepare('UPDATE access_requests SET status = ?, decided_at = ?, decided_by = ?, decision_note = ?, api_key_id = ? WHERE reference = ?')
             .run('approved', now, principal.actor, note, created.id, reference);
           security.audit({ actor: principal.actor, action: 'access_request_approve', resource: reference, details: { api_key_id: created.id, scopes: created.scopes } });
@@ -882,9 +884,16 @@ export function createHttpServer(ctx) {
         if (method === 'POST' && pathname === '/api/v1/admin/api-keys') {
           const principal = authorizeAdmin(req, res);
           if (!principal) return undefined;
-          const body = await readJsonBody(req);
-          const created = security.createApiKey({ name: body.name, scopes: body.scopes });
-          security.audit({ actor: principal.actor, action: 'api_key_create', resource: created.id, details: { scopes: created.scopes } });
+          const body = (await readJsonBody(req, 4096)) ?? {};
+          if (typeof body !== 'object' || Array.isArray(body)) return sendJson(res, 400, { error: 'Objet JSON attendu.' });
+          let created;
+          try {
+            created = security.createApiKey({ name: body.name, scopes: body.scopes, role: body.role }, { actor: principal });
+          } catch (err) {
+            if (err.statusCode === 403) security.audit({ actor: principal.actor, action: 'api_key_create_denied', resource: 'api_keys', details: { role: typeof body.role === 'string' ? body.role.slice(0, 20) : null } });
+            throw err;
+          }
+          security.audit({ actor: principal.actor, action: 'api_key_create', resource: created.id, details: { role: created.role, scopes: created.scopes } });
           return sendJson(res, 201, { api_key: created, delivery: 'one_time' });
         }
         const revokeMatch = pathname.match(/^\/api\/v1\/admin\/api-keys\/([^/]+)\/revoke$/);
@@ -893,10 +902,42 @@ export function createHttpServer(ctx) {
           if (!principal) return undefined;
           const id = decodeURIComponent(revokeMatch[1]);
           if (id === principal.id) return sendJson(res, 400, { error: 'Impossible de révoquer la clé utilisée pour cette requête.' });
-          const revoked = security.revokeApiKey(id);
+          const revoked = security.revokeApiKey(id, { actor: principal });
           if (!revoked) return sendJson(res, 404, { error: `Clé introuvable ou déjà révoquée : ${id}` });
           security.audit({ actor: principal.actor, action: 'api_key_revoke', resource: id });
           return sendJson(res, 200, { id, active: false });
+        }
+        const roleMatch = pathname.match(/^\/api\/v1\/admin\/api-keys\/([^/]+)\/role$/);
+        if (method === 'POST' && roleMatch) {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          const id = decodeURIComponent(roleMatch[1]);
+          const body = (await readJsonBody(req, 1024)) ?? {};
+          if (typeof body !== 'object' || Array.isArray(body)) return sendJson(res, 400, { error: 'Objet JSON attendu.' });
+          if (id === principal.id) return sendJson(res, 400, { error: 'Impossible de modifier le rôle de la clé utilisée pour cette requête.' });
+          let updated;
+          try {
+            updated = security.setApiKeyRole(id, body.role, { actor: principal });
+          } catch (err) {
+            if (err.statusCode === 403 || err.statusCode === 409) security.audit({ actor: principal.actor, action: 'api_key_role_change_denied', resource: id, details: { status: err.statusCode, role: typeof body.role === 'string' ? body.role.slice(0, 20) : null } });
+            throw err;
+          }
+          security.audit({ actor: principal.actor, action: 'api_key_role_change', resource: id, details: { role: updated.role, scopes: updated.scopes } });
+          return sendJson(res, 200, { api_key: updated });
+        }
+        if (method === 'GET' && pathname === '/api/v1/admin/permissions') {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          return sendJson(res, 200, {
+            roles: Object.entries(ROLES).map(([id, role]) => ({ id, label: role.label, description: role.description, scopes: role.scopes })),
+            scopes: Object.entries(SCOPE_DESCRIPTIONS).map(([id, description]) => ({ id, description })),
+            matrix: PERMISSION_MATRIX,
+            notes: [
+              'Les scopes sont contrôlés côté serveur sur chaque route ; masquer un bouton n’est pas une frontière.',
+              'admin:jobs couvre tous les scopes métier ; seul admin:owner permet de gérer les clés administrateur.',
+              'Le rôle est un libellé d’administration ; une clé « custom » porte une combinaison libre de scopes.',
+            ],
+          });
         }
 
         // Registre fournisseurs et coffre de clés (migration 015). Le secret n'est jamais renvoyé ni journalisé.
@@ -979,7 +1020,7 @@ export function createHttpServer(ctx) {
         }
 
         if (method === 'GET' && pathname === '/api/v1/admin/audit') {
-          const principal = authorizeAdmin(req, res);
+          const principal = authorizeAdmin(req, res, 'read:audit');
           if (!principal) return undefined;
           const pg = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 500 });
           const total = countRows(db, 'SELECT COUNT(*) AS c FROM audit_log');
@@ -988,7 +1029,7 @@ export function createHttpServer(ctx) {
         }
 
         if (method === 'GET' && pathname === '/api/v1/admin/research/experiments') {
-          const principal = authorizeAdmin(req, res);
+          const principal = authorizeAdmin(req, res, 'research:run');
           if (!principal) return undefined;
           const pg = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
           const ticker = urlObj.searchParams.get('ticker');
@@ -1000,7 +1041,7 @@ export function createHttpServer(ctx) {
 
         const researchExperimentPrefix = '/api/v1/admin/research/experiments/';
         if (method === 'GET' && pathname.startsWith(researchExperimentPrefix) && pathname.length > researchExperimentPrefix.length) {
-          const principal = authorizeAdmin(req, res);
+          const principal = authorizeAdmin(req, res, 'research:run');
           if (!principal) return undefined;
           const pg = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
           const rawExperimentId = pathname.slice(researchExperimentPrefix.length);
@@ -1013,14 +1054,14 @@ export function createHttpServer(ctx) {
         }
 
         if (method === 'GET' && pathname === '/api/v1/admin/research/features') {
-          const principal = authorizeAdmin(req, res);
+          const principal = authorizeAdmin(req, res, 'research:run');
           if (!principal) return undefined;
           const pg = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
           return sendJson(res, 200, ctx.research.listFeatures({ limit: pg.limit, offset: pg.offset }));
         }
 
         if (method === 'POST' && pathname === '/api/v1/admin/research/run') {
-          const principal = authorizeAdmin(req, res);
+          const principal = authorizeAdmin(req, res, 'research:run');
           if (!principal) return undefined;
           const rl = security.checkRateLimit(`research:${principal.id}`, { maxRequests: 4, windowMs: 60 * 60 * 1000 });
           if (!rl.allowed) return sendJson(res, 429, { error: 'Limite de recherches atteinte : 4 lancements par heure.' }, { 'Retry-After': String(rl.retryAfterSec) });

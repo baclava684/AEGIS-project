@@ -57,7 +57,7 @@ test('Les fenêtres longues du rate-limit survivent à l’éviction déclenché
 test('Migration Yahoo et ingestion : plusieurs dividendes du même exercice restent distincts et idempotents', () => {
   const db = openDatabase(':memory:');
   try {
-    migrateUp(db); migrateDown(db,10); seedDatabase(db);
+    migrateUp(db); migrateDown(db,11); seedDatabase(db);
     db.prepare("INSERT INTO dividends (id,ticker,fiscal_year,label,amount,ex_date,currency,status,source,created,updated) VALUES ('old','AIR.PA',2020,'Dividende Yahoo',1,'2020-03-01','EUR','unknown','live:yahoo-dividends','x','x')").run();
     migrateUp(db);
     assert.equal(db.prepare("SELECT label FROM dividends WHERE id='old'").get().label, 'Dividende Yahoo');
@@ -71,7 +71,7 @@ test('Migration Yahoo et ingestion : plusieurs dividendes du même exercice rest
     const feed = { ticker: 'AIR.PA', fiscal_year: 2021, label: 'Acompte', currency: 'EUR', source: 'feed:test' };
     s.persistDividends([{ ...feed, ex_date: '2021-03-01', amount: 1 }, { ...feed, ex_date: '2021-09-01', amount: 2 }]);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM dividends WHERE ticker='AIR.PA' AND fiscal_year=2021").get().n, 2);
-    assert.throws(() => migrateDown(db,10), /UNIQUE/);
+    assert.throws(() => migrateDown(db,11), /UNIQUE/);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM dividends WHERE ticker='AIR.PA' AND fiscal_year=2020").get().n, 2);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM schema_migrations WHERE version='006_dividend_event_identity'").get().n, 1);
   } finally { closeDatabase(db); }

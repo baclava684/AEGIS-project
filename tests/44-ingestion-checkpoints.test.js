@@ -32,10 +32,10 @@ test('Checkpoint : validation, upsert idempotent, isolation source et migration 
     writeIngestionCheckpoint(db,'insider_edgar',null);
     assert.equal(readIngestionCheckpoint(db,'insider_edgar').nextTicker,null);
     assert.equal(readIngestionCheckpoint(db,'other_source').nextTicker,'CCC');
-    assert.deepEqual(migrateDown(db,6),['015_provider_registry','014_sec_shared_quota','013_sec_filing_queue','012_sec_filing_observations','011_insider_filing_metadata','010_ingestion_checkpoints']);
+    assert.deepEqual(migrateDown(db,7),['016_api_key_roles', '015_provider_registry','014_sec_shared_quota','013_sec_filing_queue','012_sec_filing_observations','011_insider_filing_metadata','010_ingestion_checkpoints']);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM companies').get().n,3);
     assert.equal(db.prepare('SELECT close FROM quotes_daily WHERE id=?').get('fixture').close,10);
-    assert.deepEqual(migrateUp(db),['010_ingestion_checkpoints','011_insider_filing_metadata','012_sec_filing_observations','013_sec_filing_queue', '014_sec_shared_quota','015_provider_registry']);
+    assert.deepEqual(migrateUp(db),['010_ingestion_checkpoints','011_insider_filing_metadata','012_sec_filing_observations','013_sec_filing_queue', '014_sec_shared_quota','015_provider_registry', '016_api_key_roles']);
     assert.equal(readIngestionCheckpoint(db,'insider_edgar'),null);
   } finally {db.close();}
 });

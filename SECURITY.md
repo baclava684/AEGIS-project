@@ -34,7 +34,7 @@ Startup checks reject unsafe production settings, but cannot verify secret rando
 
 ## Access and permissions
 
-Give each integration its own key with only the scopes it needs. Approved access requests default to `read:data` and `read:vault`. They cannot grant `admin:jobs`.
+Give each integration its own key with only the scopes it needs. Approved access requests default to `read:data` and `read:vault`. They cannot grant `admin:jobs` or `admin:owner`.
 
 | Scope | What it allows |
 | --- | --- |
@@ -42,7 +42,12 @@ Give each integration its own key with only the scopes it needs. Approved access
 | `read:vault` | Read Obsidian context through `get_company_context`. |
 | `write:vault` | Update generated `AUTO` sections through `write_vault_note`. |
 | `write:analyses` | Run analyses, resolve forecasts, review results, and update strategies, reports, Discord imports, and journal entries. |
-| `admin:jobs` | **Full access**, including all other scopes, job execution, key management, audit records, and vault operations. |
+| `research:run` | Use the quantitative research lab (list experiments and features, run bounded experiments). No production promotion. |
+| `read:audit` | Read the audit log. |
+| `admin:jobs` | **Administration**: covers every business scope above, plus jobs, vault operations, SEC queue, providers, access requests and non-administrator keys. |
+| `admin:owner` | Issue, change or revoke **administrator** keys (`admin:jobs` / `admin:owner`). Not implied by `admin:jobs`. |
+
+**Roles** (migration 016) are named scope sets stored on each key: `viewer` (read), `analyst` (+ `write:analyses`), `researcher` (+ `write:vault`, `research:run`), `admin` (+ `read:audit`, `admin:jobs`), `owner` (+ `admin:owner`). Scopes remain the enforced unit; the full matrix is served by `GET /api/v1/admin/permissions` and shown in `/admin`. Safeguards: a key can only grant scopes it holds; managing an administrator key requires `admin:owner`; the last active owner key cannot be revoked or demoted through the API (local operator revocation stays possible for incidents); refusals are audited. Existing `admin:jobs` keys were upgraded to `owner` by the migration so they keep their previous power. Each key records `last_used_at` (at most one write per minute).
 
 Generated API keys contain 192 random bits. Méridien stores their SHA-256 hashes and displays the plaintext only at creation. Store it securely before closing the dialog.
 

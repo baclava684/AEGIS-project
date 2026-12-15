@@ -282,3 +282,16 @@ indépendante : aucune fuite, 5 défauts corrigés + tests. verify:all final 431
 lint/contrats/build/smoke. Navigateur Chromium/axe : 4/4 (1440/390, clair/sombre), 0 erreur, 0
 débordement, 0 violation — `docs/verification/providers-admin-browser.json`. Aucun appel API réel aux
 fournisseurs (réseau sortant restreint) : classifications testées sur réponses simulées uniquement.
+
+
+## Rôles et permissions — 2026-12-15
+
+Livré : `src/security/roles.js` (8 scopes, 5 rôles, matrice dérivée), migration 016 (role, last_used_at,
+clés admin:jobs existantes promues owner), anti-escalade/anti-verrouillage/changement de rôle dans
+`auth.js`, routes `POST /api/v1/admin/api-keys/{id}/role` et `GET /api/v1/admin/permissions`, laboratoire
+sous `research:run`, audit sous `read:audit`, UI admin (rôles, dernière utilisation, matrice, confirmations,
+page « Ma session »). Suite 57 (5 tests), tests 12 ajustés (confirm instrumenté, message laboratoire),
+rollbacks réindexés pour 016. Revue sécurité indépendante : pas d'escalade ni XSS, 5 défauts corrigés.
+Le contrôle navigateur a trouvé un vrai bug (fieldset `hidden` annulé par `display:grid`), corrigé.
+verify:all 436/23/0, syntaxe 199 JS, OpenAPI 60 chemins validés. Navigateur : rôles 4/4 et fournisseurs
+4/4, 0 erreur, 0 débordement, 0 violation axe (`docs/verification/roles-admin-browser.json`).

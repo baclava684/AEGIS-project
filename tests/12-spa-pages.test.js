@@ -136,9 +136,12 @@ async function bootClient(base, initialRoute, locale = 'fr-FR') {
     if (setCookie) cookie = setCookie.split(';')[0];
     return res;
   };
+  const confirmations = [];
   const context = vm.createContext({
     document,
-    window: { location: { pathname: initialRoute, protocol: 'http:' }, addEventListener() {}, history: { pushState() {} } },
+    // confirm() instrumenté : les actions sensibles (révocation) doivent demander une confirmation.
+    window: { location: { pathname: initialRoute, protocol: 'http:' }, addEventListener() {}, history: { pushState() {} },
+      confirm(message) { confirmations.push(String(message)); return true; } },
     localStorage: { getItem: (key) => (key === 'meridien_locale' ? savedLocale : null), setItem() {} },
     fetch: fetchImpl,
     Intl,
@@ -189,7 +192,7 @@ async function bootClient(base, initialRoute, locale = 'fr-FR') {
     await waitFor(() => root.innerHTML !== before && root.innerHTML.includes(marker), `${route} → ${marker}`);
     assert.ok(!root.innerHTML.includes('<h2>Erreur</h2>') && !root.innerHTML.includes('<h2>Error</h2>'), `la page ${route} ne doit pas afficher d’erreur : ${root.innerHTML.slice(0, 300)}`);
   };
-  return { root, waitFor, navigate, navToggles, docListeners, documentElement: document.documentElement, elements: harness.elements, dataEls: () => harness.dataEls };
+  return { root, waitFor, navigate, navToggles, docListeners, confirmations, documentElement: document.documentElement, elements: harness.elements, dataEls: () => harness.dataEls };
 }
 
 async function makeServer(overrides = {}) {
@@ -247,7 +250,7 @@ test('SPA : toutes les pages se rendent sans erreur (vue globale, analyses, soci
     await ui.navigate('/cross-ref/AIR.PA', 'Info Trading');
     assert.ok(ui.root.innerHTML.includes('Aucun document correspondant'));
     await ui.navigate('/recherche', 'Laboratoire quantitatif');
-    assert.ok(ui.root.innerHTML.includes('Accès administrateur requis'));
+    assert.ok(ui.root.innerHTML.includes('Scope research:run requis'), 'le laboratoire n’exige plus l’administration');
     await ui.navigate('/discord', 'Observatoire Discord');
     assert.ok(ui.root.innerHTML.includes('Échantillon insuffisant'));
     assert.ok(ui.root.innerHTML.includes('Mode : authorized_export'));
@@ -328,6 +331,7 @@ test('SPA : console d’administration — connexion par clé, approbation d’u
     const revokeBtn = ui.dataEls().find((el) => el.dataset.revoke === keyRow.id);
     await revokeBtn.trigger('click');
     await ui.waitFor(() => ui.root.innerHTML.includes('révoquée'), 'clé révoquée');
+    assert.ok(ui.confirmations.some((m) => m.includes('Révoquer cette clé')), 'confirmation demandée avant révocation');
     const after = await fetch(`${s.base}/api/v1/auth/me`, { headers: { Authorization: `Bearer ${keyMatch[0]}` } });
     assert.equal((await after.json()).authenticated, false);
 
