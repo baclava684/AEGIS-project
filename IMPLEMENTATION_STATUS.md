@@ -165,3 +165,11 @@ Base de démonstration : aucun dividende fictif affiché (exclusion vérifiée p
 | Domaine | Réalisation | Vérification | Limite majeure |
 |---|---|---|---|
 | Alertes (§5.5) | Règles par clé, évaluation planifiée/manuelle idempotente, historique lu/non lu | Suite 61, navigateur 4/4 | Univers local, pas de notification hors application ni d'alerte initiés/dividendes |
+
+
+## Assistant et alertes étendues — 2026-12-15
+
+| Domaine | Réalisation | Vérification | Limite majeure |
+|---|---|---|---|
+| Assistant (§5.7) | Idée → données mesurées → configuration → actions confirmées (stratégie, expérience réelle) | Suite 64, navigateur 4/4 | Mots-clés, pas de LLM ni de dialogue multi-tours |
+| Alertes (§5.2/5.4/5.5) | Cours, initiés, élus, délais, dividendes, badge non-lus | Suite 61, navigateur 4/4 | Univers local, pas de notification hors application |

@@ -262,3 +262,10 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 - [x] Discord comme sous-section de Stratégies (sous-navigation, fil d'Ariane, groupe parent actif)
 - [ ] Stratégies : constructeur, simulations, comparaison en sous-sections
 - [ ] Revue de l'architecture d'information complète avec l'utilisateur (décision de goût)
+
+
+## Assistant (§5.7) — 2026-12-15
+
+- [x] Conversations persistantes par clé, idée → configuration vérifiée, actions confirmées, expériences réelles
+- [ ] Dialogue multi-tours et narration LLM optionnelle (décision d'egress requise)
+- [ ] Import de messages Discord dans l'assistant ; export de conversation

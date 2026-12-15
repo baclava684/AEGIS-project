@@ -257,6 +257,82 @@ paths:
         '401': { description: "Authentification requise" }
         '403': { description: "Scope admin ou anti-CSRF insuffisant" }
         '413': { description: "Corps supérieur à 256 KiB" }
+  /api/v1/assistant/conversations:
+    get:
+      summary: Conversations de l'assistant de stratégie de la clé connectée (read:data)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "{ conversations: [{ id, title, created_at, updated_at }] }" }
+        "401": { description: "Authentification requise" }
+    post:
+      summary: Créer une conversation (write:analyses, 200 maximum par clé)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { title: { type: string, maxLength: 120 } } }
+      responses:
+        "201": { description: "{ conversation }" }
+        "409": { description: "Limite atteinte" }
+  /api/v1/assistant/conversations/{id}:
+    get:
+      summary: Messages et actions d'une conversation (404 si elle appartient à une autre clé)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^cnv_[a-f0-9]{16}$' } }
+      responses:
+        "200": { description: "{ conversation: { messages, actions } }" }
+        "404": { description: "Conversation introuvable" }
+  /api/v1/assistant/conversations/{id}/messages:
+    post:
+      summary: Soumettre une idée ; réponse structurée déterministe (aucun modèle de langage externe)
+      description: |
+        Compréhension (titres/secteurs connus seulement), disponibilité mesurée des données éligibles, configuration
+        proposée, hypothèses, informations manquantes, actions proposées (save_strategy, run_experiment) jamais
+        exécutées sans confirmation. Toute demande d'ordre réel est refusée.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^cnv_[a-f0-9]{16}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [text], properties: { text: { type: string, minLength: 1, maxLength: 2000 } } }
+      responses:
+        "201": { description: "{ conversation }" }
+        "400": { description: "Message vide ou trop long" }
+        "404": { description: "Conversation introuvable" }
+  /api/v1/assistant/actions/{id}/{decision}:
+    post:
+      summary: Confirmer ou refuser une action proposée (exécution unique par les composants réels)
+      description: |
+        save_strategy appelle la proposition de stratégie existante ; run_experiment exige research:run et le quota du
+        laboratoire (4/heure). Refus de scope ou de quota : l'action reste confirmable. Double confirmation : 409.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^act_[a-f0-9]{16}$' } }
+        - { name: decision, in: path, required: true, schema: { type: string, enum: [confirm, reject] } }
+      responses:
+        "200": { description: "{ action: { id, status: executed|rejected|failed, result } }" }
+        "403": { description: "Scope insuffisant (write:analyses, research:run pour une expérience)" }
+        "404": { description: "Action introuvable" }
+        "409": { description: "Action déjà traitée" }
+        "429": { description: "Quota de recherche atteint" }
   /api/v1/alerts/rules:
     get:
       summary: Règles d'alerte de la clé connectée (read:data ; jamais celles d'une autre clé)

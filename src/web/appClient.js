@@ -255,7 +255,7 @@
   const reviewChip = (f) => (f && f.review_flagged === 1 ? ` <span class="c-chip c-chip--warn" title="${t('common.reviewTitle')}">${t('common.review')}</span>` : '');
   /** Sous-navigation de Stratégies : Discord est une sous-section, pas une entrée principale (§5.1). */
   const strategySubnav = (current) => `<nav aria-label="${t('strategies.subnavLabel')}" style="display:flex;gap:8px;flex-wrap:wrap;">
-    ${[['/strategies', t('strategies.subnavOverview')], ['/discord', t('strategies.subnavDiscord')]].map(([href, label]) => `<a href="${href}" data-link class="c-btn c-btn--sm ${href === current ? 'c-btn--primary' : 'c-btn--ghost'}" ${href === current ? 'aria-current="page"' : ''}>${label}</a>`).join('')}
+    ${[['/strategies', t('strategies.subnavOverview')], ['/discord', t('strategies.subnavDiscord')], ['/assistant', t('strategies.subnavAssistant')]].map(([href, label]) => `<a href="${href}" data-link class="c-btn c-btn--sm ${href === current ? 'c-btn--primary' : 'c-btn--ghost'}" ${href === current ? 'aria-current="page"' : ''}>${label}</a>`).join('')}
   </nav>`;
   const pageHeader = (kicker, title, actions = '') => `
     <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;">
@@ -762,6 +762,99 @@
       e.preventDefault(); const form = new FormData(e.currentTarget);
       renderMovers({ date: String(form.get('date')), country: String(form.get('country') || '').trim().toUpperCase() }).catch((err) => notify(err.message));
     });
+  }
+
+  /**
+   * Assistant de stratégie (mode déterministe) : idée → compréhension, données vérifiées, configuration,
+   * manques et actions proposées. Rien n'est exécuté sans confirmation explicite.
+   */
+  async function renderAssistant(selectedId = null) {
+    let list;
+    try { list = await api('/api/v1/assistant/conversations'); }
+    catch (err) {
+      if (![401, 403].includes(err.status)) throw err;
+      root.innerHTML = `<section class="c-card" style="max-width:60ch;"><h1>${t('assistant.title')}</h1><p>${err.status === 401 ? t('assistant.loginRequired') : esc(err.message)}</p><a href="/admin" data-link class="c-btn">${t('research.lockedCta')}</a></section>`;
+      return;
+    }
+    const currentId = selectedId || list.conversations[0]?.id || null;
+    const conv = currentId ? (await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}`)).conversation : null;
+    const actionLabel = (a) => (a.kind === 'save_strategy'
+      ? t('assistant.action.save', { risk: esc(a.payload.risk_level), horizon: esc(a.payload.horizon), dd: fmt(a.payload.max_drawdown_pct, 0) })
+      : t('assistant.action.run', { ticker: esc(a.payload.ticker), windows: esc(a.payload.windows.join('/')) }));
+    const statusChip = (st) => `<span class="c-chip ${st === 'executed' ? 'c-chip--up' : st === 'failed' ? 'c-chip--down' : st === 'rejected' ? 'c-chip--missing' : 'c-chip--warn'}">${t(`assistant.status.${st}`)}</span>`;
+    const resultText = (a) => {
+      if (!a.result) return '';
+      if (a.result.error) return `<br><span class="t-micro">${esc(a.result.error)}</span>`;
+      if (a.kind === 'save_strategy') return `<br><a href="/strategies" data-link>${t('assistant.savedAs', { slug: esc(a.result.strategy_slug) })}</a>`;
+      return `<br><span class="t-micro">${t('assistant.experimentResult', { id: esc(a.result.experiment_id), decision: esc(a.result.decision), n: a.result.candidates_generated })}</span> <a href="/recherche" data-link>${t('assistant.openLab')}</a>`;
+    };
+    const structuredCard = (m) => {
+      const p = m.structured;
+      if (!p || p.refusal) return '';
+      const actions = conv.actions.filter((a) => a.message_id === m.id);
+      return `<div style="display:grid;gap:8px;margin-top:8px;">
+        ${p.data_requirements.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('assistant.dataTable')}"><table class="c-table"><thead><tr><th>${t('assistant.colTicker')}</th><th class="is-num">${t('assistant.colQuotes')}</th><th>${t('assistant.colPeriod')}</th><th class="is-num">${t('assistant.colDividends')}</th><th>${t('assistant.colReady')}</th></tr></thead><tbody>
+          ${p.data_requirements.map((d) => `<tr><td>${esc(d.ticker)}</td><td class="is-num">${d.eligible_quotes}${d.excluded_quotes ? `<br><span class="t-micro">${t('assistant.excluded', { n: d.excluded_quotes })}</span>` : ''}</td><td>${d.first_date ? `${esc(d.first_date)} → ${esc(d.last_date)}` : t('common.missing')}</td><td class="is-num">${d.eligible_dividends}</td><td>${d.research_ready ? t('assistant.ready') : t('assistant.notReady')}</td></tr>`).join('')}
+        </tbody></table></div>` : ''}
+        <p style="margin:0;font-size:13px;"><strong>${t('assistant.config')}</strong> ${t('assistant.configLine', { risk: esc(p.proposed_configuration.risk_level), horizon: esc(p.proposed_configuration.horizon), dd: fmt(p.proposed_configuration.max_drawdown_pct, 0), sectors: esc(p.proposed_configuration.sectors.join(', ') || '—'), excl: esc(p.proposed_configuration.exclusions.join(', ') || '—') })}</p>
+        ${p.missing.length ? `<div><strong style="font-size:13px;">${t('assistant.missing')}</strong><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${p.missing.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+        <details><summary style="font-size:13px;">${t('assistant.assumptions')}</summary><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${p.assumptions.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>
+        ${actions.length ? `<ul style="list-style:none;margin:0;padding:0;display:grid;gap:6px;">${actions.map((a) => `<li style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;border:1px solid var(--line-base);border-radius:6px;padding:8px;">
+          <span style="font-size:13px;">${actionLabel(a)} ${statusChip(a.status)}${resultText(a)}</span>
+          ${a.status === 'proposed' ? `<span style="display:flex;gap:6px;"><button type="button" class="c-btn c-btn--primary c-btn--sm" data-action-confirm="${esc(a.id)}" data-action-label="${esc(actionLabel(a))}">${t('assistant.confirm')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-action-reject="${esc(a.id)}">${t('assistant.reject')}</button></span>` : ''}
+        </li>`).join('')}</ul>` : ''}
+      </div>`;
+    };
+    root.innerHTML = `<section style="display:grid;gap:20px;">
+      <p class="t-micro" style="margin:0;"><a href="/strategies" data-link>${t('nav.strategies')}</a> › ${t('strategies.subnavAssistant')}</p>
+      <h1>${t('assistant.title')}</h1>
+      ${strategySubnav('/assistant')}
+      <p>${t('assistant.intro')}</p>
+      <div style="display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));align-items:start;">
+        <nav class="c-card" aria-label="${t('assistant.conversations')}" style="display:grid;gap:8px;">
+          <h2 style="margin:0;font-size:16px;">${t('assistant.conversations')}</h2>
+          <form id="assistant-new" style="display:flex;gap:6px;flex-wrap:wrap;"><label class="c-field" style="flex:1;min-width:140px;"><span>${t('assistant.newTitle')}</span><input name="title" maxlength="120" placeholder="${t('assistant.newPlaceholder')}"></label><button class="c-btn c-btn--ghost c-btn--sm" type="submit" style="align-self:end;">${t('assistant.newConversation')}</button></form>
+          <ul style="list-style:none;margin:0;padding:0;display:grid;gap:4px;">${list.conversations.map((c) => `<li><a href="/assistant" data-conv="${esc(c.id)}" ${c.id === currentId ? 'aria-current="true"' : ''} style="color:var(--text-hi);${c.id === currentId ? 'font-weight:600;' : ''}">${esc(c.title)}</a><br><span class="t-micro">${esc(dateTimeFr(c.updated_at) || c.updated_at)}</span></li>`).join('') || `<li class="t-micro">${t('assistant.noConversation')}</li>`}</ul>
+        </nav>
+        <section class="c-card" aria-labelledby="assistant-thread-title" style="display:grid;gap:12px;grid-column:span 2;min-width:0;">
+          <h2 id="assistant-thread-title" style="margin:0;font-size:16px;">${conv ? esc(conv.title) : t('assistant.startHint')}</h2>
+          <ol style="list-style:none;margin:0;padding:0;display:grid;gap:10px;" aria-live="polite">${conv ? conv.messages.map((m) => `<li style="border-left:3px solid ${m.role === 'user' ? 'var(--line-strong)' : 'var(--accent-line)'};padding:4px 10px;">
+            <span class="t-micro">${m.role === 'user' ? t('assistant.you') : t('assistant.assistant')} · ${esc(dateTimeFr(m.created_at) || m.created_at)}</span>
+            <p style="margin:4px 0 0;white-space:pre-wrap;">${esc(m.content)}</p>${m.role === 'assistant' ? structuredCard(m) : ''}
+          </li>`).join('') : ''}</ol>
+          ${conv ? `<form id="assistant-form" style="display:grid;gap:8px;"><label class="c-field"><span>${t('assistant.yourIdea')}</span><textarea name="text" rows="3" maxlength="2000" required placeholder="${t('assistant.placeholder')}"></textarea></label><div><button class="c-btn c-btn--primary" type="submit">${t('assistant.send')}</button></div></form>` : ''}
+          <p class="t-micro" style="margin:0;">${t('assistant.boundary')}</p>
+        </section>
+      </div>
+    </section>`;
+    root.querySelectorAll('[data-conv]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); renderAssistant(a.dataset.conv).catch((err) => notify(err.message, 'error')); }));
+    document.getElementById('assistant-new').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const out = await api('/api/v1/assistant/conversations', { method: 'POST', body: JSON.stringify({ title: String(new FormData(e.currentTarget).get('title') || '').trim() }) });
+        await renderAssistant(out.conversation.id);
+      } catch (err) { notify(err.message, 'error'); }
+    });
+    document.getElementById('assistant-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = String(new FormData(e.currentTarget).get('text') || '').trim();
+      if (!text) return;
+      const btn = e.currentTarget.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      try { await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}/messages`, { method: 'POST', body: JSON.stringify({ text }) }); await renderAssistant(currentId); }
+      catch (err) { notify(err.message, 'error'); btn.disabled = false; }
+    });
+    root.querySelectorAll('[data-action-confirm]').forEach((btn) => btn.addEventListener('click', async () => {
+      if (!window.confirm(t('assistant.confirmPrompt', { action: btn.dataset.actionLabel }))) return;
+      btn.disabled = true;
+      try { const out = await api(`/api/v1/assistant/actions/${encodeURIComponent(btn.dataset.actionConfirm)}/confirm`, { method: 'POST', body: '{}' }); await renderAssistant(currentId); notify(t(`assistant.status.${out.action.status}`), out.action.status === 'executed' ? 'ok' : 'error'); }
+      catch (err) { notify(err.message, 'error'); btn.disabled = false; }
+    }));
+    root.querySelectorAll('[data-action-reject]').forEach((btn) => btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try { await api(`/api/v1/assistant/actions/${encodeURIComponent(btn.dataset.actionReject)}/reject`, { method: 'POST', body: '{}' }); await renderAssistant(currentId); }
+      catch (err) { notify(err.message, 'error'); btn.disabled = false; }
+    }));
   }
 
   /**
@@ -2146,6 +2239,7 @@
     [/^\/movers$/, () => renderMovers()],
     [/^\/dividendes$/, () => renderDividends()],
     [/^\/alertes$/, () => renderAlerts()],
+    [/^\/assistant$/, () => renderAssistant()],
     [/^\/cross-ref$/, () => renderCrossRef()],
     [/^\/insider$/, () => renderInsider()],
     [/^\/discord$/, renderDiscord],
