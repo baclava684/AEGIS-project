@@ -237,3 +237,9 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 - [ ] Rendement prévisionnel/indiqué distinct du trailing
 - [ ] Watchlist et alertes dividendes ; vue calendrier mensuelle ; outil MCP
 - [ ] Conversion des sous-unités (pence) et ex-dates Yahoo en fuseau de la place
+
+
+## Découverte — constats P4-10 (2026-12-15)
+
+- [ ] Décider si un contrôle PBO / Reality Check non calculable doit bloquer la validation (aujourd'hui : compté comme réussi ; 1 faux positif sur 9 en « matched » dans ce cas)
+- [ ] P4-12 : consolidation `research/` ↔ `discovery/`
