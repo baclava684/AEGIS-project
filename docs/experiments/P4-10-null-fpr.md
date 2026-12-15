@@ -23,6 +23,14 @@ Données brutes par run : `null-fpr-default-2026-12-15.json` (3 travailleurs, 37
 `null-fpr-matched-2026-12-15.json` (442 s). Les 5 runs faux positifs ont chacun **un** candidat validé, avec des p-values de Reality
 Check entre 0,001 et 0,027 et un PBO de 0 ou 0,33.
 
+## Constat annexe
+
+En « matched », le run 2233 valide un faux positif alors que PBO et Reality Check valent `null` (non
+calculés : désactivés sous 8 dates alignées). Le validateur (`src/engine/discovery/engine.js`, contrôles
+`pbo_ok` et `reality_check`) traite un contrôle **absent comme réussi**. Ce comportement n'a pas été modifié
+(il relève d'une décision méthodologique, à trancher avant toute campagne réelle) ; il est consigné dans
+`TASK_BACKLOG.md`.
+
 ## Lecture
 
 - Le précédent constat « 0 faux positif sur 8 runs » était compatible avec ce taux : 8 runs ne
