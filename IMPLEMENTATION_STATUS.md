@@ -24,7 +24,7 @@ Aucune fonctionnalité n’est dite opérationnelle live sur la seule base de sa
 | Info Trading | Chronologie insider/politique/news, liens fiches et MCP | Tests dates/symboles/seed/API + navigateur | Co-occurrences, pas de preuve d’indépendance ni de signal prédictif |
 | Laboratoire quantitatif | Interface des API recherche administrateur, hypothèses et registre | DOM authentifié + navigateur | Expérimental, aucune promotion automatique en production |
 | MCP | 10 outils scoppés/audités | Tests stdio + HTTP/scopes | Pas de collecteur réseau déclenché par les nouveaux outils de lecture |
-| SQLite/infrastructure | Migrations up/down 001–013, 17 jobs | Rollback/replay, régressions et smoke | Instance locale, SQLite expérimental Node signalé |
+| SQLite/infrastructure | Migrations up/down 001–014, 17 jobs | Rollback/replay, régressions et smoke | Instance locale, SQLite expérimental Node signalé |
 | Obsidian | Socle et préservation HUMAN conservés | Tests vault et lecture avant prévision | Pas de nouvelles notes politiques nominatives automatiques |
 | Sécurité | Import admin, validation atomique, opt-in HATVP, liens et rendu échappés | Tests auth/CSRF/scopes, analyse statique | Pas de pentest externe ni validation juridique |
 

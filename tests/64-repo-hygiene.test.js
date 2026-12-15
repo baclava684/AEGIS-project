@@ -1,0 +1,138 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { I18N_CATALOG } from '../src/web/i18n.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+/** Normalise un chemin OpenAPI ou une route serveur : segments variables → {}. */
+function normalizePath(p) {
+  return p.replace(/\{[^}]+\}/g, '{}');
+}
+
+/** Extrait les motifs de routes /api/v1 définis dans src/server.js. */
+function serverApiRoutes(source) {
+  const routes = new Set();
+  for (const m of source.matchAll(/pathname === '([^']+)'/g)) {
+    if (m[1].startsWith('/api/v1')) routes.add(m[1]);
+  }
+  for (const line of source.split('\n')) {
+    const m = line.match(/pathname\.match\(\/\^(.+?)\$\/\)/);
+    if (!m) continue;
+    let r = m[1].replace(/\\\//g, '/').replace(/\\([^/])/g, '$1');
+    const alt = r.match(/\(([^()]*\|[^()]*)\)/);
+    const toTemplate = (value) => value.replace(/\([^()]*\)/g, '{}');
+    if (alt) {
+      for (const option of alt[1].split('|')) routes.add(toTemplate(r.replace(alt[0], option)));
+    } else {
+      routes.add(toTemplate(r));
+    }
+  }
+  for (const m of source.matchAll(/const \w+Prefix = '([^']+)'/g)) {
+    if (m[1].startsWith('/api/v1')) routes.add(`${m[1]}{}`);
+  }
+  return new Set([...routes].map(normalizePath));
+}
+
+test('Contrats API : chaque chemin OpenAPI est servi par une route du serveur et inversement', () => {
+  const openapi = new Set(
+    [...read('openapi.yaml').matchAll(/^  (\/[^:\n]+):\s*$/gm)]
+      .map((m) => normalizePath(m[1]))
+      .filter((p) => p !== '/health'),
+  );
+  const routes = serverApiRoutes(read('src/server.js'));
+  const missingInServer = [...openapi].filter((p) => !routes.has(p));
+  const missingInOpenapi = [...routes].filter((p) => !openapi.has(p));
+  assert.deepEqual(missingInServer, [], 'chemins OpenAPI sans route serveur');
+  assert.deepEqual(missingInOpenapi, [], 'routes serveur absentes d’openapi.yaml');
+});
+
+test('i18n : les dictionnaires FR et EN partagent exactement les mêmes clés, et les clés t() utilisées existent', () => {
+  const fr = I18N_CATALOG['fr-FR'];
+  const en = I18N_CATALOG.en;
+  const frKeys = Object.keys(fr).sort();
+  const enKeys = Object.keys(en).sort();
+  assert.deepEqual(frKeys.filter((k) => !(k in en)), [], 'clés absentes du dictionnaire EN');
+  assert.deepEqual(enKeys.filter((k) => !(k in fr)), [], 'clés absentes du dictionnaire FR');
+  const client = read('src/web/appClient.js');
+  const used = [...new Set([...client.matchAll(/\bt\('([^']+)'/g)].map((m) => m[1]))];
+  const unknown = used.filter((k) => !(k in fr));
+  assert.deepEqual(unknown, [], 'clés t() utilisées sans traduction');
+});
+
+test('i18n : aucun texte français codé en dur dans le client SPA hors appels t()', () => {
+  const client = read('src/web/appClient.js');
+  const offenders = [];
+  client.split('\n').forEach((line, index) => {
+    if (/^\s*(\/\/|\/\*|\*)/.test(line)) return;
+    const stripped = line
+      .replace(/t\('[^']*'(\s*,\s*\{[^{}]*\})?\)/g, 'T')
+      .replace(/t\('[^']*',\s*\{[^}]*\}\)/g, 'T');
+    if (/[éèêàçùôûîëÉÀ«»’]/.test(stripped)) offenders.push(`${index + 1}: ${line.trim().slice(0, 100)}`);
+  });
+  assert.deepEqual(offenders, [], 'chaînes françaises hors t() détectées');
+});
+
+test('Configuration : .env.example est cohérent avec la démo locale et sans clé dupliquée', () => {
+  const env = read('.env.example');
+  const keys = env.split('\n')
+    .filter((line) => /^[A-Z][A-Z0-9_]*=/.test(line))
+    .map((line) => line.split('=')[0]);
+  const duplicates = keys.filter((k, i) => keys.indexOf(k) !== i);
+  assert.deepEqual(duplicates, [], 'clés dupliquées dans .env.example');
+  assert.match(env, /^HOST=127\.0\.0\.1$/m, 'la démo locale écoute sur loopback par défaut');
+  assert.match(env, /^ENABLE_LIVE_FETCH=false$/m, 'la démo reste hors ligne par défaut');
+  assert.match(env, /^REQUIRE_AUTH_FOR_WRITES=true$/m, 'les écritures exigent une authentification');
+});
+
+test('Licence : fichier LICENSE présent, champ package.json cohérent, mentions tierces conservées', () => {
+  assert.ok(fs.existsSync(path.join(ROOT, 'LICENSE')), 'fichier LICENSE à la racine');
+  const license = read('LICENSE');
+  assert.match(license, /^MIT License/m);
+  assert.match(license, /THIRD_PARTY_NOTICES\.md/, 'renvoi aux notices tierces');
+  const pkg = JSON.parse(read('package.json'));
+  assert.equal(pkg.license, 'MIT');
+  assert.match(read('THIRD_PARTY_NOTICES.md'), /Vibe-Trading/);
+});
+
+test('Tests : aucun préfixe numérique dupliqué entre fichiers de test', () => {
+  const prefixes = fs.readdirSync(path.join(ROOT, 'tests'))
+    .filter((name) => name.endsWith('.test.js'))
+    .map((name) => name.split('-')[0]);
+  const duplicates = prefixes.filter((p, i) => prefixes.indexOf(p) !== i);
+  assert.deepEqual(duplicates, [], 'préfixes de tests dupliqués');
+});
+
+test('Isolation : les moteurs expérimentaux discovery/simulation ne sont jamais importés par le cœur de production', () => {
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((ent) => {
+    const full = path.join(dir, ent.name);
+    return ent.isDirectory() ? walk(full) : (ent.name.endsWith('.js') ? [full] : []);
+  });
+  const experimental = ['src/engine/discovery', 'src/engine/simulation'];
+  const violations = [];
+  for (const file of walk(path.join(ROOT, 'src'))) {
+    const rel = path.relative(ROOT, file).split(path.sep).join('/');
+    if (experimental.some((dir) => rel.startsWith(`${dir}/`))) continue;
+    const content = fs.readFileSync(file, 'utf8');
+    if (/engine\/(discovery|simulation)\//.test(content)) violations.push(rel);
+  }
+  assert.deepEqual(violations, [], 'import d’un moteur expérimental depuis le chemin de production');
+});
+
+test('Docs : toutes les suites de tests citées en référence existent sur disque', () => {
+  const docFiles = [
+    ...fs.readdirSync(ROOT).filter((n) => n.endsWith('.md')),
+    ...fs.readdirSync(path.join(ROOT, 'docs')).filter((n) => n.endsWith('.md')).map((n) => path.join('docs', n)),
+  ];
+  const missing = [];
+  for (const file of docFiles) {
+    const content = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    for (const m of content.matchAll(/tests\/[0-9]{2}[a-z]?-[a-z0-9-]+\.(?:test\.js|cjs|mjs)/g)) {
+      if (!fs.existsSync(path.join(ROOT, m[0]))) missing.push(`${file}: ${m[0]}`);
+    }
+  }
+  assert.deepEqual(missing, [], 'références de tests inexistantes dans la documentation');
+});
