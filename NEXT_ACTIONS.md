@@ -160,3 +160,21 @@ Livré (docs/DIVIDENDS.md). En cours : P4-10, campagne de 300 runs nuls × 2 con
 Mesurés et testés (docs/experiments/P4-10-null-fpr.md, tests 60). Prochaines pistes sans accès externe :
 P4-12 (consolidation research/ ↔ discovery/), alertes Market Movers (§5.5), Discord sous Stratégies (§5.1).
 Avec accès externe : validation réelle des fournisseurs (clés), SEC avec contact réel, AMF/Info-financière.
+
+
+## Reprise — fin de session 2026-12-15 (branche `claude/busy-feynman-s2s2c5`)
+
+État : arbre propre hors fichiers de mesure en cours ; `npm run verify:all` 484 tests / 0 échec au dernier commit
+de code ; OpenAPI 75 chemins ; migrations jusqu'à 021. Rapport de session : `docs/op/REPORT-2026-12-15.md`.
+
+Faisable sans accès externe, par ordre de valeur :
+1. P4-9 : mesurer le gain de vitesse réel (`node scripts/benchmark-parallel-search.js --out docs/experiments/P4-9-parallel-search.json`)
+   sur une machine sans autre charge ; documenter le gain ou son absence.
+2. Watchlist dédiée aux dividendes ; permissions par ressource (stratégie, portefeuille).
+3. P4-12 restant : fusion du walk-forward seulement si une mesure la justifie.
+
+Exige une décision ou un accès :
+- Clés fournisseurs réelles + `ENABLE_LIVE_FETCH=true` pour tester Alpha Vantage / Finnhub / Twelve Data / FMP.
+- `SEC_CONTACT_EMAIL` réel ; AMF / Info-financière (hôtes non autorisés dans cette session).
+- Comptes nominatifs (mot de passe, MFA) ; notifications hors application (canal externe) ; narration LLM de l'assistant (egress).
+- Rendu des tableaux Bases dans Obsidian (application absente ici).

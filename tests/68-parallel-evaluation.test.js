@@ -47,3 +47,18 @@ test('P4-9 : mapOrdered respecte l’ordre et la limite de concurrence', async (
   assert.deepEqual(out, [50, 10, 30, 20, 40]);
   assert.equal(peak, 2);
 });
+
+test('P4-9 : ordre des expériences = ordre d’insertion, indépendant de l’horloge (écritures dans la même milliseconde)', async () => {
+  const { ResearchStore } = await import('../src/engine/discovery/store.js');
+  // Horloge figée : toutes les lignes ont le même created_at, comme deux écritures dans la même milliseconde.
+  const store = new ResearchStore(':memory:', { clock: () => '2026-12-15T00:00:00.000Z' });
+  try {
+    store.saveDataset({ id: 'ds_order', hash: 'h', rows: 1, symbols: 1 });
+    const inserted = [];
+    for (let i = 0; i < 12; i += 1) {
+      inserted.push(store.createExperiment({ datasetId: 'ds_order', candidateHash: `cand_${i}`, config: { i }, seed: 1, stage: 'search:r1' }).id);
+    }
+    assert.notDeepEqual([...inserted].sort(), inserted, 'les identifiants (hachés) ne sont pas déjà triés : le test discrimine');
+    assert.deepEqual(store.listExperiments({ stage: 'search:r1', limit: 100 }).map((e) => e.id), inserted);
+  } finally { store.close?.(); }
+});
