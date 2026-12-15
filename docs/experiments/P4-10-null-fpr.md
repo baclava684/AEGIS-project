@@ -51,6 +51,23 @@ réévaluent leurs candidats ; les anciens restent stockés).
 (`requireComputableChecks: true`). Le script reproduit l'ancien comportement avec `--historical`.
 Une campagne plus large est ensuite lancée pour confirmer l'effet (section suivante).
 
+## Campagne élargie (C), appariée — après la décision
+
+| Monde (config. « matched ») | Mode strict (défaut) | Mode historique | Graines différentes |
+|---|---|---|---|
+| Nul, graines 10000–10999 | 23/1 000 = 2,30 % [1,46 % ; 3,43 %] | 23/1 000 = 2,30 % [1,46 % ; 3,43 %] | aucune |
+| Signal injecté, graines 30000–30299 | 215/300 = 71,7 % [66,2 % ; 76,7 %] | 215/300 = 71,7 % [66,2 % ; 76,7 %] | aucune |
+
+Fichiers : `c-null-strict-1000.json`, `c-null-historical-1000.json`, `c-signal-strict-300.json`,
+`c-signal-historical-300.json`.
+
+**Lecture honnête** : sur 1 300 runs supplémentaires, aucun cas de PBO / Reality Check non calculable ne s'est produit ;
+les deux modes donnent exactement les mêmes décisions. L'effet vu à 300 runs (un faux positif retiré) correspond donc à
+une situation rare, pas à un gain de taux mesurable. Le mode strict ne coûte aucune détection dans ces mesures et
+reste un garde-fou pour les fenêtres de validation courtes (fréquentes sur données réelles peu profondes) ; il n'est
+pas présenté comme une amélioration chiffrée. Le taux de faux positifs en configuration « matched » est estimé à
+2,30 % [1,46 % ; 3,43 %], sous le niveau nominal α = 0,10.
+
 ## Lecture
 
 - Le précédent constat « 0 faux positif sur 8 runs » était compatible avec ce taux : 8 runs ne

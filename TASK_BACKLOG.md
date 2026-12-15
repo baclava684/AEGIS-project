@@ -243,7 +243,7 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 ## Découverte — constats P4-10 (2026-12-15)
 
 - [x] `validation.requireComputableChecks` activé par défaut (décision utilisateur du 15/12/2026)
-- [ ] Campagne élargie (1 000 mondes nuls appariés, 300 mondes avec signal) — en cours
+- [x] Campagne élargie : 1 000 nuls + 300 signal appariés, modes strict et historique identiques (aucun cas non calculable)
 - [ ] P4-12 : consolidation `research/` ↔ `discovery/`
 
 
