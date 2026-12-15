@@ -173,3 +173,15 @@ Base de démonstration : aucun dividende fictif affiché (exclusion vérifiée p
 |---|---|---|---|
 | Assistant (§5.7) | Idée → données mesurées → configuration → actions confirmées (stratégie, expérience réelle) | Suite 64, navigateur 4/4 | Mots-clés, pas de LLM ni de dialogue multi-tours |
 | Alertes (§5.2/5.4/5.5) | Cours, initiés, élus, délais, dividendes, badge non-lus | Suite 61, navigateur 4/4 | Univers local, pas de notification hors application |
+
+
+## Fin de session — 2026-12-15 (branche `claude/busy-feynman-s2s2c5`)
+
+| Domaine | Réalisation | Vérification | Limite majeure |
+|---|---|---|---|
+| Statistiques research/ (P4-12) | Une donnée manquante n'est plus comptée comme 0 (`finiteValues`) | Test 65 (échoue sur l'ancien code) | Walk-forward des deux moteurs toujours séparé |
+| Obsidian (§5.11) | `00_Home/MOC--Tableaux-de-bord.md` : 9 tableaux natifs Bases via `upsertNote()` | Test 63, YAML PyYAML 9/9 | Rendu dans Obsidian non vérifié (application absente) |
+| Alertes dividendes | Consolidation par ex-date (une ligne perdue auparavant), concordance/divergence des sources, filtre `sources` | Test 61, navigateur 4/4 | « Distinctes » ≠ « indépendantes » |
+| Import Discord (§5.8) | Message collé → conversation de l'assistant, origine conservée (migration 021), extraction, contradictions, statut non validé | Test 69, navigateur 4/4, OpenAPI 74 chemins | Extraction par motifs ; pas d'import en lot |
+| Rendement indiqué/forward | Écarté (aucune annonce future ni type de distribution structuré) | Décision documentée (docs/DIVIDENDS.md) | Reprise si une source structurée existe |
+| P4-10 après correction du PBO | 23/1000 identiques, PBO identique sur les 1 000 graines | docs/experiments/d-null-strict-pbofix-1000.json | Générateur synthétique seulement |

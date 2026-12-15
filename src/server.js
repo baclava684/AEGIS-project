@@ -5,7 +5,7 @@ import { computeMovers } from './engine/movers.js';
 import { computeMarketSignals } from './engine/marketSignals.js';
 import { listDividendEvents, computeDividendYields } from './engine/dividends.js';
 import { summarizeDataQuality } from './engine/dataQuality.js';
-import { createConversation, listConversations, getConversation, postMessage, decideAction, importDiscordMessage } from './engine/assistant.js';
+import { createConversation, listConversations, getConversation, postMessage, decideAction, importDiscordMessage, conversationToMarkdown } from './engine/assistant.js';
 import { createAlertRule, listAlertRules, updateAlertRule, listAlertEvents, markAlertEventsRead, evaluateAlerts } from './engine/alerts.js';
 import { crossReference } from './engine/crossref.js';
 import http from 'node:http';
@@ -708,6 +708,19 @@ export function createHttpServer(ctx) {
             const conversation = createConversation(db, principal.id, await readObject());
             security.audit({ actor: principal.actor, action: 'assistant_conversation_create', resource: conversation.id });
             return sendJson(res, 201, { conversation });
+          }
+          const exportMatch = pathname.match(/^\/api\/v1\/assistant\/conversations\/(cnv_[a-f0-9]{16})\/export$/);
+          if (method === 'GET' && exportMatch) {
+            const principal = reader();
+            if (!principal) return undefined;
+            const format = urlObj.searchParams.get('format') || 'md';
+            if (!['md', 'json'].includes(format)) return sendJson(res, 400, { error: 'format : md ou json.' });
+            const conversation = getConversation(db, principal.id, exportMatch[1]);
+            const filename = `ASSISTANT--${conversation.id}.${format}`;
+            if (format === 'json') {
+              return sendText(res, 200, `${JSON.stringify({ exported_at: new Date().toISOString(), conversation }, null, 2)}\n`, 'application/json; charset=utf-8', { 'Content-Disposition': `attachment; filename="${filename}"` });
+            }
+            return sendText(res, 200, conversationToMarkdown(conversation), 'text/markdown; charset=utf-8', { 'Content-Disposition': `attachment; filename="${filename}"` });
           }
           const convMatch = pathname.match(/^\/api\/v1\/assistant\/conversations\/(cnv_[a-f0-9]{16})(\/messages)?$/);
           if (method === 'GET' && convMatch && !convMatch[2]) {

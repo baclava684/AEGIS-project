@@ -71,7 +71,7 @@ async function startApp() {
     const res = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: res.status, body: await res.json().catch(() => null) };
   };
-  return { ctx, call, async close() { await new Promise((r) => server.close(r)); ctx.close(); fs.rmSync(tmp, { recursive: true, force: true }); } };
+  return { ctx, call, base, async close() { await new Promise((r) => server.close(r)); ctx.close(); fs.rmSync(tmp, { recursive: true, force: true }); } };
 }
 
 test('Import Discord HTTP : 401/403/201/400, origine conservée, isolation par clé, aucune action exécutée, texte absent de l’audit', async () => {
@@ -106,6 +106,22 @@ test('Import Discord HTTP : 401/403/201/400, origine conservée, isolation par c
     assert.equal((await app.call('GET', `/api/v1/assistant/conversations/${conv.id}`, other)).status, 404, 'isolation par clé');
     const again = await app.call('GET', `/api/v1/assistant/conversations/${conv.id}`, analyst);
     assert.equal(again.body.conversation?.origin?.id ?? again.body.origin?.id, conv.origin.id);
+
+    // Export : Markdown échappé et JSON, propriétaire seulement.
+    const raw = async (u, token) => { const r = await fetch(app.base + u, { headers: { Authorization: `Bearer ${token}` } }); return { status: r.status, type: r.headers.get('content-type'), disp: r.headers.get('content-disposition'), text: await r.text() }; };
+    const mdOut = await raw(`/api/v1/assistant/conversations/${conv.id}/export`, analyst);
+    assert.equal(mdOut.status, 200);
+    assert.match(mdOut.type, /text\/markdown/);
+    assert.equal(mdOut.disp, `attachment; filename="ASSISTANT--${conv.id}.md"`);
+    assert.match(mdOut.text, /Message d’origine importé \(Discord\)/);
+    assert.match(mdOut.text, /Statut : \*\*non validé\*\*/);
+    assert.match(mdOut.text, /Auteur : auteur#0001/);
+    assert.match(mdOut.text, /\| save_strategy \| .* \| en attente de confirmation \|/);
+    assert.match(mdOut.text, /aucun ordre réel/);
+    const jsonOut = await raw(`/api/v1/assistant/conversations/${conv.id}/export?format=json`, analyst);
+    assert.equal(JSON.parse(jsonOut.text).conversation.origin.id, conv.origin.id);
+    assert.equal((await raw(`/api/v1/assistant/conversations/${conv.id}/export?format=pdf`, analyst)).status, 400);
+    assert.equal((await raw(`/api/v1/assistant/conversations/${conv.id}/export`, other)).status, 404);
 
     const audit = db.prepare("SELECT details_json AS details FROM audit_log WHERE action = 'assistant_discord_import'").all();
     assert.equal(audit.length, 1);

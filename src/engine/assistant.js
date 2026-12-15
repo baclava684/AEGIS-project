@@ -248,6 +248,59 @@ export function postMessage(db, ownerKeyId, id, text, { now = new Date() } = {})
   return getConversation(db, ownerKeyId, conv.id);
 }
 
+const STATUS_FR = Object.freeze({ proposed: 'en attente de confirmation', running: 'en cours', executed: 'exécutée', rejected: 'refusée', failed: 'échec' });
+const md = (value) => String(value ?? '').replace(/\r\n?/g, '\n');
+const mdLine = (value) => md(value).replace(/\n+/g, ' ').replace(/([\\`*_[\]<>|])/g, '\\$1');
+const quote = (value) => md(value).split('\n').map((l) => `> ${l.replace(/([\\`*_[\]<>|])/g, '\\$1').replace(/^(#|\d+\.|[-+] )/, '\\$1')}`).join('\n');
+
+/**
+ * Export Markdown d'une conversation (rapport de conversation) : faits stockés uniquement — messages, origine
+ * importée, actions et leurs résultats réels. Le texte utilisateur est échappé (aucun HTML ni lien actif injecté).
+ */
+export function conversationToMarkdown(conv, { exportedAt = new Date() } = {}) {
+  const out = [`# ${mdLine(conv.title)}`, '', `- Conversation : \`${conv.id}\``, `- Créée le : ${conv.created_at}`, `- Mise à jour le : ${conv.updated_at}`,
+    `- Exportée le : ${exportedAt.toISOString()}`, '- Mode : déterministe (aucun modèle de langage externe)', '',
+    '> Recherche, configuration et simulation historique uniquement : aucun ordre réel, aucun courtier, aucun paiement.',
+    '> Les performances passées, y compris simulées, ne préjugent pas des performances futures.'];
+  if (conv.origin) {
+    const o = conv.origin;
+    const x = o.extraction;
+    const missing = 'Donnée manquante';
+    out.push('', '## Message d’origine importé (Discord)', '',
+      `- Statut : **non validé** — ${mdLine(o.verification.note)}`,
+      `- Lien : ${o.message_url ? `<${o.message_url}>` : missing}`,
+      `- Serveur : ${o.server_label ? mdLine(o.server_label) : missing}`,
+      `- Auteur : ${o.author_label ? mdLine(o.author_label) : missing}`,
+      `- Publié le : ${o.posted_at ? mdLine(o.posted_at) : missing}`,
+      `- Importé le : ${o.imported_at} par ${mdLine(o.imported_by)}`, '', quote(o.original_text), '',
+      `- Sens : ${x.direction} ; symboles suivis : ${x.symbols.tracked.map(mdLine).join(', ') || missing}${x.symbols.unknown.length ? ` ; non suivis : ${x.symbols.unknown.map(mdLine).join(', ')}` : ''}`);
+    const section = (title, items) => { if (items.length) out.push('', `### ${title}`, '', ...items.map((i) => `- ${mdLine(i)}`)); };
+    section('Niveaux cités', x.levels.map((l) => `${l.kind} ${l.value} (« ${l.text} »)`));
+    section('Contradictions', x.contradictions);
+    section('Promesses invérifiables', x.unverifiable_promises);
+    section('Informations manquantes', x.missing);
+    section('Biais possibles', x.potential_biases);
+    section('Liens cités (non vérifiés)', x.links);
+  }
+  out.push('', '## Échanges');
+  for (const m of conv.messages) {
+    out.push('', `### ${m.role === 'user' ? 'Utilisateur' : 'Assistant'} — ${m.created_at}`, '', quote(m.content));
+    const actions = conv.actions.filter((a) => a.message_id === m.id);
+    if (actions.length) {
+      out.push('', '| Action | Paramètres | Statut | Résultat |', '| --- | --- | --- | --- |');
+      for (const a of actions) {
+        const params = a.kind === 'save_strategy'
+          ? `risque ${a.payload.risk_level}, horizon ${a.payload.horizon}, perte max ${a.payload.max_drawdown_pct} %`
+          : `${a.payload.ticker}, ${a.payload.family}, fenêtres ${(a.payload.windows || []).join('/')}`;
+        const result = !a.result ? '—' : a.result.error ? `erreur : ${a.result.error}`
+          : a.kind === 'save_strategy' ? `stratégie ${a.result.strategy_slug}` : `expérience ${a.result.experiment_id} (${a.result.decision})`;
+        out.push(`| ${a.kind} | ${mdLine(params)} | ${STATUS_FR[a.status] || a.status} | ${mdLine(result)} |`);
+      }
+    }
+  }
+  return `${out.join('\n')}\n`;
+}
+
 /**
  * Import d'un message Discord collé : conversation dédiée, texte original conservé avec ses métadonnées
  * (lien, serveur, auteur, date de publication si fournis ; date d'import et importateur toujours), extraction

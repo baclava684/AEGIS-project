@@ -78,7 +78,8 @@ isolation par clé, corps > 8 Kio, audit sans texte) ; `tests/browser/discord-im
 
 - Compréhension par mots-clés : pas d'interprétation fine, pas de dialogue multi-tours (chaque message est
   analysé seul). Une intégration LLM optionnelle (narration seulement, désactivée par défaut) reste à décider.
-- Pas d'export de rapport de conversation.
+- Export de conversation livré (`GET …/conversations/{id}/export?format=md|json`, liens sur la page, propriétaire
+  seulement, Markdown échappé) ; pas d'export PDF.
 - Import Discord : extraction par motifs (français/anglais courants) ; une formulation inhabituelle peut
   échapper aux niveaux ou au sens — le texte original reste affiché à côté pour relecture. Pas d'import en lot.
 - Une action restée `running` après un arrêt brutal n'est pas réexécutée automatiquement (visible, à relancer).
