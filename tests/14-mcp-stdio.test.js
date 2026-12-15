@@ -81,14 +81,18 @@ test('MCP stdio : parcours JSON-RPC complet sur une instance isolée (initialize
     assert.ok(typeof init.result.protocolVersion === 'string' && init.result.protocolVersion.length > 0);
     assert.deepEqual(init.result.capabilities, { tools: {} });
     assert.equal(list.id, 2);
-    assert.equal(list.result.tools.length, 6);
+    assert.equal(list.result.tools.length, 10);
     const tools = list.result.tools;
     assert.deepEqual(
       tools.map((t) => t.name).sort(),
-      ['get_company_context', 'list_open_forecasts', 'propose_strategy', 'resolve_forecast', 'run_forecast', 'write_vault_note'],
+      ['cross_reference_sources', 'get_company_context', 'get_market_movers', 'list_insider_transactions', 'list_open_forecasts', 'list_political_disclosures', 'propose_strategy', 'resolve_forecast', 'run_forecast', 'write_vault_note'],
     );
     const expectedScopes = {
+      cross_reference_sources: 'read:data',
+      get_market_movers: 'read:data',
+      list_political_disclosures: 'read:data',
       get_company_context: 'read:vault',
+      list_insider_transactions: 'read:data',
       list_open_forecasts: 'read:data',
       propose_strategy: 'write:analyses',
       resolve_forecast: 'write:analyses',

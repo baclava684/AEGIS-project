@@ -92,3 +92,118 @@ Lister les expériences, y compris les échecs, via `GET /api/v1/admin/research/
 Pour automatiser le cycle hebdomadaire, activer volontairement `ENABLE_RESEARCH_AUTORUN=true` avec `ENABLE_SCHEDULER=true`. Un job supplémentaire `research_discovery` est alors ajouté, le dimanche à 22 h (fuseau `TIMEZONE`) ; il traite un seul ticker surveillé par passage et exige au moins 301 clôtures déclarées attestées. Sinon il est omis, et il ne fait aucun backfill de données. Les décisions de recherche ne mettent jamais à jour les prévisions, poids, stratégies ou modèles de production.
 
 Voir [`docs/QUANTITATIVE-RESEARCH.md`](./docs/QUANTITATIVE-RESEARCH.md) pour les formules, seuils, limites statistiques et décisions Ray/Dask/Polars/DuckDB/PyTorch/JAX. Le socle actuel n'a ni calcul distribué, ni GPU, ni modèles Transformer/TCN/RNN entraînés ; le nombre de configurations générables ne préjuge d'aucune performance.
+
+## V8 — signaux documentaires
+
+1. Lancer `npm ci`, puis `npm run verify:all` avant déploiement local.
+2. Sauvegarder la base selon les procédures existantes avant migration en usage réel.
+   Migrations 008 et 009 appliquées au démarrage ; aucun effacement requis.
+3. Pour EDGAR, renseigner un vrai contact dans `SEC_CONTACT_EMAIL` et activer
+   `ENABLE_LIVE_FETCH=true` ; job `ingest_insider` quotidien 06:30.
+4. Pour le catalogue HATVP, activer volontairement `ENABLE_POLITICAL_FETCH=true` ;
+   job `ingest_political` lundi 06:40. Lire les conditions et la politique de rétention.
+5. Pour les États-Unis politiques : revue humaine du document, des dates, bornes de
+   montants et correspondance ticker, puis import dans `/politique` après connexion
+   administrateur. Source/ligne stable obligatoire. Aucun accès eFD automatique.
+6. Les classements `/movers` réutilisent les cours locaux : importer ou collecter
+   des séries réellement autorisées. Les données seed ne peuplent pas ce classement.
+7. Consulter la santé des sources et les détails des jobs ; un échec laisse les
+   données précédentes en place. Toujours contrôler leur date de fraîcheur.
+8. `/recherche` nécessite une session administrateur ; les expériences gardent les
+   protections statistiques et restent hors production. LLM/Discord/Obsidian conservent
+   leurs réglages et permissions existants, aucune clé réelle ajoutée par V8.
+
+Sur l’aperçu de cette session, réseau live et scheduler sont désactivés, données
+historiques de démonstration explicitement signalées. Ce n’est pas une instance
+financière réelle. Les fichiers de l’aperçu sont temporaires et isolés du dépôt.
+
+### Budget de collecte SEC
+
+`INSIDER_FETCH_BUDGET_MS=120000` par défaut, plafonné à 150000 ms sous le timeout
+scheduler de 180000 ms. Ce budget comprend attente du quota, connexion et lecture.
+Consulter `sources_incomplete` du job : `reason=budget_exhausted` indique une
+collecte partielle, pas une absence d’activité. Les lignes terminées sont conservées ;
+les titres restants seront priorisés par rotation à l’exécution suivante y compris après
+redémarrage si la même base est utilisée (migration 010). Ce curseur représente
+une priorité de parcours, pas une liste de dépôts terminés. Réduire l’univers ou revoir
+le calendrier plutôt que supprimer les bornes et contourner le quota SEC.
+
+
+### Checkpoint SEC dans les sauvegardes
+
+La table `ingestion_checkpoints` (010) conserve source, prochain titre et date de
+mise à jour, sans contact ou secret. Sa migration est automatique au prochain
+démarrage ; sauvegarder la base avant mise à jour réelle comme pour toute migration.
+La restauration d’une sauvegarde restaure aussi la priorité de parcours de l’époque.
+Une priorité ancienne peut causer des relectures, jamais une preuve d’exhaustivité.
+Ne pas lancer de migrations down sur un service actif. Voir `docs/SEC-CHECKPOINTS.md`.
+
+
+## Métadonnées SEC — 2026-12-14
+
+La migration additive 011 s’applique au démarrage du nouveau code ; sauvegarder la base auparavant. Les anciennes lignes gardent des métadonnées null jusqu’à récupération correspondante. Une heure d’acceptation sans fuseau explicite provoque une erreur de métadonnées du titre, pas une interprétation selon le fuseau local. Ne pas contourner cette validation pour simuler une couverture. Voir docs/SEC-METADATA.md.
+
+
+## Registre SEC — 2026-12-14
+
+012 ajoute sec_filing_observations au prochain démarrage du nouveau code. Sauvegarder avant migration. Le job ingest_insider expose filing_observations dans ses détails ; un nombre positif ne signifie pas succès ou nouvelle transaction. Un lot dégradé peut produire des observations sans ligne financière. Prévoir croissance disque/sauvegardes ; pas de purge automatique. Lire docs/SEC-OBSERVATIONS.md pour les états et requêtes locales, et ne pas appliquer de down sur un service actif.
+
+
+## Diagnostic SEC — 2026-12-14
+
+Diagnostic local disponible via GET /api/v1/admin/insider/observations avec clé/session admin:jobs (voir docs/SEC-DIAGNOSTICS.md). Pas de migration supplémentaire. Si history_truncated=true, poursuivre avec before_id=next_before_id et offset=0, même si data est vide après filtres. Compteurs dans la fenêtre uniquement ; complete_market_coverage reste false. Les dates filtrent observed_at UTC. Aucun nouveau panneau dans /admin, ni activation réseau.
+
+
+## Provenance des croisements — 2026-12-14
+
+Après mise à jour, certaines chronologies affichent Donnée manquante à la place d’une ancienne date de collecte : cette date était une insertion locale. Le JSON conserve stored_at séparément. Pas de migration supplémentaire. Voir docs/CROSSREF-PROVENANCE.md ; aucune récupération ne doit être imputée depuis stored_at.
+
+
+## Fiabilité movers — 2026-12-14
+
+Les movers peuvent maintenant afficher Donnée manquante pour collecte : updated n’est plus réutilisé comme preuve de récupération. Lire stored_at/updated_at et excluded_by_reason en JSON. Clôture courante attestée ne suffit pas : comparison_attested exige les deux observations. Pas de migration ; voir docs/MOVERS-RELIABILITY.md.
+
+
+## Interface diagnostic SEC — 2026-12-14
+
+Dans /admin, section Diagnostic des dépôts SEC : filtrer puis paginer, Fenêtre plus ancienne reste disponible même sans résultat si historique tronqué. Réinitialiser repart du début. Les compteurs ne concernent que la fenêtre et aucun bouton ne relance le collecteur ou ne répare les données. Voir docs/SEC-DIAGNOSTICS-UI.md. Clé/session admin:jobs existante requise.
+
+
+## Politique commune de provenance — 2026-12-14
+
+Après mise à jour, des lignes marquées demo/démonstration ou unverified avec espaces peuvent disparaître des classements et attestations calculées : filtrage conservateur corrigé, pas suppression de données. Aucune migration, nouveau service ou clé. Les anciens rapports stockés ne sont pas réécrits. Voir docs/SOURCE-PROVENANCE-POLICY.md et docs/READINESS.md.
+
+
+## File SEC durable — 2026-12-14
+
+Migration013 applique la file SEC au prochain démarrage du code ; sauvegarder auparavant. Examiner sec_filing_queue en lecture : state pending/needs_review, failure_count et last_error_code. Needs_review après3échecs n’est pas purgé et rend le titre dégradé ; pas encore de bouton de reprise humaine. Le panneau d’observations012 n’affiche pas cette file. Détails et requête SELECT : docs/SEC-DURABLE-QUEUE.md. Ne pas down013 sur service actif : travail non acquitté supprimé.
+
+
+## Revue administrative de file SEC — 2026-12-14
+
+Dans /admin, File durable SEC — revue des échecs : consulter document/erreur, choisir un motif réel, confirmer explicitement. Le titre doit être enwatchlist et la version actuelle ; sinon409 et recharge. Le succès annonce un futur essai, pas un téléchargement. Audit sec_queue_retry obligatoire ; panneaudit→rollback. Aucunepurge. Détails docs/SEC-QUEUE-REVIEW.md. LecteurJSON renvoie413 au-delà de4Ko pour revue, sans exposer l’erreur interne.
+
+
+## Diagnostic de rétention — 2026-12-14
+
+Diagnostic manuel : npm run db:retention-report -- --db /chemin/vers/une-copie.sqlite --as-of AAAA-MM-JJ --older-than-days N. Le seuil est une simulation, pas durée légale/adoptée. Aucun --apply ou purge. Sans seuil, compteurs dépendants null. Lire troncature/disponibilité ; freelist n’est pas espace restitué. Préférer sauvegarde cohérente, jamais copie isolée du principal WAL actif. Voir docs/RETENTION-DIAGNOSTIC.md.
+
+
+## Respect des baux à la reprise — 2026-12-14
+
+Reprise scheduler sécurisée : recoverInterruptedJobs décide sous BEGIN IMMEDIATE et ne retire plus un bail futur ou illisible ; deferred_count rend les refus visibles. Un bail absent/expiré permet le classement recovered, avec rollback sur erreur. Trois tests52 (dont deux connexions SQLite, pas deux processus OS) et fixture06 corrigée vers expiration réelle. Dernier verify:all403tests/23suites/0échec,syntaxe188/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Pas de garantie multi-worker/exactly-once : fencing, horloge et effets externes restent ouverts ; déploiement mono-instance recommandé. Après crash avec bail futur, prévoir une nouvelle reprise après expiration si scheduler désactivé. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md.
+
+
+## Cycle de verrou scheduler — 2026-12-14
+
+Acquisition alignée sur reprise : expiration illisible bloquée, pas assimilée à un abandon. Échec INSERT initial job_runs : libération du bail de notre owner et aucun handler démarré. tests53 ajoute trois tests (invalidité/expiration, registre refusé puis relance réussie, ancien owner ne supprime pas successeur). verify:all406tests/23suites/0échec,syntaxe189/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md complété. Crash entre acquisition et registre ou base indisponible peuvent laisser un bail jusqu’à expiration ; fencing/multi-processus non certifiés, mono-instance recommandé.
+
+
+## Vérification entre processus OS — 2026-12-14
+
+Conserver déploiementmono-instance. TestsOS vérifient concurrence/SIGKILL/timeout local mais ne certifientpas multi-worker. Commandereproduction : node --test tests/54-scheduler-processes.test.js ; workers/bases temporaires automatiques, pasdeclé. Expirationcrashsimulée explicitement. Voir docs/SCHEDULER-PROCESS-VERIFICATION.md avant touteextension.
+
+
+## Fencing SQLite et quota partagé SEC — 2026-12-14
+
+Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables main existantes hors job_locks), contrôle owner/génération/expiration/validité monotone. Scheduler renouvelle dès exécution et backoff, ne ressuscite pas bail expiré, refuse retries/succès après perte ; libération conditionnée génération. Migration014 ajoute quotaSEC partagé par base, autorisations150ms sans crédits/réservations futures ; adaptateur injecte db au client, stockage indisponible ferme les départs. SIGSTOP/SIGCONT avec expirationréelle et successeur refuse ancienwriter ; quota4processus testé à horloge contrôlée. Tests54 cinq scénarios×10répétitions=50/50 ; tests55 cinq contrôlesfence/horloge/quota/backoff. Finalverify416/23/0,syntaxe193/lint/contrats/build/smoke. Migration rollbackfixtures réindexées après premierfull5échecs. Aucun nouveaupaquet/live/baseutilisateurmigrée. Sauvegardeavantmigration014. Limites : seules connexions/schema connus et handlersscopés protégés ; fichiersvault/effetsdistants/clientsSECsansquotaDb/interbases/IP restent hors garantie, donc mono-instanceproductionrecommandé. Voir docs/SCHEDULER-FENCING-AND-QUOTA.md.

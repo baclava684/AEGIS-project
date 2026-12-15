@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-14",
+  "scope": "sec_queue_review_synthetic_fixtures",
+  "browser_version": "158.0.8127.0",
+  "live_collection": false,
+  "checks": [
+    {
+      "width": 1440,
+      "theme": "light",
+      "overflow": false,
+      "axe_violations": []
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "overflow": false,
+      "axe_violations": []
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "overflow": false,
+      "axe_violations": []
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "overflow": false,
+      "axe_violations": []
+    }
+  ],
+  "errors": [],
+  "workflows": [
+    "keyboard_open_cancel",
+    "required_explicit_confirmation",
+    "retry_audited",
+    "no_download_started",
+    "stale_conflict_refreshed_without_false_success"
+  ]
+}

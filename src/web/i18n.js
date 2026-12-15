@@ -9,6 +9,17 @@
  */
 
 const FR = {
+  'nav.companies': 'Sociétés',
+  'nav.insider': 'Insider',
+  'nav.political': 'Déclarations politiques',
+  'nav.movers': 'Mouvements de marché',
+  'nav.crossref': 'Croisement des sources',
+  'nav.researchLab': 'Laboratoire quantitatif',
+  'nav.adminConsole': 'Console admin',
+  'nav.styleguide': 'Styleguide',
+  'nav.signals': 'Signaux',
+  'nav.research': 'Recherche',
+  'common.scrollTable': 'Tableau défilant horizontalement',
   'app.title': '{brand} — Terminal d’analyse boursière & mémoire Obsidian',
   'app.description': 'Application web d’analyse financière multi-couches, prévisions P10–P90 calibrées, stratégies comparées, calendrier dividendes et mémoire centrale Obsidian.',
   'app.splashAria': 'Chargement du terminal {brand}',
@@ -455,6 +466,17 @@ const FR = {
 };
 
 const EN = {
+  'nav.companies': 'Companies',
+  'nav.insider': 'Insider',
+  'nav.political': 'Political disclosures',
+  'nav.movers': 'Market movers',
+  'nav.crossref': 'Source cross-reference',
+  'nav.researchLab': 'Quantitative laboratory',
+  'nav.adminConsole': 'Admin console',
+  'nav.styleguide': 'Styleguide',
+  'nav.signals': 'Signals',
+  'nav.research': 'Research',
+  'common.scrollTable': 'Horizontally scrollable table',
   'app.title': '{brand} — Trading analysis terminal & Obsidian memory',
   'app.description': 'Multi-layer financial analysis web app with calibrated P10–P90 forecasts, compared strategies, dividend calendar and central Obsidian memory.',
   'app.splashAria': 'Loading the {brand} terminal',

@@ -1,3 +1,4 @@
+import { fetchHatvpCatalog } from './political.js';
 /**
  * Connecteurs « live » (ADR-005) — activés uniquement si `ENABLE_LIVE_FETCH=true`.
  *
@@ -11,6 +12,7 @@
  */
 import crypto from 'node:crypto';
 import { isValidCivilDate } from '../engine/marketQuotes.js';
+import { createInsiderAdapter } from './insider.js';
 
 const USER_AGENT = 'Meridien/1.0 (+https://meridien.local)';
 
@@ -544,5 +546,10 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch }) {
         + `&quotes=${encodeURIComponent(config.frankfurterQuoteCurrencies.join(','))}`;
       return parseFrankfurterRates(await fetchText(url, { fetchImpl, timeoutMs, headers: { Accept: 'application/json' } }));
     },
+    political_hatvp: () => {
+      if (!config.enablePoliticalFetch) throw new Error('Collecte HATVP désactivée.');
+      return fetchHatvpCatalog({ fetchImpl, timeoutMs: config.liveFetchTimeoutMs });
+    },
+    insider_edgar: createInsiderAdapter({ db, config, fetchImpl }),
   };
 }

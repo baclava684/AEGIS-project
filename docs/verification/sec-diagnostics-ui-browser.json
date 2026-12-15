@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-14",
+  "scope": "admin_sec_diagnostics_5001_synthetic_observations",
+  "live_collection": false,
+  "browser_version": "158.0.8127.0",
+  "checks": [
+    {
+      "width": 1440,
+      "theme": "light",
+      "rows": 25,
+      "overflow": false,
+      "axe_violations": []
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "rows": 25,
+      "overflow": false,
+      "axe_violations": []
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "rows": 25,
+      "overflow": false,
+      "axe_violations": []
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "rows": 25,
+      "overflow": false,
+      "axe_violations": []
+    }
+  ],
+  "errors": [],
+  "workflows": [
+    "auth_required",
+    "pagination",
+    "filtered_empty_window",
+    "older_and_newer_windows",
+    "reset",
+    "error_without_stale_results",
+    "retry",
+    "html_escaped"
+  ]
+}

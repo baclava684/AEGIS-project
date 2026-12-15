@@ -1,3 +1,7 @@
+import { acknowledgeSecFilings } from './secQueue.js';
+import { persistSecObservations } from './secObservations.js';
+import { normalizeSecTimestamp, normalizeSecForm } from './secMetadata.js';
+import { persistPolitical } from './political.js';
 import { CircuitBreaker } from './circuitBreaker.js';
 import { StaleWhileRevalidateCache, CACHE_TTLS } from './cache.js';
 import { hasVerifiedClose, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
@@ -42,6 +46,8 @@ export class IngestionService {
       dividends_yahoo: new CircuitBreaker('dividends_yahoo'),
       earnings_feed: new CircuitBreaker('earnings_feed'),
       macro_frankfurter: new CircuitBreaker('macro_frankfurter'),
+      insider_edgar: new CircuitBreaker('insider_edgar'),
+      political_hatvp: new CircuitBreaker('political_hatvp'),
     };
 
     const localAdapters = {
@@ -52,6 +58,8 @@ export class IngestionService {
       news_rss_3: () => this.#defaultLocalNews('rss_presse_eco'),
       dividends_feed: () => this.#defaultLocalDividends(),
       earnings_feed: () => this.#defaultLocalEarnings(),
+      insider_edgar: () => this.#defaultLocalInsider(),
+      political_hatvp: async () => ({ items: [], skipped: 0, total: 0, local_only: true }),
     };
 
     this.adapters = {
@@ -95,6 +103,10 @@ export class IngestionService {
 
   async #defaultLocalEarnings() {
     return this.db.prepare('SELECT * FROM earnings ORDER BY date_publication DESC').all();
+  }
+
+  async #defaultLocalInsider() {
+    return this.db.prepare('SELECT * FROM insider_transactions ORDER BY transaction_date DESC LIMIT 100').all();
   }
 
   async fetchQuote(ticker, { forceRefresh = false } = {}) {
@@ -402,6 +414,55 @@ export class IngestionService {
     return written;
   }
 
+  /** Persistance idempotente des transactions insider (identité : accession + déclarant + ligne XML). */
+  persistInsider(items, { observations = [] } = {}) {
+    // SAVEPOINT reste atomique même dans une transaction appelante.
+    this.db.exec('SAVEPOINT persist_insider_batch');
+    try {
+      const written = this.#persistInsiderRows(items);
+      persistSecObservations(this.db,observations);
+      acknowledgeSecFilings(this.db,observations,items);
+      this.db.exec('RELEASE persist_insider_batch');
+      return written;
+    } catch (err) {
+      this.db.exec('ROLLBACK TO persist_insider_batch; RELEASE persist_insider_batch');
+      throw err;
+    }
+  }
+
+  #persistInsiderRows(items) {
+    const stmt = this.db.prepare(`
+      INSERT INTO insider_transactions (transaction_index, instrument_type, cik, ticker, issuer_name, reporting_owner_cik, reporting_owner_name, officer_title, is_director, is_officer, is_ten_percent_owner, transaction_date, filing_date, transaction_code, shares, price_per_share, total_value, shares_owned_after, ownership_nature, is_10b5_plan, accession_number, filing_url, source, form_type, accepted_at, retrieved_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(accession_number, reporting_owner_cik, transaction_index) DO UPDATE SET
+        form_type=COALESCE(insider_transactions.form_type,excluded.form_type),
+        accepted_at=COALESCE(insider_transactions.accepted_at,excluded.accepted_at),
+        retrieved_at=COALESCE(insider_transactions.retrieved_at,excluded.retrieved_at)
+      WHERE (insider_transactions.form_type IS NULL AND excluded.form_type IS NOT NULL)
+        OR (insider_transactions.accepted_at IS NULL AND excluded.accepted_at IS NOT NULL)
+        OR (insider_transactions.retrieved_at IS NULL AND excluded.retrieved_at IS NOT NULL)
+    `);
+    let written = 0;
+    for (const item of items || []) {
+      if (!item?.transaction_index || !item?.reporting_owner_cik || !isValidCivilDate(item?.filing_date) || !item?.cik || !item?.accession_number || !item?.transaction_code || !item?.transaction_date || !isValidCivilDate(item.transaction_date)) {
+        this.logger.warn('Transaction insider ignorée (CIK, accession, code ou date manquante)', { job: 'ingest_insider', errorClass: 'permanent', context: { ticker: item?.ticker ?? null } });
+        continue;
+      }
+      const result = stmt.run(
+        item.transaction_index, item.instrument_type, item.cik, item.ticker ?? null, item.issuer_name || 'Inconnu',
+        item.reporting_owner_cik || '', item.reporting_owner_name || 'Inconnu',
+        item.officer_title ?? null, item.is_director ? 1 : 0, item.is_officer ? 1 : 0, item.is_ten_percent_owner ? 1 : 0,
+        item.transaction_date, item.filing_date, item.transaction_code,
+        item.shares ?? null, item.price_per_share ?? null, item.total_value ?? null,
+        item.shares_owned_after ?? null, item.ownership_nature ?? null, item.is_10b5_plan === null || item.is_10b5_plan === undefined ? null : item.is_10b5_plan ? 1 : 0,
+        item.accession_number, item.filing_url ?? null, item.source || 'sec_edgar',
+        normalizeSecForm(item.form_type), normalizeSecTimestamp(item.accepted_at), normalizeSecTimestamp(item.retrieved_at),
+      );
+      written += Number(result.changes);
+    }
+    return written;
+  }
+
   /** Ingestion dividendes : flux déclaré puis historique public Yahoo ; déduplication et fusion idempotentes. */
   async fetchDividends() {
     const sourcesDown = [];
@@ -457,6 +518,50 @@ export class IngestionService {
     }
     return { items: [...byId.values()], degraded: sourcesDown.length > 0, sourcesDown };
   }
+
+  async fetchInsider() {
+    const sourcesDown = [];
+    const all = [];
+    const observations = [];
+    const sourcesIncomplete = [];
+    for (const srcName of ['insider_edgar']) {
+      const adapter = this.adapters[srcName];
+      if (typeof adapter !== 'function' || (this.enableLiveFetch && this.configuredSources?.[srcName] === false)) continue;
+      try {
+        const rows = await this.breakers[srcName].execute(adapter);
+        if (Array.isArray(rows)) {
+          all.push(...rows);
+          observations.push(...(rows.observations || []));
+          if (rows.failed_tickers?.length) sourcesIncomplete.push({ source: srcName, failed_tickers: rows.failed_tickers, ...(rows.budget_exhausted ? { reason: 'budget_exhausted' } : {}) });
+        }
+      } catch (err) {
+        if (err.code === 'SEC_JOURNAL_FAILED') throw err;
+        if (err.code !== 'SEC_ABORTED' && Array.isArray(err.observations)) observations.push(...err.observations);
+        sourcesDown.push(srcName);
+        this.logger.warn(`Transactions insider indisponibles (${srcName})`, {
+          job: 'ingest_insider',
+          errorClass: 'transient',
+          context: { source: srcName, error: 'Insider indisponible (détails sensibles masqués).' },
+        });
+      }
+    }
+    return { items: all, observations, degraded: sourcesDown.length > 0 || sourcesIncomplete.length > 0, sourcesDown, sourcesIncomplete };
+  }
+
+  async fetchPolitical() {
+    if (this.enableLiveFetch && this.configuredSources?.political_hatvp === false) {
+      return { items: [], disabled: true, degraded: false, sourcesDown: [] };
+    }
+    try {
+      const result = await this.breakers.political_hatvp.execute(this.adapters.political_hatvp);
+      return { ...result, degraded: false, sourcesDown: [] };
+    } catch {
+      this.logger.warn('Catalogue HATVP indisponible', { job: 'ingest_political', errorClass: 'transient' });
+      return { items: [], degraded: true, sourcesDown: ['political_hatvp'] };
+    }
+  }
+
+  persistPolitical(items, options) { return persistPolitical(this.db, items, options); }
 
   getSourcesHealth() {
     const out = {};
