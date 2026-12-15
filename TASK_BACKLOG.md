@@ -251,3 +251,10 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 - [ ] Alertes initiés, politiques, dividendes, dépôts amendés
 - [ ] Badge de non-lus dans la navigation ; notifications hors application
 - [x] Dette : tests de rollback codant en dur la liste des migrations — résolue par `tests/helpers/migrations.js` (vérifié avec une migration 018 fictive : 42/42 sans modification)
+
+
+## Navigation (§5.1) — 2026-12-15
+
+- [x] Discord comme sous-section de Stratégies (sous-navigation, fil d'Ariane, groupe parent actif)
+- [ ] Stratégies : constructeur, simulations, comparaison en sous-sections
+- [ ] Revue de l'architecture d'information complète avec l'utilisateur (décision de goût)

@@ -253,6 +253,10 @@
   }
 
   const reviewChip = (f) => (f && f.review_flagged === 1 ? ` <span class="c-chip c-chip--warn" title="${t('common.reviewTitle')}">${t('common.review')}</span>` : '');
+  /** Sous-navigation de Stratégies : Discord est une sous-section, pas une entrée principale (§5.1). */
+  const strategySubnav = (current) => `<nav aria-label="${t('strategies.subnavLabel')}" style="display:flex;gap:8px;flex-wrap:wrap;">
+    ${[['/strategies', t('strategies.subnavOverview')], ['/discord', t('strategies.subnavDiscord')]].map(([href, label]) => `<a href="${href}" data-link class="c-btn c-btn--sm ${href === current ? 'c-btn--primary' : 'c-btn--ghost'}" ${href === current ? 'aria-current="page"' : ''}>${label}</a>`).join('')}
+  </nav>`;
   const pageHeader = (kicker, title, actions = '') => `
     <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;">
       <div style="min-width:0;overflow-wrap:anywhere;"><span class="t-micro">${kicker}</span><h1>${title}</h1></div>
@@ -557,6 +561,7 @@
     root.innerHTML = `
       <div style="display:grid;gap:22px;">
         ${pageHeader(t('strategies.kicker'), t('strategies.title'))}
+        ${strategySubnav('/strategies')}
         <p class="t-micro">${t('strategies.intro')}</p>
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
@@ -1040,7 +1045,9 @@
     const data = await api('/api/v1/discord');
     root.innerHTML = `
       <div style="display:grid;gap:20px;">
+        <p class="t-micro" style="margin:0;"><a href="/strategies" data-link>${t('nav.strategies')}</a> › ${t('strategies.subnavDiscord')}</p>
         <h1>${t('discord.title')}</h1>
+        ${strategySubnav('/discord')}
         <p>${t('discord.intro')}</p>
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
