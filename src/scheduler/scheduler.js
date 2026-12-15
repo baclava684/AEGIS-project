@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { installJobWriteFence, runWithJobLease } from './writeFence.js';
 import path from 'node:path';
 import { backupDatabase } from '../db/backup.js';
 import { newCorrelationId } from '../logger.js';
@@ -20,6 +21,8 @@ export const JOB_SPECS = [
   { name: 'ingest_news', schedule: { everyMs: 15 * 60_000 }, timeoutMs: 60_000, window: '24/7', retries: 3 },
   { name: 'ingest_dividends', schedule: { dailyAt: '06:10' }, timeoutMs: 120_000, window: '06:10 CET', retries: 3 },
   { name: 'ingest_earnings', schedule: { dailyAt: '06:20' }, timeoutMs: 120_000, window: '06:20 CET', retries: 3 },
+  { name: 'ingest_political', schedule: { weeklyAt: { weekday: 1, at: '06:40' } }, timeoutMs: 60_000, window: 'Lundi 06:40', retries: 2 },
+  { name: 'ingest_insider', schedule: { dailyAt: '06:30' }, timeoutMs: 180_000, window: '06:30 CET', retries: 3 },
   { name: 'ingest_macro', schedule: { everyMs: 30 * 60_000 }, timeoutMs: 30_000, window: '24/7', retries: 3 },
   { name: 'discord_ingest', schedule: { everyMs: 30 * 60_000, from: '07:00', to: '23:00' }, timeoutMs: 90_000, window: '07:00-23:00 CET', retries: 2 },
   { name: 'forecast_run', schedule: { weeklyAt: { weekday: 0, at: '18:00' } }, timeoutMs: 15 * 60_000, window: 'Dimanche 18:00 CET', retries: 2 },
@@ -45,6 +48,7 @@ export const RESEARCH_JOB_SPEC = {
 export class JobScheduler {
   constructor({ db, vault, ingestion, pipeline, logger, backoffMs = [2000, 8000, 30000], discord = {}, timezone = 'Europe/Paris', specs = JOB_SPECS, research = null, researchAutoRun = false, production = false }) {
     this.db = db;
+    installJobWriteFence(db);
     this.vault = vault;
     this.ingestion = ingestion;
     this.pipeline = pipeline;
@@ -94,6 +98,16 @@ export class JobScheduler {
         const result = await this.ingestion.fetchEarnings();
         const persisted = this.ingestion.persistEarnings(result.items);
         return { rows: persisted, degraded: result.degraded, details: { fetched: result.items.length, sources_down: result.sourcesDown } };
+      },
+      ingest_political: async () => {
+        const result = await this.ingestion.fetchPolitical();
+        const rows = this.ingestion.persistPolitical(result.items, { catalogSnapshot: result.snapshot_complete === true });
+        return { rows, degraded: result.degraded, details: { disabled: result.disabled || false, local_only: result.local_only || false, skipped: result.skipped || 0, sources_down: result.sourcesDown } };
+      },
+      ingest_insider: async () => {
+        const result = await this.ingestion.fetchInsider();
+        const persisted = this.ingestion.persistInsider(result.items, { observations: result.observations || [] });
+        return { rows: persisted, degraded: result.degraded, details: { fetched: result.items.length, filing_observations: result.observations?.length || 0, sources_down: result.sourcesDown, sources_incomplete: result.sourcesIncomplete || [] } };
       },
       ingest_macro: async () => {
         const result = await this.ingestion.fetchMacro();
@@ -279,13 +293,16 @@ export class JobScheduler {
 
   acquireLock(jobName, ttlMs = 120_000) {
     const now = Date.now();
-    const nowIso = new Date(now).toISOString();
+    const acquiredMs = Math.max(now, (this.lastAcquiredMs || 0) + 1);
+    this.lastAcquiredMs = acquiredMs;
+    const nowIso = new Date(acquiredMs).toISOString();
     const expIso = new Date(now + ttlMs).toISOString();
 
     this.db.exec('BEGIN IMMEDIATE;');
     try {
       const existing = this.db.prepare('SELECT * FROM job_locks WHERE job = ?').get(jobName);
-      if (existing && Date.parse(existing.expires_at) > now) {
+      const expires = existing ? Date.parse(existing.expires_at) : null;
+      if (existing && (!Number.isFinite(expires) || expires > now)) {
         this.db.exec('COMMIT;');
         return false;
       }
@@ -301,25 +318,48 @@ export class JobScheduler {
     }
   }
 
-  releaseLock(jobName) {
+  releaseLock(jobName, acquiredAt = null) {
+    if(acquiredAt!==null) {
+      this.db.prepare('DELETE FROM job_locks WHERE job=? AND owner=? AND acquired_at=?').run(jobName,this.ownerId,acquiredAt);
+      return;
+    }
     this.db.prepare('DELETE FROM job_locks WHERE job = ? AND owner = ?').run(jobName, this.ownerId);
   }
 
   /**
    * Reprise automatique au redémarrage (§11.2 & §21 étape 10) :
-   * détecte les jobs tués en cours (`status = 'running'`), libère les verrous orphelins,
-   * rejoue la file vault persistante et relance proprement les jobs interrompus sans doublon.
+   * détecte les runs restés running sans bail valide, libère leurs verrous expirés,
+   * rejoue la file vault persistante et relance chaque nom de job récupéré une fois par appel (pas de garantie exactly-once).
    */
   async recoverInterruptedJobs() {
-    const interrupted = this.db.prepare("SELECT * FROM job_runs WHERE status = 'running'").all();
     const recoveredJobs = [];
-    const now = new Date().toISOString();
-
-    for (const run of interrupted) {
-      this.db.prepare("UPDATE job_runs SET status = 'recovered', ended_at = ?, error = 'Interrompu brutalement — repris au démarrage' WHERE id = ?")
-        .run(now, run.id);
-      this.db.prepare('DELETE FROM job_locks WHERE job = ?').run(run.job);
-      recoveredJobs.push(run.job);
+    let recoveredCount = 0;
+    let deferredCount = 0;
+    // Décision et mise à jour sous le même verrou d’écriture : un autre
+    // scheduler ne peut acquérir/renouveler le bail entre ces deux étapes.
+    this.db.exec('BEGIN IMMEDIATE;');
+    try {
+      const nowMs = Date.now();
+      const now = new Date(nowMs).toISOString();
+      const interrupted = this.db.prepare("SELECT * FROM job_runs WHERE status = 'running'").all();
+      for (const run of interrupted) {
+        const lock = this.db.prepare('SELECT * FROM job_locks WHERE job = ?').get(run.job);
+        const expires = lock ? Date.parse(lock.expires_at) : null;
+        // Une expiration illisible ne constitue pas une preuve d’abandon.
+        if (lock && (!Number.isFinite(expires) || expires > nowMs)) {
+          deferredCount++;
+          continue;
+        }
+        this.db.prepare("UPDATE job_runs SET status = 'recovered', ended_at = ?, error = 'Bail absent ou expiré — reprise au démarrage' WHERE id = ? AND status = 'running'")
+          .run(now, run.id);
+        if (lock) this.db.prepare('DELETE FROM job_locks WHERE job = ? AND owner = ? AND expires_at = ?').run(run.job, lock.owner, lock.expires_at);
+        recoveredJobs.push(run.job);
+        recoveredCount++;
+      }
+      this.db.exec('COMMIT;');
+    } catch (err) {
+      this.db.exec('ROLLBACK;');
+      throw err;
     }
 
     // Rejouer les écritures vault en attente
@@ -334,7 +374,7 @@ export class JobScheduler {
       }
     }
 
-    return { recovered_count: interrupted.length, replayed_vault_writes: replay.replayed, rerun_results: results };
+    return { recovered_count: recoveredCount, deferred_count: deferredCount, replayed_vault_writes: replay.replayed, rerun_results: results };
   }
 
   /** Un délai ne peut pas annuler une Promise : conserver le travail réel pour protéger le verrou. */
@@ -386,26 +426,54 @@ export class JobScheduler {
       return { job: jobName, skipped: true, reason: 'lock_held' };
     }
 
+    const lease = this.db.prepare('SELECT owner, acquired_at FROM job_locks WHERE job=?').get(jobName);
     const cid = newCorrelationId(`job_${jobName}`);
     const runId = `run_${jobName}_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`;
     const startedAt = new Date().toISOString();
 
-    this.db.prepare(`
-      INSERT INTO job_runs (id, job, started_at, status, attempt, rows, correlation_id)
-      VALUES (?, ?, ?, 'running', 1, 0, ?)
-    `).run(runId, jobName, startedAt, cid);
+    try {
+      this.db.prepare(`
+        INSERT INTO job_runs (id, job, started_at, status, attempt, rows, correlation_id)
+        VALUES (?, ?, ?, 'running', 1, 0, ?)
+      `).run(runId, jobName, startedAt, cid);
+    } catch (err) {
+      // Le handler n’a pas démarré : ne pas laisser de bail orphelin si
+      // l’écriture de son registre échoue. DELETE reste borné à notre owner.
+      this.releaseLock(jobName,lease.acquired_at);
+      throw err;
+    }
 
+    // Le renouvellement couvre aussi les handlers normaux et le backoff.
+    // Ne jamais ressusciter un bail déjà expiré, même si son owner n’a pas changé.
+    let leaseLost = false;
+    let monotonicDeadline = performance.now()+spec.timeoutMs+30_000;
+    const renew = () => {
+      try {
+        if(performance.now()>=monotonicDeadline){leaseLost=true;return;}
+        const now = new Date().toISOString();
+        const result = this.db.prepare(`UPDATE job_locks SET expires_at=?
+          WHERE job=? AND owner=? AND acquired_at=? AND expires_at>?`)
+          .run(new Date(Date.now()+spec.timeoutMs+30_000).toISOString(),jobName,lease.owner,lease.acquired_at,now);
+        if(result.changes!==1)leaseLost=true;
+        else monotonicDeadline=performance.now()+spec.timeoutMs+30_000;
+      } catch { leaseLost=true; }
+    };
+    const heartbeat = setInterval(renew,Math.max(100,Math.min(5000,spec.timeoutMs)));
+    heartbeat.unref?.();
     let lastErr = null;
     let inFlightAfterTimeout = null;
     let lastAttempt = 0;
     try {
       for (let attempt = 1; attempt <= spec.retries; attempt++) {
         lastAttempt = attempt;
+        if (leaseLost) { lastErr = 'Bail du job perdu ; nouvelle tentative refusée.'; break; }
         try {
-          const work = Promise.resolve().then(() => handler());
+          const work = Promise.resolve().then(() => runWithJobLease({db:this.db,job:jobName,owner:lease.owner,acquiredAt:lease.acquired_at,isValid:()=>!leaseLost && performance.now()<monotonicDeadline},handler));
           this.activeHandlers.add(work);
           work.then(() => this.activeHandlers.delete(work), () => this.activeHandlers.delete(work));
           const res = await this.#withTimeout(work, spec.timeoutMs, jobName);
+          renew();
+          if (leaseLost) throw Object.assign(new Error('Bail perdu.'), {code:'JOB_LEASE_LOST'});
           const status = res?.degraded ? 'degraded' : 'ok';
           const endedAt = new Date().toISOString();
           const details = res?.details ?? null;
@@ -426,6 +494,7 @@ export class JobScheduler {
             inFlightAfterTimeout = err.inFlight;
             break;
           }
+          if (leaseLost || err.code === 'JOB_LEASE_LOST' || String(err.message).includes('JOB_LEASE_LOST')) break;
           if (attempt < spec.retries) {
             const delay = this.backoffMs[attempt - 1] ?? 100;
             await new Promise((r) => setTimeout(r, delay));
@@ -440,24 +509,15 @@ export class JobScheduler {
       return { id: runId, job: jobName, status: 'failed', error: lastErr, correlation_id: cid };
     } finally {
       if (inFlightAfterTimeout) {
-        // Renouveler le bail tant que le handler continue réellement, même si le client
-        // a déjà reçu un échec. Après crash, le bail expire ; au redémarrage, un seul
-        // scheduler est autorisé à effectuer la reprise.
-        const renew = () => {
-          try {
-            this.db.prepare('UPDATE job_locks SET expires_at = ? WHERE job = ? AND owner = ?')
-              .run(new Date(Date.now() + spec.timeoutMs + 30_000).toISOString(), jobName, this.ownerId);
-          } catch { clearInterval(heartbeat); }
-        };
-        const heartbeat = setInterval(renew, Math.max(1000, Math.min(5000, spec.timeoutMs)));
-        heartbeat.unref?.();
+        // Le même heartbeat reste actif jusqu’à la fin réelle du handler.
         const release = () => {
           clearInterval(heartbeat);
-          try { this.releaseLock(jobName); } catch { /* base fermée pendant l'arrêt */ }
+          try { this.releaseLock(jobName,lease.acquired_at); } catch { /* base fermée pendant l'arrêt */ }
         };
         inFlightAfterTimeout.then(release, release);
       } else {
-        this.releaseLock(jobName);
+        clearInterval(heartbeat);
+        this.releaseLock(jobName,lease.acquired_at);
       }
       this.#pruneJobRuns(jobName);
     }

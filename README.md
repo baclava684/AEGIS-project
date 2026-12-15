@@ -152,3 +152,29 @@ Before using real data, start with a clean database and vault. Read the [deploym
 ## License
 
 The repository has no project-wide license. [Third-party notices](THIRD_PARTY_NOTICES.md) cover only the listed components. Ask the owner for permission before redistributing the project.
+
+## Intelligence financière intégrée (V8)
+
+La navigation supérieure regroupe les analyses, signaux, recherches et outils
+administrateur. Nouvelles vues :
+
+- `/insider` et `/insider/:ticker` : déclarations publiques SEC Form 4, sources,
+  dates d’opération/dépôt/collecte, filtres et pagination ; pas de données fictives.
+- `/politique` : catalogue documentaire HATVP et imports US revus humainement,
+  recherche par personne/pays/nature/titre, pagination et sources.
+- `/movers` : hausses, baisses et volumes de l’univers local non fictif ; pas un
+  screener exhaustif ni du temps réel.
+- `/cross-ref/:ticker` : chronologie des documents insider/politiques/news explicitement
+  liés au titre ; aucune causalité ou prédiction déduite. Accès depuis les fiches sociétés.
+- `/recherche` : laboratoire quantitatif administrateur, hypothèses, lancements bornés,
+  registre et résultats, sans promotion automatique des modèles.
+
+**Collecte optionnelle** : SEC exige `SEC_CONTACT_EMAIL` réel et `ENABLE_LIVE_FETCH=true`.
+HATVP nécessite en plus `ENABLE_POLITICAL_FETCH=true` (désactivé par défaut).
+Les données US politiques nécessitent un import administrateur après revue humaine
+et vérification des conditions d’accès/réutilisation ; aucun accord eFD n’est accepté
+à votre place. Les pages restent vides quand aucune donnée n’est disponible.
+
+Périmètre exact, vérifications et limites : [livraison V8](docs/V8-DELIVERY.md),
+[initiés](docs/INSIDER.md), [politique](docs/POLITICAL-DISCLOSURES.md),
+[mouvements](docs/MARKET-MOVERS.md), [croisements](docs/CROSS-REFERENCING.md).

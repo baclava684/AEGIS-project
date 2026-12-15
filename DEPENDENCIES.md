@@ -35,3 +35,13 @@
 Les helpers locaux couvrent une grille lazy, random search, un TPE-like discret, mutations évolutionnaires, successive halving, correction FDR, DSR et PBO. Ce sont des primitives expérimentales testées par le dépôt, pas l'équivalent complet d'Optuna, Hyperband, Ray Tune ou d'un stack de recherche industriel.
 
 Le point de référence reproductible `npm run benchmark:quant-research` exécute features + validation sur 10 000 barres synthétiques et 128 candidats en 2 237 ms dans le sandbox (hors génération, DB et attestation). Il justifie le maintien du moteur local borné pour ce profil précis ; il ne permet pas de conclure sur un univers multi-actifs réel. Aucun framework externe n'a été comparé ou intégré.
+
+## Validation navigateur V8 optionnelle (2026-12-14)
+
+`playwright-core`, `@sparticuz/chromium`, `axe-core` et Swagger Parser ont été utilisés
+**hors du dépôt**, dans des répertoires temporaires, pour vérifier respectivement le
+navigateur/accessibilité et OpenAPI. Ils ne sont ni des dépendances runtime ni des
+paquets installés par `npm ci` ici. Versions navigateur/axe dans
+`docs/verification/v8-browser.json`, procédure dans `docs/V8-VERIFICATION.md`.
+La commande facultative `npm run check:browser` exige une installation externe et
+une instance de test isolée ; elle ne fait pas partie de `verify:all` standard.

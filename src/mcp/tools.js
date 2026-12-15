@@ -1,7 +1,31 @@
+import { listPolitical } from '../ingestion/political.js';
+import { computeMovers } from '../engine/movers.js';
+import { crossReference } from '../engine/crossref.js';
 import { resolveForecast } from '../engine/learning.js';
 import { proposeStrategy } from '../engine/strategies.js';
 
 export const MCP_TOOL_DEFINITIONS = [
+  {
+    name: 'list_political_disclosures', requiredScope: 'read:data',
+    description: 'Lit les documents politiques locaux ; HATVP ne constitue pas un flux de transactions.',
+    inputSchema: { type: 'object', properties: { ticker: { type: 'string' }, person_id: { type: 'string' }, country: { type: 'string', enum: ['FR','US'] } } },
+  },
+  {
+    name: 'get_market_movers', requiredScope: 'read:data',
+    description: 'Classement descriptif de cours locaux non fictifs ; pas un classement de tout le marché.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'cross_reference_sources', requiredScope: 'read:data',
+    description: 'Co-occurrences documentaires insider, politique et actualités, sans score prédictif.',
+    inputSchema: { type: 'object', required: ['ticker'], properties: { ticker: { type: 'string' } } },
+  },
+  {
+    name: 'list_insider_transactions',
+    requiredScope: 'read:data',
+    description: 'Lit les 100 dernières lignes Form 4 pour un titre, avec dates et sources. Ne constitue pas un signal prédictif.',
+    inputSchema: { type: 'object', required: ['ticker'], properties: { ticker: { type: 'string' } } },
+  },
   {
     name: 'get_company_context',
     requiredScope: 'read:vault',
@@ -141,6 +165,18 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
 
   let result;
   switch (toolName) {
+    case 'list_political_disclosures':
+      result = listPolitical(ctx.db, { ticker: args.ticker, personId: args.person_id, country: args.country });
+      break;
+    case 'get_market_movers':
+      result = computeMovers(ctx.db);
+      break;
+    case 'cross_reference_sources':
+      result = crossReference(ctx.db, args.ticker);
+      break;
+    case 'list_insider_transactions':
+      result = ctx.db.prepare('SELECT * FROM insider_transactions WHERE ticker = ? ORDER BY transaction_date DESC, id DESC LIMIT 100').all(args.ticker.toUpperCase());
+      break;
     case 'get_company_context':
       result = await ctx.vault.getCompanyContext(args.ticker);
       break;

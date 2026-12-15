@@ -107,6 +107,7 @@ export async function createAppContext(options = {}) {
     enableLiveFetch: cfg.enableLiveFetch,
     timezone: cfg.timezone,
     configuredSources: options.configuredSources || {
+      political_hatvp: Boolean(cfg.enablePoliticalFetch),
       quotes_primary: Boolean(cfg.quotesPrimaryUrl), quotes_fallback: Boolean(cfg.quotesFallbackUrl || cfg.yahooChartUrls?.length),
       quotes_fmp: Boolean(cfg.fmpApiKey),
       news_rss_1: Boolean(cfg.newsRssUrls[0]), news_rss_2: Boolean(cfg.newsRssUrls[1]), news_rss_3: Boolean(cfg.newsRssUrls[2]),

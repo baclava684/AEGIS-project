@@ -81,3 +81,131 @@ npm run verify:all    # Enchaîne syntax + lint + contracts + tests + build + sm
 - `meridien.html` < 700 Ko brut, CSS gzip < 25 Ko, JS gzip < 60 Ko.
 
 `npm run lint` exécute `check:syntax` puis ESLint. ESLint couvre les variables inutilisées et un ensemble ciblé d'erreurs statiques ; aucune vérification de types n'est activée pour le moment.
+
+## V8 — tranche insider et navigation (2026-12-14)
+
+- `npm ci` : installation réussie, audit npm 0 vulnérabilité signalée.
+- `node --test tests/12-spa-pages.test.js tests/38-insider.test.js` : 6 tests réussis.
+- `npm run verify:all` : syntaxe, ESLint, contrats, **334 tests / 0 échec**,
+  build avec budgets OK et `Smoke E2E OK` (résultat de la tranche 5.1).
+- Couverture ajoutée : balises propriétaires SEC réelles, nombres/NULL, co-déclarants,
+  dérivés, identité de ligne, index réseau simulé, 403, contact obligatoire,
+  persistance idempotente, filtres/pagination et dates invalides (400), scope MCP
+  refusé et lecture auditée, erreurs/complétude ingestion, page vide, menus
+  exclusifs, Échap et fermeture au déplacement du focus.
+- Les tests utilisent des fixtures synthétiques explicitement identifiées.
+  Ils ne valident pas l’exactitude d’un dépôt réel ni la disponibilité EDGAR.
+- Les contrats automatisés ne remplacent pas un audit WCAG complet ou visuel.
+
+## V8 — intégration politique/movers/croisements/recherche (2026-12-14)
+
+Résultat final exécuté : `npm run verify:all`, **342 tests, 0 échec**, syntaxe
+(168 fichiers JS), ESLint, contrats, build/budgets et smoke HTTP réussis.
+Le smoke inclut `/insider`, `/politique`, `/movers`, `/cross-ref`,
+`/cross-ref/AIR.PA`, `/recherche` et les nouvelles lectures API.
+
+Ajouts : `tests/39-political.test.js` (CSV, sources, dates, NULL, bornes, atomicité,
+retrait catalogue et limite de taille), `40-movers` (calculs/exclusions),
+`41-crossref` (symboles exacts/dates/JSON/absence de causalité), `42-intelligence-api`
+(import admin, refus lecteur, CSRF session, audit, API et MCP). Les tests DOM
+incluent les nouveaux parcours et le laboratoire après connexion.
+
+`npm run check:browser` exécuté avec des outils installés temporairement :
+20 combinaisons sur Chromium, 1440/390 px, clair/sombre, zéro erreur JS,
+zéro débordement global et zéro violation axe détectée. Entrée/Échap, formulaires,
+menu et laboratoire authentifié contrôlés. Résultat :
+`docs/verification/v8-browser.json`. Aucun lancement d’expérience réelle nécessaire
+pour le contrôle navigateur. Les limites sont détaillées dans `docs/V8-VERIFICATION.md`.
+
+OpenAPI 3.1 validé via Swagger Parser installé hors dépôt : **50 chemins**.
+Ce contrôle a aussi corrigé des descriptions inline YAML ambiguës préexistantes.
+Aucune nouvelle dépendance runtime n’a été ajoutée.
+
+## SEC — résilience après intégration V8 (2026-12-14)
+
+Dernière chaîne complète `npm run verify:all` : **352 tests / 0 échec**, syntaxe
+170 fichiers JS, ESLint, contrats, build/budgets et smoke HTTP réussis.
+`tests/43-sec-resilience.test.js` ajoute 10 tests : isolation/quota, flux borné,
+annulation/timeout, cache et métadonnées, budget partiel, rotation de la watchlist.
+Un serveur HTTP éphémère vérifie l’annulation effective avec le fetch natif ;
+aucun accès SEC réel n’est déduit de ce test local. UI inchangée dans cette tranche.
+Voir `docs/SEC-RESILIENCE.md` pour les limites et le périmètre exact.
+
+## SEC — reprise persistante (2026-12-14)
+
+Dernière vérification complète : `npm run verify:all`, **356 tests / 0 échec**,
+syntaxe 172 fichiers JS, lint, contrats, build et smoke HTTP réussis.
+Suite 44 : quatre tests, dont lecture SQLite dans un second processus Node puis
+nouvel adaptateur, validation et isolation, rollback/replay préservant les cours,
+modification de watchlist et erreur d’écriture. Aucun réseau SEC réel utilisé.
+Détails dans `docs/SEC-CHECKPOINTS.md` ; UI et OpenAPI inchangés.
+
+
+## Métadonnées SEC — 2026-12-14
+
+Dernière vérification : `npm run verify:all`, 360 tests / 0 échec, syntaxe 174 fichiers JS, lint/contrats/build/smoke réussis. Suite 45 : quatre tests calendrier/fuseau, alignement des métadonnées SEC, propagation par l’adaptateur et migration réversible préservant les lignes. Suite 38 : enrichissement idempotent, non-écrasement et assertions HTTP. Aucun réseau SEC réel ni nouveau test navigateur.
+
+
+## Registre SEC — 2026-12-14
+
+Dernier verify:all final : 367 tests / 23 suites / 0 échec, syntaxe 176 JS, lint/contrats/build/smoke réussis. Suite 46 : sept tests de parcours mixte, relecture/historique, handler scheduler sur échec total, atomicité et transaction englobante, budget, annulation, provenance/migration et réouverture sur disque. Rollbacks historiques 01/21/44/45 adaptés. Pas de test live SEC ni nouveau navigateur.
+
+
+## Diagnostic SEC — 2026-12-14
+
+Dernier verify:all : 371 tests / 23 suites / 0 échec, syntaxe 178 fichiers JS, lint/contrats/build/smoke réussis. Suite 47 : quatre tests de lecture/compteurs/filtres, 5001 observations et plan SQLite, validation stricte, vrai HTTP admin/session/no-store et refus démo/reader. Smoke : diagnostic 401 puis 200. Swagger Parser : OpenAPI 3.1 valide, 51 chemins. Aucun nouveau test navigateur ou SEC live.
+
+
+## Provenance des croisements — 2026-12-14
+
+verify:all final : 374 tests / 23 suites / zéro échec, syntaxe 178 JS/lint/contrats/build/smoke. Suite 41 enrichie et assertions HTTP 38. Chromium 158/axe : quatre combinaisons de largeur/thème sur croisements peuplés de fixtures ; aucun problème détecté. Preuve docs/verification/crossref-dates-browser.json. Ce contrôle ciblé ne remplace pas la matrice V8 antérieure ou un audit humain.
+
+
+## Fiabilité movers — 2026-12-14
+
+Dernier verify:all : 377 tests / 23 suites / zéro échec, syntaxe 178 JS/lint/contrats/build/smoke. Tests movers 40 et HTTP 42 enrichis. Chromium/axe ciblé quatre combinaisons peuplées, formulaire sans pays 200 et zéro erreur/violation/débordement. Preuve docs/verification/movers-provenance-browser.json. Défaut de contraste sombre reproduit puis corrigé sans exclusion de règle.
+
+
+## Interface diagnostic SEC — 2026-12-14
+
+Dernier verify:all 377 tests/23 suites/0 échec. Harnais SPA 12 enrichi avec diagnostic admin vide/filtré et support browser-like FormData(form). Contrôle optionnel tests/browser/sec-diagnostics.cjs : 5001 fixtures, 4 combinaisons rempli clair/sombre/mobile/bureau ; pagination/fenêtres/erreur/reprise/échappement/focus sur bureau clair. Preuve docs/verification/sec-diagnostics-ui-browser.json. Aucun live SEC ; zéro problème axe détecté ne remplace pas un audit humain.
+
+
+## Politique commune de provenance — 2026-12-14
+
+Dernier verify:all 382 tests/23 suites/0 échec, syntaxe180 JS/lint/contrats/build/smoke. Suite48 : cinq tests JS/SQL, garde-fous d’attestation, movers, exclusion crossref avant LIMIT et nouvelle connexion read-only. Aucun nouveau navigateur ou live. Les preuves browser antérieures gardent leur périmètre et ne sont pas recomptées.
+
+
+## File SEC durable — 2026-12-14
+
+Dernier verify:all389tests/23suites/0échec,syntaxe182JS/lint/contrats/build/smoke. Sept tests49 couvrent écriture avant réseau, SIGKILL/reprise, atomicité, revue3échecs, annulation, watchlist/down-up, stale ack et CIK contradictoire. Rollbacks historiques01/21/44/45/46 adaptés, suite43 passée en vrai SQLite mémoire. Aucun nouveau navigateur ni liveSEC.
+
+
+## Revue administrative de file SEC — 2026-12-14
+
+Dernierverify:all395tests/23suites/0échec,syntaxe184/lint/contrats/build/smoke. Six tests50 couvrent auditstrict/CAS/watchlist/lecturebornée/admin/CSRF/413UTF8/splitréseau/erreurmasquée. HarnaisSPA12 enrichi. Browseroptionnel sec-queue-review.cjs :4combinaisons sans violationaxe/overflow/erreur, workflowsconfirmation/clavier/reprise/audit/conflit surbureauclair. OpenAPI53 validé.
+
+
+## Diagnostic de rétention — 2026-12-14
+
+Dernierverify:all400tests/23suites/0échec,syntaxe187JS/lint/contrats/build/smoke. Cinq tests51 pour UTC/fuseau/invalides, absence seuil/table, borne et confidentialité, inspection readOnly/hash/schéma, vraie CLI/refus suppression/base non créée. Pas de nouveau navigateur, purge ou live ; OpenAPI inchangé à53 chemins.
+
+
+## Respect des baux à la reprise — 2026-12-14
+
+Reprise scheduler sécurisée : recoverInterruptedJobs décide sous BEGIN IMMEDIATE et ne retire plus un bail futur ou illisible ; deferred_count rend les refus visibles. Un bail absent/expiré permet le classement recovered, avec rollback sur erreur. Trois tests52 (dont deux connexions SQLite, pas deux processus OS) et fixture06 corrigée vers expiration réelle. Dernier verify:all403tests/23suites/0échec,syntaxe188/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Pas de garantie multi-worker/exactly-once : fencing, horloge et effets externes restent ouverts ; déploiement mono-instance recommandé. Après crash avec bail futur, prévoir une nouvelle reprise après expiration si scheduler désactivé. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md.
+
+
+## Cycle de verrou scheduler — 2026-12-14
+
+Acquisition alignée sur reprise : expiration illisible bloquée, pas assimilée à un abandon. Échec INSERT initial job_runs : libération du bail de notre owner et aucun handler démarré. tests53 ajoute trois tests (invalidité/expiration, registre refusé puis relance réussie, ancien owner ne supprime pas successeur). verify:all406tests/23suites/0échec,syntaxe189/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md complété. Crash entre acquisition et registre ou base indisponible peuvent laisser un bail jusqu’à expiration ; fencing/multi-processus non certifiés, mono-instance recommandé.
+
+
+## Vérification entre processus OS — 2026-12-14
+
+tests54/workerfixture : trois vrais testsentreprocessus4workers/concurrence, SIGKILL/reprise, timeout/handleractif. Troispasses initiaux puis10répétitions(30contrôles), pas ajoutés au total. verify:all409/23/0,syntaxe190/lint/contrats/build/smoke. Pasdenouveaubrowser/live. docs/SCHEDULER-PROCESS-VERIFICATION.md.
+
+
+## Fencing SQLite et quota partagé SEC — 2026-12-14
+
+Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables main existantes hors job_locks), contrôle owner/génération/expiration/validité monotone. Scheduler renouvelle dès exécution et backoff, ne ressuscite pas bail expiré, refuse retries/succès après perte ; libération conditionnée génération. Migration014 ajoute quotaSEC partagé par base, autorisations150ms sans crédits/réservations futures ; adaptateur injecte db au client, stockage indisponible ferme les départs. SIGSTOP/SIGCONT avec expirationréelle et successeur refuse ancienwriter ; quota4processus testé à horloge contrôlée. Tests54 cinq scénarios×10répétitions=50/50 ; tests55 cinq contrôlesfence/horloge/quota/backoff. Finalverify416/23/0,syntaxe193/lint/contrats/build/smoke. Migration rollbackfixtures réindexées après premierfull5échecs. Aucun nouveaupaquet/live/baseutilisateurmigrée. Sauvegardeavantmigration014. Limites : seules connexions/schema connus et handlersscopés protégés ; fichiersvault/effetsdistants/clientsSECsansquotaDb/interbases/IP restent hors garantie, donc mono-instanceproductionrecommandé. Voir docs/SCHEDULER-FENCING-AND-QUOTA.md.

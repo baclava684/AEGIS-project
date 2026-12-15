@@ -66,6 +66,9 @@ export function loadConfig(overrides = {}) {
     enableLiveFetch: boolEnv('ENABLE_LIVE_FETCH', false),
     enableScheduler: boolEnv('ENABLE_SCHEDULER', true),
     enableResearchAutoRun: boolEnv('ENABLE_RESEARCH_AUTORUN', false),
+    enablePoliticalFetch: boolEnv('ENABLE_POLITICAL_FETCH', false),
+    secContactEmail: process.env.SEC_CONTACT_EMAIL || '',
+    insiderFetchBudgetMs: Math.min(intEnv('INSIDER_FETCH_BUDGET_MS', 120_000), 150_000),
     liveFetchTimeoutMs: intEnv('LIVE_FETCH_TIMEOUT_MS', 8_000),
     // Modèles d'URL : {ticker} = symbole d'origine (AIR.PA), {symbol} = symbole fournisseur (air.fr)
     quotesPrimaryUrl: process.env.QUOTES_PRIMARY_URL || 'https://stooq.com/q/l/?s={symbol}&f=sd2t2ohlcv&h&e=csv',

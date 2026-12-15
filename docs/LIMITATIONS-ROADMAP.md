@@ -129,3 +129,19 @@
 | L6 | Scorecard étendue, 3 suites de tests mises à jour, `verify:all` vert |
 | L8 | Couverture dans chaque fenêtre walk-forward entre 60 % et 90 % (consistance ≥ 80 %) sur ≥2 DGP |
 | L9 | IC bootstrap des Sharpe non recouvrants, ou abandon documenté du critère Sharpe au profit du couple (dispersion RC, turnover) |
+
+## L18 — Intelligence documentaire V8 (2026-12-14)
+
+Implémentés : insider SEC, catalogue politique HATVP opt-in/import US humain,
+classements locaux non fictifs, chronologie croisée et interface du laboratoire.
+Les tests ne certifient pas les données financières ni les droits de réutilisation.
+
+Restent non livrés : transactions initiés AMF/FR/UE, scraper PDF/OCR House/Senate,
+contenu détaillé XML HATVP, screener exhaustif NASDAQ/Euronext, rapprochement
+indépendant d’identités/sources, alertes croisées et validation prédictive.
+Les amendements SEC ne sont pas consolidés et l’horodatage exact d’acceptation n’est
+pas conservé. Les modules ne forment pas un dataset point-in-time historique.
+La production d’ordres de bourse reste hors périmètre : aucune exécution financière.
+
+Voir `docs/V8-DELIVERY.md`, `docs/INSIDER.md`, `docs/POLITICAL-DISCLOSURES.md`,
+`docs/MARKET-MOVERS.md`, `docs/CROSS-REFERENCING.md` pour le détail.

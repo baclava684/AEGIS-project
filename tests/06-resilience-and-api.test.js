@@ -53,7 +53,7 @@ test('Résilience, Scheduler, Sécurité API, Stratégies & MCP : source coupée
     `).run();
     ctx.db.prepare(`
       INSERT OR REPLACE INTO job_locks (job, owner, acquired_at, expires_at)
-      VALUES ('vault_sync', 'dead_worker', '2026-12-01T06:00:00Z', '2099-01-01T00:00:00Z')
+      VALUES ('vault_sync', 'dead_worker', '2026-12-01T06:00:00Z', '2000-01-01T00:00:00Z')
     `).run();
 
     const recovery = await ctx.scheduler.recoverInterruptedJobs();

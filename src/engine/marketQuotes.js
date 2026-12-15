@@ -43,11 +43,11 @@ export function marketSchedule(ticker) {
 }
 
 export function isDemoSource(value) {
-  return /^seed:|(?:^|[/: _-])demo(?:[/: _-]|$)|démonstration/i.test(String(value || ''));
+  return /^seed:|(?:^|[/: _-])demo(?:[/: _-]|$)|(?:dé|de)monstration/i.test(String(value || '').trim());
 }
 
 export function isUntrustedSource(value) {
-  return isDemoSource(value) || /^unverified:legacy/i.test(String(value || ''));
+  return isDemoSource(value) || /^unverified:/i.test(String(value || '').trim());
 }
 
 /** Une attestation est une déclaration explicite d'un fournisseur ou opérateur de confiance,

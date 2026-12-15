@@ -1,0 +1,269 @@
+# Execution Log — OPERATION OVERDRIVE V8
+
+- **Project**: Méridien — Financial Intelligence & Quantitative Research Platform
+- **Branch**: `arena/788c7e0e-meridian-project`
+- **Started**: 2026-12-14
+- **Prompt**: OPERATION OVERDRIVE MASTER PROMPT V8
+
+---
+
+## Session 1 — 2026-12-14
+
+### Phase 1 — Discovery ✅
+
+**Actions**:
+- Inspected complete repository structure (src/, docs/, tests/, migrations/, scripts/)
+- Read core documentation: README.md, ARCHITECTURE.md, AGENTS.md, TARGET-ARCHITECTURE.md, LIMITATIONS-ROADMAP.md, SESSION-NOTES.md, PLAN-PRIORISE.md
+- Verified baseline: `node src/server.js` starts, `/health` returns `ok`, SPA serves 200
+- Inventoried features: 30+ implemented, 5 missing (V7), 4 experimental
+- Identified technical debt: 18 items (2 critical, 4 high, 6 medium, 3 low, 3 structural)
+
+**Deliverables**:
+- `PROJECT_AUDIT.md` — Complete audit with feature inventory, risk assessment, strengths
+- `ARCHITECTURE_MAP.md` — System diagram, DB schema, API surface, scheduler jobs, web routes, security model, extension points
+- `TECH_DEBT.md` — 18 debt items with severity, impact, exit criteria
+
+**Key findings**:
+- Méridien is mature, production-grade, zero-dependency, 330 tests passing
+- V7 features missing: insider transactions, political disclosures, market movers, info trading
+- Composite score never validated (TD-001) — insider/political data could address this
+- No destructive changes needed — work is additive
+
+### Phase 2 — Research ✅
+
+**Actions**:
+- Researched SEC EDGAR API (insider transactions): free, no key, 10 req/s limit
+- Researched US Congress disclosures: House Clerk PDFs + Senate eFD, no official API, commercial APIs available
+- Researched French HATVP: open data, Licence Ouverte, CSV/XML, weekly updates
+- Researched market movers: NASDAQ API (free, no key), FMP (free tier, already configured)
+- Researched "Info Trading": ambiguous definition, needs user clarification
+
+**Deliverables**:
+- `REPOSITORY_INTELLIGENCE.md` — API feasibility, cost analysis, licensing, risk assessment, technology recommendations
+
+**Key findings**:
+- All V7 features feasible with free official sources (except US political via paid API)
+- SEC EDGAR: free, official, direct integration recommended
+- HATVP: free, official, French, immediate
+- NASDAQ: free, official, no key
+- US political: EODHD (paid) or direct scraping (fragile)
+- Info Trading: needs user definition
+
+### Phase 3 — User Discovery ✅
+
+**Status**: Complete — interview finished 2026-12-14
+
+**Agreed product direction**:
+- **Workflows**: All (research, monitoring, journaling, quant) — serve all equally
+- **Features**: All V7 features (insider, political, movers, info trading), quality over speed
+- **Info Trading**: Cross-referencing signals (combine insider + political + news)
+- **Geography**: Both US and French/EU markets
+- **Data sources**: Free sources only (EDGAR, HATVP, NASDAQ, direct scraping)
+- **Budget**: $0 — no paid APIs
+- **Density**: Balanced (clean but complete)
+- **Design**: Preserve design system, redesign navigation (keep top bar)
+- **Deployment**: Local only
+- **Constraints**: Professional judgment — choose what's best for best result
+
+---
+
+### Phase 4 — Architecture and Design ✅
+
+**Actions**:
+- Defined information architecture (grouped top bar navigation)
+- Defined data architecture (migrations 008, 009)
+- Defined API architecture (8 new endpoints)
+- Defined component system (4 new SPA pages)
+- Defined visual identity (preserve system, balanced density)
+- Defined security model (no new scopes needed)
+- Defined testing strategy (5 new test suites)
+- Defined implementation order (insider → political FR → political US → movers → cross-ref)
+
+**Deliverables**:
+- `docs/V8-ARCHITECTURE-DESIGN.md` — Complete design document
+
+**Key decisions**:
+- Navigation: Grouped top bar with dropdowns (preserves top bar, improves coherence)
+- Data: Insider (008) + Political (009) tables; Movers derived (no table)
+- APIs: 8 new read endpoints; no new write endpoints (scheduler-only ingestion)
+- Implementation order: Insider first (highest value, free, official)
+
+## Phase 5.1 — tranche insider et navigation (2026-12-14)
+
+- Migration 008, parseur Form 4, EDGAR et adaptateur intégré, circuit breaker,
+  persistance idempotente, scheduler, trois endpoints publics de lecture.
+- Page `/insider`, navigation en quatre panneaux de divulgation ; pas de lien
+  vers les fonctionnalités encore absentes. Fermeture Échap, clic extérieur,
+  sortie de focus et navigation ; état actif du groupe.
+- Revue critique : correction des balises SEC `rptOwnerCik/rptOwnerName`, index
+  JSON EDGAR, User-Agent avec contact réel obligatoire, espacement 150 ms,
+  lignes identiques et NULL préservés, plans inconnus null, pas d’agrégat trompeur.
+- L’interface n’attribue aucune devise non attestée et distingue les dérivés.
+- MCP `list_insider_transactions`, scope `read:data`, journal d’audit existant.
+- Ajout de tests 38 ; adaptation des attentes explicites migration/jobs/MCP et
+  scénarios de rollback. Premier verify : 8 échecs d’attentes, deuxième : 1 liste
+  MCP obsolète, troisième : 334 tests réussis, build et smoke réussis.
+- Documentation : `docs/INSIDER.md`, OpenAPI, MCP et architecture actualisés.
+- Aucun appel SEC réel ni audit visuel navigateur revendiqué. Les phases 5.2–8
+  ne sont pas terminées ; reprise dans `NEXT_ACTIONS.md`.
+
+## Intégration restante demandée (« fini tout »), 2026-12-14
+
+### Recherche avant extension
+- Reconsultation de HATVP open-data et premières lignes du CSV officiel, House Clerk
+  Financial Disclosure et accueil eFD Senate (liens dans le document politique).
+- Distinction patrimoine/intérêts vs transactions confirmée ; restrictions eFD
+  identifiées. Décision : pas d’acceptation automatique d’accord ni de scraper
+  PDF présenté comme fiable ; import US humain explicite, limites documentées.
+- Choix movers révisé : séries SQLite non fictives existantes, sans prétendre à un
+  screener exhaustif NASDAQ. Révision du plan initial documentée, pas dissimulée.
+
+### Code réellement ajouté
+- `009_political_disclosures` up/down, parseur CSV, collecte HATVP opt-in bornée,
+  import US avec dates/fourchettes/sources/revue, upsert transactionnel ; références
+  retirées désactivées publiquement après snapshot complet valide.
+- Circuit breaker et job politique hebdomadaire ; import admin/CSRF/audit et API.
+- Moteurs de classement local et de chronologie croisée avec exclusions seed,
+  symboles exacts, dates et sources ; aucun score prédictif.
+- Pages politique/movers/croisements, liens fiches et dashboard, pagination et routes
+  directes insider/titre, politique/personne et croisements/titre.
+- Page recherche reliée aux API administrateur existantes sans assouplir les données
+  attestées ni autoriser une promotion production.
+- Trois outils MCP supplémentaires : total 10 ; scheduler : total 17 jobs.
+
+### Vérifications et raffinements
+- Tests 39–42 ajoutés ; tests existants migration/jobs/MCP adaptés.
+- `npm run verify:all` final : 168 fichiers JS syntaxiquement vérifiés,
+  **342 tests / 0 échec**, contrats, build et smoke HTTP réussis.
+- Installation temporaire hors dépôt de Playwright Core, Chromium npm et axe-core.
+  Lancement initial bloqué par bibliothèque native absente, résolu avec les libs
+  embarquées dans le paquet. Injection axe via CDP evaluate, sans désactiver la CSP.
+- Navigateur a trouvé un splash permanent et deux problèmes d’accessibilité
+  (contraste bouton, scroll horizontal sans focus). Corrections et nouveau contrôle :
+  20 combinaisons page/thème/largeur, aucune violation axe détectée, aucune erreur JS
+  ou débordement global ; formulaires et clavier réussis. Capture mobile inspectée.
+- Script reproductible `scripts/check-browser.js` et résultat anonymisé dans
+  `docs/verification/v8-browser.json`. Pas de lecteur d’écran humain revendiqué.
+- Swagger Parser temporaire a révélé des descriptions YAML inline non citées
+  (y compris préexistantes). Correction ; OpenAPI 3.1 validé avec **50 chemins**.
+- Documents architecture, API, sécurité, exploitation, tests et suivi actualisés.
+
+### Limites non maquillées
+Pas de validation réseau live SEC/HATVP, scraping US PDF/OCR, initiés FR/UE,
+screener global, validation indépendante des sources ou performance prédictive.
+Les fonctionnalités connexes existantes n’ont pas été requalifiées en production
+certifiée. Voir la matrice finale `docs/V8-DELIVERY.md`.
+
+## Continuation — résilience SEC (2026-12-14)
+
+Recherche : relecture du transport, de la persistance et des tests, puis consultation
+de la page officielle SEC « Accessing EDGAR Data » (fair access, User-Agent, 10 req/s,
+index JSON). Pas de collecte live financière prétendue.
+
+Implémentation : nouveau `secClient.js`, contacts/cache isolés, quota de processus,
+lecture streaming réellement bornée, timeouts couvrant attente/connexion/corps,
+annulation et nettoyage. Validation métadonnées stricte, document primaire
+prioritaire et index borné. Budget global 120 s configurable/plafonné 150 s sous le
+timeout scheduler de 180 s ; résultats partiels conservés et raisons transmises.
+Rotation en mémoire après interruption pour ne pas laisser la fin de liste sans
+passage à chaque collecte. Aucun changement UI, migration ou donnée existante.
+
+Exécution : test 38 adapté à des Response natives ; suite 43, dix tests ajoutés,
+dont fermeture de connexion native locale et interruption globale partielle.
+`npm run verify:all` : 352 tests réussis / 0 échec, 170 fichiers JS syntaxiquement
+vérifiés, lint/contrats/build/smoke réussis. Pas de nouveau passage navigateur
+revendiqué car l’interface est inchangée. Limites : `docs/SEC-RESILIENCE.md`.
+
+## Continuation — reprise SEC persistante (2026-12-14)
+
+Examen du code de migration, de l’adaptateur et de la suite 43 ; documentation
+SQLite UPSERT consultée avant implémentation. Décision : priorité de parcours
+persistante, distincte d’un registre de dépôts terminés ou d’une preuve financière.
+
+Ajout de la migration additive 010 et de `src/ingestion/checkpoints.js`. Relecture
+SQLite à chaque exécution, UPSERT lié, reprise après interruption, successeur si
+le titre a été retiré, remise à null après parcours et échec explicite si stockage
+indisponible. Ni permission supplémentaire ni secret dans le checkpoint.
+
+Tests 44 : validation/isolation/idempotence, down/up préservant les cours,
+lecture dans un second processus, nouvelle connexion/adaptateur, watchlist changée
+et erreur d’écriture par trigger. Scénarios de rollback historiques conservés
+avec un niveau supplémentaire ; suite 43 maintenue.
+`npm run verify:all` : **356 tests réussis, 0 échec**, syntaxe 172 fichiers JS,
+lint/contrats/build/smoke réussis. Aucun test live SEC ou UI revendiqué ici.
+Documentation : `docs/SEC-CHECKPOINTS.md`, suivi et exploitation actualisés.
+
+
+## Métadonnées SEC — 2026-12-14
+
+Recherche SEC officielle puis migration additive 011 et normalisation des métadonnées. form_type, accepted_at et retrieved_at traversent submissions → extraction → persistance → API. Dates inconnues null, fuseaux explicites exigés ; enrichissement des seuls champs null sans écraser montants ou première métadonnée connue. Quatre tests 45 et assertions HTTP/idempotence 38 ; rollbacks 01/21/44 adaptés. `npm run verify:all` : 360 tests, 0 échec, syntaxe 174 fichiers JS, lint/contrats/build/smoke réussis. Pas de live SEC ni contrôle UI nouveau. Le registre autonome par accession reste ouvert, notamment pour les dépôts sans ligne exploitable.
+
+
+## Registre SEC — 2026-12-14
+
+Revue du chemin adaptateur/circuit breaker/service/job avant implémentation. Migration 012 et secObservations.js : historique indépendant par passage/accession/CIK, états discovered/fetch_failed/parse_failed/no_usable_rows/parsed. Transport même sur échec total ; annulation explicite sans publication. SAVEPOINT conjoint transactions/observations, méthode financière privée, contraintes de cohérence et URL SEC liée au dépôt. Sept tests 46 : parcours mixte et relecture, handler scheduler réel, rollback atomique et imbriqué, budget, annulation, provenance/migration, réouverture SQLite disque. Vérification finale `npm run verify:all` : 367 tests / 23 suites / 0 échec, syntaxe 176 JS, lint/contrats/build/smoke réussis. Rapport docs/SEC-OBSERVATIONS.md. Aucun live, nouvelle route ou contrôle navigateur revendiqué.
+
+
+## Diagnostic SEC — 2026-12-14
+
+Revue des routes admin, sécurité, pagination et schéma 012 ; décision de diagnostic local borné, sans agrégation de tout l’historique. Ajout de secDiagnostics.js et GET /api/v1/admin/insider/observations (scope admin:jobs, clé/session, aucun contournement démonstration). Une lecture rowid descendante, 5000 + 1 lignes maximum ; filtres et compteurs explicitement locaux à la fenêtre, curseur exclusif pour l’historique. Quatre tests 47 dont 5001 fixtures/plan SQLite, validation, scopes, session et no-store ; smoke étendu. Premier test HTTP corrigé en créant explicitement la clé admin dans la fixture skipSeed, sans assouplissement d’authentification. Dernier verify:all : 371 tests / 23 suites / 0 échec, syntaxe 178 JS/lint/contrats/build/smoke réussis. Swagger Parser valide 51 chemins OpenAPI. Aucun changement UI ni live SEC. Rapport docs/SEC-DIAGNOSTICS.md.
+
+
+## Provenance des croisements — 2026-12-14
+
+Audit des croisements après 011 : confusion created_at/récupération SEC et exclusion de sources après LIMIT identifiées. Corrigées dans crossref.js ; stockage distinct, récupération inconnue null, form_type/accepted_at transmis, sources vides écartées, limit interne 1–100 validé. Trois tests 41 et assertions HTTP 38 ajoutés. verify:all : 374 tests, 23 suites, zéro échec, syntaxe 178 JS/lint/contrats/build/smoke. Chromium/axe ciblé : quatre combinaisons mobile/bureau clair/sombre sans erreur/violation/débordement (fixtures). Rapport docs/CROSSREF-PROVENANCE.md.
+
+
+## Fiabilité movers — 2026-12-14
+
+Audit movers/schéma/hasVerifiedClose avant code. Provenance temporelle séparée, sources vides exclues, variations non finies écartées avec motif, attestations des deux clôtures distinctes, limite/pays internes validés. Trois tests 40 ajoutés et HTTP 42 enrichi. Formulaire pays vide préservé. Axe a révélé les liens de tableaux trop peu contrastés en sombre : couleur text-hi et soulignement ajoutés. verify:all final 377/0, 23 suites, syntaxe 178 JS/lint/contrats/build/smoke ; Chromium/axe 4/4 et formulaire sans pays 200. Preuve docs/verification/movers-provenance-browser.json. Rapport docs/MOVERS-RELIABILITY.md.
+
+
+## Interface diagnostic SEC — 2026-12-14
+
+Revue de renderAdmin/API/auth et du contrat de fenêtre avant implémentation. Panneau SEC lecture seule ajouté dans appClient : filtres, 25 lignes, pages/fenêtres, erreurs sans tableau périmé, réinitialisation, échappement et focus. Responsive cartes/grilles/tableaux et titre long corrigé après débordement navigateur. Harnais DOM 12 étendu à FormData(form), diagnostic vide/filtré vérifié, parcours auth/clés conservés. Premier verify a détecté le défaut du double DOM puis a été corrigé sans assouplir le produit. Dernier verify:all 377/0, 23 suites, syntaxe178/lint/contrats/build/smoke. Navigateur optionnel versionné tests/browser/sec-diagnostics.cjs : 4 combinaisons peuplées/axe sans erreur, parcours pagination/fenêtres/erreur/reprise/échappement et focus. Aucun live ou nouvelle écriture. Rapport docs/SEC-DIAGNOSTICS-UI.md.
+
+
+## Politique commune de provenance — 2026-12-14
+
+Audit de cohérence des marqueurs source avant code, documentation Node SQLite consultée. Politique commune JS/SQLite ajoutée dans sourcePolicy.js, filtre avant LIMIT/date et prédécesseur movers. Helpers demo/unverified renforcés (espaces, casse, demonstration, tous sous-types unverified). UDF déterministe/directOnly installée par connexion sans schéma, compatible read-only. Cinq tests 48, dont matrice JS/SQL et vue interdite. verify:all 382/0, 23 suites, syntaxe180/lint/contrats/build/smoke. Pas de live ni nouveau contrôle navigateur. État courant consolidé dans docs/READINESS.md pour éviter les anciennes annonces contradictoires.
+
+
+## File SEC durable — 2026-12-14
+
+Lecture du code et référence SQLite SAVEPOINT avant implémentation. Migration additive013 : file SEC avant archive/XML, intention commitée, reprise limitée5 par titre, revue après3 échecs sans purge. Acquittement sous SAVEPOINT financier/observations et vérification des lignes, protection contre réponse périmée. Annulation conserve intention sans publication, watchlist respectée, panne journal propagée. Sept tests49 dont vrai SIGKILL puis nouvelle connexion/reprise sans redécouverte, erreur financière, CIK contradictoire, revue et stale ack. verify:all final389/0,23suites,syntaxe182/lint/contrats/build/smoke. Pas de live/nouvelleUI. docs/SEC-DURABLE-QUEUE.md et readiness actualisés.
+
+
+## Revue administrative de file SEC — 2026-12-14
+
+Revue file013/audit/admin avant code. secQueueAdmin.js : GET borné et POST reprise avec confirmation, motifs fermés, watchlist et CAS last_attempt_id/failure_count. Audit STRICT sous SAVEPOINT, rollback si indisponible. UI admin dédiée, pas de téléchargement. Six tests50, harnais12 enrichi et navigateur optionnel versionné (clavier/confirmation/audit/conflit,4combinaisons axe sans défaut). Test413 a révélé socket coupée et lecteur en caractères : buffers bornés/octets/décodage UTF8 assemblé/Connection close corrigés ; multioctet et split réseau testés. Finalverify395/0,23suites,syntaxe184/lint/contrats/build/smoke,OpenAPI53 validé. Aucune action sur file réelle ni live.
+
+
+## Diagnostic de rétention — 2026-12-14
+
+Audit sauvegardes/schémas012-013 et référence PRAGMA SQLite avant code. Ajout inspectRetention/reportRetentionFile et CLI db:retention-report : chemin explicite, readOnly, pas de .env/migration/purge/VACUUM/checkpoint, tailles pages/fichiers et échantillons bornés âge/file/observations liées. Seuil absent null, table absente inconnue, pas de données nominatives ou chemins exportés. Cinq tests51 incluant vrai CLI et hash fichier principal conservé. verify:all400/0,23suites,syntaxe187/lint/contrats/build/smoke. Aucun diagnostic utilisateur actif ou nouveau navigateur. Rapport docs/RETENTION-DIAGNOSTIC.md.
+
+
+## Respect des baux à la reprise — 2026-12-14
+
+Reprise scheduler sécurisée : recoverInterruptedJobs décide sous BEGIN IMMEDIATE et ne retire plus un bail futur ou illisible ; deferred_count rend les refus visibles. Un bail absent/expiré permet le classement recovered, avec rollback sur erreur. Trois tests52 (dont deux connexions SQLite, pas deux processus OS) et fixture06 corrigée vers expiration réelle. Dernier verify:all403tests/23suites/0échec,syntaxe188/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Pas de garantie multi-worker/exactly-once : fencing, horloge et effets externes restent ouverts ; déploiement mono-instance recommandé. Après crash avec bail futur, prévoir une nouvelle reprise après expiration si scheduler désactivé. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md.
+
+
+## Cycle de verrou scheduler — 2026-12-14
+
+Acquisition alignée sur reprise : expiration illisible bloquée, pas assimilée à un abandon. Échec INSERT initial job_runs : libération du bail de notre owner et aucun handler démarré. tests53 ajoute trois tests (invalidité/expiration, registre refusé puis relance réussie, ancien owner ne supprime pas successeur). verify:all406tests/23suites/0échec,syntaxe189/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md complété. Crash entre acquisition et registre ou base indisponible peuvent laisser un bail jusqu’à expiration ; fencing/multi-processus non certifiés, mono-instance recommandé.
+
+
+## Vérification entre processus OS — 2026-12-14
+
+Passage aux processus OS réels : tests54 et workerIPC synthétique versionné, même fichierSQLiteWAL. 4workers→1acquisition ; ancienowner ne libère pas successeur ; reprise respecte handleractif ; SIGKILLréel laisse bail puis reprise après expirationexplicitementsimulée ; timeout conserveverroujusqu’àhandlerfini/drain. Focus3/3 puis10répétitions30/30. verify:all409/23/0,syntaxe190/lint/contrats/build/smoke. Aucun codeproductionmodifié dans cette tranche. Rapport portée exactly-once/multi-worker et conditionsrestantes.
+
+
+## Fencing SQLite et quota partagé SEC — 2026-12-14
+
+Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables main existantes hors job_locks), contrôle owner/génération/expiration/validité monotone. Scheduler renouvelle dès exécution et backoff, ne ressuscite pas bail expiré, refuse retries/succès après perte ; libération conditionnée génération. Migration014 ajoute quotaSEC partagé par base, autorisations150ms sans crédits/réservations futures ; adaptateur injecte db au client, stockage indisponible ferme les départs. SIGSTOP/SIGCONT avec expirationréelle et successeur refuse ancienwriter ; quota4processus testé à horloge contrôlée. Tests54 cinq scénarios×10répétitions=50/50 ; tests55 cinq contrôlesfence/horloge/quota/backoff. Finalverify416/23/0,syntaxe193/lint/contrats/build/smoke. Migration rollbackfixtures réindexées après premierfull5échecs. Aucun nouveaupaquet/live/baseutilisateurmigrée. Sauvegardeavantmigration014. Limites : seules connexions/schema connus et handlersscopés protégés ; fichiersvault/effetsdistants/clientsSECsansquotaDb/interbases/IP restent hors garantie, donc mono-instanceproductionrecommandé. Voir docs/SCHEDULER-FENCING-AND-QUOTA.md.
+
+
+## Résolution conflits PR #34 — 2026-12-14
+
+Intégration origin/main (54007fb) dans la branche courante, sans changer de branche. Quatre conflits résolus en conservant union des routes V8/settings/parametres, navigationgroupée accessible, traductions FR/EN et testsparamètres. Nouvelles clési18n pour navigationV8 ; usageslegacy missing remplacés par traductioncommune aprèslint26erreurs détectées. npmci puis verify:all final420tests/23suites/0échec,syntaxe194JS/lint/contrats/build/smoke. Pasdenouveautestbrowser ou live.
