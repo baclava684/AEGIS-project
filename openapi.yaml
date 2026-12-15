@@ -280,6 +280,38 @@ paths:
       responses:
         "201": { description: "{ conversation }" }
         "409": { description: "Limite atteinte" }
+  /api/v1/assistant/imports/discord:
+    post:
+      summary: Importer un message Discord collé dans une nouvelle conversation (write:analyses)
+      description: |
+        Aucun accès à Discord : le texte est fourni par l'utilisateur, le lien est seulement conservé (jamais ouvert).
+        Extraction déterministe (symboles suivis ou non, sens, niveaux d'entrée/stop/objectif, conditions, liens cités,
+        contradictions, promesses invérifiables, niveaux éloignés du dernier cours éligible, informations manquantes,
+        biais possibles, stratégies proches) puis proposition de l'assistant ; aucune action exécutée sans confirmation.
+        Statut toujours « non_valide » à l'import. L'audit n'enregistre ni le texte ni l'auteur.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 4000 }
+                message_url: { type: string, nullable: true, pattern: '^https://((ptb|canary)\.)?discord(app)?\.com/channels/(\d{15,25}|@me)/\d{15,25}/\d{15,25}$' }
+                server_label: { type: string, nullable: true, maxLength: 120 }
+                author_label: { type: string, nullable: true, maxLength: 120 }
+                posted_at: { type: string, nullable: true, description: "AAAA-MM-JJ ou date-heure ISO 8601 ; jamais devinée" }
+      responses:
+        "201": { description: "{ conversation } avec origin" }
+        "400": { description: "Texte absent ou trop long, lien non Discord, date invalide" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope write:analyses ou anti-CSRF insuffisant" }
+        "429": { description: "Limite de débit" }
   /api/v1/assistant/conversations/{id}:
     get:
       summary: Messages et actions d'une conversation (404 si elle appartient à une autre clé)
@@ -290,7 +322,7 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, pattern: '^cnv_[a-f0-9]{16}$' } }
       responses:
-        "200": { description: "{ conversation: { messages, actions } }" }
+        "200": { description: "{ conversation: { messages, actions, origin } } — origin non nul pour un import Discord (texte original, métadonnées, extraction, verification dérivée des actions)" }
         "404": { description: "Conversation introuvable" }
   /api/v1/assistant/conversations/{id}/messages:
     post:

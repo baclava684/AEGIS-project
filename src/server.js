@@ -5,7 +5,7 @@ import { computeMovers } from './engine/movers.js';
 import { computeMarketSignals } from './engine/marketSignals.js';
 import { listDividendEvents, computeDividendYields } from './engine/dividends.js';
 import { summarizeDataQuality } from './engine/dataQuality.js';
-import { createConversation, listConversations, getConversation, postMessage, decideAction } from './engine/assistant.js';
+import { createConversation, listConversations, getConversation, postMessage, decideAction, importDiscordMessage } from './engine/assistant.js';
 import { createAlertRule, listAlertRules, updateAlertRule, listAlertEvents, markAlertEventsRead, evaluateAlerts } from './engine/alerts.js';
 import { crossReference } from './engine/crossref.js';
 import http from 'node:http';
@@ -691,6 +691,16 @@ export function createHttpServer(ctx) {
             const principal = reader();
             if (!principal) return undefined;
             return sendJson(res, 200, { conversations: listConversations(db, principal.id) });
+          }
+          if (method === 'POST' && pathname === '/api/v1/assistant/imports/discord') {
+            const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 30 });
+            if (!principal) return undefined;
+            // 4 000 caractères accentués peuvent dépasser 8 Kio une fois encodés en JSON.
+            const body = await readJsonBody(req, 32_768);
+            const conversation = importDiscordMessage(db, principal.id, body, { actor: principal.actor });
+            security.audit({ actor: principal.actor, action: 'assistant_discord_import', resource: conversation.id,
+              details: { origin_id: conversation.origin.id, has_message_url: Boolean(conversation.origin.message_url) } });
+            return sendJson(res, 201, { conversation });
           }
           if (method === 'POST' && pathname === '/api/v1/assistant/conversations') {
             const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 30 });

@@ -8,7 +8,7 @@ import { migrateUp, migrateDown } from '../src/db/migrator.js';
 import { seedDatabase } from '../src/db/seed.js';
 import { upFrom, downFrom } from './helpers/migrations.js';
 
-test('Migrations SQLite : up -> down -> up rejouées à blanc sans erreur (001 à 017)', () => {
+test('Migrations SQLite : up -> down -> up rejouées à blanc sans erreur (toutes les migrations du répertoire)', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-mig-'));
   const dbPath = path.join(tmp, 'mig.db');
   const db = openDatabase(dbPath);
