@@ -1268,7 +1268,7 @@
   function renderSettings() {
     const currentTheme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
     root.innerHTML = `
-      <div style="display:grid;gap:20px;max-width:82ch;">
+      <div style="display:grid;gap:20px;max-width:82ch;" data-motion="off">
         ${pageHeader(t('settings.kicker'), t('settings.title'))}
         <section class="c-card">
           <div class="c-card__label">${t('settings.language')}</div>
@@ -1414,16 +1414,30 @@
   const prefersReducedMotion = typeof window.matchMedia === 'function'
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!prefersReducedMotion && typeof document.addEventListener === 'function') {
+    let tiltedCard = null;
+    const resetTilt = (card) => {
+      if (card) card.style.transform = '';
+      if (tiltedCard && tiltedCard !== card) tiltedCard = null;
+    };
     document.addEventListener('pointermove', (e) => {
-      // Inclinaison douce des cartes au survol
+      // Inclinaison douce des cartes au survol ; les zones qui demandent
+      // du calme (paramètres) restent stables, et une carte quittée est
+      // remise à plat au lieu d'être laissée inclinée.
       const card = e.target && e.target.closest ? e.target.closest('.c-card') : null;
-      if (card && !card.classList.contains('c-login__card')) {
-        const r = card.getBoundingClientRect();
-        if (r.width && r.height) {
-          const dx = (e.clientX - r.left) / r.width - 0.5;
-          const dy = (e.clientY - r.top) / r.height - 0.5;
-          card.style.transform = `perspective(900px) rotateY(${(dx * 4).toFixed(2)}deg) rotateX(${(-dy * 4).toFixed(2)}deg) translateY(-3px)`;
-        }
+      const staticCard = card && (card.classList.contains('c-login__card') || card.closest('[data-motion="off"]'));
+      if (!card || staticCard) {
+        resetTilt(tiltedCard);
+        return;
+      }
+      if (card !== tiltedCard) {
+        resetTilt(tiltedCard);
+        tiltedCard = card;
+      }
+      const r = card.getBoundingClientRect();
+      if (r.width && r.height) {
+        const dx = (e.clientX - r.left) / r.width - 0.5;
+        const dy = (e.clientY - r.top) / r.height - 0.5;
+        card.style.transform = `perspective(900px) rotateY(${(dx * 4).toFixed(2)}deg) rotateX(${(-dy * 4).toFixed(2)}deg) translateY(-3px)`;
       }
       // Inclinaison réactive de la scène 3D du globe selon le pointeur (profondeur)
       const scene = document.querySelector('.c-hero3d__scene');
@@ -1438,6 +1452,7 @@
     });
     document.addEventListener('pointerleave', () => {
       document.querySelectorAll('.c-card').forEach((card) => { card.style.transform = ''; });
+      tiltedCard = null;
       const scene = document.querySelector('.c-hero3d__scene');
       if (scene) scene.style.transform = '';
     }, true);
