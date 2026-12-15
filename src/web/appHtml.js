@@ -329,6 +329,7 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
           <button type="button" class="c-nav__toggle" aria-expanded="false" aria-controls="nav-menu-admin"><span data-i18n="nav.admin">${tr('nav.admin')}</span><svg class="c-nav__caret" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <div class="c-nav__panel" id="nav-menu-admin" hidden>
             <a href="/admin" data-link data-i18n="nav.adminConsole">${tr('nav.adminConsole')}</a>
+            <a href="/donnees" data-link data-i18n="nav.data">${tr('nav.data')}</a>
             <a href="/acces" data-link data-i18n="nav.access">${tr('nav.access')}</a>
             <a href="/status" data-link data-i18n="nav.status">${tr('nav.status')}</a>
             <a href="/settings" data-link data-i18n="nav.settings">${tr('nav.settings')}</a>

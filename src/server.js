@@ -3,6 +3,7 @@ import { getSecDiagnostics } from './ingestion/secDiagnostics.js';
 import { listPolitical, normalizeUsDisclosure, persistPolitical } from './ingestion/political.js';
 import { computeMovers } from './engine/movers.js';
 import { listDividendEvents, computeDividendYields } from './engine/dividends.js';
+import { summarizeDataQuality } from './engine/dataQuality.js';
 import { createConversation, listConversations, getConversation, postMessage, decideAction } from './engine/assistant.js';
 import { createAlertRule, listAlertRules, updateAlertRule, listAlertEvents, markAlertEventsRead, evaluateAlerts } from './engine/alerts.js';
 import { crossReference } from './engine/crossref.js';
@@ -61,6 +62,7 @@ const SPA_ROUTES = [
   /^\/dividendes$/,
   /^\/alertes$/,
   /^\/assistant$/,
+  /^\/donnees$/,
   /^\/cross-ref$/,
   /^\/insider$/,
   /^\/discord$/,
@@ -798,6 +800,12 @@ export function createHttpServer(ctx) {
             return sendJson(res, 200, { report });
           }
           return sendJson(res, 404, { error: 'Route d’alerte inconnue.' });
+        }
+
+        // ---- Qualité et provenance des données locales (comptes seulement, lecture publique comme l'aperçu) ----
+        if (method === 'GET' && pathname === '/api/v1/data/quality') {
+          if ([...urlObj.searchParams.keys()].length) return sendJson(res, 400, { error: 'Aucun paramètre attendu.' });
+          return sendJson(res, 200, { ...summarizeDataQuality(db), sources: ctx.ingestion.getSourcesHealth() });
         }
 
         // ---- Dividendes : calendrier et rendement glissant calculé (src/engine/dividends.js) ----
