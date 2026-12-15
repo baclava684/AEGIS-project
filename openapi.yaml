@@ -815,6 +815,110 @@ paths:
         "200": { description: "{ id, active: false }" }
         "400": { description: "Impossible de révoquer sa propre clé" }
         "404": { description: "Clé introuvable ou déjà révoquée" }
+  /api/v1/admin/providers:
+    get:
+      summary: Registre des fournisseurs de données et état du coffre chiffré
+      description: |
+        Catalogue déclaratif (documentation, authentification, sources branchées) et état local :
+        activation, origine de l'identifiant (coffre chiffré, variable .env ou aucun), empreinte
+        non réversible et dernier test réel. Aucune valeur secrète n'est jamais renvoyée.
+        Quotas/tarifs non datés : `last_verified_at: null`, à vérifier sur la documentation officielle.
+        `connection_state` vaut `verified` uniquement après un test API réussi.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200":
+          description: "{ providers: [...], storage: { secrets_key: ok|missing|invalid, key_version } }"
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope admin:jobs requis (ou en-tête CSRF manquant pour une session)" }
+  /api/v1/admin/providers/{id}/credential:
+    post:
+      summary: Enregistrer ou remplacer la clé d'un fournisseur (écriture seule, chiffrée AES-256-GCM)
+      description: |
+        Le secret n'est jamais renvoyé, journalisé ni audité en clair ; l'audit conserve l'empreinte.
+        L'identifiant actif précédent est révoqué dans la même transaction. Exige PROVIDER_SECRETS_KEY.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9_]{1,64}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [secret]
+              properties:
+                secret: { type: string, minLength: 8, maxLength: 512, writeOnly: true, description: "ASCII imprimable, sans espace" }
+      responses:
+        "201": { description: "{ provider, replaced, delivery: write_only }" }
+        "400": { description: "Secret invalide ou fournisseur sans clé stockable" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope admin:jobs requis" }
+        "404": { description: "Fournisseur inconnu" }
+        "503": { description: "Coffre indisponible : PROVIDER_SECRETS_KEY absente ou invalide" }
+  /api/v1/admin/providers/{id}/credential/revoke:
+    post:
+      summary: Révoquer la clé stockée d'un fournisseur (historique conservé, repli éventuel sur .env)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9_]{1,64}$' } }
+      responses:
+        "200": { description: "{ provider }" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope admin:jobs requis" }
+        "404": { description: "Fournisseur inconnu ou aucune clé stockée active" }
+  /api/v1/admin/providers/{id}/enabled:
+    post:
+      summary: Activer ou désactiver un fournisseur (ses sources d'ingestion sont ignorées tant qu'il est désactivé)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9_]{1,64}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        "200": { description: "{ provider }" }
+        "400": { description: "Champ enabled booléen requis" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope admin:jobs requis" }
+        "404": { description: "Fournisseur inconnu" }
+  /api/v1/admin/providers/{id}/test:
+    post:
+      summary: Tester réellement un fournisseur (requête minimale, statut et message fixes)
+      description: |
+        Sans ENABLE_LIVE_FETCH, aucun appel réseau : statut `live_disabled`. Les messages renvoyés
+        ne reprennent jamais le corps ni l'URL du fournisseur. Limité à 6 tests par minute et par principal.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9_]{1,64}$' } }
+      responses:
+        "200":
+          description: "{ result: { status: ok|auth_failed|quota_exceeded|unreachable|unexpected_response|live_disabled|not_supported, http_status, message, tested_at }, provider }"
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope admin:jobs requis" }
+        "404": { description: "Fournisseur inconnu" }
+        "409": { description: "Fournisseur désactivé ou aucune clé utilisable" }
+        "429": { description: "Trop de tests" }
   /api/v1/admin/insider/queue:
     get:
       summary: Consulter une fenêtre bornée de la file durable SEC

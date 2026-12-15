@@ -132,3 +132,11 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 ## Résolution conflits PR #34 — 2026-12-14
 
 Intégration origin/main (54007fb) dans la branche courante, sans changer de branche. Quatre conflits résolus en conservant union des routes V8/settings/parametres, navigationgroupée accessible, traductions FR/EN et testsparamètres. Nouvelles clési18n pour navigationV8 ; usageslegacy missing remplacés par traductioncommune aprèslint26erreurs détectées. npmci puis verify:all final420tests/23suites/0échec,syntaxe194JS/lint/contrats/build/smoke. Pasdenouveautestbrowser ou live.
+
+
+## Registre fournisseurs — 2026-12-15
+
+Lot livré (voir docs/PROVIDER-REGISTRY.md). Pour l'exploiter : définir `PROVIDER_SECRETS_KEY`
+(32 octets aléatoires), saisir les clés dans /admin, tester avec `ENABLE_LIVE_FETCH=true`.
+Suite immédiate : rôles et matrice de permissions (§5.9), en cours sur la même branche.
+Ensuite : adaptateurs d'ingestion réels pour les fournisseurs « registre seul » après test réel réussi.

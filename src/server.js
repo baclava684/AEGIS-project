@@ -899,6 +899,62 @@ export function createHttpServer(ctx) {
           return sendJson(res, 200, { id, active: false });
         }
 
+        // Registre fournisseurs et coffre de clés (migration 015). Le secret n'est jamais renvoyé ni journalisé.
+        if (method === 'GET' && pathname === '/api/v1/admin/providers') {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          return sendJson(res, 200, { providers: ctx.providers.list(), storage: ctx.providers.storageStatus() });
+        }
+        const providerAction = pathname.match(/^\/api\/v1\/admin\/providers\/([a-z0-9_]{1,64})\/(credential|credential\/revoke|enabled|test)$/);
+        if (method === 'POST' && providerAction) {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          const [, providerId, action] = providerAction;
+          try {
+            const readObject = async (max) => {
+              const body = await readJsonBody(req, max);
+              if (!body || typeof body !== 'object' || Array.isArray(body)) throw Object.assign(new Error('Objet JSON attendu.'), { statusCode: 400 });
+              return body;
+            };
+            if (action === 'credential') {
+              const body = await readObject(4096);
+              let result;
+              try {
+                result = ctx.providers.setCredential(providerId, body.secret, principal.actor);
+              } catch (err) {
+                // Tentative refusée tracée sans aucune donnée soumise (ni secret, ni longueur).
+                security.audit({ actor: principal.actor, action: 'provider_credential_rejected', resource: providerId, details: { status: err.statusCode || 500, code: err.code || null } });
+                throw err;
+              }
+              // Audit : empreinte et identifiants uniquement, jamais la valeur.
+              security.audit({ actor: principal.actor, action: 'provider_credential_set', resource: providerId,
+                details: { credential_id: result.provider.credential.id, fingerprint: result.provider.credential.fingerprint, replaced: result.replaced } });
+              return sendJson(res, 201, { provider: result.provider, replaced: result.replaced, delivery: 'write_only' });
+            }
+            if (action === 'credential/revoke') {
+              const before = ctx.providers.describe(providerId).credential;
+              const provider = ctx.providers.revokeCredential(providerId, principal.actor);
+              security.audit({ actor: principal.actor, action: 'provider_credential_revoke', resource: providerId, details: { credential_id: before.id } });
+              return sendJson(res, 200, { provider });
+            }
+            if (action === 'enabled') {
+              const body = await readObject(1024);
+              const provider = ctx.providers.setEnabled(providerId, body.enabled, principal.actor);
+              security.audit({ actor: principal.actor, action: body.enabled ? 'provider_enable' : 'provider_disable', resource: providerId });
+              return sendJson(res, 200, { provider });
+            }
+            const rl = security.checkRateLimit(`provider-test:${principal.id}`, { maxRequests: 6, windowMs: 60_000 });
+            if (!rl.allowed) return sendJson(res, 429, { error: 'Trop de tests fournisseurs : réessayez plus tard.' }, { 'Retry-After': String(rl.retryAfterSec) });
+            const result = await ctx.providers.test(providerId);
+            security.audit({ actor: principal.actor, action: 'provider_test', resource: providerId, details: { status: result.status, http_status: result.http_status } });
+            return sendJson(res, 200, { result, provider: ctx.providers.describe(providerId) });
+          } catch (err) {
+            // 503 explicite (clé maîtresse absente) : message d'exploitation sûr, sans détail interne.
+            if (err.code === 'secrets_storage_unavailable') return sendJson(res, 503, { error: err.message, code: err.code });
+            throw err;
+          }
+        }
+
         if (method === 'GET' && pathname === '/api/v1/admin/insider/queue') {
           const principal = authorizeAdmin(req, res);
           if (!principal) return undefined;

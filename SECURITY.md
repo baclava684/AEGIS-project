@@ -132,3 +132,22 @@ For **non-sensitive improvements**, [read the contributor guide](CONTRIBUTING.md
 Limites conservées : pas de preuve d’authenticité cryptographique des documents,
 pas de pentest externe, pas de test humain lecteur d’écran. Voir
 `docs/V8-VERIFICATION.md` et `docs/POLITICAL-DISCLOSURES.md`.
+
+## Clés de fournisseurs de données (coffre chiffré, migration 015)
+
+- Les clés de fournisseurs (FMP, Alpha Vantage, Finnhub, Twelve Data) se saisissent dans
+  `/admin › Fournisseurs de données et clés` ou via `POST /api/v1/admin/providers/{id}/credential`
+  (scope `admin:jobs`, anti-CSRF si session, corps ≤ 4 Kio, audit).
+- Chiffrement côté serveur AES-256-GCM avec `PROVIDER_SECRETS_KEY` (32 octets aléatoires, base64
+  ou hex), sous-clés HKDF distinctes pour chiffrement et empreinte, données associées liant chaque
+  chiffré à son fournisseur et à sa ligne. Sans clé maîtresse valide, l'enregistrement est refusé
+  (503) : jamais de stockage en clair ni de clé par défaut.
+- Écriture seule : aucune route ne renvoie un secret ; l'API, l'audit et l'interface n'exposent
+  qu'une empreinte HMAC de 12 caractères. Le champ du formulaire est vidé avant la réponse.
+- Les tests fournisseurs renvoient des statuts et messages fixes, jamais le corps ni l'URL de la
+  réponse (qui peuvent réfléchir la clé). Sans `ENABLE_LIVE_FETCH`, aucun appel réseau.
+- Rotation de `PROVIDER_SECRETS_KEY` : les clés stockées deviennent illisibles (état « Clé
+  illisible », aucun repli silencieux sur `.env`) et doivent être ressaisies. Sauvegarder la clé
+  maîtresse hors de la base : une copie de la base sans la clé ne livre pas les secrets.
+- Limite : les clés sont des secrets d'instance administrés par `admin:jobs`, pas des secrets par
+  utilisateur ; le modèle de rôles multi-utilisateurs reste à livrer. Voir `docs/PROVIDER-REGISTRY.md`.

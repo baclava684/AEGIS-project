@@ -208,3 +208,14 @@ Acquisition alignée sur reprise : expiration illisible bloquée, pas assimilée
 ## Fencing SQLite et quota partagé SEC — 2026-12-14
 
 Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables main existantes hors job_locks), contrôle owner/génération/expiration/validité monotone. Scheduler renouvelle dès exécution et backoff, ne ressuscite pas bail expiré, refuse retries/succès après perte ; libération conditionnée génération. Migration014 ajoute quotaSEC partagé par base, autorisations150ms sans crédits/réservations futures ; adaptateur injecte db au client, stockage indisponible ferme les départs. SIGSTOP/SIGCONT avec expirationréelle et successeur refuse ancienwriter ; quota4processus testé à horloge contrôlée. Tests54 cinq scénarios×10répétitions=50/50 ; tests55 cinq contrôlesfence/horloge/quota/backoff. Finalverify416/23/0,syntaxe193/lint/contrats/build/smoke. Migration rollbackfixtures réindexées après premierfull5échecs. Aucun nouveaupaquet/live/baseutilisateurmigrée. Sauvegardeavantmigration014. Limites : seules connexions/schema connus et handlersscopés protégés ; fichiersvault/effetsdistants/clientsSECsansquotaDb/interbases/IP restent hors garantie, donc mono-instanceproductionrecommandé. Voir docs/SCHEDULER-FENCING-AND-QUOTA.md.
+
+
+## Registre fournisseurs et clés (§5.6) — 2026-12-15
+
+- [x] Catalogue de fournisseurs, activation, état, liens d'inscription officiels
+- [x] Coffre chiffré écriture seule, remplacement, révocation, audit, UI admin
+- [x] Test réel borné (statuts fixes, aucun écho de réponse), respect de ENABLE_LIVE_FETCH
+- [ ] Vérifier quotas/tarifs/couverture sur documentation officielle et dater `last_verified_at`
+- [ ] Adaptateurs d'ingestion Alpha Vantage / Finnhub / Twelve Data (après test réel réussi)
+- [ ] Suivi de consommation de quota par fournisseur
+- [ ] Clés par utilisateur (dépend du modèle de comptes)
