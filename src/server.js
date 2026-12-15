@@ -52,6 +52,8 @@ const SPA_ROUTES = [
   /^\/styleguide$/,
   /^\/status$/,
   /^\/admin$/,
+  /^\/settings$/,
+  /^\/parametres$/,
 ];
 
 const NOINDEX_ROUTES = new Set(['/styleguide', '/status', '/admin']);
