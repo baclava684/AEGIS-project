@@ -164,7 +164,7 @@ Contrats et limites : `docs/INSIDER.md`. Validation live SEC non effectuée.
   les fiches sociétés et le tableau de bord. Laboratoire utilise les endpoints
   administrateur existants, sans promotion en production.
 - API d’import politique admin avec anti-CSRF, validation atomique et audit.
-  Trois outils MCP de lecture additionnels ; total 10 outils et 17 jobs.
+  Trois outils MCP de lecture additionnels ; total 13 outils MCP et 18 jobs (alertes et dividendes ajoutés le 15/12/2026).
 - Correctif du splash initial et tableaux défilants accessibles au clavier.
 
 Voir les contrats dans `openapi.yaml`, `MCP.md` et les documents dédiés

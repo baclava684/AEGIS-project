@@ -390,3 +390,9 @@ Vérification sur la base fusionnée : verify:all 460/0 ; vault généré réel 
 Taux de distribution point-in-time (4 trimestres consécutifs publiés, sources éligibles, BPA > 0), couverture,
 signal « distribution > bénéfice », devise du BPA déclarée comme hypothèse. Suite 58 : 6 tests. Navigateur 4/4
 (fixtures : 97,6 %). verify:all 461/0.
+
+
+## Outils MCP dividendes et alertes — 2026-12-15
+
+13 outils (list_dividend_events, get_dividend_yields, list_alert_events propriétaire seulement, même pour un
+administrateur). Tests 07/14/15/61 mis à jour. verify:all 462/0.

@@ -252,7 +252,7 @@ Moteur research existant → API admin existantes → /recherche
 ```
 
 Les retraits de catalogue passent `is_current=0`, sans effacer l’historique.
-Total actuel : 17 jobs, 10 outils MCP ; toutes les lectures ajoutées réutilisent
+Total actuel : 18 jobs, 13 outils MCP ; toutes les lectures ajoutées réutilisent
 SQLite et la politique d’authentification existante. Pas de nouvelle dépendance runtime.
 Pas de promotion de recherche ou de données croisées dans les prévisions.
 
