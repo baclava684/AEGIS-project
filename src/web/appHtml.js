@@ -99,9 +99,12 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
     .c-btn--sm { min-height:38px; padding:0 12px; font-size:12.5px; }
     .c-btn:disabled { opacity:.45; cursor:not-allowed; }
     .c-seg { display:inline-flex; gap:4px; padding:4px; border:1px solid var(--line-base); border-radius:8px; background:var(--bg-void); }
-    .c-seg__btn { min-height:38px; padding:0 16px; border-radius:6px; border:1px solid transparent; background:transparent; color:var(--text-mid); font-size:13px; font-weight:500; cursor:pointer; }
+    .c-seg__btn { min-height:38px; padding:0 16px; border-radius:6px; border:1px solid transparent; background:transparent; color:var(--text-mid); font-size:13px; font-weight:500; cursor:pointer; transition: background var(--dur-1) var(--ease-out-quart), color var(--dur-1) var(--ease-out-quart), transform var(--dur-1) var(--ease-out-quart), box-shadow var(--dur-1); }
     .c-seg__btn:hover { color:var(--text-hi); }
-    .c-seg__btn.is-active { background:var(--text-hi); color:var(--text-invert); }
+    .c-seg__btn:active { transform: scale(.97); }
+    .c-seg__btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    .c-seg__btn.is-active { background:var(--text-hi); color:var(--text-invert); box-shadow: 0 1px 0 rgba(255,255,255,.08) inset; }
+    .c-seg__btn.is-active:hover { color:var(--text-invert); }
 
     .c-chip { display:inline-flex; align-items:center; gap:6px; padding:3px 8px; border-radius:4px; font-family:var(--font-mono); font-size:11px; text-transform:uppercase; letter-spacing:.05em; border:1px solid var(--line-strong); }
     .c-chip--fait { background:rgba(255,255,255,.04); color:var(--text-hi); }
