@@ -6,7 +6,7 @@
 
 Méridien is a self-hosted equity research terminal for investors who want more than a one-line stock rating. It brings company fundamentals, dividends, macro conditions, news, policy, sector context, and carefully governed community signals into one transparent analysis. Each run produces a dated, probabilistic forecast, records its assumptions, and connects the result to your Obsidian research journal so you can see what worked, what did not, and why.
 
-Designed for independent investors and research teams, Méridien combines a polished web terminal with a local-first SQLite ledger, an Obsidian knowledge base, a REST API, and an MCP interface for AI assistants. You keep control of your workspace; the method stays inspectable and the forecasts can be checked against outcomes. Méridien is a decision-support and research tool—not investment advice or a promise of returns.
+Designed for independent investors and research teams, Méridien combines a polished web terminal with a local-first SQLite ledger, an Obsidian knowledge base, a REST API, and an MCP interface for AI assistants. You keep control of your workspace; the method stays inspectable and the forecasts can be checked against outcomes. Méridien is a decision-support and research tool, not investment advice or a promise of returns.
 
 [**⬇ Download ZIP**](https://github.com/baclava684/Meridian-project/archive/refs/heads/main.zip) · [Run the demo](#run-the-demo) · [Explore the research](#explore-the-research) · [Help build Méridien](#join-the-project)
 
@@ -29,7 +29,7 @@ Suppose you assign a 70% probability to a stock rising over the next month. One 
 
 ### Seven layers. One explainable investment thesis.
 
-Instead of letting one headline or metric dominate the decision, Méridien brings seven complementary perspectives together. Each layer has a transparent baseline weight (neutral regime), a defined role, and a visible contribution to the analysis. The weights are recalibrated cautiously from resolved forecasts—not tuned to promise a particular outcome.
+Instead of letting one headline or metric dominate the decision, Méridien brings seven complementary perspectives together. Each layer has a transparent baseline weight (neutral regime), a defined role, and a visible contribution to the analysis. The weights are recalibrated cautiously from resolved forecasts; they are never tuned to promise a particular outcome.
 
 | Analysis layer | Baseline weight | What it contributes |
 | --- | ---: | --- |
@@ -100,7 +100,7 @@ npm run benchmark:algorithm -- --json
 
 ## Join the project
 
-Our goal is a community where investors, researchers, designers, and developers build on each other's work — improving the terminal's interface and refining the forecasting algorithm together. One person can spot a confusing forecast, another can reproduce it, and a third can turn that example into a regression test. **You don't have to do all three.**
+Our goal is a community where investors, researchers, designers, and developers build on each other's work, improving the terminal's interface and refining the forecasting algorithm together. One person can spot a confusing forecast, another can reproduce it, and a third can turn that example into a regression test. **You don't have to do all three.**
 
 ### Pick your first contribution
 
