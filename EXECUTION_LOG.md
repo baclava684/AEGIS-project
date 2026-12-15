@@ -434,3 +434,9 @@ libres. verify:all 477/0.
 - `b156d3b` Import Discord dans l'assistant (§5.8), migration 021. Navigateur 4/4, OpenAPI 74. verify:all 484/0.
 - Re-mesure P4-10 après correction du PBO : 23/1000 = 2,30 % [1,46 ; 3,43], mêmes graines, PBO identique sur
   1 000/1 000 runs (≤ 3 finalistes : les deux énumérations coïncident).
+- Signal après correction du PBO : 215/300 identique, mêmes graines (`d-signal-strict-pbofix-300.json`).
+- P4-9 mesuré (fichier enregistré) : ×1,20 (2 workers), ×1,30 (3 workers), run complet, 4 cœurs, médiane de 3 ;
+  une série antérieure non enregistrée donnait ×1,23 / ×1,43. Le premier passage du banc a
+  révélé un non-déterminisme rare : `listExperiments` triait par horodatage (ms) puis identifiant haché. Corrigé par
+  l'ordre d'insertion (rowid) ; test 68 qui échoue sur l'ancien code ; 9 runs identiques ; 100 graines P4-10 relancées
+  identiques champ par champ.

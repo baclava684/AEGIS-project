@@ -68,6 +68,25 @@ reste un garde-fou pour les fenêtres de validation courtes (fréquentes sur don
 pas présenté comme une amélioration chiffrée. Le taux de faux positifs en configuration « matched » est estimé à
 2,30 % [1,46 % ; 3,43 %], sous le niveau nominal α = 0,10.
 
+## Re-mesure après la correction du PBO (P4-12) — 15/12/2026
+
+Mêmes graines que la campagne élargie (nuls 10000–10999, signal 30000–30299), mode strict, PBO corrigé
+(toutes les C(S, S/2) combinaisons) :
+
+| Monde | Avant correction | Après correction | Graines différentes |
+| --- | --- | --- | --- |
+| Nul (1 000 runs) | 23/1000 = 2,30 % [1,46 ; 3,43] | 23/1000 = 2,30 % [1,46 ; 3,43] | 0 |
+| Signal (300 runs) | 215/300 = 71,67 % [66,20 ; 76,70] | 215/300 = 71,67 % [66,20 ; 76,70] | 0 |
+
+Le PBO est identique sur les 1 300 runs : avec 3 finalistes au plus, l'énumération partielle et l'énumération
+complète donnent la même proportion. La correction compte pour les campagnes à plus de finalistes, pas pour celle-ci.
+Fichiers : `d-null-strict-pbofix-1000.json`, `d-signal-strict-pbofix-300.json`.
+
+**Ordre d'insertion (correctif P4-9 du même jour).** `listExperiments` triait par horodatage à la milliseconde puis
+par identifiant haché : deux écritures dans la même milliseconde changeaient d'ordre selon le temps d'exécution.
+Après passage à l'ordre d'insertion, 100 graines nulles relancées (10000–10099) donnent des résultats identiques
+champ par champ à la campagne ci-dessus : les chiffres publiés ne sont pas affectés.
+
 ## Lecture
 
 - Le précédent constat « 0 faux positif sur 8 runs » était compatible avec ce taux : 8 runs ne

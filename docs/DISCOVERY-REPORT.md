@@ -221,8 +221,17 @@ fusion.
 1. **Échelle** : ~200–570 candidats/min sur 2 cœurs. Le million d'expériences
    n'est pas atteint et ne serait pas scientifiquement utile en l'état : le
    goulot est le criblage et la validation, pas la génération.
-2. **Pas de parallélisme** : aucun worker, aucun multi-processus ; les
-   checkpoints existent mais la reprise reste séquentielle.
+2. **Parallélisme partiel** (P4-9, 15/12/2026) : `search.workers` répartit les
+   évaluations de recherche sur un pool `worker_threads` (écritures dans le fil
+   principal, ordre conservé) ; résultats identiques au séquentiel (tests 68 ;
+   9 runs du banc identiques champ par champ). Gain mesuré sur 4 cœurs, run
+   complet de 66 expériences, médiane de 3 : 19,6 s (1) → 16,2 s (2, ×1,20) →
+   15,1 s (3, ×1,30) ; une série antérieure non enregistrée donnait ×1,23 / ×1,43,
+   l'écart entre séries est du même ordre que le gain ; validation et rapport restent séquentiels
+   (`scripts/benchmark-parallel-search.js`, `docs/experiments/P4-9-parallel-search.json`).
+   Défaut trouvé par ce banc et corrigé : l'ordre des expériences dépendait de
+   l'horloge (même milliseconde ⇒ tri par identifiant haché). La reprise
+   après interruption est testée (P4-11).
 3. **Données** : les essais portent sur des panels synthétiques et, via la CLI,
    sur les fichiers fournis par l'utilisateur. Aucune campagne sur données de
    marché réelles n'est incluse dans ce rapport.
