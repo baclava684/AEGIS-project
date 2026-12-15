@@ -852,6 +852,48 @@
         </li>`).join('')}</ul>` : ''}
       </div>`;
     };
+    // Lien vers le message d'origine : uniquement un lien de message Discord https (validé aussi côté serveur).
+    const discordLink = (url) => {
+      try {
+        const u = new URL(url);
+        return u.protocol === 'https:' && /^(?:(?:ptb|canary)\.)?discord(?:app)?\.com$/.test(u.hostname)
+          ? `<a href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">${t('assistant.import.openOriginal')} ↗</a>` : '';
+      } catch { return ''; }
+    };
+    const listBlock = (title, items, warn = false) => (items.length
+      ? `<div><strong style="font-size:13px;">${title}</strong>${warn ? ` <span class="c-chip c-chip--warn">${items.length}</span>` : ''}<ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${items.map((x) => `<li>${x}</li>`).join('')}</ul></div>` : '');
+    const originCard = (o) => {
+      const x = o.extraction;
+      const v = o.verification;
+      const meta = [
+        [t('assistant.import.server'), o.server_label ? esc(o.server_label) : t('common.missing')],
+        [t('assistant.import.author'), o.author_label ? esc(o.author_label) : t('common.missing')],
+        [t('assistant.import.postedAt'), o.posted_at ? esc(dateTimeFr(o.posted_at) || o.posted_at) : t('common.missing')],
+        [t('assistant.import.importedAt'), `${esc(dateTimeFr(o.imported_at) || o.imported_at)} · ${esc(o.imported_by)}`],
+        [t('assistant.import.link'), o.message_url ? discordLink(o.message_url) || esc(o.message_url) : t('common.missing')],
+      ];
+      const levelText = (l) => `${t(`assistant.import.level.${l.kind}`)} ${fmt(l.value, 2)} <span class="t-micro">(« ${esc(l.text)} »)</span>`;
+      return `<section aria-labelledby="assistant-origin-title" style="display:grid;gap:10px;border:1px solid var(--line-base);border-radius:8px;padding:12px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+          <h3 id="assistant-origin-title" style="margin:0;font-size:15px;">${t('assistant.import.originTitle')}</h3>
+          <span><span class="c-chip c-chip--warn">${t('assistant.import.notValidated')}</span> <span class="c-chip ${v.status === 'teste' ? 'c-chip--up' : 'c-chip--missing'}">${t(`assistant.import.verification.${v.status}`)}</span></span>
+        </div>
+        <p class="t-micro" style="margin:0;">${esc(x.validation.label)} ${esc(v.note)}</p>
+        <dl style="display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:0;font-size:13px;">${meta.map(([k, val]) => `<dt style="color:var(--text-lo);">${k}</dt><dd style="margin:0;min-width:0;overflow-wrap:anywhere;">${val}</dd>`).join('')}</dl>
+        <blockquote style="margin:0;padding:8px 12px;border-left:3px solid var(--line-strong);white-space:pre-wrap;overflow-wrap:anywhere;max-height:16em;overflow:auto;font-size:13px;" tabindex="0" aria-label="${t('assistant.import.originalText')}">${esc(o.original_text)}</blockquote>
+        <p style="margin:0;font-size:13px;"><strong>${t('assistant.import.direction')}</strong> ${t(`assistant.import.dir.${x.direction}`)} · <strong>${t('assistant.import.symbols')}</strong> ${x.symbols.tracked.length ? esc(x.symbols.tracked.join(', ')) : t('common.missing')}${x.symbols.unknown.length ? ` <span class="t-micro">(${t('assistant.import.unknownSymbols', { list: esc(x.symbols.unknown.join(', ')) })})</span>` : ''}</p>
+        ${listBlock(t('assistant.import.levels'), x.levels.map(levelText))}
+        ${listBlock(t('assistant.import.entry'), x.entry_conditions.map(esc))}
+        ${listBlock(t('assistant.import.exit'), x.exit_conditions.map(esc))}
+        ${listBlock(t('assistant.import.contradictions'), x.contradictions.map(esc), true)}
+        ${listBlock(t('assistant.import.promises'), x.unverifiable_promises.map((w) => `« ${esc(w)} »`), true)}
+        ${listBlock(t('assistant.import.priceChecks'), x.price_checks.map((c) => t('assistant.import.priceCheck', { level: levelText(c), close: fmt(c.last_close, 2), date: esc(c.last_close_date), gap: fmt(c.gap_pct, 1) })), true)}
+        ${listBlock(t('assistant.import.missing'), x.missing.map(esc))}
+        ${listBlock(t('assistant.import.related'), x.related_strategies.map((r) => `${esc(r.name)} <span class="t-micro">${esc([...r.shared_sectors, ...r.mentioned_tickers].join(', '))}</span>`))}
+        ${listBlock(t('assistant.import.links'), x.links.map((l) => `<code style="overflow-wrap:anywhere;">${esc(l)}</code>`))}
+        <details><summary style="font-size:13px;">${t('assistant.import.biases')}</summary><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${x.potential_biases.map((b) => `<li>${esc(b)}</li>`).join('')}</ul></details>
+      </section>`;
+    };
     root.innerHTML = `<section style="display:grid;gap:20px;">
       <p class="t-micro" style="margin:0;"><a href="/strategies" data-link>${t('nav.strategies')}</a> › ${t('strategies.subnavAssistant')}</p>
       <h1>${t('assistant.title')}</h1>
@@ -861,13 +903,25 @@
         <nav class="c-card" aria-label="${t('assistant.conversations')}" style="display:grid;gap:8px;">
           <h2 style="margin:0;font-size:16px;">${t('assistant.conversations')}</h2>
           <form id="assistant-new" style="display:flex;gap:6px;flex-wrap:wrap;"><label class="c-field" style="flex:1;min-width:140px;"><span>${t('assistant.newTitle')}</span><input name="title" maxlength="120" placeholder="${t('assistant.newPlaceholder')}"></label><button class="c-btn c-btn--ghost c-btn--sm" type="submit" style="align-self:end;">${t('assistant.newConversation')}</button></form>
+          <details id="assistant-import-box"${list.conversations.length ? '' : ' open'}><summary style="font-size:14px;">${t('assistant.import.cta')}</summary>
+            <form id="assistant-import" style="display:grid;gap:6px;margin-top:8px;">
+              <p class="t-micro" style="margin:0;">${t('assistant.import.hint')}</p>
+              <label class="c-field"><span>${t('assistant.import.text')}</span><textarea name="text" rows="5" maxlength="4000" required></textarea></label>
+              <label class="c-field"><span>${t('assistant.import.link')} <span class="t-micro">(${t('assistant.import.optional')})</span></span><input name="message_url" type="url" inputmode="url" placeholder="https://discord.com/channels/…"></label>
+              <label class="c-field"><span>${t('assistant.import.server')} <span class="t-micro">(${t('assistant.import.optional')})</span></span><input name="server_label" maxlength="120"></label>
+              <label class="c-field"><span>${t('assistant.import.author')} <span class="t-micro">(${t('assistant.import.optional')})</span></span><input name="author_label" maxlength="120"></label>
+              <label class="c-field"><span>${t('assistant.import.postedAt')} <span class="t-micro">(${t('assistant.import.optional')})</span></span><input name="posted_at" type="date"></label>
+              <div><button class="c-btn c-btn--primary c-btn--sm" type="submit">${t('assistant.import.submit')}</button></div>
+            </form>
+          </details>
           <ul style="list-style:none;margin:0;padding:0;display:grid;gap:4px;">${list.conversations.map((c) => `<li><a href="/assistant" data-conv="${esc(c.id)}" ${c.id === currentId ? 'aria-current="true"' : ''} style="color:var(--text-hi);${c.id === currentId ? 'font-weight:600;' : ''}">${esc(c.title)}</a><br><span class="t-micro">${esc(dateTimeFr(c.updated_at) || c.updated_at)}</span></li>`).join('') || `<li class="t-micro">${t('assistant.noConversation')}</li>`}</ul>
         </nav>
         <section class="c-card" aria-labelledby="assistant-thread-title" style="display:grid;gap:12px;grid-column:span 2;min-width:0;">
           <h2 id="assistant-thread-title" style="margin:0;font-size:16px;">${conv ? esc(conv.title) : t('assistant.startHint')}</h2>
+          ${conv?.origin ? originCard(conv.origin) : ''}
           <ol style="list-style:none;margin:0;padding:0;display:grid;gap:10px;" aria-live="polite">${conv ? conv.messages.map((m) => `<li style="border-left:3px solid ${m.role === 'user' ? 'var(--line-strong)' : 'var(--accent-line)'};padding:4px 10px;">
             <span class="t-micro">${m.role === 'user' ? t('assistant.you') : t('assistant.assistant')} · ${esc(dateTimeFr(m.created_at) || m.created_at)}</span>
-            <p style="margin:4px 0 0;white-space:pre-wrap;">${esc(m.content)}</p>${m.role === 'assistant' ? structuredCard(m) : ''}
+            <p style="margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;">${conv.origin && m.role === 'user' && m.content === conv.origin.original_text ? `<em>${t('assistant.import.seeAbove')}</em>` : esc(m.content)}</p>${m.role === 'assistant' ? structuredCard(m) : ''}
           </li>`).join('') : ''}</ol>
           ${conv ? `<form id="assistant-form" style="display:grid;gap:8px;"><label class="c-field"><span>${t('assistant.yourIdea')}</span><textarea name="text" rows="3" maxlength="2000" required placeholder="${t('assistant.placeholder')}"></textarea></label><div><button class="c-btn c-btn--primary" type="submit">${t('assistant.send')}</button></div></form>` : ''}
           <p class="t-micro" style="margin:0;">${t('assistant.boundary')}</p>
@@ -881,6 +935,18 @@
         const out = await api('/api/v1/assistant/conversations', { method: 'POST', body: JSON.stringify({ title: String(new FormData(e.currentTarget).get('title') || '').trim() }) });
         await renderAssistant(out.conversation.id);
       } catch (err) { notify(err.message, 'error'); }
+    });
+    document.getElementById('assistant-import').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.currentTarget);
+      const field = (name) => String(f.get(name) || '').trim() || null;
+      const btn = e.currentTarget.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      try {
+        const out = await api('/api/v1/assistant/imports/discord', { method: 'POST', body: JSON.stringify({ text: field('text'), message_url: field('message_url'), server_label: field('server_label'), author_label: field('author_label'), posted_at: field('posted_at') }) });
+        await renderAssistant(out.conversation.id);
+        notify(t('assistant.import.done'), 'ok');
+      } catch (err) { notify(err.message, 'error'); btn.disabled = false; }
     });
     document.getElementById('assistant-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1252,6 +1318,7 @@
         <h1>${t('discord.title')}</h1>
         ${strategySubnav('/discord')}
         <p>${t('discord.intro')}</p>
+        <p class="t-micro" style="margin:0;">${t('discord.importHint')} <a href="/assistant" data-link>${t('assistant.import.cta')} →</a></p>
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
             <thead><tr><th>${t('discord.contributor')}</th><th>${t('discord.server')}</th><th class="is-num">${t('discord.resolved')}</th><th class="is-num">${t('discord.hitRate')}</th><th class="is-num">${t('discord.estimator')}</th><th class="is-num">${t('discord.weight')}</th><th>${t('discord.tier')}</th></tr></thead>

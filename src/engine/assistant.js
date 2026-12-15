@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { registerSourcePolicy } from './sourcePolicy.js';
+import { extractDiscordMessage, validateDiscordImport } from './discordImport.js';
 
 /**
  * Assistant de stratégie intégré (cahier des charges §5.7) — mode déterministe.
@@ -196,7 +197,31 @@ export function getConversation(db, ownerKeyId, id) {
   const actions = db.prepare('SELECT * FROM assistant_actions WHERE conversation_id = ? ORDER BY created_at, rowid').all(conv.id)
     .map((a) => ({ id: a.id, message_id: a.message_id, kind: a.kind, payload: JSON.parse(a.payload_json), status: a.status,
       result: a.result_json ? JSON.parse(a.result_json) : null, created_at: a.created_at, decided_at: a.decided_at ?? null }));
-  return { id: conv.id, title: conv.title, created_at: conv.created_at, updated_at: conv.updated_at, messages, actions };
+  const imp = db.prepare('SELECT * FROM assistant_imports WHERE conversation_id = ?').get(conv.id);
+  const origin = imp ? {
+    id: imp.id, source_kind: imp.source_kind, original_text: imp.original_text, message_url: imp.message_url ?? null,
+    server_label: imp.server_label ?? null, author_label: imp.author_label ?? null, posted_at: imp.posted_at ?? null,
+    imported_at: imp.imported_at, imported_by: imp.imported_by, extraction: JSON.parse(imp.extraction_json),
+    // Statut dérivé des actions réelles : jamais déclaré « validé » par l'import lui-même.
+    verification: verificationStatus(actions),
+  } : null;
+  return { id: conv.id, title: conv.title, created_at: conv.created_at, updated_at: conv.updated_at, messages, actions, origin };
+}
+
+function verificationStatus(actions) {
+  const experiments = actions.filter((a) => a.kind === 'run_experiment');
+  const executed = experiments.filter((a) => a.status === 'executed');
+  const saved = actions.some((a) => a.kind === 'save_strategy' && a.status === 'executed');
+  const status = executed.length ? 'teste' : experiments.some((a) => a.status === 'running') ? 'en_cours' : 'non_teste';
+  return {
+    status,
+    experiments_executed: executed.length,
+    experiment_ids: executed.map((a) => a.result?.experiment_id ?? a.result?.id ?? null).filter(Boolean),
+    saved_as_strategy: saved,
+    note: status === 'teste'
+      ? 'Expérience(s) exécutée(s) : lire leurs résultats et leurs limites ; un test historique ne valide pas une stratégie à lui seul.'
+      : 'Aucune expérience exécutée : hypothèse non vérifiée.',
+  };
 }
 
 export function postMessage(db, ownerKeyId, id, text, { now = new Date() } = {}) {
@@ -221,6 +246,51 @@ export function postMessage(db, ownerKeyId, id, text, { now = new Date() } = {})
     throw err;
   }
   return getConversation(db, ownerKeyId, conv.id);
+}
+
+/**
+ * Import d'un message Discord collé : conversation dédiée, texte original conservé avec ses métadonnées
+ * (lien, serveur, auteur, date de publication si fournis ; date d'import et importateur toujours), extraction
+ * structurée et proposition de l'assistant. Aucune action n'est exécutée ici.
+ */
+export function importDiscordMessage(db, ownerKeyId, input, { actor, now = new Date() } = {}) {
+  const clean = validateDiscordImport(input);
+  const companies = db.prepare('SELECT ticker, name, sector FROM companies ORDER BY ticker').all();
+  const proposal = buildProposal(db, clean.text);
+  registerSourcePolicy(db);
+  const closeStmt = db.prepare(`SELECT date, close FROM quotes_daily WHERE ticker = ? AND meridien_source_eligible(source) = 1 AND close > 0
+    ORDER BY date DESC LIMIT 1`);
+  const lastCloses = new Map((proposal.idea?.tickers || []).map((t) => [t, closeStmt.get(t) || null]));
+  const strategies = db.prepare('SELECT id, name, sectors_json, risk_level, horizon FROM strategies ORDER BY updated DESC LIMIT 500').all();
+  const extraction = extractDiscordMessage(clean.text, { companies, strategies, lastCloses, idea: proposal.idea });
+  const label = extraction.symbols.tracked[0] || extraction.symbols.unknown[0] || 'message';
+  const ts = now.toISOString();
+  const userId = `msg_${crypto.randomBytes(8).toString('hex')}`;
+  const botId = `msg_${crypto.randomBytes(8).toString('hex')}`;
+  const structured = { ...proposal, discord_import: extraction };
+  const summary = proposal.refusal ? proposal.refusal
+    : `Message importé, non validé. ${summaryText(proposal)}${extraction.contradictions.length ? ` ${extraction.contradictions.length} contradiction(s) relevée(s).` : ''}`;
+  let conversation;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    // Conversation, import, messages et actions dans une seule transaction : un échec ne laisse rien.
+    conversation = createConversation(db, ownerKeyId, { title: `Import Discord — ${label}` }, { now });
+    db.prepare(`INSERT INTO assistant_imports (id, conversation_id, owner_key_id, source_kind, original_text, message_url, server_label, author_label,
+      posted_at, imported_at, imported_by, extraction_json) VALUES (?, ?, ?, 'discord_paste', ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(`imp_${crypto.randomBytes(8).toString('hex')}`, conversation.id, ownerKeyId, clean.text, clean.message_url, clean.server_label,
+        clean.author_label, clean.posted_at, ts, String(actor || ownerKeyId), JSON.stringify(extraction));
+    db.prepare('INSERT INTO assistant_messages (id, conversation_id, role, content, structured_json, created_at) VALUES (?, ?, ?, ?, NULL, ?)').run(userId, conversation.id, 'user', clean.text, ts);
+    db.prepare('INSERT INTO assistant_messages (id, conversation_id, role, content, structured_json, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(botId, conversation.id, 'assistant', summary, JSON.stringify(structured), ts);
+    const ins = db.prepare(`INSERT INTO assistant_actions (id, conversation_id, message_id, kind, payload_json, status, created_at)
+      VALUES (?, ?, ?, ?, ?, 'proposed', ?)`);
+    for (const action of proposal.actions) ins.run(`act_${crypto.randomBytes(8).toString('hex')}`, conversation.id, botId, action.kind, JSON.stringify(action.payload), ts);
+    db.exec('COMMIT');
+  } catch (err) {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw err;
+  }
+  return getConversation(db, ownerKeyId, conversation.id);
 }
 
 /**
