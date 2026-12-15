@@ -741,7 +741,7 @@ paths:
             schema:
               type: object
               properties:
-                scopes: { type: array, items: { type: string, enum: [read:data, read:vault, write:vault, write:analyses] }, default: [read:data, read:vault] }
+                scopes: { type: array, items: { type: string, enum: [read:data, read:vault, write:vault, write:analyses, research:run, read:audit] }, default: [read:data, read:vault], description: "admin:jobs et admin:owner refusés (400)" }
                 note: { type: string, maxLength: 400 }
       responses:
         "200": { description: "{ reference, status: approved, api_key: { id, name, key, scopes }, delivery: one_time }" }
@@ -781,7 +781,11 @@ paths:
       responses:
         "200": { description: "Clés API" }
     post:
-      summary: Créer une clé API scoppée (clé en clair renvoyée une seule fois)
+      summary: Créer une clé API par rôle ou par scopes (clé en clair renvoyée une seule fois)
+      description: |
+        Indiquer `role` (viewer, analyst, researcher, admin, owner) ou `scopes`, pas les deux.
+        Anti-escalade : on n'accorde que des scopes détenus ; une clé portant admin:jobs ou admin:owner
+        exige admin:owner. Les refus sont audités (`api_key_create_denied`).
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -792,13 +796,15 @@ paths:
           application/json:
             schema:
               type: object
-              required: [name, scopes]
+              required: [name]
               properties:
                 name: { type: string, maxLength: 120 }
-                scopes: { type: array, items: { type: string, enum: [read:data, read:vault, write:vault, write:analyses, admin:jobs] }, minItems: 1 }
+                role: { type: string, enum: [viewer, analyst, researcher, admin, owner] }
+                scopes: { type: array, items: { type: string, enum: [read:data, read:vault, write:vault, write:analyses, research:run, read:audit, admin:jobs, admin:owner] }, minItems: 1 }
       responses:
-        "201": { description: "{ api_key: { id, name, key, scopes }, delivery: one_time }" }
-        "400": { description: "Nom ou scopes invalides" }
+        "201": { description: "{ api_key: { id, name, key, scopes, role }, delivery: one_time }" }
+        "400": { description: "Nom, rôle ou scopes invalides ; rôle et scopes fournis ensemble" }
+        "403": { description: "Escalade refusée : scope non détenu ou admin:owner requis" }
   /api/v1/admin/api-keys/{id}/revoke:
     post:
       summary: Révoquer une clé API (invalide immédiatement les sessions associées)
@@ -814,7 +820,45 @@ paths:
       responses:
         "200": { description: "{ id, active: false }" }
         "400": { description: "Impossible de révoquer sa propre clé" }
+        "403": { description: "Clé administrateur : admin:owner requis" }
         "404": { description: "Clé introuvable ou déjà révoquée" }
+        "409": { description: "Dernière clé propriétaire active protégée" }
+  /api/v1/admin/api-keys/{id}/role:
+    post:
+      summary: Appliquer un rôle à une clé active (ses scopes deviennent exactement ceux du rôle)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { type: string, enum: [viewer, analyst, researcher, admin, owner] }
+      responses:
+        "200": { description: "{ api_key: { id, name, scopes, role, active, created, revoked_at, last_used_at } }" }
+        "400": { description: "Rôle invalide ou clé de la requête elle-même" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "admin:jobs requis ; admin:owner pour une clé ou un rôle administrateur" }
+        "404": { description: "Clé introuvable ou révoquée" }
+        "409": { description: "Rétrogradation de la dernière clé propriétaire refusée" }
+  /api/v1/admin/permissions:
+    get:
+      summary: Rôles, scopes et matrice des permissions appliquée par le serveur
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "{ roles: [{ id, label, description, scopes }], scopes: [{ id, description }], matrix: [{ capability, scope, examples, roles }], notes }" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope admin:jobs requis" }
   /api/v1/admin/providers:
     get:
       summary: Registre des fournisseurs de données et état du coffre chiffré
@@ -1091,7 +1135,7 @@ paths:
         '429': { description: Limite partagée des requêtes administrateur atteinte }
   /api/v1/admin/audit:
     get:
-      summary: Journal d'audit horodaté
+      summary: Journal d'audit horodaté (scope read:audit, couvert par admin:jobs)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1103,7 +1147,7 @@ paths:
         "200": { description: "Entrées d'audit + pagination" }
   /api/v1/admin/research/experiments:
     get:
-      summary: Lister les expériences de recherche quantitative, y compris les échecs
+      summary: Lister les expériences de recherche quantitative, y compris les échecs (scope research:run)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1123,7 +1167,7 @@ paths:
         "403": { description: "Scope admin:jobs requis" }
   /api/v1/admin/research/experiments/{id}:
     get:
-      summary: Consulter une expérience et ses résultats candidat paginés
+      summary: Consulter une expérience et ses résultats candidat paginés (scope research:run)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1142,7 +1186,7 @@ paths:
         "404": { description: "Expérience introuvable" }
   /api/v1/admin/research/features:
     get:
-      summary: Consulter le catalogue de définitions et l'historique d'évaluation des features
+      summary: Consulter le catalogue de définitions et l'historique d'évaluation des features (scope research:run)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1156,7 +1200,7 @@ paths:
         "403": { description: "Scope admin:jobs requis" }
   /api/v1/admin/research/run:
     post:
-      summary: Lancer une recherche alpha locale bornée et l'enregistrer
+      summary: Lancer une recherche alpha locale bornée et l'enregistrer (scope research:run)
       description: "Traitement CPU synchrone, plafonné à 250 candidats par appel et quatre lancements/heure. Les clôtures attestées sont exigées par défaut ; les résultats ne modifient jamais les modèles de production et ne créent aucun ordre de marché."
       security:
         - ApiKeyAuth: []

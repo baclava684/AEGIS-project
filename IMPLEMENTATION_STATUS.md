@@ -138,3 +138,14 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 | Tests de connexion | FMP, Alpha Vantage, Finnhub, Twelve Data, Frankfurter | Réponses simulées | **Non vérifié contre les API réelles** |
 
 Alpha Vantage, Finnhub et Twelve Data : registre seul (aucun adaptateur d'ingestion). Dernier verify:all 431/0.
+
+
+## Rôles et permissions — 2026-12-15
+
+| Domaine | Réalisation | Vérification | Limite majeure |
+|---|---|---|---|
+| Rôles (§5.9) | viewer/analyst/researcher/admin/owner sur clés API, matrice servie et affichée | Suite 57, navigateur 4/4, revue sécurité | Pas de comptes nominatifs (mot de passe, MFA) ; principal = clé API |
+| Laboratoire | Accessible avec `research:run` sans administration | Navigateur (session chercheur réelle) | Toujours expérimental, aucune promotion en production |
+| Audit | `read:audit` ; refus de création/rôle audités | Suite 57 | Pas d'export ni de rétention définie |
+
+Dernier verify:all 436/0.

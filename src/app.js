@@ -80,8 +80,9 @@ export async function createAppContext(options = {}) {
     initializeLayerWeights(db);
     // Initialisation unique : ne jamais réactiver ni recréer une clé après révocation.
     if (db.prepare('SELECT COUNT(*) AS c FROM api_keys').get().c === 0) {
-      db.prepare('INSERT INTO api_keys (id, name, key_hash, scopes_json, active, created) VALUES (?, ?, ?, ?, 1, ?)')
-        .run('key_default_admin', 'Administrateur initial', hashApiKey(cfg.defaultAdminApiKey), JSON.stringify(['admin:jobs']), new Date().toISOString());
+      // Clé propriétaire initiale : seule capable d'émettre ensuite d'autres clés administrateur (migration 016).
+      db.prepare('INSERT INTO api_keys (id, name, key_hash, scopes_json, active, created, role) VALUES (?, ?, ?, ?, 1, ?, ?)')
+        .run('key_default_admin', 'Administrateur initial', hashApiKey(cfg.defaultAdminApiKey), JSON.stringify(['admin:jobs', 'admin:owner']), new Date().toISOString(), 'owner');
     }
   } else if (companyCount === 0 && options.skipSeed !== true) {
     seedDatabase(db, { adminApiKey: cfg.defaultAdminApiKey });

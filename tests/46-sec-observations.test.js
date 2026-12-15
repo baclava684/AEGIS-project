@@ -113,9 +113,9 @@ test('SEC registre : validation de provenance et rollback de migration sans alt√
       assert.equal(saved().length,0);
     }
     service.persistInsider(result.items,result);
-    assert.deepEqual(migrateDown(db,4),['015_provider_registry','014_sec_shared_quota','013_sec_filing_queue','012_sec_filing_observations']);
+    assert.deepEqual(migrateDown(db,5),['016_api_key_roles', '015_provider_registry','014_sec_shared_quota','013_sec_filing_queue','012_sec_filing_observations']);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM insider_transactions').get().n,1);
-    assert.deepEqual(migrateUp(db),['012_sec_filing_observations','013_sec_filing_queue', '014_sec_shared_quota','015_provider_registry']);assert.equal(saved().length,0);
+    assert.deepEqual(migrateUp(db),['012_sec_filing_observations','013_sec_filing_queue', '014_sec_shared_quota','015_provider_registry', '016_api_key_roles']);assert.equal(saved().length,0);
   } finally {db.close();}
 });
 

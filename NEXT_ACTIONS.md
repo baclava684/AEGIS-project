@@ -140,3 +140,10 @@ Lot livré (voir docs/PROVIDER-REGISTRY.md). Pour l'exploiter : définir `PROVID
 (32 octets aléatoires), saisir les clés dans /admin, tester avec `ENABLE_LIVE_FETCH=true`.
 Suite immédiate : rôles et matrice de permissions (§5.9), en cours sur la même branche.
 Ensuite : adaptateurs d'ingestion réels pour les fournisseurs « registre seul » après test réel réussi.
+
+
+## Rôles — 2026-12-15
+
+Lot livré (docs/PERMISSIONS.md). Après déploiement de 016 : ré-attribuer `admin` aux clés d'automatisation
+promues `owner`. Lot suivant en cours : onglet Dividendes (moteur `src/engine/dividends.js` et tests 58
+préparés hors commit dans le répertoire de travail de la session).

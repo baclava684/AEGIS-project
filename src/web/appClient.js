@@ -650,7 +650,7 @@
     try { result = await api(`/api/v1/admin/research/experiments?limit=25&offset=${offset}`); }
     catch (err) {
       if (![401,403].includes(err.status)) throw err;
-      root.innerHTML = '<section class="c-card"><h1>Laboratoire quantitatif</h1><p>Accès administrateur requis. Connectez-vous dans la console Admin, puis revenez ici. Aucun lancement autonome ni promotion en production depuis cette page.</p><a href="/admin" data-link class="c-btn">Ouvrir la console</a></section>';
+      root.innerHTML = `<section class="c-card"><h1>${t('research.lockedTitle')}</h1><p>${t('research.lockedBody')}</p><a href="/admin" data-link class="c-btn">${t('research.lockedCta')}</a></section>`;
       return;
     }
     root.innerHTML = `<section style="display:grid;gap:20px;">
@@ -1508,12 +1508,43 @@
       return;
     }
 
-    const [requests, keys, audit, jobs] = await Promise.all([
+    // Session sans administration (lecteur, analyste, chercheur) : page de session, pas d'appels admin voués au 403.
+    const myScopes = me.principal.scopes || [];
+    if (!myScopes.includes('admin:jobs')) {
+      const canResearch = myScopes.includes('research:run');
+      root.innerHTML = `
+        <div style="display:grid;gap:24px;">
+          ${pageHeader(`${t('common.session')} : ${esc(me.principal.name)} · ${esc(me.principal.id)}`, t('admin.sessionTitle'), `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="adm-logout">${t('admin.logout')}</button>`)}
+          <section class="c-card">
+            <div class="c-card__label">${t('admin.role')}</div>
+            <p><span class="c-chip c-chip--fait">${esc(t(`role.${me.principal.role || 'custom'}`))}</span></p>
+            <p style="font-size:13px;">${t('admin.sessionScopes')} ${myScopes.map((sc) => `<code>${esc(sc)}</code>`).join(', ') || t('common.dash')}</p>
+            <p>${t('admin.sessionNoAdmin')}</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              ${canResearch ? `<a href="/recherche" data-link class="c-btn c-btn--primary c-btn--sm">${t('admin.openResearch')}</a>` : ''}
+              <a href="/" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.dashboard')}</a>
+            </div>
+          </section>
+        </div>`;
+      document.getElementById('adm-logout').addEventListener('click', async () => {
+        await api('/api/v1/auth/logout', { method: 'POST' });
+        notify(t('admin.loggedOut'), 'ok');
+        await refreshSessionBadge();
+        await renderAdmin();
+      });
+      return;
+    }
+
+    const [requests, keys, audit, jobs, permissions] = await Promise.all([
       api('/api/v1/admin/access-requests?status=pending'),
       api('/api/v1/admin/api-keys'),
       api('/api/v1/admin/audit?limit=20'),
       api('/api/v1/admin/jobs'),
+      api('/api/v1/admin/permissions'),
     ]);
+    const roleIds = permissions.roles.map((r) => r.id);
+    const roleLabel = (id) => (roleIds.includes(id) ? t(`role.${id}`) : t('role.custom'));
+    const canManageAdmins = (me.principal.scopes || []).includes('admin:owner');
 
     root.innerHTML = `
       <div style="display:grid;gap:24px;">
@@ -1541,22 +1572,33 @@
             <div class="c-card__label">${t('admin.apiKeys')}</div>
             <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
               <table class="c-table">
-                <thead><tr><th>${t('admin.keyName')}</th><th>${t('admin.scopes')}</th><th>${t('admin.state')}</th><th></th></tr></thead>
+                <thead><tr><th>${t('admin.keyName')}</th><th>${t('admin.role')}</th><th>${t('admin.lastUsed')}</th><th>${t('admin.state')}</th><th>${t('admin.keyActions')}</th></tr></thead>
                 <tbody>
-                  ${keys.api_keys.map((k) => `<tr>
+                  ${keys.api_keys.map((k) => {
+                    const privileged = k.scopes.includes('admin:jobs') || k.scopes.includes('admin:owner');
+                    const manageable = k.active && k.id !== me.principal.id && (!privileged || canManageAdmins);
+                    return `<tr>
                     <td>${esc(k.name)}<br><span class="t-micro">${esc(k.id)}</span></td>
-                    <td style="font-size:12px;">${esc(k.scopes.join(', '))}</td>
+                    <td><span class="c-chip c-chip--fait">${esc(roleLabel(k.role))}</span><br><span style="font-size:11.5px;color:var(--text-low);">${esc(k.scopes.join(', '))}</span></td>
+                    <td class="t-mono">${k.last_used_at ? esc(dateTimeFr(k.last_used_at) || k.last_used_at) : `<span class="c-chip c-chip--missing">${t('admin.neverUsed')}</span>`}</td>
                     <td><span class="c-chip ${k.active ? 'c-chip--up' : 'c-chip--down'}">${k.active ? t('admin.active') : t('admin.revoked')}</span></td>
-                    <td class="is-num">${k.active && k.id !== me.principal.id ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-revoke="${esc(k.id)}">${t('admin.revoke')}</button>` : t('common.dash')}</td>
-                  </tr>`).join('')}
+                    <td>${manageable ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                      <select id="adm-role-${esc(k.id)}" data-role-select="${esc(k.id)}" aria-label="${t('admin.changeRoleFor', { name: esc(k.name) })}" style="min-height:38px;">${roleIds.includes(k.role) ? '' : `<option value="" disabled selected>${t('role.custom')}</option>`}${roleIds.filter((r) => canManageAdmins || !['admin', 'owner'].includes(r)).map((r) => `<option value="${r}" ${r === k.role ? 'selected' : ''}>${esc(roleLabel(r))}</option>`).join('')}</select>
+                      <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-role-apply="${esc(k.id)}">${t('admin.changeRole')}</button>
+                      <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-revoke="${esc(k.id)}">${t('admin.revoke')}</button>
+                    </div>` : t('common.dash')}</td>
+                  </tr>`;
+                  }).join('')}
                 </tbody>
               </table>
             </div>
             <form id="adm-key-form" style="display:grid;gap:10px;">
               <div class="c-field"><label for="adm-key-name">${t('admin.newKey')}</label><input id="adm-key-name" placeholder="${t('admin.keyPlaceholder')}" required></div>
-              <fieldset style="border:1px solid var(--line-base);border-radius:6px;padding:10px;display:grid;gap:6px;font-size:13px;">
+              <div class="c-field"><label for="adm-key-role">${t('admin.role')}</label>
+                <select id="adm-key-role">${roleIds.filter((r) => canManageAdmins || !['admin', 'owner'].includes(r)).map((r) => `<option value="${r}" ${r === 'viewer' ? 'selected' : ''}>${esc(roleLabel(r))} — ${esc(permissions.roles.find((x) => x.id === r).scopes.join(', '))}</option>`).join('')}<option value="custom">${t('role.custom')}</option></select></div>
+              <fieldset id="adm-custom-scopes" hidden style="border:1px solid var(--line-base);border-radius:6px;padding:10px;font-size:13px;">
                 <legend class="t-micro">${t('admin.scopes')}</legend>
-                ${['read:data', 'read:vault', 'write:vault', 'write:analyses', 'admin:jobs'].map((s) => `<label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" name="adm-scope" value="${s}" ${s.startsWith('read') ? 'checked' : ''}> <span>${s}</span></label>`).join('')}
+                <div style="display:grid;gap:6px;">${permissions.scopes.filter((sc) => canManageAdmins || !['admin:jobs', 'admin:owner'].includes(sc.id)).map((sc) => `<label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" name="adm-scope" value="${esc(sc.id)}" ${sc.id.startsWith('read:d') || sc.id === 'read:vault' ? 'checked' : ''}> <span><code>${esc(sc.id)}</code> — ${esc(sc.description)}</span></label>`).join('')}</div>
               </fieldset>
               <div style="display:flex;justify-content:flex-end;"><button type="submit" class="c-btn c-btn--ghost c-btn--sm">${t('admin.createKey')}</button></div>
             </form>
@@ -1584,6 +1626,23 @@
                 </tbody>
               </table>
             </div>
+          </div>
+        </section>
+
+        <section class="c-card" aria-labelledby="adm-permissions-title">
+          <h2 id="adm-permissions-title">${t('admin.permissionsTitle')}</h2>
+          <p>${t('admin.permissionsIntro')}</p>
+          <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('admin.permissionsTitle')}">
+            <table class="c-table">
+              <thead><tr><th>${t('admin.capability')}</th><th>${t('admin.requiredScope')}</th>${roleIds.map((r) => `<th class="is-num">${esc(roleLabel(r))}</th>`).join('')}</tr></thead>
+              <tbody>
+                ${permissions.matrix.map((row) => `<tr>
+                  <td>${esc(row.capability)}<br><span style="font-size:11.5px;color:var(--text-low);">${esc(row.examples.join(' · '))}</span></td>
+                  <td><code class="t-mono">${esc(row.scope)}</code></td>
+                  ${roleIds.map((r) => `<td class="is-num">${row.roles.includes(r) ? `<span aria-label="${t('admin.granted')}">✓</span>` : `<span aria-label="${t('admin.notGranted')}" style="color:var(--text-low);">—</span>`}</td>`).join('')}
+                </tr>`).join('')}
+              </tbody>
+            </table>
           </div>
         </section>
 
@@ -1653,6 +1712,8 @@
       }
     }));
     root.querySelectorAll('[data-revoke]').forEach((btn) => btn.addEventListener('click', async () => {
+      // Action sensible : confirmation explicite (la révocation invalide aussi les sessions de la clé).
+      if (!window.confirm(t('admin.confirmRevoke'))) return;
       btn.disabled = true;
       try {
         await api(`/api/v1/admin/api-keys/${encodeURIComponent(btn.dataset.revoke)}/revoke`, { method: 'POST' });
@@ -1674,11 +1735,31 @@
         btn.disabled = false;
       }
     }));
+    const roleSelect = document.getElementById('adm-key-role');
+    roleSelect.addEventListener('change', () => { document.getElementById('adm-custom-scopes').hidden = roleSelect.value !== 'custom'; });
+    root.querySelectorAll('[data-role-apply]').forEach((btn) => btn.addEventListener('click', async () => {
+      const id = btn.dataset.roleApply;
+      const role = root.querySelector(`[data-role-select="${CSS.escape(id)}"]`).value;
+      if (!role) { notify(t('admin.pickRole'), 'error'); return; }
+      if (!window.confirm(t('admin.confirmRole', { role: roleLabel(role) }))) return;
+      btn.disabled = true;
+      try {
+        await api(`/api/v1/admin/api-keys/${encodeURIComponent(id)}/role`, { method: 'POST', body: JSON.stringify({ role }) });
+        notify(t('admin.roleChanged'), 'ok');
+        await renderAdmin();
+      } catch (err) {
+        notify(err.message, 'error');
+        btn.disabled = false;
+      }
+    }));
     document.getElementById('adm-key-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const scopes = [...root.querySelectorAll('input[name="adm-scope"]:checked')].map((i) => i.value);
+      const role = roleSelect.value;
+      const grant = role === 'custom'
+        ? { scopes: [...root.querySelectorAll('input[name="adm-scope"]:checked')].map((i) => i.value) }
+        : { role };
       try {
-        const out = await api('/api/v1/admin/api-keys', { method: 'POST', body: JSON.stringify({ name: document.getElementById('adm-key-name').value.trim(), scopes }) });
+        const out = await api('/api/v1/admin/api-keys', { method: 'POST', body: JSON.stringify({ name: document.getElementById('adm-key-name').value.trim(), ...grant }) });
         await renderAdmin();
         showIssuedKey(t('admin.keyCreated', { name: out.api_key.name }), out.api_key.key);
       } catch (err) {

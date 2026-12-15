@@ -49,7 +49,7 @@ test('SEC adaptateur : date de transaction, dépôt, acceptation et récupérati
 });
 
 test('Migration 011 : lignes historiques inconnues, rollback sans perte des transactions',()=>{
-  const db=openDatabase(':memory:');migrateUp(db);migrateDown(db,5);
+  const db=openDatabase(':memory:');migrateUp(db);migrateDown(db,6);
   try {
     db.exec(`INSERT INTO insider_transactions (transaction_index,instrument_type,cik,issuer_name,reporting_owner_cik,reporting_owner_name,transaction_date,filing_date,transaction_code,accession_number)
       VALUES ('non_derivative:0','non_derivative','1','Fixture','2','Fixture Owner','2026-12-10','2026-12-11','P','0000000001-26-000001')`);
@@ -57,7 +57,7 @@ test('Migration 011 : lignes historiques inconnues, rollback sans perte des tran
     const row=db.prepare('SELECT * FROM insider_transactions').get();
     assert.equal(row.accepted_at,null);assert.equal(row.retrieved_at,null);assert.equal(row.form_type,null);
     assert.throws(()=>db.exec("UPDATE insider_transactions SET form_type='3'"),/CHECK/);
-    assert.deepEqual(migrateDown(db,5),['015_provider_registry','014_sec_shared_quota','013_sec_filing_queue','012_sec_filing_observations','011_insider_filing_metadata']);
+    assert.deepEqual(migrateDown(db,6),['016_api_key_roles', '015_provider_registry','014_sec_shared_quota','013_sec_filing_queue','012_sec_filing_observations','011_insider_filing_metadata']);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM insider_transactions').get().n,1);
     migrateUp(db);assert.equal(db.prepare('SELECT transaction_code FROM insider_transactions').get().transaction_code,'P');
   } finally {db.close();}
