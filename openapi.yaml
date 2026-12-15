@@ -257,6 +257,311 @@ paths:
         '401': { description: "Authentification requise" }
         '403': { description: "Scope admin ou anti-CSRF insuffisant" }
         '413': { description: "Corps supérieur à 256 KiB" }
+  /api/v1/assistant/conversations:
+    get:
+      summary: Conversations de l'assistant de stratégie de la clé connectée (read:data)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "{ conversations: [{ id, title, created_at, updated_at }] }" }
+        "401": { description: "Authentification requise" }
+    post:
+      summary: Créer une conversation (write:analyses, 200 maximum par clé)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { title: { type: string, maxLength: 120 } } }
+      responses:
+        "201": { description: "{ conversation }" }
+        "409": { description: "Limite atteinte" }
+  /api/v1/assistant/imports/discord:
+    post:
+      summary: Importer un message Discord collé dans une nouvelle conversation (write:analyses)
+      description: |
+        Aucun accès à Discord : le texte est fourni par l'utilisateur, le lien est seulement conservé (jamais ouvert).
+        Extraction déterministe (symboles suivis ou non, sens, niveaux d'entrée/stop/objectif, conditions, liens cités,
+        contradictions, promesses invérifiables, niveaux éloignés du dernier cours éligible, informations manquantes,
+        biais possibles, stratégies proches) puis proposition de l'assistant ; aucune action exécutée sans confirmation.
+        Statut toujours « non_valide » à l'import. L'audit n'enregistre ni le texte ni l'auteur.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 4000 }
+                message_url: { type: string, nullable: true, pattern: '^https://((ptb|canary)\.)?discord(app)?\.com/channels/(\d{15,25}|@me)/\d{15,25}/\d{15,25}$' }
+                server_label: { type: string, nullable: true, maxLength: 120 }
+                author_label: { type: string, nullable: true, maxLength: 120 }
+                posted_at: { type: string, nullable: true, description: "AAAA-MM-JJ ou date-heure ISO 8601 ; jamais devinée" }
+      responses:
+        "201": { description: "{ conversation } avec origin" }
+        "400": { description: "Texte absent ou trop long, lien non Discord, date invalide" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope write:analyses ou anti-CSRF insuffisant" }
+        "429": { description: "Limite de débit" }
+  /api/v1/assistant/conversations/{id}:
+    get:
+      summary: Messages et actions d'une conversation (404 si elle appartient à une autre clé)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^cnv_[a-f0-9]{16}$' } }
+      responses:
+        "200": { description: "{ conversation: { messages, actions, origin } } — origin non nul pour un import Discord (texte original, métadonnées, extraction, verification dérivée des actions)" }
+        "404": { description: "Conversation introuvable" }
+  /api/v1/assistant/conversations/{id}/export:
+    get:
+      summary: Exporter une conversation (rapport Markdown ou JSON), propriétaire seulement (read:data)
+      description: |
+        Faits stockés uniquement : messages, origine importée, actions et résultats réels. Le Markdown échappe le texte
+        utilisateur (aucun HTML ni lien actif injecté) ; Content-Disposition attachment.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^cnv_[a-f0-9]{16}$' } }
+        - { name: format, in: query, required: false, schema: { type: string, enum: [md, json], default: md } }
+      responses:
+        "200": { description: "text/markdown ou application/json" }
+        "400": { description: "Format inconnu" }
+        "401": { description: "Authentification requise" }
+        "404": { description: "Conversation introuvable (ou d'une autre clé)" }
+  /api/v1/assistant/conversations/{id}/messages:
+    post:
+      summary: Soumettre une idée ; réponse structurée déterministe (aucun modèle de langage externe)
+      description: |
+        Compréhension (titres/secteurs connus seulement), disponibilité mesurée des données éligibles, configuration
+        proposée, hypothèses, informations manquantes, actions proposées (save_strategy, run_experiment) jamais
+        exécutées sans confirmation. Toute demande d'ordre réel est refusée.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^cnv_[a-f0-9]{16}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [text], properties: { text: { type: string, minLength: 1, maxLength: 2000 } } }
+      responses:
+        "201": { description: "{ conversation }" }
+        "400": { description: "Message vide ou trop long" }
+        "404": { description: "Conversation introuvable" }
+  /api/v1/assistant/actions/{id}/{decision}:
+    post:
+      summary: Confirmer ou refuser une action proposée (exécution unique par les composants réels)
+      description: |
+        save_strategy appelle la proposition de stratégie existante ; run_experiment exige research:run et le quota du
+        laboratoire (4/heure). Refus de scope ou de quota : l'action reste confirmable. Double confirmation : 409.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^act_[a-f0-9]{16}$' } }
+        - { name: decision, in: path, required: true, schema: { type: string, enum: [confirm, reject] } }
+      responses:
+        "200": { description: "{ action: { id, status: executed|rejected|failed, result } }" }
+        "403": { description: "Scope insuffisant (write:analyses, research:run pour une expérience)" }
+        "404": { description: "Action introuvable" }
+        "409": { description: "Action déjà traitée" }
+        "429": { description: "Quota de recherche atteint" }
+  /api/v1/alerts/rules:
+    get:
+      summary: Règles d'alerte de la clé connectée (read:data ; jamais celles d'une autre clé)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "{ rules: [{ id, name, kind, ticker, scope, params, active, created_at, updated_at }] }" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope read:data requis" }
+    post:
+      summary: Créer une règle (write:analyses, 50 règles maximum par clé)
+      description: |
+        `kind` : price_change_pct { threshold_pct 0,1–100, direction up|down|either },
+        volume_ratio { min_ratio 1–100, lookback 5–60 (défaut 20) }, price_cross { level > 0, direction above|below, ticker obligatoire }.
+        insider_filing { window_days 1–30 (défaut 3), codes ⊆ [P,S,A,M,F,G] ou null } : un déclenchement par date de dépôt SEC ;
+        insider_cluster { min_owners 2–20, window_days 1–90 (défaut 30) } : déclarants distincts dans la fenêtre.
+        political_transaction { window_days 1–60 (défaut 7) } : transactions d'élus publiées (version courante seulement, fourchettes déclarées) ;
+        disclosure_delay { max_days 1–365, scope insider|political|both, window_days 1–60 } : délai opération → dépôt ;
+        dividend_event { horizon_days 1–90 (défaut 14), sources any|concordant|divergent (défaut any) } : ex-date connue à venir,
+        annulés exclus ; un déclenchement par ex-date (lignes consolidées), measured_value = jours avant l'ex-date,
+        details.amount null si les sources divergent (montants par source dans details.sources).
+        Aucune opération n'est qualifiée de positive, négative ou suspecte.
+        `ticker` absent = watchlist au moment de l'évaluation.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, kind, params]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                kind: { type: string, enum: [price_change_pct, volume_ratio, price_cross, insider_filing, insider_cluster, political_transaction, disclosure_delay, dividend_event] }
+                ticker: { type: [string, "null"], pattern: '^[A-Za-z0-9.^_-]{1,24}$' }
+                params: { type: object }
+      responses:
+        "201": { description: "{ rule }" }
+        "400": { description: "Règle invalide ou symbole inconnu" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope write:analyses requis ou en-tête anti-CSRF manquant" }
+        "409": { description: "Limite de règles atteinte" }
+  /api/v1/alerts/rules/{id}/active:
+    post:
+      summary: Activer ou mettre en pause une règle de la clé connectée
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^alr_[a-f0-9]{16}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [active], properties: { active: { type: boolean } } }
+      responses:
+        "200": { description: "{ rule }" }
+        "400": { description: "Champ active booléen requis" }
+        "404": { description: "Règle introuvable (ou appartenant à une autre clé)" }
+  /api/v1/alerts/rules/{id}/delete:
+    post:
+      summary: Supprimer une règle et ses déclenchements
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^alr_[a-f0-9]{16}$' } }
+      responses:
+        "200": { description: "{ id, deleted: true }" }
+        "404": { description: "Règle introuvable (ou appartenant à une autre clé)" }
+  /api/v1/alerts/events:
+    get:
+      summary: Déclenchements de la clé connectée, du plus récent au plus ancien
+      description: |
+        Chaque déclenchement porte la date de l'observation, l'instant d'évaluation, la mesure, le seuil, les deux
+        observations comparées, leur source et l'attestation de clôture. Aucune cause n'est attribuée.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: unread, in: query, schema: { type: string, enum: ["0", "1"] } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200": { description: "{ data, unread, pagination }" }
+        "400": { description: "Paramètre invalide, inconnu ou répété" }
+        "401": { description: "Authentification requise" }
+  /api/v1/alerts/events/read:
+    post:
+      summary: Marquer des déclenchements comme lus (ids, 1 à 200, ou all = true)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { ids: { type: array, items: { type: string }, maxItems: 200 }, all: { type: boolean } } }
+      responses:
+        "200": { description: "{ updated }" }
+        "400": { description: "ids ou all requis" }
+  /api/v1/alerts/evaluate:
+    post:
+      summary: Évaluer maintenant les règles actives de la clé connectée (6 par minute)
+      description: Idempotent — un déclenchement existant (règle, titre, date d'observation) n'est jamais dupliqué. Observations de plus de 4 jours ignorées.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "{ report: { as_of, rules, checked, triggered, duplicates_ignored, skipped: { insufficient_data, stale_observation } } }" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope write:analyses requis" }
+  /api/v1/dividends:
+    get:
+      summary: Calendrier des dividendes (sources éligibles, aucune date inventée)
+      description: |
+        Événements triés par ex-date (non datés en fin). Données de démonstration ou marquées non vérifiées
+        exclues et comptées dans `coverage.excluded_ineligible_sources`. `record_date` est toujours null
+        (non stockée). `timing` est relatif à `as_of`. Paramètres inconnus ou répétés refusés.
+      parameters:
+        - { name: as_of, in: query, schema: { type: string, format: date }, description: "Défaut : date de marché du jour ; futur refusé" }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: timing, in: query, schema: { type: string, enum: [upcoming, past, undated] } }
+        - { name: ticker, in: query, schema: { type: string, pattern: '^[A-Za-z0-9.^_-]{1,24}$' } }
+        - { name: country, in: query, schema: { type: string, pattern: '^[A-Z]{2}$' } }
+        - { name: currency, in: query, schema: { type: string, pattern: '^[A-Z]{3}$' }, description: "Devise de cotation de la société (même sens que /yields)" }
+        - { name: watchlist, in: query, schema: { type: string, enum: ['0', '1'] }, description: "1 : sociétés de la watchlist seulement" }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+      responses:
+        "200": { description: "{ as_of, data: [{ known_at, known_at_basis, ticker, amount, currency, listing_currency, currency_differs_from_listing, announce_date, ex_date, record_date: null, pay_date, status, timing, source, stored_at }], pagination, coverage, warnings }" }
+        "400": { description: "Paramètre invalide, inconnu, répété ou date future" }
+  /api/v1/dividends/yields:
+    get:
+      summary: Rendement glissant 12 mois recalculé, avec calcul exposé ou raison d'indisponibilité
+      description: |
+        Σ dividendes (ex-date dans ]as_of − 365 j ; as_of]) ÷ dernier cours éligible ≤ as_of (≤ 10 jours).
+        `yield_pct` null avec `unavailable_reason` si devise différente, sources divergentes pour une même
+        ex-date, cours absent ou trop ancien. Versements d'une même source additionnés, totaux entre sources
+        comparés ; annulés/estimés exclus (`excluded_status_rows`) ; double comptage annuel signalé. Rendement ≥ 8 % signalé
+        (`high_yield_check_price_and_special_dividends`), jamais présenté comme meilleur. Soutenabilité : taux de distribution
+        sur 4 trimestres consécutifs publiés (BPA point-in-time, devise supposée), sinon null avec raison.
+      parameters:
+        - { name: as_of, in: query, schema: { type: string, format: date } }
+        - { name: ticker, in: query, schema: { type: string, pattern: '^[A-Za-z0-9.^_-]{1,24}$' } }
+        - { name: country, in: query, schema: { type: string, pattern: '^[A-Z]{2}$' } }
+        - { name: currency, in: query, schema: { type: string, pattern: '^[A-Z]{3}$' } }
+        - { name: watchlist, in: query, schema: { type: string, enum: ['0', '1'] }, description: "1 : sociétés de la watchlist seulement" }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+      responses:
+        "200": { description: "{ as_of, method, data: [{ ticker, yield_pct, unavailable_reason, calculation: { window, trailing_sum, payments_in_window, reference_price }, observed_frequency, flags, sustainability }], pagination, coverage, warnings }" }
+        "400": { description: "Paramètre invalide, inconnu, répété ou date future" }
+  /api/v1/movers/signals:
+    get:
+      summary: Signaux descriptifs complémentaires (52 semaines, gaps, volume relatif, volatilité)
+      description: |
+        Calculés sur les cours locaux éligibles (démonstration exclue), observation de moins de 4 jours. Nouveaux plus
+        hauts/bas 52 semaines (≥ 200 observations sur 365 jours) classés par dépassement relatif de l'extrême
+        précédent ; gap d'ouverture ; volume relatif à la moyenne de 20 séances ; volatilité 20 vs 60 rendements.
+        Cours bruts non ajustés ; aucune cause attribuée.
+      parameters:
+        - { name: date, in: query, schema: { type: string, format: date } }
+        - { name: country, in: query, schema: { type: string, pattern: '^[A-Z]{2}$' } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        "200": { description: "{ coverage, new_52w_highs, new_52w_lows, largest_gaps, relative_volume, volatility_change, warnings }" }
+        "400": { description: "Paramètre invalide, inconnu, répété ou date future" }
   /api/v1/movers:
     get:
       summary: Hausses, baisses et volumes sur l’univers local non fictif
@@ -365,6 +670,17 @@ paths:
       summary: État de la session courante
       responses:
         "200": { description: "{ authenticated, principal, demo_writes }" }
+  /api/v1/data/quality:
+    get:
+      summary: Qualité et provenance des données locales (comptes par jeu de données et état des sources)
+      description: |
+        Lecture publique de comptes uniquement (aucune donnée nominative) : par jeu de données suivi, lignes
+        totales, éligibles (sans marqueur d'exclusion : démonstration, « unverified: », vide/autre), date
+        éligible la plus récente et principales sources avec leur statut ; plus l'état des sources d'ingestion.
+        « Éligible » signifie « sans marqueur d'exclusion », pas « certifié ».
+      responses:
+        "200": { description: "{ generated_at, datasets, policy, notes, sources }" }
+        "400": { description: "Aucun paramètre n'est accepté" }
   /api/v1/overview:
     get:
       summary: Vue synthétique (sociétés, scorecard de calibration, prochains dividendes)
@@ -741,7 +1057,7 @@ paths:
             schema:
               type: object
               properties:
-                scopes: { type: array, items: { type: string, enum: [read:data, read:vault, write:vault, write:analyses] }, default: [read:data, read:vault] }
+                scopes: { type: array, items: { type: string, enum: [read:data, read:vault, write:vault, write:analyses, research:run, read:audit] }, default: [read:data, read:vault], description: "admin:jobs et admin:owner refusés (400)" }
                 note: { type: string, maxLength: 400 }
       responses:
         "200": { description: "{ reference, status: approved, api_key: { id, name, key, scopes }, delivery: one_time }" }
@@ -781,7 +1097,11 @@ paths:
       responses:
         "200": { description: "Clés API" }
     post:
-      summary: Créer une clé API scoppée (clé en clair renvoyée une seule fois)
+      summary: Créer une clé API par rôle ou par scopes (clé en clair renvoyée une seule fois)
+      description: |
+        Indiquer `role` (viewer, analyst, researcher, admin, owner) ou `scopes`, pas les deux.
+        Anti-escalade : on n'accorde que des scopes détenus ; une clé portant admin:jobs ou admin:owner
+        exige admin:owner. Les refus sont audités (`api_key_create_denied`).
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -792,13 +1112,15 @@ paths:
           application/json:
             schema:
               type: object
-              required: [name, scopes]
+              required: [name]
               properties:
                 name: { type: string, maxLength: 120 }
-                scopes: { type: array, items: { type: string, enum: [read:data, read:vault, write:vault, write:analyses, admin:jobs] }, minItems: 1 }
+                role: { type: string, enum: [viewer, analyst, researcher, admin, owner] }
+                scopes: { type: array, items: { type: string, enum: [read:data, read:vault, write:vault, write:analyses, research:run, read:audit, admin:jobs, admin:owner] }, minItems: 1 }
       responses:
-        "201": { description: "{ api_key: { id, name, key, scopes }, delivery: one_time }" }
-        "400": { description: "Nom ou scopes invalides" }
+        "201": { description: "{ api_key: { id, name, key, scopes, role }, delivery: one_time }" }
+        "400": { description: "Nom, rôle ou scopes invalides ; rôle et scopes fournis ensemble" }
+        "403": { description: "Escalade refusée : scope non détenu ou admin:owner requis" }
   /api/v1/admin/api-keys/{id}/revoke:
     post:
       summary: Révoquer une clé API (invalide immédiatement les sessions associées)
@@ -814,7 +1136,149 @@ paths:
       responses:
         "200": { description: "{ id, active: false }" }
         "400": { description: "Impossible de révoquer sa propre clé" }
+        "403": { description: "Clé administrateur : admin:owner requis" }
         "404": { description: "Clé introuvable ou déjà révoquée" }
+        "409": { description: "Dernière clé propriétaire active protégée" }
+  /api/v1/admin/api-keys/{id}/role:
+    post:
+      summary: Appliquer un rôle à une clé active (ses scopes deviennent exactement ceux du rôle)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { type: string, enum: [viewer, analyst, researcher, admin, owner] }
+      responses:
+        "200": { description: "{ api_key: { id, name, scopes, role, active, created, revoked_at, last_used_at } }" }
+        "400": { description: "Rôle invalide ou clé de la requête elle-même" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "admin:jobs requis ; admin:owner pour une clé ou un rôle administrateur" }
+        "404": { description: "Clé introuvable ou révoquée" }
+        "409": { description: "Rétrogradation de la dernière clé propriétaire refusée" }
+  /api/v1/admin/permissions:
+    get:
+      summary: Rôles, scopes et matrice des permissions appliquée par le serveur
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "{ roles: [{ id, label, description, scopes }], scopes: [{ id, description }], matrix: [{ capability, scope, examples, roles }], notes }" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope admin:jobs requis" }
+  /api/v1/admin/providers:
+    get:
+      summary: Registre des fournisseurs de données et état du coffre chiffré
+      description: |
+        Catalogue déclaratif (documentation, authentification, sources branchées) et état local :
+        activation, origine de l'identifiant (coffre chiffré, variable .env ou aucun), empreinte
+        non réversible et dernier test réel. Aucune valeur secrète n'est jamais renvoyée.
+        Quotas/tarifs non datés : `last_verified_at: null`, à vérifier sur la documentation officielle.
+        `connection_state` vaut `verified` uniquement après un test API réussi.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200":
+          description: "{ providers: [...], storage: { secrets_key: ok|missing|invalid, key_version } }"
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope admin:jobs requis (ou en-tête CSRF manquant pour une session)" }
+  /api/v1/admin/providers/{id}/credential:
+    post:
+      summary: Enregistrer ou remplacer la clé d'un fournisseur (écriture seule, chiffrée AES-256-GCM)
+      description: |
+        Le secret n'est jamais renvoyé, journalisé ni audité en clair ; l'audit conserve l'empreinte.
+        L'identifiant actif précédent est révoqué dans la même transaction. Exige PROVIDER_SECRETS_KEY.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9_]{1,64}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [secret]
+              properties:
+                secret: { type: string, minLength: 8, maxLength: 512, writeOnly: true, description: "ASCII imprimable, sans espace" }
+      responses:
+        "201": { description: "{ provider, replaced, delivery: write_only }" }
+        "400": { description: "Secret invalide ou fournisseur sans clé stockable" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope admin:jobs requis" }
+        "404": { description: "Fournisseur inconnu" }
+        "503": { description: "Coffre indisponible : PROVIDER_SECRETS_KEY absente ou invalide" }
+  /api/v1/admin/providers/{id}/credential/revoke:
+    post:
+      summary: Révoquer la clé stockée d'un fournisseur (historique conservé, repli éventuel sur .env)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9_]{1,64}$' } }
+      responses:
+        "200": { description: "{ provider }" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope admin:jobs requis" }
+        "404": { description: "Fournisseur inconnu ou aucune clé stockée active" }
+  /api/v1/admin/providers/{id}/enabled:
+    post:
+      summary: Activer ou désactiver un fournisseur (ses sources d'ingestion sont ignorées tant qu'il est désactivé)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9_]{1,64}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        "200": { description: "{ provider }" }
+        "400": { description: "Champ enabled booléen requis" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope admin:jobs requis" }
+        "404": { description: "Fournisseur inconnu" }
+  /api/v1/admin/providers/{id}/test:
+    post:
+      summary: Tester réellement un fournisseur (requête minimale, statut et message fixes)
+      description: |
+        Sans ENABLE_LIVE_FETCH, aucun appel réseau : statut `live_disabled`. Les messages renvoyés
+        ne reprennent jamais le corps ni l'URL du fournisseur. Limité à 6 tests par minute et par principal.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9_]{1,64}$' } }
+      responses:
+        "200":
+          description: "{ result: { status: ok|auth_failed|quota_exceeded|unreachable|unexpected_response|live_disabled|not_supported, http_status, message, tested_at }, provider }"
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope admin:jobs requis" }
+        "404": { description: "Fournisseur inconnu" }
+        "409": { description: "Fournisseur désactivé ou aucune clé utilisable" }
+        "429": { description: "Trop de tests" }
   /api/v1/admin/insider/queue:
     get:
       summary: Consulter une fenêtre bornée de la file durable SEC
@@ -987,7 +1451,7 @@ paths:
         '429': { description: Limite partagée des requêtes administrateur atteinte }
   /api/v1/admin/audit:
     get:
-      summary: Journal d'audit horodaté
+      summary: Journal d'audit horodaté (scope read:audit, couvert par admin:jobs)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -999,7 +1463,7 @@ paths:
         "200": { description: "Entrées d'audit + pagination" }
   /api/v1/admin/research/experiments:
     get:
-      summary: Lister les expériences de recherche quantitative, y compris les échecs
+      summary: Lister les expériences de recherche quantitative, y compris les échecs (scope research:run)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1019,7 +1483,7 @@ paths:
         "403": { description: "Scope admin:jobs requis" }
   /api/v1/admin/research/experiments/{id}:
     get:
-      summary: Consulter une expérience et ses résultats candidat paginés
+      summary: Consulter une expérience et ses résultats candidat paginés (scope research:run)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1038,7 +1502,7 @@ paths:
         "404": { description: "Expérience introuvable" }
   /api/v1/admin/research/features:
     get:
-      summary: Consulter le catalogue de définitions et l'historique d'évaluation des features
+      summary: Consulter le catalogue de définitions et l'historique d'évaluation des features (scope research:run)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1052,7 +1516,7 @@ paths:
         "403": { description: "Scope admin:jobs requis" }
   /api/v1/admin/research/run:
     post:
-      summary: Lancer une recherche alpha locale bornée et l'enregistrer
+      summary: Lancer une recherche alpha locale bornée et l'enregistrer (scope research:run)
       description: "Traitement CPU synchrone, plafonné à 250 candidats par appel et quatre lancements/heure. Les clôtures attestées sont exigées par défaut ; les résultats ne modifient jamais les modèles de production et ne créent aucun ordre de marché."
       security:
         - ApiKeyAuth: []

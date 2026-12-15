@@ -19,22 +19,43 @@ function serverApiRoutes(source) {
   for (const m of source.matchAll(/pathname === '([^']+)'/g)) {
     if (m[1].startsWith('/api/v1')) routes.add(m[1]);
   }
+  // Développe les groupes d'un motif de route : optionnels `(...)?`, alternances `(a|b)`,
+  // puis remplace chaque paramètre restant `(...)` par `{}`.
+  const expand = (pattern) => {
+    const optional = pattern.match(/\(([^()]*)\)\?/);
+    if (optional) {
+      const without = pattern.replace(optional[0], '');
+      const withGroup = pattern.replace(optional[0], optional[1]);
+      return [...expand(without), ...expand(withGroup)];
+    }
+    const alt = pattern.match(/\(([^()]*\|[^()]*)\)/);
+    if (alt) {
+      return alt[1].split('|').flatMap((option) => expand(pattern.replace(alt[0], option)));
+    }
+    return [pattern.replace(/\([^()]*\)/g, '{}')];
+  };
   for (const line of source.split('\n')) {
     const m = line.match(/pathname\.match\(\/\^(.+?)\$\/\)/);
     if (!m) continue;
-    let r = m[1].replace(/\\\//g, '/').replace(/\\([^/])/g, '$1');
-    const alt = r.match(/\(([^()]*\|[^()]*)\)/);
-    const toTemplate = (value) => value.replace(/\([^()]*\)/g, '{}');
-    if (alt) {
-      for (const option of alt[1].split('|')) routes.add(toTemplate(r.replace(alt[0], option)));
-    } else {
-      routes.add(toTemplate(r));
-    }
+    const r = m[1].replace(/\\\//g, '/').replace(/\\([^/])/g, '$1');
+    for (const route of expand(r)) routes.add(route);
   }
   for (const m of source.matchAll(/const \w+Prefix = '([^']+)'/g)) {
     if (m[1].startsWith('/api/v1')) routes.add(`${m[1]}{}`);
   }
   return new Set([...routes].map(normalizePath));
+}
+
+/**
+ * Deux gabarits de chemin sont compatibles si chaque segment est identique, ou si l'un
+ * des deux est un paramètre `{}` (OpenAPI documente `{decision}` en enum, le serveur
+ * l'exprime par deux routes littérales `/confirm` et `/reject`).
+ */
+function compatible(a, b) {
+  const left = a.split('/');
+  const right = b.split('/');
+  if (left.length !== right.length) return false;
+  return left.every((segment, i) => segment === right[i] || segment === '{}' || right[i] === '{}');
 }
 
 test('Contrats API : chaque chemin OpenAPI est servi par une route du serveur et inversement', () => {
@@ -44,8 +65,8 @@ test('Contrats API : chaque chemin OpenAPI est servi par une route du serveur et
       .filter((p) => p !== '/health'),
   );
   const routes = serverApiRoutes(read('src/server.js'));
-  const missingInServer = [...openapi].filter((p) => !routes.has(p));
-  const missingInOpenapi = [...routes].filter((p) => !openapi.has(p));
+  const missingInServer = [...openapi].filter((p) => ![...routes].some((r) => compatible(p, r)));
+  const missingInOpenapi = [...routes].filter((r) => ![...openapi].some((p) => compatible(p, r)));
   assert.deepEqual(missingInServer, [], 'chemins OpenAPI sans route serveur');
   assert.deepEqual(missingInOpenapi, [], 'routes serveur absentes d’openapi.yaml');
 });
@@ -106,16 +127,20 @@ test('Tests : aucun préfixe numérique dupliqué entre fichiers de test', () =>
   assert.deepEqual(duplicates, [], 'préfixes de tests dupliqués');
 });
 
-test('Isolation : les moteurs expérimentaux discovery/simulation ne sont jamais importés par le cœur de production', () => {
+test('Isolation : les moteurs expérimentaux discovery/simulation ne sont importés que par le noyau statistique consolidé (P4-12)', () => {
   const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((ent) => {
     const full = path.join(dir, ent.name);
     return ent.isDirectory() ? walk(full) : (ent.name.endsWith('.js') ? [full] : []);
   });
   const experimental = ['src/engine/discovery', 'src/engine/simulation'];
+  // Seule exception documentée : P4-12 fait de discovery/ le noyau statistique de
+  // research/statistics.js (façade), mesuré par tests/65-statistics-consolidation.test.js.
+  const allowedConsumers = new Set(['src/engine/research/statistics.js']);
   const violations = [];
   for (const file of walk(path.join(ROOT, 'src'))) {
     const rel = path.relative(ROOT, file).split(path.sep).join('/');
     if (experimental.some((dir) => rel.startsWith(`${dir}/`))) continue;
+    if (allowedConsumers.has(rel)) continue;
     const content = fs.readFileSync(file, 'utf8');
     if (/engine\/(discovery|simulation)\//.test(content)) violations.push(rel);
   }

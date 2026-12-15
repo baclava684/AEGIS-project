@@ -367,7 +367,10 @@ export class ResearchStore {
     if (stage) { clauses.push('stage=?'); params.push(stage); }
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     params.push(limit, offset);
-    return this.db.prepare(`SELECT id FROM experiments ${where} ORDER BY created_at ASC, id ASC LIMIT ? OFFSET ?`).all(...params)
+    // Ordre d'insertion (rowid) : created_at est une horloge murale à la milliseconde ; deux écritures dans la même
+    // milliseconde étaient retriées par identifiant haché, ce qui rendait l'ordre (DSR, départage des ex æquo)
+    // dépendant du temps d'exécution. Les expériences ne sont jamais réinsérées (INSERT simple), le rowid est stable.
+    return this.db.prepare(`SELECT id FROM experiments ${where} ORDER BY rowid ASC LIMIT ? OFFSET ?`).all(...params)
       .map((row) => this.getExperiment(row.id));
   }
 

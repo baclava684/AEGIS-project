@@ -22,7 +22,7 @@ code d'ordre dans ce module.
 | `models.js` | 645 | moyenne, ridge, elastic net, logistique, forêt aléatoire (histogrammes), boosting, arbre symbolique |
 | `symbolic.js` | 372 | expressions, opérateurs protégés, simplification, programmation génétique Pareto |
 | `validation.js` | 327 | holdout final, fenêtre de validation disjointe, walk-forward purgé/embargoé, contrôle d'intégrité, coffre de holdout |
-| `statistics.js` | 338 | HAC Newey-West, BH/BY, PSR, DSR, Sharpe maximal attendu, PBO, White reality check |
+| `statistics.js` | 397 | HAC Newey-West, BH/BY, PSR, DSR, Sharpe maximal attendu, PBO, White reality check ; noyau statistique partagé avec `research/` (P4-12) |
 | `backtest.js` | 403 | poids cibles, contraintes, exécution décalée, coûts, slippage, impact, scénarios de coûts |
 | `search.js` | 496 | espace de recherche versionné, échantillonnage, mutation, successive halving, NSGA-II, recherche aléatoire |
 | `store.js` | 429 | SQLite : datasets, features, hypothèses, expériences, événements, runs, checkpoints, artefacts, holdout |
@@ -139,6 +139,13 @@ les implémentations naïves (écart max < 1e-9, aucun décalage de `null`).
 - **Checkpoints** par candidat et par étape (`dataset`, `search`,
   `independent_validation`, `summary`) : une reprise ne réévalue pas ce qui est
   déjà terminé.
+  **Vérifié (P4-11, 15 décembre 2026)** : un processus tué par SIGKILL après
+  quelques expériences, puis relancé sur la même base, ne duplique aucune
+  expérience, ne relance aucune évaluation terminée (`started_at` inchangé ;
+  `ended_at` ne bouge qu'avec un élagage d'échelon légitime) et produit
+  exactement les mêmes statuts et métriques qu'un run ininterrompu
+  (`tests/60-discovery-resume.test.js`). Le holdout final n'était pas activé
+  dans ce scénario : une interruption pendant son évaluation n'est pas couverte.
 - **DSR multi-essais** : la validation reçoit le nombre d'essais de recherche
   et les Sharpes de tous les candidats (y compris élagués) pour estimer le
   maximum attendu sous l'hypothèse nulle ; le seul Sharpe du finaliste n'est
@@ -169,11 +176,11 @@ accéder au holdout. Ces trois opérations lèvent `Privilège refusé` — test
 
 | Fichier | Tests | Ce qui est épinglé |
 | --- | ---: | --- |
-| `tests/59-discovery-data-features.test.js` | 9 | canonicalisation, doublons/dates, étiquettes, **cible alignée sur le lag d'exécution**, couverture, registre scellé, **non-anticipation**, matrice cross-sectionnelle |
-| `tests/60-discovery-statistics-validation.test.js` | 8 | HAC, BH/BY, PSR/DSR, PBO, reality check, purge/embargo, holdout à usage unique, modèles |
-| `tests/61-discovery-search-symbolic-store.test.js` | 8 | espace/graines, successive halving, NSGA-II, recherche aléatoire, expressions/GP, store (dédup, échecs, checkpoints), permissions d'agent |
-| `tests/62-discovery-engine-integration.test.js` | 11 | calibration monde nul/signal, holdout unique, compteurs distincts, lineage, reproductibilité, invariance de permutation, **cible/purge alignées sur l'exécution**, **identité du protocole**, **fenêtre de validation disjointe**, absence de holdout dans les plis, agents |
-| `tests/63-discovery-cli.test.js` | 2 | étude CLI de bout en bout, cohérence base/rapport, essai à blanc sans artefact |
+| `tests/73-discovery-data-features.test.js` | 9 | canonicalisation, doublons/dates, étiquettes, **cible alignée sur le lag d'exécution**, couverture, registre scellé, **non-anticipation**, matrice cross-sectionnelle |
+| `tests/74-discovery-statistics-validation.test.js` | 8 | HAC, BH/BY, PSR/DSR, PBO, reality check, purge/embargo, holdout à usage unique, modèles |
+| `tests/75-discovery-search-symbolic-store.test.js` | 8 | espace/graines, successive halving, NSGA-II, recherche aléatoire, expressions/GP, store (dédup, échecs, checkpoints), permissions d'agent |
+| `tests/76-discovery-engine-integration.test.js` | 11 | calibration monde nul/signal, holdout unique, compteurs distincts, lineage, reproductibilité, invariance de permutation, **cible/purge alignées sur l'exécution**, **identité du protocole**, **fenêtre de validation disjointe**, absence de holdout dans les plis, agents |
+| `tests/77-discovery-cli.test.js` | 2 | étude CLI de bout en bout, cohérence base/rapport, essai à blanc sans artefact |
 
 ## 10. Mesures
 
@@ -241,3 +248,8 @@ comme tâche P4-12 dans `docs/PLAN-PRIORISE.md`. Piste privilégiée : faire de
 `discovery/` le noyau statistique (features causales, holdout, coûts) et de
 `research/` la façade applicative (API, scheduler, registre SQLite applicatif),
 en supprimant les implémentations redondantes après tests de non-régression.
+
+**État P4-12 :** les statistiques sont consolidées — `research/statistics.js`
+délègue FDR, noyau HAC, PSR/DSR, PBO, Φ et Pearson à ce module, avec ses
+conventions documentées. Mesures et défauts corrigés :
+`docs/DISCOVERY-REPORT.md` §4 ter.

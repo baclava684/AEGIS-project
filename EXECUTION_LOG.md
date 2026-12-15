@@ -267,3 +267,176 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 ## Résolution conflits PR #34 — 2026-12-14
 
 Intégration origin/main (54007fb) dans la branche courante, sans changer de branche. Quatre conflits résolus en conservant union des routes V8/settings/parametres, navigationgroupée accessible, traductions FR/EN et testsparamètres. Nouvelles clési18n pour navigationV8 ; usageslegacy missing remplacés par traductioncommune aprèslint26erreurs détectées. npmci puis verify:all final420tests/23suites/0échec,syntaxe194JS/lint/contrats/build/smoke. Pasdenouveautestbrowser ou live.
+
+
+## Registre fournisseurs et coffre de clés — 2026-12-15
+
+Branche `claude/busy-feynman-s2s2c5`. Baseline relevée avant travaux : verify:all 420/23/0. Livré :
+migration 015 (provider_settings, provider_credentials, index unique actif), `src/security/secretBox.js`
+(AES-256-GCM, HKDF, AAD fournisseur+ligne, empreinte HMAC), `src/ingestion/providerRegistry.js`
+(10 fournisseurs, `last_verified_at: null`, tests réels bornés à statuts fixes), getters/setters des
+sources dans `src/app.js`, clé FMP relue à chaque appel, garde Frankfurter dans `fetchMacro`, 5 routes
+admin + OpenAPI (58 chemins validés Swagger Parser), section admin responsive FR/EN, SECURITY.md,
+docs/PROVIDER-REGISTRY.md. Suite 56 (11 tests) ; tests de rollback réindexés pour 015. Revue sécurité
+indépendante : aucune fuite, 5 défauts corrigés + tests. verify:all final 431/23/0, syntaxe 197 JS,
+lint/contrats/build/smoke. Navigateur Chromium/axe : 4/4 (1440/390, clair/sombre), 0 erreur, 0
+débordement, 0 violation — `docs/verification/providers-admin-browser.json`. Aucun appel API réel aux
+fournisseurs (réseau sortant restreint) : classifications testées sur réponses simulées uniquement.
+
+
+## Rôles et permissions — 2026-12-15
+
+Livré : `src/security/roles.js` (8 scopes, 5 rôles, matrice dérivée), migration 016 (role, last_used_at,
+clés admin:jobs existantes promues owner), anti-escalade/anti-verrouillage/changement de rôle dans
+`auth.js`, routes `POST /api/v1/admin/api-keys/{id}/role` et `GET /api/v1/admin/permissions`, laboratoire
+sous `research:run`, audit sous `read:audit`, UI admin (rôles, dernière utilisation, matrice, confirmations,
+page « Ma session »). Suite 57 (5 tests), tests 12 ajustés (confirm instrumenté, message laboratoire),
+rollbacks réindexés pour 016. Revue sécurité indépendante : pas d'escalade ni XSS, 5 défauts corrigés.
+Le contrôle navigateur a trouvé un vrai bug (fieldset `hidden` annulé par `display:grid`), corrigé.
+verify:all 436/23/0, syntaxe 199 JS, OpenAPI 60 chemins validés. Navigateur : rôles 4/4 et fournisseurs
+4/4, 0 erreur, 0 débordement, 0 violation axe (`docs/verification/roles-admin-browser.json`).
+
+
+## Onglet Dividendes — 2026-12-15
+
+Livré : `src/engine/dividends.js` (calendrier point-in-time, rendement glissant recalculé avec calcul exposé,
+consolidation par source puis entre sources, annulés/estimés exclus, double comptage signalé, fréquence
+observée sur 24 mois réels, soutenabilité null), `GET /api/v1/dividends` et `/dividends/yields` (paramètres
+stricts), page `/dividendes` à onglets accessibles, entrée de navigation. Ingestion Yahoo : devises en
+sous-unité ignorées. Transversal : accent clair `#735720` (contraste puce 4,45 → ≥ 4,88), 4 paires composites
+dans check:contracts (15), règle `[hidden]` globale. Revue quant indépendante : 4 défauts vérifiés faussant le
+rendement + 7 points, corrigés et testés. Suites 58 (5), 09 et 12 étendues. verify:all 443/23/0 (dont 2 tests
+du lot P4-10 en cours), OpenAPI 62. Navigateur sur fixtures `fixture:browser-check` : 4/4, 0 violation axe.
+
+
+## P4-11 et P4-10 (partiel) — 2026-12-15
+
+P4-11 : test SIGKILL réel (`tests/60-discovery-resume.test.js`) — reprise sans duplication ni réévaluation,
+résultat identique au run ininterrompu, 3/3 répétitions. Une première version trop stricte (ended_at) a
+été corrigée après diagnostic : transition d'élagage légitime, pas une relance. P4-10 : script à
+travailleurs avec IC Clopper-Pearson/Wilson (tests 59), campagne 300 runs nuls configuration défaut :
+5/300 = 1,67 % [0,54 % ; 3,85 %]. Configuration « matched » en cours. verify:all 444/23/0.
+
+P4-10 terminé : configuration « matched » 9/300 = 3,00 % [1,38 % ; 5,62 %] (442 s). Les deux configurations
+sont sous α = 0,10 nominal, non nulles ; aucun seuil modifié.
+
+
+## Alertes de marché — 2026-12-15
+
+Livré : migration 017 (alert_rules, alert_events, unicité règle/titre/observation), `src/engine/alerts.js`
+(variation %, volume relatif, franchissement ; cours éligibles seulement ; observation > 4 jours ignorée ;
+mention « aucune cause attribuée »), job `evaluate_alerts` (18 jobs), 7 routes `/api/v1/alerts/*` avec
+propriété par clé, page `/alertes` FR/EN. Suite 61 (4 tests), tests 11/12/13 étendus, rollbacks réindexés
+pour 017. verify:all 448/23/0, OpenAPI 68. Navigateur 4/4 sur cours fixtures. Revue indépendante en cours :
+ses correctifs éventuels feront l'objet d'un commit séparé.
+
+Revue des alertes : 5 défauts vérifiés corrigés (séance non clôturée, clés révoquées, arrondi flottant,
+franchissement symétrique, audit/quota dédié) + test de régression. verify:all 449/0, navigateur 4/4.
+
+Dette des tests de migration résolue : `tests/helpers/migrations.js` lit `migrations/` ; 7 suites utilisent
+upFrom/downFrom. Preuve : migration 018 fictive ajoutée puis retirée, 42/42 sans modification. verify:all 449/0.
+
+
+## Discord sous Stratégies — 2026-12-15
+
+§5.1 : Discord retiré du groupe « Signaux », placé sous Stratégies (groupe Analyses, retrait visuel),
+sous-navigation « Vue d’ensemble / Idées Discord » avec `aria-current` et fil d'Ariane sur /discord.
+Navigateur 4/4 (`docs/verification/strategies-nav-browser.json`), verify:all 449/0.
+
+
+## Alertes d'initiés — 2026-12-15
+
+Migration 018 (CHECK élargi par reconstruction sans cascade), types `insider_filing` et `insider_cluster`
+(SEC Form 4 locaux éligibles, groupement par date de dépôt, codes filtrables, 4/A signalé, langage neutre),
+formulaire et affichage dédiés. Suite 61 : 7 tests (dont migration 018). verify:all 451/0, OpenAPI 68,
+navigateur 4/4 avec déclarations fixtures. Les tests de migration n'ont pas eu à être modifiés.
+
+
+## Validation stricte mesurée — 2026-12-15
+
+Option `requireComputableChecks` (défaut false, empreintes inchangées) ; décision extraite en fonction pure
+(tests 62). Mesure appariée : nul 9 → 8/300 (seule la graine 2233 change), signal 68 → 68/100 (mêmes graines).
+Recommandation documentée (activer par défaut) ; décision laissée à l'utilisateur. verify:all 453/0.
+
+Décision utilisateur : validation stricte activée par défaut (`requireComputableChecks: true`) ; script P4-10
+avec `--historical` pour l'ancien comportement. verify:all 453/0. Campagne élargie lancée ensuite.
+
+
+## Alertes élus, délais, dividendes et badge — 2026-12-15
+
+Migration 019, types political_transaction / disclosure_delay / dividend_event, badge « Alertes (N) ».
+Le contrôle navigateur a trouvé un défaut réel (badge non rafraîchi après « Évaluer maintenant »), corrigé.
+Suite 61 : 8 tests. verify:all 454/0, OpenAPI 68, navigateur 4/4.
+
+
+## Assistant de stratégie — 2026-12-15
+
+Migration 020, `src/engine/assistant.js` (déterministe, sans LLM externe), 5 routes, page /assistant sous
+Stratégies, exécution sur confirmation via proposeStrategy et research.run (expérience réellement exécutée en
+test). Correctif transversal : liens sans classe stylés (contraste AA sombre). verify:all 456/0, OpenAPI 72,
+navigateur : assistant, navigation stratégies, fournisseurs, rôles 4/4 chacun.
+
+
+## Réorganisation Obsidian (déléguée, fusionnée) — 2026-12-15
+
+Branche isolée fusionnée sans conflit : 00_Home (accueil + 8 cartes via upsertNote, liens vers fichiers
+existants seulement), 11 modèles écrits une seule fois hors index (même schéma que le modèle historique
+TEMPLATE--note-meridien.md, jamais réécrits), frontmatter standardisé, `npm run vault:audit` en lecture seule.
+Vérification sur la base fusionnée : verify:all 460/0 ; vault généré réel : 131 notes, 0 lien cassé, 0 orpheline.
+
+
+## Soutenabilité des dividendes — 2026-12-15
+
+Taux de distribution point-in-time (4 trimestres consécutifs publiés, sources éligibles, BPA > 0), couverture,
+signal « distribution > bénéfice », devise du BPA déclarée comme hypothèse. Suite 58 : 6 tests. Navigateur 4/4
+(fixtures : 97,6 %). verify:all 461/0.
+
+
+## Outils MCP dividendes et alertes — 2026-12-15
+
+13 outils (list_dividend_events, get_dividend_yields, list_alert_events propriétaire seulement, même pour un
+administrateur). Tests 07/14/15/61 mis à jour. verify:all 462/0.
+
+
+## Données et intégrations + audit transversal du site — 2026-12-15
+
+Page /donnees et GET /api/v1/data/quality (ventilation éligibles/démonstration/non vérifiées par jeu de données,
+sources d'ingestion, fournisseurs pour les administrateurs). Audit navigateur de 24 routes × visiteur/admin ×
+2 largeurs × 2 thèmes = 192 combinaisons : 0 erreur JS, 0 débordement, 0 violation axe. verify:all 464/0.
+
+Campagne élargie P4-10 : strict = historique sur 1 000 nuls (23/1000) et 300 signal (215/300), aucune graine différente ;
+documenté comme garde-fou sans effet mesurable, pas comme amélioration chiffrée.
+
+
+## Signaux de marché complémentaires — 2026-12-15
+
+52 semaines (classés par dépassement relatif), gaps, volume relatif, volatilité 20/60 sur cours éligibles ;
+route /api/v1/movers/signals, section /movers, tests 67. verify:all 466/0, OpenAPI 73.
+
+
+## P4-9 : évaluation parallèle (déterministe) et fusion P4-12 — 2026-12-15
+
+P4-12 (délégué, fusionné, 475/0) : FDR/HAC/PSR/DSR/PBO/Φ/Pearson de research/ délèguent au noyau discovery/ ;
+bugs corrigés : PBO du noyau (moitié des combinaisons seulement, 2/3 → 5/6 sur exemple manuel), Sharpe ≈ 1,5e15
+sur série constante dans research/. Re-mesure P4-10 avec PBO corrigé lancée (mêmes graines).
+P4-9 : `search.workers` (défaut 1) → pool worker_threads, concurrence bornée par échelon, écritures dans le fil
+principal ; résultats strictement identiques au séquentiel (tests 68). Gain de vitesse non encore mesuré sur cœurs
+libres. verify:all 477/0.
+
+
+## Fin de session — 2026-12-15
+
+- `4e0f521` research/ : `finiteValues` ne convertit plus null/undefined/''/booléens en 0 (P4-12, défaut 3). verify:all 478/0.
+- `9b29fcd` Obsidian : tableaux de bord natifs Bases (9 blocs, syntaxe vérifiée sur help.obsidian.md, YAML PyYAML 9/9) ;
+  rendement indiqué/forward écarté et documenté. verify:all 479/0.
+- `c613f44` Alertes dividendes : défaut corrigé (deuxième ligne d'une même ex-date perdue comme doublon), concordance
+  des sources, filtre `sources`, note de formulaire par type. Navigateur 4/4. verify:all 480/0.
+- `b156d3b` Import Discord dans l'assistant (§5.8), migration 021. Navigateur 4/4, OpenAPI 74. verify:all 484/0.
+- Re-mesure P4-10 après correction du PBO : 23/1000 = 2,30 % [1,46 ; 3,43], mêmes graines, PBO identique sur
+  1 000/1 000 runs (≤ 3 finalistes : les deux énumérations coïncident).
+- Signal après correction du PBO : 215/300 identique, mêmes graines (`d-signal-strict-pbofix-300.json`).
+- P4-9 mesuré (fichier enregistré) : ×1,20 (2 workers), ×1,30 (3 workers), run complet, 4 cœurs, médiane de 3 ;
+  une série antérieure non enregistrée donnait ×1,23 / ×1,43. Le premier passage du banc a
+  révélé un non-déterminisme rare : `listExperiments` triait par horodatage (ms) puis identifiant haché. Corrigé par
+  l'ordre d'insertion (rowid) ; test 68 qui échoue sur l'ancien code ; 9 runs identiques ; 100 graines P4-10 relancées
+  identiques champ par champ.

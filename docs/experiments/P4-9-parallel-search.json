@@ -1,0 +1,75 @@
+{
+  "measured_at": "2026-12-15T19:52:19.194Z",
+  "machine": {
+    "cpus": 4,
+    "model": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "node": "v22.23.5",
+    "loadavg_before": [
+      1.89,
+      1.98,
+      2.42
+    ],
+    "loadavg_after": [
+      1.67,
+      1.84,
+      2.3
+    ]
+  },
+  "panel": {
+    "symbols": 30,
+    "days": 520,
+    "seed": 2026,
+    "predictive": true
+  },
+  "search": {
+    "budget": 36,
+    "modelTypes": [
+      "mean",
+      "ridge",
+      "elastic_net",
+      "random_forest",
+      "gradient_boosting"
+    ],
+    "maxResource": 4
+  },
+  "repeats": 3,
+  "experiments": 66,
+  "independently_validated": 1,
+  "identical_results_across_workers": true,
+  "results": [
+    {
+      "workers": 1,
+      "runs_ms": [
+        19653,
+        19552,
+        18950
+      ],
+      "median_ms": 19552,
+      "min_ms": 18950,
+      "speedup_vs_first_median": 1
+    },
+    {
+      "workers": 2,
+      "runs_ms": [
+        16344,
+        16105,
+        16247
+      ],
+      "median_ms": 16247,
+      "min_ms": 16105,
+      "speedup_vs_first_median": 1.203
+    },
+    {
+      "workers": 3,
+      "runs_ms": [
+        15103,
+        15364,
+        14658
+      ],
+      "median_ms": 15103,
+      "min_ms": 14658,
+      "speedup_vs_first_median": 1.295
+    }
+  ],
+  "note": "Temps mural de engine.run() complet (recherche + validation + rapport) ; seule la recherche est parallélisée."
+}

@@ -42,7 +42,12 @@ const pairs = [
   ['light text-hi / bg-base', '#0B0E11', '#F7F6F2', 4.5],
   ['light text-mid / bg-elev-1', '#3F4750', '#FFFFFF', 4.5],
   ['light text-low / bg-elev-1', '#58616B', '#FFFFFF', 4.5],
-  ['light accent / bg-elev-1', '#87682B', '#FFFFFF', 4.5],
+  ['light accent / bg-elev-1', '#735720', '#FFFFFF', 4.5],
+  // Puces « estimation » : accent sur son propre fond translucide (12 %) composé sur chaque surface claire.
+  ['light accent / chip on bg-elev-1', '#735720', '#EEEBE4', 4.5],
+  ['light accent / chip on bg-elev-2', '#735720', '#E0DBCF', 4.5],
+  ['light accent / chip on bg-base', '#735720', '#E7E3D9', 4.5],
+  ['dark accent / chip on bg-elev-2', '#C8A96A', '#2B2B24', 4.5],
 ];
 for (const [label, fg, bg, min] of pairs) {
   const cr = contrastRatio(fg, bg);

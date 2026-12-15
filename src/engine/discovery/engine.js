@@ -12,6 +12,7 @@
  * @module engine/discovery/engine
  */
 
+import { EvaluatorPool } from './evaluatorPool.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { seededRandom, sha256, stableId } from './canonical.js';
@@ -73,6 +74,10 @@ export const DEFAULT_DISCOVERY_CONFIG = Object.freeze({
     windowMinDates: 20,
     fdrAlpha: 0.1,
     fdrMethod: 'BY',
+    // true (défaut depuis le 15/12/2026, décision utilisateur) : un PBO / Reality Check non calculable (trop
+    // peu de dates alignées, erreur) bloque la validation. false = comportement historique, à demander
+    // explicitement. Mesure appariée : docs/experiments/P4-10-null-fpr.md.
+    requireComputableChecks: true,
     minFoldConsistency: 0.6,
     minPsr: 0.9,
     minDsr: 0.8,
@@ -254,7 +259,11 @@ function protocolFingerprint(config) {
     portfolio: config.portfolio,
     holdout: config.holdout,
     target: config.target,
-    validation: config.validation,
+    // Présente dans l'empreinte seulement quand elle vaut true : un run en mode historique (false) garde
+    // exactement l'empreinte d'avant l'option, et un run strict (défaut) forme un protocole distinct.
+    validation: config.validation?.requireComputableChecks === true
+      ? config.validation
+      : Object.fromEntries(Object.entries(config.validation || {}).filter(([key]) => key !== 'requireComputableChecks')),
     search_folds: {
       folds: config.search.folds,
       embargo: config.search.embargo,
@@ -262,6 +271,25 @@ function protocolFingerprint(config) {
       trainWindowDates: config.search.trainWindowDates,
       maxResource: config.search.maxResource,
     },
+  };
+}
+
+/**
+ * Décision de validation indépendante (fonction pure, testée directement) : tous les contrôles doivent passer.
+ * PBO et Reality Check non calculables (absents, en erreur ou non finis) : neutres par défaut (historique),
+ * bloquants si `requireComputableChecks` vaut true.
+ */
+export function independentValidationChecks({ metrics, objectives, fdr, pbo, realityCheck, validationConfig }) {
+  const missingIsPass = validationConfig.requireComputableChecks !== true;
+  return {
+    fdr_significant: Boolean(fdr?.rejected),
+    positive_rank_ic: Number.isFinite(metrics.rank_ic) && metrics.rank_ic > 0,
+    fold_consistency: (metrics.fold_sign_consistency ?? 0) >= validationConfig.minFoldConsistency,
+    psr: (metrics.psr ?? 0) >= validationConfig.minPsr,
+    deflated_sharpe: (metrics.deflated_sharpe ?? 0) >= (validationConfig.minDsr ?? 0),
+    pbo_ok: Number.isFinite(pbo?.pbo) ? pbo.pbo <= validationConfig.maxPbo : missingIsPass,
+    reality_check: Number.isFinite(realityCheck?.p_value) ? realityCheck.p_value <= validationConfig.fdrAlpha : missingIsPass,
+    portfolio_positive_after_costs: (objectives.portfolio_sharpe ?? -Infinity) > 0,
   };
 }
 
@@ -534,7 +562,11 @@ export class DiscoveryEngine {
     }
     this.store.markLaunched(experiment.id, { resource, codeCommit: this.codeCommit });
     try {
-      const evaluation = evaluator.evaluate(candidate, { folds, resource, horizon, field, runPortfolio, trialSharpes, trialCount });
+      const options = { folds, resource, horizon, field, runPortfolio, trialSharpes, trialCount };
+      // P4-9 : calcul pur réparti sur le pool pour l'étape de recherche ; écritures toujours ici.
+      const evaluation = this.evaluatorPool && stage.startsWith('search:')
+        ? await this.evaluatorPool.evaluate(candidate, options)
+        : evaluator.evaluate(candidate, options);
       const stored = resultForStore(evaluation);
       this.store.markCompleted(experiment.id, {
         metrics: stored,
@@ -663,6 +695,7 @@ export class DiscoveryEngine {
         direction: 'maximize',
         scoreKey: 'score',
         evaluate: async (candidate, resource) => record(candidate, resource),
+        concurrency: this.evaluatorPool ? this.config.search.workers : 1,
         onRung: async ({ resource, pruned }) => {
           for (const item of pruned) {
             const experimentId = item.result?.experimentId;
@@ -764,16 +797,7 @@ export class DiscoveryEngine {
       const metrics = item.evaluation.metrics;
       const objectives = item.evaluation.objectives;
       const qValue = item.fdr?.q_value ?? null;
-      const checks = {
-        fdr_significant: Boolean(item.fdr?.rejected),
-        positive_rank_ic: Number.isFinite(metrics.rank_ic) && metrics.rank_ic > 0,
-        fold_consistency: (metrics.fold_sign_consistency ?? 0) >= validationConfig.minFoldConsistency,
-        psr: (metrics.psr ?? 0) >= validationConfig.minPsr,
-        deflated_sharpe: (metrics.deflated_sharpe ?? 0) >= (validationConfig.minDsr ?? 0),
-        pbo_ok: !pbo || !Number.isFinite(pbo.pbo) || pbo.pbo <= validationConfig.maxPbo,
-        reality_check: !realityCheck || !Number.isFinite(realityCheck.p_value) || realityCheck.p_value <= validationConfig.fdrAlpha,
-        portfolio_positive_after_costs: (objectives.portfolio_sharpe ?? -Infinity) > 0,
-      };
+      const checks = independentValidationChecks({ metrics, objectives, fdr: item.fdr, pbo, realityCheck, validationConfig });
       const passed = Object.values(checks).every(Boolean);
       const validation = {
         protocol: 'independent_walk_forward',
@@ -785,6 +809,7 @@ export class DiscoveryEngine {
         checks,
         pbo: pbo ? { pbo: pbo.pbo, combinations: pbo.combinations, interpretation: pbo.interpretation } : null,
         reality_check: realityCheck ? { p_value: realityCheck.p_value, significant_at_95: realityCheck.significant_at_95 } : null,
+        checks_computable: { pbo: Number.isFinite(pbo?.pbo), reality_check: Number.isFinite(realityCheck?.p_value), required: validationConfig.requireComputableChecks === true },
         decision: passed ? 'validated' : 'rejected',
       };
       const experiment = this.store.getExperiment(item.experimentId);
@@ -912,7 +937,23 @@ export class DiscoveryEngine {
     }).length;
   }
 
-  async run({ bars, dataset = {}, runId = null, proposals = [], finalHoldout = null } = {}) {
+  async run(args = {}) {
+    // P4-9 : pool optionnel (search.workers > 1), toujours arrêté en fin de run, même en cas d'erreur.
+    const workers = Number(this.config.search.workers || 1);
+    if (Number.isInteger(workers) && workers > 1 && Array.isArray(args.bars)) {
+      this.evaluatorPool = new EvaluatorPool({ size: workers, config: this.config, bars: args.bars, dataset: args.dataset || {} });
+    }
+    try {
+      return await this.#runInner(args);
+    } finally {
+      if (this.evaluatorPool) {
+        await this.evaluatorPool.close();
+        this.evaluatorPool = null;
+      }
+    }
+  }
+
+  async #runInner({ bars, dataset = {}, runId = null, proposals = [], finalHoldout = null } = {}) {
     const started = Date.now();
     const prepared = this.prepareDataset(bars, dataset);
     const id = runId || stableId('run', {

@@ -76,6 +76,7 @@
 - [x] Calcul local hausses/baisses/volumes, date commune et seed exclu
 - [x] Sources, dates d’observation et état d’attestation conservés
 - [x] API, page, MCP, calculs testés, documentation
+- [x] Signaux locaux : 52 semaines, gaps, volume relatif, volatilité (15/12/2026)
 - [ ] Screener exhaustif NASDAQ/NYSE/Euronext (non remplacé par l’univers local)
 - [ ] Gestion des opérations sur titres et comparaison en liquidité économique
 
@@ -208,3 +209,78 @@ Acquisition alignée sur reprise : expiration illisible bloquée, pas assimilée
 ## Fencing SQLite et quota partagé SEC — 2026-12-14
 
 Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables main existantes hors job_locks), contrôle owner/génération/expiration/validité monotone. Scheduler renouvelle dès exécution et backoff, ne ressuscite pas bail expiré, refuse retries/succès après perte ; libération conditionnée génération. Migration014 ajoute quotaSEC partagé par base, autorisations150ms sans crédits/réservations futures ; adaptateur injecte db au client, stockage indisponible ferme les départs. SIGSTOP/SIGCONT avec expirationréelle et successeur refuse ancienwriter ; quota4processus testé à horloge contrôlée. Tests54 cinq scénarios×10répétitions=50/50 ; tests55 cinq contrôlesfence/horloge/quota/backoff. Finalverify416/23/0,syntaxe193/lint/contrats/build/smoke. Migration rollbackfixtures réindexées après premierfull5échecs. Aucun nouveaupaquet/live/baseutilisateurmigrée. Sauvegardeavantmigration014. Limites : seules connexions/schema connus et handlersscopés protégés ; fichiersvault/effetsdistants/clientsSECsansquotaDb/interbases/IP restent hors garantie, donc mono-instanceproductionrecommandé. Voir docs/SCHEDULER-FENCING-AND-QUOTA.md.
+
+
+## Registre fournisseurs et clés (§5.6) — 2026-12-15
+
+- [x] Catalogue de fournisseurs, activation, état, liens d'inscription officiels
+- [x] Coffre chiffré écriture seule, remplacement, révocation, audit, UI admin
+- [x] Test réel borné (statuts fixes, aucun écho de réponse), respect de ENABLE_LIVE_FETCH
+- [ ] Vérifier quotas/tarifs/couverture sur documentation officielle et dater `last_verified_at`
+- [ ] Adaptateurs d'ingestion Alpha Vantage / Finnhub / Twelve Data (après test réel réussi)
+- [ ] Suivi de consommation de quota par fournisseur
+- [ ] Clés par utilisateur (dépend du modèle de comptes)
+
+
+## Rôles et permissions (§5.9) — 2026-12-15
+
+- [x] Rôles nommés, matrice appliquée côté serveur, anti-escalade, anti-verrouillage, audit des refus
+- [x] Laboratoire ouvert au rôle Chercheur sans administration
+- [x] Dernière utilisation des clés
+- [ ] Comptes utilisateurs nominatifs (identifiant, mot de passe/MFA, profils) — décision produit requise
+- [ ] Permissions par ressource (stratégie, portefeuille)
+
+
+## Dividendes (§5.4) — 2026-12-15
+
+- [x] Onglet dédié, calendrier filtrable, rendement glissant expliqué, divergences, avertissement rendement élevé
+- [x] Taux de distribution point-in-time (BPA trimestriels)
+- [ ] Couverture par flux de trésorerie libre (nombre d’actions requis)
+- [x] Rendement prévisionnel/indiqué : REJETÉ en l'état (aucune annonce future ni type ordinaire/exceptionnel structuré ; voir docs/DIVIDENDS.md)
+- [x] Alertes dividendes (consolidées par ex-date, concordance des sources) ; outils MCP `list_dividend_events`, `get_dividend_yields`
+- [x] Vue calendrier mensuelle (grille/agenda, sources concordantes ou divergentes)
+- [x] Filtre watchlist sur les dividendes (calendrier, mois, rendements)
+- [ ] Conversion des sous-unités (pence) et ex-dates Yahoo en fuseau de la place
+
+
+## Découverte — constats P4-10 (2026-12-15)
+
+- [x] `validation.requireComputableChecks` activé par défaut (décision utilisateur du 15/12/2026)
+- [x] Campagne élargie : 1 000 nuls + 300 signal appariés, modes strict et historique identiques (aucun cas non calculable)
+- [x] P4-12 : statistiques consolidées dans le noyau, PBO et Sharpe constant corrigés, `null → 0` corrigé dans research/
+- [ ] P4-12 : walk-forward des deux moteurs (fusion non justifiée par une mesure à ce jour)
+- [x] Re-mesure P4-10 après correction du PBO : 23/1000 inchangé, PBO identique sur 1 000 graines
+
+
+## Alertes (§5.5) — 2026-12-15
+
+- [x] Règles variation/volume/franchissement, anti-doublon, isolation par clé, job et page
+- [x] Alertes initiés (nouvelle déclaration, plusieurs déclarants, codes, 4/A signalé)
+- [x] Alertes élus, dividendes à venir, délai de déclaration
+- [x] Dividendes : concordance/divergence de sources distinctes (filtre `sources`) — l'indépendance réelle reste non établie
+- [ ] Concordance « indépendante » au sens strict (registre point-in-time de l'indépendance des sources)
+- [x] Badge de non-lus dans la navigation
+- [ ] Notifications hors application (courriel, push) — nécessite un service externe
+- [x] Dette : tests de rollback codant en dur la liste des migrations — résolue par `tests/helpers/migrations.js` (vérifié avec une migration 018 fictive : 42/42 sans modification)
+
+
+## Navigation (§5.1) — 2026-12-15
+
+- [x] Discord comme sous-section de Stratégies (sous-navigation, fil d'Ariane, groupe parent actif)
+- [ ] Stratégies : constructeur, simulations, comparaison en sous-sections
+- [ ] Revue de l'architecture d'information complète avec l'utilisateur (décision de goût)
+
+
+## Assistant (§5.7) — 2026-12-15
+
+- [x] Conversations persistantes par clé, idée → configuration vérifiée, actions confirmées, expériences réelles
+- [ ] Dialogue multi-tours et narration LLM optionnelle (décision d'egress requise)
+- [x] Import de messages Discord collés dans l'assistant (migration 021, tests 69, navigateur 4/4)
+- [ ] Export de conversation (Markdown/JSON)
+
+
+## Obsidian (§5.11) — 2026-12-15
+
+- [x] Accueil et cartes de contenu, modèles, frontmatter standardisé, audit en lecture seule
+- [ ] Notes d'initiés, politiques et alertes dans le vault (cartes correspondantes encore vides)
+- [x] Tableaux de bord natifs : plugin cœur Bases (pas de dépendance communautaire), 9 vues ; rendu Obsidian non vérifié

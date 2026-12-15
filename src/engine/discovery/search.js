@@ -1,3 +1,4 @@
+import { mapOrdered } from './evaluatorPool.js';
 /**
  * Exploration de grands espaces de configurations.
  *
@@ -391,6 +392,7 @@ export async function successiveHalving({
   direction = 'maximize',
   scoreKey = 'score',
   onRung = null,
+  concurrency = 1,
 }) {
   if (!candidates.length) return { method: 'successive_halving', rounds: [], promoted: [], pruned: [], evaluated: 0 };
   let active = candidates.map((candidate, index) => ({ candidate, index, hash: configHash(candidate) }));
@@ -400,10 +402,17 @@ export async function successiveHalving({
   let resource = minResource;
   while (active.length) {
     const evaluated = [];
-    for (const item of active) {
-      const result = await evaluate(item.candidate, resource, item.hash);
-      evaluations += 1;
-      evaluated.push({ ...item, resource, result });
+    if (concurrency > 1) {
+      // Évaluations simultanées, résultats remis dans l'ordre des candidats : le tri stable qui suit
+      // produit exactement les mêmes promotions qu'en séquentiel.
+      const results = await mapOrdered(active, concurrency, (item) => evaluate(item.candidate, resource, item.hash));
+      active.forEach((item, i) => { evaluations += 1; evaluated.push({ ...item, resource, result: results[i] }); });
+    } else {
+      for (const item of active) {
+        const result = await evaluate(item.candidate, resource, item.hash);
+        evaluations += 1;
+        evaluated.push({ ...item, resource, result });
+      }
     }
     const score = (item) => {
       const value = item.result?.[scoreKey] ?? item.result?.objectives?.[scoreKey];
