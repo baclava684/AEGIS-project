@@ -3,8 +3,26 @@ import { computeMovers } from '../engine/movers.js';
 import { crossReference } from '../engine/crossref.js';
 import { resolveForecast } from '../engine/learning.js';
 import { proposeStrategy } from '../engine/strategies.js';
+import { listDividendEvents, computeDividendYields } from '../engine/dividends.js';
+import { listAlertEvents } from '../engine/alerts.js';
+import { marketDate } from '../engine/marketQuotes.js';
 
 export const MCP_TOOL_DEFINITIONS = [
+  {
+    name: 'list_dividend_events', requiredScope: 'read:data',
+    description: 'Calendrier des dividendes éligibles (démonstration exclue) : ex-date, paiement, annonce, statut, source ; aucune date inventée, record date toujours nulle.',
+    inputSchema: { type: 'object', properties: { ticker: { type: 'string' }, timing: { type: 'string', enum: ['upcoming', 'past', 'undated'] } } },
+  },
+  {
+    name: 'get_dividend_yields', requiredScope: 'read:data',
+    description: 'Rendement glissant 12 mois recalculé avec son calcul, ou la raison de son absence ; un rendement élevé est signalé, jamais présenté comme meilleur.',
+    inputSchema: { type: 'object', properties: { ticker: { type: 'string' } } },
+  },
+  {
+    name: 'list_alert_events', requiredScope: 'read:data',
+    description: 'Déclenchements d’alertes de la clé appelante uniquement (observations, aucune cause attribuée).',
+    inputSchema: { type: 'object', properties: { unread_only: { type: 'boolean' } } },
+  },
   {
     name: 'list_political_disclosures', requiredScope: 'read:data',
     description: 'Lit les documents politiques locaux ; HATVP ne constitue pas un flux de transactions.',
@@ -164,7 +182,19 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
   args = validateMcpToolArguments(def, args);
 
   let result;
+  const today = () => marketDate(new Date(), ctx.config.timezone);
+  const symbol = (value) => (typeof value === 'string' && value.trim() ? value.trim().toUpperCase() : null);
   switch (toolName) {
+    case 'list_dividend_events':
+      result = listDividendEvents(ctx.db, { asOf: today(), ticker: symbol(args.ticker), timing: args.timing ?? null, limit: 100 });
+      break;
+    case 'get_dividend_yields':
+      result = computeDividendYields(ctx.db, { asOf: today(), ticker: symbol(args.ticker), limit: 100 });
+      break;
+    case 'list_alert_events':
+      // Propriété par clé : jamais les alertes d'une autre clé, même pour un administrateur.
+      result = listAlertEvents(ctx.db, principal.id, { unreadOnly: args.unread_only === true, limit: 100 });
+      break;
     case 'list_political_disclosures':
       result = listPolitical(ctx.db, { ticker: args.ticker, personId: args.person_id, country: args.country });
       break;

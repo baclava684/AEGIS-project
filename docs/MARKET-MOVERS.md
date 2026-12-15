@@ -37,3 +37,12 @@ implémenté ou validé. FR/US/UE possibles uniquement si des séries sont prés
 - Volumes en titres, pas en valeur ; actifs de prix différents non comparables en
   liquidité économique. Volume inconnu exclu du classement actif.
 - Le pays est celui de la société, pas une identification précise de place de marché.
+
+## Signaux complémentaires (15 décembre 2026)
+
+`GET /api/v1/movers/signals` et section « Signaux complémentaires » de `/movers` (`src/engine/marketSignals.js`) :
+nouveaux plus hauts/bas 52 semaines (≥ 200 observations éligibles sur 365 jours, classés par dépassement relatif de
+l'extrême précédent, jamais par prix), gaps d'ouverture (ouverture vs clôture précédente disponible), volume relatif
+(vs moyenne de 20 séances, aucune valeur manquante tolérée), changement de volatilité (écart-type de 20 rendements
+logarithmiques récents vs 60 antérieurs). Observation de plus de 4 jours ignorée ; cours bruts non ajustés ; aucune
+cause attribuée. Tests : `tests/67-market-signals.test.js`. Les alertes correspondantes restent celles de `docs/ALERTS.md`.

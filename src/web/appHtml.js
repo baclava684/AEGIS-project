@@ -49,10 +49,12 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
       --bg-void:#F2F1ED; --bg-base:#F7F6F2; --bg-elev-1:#FFFFFF; --bg-elev-2:#EFEDE7; --bg-elev-3:#E5E2D9;
       --line-subtle:rgba(12,15,18,.07); --line-base:rgba(12,15,18,.12); --line-strong:rgba(12,15,18,.22);
       --text-hi:#0B0E11; --text-mid:#3F4750; --text-low:#58616B; --text-invert:#F7F6F2;
-      --accent:#87682B; --accent-soft:rgba(135,104,43,.12); --accent-line:rgba(135,104,43,.45);
+      --accent:#735720; --accent-soft:rgba(115,87,32,.12); --accent-line:rgba(115,87,32,.45);
       --up:#0F7A53; --down:#C2302B; --warn:#9A6008; --info:#245D94; --viz-grid:rgba(12,15,18,.08);
     }
     *, *::before, *::after { box-sizing: border-box; }
+    /* L’attribut hidden l’emporte toujours, y compris sur un display en ligne (onglets, champs optionnels). */
+    [hidden] { display: none !important; }
     html, body { margin:0; padding:0; background:var(--bg-base); color:var(--text-hi); font-family:var(--font-ui); line-height:1.55; }
     body { min-height:100vh; display:flex; flex-direction:column; background: radial-gradient(ellipse 80% 45% at 10% 0%, rgba(200,169,106,.05), transparent 60%), var(--bg-base); }
     :focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:3px; }
@@ -86,6 +88,7 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
     .c-nav__panel { position:absolute; top:calc(100% + 6px); left:0; min-width:216px; display:grid; gap:2px; padding:6px; background:var(--bg-elev-2); border:1px solid var(--line-base); border-radius:var(--r-md); box-shadow:0 18px 44px rgba(0,0,0,.38); z-index:210; }
     .c-nav__panel[hidden] { display:none; }
     .c-nav__panel a { width:100%; }
+    .c-nav__panel a.c-nav__sub { padding-left:24px; }
     @media (max-width:640px) {
       .c-nav { position:relative; width:100%; }
       .c-nav__group { position:static; }
@@ -137,6 +140,8 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
 
     .c-table-wrap { min-width:0; max-width:100%; overflow-x:auto; border:1px solid var(--line-base); border-radius:var(--r-md); background:var(--bg-elev-1); }
     .c-table a { color:var(--text-hi); text-decoration:underline; text-underline-offset:.15em; }
+    /* Liens de contenu sans classe : jamais le bleu par défaut du navigateur (contraste insuffisant en thème sombre). */
+    #app-main a:not([class]) { color:var(--text-hi); text-decoration:underline; text-underline-offset:.15em; }
     .c-table { width:100%; border-collapse:collapse; font-size:13.5px; }
     .c-table th, .c-table td { padding:11px 14px; text-align:left; border-bottom:1px solid var(--line-subtle); }
     .c-table thead th { background:var(--bg-elev-2); font-family:var(--font-mono); font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--text-low); white-space:nowrap; }
@@ -150,6 +155,9 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
 
     .c-footer { background:var(--bg-void); border-top:1px solid var(--line-base); padding:28px 0; font-size:12.5px; color:var(--text-low); }
     @media (max-width: 980px) { .c-grid-4, .c-grid-3, .c-grid-2, .c-asym { grid-template-columns: minmax(0,1fr); } }
+    /* Dividendes, vue mensuelle : grille sur grand écran, agenda (jours avec événements) sur petit écran. */
+    .c-month-agenda { display: none !important; }
+    @media (max-width: 980px) { .c-month-grid { display: none !important; } .c-month-agenda { display: grid !important; } }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration:0.01ms !important; animation-duration:0.01ms !important; } }
     .c-toast { position:fixed; right:20px; bottom:20px; z-index:950; max-width:min(420px,calc(100vw - 40px)); padding:12px 16px; border-radius:var(--r-md); border:1px solid var(--line-strong); background:var(--bg-elev-2); color:var(--text-hi); font-size:13.5px; box-shadow:0 18px 40px -18px rgba(0,0,0,.6); }
     .c-toast[hidden] { display:none; }
@@ -295,6 +303,8 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
             <a href="/previsions" data-link data-i18n="nav.forecasts">${tr('nav.forecasts')}</a>
             <a href="/recommandations" data-link data-i18n="nav.recommendations">${tr('nav.recommendations')}</a>
             <a href="/strategies" data-link data-i18n="nav.strategies">${tr('nav.strategies')}</a>
+            <a href="/discord" data-link data-i18n="nav.discordSub" class="c-nav__sub">${tr('nav.discordSub')}</a>
+            <a href="/assistant" data-link data-i18n="nav.assistantSub" class="c-nav__sub">${tr('nav.assistantSub')}</a>
             <a href="/calendrier" data-link data-i18n="nav.calendar">${tr('nav.calendar')}</a>
           </div>
         </div>
@@ -304,8 +314,9 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
             <a href="/insider" data-link data-i18n="nav.insider">${tr('nav.insider')}</a>
             <a href="/politique" data-link data-i18n="nav.political">${tr('nav.political')}</a>
             <a href="/movers" data-link data-i18n="nav.movers">${tr('nav.movers')}</a>
+            <a href="/dividendes" data-link data-i18n="nav.dividends">${tr('nav.dividends')}</a>
+            <a href="/alertes" data-link data-i18n="nav.alerts" id="nav-alerts-link">${tr('nav.alerts')}</a>
             <a href="/cross-ref" data-link data-i18n="nav.crossref">${tr('nav.crossref')}</a>
-            <a href="/discord" data-link data-i18n="nav.discord">${tr('nav.discord')}</a>
           </div>
         </div>
         <div class="c-nav__group">
@@ -321,6 +332,7 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
           <button type="button" class="c-nav__toggle" aria-expanded="false" aria-controls="nav-menu-admin"><span data-i18n="nav.admin">${tr('nav.admin')}</span><svg class="c-nav__caret" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <div class="c-nav__panel" id="nav-menu-admin" hidden>
             <a href="/admin" data-link data-i18n="nav.adminConsole">${tr('nav.adminConsole')}</a>
+            <a href="/donnees" data-link data-i18n="nav.data">${tr('nav.data')}</a>
             <a href="/acces" data-link data-i18n="nav.access">${tr('nav.access')}</a>
             <a href="/status" data-link data-i18n="nav.status">${tr('nav.status')}</a>
             <a href="/settings" data-link data-i18n="nav.settings">${tr('nav.settings')}</a>
