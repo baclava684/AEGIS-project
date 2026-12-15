@@ -324,6 +324,24 @@ paths:
       responses:
         "200": { description: "{ conversation: { messages, actions, origin } } — origin non nul pour un import Discord (texte original, métadonnées, extraction, verification dérivée des actions)" }
         "404": { description: "Conversation introuvable" }
+  /api/v1/assistant/conversations/{id}/export:
+    get:
+      summary: Exporter une conversation (rapport Markdown ou JSON), propriétaire seulement (read:data)
+      description: |
+        Faits stockés uniquement : messages, origine importée, actions et résultats réels. Le Markdown échappe le texte
+        utilisateur (aucun HTML ni lien actif injecté) ; Content-Disposition attachment.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^cnv_[a-f0-9]{16}$' } }
+        - { name: format, in: query, required: false, schema: { type: string, enum: [md, json], default: md } }
+      responses:
+        "200": { description: "text/markdown ou application/json" }
+        "400": { description: "Format inconnu" }
+        "401": { description: "Authentification requise" }
+        "404": { description: "Conversation introuvable (ou d'une autre clé)" }
   /api/v1/assistant/conversations/{id}/messages:
     post:
       summary: Soumettre une idée ; réponse structurée déterministe (aucun modèle de langage externe)

@@ -917,7 +917,10 @@
           <ul style="list-style:none;margin:0;padding:0;display:grid;gap:4px;">${list.conversations.map((c) => `<li><a href="/assistant" data-conv="${esc(c.id)}" ${c.id === currentId ? 'aria-current="true"' : ''} style="color:var(--text-hi);${c.id === currentId ? 'font-weight:600;' : ''}">${esc(c.title)}</a><br><span class="t-micro">${esc(dateTimeFr(c.updated_at) || c.updated_at)}</span></li>`).join('') || `<li class="t-micro">${t('assistant.noConversation')}</li>`}</ul>
         </nav>
         <section class="c-card" aria-labelledby="assistant-thread-title" style="display:grid;gap:12px;grid-column:span 2;min-width:0;">
-          <h2 id="assistant-thread-title" style="margin:0;font-size:16px;">${conv ? esc(conv.title) : t('assistant.startHint')}</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;justify-content:space-between;">
+            <h2 id="assistant-thread-title" style="margin:0;font-size:16px;">${conv ? esc(conv.title) : t('assistant.startHint')}</h2>
+            ${conv ? `<span class="t-micro">${t('assistant.export')} <a href="/api/v1/assistant/conversations/${encodeURIComponent(conv.id)}/export" download>Markdown</a> · <a href="/api/v1/assistant/conversations/${encodeURIComponent(conv.id)}/export?format=json" download>JSON</a></span>` : ''}
+          </div>
           ${conv?.origin ? originCard(conv.origin) : ''}
           <ol style="list-style:none;margin:0;padding:0;display:grid;gap:10px;" aria-live="polite">${conv ? conv.messages.map((m) => `<li style="border-left:3px solid ${m.role === 'user' ? 'var(--line-strong)' : 'var(--accent-line)'};padding:4px 10px;">
             <span class="t-micro">${m.role === 'user' ? t('assistant.you') : t('assistant.assistant')} · ${esc(dateTimeFr(m.created_at) || m.created_at)}</span>

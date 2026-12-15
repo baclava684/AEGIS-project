@@ -422,3 +422,15 @@ sur série constante dans research/. Re-mesure P4-10 avec PBO corrigé lancée (
 P4-9 : `search.workers` (défaut 1) → pool worker_threads, concurrence bornée par échelon, écritures dans le fil
 principal ; résultats strictement identiques au séquentiel (tests 68). Gain de vitesse non encore mesuré sur cœurs
 libres. verify:all 477/0.
+
+
+## Fin de session — 2026-12-15
+
+- `4e0f521` research/ : `finiteValues` ne convertit plus null/undefined/''/booléens en 0 (P4-12, défaut 3). verify:all 478/0.
+- `9b29fcd` Obsidian : tableaux de bord natifs Bases (9 blocs, syntaxe vérifiée sur help.obsidian.md, YAML PyYAML 9/9) ;
+  rendement indiqué/forward écarté et documenté. verify:all 479/0.
+- `c613f44` Alertes dividendes : défaut corrigé (deuxième ligne d'une même ex-date perdue comme doublon), concordance
+  des sources, filtre `sources`, note de formulaire par type. Navigateur 4/4. verify:all 480/0.
+- `b156d3b` Import Discord dans l'assistant (§5.8), migration 021. Navigateur 4/4, OpenAPI 74. verify:all 484/0.
+- Re-mesure P4-10 après correction du PBO : 23/1000 = 2,30 % [1,46 ; 3,43], mêmes graines, PBO identique sur
+  1 000/1 000 runs (≤ 3 finalistes : les deux énumérations coïncident).

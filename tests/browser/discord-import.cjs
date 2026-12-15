@@ -36,6 +36,13 @@ const MESSAGE = 'Gros setup momentum sur AIR.PA et $XYZW : achat à 160, stop 17
     assert.equal(await page.locator('#app-main img[src="x"]').count(), 0);
     assert.equal(await page.locator('a[href^="https://discord.com/channels/"]').count(), 1);
     assert.equal(await page.locator('a[href="https://example.com/chart.png"]').count(), 0, 'lien cité affiché en texte, non cliquable');
+    if (width === 1440 && theme === 'dark') {
+      const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Markdown' }).click()]);
+      const body = fs.readFileSync(await download.path(), 'utf8');
+      assert.match(download.suggestedFilename(), /^ASSISTANT--cnv_[a-f0-9]{16}\.md$/);
+      assert.match(body, /Message d’origine importé \(Discord\)/);
+      assert.match(body, /\\<img src=x onerror=alert\(1\)\\>/, 'balise échappée dans l’export');
+    }
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
     await page.evaluate(axe);
     const violations = await page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] })).violations.map((v) => `${v.id}:${v.nodes.length}`));
