@@ -17,15 +17,16 @@ import { normalCdf } from '../quant/linalg.js';
 import { normalQuantile } from '../statistics.js';
 import { averageRanks, clamp, mean, quantile, seededRandom, spearman, standardDeviation } from './canonical.js';
 
-/** Test de moyenne avec erreur standard de Newey–West (HAC). */
-export function neweyWestTest(series, { lag = 0, nullMean = 0 } = {}) {
-  const clean = series.filter(Number.isFinite);
-  const n = clean.length;
-  if (n < 4) return { n, mean: null, standard_error: null, t_statistic: null, p_value: null, lag };
-  const avg = mean(clean);
-  const residuals = clean.map((value) => value - avg);
+/**
+ * Variance de long terme de Newey–West (noyau de Bartlett) sur des résidus
+ * déjà centrés : γ0 + 2·Σ_{l=1..L} (1 − l/(L+1))·γl, avec γl = Σ r_t·r_{t−l} / n.
+ * Source unique du noyau HAC (P4-12) : `research/statistics.hacMeanTest`
+ * l'appelle avec sa propre bande passante automatique.
+ */
+export function neweyWestLongRunVariance(residuals, maxLag) {
+  const n = residuals.length;
+  if (!n) return null;
   let longRunVariance = mean(residuals.map((value) => value ** 2));
-  const maxLag = Math.max(0, Math.min(Math.floor(lag), n - 2));
   for (let order = 1; order <= maxLag; order += 1) {
     let covariance = 0;
     for (let index = order; index < n; index += 1) covariance += residuals[index] * residuals[index - order];
@@ -33,7 +34,18 @@ export function neweyWestTest(series, { lag = 0, nullMean = 0 } = {}) {
     const weight = 1 - order / (maxLag + 1);
     longRunVariance += 2 * weight * covariance;
   }
-  longRunVariance = Math.max(longRunVariance, 1e-24);
+  return longRunVariance;
+}
+
+/** Test de moyenne avec erreur standard de Newey–West (HAC). */
+export function neweyWestTest(series, { lag = 0, nullMean = 0 } = {}) {
+  const clean = series.filter(Number.isFinite);
+  const n = clean.length;
+  if (n < 4) return { n, mean: null, standard_error: null, t_statistic: null, p_value: null, lag };
+  const avg = mean(clean);
+  const residuals = clean.map((value) => value - avg);
+  const maxLag = Math.max(0, Math.min(Math.floor(lag), n - 2));
+  const longRunVariance = Math.max(neweyWestLongRunVariance(residuals, maxLag), 1e-24);
   const standardError = Math.sqrt(longRunVariance / n);
   const tStatistic = (avg - nullMean) / standardError;
   const pValue = 2 * (1 - normalCdf(Math.abs(tStatistic)));
@@ -94,10 +106,16 @@ export function sharpeRatio(returns, { annualization = 1, riskFreePerPeriod = 0 
   return mean(clean) / sd * Math.sqrt(annualization);
 }
 
-function moments(returns) {
+/**
+ * Moments d'échantillon d'une série de rendements : Sharpe par période
+ * (moyenne / écart-type ddof=1), asymétrie et excès de kurtosis (moments
+ * centrés de population). `null` si moins de `minObservations` valeurs finies
+ * ou variance numériquement nulle (écart-type <= 1e-18).
+ */
+export function returnMoments(returns, { minObservations = 4 } = {}) {
   const clean = returns.filter(Number.isFinite);
   const n = clean.length;
-  if (n < 4) return null;
+  if (n < Math.max(2, minObservations)) return null;
   const avg = mean(clean);
   const sd = standardDeviation(clean, { ddof: 1 });
   if (!(sd > 1e-18)) return null;
@@ -120,8 +138,8 @@ function moments(returns) {
  * Probabilistic Sharpe Ratio : probabilité que le vrai Sharpe dépasse
  * `benchmarkSharpe`, en tenant compte de la non-normalité et de la longueur.
  */
-export function probabilisticSharpeRatio(returns, { benchmarkSharpe = 0 } = {}) {
-  const stats = moments(returns);
+export function probabilisticSharpeRatio(returns, { benchmarkSharpe = 0, minObservations = 4 } = {}) {
+  const stats = returnMoments(returns, { minObservations });
   if (!stats) return { psr: null, observations: returns.length, sharpe: null, benchmark_sharpe: benchmarkSharpe };
   const { n, sharpe, skewness, excess_kurtosis: excessKurtosis } = stats;
   const varianceTerm = Math.max(1e-12, 1 - skewness * sharpe + ((excessKurtosis + 2) / 4) * sharpe * sharpe);
@@ -146,10 +164,20 @@ export function expectedMaxSharpe(trialSharpes, { trialCount = null } = {}) {
   const count = trialCount ?? clean.length;
   if (!(count > 1)) return 0;
   const variance = clean.length > 1 ? standardDeviation(clean, { ddof: 1 }) ** 2 : 0;
-  if (!(variance > 0)) return 0;
+  return expectedMaxSharpeFromVariance(variance, count);
+}
+
+/**
+ * Formule de Bailey & López de Prado (2014) pour E[max SR] sous H0 :
+ * √V · ((1−γ)·Φ⁻¹(1 − 1/N) + γ·Φ⁻¹(1 − 1/(N·e))), γ = constante d'Euler–Mascheroni.
+ * `variance` est la variance des Sharpes entre essais : empirique dans
+ * `expectedMaxSharpe`, théorique 1/(T−1) dans la façade `research/` (P4-12).
+ */
+export function expectedMaxSharpeFromVariance(variance, trialCount) {
+  if (!(trialCount > 1) || !(variance > 0)) return 0;
   const eulerGamma = 0.5772156649015329;
-  const first = normalQuantile(1 - 1 / count);
-  const second = normalQuantile(1 - 1 / (count * Math.E));
+  const first = normalQuantile(1 - 1 / trialCount);
+  const second = normalQuantile(1 - 1 / (trialCount * Math.E));
   return Math.sqrt(variance) * ((1 - eulerGamma) * first + eulerGamma * second);
 }
 
@@ -159,7 +187,7 @@ export function expectedMaxSharpe(trialSharpes, { trialCount = null } = {}) {
  * candidats rejetés, pas seulement le vainqueur.
  */
 export function deflatedSharpeRatio(returns, { trialSharpes = [], trialCount = null, annualization = 1 } = {}) {
-  const stats = moments(returns);
+  const stats = returnMoments(returns);
   if (!stats) return { dsr: null, expected_max_sharpe: null, observations: returns.length, trial_count: trialCount ?? trialSharpes.length };
   const count = trialCount ?? trialSharpes.length;
   const benchmark = expectedMaxSharpe(trialSharpes, { trialCount: count });
@@ -177,7 +205,7 @@ export function deflatedSharpeRatio(returns, { trialSharpes = [], trialCount = n
 
 /** Longueur minimale d'historique pour qu'un Sharpe soit significatif. */
 export function minimumTrackRecordLength(returns, { benchmarkSharpe = 0, confidence = 0.95 } = {}) {
-  const stats = moments(returns);
+  const stats = returnMoments(returns);
   if (!stats || !(stats.sharpe > benchmarkSharpe)) return { observations_required: null, current_observations: stats?.n ?? 0, sufficient: false };
   const z = normalQuantile(confidence);
   const varianceTerm = Math.max(1e-12, 1 - stats.skewness * stats.sharpe + ((stats.excess_kurtosis + 2) / 4) * stats.sharpe ** 2);
@@ -204,29 +232,51 @@ function combinations(values, choose) {
   return result;
 }
 
-function scoreVector(matrix, metric) {
+function scoreVector(matrix, metric, undefinedSharpe = 0) {
   const scores = [];
   for (let column = 0; column < matrix[0].length; column += 1) {
     const values = matrix.map((row) => row[column]).filter(Number.isFinite);
-    if (metric === 'sharpe') scores.push(sharpeRatio(values) ?? 0);
+    if (metric === 'sharpe') scores.push(sharpeRatio(values) ?? undefinedSharpe);
     else scores.push(mean(values) ?? -Infinity);
   }
   return scores;
 }
 
+/** Rang ordinal 1..n : ex æquo départagés par l'indice (le plus petit d'abord). */
+function ordinalRank(values, target) {
+  let rank = 1;
+  for (let index = 0; index < values.length; index += 1) {
+    if (values[index] < values[target] || (values[index] === values[target] && index < target)) rank += 1;
+  }
+  return rank;
+}
+
 /**
- * Probability of Backtest Overfitting par CSCV.
+ * Probability of Backtest Overfitting par CSCV (Bailey, Borwein, López de
+ * Prado & Zhu, 2017).
  *
  * `performanceMatrix[t][n]` = rendement (ou statistique) du candidat n à la
- * période t. Les lignes doivent être chronologiques. Chaque combinaison
- * choisit S/2 blocs comme « train », le complément comme « test », sélectionne
- * le meilleur candidat IS puis mesure son rang OOS. PBO = fraction des
- * logits <= 0 (le gagnant IS finit sous la médiane OOS).
+ * période t. Les lignes doivent être chronologiques. Les S blocs sont combinés
+ * de TOUTES les C(S, S/2) façons : chaque combinaison sert de « train », son
+ * complément de « test » ; le meilleur candidat IS est repéré puis son rang
+ * OOS mesuré, ω = rang/(N+1), λ = ln(ω/(1−ω)). PBO = fraction des λ <= 0
+ * (le gagnant IS finit à ou sous la médiane OOS).
+ *
+ * Conventions paramétrables (défauts = définition de référence du noyau) :
+ * - `ranking` : 'average' (rangs moyens des ex æquo) ou 'ordinal' (ex æquo
+ *   départagés par l'indice, convention historique de `research/`) ;
+ * - `overfitRule` : 'lambda_le_0' (défaut, conservateur) ou 'lambda_lt_0'
+ *   (la médiane exacte, possible si N impair, n'est pas comptée) ;
+ * - `undefinedSharpe` : score d'un candidat dont le Sharpe est indéfini
+ *   (variance nulle) ; 0 par défaut, -Infinity côté `research/`.
  */
 export function probabilityOfBacktestOverfitting(performanceMatrix, {
   partitions = 8,
   metric = 'sharpe',
   maxCombinations = 5000,
+  ranking = 'average',
+  overfitRule = 'lambda_le_0',
+  undefinedSharpe = 0,
 } = {}) {
   if (!Array.isArray(performanceMatrix) || performanceMatrix.length < 4) throw new RangeError('Matrice de performance insuffisante.');
   const columns = performanceMatrix[0]?.length || 0;
@@ -234,13 +284,19 @@ export function probabilityOfBacktestOverfitting(performanceMatrix, {
   if (performanceMatrix.some((row) => !Array.isArray(row) || row.length !== columns)) throw new RangeError('Matrice de performance irrégulière.');
   if (!Number.isInteger(partitions) || partitions < 2 || partitions % 2 !== 0) throw new RangeError('partitions doit être un entier pair >= 2.');
   if (!['sharpe', 'mean'].includes(metric)) throw new RangeError('Métrique PBO inconnue.');
+  if (!['average', 'ordinal'].includes(ranking)) throw new RangeError('Classement PBO inconnu (average ou ordinal).');
+  if (!['lambda_le_0', 'lambda_lt_0'].includes(overfitRule)) throw new RangeError('Règle PBO inconnue (lambda_le_0 ou lambda_lt_0).');
   const boundaries = Array.from({ length: partitions + 1 }, (_, index) => Math.floor(index * performanceMatrix.length / partitions));
   if (new Set(boundaries).size !== boundaries.length) throw new RangeError('Pas assez de périodes pour le nombre de partitions.');
   const blocks = Array.from({ length: partitions }, (_, index) => performanceMatrix.slice(boundaries[index], boundaries[index + 1]));
-  // Fixer le bloc 0 côté train évite de compter deux fois une partition et
-  // son complément exact, qui portent la même information.
-  const remaining = Array.from({ length: partitions - 1 }, (_, index) => index + 1);
-  const trainCombinations = combinations(remaining, partitions / 2 - 1).map((rest) => [0, ...rest]);
+  // P4-12 : toutes les C(S, S/2) combinaisons, comme dans CSCV. Une
+  // combinaison et son complément ne portent PAS la même information : les
+  // rôles train/test sont inversés, donc le gagnant IS change. L'ancienne
+  // version (bloc 0 fixé côté train, C(S-1, S/2-1) combinaisons) s'écartait
+  // de la définition jusqu'à 0,5 de PBO sur des fixtures identiques
+  // (docs/experiments/P4-12-statistics-comparison.json).
+  const allBlocks = Array.from({ length: partitions }, (_, index) => index);
+  const trainCombinations = combinations(allBlocks, partitions / 2);
   if (trainCombinations.length > maxCombinations) throw new RangeError(`Trop de combinaisons PBO (${trainCombinations.length} > ${maxCombinations}).`);
   const logits = [];
   const rankCorrelations = [];
@@ -250,24 +306,27 @@ export function probabilityOfBacktestOverfitting(performanceMatrix, {
     const testBlocks = Array.from({ length: partitions }, (_, index) => index).filter((index) => !trainSet.has(index));
     const trainMatrix = trainBlocks.flatMap((index) => blocks[index]);
     const testMatrix = testBlocks.flatMap((index) => blocks[index]);
-    const trainScores = scoreVector(trainMatrix, metric);
-    const testScores = scoreVector(testMatrix, metric);
+    const trainScores = scoreVector(trainMatrix, metric, undefinedSharpe);
+    const testScores = scoreVector(testMatrix, metric, undefinedSharpe);
     let best = 0;
     for (let index = 1; index < columns; index += 1) if (trainScores[index] > trainScores[best]) best = index;
-    const ranks = averageRanks(testScores);
-    const rank = ranks[best];
+    const rank = ranking === 'ordinal' ? ordinalRank(testScores, best) : averageRanks(testScores)[best];
     const omega = rank / (columns + 1);
     const logit = Math.log(omega / (1 - omega));
     logits.push(logit);
     rankCorrelations.push(spearman(trainScores, testScores));
     selected.push({ train_blocks: trainBlocks, test_blocks: testBlocks, best_candidate: best, train_score: trainScores[best], test_score: testScores[best], test_rank: rank, logit });
   }
-  const overfit = logits.filter((value) => value <= 0).length;
+  // Comparaison exacte sur les rangs (2·rang vs N+1) plutôt que sur le logit
+  // flottant : λ <= 0 ⇔ rang <= (N+1)/2 ; λ < 0 ⇔ rang < (N+1)/2.
+  const overfit = selected.filter(({ test_rank: rank }) => (overfitRule === 'lambda_le_0' ? 2 * rank <= columns + 1 : 2 * rank < columns + 1)).length;
   const finiteRanks = rankCorrelations.filter(Number.isFinite);
   return {
     method: 'CSCV',
     partitions,
     metric,
+    ranking,
+    overfit_rule: overfitRule,
     candidates: columns,
     combinations: logits.length,
     pbo: overfit / logits.length,
