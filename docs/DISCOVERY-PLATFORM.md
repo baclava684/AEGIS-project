@@ -22,7 +22,7 @@ code d'ordre dans ce module.
 | `models.js` | 645 | moyenne, ridge, elastic net, logistique, forêt aléatoire (histogrammes), boosting, arbre symbolique |
 | `symbolic.js` | 372 | expressions, opérateurs protégés, simplification, programmation génétique Pareto |
 | `validation.js` | 327 | holdout final, fenêtre de validation disjointe, walk-forward purgé/embargoé, contrôle d'intégrité, coffre de holdout |
-| `statistics.js` | 338 | HAC Newey-West, BH/BY, PSR, DSR, Sharpe maximal attendu, PBO, White reality check |
+| `statistics.js` | 397 | HAC Newey-West, BH/BY, PSR, DSR, Sharpe maximal attendu, PBO, White reality check ; noyau statistique partagé avec `research/` (P4-12) |
 | `backtest.js` | 403 | poids cibles, contraintes, exécution décalée, coûts, slippage, impact, scénarios de coûts |
 | `search.js` | 496 | espace de recherche versionné, échantillonnage, mutation, successive halving, NSGA-II, recherche aléatoire |
 | `store.js` | 429 | SQLite : datasets, features, hypothèses, expériences, événements, runs, checkpoints, artefacts, holdout |
@@ -248,3 +248,8 @@ comme tâche P4-12 dans `docs/PLAN-PRIORISE.md`. Piste privilégiée : faire de
 `discovery/` le noyau statistique (features causales, holdout, coûts) et de
 `research/` la façade applicative (API, scheduler, registre SQLite applicatif),
 en supprimant les implémentations redondantes après tests de non-régression.
+
+**État P4-12 :** les statistiques sont consolidées — `research/statistics.js`
+délègue FDR, noyau HAC, PSR/DSR, PBO, Φ et Pearson à ce module, avec ses
+conventions documentées. Mesures et défauts corrigés :
+`docs/DISCOVERY-REPORT.md` §4 ter.
