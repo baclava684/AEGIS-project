@@ -49,6 +49,8 @@ export async function runBootstrap({
   if (repCount === 0 && config.appEnv !== 'production' && actualCompanies > 0) {
     await generateWeeklyReport(db, vault, { sourcesHealth: ingestion.getSourcesHealth(), timezone: config.timezone });
   }
+  // Cartes de contenu à jour des prévisions et du rapport produits ci-dessus (sans réécriture si inchangées).
+  await vault.buildNavigation();
   await vault.integrityCheck();
 
   // Reprise automatique de tout job tué en cours avant redémarrage
