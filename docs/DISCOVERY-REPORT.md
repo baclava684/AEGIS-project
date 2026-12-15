@@ -17,7 +17,7 @@ Ce rapport ne dit que ce qui a été exécuté. Les chiffres renvoient à
 | Moteur de découverte (16 modules, 6 796 lignes) | `src/engine/discovery/` | implémenté, testé |
 | CLI d'étude reproductible | `scripts/discover.js` (`npm run discover`) | exécutée de bout en bout |
 | Banc de mesure | `scripts/benchmark-discovery.js` (`npm run benchmark:discovery`) | exécuté, résultats JSON |
-| Tests dédiés | `tests/40…44-discovery-*.test.js` (38 tests ; **327 tests au total, 0 échec**) | passants |
+| Tests dédiés | `tests/59…63-discovery-*.test.js` (38 tests ; **327 tests au total, 0 échec**) | passants |
 | Matrice d'évaluation des dépôts | `docs/REPO-EVALUATION-MATRIX.md` | licences vérifiées le 2026-12-03 via l'API GitHub |
 | Conception et garanties | `docs/DISCOVERY-PLATFORM.md` | à jour |
 | Mesures | `docs/BENCHMARKS.md` §8 | chiffres réels |

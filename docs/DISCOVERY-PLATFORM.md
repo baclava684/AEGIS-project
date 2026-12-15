@@ -169,11 +169,11 @@ accéder au holdout. Ces trois opérations lèvent `Privilège refusé` — test
 
 | Fichier | Tests | Ce qui est épinglé |
 | --- | ---: | --- |
-| `tests/40-discovery-data-features.test.js` | 9 | canonicalisation, doublons/dates, étiquettes, **cible alignée sur le lag d'exécution**, couverture, registre scellé, **non-anticipation**, matrice cross-sectionnelle |
-| `tests/41-discovery-statistics-validation.test.js` | 8 | HAC, BH/BY, PSR/DSR, PBO, reality check, purge/embargo, holdout à usage unique, modèles |
-| `tests/42-discovery-search-symbolic-store.test.js` | 8 | espace/graines, successive halving, NSGA-II, recherche aléatoire, expressions/GP, store (dédup, échecs, checkpoints), permissions d'agent |
-| `tests/43-discovery-engine-integration.test.js` | 11 | calibration monde nul/signal, holdout unique, compteurs distincts, lineage, reproductibilité, invariance de permutation, **cible/purge alignées sur l'exécution**, **identité du protocole**, **fenêtre de validation disjointe**, absence de holdout dans les plis, agents |
-| `tests/44-discovery-cli.test.js` | 2 | étude CLI de bout en bout, cohérence base/rapport, essai à blanc sans artefact |
+| `tests/59-discovery-data-features.test.js` | 9 | canonicalisation, doublons/dates, étiquettes, **cible alignée sur le lag d'exécution**, couverture, registre scellé, **non-anticipation**, matrice cross-sectionnelle |
+| `tests/60-discovery-statistics-validation.test.js` | 8 | HAC, BH/BY, PSR/DSR, PBO, reality check, purge/embargo, holdout à usage unique, modèles |
+| `tests/61-discovery-search-symbolic-store.test.js` | 8 | espace/graines, successive halving, NSGA-II, recherche aléatoire, expressions/GP, store (dédup, échecs, checkpoints), permissions d'agent |
+| `tests/62-discovery-engine-integration.test.js` | 11 | calibration monde nul/signal, holdout unique, compteurs distincts, lineage, reproductibilité, invariance de permutation, **cible/purge alignées sur l'exécution**, **identité du protocole**, **fenêtre de validation disjointe**, absence de holdout dans les plis, agents |
+| `tests/63-discovery-cli.test.js` | 2 | étude CLI de bout en bout, cohérence base/rapport, essai à blanc sans artefact |
 
 ## 10. Mesures
 

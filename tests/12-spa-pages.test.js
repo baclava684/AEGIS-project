@@ -381,6 +381,13 @@ test('SPA : toutes les pages se rendent en anglais sans erreur', async () => {
     await ui.navigate('/acces', 'Request access');
     await ui.navigate('/styleguide', 'Style guide');
     await ui.navigate('/status', 'Health');
+    await ui.navigate('/insider', 'Insider transactions — SEC Form 4');
+    assert.ok(!ui.root.innerHTML.includes('Aucune déclaration disponible'), 'page insider en anglais');
+    await ui.navigate('/politique', 'Political disclosures — documents and transactions');
+    await ui.navigate('/movers', 'Market movers — local universe');
+    await ui.navigate('/cross-ref', 'Info Trading — source cross-reference');
+    await ui.navigate('/cross-ref/AIR.PA', 'Info Trading — source cross-reference');
+    await ui.navigate('/recherche', 'Administrator access required');
     await ui.navigate('/admin', 'Sign in');
     await ui.navigate('/inconnu', 'Page not found');
   } finally {

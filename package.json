@@ -2,6 +2,7 @@
   "name": "meridien",
   "version": "1.0.0",
   "description": "Méridien — Plateforme autonome d'analyse boursière, prévision calibrée et mémoire centrale Obsidian",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.16.0"
@@ -19,7 +20,7 @@
     "benchmark:discovery": "node scripts/benchmark-discovery.js",
     "benchmark:quant-research": "node scripts/benchmark-quant-research.js",
     "benchmark:simulation": "node scripts/benchmark-simulation.js",
-    "lint": "node scripts/lint.js && eslint src scripts tests",
+    "lint": "npm run check:syntax && npm run check:lint",
     "check:lint": "eslint src scripts tests",
     "build": "node scripts/build.js",
     "smoke": "node scripts/smoke-e2e.js",
