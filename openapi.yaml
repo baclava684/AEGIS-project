@@ -481,7 +481,8 @@ paths:
         `yield_pct` null avec `unavailable_reason` si devise différente, sources divergentes pour une même
         ex-date, cours absent ou trop ancien. Versements d'une même source additionnés, totaux entre sources
         comparés ; annulés/estimés exclus (`excluded_status_rows`) ; double comptage annuel signalé. Rendement ≥ 8 % signalé
-        (`high_yield_check_price_and_special_dividends`), jamais présenté comme meilleur. Soutenabilité non calculée (null).
+        (`high_yield_check_price_and_special_dividends`), jamais présenté comme meilleur. Soutenabilité : taux de distribution
+        sur 4 trimestres consécutifs publiés (BPA point-in-time, devise supposée), sinon null avec raison.
       parameters:
         - { name: as_of, in: query, schema: { type: string, format: date } }
         - { name: ticker, in: query, schema: { type: string, pattern: '^[A-Za-z0-9.^_-]{1,24}$' } }

@@ -1060,7 +1060,9 @@
         <td style="font-size:12.5px;">${calc}</td>
         <td>${t(`dividends.freq.${r.observed_frequency.label}`)}<br><span class="t-micro">${t('dividends.freqCount', { n: r.observed_frequency.payments_24m })}</span></td>
         <td>${r.flags.map(flagChip).join(' ') || t('common.dash')}</td>
-        <td>${missing}</td>
+        <td style="font-size:12.5px;">${r.sustainability.payout_ratio !== null
+          ? `${t('dividends.payout', { pct: fmt(r.sustainability.payout_ratio * 100, 1) })}<br><span class="t-micro">${t('dividends.cover', { x: fmt(r.sustainability.earnings_cover, 2), periods: esc(r.sustainability.eps_periods.at(-1) + ' → ' + r.sustainability.eps_periods[0]) })}</span>${(r.sustainability.flags || []).includes('payout_above_earnings') ? `<br><span class="c-chip c-chip--warn">${t('dividends.payoutAbove')}</span>` : ''}`
+          : `${missing}<br><span class="t-micro">${esc(r.sustainability.reason || '')}</span>`}</td>
       </tr>`;
     }).join('') || `<tr><td colspan="6">${t('dividends.noYields')}</td></tr>`;
     root.innerHTML = `<section style="display:grid;gap:20px;">

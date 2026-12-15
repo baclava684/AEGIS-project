@@ -233,7 +233,8 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 ## Dividendes (§5.4) — 2026-12-15
 
 - [x] Onglet dédié, calendrier filtrable, rendement glissant expliqué, divergences, avertissement rendement élevé
-- [ ] Soutenabilité (taux de distribution, couvertures) — nécessite résultats/flux fiables
+- [x] Taux de distribution point-in-time (BPA trimestriels)
+- [ ] Couverture par flux de trésorerie libre (nombre d’actions requis)
 - [ ] Rendement prévisionnel/indiqué distinct du trailing
 - [ ] Watchlist et alertes dividendes ; vue calendrier mensuelle ; outil MCP
 - [ ] Conversion des sous-unités (pence) et ex-dates Yahoo en fuseau de la place

@@ -103,6 +103,29 @@ export function observedFrequency(exDates, asOf, firstKnownExDate = null) {
   return { label: 'irregular', payments_24m: count };
 }
 
+/** Trimestre « AAAA-Qn » → index continu (AAAA × 4 + n − 1), sinon null. */
+function quarterIndex(period) {
+  const m = /^(\d{4})-Q([1-4])$/.exec(String(period || ''));
+  return m ? Number(m[1]) * 4 + Number(m[2]) - 1 : null;
+}
+
+/**
+ * BPA glissant point-in-time : les 4 derniers trimestres publiés au plus tard à `asOf`, consécutifs, sources
+ * éligibles, BPA fini. Sinon null avec raison (jamais de complétion ni d'annualisation d'un trimestre isolé).
+ */
+export function trailingEps(rows, asOf) {
+  const published = rows
+    .filter((r) => r.date_publication <= asOf && isEligibleIntelligenceSource(r.source) && quarterIndex(r.period) !== null)
+    .sort((a, b) => quarterIndex(b.period) - quarterIndex(a.period));
+  const last4 = published.slice(0, 4);
+  if (last4.length < 4) return { value: null, reason: 'fewer_than_4_published_quarters', periods: last4.map((r) => r.period) };
+  for (let i = 1; i < 4; i += 1) {
+    if (quarterIndex(last4[i - 1].period) - quarterIndex(last4[i].period) !== 1) return { value: null, reason: 'non_consecutive_quarters', periods: last4.map((r) => r.period) };
+  }
+  if (last4.some((r) => !Number.isFinite(r.eps))) return { value: null, reason: 'missing_eps', periods: last4.map((r) => r.period) };
+  return { value: last4.reduce((sum, r) => sum + r.eps, 0), reason: null, periods: last4.map((r) => r.period), published_through: last4[0].date_publication };
+}
+
 function validateCommon({ asOf, country, currency, ticker, limit, offset }) {
   if (!isValidCivilDate(asOf)) throw invalid('Date de référence invalide (AAAA-MM-JJ).');
   if (country !== null && (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country))) throw invalid('Pays invalide (code ISO à deux lettres).');
@@ -193,6 +216,26 @@ export function listDividendEvents(db, {
  * cours éligible ≤ asOf (au plus 10 jours d'ancienneté), même devise. Chaque ligne explique son calcul
  * ou la raison de son absence (`yield_pct: null`).
  */
+/**
+ * Taux de distribution glissant = dividendes détachés sur 12 mois ÷ BPA des 4 derniers trimestres publiés.
+ * Calculé seulement si le rendement l'est (mêmes versements, même devise de versement que la cotation).
+ */
+function sustainabilityFor(trailingSum, earningsRows, asOf, yieldReason) {
+  const eps = trailingEps(earningsRows, asOf);
+  const base = {
+    trailing_eps: eps.value, eps_periods: eps.periods, eps_published_through: eps.published_through ?? null,
+    earnings_cover: null, payout_ratio: null,
+    // Le flux de trésorerie libre stocké est un total d'entreprise : sans nombre d'actions, aucune couverture par action.
+    free_cash_flow_cover: null,
+    currency_assumption: 'BPA supposé exprimé dans la devise de cotation (la devise des résultats n’est pas stockée).',
+  };
+  if (yieldReason !== null || trailingSum === null) return { ...base, reason: 'Rendement non calculé : taux de distribution non calculé.' };
+  if (eps.value === null) return { ...base, reason: `BPA glissant indisponible (${eps.reason}).` };
+  if (!(eps.value > 0)) return { ...base, reason: 'BPA glissant négatif ou nul : taux de distribution non significatif.', flags: ['non_positive_earnings'] };
+  const payout = trailingSum / eps.value;
+  return { ...base, payout_ratio: payout, earnings_cover: 1 / payout, reason: null, flags: payout > 1 ? ['payout_above_earnings'] : [] };
+}
+
 export function computeDividendYields(db, { asOf = new Date().toISOString().slice(0, 10), country = null, currency = null, ticker = null, limit = 100, offset = 0 } = {}) {
   validateCommon({ asOf, country, currency, ticker, limit, offset });
   registerSourcePolicy(db);
@@ -208,6 +251,7 @@ export function computeDividendYields(db, { asOf = new Date().toISOString().slic
   const firstStmt = db.prepare(`SELECT MIN(ex_date) AS first FROM dividends
     WHERE ticker = ? AND ex_date IS NOT NULL AND ex_date <= ? AND meridien_source_eligible(source) = 1 AND amount > 0`);
   const ineligibleStmt = db.prepare(`SELECT COUNT(*) AS n FROM dividends WHERE ticker = ? AND ex_date > ? AND ex_date <= ? AND meridien_source_eligible(source) = 0`);
+  const earningsStmt = db.prepare('SELECT period, date_publication, eps, source FROM earnings WHERE ticker = ?');
   const quoteStmt = db.prepare(`SELECT ticker, date, close, source, close_verified_at, close_verification FROM quotes_daily
     WHERE ticker = ? AND date <= ? AND meridien_source_eligible(source) = 1 AND close > 0 ORDER BY date DESC LIMIT 1`);
   let excludedIneligible = 0;
@@ -265,8 +309,7 @@ export function computeDividendYields(db, { asOf = new Date().toISOString().slic
       },
       observed_frequency: frequency,
       flags,
-      // Soutenabilité : pas de résultat par action, de flux de trésorerie ni d'endettement fiables localement.
-      sustainability: { payout_ratio: null, earnings_cover: null, free_cash_flow_cover: null, reason: 'Données de résultats et de flux non disponibles localement : non calculé.' },
+      sustainability: sustainabilityFor(trailingSum, earningsStmt.all(company.ticker), asOf, reason),
     });
   }
   const ranked = rows.filter((r) => r.yield_pct !== null).sort((a, b) => b.yield_pct - a.yield_pct || a.ticker.localeCompare(b.ticker));
@@ -287,7 +330,7 @@ export function computeDividendYields(db, { asOf = new Date().toISOString().slic
       'Un rendement élevé n’est pas un meilleur investissement : il peut refléter une baisse du cours, un dividende exceptionnel ou une distribution non soutenable.',
       'Rendement historique (trailing), pas une prévision : les versements futurs peuvent être réduits ou supprimés.',
       'Montants tels que publiés par la source (éventuellement ajustés des divisions d’actions selon le fournisseur) ; aucune conversion de devise.',
-      'Soutenabilité non évaluée : taux de distribution et couverture indisponibles localement.',
+      'Taux de distribution calculé seulement avec 4 trimestres consécutifs publiés (BPA supposé en devise de cotation) ; couverture par flux de trésorerie libre non calculée (nombre d’actions indisponible).',
       'Fenêtre par ex-date : un dividende détaché peut ne pas encore être payé. Versements annulés ou estimés exclus du calcul.',
       'Montants tels que connus aujourd’hui (corrections et ajustements éventuels du fournisseur) ; pas de reconstitution point-in-time.',
     ],
