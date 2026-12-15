@@ -1,3 +1,8 @@
+import { listSecQueue, retrySecQueueEntry } from './ingestion/secQueueAdmin.js';
+import { getSecDiagnostics } from './ingestion/secDiagnostics.js';
+import { listPolitical, normalizeUsDisclosure, persistPolitical } from './ingestion/political.js';
+import { computeMovers } from './engine/movers.js';
+import { crossReference } from './engine/crossref.js';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,7 +17,7 @@ import { generateWeeklyReport } from './engine/weeklyReport.js';
 import { ingestDiscordMessage, resolveDiscordForecast, getVerifiedContributorScore } from './engine/discord.js';
 import { MCP_TOOL_DEFINITIONS, invokeMcpTool } from './mcp/tools.js';
 import { countDemoRows, countUnverifiedLegacyRows } from './db/demoData.js';
-import { hasVerifiedClose, hasVerifiedOutcome, marketDate, marketSchedule } from './engine/marketQuotes.js';
+import { hasVerifiedClose, hasVerifiedOutcome, isValidCivilDate, marketDate, marketSchedule } from './engine/marketQuotes.js';
 import { DEFAULT_GRANTED_SCOPES, VALID_SCOPES } from './security/auth.js';
 import { slugify } from './vault/vaultClient.js';
 
@@ -43,6 +48,14 @@ const SPA_ROUTES = [
   /^\/recommandations$/,
   /^\/strategies$/,
   /^\/calendrier$/,
+  /^\/recherche$/,
+  /^\/politique$/,
+  /^\/politique\/person\/[A-Za-z0-9._%:-]+$/,
+  /^\/cross-ref\/[A-Za-z0-9._%^-]+$/,
+  /^\/insider\/[A-Za-z0-9._%^-]+$/,
+  /^\/movers$/,
+  /^\/cross-ref$/,
+  /^\/insider$/,
   /^\/discord$/,
   /^\/rapports$/,
   /^\/journal$/,
@@ -111,17 +124,26 @@ async function readJsonBody(req, maxBytes = 256 * 1024) {
     throw err;
   }
   return new Promise((resolve, reject) => {
-    let raw = '';
+    const chunks = [];
+    let bytes = 0, tooLarge = false;
     req.on('data', (chunk) => {
-      raw += chunk;
-      if (raw.length > maxBytes) {
+      if (tooLarge) return;
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      bytes += buffer.length;
+      if (bytes > maxBytes) {
+        tooLarge = true;
+        chunks.length = 0;
         const err = new Error('Corps de requête trop volumineux');
         err.statusCode = 413;
         reject(err);
-        req.destroy();
+        // Ne pas détruire la socket avant l’envoi du 413 ; aucune suite n’est conservée.
+        return;
       }
+      chunks.push(buffer);
     });
     req.on('end', () => {
+      if (tooLarge) return;
+      const raw = Buffer.concat(chunks).toString('utf8');
       if (!raw.trim()) return resolve({});
       try { resolve(JSON.parse(raw)); } catch {
         const err = new Error('JSON invalide');
@@ -471,7 +493,7 @@ export function createHttpServer(ctx) {
           const recommendations = db.prepare('SELECT * FROM recommendations WHERE ticker = ? AND julianday(created) <= julianday(?) ORDER BY julianday(created) DESC LIMIT 10').all(ticker, now.toISOString());
           const lessons = db.prepare('SELECT * FROM lessons WHERE ticker = ? ORDER BY date DESC').all(ticker);
           const vault_context = await ctx.vault.getCompanyContext(ticker);
-          return sendJson(res, 200, { company, quotes, earnings, dividends, forecasts, recommendations, lessons, vault_context });
+          return sendJson(res, 200, { company, quotes, earnings, dividends, forecasts, recommendations, lessons, vault_context, intelligence: /^[A-Za-z0-9.^_-]{1,24}$/.test(ticker) ? crossReference(db, ticker, { asOf: today }) : null });
         }
 
         // Trigger company analysis pipeline (vault read → 7 layers → forecast → reco → persist)
@@ -591,6 +613,102 @@ export function createHttpServer(ctx) {
           return sendJson(res, 200, out);
         }
 
+
+        // ---- Intelligence financière : lectures descriptives et import humain protégé ----
+        if (method === 'GET' && pathname === '/api/v1/political') {
+          const { limit, offset } = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
+          const country = urlObj.searchParams.get('country');
+          const kind = urlObj.searchParams.get('kind');
+          if ((country && !['FR', 'US'].includes(country)) || (kind && !['document','transaction'].includes(kind))) return sendJson(res, 400, { error: 'Pays ou nature invalide.' });
+          return sendJson(res, 200, listPolitical(db, { limit, offset, country, kind, ticker: urlObj.searchParams.get('ticker'), personId: urlObj.searchParams.get('person_id'), search: (urlObj.searchParams.get('search') || '').slice(0,150) }));
+        }
+        const politicalTicker = pathname.match(/^\/api\/v1\/political\/ticker\/([^/]+)$/);
+        const politicalPerson = pathname.match(/^\/api\/v1\/political\/person\/([^/]+)$/);
+        if (method === 'GET' && (politicalTicker || politicalPerson)) {
+          const { limit, offset } = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
+          return sendJson(res, 200, listPolitical(db, { limit, offset, ...(politicalTicker ? { ticker: decodeURIComponent(politicalTicker[1]) } : { personId: decodeURIComponent(politicalPerson[1]) }) }));
+        }
+        if (method === 'POST' && pathname === '/api/v1/political/import') {
+          const principal = authorizeAdmin(req, res, 'admin:jobs');
+          if (!principal) return undefined;
+          const body = await readJsonBody(req);
+          if (!Array.isArray(body.records) || !body.records.length || body.records.length > 200) return sendJson(res, 400, { error: '1 à 200 lignes requises.' });
+          let records;
+          try { records = body.records.map((record) => normalizeUsDisclosure(record)); }
+          catch (err) { return sendJson(res, 400, { error: err.message }); }
+          const rows = persistPolitical(db, records);
+          security.audit({ actor: principal.actor, action: 'political_import', resource: 'political_disclosures', details: { rows } });
+          return sendJson(res, 200, { rows, verification: 'human_reviewed_not_independently_verified' });
+        }
+        if (method === 'GET' && pathname === '/api/v1/movers') {
+          const { limit } = parsePagination(urlObj, { defaultLimit: 20, maxLimit: 100 });
+          const date = urlObj.searchParams.get('date') || marketDate(new Date(), config.timezone);
+          if (!isValidCivilDate(date) || date > marketDate(new Date(), config.timezone)) return sendJson(res, 400, { error: 'Date invalide ou future.' });
+          const country = urlObj.searchParams.get('country');
+          if (country !== null && !/^[A-Z]{2}$/.test(country)) return sendJson(res, 400, { error: 'Pays invalide (code ISO à deux lettres majuscules).' });
+          return sendJson(res, 200, computeMovers(db, { limit, date, country }));
+        }
+        const crossRefMatch = pathname.match(/^\/api\/v1\/cross-ref\/([^/]+)$/);
+        if (method === 'GET' && crossRefMatch) {
+          const days = Number(urlObj.searchParams.get('days') || 90);
+          const asOf = urlObj.searchParams.get('as_of') || marketDate(new Date(), config.timezone);
+          if (!isValidCivilDate(asOf) || asOf > marketDate(new Date(), config.timezone)) return sendJson(res, 400, { error: 'Date invalide ou future.' });
+          try { return sendJson(res, 200, crossReference(db, decodeURIComponent(crossRefMatch[1]), { days, asOf })); }
+          catch { return sendJson(res, 400, { error: 'Symbole ou fenêtre invalide.' }); }
+        }
+
+        // ---- Insider transactions ----
+        if (method === 'GET' && pathname === '/api/v1/insider') {
+          const { limit, offset } = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
+          const ticker = urlObj.searchParams.get('ticker');
+          const ownerCik = urlObj.searchParams.get('owner_cik');
+          const code = urlObj.searchParams.get('transaction_code');
+          const fromDate = urlObj.searchParams.get('from_date');
+          const toDate = urlObj.searchParams.get('to_date');
+          if ((fromDate && !isValidCivilDate(fromDate)) || (toDate && !isValidCivilDate(toDate)) || (fromDate && toDate && fromDate > toDate)) {
+            return sendJson(res, 400, { error: 'Intervalle de dates invalide' });
+          }
+          const minValue = urlObj.searchParams.get('min_value');
+          if (minValue !== null && (!Number.isFinite(Number(minValue)) || Number(minValue) < 0)) {
+            return sendJson(res, 400, { error: 'min_value invalide' });
+          }
+          const exclude10b5 = urlObj.searchParams.get('exclude_10b5') === 'true';
+
+          let query = 'SELECT * FROM insider_transactions WHERE 1=1';
+          const params = [];
+
+          if (ticker) { query += ' AND ticker = ?'; params.push(ticker.toUpperCase()); }
+          if (ownerCik) { query += ' AND reporting_owner_cik = ?'; params.push(ownerCik); }
+          if (code) { query += ' AND transaction_code = ?'; params.push(code); }
+          if (fromDate) { query += ' AND transaction_date >= ?'; params.push(fromDate); }
+          if (toDate) { query += ' AND transaction_date <= ?'; params.push(toDate); }
+          if (minValue) { query += ' AND total_value >= ?'; params.push(Number(minValue)); }
+          if (exclude10b5) { query += ' AND is_10b5_plan = 0'; }
+
+          query += ' ORDER BY transaction_date DESC LIMIT ? OFFSET ?';
+          params.push(limit, offset);
+
+          const data = db.prepare(query).all(...params);
+          const countQuery = query.replace(/ ORDER BY [\s\S]*$/, '');
+          const total = db.prepare(`SELECT COUNT(*) as count FROM (${countQuery})`).get(...params.slice(0, -2))?.count || 0;
+          return sendJson(res, 200, { data, meta: { total, limit, offset } });
+        }
+
+        const insiderTickerMatch = pathname.match(/^\/api\/v1\/insider\/ticker\/([^/]+)$/);
+        if (method === 'GET' && insiderTickerMatch) {
+          const ticker = decodeURIComponent(insiderTickerMatch[1]).toUpperCase();
+          const { limit } = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
+          const data = db.prepare('SELECT * FROM insider_transactions WHERE ticker = ? ORDER BY transaction_date DESC LIMIT ?').all(ticker, limit);
+          return sendJson(res, 200, { data, ticker });
+        }
+
+        const insiderOwnerMatch = pathname.match(/^\/api\/v1\/insider\/owner\/([^/]+)$/);
+        if (method === 'GET' && insiderOwnerMatch) {
+          const ownerCik = decodeURIComponent(insiderOwnerMatch[1]);
+          const { limit } = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
+          const data = db.prepare('SELECT * FROM insider_transactions WHERE reporting_owner_cik = ? ORDER BY transaction_date DESC LIMIT ?').all(ownerCik, limit);
+          return sendJson(res, 200, { data, owner_cik: ownerCik });
+        }
         // ---- Weekly reports ----
         if (method === 'GET' && pathname === '/api/v1/reports') {
           const pg = parsePagination(urlObj, { defaultLimit: 52, maxLimit: 200 });
@@ -779,6 +897,29 @@ export function createHttpServer(ctx) {
           return sendJson(res, 200, { id, active: false });
         }
 
+        if (method === 'GET' && pathname === '/api/v1/admin/insider/queue') {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          const keys = [...urlObj.searchParams.keys()];
+          if (new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Filtres SEC répétés interdits.' });
+          return sendJson(res, 200, listSecQueue(db, Object.fromEntries(urlObj.searchParams)));
+        }
+
+        if (method === 'POST' && pathname === '/api/v1/admin/insider/queue/retry') {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          const body = await readJsonBody(req, 4096);
+          return sendJson(res, 200, retrySecQueueEntry(db, body, principal.actor));
+        }
+
+        if (method === 'GET' && pathname === '/api/v1/admin/insider/observations') {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          const keys = [...urlObj.searchParams.keys()];
+          if (new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Filtres SEC répétés interdits.' });
+          return sendJson(res, 200, getSecDiagnostics(db, Object.fromEntries(urlObj.searchParams)));
+        }
+
         if (method === 'GET' && pathname === '/api/v1/admin/audit') {
           const principal = authorizeAdmin(req, res);
           if (!principal) return undefined;
@@ -965,7 +1106,7 @@ export function createHttpServer(ctx) {
     } catch (err) {
       const code = err.statusCode || 500;
       ctx.logger?.error(`Erreur HTTP ${method}`, { job: 'http', context: { code, error: code >= 500 ? 'Erreur interne (détails masqués).' : 'Requête refusée.' } });
-      return sendJson(res, code, { error: code >= 500 ? 'Erreur interne du serveur.' : err.message });
+      return sendJson(res, code, { error: code >= 500 ? 'Erreur interne du serveur.' : err.message }, code === 413 ? { Connection: 'close' } : {});
     }
   };
   const server = http.createServer((req, res) => {

@@ -44,6 +44,14 @@ try {
   assert.ok(ficheApi.dividends.length > 0);
   assert.ok(ficheApi.vault_context.total_related_notes > 0);
 
+  for (const route of ['/api/v1/political','/api/v1/movers','/api/v1/cross-ref/AIR.PA']) {
+    const response = await fetch(`${base}${route}`);
+    assert.equal(response.status,200,route);
+    const body = await response.json();
+    assert.ok(body);
+  }
+  assert.equal((await (await fetch(`${base}/api/v1/movers`)).json()).coverage.comparable,0);
+
   // 4. Lancement d'une prévision temps réel via pipeline (lecture vault -> forecast -> reco)
   //    Toute écriture exige une clé scoppée : 401 sans clé, 201 avec la clé admin.
   const analyzeBody = JSON.stringify({ horizon: '3M' });
@@ -54,6 +62,14 @@ try {
   });
   assert.equal(noAuth.status, 401);
   const adminAuth = { 'Content-Type': 'application/json', Authorization: `Bearer ${ctx.config.defaultAdminApiKey}` };
+  const secDiagnosticPath = '/api/v1/admin/insider/observations';
+  assert.equal((await fetch(`${base}${secDiagnosticPath}`)).status, 401);
+  const secDiagnosticResponse = await fetch(`${base}${secDiagnosticPath}`, { headers: adminAuth });
+  assert.equal(secDiagnosticResponse.status, 200);
+  const secDiagnostic = await secDiagnosticResponse.json();
+  assert.equal(secDiagnostic.coverage.complete_market_coverage, false);
+  assert.equal(secDiagnostic.coverage.scanned, 0);
+  assert.deepEqual(secDiagnostic.data, []);
   const analyzeRes = await fetch(`${base}/api/v1/companies/AIR.PA/analyze`, {
     method: 'POST',
     headers: adminAuth,
@@ -86,7 +102,7 @@ try {
   assert.equal(health.vault.integrity, 'ok');
 
   // 8. Pages SPA (shell + code client) et 404 réel
-  for (const route of ['/analyses', '/journal', '/methode', '/acces', '/styleguide', '/admin', '/status']) {
+  for (const route of ['/analyses', '/insider', '/politique', '/movers', '/cross-ref', '/cross-ref/AIR.PA', '/recherche', '/journal', '/methode', '/acces', '/styleguide', '/admin', '/status']) {
     assert.equal((await fetch(`${base}${route}`)).status, 200, `route ${route}`);
   }
   assert.equal((await fetch(`${base}/inconnu`)).status, 404);
@@ -132,8 +148,8 @@ try {
   assert.ok(sitemap.includes('/analyses/AIR.PA'));
 
   console.log('Smoke E2E OK :', JSON.stringify({
-    routes_checked: ['/', '/meridien.html', '/analyses/AIR.PA', '/journal', '/methode', '/acces', '/styleguide', '/admin', '/app.js', '/inconnu (404)',
-      '/api/v1/companies/AIR.PA/analyze (401 puis 201)', '/api/v1/forecasts', '/api/v1/reports', '/api/v1/journal', '/api/v1/admin/access-requests', '/health', '/robots.txt', '/sitemap.xml'],
+    routes_checked: ['/insider', '/politique', '/movers', '/cross-ref', '/cross-ref/AIR.PA', '/recherche', '/', '/meridien.html', '/analyses/AIR.PA', '/journal', '/methode', '/acces', '/styleguide', '/admin', '/app.js', '/inconnu (404)',
+      '/api/v1/companies/AIR.PA/analyze (401 puis 201)', '/api/v1/forecasts', '/api/v1/reports', '/api/v1/journal', '/api/v1/admin/access-requests', '/api/v1/admin/insider/observations (401 puis 200)', '/health', '/robots.txt', '/sitemap.xml'],
     vault_read_before_forecast: analyzed.artifacts.stages.context.vault_read,
     forecast_p50: analyzed.forecast.p50,
     weekly_report_words: reps.reports[0].word_count,

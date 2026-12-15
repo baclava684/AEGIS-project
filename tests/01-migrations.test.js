@@ -7,13 +7,13 @@ import { openDatabase, closeDatabase } from '../src/db/database.js';
 import { migrateUp, migrateDown } from '../src/db/migrator.js';
 import { seedDatabase } from '../src/db/seed.js';
 
-test('Migrations SQLite : up -> down -> up rejouées à blanc sans erreur (001 à 007)', () => {
+test('Migrations SQLite : up -> down -> up rejouées à blanc sans erreur (001 à 014)', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-mig-'));
   const dbPath = path.join(tmp, 'mig.db');
   const db = openDatabase(dbPath);
   try {
     const up1 = migrateUp(db);
-    assert.deepEqual(up1, ['001_initial', '002_admin_and_sync', '003_outcomes_and_backtests', '004_legacy_integrity', '005_forecast_model_metadata', '006_dividend_event_identity', '007_quantitative_research']);
+    assert.deepEqual(up1, ['001_initial', '002_admin_and_sync', '003_outcomes_and_backtests', '004_legacy_integrity', '005_forecast_model_metadata', '006_dividend_event_identity', '007_quantitative_research', '008_insider_transactions', '009_political_disclosures', '010_ingestion_checkpoints', '011_insider_filing_metadata', '012_sec_filing_observations', '013_sec_filing_queue', '014_sec_shared_quota']);
 
     // Idempotence de migrateUp
     const upAgain = migrateUp(db);
@@ -23,26 +23,26 @@ test('Migrations SQLite : up -> down -> up rejouées à blanc sans erreur (001 �
     assert.equal(db.prepare('SELECT COUNT(*) AS c FROM companies').get().c, 8);
 
     // 004 conserve les corrections de provenance ; 003 et 002 suppriment leurs colonnes.
-    const down2 = migrateDown(db, 6);
-    assert.deepEqual(down2, ['007_quantitative_research', '006_dividend_event_identity', '005_forecast_model_metadata', '004_legacy_integrity', '003_outcomes_and_backtests', '002_admin_and_sync']);
+    const down2 = migrateDown(db, 13);
+    assert.deepEqual(down2, ['014_sec_shared_quota', '013_sec_filing_queue', '012_sec_filing_observations', '011_insider_filing_metadata', '010_ingestion_checkpoints', '009_political_disclosures', '008_insider_transactions', '007_quantitative_research', '006_dividend_event_identity', '005_forecast_model_metadata', '004_legacy_integrity', '003_outcomes_and_backtests', '002_admin_and_sync']);
     assert.ok(!db.prepare('PRAGMA table_info(forecasts)').all().some((r) => r.name === 'model_json'));
     assert.ok(!db.prepare('PRAGMA table_info(forecasts)').all().some((r) => r.name === 'outcome_quote_date'));
     const colsAfterDown = db.prepare('PRAGMA table_info(access_requests)').all().map((r) => r.name);
     assert.ok(!colsAfterDown.includes('status'), 'La colonne status doit disparaître avec 002');
     assert.ok(!db.prepare('PRAGMA table_info(discord_forecasts)').all().some((r) => r.name === 'source_message_id'));
     const reUp2 = migrateUp(db);
-    assert.deepEqual(reUp2, ['002_admin_and_sync', '003_outcomes_and_backtests', '004_legacy_integrity', '005_forecast_model_metadata', '006_dividend_event_identity', '007_quantitative_research']);
+    assert.deepEqual(reUp2, ['002_admin_and_sync', '003_outcomes_and_backtests', '004_legacy_integrity', '005_forecast_model_metadata', '006_dividend_event_identity', '007_quantitative_research', '008_insider_transactions', '009_political_disclosures', '010_ingestion_checkpoints', '011_insider_filing_metadata', '012_sec_filing_observations', '013_sec_filing_queue', '014_sec_shared_quota']);
     assert.ok(db.prepare('PRAGMA table_info(access_requests)').all().some((r) => r.name === 'status'));
 
     // Down complet : plus aucune table
-    const down = migrateDown(db, 7);
-    assert.deepEqual(down, ['007_quantitative_research', '006_dividend_event_identity', '005_forecast_model_metadata', '004_legacy_integrity', '003_outcomes_and_backtests', '002_admin_and_sync', '001_initial']);
+    const down = migrateDown(db, 14);
+    assert.deepEqual(down, ['014_sec_shared_quota', '013_sec_filing_queue', '012_sec_filing_observations', '011_insider_filing_metadata', '010_ingestion_checkpoints', '009_political_disclosures', '008_insider_transactions', '007_quantitative_research', '006_dividend_event_identity', '005_forecast_model_metadata', '004_legacy_integrity', '003_outcomes_and_backtests', '002_admin_and_sync', '001_initial']);
     const remainingTables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all();
     assert.equal(remainingTables.length, 0);
 
     // Replay up propre
     const up2 = migrateUp(db);
-    assert.deepEqual(up2, ['001_initial', '002_admin_and_sync', '003_outcomes_and_backtests', '004_legacy_integrity', '005_forecast_model_metadata', '006_dividend_event_identity', '007_quantitative_research']);
+    assert.deepEqual(up2, ['001_initial', '002_admin_and_sync', '003_outcomes_and_backtests', '004_legacy_integrity', '005_forecast_model_metadata', '006_dividend_event_identity', '007_quantitative_research', '008_insider_transactions', '009_political_disclosures', '010_ingestion_checkpoints', '011_insider_filing_metadata', '012_sec_filing_observations', '013_sec_filing_queue', '014_sec_shared_quota']);
     seedDatabase(db);
     assert.equal(db.prepare('SELECT COUNT(*) AS c FROM dividends').get().c, 12);
 
@@ -61,7 +61,7 @@ test('Migration 004 : répare une variante 003 incomplète sans effacer les donn
   const db = openDatabase(path.join(tmp, 'legacy.db'));
   try {
     migrateUp(db);
-    migrateDown(db, 5);
+    migrateDown(db, 12);
     // Variante historique de 003 : une partie seulement des colonnes avait été ajoutée
     // et la table de reconstitution était absente.
     db.exec(`ALTER TABLE quotes_daily ADD COLUMN close_verified_at TEXT;
@@ -77,7 +77,7 @@ test('Migration 004 : répare une variante 003 incomplète sans effacer les donn
     db.prepare("UPDATE contributors SET brier=0.3 WHERE handle='v_delacroix'").run();
     const count = db.prepare('SELECT COUNT(*) AS n FROM earnings').get().n;
 
-    assert.deepEqual(migrateUp(db), ['004_legacy_integrity', '005_forecast_model_metadata', '006_dividend_event_identity', '007_quantitative_research']);
+    assert.deepEqual(migrateUp(db), ['004_legacy_integrity', '005_forecast_model_metadata', '006_dividend_event_identity', '007_quantitative_research', '008_insider_transactions', '009_political_disclosures', '010_ingestion_checkpoints', '011_insider_filing_metadata', '012_sec_filing_observations', '013_sec_filing_queue', '014_sec_shared_quota']);
     for (const [table, names] of Object.entries({
       quotes_daily: ['close_verified_at', 'close_verification'],
       forecasts: ['outcome_quote_date', 'outcome_quote_source', 'outcome_quote_verified_at', 'outcome_quote_verification'],
@@ -98,12 +98,12 @@ test('Migration 004 : répare une variante 003 incomplète sans effacer les donn
     assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='strategy_backtests'").get());
 
     // L'annulation de 004 ne réintroduit pas les données trompeuses ; rejouer 004 est stable.
-    assert.deepEqual(migrateDown(db, 3), ['007_quantitative_research', '006_dividend_event_identity', '005_forecast_model_metadata']);
+    assert.deepEqual(migrateDown(db, 10), ['014_sec_shared_quota', '013_sec_filing_queue', '012_sec_filing_observations', '011_insider_filing_metadata', '010_ingestion_checkpoints', '009_political_disclosures', '008_insider_transactions', '007_quantitative_research', '006_dividend_event_identity', '005_forecast_model_metadata']);
     assert.equal(db.prepare("SELECT source FROM earnings WHERE id='earn_reel'").get().source, real.source);
-    assert.deepEqual(migrateUp(db), ['005_forecast_model_metadata', '006_dividend_event_identity', '007_quantitative_research']);
+    assert.deepEqual(migrateUp(db), ['005_forecast_model_metadata', '006_dividend_event_identity', '007_quantitative_research', '008_insider_transactions', '009_political_disclosures', '010_ingestion_checkpoints', '011_insider_filing_metadata', '012_sec_filing_observations', '013_sec_filing_queue', '014_sec_shared_quota']);
     assert.equal(db.prepare("SELECT source FROM earnings WHERE id='earn_reel'").get().source, real.source);
-    assert.deepEqual(migrateDown(db, 4), ['007_quantitative_research', '006_dividend_event_identity', '005_forecast_model_metadata', '004_legacy_integrity']);
-    assert.deepEqual(migrateUp(db), ['004_legacy_integrity', '005_forecast_model_metadata', '006_dividend_event_identity', '007_quantitative_research']);
+    assert.deepEqual(migrateDown(db, 11), ['014_sec_shared_quota', '013_sec_filing_queue', '012_sec_filing_observations', '011_insider_filing_metadata', '010_ingestion_checkpoints', '009_political_disclosures', '008_insider_transactions', '007_quantitative_research', '006_dividend_event_identity', '005_forecast_model_metadata', '004_legacy_integrity']);
+    assert.deepEqual(migrateUp(db), ['004_legacy_integrity', '005_forecast_model_metadata', '006_dividend_event_identity', '007_quantitative_research', '008_insider_transactions', '009_political_disclosures', '010_ingestion_checkpoints', '011_insider_filing_metadata', '012_sec_filing_observations', '013_sec_filing_queue', '014_sec_shared_quota']);
     assert.equal(db.prepare("SELECT revenue FROM earnings WHERE id='earn_reel'").get().revenue, 123456);
   } finally {
     closeDatabase(db);

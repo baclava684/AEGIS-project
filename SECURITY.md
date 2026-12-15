@@ -110,3 +110,25 @@ Changing `DEFAULT_ADMIN_API_KEY` **does not rotate an existing key**. It only in
 You don’t need to find a vulnerability to make Méridien safer. Try the setup guide with fictional data, clarify a permission description, or improve a backup checklist. Developers can add regression tests for documented behavior, such as preserving handwritten notes during sync.
 
 For **non-sensitive improvements**, [read the contributor guide](CONTRIBUTING.md), [explore the tests](TESTS.md), or [suggest a documentation change](https://github.com/baclava684/Meridian-project/issues/new?template=proposal.md). If an example could expose a weakness, [report it privately](#report-a-vulnerability) instead.
+
+## Ajouts V8 — intelligence financière
+
+- Les lectures financières sont publiques comme le socle ; les déclarations
+  nominatives publiées peuvent être sensibles. Déploiement local conseillé,
+  pas d’exposition publique sans revue d’accès et de réutilisation des sources.
+- L’import politique est exclusivement administrateur (`admin:jobs`), audité,
+  anti-CSRF si session, validation avant transaction, corps borné.
+- HATVP est opt-in, métadonnées seulement ; retrait du catalogue ⇒ désactivation
+  publique sans suppression automatique. Définir une rétention adaptée au contexte.
+- Pas de scraping eFD ni d’acceptation automatique de conditions légales. Une
+  attestation humaine d’accès ne remplace pas une analyse juridique.
+- URL de provenance US limitée à l’hôte officiel HTTPS. Requêtes HATVP sans
+  redirection, timeout et taille limités ; EDGAR avec contact et espacement.
+- Les liens externes sont échappés, protocoles web uniquement, nouvel onglet avec
+  `noopener noreferrer`. Les tableaux, noms, documents et JSON sont échappés au rendu.
+- Les outils MCP de lecture supplémentaires requièrent `read:data` et sont audités.
+  Aucun de ces outils n’exécute des ordres, n’obtient de secret ou ne lance d’ingestion.
+
+Limites conservées : pas de preuve d’authenticité cryptographique des documents,
+pas de pentest externe, pas de test humain lecteur d’écran. Voir
+`docs/V8-VERIFICATION.md` et `docs/POLITICAL-DISCLOSURES.md`.
