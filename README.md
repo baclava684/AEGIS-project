@@ -29,7 +29,7 @@ Use the web terminal, integrate the [REST API](openapi.yaml), or connect an AI a
 
 ## Run the demo
 
-You need [Node.js 22.16 or newer](https://nodejs.org/en/download) with npm. **No `npm install` required for the demo; the app has no external runtime dependencies.** The interface and most technical guides are in French.
+You need [Node.js 22.16 or newer](https://nodejs.org/en/download) with npm. **No `npm install` required for the demo; the app has no external runtime dependencies.**
 
 ### 1. Get the source
 
@@ -80,7 +80,7 @@ npm run benchmark:algorithm -- --json
 
 ## Join the project
 
-Our goal is a community where investors, researchers, designers, and developers build on each other's work. One person can spot a confusing forecast, another can reproduce it, and a third can turn that example into a regression test. **You don't have to do all three.**
+Our goal is a community where investors, researchers, designers, and developers build on each other's work — improving the terminal's interface and refining the forecasting algorithm together. One person can spot a confusing forecast, another can reproduce it, and a third can turn that example into a regression test. **You don't have to do all three.**
 
 ### Pick your first contribution
 
@@ -88,7 +88,7 @@ Our goal is a community where investors, researchers, designers, and developers 
 | --- | --- |
 | Open the demo and find one chart or label you can't explain. | [Report a problem](https://github.com/baclava684/Meridian-project/issues/new?template=problem.md) |
 | Help someone reproduce a reported issue, even if it works on your machine. | [Find a conversation](https://github.com/baclava684/Meridian-project/issues) |
-| Translate a French setup step or sketch a clearer way to show uncertainty. | [Suggest an improvement](https://github.com/baclava684/Meridian-project/issues/new?template=proposal.md) |
+| Improve a setup step or sketch a clearer way to show uncertainty. | [Suggest an improvement](https://github.com/baclava684/Meridian-project/issues/new?template=proposal.md) |
 | Reproduce a benchmark and document where the baseline wins. Negative results count. | [Share an experiment](https://github.com/baclava684/Meridian-project/issues/new?template=experiment.md) |
 
 **Looking for a bigger challenge?** Explore the [roadmap](docs/LIMITATIONS-ROADMAP.md), then propose one small milestone with a way to measure success. Tell others where you need a collaborator: data review, design, implementation, or testing.
