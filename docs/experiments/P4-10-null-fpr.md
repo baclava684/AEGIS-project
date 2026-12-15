@@ -1,0 +1,38 @@
+# P4-10 — Taux de faux positifs du moteur de découverte (mondes nuls)
+
+Date : 15 décembre 2026 · script `scripts/benchmark-null-fpr.js` (`npm run benchmark:null-fpr`).
+
+## Protocole
+
+- Panel synthétique **sans signal** (`syntheticPanel`, 16 symboles × 420 séances, `predictive: false`),
+  une graine distincte par run (graines non utilisées par le banc de calibration).
+- Pipeline complet inchangé : criblage → recherche (successive halving, budget 8) → validation
+  indépendante (fenêtre disjointe, FDR Benjamini-Yekutieli α = 0,10, PSR, PBO, Reality Check p ≤ 0,10).
+- Configuration identique au banc `benchmark:discovery` §6. **Aucun seuil modifié** avant ou après mesure.
+- Faux positif de run : au moins un candidat « validé indépendamment » dans un monde nul (taux d'erreur
+  par famille au niveau du run). IC exact de Clopper-Pearson 95 % ; Wilson donné pour comparaison.
+
+## Résultats
+
+| Configuration | Runs | Faux positifs | Taux | IC 95 % Clopper-Pearson | Détections statistiques (FDR + IC > 0) |
+|---|---|---|---|---|---|
+| Défaut (horizon 5, long-only), graines 1000–1299 | 300/300 | 5 | 1,67 % | [0,54 % ; 3,85 %] | 21/300 |
+
+Données brutes par run : `null-fpr-default-2026-12-15.json` (durée médiane 3,7 s par run, 3 travailleurs,
+373 s au total). Les 5 runs faux positifs ont chacun **un** candidat validé, avec des p-values de Reality
+Check entre 0,001 et 0,027 et un PBO de 0 ou 0,33.
+
+## Lecture
+
+- Le précédent constat « 0 faux positif sur 8 runs » était compatible avec ce taux : 8 runs ne
+  permettaient pas de le voir. Le taux **n'est pas nul**.
+- Il reste sous le niveau nominal des tests (α = 0,10) : le protocole est conservateur dans ce cadre,
+  sans être sans erreur. Une validation isolée dans des données réelles doit donc rester présentée comme
+  une hypothèse à confirmer, jamais comme une découverte acquise.
+- Portée : ce générateur synthétique et cette configuration uniquement ; aucune généralisation au marché.
+
+## Reproduire
+
+```bash
+node scripts/benchmark-null-fpr.js --runs 300 --concurrency 3 --config default --seed-base 1000 --out docs/experiments/null-fpr-default-2026-12-15.json
+```

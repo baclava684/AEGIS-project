@@ -139,9 +139,11 @@ documenté.
 6. **Validation** : PBO et reality check désactivés sous 8 dates alignées ;
    les seuils (PSR ≥ 0,9, consistance de signe ≥ 0,6) sont des choix
    conservateurs non optimisés empiriquement.
-7. **Généralisation** : les résultats de calibration viennent de 10 runs
-   synthétiques ; aucun intervalle de confiance sur le taux de faux positifs
-   n'est revendiqué.
+7. **Généralisation** : les résultats de calibration viennent de runs
+   synthétiques. Mise à jour du 15 décembre 2026 (P4-10) : sur 300 mondes nuls,
+   5 runs (1,67 %, IC 95 % [0,54 % ; 3,85 %]) valident un faux positif — le
+   « 0/8 » du §2.2 ne signifiait pas un taux nul. Voir
+   `docs/experiments/P4-10-null-fpr.md`.
 
 ## 6. Risques
 

@@ -139,6 +139,13 @@ les implémentations naïves (écart max < 1e-9, aucun décalage de `null`).
 - **Checkpoints** par candidat et par étape (`dataset`, `search`,
   `independent_validation`, `summary`) : une reprise ne réévalue pas ce qui est
   déjà terminé.
+  **Vérifié (P4-11, 15 décembre 2026)** : un processus tué par SIGKILL après
+  quelques expériences, puis relancé sur la même base, ne duplique aucune
+  expérience, ne relance aucune évaluation terminée (`started_at` inchangé ;
+  `ended_at` ne bouge qu'avec un élagage d'échelon légitime) et produit
+  exactement les mêmes statuts et métriques qu'un run ininterrompu
+  (`tests/60-discovery-resume.test.js`). Le holdout final n'était pas activé
+  dans ce scénario : une interruption pendant son évaluation n'est pas couverte.
 - **DSR multi-essais** : la validation reçoit le nombre d'essais de recherche
   et les Sharpes de tous les candidats (y compris élagués) pour estimer le
   maximum attendu sous l'hypothèse nulle ; le seul Sharpe du finaliste n'est

@@ -307,3 +307,12 @@ sous-unité ignorées. Transversal : accent clair `#735720` (contraste puce 4,45
 dans check:contracts (15), règle `[hidden]` globale. Revue quant indépendante : 4 défauts vérifiés faussant le
 rendement + 7 points, corrigés et testés. Suites 58 (5), 09 et 12 étendues. verify:all 443/23/0 (dont 2 tests
 du lot P4-10 en cours), OpenAPI 62. Navigateur sur fixtures `fixture:browser-check` : 4/4, 0 violation axe.
+
+
+## P4-11 et P4-10 (partiel) — 2026-12-15
+
+P4-11 : test SIGKILL réel (`tests/60-discovery-resume.test.js`) — reprise sans duplication ni réévaluation,
+résultat identique au run ininterrompu, 3/3 répétitions. Une première version trop stricte (ended_at) a
+été corrigée après diagnostic : transition d'élagage légitime, pas une relance. P4-10 : script à
+travailleurs avec IC Clopper-Pearson/Wilson (tests 59), campagne 300 runs nuls configuration défaut :
+5/300 = 1,67 % [0,54 % ; 3,85 %]. Configuration « matched » en cours. verify:all 444/23/0.
