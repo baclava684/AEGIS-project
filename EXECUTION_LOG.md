@@ -267,3 +267,18 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 ## Résolution conflits PR #34 — 2026-12-14
 
 Intégration origin/main (54007fb) dans la branche courante, sans changer de branche. Quatre conflits résolus en conservant union des routes V8/settings/parametres, navigationgroupée accessible, traductions FR/EN et testsparamètres. Nouvelles clési18n pour navigationV8 ; usageslegacy missing remplacés par traductioncommune aprèslint26erreurs détectées. npmci puis verify:all final420tests/23suites/0échec,syntaxe194JS/lint/contrats/build/smoke. Pasdenouveautestbrowser ou live.
+
+
+## Registre fournisseurs et coffre de clés — 2026-12-15
+
+Branche `claude/busy-feynman-s2s2c5`. Baseline relevée avant travaux : verify:all 420/23/0. Livré :
+migration 015 (provider_settings, provider_credentials, index unique actif), `src/security/secretBox.js`
+(AES-256-GCM, HKDF, AAD fournisseur+ligne, empreinte HMAC), `src/ingestion/providerRegistry.js`
+(10 fournisseurs, `last_verified_at: null`, tests réels bornés à statuts fixes), getters/setters des
+sources dans `src/app.js`, clé FMP relue à chaque appel, garde Frankfurter dans `fetchMacro`, 5 routes
+admin + OpenAPI (58 chemins validés Swagger Parser), section admin responsive FR/EN, SECURITY.md,
+docs/PROVIDER-REGISTRY.md. Suite 56 (11 tests) ; tests de rollback réindexés pour 015. Revue sécurité
+indépendante : aucune fuite, 5 défauts corrigés + tests. verify:all final 431/23/0, syntaxe 197 JS,
+lint/contrats/build/smoke. Navigateur Chromium/axe : 4/4 (1440/390, clair/sombre), 0 erreur, 0
+débordement, 0 violation — `docs/verification/providers-admin-browser.json`. Aucun appel API réel aux
+fournisseurs (réseau sortant restreint) : classifications testées sur réponses simulées uniquement.

@@ -137,10 +137,10 @@ test('SEC journal : watchlist retirée sans requête, validation et migration do
     const rows=await adapterFor(db,async()=>{throw new Error('unexpected network');})();assert.deepEqual(rows,[]);
     assert.equal(pendingSecFilings(db,'FIXTURE').length,1);
     db.exec("INSERT INTO insider_transactions (transaction_index,instrument_type,cik,ticker,issuer_name,reporting_owner_cik,reporting_owner_name,transaction_date,filing_date,transaction_code,accession_number) VALUES ('non_derivative:0','non_derivative','1','FIXTURE','Fixture','2','Fixture owner','2026-12-10','2026-12-11','P','fixture:migration')");
-    assert.deepEqual(migrateDown(db,2),['014_sec_shared_quota','013_sec_filing_queue']);
+    assert.deepEqual(migrateDown(db,3),['015_provider_registry','014_sec_shared_quota','013_sec_filing_queue']);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM insider_transactions').get().n,1);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM companies').get().n,1);
-    assert.deepEqual(migrateUp(db),['013_sec_filing_queue','014_sec_shared_quota']);assert.equal(pendingSecFilings(db,'FIXTURE').length,0);
+    assert.deepEqual(migrateUp(db),['013_sec_filing_queue','014_sec_shared_quota','015_provider_registry']);assert.equal(pendingSecFilings(db,'FIXTURE').length,0);
   } finally {db.close();}
 });
 

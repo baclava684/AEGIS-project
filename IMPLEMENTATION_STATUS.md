@@ -127,3 +127,14 @@ Preuve multiprocessus ciblée livrée, pas certification : tests54 trois scénar
 ## Fencing SQLite et quota partagé SEC — 2026-12-14
 
 Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables main existantes hors job_locks), contrôle owner/génération/expiration/validité monotone. Scheduler renouvelle dès exécution et backoff, ne ressuscite pas bail expiré, refuse retries/succès après perte ; libération conditionnée génération. Migration014 ajoute quotaSEC partagé par base, autorisations150ms sans crédits/réservations futures ; adaptateur injecte db au client, stockage indisponible ferme les départs. SIGSTOP/SIGCONT avec expirationréelle et successeur refuse ancienwriter ; quota4processus testé à horloge contrôlée. Tests54 cinq scénarios×10répétitions=50/50 ; tests55 cinq contrôlesfence/horloge/quota/backoff. Finalverify416/23/0,syntaxe193/lint/contrats/build/smoke. Migration rollbackfixtures réindexées après premierfull5échecs. Aucun nouveaupaquet/live/baseutilisateurmigrée. Sauvegardeavantmigration014. Limites : seules connexions/schema connus et handlersscopés protégés ; fichiersvault/effetsdistants/clientsSECsansquotaDb/interbases/IP restent hors garantie, donc mono-instanceproductionrecommandé. Voir docs/SCHEDULER-FENCING-AND-QUOTA.md.
+
+
+## Registre fournisseurs et coffre de clés — 2026-12-15
+
+| Domaine | Réalisation | Vérification | Limite majeure |
+|---|---|---|---|
+| Registre fournisseurs (§5.6) | 10 fournisseurs, activation à chaud, état de connexion fondé sur un test réel | Suite 56, navigateur 4/4 | Quotas/tarifs non vérifiés en ligne (`last_verified_at: null`) |
+| Clés fournisseurs | Coffre AES-256-GCM écriture seule, remplacement/révocation, audit sans secret | Suite 56 + revue sécurité | Secrets d'instance, pas par utilisateur ; ressaisie après rotation de clé maîtresse |
+| Tests de connexion | FMP, Alpha Vantage, Finnhub, Twelve Data, Frankfurter | Réponses simulées | **Non vérifié contre les API réelles** |
+
+Alpha Vantage, Finnhub et Twelve Data : registre seul (aucun adaptateur d'ingestion). Dernier verify:all 431/0.

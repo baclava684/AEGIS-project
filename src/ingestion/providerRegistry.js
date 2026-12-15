@@ -1,0 +1,627 @@
+import crypto from 'node:crypto';
+import { SecretBox, SecretBoxError, masterKeyStatus } from '../security/secretBox.js';
+import { parseFrankfurterRates } from './live.js';
+
+/**
+ * Registre central des fournisseurs de données (cahier des charges §5.6).
+ *
+ * Deux natures d'information, volontairement séparées :
+ * - le **catalogue** ci-dessous : faits déclaratifs (documentation, authentification, sources internes
+ *   branchées). Quotas, tarifs et couverture évoluent : ils sont libellés « à vérifier » tant qu'aucune
+ *   vérification datée n'a été faite (`last_verified_at: null`), jamais présentés comme garantis ;
+ * - l'**état local** en SQLite (migration 015) : activation par l'administrateur, identifiant chiffré,
+ *   dernier test réel. Un fournisseur n'est jamais dit « connecté » sans test API réussi.
+ *
+ * Les secrets ne quittent ce module que par `resolveSecret()`, appelé par les adaptateurs réseau
+ * côté serveur. Aucune méthode publique ne renvoie le secret à l'API, au navigateur ou aux journaux.
+ */
+
+const PENDING_VERIFICATION = 'Non vérifié dans le dépôt : consulter la documentation officielle avant usage.';
+
+export const PROVIDER_CATALOG = Object.freeze([
+  {
+    id: 'sec_edgar',
+    name: 'SEC EDGAR',
+    category: 'regulatory',
+    priority: 1,
+    country: 'US',
+    docs_url: 'https://www.sec.gov/search-filings/edgar-application-programming-interfaces',
+    signup_url: null,
+    base_url: 'https://data.sec.gov',
+    auth_type: 'contact_header',
+    auth_note: 'Aucune clé ; en-tête User-Agent avec contact réel exigé (SEC_CONTACT_EMAIL).',
+    pricing: 'public',
+    coverage: 'Dépôts réglementaires US (Formulaires 3/4/5 utilisés ici : Form 4).',
+    delay: 'Publication EDGAR ; heure d’acceptation à valider sur instance autorisée.',
+    quota_note: 'Politique « fair access » de la SEC ; budget et quota partagé appliqués localement (migration 014).',
+    license_note: 'Données publiques du gouvernement US ; respecter la politique d’accès SEC.',
+    integration_status: 'integrated',
+    sources: ['insider_edgar'],
+    env_credential: null,
+    test: null,
+  },
+  {
+    id: 'hatvp',
+    name: 'HATVP — open data',
+    category: 'regulatory',
+    priority: 1,
+    country: 'FR',
+    docs_url: 'https://www.hatvp.fr/open-data/',
+    signup_url: null,
+    base_url: 'https://www.hatvp.fr',
+    auth_type: 'none',
+    auth_note: 'Aucune clé ; collecte opt-in (ENABLE_POLITICAL_FETCH).',
+    pricing: 'public',
+    coverage: 'Catalogue des déclarations publiées (métadonnées) ; pas de transactions.',
+    delay: PENDING_VERIFICATION,
+    quota_note: PENDING_VERIFICATION,
+    license_note: 'Licence ouverte annoncée par la HATVP ; données personnelles : revue requise avant extraction.',
+    integration_status: 'integrated',
+    sources: ['political_hatvp'],
+    env_credential: null,
+    test: null,
+  },
+  {
+    id: 'amf_info_financiere',
+    name: 'AMF / Info-financière',
+    category: 'regulatory',
+    priority: 1,
+    country: 'FR',
+    docs_url: 'https://www.info-financiere.gouv.fr/',
+    signup_url: null,
+    base_url: null,
+    auth_type: 'none',
+    auth_note: 'Accès et format des déclarations de dirigeants (MAR art. 19) à établir.',
+    pricing: 'public',
+    coverage: 'Information réglementée des émetteurs français ; déclarations de dirigeants via AMF/BDIF.',
+    delay: PENDING_VERIFICATION,
+    quota_note: PENDING_VERIFICATION,
+    license_note: PENDING_VERIFICATION,
+    integration_status: 'registry_only',
+    sources: [],
+    env_credential: null,
+    test: null,
+  },
+  {
+    id: 'frankfurter',
+    name: 'Frankfurter (taux BCE)',
+    category: 'macro',
+    priority: 2,
+    country: 'EU',
+    docs_url: 'https://frankfurter.dev/',
+    signup_url: null,
+    base_url: 'https://api.frankfurter.dev/v2',
+    auth_type: 'none',
+    auth_note: 'Aucune clé.',
+    pricing: 'public',
+    coverage: 'Taux de change de référence publiés par la BCE.',
+    delay: 'Publication quotidienne BCE (jours ouvrés).',
+    quota_note: PENDING_VERIFICATION,
+    license_note: PENDING_VERIFICATION,
+    integration_status: 'integrated',
+    sources: ['macro_frankfurter'],
+    env_credential: null,
+    test: { kind: 'frankfurter' },
+  },
+  {
+    id: 'stooq',
+    name: 'Stooq (cours CSV)',
+    category: 'market',
+    priority: 3,
+    country: 'INTL',
+    docs_url: 'https://stooq.com/',
+    signup_url: null,
+    base_url: 'https://stooq.com',
+    auth_type: 'none',
+    auth_note: 'Aucune clé ; URL configurable (QUOTES_PRIMARY_URL).',
+    pricing: 'public',
+    coverage: PENDING_VERIFICATION,
+    delay: 'Données potentiellement retardées.',
+    quota_note: PENDING_VERIFICATION,
+    license_note: 'Conditions d’utilisation à vérifier avant usage hors recherche personnelle.',
+    integration_status: 'integrated',
+    sources: ['quotes_primary'],
+    env_credential: null,
+    test: null,
+  },
+  {
+    id: 'yahoo_chart',
+    name: 'Yahoo Finance (chart, non officiel)',
+    category: 'market',
+    priority: 3,
+    country: 'INTL',
+    docs_url: null,
+    signup_url: null,
+    base_url: 'https://query1.finance.yahoo.com',
+    auth_type: 'none',
+    auth_note: 'Point d’accès non documenté officiellement ; peut changer sans préavis.',
+    pricing: 'public',
+    coverage: 'Cours de repli et historique des dividendes.',
+    delay: 'Données potentiellement retardées.',
+    quota_note: PENDING_VERIFICATION,
+    license_note: 'Conditions d’utilisation Yahoo à vérifier ; ne jamais remplacer un document réglementaire.',
+    integration_status: 'integrated',
+    sources: ['quotes_fallback', 'dividends_yahoo'],
+    env_credential: null,
+    test: null,
+  },
+  {
+    id: 'fmp',
+    name: 'Financial Modeling Prep',
+    category: 'market',
+    priority: 2,
+    country: 'INTL',
+    docs_url: 'https://site.financialmodelingprep.com/developer/docs',
+    signup_url: 'https://site.financialmodelingprep.com/register',
+    base_url: 'https://financialmodelingprep.com/stable',
+    auth_type: 'api_key',
+    auth_note: 'Clé personnelle (Admin › Fournisseurs) ou FMP_API_KEY.',
+    pricing: 'freemium — palier gratuit et endpoints couverts à vérifier',
+    coverage: 'Cours et résultats ; couverture par endpoint dépendante du plan.',
+    delay: PENDING_VERIFICATION,
+    quota_note: PENDING_VERIFICATION,
+    license_note: 'Conditions du plan souscrit.',
+    integration_status: 'integrated',
+    sources: ['quotes_fmp'],
+    // earnings_feed : repli FMP gaté par resolveSecret ; un flux sous licence EARNINGS_FEED_URL reste indépendant.
+    env_credential: 'fmpApiKey',
+    test: { kind: 'fmp' },
+  },
+  {
+    id: 'alpha_vantage',
+    name: 'Alpha Vantage',
+    category: 'market',
+    priority: 2,
+    country: 'INTL',
+    docs_url: 'https://www.alphavantage.co/documentation/',
+    signup_url: 'https://www.alphavantage.co/support/#api-key',
+    base_url: 'https://www.alphavantage.co',
+    auth_type: 'api_key',
+    auth_note: 'Clé personnelle à saisir dans Admin › Fournisseurs.',
+    pricing: 'freemium — palier gratuit à vérifier',
+    coverage: PENDING_VERIFICATION,
+    delay: PENDING_VERIFICATION,
+    quota_note: PENDING_VERIFICATION,
+    license_note: PENDING_VERIFICATION,
+    integration_status: 'registry_only',
+    sources: [],
+    env_credential: null,
+    test: { kind: 'alpha_vantage' },
+  },
+  {
+    id: 'finnhub',
+    name: 'Finnhub',
+    category: 'market',
+    priority: 2,
+    country: 'INTL',
+    docs_url: 'https://finnhub.io/docs/api',
+    signup_url: 'https://finnhub.io/register',
+    base_url: 'https://finnhub.io/api/v1',
+    auth_type: 'api_key',
+    auth_note: 'Clé personnelle à saisir dans Admin › Fournisseurs.',
+    pricing: 'freemium — endpoints gratuits à vérifier',
+    coverage: PENDING_VERIFICATION,
+    delay: PENDING_VERIFICATION,
+    quota_note: PENDING_VERIFICATION,
+    license_note: PENDING_VERIFICATION,
+    integration_status: 'registry_only',
+    sources: [],
+    env_credential: null,
+    test: { kind: 'finnhub' },
+  },
+  {
+    id: 'twelve_data',
+    name: 'Twelve Data',
+    category: 'market',
+    priority: 2,
+    country: 'INTL',
+    docs_url: 'https://twelvedata.com/docs',
+    signup_url: 'https://twelvedata.com/register',
+    base_url: 'https://api.twelvedata.com',
+    auth_type: 'api_key',
+    auth_note: 'Clé personnelle à saisir dans Admin › Fournisseurs.',
+    pricing: 'freemium — palier gratuit à vérifier',
+    coverage: PENDING_VERIFICATION,
+    delay: PENDING_VERIFICATION,
+    quota_note: PENDING_VERIFICATION,
+    license_note: PENDING_VERIFICATION,
+    integration_status: 'registry_only',
+    sources: [],
+    env_credential: null,
+    test: { kind: 'twelve_data' },
+  },
+].map((entry) => Object.freeze({ ...entry, last_verified_at: null })));
+
+const CATALOG_BY_ID = new Map(PROVIDER_CATALOG.map((p) => [p.id, p]));
+const MAX_SECRET_LENGTH = 512;
+
+export const TEST_STATUS_MESSAGES = Object.freeze({
+  ok: 'Réponse valide du fournisseur.',
+  auth_failed: 'Identifiant refusé par le fournisseur.',
+  quota_exceeded: 'Quota ou limite de débit atteint selon le fournisseur.',
+  unreachable: 'Fournisseur injoignable (réseau, délai ou refus de connexion).',
+  unexpected_response: 'Réponse inattendue : format ou statut non reconnu.',
+  live_disabled: 'Test non exécuté : ENABLE_LIVE_FETCH=false (aucun appel réseau).',
+  not_supported: 'Aucun test automatique défini pour ce fournisseur.',
+});
+
+function httpError(statusCode, message, code) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  if (code) err.code = code;
+  return err;
+}
+
+/** Valide un secret soumis : chaîne imprimable, sans espace interne, longueur bornée. */
+export function validateSecretInput(raw) {
+  if (typeof raw !== 'string') throw httpError(400, 'Champ « secret » (chaîne) requis.');
+  const value = raw.trim();
+  if (value.length < 8 || value.length > MAX_SECRET_LENGTH) throw httpError(400, `Le secret doit contenir entre 8 et ${MAX_SECRET_LENGTH} caractères.`);
+  if (!/^[\x21-\x7e]+$/.test(value)) throw httpError(400, 'Le secret ne doit contenir que des caractères ASCII imprimables, sans espace.');
+  return value;
+}
+
+async function timedFetch(fetchImpl, url, { headers = {}, timeoutMs }) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(url, {
+      headers: { 'User-Agent': 'Meridien/1.0 provider-test', Accept: 'application/json', ...headers },
+      redirect: 'error',
+      signal: controller.signal,
+    });
+    // Corps borné : un test ne doit jamais charger une réponse volumineuse.
+    const text = (await res.text()).slice(0, 65_536);
+    return { status: res.status, text };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function parseJsonOrNull(text) {
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+/**
+ * Interprète une réponse de test. Les messages renvoyés sont fixes : jamais d'extrait de corps
+ * fournisseur (qui pourrait réfléchir la clé) ni d'URL (qui peut la contenir en paramètre).
+ */
+export function classifyTestResponse(kind, { status, text }) {
+  if (status === 401 || status === 403) return 'auth_failed';
+  if (status === 429) return 'quota_exceeded';
+  if (status < 200 || status >= 300) return 'unexpected_response';
+  const body = parseJsonOrNull(text);
+  if (body === null) return 'unexpected_response';
+  switch (kind) {
+    case 'alpha_vantage': {
+      if (typeof body['Error Message'] === 'string' && /apikey|api key/i.test(body['Error Message'])) return 'auth_failed';
+      if (typeof body.Information === 'string' && /api key|apikey/i.test(body.Information) && /invalid/i.test(body.Information)) return 'auth_failed';
+      if (typeof body.Note === 'string' || (typeof body.Information === 'string' && /rate limit|requests per/i.test(body.Information))) return 'quota_exceeded';
+      return body['Global Quote'] && typeof body['Global Quote'] === 'object' ? 'ok' : 'unexpected_response';
+    }
+    case 'twelve_data': {
+      if (body.status === 'error') {
+        if (body.code === 401 || body.code === 403) return 'auth_failed';
+        if (body.code === 429) return 'quota_exceeded';
+        return 'unexpected_response';
+      }
+      return typeof body.symbol === 'string' ? 'ok' : 'unexpected_response';
+    }
+    case 'finnhub':
+      if (typeof body.error === 'string') return /limit/i.test(body.error) ? 'quota_exceeded' : 'auth_failed';
+      return Number.isFinite(body.c) ? 'ok' : 'unexpected_response';
+    case 'fmp':
+      if (body && !Array.isArray(body) && typeof body['Error Message'] === 'string') {
+        return /limit/i.test(body['Error Message']) ? 'quota_exceeded' : 'auth_failed';
+      }
+      return Array.isArray(body) ? 'ok' : 'unexpected_response';
+    case 'frankfurter':
+      // Même contrat que l'adaptateur de production (parseFrankfurterRates) : un test « ok » garantit l'ingestion.
+      try { parseFrankfurterRates(body); return 'ok'; } catch { return 'unexpected_response'; }
+    default:
+      return 'unexpected_response';
+  }
+}
+
+function buildTestRequest(kind, { secret, config }) {
+  switch (kind) {
+    case 'fmp': {
+      const url = new URL(`${String(config.fmpBaseUrl || 'https://financialmodelingprep.com/stable').replace(/\/$/, '')}/quote`);
+      url.searchParams.set('symbol', 'AAPL');
+      return { url: url.toString(), headers: { apikey: secret } };
+    }
+    case 'alpha_vantage': {
+      const url = new URL('https://www.alphavantage.co/query');
+      url.searchParams.set('function', 'GLOBAL_QUOTE');
+      url.searchParams.set('symbol', 'IBM');
+      url.searchParams.set('apikey', secret);
+      return { url: url.toString(), headers: {} };
+    }
+    case 'finnhub':
+      return { url: 'https://finnhub.io/api/v1/quote?symbol=AAPL', headers: { 'X-Finnhub-Token': secret } };
+    case 'twelve_data':
+      return { url: 'https://api.twelvedata.com/quote?symbol=AAPL', headers: { Authorization: `apikey ${secret}` } };
+    case 'frankfurter': {
+      const base = String(config.frankfurterBaseUrl || 'https://api.frankfurter.dev/v2').replace(/\/$/, '');
+      return { url: `${base}/latest?base=EUR&quotes=USD`, headers: {} };
+    }
+    default:
+      return null;
+  }
+}
+
+export class ProviderRegistry {
+  /**
+   * @param {{ db: any, config: object, logger?: any, fetchImpl?: typeof fetch, now?: () => Date }} opts
+   */
+  constructor({ db, config, logger = null, fetchImpl = fetch, now = () => new Date() }) {
+    this.db = db;
+    this.config = config;
+    this.logger = logger;
+    this.fetchImpl = fetchImpl;
+    this.now = now;
+    this.keyStatus = masterKeyStatus(config.providerSecretsKey);
+    // Identifiants illisibles déjà signalés : /health lit les sources sans authentification,
+    // un avertissement par identifiant suffit (pas d'écriture répétée dans la table errors).
+    this.warnedUnreadable = new Set();
+    this.box = null;
+    if (this.keyStatus === 'ok') {
+      this.box = new SecretBox({ masterKey: config.providerSecretsKey, keyVersion: config.providerSecretsKeyVersion || 1 });
+    }
+  }
+
+  static catalog() {
+    return PROVIDER_CATALOG;
+  }
+
+  #provider(id) {
+    const entry = CATALOG_BY_ID.get(String(id || ''));
+    if (!entry) throw httpError(404, `Fournisseur inconnu : ${String(id).slice(0, 64)}`);
+    return entry;
+  }
+
+  #requireBox() {
+    if (!this.box) {
+      throw httpError(503, this.keyStatus === 'invalid'
+        ? 'PROVIDER_SECRETS_KEY invalide : 32 octets en base64 ou 64 caractères hexadécimaux attendus.'
+        : 'Stockage chiffré indisponible : définissez PROVIDER_SECRETS_KEY côté serveur.', 'secrets_storage_unavailable');
+    }
+    return this.box;
+  }
+
+  #settingsRow(id) {
+    return this.db.prepare('SELECT * FROM provider_settings WHERE provider_id = ?').get(id) || null;
+  }
+
+  #activeCredential(id) {
+    return this.db.prepare('SELECT * FROM provider_credentials WHERE provider_id = ? AND revoked_at IS NULL').get(id) || null;
+  }
+
+  isEnabled(id) {
+    const row = this.#settingsRow(id);
+    return row ? row.enabled === 1 : true;
+  }
+
+  /** Une source d'ingestion est coupée si son fournisseur est désactivé par l'administrateur. */
+  isSourceEnabled(sourceName) {
+    const provider = PROVIDER_CATALOG.find((p) => p.sources.includes(sourceName));
+    return provider ? this.isEnabled(provider.id) : true;
+  }
+
+  /**
+   * Usage serveur uniquement (adaptateurs réseau). Renvoie le secret en clair ou null.
+   * Priorité : identifiant chiffré actif, puis variable d'environnement historique.
+   */
+  resolveSecret(id) {
+    const entry = CATALOG_BY_ID.get(id);
+    if (!entry || !this.isEnabled(id)) return null;
+    const stored = this.#activeCredential(id);
+    if (stored && this.box) {
+      try {
+        return { value: this.box.open(stored, { providerId: id, credentialId: stored.id }), origin: 'stored', credential_id: stored.id };
+      } catch (err) {
+        if (!this.warnedUnreadable.has(stored.id)) {
+          this.warnedUnreadable.add(stored.id);
+          this.logger?.warn?.('Identifiant fournisseur illisible avec la clé maîtresse actuelle.', {
+            job: 'providers', context: { provider: id, credential: stored.id, code: err.code || 'unknown' },
+          });
+        }
+        return null;
+      }
+    }
+    if (stored) return null; // Identifiant stocké mais clé maîtresse absente : ne pas basculer silencieusement sur l'environnement.
+    const envValue = entry.env_credential ? this.config[entry.env_credential] : '';
+    return envValue ? { value: envValue, origin: 'env', credential_id: null } : null;
+  }
+
+  #credentialView(entry) {
+    const stored = this.#activeCredential(entry.id);
+    if (stored) {
+      let readable = false;
+      if (this.box) {
+        try { this.box.open(stored, { providerId: entry.id, credentialId: stored.id }); readable = true; } catch { readable = false; }
+      }
+      return {
+        present: true,
+        origin: 'stored',
+        id: stored.id,
+        fingerprint: stored.fingerprint,
+        readable,
+        created_at: stored.created_at,
+        created_by: stored.created_by,
+        last_test: stored.last_test_at ? {
+          at: stored.last_test_at,
+          status: stored.last_test_status,
+          http_status: stored.last_test_http_status ?? null,
+          message: stored.last_test_message ?? null,
+        } : null,
+      };
+    }
+    const envValue = entry.env_credential ? this.config[entry.env_credential] : '';
+    if (envValue) {
+      return { present: true, origin: 'env', id: null, fingerprint: null, readable: true, created_at: null, created_by: null, last_test: this.#settingsTest(entry.id, 'env') };
+    }
+    return { present: false, origin: 'none', id: null, fingerprint: null, readable: false, created_at: null, created_by: null,
+      last_test: entry.auth_type === 'api_key' ? null : this.#settingsTest(entry.id, 'none') };
+  }
+
+  #connectionState(entry, credential, enabled) {
+    if (!enabled) return 'disabled';
+    if (entry.integration_status === 'registry_only' && entry.auth_type !== 'api_key') return 'not_integrated';
+    const fromTest = (last, fallback) => (last?.status === 'ok' ? 'verified' : last ? 'test_failed' : fallback);
+    if (entry.auth_type === 'api_key') {
+      if (!credential.present) return 'missing_credential';
+      if (credential.origin === 'stored' && !credential.readable) return 'credential_unreadable';
+      return fromTest(credential.last_test, 'untested');
+    }
+    if (entry.integration_status !== 'integrated') return 'not_integrated';
+    return entry.test ? fromTest(credential.last_test, 'keyless') : 'keyless';
+  }
+
+  /** Dernier test enregistré sur provider_settings, seulement s'il porte sur la même origine. */
+  #settingsTest(id, origin) {
+    const row = this.#settingsRow(id);
+    if (!row?.last_test_at || row.last_test_origin !== origin) return null;
+    return { at: row.last_test_at, status: row.last_test_status, http_status: row.last_test_http_status ?? null, message: row.last_test_message ?? null };
+  }
+
+  /** Vue publique (admin) : aucune valeur secrète, seulement empreinte et état. */
+  list() {
+    return PROVIDER_CATALOG.map((entry) => this.describe(entry.id));
+  }
+
+  describe(id) {
+    const entry = this.#provider(id);
+    const settings = this.#settingsRow(entry.id);
+    const enabled = settings ? settings.enabled === 1 : true;
+    const credential = this.#credentialView(entry);
+    return {
+      ...entry,
+      test: undefined,
+      test_supported: Boolean(entry.test),
+      credential_storable: entry.auth_type === 'api_key',
+      enabled,
+      enabled_updated_at: settings?.updated_at ?? null,
+      enabled_updated_by: settings?.updated_by ?? null,
+      credential,
+      connection_state: this.#connectionState(entry, credential, enabled),
+    };
+  }
+
+  storageStatus() {
+    return { secrets_key: this.keyStatus, key_version: this.box ? this.box.keyVersion : null };
+  }
+
+  setEnabled(id, enabled, actor) {
+    const entry = this.#provider(id);
+    if (typeof enabled !== 'boolean') throw httpError(400, 'Champ « enabled » booléen requis.');
+    const now = this.now().toISOString();
+    this.db.prepare(`
+      INSERT INTO provider_settings (provider_id, enabled, updated_at, updated_by) VALUES (?, ?, ?, ?)
+      ON CONFLICT(provider_id) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at, updated_by = excluded.updated_by
+    `).run(entry.id, enabled ? 1 : 0, now, actor);
+    return this.describe(entry.id);
+  }
+
+  /** Remplace l'identifiant actif (l'ancien est révoqué dans la même transaction). */
+  setCredential(id, rawSecret, actor) {
+    const entry = this.#provider(id);
+    if (entry.auth_type !== 'api_key') throw httpError(400, `Le fournisseur ${entry.name} n'utilise pas de clé stockable.`);
+    const secret = validateSecretInput(rawSecret);
+    const box = this.#requireBox();
+    const credentialId = `pcred_${crypto.randomBytes(8).toString('hex')}`;
+    const sealed = box.seal(secret, { providerId: entry.id, credentialId });
+    const fingerprint = box.fingerprint(secret);
+    const now = this.now().toISOString();
+    let replaced = null;
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const previous = this.#activeCredential(entry.id);
+      if (previous) {
+        this.db.prepare('UPDATE provider_credentials SET revoked_at = ?, revoked_by = ? WHERE id = ? AND revoked_at IS NULL').run(now, actor, previous.id);
+      }
+      this.db.prepare(`
+        INSERT INTO provider_credentials (id, provider_id, key_version, iv, ciphertext, auth_tag, fingerprint, created_at, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(credentialId, entry.id, sealed.key_version, sealed.iv, sealed.ciphertext, sealed.auth_tag, fingerprint, now, actor);
+      this.db.exec('COMMIT');
+      replaced = previous ? previous.id : null;
+    } catch (err) {
+      if (this.db.isTransaction) this.db.exec('ROLLBACK');
+      throw err;
+    }
+    return { provider: this.describe(entry.id), replaced };
+  }
+
+  revokeCredential(id, actor) {
+    const entry = this.#provider(id);
+    const now = this.now().toISOString();
+    const res = this.db.prepare('UPDATE provider_credentials SET revoked_at = ?, revoked_by = ? WHERE provider_id = ? AND revoked_at IS NULL').run(now, actor, entry.id);
+    if (res.changes === 0) throw httpError(404, `Aucun identifiant stocké actif pour ${entry.name}.`);
+    return this.describe(entry.id);
+  }
+
+  /**
+   * Test réel et minimal du fournisseur. Ne renvoie que des statuts et messages fixes.
+   * Respecte ENABLE_LIVE_FETCH : sans réseau autorisé, le test est enregistré comme non exécuté.
+   */
+  async test(id) {
+    const entry = this.#provider(id);
+    const startedAt = this.now();
+    if (!entry.test) return { provider_id: entry.id, status: 'not_supported', http_status: null, message: TEST_STATUS_MESSAGES.not_supported, tested_at: startedAt.toISOString(), recorded: false };
+    if (!this.isEnabled(entry.id)) throw httpError(409, `Fournisseur ${entry.name} désactivé : réactivez-le avant de le tester.`);
+    let secret = null;
+    let stored = null;
+    if (entry.auth_type === 'api_key') {
+      stored = this.#activeCredential(entry.id);
+      const resolved = this.resolveSecret(entry.id);
+      if (!resolved) {
+        throw httpError(409, stored ? 'Identifiant stocké illisible avec la clé maîtresse actuelle : remplacez-le.' : `Aucune clé configurée pour ${entry.name}.`);
+      }
+      secret = resolved.value;
+    }
+
+    let status;
+    let httpStatus = null;
+    if (!this.config.enableLiveFetch) {
+      status = 'live_disabled';
+    } else {
+      const request = buildTestRequest(entry.test.kind, { secret, config: this.config });
+      try {
+        const response = await timedFetch(this.fetchImpl, request.url, { headers: request.headers, timeoutMs: this.config.liveFetchTimeoutMs || 8_000 });
+        httpStatus = response.status;
+        status = classifyTestResponse(entry.test.kind, response);
+      } catch {
+        status = 'unreachable';
+      }
+    }
+    const testedAt = this.now().toISOString();
+    const message = TEST_STATUS_MESSAGES[status];
+    const origin = entry.auth_type === 'api_key' ? (stored ? 'stored' : 'env') : 'none';
+    if (stored) {
+      this.db.prepare(`
+        UPDATE provider_credentials SET last_test_at = ?, last_test_status = ?, last_test_http_status = ?, last_test_message = ?
+        WHERE id = ? AND revoked_at IS NULL
+      `).run(testedAt, status, httpStatus, message, stored.id);
+    } else {
+      // Sans clé stockée : résultat conservé sur le fournisseur avec son origine (.env ou sans clé).
+      this.db.prepare(`
+        INSERT INTO provider_settings (provider_id, enabled, last_test_at, last_test_origin, last_test_status, last_test_http_status, last_test_message)
+        VALUES (?, 1, ?, ?, ?, ?, ?)
+        ON CONFLICT(provider_id) DO UPDATE SET last_test_at = excluded.last_test_at, last_test_origin = excluded.last_test_origin,
+          last_test_status = excluded.last_test_status, last_test_http_status = excluded.last_test_http_status, last_test_message = excluded.last_test_message
+      `).run(entry.id, testedAt, origin, status, httpStatus, message);
+    }
+    return {
+      provider_id: entry.id,
+      status,
+      http_status: httpStatus,
+      message,
+      tested_at: testedAt,
+      credential_origin: origin,
+      recorded: true,
+    };
+  }
+}
+
+export { SecretBoxError };

@@ -445,7 +445,7 @@ export function parseFrankfurterRates(payload) {
  * - actualités : trois flux RSS indépendants.
  * - macro : Frankfurter (taux officiels), sans clé.
  */
-export function createLiveAdapters({ db, config, fetchImpl = fetch }) {
+export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecret = null }) {
   const companies = db.prepare('SELECT ticker, name, sector, aliases_json FROM companies').all();
   const timeoutMs = config.liveFetchTimeoutMs || 8_000;
   const urlFor = (template, ticker) => String(template)
@@ -485,14 +485,17 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch }) {
   };
   const yahooQuote = (ticker) => yahooFetch(ticker);
 
+  // Clé FMP relue à chaque appel : clé chiffrée du registre fournisseurs, sinon FMP_API_KEY.
+  const fmpKey = () => (resolveSecret ? resolveSecret('fmp')?.value : config.fmpApiKey) || '';
   const fmpRequest = async (endpoint, params, label) => {
-    if (!config.fmpApiKey) {
-      throw new Error(`Source FMP « ${label} » non configurée : renseignez FMP_API_KEY dans .env.`);
+    const apiKey = fmpKey();
+    if (!apiKey) {
+      throw new Error(`Source FMP « ${label} » non configurée : ajoutez une clé dans Admin › Fournisseurs ou FMP_API_KEY dans .env.`);
     }
     const url = new URL(`${String(config.fmpBaseUrl).replace(/\/$/, '')}/${endpoint}`);
     for (const [key, value] of Object.entries(params || {})) url.searchParams.set(key, String(value));
-    url.searchParams.set('apikey', config.fmpApiKey);
-    return safeJson(await fetchText(url.toString(), { fetchImpl, timeoutMs, headers: { Accept: 'application/json', ...fmpHeader(config.fmpApiKey) } }), label);
+    url.searchParams.set('apikey', apiKey);
+    return safeJson(await fetchText(url.toString(), { fetchImpl, timeoutMs, headers: { Accept: 'application/json', ...fmpHeader(apiKey) } }), label);
   };
 
   return {

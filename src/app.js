@@ -7,6 +7,7 @@ import { countDemoRows, countUnverifiedLegacyRows } from './db/demoData.js';
 import { ObsidianVaultClient } from './vault/vaultClient.js';
 import { IngestionService } from './ingestion/connectors.js';
 import { createLiveAdapters } from './ingestion/live.js';
+import { ProviderRegistry } from './ingestion/providerRegistry.js';
 import { createLlmRouter, resolveLlmProviders } from './engine/llm.js';
 import { AnalysisPipeline } from './engine/pipeline.js';
 import { JobScheduler } from './scheduler/scheduler.js';
@@ -101,21 +102,41 @@ export async function createAppContext(options = {}) {
   });
   await vault.ensureStructure();
 
+  // Registre fournisseurs : activation admin et clés chiffrées relues à chaque usage (migration 015).
+  const providers = new ProviderRegistry({ db, config: cfg, logger, fetchImpl: options.fetchImpl || fetch });
+  const resolveSecret = (id) => providers.resolveSecret(id);
+  // Getters : une désactivation ou une nouvelle clé dans l'admin s'applique sans redémarrage.
+  const staticSources = {
+    political_hatvp: Boolean(cfg.enablePoliticalFetch),
+    quotes_primary: Boolean(cfg.quotesPrimaryUrl), quotes_fallback: Boolean(cfg.quotesFallbackUrl || cfg.yahooChartUrls?.length),
+    news_rss_1: Boolean(cfg.newsRssUrls[0]), news_rss_2: Boolean(cfg.newsRssUrls[1]), news_rss_3: Boolean(cfg.newsRssUrls[2]),
+    dividends_feed: Boolean(cfg.dividendsFeedUrl), dividends_yahoo: Boolean(cfg.quotesFallbackUrl || cfg.yahooChartUrls?.length),
+    macro_frankfurter: Boolean(cfg.frankfurterBaseUrl),
+  };
+  const defaultConfiguredSources = {};
+  // Chaque source : valeur de configuration (remplaçable à chaud, ex. opt-in HATVP) ET activation admin.
+  const defineSource = (name, initial) => {
+    let configured = initial;
+    Object.defineProperty(defaultConfiguredSources, name, {
+      enumerable: true,
+      get: () => Boolean(typeof configured === 'function' ? configured() : configured) && providers.isSourceEnabled(name),
+      set: (value) => { configured = Boolean(value); },
+    });
+  };
+  for (const [name, configured] of Object.entries(staticSources)) defineSource(name, configured);
+  defineSource('quotes_fmp', () => Boolean(resolveSecret('fmp')));
+  // Flux de résultats sous licence prioritaire ; sinon FMP, soumis à son activation et à sa clé.
+  defineSource('earnings_feed', () => Boolean(cfg.earningsFeedUrl) || Boolean(resolveSecret('fmp')));
+  defineSource('insider_edgar', true);
+
   const ingestion = new IngestionService({
     db,
     logger,
     enableLiveFetch: cfg.enableLiveFetch,
     timezone: cfg.timezone,
-    configuredSources: options.configuredSources || {
-      political_hatvp: Boolean(cfg.enablePoliticalFetch),
-      quotes_primary: Boolean(cfg.quotesPrimaryUrl), quotes_fallback: Boolean(cfg.quotesFallbackUrl || cfg.yahooChartUrls?.length),
-      quotes_fmp: Boolean(cfg.fmpApiKey),
-      news_rss_1: Boolean(cfg.newsRssUrls[0]), news_rss_2: Boolean(cfg.newsRssUrls[1]), news_rss_3: Boolean(cfg.newsRssUrls[2]),
-      dividends_feed: Boolean(cfg.dividendsFeedUrl), dividends_yahoo: Boolean(cfg.quotesFallbackUrl || cfg.yahooChartUrls?.length),
-      earnings_feed: Boolean(cfg.earningsFeedUrl || cfg.fmpApiKey), macro_frankfurter: Boolean(cfg.frankfurterBaseUrl),
-    },
+    configuredSources: options.configuredSources || defaultConfiguredSources,
     // Adaptateurs réseau construits UNIQUEMENT si ENABLE_LIVE_FETCH=true (sinon base locale déterministe)
-    liveAdapters: cfg.enableLiveFetch ? createLiveAdapters({ db, config: cfg, fetchImpl: options.fetchImpl || fetch }) : null,
+    liveAdapters: cfg.enableLiveFetch ? createLiveAdapters({ db, config: cfg, fetchImpl: options.fetchImpl || fetch, resolveSecret }) : null,
     adapters: options.adapters || {},
   });
 
@@ -187,6 +208,7 @@ export async function createAppContext(options = {}) {
     scheduler,
     security,
     research,
+    providers,
     close() {
       scheduler.stop();
       closeDatabase(db);

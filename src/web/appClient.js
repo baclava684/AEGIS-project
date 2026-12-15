@@ -1180,6 +1180,115 @@
   // ---------------------------------------------------------------------------
   // Administration
   // ---------------------------------------------------------------------------
+  /**
+   * Registre fournisseurs et coffre de clés (admin). Le secret saisi n'est conservé dans aucune variable
+   * au-delà de la requête : le champ est vidé avant même la réponse et rien n'est relu depuis le serveur.
+   */
+  function mountProviders(target) {
+    const stateChip = (state) => {
+      const kind = state === 'verified' ? 'c-chip--up'
+        : ['test_failed', 'credential_unreadable', 'missing_credential'].includes(state) ? 'c-chip--warn'
+          : state === 'disabled' ? 'c-chip--down' : 'c-chip--missing';
+      return `<span class="c-chip ${kind}">${t(`providers.state.${state}`)}</span>`;
+    };
+    const link = (url, label) => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="color:var(--text-hi);text-decoration:underline;text-underline-offset:.15em;">${esc(label)}</a>` : '');
+    const render = (data) => {
+      const storage = data.storage || {};
+      const banner = storage.secrets_key === 'ok'
+        ? `<p class="t-micro">${t('providers.storageOk', { v: esc(storage.key_version) })}</p>`
+        : `<p class="t-micro" role="note"><span class="c-chip c-chip--warn">${storage.secrets_key === 'invalid' ? t('providers.storageInvalid') : t('providers.storageMissing')}</span></p>`;
+      const keyed = data.providers.filter((p) => p.credential_storable);
+      target.innerHTML = `
+        <h2 id="providers-title">${t('providers.title')}</h2>
+        <p>${t('providers.intro')}</p>
+        ${banner}
+        <ul class="c-provider-grid" aria-label="${t('providers.title')}" style="list-style:none;margin:0;padding:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));">
+          ${data.providers.map((p) => {
+            const cred = p.credential || {};
+            const last = cred.last_test;
+            const links = [link(p.docs_url, t('providers.docs')), link(p.signup_url, t('providers.signup'))].filter(Boolean).join(' · ');
+            return `<li class="c-card" data-provider-card="${esc(p.id)}" style="display:grid;gap:10px;align-content:start;min-width:0;">
+              <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap;">
+                <h3 style="margin:0;font-size:15px;">${esc(p.name)}</h3>
+                ${stateChip(p.connection_state)}
+              </div>
+              <dl style="display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:13px;">
+                <dt class="t-micro">${t('providers.colAccess')}</dt><dd style="margin:0;">${t(`providers.auth.${p.auth_type}`)} · ${esc(p.pricing)}</dd>
+                <dt class="t-micro">${t('providers.colIntegration')}</dt><dd style="margin:0;">${p.integration_status === 'integrated' ? t('providers.integrated') : t('providers.registryOnly')}</dd>
+                <dt class="t-micro">${t('providers.colCredential')}</dt><dd style="margin:0;">${t(`providers.origin.${cred.origin || 'none'}`)}${cred.fingerprint ? ` · <code class="t-mono">${esc(cred.fingerprint)}</code>` : ''}</dd>
+                <dt class="t-micro">${t('providers.colTest')}</dt><dd style="margin:0;">${last ? `${esc(dateTimeFr(last.at) || last.at)} — ${esc(last.message || last.status)}` : t('providers.never')}</dd>
+              </dl>
+              ${links ? `<p class="t-micro" style="margin:0;">${links}</p>` : ''}
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-provider-toggle="${esc(p.id)}" data-enabled="${p.enabled ? '1' : '0'}" aria-label="${p.enabled ? t('providers.disable') : t('providers.enable')} — ${esc(p.name)}">${p.enabled ? t('providers.disable') : t('providers.enable')}</button>
+                ${p.test_supported ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-provider-test="${esc(p.id)}" aria-label="${t('providers.test')} — ${esc(p.name)}" ${p.enabled ? '' : 'disabled'}>${t('providers.test')}</button>` : ''}
+                ${cred.origin === 'stored' ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-provider-revoke="${esc(p.id)}" aria-label="${t('providers.revoke')} — ${esc(p.name)}">${t('providers.revoke')}</button>` : ''}
+              </div>
+            </li>`;
+          }).join('')}
+        </ul>
+        <form id="provider-key-form" style="display:grid;gap:10px;max-width:520px;margin-top:12px;" novalidate>
+          <h3 style="margin:0;font-size:15px;">${t('providers.formTitle')}</h3>
+          <div class="c-field"><label for="provider-key-id">${t('providers.formProvider')}</label>
+            <select id="provider-key-id" name="provider" ${storage.secrets_key === 'ok' ? '' : 'disabled'}>${keyed.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></div>
+          <div class="c-field"><label for="provider-key-secret">${t('providers.formSecret')}</label>
+            <input id="provider-key-secret" name="secret" type="password" autocomplete="off" spellcheck="false" minlength="8" maxlength="512" required ${storage.secrets_key === 'ok' ? '' : 'disabled'}></div>
+          <p class="t-micro" style="margin:0;">${t('providers.formNote')}</p>
+          <div><button type="submit" class="c-btn c-btn--primary c-btn--sm" ${storage.secrets_key === 'ok' ? '' : 'disabled'}>${t('providers.formSubmit')}</button></div>
+        </form>
+        <p id="providers-status" role="status" aria-live="polite"></p>`;
+      const nameOf = (id) => data.providers.find((p) => p.id === id)?.name || id;
+      const status = target.querySelector('#providers-status');
+      target.querySelectorAll('[data-provider-toggle]').forEach((btn) => btn.addEventListener('click', async () => {
+        const id = btn.dataset.providerToggle;
+        const enable = btn.dataset.enabled !== '1';
+        if (!enable && !window.confirm(t('providers.confirmDisable', { name: nameOf(id) }))) return;
+        btn.disabled = true;
+        try { await api(`/api/v1/admin/providers/${encodeURIComponent(id)}/enabled`, { method: 'POST', body: JSON.stringify({ enabled: enable }) }); await load(); }
+        catch (err) { notify(err.message, 'error'); btn.disabled = false; }
+      }));
+      target.querySelectorAll('[data-provider-test]').forEach((btn) => btn.addEventListener('click', async () => {
+        const id = btn.dataset.providerTest;
+        btn.disabled = true;
+        try {
+          const out = await api(`/api/v1/admin/providers/${encodeURIComponent(id)}/test`, { method: 'POST', body: '{}' });
+          await load();
+          const msg = t('providers.testResult', { name: nameOf(id), message: out.result.message });
+          const st = target.querySelector('#providers-status');
+          if (st) st.textContent = msg;
+          notify(msg, out.result.status === 'ok' ? 'ok' : 'error');
+        } catch (err) { notify(err.message, 'error'); btn.disabled = false; }
+      }));
+      target.querySelectorAll('[data-provider-revoke]').forEach((btn) => btn.addEventListener('click', async () => {
+        const id = btn.dataset.providerRevoke;
+        if (!window.confirm(t('providers.confirmRevoke', { name: nameOf(id) }))) return;
+        btn.disabled = true;
+        try { await api(`/api/v1/admin/providers/${encodeURIComponent(id)}/credential/revoke`, { method: 'POST', body: '{}' }); await load(); notify(t('providers.revoked', { name: nameOf(id) }), 'ok'); }
+        catch (err) { notify(err.message, 'error'); btn.disabled = false; }
+      }));
+      target.querySelector('#provider-key-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const input = target.querySelector('#provider-key-secret');
+        const id = target.querySelector('#provider-key-id').value;
+        const body = JSON.stringify({ secret: input.value });
+        input.value = '';
+        try {
+          const out = await api(`/api/v1/admin/providers/${encodeURIComponent(id)}/credential`, { method: 'POST', body });
+          await load();
+          notify(t('providers.saved', { name: nameOf(id), fp: out.provider.credential.fingerprint }), 'ok');
+        } catch (err) { notify(err.message, 'error'); status.textContent = err.message; }
+      });
+    };
+    const load = async () => {
+      target.setAttribute('aria-busy', 'true');
+      try { render(await api('/api/v1/admin/providers')); }
+      catch (err) { target.innerHTML = `<h2 id="providers-title">${t('providers.title')}</h2><p role="alert">${esc(err.message)}</p>`; }
+      finally { target.removeAttribute('aria-busy'); }
+    };
+    target.innerHTML = `<h2 id="providers-title">${t('providers.title')}</h2><p role="status">${t('providers.loading')}</p>`;
+    return load();
+  }
+
   /** Diagnostic admin : lecture seule, compteurs limités à la fenêtre de stockage. */
   function mountSecDiagnostics(target) {
     const labels = { discovered:'Découvert, non tenté', fetch_failed:'Récupération échouée', parse_failed:'Extraction rejetée', no_usable_rows:'Sans ligne exploitable', parsed:'Lignes extraites' };
@@ -1478,6 +1587,7 @@
           </div>
         </section>
 
+        <section id="providers" class="c-card" aria-labelledby="providers-title"></section>
         <section id="sec-diagnostics" class="c-card" aria-labelledby="sec-diagnostics-title"></section>
         <section id="sec-queue" class="c-card" aria-labelledby="sec-queue-title"></section>
 
@@ -1500,6 +1610,7 @@
         </section>
       </div>`;
 
+    mountProviders(document.getElementById('providers'));
     mountSecDiagnostics(document.getElementById('sec-diagnostics'));
     mountSecQueue(document.getElementById('sec-queue'));
 
