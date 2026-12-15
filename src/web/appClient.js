@@ -926,7 +926,7 @@
       if (r.kind === 'insider_cluster') return t('alerts.desc.insiderCluster', { n: p.min_owners, days: p.window_days });
       if (r.kind === 'political_transaction') return t('alerts.desc.political', { days: p.window_days });
       if (r.kind === 'disclosure_delay') return t('alerts.desc.delay', { n: p.max_days, scope: t(`alerts.scope.${p.scope}`), days: p.window_days });
-      if (r.kind === 'dividend_event') return t('alerts.desc.dividend', { days: p.horizon_days });
+      if (r.kind === 'dividend_event') return `${t('alerts.desc.dividend', { days: p.horizon_days })}${p.sources && p.sources !== 'any' ? ` · ${t(`alerts.sources.${p.sources}`)}` : ''}`;
       return t('alerts.desc.cross', { level: fmt(p.level, 4), dir: t(`alerts.dir.${p.direction}`) });
     };
     const isInsider = (k) => k === 'insider_filing' || k === 'insider_cluster';
@@ -946,9 +946,17 @@
           d.late.map((x) => `${esc(x.who)} · ${t(`alerts.scope.${x.kind}`)} · ${t('alerts.delay', { n: x.delay_days })}<br><span class="t-micro">${t('alerts.transactedOn')} ${esc(x.transaction_date)}</span> ${x.url ? safeLink(x.url, t('alerts.document')) : ''}`).join('<br>')];
       }
       return [`${t('alerts.exDate')} ${esc(dateFr(d.ex_date) || d.ex_date)}<br><span class="t-micro">${t('alerts.inDays', { n: d.days_until_ex })}${d.pay_date ? ` · ${t('alerts.payDate')} ${esc(dateFr(d.pay_date) || d.pay_date)}` : ''}</span>`,
-        `${esc(d.source)}<br><span class="t-micro">${esc(t(`dividends.status.${['announced', 'paid', 'estimated', 'cancelled'].includes(d.status) ? d.status : 'unknown'}`))}</span>`];
+        `${(Array.isArray(d.sources) && d.sources.length ? d.sources.map((x) => x.source) : [d.source]).map((x) => esc(x)).join('<br>')}<br><span class="t-micro">${esc(t(`dividends.status.${['announced', 'paid', 'estimated', 'cancelled'].includes(d.status) ? d.status : 'unknown'}`))}</span>`];
     };
-    const measured = (e) => (e.kind === 'dividend_event' ? `${fmt(e.measured_value, 4)} ${esc(e.details.currency || '')}`
+    // Dividendes : montant consolidé lu dans les détails (null si sources divergentes → montants par source).
+    const dividendAmount = (d) => {
+      if (d.concordance === 'divergent') {
+        return `<span class="c-chip c-chip--warn">${t('alerts.sources.divergent')}</span><br><span class="t-micro">${(d.sources || []).map((x) => `${esc(x.source)} : ${x.amount === null || x.amount === undefined ? t('common.missing') : `${fmt(x.amount, 4)} ${esc(x.currency || '')}`}`).join('<br>')}</span>`;
+      }
+      const amount = d.amount === null || d.amount === undefined ? t('common.missing') : `${fmt(d.amount, 4)} ${esc(d.currency || '')}`;
+      return d.concordance === 'concordant' ? `${amount}<br><span class="t-micro">${t('alerts.sources.concordantN', { n: d.source_count })}</span>` : amount;
+    };
+    const measured = (e) => (e.kind === 'dividend_event' ? dividendAmount(e.details)
       : e.kind === 'political_transaction' ? t('alerts.filings', { n: e.measured_value })
         : e.kind === 'disclosure_delay' ? t('alerts.delay', { n: e.measured_value }) : e.kind === 'price_change_pct' ? `${fmt(e.measured_value, 2)} %` : e.kind === 'volume_ratio' ? `× ${fmt(e.measured_value, 2)}`
       : e.kind === 'insider_filing' ? t('alerts.filings', { n: e.measured_value }) : e.kind === 'insider_cluster' ? t('alerts.owners', { n: e.measured_value }) : fmt(e.measured_value, 4));
@@ -978,6 +986,7 @@
           <div class="c-field" data-kind-field="disclosure_delay" hidden><label for="al-maxdays">${t('alerts.maxDelay')}</label><input id="al-maxdays" name="max_days" type="number" min="1" max="365" step="1" value="45"></div>
           <div class="c-field" data-kind-field="disclosure_delay" hidden><label for="al-scope">${t('alerts.scopeLabel')}</label><select id="al-scope" name="scope">${['both', 'insider', 'political'].map((v) => `<option value="${v}">${t(`alerts.scope.${v}`)}</option>`).join('')}</select></div>
           <div class="c-field" data-kind-field="dividend_event" hidden><label for="al-horizon">${t('alerts.horizonDays')}</label><input id="al-horizon" name="horizon_days" type="number" min="1" max="90" step="1" value="14"></div>
+          <div class="c-field" data-kind-field="dividend_event" hidden><label for="al-div-sources">${t('alerts.sources.label')}</label><select id="al-div-sources" name="div_sources">${['any', 'concordant', 'divergent'].map((v) => `<option value="${v}">${t(`alerts.sources.${v}`)}</option>`).join('')}</select></div>
           <div class="c-field" data-kind-field="insider_filing insider_cluster political_transaction disclosure_delay" hidden><label for="al-window">${t('alerts.windowDays')}</label><input id="al-window" name="window_days" type="number" min="1" max="90" step="1" value="7"></div>
           <div class="c-field" data-kind-field="insider_cluster" hidden><label for="al-owners">${t('alerts.minOwners')}</label><input id="al-owners" name="min_owners" type="number" min="2" max="20" step="1" value="3"></div>
           <fieldset class="c-field" data-kind-field="insider_filing" hidden style="border:1px solid var(--line-base);border-radius:6px;padding:6px 10px;"><legend class="t-micro">${t('alerts.codesLegend')}</legend>
@@ -985,7 +994,8 @@
           <div class="c-field" data-kind-field="price_cross" hidden><label for="al-cross-dir">${t('alerts.direction')}</label><select id="al-cross-dir" name="cross_direction">${['above', 'below'].map((d) => `<option value="${d}">${t(`alerts.dir.${d}`)}</option>`).join('')}</select></div>
           <button type="submit" class="c-btn c-btn--primary">${t('alerts.create')}</button>
         </form>
-        <p class="t-micro">${t('alerts.formNote')}</p>
+        <p class="t-micro" data-kind-field="price_change_pct volume_ratio price_cross">${t('alerts.formNote')}</p>
+        <p class="t-micro" data-kind-field="insider_filing insider_cluster political_transaction disclosure_delay dividend_event" hidden>${t('alerts.formNoteDocuments')}</p>
       </section>
       <section class="c-card" aria-labelledby="alerts-rules-title">
         <h2 id="alerts-rules-title">${t('alerts.myRules', { n: rules.rules.length })}</h2>
@@ -1039,7 +1049,7 @@
             : kind === 'insider_cluster' ? { window_days: num('window_days'), min_owners: num('min_owners') }
               : kind === 'political_transaction' ? { window_days: num('window_days') }
                 : kind === 'disclosure_delay' ? { max_days: num('max_days'), scope: String(f.get('scope')), window_days: num('window_days') }
-                  : kind === 'dividend_event' ? { horizon_days: num('horizon_days') }
+                  : kind === 'dividend_event' ? { horizon_days: num('horizon_days'), sources: String(f.get('div_sources') || 'any') }
               : { level: num('level'), direction: String(f.get('cross_direction')) };
       const ticker = String(f.get('ticker') || '').trim().toUpperCase();
       act(() => api('/api/v1/alerts/rules', { method: 'POST', body: JSON.stringify({ name: String(f.get('name') || '').trim(), kind, ticker: ticker || null, params }) }), t('alerts.created'));

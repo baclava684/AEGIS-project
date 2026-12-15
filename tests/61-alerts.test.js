@@ -311,7 +311,7 @@ test('Alertes politiques, délais de déclaration et dividendes à venir : fourc
     const political = createAlertRule(db, 'key_a', { name: 'Élus AAA', kind: 'political_transaction', ticker: 'AAA', params: { window_days: 7 } });
     const delay = createAlertRule(db, 'key_a', { name: 'Délais > 30 j', kind: 'disclosure_delay', ticker: 'AAA', params: { max_days: 30, scope: 'both' } });
     const dividend = createAlertRule(db, 'key_a', { name: 'Dividendes', kind: 'dividend_event', params: { horizon_days: 14 } });
-    for (const bad of [{ kind: 'disclosure_delay', params: { max_days: 0, scope: 'both' } }, { kind: 'disclosure_delay', params: { max_days: 5, scope: 'all' } }, { kind: 'dividend_event', params: { horizon_days: 400 } }]) {
+    for (const bad of [{ kind: 'disclosure_delay', params: { max_days: 0, scope: 'both' } }, { kind: 'disclosure_delay', params: { max_days: 5, scope: 'all' } }, { kind: 'dividend_event', params: { horizon_days: 400 } }, { kind: 'dividend_event', params: { sources: 'independent' } }]) {
       assert.throws(() => createAlertRule(db, 'key_a', { name: 'x', ...bad }), (e) => e.statusCode === 400);
     }
     evaluateAlerts(db, { asOf: '2026-12-04' });
@@ -330,7 +330,7 @@ test('Alertes politiques, délais de déclaration et dividendes à venir : fourc
     assert.equal(insiderLate.measured_value, 49);
     assert.match(insiderLate.details.note, /pas, en soi, une irrégularité/);
     // Dividendes : annoncé et connu au 04/12 → oui ; annulé → non ; annoncé le 08/12 → pas encore connu ; démo → non.
-    assert.deepEqual(of(dividend).map((e) => [e.ticker, e.observation_date, e.measured_value]), [['AAA', '2026-12-10', 1.2]]);
+    assert.deepEqual(of(dividend).map((e) => [e.ticker, e.observation_date, e.measured_value, e.details.amount, e.details.concordance]), [['AAA', '2026-12-10', 6, 1.2, 'single_source']]);
     evaluateAlerts(db, { asOf: '2026-12-08' });
     assert.deepEqual(listAlertEvents(db, 'key_a', { limit: 200 }).data.filter((e) => e.rule_id === dividend.id).map((e) => e.observation_date).sort(), ['2026-12-10', '2026-12-12']);
     assert.equal(evaluateAlerts(db, { asOf: '2026-12-08' }).triggered, 0, 'idempotent');
@@ -354,5 +354,38 @@ test('MCP : list_alert_events ne renvoie que les alertes de la clé appelante ; 
     await assert.rejects(invokeMcpTool({ toolName: 'list_dividend_events', args: { timing: 'soon' }, principal: { id: 'key_a', actor: 'a', scopes: ['read:data'] }, ctx }), (e) => e.statusCode === 400);
     const yields = await invokeMcpTool({ toolName: 'get_dividend_yields', args: { ticker: 'aaa' }, principal: { id: 'key_a', actor: 'a', scopes: ['read:data'] }, ctx });
     assert.ok(Array.isArray(yields.data) && yields.warnings.some((w) => w.includes('pas un meilleur investissement')));
+  } finally { closeDatabase(db); }
+});
+
+test('Alertes dividendes : une ex-date à plusieurs lignes déclenche une fois, avec concordance ou divergence des sources', () => {
+  const db = fixtureDb();
+  try {
+    const div = db.prepare(`INSERT INTO dividends (id, ticker, fiscal_year, label, amount, announce_date, ex_date, pay_date, currency, status, source, created, updated)
+      VALUES (?, 'AAA', 2026, ?, ?, '2026-11-30', ?, NULL, ?, 'announced', ?, ?, ?)`);
+    div.run('c1', 'Ordinaire', 1.2, '2026-12-10', 'EUR', 'live:feed-a', NOW, NOW);
+    div.run('c2', 'Ordinaire (flux B)', 1.2, '2026-12-10', 'EUR', 'live:feed-b', NOW, NOW); // même montant, autre source
+    div.run('d1', 'Ordinaire', 0.8, '2026-12-11', 'EUR', 'live:feed-a', NOW, NOW);
+    div.run('d2', 'Ordinaire (flux B)', 0.9, '2026-12-11', 'EUR', 'live:feed-b', NOW, NOW); // désaccord
+    div.run('s1', 'Ordinaire', 0.5, '2026-12-12', 'EUR', 'live:feed-a', NOW, NOW);
+    div.run('s2', 'Exceptionnel', 2, '2026-12-12', 'EUR', 'live:feed-a', NOW, NOW); // même source : versements additionnés
+    const any = createAlertRule(db, 'key_a', { name: 'Tous', kind: 'dividend_event', ticker: 'AAA', params: { horizon_days: 14 } });
+    const conc = createAlertRule(db, 'key_a', { name: 'Concordants', kind: 'dividend_event', ticker: 'AAA', params: { horizon_days: 14, sources: 'concordant' } });
+    const div2 = createAlertRule(db, 'key_a', { name: 'Divergents', kind: 'dividend_event', ticker: 'AAA', params: { horizon_days: 14, sources: 'divergent' } });
+    assert.equal(any.params.sources, 'any');
+    const report = evaluateAlerts(db, { asOf: '2026-12-04' });
+    assert.equal(report.duplicates_ignored, 0, 'aucune ligne perdue comme faux doublon');
+    const events = listAlertEvents(db, 'key_a', { limit: 200 }).data;
+    const of = (r) => events.filter((e) => e.rule_id === r.id).sort((a, b) => a.observation_date.localeCompare(b.observation_date));
+    assert.deepEqual(of(any).map((e) => [e.observation_date, e.details.amount, e.details.concordance, e.details.source_count]), [
+      ['2026-12-10', 1.2, 'concordant', 2],
+      ['2026-12-11', null, 'divergent', 2],
+      ['2026-12-12', 2.5, 'single_source', 1],
+    ]);
+    assert.deepEqual(of(any)[1].details.sources.map((x) => [x.source, x.amount]), [['live:feed-a', 0.8], ['live:feed-b', 0.9]]);
+    assert.match(of(any)[1].details.note, /aucun montant n’est retenu/);
+    assert.deepEqual(of(any)[2].details.sources[0].rows.map((r) => r.label).sort(), ['Exceptionnel', 'Ordinaire']);
+    assert.deepEqual(of(conc).map((e) => e.observation_date), ['2026-12-10']);
+    assert.deepEqual(of(div2).map((e) => e.observation_date), ['2026-12-11']);
+    assert.ok(of(any).every((e) => e.measured_value === e.details.days_until_ex && e.threshold === 14));
   } finally { closeDatabase(db); }
 });

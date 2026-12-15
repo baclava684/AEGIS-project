@@ -353,7 +353,9 @@ paths:
         insider_cluster { min_owners 2–20, window_days 1–90 (défaut 30) } : déclarants distincts dans la fenêtre.
         political_transaction { window_days 1–60 (défaut 7) } : transactions d'élus publiées (version courante seulement, fourchettes déclarées) ;
         disclosure_delay { max_days 1–365, scope insider|political|both, window_days 1–60 } : délai opération → dépôt ;
-        dividend_event { horizon_days 1–90 (défaut 14) } : ex-date connue à venir, annulés exclus.
+        dividend_event { horizon_days 1–90 (défaut 14), sources any|concordant|divergent (défaut any) } : ex-date connue à venir,
+        annulés exclus ; un déclenchement par ex-date (lignes consolidées), measured_value = jours avant l'ex-date,
+        details.amount null si les sources divergent (montants par source dans details.sources).
         Aucune opération n'est qualifiée de positive, négative ou suspecte.
         `ticker` absent = watchlist au moment de l'évaluation.
       security:
