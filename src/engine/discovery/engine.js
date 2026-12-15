@@ -73,6 +73,9 @@ export const DEFAULT_DISCOVERY_CONFIG = Object.freeze({
     windowMinDates: 20,
     fdrAlpha: 0.1,
     fdrMethod: 'BY',
+    // false (historique) : un PBO / Reality Check non calculable (trop peu de dates alignées, erreur) ne
+    // bloque pas la validation. true : il la bloque. Mesures comparatives : docs/experiments/P4-10-null-fpr.md.
+    requireComputableChecks: false,
     minFoldConsistency: 0.6,
     minPsr: 0.9,
     minDsr: 0.8,
@@ -254,7 +257,11 @@ function protocolFingerprint(config) {
     portfolio: config.portfolio,
     holdout: config.holdout,
     target: config.target,
-    validation: config.validation,
+    // Option ajoutée après coup : absente de l'empreinte quand elle garde sa valeur historique (false),
+    // pour que les expériences existantes restent reprises à l'identique.
+    validation: config.validation?.requireComputableChecks === true
+      ? config.validation
+      : Object.fromEntries(Object.entries(config.validation || {}).filter(([key]) => key !== 'requireComputableChecks')),
     search_folds: {
       folds: config.search.folds,
       embargo: config.search.embargo,
@@ -262,6 +269,25 @@ function protocolFingerprint(config) {
       trainWindowDates: config.search.trainWindowDates,
       maxResource: config.search.maxResource,
     },
+  };
+}
+
+/**
+ * Décision de validation indépendante (fonction pure, testée directement) : tous les contrôles doivent passer.
+ * PBO et Reality Check non calculables (absents, en erreur ou non finis) : neutres par défaut (historique),
+ * bloquants si `requireComputableChecks` vaut true.
+ */
+export function independentValidationChecks({ metrics, objectives, fdr, pbo, realityCheck, validationConfig }) {
+  const missingIsPass = validationConfig.requireComputableChecks !== true;
+  return {
+    fdr_significant: Boolean(fdr?.rejected),
+    positive_rank_ic: Number.isFinite(metrics.rank_ic) && metrics.rank_ic > 0,
+    fold_consistency: (metrics.fold_sign_consistency ?? 0) >= validationConfig.minFoldConsistency,
+    psr: (metrics.psr ?? 0) >= validationConfig.minPsr,
+    deflated_sharpe: (metrics.deflated_sharpe ?? 0) >= (validationConfig.minDsr ?? 0),
+    pbo_ok: Number.isFinite(pbo?.pbo) ? pbo.pbo <= validationConfig.maxPbo : missingIsPass,
+    reality_check: Number.isFinite(realityCheck?.p_value) ? realityCheck.p_value <= validationConfig.fdrAlpha : missingIsPass,
+    portfolio_positive_after_costs: (objectives.portfolio_sharpe ?? -Infinity) > 0,
   };
 }
 
@@ -764,16 +790,7 @@ export class DiscoveryEngine {
       const metrics = item.evaluation.metrics;
       const objectives = item.evaluation.objectives;
       const qValue = item.fdr?.q_value ?? null;
-      const checks = {
-        fdr_significant: Boolean(item.fdr?.rejected),
-        positive_rank_ic: Number.isFinite(metrics.rank_ic) && metrics.rank_ic > 0,
-        fold_consistency: (metrics.fold_sign_consistency ?? 0) >= validationConfig.minFoldConsistency,
-        psr: (metrics.psr ?? 0) >= validationConfig.minPsr,
-        deflated_sharpe: (metrics.deflated_sharpe ?? 0) >= (validationConfig.minDsr ?? 0),
-        pbo_ok: !pbo || !Number.isFinite(pbo.pbo) || pbo.pbo <= validationConfig.maxPbo,
-        reality_check: !realityCheck || !Number.isFinite(realityCheck.p_value) || realityCheck.p_value <= validationConfig.fdrAlpha,
-        portfolio_positive_after_costs: (objectives.portfolio_sharpe ?? -Infinity) > 0,
-      };
+      const checks = independentValidationChecks({ metrics, objectives, fdr: item.fdr, pbo, realityCheck, validationConfig });
       const passed = Object.values(checks).every(Boolean);
       const validation = {
         protocol: 'independent_walk_forward',
@@ -785,6 +802,7 @@ export class DiscoveryEngine {
         checks,
         pbo: pbo ? { pbo: pbo.pbo, combinations: pbo.combinations, interpretation: pbo.interpretation } : null,
         reality_check: realityCheck ? { p_value: realityCheck.p_value, significant_at_95: realityCheck.significant_at_95 } : null,
+        checks_computable: { pbo: Number.isFinite(pbo?.pbo), reality_check: Number.isFinite(realityCheck?.p_value), required: validationConfig.requireComputableChecks === true },
         decision: passed ? 'validated' : 'rejected',
       };
       const experiment = this.store.getExperiment(item.experimentId);
