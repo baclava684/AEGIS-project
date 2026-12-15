@@ -117,12 +117,10 @@
 - **Mitigation**: Documented.
 - **Exit criteria**: Registry fed with real expired forecasts; integration decision on evidence.
 
-### TD-015: No Root LICENSE (L7)
+### TD-015: No Root LICENSE (L7) — résolu (2026-12-15)
 - **Severity**: Low (legal)
-- **Description**: Repository has no project-wide license. `THIRD_PARTY_NOTICES.md` covers only listed components.
-- **Impact**: Ask owner for permission before redistributing.
-- **Mitigation**: README and license analysis explicitly signal it.
-- **Exit criteria**: User legal decision.
+- **Description**: Repository had no project-wide license. `THIRD_PARTY_NOTICES.md` covered only listed components.
+- **Resolution**: `LICENSE` (MIT, copyright 2026 baclava684) ajouté à la racine, `package.json` déclare `"license": "MIT"`, README et `docs/LICENSE-ANALYSIS.md` mis à jour ; les notices tierces (Vibe-Trading MIT, statsmodels BSD-3) restent dans `THIRD_PARTY_NOTICES.md`. Test de garde : `tests/78-repo-hygiene.test.js`.
 
 ---
 
