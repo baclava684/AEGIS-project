@@ -88,6 +88,7 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
     .c-nav__panel { position:absolute; top:calc(100% + 6px); left:0; min-width:216px; display:grid; gap:2px; padding:6px; background:var(--bg-elev-2); border:1px solid var(--line-base); border-radius:var(--r-md); box-shadow:0 18px 44px rgba(0,0,0,.38); z-index:210; }
     .c-nav__panel[hidden] { display:none; }
     .c-nav__panel a { width:100%; }
+    .c-nav__panel a.c-nav__sub { padding-left:24px; }
     @media (max-width:640px) {
       .c-nav { position:relative; width:100%; }
       .c-nav__group { position:static; }
@@ -297,6 +298,7 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
             <a href="/previsions" data-link data-i18n="nav.forecasts">${tr('nav.forecasts')}</a>
             <a href="/recommandations" data-link data-i18n="nav.recommendations">${tr('nav.recommendations')}</a>
             <a href="/strategies" data-link data-i18n="nav.strategies">${tr('nav.strategies')}</a>
+            <a href="/discord" data-link data-i18n="nav.discordSub" class="c-nav__sub">${tr('nav.discordSub')}</a>
             <a href="/calendrier" data-link data-i18n="nav.calendar">${tr('nav.calendar')}</a>
           </div>
         </div>
@@ -309,7 +311,6 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
             <a href="/dividendes" data-link data-i18n="nav.dividends">${tr('nav.dividends')}</a>
             <a href="/alertes" data-link data-i18n="nav.alerts">${tr('nav.alerts')}</a>
             <a href="/cross-ref" data-link data-i18n="nav.crossref">${tr('nav.crossref')}</a>
-            <a href="/discord" data-link data-i18n="nav.discord">${tr('nav.discord')}</a>
           </div>
         </div>
         <div class="c-nav__group">

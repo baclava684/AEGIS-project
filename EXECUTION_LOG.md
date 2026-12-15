@@ -335,3 +335,10 @@ franchissement symétrique, audit/quota dédié) + test de régression. verify:a
 
 Dette des tests de migration résolue : `tests/helpers/migrations.js` lit `migrations/` ; 7 suites utilisent
 upFrom/downFrom. Preuve : migration 018 fictive ajoutée puis retirée, 42/42 sans modification. verify:all 449/0.
+
+
+## Discord sous Stratégies — 2026-12-15
+
+§5.1 : Discord retiré du groupe « Signaux », placé sous Stratégies (groupe Analyses, retrait visuel),
+sous-navigation « Vue d’ensemble / Idées Discord » avec `aria-current` et fil d'Ariane sur /discord.
+Navigateur 4/4 (`docs/verification/strategies-nav-browser.json`), verify:all 449/0.
