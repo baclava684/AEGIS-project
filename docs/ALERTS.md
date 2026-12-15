@@ -15,14 +15,35 @@ historique d'alertes.
   - `volume_ratio` : volume ≥ k × moyenne des `lookback` observations précédentes (5 à 60) ;
   - `price_cross` : clôture qui franchit un niveau (au-dessus/en dessous), symbole obligatoire.
 - Périmètre : un symbole ou la watchlist au moment de l'évaluation.
-- Données : cours locaux éligibles uniquement (démonstration et non vérifiés exclus) ; observation de plus
-  de 4 jours ignorée (données retardées) ; historique insuffisant compté, jamais complété.
+- Données : cours locaux éligibles uniquement (démonstration et non vérifiés exclus) ; séances clôturées
+  seulement ; observation de plus de 4 jours ignorée (données retardées) ; historique insuffisant compté,
+  jamais complété ; règles des clés révoquées ignorées.
 - Anti-doublon : (règle, titre, date d'observation) unique ; réévaluer est idempotent.
 - Chaque déclenchement conserve les deux observations comparées, leur source, l'attestation de clôture,
   l'écart en jours, les paramètres et la mention explicite qu'aucune cause n'est attribuée.
 - Isolation : règles et déclenchements appartiennent à la clé API qui les crée ; une autre clé obtient 404.
 - Job `evaluate_alerts` (toutes les 5 min, 09:05–18:00 en semaine) et évaluation manuelle limitée à 6/min.
 - API `/api/v1/alerts/*` (7 routes, `openapi.yaml`), page `/alertes` (groupe « Signaux »), FR/EN.
+
+## Revue indépendante
+
+Aucune fuite entre propriétaires ni injection. Défauts vérifiés, corrigés et testés (suite 61, test 5) :
+
+1. **Déclenchement figé sur un cours intrajournalier** : la ligne du jour est réécrite pendant la séance,
+   et l'anti-doublon empêchait toute correction → seule une séance clôturée est évaluée (ligne du jour
+   ignorée tant que sa clôture n'est pas attestée, compteur `session_not_closed`).
+2. **Règles de clés révoquées évaluées sans fin** → seules les règles de clés actives sont évaluées ;
+   « local-demo » seulement en démonstration explicite (`REQUIRE_AUTH_FOR_WRITES=false`).
+3. **Arrondi flottant** : 100 → 101,1 n'atteignait pas un seuil de 1,1 % → tolérance de 1e-9.
+4. **Franchissement asymétrique au niveau exact** → changement d'état : au-dessus = de < niveau à ≥ niveau ;
+   en dessous = de ≥ niveau à < niveau.
+5. **Audit et quota** : marquage lu et évaluation manuelle désormais audités ; l'évaluation a son propre quota
+   (6/min) au lieu de partager celui des autres écritures.
+6. Interface : seuil de volume affiché « × k », troncature de l'historique signalée.
+
+Non corrigé (documenté) : en démonstration, tous les visiteurs anonymes partagent le propriétaire
+« local-demo » ; un volume historique stocké à 0 au lieu de null abaisse la moyenne ; une correction
+ultérieure d'un cours antérieur ne réécrit pas un déclenchement déjà enregistré.
 
 ## Vérification
 

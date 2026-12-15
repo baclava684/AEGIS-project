@@ -49,7 +49,7 @@ export const RESEARCH_JOB_SPEC = {
 };
 
 export class JobScheduler {
-  constructor({ db, vault, ingestion, pipeline, logger, backoffMs = [2000, 8000, 30000], discord = {}, timezone = 'Europe/Paris', specs = JOB_SPECS, research = null, researchAutoRun = false, production = false }) {
+  constructor({ db, vault, ingestion, pipeline, logger, backoffMs = [2000, 8000, 30000], discord = {}, timezone = 'Europe/Paris', specs = JOB_SPECS, research = null, researchAutoRun = false, production = false, alertsAllowDemoOwner = false }) {
     this.db = db;
     installJobWriteFence(db);
     this.vault = vault;
@@ -61,6 +61,8 @@ export class JobScheduler {
     this.timezone = timezone;
     this.research = research;
     this.researchAutoRun = researchAutoRun === true;
+    // Règles « local-demo » évaluées seulement si l'instance est explicitement en démonstration.
+    this.alertsAllowDemoOwner = alertsAllowDemoOwner === true;
     this.production = production === true;
     this.specs = this.researchAutoRun && !specs.some((spec) => spec.name === RESEARCH_JOB_SPEC.name)
       ? [...specs, RESEARCH_JOB_SPEC]
@@ -249,7 +251,7 @@ export class JobScheduler {
         return { rows: Object.keys(src.sources).length, degraded: src.overall !== 'ok' };
       },
       evaluate_alerts: async () => {
-        const report = evaluateAlerts(this.db, { asOf: marketDate(new Date(), this.timezone) });
+        const report = evaluateAlerts(this.db, { asOf: marketDate(new Date(), this.timezone), allowDemoOwner: this.alertsAllowDemoOwner });
         return { rows: report.triggered, details: report };
       },
       research_discovery: async () => {

@@ -710,12 +710,18 @@ export function createHttpServer(ctx) {
             const principal = authorizeWrite(req, res, 'write:analyses');
             if (!principal) return undefined;
             const body = await readObject();
-            return sendJson(res, 200, markAlertEventsRead(db, principal.id, { ids: body.ids ?? null, all: body.all === true }));
+            const result = markAlertEventsRead(db, principal.id, { ids: body.ids ?? null, all: body.all === true });
+            security.audit({ actor: principal.actor, action: 'alert_events_read', resource: principal.id, details: { updated: result.updated, all: body.all === true } });
+            return sendJson(res, 200, result);
           }
           if (method === 'POST' && pathname === '/api/v1/alerts/evaluate') {
-            const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 6 });
+            const principal = authorizeWrite(req, res, 'write:analyses');
             if (!principal) return undefined;
-            const report = evaluateAlerts(db, { asOf: marketDate(new Date(), config.timezone), ownerKeyId: principal.id });
+            // Quota propre à l'évaluation : ne consomme pas celui des autres écritures, et inversement.
+            const rl = security.checkRateLimit(`alerts-eval:${principal.id}`, { maxRequests: 6, windowMs: 60_000 });
+            if (!rl.allowed) return sendJson(res, 429, { error: 'Trop d’évaluations : réessayez plus tard.' }, { 'Retry-After': String(rl.retryAfterSec) });
+            const report = evaluateAlerts(db, { asOf: marketDate(new Date(), config.timezone), ownerKeyId: principal.id, allowDemoOwner: !requireAuth() });
+            security.audit({ actor: principal.actor, action: 'alert_evaluate', resource: principal.id, details: { triggered: report.triggered, checked: report.checked } });
             return sendJson(res, 200, { report });
           }
           return sendJson(res, 404, { error: 'Route d’alerte inconnue.' });
