@@ -141,7 +141,7 @@ function validateCommon({ asOf, country, currency, ticker, limit, offset }) {
  */
 export function listDividendEvents(db, {
   asOf = new Date().toISOString().slice(0, 10), from = null, to = null, ticker = null, country = null,
-  currency = null, timing = null, limit = 100, offset = 0,
+  currency = null, timing = null, watchlistOnly = false, limit = 100, offset = 0,
 } = {}) {
   validateCommon({ asOf, country, currency, ticker, limit, offset });
   for (const [name, value] of [['from', from], ['to', to]]) if (value !== null && !isValidCivilDate(value)) throw invalid(`Date ${name} invalide.`);
@@ -154,6 +154,7 @@ export function listDividendEvents(db, {
   if (country) { where.push('c.country = ?'); params.push(country); }
   // Même sens que l'onglet Rendements : devise de cotation de la société.
   if (currency) { where.push('c.currency = ?'); params.push(currency); }
+  if (watchlistOnly) where.push('c.watchlist = 1');
   // Connaissance à la date de référence : un événement futur ou non daté n'apparaît que s'il était
   // connu (annonce, sinon date de stockage) au plus tard à as_of. Les événements passés restent un historique.
   where.push(`(d.ex_date IS NOT NULL AND d.ex_date <= ?) OR COALESCE(d.announce_date, substr(d.created, 1, 10)) <= ?`);
@@ -236,7 +237,7 @@ function sustainabilityFor(trailingSum, earningsRows, asOf, yieldReason) {
   return { ...base, payout_ratio: payout, earnings_cover: 1 / payout, reason: null, flags: payout > 1 ? ['payout_above_earnings'] : [] };
 }
 
-export function computeDividendYields(db, { asOf = new Date().toISOString().slice(0, 10), country = null, currency = null, ticker = null, limit = 100, offset = 0 } = {}) {
+export function computeDividendYields(db, { asOf = new Date().toISOString().slice(0, 10), country = null, currency = null, ticker = null, watchlistOnly = false, limit = 100, offset = 0 } = {}) {
   validateCommon({ asOf, country, currency, ticker, limit, offset });
   registerSourcePolicy(db);
   const windowStart = shiftDate(asOf, -TRAILING_WINDOW_DAYS);
@@ -245,6 +246,7 @@ export function computeDividendYields(db, { asOf = new Date().toISOString().slic
   const params = [];
   if (country) { where.push('c.country = ?'); params.push(country); }
   if (ticker) { where.push('c.ticker = ?'); params.push(ticker); }
+  if (watchlistOnly) where.push('c.watchlist = 1');
   const companies = db.prepare(`SELECT ticker, name, country, currency FROM companies c ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ticker`).all(...params);
   const dividendsStmt = db.prepare(`SELECT id, ticker, amount, currency, ex_date, label, source, status FROM dividends
     WHERE ticker = ? AND ex_date IS NOT NULL AND ex_date > ? AND ex_date <= ? AND meridien_source_eligible(source) = 1 AND amount > 0`);

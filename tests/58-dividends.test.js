@@ -112,6 +112,11 @@ test('Dividendes : calendrier filtré, aucune date inventée, démonstration exc
     assert.equal(page.pagination.has_more, true);
     assert.equal(listDividendEvents(db, { asOf: '2026-12-15', country: 'US' }).data.length, 1);
     assert.equal(listDividendEvents(db, { asOf: '2026-12-15', from: '2026-06-01', to: '2026-06-30' }).data.length, 2);
+    // Watchlist : seules les sociétés marquées (watchlist = 1) ; filtre combinable.
+    db.prepare("UPDATE companies SET watchlist = 0 WHERE ticker IN ('BBB', 'CCC', 'DDD', 'EEE')").run();
+    assert.deepEqual([...new Set(listDividendEvents(db, { asOf: '2026-12-15', watchlistOnly: true }).data.map((e) => e.ticker))], ['AAA']);
+    assert.deepEqual(computeDividendYields(db, { asOf: '2026-12-15', watchlistOnly: true }).data.map((r) => r.ticker), ['AAA']);
+    db.prepare('UPDATE companies SET watchlist = 1').run();
     for (const bad of [{ asOf: '2026-02-30' }, { country: 'France' }, { currency: 'eur' }, { ticker: "x' OR 1" }, { limit: 0 }, { limit: 501 }, { offset: -1 }, { from: '2026-12-01', to: '2026-01-01' }, { timing: 'soon' }]) {
       assert.throws(() => listDividendEvents(db, { asOf: '2026-12-15', ...bad }), (e) => e.statusCode === 400, JSON.stringify(bad));
     }
@@ -175,10 +180,12 @@ test('API dividendes : validation stricte, démonstration exclue, page SPA servi
   assert.equal(yields.data.length, 0);
   assert.ok(yields.warnings.some((w) => w.includes('pas un meilleur investissement')));
   for (const url of ['/api/v1/dividends?timing=soon', '/api/v1/dividends?country=fr', '/api/v1/dividends?as_of=2099-01-01', '/api/v1/dividends?limit=0',
-    '/api/v1/dividends?ticker=A&ticker=B', '/api/v1/dividends?sort=yield', '/api/v1/dividends/yields?timing=past', '/api/v1/dividends?from=2026-12-01&to=2026-01-01', '/api/v1/dividends/yields?currency=euro']) {
+    '/api/v1/dividends?ticker=A&ticker=B', '/api/v1/dividends?sort=yield', '/api/v1/dividends?watchlist=yes', '/api/v1/dividends/yields?watchlist=2', '/api/v1/dividends/yields?timing=past', '/api/v1/dividends?from=2026-12-01&to=2026-01-01', '/api/v1/dividends/yields?currency=euro']) {
     assert.equal((await fetch(base + url)).status, 400, url);
   }
   assert.equal((await fetch(`${base}/api/v1/dividends?ticker=tte.pa`)).status, 200, 'symbole normalisé en majuscules');
+  assert.equal((await fetch(`${base}/api/v1/dividends?watchlist=1`)).status, 200);
+  assert.equal((await fetch(`${base}/api/v1/dividends/yields?watchlist=0`)).status, 200);
   const page = await fetch(`${base}/dividendes`);
   assert.equal(page.status, 200);
 });

@@ -29,6 +29,10 @@ const axe = fs.readFileSync(createRequire(path.join(process.argv[2], 'package.js
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'div-month-next', 'focus conservé');
     await page.locator('#div-month-prev').click(); await waitTitleChange(next);
     assert.equal(await page.locator('#div-panel-month h2').innerText(), title);
+    // Filtre watchlist : appliqué à la vue mensuelle et conservé dans le formulaire.
+    await page.getByLabel(/Watchlist seulement/).check();
+    await page.getByRole('button', { name: 'Appliquer' }).click();
+    await page.waitForFunction(() => document.querySelector('input[name="watchlist"]')?.checked === true && !document.getElementById('div-panel-month').hidden);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
     await page.evaluate(axe);
     const violations = await page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] })).violations.map((v) => `${v.id}:${v.nodes.length}`));

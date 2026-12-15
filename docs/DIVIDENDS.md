@@ -95,7 +95,8 @@ conservé (demandé par le cahier des charges) mais sans mise en valeur et sous 
   avec événements en dessous de 980 px, navigation mois précédent/suivant (focus conservé), filtres partagés ;
   une société par jour, sources listées, « N sources concordantes » ou « Sources divergentes ». Seules les ex-dates
   stockées sont placées (aucune extrapolation de fréquence). Contrôle : `tests/browser/dividends-month.cjs` 4/4.
-- Pas de watchlist dédiée aux dividendes. Outils MCP en lecture : `list_dividend_events`,
+- Filtre « Watchlist seulement » (`watchlist=1` sur `/api/v1/dividends` et `/yields`, onglets Calendrier, Mois et
+  Rendements) ; il réutilise la watchlist des sociétés, pas une liste propre aux dividendes. Outils MCP en lecture : `list_dividend_events`,
   `get_dividend_yields` (voir `MCP.md`).
 - Le cours est supposé coté dans la devise de la société (`companies.currency`), faute de colonne
   devise sur `quotes_daily`.
