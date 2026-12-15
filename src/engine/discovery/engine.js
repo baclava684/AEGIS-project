@@ -12,6 +12,7 @@
  * @module engine/discovery/engine
  */
 
+import { EvaluatorPool } from './evaluatorPool.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { seededRandom, sha256, stableId } from './canonical.js';
@@ -561,7 +562,11 @@ export class DiscoveryEngine {
     }
     this.store.markLaunched(experiment.id, { resource, codeCommit: this.codeCommit });
     try {
-      const evaluation = evaluator.evaluate(candidate, { folds, resource, horizon, field, runPortfolio, trialSharpes, trialCount });
+      const options = { folds, resource, horizon, field, runPortfolio, trialSharpes, trialCount };
+      // P4-9 : calcul pur réparti sur le pool pour l'étape de recherche ; écritures toujours ici.
+      const evaluation = this.evaluatorPool && stage.startsWith('search:')
+        ? await this.evaluatorPool.evaluate(candidate, options)
+        : evaluator.evaluate(candidate, options);
       const stored = resultForStore(evaluation);
       this.store.markCompleted(experiment.id, {
         metrics: stored,
@@ -690,6 +695,7 @@ export class DiscoveryEngine {
         direction: 'maximize',
         scoreKey: 'score',
         evaluate: async (candidate, resource) => record(candidate, resource),
+        concurrency: this.evaluatorPool ? this.config.search.workers : 1,
         onRung: async ({ resource, pruned }) => {
           for (const item of pruned) {
             const experimentId = item.result?.experimentId;
@@ -931,7 +937,23 @@ export class DiscoveryEngine {
     }).length;
   }
 
-  async run({ bars, dataset = {}, runId = null, proposals = [], finalHoldout = null } = {}) {
+  async run(args = {}) {
+    // P4-9 : pool optionnel (search.workers > 1), toujours arrêté en fin de run, même en cas d'erreur.
+    const workers = Number(this.config.search.workers || 1);
+    if (Number.isInteger(workers) && workers > 1 && Array.isArray(args.bars)) {
+      this.evaluatorPool = new EvaluatorPool({ size: workers, config: this.config, bars: args.bars, dataset: args.dataset || {} });
+    }
+    try {
+      return await this.#runInner(args);
+    } finally {
+      if (this.evaluatorPool) {
+        await this.evaluatorPool.close();
+        this.evaluatorPool = null;
+      }
+    }
+  }
+
+  async #runInner({ bars, dataset = {}, runId = null, proposals = [], finalHoldout = null } = {}) {
     const started = Date.now();
     const prepared = this.prepareDataset(bars, dataset);
     const id = runId || stableId('run', {
