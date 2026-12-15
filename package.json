@@ -12,6 +12,7 @@
     "migrate": "node scripts/migrate.js",
     "seed": "node scripts/seed.js",
     "vault:sync": "node scripts/vault-sync.js",
+    "vault:audit": "node scripts/vault-audit.js",
     "mcp": "node src/mcp/server.js",
     "test": "node --test tests/*.test.js",
     "test:simulation": "node --test tests/35-event-simulation.test.js tests/36-research-validation.test.js tests/37-forecast-tracker.test.js",
