@@ -2,6 +2,7 @@ import { listSecQueue, retrySecQueueEntry } from './ingestion/secQueueAdmin.js';
 import { getSecDiagnostics } from './ingestion/secDiagnostics.js';
 import { listPolitical, normalizeUsDisclosure, persistPolitical } from './ingestion/political.js';
 import { computeMovers } from './engine/movers.js';
+import { listDividendEvents, computeDividendYields } from './engine/dividends.js';
 import { crossReference } from './engine/crossref.js';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -55,6 +56,7 @@ const SPA_ROUTES = [
   /^\/cross-ref\/[A-Za-z0-9._%^-]+$/,
   /^\/insider\/[A-Za-z0-9._%^-]+$/,
   /^\/movers$/,
+  /^\/dividendes$/,
   /^\/cross-ref$/,
   /^\/insider$/,
   /^\/discord$/,
@@ -650,6 +652,27 @@ export function createHttpServer(ctx) {
           const country = urlObj.searchParams.get('country');
           if (country !== null && !/^[A-Z]{2}$/.test(country)) return sendJson(res, 400, { error: 'Pays invalide (code ISO à deux lettres majuscules).' });
           return sendJson(res, 200, computeMovers(db, { limit, date, country }));
+        }
+        // ---- Dividendes : calendrier et rendement glissant calculé (src/engine/dividends.js) ----
+        if (method === 'GET' && (pathname === '/api/v1/dividends' || pathname === '/api/v1/dividends/yields')) {
+          const isYields = pathname.endsWith('/yields');
+          const allowed = isYields
+            ? ['as_of', 'country', 'currency', 'ticker', 'limit', 'offset']
+            : ['as_of', 'from', 'to', 'ticker', 'country', 'currency', 'timing', 'limit', 'offset'];
+          const keys = [...urlObj.searchParams.keys()];
+          if (new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Paramètres répétés interdits.' });
+          const unknown = keys.filter((k) => !allowed.includes(k));
+          if (unknown.length) return sendJson(res, 400, { error: `Paramètres inconnus : ${unknown.map((k) => k.slice(0, 32)).join(', ')}.` });
+          const today = marketDate(new Date(), config.timezone);
+          const asOf = urlObj.searchParams.get('as_of') || today;
+          if (!isValidCivilDate(asOf) || asOf > today) return sendJson(res, 400, { error: 'Date de référence invalide ou future.' });
+          const { limit, offset } = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
+          const opt = (name) => urlObj.searchParams.get(name);
+          const ticker = opt('ticker') === null ? null : opt('ticker').toUpperCase();
+          const common = { asOf, ticker, country: opt('country'), currency: opt('currency'), limit, offset };
+          return sendJson(res, 200, isYields
+            ? computeDividendYields(db, common)
+            : listDividendEvents(db, { ...common, from: opt('from'), to: opt('to'), timing: opt('timing') }));
         }
         const crossRefMatch = pathname.match(/^\/api\/v1\/cross-ref\/([^/]+)$/);
         if (method === 'GET' && crossRefMatch) {

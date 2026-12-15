@@ -295,3 +295,15 @@ rollbacks réindexés pour 016. Revue sécurité indépendante : pas d'escalade 
 Le contrôle navigateur a trouvé un vrai bug (fieldset `hidden` annulé par `display:grid`), corrigé.
 verify:all 436/23/0, syntaxe 199 JS, OpenAPI 60 chemins validés. Navigateur : rôles 4/4 et fournisseurs
 4/4, 0 erreur, 0 débordement, 0 violation axe (`docs/verification/roles-admin-browser.json`).
+
+
+## Onglet Dividendes — 2026-12-15
+
+Livré : `src/engine/dividends.js` (calendrier point-in-time, rendement glissant recalculé avec calcul exposé,
+consolidation par source puis entre sources, annulés/estimés exclus, double comptage signalé, fréquence
+observée sur 24 mois réels, soutenabilité null), `GET /api/v1/dividends` et `/dividends/yields` (paramètres
+stricts), page `/dividendes` à onglets accessibles, entrée de navigation. Ingestion Yahoo : devises en
+sous-unité ignorées. Transversal : accent clair `#735720` (contraste puce 4,45 → ≥ 4,88), 4 paires composites
+dans check:contracts (15), règle `[hidden]` globale. Revue quant indépendante : 4 défauts vérifiés faussant le
+rendement + 7 points, corrigés et testés. Suites 58 (5), 09 et 12 étendues. verify:all 443/23/0 (dont 2 tests
+du lot P4-10 en cours), OpenAPI 62. Navigateur sur fixtures `fixture:browser-check` : 4/4, 0 violation axe.

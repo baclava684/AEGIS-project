@@ -149,3 +149,12 @@ Alpha Vantage, Finnhub et Twelve Data : registre seul (aucun adaptateur d'ingest
 | Audit | `read:audit` ; refus de création/rôle audités | Suite 57 | Pas d'export ni de rétention définie |
 
 Dernier verify:all 436/0.
+
+
+## Dividendes — 2026-12-15
+
+| Domaine | Réalisation | Vérification | Limite majeure |
+|---|---|---|---|
+| Dividendes (§5.4) | Calendrier, rendement 12 mois expliqué, divergences, fréquence observée, avertissements | Suite 58, navigateur 4/4 (fixtures), revue quant | Pas de forward yield, pas de soutenabilité, données réelles dépendantes des sources configurées |
+
+Base de démonstration : aucun dividende fictif affiché (exclusion vérifiée par test).
