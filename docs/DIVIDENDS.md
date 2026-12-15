@@ -78,12 +78,20 @@ conservé (demandé par le cahier des charges) mais sans mise en valeur et sous 
 - Aucune donnée réelle : la qualité dépend des sources configurées (flux sous licence, Yahoo, FMP).
   Les montants Yahoo sont ceux du fournisseur (éventuellement ajustés des divisions) et son
   `fiscal_year` est l'année de l'ex-date, pas un exercice comptable.
-- Pas de rendement prévisionnel (forward) ni indiqué : seulement historique (trailing).
+- Pas de rendement prévisionnel (forward) ni indiqué : seulement historique (trailing). **Décision
+  (REJETÉ en l'état, 15/12/2026)** : un rendement indiqué = prochain dividende annoncé × fréquence. Il
+  exige (1) un versement futur connu à la date de référence — Yahoo ne publie que l'historique, et les
+  événements futurs du jeu de démonstration sont exclus par la politique de sources ; (2) de savoir si ce
+  versement est ordinaire ou exceptionnel — le schéma n'a qu'un libellé libre (`label`), sans marqueur
+  fiable. L'annualiser par devinette du libellé reviendrait à fabriquer un chiffre. Condition de reprise :
+  une source qui publie les annonces futures avec un type de distribution structuré (ordinaire /
+  exceptionnel), puis une colonne dédiée via migration.
 - Soutenabilité partielle : taux de distribution = dividendes détachés sur 12 mois ÷ BPA des 4 derniers trimestres
   consécutifs publiés au plus tard à la date de référence (sources éligibles). BPA négatif ou nul → aucun ratio ;
   distribution supérieure au bénéfice signalée. La devise du BPA n'est pas stockée : supposée égale à la devise de
   cotation (hypothèse affichée). Couverture par flux de trésorerie libre et endettement : non calculés (nombre
   d'actions indisponible).
-- Pas de vue calendrier mensuelle graphique ni de watchlist dédiée ; pas d'outil MCP dividendes.
+- Pas de vue calendrier mensuelle graphique ni de watchlist dédiée. Outils MCP en lecture : `list_dividend_events`,
+  `get_dividend_yields` (voir `MCP.md`).
 - Le cours est supposé coté dans la devise de la société (`companies.currency`), faute de colonne
   devise sur `quotes_daily`.

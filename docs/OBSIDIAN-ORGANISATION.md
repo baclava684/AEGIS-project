@@ -31,7 +31,19 @@ y placer les hubs mélangerait navigation stable et éléments transitoires. `00
   MOC--Rapports-Journal.md              weekly_report, journal
   MOC--Decisions-ADR.md                 architecture_decision/adr/decision, project, repository, api_provider, security_incident
   MOC--Modeles.md                       fichiers de 13_Templates
+  MOC--Tableaux-de-bord.md              9 tableaux natifs Obsidian (Bases) : projets, recherche, expériences,
+                                        prévisions, intelligence de marché, stratégies, sécurité, décisions, API
 ```
+
+**Tableaux de bord natifs (ajout du 15/12/2026).** `MOC--Tableaux-de-bord.md` est écrit par `upsertNote()` comme
+les cartes. Chaque section contient un bloc ` ```base ` (plugin cœur **Bases**, Obsidian ≥ 1.9 ; syntaxe vérifiée sur
+la documentation officielle `help.obsidian.md/bases/syntax`) : filtre sur la propriété `type`, exclusion de
+`13_Templates/` (les modèles portent un `type`) et de `00_Home/`, vue tableau groupée par `status` ou `type`,
+colonnes `ticker`/`status`/`confidence`/`updated` selon le domaine, 200 lignes au plus. Les comptes affichés au-dessus
+de chaque bloc viennent de `vault_index.json` ; le corps ne contient aucune date, donc une synchronisation sans
+changement ne réécrit rien. Choix de Bases plutôt que Dataview : plugin cœur, sans extension communautaire à
+installer. Vérifié : structure (test 63), YAML chargé par PyYAML `safe_load` sur les 9 blocs. **Non vérifié** :
+rendu dans l'application Obsidian (non disponible dans l'environnement de travail).
 
 Règles de classement (`src/vault/organisation.js`, fonction pure `classifyVaultNotes`) :
 
@@ -125,3 +137,5 @@ Les listes sont plafonnées à 200 éléments ; `counts` donne les totaux exacts
   l'existence de chaque modèle (une requête par modèle).
 - Les notes initiés, déclarations politiques et alertes n'ont pas encore de producteur dans le vault : leurs
   sections restent vides tant que de telles notes n'existent pas.
+- Les tableaux Bases n'existent que dans Obsidian ≥ 1.9 avec le plugin cœur activé ; ailleurs, le bloc s'affiche
+  comme du code et les cartes de contenu restent la navigation de référence.
