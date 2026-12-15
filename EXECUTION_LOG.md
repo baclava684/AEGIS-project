@@ -375,3 +375,11 @@ Migration 020, `src/engine/assistant.js` (déterministe, sans LLM externe), 5 ro
 Stratégies, exécution sur confirmation via proposeStrategy et research.run (expérience réellement exécutée en
 test). Correctif transversal : liens sans classe stylés (contraste AA sombre). verify:all 456/0, OpenAPI 72,
 navigateur : assistant, navigation stratégies, fournisseurs, rôles 4/4 chacun.
+
+
+## Réorganisation Obsidian (déléguée, fusionnée) — 2026-12-15
+
+Branche isolée fusionnée sans conflit : 00_Home (accueil + 8 cartes via upsertNote, liens vers fichiers
+existants seulement), 11 modèles écrits une seule fois hors index (même schéma que le modèle historique
+TEMPLATE--note-meridien.md, jamais réécrits), frontmatter standardisé, `npm run vault:audit` en lecture seule.
+Vérification sur la base fusionnée : verify:all 460/0 ; vault généré réel : 131 notes, 0 lien cassé, 0 orpheline.
