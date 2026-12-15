@@ -493,6 +493,21 @@ paths:
       responses:
         "200": { description: "{ as_of, method, data: [{ ticker, yield_pct, unavailable_reason, calculation: { window, trailing_sum, payments_in_window, reference_price }, observed_frequency, flags, sustainability }], pagination, coverage, warnings }" }
         "400": { description: "Paramètre invalide, inconnu, répété ou date future" }
+  /api/v1/movers/signals:
+    get:
+      summary: Signaux descriptifs complémentaires (52 semaines, gaps, volume relatif, volatilité)
+      description: |
+        Calculés sur les cours locaux éligibles (démonstration exclue), observation de moins de 4 jours. Nouveaux plus
+        hauts/bas 52 semaines (≥ 200 observations sur 365 jours) classés par dépassement relatif de l'extrême
+        précédent ; gap d'ouverture ; volume relatif à la moyenne de 20 séances ; volatilité 20 vs 60 rendements.
+        Cours bruts non ajustés ; aucune cause attribuée.
+      parameters:
+        - { name: date, in: query, schema: { type: string, format: date } }
+        - { name: country, in: query, schema: { type: string, pattern: '^[A-Z]{2}$' } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        "200": { description: "{ coverage, new_52w_highs, new_52w_lows, largest_gaps, relative_volume, volatility_change, warnings }" }
+        "400": { description: "Paramètre invalide, inconnu, répété ou date future" }
   /api/v1/movers:
     get:
       summary: Hausses, baisses et volumes sur l’univers local non fictif

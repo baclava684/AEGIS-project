@@ -76,6 +76,7 @@
 - [x] Calcul local hausses/baisses/volumes, date commune et seed exclu
 - [x] Sources, dates d’observation et état d’attestation conservés
 - [x] API, page, MCP, calculs testés, documentation
+- [x] Signaux locaux : 52 semaines, gaps, volume relatif, volatilité (15/12/2026)
 - [ ] Screener exhaustif NASDAQ/NYSE/Euronext (non remplacé par l’univers local)
 - [ ] Gestion des opérations sur titres et comparaison en liquidité économique
 
