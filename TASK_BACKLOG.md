@@ -250,8 +250,10 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 
 - [x] Règles variation/volume/franchissement, anti-doublon, isolation par clé, job et page
 - [x] Alertes initiés (nouvelle déclaration, plusieurs déclarants, codes, 4/A signalé)
-- [ ] Alertes politiques, dividendes, retard de déclaration inhabituel, sources concordantes
-- [ ] Badge de non-lus dans la navigation ; notifications hors application
+- [x] Alertes élus, dividendes à venir, délai de déclaration
+- [ ] Alerte « sources indépendantes concordantes » (exige un registre point-in-time de l'indépendance)
+- [x] Badge de non-lus dans la navigation
+- [ ] Notifications hors application (courriel, push) — nécessite un service externe
 - [x] Dette : tests de rollback codant en dur la liste des migrations — résolue par `tests/helpers/migrations.js` (vérifié avec une migration 018 fictive : 42/42 sans modification)
 
 

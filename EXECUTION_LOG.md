@@ -360,3 +360,10 @@ Recommandation documentée (activer par défaut) ; décision laissée à l'utili
 
 Décision utilisateur : validation stricte activée par défaut (`requireComputableChecks: true`) ; script P4-10
 avec `--historical` pour l'ancien comportement. verify:all 453/0. Campagne élargie lancée ensuite.
+
+
+## Alertes élus, délais, dividendes et badge — 2026-12-15
+
+Migration 019, types political_transaction / disclosure_delay / dividend_event, badge « Alertes (N) ».
+Le contrôle navigateur a trouvé un défaut réel (badge non rafraîchi après « Évaluer maintenant »), corrigé.
+Suite 61 : 8 tests. verify:all 454/0, OpenAPI 68, navigateur 4/4.

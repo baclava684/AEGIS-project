@@ -309,7 +309,7 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
             <a href="/politique" data-link data-i18n="nav.political">${tr('nav.political')}</a>
             <a href="/movers" data-link data-i18n="nav.movers">${tr('nav.movers')}</a>
             <a href="/dividendes" data-link data-i18n="nav.dividends">${tr('nav.dividends')}</a>
-            <a href="/alertes" data-link data-i18n="nav.alerts">${tr('nav.alerts')}</a>
+            <a href="/alertes" data-link data-i18n="nav.alerts" id="nav-alerts-link">${tr('nav.alerts')}</a>
             <a href="/cross-ref" data-link data-i18n="nav.crossref">${tr('nav.crossref')}</a>
           </div>
         </div>

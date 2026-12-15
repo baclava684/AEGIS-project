@@ -8,6 +8,7 @@ import { migrateUp } from '../src/db/migrator.js';
 import { createAlertRule, listAlertRules, updateAlertRule, listAlertEvents, markAlertEventsRead, evaluateAlerts, validateRuleInput, MAX_RULES_PER_OWNER } from '../src/engine/alerts.js';
 import { createAppContext } from '../src/app.js';
 import { createHttpServer } from '../src/server.js';
+import { upFrom, downFrom } from './helpers/migrations.js';
 
 const NOW = '2026-12-15T00:00:00Z';
 
@@ -268,20 +269,70 @@ test('Migration 018 : reconstruction sans perte des déclenchements ; rollback r
   const db = openDatabase(':memory:');
   try {
     migrateUp(db);
-    migrateDown(db, 1); // retour à 017
+    migrateDown(db, downFrom('018').length); // retour à 017, quelles que soient les migrations suivantes
     db.prepare("INSERT INTO alert_rules (id, owner_key_id, name, kind, ticker, params_json, active, created_at, updated_at) VALUES ('alr_price', 'k', 'p', 'price_change_pct', NULL, '{}', 1, ?, ?)").run(NOW, NOW);
     db.prepare("INSERT INTO alert_events (id, rule_id, owner_key_id, ticker, observation_date, triggered_at, measured_value, threshold, details_json, read_at) VALUES ('ale_1', 'alr_price', 'k', 'AAA', '2026-12-01', ?, 6, 5, '{}', ?)").run(NOW, NOW);
-    assert.deepEqual(migrateUp(db), ['018_insider_alerts']);
+    assert.deepEqual(migrateUp(db), upFrom('018'));
     assert.equal(db.prepare("SELECT read_at FROM alert_events WHERE id = 'ale_1'").get().read_at, NOW, 'déclenchement et état de lecture conservés');
     db.prepare("INSERT INTO alert_rules (id, owner_key_id, name, kind, ticker, params_json, active, created_at, updated_at) VALUES ('alr_ins', 'k', 'i', 'insider_filing', NULL, '{}', 1, ?, ?)").run(NOW, NOW);
     db.prepare("INSERT INTO alert_events (id, rule_id, owner_key_id, ticker, observation_date, triggered_at, measured_value, threshold, details_json) VALUES ('ale_2', 'alr_ins', 'k', 'AAA', '2026-12-01', ?, 1, 1, '{}')").run(NOW);
     // La clé étrangère et la cascade sont toujours actives après reconstruction.
     assert.throws(() => db.prepare("INSERT INTO alert_events (id, rule_id, owner_key_id, ticker, observation_date, triggered_at, measured_value, threshold, details_json) VALUES ('x', 'nope', 'k', 'A', '2026-12-01', ?, 1, 1, '{}')").run(NOW), /FOREIGN KEY/);
-    assert.deepEqual(migrateDown(db, 1), ['018_insider_alerts']);
+    assert.deepEqual(migrateDown(db, downFrom('018').length), downFrom('018'));
     assert.deepEqual(db.prepare('SELECT id FROM alert_rules ORDER BY id').all().map((r) => r.id), ['alr_price']);
     assert.deepEqual(db.prepare('SELECT id FROM alert_events ORDER BY id').all().map((r) => r.id), ['ale_1']);
     assert.throws(() => db.prepare("INSERT INTO alert_rules (id, owner_key_id, name, kind, ticker, params_json, active, created_at, updated_at) VALUES ('z', 'k', 'z', 'insider_cluster', NULL, '{}', 1, ?, ?)").run(NOW, NOW), /CHECK/);
     db.prepare("DELETE FROM alert_rules WHERE id = 'alr_price'").run();
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM alert_events').get().n, 0, 'cascade intacte après rollback');
+  } finally { closeDatabase(db); }
+});
+
+test('Alertes politiques, délais de déclaration et dividendes à venir : fourchettes seulement, connaissance à la date, langage neutre', () => {
+  const db = fixtureDb();
+  try {
+    const pol = db.prepare(`INSERT INTO political_disclosures (id, is_current, source, source_id, person_id, person_name, country, role, document_type, record_kind,
+      ticker, asset_name, transaction_type, transaction_date, filing_date, publication_date, amount_min, amount_max, currency, source_url, verification_status,
+      provenance_hash, retrieved_at, created_at, updated_at) VALUES (?, ?, 'house_clerk', ?, 'p1', 'Rep Fixture', 'US', 'Représentant', 'PTR', 'transaction',
+      'AAA', 'Alpha', ?, ?, ?, ?, 1001, 15000, 'USD', 'https://disclosures-clerk.house.gov/fixture.pdf', 'human_reviewed', 'h', ?, ?, ?)`);
+    pol.run('pd1', 1, 's1', 'purchase', '2026-10-01', '2026-12-02', '2026-12-02', NOW, NOW, NOW);
+    pol.run('pd2', 0, 's2', 'sale', '2026-11-20', '2026-12-02', '2026-12-02', NOW, NOW, NOW); // version retirée : ignorée
+    const ins = db.prepare(`INSERT INTO insider_transactions (transaction_index, instrument_type, cik, ticker, issuer_name, reporting_owner_cik, reporting_owner_name,
+      transaction_date, filing_date, transaction_code, accession_number, source) VALUES (?, 'non_derivative', '1', 'AAA', 'Alpha', '7', 'Late Owner', ?, ?, 'S', ?, 'sec_edgar')`);
+    ins.run('0', '2026-10-15', '2026-12-03', '0000000007-26-000001');
+    ins.run('1', '2026-10-15', '2026-12-03', '0000000007-26-000001');
+    ins.run('0', '2026-12-01', '2026-12-03', '0000000007-26-000002'); // délai de 2 jours : sous le seuil
+    const div = db.prepare(`INSERT INTO dividends (id, ticker, fiscal_year, label, amount, announce_date, ex_date, pay_date, currency, status, source, created, updated)
+      VALUES (?, 'AAA', 2026, ?, ?, ?, ?, NULL, 'EUR', ?, ?, ?, ?)`);
+    div.run('dv1', 'Annoncé', 1.2, '2026-11-30', '2026-12-10', 'announced', 'live:dividends-feed', NOW, NOW);
+    div.run('dv2', 'Annulé', 0.5, '2026-11-30', '2026-12-11', 'cancelled', 'live:dividends-feed', NOW, NOW);
+    div.run('dv3', 'Annoncé plus tard', 0.7, '2026-12-08', '2026-12-12', 'announced', 'live:dividends-feed', NOW, NOW);
+    div.run('dv4', 'Démo', 9, '2026-11-01', '2026-12-09', 'announced', 'seed:demo', NOW, NOW);
+
+    const political = createAlertRule(db, 'key_a', { name: 'Élus AAA', kind: 'political_transaction', ticker: 'AAA', params: { window_days: 7 } });
+    const delay = createAlertRule(db, 'key_a', { name: 'Délais > 30 j', kind: 'disclosure_delay', ticker: 'AAA', params: { max_days: 30, scope: 'both' } });
+    const dividend = createAlertRule(db, 'key_a', { name: 'Dividendes', kind: 'dividend_event', params: { horizon_days: 14 } });
+    for (const bad of [{ kind: 'disclosure_delay', params: { max_days: 0, scope: 'both' } }, { kind: 'disclosure_delay', params: { max_days: 5, scope: 'all' } }, { kind: 'dividend_event', params: { horizon_days: 400 } }]) {
+      assert.throws(() => createAlertRule(db, 'key_a', { name: 'x', ...bad }), (e) => e.statusCode === 400);
+    }
+    evaluateAlerts(db, { asOf: '2026-12-04' });
+    const events = listAlertEvents(db, 'key_a', { limit: 200 }).data;
+    const of = (r) => events.filter((e) => e.rule_id === r.id);
+    const p = of(political);
+    assert.equal(p.length, 1);
+    assert.equal(p[0].details.count, 1, 'version retirée (is_current = 0) ignorée');
+    assert.deepEqual(p[0].details.disclosures[0].amount_range, { min: 1001, max: 15000, currency: 'USD' });
+    assert.equal(p[0].details.disclosures[0].disclosure_delay_days, 62);
+    assert.match(p[0].details.note, /suspecte/);
+    const d = of(delay);
+    assert.equal(d.length, 2, 'un déclenchement par date de dépôt (politique 02/12, initié 03/12)');
+    const insiderLate = d.find((e) => e.observation_date === '2026-12-03');
+    assert.equal(insiderLate.details.count, 1, 'lignes d’une même accession comptées une fois ; délai de 2 jours exclu');
+    assert.equal(insiderLate.measured_value, 49);
+    assert.match(insiderLate.details.note, /pas, en soi, une irrégularité/);
+    // Dividendes : annoncé et connu au 04/12 → oui ; annulé → non ; annoncé le 08/12 → pas encore connu ; démo → non.
+    assert.deepEqual(of(dividend).map((e) => [e.ticker, e.observation_date, e.measured_value]), [['AAA', '2026-12-10', 1.2]]);
+    evaluateAlerts(db, { asOf: '2026-12-08' });
+    assert.deepEqual(listAlertEvents(db, 'key_a', { limit: 200 }).data.filter((e) => e.rule_id === dividend.id).map((e) => e.observation_date).sort(), ['2026-12-10', '2026-12-12']);
+    assert.equal(evaluateAlerts(db, { asOf: '2026-12-08' }).triggered, 0, 'idempotent');
   } finally { closeDatabase(db); }
 });

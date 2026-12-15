@@ -60,8 +60,12 @@ const axeSource = process.env.AXE_TOOLS_DIR
           await page.getByRole('button', { name: 'Évaluer maintenant' }).click();
           await page.waitForFunction(() => document.querySelector('#alerts-status')?.textContent.includes('0 nouveau'));
           assert.equal(await page.locator('[data-alert-read]').count(), 2);
+          // Badge de navigation : nombre de non-lus, mis à jour après lecture.
+          await page.waitForFunction(() => document.getElementById('nav-alerts-link')?.textContent.trim() === 'Alertes (2)');
+          assert.equal(await page.locator('#nav-alerts-link').getAttribute('aria-label'), 'Alertes, 2 non lue(s)');
           await page.locator('[data-alert-read]').first().click();
           await page.waitForFunction(() => document.querySelectorAll('[data-alert-read]').length === 1);
+          await page.waitForFunction(() => document.getElementById('nav-alerts-link')?.textContent.trim() === 'Alertes (1)');
           // Alerte d'initiés : déclarants, codes et lien SEC affichés, langage neutre.
           await page.getByLabel('Type').selectOption('insider_filing');
           assert.equal(await page.getByLabel('Fenêtre (jours de dépôt)').isVisible(), true);
