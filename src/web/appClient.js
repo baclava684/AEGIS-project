@@ -760,6 +760,117 @@
   }
 
   /**
+   * Alertes de marché : règles propres à la clé connectée, déclenchements sans doublon.
+   * Un déclenchement décrit une observation ; aucune cause n'est attribuée.
+   */
+  async function renderAlerts() {
+    let rules, events;
+    try {
+      [rules, events] = await Promise.all([api('/api/v1/alerts/rules'), api('/api/v1/alerts/events?limit=100')]);
+    } catch (err) {
+      if (![401, 403].includes(err.status)) throw err;
+      root.innerHTML = `<section class="c-card" style="max-width:60ch;"><h1>${t('alerts.title')}</h1><p>${err.status === 401 ? t('alerts.loginRequired') : esc(err.message)}</p><a href="/admin" data-link class="c-btn">${t('research.lockedCta')}</a></section>`;
+      return;
+    }
+    const kindLabel = (k) => t(`alerts.kind.${k}`);
+    const describe = (r) => {
+      const p = r.params;
+      if (r.kind === 'price_change_pct') return t('alerts.desc.change', { pct: fmt(p.threshold_pct, 2), dir: t(`alerts.dir.${p.direction}`) });
+      if (r.kind === 'volume_ratio') return t('alerts.desc.volume', { ratio: fmt(p.min_ratio, 2), n: p.lookback });
+      return t('alerts.desc.cross', { level: fmt(p.level, 4), dir: t(`alerts.dir.${p.direction}`) });
+    };
+    const measured = (e) => (e.kind === 'price_change_pct' ? `${fmt(e.measured_value, 2)} %` : e.kind === 'volume_ratio' ? `× ${fmt(e.measured_value, 2)}` : fmt(e.measured_value, 4));
+    root.innerHTML = `<section style="display:grid;gap:20px;">
+      <h1>${t('alerts.title')}</h1>
+      <p>${t('alerts.intro')}</p>
+      <section class="c-card" aria-labelledby="alerts-new-title">
+        <h2 id="alerts-new-title">${t('alerts.newRule')}</h2>
+        <form id="alert-form" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;" novalidate>
+          <div class="c-field"><label for="al-name">${t('alerts.name')}</label><input id="al-name" name="name" maxlength="120" required></div>
+          <div class="c-field"><label for="al-kind">${t('alerts.kindLabel')}</label><select id="al-kind" name="kind">${['price_change_pct', 'volume_ratio', 'price_cross'].map((k) => `<option value="${k}">${kindLabel(k)}</option>`).join('')}</select></div>
+          <div class="c-field"><label for="al-ticker">${t('alerts.ticker')}</label><input id="al-ticker" name="ticker" maxlength="24" placeholder="${t('alerts.tickerPlaceholder')}"></div>
+          <div class="c-field" data-kind-field="price_change_pct"><label for="al-pct">${t('alerts.thresholdPct')}</label><input id="al-pct" name="threshold_pct" type="number" min="0.1" max="100" step="0.1" value="5"></div>
+          <div class="c-field" data-kind-field="price_change_pct"><label for="al-dir">${t('alerts.direction')}</label><select id="al-dir" name="direction">${['up', 'down', 'either'].map((d) => `<option value="${d}">${t(`alerts.dir.${d}`)}</option>`).join('')}</select></div>
+          <div class="c-field" data-kind-field="volume_ratio" hidden><label for="al-ratio">${t('alerts.minRatio')}</label><input id="al-ratio" name="min_ratio" type="number" min="1" max="100" step="0.1" value="3"></div>
+          <div class="c-field" data-kind-field="volume_ratio" hidden><label for="al-lookback">${t('alerts.lookback')}</label><input id="al-lookback" name="lookback" type="number" min="5" max="60" step="1" value="20"></div>
+          <div class="c-field" data-kind-field="price_cross" hidden><label for="al-level">${t('alerts.level')}</label><input id="al-level" name="level" type="number" min="0" step="any"></div>
+          <div class="c-field" data-kind-field="price_cross" hidden><label for="al-cross-dir">${t('alerts.direction')}</label><select id="al-cross-dir" name="cross_direction">${['above', 'below'].map((d) => `<option value="${d}">${t(`alerts.dir.${d}`)}</option>`).join('')}</select></div>
+          <button type="submit" class="c-btn c-btn--primary">${t('alerts.create')}</button>
+        </form>
+        <p class="t-micro">${t('alerts.formNote')}</p>
+      </section>
+      <section class="c-card" aria-labelledby="alerts-rules-title">
+        <h2 id="alerts-rules-title">${t('alerts.myRules', { n: rules.rules.length })}</h2>
+        <ul style="list-style:none;margin:0;padding:0;display:grid;gap:8px;">${rules.rules.map((r) => `<li style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line-base);padding:8px 0;">
+          <span><strong>${esc(r.name)}</strong> · ${kindLabel(r.kind)} · ${r.ticker ? esc(r.ticker) : t('alerts.watchlist')}<br><span style="font-size:12.5px;color:var(--text-mid);">${describe(r)}</span></span>
+          <span style="display:flex;gap:6px;flex-wrap:wrap;"><span class="c-chip ${r.active ? 'c-chip--up' : 'c-chip--missing'}">${r.active ? t('alerts.active') : t('alerts.paused')}</span>
+            <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-alert-toggle="${esc(r.id)}" data-active="${r.active ? '1' : '0'}" aria-label="${r.active ? t('alerts.pause') : t('alerts.resume')} — ${esc(r.name)}">${r.active ? t('alerts.pause') : t('alerts.resume')}</button>
+            <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-alert-delete="${esc(r.id)}" aria-label="${t('alerts.delete')} — ${esc(r.name)}">${t('alerts.delete')}</button></span>
+        </li>`).join('') || `<li>${t('alerts.noRules')}</li>`}</ul>
+      </section>
+      <section class="c-card" aria-labelledby="alerts-events-title">
+        <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;">
+          <h2 id="alerts-events-title" style="margin:0;">${t('alerts.events', { unread: events.unread })}</h2>
+          <span style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="c-btn c-btn--ghost c-btn--sm" id="alerts-evaluate">${t('alerts.evaluateNow')}</button>
+          <button type="button" class="c-btn c-btn--ghost c-btn--sm" id="alerts-read-all" ${events.unread ? '' : 'disabled'}>${t('alerts.markAllRead')}</button></span>
+        </div>
+        <p id="alerts-status" role="status" aria-live="polite" class="t-micro"></p>
+        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('alerts.eventsTable')}"><table class="c-table">
+          <thead><tr><th>${t('alerts.colRule')}</th><th>${t('alerts.colTicker')}</th><th class="is-num">${t('alerts.colMeasured')}</th><th>${t('alerts.colObservation')}</th><th>${t('alerts.colSource')}</th><th></th></tr></thead>
+          <tbody>${events.data.map((e) => `<tr>
+            <td>${esc(e.rule_name)}<br><span class="t-micro">${kindLabel(e.kind)}</span></td>
+            <td><a href="/analyses/${encodeURIComponent(e.ticker)}" data-link>${esc(e.ticker)}</a></td>
+            <td class="is-num">${measured(e)}<br><span class="t-micro">${t('alerts.threshold')} ${e.kind === 'price_change_pct' ? `${fmt(e.threshold, 2)} %` : fmt(e.threshold, 4)}</span></td>
+            <td>${esc(dateFr(e.details.previous_date) || e.details.previous_date)} → ${esc(dateFr(e.observation_date) || e.observation_date)}<br><span class="t-micro">${t('alerts.evaluatedAt')} ${esc(dateTimeFr(e.triggered_at) || e.triggered_at)}</span>${e.details.gap_days > 4 ? `<br><span class="c-chip c-chip--warn">${t('alerts.gap', { n: e.details.gap_days })}</span>` : ''}</td>
+            <td style="font-size:12px;">${esc(e.details.source)}<br>${e.details.close_attested ? t('common.closedVerified') : t('common.closedUnverified')}</td>
+            <td>${e.read_at ? `<span class="c-chip c-chip--fait">${t('alerts.read')}</span>` : `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-alert-read="${esc(e.id)}" aria-label="${t('alerts.markRead')} — ${esc(e.ticker)}">${t('alerts.markRead')}</button>`}</td>
+          </tr>`).join('') || `<tr><td colspan="6">${t('alerts.noEvents')}</td></tr>`}</tbody></table></div>
+        <p class="t-micro">${t('alerts.causalityNote')}</p>
+      </section>
+    </section>`;
+    const kindSelect = document.getElementById('al-kind');
+    const syncKind = () => root.querySelectorAll('[data-kind-field]').forEach((el) => { el.hidden = el.dataset.kindField !== kindSelect.value; });
+    kindSelect.addEventListener('change', syncKind);
+    const status = document.getElementById('alerts-status');
+    const act = async (fn, okMessage) => {
+      try { await fn(); await renderAlerts(); if (okMessage) notify(okMessage, 'ok'); }
+      catch (err) { notify(err.message, 'error'); if (status) status.textContent = err.message; }
+    };
+    document.getElementById('alert-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const f = new FormData(e.currentTarget);
+      const kind = String(f.get('kind'));
+      const num = (name) => (String(f.get(name) ?? '').trim() === '' ? null : Number(f.get(name)));
+      const params = kind === 'price_change_pct' ? { threshold_pct: num('threshold_pct'), direction: String(f.get('direction')) }
+        : kind === 'volume_ratio' ? { min_ratio: num('min_ratio'), lookback: num('lookback') }
+          : { level: num('level'), direction: String(f.get('cross_direction')) };
+      const ticker = String(f.get('ticker') || '').trim().toUpperCase();
+      act(() => api('/api/v1/alerts/rules', { method: 'POST', body: JSON.stringify({ name: String(f.get('name') || '').trim(), kind, ticker: ticker || null, params }) }), t('alerts.created'));
+    });
+    root.querySelectorAll('[data-alert-toggle]').forEach((btn) => btn.addEventListener('click', () => {
+      act(() => api(`/api/v1/alerts/rules/${encodeURIComponent(btn.dataset.alertToggle)}/active`, { method: 'POST', body: JSON.stringify({ active: btn.dataset.active !== '1' }) }));
+    }));
+    root.querySelectorAll('[data-alert-delete]').forEach((btn) => btn.addEventListener('click', () => {
+      if (!window.confirm(t('alerts.confirmDelete'))) return;
+      act(() => api(`/api/v1/alerts/rules/${encodeURIComponent(btn.dataset.alertDelete)}/delete`, { method: 'POST', body: '{}' }), t('alerts.deleted'));
+    }));
+    root.querySelectorAll('[data-alert-read]').forEach((btn) => btn.addEventListener('click', () => {
+      act(() => api('/api/v1/alerts/events/read', { method: 'POST', body: JSON.stringify({ ids: [btn.dataset.alertRead] }) }));
+    }));
+    document.getElementById('alerts-read-all').addEventListener('click', () => act(() => api('/api/v1/alerts/events/read', { method: 'POST', body: JSON.stringify({ all: true }) })));
+    document.getElementById('alerts-evaluate').addEventListener('click', async () => {
+      try {
+        const out = await api('/api/v1/alerts/evaluate', { method: 'POST', body: '{}' });
+        await renderAlerts();
+        const msg = t('alerts.evaluated', { triggered: out.report.triggered, checked: out.report.checked, insufficient: out.report.skipped.insufficient_data, stale: out.report.skipped.stale_observation });
+        const st = document.getElementById('alerts-status');
+        if (st) st.textContent = msg;
+        notify(msg, 'ok');
+      } catch (err) { notify(err.message, 'error'); }
+    });
+  }
+
+  /**
    * Dividendes : deux onglets (calendrier, rendements). Aucune date future fabriquée, rendement
    * recalculé côté serveur avec son calcul affiché ; un rendement élevé est signalé, jamais valorisé.
    */
@@ -1975,6 +2086,7 @@
     [/^\/cross-ref\/([^/]+)$/, (m) => renderCrossRef({ ticker: decodeURIComponent(m[1]) })],
     [/^\/movers$/, () => renderMovers()],
     [/^\/dividendes$/, () => renderDividends()],
+    [/^\/alertes$/, () => renderAlerts()],
     [/^\/cross-ref$/, () => renderCrossRef()],
     [/^\/insider$/, () => renderInsider()],
     [/^\/discord$/, renderDiscord],

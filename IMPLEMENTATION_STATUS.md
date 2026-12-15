@@ -158,3 +158,10 @@ Dernier verify:all 436/0.
 | Dividendes (§5.4) | Calendrier, rendement 12 mois expliqué, divergences, fréquence observée, avertissements | Suite 58, navigateur 4/4 (fixtures), revue quant | Pas de forward yield, pas de soutenabilité, données réelles dépendantes des sources configurées |
 
 Base de démonstration : aucun dividende fictif affiché (exclusion vérifiée par test).
+
+
+## Alertes de marché — 2026-12-15
+
+| Domaine | Réalisation | Vérification | Limite majeure |
+|---|---|---|---|
+| Alertes (§5.5) | Règles par clé, évaluation planifiée/manuelle idempotente, historique lu/non lu | Suite 61, navigateur 4/4 | Univers local, pas de notification hors application ni d'alerte initiés/dividendes |

@@ -1,0 +1,169 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { openDatabase, closeDatabase } from '../src/db/database.js';
+import { migrateUp } from '../src/db/migrator.js';
+import { createAlertRule, listAlertRules, updateAlertRule, listAlertEvents, markAlertEventsRead, evaluateAlerts, validateRuleInput, MAX_RULES_PER_OWNER } from '../src/engine/alerts.js';
+import { createAppContext } from '../src/app.js';
+import { createHttpServer } from '../src/server.js';
+
+const NOW = '2026-12-15T00:00:00Z';
+
+function fixtureDb() {
+  const db = openDatabase(':memory:');
+  migrateUp(db);
+  const company = db.prepare(`INSERT INTO companies (id, ticker, name, sector, country, currency, watchlist, source, created, updated)
+    VALUES (?, ?, ?, 'Test', 'FR', 'EUR', ?, 'fixture:test', ?, ?)`);
+  company.run('c1', 'AAA', 'Alpha', 1, NOW, NOW);
+  company.run('c2', 'BBB', 'Beta', 1, NOW, NOW);
+  company.run('c3', 'CCC', 'Gamma', 0, NOW, NOW);
+  company.run('c4', 'DDD', 'Demo', 1, NOW, NOW);
+  const q = db.prepare('INSERT INTO quotes_daily (id, ticker, date, close, volume, source, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  // 21 séances pour AAA (volume moyen 1000, dernier 5000), dernière hausse +10 %.
+  for (let i = 0; i < 21; i += 1) {
+    const d = new Date(Date.parse('2026-11-13') + i * 86400000).toISOString().slice(0, 10);
+    const last = i === 20;
+    q.run(`a${i}`, 'AAA', d, last ? 110 : 100, last ? 5000 : 1000, 'live:quotes_primary', NOW, NOW);
+  }
+  // BBB : baisse de 6 %, franchit 95 à la baisse.
+  q.run('b1', 'BBB', '2026-12-02', 100, 800, 'live:quotes_primary', NOW, NOW);
+  q.run('b2', 'BBB', '2026-12-03', 94, 900, 'live:quotes_primary', NOW, NOW);
+  // CCC : hors watchlist, +20 %.
+  q.run('c1', 'CCC', '2026-12-02', 10, 1, 'live:quotes_primary', NOW, NOW);
+  q.run('c2', 'CCC', '2026-12-03', 12, 1, 'live:quotes_primary', NOW, NOW);
+  // DDD : cours de démonstration uniquement → jamais évalué.
+  q.run('d1', 'DDD', '2026-12-02', 10, 1, 'seed:demo', NOW, NOW);
+  q.run('d2', 'DDD', '2026-12-03', 20, 1, 'seed:demo', NOW, NOW);
+  return db;
+}
+
+test('Alertes : validation stricte des règles', () => {
+  const bad = [
+    null, [], { name: '', kind: 'price_change_pct', params: { threshold_pct: 5, direction: 'up' } },
+    { name: 'x', kind: 'magic', params: {} },
+    { name: 'x', kind: 'price_change_pct', params: { threshold_pct: 0, direction: 'up' } },
+    { name: 'x', kind: 'price_change_pct', params: { threshold_pct: 5, direction: 'sideways' } },
+    { name: 'x', kind: 'price_change_pct', params: { threshold_pct: '5', direction: 'up' } },
+    { name: 'x', kind: 'volume_ratio', params: { min_ratio: 0.5 } },
+    { name: 'x', kind: 'volume_ratio', params: { min_ratio: 2, lookback: 3 } },
+    { name: 'x', kind: 'price_cross', params: { level: 10, direction: 'above' } },
+    { name: 'x', kind: 'price_cross', ticker: 'AAA', params: { level: -1, direction: 'above' } },
+    { name: 'x', kind: 'price_change_pct', ticker: "A'; DROP", params: { threshold_pct: 5, direction: 'up' } },
+  ];
+  for (const input of bad) assert.throws(() => validateRuleInput(input), (e) => e.statusCode === 400, JSON.stringify(input));
+  assert.deepEqual(validateRuleInput({ name: ' v ', kind: 'volume_ratio', ticker: 'aaa', params: { min_ratio: 2 } }), { name: 'v', kind: 'volume_ratio', ticker: 'AAA', params: { min_ratio: 2, lookback: 20 } });
+});
+
+test('Alertes : déclenchements exacts, anti-doublon, démonstration et données anciennes exclues, isolation', () => {
+  const db = fixtureDb();
+  try {
+    const up = createAlertRule(db, 'key_a', { name: 'Hausse 5 %', kind: 'price_change_pct', params: { threshold_pct: 5, direction: 'up' } });
+    const either = createAlertRule(db, 'key_a', { name: 'Variation 5 %', kind: 'price_change_pct', params: { threshold_pct: 5, direction: 'either' } });
+    const vol = createAlertRule(db, 'key_a', { name: 'Volume x3', kind: 'volume_ratio', ticker: 'AAA', params: { min_ratio: 3 } });
+    const cross = createAlertRule(db, 'key_b', { name: 'BBB sous 95', kind: 'price_cross', ticker: 'BBB', params: { level: 95, direction: 'below' } });
+    const offList = createAlertRule(db, 'key_b', { name: 'CCC', kind: 'price_change_pct', ticker: 'CCC', params: { threshold_pct: 5, direction: 'up' } });
+    assert.throws(() => createAlertRule(db, 'key_a', { name: 'inconnu', kind: 'price_change_pct', ticker: 'ZZZ', params: { threshold_pct: 5, direction: 'up' } }), /inconnu/);
+
+    const report = evaluateAlerts(db, { asOf: '2026-12-04', now: new Date('2026-12-04T10:00:00Z') });
+    const events = (owner) => listAlertEvents(db, owner, { limit: 200 }).data;
+    const a = events('key_a');
+    const b = events('key_b');
+    // key_a : hausse AAA (+10 %), variation AAA et BBB (−6 %), volume AAA (5000/1000 = 5).
+    assert.deepEqual(a.map((e) => `${e.rule_name}:${e.ticker}`).sort(), ['Hausse 5 %:AAA', 'Variation 5 %:AAA', 'Variation 5 %:BBB', 'Volume x3:AAA'].sort());
+    const volEvent = a.find((e) => e.rule_id === vol.id);
+    assert.equal(volEvent.measured_value, 5);
+    assert.equal(volEvent.observation_date, '2026-12-03');
+    const bbb = a.find((e) => e.ticker === 'BBB');
+    assert.ok(Math.abs(bbb.measured_value - -6) < 1e-9);
+    assert.equal(bbb.details.close_attested, false);
+    assert.match(bbb.details.note, /aucune cause/);
+    // key_b : franchissement BBB à la baisse + CCC (hors watchlist mais ciblé explicitement).
+    assert.deepEqual(b.map((e) => e.ticker).sort(), ['BBB', 'CCC']);
+    assert.ok(!a.concat(b).some((e) => e.ticker === 'DDD'), 'cours de démonstration jamais évalués');
+    assert.equal(report.triggered, 6);
+    void up; void either; void cross; void offList;
+
+    // Réévaluation : aucun doublon.
+    const again = evaluateAlerts(db, { asOf: '2026-12-04' });
+    assert.equal(again.triggered, 0);
+    assert.equal(again.duplicates_ignored, 6);
+    // Données trop anciennes : pas de déclenchement.
+    const stale = evaluateAlerts(db, { asOf: '2026-12-20' });
+    assert.equal(stale.triggered, 0);
+    assert.ok(stale.skipped.stale_observation > 0);
+
+    // Isolation : key_b ne peut ni lire ni modifier les règles/événements de key_a.
+    assert.equal(listAlertRules(db, 'key_b').length, 2);
+    assert.throws(() => updateAlertRule(db, 'key_b', up.id, { remove: true }), (e) => e.statusCode === 404);
+    assert.equal(markAlertEventsRead(db, 'key_b', { ids: a.map((e) => e.id) }).updated, 0);
+    assert.equal(listAlertEvents(db, 'key_a').unread, 4);
+    assert.equal(markAlertEventsRead(db, 'key_a', { ids: [a[0].id, a[0].id] }).updated, 1);
+    assert.equal(markAlertEventsRead(db, 'key_a', { all: true }).updated, 3);
+    assert.equal(listAlertEvents(db, 'key_a', { unreadOnly: true }).data.length, 0);
+    assert.throws(() => markAlertEventsRead(db, 'key_a', {}), /ids/);
+
+    // Désactivation : plus d'évaluation ; suppression en cascade des événements.
+    updateAlertRule(db, 'key_a', vol.id, { active: false });
+    assert.equal(evaluateAlerts(db, { asOf: '2026-12-04', ownerKeyId: 'key_a' }).rules, 2);
+    updateAlertRule(db, 'key_a', vol.id, { remove: true });
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM alert_events WHERE rule_id = ?').get(vol.id).n, 0);
+  } finally { closeDatabase(db); }
+});
+
+test('Alertes : historique de volume insuffisant ignoré, limite de règles par clé', () => {
+  const db = fixtureDb();
+  try {
+    createAlertRule(db, 'k', { name: 'Volume BBB', kind: 'volume_ratio', ticker: 'BBB', params: { min_ratio: 1 } });
+    const r = evaluateAlerts(db, { asOf: '2026-12-04' });
+    assert.equal(r.triggered, 0);
+    assert.equal(r.skipped.insufficient_data, 1);
+    for (let i = 1; i < MAX_RULES_PER_OWNER; i += 1) createAlertRule(db, 'k', { name: `r${i}`, kind: 'price_change_pct', params: { threshold_pct: 5, direction: 'up' } });
+    assert.throws(() => createAlertRule(db, 'k', { name: 'trop', kind: 'price_change_pct', params: { threshold_pct: 5, direction: 'up' } }), (e) => e.statusCode === 409);
+  } finally { closeDatabase(db); }
+});
+
+test('API alertes : 401/403, propriété par clé, CSRF de session, évaluation manuelle, page servie', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-alerts-'));
+  const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backup'), enableLiveFetch: false, enableLlm: false } });
+  const server = createHttpServer(ctx);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  t.after(async () => { await new Promise((r) => server.close(r)); ctx.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+  const call = (method, url, token, body, headers = {}) => fetch(base + url, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const analystA = ctx.security.createApiKey({ name: 'A', role: 'analyst' }).key;
+  const analystB = ctx.security.createApiKey({ name: 'B', role: 'analyst' }).key;
+  const viewer = ctx.security.createApiKey({ name: 'V', role: 'viewer' }).key;
+  const noRead = ctx.security.createApiKey({ name: 'N', scopes: ['research:run'] }).key;
+  const rule = { name: 'Hausse AIR', kind: 'price_change_pct', ticker: 'AIR.PA', params: { threshold_pct: 3, direction: 'up' } };
+
+  assert.equal((await call('GET', '/api/v1/alerts/rules')).status, 401);
+  assert.equal((await call('POST', '/api/v1/alerts/rules', null, rule)).status, 401);
+  assert.equal((await call('GET', '/api/v1/alerts/rules', noRead)).status, 403);
+  assert.equal((await call('POST', '/api/v1/alerts/rules', viewer, rule)).status, 403, 'lecteur sans write:analyses');
+  const created = await call('POST', '/api/v1/alerts/rules', analystA, rule);
+  assert.equal(created.status, 201);
+  const ruleId = (await created.json()).rule.id;
+  assert.equal((await (await call('GET', '/api/v1/alerts/rules', analystA)).json()).rules.length, 1);
+  assert.equal((await (await call('GET', '/api/v1/alerts/rules', analystB)).json()).rules.length, 0, 'isolation');
+  assert.equal((await call('POST', `/api/v1/alerts/rules/${ruleId}/delete`, analystB)).status, 404);
+  assert.equal((await call('POST', `/api/v1/alerts/rules/${ruleId}/active`, analystA, { active: 'non' })).status, 400);
+  assert.equal((await call('POST', `/api/v1/alerts/rules/${ruleId}/active`, analystA, { active: false })).status, 200);
+  assert.equal((await call('POST', '/api/v1/alerts/rules', analystA, { ...rule, kind: 'nope' })).status, 400);
+  assert.equal((await call('GET', '/api/v1/alerts/events?unread=2', analystA)).status, 400);
+  assert.equal((await call('GET', '/api/v1/alerts/events?foo=1', analystA)).status, 400);
+  const events = await (await call('GET', '/api/v1/alerts/events?unread=1', analystA)).json();
+  assert.deepEqual(events.data, []);
+  const evaluated = await (await call('POST', '/api/v1/alerts/evaluate', analystA, {})).json();
+  assert.equal(evaluated.report.rules, 0, 'règle désactivée non évaluée ; seuls les cours non démo comptent');
+  assert.equal((await call('POST', '/api/v1/alerts/events/read', analystA, {})).status, 400);
+  assert.equal((await call('GET', '/api/v1/alerts/unknown', analystA)).status, 404);
+  // Session cookie sans en-tête anti-CSRF : écriture refusée.
+  const login = await fetch(`${base}/api/v1/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'meridien-spa' }, body: JSON.stringify({ api_key: analystA }) });
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  assert.equal((await call('POST', '/api/v1/alerts/rules', null, rule, { Cookie: cookie })).status, 403);
+  assert.equal((await call('POST', '/api/v1/alerts/rules', null, rule, { Cookie: cookie, 'X-Requested-With': 'meridien-spa' })).status, 201);
+  assert.equal(ctx.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'alert_rule_create'").get().n, 2);
+  assert.equal((await fetch(`${base}/alertes`)).status, 200);
+});

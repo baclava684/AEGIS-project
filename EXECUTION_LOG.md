@@ -319,3 +319,13 @@ travailleurs avec IC Clopper-Pearson/Wilson (tests 59), campagne 300 runs nuls c
 
 P4-10 terminé : configuration « matched » 9/300 = 3,00 % [1,38 % ; 5,62 %] (442 s). Les deux configurations
 sont sous α = 0,10 nominal, non nulles ; aucun seuil modifié.
+
+
+## Alertes de marché — 2026-12-15
+
+Livré : migration 017 (alert_rules, alert_events, unicité règle/titre/observation), `src/engine/alerts.js`
+(variation %, volume relatif, franchissement ; cours éligibles seulement ; observation > 4 jours ignorée ;
+mention « aucune cause attribuée »), job `evaluate_alerts` (18 jobs), 7 routes `/api/v1/alerts/*` avec
+propriété par clé, page `/alertes` FR/EN. Suite 61 (4 tests), tests 11/12/13 étendus, rollbacks réindexés
+pour 017. verify:all 448/23/0, OpenAPI 68. Navigateur 4/4 sur cours fixtures. Revue indépendante en cours :
+ses correctifs éventuels feront l'objet d'un commit séparé.
