@@ -147,3 +147,9 @@ Ensuite : adaptateurs d'ingestion réels pour les fournisseurs « registre seul 
 Lot livré (docs/PERMISSIONS.md). Après déploiement de 016 : ré-attribuer `admin` aux clés d'automatisation
 promues `owner`. Lot suivant en cours : onglet Dividendes (moteur `src/engine/dividends.js` et tests 58
 préparés hors commit dans le répertoire de travail de la session).
+
+
+## Dividendes — 2026-12-15
+
+Livré (docs/DIVIDENDS.md). En cours : P4-10, campagne de 300 runs nuls × 2 configurations
+(`npm run benchmark:null-fpr`), résultats attendus dans docs/experiments/.

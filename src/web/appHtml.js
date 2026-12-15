@@ -49,10 +49,12 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
       --bg-void:#F2F1ED; --bg-base:#F7F6F2; --bg-elev-1:#FFFFFF; --bg-elev-2:#EFEDE7; --bg-elev-3:#E5E2D9;
       --line-subtle:rgba(12,15,18,.07); --line-base:rgba(12,15,18,.12); --line-strong:rgba(12,15,18,.22);
       --text-hi:#0B0E11; --text-mid:#3F4750; --text-low:#58616B; --text-invert:#F7F6F2;
-      --accent:#87682B; --accent-soft:rgba(135,104,43,.12); --accent-line:rgba(135,104,43,.45);
+      --accent:#735720; --accent-soft:rgba(115,87,32,.12); --accent-line:rgba(115,87,32,.45);
       --up:#0F7A53; --down:#C2302B; --warn:#9A6008; --info:#245D94; --viz-grid:rgba(12,15,18,.08);
     }
     *, *::before, *::after { box-sizing: border-box; }
+    /* L’attribut hidden l’emporte toujours, y compris sur un display en ligne (onglets, champs optionnels). */
+    [hidden] { display: none !important; }
     html, body { margin:0; padding:0; background:var(--bg-base); color:var(--text-hi); font-family:var(--font-ui); line-height:1.55; }
     body { min-height:100vh; display:flex; flex-direction:column; background: radial-gradient(ellipse 80% 45% at 10% 0%, rgba(200,169,106,.05), transparent 60%), var(--bg-base); }
     :focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:3px; }
@@ -304,6 +306,7 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
             <a href="/insider" data-link data-i18n="nav.insider">${tr('nav.insider')}</a>
             <a href="/politique" data-link data-i18n="nav.political">${tr('nav.political')}</a>
             <a href="/movers" data-link data-i18n="nav.movers">${tr('nav.movers')}</a>
+            <a href="/dividendes" data-link data-i18n="nav.dividends">${tr('nav.dividends')}</a>
             <a href="/cross-ref" data-link data-i18n="nav.crossref">${tr('nav.crossref')}</a>
             <a href="/discord" data-link data-i18n="nav.discord">${tr('nav.discord')}</a>
           </div>

@@ -257,6 +257,45 @@ paths:
         '401': { description: "Authentification requise" }
         '403': { description: "Scope admin ou anti-CSRF insuffisant" }
         '413': { description: "Corps supérieur à 256 KiB" }
+  /api/v1/dividends:
+    get:
+      summary: Calendrier des dividendes (sources éligibles, aucune date inventée)
+      description: |
+        Événements triés par ex-date (non datés en fin). Données de démonstration ou marquées non vérifiées
+        exclues et comptées dans `coverage.excluded_ineligible_sources`. `record_date` est toujours null
+        (non stockée). `timing` est relatif à `as_of`. Paramètres inconnus ou répétés refusés.
+      parameters:
+        - { name: as_of, in: query, schema: { type: string, format: date }, description: "Défaut : date de marché du jour ; futur refusé" }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: timing, in: query, schema: { type: string, enum: [upcoming, past, undated] } }
+        - { name: ticker, in: query, schema: { type: string, pattern: '^[A-Za-z0-9.^_-]{1,24}$' } }
+        - { name: country, in: query, schema: { type: string, pattern: '^[A-Z]{2}$' } }
+        - { name: currency, in: query, schema: { type: string, pattern: '^[A-Z]{3}$' }, description: "Devise de cotation de la société (même sens que /yields)" }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+      responses:
+        "200": { description: "{ as_of, data: [{ known_at, known_at_basis, ticker, amount, currency, listing_currency, currency_differs_from_listing, announce_date, ex_date, record_date: null, pay_date, status, timing, source, stored_at }], pagination, coverage, warnings }" }
+        "400": { description: "Paramètre invalide, inconnu, répété ou date future" }
+  /api/v1/dividends/yields:
+    get:
+      summary: Rendement glissant 12 mois recalculé, avec calcul exposé ou raison d'indisponibilité
+      description: |
+        Σ dividendes (ex-date dans ]as_of − 365 j ; as_of]) ÷ dernier cours éligible ≤ as_of (≤ 10 jours).
+        `yield_pct` null avec `unavailable_reason` si devise différente, sources divergentes pour une même
+        ex-date, cours absent ou trop ancien. Versements d'une même source additionnés, totaux entre sources
+        comparés ; annulés/estimés exclus (`excluded_status_rows`) ; double comptage annuel signalé. Rendement ≥ 8 % signalé
+        (`high_yield_check_price_and_special_dividends`), jamais présenté comme meilleur. Soutenabilité non calculée (null).
+      parameters:
+        - { name: as_of, in: query, schema: { type: string, format: date } }
+        - { name: ticker, in: query, schema: { type: string, pattern: '^[A-Za-z0-9.^_-]{1,24}$' } }
+        - { name: country, in: query, schema: { type: string, pattern: '^[A-Z]{2}$' } }
+        - { name: currency, in: query, schema: { type: string, pattern: '^[A-Z]{3}$' } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+      responses:
+        "200": { description: "{ as_of, method, data: [{ ticker, yield_pct, unavailable_reason, calculation: { window, trailing_sum, payments_in_window, reference_price }, observed_frequency, flags, sustainability }], pagination, coverage, warnings }" }
+        "400": { description: "Paramètre invalide, inconnu, répété ou date future" }
   /api/v1/movers:
     get:
       summary: Hausses, baisses et volumes sur l’univers local non fictif

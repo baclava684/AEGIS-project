@@ -400,6 +400,10 @@ export function parseYahooDividends(payload, ticker) {
   const dividends = result?.events?.dividends;
   if (!result || typeof result !== 'object') throw new Error(`Réponse dividendes Yahoo invalide pour ${ticker}.`);
   if (!dividends || typeof dividends !== 'object') return [];
+  // Devises en sous-unité (pence GBp/GBX, ZAc, ILA) : les mettre en majuscules les ferait passer pour
+  // GBP/ZAR/ILS avec un montant 100× trop grand. Aucune conversion supposée : versements ignorés.
+  const rawCurrency = String(result.meta?.currency || '').trim();
+  if (/^(GBp|GBX|ZAc|ILA)$/.test(rawCurrency)) return [];
   return Object.values(dividends).map((dividend) => {
     const timestamp = Number(dividend.date);
     if (!Number.isFinite(timestamp) || timestamp <= 0) return null;

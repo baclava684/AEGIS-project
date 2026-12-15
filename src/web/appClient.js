@@ -759,6 +759,112 @@
     });
   }
 
+  /**
+   * Dividendes : deux onglets (calendrier, rendements). Aucune date future fabriquée, rendement
+   * recalculé côté serveur avec son calcul affiché ; un rendement élevé est signalé, jamais valorisé.
+   */
+  async function renderDividends(state = {}) {
+    const tab = state.tab === 'yields' ? 'yields' : 'calendar';
+    const filters = { timing: 'upcoming', ...(state.filters || {}) };
+    const clean = (obj) => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== ''));
+    const calendarQuery = clean({ timing: filters.timing === 'all' ? '' : filters.timing, country: filters.country, currency: filters.currency, ticker: filters.ticker, limit: '200' });
+    const yieldsQuery = clean({ country: filters.country, currency: filters.currency, ticker: filters.ticker, limit: '200' });
+    const [events, yields] = await Promise.all([
+      api(`/api/v1/dividends?${new URLSearchParams(calendarQuery)}`),
+      api(`/api/v1/dividends/yields?${new URLSearchParams(yieldsQuery)}`),
+    ]);
+    const missing = t('common.missing');
+    const money = (amount, currency) => (amount === null || amount === undefined ? missing : `${fmt(amount, 4)} ${esc(currency || '')}`);
+    const day = (d) => (d ? esc(dateFr(d) || d) : missing);
+    const reasonLabel = (r) => t(`dividends.reason.${r}`);
+    const flagChip = (f) => `<span class="c-chip ${f.startsWith('high_yield') ? 'c-chip--warn' : 'c-chip--fait'}">${t(`dividends.flag.${f}`)}</span>`;
+    const calendarRows = events.data.map((e) => `<tr>
+        <td><a href="/analyses/${encodeURIComponent(e.ticker)}" data-link>${esc(e.ticker)}</a><br><span class="t-micro">${esc(e.name)} · ${esc(e.country)}</span></td>
+        <td class="is-num">${money(e.amount, e.currency)}${e.currency_differs_from_listing ? `<br><span class="c-chip c-chip--warn">${t('dividends.currencyDiffers', { listing: esc(e.listing_currency) })}</span>` : ''}</td>
+        <td>${day(e.ex_date)}<br>${e.status === 'cancelled' ? '' : `<span class="c-chip ${e.status === 'estimated' ? 'c-chip--estimation' : e.timing === 'undated' ? 'c-chip--missing' : 'c-chip--fait'}">${t(`dividends.timing.${e.timing}`)}</span>`}</td>
+        <td>${day(e.pay_date)}</td>
+        <td>${day(e.announce_date)}${e.known_at ? `<br><span class="t-micro">${t('dividends.knownAt', { date: esc(dateFr(e.known_at) || e.known_at), basis: t(`dividends.knownBasis.${e.known_at_basis}`) })}</span>` : ''}</td>
+        <td>${missing}</td>
+        <td>${esc(t(`dividends.status.${['announced', 'paid', 'estimated', 'cancelled'].includes(e.status) ? e.status : 'unknown'}`))}<br><span class="t-micro">${esc(e.label)}</span></td>
+        <td style="font-size:12px;">${esc(e.source)}<br><span class="t-micro">${t('dividends.storedAt')} ${esc(dateTimeFr(e.stored_at) || e.stored_at || '')}</span></td>
+      </tr>`).join('') || `<tr><td colspan="8">${t('dividends.noEvents')}</td></tr>`;
+    const yieldRows = yields.data.map((r) => {
+      const c = r.calculation;
+      const calc = r.yield_pct !== null
+        ? t('dividends.calcLine', { sum: fmt(c.trailing_sum, 4), cur: esc(r.listing_currency), n: c.payments_in_window.length, close: fmt(c.reference_price.close, 2), date: esc(dateFr(c.reference_price.date) || c.reference_price.date) })
+        : `<span class="c-chip c-chip--missing">${reasonLabel(r.unavailable_reason)}</span>${r.unavailable_reason === 'divergent_sources' ? `<br><span style="font-size:12px;">${c.payments_in_window.filter((p) => p.divergent).map((p) => `${esc(p.ex_date)} : ${p.sources.map((src) => `${fmt(src.amount, 4)} ${esc(src.currency)} (${esc(src.source)})`).join(' ≠ ')}`).join('<br>')}</span>` : ''}`;
+      return `<tr>
+        <td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a><br><span class="t-micro">${esc(r.name)} · ${esc(r.country)}</span></td>
+        <td class="is-num">${r.yield_pct !== null ? `${fmt(r.yield_pct, 2)} %` : missing}</td>
+        <td style="font-size:12.5px;">${calc}</td>
+        <td>${t(`dividends.freq.${r.observed_frequency.label}`)}<br><span class="t-micro">${t('dividends.freqCount', { n: r.observed_frequency.payments_24m })}</span></td>
+        <td>${r.flags.map(flagChip).join(' ') || t('common.dash')}</td>
+        <td>${missing}</td>
+      </tr>`;
+    }).join('') || `<tr><td colspan="6">${t('dividends.noYields')}</td></tr>`;
+    root.innerHTML = `<section style="display:grid;gap:20px;">
+      <h1>${t('dividends.title')}</h1>
+      <p>${t('dividends.intro')}</p>
+      <form id="dividend-filters" class="c-card" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;">
+        <div class="c-field"><label for="div-timing">${t('dividends.filterTiming')}</label><select id="div-timing" name="timing">${['upcoming', 'past', 'undated', 'all'].map((v) => `<option value="${v}" ${filters.timing === v ? 'selected' : ''}>${t(`dividends.timingFilter.${v}`)}</option>`).join('')}</select></div>
+        <div class="c-field"><label for="div-ticker">${t('dividends.filterTicker')}</label><input id="div-ticker" name="ticker" maxlength="24" value="${esc(filters.ticker || '')}" placeholder="TTE.PA"></div>
+        <div class="c-field"><label for="div-country">${t('dividends.filterCountry')}</label><input id="div-country" name="country" maxlength="2" value="${esc(filters.country || '')}" placeholder="FR"></div>
+        <div class="c-field"><label for="div-currency">${t('dividends.filterCurrency')}</label><input id="div-currency" name="currency" maxlength="3" value="${esc(filters.currency || '')}" placeholder="EUR"></div>
+        <button class="c-btn" type="submit">${t('dividends.apply')}</button>
+      </form>
+      <div role="tablist" aria-label="${t('dividends.title')}" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" role="tab" id="div-tab-calendar" aria-controls="div-panel-calendar" aria-selected="${tab === 'calendar'}" tabindex="${tab === 'calendar' ? '0' : '-1'}" class="c-btn c-btn--sm ${tab === 'calendar' ? 'c-btn--primary' : 'c-btn--ghost'}">${t('dividends.tabCalendar')}</button>
+        <button type="button" role="tab" id="div-tab-yields" aria-controls="div-panel-yields" aria-selected="${tab === 'yields'}" tabindex="${tab === 'yields' ? '0' : '-1'}" class="c-btn c-btn--sm ${tab === 'yields' ? 'c-btn--primary' : 'c-btn--ghost'}">${t('dividends.tabYields')}</button>
+      </div>
+      <section role="tabpanel" id="div-panel-calendar" aria-labelledby="div-tab-calendar" ${tab === 'calendar' ? '' : 'hidden'} style="display:grid;gap:12px;">
+        <p class="t-micro">${t('dividends.calendarCoverage', { total: events.pagination.total, excluded: events.coverage.excluded_ineligible_sources })} ${events.pagination.has_more ? t('dividends.truncated', { shown: events.data.length, total: events.pagination.total }) : ''}</p>
+        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('dividends.tabCalendar')}"><table class="c-table">
+          <thead><tr><th>${t('dividends.colCompany')}</th><th class="is-num">${t('dividends.colAmount')}</th><th>${t('dividends.colExDate')}</th><th>${t('dividends.colPayDate')}</th><th>${t('dividends.colAnnounce')}</th><th>${t('dividends.colRecord')}</th><th>${t('dividends.colStatus')}</th><th>${t('dividends.colSource')}</th></tr></thead>
+          <tbody>${calendarRows}</tbody></table></div>
+        <div class="c-card">${events.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}</div>
+      </section>
+      <section role="tabpanel" id="div-panel-yields" aria-labelledby="div-tab-yields" ${tab === 'yields' ? '' : 'hidden'} style="display:grid;gap:12px;">
+        <div class="c-card" role="note"><strong>${t('dividends.yieldWarningTitle')}</strong><p style="margin:6px 0 0;">${t('dividends.yieldWarning')}</p></div>
+        <p class="t-micro">${esc(yields.method.definition)} ${t('dividends.priceAge', { days: yields.method.price_max_age_days })}</p>
+        <p class="t-micro">${t('dividends.yieldsCoverage', { ranked: yields.coverage.ranked, unavailable: yields.coverage.unavailable, excluded: yields.coverage.excluded_ineligible_sources_in_window })} ${yields.pagination.has_more ? t('dividends.truncated', { shown: yields.data.length, total: yields.pagination.total }) : ''}</p>
+        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('dividends.tabYields')}"><table class="c-table">
+          <thead><tr><th>${t('dividends.colCompany')}</th><th class="is-num">${t('dividends.colYield')}</th><th>${t('dividends.colCalc')}</th><th>${t('dividends.colFrequency')}</th><th>${t('dividends.colFlags')}</th><th>${t('dividends.colSustainability')}</th></tr></thead>
+          <tbody>${yieldRows}</tbody></table></div>
+        <div class="c-card">${yields.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}</div>
+      </section>
+    </section>`;
+    const tabs = [...root.querySelectorAll('[role="tab"]')];
+    const select = (next, focus = false) => {
+      for (const btn of tabs) {
+        const on = btn === next;
+        btn.setAttribute('aria-selected', String(on));
+        btn.tabIndex = on ? 0 : -1;
+        btn.classList.toggle('c-btn--primary', on);
+        btn.classList.toggle('c-btn--ghost', !on);
+        document.getElementById(btn.getAttribute('aria-controls')).hidden = !on;
+      }
+      if (focus) next.focus();
+    };
+    tabs.forEach((btn, i) => {
+      btn.addEventListener('click', () => select(btn));
+      btn.addEventListener('keydown', (e) => {
+        const map = { ArrowRight: (i + 1) % tabs.length, ArrowLeft: (i - 1 + tabs.length) % tabs.length, Home: 0, End: tabs.length - 1 };
+        if (e.key in map) { e.preventDefault(); select(tabs[map[e.key]], true); }
+      });
+    });
+    document.getElementById('dividend-filters').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const form = new FormData(e.currentTarget);
+      const current = tabs.find((b) => b.getAttribute('aria-selected') === 'true')?.id === 'div-tab-yields' ? 'yields' : 'calendar';
+      renderDividends({ tab: current, filters: {
+        timing: String(form.get('timing') || 'upcoming'),
+        ticker: String(form.get('ticker') || '').trim().toUpperCase(),
+        country: String(form.get('country') || '').trim().toUpperCase(),
+        currency: String(form.get('currency') || '').trim().toUpperCase(),
+      } }).catch((err) => notify(err.message, 'error'));
+    });
+  }
+
   async function renderCrossRef(filters = {}) {
     const ticker = filters.ticker || '';
     const result = ticker ? await api(`/api/v1/cross-ref/${encodeURIComponent(ticker)}?${new URLSearchParams({ days: filters.days || '90' })}`) : null;
@@ -1868,6 +1974,7 @@
     [/^\/insider\/([^/]+)$/, (m) => renderInsider({ ticker: decodeURIComponent(m[1]) })],
     [/^\/cross-ref\/([^/]+)$/, (m) => renderCrossRef({ ticker: decodeURIComponent(m[1]) })],
     [/^\/movers$/, () => renderMovers()],
+    [/^\/dividendes$/, () => renderDividends()],
     [/^\/cross-ref$/, () => renderCrossRef()],
     [/^\/insider$/, () => renderInsider()],
     [/^\/discord$/, renderDiscord],

@@ -228,3 +228,12 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 - [x] Dernière utilisation des clés
 - [ ] Comptes utilisateurs nominatifs (identifiant, mot de passe/MFA, profils) — décision produit requise
 - [ ] Permissions par ressource (stratégie, portefeuille)
+
+
+## Dividendes (§5.4) — 2026-12-15
+
+- [x] Onglet dédié, calendrier filtrable, rendement glissant expliqué, divergences, avertissement rendement élevé
+- [ ] Soutenabilité (taux de distribution, couvertures) — nécessite résultats/flux fiables
+- [ ] Rendement prévisionnel/indiqué distinct du trailing
+- [ ] Watchlist et alertes dividendes ; vue calendrier mensuelle ; outil MCP
+- [ ] Conversion des sous-unités (pence) et ex-dates Yahoo en fuseau de la place
