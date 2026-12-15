@@ -357,3 +357,6 @@ navigateur 4/4 avec déclarations fixtures. Les tests de migration n'ont pas eu 
 Option `requireComputableChecks` (défaut false, empreintes inchangées) ; décision extraite en fonction pure
 (tests 62). Mesure appariée : nul 9 → 8/300 (seule la graine 2233 change), signal 68 → 68/100 (mêmes graines).
 Recommandation documentée (activer par défaut) ; décision laissée à l'utilisateur. verify:all 453/0.
+
+Décision utilisateur : validation stricte activée par défaut (`requireComputableChecks: true`) ; script P4-10
+avec `--historical` pour l'ancien comportement. verify:all 453/0. Campagne élargie lancée ensuite.

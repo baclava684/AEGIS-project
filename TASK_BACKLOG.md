@@ -241,7 +241,8 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 
 ## Découverte — constats P4-10 (2026-12-15)
 
-- [ ] **Décision utilisateur** : activer `validation.requireComputableChecks` par défaut (option livrée ; mesure appariée : −1 faux positif sur 300, 0 détection perdue sur 100)
+- [x] `validation.requireComputableChecks` activé par défaut (décision utilisateur du 15/12/2026)
+- [ ] Campagne élargie (1 000 mondes nuls appariés, 300 mondes avec signal) — en cours
 - [ ] P4-12 : consolidation `research/` ↔ `discovery/`
 
 

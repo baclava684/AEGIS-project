@@ -73,9 +73,10 @@ export const DEFAULT_DISCOVERY_CONFIG = Object.freeze({
     windowMinDates: 20,
     fdrAlpha: 0.1,
     fdrMethod: 'BY',
-    // false (historique) : un PBO / Reality Check non calculable (trop peu de dates alignées, erreur) ne
-    // bloque pas la validation. true : il la bloque. Mesures comparatives : docs/experiments/P4-10-null-fpr.md.
-    requireComputableChecks: false,
+    // true (défaut depuis le 15/12/2026, décision utilisateur) : un PBO / Reality Check non calculable (trop
+    // peu de dates alignées, erreur) bloque la validation. false = comportement historique, à demander
+    // explicitement. Mesure appariée : docs/experiments/P4-10-null-fpr.md.
+    requireComputableChecks: true,
     minFoldConsistency: 0.6,
     minPsr: 0.9,
     minDsr: 0.8,
@@ -257,8 +258,8 @@ function protocolFingerprint(config) {
     portfolio: config.portfolio,
     holdout: config.holdout,
     target: config.target,
-    // Option ajoutée après coup : absente de l'empreinte quand elle garde sa valeur historique (false),
-    // pour que les expériences existantes restent reprises à l'identique.
+    // Présente dans l'empreinte seulement quand elle vaut true : un run en mode historique (false) garde
+    // exactement l'empreinte d'avant l'option, et un run strict (défaut) forme un protocole distinct.
     validation: config.validation?.requireComputableChecks === true
       ? config.validation
       : Object.fromEntries(Object.entries(config.validation || {}).filter(([key]) => key !== 'requireComputableChecks')),

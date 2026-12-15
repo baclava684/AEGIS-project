@@ -11,7 +11,7 @@
  * plus l'intervalle de Wilson pour comparaison. Les seuils du moteur ne sont pas modifiés.
  *
  * Usage : node scripts/benchmark-null-fpr.js [--runs 100] [--concurrency 3] [--config default|matched]
- *                                            [--seed-base 1000] [--out fichier.json]
+ *                                            [--world null|signal] [--historical] [--seed-base 1000] [--out fichier.json]
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -23,14 +23,15 @@ import { fileURLToPath } from 'node:url';
 const SELF = fileURLToPath(import.meta.url);
 
 /** Configuration identique au banc de calibration (scripts/benchmark-discovery.js, section 6). */
-export function nullRunConfig({ seed, matched, strict = false }) {
+export function nullRunConfig({ seed, matched, strict = true }) {
   return {
     datasetName: `fpr-${matched ? 'matched' : 'default'}-null-${seed}`,
     seed: 5000 + seed,
     target: matched ? { horizon: 1, field: 'value' } : undefined,
     holdout: { fraction: 0.2, minDates: 40 },
     search: { budget: 8, folds: 3, minTrainDates: 80, minResource: 1, maxResource: 2, reductionFactor: 2, modelTypes: ['mean', 'ridge', 'random_forest'] },
-    validation: { folds: 3, minTrainDates: 80, maxCandidates: 3, ...(strict ? { requireComputableChecks: true } : {}) },
+    // Explicite dans les deux sens : le défaut du moteur est strict depuis le 15/12/2026.
+    validation: { folds: 3, minTrainDates: 80, maxCandidates: 3, requireComputableChecks: strict },
     ...(matched ? {
       portfolio: { mode: 'long_short', topFraction: 0.3, maxWeight: 0.2, longOnly: false },
       costs: { transactionCostBps: 3, slippageBps: 1 },
@@ -90,7 +91,7 @@ export function wilson(k, n, z = 1.959963984540054) {
 }
 
 // ------------------------------------------------------------------ exécution d'un run
-async function runOne({ seed, matched, strict = false, predictive = false }) {
+async function runOne({ seed, matched, strict = true, predictive = false }) {
   const { syntheticPanel } = await import('../src/engine/discovery/synthetic.js');
   const { DiscoveryEngine } = await import('../src/engine/discovery/engine.js');
   const bars = syntheticPanel({ symbols: 16, days: 420, seed, predictive });
@@ -131,7 +132,8 @@ if (!isMainThread) {
   const configName = arg('config', 'default');
   const seedBase = Number(arg('seed-base', '1000'));
   const outFile = arg('out', null);
-  const strict = process.argv.includes('--strict');
+  // Strict par défaut (défaut du moteur) ; --historical reproduit l'ancien comportement pour comparaison.
+  const strict = !process.argv.includes('--historical');
   const world = arg('world', 'null');
   if (!['null', 'signal'].includes(world)) { console.error('--world : null ou signal.'); process.exit(2); }
   const predictive = world === 'signal';
@@ -187,7 +189,7 @@ if (!isMainThread) {
   const json = `${JSON.stringify(report, null, 2)}\n`;
   if (outFile) fs.writeFileSync(outFile, json);
   const pct = (x) => `${(100 * x).toFixed(2)} %`;
-  console.log(`Monde ${world}${strict ? ' (contrôles obligatoires)' : ''} — runs : ${ok.length}/${runs} terminés (${report.runs_failed} en erreur), ${report.wall_clock_s} s, ${concurrency} travailleurs`);
+  console.log(`Monde ${world}${strict ? ' (contrôles obligatoires)' : ' (mode historique)'} — runs : ${ok.length}/${runs} terminés (${report.runs_failed} en erreur), ${report.wall_clock_s} s, ${concurrency} travailleurs`);
   if (ok.length) {
     console.log(`${predictive ? 'Détections validées' : 'Faux positifs'} (≥ 1 candidat validé) : ${fpRuns}/${ok.length} = ${pct(report.false_positive_run_rate)}`);
     console.log(`IC 95 % Clopper-Pearson : [${pct(report.clopper_pearson_95.lower)} ; ${pct(report.clopper_pearson_95.upper)}]`);

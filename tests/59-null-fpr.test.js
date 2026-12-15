@@ -34,4 +34,6 @@ test('P4-10 : Wilson cohérent et configuration identique au banc de calibration
   assert.equal(cfg.portfolio.mode, 'long_short');
   assert.equal(cfg.search.budget, 8);
   assert.equal(nullRunConfig({ seed: 7, matched: false }).target, undefined);
+  assert.equal(nullRunConfig({ seed: 7, matched: true }).validation.requireComputableChecks, true, 'strict par défaut, comme le moteur');
+  assert.equal(nullRunConfig({ seed: 7, matched: true, strict: false }).validation.requireComputableChecks, false, 'mode historique explicite');
 });
