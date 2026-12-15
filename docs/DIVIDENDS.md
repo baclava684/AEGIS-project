@@ -91,7 +91,11 @@ conservé (demandé par le cahier des charges) mais sans mise en valeur et sous 
   distribution supérieure au bénéfice signalée. La devise du BPA n'est pas stockée : supposée égale à la devise de
   cotation (hypothèse affichée). Couverture par flux de trésorerie libre et endettement : non calculés (nombre
   d'actions indisponible).
-- Pas de vue calendrier mensuelle graphique ni de watchlist dédiée. Outils MCP en lecture : `list_dividend_events`,
+- Vue mensuelle livrée (onglet « Mois », 15/12/2026) : grille lundi–dimanche sur grand écran, agenda des seuls jours
+  avec événements en dessous de 980 px, navigation mois précédent/suivant (focus conservé), filtres partagés ;
+  une société par jour, sources listées, « N sources concordantes » ou « Sources divergentes ». Seules les ex-dates
+  stockées sont placées (aucune extrapolation de fréquence). Contrôle : `tests/browser/dividends-month.cjs` 4/4.
+- Pas de watchlist dédiée aux dividendes. Outils MCP en lecture : `list_dividend_events`,
   `get_dividend_yields` (voir `MCP.md`).
 - Le cours est supposé coté dans la devise de la société (`companies.currency`), faute de colonne
   devise sur `quotes_daily`.

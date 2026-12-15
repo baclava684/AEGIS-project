@@ -155,6 +155,9 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
 
     .c-footer { background:var(--bg-void); border-top:1px solid var(--line-base); padding:28px 0; font-size:12.5px; color:var(--text-low); }
     @media (max-width: 980px) { .c-grid-4, .c-grid-3, .c-grid-2, .c-asym { grid-template-columns: minmax(0,1fr); } }
+    /* Dividendes, vue mensuelle : grille sur grand écran, agenda (jours avec événements) sur petit écran. */
+    .c-month-agenda { display: none !important; }
+    @media (max-width: 980px) { .c-month-grid { display: none !important; } .c-month-agenda { display: grid !important; } }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration:0.01ms !important; animation-duration:0.01ms !important; } }
     .c-toast { position:fixed; right:20px; bottom:20px; z-index:950; max-width:min(420px,calc(100vw - 40px)); padding:12px 16px; border-radius:var(--r-md); border:1px solid var(--line-strong); background:var(--bg-elev-2); color:var(--text-hi); font-size:13.5px; box-shadow:0 18px 40px -18px rgba(0,0,0,.6); }
     .c-toast[hidden] { display:none; }

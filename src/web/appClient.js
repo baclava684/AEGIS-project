@@ -1151,14 +1151,21 @@
    * recalculé côté serveur avec son calcul affiché ; un rendement élevé est signalé, jamais valorisé.
    */
   async function renderDividends(state = {}) {
-    const tab = state.tab === 'yields' ? 'yields' : 'calendar';
+    const tab = ['yields', 'month'].includes(state.tab) ? state.tab : 'calendar';
+    // Mois affiché (AAAA-MM) : mois courant par défaut ; la grille ne montre que des ex-dates stockées, jamais estimées.
+    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(state.month || '') ? state.month : new Date().toISOString().slice(0, 7);
+    const [monthYear, monthIndex] = month.split('-').map(Number);
+    const monthDays = new Date(Date.UTC(monthYear, monthIndex, 0)).getUTCDate();
+    const shiftMonth = (delta) => { const d = new Date(Date.UTC(monthYear, monthIndex - 1 + delta, 1)); return d.toISOString().slice(0, 7); };
     const filters = { timing: 'upcoming', ...(state.filters || {}) };
     const clean = (obj) => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== ''));
     const calendarQuery = clean({ timing: filters.timing === 'all' ? '' : filters.timing, country: filters.country, currency: filters.currency, ticker: filters.ticker, limit: '200' });
     const yieldsQuery = clean({ country: filters.country, currency: filters.currency, ticker: filters.ticker, limit: '200' });
-    const [events, yields] = await Promise.all([
+    const monthQuery = clean({ from: `${month}-01`, to: `${month}-${String(monthDays).padStart(2, '0')}`, country: filters.country, currency: filters.currency, ticker: filters.ticker, limit: '500' });
+    const [events, yields, monthEvents] = await Promise.all([
       api(`/api/v1/dividends?${new URLSearchParams(calendarQuery)}`),
       api(`/api/v1/dividends/yields?${new URLSearchParams(yieldsQuery)}`),
+      api(`/api/v1/dividends?${new URLSearchParams(monthQuery)}`),
     ]);
     const missing = t('common.missing');
     const money = (amount, currency) => (amount === null || amount === undefined ? missing : `${fmt(amount, 4)} ${esc(currency || '')}`);
@@ -1191,6 +1198,33 @@
           : `${missing}<br><span class="t-micro">${esc(r.sustainability.reason || '')}</span>`}</td>
       </tr>`;
     }).join('') || `<tr><td colspan="6">${t('dividends.noYields')}</td></tr>`;
+    const byDay = new Map();
+    for (const e of monthEvents.data) if (e.ex_date) byDay.set(e.ex_date, [...(byDay.get(e.ex_date) || []), e]);
+    // Une société par jour : ses lignes sont listées par source. Plusieurs sources aux montants différents ⇒ divergence
+    // signalée (jamais un choix silencieux) ; plusieurs lignes d'une même source = versements distincts.
+    const eventChip = (rows) => {
+      const first = rows[0];
+      const sources = [...new Set(rows.map((r) => r.source))];
+      const totals = sources.map((src) => rows.filter((r) => r.source === src && r.status !== 'cancelled').reduce((sum, r) => sum + (r.amount ?? 0), 0));
+      const divergent = sources.length > 1 && new Set(totals.map((v) => Math.round(v * 1e6))).size > 1;
+      const detail = rows.map((r) => `${money(r.amount, r.currency)}${r.status === 'cancelled' || r.status === 'estimated' ? ` · ${esc(t(`dividends.status.${r.status}`))}` : ''} (${esc(r.source)})`).join('<br>');
+      return `<li><a href="/analyses/${encodeURIComponent(first.ticker)}" data-link>${esc(first.ticker)}</a>${divergent ? ` <span class="c-chip c-chip--warn">${t('alerts.sources.divergent')}</span>` : sources.length > 1 ? ` <span class="t-micro">${t('dividends.monthSources', { n: sources.length })}</span>` : ''}<br><span class="t-micro">${detail}</span></li>`;
+    };
+    const groupTickers = (list) => [...list.reduce((m, e) => m.set(e.ticker, [...(m.get(e.ticker) || []), e]), new Map()).values()];
+    const firstWeekday = (new Date(Date.UTC(monthYear, monthIndex - 1, 1)).getUTCDay() + 6) % 7; // lundi = 0
+    const cells = [...Array(firstWeekday).fill(null), ...Array.from({ length: monthDays }, (_, i) => i + 1)];
+    while (cells.length % 7) cells.push(null);
+    const weeks = Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
+    const today = new Date().toISOString().slice(0, 10);
+    const isoDay = (d) => `${month}-${String(d).padStart(2, '0')}`;
+    const monthLabel = new Date(Date.UTC(monthYear, monthIndex - 1, 1)).toLocaleDateString(document.documentElement.lang || 'fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    const weekdayNames = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(document.documentElement.lang || 'fr-FR', { weekday: 'short', timeZone: 'UTC' }));
+    const monthGrid = `<div class="c-table-wrap c-month-grid" tabindex="0" role="region" aria-label="${esc(monthLabel)}"><table class="c-table" style="table-layout:fixed;">
+        <caption class="t-micro" style="text-align:left;caption-side:top;padding:4px 0;">${t('dividends.monthCaption', { month: esc(monthLabel) })}</caption>
+        <thead><tr>${weekdayNames.map((w) => `<th scope="col">${esc(w)}</th>`).join('')}</tr></thead>
+        <tbody>${weeks.map((week) => `<tr>${week.map((d) => (d === null ? '<td aria-hidden="true"></td>' : `<td style="vertical-align:top;${isoDay(d) === today ? 'outline:2px solid var(--accent-line);outline-offset:-2px;' : ''}"><span class="t-micro"${isoDay(d) === today ? ' aria-current="date"' : ''}>${d}</span>${byDay.has(isoDay(d)) ? `<ul style="list-style:none;margin:4px 0 0;padding:0;display:grid;gap:2px;font-size:12.5px;">${groupTickers(byDay.get(isoDay(d))).map(eventChip).join('')}</ul>` : ''}</td>`)).join('')}</tr>`).join('')}</tbody>
+      </table></div>`;
+    const monthAgenda = `<ol class="c-month-agenda" style="list-style:none;margin:0;padding:0;display:grid;gap:8px;">${[...byDay.keys()].sort().map((d) => `<li class="c-card" style="padding:10px;"><strong>${day(d)}</strong><ul style="list-style:none;margin:4px 0 0;padding:0;display:grid;gap:2px;">${groupTickers(byDay.get(d)).map(eventChip).join('')}</ul></li>`).join('') || `<li>${t('dividends.monthEmpty')}</li>`}</ol>`;
     root.innerHTML = `<section style="display:grid;gap:20px;">
       <h1>${t('dividends.title')}</h1>
       <p>${t('dividends.intro')}</p>
@@ -1203,6 +1237,7 @@
       </form>
       <div role="tablist" aria-label="${t('dividends.title')}" style="display:flex;gap:8px;flex-wrap:wrap;">
         <button type="button" role="tab" id="div-tab-calendar" aria-controls="div-panel-calendar" aria-selected="${tab === 'calendar'}" tabindex="${tab === 'calendar' ? '0' : '-1'}" class="c-btn c-btn--sm ${tab === 'calendar' ? 'c-btn--primary' : 'c-btn--ghost'}">${t('dividends.tabCalendar')}</button>
+        <button type="button" role="tab" id="div-tab-month" aria-controls="div-panel-month" aria-selected="${tab === 'month'}" tabindex="${tab === 'month' ? '0' : '-1'}" class="c-btn c-btn--sm ${tab === 'month' ? 'c-btn--primary' : 'c-btn--ghost'}">${t('dividends.tabMonth')}</button>
         <button type="button" role="tab" id="div-tab-yields" aria-controls="div-panel-yields" aria-selected="${tab === 'yields'}" tabindex="${tab === 'yields' ? '0' : '-1'}" class="c-btn c-btn--sm ${tab === 'yields' ? 'c-btn--primary' : 'c-btn--ghost'}">${t('dividends.tabYields')}</button>
       </div>
       <section role="tabpanel" id="div-panel-calendar" aria-labelledby="div-tab-calendar" ${tab === 'calendar' ? '' : 'hidden'} style="display:grid;gap:12px;">
@@ -1211,6 +1246,17 @@
           <thead><tr><th>${t('dividends.colCompany')}</th><th class="is-num">${t('dividends.colAmount')}</th><th>${t('dividends.colExDate')}</th><th>${t('dividends.colPayDate')}</th><th>${t('dividends.colAnnounce')}</th><th>${t('dividends.colRecord')}</th><th>${t('dividends.colStatus')}</th><th>${t('dividends.colSource')}</th></tr></thead>
           <tbody>${calendarRows}</tbody></table></div>
         <div class="c-card">${events.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}</div>
+      </section>
+      <section role="tabpanel" id="div-panel-month" aria-labelledby="div-tab-month" ${tab === 'month' ? '' : 'hidden'} style="display:grid;gap:12px;">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button type="button" class="c-btn c-btn--ghost c-btn--sm" id="div-month-prev" aria-label="${t('dividends.monthPrev')}">←</button>
+          <h2 style="margin:0;font-size:18px;text-transform:capitalize;" aria-live="polite">${esc(monthLabel)}</h2>
+          <button type="button" class="c-btn c-btn--ghost c-btn--sm" id="div-month-next" aria-label="${t('dividends.monthNext')}">→</button>
+          <span class="t-micro">${t('dividends.monthCount', { n: monthEvents.pagination.total, days: byDay.size })}${monthEvents.pagination.has_more ? ` · ${t('dividends.truncated', { shown: monthEvents.data.length, total: monthEvents.pagination.total })}` : ''}</span>
+        </div>
+        ${monthGrid}
+        ${monthAgenda}
+        <p class="t-micro" style="margin:0;">${t('dividends.monthNote')}</p>
       </section>
       <section role="tabpanel" id="div-panel-yields" aria-labelledby="div-tab-yields" ${tab === 'yields' ? '' : 'hidden'} style="display:grid;gap:12px;">
         <div class="c-card" role="note"><strong>${t('dividends.yieldWarningTitle')}</strong><p style="margin:6px 0 0;">${t('dividends.yieldWarning')}</p></div>
@@ -1241,11 +1287,16 @@
         if (e.key in map) { e.preventDefault(); select(tabs[map[e.key]], true); }
       });
     });
+    const currentTab = () => ({ 'div-tab-yields': 'yields', 'div-tab-month': 'month' })[tabs.find((b) => b.getAttribute('aria-selected') === 'true')?.id] || 'calendar';
+    for (const [id, delta] of [['div-month-prev', -1], ['div-month-next', 1]]) {
+      document.getElementById(id).addEventListener('click', () => renderDividends({ tab: 'month', month: shiftMonth(delta), filters })
+        .then(() => document.getElementById(id)?.focus()).catch((err) => notify(err.message, 'error')));
+    }
     document.getElementById('dividend-filters').addEventListener('submit', (e) => {
       e.preventDefault();
       const form = new FormData(e.currentTarget);
-      const current = tabs.find((b) => b.getAttribute('aria-selected') === 'true')?.id === 'div-tab-yields' ? 'yields' : 'calendar';
-      renderDividends({ tab: current, filters: {
+      const current = currentTab();
+      renderDividends({ tab: current, month, filters: {
         timing: String(form.get('timing') || 'upcoming'),
         ticker: String(form.get('ticker') || '').trim().toUpperCase(),
         country: String(form.get('country') || '').trim().toUpperCase(),
