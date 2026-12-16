@@ -1,0 +1,14 @@
+.git
+.gitignore
+.github
+node_modules
+coverage
+dist
+.env
+.env.*
+*.log
+data/
+Méridien-Vault/
+.vault-backups/
+.cache/
+.arena/

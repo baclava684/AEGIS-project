@@ -21,7 +21,7 @@ réutilisés plutôt que dupliqués ; le tableau du §6 indique où se trouve ch
 
 - **Registre** : `docs/oss/registry.json`, produit par `npm run oss:registry` (`scripts/oss-registry-refresh.js`).
   Uniquement avec git (l'API GitHub est fermée dans l'environnement) : existence, branche par défaut, dernier commit
-  et sa date, tags de version, fichiers de licence lus et classés par `scripts/oss-licence.js` (tests 70). Les champs
+  et sa date, tags de version, fichiers de licence lus et classés par `scripts/oss-licence.js` (tests 79). Les champs
   d'évaluation saisis à la main ne sont jamais écrasés par un rafraîchissement. Un dépôt n'est jamais « validé une fois
   pour toutes » : relancer le rafraîchissement avant toute intégration.
 - **Ce qui n'est pas dans le registre** : étoiles, issues ouvertes, avis de sécurité GitHub, cadence de releases

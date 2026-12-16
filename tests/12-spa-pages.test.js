@@ -214,6 +214,12 @@ test('SPA : toutes les pages se rendent sans erreur (vue globale, analyses, soci
     await ui.waitFor(() => ui.root.innerHTML.includes('Vue d’ensemble Méridien'), 'tableau de bord');
     assert.ok(ui.root.innerHTML.includes('Brier score moyen'));
     assert.ok(ui.root.innerHTML.includes('AIR.PA'));
+    // Vue globale : tableau pleine largeur (plus de colonne latérale étroite ni de défilement horizontal)
+    assert.ok(ui.root.innerHTML.includes('c-dashboard-table'), 'tableau du tableau de bord en pleine largeur');
+    assert.ok(ui.root.innerHTML.includes('data-label="Cible P50"') && ui.root.innerHTML.includes('data-label="Reco"'), 'toutes les colonnes présentes');
+    assert.ok(ui.root.innerHTML.includes('c-dash-dividends'), 'dividendes à venir en grille pleine largeur');
+    assert.ok(!ui.root.innerHTML.includes('c-asym'), 'plus de mise en page asymétrique sur la vue globale');
+    assert.ok(!ui.root.innerHTML.includes('Tableau défilant horizontalement'), 'plus de tableau défilant sur la vue globale');
     assert.equal(ui.elements.get('app-splash').hidden,true,'le splash ne bloque plus le terminal');
     await ui.navToggles[0].trigger('click');
     assert.equal(ui.navToggles[0].getAttribute('aria-expanded'), 'true');
@@ -392,7 +398,15 @@ test('SPA : toutes les pages se rendent en anglais sans erreur', async () => {
     await ui.navigate('/acces', 'Request access');
     await ui.navigate('/styleguide', 'Style guide');
     await ui.navigate('/status', 'Health');
-    await ui.navigate('/admin', 'Sign in');
+    await ui.navigate('/insider', 'Insider transactions — SEC Form 4');
+    assert.ok(!ui.root.innerHTML.includes('Aucune déclaration disponible'), 'page insider en anglais');
+    await ui.navigate('/politique', 'Political disclosures — documents and transactions');
+    await ui.navigate('/movers', 'Market movers — local universe');
+    await ui.navigate('/cross-ref', 'Info Trading — source cross-reference');
+    await ui.navigate('/cross-ref/AIR.PA', 'Info Trading — source cross-reference');
+    await ui.navigate('/recherche', 'Quantitative lab');
+    assert.ok(ui.root.innerHTML.includes('Scope research:run required'), 'laboratoire verrouillé en anglais');
+    await ui.navigate('/admin', 'Terminal sign-in');
     await ui.navigate('/inconnu', 'Page not found');
   } finally {
     await new Promise((resolve) => s.server.close(resolve));

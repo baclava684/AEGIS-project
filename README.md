@@ -2,11 +2,11 @@
 
 # Méridien : Seven-layer stock research, built to learn from every forecast
 
-**Turn scattered market signals into a structured investment thesis—and keep the evidence behind every call.**
+**Turn scattered market signals into a structured investment thesis and keep the evidence behind every call.**
 
 Méridien is a self-hosted equity research terminal for investors who want more than a one-line stock rating. It brings company fundamentals, dividends, macro conditions, news, policy, sector context, and carefully governed community signals into one transparent analysis. Each run produces a dated, probabilistic forecast, records its assumptions, and connects the result to your Obsidian research journal so you can see what worked, what did not, and why.
 
-Designed for independent investors and research teams, Méridien combines a polished web terminal with a local-first SQLite ledger, an Obsidian knowledge base, a REST API, and an MCP interface for AI assistants. You keep control of your workspace; the method stays inspectable and the forecasts can be checked against outcomes. Méridien is a decision-support and research tool—not investment advice or a promise of returns.
+Designed for independent investors and research teams, Méridien combines a polished web terminal with a local-first SQLite ledger, an Obsidian knowledge base, a REST API, and an MCP interface for AI assistants. You keep control of your workspace; the method stays inspectable and the forecasts can be checked against outcomes. Méridien is a decision-support and research tool, not investment advice or a promise of returns.
 
 [**⬇ Download ZIP**](https://github.com/baclava684/Meridian-project/archive/refs/heads/main.zip) · [Run the demo](#run-the-demo) · [Explore the research](#explore-the-research) · [Help build Méridien](#join-the-project)
 
@@ -29,7 +29,7 @@ Suppose you assign a 70% probability to a stock rising over the next month. One 
 
 ### Seven layers. One explainable investment thesis.
 
-Instead of letting one headline or metric dominate the decision, Méridien brings seven complementary perspectives together. Each layer has a transparent baseline weight (neutral regime), a defined role, and a visible contribution to the analysis. The weights are recalibrated cautiously from resolved forecasts—not tuned to promise a particular outcome.
+Instead of letting one headline or metric dominate the decision, Méridien brings seven complementary perspectives together. Each layer has a transparent baseline weight (neutral regime), a defined role, and a visible contribution to the analysis. The weights are recalibrated cautiously from resolved forecasts; they are never tuned to promise a particular outcome.
 
 | Analysis layer | Baseline weight | What it contributes |
 | --- | ---: | --- |
@@ -70,7 +70,7 @@ Copy `.env.example` to `.env` using your file manager or terminal:
 cp .env.example .env
 ```
 
-On Windows PowerShell, use `Copy-Item .env.example .env`. Set `HOST=127.0.0.1` in `.env` to keep the demo on your computer. Leave the database and vault paths at their defaults so the demo stays separate from your own research.
+On Windows PowerShell, use `Copy-Item .env.example .env`. The example already binds the server to `HOST=127.0.0.1` and keeps live network fetching off (`ENABLE_LIVE_FETCH=false`), so the demo stays local and offline by default. Leave the database and vault paths at their defaults so the demo stays separate from your own research.
 
 ### 3. Start the terminal
 
@@ -100,7 +100,7 @@ npm run benchmark:algorithm -- --json
 
 ## Join the project
 
-Our goal is a community where investors, researchers, designers, and developers build on each other's work — improving the terminal's interface and refining the forecasting algorithm together. One person can spot a confusing forecast, another can reproduce it, and a third can turn that example into a regression test. **You don't have to do all three.**
+Our goal is a community where investors, researchers, designers, and developers build on each other's work, improving the terminal's interface and refining the forecasting algorithm together. One person can spot a confusing forecast, another can reproduce it, and a third can turn that example into a regression test. **You don't have to do all three.**
 
 ### Pick your first contribution
 
@@ -134,6 +134,8 @@ Open a pull request describing the problem, your solution, and how you tested it
 
 Before using real data, start with a clean database and vault. Read the [deployment runbook](RUNBOOK.md) and [security guide](SECURITY.md). The demo settings are not safe for public deployment.
 
+Prefer containers? A minimal `Dockerfile` (Node 22, zero runtime dependencies) is included: `docker build -t meridien .` then `docker run -p 127.0.0.1:3000:3000 -v meridien-data:/app/data meridien`. The image binds `0.0.0.0` inside the container and expects secrets through `-e` variables; never bake a `.env` into it.
+
 - Set `NODE_ENV=production`, replace `DEFAULT_ADMIN_API_KEY`, and generate a strong `SESSION_SECRET` of at least 32 characters. Never commit `.env`.
 - Use HTTPS, set `COOKIE_SECURE=true`, and keep `REQUIRE_AUTH_FOR_WRITES=true`. Enable `TRUST_PROXY` only behind a trusted proxy.
 - Review [configuration options](.env.example), run `npm run migrate` and `npm run ops:check`, then start with `npm start`.
@@ -146,12 +148,13 @@ Before using real data, start with a clean database and vault. Read the [deploym
 | Create a verified SQLite backup | `npm run db:backup` |
 | Restore with the service stopped | `npm run db:restore -- backup.sqlite` |
 | Start the MCP server | `npm run mcp` |
+| Run in a container | `docker build -t meridien . && docker run -p 127.0.0.1:3000:3000 -v meridien-data:/app/data meridien` |
 
 [Roadmap](docs/LIMITATIONS-ROADMAP.md) · [Maintenance](docs/MAINTENANCE.md) · [Dependencies](DEPENDENCIES.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [All technical docs](docs/)
 
 ## License
 
-The repository has no project-wide license. [Third-party notices](THIRD_PARTY_NOTICES.md) cover only the listed components. Ask the owner for permission before redistributing the project.
+Méridien is released under the [MIT License](LICENSE). Third-party components keep their own licenses ([third-party notices](THIRD_PARTY_NOTICES.md)).
 
 ## Intelligence financière intégrée (V8)
 

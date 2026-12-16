@@ -178,5 +178,5 @@ existe, n'est ni expirée ni révoquée. La déconnexion révoque la session cô
 les appareils et permet de déconnecter l'un d'eux ou tous les autres (`/api/v1/auth/sessions*`, CSRF exigé,
 audité, isolé par clé). La révocation d'une clé marque ses sessions. Les cookies émis avant la migration ne sont plus
 acceptés (reconnexion une fois). Patron de référence : sessions serveur de Better Auth (MIT, `listSessions`,
-`revokeSession`, `revokeOtherSessions`), réimplémenté sans dépendance. Tests : `tests/73-web-sessions.test.js` ;
+`revokeSession`, `revokeOtherSessions`), réimplémenté sans dépendance. Tests : `tests/82-web-sessions.test.js` ;
 scénario navigateur à deux contextes : `tests/browser/multi-pc.cjs`.

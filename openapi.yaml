@@ -708,6 +708,17 @@ paths:
       summary: État de la session courante
       responses:
         "200": { description: "{ authenticated, principal, demo_writes }" }
+  /api/v1/data/quality:
+    get:
+      summary: Qualité et provenance des données locales (comptes par jeu de données et état des sources)
+      description: |
+        Lecture publique de comptes uniquement (aucune donnée nominative) : par jeu de données suivi, lignes
+        totales, éligibles (sans marqueur d'exclusion : démonstration, « unverified: », vide/autre), date
+        éligible la plus récente et principales sources avec leur statut ; plus l'état des sources d'ingestion.
+        « Éligible » signifie « sans marqueur d'exclusion », pas « certifié ».
+      responses:
+        "200": { description: "{ generated_at, datasets, policy, notes, sources }" }
+        "400": { description: "Aucun paramètre n'est accepté" }
   /api/v1/overview:
     get:
       summary: Vue synthétique (sociétés, scorecard de calibration, prochains dividendes)

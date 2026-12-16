@@ -7,7 +7,7 @@ Exécutée hors runtime (venv Python temporaire) ; rien n'est ajouté aux dépen
 Source lue : `quantstats/stats.py` (`sharpe`, `sortino`, `volatility`, `max_drawdown`, `cagr`, `win_rate`, `best`,
 `worst`). Générateur : `scripts/reference/quantstats_reference.py` ; valeurs figées dans
 `tests/fixtures/quantstats-reference.json` (3 séries déterministes : 640, 400 et 200 séances, avec chocs) ;
-test : `tests/74-metrics-reference.test.js` (`src/engine/discovery/backtest.js : performanceMetrics`).
+test : `tests/83-metrics-reference.test.js` (`src/engine/discovery/backtest.js : performanceMetrics`).
 
 | Métrique | Résultat | Convention |
 | --- | --- | --- |
