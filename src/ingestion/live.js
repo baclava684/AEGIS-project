@@ -13,6 +13,7 @@ import { fetchHatvpCatalog } from './political.js';
 import crypto from 'node:crypto';
 import { isValidCivilDate } from '../engine/marketQuotes.js';
 import { createInsiderAdapter } from './insider.js';
+import { parseCsvLine } from '../engine/csv.js';
 
 const USER_AGENT = 'Meridien/1.0 (+https://meridien.local)';
 
@@ -440,6 +441,35 @@ export function parseFrankfurterRates(payload) {
 }
 
 /**
+ * Taux de référence BCE (Data Portal, SDMX `format=csvdata`, série EXR.D.<devise>.EUR.SP00.A).
+ * Contrat identique à parseFrankfurterRates : { date, base: 'EUR', rates }.
+ * Toutes les devises retenues partagent la date la plus récente publiée : une devise
+ * en retard (série non mise à jour ce jour-là) est écartée plutôt que datée à tort.
+ */
+export function parseEcbExrCsv(text) {
+  const lines = String(text ?? '').replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => line.trim());
+  if (lines.length < 2) throw new Error('Réponse BCE vide ou illisible (CSV attendu).');
+  const header = parseCsvLine(lines[0]);
+  const col = (name) => header.indexOf(name);
+  const [iCur, iDenom, iType, iPeriod, iValue] = ['CURRENCY', 'CURRENCY_DENOM', 'EXR_TYPE', 'TIME_PERIOD', 'OBS_VALUE'].map(col);
+  if ([iCur, iDenom, iType, iPeriod, iValue].some((index) => index < 0)) throw new Error('Réponse BCE incomplète (colonnes EXR manquantes).');
+  const byDate = new Map();
+  for (const line of lines.slice(1)) {
+    const row = parseCsvLine(line);
+    const currency = String(row[iCur] || '').toUpperCase();
+    const date = String(row[iPeriod] || '');
+    const value = Number(row[iValue]);
+    if (row[iDenom] !== 'EUR' || row[iType] !== 'SP00' || !/^[A-Z]{3}$/.test(currency)) continue;
+    if (!isValidCivilDate(date) || row[iValue] === '' || !Number.isFinite(value) || value <= 0) continue;
+    if (!byDate.has(date)) byDate.set(date, {});
+    byDate.get(date)[currency] = value;
+  }
+  if (!byDate.size) throw new Error('Réponse BCE sans observation exploitable.');
+  const date = [...byDate.keys()].sort().at(-1);
+  return { date, base: 'EUR', rates: byDate.get(date) };
+}
+
+/**
  * Construit les adaptateurs live. Tout flux non configuré lève une erreur explicite :
  * le circuit breaker et le mode dégradé prennent le relais sans inventer de données.
  *
@@ -447,7 +477,7 @@ export function parseFrankfurterRates(payload) {
  * - cours : Stooq puis Yahoo ; FMP s’ajoute comme source résiliente lorsque la clé est fournie.
  * - dividendes : flux déclaré, puis historique public Yahoo ; résultats : FMP puis flux déclaré.
  * - actualités : trois flux RSS indépendants.
- * - macro : Frankfurter (taux officiels), sans clé.
+ * - macro : BCE Data Portal (taux de référence officiels), puis Frankfurter (republication BCE), sans clé.
  */
 export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecret = null }) {
   const companies = db.prepare('SELECT ticker, name, sector, aliases_json FROM companies').all();
@@ -548,6 +578,12 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
         }
         return rows;
       },
+    macro_ecb: async () => {
+      const currencies = config.fxQuoteCurrencies.filter((currency) => /^[A-Z]{3}$/.test(currency) && currency !== 'EUR');
+      if (!config.ecbDataApiUrl || !currencies.length) throw new Error('Source BCE non configurée (ECB_DATA_API_URL / FX_QUOTE_CURRENCIES).');
+      const url = `${String(config.ecbDataApiUrl).replace(/\/$/, '')}/EXR/D.${currencies.join('+')}.EUR.SP00.A?lastNObservations=1&format=csvdata`;
+      return parseEcbExrCsv(await fetchText(url, { fetchImpl, timeoutMs, headers: { Accept: 'text/csv' } }));
+    },
     macro_frankfurter: async () => {
       const url = `${String(config.frankfurterBaseUrl).replace(/\/$/, '')}/latest?base=${encodeURIComponent(config.frankfurterBaseCurrency)}`
         + `&quotes=${encodeURIComponent(config.frankfurterQuoteCurrencies.join(','))}`;

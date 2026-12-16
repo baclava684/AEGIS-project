@@ -19,6 +19,9 @@ function toArray(value) {
   return [];
 }
 
+/** Libellé `source` persisté par adaptateur de taux de change (tous publient les taux de référence BCE). */
+const MACRO_FX_SOURCE_LABELS = Object.freeze({ macro_ecb: 'live:ecb-exr', macro_frankfurter: 'live:frankfurter-ecb' });
+
 export class IngestionService {
   /**
    * @param {object} opts
@@ -45,6 +48,7 @@ export class IngestionService {
       dividends_feed: new CircuitBreaker('dividends_feed'),
       dividends_yahoo: new CircuitBreaker('dividends_yahoo'),
       earnings_feed: new CircuitBreaker('earnings_feed'),
+      macro_ecb: new CircuitBreaker('macro_ecb'),
       macro_frankfurter: new CircuitBreaker('macro_frankfurter'),
       insider_edgar: new CircuitBreaker('insider_edgar'),
       political_hatvp: new CircuitBreaker('political_hatvp'),
@@ -192,70 +196,89 @@ export class IngestionService {
     throw new Error(`Impossible de récupérer le cours de ${ticker} (sources HS : ${sourcesDown.join(', ')})`);
   }
 
-  /** Ingestion macro : taux de change officiels, normalisés en signaux de direction. */
+  /**
+   * Ingestion macro : taux de change de référence BCE, normalisés en signaux de direction.
+   * Ordre : BCE Data Portal (`macro_ecb`, source primaire) puis Frankfurter (`macro_frankfurter`,
+   * republication des mêmes taux BCE). La première source valide l'emporte ; l'identifiant
+   * du signal ne dépend pas de la source (même fait publié), le libellé `source` si.
+   */
   async fetchMacro() {
-    const adapter = this.adapters.macro_frankfurter;
-    // Fournisseur désactivé dans le registre (Admin › Fournisseurs) : aucune requête.
-    if (this.enableLiveFetch && this.configuredSources?.macro_frankfurter === false) {
+    const order = ['macro_ecb', 'macro_frankfurter'];
+    const disabled = (name) => this.enableLiveFetch && this.configuredSources?.[name] === false;
+    // Fournisseurs désactivés dans le registre (Admin › Fournisseurs) : aucune requête.
+    const candidates = order.filter((name) => !disabled(name));
+    if (!candidates.length) {
       return { items: [], disabled: true, degraded: false, sourcesDown: [], sourcesIncomplete: [] };
     }
-    if (typeof adapter !== 'function') {
-      return { items: [], degraded: true, sourcesDown: ['macro_frankfurter'], sourcesIncomplete: [] };
+    const runnable = candidates.filter((name) => typeof this.adapters[name] === 'function');
+    if (!runnable.length) {
+      return { items: [], degraded: true, sourcesDown: candidates, sourcesIncomplete: [] };
     }
     const sourcesDown = [];
-    try {
-      const rates = await this.breakers.macro_frankfurter.execute(adapter);
-      const base = String(rates.base || '').toUpperCase();
-      // Garde-fou anti-anticipation : le pipeline consomme les signaux macro
-      // filtrés sur leur date d'insertion (`created`), pas sur leur période.
-      // Une période future ou invalide deviendrait donc immédiatement
-      // utilisable — elle est rejetée ici (la source est comptée en échec).
-      const today = marketDate(new Date(), this.timezone);
-      if (!isValidCivilDate(String(rates.date || '')) || rates.date > today) {
-        throw new Error('Date de taux de change invalide ou future.');
-      }
-      const previousRateQuery = this.db.prepare("SELECT value FROM macro_signals WHERE indicator = ? AND source = 'live:frankfurter-ecb' AND period < ? ORDER BY period DESC LIMIT 1");
-      const now = new Date().toISOString();
-      const statements = [];
-      for (const [currency, rateRaw] of Object.entries(rates.rates || {})) {
-        const rate = Number(rateRaw);
-        if (!Number.isFinite(rate) || rate <= 0) continue;
-        const previousRate = previousRateQuery.get(`Taux ${base}/${currency}`, rates.date)?.value ?? null;
-        let direction = 0;
-        let severity = 0;
-        if (previousRate && Number.isFinite(previousRate) && previousRate > 0) {
-          direction = Math.round(((rate - previousRate) / previousRate) * 1000) / 1000;
-          severity = Math.min(1, Math.abs(direction) / 2);
-        }
-        statements.push({
-          id: `macro_fx_${base}${currency}_${rates.date}`,
-          theme: 'Change et liquidité',
-          indicator: `Taux ${base}/${currency}`,
-          value: rate,
-          unit: 'rate',
-          period: rates.date,
-          direction,
-          impact_duration_days: 5,
-          severity,
-          sectors_json: JSON.stringify([]),
-          source: 'live:frankfurter-ecb',
-          schema_version: 1,
-          created: now,
-          updated: now,
+    for (const name of runnable) {
+      try {
+        const statements = await this.#ingestFxRates(name);
+        return { items: statements, degraded: false, source: name, sourcesDown, sourcesIncomplete: [] };
+      } catch {
+        sourcesDown.push(name);
+        this.logger.warn('Flux macro indisponible', {
+          job: 'ingest_macro',
+          errorClass: 'transient',
+          context: { source: name, error: 'Taux de change indisponibles (détails sensibles masqués).' },
         });
       }
-      this.cache.set('macro:rates', rates, CACHE_TTLS.macro);
-      this.persistMacro(statements);
-      return { items: statements, degraded: false, sourcesDown: [], sourcesIncomplete: [] };
-    } catch (err) {
-      sourcesDown.push('macro_frankfurter');
-      this.logger.warn('Flux macro indisponible', {
-        job: 'ingest_macro',
-        errorClass: 'transient',
-        context: { source: 'macro_frankfurter', error: 'Taux de change indisponibles (détails sensibles masqués).' },
-      });
-      return { items: [], degraded: true, sourcesDown, sourcesIncomplete: [] };
     }
+    return { items: [], degraded: true, sourcesDown, sourcesIncomplete: [] };
+  }
+
+  async #ingestFxRates(name) {
+    const sourceLabel = MACRO_FX_SOURCE_LABELS[name];
+    const rates = await this.breakers[name].execute(this.adapters[name]);
+    const base = String(rates.base || '').toUpperCase();
+    // Garde-fou anti-anticipation : le pipeline consomme les signaux macro
+    // filtrés sur leur date d'insertion (`created`), pas sur leur période.
+    // Une période future ou invalide deviendrait donc immédiatement
+    // utilisable — elle est rejetée ici (la source est comptée en échec).
+    const today = marketDate(new Date(), this.timezone);
+    if (!isValidCivilDate(String(rates.date || '')) || rates.date > today) {
+      throw new Error('Date de taux de change invalide ou future.');
+    }
+    // Variation calculée contre la dernière valeur BCE connue, quelle que soit la source de transport.
+    const labels = Object.values(MACRO_FX_SOURCE_LABELS);
+    const previousRateQuery = this.db.prepare(`SELECT value FROM macro_signals WHERE indicator = ? AND source IN (${labels.map(() => '?').join(', ')}) AND period < ? ORDER BY period DESC LIMIT 1`);
+    const now = new Date().toISOString();
+    const statements = [];
+    for (const [currency, rateRaw] of Object.entries(rates.rates || {})) {
+      const rate = Number(rateRaw);
+      if (!Number.isFinite(rate) || rate <= 0) continue;
+      const previousRate = previousRateQuery.get(`Taux ${base}/${currency}`, ...labels, rates.date)?.value ?? null;
+      let direction = 0;
+      let severity = 0;
+      if (previousRate && Number.isFinite(previousRate) && previousRate > 0) {
+        direction = Math.round(((rate - previousRate) / previousRate) * 1000) / 1000;
+        severity = Math.min(1, Math.abs(direction) / 2);
+      }
+      statements.push({
+        id: `macro_fx_${base}${currency}_${rates.date}`,
+        theme: 'Change et liquidité',
+        indicator: `Taux ${base}/${currency}`,
+        value: rate,
+        unit: 'rate',
+        period: rates.date,
+        direction,
+        impact_duration_days: 5,
+        severity,
+        sectors_json: JSON.stringify([]),
+        source: sourceLabel,
+        schema_version: 1,
+        created: now,
+        updated: now,
+      });
+    }
+    if (!statements.length) throw new Error('Aucun taux exploitable.');
+    this.cache.set('macro:rates', rates, CACHE_TTLS.macro);
+    this.persistMacro(statements);
+    return statements;
   }
 
   /** Persistance idempotente des signaux macro (clé : identifiant du signal). */
