@@ -28,7 +28,7 @@
     "smoke": "node scripts/smoke-e2e.js",
     "desktop": "bash scripts/meridien-desktop.sh",
     "desktop:install": "bash scripts/install-desktop-shortcut.sh",
-    "verify:all": "npm run check:syntax && npm run check:lint && npm run check:contracts && npm run test && npm run build && npm run smoke",
+    "verify:all": "npm run check:syntax && npm run check:secrets && npm run check:lint && npm run check:contracts && npm run test && npm run build && npm run smoke",
     "db:retention-report": "node scripts/db-retention-report.js",
     "db:backup": "node scripts/db-backup.js",
     "db:restore": "node scripts/db-restore.js",
@@ -37,7 +37,9 @@
     "check:syntax": "node scripts/lint.js",
     "check:contracts": "node scripts/check-contracts.js",
     "discover": "node scripts/discover.js",
-    "check:browser": "node scripts/check-browser.js"
+    "check:browser": "node scripts/check-browser.js",
+    "check:secrets": "node scripts/check-secrets.js",
+    "oss:registry": "node scripts/oss-registry-refresh.js"
   },
   "devDependencies": {
     "eslint": "^10.17.0",

@@ -1,0 +1,397 @@
+{
+  "updated_at": "2026-12-16",
+  "scale": "Grille du cahier OSS : qualité technique 20, compatibilité 20, maintenance 15, sécurité 15, licence 10, performance 10, docs/tests 5, coût d'intégration 5. Seuls les dépôts dont le code a été lu sont notés.",
+  "decisions": {
+    "dgunning/edgartools": {
+      "category": "B",
+      "reuse": "D",
+      "score": {
+        "technical": 17,
+        "compatibility": 12,
+        "maintenance": 14,
+        "security": 12,
+        "licence": 10,
+        "performance": 7,
+        "docs_tests": 5,
+        "integration_cost": 4
+      },
+      "paths": [
+        "edgar/ownership/table_containers.py: NonDerivativeTable.extract_transactions, DerivativeTable.extract_transactions",
+        "edgar/ownership/core.py: get_footnotes",
+        "edgar/ownership/forms.py: _parse_aff10b5_one"
+      ],
+      "outcome": "Champs X0508 manquants ajoutés au parseur Form 4 de Méridien (migration 023). Aucun code copié (Python/pandas).",
+      "commit": "76533a3",
+      "basis": "code lu"
+    },
+    "OpenBB-finance/OpenBB": {
+      "category": "C",
+      "reuse": "E",
+      "score": {
+        "technical": 17,
+        "compatibility": 6,
+        "maintenance": 14,
+        "security": 11,
+        "licence": 10,
+        "performance": 6,
+        "docs_tests": 4,
+        "integration_cost": 1
+      },
+      "paths": [
+        "openbb_platform/core/openbb_core/provider/abstract/fetcher.py: Fetcher (transform_query, aextract_data, transform_data, require_credentials)",
+        "openbb_platform/core/openbb_core/provider/standard_models/ (181 modèles, ex. historical_dividends.py)"
+      ],
+      "outcome": "Référence d'architecture pour la couche fournisseurs (modèles standard par type de donnée + extensions par fournisseur). Pile Python : non intégrable. L'URL du cahier (openbq-org) est une faute de frappe ; même commit HEAD que le dépôt officiel le 15/12, seule l'URL officielle est référencée.",
+      "commit": "97d575e",
+      "basis": "code lu"
+    },
+    "better-auth/better-auth": {
+      "category": "C",
+      "reuse": "D",
+      "score": {
+        "technical": 17,
+        "compatibility": 9,
+        "maintenance": 15,
+        "security": 13,
+        "licence": 10,
+        "performance": 8,
+        "docs_tests": 5,
+        "integration_cost": 3
+      },
+      "paths": [
+        "packages/better-auth/src/api/routes/session.ts: listSessions, revokeSession, revokeSessions, revokeOtherSessions",
+        "packages/better-auth/src/db/internal-adapter.ts"
+      ],
+      "outcome": "Patron de sessions serveur révocables réimplémenté sans dépendance (migration 022, /api/v1/auth/sessions*).",
+      "commit": "8f192d7",
+      "basis": "code lu"
+    },
+    "LuxAlgo/market-trackers": {
+      "category": "C",
+      "reuse": "D",
+      "score": {
+        "technical": 16,
+        "compatibility": 10,
+        "maintenance": 12,
+        "security": 12,
+        "licence": 10,
+        "performance": 6,
+        "docs_tests": 4,
+        "integration_cost": 4
+      },
+      "paths": [
+        "packages/core/src/schema/congress-trade.ts: congressTradeSchema (amountRange.text, max null si ouverte, owner)",
+        "packages/core/src/schema/provenance.ts: provenanceSchema (source, lien primaire, confiance 1/0.9/0.7)",
+        "data-licenses/README.md (code MIT, données CC0)"
+      ],
+      "outcome": "Titulaire et fourchette imprimée ajoutés aux déclarations d'élus (migration 024). Idée de confiance par méthode d'extraction notée pour la suite.",
+      "commit": "1ecfcca",
+      "basis": "code lu"
+    },
+    "LuxAlgo/market-trackers-data": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [
+        "archives.json",
+        "clinical-trials/…/feeds"
+      ],
+      "outcome": "Jeux de données CC0 dérivés de sources publiques ; utiles comme source secondaire, jamais à la place du document primaire. Non intégrés (pas de besoin couvert, provenance à recouper).",
+      "commit": "7da610f",
+      "basis": "arborescence seulement"
+    },
+    "DMulajkar/Quantgress": {
+      "category": "C",
+      "reuse": "D",
+      "score": {
+        "technical": 11,
+        "compatibility": 8,
+        "maintenance": 9,
+        "security": 9,
+        "licence": 10,
+        "performance": 6,
+        "docs_tests": 2,
+        "integration_cost": 4
+      },
+      "paths": [
+        "schema.py: parse_amount",
+        "scrape_house.py: parse_text (OCR non fiable, signalé par l'auteur)"
+      ],
+      "outcome": "Idée de lecture des fourchettes reprise (parseDisclosedRange) avec texte conservé. Scraping/OCR non repris (fiabilité et conditions d'accès).",
+      "commit": "49f7b13",
+      "basis": "code lu"
+    },
+    "kadoa-org/congress-trading-monitor": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [
+        "public/data/filer/*.json",
+        "index.html (Vite)"
+      ],
+      "outcome": "Arborescence seulement : application Vite et données JSON par déclarant. Pas d'inspection du code de normalisation.",
+      "commit": "4ba0ba9",
+      "basis": "arborescence seulement"
+    },
+    "chris-jk/signalbot": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [],
+      "outcome": "AGPL-3.0 : aucune réutilisation de code. Non inspecté au-delà de la licence.",
+      "commit": null,
+      "basis": "licence seulement"
+    },
+    "ranaroussi/quantstats": {
+      "category": "B",
+      "reuse": "E",
+      "score": {
+        "technical": 15,
+        "compatibility": 8,
+        "maintenance": 13,
+        "security": 12,
+        "licence": 10,
+        "performance": 7,
+        "docs_tests": 4,
+        "integration_cost": 5
+      },
+      "paths": [
+        "quantstats/stats.py: sharpe, sortino, volatility, max_drawdown, cagr, win_rate, best, worst"
+      ],
+      "outcome": "Implémentation de référence pour un test différentiel (tests/83) : égalité à 1e-9 sur 5 métriques, conventions CAGR/Sortino documentées. Pas de dépendance runtime.",
+      "commit": "pypi 0.0.86",
+      "basis": "code lu"
+    },
+    "PyPortfolio/PyPortfolioOpt": {
+      "category": "C",
+      "reuse": "E",
+      "score": {
+        "technical": 15,
+        "compatibility": 7,
+        "maintenance": 8,
+        "security": 12,
+        "licence": 10,
+        "performance": 7,
+        "docs_tests": 4,
+        "integration_cost": 3
+      },
+      "paths": [
+        "pypfopt/hierarchical_portfolio.py: HRPOpt.optimize, _raw_hrp_allocation"
+      ],
+      "outcome": "Comparaison HRP mesurée (L1 0,05–0,17) ; trois différences de conception documentées. 1.6.0 incompatible avec SciPy 1.18 (attribut privé retiré).",
+      "commit": "pypi 1.6.0",
+      "basis": "code lu"
+    },
+    "polakowo/vectorbt": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [
+        "LICENSE.md"
+      ],
+      "outcome": "Apache-2.0 + Commons Clause (non OSI, revente interdite) : idées seulement, déjà réimplémentées (2026-12-03).",
+      "commit": "16eae93",
+      "basis": "licence seulement"
+    },
+    "nautechsystems/nautilus_trader": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [],
+      "outcome": "LGPL-3.0, Rust/Python, moteur d'exécution réelle : hors périmètre (aucun ordre réel) et licence à copyleft.",
+      "commit": null,
+      "basis": "licence seulement"
+    },
+    "tradingview/lightweight-charts": {
+      "category": "B",
+      "reuse": "A",
+      "score": {
+        "technical": 17,
+        "compatibility": 12,
+        "maintenance": 14,
+        "security": 13,
+        "licence": 9,
+        "performance": 9,
+        "docs_tests": 4,
+        "integration_cost": 3
+      },
+      "paths": [
+        "dist/lightweight-charts.standalone.production.js (200 Kio, 63 Kio gzip, dépendance fancy-canvas)"
+      ],
+      "outcome": "Candidat si un graphique en chandeliers devient nécessaire. Non intégré : les graphiques SVG actuels suffisent, budget de taille et politique zéro dépendance ; décision produit.",
+      "commit": "npm 5.4.0",
+      "basis": "paquet mesuré (taille, licence, dépendances)"
+    },
+    "leeoniya/uPlot": {
+      "category": "B",
+      "reuse": "A",
+      "score": {
+        "technical": 16,
+        "compatibility": 13,
+        "maintenance": 12,
+        "security": 13,
+        "licence": 10,
+        "performance": 10,
+        "docs_tests": 3,
+        "integration_cost": 4
+      },
+      "paths": [
+        "dist/uPlot.iife.min.js (51 Kio, aucune dépendance)"
+      ],
+      "outcome": "Alternative légère pour de longues séries temporelles. Non intégré (pas de besoin mesuré).",
+      "commit": "npm 1.6.32",
+      "basis": "paquet mesuré (taille, licence, dépendances)"
+    },
+    "gitleaks/gitleaks": {
+      "category": "A",
+      "reuse": "A",
+      "score": {
+        "technical": 17,
+        "compatibility": 18,
+        "maintenance": 14,
+        "security": 14,
+        "licence": 10,
+        "performance": 9,
+        "docs_tests": 4,
+        "integration_cost": 5
+      },
+      "paths": [
+        "binaire release v8.30.1 (somme vérifiée)"
+      ],
+      "outcome": "Intégré à la CI (job secrets, historique complet) ; a trouvé l'incident de clé FMP.",
+      "commit": "v8.30.1",
+      "basis": "outil exécuté sur Méridien"
+    },
+    "google/osv-scanner": {
+      "category": "A",
+      "reuse": "A",
+      "score": {
+        "technical": 16,
+        "compatibility": 16,
+        "maintenance": 14,
+        "security": 14,
+        "licence": 10,
+        "performance": 9,
+        "docs_tests": 4,
+        "integration_cost": 4
+      },
+      "paths": [
+        "binaire release v2.7.1 (somme vérifiée), base OSV hors ligne"
+      ],
+      "outcome": "Exécuté : 0 vulnérabilité. Non ajouté à la CI (base hors ligne volumineuse ; npm audit couvre l'arbre de développement).",
+      "commit": "v2.7.1",
+      "basis": "outil exécuté sur Méridien"
+    },
+    "semgrep/semgrep": {
+      "category": "B",
+      "reuse": "A",
+      "score": {
+        "technical": 16,
+        "compatibility": 14,
+        "maintenance": 14,
+        "security": 13,
+        "licence": 7,
+        "performance": 8,
+        "docs_tests": 4,
+        "integration_cost": 4
+      },
+      "paths": [
+        "règles semgrep-rules/javascript (licence Semgrep Rules v1.0)"
+      ],
+      "outcome": "Exécuté : 3 défauts réels corrigés (GCM, ReDoS, recherche de prototype) + durcissement i18n. Non ajouté à la CI (licence des règles à relire pour un usage automatisé).",
+      "commit": "pypi 1.189.0",
+      "basis": "outil exécuté sur Méridien"
+    },
+    "microsoft/playwright": {
+      "category": "A",
+      "reuse": "A",
+      "score": {
+        "technical": 18,
+        "compatibility": 15,
+        "maintenance": 15,
+        "security": 13,
+        "licence": 10,
+        "performance": 8,
+        "docs_tests": 5,
+        "integration_cost": 4
+      },
+      "paths": [
+        "préinstallé dans l'environnement"
+      ],
+      "outcome": "Utilisé pour tous les contrôles navigateur, dont le scénario multi-PC à deux contextes.",
+      "commit": "préinstallé",
+      "basis": "outil exécuté sur Méridien"
+    },
+    "dequelabs/axe-core": {
+      "category": "A",
+      "reuse": "A",
+      "score": {
+        "technical": 17,
+        "compatibility": 15,
+        "maintenance": 14,
+        "security": 13,
+        "licence": 8,
+        "performance": 8,
+        "docs_tests": 5,
+        "integration_cost": 4
+      },
+      "paths": [
+        "axe.min.js injecté par Playwright (hors dépôt)"
+      ],
+      "outcome": "Contrôles WCAG 2.2 AA des écrans modifiés. MPL-2.0 : utilisé comme outil, non distribué.",
+      "commit": "hors dépôt",
+      "basis": "outil exécuté sur Méridien"
+    },
+    "dubzzz/fast-check": {
+      "category": "B",
+      "reuse": "A",
+      "score": {
+        "technical": 17,
+        "compatibility": 15,
+        "maintenance": 14,
+        "security": 13,
+        "licence": 10,
+        "performance": 8,
+        "docs_tests": 5,
+        "integration_cost": 4
+      },
+      "paths": [
+        "npm 4.11.0 (dépendance pure-rand)"
+      ],
+      "outcome": "Recommandé en devDependency pour des tests par propriétés (parseurs, consolidation, statistiques). Non ajouté dans cette session (justification DEPENDENCIES.md à rédiger).",
+      "commit": "npm 4.11.0",
+      "basis": "paquet mesuré (taille, licence, dépendances)"
+    },
+    "yjs/yjs": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [],
+      "outcome": "CRDT pour l'édition concurrente hors ligne : Méridien est auto-hébergé, état serveur faisant foi, conflits traités par réservation atomique (testé en multi-PC). Surdimensionné.",
+      "commit": null,
+      "basis": "analyse d’adéquation sans lecture du code"
+    },
+    "microsoft/qlib": {
+      "category": "C",
+      "reuse": "E",
+      "score": null,
+      "paths": [
+        "voir docs/REPO-EVALUATION-MATRIX.md §5"
+      ],
+      "outcome": "Évalué le 2026-12-03 (idées réimplémentées).",
+      "commit": "5435523",
+      "basis": "évaluation de la session du 2026-12-03"
+    },
+    "optuna/optuna": {
+      "category": "C",
+      "reuse": "E",
+      "score": null,
+      "paths": [
+        "voir docs/REPO-EVALUATION-MATRIX.md §5"
+      ],
+      "outcome": "Évalué le 2026-12-03 (successive halving réimplémenté).",
+      "commit": "a2b99b2",
+      "basis": "évaluation de la session du 2026-12-03"
+    }
+  }
+}

@@ -178,3 +178,14 @@ Exige une décision ou un accès :
 - `SEC_CONTACT_EMAIL` réel ; AMF / Info-financière (hôtes non autorisés dans cette session).
 - Comptes nominatifs (mot de passe, MFA) ; notifications hors application (canal externe) ; narration LLM de l'assistant (egress).
 - Rendu des tableaux Bases dans Obsidian (application absente ici).
+
+
+## Reprise — intelligence open source (2026-12-16)
+
+1. **Propriétaire** : révoquer la clé FMP présente dans l'historique (commit `388d84b`) ; décider d'une réécriture
+   d'historique (destructive) ou non.
+2. Ajouter fast-check en devDependency et des tests par propriétés (justification dans `DEPENDENCIES.md`).
+3. ADR sur des définitions uniques de Sharpe/Sortino entre découverte, backtest et simulation.
+4. Couche fournisseurs : modèles normalisés validés à la frontière (patron OpenBB) et confiance par méthode
+   d'extraction (patron market-trackers).
+5. Rafraîchir le registre avant toute intégration : `npm run oss:registry`, puis `node scripts/oss-catalogue-doc.js`.

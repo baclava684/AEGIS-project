@@ -42,10 +42,19 @@ const MAX_CONTRIBUTOR_SHARE = 0.4;
  * Une extraction peu confiante ou privée de ticker, prix d'entrée, direction ou échéance
  * explicites nécessite une revue humaine (`needs_human_review = 1`).
  */
+/** Blancs horizontaux répétés → un espace ; lignes vides répétées → un saut de ligne (analyse linéaire). */
+export function normalizeWhitespace(value) {
+  return String(value || '').replace(/[^\S\n]+/g, ' ').replace(/ ?\n[\s]*/g, '\n');
+}
+
 export function extractDiscordForecast(rawText, { author, sourceSlug, postedAt, knownTickers = [] }) {
   const text = String(rawText || '');
+  // Copie normalisée pour les expressions régulières : une suite de blancs devient un espace, une suite de lignes vides
+  // un seul saut de ligne. Sans cela, `\s*` répétés rendaient l'analyse quadratique (16,7 s pour 200 000 espaces).
+  // Le texte original reste celui qui est stocké (`raw_text`).
+  const scan = normalizeWhitespace(text);
   // Détection ticker ($AIR.PA ou AIR.PA)
-  const tickerMatch = text.match(/\$?([A-Z]{2,5}\.(?:PA|AS|DE|MI|L))\b/) || text.match(/\$([A-Z]{2,5})\b/);
+  const tickerMatch = scan.match(/\$?([A-Z]{2,5}\.(?:PA|AS|DE|MI|L))\b/) || scan.match(/\$([A-Z]{2,5})\b/);
   let ticker = tickerMatch ? tickerMatch[1] : null;
   if (ticker && !ticker.includes('.')) {
     const matched = knownTickers.find((t) => t.startsWith(`${ticker}.`));
@@ -53,20 +62,20 @@ export function extractDiscordForecast(rawText, { author, sourceSlug, postedAt, 
   }
 
   // Détection direction
-  const lower = text.toLowerCase();
+  const lower = scan.toLowerCase();
   let direction = 'neutral';
   if (/\b(long|achat|acheter|haussier|bull|renforcer|rebond|cible haute)\b/.test(lower)) direction = 'bull';
   else if (/\b(short|vente|vendre|baissier|bear|prudence|repli|chute|baisse)\b/.test(lower)) direction = 'bear';
 
   // Détection prix de référence & cible
-  const targetMatch = text.match(/(?:cible|objectif|target|tp|retour)\s*(?:(?:de|est|cours|prix)\s*)*(?:à|:|=)?\s*(\d+(?:[.,]\d+)?)\s*€?/i);
-  const referencePrice = referencePriceFromText(text);
+  const targetMatch = scan.match(/(?:cible|objectif|target|tp|retour)\s*(?:(?:de|est|cours|prix)\s*)*(?:à|:|=)?\s*(\d+(?:[.,]\d+)?)\s*€?/i);
+  const referencePrice = referencePriceFromText(scan);
   const targetPrice = targetMatch ? Number(targetMatch[1].replace(',', '.')) : null;
 
   // Sans échéance ni horizon explicite, aucune date n'est inventée.
-  const dateMatch = text.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
+  const dateMatch = scan.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
   let deadline = dateMatch && expectedClosingDate(dateMatch[1]) ? dateMatch[1] : null;
-  const monthsMatch = !dateMatch && text.match(/\b(\d{1,3})\s*mois\b/i);
+  const monthsMatch = !dateMatch && scan.match(/\b(\d{1,3})\s*mois\b/i);
   if (monthsMatch && Number(monthsMatch[1]) > 0 && Number(monthsMatch[1]) <= 120 && Number.isFinite(Date.parse(postedAt))) {
     const base = new Date(postedAt);
     const day = base.getUTCDate();

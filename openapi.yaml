@@ -190,6 +190,8 @@ components:
         amount_min: { type: [number, "null"], minimum: 0 }
         amount_max: { type: [number, "null"], minimum: 0 }
         currency: { type: [string, "null"], pattern: '^[A-Z]{3}$' }
+        owner_type: { type: [string, "null"], enum: [self, spouse, joint, dependent, null], description: "Titulaire de l'actif (élu, conjoint, propriété conjointe, personne à charge) ; null si non indiqué" }
+        amount_range_text: { type: [string, "null"], maxLength: 120, description: "Fourchette telle qu'imprimée (ex. « $1,001 - $15,000 », « Over $50,000,000 ») ; fixe ou confirme amount_min/amount_max, borne haute null si ouverte" }
         reviewed: { type: boolean, const: true }
         lawful_access_confirmed: { type: boolean, const: true }
 paths:
@@ -665,6 +667,42 @@ paths:
       summary: Fermer la session (cookie effacé)
       responses:
         "200": { description: "Session fermée" }
+  /api/v1/auth/sessions:
+    get:
+      summary: Sessions web de la clé connectée (multi-appareils), actives d'abord ; aucune adresse IP exposée
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "{ sessions: [{ id, created_at, expires_at, last_seen_at, revoked_at, revoked_reason, user_agent, status, current }], current_session_id }" }
+        "401": { description: "Authentification requise" }
+  /api/v1/auth/sessions/{id}/revoke:
+    post:
+      summary: Révoquer une session de la clé connectée (déconnecter un autre appareil) ; 404 pour la session d'une autre clé
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-f0-9]{32}$' } }
+      responses:
+        "200": { description: "{ id, revoked, current } ; si current, le cookie est effacé" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "En-tête anti-CSRF manquant (session cookie)" }
+        "404": { description: "Session introuvable pour cette clé" }
+        "429": { description: "Limite de débit" }
+  /api/v1/auth/sessions/revoke-others:
+    post:
+      summary: Révoquer toutes les autres sessions de la clé (« déconnecter les autres appareils »)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "{ revoked: nombre }" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "En-tête anti-CSRF manquant (session cookie)" }
   /api/v1/auth/me:
     get:
       summary: État de la session courante

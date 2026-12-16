@@ -69,6 +69,12 @@ test('SecretBox : aller-retour, falsification, substitution de ligne et mauvaise
   assert.throws(() => box.open(sealed, { providerId: 'fmp', credentialId: 'pcred_b' }), (e) => e.code === 'secret_unreadable', 'AAD ligne');
   const tampered = { ...sealed, ciphertext: Buffer.from(Buffer.from(sealed.ciphertext, 'base64').map((b, i) => (i === 0 ? b ^ 1 : b))).toString('base64') };
   assert.throws(() => box.open(tampered, ref), (e) => e.code === 'secret_unreadable', 'chiffré altéré');
+  // Étiquette GCM tronquée (semgrep gcm-no-tag-length) : sans authTagLength, Node accepte 4 à 16 octets.
+  // Une étiquette de 4 octets ramène une contrefaçon à ~2^32 essais : seule une étiquette de 16 octets est acceptée.
+  const tag = Buffer.from(sealed.auth_tag, 'base64');
+  for (const len of [4, 8, 12, 15]) {
+    assert.throws(() => box.open({ ...sealed, auth_tag: tag.subarray(0, len).toString('base64') }, ref), (e) => e.code === 'secret_unreadable', `étiquette ${len} octets`);
+  }
   const other = new SecretBox({ masterKey: crypto.randomBytes(32).toString('base64') });
   assert.throws(() => other.open(sealed, ref), (e) => e.code === 'secret_unreadable' && !e.message.includes(SECRET));
   assert.throws(() => new SecretBox({ masterKey: MASTER, keyVersion: 2 }).open(sealed, ref), (e) => e.code === 'secret_key_version');

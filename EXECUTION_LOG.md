@@ -440,3 +440,12 @@ libres. verify:all 477/0.
   révélé un non-déterminisme rare : `listExperiments` triait par horodatage (ms) puis identifiant haché. Corrigé par
   l'ordre d'insertion (rowid) ; test 68 qui échoue sur l'ancien code ; 9 runs identiques ; 100 graines P4-10 relancées
   identiques champ par champ.
+
+
+## Intelligence open source — 2026-12-15/16
+
+Registre git de 318 dépôts (`docs/oss/registry.json`, classifieur de licences testé) ; catalogue et décisions
+(`docs/oss/CATALOGUE.md`, `decisions.json`). Intégrations : `b0ce9f7` (gitleaks/osv/semgrep : clé FMP dans
+l'historique, GCM, ReDoS, i18n), `a766e30` (sessions révocables, multi-PC 7/7), `d9fb106` (Form 4 X0508),
+`e3eb4ab` (métriques = quantstats à 1e-9 ; HRP vs PyPortfolioOpt), `3e5ddeb` (élus : titulaire, fourchette imprimée).
+Trois agents d'inspection interrompus par la limite d'usage sans résultat ; inspections faites directement.

@@ -113,3 +113,28 @@ Le registre 012 conserve désormais les observations de dépôt indépendamment 
 ## Diagnostic SEC — 2026-12-14
 
 Consultation du registre via GET /api/v1/admin/insider/observations, admin:jobs requis. Les compteurs et filtres portent sur une fenêtre de 5000 observations ; consulter coverage.history_truncated et next_before_id. Ce n’est pas une mesure d’exhaustivité. Documentation : docs/SEC-DIAGNOSTICS.md. Aucun panneau UI ajouté.
+
+## Champs complémentaires du Formulaire 4 (migration 023, 2026-12-16)
+
+Comparaison au niveau du code avec **edgartools** (MIT, commit `76533a3`, `edgar/ownership/table_containers.py` :
+`NonDerivativeTable.extract_transactions`, `DerivativeTable.extract_transactions` ; `edgar/ownership/core.py` :
+`get_footnotes`). Aucun code copié : les champs du schéma SEC ownership X0508 ont été ajoutés au parseur existant.
+
+| Champ | Élément XML | Pourquoi |
+| --- | --- | --- |
+| `acquired_disposed` (A/D) | `transactionAcquiredDisposedCode` | Le sens déclaré ; le code de transaction seul ne le donne pas pour les codes M, A, F, G, J… |
+| `security_title` | `securityTitle` | Distingue les catégories d'actions (classe A, B…) et les instruments dérivés |
+| `transaction_timeliness` (E/L) | `transactionTimeliness` | Déclaration hors délai indiquée par le déclarant lui-même |
+| `deemed_execution_date` | `deemedExecutionDate` | Date d'exécution réputée, distincte de la date d'opération |
+| `equity_swap_involved` | `equitySwapInvolved` | Opération réalisée via un swap |
+| `nature_of_ownership` | `natureOfOwnership` | Pour une détention indirecte : fiducie, conjoint, société… |
+| `conversion_or_exercise_price`, `exercise_date`, `expiration_date`, `underlying_security_title`, `underlying_shares` | éléments du tableau des dérivés | Caractéristiques de l'option ou du droit |
+| `footnotes_json` | `footnoteId` + `<footnotes>` | Texte des notes et **champs auxquels elles s'appliquent** (ex. prix moyen pondéré d'une fourchette). edgartools rattache les notes à la transaction ; ici chaque note garde aussi la liste des champs qui y renvoient |
+
+Règles : valeur absente ou date non civile → `NULL` (jamais inventée ; une date d'exercice qui n'est qu'une note reste
+`NULL` avec sa note). Les notes sont conservées telles que déposées, jamais interprétées : une note qui mentionne un
+plan 10b5-1 ne remplit pas `is_10b5_plan`, qui reste la case `aff10b5One` du document. Les lignes déjà stockées restent
+`NULL` ; une réingestion du même dépôt complète les champs inconnus sans écraser une valeur connue (un amendement
+est un formulaire 4/A distinct). Interface : sens (A/D), titre, détention indirecte, « déclarée hors délai (L) » et
+notes dépliables. Tests : `tests/38-insider.test.js` (fixture synthétique conforme au schéma, structure vérifiée sur un
+dépôt réel).

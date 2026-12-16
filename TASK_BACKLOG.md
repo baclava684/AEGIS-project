@@ -284,3 +284,17 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 - [x] Accueil et cartes de contenu, modèles, frontmatter standardisé, audit en lecture seule
 - [ ] Notes d'initiés, politiques et alertes dans le vault (cartes correspondantes encore vides)
 - [x] Tableaux de bord natifs : plugin cœur Bases (pas de dépendance communautaire), 9 vues ; rendu Obsidian non vérifié
+
+
+## Intelligence open source — 2026-12-16
+
+- [x] Registre de 318 dépôts (git), licences classées, catalogue A–E généré
+- [x] gitleaks / osv-scanner / Semgrep exécutés ; défauts corrigés ; CI secrets
+- [x] Sessions web révocables par appareil ; scénario multi-PC navigateur
+- [x] Form 4 : champs X0508 et notes ; élus : titulaire et fourchette imprimée
+- [x] Test différentiel des métriques (quantstats) ; comparaison HRP (PyPortfolioOpt)
+- [ ] Révocation de la clé FMP exposée (propriétaire)
+- [ ] fast-check (tests par propriétés)
+- [ ] ADR définitions de métriques
+- [ ] Modèles normalisés par type de donnée dans la couche fournisseurs
+- [ ] Inspection du code des 264 entrées de catégorie D (seulement si un besoin produit les rend pertinentes)

@@ -68,6 +68,25 @@ export function parseHatvpCatalog(csv, { retrievedAt = new Date().toISOString(),
   return { items, skipped, total: lines.length };
 }
 
+export const OWNER_TYPES = Object.freeze(['self', 'spouse', 'joint', 'dependent']);
+
+/**
+ * Lit une fourchette telle qu'imprimée (« $1,001 - $15,000 », « Over $50,000,000 », « $50,000,001 + »).
+ * Idée de `parse_amount` (DMulajkar/Quantgress, MIT), réimplémentée : la borne haute d'une fourchette ouverte est
+ * null, jamais un point milieu ni une valeur inventée. Retourne null si le texte n'est pas une fourchette lisible.
+ */
+export function parseDisclosedRange(text) {
+  if (typeof text !== 'string') return null;
+  const raw = text.replace(/\s+/g, ' ').trim();
+  if (!raw || raw.length > 120) return null;
+  const nums = [...raw.matchAll(/\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?/g)].map((m) => Number(m[1].replace(/,/g, '')));
+  if (!nums.length || nums.some((n) => !Number.isFinite(n))) return null;
+  const openEnded = /^(over|above|more than|plus de|sup[ée]rieur)/i.test(raw) || /\+\s*$/.test(raw);
+  if (openEnded && nums.length === 1) return { min: nums[0], max: null, text: raw };
+  if (nums.length === 2 && nums[0] <= nums[1]) return { min: nums[0], max: nums[1], text: raw };
+  return null;
+}
+
 /** Import US volontairement humain : aucune acceptation automatique des conditions eFD. */
 export function normalizeUsDisclosure(input, { retrievedAt = new Date().toISOString() } = {}) {
   if (!input || !['house_clerk', 'senate_efd'].includes(input.source)) throw new Error('Source US non autorisée.');
@@ -88,12 +107,30 @@ export function normalizeUsDisclosure(input, { retrievedAt = new Date().toISOStr
   if (input.ticker != null && (!/^[A-Za-z0-9.^_-]{1,24}$/.test(input.ticker) || input.ticker_verified !== true)) throw new Error('Correspondance ticker à vérifier humainement.');
   if (input.record_kind === 'document' && [input.ticker, input.transaction_date, input.transaction_type, input.amount_min, input.amount_max].some((v) => v != null)) throw new Error('Un document ne doit pas être assimilé à une transaction.');
   if (input.currency != null && !/^[A-Z]{3}$/.test(input.currency)) throw new Error('Devise invalide.');
+  if (input.owner_type != null && !OWNER_TYPES.includes(input.owner_type)) throw new Error(`Titulaire invalide (${OWNER_TYPES.join(', ')}).`);
+  if (input.record_kind === 'document' && (input.owner_type != null || input.amount_range_text != null)) throw new Error('Un document ne doit pas être assimilé à une transaction.');
+  // Fourchette imprimée : conservée mot pour mot ; elle fixe les bornes si elles manquent et doit les confirmer sinon.
+  let range = null;
+  if (input.amount_range_text != null) {
+    range = parseDisclosedRange(input.amount_range_text);
+    if (!range) throw new Error('Fourchette imprimée illisible.');
+    for (const [key, value] of [['amount_min', range.min], ['amount_max', range.max]]) {
+      if (input[key] != null && input[key] !== value) throw new Error(`Fourchette imprimée et ${key} incohérents.`);
+    }
+    if (range.max === null && input.amount_max != null) throw new Error('Fourchette ouverte : amount_max doit rester vide.');
+  }
   const clean = {};
   for (const key of ['person_id', 'person_name', 'role', 'document_type', 'record_kind', 'asset_name', 'transaction_type', 'transaction_date', 'filing_date', 'publication_date', 'amount_min', 'amount_max', 'currency']) {
     clean[key] = input[key] ?? null;
     if (!['amount_min','amount_max'].includes(key) && clean[key] !== null && typeof clean[key] !== 'string') throw new Error('Type de champ invalide.');
     if (typeof clean[key] === 'string' && clean[key].length > 1000) throw new Error('Champ trop long.');
   }
+  if (range) {
+    clean.amount_min = range.min;
+    clean.amount_max = range.max;
+  }
+  clean.amount_range_text = range ? range.text : null;
+  clean.owner_type = input.owner_type ?? null;
   return {
     ...clean, id: `${input.source}:${hash(input.source_id).slice(0, 32)}`,
     person_id: `${input.source}:${input.person_id}`,
@@ -103,7 +140,7 @@ export function normalizeUsDisclosure(input, { retrievedAt = new Date().toISOStr
   };
 }
 
-const FIELDS = ['id', 'source', 'source_id', 'person_id', 'person_name', 'country', 'role', 'document_type', 'record_kind', 'ticker', 'asset_name', 'transaction_type', 'transaction_date', 'filing_date', 'publication_date', 'amount_min', 'amount_max', 'currency', 'source_url', 'verification_status', 'provenance_hash', 'retrieved_at'];
+const FIELDS = ['id', 'source', 'source_id', 'person_id', 'person_name', 'country', 'role', 'document_type', 'record_kind', 'ticker', 'asset_name', 'transaction_type', 'transaction_date', 'filing_date', 'publication_date', 'amount_min', 'amount_max', 'currency', 'source_url', 'verification_status', 'provenance_hash', 'retrieved_at', 'owner_type', 'amount_range_text'];
 export function persistPolitical(db, items, { catalogSnapshot = false } = {}) {
   const statement = db.prepare(`INSERT INTO political_disclosures (${FIELDS.join(',')},created_at,updated_at)
     VALUES (${FIELDS.map(() => '?').join(',')},?,?)

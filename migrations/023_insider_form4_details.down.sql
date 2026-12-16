@@ -1,0 +1,12 @@
+ALTER TABLE insider_transactions DROP COLUMN footnotes_json;
+ALTER TABLE insider_transactions DROP COLUMN underlying_shares;
+ALTER TABLE insider_transactions DROP COLUMN underlying_security_title;
+ALTER TABLE insider_transactions DROP COLUMN expiration_date;
+ALTER TABLE insider_transactions DROP COLUMN exercise_date;
+ALTER TABLE insider_transactions DROP COLUMN conversion_or_exercise_price;
+ALTER TABLE insider_transactions DROP COLUMN nature_of_ownership;
+ALTER TABLE insider_transactions DROP COLUMN equity_swap_involved;
+ALTER TABLE insider_transactions DROP COLUMN deemed_execution_date;
+ALTER TABLE insider_transactions DROP COLUMN transaction_timeliness;
+ALTER TABLE insider_transactions DROP COLUMN acquired_disposed;
+ALTER TABLE insider_transactions DROP COLUMN security_title;

@@ -32,7 +32,8 @@
     const dict = I18N[locale] || I18N['fr-FR'] || {};
     let value = dict[key];
     if (value === undefined) value = (I18N['fr-FR'] || {})[key];
-    if (value === undefined) value = key;
+    // Clé absente : renvoyée échappée (une clé dynamique ne doit jamais devenir du HTML brut ; cf. i18n.translate).
+    if (value === undefined) value = String(key).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     if (vars && typeof value === 'string') {
       for (const [name, replacement] of Object.entries(vars)) {
         value = value.split(`{${name}}`).join(String(replacement));
@@ -719,7 +720,7 @@
       <p>${t('political.summary', { total: esc(result.meta.total), from: offset + (result.data.length ? 1 : 0), to: offset + result.data.length })}</p>
       <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table"><caption>${t('political.caption')}</caption>
       <thead><tr><th>${t('political.colPerson')}</th><th>${t('political.colCountryKind')}</th><th>${t('political.colAsset')}</th><th>${t('political.colTransaction')}</th><th>${t('political.colAmount')}</th><th>${t('political.colFiling')}</th><th>${t('political.colSource')}</th></tr></thead>
-      <tbody>${result.data.map((r) => `<tr><td><a href="/politique/person/${encodeURIComponent(r.person_id)}" data-link>${esc(r.person_name)}</a><br>${esc(r.role || '')}<br><span class="t-micro">${esc(r.person_id)}</span></td><td>${esc(r.country)} · ${esc(r.document_type)}<br>${r.record_kind === 'document' ? t('political.documentNotTransaction') : t('political.operationHumanReviewed')}</td><td>${r.ticker ? `<a href="/cross-ref/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a>` : t('common.missing')}<br>${esc(r.asset_name || '')}</td><td>${esc(r.transaction_type || '')}<br>${dateFr(r.transaction_date) || t('common.missing')}</td><td>${r.amount_min === null && r.amount_max === null ? t('common.missing') : `${fmt(r.amount_min) ?? '?'} – ${fmt(r.amount_max) ?? '?'} ${esc(r.currency || t('political.unknownCurrency'))}`}</td><td>${dateFr(r.filing_date) || t('common.missing')}<br>${dateFr(r.publication_date) || t('common.missing')}</td><td>${intelligenceSource(r.source_url)}<br>${esc(r.verification_status)}<br>${dateTimeFr(r.retrieved_at) || t('common.missing')}</td></tr>`).join('') || `<tr><td colspan="7">${t('political.empty')}</td></tr>`}</tbody></table></div>
+      <tbody>${result.data.map((r) => `<tr><td><a href="/politique/person/${encodeURIComponent(r.person_id)}" data-link>${esc(r.person_name)}</a><br>${esc(r.role || '')}<br><span class="t-micro">${esc(r.person_id)}</span></td><td>${esc(r.country)} · ${esc(r.document_type)}<br>${r.record_kind === 'document' ? t('political.documentNotTransaction') : t('political.operationHumanReviewed')}</td><td>${r.ticker ? `<a href="/cross-ref/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a>` : t('common.missing')}<br>${esc(r.asset_name || '')}</td><td>${esc(r.transaction_type || '')}<br>${dateFr(r.transaction_date) || t('common.missing')}</td><td>${r.amount_min === null && r.amount_max === null ? t('common.missing') : `${fmt(r.amount_min) ?? '?'} – ${r.amount_max === null && r.amount_range_text ? t('political.noUpperBound') : fmt(r.amount_max) ?? '?'} ${esc(r.currency || t('political.unknownCurrency'))}`}${r.amount_range_text ? `<br><span class="t-micro">${t('political.printedRange', { text: esc(r.amount_range_text) })}</span>` : ''}${r.owner_type ? `<br><span class="c-chip">${t(`political.owner.${['self', 'spouse', 'joint', 'dependent'].includes(r.owner_type) ? r.owner_type : 'unknown'}`)}</span>` : ''}</td><td>${dateFr(r.filing_date) || t('common.missing')}<br>${dateFr(r.publication_date) || t('common.missing')}</td><td>${intelligenceSource(r.source_url)}<br>${esc(r.verification_status)}<br>${dateTimeFr(r.retrieved_at) || t('common.missing')}</td></tr>`).join('') || `<tr><td colspan="7">${t('political.empty')}</td></tr>`}</tbody></table></div>
       <div style="display:flex;gap:12px;"><button id="political-prev" class="c-btn" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button id="political-next" class="c-btn" ${offset + result.data.length >= result.meta.total ? 'disabled' : ''}>${t('common.next')}</button></div>
       <details class="c-card"><summary>${t('political.importTitle')}</summary>
         <p>${t('political.importIntro')}</p>
@@ -1328,6 +1329,15 @@
     });
   }
 
+  /** Notes de bas de page d'un Formulaire 4 (texte de la déclaration, jamais interprété). */
+  const insiderNotes = (r) => { try { return r.footnotes_json ? JSON.parse(r.footnotes_json) : []; } catch { return []; } };
+  const insiderFootnoted = (r, field) => insiderNotes(r).some((n) => Array.isArray(n.fields) && n.fields.includes(field));
+  const insiderFootnotes = (r) => {
+    const notes = insiderNotes(r);
+    if (!notes.length) return '';
+    return `<details style="margin-top:4px;"><summary class="t-micro">${t('insider.notes', { n: notes.length })}</summary><ul style="margin:4px 0 0;padding-left:16px;font-size:12px;">${notes.map((n) => `<li><strong>${esc(n.id)}</strong> (${esc((n.fields || []).join(', '))}) : ${n.text ? esc(n.text) : t('common.missing')}</li>`).join('')}</ul></details>`;
+  };
+
   async function renderInsider(filters = {}, offset = 0) {
     const query = new URLSearchParams({ limit: '50', offset: String(offset), ...filters });
     const result = await api(`/api/v1/insider?${query}`);
@@ -1352,7 +1362,7 @@
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table">
           <caption>${t('insider.caption')}</caption>
           <thead><tr><th>${t('insider.colCompany')}</th><th>${t('insider.colOwner')}</th><th>${t('insider.colOperation')}</th><th>${t('insider.colCode')}</th><th>${t('insider.colShares')}</th><th>${t('insider.colPrice')}</th><th>${t('insider.colValue')}</th><th>${t('insider.colSource')}</th></tr></thead>
-          <tbody>${rows.map((r) => `<tr><td>${esc(r.ticker)}<br>${esc(r.issuer_name)}</td><td>${esc(r.reporting_owner_name)}<br>${esc(r.officer_title || '')}</td><td>${dateFr(r.transaction_date) || t('common.missing')}<br>${dateFr(r.filing_date) || t('common.missing')}</td><td>${esc(r.transaction_code)}<br>${r.instrument_type === 'derivative' ? t('insider.derivative') : t('insider.nonDerivative')}</td><td>${fmt(r.shares) ?? t('common.missing')}</td><td>${fmt(r.price_per_share) ?? t('common.missing')}</td><td>${fmt(r.total_value) ?? t('common.missing')}</td><td>${sourceLink(r.filing_url)}<br>${esc(r.created_at)}</td></tr>`).join('') || `<tr><td colspan="8">${t('insider.empty')}</td></tr>`}</tbody>
+          <tbody>${rows.map((r) => `<tr><td>${esc(r.ticker)}<br>${esc(r.issuer_name)}</td><td>${esc(r.reporting_owner_name)}<br>${esc(r.officer_title || '')}${r.ownership_nature === 'Indirect' ? `<br><span class="t-micro">${r.nature_of_ownership ? t('insider.indirectNature', { nature: esc(r.nature_of_ownership) }) : t('insider.indirect')}</span>` : ''}</td><td>${dateFr(r.transaction_date) || t('common.missing')}<br>${dateFr(r.filing_date) || t('common.missing')}${r.transaction_timeliness === 'L' ? `<br><span class="c-chip c-chip--warn">${t('insider.late')}</span>` : ''}</td><td>${esc(r.transaction_code)}${r.acquired_disposed ? ` · ${t(r.acquired_disposed === 'A' ? 'insider.acquired' : 'insider.disposed')}` : ''}<br>${r.instrument_type === 'derivative' ? t('insider.derivative') : t('insider.nonDerivative')}${r.security_title ? `<br><span class="t-micro">${esc(r.security_title)}</span>` : ''}${insiderFootnotes(r)}</td><td>${fmt(r.shares) ?? t('common.missing')}</td><td>${fmt(r.price_per_share) ?? t('common.missing')}${insiderFootnoted(r, 'transactionPricePerShare') ? `<br><span class="t-micro">${t('insider.seeNote')}</span>` : ''}</td><td>${fmt(r.total_value) ?? t('common.missing')}</td><td>${sourceLink(r.filing_url)}<br>${esc(r.created_at)}</td></tr>`).join('') || `<tr><td colspan="8">${t('insider.empty')}</td></tr>`}</tbody>
         </table></div>
         <div style="display:flex;gap:12px;"><button class="c-btn" id="insider-prev" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button class="c-btn" id="insider-next" ${offset + rows.length >= result.meta.total ? 'disabled' : ''}>${t('common.next')}</button></div>
         <p>${t('insider.coverage')}</p>
@@ -1736,6 +1746,46 @@
    * Registre fournisseurs et coffre de clés (admin). Le secret saisi n'est conservé dans aucune variable
    * au-delà de la requête : le champ est vidé avant même la réponse et rien n'est relu depuis le serveur.
    */
+  /**
+   * Sessions de la clé connectée (multi-appareils) : chaque connexion est enregistrée côté serveur, peut être
+   * révoquée individuellement ou en bloc (« autres appareils »). Les adresses IP ne sont jamais affichées.
+   */
+  function mountSessions(target) {
+    if (!target) return;
+    const load = async () => {
+      let data;
+      try { data = await api('/api/v1/auth/sessions'); } catch (err) { target.innerHTML = `<p>${esc(err.message)}</p>`; return; }
+      const active = data.sessions.filter((x) => x.status === 'active');
+      const statusChip = (x) => (x.current ? `<span class="c-chip c-chip--up">${t('sessions.current')}</span>`
+        : `<span class="c-chip ${x.status === 'active' ? 'c-chip--fait' : 'c-chip--missing'}">${t(`sessions.status.${x.status}`)}</span>${x.revoked_reason ? `<br><span class="t-micro">${t(`sessions.reason.${x.revoked_reason}`)}</span>` : ''}`);
+      target.innerHTML = `<h2 id="sessions-title" style="margin:0 0 6px;font-size:16px;">${t('sessions.title')}</h2>
+        <p style="font-size:13px;margin:0 0 8px;">${t('sessions.intro')}</p>
+        <div class="c-table-wrap" tabindex="0" role="region" aria-labelledby="sessions-title"><table class="c-table">
+          <thead><tr><th>${t('sessions.device')}</th><th>${t('sessions.opened')}</th><th>${t('sessions.lastSeen')}</th><th>${t('sessions.expires')}</th><th>${t('sessions.state')}</th><th><span class="u-sr-only">${t('sessions.actions')}</span></th></tr></thead>
+          <tbody>${data.sessions.map((x) => `<tr>
+            <td style="font-size:12.5px;overflow-wrap:anywhere;">${x.user_agent ? esc(x.user_agent) : t('common.missing')}</td>
+            <td>${esc(dateTimeFr(x.created_at) || x.created_at)}</td>
+            <td>${x.last_seen_at ? esc(dateTimeFr(x.last_seen_at) || x.last_seen_at) : t('common.missing')}</td>
+            <td>${esc(dateTimeFr(x.expires_at) || x.expires_at)}</td>
+            <td>${statusChip(x)}</td>
+            <td>${x.status === 'active' && !x.current ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-session-revoke="${esc(x.id)}">${t('sessions.revoke')}</button>` : ''}</td>
+          </tr>`).join('') || `<tr><td colspan="6">${t('sessions.none')}</td></tr>`}</tbody></table></div>
+        ${active.length > 1 ? `<p style="margin:10px 0 0;"><button type="button" class="c-btn c-btn--sm" id="sessions-revoke-others">${t('sessions.revokeOthers', { n: active.length - (data.current_session_id ? 1 : 0) })}</button></p>` : ''}`;
+      target.querySelectorAll('[data-session-revoke]').forEach((btn) => btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try { await api(`/api/v1/auth/sessions/${encodeURIComponent(btn.dataset.sessionRevoke)}/revoke`, { method: 'POST', body: '{}' }); notify(t('sessions.revoked'), 'ok'); await load(); }
+        catch (err) { notify(err.message, 'error'); btn.disabled = false; }
+      }));
+      document.getElementById('sessions-revoke-others')?.addEventListener('click', async (e) => {
+        if (!window.confirm(t('sessions.confirmOthers'))) return;
+        e.currentTarget.disabled = true;
+        try { const out = await api('/api/v1/auth/sessions/revoke-others', { method: 'POST', body: '{}' }); notify(t('sessions.revokedN', { n: out.revoked }), 'ok'); await load(); }
+        catch (err) { notify(err.message, 'error'); }
+      });
+    };
+    load().catch((err) => notify(err.message, 'error'));
+  }
+
   function mountProviders(target) {
     const stateChip = (state) => {
       const kind = state === 'verified' ? 'c-chip--up'
@@ -2083,7 +2133,9 @@
               <a href="/" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.dashboard')}</a>
             </div>
           </section>
+          <section id="sessions" class="c-card" aria-labelledby="sessions-title"></section>
         </div>`;
+      mountSessions(document.getElementById('sessions'));
       document.getElementById('adm-logout').addEventListener('click', async () => {
         await api('/api/v1/auth/logout', { method: 'POST' });
         notify(t('admin.loggedOut'), 'ok');
@@ -2205,6 +2257,7 @@
         </section>
 
         <section id="providers" class="c-card" aria-labelledby="providers-title"></section>
+        <section id="sessions" class="c-card" aria-labelledby="sessions-title"></section>
         <section id="sec-diagnostics" class="c-card" aria-labelledby="sec-diagnostics-title"></section>
         <section id="sec-queue" class="c-card" aria-labelledby="sec-queue-title"></section>
 
@@ -2228,6 +2281,7 @@
       </div>`;
 
     mountProviders(document.getElementById('providers'));
+    mountSessions(document.getElementById('sessions'));
     mountSecDiagnostics(document.getElementById('sec-diagnostics'));
     mountSecQueue(document.getElementById('sec-queue'));
 

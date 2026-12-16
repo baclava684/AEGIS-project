@@ -45,3 +45,11 @@ paquets installés par `npm ci` ici. Versions navigateur/axe dans
 `docs/verification/v8-browser.json`, procédure dans `docs/V8-VERIFICATION.md`.
 La commande facultative `npm run check:browser` exige une installation externe et
 une instance de test isolée ; elle ne fait pas partie de `verify:all` standard.
+
+## Outils open source utilisés hors dépôt (2026-12-15/16)
+
+Aucune dépendance runtime ni de développement ajoutée. Utilisés dans des répertoires temporaires, binaires à somme
+SHA-256 vérifiée : gitleaks 8.30.1 (MIT, aussi téléchargé par le job CI `secrets`), osv-scanner 2.7.1 (Apache-2.0),
+Semgrep 1.189.0 (LGPL, venv), quantstats 0.0.86 et PyPortfolioOpt 1.6.0 (venv, valeurs de référence figées dans
+`tests/fixtures/quantstats-reference.json` via `scripts/reference/quantstats_reference.py`). Détail :
+`docs/oss/README.md`, `docs/oss/SECURITY-SCAN.md`, `docs/oss/QUANT-REFERENCE-COMPARISON.md`.
