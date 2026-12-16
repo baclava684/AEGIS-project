@@ -1329,6 +1329,15 @@
     });
   }
 
+  /** Notes de bas de page d'un Formulaire 4 (texte de la déclaration, jamais interprété). */
+  const insiderNotes = (r) => { try { return r.footnotes_json ? JSON.parse(r.footnotes_json) : []; } catch { return []; } };
+  const insiderFootnoted = (r, field) => insiderNotes(r).some((n) => Array.isArray(n.fields) && n.fields.includes(field));
+  const insiderFootnotes = (r) => {
+    const notes = insiderNotes(r);
+    if (!notes.length) return '';
+    return `<details style="margin-top:4px;"><summary class="t-micro">${notes.length} note(s) de la déclaration</summary><ul style="margin:4px 0 0;padding-left:16px;font-size:12px;">${notes.map((n) => `<li><strong>${esc(n.id)}</strong> (${esc((n.fields || []).join(', '))}) : ${n.text ? esc(n.text) : t('common.missing')}</li>`).join('')}</ul></details>`;
+  };
+
   async function renderInsider(filters = {}, offset = 0) {
     const query = new URLSearchParams({ limit: '50', offset: String(offset), ...filters });
     const result = await api(`/api/v1/insider?${query}`);
@@ -1353,7 +1362,7 @@
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="Tableau défilant horizontalement"><table class="c-table">
           <caption>Dates d’opération, de dépôt et de collecte distinctes</caption>
           <thead><tr><th>Société</th><th>Déclarant</th><th>Opération / dépôt</th><th>Code</th><th>Quantité</th><th>Prix déclaré</th><th>Quantité × prix</th><th>Source / collecte</th></tr></thead>
-          <tbody>${rows.map((r) => `<tr><td>${esc(r.ticker)}<br>${esc(r.issuer_name)}</td><td>${esc(r.reporting_owner_name)}<br>${esc(r.officer_title || '')}</td><td>${dateFr(r.transaction_date) || t('common.missing')}<br>${dateFr(r.filing_date) || t('common.missing')}</td><td>${esc(r.transaction_code)}<br>${r.instrument_type === 'derivative' ? 'Dérivé' : 'Non dérivé'}</td><td>${fmt(r.shares) ?? t('common.missing')}</td><td>${fmt(r.price_per_share) ?? t('common.missing')}</td><td>${fmt(r.total_value) ?? t('common.missing')}</td><td>${sourceLink(r.filing_url)}<br>${esc(r.created_at)}</td></tr>`).join('') || '<tr><td colspan="8">Aucune déclaration disponible. Aucun enregistrement financier de démonstration n’est créé pour cette page.</td></tr>'}</tbody>
+          <tbody>${rows.map((r) => `<tr><td>${esc(r.ticker)}<br>${esc(r.issuer_name)}</td><td>${esc(r.reporting_owner_name)}<br>${esc(r.officer_title || '')}${r.ownership_nature === 'Indirect' ? `<br><span class="t-micro">Détention indirecte${r.nature_of_ownership ? ` : ${esc(r.nature_of_ownership)}` : ''}</span>` : ''}</td><td>${dateFr(r.transaction_date) || t('common.missing')}<br>${dateFr(r.filing_date) || t('common.missing')}${r.transaction_timeliness === 'L' ? '<br><span class="c-chip c-chip--warn">Déclarée hors délai (L)</span>' : ''}</td><td>${esc(r.transaction_code)}${r.acquired_disposed ? ` · ${r.acquired_disposed === 'A' ? 'Acquisition (A)' : 'Cession (D)'}` : ''}<br>${r.instrument_type === 'derivative' ? 'Dérivé' : 'Non dérivé'}${r.security_title ? `<br><span class="t-micro">${esc(r.security_title)}</span>` : ''}${insiderFootnotes(r)}</td><td>${fmt(r.shares) ?? t('common.missing')}</td><td>${fmt(r.price_per_share) ?? t('common.missing')}${insiderFootnoted(r, 'transactionPricePerShare') ? '<br><span class="t-micro">voir note</span>' : ''}</td><td>${fmt(r.total_value) ?? t('common.missing')}</td><td>${sourceLink(r.filing_url)}<br>${esc(r.created_at)}</td></tr>`).join('') || '<tr><td colspan="8">Aucune déclaration disponible. Aucun enregistrement financier de démonstration n’est créé pour cette page.</td></tr>'}</tbody>
         </table></div>
         <div style="display:flex;gap:12px;"><button class="c-btn" id="insider-prev" ${offset === 0 ? 'disabled' : ''}>Précédent</button><button class="c-btn" id="insider-next" ${offset + rows.length >= result.meta.total ? 'disabled' : ''}>Suivant</button></div>
         <p>Couverture : titres suivis présents dans EDGAR, cinq dépôts récents maximum par titre et par passage. Les marchés FR/UE ne sont pas couverts par ce connecteur.</p>

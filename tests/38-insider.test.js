@@ -126,3 +126,81 @@ test('Insider : migration, persistance idempotente NULL, filtres API, validation
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+// Fixture synthétique conforme au schéma SEC ownership X0508 (structure vérifiée sur un dépôt réel,
+// données inventées et étiquetées comme telles) : dérivé exercé, notes de bas de page, détention indirecte.
+const richXml = `<ownershipDocument><issuer><issuerCik>0000000001</issuerCik><issuerName>Fixture Inc</issuerName><issuerTradingSymbol>TEST</issuerTradingSymbol></issuer>${owner()}
+<nonDerivativeTable><nonDerivativeTransaction>
+  <securityTitle><value>Class A Common Stock</value></securityTitle>
+  <transactionDate><value>2026-12-08</value></transactionDate>
+  <deemedExecutionDate><value>2026-12-09</value></deemedExecutionDate>
+  <transactionCoding><transactionFormType>4</transactionFormType><transactionCode>S</transactionCode><equitySwapInvolved>0</equitySwapInvolved><footnoteId id="F1"/></transactionCoding>
+  <transactionTimeliness><value>L</value></transactionTimeliness>
+  <transactionAmounts><transactionShares><value>1500</value></transactionShares>
+    <transactionPricePerShare><value>150.75</value><footnoteId id="F2"/></transactionPricePerShare>
+    <transactionAcquiredDisposedCode><value>D</value></transactionAcquiredDisposedCode></transactionAmounts>
+  <postTransactionAmounts><sharesOwnedFollowingTransaction><value>8500</value></sharesOwnedFollowingTransaction></postTransactionAmounts>
+  <ownershipNature><directOrIndirectOwnership><value>I</value></directOrIndirectOwnership><natureOfOwnership><value>By Family Trust</value><footnoteId id="F3"/></natureOfOwnership></ownershipNature>
+</nonDerivativeTransaction></nonDerivativeTable>
+<derivativeTable><derivativeTransaction>
+  <securityTitle><value>Stock Option (Right to Buy)</value></securityTitle>
+  <conversionOrExercisePrice><value>8.88</value></conversionOrExercisePrice>
+  <transactionDate><value>2026-12-08</value></transactionDate>
+  <transactionCoding><transactionFormType>4</transactionFormType><transactionCode>M</transactionCode><equitySwapInvolved>0</equitySwapInvolved></transactionCoding>
+  <transactionTimeliness></transactionTimeliness>
+  <transactionAmounts><transactionShares><value>2000</value></transactionShares><transactionPricePerShare><value>0</value></transactionPricePerShare><transactionAcquiredDisposedCode><value>A</value></transactionAcquiredDisposedCode></transactionAmounts>
+  <exerciseDate><footnoteId id="F4"/></exerciseDate>
+  <expirationDate><value>2029-08-26</value></expirationDate>
+  <underlyingSecurity><underlyingSecurityTitle><value>Class A Common Stock</value></underlyingSecurityTitle><underlyingSecurityShares><value>2000.0</value></underlyingSecurityShares></underlyingSecurity>
+  <postTransactionAmounts><sharesOwnedFollowingTransaction><value>10000</value></sharesOwnedFollowingTransaction></postTransactionAmounts>
+  <ownershipNature><directOrIndirectOwnership><value>D</value></directOrIndirectOwnership></ownershipNature>
+</derivativeTransaction></derivativeTable>
+<footnotes>
+  <footnote id="F1">The sales were effected pursuant to a Rule 10b5-1 trading plan adopted on <b>2026-06-01</b>.</footnote>
+  <footnote id="F2">The price reported is a weighted-average price. Shares were sold in multiple transactions ranging from $150.30 to $151.29, inclusive.</footnote>
+  <footnote id="F3">Held by a trust for the benefit of the reporting person&apos;s children.</footnote>
+  <footnote id="F4">The option vests in four equal annual installments.</footnote>
+</footnotes></ownershipDocument>`;
+
+test('Form 4 (schéma X0508, comparaison edgartools) : A/D, titre, délai, détention indirecte, dérivés et notes conservées', () => {
+  const [sale, option] = parseForm4Xml(richXml, context);
+  assert.deepEqual([sale.instrument_type, sale.transaction_code, sale.acquired_disposed, sale.security_title], ['non_derivative', 'S', 'D', 'Class A Common Stock']);
+  assert.deepEqual([sale.transaction_timeliness, sale.deemed_execution_date, sale.equity_swap_involved], ['L', '2026-12-09', 0]);
+  assert.deepEqual([sale.ownership_nature, sale.nature_of_ownership], ['Indirect', 'By Family Trust']);
+  assert.equal(sale.price_per_share, 150.75, 'la note n’altère pas le prix déclaré');
+  const saleNotes = JSON.parse(sale.footnotes_json);
+  assert.deepEqual(saleNotes.map((n) => [n.id, n.fields]), [['F1', ['transactionCoding']], ['F2', ['transactionPricePerShare']], ['F3', ['natureOfOwnership']]]);
+  assert.match(saleNotes[1].text, /weighted-average price.*\$150\.30 to \$151\.29/);
+  assert.equal(saleNotes[0].text, 'The sales were effected pursuant to a Rule 10b5-1 trading plan adopted on 2026-06-01.', 'balises retirées, texte conservé');
+  assert.equal(saleNotes[2].text, "Held by a trust for the benefit of the reporting person's children.");
+  assert.equal(sale.conversion_or_exercise_price, null, 'champs de dérivé jamais renseignés pour une action');
+
+  assert.deepEqual([option.instrument_type, option.acquired_disposed, option.conversion_or_exercise_price, option.expiration_date], ['derivative', 'A', 8.88, '2029-08-26']);
+  assert.equal(option.exercise_date, null, 'date d’exercice absente (seulement une note) : null, jamais inventée');
+  assert.deepEqual(JSON.parse(option.footnotes_json), [{ id: 'F4', fields: ['exerciseDate'], text: 'The option vests in four equal annual installments.' }]);
+  assert.deepEqual([option.underlying_security_title, option.underlying_shares, option.transaction_timeliness], ['Class A Common Stock', 2000, null]);
+  assert.equal(option.is_10b5_plan, null, 'la case document aff10b5One absente reste inconnue (la note n’est pas interprétée)');
+  // Fixture historique sans ces champs : tout reste null.
+  const [legacy] = parseForm4Xml(fixture(), context);
+  for (const k of ['acquired_disposed', 'security_title', 'transaction_timeliness', 'nature_of_ownership', 'footnotes_json', 'exercise_date']) assert.equal(legacy[k], k === 'footnotes_json' ? JSON.stringify([{ id: 'F1', fields: ['transactionShares'], text: null }]) : null, k);
+});
+
+test('Form 4 : une réingestion complète les champs inconnus sans jamais écraser une valeur connue', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-insider-023-'));
+  const ctx = await createAppContext({ startScheduler: false, skipSeed: true, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backups'), sessionSecret: 'test-only-secret' } });
+  try {
+    const rich = parseForm4Xml(richXml, context);
+    // Ligne « ancienne » : mêmes identifiants, champs de la migration 023 inconnus.
+    const legacy = rich.map((r) => ({ ...r, acquired_disposed: undefined, security_title: undefined, footnotes_json: undefined, nature_of_ownership: undefined }));
+    assert.equal(ctx.ingestion.persistInsider(legacy), 2);
+    const read = () => ctx.db.prepare('SELECT acquired_disposed, security_title, nature_of_ownership, footnotes_json FROM insider_transactions ORDER BY transaction_index DESC').all();
+    assert.deepEqual({ ...read()[0] }, { acquired_disposed: null, security_title: null, nature_of_ownership: null, footnotes_json: null });
+    assert.equal(ctx.ingestion.persistInsider(rich), 2, 'enrichissement des champs inconnus');
+    assert.equal(read()[0].acquired_disposed, 'D');
+    assert.equal(read()[0].nature_of_ownership, 'By Family Trust');
+    // Une réingestion divergente n'écrase pas la valeur connue (amendements : formulaire 4/A distinct).
+    assert.equal(ctx.ingestion.persistInsider(rich.map((r) => ({ ...r, acquired_disposed: r.acquired_disposed === 'D' ? 'A' : 'D', security_title: 'Autre' }))), 0);
+    assert.equal(read()[0].acquired_disposed, 'D');
+    assert.equal(read()[0].security_title, 'Class A Common Stock');
+  } finally { ctx.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
+});
