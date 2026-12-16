@@ -120,6 +120,73 @@ test('API : en-têtes de sécurité, CSP à nonce, routes SPA connues et 404 ré
 });
 
 // ---------------------------------------------------------------------------
+// 1 bis. HEAD (RFC 7231) : mêmes en-têtes que GET, corps supprimé, Allow exact sur 405
+// ---------------------------------------------------------------------------
+test('HTTP : HEAD renvoie les mêmes en-têtes que GET sans corps ; Allow exact sur 405', async () => {
+  const h = await makeCtx();
+  try {
+    for (const route of ['/', '/health', '/app.js', '/favicon.ico', '/meridien.html', '/sitemap.xml', '/api/v1/companies', '/inconnu']) {
+      const head = await fetch(`${h.base}${route}`, { method: 'HEAD' });
+      const get = await fetch(`${h.base}${route}`);
+      assert.equal(head.status, get.status, `statut HEAD ${route}`);
+      assert.equal(head.headers.get('content-type'), get.headers.get('content-type'), `content-type HEAD ${route}`);
+      assert.equal(head.headers.get('content-length'), get.headers.get('content-length'), `content-length HEAD ${route}`);
+      assert.equal(await head.text(), '', `corps vide attendu pour HEAD ${route}`);
+    }
+    const options = await fetch(`${h.base}/`, { method: 'OPTIONS' });
+    assert.equal(options.status, 405);
+    assert.equal(options.headers.get('allow'), 'GET, HEAD, POST');
+    const put = await fetch(`${h.base}/`, { method: 'PUT' });
+    assert.equal(put.status, 405);
+    assert.equal(put.headers.get('allow'), 'GET, HEAD, POST');
+  } finally {
+    await teardown(h);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 1 ter. URL publique (SITE_URL) : sitemap, canonical et vitrine hors meridien.local
+// ---------------------------------------------------------------------------
+test('SEO : SITE_URL pilote sitemap, canonical et JSON-LD de la vitrine', async () => {
+  const h = await makeCtx({ siteUrl: 'https://meridien.example' });
+  try {
+    const sitemap = await (await call(h.base, '/sitemap.xml')).text();
+    assert.match(sitemap, /<loc>https:\/\/meridien\.example\/analyses\/AIR\.PA<\/loc>/);
+    assert.ok(!sitemap.includes('meridien.local'), 'aucune origine de démonstration dans le sitemap');
+
+    const home = await (await call(h.base, '/')).text();
+    assert.match(home, /<link rel="canonical" href="https:\/\/meridien\.example\/">/);
+    assert.match(home, /<meta property="og:url" content="https:\/\/meridien\.example\/">/);
+
+    const analysis = await (await call(h.base, '/analyses/AIR.PA')).text();
+    assert.match(analysis, /<link rel="canonical" href="https:\/\/meridien\.example\/analyses\/AIR\.PA">/);
+
+    const admin = await (await call(h.base, '/admin')).text();
+    assert.ok(!admin.includes('rel="canonical"'), 'pas de canonical sur une route noindex');
+
+    const landing = await (await call(h.base, '/meridien.html')).text();
+    assert.match(landing, /<link rel="canonical" href="https:\/\/meridien\.example\/">/);
+    assert.ok(!landing.includes('https://meridien.local'), 'vitrine réécrite hors origine de démonstration');
+  } finally {
+    await teardown(h);
+  }
+});
+
+test('SEO : sans SITE_URL, repli conservé sur l’origine de démonstration (développement)', async () => {
+  const h = await makeCtx();
+  try {
+    const sitemap = await (await call(h.base, '/sitemap.xml')).text();
+    assert.match(sitemap, /<loc>https:\/\/meridien\.local\/<\/loc>/);
+    const home = await (await call(h.base, '/')).text();
+    assert.ok(!home.includes('rel="canonical"'), 'pas de canonical sans URL publique déclarée');
+    const landing = await (await call(h.base, '/meridien.html')).text();
+    assert.match(landing, /<link rel="canonical" href="https:\/\/meridien\.local\/">/);
+  } finally {
+    await teardown(h);
+  }
+});
+
+// ---------------------------------------------------------------------------
 // 2. Authentification des écritures : 401 / 403 / OK, et mode démonstration explicite
 // ---------------------------------------------------------------------------
 test('API : toute écriture exige une clé scoppée (401 sans clé, 403 sans scope, 201 avec), sauf démo explicite', async () => {

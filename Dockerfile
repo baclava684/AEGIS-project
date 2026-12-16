@@ -2,9 +2,10 @@
 # Démarrage local :
 #   docker build -t meridien .
 #   docker run --rm -p 127.0.0.1:3000:3000 -v meridien-data:/app/data meridien
-# En production, fournir les secrets et activer les contrôles stricts :
+# En production, fournir les secrets, l'URL publique et activer les contrôles stricts :
 #   docker run --rm -p 3000:3000 \
 #     -e NODE_ENV=production -e COOKIE_SECURE=true \
+#     -e SITE_URL="https://exemple.org" \
 #     -e SESSION_SECRET="$(openssl rand -hex 32)" \
 #     -e DEFAULT_ADMIN_API_KEY="$(openssl rand -hex 32)" \
 #     -v meridien-data:/app/data meridien
