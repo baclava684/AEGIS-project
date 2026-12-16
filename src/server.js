@@ -81,19 +81,23 @@ const SPA_ROUTES = [
 
 const NOINDEX_ROUTES = new Set(['/styleguide', '/status', '/admin']);
 
+/** Posé sur la réponse d'une requête HEAD : mêmes en-têtes qu'en GET, corps supprimé (RFC 7231 §7.4.1). */
+const HEAD_REQUEST = Symbol.for('meridien.headRequest');
+
 function sendJson(res, status, payload, extraHeaders = {}) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
+    'Content-Length': String(Buffer.byteLength(body)),
     ...extraHeaders,
   });
-  res.end(body);
+  res.end(res[HEAD_REQUEST] ? undefined : body);
 }
 
 function sendText(res, status, text, contentType = 'text/plain; charset=utf-8', extraHeaders = {}) {
-  res.writeHead(status, { 'Content-Type': contentType, ...extraHeaders });
-  res.end(text);
+  res.writeHead(status, { 'Content-Type': contentType, 'Content-Length': String(Buffer.byteLength(text)), ...extraHeaders });
+  res.end(res[HEAD_REQUEST] ? undefined : text);
 }
 
 // Icônes/matière de marque : fichiers binaires servis depuis `assets/` (liste blanche stricte, pas de traversée).
@@ -121,7 +125,7 @@ function sendBrandAsset(res, pathname) {
     'Cache-Control': 'public, max-age=3600',
     'X-Content-Type-Options': 'nosniff',
   });
-  res.end(body);
+  res.end(res[HEAD_REQUEST] ? undefined : body);
   return true;
 }
 
@@ -358,7 +362,11 @@ export function createHttpServer(ctx) {
 
   const activeRequests = new Set();
   const handleRequest = async (req, res) => {
-    const method = req.method || 'GET';
+    // HEAD = GET sans corps (RFC 7231) : les gardes de route sont écrits pour GET,
+    // la suppression du corps est centralisée dans sendJson/sendText/sendBrandAsset.
+    const rawMethod = req.method || 'GET';
+    const method = rawMethod === 'HEAD' ? 'GET' : rawMethod;
+    if (rawMethod === 'HEAD') res[HEAD_REQUEST] = true;
     let urlObj;
     try {
       if (!req.url?.startsWith('/') || req.url.startsWith('//')) throw new Error('invalid target');
@@ -389,7 +397,7 @@ export function createHttpServer(ctx) {
         const slugs = db.prepare('SELECT slug FROM journal_posts ORDER BY published_at DESC').all().map((r) => r.slug);
         const paths = ['/', '/methode', '/analyses', '/previsions', '/recommandations', '/strategies', '/calendrier', '/discord', '/rapports', '/acces', '/journal',
           ...tickers.map((t) => `/analyses/${t}`), ...slugs.map((s) => `/journal/${s}`)];
-        const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((p) => `  <url><loc>https://meridien.local${p}</loc></url>`).join('\n')}\n</urlset>`;
+        const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((p) => `  <url><loc>${config.siteUrl || 'https://meridien.local'}${p}</loc></url>`).join('\n')}\n</urlset>`;
         return sendText(res, 200, xml, 'application/xml; charset=utf-8');
       }
 
@@ -404,7 +412,9 @@ export function createHttpServer(ctx) {
 
       // 4. LIVRABLE A (fichier autonome) & OpenAPI spec
       if (method === 'GET' && pathname === '/meridien.html') {
-        const html = fs.readFileSync(path.join(ROOT_DIR, 'meridien.html'), 'utf8');
+        let html = fs.readFileSync(path.join(ROOT_DIR, 'meridien.html'), 'utf8');
+        // URL publique de l'instance : canonical + JSON-LD de la vitrine suivent SITE_URL (aucune réécriture du fichier).
+        if (config.siteUrl) html = html.split('https://meridien.local').join(config.siteUrl);
         return sendText(res, 200, html, 'text/html; charset=utf-8', { 'Content-Security-Policy': LANDING_CSP });
       }
       if (method === 'GET' && pathname === '/openapi.yaml') {
@@ -1433,6 +1443,8 @@ export function createHttpServer(ctx) {
           nonce,
           themeDefault: config.themeDefault,
           locale: config.primaryLocale,
+          // canonical/og:url uniquement sur les routes publiques indexables (pas 404 ni noindex).
+          siteUrl: known && !NOINDEX_ROUTES.has(pathname) ? config.siteUrl : '',
         });
         const headers = { 'Content-Security-Policy': appCsp(nonce) };
         if (!known) headers['X-Robots-Tag'] = 'noindex, nofollow';
@@ -1440,7 +1452,7 @@ export function createHttpServer(ctx) {
         return sendText(res, known ? 200 : 404, html, 'text/html; charset=utf-8', headers);
       }
 
-      return sendJson(res, 405, { error: 'Méthode non autorisée' }, { Allow: 'GET, POST' });
+      return sendJson(res, 405, { error: 'Méthode non autorisée' }, { Allow: 'GET, HEAD, POST' });
     } catch (err) {
       const code = err.statusCode || 500;
       ctx.logger?.error(`Erreur HTTP ${method}`, { job: 'http', context: { code, error: code >= 500 ? 'Erreur interne (détails masqués).' : 'Requête refusée.' } });

@@ -5,13 +5,32 @@
  */
 import { I18N_CATALOG, normalizeLocale, translate } from './i18n.js';
 
-export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/', nonce = '', themeDefault = 'dark', locale = 'fr-FR', translations = I18N_CATALOG } = {}) {
+/**
+ * Base absolue (origine + chemin) de l'URL publique d'une instance, ou '' si absente/invalidée.
+ * N'accepte que http(s) sans identifiants : `siteUrl` ne peut jamais injecter d'attribut arbitraire.
+ */
+function absoluteSiteBase(value) {
+  try {
+    const url = new URL(String(value));
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return '';
+    if (url.username || url.password) return '';
+    return (url.origin + url.pathname.replace(/\/+$/, '')).replace(/"/g, '%22');
+  } catch {
+    return '';
+  }
+}
+
+export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/', nonce = '', themeDefault = 'dark', locale = 'fr-FR', translations = I18N_CATALOG, siteUrl = '' } = {}) {
   const safeBrand = String(brandName).replace(/[<>&\"]/g, '');
   const nonceAttr = nonce ? ` nonce="${String(nonce).replace(/[^A-Za-z0-9+/=]/g, '')}"` : '';
   const theme = themeDefault === 'light' ? 'light' : 'dark';
   const normalizedLocale = normalizeLocale(locale);
   const htmlLang = normalizedLocale === 'en' ? 'en' : 'fr';
   const tr = (key, vars) => translate(normalizedLocale, key, vars);
+  // Canonical/og:url : émis uniquement si l'instance déclare une URL publique (SITE_URL).
+  const siteBase = absoluteSiteBase(siteUrl);
+  const pageUrl = siteBase ? `${siteBase}${initialRoute === '/' ? '/' : initialRoute}` : '';
+  const seoTags = pageUrl ? `\n  <link rel="canonical" href="${pageUrl}">\n  <meta property="og:url" content="${pageUrl}">` : '';
   // `<` est échappé pour qu'aucune valeur ne puisse fermer la balise de configuration
   const bootConfig = JSON.stringify({ initialRoute, themeDefault: theme, locale: normalizedLocale, brandName: safeBrand, translations }).replace(/</g, '\\u003c');
   return `<!DOCTYPE html>
@@ -20,7 +39,7 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${tr('app.title', { brand: safeBrand })}</title>
-  <meta name="description" content="${tr('app.description')}">
+  <meta name="description" content="${tr('app.description')}">${seoTags}
   <meta name="color-scheme" content="dark light">
   <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico?v=2" sizes="any">
