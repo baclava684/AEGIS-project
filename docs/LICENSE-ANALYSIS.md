@@ -3,7 +3,7 @@
 - **Date** : 2026-12-02 (Phase 3) ; **révision** : 2026-12-03 après audit des
   ports `src/engine/quant/` et ajout de `THIRD_PARTY_NOTICES.md`.
 - **Règle** : aucune intégration de code externe sans vérification de licence.
-- **Licence du dépôt** : aucune licence générale n'est déclarée à la racine. Les licences tierces répertoriées ci-dessous ne confèrent pas automatiquement de droits sur le code original de Méridien ; le propriétaire doit décider et ajouter une licence racine avant redistribution.
+- **Licence du dépôt** : **MIT** (fichier `LICENSE` à la racine, champ `license` dans `package.json`). Les notices tierces (Vibe-Trading MIT, tables statsmodels BSD-3) restent dans `THIRD_PARTY_NOTICES.md` et sont compatibles avec cette licence permissive.
 - **État** : zéro dépendance runtime (`package.json`, `DEPENDENCIES.md`), mais
   **dix modules** de `src/engine/quant/` sont des ports de code tiers sous
   licence permissive. Les avis exigés par ces licences sont dans
@@ -78,8 +78,9 @@ intégraux et l'inventaire fichier par fichier.
 
 ## 5. Licence du projet
 
-Le dépôt racine ne contient pas de fichier `LICENSE` : c'est un choix de
-l'auteur (droit d'auteur par défaut, tous droits réservés). Rien dans cette
-mission ne le modifie — en ajouter un est une décision juridique de
-l'utilisateur. Le code tiers incorporé étant MIT/BSD-3, le projet pourra
-adopter une licence permissive sans incompatibilité.
+Le dépôt racine contient désormais un fichier `LICENSE` (**MIT**, copyright
+2026 baclava684) et `package.json` déclare `"license": "MIT"`. Ce choix est
+compatible avec les portions tierces incorporées (Vibe-Trading MIT,
+statsmodels BSD-3, notices conservées dans `THIRD_PARTY_NOTICES.md`). Le
+fichier `LICENSE` rappelle explicitement que les composants tiers restent sous
+leurs licences respectives.

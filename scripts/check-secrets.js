@@ -60,7 +60,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(im
   if (fs.existsSync(envPath)) findings.push(...checkEnvExample(fs.readFileSync(envPath, 'utf8')));
   const files = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT }).toString().split('\0').filter(Boolean);
   for (const f of files) {
-    if (SKIP.test(f) || f === 'scripts/check-secrets.js' || f === 'tests/71-check-secrets.test.js') continue;
+    if (SKIP.test(f) || f === 'scripts/check-secrets.js' || f === 'tests/80-check-secrets.test.js') continue;
     const full = path.join(ROOT, f);
     if (!fs.existsSync(full) || fs.statSync(full).size > 2_000_000) continue;
     findings.push(...scanText(f, fs.readFileSync(full, 'utf8')));

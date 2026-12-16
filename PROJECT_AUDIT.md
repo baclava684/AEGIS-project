@@ -116,7 +116,7 @@ Documentation: `docs/DISCOVERY-PLATFORM.md` (design and measures), `docs/DISCOVE
 | REST API | ✅ | 30+ endpoints in `openapi.yaml` |
 | MCP Server | ✅ | `src/mcp/server.js`, `src/mcp/tools.js`, stdio + HTTP |
 | Authentication | ✅ | Scoped API keys, cookie sessions, anti-CSRF |
-| Scheduler | ✅ | 15 jobs, calendar-based, SQLite locks |
+| Scheduler | ✅ | 18 jobs, calendar-based, SQLite locks |
 | Vault Sync | ✅ | Filesystem + REST modes, idempotent upserts, HUMAN blocks |
 | Quantitative Research | ✅ | Discovery engine, 93 variables, FDR/DSR/PBO, walk-forward |
 | Event Simulation | ✅ | `src/engine/simulation/`, execution with costs, run cards |

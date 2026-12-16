@@ -158,7 +158,7 @@
       "paths": [
         "quantstats/stats.py: sharpe, sortino, volatility, max_drawdown, cagr, win_rate, best, worst"
       ],
-      "outcome": "Implémentation de référence pour un test différentiel (tests/74) : égalité à 1e-9 sur 5 métriques, conventions CAGR/Sortino documentées. Pas de dépendance runtime.",
+      "outcome": "Implémentation de référence pour un test différentiel (tests/83) : égalité à 1e-9 sur 5 métriques, conventions CAGR/Sortino documentées. Pas de dépendance runtime.",
       "commit": "pypi 0.0.86",
       "basis": "code lu"
     },
