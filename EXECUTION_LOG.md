@@ -449,3 +449,13 @@ Registre git de 318 dépôts (`docs/oss/registry.json`, classifieur de licences 
 l'historique, GCM, ReDoS, i18n), `a766e30` (sessions révocables, multi-PC 7/7), `d9fb106` (Form 4 X0508),
 `e3eb4ab` (métriques = quantstats à 1e-9 ; HRP vs PyPortfolioOpt), `3e5ddeb` (élus : titulaire, fourchette imprimée).
 Trois agents d'inspection interrompus par la limite d'usage sans résultat ; inspections faites directement.
+
+## Reality Engine — sources officielles réelles — 2026-12-16
+
+Environnement cloud ouvert à `data-api.ecb.europa.eu`, `www.info-financiere.gouv.fr`, `data.sec.gov`,
+`www.sec.gov` (approuvé par le propriétaire). `afda655` : taux de change BCE Data Portal en source primaire
+(Frankfurter redirige désormais ; repli conservé), licence SEBC vérifiée, smoke réel 5 taux du 2026-12-15.
+`76610c6` : information réglementée AMF Info-financière (migration 025, job `ingest_regulatory`, API, fiche
+société), Licence Ouverte vérifiée, smoke réel 57 publications / 6 émetteurs. SEC : 403 sans contact
+User-Agent réel (bloqué, en attente du propriétaire). Table de vérité et matrice fournisseurs :
+`docs/FEATURE_TRUTH_TABLE.md`, `docs/DATA_PROVIDER_MATRIX.md`, index `docs/REALITY-ENGINE-INDEX.md`.
