@@ -282,7 +282,8 @@ export const DGP_FAMILIES = Object.freeze({
  * @returns {{tickers: string[], sectors: Object<string,string>, rowsByTicker: Map<string, Object[]>, meta: Object}}
  */
 export function buildSyntheticMarket(family, options = {}) {
-  const builder = DGP_FAMILIES[family];
+  // Propriété propre seulement : « constructor », « __proto__ »… ne sont pas des familles.
+  const builder = Object.hasOwn(DGP_FAMILIES, family) ? DGP_FAMILIES[family] : null;
   if (!builder) throw new RangeError(`Famille de DGP inconnue : ${family} (attendu : ${Object.keys(DGP_FAMILIES).join(', ')})`);
   return builder(options);
 }

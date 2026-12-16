@@ -156,3 +156,27 @@ pas de pentest externe, pas de test humain lecteur d’écran. Voir
   maîtresse hors de la base : une copie de la base sans la clé ne livre pas les secrets.
 - Limite : les clés sont des secrets d'instance administrés par `admin:jobs`, pas des secrets par
   utilisateur ; le modèle de rôles multi-utilisateurs reste à livrer. Voir `docs/PROVIDER-REGISTRY.md`.
+
+## Analyse outillée et incident de clé (2026-12-15)
+
+- **Incident** : une clé Financial Modeling Prep a été commitée dans `.env.example` le 2026-12-02 (commit `388d84b`)
+  et retirée le même jour ; elle reste dans l'historique Git publié. **Elle doit être considérée comme compromise et
+  révoquée par son propriétaire.** Réécrire l'historique est une décision du propriétaire du dépôt.
+- **Prévention** : `npm run check:secrets` (dans `verify:all`, sans dépendance) et job CI `secrets` (gitleaks sur
+  l'historique complet, binaire à somme vérifiée). Constats examinés : `.gitleaksignore`.
+- **Corrections issues de l'analyse** : étiquette AES-GCM de 16 octets exigée dans le coffre de clés ; analyse Discord
+  rendue linéaire (déni de service par blancs répétés) ; repli d'i18n échappé.
+- Détail, outils, versions et limites : [`docs/oss/SECURITY-SCAN.md`](docs/oss/SECURITY-SCAN.md).
+
+## Sessions web enregistrées côté serveur (migration 022)
+
+Avant : le cookie de session était seulement signé (HMAC) ; « Se déconnecter » effaçait le cookie du navigateur
+courant, mais une copie (autre ordinateur, cookie volé) restait valable jusqu'à son expiration (8 h) sauf
+révocation de la clé entière. Désormais chaque connexion crée une ligne `web_sessions` (identifiant aléatoire
+128 bits, clé, dates, agent utilisateur tronqué, IP hachée par HMAC) ; un cookie n'est accepté que si sa session
+existe, n'est ni expirée ni révoquée. La déconnexion révoque la session côté serveur ; la page Admin/Session liste
+les appareils et permet de déconnecter l'un d'eux ou tous les autres (`/api/v1/auth/sessions*`, CSRF exigé,
+audité, isolé par clé). La révocation d'une clé marque ses sessions. Les cookies émis avant la migration ne sont plus
+acceptés (reconnexion une fois). Patron de référence : sessions serveur de Better Auth (MIT, `listSessions`,
+`revokeSession`, `revokeOtherSessions`), réimplémenté sans dépendance. Tests : `tests/82-web-sessions.test.js` ;
+scénario navigateur à deux contextes : `tests/browser/multi-pc.cjs`.

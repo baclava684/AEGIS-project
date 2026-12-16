@@ -20,6 +20,43 @@ function text(xml, tag) {
 }
 const number = (value) => value !== null && /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) && Number.isFinite(Number(value)) ? Number(value) : null;
 const bool = (value) => /^(1|true)$/i.test(value || '') ? 1 : /^(0|false)$/i.test(value || '') ? 0 : null;
+const decode = (value) => value.replace(/&(?:amp|lt|gt|quot|apos|#39);/g, (entity) => ({ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'", '&#39;': "'" }[entity]));
+const clip = (value, max) => (value === null || value === undefined ? null : String(value).slice(0, max));
+
+/**
+ * Champs d'une transaction susceptibles de porter une note de bas de page (schéma SEC ownership X0508).
+ * Une note indique souvent qu'une valeur est particulière : prix moyen pondéré d'une fourchette, date d'exercice
+ * conditionnée à une acquisition, détention via une fiducie… Elle est conservée telle quelle, jamais interprétée.
+ */
+const FOOTNOTED_FIELDS = ['securityTitle', 'transactionDate', 'deemedExecutionDate', 'transactionCoding', 'transactionTimeliness',
+  'transactionShares', 'transactionPricePerShare', 'transactionAcquiredDisposedCode', 'sharesOwnedFollowingTransaction',
+  'directOrIndirectOwnership', 'natureOfOwnership', 'conversionOrExercisePrice', 'exerciseDate', 'expirationDate',
+  'underlyingSecurityTitle', 'underlyingSecurityShares'];
+
+/** Textes des notes du document : identifiant → texte brut (balises retirées, blancs normalisés, borné). */
+function footnoteTexts(xml) {
+  const out = new Map();
+  const block = sections(xml, 'footnotes')[0] || '';
+  for (const m of block.matchAll(/<footnote\s+id="([A-Za-z0-9_-]{1,16})"\s*>([\s\S]*?)<\/footnote>/gi)) {
+    out.set(m[1], decode(m[2].replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').replace(/\s+([.,;:!?)])/g, '$1').trim().slice(0, 2000));
+  }
+  return out;
+}
+
+/** Notes référencées par une transaction, avec les champs qui y renvoient (ordre d'apparition). */
+function transactionFootnotes(entry, texts) {
+  const byId = new Map();
+  for (const field of FOOTNOTED_FIELDS) {
+    const section = sections(entry, field)[0];
+    if (!section) continue;
+    for (const m of section.matchAll(/<footnoteId\s+id="([A-Za-z0-9_-]{1,16})"\s*\/?>/gi)) {
+      const item = byId.get(m[1]) || { id: m[1], fields: [], text: texts.get(m[1]) ?? null };
+      if (!item.fields.includes(field)) item.fields.push(field);
+      byId.set(m[1], item);
+    }
+  }
+  return [...byId.values()];
+}
 
 export function parseForm4Xml(xml, context = {}) {
   if (typeof xml !== 'string' || xml.length > 5_000_000 || /<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error('Unsupported ownership XML.');
@@ -37,6 +74,7 @@ export function parseForm4Xml(xml, context = {}) {
     is_ten_percent_owner: bool(text(owner, 'isTenPercentOwner')) ?? 0,
   })).filter((owner) => owner.reporting_owner_cik && owner.reporting_owner_name);
   const transactions = [];
+  const notes = footnoteTexts(xml);
   for (const [tag, instrument] of [['nonDerivativeTransaction', 'non_derivative'], ['derivativeTransaction', 'derivative']]) {
     sections(xml, tag).forEach((entry, index) => {
       const date = text(entry, 'transactionDate');
@@ -45,7 +83,29 @@ export function parseForm4Xml(xml, context = {}) {
       const shares = number(text(entry, 'transactionShares'));
       const price = number(text(entry, 'transactionPricePerShare'));
       const nature = text(entry, 'directOrIndirectOwnership');
+      const acquiredDisposed = text(entry, 'transactionAcquiredDisposedCode');
+      const timeliness = text(entry, 'transactionTimeliness');
+      const deemed = text(entry, 'deemedExecutionDate');
+      const footnotes = transactionFootnotes(entry, notes);
+      const derivative = instrument === 'derivative';
+      const civil = (value) => (isValidCivilDate(value) ? value : null);
+      // Champs complémentaires (migration 023) : inconnu = null, jamais une valeur par défaut.
+      const details = {
+        security_title: clip(text(entry, 'securityTitle'), 200),
+        acquired_disposed: acquiredDisposed === 'A' || acquiredDisposed === 'D' ? acquiredDisposed : null,
+        transaction_timeliness: timeliness === 'E' || timeliness === 'L' ? timeliness : null,
+        deemed_execution_date: civil(deemed),
+        equity_swap_involved: bool(text(entry, 'equitySwapInvolved')),
+        nature_of_ownership: clip(text(entry, 'natureOfOwnership'), 200),
+        conversion_or_exercise_price: derivative ? number(text(entry, 'conversionOrExercisePrice')) : null,
+        exercise_date: derivative ? civil(text(entry, 'exerciseDate')) : null,
+        expiration_date: derivative ? civil(text(entry, 'expirationDate')) : null,
+        underlying_security_title: derivative ? clip(text(entry, 'underlyingSecurityTitle'), 200) : null,
+        underlying_shares: derivative ? number(text(entry, 'underlyingSecurityShares')) : null,
+        footnotes_json: footnotes.length ? JSON.stringify(footnotes) : null,
+      };
       for (const owner of owners) transactions.push({
+        ...details,
         ...owner,
         transaction_index: `${instrument}:${index}`,
         instrument_type: instrument,

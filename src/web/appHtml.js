@@ -138,7 +138,7 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
     .c-status--degraded .c-status__dot { background:var(--warn); }
     .c-status--down .c-status__dot { background:var(--down); }
 
-    .c-table-wrap { min-width:0; max-width:100%; overflow-x:auto; border:1px solid var(--line-base); border-radius:var(--r-md); background:var(--bg-elev-1); }
+    .c-table-wrap { position:relative; min-width:0; max-width:100%; overflow-x:auto; border:1px solid var(--line-base); border-radius:var(--r-md); background:var(--bg-elev-1); }
     .c-table a { color:var(--text-hi); text-decoration:underline; text-underline-offset:.15em; }
     /* Liens de contenu sans classe : jamais le bleu par défaut du navigateur (contraste insuffisant en thème sombre). */
     #app-main a:not([class]) { color:var(--text-hi); text-decoration:underline; text-underline-offset:.15em; }
@@ -244,6 +244,7 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
       isolation: isolate;
     }
     #app-splash[hidden] { display:none; }
+    .u-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
     #app-splash.c-splash.is-hidden {
       opacity: 0;
       pointer-events: none;

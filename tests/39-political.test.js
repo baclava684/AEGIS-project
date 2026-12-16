@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../src/db/database.js';
 import { migrateUp } from '../src/db/migrator.js';
-import { parseDelimited, parseHatvpCatalog, normalizeUsDisclosure, persistPolitical, listPolitical, fetchHatvpCatalog } from '../src/ingestion/political.js';
+import { parseDelimited, parseHatvpCatalog, normalizeUsDisclosure, persistPolitical, listPolitical, fetchHatvpCatalog, parseDisclosedRange } from '../src/ingestion/political.js';
 
 const headers = 'civilite;prenom;nom;classement;type_mandat;qualite;type_document;departement;date_publication;date_depot;nom_fichier;url_dossier;open_data;statut_publication;id_origine;url_photo';
 // Fixtures fictives de schéma (colonnes contrôlées contre le catalogue officiel), pas de déclaration réelle.
@@ -86,4 +86,30 @@ test('HATVP : retrait du catalogue désactive la lecture sans détruire l’hist
     assert.throws(()=>persistPolitical(db,[],{catalogSnapshot:true}),/incomplet/);
     assert.equal(listPolitical(db).meta.total,1,'snapshot vide ne retire pas les documents valides');
   } finally {db.close();}
+});
+
+test('Élus US : fourchette imprimée conservée mot pour mot, bornes jamais inventées, titulaire distingué (V7 §5.2)', () => {
+  assert.deepEqual(parseDisclosedRange('$1,001 - $15,000'), { min: 1001, max: 15000, text: '$1,001 - $15,000' });
+  assert.deepEqual(parseDisclosedRange('  Over   $50,000,000 '), { min: 50000000, max: null, text: 'Over $50,000,000' }, 'fourchette ouverte : borne haute null');
+  assert.deepEqual(parseDisclosedRange('$50,000,001 +'), { min: 50000001, max: null, text: '$50,000,001 +' });
+  for (const bad of ['', 'environ 10 000', '$15,000 - $1,001', '$1 $2 $3', null]) assert.equal(parseDisclosedRange(bad), null, String(bad));
+
+  const spouse = normalizeUsDisclosure(us({ owner_type: 'spouse', amount_min: undefined, amount_max: undefined, amount_range_text: '$15,001 - $50,000' }), { retrievedAt: now });
+  assert.deepEqual([spouse.owner_type, spouse.amount_min, spouse.amount_max, spouse.amount_range_text], ['spouse', 15001, 50000, '$15,001 - $50,000']);
+  const open = normalizeUsDisclosure(us({ owner_type: 'joint', amount_min: undefined, amount_max: undefined, amount_range_text: 'Over $50,000,000' }), { retrievedAt: now });
+  assert.deepEqual([open.amount_min, open.amount_max], [50000000, null], 'aucun montant exact ni point milieu');
+  assert.equal(normalizeUsDisclosure(us(), { retrievedAt: now }).owner_type, null, 'titulaire non renseigné : inconnu');
+  for (const [patch, re] of [
+    [{ owner_type: 'child' }, /Titulaire invalide/],
+    [{ amount_range_text: '$1,001 - $15,000', amount_max: 16000 }, /incohérents/],
+    [{ amount_range_text: 'Over $50,000,000', amount_min: 50000000, amount_max: 60000000 }, /incohérents|ouverte/],
+    [{ amount_range_text: 'beaucoup' }, /illisible/],
+    [{ record_kind: 'document', ticker: null, transaction_date: null, transaction_type: null, amount_min: null, amount_max: null, owner_type: 'self' }, /document/],
+  ]) assert.throws(() => normalizeUsDisclosure(us(patch), { retrievedAt: now }), re, JSON.stringify(patch));
+
+  const db = openDatabase(':memory:');
+  migrateUp(db);
+  persistPolitical(db, [spouse]);
+  assert.deepEqual({ ...db.prepare('SELECT owner_type, amount_range_text, amount_min, amount_max FROM political_disclosures').get() }, { owner_type: 'spouse', amount_range_text: '$15,001 - $50,000', amount_min: 15001, amount_max: 50000 });
+  db.close();
 });
