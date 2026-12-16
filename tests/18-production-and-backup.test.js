@@ -21,7 +21,7 @@ function validProduction(tmp) {
     defaultAdminApiKey: crypto.randomBytes(32).toString('hex'), cookieSecure: true, requireAuthForWrites: true,
     dbPath: path.join(tmp, 'prod.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backups'),
     vaultMode: 'filesystem', obsidianRestUrl: '', obsidianRestKey: '', obsidianRestTlsVerify: true,
-    enableLiveFetch: false, enableScheduler: true,
+    enableLiveFetch: false, enableScheduler: true, siteUrl: 'https://meridien.example',
   };
 }
 const contextOptions = (configOverrides) => ({ configOverrides, startScheduler: false, silentLogs: true, skipBootstrapSync: true, skipRecovery: true });
@@ -41,6 +41,10 @@ test('Production : configuration dangereuse refusée ; pas de seed et révocatio
     assert.ok(productionConfigErrors(loadConfig({ ...cfg, vaultBackupDir: path.join(cfg.vaultPath, 'sauvegardes') })).length);
     assert.ok(productionConfigErrors(loadConfig({ ...cfg, enableLiveFetch: true, quotesPrimaryUrl: 'http://insecure.test' })).some((e) => e.includes('QUOTES_PRIMARY_URL')));
     assert.ok(productionConfigErrors(loadConfig({ ...cfg, discordBotToken: 'token-de-test', discordApiBase: 'https://imitation.test/api' })).some((e) => e.includes('discord.com')));
+    // URL publique obligatoire et en HTTPS en production (sitemap, canonical, JSON-LD).
+    assert.ok(productionConfigErrors(loadConfig({ ...cfg, siteUrl: '' })).some((e) => e.includes('SITE_URL')));
+    assert.ok(productionConfigErrors(loadConfig({ ...cfg, siteUrl: 'http://insecure.test' })).some((e) => e.includes('SITE_URL')));
+    assert.ok(!productionConfigErrors(loadConfig(cfg)).some((e) => e.includes('SITE_URL')));
     await assert.rejects(createAppContext(contextOptions({ ...cfg, cookieSecure: false })), /Configuration production refusée/);
     assert.equal(fs.existsSync(cfg.dbPath), false, 'refus avant ouverture de la base');
 
@@ -189,6 +193,21 @@ test('Santé : sources non vérifiées, job en échec et URL/jetons masqués dan
     if (server) await new Promise((resolve) => server.close(resolve));
     if (ctx) ctx.close();
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Configuration : HOST par défaut en boucle locale (127.0.0.1) et SITE_URL vide hors production', () => {
+  const savedHost = process.env.HOST;
+  const savedSite = process.env.SITE_URL;
+  delete process.env.HOST;
+  delete process.env.SITE_URL;
+  try {
+    const cfg = loadConfig();
+    assert.equal(cfg.host, '127.0.0.1', 'le serveur ne doit pas écouter sur toutes les interfaces par défaut');
+    assert.equal(cfg.siteUrl, '', 'sans SITE_URL, pas d’URL publique prétendue');
+  } finally {
+    if (savedHost === undefined) delete process.env.HOST; else process.env.HOST = savedHost;
+    if (savedSite === undefined) delete process.env.SITE_URL; else process.env.SITE_URL = savedSite;
   }
 });
 

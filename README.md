@@ -137,6 +137,7 @@ Before using real data, start with a clean database and vault. Read the [deploym
 Prefer containers? A minimal `Dockerfile` (Node 22, zero runtime dependencies) is included: `docker build -t meridien .` then `docker run -p 127.0.0.1:3000:3000 -v meridien-data:/app/data meridien`. The image binds `0.0.0.0` inside the container and expects secrets through `-e` variables; never bake a `.env` into it.
 
 - Set `NODE_ENV=production`, replace `DEFAULT_ADMIN_API_KEY`, and generate a strong `SESSION_SECRET` of at least 32 characters. Never commit `.env`.
+- Set `SITE_URL` to the public HTTPS origin of the instance (e.g. `https://example.org`): it feeds the sitemap, canonical tags and structured data, and production refuses to start without it.
 - Use HTTPS, set `COOKIE_SECURE=true`, and keep `REQUIRE_AUTH_FOR_WRITES=true`. Enable `TRUST_PROXY` only behind a trusted proxy.
 - Review [configuration options](.env.example), run `npm run migrate` and `npm run ops:check`, then start with `npm start`.
 
@@ -144,6 +145,7 @@ Prefer containers? A minimal `Dockerfile` (Node 22, zero runtime dependencies) i
 | --- | --- |
 | Restart automatically during development | `npm run dev` |
 | Run the test suite | `npm test` |
+| Run the tests with coverage thresholds | `npm run test:coverage` |
 | Import authorized market data | `npm run import:market -- prices.json` |
 | Create a verified SQLite backup | `npm run db:backup` |
 | Restore with the service stopped | `npm run db:restore -- backup.sqlite` |

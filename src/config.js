@@ -47,8 +47,12 @@ export function loadConfig(overrides = {}) {
     version: '1.0.0',
     engineId: 'méridien-engine@1.0.0',
 
-    host: process.env.HOST || '0.0.0.0',
+    host: process.env.HOST || '127.0.0.1',
     port: Number(process.env.PORT || 3000),
+
+    // URL publique de l'instance (sitemap, canonical, JSON-LD de la vitrine).
+    // Requise et validée en production ; vide en développement = origine de démonstration.
+    siteUrl: (process.env.SITE_URL || '').trim().replace(/\/+$/, ''),
 
     // Ne faire confiance à X-Forwarded-For QUE derrière un reverse proxy déclaré (sinon usurpation IP → contournement du rate-limit)
     trustProxy: boolEnv('TRUST_PROXY', false),
@@ -155,11 +159,15 @@ export function productionConfigErrors(cfg) {
     catch { return false; }
   };
   if (cfg.obsidianRestUrl && (!cfg.obsidianRestTlsVerify || !validHttps(cfg.obsidianRestUrl))) issues.push('Le vault REST doit utiliser HTTPS avec vérification TLS en production.');
-    if (cfg.enableLiveFetch) {
-      if (!cfg.quotesPrimaryUrl || !cfg.quotesFallbackUrl) issues.push('Deux URL de cours sont requises en mode live.');
-      for (const [name, url] of [['QUOTES_PRIMARY_URL', cfg.quotesPrimaryUrl], ['QUOTES_FALLBACK_URL', cfg.quotesFallbackUrl],
-      ...cfg.newsRssUrls.map((url, i) => [`NEWS_RSS_${i + 1}_URL`, url]),
-      ...cfg.yahooChartUrls.map((url, i) => [`YAHOO_CHART_URL_${i + 1}`, url]),
+  // URL publique : sitemap, canonical et JSON-LD de la vitrine. Sans elle, ces
+  // signaux pointeraient vers l'origine de démonstration « meridien.local ».
+  if (!cfg.siteUrl) issues.push('SITE_URL est requis en production (URL publique HTTPS de l’instance, ex. https://exemple.org).');
+  else if (!validHttps(cfg.siteUrl)) issues.push('SITE_URL doit être une URL HTTPS sans identifiants.');
+  if (cfg.enableLiveFetch) {
+    if (!cfg.quotesPrimaryUrl || !cfg.quotesFallbackUrl) issues.push('Deux URL de cours sont requises en mode live.');
+    for (const [name, url] of [['QUOTES_PRIMARY_URL', cfg.quotesPrimaryUrl], ['QUOTES_FALLBACK_URL', cfg.quotesFallbackUrl],
+      ...(cfg.newsRssUrls || []).map((url, i) => [`NEWS_RSS_${i + 1}_URL`, url]),
+      ...(cfg.yahooChartUrls || []).map((url, i) => [`YAHOO_CHART_URL_${i + 1}`, url]),
       ['DIVIDENDS_FEED_URL', cfg.dividendsFeedUrl], ['EARNINGS_FEED_URL', cfg.earningsFeedUrl],
       ['FMP_BASE_URL', cfg.fmpBaseUrl], ['FRANKFURTER_BASE_URL', cfg.frankfurterBaseUrl]]) {
       if (url && !validHttps(url)) issues.push(`${name} doit utiliser HTTPS, sans identifiants dans l’URL.`);
