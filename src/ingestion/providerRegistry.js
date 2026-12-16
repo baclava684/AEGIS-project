@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { SecretBox, SecretBoxError, masterKeyStatus } from '../security/secretBox.js';
-import { parseFrankfurterRates } from './live.js';
+import { parseEcbExrCsv, parseFrankfurterRates } from './live.js';
 
 /**
  * Registre central des fournisseurs de données (cahier des charges §5.6).
@@ -83,6 +83,27 @@ export const PROVIDER_CATALOG = Object.freeze([
     test: null,
   },
   {
+    id: 'ecb_data_portal',
+    name: 'BCE Data Portal (taux de référence)',
+    category: 'macro',
+    priority: 1,
+    country: 'EU',
+    docs_url: 'https://data.ecb.europa.eu/help/api/overview',
+    signup_url: null,
+    base_url: 'https://data-api.ecb.europa.eu/service/data',
+    auth_type: 'none',
+    auth_note: 'Aucune clé (API SDMX publique).',
+    pricing: 'public',
+    coverage: 'Taux de change de référence BCE (série EXR, quotidienne, devise/EUR).',
+    delay: 'Publication vers 16 h CET les jours ouvrés TARGET ; pas d’intrajournalier.',
+    quota_note: 'Aucun quota publié ; une requête par exécution du job ingest_macro.',
+    license_note: 'Politique SEBC de réutilisation (vérifiée le 2026-12-16) : réutilisation gratuite, y compris commerciale, à condition de citer la source (« Source : statistiques BCE ») et de ne pas modifier les valeurs ni les métadonnées ; pas de garantie de continuité des séries. https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html',
+    integration_status: 'integrated',
+    sources: ['macro_ecb'],
+    env_credential: null,
+    test: { kind: 'ecb' },
+  },
+  {
     id: 'frankfurter',
     name: 'Frankfurter (taux BCE)',
     category: 'macro',
@@ -94,7 +115,7 @@ export const PROVIDER_CATALOG = Object.freeze([
     auth_type: 'none',
     auth_note: 'Aucune clé.',
     pricing: 'public',
-    coverage: 'Taux de change de référence publiés par la BCE.',
+    coverage: 'Taux de change de référence publiés par la BCE (repli de ecb_data_portal).',
     delay: 'Publication quotidienne BCE (jours ouvrés).',
     quota_note: PENDING_VERIFICATION,
     license_note: PENDING_VERIFICATION,
@@ -290,6 +311,10 @@ export function classifyTestResponse(kind, { status, text }) {
   if (status === 401 || status === 403) return 'auth_failed';
   if (status === 429) return 'quota_exceeded';
   if (status < 200 || status >= 300) return 'unexpected_response';
+  if (kind === 'ecb') {
+    // CSV SDMX : même parseur que l'adaptateur de production (un test « ok » garantit l'ingestion).
+    try { parseEcbExrCsv(text); return 'ok'; } catch { return 'unexpected_response'; }
+  }
   const body = parseJsonOrNull(text);
   if (body === null) return 'unexpected_response';
   switch (kind) {
@@ -341,6 +366,10 @@ function buildTestRequest(kind, { secret, config }) {
       return { url: 'https://finnhub.io/api/v1/quote?symbol=AAPL', headers: { 'X-Finnhub-Token': secret } };
     case 'twelve_data':
       return { url: 'https://api.twelvedata.com/quote?symbol=AAPL', headers: { Authorization: `apikey ${secret}` } };
+    case 'ecb': {
+      const base = String(config.ecbDataApiUrl || 'https://data-api.ecb.europa.eu/service/data').replace(/\/$/, '');
+      return { url: `${base}/EXR/D.USD.EUR.SP00.A?lastNObservations=1&format=csvdata`, headers: { Accept: 'text/csv' } };
+    }
     case 'frankfurter': {
       const base = String(config.frankfurterBaseUrl || 'https://api.frankfurter.dev/v2').replace(/\/$/, '');
       return { url: `${base}/latest?base=EUR&quotes=USD`, headers: {} };

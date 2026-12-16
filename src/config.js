@@ -96,6 +96,11 @@ export function loadConfig(overrides = {}) {
     // Yahoo Finance : endpoints publics non documentés, sans clé. Conserver deux hôtes pour la redondance.
     yahooChartUrls: [process.env.YAHOO_CHART_URL_1 || 'https://query1.finance.yahoo.com/v8/finance/chart/{ticker}?interval=1d&range=5d&events=div%7Csplits',
       process.env.YAHOO_CHART_URL_2 || 'https://query2.finance.yahoo.com/v8/finance/chart/{ticker}?interval=1d&range=5d&events=div%7Csplits'],
+    // Taux de change officiels sans clé : BCE Data Portal en source principale (licence BCE,
+    // réutilisation autorisée avec citation de la source), Frankfurter (republication BCE) en repli.
+    ecbDataApiUrl: process.env.ECB_DATA_API_URL ?? 'https://data-api.ecb.europa.eu/service/data',
+    fxQuoteCurrencies: (process.env.FX_QUOTE_CURRENCIES || process.env.FRANKFURTER_QUOTE_CURRENCIES || 'USD,GBP,JPY,CHF,CAD')
+      .split(',').map((currency) => currency.trim().toUpperCase()).filter(Boolean),
     // Taux de change officiels sans clé (Frankfurter / Banque centrale européenne).
     frankfurterBaseUrl: process.env.FRANKFURTER_BASE_URL || 'https://api.frankfurter.dev/v2',
     frankfurterBaseCurrency: (process.env.FRANKFURTER_BASE_CURRENCY || 'EUR').toUpperCase(),
