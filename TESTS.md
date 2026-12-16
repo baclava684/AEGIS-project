@@ -5,6 +5,8 @@
 ```bash
 npm ci                # Installer les outils de développement verrouillés (une fois par checkout)
 npm test              # Suite complète node:test (tests/*.test.js)
+npm run test:coverage # Suite complète + couverture (seuils : 92 % lignes, 80 % branches, 92 % fonctions ; inclus dans verify:all)
+npm run test:watch    # Relance à chaque modification (node --watch --test)
 npm run test:simulation # Tests ciblés simulateur + validation + gouvernance
 npm run benchmark:algorithm # Benchmark synthétique déterministe ancienne règle vs moteur v2
 node scripts/benchmark-robustness.js   # Robustesse multi-DGP multi-graines (inférence par blocs)
@@ -19,7 +21,7 @@ npm run check:lint    # ESLint : variables inutilisées et erreurs statiques sé
 npm run check:contracts # Contrats WCAG 2.2 AA, budgets poids, docs obligatoires
 npm run build         # Artefacts dist/ + manifeste SHA-256 + vérification budgets
 npm run smoke         # Parcours HTTP E2E complet (accueil → 401 puis analyse authentifiée → prévisions → rapport → journal → administration → /health)
-npm run verify:all    # Enchaîne syntax + lint + contracts + tests + build + smoke
+npm run verify:all    # Enchaîne syntax + lint + contracts + tests (couverture) + build + smoke
 ```
 
 ## Périmètre couvert
