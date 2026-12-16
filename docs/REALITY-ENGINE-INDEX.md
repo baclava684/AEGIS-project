@@ -9,6 +9,7 @@ dépôt ; ils ne sont pas dupliqués. Ce tableau renvoie vers le document qui fa
 | ARCHITECTURE_CURRENT | `ARCHITECTURE.md`, `ARCHITECTURE_MAP.md` |
 | ARCHITECTURE_TARGET | `docs/TARGET-ARCHITECTURE.md`, `docs/V8-ARCHITECTURE-DESIGN.md` |
 | IMPLEMENTATION_PLAN | `docs/PLAN-PRIORISE.md`, `TASK_BACKLOG.md`, `NEXT_ACTIONS.md` |
+| Plan d’approvisionnement en données | **`docs/DATA-SOURCING-PLAN.md`** (nouveau) |
 | FEATURE_TRUTH_TABLE | **`docs/FEATURE_TRUTH_TABLE.md`** (nouveau) |
 | DATA_PROVIDER_MATRIX | **`docs/DATA_PROVIDER_MATRIX.md`** (nouveau), `docs/PROVIDER-REGISTRY.md` |
 | DATA_SCHEMA | `migrations/*.up.sql` (source de vérité), `openapi.yaml` |
