@@ -436,15 +436,40 @@ export class IngestionService {
 
   #persistInsiderRows(items) {
     const stmt = this.db.prepare(`
-      INSERT INTO insider_transactions (transaction_index, instrument_type, cik, ticker, issuer_name, reporting_owner_cik, reporting_owner_name, officer_title, is_director, is_officer, is_ten_percent_owner, transaction_date, filing_date, transaction_code, shares, price_per_share, total_value, shares_owned_after, ownership_nature, is_10b5_plan, accession_number, filing_url, source, form_type, accepted_at, retrieved_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO insider_transactions (transaction_index, instrument_type, cik, ticker, issuer_name, reporting_owner_cik, reporting_owner_name, officer_title, is_director, is_officer, is_ten_percent_owner, transaction_date, filing_date, transaction_code, shares, price_per_share, total_value, shares_owned_after, ownership_nature, is_10b5_plan, accession_number, filing_url, source, form_type, accepted_at, retrieved_at, security_title, acquired_disposed, transaction_timeliness, deemed_execution_date, equity_swap_involved, nature_of_ownership, conversion_or_exercise_price, exercise_date, expiration_date, underlying_security_title, underlying_shares, footnotes_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(accession_number, reporting_owner_cik, transaction_index) DO UPDATE SET
         form_type=COALESCE(insider_transactions.form_type,excluded.form_type),
         accepted_at=COALESCE(insider_transactions.accepted_at,excluded.accepted_at),
-        retrieved_at=COALESCE(insider_transactions.retrieved_at,excluded.retrieved_at)
+        retrieved_at=COALESCE(insider_transactions.retrieved_at,excluded.retrieved_at),
+        -- Migration 023 : une réingestion complète les champs inconnus, n'écrase jamais une valeur connue.
+        security_title=COALESCE(insider_transactions.security_title,excluded.security_title),
+        acquired_disposed=COALESCE(insider_transactions.acquired_disposed,excluded.acquired_disposed),
+        transaction_timeliness=COALESCE(insider_transactions.transaction_timeliness,excluded.transaction_timeliness),
+        deemed_execution_date=COALESCE(insider_transactions.deemed_execution_date,excluded.deemed_execution_date),
+        equity_swap_involved=COALESCE(insider_transactions.equity_swap_involved,excluded.equity_swap_involved),
+        nature_of_ownership=COALESCE(insider_transactions.nature_of_ownership,excluded.nature_of_ownership),
+        conversion_or_exercise_price=COALESCE(insider_transactions.conversion_or_exercise_price,excluded.conversion_or_exercise_price),
+        exercise_date=COALESCE(insider_transactions.exercise_date,excluded.exercise_date),
+        expiration_date=COALESCE(insider_transactions.expiration_date,excluded.expiration_date),
+        underlying_security_title=COALESCE(insider_transactions.underlying_security_title,excluded.underlying_security_title),
+        underlying_shares=COALESCE(insider_transactions.underlying_shares,excluded.underlying_shares),
+        footnotes_json=COALESCE(insider_transactions.footnotes_json,excluded.footnotes_json)
       WHERE (insider_transactions.form_type IS NULL AND excluded.form_type IS NOT NULL)
         OR (insider_transactions.accepted_at IS NULL AND excluded.accepted_at IS NOT NULL)
         OR (insider_transactions.retrieved_at IS NULL AND excluded.retrieved_at IS NOT NULL)
+        OR (insider_transactions.security_title IS NULL AND excluded.security_title IS NOT NULL)
+        OR (insider_transactions.acquired_disposed IS NULL AND excluded.acquired_disposed IS NOT NULL)
+        OR (insider_transactions.transaction_timeliness IS NULL AND excluded.transaction_timeliness IS NOT NULL)
+        OR (insider_transactions.deemed_execution_date IS NULL AND excluded.deemed_execution_date IS NOT NULL)
+        OR (insider_transactions.equity_swap_involved IS NULL AND excluded.equity_swap_involved IS NOT NULL)
+        OR (insider_transactions.nature_of_ownership IS NULL AND excluded.nature_of_ownership IS NOT NULL)
+        OR (insider_transactions.conversion_or_exercise_price IS NULL AND excluded.conversion_or_exercise_price IS NOT NULL)
+        OR (insider_transactions.exercise_date IS NULL AND excluded.exercise_date IS NOT NULL)
+        OR (insider_transactions.expiration_date IS NULL AND excluded.expiration_date IS NOT NULL)
+        OR (insider_transactions.underlying_security_title IS NULL AND excluded.underlying_security_title IS NOT NULL)
+        OR (insider_transactions.underlying_shares IS NULL AND excluded.underlying_shares IS NOT NULL)
+        OR (insider_transactions.footnotes_json IS NULL AND excluded.footnotes_json IS NOT NULL)
     `);
     let written = 0;
     for (const item of items || []) {
@@ -461,6 +486,7 @@ export class IngestionService {
         item.shares_owned_after ?? null, item.ownership_nature ?? null, item.is_10b5_plan === null || item.is_10b5_plan === undefined ? null : item.is_10b5_plan ? 1 : 0,
         item.accession_number, item.filing_url ?? null, item.source || 'sec_edgar',
         normalizeSecForm(item.form_type), normalizeSecTimestamp(item.accepted_at), normalizeSecTimestamp(item.retrieved_at),
+        item.security_title ?? null, item.acquired_disposed ?? null, item.transaction_timeliness ?? null, item.deemed_execution_date ?? null, item.equity_swap_involved ?? null, item.nature_of_ownership ?? null, item.conversion_or_exercise_price ?? null, item.exercise_date ?? null, item.expiration_date ?? null, item.underlying_security_title ?? null, item.underlying_shares ?? null, item.footnotes_json ?? null,
       );
       written += Number(result.changes);
     }
