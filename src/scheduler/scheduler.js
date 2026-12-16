@@ -24,6 +24,7 @@ export const JOB_SPECS = [
   { name: 'ingest_earnings', schedule: { dailyAt: '06:20' }, timeoutMs: 120_000, window: '06:20 CET', retries: 3 },
   { name: 'ingest_political', schedule: { weeklyAt: { weekday: 1, at: '06:40' } }, timeoutMs: 60_000, window: 'Lundi 06:40', retries: 2 },
   { name: 'ingest_insider', schedule: { dailyAt: '06:30' }, timeoutMs: 180_000, window: '06:30 CET', retries: 3 },
+  { name: 'ingest_regulatory', schedule: { everyMs: 60 * 60_000, from: '06:00', to: '22:00' }, timeoutMs: 120_000, window: '06:00-22:00 CET, horaire', retries: 2 },
   { name: 'ingest_macro', schedule: { everyMs: 30 * 60_000 }, timeoutMs: 30_000, window: '24/7', retries: 3 },
   { name: 'discord_ingest', schedule: { everyMs: 30 * 60_000, from: '07:00', to: '23:00' }, timeoutMs: 90_000, window: '07:00-23:00 CET', retries: 2 },
   { name: 'forecast_run', schedule: { weeklyAt: { weekday: 0, at: '18:00' } }, timeoutMs: 15 * 60_000, window: 'Dimanche 18:00 CET', retries: 2 },
@@ -113,6 +114,10 @@ export class JobScheduler {
         const result = await this.ingestion.fetchInsider();
         const persisted = this.ingestion.persistInsider(result.items, { observations: result.observations || [] });
         return { rows: persisted, degraded: result.degraded, details: { fetched: result.items.length, filing_observations: result.observations?.length || 0, sources_down: result.sourcesDown, sources_incomplete: result.sourcesIncomplete || [] } };
+      },
+      ingest_regulatory: async () => {
+        const result = await this.ingestion.fetchRegulatory();
+        return { rows: result.written, degraded: result.degraded, details: { fetched: result.items.length, total: result.total ?? null, truncated: result.truncated || false, disabled: result.disabled || false, local_only: result.local_only || false, skipped: result.skipped || null, sources_down: result.sourcesDown } };
       },
       ingest_macro: async () => {
         const result = await this.ingestion.fetchMacro();

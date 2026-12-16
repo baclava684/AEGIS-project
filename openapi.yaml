@@ -586,6 +586,33 @@ paths:
       responses:
         '200': { description: "ticker, from_date, as_of, days, entries sourcées, coverage avec troncature, interpretation et warnings. predictive_score null, causal_claim false." }
         '400': { description: "Symbole, date ou fenêtre invalide" }
+  /api/v1/regulatory-publications:
+    get:
+      summary: Information réglementée AMF des émetteurs suivis (Info-financière, DILA)
+      description: Métadonnées des publications déposées auprès de l'AMF pour les ISIN suivis (titre, type et sous-type FR/EN, date, lien HTTPS vers le document publié par la DILA). published_at_raw conserve l'horodatage tel que publié (fuseau déclaré séparément). Licence Ouverte 2.0, mention de la source dans meta.attribution. Liste vide hors mode live ; aucune publication fictive.
+      parameters:
+        - { name: ticker, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: Objet data (publications) et meta (total, limit, offset, source, licence, attribution)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { type: object, additionalProperties: true } }
+                  meta:
+                    type: object
+                    properties:
+                      total: { type: integer }
+                      limit: { type: integer }
+                      offset: { type: integer }
+                      source: { type: string }
+                      licence: { type: string }
+                      attribution: { type: string }
+        '400': { description: "Symbole ou pagination invalide" }
   /api/v1/insider:
     get:
       summary: Lignes de déclarations SEC Form 4 stockées localement

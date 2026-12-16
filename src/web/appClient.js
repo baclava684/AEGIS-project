@@ -370,6 +370,29 @@
       </div>`;
   }
 
+  /** Information réglementée AMF (Info-financière) : métadonnées réelles, jamais de ligne fictive. */
+  async function mountRegulatoryPublications(ticker) {
+    const host = document.getElementById('company-regulatory');
+    if (!host) return;
+    let payload;
+    try { payload = await api(`/api/v1/regulatory-publications?ticker=${encodeURIComponent(ticker)}&limit=12`); }
+    catch { host.innerHTML = `<h2 id="company-reg-title">${t('company.regTitle')}</h2><p>${t('company.regError')}</p>`; return; }
+    // Navigation entre-temps : la section n'est plus celle de la page affichée.
+    if (document.getElementById('company-regulatory') !== host) return;
+    const rows = payload.data || [];
+    const label = (r) => (locale === 'en' ? (r.subtype_label_en || r.type_label_en) : null) || r.subtype_label_fr || r.type_label_fr || t('common.missing');
+    host.innerHTML = `
+      <h2 id="company-reg-title">${t('company.regTitle')}</h2>
+      <p class="t-micro">${t('company.regIntro', { total: payload.meta?.total ?? 0 })}</p>
+      ${rows.length ? `<ul class="c-reg-list">${rows.map((r) => `<li>
+          <span class="t-micro"><time datetime="${esc(r.published_date)}" title="${esc(r.published_at_raw)}">${esc(r.published_date)}</time> · ${esc(label(r))}${r.update_status && r.update_status !== 'NEW' ? ` · <span class="c-chip c-chip--warn">${esc(r.update_status)}</span>` : ''}</span>
+          ${r.document_url
+            ? `<a href="${esc(r.document_url)}" target="_blank" rel="noopener noreferrer">${esc(r.title)}<span class="u-sr-only"> — ${t('company.regOpen')}</span></a>`
+            : `<span>${esc(r.title)}</span> <span class="t-micro">${t('company.regNoDocument')}</span>`}
+        </li>`).join('')}</ul>` : `<p>${t('company.regNone')}</p>`}
+      <p class="t-micro">${esc(payload.meta?.attribution || '')} · ${esc(payload.meta?.licence || '')} · ${t('company.regRetrieved', { at: esc(rows[0]?.retrieved_at || t('common.na')) })}</p>`;
+  }
+
   async function renderCompany(ticker) {
     const data = await api(`/api/v1/companies/${encodeURIComponent(ticker)}`);
     const c = data.company;
@@ -457,7 +480,13 @@
             ${data.lessons.map((l) => `<div style="font-size:13px;"><span class="t-micro">${esc(l.date)} · ${esc(l.responsible_layer)}</span><p>${esc(l.description)}</p></div>`).join('') || `<p style="font-size:13px;">${t('company.noLessons')}</p>`}
           </div>
         </div>
+
+        <section class="c-card" aria-labelledby="company-reg-title" id="company-regulatory">
+          <h2 id="company-reg-title">${t('company.regTitle')}</h2>
+          <p class="t-micro">${t('common.loading')}</p>
+        </section>
       </div>`;
+    mountRegulatoryPublications(ticker);
 
     document.getElementById('company-crossref').addEventListener('click', () => {
       navigate(`/cross-ref/${encodeURIComponent(ticker)}`);

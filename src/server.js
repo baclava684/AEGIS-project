@@ -1,6 +1,7 @@
 import { listSecQueue, retrySecQueueEntry } from './ingestion/secQueueAdmin.js';
 import { getSecDiagnostics } from './ingestion/secDiagnostics.js';
 import { listPolitical, normalizeUsDisclosure, persistPolitical } from './ingestion/political.js';
+import { listRegulatoryPublications } from './ingestion/amf.js';
 import { computeMovers } from './engine/movers.js';
 import { computeMarketSignals } from './engine/marketSignals.js';
 import { listDividendEvents, computeDividendYields } from './engine/dividends.js';
@@ -907,6 +908,14 @@ export function createHttpServer(ctx) {
           if (!isValidCivilDate(asOf) || asOf > marketDate(new Date(), config.timezone)) return sendJson(res, 400, { error: 'Date invalide ou future.' });
           try { return sendJson(res, 200, crossReference(db, decodeURIComponent(crossRefMatch[1]), { days, asOf })); }
           catch { return sendJson(res, 400, { error: 'Symbole ou fenêtre invalide.' }); }
+        }
+
+        // ---- Information réglementée AMF (Info-financière) ----
+        if (method === 'GET' && pathname === '/api/v1/regulatory-publications') {
+          const { limit, offset } = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
+          const ticker = urlObj.searchParams.get('ticker');
+          if (ticker !== null && !/^[A-Z0-9.\-]{1,20}$/i.test(ticker)) return sendJson(res, 400, { error: 'Symbole invalide' });
+          return sendJson(res, 200, listRegulatoryPublications(db, { ticker: ticker ? ticker.toUpperCase() : null, limit, offset }));
         }
 
         // ---- Insider transactions ----
