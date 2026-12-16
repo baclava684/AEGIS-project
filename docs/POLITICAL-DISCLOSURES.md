@@ -92,3 +92,18 @@ Couverture US limitée aux imports. Pas de parsing PDF/OCR automatique, ni inven
 annuel House, ni flux live US. Pas d’analyse du patrimoine détaillé ou du XML HATVP.
 Pas de promesse de délai légal respecté ni d’exhaustivité. Identité des personnes
 basée sur les identifiants source, pas de fusion floue par nom.
+
+## Titulaire et fourchette imprimée (migration 024, 2026-12-16)
+
+Comparaison avec `LuxAlgo/market-trackers` (MIT, commit `1ecfcca`, `packages/core/src/schema/congress-trade.ts`) et
+`DMulajkar/Quantgress` (MIT, commit `49f7b13`, `schema.py : parse_amount`) :
+
+- `owner_type` (`self`, `spouse`, `joint`, `dependent`) : distingue l'élu, son conjoint, la propriété conjointe et une
+  personne à charge (exigence V7 §5.2). Non renseigné = `NULL` (inconnu), jamais supposé « élu ».
+- `amount_range_text` : la fourchette exactement telle qu'imprimée. `parseDisclosedRange` (réimplémentation de l'idée
+  de `parse_amount`) en tire les bornes ; une fourchette ouverte (« Over $50,000,000 », « $50,000,001 + ») garde une
+  borne haute `NULL`. Jamais de point milieu ni de montant exact. Si des bornes sont aussi saisies, elles doivent
+  correspondre au texte, sinon l'import est refusé.
+- Un document (patrimoine, intérêts) ne peut porter ni titulaire d'opération ni fourchette.
+- Interface : « Imprimé : … », « sans borne haute », pastille du titulaire.
+Tests : `tests/39-political.test.js`.
