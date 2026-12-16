@@ -190,6 +190,8 @@ components:
         amount_min: { type: [number, "null"], minimum: 0 }
         amount_max: { type: [number, "null"], minimum: 0 }
         currency: { type: [string, "null"], pattern: '^[A-Z]{3}$' }
+        owner_type: { type: [string, "null"], enum: [self, spouse, joint, dependent, null], description: "Titulaire de l'actif (élu, conjoint, propriété conjointe, personne à charge) ; null si non indiqué" }
+        amount_range_text: { type: [string, "null"], maxLength: 120, description: "Fourchette telle qu'imprimée (ex. « $1,001 - $15,000 », « Over $50,000,000 ») ; fixe ou confirme amount_min/amount_max, borne haute null si ouverte" }
         reviewed: { type: boolean, const: true }
         lawful_access_confirmed: { type: boolean, const: true }
 paths:
