@@ -148,6 +148,7 @@
 | `ingest_news` | Every 900s | 24/7 |
 | `ingest_dividends` | Daily 06:10 | 06:10 CET |
 | `ingest_earnings` | Daily 06:20 | 06:20 CET |
+| `ingest_regulatory` | Every 3600s | 06:00-22:00 CET |
 | `ingest_macro` | Every 1800s | 24/7 |
 | `discord_ingest` | Every 1800s | 07:00–23:00 |
 | `forecast_run` | Weekly Sun 18:00 | Sun 18:00 CET |

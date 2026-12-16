@@ -5,6 +5,7 @@ import { persistPolitical } from './political.js';
 import { CircuitBreaker } from './circuitBreaker.js';
 import { StaleWhileRevalidateCache, CACHE_TTLS } from './cache.js';
 import { hasVerifiedClose, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+import { persistRegulatoryPublications } from './amf.js';
 
 function toArray(value) {
   if (Array.isArray(value)) return value;
@@ -51,6 +52,7 @@ export class IngestionService {
       macro_ecb: new CircuitBreaker('macro_ecb'),
       macro_frankfurter: new CircuitBreaker('macro_frankfurter'),
       insider_edgar: new CircuitBreaker('insider_edgar'),
+      regulatory_amf: new CircuitBreaker('regulatory_amf'),
       political_hatvp: new CircuitBreaker('political_hatvp'),
     };
 
@@ -570,6 +572,33 @@ export class IngestionService {
       if (item?.id) byId.set(item.id, item);
     }
     return { items: [...byId.values()], degraded: sourcesDown.length > 0, sourcesDown };
+  }
+
+  /**
+   * Information réglementée AMF (Info-financière). Pas d'équivalent local : hors mode live,
+   * rien n'est produit (jamais de publication fictive). Persistance idempotente par identifiant DILA.
+   */
+  async fetchRegulatory() {
+    const name = 'regulatory_amf';
+    if (this.enableLiveFetch && this.configuredSources?.[name] === false) {
+      return { items: [], written: 0, disabled: true, degraded: false, sourcesDown: [] };
+    }
+    const adapter = this.adapters[name];
+    if (typeof adapter !== 'function') {
+      return { items: [], written: 0, local_only: !this.enableLiveFetch, degraded: this.enableLiveFetch, sourcesDown: this.enableLiveFetch ? [name] : [] };
+    }
+    try {
+      const result = await this.breakers[name].execute(adapter);
+      const items = Array.isArray(result?.records) ? result.records : [];
+      const written = persistRegulatoryPublications(this.db, items);
+      return { items, written, total: result?.total ?? items.length, truncated: Boolean(result?.truncated), skipped: result?.skipped || null, degraded: Boolean(result?.truncated), sourcesDown: [] };
+    } catch {
+      this.logger.warn('Information réglementée AMF indisponible', {
+        job: 'ingest_regulatory', errorClass: 'transient',
+        context: { source: name, error: 'Info-financière indisponible (détails sensibles masqués).' },
+      });
+      return { items: [], written: 0, degraded: true, sourcesDown: [name] };
+    }
   }
 
   async fetchInsider() {

@@ -13,6 +13,7 @@ import { fetchHatvpCatalog } from './political.js';
 import crypto from 'node:crypto';
 import { isValidCivilDate } from '../engine/marketQuotes.js';
 import { createInsiderAdapter } from './insider.js';
+import { fetchAmfPublications } from './amf.js';
 import { parseCsvLine } from '../engine/csv.js';
 
 const USER_AGENT = 'Meridien/1.0 (+https://meridien.local)';
@@ -588,6 +589,18 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
       const url = `${String(config.frankfurterBaseUrl).replace(/\/$/, '')}/latest?base=${encodeURIComponent(config.frankfurterBaseCurrency)}`
         + `&quotes=${encodeURIComponent(config.frankfurterQuoteCurrencies.join(','))}`;
       return parseFrankfurterRates(await fetchText(url, { fetchImpl, timeoutMs, headers: { Accept: 'application/json' } }));
+    },
+    regulatory_amf: async () => {
+      if (!config.amfInfoFinanciereUrl) throw new Error('Source Info-financière non configurée (AMF_INFO_FINANCIERE_URL).');
+      const tickerByIsin = new Map(db.prepare("SELECT isin, ticker FROM companies WHERE isin IS NOT NULL AND isin <> ''").all()
+        .map((row) => [String(row.isin).toUpperCase(), row.ticker]));
+      if (!tickerByIsin.size) return { records: [], total: 0, truncated: false, skipped: 'no_isin' };
+      const days = Math.min(365, Math.max(1, Number(config.amfLookbackDays) || 30));
+      const sinceDate = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+      return fetchAmfPublications({
+        baseUrl: config.amfInfoFinanciereUrl, isins: [...tickerByIsin.keys()], sinceDate,
+        fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 15_000), tickerByIsin,
+      });
     },
     political_hatvp: () => {
       if (!config.enablePoliticalFetch) throw new Error('Collecte HATVP désactivée.');

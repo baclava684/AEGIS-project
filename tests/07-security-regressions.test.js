@@ -219,7 +219,7 @@ test('Pipeline : ré-analyse J+0 d’une prévision résolue → nouvel id horod
 // ---------------------------------------------------------------------------
 // 5. Scheduler : tous les jobs déclarés sont planifiés ; timeoutMs appliqué ; job_runs borné
 // ---------------------------------------------------------------------------
-test('Scheduler : start() planifie les 18 jobs, le timeout conserve le verrou jusqu’à la fin et job_runs reste borné', async () => {
+test('Scheduler : start() planifie les 19 jobs, le timeout conserve le verrou jusqu’à la fin et job_runs reste borné', async () => {
   const { ctx, tmp } = await makeCtx();
   const spec = JOB_SPECS.find((s) => s.name === 'healthcheck');
   const originalTimeout = spec.timeoutMs;

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { SecretBox, SecretBoxError, masterKeyStatus } from '../security/secretBox.js';
 import { parseEcbExrCsv, parseFrankfurterRates } from './live.js';
+import { parseAmfPage } from './amf.js';
 
 /**
  * Registre central des fournisseurs de données (cahier des charges §5.6).
@@ -63,24 +64,24 @@ export const PROVIDER_CATALOG = Object.freeze([
   },
   {
     id: 'amf_info_financiere',
-    name: 'AMF / Info-financière',
+    name: 'AMF / Info-financière (DILA)',
     category: 'regulatory',
     priority: 1,
     country: 'FR',
-    docs_url: 'https://www.info-financiere.gouv.fr/',
+    docs_url: 'https://www.info-financiere.gouv.fr/api/explore/v2.1/console',
     signup_url: null,
-    base_url: null,
+    base_url: 'https://www.info-financiere.gouv.fr/api/explore/v2.1',
     auth_type: 'none',
-    auth_note: 'Accès et format des déclarations de dirigeants (MAR art. 19) à établir.',
+    auth_note: 'Aucune clé (API Explore Opendatasoft publique).',
     pricing: 'public',
-    coverage: 'Information réglementée des émetteurs français ; déclarations de dirigeants via AMF/BDIF.',
-    delay: PENDING_VERIFICATION,
-    quota_note: PENDING_VERIFICATION,
-    license_note: PENDING_VERIFICATION,
-    integration_status: 'registry_only',
-    sources: [],
+    coverage: 'Information réglementée déposée auprès de l’AMF (jeu flux-amf-new-prod : résultats, droits de vote, rachats d’actions, franchissements de seuil, etc.), filtrée sur les ISIN suivis ; métadonnées et lien vers le document publié. Déclarations de dirigeants (MAR art. 19, BDIF) non couvertes.',
+    delay: 'Publication au fil de l’eau par les diffuseurs ; job horaire 06:00-22:00. Horodatage publié en +00:00 avec un fuseau déclaré séparé : conservé brut.',
+    quota_note: 'Limites Opendatasoft : 100 enregistrements par page, offset + limit ≤ 10 000 ; collecte bornée à 2 000 enregistrements par exécution.',
+    license_note: 'Licence Ouverte / Etalab (fr-lo), vérifiée le 2026-12-16 dans les métadonnées du jeu : réutilisation libre avec mention de la source. La DILA signale des données personnelles possibles dans les documents et demande de répercuter ses mises à jour (relecture = mise à jour de la ligne).',
+    integration_status: 'integrated',
+    sources: ['regulatory_amf'],
     env_credential: null,
-    test: null,
+    test: { kind: 'amf' },
   },
   {
     id: 'ecb_data_portal',
@@ -311,6 +312,9 @@ export function classifyTestResponse(kind, { status, text }) {
   if (status === 401 || status === 403) return 'auth_failed';
   if (status === 429) return 'quota_exceeded';
   if (status < 200 || status >= 300) return 'unexpected_response';
+  if (kind === 'amf') {
+    try { return parseAmfPage(text).received > 0 ? 'ok' : 'unexpected_response'; } catch { return 'unexpected_response'; }
+  }
   if (kind === 'ecb') {
     // CSV SDMX : même parseur que l'adaptateur de production (un test « ok » garantit l'ingestion).
     try { parseEcbExrCsv(text); return 'ok'; } catch { return 'unexpected_response'; }
@@ -366,6 +370,10 @@ function buildTestRequest(kind, { secret, config }) {
       return { url: 'https://finnhub.io/api/v1/quote?symbol=AAPL', headers: { 'X-Finnhub-Token': secret } };
     case 'twelve_data':
       return { url: 'https://api.twelvedata.com/quote?symbol=AAPL', headers: { Authorization: `apikey ${secret}` } };
+    case 'amf': {
+      const base = String(config.amfInfoFinanciereUrl || 'https://www.info-financiere.gouv.fr/api/explore/v2.1').replace(/\/$/, '');
+      return { url: `${base}/catalog/datasets/flux-amf-new-prod/records?limit=1&order_by=uin_dat_amf%20desc`, headers: { Accept: 'application/json' } };
+    }
     case 'ecb': {
       const base = String(config.ecbDataApiUrl || 'https://data-api.ecb.europa.eu/service/data').replace(/\/$/, '');
       return { url: `${base}/EXR/D.USD.EUR.SP00.A?lastNObservations=1&format=csvdata`, headers: { Accept: 'text/csv' } };
