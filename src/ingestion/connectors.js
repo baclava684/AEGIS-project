@@ -30,6 +30,7 @@ const JOB_SOURCES = Object.freeze({
   ingest_quotes: ['quotes_primary', 'quotes_fallback', 'quotes_fmp', 'quotes_eodhd', 'quotes_twelve_data', 'quotes_alpha_vantage', 'quotes_finnhub'],
   ingest_quote_history: ['quotes_history'],
   ingest_fundamentals: ['fundamentals_esef'],
+  ingest_universe: ['universe_paris'],
   ingest_news: ['news_rss_1', 'news_rss_2', 'news_rss_3'],
   ingest_news_gdelt: ['news_gdelt'],
   ingest_dividends: ['dividends_feed', 'dividends_yahoo'],
@@ -74,6 +75,7 @@ export class IngestionService {
       reference_identifiers: new CircuitBreaker('reference_identifiers'),
       quotes_history: new CircuitBreaker('quotes_history'),
       fundamentals_esef: new CircuitBreaker('fundamentals_esef'),
+      universe_paris: new CircuitBreaker('universe_paris'),
       news_rss_1: new CircuitBreaker('news_rss_1'),
       news_rss_2: new CircuitBreaker('news_rss_2'),
       news_rss_3: new CircuitBreaker('news_rss_3'),
@@ -683,27 +685,57 @@ export class IngestionService {
     if (typeof this.adapters[name] !== 'function') {
       return { written: 0, attested: 0, local_only: !this.enableLiveFetch, degraded: this.enableLiveFetch, failed: [], sourcesDown: this.enableLiveFetch ? [name] : [] };
     }
-    const list = tickers || this.db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker').all().map((r) => r.ticker);
+    // Tout l'univers (liste de suivi d'abord), par paquets de 4 requêtes parallèles.
+    const list = tickers || this.db.prepare('SELECT ticker FROM companies ORDER BY watchlist DESC, ticker').all().map((r) => r.ticker);
     const count = this.db.prepare("SELECT COUNT(*) AS n FROM quotes_daily WHERE ticker = ? AND source NOT LIKE 'seed:%'");
     let written = 0;
     let attested = 0;
     const failed = [];
     const providers = {};
-    for (const ticker of list) {
-      try {
-        const range = count.get(ticker).n < 200 ? '10y' : '1mo';
-        const history = await this.breakers[name].execute(() => this.adapters[name](ticker, { range }));
-        const result = persistQuoteHistory(this.db, history.bars);
-        written += result.written;
-        attested += result.attested;
-        providers[ticker] = { provider: history.provider, bars: history.bars.length, range };
-      } catch {
-        failed.push(ticker);
-        this.logger.warn(`Historique de cours indisponible (${ticker})`, { job: 'ingest_quote_history', errorClass: 'transient', context: { source: name, ticker } });
-      }
+    const one = async (ticker) => {
+      const range = count.get(ticker).n < 200 ? '10y' : '1mo';
+      const history = await this.adapters[name](ticker, { range });
+      const result = persistQuoteHistory(this.db, history.bars);
+      written += result.written;
+      attested += result.attested;
+      providers[ticker] = { provider: history.provider, bars: history.bars.length, range };
+    };
+    for (let i = 0; i < list.length; i += 4) {
+      const batch = list.slice(i, i + 4);
+      const results = await Promise.allSettled(batch.map((t) => one(t)));
+      results.forEach((res, k) => {
+        if (res.status === 'fulfilled') return;
+        failed.push(batch[k]);
+        this.logger.warn(`Historique de cours indisponible (${batch[k]})`, { job: 'ingest_quote_history', errorClass: 'transient', context: { source: name, ticker: batch[k] } });
+      });
     }
+    // Disjoncteur : succès si au moins un titre a abouti, échec si tous ont échoué.
+    if (list.length && failed.length === list.length) this.breakers[name].recordFailure(new Error('Historique indisponible pour tous les titres'));
+    else if (list.length) this.breakers[name].recordSuccess();
     if (written) this.cache.clear?.();
     return { written, attested, providers, failed, degraded: failed.length > 0, sourcesDown: failed.length === list.length && list.length ? [name] : [] };
+  }
+
+  /**
+   * Univers élargi : ajoute les émetteurs validés (watchlist = 0, secteur « Non classé » : aucun
+   * classement sectoriel gratuit et fiable n'est disponible). Jamais de modification des sociétés existantes.
+   */
+  fetchUniverse() {
+    return this.#runSource('universe_paris', 'ingest_universe', (r) => {
+      const now = new Date().toISOString();
+      const ins = this.db.prepare(`INSERT OR IGNORE INTO companies (id, ticker, name, sector, country, currency, isin, lei, watchlist, aliases_json, source, schema_version, created, updated)
+        VALUES (?, ?, ?, 'Non classé', ?, ?, ?, ?, 0, '[]', ?, 1, ?, ?)`);
+      let written = 0;
+      for (const c of r.companies || []) {
+        if (!/^[A-Z0-9][A-Z0-9.-]{0,29}$/.test(c.ticker)) continue;
+        const lei = typeof c.lei === 'string' && /^[A-Z0-9]{20}$/.test(c.lei) ? c.lei : null;
+        written += ins.run(`co_${c.ticker.replaceAll('.', '_')}`, c.ticker, String(c.name || c.ticker).slice(0, 200), (c.country || 'FR').slice(0, 3), c.currency || 'EUR',
+          c.isin || null, lei, c.source || 'live:amf-universe+yahoo', now, now).changes;
+      }
+      const rejectedByReason = {};
+      for (const x of r.rejected || []) rejectedByReason[x.reason] = (rejectedByReason[x.reason] || 0) + 1;
+      return { written, fetched: (r.companies || []).length, rejected: rejectedByReason, skipped_existing: r.skipped_existing ?? 0, degraded: false };
+    });
   }
 
   /** Fondamentaux annuels ESEF → table earnings (upsert par ticker + période, point-in-time). */

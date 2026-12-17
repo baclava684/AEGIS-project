@@ -4,6 +4,7 @@ import { listPolitical, normalizeUsDisclosure, persistPolitical } from './ingest
 import { needsInitialLoad, runInitialLoad } from './db/realWorkspace.js';
 import { listRegulatoryPublications } from './ingestion/amf.js';
 import { MACRO_SERIES, listMacroSeries, macroSeriesHistory } from './ingestion/macroSeries.js';
+import { latestValidation } from './engine/walkForward.js';
 import { computeMovers } from './engine/movers.js';
 import { computeMarketSignals } from './engine/marketSignals.js';
 import { listDividendEvents, computeDividendYields } from './engine/dividends.js';
@@ -396,7 +397,7 @@ export function createHttpServer(ctx) {
         return sendText(res, 200, `User-agent: *\nAllow: /\nDisallow: /styleguide\nDisallow: /status\nDisallow: /admin\nDisallow: /api/\nSitemap: /sitemap.xml\n`);
       }
       if (method === 'GET' && pathname === '/sitemap.xml') {
-        const tickers = db.prepare('SELECT ticker FROM companies ORDER BY ticker ASC').all().map((r) => r.ticker);
+        const tickers = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker ASC').all().map((r) => r.ticker);
         const slugs = db.prepare('SELECT slug FROM journal_posts ORDER BY published_at DESC').all().map((r) => r.slug);
         const paths = ['/', '/methode', '/analyses', '/previsions', '/recommandations', '/strategies', '/calendrier', '/discord', '/rapports', '/acces', '/journal',
           ...tickers.map((t) => `/analyses/${t}`), ...slugs.map((s) => `/journal/${s}`)];
@@ -498,7 +499,8 @@ export function createHttpServer(ctx) {
         if (method === 'GET' && pathname === '/api/v1/overview') {
           const now = new Date();
           const today = marketDate(now, config.timezone);
-          const companies = db.prepare('SELECT * FROM companies ORDER BY ticker ASC').all().map((c) => {
+          // Liste de suivi : l'univers élargi (watchlist = 0) alimente movers et validation, pas la vue globale.
+          const companies = db.prepare('SELECT * FROM companies WHERE watchlist = 1 ORDER BY ticker ASC').all().map((c) => {
             const quoteToday = marketDate(now, marketSchedule(c.ticker)?.timezone || config.timezone);
             const q = db.prepare('SELECT ticker, close, date, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date <= ? ORDER BY date DESC LIMIT 1').get(c.ticker, quoteToday);
             const fc = db.prepare("SELECT p50, confidence, status, review_flagged FROM forecasts WHERE ticker = ? AND julianday(issued_at) <= julianday(?) ORDER BY julianday(issued_at) DESC LIMIT 1").get(c.ticker, now.toISOString());
@@ -910,6 +912,11 @@ export function createHttpServer(ctx) {
           if (!isValidCivilDate(asOf) || asOf > marketDate(new Date(), config.timezone)) return sendJson(res, 400, { error: 'Date invalide ou future.' });
           try { return sendJson(res, 200, crossReference(db, decodeURIComponent(crossRefMatch[1]), { days, asOf })); }
           catch { return sendJson(res, 400, { error: 'Symbole ou fenêtre invalide.' }); }
+        }
+
+        // ---- Validation walk-forward du modèle de prévision ----
+        if (method === 'GET' && pathname === '/api/v1/model/validation') {
+          return sendJson(res, 200, { validation: latestValidation(db) });
         }
 
         // ---- Séries macro officielles (BCE, Eurostat, OCDE), hors score ----

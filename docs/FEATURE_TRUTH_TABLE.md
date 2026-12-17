@@ -37,3 +37,16 @@ affichées ; « bloqué » = cause externe nommée, jamais remplacée par une va
 | Discord | Bot officiel ou export autorisé | **En attente** : jeton ou export du propriétaire |
 | Analyse LLM | Fournisseurs LLM | Désactivé par défaut (clé requise) |
 | Ordres de bourse | — | **Absent par conception** |
+
+## Densification (2026-12-17, base réelle)
+
+| Fonctionnalité | État constaté |
+|---|---|
+| Univers coté à Paris (AMF + Yahoo) | **Réel vérifié** : 611 émetteurs découverts, 520 retenus en 30 s |
+| Historique de cours de l'univers | **Réel vérifié** : 1 210 747 séances en 44 s |
+| Dividendes de l'univers | **Réel vérifié** : 1 370 détachements en 19 s |
+| Validation walk-forward | **Réel vérifié** : 48 809 prévisions rejouées sur 515 titres en 84 s ; couverture P10–P90 87,5 %, BSS +0,002 ; 1 083 fenêtres exclues (ruptures non ajustées, 58 titres) |
+| Calibration des intervalles par le walk-forward | **Réel vérifié** hors échantillon (2021-2026, 8 titres, 560 prévisions) : direction juste 40,9 % → 59,8 %, pinball 0,0321 → 0,0302, couverture 93,9 % → 86,3 % |
+| Stratégie sur l'univers filtré | **Réel vérifié** : 114 sociétés éligibles ; backtest 3 ans CAGR +8,6 %, MDD −15,9 % (8 titres seuls : −1,4 %, −25,9 %) |
+| Performance | Calcul des variables de marché 18× plus rapide (cache des formateurs de fuseau) |
+

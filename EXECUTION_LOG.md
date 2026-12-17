@@ -470,3 +470,12 @@ déclarée, santé restaurée). Puis : collecte des cours par paquets parallèle
 première collecte automatique en ~4 min, 24 pages parcourues connecté sans erreur, stratégie proposée et
 backtestée sur 765 séances réelles. Blocages externes : Stooq, GDELT et filings.xbrl.org coupés par le
 réseau cloud ; site AMF en maintenance lors d'une relecture ; SEC sans contact ; clés à créer.
+
+## Densification et décisions fondées sur la preuve — 2026-12-17
+
+Univers coté à Paris (AMF + Yahoo, 520 sociétés), 1,2 M de séances réelles, dividendes de l'univers ;
+validation walk-forward du modèle (48 809 prévisions rejouées, ruptures non ajustées exclues) qui calibre les
+intervalles des prévisions (amélioration hors échantillon sur tous les indicateurs) ; prévisions quotidiennes ;
+stratégies sur l'univers filtré par la qualité des données ; garde-fou contre les rendements exceptionnels ;
+variables de marché 18× plus rapides (cache Intl). Prévisions réelles résolues : aucune encore (la première
+échéance à 3 mois tombe en mars 2027) — la calibration directionnelle reste donc neutre.

@@ -149,6 +149,9 @@
 | `ingest_dividends` | Daily 06:10 | 06:10 CET |
 | `ingest_earnings` | Daily 06:20 | 06:20 CET |
 | `ingest_regulatory` | Every 3600s | 06:00-22:00 CET |
+| `ingest_universe` | Weekly (Sat 06:30) | Samedi |
+| `model_validation` | Weekly (Sun 19:40) | Dimanche |
+| `forecast_daily` | Daily 19:05 (Mon–Fri) | Après clôture |
 | `ingest_quote_history` | Daily 18:45 | Après clôture + 1 h |
 | `ingest_macro_series` | Every 21600s | 24/7 |
 | `ingest_reference` | Weekly (Sun 05:10) | Dimanche |

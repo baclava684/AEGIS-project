@@ -113,6 +113,9 @@ export function loadConfig(overrides = {}) {
     openFigiApiKey: process.env.OPENFIGI_API_KEY || '',
     // Actualités GDELT (gratuit, sans clé, 1 requête / 5 s) : désactivable.
     enableGdelt: (process.env.ENABLE_GDELT ?? 'true') !== 'false',
+    // Univers élargi : émetteurs cotés à Paris (AMF + Yahoo), hors liste de suivi (watchlist = 0).
+    enableUniverse: boolEnv('ENABLE_UNIVERSE', true),
+    universeMax: intEnv('UNIVERSE_MAX', 600),
     amfInfoFinanciereUrl: process.env.AMF_INFO_FINANCIERE_URL ?? 'https://www.info-financiere.gouv.fr/api/explore/v2.1',
     amfLookbackDays: intEnv('AMF_LOOKBACK_DAYS', 30),
     ecbDataApiUrl: process.env.ECB_DATA_API_URL ?? 'https://data-api.ecb.europa.eu/service/data',

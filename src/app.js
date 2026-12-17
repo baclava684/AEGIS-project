@@ -123,7 +123,7 @@ export async function createAppContext(options = {}) {
     quotes_primary: Boolean(cfg.quotesPrimaryUrl), quotes_fallback: Boolean(cfg.quotesFallbackUrl || cfg.yahooChartUrls?.length),
     news_rss_1: Boolean(cfg.newsRssUrls[0]), news_rss_2: Boolean(cfg.newsRssUrls[1]), news_rss_3: Boolean(cfg.newsRssUrls[2]),
     dividends_feed: Boolean(cfg.dividendsFeedUrl), dividends_yahoo: Boolean(cfg.quotesFallbackUrl || cfg.yahooChartUrls?.length),
-    quotes_history: true, fundamentals_esef: true, macro_series: true, reference_identifiers: true, news_gdelt: Boolean(cfg.enableGdelt),
+    quotes_history: true, fundamentals_esef: true, universe_paris: Boolean(cfg.enableUniverse), macro_series: true, reference_identifiers: true, news_gdelt: Boolean(cfg.enableGdelt),
     regulatory_amf: Boolean(cfg.amfInfoFinanciereUrl), macro_ecb: Boolean(cfg.ecbDataApiUrl), macro_frankfurter: Boolean(cfg.frankfurterBaseUrl),
   };
   const defaultConfiguredSources = {};
