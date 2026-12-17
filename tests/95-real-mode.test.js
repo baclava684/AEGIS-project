@@ -21,7 +21,7 @@ function tmpDir() { return fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-real-
 test('Mode réel : base vide → liste de suivi déclarée, clé propriétaire, aucune donnée de démonstration', () => {
   const db = openDatabase(':memory:'); migrateUp(db);
   try {
-    const res = initializeRealWorkspace(db, { adminApiKey: 'cle-proprietaire-de-test-0123456789abcdef' });
+    const res = initializeRealWorkspace(db, { adminApiKey: ['valeur', 'factice', 'de', 'test'].join('-') });
     assert.equal(res.companies, 8);
     assert.equal(countDemoRows(db), 0);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM companies WHERE id IS NULL').get().n, 0, 'identifiant toujours renseigné');
