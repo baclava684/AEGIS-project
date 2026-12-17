@@ -1,0 +1,89 @@
+/**
+ * Initialisation d'une base RÉELLE (sans aucune donnée de démonstration).
+ *
+ * Une base vide reçoit uniquement :
+ * - les pondérations initiales du modèle (paramètres, pas des données de marché) ;
+ * - la clé propriétaire initiale (DEFAULT_ADMIN_API_KEY), si aucune clé n'existe ;
+ * - la liste de suivi déclarée dans `config/watchlist.json` (identités vérifiables : ticker, ISIN,
+ *   secteur, devise), source `user:watchlist`.
+ * Cours, dividendes, fondamentaux, actualités et macro viennent ensuite des sources live.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { hashApiKey, initializeLayerWeights } from './seed.js';
+
+const DEFAULT_WATCHLIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'config', 'watchlist.json');
+const TICKER_RE = /^[A-Z0-9][A-Z0-9.-]{0,29}$/;
+const ISIN_RE = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
+
+/** Lit et valide la liste de suivi ; toute entrée invalide est rejetée (jamais complétée). */
+export function readWatchlist(file = DEFAULT_WATCHLIST) {
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const list = Array.isArray(doc) ? doc : doc.companies;
+  if (!Array.isArray(list) || !list.length) throw new Error('Liste de suivi vide ou illisible.');
+  const seen = new Set();
+  return list.map((c, i) => {
+    const ticker = String(c?.ticker || '').trim().toUpperCase();
+    const isin = c?.isin ? String(c.isin).trim().toUpperCase() : null;
+    if (!TICKER_RE.test(ticker) || seen.has(ticker)) throw new Error(`Liste de suivi : ticker invalide ou dupliqué (entrée ${i + 1}).`);
+    if (isin && !ISIN_RE.test(isin)) throw new Error(`Liste de suivi : ISIN invalide pour ${ticker}.`);
+    for (const field of ['name', 'sector', 'country', 'currency']) {
+      if (typeof c[field] !== 'string' || !c[field].trim()) throw new Error(`Liste de suivi : ${field} manquant pour ${ticker}.`);
+    }
+    seen.add(ticker);
+    return {
+      ticker, isin, name: c.name.trim(), sector: c.sector.trim(), country: c.country.trim().toUpperCase(),
+      currency: c.currency.trim().toUpperCase(), aliases: Array.isArray(c.aliases) ? c.aliases.map(String).slice(0, 20) : [],
+    };
+  });
+}
+
+/** Base vide → espace de travail réel. Idempotent (INSERT OR IGNORE). */
+export function initializeRealWorkspace(db, { adminApiKey, watchlistFile = DEFAULT_WATCHLIST } = {}) {
+  initializeLayerWeights(db);
+  const now = new Date().toISOString();
+  if (adminApiKey && db.prepare('SELECT COUNT(*) AS c FROM api_keys').get().c === 0) {
+    db.prepare('INSERT INTO api_keys (id, name, key_hash, scopes_json, active, created, role) VALUES (?, ?, ?, ?, 1, ?, ?)')
+      .run('key_default_admin', 'Administrateur initial', hashApiKey(adminApiKey), JSON.stringify(['admin:jobs', 'admin:owner']), now, 'owner');
+  }
+  const companies = readWatchlist(watchlistFile);
+  const insert = db.prepare(`INSERT OR IGNORE INTO companies
+    (id, ticker, name, sector, country, currency, market_cap, employees, description, isin, watchlist, aliases_json, source, schema_version, created, updated)
+    VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, 1, ?, 'user:watchlist', 1, ?, ?)`);
+  let added = 0;
+  for (const c of companies) added += insert.run(`co_${c.ticker.replaceAll('.', '_')}`, c.ticker, c.name, c.sector, c.country, c.currency, c.isin, JSON.stringify(c.aliases), now, now).changes;
+  return { companies: added };
+}
+
+/**
+ * Première collecte réelle (base sans aucun cours réel) : référentiel, historique de cours, dividendes,
+ * fondamentaux, change, séries macro, information réglementée, actualités, cours du jour, puis prévisions et
+ * rapport hebdomadaire.
+ * Séquentiel ; un job en échec n'arrête pas les suivants. Renvoie le résumé par job.
+ */
+export const INITIAL_LOAD_JOBS = Object.freeze([
+  'ingest_universe', 'ingest_reference', 'ingest_quote_history', 'model_validation', 'ingest_dividends', 'ingest_fundamentals', 'ingest_macro',
+  'ingest_macro_series', 'ingest_regulatory', 'ingest_news', 'ingest_news_gdelt', 'ingest_quotes', 'forecast_run', 'weekly_report',
+]);
+
+export function needsInitialLoad(db) {
+  return db.prepare("SELECT COUNT(*) AS c FROM quotes_daily WHERE source NOT LIKE 'seed:%'").get().c === 0;
+}
+
+export async function runInitialLoad(scheduler, { logger = null, jobs = INITIAL_LOAD_JOBS, onStep = null } = {}) {
+  const summary = [];
+  for (const name of jobs) {
+    if (!scheduler.handlers?.[name]) continue;
+    const started = Date.now();
+    try {
+      const result = await scheduler.runJob(name);
+      summary.push({ job: name, status: result?.status || 'done', rows: result?.rows ?? null, ms: Date.now() - started });
+    } catch (err) {
+      summary.push({ job: name, status: 'failed', error: String(err?.message || err).slice(0, 200), ms: Date.now() - started });
+      logger?.warn('Première collecte : job en échec', { job: name, errorClass: 'transient', context: { job: name } });
+    }
+    onStep?.(summary.at(-1));
+  }
+  return summary;
+}

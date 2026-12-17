@@ -1,0 +1,158 @@
+/**
+ * Historique de cours journaliers réels et attestation de clôture.
+ *
+ * Sans historique, l'application ne peut ni calculer de volatilité, ni backtester, ni résoudre une
+ * prévision : le relevé ponctuel du cours ne suffit pas. Ce module rapatrie les barres journalières
+ * (Yahoo chart, repli Stooq CSV) et les dividendes détachés, puis atteste chaque clôture d'une séance
+ * terminée : l'attestation est la déclaration de l'opérateur qu'une barre a été relevée auprès d'une
+ * source nommée au moins une heure après la clôture de la place (règle `hasVerifiedClose`). Elle n'est
+ * jamais apposée sur la séance en cours ni sur une source de démonstration.
+ */
+import { hasVerifiedClose, isUntrustedSource, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+
+const DEFAULT_YAHOO = 'https://query1.finance.yahoo.com/v8/finance/chart/{ticker}';
+const MAX_BARS = 6_000; // ~ 24 ans de séances : borne de sécurité
+
+/** Appose l'attestation de clôture si (et seulement si) la règle de clôture l'accepte. */
+export function attestClose(quote, { now = new Date() } = {}) {
+  if (!quote || isUntrustedSource(quote.source) || quote.close_verified_at) return quote;
+  const verifiedAt = now.toISOString();
+  const candidate = {
+    ...quote,
+    close_verified_at: verifiedAt,
+    close_verification: `Barre journalière relevée auprès de ${String(quote.source).split(':')[0]} après la clôture de la séance (${verifiedAt}) ; attestation automatique de l'opérateur, non cryptographique.`,
+  };
+  return hasVerifiedClose(candidate, { now }) ? candidate : quote;
+}
+
+/** Date de séance d'un horodatage, dans le fuseau de la place (jamais en UTC brut). */
+function sessionDate(epochSeconds, timezone) {
+  return marketDate(new Date(epochSeconds * 1000), timezone);
+}
+
+const num = (value) => (value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value));
+
+/** Réponse Yahoo chart (interval=1d) → barres journalières + dividendes. */
+export function parseYahooHistory(payload, ticker, { now = new Date(), sourceName = 'quotes_history' } = {}) {
+  const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
+  const result = data?.chart?.result?.[0];
+  if (!result) throw new Error(`Historique indisponible pour ${ticker}.`);
+  const timezone = marketSchedule(ticker)?.timezone || result.meta?.exchangeTimezoneName || 'Europe/Paris';
+  const ts = Array.isArray(result.timestamp) ? result.timestamp : [];
+  const q = result.indicators?.quote?.[0] || {};
+  const adj = result.indicators?.adjclose?.[0]?.adjclose || [];
+  const today = marketDate(now, timezone);
+  const byDate = new Map();
+  for (let i = 0; i < ts.length && i < MAX_BARS * 2; i += 1) {
+    const close = num(q.close?.[i]);
+    if (!Number.isFinite(Number(ts[i])) || close === null || close <= 0) continue; // barre vide : ignorée, jamais 0
+    const date = sessionDate(Number(ts[i]), timezone);
+    if (!isValidCivilDate(date) || date > today) continue;
+    byDate.set(date, {
+      ticker, date, open: num(q.open?.[i]), high: num(q.high?.[i]), low: num(q.low?.[i]), close,
+      volume: num(q.volume?.[i]), adj_close: num(adj[i]), source: `${sourceName}:yahoo-chart`,
+    });
+  }
+  const dividends = Object.values(result.events?.dividends || {})
+    .map((d) => ({ date: Number.isFinite(Number(d?.date)) ? sessionDate(Number(d.date), timezone) : null, amount: num(d?.amount) }))
+    .filter((d) => d.date && isValidCivilDate(d.date) && d.date <= today && d.amount !== null && d.amount > 0)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    bars: [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-MAX_BARS),
+    dividends,
+    currency: typeof result.meta?.currency === 'string' ? result.meta.currency : null,
+  };
+}
+
+/** CSV Stooq complet (`Date,Open,High,Low,Close,Volume`) → barres journalières. */
+export function parseStooqHistory(csv, ticker, { now = new Date(), sourceName = 'quotes_history' } = {}) {
+  const lines = String(csv || '').trim().split(/\r?\n/).filter(Boolean);
+  if (lines.length < 2) throw new Error(`Historique Stooq vide pour ${ticker}.`);
+  const header = lines[0].toLowerCase().split(',').map((h) => h.trim());
+  const col = (name) => header.indexOf(name);
+  if (col('date') < 0 || col('close') < 0) throw new Error(`Historique Stooq inattendu pour ${ticker}.`);
+  const today = marketDate(now, marketSchedule(ticker)?.timezone || 'Europe/Paris');
+  const bars = [];
+  for (const line of lines.slice(1)) {
+    const cells = line.split(',').map((c) => c.trim());
+    const date = cells[col('date')];
+    const close = num(cells[col('close')]);
+    if (!isValidCivilDate(date) || date > today || close === null || close <= 0) continue;
+    const get = (name) => (col(name) >= 0 ? num(cells[col(name)]) : null);
+    bars.push({ ticker, date, open: get('open'), high: get('high'), low: get('low'), close, volume: get('volume'), adj_close: null, source: `${sourceName}:stooq-csv` });
+  }
+  return { bars: bars.slice(-MAX_BARS), dividends: [], currency: null };
+}
+
+/** Symbole Stooq : `MC.PA` → `mc.fr`, `ASML.AS` → `asml.nl`. */
+export function stooqHistorySymbol(ticker) {
+  const [base, suffix] = String(ticker).toLowerCase().split('.');
+  const map = { pa: 'fr', as: 'nl', de: 'de', l: 'uk' };
+  return suffix ? `${base}.${map[suffix] || suffix}` : `${base}.us`;
+}
+
+/**
+ * Historique d'un titre : Yahoo d'abord, Stooq en repli. `range` Yahoo : `10y` au premier passage,
+ * `1mo` ensuite (révisions et séances manquées comprises).
+ */
+export async function fetchQuoteHistory({ ticker, range = '1mo', fetchText, fetchImpl, timeoutMs = 20_000, yahooTemplate = DEFAULT_YAHOO, now = () => new Date() }) {
+  const errors = [];
+  try {
+    const url = new URL(yahooTemplate.replace('{ticker}', encodeURIComponent(ticker)));
+    url.searchParams.set('interval', '1d');
+    url.searchParams.set('range', range);
+    url.searchParams.set('events', 'div|splits');
+    const body = await fetchText(url.toString(), { fetchImpl, timeoutMs, headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 (compatible; Meridien/1.0)' } });
+    const parsed = parseYahooHistory(body, ticker, { now: now() });
+    if (parsed.bars.length) return { ...parsed, provider: 'yahoo' };
+    errors.push('yahoo: aucune barre');
+  } catch { errors.push('yahoo'); }
+  try {
+    const body = await fetchText(`https://stooq.com/q/d/l/?s=${encodeURIComponent(stooqHistorySymbol(ticker))}&i=d`, { fetchImpl, timeoutMs, headers: { Accept: 'text/csv' } });
+    const parsed = parseStooqHistory(body, ticker, { now: now() });
+    if (parsed.bars.length) return { ...parsed, provider: 'stooq' };
+    errors.push('stooq: aucune barre');
+  } catch { errors.push('stooq'); }
+  throw new Error(`Historique indisponible pour ${ticker} (${errors.join(', ')}).`);
+}
+
+/**
+ * Persistance idempotente (clé ticker + date). Une barre déjà attestée garde son attestation tant que
+ * la clôture ne change pas ; une révision de clôture retire l'attestation puis la réappose si la règle
+ * l'accepte encore.
+ */
+export function persistQuoteHistory(db, bars, { now = new Date() } = {}) {
+  const stamp = now.toISOString();
+  const stmt = db.prepare(`
+    INSERT INTO quotes_daily (id, ticker, date, open, high, low, close, volume, adj_close, source, schema_version, created, updated, close_verified_at, close_verification)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+    ON CONFLICT(ticker, date) DO UPDATE SET
+      open=excluded.open, high=excluded.high, low=excluded.low, volume=excluded.volume,
+      adj_close=COALESCE(excluded.adj_close, quotes_daily.adj_close), updated=excluded.updated,
+      close_verified_at=CASE WHEN quotes_daily.close=excluded.close AND quotes_daily.close_verified_at IS NOT NULL
+        THEN quotes_daily.close_verified_at ELSE excluded.close_verified_at END,
+      close_verification=CASE WHEN quotes_daily.close=excluded.close AND quotes_daily.close_verified_at IS NOT NULL
+        THEN quotes_daily.close_verification ELSE excluded.close_verification END,
+      source=CASE WHEN quotes_daily.close=excluded.close AND quotes_daily.close_verified_at IS NOT NULL
+        THEN quotes_daily.source ELSE excluded.source END,
+      close=excluded.close
+  `);
+  let written = 0;
+  let attested = 0;
+  db.exec('BEGIN');
+  try {
+    for (const bar of bars || []) {
+      if (!bar?.ticker || !isValidCivilDate(bar.date) || !Number.isFinite(bar.close) || bar.close <= 0) continue;
+      const row = attestClose(bar, { now });
+      if (row.close_verified_at) attested += 1;
+      stmt.run(`q_${row.ticker}_${row.date}`, row.ticker, row.date, row.open ?? null, row.high ?? null, row.low ?? null, row.close,
+        row.volume ?? null, row.adj_close ?? null, row.source, stamp, stamp, row.close_verified_at ?? null, row.close_verification ?? null);
+      written += 1;
+    }
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  return { written, attested };
+}

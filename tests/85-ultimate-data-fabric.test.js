@@ -488,8 +488,8 @@ test('Consensus devise (GBX vs GBP) & purge cache / observations', () => {
   }
 });
 
-test('API + MCP + consensus + purge cache + pipeline épistémique + catalogue 27 fournisseurs', async (t) => {
-  assert.equal(PROVIDER_CATALOG.length, 27);
+test('API + MCP + consensus + purge cache + pipeline épistémique + catalogue 31 fournisseurs (27 Data Fabric + 4 référentiel/macro/GDELT)', async (t) => {
+  assert.equal(PROVIDER_CATALOG.length, 31);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-fabric-api-'));
   const ctx = await createAppContext({
     startScheduler: false, skipBootstrapSync: true, silentLogs: true,
@@ -519,9 +519,9 @@ test('API + MCP + consensus + purge cache + pipeline épistémique + catalogue 2
   });
 
   const healthRes = await (await fetch(`${base}/api/v1/data/providers/health`)).json();
-  assert.equal(healthRes.total_providers, 27);
-  assert.equal(healthRes.zero_key_count, 19);
-  assert.equal(healthRes.free_key_count, 8);
+  assert.equal(healthRes.total_providers, 31);
+  assert.equal(healthRes.zero_key_count, 22);
+  assert.equal(healthRes.free_key_count, 9);
   assert.ok(Number.isFinite(healthRes.cache.total_bytes));
   assert.ok(Number.isFinite(healthRes.cache.expired_entries));
   assert.ok(Number.isFinite(healthRes.cache.coalesced_hits));
@@ -614,14 +614,14 @@ test('API + MCP + consensus + purge cache + pipeline épistémique + catalogue 2
 
   // 3 nouveaux outils MCP read:data
   const mcpHealth = await invokeMcpTool({ toolName: 'get_provider_health', args: {}, principal: writer, ctx });
-  assert.equal(mcpHealth.total_providers, 27);
+  assert.equal(mcpHealth.total_providers, 31);
   const mcpFeat = await invokeMcpTool({ toolName: 'get_macro_features', args: {}, principal: writer, ctx });
   assert.equal(mcpFeat.regime, 'constructive');
   const mcpCons = await invokeMcpTool({ toolName: 'get_quote_consensus', args: { ticker: 'AIR.PA' }, principal: writer, ctx });
   assert.equal(mcpCons.consensus.length, 1);
 
   // Utilitaire direct buildProviderHealthSummary
-  assert.equal(buildProviderHealthSummary({ db: ctx.db, providers: ctx.providers, ingestion: ctx.ingestion }).total_providers, 27);
+  assert.equal(buildProviderHealthSummary({ db: ctx.db, providers: ctx.providers, ingestion: ctx.ingestion }).total_providers, 31);
 });
 
 test('httpCache : single-flight coalescing, retry avec Retry-After, stale-if-error', async () => {
