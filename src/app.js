@@ -189,7 +189,7 @@ export async function createAppContext(options = {}) {
       fetchImpl: options.fetchImpl || fetch,
       timeoutMs: cfg.llmTimeoutMs,
       logger,
-      // Journal d'usage LLM (migration 027) : métadonnées d'appel uniquement, best-effort.
+      // Journal d'usage LLM (migration 031) : métadonnées d'appel uniquement, best-effort.
       usageRecorder: (entry) => recordLlmCall(db, entry),
     })
     : null;
