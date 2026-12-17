@@ -6,6 +6,7 @@ import { CircuitBreaker } from './circuitBreaker.js';
 import { StaleWhileRevalidateCache, CACHE_TTLS } from './cache.js';
 import { hasVerifiedClose, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { persistRegulatoryPublications } from './amf.js';
+import { persistMacroObservations } from './macroSeries.js';
 
 function toArray(value) {
   if (Array.isArray(value)) return value;
@@ -43,6 +44,13 @@ export class IngestionService {
       quotes_primary: new CircuitBreaker('quotes_primary'),
       quotes_fallback: new CircuitBreaker('quotes_fallback'),
       quotes_fmp: new CircuitBreaker('quotes_fmp'),
+      quotes_eodhd: new CircuitBreaker('quotes_eodhd'),
+      quotes_twelve_data: new CircuitBreaker('quotes_twelve_data'),
+      quotes_alpha_vantage: new CircuitBreaker('quotes_alpha_vantage'),
+      quotes_finnhub: new CircuitBreaker('quotes_finnhub'),
+      news_gdelt: new CircuitBreaker('news_gdelt'),
+      macro_series: new CircuitBreaker('macro_series'),
+      reference_identifiers: new CircuitBreaker('reference_identifiers'),
       news_rss_1: new CircuitBreaker('news_rss_1'),
       news_rss_2: new CircuitBreaker('news_rss_2'),
       news_rss_3: new CircuitBreaker('news_rss_3'),
@@ -123,7 +131,7 @@ export class IngestionService {
     }
 
     // Toutes les sources cours disponibles sont essayées dans l’ordre, y compris la clé FMP.
-    const quoteSources = ['quotes_primary', 'quotes_fallback', 'quotes_fmp']
+    const quoteSources = ['quotes_primary', 'quotes_fallback', 'quotes_fmp', 'quotes_eodhd', 'quotes_twelve_data', 'quotes_alpha_vantage', 'quotes_finnhub']
       .filter((name) => typeof this.adapters[name] === 'function' && (!this.enableLiveFetch || this.configuredSources?.[name] !== false));
     const sourcesDown = [];
     for (const srcName of quoteSources) {
@@ -599,6 +607,53 @@ export class IngestionService {
       });
       return { items: [], written: 0, degraded: true, sourcesDown: [name] };
     }
+  }
+
+  /**
+   * Exécution générique d'une source « collecte + persistance » : désactivée → aucune requête ;
+   * absente hors live → rien (jamais de donnée fictive) ; échec → dégradé sans écriture.
+   */
+  async #runSource(name, job, persist) {
+    if (this.enableLiveFetch && this.configuredSources?.[name] === false) return { written: 0, disabled: true, degraded: false, sourcesDown: [] };
+    if (typeof this.adapters[name] !== 'function') {
+      return { written: 0, local_only: !this.enableLiveFetch, degraded: this.enableLiveFetch, sourcesDown: this.enableLiveFetch ? [name] : [] };
+    }
+    try {
+      const result = await this.breakers[name].execute(this.adapters[name]);
+      return { ...persist(result), sourcesDown: [] };
+    } catch {
+      this.logger.warn(`Source indisponible (${name})`, { job, errorClass: 'transient', context: { source: name, error: 'Source indisponible (détails sensibles masqués).' } });
+      return { written: 0, degraded: true, sourcesDown: [name] };
+    }
+  }
+
+  /** Séries macro officielles (BCE, Eurostat, OCDE) → macro_observations (hors score). */
+  fetchMacroSeries() {
+    return this.#runSource('macro_series', 'ingest_macro_series', (r) => ({
+      written: persistMacroObservations(this.db, r.items), fetched: r.items.length, failed: r.failed, degraded: r.failed.length > 0,
+    }));
+  }
+
+  /** Référentiel LEI / FIGI : ne remplit que les identifiants manquants, jamais d'écrasement. */
+  fetchReferenceIdentifiers() {
+    return this.#runSource('reference_identifiers', 'ingest_reference', (r) => {
+      const now = new Date().toISOString();
+      const stmt = this.db.prepare(`UPDATE companies SET lei = COALESCE(lei, ?), figi = COALESCE(figi, ?), composite_figi = COALESCE(composite_figi, ?),
+        identifiers_checked_at = ? WHERE ticker = ?`);
+      let written = 0;
+      for (const u of r.updates || []) {
+        stmt.run(u.lei ?? null, u.figi ?? null, u.composite_figi ?? null, now, u.ticker);
+        if (u.lei || u.figi) written += 1;
+      }
+      return { written, failed: r.failed || [], degraded: (r.failed || []).length > 0 };
+    });
+  }
+
+  /** Actualités GDELT (sans tonalité : stockées, exclues du score par le pipeline). */
+  fetchGdelt() {
+    return this.#runSource('news_gdelt', 'ingest_news_gdelt', (r) => ({
+      written: this.persistNews(r.items), fetched: r.items.length, failed: r.failed_tickers, degraded: r.failed_tickers.length > 0,
+    }));
   }
 
   async fetchInsider() {

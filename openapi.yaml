@@ -586,6 +586,23 @@ paths:
       responses:
         '200': { description: "ticker, from_date, as_of, days, entries sourcées, coverage avec troncature, interpretation et warnings. predictive_score null, causal_claim false." }
         '400': { description: "Symbole, date ou fenêtre invalide" }
+  /api/v1/macro/series:
+    get:
+      summary: Catalogue des séries macro officielles (BCE, Eurostat, OCDE) avec dernière observation
+      description: Observations publiées telles quelles, stockées hors score (macro_observations). latest null si aucune observation collectée.
+      responses:
+        '200': { description: "data (id, provider, label, unit, frequency, licence, latest, observations) et meta" }
+  /api/v1/macro/series/{series_id}:
+    get:
+      summary: Historique d'une série macro officielle
+      parameters:
+        - { name: series_id, in: path, required: true, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 20000, default: 5000 } }
+      responses:
+        '200': { description: "series (métadonnées et licence) et data (period, period_date, value), ordre chronologique" }
+        '400': { description: "Date ou limite invalide" }
+        '404': { description: "Série inconnue" }
   /api/v1/regulatory-publications:
     get:
       summary: Information réglementée AMF des émetteurs suivis (Info-financière, DILA)

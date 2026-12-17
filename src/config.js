@@ -100,13 +100,21 @@ export function loadConfig(overrides = {}) {
     // réutilisation autorisée avec citation de la source), Frankfurter (republication BCE) en repli.
     // Information réglementée AMF (Info-financière, DILA, Licence Ouverte) : métadonnées des publications
     // des émetteurs suivis (filtre ISIN), fenêtre glissante AMF_LOOKBACK_DAYS.
+    // Cours à clé personnelle gratuite (compte à créer par le propriétaire) ; préférer Admin › Fournisseurs.
+    eodhdApiKey: process.env.EODHD_API_KEY || '',
+    twelveDataApiKey: process.env.TWELVE_DATA_API_KEY || '',
+    alphaVantageApiKey: process.env.ALPHA_VANTAGE_API_KEY || '',
+    finnhubApiKey: process.env.FINNHUB_API_KEY || '',
+    openFigiApiKey: process.env.OPENFIGI_API_KEY || '',
+    // Actualités GDELT (gratuit, sans clé, 1 requête / 5 s) : désactivable.
+    enableGdelt: (process.env.ENABLE_GDELT ?? 'true') !== 'false',
     amfInfoFinanciereUrl: process.env.AMF_INFO_FINANCIERE_URL ?? 'https://www.info-financiere.gouv.fr/api/explore/v2.1',
     amfLookbackDays: intEnv('AMF_LOOKBACK_DAYS', 30),
     ecbDataApiUrl: process.env.ECB_DATA_API_URL ?? 'https://data-api.ecb.europa.eu/service/data',
     fxQuoteCurrencies: (process.env.FX_QUOTE_CURRENCIES || process.env.FRANKFURTER_QUOTE_CURRENCIES || 'USD,GBP,JPY,CHF,CAD')
       .split(',').map((currency) => currency.trim().toUpperCase()).filter(Boolean),
     // Taux de change officiels sans clé (Frankfurter / Banque centrale européenne).
-    frankfurterBaseUrl: process.env.FRANKFURTER_BASE_URL || 'https://api.frankfurter.dev/v2',
+    frankfurterBaseUrl: process.env.FRANKFURTER_BASE_URL || 'https://api.frankfurter.dev/v1',
     frankfurterBaseCurrency: (process.env.FRANKFURTER_BASE_CURRENCY || 'EUR').toUpperCase(),
     frankfurterQuoteCurrencies: (process.env.FRANKFURTER_QUOTE_CURRENCIES || 'USD,GBP,JPY,CHF,CAD')
       .split(',').map((currency) => currency.trim().toUpperCase()).filter(Boolean),

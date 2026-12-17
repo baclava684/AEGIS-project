@@ -2,6 +2,7 @@ import { listSecQueue, retrySecQueueEntry } from './ingestion/secQueueAdmin.js';
 import { getSecDiagnostics } from './ingestion/secDiagnostics.js';
 import { listPolitical, normalizeUsDisclosure, persistPolitical } from './ingestion/political.js';
 import { listRegulatoryPublications } from './ingestion/amf.js';
+import { MACRO_SERIES, listMacroSeries, macroSeriesHistory } from './ingestion/macroSeries.js';
 import { computeMovers } from './engine/movers.js';
 import { computeMarketSignals } from './engine/marketSignals.js';
 import { listDividendEvents, computeDividendYields } from './engine/dividends.js';
@@ -908,6 +909,25 @@ export function createHttpServer(ctx) {
           if (!isValidCivilDate(asOf) || asOf > marketDate(new Date(), config.timezone)) return sendJson(res, 400, { error: 'Date invalide ou future.' });
           try { return sendJson(res, 200, crossReference(db, decodeURIComponent(crossRefMatch[1]), { days, asOf })); }
           catch { return sendJson(res, 400, { error: 'Symbole ou fenêtre invalide.' }); }
+        }
+
+        // ---- Séries macro officielles (BCE, Eurostat, OCDE), hors score ----
+        if (method === 'GET' && pathname === '/api/v1/macro/series') {
+          return sendJson(res, 200, { data: listMacroSeries(db), meta: { note: 'Observations publiées, stockées hors score (macro_observations).' } });
+        }
+        const macroSeriesMatch = method === 'GET' ? pathname.match(/^\/api\/v1\/macro\/series\/([a-z0-9_]{1,64})$/) : null;
+        if (macroSeriesMatch) {
+          const series = MACRO_SERIES.find((s) => s.id === macroSeriesMatch[1]);
+          if (!series) return sendJson(res, 404, { error: 'Série inconnue' });
+          const from = urlObj.searchParams.get('from');
+          if (from !== null && !isValidCivilDate(from)) return sendJson(res, 400, { error: 'Date from invalide' });
+          const limitRaw = urlObj.searchParams.get('limit');
+          const limit = limitRaw === null ? 5000 : Number(limitRaw);
+          if (!Number.isInteger(limit) || limit < 1 || limit > 20000) return sendJson(res, 400, { error: 'limit : entier entre 1 et 20000' });
+          return sendJson(res, 200, {
+            series: { id: series.id, provider: series.provider, label: series.label, unit: series.unit, frequency: series.frequency, licence: series.licence },
+            data: macroSeriesHistory(db, series.id, { from, limit }),
+          });
         }
 
         // ---- Information réglementée AMF (Info-financière) ----

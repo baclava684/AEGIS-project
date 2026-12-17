@@ -112,7 +112,7 @@ export const PROVIDER_CATALOG = Object.freeze([
     country: 'EU',
     docs_url: 'https://frankfurter.dev/',
     signup_url: null,
-    base_url: 'https://api.frankfurter.dev/v2',
+    base_url: 'https://api.frankfurter.dev/v1',
     auth_type: 'none',
     auth_note: 'Aucune clé.',
     pricing: 'public',
@@ -124,6 +124,111 @@ export const PROVIDER_CATALOG = Object.freeze([
     sources: ['macro_frankfurter'],
     env_credential: null,
     test: { kind: 'frankfurter' },
+  },
+  {
+    id: 'eodhd',
+    name: 'EODHD (EOD Historical Data)',
+    category: 'market',
+    priority: 2,
+    country: 'INTL',
+    docs_url: 'https://eodhd.com/financial-apis/api-for-historical-data-and-volumes',
+    signup_url: 'https://eodhd.com/register',
+    base_url: 'https://eodhd.com/api',
+    auth_type: 'api_key',
+    auth_note: 'Clé personnelle (compte gratuit à créer par le propriétaire) ; transmise en paramètre `api_token`, jamais journalisée.',
+    pricing: 'freemium — gratuit 20 appels/jour, 1 an ; EOD 19,99 €/mois (page pricing, 2026-12-16)',
+    coverage: 'Cours de fin de journée mondiaux, dont Euronext (suffixes .PA / .AS) ; Paris non vérifié en réel (aucune clé).',
+    delay: 'Fin de journée.',
+    quota_note: 'Palier gratuit : 20 appels/jour.',
+    license_note: 'Conditions du plan souscrit (usage personnel au palier gratuit, à vérifier).',
+    integration_status: 'integrated',
+    sources: ['quotes_eodhd'],
+    env_credential: 'eodhdApiKey',
+    test: { kind: 'eodhd' },
+  },
+  {
+    id: 'macro_official',
+    name: 'Séries macro officielles (BCE, Eurostat, OCDE)',
+    category: 'macro',
+    priority: 1,
+    country: 'EU',
+    docs_url: 'https://data.ecb.europa.eu/help/api/overview',
+    signup_url: null,
+    base_url: null,
+    auth_type: 'none',
+    auth_note: 'Aucune clé (BCE SDMX, Eurostat JSON-stat, OCDE SDMX).',
+    pricing: 'public',
+    coverage: '€STR, taux de dépôt BCE, courbe AAA 2 et 10 ans, IPCH zone euro et France, chômage France, indicateurs avancés OCDE (France, Allemagne, États-Unis, G7). Historique depuis 2000.',
+    delay: 'Quotidien (BCE) ou mensuel (Eurostat, OCDE), selon la publication.',
+    quota_note: 'Aucun quota publié ; 11 requêtes séquentielles toutes les 6 h.',
+    license_note: 'BCE : citer « Source : statistiques BCE » ; Eurostat : réutilisation avec mention de la source ; OCDE : conditions OCDE. Stocké hors score (macro_observations).',
+    integration_status: 'integrated',
+    sources: ['macro_series'],
+    env_credential: null,
+    test: null,
+  },
+  {
+    id: 'gleif',
+    name: 'GLEIF (LEI) et OpenFIGI (FIGI)',
+    category: 'reference',
+    priority: 2,
+    country: 'INTL',
+    docs_url: 'https://www.gleif.org/en/lei-data/gleif-api',
+    signup_url: null,
+    base_url: 'https://api.gleif.org/api/v1',
+    auth_type: 'none',
+    auth_note: 'Aucune clé (GLEIF) ; OpenFIGI fonctionne sans clé avec un débit réduit.',
+    pricing: 'public',
+    coverage: 'ISIN → LEI (GLEIF) et ISIN → FIGI / ticker (OpenFIGI) pour la table companies.',
+    delay: 'Hebdomadaire (dimanche 05:10).',
+    quota_note: 'OpenFIGI sans clé : lots de 10, 2,5 s entre lots.',
+    license_note: 'GLEIF : données sous licence CC0. OpenFIGI : conditions Bloomberg OpenFIGI (à revérifier).',
+    integration_status: 'integrated',
+    sources: ['reference_identifiers'],
+    env_credential: null,
+    test: null,
+  },
+  {
+    id: 'openfigi',
+    name: 'OpenFIGI (clé facultative)',
+    category: 'reference',
+    priority: 3,
+    country: 'INTL',
+    docs_url: 'https://www.openfigi.com/api',
+    signup_url: 'https://www.openfigi.com/user/signup',
+    base_url: 'https://api.openfigi.com/v3',
+    auth_type: 'api_key',
+    auth_note: 'Facultative : sans clé, le référentiel fonctionne avec un débit réduit.',
+    pricing: 'public',
+    coverage: 'Augmente le débit du job ingest_reference.',
+    delay: 'Hebdomadaire.',
+    quota_note: PENDING_VERIFICATION,
+    license_note: PENDING_VERIFICATION,
+    integration_status: 'integrated',
+    sources: [],
+    env_credential: 'openFigiApiKey',
+    test: null,
+  },
+  {
+    id: 'gdelt',
+    name: 'GDELT DOC 2.0 (actualités mondiales)',
+    category: 'news',
+    priority: 2,
+    country: 'INTL',
+    docs_url: 'https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/',
+    signup_url: null,
+    base_url: 'https://api.gdeltproject.org/api/v2/doc/doc',
+    auth_type: 'none',
+    auth_note: 'Aucune clé ; 1 requête toutes les 5 s au plus.',
+    pricing: 'public',
+    coverage: 'Articles de presse mondiaux FR/EN par société suivie (titre, lien, domaine, date). Sans tonalité : stockés, exclus du score.',
+    delay: 'Job horaire 06:00-23:00 ; fenêtre de 3 jours.',
+    quota_note: 'Limite publiée : 1 requête / 5 s ; réponse 429 au-delà.',
+    license_note: 'Accès libre ; les articles restent la propriété de leurs éditeurs (titre + lien seulement).',
+    integration_status: 'integrated',
+    sources: ['news_gdelt'],
+    env_credential: null,
+    test: null,
   },
   {
     id: 'stooq',
@@ -201,13 +306,13 @@ export const PROVIDER_CATALOG = Object.freeze([
     auth_type: 'api_key',
     auth_note: 'Clé personnelle à saisir dans Admin › Fournisseurs.',
     pricing: 'freemium — palier gratuit à vérifier',
-    coverage: PENDING_VERIFICATION,
+    coverage: 'Cours journaliers ; suffixe Paris `.PAR` non vérifié en réel (aucune clé).',
     delay: PENDING_VERIFICATION,
-    quota_note: PENDING_VERIFICATION,
+    quota_note: 'Palier gratuit annoncé : 25 requêtes/jour (page premium, 2026-12-16) ; réponses « Note »/« Information » traitées comme erreurs.',
     license_note: PENDING_VERIFICATION,
-    integration_status: 'registry_only',
-    sources: [],
-    env_credential: null,
+    integration_status: 'integrated',
+    sources: ['quotes_alpha_vantage'],
+    env_credential: 'alphaVantageApiKey',
     test: { kind: 'alpha_vantage' },
   },
   {
@@ -222,13 +327,13 @@ export const PROVIDER_CATALOG = Object.freeze([
     auth_type: 'api_key',
     auth_note: 'Clé personnelle à saisir dans Admin › Fournisseurs.',
     pricing: 'freemium — endpoints gratuits à vérifier',
-    coverage: PENDING_VERIFICATION,
+    coverage: 'Cotation US uniquement au palier gratuit ; l’Europe exige l’offre mondiale (≈ 3 500 $/mois).',
     delay: PENDING_VERIFICATION,
-    quota_note: PENDING_VERIFICATION,
+    quota_note: 'Palier gratuit : 60 appels/min, actions US seulement (page pricing, 2026-12-16).',
     license_note: PENDING_VERIFICATION,
-    integration_status: 'registry_only',
-    sources: [],
-    env_credential: null,
+    integration_status: 'integrated',
+    sources: ['quotes_finnhub'],
+    env_credential: 'finnhubApiKey',
     test: { kind: 'finnhub' },
   },
   {
@@ -243,13 +348,13 @@ export const PROVIDER_CATALOG = Object.freeze([
     auth_type: 'api_key',
     auth_note: 'Clé personnelle à saisir dans Admin › Fournisseurs.',
     pricing: 'freemium — palier gratuit à vérifier',
-    coverage: PENDING_VERIFICATION,
+    coverage: 'Séries journalières ; Euronext non garanti au palier gratuit.',
     delay: PENDING_VERIFICATION,
-    quota_note: PENDING_VERIFICATION,
+    quota_note: 'Palier gratuit : 800 appels/jour, 8/min, 3 marchés (page pricing, 2026-12-16) ; Euronext dès Grow (29 $).',
     license_note: PENDING_VERIFICATION,
-    integration_status: 'registry_only',
-    sources: [],
-    env_credential: null,
+    integration_status: 'integrated',
+    sources: ['quotes_twelve_data'],
+    env_credential: 'twelveDataApiKey',
     test: { kind: 'twelve_data' },
   },
 ].map((entry) => Object.freeze({ ...entry, last_verified_at: null })));
@@ -336,6 +441,9 @@ export function classifyTestResponse(kind, { status, text }) {
       }
       return typeof body.symbol === 'string' ? 'ok' : 'unexpected_response';
     }
+    case 'eodhd':
+      if (Array.isArray(body)) return 'ok';
+      return /limit/i.test(String(body?.message || body?.error || '')) ? 'quota_exceeded' : 'unexpected_response';
     case 'finnhub':
       if (typeof body.error === 'string') return /limit/i.test(body.error) ? 'quota_exceeded' : 'auth_failed';
       return Number.isFinite(body.c) ? 'ok' : 'unexpected_response';
@@ -366,6 +474,13 @@ function buildTestRequest(kind, { secret, config }) {
       url.searchParams.set('apikey', secret);
       return { url: url.toString(), headers: {} };
     }
+    case 'eodhd': {
+      const url = new URL('https://eodhd.com/api/eod/MC.PA');
+      url.searchParams.set('fmt', 'json');
+      url.searchParams.set('from', new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10));
+      url.searchParams.set('api_token', secret);
+      return { url: url.toString(), headers: {} };
+    }
     case 'finnhub':
       return { url: 'https://finnhub.io/api/v1/quote?symbol=AAPL', headers: { 'X-Finnhub-Token': secret } };
     case 'twelve_data':
@@ -379,8 +494,8 @@ function buildTestRequest(kind, { secret, config }) {
       return { url: `${base}/EXR/D.USD.EUR.SP00.A?lastNObservations=1&format=csvdata`, headers: { Accept: 'text/csv' } };
     }
     case 'frankfurter': {
-      const base = String(config.frankfurterBaseUrl || 'https://api.frankfurter.dev/v2').replace(/\/$/, '');
-      return { url: `${base}/latest?base=EUR&quotes=USD`, headers: {} };
+      const base = String(config.frankfurterBaseUrl || 'https://api.frankfurter.dev/v1').replace(/\/$/, '');
+      return { url: `${base}/latest?base=EUR&symbols=USD`, headers: {} };
     }
     default:
       return null;

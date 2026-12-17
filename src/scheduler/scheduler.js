@@ -25,6 +25,9 @@ export const JOB_SPECS = [
   { name: 'ingest_political', schedule: { weeklyAt: { weekday: 1, at: '06:40' } }, timeoutMs: 60_000, window: 'Lundi 06:40', retries: 2 },
   { name: 'ingest_insider', schedule: { dailyAt: '06:30' }, timeoutMs: 180_000, window: '06:30 CET', retries: 3 },
   { name: 'ingest_regulatory', schedule: { everyMs: 60 * 60_000, from: '06:00', to: '22:00' }, timeoutMs: 120_000, window: '06:00-22:00 CET, horaire', retries: 2 },
+  { name: 'ingest_macro_series', schedule: { everyMs: 6 * 60 * 60_000 }, timeoutMs: 180_000, window: '24/7, toutes les 6 h', retries: 2 },
+  { name: 'ingest_reference', schedule: { weeklyAt: { weekday: 0, at: '05:10' } }, timeoutMs: 120_000, window: 'Dimanche 05:10', retries: 2 },
+  { name: 'ingest_news_gdelt', schedule: { everyMs: 60 * 60_000, from: '06:00', to: '23:00' }, timeoutMs: 180_000, window: '06:00-23:00 CET, horaire', retries: 1 },
   { name: 'ingest_macro', schedule: { everyMs: 30 * 60_000 }, timeoutMs: 30_000, window: '24/7', retries: 3 },
   { name: 'discord_ingest', schedule: { everyMs: 30 * 60_000, from: '07:00', to: '23:00' }, timeoutMs: 90_000, window: '07:00-23:00 CET', retries: 2 },
   { name: 'forecast_run', schedule: { weeklyAt: { weekday: 0, at: '18:00' } }, timeoutMs: 15 * 60_000, window: 'Dimanche 18:00 CET', retries: 2 },
@@ -118,6 +121,18 @@ export class JobScheduler {
       ingest_regulatory: async () => {
         const result = await this.ingestion.fetchRegulatory();
         return { rows: result.written, degraded: result.degraded, details: { fetched: result.items.length, total: result.total ?? null, truncated: result.truncated || false, disabled: result.disabled || false, local_only: result.local_only || false, skipped: result.skipped || null, sources_down: result.sourcesDown } };
+      },
+      ingest_macro_series: async () => {
+        const r = await this.ingestion.fetchMacroSeries();
+        return { rows: r.written, degraded: r.degraded, details: { fetched: r.fetched ?? 0, failed_series: r.failed || [], disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
+      },
+      ingest_reference: async () => {
+        const r = await this.ingestion.fetchReferenceIdentifiers();
+        return { rows: r.written, degraded: r.degraded, details: { failed: r.failed || [], disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
+      },
+      ingest_news_gdelt: async () => {
+        const r = await this.ingestion.fetchGdelt();
+        return { rows: r.written, degraded: r.degraded, details: { fetched: r.fetched ?? 0, failed_tickers: r.failed || [], disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
       },
       ingest_macro: async () => {
         const result = await this.ingestion.fetchMacro();
