@@ -68,26 +68,31 @@ export function loadConfig(overrides = {}) {
     // La vérification TLS ne peut être désactivée qu'en développement isolé.
     obsidianRestTlsVerify: boolEnv('OBSIDIAN_REST_TLS_VERIFY', true),
 
-    enableLiveFetch: boolEnv('ENABLE_LIVE_FETCH', false),
+    // Mode réel par défaut : sources live actives, aucune donnée de démonstration (SEED_DEMO_DATA=true pour l'ancienne démo).
+    enableLiveFetch: boolEnv('ENABLE_LIVE_FETCH', true),
+    seedDemoData: boolEnv('SEED_DEMO_DATA', false),
     enableScheduler: boolEnv('ENABLE_SCHEDULER', true),
     enableResearchAutoRun: boolEnv('ENABLE_RESEARCH_AUTORUN', false),
     enablePoliticalFetch: boolEnv('ENABLE_POLITICAL_FETCH', false),
     secContactEmail: process.env.SEC_CONTACT_EMAIL || '',
     insiderFetchBudgetMs: Math.min(intEnv('INSIDER_FETCH_BUDGET_MS', 120_000), 150_000),
     liveFetchTimeoutMs: intEnv('LIVE_FETCH_TIMEOUT_MS', 8_000),
+    newsFetchTimeoutMs: intEnv('NEWS_FETCH_TIMEOUT_MS', 20_000),
     // Modèles d'URL : {ticker} = symbole d'origine (AIR.PA), {symbol} = symbole fournisseur (air.fr)
     quotesPrimaryUrl: process.env.QUOTES_PRIMARY_URL || 'https://stooq.com/q/l/?s={symbol}&f=sd2t2ohlcv&h&e=csv',
     quotesFallbackUrl: process.env.QUOTES_FALLBACK_URL || 'https://query1.finance.yahoo.com/v8/finance/chart/{ticker}?interval=1d&range=5d',
+    // Flux officiels par défaut (vérifiés le 2026-12-17) : AMF (toutes actualités) et BCE (communiqués).
+    // Une variable définie mais vide désactive le flux ; les flux 3 à 5 sont optionnels.
     newsRssUrls: [
-      process.env.NEWS_RSS_1_URL || '',
-      process.env.NEWS_RSS_2_URL || '',
+      process.env.NEWS_RSS_1_URL ?? 'https://www.amf-france.org/fr/flux-rss/display/21',
+      process.env.NEWS_RSS_2_URL ?? 'https://www.ecb.europa.eu/rss/press.html',
       process.env.NEWS_RSS_3_URL || '',
       process.env.NEWS_RSS_4_URL || '',
       process.env.NEWS_RSS_5_URL || '',
     ],
     newsRssNames: [
-      process.env.NEWS_RSS_1_NAME || 'Flux RSS 1',
-      process.env.NEWS_RSS_2_NAME || 'Flux RSS 2',
+      process.env.NEWS_RSS_1_NAME || 'AMF — actualités',
+      process.env.NEWS_RSS_2_NAME || 'BCE — communiqués',
       process.env.NEWS_RSS_3_NAME || 'Flux RSS 3',
       process.env.NEWS_RSS_4_NAME || 'Flux RSS 4',
       process.env.NEWS_RSS_5_NAME || 'Flux RSS 5',
@@ -116,7 +121,24 @@ export function loadConfig(overrides = {}) {
     // Yahoo Finance : endpoints publics non documentés, sans clé. Conserver deux hôtes pour la redondance.
     yahooChartUrls: [process.env.YAHOO_CHART_URL_1 || 'https://query1.finance.yahoo.com/v8/finance/chart/{ticker}?interval=1d&range=5d&events=div%7Csplits',
       process.env.YAHOO_CHART_URL_2 || 'https://query2.finance.yahoo.com/v8/finance/chart/{ticker}?interval=1d&range=5d&events=div%7Csplits'],
-    // Taux de change officiels sans clé (Frankfurter v2, source BCE épinglée).
+    // Taux de change officiels sans clé : BCE Data Portal en source principale (licence BCE,
+    // réutilisation autorisée avec citation de la source), Frankfurter (republication BCE) en repli.
+    // Information réglementée AMF (Info-financière, DILA, Licence Ouverte) : métadonnées des publications
+    // des émetteurs suivis (filtre ISIN), fenêtre glissante AMF_LOOKBACK_DAYS.
+    // Les clés de cours gratuites (EODHD, Twelve Data, Alpha Vantage, Finnhub) sont déclarées plus haut.
+    openFigiApiKey: process.env.OPENFIGI_API_KEY || '',
+    // Actualités GDELT (gratuit, sans clé, 1 requête / 5 s) : désactivable.
+    enableGdelt: (process.env.ENABLE_GDELT ?? 'true') !== 'false',
+    // Univers élargi : émetteurs cotés à Paris (AMF + Yahoo), hors liste de suivi (watchlist = 0).
+    enableUniverse: boolEnv('ENABLE_UNIVERSE', true),
+    universeMax: intEnv('UNIVERSE_MAX', 600),
+    amfInfoFinanciereUrl: process.env.AMF_INFO_FINANCIERE_URL ?? 'https://www.info-financiere.gouv.fr/api/explore/v2.1',
+    amfLookbackDays: intEnv('AMF_LOOKBACK_DAYS', 30),
+    // Change BCE (série EXR) : même hôte que ECB_DATA_API_BASE (séries macro BCE), variable dédiée conservée.
+    ecbDataApiUrl: process.env.ECB_DATA_API_URL ?? process.env.ECB_DATA_API_BASE ?? 'https://data-api.ecb.europa.eu/service/data',
+    fxQuoteCurrencies: (process.env.FX_QUOTE_CURRENCIES || process.env.FRANKFURTER_QUOTE_CURRENCIES || 'USD,GBP,JPY,CHF,CAD')
+      .split(',').map((currency) => currency.trim().toUpperCase()).filter(Boolean),
+    // Taux de change officiels sans clé (Frankfurter v2, source BCE épinglée ; une base /v1 reste acceptée).
     frankfurterBaseUrl: process.env.FRANKFURTER_BASE_URL || 'https://api.frankfurter.dev/v2',
     frankfurterBaseCurrency: (process.env.FRANKFURTER_BASE_CURRENCY || 'EUR').toUpperCase(),
     frankfurterQuoteCurrencies: (process.env.FRANKFURTER_QUOTE_CURRENCIES || 'USD,GBP,JPY,CHF,CAD')

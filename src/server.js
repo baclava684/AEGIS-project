@@ -1,6 +1,10 @@
 import { listSecQueue, retrySecQueueEntry } from './ingestion/secQueueAdmin.js';
 import { getSecDiagnostics } from './ingestion/secDiagnostics.js';
 import { listPolitical, normalizeUsDisclosure, persistPolitical } from './ingestion/political.js';
+import { needsInitialLoad, runInitialLoad } from './db/realWorkspace.js';
+import { listRegulatoryPublications } from './ingestion/amf.js';
+import { MACRO_SERIES, listMacroSeries, macroSeriesHistory } from './ingestion/macroSeries.js';
+import { latestValidation } from './engine/walkForward.js';
 import { computeMovers } from './engine/movers.js';
 import { computeMarketSignals } from './engine/marketSignals.js';
 import { listDividendEvents, computeDividendYields } from './engine/dividends.js';
@@ -404,7 +408,7 @@ export function createHttpServer(ctx) {
         return sendText(res, 200, `User-agent: *\nAllow: /\nDisallow: /styleguide\nDisallow: /status\nDisallow: /admin\nDisallow: /api/\nSitemap: /sitemap.xml\n`);
       }
       if (method === 'GET' && pathname === '/sitemap.xml') {
-        const tickers = db.prepare('SELECT ticker FROM companies ORDER BY ticker ASC').all().map((r) => r.ticker);
+        const tickers = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker ASC').all().map((r) => r.ticker);
         const slugs = db.prepare('SELECT slug FROM journal_posts ORDER BY published_at DESC').all().map((r) => r.slug);
         const paths = ['/', '/methode', '/analyses', '/previsions', '/recommandations', '/strategies', '/calendrier', '/discord', '/rapports', '/acces', '/journal',
           ...tickers.map((t) => `/analyses/${t}`), ...slugs.map((s) => `/journal/${s}`)];
@@ -506,7 +510,8 @@ export function createHttpServer(ctx) {
         if (method === 'GET' && pathname === '/api/v1/overview') {
           const now = new Date();
           const today = marketDate(now, config.timezone);
-          const companies = db.prepare('SELECT * FROM companies ORDER BY ticker ASC').all().map((c) => {
+          // Liste de suivi : l'univers élargi (watchlist = 0) alimente movers et validation, pas la vue globale.
+          const companies = db.prepare('SELECT * FROM companies WHERE watchlist = 1 ORDER BY ticker ASC').all().map((c) => {
             const quoteToday = marketDate(now, marketSchedule(c.ticker)?.timezone || config.timezone);
             const q = db.prepare('SELECT ticker, close, date, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date <= ? ORDER BY date DESC LIMIT 1').get(c.ticker, quoteToday);
             const fc = db.prepare("SELECT p50, confidence, status, review_flagged FROM forecasts WHERE ticker = ? AND julianday(issued_at) <= julianday(?) ORDER BY julianday(issued_at) DESC LIMIT 1").get(c.ticker, now.toISOString());
@@ -1185,6 +1190,38 @@ export function createHttpServer(ctx) {
           catch { return sendJson(res, 400, { error: 'Symbole ou fenêtre invalide.' }); }
         }
 
+        // ---- Validation walk-forward du modèle de prévision ----
+        if (method === 'GET' && pathname === '/api/v1/model/validation') {
+          return sendJson(res, 200, { validation: latestValidation(db) });
+        }
+
+        // ---- Séries macro officielles (BCE, Eurostat, OCDE), hors score ----
+        if (method === 'GET' && pathname === '/api/v1/macro/series') {
+          return sendJson(res, 200, { data: listMacroSeries(db), meta: { note: 'Observations publiées, stockées hors score (macro_observations).' } });
+        }
+        const macroSeriesMatch = method === 'GET' ? pathname.match(/^\/api\/v1\/macro\/series\/([a-z0-9_]{1,64})$/) : null;
+        if (macroSeriesMatch) {
+          const series = MACRO_SERIES.find((s) => s.id === macroSeriesMatch[1]);
+          if (!series) return sendJson(res, 404, { error: 'Série inconnue' });
+          const from = urlObj.searchParams.get('from');
+          if (from !== null && !isValidCivilDate(from)) return sendJson(res, 400, { error: 'Date from invalide' });
+          const limitRaw = urlObj.searchParams.get('limit');
+          const limit = limitRaw === null ? 5000 : Number(limitRaw);
+          if (!Number.isInteger(limit) || limit < 1 || limit > 20000) return sendJson(res, 400, { error: 'limit : entier entre 1 et 20000' });
+          return sendJson(res, 200, {
+            series: { id: series.id, provider: series.provider, label: series.label, unit: series.unit, frequency: series.frequency, licence: series.licence },
+            data: macroSeriesHistory(db, series.id, { from, limit }),
+          });
+        }
+
+        // ---- Information réglementée AMF (Info-financière) ----
+        if (method === 'GET' && pathname === '/api/v1/regulatory-publications') {
+          const { limit, offset } = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
+          const ticker = urlObj.searchParams.get('ticker');
+          if (ticker !== null && !/^[A-Z0-9.\-]{1,20}$/i.test(ticker)) return sendJson(res, 400, { error: 'Symbole invalide' });
+          return sendJson(res, 200, listRegulatoryPublications(db, { ticker: ticker ? ticker.toUpperCase() : null, limit, offset }));
+        }
+
         // ---- Insider transactions ----
         if (method === 'GET' && pathname === '/api/v1/insider') {
           const { limit, offset } = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
@@ -1779,7 +1816,16 @@ export function startDeferredBootstrap(ctx, bootstrap = runBootstrap) {
   ctx.bootstrapStatus = 'starting';
   ctx.bootstrapPromise = Promise.resolve().then(() => bootstrap(ctx)).then(() => {
     ctx.bootstrapStatus = 'ready';
-    if (!ctx.shuttingDown && ctx.config.enableScheduler) ctx.scheduler.start();
+    if (!ctx.shuttingDown && ctx.config.enableScheduler) {
+      ctx.scheduler.start();
+      // Base réelle sans aucun cours : première collecte complète en arrière-plan.
+      if (ctx.config.enableLiveFetch && needsInitialLoad(ctx.db)) {
+        ctx.logger.info('Première collecte réelle lancée', { job: 'initial_load' });
+        runInitialLoad(ctx.scheduler, { logger: ctx.logger })
+          .then((summary) => ctx.logger.info('Première collecte réelle terminée', { job: 'initial_load', context: { summary } }))
+          .catch(() => ctx.logger.warn('Première collecte réelle interrompue', { job: 'initial_load', errorClass: 'transient' }));
+      }
+    }
   }).catch(() => {
     ctx.bootstrapStatus = 'failed';
     ctx.scheduler.stop();

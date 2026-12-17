@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { SecretBox, SecretBoxError, masterKeyStatus } from '../security/secretBox.js';
-import { parseFrankfurterRates } from './live.js';
+import { parseEcbExrCsv, parseFrankfurterRates } from './live.js';
+import { parseAmfPage } from './amf.js';
 
 /**
  * Registre central des fournisseurs de données (cahier des charges §5.6).
@@ -63,24 +64,24 @@ export const PROVIDER_CATALOG = Object.freeze([
   },
   {
     id: 'amf_info_financiere',
-    name: 'AMF BDIF (MAR art. 19)',
+    name: 'AMF — Info-financière (DILA) et BDIF (MAR art. 19)',
     category: 'regulatory',
     priority: 1,
     country: 'FR',
-    docs_url: 'https://bdif.amf-france.org/',
+    docs_url: 'https://www.info-financiere.gouv.fr/api/explore/v2.1/console',
     signup_url: null,
-    base_url: 'https://bdif.amf-france.org/back/api/v1',
+    base_url: 'https://www.info-financiere.gouv.fr/api/explore/v2.1',
     auth_type: 'none',
-    auth_note: 'Aucune clé. API JSON publique `informations?typesInformation=DD` (déclarations dirigeants, PDF officiels).',
+    auth_note: 'Aucune clé (API Explore Opendatasoft publique).',
     pricing: 'public',
-    coverage: 'Déclarations des dirigeants (MAR art. 19 / CMF L.621-18-2) — catalogue et liens PDF ; extraction PDF non automatisée.',
-    delay: 'Publication officielle AMF ; disponible en FR et EN depuis août 2026.',
-    quota_note: 'Aucune clé requise ; certaines IP hors UE peuvent recevoir HTTP 500 côté AMF.',
-    license_note: 'Données réglementaires publiques AMF ; vérifier les conditions de réutilisation.',
+    coverage: 'Information réglementée déposée auprès de l’AMF (jeu flux-amf-new-prod : résultats, droits de vote, rachats d’actions, franchissements de seuil, etc.), filtrée sur les ISIN suivis ; métadonnées et lien vers le document publié. Déclarations des dirigeants (MAR art. 19 / CMF L.621-18-2) via l’API publique BDIF `informations?typesInformation=DD` (catalogue et liens PDF ; extraction PDF non automatisée).',
+    delay: 'Publication au fil de l’eau par les diffuseurs ; job horaire 06:00-22:00. Horodatage publié en +00:00 avec un fuseau déclaré séparé : conservé brut.',
+    quota_note: 'Info-financière (Opendatasoft) : 100 enregistrements par page, offset + limit ≤ 10 000 ; collecte bornée à 2 000 enregistrements par exécution. BDIF : aucune clé ; certaines IP hors UE peuvent recevoir HTTP 500 côté AMF.',
+    license_note: 'Licence Ouverte / Etalab (fr-lo), vérifiée le 2026-12-16 dans les métadonnées du jeu : réutilisation libre avec mention de la source. La DILA signale des données personnelles possibles dans les documents et demande de répercuter ses mises à jour (relecture = mise à jour de la ligne).',
     integration_status: 'integrated',
-    sources: ['amf_bdif'],
+    sources: ['regulatory_amf', 'universe_paris', 'amf_bdif'],
     env_credential: null,
-    test: null,
+    test: { kind: 'amf' },
   },
   {
     id: 'house_clerk',
@@ -115,14 +116,14 @@ export const PROVIDER_CATALOG = Object.freeze([
     auth_type: 'none',
     auth_note: 'Aucune clé. SDMX REST CSV (`format=csvdata`).',
     pricing: 'public',
-    coverage: 'Taux directeurs BCE (DFR, MRR), courbe des taux AAA (2A/10A), inflation HICP zone euro (globale et sous-jacente XEF000).',
+    coverage: 'Taux de change de référence BCE (série EXR, quotidienne, devise/EUR ; source primaire du change), taux directeurs BCE (DFR, MRR), courbe des taux AAA (2A/10A), inflation HICP zone euro (globale et sous-jacente XEF000).',
     delay: 'Publication officielle BCE (quotidienne pour taux/courbes, mensuelle pour HICP).',
     quota_note: 'Client REST standard à faible concurrence (l’ancien hôte sdw-wsrest a fermé en oct. 2025).',
-    license_note: 'Données publiques BCE ; attribution requise.',
+    license_note: 'Politique SEBC de réutilisation (vérifiée le 2026-12-16) : réutilisation gratuite, y compris commerciale, à condition de citer la source (« Source : statistiques BCE ») et de ne pas modifier les valeurs ni les métadonnées ; pas de garantie de continuité des séries. https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html',
     integration_status: 'integrated',
-    sources: ['macro_ecb'],
+    sources: ['macro_ecb', 'macro_ecb_fx'],
     env_credential: null,
-    test: null,
+    test: { kind: 'ecb' },
   },
   {
     id: 'us_treasury',
@@ -377,6 +378,90 @@ export const PROVIDER_CATALOG = Object.freeze([
     test: { kind: 'frankfurter' },
   },
   {
+    id: 'macro_official',
+    name: 'Séries macro officielles (BCE, Eurostat, OCDE)',
+    category: 'macro',
+    priority: 1,
+    country: 'EU',
+    docs_url: 'https://data.ecb.europa.eu/help/api/overview',
+    signup_url: null,
+    base_url: null,
+    auth_type: 'none',
+    auth_note: 'Aucune clé (BCE SDMX, Eurostat JSON-stat, OCDE SDMX).',
+    pricing: 'public',
+    coverage: '€STR, taux de dépôt BCE, courbe AAA 2 et 10 ans, IPCH zone euro et France, chômage France, indicateurs avancés OCDE (France, Allemagne, États-Unis, G7). Historique depuis 2000.',
+    delay: 'Quotidien (BCE) ou mensuel (Eurostat, OCDE), selon la publication.',
+    quota_note: 'Aucun quota publié ; 11 requêtes séquentielles toutes les 6 h.',
+    license_note: 'BCE : citer « Source : statistiques BCE » ; Eurostat : réutilisation avec mention de la source ; OCDE : conditions OCDE. Stocké hors score (macro_observations).',
+    integration_status: 'integrated',
+    sources: ['macro_series'],
+    env_credential: null,
+    test: null,
+  },
+  {
+    id: 'gleif',
+    name: 'GLEIF (LEI) et OpenFIGI (FIGI)',
+    category: 'reference',
+    priority: 2,
+    country: 'INTL',
+    docs_url: 'https://www.gleif.org/en/lei-data/gleif-api',
+    signup_url: null,
+    base_url: 'https://api.gleif.org/api/v1',
+    auth_type: 'none',
+    auth_note: 'Aucune clé (GLEIF) ; OpenFIGI fonctionne sans clé avec un débit réduit.',
+    pricing: 'public',
+    coverage: 'ISIN → LEI (GLEIF) et ISIN → FIGI / ticker (OpenFIGI) pour la table companies.',
+    delay: 'Hebdomadaire (dimanche 05:10).',
+    quota_note: 'OpenFIGI sans clé : lots de 10, 2,5 s entre lots.',
+    license_note: 'GLEIF : données sous licence CC0. OpenFIGI : conditions Bloomberg OpenFIGI (à revérifier).',
+    integration_status: 'integrated',
+    sources: ['reference_identifiers'],
+    env_credential: null,
+    test: null,
+  },
+  {
+    id: 'openfigi',
+    name: 'OpenFIGI (clé facultative)',
+    category: 'reference',
+    priority: 3,
+    country: 'INTL',
+    docs_url: 'https://www.openfigi.com/api',
+    signup_url: 'https://www.openfigi.com/user/signup',
+    base_url: 'https://api.openfigi.com/v3',
+    auth_type: 'api_key',
+    auth_note: 'Facultative : sans clé, le référentiel fonctionne avec un débit réduit.',
+    pricing: 'public',
+    coverage: 'Augmente le débit du job ingest_reference.',
+    delay: 'Hebdomadaire.',
+    quota_note: PENDING_VERIFICATION,
+    license_note: PENDING_VERIFICATION,
+    integration_status: 'integrated',
+    sources: [],
+    env_credential: 'openFigiApiKey',
+    test: null,
+  },
+  {
+    id: 'gdelt',
+    name: 'GDELT DOC 2.0 (actualités mondiales)',
+    category: 'news',
+    priority: 2,
+    country: 'INTL',
+    docs_url: 'https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/',
+    signup_url: null,
+    base_url: 'https://api.gdeltproject.org/api/v2/doc/doc',
+    auth_type: 'none',
+    auth_note: 'Aucune clé ; 1 requête toutes les 5 s au plus.',
+    pricing: 'public',
+    coverage: 'Articles de presse mondiaux FR/EN par société suivie (titre, lien, domaine, date) ; tonalité lexicale du titre, comme les flux RSS.',
+    delay: 'Job horaire 06:00-23:00 ; fenêtre de 3 jours.',
+    quota_note: 'Limite publiée : 1 requête / 5 s ; réponse 429 au-delà.',
+    license_note: 'Accès libre ; les articles restent la propriété de leurs éditeurs (titre + lien seulement).',
+    integration_status: 'integrated',
+    sources: ['news_gdelt'],
+    env_credential: null,
+    test: null,
+  },
+  {
     id: 'stooq',
     name: 'Stooq (cours CSV)',
     category: 'market',
@@ -452,7 +537,7 @@ export const PROVIDER_CATALOG = Object.freeze([
     auth_type: 'api_key',
     auth_note: 'Clé personnelle gratuite (Admin › Fournisseurs ou ALPHA_VANTAGE_API_KEY).',
     pricing: 'freemium — palier gratuit : 25 req/jour, 5 req/min (usage personnel)',
-    coverage: 'Cours (GLOBAL_QUOTE), historique compact 100 j (TIME_SERIES_DAILY), résultats trimestriels (EARNINGS).',
+    coverage: 'Cours (GLOBAL_QUOTE), historique compact 100 j (TIME_SERIES_DAILY), résultats trimestriels (EARNINGS). Suffixe Paris `.PAR` non vérifié en réel (aucune clé).',
     delay: 'Fin de journée / temps différé selon marché.',
     quota_note: 'Plafond strict appliqué localement : 5 req/min et 25 req/jour (UTC) dans provider_usage.',
     license_note: 'Usage personnel selon les CGU Alpha Vantage ; outputsize=full et DAILY_ADJUSTED sont premium.',
@@ -473,7 +558,7 @@ export const PROVIDER_CATALOG = Object.freeze([
     auth_type: 'api_key',
     auth_note: 'Clé personnelle gratuite via en-tête X-Finnhub-Token (Admin › Fournisseurs ou FINNHUB_API_KEY).',
     pricing: 'freemium — palier gratuit : 60 req/min',
-    coverage: 'Cours (/quote), actualités société 1 an (/company-news), résultats (/stock/earnings).',
+    coverage: 'Cours (/quote), actualités société 1 an (/company-news), résultats (/stock/earnings). Palier gratuit : actions US seulement (page pricing, 2026-12-16) ; l’Europe exige l’offre mondiale.',
     delay: 'Temps réel US limité / différé selon place.',
     quota_note: 'Plafond local : 60 req/min (UTC) dans provider_usage.',
     license_note: 'Certains endpoints (/stock/candle, dividendes, insider) peuvent requérir un plan payant.',
@@ -494,7 +579,7 @@ export const PROVIDER_CATALOG = Object.freeze([
     auth_type: 'api_key',
     auth_note: 'Clé personnelle gratuite via en-tête Authorization: apikey (Admin › Fournisseurs ou TWELVE_DATA_API_KEY).',
     pricing: 'freemium — palier gratuit Basic : 8 crédits/min, 800 crédits/jour',
-    coverage: 'Cours (/quote), historique OHLCV (/time_series), dividendes (/dividends).',
+    coverage: 'Cours (/quote), historique OHLCV (/time_series), dividendes (/dividends). Euronext non garanti au palier gratuit (dès l’offre Grow, page pricing 2026-12-16).',
     delay: 'Fin de journée / temps différé selon place.',
     quota_note: 'Plafond local : 8 req/min et 800 req/jour (UTC) dans provider_usage.',
     license_note: 'Usage personnel/interne selon le plan Basic Twelve Data.',
@@ -536,7 +621,7 @@ export const PROVIDER_CATALOG = Object.freeze([
     auth_type: 'api_key',
     auth_note: 'Clé personnelle gratuite (Admin › Fournisseurs ou EODHD_API_KEY) ; URL toujours masquée.',
     pricing: 'freemium — palier gratuit : 20 req/jour, 1 an d’historique EOD',
-    coverage: 'Cours et historique ajusté EOD actions EU/US (.PA, .US, .XETRA), ETF, FX.',
+    coverage: 'Cours et historique ajusté EOD actions EU/US (.PA, .US, .XETRA), ETF, FX. Euronext (suffixes .PA / .AS) ; Paris non vérifié en réel (aucune clé).',
     delay: 'Fin de journée.',
     quota_note: 'Plafond strict local : 20 req/jour (UTC) dans provider_usage.',
     license_note: 'Usage personnel selon le plan gratuit EODHD.',
@@ -647,6 +732,13 @@ export function classifyTestResponse(kind, { status, text }) {
   if (status === 401 || status === 403) return 'auth_failed';
   if (status === 429) return 'quota_exceeded';
   if (status < 200 || status >= 300) return 'unexpected_response';
+  if (kind === 'amf') {
+    try { return parseAmfPage(text).received > 0 ? 'ok' : 'unexpected_response'; } catch { return 'unexpected_response'; }
+  }
+  if (kind === 'ecb') {
+    // CSV SDMX : même parseur que l'adaptateur de production (un test « ok » garantit l'ingestion).
+    try { parseEcbExrCsv(text); return 'ok'; } catch { return 'unexpected_response'; }
+  }
   const body = parseJsonOrNull(text);
   if (body === null) return 'unexpected_response';
   switch (kind) {
@@ -705,6 +797,14 @@ function buildTestRequest(kind, { secret, config }) {
       return { url: 'https://finnhub.io/api/v1/quote?symbol=AAPL', headers: { 'X-Finnhub-Token': secret } };
     case 'twelve_data':
       return { url: 'https://api.twelvedata.com/quote?symbol=AAPL', headers: { Authorization: `apikey ${secret}` } };
+    case 'amf': {
+      const base = String(config.amfInfoFinanciereUrl || 'https://www.info-financiere.gouv.fr/api/explore/v2.1').replace(/\/$/, '');
+      return { url: `${base}/catalog/datasets/flux-amf-new-prod/records?limit=1&order_by=uin_dat_amf%20desc`, headers: { Accept: 'application/json' } };
+    }
+    case 'ecb': {
+      const base = String(config.ecbDataApiUrl || 'https://data-api.ecb.europa.eu/service/data').replace(/\/$/, '');
+      return { url: `${base}/EXR/D.USD.EUR.SP00.A?lastNObservations=1&format=csvdata`, headers: { Accept: 'text/csv' } };
+    }
     case 'tiingo':
       return { url: 'https://api.tiingo.com/tiingo/daily/aapl/prices', headers: { Authorization: `Token ${secret}` } };
     case 'eodhd': {

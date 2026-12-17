@@ -1,0 +1,105 @@
+{
+  "_comment": "Liste de suivi réelle (identités vérifiables : ISIN, place de cotation, secteur déclaré). Modifiable ; relue au premier démarrage d'une base vide. Aucune valeur de marché ici : cours, dividendes et fondamentaux viennent des sources live.",
+  "companies": [
+    {
+      "ticker": "AIR.PA",
+      "name": "Airbus SE",
+      "isin": "NL0000235190",
+      "sector": "Aéronautique & Défense",
+      "country": "FR",
+      "currency": "EUR",
+      "aliases": [
+        "Airbus",
+        "AIR",
+        "A320",
+        "A350"
+      ]
+    },
+    {
+      "ticker": "MC.PA",
+      "name": "LVMH Moët Hennessy Louis Vuitton",
+      "isin": "FR0000121014",
+      "sector": "Luxe",
+      "country": "FR",
+      "currency": "EUR",
+      "aliases": [
+        "LVMH",
+        "Louis Vuitton",
+        "Dior"
+      ]
+    },
+    {
+      "ticker": "TTE.PA",
+      "name": "TotalEnergies SE",
+      "isin": "FR0000120271",
+      "sector": "Énergie",
+      "country": "FR",
+      "currency": "EUR",
+      "aliases": [
+        "TotalEnergies",
+        "Total",
+        "TTE"
+      ]
+    },
+    {
+      "ticker": "SU.PA",
+      "name": "Schneider Electric SE",
+      "isin": "FR0000121972",
+      "sector": "Industrie",
+      "country": "FR",
+      "currency": "EUR",
+      "aliases": [
+        "Schneider",
+        "Schneider Electric"
+      ]
+    },
+    {
+      "ticker": "SAN.PA",
+      "name": "Sanofi SA",
+      "isin": "FR0000120578",
+      "sector": "Santé",
+      "country": "FR",
+      "currency": "EUR",
+      "aliases": [
+        "Sanofi",
+        "Dupixent"
+      ]
+    },
+    {
+      "ticker": "SAF.PA",
+      "name": "Safran SA",
+      "isin": "FR0000073272",
+      "sector": "Aéronautique & Défense",
+      "country": "FR",
+      "currency": "EUR",
+      "aliases": [
+        "Safran",
+        "LEAP"
+      ]
+    },
+    {
+      "ticker": "OR.PA",
+      "name": "L'Oréal SA",
+      "isin": "FR0000120321",
+      "sector": "Consommation",
+      "country": "FR",
+      "currency": "EUR",
+      "aliases": [
+        "L'Oréal",
+        "LOreal"
+      ]
+    },
+    {
+      "ticker": "ASML.AS",
+      "name": "ASML Holding NV",
+      "isin": "NL0010273215",
+      "sector": "Semi-conducteurs",
+      "country": "NL",
+      "currency": "EUR",
+      "aliases": [
+        "ASML",
+        "EUV"
+      ]
+    }
+  ]
+}

@@ -370,6 +370,29 @@
       </div>`;
   }
 
+  /** Information réglementée AMF (Info-financière) : métadonnées réelles, jamais de ligne fictive. */
+  async function mountRegulatoryPublications(ticker) {
+    const host = document.getElementById('company-regulatory');
+    if (!host) return;
+    let payload;
+    try { payload = await api(`/api/v1/regulatory-publications?ticker=${encodeURIComponent(ticker)}&limit=12`); }
+    catch { host.innerHTML = `<h2 id="company-reg-title">${t('company.regTitle')}</h2><p>${t('company.regError')}</p>`; return; }
+    // Navigation entre-temps : la section n'est plus celle de la page affichée.
+    if (document.getElementById('company-regulatory') !== host) return;
+    const rows = payload.data || [];
+    const label = (r) => (locale === 'en' ? (r.subtype_label_en || r.type_label_en) : null) || r.subtype_label_fr || r.type_label_fr || t('common.missing');
+    host.innerHTML = `
+      <h2 id="company-reg-title">${t('company.regTitle')}</h2>
+      <p class="t-micro">${t('company.regIntro', { total: payload.meta?.total ?? 0 })}</p>
+      ${rows.length ? `<ul class="c-reg-list">${rows.map((r) => `<li>
+          <span class="t-micro"><time datetime="${esc(r.published_date)}" title="${esc(r.published_at_raw)}">${esc(r.published_date)}</time> · ${esc(label(r))}${r.update_status && r.update_status !== 'NEW' ? ` · <span class="c-chip c-chip--warn">${esc(r.update_status)}</span>` : ''}</span>
+          ${r.document_url
+            ? `<a href="${esc(r.document_url)}" target="_blank" rel="noopener noreferrer">${esc(r.title)}<span class="u-sr-only"> — ${t('company.regOpen')}</span></a>`
+            : `<span>${esc(r.title)}</span> <span class="t-micro">${t('company.regNoDocument')}</span>`}
+        </li>`).join('')}</ul>` : `<p>${t('company.regNone')}</p>`}
+      <p class="t-micro">${esc(payload.meta?.attribution || '')} · ${esc(payload.meta?.licence || '')} · ${t('company.regRetrieved', { at: esc(rows[0]?.retrieved_at || t('common.na')) })}</p>`;
+  }
+
   async function renderCompany(ticker) {
     const data = await api(`/api/v1/companies/${encodeURIComponent(ticker)}`);
     const c = data.company;
@@ -457,7 +480,13 @@
             ${data.lessons.map((l) => `<div style="font-size:13px;"><span class="t-micro">${esc(l.date)} · ${esc(l.responsible_layer)}</span><p>${esc(l.description)}</p></div>`).join('') || `<p style="font-size:13px;">${t('company.noLessons')}</p>`}
           </div>
         </div>
+
+        <section class="c-card" aria-labelledby="company-reg-title" id="company-regulatory">
+          <h2 id="company-reg-title">${t('company.regTitle')}</h2>
+          <p class="t-micro">${t('common.loading')}</p>
+        </section>
       </div>`;
+    mountRegulatoryPublications(ticker);
 
     document.getElementById('company-crossref').addEventListener('click', () => {
       navigate(`/cross-ref/${encodeURIComponent(ticker)}`);
@@ -499,8 +528,27 @@
   // ---------------------------------------------------------------------------
   // Prévisions, recommandations, stratégies, calendrier, Discord, rapports, santé
   // ---------------------------------------------------------------------------
+  /** Carte de validation walk-forward : qualité mesurée du modèle sur l'historique réel. */
+  function walkForwardCard(v) {
+    if (!v) return `<section class="c-card" aria-labelledby="wf-title"><h2 id="wf-title">${t('wf.title')}</h2><p>${t('wf.none')}</p></section>`;
+    const pct = (x) => (x === null || x === undefined ? t('common.missing') : `${fmt(x * 100, 1)} %`);
+    const num = (x, d = 3) => (x === null || x === undefined ? t('common.missing') : fmt(x, d));
+    const s = v.details?.summary || {};
+    return `<section class="c-card" aria-labelledby="wf-title">
+      <h2 id="wf-title">${t('wf.title')}</h2>
+      <p class="t-micro">${t('wf.intro', { n: v.n, tickers: v.tickers, date: esc(dateTimeFr(v.created) || v.created), neff: num(s.effective_sample_size, 0) })}</p>
+      <div class="c-grid-4">
+        <div><div class="c-card__label">${t('wf.coverage')}</div><div class="c-card__value">${pct(v.coverage_p10_p90)}</div><div class="t-micro">${t('wf.coverageTarget')}</div></div>
+        <div><div class="c-card__label">${t('wf.bss')}</div><div class="c-card__value ${v.brier_skill_score < 0 ? 't-down' : 't-up'}">${num(v.brier_skill_score)}</div><div class="t-micro">${v.brier_skill_score < 0 ? t('wf.noSkill') : t('wf.skill')}</div></div>
+        <div><div class="c-card__label">${t('wf.pinball')}</div><div class="c-card__value">${num(v.pinball_mean, 4)}</div><div class="t-micro">${t('forecasts.lowerIsBetter')}</div></div>
+        <div><div class="c-card__label">${t('wf.scale')}</div><div class="c-card__value">${num(v.interval_scale, 2)}</div><div class="t-micro">${t('wf.bias', { bias: pct(v.location_bias) })}</div></div>
+      </div>
+      <p class="t-micro">${t('wf.method')}</p>
+    </section>`;
+  }
+
   async function renderPrevisions() {
-    const data = await api('/api/v1/forecasts?limit=200');
+    const [data, validation] = await Promise.all([api('/api/v1/forecasts?limit=200'), api('/api/v1/model/validation').catch(() => ({ validation: null }))]);
     const sc = data.scorecard;
     root.innerHTML = `
       <div style="display:grid;gap:20px;">
@@ -516,6 +564,7 @@
           <div class="c-card"><div class="c-card__label">${t('forecasts.brierSkill')}</div><div class="c-card__value">${sc.brier_skill_score !== null && sc.brier_skill_score !== undefined ? fmt(sc.brier_skill_score, 3) : t('common.missing')}</div><div class="t-micro">${t('forecasts.baseRate')}</div></div>
           <div class="c-card"><div class="c-card__label">${t('forecasts.pinball')}</div><div class="c-card__value">${sc.interval_metrics?.pinball_p50 !== null && sc.interval_metrics?.pinball_p50 !== undefined ? fmt(sc.interval_metrics.pinball_p50, 3) : t('common.missing')}</div><div class="t-micro">${t('forecasts.normalizedLoss')}</div></div>
         </div>
+        ${walkForwardCard(validation.validation)}
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
             <thead><tr><th>${t('forecasts.issued')}</th><th>${t('dashboard.ticker')}</th><th>${t('forecasts.horizon')}</th><th class="is-num">${t('forecasts.reference')}</th><th class="is-num">${t('analyses.p50')}</th><th>${t('forecasts.model')}</th><th class="is-num">${t('forecasts.realized')}</th><th class="is-num">${t('forecasts.errorPct')}</th><th class="is-num">${t('forecasts.brier')}</th><th>${t('common.status')}</th></tr></thead>
@@ -1417,6 +1466,14 @@
       api(`/api/v1/dividends/yields?${new URLSearchParams(yieldsQuery)}`),
       api(`/api/v1/dividends?${new URLSearchParams(monthQuery)}`),
     ]);
+    // Vue « à venir » vide : les sources gratuites publient surtout des détachements passés. On l'indique
+    // avec le nombre réel de détachements passés plutôt qu'une page vide sans explication.
+    let pastHint = '';
+    if (filters.timing === 'upcoming' && !events.data.length) {
+      const past = await api(`/api/v1/dividends?${new URLSearchParams(clean({ ...calendarQuery, timing: 'past', limit: '1' }))}`).catch(() => null);
+      const n = past?.meta?.total ?? 0;
+      if (n > 0) pastHint = ` ${t('dividends.pastAvailable', { n })}`;
+    }
     const missing = t('common.missing');
     const money = (amount, currency) => (amount === null || amount === undefined ? missing : `${fmt(amount, 4)} ${esc(currency || '')}`);
     const day = (d) => (d ? esc(dateFr(d) || d) : missing);
@@ -1431,7 +1488,7 @@
         <td>${missing}</td>
         <td>${esc(t(`dividends.status.${['announced', 'paid', 'estimated', 'cancelled'].includes(e.status) ? e.status : 'unknown'}`))}<br><span class="t-micro">${esc(e.label)}</span></td>
         <td style="font-size:12px;">${esc(e.source)}<br><span class="t-micro">${t('dividends.storedAt')} ${esc(dateTimeFr(e.stored_at) || e.stored_at || '')}</span></td>
-      </tr>`).join('') || `<tr><td colspan="8">${t('dividends.noEvents')}</td></tr>`;
+      </tr>`).join('') || `<tr><td colspan="8">${t('dividends.noEvents')}${pastHint}</td></tr>`;
     const yieldRows = yields.data.map((r) => {
       const c = r.calculation;
       const calc = r.yield_pct !== null

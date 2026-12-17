@@ -1,0 +1,42 @@
+{
+ "_note": "Fixture SYNTHETIQUE : structure conforme au format documenté de https://data.sec.gov/api/xbrl/companyfacts/ (facts.us-gaap.<Concept>.units.<unit>[] avec start/end/val/accn/fy/fp/form/filed/frame), valeurs et numéros d'accès inventés pour le test. Aucune donnée réelle d'émetteur.",
+ "cik": 9999999,
+ "entityName": "SYNTHETIC TEST ISSUER",
+ "facts": {
+  "dei": {
+   "EntityCommonStockSharesOutstanding": { "units": { "shares": [
+    { "end": "2025-10-20", "val": 1000000, "accn": "0009999999-25-000030", "fy": 2025, "fp": "Q3", "form": "10-Q", "filed": "2025-10-30" }
+   ] } }
+  },
+  "us-gaap": {
+   "Revenues": { "label": "Revenues", "units": { "USD": [
+    { "start": "2023-01-01", "end": "2023-12-31", "val": 900000000, "accn": "0009999999-24-000010", "fy": 2023, "fp": "FY", "form": "10-K", "filed": "2024-02-12", "frame": "CY2023" },
+    { "start": "2023-01-01", "end": "2023-12-31", "val": 905000000, "accn": "0009999999-24-000020", "fy": 2023, "fp": "FY", "form": "10-K/A", "filed": "2024-06-01" },
+    { "start": "2023-01-01", "end": "2023-12-31", "val": 900000000, "accn": "0009999999-25-000010", "fy": 2024, "fp": "FY", "form": "10-K", "filed": "2025-02-10" },
+    { "start": "2024-01-01", "end": "2024-12-31", "val": 1000000000, "accn": "0009999999-25-000010", "fy": 2024, "fp": "FY", "form": "10-K", "filed": "2025-02-10", "frame": "CY2024" },
+    { "start": "2024-01-01", "end": "2024-12-31", "val": 1000000000, "accn": "0009999999-25-000020", "fy": 2024, "fp": "FY", "form": "10-K/A", "filed": "2025-04-01" },
+    { "start": "2025-07-01", "end": "2025-09-30", "val": 300000000, "accn": "0009999999-25-000030", "fy": 2025, "fp": "Q3", "form": "10-Q", "filed": "2025-10-30", "frame": "CY2025Q3" },
+    { "start": "2025-01-01", "end": "2025-09-30", "val": 850000000, "accn": "0009999999-25-000030", "fy": 2025, "fp": "Q3", "form": "10-Q", "filed": "2025-10-30" },
+    { "start": "2024-07-01", "end": "2024-09-30", "val": 280000000, "accn": "0009999999-25-000030", "fy": 2025, "fp": "Q3", "form": "10-Q", "filed": "2025-10-30" }
+   ] } },
+   "EarningsPerShareBasic": { "label": "EPS basic", "units": { "USD/shares": [
+    { "start": "2024-01-01", "end": "2024-12-31", "val": 2.5, "accn": "0009999999-25-000010", "fy": 2024, "fp": "FY", "form": "10-K", "filed": "2025-02-10" },
+    { "start": "2025-07-01", "end": "2025-09-30", "val": 0.8, "accn": "0009999999-25-000030", "fy": 2025, "fp": "Q3", "form": "10-Q", "filed": "2025-10-30" },
+    { "start": "2025-01-01", "end": "2025-09-30", "val": 2.1, "accn": "0009999999-25-000030", "fy": 2025, "fp": "Q3", "form": "10-Q", "filed": "2025-10-30" }
+   ] } },
+   "OperatingIncomeLoss": { "label": "Operating income", "units": { "USD": [
+    { "start": "2024-01-01", "end": "2024-12-31", "val": 200000000, "accn": "0009999999-25-000010", "fy": 2024, "fp": "FY", "form": "10-K", "filed": "2025-02-10" },
+    { "start": "2025-07-01", "end": "2025-09-30", "val": 60000000, "accn": "0009999999-25-000030", "fy": 2025, "fp": "Q3", "form": "10-Q", "filed": "2025-10-30" },
+    { "start": "2025-01-01", "end": "2025-09-30", "val": 170000000, "accn": "0009999999-25-000030", "fy": 2025, "fp": "Q3", "form": "10-Q", "filed": "2025-10-30" }
+   ] } },
+   "NetCashProvidedByUsedInOperatingActivities": { "label": "OCF", "units": { "USD": [
+    { "start": "2024-01-01", "end": "2024-12-31", "val": 400000000, "accn": "0009999999-25-000010", "fy": 2024, "fp": "FY", "form": "10-K", "filed": "2025-02-10" },
+    { "start": "2025-01-01", "end": "2025-09-30", "val": 500000000, "accn": "0009999999-25-000030", "fy": 2025, "fp": "Q3", "form": "10-Q", "filed": "2025-10-30" }
+   ] } },
+   "PaymentsToAcquirePropertyPlantAndEquipment": { "label": "Capex", "units": { "USD": [
+    { "start": "2024-01-01", "end": "2024-12-31", "val": 150000000, "accn": "0009999999-25-000010", "fy": 2024, "fp": "FY", "form": "10-K", "filed": "2025-02-10" },
+    { "start": "2025-01-01", "end": "2025-09-30", "val": 120000000, "accn": "0009999999-25-000030", "fy": 2025, "fp": "Q3", "form": "10-Q", "filed": "2025-10-30" }
+   ] } }
+  }
+ }
+}

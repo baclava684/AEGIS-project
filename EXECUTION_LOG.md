@@ -449,3 +449,33 @@ Registre git de 318 dépôts (`docs/oss/registry.json`, classifieur de licences 
 l'historique, GCM, ReDoS, i18n), `a766e30` (sessions révocables, multi-PC 7/7), `d9fb106` (Form 4 X0508),
 `e3eb4ab` (métriques = quantstats à 1e-9 ; HRP vs PyPortfolioOpt), `3e5ddeb` (élus : titulaire, fourchette imprimée).
 Trois agents d'inspection interrompus par la limite d'usage sans résultat ; inspections faites directement.
+
+## Reality Engine — sources officielles réelles — 2026-12-16
+
+Environnement cloud ouvert à `data-api.ecb.europa.eu`, `www.info-financiere.gouv.fr`, `data.sec.gov`,
+`www.sec.gov` (approuvé par le propriétaire). `afda655` : taux de change BCE Data Portal en source primaire
+(Frankfurter redirige désormais ; repli conservé), licence SEBC vérifiée, smoke réel 5 taux du 2026-12-15.
+`76610c6` : information réglementée AMF Info-financière (migration 025, job `ingest_regulatory`, API, fiche
+société), Licence Ouverte vérifiée, smoke réel 57 publications / 6 émetteurs. SEC : 403 sans contact
+User-Agent réel (bloqué, en attente du propriétaire). Table de vérité et matrice fournisseurs :
+`docs/FEATURE_TRUTH_TABLE.md`, `docs/DATA_PROVIDER_MATRIX.md`, index `docs/REALITY-ENGINE-INDEX.md`.
+
+## Passage intégral en mode réel — 2026-12-17
+
+`2ec7f2b` (séries macro BCE/Eurostat/OCDE, LEI/FIGI, GDELT, cours à clé, correctifs Frankfurter) et
+`49edafb` (mode réel par défaut, amorçage sans démo, 10 ans de cours attestés, ESEF, corrections révélées
+par les données réelles : collisions du coffre, course d'attestation, rendement 12 mois, croissance
+déclarée, santé restaurée). Puis : collecte des cours par paquets parallèles, délai RSS dédié, rendement
+12 mois et rendement bénéficiaire dérivé dans les stratégies. Vérifié sur base neuve via `npm start` :
+première collecte automatique en ~4 min, 24 pages parcourues connecté sans erreur, stratégie proposée et
+backtestée sur 765 séances réelles. Blocages externes : Stooq, GDELT et filings.xbrl.org coupés par le
+réseau cloud ; site AMF en maintenance lors d'une relecture ; SEC sans contact ; clés à créer.
+
+## Densification et décisions fondées sur la preuve — 2026-12-17
+
+Univers coté à Paris (AMF + Yahoo, 520 sociétés), 1,2 M de séances réelles, dividendes de l'univers ;
+validation walk-forward du modèle (48 809 prévisions rejouées, ruptures non ajustées exclues) qui calibre les
+intervalles des prévisions (amélioration hors échantillon sur tous les indicateurs) ; prévisions quotidiennes ;
+stratégies sur l'univers filtré par la qualité des données ; garde-fou contre les rendements exceptionnels ;
+variables de marché 18× plus rapides (cache Intl). Prévisions réelles résolues : aucune encore (la première
+échéance à 3 mois tombe en mars 2027) — la calibration directionnelle reste donc neutre.
