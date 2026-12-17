@@ -13,6 +13,8 @@ import { buildProviderHealthSummary } from '../ingestion/providerMetrics.js';
 import { getCacheStats } from '../ingestion/httpCache.js';
 import { listQuoteConsensus } from '../ingestion/quoteRouter.js';
 import { marketDate } from '../engine/marketQuotes.js';
+import { buildChartSeries, CHART_SESSIONS } from '../engine/chartSeries.js';
+import { LLM_USAGE_PERIODS, summarizeLlmUsage } from '../engine/aiUsage.js';
 
 export const MCP_TOOL_DEFINITIONS = [
   {
@@ -162,6 +164,30 @@ export const MCP_TOOL_DEFINITIONS = [
       },
     },
   },
+  {
+    name: 'get_chart_series',
+    requiredScope: 'read:data',
+    description: 'Séries OHLC en chandeliers + indicateurs alignés (SMA 20/50, EMA 20, RSI 14, MACD, Bollinger 20×2) pour un titre local. Repli explicite mode=demo si aucun cours éligible ; indicatif, jamais une prévision.',
+    inputSchema: {
+      type: 'object',
+      required: ['ticker'],
+      properties: {
+        ticker: { type: 'string' },
+        sessions: { type: 'number' },
+      },
+    },
+  },
+  {
+    name: 'get_ai_usage',
+    requiredScope: 'read:data',
+    description: 'Synthèse d’usage LLM sur la période (today|7d|30d) : total, répartition par modèle et fournisseur, jetons, latence moyenne, statuts. Aucun prompt ni secret exposé.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        period: { type: 'string', enum: ['today', '7d', '30d'] },
+      },
+    },
+  },
 ];
 
 
@@ -297,6 +323,21 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
     case 'resolve_forecast':
       result = await resolveForecast(ctx.db, ctx.vault, args.forecast_id, Number(args.outcome_price), { timezone: ctx.config.timezone });
       break;
+    case 'get_chart_series': {
+      const sessions = args.sessions === undefined ? CHART_SESSIONS.default : Number(args.sessions);
+      if (!Number.isInteger(sessions) || sessions < CHART_SESSIONS.min || sessions > CHART_SESSIONS.max) {
+        throw invalidArguments(`sessions doit être un entier entre ${CHART_SESSIONS.min} et ${CHART_SESSIONS.max}.`);
+      }
+      // Les erreurs 400/404 de buildChartSeries portent déjà un statusCode explicite.
+      result = buildChartSeries(ctx.db, symbol(args.ticker) || '', { sessions });
+      break;
+    }
+    case 'get_ai_usage': {
+      const period = args.period || 'today';
+      if (!LLM_USAGE_PERIODS.includes(period)) throw invalidArguments(`period doit valoir ${LLM_USAGE_PERIODS.join(', ')}.`);
+      result = summarizeLlmUsage(ctx.db, { period });
+      break;
+    }
     default: {
       // Inatteignable tant que le switch couvre MCP_TOOL_DEFINITIONS ; garde-fou explicite pour toute
       // définition ajoutée sans implémentation (sinon erreur 500 opaque au lieu d'un message clair).
