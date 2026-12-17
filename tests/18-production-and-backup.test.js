@@ -49,7 +49,9 @@ test('Production : configuration dangereuse refusée ; pas de seed et révocatio
     assert.equal(fs.existsSync(cfg.dbPath), false, 'refus avant ouverture de la base');
 
     let ctx = await createAppContext(contextOptions(cfg));
-    assert.equal(ctx.db.prepare('SELECT COUNT(*) AS n FROM companies').get().n, 0);
+    // Liste de suivi déclarée (config/watchlist.json) : identités seulement, aucune valeur de marché ni démo.
+    assert.equal(ctx.db.prepare('SELECT COUNT(*) AS n FROM companies').get().n, 8);
+    assert.equal(ctx.db.prepare("SELECT COUNT(*) AS n FROM companies WHERE source <> 'user:watchlist' OR market_cap IS NOT NULL").get().n, 0);
     assert.equal(ctx.db.prepare('SELECT COUNT(*) AS n FROM quotes_daily').get().n, 0);
     assert.equal(ctx.db.prepare('SELECT COUNT(*) AS n FROM layer_weights').get().n, 7);
     assert.ok(ctx.security.verifyApiKey(cfg.defaultAdminApiKey));

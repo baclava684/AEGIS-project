@@ -146,8 +146,10 @@ export async function fetchMacroSeries({
   const get = async (url, s) => {
     if (responses.has(url)) return responses.get(url);
     let lastError;
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      if (attempt) await sleep(retryDelayMs); // nouvelle tentative unique, espacée (délai dépassé, 429, 503)
+    // Jusqu'à trois tentatives espacées (délai dépassé, 429, 503) : la BCE dépasse parfois 30 s et
+    // l'OCDE limite le débit par fenêtres de temps.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      if (attempt) await sleep(attempt === 1 ? retryDelayMs : retryDelayMs * 7);
       try {
         const body = await fetchText(url, { fetchImpl, timeoutMs, headers: headersFor(s) });
         responses.set(url, body);

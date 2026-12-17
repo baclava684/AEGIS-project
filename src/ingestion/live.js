@@ -15,6 +15,8 @@ import { isValidCivilDate } from '../engine/marketQuotes.js';
 import { createInsiderAdapter } from './insider.js';
 import { fetchAmfPublications } from './amf.js';
 import { fetchMacroSeries } from './macroSeries.js';
+import { fetchQuoteHistory } from './quoteHistory.js';
+import { ESEF_BASE_URL, extractEsefFundamentals, fetchTextCapped, parseEsefIndex, selectEsefFilings } from './xbrlFundamentals.js';
 import { lookupLeiByIsin, mapIsinsToFigi } from './identifiers.js';
 import { fetchGdeltNews } from './gdelt.js';
 import { fetchAlphaVantage, fetchEodhd, fetchFinnhubQuote, fetchTwelveData } from './keyedQuotes.js';
@@ -244,6 +246,20 @@ export function detectTickers(text, companies) {
 }
 
 /**
+ * Heuristique déterministe commune (RSS, GDELT) : tonalité lexicale, impact et caractère réglementaire
+ * d'un titre et de son résumé. Même règle pour toutes les sources d'actualités.
+ */
+export function scoreHeadline(haystack, title = haystack, hasTicker = false) {
+  const pos = countWords(haystack, POSITIVE_WORDS);
+  const neg = countWords(haystack, NEGATIVE_WORDS);
+  return {
+    sentiment: Number(((pos - neg) / (pos + neg + 2)).toFixed(2)),
+    impact: countWords(title, STRONG_IMPACT_WORDS) > 0 ? 'fort' : (hasTicker ? 'moyen' : 'faible'),
+    regulation: countWords(haystack, REGULATION_WORDS) > 0 ? 1 : 0,
+  };
+}
+
+/**
  * Flux RSS 2.0 ou Atom -> lignes `news` normalisées (id stable par guid/lien/titre).
  * Le sentiment, l'impact et le caractère réglementaire sont heuristiques et déterministes.
  * Les articles sans date de publication valable (ou future) sont exclus, jamais antidatés
@@ -279,11 +295,7 @@ export function parseRssFeed(xml, { sourceName = 'Flux RSS', companies = [], now
     const haystack = `${title} ${summary}`;
     const tickers = detectTickers(haystack, companies);
     const sectors = [...new Set(companies.filter((c) => tickers.includes(c.ticker)).map((c) => c.sector))];
-    const pos = countWords(haystack, POSITIVE_WORDS);
-    const neg = countWords(haystack, NEGATIVE_WORDS);
-    const sentiment = Number(((pos - neg) / (pos + neg + 2)).toFixed(2));
-    const impact = countWords(title, STRONG_IMPACT_WORDS) > 0 ? 'fort' : (tickers.length > 0 ? 'moyen' : 'faible');
-    const regulation = countWords(haystack, REGULATION_WORDS) > 0 ? 1 : 0;
+    const { sentiment, impact, regulation } = scoreHeadline(haystack, title, tickers.length > 0);
 
     items.push({
       id: `news_${crypto.createHash('sha1').update(String(guid)).digest('hex').slice(0, 16)}`,
@@ -608,6 +620,43 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
         + `&symbols=${encodeURIComponent(config.frankfurterQuoteCurrencies.join(','))}`; // v1 : `symbols` (`quotes` est ignoré)
       return parseFrankfurterRates(await fetchText(url, { fetchImpl, timeoutMs, headers: { Accept: 'application/json' } }));
     },
+    // Fondamentaux annuels ESEF (filings.xbrl.org) des sociétés dont le LEI est connu. Seuls les dépôts
+    // pas encore intégrés sont téléchargés (un rapport xBRL-JSON pèse ~20 Mo). Échec isolé par société.
+    fundamentals_esef: async () => {
+      const companies = db.prepare("SELECT ticker, lei FROM companies WHERE watchlist = 1 AND lei IS NOT NULL AND lei <> '' ORDER BY ticker").all();
+      const known = new Set(db.prepare("SELECT source FROM earnings WHERE source LIKE 'live:esef:%'").all().map((r) => r.source.split(':').slice(3).join(':')));
+      const rows = [];
+      const failed = [];
+      let skipped = 0;
+      let downloads = 0;
+      const MAX_DOWNLOADS = 6; // sobriété : ~20 Mo par rapport ; le reste au passage suivant (job quotidien)
+      const pause = () => new Promise((resolve) => setTimeout(resolve, 3_000));
+      const headers = { Accept: 'application/vnd.api+json, application/json', 'User-Agent': 'Meridien/1.0 (recherche personnelle ; ESEF)' };
+      for (const c of companies) {
+        let filings;
+        try {
+          const filter = JSON.stringify([{ name: 'entity.identifier', op: 'eq', val: c.lei }]);
+          filings = selectEsefFilings(parseEsefIndex(await fetchTextCapped(`${ESEF_BASE_URL}/api/filings?filter=${encodeURIComponent(filter)}&page%5Bsize%5D=20&sort=-period_end`,
+            { fetchImpl, timeoutMs: Math.max(timeoutMs, 30_000), headers })));
+        } catch { failed.push(`${c.ticker}:index`); continue; }
+        for (const filing of filings.slice(0, 3)) {
+          if (known.has(filing.fxoId)) { skipped += 1; continue; }
+          if (downloads >= MAX_DOWNLOADS) break;
+          const url = new URL(filing.jsonUrl, ESEF_BASE_URL);
+          if (url.origin !== new URL(ESEF_BASE_URL).origin) continue;
+          if (downloads > 0) await pause();
+          downloads += 1;
+          try {
+            const text = await fetchTextCapped(url.toString(), { fetchImpl, timeoutMs: 120_000, headers });
+            const row = extractEsefFundamentals(text, { ticker: c.ticker, periodEnd: filing.periodEnd, publishedDate: filing.publishedDate, lei: c.lei, filingId: filing.fxoId });
+            if (row) rows.push(row);
+          } catch { failed.push(`${c.ticker}:${filing.periodEnd}`); }
+        }
+      }
+      return { rows, failed, skipped, downloads };
+    },
+    // Historique journalier réel (Yahoo chart, repli Stooq).
+    quotes_history: (ticker, { range = '1mo' } = {}) => fetchQuoteHistory({ ticker, range, fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 20_000) }),
     // Séries macro officielles (BCE, Eurostat, OCDE) : historique complet au premier passage.
     macro_series: () => {
       const has = db.prepare('SELECT 1 FROM macro_observations WHERE series_id = ? LIMIT 1');
@@ -637,12 +686,19 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
       }
       return { updates: [...updates.values()], failed };
     },
-    // Actualités GDELT : sans clé, 1 requête / 5 s ; sans tonalité (exclues du score).
+    // Actualités GDELT : sans clé, 1 requête / 5 s ; tonalité lexicale du titre (comme les flux RSS).
     news_gdelt: async () => {
       if (!config.enableGdelt) throw new Error('GDELT désactivé (ENABLE_GDELT=false).');
       const companies = db.prepare('SELECT ticker, name, aliases_json FROM companies WHERE watchlist = 1 ORDER BY ticker').all()
         .map((c) => ({ ticker: c.ticker, name: c.name, aliases: safeAliases(c.aliases_json) }));
-      return fetchGdeltNews({ companies, fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 15_000) });
+      const result = await fetchGdeltNews({ companies, fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 15_000) });
+      // Tonalité, impact et caractère réglementaire : même heuristique que les flux RSS (titre seul).
+      const sectorByTicker = new Map(db.prepare('SELECT ticker, sector FROM companies').all().map((c) => [c.ticker, c.sector]));
+      for (const item of result.items) {
+        Object.assign(item, scoreHeadline(item.title, item.title, item.tickers.length > 0));
+        item.sectors = [...new Set(item.tickers.map((t) => sectorByTicker.get(t)).filter(Boolean))];
+      }
+      return result;
     },
     regulatory_amf: async () => {
       if (!config.amfInfoFinanciereUrl) throw new Error('Source Info-financière non configurée (AMF_INFO_FINANCIERE_URL).');

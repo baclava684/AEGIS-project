@@ -7,6 +7,7 @@ import { StaleWhileRevalidateCache, CACHE_TTLS } from './cache.js';
 import { hasVerifiedClose, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { persistRegulatoryPublications } from './amf.js';
 import { persistMacroObservations } from './macroSeries.js';
+import { attestClose, persistQuoteHistory } from './quoteHistory.js';
 
 function toArray(value) {
   if (Array.isArray(value)) return value;
@@ -20,6 +21,26 @@ function toArray(value) {
   }
   return [];
 }
+
+/**
+ * Sources réelles alimentées par chaque job : sert à restaurer, après un redémarrage, la date du
+ * dernier contact réussi (sinon toute source paraît « jamais contactée » jusqu'au prochain passage).
+ */
+const JOB_SOURCES = Object.freeze({
+  ingest_quotes: ['quotes_primary', 'quotes_fallback', 'quotes_fmp', 'quotes_eodhd', 'quotes_twelve_data', 'quotes_alpha_vantage', 'quotes_finnhub'],
+  ingest_quote_history: ['quotes_history'],
+  ingest_fundamentals: ['fundamentals_esef'],
+  ingest_news: ['news_rss_1', 'news_rss_2', 'news_rss_3'],
+  ingest_news_gdelt: ['news_gdelt'],
+  ingest_dividends: ['dividends_feed', 'dividends_yahoo'],
+  ingest_earnings: ['earnings_feed'],
+  ingest_insider: ['insider_edgar'],
+  ingest_political: ['political_hatvp'],
+  ingest_macro: ['macro_ecb', 'macro_frankfurter'],
+  ingest_macro_series: ['macro_series'],
+  ingest_reference: ['reference_identifiers'],
+  ingest_regulatory: ['regulatory_amf'],
+});
 
 /** Libellé `source` persisté par adaptateur de taux de change (tous publient les taux de référence BCE). */
 const MACRO_FX_SOURCE_LABELS = Object.freeze({ macro_ecb: 'live:ecb-exr', macro_frankfurter: 'live:frankfurter-ecb' });
@@ -51,6 +72,8 @@ export class IngestionService {
       news_gdelt: new CircuitBreaker('news_gdelt'),
       macro_series: new CircuitBreaker('macro_series'),
       reference_identifiers: new CircuitBreaker('reference_identifiers'),
+      quotes_history: new CircuitBreaker('quotes_history'),
+      fundamentals_esef: new CircuitBreaker('fundamentals_esef'),
       news_rss_1: new CircuitBreaker('news_rss_1'),
       news_rss_2: new CircuitBreaker('news_rss_2'),
       news_rss_3: new CircuitBreaker('news_rss_3'),
@@ -147,7 +170,8 @@ export class IngestionService {
           if ((q.close_verified_at != null || q.close_verification != null) && !hasVerifiedClose(q, { timezone: this.timezone })) {
             throw new Error(`Attestation de clôture invalide pour ${ticker}`);
           }
-          return q;
+          // Séance terminée depuis plus d'une heure : clôture attestée par l'opérateur (règle hasVerifiedClose).
+          return attestClose(q);
         });
         const now = new Date().toISOString();
         this.db.prepare(`
@@ -155,7 +179,7 @@ export class IngestionService {
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
           ON CONFLICT(ticker, date) DO UPDATE SET
             open=excluded.open, high=excluded.high, low=excluded.low, close=excluded.close, volume=excluded.volume,
-            adj_close=excluded.adj_close, source=excluded.source, updated=excluded.updated,
+            adj_close=COALESCE(excluded.adj_close, quotes_daily.adj_close), source=excluded.source, updated=excluded.updated,
             close_verified_at=CASE WHEN excluded.close_verified_at IS NOT NULL THEN excluded.close_verified_at
               WHEN quotes_daily.close=excluded.close AND quotes_daily.source=excluded.source THEN quotes_daily.close_verified_at ELSE NULL END,
             close_verification=CASE WHEN excluded.close_verified_at IS NOT NULL THEN excluded.close_verification
@@ -649,7 +673,47 @@ export class IngestionService {
     });
   }
 
-  /** Actualités GDELT (sans tonalité : stockées, exclues du score par le pipeline). */
+  /**
+   * Historique journalier réel des titres suivis : 10 ans au premier passage (moins de 200 séances
+   * en base), 1 mois ensuite. Échec isolé par titre ; clôtures attestées seulement après la séance.
+   */
+  async fetchQuoteHistory({ tickers = null } = {}) {
+    const name = 'quotes_history';
+    if (this.enableLiveFetch && this.configuredSources?.[name] === false) return { written: 0, attested: 0, disabled: true, degraded: false, failed: [], sourcesDown: [] };
+    if (typeof this.adapters[name] !== 'function') {
+      return { written: 0, attested: 0, local_only: !this.enableLiveFetch, degraded: this.enableLiveFetch, failed: [], sourcesDown: this.enableLiveFetch ? [name] : [] };
+    }
+    const list = tickers || this.db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker').all().map((r) => r.ticker);
+    const count = this.db.prepare("SELECT COUNT(*) AS n FROM quotes_daily WHERE ticker = ? AND source NOT LIKE 'seed:%'");
+    let written = 0;
+    let attested = 0;
+    const failed = [];
+    const providers = {};
+    for (const ticker of list) {
+      try {
+        const range = count.get(ticker).n < 200 ? '10y' : '1mo';
+        const history = await this.breakers[name].execute(() => this.adapters[name](ticker, { range }));
+        const result = persistQuoteHistory(this.db, history.bars);
+        written += result.written;
+        attested += result.attested;
+        providers[ticker] = { provider: history.provider, bars: history.bars.length, range };
+      } catch {
+        failed.push(ticker);
+        this.logger.warn(`Historique de cours indisponible (${ticker})`, { job: 'ingest_quote_history', errorClass: 'transient', context: { source: name, ticker } });
+      }
+    }
+    if (written) this.cache.clear?.();
+    return { written, attested, providers, failed, degraded: failed.length > 0, sourcesDown: failed.length === list.length && list.length ? [name] : [] };
+  }
+
+  /** Fondamentaux annuels ESEF → table earnings (upsert par ticker + période, point-in-time). */
+  fetchFundamentals() {
+    return this.#runSource('fundamentals_esef', 'ingest_fundamentals', (r) => ({
+      written: this.persistEarnings(r.rows), fetched: r.rows.length, skipped: r.skipped, downloads: r.downloads, failed: r.failed, degraded: r.failed.length > 0,
+    }));
+  }
+
+  /** Actualités GDELT (tonalité lexicale du titre, comme les flux RSS). */
   fetchGdelt() {
     return this.#runSource('news_gdelt', 'ingest_news_gdelt', (r) => ({
       written: this.persistNews(r.items), fetched: r.items.length, failed: r.failed_tickers, degraded: r.failed_tickers.length > 0,
@@ -699,6 +763,32 @@ export class IngestionService {
   }
 
   persistPolitical(items, options) { return persistPolitical(this.db, items, options); }
+
+  /**
+   * Restaure le dernier succès RÉEL de chaque source depuis `job_runs` (7 derniers jours) : une source
+   * listée dans `sources_down` du run n'est pas restaurée. Les compteurs d'échec repartent de zéro.
+   */
+  restoreSourceState({ maxAgeDays = 7, now = new Date() } = {}) {
+    const since = new Date(now.getTime() - maxAgeDays * 86_400_000).toISOString();
+    const lastRun = this.db.prepare(`SELECT ended_at, details_json FROM job_runs WHERE job = ? AND status IN ('ok', 'degraded')
+      AND ended_at IS NOT NULL AND ended_at >= ? ORDER BY ended_at DESC LIMIT 1`);
+    let restored = 0;
+    for (const [job, sources] of Object.entries(JOB_SOURCES)) {
+      const run = lastRun.get(job, since);
+      if (!run) continue;
+      let details = {};
+      try { details = JSON.parse(run.details_json || '{}'); } catch { details = {}; }
+      const down = new Set([...(details.sources_down || []), ...(details.disabled ? sources : []), ...(details.local_only ? sources : [])]);
+      for (const name of sources) {
+        const breaker = this.breakers[name];
+        if (!breaker || down.has(name) || breaker.lastSuccessAt) continue;
+        if (typeof this.adapters[name] !== 'function') continue;
+        breaker.lastSuccessAt = run.ended_at;
+        restored += 1;
+      }
+    }
+    return restored;
+  }
 
   getSourcesHealth() {
     const out = {};

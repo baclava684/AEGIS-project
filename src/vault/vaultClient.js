@@ -746,6 +746,21 @@ ${diskAuto.trim()}
   /**
    * Synchronise toute la DB vers le vault en construisant le réseau de connaissances (§10.6).
    */
+  /**
+   * Deux sources réelles distinctes peuvent produire le même nom de fichier (même date, titre tronqué
+   * identique) : en cas de collision, la note reçoit un suffixe dérivé de son identifiant stable. La note
+   * déjà présente n'est jamais modifiée ni renommée (son chemin indexé reste le sien).
+   */
+  async #upsertWithDistinctName(note) {
+    try {
+      return await this.upsertNote(note);
+    } catch (err) {
+      if (err?.code !== 'VAULT_FILENAME_COLLISION') throw err;
+      const suffix = String(note.id).replace(/[^a-z0-9]/gi, '').slice(-8).toLowerCase();
+      return this.upsertNote({ ...note, filename: note.filename.replace(/\.md$/, `--${suffix}.md`) });
+    }
+  }
+
   async syncAllFromDb(db) {
     await this.ensureStructure();
     // Détecte également les doublons ajoutés hors de l'application depuis la dernière sync.
@@ -880,12 +895,20 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
       });
       written += 1;
     }
+    // Une note par INDICATEUR (dernière période connue) : plusieurs indicateurs partagent un thème
+    // (ex. cinq taux de change « Change et liquidité »), et un signal par jour multiplierait les notes.
+    const latestByIndicator = new Map();
     for (const m of macros) {
+      const key = slugify(m.indicator || m.theme);
+      const prev = latestByIndicator.get(key);
+      if (!prev || String(m.period) > String(prev.period)) latestByIndicator.set(key, m);
+    }
+    for (const [indicatorSlug, m] of latestByIndicator) {
       const mSectors = JSON.parse(m.sectors_json || '[]');
       await this.upsertNote({
-        id: m.id,
+        id: `macro_indicator_${indicatorSlug}`,
         type: 'macro',
-        filename: `MACRO--${slugify(m.theme)}.md`,
+        filename: `MACRO--${indicatorSlug}.md`,
         status: 'active',
         links: mSectors.map((s) => `SECTEUR--${slugify(s)}`),
         tags: ['macro', slugify(m.theme)],
@@ -914,7 +937,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
         ...impactedFcs.map((f) => f.id),
         ...impactedStrats.map((s) => `STRAT--${s.slug}`),
       ];
-      await this.upsertNote({
+      await this.#upsertWithDistinctName({
         id: n.id,
         type: 'news',
         ticker: nTickers[0] || null,

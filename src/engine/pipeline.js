@@ -174,7 +174,11 @@ export class AnalysisPipeline {
       ticker,
       timezone: marketSchedule(ticker)?.timezone || this.timezone,
     });
-    const referenceVerified = hasVerifiedClose({ ...reference, ticker }, { now });
+    // La collecte de l'étage 1 peut apposer l'attestation quelques millisecondes APRÈS l'instant `now`
+    // de l'analyse : pour une analyse courante, on vérifie à l'instant réel (jamais pour une analyse
+    // rejouée dans le passé, où une attestation postérieure reste refusée).
+    const verifyAt = Math.abs(Date.now() - nowMs) < 5 * 60_000 ? new Date(Math.max(nowMs, Date.now())) : now;
+    const referenceVerified = hasVerifiedClose({ ...reference, ticker }, { now: verifyAt });
 
     artifacts.stages.ingest = {
       at: new Date().toISOString(),
@@ -219,8 +223,11 @@ export class AnalysisPipeline {
     const latestEarn = earningsHistory[0] ?? null;
     const latestDiv = this.db.prepare('SELECT * FROM dividends WHERE ticker = ? AND (announce_date IS NULL OR announce_date <= ?) AND julianday(created) <= julianday(?) ORDER BY fiscal_year DESC LIMIT 1').get(ticker, today, nowIso);
     const allMacros = this.db.prepare('SELECT * FROM macro_signals WHERE julianday(created) <= julianday(?)').all(nowIso);
-    // GDELT (artlist) ne fournit aucune tonalité : ses articles sont consultables mais exclus du score.
-    const recentNews = this.db.prepare("SELECT * FROM news WHERE date <= ? AND julianday(created) <= julianday(?) AND source NOT LIKE 'live:gdelt:%' ORDER BY date DESC LIMIT 40").all(today, nowIso).filter((n) => {
+    // Filtre société/secteur AVANT la limite : sinon, avec un volume réel d'actualités, les dépêches
+    // d'autres titres évinçaient celles du titre analysé.
+    const recentNews = this.db.prepare(`SELECT * FROM news WHERE date <= ? AND julianday(created) <= julianday(?)
+      AND (EXISTS (SELECT 1 FROM json_each(news.tickers_json) WHERE value = ?) OR EXISTS (SELECT 1 FROM json_each(news.sectors_json) WHERE value = ?))
+      ORDER BY date DESC LIMIT 40`).all(today, nowIso, ticker, company.sector).filter((n) => {
       const ts = JSON.parse(n.tickers_json || '[]');
       const ss = JSON.parse(n.sectors_json || '[]');
       return ts.includes(ticker) || ss.includes(company.sector);
@@ -273,12 +280,29 @@ export class AnalysisPipeline {
 
     // Couche 1 : Fondamentaux & résultats (25%)
     if (latestEarn) {
-      const revSurprise = latestEarn.revenue && latestEarn.revenue_est
+      const hasEstimates = Number.isFinite(latestEarn.revenue_est) || Number.isFinite(latestEarn.eps_est);
+      let revSurprise = latestEarn.revenue && latestEarn.revenue_est
         ? (latestEarn.revenue - latestEarn.revenue_est) / latestEarn.revenue_est
         : 0;
-      const epsSurprise = latestEarn.eps && latestEarn.eps_est
+      let epsSurprise = latestEarn.eps && latestEarn.eps_est
         ? (latestEarn.eps - latestEarn.eps_est) / Math.abs(latestEarn.eps_est)
         : revSurprise;
+      // Sans consensus (aucune source gratuite) : croissance annuelle DÉCLARÉE entre deux exercices déposés,
+      // connue à la date d'analyse (point-in-time), amortie (×0,4) car moins informative qu'une surprise.
+      let basis = hasEstimates ? 'surprise vs consensus' : 'sans consensus ni historique comparable';
+      if (!hasEstimates) {
+        const previous = this.db.prepare(`SELECT revenue, eps FROM earnings WHERE ticker = ? AND period < ? AND period LIKE 'FY%'
+          AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY period DESC LIMIT 1`).get(ticker, latestEarn.period, today, nowIso);
+        const growth = (cur, prev) => (Number.isFinite(cur) && Number.isFinite(prev) && prev > 0 ? (cur - prev) / prev : null);
+        const revGrowth = growth(latestEarn.revenue, previous?.revenue);
+        const epsGrowth = growth(latestEarn.eps, previous?.eps);
+        if (revGrowth !== null || epsGrowth !== null) {
+          revSurprise = (revGrowth ?? 0) * 0.4;
+          epsSurprise = (epsGrowth ?? revGrowth ?? 0) * 0.4;
+          basis = `croissance déclarée : CA ${revGrowth === null ? 'N/A' : `${(revGrowth * 100).toFixed(1)} %`}, BPA ${epsGrowth === null ? 'N/A' : `${(epsGrowth * 100).toFixed(1)} %`}`;
+        }
+      }
+      const filingCurrency = String(latestEarn.source || '').match(/^live:(?:esef|sec):([A-Z]{3})/)?.[1] || company.currency;
       const marginBonus = Number.isFinite(latestEarn.ebit_margin_pct) ? (latestEarn.ebit_margin_pct >= 15 ? 0.25 : 0.05) : 0;
       const dir = clamp(revSurprise * 8 + epsSurprise * 4 + marginBonus, -1, 1);
       await addLayer('fondamentaux', {
@@ -287,7 +311,7 @@ export class AnalysisPipeline {
         seriousness: 0.9,
         sourceConfidence: 0.95,
         ageDays: daysBetween(latestEarn.date_publication, nowMs),
-        label: `${latestEarn.period} · Marge EBIT ${latestEarn.ebit_margin_pct ?? 'N/A'} %, FCF ${latestEarn.fcf ? `${(latestEarn.fcf / 1e9).toFixed(2)} Md€` : 'N/A'}`,
+        label: `${latestEarn.period} · Marge EBIT ${latestEarn.ebit_margin_pct ?? 'N/A'} %, FCF ${latestEarn.fcf ? `${(latestEarn.fcf / 1e9).toFixed(2)} Md ${filingCurrency}` : 'N/A'} · ${basis}`,
         evidence: [latestEarn.id],
       });
     } else {
@@ -295,8 +319,21 @@ export class AnalysisPipeline {
     }
 
     // Couche 2 : Dividendes (12%)
-    if (latestDiv && Number.isFinite(latestDiv.yield_pct)) {
-      const yld = latestDiv.yield_pct;
+    // Rendement publié s'il existe ; sinon rendement 12 mois glissants CALCULÉ à partir des seuls dividendes
+    // réellement détachés (ex_date ≤ aujourd'hui, même devise que le titre) et du cours de référence.
+    let divYield = latestDiv && Number.isFinite(latestDiv.yield_pct) ? latestDiv.yield_pct : null;
+    let divYieldLabel = 'publié';
+    if (latestDiv && divYield === null && Number.isFinite(refPrice) && refPrice > 0) {
+      const ttm = this.db.prepare(`SELECT SUM(amount) AS total, COUNT(*) AS n FROM dividends
+        WHERE ticker = ? AND ex_date IS NOT NULL AND ex_date <= ? AND ex_date > date(?, '-365 days') AND currency = ?
+          AND amount > 0 AND julianday(created) <= julianday(?)`).get(ticker, today, today, company.currency, nowIso);
+      if (ttm?.n > 0 && Number.isFinite(ttm.total)) {
+        divYield = Math.round((ttm.total / refPrice) * 10000) / 100;
+        divYieldLabel = `calculé sur 12 mois glissants (${ttm.n} détachement(s))`;
+      }
+    }
+    if (latestDiv && Number.isFinite(divYield)) {
+      const yld = divYield;
       const dir = clamp((yld - 1.5) / 4, -0.4, 0.85);
       await addLayer('dividendes', {
         direction: dir,
@@ -304,7 +341,7 @@ export class AnalysisPipeline {
         seriousness: 0.8,
         sourceConfidence: 0.9,
         ageDays: daysBetween(latestDiv.announce_date || latestDiv.updated, nowMs),
-        label: `Dividende ${latestDiv.amount} ${latestDiv.currency} (${yld} %) · Ex ${latestDiv.ex_date || 'N/A'}`,
+        label: `Dividende ${latestDiv.amount} ${latestDiv.currency} · rendement ${yld} % ${divYieldLabel} · Ex ${latestDiv.ex_date || 'N/A'}`,
         evidence: [latestDiv.id],
       });
     } else {
@@ -440,7 +477,10 @@ export class AnalysisPipeline {
       return forecast && hasVerifiedOutcome(forecast, { now, timezone: this.timezone });
     });
     const lessonPenalty = Math.min(0.12, verifiedLessons.length * 0.03);
-    const degraded = quoteRes.degraded || missingLayers.length > 0 || marketFeatures.quality.status === 'insufficient';
+    // La couche `secteur` est indisponible PAR CONCEPTION (ADR-013) : elle reste listée dans missing_layers
+    // pour la transparence, mais ne marque pas à elle seule la prévision comme dégradée.
+    const STRUCTURALLY_UNAVAILABLE = new Set(['secteur']);
+    const degraded = quoteRes.degraded || missingLayers.some((layer) => !STRUCTURALLY_UNAVAILABLE.has(layer)) || marketFeatures.quality.status === 'insufficient';
 
     // Diagnostics descriptifs (ADR-010) : jamais pondérés, jamais décisionnels.
     const fundamentalDirection = drivers.find((driver) => driver.layer === 'fondamentaux')?.direction ?? null;
