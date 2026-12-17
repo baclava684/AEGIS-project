@@ -149,6 +149,7 @@ test('Connecteurs live : adaptateurs réseau (fetch injecté), flux non configur
     const config = {
       ...loadConfig(),
       liveFetchTimeoutMs: 30,
+      newsFetchTimeoutMs: 30,
       fmpApiKey: 'test-fmp-key',
       quotesPrimaryUrl: 'https://stooq.example/q/l/?s={symbol}&f=sd2t2ohlcv&h&e=csv',
       quotesFallbackUrl: 'https://chart.example/v8/finance/chart/{ticker}?interval=1d',

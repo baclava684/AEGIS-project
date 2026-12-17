@@ -514,7 +514,8 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
   const newsAdapter = (url, name) => {
     if (!url) return notConfigured(`Flux d'actualités « ${name} »`, 'NEWS_RSS_N_URL');
     return async () => parseRssFeed(
-      await fetchText(url, { fetchImpl, timeoutMs, headers: { Accept: 'application/rss+xml, application/xml, text/xml' } }),
+      // Flux institutionnels volumineux (AMF ~230 Ko) : délai propre (NEWS_FETCH_TIMEOUT_MS, 20 s par défaut).
+      await fetchText(url, { fetchImpl, timeoutMs: config.newsFetchTimeoutMs ?? timeoutMs, headers: { Accept: 'application/rss+xml, application/xml, text/xml' } }),
       { sourceName: name, companies },
     );
   };

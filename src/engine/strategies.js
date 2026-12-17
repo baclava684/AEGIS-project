@@ -1,3 +1,4 @@
+import { computeDividendYields } from './dividends.js';
 import crypto from 'node:crypto';
 import { slugify } from '../vault/vaultClient.js';
 import { httpError } from '../errors.js';
@@ -186,7 +187,13 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
     const measuredVolatility = features.volatility.measured && verifiedRows.length >= 21
       ? Number((features.volatility.annualized * 100).toFixed(2))
       : null;
-    const divYield = Number.isFinite(div?.yield_pct) ? div.yield_pct : null;
+    // Rendement publié s'il existe ; sinon rendement 12 mois glissants recalculé sur les détachements réels
+    // (même calcul que l'onglet Dividendes, sources démo/non vérifiées exclues).
+    let divYield = Number.isFinite(div?.yield_pct) ? div.yield_pct : null;
+    if (divYield === null) {
+      const ttm = computeDividendYields(db, { asOf: today, ticker: co.ticker, limit: 1 }).data?.[0];
+      if (Number.isFinite(ttm?.yield_pct)) divYield = Number(ttm.yield_pct.toFixed(2));
+    }
     const revenue = Number.isFinite(earn?.revenue) ? earn.revenue : null;
     const fcfMargin = Number.isFinite(earn?.fcf) && revenue && revenue > 0 ? earn.fcf / revenue * 100 : null;
     const margin = Number.isFinite(earn?.ebit_margin_pct) ? earn.ebit_margin_pct : null;
@@ -201,7 +208,15 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
       Number.isFinite(margin) ? margin / 4 : null,
       surprise,
     ]);
-    const earningsYield = Number.isFinite(earn?.per) && earn.per > 0 ? 100 / earn.per : null;
+    // PER publié ; sinon rendement bénéficiaire dérivé du BPA déposé (dernier exercice connu à la date)
+    // et de la dernière clôture attestée, UNIQUEMENT si la devise du dépôt est celle de la cotation
+    // (aucune conversion de change n'est inventée).
+    let earningsYield = Number.isFinite(earn?.per) && earn.per > 0 ? 100 / earn.per : null;
+    if (earningsYield === null && Number.isFinite(earn?.eps) && earn.eps > 0 && verifiedRows.length) {
+      const filingCurrency = String(earn.source || '').match(/^live:(?:esef|sec):([A-Z]{3})/)?.[1] || null;
+      const lastClose = verifiedRows[verifiedRows.length - 1].close;
+      if (filingCurrency && filingCurrency === co.currency && Number.isFinite(lastClose) && lastClose > 0) earningsYield = (earn.eps / lastClose) * 100;
+    }
     const fcfYield = Number.isFinite(earn?.fcf) && Number.isFinite(co.market_cap) && co.market_cap > 0 ? earn.fcf / co.market_cap * 100 : null;
     const valueRaw = finiteMean([earningsYield, fcfYield]);
     const momentumRaw = features.volatility.measured && features.momentum.m63 !== null

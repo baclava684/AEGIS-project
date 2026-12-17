@@ -40,3 +40,17 @@ connexion par fournisseur, aucun secret renvoyé). Ce document en donne l'état 
   `timezone_uin_dat_amf=01:00` ; les heures rondes de 07:00 suggèrent une heure de Paris étiquetée UTC.
   L'horodatage n'est donc pas converti ; seule la date sert aux tris et filtres.
 - `retrieved_at` est stocké pour chaque publication AMF et affiché sous la liste de la fiche société.
+
+## Ajouts du 2026-12-17 (mode réel)
+
+| Source | Données | Statut | Vérifié en réel |
+|---|---|---|---|
+| Yahoo chart (historique) | 10 ans de barres journalières, dividendes | Intégré (`quotes_history`, job 18:45) | **Oui** : 20 479 séances |
+| BCE / Eurostat / OCDE (séries) | €STR, taux de dépôt, courbe 2/10 ans, IPCH, chômage, indicateurs avancés | Intégré (`macro_series`, hors score) | **Oui** : 15 566 observations |
+| filings.xbrl.org (ESEF) | Fondamentaux annuels IFRS | Intégré (`fundamentals_esef`, job 07:10, 6 dépôts au plus par passage) | **Partiel** : L'Oréal, TotalEnergies, LVMH, puis coupure de l'hôte depuis le cloud |
+| GLEIF / OpenFIGI | LEI, FIGI | Intégré (`reference_identifiers`, hebdomadaire) | **Oui** : 8/8 |
+| Flux AMF, BCE | Actualités réglementaires et institutionnelles | Défaut de `NEWS_RSS_1/2` | **Oui** (AMF ponctuellement en maintenance) |
+| GDELT DOC 2.0 | Presse mondiale par société | Intégré (`news_gdelt`) | **Non** : coupé par le réseau cloud |
+| EODHD, Twelve Data, Alpha Vantage, Finnhub | Cours | Intégrés, actifs avec une clé gratuite | **Non** : aucune clé (compte à créer par le propriétaire) |
+
+Correctifs : Frankfurter `/v2` répondait 404 et la v1 ignore `quotes` (30 devises) → `/v1` + `symbols`.

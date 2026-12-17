@@ -77,6 +77,7 @@ export function loadConfig(overrides = {}) {
     secContactEmail: process.env.SEC_CONTACT_EMAIL || '',
     insiderFetchBudgetMs: Math.min(intEnv('INSIDER_FETCH_BUDGET_MS', 120_000), 150_000),
     liveFetchTimeoutMs: intEnv('LIVE_FETCH_TIMEOUT_MS', 8_000),
+    newsFetchTimeoutMs: intEnv('NEWS_FETCH_TIMEOUT_MS', 20_000),
     // Modèles d'URL : {ticker} = symbole d'origine (AIR.PA), {symbol} = symbole fournisseur (air.fr)
     quotesPrimaryUrl: process.env.QUOTES_PRIMARY_URL || 'https://stooq.com/q/l/?s={symbol}&f=sd2t2ohlcv&h&e=csv',
     quotesFallbackUrl: process.env.QUOTES_FALLBACK_URL || 'https://query1.finance.yahoo.com/v8/finance/chart/{ticker}?interval=1d&range=5d',

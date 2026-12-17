@@ -459,3 +459,14 @@ Environnement cloud ouvert à `data-api.ecb.europa.eu`, `www.info-financiere.gou
 société), Licence Ouverte vérifiée, smoke réel 57 publications / 6 émetteurs. SEC : 403 sans contact
 User-Agent réel (bloqué, en attente du propriétaire). Table de vérité et matrice fournisseurs :
 `docs/FEATURE_TRUTH_TABLE.md`, `docs/DATA_PROVIDER_MATRIX.md`, index `docs/REALITY-ENGINE-INDEX.md`.
+
+## Passage intégral en mode réel — 2026-12-17
+
+`2ec7f2b` (séries macro BCE/Eurostat/OCDE, LEI/FIGI, GDELT, cours à clé, correctifs Frankfurter) et
+`49edafb` (mode réel par défaut, amorçage sans démo, 10 ans de cours attestés, ESEF, corrections révélées
+par les données réelles : collisions du coffre, course d'attestation, rendement 12 mois, croissance
+déclarée, santé restaurée). Puis : collecte des cours par paquets parallèles, délai RSS dédié, rendement
+12 mois et rendement bénéficiaire dérivé dans les stratégies. Vérifié sur base neuve via `npm start` :
+première collecte automatique en ~4 min, 24 pages parcourues connecté sans erreur, stratégie proposée et
+backtestée sur 765 séances réelles. Blocages externes : Stooq, GDELT et filings.xbrl.org coupés par le
+réseau cloud ; site AMF en maintenance lors d'une relecture ; SEC sans contact ; clés à créer.

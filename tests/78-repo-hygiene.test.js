@@ -97,15 +97,16 @@ test('i18n : aucun texte français codé en dur dans le client SPA hors appels t
   assert.deepEqual(offenders, [], 'chaînes françaises hors t() détectées');
 });
 
-test('Configuration : .env.example est cohérent avec la démo locale et sans clé dupliquée', () => {
+test('Configuration : .env.example en mode réel par défaut, local et sans clé dupliquée', () => {
   const env = read('.env.example');
   const keys = env.split('\n')
     .filter((line) => /^[A-Z][A-Z0-9_]*=/.test(line))
     .map((line) => line.split('=')[0]);
   const duplicates = keys.filter((k, i) => keys.indexOf(k) !== i);
   assert.deepEqual(duplicates, [], 'clés dupliquées dans .env.example');
-  assert.match(env, /^HOST=127\.0\.0\.1$/m, 'la démo locale écoute sur loopback par défaut');
-  assert.match(env, /^ENABLE_LIVE_FETCH=false$/m, 'la démo reste hors ligne par défaut');
+  assert.match(env, /^HOST=127\.0\.0\.1$/m, 'écoute sur loopback par défaut');
+  assert.match(env, /^ENABLE_LIVE_FETCH=true$/m, 'mode réel par défaut : sources live actives');
+  assert.match(env, /^SEED_DEMO_DATA=false$/m, 'aucune donnée de démonstration par défaut');
   assert.match(env, /^REQUIRE_AUTH_FOR_WRITES=true$/m, 'les écritures exigent une authentification');
 });
 

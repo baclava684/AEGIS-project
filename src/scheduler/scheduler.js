@@ -18,7 +18,7 @@ function safeJobError(err) {
 }
 
 export const JOB_SPECS = [
-  { name: 'ingest_quotes', schedule: { everyMs: 60_000, days: [1, 2, 3, 4, 5], from: '09:00', to: '17:35' }, timeoutMs: 20_000, window: '09:00-17:35 CET ouvrés', retries: 3 },
+  { name: 'ingest_quotes', schedule: { everyMs: 60_000, days: [1, 2, 3, 4, 5], from: '09:00', to: '17:35' }, timeoutMs: 60_000, window: '09:00-17:35 CET ouvrés', retries: 3 },
   { name: 'ingest_news', schedule: { everyMs: 15 * 60_000 }, timeoutMs: 60_000, window: '24/7', retries: 3 },
   { name: 'ingest_dividends', schedule: { dailyAt: '06:10' }, timeoutMs: 120_000, window: '06:10 CET', retries: 3 },
   { name: 'ingest_earnings', schedule: { dailyAt: '06:20' }, timeoutMs: 120_000, window: '06:20 CET', retries: 3 },
@@ -88,12 +88,19 @@ export class JobScheduler {
         const tickers = this.db.prepare('SELECT ticker FROM companies WHERE watchlist = 1').all().map((r) => r.ticker);
         let rows = 0;
         let degraded = false;
-        for (const t of tickers) {
-          const res = await this.ingestion.fetchQuote(t);
-          if (res.degraded) degraded = true;
-          rows += 1;
+        const failed = [];
+        // Par paquets de 4 en parallèle : une source principale indisponible (délai par titre) ne doit pas
+        // faire dépasser le délai du job à toute la liste.
+        for (let i = 0; i < tickers.length; i += 4) {
+          const results = await Promise.allSettled(tickers.slice(i, i + 4).map((t) => this.ingestion.fetchQuote(t)));
+          results.forEach((res, k) => {
+            if (res.status === 'rejected') { degraded = true; failed.push(tickers[i + k]); return; }
+            if (res.value.degraded) degraded = true;
+            rows += 1;
+          });
         }
-        return { rows, degraded };
+        if (failed.length === tickers.length && tickers.length) throw new Error('Aucun cours obtenu (toutes les sources en échec).');
+        return { rows, degraded, details: { failed_tickers: failed } };
       },
       ingest_news: async () => {
         const res = await this.ingestion.fetchNews();
