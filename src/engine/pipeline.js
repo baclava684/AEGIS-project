@@ -16,6 +16,7 @@ import {
   modelExplanation,
   projectForecastDistribution,
 } from './forecasting.js';
+import { buildMacroFeatures } from './macroFeatures.js';
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
@@ -502,6 +503,12 @@ export class AnalysisPipeline {
     });
     const diagnosticFlagList = diagnosticFlags(diagnostics);
 
+    const macroFeatures = buildMacroFeatures(this.db, { asOf: nowIso });
+    const hasConsensusTable = Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='quote_consensus'").get());
+    const latestConsensus = hasConsensusTable
+      ? this.db.prepare('SELECT quote_date, consensus_close, spread_bps, providers_count, valid_count, confidence, status FROM quote_consensus WHERE ticker = ? ORDER BY quote_date DESC LIMIT 1').get(ticker) || null
+      : null;
+
     artifacts.stages.analysis = {
       at: new Date().toISOString(),
       composite_score: Number(compositeScore.toFixed(4)),
@@ -512,6 +519,8 @@ export class AnalysisPipeline {
       lesson_penalty: lessonPenalty,
       market_data_quality: marketFeatures.quality,
       market_regime: detectMarketRegime(marketFeatures),
+      macro_features: macroFeatures,
+      quote_consensus: latestConsensus,
       diagnostics,
       diagnostic_flags: diagnosticFlagList,
     };
@@ -604,6 +613,8 @@ export class AnalysisPipeline {
           `Cours de référence ${isDemoSource(reference.source) ? 'de démonstration (fictif)' : hasVerifiedClose({ ...reference, ticker }, { now }) ? 'de clôture attestée' : 'enregistré mais non attesté'} au ${reference.date} : ${refPrice} ${company.currency} (source : ${reference.source || 'SQLite'}).`,
           latestEarn ? `Dernière publication en base${isDemoSource(latestEarn.source) ? ' de démonstration (fictive)' : ''} ${latestEarn.period} (${latestEarn.date_publication}) : ${latestEarn.guidance || 'guidance non renseignée'}.` : `Entreprise classée dans le secteur ${company.sector}.`,
           latestDiv ? `Dividende enregistré${isDemoSource(latestDiv.source) ? ' de démonstration (fictif)' : ''} FY${latestDiv.fiscal_year} : ${latestDiv.amount} ${latestDiv.currency} (rendement ${latestDiv.yield_pct === null ? 'donnée manquante' : `${latestDiv.yield_pct} %`}), statut ${latestDiv.status}, ex-dividende ${latestDiv.ex_date || 'N/A'}.` : 'Aucun dividende enregistré en base.',
+          ...(latestConsensus ? [`Consensus cours multi-sources au ${latestConsensus.quote_date} : ${latestConsensus.consensus_close} ${company.currency} (${latestConsensus.valid_count}/${latestConsensus.providers_count} sources valides, écart ${latestConsensus.spread_bps} bps, statut ${latestConsensus.status}).`] : []),
+          ...(macroFeatures.regime !== 'unknown' ? [`Régime macro observé (couverture ${macroFeatures.observed_count}/${macroFeatures.total_features}) : ${macroFeatures.regime}${macroFeatures.regime_reasons.length ? ` (${macroFeatures.regime_reasons.join(', ')})` : ''}.`] : []),
         ],
         estimations: [
           `Score composite des couches disponibles : ${compositeScore.toFixed(3)}, couverture ${(signalCoverage * 100).toFixed(0)} % → cible P50 ${p50} ${company.currency} (${projection.expected_return_pct} %).`,
@@ -611,6 +622,7 @@ export class AnalysisPipeline {
         ],
         hypotheses: [
           `Continuité du régime de marché « ${this.regime} » sur l’horizon ${horizon} ; régime descriptif détecté : ${marketRegime.regime}.`,
+          ...(latestConsensus?.status === 'disputed' ? [`Attention : le dernier consensus de cours (${latestConsensus.quote_date}) est contesté (écart ${latestConsensus.spread_bps} bps) — vérifier un split ou une devise avant décision.`] : []),
           verifiedLessons.length > 0
             ? `Application d’une décote de confiance de −${(lessonPenalty * 100).toFixed(0)} pts suite aux ${verifiedLessons.length} enseignement(s) associés à des résultats attestés.`
             : 'Absence de choc réglementaire imprévu hors calendrier publié.',

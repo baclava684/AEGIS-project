@@ -16,8 +16,16 @@ export function crossReference(db, ticker, { asOf = new Date().toISOString().sli
     AND json_valid(n.tickers_json) AND EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(n.tickers_json) THEN n.tickers_json ELSE '[]' END) j WHERE upper(j.value)=?)
     AND meridien_source_eligible(n.source)=1
     ORDER BY n.date DESC,n.id LIMIT ?`).all(fromDate, asOf, ticker, limit + 1);
+  const hasRegTable = Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='regulatory_filings'").get());
+  const amf = hasRegTable
+    ? db.prepare(`SELECT id, source, source_id, issuer_name, document_type, publication_date, information_date, document_url, language, retrieved_at, created_at
+        FROM regulatory_filings WHERE ticker=? AND source='amf_bdif'
+        AND COALESCE(publication_date, information_date) BETWEEN ? AND ?
+        ORDER BY COALESCE(publication_date, information_date) DESC, id DESC LIMIT ?`).all(ticker, fromDate, asOf, limit + 1)
+    : [];
   const entries = [
     ...insider.slice(0,limit).map((r) => ({ type: 'insider', id: String(r.id), label: `${r.reporting_owner_name} · ${r.transaction_code}`, event_date: r.transaction_date, disclosed_at: r.filing_date, retrieved_at: r.retrieved_at, stored_at: r.created_at, accepted_at: r.accepted_at, form_type: r.form_type, retrieval_basis: r.retrieved_at ? 'xml_retrieved_at' : 'unknown', source: r.source, source_url: r.filing_url, accession: r.accession_number, instrument_type: r.instrument_type })),
+    ...amf.slice(0,limit).map((r) => ({ type: 'amf_bdif', id: r.id, label: `${r.issuer_name} · ${r.document_type}${r.language ? ` (${r.language})` : ''}`, event_date: r.information_date, disclosed_at: r.publication_date || r.information_date, retrieved_at: r.retrieved_at, stored_at: r.created_at, accepted_at: null, form_type: r.document_type, retrieval_basis: r.retrieved_at ? 'amf_api_retrieved_at' : 'unknown', source: r.source, source_url: r.document_url, accession: r.source_id })),
     ...political.slice(0,limit).map((r) => ({ type: 'political', id: r.id, label: `${r.person_name} · ${r.transaction_type}`, event_date: r.transaction_date, disclosed_at: r.publication_date || r.filing_date, retrieved_at: r.retrieved_at, stored_at: r.created_at, accepted_at: null, form_type: null, retrieval_basis: 'disclosure_retrieved_at', source: r.source, source_url: r.source_url, verification: r.verification_status })),
     ...news.slice(0,limit).map((r) => ({ type: 'news', id: r.id, label: r.title, event_date: null, disclosed_at: r.date, retrieved_at: null, stored_at: r.created, accepted_at: null, form_type: null, retrieval_basis: 'unknown', source: r.source, source_url: r.url })),
   ].sort((a,b) => b.disclosed_at.localeCompare(a.disclosed_at) || a.type.localeCompare(b.type));
@@ -25,7 +33,7 @@ export function crossReference(db, ticker, { asOf = new Date().toISOString().sli
   // Un nombre de lignes n'est pas un nombre de sources indépendantes.
   return {
     ticker, from_date: fromDate, as_of: asOf, days, entries,
-    coverage: { insider: Math.min(insider.length,limit), political: Math.min(political.length,limit), news: Math.min(news.length,limit), truncated: [insider, political, news].some((rows) => rows.length > limit), matched_types: types.size, independent_sources_verified: false, source_policy:'exclude_marked_demo_unverified_or_blank_v1' },
+    coverage: { insider: Math.min(insider.length,limit), amf_bdif: Math.min(amf.length,limit), political: Math.min(political.length,limit), news: Math.min(news.length,limit), truncated: [insider, amf, political, news].some((rows) => rows.length > limit), matched_types: types.size, independent_sources_verified: false, source_policy:'exclude_marked_demo_unverified_or_blank_v1' },
     interpretation: { kind: 'descriptive_cooccurrence', predictive_score: null, causal_claim: false, ai_generated: false },
     warnings: ['Co-occurrence documentaire, pas confirmation indépendante ni conseil financier.', 'Une source sans marqueur de démonstration ou de rejet n’est pas pour autant certifiée ou validée indépendamment.', 'Le catalogue HATVP ne fournit aucune correspondance ticker ; il est exclu de ce rapprochement.', 'Dépôts amendés et co-déclarants non consolidés ; ne pas additionner les lignes.', 'Une date d’insertion locale ne remplace pas une heure de récupération ; les récupérations inconnues restent null.', 'L’acceptation SEC n’atteste pas une publication instantanée et ne remplace pas la date de dépôt utilisée pour cette chronologie.', 'Les données disponibles aujourd’hui ne constituent pas une base point-in-time historique : aucune utilisation en backtest.'],
   };

@@ -11,6 +11,17 @@ import { listDividendEvents, computeDividendYields } from './engine/dividends.js
 import { summarizeDataQuality } from './engine/dataQuality.js';
 import { createConversation, listConversations, getConversation, postMessage, decideAction, importDiscordMessage, conversationToMarkdown } from './engine/assistant.js';
 import { createAlertRule, listAlertRules, updateAlertRule, listAlertEvents, markAlertEventsRead, evaluateAlerts } from './engine/alerts.js';
+import { createAlertWebhook, listAlertWebhooks, deleteAlertWebhook, setAlertWebhookEnabled, testAlertWebhook, dispatchAlertWebhooks } from './engine/alertNotify.js';
+import { buildMacroSnapshot } from './engine/macroSnapshot.js';
+import { buildMacroFeatures } from './engine/macroFeatures.js';
+import { listRegulatoryFilings } from './ingestion/amfBdif.js';
+import { getProviderUsageSummary } from './ingestion/providerQuota.js';
+import { buildProviderHealthSummary } from './ingestion/providerMetrics.js';
+import { getCacheStats, pruneHttpCache } from './ingestion/httpCache.js';
+import { listQuoteConsensus, listQuoteObservations, pruneQuoteObservations } from './ingestion/quoteRouter.js';
+import { buildDataDiagnostics } from './ingestion/dataDiagnostics.js';
+import { getDbPerfStats } from './db/database.js';
+import { BACKFILL_SECTIONS, runLiveBackfill } from './ingestion/backfill.js';
 import { crossReference } from './engine/crossref.js';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -522,6 +533,45 @@ export function createHttpServer(ctx) {
         }
 
         // ---- Companies ----
+        if (method === 'POST' && pathname === '/api/v1/companies') {
+          const principal = authorizeWrite(req, res, 'write:analyses');
+          if (!principal) return undefined;
+          const body = await readJsonBody(req, 4096);
+          if (!body || typeof body !== 'object' || Array.isArray(body)) return sendJson(res, 400, { error: 'Objet JSON requis.' });
+          const ticker = String(body.ticker || '').trim().toUpperCase();
+          const name = String(body.name || '').trim().slice(0, 120);
+          const sector = String(body.sector || 'Autre').trim().slice(0, 80);
+          const country = String(body.country || (ticker.endsWith('.PA') ? 'FR' : 'US')).trim().toUpperCase().slice(0, 2);
+          const currency = String(body.currency || (country === 'US' ? 'USD' : 'EUR')).trim().toUpperCase().slice(0, 3);
+          const watchlist = body.watchlist === false ? 0 : 1;
+          if (!/^[A-Z0-9.^_-]{1,24}$/.test(ticker) || !name || !/^[A-Z]{2}$/.test(country) || !/^[A-Z]{3}$/.test(currency)) {
+            return sendJson(res, 400, { error: 'Champs invalides (ticker, name, country ISO-2, currency ISO-3).' });
+          }
+          const now = new Date().toISOString();
+          const existing = db.prepare('SELECT * FROM companies WHERE ticker = ?').get(ticker);
+          if (existing) {
+            db.prepare('UPDATE companies SET name = ?, sector = ?, country = ?, currency = ?, watchlist = ?, updated = ? WHERE ticker = ?')
+              .run(name, sector, country, currency, watchlist, now, ticker);
+          } else {
+            db.prepare('INSERT INTO companies (id, ticker, name, sector, country, currency, watchlist, source, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+              .run(`co_${ticker}`, ticker, name, sector, country, currency, watchlist, 'operator:manual', now, now);
+          }
+          security.audit({ actor: principal.actor, action: existing ? 'company_update' : 'company_create', resource: ticker, details: { watchlist: Boolean(watchlist) } });
+          return sendJson(res, existing ? 200 : 201, { company: db.prepare('SELECT * FROM companies WHERE ticker = ?').get(ticker) });
+        }
+        const watchlistMatch = pathname.match(/^\/api\/v1\/companies\/([A-Za-z0-9.^_-]{1,24})\/watchlist$/);
+        if (method === 'POST' && watchlistMatch) {
+          const principal = authorizeWrite(req, res, 'write:analyses');
+          if (!principal) return undefined;
+          const ticker = decodeURIComponent(watchlistMatch[1]).toUpperCase();
+          const existing = db.prepare('SELECT ticker FROM companies WHERE ticker = ?').get(ticker);
+          if (!existing) return sendJson(res, 404, { error: `Société introuvable : ${ticker}` });
+          const body = await readJsonBody(req, 1024);
+          if (typeof body?.watchlist !== 'boolean') return sendJson(res, 400, { error: 'Champ watchlist booléen requis.' });
+          db.prepare('UPDATE companies SET watchlist = ?, updated = ? WHERE ticker = ?').run(body.watchlist ? 1 : 0, new Date().toISOString(), ticker);
+          security.audit({ actor: principal.actor, action: 'company_watchlist', resource: ticker, details: { watchlist: body.watchlist } });
+          return sendJson(res, 200, { company: db.prepare('SELECT * FROM companies WHERE ticker = ?').get(ticker) });
+        }
         if (method === 'GET' && pathname === '/api/v1/companies') {
           const pg = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
           const total = countRows(db, 'SELECT COUNT(*) AS c FROM companies');
@@ -871,16 +921,242 @@ export function createHttpServer(ctx) {
             const rl = security.checkRateLimit(`alerts-eval:${principal.id}`, { maxRequests: 6, windowMs: 60_000 });
             if (!rl.allowed) return sendJson(res, 429, { error: 'Trop d’évaluations : réessayez plus tard.' }, { 'Retry-After': String(rl.retryAfterSec) });
             const report = evaluateAlerts(db, { asOf: marketDate(new Date(), config.timezone), ownerKeyId: principal.id, allowDemoOwner: !requireAuth() });
+            let webhooks = null;
+            if (config.enableAlertWebhooks && report.new_events?.length) {
+              webhooks = await dispatchAlertWebhooks({ db, config, events: report.new_events });
+            }
+            const { new_events: _events, ...summary } = report;
             security.audit({ actor: principal.actor, action: 'alert_evaluate', resource: principal.id, details: { triggered: report.triggered, checked: report.checked } });
-            return sendJson(res, 200, { report });
+            return sendJson(res, 200, { report: { ...summary, ...(webhooks ? { webhooks } : {}) } });
+          }
+          if (method === 'GET' && pathname === '/api/v1/alerts/webhooks') {
+            const principal = authorizeWrite(req, res, 'write:analyses');
+            if (!principal) return undefined;
+            return sendJson(res, 200, { webhooks: listAlertWebhooks(db, principal.id), enabled_globally: Boolean(config.enableAlertWebhooks), secrets_ready: Boolean(config.providerSecretsKey) });
+          }
+          if (method === 'POST' && pathname === '/api/v1/alerts/webhooks') {
+            const principal = authorizeWrite(req, res, 'write:analyses');
+            if (!principal) return undefined;
+            const body = await readObject();
+            const webhook = createAlertWebhook(db, config, { ownerId: principal.id, label: body.label, kind: body.kind || 'generic', url: body.url });
+            security.audit({ actor: principal.actor, action: 'alert_webhook_create', resource: webhook.id, details: { kind: webhook.kind, fingerprint: webhook.fingerprint } });
+            return sendJson(res, 201, { webhook });
+          }
+          const webhookAction = pathname.match(/^\/api\/v1\/alerts\/webhooks\/(wh_[a-f0-9]{16})\/(enabled|delete|test)$/);
+          if (method === 'POST' && webhookAction) {
+            const principal = authorizeWrite(req, res, 'write:analyses');
+            if (!principal) return undefined;
+            const [, whId, action] = webhookAction;
+            if (action === 'test') {
+              const rl = security.checkRateLimit(`wh-test:${principal.id}`, { maxRequests: 6, windowMs: 60_000 });
+              if (!rl.allowed) return sendJson(res, 429, { error: 'Trop de tests webhook : réessayez plus tard.' }, { 'Retry-After': String(rl.retryAfterSec) });
+              const result = await testAlertWebhook(db, config, whId, principal.id);
+              security.audit({ actor: principal.actor, action: 'alert_webhook_test', resource: whId, details: { status: result.status } });
+              return sendJson(res, 200, { result });
+            }
+            if (action === 'delete') {
+              const removed = deleteAlertWebhook(db, whId, principal.id);
+              if (!removed) return sendJson(res, 404, { error: 'Webhook introuvable.' });
+              security.audit({ actor: principal.actor, action: 'alert_webhook_delete', resource: whId });
+              return sendJson(res, 200, { deleted: true, id: whId });
+            }
+            const body = await readObject();
+            if (typeof body.enabled !== 'boolean') return sendJson(res, 400, { error: 'Champ enabled booléen requis.' });
+            const updated = setAlertWebhookEnabled(db, whId, principal.id, body.enabled);
+            if (!updated) return sendJson(res, 404, { error: 'Webhook introuvable.' });
+            security.audit({ actor: principal.actor, action: body.enabled ? 'alert_webhook_enable' : 'alert_webhook_disable', resource: whId });
+            return sendJson(res, 200, { id: whId, enabled: body.enabled });
           }
           return sendJson(res, 404, { error: 'Route d’alerte inconnue.' });
         }
 
         // ---- Qualité et provenance des données locales (comptes seulement, lecture publique comme l'aperçu) ----
+        if (method === 'GET' && pathname === '/api/v1/macro') {
+          if ([...urlObj.searchParams.keys()].length) return sendJson(res, 400, { error: 'Aucun paramètre attendu.' });
+          return sendJson(res, 200, buildMacroSnapshot(db));
+        }
+        if (method === 'GET' && pathname === '/api/v1/macro/features') {
+          if ([...urlObj.searchParams.keys()].length) return sendJson(res, 400, { error: 'Aucun paramètre attendu.' });
+          return sendJson(res, 200, buildMacroFeatures(db));
+        }
+        if (method === 'GET' && pathname === '/api/v1/data/providers/health') {
+          if ([...urlObj.searchParams.keys()].length) return sendJson(res, 400, { error: 'Aucun paramètre attendu.' });
+          return sendJson(res, 200, buildProviderHealthSummary({
+            db,
+            providers: ctx.providers,
+            ingestion: ctx.ingestion,
+            usage: getProviderUsageSummary(db),
+            cacheStats: getCacheStats(db),
+          }));
+        }
+        if (method === 'GET' && pathname === '/api/v1/data/consensus') {
+          const ticker = urlObj.searchParams.get('ticker')?.trim().toUpperCase() || null;
+          if (ticker && !/^[A-Z0-9.^_-]{1,24}$/.test(ticker)) return sendJson(res, 400, { error: 'ticker invalide.' });
+          const { limit } = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
+          return sendJson(res, 200, { consensus: listQuoteConsensus(db, { ticker, limit }) });
+        }
+        if (method === 'GET' && pathname === '/api/v1/data/observations') {
+          const ticker = urlObj.searchParams.get('ticker')?.trim().toUpperCase() || null;
+          const providerId = urlObj.searchParams.get('provider')?.trim().toLowerCase() || null;
+          if (ticker && !/^[A-Z0-9.^_-]{1,24}$/.test(ticker)) return sendJson(res, 400, { error: 'ticker invalide.' });
+          if (providerId && !/^[a-z0-9_-]{1,40}$/.test(providerId)) return sendJson(res, 400, { error: 'provider invalide.' });
+          const { limit } = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
+          return sendJson(res, 200, { observations: listQuoteObservations(db, { ticker, providerId, limit }) });
+        }
+        if (method === 'POST' && pathname === '/api/v1/data/consensus/run') {
+          const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 10 });
+          if (!principal) return undefined;
+          const body = await readJsonBody(req, 4096);
+          const rawTicker = typeof body?.ticker === 'string' && body.ticker.trim() ? body.ticker.trim().toUpperCase() : null;
+          if (rawTicker && !/^[A-Z0-9.^_-]{1,24}$/.test(rawTicker)) return sendJson(res, 400, { error: 'ticker invalide.' });
+          const targets = rawTicker
+            ? [rawTicker]
+            : db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker LIMIT 12').all().map((r) => r.ticker);
+          const results = [];
+          for (const t of targets) {
+            try {
+              const out = await ctx.ingestion.fetchConsensusQuote(t);
+              results.push({ ticker: t, ok: true, status: out.consensus?.status || 'single_source', close: out.data?.close ?? null, spread_bps: out.consensus?.spread_bps ?? 0, providers_count: out.consensus?.providers_count ?? 1 });
+            } catch {
+              results.push({ ticker: t, ok: false, error: 'indisponible' });
+            }
+          }
+          security.audit({ actor: principal.actor, action: 'quote_consensus_run', resource: rawTicker || 'watchlist', details: { tickers: targets.length } });
+          return sendJson(res, 200, { results });
+        }
+        if (method === 'POST' && pathname === '/api/v1/data/cache/prune') {
+          const principal = authorizeWrite(req, res, 'admin:jobs', { rateLimit: 5 });
+          if (!principal) return undefined;
+          const body = await readJsonBody(req, 4096);
+          const maxAgeDays = body?.max_age_days === undefined ? 30 : Number(body.max_age_days);
+          const maxEntries = body?.max_entries === undefined ? 500 : Number(body.max_entries);
+          const obsMaxAgeDays = body?.obs_max_age_days === undefined ? 90 : Number(body.obs_max_age_days);
+          if (!Number.isInteger(maxAgeDays) || maxAgeDays < 0 || maxAgeDays > 365) return sendJson(res, 400, { error: 'max_age_days invalide (0–365).' });
+          if (!Number.isInteger(maxEntries) || maxEntries < 10 || maxEntries > 10_000) return sendJson(res, 400, { error: 'max_entries invalide (10–10000).' });
+          if (!Number.isInteger(obsMaxAgeDays) || obsMaxAgeDays < 1 || obsMaxAgeDays > 3650) return sendJson(res, 400, { error: 'obs_max_age_days invalide (1–3650).' });
+          const cache = pruneHttpCache(db, { maxAgeDays, maxEntries });
+          const observationsDeleted = pruneQuoteObservations(db, { maxAgeDays: obsMaxAgeDays });
+          security.audit({ actor: principal.actor, action: 'data_cache_prune', resource: 'http_cache', details: { ...cache, observations_deleted: observationsDeleted } });
+          return sendJson(res, 200, { cache, observations_deleted: observationsDeleted, stats: getCacheStats(db) });
+        }
+        if (method === 'GET' && pathname === '/api/v1/data/diagnostics') {
+          const ticker = urlObj.searchParams.get('ticker')?.trim().toUpperCase() || null;
+          if (ticker && !/^[A-Z0-9.^_-]{1,24}$/.test(ticker)) return sendJson(res, 400, { error: 'ticker invalide.' });
+          return sendJson(res, 200, buildDataDiagnostics(db, { ticker }));
+        }
+        if (method === 'GET' && pathname === '/api/v1/data/capacity') {
+          const health = buildProviderHealthSummary({ db, providers: ctx.providers, ingestion: ctx.ingestion });
+          const breakers = ctx.ingestion.getSourcesHealth();
+          const breakerValues = Object.values(breakers.sources || {});
+          return sendJson(res, 200, {
+            providers: {
+              total: health.total_providers,
+              zero_key: health.zero_key_count,
+              free_key: health.free_key_count,
+            },
+            breakers: {
+              total: breakerValues.length,
+              open: breakerValues.filter((b) => b.state === 'OPEN').length,
+              half_open: breakerValues.filter((b) => b.state === 'HALF_OPEN').length,
+              closed: breakerValues.filter((b) => b.state === 'CLOSED').length,
+            },
+            database: getDbPerfStats(db),
+            cache: health.cache,
+            processing: {
+              backfill_concurrency_default: ctx.config.backfillConcurrency || 4,
+              quote_fetch_mode: ctx.config.quoteFetchMode || 'fallback',
+              quote_outlier_bps: ctx.config.quoteOutlierBps || 200,
+              quota_reserve_ratio: ctx.config.quotaReserveRatio ?? 0.2,
+              bulk_chunk_size: 500,
+            },
+          });
+        }
+        if (method === 'POST' && pathname === '/api/v1/data/consensus/batch') {
+          const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 10 });
+          if (!principal) return undefined;
+          const body = await readJsonBody(req, 16_384);
+          const concurrency = body?.concurrency === undefined ? 4 : Number(body.concurrency);
+          if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 8) {
+            return sendJson(res, 400, { error: 'concurrency doit être un entier entre 1 et 8.' });
+          }
+          let targets;
+          if (Array.isArray(body?.tickers) && body.tickers.length) {
+            if (body.tickers.length > 50) return sendJson(res, 400, { error: 'Maximum 50 tickers par lot.' });
+            targets = [...new Set(body.tickers.map((t) => String(t).trim().toUpperCase()))];
+            if (targets.some((t) => !/^[A-Z0-9.^_-]{1,24}$/.test(t))) return sendJson(res, 400, { error: 'ticker invalide dans tickers.' });
+          } else {
+            targets = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker').all().map((r) => r.ticker);
+          }
+          const batch = await ctx.ingestion.fetchConsensusBatch(targets, { concurrency });
+          security.audit({ actor: principal.actor, action: 'quote_consensus_batch', resource: 'watchlist', details: { tickers: targets.length, concurrency } });
+          return sendJson(res, 200, batch);
+        }
+        if (method === 'POST' && pathname === '/api/v1/data/breakers/reset') {
+          const principal = authorizeWrite(req, res, 'admin:jobs', { rateLimit: 10 });
+          if (!principal) return undefined;
+          const body = await readJsonBody(req, 2048);
+          const name = typeof body?.name === 'string' && body.name.trim() ? body.name.trim() : null;
+          if (name && !/^[a-z0-9_]{1,48}$/.test(name)) return sendJson(res, 400, { error: 'name invalide.' });
+          const reset = ctx.ingestion.resetBreakers(name);
+          if (!reset) return sendJson(res, 404, { error: 'Circuit breaker inconnu.' });
+          security.audit({ actor: principal.actor, action: 'data_breakers_reset', resource: name || 'all', details: { count: reset.length } });
+          return sendJson(res, 200, { reset, sources: ctx.ingestion.getSourcesHealth() });
+        }
         if (method === 'GET' && pathname === '/api/v1/data/quality') {
           if ([...urlObj.searchParams.keys()].length) return sendJson(res, 400, { error: 'Aucun paramètre attendu.' });
           return sendJson(res, 200, { ...summarizeDataQuality(db), sources: ctx.ingestion.getSourcesHealth() });
+        }
+
+        // ---- Export CSV/JSON des jeux de données locaux (protection contre l'injection de formule CSV) ----
+        if (method === 'GET' && pathname === '/api/v1/data/export') {
+          const dataset = String(urlObj.searchParams.get('dataset') || 'quotes').toLowerCase();
+          const format = String(urlObj.searchParams.get('format') || 'csv').toLowerCase();
+          const ticker = urlObj.searchParams.get('ticker')?.trim().toUpperCase() || null;
+          if (ticker && !/^[A-Za-z0-9.^_-]{1,32}$/.test(ticker)) return sendJson(res, 400, { error: 'ticker invalide.' });
+          if (!['csv', 'json'].includes(format)) return sendJson(res, 400, { error: 'format doit valoir csv ou json.' });
+          const queries = {
+            quotes: ticker
+              ? ['SELECT ticker, date, open, high, low, close, volume, adj_close, source FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 5000', [ticker]]
+              : ['SELECT ticker, date, open, high, low, close, volume, adj_close, source FROM quotes_daily ORDER BY date DESC, ticker ASC LIMIT 5000', []],
+            dividends: ticker
+              ? ['SELECT ticker, fiscal_year, label, amount, currency, announce_date, ex_date, pay_date, status, source FROM dividends WHERE ticker = ? ORDER BY ex_date DESC LIMIT 2000', [ticker]]
+              : ['SELECT ticker, fiscal_year, label, amount, currency, announce_date, ex_date, pay_date, status, source FROM dividends ORDER BY ex_date DESC LIMIT 2000', []],
+            earnings: ticker
+              ? ['SELECT ticker, period, date_publication, revenue, revenue_est, eps, eps_est, fcf, net_debt, guidance, source FROM earnings WHERE ticker = ? ORDER BY date_publication DESC LIMIT 2000', [ticker]]
+              : ['SELECT ticker, period, date_publication, revenue, revenue_est, eps, eps_est, fcf, net_debt, guidance, source FROM earnings ORDER BY date_publication DESC LIMIT 2000', []],
+            macro: ['SELECT id, theme, indicator, value, unit, period, direction, severity, source FROM macro_signals ORDER BY period DESC, indicator ASC LIMIT 2000', []],
+            news: ['SELECT id, date, title, source, url, sentiment, impact, regulation FROM news ORDER BY date DESC LIMIT 1000', []],
+          };
+          if (!queries[dataset]) return sendJson(res, 400, { error: 'dataset invalide (quotes, dividends, earnings, macro, news).' });
+          const rows = db.prepare(queries[dataset][0]).all(...queries[dataset][1]);
+          if (format === 'json') {
+            return sendJson(res, 200, { dataset, count: rows.length, rows });
+          }
+          const csvCell = (val) => {
+            if (val === null || val === undefined) return '';
+            let s = String(val);
+            if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+            return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+          };
+          const headers = rows.length ? Object.keys(rows[0]) : ['empty'];
+          const csv = [headers.join(','), ...rows.map((r) => headers.map((h) => csvCell(r[h])).join(','))].join('\n');
+          res.writeHead(200, {
+            ...SECURITY_HEADERS,
+            'Content-Type': 'text/csv; charset=utf-8',
+            'Content-Disposition': `attachment; filename="meridien-${dataset}.csv"`,
+            'Cache-Control': 'no-store',
+          });
+          res.end(csv);
+          return undefined;
+        }
+
+        // ---- Déclarations réglementaires EU/FR (AMF BDIF MAR art. 19) ----
+        if (method === 'GET' && pathname === '/api/v1/insider/amf') {
+          const { limit, offset } = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
+          const ticker = urlObj.searchParams.get('ticker')?.trim().toUpperCase() || null;
+          if (ticker && !/^[A-Za-z0-9.^_-]{1,32}$/.test(ticker)) return sendJson(res, 400, { error: 'ticker invalide.' });
+          const result = listRegulatoryFilings(db, { ticker, source: 'amf_bdif', limit, offset });
+          return sendJson(res, 200, { ...result, pagination: pageEnvelope({ limit, offset }, result.total) });
         }
 
         // ---- Dividendes : calendrier et rendement glissant calculé (src/engine/dividends.js) ----
@@ -1230,7 +1506,36 @@ export function createHttpServer(ctx) {
         if (method === 'GET' && pathname === '/api/v1/admin/providers') {
           const principal = authorizeAdmin(req, res);
           if (!principal) return undefined;
-          return sendJson(res, 200, { providers: ctx.providers.list(), storage: ctx.providers.storageStatus() });
+          return sendJson(res, 200, { providers: ctx.providers.list(), storage: ctx.providers.storageStatus(), usage: getProviderUsageSummary(db) });
+        }
+        if (method === 'GET' && pathname === '/api/v1/admin/providers/usage') {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          return sendJson(res, 200, { usage: getProviderUsageSummary(db) });
+        }
+        if (method === 'POST' && pathname === '/api/v1/admin/backfill') {
+          const principal = authorizeAdmin(req, res);
+          if (!principal) return undefined;
+          const rl = security.checkRateLimit(`admin-backfill:${principal.id}`, { maxRequests: 2, windowMs: 60_000 });
+          if (!rl.allowed) return sendJson(res, 429, { error: 'Trop de lancements de backfill : réessayez plus tard.' }, { 'Retry-After': String(rl.retryAfterSec) });
+          const body = await readJsonBody(req, 8192);
+          if (body && (typeof body !== 'object' || Array.isArray(body))) return sendJson(res, 400, { error: 'Objet JSON attendu.' });
+          const sections = Array.isArray(body?.sections) ? body.sections.filter((s) => BACKFILL_SECTIONS.includes(s)) : BACKFILL_SECTIONS;
+          const tickers = Array.isArray(body?.tickers) ? body.tickers.filter((t) => typeof t === 'string' && /^[A-Za-z0-9.^_-]{1,32}$/.test(t.trim())) : null;
+          const range = ['1mo', '3mo', '6mo', '1y', '2y', '5y', 'max'].includes(body?.range) ? body.range : '5y';
+          const report = await runLiveBackfill({
+            db,
+            ingestion: ctx.ingestion,
+            config,
+            tickers,
+            sections,
+            range,
+            incremental: body?.incremental === true,
+            dryRun: body?.dry_run === true,
+            logger: ctx.logger,
+          });
+          security.audit({ actor: principal.actor, action: 'admin_backfill', resource: 'backfill', details: { status: report.status, written: report.totals?.written || 0, errors: report.totals?.errors || 0 } });
+          return sendJson(res, 200, report);
         }
         const providerAction = pathname.match(/^\/api\/v1\/admin\/providers\/([a-z0-9_]{1,64})\/(credential|credential\/revoke|enabled|test)$/);
         if (method === 'POST' && providerAction) {
