@@ -4,7 +4,7 @@
 
 <h1 align="center">Méridien</h1>
 <p align="center"><strong>Seven-layer stock research, built to learn from every forecast.</strong></p>
-<p align="center">Turn scattered market signals into a structured investment thesis—and keep the evidence behind every call.</p>
+<p align="center">Turn scattered market signals into a structured investment thesis and keep the evidence behind every call.</p>
 
 <p align="center">
   <a href="https://github.com/baclava684/Meridian-project/archive/refs/heads/main.zip"><strong>⬇ Download ZIP</strong></a> ·
