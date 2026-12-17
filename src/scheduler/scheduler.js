@@ -1,4 +1,5 @@
 import { evaluateAlerts } from '../engine/alerts.js';
+import { dispatchAlertWebhooks } from '../engine/alertNotify.js';
 import crypto from 'node:crypto';
 import { installJobWriteFence, runWithJobLease } from './writeFence.js';
 import path from 'node:path';
@@ -49,7 +50,7 @@ export const RESEARCH_JOB_SPEC = {
 };
 
 export class JobScheduler {
-  constructor({ db, vault, ingestion, pipeline, logger, backoffMs = [2000, 8000, 30000], discord = {}, timezone = 'Europe/Paris', specs = JOB_SPECS, research = null, researchAutoRun = false, production = false, alertsAllowDemoOwner = false }) {
+  constructor({ db, vault, ingestion, pipeline, logger, backoffMs = [2000, 8000, 30000], discord = {}, timezone = 'Europe/Paris', specs = JOB_SPECS, research = null, researchAutoRun = false, production = false, alertsAllowDemoOwner = false, config = null, fetchImpl = fetch }) {
     this.db = db;
     installJobWriteFence(db);
     this.vault = vault;
@@ -63,6 +64,8 @@ export class JobScheduler {
     this.researchAutoRun = researchAutoRun === true;
     // Règles « local-demo » évaluées seulement si l'instance est explicitement en démonstration.
     this.alertsAllowDemoOwner = alertsAllowDemoOwner === true;
+    this.config = config;
+    this.fetchImpl = fetchImpl;
     this.production = production === true;
     this.specs = this.researchAutoRun && !specs.some((spec) => spec.name === RESEARCH_JOB_SPEC.name)
       ? [...specs, RESEARCH_JOB_SPEC]
@@ -107,16 +110,68 @@ export class JobScheduler {
       ingest_political: async () => {
         const result = await this.ingestion.fetchPolitical();
         const rows = this.ingestion.persistPolitical(result.items, { catalogSnapshot: result.snapshot_complete === true });
-        return { rows, degraded: result.degraded, details: { disabled: result.disabled || false, local_only: result.local_only || false, skipped: result.skipped || 0, sources_down: result.sourcesDown } };
+        let houseRows = 0;
+        let houseDegraded = false;
+        const houseDown = [];
+        if (typeof this.ingestion.fetchHouseClerk === 'function' && this.ingestion.enableLiveFetch) {
+          const hc = await this.ingestion.fetchHouseClerk();
+          if (hc.items?.length) houseRows = this.ingestion.persistPolitical(hc.items);
+          houseDegraded = Boolean(hc.degraded);
+          if (hc.sourcesDown?.length) houseDown.push(...hc.sourcesDown);
+        }
+        return {
+          rows: rows + houseRows,
+          degraded: Boolean(result.degraded || houseDegraded),
+          details: {
+            disabled: result.disabled || false,
+            local_only: result.local_only || false,
+            skipped: result.skipped || 0,
+            house_clerk_rows: houseRows,
+            sources_down: [...(result.sourcesDown || []), ...houseDown],
+          },
+        };
       },
       ingest_insider: async () => {
         const result = await this.ingestion.fetchInsider();
         const persisted = this.ingestion.persistInsider(result.items, { observations: result.observations || [] });
-        return { rows: persisted, degraded: result.degraded, details: { fetched: result.items.length, filing_observations: result.observations?.length || 0, sources_down: result.sourcesDown, sources_incomplete: result.sourcesIncomplete || [] } };
+        let amfWritten = 0;
+        let amfDegraded = false;
+        if (typeof this.ingestion.fetchAmfBdif === 'function' && this.ingestion.enableLiveFetch) {
+          const amf = await this.ingestion.fetchAmfBdif();
+          amfWritten = amf.written || 0;
+          amfDegraded = Boolean(amf.degraded);
+        }
+        return {
+          rows: persisted + amfWritten,
+          degraded: Boolean(result.degraded || amfDegraded),
+          details: {
+            fetched: result.items.length,
+            amf_bdif_written: amfWritten,
+            filing_observations: result.observations?.length || 0,
+            sources_down: [...(result.sourcesDown || []), ...(amfDegraded ? ['amf_bdif'] : [])],
+            sources_incomplete: result.sourcesIncomplete || [],
+          },
+        };
       },
       ingest_macro: async () => {
         const result = await this.ingestion.fetchMacro();
-        return { rows: result.items.length, degraded: result.degraded, details: { fetched: result.items.length, sources_down: result.sourcesDown } };
+        let extraWritten = 0;
+        let extraDegraded = false;
+        const extraDown = [];
+        if (this.ingestion.enableLiveFetch) {
+          for (const method of ['fetchEcbMacro', 'fetchUsTreasuryMacro', 'fetchFredMacro', 'fetchEurostatMacro']) {
+            if (typeof this.ingestion[method] !== 'function') continue;
+            const res = await this.ingestion[method]();
+            extraWritten += res.written || 0;
+            if (res.degraded) extraDegraded = true;
+            if (res.sourcesDown?.length) extraDown.push(...res.sourcesDown);
+          }
+        }
+        return {
+          rows: result.items.length + extraWritten,
+          degraded: Boolean(result.degraded || extraDegraded),
+          details: { fetched: result.items.length, extra_written: extraWritten, sources_down: [...(result.sourcesDown || []), ...extraDown] },
+        };
       },
       discord_ingest: async () => {
         // Deux modes autorisés (ADR-005) : export JSON local et/ou bot officiel. Sans configuration,
@@ -252,7 +307,12 @@ export class JobScheduler {
       },
       evaluate_alerts: async () => {
         const report = evaluateAlerts(this.db, { asOf: marketDate(new Date(), this.timezone), allowDemoOwner: this.alertsAllowDemoOwner });
-        return { rows: report.triggered, details: report };
+        let webhooks = null;
+        if (this.config?.enableAlertWebhooks && report.new_events?.length) {
+          webhooks = await dispatchAlertWebhooks({ db: this.db, config: this.config, events: report.new_events, fetchImpl: this.fetchImpl });
+        }
+        const { new_events: _events, ...summary } = report;
+        return { rows: report.triggered, details: { ...summary, ...(webhooks ? { webhooks } : {}) } };
       },
       research_discovery: async () => {
         if (!this.researchAutoRun || !this.research) return { rows: 0, details: { status: 'disabled' } };

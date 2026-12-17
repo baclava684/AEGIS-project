@@ -197,7 +197,7 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
   const insert = db.prepare(`INSERT OR IGNORE INTO alert_events
     (id, rule_id, owner_key_id, ticker, observation_date, triggered_at, measured_value, threshold, details_json)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-  const report = { as_of: asOf, rules: rules.length, checked: 0, triggered: 0, duplicates_ignored: 0, skipped: { insufficient_data: 0, stale_observation: 0, session_not_closed: 0 } };
+  const report = { as_of: asOf, rules: rules.length, checked: 0, triggered: 0, duplicates_ignored: 0, new_events: [], skipped: { insufficient_data: 0, stale_observation: 0, session_not_closed: 0 } };
   const cache = new Map();
   const history = (ticker, n) => {
     const key = `${ticker}:${n}`;
@@ -224,8 +224,21 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
     ORDER BY ex_date, id`);
   const neutral = 'Document public : aucune opération n’est qualifiée de positive, négative, suspecte ou illégale.';
   const record = (rule, ticker, obsDate, measured, threshold, details) => {
-    const res = insert.run(`ale_${crypto.randomBytes(8).toString('hex')}`, rule.id, rule.owner_key_id, ticker, obsDate, triggeredAt, measured, threshold, JSON.stringify(details));
-    if (res.changes) report.triggered += 1; else report.duplicates_ignored += 1;
+    const id = `ale_${crypto.randomBytes(8).toString('hex')}`;
+    const res = insert.run(id, rule.id, rule.owner_key_id, ticker, obsDate, triggeredAt, measured, threshold, JSON.stringify(details));
+    if (res.changes) {
+      report.triggered += 1;
+      report.new_events.push({
+        id,
+        alert_id: rule.id,
+        owner_id: rule.owner_key_id,
+        kind: rule.kind,
+        ticker,
+        date: obsDate,
+        summary: details?.note || `${rule.kind} (${ticker} : ${measured} / seuil ${threshold})`,
+        payload: { measured, threshold, ...details },
+      });
+    } else report.duplicates_ignored += 1;
   };
   const delayDays = (from, to) => (from && to ? daysBetween(from, to) : null);
   const evaluateDocumentRule = (rule, params, ticker) => {
