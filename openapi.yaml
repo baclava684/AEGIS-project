@@ -821,6 +821,22 @@ paths:
       responses:
         "200": { description: "Fiche entreprise complète" }
         "404": { description: "Société introuvable" }
+  /api/v1/charts/{ticker}:
+    get:
+      summary: Séries de chandeliers OHLC + indicateurs techniques (SMA, EMA, RSI, MACD, Bollinger)
+      description: Lecture publique. Priorité aux cours éligibles locaux ; à défaut repli explicite mode=demo (cours de démonstration exclus de la recherche). Indicateurs descriptifs alignés sur les séances (null pendant l'amorçage), jamais une prévision.
+      parameters:
+        - name: ticker
+          in: path
+          required: true
+          schema: { type: string, maxLength: 24, example: AIR.PA }
+        - name: sessions
+          in: query
+          schema: { type: integer, minimum: 20, maximum: 400, default: 120 }
+      responses:
+        "200": { description: "{ ticker, name, currency, mode, sessions, candles[], indicators{}, meta{} }" }
+        "400": { description: "Ticker ou sessions invalide" }
+        "404": { description: "Société introuvable" }
   /api/v1/companies/{ticker}/analyze:
     post:
       summary: Exécuter le pipeline 5 étages (lecture vault préalable obligatoire -> 7 couches -> forecast -> reco -> persist)
@@ -1526,6 +1542,17 @@ paths:
       responses:
         "200": { description: "{ generated_at, total_providers, zero_key_count, free_key_count, cache, providers }" }
         "400": { description: "Aucun paramètre attendu" }
+  /api/v1/ai/usage:
+    get:
+      summary: Synthèse d'usage LLM (journal d'appels : fournisseur, modèle, jetons, latence, statut)
+      description: Lecture publique des agrégats uniquement — aucun prompt, message ni secret. cost_eur reste à 0 pour les fournisseurs gratuits du catalogue (aucun tarif inventé).
+      parameters:
+        - name: period
+          in: query
+          schema: { type: string, enum: [today, 7d, 30d], default: today }
+      responses:
+        "200": { description: "{ period, since, total, count, by_model[], by_provider[], by_status, tokens, avg_latency_ms, cost_eur_total }" }
+        "400": { description: "Période ou paramètres invalides" }
   /api/v1/data/consensus:
     get:
       summary: Synthèse de consensus multi-sources et écarts (bps) par titre et séance

@@ -22,3 +22,7 @@ dist/
 node_modules/
 .cache/
 coverage/
+
+# Référence AGPL externe (nofx) : agrégat séparé, jamais importé dans src/
+# ni commité dans le dépôt MIT — voir third_party/README.md
+/third_party/nofx/
