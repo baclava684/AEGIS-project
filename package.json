@@ -35,6 +35,7 @@
     "db:backup": "node scripts/db-backup.js",
     "db:restore": "node scripts/db-restore.js",
     "import:market": "node scripts/import-market.js",
+    "backfill": "node scripts/backfill-live.js",
     "ops:check": "node scripts/check-readiness.js",
     "check:syntax": "node scripts/lint.js",
     "check:contracts": "node scripts/check-contracts.js",
