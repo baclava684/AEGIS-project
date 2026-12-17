@@ -90,6 +90,6 @@ Références : `docs/POLITICAL-DISCLOSURES.md`, `docs/MARKET-MOVERS.md`,
 
 ### 15. `get_ai_usage`
 - **Scope** : `read:data` ; `period` facultatif : `today` (défaut), `7d`, `30d`.
-- **Sortie** : synthèse du journal d'appels LLM (migration 027) : `total`, `count`, `by_model`,
+- **Sortie** : synthèse du journal d'appels LLM (migration 031) : `total`, `count`, `by_model`,
   `by_provider`, `by_status`, `tokens`, `avg_latency_ms`, `cost_eur_total` (0 pour les fournisseurs
   gratuits — aucun tarif inventé). Aucun prompt, message ni secret n'est stocké ni exposé.

@@ -1012,7 +1012,7 @@ export function createHttpServer(ctx) {
             cacheStats: getCacheStats(db),
           }));
         }
-        // ---- Usage LLM (journal migration 027 : aucun prompt ni secret, agrégats seulement) ----
+        // ---- Usage LLM (journal migration 031 : aucun prompt ni secret, agrégats seulement) ----
         if (method === 'GET' && pathname === '/api/v1/ai/usage') {
           const keys = [...urlObj.searchParams.keys()];
           if (keys.some((k) => k !== 'period') || new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Paramètres inconnus ou répétés.' });

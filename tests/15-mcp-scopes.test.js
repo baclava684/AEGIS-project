@@ -135,7 +135,7 @@ test('MCP scopes : le serveur refuse de démarrer sans clé, la clé par défaut
       { jsonrpc: '2.0', id: 2, method: 'tools/list' },
     ]);
     assert.equal(admin.byId(1).result.serverInfo.name, 'meridien-mcp');
-    assert.equal(admin.byId(2).result.tools.length, 19);
+    assert.equal(admin.byId(2).result.tools.length, 21);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

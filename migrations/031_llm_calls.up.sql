@@ -1,4 +1,4 @@
--- Migration 027 : journal des appels LLM (usage par fournisseur/modèle, latence, jetons).
+-- Migration 031 : journal des appels LLM (usage par fournisseur/modèle, latence, jetons).
 -- Zéro secret : aucun prompt, aucune clé, aucun message n'est stocké.
 -- cost_eur reste à 0 pour les fournisseurs gratuits du catalogue ; aucun tarif inventé.
 
