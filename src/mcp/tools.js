@@ -5,9 +5,46 @@ import { resolveForecast } from '../engine/learning.js';
 import { proposeStrategy } from '../engine/strategies.js';
 import { listDividendEvents, computeDividendYields } from '../engine/dividends.js';
 import { listAlertEvents } from '../engine/alerts.js';
+import { listRegulatoryFilings } from '../ingestion/amfBdif.js';
+import { buildMacroSnapshot } from '../engine/macroSnapshot.js';
+import { buildMacroFeatures } from '../engine/macroFeatures.js';
+import { getProviderUsageSummary } from '../ingestion/providerQuota.js';
+import { buildProviderHealthSummary } from '../ingestion/providerMetrics.js';
+import { getCacheStats } from '../ingestion/httpCache.js';
+import { listQuoteConsensus } from '../ingestion/quoteRouter.js';
 import { marketDate } from '../engine/marketQuotes.js';
 
 export const MCP_TOOL_DEFINITIONS = [
+  {
+    name: 'get_macro_features', requiredScope: 'read:data',
+    description: 'Pack de variables macro pour l’algorithme : taux sans risque EUR/USD, pentes 10A−2A, VIX, HY/IG OAS, inflation, régime macro et couverture.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'get_provider_health', requiredScope: 'read:data',
+    description: 'Scorecards de fiabilité (0–100), latence EWMA, taux de hits 304, marges de quotas gratuits et cache HTTP par fournisseur (aucun secret exposé).',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'get_quote_consensus', requiredScope: 'read:data',
+    description: 'Consensus multi-sources et détection d’anomalies/écarts (bps) sur les cours locaux.',
+    inputSchema: { type: 'object', properties: { ticker: { type: 'string' } } },
+  },
+  {
+    name: 'list_amf_filings', requiredScope: 'read:data',
+    description: 'Catalogue local des déclarations de dirigeants AMF BDIF (MAR art. 19) avec liens PDF officiels uniquement.',
+    inputSchema: { type: 'object', properties: { ticker: { type: 'string' } } },
+  },
+  {
+    name: 'get_macro_snapshot', requiredScope: 'read:data',
+    description: 'Derniers indicateurs macro officiels (taux BCE, courbe AAA 2A/10A, IPCH, taux FX) et pente 10A−2A calculée explicitement.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'get_provider_usage', requiredScope: 'read:data',
+    description: 'Compteurs UTC (minute/jour) d’utilisation des quotas API fournisseurs (aucun secret ni clé exposé).',
+    inputSchema: { type: 'object', properties: {} },
+  },
   {
     name: 'list_dividend_events', requiredScope: 'read:data',
     description: 'Calendrier des dividendes éligibles (démonstration exclue) : ex-date, paiement, annonce, statut, source ; aucune date inventée, record date toujours nulle.',
@@ -185,6 +222,30 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
   const today = () => marketDate(new Date(), ctx.config.timezone);
   const symbol = (value) => (typeof value === 'string' && value.trim() ? value.trim().toUpperCase() : null);
   switch (toolName) {
+    case 'get_macro_features':
+      result = buildMacroFeatures(ctx.db);
+      break;
+    case 'get_provider_health':
+      result = buildProviderHealthSummary({
+        db: ctx.db,
+        providers: ctx.providers,
+        ingestion: ctx.ingestion,
+        usage: getProviderUsageSummary(ctx.db),
+        cacheStats: getCacheStats(ctx.db),
+      });
+      break;
+    case 'get_quote_consensus':
+      result = { consensus: listQuoteConsensus(ctx.db, { ticker: symbol(args.ticker), limit: 50 }) };
+      break;
+    case 'list_amf_filings':
+      result = listRegulatoryFilings(ctx.db, { ticker: symbol(args.ticker), source: 'amf_bdif', limit: 100 });
+      break;
+    case 'get_macro_snapshot':
+      result = buildMacroSnapshot(ctx.db);
+      break;
+    case 'get_provider_usage':
+      result = { usage: getProviderUsageSummary(ctx.db) };
+      break;
     case 'list_dividend_events':
       result = listDividendEvents(ctx.db, { asOf: today(), ticker: symbol(args.ticker), timing: args.timing ?? null, limit: 100 });
       break;

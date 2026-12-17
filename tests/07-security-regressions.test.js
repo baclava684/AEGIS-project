@@ -397,6 +397,6 @@ test('MCP stdio : sans MERIDIEN_API_KEY → code 2 ; avec clé → initialize + 
   const ids = parsed.map((m) => m.id);
   assert.deepEqual(ids, [1, 2, 3], 'exactement une réponse par requête, aucune pour la notification');
   assert.equal(parsed[0].result.serverInfo.name, 'meridien-mcp');
-  assert.equal(parsed[1].result.tools.length, 13);
+  assert.equal(parsed[1].result.tools.length, 19);
   assert.ok(Array.isArray(parsed[2].result?.content), 'tools/call renvoie un résultat content[]');
 });

@@ -778,13 +778,103 @@
 
   /** Données et intégrations : qualité et provenance par jeu de données, sources d'ingestion, fournisseurs. */
   async function renderData() {
-    const [q, me] = await Promise.all([api('/api/v1/data/quality'), api('/api/v1/auth/me')]);
+    const [q, me, macro, companiesRes, fabric, featPack, consensusRes, diag, cap] = await Promise.all([
+      api('/api/v1/data/quality'),
+      api('/api/v1/auth/me'),
+      api('/api/v1/macro').catch(() => ({ policy_rates: [], yields: [], inflation: [], stress: [], labor: [], fx_rates: [], derived: [], total_series: 0 })),
+      api('/api/v1/companies?limit=200').catch(() => ({ companies: [] })),
+      api('/api/v1/data/providers/health').catch(() => ({ total_providers: 0, zero_key_count: 0, free_key_count: 0, cache: { entries: 0, total_hits: 0, total_bytes: 0, expired_entries: 0, coalesced_hits: 0, retries_executed: 0, stale_fallbacks: 0 }, providers: [] })),
+      api('/api/v1/macro/features').catch(() => ({ regime: 'unknown', regime_reasons: [], observed_count: 0, total_features: 28, coverage_pct: 0, features: {} })),
+      api('/api/v1/data/consensus?limit=30').catch(() => ({ consensus: [] })),
+      api('/api/v1/data/diagnostics').catch(() => ({ summary: { watchlist_total: 0, algo_ready_count: 0, stale_tickers: 0, tickers_with_splits: 0, tickers_with_ohlc_errors: 0, avg_readiness_score: 0 }, tickers: [] })),
+      api('/api/v1/data/capacity').catch(() => ({ providers: { total: 0, zero_key: 0, free_key: 0 }, breakers: { total: 0, open: 0 }, database: { approx_bytes: 0, journal_mode: 'wal' }, processing: { backfill_concurrency_default: 4, bulk_chunk_size: 500 } })),
+    ]);
+    const macroRows = [...(macro.policy_rates || []), ...(macro.yields || []), ...(macro.derived || []), ...(macro.stress || []), ...(macro.inflation || []), ...(macro.labor || []), ...(macro.fx_rates || [])];
+    const consensusRows = consensusRes.consensus || [];
+    const diagRows = diag.tickers || [];
+    const featEntries = Object.entries(featPack.features || {});
+    const regimeChipClass = (r) => (r === 'constructive' ? 'c-chip--up' : r === 'crisis' ? 'c-chip--down' : r === 'unknown' ? 'c-chip--missing' : 'c-chip--warn');
+    const scoreChipClass = (s) => (s >= 80 ? 'c-chip--up' : s >= 55 ? 'c-chip--warn' : 'c-chip--down');
+    const allCompanies = companiesRes.companies || [];
     const isAdmin = Boolean(me.authenticated && (me.principal.scopes || []).includes('admin:jobs'));
     const pct = (a, b) => (b > 0 ? `${fmt((a / b) * 100, 1)} %` : t('common.dash'));
     const statusChip = (st) => `<span class="c-chip ${st === 'ok' ? 'c-chip--up' : st === 'down' ? 'c-chip--down' : st === 'disabled' ? 'c-chip--missing' : 'c-chip--warn'}">${t(`data.sourceStatus.${['ok', 'down', 'degraded', 'never_run', 'disabled'].includes(st) ? st : 'degraded'}`)}</span>`;
     root.innerHTML = `<section style="display:grid;gap:20px;">
       <h1>${t('data.title')}</h1>
       <p>${t('data.intro')}</p>
+      <section class="c-card" aria-labelledby="data-fabric-title">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <h2 id="data-fabric-title" style="margin:0;">${t('data.fabricTitle')}</h2>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${isAdmin ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="btn-consensus-batch">${t('data.consensusBatchBtn')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" id="btn-breakers-reset">${t('data.breakersResetBtn')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" id="btn-cache-prune">${t('data.fabricPruneBtn')}</button>` : ''}
+          </div>
+        </div>
+        <p class="t-micro" style="margin:4px 0 4px;">${t('data.capacityIntro', { providers: cap.providers?.total || 0, zero: cap.providers?.zero_key || 0, free: cap.providers?.free_key || 0, breakers: cap.breakers?.total || 0, open: cap.breakers?.open || 0, conc: cap.processing?.backfill_concurrency_default || 4, chunk: cap.processing?.bulk_chunk_size || 500, dbmb: fmt((cap.database?.approx_bytes || 0) / 1048576, 2), mode: esc(String(cap.database?.journal_mode || 'wal').toUpperCase()) })}</p>
+        <p class="t-micro" style="margin:0 0 8px;">${t('data.fabricIntro', { total: fabric.total_providers || 0, zero: fabric.zero_key_count || 0, free: fabric.free_key_count || 0, hits: fabric.cache?.total_hits || 0, entries: fabric.cache?.entries || 0, kb: fmt((fabric.cache?.total_bytes || 0) / 1024, 1), expired: fabric.cache?.expired_entries || 0, coalesced: fabric.cache?.coalesced_hits || 0, retries: fabric.cache?.retries_executed || 0, stale: fabric.cache?.stale_fallbacks || 0 })}</p>
+        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('data.fabricTitle')}"><table class="c-table">
+          <thead><tr><th>${t('data.fabricColProvider')}</th><th>${t('data.fabricColTier')}</th><th class="is-num">${t('data.fabricColScore')}</th><th class="is-num">${t('data.fabricColLatency')}</th><th>${t('data.fabricColQuota')}</th><th>${t('data.fabricColBreaker')}</th></tr></thead>
+          <tbody>${(fabric.providers || []).map((p) => {
+            const qParts = [];
+            if (p.quota?.minute_limit) qParts.push(`${p.quota.minute_used}/${p.quota.minute_limit}m`);
+            if (p.quota?.hour_limit) qParts.push(`${p.quota.hour_used}/${p.quota.hour_limit}h`);
+            if (p.quota?.day_limit) qParts.push(`${p.quota.day_used}/${p.quota.day_limit}d`);
+            const qText = qParts.length ? `${qParts.join(' · ')} (${t('data.fabricHeadroom', { pct: fmt(p.quota.headroom_pct, 0) })})` : t('common.dash');
+            return `<tr>
+              <td>${esc(p.name)}</td>
+              <td><span class="c-chip ${p.auth_type === 'api_key' ? 'c-chip--warn' : 'c-chip--up'}">${p.auth_type === 'api_key' ? t('data.fabricTierFreeKey') : t('data.fabricTierKeyless')}</span></td>
+              <td class="is-num"><span class="c-chip ${scoreChipClass(p.reliability_score)}">${p.reliability_score}/100</span></td>
+              <td class="is-num t-micro">${p.ewma_latency_ms !== null ? `${fmt(p.ewma_latency_ms, 0)} ms` : t('common.dash')} / ${p.cache_304_rate_pct || 0}%</td>
+              <td class="t-micro">${esc(qText)}</td>
+              <td><span class="c-chip ${p.breaker_state === 'CLOSED' ? 'c-chip--up' : p.breaker_state === 'OPEN' ? 'c-chip--down' : 'c-chip--warn'}">${esc(p.breaker_state)}</span></td>
+            </tr>`;
+          }).join('')}</tbody></table></div>
+      </section>
+      <section class="c-card" aria-labelledby="data-features-title">
+        <h2 id="data-features-title">${t('data.featuresTitle')}</h2>
+        <p style="margin:0 0 8px;"><span class="c-chip ${regimeChipClass(featPack.regime)}">${t(`data.regime.${['constructive', 'late_cycle', 'stress', 'crisis', 'unknown'].includes(featPack.regime) ? featPack.regime : 'unknown'}`)}</span> <span class="t-micro">${t('data.featuresRegime', { regime: esc(featPack.regime), obs: featPack.observed_count || 0, total: featPack.total_features || 0, pct: fmt(featPack.coverage_pct || 0, 0) })}</span></p>
+        ${featEntries.length ? `<div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));">${featEntries.map(([k, v]) => `<div style="border:1px solid var(--line-base);border-radius:6px;padding:8px;">
+          <div class="t-micro">${t(`data.feat.${k}`)}</div>
+          <div style="font-size:15px;font-weight:600;">${v ? `${fmt(v.value, v.unit === 'rate' ? 4 : v.unit === 'bps' ? 0 : 2)}${v.unit && v.unit !== 'rate' && v.unit !== 'index' ? ` ${esc(v.unit)}` : ''}` : t('common.dash')}</div>
+          <div class="t-micro">${v ? `${esc(v.period || '')}${v.kind === 'calculated' ? ` · ${t('data.macroCalculated')}` : ''}` : t('common.missing')}</div>
+        </div>`).join('')}</div>` : `<p class="t-micro" style="margin:0;">${t('data.featuresEmpty')}</p>`}
+      </section>
+      <section class="c-card" aria-labelledby="data-consensus-title">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <h2 id="data-consensus-title" style="margin:0;">${t('data.consensusTitle')}</h2>
+          ${isAdmin ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="btn-consensus-run">${t('data.consensusRunBtn')}</button>` : ''}
+        </div>
+        <p class="t-micro" style="margin:4px 0 8px;">${t('data.consensusHint')}</p>
+        ${consensusRows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('data.consensusTitle')}"><table class="c-table">
+          <thead><tr><th>${t('data.consensusColTicker')}</th><th>${t('data.consensusColDate')}</th><th class="is-num">${t('data.consensusColClose')}</th><th class="is-num">${t('data.consensusColSpread')}</th><th class="is-num">${t('data.consensusColSources')}</th><th>${t('data.consensusColStatus')}</th></tr></thead>
+          <tbody>${consensusRows.map((c) => `<tr>
+            <td class="t-mono">${esc(c.ticker)}</td>
+            <td>${esc(c.quote_date)}</td>
+            <td class="is-num">${fmt(c.consensus_close, 2)}</td>
+            <td class="is-num">${fmt(c.spread_bps, 1)}</td>
+            <td class="is-num">${c.valid_count}/${c.providers_count}</td>
+            <td><span class="c-chip ${c.status === 'consensus' ? 'c-chip--up' : c.status === 'disputed' ? 'c-chip--down' : 'c-chip--warn'}">${t(`data.consensusStatus.${['consensus', 'single_source', 'disputed'].includes(c.status) ? c.status : 'single_source'}`)}</span></td>
+          </tr>`).join('')}</tbody></table></div>` : `<p class="t-micro" style="margin:0;">${t('data.consensusEmpty')}</p>`}
+      </section>
+      <section class="c-card" aria-labelledby="data-diag-title">
+        <h2 id="data-diag-title">${t('data.diagTitle')}</h2>
+        <p class="t-micro" style="margin:0 0 8px;">${t('data.diagIntro', { ready: diag.summary?.algo_ready_count || 0, total: diag.summary?.watchlist_total || 0, score: fmt(diag.summary?.avg_readiness_score || 0, 1), stale: diag.summary?.stale_tickers || 0, splits: diag.summary?.tickers_with_splits || 0, ohlc: diag.summary?.tickers_with_ohlc_errors || 0 })}</p>
+        ${diagRows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('data.diagTitle')}"><table class="c-table">
+          <thead><tr><th>${t('data.diagColTicker')}</th><th class="is-num">${t('data.diagColBars')}</th><th class="is-num">${t('data.diagColAge')}</th><th>${t('data.diagColIssues')}</th><th class="is-num">${t('data.diagColFund')}</th><th class="is-num">${t('data.diagColScore')}</th></tr></thead>
+          <tbody>${diagRows.map((d) => {
+            const flags = [];
+            if (d.stale) flags.push(`<span class="c-chip c-chip--warn">${t('data.diagStale')}</span>`);
+            if (d.ohlc_violations > 0) flags.push(`<span class="c-chip c-chip--down">${t('data.diagOhlc', { n: d.ohlc_violations })}</span>`);
+            if (d.suspected_splits?.length) flags.push(`<span class="c-chip c-chip--warn">${t('data.diagSplit', { n: d.suspected_splits.length })}</span>`);
+            return `<tr>
+              <td class="t-mono">${esc(d.ticker)}</td>
+              <td class="is-num">${d.bars}<br><span class="t-micro">${d.first_date ? `${esc(d.first_date)} → ${esc(d.last_date)}` : t('common.dash')}</span></td>
+              <td class="is-num">${d.age_days !== null ? `${d.age_days} j` : t('common.dash')}</td>
+              <td>${flags.length ? flags.join(' ') : `<span class="c-chip c-chip--up">${t('data.diagOk')}</span>`}</td>
+              <td class="is-num t-micro">${d.earnings_count} / ${d.dividends_count}</td>
+              <td class="is-num"><span class="c-chip ${scoreChipClass(d.readiness_score)}">${d.readiness_score}/100</span></td>
+            </tr>`;
+          }).join('')}</tbody></table></div>` : `<p class="t-micro" style="margin:0;">${t('data.diagEmpty')}</p>`}
+      </section>
       <section class="c-card" aria-labelledby="data-quality-title">
         <h2 id="data-quality-title">${t('data.qualityTitle')}</h2>
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('data.qualityTitle')}"><table class="c-table">
@@ -806,10 +896,112 @@
           <thead><tr><th>${t('data.colSource')}</th><th>${t('data.colState')}</th><th>${t('data.colLastSuccess')}</th><th class="is-num">${t('data.colFailures')}</th></tr></thead>
           <tbody>${Object.entries(q.sources.sources).map(([name, st]) => `<tr><td class="t-mono">${esc(name)}</td><td>${statusChip(st.status)}</td><td>${st.last_success_at ? esc(dateTimeFr(st.last_success_at) || st.last_success_at) : t('common.missing')}</td><td class="is-num">${Number.isFinite(st.consecutive_failures) ? st.consecutive_failures : t('common.dash')}</td></tr>`).join('')}</tbody></table></div>
       </section>
+      <section class="c-card" aria-labelledby="data-macro-title">
+        <h2 id="data-macro-title">${t('data.macroTitle')}</h2>
+        ${macroRows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('data.macroTitle')}"><table class="c-table">
+          <thead><tr><th>${t('data.macroColIndicator')}</th><th class="is-num">${t('data.macroColValue')}</th><th>${t('data.macroColPeriod')}</th><th>${t('data.macroColSource')}</th></tr></thead>
+          <tbody>${macroRows.map((m) => `<tr><td>${esc(m.indicator)}${m.kind === 'calculated' ? ` <span class="c-chip c-chip--warn">${t('data.macroCalculated')}</span>` : ''}</td><td class="is-num">${fmt(m.value, m.unit === 'rate' ? 4 : 2)}${m.unit && m.unit !== 'rate' ? ` ${esc(m.unit)}` : ''}</td><td>${esc(m.period)}</td><td class="t-micro">${esc(m.source || (m.sources || []).join(', '))}</td></tr>`).join('')}</tbody>
+        </table></div>` : `<p class="t-micro" style="margin:0;">${t('data.macroEmpty')}</p>`}
+      </section>
+      <section class="c-card" aria-labelledby="data-watchlist-title">
+        <h2 id="data-watchlist-title">${t('data.watchlistTitle')}</h2>
+        <p class="t-micro" style="margin:0;">${t('data.watchlistHint')}</p>
+        ${isAdmin ? `<form id="watchlist-add-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin:10px 0;">
+          <label class="c-field">${t('data.watchlistTicker')} <input name="ticker" required maxlength="24" placeholder="AAPL" style="width:110px;"></label>
+          <label class="c-field">${t('data.watchlistName')} <input name="name" required maxlength="120" placeholder="Apple Inc."></label>
+          <label class="c-field">${t('data.watchlistSector')} <input name="sector" maxlength="80" placeholder="Technologie"></label>
+          <button type="submit" class="c-btn c-btn--primary c-btn--sm">${t('data.watchlistAdd')}</button>
+        </form>` : ''}
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+          ${allCompanies.slice(0, 40).map((c) => isAdmin
+            ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-wl-toggle="${esc(c.ticker)}" data-wl="${c.watchlist ? '1' : '0'}">${esc(c.ticker)} · ${c.watchlist ? t('data.watchlistActive') : t('data.watchlistPaused')}</button>`
+            : `<span class="c-chip ${c.watchlist ? 'c-chip--up' : 'c-chip--missing'}">${esc(c.ticker)}</span>`).join('')}
+        </div>
+      </section>
+      <section class="c-card" aria-labelledby="data-export-title">
+        <h2 id="data-export-title">${t('data.exportTitle')}</h2>
+        <p class="t-micro" style="margin:0;">${t('data.exportHint')}</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+          ${[['quotes', 'data.exportQuotes'], ['dividends', 'data.exportDividends'], ['earnings', 'data.exportEarnings'], ['macro', 'data.exportMacro'], ['news', 'data.exportNews']].map(([ds, lbl]) => `
+            <a href="/api/v1/data/export?dataset=${ds}&amp;format=csv" class="c-btn c-btn--ghost c-btn--sm" download="meridien-${ds}.csv">${t(lbl)} (CSV)</a>
+            <a href="/api/v1/data/export?dataset=${ds}&amp;format=json" class="c-btn c-btn--ghost c-btn--sm" target="_blank" rel="noopener noreferrer">${t(lbl)} (JSON)</a>
+          `).join('')}
+        </div>
+      </section>
       ${isAdmin ? '<section id="providers" class="c-card" aria-labelledby="providers-title"></section>'
         : `<section class="c-card"><h2>${t('providers.title')}</h2><p>${t('data.providersAdminOnly')}</p><a href="/admin" data-link class="c-btn c-btn--ghost">${t('nav.adminConsole')}</a></section>`}
     </section>`;
-    if (isAdmin) mountProviders(document.getElementById('providers'));
+    if (isAdmin) {
+      document.getElementById('btn-consensus-batch')?.addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        btn.disabled = true;
+        try {
+          const out = await api('/api/v1/data/consensus/batch', { method: 'POST', body: JSON.stringify({ concurrency: 4 }) });
+          const st = out.throughput || {};
+          notify(t('data.consensusBatchDone', { ok: st.succeeded || 0, total: st.total || 0, rps: fmt(st.items_per_sec || 0, 1), peak: st.peak_concurrency || 1 }), 'ok');
+          await renderData();
+        } catch (err) {
+          notify(err.message, 'error');
+          btn.disabled = false;
+        }
+      });
+      document.getElementById('btn-breakers-reset')?.addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        btn.disabled = true;
+        try {
+          const out = await api('/api/v1/data/breakers/reset', { method: 'POST', body: '{}' });
+          notify(t('data.breakersResetDone', { n: (out.reset || []).length }), 'ok');
+          await renderData();
+        } catch (err) {
+          notify(err.message, 'error');
+          btn.disabled = false;
+        }
+      });
+      document.getElementById('btn-cache-prune')?.addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        btn.disabled = true;
+        try {
+          const out = await api('/api/v1/data/cache/prune', { method: 'POST', body: '{}' });
+          const removed = (out.cache?.deleted_expired || 0) + (out.cache?.deleted_overflow || 0);
+          notify(t('data.fabricPruneDone', { cache: removed, obs: out.observations_deleted || 0 }), 'ok');
+          await renderData();
+        } catch (err) {
+          notify(err.message, 'error');
+          btn.disabled = false;
+        }
+      });
+      document.getElementById('btn-consensus-run')?.addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        btn.disabled = true;
+        btn.textContent = t('data.consensusRunning');
+        try {
+          const out = await api('/api/v1/data/consensus/run', { method: 'POST', body: '{}' });
+          notify(t('data.consensusDone', { n: (out.results || []).length }), 'ok');
+          await renderData();
+        } catch (err) {
+          notify(err.message, 'error');
+          btn.disabled = false;
+          btn.textContent = t('data.consensusRunBtn');
+        }
+      });
+      document.getElementById('watchlist-add-form')?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const f = new FormData(ev.currentTarget);
+        const ticker = String(f.get('ticker') || '').trim().toUpperCase();
+        try {
+          await api('/api/v1/companies', { method: 'POST', body: JSON.stringify({ ticker, name: f.get('name'), sector: f.get('sector') || 'Autre', watchlist: true }) });
+          notify(t('data.watchlistSaved', { ticker }), 'ok');
+          await renderData();
+        } catch (err) { notify(err.message, 'error'); }
+      });
+      root.querySelectorAll('[data-wl-toggle]').forEach((btn) => btn.addEventListener('click', async () => {
+        try {
+          await api(`/api/v1/companies/${encodeURIComponent(btn.dataset.wlToggle)}/watchlist`, { method: 'POST', body: JSON.stringify({ watchlist: btn.dataset.wl !== '1' }) });
+          await renderData();
+        } catch (err) { notify(err.message, 'error'); }
+      }));
+      mountProviders(document.getElementById('providers'));
+    }
   }
 
   /**
@@ -1096,7 +1288,63 @@
         ${events.pagination.has_more ? `<p class="t-micro">${t('alerts.truncated', { shown: events.data.length, total: events.pagination.total })}</p>` : ''}
         <p class="t-micro">${t('alerts.causalityNote')}</p>
       </section>
+      <section class="c-card" id="alerts-webhooks-card" aria-labelledby="alerts-webhooks-title">
+        <h2 id="alerts-webhooks-title">${t('alerts.webhooksTitle')}</h2>
+        <p class="t-micro">${t('alerts.webhooksHint')}</p>
+        <div id="alerts-webhooks-body"></div>
+      </section>
     </section>`;
+    // Chargement non bloquant des webhooks sortants chiffrés (scopés à la clé).
+    const mountWebhooks = async () => {
+      const box = document.getElementById('alerts-webhooks-body');
+      if (!box) return;
+      try {
+        const wh = await api('/api/v1/alerts/webhooks');
+        const notes = [
+          !wh.enabled_globally ? `<span class="c-chip c-chip--warn">${t('alerts.webhooksDisabledGlobal')}</span>` : '',
+          !wh.secrets_ready ? `<span class="c-chip c-chip--warn">${t('alerts.webhooksNoKey')}</span>` : '',
+        ].filter(Boolean).join(' ');
+        box.innerHTML = `${notes ? `<p style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px;">${notes}</p>` : ''}
+          <ul style="list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px;">${(wh.webhooks || []).map((w) => `<li style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line-base);padding:6px 0;">
+            <span><strong>${esc(w.label)}</strong> · ${esc(w.kind)} · <code class="t-mono">${esc(w.fingerprint)}</code>${w.last_status ? ` · <span class="t-micro">${esc(w.last_status)}</span>` : ''}</span>
+            <span style="display:flex;gap:6px;"><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-wh-test="${esc(w.id)}">${t('alerts.webhookTest')}</button>
+            <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-wh-toggle="${esc(w.id)}" data-enabled="${w.enabled ? '1' : '0'}">${w.enabled ? t('alerts.pause') : t('alerts.resume')}</button>
+            <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-wh-delete="${esc(w.id)}">${t('alerts.delete')}</button></span>
+          </li>`).join('') || `<li class="t-micro">${t('alerts.webhookEmpty')}</li>`}</ul>
+          <form id="webhook-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
+            <label class="c-field">${t('alerts.webhookLabel')} <input name="label" required maxlength="100" placeholder="Discord Desk" ${wh.secrets_ready ? '' : 'disabled'}></label>
+            <label class="c-field">${t('alerts.webhookKind')} <select name="kind" ${wh.secrets_ready ? '' : 'disabled'}><option value="discord">Discord</option><option value="slack">Slack</option><option value="generic">HTTPS JSON (HMAC)</option></select></label>
+            <label class="c-field" style="flex:1;min-width:220px;">${t('alerts.webhookUrl')} <input name="url" type="url" required placeholder="https://discord.com/api/webhooks/..." autocomplete="off" ${wh.secrets_ready ? '' : 'disabled'}></label>
+            <button type="submit" class="c-btn c-btn--primary c-btn--sm" ${wh.secrets_ready ? '' : 'disabled'}>${t('alerts.webhookAdd')}</button>
+          </form>`;
+        box.querySelector('#webhook-form')?.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          const f = new FormData(ev.currentTarget);
+          try {
+            const out = await api('/api/v1/alerts/webhooks', { method: 'POST', body: JSON.stringify({ label: f.get('label'), kind: f.get('kind'), url: f.get('url') }) });
+            notify(t('alerts.webhookSaved', { fp: out.webhook.fingerprint }), 'ok');
+            await mountWebhooks();
+          } catch (err) { notify(err.message, 'error'); }
+        });
+        box.querySelectorAll('[data-wh-test]').forEach((b) => b.addEventListener('click', async () => {
+          b.disabled = true;
+          try {
+            const out = await api(`/api/v1/alerts/webhooks/${encodeURIComponent(b.dataset.whTest)}/test`, { method: 'POST', body: '{}' });
+            notify(t('alerts.webhookTested', { status: out.result.status }), out.result.status === 'ok' ? 'ok' : 'error');
+            await mountWebhooks();
+          } catch (err) { notify(err.message, 'error'); b.disabled = false; }
+        }));
+        box.querySelectorAll('[data-wh-toggle]').forEach((b) => b.addEventListener('click', async () => {
+          try { await api(`/api/v1/alerts/webhooks/${encodeURIComponent(b.dataset.whToggle)}/enabled`, { method: 'POST', body: JSON.stringify({ enabled: b.dataset.enabled !== '1' }) }); await mountWebhooks(); }
+          catch (err) { notify(err.message, 'error'); }
+        }));
+        box.querySelectorAll('[data-wh-delete]').forEach((b) => b.addEventListener('click', async () => {
+          try { await api(`/api/v1/alerts/webhooks/${encodeURIComponent(b.dataset.whDelete)}/delete`, { method: 'POST', body: '{}' }); notify(t('alerts.webhookDeleted'), 'ok'); await mountWebhooks(); }
+          catch (err) { notify(err.message, 'error'); }
+        }));
+      } catch { /* non bloquant si lecture restreinte */ }
+    };
+    mountWebhooks();
     // Badge de navigation aligné sur l'état affiché (création, évaluation, lecture).
     refreshSessionBadge();
     const kindSelect = document.getElementById('al-kind');
@@ -1340,8 +1588,19 @@
 
   async function renderInsider(filters = {}, offset = 0) {
     const query = new URLSearchParams({ limit: '50', offset: String(offset), ...filters });
-    const result = await api(`/api/v1/insider?${query}`);
+    const [result, amfResult] = await Promise.all([
+      api(`/api/v1/insider?${query}`),
+      api(`/api/v1/insider/amf?${new URLSearchParams({ limit: '25', ...(filters.ticker ? { ticker: filters.ticker } : {}) })}`).catch(() => ({ data: [], total: 0 })),
+    ]);
     const rows = result.data || [];
+    const amfRows = amfResult.data || [];
+    const amfLink = (url) => {
+      try {
+        const parsed = new URL(url);
+        return parsed.protocol === 'https:' && parsed.hostname === 'bdif.amf-france.org'
+          ? `<a href="${esc(parsed.href)}" target="_blank" rel="noopener noreferrer">${t('insider.amfPdf')}</a>` : t('common.missing');
+      } catch { return t('common.missing'); }
+    };
     const sourceLink = (url) => {
       try {
         const parsed = new URL(url);
@@ -1366,6 +1625,14 @@
         </table></div>
         <div style="display:flex;gap:12px;"><button class="c-btn" id="insider-prev" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button class="c-btn" id="insider-next" ${offset + rows.length >= result.meta.total ? 'disabled' : ''}>${t('common.next')}</button></div>
         <p>${t('insider.coverage')}</p>
+        <section class="c-card" aria-labelledby="amf-bdif-title">
+          <h2 id="amf-bdif-title">${t('insider.amfTitle')}</h2>
+          <p class="t-micro" style="margin:0;">${t('insider.amfHint')}</p>
+          <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('insider.amfTitle')}"><table class="c-table">
+            <thead><tr><th>${t('insider.amfColIssuer')}</th><th>${t('insider.amfColRef')}</th><th>${t('insider.amfColType')}</th><th>${t('insider.amfColDate')}</th><th>${t('insider.amfColDoc')}</th></tr></thead>
+            <tbody>${amfRows.map((r) => `<tr><td>${esc(r.issuer_name)}${r.ticker ? `<br><span class="t-mono">${esc(r.ticker)}</span>` : ''}</td><td class="t-mono">${esc(r.source_id)}</td><td>${esc(r.document_type)}${r.language ? ` · ${esc(r.language)}` : ''}</td><td>${r.publication_date ? esc(dateFr(r.publication_date) || r.publication_date) : t('common.missing')}</td><td>${amfLink(r.document_url)}</td></tr>`).join('') || `<tr><td colspan="5">${t('insider.amfEmpty')}</td></tr>`}</tbody>
+          </table></div>
+        </section>
       </section>`;
     document.getElementById('insider-prev').addEventListener('click', () => renderInsider(filters,Math.max(0,offset-50)).catch((err) => notify(err.message)));
     document.getElementById('insider-next').addEventListener('click', () => renderInsider(filters,offset+50).catch((err) => notify(err.message)));
@@ -1799,6 +2066,16 @@
       const banner = storage.secrets_key === 'ok'
         ? `<p class="t-micro">${t('providers.storageOk', { v: esc(storage.key_version) })}</p>`
         : `<p class="t-micro" role="note"><span class="c-chip c-chip--warn">${storage.secrets_key === 'invalid' ? t('providers.storageInvalid') : t('providers.storageMissing')}</span></p>`;
+      const usage = data.usage || {};
+      const usageLine = (id) => {
+        const q = usage[id];
+        if (!q) return '';
+        const parts = [];
+        if (q.minute_limit) parts.push(`${q.minute_used}/${q.minute_limit} min`);
+        if (q.hour_limit) parts.push(`${q.hour_used ?? 0}/${q.hour_limit} h`);
+        if (q.day_limit) parts.push(`${q.day_used}/${q.day_limit} d`);
+        return parts.length ? `<dt class="t-micro">${t('providers.usageLabel')}</dt><dd style="margin:0;">${esc(parts.join(' · '))}</dd>` : '';
+      };
       const keyed = data.providers.filter((p) => p.credential_storable);
       target.innerHTML = `
         <h2 id="providers-title">${t('providers.title')}</h2>
@@ -1819,6 +2096,7 @@
                 <dt class="t-micro">${t('providers.colIntegration')}</dt><dd style="margin:0;">${p.integration_status === 'integrated' ? t('providers.integrated') : t('providers.registryOnly')}</dd>
                 <dt class="t-micro">${t('providers.colCredential')}</dt><dd style="margin:0;">${t(`providers.origin.${cred.origin || 'none'}`)}${cred.fingerprint ? ` · <code class="t-mono">${esc(cred.fingerprint)}</code>` : ''}</dd>
                 <dt class="t-micro">${t('providers.colTest')}</dt><dd style="margin:0;">${last ? `${esc(dateTimeFr(last.at) || last.at)} — ${esc(last.message || last.status)}` : t('providers.never')}</dd>
+                ${usageLine(p.id)}
               </dl>
               ${links ? `<p class="t-micro" style="margin:0;">${links}</p>` : ''}
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -1838,7 +2116,34 @@
           <p class="t-micro" style="margin:0;">${t('providers.formNote')}</p>
           <div><button type="submit" class="c-btn c-btn--primary c-btn--sm" ${storage.secrets_key === 'ok' ? '' : 'disabled'}>${t('providers.formSubmit')}</button></div>
         </form>
-        <p id="providers-status" role="status" aria-live="polite"></p>`;
+        <p id="providers-status" role="status" aria-live="polite"></p>
+        <div style="border-top:1px solid var(--line-base);padding-top:12px;margin-top:8px;display:grid;gap:8px;">
+          <h3 style="margin:0;font-size:15px;">${t('providers.backfillTitle')}</h3>
+          <p class="t-micro" style="margin:0;">${t('providers.backfillHint')}</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="c-btn c-btn--ghost c-btn--sm" id="btn-backfill-dry">${t('providers.backfillDryRun')}</button>
+            <button type="button" class="c-btn c-btn--ghost c-btn--sm" id="btn-backfill-inc">${t('providers.backfillIncremental')}</button>
+            <button type="button" class="c-btn c-btn--primary c-btn--sm" id="btn-backfill-run">${t('providers.backfillRun')}</button>
+          </div>
+          <p id="backfill-status" class="t-micro" role="status" aria-live="polite" style="margin:0;"></p>
+        </div>`;
+      const runBackfillBtn = (dryRun, incremental = false) => async () => {
+        const bfSt = target.querySelector('#backfill-status');
+        if (bfSt) bfSt.textContent = '…';
+        try {
+          const out = await api('/api/v1/admin/backfill', { method: 'POST', body: JSON.stringify({ dry_run: dryRun, incremental }) });
+          const msg = t('providers.backfillStatus', { status: out.status, written: out.totals?.written ?? 0, errors: out.totals?.errors ?? 0 });
+          if (bfSt) bfSt.textContent = out.message ? `${msg} ${out.message}` : msg;
+          notify(msg, out.status === 'error' ? 'error' : 'ok');
+          if (!dryRun) await load();
+        } catch (err) {
+          if (bfSt) bfSt.textContent = err.message;
+          notify(err.message, 'error');
+        }
+      };
+      target.querySelector('#btn-backfill-dry')?.addEventListener('click', runBackfillBtn(true));
+      target.querySelector('#btn-backfill-inc')?.addEventListener('click', runBackfillBtn(false, true));
+      target.querySelector('#btn-backfill-run')?.addEventListener('click', runBackfillBtn(false, false));
       const nameOf = (id) => data.providers.find((p) => p.id === id)?.name || id;
       const status = target.querySelector('#providers-status');
       target.querySelectorAll('[data-provider-toggle]').forEach((btn) => btn.addEventListener('click', async () => {

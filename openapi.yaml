@@ -733,6 +733,32 @@ paths:
       responses:
         "200": { description: "Sociétés + pagination" }
         "400": { description: "Paramètres limit/offset invalides" }
+    post:
+      summary: Ajouter ou mettre à jour une société suivie (watchlist)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ticker, name]
+              properties:
+                ticker: { type: string, pattern: '^[A-Z0-9.^_-]{1,24}$' }
+                name: { type: string, maxLength: 120 }
+                sector: { type: string, maxLength: 80 }
+                country: { type: string, pattern: '^[A-Z]{2}$' }
+                currency: { type: string, pattern: '^[A-Z]{3}$' }
+                watchlist: { type: boolean, default: true }
+      responses:
+        "200": { description: "{ company } mise à jour" }
+        "201": { description: "{ company } créée" }
+        "400": { description: "Champs invalides" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope write:analyses requis" }
   /api/v1/companies/{ticker}:
     get:
       summary: Fiche complète d'une société (cours, dividendes 3 dates, résultats, prévisions, leçons, contexte vault)
@@ -1317,6 +1343,299 @@ paths:
         "404": { description: "Fournisseur inconnu" }
         "409": { description: "Fournisseur désactivé ou aucune clé utilisable" }
         "429": { description: "Trop de tests" }
+  /api/v1/admin/providers/usage:
+    get:
+      summary: Consulter les compteurs de quotas UTC par fournisseur (minute / jour)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "{ usage }" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope admin:jobs requis" }
+  /api/v1/admin/backfill:
+    post:
+      summary: Lancer l'alimentation historique live (ou vérifier le plan en dry_run)
+      description: |
+        Sans ENABLE_LIVE_FETCH, aucun appel réseau ni donnée fabriquée (`status: live_disabled`).
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dry_run: { type: boolean }
+                incremental: { type: boolean }
+                range: { type: string, enum: [1mo, 3mo, 6mo, 1y, 2y, 5y, max] }
+                sections: { type: array, items: { type: string } }
+                tickers: { type: array, items: { type: string } }
+      responses:
+        "200": { description: "Rapport d'exécution par source et compteurs d'utilisation" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope admin:jobs requis" }
+        "429": { description: "Limite de lancements atteinte" }
+  /api/v1/alerts/webhooks:
+    get:
+      summary: Lister les webhooks sortants chiffrés du principal authentifié
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "{ webhooks, enabled_globally, secrets_ready } — URL jamais exposées" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope write:analyses requis" }
+    post:
+      summary: Enregistrer un webhook sortant chiffré (Discord, Slack ou HTTPS générique HMAC-SHA256)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label, url]
+              properties:
+                label: { type: string, maxLength: 80 }
+                kind: { type: string, enum: [discord, slack, generic], default: generic }
+                url: { type: string, format: uri }
+      responses:
+        "201": { description: "{ webhook } avec empreinte uniquement (URL chiffrée AES-256-GCM)" }
+        "400": { description: "URL HTTPS/SSRF invalide ou type inconnu" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope write:analyses requis" }
+        "503": { description: "PROVIDER_SECRETS_KEY absente" }
+  /api/v1/alerts/webhooks/{id}/enabled:
+    post:
+      summary: Activer ou suspendre un webhook d'alerte appartenant au principal
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^wh_[a-f0-9]{16}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        "200": { description: "{ id, enabled }" }
+        "404": { description: "Webhook introuvable" }
+  /api/v1/alerts/webhooks/{id}/test:
+    post:
+      summary: Envoyer un ping de test signé vers un webhook d'alerte appartenant au principal
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^wh_[a-f0-9]{16}$' } }
+      responses:
+        "200": { description: "{ result: { id, status, http_status, sent_at } }" }
+        "404": { description: "Webhook introuvable" }
+  /api/v1/alerts/webhooks/{id}/delete:
+    post:
+      summary: Supprimer un webhook d'alerte appartenant au principal
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^wh_[a-f0-9]{16}$' } }
+      responses:
+        "200": { description: "{ deleted: true, id }" }
+        "404": { description: "Webhook introuvable" }
+  /api/v1/macro:
+    get:
+      summary: Synthèse des derniers indicateurs macro officiels (BCE, US Treasury, FRED, Frankfurter) et pentes 10A−2A / 10A−3M calculées
+      responses:
+        "200": { description: "{ policy_rates, yields, inflation, stress, labor, fx_rates, derived, total_series }" }
+        "400": { description: "Aucun paramètre attendu" }
+  /api/v1/macro/features:
+    get:
+      summary: Pack de variables macroéconomiques normalisées pour l'algorithme (taux sans risque EUR/USD, pentes, VIX, HY/IG OAS, régime)
+      responses:
+        "200": { description: "{ as_of, regime, regime_reasons, observed_count, total_features, coverage_pct, features }" }
+        "400": { description: "Aucun paramètre attendu" }
+  /api/v1/data/providers/health:
+    get:
+      summary: Scorecards de fiabilité (0–100), latence EWMA, hits 304, marges de quotas gratuits et cache HTTP par fournisseur
+      responses:
+        "200": { description: "{ generated_at, total_providers, zero_key_count, free_key_count, cache, providers }" }
+        "400": { description: "Aucun paramètre attendu" }
+  /api/v1/data/consensus:
+    get:
+      summary: Synthèse de consensus multi-sources et écarts (bps) par titre et séance
+      parameters:
+        - { name: ticker, in: query, schema: { type: string } }
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200": { description: "{ consensus }" }
+        "400": { description: "Paramètre invalide" }
+  /api/v1/data/observations:
+    get:
+      summary: Observations brutes de cours multi-sources avec horodatage point-in-time et drapeaux d'anomalie
+      parameters:
+        - { name: ticker, in: query, schema: { type: string } }
+        - { name: provider, in: query, schema: { type: string } }
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200": { description: "{ observations }" }
+        "400": { description: "Paramètre invalide" }
+  /api/v1/data/consensus/run:
+    post:
+      summary: Lancer un recoupement multi-sources de cours (un titre ou la watchlist active)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ticker: { type: string, pattern: '^[A-Z0-9.^_-]{1,24}$' }
+      responses:
+        "200": { description: "{ results }" }
+        "400": { description: "ticker invalide" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope write:analyses requis" }
+        "429": { description: "Limite atteinte" }
+  /api/v1/data/cache/prune:
+    post:
+      summary: Purger les entrées expirées du cache HTTP conditionnel et les observations de cours anciennes
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                max_age_days: { type: integer, minimum: 0, maximum: 365 }
+                max_entries: { type: integer, minimum: 10, maximum: 10000 }
+                obs_max_age_days: { type: integer, minimum: 1, maximum: 3650 }
+      responses:
+        "200": { description: "{ cache, observations_deleted, stats }" }
+        "400": { description: "Paramètre invalide" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope admin:jobs requis" }
+        "429": { description: "Limite atteinte" }
+  /api/v1/data/diagnostics:
+    get:
+      summary: Diagnostic de préparation algorithmique par valeur (barres, fraîcheur, OHLC, trous, splits suspects, consensus)
+      parameters:
+        - { name: ticker, in: query, schema: { type: string, pattern: '^[A-Z0-9.^_-]{1,24}$' } }
+      responses:
+        "200": { description: "{ generated_at, thresholds, summary, tickers }" }
+        "400": { description: "ticker invalide" }
+  /api/v1/data/capacity:
+    get:
+      summary: Capacité de traitement, performances SQLite, compteurs de résilience cache HTTP et état agrégé des connecteurs
+      responses:
+        "200": { description: "{ providers, breakers, database, cache, processing }" }
+  /api/v1/data/consensus/batch:
+    post:
+      summary: Lancer un consensus de cours multi-sources en parallèle (pool borné) sur un lot de tickers ou la watchlist
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tickers:
+                  type: array
+                  maxItems: 50
+                  items: { type: string, pattern: '^[A-Z0-9.^_-]{1,24}$' }
+                concurrency: { type: integer, minimum: 1, maximum: 8 }
+      responses:
+        "200": { description: "{ results, throughput }" }
+        "400": { description: "Paramètres invalides" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope write:analyses requis" }
+        "429": { description: "Limite atteinte" }
+  /api/v1/data/breakers/reset:
+    post:
+      summary: Réinitialiser un circuit breaker précis ou tous les circuit breakers d'ingestion
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, pattern: '^[a-z0-9_]{1,48}$' }
+      responses:
+        "200": { description: "{ reset, sources }" }
+        "400": { description: "name invalide" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope admin:jobs requis" }
+        "404": { description: "Circuit breaker inconnu" }
+        "429": { description: "Limite atteinte" }
+  /api/v1/companies/{ticker}/watchlist:
+    post:
+      summary: Activer ou retirer une société de la liste de surveillance active
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: ticker, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [watchlist]
+              properties:
+                watchlist: { type: boolean }
+      responses:
+        "200": { description: "{ company }" }
+        "404": { description: "Société introuvable" }
+  /api/v1/data/export:
+    get:
+      summary: Exporter un jeu de données local au format CSV (protégé contre l'injection de formule) ou JSON
+      parameters:
+        - { name: dataset, in: query, schema: { type: string, enum: [quotes, dividends, earnings, macro, news], default: quotes } }
+        - { name: format, in: query, schema: { type: string, enum: [csv, json], default: csv } }
+        - { name: ticker, in: query, schema: { type: string } }
+      responses:
+        "200": { description: "CSV en pièce jointe ou enveloppe JSON" }
+        "400": { description: "Paramètre invalide" }
+  /api/v1/insider/amf:
+    get:
+      summary: Consulter le catalogue local des déclarations dirigeants France (AMF BDIF — MAR art. 19)
+      parameters:
+        - { name: ticker, in: query, schema: { type: string } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200": { description: "{ data, total, pagination } — liens PDF officiels uniquement" }
+        "400": { description: "Paramètre invalide" }
   /api/v1/admin/insider/queue:
     get:
       summary: Consulter une fenêtre bornée de la file durable SEC

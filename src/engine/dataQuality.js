@@ -13,6 +13,7 @@ const DATASETS = Object.freeze([
   { id: 'earnings', table: 'earnings', date: 'date_publication', label: 'Résultats' },
   { id: 'news', table: 'news', date: 'date', label: 'Actualités' },
   { id: 'insider', table: 'insider_transactions', date: 'filing_date', label: 'Initiés (SEC Form 4)' },
+  { id: 'amf_bdif', table: 'regulatory_filings', date: 'COALESCE(publication_date, information_date)', label: 'Initiés FR (AMF BDIF)' },
   { id: 'political', table: 'political_disclosures', date: 'COALESCE(publication_date, filing_date)', label: 'Déclarations politiques' },
 ]);
 

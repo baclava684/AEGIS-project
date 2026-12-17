@@ -111,10 +111,20 @@ export async function createAppContext(options = {}) {
   // Getters : une désactivation ou une nouvelle clé dans l'admin s'applique sans redémarrage.
   const staticSources = {
     political_hatvp: Boolean(cfg.enablePoliticalFetch),
+    political_house_clerk: Boolean(cfg.enablePoliticalFetch),
     quotes_primary: Boolean(cfg.quotesPrimaryUrl), quotes_fallback: Boolean(cfg.quotesFallbackUrl || cfg.yahooChartUrls?.length),
     news_rss_1: Boolean(cfg.newsRssUrls[0]), news_rss_2: Boolean(cfg.newsRssUrls[1]), news_rss_3: Boolean(cfg.newsRssUrls[2]),
+    news_rss_4: Boolean(cfg.newsRssUrls[3]), news_rss_5: Boolean(cfg.newsRssUrls[4]),
     dividends_feed: Boolean(cfg.dividendsFeedUrl), dividends_yahoo: Boolean(cfg.quotesFallbackUrl || cfg.yahooChartUrls?.length),
     macro_frankfurter: Boolean(cfg.frankfurterBaseUrl),
+    macro_ecb: Boolean(cfg.ecbDataApiBase),
+    macro_us_treasury: Boolean(cfg.usTreasuryCsvBase),
+    macro_fred: Boolean(cfg.fredCsvBase),
+    macro_eurostat: Boolean(cfg.eurostatApiBase),
+    macro_global: true,
+    macro_eia: Boolean(cfg.eiaApiKey),
+    quotes_polygon: Boolean(cfg.polygonApiKey),
+    amf_bdif: Boolean(cfg.amfBdifApiBase),
   };
   const defaultConfiguredSources = {};
   // Chaque source : valeur de configuration (remplaçable à chaud, ex. opt-in HATVP) ET activation admin.
@@ -128,6 +138,11 @@ export async function createAppContext(options = {}) {
   };
   for (const [name, configured] of Object.entries(staticSources)) defineSource(name, configured);
   defineSource('quotes_fmp', () => Boolean(resolveSecret('fmp')));
+  defineSource('quotes_tiingo', () => Boolean(resolveSecret('tiingo')));
+  defineSource('quotes_eodhd', () => Boolean(resolveSecret('eodhd')));
+  defineSource('quotes_alpha_vantage', () => Boolean(resolveSecret('alpha_vantage')));
+  defineSource('quotes_finnhub', () => Boolean(resolveSecret('finnhub')));
+  defineSource('quotes_twelve_data', () => Boolean(resolveSecret('twelve_data')));
   // Flux de résultats sous licence prioritaire ; sinon FMP, soumis à son activation et à sa clé.
   defineSource('earnings_feed', () => Boolean(cfg.earningsFeedUrl) || Boolean(resolveSecret('fmp')));
   defineSource('insider_edgar', true);
@@ -141,6 +156,9 @@ export async function createAppContext(options = {}) {
     // Adaptateurs réseau construits UNIQUEMENT si ENABLE_LIVE_FETCH=true (sinon base locale déterministe)
     liveAdapters: cfg.enableLiveFetch ? createLiveAdapters({ db, config: cfg, fetchImpl: options.fetchImpl || fetch, resolveSecret }) : null,
     adapters: options.adapters || {},
+    quoteFetchMode: cfg.quoteFetchMode,
+    quoteOutlierBps: cfg.quoteOutlierBps,
+    quotaReserveRatio: cfg.quotaReserveRatio,
   });
 
   // Moteur LLM multi-fournisseurs : enrichissement des 7 couches d'analyse.
@@ -174,6 +192,8 @@ export async function createAppContext(options = {}) {
     researchAutoRun: cfg.enableResearchAutoRun,
     production: cfg.appEnv === 'production',
     alertsAllowDemoOwner: cfg.requireAuthForWrites === false,
+    config: cfg,
+    fetchImpl: options.fetchImpl || fetch,
     logger,
     backoffMs: options.backoffMs || [2000, 8000, 30000],
     discord: {
