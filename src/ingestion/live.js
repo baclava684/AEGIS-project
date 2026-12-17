@@ -1,4 +1,16 @@
 import { fetchHatvpCatalog } from './political.js';
+import { fetchEcbMacroSeries } from './macroEcb.js';
+import { fetchUsTreasuryYields } from './macroUsTreasury.js';
+import { fetchFredMacroSeries } from './macroFred.js';
+import { fetchEurostatMacroSeries } from './macroEurostat.js';
+import { fetchAmfBdifDeclarations } from './amfBdif.js';
+import { fetchSecCompanyFacts } from './secFacts.js';
+import { fetchHouseClerkCatalog } from './houseClerk.js';
+import { createExtraProviderAdapters } from './extraAdapters.js';
+import { consumeProviderQuota } from './providerQuota.js';
+import { recordProviderCall } from './providerMetrics.js';
+import { fetchGlobalMacroBundle } from './macroGlobal.js';
+import { fetchPolygonQuote, fetchEiaEnergyMacro } from './extraMarketAdapters.js';
 /**
  * Connecteurs « live » (ADR-005) — activés uniquement si `ENABLE_LIVE_FETCH=true`.
  *
@@ -104,7 +116,14 @@ export async function fetchText(url, { fetchImpl = fetch, timeoutMs = 8_000, hea
 
 /** CSV Stooq : `Date,Time,Open,High,Low,Close,Volume` (valeurs `N/D` si indisponible). */
 export function parseStooqCsv(csv, ticker, sourceName = 'quotes_primary') {
-  const lines = String(csv || '').trim().split(/\r?\n/).filter(Boolean);
+  const raw = String(csv || '').trim();
+  if (/exceeded the daily hits limit|api key required|captcha/i.test(raw)) {
+    throw Object.assign(new Error(`Quota ou captcha Stooq atteint pour ${ticker}`), { code: 'PROVIDER_QUOTA_EXCEEDED' });
+  }
+  if (/^<!doctype\s+html|^<html[\s>]/i.test(raw)) {
+    throw new Error(`Réponse HTML inattendue de Stooq pour ${ticker} (vérification/quota probable)`);
+  }
+  const lines = raw.split(/\r?\n/).filter(Boolean);
   if (lines.length < 2) throw new Error(`Réponse CSV vide pour ${ticker}`);
   const header = lines[0].split(',').map((h) => h.trim().toLowerCase());
   const row = lines[1].split(',').map((c) => c.trim());
@@ -143,6 +162,7 @@ export function parseYahooChart(payload, ticker, sourceName = 'quotes_fallback')
     throw new Error(`Aucune donnée de cours pour ${ticker}`);
   }
   const meta = result.meta || {};
+  const { currency, factor } = normalizeYahooSubunit(meta.currency);
   const timestamps = Array.isArray(result.timestamp) ? result.timestamp : [];
   const quote = result.indicators?.quote?.[0] || {};
   let idx = -1;
@@ -152,18 +172,24 @@ export function parseYahooChart(payload, ticker, sourceName = 'quotes_fallback')
       break;
     }
   }
-  const close = idx >= 0 ? Number(quote.close[idx]) : Number(meta.regularMarketPrice);
+  const rawClose = idx >= 0 ? Number(quote.close[idx]) : Number(meta.regularMarketPrice);
+  const close = Number.isFinite(rawClose) ? Number((rawClose * factor).toFixed(6)) : NaN;
   if (!Number.isFinite(close) || close <= 0) throw new Error(`Cours indisponible pour ${ticker}`);
   const epoch = idx >= 0 ? Number(timestamps[idx]) : Number(meta.regularMarketTime);
   if (!Number.isFinite(epoch) || epoch <= 0 || !Number.isFinite(new Date(epoch * 1000).getTime())) throw new Error(`Date de cours manquante ou invalide pour ${ticker}`);
+  const scale = (v) => {
+    const n = numOrNull(v);
+    return n !== null ? Number((n * factor).toFixed(6)) : null;
+  };
   return {
     ticker,
     date: requireQuoteDate(new Date(epoch * 1000).toISOString().slice(0, 10), ticker),
-    open: idx >= 0 ? numOrNull(quote.open?.[idx]) : null,
-    high: idx >= 0 ? numOrNull(quote.high?.[idx]) : null,
-    low: idx >= 0 ? numOrNull(quote.low?.[idx]) : null,
+    open: idx >= 0 ? scale(quote.open?.[idx]) : null,
+    high: idx >= 0 ? scale(quote.high?.[idx]) : null,
+    low: idx >= 0 ? scale(quote.low?.[idx]) : null,
     close,
     volume: idx >= 0 ? numOrNull(quote.volume?.[idx]) : null,
+    ...(currency ? { currency } : {}),
     source: `${sourceName}:chart-json`,
   };
 }
@@ -375,6 +401,7 @@ export function parseFmpQuote(payload, ticker, sourceName = 'quotes_primary') {
   const epochDate = row.date ? '' : (row.regularMarketTime ? new Date(Number(row.regularMarketTime) * 1000).toISOString().slice(0, 10) : '');
   const date = requireQuoteDate(rawDate || epochDate, ticker);
   if (!close || close <= 0) throw new Error(`Cours indisponible pour ${ticker}`);
+  const rawCcy = typeof row.currency === 'string' && row.currency.trim() ? row.currency.trim().toUpperCase() : null;
   return {
     ticker,
     date,
@@ -383,6 +410,7 @@ export function parseFmpQuote(payload, ticker, sourceName = 'quotes_primary') {
     low: numOrNull(row.low ?? row.regularMarketDayLow),
     close,
     volume: numOrNull(row.volume),
+    ...(rawCcy && /^[A-Z]{3}$/.test(rawCcy) ? { currency: rawCcy } : {}),
     source: `${sourceName}:fmp-quote-json`,
   };
 }
@@ -426,17 +454,106 @@ export function parseYahooDividends(payload, ticker) {
   }).filter((row) => row && Number.isFinite(row.amount) && row.amount > 0 && /^[A-Z]{3}$/.test(row.currency));
 }
 
-/** Taux de change officiels Frankfurter : point unique ou série historique. */
+/** Conversion explicite de sous-unités monétaires pour cours/historique Yahoo uniquement. */
+const SUBUNIT_CURRENCY_MAP = Object.freeze({
+  GBp: { currency: 'GBP', factor: 0.01 },
+  GBX: { currency: 'GBP', factor: 0.01 },
+  ZAc: { currency: 'ZAR', factor: 0.01 },
+  ILA: { currency: 'ILS', factor: 0.01 },
+});
+
+export function normalizeYahooSubunit(rawCurrency) {
+  const code = String(rawCurrency || '').trim();
+  if (SUBUNIT_CURRENCY_MAP[code]) return SUBUNIT_CURRENCY_MAP[code];
+  return { currency: /^[A-Z]{3}$/.test(code) ? code : null, factor: 1 };
+}
+
+/**
+ * Historique complet OHLCV + clôture ajustée Yahoo (`range=5y&interval=1d`).
+ * Les sous-unités (`GBp`, `GBX`, `ZAc`, `ILA`) sont explicitement converties en unité majeure (÷100).
+ */
+export function parseYahooHistory(payload, ticker, { sourceName = 'yahoo:history-5y' } = {}) {
+  let data = payload;
+  if (typeof payload === 'string') {
+    try { data = JSON.parse(payload); } catch { throw new Error(`Historique Yahoo illisible pour ${ticker}.`); }
+  }
+  const result = data?.chart?.result?.[0];
+  if (!result || !Array.isArray(result.timestamp)) {
+    throw new Error(`Historique Yahoo vide pour ${ticker}.`);
+  }
+  const meta = result.meta || {};
+  const { currency, factor } = normalizeYahooSubunit(meta.currency);
+  const quote = result.indicators?.quote?.[0] || {};
+  const adjclose = result.indicators?.adjclose?.[0]?.adjclose || [];
+  const rows = [];
+  const scale = (v) => {
+    const n = numOrNull(v);
+    return n !== null ? Number((n * factor).toFixed(6)) : null;
+  };
+  for (let i = 0; i < result.timestamp.length; i += 1) {
+    const ts = Number(result.timestamp[i]);
+    const close = scale(quote.close?.[i]);
+    if (!Number.isFinite(ts) || ts <= 0 || close === null || close <= 0) continue;
+    const date = new Date(ts * 1000).toISOString().slice(0, 10);
+    if (!isValidCivilDate(date)) continue;
+    const vol = numOrNull(quote.volume?.[i]);
+    rows.push({
+      ticker,
+      date,
+      open: scale(quote.open?.[i]),
+      high: scale(quote.high?.[i]),
+      low: scale(quote.low?.[i]),
+      close,
+      adj_close: scale(adjclose[i]),
+      volume: vol !== null && vol >= 0 ? Math.round(vol) : null,
+      currency,
+      source: sourceName,
+    });
+  }
+  rows.sort((a, b) => a.date.localeCompare(b.date));
+  return rows;
+}
+
+/**
+ * Taux de change officiels Frankfurter :
+ * - format v2 réel (`/v2/providers/ecb/rates`) : tableau d'objets `{ date, base, quote, rate }`
+ * - format v1 / compatibilité : objet `{ date, base, rates: { USD: 1.1 } }`
+ */
 export function parseFrankfurterRates(payload) {
   let data = payload;
   if (typeof payload === 'string') {
     try { data = JSON.parse(payload); } catch { throw new Error('Réponse taux de change illisible (JSON attendu).'); }
   }
+  if (Array.isArray(data)) {
+    if (!data.length) throw new Error('Réponse taux de change incomplète.');
+    const rates = {};
+    let latestDate = '';
+    let base = '';
+    for (const row of data) {
+      if (!row || typeof row !== 'object' || !isValidCivilDate(String(row.date || '')) || !row.base || !row.quote || !Number.isFinite(Number(row.rate)) || Number(row.rate) <= 0) {
+        throw new Error('Réponse taux de change incomplète.');
+      }
+      const rowBase = String(row.base).toUpperCase();
+      if (!base) base = rowBase;
+      if (rowBase !== base) continue;
+      if (row.date > latestDate) latestDate = row.date;
+      rates[String(row.quote).toUpperCase()] = Number(row.rate);
+    }
+    if (!latestDate || !Object.keys(rates).length) throw new Error('Réponse taux de change incomplète.');
+    return { date: latestDate, base, rates };
+  }
   const date = String(data?.date || '');
-  if (!isValidCivilDate(date) || !data?.base || !data?.rates || typeof data.rates !== 'object') {
+  if (!isValidCivilDate(date) || !data?.base || !data?.rates || typeof data.rates !== 'object' || Array.isArray(data.rates)) {
     throw new Error('Réponse taux de change incomplète.');
   }
   return { date, base: String(data.base).toUpperCase(), rates: data.rates };
+}
+
+/** Construit l'URL Frankfurter en épinglant le fournisseur BCE sur l'API v2 réelle. */
+export function buildFrankfurterUrl(baseUrl, baseCurrency, quoteCurrencies) {
+  const cleanBase = String(baseUrl || 'https://api.frankfurter.dev/v2').replace(/\/$/, '');
+  const qs = `base=${encodeURIComponent(baseCurrency)}&quotes=${encodeURIComponent(quoteCurrencies.join(','))}`;
+  return /\/v2$/i.test(cleanBase) ? `${cleanBase}/providers/ecb/rates?${qs}` : `${cleanBase}/latest?${qs}`;
 }
 
 /**
@@ -490,33 +607,70 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
   const yahooQuote = (ticker) => yahooFetch(ticker);
 
   // Clé FMP relue à chaque appel : clé chiffrée du registre fournisseurs, sinon FMP_API_KEY.
+  // Transmise exclusivement par l'en-tête HTTP `apikey` (jamais dans l'URL).
   const fmpKey = () => (resolveSecret ? resolveSecret('fmp')?.value : config.fmpApiKey) || '';
   const fmpRequest = async (endpoint, params, label) => {
     const apiKey = fmpKey();
     if (!apiKey) {
       throw new Error(`Source FMP « ${label} » non configurée : ajoutez une clé dans Admin › Fournisseurs ou FMP_API_KEY dans .env.`);
     }
+    consumeProviderQuota(db, 'fmp');
     const url = new URL(`${String(config.fmpBaseUrl).replace(/\/$/, '')}/${endpoint}`);
     for (const [key, value] of Object.entries(params || {})) url.searchParams.set(key, String(value));
-    url.searchParams.set('apikey', apiKey);
     return safeJson(await fetchText(url.toString(), { fetchImpl, timeoutMs, headers: { Accept: 'application/json', ...fmpHeader(apiKey) } }), label);
   };
 
+  const extra = createExtraProviderAdapters({ db, config, fetchImpl, resolveSecret });
+
   return {
-    quotes_primary: async (ticker) => parseStooqCsv(
-      await fetchText(urlFor(config.quotesPrimaryUrl, ticker), { fetchImpl, timeoutMs }),
-      ticker,
-      'quotes_primary',
-    ),
+    quotes_primary: async (ticker) => {
+      consumeProviderQuota(db, 'stooq');
+      return parseStooqCsv(
+        await fetchText(urlFor(config.quotesPrimaryUrl, ticker), { fetchImpl, timeoutMs }),
+        ticker,
+        'quotes_primary',
+      );
+    },
     quotes_fallback: yahooQuote,
     quotes_fmp: async (ticker) => parseFmpQuote(
       await fmpRequest('quote', { symbol: ticker }, 'cours FMP'),
       ticker,
       'quotes_fmp',
     ),
+    quotes_alpha_vantage: extra.quotes_alpha_vantage,
+    quotes_finnhub: extra.quotes_finnhub,
+    quotes_twelve_data: extra.quotes_twelve_data,
+    quotes_tiingo: extra.quotes_tiingo,
+    quotes_eodhd: extra.quotes_eodhd,
+    history_yahoo: async (ticker, range = '5y') => {
+      const startedAt = Date.now();
+      for (const template of yahooUrls) {
+        try {
+          const url = new URL(urlFor(template, ticker));
+          url.searchParams.set('range', range);
+          url.searchParams.set('interval', '1d');
+          url.searchParams.set('events', 'div|splits');
+          const text = await fetchText(url.toString(), {
+            fetchImpl, timeoutMs, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Meridien/1.0)', Accept: 'application/json' },
+          });
+          const rows = parseYahooHistory(text, ticker);
+          recordProviderCall(db, 'yahoo_chart', { ok: true, status: 200, latencyMs: Math.max(0, Date.now() - startedAt) });
+          return rows;
+        } catch { /* hôte Yahoo suivant */ }
+      }
+      recordProviderCall(db, 'yahoo_chart', { ok: false, latencyMs: Math.max(0, Date.now() - startedAt), errorCode: 'FETCH_ERROR' });
+      throw new Error(`Historique Yahoo indisponible pour ${ticker}.`);
+    },
+    history_alpha_vantage: extra.history_alpha_vantage,
+    history_twelve_data: extra.history_twelve_data,
+    history_tiingo: extra.history_tiingo,
+    history_eodhd: extra.history_eodhd,
     news_rss_1: newsAdapter(config.newsRssUrls?.[0], config.newsRssNames?.[0] || 'Flux RSS 1'),
     news_rss_2: newsAdapter(config.newsRssUrls?.[1], config.newsRssNames?.[1] || 'Flux RSS 2'),
     news_rss_3: newsAdapter(config.newsRssUrls?.[2], config.newsRssNames?.[2] || 'Flux RSS 3'),
+    news_rss_4: newsAdapter(config.newsRssUrls?.[3], config.newsRssNames?.[3] || 'Flux RSS 4'),
+    news_rss_5: newsAdapter(config.newsRssUrls?.[4], config.newsRssNames?.[4] || 'Flux RSS 5'),
+    news_finnhub: extra.news_finnhub,
     dividends_feed: config.dividendsFeedUrl
       ? async () => normalizeDividends(safeJson(await fetchText(config.dividendsFeedUrl, {
         fetchImpl, timeoutMs, headers: { Accept: 'application/json', ...tokenHeader(config.dividendsFeedToken) },
@@ -535,6 +689,7 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
       Object.defineProperty(rows, 'failed_tickers', { value: failed, enumerable: false });
       return rows;
     },
+    dividends_twelve_data: extra.dividends_twelve_data,
     earnings_feed: config.earningsFeedUrl
       ? async () => normalizeEarnings(safeJson(await fetchText(config.earningsFeedUrl, {
         fetchImpl, timeoutMs, headers: { Accept: 'application/json', ...tokenHeader(config.earningsFeedToken) },
@@ -548,14 +703,34 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
         }
         return rows;
       },
+    earnings_alpha_vantage: extra.earnings_alpha_vantage,
+    earnings_finnhub: extra.earnings_finnhub,
+    sec_companyfacts: async (ticker) => fetchSecCompanyFacts(ticker, { config, db, fetchImpl }),
     macro_frankfurter: async () => {
-      const url = `${String(config.frankfurterBaseUrl).replace(/\/$/, '')}/latest?base=${encodeURIComponent(config.frankfurterBaseCurrency)}`
-        + `&quotes=${encodeURIComponent(config.frankfurterQuoteCurrencies.join(','))}`;
+      const url = buildFrankfurterUrl(config.frankfurterBaseUrl, config.frankfurterBaseCurrency, config.frankfurterQuoteCurrencies);
       return parseFrankfurterRates(await fetchText(url, { fetchImpl, timeoutMs, headers: { Accept: 'application/json' } }));
     },
+    macro_ecb: async () => fetchEcbMacroSeries({ baseUrl: config.ecbDataApiBase, db, fetchImpl, timeoutMs }),
+    macro_us_treasury: async () => fetchUsTreasuryYields({ baseUrl: config.usTreasuryCsvBase, db, fetchImpl, timeoutMs }),
+    macro_fred: async () => fetchFredMacroSeries({ baseUrl: config.fredCsvBase, db, fetchImpl, timeoutMs }),
+    macro_eurostat: async () => fetchEurostatMacroSeries({ baseUrl: config.eurostatApiBase, db, fetchImpl, timeoutMs }),
+    macro_global: async () => fetchGlobalMacroBundle({ db, config, fetchImpl, timeoutMs }),
+    macro_eia: async () => {
+      const apiKey = (resolveSecret ? resolveSecret('eia_open_data')?.value : config.eiaApiKey) || '';
+      return fetchEiaEnergyMacro({ db, apiKey, fetchImpl, timeoutMs });
+    },
+    quotes_polygon: async (ticker) => {
+      const apiKey = (resolveSecret ? resolveSecret('polygon_io')?.value : config.polygonApiKey) || '';
+      return fetchPolygonQuote({ db, apiKey, ticker, fetchImpl, timeoutMs });
+    },
+    amf_bdif: async () => fetchAmfBdifDeclarations({ companies, baseUrl: config.amfBdifApiBase, db, fetchImpl, timeoutMs }),
     political_hatvp: () => {
       if (!config.enablePoliticalFetch) throw new Error('Collecte HATVP désactivée.');
       return fetchHatvpCatalog({ fetchImpl, timeoutMs: config.liveFetchTimeoutMs });
+    },
+    political_house_clerk: () => {
+      if (!config.enablePoliticalFetch) throw new Error('Collecte House Clerk désactivée.');
+      return fetchHouseClerkCatalog({ fetchImpl, timeoutMs: Math.max(15_000, config.liveFetchTimeoutMs || 8_000) });
     },
     insider_edgar: createInsiderAdapter({ db, config, fetchImpl }),
   };

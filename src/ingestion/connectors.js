@@ -2,9 +2,13 @@ import { acknowledgeSecFilings } from './secQueue.js';
 import { persistSecObservations } from './secObservations.js';
 import { normalizeSecTimestamp, normalizeSecForm } from './secMetadata.js';
 import { persistPolitical } from './political.js';
+import { runBoundedPool } from './batchPool.js';
+import { persistRegulatoryFilings } from './amfBdif.js';
 import { CircuitBreaker } from './circuitBreaker.js';
 import { StaleWhileRevalidateCache, CACHE_TTLS } from './cache.js';
 import { hasVerifiedClose, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+import { rankQuoteSources, computeQuoteConsensus, persistQuoteConsensusResult, SOURCE_TO_PROVIDER } from './quoteRouter.js';
+import { recordProviderCall } from './providerMetrics.js';
 
 function toArray(value) {
   if (Array.isArray(value)) return value;
@@ -26,12 +30,15 @@ export class IngestionService {
    * @param {object} [opts.liveAdapters]    adaptateurs réseau construits par `createLiveAdapters()`
    * @param {object} [opts.adapters]        surcharges explicites (tests, fournisseurs spécifiques)
    */
-  constructor({ db, logger, enableLiveFetch = false, adapters = {}, liveAdapters = null, configuredSources = null, timezone = 'Europe/Paris' }) {
+  constructor({ db, logger, enableLiveFetch = false, adapters = {}, liveAdapters = null, configuredSources = null, timezone = 'Europe/Paris', quoteFetchMode = 'failover', quoteOutlierBps = 200, quotaReserveRatio = 0.2 }) {
     this.db = db;
     this.logger = logger;
     this.enableLiveFetch = enableLiveFetch;
     this.configuredSources = configuredSources;
     this.timezone = timezone;
+    this.quoteFetchMode = quoteFetchMode === 'consensus' ? 'consensus' : 'failover';
+    this.quoteOutlierBps = Number.isFinite(quoteOutlierBps) && quoteOutlierBps > 0 ? quoteOutlierBps : 200;
+    this.quotaReserveRatio = Math.max(0, Math.min(0.8, Number(quotaReserveRatio) || 0.2));
     this.cache = new StaleWhileRevalidateCache();
 
     // Au moins 2 sources pour les cours (primaire + repli), 3 pour les news (RSS indépendants)
@@ -39,15 +46,36 @@ export class IngestionService {
       quotes_primary: new CircuitBreaker('quotes_primary'),
       quotes_fallback: new CircuitBreaker('quotes_fallback'),
       quotes_fmp: new CircuitBreaker('quotes_fmp'),
+      quotes_tiingo: new CircuitBreaker('quotes_tiingo'),
+      quotes_eodhd: new CircuitBreaker('quotes_eodhd'),
+      quotes_alpha_vantage: new CircuitBreaker('quotes_alpha_vantage'),
+      quotes_finnhub: new CircuitBreaker('quotes_finnhub'),
+      quotes_twelve_data: new CircuitBreaker('quotes_twelve_data'),
+      quotes_polygon: new CircuitBreaker('quotes_polygon'),
       news_rss_1: new CircuitBreaker('news_rss_1'),
       news_rss_2: new CircuitBreaker('news_rss_2'),
       news_rss_3: new CircuitBreaker('news_rss_3'),
+      news_rss_4: new CircuitBreaker('news_rss_4'),
+      news_rss_5: new CircuitBreaker('news_rss_5'),
       dividends_feed: new CircuitBreaker('dividends_feed'),
       dividends_yahoo: new CircuitBreaker('dividends_yahoo'),
+      dividends_twelve_data: new CircuitBreaker('dividends_twelve_data'),
       earnings_feed: new CircuitBreaker('earnings_feed'),
+      sec_companyfacts: new CircuitBreaker('sec_companyfacts'),
+      earnings_finnhub: new CircuitBreaker('earnings_finnhub'),
+      earnings_alpha_vantage: new CircuitBreaker('earnings_alpha_vantage'),
+      news_finnhub: new CircuitBreaker('news_finnhub'),
       macro_frankfurter: new CircuitBreaker('macro_frankfurter'),
+      macro_ecb: new CircuitBreaker('macro_ecb'),
+      macro_us_treasury: new CircuitBreaker('macro_us_treasury'),
+      macro_fred: new CircuitBreaker('macro_fred'),
+      macro_eurostat: new CircuitBreaker('macro_eurostat'),
+      macro_global: new CircuitBreaker('macro_global'),
+      macro_eia: new CircuitBreaker('macro_eia'),
       insider_edgar: new CircuitBreaker('insider_edgar'),
+      amf_bdif: new CircuitBreaker('amf_bdif'),
       political_hatvp: new CircuitBreaker('political_hatvp'),
+      political_house_clerk: new CircuitBreaker('political_house_clerk'),
     };
 
     const localAdapters = {
@@ -109,59 +137,141 @@ export class IngestionService {
     return this.db.prepare('SELECT * FROM insider_transactions ORDER BY transaction_date DESC LIMIT 100').all();
   }
 
-  async fetchQuote(ticker, { forceRefresh = false } = {}) {
+  #persistQuoteRow(ticker, quote, srcName) {
+    const now = new Date().toISOString();
+    this.db.prepare(`
+      INSERT INTO quotes_daily (id, ticker, date, open, high, low, close, volume, adj_close, source, schema_version, created, updated, close_verified_at, close_verification)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+      ON CONFLICT(ticker, date) DO UPDATE SET
+        open=excluded.open, high=excluded.high, low=excluded.low, close=excluded.close, volume=excluded.volume,
+        adj_close=excluded.adj_close, source=excluded.source, updated=excluded.updated,
+        close_verified_at=CASE WHEN excluded.close_verified_at IS NOT NULL THEN excluded.close_verified_at
+          WHEN quotes_daily.close=excluded.close AND quotes_daily.source=excluded.source THEN quotes_daily.close_verified_at ELSE NULL END,
+        close_verification=CASE WHEN excluded.close_verified_at IS NOT NULL THEN excluded.close_verification
+          WHEN quotes_daily.close=excluded.close AND quotes_daily.source=excluded.source THEN quotes_daily.close_verification ELSE NULL END
+    `).run(
+      `q_${ticker}_${quote.date}`, ticker, quote.date,
+      quote.open ?? null, quote.high ?? null, quote.low ?? null,
+      quote.close, quote.volume ?? null, quote.adj_close ?? null, quote.source || srcName, now, now,
+      quote.close_verified_at ?? null, quote.close_verification ?? null,
+    );
+  }
+
+  #validateQuote(ticker, q) {
+    const date = String(q?.date || '');
+    if (q?.ticker !== ticker || !Number.isFinite(q?.close) || q.close <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+        !Number.isFinite(Date.parse(`${date}T00:00:00Z`)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date ||
+        date > marketDate(new Date(), marketSchedule(ticker)?.timezone || this.timezone)) {
+      throw new Error(`Cours invalide ou non daté pour ${ticker}`);
+    }
+    if ((q.close_verified_at != null || q.close_verification != null) && !hasVerifiedClose(q, { timezone: this.timezone })) {
+      throw new Error(`Attestation de clôture invalide pour ${ticker}`);
+    }
+    return q;
+  }
+
+  /**
+   * Récupère un cours avec routage intelligent par score de fiabilité + marge de quota.
+   * Modes :
+   * - `failover` (défaut) : s'arrête à la première source valide (économie maximale de quotas).
+   * - `consensus` : recoupe jusqu'à `maxSources` sources indépendantes, filtre anomalies/splits
+   *   (> `quoteOutlierBps`) et persiste `quote_observations` + `quote_consensus`.
+   */
+  async fetchQuote(ticker, { forceRefresh = false, mode = null, maxSources = 3, priority = 'priority' } = {}) {
+    const effectiveMode = mode === 'consensus' || mode === 'failover' ? mode : this.quoteFetchMode;
     const cacheKey = `quote:${ticker}`;
     const cached = this.cache.get(cacheKey);
-    if (cached.hit && !cached.stale && !forceRefresh) {
+    if (cached.hit && !cached.stale && !forceRefresh && effectiveMode === 'failover') {
       return { data: cached.value.data, degraded: cached.value.degraded, sourcesDown: cached.value.sourcesDown, fromCache: true };
     }
 
-    // Toutes les sources cours disponibles sont essayées dans l’ordre, y compris la clé FMP.
-    const quoteSources = ['quotes_primary', 'quotes_fallback', 'quotes_fmp']
+    const baseCandidates = ['quotes_primary', 'quotes_fallback', 'quotes_tiingo', 'quotes_fmp', 'quotes_twelve_data', 'quotes_eodhd', 'quotes_polygon', 'quotes_finnhub', 'quotes_alpha_vantage']
       .filter((name) => typeof this.adapters[name] === 'function' && (!this.enableLiveFetch || this.configuredSources?.[name] !== false));
-    const sourcesDown = [];
-    for (const srcName of quoteSources) {
-      try {
-        const quote = await this.breakers[srcName].execute(async () => {
-          const q = await this.adapters[srcName](ticker);
-          const date = String(q?.date || '');
-          if (q?.ticker !== ticker || !Number.isFinite(q?.close) || q.close <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-              !Number.isFinite(Date.parse(`${date}T00:00:00Z`)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date ||
-              date > marketDate(new Date(), marketSchedule(ticker)?.timezone || this.timezone)) {
-            throw new Error(`Cours invalide ou non daté pour ${ticker}`);
+    const ranked = rankQuoteSources(baseCandidates, {
+      db: this.db,
+      breakers: this.breakers,
+      priority,
+      reserveRatio: this.quotaReserveRatio,
+    });
+    const quoteSources = ranked.length ? ranked.map((r) => r.source) : baseCandidates;
+    const sourcesDown = baseCandidates.filter((name) => this.breakers[name]?.status?.().state === 'OPEN');
+
+    if (effectiveMode === 'consensus') {
+      const observations = [];
+      const today = marketDate(new Date(), marketSchedule(ticker)?.timezone || this.timezone);
+      for (const srcName of quoteSources.slice(0, Math.max(2, Math.min(5, maxSources)))) {
+        const providerId = SOURCE_TO_PROVIDER[srcName] || srcName;
+        const startedAt = Date.now();
+        try {
+          const quote = await this.breakers[srcName].execute(async () => this.#validateQuote(ticker, await this.adapters[srcName](ticker)));
+          const latencyMs = Date.now() - startedAt;
+          recordProviderCall(this.db, providerId, { ok: true, status: 200, latencyMs });
+          observations.push({ ...quote, provider_id: providerId, source_name: srcName, latency_ms: latencyMs });
+        } catch (err) {
+          sourcesDown.push(srcName);
+          if (err?.code === 'PROVIDER_QUOTA_EXCEEDED') {
+            recordProviderCall(this.db, providerId, { ok: false, quotaBlocked: true, errorCode: 'QUOTA_EXCEEDED' });
+          } else {
+            recordProviderCall(this.db, providerId, { ok: false, latencyMs: Date.now() - startedAt, errorCode: err?.code || 'FETCH_ERROR' });
           }
-          if ((q.close_verified_at != null || q.close_verification != null) && !hasVerifiedClose(q, { timezone: this.timezone })) {
-            throw new Error(`Attestation de clôture invalide pour ${ticker}`);
-          }
-          return q;
-        });
-        const now = new Date().toISOString();
-        this.db.prepare(`
-          INSERT INTO quotes_daily (id, ticker, date, open, high, low, close, volume, adj_close, source, schema_version, created, updated, close_verified_at, close_verification)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
-          ON CONFLICT(ticker, date) DO UPDATE SET
-            open=excluded.open, high=excluded.high, low=excluded.low, close=excluded.close, volume=excluded.volume,
-            adj_close=excluded.adj_close, source=excluded.source, updated=excluded.updated,
-            close_verified_at=CASE WHEN excluded.close_verified_at IS NOT NULL THEN excluded.close_verified_at
-              WHEN quotes_daily.close=excluded.close AND quotes_daily.source=excluded.source THEN quotes_daily.close_verified_at ELSE NULL END,
-            close_verification=CASE WHEN excluded.close_verified_at IS NOT NULL THEN excluded.close_verification
-              WHEN quotes_daily.close=excluded.close AND quotes_daily.source=excluded.source THEN quotes_daily.close_verification ELSE NULL END
-        `).run(
-          `q_${ticker}_${quote.date}`, ticker, quote.date,
-          quote.open ?? null, quote.high ?? null, quote.low ?? null,
-          quote.close, quote.volume ?? null, quote.adj_close ?? null, quote.source || srcName, now, now,
-          quote.close_verified_at ?? null, quote.close_verification ?? null
-        );
-        const result = { data: quote, degraded: sourcesDown.length > 0, sourcesDown: [...sourcesDown] };
+          this.logger.warn(`Source cours en échec (${srcName}) pour ${ticker}`, {
+            job: 'ingest_quotes',
+            errorClass: 'transient',
+            context: { ticker, source: srcName, error: 'Échec du connecteur de cours (détails sensibles masqués).' },
+          });
+        }
+      }
+      const sourceWeights = Object.fromEntries(ranked.map((r) => [r.provider_id, r.weight ?? 1]));
+      const consensus = computeQuoteConsensus(observations, { outlierBps: this.quoteOutlierBps, sourceWeights, today });
+      if (consensus) {
+        persistQuoteConsensusResult(this.db, ticker, consensus);
+        const quote = {
+          ticker,
+          date: consensus.quote_date,
+          open: consensus.open,
+          high: consensus.high,
+          low: consensus.low,
+          close: consensus.consensus_close,
+          volume: consensus.volume,
+          source: consensus.status === 'consensus'
+            ? `consensus:${consensus.contributing.map((c) => c.provider_id).join('+')}`
+            : (consensus.contributing[0]?.source_name || 'consensus'),
+        };
+        this.#persistQuoteRow(ticker, quote, quote.source);
+        const result = {
+          data: quote,
+          consensus: { ...consensus, observations: undefined },
+          degraded: sourcesDown.length > 0 || consensus.status === 'disputed',
+          sourcesDown: [...sourcesDown],
+        };
         this.cache.set(cacheKey, result, CACHE_TTLS.quotes);
         return { ...result, fromCache: false };
-      } catch (err) {
-        sourcesDown.push(srcName);
-        this.logger.warn(`Source cours en échec (${srcName}) pour ${ticker}`, {
-          job: 'ingest_quotes',
-          errorClass: 'transient',
-          context: { ticker, source: srcName, error: 'Échec du connecteur de cours (détails sensibles masqués).' },
-        });
+      }
+    } else {
+      for (const srcName of quoteSources) {
+        const providerId = SOURCE_TO_PROVIDER[srcName] || srcName;
+        const startedAt = Date.now();
+        try {
+          const quote = await this.breakers[srcName].execute(async () => this.#validateQuote(ticker, await this.adapters[srcName](ticker)));
+          const latencyMs = Date.now() - startedAt;
+          recordProviderCall(this.db, providerId, { ok: true, status: 200, latencyMs });
+          this.#persistQuoteRow(ticker, quote, srcName);
+          const result = { data: quote, degraded: sourcesDown.length > 0, sourcesDown: [...sourcesDown] };
+          this.cache.set(cacheKey, result, CACHE_TTLS.quotes);
+          return { ...result, fromCache: false };
+        } catch (err) {
+          sourcesDown.push(srcName);
+          if (err?.code === 'PROVIDER_QUOTA_EXCEEDED') {
+            recordProviderCall(this.db, providerId, { ok: false, quotaBlocked: true, errorCode: 'QUOTA_EXCEEDED' });
+          } else {
+            recordProviderCall(this.db, providerId, { ok: false, latencyMs: Date.now() - startedAt, errorCode: err?.code || 'FETCH_ERROR' });
+          }
+          this.logger.warn(`Source cours en échec (${srcName}) pour ${ticker}`, {
+            job: 'ingest_quotes',
+            errorClass: 'transient',
+            context: { ticker, source: srcName, error: 'Échec du connecteur de cours (détails sensibles masqués).' },
+          });
+        }
       }
     }
 
@@ -192,6 +302,11 @@ export class IngestionService {
     throw new Error(`Impossible de récupérer le cours de ${ticker} (sources HS : ${sourcesDown.join(', ')})`);
   }
 
+  /** Raccourci explicite pour recouper un ticker sur plusieurs sources gratuites. */
+  fetchConsensusQuote(ticker, { maxSources = 3 } = {}) {
+    return this.fetchQuote(ticker, { forceRefresh: true, mode: 'consensus', maxSources, priority: 'priority' });
+  }
+
   /** Ingestion macro : taux de change officiels, normalisés en signaux de direction. */
   async fetchMacro() {
     const adapter = this.adapters.macro_frankfurter;
@@ -203,6 +318,7 @@ export class IngestionService {
       return { items: [], degraded: true, sourcesDown: ['macro_frankfurter'], sourcesIncomplete: [] };
     }
     const sourcesDown = [];
+    const startedAt = Date.now();
     try {
       const rates = await this.breakers.macro_frankfurter.execute(adapter);
       const base = String(rates.base || '').toUpperCase();
@@ -246,8 +362,10 @@ export class IngestionService {
       }
       this.cache.set('macro:rates', rates, CACHE_TTLS.macro);
       this.persistMacro(statements);
+      recordProviderCall(this.db, 'frankfurter', { ok: true, status: 200, latencyMs: Math.max(0, Date.now() - startedAt) });
       return { items: statements, degraded: false, sourcesDown: [], sourcesIncomplete: [] };
     } catch (err) {
+      recordProviderCall(this.db, 'frankfurter', { ok: false, latencyMs: Math.max(0, Date.now() - startedAt), errorCode: err?.code || 'FETCH_ERROR' });
       sourcesDown.push('macro_frankfurter');
       this.logger.warn('Flux macro indisponible', {
         job: 'ingest_macro',
@@ -275,15 +393,19 @@ export class IngestionService {
       const value = Number(item?.value);
       const direction = Number(item?.direction);
       const severity = Number(item?.severity);
-      if (!item?.id || !item.indicator || !Number.isFinite(value) || value <= 0 || !Number.isFinite(direction) ||
-          !Number.isFinite(severity) || severity < 0 || severity > 1 || !isValidCivilDate(String(item.period || ''))) {
+      const allowNonPositive = item?.unit === '%' || item?.unit === 'pp' || item?.unit === 'bps';
+      const periodStr = String(item?.period || '');
+      const validPeriod = isValidCivilDate(periodStr) || (/^\d{4}-(0[1-9]|1[0-2])$/.test(periodStr)) || (/^\d{4}-Q[1-4]$/.test(periodStr));
+      if (!item?.id || !item.indicator || !Number.isFinite(value) || (!allowNonPositive && value <= 0) || !Number.isFinite(direction) ||
+          !Number.isFinite(severity) || severity < 0 || severity > 1 || !validPeriod) {
         this.logger.warn('Signal macro ignoré (champs invalides)', { job: 'ingest_macro', errorClass: 'permanent', context: { id: item?.id ?? null } });
         continue;
       }
+      const sectorsJson = item.sectors_json || (Array.isArray(item.sectors) ? JSON.stringify(item.sectors) : '[]');
       stmt.run(
         item.id, String(item.theme).slice(0, 120), String(item.indicator).slice(0, 120), value,
-        item.unit || null, String(item.period), direction, Number(item.impact_duration_days || 0),
-        Math.max(0, Math.min(1, severity)), item.sectors_json || '[]', item.source || 'ingestion', now, now,
+        item.unit || null, periodStr, direction, Number(item.impact_duration_days || 0),
+        Math.max(0, Math.min(1, severity)), sectorsJson, item.source || 'ingestion', now, now,
       );
       written += 1;
     }
@@ -294,7 +416,9 @@ export class IngestionService {
     const collected = [];
     const sourcesDown = [];
     const sourcesIncomplete = [];
-    for (const srcName of ['news_rss_1', 'news_rss_2', 'news_rss_3']) {
+    const rssSources = ['news_rss_1', 'news_rss_2', 'news_rss_3', 'news_rss_4', 'news_rss_5']
+      .filter((name) => typeof this.adapters[name] === 'function');
+    for (const srcName of rssSources) {
       if (this.enableLiveFetch && this.configuredSources?.[srcName] === false) continue;
       try {
         const items = await this.breakers[srcName].execute(() => this.adapters[srcName]());
@@ -309,6 +433,19 @@ export class IngestionService {
           errorClass: 'transient',
           context: { source: srcName, error: 'Échec du flux d’actualités (détails sensibles masqués).' },
         });
+      }
+    }
+    // Actualités société complémentaires via Finnhub (uniquement si activé et clé présente).
+    if (this.enableLiveFetch && typeof this.adapters.news_finnhub === 'function' && this.configuredSources?.quotes_finnhub !== false && this.configuredSources?.news_finnhub !== false) {
+      const tickers = this.db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker LIMIT 10').all().map((r) => r.ticker);
+      for (const ticker of tickers) {
+        try {
+          const items = await this.breakers.news_finnhub.execute(() => this.adapters.news_finnhub(ticker));
+          if (Array.isArray(items)) collected.push(...items);
+        } catch {
+          // Complément optionnel : ne casse pas le flux principal, journalisé en avertissement discret.
+          break;
+        }
       }
     }
     const dedup = new Map();
@@ -516,6 +653,17 @@ export class IngestionService {
         });
       }
     }
+    if (this.enableLiveFetch && typeof this.adapters.dividends_twelve_data === 'function' && this.configuredSources?.quotes_twelve_data !== false && this.configuredSources?.dividends_twelve_data !== false && all.length === 0) {
+      const tickers = this.db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker LIMIT 10').all().map((r) => r.ticker);
+      for (const ticker of tickers) {
+        try {
+          const rows = await this.breakers.dividends_twelve_data.execute(() => this.adapters.dividends_twelve_data(ticker));
+          if (Array.isArray(rows)) all.push(...rows);
+        } catch {
+          break; // Quota ou plan atteint : arrêt propre.
+        }
+      }
+    }
     const byId = new Map();
     for (const item of all) {
       if (item?.id) byId.set(item.id, item);
@@ -523,7 +671,7 @@ export class IngestionService {
     return { items: [...byId.values()], degraded: sourcesDown.length > 0 || sourcesIncomplete.length > 0, sourcesDown, sourcesIncomplete };
   }
 
-  /** Ingestion résultats : flux déclaré puis Financial Modeling Prep lorsque la clé est disponible. */
+  /** Ingestion résultats : flux déclaré/FMP, puis SEC EDGAR XBRL (tickers US), puis Finnhub/Alpha Vantage. */
   async fetchEarnings() {
     const sourcesDown = [];
     const all = [];
@@ -542,11 +690,38 @@ export class IngestionService {
         });
       }
     }
+    if (this.enableLiveFetch) {
+      const tickers = this.db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker LIMIT 12').all().map((r) => r.ticker);
+      if (typeof this.adapters.sec_companyfacts === 'function' && this.configuredSources?.sec_companyfacts !== false) {
+        for (const ticker of tickers) {
+          if (ticker.includes('.')) continue; // CIK EDGAR pour émetteurs US
+          try {
+            const rows = await this.breakers.sec_companyfacts.execute(() => this.adapters.sec_companyfacts(ticker));
+            if (Array.isArray(rows)) all.push(...rows);
+          } catch { /* continuer sur les autres tickers */ }
+        }
+      }
+      if (all.length === 0) {
+        for (const [srcName, gate] of [['earnings_finnhub', 'quotes_finnhub'], ['earnings_alpha_vantage', 'quotes_alpha_vantage']]) {
+          if (typeof this.adapters[srcName] !== 'function' || this.configuredSources?.[gate] === false || this.configuredSources?.[srcName] === false) continue;
+          let gotAny = false;
+          for (const ticker of tickers) {
+            try {
+              const rows = await this.breakers[srcName].execute(() => this.adapters[srcName](ticker));
+              if (Array.isArray(rows) && rows.length) { all.push(...rows); gotAny = true; }
+            } catch {
+              break; // Quota ou clé absente
+            }
+          }
+          if (gotAny) break;
+        }
+      }
+    }
     const byId = new Map();
     for (const item of all) {
       if (item?.id) byId.set(item.id, item);
     }
-    return { items: [...byId.values()], degraded: sourcesDown.length > 0, sourcesDown };
+    return { items: [...byId.values()], degraded: sourcesDown.length > 0 && all.length === 0, sourcesDown };
   }
 
   async fetchInsider() {
@@ -582,16 +757,216 @@ export class IngestionService {
     if (this.enableLiveFetch && this.configuredSources?.political_hatvp === false) {
       return { items: [], disabled: true, degraded: false, sourcesDown: [] };
     }
+    const startedAt = Date.now();
     try {
       const result = await this.breakers.political_hatvp.execute(this.adapters.political_hatvp);
+      recordProviderCall(this.db, 'hatvp', { ok: true, status: 200, latencyMs: Math.max(0, Date.now() - startedAt) });
       return { ...result, degraded: false, sourcesDown: [] };
-    } catch {
+    } catch (err) {
+      recordProviderCall(this.db, 'hatvp', { ok: false, latencyMs: Math.max(0, Date.now() - startedAt), errorCode: err?.code || 'FETCH_ERROR' });
       this.logger.warn('Catalogue HATVP indisponible', { job: 'ingest_political', errorClass: 'transient' });
       return { items: [], degraded: true, sourcesDown: ['political_hatvp'] };
     }
   }
 
   persistPolitical(items, options) { return persistPolitical(this.db, items, options); }
+
+  /** Collecte des séries officielles BCE Data Portal (SDMX REST CSV) et persistance dans macro_signals. */
+  async fetchEcbMacro() {
+    if (this.enableLiveFetch && this.configuredSources?.macro_ecb === false) {
+      return { items: [], written: 0, disabled: true, degraded: false, sourcesDown: [] };
+    }
+    if (typeof this.adapters.macro_ecb !== 'function') {
+      return { items: [], written: 0, degraded: false, sourcesDown: [] };
+    }
+    try {
+      const result = await this.breakers.macro_ecb.execute(() => this.adapters.macro_ecb());
+      const items = Array.isArray(result) ? result : (Array.isArray(result?.items) ? result.items : []);
+      const written = this.persistMacro(items);
+      const failed = Array.isArray(result?.failed_series) ? result.failed_series : (Array.isArray(result?.failed) ? result.failed : []);
+      const sourcesDown = failed.map((f) => `macro_ecb:${typeof f === 'string' ? f : f.series}`);
+      return { items, written, degraded: sourcesDown.length > 0, sourcesDown };
+    } catch {
+      this.logger.warn('BCE Data Portal indisponible', { job: 'ingest_macro', errorClass: 'transient' });
+      return { items: [], written: 0, degraded: true, sourcesDown: ['macro_ecb'] };
+    }
+  }
+
+  /** Collecte officielle US Treasury Daily Par Yield Curve (sans clé) et persistance dans macro_signals. */
+  async fetchUsTreasuryMacro() {
+    if (this.enableLiveFetch && this.configuredSources?.macro_us_treasury === false) {
+      return { items: [], written: 0, disabled: true, degraded: false, sourcesDown: [] };
+    }
+    if (typeof this.adapters.macro_us_treasury !== 'function') {
+      return { items: [], written: 0, degraded: false, sourcesDown: [] };
+    }
+    try {
+      const items = await this.breakers.macro_us_treasury.execute(() => this.adapters.macro_us_treasury());
+      const written = this.persistMacro(Array.isArray(items) ? items : []);
+      return { items: Array.isArray(items) ? items : [], written, degraded: false, sourcesDown: [] };
+    } catch {
+      this.logger.warn('US Treasury CSV indisponible', { job: 'ingest_macro', errorClass: 'transient' });
+      return { items: [], written: 0, degraded: true, sourcesDown: ['macro_us_treasury'] };
+    }
+  }
+
+  /** Collecte officielle FRED CSV public (VIX, HY/IG OAS, T10Y2Y, Fed Funds, emploi, CPI — sans clé). */
+  async fetchFredMacro() {
+    if (this.enableLiveFetch && this.configuredSources?.macro_fred === false) {
+      return { items: [], written: 0, disabled: true, degraded: false, sourcesDown: [] };
+    }
+    if (typeof this.adapters.macro_fred !== 'function') {
+      return { items: [], written: 0, degraded: false, sourcesDown: [] };
+    }
+    try {
+      const result = await this.breakers.macro_fred.execute(() => this.adapters.macro_fred());
+      const items = Array.isArray(result) ? result : [];
+      const written = this.persistMacro(items);
+      const failed = Array.isArray(result?.failed_series) ? result.failed_series : [];
+      const sourcesDown = failed.map((s) => `macro_fred:${s}`);
+      return { items, written, degraded: sourcesDown.length > 0, sourcesDown };
+    } catch {
+      this.logger.warn('FRED CSV indisponible', { job: 'ingest_macro', errorClass: 'transient' });
+      return { items: [], written: 0, degraded: true, sourcesDown: ['macro_fred'] };
+    }
+  }
+
+  /** Collecte officielle Eurostat JSON-stat 2.0 (chômage EA20, IPCH zone euro — sans clé). */
+  async fetchEurostatMacro() {
+    if (this.enableLiveFetch && this.configuredSources?.macro_eurostat === false) {
+      return { items: [], written: 0, disabled: true, degraded: false, sourcesDown: [] };
+    }
+    if (typeof this.adapters.macro_eurostat !== 'function') {
+      return { items: [], written: 0, degraded: false, sourcesDown: [] };
+    }
+    try {
+      const result = await this.breakers.macro_eurostat.execute(() => this.adapters.macro_eurostat());
+      const items = Array.isArray(result) ? result : [];
+      const written = this.persistMacro(items);
+      const failed = Array.isArray(result?.failed_series) ? result.failed_series : [];
+      const sourcesDown = failed.map((s) => `macro_eurostat:${s}`);
+      return { items, written, degraded: sourcesDown.length > 0, sourcesDown };
+    } catch {
+      this.logger.warn('Eurostat API indisponible', { job: 'ingest_macro', errorClass: 'transient' });
+      return { items: [], written: 0, degraded: true, sourcesDown: ['macro_eurostat'] };
+    }
+  }
+
+  /** Collecte du catalogue AMF BDIF (MAR art. 19) et persistance dans regulatory_filings. */
+  async fetchAmfBdif() {
+    if (this.enableLiveFetch && this.configuredSources?.amf_bdif === false) {
+      return { items: [], written: 0, disabled: true, degraded: false, sourcesDown: [] };
+    }
+    if (typeof this.adapters.amf_bdif !== 'function') {
+      return { items: [], written: 0, degraded: false, sourcesDown: [] };
+    }
+    try {
+      const result = await this.breakers.amf_bdif.execute(() => this.adapters.amf_bdif());
+      const items = Array.isArray(result?.items) ? result.items : [];
+      const written = persistRegulatoryFilings(this.db, items);
+      return { items, written, skipped: result?.skipped || 0, degraded: false, sourcesDown: [] };
+    } catch {
+      this.logger.warn('AMF BDIF indisponible', { job: 'ingest_insider', errorClass: 'transient' });
+      return { items: [], written: 0, degraded: true, sourcesDown: ['amf_bdif'] };
+    }
+  }
+
+  /** Collecte du catalogue public US House Clerk PTR (opt-in ENABLE_POLITICAL_FETCH). */
+  async fetchHouseClerk() {
+    if (this.enableLiveFetch && this.configuredSources?.political_house_clerk === false) {
+      return { items: [], disabled: true, degraded: false, sourcesDown: [] };
+    }
+    if (typeof this.adapters.political_house_clerk !== 'function') {
+      return { items: [], degraded: false, sourcesDown: [] };
+    }
+    const startedAt = Date.now();
+    try {
+      const result = await this.breakers.political_house_clerk.execute(() => this.adapters.political_house_clerk());
+      recordProviderCall(this.db, 'house_clerk', { ok: true, status: 200, latencyMs: Math.max(0, Date.now() - startedAt) });
+      return { ...result, degraded: false, sourcesDown: [] };
+    } catch (err) {
+      recordProviderCall(this.db, 'house_clerk', { ok: false, latencyMs: Math.max(0, Date.now() - startedAt), errorCode: err?.code || 'FETCH_ERROR' });
+      this.logger.warn('Catalogue House Clerk indisponible', { job: 'ingest_political', errorClass: 'transient' });
+      return { items: [], degraded: true, sourcesDown: ['political_house_clerk'] };
+    }
+  }
+
+  /** Collecte parallèle des 8 sources macro mondiales sans clé (World Bank, NY Fed, FMI, BIS, OCDE, CoinGecko). */
+  async fetchGlobalMacro() {
+    if (this.enableLiveFetch && this.configuredSources?.macro_global === false) {
+      return { items: [], written: 0, disabled: true, degraded: false, sourcesDown: [] };
+    }
+    if (typeof this.adapters.macro_global !== 'function') {
+      return { items: [], written: 0, degraded: false, sourcesDown: [] };
+    }
+    try {
+      const result = await this.breakers.macro_global.execute(() => this.adapters.macro_global());
+      return {
+        items: Array.isArray(result?.items) ? result.items : [],
+        written: Number(result?.written || 0),
+        degraded: Boolean(result?.degraded),
+        sourcesDown: Array.isArray(result?.sourcesDown) ? result.sourcesDown : [],
+      };
+    } catch {
+      this.logger.warn('Bundle macro global indisponible', { job: 'ingest_macro', errorClass: 'transient' });
+      return { items: [], written: 0, degraded: true, sourcesDown: ['macro_global'] };
+    }
+  }
+
+  /** Collecte prix énergie spot officiels (EIA v2 : WTI & Brent — clé gratuite). */
+  async fetchEnergyMacro() {
+    if (this.enableLiveFetch && this.configuredSources?.macro_eia === false) {
+      return { items: [], written: 0, disabled: true, degraded: false, sourcesDown: [] };
+    }
+    if (typeof this.adapters.macro_eia !== 'function') {
+      return { items: [], written: 0, degraded: false, sourcesDown: [] };
+    }
+    try {
+      const result = await this.breakers.macro_eia.execute(() => this.adapters.macro_eia());
+      return {
+        items: Array.isArray(result?.items) ? result.items : [],
+        written: Number(result?.written || 0),
+        degraded: Boolean(result?.degraded),
+        sourcesDown: Array.isArray(result?.sourcesDown) ? result.sourcesDown : [],
+      };
+    } catch {
+      this.logger.warn('EIA Open Data indisponible', { job: 'ingest_macro', errorClass: 'transient' });
+      return { items: [], written: 0, degraded: true, sourcesDown: ['macro_eia'] };
+    }
+  }
+
+  /** Exécute le consensus multi-sources en parallèle borné sur un lot de tickers. */
+  async fetchConsensusBatch(tickers, { concurrency = 4 } = {}) {
+    const list = Array.isArray(tickers) ? tickers : [];
+    const poolRes = await runBoundedPool(list, async (ticker) => {
+      const out = await this.fetchQuote(ticker, { mode: 'consensus', priority: 'priority' });
+      return {
+        ticker,
+        ok: true,
+        status: out.consensus?.status || 'single_source',
+        close: out.data?.close ?? null,
+        date: out.data?.date ?? null,
+        confidence: out.consensus?.confidence ?? null,
+        degraded: Boolean(out.degraded),
+      };
+    }, { concurrency });
+    return {
+      results: poolRes.results.map((r) => (r.ok ? r.value : { ticker: r.item, ok: false, error: r.error })),
+      throughput: poolRes.stats,
+    };
+  }
+
+  /** Réinitialise un disjoncteur précis ou l'ensemble des disjoncteurs (action admin auditée). */
+  resetBreakers(name = null) {
+    if (name) {
+      if (!this.breakers[name]) return null;
+      this.breakers[name].reset();
+      return [name];
+    }
+    const names = Object.keys(this.breakers);
+    for (const k of names) this.breakers[k].reset();
+    return names;
+  }
 
   getSourcesHealth() {
     const out = {};

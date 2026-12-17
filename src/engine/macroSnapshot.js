@@ -1,0 +1,148 @@
+/**
+ * Synthèse des derniers signaux macroéconomiques stockés localement (`macro_signals`).
+ * Distingue explicitement les valeurs observées publiées (BCE, Frankfurter) et les
+ * grandeurs calculées localement (ex. pente 10 ans − 2 ans).
+ */
+export function buildMacroSnapshot(db) {
+  const hasTable = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='macro_signals'").get();
+  if (!hasTable) {
+    return { generated_at: new Date().toISOString(), policy_rates: [], yields: [], inflation: [], stress: [], labor: [], fx_rates: [], other: [], derived: [], total_series: 0 };
+  }
+  // Dernière observation par indicateur (ordre période décroissant).
+  const rows = db.prepare(`
+    SELECT m.id, m.theme, m.indicator, m.value, m.unit, m.period, m.direction, m.severity, m.source, m.updated
+    FROM macro_signals m
+    INNER JOIN (
+      SELECT indicator, MAX(period) AS max_period
+      FROM macro_signals
+      GROUP BY indicator
+    ) latest ON latest.indicator = m.indicator AND latest.max_period = m.period
+    ORDER BY m.theme ASC, m.indicator ASC
+  `).all();
+
+  // Dédoublonnage strict si plusieurs sources partagent la même période la plus récente.
+  const dedup = new Map();
+  for (const r of rows) {
+    if (!dedup.has(r.indicator)) dedup.set(r.indicator, r);
+  }
+  const latest = [...dedup.values()];
+
+  const policyRates = [];
+  const yields = [];
+  const inflation = [];
+  const stress = [];
+  const labor = [];
+  const fxRates = [];
+  const other = [];
+
+  for (const r of latest) {
+    if (/^ecb_deposit_rate_|^ecb_mrr_rate_|^fred_fedfunds_|^bis_cbp_|^nyfed_/i.test(r.id) || /taux.*(d[eé]p[oô]t|refinancement|directeur|fed funds|sofr|effr|obfr)/i.test(r.indicator)) {
+      policyRates.push(r);
+    } else if (/^ecb_yield_|^ust_yield_|^fred_dgs|^fred_dfii10_|^fred_t10y2y_/i.test(r.id) || /rendement souverain|us treasury|tips dfii10/i.test(r.indicator)) {
+      yields.push(r);
+    } else if (/^ecb_hicp_|^eurostat_hicp_|^fred_cpiaucsl_|^fred_t10yie_|^bls_cpi|^bls_core_cpi|^insee_|^eia_/i.test(r.id) || /ipch|hicp|cpi|inflation|breakeven|p[eé]trole/i.test(r.indicator)) {
+      inflation.push(r);
+    } else if (/^fred_vix_|^fred_hy_oas_|^fred_ig_oas_|^cg_|^oecd_cli_|^wb_gdp_|^imf_/i.test(r.id) || /\bVIX\b|spread cr[eé]dit|oas|btc \/ usd|eth \/ usd|cli|pib r[eé]el/i.test(r.indicator)) {
+      stress.push(r);
+    } else if (/^fred_unrate_|^eurostat_unrate_|^bls_unrate_|^bls_nfp_/i.test(r.id) || /ch[oô]mage|emploi non agricole/i.test(r.indicator)) {
+      labor.push(r);
+    } else if (/^macro_fx_|^fred_dxy_broad_/i.test(r.id) || /^Taux [A-Z]{3}\/[A-Z]{3}$/.test(r.indicator) || /dollar us pond/i.test(r.indicator)) {
+      fxRates.push(r);
+    } else {
+      other.push(r);
+    }
+  }
+
+  // Grandeurs dérivées explicites : uniquement si les deux séries sources partagent la même devise/zone.
+  const derived = [];
+  const y10 = yields.find((r) => /^ecb_yield_10y_/i.test(r.id) || (/zone euro|aaa/i.test(r.indicator) && /10\s*ans|10Y/i.test(r.indicator)) || (!/us treasury|fred/i.test(r.indicator) && /10\s*ans|10Y/i.test(r.indicator) && /rendement/i.test(r.indicator)));
+  const y2 = yields.find((r) => /^ecb_yield_2y_/i.test(r.id) || (/zone euro|aaa/i.test(r.indicator) && /2\s*ans|2Y/i.test(r.indicator)) || (!/us treasury|fred/i.test(r.indicator) && /2\s*ans|2Y/i.test(r.indicator) && /rendement/i.test(r.indicator)));
+  if (y10 && y2 && Number.isFinite(y10.value) && Number.isFinite(y2.value) && y10.unit === '%' && y2.unit === '%') {
+    const spreadPct = Number((y10.value - y2.value).toFixed(3));
+    derived.push({
+      id: 'derived_eur_aaa_spread_10y_2y',
+      indicator: 'Pente souveraine AAA 10A − 2A (zone euro)',
+      value: spreadPct,
+      value_bps: Math.round(spreadPct * 100),
+      unit: 'pp',
+      period: y10.period <= y2.period ? y10.period : y2.period,
+      kind: 'calculated',
+      formula: `${y10.indicator} (${y10.value} %) − ${y2.indicator} (${y2.value} %)`,
+      sources: [y10.source, y2.source],
+    });
+  }
+  const us10 = yields.find((r) => /^ust_yield_10y_/i.test(r.id));
+  const us2 = yields.find((r) => /^ust_yield_2y_/i.test(r.id));
+  if (us10 && us2 && Number.isFinite(us10.value) && Number.isFinite(us2.value) && us10.unit === '%' && us2.unit === '%') {
+    const spreadPct = Number((us10.value - us2.value).toFixed(3));
+    derived.push({
+      id: 'derived_us_treasury_spread_10y_2y',
+      indicator: 'Pente US Treasury 10A − 2A (CMT)',
+      value: spreadPct,
+      value_bps: Math.round(spreadPct * 100),
+      unit: 'pp',
+      period: us10.period <= us2.period ? us10.period : us2.period,
+      kind: 'calculated',
+      formula: `${us10.indicator} (${us10.value} %) − ${us2.indicator} (${us2.value} %)`,
+      sources: [us10.source, us2.source],
+    });
+  }
+  const us3m = yields.find((r) => /^ust_yield_3m_/i.test(r.id));
+  if (us10 && us3m && Number.isFinite(us10.value) && Number.isFinite(us3m.value) && us10.unit === '%' && us3m.unit === '%') {
+    const spreadPct = Number((us10.value - us3m.value).toFixed(3));
+    derived.push({
+      id: 'derived_us_treasury_spread_10y_3m',
+      indicator: 'Pente US Treasury 10A − 3M (CMT)',
+      value: spreadPct,
+      value_bps: Math.round(spreadPct * 100),
+      unit: 'pp',
+      period: us10.period <= us3m.period ? us10.period : us3m.period,
+      kind: 'calculated',
+      formula: `${us10.indicator} (${us10.value} %) − ${us3m.indicator} (${us3m.value} %)`,
+      sources: [us10.source, us3m.source],
+    });
+  }
+  if (us10 && y10 && Number.isFinite(us10.value) && Number.isFinite(y10.value) && us10.unit === '%' && y10.unit === '%') {
+    const spreadPct = Number((us10.value - y10.value).toFixed(3));
+    derived.push({
+      id: 'derived_spread_10y_usd_eur',
+      indicator: 'Écart souverain 10 ans USD − EUR AAA',
+      value: spreadPct,
+      value_bps: Math.round(spreadPct * 100),
+      unit: 'pp',
+      period: us10.period <= y10.period ? us10.period : y10.period,
+      kind: 'calculated',
+      formula: `${us10.indicator} (${us10.value} %) − ${y10.indicator} (${y10.value} %)`,
+      sources: [us10.source, y10.source],
+    });
+  }
+  const dfr = policyRates.find((r) => /^ecb_deposit_rate_/i.test(r.id));
+  const hicp = inflation.find((r) => /^ecb_hicp_headline_/i.test(r.id) || /^eurostat_hicp_rate_/i.test(r.id));
+  if (dfr && hicp && Number.isFinite(dfr.value) && Number.isFinite(hicp.value) && dfr.unit === '%' && hicp.unit === '%') {
+    const realPct = Number((dfr.value - hicp.value).toFixed(2));
+    derived.push({
+      id: 'derived_real_policy_rate_eur',
+      indicator: 'Taux directeur réel BCE (DFR − IPCH)',
+      value: realPct,
+      value_bps: Math.round(realPct * 100),
+      unit: '%',
+      period: dfr.period <= hicp.period ? dfr.period : hicp.period,
+      kind: 'calculated',
+      formula: `${dfr.indicator} (${dfr.value} %) − ${hicp.indicator} (${hicp.value} %)`,
+      sources: [dfr.source, hicp.source],
+    });
+  }
+
+  return {
+    generated_at: new Date().toISOString(),
+    total_series: latest.length,
+    policy_rates: policyRates,
+    yields,
+    inflation,
+    stress,
+    labor,
+    fx_rates: fxRates,
+    other,
+    derived,
+  };
+}

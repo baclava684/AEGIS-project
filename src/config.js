@@ -78,17 +78,37 @@ export function loadConfig(overrides = {}) {
     // Modèles d'URL : {ticker} = symbole d'origine (AIR.PA), {symbol} = symbole fournisseur (air.fr)
     quotesPrimaryUrl: process.env.QUOTES_PRIMARY_URL || 'https://stooq.com/q/l/?s={symbol}&f=sd2t2ohlcv&h&e=csv',
     quotesFallbackUrl: process.env.QUOTES_FALLBACK_URL || 'https://query1.finance.yahoo.com/v8/finance/chart/{ticker}?interval=1d&range=5d',
-    newsRssUrls: [process.env.NEWS_RSS_1_URL || '', process.env.NEWS_RSS_2_URL || '', process.env.NEWS_RSS_3_URL || ''],
-    newsRssNames: [process.env.NEWS_RSS_1_NAME || 'Flux RSS 1', process.env.NEWS_RSS_2_NAME || 'Flux RSS 2', process.env.NEWS_RSS_3_NAME || 'Flux RSS 3'],
+    newsRssUrls: [
+      process.env.NEWS_RSS_1_URL || '',
+      process.env.NEWS_RSS_2_URL || '',
+      process.env.NEWS_RSS_3_URL || '',
+      process.env.NEWS_RSS_4_URL || '',
+      process.env.NEWS_RSS_5_URL || '',
+    ],
+    newsRssNames: [
+      process.env.NEWS_RSS_1_NAME || 'Flux RSS 1',
+      process.env.NEWS_RSS_2_NAME || 'Flux RSS 2',
+      process.env.NEWS_RSS_3_NAME || 'Flux RSS 3',
+      process.env.NEWS_RSS_4_NAME || 'Flux RSS 4',
+      process.env.NEWS_RSS_5_NAME || 'Flux RSS 5',
+    ],
     dividendsFeedUrl: process.env.DIVIDENDS_FEED_URL || '',
     dividendsFeedToken: process.env.DIVIDENDS_FEED_TOKEN || '',
     earningsFeedUrl: process.env.EARNINGS_FEED_URL || '',
     earningsFeedToken: process.env.EARNINGS_FEED_TOKEN || '',
 
-    // Financial Modeling Prep : clé fournie par l'opérateur, conservée hors Git dans .env.
-    // L'URL est configurée par défaut ; la clé active le connecteur quand elle est présente.
+    // Fournisseurs complémentaires (clés optionnelles, chiffrées côté Admin › Fournisseurs ou .env).
     fmpApiKey: process.env.FMP_API_KEY || '',
     fmpBaseUrl: process.env.FMP_BASE_URL || 'https://financialmodelingprep.com/stable',
+    alphaVantageApiKey: process.env.ALPHA_VANTAGE_API_KEY || '',
+    finnhubApiKey: process.env.FINNHUB_API_KEY || '',
+    twelveDataApiKey: process.env.TWELVE_DATA_API_KEY || '',
+    tiingoApiKey: process.env.TIINGO_API_KEY || '',
+    eodhdApiKey: process.env.EODHD_API_KEY || '',
+    // Mode de routage des cours : failover (défaut) ou consensus multi-sources.
+    quoteFetchMode: process.env.QUOTE_FETCH_MODE === 'consensus' ? 'consensus' : 'failover',
+    quoteOutlierBps: intEnv('QUOTE_OUTLIER_BPS', 200),
+    quotaReserveRatio: Math.max(0, Math.min(0.8, Number(process.env.QUOTA_RESERVE_RATIO ?? 0.2) || 0.2)),
     // Clé maîtresse du stockage chiffré des clés fournisseurs (Admin › Fournisseurs).
     // 32 octets aléatoires en base64 ou hex ; sans elle, aucune clé fournisseur n'est stockée.
     providerSecretsKey: process.env.PROVIDER_SECRETS_KEY || '',
@@ -96,11 +116,31 @@ export function loadConfig(overrides = {}) {
     // Yahoo Finance : endpoints publics non documentés, sans clé. Conserver deux hôtes pour la redondance.
     yahooChartUrls: [process.env.YAHOO_CHART_URL_1 || 'https://query1.finance.yahoo.com/v8/finance/chart/{ticker}?interval=1d&range=5d&events=div%7Csplits',
       process.env.YAHOO_CHART_URL_2 || 'https://query2.finance.yahoo.com/v8/finance/chart/{ticker}?interval=1d&range=5d&events=div%7Csplits'],
-    // Taux de change officiels sans clé (Frankfurter / Banque centrale européenne).
+    // Taux de change officiels sans clé (Frankfurter v2, source BCE épinglée).
     frankfurterBaseUrl: process.env.FRANKFURTER_BASE_URL || 'https://api.frankfurter.dev/v2',
     frankfurterBaseCurrency: (process.env.FRANKFURTER_BASE_CURRENCY || 'EUR').toUpperCase(),
     frankfurterQuoteCurrencies: (process.env.FRANKFURTER_QUOTE_CURRENCIES || 'USD,GBP,JPY,CHF,CAD')
       .split(',').map((currency) => currency.trim().toUpperCase()).filter(Boolean),
+    // BCE Data Portal (SDMX REST 2.1), US Treasury Par Yield Curve CSV, FRED CSV public, Eurostat JSON-stat 2.0, AMF BDIF — tous sans clé.
+    ecbDataApiBase: process.env.ECB_DATA_API_BASE || 'https://data-api.ecb.europa.eu/service/data',
+    usTreasuryCsvBase: process.env.US_TREASURY_CSV_BASE || 'https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv',
+    fredCsvBase: process.env.FRED_CSV_BASE || 'https://fred.stlouisfed.org/graph/fredgraph.csv',
+    eurostatApiBase: process.env.EUROSTAT_API_BASE || 'https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data',
+    amfBdifApiBase: process.env.AMF_BDIF_API_BASE || 'https://bdif.amf-france.org/back/api/v1',
+    // Sources institutionnelles mondiales zero-key & énergie / marché free-key (Wave 6).
+    worldBankApiBase: process.env.WORLD_BANK_API_BASE || 'https://api.worldbank.org/v2',
+    nyFedApiBase: process.env.NY_FED_API_BASE || 'https://markets.newyorkfed.org/api',
+    imfApiBase: process.env.IMF_API_BASE || 'https://www.imf.org/external/datamapper/api/v1',
+    bisApiBase: process.env.BIS_API_BASE || 'https://stats.bis.org/api/v2/data/dataflow/BIS',
+    oecdApiBase: process.env.OECD_API_BASE || 'https://sdmx.oecd.org/public/rest/data',
+    blsApiBase: process.env.BLS_API_BASE || 'https://api.bls.gov/publicAPI/v2/timeseries/data/',
+    inseeBdmApiBase: process.env.INSEE_BDM_API_BASE || 'https://bdm.insee.fr/series/sdmx/data/SERIES_BDM',
+    coingeckoApiBase: process.env.COINGECKO_API_BASE || 'https://api.coingecko.com/api/v3',
+    polygonApiKey: process.env.POLYGON_API_KEY || '',
+    eiaApiKey: process.env.EIA_API_KEY || '',
+    backfillConcurrency: Math.max(1, Math.min(16, intEnv('BACKFILL_CONCURRENCY', 4))),
+    // Envoi sortant des alertes via webhooks HTTPS chiffrés (opt-in explicite).
+    enableAlertWebhooks: boolEnv('ENABLE_ALERT_WEBHOOKS', false),
 
     // Moteur LLM multi-fournisseurs : enrichissement des 7 couches d'analyse.
     // DÉSACTIVÉ par défaut (opt-in explicite). Raisons : (1) les fournisseurs
@@ -169,10 +209,15 @@ export function productionConfigErrors(cfg) {
       ...(cfg.newsRssUrls || []).map((url, i) => [`NEWS_RSS_${i + 1}_URL`, url]),
       ...(cfg.yahooChartUrls || []).map((url, i) => [`YAHOO_CHART_URL_${i + 1}`, url]),
       ['DIVIDENDS_FEED_URL', cfg.dividendsFeedUrl], ['EARNINGS_FEED_URL', cfg.earningsFeedUrl],
-      ['FMP_BASE_URL', cfg.fmpBaseUrl], ['FRANKFURTER_BASE_URL', cfg.frankfurterBaseUrl]]) {
+      ['FMP_BASE_URL', cfg.fmpBaseUrl], ['FRANKFURTER_BASE_URL', cfg.frankfurterBaseUrl],
+      ['ECB_DATA_API_BASE', cfg.ecbDataApiBase], ['US_TREASURY_CSV_BASE', cfg.usTreasuryCsvBase],
+      ['FRED_CSV_BASE', cfg.fredCsvBase], ['EUROSTAT_API_BASE', cfg.eurostatApiBase], ['AMF_BDIF_API_BASE', cfg.amfBdifApiBase]]) {
       if (url && !validHttps(url)) issues.push(`${name} doit utiliser HTTPS, sans identifiants dans l’URL.`);
     }
     if (cfg.fmpApiKey && (cfg.fmpApiKey.length < 12 || cfg.fmpApiKey.includes(' '))) issues.push('FMP_API_KEY doit être un jeton sans espace d’au moins 12 caractères.');
+    for (const [label, key] of [['ALPHA_VANTAGE_API_KEY', cfg.alphaVantageApiKey], ['FINNHUB_API_KEY', cfg.finnhubApiKey], ['TWELVE_DATA_API_KEY', cfg.twelveDataApiKey], ['TIINGO_API_KEY', cfg.tiingoApiKey], ['EODHD_API_KEY', cfg.eodhdApiKey]]) {
+      if (key && (key.length < 8 || /\s/.test(key))) issues.push(`${label} doit être un jeton sans espace d’au moins 8 caractères.`);
+    }
   }
   if (cfg.discordBotToken) {
     try {
