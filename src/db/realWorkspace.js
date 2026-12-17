@@ -63,7 +63,7 @@ export function initializeRealWorkspace(db, { adminApiKey, watchlistFile = DEFAU
  * Séquentiel ; un job en échec n'arrête pas les suivants. Renvoie le résumé par job.
  */
 export const INITIAL_LOAD_JOBS = Object.freeze([
-  'ingest_reference', 'ingest_quote_history', 'ingest_dividends', 'ingest_fundamentals', 'ingest_macro',
+  'ingest_universe', 'ingest_reference', 'ingest_quote_history', 'model_validation', 'ingest_dividends', 'ingest_fundamentals', 'ingest_macro',
   'ingest_macro_series', 'ingest_regulatory', 'ingest_news', 'ingest_news_gdelt', 'ingest_quotes', 'forecast_run', 'weekly_report',
 ]);
 

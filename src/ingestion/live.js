@@ -16,6 +16,7 @@ import { createInsiderAdapter } from './insider.js';
 import { fetchAmfPublications } from './amf.js';
 import { fetchMacroSeries } from './macroSeries.js';
 import { fetchQuoteHistory } from './quoteHistory.js';
+import { buildUniverse, discoverParisIssuers, validateYahooSymbol } from './universe.js';
 import { ESEF_BASE_URL, extractEsefFundamentals, fetchTextCapped, parseEsefIndex, selectEsefFilings } from './xbrlFundamentals.js';
 import { lookupLeiByIsin, mapIsinsToFigi } from './identifiers.js';
 import { fetchGdeltNews } from './gdelt.js';
@@ -497,7 +498,9 @@ export function parseEcbExrCsv(text) {
  * - macro : BCE Data Portal (taux de référence officiels), puis Frankfurter (republication BCE), sans clé.
  */
 export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecret = null }) {
-  const companies = db.prepare('SELECT ticker, name, sector, aliases_json FROM companies').all();
+  // Détection de sociétés dans les actualités : liste de suivi seulement (les noms abrégés de l'univers
+  // élargi produiraient des faux positifs).
+  const companies = db.prepare('SELECT ticker, name, sector, aliases_json FROM companies WHERE watchlist = 1').all();
   const timeoutMs = config.liveFetchTimeoutMs || 8_000;
   const urlFor = (template, ticker) => String(template)
     .replaceAll('{ticker}', encodeURIComponent(ticker))
@@ -584,13 +587,15 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
       }), 'dividendes'))
       : notConfigured('Flux dividendes', 'DIVIDENDS_FEED_URL'),
     dividends_yahoo: async () => {
-      const tickers = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker').all().map((row) => row.ticker);
+      // Tout l'univers (liste de suivi d'abord), par paquets de 4 requêtes parallèles.
+      const tickers = db.prepare('SELECT ticker FROM companies ORDER BY watchlist DESC, ticker').all().map((row) => row.ticker);
       if (!tickers.length) throw new Error('Aucun ticker de surveillance disponible pour les dividendes Yahoo.');
       const rows = [];
       const failed = [];
-      for (const ticker of tickers) {
-        try { rows.push(...await yahooFetch(ticker, { dividends: true })); }
-        catch { failed.push(ticker); }
+      for (let i = 0; i < tickers.length; i += 4) {
+        const batch = tickers.slice(i, i + 4);
+        const results = await Promise.allSettled(batch.map((ticker) => yahooFetch(ticker, { dividends: true })));
+        results.forEach((res, k) => { if (res.status === 'fulfilled') rows.push(...res.value); else failed.push(batch[k]); });
       }
       if (failed.length === tickers.length) throw new Error('Dividendes Yahoo indisponibles pour tous les tickers.');
       Object.defineProperty(rows, 'failed_tickers', { value: failed, enumerable: false });
@@ -656,6 +661,17 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
       }
       return { rows, failed, skipped, downloads };
     },
+    // Univers coté à Paris : émetteurs publiant de l'information réglementée (AMF), symbole validé sur Yahoo.
+    universe_paris: async () => {
+      const existing = db.prepare('SELECT ticker, isin FROM companies').all();
+      return buildUniverse({
+        discover: () => discoverParisIssuers({ fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 30_000) }),
+        validate: ({ ticker }) => validateYahooSymbol({ ticker, fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 10_000) }),
+        existingTickers: new Set(existing.map((r) => r.ticker)),
+        existingIsins: new Set(existing.map((r) => r.isin).filter(Boolean)),
+        max: config.universeMax ?? 600, concurrency: 4, delayMs: 100,
+      });
+    },
     // Historique journalier réel (Yahoo chart, repli Stooq).
     quotes_history: (ticker, { range = '1mo' } = {}) => fetchQuoteHistory({ ticker, range, fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 20_000) }),
     // Séries macro officielles (BCE, Eurostat, OCDE) : historique complet au premier passage.
@@ -703,7 +719,8 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
     },
     regulatory_amf: async () => {
       if (!config.amfInfoFinanciereUrl) throw new Error('Source Info-financière non configurée (AMF_INFO_FINANCIERE_URL).');
-      const tickerByIsin = new Map(db.prepare("SELECT isin, ticker FROM companies WHERE isin IS NOT NULL AND isin <> ''").all()
+      // Liste de suivi seulement : l'URL du filtre ISIN doit rester courte (l'univers en compte des centaines).
+      const tickerByIsin = new Map(db.prepare("SELECT isin, ticker FROM companies WHERE watchlist = 1 AND isin IS NOT NULL AND isin <> ''").all()
         .map((row) => [String(row.isin).toUpperCase(), row.ticker]));
       if (!tickerByIsin.size) return { records: [], total: 0, truncated: false, skipped: 'no_isin' };
       const days = Math.min(365, Math.max(1, Number(config.amfLookbackDays) || 30));

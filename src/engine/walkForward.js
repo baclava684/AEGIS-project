@@ -1,0 +1,191 @@
+/**
+ * Validation walk-forward du modèle de prévision sur l'historique RÉEL des cours.
+ *
+ * Pour chaque titre et chaque date d'origine passée (une par mois de séances), le modèle de marché
+ * (`buildMarketFeatures` + `projectForecastDistribution`, sans couches d'information) est rejoué avec les
+ * seules clôtures connues à cette date, puis résolu comme une prévision réelle (direction = sens de P50
+ * par rapport au cours de référence ; bande = P10–P90) contre la clôture réalisée à l'échéance.
+ *
+ * Usages :
+ * - mesurer la qualité du modèle (couverture P10–P90, Brier, score de compétence, perte pinball) ;
+ * - calibrer la LARGEUR et le biais des intervalles quand les prévisions réelles résolues sont encore
+ *   trop peu nombreuses. La calibration directionnelle reste réservée aux résultats réels (les couches
+ *   d'information n'existent pas dans le rejeu).
+ *
+ * Point-in-time : aucune donnée postérieure à la date d'origine n'entre dans la projection. Les clôtures
+ * historiques sont traitées comme observées à la date d'origine (attestation en mémoire, jamais persistée).
+ * Les échéances de 90 jours se chevauchent d'un mois à l'autre : les échantillons sont autocorrélés, la
+ * taille d'échantillon effective est inférieure au nombre de lignes (indiqué dans le résumé).
+ */
+import { FORECAST_MODEL, buildMarketFeatures, projectForecastDistribution } from './forecasting.js';
+import { addCalendarDays, isUntrustedSource } from './marketQuotes.js';
+import { empiricalIntervalCalibration } from './calibration.js';
+import { FORECAST_HORIZON_DAYS } from './horizons.js';
+
+export const WALK_FORWARD_VERSION = `${FORECAST_MODEL.name}@${FORECAST_MODEL.version}/wf-2`;
+// Variation d'une séance au-delà de ×2,5 (ou ÷2,5) : rupture probable d'opération sur titres (regroupement,
+// division) non ajustée par la source. Aucun facteur n'est inventé : les fenêtres qui la traversent sont exclues.
+export const BREAK_LOG_RETURN = Math.log(2.5);
+const ORIGIN_UTC_TIME = 'T17:45:00.000Z'; // ≥ clôture + 1 h à Paris et Amsterdam, été comme hiver
+
+const round = (v, d = 4) => (Number.isFinite(v) ? Number(v.toFixed(d)) : null);
+const mean = (values) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
+
+/**
+ * Rejoue un titre. `bars` : clôtures réelles (date, close, source), ordre quelconque.
+ * Renvoie les prévisions rejouées et résolues (aucune sans échéance atteinte).
+ */
+export function replaySeries(bars, {
+  ticker, horizon = '3M', stepSessions = 21, minHistory = 260, lookback = 260, timezone = 'Europe/Paris', maxOutcomeLagDays = 7,
+} = {}) {
+  const horizonDays = FORECAST_HORIZON_DAYS[horizon];
+  if (!horizonDays) throw new Error(`Horizon inconnu : ${horizon}`);
+  const series = [...new Map((bars || [])
+    .filter((b) => b && /^\d{4}-\d{2}-\d{2}$/.test(b.date) && Number.isFinite(b.close) && b.close > 0 && !isUntrustedSource(b.source))
+    .map((b) => [b.date, b])).values()].sort((a, b) => a.date.localeCompare(b.date));
+  const rows = [];
+  let outcomeIndex = 0;
+  // Indices de rupture : un saut entre i-1 et i invalide toute fenêtre qui contient les deux séances.
+  const breaks = [];
+  for (let k = 1; k < series.length; k += 1) {
+    if (Math.abs(Math.log(series[k].close / series[k - 1].close)) > BREAK_LOG_RETURN) breaks.push(k);
+  }
+  const crossesBreak = (from, to) => breaks.some((k) => k > from && k <= to);
+  let excludedBreaks = 0;
+  for (let i = minHistory - 1; i < series.length; i += stepSessions) {
+    const origin = series[i];
+    const target = addCalendarDays(origin.date, horizonDays);
+    if (outcomeIndex <= i) outcomeIndex = i + 1;
+    while (outcomeIndex < series.length && series[outcomeIndex].date < target) outcomeIndex += 1;
+    if (outcomeIndex >= series.length) break; // échéance non atteinte : pas de résultat, pas de ligne
+    const outcome = series[outcomeIndex];
+    if (outcome.date > addCalendarDays(target, maxOutcomeLagDays)) continue; // trou de cotation : pas d'appariement forcé
+    if (crossesBreak(Math.max(0, i - lookback + 1), outcomeIndex)) { excludedBreaks += 1; continue; }
+    const issuedAt = `${origin.date}${ORIGIN_UTC_TIME}`;
+    const window = series.slice(Math.max(0, i - lookback + 1), i + 1).map((b) => ({
+      ticker, date: b.date, close: b.close, source: b.source,
+      close_verified_at: issuedAt,
+      close_verification: 'Réplique walk-forward : clôture historique traitée comme observée à la date d’origine (mémoire uniquement).',
+    }));
+    const now = new Date(issuedAt);
+    const features = buildMarketFeatures(window, { now, ticker, timezone, lookback });
+    if (!features.volatility.measured) continue;
+    const projection = projectForecastDistribution(features, { compositeScore: 0, signalCoverage: 0, horizonDays, now });
+    const reference = origin.close;
+    const predictedMove = projection.p50 - reference;
+    const actualMove = outcome.close - reference;
+    const directionCorrect = (predictedMove >= 0 && actualMove >= 0) || (predictedMove < 0 && actualMove < 0) ? 1 : 0;
+    rows.push({
+      ticker, horizon, issued_at: issuedAt, target_date: target, reference_price: reference,
+      p10: projection.p10, p50: projection.p50, p90: projection.p90, confidence: projection.confidence,
+      outcome_price: outcome.close, outcome_date: outcome.date, resolved_at: `${outcome.date}${ORIGIN_UTC_TIME}`,
+      direction_correct: directionCorrect, in_band: outcome.close >= projection.p10 && outcome.close <= projection.p90 ? 1 : 0,
+    });
+  }
+  Object.defineProperty(rows, 'excluded_breaks', { value: excludedBreaks, enumerable: false });
+  return rows;
+}
+
+/** Perte pinball moyenne (q10, q50, q90), normalisée par le cours de référence. */
+function pinball(row) {
+  const loss = (q, quantile) => { const d = row.outcome_price - quantile; return d >= 0 ? q * d : (q - 1) * d; };
+  return (loss(0.1, row.p10) + loss(0.5, row.p50) + loss(0.9, row.p90)) / 3 / row.reference_price;
+}
+
+/** Résumé de qualité ; `now` borne la calibration d'intervalle (pondération temporelle). */
+export function summarizeReplay(rows, { now = new Date(), stepSessions = 21, horizonDays = 90 } = {}) {
+  const n = rows.length;
+  if (!n) return { n: 0, coverage_p10_p90: null, below_p10: null, above_p90: null, brier: null, brier_reference: null, brier_skill_score: null, hit_rate: null, pinball_mean: null, mae_pct: null, effective_sample_size: 0, interval_calibration: null };
+  const up = rows.map((r) => r.direction_correct);
+  const brier = mean(rows.map((r) => (r.confidence - r.direction_correct) ** 2));
+  const baseRate = mean(up);
+  const brierReference = baseRate * (1 - baseRate);
+  // Échéances qui se chevauchent : environ horizon / pas mensuel prévisions dépendantes par fenêtre.
+  const overlap = Math.max(1, Math.round((horizonDays / 365.25 * 252) / stepSessions));
+  return {
+    n,
+    coverage_p10_p90: round(mean(rows.map((r) => r.in_band))),
+    below_p10: round(mean(rows.map((r) => (r.outcome_price < r.p10 ? 1 : 0)))),
+    above_p90: round(mean(rows.map((r) => (r.outcome_price > r.p90 ? 1 : 0)))),
+    brier: round(brier),
+    brier_reference: round(brierReference),
+    brier_skill_score: brierReference > 0 ? round(1 - brier / brierReference) : null,
+    hit_rate: round(baseRate),
+    pinball_mean: round(mean(rows.map(pinball)), 5),
+    mae_pct: round(mean(rows.map((r) => Math.abs(r.outcome_price - r.p50) / r.reference_price * 100)), 2),
+    effective_sample_size: round(n / overlap, 1),
+    interval_calibration: empiricalIntervalCalibration(rows, { now }),
+  };
+}
+
+/**
+ * Exécution complète sur la base : tous les titres disposant d'un historique suffisant, rejoués puis
+ * persistés (remplacement atomique des lignes de cette version du modèle). Renvoie le résumé global.
+ * Asynchrone : cède la main entre deux titres (~0,3 s de calcul par titre sur 10 ans).
+ */
+export async function runWalkForwardValidation(db, { horizon = '3M', now = new Date(), stepSessions = 21, minHistory = 260, timezone = 'Europe/Paris', tickers = null } = {}) {
+  const started = Date.now();
+  const list = tickers || db.prepare(`SELECT ticker FROM quotes_daily WHERE source NOT LIKE 'seed:%' AND source NOT LIKE 'unverified:%'
+    GROUP BY ticker HAVING COUNT(*) >= ? ORDER BY ticker`).all(minHistory + 70).map((r) => r.ticker);
+  const barsStmt = db.prepare('SELECT date, close, source FROM quotes_daily WHERE ticker = ? AND close > 0 ORDER BY date ASC');
+  const all = [];
+  const perTicker = [];
+  let excludedBreaks = 0;
+  const tickersWithBreaks = [];
+  for (const ticker of list) {
+    // Rend la main à la boucle d'événements entre deux titres : le serveur reste réactif.
+    await new Promise((resolve) => setImmediate(resolve));
+    const rows = replaySeries(barsStmt.all(ticker), { ticker, horizon, stepSessions, minHistory, timezone });
+    all.push(...rows);
+    if (rows.excluded_breaks) { excludedBreaks += rows.excluded_breaks; tickersWithBreaks.push(ticker); }
+    const s = summarizeReplay(rows, { now, stepSessions });
+    perTicker.push({ ticker, n: s.n, coverage_p10_p90: s.coverage_p10_p90, brier_skill_score: s.brier_skill_score, mae_pct: s.mae_pct });
+  }
+  const summary = summarizeReplay(all, { now, stepSessions });
+  const runId = `wf_${horizon}_${now.toISOString().replace(/[^0-9]/g, '').slice(0, 14)}`;
+  const created = now.toISOString();
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    // Données dérivées : toutes les versions de l'horizon sont remplacées (volumétrie bornée, une seule version utile).
+    db.prepare('DELETE FROM model_replay_forecasts WHERE horizon = ?').run(horizon);
+    const ins = db.prepare(`INSERT INTO model_replay_forecasts (id, run_id, model_version, ticker, horizon, issued_at, target_date, reference_price,
+      p10, p50, p90, confidence, outcome_price, outcome_date, resolved_at, direction_correct, in_band, created)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const r of all) {
+      ins.run(`${r.ticker}_${horizon}_${r.issued_at.slice(0, 10)}`, runId, WALK_FORWARD_VERSION, r.ticker, horizon, r.issued_at, r.target_date,
+        r.reference_price, r.p10, r.p50, r.p90, r.confidence, r.outcome_price, r.outcome_date, r.resolved_at, r.direction_correct, r.in_band, created);
+    }
+    db.prepare(`INSERT INTO model_validation_runs (id, model_version, horizon, created, tickers, n, coverage_p10_p90, brier, brier_skill_score,
+      pinball_mean, interval_scale, location_bias, duration_ms, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      runId, WALK_FORWARD_VERSION, horizon, created, list.length, summary.n, summary.coverage_p10_p90, summary.brier, summary.brier_skill_score,
+      summary.pinball_mean, summary.interval_calibration?.interval_scale ?? null, summary.interval_calibration?.location_bias ?? null,
+      Date.now() - started, JSON.stringify({ summary, per_ticker: perTicker, step_sessions: stepSessions, min_history: minHistory,
+        excluded_corporate_action_windows: excludedBreaks, tickers_with_breaks: tickersWithBreaks }));
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  return { run_id: runId, tickers: list.length, ...summary, excluded_corporate_action_windows: excludedBreaks, tickers_with_breaks: tickersWithBreaks.length, duration_ms: Date.now() - started };
+}
+
+/**
+ * Lignes rejouées utilisables pour calibrer les intervalles à l'instant `now` : résolues avant `now`,
+ * même horizon et même version du modèle ; du titre s'il en a assez, sinon de tout l'univers.
+ */
+export function replayCalibrationRows(db, { ticker, horizon = '3M', now = new Date(), minPerTicker = 20 } = {}) {
+  const nowIso = now.toISOString();
+  const own = db.prepare(`SELECT * FROM model_replay_forecasts WHERE model_version = ? AND horizon = ? AND ticker = ? AND resolved_at <= ?
+    ORDER BY resolved_at ASC`).all(WALK_FORWARD_VERSION, horizon, ticker, nowIso);
+  if (own.length >= minPerTicker) return { scope: 'walk_forward_ticker', rows: own };
+  const universe = db.prepare(`SELECT * FROM model_replay_forecasts WHERE model_version = ? AND horizon = ? AND resolved_at <= ?
+    ORDER BY resolved_at ASC`).all(WALK_FORWARD_VERSION, horizon, nowIso);
+  return { scope: universe.length ? 'walk_forward_universe' : 'none', rows: universe };
+}
+
+export function latestValidation(db, { horizon = '3M' } = {}) {
+  const row = db.prepare('SELECT * FROM model_validation_runs WHERE horizon = ? ORDER BY created DESC LIMIT 1').get(horizon);
+  if (!row) return null;
+  const { details_json: details, ...rest } = row;
+  return { ...rest, details: JSON.parse(details || '{}') };
+}

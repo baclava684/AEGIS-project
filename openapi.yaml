@@ -586,6 +586,12 @@ paths:
       responses:
         '200': { description: "ticker, from_date, as_of, days, entries sourcées, coverage avec troncature, interpretation et warnings. predictive_score null, causal_claim false." }
         '400': { description: "Symbole, date ou fenêtre invalide" }
+  /api/v1/model/validation:
+    get:
+      summary: Dernière validation walk-forward du modèle de prévision (historique réel)
+      description: Prévisions du modèle de marché rejouées point-in-time et résolues à 90 jours — couverture P10–P90, Brier, score de compétence, perte pinball, échelle d'intervalle et biais de médiane calibrés, détail par titre. validation null si aucune exécution.
+      responses:
+        '200': { description: "validation (résumé, details.summary, details.per_ticker) ou null" }
   /api/v1/macro/series:
     get:
       summary: Catalogue des séries macro officielles (BCE, Eurostat, OCDE) avec dernière observation

@@ -528,8 +528,27 @@
   // ---------------------------------------------------------------------------
   // Prévisions, recommandations, stratégies, calendrier, Discord, rapports, santé
   // ---------------------------------------------------------------------------
+  /** Carte de validation walk-forward : qualité mesurée du modèle sur l'historique réel. */
+  function walkForwardCard(v) {
+    if (!v) return `<section class="c-card" aria-labelledby="wf-title"><h2 id="wf-title">${t('wf.title')}</h2><p>${t('wf.none')}</p></section>`;
+    const pct = (x) => (x === null || x === undefined ? t('common.missing') : `${fmt(x * 100, 1)} %`);
+    const num = (x, d = 3) => (x === null || x === undefined ? t('common.missing') : fmt(x, d));
+    const s = v.details?.summary || {};
+    return `<section class="c-card" aria-labelledby="wf-title">
+      <h2 id="wf-title">${t('wf.title')}</h2>
+      <p class="t-micro">${t('wf.intro', { n: v.n, tickers: v.tickers, date: esc(dateTimeFr(v.created) || v.created), neff: num(s.effective_sample_size, 0) })}</p>
+      <div class="c-grid-4">
+        <div><div class="c-card__label">${t('wf.coverage')}</div><div class="c-card__value">${pct(v.coverage_p10_p90)}</div><div class="t-micro">${t('wf.coverageTarget')}</div></div>
+        <div><div class="c-card__label">${t('wf.bss')}</div><div class="c-card__value ${v.brier_skill_score < 0 ? 't-down' : 't-up'}">${num(v.brier_skill_score)}</div><div class="t-micro">${v.brier_skill_score < 0 ? t('wf.noSkill') : t('wf.skill')}</div></div>
+        <div><div class="c-card__label">${t('wf.pinball')}</div><div class="c-card__value">${num(v.pinball_mean, 4)}</div><div class="t-micro">${t('forecasts.lowerIsBetter')}</div></div>
+        <div><div class="c-card__label">${t('wf.scale')}</div><div class="c-card__value">${num(v.interval_scale, 2)}</div><div class="t-micro">${t('wf.bias', { bias: pct(v.location_bias) })}</div></div>
+      </div>
+      <p class="t-micro">${t('wf.method')}</p>
+    </section>`;
+  }
+
   async function renderPrevisions() {
-    const data = await api('/api/v1/forecasts?limit=200');
+    const [data, validation] = await Promise.all([api('/api/v1/forecasts?limit=200'), api('/api/v1/model/validation').catch(() => ({ validation: null }))]);
     const sc = data.scorecard;
     root.innerHTML = `
       <div style="display:grid;gap:20px;">
@@ -545,6 +564,7 @@
           <div class="c-card"><div class="c-card__label">${t('forecasts.brierSkill')}</div><div class="c-card__value">${sc.brier_skill_score !== null && sc.brier_skill_score !== undefined ? fmt(sc.brier_skill_score, 3) : t('common.missing')}</div><div class="t-micro">${t('forecasts.baseRate')}</div></div>
           <div class="c-card"><div class="c-card__label">${t('forecasts.pinball')}</div><div class="c-card__value">${sc.interval_metrics?.pinball_p50 !== null && sc.interval_metrics?.pinball_p50 !== undefined ? fmt(sc.interval_metrics.pinball_p50, 3) : t('common.missing')}</div><div class="t-micro">${t('forecasts.normalizedLoss')}</div></div>
         </div>
+        ${walkForwardCard(validation.validation)}
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
             <thead><tr><th>${t('forecasts.issued')}</th><th>${t('dashboard.ticker')}</th><th>${t('forecasts.horizon')}</th><th class="is-num">${t('forecasts.reference')}</th><th class="is-num">${t('analyses.p50')}</th><th>${t('forecasts.model')}</th><th class="is-num">${t('forecasts.realized')}</th><th class="is-num">${t('forecasts.errorPct')}</th><th class="is-num">${t('forecasts.brier')}</th><th>${t('common.status')}</th></tr></thead>

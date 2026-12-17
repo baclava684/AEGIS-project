@@ -1,3 +1,4 @@
+import { HIGH_YIELD_THRESHOLD_PCT } from './dividends.js';
 import { newCorrelationId } from '../logger.js';
 import { resolveForecastHorizon } from './horizons.js';
 import { validateForecast, validateRecommendation, applyDiscordGuardrail } from './validator.js';
@@ -5,7 +6,8 @@ import { httpError } from '../errors.js';
 import { forecastNoteName, recommendationNoteName } from '../vault/noteNames.js';
 import { getVerifiedContributorScore, hasExplicitReferencePrice } from './discord.js';
 import { hasVerifiedOutcome, hasVerifiedClose, isDemoSource, isUntrustedSource, marketDate, marketSchedule, addCalendarDays } from './marketQuotes.js';
-import { buildCalibrationProfile } from './calibration.js';
+import { buildCalibrationProfile, empiricalIntervalCalibration } from './calibration.js';
+import { replayCalibrationRows } from './walkForward.js';
 import { runDiagnostics, diagnosticFlags } from './diagnostics.js';
 import {
   FORECAST_MODEL,
@@ -328,8 +330,12 @@ export class AnalysisPipeline {
         WHERE ticker = ? AND ex_date IS NOT NULL AND ex_date <= ? AND ex_date > date(?, '-365 days') AND currency = ?
           AND amount > 0 AND julianday(created) <= julianday(?)`).get(ticker, today, today, company.currency, nowIso);
       if (ttm?.n > 0 && Number.isFinite(ttm.total)) {
-        divYield = Math.round((ttm.total / refPrice) * 10000) / 100;
-        divYieldLabel = `calculé sur 12 mois glissants (${ttm.n} détachement(s))`;
+        const computed = Math.round((ttm.total / refPrice) * 10000) / 100;
+        // ≥ 8 % (seuil de l'onglet Dividendes) : versement exceptionnel probable, non récurrent → non utilisé.
+        if (computed < HIGH_YIELD_THRESHOLD_PCT) {
+          divYield = computed;
+          divYieldLabel = `calculé sur 12 mois glissants (${ttm.n} détachement(s))`;
+        }
       }
     }
     if (latestDiv && Number.isFinite(divYield)) {
@@ -519,7 +525,7 @@ export class AnalysisPipeline {
     const verifiedCalibrationRows = resolvedRows.filter((row) => hasVerifiedOutcome(row, { now, timezone: this.timezone }));
     const tickerCalibrationRows = verifiedCalibrationRows.filter((row) => row.ticker === ticker && row.horizon === horizon);
     const regimeCalibrationRows = verifiedCalibrationRows.filter((row) => row.regime === this.regime);
-    const calibrationScope = tickerCalibrationRows.length >= 20 ? 'ticker_horizon'
+    let calibrationScope = tickerCalibrationRows.length >= 20 ? 'ticker_horizon'
       : regimeCalibrationRows.length >= 30 ? 'regime' : 'global';
     const calibrationRows = calibrationScope === 'ticker_horizon' ? tickerCalibrationRows
       : calibrationScope === 'regime' ? regimeCalibrationRows : verifiedCalibrationRows;
@@ -528,6 +534,23 @@ export class AnalysisPipeline {
       timezone: this.timezone,
       regimeVolatility: marketFeatures.volatility.measured ? marketFeatures.volatility.annualized : null,
     });
+    // Peu de résultats réels résolus : les INTERVALLES (largeur et biais de médiane) sont calibrés sur la
+    // validation walk-forward du modèle de marché (prévisions rejouées sur l'historique réel, résolues avant
+    // `now`). La calibration directionnelle reste réservée aux résultats réels. Avec une preuve large
+    // (≥ 100 prévisions effectives), le resserrement est moins bridé : réglage retenu hors échantillon
+    // (2021-2026, 560 prévisions : couverture 93,9 % → 86,3 %, pinball 0,0321 → 0,0302).
+    if ((calibrationProfile.intervals?.n ?? 0) < 20) {
+      const replay = replayCalibrationRows(this.db, { ticker, horizon, now });
+      if (replay.rows.length >= 50) {
+        const regimeVolatility = marketFeatures.volatility.measured ? marketFeatures.volatility.annualized : null;
+        let intervals = empiricalIntervalCalibration(replay.rows, { now, regimeVolatility });
+        if (intervals.effective_sample_size >= 100) {
+          intervals = empiricalIntervalCalibration(replay.rows, { now, regimeVolatility, maximumNarrowing: 0.3, narrowingResistance: 1 });
+        }
+        calibrationProfile.intervals = { ...intervals, basis: replay.scope };
+        calibrationScope = `${calibrationScope}+${replay.scope}`;
+      }
+    }
     calibrationProfile.scope = calibrationScope;
 
     const projection = projectForecastDistribution(marketFeatures, {

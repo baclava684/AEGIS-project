@@ -79,7 +79,7 @@ export const PROVIDER_CATALOG = Object.freeze([
     quota_note: 'Limites Opendatasoft : 100 enregistrements par page, offset + limit ≤ 10 000 ; collecte bornée à 2 000 enregistrements par exécution.',
     license_note: 'Licence Ouverte / Etalab (fr-lo), vérifiée le 2026-12-16 dans les métadonnées du jeu : réutilisation libre avec mention de la source. La DILA signale des données personnelles possibles dans les documents et demande de répercuter ses mises à jour (relecture = mise à jour de la ligne).',
     integration_status: 'integrated',
-    sources: ['regulatory_amf'],
+    sources: ['regulatory_amf', 'universe_paris'],
     env_credential: null,
     test: { kind: 'amf' },
   },
