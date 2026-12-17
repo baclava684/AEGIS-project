@@ -14,6 +14,10 @@ import crypto from 'node:crypto';
 import { isValidCivilDate } from '../engine/marketQuotes.js';
 import { createInsiderAdapter } from './insider.js';
 import { fetchAmfPublications } from './amf.js';
+import { fetchMacroSeries } from './macroSeries.js';
+import { lookupLeiByIsin, mapIsinsToFigi } from './identifiers.js';
+import { fetchGdeltNews } from './gdelt.js';
+import { fetchAlphaVantage, fetchEodhd, fetchFinnhubQuote, fetchTwelveData } from './keyedQuotes.js';
 import { parseCsvLine } from '../engine/csv.js';
 
 const USER_AGENT = 'Meridien/1.0 (+https://meridien.local)';
@@ -522,6 +526,14 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
 
   // Clé FMP relue à chaque appel : clé chiffrée du registre fournisseurs, sinon FMP_API_KEY.
   const fmpKey = () => (resolveSecret ? resolveSecret('fmp')?.value : config.fmpApiKey) || '';
+  const keyFor = (providerId, configKey) => (resolveSecret ? resolveSecret(providerId)?.value : config[configKey]) || '';
+  const recentFrom = () => new Date(Date.now() - 10 * 86_400_000).toISOString().slice(0, 10);
+  const latestRow = (rows, ticker) => {
+    const last = Array.isArray(rows) ? rows.at(-1) : rows;
+    if (!last) throw new Error(`Aucune séance renvoyée pour ${ticker}.`);
+    return last;
+  };
+  const safeAliases = (json) => { try { const a = JSON.parse(json || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
   const fmpRequest = async (endpoint, params, label) => {
     const apiKey = fmpKey();
     if (!apiKey) {
@@ -540,6 +552,11 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
       'quotes_primary',
     ),
     quotes_fallback: yahooQuote,
+    // Cours à clé personnelle gratuite : dernière séance de l'historique renvoyé (jamais sans clé).
+    quotes_eodhd: async (ticker) => latestRow(await fetchEodhd({ ticker, apiKey: keyFor('eodhd', 'eodhdApiKey'), from: recentFrom(), sourceName: 'quotes_eodhd', fetchText, fetchImpl, timeoutMs }), ticker),
+    quotes_twelve_data: async (ticker) => latestRow(await fetchTwelveData({ ticker, apiKey: keyFor('twelve_data', 'twelveDataApiKey'), outputsize: 5, sourceName: 'quotes_twelve_data', fetchText, fetchImpl, timeoutMs }), ticker),
+    quotes_alpha_vantage: async (ticker) => latestRow(await fetchAlphaVantage({ ticker, apiKey: keyFor('alpha_vantage', 'alphaVantageApiKey'), sourceName: 'quotes_alpha_vantage', fetchText, fetchImpl, timeoutMs }), ticker),
+    quotes_finnhub: async (ticker) => latestRow(await fetchFinnhubQuote({ ticker, apiKey: keyFor('finnhub', 'finnhubApiKey'), sourceName: 'quotes_finnhub', fetchText, fetchImpl, timeoutMs }), ticker),
     quotes_fmp: async (ticker) => parseFmpQuote(
       await fmpRequest('quote', { symbol: ticker }, 'cours FMP'),
       ticker,
@@ -583,12 +600,49 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
       const currencies = config.fxQuoteCurrencies.filter((currency) => /^[A-Z]{3}$/.test(currency) && currency !== 'EUR');
       if (!config.ecbDataApiUrl || !currencies.length) throw new Error('Source BCE non configurée (ECB_DATA_API_URL / FX_QUOTE_CURRENCIES).');
       const url = `${String(config.ecbDataApiUrl).replace(/\/$/, '')}/EXR/D.${currencies.join('+')}.EUR.SP00.A?lastNObservations=1&format=csvdata`;
-      return parseEcbExrCsv(await fetchText(url, { fetchImpl, timeoutMs, headers: { Accept: 'text/csv' } }));
+      // Latence BCE observée de 0,6 à plus de 8 s : délai propre plus long que le délai général.
+      return parseEcbExrCsv(await fetchText(url, { fetchImpl, timeoutMs: Math.max(timeoutMs, 20_000), headers: { Accept: 'text/csv' } }));
     },
     macro_frankfurter: async () => {
       const url = `${String(config.frankfurterBaseUrl).replace(/\/$/, '')}/latest?base=${encodeURIComponent(config.frankfurterBaseCurrency)}`
-        + `&quotes=${encodeURIComponent(config.frankfurterQuoteCurrencies.join(','))}`;
+        + `&symbols=${encodeURIComponent(config.frankfurterQuoteCurrencies.join(','))}`; // v1 : `symbols` (`quotes` est ignoré)
       return parseFrankfurterRates(await fetchText(url, { fetchImpl, timeoutMs, headers: { Accept: 'application/json' } }));
+    },
+    // Séries macro officielles (BCE, Eurostat, OCDE) : historique complet au premier passage.
+    macro_series: () => {
+      const has = db.prepare('SELECT 1 FROM macro_observations WHERE series_id = ? LIMIT 1');
+      return fetchMacroSeries({ fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 30_000), hasHistory: (id) => has.get(id) !== undefined });
+    },
+    // Référentiel : LEI (GLEIF) et FIGI (OpenFIGI) des sociétés dont l'ISIN est connu.
+    reference_identifiers: async () => {
+      const rows = db.prepare("SELECT ticker, isin, lei, figi FROM companies WHERE isin IS NOT NULL AND isin <> ''").all();
+      const updates = new Map(rows.map((r) => [r.ticker, { ticker: r.ticker }]));
+      const failed = [];
+      for (const r of rows.filter((x) => !x.lei)) {
+        try {
+          const found = await lookupLeiByIsin({ isin: r.isin, fetchText, fetchImpl, timeoutMs });
+          if (found.lei) updates.get(r.ticker).lei = found.lei;
+        } catch { failed.push(`gleif:${r.ticker}`); }
+      }
+      const figiJobs = rows.filter((x) => !x.figi).map((x) => ({ isin: x.isin, exchCode: /\.PA$/i.test(x.ticker) ? 'FP' : /\.AS$/i.test(x.ticker) ? 'NA' : null }));
+      if (figiJobs.length) {
+        const apiKey = (resolveSecret ? resolveSecret('openfigi')?.value : config.openFigiApiKey) || null;
+        const mapped = await mapIsinsToFigi({ jobs: figiJobs, fetchImpl, timeoutMs, apiKey });
+        const tickerByIsin = new Map(rows.map((x) => [String(x.isin).toUpperCase(), x.ticker]));
+        for (const item of mapped.items) {
+          const ticker = tickerByIsin.get(item.isin);
+          if (ticker && item.figi) Object.assign(updates.get(ticker), { figi: item.figi, composite_figi: item.composite_figi });
+        }
+        failed.push(...mapped.failed_isins.map((isin) => `openfigi:${isin}`));
+      }
+      return { updates: [...updates.values()], failed };
+    },
+    // Actualités GDELT : sans clé, 1 requête / 5 s ; sans tonalité (exclues du score).
+    news_gdelt: async () => {
+      if (!config.enableGdelt) throw new Error('GDELT désactivé (ENABLE_GDELT=false).');
+      const companies = db.prepare('SELECT ticker, name, aliases_json FROM companies WHERE watchlist = 1 ORDER BY ticker').all()
+        .map((c) => ({ ticker: c.ticker, name: c.name, aliases: safeAliases(c.aliases_json) }));
+      return fetchGdeltNews({ companies, fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 15_000) });
     },
     regulatory_amf: async () => {
       if (!config.amfInfoFinanciereUrl) throw new Error('Source Info-financière non configurée (AMF_INFO_FINANCIERE_URL).');

@@ -219,7 +219,8 @@ export class AnalysisPipeline {
     const latestEarn = earningsHistory[0] ?? null;
     const latestDiv = this.db.prepare('SELECT * FROM dividends WHERE ticker = ? AND (announce_date IS NULL OR announce_date <= ?) AND julianday(created) <= julianday(?) ORDER BY fiscal_year DESC LIMIT 1').get(ticker, today, nowIso);
     const allMacros = this.db.prepare('SELECT * FROM macro_signals WHERE julianday(created) <= julianday(?)').all(nowIso);
-    const recentNews = this.db.prepare('SELECT * FROM news WHERE date <= ? AND julianday(created) <= julianday(?) ORDER BY date DESC LIMIT 40').all(today, nowIso).filter((n) => {
+    // GDELT (artlist) ne fournit aucune tonalité : ses articles sont consultables mais exclus du score.
+    const recentNews = this.db.prepare("SELECT * FROM news WHERE date <= ? AND julianday(created) <= julianday(?) AND source NOT LIKE 'live:gdelt:%' ORDER BY date DESC LIMIT 40").all(today, nowIso).filter((n) => {
       const ts = JSON.parse(n.tickers_json || '[]');
       const ss = JSON.parse(n.sectors_json || '[]');
       return ts.includes(ticker) || ss.includes(company.sector);
