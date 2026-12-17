@@ -1,38 +1,39 @@
-# Table de vérité des fonctionnalités
+# Table de vérité des fonctionnalités — mode réel
 
-Relevé du 2026-12-16. Une ligne n'est « réelle » que si la donnée affichée provient d'une source
-externe effectivement jointe, ou d'une saisie / d'un import explicite de l'utilisateur. Sources :
-code (`src/`), tests (`npm run verify:all`, 521 tests verts au commit 76610c6) et appels réels décrits dans
-`docs/DATA_PROVIDER_MATRIX.md`.
+Relevé du 2026-12-17, sur une base neuve en mode réel (défaut : `ENABLE_LIVE_FETCH=true`, `SEED_DEMO_DATA=false`),
+démarrée par `npm start` (première collecte automatique) puis parcourue en navigateur (24 pages, connecté :
+0 erreur JavaScript, 0 appel API en échec). « Réel vérifié » = données obtenues par un appel réel réussi et
+affichées ; « bloqué » = cause externe nommée, jamais remplacée par une valeur inventée.
 
-## Garde-fous transverses (vérifiés par les tests)
+## Garde-fous transverses
 
-- **Démo jamais silencieuse** : le jeu de démonstration (`source LIKE 'seed:%'`) n'est chargé qu'hors
-  production ; en production, l'application **refuse de démarrer** si une ligne de démonstration ou la clé
-  administrateur de développement subsiste (`src/app.js`). Hors production, un bandeau
-  « Données de démonstration présentes » est affiché.
-- **Valeur inconnue = `null`**, badge « Donnée manquante » dans l'interface, jamais `0`.
-- **Source en échec = flux dégradé**, sans écriture de valeur de remplacement (BCE, AMF, cours, SEC).
-- Données réelles en production : entreprises et cours par `scripts/import-market.js` (import explicite et
-  validé), puis ingestion live.
+- Démo **opt-in** uniquement (`SEED_DEMO_DATA=true`, hors production) ; la production refuse de démarrer avec
+  des lignes de démonstration. Les tests automatisés utilisent la démo comme jeu d'essai déterministe
+  (`tests/helpers/test-env.js`), jamais l'application.
+- Base vide → `config/watchlist.json` : identités (ticker, ISIN, secteur), aucune valeur de marché.
+- Valeur inconnue = `null` (badge « Donnée manquante ») ; source en échec = dégradé, sans valeur de repli.
+- Clôtures attestées automatiquement au relevé, seulement pour une séance close depuis plus d'une heure.
 
 ## Fonctionnalités
 
-| Fonctionnalité | Données en dev (sans live) | Données en live | État réel constaté |
-|---|---|---|---|
-| Taux de change / couche macro | Démo (`seed:`) | **BCE réelle**, repli Frankfurter | Réel vérifié (BCE) |
-| Publications réglementées AMF (fiche société) | Vide (aucune fiction) | **AMF/DILA réelle** | Réel vérifié |
-| Cours de clôture, graphique société | Démo | Stooq → Yahoo → FMP | Non vérifié d'ici (hôtes bloqués, sources non officielles) |
-| Dividendes | Démo | Flux déclaré, Yahoo | Non vérifié d'ici |
-| Résultats / fondamentaux | Démo | Flux déclaré, FMP (clé) | Bloqué : clé absente |
-| Transactions d'initiés (SEC Form 4) | Vide | SEC EDGAR | Bloqué : contact User-Agent manquant |
-| Déclarations d'élus (HATVP / US) | Vide ou import | HATVP (opt-in), import JSON | Désactivé par défaut |
-| Actualités | Démo | 3 flux RSS configurables | Non configuré (aucune URL par défaut) |
-| Discord (signaux de contributeurs) | Démo | Bot officiel ou export autorisé | Non configuré |
-| Prévisions, recommandations, rapport hebdo | Calculés sur la démo | Calculés sur données importées/live | Calcul réel ; qualité dépendante des cours (non vérifiés d'ici) |
-| Backtests, moteur de découverte | Données importées par l'utilisateur | — | Calcul réel ; garde-fous statistiques testés (PBO, Reality Check, FDR) |
-| Alertes (règles, notifications in-app) | Sur données présentes | Idem | Réel (logique), dépend des sources |
-| Comptes, sessions révocables, multi-PC | — | — | Réel : scénario navigateur 7/7 (`tests/browser/multi-pc.cjs`) |
-| Vault Obsidian | Dossier local | Dossier local ou REST | Réel en local ; vault de l'utilisateur (PC Windows) non joignable depuis le cloud |
-| Analyse LLM | Désactivée | Opt-in, clé requise | Désactivé par défaut |
-| Ordres de bourse / exécution | — | — | **Absent par conception** (aucune exécution, aucun conseil personnalisé) |
+| Fonctionnalité | Source réelle | État constaté le 2026-12-17 |
+|---|---|---|
+| Cours historiques (10 ans) et graphique | Yahoo chart (repli Stooq) | **Réel vérifié** : 20 479 séances attestées pour 8 titres |
+| Cours du jour | Stooq → Yahoo → clés gratuites (EODHD, Twelve Data, Alpha Vantage, Finnhub) | **Réel vérifié** via Yahoo ; Stooq coupé par le réseau cloud ; clés non fournies |
+| Dividendes (historique, rendement 12 mois) | Yahoo (événements) | **Réel vérifié** : 75 détachements ; rendement calculé (TTE 4,58 %, SAN 4,27 %, MC 3,58 %) ; aucun détachement *à venir* publié gratuitement |
+| Fondamentaux annuels | ESEF (filings.xbrl.org) | **Réel vérifié** (L'Oréal FY2024–25, TotalEnergies, LVMH) puis **bloqué** : l'hôte coupe l'environnement cloud |
+| Consensus d'analystes | — | **Indisponible gratuitement** : la couche utilise la croissance déclarée (libellée) |
+| Taux de change | BCE (repli Frankfurter) | **Réel vérifié** (repli Frankfurter effectif quand la BCE dépasse 20 s) |
+| Séries macro (€STR, taux, IPCH, chômage, indicateurs avancés) | BCE, Eurostat, OCDE | **Réel vérifié** : 15 566 observations depuis 2000 (hors score, ADR-013) |
+| Information réglementée émetteurs | AMF Info-financière | **Réel vérifié** : 59 publications, fiche société |
+| Actualités | Flux AMF, BCE ; GDELT | **Réel vérifié** (AMF 200 entrées, BCE 15) ; AMF en maintenance lors d'une relecture ; GDELT coupé par le réseau cloud |
+| Référentiel LEI / FIGI | GLEIF, OpenFIGI | **Réel vérifié** : 8/8 |
+| Prévisions (P10/P50/P90, 7 couches) | Données ci-dessus | **Réel vérifié** : 8 prévisions ; couches fondamentaux/actualités absentes quand leur source manque ; secteur indisponible par conception |
+| Stratégies, backtests, VaR, bootstrap | Clôtures attestées réelles | **Réel vérifié** : allocation HRP, 765 séances, Kupiec vert |
+| Rapport hebdomadaire | Données ci-dessus | **Réel vérifié** (généré en fin de première collecte) |
+| Alertes, assistant, recherche quantitative | Données ci-dessus | Pages fonctionnelles, connecté |
+| Transactions d'initiés (SEC) | SEC EDGAR | **En attente** : contact `SEC_CONTACT_EMAIL` requis (source désactivée, pas en panne) |
+| Déclarations d'élus | HATVP (opt-in) | Désactivé par défaut (données personnelles) |
+| Discord | Bot officiel ou export autorisé | **En attente** : jeton ou export du propriétaire |
+| Analyse LLM | Fournisseurs LLM | Désactivé par défaut (clé requise) |
+| Ordres de bourse | — | **Absent par conception** |
