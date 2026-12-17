@@ -80,3 +80,16 @@ Références : `docs/POLITICAL-DISCLOSURES.md`, `docs/MARKET-MOVERS.md`,
 - **Scope** : `read:data` ; `unread_only` facultatif.
 - **Sortie** : déclenchements d'alertes **de la clé appelante uniquement** (un administrateur ne voit pas ceux
   d'une autre clé). Observations sans attribution de cause. Voir `docs/ALERTS.md`.
+
+### 14. `get_chart_series`
+- **Scope** : `read:data` ; `ticker` requis, `sessions` facultatif (20–400, défaut 120).
+- **Sortie** : chandeliers OHLC locaux + indicateurs alignés (SMA 20/50, EMA 20, RSI 14, MACD,
+  Bollinger 20×2) avec `null` pendant l'amorçage. Priorité aux cours éligibles ; repli explicite
+  `mode: 'demo'` (cours de démonstration, exclus de la recherche) et `meta.warnings`.
+  Usage descriptif — jamais une prévision ni un conseil.
+
+### 15. `get_ai_usage`
+- **Scope** : `read:data` ; `period` facultatif : `today` (défaut), `7d`, `30d`.
+- **Sortie** : synthèse du journal d'appels LLM (migration 031) : `total`, `count`, `by_model`,
+  `by_provider`, `by_status`, `tokens`, `avg_latency_ms`, `cost_eur_total` (0 pour les fournisseurs
+  gratuits — aucun tarif inventé). Aucun prompt, message ni secret n'est stocké ni exposé.

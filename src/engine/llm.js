@@ -178,40 +178,78 @@ function buildLayerPrompt(layerKey, context) {
 /**
  * Crée le router LLM. `providers` est la liste des fournisseurs activés
  * (filtrée par présence de clé pour les fournisseurs non keyless).
+ * `usageRecorder` (optionnel) reçoit chaque appel fournisseur réellement tenté
+ * (statut, latence, jetons) pour le journal d'usage — best-effort, jamais bloquant.
  */
-export function createLlmRouter({ providers, fetchImpl = fetch, timeoutMs = 20_000, logger = null }) {
+export function createLlmRouter({ providers, fetchImpl = fetch, timeoutMs = 20_000, logger = null, usageRecorder = null }) {
   const active = [...providers].sort((a, b) => a.priority - b.priority);
   const breakers = new Map(active.map((p) => [p.name, new CircuitBreaker(p.name, { failureThreshold: 4, openDurationMs: 5 * 60_000 })]));
   const cache = new StaleWhileRevalidateCache();
 
-  async function callProvider(provider, messages) {
+  /** Journalisation best-effort : un échec d'enregistrement ne casse jamais l'analyse. */
+  function record(entry) {
+    if (typeof usageRecorder !== 'function') return;
+    try {
+      usageRecorder(entry);
+    } catch {
+      /* ignoré délibérément : le signal déterministe passe avant la télémétrie */
+    }
+  }
+
+  async function callProvider(provider, messages, purpose) {
+    const startedAt = Date.now();
     const url = `${provider.baseUrl.replace(/\/$/, '')}/chat/completions`;
-    const res = await fetchImpl(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(provider.apiKey ? { Authorization: `Bearer ${provider.apiKey}` } : {}),
-        'User-Agent': 'Meridien/1.0 (financial-analysis)',
-      },
-      body: JSON.stringify({
+    try {
+      const res = await fetchImpl(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(provider.apiKey ? { Authorization: `Bearer ${provider.apiKey}` } : {}),
+          'User-Agent': 'Meridien/1.0 (financial-analysis)',
+        },
+        body: JSON.stringify({
+          model: provider.model,
+          messages,
+          temperature: 0.2,
+          max_tokens: 512,
+          response_format: { type: 'json_object' },
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const text = data?.choices?.[0]?.message?.content ?? '';
+      const parsed = extractJson(text);
+      if (!parsed) throw new Error('Réponse LLM non JSON.');
+      const tilt = Number(parsed.tilt);
+      const usage = data?.usage && typeof data.usage === 'object' ? data.usage : null;
+      record({
+        provider: provider.name,
         model: provider.model,
-        messages,
-        temperature: 0.2,
-        max_tokens: 512,
-        response_format: { type: 'json_object' },
-      }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    const text = data?.choices?.[0]?.message?.content ?? '';
-    const parsed = extractJson(text);
-    if (!parsed) throw new Error('Réponse LLM non JSON.');
-    const tilt = Number(parsed.tilt);
-    return {
-      narrative: typeof parsed.narrative === 'string' ? parsed.narrative.slice(0, 400) : '',
-      tilt: Number.isFinite(tilt) ? Math.max(-0.15, Math.min(0.15, tilt)) : 0,
-    };
+        purpose,
+        status: 'ok',
+        latency_ms: Date.now() - startedAt,
+        tokens_prompt: usage?.prompt_tokens ?? null,
+        tokens_completion: usage?.completion_tokens ?? null,
+        cost_eur: 0,
+      });
+      return {
+        narrative: typeof parsed.narrative === 'string' ? parsed.narrative.slice(0, 400) : '',
+        tilt: Number.isFinite(tilt) ? Math.max(-0.15, Math.min(0.15, tilt)) : 0,
+      };
+    } catch (err) {
+      record({
+        provider: provider.name,
+        model: provider.model,
+        purpose,
+        status: 'error',
+        latency_ms: Date.now() - startedAt,
+        tokens_prompt: null,
+        tokens_completion: null,
+        cost_eur: 0,
+      });
+      throw err;
+    }
   }
 
   /**
@@ -232,7 +270,7 @@ export function createLlmRouter({ providers, fetchImpl = fetch, timeoutMs = 20_0
     for (const provider of active) {
       const br = breakers.get(provider.name);
       try {
-        const value = await br.execute(() => callProvider(provider, messages));
+        const value = await br.execute(() => callProvider(provider, messages, layerKey));
         const out = { ...value, provider: provider.name, model: provider.model, degraded: false };
         cache.set(cacheKey, out, CACHE_TTLS.fundamentals);
         return out;
@@ -246,6 +284,8 @@ export function createLlmRouter({ providers, fetchImpl = fetch, timeoutMs = 20_0
     }
 
     // Dégradation : aucun fournisseur n'a répondu. La couche conserve son signal déterministe.
+    // Un appel « dégradé » est journalisé (aucun fournisseur n'a produit de réponse exploitable).
+    record({ provider: 'none', model: 'none', purpose: layerKey, status: 'degraded', latency_ms: null, tokens_prompt: null, tokens_completion: null, cost_eur: 0 });
     return {
       narrative: '',
       tilt: 0,
