@@ -4,6 +4,7 @@ import { openDatabase, closeDatabase } from './db/database.js';
 import { migrateUp } from './db/migrator.js';
 import { seedDatabase, hashApiKey, initializeLayerWeights } from './db/seed.js';
 import { countDemoRows, countUnverifiedLegacyRows } from './db/demoData.js';
+import { initializeRealWorkspace, needsInitialLoad, runInitialLoad } from './db/realWorkspace.js';
 import { ObsidianVaultClient } from './vault/vaultClient.js';
 import { IngestionService } from './ingestion/connectors.js';
 import { createLiveAdapters } from './ingestion/live.js';
@@ -32,10 +33,12 @@ export async function runBootstrap({
   skipSeed = false,
   skipRecovery = false,
 }) {
-  // 1) Jeu de démonstration si la base est vide (hors production)
+  // 1) Base vide : jeu de démonstration seulement sur demande explicite (SEED_DEMO_DATA=true, hors
+  // production) ; sinon espace réel (liste de suivi déclarée, aucune donnée de marché inventée).
   const companyCount = db.prepare('SELECT COUNT(*) AS c FROM companies').get().c;
-  if (companyCount === 0 && !skipSeed && config.appEnv !== 'production') {
-    seedDatabase(db, { adminApiKey: config.defaultAdminApiKey });
+  if (companyCount === 0 && !skipSeed) {
+    if (config.seedDemoData && config.appEnv !== 'production') seedDatabase(db, { adminApiKey: config.defaultAdminApiKey });
+    else initializeRealWorkspace(db, { adminApiKey: config.defaultAdminApiKey });
   }
 
   // 2) Synchronisation vault, 3) prévisions initiales & rapport hebdo, 4) intégrité
@@ -47,7 +50,9 @@ export async function runBootstrap({
   }
   const repCount = db.prepare('SELECT COUNT(*) AS c FROM weekly_reports').get().c;
   const actualCompanies = db.prepare('SELECT COUNT(*) AS c FROM companies').get().c;
-  if (repCount === 0 && config.appEnv !== 'production' && actualCompanies > 0) {
+  // Pas de rapport sur une base réelle encore sans cours : il serait vide (généré en fin de première collecte).
+  const quoteCount = db.prepare('SELECT COUNT(*) AS c FROM quotes_daily').get().c;
+  if (repCount === 0 && config.appEnv !== 'production' && actualCompanies > 0 && quoteCount > 0) {
     await generateWeeklyReport(db, vault, { sourcesHealth: ingestion.getSourcesHealth(), timezone: config.timezone });
   }
   // Cartes de contenu à jour des prévisions et du rapport produits ci-dessus (sans réécriture si inchangées).
@@ -87,7 +92,11 @@ export async function createAppContext(options = {}) {
         .run('key_default_admin', 'Administrateur initial', hashApiKey(cfg.defaultAdminApiKey), JSON.stringify(['admin:jobs', 'admin:owner']), new Date().toISOString(), 'owner');
     }
   } else if (companyCount === 0 && options.skipSeed !== true) {
-    seedDatabase(db, { adminApiKey: cfg.defaultAdminApiKey });
+    if (cfg.seedDemoData) seedDatabase(db, { adminApiKey: cfg.defaultAdminApiKey });
+    else initializeRealWorkspace(db, { adminApiKey: cfg.defaultAdminApiKey });
+  }
+  if (cfg.appEnv === 'production' && companyCount === 0 && options.skipSeed !== true) {
+    initializeRealWorkspace(db, { adminApiKey: cfg.defaultAdminApiKey });
   }
 
   const vault = new ObsidianVaultClient({
@@ -116,6 +125,10 @@ export async function createAppContext(options = {}) {
     news_rss_1: Boolean(cfg.newsRssUrls[0]), news_rss_2: Boolean(cfg.newsRssUrls[1]), news_rss_3: Boolean(cfg.newsRssUrls[2]),
     news_rss_4: Boolean(cfg.newsRssUrls[3]), news_rss_5: Boolean(cfg.newsRssUrls[4]),
     dividends_feed: Boolean(cfg.dividendsFeedUrl), dividends_yahoo: Boolean(cfg.quotesFallbackUrl || cfg.yahooChartUrls?.length),
+    quotes_history: true, fundamentals_esef: true, universe_paris: Boolean(cfg.enableUniverse), macro_series: true, reference_identifiers: true, news_gdelt: Boolean(cfg.enableGdelt),
+    regulatory_amf: Boolean(cfg.amfInfoFinanciereUrl),
+    // Change de référence BCE (EXR, source primaire) puis Frankfurter (repli) ; `macro_ecb` = séries BCE (taux, HICP).
+    macro_ecb_fx: Boolean(cfg.ecbDataApiUrl),
     macro_frankfurter: Boolean(cfg.frankfurterBaseUrl),
     macro_ecb: Boolean(cfg.ecbDataApiBase),
     macro_us_treasury: Boolean(cfg.usTreasuryCsvBase),
@@ -138,6 +151,7 @@ export async function createAppContext(options = {}) {
   };
   for (const [name, configured] of Object.entries(staticSources)) defineSource(name, configured);
   defineSource('quotes_fmp', () => Boolean(resolveSecret('fmp')));
+  // Cours à clé gratuite : actifs seulement quand une clé existe (aucune requête sinon).
   defineSource('quotes_tiingo', () => Boolean(resolveSecret('tiingo')));
   defineSource('quotes_eodhd', () => Boolean(resolveSecret('eodhd')));
   defineSource('quotes_alpha_vantage', () => Boolean(resolveSecret('alpha_vantage')));
@@ -145,7 +159,8 @@ export async function createAppContext(options = {}) {
   defineSource('quotes_twelve_data', () => Boolean(resolveSecret('twelve_data')));
   // Flux de résultats sous licence prioritaire ; sinon FMP, soumis à son activation et à sa clé.
   defineSource('earnings_feed', () => Boolean(cfg.earningsFeedUrl) || Boolean(resolveSecret('fmp')));
-  defineSource('insider_edgar', true);
+  // SEC EDGAR exige un contact réel (User-Agent) : sans SEC_CONTACT_EMAIL, source en attente (désactivée), pas en panne.
+  defineSource('insider_edgar', () => Boolean(cfg.secContactEmail));
 
   const ingestion = new IngestionService({
     db,
@@ -160,6 +175,9 @@ export async function createAppContext(options = {}) {
     quoteOutlierBps: cfg.quoteOutlierBps,
     quotaReserveRatio: cfg.quotaReserveRatio,
   });
+
+  // Dernier contact réel de chaque source, restauré depuis l'historique des jobs (redémarrage).
+  if (cfg.enableLiveFetch) ingestion.restoreSourceState();
 
   // Moteur LLM multi-fournisseurs : enrichissement des 7 couches d'analyse.
   // Construit dès que ENABLE_LLM=true ; les fournisseurs keyless répondent sans clé,
@@ -219,6 +237,15 @@ export async function createAppContext(options = {}) {
 
   if (options.startScheduler !== false && cfg.enableScheduler) {
     scheduler.start();
+    // Base réelle sans aucun cours : première collecte complète en arrière-plan (le serveur répond déjà).
+    if (cfg.enableLiveFetch && needsInitialLoad(db)) {
+      setImmediate(() => {
+        logger.info('Première collecte réelle lancée', { job: 'initial_load' });
+        runInitialLoad(scheduler, { logger })
+          .then((summary) => logger.info('Première collecte réelle terminée', { job: 'initial_load', context: { summary } }))
+          .catch(() => logger.warn('Première collecte réelle interrompue', { job: 'initial_load', errorClass: 'transient' }));
+      });
+    }
   }
 
   return {

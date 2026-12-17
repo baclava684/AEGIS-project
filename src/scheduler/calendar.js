@@ -18,18 +18,30 @@ function toMinutes(hhmm) {
 }
 
 /** Décompose un instant en heure locale du fuseau donné. */
+// Un formateur Intl par fuseau : sa construction coûte ~2 ms et dominait les calculs de séance
+// (96 % du temps d'un walk-forward). Les formateurs sont immuables, le cache est sûr.
+const FORMATTERS = new Map();
+function formatterFor(timeZone) {
+  let fmt = FORMATTERS.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hour12: false,
+      weekday: 'short',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    FORMATTERS.set(timeZone, fmt);
+  }
+  return fmt;
+}
+
 export function zonedParts(date, timeZone = 'Europe/Paris') {
-  const fmt = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hour12: false,
-    weekday: 'short',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
+  const fmt = formatterFor(timeZone);
   const parts = Object.fromEntries(fmt.formatToParts(date).map((p) => [p.type, p.value]));
   let hour = Number(parts.hour);
   if (hour === 24) hour = 0; // certaines implémentations rendent « 24 » pour minuit
@@ -45,7 +57,20 @@ export function zonedParts(date, timeZone = 'Europe/Paris') {
 }
 
 /** Convertit une heure locale (fuseau donné) en instant UTC. */
+// Fonction pure appelée pour chaque clôture vérifiée : mémoïsation bornée.
+const UTC_MEMO = new Map();
+const UTC_MEMO_MAX = 100_000;
 export function zonedTimeToUtc({ year, month, day, hour = 0, minute = 0 }, timeZone = 'Europe/Paris') {
+  const key = `${timeZone}|${year}|${month}|${day}|${hour}|${minute}`;
+  const cached = UTC_MEMO.get(key);
+  if (cached !== undefined) return new Date(cached);
+  const result = zonedTimeToUtcUncached({ year, month, day, hour, minute }, timeZone);
+  if (UTC_MEMO.size >= UTC_MEMO_MAX) UTC_MEMO.clear();
+  UTC_MEMO.set(key, result.getTime());
+  return result;
+}
+
+function zonedTimeToUtcUncached({ year, month, day, hour = 0, minute = 0 }, timeZone = 'Europe/Paris') {
   const target = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
   let guess = target;
   for (let i = 0; i < 3; i++) {

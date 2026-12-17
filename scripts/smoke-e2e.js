@@ -14,6 +14,8 @@ const ctx = await createAppContext({
     vaultPath: path.join(tmp, 'vault'),
     vaultBackupDir: path.join(tmp, 'backups'),
     enableLiveFetch: false,
+    // Parcours E2E déterministe hors réseau : le jeu de démonstration sert ici de jeu d'essai explicite.
+    seedDemoData: true,
     enableLlm: false,
     enableScheduler: false,
   },

@@ -1,6 +1,10 @@
 import { isEligibleIntelligenceSource, registerSourcePolicy } from './sourcePolicy.js';
 import { isValidCivilDate, hasVerifiedClose } from './marketQuotes.js';
 
+// Seule l'attestation AUTOMATIQUE (quoteHistory.attestClose) est apposée à l'instant même de la collecte :
+// elle donne l'heure de collecte. Une attestation importée ou manuelle n'en dit rien (null).
+const collectedAt = (r) => (typeof r.close_verification === 'string' && r.close_verification.startsWith('Barre journalière relevée auprès de') ? r.close_verified_at : null);
+
 /** Classement descriptif local : même date, pas de seed/legacy ni données futures. */
 export function computeMovers(db, { date = new Date().toISOString().slice(0, 10), limit = 20, country = null } = {}) {
   if (!isValidCivilDate(date) || !Number.isInteger(limit) || limit < 1 || limit > 100 || (country !== null && (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)))) throw new Error('Date, limite ou pays invalide.');
@@ -37,7 +41,7 @@ export function computeMovers(db, { date = new Date().toISOString().slice(0, 10)
       date:r.date,previous_date:r.previous_date,close:r.close,previous_close:r.previous_close,
       change_pct:changePct,volume:Number.isFinite(r.volume)&&r.volume>=0?r.volume:null,
       source:r.source,previous_source:r.previous_source,
-      retrieved_at:null,stored_at:r.created,updated_at:r.updated,retrieval_basis:'unknown',
+      retrieved_at:collectedAt(r),stored_at:r.created,updated_at:r.updated,retrieval_basis:collectedAt(r)?'automatic_close_attestation':'unknown',
       close_attested:currentAttested,previous_close_attested:previousAttested,
       comparison_attested:currentAttested&&previousAttested,
       comparison:'previous_available_observation_not_necessarily_previous_session',

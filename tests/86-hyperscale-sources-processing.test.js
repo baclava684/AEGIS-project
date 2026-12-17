@@ -246,10 +246,10 @@ test('extraMarketAdapters : Polygon.io Bearer header & EIA Open Data WTI/Brent s
   }
 });
 
-test('Catalogue 27 providers, backfill parallèle & API /capacity + /consensus/batch', async (t) => {
-  assert.equal(PROVIDER_CATALOG.length, 27);
-  assert.equal(PROVIDER_CATALOG.filter((p) => p.auth_type !== 'api_key').length, 19);
-  assert.equal(PROVIDER_CATALOG.filter((p) => p.auth_type === 'api_key').length, 8);
+test('Catalogue 31 providers, backfill parallèle & API /capacity + /consensus/batch', async (t) => {
+  assert.equal(PROVIDER_CATALOG.length, 31);
+  assert.equal(PROVIDER_CATALOG.filter((p) => p.auth_type !== 'api_key').length, 22);
+  assert.equal(PROVIDER_CATALOG.filter((p) => p.auth_type === 'api_key').length, 9);
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-hs-api-'));
   const ctx = await createAppContext({
@@ -290,9 +290,9 @@ test('Catalogue 27 providers, backfill parallèle & API /capacity + /consensus/b
 
   // GET /api/v1/data/capacity
   const cap = await (await fetch(`${base}/api/v1/data/capacity`)).json();
-  assert.equal(cap.providers.total, 27);
-  assert.equal(cap.providers.zero_key, 19);
-  assert.equal(cap.providers.free_key, 8);
+  assert.equal(cap.providers.total, 31);
+  assert.equal(cap.providers.zero_key, 22);
+  assert.equal(cap.providers.free_key, 9);
   assert.ok(cap.breakers.total >= 30);
   assert.equal(cap.database.journal_mode, 'wal');
   assert.equal(cap.processing.bulk_chunk_size, 500);
