@@ -7,6 +7,9 @@ import { persistRegulatoryFilings } from './amfBdif.js';
 import { CircuitBreaker } from './circuitBreaker.js';
 import { StaleWhileRevalidateCache, CACHE_TTLS } from './cache.js';
 import { hasVerifiedClose, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+import { persistRegulatoryPublications } from './amf.js';
+import { persistMacroObservations } from './macroSeries.js';
+import { attestClose, persistQuoteHistory } from './quoteHistory.js';
 import { rankQuoteSources, computeQuoteConsensus, persistQuoteConsensusResult, SOURCE_TO_PROVIDER } from './quoteRouter.js';
 import { recordProviderCall } from './providerMetrics.js';
 
@@ -22,6 +25,32 @@ function toArray(value) {
   }
   return [];
 }
+
+/**
+ * Sources réelles alimentées par chaque job : sert à restaurer, après un redémarrage, la date du
+ * dernier contact réussi (sinon toute source paraît « jamais contactée » jusqu'au prochain passage).
+ */
+const JOB_SOURCES = Object.freeze({
+  ingest_quotes: ['quotes_primary', 'quotes_fallback', 'quotes_tiingo', 'quotes_fmp', 'quotes_twelve_data', 'quotes_eodhd', 'quotes_polygon', 'quotes_finnhub', 'quotes_alpha_vantage'],
+  ingest_quote_history: ['quotes_history'],
+  ingest_fundamentals: ['fundamentals_esef'],
+  ingest_universe: ['universe_paris'],
+  ingest_news: ['news_rss_1', 'news_rss_2', 'news_rss_3', 'news_rss_4', 'news_rss_5'],
+  ingest_news_gdelt: ['news_gdelt'],
+  ingest_dividends: ['dividends_feed', 'dividends_yahoo'],
+  ingest_earnings: ['earnings_feed'],
+  ingest_insider: ['insider_edgar', 'amf_bdif'],
+  ingest_political: ['political_hatvp', 'political_house_clerk'],
+  ingest_macro: ['macro_ecb_fx', 'macro_frankfurter', 'macro_ecb', 'macro_us_treasury', 'macro_fred', 'macro_eurostat'],
+  ingest_macro_series: ['macro_series'],
+  ingest_reference: ['reference_identifiers'],
+  ingest_regulatory: ['regulatory_amf'],
+});
+
+/** Libellé `source` persisté par adaptateur de taux de change (tous publient les taux de référence BCE). */
+const MACRO_FX_SOURCE_LABELS = Object.freeze({ macro_ecb_fx: 'live:ecb-exr', macro_frankfurter: 'live:frankfurter-ecb' });
+/** Identifiant du registre fournisseurs (télémétrie provider_metrics) par adaptateur de change. */
+const MACRO_FX_PROVIDER_IDS = Object.freeze({ macro_ecb_fx: 'ecb_data_portal', macro_frankfurter: 'frankfurter' });
 
 export class IngestionService {
   /**
@@ -52,6 +81,12 @@ export class IngestionService {
       quotes_finnhub: new CircuitBreaker('quotes_finnhub'),
       quotes_twelve_data: new CircuitBreaker('quotes_twelve_data'),
       quotes_polygon: new CircuitBreaker('quotes_polygon'),
+      news_gdelt: new CircuitBreaker('news_gdelt'),
+      macro_series: new CircuitBreaker('macro_series'),
+      reference_identifiers: new CircuitBreaker('reference_identifiers'),
+      quotes_history: new CircuitBreaker('quotes_history'),
+      fundamentals_esef: new CircuitBreaker('fundamentals_esef'),
+      universe_paris: new CircuitBreaker('universe_paris'),
       news_rss_1: new CircuitBreaker('news_rss_1'),
       news_rss_2: new CircuitBreaker('news_rss_2'),
       news_rss_3: new CircuitBreaker('news_rss_3'),
@@ -61,6 +96,7 @@ export class IngestionService {
       dividends_yahoo: new CircuitBreaker('dividends_yahoo'),
       dividends_twelve_data: new CircuitBreaker('dividends_twelve_data'),
       earnings_feed: new CircuitBreaker('earnings_feed'),
+      macro_ecb_fx: new CircuitBreaker('macro_ecb_fx'),
       sec_companyfacts: new CircuitBreaker('sec_companyfacts'),
       earnings_finnhub: new CircuitBreaker('earnings_finnhub'),
       earnings_alpha_vantage: new CircuitBreaker('earnings_alpha_vantage'),
@@ -73,6 +109,7 @@ export class IngestionService {
       macro_global: new CircuitBreaker('macro_global'),
       macro_eia: new CircuitBreaker('macro_eia'),
       insider_edgar: new CircuitBreaker('insider_edgar'),
+      regulatory_amf: new CircuitBreaker('regulatory_amf'),
       amf_bdif: new CircuitBreaker('amf_bdif'),
       political_hatvp: new CircuitBreaker('political_hatvp'),
       political_house_clerk: new CircuitBreaker('political_house_clerk'),
@@ -144,7 +181,7 @@ export class IngestionService {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
       ON CONFLICT(ticker, date) DO UPDATE SET
         open=excluded.open, high=excluded.high, low=excluded.low, close=excluded.close, volume=excluded.volume,
-        adj_close=excluded.adj_close, source=excluded.source, updated=excluded.updated,
+        adj_close=COALESCE(excluded.adj_close, quotes_daily.adj_close), source=excluded.source, updated=excluded.updated,
         close_verified_at=CASE WHEN excluded.close_verified_at IS NOT NULL THEN excluded.close_verified_at
           WHEN quotes_daily.close=excluded.close AND quotes_daily.source=excluded.source THEN quotes_daily.close_verified_at ELSE NULL END,
         close_verification=CASE WHEN excluded.close_verified_at IS NOT NULL THEN excluded.close_verification
@@ -167,7 +204,8 @@ export class IngestionService {
     if ((q.close_verified_at != null || q.close_verification != null) && !hasVerifiedClose(q, { timezone: this.timezone })) {
       throw new Error(`Attestation de clôture invalide pour ${ticker}`);
     }
-    return q;
+    // Séance terminée depuis plus d'une heure : clôture attestée par l'opérateur (règle hasVerifiedClose).
+    return attestClose(q);
   }
 
   /**
@@ -307,73 +345,92 @@ export class IngestionService {
     return this.fetchQuote(ticker, { forceRefresh: true, mode: 'consensus', maxSources, priority: 'priority' });
   }
 
-  /** Ingestion macro : taux de change officiels, normalisés en signaux de direction. */
+  /**
+   * Ingestion macro : taux de change de référence BCE, normalisés en signaux de direction.
+   * Ordre : BCE Data Portal (`macro_ecb_fx`, source primaire) puis Frankfurter (`macro_frankfurter`,
+   * republication des mêmes taux BCE). La première source valide l'emporte ; l'identifiant
+   * du signal ne dépend pas de la source (même fait publié), le libellé `source` si.
+   */
   async fetchMacro() {
-    const adapter = this.adapters.macro_frankfurter;
-    // Fournisseur désactivé dans le registre (Admin › Fournisseurs) : aucune requête.
-    if (this.enableLiveFetch && this.configuredSources?.macro_frankfurter === false) {
+    const order = ['macro_ecb_fx', 'macro_frankfurter'];
+    const disabled = (name) => this.enableLiveFetch && this.configuredSources?.[name] === false;
+    // Fournisseurs désactivés dans le registre (Admin › Fournisseurs) : aucune requête.
+    const candidates = order.filter((name) => !disabled(name));
+    if (!candidates.length) {
       return { items: [], disabled: true, degraded: false, sourcesDown: [], sourcesIncomplete: [] };
     }
-    if (typeof adapter !== 'function') {
-      return { items: [], degraded: true, sourcesDown: ['macro_frankfurter'], sourcesIncomplete: [] };
+    const runnable = candidates.filter((name) => typeof this.adapters[name] === 'function');
+    if (!runnable.length) {
+      return { items: [], degraded: true, sourcesDown: candidates, sourcesIncomplete: [] };
     }
     const sourcesDown = [];
-    const startedAt = Date.now();
-    try {
-      const rates = await this.breakers.macro_frankfurter.execute(adapter);
-      const base = String(rates.base || '').toUpperCase();
-      // Garde-fou anti-anticipation : le pipeline consomme les signaux macro
-      // filtrés sur leur date d'insertion (`created`), pas sur leur période.
-      // Une période future ou invalide deviendrait donc immédiatement
-      // utilisable — elle est rejetée ici (la source est comptée en échec).
-      const today = marketDate(new Date(), this.timezone);
-      if (!isValidCivilDate(String(rates.date || '')) || rates.date > today) {
-        throw new Error('Date de taux de change invalide ou future.');
-      }
-      const previousRateQuery = this.db.prepare("SELECT value FROM macro_signals WHERE indicator = ? AND source = 'live:frankfurter-ecb' AND period < ? ORDER BY period DESC LIMIT 1");
-      const now = new Date().toISOString();
-      const statements = [];
-      for (const [currency, rateRaw] of Object.entries(rates.rates || {})) {
-        const rate = Number(rateRaw);
-        if (!Number.isFinite(rate) || rate <= 0) continue;
-        const previousRate = previousRateQuery.get(`Taux ${base}/${currency}`, rates.date)?.value ?? null;
-        let direction = 0;
-        let severity = 0;
-        if (previousRate && Number.isFinite(previousRate) && previousRate > 0) {
-          direction = Math.round(((rate - previousRate) / previousRate) * 1000) / 1000;
-          severity = Math.min(1, Math.abs(direction) / 2);
-        }
-        statements.push({
-          id: `macro_fx_${base}${currency}_${rates.date}`,
-          theme: 'Change et liquidité',
-          indicator: `Taux ${base}/${currency}`,
-          value: rate,
-          unit: 'rate',
-          period: rates.date,
-          direction,
-          impact_duration_days: 5,
-          severity,
-          sectors_json: JSON.stringify([]),
-          source: 'live:frankfurter-ecb',
-          schema_version: 1,
-          created: now,
-          updated: now,
+    for (const name of runnable) {
+      const startedAt = Date.now();
+      try {
+        const statements = await this.#ingestFxRates(name);
+        recordProviderCall(this.db, MACRO_FX_PROVIDER_IDS[name], { ok: true, status: 200, latencyMs: Math.max(0, Date.now() - startedAt) });
+        return { items: statements, degraded: false, source: name, sourcesDown, sourcesIncomplete: [] };
+      } catch (err) {
+        recordProviderCall(this.db, MACRO_FX_PROVIDER_IDS[name], { ok: false, latencyMs: Math.max(0, Date.now() - startedAt), errorCode: err?.code || 'FETCH_ERROR' });
+        sourcesDown.push(name);
+        this.logger.warn('Flux macro indisponible', {
+          job: 'ingest_macro',
+          errorClass: 'transient',
+          context: { source: name, error: 'Taux de change indisponibles (détails sensibles masqués).' },
         });
       }
-      this.cache.set('macro:rates', rates, CACHE_TTLS.macro);
-      this.persistMacro(statements);
-      recordProviderCall(this.db, 'frankfurter', { ok: true, status: 200, latencyMs: Math.max(0, Date.now() - startedAt) });
-      return { items: statements, degraded: false, sourcesDown: [], sourcesIncomplete: [] };
-    } catch (err) {
-      recordProviderCall(this.db, 'frankfurter', { ok: false, latencyMs: Math.max(0, Date.now() - startedAt), errorCode: err?.code || 'FETCH_ERROR' });
-      sourcesDown.push('macro_frankfurter');
-      this.logger.warn('Flux macro indisponible', {
-        job: 'ingest_macro',
-        errorClass: 'transient',
-        context: { source: 'macro_frankfurter', error: 'Taux de change indisponibles (détails sensibles masqués).' },
-      });
-      return { items: [], degraded: true, sourcesDown, sourcesIncomplete: [] };
     }
+    return { items: [], degraded: true, sourcesDown, sourcesIncomplete: [] };
+  }
+
+  async #ingestFxRates(name) {
+    const sourceLabel = MACRO_FX_SOURCE_LABELS[name];
+    const rates = await this.breakers[name].execute(this.adapters[name]);
+    const base = String(rates.base || '').toUpperCase();
+    // Garde-fou anti-anticipation : le pipeline consomme les signaux macro
+    // filtrés sur leur date d'insertion (`created`), pas sur leur période.
+    // Une période future ou invalide deviendrait donc immédiatement
+    // utilisable — elle est rejetée ici (la source est comptée en échec).
+    const today = marketDate(new Date(), this.timezone);
+    if (!isValidCivilDate(String(rates.date || '')) || rates.date > today) {
+      throw new Error('Date de taux de change invalide ou future.');
+    }
+    // Variation calculée contre la dernière valeur BCE connue, quelle que soit la source de transport.
+    const labels = Object.values(MACRO_FX_SOURCE_LABELS);
+    const previousRateQuery = this.db.prepare(`SELECT value FROM macro_signals WHERE indicator = ? AND source IN (${labels.map(() => '?').join(', ')}) AND period < ? ORDER BY period DESC LIMIT 1`);
+    const now = new Date().toISOString();
+    const statements = [];
+    for (const [currency, rateRaw] of Object.entries(rates.rates || {})) {
+      const rate = Number(rateRaw);
+      if (!Number.isFinite(rate) || rate <= 0) continue;
+      const previousRate = previousRateQuery.get(`Taux ${base}/${currency}`, ...labels, rates.date)?.value ?? null;
+      let direction = 0;
+      let severity = 0;
+      if (previousRate && Number.isFinite(previousRate) && previousRate > 0) {
+        direction = Math.round(((rate - previousRate) / previousRate) * 1000) / 1000;
+        severity = Math.min(1, Math.abs(direction) / 2);
+      }
+      statements.push({
+        id: `macro_fx_${base}${currency}_${rates.date}`,
+        theme: 'Change et liquidité',
+        indicator: `Taux ${base}/${currency}`,
+        value: rate,
+        unit: 'rate',
+        period: rates.date,
+        direction,
+        impact_duration_days: 5,
+        severity,
+        sectors_json: JSON.stringify([]),
+        source: sourceLabel,
+        schema_version: 1,
+        created: now,
+        updated: now,
+      });
+    }
+    if (!statements.length) throw new Error('Aucun taux exploitable.');
+    this.cache.set('macro:rates', rates, CACHE_TTLS.macro);
+    this.persistMacro(statements);
+    return statements;
   }
 
   /** Persistance idempotente des signaux macro (clé : identifiant du signal). */
@@ -724,6 +781,150 @@ export class IngestionService {
     return { items: [...byId.values()], degraded: sourcesDown.length > 0 && all.length === 0, sourcesDown };
   }
 
+  /**
+   * Information réglementée AMF (Info-financière). Pas d'équivalent local : hors mode live,
+   * rien n'est produit (jamais de publication fictive). Persistance idempotente par identifiant DILA.
+   */
+  async fetchRegulatory() {
+    const name = 'regulatory_amf';
+    if (this.enableLiveFetch && this.configuredSources?.[name] === false) {
+      return { items: [], written: 0, disabled: true, degraded: false, sourcesDown: [] };
+    }
+    const adapter = this.adapters[name];
+    if (typeof adapter !== 'function') {
+      return { items: [], written: 0, local_only: !this.enableLiveFetch, degraded: this.enableLiveFetch, sourcesDown: this.enableLiveFetch ? [name] : [] };
+    }
+    try {
+      const result = await this.breakers[name].execute(adapter);
+      const items = Array.isArray(result?.records) ? result.records : [];
+      const written = persistRegulatoryPublications(this.db, items);
+      return { items, written, total: result?.total ?? items.length, truncated: Boolean(result?.truncated), skipped: result?.skipped || null, degraded: Boolean(result?.truncated), sourcesDown: [] };
+    } catch {
+      this.logger.warn('Information réglementée AMF indisponible', {
+        job: 'ingest_regulatory', errorClass: 'transient',
+        context: { source: name, error: 'Info-financière indisponible (détails sensibles masqués).' },
+      });
+      return { items: [], written: 0, degraded: true, sourcesDown: [name] };
+    }
+  }
+
+  /**
+   * Exécution générique d'une source « collecte + persistance » : désactivée → aucune requête ;
+   * absente hors live → rien (jamais de donnée fictive) ; échec → dégradé sans écriture.
+   */
+  async #runSource(name, job, persist) {
+    if (this.enableLiveFetch && this.configuredSources?.[name] === false) return { written: 0, disabled: true, degraded: false, sourcesDown: [] };
+    if (typeof this.adapters[name] !== 'function') {
+      return { written: 0, local_only: !this.enableLiveFetch, degraded: this.enableLiveFetch, sourcesDown: this.enableLiveFetch ? [name] : [] };
+    }
+    try {
+      const result = await this.breakers[name].execute(this.adapters[name]);
+      return { ...persist(result), sourcesDown: [] };
+    } catch {
+      this.logger.warn(`Source indisponible (${name})`, { job, errorClass: 'transient', context: { source: name, error: 'Source indisponible (détails sensibles masqués).' } });
+      return { written: 0, degraded: true, sourcesDown: [name] };
+    }
+  }
+
+  /** Séries macro officielles (BCE, Eurostat, OCDE) → macro_observations (hors score). */
+  fetchMacroSeries() {
+    return this.#runSource('macro_series', 'ingest_macro_series', (r) => ({
+      written: persistMacroObservations(this.db, r.items), fetched: r.items.length, failed: r.failed, degraded: r.failed.length > 0,
+    }));
+  }
+
+  /** Référentiel LEI / FIGI : ne remplit que les identifiants manquants, jamais d'écrasement. */
+  fetchReferenceIdentifiers() {
+    return this.#runSource('reference_identifiers', 'ingest_reference', (r) => {
+      const now = new Date().toISOString();
+      const stmt = this.db.prepare(`UPDATE companies SET lei = COALESCE(lei, ?), figi = COALESCE(figi, ?), composite_figi = COALESCE(composite_figi, ?),
+        identifiers_checked_at = ? WHERE ticker = ?`);
+      let written = 0;
+      for (const u of r.updates || []) {
+        stmt.run(u.lei ?? null, u.figi ?? null, u.composite_figi ?? null, now, u.ticker);
+        if (u.lei || u.figi) written += 1;
+      }
+      return { written, failed: r.failed || [], degraded: (r.failed || []).length > 0 };
+    });
+  }
+
+  /**
+   * Historique journalier réel des titres suivis : 10 ans au premier passage (moins de 200 séances
+   * en base), 1 mois ensuite. Échec isolé par titre ; clôtures attestées seulement après la séance.
+   */
+  async fetchQuoteHistory({ tickers = null } = {}) {
+    const name = 'quotes_history';
+    if (this.enableLiveFetch && this.configuredSources?.[name] === false) return { written: 0, attested: 0, disabled: true, degraded: false, failed: [], sourcesDown: [] };
+    if (typeof this.adapters[name] !== 'function') {
+      return { written: 0, attested: 0, local_only: !this.enableLiveFetch, degraded: this.enableLiveFetch, failed: [], sourcesDown: this.enableLiveFetch ? [name] : [] };
+    }
+    // Tout l'univers (liste de suivi d'abord), par paquets de 4 requêtes parallèles.
+    const list = tickers || this.db.prepare('SELECT ticker FROM companies ORDER BY watchlist DESC, ticker').all().map((r) => r.ticker);
+    const count = this.db.prepare("SELECT COUNT(*) AS n FROM quotes_daily WHERE ticker = ? AND source NOT LIKE 'seed:%'");
+    let written = 0;
+    let attested = 0;
+    const failed = [];
+    const providers = {};
+    const one = async (ticker) => {
+      const range = count.get(ticker).n < 200 ? '10y' : '1mo';
+      const history = await this.adapters[name](ticker, { range });
+      const result = persistQuoteHistory(this.db, history.bars);
+      written += result.written;
+      attested += result.attested;
+      providers[ticker] = { provider: history.provider, bars: history.bars.length, range };
+    };
+    for (let i = 0; i < list.length; i += 4) {
+      const batch = list.slice(i, i + 4);
+      const results = await Promise.allSettled(batch.map((t) => one(t)));
+      results.forEach((res, k) => {
+        if (res.status === 'fulfilled') return;
+        failed.push(batch[k]);
+        this.logger.warn(`Historique de cours indisponible (${batch[k]})`, { job: 'ingest_quote_history', errorClass: 'transient', context: { source: name, ticker: batch[k] } });
+      });
+    }
+    // Disjoncteur : succès si au moins un titre a abouti, échec si tous ont échoué.
+    if (list.length && failed.length === list.length) this.breakers[name].recordFailure(new Error('Historique indisponible pour tous les titres'));
+    else if (list.length) this.breakers[name].recordSuccess();
+    if (written) this.cache.clear?.();
+    return { written, attested, providers, failed, degraded: failed.length > 0, sourcesDown: failed.length === list.length && list.length ? [name] : [] };
+  }
+
+  /**
+   * Univers élargi : ajoute les émetteurs validés (watchlist = 0, secteur « Non classé » : aucun
+   * classement sectoriel gratuit et fiable n'est disponible). Jamais de modification des sociétés existantes.
+   */
+  fetchUniverse() {
+    return this.#runSource('universe_paris', 'ingest_universe', (r) => {
+      const now = new Date().toISOString();
+      const ins = this.db.prepare(`INSERT OR IGNORE INTO companies (id, ticker, name, sector, country, currency, isin, lei, watchlist, aliases_json, source, schema_version, created, updated)
+        VALUES (?, ?, ?, 'Non classé', ?, ?, ?, ?, 0, '[]', ?, 1, ?, ?)`);
+      let written = 0;
+      for (const c of r.companies || []) {
+        if (!/^[A-Z0-9][A-Z0-9.-]{0,29}$/.test(c.ticker)) continue;
+        const lei = typeof c.lei === 'string' && /^[A-Z0-9]{20}$/.test(c.lei) ? c.lei : null;
+        written += ins.run(`co_${c.ticker.replaceAll('.', '_')}`, c.ticker, String(c.name || c.ticker).slice(0, 200), (c.country || 'FR').slice(0, 3), c.currency || 'EUR',
+          c.isin || null, lei, c.source || 'live:amf-universe+yahoo', now, now).changes;
+      }
+      const rejectedByReason = {};
+      for (const x of r.rejected || []) rejectedByReason[x.reason] = (rejectedByReason[x.reason] || 0) + 1;
+      return { written, fetched: (r.companies || []).length, rejected: rejectedByReason, skipped_existing: r.skipped_existing ?? 0, degraded: false };
+    });
+  }
+
+  /** Fondamentaux annuels ESEF → table earnings (upsert par ticker + période, point-in-time). */
+  fetchFundamentals() {
+    return this.#runSource('fundamentals_esef', 'ingest_fundamentals', (r) => ({
+      written: this.persistEarnings(r.rows), fetched: r.rows.length, skipped: r.skipped, downloads: r.downloads, failed: r.failed, degraded: r.failed.length > 0,
+    }));
+  }
+
+  /** Actualités GDELT (tonalité lexicale du titre, comme les flux RSS). */
+  fetchGdelt() {
+    return this.#runSource('news_gdelt', 'ingest_news_gdelt', (r) => ({
+      written: this.persistNews(r.items), fetched: r.items.length, failed: r.failed_tickers, degraded: r.failed_tickers.length > 0,
+    }));
+  }
+
   async fetchInsider() {
     const sourcesDown = [];
     const all = [];
@@ -770,6 +971,32 @@ export class IngestionService {
   }
 
   persistPolitical(items, options) { return persistPolitical(this.db, items, options); }
+
+  /**
+   * Restaure le dernier succès RÉEL de chaque source depuis `job_runs` (7 derniers jours) : une source
+   * listée dans `sources_down` du run n'est pas restaurée. Les compteurs d'échec repartent de zéro.
+   */
+  restoreSourceState({ maxAgeDays = 7, now = new Date() } = {}) {
+    const since = new Date(now.getTime() - maxAgeDays * 86_400_000).toISOString();
+    const lastRun = this.db.prepare(`SELECT ended_at, details_json FROM job_runs WHERE job = ? AND status IN ('ok', 'degraded')
+      AND ended_at IS NOT NULL AND ended_at >= ? ORDER BY ended_at DESC LIMIT 1`);
+    let restored = 0;
+    for (const [job, sources] of Object.entries(JOB_SOURCES)) {
+      const run = lastRun.get(job, since);
+      if (!run) continue;
+      let details = {};
+      try { details = JSON.parse(run.details_json || '{}'); } catch { details = {}; }
+      const down = new Set([...(details.sources_down || []), ...(details.disabled ? sources : []), ...(details.local_only ? sources : [])]);
+      for (const name of sources) {
+        const breaker = this.breakers[name];
+        if (!breaker || down.has(name) || breaker.lastSuccessAt) continue;
+        if (typeof this.adapters[name] !== 'function') continue;
+        breaker.lastSuccessAt = run.ended_at;
+        restored += 1;
+      }
+    }
+    return restored;
+  }
 
   /** Collecte des séries officielles BCE Data Portal (SDMX REST CSV) et persistance dans macro_signals. */
   async fetchEcbMacro() {

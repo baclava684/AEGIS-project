@@ -106,7 +106,8 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
   const today = marketDate(now, timezone);
   const weekStart = addCalendarDays(today, -7);
   const nextWeek = addCalendarDays(today, 7);
-  const companies = db.prepare('SELECT * FROM companies ORDER BY ticker ASC').all();
+  // Rapport centré sur la liste de suivi (l'univers élargi n'a pas de prévision individuelle).
+  const companies = db.prepare('SELECT * FROM companies WHERE watchlist = 1 ORDER BY ticker ASC').all();
   const openFcs = db.prepare("SELECT * FROM forecasts WHERE status = 'open' AND julianday(issued_at) <= julianday(?) ORDER BY julianday(issued_at) DESC").all(nowIso);
   const recos = db.prepare("SELECT * FROM recommendations WHERE status = 'en_cours' AND julianday(created) <= julianday(?) ORDER BY julianday(created) DESC").all(nowIso);
   const strategies = listStrategies(db);

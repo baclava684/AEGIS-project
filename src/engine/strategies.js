@@ -1,3 +1,4 @@
+import { computeDividendYields } from './dividends.js';
 import crypto from 'node:crypto';
 import { slugify } from '../vault/vaultClient.js';
 import { httpError } from '../errors.js';
@@ -141,16 +142,30 @@ function allocationRationale(item) {
   return `Rendement ${item.divYield === null ? 'donnée manquante' : `${item.divYield.toFixed(2)} %`}, volatilité ${item.vol === null ? 'donnée manquante' : `${item.vol.toFixed(1)} %`}, secteur ${item.co.sector}. Score multifactoriel ${item.model_score}/100${strengths.length ? ` ; ${strengths.join(', ')}` : ''}${item.quality === 'demo' ? ' ; données de démonstration' : item.quality === 'unverified' ? ' ; provenance à vérifier' : ''}.`;
 }
 
+/** Sociétés de l'univers élargi aux données assez longues, continues et liquides pour une allocation. */
+export function eligibleUniverseCompanies(db, { minSessions = 500, minMedianTurnover = 1_000_000, breakLogReturn = Math.log(2.5) } = {}) {
+  const rowsStmt = db.prepare("SELECT close, volume FROM quotes_daily WHERE ticker = ? AND close > 0 AND source NOT LIKE 'seed:%' ORDER BY date DESC LIMIT 756");
+  return db.prepare('SELECT * FROM companies WHERE watchlist = 0').all().filter((c) => {
+    const rows = rowsStmt.all(c.ticker);
+    if (rows.length < Math.min(minSessions, 756)) return false;
+    for (let k = 1; k < rows.length; k += 1) if (Math.abs(Math.log(rows[k - 1].close / rows[k].close)) > breakLogReturn) return false;
+    const turnover = rows.filter((r) => Number.isFinite(r.volume) && r.volume > 0).map((r) => r.close * r.volume).sort((a, b) => a - b);
+    if (turnover.length < rows.length / 2) return false;
+    return turnover[Math.floor(turnover.length / 2)] >= minMedianTurnover;
+  });
+}
+
 export async function proposeStrategy(db, vault, constraints = {}, { timezone = 'Europe/Paris' } = {}) {
   const {
     name = null, risk_level = 'moderee', max_drawdown_pct = 15, target_volatility = 14,
     sectors = [], exclusions = [], horizon = '3A', yield_ratio = 40,
-    reinvest_dividends = true, author = 'engine',
+    reinvest_dividends = true, author = 'engine', universe = false,
   } = constraints;
   if (!['faible', 'moderee', 'elevee'].includes(risk_level) || !['engine', 'user'].includes(author) || !['1A', '3A', '5A'].includes(horizon) || typeof reinvest_dividends !== 'boolean') {
     throw httpError(400, 'Niveau de risque, horizon, réinvestissement ou auteur invalide.');
   }
   if (!Array.isArray(sectors) || !Array.isArray(exclusions)) throw httpError(400, 'Secteurs et exclusions doivent être des listes.');
+  if (typeof universe !== 'boolean') throw httpError(400, 'universe doit être un booléen.');
   if (!Number.isFinite(Number(yield_ratio)) || Number(yield_ratio) < 0 || Number(yield_ratio) > 100 ||
       !Number.isFinite(Number(max_drawdown_pct)) || Number(max_drawdown_pct) <= 0 ||
       !Number.isFinite(Number(target_volatility)) || Number(target_volatility) <= 0) {
@@ -162,7 +177,10 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
   const maxDrawdownTarget = Number(max_drawdown_pct);
   const exclSet = new Set(exclusions.map((e) => String(e).trim().toUpperCase()).filter(Boolean));
   const sectorFilter = sectors.map((s) => String(s).toLowerCase().trim()).filter(Boolean);
-  const companies = db.prepare('SELECT * FROM companies').all();
+  // Liste de suivi par défaut ; `universe: true` ajoute l'univers élargi, filtré sur la qualité des données
+  // (≥ 500 séances, aucune rupture non ajustée sur 3 ans, capitaux échangés médians ≥ 1 M€/jour).
+  const companies = db.prepare('SELECT * FROM companies WHERE watchlist = 1').all();
+  if (universe) companies.push(...eligibleUniverseCompanies(db));
   const pool = companies.filter((c) => !exclSet.has(c.ticker.toUpperCase()) &&
     (sectorFilter.length === 0 || sectorFilter.some((s) => c.sector.toLowerCase().includes(s))));
   if (pool.length === 0) throw httpError(422, 'Aucune société compatible avec les secteurs et exclusions demandés.');
@@ -186,7 +204,16 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
     const measuredVolatility = features.volatility.measured && verifiedRows.length >= 21
       ? Number((features.volatility.annualized * 100).toFixed(2))
       : null;
-    const divYield = Number.isFinite(div?.yield_pct) ? div.yield_pct : null;
+    // Rendement publié s'il existe ; sinon rendement 12 mois glissants recalculé sur les détachements réels
+    // (même calcul que l'onglet Dividendes, sources démo/non vérifiées exclues).
+    let divYield = Number.isFinite(div?.yield_pct) ? div.yield_pct : null;
+    if (divYield === null) {
+      const ttm = computeDividendYields(db, { asOf: today, ticker: co.ticker, limit: 1 }).data?.[0];
+      // Rendement signalé « élevé, à vérifier » (≥ 8 % : versement exceptionnel probable, ex. Bolloré 2026)
+      // ou fenêtre à double comptage : non récurrent, il ne doit pas piloter une allocation → inconnu.
+      const unreliable = (ttm?.flags || []).some((f) => f.startsWith('high_yield') || f.startsWith('window_may_double_count'));
+      if (Number.isFinite(ttm?.yield_pct) && !unreliable) divYield = Number(ttm.yield_pct.toFixed(2));
+    }
     const revenue = Number.isFinite(earn?.revenue) ? earn.revenue : null;
     const fcfMargin = Number.isFinite(earn?.fcf) && revenue && revenue > 0 ? earn.fcf / revenue * 100 : null;
     const margin = Number.isFinite(earn?.ebit_margin_pct) ? earn.ebit_margin_pct : null;
@@ -201,7 +228,15 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
       Number.isFinite(margin) ? margin / 4 : null,
       surprise,
     ]);
-    const earningsYield = Number.isFinite(earn?.per) && earn.per > 0 ? 100 / earn.per : null;
+    // PER publié ; sinon rendement bénéficiaire dérivé du BPA déposé (dernier exercice connu à la date)
+    // et de la dernière clôture attestée, UNIQUEMENT si la devise du dépôt est celle de la cotation
+    // (aucune conversion de change n'est inventée).
+    let earningsYield = Number.isFinite(earn?.per) && earn.per > 0 ? 100 / earn.per : null;
+    if (earningsYield === null && Number.isFinite(earn?.eps) && earn.eps > 0 && verifiedRows.length) {
+      const filingCurrency = String(earn.source || '').match(/^live:(?:esef|sec):([A-Z]{3})/)?.[1] || null;
+      const lastClose = verifiedRows[verifiedRows.length - 1].close;
+      if (filingCurrency && filingCurrency === co.currency && Number.isFinite(lastClose) && lastClose > 0) earningsYield = (earn.eps / lastClose) * 100;
+    }
     const fcfYield = Number.isFinite(earn?.fcf) && Number.isFinite(co.market_cap) && co.market_cap > 0 ? earn.fcf / co.market_cap * 100 : null;
     const valueRaw = finiteMean([earningsYield, fcfYield]);
     const momentumRaw = features.volatility.measured && features.momentum.m63 !== null

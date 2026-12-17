@@ -4,7 +4,7 @@
 
 <h1 align="center">Méridien</h1>
 <p align="center"><strong>Seven-layer stock research, built to learn from every forecast.</strong></p>
-<p align="center">Turn scattered market signals into a structured investment thesis—and keep the evidence behind every call.</p>
+<p align="center">Turn scattered market signals into a structured investment thesis and keep the evidence behind every call.</p>
 
 <p align="center">
   <a href="https://github.com/baclava684/Meridian-project/archive/refs/heads/main.zip"><strong>⬇ Download ZIP</strong></a> ·
@@ -74,9 +74,9 @@ The output is more than a score: it includes a P10–P50–P90 forecast range, a
 
 Use the web terminal, integrate the [REST API](openapi.yaml), or connect an AI assistant through the [Model Context Protocol (MCP) server](MCP.md).
 
-## Run the demo
+## Run it with real data
 
-You need [Node.js 22.16 or newer](https://nodejs.org/en/download) with npm. **No `npm install` required for the demo; the app has no external runtime dependencies.** The interface is available in French and English (switch in **Settings**).
+You need [Node.js 22.16 or newer](https://nodejs.org/en/download) with npm. **No `npm install` required; the app has no external runtime dependencies.** The interface is available in French and English (switch in **Settings**).
 
 ### 1. Get the source
 
@@ -97,21 +97,23 @@ Copy `.env.example` to `.env` using your file manager or terminal:
 cp .env.example .env
 ```
 
-On Windows PowerShell, use `Copy-Item .env.example .env`. The example already binds the server to `HOST=127.0.0.1` and keeps live network fetching off (`ENABLE_LIVE_FETCH=false`), so the demo stays local and offline by default. Leave the database and vault paths at their defaults so the demo stays separate from your own research.
+On Windows PowerShell, use `Copy-Item .env.example .env`. The example binds the server to `HOST=127.0.0.1` and runs in **real mode**: `ENABLE_LIVE_FETCH=true` and `SEED_DEMO_DATA=false`. A fresh database receives only the watchlist declared in `config/watchlist.json` (identities: ticker, ISIN, sector — no market values), then the first real data load runs automatically: 10 years of daily prices, dividends, ECB/Eurostat/OECD macro series, AMF regulated publications, official news feeds, ESEF annual fundamentals, then forecasts. If your existing `.env` still says `ENABLE_LIVE_FETCH=false`, change it, and use a new `DB_PATH` if your current database holds demo data.
 
 ### 3. Start the terminal
 
 ```bash
 npm run migrate
-npm run seed
+npm run bootstrap:real
 npm start
 ```
+
+`npm run bootstrap:real` performs the first real data load in the foreground and prints a summary (about 3–5 minutes); `npm start` alone does the same in the background. Behind an outbound HTTP proxy, set `NODE_USE_ENV_PROXY=1` (and `NODE_EXTRA_CA_CERTS` if the proxy re-signs TLS). The old fictional demo remains available on a separate database with `SEED_DEMO_DATA=true npm run seed`.
 
 Open [the terminal](http://localhost:3000), then visit [Analyses](http://localhost:3000/analyses). Compare a company’s analysis with its Markdown notes in `Méridien-Vault/`. If the page doesn’t load, check [service health](http://localhost:3000/health) and the terminal logs.
 
 Stop with `Ctrl+C`. Next time, just run `npm start`. Prefer a dedicated window? See the [desktop launcher guide](assets/desktop/README.md).
 
-> **Demo data is fictional and excluded from calibration.** Never seed a production database. Méridien is a research tool, not investment advice.
+> **Real mode is the default; demo data is opt-in, fictional and excluded from calibration.** Never seed a production database. Méridien is a research tool, not investment advice.
 
 ## Explore the research
 

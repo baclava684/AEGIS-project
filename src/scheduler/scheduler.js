@@ -1,3 +1,4 @@
+import { runWalkForwardValidation } from '../engine/walkForward.js';
 import { evaluateAlerts } from '../engine/alerts.js';
 import { dispatchAlertWebhooks } from '../engine/alertNotify.js';
 import crypto from 'node:crypto';
@@ -19,12 +20,21 @@ function safeJobError(err) {
 }
 
 export const JOB_SPECS = [
-  { name: 'ingest_quotes', schedule: { everyMs: 60_000, days: [1, 2, 3, 4, 5], from: '09:00', to: '17:35' }, timeoutMs: 20_000, window: '09:00-17:35 CET ouvrés', retries: 3 },
+  { name: 'ingest_quotes', schedule: { everyMs: 60_000, days: [1, 2, 3, 4, 5], from: '09:00', to: '17:35' }, timeoutMs: 60_000, window: '09:00-17:35 CET ouvrés', retries: 3 },
   { name: 'ingest_news', schedule: { everyMs: 15 * 60_000 }, timeoutMs: 60_000, window: '24/7', retries: 3 },
-  { name: 'ingest_dividends', schedule: { dailyAt: '06:10' }, timeoutMs: 120_000, window: '06:10 CET', retries: 3 },
+  { name: 'ingest_dividends', schedule: { dailyAt: '06:10' }, timeoutMs: 15 * 60_000, window: '06:10 CET', retries: 3 },
   { name: 'ingest_earnings', schedule: { dailyAt: '06:20' }, timeoutMs: 120_000, window: '06:20 CET', retries: 3 },
   { name: 'ingest_political', schedule: { weeklyAt: { weekday: 1, at: '06:40' } }, timeoutMs: 60_000, window: 'Lundi 06:40', retries: 2 },
   { name: 'ingest_insider', schedule: { dailyAt: '06:30' }, timeoutMs: 180_000, window: '06:30 CET', retries: 3 },
+  { name: 'ingest_regulatory', schedule: { everyMs: 60 * 60_000, from: '06:00', to: '22:00' }, timeoutMs: 120_000, window: '06:00-22:00 CET, horaire', retries: 2 },
+  { name: 'ingest_universe', schedule: { weeklyAt: { weekday: 6, at: '06:30' } }, timeoutMs: 15 * 60_000, window: 'Samedi 06:30', retries: 1 },
+  { name: 'model_validation', schedule: { weeklyAt: { weekday: 0, at: '19:40' } }, timeoutMs: 45 * 60_000, window: 'Dimanche 19:40', retries: 1 },
+  { name: 'forecast_daily', schedule: { dailyAt: '19:05', days: [1, 2, 3, 4, 5] }, timeoutMs: 30 * 60_000, window: '19:05 CET ouvrés (après clôture et historique)', retries: 1 },
+  { name: 'ingest_quote_history', schedule: { dailyAt: '18:45' }, timeoutMs: 15 * 60_000, window: '18:45 CET (après clôture + 1 h)', retries: 2 },
+  { name: 'ingest_fundamentals', schedule: { dailyAt: '07:10' }, timeoutMs: 20 * 60_000, window: '07:10 CET', retries: 2 },
+  { name: 'ingest_macro_series', schedule: { everyMs: 6 * 60 * 60_000 }, timeoutMs: 15 * 60_000, window: '24/7, toutes les 6 h', retries: 2 },
+  { name: 'ingest_reference', schedule: { weeklyAt: { weekday: 0, at: '05:10' } }, timeoutMs: 20 * 60_000, window: 'Dimanche 05:10', retries: 2 },
+  { name: 'ingest_news_gdelt', schedule: { everyMs: 60 * 60_000, from: '06:00', to: '23:00' }, timeoutMs: 180_000, window: '06:00-23:00 CET, horaire', retries: 1 },
   { name: 'ingest_macro', schedule: { everyMs: 30 * 60_000 }, timeoutMs: 30_000, window: '24/7', retries: 3 },
   { name: 'discord_ingest', schedule: { everyMs: 30 * 60_000, from: '07:00', to: '23:00' }, timeoutMs: 90_000, window: '07:00-23:00 CET', retries: 2 },
   { name: 'forecast_run', schedule: { weeklyAt: { weekday: 0, at: '18:00' } }, timeoutMs: 15 * 60_000, window: 'Dimanche 18:00 CET', retries: 2 },
@@ -85,12 +95,19 @@ export class JobScheduler {
         const tickers = this.db.prepare('SELECT ticker FROM companies WHERE watchlist = 1').all().map((r) => r.ticker);
         let rows = 0;
         let degraded = false;
-        for (const t of tickers) {
-          const res = await this.ingestion.fetchQuote(t);
-          if (res.degraded) degraded = true;
-          rows += 1;
+        const failed = [];
+        // Par paquets de 4 en parallèle : une source principale indisponible (délai par titre) ne doit pas
+        // faire dépasser le délai du job à toute la liste.
+        for (let i = 0; i < tickers.length; i += 4) {
+          const results = await Promise.allSettled(tickers.slice(i, i + 4).map((t) => this.ingestion.fetchQuote(t)));
+          results.forEach((res, k) => {
+            if (res.status === 'rejected') { degraded = true; failed.push(tickers[i + k]); return; }
+            if (res.value.degraded) degraded = true;
+            rows += 1;
+          });
         }
-        return { rows, degraded };
+        if (failed.length === tickers.length && tickers.length) throw new Error('Aucun cours obtenu (toutes les sources en échec).');
+        return { rows, degraded, details: { failed_tickers: failed } };
       },
       ingest_news: async () => {
         const res = await this.ingestion.fetchNews();
@@ -152,6 +169,41 @@ export class JobScheduler {
             sources_incomplete: result.sourcesIncomplete || [],
           },
         };
+      },
+      ingest_regulatory: async () => {
+        const result = await this.ingestion.fetchRegulatory();
+        return { rows: result.written, degraded: result.degraded, details: { fetched: result.items.length, total: result.total ?? null, truncated: result.truncated || false, disabled: result.disabled || false, local_only: result.local_only || false, skipped: result.skipped || null, sources_down: result.sourcesDown } };
+      },
+      ingest_universe: async () => {
+        const r = await this.ingestion.fetchUniverse();
+        return { rows: r.written, degraded: r.degraded, details: { fetched: r.fetched ?? 0, rejected: r.rejected || {}, skipped_existing: r.skipped_existing ?? 0, disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
+      },
+      // Validation walk-forward du modèle sur l'historique réel ; calibre les intervalles des prévisions.
+      model_validation: async () => {
+        const r = await runWalkForwardValidation(this.db, { timezone: this.timezone });
+        return { rows: r.n, degraded: r.n === 0, details: { run_id: r.run_id, tickers: r.tickers, coverage_p10_p90: r.coverage_p10_p90, brier_skill_score: r.brier_skill_score, pinball_mean: r.pinball_mean, interval_scale: r.interval_calibration?.interval_scale ?? null, duration_ms: r.duration_ms } };
+      },
+      // Prévisions quotidiennes de la liste de suivi, après la collecte de l'historique du jour.
+      forecast_daily: async () => this.handlers.forecast_run(),
+      ingest_quote_history: async () => {
+        const r = await this.ingestion.fetchQuoteHistory();
+        return { rows: r.written, degraded: r.degraded, details: { attested: r.attested, providers: r.providers || {}, failed_tickers: r.failed, disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
+      },
+      ingest_fundamentals: async () => {
+        const r = await this.ingestion.fetchFundamentals();
+        return { rows: r.written, degraded: r.degraded, details: { fetched: r.fetched ?? 0, skipped_known_filings: r.skipped ?? 0, failed_tickers: r.failed || [], disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
+      },
+      ingest_macro_series: async () => {
+        const r = await this.ingestion.fetchMacroSeries();
+        return { rows: r.written, degraded: r.degraded, details: { fetched: r.fetched ?? 0, failed_series: r.failed || [], disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
+      },
+      ingest_reference: async () => {
+        const r = await this.ingestion.fetchReferenceIdentifiers();
+        return { rows: r.written, degraded: r.degraded, details: { failed: r.failed || [], disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
+      },
+      ingest_news_gdelt: async () => {
+        const r = await this.ingestion.fetchGdelt();
+        return { rows: r.written, degraded: r.degraded, details: { fetched: r.fetched ?? 0, failed_tickers: r.failed || [], disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
       },
       ingest_macro: async () => {
         const result = await this.ingestion.fetchMacro();

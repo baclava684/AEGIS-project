@@ -25,6 +25,14 @@ import { fetchPolygonQuote, fetchEiaEnergyMacro } from './extraMarketAdapters.js
 import crypto from 'node:crypto';
 import { isValidCivilDate } from '../engine/marketQuotes.js';
 import { createInsiderAdapter } from './insider.js';
+import { fetchAmfPublications } from './amf.js';
+import { fetchMacroSeries } from './macroSeries.js';
+import { fetchQuoteHistory } from './quoteHistory.js';
+import { buildUniverse, discoverParisIssuers, validateYahooSymbol } from './universe.js';
+import { ESEF_BASE_URL, extractEsefFundamentals, fetchTextCapped, parseEsefIndex, selectEsefFilings } from './xbrlFundamentals.js';
+import { lookupLeiByIsin, mapIsinsToFigi } from './identifiers.js';
+import { fetchGdeltNews } from './gdelt.js';
+import { parseCsvLine } from '../engine/csv.js';
 
 const USER_AGENT = 'Meridien/1.0 (+https://meridien.local)';
 
@@ -264,6 +272,20 @@ export function detectTickers(text, companies) {
 }
 
 /**
+ * Heuristique déterministe commune (RSS, GDELT) : tonalité lexicale, impact et caractère réglementaire
+ * d'un titre et de son résumé. Même règle pour toutes les sources d'actualités.
+ */
+export function scoreHeadline(haystack, title = haystack, hasTicker = false) {
+  const pos = countWords(haystack, POSITIVE_WORDS);
+  const neg = countWords(haystack, NEGATIVE_WORDS);
+  return {
+    sentiment: Number(((pos - neg) / (pos + neg + 2)).toFixed(2)),
+    impact: countWords(title, STRONG_IMPACT_WORDS) > 0 ? 'fort' : (hasTicker ? 'moyen' : 'faible'),
+    regulation: countWords(haystack, REGULATION_WORDS) > 0 ? 1 : 0,
+  };
+}
+
+/**
  * Flux RSS 2.0 ou Atom -> lignes `news` normalisées (id stable par guid/lien/titre).
  * Le sentiment, l'impact et le caractère réglementaire sont heuristiques et déterministes.
  * Les articles sans date de publication valable (ou future) sont exclus, jamais antidatés
@@ -299,11 +321,7 @@ export function parseRssFeed(xml, { sourceName = 'Flux RSS', companies = [], now
     const haystack = `${title} ${summary}`;
     const tickers = detectTickers(haystack, companies);
     const sectors = [...new Set(companies.filter((c) => tickers.includes(c.ticker)).map((c) => c.sector))];
-    const pos = countWords(haystack, POSITIVE_WORDS);
-    const neg = countWords(haystack, NEGATIVE_WORDS);
-    const sentiment = Number(((pos - neg) / (pos + neg + 2)).toFixed(2));
-    const impact = countWords(title, STRONG_IMPACT_WORDS) > 0 ? 'fort' : (tickers.length > 0 ? 'moyen' : 'faible');
-    const regulation = countWords(haystack, REGULATION_WORDS) > 0 ? 1 : 0;
+    const { sentiment, impact, regulation } = scoreHeadline(haystack, title, tickers.length > 0);
 
     items.push({
       id: `news_${crypto.createHash('sha1').update(String(guid)).digest('hex').slice(0, 16)}`,
@@ -557,6 +575,35 @@ export function buildFrankfurterUrl(baseUrl, baseCurrency, quoteCurrencies) {
 }
 
 /**
+ * Taux de référence BCE (Data Portal, SDMX `format=csvdata`, série EXR.D.<devise>.EUR.SP00.A).
+ * Contrat identique à parseFrankfurterRates : { date, base: 'EUR', rates }.
+ * Toutes les devises retenues partagent la date la plus récente publiée : une devise
+ * en retard (série non mise à jour ce jour-là) est écartée plutôt que datée à tort.
+ */
+export function parseEcbExrCsv(text) {
+  const lines = String(text ?? '').replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => line.trim());
+  if (lines.length < 2) throw new Error('Réponse BCE vide ou illisible (CSV attendu).');
+  const header = parseCsvLine(lines[0]);
+  const col = (name) => header.indexOf(name);
+  const [iCur, iDenom, iType, iPeriod, iValue] = ['CURRENCY', 'CURRENCY_DENOM', 'EXR_TYPE', 'TIME_PERIOD', 'OBS_VALUE'].map(col);
+  if ([iCur, iDenom, iType, iPeriod, iValue].some((index) => index < 0)) throw new Error('Réponse BCE incomplète (colonnes EXR manquantes).');
+  const byDate = new Map();
+  for (const line of lines.slice(1)) {
+    const row = parseCsvLine(line);
+    const currency = String(row[iCur] || '').toUpperCase();
+    const date = String(row[iPeriod] || '');
+    const value = Number(row[iValue]);
+    if (row[iDenom] !== 'EUR' || row[iType] !== 'SP00' || !/^[A-Z]{3}$/.test(currency)) continue;
+    if (!isValidCivilDate(date) || row[iValue] === '' || !Number.isFinite(value) || value <= 0) continue;
+    if (!byDate.has(date)) byDate.set(date, {});
+    byDate.get(date)[currency] = value;
+  }
+  if (!byDate.size) throw new Error('Réponse BCE sans observation exploitable.');
+  const date = [...byDate.keys()].sort().at(-1);
+  return { date, base: 'EUR', rates: byDate.get(date) };
+}
+
+/**
  * Construit les adaptateurs live. Tout flux non configuré lève une erreur explicite :
  * le circuit breaker et le mode dégradé prennent le relais sans inventer de données.
  *
@@ -564,10 +611,12 @@ export function buildFrankfurterUrl(baseUrl, baseCurrency, quoteCurrencies) {
  * - cours : Stooq puis Yahoo ; FMP s’ajoute comme source résiliente lorsque la clé est fournie.
  * - dividendes : flux déclaré, puis historique public Yahoo ; résultats : FMP puis flux déclaré.
  * - actualités : trois flux RSS indépendants.
- * - macro : Frankfurter (taux officiels), sans clé.
+ * - macro : BCE Data Portal (taux de référence officiels), puis Frankfurter (republication BCE), sans clé.
  */
 export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecret = null }) {
-  const companies = db.prepare('SELECT ticker, name, sector, aliases_json FROM companies').all();
+  // Détection de sociétés dans les actualités : liste de suivi seulement (les noms abrégés de l'univers
+  // élargi produiraient des faux positifs).
+  const companies = db.prepare('SELECT ticker, name, sector, aliases_json FROM companies WHERE watchlist = 1').all();
   const timeoutMs = config.liveFetchTimeoutMs || 8_000;
   const urlFor = (template, ticker) => String(template)
     .replaceAll('{ticker}', encodeURIComponent(ticker))
@@ -584,7 +633,8 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
   const newsAdapter = (url, name) => {
     if (!url) return notConfigured(`Flux d'actualités « ${name} »`, 'NEWS_RSS_N_URL');
     return async () => parseRssFeed(
-      await fetchText(url, { fetchImpl, timeoutMs, headers: { Accept: 'application/rss+xml, application/xml, text/xml' } }),
+      // Flux institutionnels volumineux (AMF ~230 Ko) : délai propre (NEWS_FETCH_TIMEOUT_MS, 20 s par défaut).
+      await fetchText(url, { fetchImpl, timeoutMs: config.newsFetchTimeoutMs ?? timeoutMs, headers: { Accept: 'application/rss+xml, application/xml, text/xml' } }),
       { sourceName: name, companies },
     );
   };
@@ -609,6 +659,7 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
   // Clé FMP relue à chaque appel : clé chiffrée du registre fournisseurs, sinon FMP_API_KEY.
   // Transmise exclusivement par l'en-tête HTTP `apikey` (jamais dans l'URL).
   const fmpKey = () => (resolveSecret ? resolveSecret('fmp')?.value : config.fmpApiKey) || '';
+  const safeAliases = (json) => { try { const a = JSON.parse(json || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
   const fmpRequest = async (endpoint, params, label) => {
     const apiKey = fmpKey();
     if (!apiKey) {
@@ -677,13 +728,15 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
       }), 'dividendes'))
       : notConfigured('Flux dividendes', 'DIVIDENDS_FEED_URL'),
     dividends_yahoo: async () => {
-      const tickers = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker').all().map((row) => row.ticker);
+      // Tout l'univers (liste de suivi d'abord), par paquets de 4 requêtes parallèles.
+      const tickers = db.prepare('SELECT ticker FROM companies ORDER BY watchlist DESC, ticker').all().map((row) => row.ticker);
       if (!tickers.length) throw new Error('Aucun ticker de surveillance disponible pour les dividendes Yahoo.');
       const rows = [];
       const failed = [];
-      for (const ticker of tickers) {
-        try { rows.push(...await yahooFetch(ticker, { dividends: true })); }
-        catch { failed.push(ticker); }
+      for (let i = 0; i < tickers.length; i += 4) {
+        const batch = tickers.slice(i, i + 4);
+        const results = await Promise.allSettled(batch.map((ticker) => yahooFetch(ticker, { dividends: true })));
+        results.forEach((res, k) => { if (res.status === 'fulfilled') rows.push(...res.value); else failed.push(batch[k]); });
       }
       if (failed.length === tickers.length) throw new Error('Dividendes Yahoo indisponibles pour tous les tickers.');
       Object.defineProperty(rows, 'failed_tickers', { value: failed, enumerable: false });
@@ -724,6 +777,118 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
       return fetchPolygonQuote({ db, apiKey, ticker, fetchImpl, timeoutMs });
     },
     amf_bdif: async () => fetchAmfBdifDeclarations({ companies, baseUrl: config.amfBdifApiBase, db, fetchImpl, timeoutMs }),
+    // Change de référence BCE (série EXR) : source primaire du job ingest_macro (Frankfurter en repli).
+    macro_ecb_fx: async () => {
+      const currencies = config.fxQuoteCurrencies.filter((currency) => /^[A-Z]{3}$/.test(currency) && currency !== 'EUR');
+      if (!config.ecbDataApiUrl || !currencies.length) throw new Error('Source BCE non configurée (ECB_DATA_API_URL / FX_QUOTE_CURRENCIES).');
+      const url = `${String(config.ecbDataApiUrl).replace(/\/$/, '')}/EXR/D.${currencies.join('+')}.EUR.SP00.A?lastNObservations=1&format=csvdata`;
+      // Latence BCE observée de 0,6 à plus de 8 s : délai propre plus long que le délai général.
+      return parseEcbExrCsv(await fetchText(url, { fetchImpl, timeoutMs: Math.max(timeoutMs, 20_000), headers: { Accept: 'text/csv' } }));
+    },
+    // Fondamentaux annuels ESEF (filings.xbrl.org) des sociétés dont le LEI est connu. Seuls les dépôts
+    // pas encore intégrés sont téléchargés (un rapport xBRL-JSON pèse ~20 Mo). Échec isolé par société.
+    fundamentals_esef: async () => {
+      const companies = db.prepare("SELECT ticker, lei FROM companies WHERE watchlist = 1 AND lei IS NOT NULL AND lei <> '' ORDER BY ticker").all();
+      const known = new Set(db.prepare("SELECT source FROM earnings WHERE source LIKE 'live:esef:%'").all().map((r) => r.source.split(':').slice(3).join(':')));
+      const rows = [];
+      const failed = [];
+      let skipped = 0;
+      let downloads = 0;
+      const MAX_DOWNLOADS = 6; // sobriété : ~20 Mo par rapport ; le reste au passage suivant (job quotidien)
+      const pause = () => new Promise((resolve) => setTimeout(resolve, 3_000));
+      const headers = { Accept: 'application/vnd.api+json, application/json', 'User-Agent': 'Meridien/1.0 (recherche personnelle ; ESEF)' };
+      for (const c of companies) {
+        let filings;
+        try {
+          const filter = JSON.stringify([{ name: 'entity.identifier', op: 'eq', val: c.lei }]);
+          filings = selectEsefFilings(parseEsefIndex(await fetchTextCapped(`${ESEF_BASE_URL}/api/filings?filter=${encodeURIComponent(filter)}&page%5Bsize%5D=20&sort=-period_end`,
+            { fetchImpl, timeoutMs: Math.max(timeoutMs, 30_000), headers })));
+        } catch { failed.push(`${c.ticker}:index`); continue; }
+        for (const filing of filings.slice(0, 3)) {
+          if (known.has(filing.fxoId)) { skipped += 1; continue; }
+          if (downloads >= MAX_DOWNLOADS) break;
+          const url = new URL(filing.jsonUrl, ESEF_BASE_URL);
+          if (url.origin !== new URL(ESEF_BASE_URL).origin) continue;
+          if (downloads > 0) await pause();
+          downloads += 1;
+          try {
+            const text = await fetchTextCapped(url.toString(), { fetchImpl, timeoutMs: 120_000, headers });
+            const row = extractEsefFundamentals(text, { ticker: c.ticker, periodEnd: filing.periodEnd, publishedDate: filing.publishedDate, lei: c.lei, filingId: filing.fxoId });
+            if (row) rows.push(row);
+          } catch { failed.push(`${c.ticker}:${filing.periodEnd}`); }
+        }
+      }
+      return { rows, failed, skipped, downloads };
+    },
+    // Univers coté à Paris : émetteurs publiant de l'information réglementée (AMF), symbole validé sur Yahoo.
+    universe_paris: async () => {
+      const existing = db.prepare('SELECT ticker, isin FROM companies').all();
+      return buildUniverse({
+        discover: () => discoverParisIssuers({ fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 30_000) }),
+        validate: ({ ticker }) => validateYahooSymbol({ ticker, fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 10_000) }),
+        existingTickers: new Set(existing.map((r) => r.ticker)),
+        existingIsins: new Set(existing.map((r) => r.isin).filter(Boolean)),
+        max: config.universeMax ?? 600, concurrency: 4, delayMs: 100,
+      });
+    },
+    // Historique journalier réel (Yahoo chart, repli Stooq).
+    quotes_history: (ticker, { range = '1mo' } = {}) => fetchQuoteHistory({ ticker, range, fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 20_000) }),
+    // Séries macro officielles (BCE, Eurostat, OCDE) : historique complet au premier passage.
+    macro_series: () => {
+      const has = db.prepare('SELECT 1 FROM macro_observations WHERE series_id = ? LIMIT 1');
+      return fetchMacroSeries({ fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 30_000), hasHistory: (id) => has.get(id) !== undefined });
+    },
+    // Référentiel : LEI (GLEIF) et FIGI (OpenFIGI) des sociétés dont l'ISIN est connu.
+    reference_identifiers: async () => {
+      const rows = db.prepare("SELECT ticker, isin, lei, figi FROM companies WHERE isin IS NOT NULL AND isin <> ''").all();
+      const updates = new Map(rows.map((r) => [r.ticker, { ticker: r.ticker }]));
+      const failed = [];
+      for (const r of rows.filter((x) => !x.lei)) {
+        try {
+          const found = await lookupLeiByIsin({ isin: r.isin, fetchText, fetchImpl, timeoutMs });
+          if (found.lei) updates.get(r.ticker).lei = found.lei;
+        } catch { failed.push(`gleif:${r.ticker}`); }
+      }
+      const figiJobs = rows.filter((x) => !x.figi).map((x) => ({ isin: x.isin, exchCode: /\.PA$/i.test(x.ticker) ? 'FP' : /\.AS$/i.test(x.ticker) ? 'NA' : null }));
+      if (figiJobs.length) {
+        const apiKey = (resolveSecret ? resolveSecret('openfigi')?.value : config.openFigiApiKey) || null;
+        const mapped = await mapIsinsToFigi({ jobs: figiJobs, fetchImpl, timeoutMs, apiKey });
+        const tickerByIsin = new Map(rows.map((x) => [String(x.isin).toUpperCase(), x.ticker]));
+        for (const item of mapped.items) {
+          const ticker = tickerByIsin.get(item.isin);
+          if (ticker && item.figi) Object.assign(updates.get(ticker), { figi: item.figi, composite_figi: item.composite_figi });
+        }
+        failed.push(...mapped.failed_isins.map((isin) => `openfigi:${isin}`));
+      }
+      return { updates: [...updates.values()], failed };
+    },
+    // Actualités GDELT : sans clé, 1 requête / 5 s ; tonalité lexicale du titre (comme les flux RSS).
+    news_gdelt: async () => {
+      if (!config.enableGdelt) throw new Error('GDELT désactivé (ENABLE_GDELT=false).');
+      const companies = db.prepare('SELECT ticker, name, aliases_json FROM companies WHERE watchlist = 1 ORDER BY ticker').all()
+        .map((c) => ({ ticker: c.ticker, name: c.name, aliases: safeAliases(c.aliases_json) }));
+      const result = await fetchGdeltNews({ companies, fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 15_000) });
+      // Tonalité, impact et caractère réglementaire : même heuristique que les flux RSS (titre seul).
+      const sectorByTicker = new Map(db.prepare('SELECT ticker, sector FROM companies').all().map((c) => [c.ticker, c.sector]));
+      for (const item of result.items) {
+        Object.assign(item, scoreHeadline(item.title, item.title, item.tickers.length > 0));
+        item.sectors = [...new Set(item.tickers.map((t) => sectorByTicker.get(t)).filter(Boolean))];
+      }
+      return result;
+    },
+    regulatory_amf: async () => {
+      if (!config.amfInfoFinanciereUrl) throw new Error('Source Info-financière non configurée (AMF_INFO_FINANCIERE_URL).');
+      // Liste de suivi seulement : l'URL du filtre ISIN doit rester courte (l'univers en compte des centaines).
+      const tickerByIsin = new Map(db.prepare("SELECT isin, ticker FROM companies WHERE watchlist = 1 AND isin IS NOT NULL AND isin <> ''").all()
+        .map((row) => [String(row.isin).toUpperCase(), row.ticker]));
+      if (!tickerByIsin.size) return { records: [], total: 0, truncated: false, skipped: 'no_isin' };
+      const days = Math.min(365, Math.max(1, Number(config.amfLookbackDays) || 30));
+      const sinceDate = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+      return fetchAmfPublications({
+        baseUrl: config.amfInfoFinanciereUrl, isins: [...tickerByIsin.keys()], sinceDate,
+        fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 15_000), tickerByIsin,
+      });
+    },
     political_hatvp: () => {
       if (!config.enablePoliticalFetch) throw new Error('Collecte HATVP désactivée.');
       return fetchHatvpCatalog({ fetchImpl, timeoutMs: config.liveFetchTimeoutMs });
