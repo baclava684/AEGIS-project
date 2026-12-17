@@ -86,15 +86,15 @@ test('Santé : dernier contact réel restauré depuis job_runs après redémarra
   try {
     const now = new Date('2026-12-17T20:00:00Z');
     const ins = db.prepare("INSERT INTO job_runs (id, job, started_at, ended_at, status, attempt, rows, details_json) VALUES (?, ?, ?, ?, ?, 1, 1, ?)");
-    ins.run('r1', 'ingest_macro', '2026-12-17T18:00:00Z', '2026-12-17T18:00:05Z', 'ok', JSON.stringify({ sources_down: ['macro_ecb'] }));
+    ins.run('r1', 'ingest_macro', '2026-12-17T18:00:00Z', '2026-12-17T18:00:05Z', 'ok', JSON.stringify({ sources_down: ['macro_ecb_fx'] }));
     ins.run('r2', 'ingest_regulatory', '2026-12-01T18:00:00Z', '2026-12-01T18:00:05Z', 'ok', '{}'); // trop ancien
-    const adapters = { macro_ecb: async () => ({}), macro_frankfurter: async () => ({}), regulatory_amf: async () => ({}) };
+    const adapters = { macro_ecb_fx: async () => ({}), macro_frankfurter: async () => ({}), regulatory_amf: async () => ({}) };
     const svc = new IngestionService({ db, logger, adapters, enableLiveFetch: true, configuredSources: {} });
     assert.equal(svc.restoreSourceState({ now }), 1);
     const health = svc.getSourcesHealth();
     assert.equal(health.sources.macro_frankfurter.last_success_at, '2026-12-17T18:00:05Z');
     assert.equal(health.sources.macro_frankfurter.status, 'ok');
-    assert.equal(health.sources.macro_ecb.last_success_at, null, 'source en échec lors du run : non restaurée');
+    assert.equal(health.sources.macro_ecb_fx.last_success_at, null, 'source en échec lors du run : non restaurée');
     assert.equal(health.sources.regulatory_amf.last_success_at, null, 'au-delà de 7 jours : non restaurée');
   } finally { closeDatabase(db); }
 });

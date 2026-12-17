@@ -1,18 +1,45 @@
-<p align="center"><img src="assets/icons/icon-192.png" width="80" alt="Méridien"></p>
+<p align="center">
+  <img src="assets/icons/icon-192.png" width="96" height="96" alt="Méridien logo">
+</p>
 
-# Méridien : Seven-layer stock research, built to learn from every forecast
+<h1 align="center">Méridien</h1>
+<p align="center"><strong>Seven-layer stock research, built to learn from every forecast.</strong></p>
+<p align="center">Turn scattered market signals into a structured investment thesis and keep the evidence behind every call.</p>
 
-**Turn scattered market signals into a structured investment thesis and keep the evidence behind every call.**
+<p align="center">
+  <a href="https://github.com/baclava684/Meridian-project/archive/refs/heads/main.zip"><strong>⬇ Download ZIP</strong></a> ·
+  <a href="#run-the-demo">Run the demo</a> ·
+  <a href="#explore-the-research">Explore the research</a> ·
+  <a href="#join-the-project">Join the project</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/baclava684/Meridian-project/actions/workflows/ci.yml"><img src="https://github.com/baclava684/Meridian-project/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <a href="https://nodejs.org/en/download"><img src="https://img.shields.io/badge/Node.js-22.16%2B-346751" alt="Node.js 22.16 or newer"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+  <a href="https://github.com/baclava684/Meridian-project/stargazers"><img src="https://img.shields.io/github/stars/baclava684/Meridian-project?style=social" alt="GitHub stars"></a>
+</p>
+
+---
 
 Méridien is a self-hosted equity research terminal for investors who want more than a one-line stock rating. It brings company fundamentals, dividends, macro conditions, news, policy, sector context, and carefully governed community signals into one transparent analysis. Each run produces a dated, probabilistic forecast, records its assumptions, and connects the result to your Obsidian research journal so you can see what worked, what did not, and why.
 
 Designed for independent investors and research teams, Méridien combines a polished web terminal with a local-first SQLite ledger, an Obsidian knowledge base, a REST API, and an MCP interface for AI assistants. You keep control of your workspace; the method stays inspectable and the forecasts can be checked against outcomes. Méridien is a decision-support and research tool, not investment advice or a promise of returns.
 
-[**⬇ Download ZIP**](https://github.com/baclava684/Meridian-project/archive/refs/heads/main.zip) · [Run the demo](#run-the-demo) · [Explore the research](#explore-the-research) · [Help build Méridien](#join-the-project)
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)
 
-[![CI](https://github.com/baclava684/Meridian-project/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/baclava684/Meridian-project/actions/workflows/ci.yml)
-[![Node.js 22.16+](https://img.shields.io/badge/Node.js-22.16%2B-346751)](https://nodejs.org/en/download)
-[![GitHub stars](https://img.shields.io/github/stars/baclava684/Meridian-project?style=social)](https://github.com/baclava684/Meridian-project/stargazers)
+<details>
+<summary>On this page</summary>
+
+- [How it works](#how-it-works)
+- [Run the demo](#run-the-demo)
+- [Explore the research](#explore-the-research)
+- [Join the project](#join-the-project)
+- [Operate your own instance](#operate-your-own-instance)
+- [Integrated financial intelligence](#integrated-financial-intelligence-v8)
+- [License](#license)
+
+</details>
 
 **Help shape the next version.** We're building a research terminal where anyone can challenge a forecast, reproduce a result, or make the evidence easier to understand. [Pick a first contribution](#join-the-project) or [propose an idea](https://github.com/baclava684/Meridian-project/issues/new?template=proposal.md). No coding experience required.
 
@@ -160,28 +187,16 @@ Prefer containers? A minimal `Dockerfile` (Node 22, zero runtime dependencies) i
 
 Méridien is released under the [MIT License](LICENSE). Third-party components keep their own licenses ([third-party notices](THIRD_PARTY_NOTICES.md)).
 
-## Intelligence financière intégrée (V8)
+## Integrated financial intelligence (V8)
 
-La navigation supérieure regroupe les analyses, signaux, recherches et outils
-administrateur. Nouvelles vues :
+The terminal brings analysis, signals, research, and administration into one navigation. These research views are designed to make their sources and limits visible—not to imply certainty or causation:
 
-- `/insider` et `/insider/:ticker` : déclarations publiques SEC Form 4, sources,
-  dates d’opération/dépôt/collecte, filtres et pagination ; pas de données fictives.
-- `/politique` : catalogue documentaire HATVP et imports US revus humainement,
-  recherche par personne/pays/nature/titre, pagination et sources.
-- `/movers` : hausses, baisses et volumes de l’univers local non fictif ; pas un
-  screener exhaustif ni du temps réel.
-- `/cross-ref/:ticker` : chronologie des documents insider/politiques/news explicitement
-  liés au titre ; aucune causalité ou prédiction déduite. Accès depuis les fiches sociétés.
-- `/recherche` : laboratoire quantitatif administrateur, hypothèses, lancements bornés,
-  registre et résultats, sans promotion automatique des modèles.
+- **Insider disclosures** (`/insider`, `/insider/:ticker`): public SEC Form 4 records with sources, transaction/filing/collection dates, filters, and pagination. No fabricated records.
+- **Political disclosures** (`/politique`): HATVP document catalogue and manually reviewed US imports, searchable by person, country, type, and title, with source links and pagination.
+- **Market movers** (`/movers`): gainers, decliners, and volume from the locally available, non-synthetic universe. This is neither a real-time feed nor a comprehensive screener.
+- **Cross-references** (`/cross-ref/:ticker`): a timeline of insider, political, and news documents explicitly linked to a ticker. It does not infer causality or predict price movements.
+- **Quantitative research** (`/recherche`): an administrator-only lab for bounded experiment runs, hypotheses, a registry, and results. Models are never promoted automatically.
 
-**Collecte optionnelle** : SEC exige `SEC_CONTACT_EMAIL` réel et `ENABLE_LIVE_FETCH=true`.
-HATVP nécessite en plus `ENABLE_POLITICAL_FETCH=true` (désactivé par défaut).
-Les données US politiques nécessitent un import administrateur après revue humaine
-et vérification des conditions d’accès/réutilisation ; aucun accord eFD n’est accepté
-à votre place. Les pages restent vides quand aucune donnée n’est disponible.
+Live collection is optional. SEC fetching requires a valid `SEC_CONTACT_EMAIL` and `ENABLE_LIVE_FETCH=true`. HATVP collection additionally requires `ENABLE_POLITICAL_FETCH=true`, which is off by default. US political records must be imported by an administrator after human review and verification of access and reuse terms; the project does not accept eFD terms on your behalf. Views remain empty when no eligible data is available.
 
-Périmètre exact, vérifications et limites : [livraison V8](docs/V8-DELIVERY.md),
-[initiés](docs/INSIDER.md), [politique](docs/POLITICAL-DISCLOSURES.md),
-[mouvements](docs/MARKET-MOVERS.md), [croisements](docs/CROSS-REFERENCING.md).
+For scope, verification, and limitations, see the [V8 delivery notes](docs/V8-DELIVERY.md), [insider disclosures](docs/INSIDER.md), [political disclosures](docs/POLITICAL-DISCLOSURES.md), [market movers](docs/MARKET-MOVERS.md), and [cross-referencing guide](docs/CROSS-REFERENCING.md).

@@ -47,7 +47,7 @@ test('BCE : adaptateur live → URL SDMX attendue, sans clé ni en-tête sensibl
       db, fetchImpl,
       config: { ecbDataApiUrl: 'https://data-api.ecb.europa.eu/service/data/', fxQuoteCurrencies: ['USD', 'EUR', 'GBP', 'bad'], newsRssUrls: [], newsRssNames: [], yahooChartUrls: [], frankfurterQuoteCurrencies: [] },
     });
-    const rates = await adapters.macro_ecb();
+    const rates = await adapters.macro_ecb_fx();
     assert.equal(rates.date, '2026-12-15');
     assert.equal(calls.length, 1);
     assert.equal(calls[0].url, 'https://data-api.ecb.europa.eu/service/data/EXR/D.USD+GBP.EUR.SP00.A?lastNObservations=1&format=csvdata');
@@ -64,17 +64,17 @@ test('Macro : BCE en source primaire, Frankfurter en repli, variation calculée 
     const ecbUp = async () => parseEcbExrCsv(REAL_CSV);
 
     // 1) BCE indisponible : repli Frankfurter, BCE signalée en échec mais flux non dégradé.
-    const viaFallback = await new IngestionService({ db, logger, adapters: { macro_ecb: ecbDown, macro_frankfurter: frankfurter } }).fetchMacro();
+    const viaFallback = await new IngestionService({ db, logger, adapters: { macro_ecb_fx: ecbDown, macro_frankfurter: frankfurter } }).fetchMacro();
     assert.equal(viaFallback.degraded, false);
     assert.equal(viaFallback.source, 'macro_frankfurter');
-    assert.deepEqual(viaFallback.sourcesDown, ['macro_ecb']);
+    assert.deepEqual(viaFallback.sourcesDown, ['macro_ecb_fx']);
     assert.equal(db.prepare("SELECT source FROM macro_signals WHERE period='2026-12-14'").get().source, 'live:frankfurter-ecb');
 
     // 2) BCE disponible : elle seule est interrogée ; la variation se calcule contre la valeur précédente du repli.
-    const service = new IngestionService({ db, logger, adapters: { macro_ecb: ecbUp, macro_frankfurter: frankfurter } });
+    const service = new IngestionService({ db, logger, adapters: { macro_ecb_fx: ecbUp, macro_frankfurter: frankfurter } });
     const primary = await service.fetchMacro();
     assert.equal(frankfurterCalls, 1, 'Frankfurter non interrogé quand la BCE répond');
-    assert.equal(primary.source, 'macro_ecb');
+    assert.equal(primary.source, 'macro_ecb_fx');
     assert.deepEqual(primary.sourcesDown, []);
     const usd = db.prepare("SELECT value, direction, source FROM macro_signals WHERE id='macro_fx_EURUSD_2026-12-15'").get();
     assert.deepEqual({ ...usd }, { value: 1.0733, direction: Math.round(((1.0733 - 1.05) / 1.05) * 1000) / 1000, source: 'live:ecb-exr' });
@@ -83,7 +83,7 @@ test('Macro : BCE en source primaire, Frankfurter en repli, variation calculée 
     // 3) Idempotence : une seconde lecture du même jour ne crée aucun doublon.
     await service.fetchMacro();
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM macro_signals').get().n, 6);
-    assert.equal(service.getSourcesHealth().sources.macro_ecb.status, 'ok');
+    assert.equal(service.getSourcesHealth().sources.macro_ecb_fx.status, 'ok');
   } finally { closeDatabase(db); }
 });
 
@@ -92,13 +92,13 @@ test('Macro : les deux sources désactivées → aucune requête ; les deux en �
   try {
     let calls = 0;
     const adapter = async () => { calls += 1; throw new Error('HS'); };
-    const off = new IngestionService({ db, logger, enableLiveFetch: true, adapters: { macro_ecb: adapter, macro_frankfurter: adapter }, configuredSources: { macro_ecb: false, macro_frankfurter: false } });
+    const off = new IngestionService({ db, logger, enableLiveFetch: true, adapters: { macro_ecb_fx: adapter, macro_frankfurter: adapter }, configuredSources: { macro_ecb_fx: false, macro_frankfurter: false } });
     const disabled = await off.fetchMacro();
     assert.equal(disabled.disabled, true);
     assert.equal(calls, 0);
-    const down = await new IngestionService({ db, logger, adapters: { macro_ecb: adapter, macro_frankfurter: adapter } }).fetchMacro();
+    const down = await new IngestionService({ db, logger, adapters: { macro_ecb_fx: adapter, macro_frankfurter: adapter } }).fetchMacro();
     assert.equal(down.degraded, true);
-    assert.deepEqual(down.sourcesDown, ['macro_ecb', 'macro_frankfurter']);
+    assert.deepEqual(down.sourcesDown, ['macro_ecb_fx', 'macro_frankfurter']);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM macro_signals').get().n, 0);
   } finally { closeDatabase(db); }
 });

@@ -1,7 +1,7 @@
 /**
  * Séries macroéconomiques officielles et gratuites : BCE Data Portal (SDMX CSV), Eurostat
  * (JSON-stat 2.0) et OCDE (SDMX CSV). Aucune clé. Les observations sont stockées telles que
- * publiées dans `macro_observations` (migration 026), sans transformation ni interpolation.
+ * publiées dans `macro_observations` (migration 028), sans transformation ni interpolation.
  *
  * Premier passage : historique complet depuis `BACKFILL_FROM` (des milliers de points par série) ;
  * ensuite, seules les dernières observations sont relues (révisions comprises : upsert par période).
