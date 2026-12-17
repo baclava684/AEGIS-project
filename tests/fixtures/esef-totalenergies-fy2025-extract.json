@@ -1,0 +1,427 @@
+{
+ "documentInfo": {
+  "documentType": "https://xbrl.org/2021/xbrl-json",
+  "features": {
+   "xbrl:canonicalValues": true
+  },
+  "namespaces": {
+   "ifrs-full": "https://xbrl.ifrs.org/taxonomy/2024-03-27/ifrs-full",
+   "iso4217": "http://www.xbrl.org/2003/iso4217",
+   "scheme": "http://standards.iso.org/iso/17442",
+   "xbrli": "http://www.xbrl.org/2003/instance",
+   "xbrl": "https://xbrl.org/2021",
+   "tot": "http://www.totalenergies.com/20251231"
+  },
+  "taxonomy": [
+   "http://www.totalenergies.com/xbrl/2025/529900S21EQ1BO4ESM68-2025-12-31.xsd"
+  ]
+ },
+ "facts": {
+  "tag_32488680184971744": {
+   "value": "201196000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:RevenueFromContractsWithCustomers",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2025-01-01T00:00:00/2026-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32488680185334978": {
+   "value": "214550000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:RevenueFromContractsWithCustomers",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2024-01-01T00:00:00/2025-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32488680185573708": {
+   "value": "237128000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:RevenueFromContractsWithCustomers",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2023-01-01T00:00:00/2024-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32488680189502601": {
+   "value": "182344000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "tot:RevenueFromContractsWithCustomersExcludingExciseTax",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2025-01-01T00:00:00/2026-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32488680189705714": {
+   "value": "195610000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "tot:RevenueFromContractsWithCustomersExcludingExciseTax",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2024-01-01T00:00:00/2025-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32488680189907594": {
+   "value": "218945000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "tot:RevenueFromContractsWithCustomersExcludingExciseTax",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2023-01-01T00:00:00/2024-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32488680223521552": {
+   "value": "5.84",
+   "decimals": 2,
+   "dimensions": {
+    "concept": "ifrs-full:BasicEarningsLossPerShare",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2025-01-01T00:00:00/2026-01-01T00:00:00",
+    "unit": "iso4217:USD/xbrli:shares"
+   }
+  },
+  "tag_32488680223718062": {
+   "value": "6.74",
+   "decimals": 2,
+   "dimensions": {
+    "concept": "ifrs-full:BasicEarningsLossPerShare",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2024-01-01T00:00:00/2025-01-01T00:00:00",
+    "unit": "iso4217:USD/xbrli:shares"
+   }
+  },
+  "tag_32488680223914442": {
+   "value": "8.72",
+   "decimals": 2,
+   "dimensions": {
+    "concept": "ifrs-full:BasicEarningsLossPerShare",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2023-01-01T00:00:00/2024-01-01T00:00:00",
+    "unit": "iso4217:USD/xbrli:shares"
+   }
+  },
+  "tag_32488680224424663": {
+   "value": "5.78",
+   "decimals": 2,
+   "dimensions": {
+    "concept": "ifrs-full:DilutedEarningsLossPerShare",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2025-01-01T00:00:00/2026-01-01T00:00:00",
+    "unit": "iso4217:USD/xbrli:shares"
+   }
+  },
+  "tag_32488680224963459": {
+   "value": "6.69",
+   "decimals": 2,
+   "dimensions": {
+    "concept": "ifrs-full:DilutedEarningsLossPerShare",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2024-01-01T00:00:00/2025-01-01T00:00:00",
+    "unit": "iso4217:USD/xbrli:shares"
+   }
+  },
+  "tag_32488680225265428": {
+   "value": "8.67",
+   "decimals": 2,
+   "dimensions": {
+    "concept": "ifrs-full:DilutedEarningsLossPerShare",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2023-01-01T00:00:00/2024-01-01T00:00:00",
+    "unit": "iso4217:USD/xbrli:shares"
+   }
+  },
+  "tag_32489537025572972": {
+   "value": "26202000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:CashAndCashEquivalents",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2026-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489537025725840": {
+   "value": "25844000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:CashAndCashEquivalents",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2025-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489537025878908": {
+   "value": "27263000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:CashAndCashEquivalents",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2024-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489537038156552": {
+   "value": "48995000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:LongtermBorrowings",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2026-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489537038312566": {
+   "value": "43533000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:LongtermBorrowings",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2025-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489537038463761": {
+   "value": "40478000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:LongtermBorrowings",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2024-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489537040721165": {
+   "value": "12038000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:CurrentBorrowingsAndCurrentPortionOfNoncurrentBorrowings",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2026-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489537040884773": {
+   "value": "10024000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:CurrentBorrowingsAndCurrentPortionOfNoncurrentBorrowings",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2025-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489537041052739": {
+   "value": "9590000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:CurrentBorrowingsAndCurrentPortionOfNoncurrentBorrowings",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2024-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489586262745727": {
+   "value": "27343000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:CashFlowsFromUsedInOperatingActivities",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2025-01-01T00:00:00/2026-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489586262889067": {
+   "value": "30854000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:CashFlowsFromUsedInOperatingActivities",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2024-01-01T00:00:00/2025-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489586263045492": {
+   "value": "40679000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:CashFlowsFromUsedInOperatingActivities",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2023-01-01T00:00:00/2024-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489586264549896": {
+   "value": "16953000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "tot:PurchaseOfPropertyPlantAndEquipmentAndIntangibleAssets",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2025-01-01T00:00:00/2026-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489586265230519": {
+   "value": "14909000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "tot:PurchaseOfPropertyPlantAndEquipmentAndIntangibleAssets",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2024-01-01T00:00:00/2025-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489586265867639": {
+   "value": "17722000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "tot:PurchaseOfPropertyPlantAndEquipmentAndIntangibleAssets",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2023-01-01T00:00:00/2024-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489586302568183": {
+   "value": "25844000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:CashAndCashEquivalents",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2025-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489586302721101": {
+   "value": "27263000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:CashAndCashEquivalents",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2024-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489586302862287": {
+   "value": "33026000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:CashAndCashEquivalents",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2023-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489586303107810": {
+   "value": "26202000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:CashAndCashEquivalents",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2026-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489586303251811": {
+   "value": "25844000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:CashAndCashEquivalents",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2025-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489586303391815": {
+   "value": "27263000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:CashAndCashEquivalents",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2024-01-01T00:00:00",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489880820950807": {
+   "value": "0.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:ProfitLoss",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2025-01-01T00:00:00/2026-01-01T00:00:00",
+    "ifrs-full:ComponentsOfEquityAxis": "ifrs-full:IssuedCapitalMember",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489880821146035": {
+   "value": "13127000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:ProfitLoss",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2025-01-01T00:00:00/2026-01-01T00:00:00",
+    "ifrs-full:ComponentsOfEquityAxis": "tot:SharePremiumAndRetainedEarningsMember",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489880821308721": {
+   "value": "0.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:ProfitLoss",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2025-01-01T00:00:00/2026-01-01T00:00:00",
+    "ifrs-full:ComponentsOfEquityAxis": "ifrs-full:ReserveOfExchangeDifferencesOnTranslationMember",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489880821508989": {
+   "value": "0.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:ProfitLoss",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2025-01-01T00:00:00/2026-01-01T00:00:00",
+    "ifrs-full:ComponentsOfEquityAxis": "ifrs-full:TreasurySharesMember",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489880821688487": {
+   "value": "13127000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:ProfitLoss",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2025-01-01T00:00:00/2026-01-01T00:00:00",
+    "ifrs-full:ComponentsOfEquityAxis": "ifrs-full:EquityAttributableToOwnersOfParentMember",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_32489880821863847": {
+   "value": "230000000.0",
+   "decimals": -6,
+   "dimensions": {
+    "concept": "ifrs-full:ProfitLoss",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2025-01-01T00:00:00/2026-01-01T00:00:00",
+    "ifrs-full:ComponentsOfEquityAxis": "ifrs-full:NoncontrollingInterestsMember",
+    "unit": "iso4217:USD"
+   }
+  },
+  "tag_40656332119397747_0": {
+   "value": "3.4",
+   "decimals": 2,
+   "dimensions": {
+    "concept": "ifrs-full:DividendsProposedOrDeclaredBeforeFinancialStatementsAuthorisedForIssueButNotRecognisedAsDistributionToOwnersPerShare",
+    "entity": "scheme:529900S21EQ1BO4ESM68",
+    "period": "2025-01-01T00:00:00/2026-01-01T00:00:00",
+    "unit": "iso4217:EUR/xbrli:shares"
+   }
+  }
+ }
+}

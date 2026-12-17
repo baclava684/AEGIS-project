@@ -68,7 +68,9 @@ export function loadConfig(overrides = {}) {
     // La vérification TLS ne peut être désactivée qu'en développement isolé.
     obsidianRestTlsVerify: boolEnv('OBSIDIAN_REST_TLS_VERIFY', true),
 
-    enableLiveFetch: boolEnv('ENABLE_LIVE_FETCH', false),
+    // Mode réel par défaut : sources live actives, aucune donnée de démonstration (SEED_DEMO_DATA=true pour l'ancienne démo).
+    enableLiveFetch: boolEnv('ENABLE_LIVE_FETCH', true),
+    seedDemoData: boolEnv('SEED_DEMO_DATA', false),
     enableScheduler: boolEnv('ENABLE_SCHEDULER', true),
     enableResearchAutoRun: boolEnv('ENABLE_RESEARCH_AUTORUN', false),
     enablePoliticalFetch: boolEnv('ENABLE_POLITICAL_FETCH', false),
@@ -78,8 +80,10 @@ export function loadConfig(overrides = {}) {
     // Modèles d'URL : {ticker} = symbole d'origine (AIR.PA), {symbol} = symbole fournisseur (air.fr)
     quotesPrimaryUrl: process.env.QUOTES_PRIMARY_URL || 'https://stooq.com/q/l/?s={symbol}&f=sd2t2ohlcv&h&e=csv',
     quotesFallbackUrl: process.env.QUOTES_FALLBACK_URL || 'https://query1.finance.yahoo.com/v8/finance/chart/{ticker}?interval=1d&range=5d',
-    newsRssUrls: [process.env.NEWS_RSS_1_URL || '', process.env.NEWS_RSS_2_URL || '', process.env.NEWS_RSS_3_URL || ''],
-    newsRssNames: [process.env.NEWS_RSS_1_NAME || 'Flux RSS 1', process.env.NEWS_RSS_2_NAME || 'Flux RSS 2', process.env.NEWS_RSS_3_NAME || 'Flux RSS 3'],
+    // Flux officiels par défaut (vérifiés le 2026-12-17) : AMF (toutes actualités) et BCE (communiqués).
+    // Une variable définie mais vide désactive le flux.
+    newsRssUrls: [process.env.NEWS_RSS_1_URL ?? 'https://www.amf-france.org/fr/flux-rss/display/21', process.env.NEWS_RSS_2_URL ?? 'https://www.ecb.europa.eu/rss/press.html', process.env.NEWS_RSS_3_URL || ''],
+    newsRssNames: [process.env.NEWS_RSS_1_NAME || 'AMF — actualités', process.env.NEWS_RSS_2_NAME || 'BCE — communiqués', process.env.NEWS_RSS_3_NAME || 'Flux RSS 3'],
     dividendsFeedUrl: process.env.DIVIDENDS_FEED_URL || '',
     dividendsFeedToken: process.env.DIVIDENDS_FEED_TOKEN || '',
     earningsFeedUrl: process.env.EARNINGS_FEED_URL || '',

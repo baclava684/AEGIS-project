@@ -1,6 +1,7 @@
 import { listSecQueue, retrySecQueueEntry } from './ingestion/secQueueAdmin.js';
 import { getSecDiagnostics } from './ingestion/secDiagnostics.js';
 import { listPolitical, normalizeUsDisclosure, persistPolitical } from './ingestion/political.js';
+import { needsInitialLoad, runInitialLoad } from './db/realWorkspace.js';
 import { listRegulatoryPublications } from './ingestion/amf.js';
 import { MACRO_SERIES, listMacroSeries, macroSeriesHistory } from './ingestion/macroSeries.js';
 import { computeMovers } from './engine/movers.js';
@@ -1503,7 +1504,16 @@ export function startDeferredBootstrap(ctx, bootstrap = runBootstrap) {
   ctx.bootstrapStatus = 'starting';
   ctx.bootstrapPromise = Promise.resolve().then(() => bootstrap(ctx)).then(() => {
     ctx.bootstrapStatus = 'ready';
-    if (!ctx.shuttingDown && ctx.config.enableScheduler) ctx.scheduler.start();
+    if (!ctx.shuttingDown && ctx.config.enableScheduler) {
+      ctx.scheduler.start();
+      // Base réelle sans aucun cours : première collecte complète en arrière-plan.
+      if (ctx.config.enableLiveFetch && needsInitialLoad(ctx.db)) {
+        ctx.logger.info('Première collecte réelle lancée', { job: 'initial_load' });
+        runInitialLoad(ctx.scheduler, { logger: ctx.logger })
+          .then((summary) => ctx.logger.info('Première collecte réelle terminée', { job: 'initial_load', context: { summary } }))
+          .catch(() => ctx.logger.warn('Première collecte réelle interrompue', { job: 'initial_load', errorClass: 'transient' }));
+      }
+    }
   }).catch(() => {
     ctx.bootstrapStatus = 'failed';
     ctx.scheduler.stop();

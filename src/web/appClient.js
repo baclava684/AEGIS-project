@@ -1198,6 +1198,14 @@
       api(`/api/v1/dividends/yields?${new URLSearchParams(yieldsQuery)}`),
       api(`/api/v1/dividends?${new URLSearchParams(monthQuery)}`),
     ]);
+    // Vue « à venir » vide : les sources gratuites publient surtout des détachements passés. On l'indique
+    // avec le nombre réel de détachements passés plutôt qu'une page vide sans explication.
+    let pastHint = '';
+    if (filters.timing === 'upcoming' && !events.data.length) {
+      const past = await api(`/api/v1/dividends?${new URLSearchParams(clean({ ...calendarQuery, timing: 'past', limit: '1' }))}`).catch(() => null);
+      const n = past?.meta?.total ?? 0;
+      if (n > 0) pastHint = ` ${t('dividends.pastAvailable', { n })}`;
+    }
     const missing = t('common.missing');
     const money = (amount, currency) => (amount === null || amount === undefined ? missing : `${fmt(amount, 4)} ${esc(currency || '')}`);
     const day = (d) => (d ? esc(dateFr(d) || d) : missing);
@@ -1212,7 +1220,7 @@
         <td>${missing}</td>
         <td>${esc(t(`dividends.status.${['announced', 'paid', 'estimated', 'cancelled'].includes(e.status) ? e.status : 'unknown'}`))}<br><span class="t-micro">${esc(e.label)}</span></td>
         <td style="font-size:12px;">${esc(e.source)}<br><span class="t-micro">${t('dividends.storedAt')} ${esc(dateTimeFr(e.stored_at) || e.stored_at || '')}</span></td>
-      </tr>`).join('') || `<tr><td colspan="8">${t('dividends.noEvents')}</td></tr>`;
+      </tr>`).join('') || `<tr><td colspan="8">${t('dividends.noEvents')}${pastHint}</td></tr>`;
     const yieldRows = yields.data.map((r) => {
       const c = r.calculation;
       const calc = r.yield_pct !== null
