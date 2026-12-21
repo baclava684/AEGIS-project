@@ -192,7 +192,7 @@ Base de démonstration : aucun dividende fictif affiché (exclusion vérifiée p
 | Domaine | Réalisation | Vérification | Limite majeure |
 |---|---|---|---|
 | Audit statique | `npm run audit:static` : semgrep (règles locales hors ligne, `config/semgrep-rules.yml`) + detect-secrets avec baseline revue (`config/detect-secrets-baseline.json`) | Échec code 1 injecté sur faux token ; 0 finding semgrep sur 186 fichiers | Outils hors npm (Python) ; non inclus dans `verify:all` |
-| Secrets | 370 constats detect-secrets revus un à un (0 réel) ; CI gitleaks inchangée | `config/detect-secrets-baseline.json` documenté | Historique FMP (`388d84b`) toujours à révoquer |
+| Secrets | 66 constats detect-secrets revus un à un (0 réel) ; 304 empreintes de commit de `registry.json` exclues du scan (machine, couvert gitleaks) ; CI gitleaks inchangée | `config/detect-secrets-baseline.json` documenté | Historique FMP (`388d84b`) toujours à révoquer |
 | CI/CD | Actions épinglées SHA (checkout/setup-node v4.4.0), dependabot npm+github-actions hebdo | Sommets vérifiés via API GitHub ; YAML validé | Aucun exécution CI ici (PR à ouvrir) |
 | XSS/injection | Triage complet des 52 `innerHTML` de l'SPA + child_process/eval/SQL | semgrep 0 finding + revue manuelle consignée | `link()` sans contrôle de protocole (TD-A1, URL interne) |
 | Catalogue API | Exploration intégrale public-apis (2 892 entrées) → `docs/API-CATALOGUE.md` | Croisement avec les 31 fournisseurs réels | Aucun nouvel intégrateur sans test live |
