@@ -21,6 +21,10 @@ cet avis.
 | `src/engine/quant/varbacktest.js` | `agent/src/quantlib/var_backtest.py` | MIT (Vibe-Trading) | Port adaptatif JavaScript |
 | `src/engine/quant/timeseries.js` (tables de MacKinnon) | `statsmodels/tsa/adfvalues.py` | BSD-3-Clause (statsmodels) | Tables de valeurs critiques et surfaces de p-values |
 | `src/engine/statistics.js`, `portfolio.js`, `backtest.js`, `forecasting.js`, `scripts/benchmark-algorithm.js` | `agent/backtest/*.py` (Vibe-Trading) | MIT (Vibe-Trading) | Méthodes statistiques réimplémentées (Omega, inverse-volatilité, ERC, taux de diversification, hystérésis de régime, permutation, bootstrap, walk-forward, turnover) |
+| `src/engine/quant/portfolioStats.js` | `Common/Statistics/PortfolioStatistics.cs`, `Statistics.cs`, `TradeStatistics.cs` (Lean) | Apache-2.0 (QuantConnect) | Port adaptatif JavaScript (§6) |
+| `src/ingestion/historyQuality.js`, `live.js`, `quoteHistory.js` (date de séance, détections) | `yfinance/scrapers/history.py` | Apache-2.0 (yfinance) | Heuristiques réimplémentées (§7) |
+| `src/engine/research/alpha158.js`, `factorAnalytics.js` | `qlib/contrib/data/loader.py`, `qlib/data/ops.py`, `qlib/contrib/eva/alpha.py` (Qlib) | MIT (Microsoft) | Expressions copiées, opérateurs et analytique portés (§8) |
+| `vendor/lightweight-charts/lightweight-charts.standalone.production.js` | `lightweight-charts` 5.4.0 (TradingView) | Apache-2.0 | Fichier distribué tel quel (§9) |
 
 `src/engine/quant/linalg.js` est une œuvre originale de Méridien (aucune
 dérive d'un fichier amont).
@@ -124,3 +128,109 @@ CSV **non distribué** dans ce dépôt :
 `plotly/datasets` — `all_stocks_5yr.csv` (licence MIT du dépôt, clôtures
 journalières S&P 500 2013-2018). Le fichier n'est ni commité ni redistribué
 ici ; seule son empreinte SHA-256 figure dans les rapports de benchmark.
+
+## 6. QuantConnect LEAN — statistiques de portefeuille (Apache-2.0)
+
+`src/engine/quant/portfolioStats.js` est un port adaptatif en JavaScript de
+définitions et formules issues de **QuantConnect LEAN** (dépôt
+`QuantConnect/Lean`), « Copyright 2014 QuantConnect Corporation », sous
+**licence Apache, version 2.0** (<http://www.apache.org/licenses/LICENSE-2.0>) :
+
+- `Common/Statistics/PortfolioStatistics.cs` (bêta, alpha, tracking error,
+  information ratio, Treynor) ;
+- `Common/Statistics/Statistics.cs` (performance annualisée, tracking error) ;
+- `Common/Statistics/TradeStatistics.cs` (taux de gain, payoff, profit
+  factor, espérance, drawdown de trades clos, séries consécutives).
+
+Modifications apportées (Apache-2.0 §4(b)) : réécriture en JavaScript sans
+dépendance ; valeurs indéfinies renvoyées sous forme de `null` au lieu de `0` ;
+suppression du plafond à 10 du profit factor et du ratio profit/drawdown ;
+écart-type d'échantillon (ddof = 1) pour le Sharpe et le Sortino de trades ;
+ajout de statistiques absentes de LEAN (ratios de Martin, Pain, tail ratio,
+Common Sense Ratio, SQN, Kelly, statistiques glissantes). Le texte intégral de
+la licence Apache-2.0 est disponible à l'adresse ci-dessus ; aucune mention
+« NOTICE » de LEAN n'est requise pour les fichiers portés.
+
+Les dépôts `backtesting.py` (AGPL-3.0) et `vectorbt` (Apache-2.0 avec clause
+Commons Clause) n'ont été consultés que pour des formules mathématiques
+publiques ; **aucun code** n'en a été repris.
+
+## 7. yfinance — qualité des barres journalières (Apache-2.0)
+
+`src/ingestion/historyQuality.js` (et son câblage dans `src/ingestion/live.js` et
+`src/ingestion/quoteHistory.js`) est un port adaptatif en JavaScript de
+**heuristiques de détection** issues de **yfinance** (dépôt `ranaroussi/yfinance`,
+auteur « Ran Aroussi » et contributeurs), sous **licence Apache, version 2.0**
+(<http://www.apache.org/licenses/LICENSE-2.0>), fichier amont
+`yfinance/scrapers/history.py` (révision `76a5107`) :
+
+- `_fix_zeroes` (cellules nulles/absentes, clôture ou ouverture hors [bas, haut],
+  volume nul avec amplitude ou avec variation de clôture > 5 %) ;
+- `_fix_unit_random_mixups` (erreurs d'unité ×100 / ÷100 repérées par le ratio à la
+  médiane des voisins arrondi au multiple de 20) ;
+- `_fix_bad_stock_splits` (saut de prix voisin de l'inverse du ratio du split) ;
+- `history()` (dates journalières dans le fuseau de la place, doublons de date
+  éliminés en gardant la première occurrence).
+
+Modifications apportées (Apache-2.0 §4(b)) : réécriture en JavaScript sans
+dépendance (ni pandas, numpy ni scipy) ; **détection seule** — aucune des
+réparations de yfinance (reconstruction par données intraday, mise à l'échelle,
+ré-ajustement des splits) n'est reprise : les anomalies sont signalées par des
+drapeaux `quality_flags` et un facteur suggéré, jamais corrigées ; médiane des
+voisins temporels sur la clôture (et non filtre médian 3×3 sur toutes les colonnes) ;
+détection ajoutée d'un changement d'unité durable (≥ 5 barres) et du double
+ajustement de split (signalé, non corrigé) ; valeurs inconnues renvoyées sous forme
+de `null` au lieu de `0`. Le texte intégral de la licence Apache-2.0 est disponible
+à l'adresse ci-dessus ; yfinance ne fournit pas de fichier `NOTICE` à reproduire.
+Voir aussi `docs/HISTORY-QUALITY.md`.
+
+## 8. Qlib — MIT License (Alpha158 et analytique de facteurs)
+
+Source : <https://github.com/microsoft/qlib> (commit `8a16503`, fichier `LICENSE`).
+Copyright (c) Microsoft Corporation.
+
+| Fichier Méridien | Œuvre amont | Nature |
+|---|---|---|
+| `src/engine/research/alpha158.js` | `qlib/contrib/data/loader.py` (`Alpha158DL.get_feature_config`), `qlib/data/ops.py`, `qlib/data/_libs/rolling.pyx` | Port JavaScript : les chaînes d'expressions des facteurs (`meta[NOM].expression`) sont **recopiées telles quelles** de `loader.py` ; la sémantique des opérateurs glissants est réimplémentée |
+| `src/engine/research/factorAnalytics.js` | `qlib/contrib/eva/alpha.py`, `qlib/contrib/report/analysis_model/analysis_model_performance.py` | Réimplémentation des mesures IC, rank IC, long-short, précision, groupes, autocorrélation et turnover |
+
+Écarts d'adaptation : voir `docs/ALPHA158.md`. Aucun fichier de Qlib n'est
+distribué dans ce dépôt ; Qlib n'est pas une dépendance (`dependencies: {}`).
+
+```
+MIT License
+
+Copyright (c) Microsoft Corporation.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## 9. TradingView Lightweight Charts™ — Apache-2.0 (bibliothèque vendorisée)
+
+- Version 5.4.0, copiée telle quelle dans `vendor/lightweight-charts/` depuis le paquet npm officiel
+  (`https://registry.npmjs.org/lightweight-charts/-/lightweight-charts-5.4.0.tgz`, intégrité
+  `sha512-DElrN5H4…MCKw==` consignée dans `vendor/lightweight-charts/manifest.json`). Aucune modification.
+- Texte de licence : `vendor/lightweight-charts/LICENSE` (Apache License 2.0).
+- Avis d'attribution (fichier `vendor/lightweight-charts/NOTICE`) :
+
+  > TradingView Lightweight Charts™
+  > Copyright (с) 2025 TradingView, Inc. https://www.tradingview.com/
+
+- Conformément à la licence, chaque graphique affiche le lien d'attribution vers tradingview.com
+  (option `attributionLogo`), et la légende du graphique mentionne « TradingView Lightweight Charts™ ».

@@ -318,7 +318,7 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
         : ctx.db.prepare("SELECT * FROM forecasts WHERE status = 'open' ORDER BY issued_at DESC").all();
       break;
     case 'propose_strategy':
-      result = await proposeStrategy(ctx.db, ctx.vault, args, { timezone: ctx.config.timezone });
+      result = await proposeStrategy(ctx.db, ctx.vault, args, { timezone: ctx.config.timezone, benchmarkTicker: ctx.config.backtestBenchmarkTicker });
       break;
     case 'resolve_forecast':
       result = await resolveForecast(ctx.db, ctx.vault, args.forecast_id, Number(args.outcome_price), { timezone: ctx.config.timezone });

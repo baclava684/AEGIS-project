@@ -209,8 +209,11 @@ test('LLM usageRecorder : échecs journalisés (error par tentative + degraded f
   });
   const res = await router.analyzeLayer('macro', { ticker: 'MC.PA', label: 'x', direction: 0, evidence: [] });
   assert.equal(res.degraded, true);
-  assert.deepEqual(entries.map((e) => e.status), ['error', 'error', 'degraded']);
-  assert.equal(entries[2].provider, 'none');
+  // Une entrée par tentative réelle : un 503 est rejoué une fois sur le même fournisseur
+  // (politique de reprise du routeur, docs/LLM-ROUTER.md), soit 2 tentatives × 2 fournisseurs.
+  assert.deepEqual(entries.map((e) => e.status), ['error', 'error', 'error', 'error', 'degraded']);
+  assert.deepEqual(entries.slice(0, 4).map((e) => e.provider), ['llm_ovh', 'llm_ovh', 'llm_kilo', 'llm_kilo']);
+  assert.equal(entries[4].provider, 'none');
 });
 
 test('LLM usageRecorder : un enregistreur qui lève ne casse jamais l’analyse', async () => {
