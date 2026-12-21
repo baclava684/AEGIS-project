@@ -301,5 +301,7 @@ Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables
 ### TD-A3 : binaires d'audit non rejouables hors CI (P3)
 - **Description** : shellcheck, gitleaks local, actionlint/zizmor non
   téléchargeables depuis les environnements à egress restreinte.
-- **Mitigation** : documenter l'installation dans RUNBOOK §outils ; la CI
-  couvre déjà gitleaks.
+- **Mitigation** : la CI couvre gitleaks (binaire officiel épinglé) ; une
+  reproduction locale est possible via un miroir npm non officiel du même
+  version (usage reproduction uniquement, pas de confiance — exécution réelle
+  pendant l'audit 2026-12-21). shellcheck/actionlint restent à documenter.
