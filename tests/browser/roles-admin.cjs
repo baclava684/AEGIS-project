@@ -40,7 +40,7 @@ const axeSource = process.env.AXE_TOOLS_DIR
           page.on('request', (r) => { if (r.method() === 'POST') posts.push(r.url()); });
           // Création par rôle : la clé affichée une fois porte exactement les scopes du rôle.
           await page.getByLabel('Nouvelle clé').fill('Clé navigateur chercheur');
-          await page.locator('#adm-key-role').selectOption('researcher');
+          await page.locator('#adm-key-role input[value="researcher"] + span').click();
           assert.equal(await page.locator('#adm-custom-scopes').isHidden(), true, 'scopes libres masqués hors « Personnalisé »');
           const created = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/api-keys') && r.request().method() === 'POST');
           await page.locator('#adm-key-form button[type="submit"]').click();
@@ -69,7 +69,7 @@ const axeSource = process.env.AXE_TOOLS_DIR
 
           // Changement de rôle : confirmation refusée = aucune écriture ; acceptée = rôle appliqué.
           const select = page.locator(`[data-role-select="${body.api_key.id}"]`);
-          await select.selectOption('analyst');
+          await select.locator('input[value="analyst"] + span').click();
           const before = posts.length;
           page.once('dialog', (d) => d.dismiss());
           await page.locator(`[data-role-apply="${body.api_key.id}"]`).click();

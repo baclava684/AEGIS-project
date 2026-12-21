@@ -28,7 +28,7 @@ test('Vault Obsidian : double sync -> zéro doublon, édition HUMAN préservée 
   try {
     migrateUp(db);
     seedDatabase(db);
-    const vault = new ObsidianVaultClient({ vaultPath, backupDir, db });
+    const vault = new ObsidianVaultClient({ vaultPath, backupDir, db, gitBackupMode: 'on' });
     await vault.ensureStructure();
 
     // 1. Double exécution de sync -> ZÉRO doublon

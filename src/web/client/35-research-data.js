@@ -61,8 +61,8 @@
       <p>${t('political.intro')}</p>
       <form id="political-filters" class="c-card">
         <label class="c-field">${t('political.declarant')} <input name="search" value="${esc(filters.search || '')}" maxlength="150"></label>
-        <label class="c-field">${t('political.country')} <select name="country"><option value="">${t('political.all')}</option>${['FR','US'].map((c) => `<option ${filters.country === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
-        <label class="c-field">${t('political.kind')} <select name="kind"><option value="">${t('political.allKinds')}</option><option value="document" ${filters.kind === 'document' ? 'selected' : ''}>${t('political.documents')}</option><option value="transaction" ${filters.kind === 'transaction' ? 'selected' : ''}>${t('political.operations')}</option></select></label>
+        ${choiceGroup({ name: 'country', label: t('political.country'), selected: filters.country || '', options: [{ value: '', label: t('political.all') }, ...['FR', 'US'].map((c) => ({ value: c, label: c }))] })}
+        ${choiceGroup({ name: 'kind', label: t('political.kind'), selected: filters.kind || '', options: [{ value: '', label: t('political.allKinds') }, { value: 'document', label: t('political.documents') }, { value: 'transaction', label: t('political.operations') }] })}
         <label class="c-field">${t('political.verifiedTicker')} <input name="ticker" value="${esc(filters.ticker || '')}" maxlength="24"></label>
         <button type="submit" class="c-btn">${t('political.search')}</button>
       </form>
@@ -71,10 +71,10 @@
       <thead><tr><th>${t('political.colPerson')}</th><th>${t('political.colCountryKind')}</th><th>${t('political.colAsset')}</th><th>${t('political.colTransaction')}</th><th>${t('political.colAmount')}</th><th>${t('political.colFiling')}</th><th>${t('political.colSource')}</th></tr></thead>
       <tbody>${result.data.map((r) => `<tr><td><a href="/politique/person/${encodeURIComponent(r.person_id)}" data-link>${esc(r.person_name)}</a><br>${esc(r.role || '')}<br><span class="t-micro">${esc(r.person_id)}</span></td><td>${esc(r.country)} · ${esc(r.document_type)}<br>${r.record_kind === 'document' ? t('political.documentNotTransaction') : t('political.operationHumanReviewed')}</td><td>${r.ticker ? `<a href="/cross-ref/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a>` : t('common.missing')}<br>${esc(r.asset_name || '')}</td><td>${esc(r.transaction_type || '')}<br>${dateFr(r.transaction_date) || t('common.missing')}</td><td>${r.amount_min === null && r.amount_max === null ? t('common.missing') : `${fmt(r.amount_min) ?? '?'} – ${r.amount_max === null && r.amount_range_text ? t('political.noUpperBound') : fmt(r.amount_max) ?? '?'} ${esc(r.currency || t('political.unknownCurrency'))}`}${r.amount_range_text ? `<br><span class="t-micro">${t('political.printedRange', { text: esc(r.amount_range_text) })}</span>` : ''}${r.owner_type ? `<br><span class="c-chip">${t(`political.owner.${['self', 'spouse', 'joint', 'dependent'].includes(r.owner_type) ? r.owner_type : 'unknown'}`)}</span>` : ''}</td><td>${dateFr(r.filing_date) || t('common.missing')}<br>${dateFr(r.publication_date) || t('common.missing')}</td><td>${intelligenceSource(r.source_url)}<br>${esc(r.verification_status)}<br>${dateTimeFr(r.retrieved_at) || t('common.missing')}</td></tr>`).join('') || `<tr><td colspan="7">${t('political.empty')}</td></tr>`}</tbody></table></div>
       <div style="display:flex;gap:12px;"><button id="political-prev" class="c-btn" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button id="political-next" class="c-btn" ${offset + result.data.length >= result.meta.total ? 'disabled' : ''}>${t('common.next')}</button></div>
-      <details class="c-card"><summary>${t('political.importTitle')}</summary>
+      <section class="c-card" aria-labelledby="political-import-title"><h2 id="political-import-title" style="margin:0;font-size:16px;">${t('political.importTitle')}</h2>
         <p>${t('political.importIntro')}</p>
         <form id="political-import"><label class="c-field">${t('political.importJson')} <textarea id="political-json" rows="8" required spellcheck="false" placeholder='{"records":[]}'></textarea></label><button type="submit" class="c-btn">${t('political.importButton')}</button><p id="political-import-result" role="status"></p></form>
-      </details>
+      </section>
     </section>`;
     const run = (nextFilters, nextOffset = 0) => renderPolitical(nextFilters, nextOffset).catch((err) => notify(err.message));
     document.getElementById('political-filters').addEventListener('submit', (e) => {

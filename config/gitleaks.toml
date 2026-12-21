@@ -16,3 +16,9 @@ useDefault = true
 [[allowlists]]
 description = "Baseline revue detect-secrets : empreintes de faux positifs documentés (AUDIT-2026-12-21.md)"
 paths = ['''config/detect-secrets-baseline\.json''']
+
+[[allowlists]]
+description = "Faux positif revu : clé volontairement invalide d'un test de refus (vault REST), jamais une clé réelle"
+condition = "AND"
+paths = ['''^tests/120-vault-settings-sync\.test\.js$''']
+regexes = ['''^mauvaise-cle-123$''']

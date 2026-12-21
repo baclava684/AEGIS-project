@@ -4,6 +4,9 @@ Consultation et scripts depuis un terminal, **en lecture seule** sur la base loc
 appel réseau, aucun ordre. Logique : `src/cli/meridien.js` (tests : `tests/115-cli.test.js`) ; exécutable :
 `bin/meridien.js` (déclaré dans `package.json` → `bin`).
 
+Les opérations d'exploitation qui écrivent (sauvegarde, restauration différée, import, purge, études) se lancent
+depuis l'application, page `/operations` (voir `RUNBOOK.md`, section 4).
+
 ```bash
 npm run cli -- status
 ```

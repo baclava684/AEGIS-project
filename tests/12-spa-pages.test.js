@@ -105,15 +105,11 @@ async function bootClient(base, initialRoute, locale = 'fr-FR') {
   const navLinks = ['/', '/analyses', '/previsions', '/recommandations', '/strategies', '/calendrier', '/insider', '/politique', '/movers', '/cross-ref', '/recherche', '/discord', '/rapports', '/journal', '/methode', '/acces', '/status', '/admin', '/settings', '/parametres']
     .map((href) => { const el = new El(); el.setAttribute('href', href); return el; });
 
-  const navToggles = ['analyses', 'signaux', 'recherche', 'admin'].map((name) => {
-    const toggle = new El();
-    toggle.setAttribute('aria-expanded', 'false');
-    toggle.setAttribute('aria-controls', `nav-menu-${name}`);
-    const panel = new El(`nav-menu-${name}`);
-    panel.hidden = true;
-    panel.querySelector = () => null;
-    harness.elements.set(panel.id, panel);
-    return toggle;
+  const navGroups = ['analyses', 'signaux', 'recherche', 'admin'].map((name) => {
+    const group = new El(`nav-menu-${name}`);
+    group.querySelector = () => null;
+    harness.elements.set(group.id, group);
+    return group;
   });
   const docListeners = {};
   let cookie = '';
@@ -122,7 +118,7 @@ async function bootClient(base, initialRoute, locale = 'fr-FR') {
       if (!harness.elements.has(id)) harness.elements.set(id, new El(id));
       return harness.elements.get(id);
     },
-    querySelectorAll: (sel) => (sel === '#main-nav a' ? navLinks : sel === '.c-nav__toggle' ? navToggles : []),
+    querySelectorAll: (sel) => (sel === '#main-nav a' ? navLinks : sel === '.c-nav__group' ? navGroups : []),
     addEventListener: (type, fn) => { (docListeners[type] ||= []).push(fn); },
     createElement: (tag) => new El(tag),
     body: new El('body'),
@@ -159,6 +155,7 @@ async function bootClient(base, initialRoute, locale = 'fr-FR') {
     clearTimeout,
     performance,
     console,
+    CSS: { escape: (value) => String(value) },
     encodeURIComponent,
     decodeURIComponent,
     JSON,
@@ -192,7 +189,7 @@ async function bootClient(base, initialRoute, locale = 'fr-FR') {
     await waitFor(() => root.innerHTML !== before && root.innerHTML.includes(marker), `${route} → ${marker}`);
     assert.ok(!root.innerHTML.includes('<h2>Erreur</h2>') && !root.innerHTML.includes('<h2>Error</h2>'), `la page ${route} ne doit pas afficher d’erreur : ${root.innerHTML.slice(0, 300)}`);
   };
-  return { root, waitFor, navigate, navToggles, docListeners, confirmations, documentElement: document.documentElement, elements: harness.elements, dataEls: () => harness.dataEls };
+  return { root, waitFor, navigate, navGroups, docListeners, confirmations, documentElement: document.documentElement, elements: harness.elements, dataEls: () => harness.dataEls };
 }
 
 async function makeServer(overrides = {}) {
@@ -221,17 +218,6 @@ test('SPA : toutes les pages se rendent sans erreur (vue globale, analyses, soci
     assert.ok(!ui.root.innerHTML.includes('c-asym'), 'plus de mise en page asymétrique sur la vue globale');
     assert.ok(!ui.root.innerHTML.includes('Tableau défilant horizontalement'), 'plus de tableau défilant sur la vue globale');
     assert.equal(ui.elements.get('app-splash').hidden,true,'le splash ne bloque plus le terminal');
-    await ui.navToggles[0].trigger('click');
-    assert.equal(ui.navToggles[0].getAttribute('aria-expanded'), 'true');
-    assert.equal(ui.elements.get('nav-menu-analyses').hidden, false);
-    await ui.navToggles[1].trigger('click');
-    assert.equal(ui.elements.get('nav-menu-analyses').hidden, true, 'un seul panneau ouvert');
-    for (const fn of ui.docListeners.keydown) fn({ key: 'Escape' });
-    assert.equal(ui.elements.get('nav-menu-signaux').hidden, true);
-    await ui.navToggles[0].trigger('click');
-    for (const fn of ui.docListeners.focusin) fn({ target: { closest: () => null } });
-    assert.equal(ui.elements.get('nav-menu-analyses').hidden, true, 'sortie clavier ferme le panneau');
-
 
     await ui.navigate('/analyses', 'Analyses par société');
     assert.ok(ui.root.innerHTML.includes('NL0000235190'), 'ISIN affiché');

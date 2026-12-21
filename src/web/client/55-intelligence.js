@@ -26,7 +26,7 @@
   const insiderFootnotes = (r) => {
     const notes = insiderNotes(r);
     if (!notes.length) return '';
-    return `<details style="margin-top:4px;"><summary class="t-micro">${t('insider.notes', { n: notes.length })}</summary><ul style="margin:4px 0 0;padding-left:16px;font-size:12px;">${notes.map((n) => `<li><strong>${esc(n.id)}</strong> (${esc((n.fields || []).join(', '))}) : ${n.text ? esc(n.text) : t('common.missing')}</li>`).join('')}</ul></details>`;
+    return `<div style="margin-top:4px;min-width:200px;"><span class="t-micro">${t('insider.notes', { n: notes.length })}</span><ul style="margin:4px 0 0;padding-left:16px;font-size:12px;">${notes.map((n) => `<li><strong>${esc(n.id)}</strong> (${esc((n.fields || []).join(', '))}) : ${n.text ? esc(n.text) : t('common.missing')}</li>`).join('')}</ul></div>`;
   };
 
   async function renderInsider(filters = {}, offset = 0) {
@@ -57,7 +57,7 @@
         <p>${t('insider.intro')}</p>
         <form id="insider-filters" class="c-card">
           <label class="c-field">${t('insider.symbol')} <input name="ticker" value="${esc(filters.ticker || '')}" placeholder="AAPL" maxlength="24"></label>
-          <label class="c-field">${t('insider.operation')} <select name="transaction_code"><option value="">${t('insider.all')}</option><option value="P" ${filters.transaction_code === 'P' ? 'selected' : ''}>${t('insider.buys')}</option><option value="S" ${filters.transaction_code === 'S' ? 'selected' : ''}>${t('insider.sells')}</option></select></label>
+          ${choiceGroup({ name: 'transaction_code', label: t('insider.operation'), selected: filters.transaction_code || '', options: [{ value: '', label: t('insider.all') }, { value: 'P', label: t('insider.buys') }, { value: 'S', label: t('insider.sells') }] })}
           <button class="c-btn" type="submit">${t('insider.filter')}</button>
         </form>
         <p>${t('insider.summary', { total: esc(result.meta.total) })}</p>

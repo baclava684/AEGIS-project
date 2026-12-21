@@ -6,3 +6,6 @@ process.env.SEED_DEMO_DATA ??= 'true';
 // Le `.env` local de l'opérateur (clé admin personnalisée, base réelle, clés fournisseurs) ne doit
 // jamais influencer la suite : hérité aussi par les processus enfants (serveur MCP, serveur HTTP).
 process.env.MERIDIEN_IGNORE_DOTENV ??= '1';
+// Le registre Obsidian réel du poste (obsidian.json) ne doit jamais rattacher un test au vault d'un développeur :
+// les tests qui l'exercent fournissent leur propre fichier (configOverrides.obsidianConfigPath).
+process.env.OBSIDIAN_CONFIG_PATH ??= 'off';
