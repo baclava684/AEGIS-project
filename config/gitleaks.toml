@@ -1,0 +1,18 @@
+# Configuration gitleaks du dépôt — utilisée par la CI (job `secrets`) et
+# reproductible localement : `gitleaks git --config config/gitleaks.toml .`
+#
+# Étendue aux règles par défaut ; seule allowance : la baseline revue de
+# detect-secrets (voir docs/AUDIT-2026-12-21.md §2.3). Ce fichier ne contient
+# que des empreintes SHA-1 non réversibles de faux positifs examinés un à un,
+# jamais de secret. Deux barrières complémentaires :
+#   - `scripts/audit-static.js` valide le schéma de la baseline à chaque exécution
+#     (chaque `hashed` doit être une empreinte hexadécimale de 40 caractères) ;
+#   - `scripts/check-secrets.js` (verify:all) le scanne toujours pour les formats
+#     à forte confiance (PEM, AWS, jetons…).
+# Une clé réelle collée dans ce fichier serait donc détectée par l'une des deux.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Baseline revue detect-secrets : empreintes de faux positifs documentés (AUDIT-2026-12-21.md)"
+paths = ['''config/detect-secrets-baseline\.json''']
