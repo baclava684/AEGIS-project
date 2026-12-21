@@ -4,6 +4,7 @@ import {
   marketDate,
 } from './marketQuotes.js';
 import { rollingVarBacktest } from './riskModel.js';
+import { benchmarkStats, ratioStats } from './quant/portfolioStats.js';
 import {
   clamp,
   downsideDeviation,
@@ -131,6 +132,42 @@ function advancedRiskMetrics(dates, values, returns, { maxDrawdownValue, cagr, r
  * reconstitution historique historique de Méridien. Les options de
  * rééquilibrage et de frais sont explicites et consignées dans la méthodologie.
  */
+/**
+ * Comparaison à une référence explicite (un titre présent en base, cours attestés) alignée sur
+ * les dates du portefeuille. Jamais d'indice reconstruit ni de valeur supposée : statut et motif
+ * explicites lorsque la comparaison est impossible.
+ */
+function benchmarkComparison(db, ticker, dates, returns, { now, timezone, rfPerPeriod, comparableCurrency, currency, regularEnough }) {
+  if (!ticker) return { status: 'not_requested', ticker: null };
+  const clean = String(ticker).trim();
+  if (!/^[A-Za-z0-9.^_=-]{1,32}$/.test(clean)) return { status: 'invalid_ticker', ticker: null };
+  const company = db.prepare('SELECT currency FROM companies WHERE ticker = ?').get(clean);
+  const benchCurrency = company?.currency ?? null;
+  if (!comparableCurrency || (benchCurrency && benchCurrency !== currency)) {
+    return { status: 'incompatible_currencies', ticker: clean, currency: benchCurrency };
+  }
+  if (dates.length < 21 || !regularEnough) return { status: 'insufficient_data', ticker: clean };
+  const rows = db.prepare('SELECT ticker, date, close, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date BETWEEN ? AND ? ORDER BY date ASC')
+    .all(clean, dates[0], dates.at(-1)).filter((r) => Number.isFinite(r.close) && r.close > 0 && hasVerifiedClose(r, { now, timezone }));
+  const byDate = new Map(rows.map((r) => [r.date, r.close]));
+  if (!dates.every((d) => byDate.has(d))) {
+    const missing = dates.filter((d) => !byDate.has(d)).length;
+    return { status: 'insufficient_data', ticker: clean, missing_dates: missing };
+  }
+  const benchReturns = dates.slice(1).map((d, i) => byDate.get(d) / byDate.get(dates[i]) - 1);
+  const stats = benchmarkStats(returns, benchReturns, { A: 252, rf: rfPerPeriod });
+  const portfolioTotal = returns.reduce((acc, r) => acc * (1 + r), 1) - 1;
+  const benchmarkTotal = benchReturns.reduce((acc, r) => acc * (1 + r), 1) - 1;
+  return {
+    status: 'calculated',
+    ticker: clean,
+    observations: dates.length,
+    benchmark_total_return_pct: benchmarkTotal * 100,
+    excess_total_return_pct: (portfolioTotal - benchmarkTotal) * 100,
+    statistics: stats,
+  };
+}
+
 export function historicalBacktest(db, allocations, {
   now = new Date(),
   years = 3,
@@ -140,6 +177,7 @@ export function historicalBacktest(db, allocations, {
   transactionCostBps = 0,
   riskFreeRatePct = null,
   bootstrapSamples = 0,
+  benchmarkTicker = null,
 } = {}) {
   if (!Array.isArray(allocations) || !allocations.length || allocations.some((a) => !a.ticker || !Number.isFinite(a.weight) || a.weight <= 0) ||
       new Set(allocations.map((a) => a.ticker)).size !== allocations.length || Math.abs(allocations.reduce((sum, a) => sum + a.weight, 0) - 1) > 0.001) {
@@ -276,6 +314,11 @@ export function historicalBacktest(db, allocations, {
   riskMetrics.longest_drawdown_observations = drawdown.longest_duration_observations;
   methodology.risk_metrics = riskMetrics;
   if (Number.isFinite(riskFreeRatePct)) methodology.limitations.push(`Sharpe calculé avec un taux sans risque fourni de ${riskFreeRatePct} %, non vérifié par Méridien.`);
+  // Statistiques Lean / vectorbt (convention arithmétique, voir docs/PORTFOLIO-STATISTICS.md) :
+  // complémentaires du Sharpe historique ci-dessus (fondé sur le TCAC), sans le remplacer.
+  const rfPerPeriod = Number.isFinite(riskFreeRatePct) ? (1 + riskFreeRatePct / 100) ** (1 / 252) - 1 : 0;
+  methodology.ratio_statistics = returns.length >= 20 && regularEnough ? ratioStats(returns, { A: 252, rf: rfPerPeriod }) : null;
+  methodology.benchmark = benchmarkComparison(db, benchmarkTicker, dates, returns, { now, timezone, rfPerPeriod, comparableCurrency, currency: comparableCurrency ? currencies[0] : null, regularEnough });
   if (bootstrapSamples > 0 && returns.length >= 12) {
     methodology.bootstrap = bootstrapConfidence(returns, {
       samples: clamp(Math.round(bootstrapSamples), 50, 2000),
@@ -293,8 +336,8 @@ export function historicalBacktest(db, allocations, {
     sharpe: round(sharpe, 4),
     max_drawdown: round(maxDrawdownValue),
     dividend_yield: null,
-    vs_benchmark: null,
-    benchmark_name: null,
+    vs_benchmark: methodology.benchmark?.status === 'calculated' ? round(methodology.benchmark.excess_total_return_pct) : null,
+    benchmark_name: methodology.benchmark?.status === 'calculated' ? methodology.benchmark.ticker : null,
     curve,
     methodology,
   };

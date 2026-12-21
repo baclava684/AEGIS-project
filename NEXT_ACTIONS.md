@@ -201,3 +201,13 @@ définir `NODE_ENV=production`, `COOKIE_SECURE=true`, `SITE_URL`, `SEC_CONTACT_E
 première sauvegarde (`npm run db:backup`) et revérifier FRED, US Treasury et AMF BDIF (non
 joignables depuis l'environnement cloud). Stooq/Yahoo sont limités depuis une IP partagée : une clé
 gratuite (Tiingo, EODHD, Twelve Data, Finnhub, Alpha Vantage) fiabilise les cours.
+
+## OPERATION OVERDRIVE, passe dépôts — 2026-12-21
+
+Livré : graphique Lightweight Charts (ADR-016), Alpha158 + analytique Qlib + étude réelle (ADR-017),
+statistiques Lean dans le backtest, qualité des historiques façon yfinance, routeur LLM façon
+litellm, SBOM CycloneDX, OSV-Scanner en CI. Prochaines actions : importer un ETF de référence (ex.
+CAC 40) puis renseigner `BACKTEST_BENCHMARK_TICKER` ; relancer `npm run research:alpha158`
+périodiquement (job planifié possible) ; validation walk-forward hors échantillon d'Alpha158 avant
+toute entrée dans le score ; persister le résumé `quality` des historiques (nécessite une
+migration) ; sonder IMF SDMX 3.0 sur une instance où l'hôte est autorisé.

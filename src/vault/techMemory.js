@@ -71,7 +71,48 @@ export const TECH_DOCUMENTS = Object.freeze([
   { file: 'docs/verification/LIVE-PROBE-2026-12-21.md', id: 'tech_live_probe_2026_12_21', type: 'project', filename: 'PROJET--Sondage-sources-2026-12-21.md', tags: ['projet', 'sources', 'verification'] },
   { file: 'docs/DATA_PROVIDER_MATRIX.md', id: 'tech_provider_matrix', type: 'project', filename: 'PROJET--Matrice-fournisseurs.md', tags: ['projet', 'sources'] },
   { file: 'SECURITY_AUDIT.md', id: 'tech_security_audit', type: 'security_incident', filename: 'SECURITE--Audit.md', tags: ['securite', 'audit'] },
+  { file: 'docs/ALPHA158.md', id: 'tech_module_alpha158', type: 'project', filename: 'MODULE--Alpha158.md', tags: ['module', 'recherche', 'qlib'] },
+  { file: 'docs/PORTFOLIO-STATISTICS.md', id: 'tech_module_portfolio_stats', type: 'project', filename: 'MODULE--Statistiques-portefeuille.md', tags: ['module', 'quant', 'lean'] },
+  { file: 'docs/HISTORY-QUALITY.md', id: 'tech_module_history_quality', type: 'project', filename: 'MODULE--Qualite-historiques.md', tags: ['module', 'donnees', 'yfinance'] },
+  { file: 'docs/LLM-ROUTER.md', id: 'tech_module_llm_router', type: 'project', filename: 'MODULE--Routeur-LLM.md', tags: ['module', 'ia', 'litellm'] },
 ]);
+
+const DECISION_LABELS = Object.freeze({ integre: 'intégré', porte: 'porté (code adapté avec attribution)', idees: 'idées réimplémentées', ecarte: 'écarté' });
+export const REPOSITORY_EVALUATION_FILE = 'docs/oss/evaluation-2026-12-21.json';
+
+/** Une note `repository` par dépôt évalué (source : docs/oss/evaluation-*.json). */
+export function buildRepositoryNotes(rootDir) {
+  const abs = path.join(rootDir, REPOSITORY_EVALUATION_FILE);
+  if (!fs.existsSync(abs)) return [];
+  const data = JSON.parse(fs.readFileSync(abs, 'utf8'));
+  return (data.repositories || []).map((r) => {
+    const slug = String(r.repo).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    return {
+      id: `repository_${slug.replace(/-/g, '_')}`,
+      type: 'repository',
+      folder: TECH_FOLDER,
+      filename: `DEPOT--${slug}.md`,
+      sectionName: 'repository',
+      status: r.decision,
+      links: [],
+      tags: ['depot', r.domain, r.decision],
+      source: { name: REPOSITORY_EVALUATION_FILE, url: r.repo.includes('/') ? `https://github.com/${r.repo}` : null, retrieved_at: data.evaluated_at },
+      autoBody: `# ${r.repo}
+
+- Décision : **${DECISION_LABELS[r.decision] || r.decision}** · Domaine : ${r.domain} · Licence : ${r.licence}
+- Code lu : ${r.read ? `oui, commit \`${r.commit}\`` : 'non (décision sur documentation et contraintes du projet)'} · Évalué le ${data.evaluated_at}
+
+## Apport
+${r.what}
+
+## Emplacement dans Méridien
+${(r.where || []).map((w) => `- \`${w}\``).join('\n') || '- Aucun (non retenu).'}
+
+## Limites et raisons
+${r.limits || 'Aucune limite particulière relevée.'}`,
+    };
+  });
+}
 
 export function buildDocumentNotes(rootDir) {
   return TECH_DOCUMENTS.flatMap((doc) => {
@@ -154,7 +195,7 @@ export function buildProviderNotes(providerViews = []) {
 export async function syncTechnicalMemory(vault, { rootDir, providers = null } = {}) {
   let views = [];
   try { views = providers?.list ? providers.list() : []; } catch { views = []; }
-  const notes = [...buildAdrNotes(rootDir), ...buildDocumentNotes(rootDir), ...buildProviderNotes(views)];
+  const notes = [...buildAdrNotes(rootDir), ...buildDocumentNotes(rootDir), ...buildRepositoryNotes(rootDir), ...buildProviderNotes(views)];
   const result = { written: 0, unchanged: 0, failed: 0 };
   for (const note of notes) {
     try {

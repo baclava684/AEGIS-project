@@ -253,3 +253,20 @@ Corrigé :
 
 Non traité : Semgrep, Trivy, OSV-Scanner, Scorecard non exécutés (non installés ; la surface de
 dépendances est nulle en runtime). Revue externe, test de charge et pentest restent à faire.
+
+### Complément du 2026-12-21 (deuxième passe)
+
+- **OSV-Scanner 2.8.0** (base hors ligne, `api.osv.dev` non joignable ici) : 0 vulnérabilité sur 77
+  paquets ; ajouté en CI (binaire épinglé, somme vérifiée).
+- **Trivy 0.77.0** : système de fichiers (vulnérabilités, secrets, Dockerfile) 0 constat ; SBOM
+  CycloneDX générée par le build (`dist/sbom.cdx.json`, 78 composants dont la bibliothèque
+  vendorisée) : 0 vulnérabilité.
+- **Semgrep** (règles officielles `javascript/lang`, `generic/secrets`, clonées depuis
+  semgrep/semgrep-rules) : 602 constats, dont 570 stylistiques (gabarits HTML échappés par `esc()`).
+  Triés : regex dynamiques construites sur des noms de balises constants ou échappés (faux positifs) ;
+  ReDoS signalé sur l'analyse Discord mesuré empiriquement à ≤ 13 ms pour 200 000 caractères
+  adverses grâce à la normalisation préalable des blancs ; `SLUG_RE` linéaire ; « pollution de
+  prototype » sur une clé de colonne constante. Aucun correctif requis.
+- **Bibliothèque vendorisée** : servie seulement si son SHA-256 correspond au manifeste (503 sinon,
+  testé), revérifiée au build ; même origine, aucun CDN.
+- **Routeur LLM** : erreurs classées sans URL ni clé dans les messages ; quotas rpm appliqués.

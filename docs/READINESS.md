@@ -5,7 +5,7 @@ des rapports de chaque tranche. Ne pas lire un ancien compteur comme résultat a
 
 ## Vérifié localement
 
-- `npm run verify:all` : **616 tests, 0 échec** ; syntaxe, secrets, lint, contrats,
+- `npm run verify:all` : **plus de 700 tests, 0 échec** (compte exact dans le dernier rapport de session) ; syntaxe, secrets, lint, contrats,
   couverture (lignes ≥ 92 %, branches ≥ 80 %), build et smoke HTTP.
 - Application réelle démarrée sur la base réelle (528 sociétés, aucune donnée de
   démonstration) : `/health`, pages, API sociétés/prévisions/movers/macro répondent ;
@@ -13,6 +13,9 @@ des rapports de chaque tranche. Ne pas lire un ancien compteur comme résultat a
 - Sources réelles sondées le 21/12/2026 : `docs/verification/LIVE-PROBE-2026-12-21.md`
   (BCE, Frankfurter, SEC data, GLEIF, GDELT, Eurostat, OCDE, AMF opérationnels ;
   Stooq/Yahoo limités depuis l’IP sortante partagée).
+- Fiche société : graphique interactif (10 ans d'OHLCV), carte « Facteurs Alpha158 » issue de
+  l'étude réelle `npm run research:alpha158` (515 sociétés) ; backtests avec statistiques Lean et
+  référence configurable (`BACKTEST_BENCHMARK_TICKER`).
 - Aucune exactitude financière réelle n’est certifiée par ces résultats.
 
 ## Livré dans les dernières tranches

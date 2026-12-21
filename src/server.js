@@ -31,6 +31,7 @@ import { fileURLToPath } from 'node:url';
 import { ROOT_DIR } from './config.js';
 import { createAppContext, runBootstrap } from './app.js';
 import { renderLiveAppHtml } from './web/appHtml.js';
+import { sendVendorAsset } from './web/vendorAssets.js';
 import { computeCalibrationScorecard, resolveForecast } from './engine/learning.js';
 import { proposeStrategy, listStrategies } from './engine/strategies.js';
 import { generateWeeklyReport } from './engine/weeklyReport.js';
@@ -258,6 +259,41 @@ function plainExcerpt(markdown, max = 220) {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
+/**
+ * Lit la dernière étude Alpha158 (`alpha158-ic-AAAA-MM-JJ.json`) et extrait la position d'une
+ * société. Lecture seule, aucune valeur inventée : `available:false` et motif sinon.
+ */
+function companyFactorSnapshot(dir, ticker) {
+  let files = [];
+  try { files = fs.readdirSync(dir).filter((f) => /^alpha158-ic-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort(); } catch { files = []; }
+  if (!files.length) return { available: false, reason: 'no_study', ticker };
+  let study;
+  try { study = JSON.parse(fs.readFileSync(path.join(dir, files.at(-1)), 'utf8')); } catch { return { available: false, reason: 'unreadable_study', ticker }; }
+  const pct = study?.snapshot?.percentiles?.[ticker];
+  const meta = new Map((study.factors || []).map((f) => [f.factor, f]));
+  const base = {
+    ticker,
+    study: { generated_at: study.generated_at ?? null, date: study.snapshot?.date ?? null, period: study.protocol ? `${study.protocol.start} → ${study.protocol.end}` : null,
+      horizon_sessions: study.protocol?.horizon_sessions ?? null, universe: study.universe?.tickers ?? null, limitations: study.limitations || [] },
+  };
+  if (!pct) return { available: false, reason: 'ticker_not_in_snapshot', ...base };
+  return {
+    available: true,
+    ...base,
+    factors: (study.snapshot.factors || []).filter((f) => Number.isFinite(pct[f])).map((f) => {
+      const m = meta.get(f) || {};
+      return {
+        factor: f,
+        percentile: pct[f],
+        rank_ic_mean: m.rank_ic_mean ?? null,
+        t_stat: m.t_stat ?? null,
+        // Extrême historiquement associé au meilleur rendement relatif sur l'horizon de l'étude.
+        favorable_extreme: Number.isFinite(m.rank_ic_mean) ? (m.rank_ic_mean > 0 ? 'high' : 'low') : null,
+      };
+    }),
+  };
+}
+
 function publicForecast(row, timezone) {
   const outcomeVerified = hasVerifiedOutcome(row, { timezone });
   let model = null;
@@ -424,6 +460,8 @@ export function createHttpServer(ctx) {
 
       // 3 bis. Identité visuelle : favicon, icônes PWA, manifeste (aucune dépendance externe)
       if (method === 'GET' && sendBrandAsset(res, pathname)) return;
+      // 3 ter. Bibliothèques navigateur vendorisées (même origine, SHA-256 vérifié, jamais de CDN)
+      if (method === 'GET' && sendVendorAsset(res, pathname)) return;
 
       // 4. LIVRABLE A (fichier autonome) & OpenAPI spec
       if (method === 'GET' && pathname === '/meridien.html') {
@@ -579,6 +617,36 @@ export function createHttpServer(ctx) {
           return sendJson(res, 200, { companies: rows, pagination: pageEnvelope(pg, total) });
         }
 
+        // Facteurs Alpha158 (Qlib) : position de la société dans la dernière étude transversale.
+        const factorsMatch = pathname.match(/^\/api\/v1\/companies\/([^/]+)\/factors$/);
+        if (method === 'GET' && factorsMatch) {
+          const ticker = decodeURIComponent(factorsMatch[1]);
+          if (!/^[A-Za-z0-9.^_-]{1,32}$/.test(ticker)) return sendJson(res, 400, { error: 'ticker invalide.' });
+          return sendJson(res, 200, companyFactorSnapshot(config.researchArtifactsDir, ticker));
+        }
+
+        // Historique OHLCV d'une société par plage (graphique chandeliers du terminal).
+        const historyMatch = pathname.match(/^\/api\/v1\/companies\/([^/]+)\/history$/);
+        if (method === 'GET' && historyMatch) {
+          const ticker = decodeURIComponent(historyMatch[1]);
+          if (!/^[A-Za-z0-9.^_-]{1,32}$/.test(ticker)) return sendJson(res, 400, { error: 'ticker invalide.' });
+          const company = db.prepare('SELECT ticker, name, currency FROM companies WHERE ticker = ?').get(ticker);
+          if (!company) return sendJson(res, 404, { error: `Société introuvable : ${ticker}` });
+          const range = String(urlObj.searchParams.get('range') || '1y').toLowerCase();
+          const RANGE_DAYS = { '3m': 92, '6m': 183, '1y': 366, '3y': 1096, '5y': 1827, max: null };
+          if (!Object.hasOwn(RANGE_DAYS, range)) return sendJson(res, 400, { error: 'range doit valoir 3m, 6m, 1y, 3y, 5y ou max.' });
+          const quoteToday = marketDate(new Date(), marketSchedule(ticker)?.timezone || config.timezone);
+          const days = RANGE_DAYS[range];
+          const from = days === null ? '0000-01-01' : new Date(Date.parse(`${quoteToday}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
+          // Valeurs inconnues conservées à null (jamais 0) ; bornées à 10 000 barres.
+          const bars = db.prepare(`SELECT date, open, high, low, close, volume, adj_close, source FROM quotes_daily
+            WHERE ticker = ? AND date >= ? AND date <= ? AND close IS NOT NULL AND close > 0 ORDER BY date ASC LIMIT 10000`).all(ticker, from, quoteToday)
+            .map((b) => ({ ...b, open: b.open > 0 ? b.open : null, high: b.high > 0 ? b.high : null, low: b.low > 0 ? b.low : null, volume: b.volume >= 0 ? b.volume : null }));
+          const dividends = db.prepare('SELECT ex_date, amount, currency, status FROM dividends WHERE ticker = ? AND ex_date IS NOT NULL AND ex_date >= ? AND ex_date <= ? ORDER BY ex_date ASC')
+            .all(ticker, from, quoteToday);
+          return sendJson(res, 200, { ticker, currency: company.currency, range, from: bars[0]?.date ?? null, to: bars.at(-1)?.date ?? null, count: bars.length, bars, dividends });
+        }
+
         const companyMatch = pathname.match(/^\/api\/v1\/companies\/([^/]+)$/);
         if (method === 'GET' && companyMatch) {
           const ticker = decodeURIComponent(companyMatch[1]);
@@ -673,7 +741,7 @@ export function createHttpServer(ctx) {
           const principal = authorizeWrite(req, res, 'write:analyses');
           if (!principal) return undefined;
           const body = await readJsonBody(req);
-          const created = await proposeStrategy(db, ctx.vault, body, { timezone: config.timezone });
+          const created = await proposeStrategy(db, ctx.vault, body, { timezone: config.timezone, benchmarkTicker: config.backtestBenchmarkTicker });
           security.audit({ actor: principal.actor, action: 'propose_strategy', resource: created.slug });
           return sendJson(res, 201, created);
         }
@@ -833,7 +901,7 @@ export function createHttpServer(ctx) {
             if (!principal) return undefined;
             const [, actionId, decision] = actionMatch;
             const executors = {
-              saveStrategy: (payload) => proposeStrategy(db, ctx.vault, payload, { timezone: config.timezone })
+              saveStrategy: (payload) => proposeStrategy(db, ctx.vault, payload, { timezone: config.timezone, benchmarkTicker: config.backtestBenchmarkTicker })
                 .then((created) => ({ strategy_slug: created.slug, name: created.name ?? null })),
               runExperiment: async (payload) => {
                 // Même frontière que le laboratoire : scope research:run et quota de 4 lancements par heure.

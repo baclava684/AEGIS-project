@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ObsidianVaultClient, VAULT_FOLDERS, extractBlock } from '../src/vault/vaultClient.js';
 import { ROOT_DIR } from '../src/config.js';
-import { buildAdrNotes, buildDocumentNotes, buildProviderNotes, syncTechnicalMemory, TECH_FOLDER, TECH_DOCUMENTS } from '../src/vault/techMemory.js';
+import { buildAdrNotes, buildDocumentNotes, buildRepositoryNotes, buildProviderNotes, syncTechnicalMemory, TECH_FOLDER, TECH_DOCUMENTS } from '../src/vault/techMemory.js';
 import { PROVIDER_CATALOG } from '../src/ingestion/providerRegistry.js';
 
 test('Mémoire technique : ADR et fournisseurs publiés dans 16_Technique, idempotents, HUMAN préservé, aucun secret', async () => {
@@ -32,7 +32,11 @@ test('Mémoire technique : ADR et fournisseurs publiés dans 16_Technique, idemp
     assert.equal(first.failed, 0);
     const docs = buildDocumentNotes(ROOT_DIR);
     assert.equal(docs.length, TECH_DOCUMENTS.length, 'chaque document d’état référencé existe dans le dépôt');
-    assert.equal(first.written, adrs.length + docs.length + providers.length);
+    const repos = buildRepositoryNotes(ROOT_DIR);
+    assert.ok(repos.length >= 40, 'chaque dépôt évalué a sa note');
+    assert.equal(new Set(repos.map((n) => n.id)).size, repos.length, 'identifiants uniques');
+    assert.ok(repos.every((n) => ['integre', 'porte', 'idees', 'ecarte'].includes(n.status)));
+    assert.equal(first.written, adrs.length + docs.length + repos.length + providers.length);
 
     const notePath = path.join(tmp, 'vault', TECH_FOLDER, 'ADR--014-vault-index-cache-and-quiet-resync.md');
     const human = '\nMa remarque sur cette décision.\n';
@@ -50,6 +54,7 @@ test('Mémoire technique : ADR et fournisseurs publiés dans 16_Technique, idemp
     assert.match(moc, /ADR--014/, 'la carte « Décisions, ADR & technique » référence les ADR');
     assert.match(moc, /API--sec_edgar/, 'et les fournisseurs d’API');
     assert.match(moc, /SECURITE--Audit/, 'et l’audit de sécurité');
+    assert.match(moc, /DEPOT--microsoft-qlib/, 'et les dépôts évalués');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

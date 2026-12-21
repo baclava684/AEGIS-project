@@ -43,7 +43,8 @@
     "check:browser": "node scripts/check-browser.js",
     "check:secrets": "node scripts/check-secrets.js",
     "oss:registry": "node scripts/oss-registry-refresh.js",
-    "bootstrap:real": "node scripts/bootstrap-real.js"
+    "bootstrap:real": "node scripts/bootstrap-real.js",
+    "research:alpha158": "node scripts/research-alpha158.js"
   },
   "devDependencies": {
     "eslint": "^10.17.0",
