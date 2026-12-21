@@ -1,0 +1,407 @@
+/**
+ * Portefeuille simulé persistant : ordres, exécution à la séance suivante, comptabilité et protections.
+ *
+ * Règles de causalité :
+ *  - un ordre décidé le jour D ne peut être exécuté que sur une séance STRICTEMENT postérieure à D ;
+ *  - une séance n'est traitée que lorsqu'elle est close et que ses barres sont arrivées ;
+ *  - chaque séance est une transaction : une interruption reprend à la séance non validée, sans double exécution
+ *    (`UNIQUE(order_id, session_date)` et `last_session` changent ensemble).
+ */
+import crypto from 'node:crypto';
+import { affordableBuyQuantity, simulateFill, triggeredPrice } from '../engine/simulation/execution.js';
+import { addCalendarDays, exchangeOf, isUntrustedSource, marketDate } from '../engine/marketQuotes.js';
+import { isTradingDay, tradingDaysBetween } from '../engine/exchangeCalendar.js';
+import { zonedParts } from '../scheduler/calendar.js';
+import { assessExposure, drawdownPct, evaluateOrder, protectionFor } from '../risk/engine.js';
+import { currentPolicy } from '../risk/policy.js';
+import { marketFacts } from '../risk/marketFacts.js';
+import { OPEN_STATES, recordEvent, transition } from './orders.js';
+
+const cents = (v) => Math.round((v + Number.EPSILON) * 100) / 100;
+const TIMEZONE = 'Europe/Paris';
+/** Une barre du jour n'est définitive qu'après la collecte de l'historique (18:45). */
+const SESSION_FINAL_HOUR = 19;
+const MAX_ORDER_ERRORS = 3;
+/** Écart de clôture au-delà duquel l'historique a été révisé (split, correction) après une exécution. */
+const HISTORY_REVISION_TOLERANCE = 0.005;
+
+const fail = (message, statusCode = 400, extra = {}) => Object.assign(new Error(message), { statusCode, ...extra });
+const newId = (prefix) => `${prefix}_${crypto.randomBytes(9).toString('hex')}`;
+
+export function inTransaction(db, fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const out = fn();
+    db.exec('COMMIT');
+    return out;
+  } catch (err) {
+    try { db.exec('ROLLBACK'); } catch { /* transaction déjà annulée par SQLite */ }
+    throw err;
+  }
+}
+
+export function openPortfolio(db) {
+  return db.prepare('SELECT * FROM paper_portfolios WHERE archived_at IS NULL').get() || null;
+}
+
+/** Dernier jour civil dont la séance est définitivement close. */
+export function lastFinalDate(now = new Date()) {
+  const today = marketDate(now, TIMEZONE);
+  return zonedParts(now, TIMEZONE).hour >= SESSION_FINAL_HOUR ? today : addCalendarDays(today, -1);
+}
+
+export function createPortfolio(db, { name = 'Portefeuille simulé', initialCash, now = new Date() } = {}) {
+  if (typeof name !== 'string' || !name.trim() || name.length > 80) throw fail('Nom requis (80 caractères maximum).');
+  if (typeof initialCash !== 'number' || !Number.isFinite(initialCash) || initialCash < 1_000 || initialCash > 100_000_000) throw fail('Capital virtuel requis, entre 1 000 et 100 000 000 EUR.');
+  const at = now.toISOString();
+  const today = marketDate(now, TIMEZONE);
+  return inTransaction(db, () => {
+    if (openPortfolio(db)) throw fail('Un portefeuille simulé est déjà ouvert : archivez-le avant d’en créer un autre.', 409);
+    const id = newId('ppf');
+    const cash = cents(initialCash);
+    db.prepare(`INSERT INTO paper_portfolios (id, name, initial_cash, cash, peak_equity, start_date, last_session, created, updated)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, name.trim(), cash, cash, cash, today, today, at, at);
+    db.prepare('INSERT INTO paper_equity (portfolio_id, date, cash, equity, gross_exposure, drawdown_pct) VALUES (?, ?, ?, ?, 0, 0)').run(id, today, cash, cash);
+    return openPortfolio(db);
+  });
+}
+
+/** Archive le portefeuille ouvert : ses ordres ouverts sont annulés, tout son historique reste en base. */
+export function archivePortfolio(db, { now = new Date() } = {}) {
+  const at = now.toISOString();
+  return inTransaction(db, () => {
+    const pf = openPortfolio(db);
+    if (!pf) throw fail('Aucun portefeuille simulé ouvert.', 404);
+    cancelOpenOrders(db, pf.id, () => true, 'portfolio_archived', at);
+    db.prepare('UPDATE paper_portfolios SET archived_at = ?, updated = ? WHERE id = ?').run(at, at, pf.id);
+    return { id: pf.id, archived_at: at };
+  });
+}
+
+function openOrders(db, portfolioId) {
+  return db.prepare(`SELECT * FROM paper_orders WHERE portfolio_id = ? AND status IN (${OPEN_STATES.map(() => '?').join(',')}) ORDER BY created, id`).all(portfolioId, ...OPEN_STATES);
+}
+
+function cancelOpenOrders(db, portfolioId, predicate, reason, at) {
+  let n = 0;
+  for (const order of openOrders(db, portfolioId)) if (predicate(order)) { transition(db, order, 'cancelled', { detail: reason, at }); n += 1; }
+  return n;
+}
+
+/** Dernière clôture connue à une date (jamais postérieure), pour valoriser sans inventer de cours. */
+function markAt(db, ticker, date) {
+  return db.prepare('SELECT date, close FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0 ORDER BY date DESC LIMIT 1').get(ticker, date) || null;
+}
+
+function positionsAt(db, portfolioId, date) {
+  return db.prepare(`SELECT p.ticker, p.quantity, p.cost_basis, c.sector, c.name FROM paper_positions p LEFT JOIN companies c ON c.ticker = p.ticker
+    WHERE p.portfolio_id = ? ORDER BY p.ticker`).all(portfolioId).map((p) => {
+    const mark = markAt(db, p.ticker, date);
+    return { ...p, sector: p.sector && p.sector !== 'Non classé' ? p.sector : null, price: mark?.close ?? null, price_date: mark?.date ?? null,
+      // Sans aucun cours : valorisation prudente à zéro, signalée par price = null.
+      value: mark ? cents(mark.close * p.quantity) : 0 };
+  });
+}
+
+/** Vue consolidée utilisée par le moteur de risque et l'API. */
+export function portfolioView(db, pf, { now = new Date() } = {}) {
+  const positions = positionsAt(db, pf.id, lastFinalDate(now));
+  const equity = cents(pf.cash + positions.reduce((s, p) => s + p.value, 0));
+  const pending = openOrders(db, pf.id).map((o) => {
+    const mark = markAt(db, o.ticker, lastFinalDate(now));
+    const quantity = o.quantity - o.filled_quantity;
+    const sector = db.prepare('SELECT sector FROM companies WHERE ticker = ?').get(o.ticker)?.sector;
+    return { ticker: o.ticker, side: o.side, quantity, value: quantity * Math.max(mark?.close || 0, o.limit_price || 0, o.stop_price || 0), sector: sector && sector !== 'Non classé' ? sector : null };
+  });
+  return { id: pf.id, cash: pf.cash, equity, positions, pending, peak_equity: pf.peak_equity, protection: pf.protection };
+}
+
+function normalizeOrder(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw fail('Objet JSON requis.');
+  const ticker = String(input.ticker || '').trim().toUpperCase();
+  if (!/^[A-Z0-9.^_-]{1,32}$/.test(ticker)) throw fail('ticker invalide.');
+  if (!['buy', 'sell'].includes(input.side)) throw fail('side doit valoir buy ou sell.');
+  const type = input.type ?? 'market';
+  if (!['market', 'limit', 'stop'].includes(type)) throw fail('type doit valoir market, limit ou stop.');
+  if (!Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 100_000_000) throw fail('quantity doit être un entier positif.');
+  const price = (name, required) => {
+    if (!required) { if (input[name] != null) throw fail(`${name} n’est pas admis pour un ordre ${type}.`); return null; }
+    if (typeof input[name] !== 'number' || !(input[name] > 0) || !Number.isFinite(input[name])) throw fail(`${name} doit être un prix positif.`);
+    return input[name];
+  };
+  const tif = input.time_in_force ?? 'day';
+  if (!['day', 'gtc'].includes(tif)) throw fail('time_in_force doit valoir day ou gtc.');
+  const key = input.client_order_id;
+  if (typeof key !== 'string' || !/^[A-Za-z0-9._:-]{1,64}$/.test(key)) throw fail('client_order_id requis (1 à 64 caractères : lettres, chiffres, . _ : -).');
+  return { ticker, side: input.side, type, quantity: input.quantity, limit_price: price('limit_price', type === 'limit'), stop_price: price('stop_price', type === 'stop'), time_in_force: tif, client_order_id: key };
+}
+
+/**
+ * Crée un ordre simulé. Rejouer la même requête avec le même `client_order_id` renvoie l'ordre existant ;
+ * la même clé avec un contenu différent est refusée (409). Un refus du risque est enregistré, pas masqué.
+ */
+export function submitOrder(db, input, { actor, now = new Date(), origin = 'manual' }) {
+  const spec = normalizeOrder(input);
+  const hash = crypto.createHash('sha256').update(JSON.stringify(spec)).digest('hex');
+  const at = now.toISOString();
+  return inTransaction(db, () => {
+    const pf = openPortfolio(db);
+    if (!pf) throw fail('Aucun portefeuille simulé ouvert.', 404);
+    const existing = db.prepare('SELECT * FROM paper_orders WHERE portfolio_id = ? AND client_order_id = ?').get(pf.id, spec.client_order_id);
+    if (existing) {
+      if (existing.request_hash !== hash) throw fail('client_order_id déjà utilisé pour un ordre différent.', 409);
+      return { order: existing, duplicate: true };
+    }
+    const { policy, version } = currentPolicy(db);
+    const view = portfolioView(db, pf, { now });
+    const facts = marketFacts(db, spec.ticker, { now, heldTickers: view.positions.map((p) => p.ticker) });
+    if (!facts.known) throw fail(`Titre inconnu : ${spec.ticker}.`, 404);
+    // Le contrôle porte sur le prix le plus défavorable connu : un achat limite/stop au-dessus du cours compte à ce prix.
+    const riskFacts = { ...facts, price: facts.price === null ? null : Math.max(facts.price, spec.limit_price || 0, spec.stop_price || 0) };
+    const risk = evaluateOrder({ policy, portfolio: view, order: spec, market: riskFacts });
+    let order = {
+      id: newId('pord'), status: 'created', filled_quantity: 0, last_session: null, reason: null,
+    };
+    db.prepare(`INSERT INTO paper_orders (id, portfolio_id, client_order_id, request_hash, ticker, side, type, quantity, limit_price, stop_price, time_in_force,
+      status, decision_date, origin, risk_json, actor, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'created', ?, ?, ?, ?, ?, ?)`)
+      .run(order.id, pf.id, spec.client_order_id, hash, spec.ticker, spec.side, spec.type, spec.quantity, spec.limit_price, spec.stop_price, spec.time_in_force,
+        marketDate(now, TIMEZONE), origin, JSON.stringify({ policy_version: version, ...risk }), actor, at, at);
+    recordEvent(db, order.id, null, 'created', { at });
+    if (!risk.allowed) {
+      const detail = `risk:${risk.breaches.map((b) => b.rule).join(',')}`;
+      order = transition(db, order, 'rejected', { detail, at });
+      db.prepare("INSERT INTO risk_events (portfolio_id, kind, actor, detail, at) VALUES (?, 'order_blocked', ?, ?, ?)").run(pf.id, actor, `${spec.side} ${spec.quantity} ${spec.ticker} — ${detail}`, at);
+    } else {
+      order = transition(db, order, 'validated', { detail: `policy_version:${version}`, at });
+      order = transition(db, order, 'submitted', { at });
+      // Acceptation par le simulateur : seuls les titres cotés en euro sont comptabilisables (aucune conversion implicite).
+      if (facts.currency !== pf.currency) order = transition(db, order, 'rejected', { detail: `currency:${facts.currency}`, at });
+      else order = transition(db, order, 'accepted', { at });
+    }
+    return { order: db.prepare('SELECT * FROM paper_orders WHERE id = ?').get(order.id), duplicate: false };
+  });
+}
+
+export function cancelOrder(db, id, { now = new Date() } = {}) {
+  return inTransaction(db, () => {
+    const order = db.prepare('SELECT * FROM paper_orders WHERE id = ?').get(id);
+    if (!order) throw fail('Ordre introuvable.', 404);
+    if (order.status === 'cancelled') return order;
+    transition(db, order, 'cancelled', { detail: 'user_request', at: now.toISOString() });
+    return db.prepare('SELECT * FROM paper_orders WHERE id = ?').get(id);
+  });
+}
+
+/** Suspension, arrêt d'urgence ou reprise. La reprise est toujours une action humaine motivée. */
+export function setProtection(db, state, { actor, reason, now = new Date() }) {
+  if (!['active', 'suspended', 'shutdown'].includes(state)) throw fail('État de protection invalide.');
+  if (typeof reason !== 'string' || reason.trim().length < 5 || reason.length > 500) throw fail('Motif requis (5 à 500 caractères).');
+  return inTransaction(db, () => {
+    const pf = openPortfolio(db);
+    if (!pf) throw fail('Aucun portefeuille simulé ouvert.', 404);
+    if (pf.protection === 'shutdown' && state === 'suspended') throw fail('Arrêt d’urgence actif : seule une reprise explicite peut le lever.', 409);
+    applyProtection(db, pf, state, { actor, reason: reason.trim(), at: now.toISOString() });
+    // Reprise après drawdown : le sommet repart de la valeur courante, sinon la suspension se redéclencherait aussitôt.
+    if (state === 'active' && pf.protection !== 'active') {
+      db.prepare('UPDATE paper_portfolios SET peak_equity = ? WHERE id = ?').run(Math.max(0.01, portfolioView(db, pf, { now }).equity), pf.id);
+    }
+    return openPortfolio(db);
+  });
+}
+
+function applyProtection(db, pf, state, { actor, reason, at }) {
+  db.prepare('UPDATE paper_portfolios SET protection = ?, protection_reason = ?, protection_since = ?, updated = ? WHERE id = ?')
+    .run(state, state === 'active' ? null : reason, state === 'active' ? null : at, at, pf.id);
+  db.prepare('INSERT INTO risk_events (portfolio_id, kind, actor, detail, at) VALUES (?, ?, ?, ?, ?)')
+    .run(pf.id, state === 'active' ? 'resumed' : state, actor, reason, at);
+  if (state === 'shutdown') cancelOpenOrders(db, pf.id, () => true, 'emergency_shutdown', at);
+  else if (state === 'suspended') cancelOpenOrders(db, pf.id, (o) => o.side === 'buy', 'simulation_suspended', at);
+}
+
+const validBar = (b) => b && [b.open, b.high, b.low, b.close].every((v) => Number.isFinite(v) && v > 0)
+  && b.high >= Math.max(b.open, b.close) - 1e-9 && b.low <= Math.min(b.open, b.close) + 1e-9 && !isUntrustedSource(b.source);
+
+function applyFill(db, pf, order, bar, session, policy, volumeUsed, at) {
+  const remaining = order.quantity - order.filled_quantity;
+  const spec = { side: order.side, type: order.type, quantity: remaining, limitPrice: order.limit_price, stopPrice: order.stop_price };
+  const costs = { feeBps: policy.fee_bps, slippageBps: policy.slippage_bps, maxVolumeShare: policy.max_volume_share_pct / 100 };
+  let maxQuantity = Math.max(0, Math.floor((bar.volume || 0) * costs.maxVolumeShare) - (volumeUsed.get(order.ticker) || 0));
+  if (order.side === 'buy') {
+    const base = triggeredPrice(spec, bar);
+    // Marge d'un centime : l'arrondi des frais ne peut pas rendre la trésorerie négative.
+    if (base !== null) maxQuantity = Math.min(maxQuantity, affordableBuyQuantity(base * (1 + policy.slippage_bps / 10_000), pf.cash - 0.02, { feeBps: policy.fee_bps }));
+  } else {
+    const held = db.prepare('SELECT quantity FROM paper_positions WHERE portfolio_id = ? AND ticker = ?').get(pf.id, order.ticker)?.quantity || 0;
+    maxQuantity = Math.min(maxQuantity, held);
+  }
+  const fill = simulateFill(spec, bar, { ...costs, maxQuantity });
+  if (!(fill.quantity > 0)) return { order, reason: fill.reason === 'zero_quantity' ? 'capacity' : fill.reason };
+  const notional = cents(fill.notional);
+  const fee = cents(fill.fee);
+  db.prepare(`INSERT INTO paper_fills (id, order_id, portfolio_id, ticker, side, session_date, quantity, price, fee, slippage, bar_close, bar_source, created)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(newId('pfl'), order.id, pf.id, order.ticker, order.side, session, fill.quantity, fill.price, fee, cents(fill.slippage), bar.close, bar.source, at);
+  const position = db.prepare('SELECT quantity, cost_basis FROM paper_positions WHERE portfolio_id = ? AND ticker = ?').get(pf.id, order.ticker);
+  if (order.side === 'buy') {
+    pf.cash = cents(pf.cash - notional - fee);
+    db.prepare(`INSERT INTO paper_positions (portfolio_id, ticker, quantity, cost_basis, updated) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(portfolio_id, ticker) DO UPDATE SET quantity = quantity + excluded.quantity, cost_basis = cost_basis + excluded.cost_basis, updated = excluded.updated`)
+      .run(pf.id, order.ticker, fill.quantity, cents(notional + fee), at);
+  } else {
+    pf.cash = cents(pf.cash + notional - fee);
+    const left = position.quantity - fill.quantity;
+    if (left === 0) db.prepare('DELETE FROM paper_positions WHERE portfolio_id = ? AND ticker = ?').run(pf.id, order.ticker);
+    else db.prepare('UPDATE paper_positions SET quantity = ?, cost_basis = ?, updated = ? WHERE portfolio_id = ? AND ticker = ?')
+      .run(left, cents(position.cost_basis * left / position.quantity), at, pf.id, order.ticker);
+  }
+  volumeUsed.set(order.ticker, (volumeUsed.get(order.ticker) || 0) + fill.quantity);
+  const filled = order.filled_quantity + fill.quantity;
+  return { order: transition(db, order, filled === order.quantity ? 'filled' : 'partially_filled', { sessionDate: session, detail: `${fill.quantity} @ ${fill.price.toFixed(4)}`, at, filled }), reason: null };
+}
+
+/** Dividendes simulés, crédités bruts à la date de détachement sur la quantité détenue avant ce jour. */
+function creditDividends(db, pf, session, at) {
+  const rows = db.prepare(`SELECT d.id, d.ticker, d.ex_date, d.amount, d.currency, d.source FROM dividends d
+    WHERE d.ex_date > ? AND d.ex_date <= ? AND d.amount > 0
+      AND d.ticker IN (SELECT DISTINCT ticker FROM paper_fills WHERE portfolio_id = ?)
+      AND NOT EXISTS (SELECT 1 FROM paper_dividends x WHERE x.portfolio_id = ? AND x.dividend_id = d.id)`).all(pf.start_date, session, pf.id, pf.id);
+  for (const d of rows) {
+    if (d.currency !== pf.currency || isUntrustedSource(d.source)) continue;
+    const quantity = db.prepare("SELECT COALESCE(SUM(CASE side WHEN 'buy' THEN quantity ELSE -quantity END), 0) AS q FROM paper_fills WHERE portfolio_id = ? AND ticker = ? AND session_date < ?").get(pf.id, d.ticker, d.ex_date).q;
+    if (!(quantity > 0)) continue;
+    const amount = cents(quantity * d.amount);
+    db.prepare('INSERT INTO paper_dividends (portfolio_id, dividend_id, ticker, ex_date, quantity, amount) VALUES (?, ?, ?, ?, ?, ?)').run(pf.id, d.id, d.ticker, d.ex_date, quantity, amount);
+    pf.cash = cents(pf.cash + amount);
+  }
+}
+
+function processSession(db, pf, session, policy, at) {
+  creditDividends(db, pf, session, at);
+  const volumeUsed = new Map();
+  // Ventes d'abord (elles libèrent du risque), puis achats, dans l'ordre d'arrivée.
+  const queue = openOrders(db, pf.id).filter((o) => o.decision_date < session).sort((a, b) => (a.side === b.side ? 0 : a.side === 'sell' ? -1 : 1));
+  for (let order of queue) {
+    if (!isTradingDay(exchangeOf(order.ticker) || 'PA', session)) continue;
+    db.exec('SAVEPOINT paper_order');
+    try {
+      const bar = db.prepare('SELECT date, open, high, low, close, volume, source FROM quotes_daily WHERE ticker = ? AND date = ?').get(order.ticker, session);
+      let reason = validBar(bar) ? null : bar ? 'bar_incomplete' : 'no_market_bar';
+      if (!reason) ({ order, reason } = applyFill(db, pf, order, bar, session, policy, volumeUsed, at));
+      const attempts = order.attempts + 1;
+      db.prepare('UPDATE paper_orders SET attempts = ?, last_session = ? WHERE id = ?').run(attempts, session, order.id);
+      if (OPEN_STATES.includes(order.status) && (order.time_in_force === 'day' || attempts >= policy.gtc_sessions)) {
+        transition(db, order, 'expired', { sessionDate: session, detail: reason || 'time_in_force', at });
+      }
+      db.exec('RELEASE paper_order');
+    } catch (err) {
+      db.exec('ROLLBACK TO paper_order');
+      db.exec('RELEASE paper_order');
+      const fresh = db.prepare('SELECT * FROM paper_orders WHERE id = ?').get(order.id);
+      pf.cash = db.prepare('SELECT cash FROM paper_portfolios WHERE id = ?').get(pf.id).cash;
+      const errors = db.prepare("SELECT COUNT(*) AS c FROM paper_order_events WHERE order_id = ? AND detail LIKE 'execution_error%'").get(order.id).c + 1;
+      const detail = `execution_error:${String(err.code || err.name).slice(0, 40)}`;
+      if (errors >= MAX_ORDER_ERRORS) transition(db, fresh, 'error', { sessionDate: session, detail, at });
+      else recordEvent(db, fresh.id, fresh.status, fresh.status, { sessionDate: session, detail, at });
+    }
+    // La trésorerie est écrite à chaque ordre : l'annulation d'un ordre fautif repart d'un état exact.
+    db.prepare('UPDATE paper_portfolios SET cash = ? WHERE id = ?').run(pf.cash, pf.id);
+  }
+
+  const positions = positionsAt(db, pf.id, session);
+  const equity = cents(pf.cash + positions.reduce((s, p) => s + p.value, 0));
+  const peak = Math.max(pf.peak_equity, equity);
+  const protection = protectionFor({ policy, equity, peakEquity: peak, current: pf.protection });
+  db.prepare('INSERT INTO paper_equity (portfolio_id, date, cash, equity, gross_exposure, drawdown_pct, stale_marks) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(pf.id, session, pf.cash, equity, cents(equity - pf.cash), drawdownPct(equity, peak), positions.filter((p) => p.price_date !== session).length);
+  db.prepare('UPDATE paper_portfolios SET cash = ?, peak_equity = ?, last_session = ?, updated = ? WHERE id = ?').run(pf.cash, peak, session, at, pf.id);
+  if (protection.changed) applyProtection(db, pf, protection.state, { actor: 'risk-engine', reason: `drawdown ${protection.drawdown_pct?.toFixed(2)} % ≥ ${policy.max_drawdown_pct} %`, at });
+}
+
+/** Traite toutes les séances closes et disponibles ; idempotent et reprenable. */
+export function processPortfolio(db, { now = new Date(), maxSessions = 400, beforeCommit = null } = {}) {
+  const pf0 = openPortfolio(db);
+  if (!pf0) return { status: 'no_portfolio', sessions: 0, waiting_for: [] };
+  const final = lastFinalDate(now);
+  let sessions = 0;
+  let waiting = [];
+  for (let date = addCalendarDays(pf0.last_session, 1); date <= final && sessions < maxSessions; date = addCalendarDays(date, 1)) {
+    if (!isTradingDay('PA', date)) continue;
+    const { policy } = currentPolicy(db);
+    const tickers = db.prepare(`SELECT ticker FROM paper_positions WHERE portfolio_id = ? UNION SELECT ticker FROM paper_orders WHERE portfolio_id = ? AND status IN ('accepted', 'partially_filled')`).all(pf0.id, pf0.id).map((r) => r.ticker);
+    const missing = tickers.filter((ticker) => !db.prepare('SELECT 1 FROM quotes_daily WHERE ticker = ? AND date >= ? AND close > 0 LIMIT 1').get(ticker, date));
+    // Barres pas encore collectées : attendre plutôt qu'expirer un ordre à tort, dans la limite de fraîcheur de la politique.
+    if (missing.length && tradingDaysBetween('PA', date, final) < policy.max_data_age_sessions) { waiting = missing; break; }
+    inTransaction(db, () => {
+      const pf = openPortfolio(db);
+      if (!pf || pf.id !== pf0.id || pf.last_session >= date) return;
+      processSession(db, pf, date, policy, now.toISOString());
+      beforeCommit?.(date);
+    });
+    sessions += 1;
+  }
+  const reconciliation = reconcile(db, { now });
+  return { status: waiting.length ? 'waiting_for_data' : 'up_to_date', sessions, waiting_for: waiting, reconciliation };
+}
+
+/** Rejoue les exécutions pour prouver trésorerie et positions ; toute divergence suspend la simulation. */
+export function reconcile(db, { now = new Date(), enforce = true } = {}) {
+  const pf = openPortfolio(db);
+  if (!pf) return null;
+  const fills = db.prepare('SELECT * FROM paper_fills WHERE portfolio_id = ? ORDER BY session_date, rowid').all(pf.id);
+  let cash = pf.initial_cash;
+  const quantities = new Map();
+  const issues = [];
+  for (const f of fills) {
+    const notional = cents(f.quantity * f.price);
+    cash = cents(f.side === 'buy' ? cash - notional - f.fee : cash + notional - f.fee);
+    quantities.set(f.ticker, (quantities.get(f.ticker) || 0) + (f.side === 'buy' ? f.quantity : -f.quantity));
+  }
+  for (const d of db.prepare('SELECT amount FROM paper_dividends WHERE portfolio_id = ?').all(pf.id)) cash = cents(cash + d.amount);
+  if (Math.abs(cash - pf.cash) > 0.005) issues.push({ kind: 'cash', expected: cash, stored: pf.cash });
+  const stored = new Map(db.prepare('SELECT ticker, quantity FROM paper_positions WHERE portfolio_id = ?').all(pf.id).map((p) => [p.ticker, p.quantity]));
+  for (const ticker of new Set([...quantities.keys(), ...stored.keys()])) {
+    if ((quantities.get(ticker) || 0) !== (stored.get(ticker) || 0)) issues.push({ kind: 'position', ticker, expected: quantities.get(ticker) || 0, stored: stored.get(ticker) || 0 });
+  }
+  // Historique révisé après exécution (split, correction fournisseur) sur une position encore ouverte.
+  for (const ticker of stored.keys()) {
+    const f = fills.findLast((x) => x.ticker === ticker);
+    const bar = f && db.prepare('SELECT close FROM quotes_daily WHERE ticker = ? AND date = ?').get(ticker, f.session_date);
+    if (f && (!bar || Math.abs(bar.close / f.bar_close - 1) > HISTORY_REVISION_TOLERANCE)) issues.push({ kind: 'history_revised', ticker, expected: f.bar_close, stored: bar?.close ?? null });
+  }
+  if (issues.length && enforce && pf.protection === 'active') {
+    const at = now.toISOString();
+    inTransaction(db, () => {
+      db.prepare("INSERT INTO risk_events (portfolio_id, kind, actor, detail, at) VALUES (?, 'reconciliation_failed', 'risk-engine', ?, ?)").run(pf.id, JSON.stringify(issues).slice(0, 2000), at);
+      applyProtection(db, pf, 'suspended', { actor: 'risk-engine', reason: 'réconciliation en échec', at });
+    });
+  }
+  return { ok: issues.length === 0, issues };
+}
+
+/** État complet pour l'API (positions valorisées, courbe, expositions, réconciliation). */
+export function portfolioReport(db, { now = new Date(), curveLimit = 1300 } = {}) {
+  const pf = openPortfolio(db);
+  if (!pf) return null;
+  const view = portfolioView(db, pf, { now });
+  const { policy, version } = currentPolicy(db);
+  const curve = db.prepare('SELECT date, cash, equity, gross_exposure, drawdown_pct, stale_marks FROM paper_equity WHERE portfolio_id = ? ORDER BY date DESC LIMIT ?').all(pf.id, curveLimit).reverse();
+  const costs = db.prepare('SELECT COALESCE(SUM(fee), 0) AS fees, COALESCE(SUM(slippage), 0) AS slippage, COUNT(*) AS fills FROM paper_fills WHERE portfolio_id = ?').get(pf.id);
+  const dividends = db.prepare('SELECT COALESCE(SUM(amount), 0) AS total FROM paper_dividends WHERE portfolio_id = ?').get(pf.id).total;
+  return {
+    mode: 'simulation',
+    id: pf.id, name: pf.name, currency: pf.currency, start_date: pf.start_date, last_session: pf.last_session,
+    initial_cash: pf.initial_cash, cash: pf.cash, equity: view.equity, peak_equity: pf.peak_equity,
+    return_pct: (view.equity / pf.initial_cash - 1) * 100,
+    drawdown_pct: drawdownPct(view.equity, pf.peak_equity),
+    protection: { state: pf.protection, reason: pf.protection_reason, since: pf.protection_since },
+    positions: view.positions.map((p) => ({ ticker: p.ticker, name: p.name, sector: p.sector, quantity: p.quantity, cost_basis: p.cost_basis, price: p.price, price_date: p.price_date,
+      value: p.price === null ? null : p.value, weight_pct: p.price === null || !(view.equity > 0) ? null : (p.value / view.equity) * 100,
+      unrealized_pnl: p.price === null ? null : cents(p.value - p.cost_basis) })),
+    open_orders: view.pending.length,
+    costs: { fees: cents(costs.fees), slippage: cents(costs.slippage), fills: costs.fills },
+    dividends: cents(dividends),
+    exposure: assessExposure({ policy, portfolio: view }),
+    policy_version: version,
+    curve,
+    reconciliation: reconcile(db, { now, enforce: false }),
+  };
+}
