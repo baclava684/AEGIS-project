@@ -13,7 +13,7 @@ function normalizePath(p) {
   return p.replace(/\{[^}]+\}/g, '{}');
 }
 
-/** Extrait les motifs de routes /api/v1 définis dans src/server.js. */
+/** Extrait les motifs de routes /api/v1 définis dans src/server.js et dans les modules src/routes/*.js. */
 function serverApiRoutes(source) {
   const routes = new Set();
   for (const m of source.matchAll(/pathname === '([^']+)'/g)) {
@@ -64,7 +64,8 @@ test('Contrats API : chaque chemin OpenAPI est servi par une route du serveur et
       .map((m) => normalizePath(m[1]))
       .filter((p) => p !== '/health'),
   );
-  const routes = serverApiRoutes(read('src/server.js'));
+  const routeSources = ['src/server.js', ...fs.readdirSync(path.join(ROOT, 'src', 'routes')).filter((f) => f.endsWith('.js')).sort().map((f) => `src/routes/${f}`)];
+  const routes = serverApiRoutes(routeSources.map(read).join('\n'));
   const missingInServer = [...openapi].filter((p) => ![...routes].some((r) => compatible(p, r)));
   const missingInOpenapi = [...routes].filter((r) => ![...openapi].some((p) => compatible(p, r)));
   assert.deepEqual(missingInServer, [], 'chemins OpenAPI sans route serveur');

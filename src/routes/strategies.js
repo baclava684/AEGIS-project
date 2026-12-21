@@ -1,0 +1,55 @@
+import { proposeStrategy, listStrategies } from '../engine/strategies.js';
+import { readJsonBody } from '../http/request.js';
+import { sendJson } from '../http/responses.js';
+import { runBacktestSweep, SWEEP_DEFAULT_COSTS_BPS, SWEEP_REBALANCE } from '../engine/backtestSweep.js';
+
+/** Stratégies (liste, proposition) et calendrier (dividendes, résultats, macro). */
+export async function handle(c) {
+  const { req, res, method, pathname, urlObj, ip, ctx, db, config, security, authorizeWrite } = c;
+  // ---- Strategies ----
+  // ---- Balayage de paramètres d'une stratégie vs buy-and-hold et 1/N (TD-008) : calcul lourd, budget dédié ----
+  const sweepMatch = method === 'GET' ? pathname.match(/^\/api\/v1\/strategies\/([a-z0-9-]{1,120})\/sweep$/) : null;
+  if (sweepMatch) {
+    const keys = [...urlObj.searchParams.keys()];
+    if (new Set(keys).size !== keys.length || keys.some((k) => !['years', 'costs_bps', 'rebalance', 'risk_free_pct'].includes(k))) {
+      return sendJson(res, 400, { error: 'Paramètres : years, costs_bps, rebalance, risk_free_pct (une fois chacun).' });
+    }
+    const rl = security.checkRateLimit(`sweep:${ip}`, { maxRequests: 10, windowMs: 60_000 });
+    if (!rl.allowed) return sendJson(res, 429, { error: 'Balayage limité à 10 calculs par minute.' }, { 'Retry-After': String(rl.retryAfterSec) });
+    const strategy = db.prepare('SELECT slug, name, allocations_json FROM strategies WHERE slug = ?').get(sweepMatch[1]);
+    if (!strategy) return sendJson(res, 404, { error: 'Stratégie introuvable.' });
+    const years = urlObj.searchParams.has('years') ? Number(urlObj.searchParams.get('years')) : 3;
+    if (!Number.isInteger(years) || years < 1 || years > 10) return sendJson(res, 400, { error: 'years : entier de 1 à 10.' });
+    const list = (name, fallback) => (urlObj.searchParams.has(name) ? urlObj.searchParams.get(name).split(',').map((v) => v.trim()).filter(Boolean) : fallback);
+    const riskFree = urlObj.searchParams.has('risk_free_pct') ? Number(urlObj.searchParams.get('risk_free_pct')) : null;
+    if (riskFree !== null && (!Number.isFinite(riskFree) || riskFree < -5 || riskFree > 20)) return sendJson(res, 400, { error: 'risk_free_pct entre -5 et 20.' });
+    const allocations = JSON.parse(strategy.allocations_json).map((a) => ({ ticker: a.ticker, weight: a.weight }));
+    const sweep = runBacktestSweep(db, allocations, {
+      years, timezone: config.timezone, riskFreeRatePct: riskFree,
+      rebalance: list('rebalance', SWEEP_REBALANCE), costsBps: list('costs_bps', SWEEP_DEFAULT_COSTS_BPS).map(Number),
+    });
+    return sendJson(res, 200, { strategy: { slug: strategy.slug, name: strategy.name }, sweep });
+  }
+
+  if (method === 'GET' && pathname === '/api/v1/strategies') {
+    const strategies = listStrategies(db);
+    return sendJson(res, 200, { strategies });
+  }
+  if (method === 'POST' && pathname === '/api/v1/strategies/propose') {
+    const principal = authorizeWrite(req, res, 'write:analyses');
+    if (!principal) return true;
+    const body = await readJsonBody(req);
+    const created = await proposeStrategy(db, ctx.vault, body, { timezone: config.timezone, benchmarkTicker: config.backtestBenchmarkTicker });
+    security.audit({ actor: principal.actor, action: 'propose_strategy', resource: created.slug });
+    return sendJson(res, 201, created);
+  }
+
+  // ---- Calendar (dividends with 3 dates + earnings + macro) ----
+  if (method === 'GET' && pathname === '/api/v1/calendar') {
+    const dividends = db.prepare('SELECT * FROM dividends ORDER BY ex_date ASC').all();
+    const earnings = db.prepare('SELECT * FROM earnings ORDER BY date_publication DESC').all();
+    const macro = db.prepare('SELECT * FROM macro_signals ORDER BY severity DESC').all();
+    return sendJson(res, 200, { dividends, earnings, macro });
+  }
+  return false;
+}
