@@ -155,7 +155,7 @@ export function eligibleUniverseCompanies(db, { minSessions = 500, minMedianTurn
   });
 }
 
-export async function proposeStrategy(db, vault, constraints = {}, { timezone = 'Europe/Paris' } = {}) {
+export async function proposeStrategy(db, vault, constraints = {}, { timezone = 'Europe/Paris', benchmarkTicker = null } = {}) {
   const {
     name = null, risk_level = 'moderee', max_drawdown_pct = 15, target_volatility = 14,
     sectors = [], exclusions = [], horizon = '3A', yield_ratio = 40,
@@ -379,6 +379,7 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
     rebalance: 'quarterly',
     transactionCostBps: 10,
     bootstrapSamples: 200,
+    benchmarkTicker,
   });
   // La sélection de l'allocation dépend de tout le pool classé, pas seulement des valeurs retenues.
   const selectionSources = [...new Set(scored.flatMap((s) => s.inputs))].sort();

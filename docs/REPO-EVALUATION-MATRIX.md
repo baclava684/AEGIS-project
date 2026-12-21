@@ -95,3 +95,17 @@ source exhaustive de tous les candidats demandés. Le point le plus
 utile pour ce dépôt est la convention de cible de Qlib, qui a directement
 motivé la correction d'alignement `executionLag` dans `data.js`, `features.js`
 et les plis de purge.
+
+## 3. OPERATION OVERDRIVE — 2026-12-21
+
+47 dépôts proposés évalués ; source de vérité structurée : `docs/oss/evaluation-2026-12-21.json`
+(publiée dans le vault : une note `DEPOT--*` par dépôt dans `16_Technique`). Code lu au commit
+indiqué pour 12 d'entre eux (clones superficiels). Lean est désormais **porté** (statistiques), et
+non plus « idées seulement » ; Qlib passe des idées au **portage** d'Alpha158.
+
+| Décision | Dépôts |
+|---|---|
+| Intégré | lightweight-charts (vendorisé), shellcheck, actionlint, zizmor, gitleaks, OSV-Scanner, Trivy, Semgrep (audit), Dependabot |
+| Porté avec attribution | Qlib (Alpha158, analytique IC), Lean (statistiques de portefeuille et de transactions), yfinance (qualité des historiques) |
+| Idées réimplémentées | backtesting.py, vectorbt (formules seulement : AGPL / Commons Clause), litellm (routeur LLM), OpenBB (inventaire d'API, AGPL), public-apis, Scorecard (critères CI), Syft (SBOM), Playwright (contrôles navigateur) |
+| Écarté (motif dans le JSON) | FinRL, ECharts, Plotly, visx, AOS, Motion/Framer Motion, GSAP, react-three-fiber, drei, shadcn/ui, Tailwind, axios, FastAPI, Supabase, sh, detect-secrets, Grype, Checkov, Ruff, Bandit, mypy, pytest, pre-commit, SonarQube, Commitizen, semantic-release |

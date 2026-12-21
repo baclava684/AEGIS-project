@@ -4,6 +4,7 @@
  * ce qui permet une CSP stricte `script-src 'self' 'nonce-…'`.
  */
 import { I18N_CATALOG, normalizeLocale, translate } from './i18n.js';
+import { vendorAssetPath } from './vendorAssets.js';
 
 /**
  * Base absolue (origine + chemin) de l'URL publique d'une instance, ou '' si absente/invalidée.
@@ -32,7 +33,7 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
   const pageUrl = siteBase ? `${siteBase}${initialRoute === '/' ? '/' : initialRoute}` : '';
   const seoTags = pageUrl ? `\n  <link rel="canonical" href="${pageUrl}">\n  <meta property="og:url" content="${pageUrl}">` : '';
   // `<` est échappé pour qu'aucune valeur ne puisse fermer la balise de configuration
-  const bootConfig = JSON.stringify({ initialRoute, themeDefault: theme, locale: normalizedLocale, brandName: safeBrand, translations }).replace(/</g, '\\u003c');
+  const bootConfig = JSON.stringify({ initialRoute, themeDefault: theme, locale: normalizedLocale, brandName: safeBrand, translations, chartLib: vendorAssetPath('lightweight-charts') }).replace(/</g, '\\u003c');
   return `<!DOCTYPE html>
 <html lang="${htmlLang}" data-theme="${theme}">
 <head>
@@ -139,6 +140,15 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
     .c-seg__btn:hover { color:var(--text-hi); }
     .c-seg__btn:active { transform: scale(.97); }
     .c-seg__btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    .c-meter { position:relative; height:6px; min-width:90px; border-radius:3px; background:var(--line-subtle); overflow:hidden; }
+    .c-meter > span { display:block; height:100%; border-radius:3px; }
+    .c-chart { display:grid; gap:10px; }
+    .c-chart__bar { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+    .c-chart__bar .c-seg__btn { min-height:30px; padding:0 10px; font-family:var(--font-mono); font-size:11px; }
+    .c-chart__bar .c-seg__btn[aria-pressed="true"] { background:var(--accent-soft); color:var(--text-hi); border-color:var(--accent-line); }
+    .c-chart__bar [data-chart-legend] { font-variant-numeric:tabular-nums; }
+    .c-chart__canvas { position:relative; height:340px; }
+    @media (max-width: 640px) { .c-chart__canvas { height:260px; } }
     .c-seg__btn.is-active { background:var(--text-hi); color:var(--text-invert); box-shadow: 0 1px 0 rgba(255,255,255,.08) inset; }
     .c-seg__btn.is-active:hover { color:var(--text-invert); }
 

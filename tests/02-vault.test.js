@@ -109,3 +109,72 @@ test('Vault Obsidian : double sync -> zéro doublon, édition HUMAN préservée 
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('Vault : resynchronisation sans changement → aucune note réécrite ; index modifié hors processus → cache invalidé', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-vault-cache-'));
+  const db = openDatabase(path.join(tmp, 'test.db'));
+  const vaultPath = path.join(tmp, 'Méridien-Vault');
+  try {
+    migrateUp(db);
+    seedDatabase(db);
+    const vault = new ObsidianVaultClient({ vaultPath, backupDir: path.join(tmp, 'bk'), db });
+    await vault.syncAllFromDb(db);
+
+    const writes = [];
+    const originalWrite = vault.storage.write.bind(vault.storage);
+    vault.storage.write = async (rel, content) => { writes.push(rel); return originalWrite(rel, content); };
+    const airPath = path.join(vaultPath, '01_Entreprises', 'AIR.PA.md');
+    const before = fs.readFileSync(airPath, 'utf8');
+    await vault.syncAllFromDb(db);
+    assert.deepEqual(writes.filter((rel) => rel.endsWith('.md')), [], 'aucune note réécrite lors d’une resynchronisation identique');
+    assert.equal(fs.readFileSync(airPath, 'utf8'), before, 'champ updated stable : fichier identique octet pour octet');
+
+    // Un autre processus (ou un humain) réécrit l'index : l'entrée retirée doit être relue, pas servie du cache.
+    const indexPath = path.join(vaultPath, 'vault_index.json');
+    const contextBefore = await vault.getCompanyContext('AIR.PA');
+    const idx = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
+    const airEntry = Object.values(idx.entries).find((e) => e.path === '01_Entreprises/AIR.PA.md');
+    assert.ok(airEntry, 'entrée AIR.PA indexée');
+    delete idx.entries[airEntry.id];
+    fs.writeFileSync(`${indexPath}.ext`, JSON.stringify(idx));
+    fs.renameSync(`${indexPath}.ext`, indexPath);
+    const contextAfter = await vault.getCompanyContext('AIR.PA');
+    assert.equal(contextAfter.total_related_notes, contextBefore.total_related_notes - 1,
+      'le contexte reflète l’index modifié hors processus (cache invalidé par l’empreinte du fichier)');
+    const reread = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
+    assert.equal(reread.entries[airEntry.id], undefined, 'la lecture n’a pas réécrit l’index depuis un cache périmé');
+
+    // L'upsert suivant voit l'entrée manquante, reconstruit l'index et ne crée aucun doublon.
+    await vault.syncAllFromDb(db);
+    const integrity = await vault.integrityCheck();
+    assert.equal(integrity.duplicate_ids.length, 0);
+    const finalIdx = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
+    assert.equal(finalIdx.entries[airEntry.id]?.path, '01_Entreprises/AIR.PA.md');
+  } finally {
+    closeDatabase(db);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Vault : un secteur exposé sans société suivie est cité en texte, jamais lié (aucun lien cassé)', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-vault-sector-'));
+  const db = openDatabase(path.join(tmp, 'test.db'));
+  try {
+    migrateUp(db);
+    seedDatabase(db);
+    db.prepare(`INSERT INTO macro_signals (id, theme, indicator, value, unit, period, direction, impact_duration_days, severity, sectors_json, source, schema_version, created, updated)
+      VALUES ('m_fantome', 'Taux', 'Indicateur fantôme', 1.5, '%', '2026-12', 'hausse', 30, 'moyen', ?, 'fixture:macro', 1, 'x', 'x')`)
+      .run(JSON.stringify(['Secteur Fantôme']));
+    const vault = new ObsidianVaultClient({ vaultPath: path.join(tmp, 'vault'), backupDir: path.join(tmp, 'bk'), db });
+    await vault.syncAllFromDb(db);
+    const integrity = await vault.integrityCheck();
+    assert.equal(integrity.broken_links_count, 0, JSON.stringify(integrity.broken_links));
+    const macroDir = path.join(tmp, 'vault', '08_Macro_Secteurs');
+    const note = fs.readdirSync(macroDir).map((f) => fs.readFileSync(path.join(macroDir, f), 'utf8')).find((c) => c.includes('Indicateur fantôme'));
+    assert.match(note, /Secteur Fantôme \(secteur non suivi\)/);
+    assert.doesNotMatch(note, /\[\[SECTEUR--secteur-fantome\]\]/);
+  } finally {
+    closeDatabase(db);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
