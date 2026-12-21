@@ -462,6 +462,171 @@
     </div>`;
   }
 
+  /**
+   * Graphique en chandeliers OHLC + indicateurs (MM20/MM50, RSI 14) — SVG maison,
+   * zéro dépendance. Les indicateurs sont ceux de /api/v1/charts/{ticker}
+   * (null pendant l'amorçage, jamais extrapolé). Usage descriptif, jamais un conseil.
+   */
+  function renderCandleChart(payload, opts = {}) {
+    const candles = payload?.candles || [];
+    if (candles.length < 2) return `<p class="t-micro">${esc(t('company.candlesUnavailable'))}</p>`;
+    const showSma20 = opts.sma20 !== false;
+    const showSma50 = opts.sma50 === true;
+    const showRsi = opts.rsi === true;
+    const ind = payload.indicators || {};
+    const n = candles.length;
+    // OHLC défensif : open/high/low peuvent être nuls dans l'historique ancien.
+    const bars = candles.map((c) => {
+      const close = Number(c.close);
+      const open = Number.isFinite(c.open) ? Number(c.open) : close;
+      const high = Number.isFinite(c.high) ? Math.max(Number(c.high), open, close) : Math.max(open, close);
+      const low = Number.isFinite(c.low) ? Math.min(Number(c.low), open, close) : Math.min(open, close);
+      return { date: c.date, open, high, low, close };
+    });
+    const W = 680;
+    const pL = 52;
+    const pR = 16;
+    const priceTop = 16;
+    const priceBottom = showRsi ? 236 : 254;
+    const rsiTop = 266;
+    const rsiBottom = 342;
+    const H = showRsi ? 368 : 282;
+    let minV = Math.min(...bars.map((b) => b.low));
+    let maxV = Math.max(...bars.map((b) => b.high));
+    const consider = (arr) => { for (const v of arr || []) if (typeof v === 'number' && Number.isFinite(v)) { if (v < minV) minV = v; if (v > maxV) maxV = v; } };
+    if (showSma20) consider(ind.sma20);
+    if (showSma50) consider(ind.sma50);
+    const padV = (maxV - minV) * 0.05 || Math.max(0.01, maxV * 0.01);
+    minV -= padV;
+    maxV += padV;
+    const sy = (v) => priceTop + ((maxV - v) / (maxV - minV)) * (priceBottom - priceTop);
+    const slot = (W - pL - pR) / n;
+    const cx = (i) => pL + slot * (i + 0.5);
+    const bodyW = Math.max(2, Math.min(14, slot * 0.62));
+    const decimals = maxV >= 1000 ? 0 : maxV >= 100 ? 1 : 2;
+
+    let grid = '';
+    for (let i = 0; i <= 4; i++) {
+      const v = minV + (i / 4) * (maxV - minV);
+      const y = sy(v);
+      grid += `<line x1="${pL}" y1="${y.toFixed(1)}" x2="${W - pR}" y2="${y.toFixed(1)}" stroke="var(--viz-grid)"/>`
+        + `<text x="${pL - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-family="var(--font-mono)" font-size="10" fill="var(--text-low)">${fmt(v, decimals)}</text>`;
+    }
+    let bodies = '';
+    for (let i = 0; i < n; i++) {
+      const b = bars[i];
+      const up = b.close >= b.open;
+      const color = up ? 'var(--up)' : 'var(--down)';
+      const x = cx(i);
+      const yOpen = sy(b.open);
+      const yClose = sy(b.close);
+      const top = Math.min(yOpen, yClose);
+      const h = Math.max(1, Math.abs(yClose - yOpen));
+      bodies += `<line x1="${x.toFixed(1)}" y1="${sy(b.high).toFixed(1)}" x2="${x.toFixed(1)}" y2="${sy(b.low).toFixed(1)}" stroke="${color}"/>`
+        + `<rect x="${(x - bodyW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bodyW.toFixed(1)}" height="${h.toFixed(1)}" fill="${color}"/>`;
+    }
+    const linePath = (arr) => {
+      let d = '';
+      let pen = false;
+      for (let i = 0; i < n; i++) {
+        const v = arr?.[i];
+        if (typeof v !== 'number' || !Number.isFinite(v)) { pen = false; continue; }
+        d += `${pen ? 'L' : 'M'}${cx(i).toFixed(1)},${sy(v).toFixed(1)} `;
+        pen = true;
+      }
+      return d.trim();
+    };
+    let overlays = '';
+    if (showSma20) overlays += `<path d="${linePath(ind.sma20)}" fill="none" stroke="var(--info)" stroke-width="1.5"/>`;
+    if (showSma50) overlays += `<path d="${linePath(ind.sma50)}" fill="none" stroke="var(--accent)" stroke-width="1.5"/>`;
+
+    let rsiSvg = '';
+    if (showRsi) {
+      const syR = (v) => rsiTop + ((100 - v) / 100) * (rsiBottom - rsiTop);
+      let rsiLines = '';
+      for (const level of [30, 50, 70]) {
+        const y = syR(level);
+        rsiLines += `<line x1="${pL}" y1="${y.toFixed(1)}" x2="${W - pR}" y2="${y.toFixed(1)}" stroke="var(--viz-grid)" stroke-dasharray="${level === 50 ? '2 4' : '4 4'}"/>`
+          + `<text x="${pL - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-family="var(--font-mono)" font-size="9" fill="var(--text-low)">${level}</text>`;
+      }
+      let rsiPath = '';
+      let pen = false;
+      const rsi = ind.rsi14 || [];
+      for (let i = 0; i < n; i++) {
+        const v = rsi[i];
+        if (typeof v !== 'number' || !Number.isFinite(v)) { pen = false; continue; }
+        rsiPath += `${pen ? 'L' : 'M'}${cx(i).toFixed(1)},${syR(v).toFixed(1)} `;
+        pen = true;
+      }
+      rsiSvg = `<text x="${pL}" y="${rsiTop - 6}" font-family="var(--font-mono)" font-size="10" fill="var(--text-mid)">RSI 14</text>`
+        + rsiLines
+        + `<path d="${rsiPath.trim()}" fill="none" stroke="var(--info)" stroke-width="1.4"/>`;
+    }
+
+    const firstDate = bars[0].date;
+    const lastDate = bars[n - 1].date;
+    return `<svg id="cndl-svg" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;" role="img" tabindex="0" aria-label="${esc(t('company.candlesAria'))}">`
+      + grid
+      + bodies
+      + overlays
+      + rsiSvg
+      + `<line x1="${pL}" y1="${priceTop}" x2="${pL}" y2="${priceBottom}" stroke="var(--accent-line)" visibility="hidden" id="cndl-v"/>`
+      + `<text x="${pL}" y="${H - 6}" font-family="var(--font-mono)" font-size="10" fill="var(--text-low)">${esc(firstDate)}</text>`
+      + `<text x="${W - pR}" y="${H - 6}" text-anchor="end" font-family="var(--font-mono)" font-size="10" fill="var(--text-mid)">${esc(lastDate)}</text>`
+      + '</svg>';
+  }
+
+  /** Ligne de lecture OHLC sous le graphique + croix clavier/souris. */
+  function wireCandleCrosshair(container, caption, payload, opts = {}) {
+    const bars = payload?.candles || [];
+    const n = bars.length;
+    if (n === 0) return;
+    const svg = container.querySelector('#cndl-svg');
+    if (!svg) return;
+    const W = 680;
+    const pL = 52;
+    const pR = 16;
+    const priceTop = 16;
+    const priceBottom = opts.rsi ? 236 : 254;
+    const slot = (W - pL - pR) / n;
+    const vLine = svg.querySelector('#cndl-v');
+    let activeIdx = n - 1;
+    const setCaption = (i) => {
+      const c = bars[i];
+      if (!caption) return;
+      caption.textContent = t('company.candlesCaption', {
+        date: c.date,
+        open: c.open ?? '—',
+        high: c.high ?? '—',
+        low: c.low ?? '—',
+        close: c.close ?? '—',
+      });
+    };
+    const focus = (i) => {
+      activeIdx = Math.max(0, Math.min(n - 1, i));
+      const x = pL + slot * (activeIdx + 0.5);
+      vLine.setAttribute('x1', x.toFixed(1));
+      vLine.setAttribute('x2', x.toFixed(1));
+      vLine.setAttribute('y1', String(priceTop));
+      vLine.setAttribute('y2', String(priceBottom));
+      vLine.setAttribute('visibility', 'visible');
+      setCaption(activeIdx);
+    };
+    const hide = () => { vLine.setAttribute('visibility', 'hidden'); setCaption(n - 1); };
+    svg.addEventListener('mousemove', (e) => {
+      const rect = svg.getBoundingClientRect();
+      const relX = ((e.clientX - rect.left) / rect.width) * W;
+      focus(Math.floor((relX - pL) / slot));
+    });
+    svg.addEventListener('mouseleave', hide);
+    svg.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); focus(activeIdx - 1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); focus(activeIdx + 1); }
+      else if (e.key === 'Escape') hide();
+    });
+    setCaption(n - 1);
+  }
+
   const reviewChip = (f) => (f && f.review_flagged === 1 ? ` <span class="c-chip c-chip--warn" title="${t('common.reviewTitle')}">${t('common.review')}</span>` : '');
   /** Sous-navigation de Stratégies : Discord est une sous-section, pas une entrée principale (§5.1). */
   const strategySubnav = (current) => `<nav aria-label="${t('strategies.subnavLabel')}" style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -603,7 +768,12 @@
   }
 
   async function renderCompany(ticker) {
-    const data = await api(`/api/v1/companies/${encodeURIComponent(ticker)}`);
+    // Graphique chandeliers : lecture parallèle, repli silencieux (message « indisponible »).
+    const [data, candlePayload] = await Promise.all([
+      api(`/api/v1/companies/${encodeURIComponent(ticker)}`),
+      api(`/api/v1/charts/${encodeURIComponent(ticker)}?sessions=120`).catch(() => null),
+    ]);
+    const candleOpts = { sma20: true, sma50: false, rsi: false };
     const c = data.company;
     const fc = data.forecasts[0] || null;
     const rec = data.recommendations[0] || null;
@@ -674,6 +844,18 @@
           </div>
         </div>
 
+        <section class="c-card" aria-label="${t('company.candlesTitle')}">
+          <div class="c-card__label">${t('company.candlesTitle')}${candlePayload?.mode === 'demo' ? ` <span class="c-chip c-chip--warn">${t('company.candlesDemoChip')}</span>` : ''}</div>
+          ${candlePayload && (candlePayload.candles || []).length >= 2 ? `
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;" role="group" aria-label="${t('company.candlesTitle')}">
+              <button type="button" class="c-btn c-btn--sm c-btn--primary" id="tg-sma20" aria-pressed="true">${t('company.candlesSma20')}</button>
+              <button type="button" class="c-btn c-btn--sm c-btn--ghost" id="tg-sma50" aria-pressed="false">${t('company.candlesSma50')}</button>
+              <button type="button" class="c-btn c-btn--sm c-btn--ghost" id="tg-rsi" aria-pressed="false">${t('company.candlesRsi')}</button>
+            </div>` : ''}
+          <div class="c-chart" id="candle-chart">${renderCandleChart(candlePayload, candleOpts)}</div>
+          <p class="t-micro" id="candle-caption" aria-live="polite" style="min-height:1.2em;margin:6px 0 0;"></p>
+        </section>
+
         <div class="c-grid-3">
           <div class="c-card">
             <div class="c-card__label">${t('company.fundamentals', { period: esc(earn?.period || t('common.na')) })}</div>
@@ -707,6 +889,28 @@
     renderFactorCard(root.querySelector('[data-factors]'), c.ticker).catch(() => {});
     // En cas d'échec, le repli SVG reste affiché.
     mountPriceChart(root.querySelector('[data-chart]'), { ticker: c.ticker, currency: c.currency, fc }).catch(() => {});
+    // ---- Graphique en chandeliers : peinture initiale + bascules d'indicateurs ----
+    const paintCandles = () => {
+      const container = document.getElementById('candle-chart');
+      if (!container) return;
+      container.innerHTML = renderCandleChart(candlePayload, candleOpts);
+      wireCandleCrosshair(container, document.getElementById('candle-caption'), candlePayload, candleOpts);
+    };
+    paintCandles();
+    const bindCandleToggle = (id, key) => {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      btn.addEventListener('click', () => {
+        candleOpts[key] = !candleOpts[key];
+        btn.setAttribute('aria-pressed', String(candleOpts[key]));
+        btn.className = `c-btn c-btn--sm ${candleOpts[key] ? 'c-btn--primary' : 'c-btn--ghost'}`;
+        paintCandles();
+      });
+    };
+    bindCandleToggle('tg-sma20', 'sma20');
+    bindCandleToggle('tg-sma50', 'sma50');
+    bindCandleToggle('tg-rsi', 'rsi');
+
     document.getElementById('company-crossref').addEventListener('click', () => {
       navigate(`/cross-ref/${encodeURIComponent(ticker)}`);
     });

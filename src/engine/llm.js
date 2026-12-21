@@ -267,12 +267,15 @@ function finiteNonNegative(v) {
  * Crée le router LLM. `providers` est la liste des fournisseurs activés
  * (filtrée par présence de clé pour les fournisseurs non keyless).
  *
+ * `usageRecorder` (optionnel) reçoit chaque appel fournisseur réellement tenté
+ * (statut, latence, jetons) pour le journal d'usage — best-effort, jamais bloquant.
+ *
  * Options d'injection (tests) : `now` (horloge ms), `sleep(ms)`, `random()` ; réglages : `maxRetries`.
  */
 export function createLlmRouter({
   providers, fetchImpl = fetch, timeoutMs = 20_000, logger = null,
   now = () => Date.now(), sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  random = Math.random, maxRetries = LLM_ROUTER_DEFAULTS.maxRetries,
+  random = Math.random, maxRetries = LLM_ROUTER_DEFAULTS.maxRetries, usageRecorder = null,
 } = {}) {
   const D = LLM_ROUTER_DEFAULTS;
   const active = [...providers].sort((a, b) => a.priority - b.priority);
@@ -337,7 +340,32 @@ export function createLlmRouter({
       .map((x) => x.p);
   }
 
-  async function callProvider(provider, messages) {
+  /** Journalisation best-effort : un échec d'enregistrement ne casse jamais l'analyse. */
+  function record(entry) {
+    if (typeof usageRecorder !== 'function') return;
+    try {
+      usageRecorder(entry);
+    } catch {
+      /* ignoré délibérément : le signal déterministe passe avant la télémétrie */
+    }
+  }
+
+  /** Appel instrumenté : chaque tentative réelle est journalisée (succès ou échec), sans contenu ni secret. */
+  async function callProvider(provider, messages, purpose = null) {
+    const started = now();
+    try {
+      const result = await callProviderRaw(provider, messages);
+      record({ provider: provider.name, model: provider.model, purpose, status: 'ok', latency_ms: now() - started,
+        tokens_prompt: result.usage.prompt, tokens_completion: result.usage.completion, cost_eur: 0 });
+      return result.value;
+    } catch (err) {
+      record({ provider: provider.name, model: provider.model, purpose, status: 'error', latency_ms: now() - started,
+        tokens_prompt: err?.usage?.prompt ?? null, tokens_completion: err?.usage?.completion ?? null, cost_eur: 0 });
+      throw err;
+    }
+  }
+
+  async function callProviderRaw(provider, messages) {
     const st = state.get(provider.name);
     const url = `${provider.baseUrl.replace(/\/$/, '')}/chat/completions`;
     const started = now();
@@ -379,11 +407,12 @@ export function createLlmRouter({
     const completion = finiteNonNegative(data?.usage?.completion_tokens);
     if (prompt !== null) st.promptTokens = (st.promptTokens ?? 0) + prompt;
     if (completion !== null) st.completionTokens = (st.completionTokens ?? 0) + completion;
+    const usage = { prompt, completion };
     const text = data?.choices?.[0]?.message?.content ?? '';
     const parsed = extractJson(text);
     if (!parsed) {
       const err = new Error('Réponse LLM non JSON.');
-      err.status = res.status ?? null; err.kind = 'invalid_response'; err.retryAfterMs = null;
+      err.status = res.status ?? null; err.kind = 'invalid_response'; err.retryAfterMs = null; err.usage = usage;
       throw err;
     }
     const latency = now() - started;
@@ -393,8 +422,11 @@ export function createLlmRouter({
     }
     const tilt = Number(parsed.tilt);
     return {
-      narrative: typeof parsed.narrative === 'string' ? parsed.narrative.slice(0, 400) : '',
-      tilt: Number.isFinite(tilt) ? Math.max(-0.15, Math.min(0.15, tilt)) : 0,
+      usage,
+      value: {
+        narrative: typeof parsed.narrative === 'string' ? parsed.narrative.slice(0, 400) : '',
+        tilt: Number.isFinite(tilt) ? Math.max(-0.15, Math.min(0.15, tilt)) : 0,
+      },
     };
   }
 
@@ -436,14 +468,14 @@ export function createLlmRouter({
   }
 
   /** Tente un fournisseur (avec au plus `maxRetries` reprises). Lève la dernière erreur classée. */
-  async function tryProvider(provider, messages, hasNextFn) {
+  async function tryProvider(provider, messages, purpose, hasNextFn) {
     const br = breakers.get(provider.name);
     const isProbe = br.state === 'HALF_OPEN';
     if (isProbe) br.probeInFlight = true;
     try {
       for (let attempt = 0; ; attempt += 1) {
         try {
-          const value = await callProvider(provider, messages);
+          const value = await callProvider(provider, messages, purpose);
           const st = state.get(provider.name);
           st.successCount += 1;
           st.cooldown = null;
@@ -502,7 +534,7 @@ export function createLlmRouter({
         continue;
       }
       try {
-        const value = await tryProvider(provider, messages, () => order.slice(i + 1).some((p) => peekAdmissible(p, now())));
+        const value = await tryProvider(provider, messages, layerKey, () => order.slice(i + 1).some((p) => peekAdmissible(p, now())));
         const out = { ...value, provider: provider.name, model: provider.model, degraded: false };
         cache.set(cacheKey, out, CACHE_TTLS.fundamentals);
         return out;
@@ -517,6 +549,8 @@ export function createLlmRouter({
     }
 
     // Dégradation : aucun fournisseur n'a répondu. La couche conserve son signal déterministe.
+    // Un appel « dégradé » est journalisé (aucun fournisseur n'a produit de réponse exploitable).
+    record({ provider: 'none', model: 'none', purpose: layerKey, status: 'degraded', latency_ms: null, tokens_prompt: null, tokens_completion: null, cost_eur: 0 });
     return {
       narrative: '',
       tilt: 0,
