@@ -178,29 +178,93 @@ export class ObsidianVaultClient {
     timezone = 'Europe/Paris',
     storage = null,
   } = {}) {
-    this.vaultPath = vaultPath;
-    this.backupDir = backupDir;
-    this.restUrl = restUrl;
-    this.restKey = restKey;
     this.db = db;
     this.logger = logger;
     this.engineId = engineId;
     this.timezone = timezone;
-    this.lastSyncAt = null;
-    this.lastIntegrity = null;
     this.simulateUnavailable = false;
+    this.lockValue = null;
+    this.#configure({ vaultPath, backupDir, restUrl, restKey, vaultMode, restTimeoutMs, restTlsVerify, storage });
+  }
 
+  /** Construit le backend de stockage ; lève avant toute affectation si la combinaison est invalide. */
+  #configure({ vaultPath, backupDir = null, restUrl = '', restKey = '', vaultMode = 'auto', restTimeoutMs = 10_000, restTlsVerify = true, storage = null }) {
     const mode = String(vaultMode || 'auto').toLowerCase();
     const wantsRest = mode === 'rest' || (mode === 'auto' && Boolean(restUrl) && Boolean(restKey));
     if (mode === 'rest' && !restUrl) {
       throw new Error('OBSIDIAN_VAULT_MODE=rest exige OBSIDIAN_REST_URL (et OBSIDIAN_REST_KEY).');
     }
-    this.storage = storage || (wantsRest
+    const nextStorage = storage || (wantsRest
       ? new RestVaultStorage({ baseUrl: restUrl, apiKey: restKey, timeoutMs: restTimeoutMs, rejectUnauthorized: restTlsVerify })
       : new FsVaultStorage(vaultPath));
+    this.vaultPath = vaultPath;
+    this.backupDir = backupDir;
+    this.restUrl = restUrl;
+    this.restKey = restKey;
+    this.restTimeoutMs = restTimeoutMs;
+    this.restTlsVerify = restTlsVerify;
+    this.storage = nextStorage;
     this.mode = this.storage.kind;
     this.lockKey = this.storage.rootPath || this.storage.baseUrl || String(vaultPath || restUrl);
-    this.lockValue = null;
+    this.lastSyncAt = null;
+    this.lastIntegrity = null;
+    this.#indexCache = null;
+  }
+
+  /**
+   * Reconfiguration à chaud (Paramètres → Obsidian) : la MÊME instance est conservée, si bien que
+   * le pipeline, le scheduler, les routes et le pont MCP voient immédiatement le nouvel emplacement.
+   * Refusée pendant qu'un verrou est détenu (écriture en cours) ; l'appelant doit ensuite lancer
+   * `ensureStructure()` puis une synchronisation complète.
+   */
+  reconfigure(options) {
+    if (this.lockValue || ACTIVE_LOCKS.has(this.lockKey)) {
+      const err = new Error('Écriture vault en cours : réessayez dans quelques secondes.');
+      err.code = 'VAULT_LOCKED';
+      err.statusCode = 409;
+      throw err;
+    }
+    this.#configure({
+      vaultPath: this.vaultPath,
+      backupDir: this.backupDir,
+      restTimeoutMs: this.restTimeoutMs,
+      restTlsVerify: this.restTlsVerify,
+      ...options,
+    });
+    return this.getStatus();
+  }
+
+  /**
+   * Modifications faites hors de l'application (édition dans Obsidian) : compare les fichiers signalés à
+   * l'index. Les écritures du moteur y sont déjà enregistrées (même empreinte) et sont ignorées ; toute autre
+   * différence (note éditée, créée, renommée ou supprimée) déclenche une reconstruction de l'index, en
+   * lecture seule sur les notes : aucun bloc HUMAN n'est jamais réécrit.
+   * @param {string[]} relPaths chemins relatifs au vault (POSIX) ; vide = vérification complète par reconstruction
+   */
+  async refreshFromExternalChanges(relPaths = []) {
+    await this.ensureStructure();
+    await this.#acquireLock();
+    try {
+      const idx = await this.#loadIndex();
+      const byPath = new Map(Object.values(idx.entries).map((entry) => [entry.path, entry]));
+      const external = [];
+      for (const raw of relPaths.length ? relPaths : [null]) {
+        if (raw === null) { external.push(null); break; }
+        let rel;
+        try { rel = normalizeVaultRelPath(raw); } catch { continue; }
+        if (!rel.endsWith('.md')) continue;
+        let content;
+        try { content = await this.storage.read(rel); } catch { content = null; }
+        const entry = byPath.get(rel);
+        if (content === null) { if (entry) external.push(rel); continue; }
+        if (!entry || entry.hash !== sha256(content)) external.push(rel);
+      }
+      if (!external.length) return { external: 0, rebuilt: false, entries: Object.keys(idx.entries).length };
+      const rebuilt = await this.#rebuildIndexFromStorage();
+      return { external: external.filter(Boolean).length, rebuilt: true, entries: Object.keys(rebuilt.entries).length };
+    } finally {
+      await this.#releaseLock();
+    }
   }
 
   async ensureStructure() {

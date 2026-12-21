@@ -65,6 +65,28 @@
     }
   };
 
+  /**
+   * Groupe de choix toujours visibles (remplace les listes déroulantes <select>).
+   * Rend un <fieldset class="c-choice"> de boutons radio natifs : FormData, `form.elements[name].value`
+   * et l'événement `change` (qui remonte au fieldset) fonctionnent comme avec un <select>.
+   * @param {{ name: string, id?: string, label?: string, options: Array<{ value: string, label: string }>,
+   *   selected?: string, required?: boolean, disabled?: boolean, compact?: boolean, attrs?: string }} spec
+   */
+  function choiceGroup({ name, id = '', label = '', options = [], selected, required = false, disabled = false, compact = false, attrs = '' }) {
+    const current = selected === undefined && options.length ? options[0].value : selected;
+    const items = options.map((o, i) => {
+      const value = String(o.value ?? '');
+      const checked = value === String(current ?? '') ? ' checked' : '';
+      return `<label class="c-choice__opt"><input type="radio" name="${esc(name)}" value="${esc(value)}"${checked}${required && i === 0 ? ' required' : ''}${disabled ? ' disabled' : ''}><span>${o.label}</span></label>`;
+    }).join('');
+    return `<fieldset class="c-choice${compact ? ' c-choice--compact' : ''}"${id ? ` id="${esc(id)}"` : ''} data-choice="${esc(name)}"${attrs ? ` ${attrs}` : ''}>${label ? `<legend>${label}</legend>` : ''}<div class="c-choice__opts">${items}</div></fieldset>`;
+  }
+  /** Valeur cochée d'un groupe de choix (ou '' si aucune), dans `scope` (formulaire, carte, document). */
+  function choiceValue(scope, name) {
+    const el = (scope || document).querySelector(`input[type="radio"][name="${CSS.escape(name)}"]:checked`);
+    return el ? el.value : '';
+  }
+
   /** Appels API : en-tête anti-CSRF sur toute écriture, erreurs typées. */
   async function api(url, opts = {}) {
     const method = String(opts.method || 'GET').toUpperCase();

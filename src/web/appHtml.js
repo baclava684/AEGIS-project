@@ -95,24 +95,27 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
     .c-header__inner { min-height:64px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding-block:8px; }
     .c-brand { display:inline-flex; align-items:center; gap:10px; text-decoration:none; color:var(--text-hi); font-family:var(--font-display); font-weight:600; }
     .c-brand__mark { width:24px; height:24px; border:1px solid var(--accent-line); border-radius:4px; display:grid; place-items:center; color:var(--accent); font-family:var(--font-mono); font-size:12px; }
-    .c-nav { display:flex; align-items:center; gap:2px; flex-wrap:wrap; }
-    .c-nav a { padding:8px 11px; min-height:40px; display:inline-flex; align-items:center; text-decoration:none; color:var(--text-mid); font-size:13.5px; border-radius:6px; transition:color var(--dur-1), background var(--dur-1); }
-    .c-nav a:hover, .c-nav a[aria-current="page"] { color:var(--text-hi); background:var(--line-subtle); }
-    .c-nav a[aria-current="page"] { color:var(--accent); }
-    .c-nav__group { position:relative; }
-    .c-nav__toggle { display:inline-flex; align-items:center; gap:6px; padding:8px 11px; min-height:40px; background:none; border:0; cursor:pointer; color:var(--text-mid); font:inherit; font-size:13.5px; border-radius:6px; transition:color var(--dur-1), background var(--dur-1); }
-    .c-nav__toggle:hover, .c-nav__toggle[aria-expanded="true"] { color:var(--text-hi); background:var(--line-subtle); }
-    .c-nav__toggle.is-active { color:var(--accent); }
-    .c-nav__caret { width:10px; height:10px; flex:none; transition:transform var(--dur-1); }
-    .c-nav__toggle[aria-expanded="true"] .c-nav__caret { transform:rotate(180deg); }
-    .c-nav__panel { position:absolute; top:calc(100% + 6px); left:0; min-width:216px; display:grid; gap:2px; padding:6px; background:var(--bg-elev-2); border:1px solid var(--line-base); border-radius:var(--r-md); box-shadow:0 18px 44px rgba(0,0,0,.38); z-index:210; }
-    .c-nav__panel[hidden] { display:none; }
-    .c-nav__panel a { width:100%; }
-    .c-nav__panel a.c-nav__sub { padding-left:24px; }
-    @media (max-width:640px) {
-      .c-nav { position:relative; width:100%; }
-      .c-nav__group { position:static; }
-      .c-nav__panel { left:0; right:0; min-width:0; }
+    .c-nav { display:grid; gap:1px; }
+    .c-nav a { position:relative; padding:7px 12px; min-height:36px; display:flex; align-items:center; text-decoration:none; color:var(--text-mid); font-size:13.5px; border-radius:6px; transition:color var(--dur-1), background var(--dur-1), transform var(--dur-2) var(--ease-out-quart); }
+    .c-nav a:hover { color:var(--text-hi); background:var(--line-subtle); }
+    .c-nav a[aria-current="page"] { color:var(--text-hi); background:var(--accent-soft); font-weight:500; }
+    .c-nav a[aria-current="page"]::before { content:""; position:absolute; left:0; top:8px; bottom:8px; width:3px; border-radius:2px; background:var(--accent); }
+    .c-nav a.c-nav__sub { padding-left:26px; font-size:13px; }
+    .c-nav__group { display:grid; gap:1px; margin-top:16px; }
+    .c-nav__heading { margin:0; padding:0 12px 6px; font-family:var(--font-mono); font-size:10.5px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--text-low); transition:color var(--dur-2); }
+    .c-nav__group.is-active .c-nav__heading { color:var(--accent); }
+    .l-shell { flex:1; display:grid; grid-template-columns:var(--side-w, 236px) minmax(0,1fr); min-height:0; }
+    .c-side { position:sticky; top:var(--header-h, 65px); align-self:start; height:calc(100vh - var(--header-h, 65px)); overflow-y:auto; overscroll-behavior:contain; padding:18px 12px 32px; border-right:1px solid var(--line-base); background:linear-gradient(180deg, var(--bg-void), transparent 70%); scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent; }
+    .l-content { min-width:0; display:flex; flex-direction:column; }
+    @media (max-width:980px) {
+      .l-shell { grid-template-columns:minmax(0,1fr); }
+      .c-side { position:static; height:auto; overflow-x:auto; overflow-y:hidden; padding:8px clamp(16px,3.5vw,36px); border-right:0; border-bottom:1px solid var(--line-base); }
+      .c-nav { display:flex; align-items:center; gap:4px; width:max-content; }
+      .c-nav__group { display:flex; align-items:center; gap:2px; margin:0 0 0 8px; padding-left:10px; border-left:1px solid var(--line-base); }
+      .c-nav__heading { padding:0 6px 0 0; }
+      .c-nav a { white-space:nowrap; }
+      .c-nav a.c-nav__sub { padding-left:12px; }
+      .c-nav a[aria-current="page"]::before { left:10px; right:10px; top:auto; bottom:2px; width:auto; height:2px; }
     }
 
     .c-degraded-banner { background:var(--warn-soft); border-bottom:1px solid rgba(232,163,61,.4); color:var(--text-hi); padding:10px 0; font-size:13px; }
@@ -140,6 +143,18 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
     .c-seg__btn:hover { color:var(--text-hi); }
     .c-seg__btn:active { transform: scale(.97); }
     .c-seg__btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    .c-choice { border:0; margin:0; padding:0; min-width:0; display:grid; gap:6px; }
+    .c-choice > legend { padding:0; margin-bottom:6px; font-size:13px; color:var(--text-hi); }
+    .c-choice__opts { display:flex; flex-wrap:wrap; gap:6px; }
+    .c-choice__opt { position:relative; display:inline-flex; }
+    .c-choice__opt input { position:absolute; opacity:0; width:1px; height:1px; pointer-events:none; }
+    .c-choice__opt span { display:inline-flex; align-items:center; min-height:38px; padding:0 14px; border:1px solid var(--line-strong); border-radius:999px; background:var(--bg-void); color:var(--text-mid); font-size:13px; cursor:pointer; user-select:none; transition:background var(--dur-1) var(--ease-out-quart), color var(--dur-1), border-color var(--dur-1), transform var(--dur-1) var(--ease-out-quart); }
+    .c-choice__opt span:hover { color:var(--text-hi); border-color:var(--accent-line); }
+    .c-choice__opt span:active { transform:scale(.97); }
+    .c-choice__opt input:checked + span { background:var(--accent-soft); border-color:var(--accent-line); color:var(--text-hi); font-weight:500; }
+    .c-choice__opt input:focus-visible + span { outline:2px solid var(--accent); outline-offset:2px; }
+    .c-choice__opt input:disabled + span { opacity:.45; cursor:not-allowed; }
+    .c-choice--compact .c-choice__opt span { min-height:32px; padding:0 10px; font-size:12px; }
     .c-meter { position:relative; height:6px; min-width:90px; border-radius:3px; background:var(--line-subtle); overflow:hidden; }
     .c-meter > span { display:block; height:100%; border-radius:3px; }
     .c-chart { display:grid; gap:10px; }
@@ -205,6 +220,29 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
     .c-month-agenda { display: none !important; }
     @media (max-width: 980px) { .c-month-grid { display: none !important; } .c-month-agenda { display: grid !important; } }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration:0.01ms !important; animation-duration:0.01ms !important; } }
+    /* Préférences d’interface (page Paramètres) */
+    html { zoom: var(--font-scale, 1); }
+    [data-motion-pref="reduced"] *, [data-motion-pref="reduced"] *::before, [data-motion-pref="reduced"] *::after { transition-duration:0.01ms !important; animation-duration:0.01ms !important; animation-iteration-count:1 !important; scroll-behavior:auto !important; }
+    [data-density="compact"] .c-card { padding:14px; gap:8px; }
+    [data-density="compact"] .c-table th, [data-density="compact"] .c-table td { padding:7px 10px; }
+    [data-density="compact"] main { padding-block:20px 48px; }
+    [data-density="compact"] .c-nav a { min-height:32px; padding-block:5px; }
+    [data-density="spacious"] .c-card { padding:28px; gap:16px; }
+    [data-density="spacious"] .c-table th, [data-density="spacious"] .c-table td { padding:15px 18px; }
+    [data-density="spacious"] main { padding-block:44px 80px; }
+    [data-font="system"] { --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --font-display: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    [data-font="readable"] { --font-ui: "Atkinson Hyperlegible", Verdana, "DejaVu Sans", sans-serif; --font-display: "Atkinson Hyperlegible", Verdana, "DejaVu Sans", sans-serif; }
+    [data-font="readable"] body { letter-spacing:.01em; line-height:1.65; }
+    [data-width="full"] .l-wrap { max-width:none; }
+    .c-swatch { width:38px; height:38px; border-radius:999px; border:2px solid var(--line-strong); cursor:pointer; padding:0; transition:transform var(--dur-1) var(--ease-out-quart), border-color var(--dur-1); }
+    .c-swatch:hover { transform:scale(1.08); }
+    .c-swatch[aria-checked="true"] { border-color:var(--text-hi); box-shadow:0 0 0 3px var(--bg-base), 0 0 0 5px var(--text-hi); }
+    .c-swatch:focus-visible { outline:2px solid var(--accent); outline-offset:4px; }
+    .c-swatches { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+    .c-color-input { width:46px; height:38px; padding:2px; border:1px solid var(--line-strong); border-radius:var(--r-sm); background:var(--bg-void); cursor:pointer; }
+    .c-settings-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap:16px; align-items:start; }
+    .c-preview { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:14px; border:1px dashed var(--line-strong); border-radius:var(--r-md); }
+    .c-settings-nav { display:flex; flex-wrap:wrap; gap:6px; }
     .c-toast { position:fixed; right:20px; bottom:20px; z-index:950; max-width:min(420px,calc(100vw - 40px)); padding:12px 16px; border-radius:var(--r-md); border:1px solid var(--line-strong); background:var(--bg-elev-2); color:var(--text-hi); font-size:13.5px; box-shadow:0 18px 40px -18px rgba(0,0,0,.6); }
     .c-toast[hidden] { display:none; }
     .c-toast--ok { border-color:rgba(34,197,139,.45); }
@@ -347,53 +385,6 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
         <svg class="c-brand__logo" viewBox="0 0 512 512" role="img" aria-label="Logo ${safeBrand}"><defs><radialGradient id="brand-up" cx="0.26" cy="0.24" r="0.6"><stop offset="0" stop-color="#2FD37F" stop-opacity="0.2"/><stop offset="1" stop-color="#2FD37F" stop-opacity="0"/></radialGradient><radialGradient id="brand-down" cx="0.76" cy="0.82" r="0.6"><stop offset="0" stop-color="#F0554F" stop-opacity="0.18"/><stop offset="1" stop-color="#F0554F" stop-opacity="0"/></radialGradient></defs><rect width="512" height="512" rx="112" fill="#07090B"/><rect width="512" height="512" rx="112" fill="url(#brand-up)"/><rect width="512" height="512" rx="112" fill="url(#brand-down)"/><circle cx="256" cy="256" r="152" fill="none" stroke="#969EA6" stroke-opacity="0.36" stroke-width="5"/><path d="M164 348 L208 194" fill="none" stroke="#2FD37F" stroke-width="40" stroke-linecap="round"/><path d="M208 194 L256 296" fill="none" stroke="#F0554F" stroke-width="40" stroke-linecap="round"/><path d="M256 296 L304 194" fill="none" stroke="#2FD37F" stroke-width="40" stroke-linecap="round"/><path d="M304 194 L348 348" fill="none" stroke="#F0554F" stroke-width="40" stroke-linecap="round"/><rect x="1" y="1" width="510" height="510" rx="112" fill="none" stroke="#969EA6" stroke-opacity="0.22" stroke-width="2"/></svg>
         <span>${safeBrand}</span>
       </a>
-      <nav class="c-nav" aria-label="${tr('common.mainNav')}" id="main-nav">
-        <a href="/" data-link data-i18n="nav.dashboard">${tr('nav.dashboard')}</a>
-        <div class="c-nav__group">
-          <button type="button" class="c-nav__toggle" aria-expanded="false" aria-controls="nav-menu-analyses"><span data-i18n="nav.analyses">${tr('nav.analyses')}</span><svg class="c-nav__caret" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          <div class="c-nav__panel" id="nav-menu-analyses" hidden>
-            <a href="/analyses" data-link data-i18n="nav.companies">${tr('nav.companies')}</a>
-            <a href="/previsions" data-link data-i18n="nav.forecasts">${tr('nav.forecasts')}</a>
-            <a href="/registre" data-link data-i18n="nav.trackRecord" class="c-nav__sub">${tr('nav.trackRecord')}</a>
-            <a href="/recommandations" data-link data-i18n="nav.recommendations">${tr('nav.recommendations')}</a>
-            <a href="/strategies" data-link data-i18n="nav.strategies">${tr('nav.strategies')}</a>
-            <a href="/discord" data-link data-i18n="nav.discordSub" class="c-nav__sub">${tr('nav.discordSub')}</a>
-            <a href="/assistant" data-link data-i18n="nav.assistantSub" class="c-nav__sub">${tr('nav.assistantSub')}</a>
-            <a href="/calendrier" data-link data-i18n="nav.calendar">${tr('nav.calendar')}</a>
-          </div>
-        </div>
-        <div class="c-nav__group">
-          <button type="button" class="c-nav__toggle" aria-expanded="false" aria-controls="nav-menu-signaux"><span data-i18n="nav.signals">${tr('nav.signals')}</span><svg class="c-nav__caret" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          <div class="c-nav__panel" id="nav-menu-signaux" hidden>
-            <a href="/insider" data-link data-i18n="nav.insider">${tr('nav.insider')}</a>
-            <a href="/politique" data-link data-i18n="nav.political">${tr('nav.political')}</a>
-            <a href="/movers" data-link data-i18n="nav.movers">${tr('nav.movers')}</a>
-            <a href="/dividendes" data-link data-i18n="nav.dividends">${tr('nav.dividends')}</a>
-            <a href="/alertes" data-link data-i18n="nav.alerts" id="nav-alerts-link">${tr('nav.alerts')}</a>
-            <a href="/cross-ref" data-link data-i18n="nav.crossref">${tr('nav.crossref')}</a>
-          </div>
-        </div>
-        <div class="c-nav__group">
-          <button type="button" class="c-nav__toggle" aria-expanded="false" aria-controls="nav-menu-recherche"><span data-i18n="nav.research">${tr('nav.research')}</span><svg class="c-nav__caret" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          <div class="c-nav__panel" id="nav-menu-recherche" hidden>
-            <a href="/recherche" data-link data-i18n="nav.researchLab">${tr('nav.researchLab')}</a>
-            <a href="/rapports" data-link data-i18n="nav.reports">${tr('nav.reports')}</a>
-            <a href="/journal" data-link data-i18n="nav.journal">${tr('nav.journal')}</a>
-            <a href="/methode" data-link data-i18n="nav.method">${tr('nav.method')}</a>
-          </div>
-        </div>
-        <div class="c-nav__group">
-          <button type="button" class="c-nav__toggle" aria-expanded="false" aria-controls="nav-menu-admin"><span data-i18n="nav.admin">${tr('nav.admin')}</span><svg class="c-nav__caret" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          <div class="c-nav__panel" id="nav-menu-admin" hidden>
-            <a href="/admin" data-link data-i18n="nav.adminConsole">${tr('nav.adminConsole')}</a>
-            <a href="/donnees" data-link data-i18n="nav.data">${tr('nav.data')}</a>
-            <a href="/acces" data-link data-i18n="nav.access">${tr('nav.access')}</a>
-            <a href="/status" data-link data-i18n="nav.status">${tr('nav.status')}</a>
-            <a href="/settings" data-link data-i18n="nav.settings">${tr('nav.settings')}</a>
-            <a href="/styleguide" data-link data-i18n="nav.styleguide">${tr('nav.styleguide')}</a>
-          </div>
-        </div>
-      </nav>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <span class="c-chip c-chip--fait" id="session-badge">${tr('common.loading')}</span>
         <a href="/meridien.html" class="c-btn c-btn--ghost c-btn--sm" title="Ouvrir la landing autonome" data-i18n="nav.landing">${tr('nav.landing')}</a>
@@ -406,7 +397,51 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
     <div class="l-wrap" id="degraded-banner-text"></div>
   </div>
 
-  <main id="app-main" class="l-wrap" tabindex="-1">
+  <div class="l-shell">
+    <aside class="c-side" id="app-side">
+      <nav class="c-nav" aria-label="${tr('common.mainNav')}" id="main-nav">
+        <a href="/" data-link data-i18n="nav.dashboard">${tr('nav.dashboard')}</a>
+        <section class="c-nav__group" id="nav-menu-analyses" aria-labelledby="nav-h-analyses">
+          <h2 class="c-nav__heading" id="nav-h-analyses" data-i18n="nav.analyses">${tr('nav.analyses')}</h2>
+          <a href="/analyses" data-link data-i18n="nav.companies">${tr('nav.companies')}</a>
+          <a href="/previsions" data-link data-i18n="nav.forecasts">${tr('nav.forecasts')}</a>
+          <a href="/registre" data-link data-i18n="nav.trackRecord" class="c-nav__sub">${tr('nav.trackRecord')}</a>
+          <a href="/recommandations" data-link data-i18n="nav.recommendations">${tr('nav.recommendations')}</a>
+          <a href="/strategies" data-link data-i18n="nav.strategies">${tr('nav.strategies')}</a>
+          <a href="/discord" data-link data-i18n="nav.discordSub" class="c-nav__sub">${tr('nav.discordSub')}</a>
+          <a href="/assistant" data-link data-i18n="nav.assistantSub" class="c-nav__sub">${tr('nav.assistantSub')}</a>
+          <a href="/calendrier" data-link data-i18n="nav.calendar">${tr('nav.calendar')}</a>
+        </section>
+        <section class="c-nav__group" id="nav-menu-signaux" aria-labelledby="nav-h-signaux">
+          <h2 class="c-nav__heading" id="nav-h-signaux" data-i18n="nav.signals">${tr('nav.signals')}</h2>
+          <a href="/insider" data-link data-i18n="nav.insider">${tr('nav.insider')}</a>
+          <a href="/politique" data-link data-i18n="nav.political">${tr('nav.political')}</a>
+          <a href="/movers" data-link data-i18n="nav.movers">${tr('nav.movers')}</a>
+          <a href="/dividendes" data-link data-i18n="nav.dividends">${tr('nav.dividends')}</a>
+          <a href="/alertes" data-link data-i18n="nav.alerts" id="nav-alerts-link">${tr('nav.alerts')}</a>
+          <a href="/cross-ref" data-link data-i18n="nav.crossref">${tr('nav.crossref')}</a>
+        </section>
+        <section class="c-nav__group" id="nav-menu-recherche" aria-labelledby="nav-h-recherche">
+          <h2 class="c-nav__heading" id="nav-h-recherche" data-i18n="nav.research">${tr('nav.research')}</h2>
+          <a href="/recherche" data-link data-i18n="nav.researchLab">${tr('nav.researchLab')}</a>
+          <a href="/rapports" data-link data-i18n="nav.reports">${tr('nav.reports')}</a>
+          <a href="/journal" data-link data-i18n="nav.journal">${tr('nav.journal')}</a>
+          <a href="/methode" data-link data-i18n="nav.method">${tr('nav.method')}</a>
+        </section>
+        <section class="c-nav__group" id="nav-menu-admin" aria-labelledby="nav-h-admin">
+          <h2 class="c-nav__heading" id="nav-h-admin" data-i18n="nav.admin">${tr('nav.admin')}</h2>
+          <a href="/admin" data-link data-i18n="nav.adminConsole">${tr('nav.adminConsole')}</a>
+          <a href="/operations" data-link data-i18n="nav.operations">${tr('nav.operations')}</a>
+          <a href="/donnees" data-link data-i18n="nav.data">${tr('nav.data')}</a>
+          <a href="/acces" data-link data-i18n="nav.access">${tr('nav.access')}</a>
+          <a href="/status" data-link data-i18n="nav.status">${tr('nav.status')}</a>
+          <a href="/settings" data-link data-i18n="nav.settings">${tr('nav.settings')}</a>
+          <a href="/styleguide" data-link data-i18n="nav.styleguide">${tr('nav.styleguide')}</a>
+        </section>
+      </nav>
+    </aside>
+    <div class="l-content">
+  <main id="app-main" class="l-wrap l-main" tabindex="-1">
     ${initialRoute === '/404'
       ? `<div style="display:grid;gap:16px;max-width:60ch;"><span class="t-micro">${tr('notfound.kicker')}</span><h1>${tr('notfound.title')}</h1><p>${tr('notfound.body')}</p><div><a href="/" class="c-btn c-btn--primary">${tr('notfound.back')}</a></div></div>`
       : `<p class="t-micro">${tr('common.loadingTerminal')}</p>`}
@@ -428,6 +463,8 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
       <div id="footer-health" class="c-status c-status--ok"><span class="c-status__dot"></span>${tr('common.healthChecking')}</div>
     </div>
   </footer>
+    </div>
+  </div>
 
   <script type="application/json" id="app-config">${bootConfig}</script>
   <script${nonceAttr} src="/app.js" defer></script>

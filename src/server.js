@@ -2,6 +2,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAppContext, runBootstrap } from './app.js';
+import { loadConfig } from './config.js';
+import { applyPendingRestore } from './db/pendingRestore.js';
 import { needsInitialLoad, runInitialLoad } from './db/realWorkspace.js';
 import { createAuthorizers } from './http/context.js';
 import { getClientIp } from './http/request.js';
@@ -17,12 +19,14 @@ import * as discord from './routes/discord.js';
 import * as forecasts from './routes/forecasts.js';
 import * as intelligence from './routes/intelligence.js';
 import * as ops from './routes/ops.js';
+import * as operations from './routes/operations.js';
 import * as political from './routes/political.js';
 import * as reportsJournal from './routes/reports-journal.js';
 import * as research from './routes/research.js';
 import * as spa from './routes/spa.js';
 import * as strategies from './routes/strategies.js';
 import * as system from './routes/system.js';
+import * as vaultRoutes from './routes/vault.js';
 
 // Réexport : l'implémentation de la santé vit avec sa route (routes/system.js).
 export { buildHealthPayload } from './routes/system.js';
@@ -33,7 +37,7 @@ export { buildHealthPayload } from './routes/system.js';
  * donc ne jamais réordonner sans vérifier les chevauchements. Chaque module renvoie `true` s'il a répondu.
  */
 const API_ROUTES = [auth, companies, forecasts, strategies, discord, political, assistant, alerts, data,
-  intelligence, reportsJournal, access, admin, research, ops];
+  intelligence, reportsJournal, access, admin, research, vaultRoutes, ops, operations];
 
 export function createHttpServer(ctx) {
   const { db, security, config } = ctx;
@@ -112,6 +116,7 @@ export function startDeferredBootstrap(ctx, bootstrap = runBootstrap) {
     ctx.bootstrapStatus = 'ready';
     if (!ctx.shuttingDown && ctx.config.enableScheduler) {
       ctx.scheduler.start();
+      ctx.vaultSync?.start();
       // Base réelle sans aucun cours : première collecte complète en arrière-plan.
       if (ctx.config.enableLiveFetch && needsInitialLoad(ctx.db)) {
         ctx.logger.info('Première collecte réelle lancée', { job: 'initial_load' });
@@ -134,22 +139,28 @@ export async function shutdownServer(server, ctx, { timeoutMs = 30_000 } = {}) {
   ctx.scheduler.stop();
   const closed = new Promise((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
   server.closeIdleConnections?.();
+  // Un navigateur garde des connexions ouvertes sans aucune requête (préconnexion) que close() attendrait
+  // indéfiniment : les couper une fois les requêtes en cours terminées, après 1 s pour laisser partir les réponses.
+  const reaper = setTimeout(() => { server.drainRequests().then(() => server.closeAllConnections?.()); }, 1000);
   let timer;
   try {
     await Promise.race([
       (async () => {
-        await Promise.all([closed, server.drainRequests(), ctx.bootstrapPromise || Promise.resolve()]);
+        await Promise.all([closed, server.drainRequests(), ctx.bootstrapPromise || Promise.resolve(), ctx.operations?.shutdown()]);
         await ctx.scheduler.drain();
       })(),
       new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Délai d’arrêt dépassé ; travaux encore actifs.')), timeoutMs); }),
     ]);
     ctx.close();
-  } finally { clearTimeout(timer); }
+  } finally { clearTimeout(timer); clearTimeout(reaper); }
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
+  // Restauration demandée depuis l'application (page Opérations) : avant toute ouverture de la base.
+  const restore = applyPendingRestore(loadConfig());
   const ctx = await createAppContext({ skipBootstrapSync: true, skipRecovery: true, startScheduler: false });
+  if (restore) ctx.security.audit({ actor: restore.requested_by || 'system', action: restore.applied ? 'database_restore_applied' : 'database_restore_failed', resource: 'database', details: restore });
   ctx.bootstrapStatus = 'starting';
   const server = createHttpServer(ctx);
   server.listen(ctx.config.port, ctx.config.host, () => {
@@ -166,6 +177,7 @@ if (isMain) {
     try { await shutdownServer(server, ctx); process.exit(0); }
     catch { ctx.logger.error('Arrêt forcé : travaux encore actifs.', { job: 'server' }); process.exit(1); }
   };
+  ctx.requestShutdown = shutdown;
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
 }

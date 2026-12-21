@@ -83,6 +83,8 @@ export class JobScheduler {
       : specs;
     this.ownerId = `worker_${process.pid}_${crypto.randomBytes(3).toString('hex')}`;
     this.timers = [];
+    // Minuterie armée par job : permet de replanifier un job à chaud (`setJobSchedule`).
+    this.armedTimers = new Map();
     this.activeJobs = new Set();
     this.activeHandlers = new Set();
     this.nextRuns = {};
@@ -687,9 +689,32 @@ export class JobScheduler {
     if (this.running) return;
     this.running = true;
     for (const spec of this.specs) {
-      if (!this.handlers[spec.name]) continue;
+      if (!this.handlers[spec.name] || spec.paused) continue;
       this.#arm(spec);
     }
+  }
+
+  /**
+   * Remplace à chaud le calendrier d'un job (ex. intervalle de `vault_sync` réglé dans l'application).
+   * `schedule = null` suspend le déclenchement automatique ; `runJob()` reste possible. Ne modifie jamais
+   * `JOB_SPECS` (copie de `this.specs`) ; la minuterie en cours est remplacée, un job en cours n'est pas interrompu.
+   */
+  setJobSchedule(jobName, schedule, { window } = {}) {
+    const index = this.specs.findIndex((s) => s.name === jobName);
+    if (index === -1) throw new Error(`Job inconnu : ${jobName}`);
+    if (schedule) nextRunAt(schedule, new Date(), this.timezone); // lève si le calendrier est invalide
+    const previous = this.specs[index];
+    const spec = { ...previous, schedule: schedule || previous.schedule, paused: !schedule, ...(window ? { window } : {}) };
+    this.specs = this.specs.map((s, i) => (i === index ? spec : s));
+    const timer = this.armedTimers.get(jobName);
+    if (timer) {
+      clearTimeout(timer);
+      this.timers = this.timers.filter((item) => item !== timer);
+      this.armedTimers.delete(jobName);
+    }
+    delete this.nextRuns[jobName];
+    if (this.running && !spec.paused && this.handlers[jobName]) this.#arm(spec);
+    return spec;
   }
 
   #arm(spec) {
@@ -698,22 +723,28 @@ export class JobScheduler {
     this.nextRuns[spec.name] = next.toISOString();
     const timer = setTimeout(async () => {
       this.timers = this.timers.filter((item) => item !== timer);
+      if (this.armedTimers.get(spec.name) === timer) this.armedTimers.delete(spec.name);
       if (!this.running) return;
       try {
         await this.runJob(spec.name);
       } catch {
         // runJob journalise déjà l'échec ; on réarme dans tous les cas
       }
-      if (this.running) this.#arm(spec);
+      // Réarmer avec le calendrier COURANT (il a pu être modifié pendant l'exécution), sauf suspension
+      // ou replanification déjà armée par `setJobSchedule`.
+      const current = this.specs.find((s) => s.name === spec.name);
+      if (this.running && current && !current.paused && !this.armedTimers.has(spec.name)) this.#arm(current);
     }, Math.max(0, next.getTime() - now.getTime()));
     // unref() : ne bloque pas la sortie propre des tests / CLI
     if (typeof timer.unref === 'function') timer.unref();
     this.timers.push(timer);
+    this.armedTimers.set(spec.name, timer);
   }
 
   stop() {
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
+    this.armedTimers.clear();
     this.nextRuns = {};
     this.running = false;
   }
@@ -726,6 +757,7 @@ export class JobScheduler {
         window: spec.window,
         schedule: describeSchedule(spec.schedule),
         next_run_at: this.nextRuns[spec.name] || null,
+        paused: spec.paused === true,
         last_status: last ? last.status : 'never_run',
         last_started_at: last ? last.started_at : null,
         last_ended_at: last ? last.ended_at : null,

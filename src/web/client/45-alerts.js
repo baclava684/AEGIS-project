@@ -86,20 +86,20 @@
         <h2 id="alerts-new-title">${t('alerts.newRule')}</h2>
         <form id="alert-form" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;" novalidate>
           <div class="c-field"><label for="al-name">${t('alerts.name')}</label><input id="al-name" name="name" maxlength="120" required></div>
-          <div class="c-field"><label for="al-kind">${t('alerts.kindLabel')}</label><select id="al-kind" name="kind">${formKinds.map((k) => `<option value="${k}">${kindLabel(k)}</option>`).join('')}</select></div>
+          ${choiceGroup({ name: 'kind', id: 'al-kind', label: t('alerts.kindLabel'), attrs: 'style="flex-basis:100%;"', options: formKinds.map((k) => ({ value: k, label: kindLabel(k) })) })}
           <div class="c-field"><label for="al-ticker">${t('alerts.ticker')}</label><input id="al-ticker" name="ticker" maxlength="24" placeholder="${t('alerts.tickerPlaceholder')}"></div>
           <div class="c-field" data-kind-field="price_change_pct"><label for="al-pct">${t('alerts.thresholdPct')}</label><input id="al-pct" name="threshold_pct" type="number" min="0.1" max="100" step="0.1" value="5"></div>
-          <div class="c-field" data-kind-field="price_change_pct"><label for="al-dir">${t('alerts.direction')}</label><select id="al-dir" name="direction">${['up', 'down', 'either'].map((d) => `<option value="${d}">${t(`alerts.dir.${d}`)}</option>`).join('')}</select></div>
+          ${choiceGroup({ name: 'direction', id: 'al-dir', label: t('alerts.direction'), attrs: 'data-kind-field="price_change_pct"', options: ['up', 'down', 'either'].map((d) => ({ value: d, label: t(`alerts.dir.${d}`) })) })}
           <div class="c-field" data-kind-field="volume_ratio" hidden><label for="al-ratio">${t('alerts.minRatio')}</label><input id="al-ratio" name="min_ratio" type="number" min="1" max="100" step="0.1" value="3"></div>
           <div class="c-field" data-kind-field="volume_ratio" hidden><label for="al-lookback">${t('alerts.lookback')}</label><input id="al-lookback" name="lookback" type="number" min="5" max="60" step="1" value="20"></div>
           <div class="c-field" data-kind-field="price_cross" hidden><label for="al-level">${t('alerts.level')}</label><input id="al-level" name="level" type="number" min="0" step="any"></div>
           <div class="c-field" data-kind-field="disclosure_delay" hidden><label for="al-maxdays">${t('alerts.maxDelay')}</label><input id="al-maxdays" name="max_days" type="number" min="1" max="365" step="1" value="45"></div>
-          <div class="c-field" data-kind-field="disclosure_delay" hidden><label for="al-scope">${t('alerts.scopeLabel')}</label><select id="al-scope" name="scope">${['both', 'insider', 'political'].map((v) => `<option value="${v}">${t(`alerts.scope.${v}`)}</option>`).join('')}</select></div>
+          ${choiceGroup({ name: 'scope', id: 'al-scope', label: t('alerts.scopeLabel'), attrs: 'data-kind-field="disclosure_delay" hidden', options: ['both', 'insider', 'political'].map((v) => ({ value: v, label: t(`alerts.scope.${v}`) })) })}
           <div class="c-field" data-kind-field="dividend_event" hidden><label for="al-horizon">${t('alerts.horizonDays')}</label><input id="al-horizon" name="horizon_days" type="number" min="1" max="90" step="1" value="14"></div>
-          <div class="c-field" data-kind-field="dividend_event" hidden><label for="al-div-sources">${t('alerts.sources.label')}</label><select id="al-div-sources" name="div_sources">${['any', 'concordant', 'divergent'].map((v) => `<option value="${v}">${t(`alerts.sources.${v}`)}</option>`).join('')}</select></div>
+          ${choiceGroup({ name: 'div_sources', id: 'al-div-sources', label: t('alerts.sources.label'), attrs: 'data-kind-field="dividend_event" hidden', options: ['any', 'concordant', 'divergent'].map((v) => ({ value: v, label: t(`alerts.sources.${v}`) })) })}
           <div class="c-field" data-kind-field="insider_filing insider_cluster political_transaction disclosure_delay" hidden><label for="al-window">${t('alerts.windowDays')}</label><input id="al-window" name="window_days" type="number" min="1" max="90" step="1" value="7"></div>
-          <div class="c-field" data-kind-field="forecast_band_exit" hidden><label for="al-band-side">${t('alerts.sideLabel')}</label><select id="al-band-side" name="band_side">${['either', 'above', 'below'].map((v) => `<option value="${v}">${t(`alerts.side.${v}`)}</option>`).join('')}</select></div>
-          <div class="c-field" data-kind-field="forecast_band_exit" hidden><label for="al-band-horizon">${t('alerts.horizonLabel')}</label><select id="al-band-horizon" name="band_horizon"><option value="">${t('alerts.anyHorizon')}</option>${['1M', '3M', '6M', '1A'].map((v) => `<option value="${v}">${v}</option>`).join('')}</select></div>
+          ${choiceGroup({ name: 'band_side', id: 'al-band-side', label: t('alerts.sideLabel'), attrs: 'data-kind-field="forecast_band_exit" hidden', options: ['either', 'above', 'below'].map((v) => ({ value: v, label: t(`alerts.side.${v}`) })) })}
+          ${choiceGroup({ name: 'band_horizon', id: 'al-band-horizon', label: t('alerts.horizonLabel'), attrs: 'data-kind-field="forecast_band_exit" hidden', options: [{ value: '', label: t('alerts.anyHorizon') }, ...['1M', '3M', '6M', '1A'].map((v) => ({ value: v, label: v }))] })}
           <div class="c-field" data-kind-field="regulatory_publication" hidden><label for="al-reg-window">${t('alerts.windowDays')}</label><input id="al-reg-window" name="reg_window_days" type="number" min="1" max="30" step="1" value="3"></div>
           <div class="c-field" data-kind-field="regulatory_publication" hidden><label for="al-reg-types">${t('alerts.typeCodes')}</label><input id="al-reg-types" name="reg_type_codes" maxlength="200" placeholder="${t('alerts.typeCodesPlaceholder')}"></div>
           <div class="c-field" data-kind-field="job_health" hidden><label for="al-jobs">${t('alerts.jobsLabel')}</label><input id="al-jobs" name="jobs" maxlength="400" placeholder="${t('alerts.jobsPlaceholder')}"></div>
@@ -107,7 +107,7 @@
           <div class="c-field" data-kind-field="insider_cluster" hidden><label for="al-owners">${t('alerts.minOwners')}</label><input id="al-owners" name="min_owners" type="number" min="2" max="20" step="1" value="3"></div>
           <fieldset class="c-field" data-kind-field="insider_filing" hidden style="border:1px solid var(--line-base);border-radius:6px;padding:6px 10px;"><legend class="t-micro">${t('alerts.codesLegend')}</legend>
             <div style="display:flex;gap:10px;flex-wrap:wrap;">${['P', 'S', 'A', 'M', 'F', 'G'].map((c) => `<label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" name="codes" value="${c}"> ${c}</label>`).join('')}</div></fieldset>
-          <div class="c-field" data-kind-field="price_cross" hidden><label for="al-cross-dir">${t('alerts.direction')}</label><select id="al-cross-dir" name="cross_direction">${['above', 'below'].map((d) => `<option value="${d}">${t(`alerts.dir.${d}`)}</option>`).join('')}</select></div>
+          ${choiceGroup({ name: 'cross_direction', id: 'al-cross-dir', label: t('alerts.direction'), attrs: 'data-kind-field="price_cross" hidden', options: ['above', 'below'].map((d) => ({ value: d, label: t(`alerts.dir.${d}`) })) })}
           <button type="submit" class="c-btn c-btn--primary">${t('alerts.create')}</button>
         </form>
         <p class="t-micro" data-kind-field="price_change_pct volume_ratio price_cross">${t('alerts.formNote')}</p>
@@ -169,7 +169,7 @@
           </li>`).join('') || `<li class="t-micro">${t('alerts.webhookEmpty')}</li>`}</ul>
           <form id="webhook-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
             <label class="c-field">${t('alerts.webhookLabel')} <input name="label" required maxlength="100" placeholder="Discord Desk" ${wh.secrets_ready ? '' : 'disabled'}></label>
-            <label class="c-field">${t('alerts.webhookKind')} <select name="kind" ${wh.secrets_ready ? '' : 'disabled'}><option value="discord">Discord</option><option value="slack">Slack</option><option value="generic">HTTPS JSON (HMAC)</option></select></label>
+            ${choiceGroup({ name: 'kind', label: t('alerts.webhookKind'), disabled: !wh.secrets_ready, options: [{ value: 'discord', label: 'Discord' }, { value: 'slack', label: 'Slack' }, { value: 'generic', label: 'HTTPS JSON (HMAC)' }] })}
             <label class="c-field" style="flex:1;min-width:220px;">${t('alerts.webhookUrl')} <input name="url" type="url" required placeholder="https://discord.com/api/webhooks/..." autocomplete="off" ${wh.secrets_ready ? '' : 'disabled'}></label>
             <button type="submit" class="c-btn c-btn--primary c-btn--sm" ${wh.secrets_ready ? '' : 'disabled'}>${t('alerts.webhookAdd')}</button>
           </form>`;
@@ -204,7 +204,7 @@
     // Badge de navigation aligné sur l'état affiché (création, évaluation, lecture).
     refreshSessionBadge();
     const kindSelect = document.getElementById('al-kind');
-    const syncKind = () => root.querySelectorAll('[data-kind-field]').forEach((el) => { el.hidden = !el.dataset.kindField.split(' ').includes(kindSelect.value); });
+    const syncKind = () => root.querySelectorAll('[data-kind-field]').forEach((el) => { el.hidden = !el.dataset.kindField.split(' ').includes(choiceValue(kindSelect, 'kind')); });
     kindSelect.addEventListener('change', syncKind);
     const status = document.getElementById('alerts-status');
     const act = async (fn, okMessage) => {

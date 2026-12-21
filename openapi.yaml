@@ -1529,6 +1529,65 @@ paths:
         "200": { description: "{ usage }" }
         "401": { description: "Authentification requise" }
         "403": { description: "Scope admin:jobs requis" }
+  /api/v1/admin/operations:
+    get:
+      summary: Catalogue des opérations d'exploitation, dernières exécutions et sauvegardes disponibles
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "{ operations: [{ id, group, label_key, description_key, destructive, scope, allowed, params, last_run }], backups, pending_restore, last_restore }" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope admin:jobs requis" }
+  /api/v1/admin/operations/{id}/run:
+    post:
+      summary: Lancer une opération (asynchrone, journalisée, une seule exécution simultanée par opération)
+      description: |
+        Les opérations qui modifient les données exigent `confirm` égal à l'identifiant. `restore_prepare`
+        exige le scope admin:owner ; la restauration est appliquée au prochain démarrage du serveur.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [backup, restore_test, restore_prepare, restore_cancel, retention_report, holiday_scan, holiday_purge, import_market, collect, readiness, vault_audit, bias_audit, alpha158, discover]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                params: { type: object, description: "Paramètres décrits par le catalogue ; clé inconnue refusée. Import limité à 5 Mo." }
+                confirm: { type: string }
+      responses:
+        "202": { description: "{ run } en cours, à suivre par /api/v1/admin/operations/runs/{runId}" }
+        "400": { description: "Paramètres invalides ou confirmation manquante" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope insuffisant ou en-tête anti-CSRF absent" }
+        "404": { description: "Opération inconnue" }
+        "409": { description: "Opération déjà en cours ou précondition non remplie" }
+        "429": { description: "Limite de lancements atteinte" }
+  /api/v1/admin/operations/runs/{runId}:
+    get:
+      summary: Suivre une exécution (statut, progression, résultat)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: "{ run: { id, operation, status, progress, result, error, started_at, ended_at } }" }
+        "404": { description: "Exécution introuvable" }
   /api/v1/admin/backfill:
     post:
       summary: Lancer l'alimentation historique live (ou vérifier le plan en dry_run)
@@ -2126,6 +2185,104 @@ paths:
         - SessionCookie: []
       responses:
         "200": { description: "{ created, path } ou { created: false, skipped: rest }" }
+  /api/v1/admin/vault/status:
+    get:
+      summary: État de la synchronisation du vault Obsidian (scope admin:jobs)
+      description: "Mode effectif, chemin (Mode 1) ou origine REST (Mode 2), dernière synchronisation (job_runs), écritures en file, surveillance des modifications Obsidian, intervalle et prochaine exécution, dernière erreur. Aucun secret."
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "État du vault" }
+        "401": { description: "Clé API requise" }
+        "403": { description: "Scope admin:jobs requis" }
+  /api/v1/admin/vault/settings:
+    get:
+      summary: Réglages du vault Obsidian modifiables depuis l'application (scope admin:jobs)
+      description: "Priorité par champ : réglage enregistré (vault_settings) > configuration serveur (.env) > défaut. `sources` indique l'origine de chaque valeur. La clé REST n'est jamais renvoyée : has_rest_key, rest_key_origin (app, server, none, app_unreadable) et empreinte non réversible seulement."
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "settings, secrets_storage, production, status" }
+        "401": { description: "Clé API requise" }
+        "403": { description: "Scope admin:jobs requis" }
+    put:
+      summary: Enregistrer et appliquer à chaud les réglages du vault (scope admin:jobs, anti-CSRF en session)
+      description: "Validation (chemin absolu hors répertoires système, dépôt, sauvegardes et base ; URL REST sans identifiants, HTTPS + TLS vérifié en production ; test d'authentification REST), reconfiguration de l'instance vault partagée sous le verrou du job vault_sync, création de la structure, intervalle du job, surveillance des modifications puis synchronisation complète immédiate. Un champ à null revient à la configuration serveur. La clé REST est chiffrée (PROVIDER_SECRETS_KEY requise). Audité."
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                vault_mode: { type: string, enum: [auto, filesystem, rest], nullable: true }
+                vault_path: { type: string, nullable: true, description: "Chemin absolu (ou ~/...) du vault en Mode 1" }
+                rest_url: { type: string, nullable: true, example: "https://127.0.0.1:27124" }
+                rest_tls_verify: { type: boolean, nullable: true }
+                rest_key: { type: string, writeOnly: true, description: "Remplace la clé du plugin Obsidian Local REST API (jamais renvoyée)" }
+                clear_rest_key: { type: boolean }
+                sync_interval_minutes: { type: integer, minimum: 1, maximum: 1440, nullable: true }
+                auto_sync: { type: boolean, nullable: true }
+                watch_changes: { type: boolean, nullable: true }
+      responses:
+        "200": { description: "settings, status, sync, warning" }
+        "400": { description: "Réglages refusés (error, errors[]) ; rien n'est enregistré" }
+        "401": { description: "Clé API requise" }
+        "403": { description: "Scope admin:jobs requis ou en-tête anti-CSRF manquant" }
+        "409": { description: "Synchronisation ou écriture vault en cours" }
+        "503": { description: "Stockage chiffré indisponible (PROVIDER_SECRETS_KEY)" }
+    delete:
+      summary: Supprimer les réglages enregistrés et revenir à la configuration serveur (scope admin:jobs)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "settings, status, sync" }
+        "401": { description: "Clé API requise" }
+        "403": { description: "Scope admin:jobs requis" }
+        "409": { description: "Synchronisation en cours" }
+  /api/v1/admin/vault/settings/test:
+    post:
+      summary: Tester des réglages du vault sans rien modifier (scope admin:jobs)
+      description: "Même corps que PUT /api/v1/admin/vault/settings (vide = réglages actuels). Aucun dossier créé, aucun réglage enregistré ; en mode REST, listage authentifié de la racine du vault distant."
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200": { description: "ok, mode, path, rest_origin, errors[], checks, rest" }
+        "400": { description: "Corps invalide" }
+        "401": { description: "Clé API requise" }
+        "403": { description: "Scope admin:jobs requis" }
+  /api/v1/admin/vault/sync:
+    post:
+      summary: Synchroniser maintenant (base → vault, mémoire technique, sauvegarde Git en Mode 1, contrôle d'intégrité)
+      description: "Équivalent applicatif de npm run vault:sync, exécuté sous le verrou du job vault_sync (job_runs) et audité. Aucun bloc HUMAN n'est modifié."
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "sync (status, rows, details) et status" }
+        "401": { description: "Clé API requise" }
+        "403": { description: "Scope admin:jobs requis" }
+        "409": { description: "Une synchronisation est déjà en cours" }
+        "502": { description: "Synchronisation échouée (détail dans sync.error)" }
   /api/v1/mcp/tools:
     get:
       summary: Liste des outils MCP exposés et leurs schémas

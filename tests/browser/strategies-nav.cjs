@@ -32,7 +32,7 @@ const axeSource = process.env.AXE_TOOLS_DIR
         await page.waitForFunction(() => location.pathname === '/discord');
         await page.getByRole('heading', { level: 1 }).waitFor();
         assert.equal(await page.locator('#main-nav a[href="/discord"]').getAttribute('aria-current'), 'page');
-        assert.equal(await page.locator('[aria-controls="nav-menu-analyses"]').evaluate((el) => el.classList.contains('is-active')), true, 'groupe parent actif');
+        assert.equal(await page.locator('#nav-menu-analyses').evaluate((el) => el.classList.contains('is-active')), true, 'groupe parent actif');
         assert.equal(await page.getByRole('navigation', { name: 'Sections des stratégies' }).getByRole('link', { name: 'Idées Discord' }).getAttribute('aria-current'), 'page');
         assert.ok(await page.getByRole('link', { name: 'Stratégies' }).first().isVisible(), 'fil d’Ariane vers Stratégies');
         await page.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });

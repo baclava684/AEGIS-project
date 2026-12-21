@@ -1,0 +1,286 @@
+// Fragment du client SPA — Carte « Obsidian » des Paramètres : état de la synchronisation, réglages du vault
+// (mode, emplacement, API REST, intervalle, surveillance), test de connexion et synchronisation immédiate.
+// Aucune liste déroulante : groupes de choix toujours visibles (choiceGroup). La clé REST est en écriture seule.
+// Appelée par la page Paramètres : renderObsidianSettings(container).
+  async function renderObsidianSettings(container) {
+    if (!container) return;
+    container.innerHTML = `<section class="c-card" aria-busy="true"><div class="c-card__label">${t('obsidian.title')}</div><p class="t-micro">${t('obsidian.loading')}</p></section>`;
+    let data;
+    try {
+      data = await api('/api/v1/admin/vault/settings');
+    } catch (err) {
+      const needsAdmin = err && (err.status === 401 || err.status === 403);
+      container.innerHTML = `<section class="c-card">
+          <div class="c-card__label">${t('obsidian.title')}</div>
+          <p>${t('obsidian.help')}</p>
+          ${needsAdmin
+    ? `<p role="note"><span class="c-chip c-chip--warn">${t('obsidian.adminRequired')}</span></p>
+             <p>${t('obsidian.adminRequiredHelp')} <a href="/admin" data-link>${t('common.adminConsole')}</a></p>`
+    : `<p role="alert"><span class="c-chip c-chip--down">${t('common.error')}</span> ${esc(err?.message || t('common.unknownError'))}</p>`}
+        </section>`;
+      return;
+    }
+    obsidianRender(container, data);
+  }
+
+  // Texte d'un instant (ou badge « jamais » / « donnée manquante »).
+  function obsidianWhen(iso, neverKey = 'obsidian.never') {
+    if (iso === undefined) return t('common.missing');
+    if (!iso) return `<span class="c-chip c-chip--missing">${t(neverKey)}</span>`;
+    return esc(dateTimeFr(iso) || iso);
+  }
+
+  function obsidianStatusHtml(status) {
+    const s = status || {};
+    const modeLabel = s.mode === 'rest' ? t('obsidian.modeRest') : s.mode === 'filesystem' ? t('obsidian.modeFilesystem') : null;
+    const where = s.mode === 'rest' ? s.rest_origin : s.path;
+    const last = s.last_sync || null;
+    const lastFull = s.last_full_sync || null;
+    const watcherState = s.watcher?.state || 'stopped';
+    const watcherChip = watcherState === 'watching' ? 'c-chip--up' : watcherState === 'error' ? 'c-chip--warn' : 'c-chip--missing';
+    const syncChip = !last ? 'c-chip--missing' : last.status === 'ok' ? 'c-chip--up' : last.status === 'failed' ? 'c-chip--down' : 'c-chip--warn';
+    const auto = s.auto_sync || {};
+    const autoLabel = auto.enabled
+      ? t('obsidian.autoEvery', { n: esc(auto.interval_minutes) })
+      : t('obsidian.autoOff');
+    const pending = s.pending_writes === null || s.pending_writes === undefined ? t('common.missing') : esc(s.pending_writes);
+    const notes = lastFull ? esc(lastFull.written) : last ? esc(last.rows) : t('common.missing');
+    const integrity = s.integrity === 'ok' ? `<span class="c-chip c-chip--up">${t('obsidian.integrityOk')}</span>`
+      : s.integrity === 'degraded' ? `<span class="c-chip c-chip--warn">${t('obsidian.integrityDegraded')}</span>`
+        : `<span class="c-chip c-chip--missing">${t('obsidian.integrityUnchecked')}</span>`;
+    const row = (label, value) => `<div style="display:grid;gap:2px;"><dt class="t-micro">${label}</dt><dd style="margin:0;">${value}</dd></div>`;
+    return `
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+        <span class="c-chip ${s.available ? 'c-chip--up' : 'c-chip--down'}">${s.available ? t('obsidian.available') : t('obsidian.unavailable')}</span>
+        ${modeLabel ? `<span class="c-chip c-chip--fait">${modeLabel}</span>` : t('common.missing')}
+        <span class="c-chip ${syncChip}">${last ? esc(t(`obsidian.syncStatus.${last.status}`)) : t('obsidian.neverSynced')}</span>
+        <span class="c-chip ${auto.enabled ? 'c-chip--fait' : 'c-chip--missing'}">${autoLabel}</span>
+        <span class="c-chip ${watcherChip}">${esc(t(`obsidian.watcher.${watcherState}`))}</span>
+        ${s.fallback_to_server_config ? `<span class="c-chip c-chip--warn">${t('obsidian.fallback')}</span>` : ''}
+      </div>
+      <dl style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:14px 0 0;">
+        ${row(t('obsidian.location'), where ? `<span class="t-mono" style="word-break:break-all;">${esc(where)}</span>` : t('common.missing'))}
+        ${row(t('obsidian.lastSync'), obsidianWhen(last ? (last.ended_at || last.started_at) : null, 'obsidian.never'))}
+        ${row(t('obsidian.notesWritten'), notes)}
+        ${row(t('obsidian.pending'), pending)}
+        ${row(t('obsidian.nextRun'), auto.enabled ? obsidianWhen(auto.next_run_at, auto.scheduler_running ? 'obsidian.notScheduled' : 'obsidian.schedulerOff') : `<span class="c-chip c-chip--missing">${t('obsidian.manualOnly')}</span>`)}
+        ${row(t('obsidian.integrity'), integrity)}
+        ${row(t('obsidian.lastExternalChange'), obsidianWhen(s.watcher?.last_refresh_at ?? null, 'obsidian.none'))}
+      </dl>
+      ${s.last_error ? `<p role="alert" style="margin-top:12px;"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(s.last_error)}</p>` : ''}`;
+  }
+
+  function obsidianRender(container, data) {
+    const s = data.settings || {};
+    const keyStorageOk = data.secrets_storage === 'ok';
+    const keyHint = s.has_rest_key
+      ? t(s.rest_key_origin === 'server' ? 'obsidian.keyFromServer' : 'obsidian.keySaved')
+      : t('obsidian.keyNone');
+    const sourceNote = (field) => (s.sources && s.sources[field] === 'app'
+      ? `<span class="t-micro">${t('obsidian.sourceApp')}</span>`
+      : `<span class="t-micro">${t('obsidian.sourceServer')}</span>`);
+    const checkbox = (name, checked, label, help) => `
+      <label style="display:flex;gap:10px;align-items:flex-start;min-height:44px;">
+        <input type="checkbox" name="${name}" ${checked ? 'checked' : ''} style="margin-top:3px;">
+        <span><span>${label}</span>${help ? `<br><span class="t-micro">${help}</span>` : ''}</span>
+      </label>`;
+    container.innerHTML = `
+      <section class="c-card" id="obsidian-card" aria-labelledby="obsidian-card-title">
+        <div class="c-card__label" id="obsidian-card-title">${t('obsidian.title')}</div>
+        <p>${t('obsidian.help')}</p>
+        <div id="obsidian-status" role="status" aria-live="polite">${obsidianStatusHtml(data.status)}</div>
+        <form id="obsidian-form" novalidate style="display:grid;gap:16px;margin-top:20px;">
+          <div style="display:grid;gap:6px;">
+            ${choiceGroup({
+    name: 'vault_mode',
+    id: 'obsidian-mode',
+    label: t('obsidian.mode'),
+    selected: s.vault_mode || 'auto',
+    options: [
+      { value: 'auto', label: t('obsidian.modeAuto') },
+      { value: 'filesystem', label: t('obsidian.modeFilesystem') },
+      { value: 'rest', label: t('obsidian.modeRest') },
+    ],
+  })}
+            <span class="t-micro">${t('obsidian.modeHelp')}</span>
+          </div>
+          <div class="c-field" data-obs-group="filesystem">
+            <label for="obsidian-path">${t('obsidian.path')}</label>
+            <input id="obsidian-path" name="vault_path" type="text" autocomplete="off" spellcheck="false" maxlength="1024" value="${esc(s.vault_path || '')}" placeholder="${esc(t('obsidian.pathPlaceholder'))}">
+            <span class="t-micro">${t('obsidian.pathHelp')}</span>
+            ${sourceNote('vault_path')}
+          </div>
+          <div data-obs-group="rest" style="display:grid;gap:12px;">
+            <div class="c-field">
+              <label for="obsidian-rest-url">${t('obsidian.restUrl')}</label>
+              <input id="obsidian-rest-url" name="rest_url" type="url" autocomplete="off" spellcheck="false" maxlength="2048" value="${esc(s.rest_url || '')}" placeholder="${esc(t('obsidian.restUrlPlaceholder'))}">
+              <span class="t-micro">${t('obsidian.restUrlHelp')}</span>
+            </div>
+            <div class="c-field">
+              <label for="obsidian-rest-key">${t('obsidian.restKey')}</label>
+              <input id="obsidian-rest-key" name="rest_key" type="password" autocomplete="new-password" spellcheck="false" maxlength="512" value="" placeholder="${esc(s.has_rest_key ? t('obsidian.keyPlaceholderSaved') : t('obsidian.keyPlaceholder'))}" ${keyStorageOk ? '' : 'disabled'}>
+              <span class="t-micro">${keyHint}</span>
+              ${keyStorageOk ? '' : `<span class="c-chip c-chip--warn" role="note">${data.secrets_storage === 'invalid' ? t('obsidian.keyStorageInvalid') : t('obsidian.keyStorageMissing')}</span>`}
+              ${s.rest_key_error ? `<span class="c-chip c-chip--warn" role="note">${esc(s.rest_key_error)}</span>` : ''}
+            </div>
+            ${s.has_rest_key && s.rest_key_origin === 'app' ? checkbox('clear_rest_key', false, t('obsidian.clearKey'), '') : ''}
+            ${checkbox('rest_tls_verify', s.rest_tls_verify !== false, t('obsidian.tlsVerify'), data.production ? t('obsidian.tlsVerifyProd') : t('obsidian.tlsVerifyHelp'))}
+          </div>
+          <div class="c-field" style="max-width:260px;">
+            <label for="obsidian-interval">${t('obsidian.interval')}</label>
+            <input id="obsidian-interval" name="sync_interval_minutes" type="number" inputmode="numeric" min="${esc(s.limits?.sync_interval_minutes?.min ?? 1)}" max="${esc(s.limits?.sync_interval_minutes?.max ?? 1440)}" step="1" value="${esc(s.sync_interval_minutes ?? '')}" required>
+            <span class="t-micro">${t('obsidian.intervalHelp')}</span>
+          </div>
+          <div style="display:grid;gap:4px;">
+            ${checkbox('auto_sync', s.auto_sync !== false, t('obsidian.autoSync'), t('obsidian.autoSyncHelp'))}
+            ${checkbox('watch_changes', s.watch_changes !== false, t('obsidian.watch'), t('obsidian.watchHelp'))}
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;">
+            <button type="button" class="c-btn c-btn--ghost" data-obs-action="test">${t('obsidian.test')}</button>
+            <button type="submit" class="c-btn c-btn--primary" data-obs-action="save">${t('obsidian.save')}</button>
+            <button type="button" class="c-btn" data-obs-action="sync">${t('obsidian.syncNow')}</button>
+            ${Object.values(s.sources || {}).includes('app') ? `<button type="button" class="c-btn c-btn--ghost" data-obs-action="reset">${t('obsidian.reset')}</button>` : ''}
+          </div>
+          <div id="obsidian-result" aria-live="polite"></div>
+          <p class="t-micro">${t('obsidian.footnote')}</p>
+        </form>
+      </section>`;
+
+    const form = container.querySelector('#obsidian-form');
+    const result = container.querySelector('#obsidian-result');
+    const statusBox = container.querySelector('#obsidian-status');
+    const buttons = [...form.querySelectorAll('[data-obs-action]')];
+
+    const syncGroups = () => {
+      const mode = choiceValue(form, 'vault_mode') || 'auto';
+      form.querySelector('[data-obs-group="filesystem"]').hidden = mode === 'rest';
+      form.querySelector('[data-obs-group="rest"]').hidden = mode === 'filesystem';
+    };
+    form.querySelector('#obsidian-mode').addEventListener('change', syncGroups);
+    syncGroups();
+
+    // Seuls les champs modifiés sont envoyés : les autres gardent leur origine (application ou serveur).
+    const collect = () => {
+      const body = {};
+      const mode = choiceValue(form, 'vault_mode') || 'auto';
+      if (mode !== (s.vault_mode || 'auto')) body.vault_mode = mode;
+      const pathValue = form.elements.vault_path.value.trim();
+      if (pathValue && pathValue !== (s.vault_path || '')) body.vault_path = pathValue;
+      const urlValue = form.elements.rest_url.value.trim().replace(/\/+$/, '');
+      if (urlValue !== (s.rest_url || '')) body.rest_url = urlValue || null;
+      const keyValue = form.elements.rest_key.value;
+      if (keyValue) body.rest_key = keyValue;
+      if (form.elements.clear_rest_key && form.elements.clear_rest_key.checked) body.clear_rest_key = true;
+      const tls = form.elements.rest_tls_verify.checked;
+      if (tls !== (s.rest_tls_verify !== false)) body.rest_tls_verify = tls;
+      const interval = Number(form.elements.sync_interval_minutes.value);
+      if (form.elements.sync_interval_minutes.value !== '' && interval !== s.sync_interval_minutes) body.sync_interval_minutes = interval;
+      const auto = form.elements.auto_sync.checked;
+      if (auto !== (s.auto_sync !== false)) body.auto_sync = auto;
+      const watch = form.elements.watch_changes.checked;
+      if (watch !== (s.watch_changes !== false)) body.watch_changes = watch;
+      return body;
+    };
+
+    const showErrors = (errors) => {
+      result.innerHTML = `<div role="alert" style="display:grid;gap:6px;">${errors.map((e) => `<p style="margin:0;"><span class="c-chip c-chip--down">${t('common.error')}</span> ${esc(e)}</p>`).join('')}</div>`;
+    };
+
+    const busy = async (button, work) => {
+      buttons.forEach((b) => { b.disabled = true; });
+      button.setAttribute('aria-busy', 'true');
+      try {
+        await work();
+      } catch (err) {
+        if (err && (err.status === 401 || err.status === 403)) {
+          result.innerHTML = `<p role="alert"><span class="c-chip c-chip--warn">${t('obsidian.adminRequired')}</span> <a href="/admin" data-link>${t('common.adminConsole')}</a></p>`;
+        } else {
+          showErrors([err?.message || t('common.unknownError')]);
+        }
+        notify(err?.message || t('common.unknownError'), 'error');
+      } finally {
+        buttons.forEach((b) => { b.disabled = false; });
+        button.removeAttribute('aria-busy');
+      }
+    };
+
+    const interval = form.elements.sync_interval_minutes;
+    const intervalValid = () => {
+      const v = Number(interval.value);
+      const min = Number(interval.min) || 1;
+      const max = Number(interval.max) || 1440;
+      return Number.isInteger(v) && v >= min && v <= max;
+    };
+
+    form.querySelector('[data-obs-action="test"]').addEventListener('click', (ev) => busy(ev.currentTarget, async () => {
+      result.innerHTML = `<p class="t-micro">${t('obsidian.testing')}</p>`;
+      const out = await api('/api/v1/admin/vault/settings/test', { method: 'POST', body: JSON.stringify(collect()) });
+      if (!out.ok) { showErrors(out.errors || []); return; }
+      const c = out.checks || {};
+      const facts = [];
+      if (out.mode === 'filesystem') {
+        facts.push(c.will_create ? t('obsidian.testWillCreate') : t('obsidian.testExists'));
+        if (c.looks_like_obsidian) facts.push(t('obsidian.testObsidianFound'));
+        if (c.markdown_files !== null && c.markdown_files !== undefined) facts.push(t('obsidian.testNotes', { n: esc(c.markdown_files) }));
+      } else if (out.rest) {
+        facts.push(t('obsidian.testRestOk', { origin: esc(out.rest_origin || '') }));
+      }
+      result.innerHTML = `<p role="status"><span class="c-chip c-chip--up">${t('obsidian.testOk')}</span> ${facts.join(' · ')}</p>`;
+    }));
+
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const button = form.querySelector('[data-obs-action="save"]');
+      if (!intervalValid()) { showErrors([t('obsidian.intervalInvalid')]); interval.focus(); return; }
+      const body = collect();
+      if (!Object.keys(body).length) { notify(t('obsidian.noChange'), 'info'); return; }
+      busy(button, async () => {
+        result.innerHTML = `<p class="t-micro">${t('obsidian.saving')}</p>`;
+        let out;
+        try {
+          out = await api('/api/v1/admin/vault/settings', { method: 'PUT', body: JSON.stringify(body) });
+        } catch (err) {
+          if (err && err.status === 400) { showErrors([err.message]); return; }
+          throw err;
+        }
+        notify(t('obsidian.saved'), 'ok');
+        obsidianRender(container, out);
+        const next = container.querySelector('#obsidian-result');
+        if (next) {
+          next.innerHTML = out.warning
+            ? `<p role="alert"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(out.warning)}</p>`
+            : `<p role="status"><span class="c-chip c-chip--up">${t('obsidian.saved')}</span> ${out.sync ? esc(t(`obsidian.syncStatus.${out.sync.status}`)) : ''}</p>`;
+        }
+      });
+    });
+
+    form.querySelector('[data-obs-action="sync"]').addEventListener('click', (ev) => busy(ev.currentTarget, async () => {
+      result.innerHTML = `<p class="t-micro">${t('obsidian.syncing')}</p>`;
+      let out;
+      try {
+        out = await api('/api/v1/admin/vault/sync', { method: 'POST' });
+      } catch (err) {
+        if (err && err.status === 409) { result.innerHTML = `<p role="status"><span class="c-chip c-chip--warn">${t('obsidian.syncBusy')}</span></p>`; return; }
+        throw err;
+      }
+      const d = out.sync?.details || {};
+      statusBox.innerHTML = obsidianStatusHtml(out.status);
+      const parts = [t('obsidian.syncWritten', { n: esc(d.written ?? out.sync?.rows ?? 0) })];
+      if (d.git?.committed) parts.push(t('obsidian.syncGit', { n: esc(d.git.files) }));
+      if (d.integrity_ok === false) parts.push(t('obsidian.integrityDegraded'));
+      result.innerHTML = `<p role="status"><span class="c-chip c-chip--up">${esc(t(`obsidian.syncStatus.${out.sync?.status || 'ok'}`))}</span> ${parts.join(' · ')}</p>`;
+      notify(t('obsidian.syncDone'), 'ok');
+    }));
+
+    const reset = form.querySelector('[data-obs-action="reset"]');
+    if (reset) {
+      reset.addEventListener('click', (ev) => {
+        if (!window.confirm(t('obsidian.resetConfirm'))) return;
+        busy(ev.currentTarget, async () => {
+          const out = await api('/api/v1/admin/vault/settings', { method: 'DELETE' });
+          notify(t('obsidian.resetDone'), 'ok');
+          obsidianRender(container, out);
+        });
+      });
+    }
+  }

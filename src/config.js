@@ -76,6 +76,11 @@ export function loadConfig(overrides = {}) {
     obsidianRestTimeoutMs: intEnv('OBSIDIAN_REST_TIMEOUT_MS', 10_000),
     // La vérification TLS ne peut être désactivée qu'en développement isolé.
     obsidianRestTlsVerify: boolEnv('OBSIDIAN_REST_TLS_VERIFY', true),
+    // Synchronisation automatique du vault (valeurs serveur par défaut) : les réglages enregistrés depuis
+    // l'application (table vault_settings, migration 034) priment ; voir src/vault/settings.js.
+    vaultSyncIntervalMinutes: Math.min(1440, intEnv('VAULT_SYNC_INTERVAL_MINUTES', 5)),
+    vaultAutoSync: boolEnv('VAULT_AUTO_SYNC', true),
+    vaultWatch: boolEnv('VAULT_WATCH', true),
 
     // Mode réel par défaut : sources live actives, aucune donnée de démonstration (SEED_DEMO_DATA=true pour l'ancienne démo).
     enableLiveFetch: boolEnv('ENABLE_LIVE_FETCH', true),
