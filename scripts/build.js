@@ -37,5 +37,48 @@ const manifest = {
   },
 };
 
+// Bibliothèques navigateur vendorisées : intégrité revérifiée et budget de poids (chargées à la demande).
+const vendorRoot = path.join(ROOT_DIR, 'vendor');
+const vendorLibs = fs.existsSync(vendorRoot) ? fs.readdirSync(vendorRoot).filter((d) => fs.existsSync(path.join(vendorRoot, d, 'manifest.json'))) : [];
+const vendorComponents = vendorLibs.map((dir) => {
+  const meta = JSON.parse(fs.readFileSync(path.join(vendorRoot, dir, 'manifest.json'), 'utf8'));
+  const body = fs.readFileSync(path.join(vendorRoot, dir, path.basename(meta.file)));
+  const sha256 = crypto.createHash('sha256').update(body).digest('hex');
+  if (sha256 !== meta.sha256) throw new Error(`Intégrité de vendor/${dir} invalide : SHA-256 différent du manifeste.`);
+  manifest.artifacts[`vendor/${dir}`] = { version: meta.version, sha256, raw_bytes: body.length, gzip_bytes: zlib.gzipSync(body).length };
+  manifest.budgets_ok[`vendor_${dir}_gzip_under_90kb`] = zlib.gzipSync(body).length < 90 * 1024;
+  return {
+    type: 'library', name: meta.name, version: meta.version, scope: 'required',
+    purl: `pkg:npm/${meta.name}@${meta.version}`,
+    hashes: [{ alg: 'SHA-256', content: sha256 }],
+    licenses: [{ license: { id: meta.license } }],
+    externalReferences: [{ type: 'distribution', url: meta.source }, { type: 'website', url: meta.homepage }],
+    properties: [{ name: 'meridien:delivery', value: 'vendored-same-origin' }],
+  };
+});
+
+// SBOM CycloneDX 1.5 : runtime (bibliothèques vendorisées) + outils de développement (package-lock, portée exclue).
+const lock = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package-lock.json'), 'utf8'));
+const devComponents = Object.entries(lock.packages || {}).filter(([key]) => key.startsWith('node_modules/')).map(([key, pkg]) => {
+  const name = key.slice(key.lastIndexOf('node_modules/') + 'node_modules/'.length);
+  return { type: 'library', name, version: pkg.version, scope: 'excluded', purl: `pkg:npm/${name.replace('@', '%40')}@${pkg.version}`,
+    ...(pkg.license ? { licenses: [{ license: { name: String(pkg.license) } }] } : {}) };
+});
+const sbom = {
+  bomFormat: 'CycloneDX', specVersion: '1.5', version: 1,
+  serialNumber: `urn:uuid:${crypto.randomUUID()}`,
+  metadata: { timestamp: manifest.built_at, component: { type: 'application', name: 'meridien', version: manifest.version, licenses: [{ license: { id: 'MIT' } }] } },
+  components: [...vendorComponents, ...devComponents],
+};
+fs.writeFileSync(path.join(distDir, 'sbom.cdx.json'), JSON.stringify(sbom, null, 2), 'utf8');
+manifest.artifacts['sbom.cdx.json'] = { components: sbom.components.length, runtime: vendorComponents.length, dev: devComponents.length };
+
 fs.writeFileSync(path.join(distDir, 'build-manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
 console.log('Build OK :', JSON.stringify(manifest, null, 2));
+
+// Un budget dépassé fait échouer le build (jamais d'artefact hors contrat publié silencieusement).
+const failedBudgets = Object.entries(manifest.budgets_ok).filter(([, ok]) => !ok).map(([name]) => name);
+if (failedBudgets.length) {
+  console.error(`Budgets dépassés : ${failedBudgets.join(', ')}`);
+  process.exit(1);
+}

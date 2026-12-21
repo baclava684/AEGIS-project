@@ -9,6 +9,7 @@
  * jamais apposée sur la séance en cours ni sur une source de démonstration.
  */
 import { hasVerifiedClose, isUntrustedSource, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+import { assessHistory, parseYahooSplits } from './historyQuality.js';
 
 const DEFAULT_YAHOO = 'https://query1.finance.yahoo.com/v8/finance/chart/{ticker}';
 const MAX_BARS = 6_000; // ~ 24 ans de séances : borne de sécurité
@@ -48,6 +49,7 @@ export function parseYahooHistory(payload, ticker, { now = new Date(), sourceNam
     if (!Number.isFinite(Number(ts[i])) || close === null || close <= 0) continue; // barre vide : ignorée, jamais 0
     const date = sessionDate(Number(ts[i]), timezone);
     if (!isValidCivilDate(date) || date > today) continue;
+    if (byDate.has(date)) continue; // doublon de date : première barre conservée (yfinance keep='first')
     byDate.set(date, {
       ticker, date, open: num(q.open?.[i]), high: num(q.high?.[i]), low: num(q.low?.[i]), close,
       volume: num(q.volume?.[i]), adj_close: num(adj[i]), source: `${sourceName}:yahoo-chart`,
@@ -57,9 +59,15 @@ export function parseYahooHistory(payload, ticker, { now = new Date(), sourceNam
     .map((d) => ({ date: Number.isFinite(Number(d?.date)) ? sessionDate(Number(d.date), timezone) : null, amount: num(d?.amount) }))
     .filter((d) => d.date && isValidCivilDate(d.date) && d.date <= today && d.amount !== null && d.amount > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
+  const bars = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-MAX_BARS);
+  // Splits (`events.splits`) + qualité des barres : détection seule, aucune valeur n'est modifiée.
+  // Champs additifs : `splits` ([{ date, numerator, denominator, splitRatio, ratio }]) et `quality` (comptes par drapeau).
+  const splits = parseYahooSplits(result.events, timezone).filter((s) => s.date <= today);
   return {
-    bars: [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-MAX_BARS),
+    bars,
     dividends,
+    splits,
+    quality: assessHistory(bars, { ticker, splits }).summary,
     currency: typeof result.meta?.currency === 'string' ? result.meta.currency : null,
   };
 }
