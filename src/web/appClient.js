@@ -1100,7 +1100,7 @@
         <p class="t-micro">${t('strategies.intro')}</p>
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
-            <thead><tr><th>${t('strategies.column')}</th><th>${t('strategies.author')}</th><th>${t('strategies.status')}</th><th class="is-num">${t('strategies.cagr')}</th><th class="is-num">${t('strategies.volatility')}</th><th class="is-num">${t('strategies.sharpe')}</th><th class="is-num">${t('strategies.maxDrawdown')}</th><th class="is-num">${t('strategies.dividendYield')}</th></tr></thead>
+            <thead><tr><th>${t('strategies.column')}</th><th>${t('strategies.author')}</th><th>${t('strategies.status')}</th><th class="is-num">${t('strategies.cagr')}</th><th class="is-num">${t('strategies.volatility')}</th><th class="is-num">${t('strategies.sharpe')}</th><th class="is-num">${t('strategies.maxDrawdown')}</th><th class="is-num">${t('strategies.dividendYield')}</th><th>${t('sweep.column')}</th></tr></thead>
             <tbody>
               ${data.strategies.map((s) => `<tr>
                 <td><strong>${esc(s.name)}</strong><br><span class="t-micro">${esc(s.methodology?.label || t('common.missing'))} · ${esc(s.period || t('strategies.periodUnknown'))}${s.methodology?.demo_data ? ` · ${t('strategies.demoData')}` : ''}${s.methodology?.selection_unverified_data ? ` · ${t('strategies.provenance')}` : ''}${s.methodology?.selection_missing_volatility?.length ? ` · ${t('strategies.selectionRisk')}` : ''}</span><br><span class="t-micro">${esc(String(s.thesis || '').slice(0, 90))}</span></td>
@@ -1111,10 +1111,12 @@
                 <td class="is-num t-accent">${s.sharpe !== null ? fmt(s.sharpe, 2) : t('common.missing')}</td>
                 <td class="is-num t-down">${s.max_drawdown !== null ? `${fmt(s.max_drawdown, 1)} %` : t('common.missing')}</td>
                 <td class="is-num">${s.dividend_yield !== null ? `${fmt(s.dividend_yield, 1)} %` : t('common.missing')}</td>
+                <td><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-sweep="${esc(s.slug)}" aria-label="${esc(t('sweep.runAria', { name: s.name }))}">${t('sweep.run')}</button></td>
               </tr>`).join('')}
             </tbody>
           </table>
         </div>
+        <section id="sweep-panel" class="c-card" aria-live="polite" hidden></section>
 
         <form class="c-card" id="live-strat-form">
           <div class="c-card__label">${t('strategies.formTitle')}</div>
@@ -1129,6 +1131,48 @@
           </div>
         </form>
       </div>`;
+
+    const sweepPanel = document.getElementById('sweep-panel');
+    const diffCell = (cmp) => {
+      if (!cmp || cmp.difference === null || cmp.difference === undefined) return t('common.missing');
+      const chip = cmp.distinguishable ? (cmp.difference > 0 ? 'c-chip--up' : 'c-chip--down') : 'c-chip--missing';
+      return `${fmt(cmp.difference, 3)}<br><span class="t-micro">[${fmt(cmp.ci95[0], 3)} ; ${fmt(cmp.ci95[1], 3)}]</span> <span class="c-chip ${chip}">${cmp.distinguishable ? t('sweep.distinguishable') : t('sweep.noise')}</span>`;
+    };
+    const metricPct = (v) => (v === null || v === undefined ? t('common.missing') : `${fmt(v, 1)} %`);
+    root.querySelectorAll('[data-sweep]').forEach((button) => button.addEventListener('click', async () => {
+      sweepPanel.hidden = false;
+      sweepPanel.innerHTML = `<p>${t('sweep.running')}</p>`;
+      try {
+        const { strategy, sweep } = await api(`/api/v1/strategies/${encodeURIComponent(button.dataset.sweep)}/sweep`);
+        if (sweep.status !== 'calculated') {
+          sweepPanel.innerHTML = `<h2>${t('sweep.title', { name: esc(strategy.name) })}</h2><p>${t('sweep.insufficient')}</p>`;
+          return;
+        }
+        const v = sweep.verdict;
+        const baseline = sweep.baselines[String(sweep.grid.costs_bps[0])];
+        sweepPanel.innerHTML = `<h2>${t('sweep.title', { name: esc(strategy.name) })}</h2>
+          <p class="t-micro">${esc(sweep.period)} · ${t('sweep.meta', { n: fmt(sweep.observations, 0), configs: v.configs_tested, samples: sweep.bootstrap.samples })}</p>
+          <p><span class="c-chip ${v.beats_buy_and_hold ? 'c-chip--up' : 'c-chip--warn'}">${v.beats_buy_and_hold ? t('sweep.beatsBh') : t('sweep.notBeatsBh')}</span>
+            <span class="c-chip ${v.beats_equal_weight ? 'c-chip--up' : 'c-chip--warn'}">${v.beats_equal_weight ? t('sweep.beatsEw') : t('sweep.notBeatsEw')}</span></p>
+          <p class="t-micro">${t('sweep.deflated', { p: v.deflated_sharpe_probability === null ? '—' : fmt(v.deflated_sharpe_probability * 100, 1), pbo: v.pbo === null ? '—' : fmt(v.pbo * 100, 1), best: esc(v.best_config || '—') })}</p>
+          <p class="t-micro">${t('sweep.baselines', { bhSharpe: fmt(baseline.buy_and_hold.sharpe, 3), bhReturn: metricPct(baseline.buy_and_hold.total_return_pct), ewSharpe: fmt(baseline.equal_weight_monthly.sharpe, 3), ewReturn: metricPct(baseline.equal_weight_monthly.total_return_pct), cost: sweep.grid.costs_bps[0] })}</p>
+          <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sweep.tableAria')}"><table class="c-table">
+            <thead><tr><th>${t('sweep.colConfig')}</th><th class="is-num">${t('strategies.sharpe')}</th><th class="is-num">${t('sweep.colReturn')}</th><th class="is-num">${t('strategies.maxDrawdown')}</th><th class="is-num">${t('sweep.colTurnover')}</th><th class="is-num">${t('sweep.colVsBh')}</th><th class="is-num">${t('sweep.colVsEw')}</th></tr></thead>
+            <tbody>${sweep.configs.map((c) => `<tr>
+              <td>${t(`sweep.rebalance.${c.rebalance}`)}<br><span class="t-micro">${t('sweep.cost', { bps: c.cost_bps })}</span></td>
+              <td class="is-num" data-value="${c.metrics.sharpe ?? ''}">${c.metrics.sharpe === null ? t('common.missing') : fmt(c.metrics.sharpe, 3)}</td>
+              <td class="is-num" data-value="${c.metrics.total_return_pct ?? ''}">${metricPct(c.metrics.total_return_pct)}</td>
+              <td class="is-num" data-value="${c.metrics.max_drawdown_pct ?? ''}">${metricPct(c.metrics.max_drawdown_pct)}</td>
+              <td class="is-num" data-value="${c.metrics.turnover_pct ?? ''}">${metricPct(c.metrics.turnover_pct)}</td>
+              <td class="is-num" data-value="${c.vs_buy_and_hold?.difference ?? ''}">${c.rebalance === 'none' ? t('sweep.reference') : diffCell(c.vs_buy_and_hold)}</td>
+              <td class="is-num" data-value="${c.vs_equal_weight?.difference ?? ''}">${diffCell(c.vs_equal_weight)}</td>
+            </tr>`).join('')}</tbody></table></div>
+          <ul class="t-micro">${sweep.limitations.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
+        sweepPanel.scrollIntoView({ block: 'start', behavior: 'auto' });
+      } catch (err) {
+        sweepPanel.innerHTML = `<p>${esc(err.message)}</p>`;
+      }
+    }));
 
     document.getElementById('live-strat-form').addEventListener('submit', async (e) => {
       e.preventDefault();

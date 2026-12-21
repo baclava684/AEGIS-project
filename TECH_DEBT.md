@@ -72,6 +72,7 @@
 - **Impact**: On 41 windows, HRP Sharpe advantage vs free rules not distinguishable from noise.
 - **Mitigation**: Documented.
 - **Exit criteria**: Bootstrap CIs non-overlapping, or documented abandonment of Sharpe criterion for (RC dispersion, turnover) pair.
+- **Outil livré (2026-12-21)** : `src/engine/backtestSweep.js`, `GET /api/v1/strategies/{slug}/sweep`, bouton « Balayage » de la page Stratégies. Grille rééquilibrage × coûts, écart de Sharpe **apparié** par bootstrap par blocs (plus puissant que la comparaison d'IC séparés) contre buy-and-hold et 1/N, Sharpe déflaté et PBO. Mesure sur 5 grandes valeurs parisiennes (2021-2026, 1 281 séances) : aucune configuration ne se distingue du buy-and-hold ni de 1/N ; 1/N affiche un Sharpe supérieur de 0,15 mais non distinguable (IC [−0,38 ; +0,07]). La dette reste ouverte pour les stratégies du moteur : l'outil permet désormais de trancher stratégie par stratégie.
 
 ### TD-009: Risk Contribution Dispersion Higher with HRP (L3)
 - **Severity**: Medium
