@@ -19,6 +19,7 @@ npm run benchmark:simulation           # Banc synthétique du simulateur événe
 npm run check:syntax  # Syntaxe JS, JSON-LD, zéro CDN dans meridien.html, zéro localhost navigateur
 npm run check:lint    # ESLint : variables inutilisées et erreurs statiques sélectionnées (pas de vérification de types)
 npm run check:contracts # Contrats WCAG 2.2 AA, budgets poids, docs obligatoires
+npm run check:bias      # Audit de biais : aucune anticipation (indicateurs, Alpha158) — ADR-018
 npm run build         # Artefacts dist/ + manifeste SHA-256 + vérification budgets
 npm run smoke         # Parcours HTTP E2E complet (accueil → 401 puis analyse authentifiée → prévisions → rapport → journal → administration → /health)
 npm run verify:all    # Enchaîne syntax + lint + contracts + tests (couverture) + build + smoke

@@ -27,8 +27,9 @@ d'ordres.
   `compute(slice)` (pas de backtest ni de signaux). Les valeurs manquantes (`null`/`NaN`) restent
   manquantes ; une valeur présente sur la série complète mais absente sur la série tronquée est une
   anticipation.
-- Le script de contrôle sort en code 1 si une anticipation est détectée, ce qui permet de l'ajouter
-  plus tard à la CI.
+- Le script de contrôle sort en code 1 si une anticipation est détectée. Il est branché dans
+  `npm run verify:all` (étape `check:bias`, série synthétique déterministe), donc exécuté par la CI
+  (`.github/workflows/ci.yml`) et par le protocole local d'AGENTS.md §4.
 
 ## Constat initial (série synthétique de 1 000 séances)
 
