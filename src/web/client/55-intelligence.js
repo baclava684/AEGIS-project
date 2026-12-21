@@ -1,0 +1,195 @@
+// Fragment du client SPA — Croisements, initiés, Discord, rapports, santé.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
+  async function renderCrossRef(filters = {}) {
+    const ticker = filters.ticker || '';
+    const result = ticker ? await api(`/api/v1/cross-ref/${encodeURIComponent(ticker)}?${new URLSearchParams({ days: filters.days || '90' })}`) : null;
+    root.innerHTML = `<section style="display:grid;gap:20px;">
+      <h1>${t('crossref.title')}</h1>
+      <p>${t('crossref.intro')}</p>
+      <form id="crossref-filters" class="c-card"><label class="c-field">${t('crossref.exactTicker')} <input name="ticker" required maxlength="24" value="${esc(ticker)}" placeholder="AAPL"></label><label class="c-field">${t('crossref.windowDays')} <input type="number" name="days" min="1" max="366" value="${esc(filters.days || '90')}"></label><button type="submit" class="c-btn">${t('crossref.run')}</button></form>
+      ${result ? `<h2>${esc(result.ticker)} · ${esc(result.from_date)} → ${esc(result.as_of)}</h2>
+        <div class="c-grid-3"><div class="c-card">${t('crossref.insiders', { n: result.coverage.insider })}</div><div class="c-card">${t('crossref.politics', { n: result.coverage.political })}</div><div class="c-card">${t('crossref.news', { n: result.coverage.news })}</div></div>
+        <p>${result.coverage.truncated ? t('crossref.truncated') : t('crossref.maxRows')} ${t('crossref.disclaimer')}</p>
+        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table"><caption>${t('crossref.caption')}</caption><thead><tr><th>${t('crossref.colFamily')}</th><th>${t('crossref.colDocument')}</th><th>${t('crossref.colTransaction')}</th><th>${t('crossref.colDisclosed')}</th><th>${t('crossref.colSource')}</th></tr></thead><tbody>${result.entries.map((r) => `<tr><td>${esc(r.type)}</td><td>${esc(r.label)}</td><td>${dateFr(r.event_date) || t('common.missing')}</td><td>${dateFr(r.disclosed_at) || t('common.missing')}</td><td>${dateTimeFr(r.retrieved_at) || t('common.missing')}<br>${esc(r.source)} · ${intelligenceSource(r.source_url)}</td></tr>`).join('') || `<tr><td colspan="5">${t('crossref.empty')}</td></tr>`}</tbody></table></div>
+        <div class="c-card">${result.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}</div>
+        <a href="/api/v1/cross-ref/${encodeURIComponent(result.ticker)}?days=${encodeURIComponent(result.days)}">${t('crossref.openJson')}</a>` : `<p>${t('crossref.prompt')}</p>`}
+    </section>`;
+    document.getElementById('crossref-filters').addEventListener('submit', (e) => {
+      e.preventDefault(); const form = new FormData(e.currentTarget);
+      renderCrossRef({ ticker: String(form.get('ticker')).trim().toUpperCase(), days: String(form.get('days') || '90') }).catch((err) => notify(err.message));
+    });
+  }
+
+  /** Notes de bas de page d'un Formulaire 4 (texte de la déclaration, jamais interprété). */
+  const insiderNotes = (r) => { try { return r.footnotes_json ? JSON.parse(r.footnotes_json) : []; } catch { return []; } };
+  const insiderFootnoted = (r, field) => insiderNotes(r).some((n) => Array.isArray(n.fields) && n.fields.includes(field));
+  const insiderFootnotes = (r) => {
+    const notes = insiderNotes(r);
+    if (!notes.length) return '';
+    return `<details style="margin-top:4px;"><summary class="t-micro">${t('insider.notes', { n: notes.length })}</summary><ul style="margin:4px 0 0;padding-left:16px;font-size:12px;">${notes.map((n) => `<li><strong>${esc(n.id)}</strong> (${esc((n.fields || []).join(', '))}) : ${n.text ? esc(n.text) : t('common.missing')}</li>`).join('')}</ul></details>`;
+  };
+
+  async function renderInsider(filters = {}, offset = 0) {
+    const query = new URLSearchParams({ limit: '50', offset: String(offset), ...filters });
+    const [result, amfResult] = await Promise.all([
+      api(`/api/v1/insider?${query}`),
+      api(`/api/v1/insider/amf?${new URLSearchParams({ limit: '25', ...(filters.ticker ? { ticker: filters.ticker } : {}) })}`).catch(() => ({ data: [], total: 0 })),
+    ]);
+    const rows = result.data || [];
+    const amfRows = amfResult.data || [];
+    const amfLink = (url) => {
+      try {
+        const parsed = new URL(url);
+        return parsed.protocol === 'https:' && parsed.hostname === 'bdif.amf-france.org'
+          ? `<a href="${esc(parsed.href)}" target="_blank" rel="noopener noreferrer">${t('insider.amfPdf')}</a>` : t('common.missing');
+      } catch { return t('common.missing'); }
+    };
+    const sourceLink = (url) => {
+      try {
+        const parsed = new URL(url);
+        return parsed.protocol === 'https:' && parsed.hostname === 'www.sec.gov'
+          ? `<a href="${esc(parsed.href)}" target="_blank" rel="noopener noreferrer">${t('common.form4Link')}</a>` : t('common.missing');
+      } catch { return t('common.missing'); }
+    };
+    root.innerHTML = `
+      <section style="display:grid;gap:20px;">
+        <h1>${t('insider.title')}</h1>
+        <p>${t('insider.intro')}</p>
+        <form id="insider-filters" class="c-card">
+          <label class="c-field">${t('insider.symbol')} <input name="ticker" value="${esc(filters.ticker || '')}" placeholder="AAPL" maxlength="24"></label>
+          <label class="c-field">${t('insider.operation')} <select name="transaction_code"><option value="">${t('insider.all')}</option><option value="P" ${filters.transaction_code === 'P' ? 'selected' : ''}>${t('insider.buys')}</option><option value="S" ${filters.transaction_code === 'S' ? 'selected' : ''}>${t('insider.sells')}</option></select></label>
+          <button class="c-btn" type="submit">${t('insider.filter')}</button>
+        </form>
+        <p>${t('insider.summary', { total: esc(result.meta.total) })}</p>
+        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table">
+          <caption>${t('insider.caption')}</caption>
+          <thead><tr><th>${t('insider.colCompany')}</th><th>${t('insider.colOwner')}</th><th>${t('insider.colOperation')}</th><th>${t('insider.colCode')}</th><th>${t('insider.colShares')}</th><th>${t('insider.colPrice')}</th><th>${t('insider.colValue')}</th><th>${t('insider.colSource')}</th></tr></thead>
+          <tbody>${rows.map((r) => `<tr><td>${esc(r.ticker)}<br>${esc(r.issuer_name)}</td><td>${esc(r.reporting_owner_name)}<br>${esc(r.officer_title || '')}${r.ownership_nature === 'Indirect' ? `<br><span class="t-micro">${r.nature_of_ownership ? t('insider.indirectNature', { nature: esc(r.nature_of_ownership) }) : t('insider.indirect')}</span>` : ''}</td><td>${dateFr(r.transaction_date) || t('common.missing')}<br>${dateFr(r.filing_date) || t('common.missing')}${r.transaction_timeliness === 'L' ? `<br><span class="c-chip c-chip--warn">${t('insider.late')}</span>` : ''}</td><td>${esc(r.transaction_code)}${r.acquired_disposed ? ` · ${t(r.acquired_disposed === 'A' ? 'insider.acquired' : 'insider.disposed')}` : ''}<br>${r.instrument_type === 'derivative' ? t('insider.derivative') : t('insider.nonDerivative')}${r.security_title ? `<br><span class="t-micro">${esc(r.security_title)}</span>` : ''}${insiderFootnotes(r)}</td><td>${fmt(r.shares) ?? t('common.missing')}</td><td>${fmt(r.price_per_share) ?? t('common.missing')}${insiderFootnoted(r, 'transactionPricePerShare') ? `<br><span class="t-micro">${t('insider.seeNote')}</span>` : ''}</td><td>${fmt(r.total_value) ?? t('common.missing')}</td><td>${sourceLink(r.filing_url)}<br>${esc(r.created_at)}</td></tr>`).join('') || `<tr><td colspan="8">${t('insider.empty')}</td></tr>`}</tbody>
+        </table></div>
+        <div style="display:flex;gap:12px;"><button class="c-btn" id="insider-prev" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button class="c-btn" id="insider-next" ${offset + rows.length >= result.meta.total ? 'disabled' : ''}>${t('common.next')}</button></div>
+        <p>${t('insider.coverage')}</p>
+        <section class="c-card" aria-labelledby="amf-bdif-title">
+          <h2 id="amf-bdif-title">${t('insider.amfTitle')}</h2>
+          <p class="t-micro" style="margin:0;">${t('insider.amfHint')}</p>
+          <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('insider.amfTitle')}"><table class="c-table">
+            <thead><tr><th>${t('insider.amfColIssuer')}</th><th>${t('insider.amfColRef')}</th><th>${t('insider.amfColType')}</th><th>${t('insider.amfColDate')}</th><th>${t('insider.amfColDoc')}</th></tr></thead>
+            <tbody>${amfRows.map((r) => `<tr><td>${esc(r.issuer_name)}${r.ticker ? `<br><span class="t-mono">${esc(r.ticker)}</span>` : ''}</td><td class="t-mono">${esc(r.source_id)}</td><td>${esc(r.document_type)}${r.language ? ` · ${esc(r.language)}` : ''}</td><td>${r.publication_date ? esc(dateFr(r.publication_date) || r.publication_date) : t('common.missing')}</td><td>${amfLink(r.document_url)}</td></tr>`).join('') || `<tr><td colspan="5">${t('insider.amfEmpty')}</td></tr>`}</tbody>
+          </table></div>
+        </section>
+      </section>`;
+    document.getElementById('insider-prev').addEventListener('click', () => renderInsider(filters,Math.max(0,offset-50)).catch((err) => notify(err.message)));
+    document.getElementById('insider-next').addEventListener('click', () => renderInsider(filters,offset+50).catch((err) => notify(err.message)));
+    document.getElementById('insider-filters').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      renderInsider({ ticker: String(form.get('ticker') || '').trim().toUpperCase(), transaction_code: String(form.get('transaction_code') || '') })
+        .catch((err) => notify(err.message));
+    });
+  }
+
+  async function renderDiscord() {
+    const data = await api('/api/v1/discord');
+    root.innerHTML = `
+      <div style="display:grid;gap:20px;">
+        <p class="t-micro" style="margin:0;"><a href="/strategies" data-link>${t('nav.strategies')}</a> › ${t('strategies.subnavDiscord')}</p>
+        <h1>${t('discord.title')}</h1>
+        ${strategySubnav('/discord')}
+        <p>${t('discord.intro')}</p>
+        <p class="t-micro" style="margin:0;">${t('discord.importHint')} <a href="/assistant" data-link>${t('assistant.import.cta')} →</a></p>
+        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
+          <table class="c-table">
+            <thead><tr><th>${t('discord.contributor')}</th><th>${t('discord.server')}</th><th class="is-num">${t('discord.resolved')}</th><th class="is-num">${t('discord.hitRate')}</th><th class="is-num">${t('discord.estimator')}</th><th class="is-num">${t('discord.weight')}</th><th>${t('discord.tier')}</th></tr></thead>
+            <tbody>
+              ${data.contributors.map((c) => `<tr>
+                <td class="t-mono">${esc(c.handle)}</td>
+                <td>${esc(c.server)}</td>
+                <td class="is-num">${c.n_resolved}</td>
+                <td class="is-num">${c.hit_rate !== null ? `${fmt(c.hit_rate * 100, 1)} %` : t('common.missing')}</td>
+                <td class="is-num t-accent">${fmt(c.shrunk_score, 3)}</td>
+                <td class="is-num">${fmt(c.layer_weight, 3)}</td>
+                <td><span class="c-chip ${c.n_resolved < 20 ? 'c-chip--warn' : c.reliability_tier === 'reliable' ? 'c-chip--up' : 'c-chip--fait'}">${c.n_resolved < 20 ? t('discord.insufficientSample') : esc(c.reliability_tier)}</span></td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+        <div class="c-grid-2">
+          <div class="c-card">
+            <div class="c-card__label">${t('discord.sources')}</div>
+            ${data.sources.map((s) => `<div style="font-size:13px;display:grid;gap:2px;">
+              <strong>${esc(s.server)} · <span class="t-mono">${esc(s.channel)}</span></strong>
+              <span class="t-micro">${t('discord.mode')} ${esc(s.access_mode)} · ${t('discord.lastSync')} ${s.last_synced_at ? esc(dateTimeFr(s.last_synced_at)) : t('discord.never')}${s.channel_id ? ` · ${t('discord.channel', { id: esc(s.channel_id) })}` : ''}</span>
+            </div>`).join('') || t('common.missing')}
+            <p style="font-size:12.5px;">${t('discord.syncNote')}</p>
+          </div>
+          <div class="c-card">
+            <div class="c-card__label">${t('discord.recentSignals')}</div>
+            ${data.forecasts.slice(0, 8).map((f) => `<div style="font-size:13px;display:grid;gap:2px;">
+              <span class="t-micro">${esc(f.posted_at)} · ${esc(f.author)} · ${esc(f.source_slug)}</span>
+              <span>${esc(f.ticker || t('common.dash'))} ${esc(f.direction || '')} · ${t('discord.reference')} ${fmt(f.reference_price)} · ${t('discord.target')} ${fmt(f.target_price)} · <span class="t-mono">${esc(f.status)}</span></span>
+            </div>`).join('') || `<p style="font-size:13px;">${t('discord.noSignals')}</p>`}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  async function renderReports() {
+    const data = await api('/api/v1/reports');
+    const latest = data.reports[0] || null;
+    root.innerHTML = `
+      <div style="display:grid;gap:20px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div><span class="t-micro">${t('reports.antiBanality')}</span><h1>${t('reports.title')}</h1></div>
+          <button type="button" class="c-btn c-btn--primary c-btn--sm" id="gen-rep-btn">${t('reports.generate')}</button>
+        </div>
+        ${latest ? `
+          <div class="c-card">
+            <div class="c-card__label"><span>${esc(latest.week_iso)} · ${t('reports.words', { n: latest.word_count })} · ${t('reports.status')} ${esc(latest.status)}</span>
+              <a class="c-btn c-btn--ghost c-btn--sm" href="/api/v1/reports/${encodeURIComponent(latest.week_iso)}/markdown" download="RAPPORT--${esc(latest.week_iso)}.md">${t('reports.download')}</a>
+            </div>
+            <pre class="c-code">${esc(latest.markdown)}</pre>
+          </div>` : `<p>${t('reports.noReport')}</p>`}
+        ${data.reports.length > 1 ? `<div class="c-card"><div class="c-card__label">${t('reports.history')}</div>${data.reports.map((r) => `<div style="font-size:13px;display:flex;justify-content:space-between;"><span class="t-mono">${esc(r.week_iso)}</span><span>${t('reports.words', { n: r.word_count })} · ${esc(r.status)} · <a href="/api/v1/reports/${encodeURIComponent(r.week_iso)}/markdown" download style="color:var(--accent);">.md</a></span></div>`).join('')}</div>` : ''}
+      </div>`;
+    document.getElementById('gen-rep-btn').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        await api('/api/v1/reports/generate', { method: 'POST', body: '{}' });
+        notify(t('reports.saved'), 'ok');
+        await renderReports();
+      } catch (err) {
+        notify(err.message, 'error');
+        btn.disabled = false;
+      }
+    });
+  }
+
+  async function renderStatus() {
+    const h = await refreshHealth();
+    if (!h) throw new Error('API indisponible');
+    root.innerHTML = `
+      <div style="display:grid;gap:20px;">
+        <h1>${t('status.title')}</h1>
+        <div class="c-grid-3">
+          <div class="c-card"><div class="c-card__label">${t('status.global')}</div><div class="c-card__value">${esc(h.status.toUpperCase())}</div><div class="t-micro">${t('status.version')} ${esc(h.version)} · ${t('status.db')} ${esc(h.db)}</div></div>
+          <div class="c-card"><div class="c-card__label">${t('status.vault')}</div><div class="c-card__value">${esc(h.vault.integrity)}</div><div class="t-micro">${t('status.pendingFile')} ${h.vault.pending_writes} · ${t('status.mode')} ${esc(h.vault.mode)}</div></div>
+          <div class="c-card"><div class="c-card__label">${t('status.externalSources')}</div><div class="c-card__value">${esc(h.sources.overall)}</div><div class="t-micro">${t('status.sourcesDownShort')} : ${(h.sources.sourcesDown || []).join(', ') || t('status.noneDown')}</div></div>
+        </div>
+        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
+          <table class="c-table">
+            <thead><tr><th>${t('status.job')}</th><th>${t('status.window')}</th><th>${t('status.lastStatus')}</th><th class="is-num">${t('status.rows')}</th><th>${t('status.lastEnd')}</th><th>${t('status.error')}</th></tr></thead>
+            <tbody>
+              ${Object.entries(h.jobs).map(([name, j]) => `<tr>
+                <td class="t-mono">${esc(name)}</td>
+                <td>${esc(j.window)}</td>
+                <td><span class="c-chip ${j.last_status === 'ok' ? 'c-chip--up' : j.last_status === 'failed' ? 'c-chip--down' : 'c-chip--fait'}">${esc(j.last_status)}</span></td>
+                <td class="is-num">${j.last_rows}</td>
+                <td class="t-mono">${esc(j.last_ended_at || t('common.dash'))}</td>
+                <td style="font-size:12px;color:var(--text-low);">${esc(j.last_error || t('common.dash'))}</td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+  }
+

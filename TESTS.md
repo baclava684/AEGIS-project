@@ -18,6 +18,7 @@ npm run benchmark:discovery          # Banc du moteur de découverte (variables,
 npm run benchmark:simulation           # Banc synthétique du simulateur événementiel (walk-forward, coûts, régimes)
 npm run check:syntax  # Syntaxe JS, JSON-LD, zéro CDN dans meridien.html, zéro localhost navigateur
 npm run check:lint    # ESLint : variables inutilisées et erreurs statiques sélectionnées (pas de vérification de types)
+npm run check:client   # src/web/appClient.js = assemblage de src/web/client/*.js (npm run build:client)
 npm run check:contracts # Contrats WCAG 2.2 AA, budgets poids, docs obligatoires
 npm run check:bias      # Audit de biais : aucune anticipation (indicateurs, Alpha158) — ADR-018
 npm run build         # Artefacts dist/ + manifeste SHA-256 + vérification budgets

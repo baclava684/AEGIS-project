@@ -1,8 +1,13 @@
 /* Terminal web Méridien — client SPA (zéro dépendance, ES2022).
  * Servi par le serveur sous /app.js ; toutes les URLs sont relatives (aucun hôte codé en dur).
  * Configuration injectée par le shell dans <script type="application/json" id="app-config">.
+ *
+ * FICHIER GÉNÉRÉ par `npm run build:client` depuis src/web/client/*.js : modifier les fragments, pas ce fichier.
  */
 (() => {
+  // ===== src/web/client/00-core.js =====
+// Fragment du client SPA — Utilitaires : configuration, i18n, échappement, API, formats, Markdown, graphique SVG.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   'use strict';
 
   const cfgEl = document.getElementById('app-config');
@@ -253,6 +258,9 @@
       + '</svg>';
   }
 
+  // ===== src/web/client/10-charts.js =====
+// Fragment du client SPA — Graphique interactif (Lightweight Charts), facteurs Alpha158.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   // ---------------------------------------------------------------------------
   // Graphique interactif (TradingView Lightweight Charts™, Apache-2.0, servi en même origine
   // depuis vendor/ avec SHA-256 vérifié). Amélioration progressive : le SVG ci-dessus reste
@@ -638,6 +646,9 @@
       <div style="display:flex;gap:10px;flex-wrap:wrap;">${actions}</div>
     </div>`;
 
+  // ===== src/web/client/20-overview.js =====
+// Fragment du client SPA — Vue globale, liste des analyses, fiche société.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   // ---------------------------------------------------------------------------
   // Vue globale & analyses
   // ---------------------------------------------------------------------------
@@ -948,6 +959,9 @@
     }
   }
 
+  // ===== src/web/client/30-forecasts-strategies.js =====
+// Fragment du client SPA — Registre public, prévisions, recommandations, stratégies (balayage), calendrier.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   // ---------------------------------------------------------------------------
   // Prévisions, recommandations, stratégies, calendrier, Discord, rapports, santé
   // ---------------------------------------------------------------------------
@@ -1229,6 +1243,9 @@
       </div>`;
   }
 
+  // ===== src/web/client/35-research-data.js =====
+// Fragment du client SPA — Recherche, déclarations d’élus, movers, données et fournisseurs.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function renderResearch(offset = 0) {
     let result;
     try { result = await api(`/api/v1/admin/research/experiments?limit=25&offset=${offset}`); }
@@ -1586,6 +1603,9 @@
    * Assistant de stratégie (mode déterministe) : idée → compréhension, données vérifiées, configuration,
    * manques et actions proposées. Rien n'est exécuté sans confirmation explicite.
    */
+  // ===== src/web/client/40-assistant.js =====
+// Fragment du client SPA — Assistant de stratégie.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function renderAssistant(selectedId = null) {
     let list;
     try { list = await api('/api/v1/assistant/conversations'); }
@@ -1748,6 +1768,9 @@
    * Alertes de marché : règles propres à la clé connectée, déclenchements sans doublon.
    * Un déclenchement décrit une observation ; aucune cause n'est attribuée.
    */
+  // ===== src/web/client/45-alerts.js =====
+// Fragment du client SPA — Alertes de marché, moniteurs et webhooks.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function renderAlerts() {
     let rules, events, me;
     try {
@@ -2007,6 +2030,9 @@
    * Dividendes : deux onglets (calendrier, rendements). Aucune date future fabriquée, rendement
    * recalculé côté serveur avec son calcul affiché ; un rendement élevé est signalé, jamais valorisé.
    */
+  // ===== src/web/client/50-dividends.js =====
+// Fragment du client SPA — Dividendes : calendrier, rendements, mois.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function renderDividends(state = {}) {
     const tab = ['yields', 'month'].includes(state.tab) ? state.tab : 'calendar';
     // Mois affiché (AAAA-MM) : mois courant par défaut ; la grille ne montre que des ex-dates stockées, jamais estimées.
@@ -2173,6 +2199,9 @@
     });
   }
 
+  // ===== src/web/client/55-intelligence.js =====
+// Fragment du client SPA — Croisements, initiés, Discord, rapports, santé.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function renderCrossRef(filters = {}) {
     const ticker = filters.ticker || '';
     const result = ticker ? await api(`/api/v1/cross-ref/${encodeURIComponent(ticker)}?${new URLSearchParams({ days: filters.days || '90' })}`) : null;
@@ -2366,6 +2395,9 @@
       </div>`;
   }
 
+  // ===== src/web/client/60-journal-method-access.js =====
+// Fragment du client SPA — Journal, méthode, accès, styleguide.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   // ---------------------------------------------------------------------------
   // Journal
   // ---------------------------------------------------------------------------
@@ -2622,6 +2654,9 @@
       </div>`;
   }
 
+  // ===== src/web/client/70-admin.js =====
+// Fragment du client SPA — Administration (fournisseurs, clés, rôles, files SEC, jobs).
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   // ---------------------------------------------------------------------------
   // Administration
   // ---------------------------------------------------------------------------
@@ -3314,6 +3349,9 @@
     document.getElementById('adm-snapshot').addEventListener('click', () => vaultOp('snapshot', '/api/v1/admin/vault/snapshot', t('admin.snapshot')));
   }
 
+  // ===== src/web/client/80-settings.js =====
+// Fragment du client SPA — Page introuvable, paramètres.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   function renderNotFound() {
     root.innerHTML = `
       <div style="display:grid;gap:16px;max-width:60ch;">
@@ -3384,6 +3422,9 @@
     document.title = t('app.title', { brand: config.brandName });
   }
 
+  // ===== src/web/client/90-routes.js =====
+// Fragment du client SPA — Table des routes du terminal.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   // ---------------------------------------------------------------------------
   // Navigation
   // ---------------------------------------------------------------------------
@@ -3421,6 +3462,9 @@
     [/^\/parametres$/, renderSettings],
   ];
 
+  // ===== src/web/client/92-table-export.js =====
+// Fragment du client SPA — Export CSV / Excel de tous les tableaux.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   // ---- Export CSV / Excel de n'importe quel tableau du terminal ----
   // Le noyau CSV (anti-injection de formule, profils csv/excel) est partagé avec le serveur et chargé
   // à la demande depuis /csv-core.js. Un tableau peut fournir une valeur brute par cellule
@@ -3528,6 +3572,9 @@
     }).observe(root, { childList: true, subtree: true });
   }
 
+  // ===== src/web/client/95-navigation.js =====
+// Fragment du client SPA — Navigation, badges, démarrage.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function navigate(pathname, push = true) {
     const clean = pathname.replace(/\/+$/, '') || '/';
     if (push && window.location.pathname !== clean) {
