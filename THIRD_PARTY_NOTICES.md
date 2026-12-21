@@ -26,6 +26,11 @@ cet avis.
 | `src/engine/research/alpha158.js`, `factorAnalytics.js` | `qlib/contrib/data/loader.py`, `qlib/data/ops.py`, `qlib/contrib/eva/alpha.py` (Qlib) | MIT (Microsoft) | Expressions copiées, opérateurs et analytique portés (§8) |
 | `vendor/lightweight-charts/lightweight-charts.standalone.production.js` | `lightweight-charts` 5.4.0 (TradingView) | Apache-2.0 | Fichier distribué tel quel (§9) |
 
+`src/engine/research/biasAudit.js` est une œuvre originale de Méridien : il réimplémente
+les *protocoles* `lookahead-analysis` et `recursive-analysis` décrits dans la documentation
+publique de freqtrade (GPL-3.0), sans reprise de code (voir ADR-018). Aucune obligation de
+licence freqtrade ne s'applique donc à Méridien.
+
 `src/engine/quant/linalg.js` est une œuvre originale de Méridien (aucune
 dérive d'un fichier amont).
 
