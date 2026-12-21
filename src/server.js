@@ -44,6 +44,7 @@ import { hasVerifiedClose, hasVerifiedOutcome, isValidCivilDate, marketDate, mar
 import { DEFAULT_GRANTED_SCOPES, VALID_SCOPES } from './security/auth.js';
 import { PERMISSION_MATRIX, PRIVILEGED_SCOPES, ROLES, SCOPE_DESCRIPTIONS, isPrivileged } from './security/roles.js';
 import { slugify } from './vault/vaultClient.js';
+import { csvFilename, toCsv } from './web/csvCore.js';
 
 // ---------------------------------------------------------------------------
 // En-têtes de sécurité (toutes les réponses)
@@ -116,6 +117,26 @@ function sendJson(res, status, payload, extraHeaders = {}) {
 function sendText(res, status, text, contentType = 'text/plain; charset=utf-8', extraHeaders = {}) {
   res.writeHead(status, { 'Content-Type': contentType, 'Content-Length': String(Buffer.byteLength(text)), ...extraHeaders });
   res.end(res[HEAD_REQUEST] ? undefined : text);
+}
+
+/**
+ * Variante tabulaire d'une réponse JSON : `format=csv` (RFC 4180, séparateur virgule) ou
+ * `format=excel` (séparateur point-virgule, virgule décimale, BOM UTF-8). Les objets imbriqués sont
+ * sérialisés en JSON dans une cellule ; une donnée manquante reste une cellule vide.
+ */
+const TABULAR_FORMATS = new Set(['json', 'csv', 'excel']);
+function tabularFormat(urlObj) {
+  const raw = urlObj.searchParams.get('format');
+  if (raw === null) return 'json';
+  const format = raw.toLowerCase();
+  return TABULAR_FORMATS.has(format) ? format : null;
+}
+function sendCsv(res, rows, { format = 'csv', filenameParts = ['export'], columns = null } = {}) {
+  const body = toCsv(rows, { columns, profile: format === 'excel' ? 'excel' : 'csv' });
+  sendText(res, 200, body, 'text/csv; charset=utf-8', {
+    'Content-Disposition': `attachment; filename="${csvFilename(filenameParts)}"`,
+    'Cache-Control': 'no-store',
+  });
 }
 
 // Icônes/matière de marque : fichiers binaires servis depuis `assets/` (liste blanche stricte, pas de traversée).
@@ -460,6 +481,12 @@ export function createHttpServer(ctx) {
         return sendText(res, 200, js, 'application/javascript; charset=utf-8', { 'Cache-Control': 'no-cache' });
       }
 
+      // 3 a. Noyau CSV isomorphe, chargé à la demande par l'export des tableaux (import dynamique, même origine)
+      if (method === 'GET' && pathname === '/csv-core.js') {
+        const js = fs.readFileSync(path.join(ROOT_DIR, 'src', 'web', 'csvCore.js'), 'utf8');
+        return sendText(res, 200, js, 'text/javascript; charset=utf-8', { 'Cache-Control': 'no-cache' });
+      }
+
       // 3 bis. Identité visuelle : favicon, icônes PWA, manifeste (aucune dépendance externe)
       if (method === 'GET' && sendBrandAsset(res, pathname)) return;
       // 3 ter. Bibliothèques navigateur vendorisées (même origine, SHA-256 vérifié, jamais de CDN)
@@ -704,6 +731,8 @@ export function createHttpServer(ctx) {
 
         // ---- Forecasts ----
         if (method === 'GET' && pathname === '/api/v1/forecasts') {
+          const format = tabularFormat(urlObj);
+          if (!format) return sendJson(res, 400, { error: 'format : json, csv ou excel.' });
           const pg = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
           const status = urlObj.searchParams.get('status');
           const ticker = urlObj.searchParams.get('ticker');
@@ -715,6 +744,7 @@ export function createHttpServer(ctx) {
           const total = countRows(db, `SELECT COUNT(*) AS c FROM forecasts ${clause}`, ...params);
           const forecasts = db.prepare(`SELECT * FROM forecasts ${clause} ORDER BY issued_at DESC LIMIT ? OFFSET ?`).all(...params, pg.limit, pg.offset)
             .map((f) => publicForecast(f, config.timezone));
+          if (format !== 'json') return sendCsv(res, forecasts, { format, filenameParts: ['previsions', ticker, status] });
           const scorecard = await computeCalibrationScorecard(db, null, { timezone: config.timezone });
           return sendJson(res, 200, { forecasts, scorecard, pagination: pageEnvelope(pg, total) });
         }
@@ -973,16 +1003,25 @@ export function createHttpServer(ctx) {
             const principal = owner();
             if (!principal) return undefined;
             const keys = [...urlObj.searchParams.keys()];
-            if (keys.some((k) => !['unread', 'limit', 'offset'].includes(k)) || new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Paramètres inconnus ou répétés.' });
+            if (keys.some((k) => !['unread', 'limit', 'offset', 'format'].includes(k)) || new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Paramètres inconnus ou répétés.' });
+            const format = tabularFormat(urlObj);
+            if (!format) return sendJson(res, 400, { error: 'format : json, csv ou excel.' });
             const unread = urlObj.searchParams.get('unread');
             if (unread !== null && !['0', '1'].includes(unread)) return sendJson(res, 400, { error: 'unread : 0 ou 1.' });
             const { limit, offset } = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
-            return sendJson(res, 200, listAlertEvents(db, principal.id, { unreadOnly: unread === '1', limit, offset }));
+            const events = listAlertEvents(db, principal.id, { unreadOnly: unread === '1', limit, offset });
+            if (format !== 'json') return sendCsv(res, events.data, { format, filenameParts: ['alertes'] });
+            return sendJson(res, 200, events);
           }
           if (method === 'POST' && pathname === '/api/v1/alerts/rules') {
             const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 30 });
             if (!principal) return undefined;
-            const rule = createAlertRule(db, principal.id, await readObject());
+            const input = await readObject();
+            // Santé des jobs : informations d'exploitation, réservées à l'administration des jobs.
+            if (input?.kind === 'job_health' && !security.hasScope(principal, 'admin:jobs')) {
+              return sendJson(res, 403, { error: 'Scope admin:jobs requis pour une alerte de santé des jobs.' });
+            }
+            const rule = createAlertRule(db, principal.id, input);
             security.audit({ actor: principal.actor, action: 'alert_rule_create', resource: rule.id, details: { kind: rule.kind, ticker: rule.ticker } });
             return sendJson(res, 201, { rule });
           }
@@ -1212,7 +1251,7 @@ export function createHttpServer(ctx) {
           const format = String(urlObj.searchParams.get('format') || 'csv').toLowerCase();
           const ticker = urlObj.searchParams.get('ticker')?.trim().toUpperCase() || null;
           if (ticker && !/^[A-Za-z0-9.^_-]{1,32}$/.test(ticker)) return sendJson(res, 400, { error: 'ticker invalide.' });
-          if (!['csv', 'json'].includes(format)) return sendJson(res, 400, { error: 'format doit valoir csv ou json.' });
+          if (!['csv', 'json', 'excel'].includes(format)) return sendJson(res, 400, { error: 'format doit valoir csv, excel ou json.' });
           const queries = {
             quotes: ticker
               ? ['SELECT ticker, date, open, high, low, close, volume, adj_close, source FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 5000', [ticker]]
@@ -1231,22 +1270,7 @@ export function createHttpServer(ctx) {
           if (format === 'json') {
             return sendJson(res, 200, { dataset, count: rows.length, rows });
           }
-          const csvCell = (val) => {
-            if (val === null || val === undefined) return '';
-            let s = String(val);
-            if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-            return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-          };
-          const headers = rows.length ? Object.keys(rows[0]) : ['empty'];
-          const csv = [headers.join(','), ...rows.map((r) => headers.map((h) => csvCell(r[h])).join(','))].join('\n');
-          res.writeHead(200, {
-            ...SECURITY_HEADERS,
-            'Content-Type': 'text/csv; charset=utf-8',
-            'Content-Disposition': `attachment; filename="meridien-${dataset}.csv"`,
-            'Cache-Control': 'no-store',
-          });
-          res.end(csv);
-          return undefined;
+          return sendCsv(res, rows, { format, filenameParts: [dataset, ticker] });
         }
 
         // ---- Déclarations réglementaires EU/FR (AMF BDIF MAR art. 19) ----
@@ -1262,8 +1286,8 @@ export function createHttpServer(ctx) {
         if (method === 'GET' && (pathname === '/api/v1/dividends' || pathname === '/api/v1/dividends/yields')) {
           const isYields = pathname.endsWith('/yields');
           const allowed = isYields
-            ? ['as_of', 'country', 'currency', 'ticker', 'watchlist', 'limit', 'offset']
-            : ['as_of', 'from', 'to', 'ticker', 'country', 'currency', 'timing', 'watchlist', 'limit', 'offset'];
+            ? ['as_of', 'country', 'currency', 'ticker', 'watchlist', 'limit', 'offset', 'format']
+            : ['as_of', 'from', 'to', 'ticker', 'country', 'currency', 'timing', 'watchlist', 'limit', 'offset', 'format'];
           const keys = [...urlObj.searchParams.keys()];
           if (new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Paramètres répétés interdits.' });
           const unknown = keys.filter((k) => !allowed.includes(k));
@@ -1276,9 +1300,13 @@ export function createHttpServer(ctx) {
           const ticker = opt('ticker') === null ? null : opt('ticker').toUpperCase();
           if (opt('watchlist') !== null && !['0', '1'].includes(opt('watchlist'))) return sendJson(res, 400, { error: 'watchlist : 0 ou 1.' });
           const common = { asOf, ticker, country: opt('country'), currency: opt('currency'), watchlistOnly: opt('watchlist') === '1', limit, offset };
-          return sendJson(res, 200, isYields
+          const format = tabularFormat(urlObj);
+          if (!format) return sendJson(res, 400, { error: 'format : json, csv ou excel.' });
+          const payload = isYields
             ? computeDividendYields(db, common)
-            : listDividendEvents(db, { ...common, from: opt('from'), to: opt('to'), timing: opt('timing') }));
+            : listDividendEvents(db, { ...common, from: opt('from'), to: opt('to'), timing: opt('timing') });
+          if (format !== 'json') return sendCsv(res, payload.data, { format, filenameParts: [isYields ? 'rendements-dividendes' : 'dividendes', ticker] });
+          return sendJson(res, 200, payload);
         }
         const crossRefMatch = pathname.match(/^\/api\/v1\/cross-ref\/([^/]+)$/);
         if (method === 'GET' && crossRefMatch) {

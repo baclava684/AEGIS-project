@@ -205,6 +205,7 @@ export async function createAppContext(options = {}) {
     logger,
     llm,
     timezone: cfg.timezone,
+    directionalSignalValidated: cfg.directionalSignalValidated,
   });
 
   const research = new QuantResearchEngine({ db, logger });

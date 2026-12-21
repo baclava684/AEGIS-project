@@ -13,6 +13,8 @@
 - **Impact**: The bench measures **distribution** (coverage, interval score), not **direction**. The score tilt has no demonstrated predictive value (L15).
 - **Mitigation**: ADR-013 neutralized sector layer. Insider/political data (V7) could provide the missing timestamped signals.
 - **Exit criteria**: Directional rate > 50% with block CI excluding 50%, on timestamped data without leakage.
+- **Mesure du 2026-12-21** (`docs/DIRECTION-REPORT-2026-12-21.md`) : 528 titres parisiens, 10 ans, point-in-time. Exactitude équilibrée du modèle de production 50,3 % [49,8 ; 50,9] (30 j), 50,2 % [49,4 ; 51,0] (90 j), 50,0 % [48,8 ; 51,2] (180 j) : **ne bat pas le hasard**, ni la meilleure règle constante. Critère de sortie non atteint.
+- **Décision ADR-019** : appels `acheter`/`vendre` retirés (→ `surveiller`, motif tracé) tant que `DIRECTIONAL_SIGNAL_VALIDATED` n'est pas justifié par un nouveau rapport. La dette de *validation* reste ouverte ; la dette de *crédibilité* (afficher un appel non validé) est soldée.
 
 ### TD-002: No Close Attestation from Live Connectors
 - **Severity**: High

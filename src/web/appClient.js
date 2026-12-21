@@ -1643,17 +1643,24 @@
    * Un déclenchement décrit une observation ; aucune cause n'est attribuée.
    */
   async function renderAlerts() {
-    let rules, events;
+    let rules, events, me;
     try {
-      [rules, events] = await Promise.all([api('/api/v1/alerts/rules'), api('/api/v1/alerts/events?limit=100')]);
+      [rules, events, me] = await Promise.all([api('/api/v1/alerts/rules'), api('/api/v1/alerts/events?limit=100'), api('/api/v1/auth/me').catch(() => ({ authenticated: false }))]);
     } catch (err) {
       if (![401, 403].includes(err.status)) throw err;
       root.innerHTML = `<section class="c-card" style="max-width:60ch;"><h1>${t('alerts.title')}</h1><p>${err.status === 401 ? t('alerts.loginRequired') : esc(err.message)}</p><a href="/admin" data-link class="c-btn">${t('research.lockedCta')}</a></section>`;
       return;
     }
     const kindLabel = (k) => t(`alerts.kind.${k}`);
+    const canWatchJobs = Boolean(me && me.authenticated && (me.principal.scopes || []).includes('admin:jobs'));
+    const formKinds = ['price_change_pct', 'volume_ratio', 'price_cross', 'forecast_band_exit', 'insider_filing', 'insider_cluster', 'political_transaction',
+      'disclosure_delay', 'dividend_event', 'regulatory_publication', ...(canWatchJobs ? ['job_health'] : [])];
+    const isJob = (k) => k === 'job_health';
     const describe = (r) => {
       const p = r.params;
+      if (r.kind === 'forecast_band_exit') return t('alerts.desc.band', { side: t(`alerts.side.${p.side}`), horizon: p.horizon ? esc(p.horizon) : t('alerts.anyHorizon') });
+      if (r.kind === 'regulatory_publication') return t('alerts.desc.regulatory', { days: p.window_days, types: p.type_codes ? esc(p.type_codes.join(', ')) : t('alerts.allTypes') });
+      if (r.kind === 'job_health') return t('alerts.desc.jobHealth', { jobs: p.jobs ? esc(p.jobs.join(', ')) : t('alerts.allJobs'), degraded: p.include_degraded ? t('alerts.withDegraded') : '' });
       if (r.kind === 'price_change_pct') return t('alerts.desc.change', { pct: fmt(p.threshold_pct, 2), dir: t(`alerts.dir.${p.direction}`) });
       if (r.kind === 'volume_ratio') return t('alerts.desc.volume', { ratio: fmt(p.min_ratio, 2), n: p.lookback });
       if (r.kind === 'insider_filing') return t('alerts.desc.insiderFiling', { days: p.window_days, codes: p.codes ? esc(p.codes.join(', ')) : t('alerts.allCodes') });
@@ -1664,7 +1671,7 @@
       return t('alerts.desc.cross', { level: fmt(p.level, 4), dir: t(`alerts.dir.${p.direction}`) });
     };
     const isInsider = (k) => k === 'insider_filing' || k === 'insider_cluster';
-    const isDocument = (k) => ['political_transaction', 'disclosure_delay', 'dividend_event'].includes(k);
+    const isDocument = (k) => ['political_transaction', 'disclosure_delay', 'dividend_event', 'regulatory_publication', 'job_health'].includes(k);
     const safeLink = (url, label) => {
       try { const u = new URL(url); return u.protocol === 'https:' ? `<a href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>` : ''; } catch { return ''; }
     };
@@ -1674,6 +1681,14 @@
       if (e.kind === 'political_transaction') {
         return [`${t('alerts.publishedOn')} ${esc(dateFr(e.observation_date) || e.observation_date)}`,
           d.disclosures.map((x) => `${esc(x.person)}${x.role ? ` (${esc(x.role)})` : ''} · ${esc(x.transaction_type || '')} · ${t('alerts.declaredRange')} ${range(x.amount_range)}<br><span class="t-micro">${t('alerts.transactedOn')} ${esc(x.transaction_date || '?')} · ${t('alerts.filedOn')} ${esc(x.filing_date || '?')}${x.disclosure_delay_days !== null ? ` · ${t('alerts.delay', { n: x.disclosure_delay_days })}` : ''}</span> ${safeLink(x.source_url, t('alerts.document'))}`).join('<br>')];
+      }
+      if (e.kind === 'regulatory_publication') {
+        return [`${t('alerts.publishedOn')} ${esc(dateFr(e.observation_date) || e.observation_date)}`,
+          d.publications.map((x) => `${esc(x.title)}<br><span class="t-micro">${esc([x.type_label, x.subtype_label].filter(Boolean).join(' · ') || x.type_code || '')} · ${esc(x.source)}</span> ${x.document_url ? safeLink(x.document_url, t('alerts.document')) : ''}`).join('<br>')];
+      }
+      if (e.kind === 'job_health') {
+        return [`${esc(dateTimeFr(d.ended_at) || d.ended_at || e.observation_date)}<br><span class="t-micro">${t('alerts.attempt', { n: d.attempt ?? '?' })}${d.correlation_id ? ` · ${esc(d.correlation_id)}` : ''}</span>`,
+          `${d.error ? esc(d.error) : t('common.missing')}<br><a href="/admin" data-link>${t('alerts.openAdmin')}</a>`];
       }
       if (e.kind === 'disclosure_delay') {
         return [`${t('alerts.filedOn')} ${esc(dateFr(e.observation_date) || e.observation_date)}`,
@@ -1691,6 +1706,9 @@
       return d.concordance === 'concordant' ? `${amount}<br><span class="t-micro">${t('alerts.sources.concordantN', { n: d.source_count })}</span>` : amount;
     };
     const measured = (e) => (e.kind === 'dividend_event' ? dividendAmount(e.details)
+      : e.kind === 'regulatory_publication' ? t('alerts.publications', { n: e.measured_value })
+      : e.kind === 'job_health' ? `<span class="c-chip ${e.details.status === 'failed' ? 'c-chip--down' : 'c-chip--warn'}">${t(`alerts.jobStatus.${e.details.status === 'failed' ? 'failed' : 'degraded'}`)}</span>`
+      : e.kind === 'forecast_band_exit' ? `${fmt(e.measured_value, 2)}<br><span class="t-micro">${t('alerts.bandRange', { p10: fmt(e.details.forecast.p10, 2), p90: fmt(e.details.forecast.p90, 2), horizon: esc(e.details.forecast.horizon) })}</span>`
       : e.kind === 'political_transaction' ? t('alerts.filings', { n: e.measured_value })
         : e.kind === 'disclosure_delay' ? t('alerts.delay', { n: e.measured_value }) : e.kind === 'price_change_pct' ? `${fmt(e.measured_value, 2)} %` : e.kind === 'volume_ratio' ? `× ${fmt(e.measured_value, 2)}`
       : e.kind === 'insider_filing' ? t('alerts.filings', { n: e.measured_value }) : e.kind === 'insider_cluster' ? t('alerts.owners', { n: e.measured_value }) : fmt(e.measured_value, 4));
@@ -1710,7 +1728,7 @@
         <h2 id="alerts-new-title">${t('alerts.newRule')}</h2>
         <form id="alert-form" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;" novalidate>
           <div class="c-field"><label for="al-name">${t('alerts.name')}</label><input id="al-name" name="name" maxlength="120" required></div>
-          <div class="c-field"><label for="al-kind">${t('alerts.kindLabel')}</label><select id="al-kind" name="kind">${['price_change_pct', 'volume_ratio', 'price_cross', 'insider_filing', 'insider_cluster', 'political_transaction', 'disclosure_delay', 'dividend_event'].map((k) => `<option value="${k}">${kindLabel(k)}</option>`).join('')}</select></div>
+          <div class="c-field"><label for="al-kind">${t('alerts.kindLabel')}</label><select id="al-kind" name="kind">${formKinds.map((k) => `<option value="${k}">${kindLabel(k)}</option>`).join('')}</select></div>
           <div class="c-field"><label for="al-ticker">${t('alerts.ticker')}</label><input id="al-ticker" name="ticker" maxlength="24" placeholder="${t('alerts.tickerPlaceholder')}"></div>
           <div class="c-field" data-kind-field="price_change_pct"><label for="al-pct">${t('alerts.thresholdPct')}</label><input id="al-pct" name="threshold_pct" type="number" min="0.1" max="100" step="0.1" value="5"></div>
           <div class="c-field" data-kind-field="price_change_pct"><label for="al-dir">${t('alerts.direction')}</label><select id="al-dir" name="direction">${['up', 'down', 'either'].map((d) => `<option value="${d}">${t(`alerts.dir.${d}`)}</option>`).join('')}</select></div>
@@ -1722,6 +1740,12 @@
           <div class="c-field" data-kind-field="dividend_event" hidden><label for="al-horizon">${t('alerts.horizonDays')}</label><input id="al-horizon" name="horizon_days" type="number" min="1" max="90" step="1" value="14"></div>
           <div class="c-field" data-kind-field="dividend_event" hidden><label for="al-div-sources">${t('alerts.sources.label')}</label><select id="al-div-sources" name="div_sources">${['any', 'concordant', 'divergent'].map((v) => `<option value="${v}">${t(`alerts.sources.${v}`)}</option>`).join('')}</select></div>
           <div class="c-field" data-kind-field="insider_filing insider_cluster political_transaction disclosure_delay" hidden><label for="al-window">${t('alerts.windowDays')}</label><input id="al-window" name="window_days" type="number" min="1" max="90" step="1" value="7"></div>
+          <div class="c-field" data-kind-field="forecast_band_exit" hidden><label for="al-band-side">${t('alerts.sideLabel')}</label><select id="al-band-side" name="band_side">${['either', 'above', 'below'].map((v) => `<option value="${v}">${t(`alerts.side.${v}`)}</option>`).join('')}</select></div>
+          <div class="c-field" data-kind-field="forecast_band_exit" hidden><label for="al-band-horizon">${t('alerts.horizonLabel')}</label><select id="al-band-horizon" name="band_horizon"><option value="">${t('alerts.anyHorizon')}</option>${['1M', '3M', '6M', '1A'].map((v) => `<option value="${v}">${v}</option>`).join('')}</select></div>
+          <div class="c-field" data-kind-field="regulatory_publication" hidden><label for="al-reg-window">${t('alerts.windowDays')}</label><input id="al-reg-window" name="reg_window_days" type="number" min="1" max="30" step="1" value="3"></div>
+          <div class="c-field" data-kind-field="regulatory_publication" hidden><label for="al-reg-types">${t('alerts.typeCodes')}</label><input id="al-reg-types" name="reg_type_codes" maxlength="200" placeholder="${t('alerts.typeCodesPlaceholder')}"></div>
+          <div class="c-field" data-kind-field="job_health" hidden><label for="al-jobs">${t('alerts.jobsLabel')}</label><input id="al-jobs" name="jobs" maxlength="400" placeholder="${t('alerts.jobsPlaceholder')}"></div>
+          <label class="c-field" data-kind-field="job_health" hidden style="flex-direction:row;gap:6px;align-items:center;"><input type="checkbox" name="include_degraded"> ${t('alerts.includeDegraded')}</label>
           <div class="c-field" data-kind-field="insider_cluster" hidden><label for="al-owners">${t('alerts.minOwners')}</label><input id="al-owners" name="min_owners" type="number" min="2" max="20" step="1" value="3"></div>
           <fieldset class="c-field" data-kind-field="insider_filing" hidden style="border:1px solid var(--line-base);border-radius:6px;padding:6px 10px;"><legend class="t-micro">${t('alerts.codesLegend')}</legend>
             <div style="display:flex;gap:10px;flex-wrap:wrap;">${['P', 'S', 'A', 'M', 'F', 'G'].map((c) => `<label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" name="codes" value="${c}"> ${c}</label>`).join('')}</div></fieldset>
@@ -1729,12 +1753,14 @@
           <button type="submit" class="c-btn c-btn--primary">${t('alerts.create')}</button>
         </form>
         <p class="t-micro" data-kind-field="price_change_pct volume_ratio price_cross">${t('alerts.formNote')}</p>
-        <p class="t-micro" data-kind-field="insider_filing insider_cluster political_transaction disclosure_delay dividend_event" hidden>${t('alerts.formNoteDocuments')}</p>
+        <p class="t-micro" data-kind-field="insider_filing insider_cluster political_transaction disclosure_delay dividend_event regulatory_publication" hidden>${t('alerts.formNoteDocuments')}</p>
+        <p class="t-micro" data-kind-field="forecast_band_exit" hidden>${t('alerts.formNoteBand')}</p>
+        <p class="t-micro" data-kind-field="job_health" hidden>${t('alerts.formNoteJobs')}</p>
       </section>
       <section class="c-card" aria-labelledby="alerts-rules-title">
         <h2 id="alerts-rules-title">${t('alerts.myRules', { n: rules.rules.length })}</h2>
         <ul style="list-style:none;margin:0;padding:0;display:grid;gap:8px;">${rules.rules.map((r) => `<li style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line-base);padding:8px 0;">
-          <span><strong>${esc(r.name)}</strong> · ${kindLabel(r.kind)} · ${r.ticker ? esc(r.ticker) : t('alerts.watchlist')}<br><span style="font-size:12.5px;color:var(--text-mid);">${describe(r)}</span></span>
+          <span><strong>${esc(r.name)}</strong> · ${kindLabel(r.kind)} · ${isJob(r.kind) ? t('alerts.systemScope') : r.ticker ? esc(r.ticker) : t('alerts.watchlist')}<br><span style="font-size:12.5px;color:var(--text-mid);">${describe(r)}</span></span>
           <span style="display:flex;gap:6px;flex-wrap:wrap;"><span class="c-chip ${r.active ? 'c-chip--up' : 'c-chip--missing'}">${r.active ? t('alerts.active') : t('alerts.paused')}</span>
             <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-alert-toggle="${esc(r.id)}" data-active="${r.active ? '1' : '0'}" aria-label="${r.active ? t('alerts.pause') : t('alerts.resume')} — ${esc(r.name)}">${r.active ? t('alerts.pause') : t('alerts.resume')}</button>
             <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-alert-delete="${esc(r.id)}" aria-label="${t('alerts.delete')} — ${esc(r.name)}">${t('alerts.delete')}</button></span>
@@ -1751,7 +1777,7 @@
           <thead><tr><th>${t('alerts.colRule')}</th><th>${t('alerts.colTicker')}</th><th class="is-num">${t('alerts.colMeasured')}</th><th>${t('alerts.colObservation')}</th><th>${t('alerts.colSource')}</th><th></th></tr></thead>
           <tbody>${events.data.map((e) => `<tr>
             <td>${esc(e.rule_name)}<br><span class="t-micro">${kindLabel(e.kind)}</span></td>
-            <td><a href="/analyses/${encodeURIComponent(e.ticker)}" data-link>${esc(e.ticker)}</a></td>
+            <td>${isJob(e.kind) ? esc(e.details.job) : `<a href="/analyses/${encodeURIComponent(e.ticker)}" data-link>${esc(e.ticker)}</a>`}</td>
             <td class="is-num">${measured(e)}${isInsider(e.kind) || isDocument(e.kind) ? '' : `<br><span class="t-micro">${t('alerts.threshold')} ${e.kind === 'price_change_pct' ? `${fmt(e.threshold, 2)} %` : e.kind === 'volume_ratio' ? `× ${fmt(e.threshold, 2)}` : fmt(e.threshold, 4)}</span>`}</td>
             <td>${isDocument(e.kind) ? documentCells(e)[0] : observationCell(e)}</td>
             <td style="font-size:12px;">${isDocument(e.kind) ? documentCells(e)[1] : sourceCell(e)}</td>
@@ -1833,6 +1859,7 @@
       const kind = String(f.get('kind'));
       const num = (name) => (String(f.get(name) ?? '').trim() === '' ? null : Number(f.get(name)));
       const codes = f.getAll('codes').map(String);
+      const list = (name) => { const v = String(f.get(name) || '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean); return v.length ? v : null; };
       const params = kind === 'price_change_pct' ? { threshold_pct: num('threshold_pct'), direction: String(f.get('direction')) }
         : kind === 'volume_ratio' ? { min_ratio: num('min_ratio'), lookback: num('lookback') }
           : kind === 'insider_filing' ? { window_days: num('window_days'), codes: codes.length ? codes : null }
@@ -1840,6 +1867,9 @@
               : kind === 'political_transaction' ? { window_days: num('window_days') }
                 : kind === 'disclosure_delay' ? { max_days: num('max_days'), scope: String(f.get('scope')), window_days: num('window_days') }
                   : kind === 'dividend_event' ? { horizon_days: num('horizon_days'), sources: String(f.get('div_sources') || 'any') }
+                    : kind === 'forecast_band_exit' ? { side: String(f.get('band_side') || 'either'), horizon: String(f.get('band_horizon') || '') || null }
+                      : kind === 'regulatory_publication' ? { window_days: num('reg_window_days'), type_codes: list('reg_type_codes') }
+                        : kind === 'job_health' ? { jobs: list('jobs'), include_degraded: f.get('include_degraded') === 'on' }
               : { level: num('level'), direction: String(f.get('cross_direction')) };
       const ticker = String(f.get('ticker') || '').trim().toUpperCase();
       act(() => api('/api/v1/alerts/rules', { method: 'POST', body: JSON.stringify({ name: String(f.get('name') || '').trim(), kind, ticker: ticker || null, params }) }), t('alerts.created'));
@@ -1949,7 +1979,7 @@
     const isoDay = (d) => `${month}-${String(d).padStart(2, '0')}`;
     const monthLabel = new Date(Date.UTC(monthYear, monthIndex - 1, 1)).toLocaleDateString(document.documentElement.lang || 'fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
     const weekdayNames = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(document.documentElement.lang || 'fr-FR', { weekday: 'short', timeZone: 'UTC' }));
-    const monthGrid = `<div class="c-table-wrap c-month-grid" tabindex="0" role="region" aria-label="${esc(monthLabel)}"><table class="c-table" style="table-layout:fixed;">
+    const monthGrid = `<div class="c-table-wrap c-month-grid" tabindex="0" role="region" aria-label="${esc(monthLabel)}"><table class="c-table" data-export="off" style="table-layout:fixed;">
         <caption class="t-micro" style="text-align:left;caption-side:top;padding:4px 0;">${t('dividends.monthCaption', { month: esc(monthLabel) })}</caption>
         <thead><tr>${weekdayNames.map((w) => `<th scope="col">${esc(w)}</th>`).join('')}</tr></thead>
         <tbody>${weeks.map((week) => `<tr>${week.map((d) => (d === null ? '<td aria-hidden="true"></td>' : `<td style="vertical-align:top;${isoDay(d) === today ? 'outline:2px solid var(--accent-line);outline-offset:-2px;' : ''}"><span class="t-micro"${isoDay(d) === today ? ' aria-current="date"' : ''}>${d}</span>${byDay.has(isoDay(d)) ? `<ul style="list-style:none;margin:4px 0 0;padding:0;display:grid;gap:2px;font-size:12.5px;">${groupTickers(byDay.get(isoDay(d))).map(eventChip).join('')}</ul>` : ''}</td>`)).join('')}</tr>`).join('')}</tbody>
@@ -3283,6 +3313,113 @@
     [/^\/settings$/, renderSettings],
     [/^\/parametres$/, renderSettings],
   ];
+
+  // ---- Export CSV / Excel de n'importe quel tableau du terminal ----
+  // Le noyau CSV (anti-injection de formule, profils csv/excel) est partagé avec le serveur et chargé
+  // à la demande depuis /csv-core.js. Un tableau peut fournir une valeur brute par cellule
+  // (`data-value`) ou refuser l'export (`data-export="off"`, ex. grilles de calendrier).
+  let csvCorePromise = null;
+  const loadCsvCore = () => {
+    if (!csvCorePromise) csvCorePromise = import('/csv-core.js').catch((err) => { csvCorePromise = null; throw err; });
+    return csvCorePromise;
+  };
+
+  function readCell(cell, cellText) {
+    if (cell.dataset && cell.dataset.value !== undefined) return cell.dataset.value;
+    const copy = cell.cloneNode(true);
+    copy.querySelectorAll('button, input, select, textarea, svg, .c-table-tools, [data-export-skip]').forEach((el) => el.remove());
+    copy.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+    copy.querySelectorAll('p, div, li').forEach((el) => el.append('\n'));
+    return cellText(copy.textContent);
+  }
+
+  /** Tableau HTML → { header, rows } (texte affiché, lignes d'état vide ignorées, colonnes vides retirées). */
+  function tableMatrix(table, cellText) {
+    const headRows = table.tHead ? [...table.tHead.rows] : [];
+    const headerCells = headRows.length ? [...headRows[headRows.length - 1].cells] : [];
+    let header = headerCells.map((cell) => readCell(cell, cellText));
+    const bodies = table.tBodies.length ? [...table.tBodies] : [table];
+    const rows = [];
+    for (const body of bodies) {
+      for (const tr of body.rows) {
+        if (tr.parentElement && tr.parentElement.tagName === 'THEAD') continue;
+        const cells = [...tr.cells];
+        if (cells.length === 1 && Number(cells[0].colSpan) > 1) continue; // empty-state row
+        rows.push(cells.map((cell) => readCell(cell, cellText)));
+      }
+    }
+    const width = Math.max(header.length, ...rows.map((r) => r.length), 0);
+    const keep = [];
+    for (let c = 0; c < width; c += 1) {
+      if ((header[c] || '') !== '' || rows.some((r) => (r[c] || '') !== '')) keep.push(c);
+    }
+    header = header.length ? keep.map((c) => header[c] || '') : [];
+    return { header, rows: rows.map((r) => keep.map((c) => r[c] ?? '')) };
+  }
+
+  function tableTitle(table) {
+    const caption = table.caption && table.caption.textContent.trim();
+    if (caption) return caption;
+    const wrap = table.closest('.c-table-wrap');
+    const label = wrap && wrap.getAttribute('aria-label');
+    if (label && label !== t('common.scrollTable')) return label;
+    const card = table.closest('section, .c-card, article');
+    const heading = card && card.querySelector('h1, h2, h3');
+    if (heading && heading.textContent.trim()) return heading.textContent.trim();
+    const pageHeading = root.querySelector('h1');
+    return pageHeading ? pageHeading.textContent.trim() : 'tableau';
+  }
+
+  async function exportTable(table, profile, button) {
+    const status = button.parentElement.querySelector('[data-export-status]');
+    try {
+      const core = await loadCsvCore();
+      const { header, rows } = tableMatrix(table, core.cellText);
+      if (!rows.length) { if (status) status.textContent = t('export.empty'); return; }
+      const body = core.toCsv(rows, { header, profile });
+      const name = core.csvFilename([tableTitle(table)]).replace(/\.csv$/, profile === 'excel' ? '-excel.csv' : '.csv');
+      const url = URL.createObjectURL(new Blob([body], { type: 'text/csv;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+      if (status) status.textContent = t('export.done', { n: rows.length, file: name });
+    } catch (err) {
+      if (status) status.textContent = t('export.failed', { message: err && err.message ? err.message : String(err) });
+    }
+  }
+
+  function enhanceTables(scope) {
+    scope.querySelectorAll('table.c-table:not([data-export-ready]):not([data-export="off"])').forEach((table) => {
+      table.setAttribute('data-export-ready', '');
+      const anchor = table.closest('.c-table-wrap') || table;
+      if (anchor.closest('[data-export="off"]')) return;
+      const title = tableTitle(table);
+      const tools = document.createElement('div');
+      tools.className = 'c-table-tools';
+      tools.innerHTML = `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-export-profile="csv" aria-label="${esc(t('export.aria', { name: title, format: 'CSV' }))}">${t('export.csv')}</button>`
+        + `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-export-profile="excel" aria-label="${esc(t('export.aria', { name: title, format: 'Excel' }))}">${t('export.excel')}</button>`
+        + '<span class="t-micro" role="status" aria-live="polite" data-export-status></span>';
+      tools.querySelectorAll('[data-export-profile]').forEach((button) => {
+        button.addEventListener('click', () => exportTable(table, button.dataset.exportProfile, button));
+      });
+      anchor.before(tools);
+    });
+  }
+
+  // Environnements sans MutationObserver (DOM minimal de test) : pas d'export, rendu inchangé.
+  let enhanceScheduled = false;
+  const scheduleFrame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
+  if (root && typeof MutationObserver === 'function') {
+    new MutationObserver(() => {
+      if (enhanceScheduled) return;
+      enhanceScheduled = true;
+      scheduleFrame(() => { enhanceScheduled = false; enhanceTables(root); });
+    }).observe(root, { childList: true, subtree: true });
+  }
 
   async function navigate(pathname, push = true) {
     const clean = pathname.replace(/\/+$/, '') || '/';

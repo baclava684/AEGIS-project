@@ -167,6 +167,8 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
     .c-status--degraded .c-status__dot { background:var(--warn); }
     .c-status--down .c-status__dot { background:var(--down); }
 
+    .c-table-tools { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; margin:0 0 6px; }
+    .c-table-tools [data-export-status]:empty { display:none; }
     .c-table-wrap { position:relative; min-width:0; max-width:100%; overflow-x:auto; border:1px solid var(--line-base); border-radius:var(--r-md); background:var(--bg-elev-1); }
     .c-table a { color:var(--text-hi); text-decoration:underline; text-underline-offset:.15em; }
     /* Liens de contenu sans classe : jamais le bleu par défaut du navigateur (contraste insuffisant en thème sombre). */

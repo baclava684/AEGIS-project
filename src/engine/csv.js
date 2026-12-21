@@ -1,6 +1,8 @@
 /**
- * Utilitaire CSV sans dépendance, partagé par l'ingestion live (BCE) et le moteur de découverte.
+ * Utilitaire CSV sans dépendance, partagé par l'ingestion live (BCE), le moteur de découverte et les
+ * exports. L'écriture (toCsv, csvCell, profils csv/excel) vit dans le noyau isomorphe src/web/csvCore.js.
  */
+export { CSV_PROFILES, cellText, csvCell, csvFilename, csvProfile, toCsv } from '../web/csvCore.js';
 
 /** Parse une ligne CSV RFC 4180 simplifiée (guillemets doublés). */
 export function parseCsvLine(line) {

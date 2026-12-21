@@ -170,6 +170,8 @@ export function loadConfig(overrides = {}) {
     backfillConcurrency: Math.max(1, Math.min(16, intEnv('BACKFILL_CONCURRENCY', 4))),
     // Envoi sortant des alertes via webhooks HTTPS chiffrés (opt-in explicite).
     enableAlertWebhooks: boolEnv('ENABLE_ALERT_WEBHOOKS', false),
+    // TD-001 / ADR-019 : aucun appel acheter/vendre tant que le signal directionnel n'est pas validé.
+    directionalSignalValidated: boolEnv('DIRECTIONAL_SIGNAL_VALIDATED', false),
     // Référence explicite des backtests de stratégie (titre présent en base, même devise) ; vide = aucune comparaison.
     // Résultats d'études de recherche (ex. npm run research:alpha158), lus par l'API.
     researchArtifactsDir: process.env.RESEARCH_ARTIFACTS_DIR || path.join(ROOT_DIR, 'data', 'research-artifacts'),
