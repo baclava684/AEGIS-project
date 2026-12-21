@@ -277,3 +277,31 @@ Résolu : absence de tests OS multiprocessus de base pour scheduler. Restent exp
 ## Fencing SQLite et quota partagé SEC — 2026-12-14
 
 Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables main existantes hors job_locks), contrôle owner/génération/expiration/validité monotone. Scheduler renouvelle dès exécution et backoff, ne ressuscite pas bail expiré, refuse retries/succès après perte ; libération conditionnée génération. Migration014 ajoute quotaSEC partagé par base, autorisations150ms sans crédits/réservations futures ; adaptateur injecte db au client, stockage indisponible ferme les départs. SIGSTOP/SIGCONT avec expirationréelle et successeur refuse ancienwriter ; quota4processus testé à horloge contrôlée. Tests54 cinq scénarios×10répétitions=50/50 ; tests55 cinq contrôlesfence/horloge/quota/backoff. Finalverify416/23/0,syntaxe193/lint/contrats/build/smoke. Migration rollbackfixtures réindexées après premierfull5échecs. Aucun nouveaupaquet/live/baseutilisateurmigrée. Sauvegardeavantmigration014. Limites : seules connexions/schema connus et handlersscopés protégés ; fichiersvault/effetsdistants/clientsSECsansquotaDb/interbases/IP restent hors garantie, donc mono-instanceproductionrecommandé. Voir docs/SCHEDULER-FENCING-AND-QUOTA.md.
+
+---
+
+## 6. Dette ouverte par l'audit 2026-12-21
+
+### TD-A1 : `link()` Admin sans contrôle de protocole (P2)
+- **Description** : `mountProviders()` échappe l'URL mais accepterait un
+  `javascript:` si une URL devenait paramétrable (aujourd'hui : config interne).
+- **Correction** : réutiliser la validation de `intelligenceSource()`
+  (`https?` + pas d'identifiants) dans `link()`.
+- **Sortie** : test de régression XSS sur Admin › Fournisseurs.
+
+### TD-A2 : aucun fournisseur live certifié par la chaîne de tests (P1)
+- **Description** : la CI n'a pas d'egress marché ; un connecteur peut se
+  briser sans échec de test. L'audit du 2026-12-21 n'a pas pu joindre une seule
+  API financière.
+- **Mitigation** : `npm run ops:check` + `/health` sur poste autorisé, après
+  toute montée de version.
+- **Sortie** : job manuel documenté dans RUNBOOK, ou connecteur synthétique
+  rejouant des réponses capturées.
+
+### TD-A3 : binaires d'audit non rejouables hors CI (P3)
+- **Description** : shellcheck, gitleaks local, actionlint/zizmor non
+  téléchargeables depuis les environnements à egress restreinte.
+- **Mitigation** : la CI couvre gitleaks (binaire officiel épinglé) ; une
+  reproduction locale est possible via un miroir npm non officiel du même
+  version (usage reproduction uniquement, pas de confiance — exécution réelle
+  pendant l'audit 2026-12-21). shellcheck/actionlint restent à documenter.

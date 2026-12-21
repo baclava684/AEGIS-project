@@ -185,3 +185,15 @@ Base de démonstration : aucun dividende fictif affiché (exclusion vérifiée p
 | Import Discord (§5.8) | Message collé → conversation de l'assistant, origine conservée (migration 021), extraction, contradictions, statut non validé | Test 69, navigateur 4/4, OpenAPI 74 chemins | Extraction par motifs ; pas d'import en lot |
 | Rendement indiqué/forward | Écarté (aucune annonce future ni type de distribution structuré) | Décision documentée (docs/DIVIDENDS.md) | Reprise si une source structurée existe |
 | P4-10 après correction du PBO | 23/1000 identiques, PBO identique sur les 1 000 graines | docs/experiments/d-null-strict-pbofix-1000.json | Générateur synthétique seulement |
+
+
+## Audit global et démarrage réel — 2026-12-21
+
+| Domaine | Réalisation | Vérification | Limite majeure |
+|---|---|---|---|
+| Audit statique | `npm run audit:static` : semgrep (règles locales hors ligne, `config/semgrep-rules.yml`) + detect-secrets avec baseline revue (`config/detect-secrets-baseline.json`) | Échec code 1 injecté sur faux token ; 0 finding semgrep sur 186 fichiers | Outils hors npm (Python) ; non inclus dans `verify:all` |
+| Secrets | 66 constats detect-secrets revus un à un (0 réel) ; 304 empreintes de commit de `registry.json` exclues du scan (machine, couvert gitleaks) ; CI gitleaks : `config/gitleaks.toml` ajouté (allowance limitée à la baseline, garde-fou token vérifié) | Historique FMP (`388d84b`) toujours à révoquer |
+| CI/CD | Actions épinglées SHA (checkout/setup-node v4.4.0), dependabot npm+github-actions hebdo, config gitleaks (`config/gitleaks.toml`) | Sommets vérifiés via API GitHub ; YAML validé ; job `secrets` **exécuté et vert** sur la PR #46 après correction d'un échec réel (353 faux positifs baseline) | Job `verify` en cours sur la PR |
+| XSS/injection | Triage complet des 52 `innerHTML` de l'SPA + child_process/eval/SQL | semgrep 0 finding + revue manuelle consignée | `link()` sans contrôle de protocole (TD-A1, URL interne) |
+| Catalogue API | Exploration intégrale public-apis (2 892 entrées) → `docs/API-CATALOGUE.md` | Croisement avec les 31 fournisseurs réels | Aucun nouvel intégrateur sans test live |
+| Démarrage réel | `.env` neuf, serveur up, 11 routes 200, arrêt/relance stable, vault 19 dossiers/38 notes | `/health` : `degraded` honnête hors egress, 0 crash | Live non certifié (egress restreinte) |
