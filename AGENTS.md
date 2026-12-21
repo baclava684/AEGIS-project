@@ -17,7 +17,7 @@ Ce document permet à toute IA autorisée de comprendre, modifier et tester Mér
 | Nouvelle table / colonne | `migrations/00X_*.up.sql` + `migrations/00X_*.down.sql` |
 | Nouveau connecteur externe | `src/ingestion/connectors.js` (adaptateur + `CircuitBreaker` dédié) ; adaptateur réseau dans `src/ingestion/live.js` + variables dans `.env.example` |
 | Nouvelle source Discord | `src/engine/discordSync.js` (uniquement `bot_official` ou `authorized_export`) |
-| Nouvelle page / route du terminal | `src/web/appClient.js` (rendu) + `SPA_ROUTES` dans `src/server.js` + `openapi.yaml` si API |
+| Nouvelle page / route du terminal | fragment `src/web/client/NN-*.js` (rendu) puis `npm run build:client` (assemble `src/web/appClient.js`, ne jamais l'éditer directement) + `SPA_ROUTES` dans `src/server.js` + `openapi.yaml` si API |
 | Nouvelle règle de scoring / couche | `src/engine/pipeline.js` + `src/engine/validator.js` ; statistiques dans `src/engine/statistics.js`, prévision dans `forecasting.js`, calibration dans `calibration.js` |
 | Nouvelle note Obsidian | `src/vault/vaultClient.js` via `upsertNote()` uniquement |
 | Nouveau job périodique | `src/scheduler/scheduler.js` (`JOB_SPECS` + handler idempotent) |
@@ -44,6 +44,7 @@ npm ci
 npm run verify:all
 # Exécute dans l'ordre :
 # 1. npm run check:syntax    (syntaxe JS, JSON-LD, zéro CDN, zéro localhost navigateur)
+# 1a. npm run check:client   (src/web/appClient.js identique à l'assemblage de src/web/client/*.js)
 # 1b. npm run check:secrets  (secrets : valeurs dans .env.example, formats de jetons dans les fichiers suivis)
 # 2. npm run check:lint      (ESLint : variables inutilisées et erreurs statiques sélectionnées)
 # 3. npm run check:contracts (contrastes WCAG AA, budgets, docs obligatoires ; pas une vérification de types)
