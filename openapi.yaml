@@ -2205,6 +2205,48 @@ paths:
                   git_backup_source: { type: string, enum: [app, server] }
                   git_repository: { type: boolean, description: "Dossier .git présent dans le vault (false en mode REST)" }
                   git_consent_required: { type: boolean, description: "true : Mode 1, aucun dépôt et choix ask ; aucun git init sans accord" }
+                  auto_relocate: { type: boolean, description: "Relocalisation automatique d'un vault déplacé (VAULT_AUTO_RELOCATE ou réglage enregistré)" }
+                  auto_relocate_source: { type: string, enum: [app, server] }
+                  obsidian_registry:
+                    type: object
+                    description: "Registre des vaults d'Obsidian (obsidian.json), lu sans écriture. Chemins locaux visibles par l'administrateur seulement."
+                    properties:
+                      enabled: { type: boolean, description: "false si OBSIDIAN_CONFIG_PATH=off" }
+                      found: { type: boolean }
+                      path_hint: { type: string, nullable: true, description: "Fichier obsidian.json lu" }
+                      vaults:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            path: { type: string }
+                            open: { type: boolean }
+                            exists: { type: boolean }
+                            has_obsidian_dir: { type: boolean }
+                            is_cloud_synced: { type: boolean, description: "Dossier OneDrive, Dropbox, iCloud Drive ou Google Drive" }
+                            has_meridien_marker: { type: boolean, description: "Fichiers propres à Méridien présents (template, vault_index.json)" }
+                            in_use: { type: boolean }
+                            last_opened_at: { type: string, format: date-time, nullable: true }
+                  relocation:
+                    type: object
+                    nullable: true
+                    description: "null en mode REST. stale : vault configuré dans un dossier cloud, absent, sans .obsidian ou inconnu d'Obsidian ; suggested : seul vault correspondant (marque Méridien, sinon même nom de dossier)."
+                    properties:
+                      stale: { type: boolean }
+                      reason: { type: string, nullable: true, enum: [cloud_synced, missing, not_obsidian, not_registered, default_with_meridien_vault, null] }
+                      reasons: { type: array, items: { type: string } }
+                      candidates: { type: array, items: { type: object } }
+                      suggested: { type: string, nullable: true }
+                      ambiguous: { type: boolean }
+                  last_relocation:
+                    type: object
+                    nullable: true
+                    description: "Dernière relocalisation automatique (acteur system:auto-relocate, journal d'audit vault_auto_relocate)"
+                    properties:
+                      from: { type: string }
+                      to: { type: string }
+                      at: { type: string, format: date-time }
+                      reason: { type: string }
         "401": { description: "Clé API requise" }
         "403": { description: "Scope admin:jobs requis" }
   /api/v1/admin/vault/settings:
@@ -2244,6 +2286,7 @@ paths:
                 auto_sync: { type: boolean, nullable: true }
                 watch_changes: { type: boolean, nullable: true }
                 git_backup: { type: string, enum: [ask, "on", "off"], nullable: true, description: "Historique Git du vault : ask (aucun dépôt créé sans accord), on (création autorisée), off (aucun commit). « on » enregistré revient à la configuration serveur si le dossier du vault change sans le redonner." }
+                auto_relocate: { type: boolean, nullable: true, description: "Rattachement automatique à un vault déplacé déclaré dans Obsidian (défaut : VAULT_AUTO_RELOCATE, activé)" }
       responses:
         "200": { description: "settings, status, sync, warning" }
         "400": { description: "Réglages refusés (error, errors[]) ; rien n'est enregistré" }
@@ -2280,6 +2323,29 @@ paths:
         "400": { description: "Corps invalide" }
         "401": { description: "Clé API requise" }
         "403": { description: "Scope admin:jobs requis" }
+  /api/v1/admin/vault/relocate:
+    post:
+      summary: Utiliser un vault déclaré dans Obsidian (scope admin:jobs, anti-CSRF en session)
+      description: "Choix explicite d'un vault listé par status.obsidian_registry.vaults : le dossier doit figurer dans obsidian.json, exister et contenir .obsidian. Même chemin qu'un PUT /api/v1/admin/vault/settings { vault_path } (validation, verrou vault_sync, structure, synchronisation complète ; passage en Mode 1 si besoin). L'ancien dossier n'est ni modifié ni supprimé ; un accord Git « on » n'est pas reporté sur le nouveau dossier. Audité."
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path: { type: string, description: "Chemin exact d'un vault listé dans obsidian_registry.vaults" }
+      responses:
+        "200": { description: "settings, status, sync, warning" }
+        "400": { description: "Dossier absent du registre Obsidian, introuvable ou refusé (error, errors[])" }
+        "401": { description: "Clé API requise" }
+        "403": { description: "Scope admin:jobs requis ou en-tête anti-CSRF manquant" }
+        "409": { description: "Synchronisation ou écriture vault en cours" }
   /api/v1/admin/vault/sync:
     post:
       summary: Synchroniser maintenant (base → vault, mémoire technique, sauvegarde Git en Mode 1, contrôle d'intégrité)

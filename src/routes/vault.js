@@ -68,6 +68,25 @@ export async function handle(c) {
     return sendJson(res, 200, out);
   }
 
+  // « Utiliser ce vault » : rattachement explicite à un vault déclaré dans Obsidian (obsidian.json).
+  if (method === 'POST' && pathname === '/api/v1/admin/vault/relocate') {
+    const principal = authorizeAdmin(req, res);
+    if (!principal) return true;
+    const body = await readJsonBody(req, 4 * 1024);
+    const target = body && typeof body === 'object' && !Array.isArray(body) ? body.path : undefined;
+    try {
+      const out = await service.relocate(target, { actor: principal.actor });
+      security.audit({ actor: principal.actor, action: 'vault_relocate', resource: 'vault', details: { to: out.status.path, sync: out.sync?.status ?? null } });
+      return sendJson(res, 200, out);
+    } catch (err) {
+      if (err.statusCode === 400 || err.statusCode === 409) {
+        security.audit({ actor: principal.actor, action: 'vault_relocate_rejected', resource: 'vault', details: { code: err.statusCode } });
+        return sendJson(res, err.statusCode, { error: err.message, errors: err.errors || [err.message] });
+      }
+      throw err;
+    }
+  }
+
   if (method === 'POST' && pathname === '/api/v1/admin/vault/sync') {
     const principal = authorizeAdmin(req, res);
     if (!principal) return true;

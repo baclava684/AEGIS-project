@@ -3,7 +3,7 @@
  *
  * Priorité, champ par champ : réglage enregistré (table `vault_settings`, migration 034)
  * > configuration serveur (`.env` : OBSIDIAN_VAULT_*, OBSIDIAN_REST_*, VAULT_SYNC_INTERVAL_MINUTES,
- * VAULT_AUTO_SYNC, VAULT_WATCH) > valeur par défaut de `src/config.js`. Un champ remis à `null` revient
+ * VAULT_AUTO_SYNC, VAULT_WATCH, VAULT_GIT_BACKUP, VAULT_AUTO_RELOCATE) > valeur par défaut de `src/config.js`. Un champ remis à `null` revient
  * à la configuration serveur.
  *
  * La clé de l'API REST est chiffrée (AES-256-GCM, `PROVIDER_SECRETS_KEY`) et ne sort jamais de ce module
@@ -23,7 +23,7 @@ export const VAULT_MODES = Object.freeze(['auto', 'filesystem', 'rest']);
 /** Historique Git du vault : `ask` ne crée jamais de dépôt sans accord explicite. */
 export const GIT_BACKUP_MODES = Object.freeze(['ask', 'on', 'off']);
 const SECRET_SCOPE = 'obsidian_vault_rest';
-const FIELDS = ['vault_mode', 'vault_path', 'rest_url', 'rest_tls_verify', 'sync_interval_minutes', 'auto_sync', 'watch_changes', 'git_backup'];
+const FIELDS = ['vault_mode', 'vault_path', 'rest_url', 'rest_tls_verify', 'sync_interval_minutes', 'auto_sync', 'watch_changes', 'git_backup', 'auto_relocate'];
 
 // Répertoires système : le vault ne peut ni y être, ni les contenir.
 const SYSTEM_TREES = ['/bin', '/boot', '/dev', '/etc', '/lib', '/lib32', '/lib64', '/libx32', '/proc', '/run', '/sbin', '/sys', '/usr',
@@ -84,6 +84,7 @@ export function resolveVaultSettings({ db, config }) {
     auto_sync: config.vaultAutoSync !== false,
     watch_changes: config.vaultWatch !== false,
     git_backup: GIT_BACKUP_MODES.includes(config.vaultGitBackup) ? config.vaultGitBackup : 'ask',
+    auto_relocate: config.vaultAutoRelocate !== false,
   };
   const stored = row ? {
     vault_mode: row.vault_mode,
@@ -94,6 +95,7 @@ export function resolveVaultSettings({ db, config }) {
     auto_sync: toBool(row.auto_sync),
     watch_changes: toBool(row.watch_changes),
     git_backup: row.git_backup,
+    auto_relocate: toBool(row.auto_relocate),
   } : {};
   const effective = {};
   const sources = {};
@@ -183,9 +185,10 @@ function nearestExisting(target) {
  * Valide un chemin de vault (Mode 1) sans rien créer. Renvoie `{ path, errors, checks }`.
  * Règles : absolu (ou `~/…`), hors répertoires système et racines trop larges, ni le dépôt ni l'un de ses
  * dossiers de code/données, sans chevauchement avec VAULT_BACKUP_DIR ni avec la base SQLite, dossier existant
- * (non lien symbolique) ou créable, accessible en écriture.
+ * (non lien symbolique) ou créable, accessible en écriture. `countNotes: false` évite le comptage des notes
+ * (contrôle périodique de relocalisation).
  */
-export function validateVaultPath(raw, { config, rootDir = ROOT_DIR } = {}) {
+export function validateVaultPath(raw, { config, rootDir = ROOT_DIR, countNotes = true } = {}) {
   const errors = [];
   const checks = { exists: false, is_directory: false, writable: false, will_create: false, looks_like_obsidian: false, markdown_files: null };
   if (typeof raw !== 'string' || !raw.trim()) return { path: null, errors: ['Chemin du vault requis.'], checks };
@@ -235,7 +238,7 @@ export function validateVaultPath(raw, { config, rootDir = ROOT_DIR } = {}) {
       else {
         checks.is_directory = true;
         checks.looks_like_obsidian = fs.existsSync(path.join(resolved, '.obsidian'));
-        if (!errors.length) checks.markdown_files = countMarkdown(resolved);
+        if (!errors.length && countNotes) checks.markdown_files = countMarkdown(resolved);
       }
     } else {
       checks.will_create = true;
@@ -294,7 +297,7 @@ export function parseVaultSettingsInput(body) {
     if (body.git_backup !== null && !GIT_BACKUP_MODES.includes(body.git_backup)) errors.push('Historique Git : ask, on ou off.');
     else patch.git_backup = body.git_backup;
   }
-  for (const field of ['rest_tls_verify', 'auto_sync', 'watch_changes']) {
+  for (const field of ['rest_tls_verify', 'auto_sync', 'watch_changes', 'auto_relocate']) {
     if (!has(field)) continue;
     if (body[field] !== null && typeof body[field] !== 'boolean') errors.push(`${field} : booléen attendu.`);
     else patch[field] = body[field];
@@ -398,13 +401,13 @@ export function persistVaultSettings({ db, config, preview, actor }) {
       rest_key_auth_tag: sealed.auth_tag, rest_key_fingerprint: box.fingerprint(restKey) };
   }
   db.prepare(`
-    INSERT INTO vault_settings (id, vault_mode, vault_path, rest_url, rest_tls_verify, sync_interval_minutes, auto_sync, watch_changes, git_backup,
+    INSERT INTO vault_settings (id, vault_mode, vault_path, rest_url, rest_tls_verify, sync_interval_minutes, auto_sync, watch_changes, git_backup, auto_relocate,
       rest_key_id, rest_key_version, rest_key_iv, rest_key_ciphertext, rest_key_auth_tag, rest_key_fingerprint, updated_at, updated_by)
-    VALUES (1, @vault_mode, @vault_path, @rest_url, @rest_tls_verify, @sync_interval_minutes, @auto_sync, @watch_changes, @git_backup,
+    VALUES (1, @vault_mode, @vault_path, @rest_url, @rest_tls_verify, @sync_interval_minutes, @auto_sync, @watch_changes, @git_backup, @auto_relocate,
       @rest_key_id, @rest_key_version, @rest_key_iv, @rest_key_ciphertext, @rest_key_auth_tag, @rest_key_fingerprint, @updated_at, @updated_by)
     ON CONFLICT(id) DO UPDATE SET vault_mode = excluded.vault_mode, vault_path = excluded.vault_path, rest_url = excluded.rest_url,
       rest_tls_verify = excluded.rest_tls_verify, sync_interval_minutes = excluded.sync_interval_minutes, auto_sync = excluded.auto_sync,
-      watch_changes = excluded.watch_changes, git_backup = excluded.git_backup, rest_key_id = excluded.rest_key_id, rest_key_version = excluded.rest_key_version,
+      watch_changes = excluded.watch_changes, git_backup = excluded.git_backup, auto_relocate = excluded.auto_relocate, rest_key_id = excluded.rest_key_id, rest_key_version = excluded.rest_key_version,
       rest_key_iv = excluded.rest_key_iv, rest_key_ciphertext = excluded.rest_key_ciphertext, rest_key_auth_tag = excluded.rest_key_auth_tag,
       rest_key_fingerprint = excluded.rest_key_fingerprint, updated_at = excluded.updated_at, updated_by = excluded.updated_by
   `).run({ ...next, ...key, updated_at: now, updated_by: String(actor || 'inconnu').slice(0, 200) });

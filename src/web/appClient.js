@@ -3793,7 +3793,8 @@
   }
   // ===== src/web/client/75-obsidian.js =====
 // Fragment du client SPA — Carte « Obsidian » des Paramètres : état de la synchronisation, réglages du vault
-// (mode, emplacement, API REST, intervalle, surveillance), test de connexion et synchronisation immédiate.
+// (mode, emplacement, API REST, intervalle, surveillance), test de connexion et synchronisation immédiate,
+// vaults détectés dans Obsidian (obsidian.json) et relocalisation d'un vault déplacé (ex. sorti de OneDrive).
 // Aucune liste déroulante : groupes de choix toujours visibles (choiceGroup). La clé REST est en écriture seule.
 // Appelée par la page Paramètres : renderObsidianSettings(container).
   async function renderObsidianSettings(container) {
@@ -3914,6 +3915,85 @@
       </div>`;
   }
 
+  // Bandeaux « vault périmé » (ex. resté dans OneDrive) et « relocalisation automatique effectuée ».
+  function obsidianRelocationBannerHtml(status) {
+    const s = status || {};
+    const parts = [];
+    const last = s.last_relocation;
+    if (last && last.to && s.path && last.to === s.path) {
+      parts.push(`<div role="status" class="c-card" style="display:grid;gap:6px;padding:12px;border-left:4px solid var(--up);">
+          <p style="margin:0;"><span class="c-chip c-chip--up">${t('obsidian.registry.relocatedTitle')}</span> ${obsidianWhen(last.at)}</p>
+          <p style="margin:0;">${t('obsidian.registry.relocatedText')}</p>
+          <p class="t-mono" style="margin:0;word-break:break-all;">${esc(last.from || '')} → ${esc(last.to)}</p>
+          <p class="t-micro" style="margin:0;">${t('obsidian.registry.relocatedOldKept')}</p>
+        </div>`);
+    }
+    const r = s.relocation;
+    if (r && r.stale) {
+      const candidates = Array.isArray(r.candidates) ? r.candidates : [];
+      // Dossier cloud sans aucun autre vault déclaré : choix délibéré possible, pas d'alerte.
+      if (r.reason !== 'cloud_synced' || candidates.length) {
+        const known = ['cloud_synced', 'missing', 'not_obsidian', 'not_registered', 'default_with_meridien_vault'];
+        const reasonKey = known.includes(r.reason) ? r.reason : 'other';
+        let next = '';
+        if (r.suggested) {
+          next = `<p style="margin:0;">${t('obsidian.registry.suggested')} <span class="t-mono" style="word-break:break-all;">${esc(r.suggested)}</span></p>
+            <div><button type="button" class="c-btn c-btn--primary" data-obs-action="use-vault" data-obs-path="${esc(r.suggested)}">${t('obsidian.registry.use')}</button></div>
+            ${s.auto_relocate === false ? `<p class="t-micro" style="margin:0;">${t('obsidian.registry.autoOffHint')}</p>` : ''}`;
+        } else if (r.ambiguous) {
+          next = `<p style="margin:0;">${t('obsidian.registry.ambiguous')}</p>`;
+        } else if (candidates.length) {
+          next = `<p style="margin:0;">${t('obsidian.registry.pickBelow')}</p>`;
+        } else {
+          next = `<p style="margin:0;">${t('obsidian.registry.noCandidate')}</p>`;
+        }
+        parts.push(`<div role="alert" class="c-card" style="display:grid;gap:8px;padding:12px;border-left:4px solid var(--warn);">
+            <p style="margin:0;"><span class="c-chip c-chip--warn">${t('obsidian.registry.staleTitle')}</span></p>
+            <p style="margin:0;">${t(`obsidian.registry.stale.${reasonKey}`)}</p>
+            ${s.path ? `<p class="t-mono" style="margin:0;word-break:break-all;">${esc(s.path)}</p>` : ''}
+            ${next}
+          </div>`);
+      }
+    }
+    return parts.length ? `<div style="display:grid;gap:10px;margin-top:14px;">${parts.join('')}</div>` : '';
+  }
+
+  // Bloc « Vaults détectés dans Obsidian » (registre obsidian.json, lecture seule) avec « Utiliser ce vault ».
+  function obsidianRegistryHtml(status) {
+    const reg = status?.obsidian_registry || {};
+    let body;
+    if (reg.enabled === false) body = `<p class="t-micro" style="margin:0;">${t('obsidian.registry.disabled')}</p>`;
+    else if (!reg.found) body = `<p class="t-micro" style="margin:0;">${t('obsidian.registry.notFound')}</p>`;
+    else if (!reg.vaults?.length) body = `<p class="t-micro" style="margin:0;">${t('obsidian.registry.empty')}</p>`;
+    else {
+      const items = reg.vaults.map((v) => {
+        const chips = [
+          v.in_use ? `<span class="c-chip c-chip--up">${t('obsidian.registry.inUse')}</span>` : '',
+          v.has_meridien_marker ? `<span class="c-chip c-chip--fait">${t('obsidian.registry.marker')}</span>` : '',
+          v.open ? `<span class="c-chip c-chip--fait">${t('obsidian.registry.open')}</span>` : '',
+          v.is_cloud_synced ? `<span class="c-chip c-chip--warn">${t('obsidian.registry.cloud')}</span>` : '',
+          !v.exists ? `<span class="c-chip c-chip--down">${t('obsidian.registry.missing')}</span>` : '',
+          v.exists && !v.has_obsidian_dir ? `<span class="c-chip c-chip--missing">${t('obsidian.registry.noObsidianDir')}</span>` : '',
+        ].filter(Boolean).join(' ');
+        const usable = !v.in_use && v.exists && v.has_obsidian_dir;
+        return `<li style="display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line-subtle);">
+            <span class="t-mono" style="word-break:break-all;">${esc(v.path)}</span>
+            <span style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">${chips}
+              ${v.last_opened_at ? `<span class="t-micro">${t('obsidian.registry.lastOpened')} ${obsidianWhen(v.last_opened_at)}</span>` : ''}</span>
+            ${usable ? `<span><button type="button" class="c-btn c-btn--ghost" data-obs-action="use-vault" data-obs-path="${esc(v.path)}">${t('obsidian.registry.use')}</button></span>` : ''}
+          </li>`;
+      }).join('');
+      body = `<ul style="list-style:none;margin:0;padding:0;">${items}</ul>`;
+    }
+    return `
+      <div data-obs-group="filesystem" id="obsidian-registry" style="display:grid;gap:8px;">
+        <h3 style="margin:0;font-size:1rem;">${t('obsidian.registry.title')}</h3>
+        <p style="margin:0;">${t('obsidian.registry.help')}</p>
+        ${reg.path_hint ? `<p class="t-micro" style="margin:0;">${t('obsidian.registry.source')} <span class="t-mono" style="word-break:break-all;">${esc(reg.path_hint)}</span></p>` : ''}
+        ${body}
+      </div>`;
+  }
+
   function obsidianRender(container, data) {
     const s = data.settings || {};
     const keyStorageOk = data.secrets_storage === 'ok';
@@ -3934,6 +4014,7 @@
         <p>${t('obsidian.help')}</p>
         <div id="obsidian-status" role="status" aria-live="polite">${obsidianStatusHtml(data.status)}</div>
         <form id="obsidian-form" novalidate style="display:grid;gap:16px;margin-top:20px;">
+          ${obsidianRelocationBannerHtml(data.status)}
           <div style="display:grid;gap:6px;">
             ${choiceGroup({
     name: 'vault_mode',
@@ -3953,6 +4034,21 @@
             <input id="obsidian-path" name="vault_path" type="text" autocomplete="off" spellcheck="false" maxlength="1024" value="${esc(s.vault_path || '')}" placeholder="${esc(t('obsidian.pathPlaceholder'))}">
             <span class="t-micro">${t('obsidian.pathHelp')}</span>
             ${sourceNote('vault_path')}
+          </div>
+          ${obsidianRegistryHtml(data.status)}
+          <div data-obs-group="filesystem" style="display:grid;gap:6px;">
+            ${choiceGroup({
+    name: 'auto_relocate',
+    id: 'obsidian-auto-relocate',
+    label: t('obsidian.registry.auto'),
+    selected: s.auto_relocate === false ? 'off' : 'on',
+    options: [
+      { value: 'on', label: t('obsidian.registry.autoOn') },
+      { value: 'off', label: t('obsidian.registry.autoOff') },
+    ],
+  })}
+            <span class="t-micro">${t('obsidian.registry.autoHelp')}</span>
+            ${sourceNote('auto_relocate')}
           </div>
           <div data-obs-group="rest" style="display:grid;gap:12px;">
             <div class="c-field">
@@ -4001,7 +4097,7 @@
       // `display` est aussi posé en style en ligne sur le bloc Git : `hidden` seul ne suffirait pas.
       form.querySelectorAll('[data-obs-group="filesystem"]').forEach((el) => {
         el.hidden = mode === 'rest';
-        if (el.id === 'obsidian-git') el.style.display = mode === 'rest' ? 'none' : 'grid';
+        if (el.style.display) el.style.display = mode === 'rest' ? 'none' : 'grid';
       });
       form.querySelector('[data-obs-group="rest"]').hidden = mode === 'filesystem';
     };
@@ -4031,6 +4127,8 @@
       // Absent tant que l'accord est demandé (deux boutons dédiés) ou en mode REST.
       const git = choiceValue(form, 'git_backup');
       if (git && git !== (s.git_backup || 'ask')) body.git_backup = git;
+      const relocateChoice = choiceValue(form, 'auto_relocate');
+      if (relocateChoice && (relocateChoice === 'on') !== (s.auto_relocate !== false)) body.auto_relocate = relocateChoice === 'on';
       return body;
     };
 
@@ -4110,6 +4208,28 @@
 
     form.querySelectorAll('[data-obs-action="git-on"], [data-obs-action="git-off"]').forEach((button) => {
       button.addEventListener('click', () => busy(button, () => save({ git_backup: button.dataset.obsAction === 'git-on' ? 'on' : 'off' })));
+    });
+
+    // « Utiliser ce vault » : rattachement explicite à un vault déclaré dans Obsidian.
+    form.querySelectorAll('[data-obs-action="use-vault"]').forEach((button) => {
+      button.addEventListener('click', () => busy(button, async () => {
+        result.innerHTML = `<p class="t-micro">${t('obsidian.saving')}</p>`;
+        let out;
+        try {
+          out = await api('/api/v1/admin/vault/relocate', { method: 'POST', body: JSON.stringify({ path: button.dataset.obsPath }) });
+        } catch (err) {
+          if (err && (err.status === 400 || err.status === 409)) { showErrors([err.message]); return; }
+          throw err;
+        }
+        notify(t('obsidian.registry.switched'), 'ok');
+        obsidianRender(container, out);
+        const next = container.querySelector('#obsidian-result');
+        if (next) {
+          next.innerHTML = out.warning
+            ? `<p role="alert"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(out.warning)}</p>`
+            : `<p role="status"><span class="c-chip c-chip--up">${t('obsidian.registry.switched')}</span> ${out.sync ? esc(t(`obsidian.syncStatus.${out.sync.status}`)) : ''}</p>`;
+        }
+      }));
     });
 
     form.querySelector('[data-obs-action="sync"]').addEventListener('click', (ev) => busy(ev.currentTarget, async () => {
