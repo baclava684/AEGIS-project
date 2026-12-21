@@ -1,0 +1,11 @@
+{
+  "name": "lightweight-charts",
+  "version": "5.4.0",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/tradingview/lightweight-charts",
+  "source": "https://registry.npmjs.org/lightweight-charts/-/lightweight-charts-5.4.0.tgz",
+  "tarball_integrity": "sha512-DElrN5H4pUYve0///f+BlhfIZpR9jrBuFp/ti+sawcJZld/0Jy3ydlBg2iDExfYUKP7qyeAkrQtlDuhlMd8LKw==",
+  "file": "lightweight-charts.standalone.production.js",
+  "sha256": "c46c8cf0ece6dbb2c827220ac3c4f530b839766b3f87ec604c6e4a4587f48cbd",
+  "attribution": "TradingView Lightweight Charts™ — Copyright (c) 2025 TradingView, Inc. https://www.tradingview.com/ ; lien d'attribution affiché sur chaque graphique (option attributionLogo)."
+}

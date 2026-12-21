@@ -53,6 +53,17 @@ jobs:
         run: '"$RUNNER_TEMP/sec-tools/bin/zizmor" --offline --min-severity low .github/workflows'
       - name: shellcheck
         run: '"$RUNNER_TEMP/sec-tools/bin/shellcheck" scripts/*.sh'
+      - name: OSV-Scanner 2.8.0 (somme vérifiée) — dépendances npm et bibliothèques vendorisées
+        env:
+          OSV_VERSION: v2.8.0
+        run: |
+          set -euo pipefail
+          base="https://github.com/google/osv-scanner/releases/download/${OSV_VERSION}"
+          curl -sSfL -o "$RUNNER_TEMP/osv-scanner" "${base}/osv-scanner_linux_amd64"
+          curl -sSfL -o "$RUNNER_TEMP/osv.sha" "${base}/osv-scanner_SHA256SUMS"
+          (cd "$RUNNER_TEMP" && grep " osv-scanner_linux_amd64$" osv.sha | awk '{print $1"  osv-scanner"}' | sha256sum -c -)
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          "$RUNNER_TEMP/osv-scanner" scan source --lockfile package-lock.json -r .
 
   secrets:
     # Historique complet scanné par gitleaks (binaire officiel épinglé, somme SHA-256 vérifiée avant exécution).
