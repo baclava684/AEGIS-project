@@ -67,6 +67,8 @@ export function loadConfig(overrides = {}) {
     dbPath: path.resolve(ROOT_DIR, process.env.DB_PATH || './data/meridien.db'),
     vaultPath: path.resolve(ROOT_DIR, process.env.OBSIDIAN_VAULT_PATH || './Méridien-Vault'),
     vaultBackupDir: path.resolve(ROOT_DIR, process.env.VAULT_BACKUP_DIR || './.vault-backups'),
+    // Nombre de snapshots SQLite conservés (les plus récents) ; chaque snapshot est testé en restauration.
+    sqliteBackupRetention: Math.min(365, intEnv('SQLITE_BACKUP_RETENTION', 14)),
     obsidianRestUrl: process.env.OBSIDIAN_REST_URL || '',
     obsidianRestKey: process.env.OBSIDIAN_REST_KEY || '',
     // auto : Mode 2 (REST) uniquement si URL + clé sont fournies ; `filesystem` force le Mode 1

@@ -970,6 +970,68 @@
     </section>`;
   }
 
+  async function renderRegistry() {
+    const record = await api('/api/v1/track-record');
+    const missing = t('common.missing');
+    const share = (x) => (x === null || x === undefined ? missing : `${fmt(x * 100, 1)} %`);
+    const ci = (pair) => (Array.isArray(pair) ? `<br><span class="t-micro">${t('registry.ci', { lo: fmt(pair[0] * 100, 1), hi: fmt(pair[1] * 100, 1) })}</span>` : '');
+    const verdictChip = (v) => (v ? `<span class="c-chip ${v === 'conforme' ? 'c-chip--up' : 'c-chip--warn'}">${t(`registry.verdict.${v}`)}</span>` : missing);
+    const statsRows = (byHorizon) => Object.entries(byHorizon).map(([h, s]) => `<tr>
+        <td>${esc(h)}</td>
+        <td class="is-num" data-value="${s.n}">${fmt(s.n, 0)}</td>
+        <td class="is-num" data-value="${s.band ? s.band.coverage : ''}">${s.band ? `${share(s.band.coverage)}${ci(s.band.coverage_ci95)}` : missing}</td>
+        <td class="is-num" data-value="${s.band ? `${s.band.below_p10} / ${s.band.above_p90}` : ''}">${s.band ? `${share(s.band.below_p10)} / ${share(s.band.above_p90)}` : missing}</td>
+        <td>${s.band ? verdictChip(s.band.verdict) : missing}</td>
+        <td class="is-num" data-value="${s.direction ? s.direction.hit_rate : ''}">${s.direction ? `${share(s.direction.hit_rate)}${ci(s.direction.hit_rate_ci95)}` : missing}</td>
+        <td class="is-num" data-value="${s.direction ? s.direction.best_constant_rule : ''}">${s.direction ? `${share(s.direction.best_constant_rule)}<br><span class="t-micro">${t(`registry.rule.${s.direction.best_constant_rule_label}`)}</span>` : missing}</td>
+        <td class="is-num" data-value="${s.direction ? s.direction.balanced_accuracy : ''}">${s.direction ? share(s.direction.balanced_accuracy) : missing}</td>
+      </tr>`).join('');
+    const statsTable = (caption, byHorizon) => `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${esc(caption)}"><table class="c-table"><caption class="t-micro" style="text-align:left;padding:8px 12px;">${esc(caption)} ${t('registry.captionKey')}</caption>
+      <thead><tr><th>${t('registry.colHorizon')}</th><th class="is-num">${t('registry.colN')}</th><th class="is-num">${t('registry.colCoverage')}</th><th class="is-num">${t('registry.colOutside')}</th><th>${t('registry.colVerdict')}</th><th class="is-num">${t('registry.colHit')}</th><th class="is-num">${t('registry.colConstant')}</th><th class="is-num">${t('registry.colBalanced')}</th></tr></thead>
+      <tbody>${statsRows(byHorizon) || `<tr><td colspan="8">${t('registry.noData')}</td></tr>`}</tbody></table></div>`;
+    const live = record.live;
+    const gate = record.directional_call;
+    root.innerHTML = `<div style="display:grid;gap:20px;">
+      <h1>${t('registry.title')}</h1>
+      <p style="max-width:80ch;">${t('registry.intro')}</p>
+      <section class="c-card" aria-labelledby="registry-direction">
+        <h2 id="registry-direction">${t('registry.directionTitle')}</h2>
+        <p><span class="c-chip ${gate.validated ? 'c-chip--up' : 'c-chip--warn'}">${gate.validated ? t('registry.directionValidated') : t('registry.directionNotValidated')}</span></p>
+        <p class="t-micro">${gate.validated ? t('registry.directionSummaryValidated') : t('registry.directionSummary')} · ${esc(gate.decision)} · <code>${esc(gate.report)}</code></p>
+      </section>
+      <section class="c-card" aria-labelledby="registry-live">
+        <h2 id="registry-live">${t('registry.liveTitle')}</h2>
+        <div class="c-grid-4">
+          <div><div class="c-card__label">${t('registry.published')}</div><div class="c-card__value">${live.published}</div></div>
+          <div><div class="c-card__label">${t('registry.open')}</div><div class="c-card__value">${live.open}</div></div>
+          <div><div class="c-card__label">${t('registry.resolvedVerified')}</div><div class="c-card__value">${live.resolved_verified}</div></div>
+          <div><div class="c-card__label">${t('registry.resolvedUnverified')}</div><div class="c-card__value">${live.resolved_unverified}</div><div class="t-micro">${t('registry.unverifiedNote')}</div></div>
+        </div>
+        ${live.resolved_verified ? statsTable(t('registry.liveCaption'), live.by_horizon) : `<p>${t('registry.liveEmpty')}</p>`}
+        <details style="margin-top:12px;"><summary>${t('registry.fingerprintTitle')}</summary>
+          <p class="t-micro">${t('registry.fingerprintHelp', { n: live.fingerprint.count, fields: esc(live.fingerprint.fields.join(', ')) })}</p>
+          <p><code style="word-break:break-all;">${esc(live.fingerprint.head)}</code></p>
+        </details>
+      </section>
+      ${live.recent.length ? `<section class="c-card" aria-labelledby="registry-recent">
+        <h2 id="registry-recent">${t('registry.recentTitle')}</h2>
+        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('registry.recentTitle')}"><table class="c-table">
+          <thead><tr><th>${t('registry.colTicker')}</th><th>${t('registry.colHorizon')}</th><th>${t('registry.colIssued')}</th><th class="is-num">P10</th><th class="is-num">P50</th><th class="is-num">P90</th><th class="is-num">${t('registry.colOutcome')}</th><th>${t('registry.colBand')}</th></tr></thead>
+          <tbody>${live.recent.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a></td><td>${esc(r.horizon)}</td>
+            <td>${esc(dateFr(r.issued_at) || r.issued_at)}<br><span class="t-micro">→ ${esc(dateFr(r.outcome_date) || r.outcome_date || '')}</span></td>
+            <td class="is-num" data-value="${r.p10}">${fmt(r.p10, 2)}</td><td class="is-num" data-value="${r.p50}">${fmt(r.p50, 2)}</td><td class="is-num" data-value="${r.p90}">${fmt(r.p90, 2)}</td>
+            <td class="is-num" data-value="${r.outcome_price}">${fmt(r.outcome_price, 2)}</td>
+            <td><span class="c-chip ${r.side === 'inside' ? 'c-chip--up' : 'c-chip--warn'}">${t(`registry.side.${r.side}`)}</span></td></tr>`).join('')}</tbody></table></div>
+      </section>` : ''}
+      <section class="c-card" aria-labelledby="registry-replay">
+        <h2 id="registry-replay">${t('registry.replayTitle')}</h2>
+        <p class="t-micro">${t('registry.replayNote')} · ${esc(record.replay.model_version)}</p>
+        ${statsTable(t('registry.replayCaption'), record.replay.by_horizon)}
+      </section>
+      <p class="t-micro">${t('registry.methodNote')}</p>
+    </div>`;
+  }
+
   async function renderPrevisions() {
     const [data, validation] = await Promise.all([api('/api/v1/forecasts?limit=200'), api('/api/v1/model/validation').catch(() => ({ validation: null }))]);
     const sc = data.scorecard;
@@ -978,7 +1040,7 @@
         <h1>${t('forecasts.title')}</h1>
         <div class="c-grid-4">
           <div class="c-card"><div class="c-card__label">${t('forecasts.resolved')}</div><div class="c-card__value">${sc.n_resolved}</div><div class="t-micro">${t('dashboard.attested')} : ${sc.n_verified} · ${t('dashboard.excluded')} : ${sc.n_unverified}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('forecasts.hitRate')}</div><div class="c-card__value t-up">${sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : t('common.missing')}</div></div>
+          <div class="c-card"><div class="c-card__label">${t('forecasts.hitRate')}</div><div class="c-card__value">${sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : t('common.missing')}</div><div class="t-micro"><a href="/registre" data-link>${t('forecasts.hitRateCaveat')}</a></div></div>
           <div class="c-card"><div class="c-card__label">${t('forecasts.brierMean')}</div><div class="c-card__value t-accent">${sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : t('common.missing')}</div></div>
           <div class="c-card"><div class="c-card__label">${t('forecasts.coverage')}</div><div class="c-card__value">${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : t('common.missing')}</div></div>
         </div>
@@ -3286,6 +3348,7 @@
     [/^\/analyses$/, renderAnalyses],
     [/^\/analyses\/(.+)$/, (m) => renderCompany(decodeURIComponent(m[1]))],
     [/^\/previsions$/, renderPrevisions],
+    [/^\/registre$/, renderRegistry],
     [/^\/recommandations$/, renderRecommendations],
     [/^\/strategies$/, renderStrategies],
     [/^\/calendrier$/, renderCalendar],

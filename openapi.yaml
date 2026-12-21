@@ -936,6 +936,20 @@ paths:
         "403": { description: "Scope write:analyses requis (ou en-tête anti-CSRF absent)" }
         "404": { description: "Société introuvable" }
         "422": { description: "Aucun cours de référence exploitable" }
+  /api/v1/track-record:
+    get:
+      summary: Registre public des prévisions (lecture publique)
+      description: |
+        Prévisions publiées (hors démonstration) et, séparément, rejeu walk-forward du modèle de production. Seules les
+        prévisions échues dont la clôture d'échéance est attestée sont mesurées : couverture P10–P90 face à 80 % (Wilson 95 %),
+        dépassements, verdict de fourchette ; taux de sens correct toujours accompagné de la meilleure règle constante et de
+        l'exactitude équilibrée (ADR-019). `live.fingerprint` : chaîne SHA-256 des champs d'émission (détection de réécriture).
+        `format=csv|excel` exporte les dernières prévisions échues attestées.
+      parameters:
+        - $ref: "#/components/parameters/TabularFormat"
+      responses:
+        "200": { description: "{ version, generated_at, live: { published, open, resolved, resolved_verified, resolved_unverified, overall, by_horizon, fingerprint, recent }, replay: { model_version, by_horizon }, directional_call }" }
+        "400": { description: "Paramètre inconnu ou format invalide" }
   /api/v1/forecasts:
     get:
       summary: Liste des prévisions et scorecard de calibration

@@ -45,6 +45,7 @@ import { DEFAULT_GRANTED_SCOPES, VALID_SCOPES } from './security/auth.js';
 import { PERMISSION_MATRIX, PRIVILEGED_SCOPES, ROLES, SCOPE_DESCRIPTIONS, isPrivileged } from './security/roles.js';
 import { slugify } from './vault/vaultClient.js';
 import { csvFilename, toCsv } from './web/csvCore.js';
+import { buildTrackRecord } from './engine/trackRecord.js';
 
 // ---------------------------------------------------------------------------
 // En-têtes de sécurité (toutes les réponses)
@@ -70,6 +71,7 @@ const SPA_ROUTES = [
   /^\/analyses$/,
   /^\/analyses\/[A-Za-z0-9._%+-]+$/,
   /^\/previsions$/,
+  /^\/registre$/,
   /^\/recommandations$/,
   /^\/strategies$/,
   /^\/calendrier$/,
@@ -469,7 +471,7 @@ export function createHttpServer(ctx) {
       if (method === 'GET' && pathname === '/sitemap.xml') {
         const tickers = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker ASC').all().map((r) => r.ticker);
         const slugs = db.prepare('SELECT slug FROM journal_posts ORDER BY published_at DESC').all().map((r) => r.slug);
-        const paths = ['/', '/methode', '/analyses', '/previsions', '/recommandations', '/strategies', '/calendrier', '/discord', '/rapports', '/acces', '/journal',
+        const paths = ['/', '/methode', '/analyses', '/previsions', '/registre', '/recommandations', '/strategies', '/calendrier', '/discord', '/rapports', '/acces', '/journal',
           ...tickers.map((t) => `/analyses/${t}`), ...slugs.map((s) => `/journal/${s}`)];
         const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((p) => `  <url><loc>${config.siteUrl || 'https://meridien.local'}${p}</loc></url>`).join('\n')}\n</urlset>`;
         return sendText(res, 200, xml, 'application/xml; charset=utf-8');
@@ -747,6 +749,17 @@ export function createHttpServer(ctx) {
           if (format !== 'json') return sendCsv(res, forecasts, { format, filenameParts: ['previsions', ticker, status] });
           const scorecard = await computeCalibrationScorecard(db, null, { timezone: config.timezone });
           return sendJson(res, 200, { forecasts, scorecard, pagination: pageEnvelope(pg, total) });
+        }
+
+        // ---- Registre public des prévisions (lecture publique, agrégats + dernières prévisions résolues attestées) ----
+        if (method === 'GET' && pathname === '/api/v1/track-record') {
+          const keys = [...urlObj.searchParams.keys()];
+          if (keys.some((k) => k !== 'format') || keys.length > 1) return sendJson(res, 400, { error: 'Seul le paramètre format est accepté.' });
+          const format = tabularFormat(urlObj);
+          if (!format) return sendJson(res, 400, { error: 'format : json, csv ou excel.' });
+          const record = buildTrackRecord(db, { directionalSignalValidated: config.directionalSignalValidated });
+          if (format !== 'json') return sendCsv(res, record.live.recent, { format, filenameParts: ['registre-previsions'] });
+          return sendJson(res, 200, record, { 'Cache-Control': 'public, max-age=300' });
         }
 
         const resolveMatch = pathname.match(/^\/api\/v1\/forecasts\/([^/]+)\/resolve$/);
