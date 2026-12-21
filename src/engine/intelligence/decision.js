@@ -61,7 +61,7 @@ export function decide({ ticker, asOf, modules, weights, forecast, facts, costs,
   const history = facts.history_sessions ?? 0;
   if (!facts.source_ok) add('data_source_untrusted');
   if (history < policy.min_history_sessions) add('history_too_short', { value: history, limit: policy.min_history_sessions });
-  if (!(facts.data_age_sessions <= policy.max_data_age_sessions)) add('data_stale', { value: facts.data_age_sessions, limit: policy.max_data_age_sessions });
+  if (!Number.isFinite(facts.data_age_sessions) || facts.data_age_sessions > policy.max_data_age_sessions) add('data_stale', { value: facts.data_age_sessions, limit: policy.max_data_age_sessions });
   if (agg.coverage < policy.min_coverage || agg.votes.length < policy.min_directional_modules) add('coverage_too_low', { value: agg.coverage, limit: policy.min_coverage });
   const dataProblem = reasons.length > 0;
   const positive = agg.score !== null && agg.score >= policy.min_score;
