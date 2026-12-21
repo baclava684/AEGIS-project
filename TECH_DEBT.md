@@ -22,6 +22,10 @@
 - **Impact**: Automatic resolution requires attested close ≥1 hour after normal local close. Without attestation, forecasts remain pending.
 - **Mitigation**: Explicitly documented; manual resolution preserved but excluded from calibration.
 - **Exit criteria**: Licensed data provider with attestation, or operator-provided proof workflow.
+- **État réel (2026-12-21) — l'énoncé ci-dessus est périmé** : une attestation automatique *mono-source* existe (`attestClose`, ≥ 1 h après la clôture) ; les 1 211 266 cours réels en base sont attestés ainsi. Sa limite est d'être déclarative : elle a attesté 444 barres fantômes du 2019-12-25 (désormais filtrées par le calendrier, TD-018).
+- **Corrigé** : en mode `QUOTE_FETCH_MODE=consensus`, la clôture recoupée était enregistrée **sans** attestation (inutilisable pour résolutions et backtests). Elle est désormais attestée seulement si ≥ 2 fournisseurs **distincts** concordent (`attestConsensusClose`, fournisseurs et écart nommés) ; une clôture contestée reste non attestée.
+- **Constat d'exploitation** : Stooq (source `quotes_primary` et repli d'historique) répond désormais par une page anti-robot (preuve de travail JavaScript). Le connecteur échoue proprement et bascule sur Yahoo, mais il n'existe plus de seconde source gratuite : un recoupement réel exige une clé fournisseur (Tiingo, EODHD, FMP… déjà pris en charge). Contourner la protection n'est pas envisagé.
+- **Reste** : aucune mesure empirique de la fiabilité mono-source contre une source indépendante n'a pu être faite ici (aucune seconde source joignable) ; à faire dès qu'une clé fournisseur est configurée.
 
 ---
 

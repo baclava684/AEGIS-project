@@ -22,6 +22,7 @@ Ce document permet à toute IA autorisée de comprendre, modifier et tester Mér
 | Nouvelle note Obsidian | `src/vault/vaultClient.js` via `upsertNote()` uniquement |
 | Nouveau job périodique | `src/scheduler/scheduler.js` (`JOB_SPECS` + handler idempotent) |
 | Nouvel outil IA / MCP | `src/mcp/tools.js` + mise à jour de `MCP.md` et `openapi.yaml` |
+| Nouvelle commande CLI (lecture seule) | `src/cli/meridien.js` (`COMMANDS`) + `docs/CLI.md` + `tests/115-cli.test.js` |
 
 ## 3. Invariants qu'il est INTERDIT de casser
 
