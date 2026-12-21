@@ -1,6 +1,9 @@
 import globals from 'globals';
 
 export default [
+  // Fragments du client SPA : corps d'une IIFE unique, ils se référencent entre eux. ESLint analyse le fichier
+  // assemblé src/web/appClient.js (npm run build:client), qui contient exactement le même code.
+  { ignores: ['src/web/client/**'] },
   {
     files: ['src/**/*.js', 'scripts/**/*.js', 'tests/**/*.js'],
     languageOptions: {

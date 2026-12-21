@@ -13,6 +13,8 @@
 - **Impact**: The bench measures **distribution** (coverage, interval score), not **direction**. The score tilt has no demonstrated predictive value (L15).
 - **Mitigation**: ADR-013 neutralized sector layer. Insider/political data (V7) could provide the missing timestamped signals.
 - **Exit criteria**: Directional rate > 50% with block CI excluding 50%, on timestamped data without leakage.
+- **Mesure du 2026-12-21** (`docs/DIRECTION-REPORT-2026-12-21.md`) : 528 titres parisiens, 10 ans, point-in-time. Exactitude équilibrée du modèle de production 50,3 % [49,8 ; 50,9] (30 j), 50,2 % [49,4 ; 51,0] (90 j), 50,0 % [48,8 ; 51,2] (180 j) : **ne bat pas le hasard**, ni la meilleure règle constante. Critère de sortie non atteint.
+- **Décision ADR-019** : appels `acheter`/`vendre` retirés (→ `surveiller`, motif tracé) tant que `DIRECTIONAL_SIGNAL_VALIDATED` n'est pas justifié par un nouveau rapport. La dette de *validation* reste ouverte ; la dette de *crédibilité* (afficher un appel non validé) est soldée.
 
 ### TD-002: No Close Attestation from Live Connectors
 - **Severity**: High
@@ -20,6 +22,10 @@
 - **Impact**: Automatic resolution requires attested close ≥1 hour after normal local close. Without attestation, forecasts remain pending.
 - **Mitigation**: Explicitly documented; manual resolution preserved but excluded from calibration.
 - **Exit criteria**: Licensed data provider with attestation, or operator-provided proof workflow.
+- **État réel (2026-12-21) — l'énoncé ci-dessus est périmé** : une attestation automatique *mono-source* existe (`attestClose`, ≥ 1 h après la clôture) ; les 1 211 266 cours réels en base sont attestés ainsi. Sa limite est d'être déclarative : elle a attesté 444 barres fantômes du 2019-12-25 (désormais filtrées par le calendrier, TD-018).
+- **Corrigé** : en mode `QUOTE_FETCH_MODE=consensus`, la clôture recoupée était enregistrée **sans** attestation (inutilisable pour résolutions et backtests). Elle est désormais attestée seulement si ≥ 2 fournisseurs **distincts** concordent (`attestConsensusClose`, fournisseurs et écart nommés) ; une clôture contestée reste non attestée.
+- **Constat d'exploitation** : Stooq (source `quotes_primary` et repli d'historique) répond désormais par une page anti-robot (preuve de travail JavaScript). Le connecteur échoue proprement et bascule sur Yahoo, mais il n'existe plus de seconde source gratuite : un recoupement réel exige une clé fournisseur (Tiingo, EODHD, FMP… déjà pris en charge). Contourner la protection n'est pas envisagé.
+- **Reste** : aucune mesure empirique de la fiabilité mono-source contre une source indépendante n'a pu être faite ici (aucune seconde source joignable) ; à faire dès qu'une clé fournisseur est configurée.
 
 ---
 
@@ -70,6 +76,7 @@
 - **Impact**: On 41 windows, HRP Sharpe advantage vs free rules not distinguishable from noise.
 - **Mitigation**: Documented.
 - **Exit criteria**: Bootstrap CIs non-overlapping, or documented abandonment of Sharpe criterion for (RC dispersion, turnover) pair.
+- **Outil livré (2026-12-21)** : `src/engine/backtestSweep.js`, `GET /api/v1/strategies/{slug}/sweep`, bouton « Balayage » de la page Stratégies. Grille rééquilibrage × coûts, écart de Sharpe **apparié** par bootstrap par blocs (plus puissant que la comparaison d'IC séparés) contre buy-and-hold et 1/N, Sharpe déflaté et PBO. Mesure sur 5 grandes valeurs parisiennes (2021-2026, 1 281 séances) : aucune configuration ne se distingue du buy-and-hold ni de 1/N ; 1/N affiche un Sharpe supérieur de 0,15 mais non distinguable (IC [−0,38 ; +0,07]). La dette reste ouverte pour les stratégies du moteur : l'outil permet désormais de trancher stratégie par stratégie.
 
 ### TD-009: Risk Contribution Dispersion Higher with HRP (L3)
 - **Severity**: Medium
@@ -146,6 +153,7 @@
 - **Impact**: Expired holiday maturity generally pending; proof and calendar require human review.
 - **Mitigation**: Documented.
 - **Exit criteria**: Full exchange holiday calendar integration.
+- **Résolu pour les places suivies (2026-12-21)** : `src/engine/exchangeCalendar.js` (Euronext Paris/Amsterdam, Xetra, Borsa Italiana, LSE ; Pâques calculé, substitutions britanniques, fermetures exceptionnelles listées, séances écourtées des 24 et 31 décembre). Branché sur `expectedClosingDate` (échéance d'un jour férié → séance suivante), `hasVerifiedClose` (clôture écourtée, aucune attestation un jour férié) et l'ingestion d'historique (barres fantômes écartées). Vérifié contre 10 ans de séances parisiennes en base (aucun écart, hors 444 barres fantômes Yahoo du 2019-12-25 désormais filtrées ; purge : `npm run db:purge-holiday-bars`). Reste : fermetures exceptionnelles futures à ajouter à la main ; places non listées (US, Suisse…) gardent le report week-end seul.
 
 ---
 

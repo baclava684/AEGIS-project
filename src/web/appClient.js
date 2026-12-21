@@ -1,8 +1,13 @@
 /* Terminal web Méridien — client SPA (zéro dépendance, ES2022).
  * Servi par le serveur sous /app.js ; toutes les URLs sont relatives (aucun hôte codé en dur).
  * Configuration injectée par le shell dans <script type="application/json" id="app-config">.
+ *
+ * FICHIER GÉNÉRÉ par `npm run build:client` depuis src/web/client/*.js : modifier les fragments, pas ce fichier.
  */
 (() => {
+  // ===== src/web/client/00-core.js =====
+// Fragment du client SPA — Utilitaires : configuration, i18n, échappement, API, formats, Markdown, graphique SVG.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   'use strict';
 
   const cfgEl = document.getElementById('app-config');
@@ -253,6 +258,9 @@
       + '</svg>';
   }
 
+  // ===== src/web/client/10-charts.js =====
+// Fragment du client SPA — Graphique interactif (Lightweight Charts), facteurs Alpha158.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   // ---------------------------------------------------------------------------
   // Graphique interactif (TradingView Lightweight Charts™, Apache-2.0, servi en même origine
   // depuis vendor/ avec SHA-256 vérifié). Amélioration progressive : le SVG ci-dessus reste
@@ -638,6 +646,9 @@
       <div style="display:flex;gap:10px;flex-wrap:wrap;">${actions}</div>
     </div>`;
 
+  // ===== src/web/client/20-overview.js =====
+// Fragment du client SPA — Vue globale, liste des analyses, fiche société.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   // ---------------------------------------------------------------------------
   // Vue globale & analyses
   // ---------------------------------------------------------------------------
@@ -948,6 +959,9 @@
     }
   }
 
+  // ===== src/web/client/30-forecasts-strategies.js =====
+// Fragment du client SPA — Registre public, prévisions, recommandations, stratégies (balayage), calendrier.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   // ---------------------------------------------------------------------------
   // Prévisions, recommandations, stratégies, calendrier, Discord, rapports, santé
   // ---------------------------------------------------------------------------
@@ -970,6 +984,68 @@
     </section>`;
   }
 
+  async function renderRegistry() {
+    const record = await api('/api/v1/track-record');
+    const missing = t('common.missing');
+    const share = (x) => (x === null || x === undefined ? missing : `${fmt(x * 100, 1)} %`);
+    const ci = (pair) => (Array.isArray(pair) ? `<br><span class="t-micro">${t('registry.ci', { lo: fmt(pair[0] * 100, 1), hi: fmt(pair[1] * 100, 1) })}</span>` : '');
+    const verdictChip = (v) => (v ? `<span class="c-chip ${v === 'conforme' ? 'c-chip--up' : 'c-chip--warn'}">${t(`registry.verdict.${v}`)}</span>` : missing);
+    const statsRows = (byHorizon) => Object.entries(byHorizon).map(([h, s]) => `<tr>
+        <td>${esc(h)}</td>
+        <td class="is-num" data-value="${s.n}">${fmt(s.n, 0)}</td>
+        <td class="is-num" data-value="${s.band ? s.band.coverage : ''}">${s.band ? `${share(s.band.coverage)}${ci(s.band.coverage_ci95)}` : missing}</td>
+        <td class="is-num" data-value="${s.band ? `${s.band.below_p10} / ${s.band.above_p90}` : ''}">${s.band ? `${share(s.band.below_p10)} / ${share(s.band.above_p90)}` : missing}</td>
+        <td>${s.band ? verdictChip(s.band.verdict) : missing}</td>
+        <td class="is-num" data-value="${s.direction ? s.direction.hit_rate : ''}">${s.direction ? `${share(s.direction.hit_rate)}${ci(s.direction.hit_rate_ci95)}` : missing}</td>
+        <td class="is-num" data-value="${s.direction ? s.direction.best_constant_rule : ''}">${s.direction ? `${share(s.direction.best_constant_rule)}<br><span class="t-micro">${t(`registry.rule.${s.direction.best_constant_rule_label}`)}</span>` : missing}</td>
+        <td class="is-num" data-value="${s.direction ? s.direction.balanced_accuracy : ''}">${s.direction ? share(s.direction.balanced_accuracy) : missing}</td>
+      </tr>`).join('');
+    const statsTable = (caption, byHorizon) => `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${esc(caption)}"><table class="c-table"><caption class="t-micro" style="text-align:left;padding:8px 12px;">${esc(caption)} ${t('registry.captionKey')}</caption>
+      <thead><tr><th>${t('registry.colHorizon')}</th><th class="is-num">${t('registry.colN')}</th><th class="is-num">${t('registry.colCoverage')}</th><th class="is-num">${t('registry.colOutside')}</th><th>${t('registry.colVerdict')}</th><th class="is-num">${t('registry.colHit')}</th><th class="is-num">${t('registry.colConstant')}</th><th class="is-num">${t('registry.colBalanced')}</th></tr></thead>
+      <tbody>${statsRows(byHorizon) || `<tr><td colspan="8">${t('registry.noData')}</td></tr>`}</tbody></table></div>`;
+    const live = record.live;
+    const gate = record.directional_call;
+    root.innerHTML = `<div style="display:grid;gap:20px;">
+      <h1>${t('registry.title')}</h1>
+      <p style="max-width:80ch;">${t('registry.intro')}</p>
+      <section class="c-card" aria-labelledby="registry-direction">
+        <h2 id="registry-direction">${t('registry.directionTitle')}</h2>
+        <p><span class="c-chip ${gate.validated ? 'c-chip--up' : 'c-chip--warn'}">${gate.validated ? t('registry.directionValidated') : t('registry.directionNotValidated')}</span></p>
+        <p class="t-micro">${gate.validated ? t('registry.directionSummaryValidated') : t('registry.directionSummary')} · ${esc(gate.decision)} · <code>${esc(gate.report)}</code></p>
+      </section>
+      <section class="c-card" aria-labelledby="registry-live">
+        <h2 id="registry-live">${t('registry.liveTitle')}</h2>
+        <div class="c-grid-4">
+          <div><div class="c-card__label">${t('registry.published')}</div><div class="c-card__value">${live.published}</div></div>
+          <div><div class="c-card__label">${t('registry.open')}</div><div class="c-card__value">${live.open}</div></div>
+          <div><div class="c-card__label">${t('registry.resolvedVerified')}</div><div class="c-card__value">${live.resolved_verified}</div></div>
+          <div><div class="c-card__label">${t('registry.resolvedUnverified')}</div><div class="c-card__value">${live.resolved_unverified}</div><div class="t-micro">${t('registry.unverifiedNote')}</div></div>
+        </div>
+        ${live.resolved_verified ? statsTable(t('registry.liveCaption'), live.by_horizon) : `<p>${t('registry.liveEmpty')}</p>`}
+        <details style="margin-top:12px;"><summary>${t('registry.fingerprintTitle')}</summary>
+          <p class="t-micro">${t('registry.fingerprintHelp', { n: live.fingerprint.count, fields: esc(live.fingerprint.fields.join(', ')) })}</p>
+          <p><code style="word-break:break-all;">${esc(live.fingerprint.head)}</code></p>
+        </details>
+      </section>
+      ${live.recent.length ? `<section class="c-card" aria-labelledby="registry-recent">
+        <h2 id="registry-recent">${t('registry.recentTitle')}</h2>
+        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('registry.recentTitle')}"><table class="c-table">
+          <thead><tr><th>${t('registry.colTicker')}</th><th>${t('registry.colHorizon')}</th><th>${t('registry.colIssued')}</th><th class="is-num">P10</th><th class="is-num">P50</th><th class="is-num">P90</th><th class="is-num">${t('registry.colOutcome')}</th><th>${t('registry.colBand')}</th></tr></thead>
+          <tbody>${live.recent.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a></td><td>${esc(r.horizon)}</td>
+            <td>${esc(dateFr(r.issued_at) || r.issued_at)}<br><span class="t-micro">→ ${esc(dateFr(r.outcome_date) || r.outcome_date || '')}</span></td>
+            <td class="is-num" data-value="${r.p10}">${fmt(r.p10, 2)}</td><td class="is-num" data-value="${r.p50}">${fmt(r.p50, 2)}</td><td class="is-num" data-value="${r.p90}">${fmt(r.p90, 2)}</td>
+            <td class="is-num" data-value="${r.outcome_price}">${fmt(r.outcome_price, 2)}</td>
+            <td><span class="c-chip ${r.side === 'inside' ? 'c-chip--up' : 'c-chip--warn'}">${t(`registry.side.${r.side}`)}</span></td></tr>`).join('')}</tbody></table></div>
+      </section>` : ''}
+      <section class="c-card" aria-labelledby="registry-replay">
+        <h2 id="registry-replay">${t('registry.replayTitle')}</h2>
+        <p class="t-micro">${t('registry.replayNote')} · ${esc(record.replay.model_version)}</p>
+        ${statsTable(t('registry.replayCaption'), record.replay.by_horizon)}
+      </section>
+      <p class="t-micro">${t('registry.methodNote')}</p>
+    </div>`;
+  }
+
   async function renderPrevisions() {
     const [data, validation] = await Promise.all([api('/api/v1/forecasts?limit=200'), api('/api/v1/model/validation').catch(() => ({ validation: null }))]);
     const sc = data.scorecard;
@@ -978,7 +1054,7 @@
         <h1>${t('forecasts.title')}</h1>
         <div class="c-grid-4">
           <div class="c-card"><div class="c-card__label">${t('forecasts.resolved')}</div><div class="c-card__value">${sc.n_resolved}</div><div class="t-micro">${t('dashboard.attested')} : ${sc.n_verified} · ${t('dashboard.excluded')} : ${sc.n_unverified}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('forecasts.hitRate')}</div><div class="c-card__value t-up">${sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : t('common.missing')}</div></div>
+          <div class="c-card"><div class="c-card__label">${t('forecasts.hitRate')}</div><div class="c-card__value">${sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : t('common.missing')}</div><div class="t-micro"><a href="/registre" data-link>${t('forecasts.hitRateCaveat')}</a></div></div>
           <div class="c-card"><div class="c-card__label">${t('forecasts.brierMean')}</div><div class="c-card__value t-accent">${sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : t('common.missing')}</div></div>
           <div class="c-card"><div class="c-card__label">${t('forecasts.coverage')}</div><div class="c-card__value">${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : t('common.missing')}</div></div>
         </div>
@@ -1038,7 +1114,7 @@
         <p class="t-micro">${t('strategies.intro')}</p>
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
-            <thead><tr><th>${t('strategies.column')}</th><th>${t('strategies.author')}</th><th>${t('strategies.status')}</th><th class="is-num">${t('strategies.cagr')}</th><th class="is-num">${t('strategies.volatility')}</th><th class="is-num">${t('strategies.sharpe')}</th><th class="is-num">${t('strategies.maxDrawdown')}</th><th class="is-num">${t('strategies.dividendYield')}</th></tr></thead>
+            <thead><tr><th>${t('strategies.column')}</th><th>${t('strategies.author')}</th><th>${t('strategies.status')}</th><th class="is-num">${t('strategies.cagr')}</th><th class="is-num">${t('strategies.volatility')}</th><th class="is-num">${t('strategies.sharpe')}</th><th class="is-num">${t('strategies.maxDrawdown')}</th><th class="is-num">${t('strategies.dividendYield')}</th><th>${t('sweep.column')}</th></tr></thead>
             <tbody>
               ${data.strategies.map((s) => `<tr>
                 <td><strong>${esc(s.name)}</strong><br><span class="t-micro">${esc(s.methodology?.label || t('common.missing'))} · ${esc(s.period || t('strategies.periodUnknown'))}${s.methodology?.demo_data ? ` · ${t('strategies.demoData')}` : ''}${s.methodology?.selection_unverified_data ? ` · ${t('strategies.provenance')}` : ''}${s.methodology?.selection_missing_volatility?.length ? ` · ${t('strategies.selectionRisk')}` : ''}</span><br><span class="t-micro">${esc(String(s.thesis || '').slice(0, 90))}</span></td>
@@ -1049,10 +1125,12 @@
                 <td class="is-num t-accent">${s.sharpe !== null ? fmt(s.sharpe, 2) : t('common.missing')}</td>
                 <td class="is-num t-down">${s.max_drawdown !== null ? `${fmt(s.max_drawdown, 1)} %` : t('common.missing')}</td>
                 <td class="is-num">${s.dividend_yield !== null ? `${fmt(s.dividend_yield, 1)} %` : t('common.missing')}</td>
+                <td><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-sweep="${esc(s.slug)}" aria-label="${esc(t('sweep.runAria', { name: s.name }))}">${t('sweep.run')}</button></td>
               </tr>`).join('')}
             </tbody>
           </table>
         </div>
+        <section id="sweep-panel" class="c-card" aria-live="polite" hidden></section>
 
         <form class="c-card" id="live-strat-form">
           <div class="c-card__label">${t('strategies.formTitle')}</div>
@@ -1067,6 +1145,48 @@
           </div>
         </form>
       </div>`;
+
+    const sweepPanel = document.getElementById('sweep-panel');
+    const diffCell = (cmp) => {
+      if (!cmp || cmp.difference === null || cmp.difference === undefined) return t('common.missing');
+      const chip = cmp.distinguishable ? (cmp.difference > 0 ? 'c-chip--up' : 'c-chip--down') : 'c-chip--missing';
+      return `${fmt(cmp.difference, 3)}<br><span class="t-micro">[${fmt(cmp.ci95[0], 3)} ; ${fmt(cmp.ci95[1], 3)}]</span> <span class="c-chip ${chip}">${cmp.distinguishable ? t('sweep.distinguishable') : t('sweep.noise')}</span>`;
+    };
+    const metricPct = (v) => (v === null || v === undefined ? t('common.missing') : `${fmt(v, 1)} %`);
+    root.querySelectorAll('[data-sweep]').forEach((button) => button.addEventListener('click', async () => {
+      sweepPanel.hidden = false;
+      sweepPanel.innerHTML = `<p>${t('sweep.running')}</p>`;
+      try {
+        const { strategy, sweep } = await api(`/api/v1/strategies/${encodeURIComponent(button.dataset.sweep)}/sweep`);
+        if (sweep.status !== 'calculated') {
+          sweepPanel.innerHTML = `<h2>${t('sweep.title', { name: esc(strategy.name) })}</h2><p>${t('sweep.insufficient')}</p>`;
+          return;
+        }
+        const v = sweep.verdict;
+        const baseline = sweep.baselines[String(sweep.grid.costs_bps[0])];
+        sweepPanel.innerHTML = `<h2>${t('sweep.title', { name: esc(strategy.name) })}</h2>
+          <p class="t-micro">${esc(sweep.period)} · ${t('sweep.meta', { n: fmt(sweep.observations, 0), configs: v.configs_tested, samples: sweep.bootstrap.samples })}</p>
+          <p><span class="c-chip ${v.beats_buy_and_hold ? 'c-chip--up' : 'c-chip--warn'}">${v.beats_buy_and_hold ? t('sweep.beatsBh') : t('sweep.notBeatsBh')}</span>
+            <span class="c-chip ${v.beats_equal_weight ? 'c-chip--up' : 'c-chip--warn'}">${v.beats_equal_weight ? t('sweep.beatsEw') : t('sweep.notBeatsEw')}</span></p>
+          <p class="t-micro">${t('sweep.deflated', { p: v.deflated_sharpe_probability === null ? '—' : fmt(v.deflated_sharpe_probability * 100, 1), pbo: v.pbo === null ? '—' : fmt(v.pbo * 100, 1), best: esc(v.best_config || '—') })}</p>
+          <p class="t-micro">${t('sweep.baselines', { bhSharpe: fmt(baseline.buy_and_hold.sharpe, 3), bhReturn: metricPct(baseline.buy_and_hold.total_return_pct), ewSharpe: fmt(baseline.equal_weight_monthly.sharpe, 3), ewReturn: metricPct(baseline.equal_weight_monthly.total_return_pct), cost: sweep.grid.costs_bps[0] })}</p>
+          <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sweep.tableAria')}"><table class="c-table">
+            <thead><tr><th>${t('sweep.colConfig')}</th><th class="is-num">${t('strategies.sharpe')}</th><th class="is-num">${t('sweep.colReturn')}</th><th class="is-num">${t('strategies.maxDrawdown')}</th><th class="is-num">${t('sweep.colTurnover')}</th><th class="is-num">${t('sweep.colVsBh')}</th><th class="is-num">${t('sweep.colVsEw')}</th></tr></thead>
+            <tbody>${sweep.configs.map((c) => `<tr>
+              <td>${t(`sweep.rebalance.${c.rebalance}`)}<br><span class="t-micro">${t('sweep.cost', { bps: c.cost_bps })}</span></td>
+              <td class="is-num" data-value="${c.metrics.sharpe ?? ''}">${c.metrics.sharpe === null ? t('common.missing') : fmt(c.metrics.sharpe, 3)}</td>
+              <td class="is-num" data-value="${c.metrics.total_return_pct ?? ''}">${metricPct(c.metrics.total_return_pct)}</td>
+              <td class="is-num" data-value="${c.metrics.max_drawdown_pct ?? ''}">${metricPct(c.metrics.max_drawdown_pct)}</td>
+              <td class="is-num" data-value="${c.metrics.turnover_pct ?? ''}">${metricPct(c.metrics.turnover_pct)}</td>
+              <td class="is-num" data-value="${c.vs_buy_and_hold?.difference ?? ''}">${c.rebalance === 'none' ? t('sweep.reference') : diffCell(c.vs_buy_and_hold)}</td>
+              <td class="is-num" data-value="${c.vs_equal_weight?.difference ?? ''}">${diffCell(c.vs_equal_weight)}</td>
+            </tr>`).join('')}</tbody></table></div>
+          <ul class="t-micro">${sweep.limitations.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
+        sweepPanel.scrollIntoView({ block: 'start', behavior: 'auto' });
+      } catch (err) {
+        sweepPanel.innerHTML = `<p>${esc(err.message)}</p>`;
+      }
+    }));
 
     document.getElementById('live-strat-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1123,6 +1243,9 @@
       </div>`;
   }
 
+  // ===== src/web/client/35-research-data.js =====
+// Fragment du client SPA — Recherche, déclarations d’élus, movers, données et fournisseurs.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function renderResearch(offset = 0) {
     let result;
     try { result = await api(`/api/v1/admin/research/experiments?limit=25&offset=${offset}`); }
@@ -1480,6 +1603,9 @@
    * Assistant de stratégie (mode déterministe) : idée → compréhension, données vérifiées, configuration,
    * manques et actions proposées. Rien n'est exécuté sans confirmation explicite.
    */
+  // ===== src/web/client/40-assistant.js =====
+// Fragment du client SPA — Assistant de stratégie.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function renderAssistant(selectedId = null) {
     let list;
     try { list = await api('/api/v1/assistant/conversations'); }
@@ -1642,18 +1768,28 @@
    * Alertes de marché : règles propres à la clé connectée, déclenchements sans doublon.
    * Un déclenchement décrit une observation ; aucune cause n'est attribuée.
    */
+  // ===== src/web/client/45-alerts.js =====
+// Fragment du client SPA — Alertes de marché, moniteurs et webhooks.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function renderAlerts() {
-    let rules, events;
+    let rules, events, me;
     try {
-      [rules, events] = await Promise.all([api('/api/v1/alerts/rules'), api('/api/v1/alerts/events?limit=100')]);
+      [rules, events, me] = await Promise.all([api('/api/v1/alerts/rules'), api('/api/v1/alerts/events?limit=100'), api('/api/v1/auth/me').catch(() => ({ authenticated: false }))]);
     } catch (err) {
       if (![401, 403].includes(err.status)) throw err;
       root.innerHTML = `<section class="c-card" style="max-width:60ch;"><h1>${t('alerts.title')}</h1><p>${err.status === 401 ? t('alerts.loginRequired') : esc(err.message)}</p><a href="/admin" data-link class="c-btn">${t('research.lockedCta')}</a></section>`;
       return;
     }
     const kindLabel = (k) => t(`alerts.kind.${k}`);
+    const canWatchJobs = Boolean(me && me.authenticated && (me.principal.scopes || []).includes('admin:jobs'));
+    const formKinds = ['price_change_pct', 'volume_ratio', 'price_cross', 'forecast_band_exit', 'insider_filing', 'insider_cluster', 'political_transaction',
+      'disclosure_delay', 'dividend_event', 'regulatory_publication', ...(canWatchJobs ? ['job_health'] : [])];
+    const isJob = (k) => k === 'job_health';
     const describe = (r) => {
       const p = r.params;
+      if (r.kind === 'forecast_band_exit') return t('alerts.desc.band', { side: t(`alerts.side.${p.side}`), horizon: p.horizon ? esc(p.horizon) : t('alerts.anyHorizon') });
+      if (r.kind === 'regulatory_publication') return t('alerts.desc.regulatory', { days: p.window_days, types: p.type_codes ? esc(p.type_codes.join(', ')) : t('alerts.allTypes') });
+      if (r.kind === 'job_health') return t('alerts.desc.jobHealth', { jobs: p.jobs ? esc(p.jobs.join(', ')) : t('alerts.allJobs'), degraded: p.include_degraded ? t('alerts.withDegraded') : '' });
       if (r.kind === 'price_change_pct') return t('alerts.desc.change', { pct: fmt(p.threshold_pct, 2), dir: t(`alerts.dir.${p.direction}`) });
       if (r.kind === 'volume_ratio') return t('alerts.desc.volume', { ratio: fmt(p.min_ratio, 2), n: p.lookback });
       if (r.kind === 'insider_filing') return t('alerts.desc.insiderFiling', { days: p.window_days, codes: p.codes ? esc(p.codes.join(', ')) : t('alerts.allCodes') });
@@ -1664,7 +1800,7 @@
       return t('alerts.desc.cross', { level: fmt(p.level, 4), dir: t(`alerts.dir.${p.direction}`) });
     };
     const isInsider = (k) => k === 'insider_filing' || k === 'insider_cluster';
-    const isDocument = (k) => ['political_transaction', 'disclosure_delay', 'dividend_event'].includes(k);
+    const isDocument = (k) => ['political_transaction', 'disclosure_delay', 'dividend_event', 'regulatory_publication', 'job_health'].includes(k);
     const safeLink = (url, label) => {
       try { const u = new URL(url); return u.protocol === 'https:' ? `<a href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>` : ''; } catch { return ''; }
     };
@@ -1674,6 +1810,14 @@
       if (e.kind === 'political_transaction') {
         return [`${t('alerts.publishedOn')} ${esc(dateFr(e.observation_date) || e.observation_date)}`,
           d.disclosures.map((x) => `${esc(x.person)}${x.role ? ` (${esc(x.role)})` : ''} · ${esc(x.transaction_type || '')} · ${t('alerts.declaredRange')} ${range(x.amount_range)}<br><span class="t-micro">${t('alerts.transactedOn')} ${esc(x.transaction_date || '?')} · ${t('alerts.filedOn')} ${esc(x.filing_date || '?')}${x.disclosure_delay_days !== null ? ` · ${t('alerts.delay', { n: x.disclosure_delay_days })}` : ''}</span> ${safeLink(x.source_url, t('alerts.document'))}`).join('<br>')];
+      }
+      if (e.kind === 'regulatory_publication') {
+        return [`${t('alerts.publishedOn')} ${esc(dateFr(e.observation_date) || e.observation_date)}`,
+          d.publications.map((x) => `${esc(x.title)}<br><span class="t-micro">${esc([x.type_label, x.subtype_label].filter(Boolean).join(' · ') || x.type_code || '')} · ${esc(x.source)}</span> ${x.document_url ? safeLink(x.document_url, t('alerts.document')) : ''}`).join('<br>')];
+      }
+      if (e.kind === 'job_health') {
+        return [`${esc(dateTimeFr(d.ended_at) || d.ended_at || e.observation_date)}<br><span class="t-micro">${t('alerts.attempt', { n: d.attempt ?? '?' })}${d.correlation_id ? ` · ${esc(d.correlation_id)}` : ''}</span>`,
+          `${d.error ? esc(d.error) : t('common.missing')}<br><a href="/admin" data-link>${t('alerts.openAdmin')}</a>`];
       }
       if (e.kind === 'disclosure_delay') {
         return [`${t('alerts.filedOn')} ${esc(dateFr(e.observation_date) || e.observation_date)}`,
@@ -1691,6 +1835,9 @@
       return d.concordance === 'concordant' ? `${amount}<br><span class="t-micro">${t('alerts.sources.concordantN', { n: d.source_count })}</span>` : amount;
     };
     const measured = (e) => (e.kind === 'dividend_event' ? dividendAmount(e.details)
+      : e.kind === 'regulatory_publication' ? t('alerts.publications', { n: e.measured_value })
+      : e.kind === 'job_health' ? `<span class="c-chip ${e.details.status === 'failed' ? 'c-chip--down' : 'c-chip--warn'}">${t(`alerts.jobStatus.${e.details.status === 'failed' ? 'failed' : 'degraded'}`)}</span>`
+      : e.kind === 'forecast_band_exit' ? `${fmt(e.measured_value, 2)}<br><span class="t-micro">${t('alerts.bandRange', { p10: fmt(e.details.forecast.p10, 2), p90: fmt(e.details.forecast.p90, 2), horizon: esc(e.details.forecast.horizon) })}</span>`
       : e.kind === 'political_transaction' ? t('alerts.filings', { n: e.measured_value })
         : e.kind === 'disclosure_delay' ? t('alerts.delay', { n: e.measured_value }) : e.kind === 'price_change_pct' ? `${fmt(e.measured_value, 2)} %` : e.kind === 'volume_ratio' ? `× ${fmt(e.measured_value, 2)}`
       : e.kind === 'insider_filing' ? t('alerts.filings', { n: e.measured_value }) : e.kind === 'insider_cluster' ? t('alerts.owners', { n: e.measured_value }) : fmt(e.measured_value, 4));
@@ -1710,7 +1857,7 @@
         <h2 id="alerts-new-title">${t('alerts.newRule')}</h2>
         <form id="alert-form" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;" novalidate>
           <div class="c-field"><label for="al-name">${t('alerts.name')}</label><input id="al-name" name="name" maxlength="120" required></div>
-          <div class="c-field"><label for="al-kind">${t('alerts.kindLabel')}</label><select id="al-kind" name="kind">${['price_change_pct', 'volume_ratio', 'price_cross', 'insider_filing', 'insider_cluster', 'political_transaction', 'disclosure_delay', 'dividend_event'].map((k) => `<option value="${k}">${kindLabel(k)}</option>`).join('')}</select></div>
+          <div class="c-field"><label for="al-kind">${t('alerts.kindLabel')}</label><select id="al-kind" name="kind">${formKinds.map((k) => `<option value="${k}">${kindLabel(k)}</option>`).join('')}</select></div>
           <div class="c-field"><label for="al-ticker">${t('alerts.ticker')}</label><input id="al-ticker" name="ticker" maxlength="24" placeholder="${t('alerts.tickerPlaceholder')}"></div>
           <div class="c-field" data-kind-field="price_change_pct"><label for="al-pct">${t('alerts.thresholdPct')}</label><input id="al-pct" name="threshold_pct" type="number" min="0.1" max="100" step="0.1" value="5"></div>
           <div class="c-field" data-kind-field="price_change_pct"><label for="al-dir">${t('alerts.direction')}</label><select id="al-dir" name="direction">${['up', 'down', 'either'].map((d) => `<option value="${d}">${t(`alerts.dir.${d}`)}</option>`).join('')}</select></div>
@@ -1722,6 +1869,12 @@
           <div class="c-field" data-kind-field="dividend_event" hidden><label for="al-horizon">${t('alerts.horizonDays')}</label><input id="al-horizon" name="horizon_days" type="number" min="1" max="90" step="1" value="14"></div>
           <div class="c-field" data-kind-field="dividend_event" hidden><label for="al-div-sources">${t('alerts.sources.label')}</label><select id="al-div-sources" name="div_sources">${['any', 'concordant', 'divergent'].map((v) => `<option value="${v}">${t(`alerts.sources.${v}`)}</option>`).join('')}</select></div>
           <div class="c-field" data-kind-field="insider_filing insider_cluster political_transaction disclosure_delay" hidden><label for="al-window">${t('alerts.windowDays')}</label><input id="al-window" name="window_days" type="number" min="1" max="90" step="1" value="7"></div>
+          <div class="c-field" data-kind-field="forecast_band_exit" hidden><label for="al-band-side">${t('alerts.sideLabel')}</label><select id="al-band-side" name="band_side">${['either', 'above', 'below'].map((v) => `<option value="${v}">${t(`alerts.side.${v}`)}</option>`).join('')}</select></div>
+          <div class="c-field" data-kind-field="forecast_band_exit" hidden><label for="al-band-horizon">${t('alerts.horizonLabel')}</label><select id="al-band-horizon" name="band_horizon"><option value="">${t('alerts.anyHorizon')}</option>${['1M', '3M', '6M', '1A'].map((v) => `<option value="${v}">${v}</option>`).join('')}</select></div>
+          <div class="c-field" data-kind-field="regulatory_publication" hidden><label for="al-reg-window">${t('alerts.windowDays')}</label><input id="al-reg-window" name="reg_window_days" type="number" min="1" max="30" step="1" value="3"></div>
+          <div class="c-field" data-kind-field="regulatory_publication" hidden><label for="al-reg-types">${t('alerts.typeCodes')}</label><input id="al-reg-types" name="reg_type_codes" maxlength="200" placeholder="${t('alerts.typeCodesPlaceholder')}"></div>
+          <div class="c-field" data-kind-field="job_health" hidden><label for="al-jobs">${t('alerts.jobsLabel')}</label><input id="al-jobs" name="jobs" maxlength="400" placeholder="${t('alerts.jobsPlaceholder')}"></div>
+          <label class="c-field" data-kind-field="job_health" hidden style="flex-direction:row;gap:6px;align-items:center;"><input type="checkbox" name="include_degraded"> ${t('alerts.includeDegraded')}</label>
           <div class="c-field" data-kind-field="insider_cluster" hidden><label for="al-owners">${t('alerts.minOwners')}</label><input id="al-owners" name="min_owners" type="number" min="2" max="20" step="1" value="3"></div>
           <fieldset class="c-field" data-kind-field="insider_filing" hidden style="border:1px solid var(--line-base);border-radius:6px;padding:6px 10px;"><legend class="t-micro">${t('alerts.codesLegend')}</legend>
             <div style="display:flex;gap:10px;flex-wrap:wrap;">${['P', 'S', 'A', 'M', 'F', 'G'].map((c) => `<label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" name="codes" value="${c}"> ${c}</label>`).join('')}</div></fieldset>
@@ -1729,12 +1882,14 @@
           <button type="submit" class="c-btn c-btn--primary">${t('alerts.create')}</button>
         </form>
         <p class="t-micro" data-kind-field="price_change_pct volume_ratio price_cross">${t('alerts.formNote')}</p>
-        <p class="t-micro" data-kind-field="insider_filing insider_cluster political_transaction disclosure_delay dividend_event" hidden>${t('alerts.formNoteDocuments')}</p>
+        <p class="t-micro" data-kind-field="insider_filing insider_cluster political_transaction disclosure_delay dividend_event regulatory_publication" hidden>${t('alerts.formNoteDocuments')}</p>
+        <p class="t-micro" data-kind-field="forecast_band_exit" hidden>${t('alerts.formNoteBand')}</p>
+        <p class="t-micro" data-kind-field="job_health" hidden>${t('alerts.formNoteJobs')}</p>
       </section>
       <section class="c-card" aria-labelledby="alerts-rules-title">
         <h2 id="alerts-rules-title">${t('alerts.myRules', { n: rules.rules.length })}</h2>
         <ul style="list-style:none;margin:0;padding:0;display:grid;gap:8px;">${rules.rules.map((r) => `<li style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line-base);padding:8px 0;">
-          <span><strong>${esc(r.name)}</strong> · ${kindLabel(r.kind)} · ${r.ticker ? esc(r.ticker) : t('alerts.watchlist')}<br><span style="font-size:12.5px;color:var(--text-mid);">${describe(r)}</span></span>
+          <span><strong>${esc(r.name)}</strong> · ${kindLabel(r.kind)} · ${isJob(r.kind) ? t('alerts.systemScope') : r.ticker ? esc(r.ticker) : t('alerts.watchlist')}<br><span style="font-size:12.5px;color:var(--text-mid);">${describe(r)}</span></span>
           <span style="display:flex;gap:6px;flex-wrap:wrap;"><span class="c-chip ${r.active ? 'c-chip--up' : 'c-chip--missing'}">${r.active ? t('alerts.active') : t('alerts.paused')}</span>
             <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-alert-toggle="${esc(r.id)}" data-active="${r.active ? '1' : '0'}" aria-label="${r.active ? t('alerts.pause') : t('alerts.resume')} — ${esc(r.name)}">${r.active ? t('alerts.pause') : t('alerts.resume')}</button>
             <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-alert-delete="${esc(r.id)}" aria-label="${t('alerts.delete')} — ${esc(r.name)}">${t('alerts.delete')}</button></span>
@@ -1751,7 +1906,7 @@
           <thead><tr><th>${t('alerts.colRule')}</th><th>${t('alerts.colTicker')}</th><th class="is-num">${t('alerts.colMeasured')}</th><th>${t('alerts.colObservation')}</th><th>${t('alerts.colSource')}</th><th></th></tr></thead>
           <tbody>${events.data.map((e) => `<tr>
             <td>${esc(e.rule_name)}<br><span class="t-micro">${kindLabel(e.kind)}</span></td>
-            <td><a href="/analyses/${encodeURIComponent(e.ticker)}" data-link>${esc(e.ticker)}</a></td>
+            <td>${isJob(e.kind) ? esc(e.details.job) : `<a href="/analyses/${encodeURIComponent(e.ticker)}" data-link>${esc(e.ticker)}</a>`}</td>
             <td class="is-num">${measured(e)}${isInsider(e.kind) || isDocument(e.kind) ? '' : `<br><span class="t-micro">${t('alerts.threshold')} ${e.kind === 'price_change_pct' ? `${fmt(e.threshold, 2)} %` : e.kind === 'volume_ratio' ? `× ${fmt(e.threshold, 2)}` : fmt(e.threshold, 4)}</span>`}</td>
             <td>${isDocument(e.kind) ? documentCells(e)[0] : observationCell(e)}</td>
             <td style="font-size:12px;">${isDocument(e.kind) ? documentCells(e)[1] : sourceCell(e)}</td>
@@ -1833,6 +1988,7 @@
       const kind = String(f.get('kind'));
       const num = (name) => (String(f.get(name) ?? '').trim() === '' ? null : Number(f.get(name)));
       const codes = f.getAll('codes').map(String);
+      const list = (name) => { const v = String(f.get(name) || '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean); return v.length ? v : null; };
       const params = kind === 'price_change_pct' ? { threshold_pct: num('threshold_pct'), direction: String(f.get('direction')) }
         : kind === 'volume_ratio' ? { min_ratio: num('min_ratio'), lookback: num('lookback') }
           : kind === 'insider_filing' ? { window_days: num('window_days'), codes: codes.length ? codes : null }
@@ -1840,6 +1996,9 @@
               : kind === 'political_transaction' ? { window_days: num('window_days') }
                 : kind === 'disclosure_delay' ? { max_days: num('max_days'), scope: String(f.get('scope')), window_days: num('window_days') }
                   : kind === 'dividend_event' ? { horizon_days: num('horizon_days'), sources: String(f.get('div_sources') || 'any') }
+                    : kind === 'forecast_band_exit' ? { side: String(f.get('band_side') || 'either'), horizon: String(f.get('band_horizon') || '') || null }
+                      : kind === 'regulatory_publication' ? { window_days: num('reg_window_days'), type_codes: list('reg_type_codes') }
+                        : kind === 'job_health' ? { jobs: list('jobs'), include_degraded: f.get('include_degraded') === 'on' }
               : { level: num('level'), direction: String(f.get('cross_direction')) };
       const ticker = String(f.get('ticker') || '').trim().toUpperCase();
       act(() => api('/api/v1/alerts/rules', { method: 'POST', body: JSON.stringify({ name: String(f.get('name') || '').trim(), kind, ticker: ticker || null, params }) }), t('alerts.created'));
@@ -1871,6 +2030,9 @@
    * Dividendes : deux onglets (calendrier, rendements). Aucune date future fabriquée, rendement
    * recalculé côté serveur avec son calcul affiché ; un rendement élevé est signalé, jamais valorisé.
    */
+  // ===== src/web/client/50-dividends.js =====
+// Fragment du client SPA — Dividendes : calendrier, rendements, mois.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function renderDividends(state = {}) {
     const tab = ['yields', 'month'].includes(state.tab) ? state.tab : 'calendar';
     // Mois affiché (AAAA-MM) : mois courant par défaut ; la grille ne montre que des ex-dates stockées, jamais estimées.
@@ -1949,7 +2111,7 @@
     const isoDay = (d) => `${month}-${String(d).padStart(2, '0')}`;
     const monthLabel = new Date(Date.UTC(monthYear, monthIndex - 1, 1)).toLocaleDateString(document.documentElement.lang || 'fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
     const weekdayNames = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(document.documentElement.lang || 'fr-FR', { weekday: 'short', timeZone: 'UTC' }));
-    const monthGrid = `<div class="c-table-wrap c-month-grid" tabindex="0" role="region" aria-label="${esc(monthLabel)}"><table class="c-table" style="table-layout:fixed;">
+    const monthGrid = `<div class="c-table-wrap c-month-grid" tabindex="0" role="region" aria-label="${esc(monthLabel)}"><table class="c-table" data-export="off" style="table-layout:fixed;">
         <caption class="t-micro" style="text-align:left;caption-side:top;padding:4px 0;">${t('dividends.monthCaption', { month: esc(monthLabel) })}</caption>
         <thead><tr>${weekdayNames.map((w) => `<th scope="col">${esc(w)}</th>`).join('')}</tr></thead>
         <tbody>${weeks.map((week) => `<tr>${week.map((d) => (d === null ? '<td aria-hidden="true"></td>' : `<td style="vertical-align:top;${isoDay(d) === today ? 'outline:2px solid var(--accent-line);outline-offset:-2px;' : ''}"><span class="t-micro"${isoDay(d) === today ? ' aria-current="date"' : ''}>${d}</span>${byDay.has(isoDay(d)) ? `<ul style="list-style:none;margin:4px 0 0;padding:0;display:grid;gap:2px;font-size:12.5px;">${groupTickers(byDay.get(isoDay(d))).map(eventChip).join('')}</ul>` : ''}</td>`)).join('')}</tr>`).join('')}</tbody>
@@ -2037,6 +2199,9 @@
     });
   }
 
+  // ===== src/web/client/55-intelligence.js =====
+// Fragment du client SPA — Croisements, initiés, Discord, rapports, santé.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function renderCrossRef(filters = {}) {
     const ticker = filters.ticker || '';
     const result = ticker ? await api(`/api/v1/cross-ref/${encodeURIComponent(ticker)}?${new URLSearchParams({ days: filters.days || '90' })}`) : null;
@@ -2230,6 +2395,9 @@
       </div>`;
   }
 
+  // ===== src/web/client/60-journal-method-access.js =====
+// Fragment du client SPA — Journal, méthode, accès, styleguide.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   // ---------------------------------------------------------------------------
   // Journal
   // ---------------------------------------------------------------------------
@@ -2486,6 +2654,9 @@
       </div>`;
   }
 
+  // ===== src/web/client/70-admin.js =====
+// Fragment du client SPA — Administration (fournisseurs, clés, rôles, files SEC, jobs).
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   // ---------------------------------------------------------------------------
   // Administration
   // ---------------------------------------------------------------------------
@@ -3178,6 +3349,9 @@
     document.getElementById('adm-snapshot').addEventListener('click', () => vaultOp('snapshot', '/api/v1/admin/vault/snapshot', t('admin.snapshot')));
   }
 
+  // ===== src/web/client/80-settings.js =====
+// Fragment du client SPA — Page introuvable, paramètres.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   function renderNotFound() {
     root.innerHTML = `
       <div style="display:grid;gap:16px;max-width:60ch;">
@@ -3248,6 +3422,9 @@
     document.title = t('app.title', { brand: config.brandName });
   }
 
+  // ===== src/web/client/90-routes.js =====
+// Fragment du client SPA — Table des routes du terminal.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   // ---------------------------------------------------------------------------
   // Navigation
   // ---------------------------------------------------------------------------
@@ -3256,6 +3433,7 @@
     [/^\/analyses$/, renderAnalyses],
     [/^\/analyses\/(.+)$/, (m) => renderCompany(decodeURIComponent(m[1]))],
     [/^\/previsions$/, renderPrevisions],
+    [/^\/registre$/, renderRegistry],
     [/^\/recommandations$/, renderRecommendations],
     [/^\/strategies$/, renderStrategies],
     [/^\/calendrier$/, renderCalendar],
@@ -3284,6 +3462,119 @@
     [/^\/parametres$/, renderSettings],
   ];
 
+  // ===== src/web/client/92-table-export.js =====
+// Fragment du client SPA — Export CSV / Excel de tous les tableaux.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
+  // ---- Export CSV / Excel de n'importe quel tableau du terminal ----
+  // Le noyau CSV (anti-injection de formule, profils csv/excel) est partagé avec le serveur et chargé
+  // à la demande depuis /csv-core.js. Un tableau peut fournir une valeur brute par cellule
+  // (`data-value`) ou refuser l'export (`data-export="off"`, ex. grilles de calendrier).
+  let csvCorePromise = null;
+  const loadCsvCore = () => {
+    if (!csvCorePromise) csvCorePromise = import('/csv-core.js').catch((err) => { csvCorePromise = null; throw err; });
+    return csvCorePromise;
+  };
+
+  function readCell(cell, cellText) {
+    if (cell.dataset && cell.dataset.value !== undefined) return cell.dataset.value;
+    const copy = cell.cloneNode(true);
+    copy.querySelectorAll('button, input, select, textarea, svg, .c-table-tools, [data-export-skip]').forEach((el) => el.remove());
+    copy.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+    copy.querySelectorAll('p, div, li').forEach((el) => el.append('\n'));
+    return cellText(copy.textContent);
+  }
+
+  /** Tableau HTML → { header, rows } (texte affiché, lignes d'état vide ignorées, colonnes vides retirées). */
+  function tableMatrix(table, cellText) {
+    const headRows = table.tHead ? [...table.tHead.rows] : [];
+    const headerCells = headRows.length ? [...headRows[headRows.length - 1].cells] : [];
+    let header = headerCells.map((cell) => readCell(cell, cellText));
+    const bodies = table.tBodies.length ? [...table.tBodies] : [table];
+    const rows = [];
+    for (const body of bodies) {
+      for (const tr of body.rows) {
+        if (tr.parentElement && tr.parentElement.tagName === 'THEAD') continue;
+        const cells = [...tr.cells];
+        if (cells.length === 1 && Number(cells[0].colSpan) > 1) continue; // empty-state row
+        rows.push(cells.map((cell) => readCell(cell, cellText)));
+      }
+    }
+    const width = Math.max(header.length, ...rows.map((r) => r.length), 0);
+    const keep = [];
+    for (let c = 0; c < width; c += 1) {
+      if ((header[c] || '') !== '' || rows.some((r) => (r[c] || '') !== '')) keep.push(c);
+    }
+    header = header.length ? keep.map((c) => header[c] || '') : [];
+    return { header, rows: rows.map((r) => keep.map((c) => r[c] ?? '')) };
+  }
+
+  function tableTitle(table) {
+    const caption = table.caption && table.caption.textContent.trim();
+    if (caption) return caption;
+    const wrap = table.closest('.c-table-wrap');
+    const label = wrap && wrap.getAttribute('aria-label');
+    if (label && label !== t('common.scrollTable')) return label;
+    const card = table.closest('section, .c-card, article');
+    const heading = card && card.querySelector('h1, h2, h3');
+    if (heading && heading.textContent.trim()) return heading.textContent.trim();
+    const pageHeading = root.querySelector('h1');
+    return pageHeading ? pageHeading.textContent.trim() : 'tableau';
+  }
+
+  async function exportTable(table, profile, button) {
+    const status = button.parentElement.querySelector('[data-export-status]');
+    try {
+      const core = await loadCsvCore();
+      const { header, rows } = tableMatrix(table, core.cellText);
+      if (!rows.length) { if (status) status.textContent = t('export.empty'); return; }
+      const body = core.toCsv(rows, { header, profile });
+      const name = core.csvFilename([tableTitle(table)]).replace(/\.csv$/, profile === 'excel' ? '-excel.csv' : '.csv');
+      const url = URL.createObjectURL(new Blob([body], { type: 'text/csv;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+      if (status) status.textContent = t('export.done', { n: rows.length, file: name });
+    } catch (err) {
+      if (status) status.textContent = t('export.failed', { message: err && err.message ? err.message : String(err) });
+    }
+  }
+
+  function enhanceTables(scope) {
+    scope.querySelectorAll('table.c-table:not([data-export-ready]):not([data-export="off"])').forEach((table) => {
+      table.setAttribute('data-export-ready', '');
+      const anchor = table.closest('.c-table-wrap') || table;
+      if (anchor.closest('[data-export="off"]')) return;
+      const title = tableTitle(table);
+      const tools = document.createElement('div');
+      tools.className = 'c-table-tools';
+      tools.innerHTML = `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-export-profile="csv" aria-label="${esc(t('export.aria', { name: title, format: 'CSV' }))}">${t('export.csv')}</button>`
+        + `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-export-profile="excel" aria-label="${esc(t('export.aria', { name: title, format: 'Excel' }))}">${t('export.excel')}</button>`
+        + '<span class="t-micro" role="status" aria-live="polite" data-export-status></span>';
+      tools.querySelectorAll('[data-export-profile]').forEach((button) => {
+        button.addEventListener('click', () => exportTable(table, button.dataset.exportProfile, button));
+      });
+      anchor.before(tools);
+    });
+  }
+
+  // Environnements sans MutationObserver (DOM minimal de test) : pas d'export, rendu inchangé.
+  let enhanceScheduled = false;
+  const scheduleFrame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
+  if (root && typeof MutationObserver === 'function') {
+    new MutationObserver(() => {
+      if (enhanceScheduled) return;
+      enhanceScheduled = true;
+      scheduleFrame(() => { enhanceScheduled = false; enhanceTables(root); });
+    }).observe(root, { childList: true, subtree: true });
+  }
+
+  // ===== src/web/client/95-navigation.js =====
+// Fragment du client SPA — Navigation, badges, démarrage.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function navigate(pathname, push = true) {
     const clean = pathname.replace(/\/+$/, '') || '/';
     if (push && window.location.pathname !== clean) {

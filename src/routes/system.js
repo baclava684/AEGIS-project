@@ -1,0 +1,137 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { ROOT_DIR } from '../config.js';
+import { countDemoRows, countUnverifiedLegacyRows } from '../db/demoData.js';
+import { sendJson, sendText, HEAD_REQUEST } from '../http/responses.js';
+import { sendVendorAsset } from '../web/vendorAssets.js';
+
+// Icônes/matière de marque : fichiers binaires servis depuis `assets/` (liste blanche stricte, pas de traversée).
+const BRAND_ASSETS = new Map([
+  ['/favicon.ico', ['icons/favicon.ico', 'image/x-icon']],
+  ['/favicon.svg', ['icons/favicon.svg', 'image/svg+xml']],
+  ['/logo.svg', ['icons/logo.svg', 'image/svg+xml']],
+  ['/icon-192.png', ['icons/icon-192.png', 'image/png']],
+  ['/icon-256.png', ['icons/icon-256.png', 'image/png']],
+  ['/icon-512.png', ['icons/icon-512.png', 'image/png']],
+  ['/apple-touch-icon.png', ['icons/apple-touch-icon.png', 'image/png']],
+  ['/manifest.webmanifest', ['manifest.webmanifest', 'application/manifest+json; charset=utf-8']],
+]);
+
+function sendBrandAsset(res, pathname) {
+  const entry = BRAND_ASSETS.get(pathname);
+  if (!entry) return false;
+  const [relPath, contentType] = entry;
+  const filePath = path.join(ROOT_DIR, 'assets', relPath);
+  if (!fs.existsSync(filePath)) return false;
+  const body = fs.readFileSync(filePath);
+  res.writeHead(200, {
+    'Content-Type': contentType,
+    'Content-Length': String(body.length),
+    'Cache-Control': 'public, max-age=3600',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(res[HEAD_REQUEST] ? undefined : body);
+  return true;
+}
+
+export function buildHealthPayload(ctx) {
+  let dbOk = true;
+  let demoData = null;
+  let unverifiedLegacy = null;
+  try {
+    ctx.db.prepare('SELECT 1').get();
+    demoData = countDemoRows(ctx.db) > 0;
+    unverifiedLegacy = countUnverifiedLegacyRows(ctx.db) > 0;
+  } catch {
+    dbOk = false;
+  }
+  const sources = ctx.ingestion.getSourcesHealth();
+  const llmHealth = ctx.llm ? ctx.llm.getHealth() : { overall: 'disabled', mode: 'disabled', sourcesDown: [], sourcesUnverified: [], sources: {} };
+  const { path: _privateVaultPath, ...vault } = ctx.vault.getStatus();
+  const jobs = Object.fromEntries(Object.entries(ctx.scheduler.getJobsStatus()).map(([name, job]) => [name,
+    { ...job, last_error: job.last_error ? 'Erreur du job ; consulter les journaux administrateur.' : null }]));
+  const jobsWithIssues = Object.entries(jobs).filter(([, job]) => ['failed', 'degraded'].includes(job.last_status)).map(([name]) => name);
+  const scheduler = ctx.scheduler.running ? 'running' : (ctx.config.enableScheduler ? 'stopped' : 'disabled');
+
+  let status = 'ok';
+  if (!dbOk || !vault.available) status = 'down';
+  else if ((ctx.bootstrapStatus && ctx.bootstrapStatus !== 'ready') || sources.overall !== 'ok' || llmHealth.overall === 'down' || unverifiedLegacy || vault.pending_writes > 0 || vault.integrity !== 'ok' || jobsWithIssues.length > 0 ||
+    (ctx.config.appEnv === 'production' && scheduler !== 'running')) status = 'degraded';
+
+  return {
+    status,
+    bootstrap: ctx.bootstrapStatus || 'ready',
+    jobs_with_issues: jobsWithIssues,
+    scheduler,
+    version: ctx.config.version,
+    timestamp: new Date().toISOString(),
+    db: dbOk ? 'ok' : 'down',
+    demo_data: demoData,
+    unverified_legacy_data: unverifiedLegacy,
+    vault,
+    sources,
+    llm: llmHealth,
+    jobs,
+  };
+}
+
+/** CSP de la vitrine autonome : 100 % inline, aucune origine externe. */
+const LANDING_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+
+/**
+ * Routes système hors API : santé, SEO, code client, identité visuelle, vitrine autonome et OpenAPI.
+ * Renvoie `true` quand la requête est traitée, `false` pour laisser la main au routeur suivant.
+ */
+export async function handle(c) {
+  const { res, method, pathname, ctx, db, config } = c;
+  // 1. Santé & observabilité (§11.4)
+  if (method === 'GET' && pathname === '/health') {
+    const payload = buildHealthPayload(ctx);
+    return sendJson(res, payload.status === 'down' ? 503 : 200, payload);
+  }
+
+  // 2. SEO : robots.txt & sitemap.xml (§13)
+  if (method === 'GET' && pathname === '/robots.txt') {
+    return sendText(res, 200, `User-agent: *\nAllow: /\nDisallow: /styleguide\nDisallow: /status\nDisallow: /admin\nDisallow: /api/\nSitemap: /sitemap.xml\n`);
+  }
+  if (method === 'GET' && pathname === '/sitemap.xml') {
+    const tickers = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker ASC').all().map((r) => r.ticker);
+    const slugs = db.prepare('SELECT slug FROM journal_posts ORDER BY published_at DESC').all().map((r) => r.slug);
+    const paths = ['/', '/methode', '/analyses', '/previsions', '/registre', '/recommandations', '/strategies', '/calendrier', '/discord', '/rapports', '/acces', '/journal',
+      ...tickers.map((t) => `/analyses/${t}`), ...slugs.map((s) => `/journal/${s}`)];
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((p) => `  <url><loc>${config.siteUrl || 'https://meridien.local'}${p}</loc></url>`).join('\n')}\n</urlset>`;
+    return sendText(res, 200, xml, 'application/xml; charset=utf-8');
+  }
+
+  // 3. Code client du terminal (zéro dépendance, même origine) — chargé par le shell SPA
+  if (method === 'GET' && pathname === '/app.js') {
+    const js = fs.readFileSync(path.join(ROOT_DIR, 'src', 'web', 'appClient.js'), 'utf8');
+    return sendText(res, 200, js, 'application/javascript; charset=utf-8', { 'Cache-Control': 'no-cache' });
+  }
+
+  // 3 a. Noyau CSV isomorphe, chargé à la demande par l'export des tableaux (import dynamique, même origine)
+  if (method === 'GET' && pathname === '/csv-core.js') {
+    const js = fs.readFileSync(path.join(ROOT_DIR, 'src', 'web', 'csvCore.js'), 'utf8');
+    return sendText(res, 200, js, 'text/javascript; charset=utf-8', { 'Cache-Control': 'no-cache' });
+  }
+
+  // 3 bis. Identité visuelle : favicon, icônes PWA, manifeste (aucune dépendance externe)
+  if (method === 'GET' && sendBrandAsset(res, pathname)) return true;
+  // 3 ter. Bibliothèques navigateur vendorisées (même origine, SHA-256 vérifié, jamais de CDN)
+  if (method === 'GET' && sendVendorAsset(res, pathname)) return true;
+
+  // 4. LIVRABLE A (fichier autonome) & OpenAPI spec
+  if (method === 'GET' && pathname === '/meridien.html') {
+    let html = fs.readFileSync(path.join(ROOT_DIR, 'meridien.html'), 'utf8');
+    // URL publique de l'instance : canonical + JSON-LD de la vitrine suivent SITE_URL (aucune réécriture du fichier).
+    if (config.siteUrl) html = html.split('https://meridien.local').join(config.siteUrl);
+    return sendText(res, 200, html, 'text/html; charset=utf-8', { 'Content-Security-Policy': LANDING_CSP });
+  }
+  if (method === 'GET' && pathname === '/openapi.yaml') {
+    const specPath = path.join(ROOT_DIR, 'openapi.yaml');
+    if (fs.existsSync(specPath)) {
+      return sendText(res, 200, fs.readFileSync(specPath, 'utf8'), 'application/yaml; charset=utf-8');
+    }
+  }
+  return false;
+}

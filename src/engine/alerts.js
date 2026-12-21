@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { isEligibleIntelligenceSource, registerSourcePolicy } from './sourcePolicy.js';
 import { isValidCivilDate, hasVerifiedClose } from './marketQuotes.js';
 import { consolidatePayments } from './dividends.js';
+import { FORECAST_HORIZON_DAYS } from './horizons.js';
 
 /**
  * Alertes de marché (cahier des charges §5.5).
@@ -16,9 +17,15 @@ import { consolidatePayments } from './dividends.js';
  * - Langage neutre : un déclenchement décrit une observation, il n'en affirme jamais la cause.
  */
 
-export const ALERT_KINDS = Object.freeze(['price_change_pct', 'volume_ratio', 'price_cross', 'insider_filing', 'insider_cluster', 'political_transaction', 'disclosure_delay', 'dividend_event']);
-/** Types évalués sur des documents (dépôts, déclarations, dividendes) plutôt que sur des cours. */
-export const DOCUMENT_KINDS = Object.freeze(['political_transaction', 'disclosure_delay', 'dividend_event']);
+export const ALERT_KINDS = Object.freeze(['price_change_pct', 'volume_ratio', 'price_cross', 'insider_filing', 'insider_cluster', 'political_transaction',
+  'disclosure_delay', 'dividend_event', 'forecast_band_exit', 'regulatory_publication', 'job_health']);
+/** Types évalués sur des documents (dépôts, déclarations, dividendes, publications réglementaires) plutôt que sur des cours. */
+export const DOCUMENT_KINDS = Object.freeze(['political_transaction', 'disclosure_delay', 'dividend_event', 'regulatory_publication']);
+/** Types système : déclenchés par le planificateur (échec de job), jamais par l'évaluation de marché. Réservés à l'administration. */
+export const SYSTEM_KINDS = Object.freeze(['job_health']);
+export const BAND_SIDES = Object.freeze(['above', 'below', 'either']);
+/** Pseudo-symbole des déclenchements système : `job:<nom>` (un déclenchement par job et par jour). */
+export const JOB_EVENT_PREFIX = 'job:';
 export const INSIDER_KINDS = Object.freeze(['insider_filing', 'insider_cluster']);
 /**
  * Filtre de sources des alertes dividendes : `any` (tout événement), `concordant` (≥ 2 sources distinctes,
@@ -95,6 +102,33 @@ export function validateRuleInput(input) {
     const sources = p.sources === undefined ? 'any' : p.sources;
     if (!DIVIDEND_SOURCE_FILTERS.includes(sources)) throw httpError(400, `sources : ${DIVIDEND_SOURCE_FILTERS.join(', ')}.`);
     params = { horizon_days: horizonDays, sources };
+  } else if (input.kind === 'forecast_band_exit') {
+    const side = p.side === undefined ? 'either' : p.side;
+    if (!BAND_SIDES.includes(side)) throw httpError(400, `side : ${BAND_SIDES.join(', ')}.`);
+    const horizon = p.horizon === undefined || p.horizon === null ? null : p.horizon;
+    if (horizon !== null && !Object.hasOwn(FORECAST_HORIZON_DAYS, horizon)) throw httpError(400, `horizon : ${Object.keys(FORECAST_HORIZON_DAYS).join(', ')} ou null.`);
+    params = { side, horizon };
+  } else if (input.kind === 'regulatory_publication') {
+    const windowDays = p.window_days === undefined ? 3 : p.window_days;
+    if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 30) throw httpError(400, 'window_days entier entre 1 et 30.');
+    let typeCodes = null;
+    if (p.type_codes !== undefined && p.type_codes !== null) {
+      if (!Array.isArray(p.type_codes) || p.type_codes.length === 0 || p.type_codes.length > 20
+        || p.type_codes.some((c) => typeof c !== 'string' || !/^[A-Za-z0-9_-]{1,12}$/.test(c))) throw httpError(400, 'type_codes : 1 à 20 codes AMF (1 à 12 caractères).');
+      typeCodes = [...new Set(p.type_codes)].sort();
+    }
+    params = { window_days: windowDays, type_codes: typeCodes };
+  } else if (input.kind === 'job_health') {
+    if (ticker) throw httpError(400, 'Une alerte de santé des jobs ne porte sur aucun symbole.');
+    let jobs = null;
+    if (p.jobs !== undefined && p.jobs !== null) {
+      if (!Array.isArray(p.jobs) || p.jobs.length === 0 || p.jobs.length > 50 || p.jobs.some((j) => typeof j !== 'string' || !/^[a-z0-9_]{1,64}$/.test(j))) {
+        throw httpError(400, 'jobs : 1 à 50 noms de jobs (minuscules, chiffres, « _ »), ou null pour tous.');
+      }
+      jobs = [...new Set(p.jobs)].sort();
+    }
+    if (p.include_degraded !== undefined && typeof p.include_degraded !== 'boolean') throw httpError(400, 'include_degraded booléen.');
+    params = { jobs, include_degraded: p.include_degraded === true };
   } else if (input.kind === 'insider_cluster') {
     if (!Number.isInteger(p.min_owners) || p.min_owners < 2 || p.min_owners > 20) throw httpError(400, 'min_owners entier entre 2 et 20.');
     const windowDays = p.window_days === undefined ? 30 : p.window_days;
@@ -197,7 +231,7 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
   const insert = db.prepare(`INSERT OR IGNORE INTO alert_events
     (id, rule_id, owner_key_id, ticker, observation_date, triggered_at, measured_value, threshold, details_json)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-  const report = { as_of: asOf, rules: rules.length, checked: 0, triggered: 0, duplicates_ignored: 0, new_events: [], skipped: { insufficient_data: 0, stale_observation: 0, session_not_closed: 0 } };
+  const report = { as_of: asOf, rules: rules.length, checked: 0, triggered: 0, duplicates_ignored: 0, new_events: [], skipped: { insufficient_data: 0, stale_observation: 0, session_not_closed: 0, no_open_forecast: 0 } };
   const cache = new Map();
   const history = (ticker, n) => {
     const key = `${ticker}:${n}`;
@@ -222,6 +256,14 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
     WHERE ticker = ? AND ex_date > ? AND ex_date <= ? AND meridien_source_eligible(source) = 1 AND status NOT IN ('cancelled')
       AND COALESCE(announce_date, substr(created, 1, 10)) <= ?
     ORDER BY ex_date, id`);
+  const regulatoryStmt = db.prepare(`SELECT id, title, type_code, type_label_fr, subtype_label_fr, published_date, published_at_raw,
+      document_url, licence, issuer_name, isin, source
+    FROM regulatory_publications WHERE ticker = ? AND published_date > ? AND published_date <= ?
+    ORDER BY published_date, id`);
+  const bandForecastStmt = db.prepare(`SELECT id, horizon, issued_at, target_date, reference_price, p10, p50, p90 FROM forecasts
+    WHERE ticker = ? AND status = 'open' AND substr(issued_at, 1, 10) <= ? AND target_date >= ? AND (? IS NULL OR horizon = ?)
+      AND p10 > 0 AND p90 >= p10
+    ORDER BY issued_at DESC, id LIMIT 1`);
   const neutral = 'Document public : aucune opération n’est qualifiée de positive, négative, suspecte ou illégale.';
   const record = (rule, ticker, obsDate, measured, threshold, details) => {
     const id = `ale_${crypto.randomBytes(8).toString('hex')}`;
@@ -261,6 +303,25 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
             source_url: r.source_url,
           })),
           count: list.length, params, note: neutral,
+        });
+      }
+      return;
+    }
+    if (rule.kind === 'regulatory_publication') {
+      // Un déclenchement par date de publication : toutes les publications du jour sont regroupées.
+      const rows = regulatoryStmt.all(ticker, shift(asOf, -params.window_days), asOf)
+        .filter((r) => !params.type_codes || (r.type_code && params.type_codes.includes(r.type_code)));
+      const byDate = new Map();
+      for (const r of rows) byDate.set(r.published_date, [...(byDate.get(r.published_date) || []), r]);
+      for (const [date, list] of byDate) {
+        record(rule, ticker, date, list.length, 1, {
+          publications: list.slice(0, 20).map((r) => ({
+            id: r.id, title: r.title, type_code: r.type_code ?? null, type_label: r.type_label_fr ?? null, subtype_label: r.subtype_label_fr ?? null,
+            published_at: r.published_at_raw, document_url: r.document_url ?? null, issuer: r.issuer_name, isin: r.isin ?? null,
+            source: r.source, licence: r.licence,
+          })),
+          count: list.length, params,
+          note: 'Publication réglementaire officielle (AMF) : sa présence ne dit rien de son contenu ni de son effet. Lire le document d’origine.',
         });
       }
       return;
@@ -324,6 +385,7 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
     }
   };
   for (const rule of rules) {
+    if (SYSTEM_KINDS.includes(rule.kind)) continue; // déclenchées par le planificateur (recordJobHealthEvents)
     const params = JSON.parse(rule.params_json);
     const tickers = rule.ticker ? [rule.ticker] : watchlist;
     if (DOCUMENT_KINDS.includes(rule.kind)) {
@@ -354,10 +416,8 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
             note: 'Déclaration publique (SEC Form 4) : ni achat ni vente n’est qualifié de positif, négatif ou suspect.',
           };
         };
-        const insertEvent = (obsDate, measuredValue, thresholdValue, list) => {
-          const res = insert.run(`ale_${crypto.randomBytes(8).toString('hex')}`, rule.id, rule.owner_key_id, ticker, obsDate, triggeredAt, measuredValue, thresholdValue, JSON.stringify(summarize(list)));
-          if (res.changes) report.triggered += 1; else report.duplicates_ignored += 1;
-        };
+        // Via record() : le déclenchement rejoint `new_events` et donc la diffusion par webhook.
+        const insertEvent = (obsDate, measuredValue, thresholdValue, list) => record(rule, ticker, obsDate, measuredValue, thresholdValue, summarize(list));
         if (rule.kind === 'insider_filing') {
           // Un déclenchement par date de dépôt : plusieurs déclarations le même jour sont regroupées.
           const byDate = new Map();
@@ -388,12 +448,28 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
       let measured = null;
       let threshold = null;
       let hit = false;
+      let bandContext = null;
       const changePct = (current.close / previous.close - 1) * 100;
       if (rule.kind === 'price_change_pct') {
         measured = changePct;
         threshold = params.threshold_pct;
         hit = params.direction === 'up' ? changePct >= threshold - EPS
           : params.direction === 'down' ? changePct <= -threshold + EPS : Math.abs(changePct) >= threshold - EPS;
+      } else if (rule.kind === 'forecast_band_exit') {
+        // Bande P10–P90 de la dernière prévision ouverte émise au plus tard à la séance observée et non échue.
+        const forecast = bandForecastStmt.get(ticker, current.date, current.date, params.horizon, params.horizon);
+        if (!forecast) { report.skipped.no_open_forecast += 1; continue; }
+        const inBand = (close) => close >= forecast.p10 && close <= forecast.p90;
+        // Changement d'état : la séance précédente était dans la bande (ou antérieure à l'émission, la bande
+        // étant construite autour du cours de référence) et la séance observée en sort.
+        const issuedDate = forecast.issued_at.slice(0, 10);
+        const previousInside = previous.date < issuedDate || inBand(previous.close);
+        const side = current.close > forecast.p90 ? 'above' : current.close < forecast.p10 ? 'below' : null;
+        hit = previousInside && side !== null && (params.side === 'either' || params.side === side);
+        measured = current.close;
+        threshold = side === 'below' ? forecast.p10 : forecast.p90;
+        if (hit) bandContext = { forecast_id: forecast.id, horizon: forecast.horizon, issued_at: forecast.issued_at, target_date: forecast.target_date,
+          reference_price: forecast.reference_price, p10: forecast.p10, p50: forecast.p50, p90: forecast.p90, side };
       } else if (rule.kind === 'price_cross') {
         measured = current.close;
         threshold = params.level;
@@ -420,9 +496,69 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
         params,
         note: 'Observation de marché, pas une explication : aucune cause n’est attribuée.',
       };
-      const res = insert.run(`ale_${crypto.randomBytes(8).toString('hex')}`, rule.id, rule.owner_key_id, ticker, current.date, triggeredAt, measured, threshold, JSON.stringify(details));
-      if (res.changes) report.triggered += 1; else report.duplicates_ignored += 1;
+      if (bandContext) {
+        details.forecast = bandContext;
+        details.note = 'Sortie de l’intervalle P10–P90 d’une prévision ouverte. Une prévision est jugée à son échéance : '
+          + 'une sortie temporaire en cours de route est fréquente et ne l’invalide pas. Aucune cause n’est attribuée.';
+      }
+      record(rule, ticker, current.date, measured, threshold, details);
     }
   }
   return report;
+}
+
+/**
+ * Déclenchements « santé des jobs » : appelé par le planificateur quand une exécution se termine en échec
+ * (ou dégradée si la règle le demande). Seules les règles actives de clés actives sont servies ; un
+ * déclenchement par (règle, job, jour) — un job qui échoue en boucle ne produit pas une avalanche.
+ * Le message d'erreur est tronqué et débarrassé de tout ce qui ressemble à un secret ou une URL.
+ *
+ * @param {import('node:sqlite').DatabaseSync} db
+ * @param {{job: string, status: string, error?: string|null, started_at?: string, ended_at?: string, attempt?: number, correlation_id?: string|null}} run
+ * @returns {{triggered: number, duplicates_ignored: number, new_events: object[]}}
+ */
+export function recordJobHealthEvents(db, run, { now = new Date() } = {}) {
+  const report = { triggered: 0, duplicates_ignored: 0, new_events: [] };
+  if (!run || typeof run.job !== 'string' || !['failed', 'degraded'].includes(run.status)) return report;
+  const rules = db.prepare(`SELECT r.* FROM alert_rules r WHERE r.active = 1 AND r.kind = 'job_health'
+    AND EXISTS (SELECT 1 FROM api_keys k WHERE k.id = r.owner_key_id AND k.active = 1) ORDER BY r.id`).all();
+  if (!rules.length) return report;
+  const triggeredAt = now.toISOString();
+  const day = (run.ended_at || run.started_at || triggeredAt).slice(0, 10);
+  const error = run.error ? sanitizeJobError(run.error) : null;
+  const insert = db.prepare(`INSERT OR IGNORE INTO alert_events
+    (id, rule_id, owner_key_id, ticker, observation_date, triggered_at, measured_value, threshold, details_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  for (const rule of rules) {
+    const params = JSON.parse(rule.params_json);
+    if (params.jobs && !params.jobs.includes(run.job)) continue;
+    if (run.status === 'degraded' && !params.include_degraded) continue;
+    const id = `ale_${crypto.randomBytes(8).toString('hex')}`;
+    const subject = `${JOB_EVENT_PREFIX}${run.job}`;
+    const details = {
+      job: run.job, status: run.status, error, attempt: run.attempt ?? null, started_at: run.started_at ?? null, ended_at: run.ended_at ?? null,
+      correlation_id: run.correlation_id ?? null, params,
+      note: run.status === 'failed'
+        ? 'Échec d’un job planifié : consulter /admin (historique des jobs) et les journaux par identifiant de corrélation.'
+        : 'Exécution dégradée d’un job planifié : résultat partiel, à vérifier dans /admin.',
+    };
+    const res = insert.run(id, rule.id, rule.owner_key_id, subject, day, triggeredAt, run.status === 'failed' ? 1 : 0.5, 1, JSON.stringify(details));
+    if (res.changes) {
+      report.triggered += 1;
+      report.new_events.push({ id, alert_id: rule.id, owner_id: rule.owner_key_id, kind: rule.kind, ticker: subject, date: day,
+        summary: `Job ${run.job} : ${run.status === 'failed' ? 'échec' : 'dégradé'}${error ? ` — ${error}` : ''}`, payload: details });
+    } else report.duplicates_ignored += 1;
+  }
+  return report;
+}
+
+/** Message d'erreur sûr pour une notification : 240 caractères, URLs et jetons masqués. */
+export function sanitizeJobError(message) {
+  return String(message)
+    .replace(/https?:\/\/\S+/gi, '[url masquée]')
+    .replace(/\b(?:mrd|sk|pk|xox[abp]|ghp|gho|ghs|glpat)[-_][A-Za-z0-9_-]{8,}\b/g, '[jeton masqué]')
+    .replace(/\b[A-Za-z0-9+/_-]{32,}={0,2}\b/g, '[valeur masquée]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 240);
 }

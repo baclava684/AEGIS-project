@@ -1,5 +1,25 @@
 # Reprise précise — V8
 
+## Mise à jour du 2026-12-21 (branche `claude/busy-feynman-s2s2c5`)
+
+Livré et vérifié (`npm run verify:all` vert) : export CSV/Excel de tous les tableaux ; rapport TD-001
+(`docs/DIRECTION-REPORT-2026-12-21.md`) et retrait des appels acheter/vendre (ADR-019) ; moniteurs de sortie de
+bande P10–P90, de publication AMF et de santé des jobs ; sauvegardes testées en restauration avec rétention ;
+calendrier des séances (TD-018) ; registre public `/registre` ; balayage de backtests contre buy-and-hold et 1/N
+(TD-008) ; attestation des clôtures de consensus (TD-002) ; CLI `meridien` ; client SPA en fragments ; serveur HTTP découpé en modules de routes (`src/routes/`, `src/http/`) ; audit de biais.
+
+Actions qui demandent une décision ou un accès humain :
+
+1. **Barres fantômes** : `npm run db:purge-holiday-bars` (simulation) puis `-- --apply`, service arrêté, pour retirer
+   les 444 barres du 2019-12-25 de la base locale (sauvegarde vérifiée automatique avant suppression).
+2. **Seconde source de cours** : Stooq répond désormais par une page anti-robot ; configurer une clé (Tiingo,
+   EODHD, FMP…) et `QUOTE_FETCH_MODE=consensus` pour obtenir des clôtures recoupées et attestées.
+3. **Jobs en échec dans la base locale** : `meridien status` signale forecast_run, healthcheck, weekly_report,
+   ingest_* en échec ou dégradés à leur dernière exécution ; créer une règle d'alerte « Santé des jobs ».
+4. **Piste de recherche** (rapport TD-001 §2.3) : momentum transversal à 90 jours (IC +0,044) à tester en
+   pré-enregistrement sur un univers point-in-time, sans réactivation en production avant validation.
+
+
 Date : 2026-12-14 · branche `arena/788c7e0e-meridian-project`.
 
 ## Dernier état connu

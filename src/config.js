@@ -67,6 +67,8 @@ export function loadConfig(overrides = {}) {
     dbPath: path.resolve(ROOT_DIR, process.env.DB_PATH || './data/meridien.db'),
     vaultPath: path.resolve(ROOT_DIR, process.env.OBSIDIAN_VAULT_PATH || './Méridien-Vault'),
     vaultBackupDir: path.resolve(ROOT_DIR, process.env.VAULT_BACKUP_DIR || './.vault-backups'),
+    // Nombre de snapshots SQLite conservés (les plus récents) ; chaque snapshot est testé en restauration.
+    sqliteBackupRetention: Math.min(365, intEnv('SQLITE_BACKUP_RETENTION', 14)),
     obsidianRestUrl: process.env.OBSIDIAN_REST_URL || '',
     obsidianRestKey: process.env.OBSIDIAN_REST_KEY || '',
     // auto : Mode 2 (REST) uniquement si URL + clé sont fournies ; `filesystem` force le Mode 1
@@ -170,6 +172,8 @@ export function loadConfig(overrides = {}) {
     backfillConcurrency: Math.max(1, Math.min(16, intEnv('BACKFILL_CONCURRENCY', 4))),
     // Envoi sortant des alertes via webhooks HTTPS chiffrés (opt-in explicite).
     enableAlertWebhooks: boolEnv('ENABLE_ALERT_WEBHOOKS', false),
+    // TD-001 / ADR-019 : aucun appel acheter/vendre tant que le signal directionnel n'est pas validé.
+    directionalSignalValidated: boolEnv('DIRECTIONAL_SIGNAL_VALIDATED', false),
     // Référence explicite des backtests de stratégie (titre présent en base, même devise) ; vide = aucune comparaison.
     // Résultats d'études de recherche (ex. npm run research:alpha158), lus par l'API.
     researchArtifactsDir: process.env.RESEARCH_ARTIFACTS_DIR || path.join(ROOT_DIR, 'data', 'research-artifacts'),

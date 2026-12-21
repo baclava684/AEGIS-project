@@ -1,4 +1,5 @@
 import { zonedParts, zonedTimeToUtc } from '../scheduler/calendar.js';
+import { SUPPORTED_EXCHANGES, earlyCloseTime, isTradingDay, nextTradingDay } from './exchangeCalendar.js';
 
 /** Refuse notamment les dates normalisées implicitement par JavaScript (30 février, etc.). */
 export function isValidCivilDate(value) {
@@ -7,13 +8,34 @@ export function isValidCivilDate(value) {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-/** Une échéance le week-end attend le lundi ; un jour férié non couvert reste en attente. */
-export function expectedClosingDate(deadline) {
+/** Place de cotation reconnue par le calendrier des séances (suffixe du ticker), ou null. */
+export function exchangeOf(ticker) {
+  const suffix = String(ticker || '').toUpperCase().match(/\.([A-Z]+)$/)?.[1];
+  return suffix && SUPPORTED_EXCHANGES.includes(suffix) ? suffix : null;
+}
+
+/**
+ * Séance attendue pour une échéance : la première séance ≥ échéance. Avec un ticker d'une place prise en
+ * charge, les jours fériés de cette place sont sautés (TD-018) ; sans place connue, seul le week-end est
+ * reporté au lundi (un jour férié non couvert reste alors en attente).
+ */
+export function expectedClosingDate(deadline, { ticker = null } = {}) {
   if (!isValidCivilDate(deadline)) return null;
+  const exchange = exchangeOf(ticker);
+  if (exchange) return nextTradingDay(exchange, deadline);
   const date = new Date(`${deadline}T00:00:00Z`);
   if (date.getUTCDay() === 6) date.setUTCDate(date.getUTCDate() + 2);
   else if (date.getUTCDay() === 0) date.setUTCDate(date.getUTCDate() + 1);
   return date.toISOString().slice(0, 10);
+}
+
+/** Vrai si la date est une séance de la place du ticker (week-end et jours fériés exclus ; place inconnue : week-end seul). */
+export function isSessionDate(ticker, date) {
+  if (!isValidCivilDate(date)) return false;
+  const exchange = exchangeOf(ticker);
+  if (exchange) return isTradingDay(exchange, date);
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return day !== 0 && day !== 6;
 }
 
 export function marketDate(now = new Date(), timezone = 'Europe/Paris') {
@@ -27,7 +49,7 @@ export function addCalendarDays(date, days) {
 }
 
 /** Seules les places dont les heures normales sont connues sont éligibles automatiquement.
- * Les séances écourtées/jours fériés ne sont pas déduits de cette table : une attestation
+ * Jours fériés et séances écourtées viennent de `exchangeCalendar.js` (TD-018) ; une attestation
  * explicite reste obligatoire, et une prévision du jour même n'est jamais calibrée. */
 const MARKET_SCHEDULES = {
   PA: { timezone: 'Europe/Paris', closeHour: 17, closeMinute: 30 },
@@ -56,7 +78,7 @@ export function isUntrustedSource(value) {
 export function hasVerifiedClose(quote, { now = new Date() } = {}) {
   const date = String(quote?.date || '');
   const market = marketSchedule(quote?.ticker);
-  if (!market || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !expectedClosingDate(date) || expectedClosingDate(date) !== date) return false;
+  if (!market || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !isValidCivilDate(date) || !isSessionDate(quote?.ticker, date)) return false;
   const verifiedAt = String(quote?.close_verified_at || '');
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(verifiedAt) ||
       !isValidCivilDate(verifiedAt.slice(0, 10))) return false;
@@ -64,7 +86,10 @@ export function hasVerifiedClose(quote, { now = new Date() } = {}) {
       typeof quote?.source !== 'string' || !quote.source.trim() || isUntrustedSource(quote.source)) return false;
   const timestamp = Date.parse(verifiedAt);
   const [year, month, day] = date.split('-').map(Number);
-  const close = zonedTimeToUtc({ year, month, day, hour: market.closeHour, minute: market.closeMinute }, market.timezone).getTime();
+  // Séance écourtée (24 et 31 décembre selon la place) : la clôture réelle est plus tôt.
+  const exchange = exchangeOf(quote?.ticker);
+  const early = exchange ? earlyCloseTime(exchange, date) : null;
+  const close = zonedTimeToUtc({ year, month, day, hour: early?.hour ?? market.closeHour, minute: early?.minute ?? market.closeMinute }, market.timezone).getTime();
   return Number.isFinite(timestamp) && timestamp >= close + 3600000 && timestamp <= now.getTime();
 }
 
@@ -75,7 +100,7 @@ export function hasVerifiedOutcome(row, { now = new Date() } = {}) {
   const deadline = row?.target_date || row?.deadline;
   const resolved = Date.parse(row?.resolved_at || row?.updated || '');
   const price = row?.outcome_price ?? row?.resolved_price;
-  const expected = expectedClosingDate(deadline);
+  const expected = expectedClosingDate(deadline, { ticker: row?.ticker });
   const market = marketSchedule(row?.ticker);
   const issued = Date.parse(row?.issued_at || row?.posted_at || '');
   if (!expected || !market || !Number.isFinite(issued)) return false;
@@ -106,7 +131,7 @@ export function hasVerifiedOutcome(row, { now = new Date() } = {}) {
  * charge ou du mauvais jour restent en attente. Un jour férié exige une revue humaine.
  */
 export function findClosingQuote(db, ticker, deadline, { now = new Date(), timezone = 'Europe/Paris', today = null } = {}) {
-  const expected = expectedClosingDate(deadline);
+  const expected = expectedClosingDate(deadline, { ticker });
   const localToday = marketDate(now, marketSchedule(ticker)?.timezone || timezone);
   const asOf = today || localToday;
   if (!ticker || !expected || expected > asOf || expected > localToday) return null;

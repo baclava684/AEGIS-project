@@ -1,0 +1,252 @@
+// Fragment du client SPA — Utilitaires : configuration, i18n, échappement, API, formats, Markdown, graphique SVG.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
+  'use strict';
+
+  const cfgEl = document.getElementById('app-config');
+  let config = {};
+  try {
+    config = cfgEl ? JSON.parse(cfgEl.textContent || '{}') : {};
+  } catch {
+    config = {};
+  }
+  const I18N = config.translations || {};
+  const normalizeLocale = (value) => {
+    const raw = String(value || '').trim().toLowerCase().replace('_', '-');
+    if (raw === 'fr' || raw.startsWith('fr-')) return 'fr-FR';
+    if (raw === 'en' || raw.startsWith('en-')) return 'en';
+    return 'fr-FR';
+  };
+  let locale = normalizeLocale(config.locale || 'fr-FR');
+  try {
+    const savedLocale = localStorage.getItem('meridien_locale');
+    if (savedLocale && I18N[normalizeLocale(savedLocale)]) locale = normalizeLocale(savedLocale);
+  } catch { /* stockage local indisponible */ }
+  document.documentElement.setAttribute('lang', locale === 'en' ? 'en' : 'fr');
+  const root = document.getElementById('app-main');
+  const navLinks = [...document.querySelectorAll('#main-nav a')];
+  // Traduction : locale active -> fr-FR -> clé. Les valeurs peuvent contenir du HTML.
+  const t = (key, vars) => {
+    const dict = I18N[locale] || I18N['fr-FR'] || {};
+    let value = dict[key];
+    if (value === undefined) value = (I18N['fr-FR'] || {})[key];
+    // Clé absente : renvoyée échappée (une clé dynamique ne doit jamais devenir du HTML brut ; cf. i18n.translate).
+    if (value === undefined) value = String(key).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    if (vars && typeof value === 'string') {
+      for (const [name, replacement] of Object.entries(vars)) {
+        value = value.split(`{${name}}`).join(String(replacement));
+      }
+    }
+    return value;
+  };
+
+  // ---------------------------------------------------------------------------
+  // Utilitaires
+  // ---------------------------------------------------------------------------
+  const fmt = (n, d = 2) => (n === null || n === undefined || Number.isNaN(Number(n))
+    ? null
+    : new Intl.NumberFormat(locale, { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n)));
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const dateFr = (iso) => {
+    if (!iso) return null;
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? esc(String(iso).slice(0, 10)) : new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(d);
+  };
+  const dateTimeFr = (iso) => {
+    if (!iso) return null;
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? esc(String(iso)) : new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' }).format(d);
+  };
+  const num = (v) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
+  const parseJson = (raw, fallback) => {
+    try {
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  };
+
+  /** Appels API : en-tête anti-CSRF sur toute écriture, erreurs typées. */
+  async function api(url, opts = {}) {
+    const method = String(opts.method || 'GET').toUpperCase();
+    const headers = { ...(opts.headers || {}) };
+    if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (method !== 'GET' && method !== 'HEAD') headers['X-Requested-With'] = 'meridien-spa';
+    const res = await fetch(url, { ...opts, method, headers, credentials: 'same-origin' });
+    const text = await res.text();
+    let data = {};
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = { error: text.slice(0, 200) };
+      }
+    }
+    if (!res.ok) {
+      const err = new Error(data.error || t('common.apiError', { status: res.status }));
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  let toastTimer = null;
+  function notify(message, kind = 'info') {
+    let el = document.getElementById('app-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'app-toast';
+      el.className = 'c-toast';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      document.body.appendChild(el);
+    }
+    el.className = `c-toast c-toast--${kind}`;
+    el.textContent = message;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.hidden = true; }, 6000);
+  }
+
+  function errorCard(err) {
+    const hint = err && err.status === 401
+      ? `<p>${t('common.apiKeyOrSession')} (<a href="/admin" data-link>${t('common.adminConsole')}</a>).</p>`
+      : '';
+    return `<div class="c-card"><h2>${t('common.error')}</h2><p>${esc(err?.message || t('common.unknownError'))}</p>${hint}</div>`;
+  }
+
+  async function refreshHealth() {
+    try {
+      const h = await api('/health');
+      const footer = document.getElementById('footer-health');
+      footer.className = `c-status c-status--${h.status === 'ok' ? 'ok' : h.status === 'degraded' ? 'degraded' : 'down'}`;
+      footer.innerHTML = `<span class="c-status__dot"></span>${t('common.status')} : ${esc(h.status.toUpperCase())}`
+        + ` · ${t('status.vaultShort')} : ${h.vault.synced_at ? esc(h.vault.synced_at.slice(0, 19).replace('T', ' ')) : t('common.notSynced')}`
+        + ` · ${t('status.pendingFile')} ${h.vault.pending_writes}`;
+
+      const banner = document.getElementById('degraded-banner');
+      if (h.status !== 'ok' || h.demo_data || h.unverified_legacy_data) {
+        banner.hidden = false;
+        document.getElementById('degraded-banner-text').textContent =
+          (h.demo_data ? t('common.demoDataNotice') : '')
+          + (h.unverified_legacy_data ? t('common.unverifiedHistory') : '')
+          + (h.status !== 'ok' ? `${t('common.partialData')} — ${t('common.mode')} ${h.status.toUpperCase()}`
+            + ` · ${t('common.sourcesDown')} : ${((h.sources?.sourcesDown || []).join(', ') || t('common.noneDown'))}`
+            + ` · ${t('status.lastSync')} : ${h.vault.synced_at || t('common.unknown')}` : '');
+      } else {
+        banner.hidden = true;
+      }
+      return h;
+    } catch (err) {
+      const footer = document.getElementById('footer-health');
+      footer.className = 'c-status c-status--down';
+      footer.innerHTML = `<span class="c-status__dot"></span>${t('common.apiUnavailable')} : ${esc(err.message)}`;
+      return null;
+    }
+  }
+
+  /** Rendu Markdown minimal et sûr (échappement systématique avant toute transformation). */
+  function renderMarkdown(md) {
+    const inline = (t) => esc(t)
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]*)\)/g, '<a href="$2" rel="noopener noreferrer">$1</a>');
+    const out = [];
+    let inList = false;
+    let inCode = false;
+    let codeBuf = [];
+    let para = [];
+    const flushPara = () => { if (para.length) { out.push(`<p>${inline(para.join(' '))}</p>`); para = []; } };
+    const closeList = () => { if (inList) { out.push('</ul>'); inList = false; } };
+
+    for (const line of String(md || '').replace(/\r\n/g, '\n').split('\n')) {
+      if (line.trim().startsWith('```')) {
+        flushPara();
+        closeList();
+        if (inCode) {
+          out.push(`<pre class="c-code">${esc(codeBuf.join('\n'))}</pre>`);
+          codeBuf = [];
+          inCode = false;
+        } else {
+          inCode = true;
+        }
+        continue;
+      }
+      if (inCode) { codeBuf.push(line); continue; }
+      const heading = line.match(/^(#{1,4})\s+(.*)$/);
+      if (heading) {
+        flushPara();
+        closeList();
+        const level = Math.min(6, heading[1].length + 1);
+        out.push(`<h${level}>${inline(heading[2])}</h${level}>`);
+        continue;
+      }
+      const item = line.match(/^\s*[-*]\s+(.*)$/);
+      if (item) {
+        flushPara();
+        if (!inList) { out.push('<ul>'); inList = true; }
+        out.push(`<li>${inline(item[1])}</li>`);
+        continue;
+      }
+      const quote = line.match(/^>\s?(.*)$/);
+      if (quote) {
+        flushPara();
+        closeList();
+        out.push(`<blockquote>${inline(quote[1])}</blockquote>`);
+        continue;
+      }
+      if (!line.trim()) { flushPara(); closeList(); continue; }
+      para.push(line.trim());
+    }
+    flushPara();
+    closeList();
+    if (inCode) out.push(`<pre class="c-code">${esc(codeBuf.join('\n'))}</pre>`);
+    return out.join('\n');
+  }
+
+  function renderSvgChart(quotes, fc) {
+    if (!quotes || quotes.length === 0) return `<p class="t-micro">${t('common.noPriceSeries')}</p>`;
+    const ordered = [...quotes].reverse();
+    const vals = ordered.map((q) => q.close);
+    const all = [...vals, ...(fc ? [fc.p10, fc.p50, fc.p90] : [])];
+    const minV = Math.min(...all) * 0.97;
+    const maxV = Math.max(...all) * 1.03;
+    const W = 680;
+    const H = 260;
+    const pL = 48;
+    const pR = 20;
+    const pT = 16;
+    const pB = 26;
+    const xEnd = fc ? pL + (W - pL - pR) * 0.72 : W - pR;
+    const sx = (i) => pL + (i / Math.max(1, vals.length - 1)) * (xEnd - pL);
+    const sy = (v) => pT + ((maxV - v) / Math.max(0.01, maxV - minV)) * (H - pT - pB);
+    const path = vals.map((v, i) => `${i === 0 ? 'M' : 'L'}${sx(i).toFixed(1)},${sy(v).toFixed(1)}`).join(' ');
+    const mm = vals.map((_, i) => {
+      const slice = vals.slice(Math.max(0, i - 19), i + 1);
+      return slice.reduce((a, b) => a + b, 0) / slice.length;
+    });
+    const mmPath = mm.map((v, i) => `${i === 0 ? 'M' : 'L'}${sx(i).toFixed(1)},${sy(v).toFixed(1)}`).join(' ');
+    let grid = '';
+    for (let i = 0; i <= 4; i++) {
+      const v = minV + (i / 4) * (maxV - minV);
+      const y = sy(v);
+      grid += `<line x1="${pL}" y1="${y.toFixed(1)}" x2="${W - pR}" y2="${y.toFixed(1)}" stroke="var(--viz-grid)"/>`
+        + `<text x="${pL - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-family="var(--font-mono)" font-size="10" fill="var(--text-low)">${v.toFixed(0)}</text>`;
+    }
+    let proj = '';
+    if (fc) {
+      const lx = sx(vals.length - 1);
+      const ly = sy(vals[vals.length - 1]);
+      proj = `<polygon points="${lx.toFixed(1)},${ly.toFixed(1)} ${W - pR},${sy(fc.p90).toFixed(1)} ${W - pR},${sy(fc.p10).toFixed(1)}" fill="var(--viz-band)" stroke="var(--accent-line)"/>`
+        + `<line x1="${lx.toFixed(1)}" y1="${ly.toFixed(1)}" x2="${W - pR}" y2="${sy(fc.p50).toFixed(1)}" stroke="var(--accent)" stroke-width="2"/>`
+        + `<line x1="${lx.toFixed(1)}" y1="${ly.toFixed(1)}" x2="${W - pR}" y2="${sy(fc.p10).toFixed(1)}" stroke="var(--down)" stroke-dasharray="5 4"/>`;
+    }
+    return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;" role="img" aria-label="${t('common.chartAria')}">`
+      + grid + proj
+      + `<path d="${mmPath}" fill="none" stroke="var(--info)" stroke-width="1.2" stroke-dasharray="3 3"/>`
+      + `<path d="${path}" fill="none" stroke="var(--text-hi)" stroke-width="1.8"/>`
+      + `<text x="${pL}" y="${H - 6}" font-family="var(--font-mono)" font-size="10" fill="var(--text-low)">${esc(ordered[0].date)}</text>`
+      + `<text x="${xEnd.toFixed(1)}" y="${H - 6}" text-anchor="end" font-family="var(--font-mono)" font-size="10" fill="var(--text-mid)">${esc(ordered[ordered.length - 1].date)}</text>`
+      + '</svg>';
+  }
+

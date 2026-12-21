@@ -126,6 +126,8 @@ npm run benchmark:algorithm -- --json
 - **How are forecasts built?** Read the [forecasting algorithm](docs/ALGORITHM.md) and [forecast governance](docs/FORECAST-GOVERNANCE.md).
 - **Do the results hold up?** Inspect the [benchmarks and limitations](docs/BENCHMARKS.md), [raw reports](docs/benchmarks/), and [rejected experiments](docs/DISCOVERY-REPORT.md).
 - **Want to test a signal?** Start with the [quantitative research guide](docs/QUANTITATIVE-RESEARCH.md) and [event-driven simulation](docs/EVENT-SIMULATION.md).
+- **Does the direction of a forecast beat chance?** No — see the [TD-001 report](docs/DIRECTION-REPORT-2026-12-21.md) (528 Paris-listed stocks, 10 years). Méridien therefore publishes P10–P90 ranges without buy/sell calls ([ADR-019](docs/adr/019-retrait-appel-directionnel.md)); the live record is on the public `/registre` page.
+- **Prefer the terminal?** The read-only [`meridien` CLI](docs/CLI.md) prints status, forecasts, the track record and company briefs as tables, JSON or CSV.
 
 ## Join the project
 
