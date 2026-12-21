@@ -155,3 +155,26 @@ test('Vault : resynchronisation sans changement → aucune note réécrite ; ind
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('Vault : un secteur exposé sans société suivie est cité en texte, jamais lié (aucun lien cassé)', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-vault-sector-'));
+  const db = openDatabase(path.join(tmp, 'test.db'));
+  try {
+    migrateUp(db);
+    seedDatabase(db);
+    db.prepare(`INSERT INTO macro_signals (id, theme, indicator, value, unit, period, direction, impact_duration_days, severity, sectors_json, source, schema_version, created, updated)
+      VALUES ('m_fantome', 'Taux', 'Indicateur fantôme', 1.5, '%', '2026-12', 'hausse', 30, 'moyen', ?, 'fixture:macro', 1, 'x', 'x')`)
+      .run(JSON.stringify(['Secteur Fantôme']));
+    const vault = new ObsidianVaultClient({ vaultPath: path.join(tmp, 'vault'), backupDir: path.join(tmp, 'bk'), db });
+    await vault.syncAllFromDb(db);
+    const integrity = await vault.integrityCheck();
+    assert.equal(integrity.broken_links_count, 0, JSON.stringify(integrity.broken_links));
+    const macroDir = path.join(tmp, 'vault', '08_Macro_Secteurs');
+    const note = fs.readdirSync(macroDir).map((f) => fs.readFileSync(path.join(macroDir, f), 'utf8')).find((c) => c.includes('Indicateur fantôme'));
+    assert.match(note, /Secteur Fantôme \(secteur non suivi\)/);
+    assert.doesNotMatch(note, /\[\[SECTEUR--secteur-fantome\]\]/);
+  } finally {
+    closeDatabase(db);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

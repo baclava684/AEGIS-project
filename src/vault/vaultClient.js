@@ -909,6 +909,11 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
 
     // 4. Macro & Secteurs (08_Macro_Secteurs)
     const sectorsSet = new Set(companies.map((c) => c.sector));
+    // Seuls les secteurs d'au moins une société suivie ont une note : un lien vers un autre secteur
+    // serait cassé (contrôle d'intégrité). Les secteurs non suivis restent cités en texte brut.
+    const trackedSectorSlugs = new Set([...sectorsSet].map((sec) => slugify(sec)));
+    const sectorLinks = (list) => list.filter((sec) => trackedSectorSlugs.has(slugify(sec))).map((sec) => `SECTEUR--${slugify(sec)}`);
+    const sectorText = (list) => list.map((sec) => (trackedSectorSlugs.has(slugify(sec)) ? `[[SECTEUR--${slugify(sec)}]]` : `${sec} (secteur non suivi)`)).join(', ');
     for (const sec of sectorsSet) {
       const secCos = companies.filter((c) => c.sector === sec).map((c) => c.ticker);
       await syncUpsert({
@@ -937,14 +942,14 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
         type: 'macro',
         filename: `MACRO--${indicatorSlug}.md`,
         status: 'active',
-        links: mSectors.map((s) => `SECTEUR--${slugify(s)}`),
+        links: sectorLinks(mSectors),
         tags: ['macro', slugify(m.theme)],
         source: { name: m.source, url: null, retrieved_at: m.updated },
         autoBody: `# Macro — ${m.theme}
 - Source : ${m.source}${isDemoSource(m.source) ? ' · EXEMPLE DE DÉMONSTRATION FICTIF' : ''}
 - Indicateur : ${m.indicator} = **${m.value ?? 'donnée manquante'} ${m.unit || ''}** (${m.period})
 - Direction : ${m.direction} · Durée d'impact : **${m.impact_duration_days} jours** · Degré de sérieux : **${m.severity}**
-- Secteurs exposés : ${mSectors.map((s) => `[[SECTEUR--${slugify(s)}]]`).join(', ')}`,
+- Secteurs exposés : ${sectorText(mSectors) || 'aucun'}`,
       });
       written += 1;
     }
@@ -960,7 +965,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
       });
       const links = [
         ...nTickers,
-        ...nSectors.map((s) => `SECTEUR--${slugify(s)}`),
+        ...sectorLinks(nSectors),
         ...impactedFcs.map((f) => f.id),
         ...impactedStrats.map((s) => `STRAT--${s.slug}`),
       ];
