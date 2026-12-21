@@ -1,21 +1,36 @@
 # État courant de livraison et conditions de clôture
 
-21 décembre 2026. Ce document résume le **dernier état**, sans remplacer l’historique
-des rapports de chaque tranche. Ne pas lire un ancien compteur comme résultat actuel.
+21 décembre 2026 (OPERATION OVERDRIVE — audit global et passe dépôts). Ce document
+résume le **dernier état**, sans remplacer l’historique des rapports de chaque tranche.
+Ne pas lire un ancien compteur comme résultat actuel.
 
 ## Vérifié localement
 
-- `npm run verify:all` : **plus de 700 tests, 0 échec** (compte exact dans le dernier rapport de session) ; syntaxe, secrets, lint, contrats,
-  couverture (lignes ≥ 92 %, branches ≥ 80 %), build et smoke HTTP.
+- **2026-12-21** : `npm run verify:all` : **718 tests, 26 suites, 0 échec** ;
+  syntaxe, secrets, lint, contrats, couverture (lignes ≥ 92 %, branches ≥ 80 %),
+  build et smoke HTTP. `npm audit` : 0 vulnérabilité. Audit statique
+  `npm run audit:static` (semgrep règles locales + detect-secrets baseline revue)
+  : **0 constat bloquant**. Détails : `docs/AUDIT-2026-12-21.md` ; catalogue API :
+  `docs/API-CATALOGUE.md`.
 - Application réelle démarrée sur la base réelle (528 sociétés, aucune donnée de
-  démonstration) : `/health`, pages, API sociétés/prévisions/movers/macro répondent ;
-  démarrage ≈ 2 s (contre 22 s avant ADR-014), stable au redémarrage.
+  démonstration) : `/health` (honnête en `degraded` sans egress), pages, API
+  sociétés/prévisions/movers/macro répondent ; 11 routes 200 ; démarrage ≈ 2 s
+  (contre 22 s avant ADR-014), stable au redémarrage.
 - Sources réelles sondées le 21/12/2026 : `docs/verification/LIVE-PROBE-2026-12-21.md`
   (BCE, Frankfurter, SEC data, GLEIF, GDELT, Eurostat, OCDE, AMF opérationnels ;
   Stooq/Yahoo limités depuis l’IP sortante partagée).
-- Fiche société : graphique interactif (10 ans d'OHLCV), carte « Facteurs Alpha158 » issue de
-  l'étude réelle `npm run research:alpha158` (515 sociétés) ; backtests avec statistiques Lean et
-  référence configurable (`BACKTEST_BENCHMARK_TICKER`).
+- **Aucune API live certifiée depuis cet environnement** (egress restreinte à
+  GitHub/npm/PyPI) : la première collecte réelle doit être observée sur un
+  poste autorisé (RUNBOOK).
+- Fiche société : graphique interactif (10 ans d'OHLCV, Lightweight Charts
+  vendorisé), carte « Facteurs Alpha158 » issue de l'étude réelle
+  `npm run research:alpha158` (515 sociétés) ; backtests avec statistiques Lean
+  et référence configurable (`BACKTEST_BENCHMARK_TICKER`).
+- CI : actions épinglées SHA (checkout v7.0.1, setup-node v7.2.0), job
+  `workflow-security` (actionlint, zizmor, shellcheck, OSV-Scanner), gitleaks
+  avec config allowlistée et portée `HEAD`, dependabot actif.
+- État antérieur (14 décembre) : 420 tests, OpenAPI 53 chemins, contrôle
+  navigateur admin `docs/verification/sec-queue-review-browser.json`.
 - Aucune exactitude financière réelle n’est certifiée par ces résultats.
 
 ## Livré dans les dernières tranches

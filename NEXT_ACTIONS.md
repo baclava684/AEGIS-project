@@ -211,6 +211,24 @@ Exige une décision ou un accès :
 5. Rafraîchir le registre avant toute intégration : `npm run oss:registry`, puis `node scripts/oss-catalogue-doc.js`.
 
 
+## Reprise — audit global OPERATION OVERDRIVE (2026-12-21)
+
+Réalisé : audit statique outillé reproductible (`npm run audit:static`), revue
+XSS/injection complète, CI épinglée SHA + dependabot, catalogue `public-apis`
+exploité (`docs/API-CATALOGUE.md`), démarrage réel et redémarrage vérifiés,
+rapport `docs/AUDIT-2026-12-21.md`, notes vault ajoutées.
+
+Reste, par ordre de valeur :
+
+1. **Premier live réel** sur poste avec egress : `npm run ops:check` + observateur
+   `/health` — confirmer que les 31 fournisseurs remontent réellement (aucun
+   appel réseau possible depuis l'environnement d'audit).
+2. Propriétaire : révoquer la clé FMP de l'historique (`388d84b`) — toujours ouvert.
+3. Backlog candidats API (Duceus initiés EU, Registry Pages, EU ETF PRIIPs,
+   OpenMercantil) : spécification + licence + fixtures + test live dans cet ordre.
+4. TD-A1 : protocole `javascript:` sur `link()` Admin (voir TECH_DEBT).
+5. Intégrer shellcheck/gitleaks locaux dans RUNBOOK §outils quand l'accès aux
+   binaires est disponible.
 ## OPERATION OVERDRIVE — 2026-12-21
 
 Livré : isolation des tests vis-à-vis du `.env` local, CI durcie (actions épinglées, zizmor,

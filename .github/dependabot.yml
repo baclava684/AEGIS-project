@@ -1,17 +1,27 @@
+# Dépendances surveillées automatiquement (SECURITY.md §dépendances).
+# Mises à jour groupées, hebdomadaires, sans réécriture d'historique :
+# le dépôt n'a que des devDependencies (eslint, globals) et aucune dépendance runtime.
 version: 2
 updates:
-  # Outils de développement npm (eslint, globals) : aucune dépendance runtime.
   - package-ecosystem: npm
-    directory: /
+    directory: "/"
     schedule:
       interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Paris
     open-pull-requests-limit: 5
     groups:
-      dev-tooling:
-        patterns: ["*"]
-  # Actions GitHub épinglées par empreinte : Dependabot met à jour l'empreinte et le commentaire de version.
+      eslint-minor-patch:
+        patterns:
+          - "eslint*"
+          - "globals"
+
   - package-ecosystem: github-actions
-    directory: /
+    directory: "/"
     schedule:
       interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Paris
     open-pull-requests-limit: 5
