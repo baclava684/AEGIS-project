@@ -83,6 +83,11 @@ export function loadConfig(overrides = {}) {
     vaultWatch: boolEnv('VAULT_WATCH', true),
     // Historique Git du vault : ask (défaut, aucun dépôt créé sans accord) | on | off.
     vaultGitBackup: String(process.env.VAULT_GIT_BACKUP || 'ask').trim().toLowerCase(),
+    // Vault déplacé (ex. sorti de OneDrive) : rattachement automatique au vault qu'Obsidian déclare, si un seul
+    // correspond (src/vault/obsidianRegistry.js). Réglable aussi dans Paramètres → Obsidian.
+    vaultAutoRelocate: boolEnv('VAULT_AUTO_RELOCATE', true),
+    // Fichier obsidian.json à lire à la place des emplacements standard ; `off` coupe la détection.
+    obsidianConfigPath: String(process.env.OBSIDIAN_CONFIG_PATH || '').trim(),
 
     // Mode réel par défaut : sources live actives, aucune donnée de démonstration (SEED_DEMO_DATA=true pour l'ancienne démo).
     enableLiveFetch: boolEnv('ENABLE_LIVE_FETCH', true),

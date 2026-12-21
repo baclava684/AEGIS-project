@@ -11,26 +11,40 @@
  *   (`syncAllFromDb()` reconstruit l'index à chaque passage).
  * - « Synchroniser maintenant » : même travail que `npm run vault:sync` (base → vault, mémoire technique,
  *   sauvegarde Git en Mode 1, contrôle d'intégrité), exécuté sous le verrou du job `vault_sync`.
+ * - Vault déplacé (Mode 1) : au démarrage, puis au plus toutes les 10 min au passage du job `vault_sync`, le
+ *   registre d'Obsidian (`obsidian.json`) est relu. Si le vault configuré est périmé (dossier OneDrive/Dropbox/
+ *   iCloud, absent, sans `.obsidian`) et qu'un seul vault déclaré correspond (marque Méridien, sinon même nom de
+ *   dossier), Méridien s'y rattache seul : réglage enregistré (`system:auto-relocate`), audit, synchronisation
+ *   complète. L'ancien dossier n'est jamais modifié ni supprimé, aucun fichier n'est copié.
  */
+import crypto from 'node:crypto';
+import path from 'node:path';
 import { ObsidianVaultClient } from './vaultClient.js';
 import { RestVaultStorage } from './storage.js';
 import { syncTechnicalMemory } from './techMemory.js';
 import { VaultWatcher } from './watcher.js';
 import {
   effectiveMode, persistVaultSettings, previewVaultSettings, publicVaultSettings, resetVaultSettings,
-  resolveVaultSettings, secretsStorageStatus, vaultClientOptions,
+  resolveVaultSettings, secretsStorageStatus, validateVaultPath, vaultClientOptions,
 } from './settings.js';
 import { httpError } from '../errors.js';
+import {
+  AUTO_RELOCATE_ACTOR, detectVaultRelocation, inspectVaultFolder, readObsidianRegistry, samePath,
+} from './obsidianRegistry.js';
 
 const JOB = 'vault_sync';
+const RELOCATION_CHECK_EVERY_MS = 10 * 60_000;
+const DETECTION_CACHE_MS = 15_000;
 
 export class VaultSyncService {
   /**
-   * @param {{ db: any, config: object, logger?: any, rootDir: string, watchDebounceMs?: number, watchImpl?: Function }} opts
+   * @param {{ db: any, config: object, logger?: any, rootDir: string, watchDebounceMs?: number, watchImpl?: Function,
+   *   relocationCheckEveryMs?: number, registryReader?: Function }} opts
    * `config` est la configuration du contexte : ses champs vault sont mis à jour avec les valeurs effectives
    * (les scripts lancés depuis l'application en héritent) ; une copie initiale sert de « configuration serveur ».
    */
-  constructor({ db, config, logger = null, rootDir, watchDebounceMs = 2000, watchImpl = undefined }) {
+  constructor({ db, config, logger = null, rootDir, watchDebounceMs = 2000, watchImpl = undefined,
+    relocationCheckEveryMs = RELOCATION_CHECK_EVERY_MS, registryReader = readObsidianRegistry }) {
     this.db = db;
     this.config = config;
     this.baseConfig = Object.freeze({ ...config });
@@ -48,6 +62,11 @@ export class VaultSyncService {
     this.queue = Promise.resolve();
     this.integrityTimer = null;
     this.lastWatchIntegrityAt = 0;
+    this.relocationCheckEveryMs = relocationCheckEveryMs;
+    this.registryReader = registryReader;
+    this.lastRelocationCheckAt = 0;
+    this.lastRelocation = null;
+    this.detectionCache = null;
     this.settings = resolveVaultSettings({ db, config: this.baseConfig });
   }
 
@@ -57,6 +76,8 @@ export class VaultSyncService {
    */
   createVaultClient(extra = {}) {
     if (this.settings.rest_key_error) this.lastError = this.settings.rest_key_error;
+    // Avant la première écriture : un vault déplacé hors de OneDrive est retrouvé avant de recréer l'ancien dossier.
+    this.#startupRelocation();
     try {
       if (this.settings.vault_mode === 'rest' && (!this.settings.rest_url || !this.settings.rest_key)) {
         throw new Error(this.settings.rest_key_error || 'mode REST sans URL ni clé utilisable');
@@ -115,8 +136,25 @@ export class VaultSyncService {
     this.vault = vault;
     this.scheduler = scheduler;
     this.providers = providers;
+    this.#wrapScheduledSync();
     this.applySchedule();
     return this;
+  }
+
+  /**
+   * Contrôle de relocalisation au passage du job `vault_sync` (verrou du job déjà détenu) : si Méridien change
+   * d'emplacement, le passage devient une synchronisation complète du nouveau vault.
+   */
+  #wrapScheduledSync() {
+    const handlers = this.scheduler?.handlers;
+    const original = handlers?.[JOB];
+    if (typeof original !== 'function' || original.vaultRelocation) return;
+    const wrapped = async () => {
+      const moved = await this.#scheduledRelocation();
+      return moved ? this.#fullSync({ trigger: 'relocation', git: false }) : original();
+    };
+    wrapped.vaultRelocation = true;
+    handlers[JOB] = wrapped;
   }
 
   /** Démarre l'automatisation (appelé là où le scheduler démarre) : calendrier + surveillance. */
@@ -285,28 +323,7 @@ export class VaultSyncService {
     const lease = this.db.prepare('SELECT acquired_at FROM job_locks WHERE job = ?').get(JOB);
     let warning = null;
     try {
-      const previousSettings = this.settings;
-      const nextSettings = reset
-        ? { ...this.settings.server_defaults, rest_key: this.baseConfig.obsidianRestKey || '' }
-        : preview.candidate;
-      if (this.watcher) { await this.watcher.close(); this.watcher = null; }
-      this.vault.reconfigure(vaultClientOptions(nextSettings, this.baseConfig));
-      try {
-        if (reset) resetVaultSettings(this.db);
-        else persistVaultSettings({ db: this.db, config: this.baseConfig, preview, actor });
-      } catch (err) {
-        this.vault.reconfigure(vaultClientOptions(previousSettings, this.baseConfig));
-        throw err;
-      }
-      this.settings = resolveVaultSettings({ db: this.db, config: this.baseConfig });
-      this.#syncConfig();
-      this.lastError = this.settings.rest_key_error || null;
-      try {
-        await this.vault.ensureStructure();
-      } catch (err) {
-        warning = `Vault reconfiguré mais structure non créée : ${safeMessage(err)}`;
-        this.lastError = warning;
-      }
+      warning = await this.#switchLocked({ preview, reset, actor });
     } finally {
       this.scheduler.releaseLock(JOB, lease?.acquired_at ?? null);
     }
@@ -315,6 +332,220 @@ export class VaultSyncService {
     // L'accord vient d'être donné : la première version est enregistrée tout de suite.
     const sync = warning ? null : await this.#runSync({ trigger: reset ? 'reset' : 'settings', git: preview?.patch.git_backup === 'on' });
     return { ...this.getSettings(), status: this.status(), sync, warning };
+  }
+
+  /**
+   * Bascule à chaud (verrou `vault_sync` détenu par l'appelant) : surveillance fermée, client reconfiguré,
+   * réglages enregistrés (ou effacés), structure créée. Renvoie un avertissement si la structure n'a pas pu être créée.
+   */
+  async #switchLocked({ preview, reset = false, actor }) {
+    const previousSettings = this.settings;
+    const nextSettings = reset
+      ? { ...this.settings.server_defaults, rest_key: this.baseConfig.obsidianRestKey || '' }
+      : preview.candidate;
+    if (this.watcher) { await this.watcher.close(); this.watcher = null; }
+    this.vault.reconfigure(vaultClientOptions(nextSettings, this.baseConfig));
+    try {
+      if (reset) resetVaultSettings(this.db);
+      else persistVaultSettings({ db: this.db, config: this.baseConfig, preview, actor });
+    } catch (err) {
+      this.vault.reconfigure(vaultClientOptions(previousSettings, this.baseConfig));
+      throw err;
+    }
+    this.settings = resolveVaultSettings({ db: this.db, config: this.baseConfig });
+    this.detectionCache = null;
+    this.#syncConfig();
+    this.lastError = this.settings.rest_key_error || null;
+    try {
+      await this.vault.ensureStructure();
+      return null;
+    } catch (err) {
+      const warning = `Vault reconfiguré mais structure non créée : ${safeMessage(err)}`;
+      this.lastError = warning;
+      return warning;
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------------------
+  // Vault déplacé : registre d'Obsidian et relocalisation automatique
+  // ---------------------------------------------------------------------------------------------------------
+
+  #registryOptions() {
+    const override = this.baseConfig.obsidianConfigPath || process.env.OBSIDIAN_CONFIG_PATH || '';
+    return { env: { ...process.env, OBSIDIAN_CONFIG_PATH: override } };
+  }
+
+  #readRegistry() {
+    try {
+      return this.registryReader(this.#registryOptions());
+    } catch {
+      return { found: false, enabled: true, files: [], vaults: [] };
+    }
+  }
+
+  /**
+   * Registre d'Obsidian + décision de relocalisation pour les réglages courants. `null` hors Mode 1.
+   * Les candidats sont validés comme une saisie manuelle (dossiers système, dépôt, sauvegardes refusés).
+   */
+  #detect(settings = this.settings) {
+    const registry = this.#readRegistry();
+    if (effectiveMode(settings) !== 'filesystem') return { registry, detection: null, current: null };
+    const currentPath = settings.vault_path;
+    const current = {
+      ...inspectVaultFolder(currentPath),
+      path: currentPath,
+      is_default: samePath(path.resolve(String(currentPath || '')), path.resolve(this.rootDir, 'Méridien-Vault')),
+      explicit: settings.sources?.vault_path === 'app' && settings.updated_by !== AUTO_RELOCATE_ACTOR,
+    };
+    const vaults = registry.vaults.map((v) => {
+      const eligible = v.exists && v.has_obsidian_dir && !v.is_cloud_synced && !samePath(v.path, currentPath);
+      return eligible ? { ...v, valid: validateVaultPath(v.path, { config: this.baseConfig, rootDir: this.rootDir, countNotes: false }).errors.length === 0 } : v;
+    });
+    const detection = detectVaultRelocation({ current, registry: { ...registry, vaults } });
+    return { registry: { ...registry, vaults }, detection, current };
+  }
+
+  #detectCached() {
+    const now = Date.now();
+    if (this.detectionCache && now - this.detectionCache.at < DETECTION_CACHE_MS) return this.detectionCache.value;
+    const value = this.#detect();
+    this.detectionCache = { at: now, value };
+    return value;
+  }
+
+  /** Décision automatique possible ? Relocalisation activée, Mode 1, pas en repli sur la configuration serveur. */
+  #autoRelocationAllowed() {
+    return this.settings.auto_relocate !== false && !this.settings.fallback && effectiveMode(this.settings) === 'filesystem';
+  }
+
+  /** Prévisualise le nouvel emplacement comme une saisie manuelle ; `null` si refusé. */
+  #relocationPreview(target) {
+    try {
+      const preview = previewVaultSettings({ db: this.db, config: this.baseConfig, input: { vault_path: target } });
+      return preview.errors.length ? null : preview;
+    } catch {
+      return null;
+    }
+  }
+
+  #recordRelocation({ from, to, reason, signal, phase }) {
+    const at = new Date().toISOString();
+    this.lastRelocation = { from, to, at, reason, signal, phase };
+    try {
+      this.db.prepare('INSERT INTO audit_log (id, ts, actor, action, resource, correlation_id, details_json) VALUES (?, ?, ?, ?, ?, NULL, ?)')
+        .run(`aud_${crypto.randomBytes(6).toString('hex')}`, at, AUTO_RELOCATE_ACTOR, 'vault_auto_relocate', 'vault',
+          JSON.stringify({ from, to, reason, signal, phase }));
+    } catch { /* journal d'audit absent (outil hors ligne) : l'état et le journal applicatif restent */ }
+    this.logger?.warn?.('Vault Obsidian déplacé : Méridien se rattache au vault déclaré dans Obsidian', {
+      job: JOB, context: { from, to, reason, signal, phase },
+    });
+  }
+
+  /** Démarrage : aucun client ni verrou encore, l'emplacement est corrigé avant toute écriture. */
+  #startupRelocation() {
+    if (!this.#autoRelocationAllowed()) return;
+    let found;
+    try { found = this.#detect(); } catch { return; }
+    const { detection } = found;
+    if (!detection?.switch) return;
+    const preview = this.#relocationPreview(detection.suggested);
+    if (!preview) return;
+    const from = this.settings.vault_path;
+    try {
+      persistVaultSettings({ db: this.db, config: this.baseConfig, preview, actor: AUTO_RELOCATE_ACTOR });
+    } catch {
+      return;
+    }
+    this.settings = resolveVaultSettings({ db: this.db, config: this.baseConfig });
+    this.detectionCache = null;
+    this.#recordRelocation({ from, to: this.settings.vault_path, reason: detection.reason, signal: detection.signal, phase: 'startup' });
+  }
+
+  /** Passage planifié (verrou du job détenu) : contrôle au plus toutes les `relocationCheckEveryMs`. */
+  async #scheduledRelocation() {
+    const now = Date.now();
+    if (!this.vault || !this.#autoRelocationAllowed() || now - this.lastRelocationCheckAt < this.relocationCheckEveryMs) return false;
+    this.lastRelocationCheckAt = now;
+    let found;
+    try { found = this.#detect(); } catch { return false; }
+    this.detectionCache = { at: now, value: found };
+    const { detection } = found;
+    if (!detection?.switch) return false;
+    const preview = this.#relocationPreview(detection.suggested);
+    if (!preview) return false;
+    const from = this.settings.vault_path;
+    try {
+      const warning = await this.#switchLocked({ preview, actor: AUTO_RELOCATE_ACTOR });
+      this.#recordRelocation({ from, to: this.settings.vault_path, reason: detection.reason, signal: detection.signal, phase: 'scheduled' });
+      this.#restartWatcher();
+      return !warning;
+    } catch {
+      // Écriture en cours (VAULT_LOCKED) ou base indisponible : nouvel essai au prochain passage.
+      this.lastRelocationCheckAt = 0;
+      return false;
+    }
+  }
+
+  /**
+   * Choix explicite d'un vault déclaré dans Obsidian (« Utiliser ce vault »). Le dossier doit figurer dans le
+   * registre, exister et contenir `.obsidian` ; l'application passe par le même chemin qu'un enregistrement.
+   */
+  relocate(rawPath, { actor }) {
+    if (typeof rawPath !== 'string' || !rawPath.trim() || rawPath.length > 1024) {
+      return Promise.reject(Object.assign(httpError(400, 'Chemin du vault requis.'), { errors: ['Chemin du vault requis.'] }));
+    }
+    const registry = this.#readRegistry();
+    const match = registry.vaults.find((v) => samePath(v.path, rawPath.trim()));
+    if (!match || !match.exists || !match.has_obsidian_dir) {
+      const message = 'Ce dossier n’est pas un vault déclaré dans Obsidian sur ce poste (ou il est introuvable).';
+      return Promise.reject(Object.assign(httpError(400, message), { errors: [message] }));
+    }
+    const input = { vault_path: match.path };
+    if (effectiveMode(this.settings) !== 'filesystem') input.vault_mode = 'filesystem';
+    return this.apply(input, { actor });
+  }
+
+  /** Registre et relocalisation, pour l'état public (administrateur). */
+  #relocationStatus() {
+    let found;
+    try { found = this.#detectCached(); } catch { found = { registry: { found: false, enabled: true, files: [], vaults: [] }, detection: null }; }
+    const { registry, detection } = found;
+    const inUse = this.vault?.mode === 'filesystem' ? this.vault.vaultPath : null;
+    return {
+      auto_relocate: this.settings.auto_relocate !== false,
+      auto_relocate_source: this.settings.sources?.auto_relocate || 'server',
+      obsidian_registry: {
+        enabled: registry.enabled !== false,
+        found: registry.found === true,
+        path_hint: registry.files?.[0] || null,
+        vaults: registry.vaults.map((v) => ({
+          path: v.path,
+          open: v.open === true,
+          exists: v.exists === true,
+          has_obsidian_dir: v.has_obsidian_dir === true,
+          is_cloud_synced: v.is_cloud_synced === true,
+          has_meridien_marker: v.has_meridien_marker === true,
+          in_use: Boolean(inUse) && samePath(v.path, inUse),
+          last_opened_at: Number.isFinite(v.ts) ? new Date(v.ts).toISOString() : null,
+        })),
+      },
+      relocation: detection
+        ? { stale: detection.stale, reason: detection.reason, reasons: detection.reasons, candidates: detection.candidates,
+          suggested: detection.suggested, ambiguous: detection.ambiguous }
+        : null,
+      last_relocation: this.lastRelocation || this.#lastRelocationFromAudit(),
+    };
+  }
+
+  #lastRelocationFromAudit() {
+    try {
+      const row = this.db.prepare("SELECT ts, details_json FROM audit_log WHERE action = 'vault_auto_relocate' ORDER BY ts DESC LIMIT 1").get();
+      if (!row) return null;
+      const d = JSON.parse(row.details_json || '{}');
+      return { from: d.from ?? null, to: d.to ?? null, at: row.ts, reason: d.reason ?? null, signal: d.signal ?? null, phase: d.phase ?? null };
+    } catch {
+      return null;
+    }
   }
 
   /** « Synchroniser maintenant » : base → vault, mémoire technique, sauvegarde Git (Mode 1), intégrité. */
@@ -390,6 +621,7 @@ export class VaultSyncService {
       settings_updated_by: this.settings.updated_by,
       effective_mode: effectiveMode(this.settings),
       ...this.#gitState(),
+      ...this.#relocationStatus(),
     };
   }
 }
