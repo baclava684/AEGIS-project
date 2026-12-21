@@ -87,7 +87,11 @@ if (!which('detect-secrets')) {
       .split('\0').filter(Boolean)
       .filter((f) => !f.startsWith('third_party/')
         && f !== 'package-lock.json'
-        && f !== 'config/detect-secrets-baseline.json');
+        && f !== 'config/detect-secrets-baseline.json'
+        // Métadonnées git publiques générées (`npm run oss:registry`) : empreintes de
+        // commit qui changent à chaque rafraîchissement. gitleaks (CI) continue de
+        // couvrir ce fichier ; l'exclusion est limitée à detect-secrets.
+        && f !== 'docs/oss/registry.json');
   } catch { tracked = []; }
   const res = run('detect-secrets', ['scan', ...tracked]);
   let findings = [];
