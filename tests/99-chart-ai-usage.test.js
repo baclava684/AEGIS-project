@@ -8,7 +8,7 @@ import { createHttpServer } from '../src/server.js';
 import { invokeMcpTool } from '../src/mcp/tools.js';
 import { openDatabase, closeDatabase } from '../src/db/database.js';
 import { sma, ema, rsi, macd, bollinger } from '../src/engine/indicators.js';
-import { buildChartSeries, CHART_SESSIONS } from '../src/engine/chartSeries.js';
+import { buildChartSeries, CHART_SESSIONS, INDICATOR_WARMUP_SESSIONS } from '../src/engine/chartSeries.js';
 import { LLM_USAGE_PERIODS, periodCutoff, recordLlmCall, summarizeLlmUsage } from '../src/engine/aiUsage.js';
 import { createLlmRouter, LLM_PROVIDER_CATALOG } from '../src/engine/llm.js';
 
@@ -82,7 +82,10 @@ test('ChartSeries : repli démonstration explicite sur base seed + indicateurs a
     assert.equal(out.indicators.sma20.length, out.sessions);
     assert.equal(out.indicators.rsi14.length, out.sessions);
     assert.equal(out.indicators.bollinger_upper.length, out.sessions);
-    assert.equal(out.indicators.sma20[18], null, 'amorçage MM20 en null');
+    const warmup = out.meta.indicator_warmup_sessions;
+    assert.ok(Number.isInteger(warmup) && warmup >= 0 && warmup <= INDICATOR_WARMUP_SESSIONS);
+    if (warmup < 19) assert.equal(out.indicators.sma20[18 - warmup], null, 'amorçage MM20 en null');
+    else assert.notEqual(out.indicators.sma20[0], null, 'historique antérieur : MM20 renseignée dès la 1re séance');
     assert.ok(out.meta.warnings.some((w) => /démonstration/i.test(w)));
     assert.equal(out.currency, 'EUR');
   } finally { ctx.close(); }
@@ -102,6 +105,45 @@ test('ChartSeries : deux cours éligibles suffisent à basculer en mode eligible
     assert.deepEqual(out.candles.map((c) => c.date), ['2026-12-15', '2026-12-16']);
     assert.ok(out.meta.excluded_rows > 0, 'les lignes seed écartées sont comptées');
     assert.ok(out.meta.warnings.some((w) => /non éligibles écartés/.test(w)));
+  } finally { ctx.close(); }
+});
+
+test('ChartSeries : les indicateurs d’une séance ne dépendent pas de la fenêtre affichée (amorçage, ADR-018)', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-chart3-'));
+  const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'bk') } });
+  try {
+    // 400 séances éligibles déterministes (jeu de test, jamais une donnée applicative).
+    const now = new Date().toISOString();
+    const ins = ctx.db.prepare('INSERT OR REPLACE INTO quotes_daily (id, ticker, date, open, high, low, close, volume, adj_close, source, schema_version, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)');
+    const d = new Date('2025-01-01T00:00:00Z');
+    let close = 150;
+    for (let i = 0; i < 400; i++) {
+      d.setUTCDate(d.getUTCDate() + 1);
+      if ([0, 6].includes(d.getUTCDay())) { i -= 1; continue; }
+      close *= 1 + Math.sin(i / 7) * 0.012 + (i % 5 - 2) * 0.003;
+      const day = d.toISOString().slice(0, 10);
+      ins.run(`q_warm_${i}`, 'AIR.PA', day, close, close * 1.01, close * 0.99, close, 1e6, close, 'stooq', now, now);
+    }
+    const short = buildChartSeries(ctx.db, 'AIR.PA', { sessions: 30 });
+    const long = buildChartSeries(ctx.db, 'AIR.PA', { sessions: 200 });
+    assert.equal(short.mode, 'eligible');
+    assert.equal(short.meta.indicator_warmup_sessions, INDICATOR_WARMUP_SESSIONS);
+    assert.equal(short.indicators.macd_signal.length, 30);
+    assert.ok(!short.meta.warnings.some((w) => /Amorçage partiel/.test(w)));
+    const offset = long.sessions - short.sessions;
+    for (const key of ['rsi14', 'ema20', 'macd', 'macd_signal', 'sma50']) {
+      assert.notEqual(short.indicators[key][0], null, `${key} renseigné dès la 1re séance affichée`);
+      for (let i = 0; i < short.sessions; i++) {
+        // Écart < 0,1 % (seuil de stabilité de l'audit récursif) ; MACD rapporté au cours car proche de 0.
+        const a = short.indicators[key][i];
+        const b = long.indicators[key][i + offset];
+        const scale = Math.max(Math.abs(b), 0.01 * long.candles[i + offset].close);
+        assert.ok(Math.abs(a - b) <= 1e-3 * scale, `${key}[${i}] stable quelle que soit la fenêtre (${a} vs ${b})`);
+      }
+    }
+    const partial = buildChartSeries(ctx.db, 'AIR.PA', { sessions: 300 });
+    assert.equal(partial.meta.indicator_warmup_sessions, 100);
+    assert.ok(partial.meta.warnings.some((w) => /Amorçage partiel des indicateurs \(100\/150/.test(w)));
   } finally { ctx.close(); }
 });
 

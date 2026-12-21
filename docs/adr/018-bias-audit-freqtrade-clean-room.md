@@ -35,8 +35,11 @@ d'ordres.
 - Aucune anticipation dans les 7 indicateurs techniques ni dans les 157 facteurs Alpha158.
 - Amorçage stable (écart < 0,1 %) : SMA/Bollinger 20 séances, EMA 20 ≈ 40, RSI 14 ≈ 80,
   MACD (12, 26, 9) ≈ 150. Or `src/engine/chartSeries.js` calcule les indicateurs sur la seule fenêtre
-  affichée : les premières dizaines de séances de RSI/MACD du graphique sont donc approximatives.
-  Correctif proposé (non appliqué) : calculer sur au moins 150 séances supplémentaires puis couper.
+  affichée : les premières dizaines de séances de RSI/MACD du graphique étaient donc approximatives.
+  **Corrigé** : `INDICATOR_WARMUP_SESSIONS = 150` séances antérieures sont chargées, les indicateurs
+  calculés sur cet historique puis coupés à la fenêtre ; `meta.indicator_warmup_sessions` expose
+  l'amorçage réel et un avertissement signale un amorçage partiel. Test de non-régression :
+  `tests/99-chart-ai-usage.test.js` (valeurs stables à 0,1 % entre fenêtres de 30 et 200 séances).
 
 ## Conséquences
 
