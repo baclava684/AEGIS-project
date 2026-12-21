@@ -137,14 +137,21 @@ test('Isolation : les moteurs expérimentaux discovery/simulation ne sont import
   const experimental = ['src/engine/discovery', 'src/engine/simulation'];
   // Seule exception documentée : P4-12 fait de discovery/ le noyau statistique de
   // research/statistics.js (façade), mesuré par tests/65-statistics-consolidation.test.js.
-  const allowedConsumers = new Set(['src/engine/research/statistics.js']);
+  // ADR-020 : le portefeuille SIMULÉ réutilise le modèle d'exécution (et lui seul) ; l'étude de validation est de la
+  // recherche hors ligne qui n'alimente que le registre de modèles. Aucun des deux n'atteint le pipeline d'analyse.
+  const allowedConsumers = new Set(['src/engine/research/statistics.js', 'src/engine/validationStudy.js']);
   const violations = [];
   for (const file of walk(path.join(ROOT, 'src'))) {
     const rel = path.relative(ROOT, file).split(path.sep).join('/');
     if (experimental.some((dir) => rel.startsWith(`${dir}/`))) continue;
     if (allowedConsumers.has(rel)) continue;
     const content = fs.readFileSync(file, 'utf8');
-    if (/engine\/(discovery|simulation)\//.test(content)) violations.push(rel);
+    const imports = [...content.matchAll(/from '([^']*(?:discovery|simulation)\/[^']*)'/g)].map((m) => m[1]);
+    if (rel === 'src/paper/engine.js' && imports.every((i) => i === '../engine/simulation/execution.js')) continue;
+    if (imports.length || /engine\/(discovery|simulation)\//.test(content)) violations.push(rel);
+  }
+  for (const rel of ['src/engine/pipeline.js', 'src/engine/forecasting.js', 'src/engine/strategies.js', 'src/engine/validator.js']) {
+    assert.doesNotMatch(read(rel), /paper\/|validationStudy|modelRegistry/, `${rel} ne dépend pas de la simulation`);
   }
   assert.deepEqual(violations, [], 'import d’un moteur expérimental depuis le chemin de production');
 });

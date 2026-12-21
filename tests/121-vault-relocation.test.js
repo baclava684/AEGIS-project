@@ -515,7 +515,7 @@ test('Relocalisation : réglage auto_relocate (serveur > défaut) et migration 0
     assert.equal(eff.auto_relocate, true);
     assert.equal(eff.sources.auto_relocate, 'server');
     assert.equal(resolveVaultSettings({ db, config: { ...config, vaultAutoRelocate: false } }).auto_relocate, false);
-    migrateDown(db, 1);
+    migrateDown(db, 2); // 037 (AEGIS) puis 036
     assert.ok(!db.prepare('PRAGMA table_info(vault_settings)').all().some((c) => c.name === 'auto_relocate'), 'colonne retirée');
     assert.equal(resolveVaultSettings({ db, config }).auto_relocate, true, 'base sans la colonne : configuration serveur');
     migrateUp(db);

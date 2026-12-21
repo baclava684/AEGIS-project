@@ -552,8 +552,8 @@ test('Admin : jobs, intégrité et file vault pilotables ; jobs inconnus refusé
     const auth = ADMIN(ctx);
 
     const jobs = await (await call(base, '/api/v1/admin/jobs', { headers: auth })).json();
-    assert.equal(jobs.specs.length, 27);
-    assert.equal(Object.keys(jobs.status).length, 27);
+    assert.equal(jobs.specs.length, 30);
+    assert.equal(Object.keys(jobs.status).length, 30);
     assert.ok(Array.isArray(jobs.locks));
 
     assert.equal((await call(base, '/api/v1/jobs/inconnu/run', { method: 'POST', body: {}, headers: auth })).status, 404);
