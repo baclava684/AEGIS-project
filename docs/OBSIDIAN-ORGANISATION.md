@@ -139,3 +139,20 @@ Les listes sont plafonnées à 200 éléments ; `counts` donne les totaux exacts
   sections restent vides tant que de telles notes n'existent pas.
 - Les tableaux Bases n'existent que dans Obsidian ≥ 1.9 avec le plugin cœur activé ; ailleurs, le bloc s'affiche
   comme du code et les cartes de contenu restent la navigation de référence.
+
+## Mémoire technique `16_Technique` (ajout du 21/12/2026)
+
+Dossier additif (ajouté à `VAULT_FOLDERS`), alimenté à chaque démarrage et par `npm run vault:sync`
+via `syncTechnicalMemory()` (`src/vault/techMemory.js`), uniquement par `upsertNote()` :
+
+| Notes | Type | Source de vérité |
+|---|---|---|
+| `ADR--NNN-*.md` | `adr` | `docs/adr/*.md` |
+| `PROJET--Etat-de-preparation.md`, `PROJET--Sondage-sources-*.md`, `PROJET--Matrice-fournisseurs.md` | `project` | `docs/READINESS.md`, `docs/verification/LIVE-PROBE-*.md`, `docs/DATA_PROVIDER_MATRIX.md` |
+| `SECURITE--Audit.md` | `security_incident` | `SECURITY_AUDIT.md` |
+| `API--<fournisseur>.md` | `api_provider` | `PROVIDER_CATALOG` + état de connexion local |
+
+Ces notes apparaissent dans `MOC--Decisions-ADR.md`. Elles sont des copies : modifier le document
+du dépôt, pas le bloc AUTO. Le bloc HUMAN de chaque note reste libre pour l'opérateur. Aucune clé,
+valeur secrète ni empreinte de clé n'est écrite (seulement « présente / absente » et l'origine).
+Une resynchronisation sans changement ne réécrit aucune note (ADR-014).

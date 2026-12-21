@@ -32,6 +32,8 @@ export const VAULT_FOLDERS = [
   '13_Templates',
   '14_Attachments',
   '15_Journal',
+  // Mémoire technique (ADR, fournisseurs d'API) : ajout additif, voir src/vault/techMemory.js.
+  '16_Technique',
   '99_Archive',
 ];
 
@@ -290,7 +292,22 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
 `);
   }
 
+  /**
+   * Cache mémoire de vault_index.json, validé à chaque lecture par l'empreinte du fichier
+   * (stockage système de fichiers uniquement) : une modification par un autre processus ou
+   * à la main invalide le cache. Le Mode 2 (REST) relit toujours l'index.
+   */
+  #indexCache = null;
+
+  async #indexSignature() {
+    if (typeof this.storage.signature !== 'function') return null;
+    try { return await this.storage.signature(INDEX_REL_PATH); } catch { return null; }
+  }
+
   async #loadIndex() {
+    const sig = await this.#indexSignature();
+    if (sig !== null && this.#indexCache?.sig === sig) return this.#indexCache.idx;
+    this.#indexCache = null;
     const raw = await this.storage.read(INDEX_REL_PATH);
     if (raw === null) return this.#rebuildIndexFromStorage();
     try {
@@ -300,6 +317,7 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
         throw new Error('Index invalide');
       }
       if (parsed.duplicate_ids !== undefined && !Array.isArray(parsed.duplicate_ids)) throw new Error('Index invalide');
+      if (sig !== null) this.#indexCache = { sig, idx: parsed };
       return parsed;
     } catch {
       return this.#rebuildIndexFromStorage();
@@ -308,7 +326,10 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
 
   async #saveIndex(idx) {
     idx.updated_at = new Date().toISOString();
+    this.#indexCache = null;
     await this.storage.write(INDEX_REL_PATH, JSON.stringify(idx, null, 2));
+    const sig = await this.#indexSignature();
+    if (sig !== null) this.#indexCache = { sig, idx };
   }
 
   async rebuildIndex() {
@@ -667,6 +688,8 @@ ${diskAuto.trim()}
 
       return { queued: false, id: note.id, path: relPath, conflict, hash: idx.entries[note.id].hash };
     } catch (err) {
+      // L'index a pu être modifié en mémoire avant l'échec : ne jamais le resservir depuis le cache.
+      this.#indexCache = null;
       // Une indisponibilité réseau du backend (Mode 2) est transitoire : on met en file persistante.
       if (err.code === 'VAULT_UNAVAILABLE') return this.#queueOrThrow(note, err, skipQueueOnFail);
       throw err;
@@ -751,17 +774,21 @@ ${diskAuto.trim()}
    * identique) : en cas de collision, la note reçoit un suffixe dérivé de son identifiant stable. La note
    * déjà présente n'est jamais modifiée ni renommée (son chemin indexé reste le sien).
    */
-  async #upsertWithDistinctName(note) {
+  async #upsertWithDistinctName(note, options = {}) {
     try {
-      return await this.upsertNote(note);
+      return await this.upsertNote(note, options);
     } catch (err) {
       if (err?.code !== 'VAULT_FILENAME_COLLISION') throw err;
       const suffix = String(note.id).replace(/[^a-z0-9]/gi, '').slice(-8).toLowerCase();
-      return this.upsertNote({ ...note, filename: note.filename.replace(/\.md$/, `--${suffix}.md`) });
+      return this.upsertNote({ ...note, filename: note.filename.replace(/\.md$/, `--${suffix}.md`) }, options);
     }
   }
 
   async syncAllFromDb(db) {
+    // Resynchronisation complète idempotente : une note dont le bloc AUTO et les métadonnées
+    // gérées sont inchangés n'est pas réécrite (ni `updated`, ni l'index) — un redémarrage
+    // sur un vault à jour ne produit aucune écriture.
+    const syncUpsert = (note) => this.upsertNote(note, { skipUnchanged: true });
     await this.ensureStructure();
     // Détecte également les doublons ajoutés hors de l'application depuis la dernière sync.
     await this.rebuildIndex();
@@ -800,7 +827,7 @@ ${diskAuto.trim()}
         ...coRecos.slice(0, 2).map((r) => r.id),
         ...exposedStrats.map((s) => `STRAT--${s.slug}`),
       ];
-      await this.upsertNote({
+      await syncUpsert({
         id: c.id,
         type: 'company',
         ticker: c.ticker,
@@ -826,7 +853,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
     }
 
     // Mettre à jour 01_Entreprises/_Index.md
-    await this.upsertNote({
+    await syncUpsert({
       id: 'index_entreprises',
       type: 'company',
       folder: '01_Entreprises',
@@ -840,7 +867,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
 
     // 2. Dividendes (04_Dividendes)
     for (const d of dividends) {
-      await this.upsertNote({
+      await syncUpsert({
         id: d.id,
         type: 'dividend',
         ticker: d.ticker,
@@ -861,7 +888,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
 
     // 3. Résultats (03_Resultats)
     for (const e of earnings) {
-      await this.upsertNote({
+      await syncUpsert({
         id: e.id,
         type: 'earnings',
         ticker: e.ticker,
@@ -884,7 +911,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
     const sectorsSet = new Set(companies.map((c) => c.sector));
     for (const sec of sectorsSet) {
       const secCos = companies.filter((c) => c.sector === sec).map((c) => c.ticker);
-      await this.upsertNote({
+      await syncUpsert({
         id: `sector_${slugify(sec)}`,
         type: 'sector',
         filename: `SECTEUR--${slugify(sec)}.md`,
@@ -905,7 +932,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
     }
     for (const [indicatorSlug, m] of latestByIndicator) {
       const mSectors = JSON.parse(m.sectors_json || '[]');
-      await this.upsertNote({
+      await syncUpsert({
         id: `macro_indicator_${indicatorSlug}`,
         type: 'macro',
         filename: `MACRO--${indicatorSlug}.md`,
@@ -956,7 +983,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
 
 ## Synthèse
 ${n.summary}`,
-      });
+      }, { skipUnchanged: true });
       written += 1;
     }
 
@@ -964,7 +991,7 @@ ${n.summary}`,
     for (const f of forecasts) {
       const invalidation = JSON.parse(f.invalidation_json || '[]');
       const drivers = JSON.parse(f.drivers_json || '[]');
-      await this.upsertNote({
+      await syncUpsert({
         id: f.id,
         type: 'forecast',
         ticker: f.ticker,
@@ -992,7 +1019,7 @@ ${invalidation.map((inv) => `- Invalidation : ${inv.condition} → ${inv.action}
     // 7. Recommandations (06_Recommandations)
     for (const r of recos) {
       const args = JSON.parse(r.arguments_json || '[]');
-      await this.upsertNote({
+      await syncUpsert({
         id: r.id,
         type: 'recommendation',
         ticker: r.ticker,
@@ -1028,7 +1055,7 @@ ${args.map((a) => `- [${a.tag}] ${a.text} _(source : ${a.source || 'modèle'})_`
         const limitations = Array.isArray(methodology.limitations) ? methodology.limitations : ['Méthodologie illisible : vérifier la base.'];
         performance = `Reconstitution historique des cours, allocation actuelle — ${backtest.period} · ${backtest.observations} observations attestées · rendement ${metric(backtest.total_return)} · CAGR ${metric(backtest.cagr)} · drawdown ${metric(backtest.max_drawdown)}.\n- ${limitations.join(' ')}`;
       } else if (legacy) performance = 'Ancienne simulation ou résultat non vérifié : méthode et sources insuffisamment documentées, ne pas interpréter comme un backtest.';
-      await this.upsertNote({
+      await syncUpsert({
         id: s.id,
         type: 'strategy',
         filename: `STRAT--${s.slug}.md`,
@@ -1053,7 +1080,7 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
     const discordServers = [...new Set(contributors.map((c) => c.server).filter(Boolean))];
     for (const server of discordServers) {
       const members = contributors.filter((c) => c.server === server);
-      await this.upsertNote({
+      await syncUpsert({
         id: `discord_server_${slugify(server)}`,
         type: 'discord_source',
         filename: `SERVEUR--${slugify(server)}.md`,
@@ -1066,7 +1093,7 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
     }
     for (const c of contributors) {
       const score = getVerifiedContributorScore(db, c.handle, { timezone: this.timezone });
-      await this.upsertNote({
+      await syncUpsert({
         id: c.id,
         type: 'discord_contributor',
         filename: `CONTRIB--${slugify(c.handle)}.md`,
@@ -1082,7 +1109,7 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
       written += 1;
     }
     for (const df of discordFcs) {
-      await this.upsertNote({
+      await syncUpsert({
         id: df.id,
         type: 'discord_forecast',
         ticker: df.ticker,
@@ -1101,7 +1128,7 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
 
     // 10. Leçons d'apprentissage (11_Apprentissage)
     for (const l of lessons) {
-      await this.upsertNote({
+      await syncUpsert({
         id: l.id,
         type: 'lesson',
         ticker: l.ticker,
@@ -1120,7 +1147,7 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
 
     // 11. Rapports hebdomadaires (12_Rapports_Hebdo)
     for (const rep of reports) {
-      await this.upsertNote({
+      await syncUpsert({
         id: rep.id,
         type: 'weekly_report',
         filename: `RAPPORT--${rep.week_iso}.md`,
