@@ -11,9 +11,16 @@ export const ROOT_DIR = path.resolve(__dirname, '..');
  * - N'écrase jamais une variable déjà définie dans l'environnement (sémantique `--env-file`).
  * - Silencieux si le fichier est absent ou illisible : la config retombe sur les défauts.
  * - Exposé pour être testable ; appelé une fois au chargement du module.
+ * - `MERIDIEN_IGNORE_DOTENV=1` désactive le chargement automatique (tests, smoke) : la
+ *   configuration locale d'un opérateur (clé admin, base réelle) ne doit jamais fuir dans une
+ *   exécution isolée. Un chemin explicite reste toujours chargé.
  */
-export function loadDotEnv(envPath = path.join(ROOT_DIR, '.env')) {
+export function loadDotEnv(envPath) {
   if (typeof process.loadEnvFile !== 'function') return false;
+  if (envPath === undefined) {
+    if (process.env.MERIDIEN_IGNORE_DOTENV === '1') return false;
+    envPath = path.join(ROOT_DIR, '.env');
+  }
   try {
     if (!fs.existsSync(envPath)) return false;
     process.loadEnvFile(envPath);

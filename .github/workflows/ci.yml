@@ -5,23 +5,54 @@ on:
     branches: [main]
   pull_request:
 
+# Moindre privilège : lecture seule du contenu, aucun autre jeton.
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # Actions épinglées par empreinte de commit (zizmor unpinned-uses) ; Dependabot les met à jour.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22.16.0'
           cache: 'npm'
       - name: Installer les outils de développement verrouillés
-        run: npm ci
+        run: npm ci --ignore-scripts
+      - name: Audit des dépendances (registre npm)
+        run: npm audit --audit-level=high
       - name: Syntaxe, lint, contrats, tests, build et smoke
         run: npm run verify:all
+
+  workflow-security:
+    # Analyse statique des workflows (actionlint, zizmor) et des scripts shell (shellcheck),
+    # versions épinglées installées depuis PyPI.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Installer actionlint, zizmor et shellcheck (versions épinglées)
+        # Environnement virtuel isolé (PEP 668 : le Python système du runner refuse pip --user).
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sec-tools"
+          "$RUNNER_TEMP/sec-tools/bin/pip" install --quiet 'actionlint-py==1.7.12.25' 'zizmor==1.33.1' 'shellcheck-py==0.12.0.1'
+      - name: actionlint
+        run: '"$RUNNER_TEMP/sec-tools/bin/actionlint" -color'
+      - name: zizmor
+        run: '"$RUNNER_TEMP/sec-tools/bin/zizmor" --offline --min-severity low .github/workflows'
+      - name: shellcheck
+        run: '"$RUNNER_TEMP/sec-tools/bin/shellcheck" scripts/*.sh'
 
   secrets:
     # Historique complet scanné par gitleaks (binaire officiel épinglé, somme SHA-256 vérifiée avant exécution).
@@ -29,9 +60,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Installer gitleaks 8.30.1 (somme vérifiée)
         env:
           GITLEAKS_VERSION: 8.30.1

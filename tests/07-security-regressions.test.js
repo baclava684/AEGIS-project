@@ -352,6 +352,23 @@ test('Config : loadDotEnv lit le fichier, définit les variables absentes, n’�
   }
 });
 
+test('Config : MERIDIEN_IGNORE_DOTENV=1 isole les exécutions du .env racine, un chemin explicite reste chargé', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-env-'));
+  const previous = process.env.MERIDIEN_IGNORE_DOTENV;
+  try {
+    process.env.MERIDIEN_IGNORE_DOTENV = '1';
+    assert.equal(loadDotEnv(), false, 'chargement implicite du .env racine désactivé');
+    const envPath = path.join(tmp, '.env');
+    fs.writeFileSync(envPath, 'MERIDIEN_TEST_EXPLICIT=ok\n', 'utf8');
+    assert.equal(loadDotEnv(envPath), true, 'un chemin explicite reste chargé');
+    assert.equal(process.env.MERIDIEN_TEST_EXPLICIT, 'ok');
+    delete process.env.MERIDIEN_TEST_EXPLICIT;
+  } finally {
+    if (previous === undefined) delete process.env.MERIDIEN_IGNORE_DOTENV; else process.env.MERIDIEN_IGNORE_DOTENV = previous;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 // ---------------------------------------------------------------------------
 // 9. Serveur MCP stdio : clé API obligatoire, notifications ignorées
 // ---------------------------------------------------------------------------
