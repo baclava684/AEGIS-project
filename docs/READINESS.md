@@ -1,17 +1,23 @@
 # État courant de livraison et conditions de clôture
 
-14 décembre 2026. Ce document résume le **dernier état**, sans remplacer l’historique
-des rapports de chaque tranche. Ne pas lire un ancien compteur comme résultat actuel.
+21 décembre 2026 (OPERATION OVERDRIVE — audit global). Ce document résume le
+**dernier état**, sans remplacer l’historique des rapports de chaque tranche.
+Ne pas lire un ancien compteur comme résultat actuel.
 
 ## Vérifié localement
 
-- `npm run verify:all` : **420 tests, 23 suites, 0 échec** ; syntaxe 194 JS,
-  lint, contrats, build et smoke HTTP.
-- OpenAPI 3.1 : 53 chemins validés.
-- Dernier contrôle navigateur admin : 4 combinaisons peuplées, rapport
-  `docs/verification/sec-queue-review-browser.json`. Distinct de la chaîne Node
-  ci-dessus et des contrôles antérieurs crossref/movers/V8.
-- Aucune source live ou exactitude financière réelle certifiée par ces résultats.
+- **2026-12-21** : `npm run verify:all` : **625 tests, 23 suites, 0 échec** ;
+  syntaxe 292 JS, lint, contrats, build et smoke HTTP. `npm audit` : 0
+  vulnérabilité. Audit statique `npm run audit:static` (semgrep règles locales +
+  detect-secrets baseline revue) : **0 constat bloquant**. Démarrage réel
+  vérifié (11 routes 200, redémarrage stable, `/health` honnête en `degraded`
+  sans egress). Détails : `docs/AUDIT-2026-12-21.md`. CI : actions épinglées
+  SHA, dependabot activé. Catalogue API exploré : `docs/API-CATALOGUE.md`.
+- **Aucune API live certifiée depuis cet environnement** (egress restreinte à
+  GitHub/npm/PyPI) : la première collecte réelle doit être observée sur un
+  poste autorisé (RUNBOOK).
+- État antérieur (14 décembre) : 420 tests, OpenAPI 53 chemins, contrôle
+  navigateur admin `docs/verification/sec-queue-review-browser.json`.
 
 ## Livré dans les dernières tranches
 

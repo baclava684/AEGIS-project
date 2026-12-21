@@ -25,6 +25,7 @@
     "benchmark:quant-research": "node scripts/benchmark-quant-research.js",
     "benchmark:simulation": "node scripts/benchmark-simulation.js",
     "lint": "npm run check:syntax && npm run check:lint",
+    "audit:static": "node scripts/audit-static.js",
     "check:lint": "eslint src scripts tests",
     "build": "node scripts/build.js",
     "smoke": "node scripts/smoke-e2e.js",
