@@ -80,6 +80,10 @@ export class VaultSyncService {
       rest_url: server.rest_url,
       rest_tls_verify: server.rest_tls_verify,
       rest_key: this.baseConfig.obsidianRestKey || '',
+      // Un accord Git donné pour un autre dossier ne vaut pas pour celui de la configuration serveur.
+      ...(this.settings.git_backup === 'on' && this.settings.vault_path !== server.vault_path
+        ? { git_backup: server.git_backup, sources: { ...this.settings.sources, git_backup: 'server' } }
+        : {}),
     };
   }
 
@@ -211,6 +215,17 @@ export class VaultSyncService {
     return storage.ping();
   }
 
+  /** Choix effectif, présence d'un dépôt dans le vault et besoin d'un accord avant d'en créer un. */
+  #gitState() {
+    const repository = this.vault?.hasGitRepository() === true;
+    return {
+      git_backup: this.settings.git_backup,
+      git_backup_source: this.settings.sources?.git_backup || 'server',
+      git_repository: repository,
+      git_consent_required: this.vault?.mode === 'filesystem' && !repository && this.settings.git_backup === 'ask',
+    };
+  }
+
   /** Vue publique des réglages (aucun secret). */
   getSettings() {
     return {
@@ -297,7 +312,8 @@ export class VaultSyncService {
     }
     this.applySchedule();
     this.#restartWatcher();
-    const sync = warning ? null : await this.#runSync({ trigger: reset ? 'reset' : 'settings', git: false });
+    // L'accord vient d'être donné : la première version est enregistrée tout de suite.
+    const sync = warning ? null : await this.#runSync({ trigger: reset ? 'reset' : 'settings', git: preview?.patch.git_backup === 'on' });
     return { ...this.getSettings(), status: this.status(), sync, warning };
   }
 
@@ -373,6 +389,7 @@ export class VaultSyncService {
       settings_updated_at: this.settings.updated_at,
       settings_updated_by: this.settings.updated_by,
       effective_mode: effectiveMode(this.settings),
+      ...this.#gitState(),
     };
   }
 }

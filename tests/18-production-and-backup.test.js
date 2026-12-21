@@ -120,7 +120,7 @@ test('SQLite WAL : sauvegarde cohérente pendant écriture, permissions, corrupt
 
 test('Job de sauvegarde : snapshots SQLite et vault distincts, sans .git ni verrou, et signalement REST dégradé', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-job-backup-'));
-  const cfg = { dbPath: path.join(tmp, 'local.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backups') };
+  const cfg = { dbPath: path.join(tmp, 'local.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backups'), vaultGitBackup: 'on' };
   let ctx;
   let fake;
   try {

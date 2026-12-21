@@ -163,6 +163,7 @@ export class ObsidianVaultClient {
    * @param {string} [opts.restKey]       clé Bearer du plugin REST
    * @param {'auto'|'filesystem'|'rest'} [opts.vaultMode] `auto` : REST si `restUrl` + `restKey` sont fournis
    * @param {object} [opts.storage]       backend injecté (tests)
+   * @param {'ask'|'on'|'off'} [opts.gitBackupMode] historique Git : `ask` (défaut) ne crée jamais de dépôt
    */
   constructor({
     vaultPath,
@@ -177,6 +178,7 @@ export class ObsidianVaultClient {
     engineId = 'méridien-engine@1.0.0',
     timezone = 'Europe/Paris',
     storage = null,
+    gitBackupMode = 'ask',
   } = {}) {
     this.db = db;
     this.logger = logger;
@@ -184,11 +186,11 @@ export class ObsidianVaultClient {
     this.timezone = timezone;
     this.simulateUnavailable = false;
     this.lockValue = null;
-    this.#configure({ vaultPath, backupDir, restUrl, restKey, vaultMode, restTimeoutMs, restTlsVerify, storage });
+    this.#configure({ vaultPath, backupDir, restUrl, restKey, vaultMode, restTimeoutMs, restTlsVerify, storage, gitBackupMode });
   }
 
   /** Construit le backend de stockage ; lève avant toute affectation si la combinaison est invalide. */
-  #configure({ vaultPath, backupDir = null, restUrl = '', restKey = '', vaultMode = 'auto', restTimeoutMs = 10_000, restTlsVerify = true, storage = null }) {
+  #configure({ vaultPath, backupDir = null, restUrl = '', restKey = '', vaultMode = 'auto', restTimeoutMs = 10_000, restTlsVerify = true, storage = null, gitBackupMode = 'ask' }) {
     const mode = String(vaultMode || 'auto').toLowerCase();
     const wantsRest = mode === 'rest' || (mode === 'auto' && Boolean(restUrl) && Boolean(restKey));
     if (mode === 'rest' && !restUrl) {
@@ -203,6 +205,7 @@ export class ObsidianVaultClient {
     this.restKey = restKey;
     this.restTimeoutMs = restTimeoutMs;
     this.restTlsVerify = restTlsVerify;
+    this.gitBackupMode = gitBackupMode === 'on' || gitBackupMode === 'off' ? gitBackupMode : 'ask';
     this.storage = nextStorage;
     this.mode = this.storage.kind;
     this.lockKey = this.storage.rootPath || this.storage.baseUrl || String(vaultPath || restUrl);
@@ -229,6 +232,7 @@ export class ObsidianVaultClient {
       backupDir: this.backupDir,
       restTimeoutMs: this.restTimeoutMs,
       restTlsVerify: this.restTlsVerify,
+      gitBackupMode: this.gitBackupMode,
       ...options,
     });
     return this.getStatus();
@@ -1317,9 +1321,20 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
     return { templates, hubs, errors };
   }
 
-  /** Backup Git local : Mode 1 uniquement (le Mode 2 n'a pas d'accès shell au vault). */
+  /** Présence d'un dépôt Git à la racine du vault (Mode 1 uniquement). */
+  hasGitRepository() {
+    return this.mode === 'filesystem' && fs.existsSync(path.join(this.vaultPath, '.git'));
+  }
+
+  /**
+   * Backup Git local : Mode 1 uniquement (le Mode 2 n'a pas d'accès shell au vault). Aucun dépôt n'est créé
+   * sans accord : `git init` exige le mode `on` ; un dépôt existant est alimenté sauf en mode `off`.
+   * Un refus n'est pas une erreur : `skipped` vaut `disabled` ou `consent_required`.
+   */
   async gitBackup() {
     if (this.mode !== 'filesystem') return { committed: false, files: 0, skipped: 'rest' };
+    if (this.gitBackupMode === 'off') return { committed: false, files: 0, skipped: 'disabled' };
+    if (this.gitBackupMode !== 'on' && !this.hasGitRepository()) return { committed: false, files: 0, skipped: 'consent_required' };
     await this.ensureStructure();
     await this.#acquireLock();
     try {

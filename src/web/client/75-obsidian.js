@@ -70,6 +70,56 @@
       ${s.last_error ? `<p role="alert" style="margin-top:12px;"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(s.last_error)}</p>` : ''}`;
   }
 
+  // État de l'historique Git (ligne mise à jour après une synchronisation).
+  function obsidianGitStateHtml(status) {
+    return status?.git_repository
+      ? `<span class="c-chip c-chip--up">${t('obsidian.git.repoPresent')}</span>`
+      : `<span class="c-chip c-chip--missing">${t('obsidian.git.repoAbsent')}</span>`;
+  }
+
+  // Bloc « Historique Git du vault » : demande d'accord tant qu'aucun choix n'a été fait, puis choix visible.
+  function obsidianGitHtml(settings, status) {
+    const s = settings || {};
+    const rest = status?.mode === 'rest';
+    let body;
+    if (rest) {
+      body = `<p class="t-micro" style="margin:0;">${t('obsidian.git.restUnavailable')}</p>`;
+    } else if (status?.git_consent_required) {
+      body = `
+        <div role="note" style="display:grid;gap:10px;">
+          <p style="margin:0;"><span class="c-chip c-chip--warn">${t('obsidian.git.consentTitle')}</span></p>
+          <p style="margin:0;">${t('obsidian.git.consentText')}</p>
+          ${status.path ? `<p class="t-mono" style="margin:0;word-break:break-all;">${esc(status.path)}</p>` : ''}
+          <div style="display:flex;flex-wrap:wrap;gap:10px;">
+            <button type="button" class="c-btn c-btn--primary" data-obs-action="git-on">${t('obsidian.git.enable')}</button>
+            <button type="button" class="c-btn c-btn--ghost" data-obs-action="git-off">${t('obsidian.git.decline')}</button>
+          </div>
+        </div>`;
+    } else {
+      body = `
+        ${choiceGroup({
+    name: 'git_backup',
+    id: 'obsidian-git-mode',
+    label: t('obsidian.git.choice'),
+    selected: s.git_backup || 'ask',
+    options: [
+      { value: 'ask', label: t('obsidian.git.ask') },
+      { value: 'on', label: t('obsidian.git.on') },
+      { value: 'off', label: t('obsidian.git.off') },
+    ],
+  })}
+        <span class="t-micro">${t('obsidian.git.choiceHelp')}</span>
+        <span class="t-micro">${s.sources?.git_backup === 'app' ? t('obsidian.sourceApp') : t('obsidian.sourceServer')}</span>`;
+    }
+    return `
+      <div data-obs-group="filesystem" id="obsidian-git" style="display:grid;gap:8px;">
+        <h3 style="margin:0;font-size:1rem;">${t('obsidian.git.title')}</h3>
+        <p style="margin:0;">${t('obsidian.git.help')}</p>
+        ${rest ? '' : `<div id="obsidian-git-state">${obsidianGitStateHtml(status)}</div>`}
+        ${body}
+      </div>`;
+  }
+
   function obsidianRender(container, data) {
     const s = data.settings || {};
     const keyStorageOk = data.secrets_storage === 'ok';
@@ -135,6 +185,7 @@
             ${checkbox('auto_sync', s.auto_sync !== false, t('obsidian.autoSync'), t('obsidian.autoSyncHelp'))}
             ${checkbox('watch_changes', s.watch_changes !== false, t('obsidian.watch'), t('obsidian.watchHelp'))}
           </div>
+          ${obsidianGitHtml(s, data.status)}
           <div style="display:flex;flex-wrap:wrap;gap:10px;">
             <button type="button" class="c-btn c-btn--ghost" data-obs-action="test">${t('obsidian.test')}</button>
             <button type="submit" class="c-btn c-btn--primary" data-obs-action="save">${t('obsidian.save')}</button>
@@ -153,7 +204,11 @@
 
     const syncGroups = () => {
       const mode = choiceValue(form, 'vault_mode') || 'auto';
-      form.querySelector('[data-obs-group="filesystem"]').hidden = mode === 'rest';
+      // `display` est aussi posé en style en ligne sur le bloc Git : `hidden` seul ne suffirait pas.
+      form.querySelectorAll('[data-obs-group="filesystem"]').forEach((el) => {
+        el.hidden = mode === 'rest';
+        if (el.id === 'obsidian-git') el.style.display = mode === 'rest' ? 'none' : 'grid';
+      });
       form.querySelector('[data-obs-group="rest"]').hidden = mode === 'filesystem';
     };
     form.querySelector('#obsidian-mode').addEventListener('change', syncGroups);
@@ -179,6 +234,9 @@
       if (auto !== (s.auto_sync !== false)) body.auto_sync = auto;
       const watch = form.elements.watch_changes.checked;
       if (watch !== (s.watch_changes !== false)) body.watch_changes = watch;
+      // Absent tant que l'accord est demandé (deux boutons dédiés) ou en mode REST.
+      const git = choiceValue(form, 'git_backup');
+      if (git && git !== (s.git_backup || 'ask')) body.git_backup = git;
       return body;
     };
 
@@ -228,30 +286,36 @@
       result.innerHTML = `<p role="status"><span class="c-chip c-chip--up">${t('obsidian.testOk')}</span> ${facts.join(' · ')}</p>`;
     }));
 
+    const save = async (body) => {
+      result.innerHTML = `<p class="t-micro">${t('obsidian.saving')}</p>`;
+      let out;
+      try {
+        out = await api('/api/v1/admin/vault/settings', { method: 'PUT', body: JSON.stringify(body) });
+      } catch (err) {
+        if (err && err.status === 400) { showErrors([err.message]); return; }
+        throw err;
+      }
+      notify(t('obsidian.saved'), 'ok');
+      obsidianRender(container, out);
+      const next = container.querySelector('#obsidian-result');
+      if (next) {
+        next.innerHTML = out.warning
+          ? `<p role="alert"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(out.warning)}</p>`
+          : `<p role="status"><span class="c-chip c-chip--up">${t('obsidian.saved')}</span> ${out.sync ? esc(t(`obsidian.syncStatus.${out.sync.status}`)) : ''}</p>`;
+      }
+    };
+
     form.addEventListener('submit', (ev) => {
       ev.preventDefault();
       const button = form.querySelector('[data-obs-action="save"]');
       if (!intervalValid()) { showErrors([t('obsidian.intervalInvalid')]); interval.focus(); return; }
       const body = collect();
       if (!Object.keys(body).length) { notify(t('obsidian.noChange'), 'info'); return; }
-      busy(button, async () => {
-        result.innerHTML = `<p class="t-micro">${t('obsidian.saving')}</p>`;
-        let out;
-        try {
-          out = await api('/api/v1/admin/vault/settings', { method: 'PUT', body: JSON.stringify(body) });
-        } catch (err) {
-          if (err && err.status === 400) { showErrors([err.message]); return; }
-          throw err;
-        }
-        notify(t('obsidian.saved'), 'ok');
-        obsidianRender(container, out);
-        const next = container.querySelector('#obsidian-result');
-        if (next) {
-          next.innerHTML = out.warning
-            ? `<p role="alert"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(out.warning)}</p>`
-            : `<p role="status"><span class="c-chip c-chip--up">${t('obsidian.saved')}</span> ${out.sync ? esc(t(`obsidian.syncStatus.${out.sync.status}`)) : ''}</p>`;
-        }
-      });
+      busy(button, () => save(body));
+    });
+
+    form.querySelectorAll('[data-obs-action="git-on"], [data-obs-action="git-off"]').forEach((button) => {
+      button.addEventListener('click', () => busy(button, () => save({ git_backup: button.dataset.obsAction === 'git-on' ? 'on' : 'off' })));
     });
 
     form.querySelector('[data-obs-action="sync"]').addEventListener('click', (ev) => busy(ev.currentTarget, async () => {
@@ -267,6 +331,10 @@
       statusBox.innerHTML = obsidianStatusHtml(out.status);
       const parts = [t('obsidian.syncWritten', { n: esc(d.written ?? out.sync?.rows ?? 0) })];
       if (d.git?.committed) parts.push(t('obsidian.syncGit', { n: esc(d.git.files) }));
+      if (d.git?.skipped === 'consent_required') parts.push(t('obsidian.git.syncConsent'));
+      if (d.git?.error) parts.push(esc(d.git.error));
+      const gitState = form.querySelector('#obsidian-git-state');
+      if (gitState) gitState.innerHTML = obsidianGitStateHtml(out.status);
       if (d.integrity_ok === false) parts.push(t('obsidian.integrityDegraded'));
       result.innerHTML = `<p role="status"><span class="c-chip c-chip--up">${esc(t(`obsidian.syncStatus.${out.sync?.status || 'ok'}`))}</span> ${parts.join(' · ')}</p>`;
       notify(t('obsidian.syncDone'), 'ok');
