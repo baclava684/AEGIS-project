@@ -46,6 +46,7 @@ npm run verify:all
 # 1b. npm run check:secrets  (secrets : valeurs dans .env.example, formats de jetons dans les fichiers suivis)
 # 2. npm run check:lint      (ESLint : variables inutilisées et erreurs statiques sélectionnées)
 # 3. npm run check:contracts (contrastes WCAG AA, budgets, docs obligatoires ; pas une vérification de types)
+# 3b. npm run check:bias     (aucune anticipation dans les indicateurs et Alpha158 ; ADR-018)
 # 4. npm run test:coverage   (suite complète unitaires + intégration + résilience, seuils de couverture)
 # 5. npm run build           (artefacts dist/ + manifeste SHA-256)
 # 6. npm run smoke           (parcours HTTP E2E de bout en bout)
