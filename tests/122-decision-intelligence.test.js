@@ -71,7 +71,7 @@ test('Décision : chaque état atteint par sa cause propre', () => {
   expect({ facts: { data_age_sessions: null } }, 'insufficient_information', 'data_stale');
   expect({ facts: { source_ok: false } }, 'insufficient_information', 'data_source_untrusted');
   expect({ skill: false }, 'elevated_uncertainty', 'forecast_skill_not_demonstrated');
-  expect({ votes: [vote('technical', 1), vote('quantitative', 1), vote('fundamental', -0.8), vote('sentiment', 0.2)] }, 'elevated_uncertainty', null);
+  expect({ votes: [vote('technical', 1), vote('quantitative', 1), vote('fundamental', -1), vote('sentiment', -0.45)] }, 'elevated_uncertainty', 'signals_contradict');
   expect({ forecast: { ...forecast, p50: 100.4 } }, 'opportunity_rejected', 'edge_below_costs');
   expect({ forecast: null }, 'insufficient_information', 'no_open_forecast');
   expect({ risk: { protection: 'active', breaches: [{ rule: 'sector_exposure', observed: 40, limit: 30 }] } }, 'risk_restriction', 'risk_sector_exposure');

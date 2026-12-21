@@ -188,7 +188,10 @@ export async function handle(c) {
     audit(principal, 'risk_policy', String(out.version), { changes: body.changes });
     return sendJson(res, 200, { version: out.version, values: out.policy });
   }
-  const protection = method === 'POST' ? { '/api/v1/risk/suspend': 'suspended', '/api/v1/risk/shutdown': 'shutdown', '/api/v1/risk/resume': 'active' }[pathname] : null;
+  let protection = null;
+  if (method === 'POST' && pathname === '/api/v1/risk/suspend') protection = 'suspended';
+  if (method === 'POST' && pathname === '/api/v1/risk/shutdown') protection = 'shutdown';
+  if (method === 'POST' && pathname === '/api/v1/risk/resume') protection = 'active';
   if (protection) {
     // Arrêter doit être facile, repartir doit être délibéré.
     const principal = protection === 'active' ? authorizeAdmin(req, res, 'admin:jobs') : authorizeWrite(req, res, 'write:analyses');

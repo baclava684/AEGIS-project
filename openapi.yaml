@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: Méridien API
-  version: 1.2.0
+  title: AEGIS API
+  version: 1.3.0
   description: |
-    API REST et point d'entrée MCP de la plateforme autonome d'analyse boursière Méridien.
+    API REST et point d'entrée MCP de la plateforme AEGIS — intelligence financière autonome et gestion du risque (simulation uniquement).
 
     **Authentification** — les lectures sont publiques. Toute écriture exige :
     - une clé API scoppée (`Authorization: Bearer <clé>` ou `X-API-Key`), ou
@@ -1034,6 +1034,272 @@ paths:
         - $ref: "#/components/parameters/Offset"
       responses:
         "200": { description: "Recommandations + pagination" }
+  # ---- AEGIS : centre de commande, décisions, portefeuille SIMULÉ, risque et registre de modèles (ADR-020) ----
+  /api/v1/command-center:
+    get:
+      summary: 'Synthèse de l’état complet du système'
+      description: 'Simulation uniquement (`mode: simulation`, `live_trading: false`). Un élément jamais calculé vaut null.'
+      responses:
+        "200": { description: "{ system, alerts, regime, decisions, portfolio, risk, models }" }
+  /api/v1/regime:
+    get:
+      summary: 'Régime de marché, incertitude, historique, dérive et validation du détecteur'
+      responses:
+        "200": { description: "{ regime, history, drift, validation }" }
+  /api/v1/decisions:
+    get:
+      summary: 'Dernière conclusion par titre, avec motifs'
+      description: 'Une conclusion `simulation_candidate` autorise un essai simulé ; elle ne crée aucun ordre et n''est pas un conseil.'
+      parameters:
+        - { name: state, in: query, schema: { type: string, enum: [no_actionable_conclusion, insufficient_information, elevated_uncertainty, simulation_candidate, opportunity_rejected, risk_restriction] } }
+      responses:
+        "200": { description: "{ states, policy, decisions }" }
+        "400": { description: "state invalide" }
+  /api/v1/decisions/refresh:
+    post:
+      summary: 'Recalculer régime et décisions (fil séparé)'
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "{ as_of, regime, decisions, new_records }" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope write:analyses requis" }
+        "429": { description: "6 calculs par minute" }
+        "503": { description: "Calcul interrompu (délai)" }
+  /api/v1/decisions/{ticker}:
+    get:
+      summary: 'Dossier de décision complet (12 modules, preuves, scénarios, coûts, risque)'
+      parameters:
+        - { name: ticker, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: "Décision et historique" }
+        "404": { description: "Aucune décision enregistrée" }
+  /api/v1/paper:
+    get:
+      summary: 'Portefeuille simulé (positions, courbe, coûts, réconciliation)'
+      responses:
+        "200": { description: "{ mode, live_trading: false, portfolio | null }" }
+  /api/v1/paper/portfolio:
+    post:
+      summary: 'Ouvrir un portefeuille simulé, ou archiver le portefeuille ouvert'
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 80 }
+                initial_cash: { type: number, minimum: 1000, maximum: 100000000 }
+                action: { type: string, enum: [archive] }
+      responses:
+        "201": { description: "Portefeuille créé" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope write:analyses requis" }
+        "400": { description: "Capital ou nom invalide" }
+        "409": { description: "Un portefeuille est déjà ouvert" }
+  /api/v1/paper/orders:
+    get:
+      summary: 'Ordres simulés, du plus récent au plus ancien'
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        "200": { description: "{ total, limit, offset, orders }" }
+    post:
+      summary: 'Créer un ordre simulé (idempotent par client_order_id)'
+      description: 'Contrôle de risque indépendant avant acceptation ; un refus est enregistré (`status rejected`). Exécution au plus tôt à la séance suivante.'
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ticker, side, quantity, client_order_id]
+              properties:
+                ticker: { type: string }
+                side: { type: string, enum: [buy, sell] }
+                type: { type: string, enum: [market, limit, stop], default: market }
+                quantity: { type: integer, minimum: 1 }
+                limit_price: { type: number, exclusiveMinimum: 0 }
+                stop_price: { type: number, exclusiveMinimum: 0 }
+                time_in_force: { type: string, enum: [day, gtc], default: day }
+                client_order_id: { type: string, pattern: '^[A-Za-z0-9._:-]{1,64}$' }
+      responses:
+        "201": { description: "Ordre enregistré" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope write:analyses requis" }
+        "200": { description: "Rejeu : ordre existant (duplicate true)" }
+        "400": { description: "Ordre invalide" }
+        "404": { description: "Titre inconnu ou aucun portefeuille" }
+        "409": { description: "Clé déjà utilisée pour un ordre différent" }
+  /api/v1/paper/orders/{id}:
+    get:
+      summary: 'Ordre simulé, contrôles de risque, journal des états et exécutions'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^pord_[a-f0-9]{18}$' } }
+      responses:
+        "200": { description: "{ order, events, fills }" }
+        "404": { description: "Ordre introuvable" }
+  /api/v1/paper/orders/{id}/cancel:
+    post:
+      summary: 'Annuler un ordre simulé ouvert'
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^pord_[a-f0-9]{18}$' } }
+      responses:
+        "200": { description: "OK" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope write:analyses requis" }
+        "404": { description: "Ordre introuvable" }
+        "409": { description: "Ordre déjà terminé" }
+  /api/v1/paper/process:
+    post:
+      summary: 'Traiter les séances closes en attente (idempotent)'
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "{ status, sessions, waiting_for, reconciliation }" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope write:analyses requis" }
+  /api/v1/risk:
+    get:
+      summary: 'Politique, expositions, tests de résistance, corrélations et événements de risque'
+      responses:
+        "200": { description: "{ policy, protection, exposure, stress, correlation, events }" }
+  /api/v1/risk/policy:
+    put:
+      summary: 'Modifier la politique de risque (nouvelle version)'
+      description: 'Chaque champ a un plafond dur, y compris pour un administrateur.'
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [changes, reason]
+              properties:
+                changes: { type: object, additionalProperties: { type: number } }
+                reason: { type: string, minLength: 5, maxLength: 500 }
+      responses:
+        "200": { description: "OK" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope admin:jobs requis" }
+        "400": { description: "Champ inconnu ou hors plafond" }
+  /api/v1/risk/suspend:
+    post:
+      summary: 'Suspendre les achats simulés'
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 5, maxLength: 500 }
+      responses:
+        "200": { description: "OK" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope write:analyses requis" }
+        "404": { description: "Aucun portefeuille simulé ouvert" }
+        "409": { description: "Arrêt d’urgence déjà actif" }
+  /api/v1/risk/shutdown:
+    post:
+      summary: 'Arrêt d’urgence de la simulation (annule tous les ordres ouverts)'
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 5, maxLength: 500 }
+      responses:
+        "200": { description: "OK" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope write:analyses requis" }
+        "404": { description: "Aucun portefeuille simulé ouvert" }
+  /api/v1/risk/resume:
+    post:
+      summary: 'Reprendre après une suspension ou un arrêt'
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 5, maxLength: 500 }
+      responses:
+        "200": { description: "OK" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope admin:jobs requis" }
+        "404": { description: "Aucun portefeuille simulé ouvert" }
+  /api/v1/models:
+    get:
+      summary: 'Registre de modèles et dérive'
+      responses:
+        "200": { description: "{ models, drift }" }
+  /api/v1/models/{id}:
+    get:
+      summary: 'Fiche d’un modèle (validation, plis, courbes, barrière, limites)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, description: 'nom@version, encodé URL' }
+      responses:
+        "200": { description: "{ model }" }
+        "404": { description: "Modèle introuvable" }
+  /api/v1/models/{id}/status:
+    post:
+      summary: 'Changer le statut d’un modèle (action humaine)'
+      description: '`simulation_active` est refusé tant que la barrière, recalculée côté serveur, n''est pas franchie.'
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, description: 'nom@version, encodé URL' }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [candidate, simulation_active, retired] }
+      responses:
+        "200": { description: "OK" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Scope admin:jobs requis" }
+        "404": { description: "Modèle introuvable" }
+        "409": { description: "Barrière de validation non franchie" }
   /api/v1/strategies/{slug}/sweep:
     get:
       summary: Balayage de paramètres d'une stratégie contre buy-and-hold et la règle 1/N (TD-008)
