@@ -11,6 +11,7 @@ import { IngestionService } from './ingestion/connectors.js';
 import { createLiveAdapters } from './ingestion/live.js';
 import { ProviderRegistry } from './ingestion/providerRegistry.js';
 import { createLlmRouter, resolveLlmProviders } from './engine/llm.js';
+import { recordLlmCall } from './engine/aiUsage.js';
 import { AnalysisPipeline } from './engine/pipeline.js';
 import { JobScheduler } from './scheduler/scheduler.js';
 import { SecurityManager } from './security/auth.js';
@@ -192,6 +193,8 @@ export async function createAppContext(options = {}) {
       fetchImpl: options.fetchImpl || fetch,
       timeoutMs: cfg.llmTimeoutMs,
       logger,
+      // Journal d'usage LLM (migration 031) : métadonnées d'appel uniquement, best-effort.
+      usageRecorder: (entry) => recordLlmCall(db, entry),
     })
     : null;
 

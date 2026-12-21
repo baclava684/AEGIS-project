@@ -23,6 +23,8 @@ import { buildDataDiagnostics } from './ingestion/dataDiagnostics.js';
 import { getDbPerfStats } from './db/database.js';
 import { BACKFILL_SECTIONS, runLiveBackfill } from './ingestion/backfill.js';
 import { crossReference } from './engine/crossref.js';
+import { buildChartSeries, CHART_SESSIONS, TICKER_PATTERN } from './engine/chartSeries.js';
+import { LLM_USAGE_PERIODS, summarizeLlmUsage } from './engine/aiUsage.js';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -667,6 +669,27 @@ export function createHttpServer(ctx) {
           return sendJson(res, 200, { company, quotes, earnings, dividends, forecasts, recommendations, lessons, vault_context, intelligence: /^[A-Za-z0-9.^_-]{1,24}$/.test(ticker) ? crossReference(db, ticker, { asOf: today }) : null });
         }
 
+        // ---- Graphique OHLC + indicateurs (chandeliers, SMA/EMA/RSI/MACD/Bollinger) ----
+        // Lecture publique comme les autres données de cours ; le mode 'demo' signale
+        // explicitement un repli sur des cours non éligibles à la recherche.
+        const chartMatch = pathname.match(/^\/api\/v1\/charts\/([^/]+)$/);
+        if (method === 'GET' && chartMatch) {
+          const ticker = decodeURIComponent(chartMatch[1]);
+          if (!TICKER_PATTERN.test(ticker)) return sendJson(res, 400, { error: 'Ticker invalide.' });
+          const sessionsRaw = urlObj.searchParams.get('sessions');
+          const sessions = sessionsRaw === null ? CHART_SESSIONS.default : Number(sessionsRaw);
+          if (!Number.isInteger(sessions) || sessions < CHART_SESSIONS.min || sessions > CHART_SESSIONS.max) {
+            return sendJson(res, 400, { error: `sessions doit être un entier entre ${CHART_SESSIONS.min} et ${CHART_SESSIONS.max}.` });
+          }
+          try {
+            return sendJson(res, 200, buildChartSeries(db, ticker, { sessions }));
+          } catch (err) {
+            const status = Number.isInteger(err?.statusCode) ? err.statusCode : 500;
+            if (status === 500) throw err;
+            return sendJson(res, status, { error: err.message });
+          }
+        }
+
         // Trigger company analysis pipeline (vault read → 7 layers → forecast → reco → persist)
         const analyzeMatch = pathname.match(/^\/api\/v1\/companies\/([^/]+)\/analyze$/);
         if (method === 'POST' && analyzeMatch) {
@@ -1056,6 +1079,14 @@ export function createHttpServer(ctx) {
             usage: getProviderUsageSummary(db),
             cacheStats: getCacheStats(db),
           }));
+        }
+        // ---- Usage LLM (journal migration 031 : aucun prompt ni secret, agrégats seulement) ----
+        if (method === 'GET' && pathname === '/api/v1/ai/usage') {
+          const keys = [...urlObj.searchParams.keys()];
+          if (keys.some((k) => k !== 'period') || new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Paramètres inconnus ou répétés.' });
+          const period = urlObj.searchParams.get('period') || 'today';
+          if (!LLM_USAGE_PERIODS.includes(period)) return sendJson(res, 400, { error: `Période invalide : attendu ${LLM_USAGE_PERIODS.join(', ')}.` });
+          return sendJson(res, 200, summarizeLlmUsage(db, { period }));
         }
         if (method === 'GET' && pathname === '/api/v1/data/consensus') {
           const ticker = urlObj.searchParams.get('ticker')?.trim().toUpperCase() || null;
