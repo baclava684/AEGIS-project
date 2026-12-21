@@ -53,6 +53,10 @@ npm run verify:all
 # 4. npm run test:coverage   (suite complète unitaires + intégration + résilience, seuils de couverture)
 # 5. npm run build           (artefacts dist/ + manifeste SHA-256)
 # 6. npm run smoke           (parcours HTTP E2E de bout en bout)
+npm run audit:static   # Complément optionnel mais recommandé avant une livraison sécurité :
+                       # semgrep (config/semgrep-rules.yml) + detect-secrets (baseline revue).
+                       # Exige les outils Python dans le PATH (pipx install semgrep detect-secrets) ;
+                       # code 2 = outil manquant (ou --optional pour un SKIP explicite).
 ```
 
 ## 5. Format de compte rendu imposé

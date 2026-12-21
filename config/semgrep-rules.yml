@@ -1,0 +1,88 @@
+# Règles semgrep locales pour l'audit statique de Méridien (`npm run audit:static`).
+# Conçues pour un codebase Node ES Modules sans framework : ciblent les classes de
+# risques réelles (injection de commandes, code évaluable, SQL concaténé, transport
+# en clair, matériel de clé). Exécutées hors ligne (`--metrics=off`), aucune règle
+# distante n'est requise. Révision du 2026-12-21 : le rendu HTML de l'SPA via
+# templates littéraux est exclus — l'échappement y est systématique (`esc()`),
+# `translate()` échappe les clés manquantes, revue manuelle consignée dans
+# docs/AUDIT-2026-12-21.md.
+rules:
+  - id: child-process-exec-injection
+    languages: [javascript]
+    severity: ERROR
+    message: "exec/execSync appelé avec une commande non littérale — injection de commandes potentielle"
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              import $CP from 'node:child_process'
+          - pattern-inside: |
+              import { $F, ... } from 'node:child_process'
+          - pattern-inside: |
+              import * as $CP from 'node:child_process'
+      - pattern-either:
+          - pattern: $CP.exec($CMD, ...)
+          - pattern: $CP.execSync($CMD, ...)
+      - metavariable-regex:
+          metavariable: $CMD
+          regex: ^(?!["'`]).+
+
+  - id: child-process-shell-true
+    languages: [javascript]
+    severity: ERROR
+    message: "child_process avec shell:true — risque d'injection si un argument est influencé par l'utilisateur"
+    patterns:
+      - pattern-either:
+          - pattern: $CP.execSync($CMD, { ..., shell: true, ... })
+          - pattern: $CP.exec($CMD, { ..., shell: true, ... })
+          - pattern: $CP.spawn($CMD, $ARGS, { ..., shell: true, ... })
+
+  - id: eval-usage
+    languages: [javascript]
+    severity: ERROR
+    message: "eval() ou new Function() — exécution de code arbitraire potentielle"
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+
+  - id: sql-template-concat
+    languages: [javascript]
+    severity: WARNING
+    message: "SQL construit par interpolation de gabarit — vérifier l'absence d'entrée attaquante (préférer des paramètres liés)"
+    pattern-either:
+      - pattern: "db.prepare(`SELECT ... ${...} ...`)"
+      - pattern: "db.prepare(`INSERT ... ${...} ...`)"
+      - pattern: "db.prepare(`UPDATE ... ${...} ...`)"
+      - pattern: "db.prepare(`DELETE ... ${...} ...`)"
+
+  - id: cleartext-http-fetch
+    languages: [javascript]
+    severity: WARNING
+    message: "fetch en http:// clair — transport non chiffré (loopback autorisé pour les tests)"
+    patterns:
+      - pattern: fetch($URL, ...)
+      - metavariable-regex:
+          metavariable: $URL
+          regex: ^http://(?!localhost|127\.0\.0\.1|\[::1\])
+
+  - id: hardcoded-private-key
+    languages: [javascript, yaml, json]
+    severity: ERROR
+    message: "Matériel de clé privée PEM détecté"
+    pattern: |
+      -----BEGIN ... PRIVATE KEY-----
+
+  - id: aws-access-key-literal
+    languages: [javascript, yaml, json]
+    severity: ERROR
+    message: "Identifiant d'accès AWS potentiellement codé en dur"
+    pattern: /AKIA[0-9A-Z]{16}/
+
+  - id: generic-secret-assignment
+    languages: [javascript]
+    severity: WARNING
+    message: "Littéral assigné à une variable évoquant un secret — vérifier qu'il ne s'agit pas d'un vrai identifiant"
+    patterns:
+      - pattern: $VAR = "..."
+      - metavariable-regex:
+          metavariable: $VAR
+          regex: (?i)(password|passwd|secret|api_?key|token|private_?key)
