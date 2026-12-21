@@ -43,4 +43,6 @@ jobs:
           grep " gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz$" checksums.txt | awk '{print $1"  gitleaks.tgz"}' | sha256sum -c -
           tar xzf gitleaks.tgz gitleaks
       - name: Scanner l'historique Git
-        run: ./gitleaks git --redact --exit-code 1 .
+        # --config : étend les règles par défaut + allowance documentée de la baseline
+        # detect-secrets (config/gitleaks.toml, voir docs/AUDIT-2026-12-21.md §2.3).
+        run: ./gitleaks git --redact --config config/gitleaks.toml --exit-code 1 .
