@@ -1034,6 +1034,25 @@ paths:
         - $ref: "#/components/parameters/Offset"
       responses:
         "200": { description: "Recommandations + pagination" }
+  /api/v1/strategies/{slug}/sweep:
+    get:
+      summary: Balayage de paramètres d'une stratégie contre buy-and-hold et la règle 1/N (TD-008)
+      description: |
+        Grille fréquence de rééquilibrage × coût de transaction sur les clôtures attestées communes. Pour chaque configuration :
+        Sharpe, rendement total, drawdown maximal, rotation, et écart de Sharpe apparié (bootstrap par blocs mobiles, IC 95 %)
+        contre le buy-and-hold de la même allocation et contre 1/N rééquilibré mensuellement. Tests multiples : Sharpe déflaté de la
+        meilleure configuration et PBO (CSCV). Lecture publique, 10 calculs par minute et par IP.
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9-]{1,120}$' } }
+        - { name: years, in: query, schema: { type: integer, minimum: 1, maximum: 10, default: 3 } }
+        - { name: costs_bps, in: query, schema: { type: string, example: '0,10,25' }, description: "1 à 5 coûts entre 0 et 200 pb, séparés par des virgules" }
+        - { name: rebalance, in: query, schema: { type: string, example: 'none,monthly,quarterly,annually' } }
+        - { name: risk_free_pct, in: query, schema: { type: number, minimum: -5, maximum: 20 } }
+      responses:
+        "200": { description: "{ strategy, sweep: { status, period, observations, grid, bootstrap, configs[], baselines, verdict, limitations } }" }
+        "400": { description: "Paramètre invalide" }
+        "404": { description: "Stratégie introuvable" }
+        "429": { description: "Budget de calcul dépassé" }
   /api/v1/strategies:
     get:
       summary: Liste des stratégies utilisateur et générées
