@@ -85,5 +85,8 @@ jobs:
           curl -sSfL -o checksums.txt "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
           grep " gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz$" checksums.txt | awk '{print $1"  gitleaks.tgz"}' | sha256sum -c -
           tar xzf gitleaks.tgz gitleaks
+      # Portée : l'historique du commit testé (pour une PR, le commit de fusion avec main).
+      # Sans --log-opts, gitleaks analyse toutes les branches récupérées par fetch-depth: 0,
+      # si bien qu'une autre branche non fusionnée ferait échouer chaque PR.
       - name: Scanner l'historique Git
-        run: ./gitleaks git --redact --exit-code 1 .
+        run: ./gitleaks git --redact --exit-code 1 --log-opts="HEAD" .
