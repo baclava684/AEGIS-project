@@ -28,7 +28,7 @@
     "audit:static": "node scripts/audit-static.js",
     "check:lint": "eslint src scripts tests",
     "build": "node scripts/build.js",
-    "smoke": "node scripts/smoke-e2e.js",
+    "smoke": "node --import ./tests/helpers/test-env.js scripts/smoke-e2e.js",
     "desktop": "bash scripts/meridien-desktop.sh",
     "desktop:install": "bash scripts/install-desktop-shortcut.sh",
     "verify:all": "npm run check:syntax && npm run check:secrets && npm run check:lint && npm run check:contracts && npm run test:coverage && npm run build && npm run smoke",
@@ -44,7 +44,8 @@
     "check:browser": "node scripts/check-browser.js",
     "check:secrets": "node scripts/check-secrets.js",
     "oss:registry": "node scripts/oss-registry-refresh.js",
-    "bootstrap:real": "node scripts/bootstrap-real.js"
+    "bootstrap:real": "node scripts/bootstrap-real.js",
+    "research:alpha158": "node scripts/research-alpha158.js"
   },
   "devDependencies": {
     "eslint": "^10.17.0",

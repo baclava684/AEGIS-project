@@ -28,6 +28,7 @@ import { createInsiderAdapter } from './insider.js';
 import { fetchAmfPublications } from './amf.js';
 import { fetchMacroSeries } from './macroSeries.js';
 import { fetchQuoteHistory } from './quoteHistory.js';
+import { assessHistory, parseYahooSplits, yahooSessionDate } from './historyQuality.js';
 import { buildUniverse, discoverParisIssuers, validateYahooSymbol } from './universe.js';
 import { ESEF_BASE_URL, extractEsefFundamentals, fetchTextCapped, parseEsefIndex, selectEsefFilings } from './xbrlFundamentals.js';
 import { lookupLeiByIsin, mapIsinsToFigi } from './identifiers.js';
@@ -504,6 +505,10 @@ export function parseYahooHistory(payload, ticker, { sourceName = 'yahoo:history
   const quote = result.indicators?.quote?.[0] || {};
   const adjclose = result.indicators?.adjclose?.[0]?.adjclose || [];
   const rows = [];
+  const seenDates = new Set();
+  // Date de séance dans le fuseau de la place (Sydney/Auckland : 10h locale = veille en UTC) ; repli UTC
+  // si Yahoo ne fournit pas `exchangeTimezoneName` (comportement historique).
+  const timezone = typeof meta.exchangeTimezoneName === 'string' ? meta.exchangeTimezoneName : null;
   const scale = (v) => {
     const n = numOrNull(v);
     return n !== null ? Number((n * factor).toFixed(6)) : null;
@@ -512,8 +517,12 @@ export function parseYahooHistory(payload, ticker, { sourceName = 'yahoo:history
     const ts = Number(result.timestamp[i]);
     const close = scale(quote.close?.[i]);
     if (!Number.isFinite(ts) || ts <= 0 || close === null || close <= 0) continue;
-    const date = new Date(ts * 1000).toISOString().slice(0, 10);
-    if (!isValidCivilDate(date)) continue;
+    const date = yahooSessionDate(ts, timezone);
+    if (!date || !isValidCivilDate(date)) continue;
+    // Doublon de date (barre « live » + barre journalière) : on garde la première, comme yfinance
+    // (`df[~df.index.duplicated(keep='first')]`).
+    if (seenDates.has(date)) continue;
+    seenDates.add(date);
     const vol = numOrNull(quote.volume?.[i]);
     rows.push({
       ticker,
@@ -529,6 +538,12 @@ export function parseYahooHistory(payload, ticker, { sourceName = 'yahoo:history
     });
   }
   rows.sort((a, b) => a.date.localeCompare(b.date));
+  // Qualité (détection seule, aucune valeur modifiée) : propriétés NON énumérables du tableau, pour ne
+  // rien changer aux appelants (`rows.length`, `deepEqual`, sérialisation) ; lisibles via `rows.quality`.
+  const splits = parseYahooSplits(result.events, timezone);
+  const quality = assessHistory(rows, { ticker, splits }).summary;
+  Object.defineProperty(rows, 'quality', { value: quality, enumerable: false });
+  Object.defineProperty(rows, 'splits', { value: splits, enumerable: false });
   return rows;
 }
 

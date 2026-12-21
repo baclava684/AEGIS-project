@@ -253,6 +253,215 @@
       + '</svg>';
   }
 
+  // ---------------------------------------------------------------------------
+  // Graphique interactif (TradingView Lightweight Charts™, Apache-2.0, servi en même origine
+  // depuis vendor/ avec SHA-256 vérifié). Amélioration progressive : le SVG ci-dessus reste
+  // affiché si la bibliothèque ou l'historique sont indisponibles.
+  // ---------------------------------------------------------------------------
+  let chartLibPromise = null;
+  const activeCharts = new Set();
+  function loadChartLib() {
+    if (window.LightweightCharts) return Promise.resolve(window.LightweightCharts);
+    if (!config.chartLib) return Promise.reject(new Error('chart library unavailable'));
+    if (!chartLibPromise) {
+      chartLibPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = config.chartLib;
+        script.async = true;
+        script.onload = () => (window.LightweightCharts ? resolve(window.LightweightCharts) : reject(new Error('chart library missing')));
+        script.onerror = () => { chartLibPromise = null; reject(new Error('chart library load failed')); };
+        document.head.appendChild(script);
+      });
+    }
+    return chartLibPromise;
+  }
+  function disposeCharts() {
+    // Un graphique déjà détruit est ignoré.
+    for (const dispose of activeCharts) { try { dispose(); } catch { /* ignore */ } }
+    activeCharts.clear();
+  }
+  function cssVar(name, fallback) {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
+  }
+  function chartTheme() {
+    return {
+      text: cssVar('--text-low', '#7B848C'), grid: cssVar('--viz-grid', 'rgba(255,255,255,.055)'),
+      up: cssVar('--up', '#22C58B'), down: cssVar('--down', '#F0554F'), accent: cssVar('--accent', '#C8A96A'),
+      info: cssVar('--info', '#5B9BD5'), hi: cssVar('--text-hi', '#F2F5F6'), font: cssVar('--font-mono', 'monospace'),
+    };
+  }
+  /** Moyenne mobile simple sur `n` clôtures (aucune valeur avant n séances : jamais de 0 inventé). */
+  function sma(bars, n) {
+    const out = [];
+    let sum = 0;
+    for (let i = 0; i < bars.length; i += 1) {
+      sum += bars[i].close;
+      if (i >= n) sum -= bars[i - n].close;
+      if (i >= n - 1) out.push({ time: bars[i].date, value: sum / n });
+    }
+    return out;
+  }
+  const CHART_RANGES = ['3m', '6m', '1y', '3y', '5y', 'max'];
+  /** Jours ouvrés (lun.–ven.) strictement après `from` jusqu'à `to` inclus, au format AAAA-MM-JJ. */
+  function businessDaysBetween(from, to) {
+    const out = [];
+    const d = new Date(`${from}T12:00:00Z`);
+    const end = Date.parse(`${to}T12:00:00Z`);
+    while (out.length < 800) {
+      d.setUTCDate(d.getUTCDate() + 1);
+      if (d.getTime() > end) break;
+      const wd = d.getUTCDay();
+      if (wd !== 0 && wd !== 6) out.push(d.toISOString().slice(0, 10));
+    }
+    return out;
+  }
+
+  async function mountPriceChart(host, { ticker, currency, fc }) {
+    if (!host) return;
+    let LWC;
+    try { LWC = await loadChartLib(); } catch { return; }
+    const panel = host.querySelector('[data-chart-canvas]');
+    const legend = host.querySelector('[data-chart-legend]');
+    const status = host.querySelector('[data-chart-status]');
+    const fallback = host.querySelector('[data-chart-fallback]');
+    if (!panel) return;
+    const theme = chartTheme();
+    const chart = LWC.createChart(panel, {
+      autoSize: true,
+      layout: { background: { type: 'solid', color: 'transparent' }, textColor: theme.text, fontFamily: theme.font, fontSize: 11, attributionLogo: true },
+      grid: { vertLines: { color: theme.grid }, horzLines: { color: theme.grid } },
+      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.24 } },
+      timeScale: { borderVisible: false, rightOffset: 6 },
+      crosshair: { mode: LWC.CrosshairMode.Normal },
+      localization: { locale: locale === 'en' ? 'en-US' : 'fr-FR' },
+    });
+    const candles = chart.addSeries(LWC.CandlestickSeries, { upColor: theme.up, downColor: theme.down, borderVisible: false, wickUpColor: theme.up, wickDownColor: theme.down, priceLineColor: theme.accent });
+    const line = chart.addSeries(LWC.LineSeries, { color: theme.hi, lineWidth: 2, visible: false, priceLineColor: theme.accent });
+    const volume = chart.addSeries(LWC.HistogramSeries, { priceFormat: { type: 'volume' }, priceScaleId: 'vol', lastValueVisible: false, priceLineVisible: false });
+    chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+    const ma20 = chart.addSeries(LWC.LineSeries, { color: theme.info, lineWidth: 1, lineStyle: LWC.LineStyle.Dashed, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
+    const ma50 = chart.addSeries(LWC.LineSeries, { color: theme.accent, lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
+    const fcSeries = ['p90', 'p50', 'p10'].map((k) => chart.addSeries(LWC.LineSeries, {
+      color: k === 'p50' ? theme.accent : k === 'p90' ? theme.up : theme.down, lineWidth: k === 'p50' ? 2 : 1,
+      lineStyle: k === 'p50' ? LWC.LineStyle.Solid : LWC.LineStyle.Dotted, lastValueVisible: true, priceLineVisible: false, title: k.toUpperCase(),
+    }));
+    const markers = LWC.createSeriesMarkers ? LWC.createSeriesMarkers(candles, []) : null;
+    let barsByTime = new Map();
+    let useLine = false;
+
+    const fmtNum = (v) => (v === null || v === undefined ? t('common.missing') : fmt(v));
+    const setLegend = (bar) => {
+      if (!legend) return;
+      if (!bar) { legend.textContent = ''; return; }
+      legend.textContent = `${bar.date} · O ${fmtNum(bar.open)} · H ${fmtNum(bar.high)} · B ${fmtNum(bar.low)} · C ${fmtNum(bar.close)} ${currency || ''} · Vol ${bar.volume === null ? t('common.missing') : Number(bar.volume).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR')}`;
+    };
+    chart.subscribeCrosshairMove((param) => {
+      const key = param?.time && typeof param.time === 'string' ? param.time : null;
+      setLegend(key ? barsByTime.get(key) : null);
+    });
+
+    async function load(range) {
+      host.querySelectorAll('[data-chart-range]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.chartRange === range)));
+      if (status) status.textContent = t('chart.loading');
+      let data;
+      try { data = await api(`/api/v1/companies/${encodeURIComponent(ticker)}/history?range=${range}`); }
+      catch { if (status) status.textContent = t('chart.error'); return; }
+      const bars = Array.isArray(data.bars) ? data.bars : [];
+      if (!bars.length) { if (status) status.textContent = t('common.noPriceSeries'); return; }
+      barsByTime = new Map(bars.map((b) => [b.date, b]));
+      // Chandeliers seulement si l'OHLC est complet ; sinon ligne de clôture (aucune valeur inventée).
+      useLine = bars.some((b) => b.open === null || b.high === null || b.low === null);
+      candles.applyOptions({ visible: !useLine });
+      line.applyOptions({ visible: useLine });
+      candles.setData(useLine ? [] : bars.map((b) => ({ time: b.date, open: b.open, high: b.high, low: b.low, close: b.close })));
+      line.setData(useLine ? bars.map((b) => ({ time: b.date, value: b.close })) : []);
+      volume.setData(bars.filter((b) => b.volume !== null).map((b, i, arr) => ({
+        time: b.date, value: b.volume,
+        color: (i > 0 && b.close < arr[i - 1].close) ? `${theme.down}66` : `${theme.up}66`,
+      })));
+      ma20.setData(sma(bars, 20));
+      ma50.setData(sma(bars, 50));
+      const last = bars[bars.length - 1];
+      const fcOk = fc && fc.target_date && fc.target_date > last.date && [fc.p10, fc.p50, fc.p90].every((v) => Number.isFinite(Number(v)));
+      // L'axe du graphique est indexé par séance : l'éventail est échantillonné sur chaque jour ouvré
+      // jusqu'à l'échéance (interpolation linéaire affichée, pas une trajectoire prévue).
+      const fcDays = fcOk ? businessDaysBetween(last.date, fc.target_date) : [];
+      ['p90', 'p50', 'p10'].forEach((k, i) => {
+        const target = Number(fc?.[k]);
+        fcSeries[i].setData(fcOk ? [{ time: last.date, value: last.close }, ...fcDays.map((d, j) => ({
+          time: d, value: last.close + ((target - last.close) * (j + 1)) / fcDays.length,
+        }))] : []);
+      });
+      if (markers) {
+        markers.setMarkers(useLine ? [] : (data.dividends || []).filter((d) => barsByTime.has(d.ex_date)).map((d) => ({
+          time: d.ex_date, position: 'belowBar', color: theme.accent, shape: 'circle', text: `D ${fmt(d.amount)}`,
+        })));
+      }
+      // Rendre le conteneur visible AVANT l'ajustement : sur un conteneur masqué la largeur vaut 0.
+      if (fallback) fallback.hidden = true;
+      panel.hidden = false;
+      requestAnimationFrame(() => chart.timeScale().fitContent());
+      setLegend(last);
+      if (status) status.textContent = t('chart.summary', { n: data.count, from: data.from, to: data.to });
+    }
+    host.querySelectorAll('[data-chart-range]').forEach((btn) => btn.addEventListener('click', () => load(btn.dataset.chartRange)));
+
+    // Thème clair/sombre : réappliquer les couleurs sans recréer le graphique.
+    const observer = new MutationObserver(() => {
+      const th = chartTheme();
+      chart.applyOptions({ layout: { textColor: th.text }, grid: { vertLines: { color: th.grid }, horzLines: { color: th.grid } } });
+      candles.applyOptions({ upColor: th.up, downColor: th.down, wickUpColor: th.up, wickDownColor: th.down });
+      line.applyOptions({ color: th.hi });
+      ma20.applyOptions({ color: th.info });
+      ma50.applyOptions({ color: th.accent });
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    activeCharts.add(() => { observer.disconnect(); chart.remove(); });
+    await load('1y');
+  }
+
+  async function renderFactorCard(host, ticker) {
+    if (!host) return;
+    const data = await api(`/api/v1/companies/${encodeURIComponent(ticker)}/factors`);
+    if (!data || !data.available || !Array.isArray(data.factors) || !data.factors.length) return;
+    const rows = data.factors.map((f) => {
+      const pct = Math.max(0, Math.min(100, Number(f.percentile)));
+      const favorable = f.favorable_extreme === 'high' ? pct >= 70 : f.favorable_extreme === 'low' ? pct <= 30 : false;
+      const unfavorable = f.favorable_extreme === 'high' ? pct <= 30 : f.favorable_extreme === 'low' ? pct >= 70 : false;
+      const tone = favorable ? 'var(--up)' : unfavorable ? 'var(--down)' : 'var(--text-low)';
+      return `<tr>
+        <th scope="row" class="t-num">${esc(f.factor)}</th>
+        <td><div class="c-meter" role="img" aria-label="${t('factors.percentileAria', { p: fmt(pct) })}"><span style="width:${pct}%;background:${tone};"></span></div></td>
+        <td class="t-num">${fmt(pct)}</td>
+        <td>${f.favorable_extreme === 'high' ? t('factors.highFavorable') : f.favorable_extreme === 'low' ? t('factors.lowFavorable') : t('common.na')}</td>
+        <td class="t-num">${f.rank_ic_mean === null ? t('common.missing') : fmt(f.rank_ic_mean)}</td>
+      </tr>`;
+    }).join('');
+    host.querySelector('[data-factors-body]').innerHTML = `
+      <p class="t-micro">${t('factors.intro', { date: esc(data.study.date || ''), n: data.study.universe ?? t('common.na'), h: data.study.horizon_sessions ?? t('common.na') })}</p>
+      <div class="c-table-wrap"><table class="c-table">
+        <thead><tr><th scope="col">${t('factors.colFactor')}</th><th scope="col">${t('factors.colPosition')}</th><th scope="col">${t('factors.colPercentile')}</th><th scope="col">${t('factors.colReading')}</th><th scope="col">${t('factors.colIc')}</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+      <p class="t-micro">${t('factors.disclaimer')}</p>`;
+    host.hidden = false;
+  }
+
+  function renderChartShell(quotes, fc) {
+    return `<div class="c-chart" data-chart role="group" aria-label="${t('chart.groupAria')}">
+      <div class="c-chart__bar">
+        <div class="c-seg" role="group" aria-label="${t('chart.rangeAria')}">
+          ${CHART_RANGES.map((r) => `<button type="button" class="c-seg__btn" data-chart-range="${r}" aria-pressed="false">${t(`chart.range.${r}`)}</button>`).join('')}
+        </div>
+        <span class="t-micro" data-chart-legend aria-hidden="true"></span>
+      </div>
+      <div class="c-chart__canvas" data-chart-canvas hidden></div>
+      <div data-chart-fallback>${renderSvgChart(quotes, fc)}</div>
+      <p class="t-micro" data-chart-status role="status" aria-live="polite"></p>
+    </div>`;
+  }
+
   /**
    * Graphique en chandeliers OHLC + indicateurs (MM20/MM50, RSI 14) — SVG maison,
    * zéro dépendance. Les indicateurs sont ceux de /api/v1/charts/{ticker}
@@ -595,10 +804,15 @@
           <button class="c-btn" id="company-crossref" type="button">${t('company.crossrefButton')}</button>
         </section>
 
+        <section class="c-card" data-factors hidden aria-labelledby="factors-title">
+          <h2 id="factors-title">${t('factors.title')}</h2>
+          <div data-factors-body></div>
+        </section>
+
         <div class="c-asym">
           <div class="c-card">
             <div class="c-card__label">${t('company.historyTitle')} <span class="t-accent">${fc ? t('company.horizon', { h: esc(fc.horizon) }) : ''}</span></div>
-            ${renderSvgChart(data.quotes, fc)}
+            ${renderChartShell(data.quotes, fc)}
             <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding-top:10px;border-top:1px solid var(--line-subtle);">
               <div><div class="t-micro">${t('company.dividendStatus', { status: esc(div?.status || t('common.unknownStatus')) })}</div><div class="t-num">${div ? `${fmt(div.amount)} ${esc(div.currency)}` : t('common.missing')}</div></div>
               <div><div class="t-micro">${t('company.announceDate')}</div><div class="t-num">${esc(div?.announce_date || t('common.na'))}</div></div>
@@ -670,6 +884,11 @@
       </div>`;
     mountRegulatoryPublications(ticker);
 
+    // Graphique interactif monté après rendu (amélioration progressive, sans bloquer la page).
+    // Facteurs Alpha158 : carte masquée si aucune étude n'existe pour ce titre.
+    renderFactorCard(root.querySelector('[data-factors]'), c.ticker).catch(() => {});
+    // En cas d'échec, le repli SVG reste affiché.
+    mountPriceChart(root.querySelector('[data-chart]'), { ticker: c.ticker, currency: c.currency, fc }).catch(() => {});
     // ---- Graphique en chandeliers : peinture initiale + bascules d'indicateurs ----
     const paintCandles = () => {
       const container = document.getElementById('candle-chart');
@@ -3081,6 +3300,7 @@
       const panel = document.getElementById(button.getAttribute('aria-controls'));
       button.classList.toggle('is-active', Boolean(panel.querySelector('[aria-current="page"]')));
     });
+    disposeCharts();
     const match = ROUTES.map(([re, fn]) => [re.exec(clean), fn]).find(([m]) => m);
     try {
       if (match) await match[1](match[0]);

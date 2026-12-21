@@ -821,6 +821,62 @@ paths:
       responses:
         "200": { description: "Fiche entreprise complète" }
         "404": { description: "Société introuvable" }
+  /api/v1/companies/{ticker}/factors:
+    get:
+      summary: Position de la société dans la dernière étude Alpha158 (facteurs Qlib, IC transversal)
+      description: Lecture publique d'un résultat de recherche descriptif (npm run research:alpha158). Percentile 0–100 dans l'univers à la dernière séance ; `favorable_extreme` indique l'extrême historiquement associé à un rendement relatif supérieur. Pas une recommandation.
+      parameters:
+        - name: ticker
+          in: path
+          required: true
+          schema: { type: string, example: AIR.PA }
+      responses:
+        "200": { description: "Instantané (available true) ou motif d'indisponibilité (no_study, unreadable_study, ticker_not_in_snapshot)" }
+        "400": { description: "Ticker invalide" }
+  /api/v1/companies/{ticker}/history:
+    get:
+      summary: Historique OHLCV quotidien d'une société sur une plage (graphique interactif)
+      description: Lecture publique. Valeurs OHLC/volume inconnues renvoyées à null (jamais 0) ; au plus 10 000 séances ; dividendes détachés sur la plage.
+      parameters:
+        - name: ticker
+          in: path
+          required: true
+          schema: { type: string, example: AIR.PA }
+        - name: range
+          in: query
+          required: false
+          schema: { type: string, enum: [3m, 6m, 1y, 3y, 5y, max], default: 1y }
+      responses:
+        "200":
+          description: Séances triées par date croissante
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ticker: { type: string }
+                  currency: { type: [string, "null"] }
+                  range: { type: string }
+                  from: { type: [string, "null"], format: date }
+                  to: { type: [string, "null"], format: date }
+                  count: { type: integer }
+                  bars:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        date: { type: string, format: date }
+                        open: { type: [number, "null"] }
+                        high: { type: [number, "null"] }
+                        low: { type: [number, "null"] }
+                        close: { type: number }
+                        volume: { type: [number, "null"] }
+                        adj_close: { type: [number, "null"] }
+                        source: { type: string }
+                  dividends:
+                    type: array
+                    items: { type: object }
+        "400": { description: "Ticker ou plage invalide" }
   /api/v1/charts/{ticker}:
     get:
       summary: Séries de chandeliers OHLC + indicateurs techniques (SMA, EMA, RSI, MACD, Bollinger)
@@ -1544,7 +1600,7 @@ paths:
         "400": { description: "Aucun paramètre attendu" }
   /api/v1/ai/usage:
     get:
-      summary: Synthèse d'usage LLM (journal d'appels : fournisseur, modèle, jetons, latence, statut)
+      summary: "Synthèse d'usage LLM (journal d'appels : fournisseur, modèle, jetons, latence, statut)"
       description: Lecture publique des agrégats uniquement — aucun prompt, message ni secret. cost_eur reste à 0 pour les fournisseurs gratuits du catalogue (aucun tarif inventé).
       parameters:
         - name: period

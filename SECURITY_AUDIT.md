@@ -231,3 +231,42 @@ Tests54 isolés : workers utilisent uniquement MERIDIEN_TEST_DB temporaire et IP
 ## Fencing SQLite et quota partagé SEC — 2026-12-14
 
 Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables main existantes hors job_locks), contrôle owner/génération/expiration/validité monotone. Scheduler renouvelle dès exécution et backoff, ne ressuscite pas bail expiré, refuse retries/succès après perte ; libération conditionnée génération. Migration014 ajoute quotaSEC partagé par base, autorisations150ms sans crédits/réservations futures ; adaptateur injecte db au client, stockage indisponible ferme les départs. SIGSTOP/SIGCONT avec expirationréelle et successeur refuse ancienwriter ; quota4processus testé à horloge contrôlée. Tests54 cinq scénarios×10répétitions=50/50 ; tests55 cinq contrôlesfence/horloge/quota/backoff. Finalverify416/23/0,syntaxe193/lint/contrats/build/smoke. Migration rollbackfixtures réindexées après premierfull5échecs. Aucun nouveaupaquet/live/baseutilisateurmigrée. Sauvegardeavantmigration014. Limites : seules connexions/schema connus et handlersscopés protégés ; fichiersvault/effetsdistants/clientsSECsansquotaDb/interbases/IP restent hors garantie, donc mono-instanceproductionrecommandé. Voir docs/SCHEDULER-FENCING-AND-QUOTA.md.
+
+
+## Audit OPERATION OVERDRIVE — 2026-12-21
+
+Outils exécutés : `shellcheck` 0.12 (scripts/*.sh : 0 constat), `actionlint` 1.7.12 (0), `zizmor`
+1.33.1 (5 constats avant correction, 0 après), `npm audit` (0 vulnérabilité ; aucune dépendance
+runtime, deux outils de développement), revue manuelle des appels sortants et de `child_process`
+(uniquement dans des scripts, via `execFile*` sans shell).
+
+Corrigé :
+1. **SSRF webhooks (élevé)** — garde lexicale contournable par IPv6 mappée hexadécimale
+   (`[::ffff:7f00:1]`, `[::ffff:a9fe:a9fe]` = métadonnées cloud), NAT64, multicast, `localhost.` et
+   rebinding DNS. Liste de blocage `net.BlockList` + `lookup` filtré à la connexion. ADR-015.
+2. **CI** — actions épinglées par empreinte, `persist-credentials: false`, concurrence, job
+   actionlint/zizmor/shellcheck épinglés, `npm audit --audit-level=high`, Dependabot (npm,
+   github-actions).
+3. **Isolation des tests** — le `.env` de l'opérateur (clé admin personnalisée, base réelle)
+   fuyait dans la suite et le smoke (3 échecs MCP). `MERIDIEN_IGNORE_DOTENV=1` posé par
+   `tests/helpers/test-env.js`.
+
+Non traité : Semgrep, Trivy, OSV-Scanner, Scorecard non exécutés (non installés ; la surface de
+dépendances est nulle en runtime). Revue externe, test de charge et pentest restent à faire.
+
+### Complément du 2026-12-21 (deuxième passe)
+
+- **OSV-Scanner 2.8.0** (base hors ligne, `api.osv.dev` non joignable ici) : 0 vulnérabilité sur 77
+  paquets ; ajouté en CI (binaire épinglé, somme vérifiée).
+- **Trivy 0.77.0** : système de fichiers (vulnérabilités, secrets, Dockerfile) 0 constat ; SBOM
+  CycloneDX générée par le build (`dist/sbom.cdx.json`, 78 composants dont la bibliothèque
+  vendorisée) : 0 vulnérabilité.
+- **Semgrep** (règles officielles `javascript/lang`, `generic/secrets`, clonées depuis
+  semgrep/semgrep-rules) : 602 constats, dont 570 stylistiques (gabarits HTML échappés par `esc()`).
+  Triés : regex dynamiques construites sur des noms de balises constants ou échappés (faux positifs) ;
+  ReDoS signalé sur l'analyse Discord mesuré empiriquement à ≤ 13 ms pour 200 000 caractères
+  adverses grâce à la normalisation préalable des blancs ; `SLUG_RE` linéaire ; « pollution de
+  prototype » sur une clé de colonne constante. Aucun correctif requis.
+- **Bibliothèque vendorisée** : servie seulement si son SHA-256 correspond au manifeste (503 sinon,
+  testé), revérifiée au build ; même origine, aucun CDN.
+- **Routeur LLM** : erreurs classées sans URL ni clé dans les messages ; quotas rpm appliqués.

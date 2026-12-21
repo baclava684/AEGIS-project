@@ -3,6 +3,15 @@
 **Budget contractuel (§11.2)** : ≤ 25 paquets runtime externes.
 **État réel** : **0 paquet runtime externe** (`dependencies: {}`) ; deux dépendances de développement (`eslint`, `globals`) pour les règles statiques ciblées. `package-lock.json` épingle l'arbre de développement.
 
+**Bibliothèque navigateur vendorisée (1)** : TradingView Lightweight Charts™ 5.4.0 (Apache-2.0), copiée dans
+`vendor/lightweight-charts/` depuis le paquet npm officiel (intégrité `sha512` du tarball consignée dans
+`manifest.json`). Ce n'est pas un paquet npm runtime : aucune entrée `dependencies`, aucun CDN.
+
+| Bibliothèque | Rôle | Justification | Garde-fous |
+|---|---|---|---|
+| `lightweight-charts` 5.4.0 (200 Ko, zéro dépendance, `fancy-canvas` inclus dans le bundle autonome) | Graphique chandeliers/volume/moyennes/éventail de prévision de la fiche société | Un moteur canvas performant (zoom, défilement, réticule, échelles) sur 10 ans de séances dépasse ce que le SVG artisanal peut offrir ; ECharts (~1 Mo) et Plotly (~3,5 Mo) écartés pour leur poids, visx pour sa dépendance React. | Servie en même origine sous une URL versionnée ; SHA-256 vérifié par le serveur avant envoi (503 sinon) ; chargée à la demande sur la seule fiche société ; repli SVG si indisponible ; avis NOTICE et lien d'attribution TradingView affichés sur le graphique (exigence de licence). |
+
+
 ## Modules natifs Node.js 22 utilisés
 
 | Module natif | Rôle | Alternative tierce écartée et pourquoi |
@@ -13,7 +22,7 @@
 | `node:test` + `node:assert` | Tests unitaires, d'intégration et de résilience | `jest` / `vitest` — 200+ sous-dépendances pour le même résultat. |
 | `node:fs` / `node:child_process` | Accès direct vault Obsidian (Mode 1) + commits Git locaux | — |
 | `fetch` (runtime) | Connecteurs live et synchronisation bot Discord, uniquement si activés | `axios` / `undici` — `fetch` est natif et suffisant. |
-| SVG + CSS + JS vanilla | Dataviz et interface sans CDN | `chart.js` / `d3` / `gsap` — dépendances non justifiées au regard du budget. |
+| SVG + CSS + JS vanilla | Dataviz et interface sans CDN (repli du graphique interactif) | `chart.js` / `d3` / `gsap` — dépendances non justifiées au regard du budget. |
 | Tableaux typés JS + `node:crypto` | Calcul vectorisé léger, features, AST symbolique et hachage de dataset | NumPy/Pandas introduiraient une seconde pile runtime pour des séries actuellement limitées. |
 
 ## Outil de développement
