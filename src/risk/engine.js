@@ -1,0 +1,113 @@
+/**
+ * Moteur de risque : fonctions pures, indépendantes de tout modèle d'analyse.
+ *
+ * `evaluateOrder` reçoit un ordre, un portefeuille et des faits de marché. Il n'accepte volontairement aucun
+ * paramètre de score ou de confiance. Une donnée manquante bloque un achat au lieu d'être supposée bonne ;
+ * une vente qui réduit une position reste possible (sauf arrêt d'urgence), pour ne jamais enfermer le risque.
+ */
+
+const pct = (part, total) => (total > 0 ? (part / total) * 100 : null);
+const round = (v, d = 4) => (Number.isFinite(v) ? Number(v.toFixed(d)) : null);
+
+/**
+ * @param {object} input
+ * @param {object} input.policy politique validée
+ * @param {{ protection:string, equity:number, cash:number, positions:Array<{ticker:string,value:number,quantity:number,sector:string|null}>, pending?:Array<{ticker:string,side:string,value:number,quantity:number,sector:string|null}> }} input.portfolio
+ * @param {{ ticker:string, side:'buy'|'sell', quantity:number }} input.order
+ * @param {{ price:number|null, sector:string|null, history_sessions:number|null, data_age_sessions:number|null, median_turnover:number|null,
+ *   annual_volatility_pct:number|null, max_correlation:{ticker:string,value:number}|null, last_move_pct:number|null, source_ok:boolean }} input.market
+ */
+export function evaluateOrder({ policy, portfolio, order, market }) {
+  const breaches = [];
+  const checks = [];
+  const check = (rule, observed, limit, ok, { missing = false } = {}) => {
+    const row = { rule, observed: round(observed), limit, ok, missing };
+    checks.push(row);
+    if (!ok) breaches.push(row);
+  };
+
+  if (portfolio.protection === 'shutdown') check('emergency_shutdown', null, null, false);
+  const held = portfolio.positions.find((p) => p.ticker === order.ticker) || null;
+  const pending = portfolio.pending || [];
+
+  if (order.side === 'sell') {
+    const reserved = pending.filter((o) => o.side === 'sell' && o.ticker === order.ticker).reduce((s, o) => s + o.quantity, 0);
+    const available = (held?.quantity || 0) - reserved;
+    check('no_short_selling', order.quantity, available, order.quantity <= available);
+    return { allowed: breaches.length === 0, breaches, checks };
+  }
+
+  if (portfolio.protection === 'suspended') check('simulation_suspended', null, null, false);
+
+  // Qualité des données : tout élément manquant interdit un achat.
+  const need = (rule, value, limit, test) => (Number.isFinite(value) ? check(rule, value, limit, test(value)) : check(rule, null, limit, false, { missing: true }));
+  check('data_source', null, null, market.source_ok === true);
+  need('history', market.history_sessions, policy.min_history_sessions, (v) => v >= policy.min_history_sessions);
+  need('data_freshness', market.data_age_sessions, policy.max_data_age_sessions, (v) => v <= policy.max_data_age_sessions);
+  need('market_anomaly', market.last_move_pct, policy.max_daily_move_pct, (v) => Math.abs(v) <= policy.max_daily_move_pct);
+  need('volatility', market.annual_volatility_pct, policy.max_annual_volatility_pct, (v) => v <= policy.max_annual_volatility_pct);
+
+  const value = Number.isFinite(market.price) && market.price > 0 ? order.quantity * market.price : null;
+  if (value === null || !(portfolio.equity > 0)) {
+    check('price', null, null, false, { missing: true });
+    return { allowed: false, breaches, checks };
+  }
+  need('liquidity', market.median_turnover > 0 ? pct(value, market.median_turnover) : null, policy.max_adv_participation_pct, (v) => v <= policy.max_adv_participation_pct);
+
+  const buys = pending.filter((o) => o.side === 'buy');
+  const pendingFor = (test) => buys.filter(test).reduce((s, o) => s + o.value, 0);
+  const costFactor = 1 + (policy.fee_bps + policy.slippage_bps) / 10_000;
+  check('cash', (value + pendingFor(() => true)) * costFactor, round(portfolio.cash), (value + pendingFor(() => true)) * costFactor <= portfolio.cash);
+  const limitPct = (rule, amount, limit) => { const observed = pct(amount, portfolio.equity); check(rule, observed, limit, observed <= limit + 1e-9); };
+  limitPct('order_size', value, policy.max_order_pct);
+  limitPct('position_size', (held?.value || 0) + pendingFor((o) => o.ticker === order.ticker) + value, policy.max_position_pct);
+  limitPct('gross_exposure', portfolio.positions.reduce((s, p) => s + p.value, 0) + pendingFor(() => true) + value, policy.max_gross_exposure_pct);
+  // Secteur inconnu : tous les titres non classés partagent la même limite (jamais « hors contrôle »).
+  const sector = market.sector || null;
+  limitPct('sector_exposure', portfolio.positions.filter((p) => (p.sector || null) === sector).reduce((s, p) => s + p.value, 0)
+    + pendingFor((o) => (o.sector || null) === sector) + value, policy.max_sector_pct);
+  const names = new Set([...portfolio.positions.map((p) => p.ticker), ...buys.map((o) => o.ticker), order.ticker]);
+  check('position_count', names.size, policy.max_positions, names.size <= policy.max_positions);
+  if (market.max_correlation) check('correlation', market.max_correlation.value, policy.max_correlation, market.max_correlation.value <= policy.max_correlation);
+  return { allowed: breaches.length === 0, breaches, checks };
+}
+
+/** Protection automatique : le franchissement du drawdown suspend, et seul un humain peut reprendre. */
+export function protectionFor({ policy, equity, peakEquity, current = 'active' }) {
+  if (current === 'shutdown') return { state: 'shutdown', changed: false, drawdown_pct: drawdownPct(equity, peakEquity) };
+  const drawdown = drawdownPct(equity, peakEquity);
+  if (current === 'suspended') return { state: 'suspended', changed: false, drawdown_pct: drawdown };
+  const halt = drawdown === null || drawdown >= policy.max_drawdown_pct;
+  return { state: halt ? 'suspended' : 'active', changed: halt, drawdown_pct: drawdown };
+}
+
+export function drawdownPct(equity, peakEquity) {
+  if (!(peakEquity > 0) || !Number.isFinite(equity)) return null;
+  return Math.max(0, (1 - equity / peakEquity) * 100);
+}
+
+/** Expositions courantes et utilisation des limites, pour le centre de risque. */
+export function assessExposure({ policy, portfolio }) {
+  const { equity, positions } = portfolio;
+  const gross = positions.reduce((s, p) => s + p.value, 0);
+  const weights = positions.map((p) => ({ ticker: p.ticker, sector: p.sector || null, weight_pct: pct(p.value, equity) })).sort((a, b) => b.weight_pct - a.weight_pct);
+  const sectors = new Map();
+  for (const p of positions) sectors.set(p.sector || null, (sectors.get(p.sector || null) || 0) + p.value);
+  const sectorRows = [...sectors].map(([sector, value]) => ({ sector, weight_pct: pct(value, equity) })).sort((a, b) => b.weight_pct - a.weight_pct);
+  const hhi = gross > 0 ? positions.reduce((s, p) => s + (p.value / gross) ** 2, 0) : null;
+  const usage = (rule, observed, limit) => ({ rule, observed: round(observed, 2), limit, usage_pct: Number.isFinite(observed) && limit > 0 ? round((observed / limit) * 100, 1) : null, breached: Number.isFinite(observed) && observed > limit });
+  return {
+    gross_exposure_pct: pct(gross, equity),
+    weights,
+    sectors: sectorRows,
+    herfindahl: hhi,
+    effective_positions: hhi ? 1 / hhi : null,
+    limits: [
+      usage('gross_exposure', pct(gross, equity) ?? 0, policy.max_gross_exposure_pct),
+      usage('position_size', weights[0]?.weight_pct ?? 0, policy.max_position_pct),
+      usage('sector_exposure', sectorRows[0]?.weight_pct ?? 0, policy.max_sector_pct),
+      usage('position_count', positions.length, policy.max_positions),
+      usage('drawdown', drawdownPct(equity, portfolio.peak_equity) ?? 0, policy.max_drawdown_pct),
+    ],
+  };
+}
