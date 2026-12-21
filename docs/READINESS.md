@@ -1,17 +1,19 @@
 # État courant de livraison et conditions de clôture
 
-14 décembre 2026. Ce document résume le **dernier état**, sans remplacer l’historique
+21 décembre 2026. Ce document résume le **dernier état**, sans remplacer l’historique
 des rapports de chaque tranche. Ne pas lire un ancien compteur comme résultat actuel.
 
 ## Vérifié localement
 
-- `npm run verify:all` : **420 tests, 23 suites, 0 échec** ; syntaxe 194 JS,
-  lint, contrats, build et smoke HTTP.
-- OpenAPI 3.1 : 53 chemins validés.
-- Dernier contrôle navigateur admin : 4 combinaisons peuplées, rapport
-  `docs/verification/sec-queue-review-browser.json`. Distinct de la chaîne Node
-  ci-dessus et des contrôles antérieurs crossref/movers/V8.
-- Aucune source live ou exactitude financière réelle certifiée par ces résultats.
+- `npm run verify:all` : **616 tests, 0 échec** ; syntaxe, secrets, lint, contrats,
+  couverture (lignes ≥ 92 %, branches ≥ 80 %), build et smoke HTTP.
+- Application réelle démarrée sur la base réelle (528 sociétés, aucune donnée de
+  démonstration) : `/health`, pages, API sociétés/prévisions/movers/macro répondent ;
+  démarrage ≈ 2 s (contre 22 s avant ADR-014), stable au redémarrage.
+- Sources réelles sondées le 21/12/2026 : `docs/verification/LIVE-PROBE-2026-12-21.md`
+  (BCE, Frankfurter, SEC data, GLEIF, GDELT, Eurostat, OCDE, AMF opérationnels ;
+  Stooq/Yahoo limités depuis l’IP sortante partagée).
+- Aucune exactitude financière réelle n’est certifiée par ces résultats.
 
 ## Livré dans les dernières tranches
 

@@ -1,4 +1,4 @@
-import { loadConfig, productionConfigErrors } from './config.js';
+import { loadConfig, productionConfigErrors, ROOT_DIR } from './config.js';
 import { Logger } from './logger.js';
 import { openDatabase, closeDatabase } from './db/database.js';
 import { migrateUp } from './db/migrator.js';
@@ -6,6 +6,7 @@ import { seedDatabase, hashApiKey, initializeLayerWeights } from './db/seed.js';
 import { countDemoRows, countUnverifiedLegacyRows } from './db/demoData.js';
 import { initializeRealWorkspace, needsInitialLoad, runInitialLoad } from './db/realWorkspace.js';
 import { ObsidianVaultClient } from './vault/vaultClient.js';
+import { syncTechnicalMemory } from './vault/techMemory.js';
 import { IngestionService } from './ingestion/connectors.js';
 import { createLiveAdapters } from './ingestion/live.js';
 import { ProviderRegistry } from './ingestion/providerRegistry.js';
@@ -30,6 +31,7 @@ export async function runBootstrap({
   logger,
   config,
   scheduler,
+  providers = null,
   skipSeed = false,
   skipRecovery = false,
 }) {
@@ -43,6 +45,8 @@ export async function runBootstrap({
 
   // 2) Synchronisation vault, 3) prévisions initiales & rapport hebdo, 4) intégrité
   await vault.syncAllFromDb(db);
+  // Mémoire technique (ADR versionnés + fournisseurs d'API, sans secret) — idempotente.
+  await syncTechnicalMemory(vault, { rootDir: ROOT_DIR, providers });
   const openFcCount = db.prepare("SELECT COUNT(*) AS c FROM forecasts WHERE status = 'open'").get().c;
   if (openFcCount === 0 && config.appEnv !== 'production') {
     const tickers = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 AND EXISTS (SELECT 1 FROM quotes_daily q WHERE q.ticker = companies.ticker) ORDER BY ticker LIMIT 5').all();
@@ -232,7 +236,7 @@ export async function createAppContext(options = {}) {
 
   // Initialisation cohérente si base fraîchement seedée : bootstrap lourd
   if (options.skipBootstrapSync !== true) {
-    await runBootstrap({ db, vault, pipeline, ingestion, logger, config: cfg, scheduler, skipSeed: options.skipSeed, skipRecovery: options.skipRecovery });
+    await runBootstrap({ db, vault, pipeline, ingestion, logger, config: cfg, scheduler, providers, skipSeed: options.skipSeed, skipRecovery: options.skipRecovery });
   }
 
   if (options.startScheduler !== false && cfg.enableScheduler) {

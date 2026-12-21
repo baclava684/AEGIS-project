@@ -189,3 +189,15 @@ Exige une décision ou un accès :
 4. Couche fournisseurs : modèles normalisés validés à la frontière (patron OpenBB) et confiance par méthode
    d'extraction (patron market-trackers).
 5. Rafraîchir le registre avant toute intégration : `npm run oss:registry`, puis `node scripts/oss-catalogue-doc.js`.
+
+
+## OPERATION OVERDRIVE — 2026-12-21
+
+Livré : isolation des tests vis-à-vis du `.env` local, CI durcie (actions épinglées, zizmor,
+actionlint, shellcheck, npm audit, Dependabot), garde SSRF des webhooks (ADR-015), démarrage réel
+22 s → 2 s (ADR-014), mémoire technique du vault `16_Technique`, sondage réel des sources
+(`docs/verification/LIVE-PROBE-2026-12-21.md`). Prochaines actions : sur l'instance de production,
+définir `NODE_ENV=production`, `COOKIE_SECURE=true`, `SITE_URL`, `SEC_CONTACT_EMAIL`, créer la
+première sauvegarde (`npm run db:backup`) et revérifier FRED, US Treasury et AMF BDIF (non
+joignables depuis l'environnement cloud). Stooq/Yahoo sont limités depuis une IP partagée : une clé
+gratuite (Tiingo, EODHD, Twelve Data, Finnhub, Alpha Vantage) fiabilise les cours.

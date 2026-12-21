@@ -94,6 +94,21 @@ export class FsVaultStorage {
     }
   }
 
+  /**
+   * Empreinte bon marché d'un fichier (périphérique, inode, taille, mtime en ns) sans le lire.
+   * Toute écriture passe par un renommage atomique : un nouvel inode change l'empreinte,
+   * y compris pour une écriture d'un autre processus. `null` si le fichier est absent.
+   */
+  async signature(rel) {
+    try {
+      const st = fs.statSync(this.#abs(rel), { bigint: true });
+      return `${st.dev}:${st.ino}:${st.size}:${st.mtimeNs}`;
+    } catch (err) {
+      if (err.code === 'ENOENT') return null;
+      throw err;
+    }
+  }
+
   async write(rel, content) {
     const abs = this.#abs(rel);
     fs.mkdirSync(path.dirname(abs), { recursive: true });
