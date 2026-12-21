@@ -176,7 +176,7 @@ test('Sauvegarde vault : aucun verrou suivi dans Git et refus d’un snapshot co
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-vault-lock-backup-'));
   try {
     const root = path.join(tmp, 'vault');
-    const vault = new ObsidianVaultClient({ vaultPath: root, backupDir: path.join(tmp, 'backup') });
+    const vault = new ObsidianVaultClient({ vaultPath: root, backupDir: path.join(tmp, 'backup'), gitBackupMode: 'on' });
     await vault.ensureStructure();
     await vault.upsertNote(payload('sauvegarde', 'Sauvegarde.md'));
     await vault.gitBackup();

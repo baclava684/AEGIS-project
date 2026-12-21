@@ -20,8 +20,10 @@ import { SecretBox, masterKeyStatus } from '../security/secretBox.js';
 export const SYNC_INTERVAL_MIN = 1;
 export const SYNC_INTERVAL_MAX = 1440;
 export const VAULT_MODES = Object.freeze(['auto', 'filesystem', 'rest']);
+/** Historique Git du vault : `ask` ne crée jamais de dépôt sans accord explicite. */
+export const GIT_BACKUP_MODES = Object.freeze(['ask', 'on', 'off']);
 const SECRET_SCOPE = 'obsidian_vault_rest';
-const FIELDS = ['vault_mode', 'vault_path', 'rest_url', 'rest_tls_verify', 'sync_interval_minutes', 'auto_sync', 'watch_changes'];
+const FIELDS = ['vault_mode', 'vault_path', 'rest_url', 'rest_tls_verify', 'sync_interval_minutes', 'auto_sync', 'watch_changes', 'git_backup'];
 
 // Répertoires système : le vault ne peut ni y être, ni les contenir.
 const SYSTEM_TREES = ['/bin', '/boot', '/dev', '/etc', '/lib', '/lib32', '/lib64', '/libx32', '/proc', '/run', '/sbin', '/sys', '/usr',
@@ -81,6 +83,7 @@ export function resolveVaultSettings({ db, config }) {
     sync_interval_minutes: config.vaultSyncIntervalMinutes || 5,
     auto_sync: config.vaultAutoSync !== false,
     watch_changes: config.vaultWatch !== false,
+    git_backup: GIT_BACKUP_MODES.includes(config.vaultGitBackup) ? config.vaultGitBackup : 'ask',
   };
   const stored = row ? {
     vault_mode: row.vault_mode,
@@ -90,6 +93,7 @@ export function resolveVaultSettings({ db, config }) {
     sync_interval_minutes: row.sync_interval_minutes,
     auto_sync: toBool(row.auto_sync),
     watch_changes: toBool(row.watch_changes),
+    git_backup: row.git_backup,
   } : {};
   const effective = {};
   const sources = {};
@@ -286,6 +290,10 @@ export function parseVaultSettingsInput(body) {
     if (body.rest_url !== null && typeof body.rest_url !== 'string') errors.push('URL REST : chaîne attendue.');
     else patch.rest_url = body.rest_url === null || !body.rest_url.trim() ? null : body.rest_url.trim().replace(/\/+$/, '');
   }
+  if (has('git_backup')) {
+    if (body.git_backup !== null && !GIT_BACKUP_MODES.includes(body.git_backup)) errors.push('Historique Git : ask, on ou off.');
+    else patch.git_backup = body.git_backup;
+  }
   for (const field of ['rest_tls_verify', 'auto_sync', 'watch_changes']) {
     if (!has(field)) continue;
     if (body[field] !== null && typeof body[field] !== 'boolean') errors.push(`${field} : booléen attendu.`);
@@ -353,6 +361,14 @@ export function previewVaultSettings({ db, config, input }) {
     errors.push(...urlErrors);
   }
   if (production && candidate.rest_tls_verify === false) errors.push('La vérification TLS ne peut être désactivée qu’en développement isolé.');
+  // L'accord « créer un historique Git » vaut pour le dossier pour lequel il a été donné : changer de vault
+  // sans le redonner revient à la configuration serveur (par défaut : demander).
+  if (patch.git_backup === undefined && current.sources.git_backup === 'app' && current.git_backup === 'on'
+    && path.resolve(String(candidate.vault_path)) !== path.resolve(String(current.vault_path))) {
+    patch.git_backup = null;
+    candidate.git_backup = current.server_defaults.git_backup;
+    candidate.sources = { ...candidate.sources, git_backup: 'server' };
+  }
   return { candidate, mode, errors: [...new Set(errors)], checks, patch, restKey, clearRestKey };
 }
 
@@ -382,13 +398,13 @@ export function persistVaultSettings({ db, config, preview, actor }) {
       rest_key_auth_tag: sealed.auth_tag, rest_key_fingerprint: box.fingerprint(restKey) };
   }
   db.prepare(`
-    INSERT INTO vault_settings (id, vault_mode, vault_path, rest_url, rest_tls_verify, sync_interval_minutes, auto_sync, watch_changes,
+    INSERT INTO vault_settings (id, vault_mode, vault_path, rest_url, rest_tls_verify, sync_interval_minutes, auto_sync, watch_changes, git_backup,
       rest_key_id, rest_key_version, rest_key_iv, rest_key_ciphertext, rest_key_auth_tag, rest_key_fingerprint, updated_at, updated_by)
-    VALUES (1, @vault_mode, @vault_path, @rest_url, @rest_tls_verify, @sync_interval_minutes, @auto_sync, @watch_changes,
+    VALUES (1, @vault_mode, @vault_path, @rest_url, @rest_tls_verify, @sync_interval_minutes, @auto_sync, @watch_changes, @git_backup,
       @rest_key_id, @rest_key_version, @rest_key_iv, @rest_key_ciphertext, @rest_key_auth_tag, @rest_key_fingerprint, @updated_at, @updated_by)
     ON CONFLICT(id) DO UPDATE SET vault_mode = excluded.vault_mode, vault_path = excluded.vault_path, rest_url = excluded.rest_url,
       rest_tls_verify = excluded.rest_tls_verify, sync_interval_minutes = excluded.sync_interval_minutes, auto_sync = excluded.auto_sync,
-      watch_changes = excluded.watch_changes, rest_key_id = excluded.rest_key_id, rest_key_version = excluded.rest_key_version,
+      watch_changes = excluded.watch_changes, git_backup = excluded.git_backup, rest_key_id = excluded.rest_key_id, rest_key_version = excluded.rest_key_version,
       rest_key_iv = excluded.rest_key_iv, rest_key_ciphertext = excluded.rest_key_ciphertext, rest_key_auth_tag = excluded.rest_key_auth_tag,
       rest_key_fingerprint = excluded.rest_key_fingerprint, updated_at = excluded.updated_at, updated_by = excluded.updated_by
   `).run({ ...next, ...key, updated_at: now, updated_by: String(actor || 'inconnu').slice(0, 200) });
@@ -409,5 +425,6 @@ export function vaultClientOptions(settings, config) {
     vaultMode: settings.vault_mode,
     restTimeoutMs: config.obsidianRestTimeoutMs,
     restTlsVerify: settings.rest_tls_verify !== false,
+    gitBackupMode: settings.git_backup,
   };
 }

@@ -81,6 +81,8 @@ export function loadConfig(overrides = {}) {
     vaultSyncIntervalMinutes: Math.min(1440, intEnv('VAULT_SYNC_INTERVAL_MINUTES', 5)),
     vaultAutoSync: boolEnv('VAULT_AUTO_SYNC', true),
     vaultWatch: boolEnv('VAULT_WATCH', true),
+    // Historique Git du vault : ask (défaut, aucun dépôt créé sans accord) | on | off.
+    vaultGitBackup: String(process.env.VAULT_GIT_BACKUP || 'ask').trim().toLowerCase(),
 
     // Mode réel par défaut : sources live actives, aucune donnée de démonstration (SEED_DEMO_DATA=true pour l'ancienne démo).
     enableLiveFetch: boolEnv('ENABLE_LIVE_FETCH', true),
@@ -236,6 +238,7 @@ export function productionConfigErrors(cfg) {
     issues.push('Le mode REST exige OBSIDIAN_REST_URL et OBSIDIAN_REST_KEY.');
   }
   if (!['auto', 'filesystem', 'rest'].includes(cfg.vaultMode)) issues.push('OBSIDIAN_VAULT_MODE doit valoir auto, filesystem ou rest.');
+  if (cfg.vaultGitBackup !== undefined && !['ask', 'on', 'off'].includes(cfg.vaultGitBackup)) issues.push('VAULT_GIT_BACKUP doit valoir ask, on ou off.');
   const validHttps = (value) => {
     try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password && Boolean(url.hostname); }
     catch { return false; }

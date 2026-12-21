@@ -1,18 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createAppContext } from '../src/app.js';
-import { ROOT_DIR } from '../src/config.js';
+import { ROOT_DIR, loadConfig, productionConfigErrors } from '../src/config.js';
 import { openDatabase, closeDatabase } from '../src/db/database.js';
 import { migrateUp } from '../src/db/migrator.js';
 import { createHttpServer } from '../src/server.js';
 import {
   parseVaultSettingsInput, persistVaultSettings, previewVaultSettings, resolveVaultSettings, validateVaultPath,
 } from '../src/vault/settings.js';
+import { ObsidianVaultClient } from '../src/vault/vaultClient.js';
 import { VaultWatcher, watchedRelPath } from '../src/vault/watcher.js';
 import { startFakeObsidianRest } from './helpers/fake-obsidian-rest.js';
 
@@ -417,5 +419,130 @@ test('Réglages vault au démarrage : réglage enregistré prioritaire sur .env,
     assert.equal(status.auto_sync.interval_minutes, 42);
   } finally {
     await app3.close();
+  }
+});
+
+const commitCount = (root) => Number(execFileSync('git', ['rev-list', '--count', 'HEAD'], { cwd: root, stdio: 'pipe' }).toString().trim());
+
+test('Historique Git : aucun dépôt créé sans accord, `on` initialise, `off` ne commite plus, dépôt existant alimenté', async () => {
+  const tmp = tmpDir('meridien-vgit-');
+  try {
+    const root = path.join(tmp, 'vault');
+    const gitDir = path.join(root, '.git');
+    const vault = new ObsidianVaultClient({ vaultPath: root });
+    await vault.ensureStructure();
+    fs.writeFileSync(path.join(root, '00_Inbox', 'a.md'), 'un');
+
+    assert.deepEqual(await vault.gitBackup(), { committed: false, files: 0, skipped: 'consent_required' });
+    assert.equal(fs.existsSync(gitDir), false);
+
+    vault.reconfigure({ vaultPath: root, gitBackupMode: 'off' });
+    assert.deepEqual(await vault.gitBackup(), { committed: false, files: 0, skipped: 'disabled' });
+    assert.equal(fs.existsSync(gitDir), false);
+
+    vault.reconfigure({ vaultPath: root, gitBackupMode: 'on' });
+    const first = await vault.gitBackup();
+    assert.equal(first.committed, true);
+    assert.ok(first.files > 0 && fs.existsSync(gitDir));
+    assert.equal(commitCount(root), 1);
+
+    fs.writeFileSync(path.join(root, '00_Inbox', 'b.md'), 'deux');
+    vault.reconfigure({ vaultPath: root, gitBackupMode: 'off' });
+    assert.deepEqual(await vault.gitBackup(), { committed: false, files: 0, skipped: 'disabled' });
+    assert.equal(commitCount(root), 1);
+
+    vault.reconfigure({ vaultPath: root, gitBackupMode: 'ask' });
+    assert.equal((await vault.gitBackup()).committed, true);
+    assert.equal(commitCount(root), 2);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Historique Git : priorité réglage > VAULT_GIT_BACKUP > ask, valeurs refusées, accord lié au dossier', () => {
+  const tmp = tmpDir('meridien-vgitset-');
+  const db = openDatabase(':memory:');
+  try {
+    migrateUp(db);
+    const resolve = (config) => resolveVaultSettings({ db, config });
+    assert.equal(resolve(baseConfig(tmp)).git_backup, 'ask');
+    assert.equal(resolve(baseConfig(tmp, { vaultGitBackup: 'n-importe-quoi' })).git_backup, 'ask', 'valeur inconnue : on demande');
+    const config = baseConfig(tmp, { vaultGitBackup: 'off' });
+    assert.equal(resolve(config).git_backup, 'off');
+    assert.equal(resolve(config).sources.git_backup, 'server');
+    const save = (input) => persistVaultSettings({ db, config, preview: previewVaultSettings({ db, config, input }), actor: 'test' });
+    save({ git_backup: 'on' });
+    assert.equal(resolve(config).git_backup, 'on');
+    assert.equal(resolve(config).sources.git_backup, 'app');
+    save({ sync_interval_minutes: 9 });
+    assert.equal(resolve(config).git_backup, 'on', 'conservé tant que le dossier ne change pas');
+    save({ vault_path: path.join(tmp, 'autre') });
+    assert.equal(resolve(config).git_backup, 'off', 'accord à redonner pour un autre dossier');
+    assert.equal(resolve(config).sources.git_backup, 'server');
+    save({ vault_path: path.join(tmp, 'troisieme'), git_backup: 'on' });
+    assert.equal(resolve(config).git_backup, 'on', 'accord redonné avec le nouveau dossier');
+    save({ git_backup: null });
+    assert.equal(resolve(config).git_backup, 'off');
+    for (const bad of ['yes', 'ON', '', true, 1]) assert.throws(() => parseVaultSettingsInput({ git_backup: bad }), /ask, on ou off/);
+    assert.throws(() => db.prepare("UPDATE vault_settings SET git_backup = 'oui'").run(), /CHECK/);
+    assert.ok(productionConfigErrors(loadConfig({ appEnv: 'production', vaultGitBackup: 'oui' })).some((m) => /VAULT_GIT_BACKUP/.test(m)));
+  } finally {
+    closeDatabase(db);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('API vault : accord Git demandé, état exposé, synchronisation et sauvegarde de nuit sans échec', async () => {
+  const tmp = tmpDir('meridien-vgitapi-');
+  const app = await startApp(tmp);
+  try {
+    const { ctx, call, admin } = app;
+    const gitDir = path.join(ctx.vault.vaultPath, '.git');
+    const status = async () => (await call('/api/v1/admin/vault/status', { headers: admin })).json;
+    const put = (body) => call('/api/v1/admin/vault/settings', { method: 'PUT', headers: admin, body });
+    const sync = () => call('/api/v1/admin/vault/sync', { method: 'POST', headers: admin });
+
+    let state = await status();
+    assert.deepEqual([state.git_backup, state.git_backup_source, state.git_repository, state.git_consent_required], ['ask', 'server', false, true]);
+
+    const asked = await sync();
+    assert.equal(asked.status, 200, asked.text);
+    assert.equal(asked.json.sync.details.git.skipped, 'consent_required');
+    assert.equal(asked.json.sync.status, 'ok', 'un accord attendu n’est pas un échec');
+    const night = await ctx.scheduler.runJob('vault_backup');
+    assert.equal(night.status, 'ok');
+    assert.equal(night.details.git.skipped, 'consent_required');
+    assert.equal(fs.existsSync(gitDir), false);
+
+    const bad = await put({ git_backup: 'toujours' });
+    assert.equal(bad.status, 400);
+    assert.match(bad.json.error, /ask, on ou off/);
+
+    const declined = await put({ git_backup: 'off' });
+    assert.equal(declined.status, 200, declined.text);
+    assert.equal(declined.json.settings.git_backup, 'off');
+    assert.equal(declined.json.settings.sources.git_backup, 'app');
+    assert.equal(declined.json.status.git_consent_required, false);
+    const nightOff = await ctx.scheduler.runJob('vault_backup');
+    assert.equal(nightOff.status, 'ok');
+    assert.equal(nightOff.details.git.skipped, 'disabled');
+    assert.equal(fs.existsSync(gitDir), false);
+
+    const enabled = await put({ git_backup: 'on' });
+    assert.equal(enabled.status, 200, enabled.text);
+    assert.equal(enabled.json.sync.details.git.committed, true, 'première version enregistrée dès l’accord');
+    assert.equal(enabled.json.status.git_repository, true);
+    assert.equal(enabled.json.status.git_consent_required, false);
+    assert.ok(fs.existsSync(gitDir));
+
+    // Changement de dossier : le nouvel emplacement redemande l'accord.
+    const moved = await put({ vault_path: path.join(tmp, 'vault-2') });
+    assert.equal(moved.status, 200, moved.text);
+    state = await status();
+    assert.deepEqual([state.git_backup, state.git_repository, state.git_consent_required], ['ask', false, true]);
+    await sync();
+    assert.equal(fs.existsSync(path.join(tmp, 'vault-2', '.git')), false);
+  } finally {
+    await app.close();
   }
 });
