@@ -8,11 +8,39 @@
  * source nommée au moins une heure après la clôture de la place (règle `hasVerifiedClose`). Elle n'est
  * jamais apposée sur la séance en cours ni sur une source de démonstration.
  */
-import { hasVerifiedClose, isUntrustedSource, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+import { exchangeOf, hasVerifiedClose, isUntrustedSource, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+import { isTradingDay } from '../engine/exchangeCalendar.js';
 import { assessHistory, parseYahooSplits } from './historyQuality.js';
 
 const DEFAULT_YAHOO = 'https://query1.finance.yahoo.com/v8/finance/chart/{ticker}';
 const MAX_BARS = 6_000; // ~ 24 ans de séances : borne de sécurité
+
+/**
+ * Barres fantômes de jour férié (TD-018). Certains fournisseurs publient une barre les jours de fermeture
+ * de la place, recopiant la clôture précédente : O = H = L = C et volume nul ou absent (constaté : 444 titres
+ * parisiens le 2019-12-25). Une telle barre fausse rendements et volatilité (faux rendement nul) : elle est
+ * écartée. Une barre de jour férié avec volume ou amplitude réels est conservée et comptée (le calendrier
+ * pourrait être en défaut : fermeture exceptionnelle levée, place mal identifiée).
+ *
+ * @returns {{ bars: object[], dropped: string[], suspicious: string[] }}
+ */
+export function dropPhantomHolidayBars(bars, ticker) {
+  const exchange = exchangeOf(ticker);
+  if (!exchange) return { bars, dropped: [], suspicious: [] };
+  const kept = [];
+  const dropped = [];
+  const suspicious = [];
+  for (const bar of bars) {
+    if (isTradingDay(exchange, bar.date)) { kept.push(bar); continue; }
+    const prices = [bar.open, bar.high, bar.low, bar.close].filter((v) => v !== null && v !== undefined);
+    const flat = prices.every((v) => v === bar.close);
+    const noVolume = bar.volume === null || bar.volume === undefined || bar.volume === 0;
+    if (flat && noVolume) { dropped.push(bar.date); continue; }
+    suspicious.push(bar.date);
+    kept.push(bar);
+  }
+  return { bars: kept, dropped, suspicious };
+}
 
 /** Appose l'attestation de clôture si (et seulement si) la règle de clôture l'accepte. */
 export function attestClose(quote, { now = new Date() } = {}) {
@@ -59,7 +87,8 @@ export function parseYahooHistory(payload, ticker, { now = new Date(), sourceNam
     .map((d) => ({ date: Number.isFinite(Number(d?.date)) ? sessionDate(Number(d.date), timezone) : null, amount: num(d?.amount) }))
     .filter((d) => d.date && isValidCivilDate(d.date) && d.date <= today && d.amount !== null && d.amount > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
-  const bars = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-MAX_BARS);
+  const holidays = dropPhantomHolidayBars([...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)), ticker);
+  const bars = holidays.bars.slice(-MAX_BARS);
   // Splits (`events.splits`) + qualité des barres : détection seule, aucune valeur n'est modifiée.
   // Champs additifs : `splits` ([{ date, numerator, denominator, splitRatio, ratio }]) et `quality` (comptes par drapeau).
   const splits = parseYahooSplits(result.events, timezone).filter((s) => s.date <= today);
@@ -68,6 +97,7 @@ export function parseYahooHistory(payload, ticker, { now = new Date(), sourceNam
     dividends,
     splits,
     quality: assessHistory(bars, { ticker, splits }).summary,
+    holiday_bars: { dropped: holidays.dropped, suspicious: holidays.suspicious },
     currency: typeof result.meta?.currency === 'string' ? result.meta.currency : null,
   };
 }
@@ -89,7 +119,8 @@ export function parseStooqHistory(csv, ticker, { now = new Date(), sourceName = 
     const get = (name) => (col(name) >= 0 ? num(cells[col(name)]) : null);
     bars.push({ ticker, date, open: get('open'), high: get('high'), low: get('low'), close, volume: get('volume'), adj_close: null, source: `${sourceName}:stooq-csv` });
   }
-  return { bars: bars.slice(-MAX_BARS), dividends: [], currency: null };
+  const holidays = dropPhantomHolidayBars(bars, ticker);
+  return { bars: holidays.bars.slice(-MAX_BARS), dividends: [], holiday_bars: { dropped: holidays.dropped, suspicious: holidays.suspicious }, currency: null };
 }
 
 /** Symbole Stooq : `MC.PA` → `mc.fr`, `ASML.AS` → `asml.nl`. */

@@ -354,6 +354,7 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
           <div class="c-nav__panel" id="nav-menu-analyses" hidden>
             <a href="/analyses" data-link data-i18n="nav.companies">${tr('nav.companies')}</a>
             <a href="/previsions" data-link data-i18n="nav.forecasts">${tr('nav.forecasts')}</a>
+            <a href="/registre" data-link data-i18n="nav.trackRecord" class="c-nav__sub">${tr('nav.trackRecord')}</a>
             <a href="/recommandations" data-link data-i18n="nav.recommendations">${tr('nav.recommendations')}</a>
             <a href="/strategies" data-link data-i18n="nav.strategies">${tr('nav.strategies')}</a>
             <a href="/discord" data-link data-i18n="nav.discordSub" class="c-nav__sub">${tr('nav.discordSub')}</a>

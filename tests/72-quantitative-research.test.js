@@ -14,6 +14,7 @@ import { tpeInspiredSuggestions } from '../src/engine/research/tpe.js';
 import { buildForwardReturnSamples, evaluateFactorWalkForward, evaluateLockedOutOfSample } from '../src/engine/research/validation.js';
 import { QuantResearchEngine, runAlphaDiscovery } from '../src/engine/research/engine.js';
 import { createAppContext } from '../src/app.js';
+import { isTradingDay } from '../src/engine/exchangeCalendar.js';
 import { createHttpServer } from '../src/server.js';
 
 function makeBars(count = 900, { start = '2020-01-01', seed = 12345 } = {}) {
@@ -353,7 +354,8 @@ test('research API : registre privé, écriture admin-only et validation de budg
         date = new Date(Date.UTC(2021, 0, 4 + calendarDay)).toISOString().slice(0, 10);
         calendarDay += 1;
         weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
-      } while (weekday === 0 || weekday === 6);
+        // Séances Euronext Paris seulement : un jour férié n'a pas de clôture attestable (TD-018).
+      } while (weekday === 0 || weekday === 6 || !isTradingDay('PA', date));
       const close = 100 * Math.exp(sequence * 0.0001 + Math.sin(sequence / 8) * 0.02);
       insertQuote.run(
         `research_quote_${sequence}`, 'AIR.PA', date,

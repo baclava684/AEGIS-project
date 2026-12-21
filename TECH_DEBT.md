@@ -148,6 +148,7 @@
 - **Impact**: Expired holiday maturity generally pending; proof and calendar require human review.
 - **Mitigation**: Documented.
 - **Exit criteria**: Full exchange holiday calendar integration.
+- **Résolu pour les places suivies (2026-12-21)** : `src/engine/exchangeCalendar.js` (Euronext Paris/Amsterdam, Xetra, Borsa Italiana, LSE ; Pâques calculé, substitutions britanniques, fermetures exceptionnelles listées, séances écourtées des 24 et 31 décembre). Branché sur `expectedClosingDate` (échéance d'un jour férié → séance suivante), `hasVerifiedClose` (clôture écourtée, aucune attestation un jour férié) et l'ingestion d'historique (barres fantômes écartées). Vérifié contre 10 ans de séances parisiennes en base (aucun écart, hors 444 barres fantômes Yahoo du 2019-12-25 désormais filtrées ; purge : `npm run db:purge-holiday-bars`). Reste : fermetures exceptionnelles futures à ajouter à la main ; places non listées (US, Suisse…) gardent le report week-end seul.
 
 ---
 
