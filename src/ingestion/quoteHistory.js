@@ -42,6 +42,29 @@ export function dropPhantomHolidayBars(bars, ticker) {
   return { bars: kept, dropped, suspicious };
 }
 
+/**
+ * Attestation renforcée d'une clôture de consensus (TD-002) : seulement si au moins deux fournisseurs
+ * **distincts** concordent (statut `consensus` de `computeQuoteConsensus`) ; une clôture contestée
+ * (`disputed`) ou d'un seul fournisseur n'est jamais attestée par cette voie. Le texte nomme les fournisseurs
+ * et l'écart observé. « Distincts » ne veut pas dire « indépendants » : deux fournisseurs peuvent reprendre
+ * la même origine (bourse, agrégateur).
+ *
+ * @param {object} quote cotation de consensus (ticker, date, close, source)
+ * @param {{status: string, spread_bps: number, contributing: Array<{provider_id: string}>}} consensus
+ */
+export function attestConsensusClose(quote, consensus, { now = new Date() } = {}) {
+  if (!quote || !consensus || consensus.status !== 'consensus' || isUntrustedSource(quote.source)) return quote;
+  const providers = [...new Set((consensus.contributing || []).map((c) => c.provider_id).filter(Boolean))].sort();
+  if (providers.length < 2) return attestClose(quote, { now });
+  const verifiedAt = now.toISOString();
+  const candidate = {
+    ...quote,
+    close_verified_at: verifiedAt,
+    close_verification: `Clôture concordante entre ${providers.length} fournisseurs distincts (${providers.join(', ')}), écart maximal ${consensus.spread_bps} pb, relevée après la clôture de la séance (${verifiedAt}) ; attestation automatique de l'opérateur, non cryptographique.`,
+  };
+  return hasVerifiedClose(candidate, { now }) ? candidate : quote;
+}
+
 /** Appose l'attestation de clôture si (et seulement si) la règle de clôture l'accepte. */
 export function attestClose(quote, { now = new Date() } = {}) {
   if (!quote || isUntrustedSource(quote.source) || quote.close_verified_at) return quote;

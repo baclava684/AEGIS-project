@@ -9,7 +9,7 @@ import { StaleWhileRevalidateCache, CACHE_TTLS } from './cache.js';
 import { hasVerifiedClose, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { persistRegulatoryPublications } from './amf.js';
 import { persistMacroObservations } from './macroSeries.js';
-import { attestClose, persistQuoteHistory } from './quoteHistory.js';
+import { attestClose, attestConsensusClose, persistQuoteHistory } from './quoteHistory.js';
 import { rankQuoteSources, computeQuoteConsensus, persistQuoteConsensusResult, SOURCE_TO_PROVIDER } from './quoteRouter.js';
 import { recordProviderCall } from './providerMetrics.js';
 
@@ -263,7 +263,10 @@ export class IngestionService {
       const consensus = computeQuoteConsensus(observations, { outlierBps: this.quoteOutlierBps, sourceWeights, today });
       if (consensus) {
         persistQuoteConsensusResult(this.db, ticker, consensus);
-        const quote = {
+        // Clôture de consensus : attestée seulement si ≥ 2 fournisseurs distincts concordent (TD-002) ; une
+        // clôture contestée reste non attestée (exclue des résolutions et backtests). Défaut corrigé : la ligne
+        // de consensus était auparavant enregistrée sans attestation, donc inutilisable.
+        const quote = attestConsensusClose({
           ticker,
           date: consensus.quote_date,
           open: consensus.open,
@@ -274,7 +277,7 @@ export class IngestionService {
           source: consensus.status === 'consensus'
             ? `consensus:${consensus.contributing.map((c) => c.provider_id).join('+')}`
             : (consensus.contributing[0]?.source_name || 'consensus'),
-        };
+        }, consensus);
         this.#persistQuoteRow(ticker, quote, quote.source);
         const result = {
           data: quote,
