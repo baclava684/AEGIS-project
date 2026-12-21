@@ -114,7 +114,22 @@ if (!which('detect-secrets')) {
       try {
         const base = JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8'));
         for (const [file, secrets] of Object.entries(base.results || {})) {
-          for (const s of secrets) reviewed.add(`${file} ${s.type} ${s.hashed_secret}`);
+          for (const s of secrets) {
+            // Garde-fou de la baseline (allowlist gitleaks sur ce fichier) : seules des
+            // empreintes SHA-1 hexadécimales de 40 caractères y sont acceptées. Toute
+            // autre forme (un secret réel collé ici) fait échouer l'audit.
+            const fp = s.hashed ?? s.hashed_secret;
+            if (typeof fp !== 'string' || !/^[0-9a-f]{40}$/.test(fp)
+              || typeof s.type !== 'string' || !s.type
+              || typeof file !== 'string' || !file) {
+              console.error(`[ERROR] baseline invalide (entrée non conforme) : ${file} ${JSON.stringify(s).slice(0, 120)}`);
+              blocking += 1;
+              continue;
+            }
+            // La baseline stocke `hashed` (clé renommée pour ne pas déclencher gitleaks
+            // generic-api-key) ; la sortie detect-secrets utilise `hashed_secret`.
+            reviewed.add(`${file} ${s.type} ${fp}`);
+          }
         }
       } catch (err) {
         console.error('[FAIL] baseline illisible :', err.message);
