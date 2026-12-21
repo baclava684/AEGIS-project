@@ -76,6 +76,18 @@ export function loadConfig(overrides = {}) {
     obsidianRestTimeoutMs: intEnv('OBSIDIAN_REST_TIMEOUT_MS', 10_000),
     // La vérification TLS ne peut être désactivée qu'en développement isolé.
     obsidianRestTlsVerify: boolEnv('OBSIDIAN_REST_TLS_VERIFY', true),
+    // Synchronisation automatique du vault (valeurs serveur par défaut) : les réglages enregistrés depuis
+    // l'application (table vault_settings, migration 034) priment ; voir src/vault/settings.js.
+    vaultSyncIntervalMinutes: Math.min(1440, intEnv('VAULT_SYNC_INTERVAL_MINUTES', 5)),
+    vaultAutoSync: boolEnv('VAULT_AUTO_SYNC', true),
+    vaultWatch: boolEnv('VAULT_WATCH', true),
+    // Historique Git du vault : ask (défaut, aucun dépôt créé sans accord) | on | off.
+    vaultGitBackup: String(process.env.VAULT_GIT_BACKUP || 'ask').trim().toLowerCase(),
+    // Vault déplacé (ex. sorti de OneDrive) : rattachement automatique au vault qu'Obsidian déclare, si un seul
+    // correspond (src/vault/obsidianRegistry.js). Réglable aussi dans Paramètres → Obsidian.
+    vaultAutoRelocate: boolEnv('VAULT_AUTO_RELOCATE', true),
+    // Fichier obsidian.json à lire à la place des emplacements standard ; `off` coupe la détection.
+    obsidianConfigPath: String(process.env.OBSIDIAN_CONFIG_PATH || '').trim(),
 
     // Mode réel par défaut : sources live actives, aucune donnée de démonstration (SEED_DEMO_DATA=true pour l'ancienne démo).
     enableLiveFetch: boolEnv('ENABLE_LIVE_FETCH', true),
@@ -231,6 +243,7 @@ export function productionConfigErrors(cfg) {
     issues.push('Le mode REST exige OBSIDIAN_REST_URL et OBSIDIAN_REST_KEY.');
   }
   if (!['auto', 'filesystem', 'rest'].includes(cfg.vaultMode)) issues.push('OBSIDIAN_VAULT_MODE doit valoir auto, filesystem ou rest.');
+  if (cfg.vaultGitBackup !== undefined && !['ask', 'on', 'off'].includes(cfg.vaultGitBackup)) issues.push('VAULT_GIT_BACKUP doit valoir ask, on ou off.');
   const validHttps = (value) => {
     try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password && Boolean(url.hostname); }
     catch { return false; }

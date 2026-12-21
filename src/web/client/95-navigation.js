@@ -11,11 +11,15 @@
       if (active) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     });
-    closeNav();
-    navToggles.forEach((button) => {
-      const panel = document.getElementById(button.getAttribute('aria-controls'));
-      button.classList.toggle('is-active', Boolean(panel.querySelector('[aria-current="page"]')));
+    navGroups.forEach((group) => {
+      group.classList.toggle('is-active', Boolean(group.querySelector('[aria-current="page"]')));
     });
+    // Barre de navigation horizontale (écrans étroits) : le lien actif reste visible.
+    const current = navLinks.find((a) => a.getAttribute('aria-current') === 'page');
+    if (current && typeof current.scrollIntoView === 'function' && typeof window.matchMedia === 'function'
+      && window.matchMedia('(max-width: 980px)').matches) {
+      current.scrollIntoView({ block: 'nearest', inline: 'center' });
+    }
     disposeCharts();
     const match = ROUTES.map(([re, fn]) => [re.exec(clean), fn]).find(([m]) => m);
     try {
@@ -58,31 +62,8 @@
     }
   }
 
-  const navToggles = [...document.querySelectorAll('.c-nav__toggle')];
-  function closeNav(except = null) {
-    navToggles.forEach((button) => {
-      if (button === except) return;
-      button.setAttribute('aria-expanded', 'false');
-      document.getElementById(button.getAttribute('aria-controls')).hidden = true;
-    });
-  }
-  navToggles.forEach((button) => button.addEventListener('click', () => {
-    const expanded = button.getAttribute('aria-expanded') !== 'true';
-    closeNav();
-    button.setAttribute('aria-expanded', String(expanded));
-    document.getElementById(button.getAttribute('aria-controls')).hidden = !expanded;
-  }));
-  document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
-    const open = navToggles.find((button) => button.getAttribute('aria-expanded') === 'true');
-    closeNav();
-    if (open) open.focus();
-  });
-  document.addEventListener('focusin', (event) => {
-    if (!event.target.closest('#main-nav')) closeNav();
-  });
+  const navGroups = [...document.querySelectorAll('.c-nav__group')];
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('#main-nav') || e.target.closest('a[data-link]')) closeNav();
     const a = e.target.closest('a[data-link]');
     if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
@@ -103,27 +84,37 @@
       themeBtn.setAttribute('title', label);
     }
   }
-  const savedTheme = localStorage.getItem('meridien_theme') || config.themeDefault || 'dark';
-  applyTheme(savedTheme);
+  applyPreferences();
   if (themeBtn) {
     themeBtn.addEventListener('click', () => {
       const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      applyTheme(next);
-      try { localStorage.setItem('meridien_theme', next); } catch { /* stockage indisponible */ }
+      savePrefs({ ...prefs, theme: next });
     });
   }
   applyStaticLabels();
 
-  // --- Interactions 3D : inclinaison douce des cartes au survol (désactivée si mouvement réduit) ---
-  const prefersReducedMotion = typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!prefersReducedMotion && typeof document.addEventListener === 'function') {
+  // --- Interactions 3D : inclinaison douce des cartes au survol ---
+  // Option des Paramètres (désactivée par défaut, toujours coupée en mouvement réduit), limitée à une
+  // mesure par image (requestAnimationFrame) pour ne pas forcer de recalcul de mise en page à chaque
+  // événement de pointeur.
+  if (typeof document.addEventListener === 'function') {
     let tiltedCard = null;
     const resetTilt = (card) => {
       if (card) card.style.transform = '';
       if (tiltedCard && tiltedCard !== card) tiltedCard = null;
     };
-    document.addEventListener('pointermove', (e) => {
+    let tiltFrame = 0;
+    let lastPointer = null;
+    document.addEventListener('pointermove', (ev) => {
+      lastPointer = ev;
+      if (tiltFrame || typeof requestAnimationFrame !== 'function') return;
+      tiltFrame = requestAnimationFrame(() => { tiltFrame = 0; tiltAt(lastPointer); });
+    });
+    const tiltAt = (e) => {
+      if (prefs.cardTilt !== 'on' || reducedMotionWanted()) {
+        resetTilt(tiltedCard);
+        return;
+      }
       // Inclinaison douce des cartes au survol ; les zones qui demandent
       // du calme (paramètres) restent stables, et une carte quittée est
       // remise à plat au lieu d'être laissée inclinée.
@@ -153,7 +144,7 @@
           scene.style.transform = `perspective(900px) rotateX(${(-dy * 6).toFixed(2)}deg) rotateY(${(dx * 6).toFixed(2)}deg)`;
         }
       }
-    });
+    };
     document.addEventListener('pointerleave', () => {
       document.querySelectorAll('.c-card').forEach((card) => { card.style.transform = ''; });
       tiltedCard = null;
@@ -164,4 +155,5 @@
 
   refreshSessionBadge();
   refreshHealth();
-  navigate(config.initialRoute || window.location.pathname, false);
+  const startRoute = config.initialRoute || window.location.pathname;
+  navigate(startRoute === '/' && prefs.home !== '/' ? prefs.home : startRoute, startRoute === '/' && prefs.home !== '/');

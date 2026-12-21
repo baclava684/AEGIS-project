@@ -36,10 +36,11 @@ const SPA_ROUTES = [
   /^\/status$/,
   /^\/admin$/,
   /^\/settings$/,
+  /^\/operations$/,
   /^\/parametres$/,
 ];
 
-const NOINDEX_ROUTES = new Set(['/styleguide', '/status', '/admin']);
+const NOINDEX_ROUTES = new Set(['/styleguide', '/status', '/admin', '/operations']);
 
 /** Shell SPA rendu côté serveur : routes connues, CSP à nonce, 404 non indexé. */
 export async function handle(c) {

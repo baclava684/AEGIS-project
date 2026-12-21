@@ -5,8 +5,8 @@ import { migrateUp } from './db/migrator.js';
 import { seedDatabase, hashApiKey, initializeLayerWeights } from './db/seed.js';
 import { countDemoRows, countUnverifiedLegacyRows } from './db/demoData.js';
 import { initializeRealWorkspace, needsInitialLoad, runInitialLoad } from './db/realWorkspace.js';
-import { ObsidianVaultClient } from './vault/vaultClient.js';
 import { syncTechnicalMemory } from './vault/techMemory.js';
+import { VaultSyncService } from './vault/syncService.js';
 import { IngestionService } from './ingestion/connectors.js';
 import { createLiveAdapters } from './ingestion/live.js';
 import { ProviderRegistry } from './ingestion/providerRegistry.js';
@@ -104,20 +104,15 @@ export async function createAppContext(options = {}) {
     initializeRealWorkspace(db, { adminApiKey: cfg.defaultAdminApiKey });
   }
 
-  const vault = new ObsidianVaultClient({
-    vaultPath: cfg.vaultPath,
-    backupDir: cfg.vaultBackupDir,
-    restUrl: cfg.obsidianRestUrl,
-    restKey: cfg.obsidianRestKey,
-    vaultMode: cfg.vaultMode,
-    restTimeoutMs: cfg.obsidianRestTimeoutMs,
-    restTlsVerify: cfg.obsidianRestTlsVerify,
+  // Réglages du vault : enregistrés dans l'application (Paramètres → Obsidian) > .env > défaut (src/vault/settings.js).
+  const vaultSync = new VaultSyncService({ db, config: cfg, logger, rootDir: ROOT_DIR, ...(options.vaultWatchDebounceMs ? { watchDebounceMs: options.vaultWatchDebounceMs } : {}) });
+  const vault = vaultSync.createVaultClient({
     db,
     logger,
     engineId: cfg.engineId,
     timezone: cfg.timezone,
   });
-  await vault.ensureStructure();
+  await vaultSync.ensureStartupStructure(vault);
 
   // Registre fournisseurs : activation admin et clés chiffrées relues à chaque usage (migration 015).
   const providers = new ProviderRegistry({ db, config: cfg, logger, fetchImpl: options.fetchImpl || fetch });
@@ -231,6 +226,9 @@ export async function createAppContext(options = {}) {
     ...(options.schedulerSpecs ? { specs: options.schedulerSpecs } : {}),
   });
 
+  // Intervalle et activation de `vault_sync` selon les réglages, avant le démarrage du scheduler.
+  vaultSync.attach({ vault, scheduler, providers });
+
   const security = new SecurityManager({
     db,
     sessionSecret: cfg.sessionSecret,
@@ -245,6 +243,7 @@ export async function createAppContext(options = {}) {
 
   if (options.startScheduler !== false && cfg.enableScheduler) {
     scheduler.start();
+    vaultSync.start();
     // Base réelle sans aucun cours : première collecte complète en arrière-plan (le serveur répond déjà).
     if (cfg.enableLiveFetch && needsInitialLoad(db)) {
       setImmediate(() => {
@@ -268,8 +267,10 @@ export async function createAppContext(options = {}) {
     security,
     research,
     providers,
+    vaultSync,
     close() {
       scheduler.stop();
+      vaultSync.close().catch(() => {});
       closeDatabase(db);
     },
   };

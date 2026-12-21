@@ -73,6 +73,28 @@
     }
   };
 
+  /**
+   * Groupe de choix toujours visibles (remplace les listes déroulantes <select>).
+   * Rend un <fieldset class="c-choice"> de boutons radio natifs : FormData, `form.elements[name].value`
+   * et l'événement `change` (qui remonte au fieldset) fonctionnent comme avec un <select>.
+   * @param {{ name: string, id?: string, label?: string, options: Array<{ value: string, label: string }>,
+   *   selected?: string, required?: boolean, disabled?: boolean, compact?: boolean, attrs?: string }} spec
+   */
+  function choiceGroup({ name, id = '', label = '', options = [], selected, required = false, disabled = false, compact = false, attrs = '' }) {
+    const current = selected === undefined && options.length ? options[0].value : selected;
+    const items = options.map((o, i) => {
+      const value = String(o.value ?? '');
+      const checked = value === String(current ?? '') ? ' checked' : '';
+      return `<label class="c-choice__opt"><input type="radio" name="${esc(name)}" value="${esc(value)}"${checked}${required && i === 0 ? ' required' : ''}${disabled ? ' disabled' : ''}><span>${o.label}</span></label>`;
+    }).join('');
+    return `<fieldset class="c-choice${compact ? ' c-choice--compact' : ''}"${id ? ` id="${esc(id)}"` : ''} data-choice="${esc(name)}"${attrs ? ` ${attrs}` : ''}>${label ? `<legend>${label}</legend>` : ''}<div class="c-choice__opts">${items}</div></fieldset>`;
+  }
+  /** Valeur cochée d'un groupe de choix (ou '' si aucune), dans `scope` (formulaire, carte, document). */
+  function choiceValue(scope, name) {
+    const el = (scope || document).querySelector(`input[type="radio"][name="${CSS.escape(name)}"]:checked`);
+    return el ? el.value : '';
+  }
+
   /** Appels API : en-tête anti-CSRF sur toute écriture, erreurs typées. */
   async function api(url, opts = {}) {
     const method = String(opts.method || 'GET').toUpperCase();
@@ -258,6 +280,205 @@
       + '</svg>';
   }
 
+  // ===== src/web/client/05-preferences.js =====
+// Fragment du client SPA — Préférences d’interface (couleurs, densité, typographie, mouvement, accueil).
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
+// Toutes les préférences se règlent depuis la page Paramètres et sont conservées dans ce navigateur
+// (clé `meridien_prefs`). Aucune ne passe par la console. Les couleurs choisies sont corrigées
+// automatiquement pour respecter un contraste WCAG 2.2 AA (≥ 4,5:1) sur le fond du thème actif.
+
+  const PREFS_KEY = 'meridien_prefs';
+  const ACCENT_PRESETS = [
+    { id: 'gold', dark: '#C8A96A', light: '#735720' },
+    { id: 'blue', dark: '#6AA8FF', light: '#1F5FB8' },
+    { id: 'emerald', dark: '#3FCF98', light: '#0E7350' },
+    { id: 'violet', dark: '#B49CFF', light: '#5B3FC2' },
+    { id: 'coral', dark: '#FF8A73', light: '#B23A22' },
+    { id: 'cyan', dark: '#4FD1E0', light: '#0B6E7A' },
+  ];
+  // Couleurs de hausse / baisse : classique, adaptée aux daltoniens (bleu/orange), convention asiatique.
+  const MARKET_PALETTES = {
+    classic: { dark: ['#22C58B', '#F0554F'], light: ['#0F7A53', '#C2302B'] },
+    colorblind: { dark: ['#5AA9FF', '#FF9F43'], light: ['#1F5FB8', '#A65300'] },
+    inverted: { dark: ['#F0554F', '#22C58B'], light: ['#C2302B', '#0F7A53'] },
+  };
+  const THEME_BG = { dark: '#07090B', light: '#F7F6F2' };
+  const PREF_DEFAULTS = Object.freeze({
+    theme: 'dark',            // dark | light | system
+    accent: 'gold',           // id de preset ou couleur #RRGGBB
+    market: 'classic',        // classic | colorblind | inverted
+    density: 'comfortable',   // compact | comfortable | spacious
+    fontScale: '100',         // 90 | 100 | 110 | 125
+    font: 'default',          // default | system | readable
+    radius: 'standard',       // square | standard | round
+    motion: 'system',         // system | reduced | full
+    cardTilt: 'off',          // on | off
+    width: 'standard',        // standard | full
+    sidebar: 'standard',      // narrow | standard | wide
+    // home : route ouverte au démarrage ; refresh : secondes entre deux rafraîchissements (0 = jamais).
+    home: '/',
+    refresh: '0',
+  });
+  const PREF_CHOICES = {
+    theme: ['dark', 'light', 'system'],
+    market: Object.keys(MARKET_PALETTES),
+    density: ['compact', 'comfortable', 'spacious'],
+    fontScale: ['90', '100', '110', '125'],
+    font: ['default', 'system', 'readable'],
+    radius: ['square', 'standard', 'round'],
+    motion: ['system', 'reduced', 'full'],
+    cardTilt: ['on', 'off'],
+    width: ['standard', 'full'],
+    sidebar: ['narrow', 'standard', 'wide'],
+    home: ['/', '/analyses', '/previsions', '/recommandations', '/strategies', '/insider', '/movers', '/dividendes', '/alertes', '/recherche', '/journal'],
+    refresh: ['0', '30', '60', '300'],
+  };
+  const HEX_RE = /^#[0-9a-f]{6}$/i;
+
+  /** Préférences validées : toute valeur inconnue retombe sur le défaut (stockage corrompu, ancienne version). */
+  function sanitizePrefs(raw) {
+    const out = { ...PREF_DEFAULTS };
+    if (!raw || typeof raw !== 'object') return out;
+    for (const [key, allowed] of Object.entries(PREF_CHOICES)) {
+      if (allowed.includes(String(raw[key]))) out[key] = String(raw[key]);
+    }
+    if (typeof raw.accent === 'string' && (HEX_RE.test(raw.accent) || ACCENT_PRESETS.some((p) => p.id === raw.accent))) out.accent = raw.accent;
+    return out;
+  }
+
+  function loadPrefs() {
+    let stored = null;
+    try { stored = parseJson(localStorage.getItem(PREFS_KEY), null); } catch { stored = null; }
+    const prefs = sanitizePrefs(stored);
+    // Compatibilité : l’ancien réglage de thème isolé reste respecté.
+    if (!stored || !stored.theme) {
+      try {
+        const legacy = localStorage.getItem('meridien_theme');
+        if (legacy === 'light' || legacy === 'dark') prefs.theme = legacy;
+        else if (config.themeDefault === 'light') prefs.theme = 'light';
+      } catch { /* stockage indisponible */ }
+    }
+    return prefs;
+  }
+
+  let prefs = loadPrefs();
+
+  function savePrefs(next) {
+    prefs = sanitizePrefs(next);
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+      if (prefs.theme !== 'system') localStorage.setItem('meridien_theme', prefs.theme);
+    } catch {
+      // Stockage indisponible : préférences valables pour la session seulement.
+    }
+    applyPreferences();
+    return prefs;
+  }
+
+  // --- Couleur & contraste (WCAG 2.2) ---------------------------------------
+  const hexToRgb = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  const rgbToHex = (rgb) => `#${rgb.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+  function relativeLuminance(hex) {
+    const [r, g, b] = hexToRgb(hex).map((v) => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  function contrastRatio(a, b) {
+    const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  }
+  /**
+   * Éclaircit (fond sombre) ou assombrit (fond clair) une couleur jusqu’à atteindre `target`:1.
+   * Retourne la couleur d’origine si elle est déjà conforme.
+   */
+  function ensureContrast(hex, bg, target = 4.5) {
+    if (contrastRatio(hex, bg) >= target) return { color: hex.toUpperCase(), adjusted: false };
+    const towards = relativeLuminance(bg) < 0.5 ? [255, 255, 255] : [0, 0, 0];
+    const base = hexToRgb(hex);
+    for (let step = 1; step <= 40; step += 1) {
+      const mix = step / 40;
+      const candidate = rgbToHex(base.map((v, i) => v + (towards[i] - v) * mix));
+      if (contrastRatio(candidate, bg) >= target) return { color: candidate, adjusted: true };
+    }
+    return { color: rgbToHex(towards), adjusted: true };
+  }
+  const rgba = (hex, alpha) => `rgba(${hexToRgb(hex).join(',')},${alpha})`;
+
+  function effectiveTheme(p = prefs) {
+    if (p.theme === 'system') {
+      const light = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: light)').matches;
+      return light ? 'light' : 'dark';
+    }
+    return p.theme === 'light' ? 'light' : 'dark';
+  }
+
+  /** Couleur d’accent effective (preset ou personnalisée), corrigée pour le contraste AA du thème. */
+  function resolveAccent(p = prefs, theme = effectiveTheme(p)) {
+    const preset = ACCENT_PRESETS.find((x) => x.id === p.accent);
+    const raw = preset ? preset[theme] : (HEX_RE.test(p.accent) ? p.accent : ACCENT_PRESETS[0][theme]);
+    const fixed = ensureContrast(raw, THEME_BG[theme]);
+    return { ...fixed, requested: raw.toUpperCase(), ratio: contrastRatio(fixed.color, THEME_BG[theme]) };
+  }
+
+  function reducedMotionWanted(p = prefs) {
+    if (p.motion === 'reduced') return true;
+    if (p.motion === 'full') return false;
+    return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  let refreshTimer = null;
+  /** Applique les préférences au document (variables CSS + attributs), sans rechargement. */
+  function applyPreferences() {
+    const html = document.documentElement;
+    const theme = effectiveTheme();
+    if (typeof applyTheme === 'function') applyTheme(theme);
+    else html.setAttribute('data-theme', theme);
+    const accent = resolveAccent(prefs, theme).color;
+    const [up, down] = MARKET_PALETTES[prefs.market][theme];
+    const style = html.style;
+    if (style && typeof style.setProperty === 'function') {
+      style.setProperty('--accent', accent);
+      style.setProperty('--accent-soft', rgba(accent, theme === 'dark' ? 0.14 : 0.12));
+      style.setProperty('--accent-line', rgba(accent, theme === 'dark' ? 0.42 : 0.45));
+      style.setProperty('--accent-glow', rgba(accent, 0.22));
+      style.setProperty('--viz-band', rgba(accent, 0.12));
+      style.setProperty('--up', up);
+      style.setProperty('--up-soft', rgba(up, 0.12));
+      style.setProperty('--down', down);
+      style.setProperty('--down-soft', rgba(down, 0.12));
+      const radius = { square: ['2px', '3px', '4px'], standard: ['6px', '10px', '16px'], round: ['10px', '16px', '24px'] }[prefs.radius];
+      style.setProperty('--r-sm', radius[0]);
+      style.setProperty('--r-md', radius[1]);
+      style.setProperty('--r-lg', radius[2]);
+      style.setProperty('--side-w', { narrow: '196px', standard: '236px', wide: '280px' }[prefs.sidebar]);
+      style.setProperty('--font-scale', String(Number(prefs.fontScale) / 100));
+    }
+    html.setAttribute('data-density', prefs.density);
+    html.setAttribute('data-font', prefs.font);
+    html.setAttribute('data-width', prefs.width);
+    html.setAttribute('data-motion-pref', reducedMotionWanted() ? 'reduced' : 'full');
+    if (refreshTimer && typeof clearInterval === 'function') clearInterval(refreshTimer);
+    refreshTimer = null;
+    const every = Number(prefs.refresh);
+    if (every > 0 && typeof setInterval === 'function') {
+      refreshTimer = setInterval(() => {
+        if (document.hidden) return;
+        refreshHealth().catch(() => {});
+        if (typeof refreshSessionBadge === 'function') refreshSessionBadge();
+      }, every * 1000);
+    }
+  }
+
+  // Le thème « système » suit les changements du système d’exploitation en direct.
+  if (typeof window.matchMedia === 'function') {
+    const mq = window.matchMedia('(prefers-color-scheme: light)');
+    if (mq && typeof mq.addEventListener === 'function') mq.addEventListener('change', () => { if (prefs.theme === 'system') applyPreferences(); });
+  }
   // ===== src/web/client/10-charts.js =====
 // Fragment du client SPA — Graphique interactif (Lightweight Charts), facteurs Alpha158.
 // Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
@@ -1022,10 +1243,10 @@
           <div><div class="c-card__label">${t('registry.resolvedUnverified')}</div><div class="c-card__value">${live.resolved_unverified}</div><div class="t-micro">${t('registry.unverifiedNote')}</div></div>
         </div>
         ${live.resolved_verified ? statsTable(t('registry.liveCaption'), live.by_horizon) : `<p>${t('registry.liveEmpty')}</p>`}
-        <details style="margin-top:12px;"><summary>${t('registry.fingerprintTitle')}</summary>
+        <div style="margin-top:12px;"><h3 style="margin:0;font-size:15px;">${t('registry.fingerprintTitle')}</h3>
           <p class="t-micro">${t('registry.fingerprintHelp', { n: live.fingerprint.count, fields: esc(live.fingerprint.fields.join(', ')) })}</p>
           <p><code style="word-break:break-all;">${esc(live.fingerprint.head)}</code></p>
-        </details>
+        </div>
       </section>
       ${live.recent.length ? `<section class="c-card" aria-labelledby="registry-recent">
         <h2 id="registry-recent">${t('registry.recentTitle')}</h2>
@@ -1136,7 +1357,7 @@
           <div class="c-card__label">${t('strategies.formTitle')}</div>
           <div class="c-grid-4">
             <div class="c-field"><label for="ls-name">${t('strategies.name')}</label><input id="ls-name" placeholder="${t('strategies.namePlaceholder')}"></div>
-            <div class="c-field"><label for="ls-risk">${t('strategies.risk')}</label><select id="ls-risk"><option value="faible">${t('strategies.riskLow')}</option><option value="moderee" selected>${t('strategies.riskModerate')}</option><option value="elevee">${t('strategies.riskHigh')}</option></select></div>
+            ${choiceGroup({ name: 'risk', id: 'ls-risk', label: t('strategies.risk'), selected: 'moderee', options: [{ value: 'faible', label: t('strategies.riskLow') }, { value: 'moderee', label: t('strategies.riskModerate') }, { value: 'elevee', label: t('strategies.riskHigh') }] })}
             <div class="c-field"><label for="ls-dd">${t('strategies.maxDrawdownLabel')}</label><input id="ls-dd" type="number" min="5" max="35" value="15"></div>
             <div class="c-field"><label for="ls-yield">${t('strategies.dividendShareLabel')}</label><input id="ls-yield" type="number" min="0" max="100" value="50"></div>
           </div>
@@ -1195,7 +1416,7 @@
           method: 'POST',
           body: JSON.stringify({
             name: document.getElementById('ls-name').value || null,
-            risk_level: document.getElementById('ls-risk').value,
+            risk_level: choiceValue(document.getElementById('live-strat-form'), 'risk'),
             max_drawdown_pct: num(document.getElementById('ls-dd').value),
             yield_ratio: num(document.getElementById('ls-yield').value),
           }),
@@ -1307,8 +1528,8 @@
       <p>${t('political.intro')}</p>
       <form id="political-filters" class="c-card">
         <label class="c-field">${t('political.declarant')} <input name="search" value="${esc(filters.search || '')}" maxlength="150"></label>
-        <label class="c-field">${t('political.country')} <select name="country"><option value="">${t('political.all')}</option>${['FR','US'].map((c) => `<option ${filters.country === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
-        <label class="c-field">${t('political.kind')} <select name="kind"><option value="">${t('political.allKinds')}</option><option value="document" ${filters.kind === 'document' ? 'selected' : ''}>${t('political.documents')}</option><option value="transaction" ${filters.kind === 'transaction' ? 'selected' : ''}>${t('political.operations')}</option></select></label>
+        ${choiceGroup({ name: 'country', label: t('political.country'), selected: filters.country || '', options: [{ value: '', label: t('political.all') }, ...['FR', 'US'].map((c) => ({ value: c, label: c }))] })}
+        ${choiceGroup({ name: 'kind', label: t('political.kind'), selected: filters.kind || '', options: [{ value: '', label: t('political.allKinds') }, { value: 'document', label: t('political.documents') }, { value: 'transaction', label: t('political.operations') }] })}
         <label class="c-field">${t('political.verifiedTicker')} <input name="ticker" value="${esc(filters.ticker || '')}" maxlength="24"></label>
         <button type="submit" class="c-btn">${t('political.search')}</button>
       </form>
@@ -1317,10 +1538,10 @@
       <thead><tr><th>${t('political.colPerson')}</th><th>${t('political.colCountryKind')}</th><th>${t('political.colAsset')}</th><th>${t('political.colTransaction')}</th><th>${t('political.colAmount')}</th><th>${t('political.colFiling')}</th><th>${t('political.colSource')}</th></tr></thead>
       <tbody>${result.data.map((r) => `<tr><td><a href="/politique/person/${encodeURIComponent(r.person_id)}" data-link>${esc(r.person_name)}</a><br>${esc(r.role || '')}<br><span class="t-micro">${esc(r.person_id)}</span></td><td>${esc(r.country)} · ${esc(r.document_type)}<br>${r.record_kind === 'document' ? t('political.documentNotTransaction') : t('political.operationHumanReviewed')}</td><td>${r.ticker ? `<a href="/cross-ref/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a>` : t('common.missing')}<br>${esc(r.asset_name || '')}</td><td>${esc(r.transaction_type || '')}<br>${dateFr(r.transaction_date) || t('common.missing')}</td><td>${r.amount_min === null && r.amount_max === null ? t('common.missing') : `${fmt(r.amount_min) ?? '?'} – ${r.amount_max === null && r.amount_range_text ? t('political.noUpperBound') : fmt(r.amount_max) ?? '?'} ${esc(r.currency || t('political.unknownCurrency'))}`}${r.amount_range_text ? `<br><span class="t-micro">${t('political.printedRange', { text: esc(r.amount_range_text) })}</span>` : ''}${r.owner_type ? `<br><span class="c-chip">${t(`political.owner.${['self', 'spouse', 'joint', 'dependent'].includes(r.owner_type) ? r.owner_type : 'unknown'}`)}</span>` : ''}</td><td>${dateFr(r.filing_date) || t('common.missing')}<br>${dateFr(r.publication_date) || t('common.missing')}</td><td>${intelligenceSource(r.source_url)}<br>${esc(r.verification_status)}<br>${dateTimeFr(r.retrieved_at) || t('common.missing')}</td></tr>`).join('') || `<tr><td colspan="7">${t('political.empty')}</td></tr>`}</tbody></table></div>
       <div style="display:flex;gap:12px;"><button id="political-prev" class="c-btn" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button id="political-next" class="c-btn" ${offset + result.data.length >= result.meta.total ? 'disabled' : ''}>${t('common.next')}</button></div>
-      <details class="c-card"><summary>${t('political.importTitle')}</summary>
+      <section class="c-card" aria-labelledby="political-import-title"><h2 id="political-import-title" style="margin:0;font-size:16px;">${t('political.importTitle')}</h2>
         <p>${t('political.importIntro')}</p>
         <form id="political-import"><label class="c-field">${t('political.importJson')} <textarea id="political-json" rows="8" required spellcheck="false" placeholder='{"records":[]}'></textarea></label><button type="submit" class="c-btn">${t('political.importButton')}</button><p id="political-import-result" role="status"></p></form>
-      </details>
+      </section>
     </section>`;
     const run = (nextFilters, nextOffset = 0) => renderPolitical(nextFilters, nextOffset).catch((err) => notify(err.message));
     document.getElementById('political-filters').addEventListener('submit', (e) => {
@@ -1636,7 +1857,7 @@
         </tbody></table></div>` : ''}
         <p style="margin:0;font-size:13px;"><strong>${t('assistant.config')}</strong> ${t('assistant.configLine', { risk: esc(p.proposed_configuration.risk_level), horizon: esc(p.proposed_configuration.horizon), dd: fmt(p.proposed_configuration.max_drawdown_pct, 0), sectors: esc(p.proposed_configuration.sectors.join(', ') || '—'), excl: esc(p.proposed_configuration.exclusions.join(', ') || '—') })}</p>
         ${p.missing.length ? `<div><strong style="font-size:13px;">${t('assistant.missing')}</strong><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${p.missing.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
-        <details><summary style="font-size:13px;">${t('assistant.assumptions')}</summary><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${p.assumptions.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>
+        <div><strong style="font-size:13px;">${t('assistant.assumptions')}</strong><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${p.assumptions.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
         ${actions.length ? `<ul style="list-style:none;margin:0;padding:0;display:grid;gap:6px;">${actions.map((a) => `<li style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;border:1px solid var(--line-base);border-radius:6px;padding:8px;">
           <span style="font-size:13px;">${actionLabel(a)} ${statusChip(a.status)}${resultText(a)}</span>
           ${a.status === 'proposed' ? `<span style="display:flex;gap:6px;"><button type="button" class="c-btn c-btn--primary c-btn--sm" data-action-confirm="${esc(a.id)}" data-action-label="${esc(actionLabel(a))}">${t('assistant.confirm')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-action-reject="${esc(a.id)}">${t('assistant.reject')}</button></span>` : ''}
@@ -1682,7 +1903,7 @@
         ${listBlock(t('assistant.import.missing'), x.missing.map(esc))}
         ${listBlock(t('assistant.import.related'), x.related_strategies.map((r) => `${esc(r.name)} <span class="t-micro">${esc([...r.shared_sectors, ...r.mentioned_tickers].join(', '))}</span>`))}
         ${listBlock(t('assistant.import.links'), x.links.map((l) => `<code style="overflow-wrap:anywhere;">${esc(l)}</code>`))}
-        <details><summary style="font-size:13px;">${t('assistant.import.biases')}</summary><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${x.potential_biases.map((b) => `<li>${esc(b)}</li>`).join('')}</ul></details>
+        <div><strong style="font-size:13px;">${t('assistant.import.biases')}</strong><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${x.potential_biases.map((b) => `<li>${esc(b)}</li>`).join('')}</ul></div>
       </section>`;
     };
     root.innerHTML = `<section style="display:grid;gap:20px;">
@@ -1694,7 +1915,7 @@
         <nav class="c-card" aria-label="${t('assistant.conversations')}" style="display:grid;gap:8px;">
           <h2 style="margin:0;font-size:16px;">${t('assistant.conversations')}</h2>
           <form id="assistant-new" style="display:flex;gap:6px;flex-wrap:wrap;"><label class="c-field" style="flex:1;min-width:140px;"><span>${t('assistant.newTitle')}</span><input name="title" maxlength="120" placeholder="${t('assistant.newPlaceholder')}"></label><button class="c-btn c-btn--ghost c-btn--sm" type="submit" style="align-self:end;">${t('assistant.newConversation')}</button></form>
-          <details id="assistant-import-box"${list.conversations.length ? '' : ' open'}><summary style="font-size:14px;">${t('assistant.import.cta')}</summary>
+          <div id="assistant-import-box"><h3 style="margin:0;font-size:14px;">${t('assistant.import.cta')}</h3>
             <form id="assistant-import" style="display:grid;gap:6px;margin-top:8px;">
               <p class="t-micro" style="margin:0;">${t('assistant.import.hint')}</p>
               <label class="c-field"><span>${t('assistant.import.text')}</span><textarea name="text" rows="5" maxlength="4000" required></textarea></label>
@@ -1704,7 +1925,7 @@
               <label class="c-field"><span>${t('assistant.import.postedAt')} <span class="t-micro">(${t('assistant.import.optional')})</span></span><input name="posted_at" type="date"></label>
               <div><button class="c-btn c-btn--primary c-btn--sm" type="submit">${t('assistant.import.submit')}</button></div>
             </form>
-          </details>
+          </div>
           <ul style="list-style:none;margin:0;padding:0;display:grid;gap:4px;">${list.conversations.map((c) => `<li><a href="/assistant" data-conv="${esc(c.id)}" ${c.id === currentId ? 'aria-current="true"' : ''} style="color:var(--text-hi);${c.id === currentId ? 'font-weight:600;' : ''}">${esc(c.title)}</a><br><span class="t-micro">${esc(dateTimeFr(c.updated_at) || c.updated_at)}</span></li>`).join('') || `<li class="t-micro">${t('assistant.noConversation')}</li>`}</ul>
         </nav>
         <section class="c-card" aria-labelledby="assistant-thread-title" style="display:grid;gap:12px;grid-column:span 2;min-width:0;">
@@ -1857,20 +2078,20 @@
         <h2 id="alerts-new-title">${t('alerts.newRule')}</h2>
         <form id="alert-form" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;" novalidate>
           <div class="c-field"><label for="al-name">${t('alerts.name')}</label><input id="al-name" name="name" maxlength="120" required></div>
-          <div class="c-field"><label for="al-kind">${t('alerts.kindLabel')}</label><select id="al-kind" name="kind">${formKinds.map((k) => `<option value="${k}">${kindLabel(k)}</option>`).join('')}</select></div>
+          ${choiceGroup({ name: 'kind', id: 'al-kind', label: t('alerts.kindLabel'), attrs: 'style="flex-basis:100%;"', options: formKinds.map((k) => ({ value: k, label: kindLabel(k) })) })}
           <div class="c-field"><label for="al-ticker">${t('alerts.ticker')}</label><input id="al-ticker" name="ticker" maxlength="24" placeholder="${t('alerts.tickerPlaceholder')}"></div>
           <div class="c-field" data-kind-field="price_change_pct"><label for="al-pct">${t('alerts.thresholdPct')}</label><input id="al-pct" name="threshold_pct" type="number" min="0.1" max="100" step="0.1" value="5"></div>
-          <div class="c-field" data-kind-field="price_change_pct"><label for="al-dir">${t('alerts.direction')}</label><select id="al-dir" name="direction">${['up', 'down', 'either'].map((d) => `<option value="${d}">${t(`alerts.dir.${d}`)}</option>`).join('')}</select></div>
+          ${choiceGroup({ name: 'direction', id: 'al-dir', label: t('alerts.direction'), attrs: 'data-kind-field="price_change_pct"', options: ['up', 'down', 'either'].map((d) => ({ value: d, label: t(`alerts.dir.${d}`) })) })}
           <div class="c-field" data-kind-field="volume_ratio" hidden><label for="al-ratio">${t('alerts.minRatio')}</label><input id="al-ratio" name="min_ratio" type="number" min="1" max="100" step="0.1" value="3"></div>
           <div class="c-field" data-kind-field="volume_ratio" hidden><label for="al-lookback">${t('alerts.lookback')}</label><input id="al-lookback" name="lookback" type="number" min="5" max="60" step="1" value="20"></div>
           <div class="c-field" data-kind-field="price_cross" hidden><label for="al-level">${t('alerts.level')}</label><input id="al-level" name="level" type="number" min="0" step="any"></div>
           <div class="c-field" data-kind-field="disclosure_delay" hidden><label for="al-maxdays">${t('alerts.maxDelay')}</label><input id="al-maxdays" name="max_days" type="number" min="1" max="365" step="1" value="45"></div>
-          <div class="c-field" data-kind-field="disclosure_delay" hidden><label for="al-scope">${t('alerts.scopeLabel')}</label><select id="al-scope" name="scope">${['both', 'insider', 'political'].map((v) => `<option value="${v}">${t(`alerts.scope.${v}`)}</option>`).join('')}</select></div>
+          ${choiceGroup({ name: 'scope', id: 'al-scope', label: t('alerts.scopeLabel'), attrs: 'data-kind-field="disclosure_delay" hidden', options: ['both', 'insider', 'political'].map((v) => ({ value: v, label: t(`alerts.scope.${v}`) })) })}
           <div class="c-field" data-kind-field="dividend_event" hidden><label for="al-horizon">${t('alerts.horizonDays')}</label><input id="al-horizon" name="horizon_days" type="number" min="1" max="90" step="1" value="14"></div>
-          <div class="c-field" data-kind-field="dividend_event" hidden><label for="al-div-sources">${t('alerts.sources.label')}</label><select id="al-div-sources" name="div_sources">${['any', 'concordant', 'divergent'].map((v) => `<option value="${v}">${t(`alerts.sources.${v}`)}</option>`).join('')}</select></div>
+          ${choiceGroup({ name: 'div_sources', id: 'al-div-sources', label: t('alerts.sources.label'), attrs: 'data-kind-field="dividend_event" hidden', options: ['any', 'concordant', 'divergent'].map((v) => ({ value: v, label: t(`alerts.sources.${v}`) })) })}
           <div class="c-field" data-kind-field="insider_filing insider_cluster political_transaction disclosure_delay" hidden><label for="al-window">${t('alerts.windowDays')}</label><input id="al-window" name="window_days" type="number" min="1" max="90" step="1" value="7"></div>
-          <div class="c-field" data-kind-field="forecast_band_exit" hidden><label for="al-band-side">${t('alerts.sideLabel')}</label><select id="al-band-side" name="band_side">${['either', 'above', 'below'].map((v) => `<option value="${v}">${t(`alerts.side.${v}`)}</option>`).join('')}</select></div>
-          <div class="c-field" data-kind-field="forecast_band_exit" hidden><label for="al-band-horizon">${t('alerts.horizonLabel')}</label><select id="al-band-horizon" name="band_horizon"><option value="">${t('alerts.anyHorizon')}</option>${['1M', '3M', '6M', '1A'].map((v) => `<option value="${v}">${v}</option>`).join('')}</select></div>
+          ${choiceGroup({ name: 'band_side', id: 'al-band-side', label: t('alerts.sideLabel'), attrs: 'data-kind-field="forecast_band_exit" hidden', options: ['either', 'above', 'below'].map((v) => ({ value: v, label: t(`alerts.side.${v}`) })) })}
+          ${choiceGroup({ name: 'band_horizon', id: 'al-band-horizon', label: t('alerts.horizonLabel'), attrs: 'data-kind-field="forecast_band_exit" hidden', options: [{ value: '', label: t('alerts.anyHorizon') }, ...['1M', '3M', '6M', '1A'].map((v) => ({ value: v, label: v }))] })}
           <div class="c-field" data-kind-field="regulatory_publication" hidden><label for="al-reg-window">${t('alerts.windowDays')}</label><input id="al-reg-window" name="reg_window_days" type="number" min="1" max="30" step="1" value="3"></div>
           <div class="c-field" data-kind-field="regulatory_publication" hidden><label for="al-reg-types">${t('alerts.typeCodes')}</label><input id="al-reg-types" name="reg_type_codes" maxlength="200" placeholder="${t('alerts.typeCodesPlaceholder')}"></div>
           <div class="c-field" data-kind-field="job_health" hidden><label for="al-jobs">${t('alerts.jobsLabel')}</label><input id="al-jobs" name="jobs" maxlength="400" placeholder="${t('alerts.jobsPlaceholder')}"></div>
@@ -1878,7 +2099,7 @@
           <div class="c-field" data-kind-field="insider_cluster" hidden><label for="al-owners">${t('alerts.minOwners')}</label><input id="al-owners" name="min_owners" type="number" min="2" max="20" step="1" value="3"></div>
           <fieldset class="c-field" data-kind-field="insider_filing" hidden style="border:1px solid var(--line-base);border-radius:6px;padding:6px 10px;"><legend class="t-micro">${t('alerts.codesLegend')}</legend>
             <div style="display:flex;gap:10px;flex-wrap:wrap;">${['P', 'S', 'A', 'M', 'F', 'G'].map((c) => `<label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" name="codes" value="${c}"> ${c}</label>`).join('')}</div></fieldset>
-          <div class="c-field" data-kind-field="price_cross" hidden><label for="al-cross-dir">${t('alerts.direction')}</label><select id="al-cross-dir" name="cross_direction">${['above', 'below'].map((d) => `<option value="${d}">${t(`alerts.dir.${d}`)}</option>`).join('')}</select></div>
+          ${choiceGroup({ name: 'cross_direction', id: 'al-cross-dir', label: t('alerts.direction'), attrs: 'data-kind-field="price_cross" hidden', options: ['above', 'below'].map((d) => ({ value: d, label: t(`alerts.dir.${d}`) })) })}
           <button type="submit" class="c-btn c-btn--primary">${t('alerts.create')}</button>
         </form>
         <p class="t-micro" data-kind-field="price_change_pct volume_ratio price_cross">${t('alerts.formNote')}</p>
@@ -1940,7 +2161,7 @@
           </li>`).join('') || `<li class="t-micro">${t('alerts.webhookEmpty')}</li>`}</ul>
           <form id="webhook-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
             <label class="c-field">${t('alerts.webhookLabel')} <input name="label" required maxlength="100" placeholder="Discord Desk" ${wh.secrets_ready ? '' : 'disabled'}></label>
-            <label class="c-field">${t('alerts.webhookKind')} <select name="kind" ${wh.secrets_ready ? '' : 'disabled'}><option value="discord">Discord</option><option value="slack">Slack</option><option value="generic">HTTPS JSON (HMAC)</option></select></label>
+            ${choiceGroup({ name: 'kind', label: t('alerts.webhookKind'), disabled: !wh.secrets_ready, options: [{ value: 'discord', label: 'Discord' }, { value: 'slack', label: 'Slack' }, { value: 'generic', label: 'HTTPS JSON (HMAC)' }] })}
             <label class="c-field" style="flex:1;min-width:220px;">${t('alerts.webhookUrl')} <input name="url" type="url" required placeholder="https://discord.com/api/webhooks/..." autocomplete="off" ${wh.secrets_ready ? '' : 'disabled'}></label>
             <button type="submit" class="c-btn c-btn--primary c-btn--sm" ${wh.secrets_ready ? '' : 'disabled'}>${t('alerts.webhookAdd')}</button>
           </form>`;
@@ -1975,7 +2196,7 @@
     // Badge de navigation aligné sur l'état affiché (création, évaluation, lecture).
     refreshSessionBadge();
     const kindSelect = document.getElementById('al-kind');
-    const syncKind = () => root.querySelectorAll('[data-kind-field]').forEach((el) => { el.hidden = !el.dataset.kindField.split(' ').includes(kindSelect.value); });
+    const syncKind = () => root.querySelectorAll('[data-kind-field]').forEach((el) => { el.hidden = !el.dataset.kindField.split(' ').includes(choiceValue(kindSelect, 'kind')); });
     kindSelect.addEventListener('change', syncKind);
     const status = document.getElementById('alerts-status');
     const act = async (fn, okMessage) => {
@@ -2121,7 +2342,7 @@
       <h1>${t('dividends.title')}</h1>
       <p>${t('dividends.intro')}</p>
       <form id="dividend-filters" class="c-card" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;">
-        <div class="c-field"><label for="div-timing">${t('dividends.filterTiming')}</label><select id="div-timing" name="timing">${['upcoming', 'past', 'undated', 'all'].map((v) => `<option value="${v}" ${filters.timing === v ? 'selected' : ''}>${t(`dividends.timingFilter.${v}`)}</option>`).join('')}</select></div>
+        ${choiceGroup({ name: 'timing', id: 'div-timing', label: t('dividends.filterTiming'), selected: filters.timing || 'upcoming', options: ['upcoming', 'past', 'undated', 'all'].map((v) => ({ value: v, label: t(`dividends.timingFilter.${v}`) })) })}
         <div class="c-field"><label for="div-ticker">${t('dividends.filterTicker')}</label><input id="div-ticker" name="ticker" maxlength="24" value="${esc(filters.ticker || '')}" placeholder="TTE.PA"></div>
         <div class="c-field"><label for="div-country">${t('dividends.filterCountry')}</label><input id="div-country" name="country" maxlength="2" value="${esc(filters.country || '')}" placeholder="FR"></div>
         <div class="c-field"><label for="div-currency">${t('dividends.filterCurrency')}</label><input id="div-currency" name="currency" maxlength="3" value="${esc(filters.currency || '')}" placeholder="EUR"></div>
@@ -2228,7 +2449,7 @@
   const insiderFootnotes = (r) => {
     const notes = insiderNotes(r);
     if (!notes.length) return '';
-    return `<details style="margin-top:4px;"><summary class="t-micro">${t('insider.notes', { n: notes.length })}</summary><ul style="margin:4px 0 0;padding-left:16px;font-size:12px;">${notes.map((n) => `<li><strong>${esc(n.id)}</strong> (${esc((n.fields || []).join(', '))}) : ${n.text ? esc(n.text) : t('common.missing')}</li>`).join('')}</ul></details>`;
+    return `<div style="margin-top:4px;min-width:200px;"><span class="t-micro">${t('insider.notes', { n: notes.length })}</span><ul style="margin:4px 0 0;padding-left:16px;font-size:12px;">${notes.map((n) => `<li><strong>${esc(n.id)}</strong> (${esc((n.fields || []).join(', '))}) : ${n.text ? esc(n.text) : t('common.missing')}</li>`).join('')}</ul></div>`;
   };
 
   async function renderInsider(filters = {}, offset = 0) {
@@ -2259,7 +2480,7 @@
         <p>${t('insider.intro')}</p>
         <form id="insider-filters" class="c-card">
           <label class="c-field">${t('insider.symbol')} <input name="ticker" value="${esc(filters.ticker || '')}" placeholder="AAPL" maxlength="24"></label>
-          <label class="c-field">${t('insider.operation')} <select name="transaction_code"><option value="">${t('insider.all')}</option><option value="P" ${filters.transaction_code === 'P' ? 'selected' : ''}>${t('insider.buys')}</option><option value="S" ${filters.transaction_code === 'S' ? 'selected' : ''}>${t('insider.sells')}</option></select></label>
+          ${choiceGroup({ name: 'transaction_code', label: t('insider.operation'), selected: filters.transaction_code || '', options: [{ value: '', label: t('insider.all') }, { value: 'P', label: t('insider.buys') }, { value: 'S', label: t('insider.sells') }] })}
           <button class="c-btn" type="submit">${t('insider.filter')}</button>
         </form>
         <p>${t('insider.summary', { total: esc(result.meta.total) })}</p>
@@ -2521,7 +2742,7 @@
             <div class="c-field"><label for="ac-email">${t('access.email')}</label><input id="ac-email" name="email" type="email" autocomplete="email" required></div>
             <div class="c-field"><label for="ac-tel">${t('access.phone')}</label><input id="ac-tel" name="telephone" type="tel" autocomplete="tel"></div>
           </div>
-          <div class="c-field"><label for="ac-profil">${t('access.profile')}</label><select id="ac-profil" name="profil" required><option value="">${t('access.profilePlaceholder')}</option><option value="particulier">${t('access.profile.private')}</option><option value="professionnel">${t('access.profile.professional')}</option><option value="institutionnel">${t('access.profile.institutional')}</option><option value="presse">${t('access.profile.press')}</option></select></div>
+          ${choiceGroup({ name: 'profil', id: 'ac-profil', label: t('access.profile'), selected: null, required: true, options: [{ value: 'particulier', label: t('access.profile.private') }, { value: 'professionnel', label: t('access.profile.professional') }, { value: 'institutionnel', label: t('access.profile.institutional') }, { value: 'presse', label: t('access.profile.press') }] })}
           <div class="c-field"><label for="ac-objectif">${t('access.objective')}</label><textarea id="ac-objectif" name="objectif" rows="3" maxlength="240" required placeholder="${t('access.objectivePlaceholder')}"></textarea></div>
           <div class="c-field c-honeypot" aria-hidden="true"><label for="ac-company">${t('access.companyHoneypot')}</label><input id="ac-company" name="_company" tabindex="-1" autocomplete="off"></div>
           <label style="display:flex;gap:10px;align-items:flex-start;font-size:13px;"><input id="ac-rgpd" type="checkbox" required> <span>${t('access.rgpd')}</span></label>
@@ -2542,7 +2763,7 @@
         nom: document.getElementById('ac-nom').value.trim(),
         email: document.getElementById('ac-email').value.trim(),
         telephone: document.getElementById('ac-tel').value.trim() || null,
-        profil: document.getElementById('ac-profil').value,
+        profil: choiceValue(form, 'profil'),
         objectif: document.getElementById('ac-objectif').value.trim(),
         rgpd: document.getElementById('ac-rgpd').checked,
         _company: document.getElementById('ac-company').value,
@@ -2625,7 +2846,7 @@
           <div class="c-card__label">${t('styleguide.formFields')}</div>
           <div class="c-grid-2">
             <div class="c-field"><label for="sg-input">${t('styleguide.textField')}</label><input id="sg-input" placeholder="${t('styleguide.textPlaceholder')}"></div>
-            <div class="c-field"><label for="sg-select">${t('styleguide.listField')}</label><select id="sg-select"><option>Option A</option><option>Option B</option></select></div>
+            ${choiceGroup({ name: 'sg-choice', id: 'sg-select', label: t('styleguide.listField'), options: [{ value: 'a', label: 'Option A' }, { value: 'b', label: 'Option B' }] })}
           </div>
         </section>
 
@@ -2760,8 +2981,7 @@
         </ul>
         <form id="provider-key-form" style="display:grid;gap:10px;max-width:520px;margin-top:12px;" novalidate>
           <h3 style="margin:0;font-size:15px;">${t('providers.formTitle')}</h3>
-          <div class="c-field"><label for="provider-key-id">${t('providers.formProvider')}</label>
-            <select id="provider-key-id" name="provider" ${storage.secrets_key === 'ok' ? '' : 'disabled'}>${keyed.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></div>
+          ${choiceGroup({ name: 'provider', id: 'provider-key-id', label: t('providers.formProvider'), disabled: storage.secrets_key !== 'ok', options: keyed.map((p) => ({ value: p.id, label: esc(p.name) })) })}
           <div class="c-field"><label for="provider-key-secret">${t('providers.formSecret')}</label>
             <input id="provider-key-secret" name="secret" type="password" autocomplete="off" spellcheck="false" minlength="8" maxlength="512" required ${storage.secrets_key === 'ok' ? '' : 'disabled'}></div>
           <p class="t-micro" style="margin:0;">${t('providers.formNote')}</p>
@@ -2827,7 +3047,7 @@
       target.querySelector('#provider-key-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const input = target.querySelector('#provider-key-secret');
-        const id = target.querySelector('#provider-key-id').value;
+        const id = choiceValue(target.querySelector('#provider-key-form'), 'provider');
         const body = JSON.stringify({ secret: input.value });
         input.value = '';
         try {
@@ -2860,7 +3080,7 @@
       <p>${t('secDiag.intro')}</p>
       <form id="sec-diagnostics-form" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;">
         <label class="c-field">${t('secDiag.ticker')} <input name="ticker" maxlength="24" pattern="[A-Za-z0-9.^_-]{1,24}" placeholder="AAPL"></label>
-        <div class="c-field"><label for="sec-diagnostics-state">${t('secDiag.state')}</label><select id="sec-diagnostics-state" name="status"><option value="">${t('secDiag.allStates')}</option>${Object.entries(labels).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></div>
+        ${choiceGroup({ name: 'status', id: 'sec-diagnostics-state', label: t('secDiag.state'), selected: '', options: [{ value: '', label: t('secDiag.allStates') }, ...Object.entries(labels).map(([value, label]) => ({ value, label }))] })}
         <label class="c-field">${t('secDiag.accession')} <input name="accession_number" pattern="[0-9]{10}-[0-9]{2}-[0-9]{6}" placeholder="0000000000-00-000000"></label>
         <label class="c-field">${t('secDiag.from')} <input type="date" name="from_date"></label>
         <label class="c-field">${t('secDiag.to')} <input type="date" name="to_date"></label>
@@ -2882,7 +3102,7 @@
       for (const [key,value] of new FormData(form)) if (String(value).trim()) params.set(key,key==='ticker'?String(value).trim().toUpperCase():String(value).trim());
       if (windows.at(-1)!==null) params.set('before_id',String(windows.at(-1)));
       target.setAttribute('aria-busy','true');
-      target.querySelectorAll('button,input,select').forEach((el)=>{el.disabled=true;});
+      target.querySelectorAll('button,input').forEach((el)=>{el.disabled=true;});
       status.textContent=t('secDiag.loading'); error.textContent=''; results.innerHTML='';
       try {
         const report=await api(`/api/v1/admin/insider/observations?${params}`);
@@ -2917,7 +3137,7 @@
       } finally {
         if (current===generation && target.isConnected) {
           target.removeAttribute('aria-busy');
-          form.querySelectorAll('button,input,select').forEach((el)=>{el.disabled=false;});
+          form.querySelectorAll('button,input').forEach((el)=>{el.disabled=false;});
           if (focusStatus) status.focus({ preventScroll:true });
         }
       }
@@ -2932,7 +3152,7 @@
       <p>${t('secQueue.intro')}</p>
       <form id="sec-queue-filters" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;">
         <label class="c-field">${t('secQueue.ticker')} <input id="sec-queue-ticker" maxlength="24" pattern="[A-Za-z0-9.^_-]{1,24}"></label>
-        <div class="c-field"><label for="sec-queue-state">${t('secQueue.state')}</label><select id="sec-queue-state"><option value="needs_review">${t('secQueue.needsReview')}</option><option value="pending">${t('secQueue.pending')}</option><option value="">${t('secQueue.allStates')}</option></select></div>
+        ${choiceGroup({ name: 'state', id: 'sec-queue-state', label: t('secQueue.state'), selected: 'needs_review', options: [{ value: 'needs_review', label: t('secQueue.needsReview') }, { value: 'pending', label: t('secQueue.pending') }, { value: '', label: t('secQueue.allStates') }] })}
         <button type="submit" class="c-btn">${t('secQueue.refresh')}</button>
       </form>
       <p>${t('secQueue.windowNote')}</p>
@@ -2945,10 +3165,10 @@
     const load=async(focus=false)=>{
       const current=++generation;
       const params=new URLSearchParams({limit:'25',offset:String(offset)});
-      const ticker=target.querySelector('#sec-queue-ticker').value.trim().toUpperCase(),state=target.querySelector('#sec-queue-state').value;
+      const ticker=target.querySelector('#sec-queue-ticker').value.trim().toUpperCase(),state=choiceValue(form,'state');
       if(ticker)params.set('ticker',ticker);if(state)params.set('state',state);
       if(windows.at(-1)!==null)params.set('before_id',String(windows.at(-1)));
-      target.setAttribute('aria-busy','true');form.querySelectorAll('input,select,button').forEach((el)=>{el.disabled=true;});
+      target.setAttribute('aria-busy','true');form.querySelectorAll('input,button').forEach((el)=>{el.disabled=true;});
       results.innerHTML='';confirmation.innerHTML='';error.textContent='';status.textContent=t('secQueue.loading');
       try {
         const report=await api(`/api/v1/admin/insider/queue?${params}`);
@@ -2970,17 +3190,17 @@
           const row=report.data[Number(button.dataset.secReview)];
           confirmation.innerHTML=`<form id="sec-queue-review-form" class="c-card"><h3>${t('secQueue.reviewTitle', { accession: esc(row.accession_number) })}</h3>
             <p>${t('secQueue.reviewIntro')}</p>
-            <div class="c-field"><label for="sec-queue-reason">${t('secQueue.reason')}</label><select id="sec-queue-reason" required><option value="">${t('secQueue.chooseReason')}</option><option value="source_recovered">${t('secQueue.reasonSource')}</option><option value="parser_updated">${t('secQueue.reasonParser')}</option><option value="manual_review_completed">${t('secQueue.reasonManual')}</option></select></div>
+            ${choiceGroup({ name: 'reason', id: 'sec-queue-reason', label: t('secQueue.reason'), selected: null, required: true, options: [{ value: 'source_recovered', label: t('secQueue.reasonSource') }, { value: 'parser_updated', label: t('secQueue.reasonParser') }, { value: 'manual_review_completed', label: t('secQueue.reasonManual') }] })}
             <label style="display:flex;gap:8px;align-items:center;"><input id="sec-queue-consent" type="checkbox" required> ${t('secQueue.consent')}</label>
             <div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="submit" class="c-btn">${t('secQueue.confirm')}</button><button type="button" id="sec-queue-cancel" class="c-btn c-btn--ghost">${t('secQueue.cancel')}</button></div></form>`;
           const reviewForm=confirmation.querySelector('form');
-          confirmation.querySelector('#sec-queue-reason').focus();
+          confirmation.querySelector('#sec-queue-reason input')?.focus();
           confirmation.querySelector('#sec-queue-cancel').addEventListener('click',()=>{confirmation.innerHTML='';button.focus();});
           reviewForm.addEventListener('submit',async(event)=>{
             event.preventDefault();
-            const reason=confirmation.querySelector('#sec-queue-reason').value,confirm=confirmation.querySelector('#sec-queue-consent').checked;
+            const reason=choiceValue(reviewForm,'reason'),confirm=confirmation.querySelector('#sec-queue-consent').checked;
             if(!confirm||!reason)return;
-            target.querySelectorAll('input,select,button').forEach((el)=>{el.disabled=true;});
+            target.querySelectorAll('input,button').forEach((el)=>{el.disabled=true;});
             message.textContent='';error.textContent='';
             try {
               await api('/api/v1/admin/insider/queue/retry',{method:'POST',body:JSON.stringify({cik:row.cik,accession_number:row.accession_number,expected_last_attempt_id:row.last_attempt_id,expected_failure_count:row.failure_count,reason,confirm:true})});
@@ -2993,7 +3213,7 @@
           });
         }));
       } catch(err) {if(current===generation&&target.isConnected){status.textContent=t('secQueue.unavailable');error.textContent=err.message;}}
-      finally {if(current===generation&&target.isConnected){target.removeAttribute('aria-busy');form.querySelectorAll('input,select,button').forEach((el)=>{el.disabled=false;});if(focus)status.focus({preventScroll:true});}}
+      finally {if(current===generation&&target.isConnected){target.removeAttribute('aria-busy');form.querySelectorAll('input,button').forEach((el)=>{el.disabled=false;});if(focus)status.focus({preventScroll:true});}}
     };
     form.addEventListener('submit',(event)=>{event.preventDefault();windows=[null];offset=0;message.textContent='';load(true);});
     load();
@@ -3111,6 +3331,7 @@
     const roleIds = permissions.roles.map((r) => r.id);
     const roleLabel = (id) => (roleIds.includes(id) ? t(`role.${id}`) : t('role.custom'));
     const canManageAdmins = (me.principal.scopes || []).includes('admin:owner');
+    const grantableRoles = roleIds.filter((r) => canManageAdmins || !['admin', 'owner'].includes(r));
 
     root.innerHTML = `
       <div style="display:grid;gap:24px;">
@@ -3133,7 +3354,7 @@
           <div id="adm-issued-key"></div>
         </section>
 
-        <section class="c-grid-2">
+        <section style="display:grid;gap:20px;grid-template-columns:minmax(0,1fr);">
           <div class="c-card">
             <div class="c-card__label">${t('admin.apiKeys')}</div>
             <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
@@ -3149,7 +3370,7 @@
                     <td class="t-mono">${k.last_used_at ? esc(dateTimeFr(k.last_used_at) || k.last_used_at) : `<span class="c-chip c-chip--missing">${t('admin.neverUsed')}</span>`}</td>
                     <td><span class="c-chip ${k.active ? 'c-chip--up' : 'c-chip--down'}">${k.active ? t('admin.active') : t('admin.revoked')}</span></td>
                     <td>${manageable ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                      <select id="adm-role-${esc(k.id)}" data-role-select="${esc(k.id)}" aria-label="${t('admin.changeRoleFor', { name: esc(k.name) })}" style="min-height:38px;">${roleIds.includes(k.role) ? '' : `<option value="" disabled selected>${t('role.custom')}</option>`}${roleIds.filter((r) => canManageAdmins || !['admin', 'owner'].includes(r)).map((r) => `<option value="${r}" ${r === k.role ? 'selected' : ''}>${esc(roleLabel(r))}</option>`).join('')}</select>
+                      ${choiceGroup({ name: `adm-role-${k.id}`, id: `adm-role-${k.id}`, compact: true, selected: k.role ?? null, attrs: `style="flex-basis:100%;" data-role-select="${esc(k.id)}" aria-label="${t('admin.changeRoleFor', { name: esc(k.name) })}"`, options: grantableRoles.map((r) => ({ value: r, label: esc(roleLabel(r)) })) })}
                       <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-role-apply="${esc(k.id)}">${t('admin.changeRole')}</button>
                       <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-revoke="${esc(k.id)}">${t('admin.revoke')}</button>
                     </div>` : t('common.dash')}</td>
@@ -3160,8 +3381,8 @@
             </div>
             <form id="adm-key-form" style="display:grid;gap:10px;">
               <div class="c-field"><label for="adm-key-name">${t('admin.newKey')}</label><input id="adm-key-name" placeholder="${t('admin.keyPlaceholder')}" required></div>
-              <div class="c-field"><label for="adm-key-role">${t('admin.role')}</label>
-                <select id="adm-key-role">${roleIds.filter((r) => canManageAdmins || !['admin', 'owner'].includes(r)).map((r) => `<option value="${r}" ${r === 'viewer' ? 'selected' : ''}>${esc(roleLabel(r))} — ${esc(permissions.roles.find((x) => x.id === r).scopes.join(', '))}</option>`).join('')}<option value="custom">${t('role.custom')}</option></select></div>
+              ${choiceGroup({ name: 'role', id: 'adm-key-role', label: t('admin.role'), selected: 'viewer', options: [...grantableRoles.map((r) => ({ value: r, label: esc(roleLabel(r)) })), { value: 'custom', label: t('role.custom') }] })}
+              <ul class="t-micro" style="margin:0;padding-left:16px;">${grantableRoles.map((r) => `<li><strong>${esc(roleLabel(r))}</strong> — ${esc(permissions.roles.find((x) => x.id === r).scopes.join(', '))}</li>`).join('')}</ul>
               <fieldset id="adm-custom-scopes" hidden style="border:1px solid var(--line-base);border-radius:6px;padding:10px;font-size:13px;">
                 <legend class="t-micro">${t('admin.scopes')}</legend>
                 <div style="display:grid;gap:6px;">${permissions.scopes.filter((sc) => canManageAdmins || !['admin:jobs', 'admin:owner'].includes(sc.id)).map((sc) => `<label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" name="adm-scope" value="${esc(sc.id)}" ${sc.id.startsWith('read:d') || sc.id === 'read:vault' ? 'checked' : ''}> <span><code>${esc(sc.id)}</code> — ${esc(sc.description)}</span></label>`).join('')}</div>
@@ -3304,10 +3525,10 @@
       }
     }));
     const roleSelect = document.getElementById('adm-key-role');
-    roleSelect.addEventListener('change', () => { document.getElementById('adm-custom-scopes').hidden = roleSelect.value !== 'custom'; });
+    roleSelect.addEventListener('change', () => { document.getElementById('adm-custom-scopes').hidden = choiceValue(roleSelect, 'role') !== 'custom'; });
     root.querySelectorAll('[data-role-apply]').forEach((btn) => btn.addEventListener('click', async () => {
       const id = btn.dataset.roleApply;
-      const role = root.querySelector(`[data-role-select="${CSS.escape(id)}"]`).value;
+      const role = choiceValue(root, `adm-role-${id}`);
       if (!role) { notify(t('admin.pickRole'), 'error'); return; }
       if (!window.confirm(t('admin.confirmRole', { role: roleLabel(role) }))) return;
       btn.disabled = true;
@@ -3322,7 +3543,7 @@
     }));
     document.getElementById('adm-key-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const role = roleSelect.value;
+      const role = choiceValue(roleSelect, 'role');
       const grant = role === 'custom'
         ? { scopes: [...root.querySelectorAll('input[name="adm-scope"]:checked')].map((i) => i.value) }
         : { role };
@@ -3349,6 +3570,702 @@
     document.getElementById('adm-snapshot').addEventListener('click', () => vaultOp('snapshot', '/api/v1/admin/vault/snapshot', t('admin.snapshot')));
   }
 
+  // ===== src/web/client/72-operations.js =====
+// Fragment du client SPA — Opérations d'exploitation (sauvegardes, diagnostics, imports, études) sans console.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
+  // ---------------------------------------------------------------------------
+  // Opérations
+  // ---------------------------------------------------------------------------
+  const OPS_GROUPS = ['data', 'quality', 'research'];
+  const OPS_STATUS_CHIP = { running: 'c-chip--warn', succeeded: 'c-chip--up', failed: 'c-chip--down', interrupted: 'c-chip--missing' };
+
+  /** Libellé traduit d'une clé dynamique, avec repli sur la valeur brute. */
+  const opsLabel = (key, fallback) => {
+    const value = t(key);
+    return value === key ? esc(fallback) : value;
+  };
+
+  const opsSize = (bytes) => (num(bytes) === null ? t('common.missing') : `${fmt(bytes / 1048576, 2)} ${t('ops.unit.mb')}`);
+
+  function opsValue(key, value) {
+    if (value === null || value === undefined || value === '') return t('common.missing');
+    if (typeof value === 'boolean') return value ? t('ops.opt.yes') : t('ops.opt.no');
+    if (key.endsWith('bytes')) return opsSize(value);
+    if (key.endsWith('_at')) return dateTimeFr(value);
+    if (key === 'status' || key === 'mode') return opsLabel(`ops.value.${value}`, value);
+    return esc(String(value));
+  }
+
+  function opsParamField(op, param, backups) {
+    const label = opsLabel(`ops.param.${param.name}`, param.name);
+    const id = `ops-${op.id}-${param.name}`;
+    if (param.type === 'choice') {
+      return choiceGroup({
+        name: param.name, id, label, compact: true, selected: param.default,
+        options: param.options.map((o) => ({ value: o.value, label: opsLabel(`ops.opt.${o.value}`, o.value) })),
+      });
+    }
+    if (param.type === 'snapshot') {
+      if (!backups.length) return `<p class="t-micro">${t('ops.noBackup')}</p>`;
+      return choiceGroup({
+        name: param.name, id, label, compact: true,
+        options: backups.slice(0, 14).map((b) => ({ value: b.name, label: `${dateTimeFr(b.created_at)} · ${opsSize(b.bytes)}` })),
+      });
+    }
+    const attrs = `id="${id}" name="${esc(param.name)}"`;
+    let input;
+    if (param.type === 'int') input = `<input ${attrs} type="number" min="${param.min}" max="${param.max}" value="${param.default ?? ''}">`;
+    else if (param.type === 'date') input = `<input ${attrs} type="date">`;
+    else if (param.type === 'json_file') input = `<input ${attrs} type="file" accept=".json,application/json">`;
+    else input = `<input ${attrs} type="text" maxlength="320" placeholder="${t('ops.tickersPlaceholder')}" autocomplete="off">`;
+    return `<div class="c-field"><label for="${id}">${label}</label>${input}</div>`;
+  }
+
+  function opsStatusChip(run) {
+    if (!run) return `<span class="c-chip c-chip--missing">${t('ops.neverRun')}</span>`;
+    return `<span class="c-chip ${OPS_STATUS_CHIP[run.status] || ''}">${opsLabel(`ops.status.${run.status}`, run.status)}</span>`;
+  }
+
+  function opsRunHtml(run) {
+    if (!run) return '';
+    const result = run.result || {};
+    const when = run.ended_at || run.started_at;
+    const parts = [`<p class="t-micro" style="margin:0;">${t('ops.lastRun', { when: dateTimeFr(when) })}</p>`];
+    if (run.status === 'running') {
+      const p = run.progress;
+      const seconds = Math.max(0, Math.round((Date.now() - Date.parse(run.started_at)) / 1000));
+      parts.push(`<progress style="width:100%;" ${p?.total ? `max="${p.total}" value="${p.done}"` : ''} aria-label="${t('ops.status.running')}"></progress>`);
+      parts.push(`<p class="t-micro" style="margin:0;">${p?.total ? `${p.done} / ${p.total} · ${opsLabel(`ops.step.${p.step}`, p.step)} · ` : ''}${t('ops.elapsed', { seconds })}</p>`);
+    }
+    if (run.error) parts.push(`<p class="t-down" role="alert" style="margin:0;">${esc(run.error)}</p>`);
+    for (const notice of result.notices || []) parts.push(`<p style="margin:0;"><strong>${opsLabel(`ops.notice.${notice}`, notice)}</strong></p>`);
+    const metrics = Object.entries(result.metrics || {});
+    if (metrics.length) {
+      parts.push(`<dl style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr));gap:10px;margin:0;">${metrics
+        .map(([key, value]) => `<div style="min-width:0;overflow-wrap:anywhere;"><dt class="t-micro">${opsLabel(`ops.metric.${key}`, key)}</dt><dd style="margin:0;">${opsValue(key, value)}</dd></div>`).join('')}</dl>`);
+    }
+    if (result.messages?.length) parts.push(`<ul style="margin:0;padding-left:18px;">${result.messages.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>`);
+    if (result.report_markdown) parts.push(`<div tabindex="0" role="region" aria-label="${t('ops.report')}" style="max-height:360px;overflow:auto;border:1px solid var(--line-base);border-radius:6px;padding:0 12px;">${renderMarkdown(result.report_markdown)}</div>`);
+    if (result.detail) {
+      parts.push(`<pre class="c-code" data-ops-detail-body tabindex="0" aria-label="${t('ops.showDetail')}" style="max-height:320px;overflow:auto;">${esc(JSON.stringify(result.detail, null, 2))}</pre>`);
+    }
+    return parts.join('');
+  }
+
+  function opsCardHtml(op, backups) {
+    return `<article class="c-card" data-ops-card="${esc(op.id)}">
+      <div class="c-card__label"><span>${opsLabel(`ops.group.${op.group}`, op.group)}${op.destructive ? ` · <span class="c-chip c-chip--warn">${t('ops.destructive')}</span>` : ''}</span><span data-ops-chip>${opsStatusChip(op.last_run)}</span></div>
+      <h3 style="margin:0;font-size:16px;">${opsLabel(op.label_key, op.id)}</h3>
+      <p style="margin:0;font-size:13px;">${opsLabel(op.description_key, '')}</p>
+      <form data-ops-form="${esc(op.id)}" novalidate style="display:grid;gap:10px;">
+        ${op.params.map((p) => opsParamField(op, p, backups)).join('')}
+        <div data-ops-confirm hidden role="alertdialog" aria-label="${t('ops.confirmTitle')}" style="border:1px solid var(--warn);background:var(--warn-soft);border-radius:6px;padding:12px;">
+          <p style="margin:0 0 8px;"><strong>${t('ops.confirmTitle')}</strong> ${opsLabel(`ops.op.${op.id}.confirm`, '')}</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="c-btn c-btn--primary c-btn--sm" data-ops-yes>${t('ops.confirm')}</button>
+            <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-ops-no>${t('ops.cancel')}</button>
+          </div>
+        </div>
+        ${op.allowed ? '' : `<p class="t-micro">${t('ops.ownerOnly')}</p>`}
+        <div><button type="submit" class="c-btn c-btn--primary c-btn--sm" data-ops-launch ${op.allowed && !(op.params.some((p) => p.type === 'snapshot') && !backups.length) ? '' : 'disabled'}>${t('ops.run')}</button></div>
+      </form>
+      <div data-ops-result role="status" aria-live="polite" style="display:grid;gap:10px;min-width:0;">${opsRunHtml(op.last_run)}</div>
+    </article>`;
+  }
+
+  async function opsReadParams(op, form) {
+    const params = {};
+    for (const param of op.params) {
+      if (param.type === 'choice' || param.type === 'snapshot') {
+        const value = choiceValue(form, param.name);
+        if (value) params[param.name] = value;
+        continue;
+      }
+      const input = form.querySelector(`[name="${param.name}"]`);
+      if (param.type === 'json_file') {
+        const file = input.files?.[0];
+        if (!file) throw new Error(t('ops.fileRequired'));
+        if (file.size > param.max_bytes) throw new Error(t('ops.fileTooLarge', { max: opsSize(param.max_bytes) }));
+        try { params[param.name] = JSON.parse(await file.text()); } catch { throw new Error(t('ops.fileInvalid')); }
+        continue;
+      }
+      const value = String(input.value || '').trim();
+      if (value) params[param.name] = param.type === 'int' ? Number(value) : value;
+    }
+    return params;
+  }
+
+  function opsPaint(card, run) {
+    card.querySelector('[data-ops-chip]').innerHTML = opsStatusChip(run);
+    const out = card.querySelector('[data-ops-result]');
+    out.innerHTML = opsRunHtml(run);
+  }
+
+  /** Suit une exécution jusqu'à sa fin ; s'arrête si la carte quitte l'écran. */
+  async function opsFollow(op, card, run) {
+    const button = card.querySelector('[data-ops-launch]');
+    let current = run;
+    let delay = 700;
+    button.disabled = true;
+    opsPaint(card, current);
+    while (current.status === 'running') {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      delay = Math.min(3000, delay + 300);
+      if (!card.isConnected) return;
+      try { current = (await api(`/api/v1/admin/operations/runs/${encodeURIComponent(current.id)}`)).run; }
+      catch (err) { if (err.status === 401 || err.status === 403) { notify(err.message, 'error'); return; } continue; }
+      // Redessiner la zone de résultat seulement tant qu'elle change : progression ou fin.
+      opsPaint(card, current);
+    }
+    button.disabled = !op.allowed;
+    notify(`${opsLabel(op.label_key, op.id)} : ${opsLabel(`ops.status.${current.status}`, current.status)}`, current.status === 'succeeded' ? 'ok' : 'error');
+    if (current.status !== 'succeeded' || current.result?.shutting_down) return;
+    // Une nouvelle sauvegarde ou une restauration préparée modifie les choix et bandeaux de la page.
+    if (['backup', 'restore_prepare', 'restore_cancel'].includes(op.id) && card.isConnected) await renderOperations({ keep: { id: op.id, run: current } });
+  }
+
+  async function opsLaunch(op, card, confirmed) {
+    const form = card.querySelector('[data-ops-form]');
+    const button = card.querySelector('[data-ops-launch]');
+    button.disabled = true;
+    try {
+      const params = await opsReadParams(op, form);
+      const body = confirmed ? { params, confirm: op.id } : { params };
+      const { run } = await api(`/api/v1/admin/operations/${encodeURIComponent(op.id)}/run`, { method: 'POST', body: JSON.stringify(body) });
+      await opsFollow(op, card, run);
+    } catch (err) {
+      notify(err.message, 'error');
+      button.disabled = false;
+    }
+  }
+
+  function opsRestoreBanner(data) {
+    const lines = [];
+    if (data.pending_restore) lines.push(t('ops.restore.pending', { file: esc(data.pending_restore.snapshot) }));
+    const last = data.last_restore;
+    if (last) {
+      lines.push(last.applied
+        ? t('ops.restore.applied', { when: dateTimeFr(last.at), file: esc(last.snapshot) })
+        : t('ops.restore.failed', { when: dateTimeFr(last.at), error: esc(last.error || '') }));
+    }
+    return lines.length ? `<div class="c-card">${lines.map((l) => `<p style="margin:0;">${l}</p>`).join('')}</div>` : '';
+  }
+
+  async function renderOperations({ keep = null } = {}) {
+    let data;
+    try {
+      data = await api('/api/v1/admin/operations');
+    } catch (err) {
+      root.innerHTML = errorCard(err);
+      return;
+    }
+    const elsewhere = [['/admin', 'jobs'], ['/recherche', 'research'], ['/donnees', 'quality']];
+    root.innerHTML = `
+      <div style="display:grid;gap:20px;">
+        ${pageHeader(t('ops.kicker'), t('ops.title'))}
+        <p style="margin:0;max-width:82ch;">${t('ops.intro')}</p>
+        ${opsRestoreBanner(data)}
+        ${OPS_GROUPS.map((group) => `<section aria-labelledby="ops-group-${group}" style="display:grid;gap:12px;">
+          <h2 id="ops-group-${group}" style="margin:0;font-size:18px;">${t(`ops.group.${group}`)}</h2>
+          <div class="c-grid-2" style="align-items:start;">${data.operations.filter((op) => op.group === group).map((op) => opsCardHtml(op, data.backups)).join('')}</div>
+        </section>`).join('')}
+        <section class="c-card">
+          <div class="c-card__label">${t('ops.elsewhere')}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">${elsewhere.map(([href, key]) => `<a href="${href}" data-link class="c-btn c-btn--ghost c-btn--sm">${t(`ops.link.${key}`)}</a>`).join('')}</div>
+        </section>
+      </div>`;
+    for (const op of data.operations) {
+      const card = root.querySelector(`[data-ops-card="${op.id}"]`);
+      if (!card) continue;
+      const form = card.querySelector('[data-ops-form]');
+      const confirmation = card.querySelector('[data-ops-confirm]');
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (op.destructive) { confirmation.hidden = false; card.querySelector('[data-ops-no]').focus(); return; }
+        opsLaunch(op, card, false);
+      });
+      card.querySelector('[data-ops-yes]').addEventListener('click', () => { confirmation.hidden = true; opsLaunch(op, card, true); });
+      card.querySelector('[data-ops-no]').addEventListener('click', () => { confirmation.hidden = true; card.querySelector('[data-ops-launch]').focus(); });
+      const run = keep?.id === op.id ? keep.run : op.last_run;
+      if (run?.status === 'running') opsFollow(op, card, run);
+      else opsPaint(card, run);
+    }
+  }
+  // ===== src/web/client/75-obsidian.js =====
+// Fragment du client SPA — Carte « Obsidian » des Paramètres : état de la synchronisation, réglages du vault
+// (mode, emplacement, API REST, intervalle, surveillance), test de connexion et synchronisation immédiate,
+// vaults détectés dans Obsidian (obsidian.json) et relocalisation d'un vault déplacé (ex. sorti de OneDrive).
+// Aucune liste déroulante : groupes de choix toujours visibles (choiceGroup). La clé REST est en écriture seule.
+// Appelée par la page Paramètres : renderObsidianSettings(container).
+  async function renderObsidianSettings(container) {
+    if (!container) return;
+    container.innerHTML = `<section class="c-card" aria-busy="true"><div class="c-card__label">${t('obsidian.title')}</div><p class="t-micro">${t('obsidian.loading')}</p></section>`;
+    let data;
+    try {
+      data = await api('/api/v1/admin/vault/settings');
+    } catch (err) {
+      const needsAdmin = err && (err.status === 401 || err.status === 403);
+      container.innerHTML = `<section class="c-card">
+          <div class="c-card__label">${t('obsidian.title')}</div>
+          <p>${t('obsidian.help')}</p>
+          ${needsAdmin
+    ? `<p role="note"><span class="c-chip c-chip--warn">${t('obsidian.adminRequired')}</span></p>
+             <p>${t('obsidian.adminRequiredHelp')} <a href="/admin" data-link>${t('common.adminConsole')}</a></p>`
+    : `<p role="alert"><span class="c-chip c-chip--down">${t('common.error')}</span> ${esc(err?.message || t('common.unknownError'))}</p>`}
+        </section>`;
+      return;
+    }
+    obsidianRender(container, data);
+  }
+
+  // Texte d'un instant (ou badge « jamais » / « donnée manquante »).
+  function obsidianWhen(iso, neverKey = 'obsidian.never') {
+    if (iso === undefined) return t('common.missing');
+    if (!iso) return `<span class="c-chip c-chip--missing">${t(neverKey)}</span>`;
+    return esc(dateTimeFr(iso) || iso);
+  }
+
+  function obsidianStatusHtml(status) {
+    const s = status || {};
+    const modeLabel = s.mode === 'rest' ? t('obsidian.modeRest') : s.mode === 'filesystem' ? t('obsidian.modeFilesystem') : null;
+    const where = s.mode === 'rest' ? s.rest_origin : s.path;
+    const last = s.last_sync || null;
+    const lastFull = s.last_full_sync || null;
+    const watcherState = s.watcher?.state || 'stopped';
+    const watcherChip = watcherState === 'watching' ? 'c-chip--up' : watcherState === 'error' ? 'c-chip--warn' : 'c-chip--missing';
+    const syncChip = !last ? 'c-chip--missing' : last.status === 'ok' ? 'c-chip--up' : last.status === 'failed' ? 'c-chip--down' : 'c-chip--warn';
+    const auto = s.auto_sync || {};
+    const autoLabel = auto.enabled
+      ? t('obsidian.autoEvery', { n: esc(auto.interval_minutes) })
+      : t('obsidian.autoOff');
+    const pending = s.pending_writes === null || s.pending_writes === undefined ? t('common.missing') : esc(s.pending_writes);
+    const notes = lastFull ? esc(lastFull.written) : last ? esc(last.rows) : t('common.missing');
+    const integrity = s.integrity === 'ok' ? `<span class="c-chip c-chip--up">${t('obsidian.integrityOk')}</span>`
+      : s.integrity === 'degraded' ? `<span class="c-chip c-chip--warn">${t('obsidian.integrityDegraded')}</span>`
+        : `<span class="c-chip c-chip--missing">${t('obsidian.integrityUnchecked')}</span>`;
+    const row = (label, value) => `<div style="display:grid;gap:2px;"><dt class="t-micro">${label}</dt><dd style="margin:0;">${value}</dd></div>`;
+    return `
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+        <span class="c-chip ${s.available ? 'c-chip--up' : 'c-chip--down'}">${s.available ? t('obsidian.available') : t('obsidian.unavailable')}</span>
+        ${modeLabel ? `<span class="c-chip c-chip--fait">${modeLabel}</span>` : t('common.missing')}
+        <span class="c-chip ${syncChip}">${last ? esc(t(`obsidian.syncStatus.${last.status}`)) : t('obsidian.neverSynced')}</span>
+        <span class="c-chip ${auto.enabled ? 'c-chip--fait' : 'c-chip--missing'}">${autoLabel}</span>
+        <span class="c-chip ${watcherChip}">${esc(t(`obsidian.watcher.${watcherState}`))}</span>
+        ${s.fallback_to_server_config ? `<span class="c-chip c-chip--warn">${t('obsidian.fallback')}</span>` : ''}
+      </div>
+      <dl style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:14px 0 0;">
+        ${row(t('obsidian.location'), where ? `<span class="t-mono" style="word-break:break-all;">${esc(where)}</span>` : t('common.missing'))}
+        ${row(t('obsidian.lastSync'), obsidianWhen(last ? (last.ended_at || last.started_at) : null, 'obsidian.never'))}
+        ${row(t('obsidian.notesWritten'), notes)}
+        ${row(t('obsidian.pending'), pending)}
+        ${row(t('obsidian.nextRun'), auto.enabled ? obsidianWhen(auto.next_run_at, auto.scheduler_running ? 'obsidian.notScheduled' : 'obsidian.schedulerOff') : `<span class="c-chip c-chip--missing">${t('obsidian.manualOnly')}</span>`)}
+        ${row(t('obsidian.integrity'), integrity)}
+        ${row(t('obsidian.lastExternalChange'), obsidianWhen(s.watcher?.last_refresh_at ?? null, 'obsidian.none'))}
+      </dl>
+      ${s.last_error ? `<p role="alert" style="margin-top:12px;"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(s.last_error)}</p>` : ''}`;
+  }
+
+  // État de l'historique Git (ligne mise à jour après une synchronisation).
+  function obsidianGitStateHtml(status) {
+    return status?.git_repository
+      ? `<span class="c-chip c-chip--up">${t('obsidian.git.repoPresent')}</span>`
+      : `<span class="c-chip c-chip--missing">${t('obsidian.git.repoAbsent')}</span>`;
+  }
+
+  // Bloc « Historique Git du vault » : demande d'accord tant qu'aucun choix n'a été fait, puis choix visible.
+  function obsidianGitHtml(settings, status) {
+    const s = settings || {};
+    const rest = status?.mode === 'rest';
+    let body;
+    if (rest) {
+      body = `<p class="t-micro" style="margin:0;">${t('obsidian.git.restUnavailable')}</p>`;
+    } else if (status?.git_consent_required) {
+      body = `
+        <div role="note" style="display:grid;gap:10px;">
+          <p style="margin:0;"><span class="c-chip c-chip--warn">${t('obsidian.git.consentTitle')}</span></p>
+          <p style="margin:0;">${t('obsidian.git.consentText')}</p>
+          ${status.path ? `<p class="t-mono" style="margin:0;word-break:break-all;">${esc(status.path)}</p>` : ''}
+          <div style="display:flex;flex-wrap:wrap;gap:10px;">
+            <button type="button" class="c-btn c-btn--primary" data-obs-action="git-on">${t('obsidian.git.enable')}</button>
+            <button type="button" class="c-btn c-btn--ghost" data-obs-action="git-off">${t('obsidian.git.decline')}</button>
+          </div>
+        </div>`;
+    } else {
+      body = `
+        ${choiceGroup({
+    name: 'git_backup',
+    id: 'obsidian-git-mode',
+    label: t('obsidian.git.choice'),
+    selected: s.git_backup || 'ask',
+    options: [
+      { value: 'ask', label: t('obsidian.git.ask') },
+      { value: 'on', label: t('obsidian.git.on') },
+      { value: 'off', label: t('obsidian.git.off') },
+    ],
+  })}
+        <span class="t-micro">${t('obsidian.git.choiceHelp')}</span>
+        <span class="t-micro">${s.sources?.git_backup === 'app' ? t('obsidian.sourceApp') : t('obsidian.sourceServer')}</span>`;
+    }
+    return `
+      <div data-obs-group="filesystem" id="obsidian-git" style="display:grid;gap:8px;">
+        <h3 style="margin:0;font-size:1rem;">${t('obsidian.git.title')}</h3>
+        <p style="margin:0;">${t('obsidian.git.help')}</p>
+        ${rest ? '' : `<div id="obsidian-git-state">${obsidianGitStateHtml(status)}</div>`}
+        ${body}
+      </div>`;
+  }
+
+  // Bandeaux « vault périmé » (ex. resté dans OneDrive) et « relocalisation automatique effectuée ».
+  function obsidianRelocationBannerHtml(status) {
+    const s = status || {};
+    const parts = [];
+    const last = s.last_relocation;
+    if (last && last.to && s.path && last.to === s.path) {
+      parts.push(`<div role="status" class="c-card" style="display:grid;gap:6px;padding:12px;border-left:4px solid var(--up);">
+          <p style="margin:0;"><span class="c-chip c-chip--up">${t('obsidian.registry.relocatedTitle')}</span> ${obsidianWhen(last.at)}</p>
+          <p style="margin:0;">${t('obsidian.registry.relocatedText')}</p>
+          <p class="t-mono" style="margin:0;word-break:break-all;">${esc(last.from || '')} → ${esc(last.to)}</p>
+          <p class="t-micro" style="margin:0;">${t('obsidian.registry.relocatedOldKept')}</p>
+        </div>`);
+    }
+    const r = s.relocation;
+    if (r && r.stale) {
+      const candidates = Array.isArray(r.candidates) ? r.candidates : [];
+      // Dossier cloud sans aucun autre vault déclaré : choix délibéré possible, pas d'alerte.
+      if (r.reason !== 'cloud_synced' || candidates.length) {
+        const known = ['cloud_synced', 'missing', 'not_obsidian', 'not_registered', 'default_with_meridien_vault'];
+        const reasonKey = known.includes(r.reason) ? r.reason : 'other';
+        let next = '';
+        if (r.suggested) {
+          next = `<p style="margin:0;">${t('obsidian.registry.suggested')} <span class="t-mono" style="word-break:break-all;">${esc(r.suggested)}</span></p>
+            <div><button type="button" class="c-btn c-btn--primary" data-obs-action="use-vault" data-obs-path="${esc(r.suggested)}">${t('obsidian.registry.use')}</button></div>
+            ${s.auto_relocate === false ? `<p class="t-micro" style="margin:0;">${t('obsidian.registry.autoOffHint')}</p>` : ''}`;
+        } else if (r.ambiguous) {
+          next = `<p style="margin:0;">${t('obsidian.registry.ambiguous')}</p>`;
+        } else if (candidates.length) {
+          next = `<p style="margin:0;">${t('obsidian.registry.pickBelow')}</p>`;
+        } else {
+          next = `<p style="margin:0;">${t('obsidian.registry.noCandidate')}</p>`;
+        }
+        parts.push(`<div role="alert" class="c-card" style="display:grid;gap:8px;padding:12px;border-left:4px solid var(--warn);">
+            <p style="margin:0;"><span class="c-chip c-chip--warn">${t('obsidian.registry.staleTitle')}</span></p>
+            <p style="margin:0;">${t(`obsidian.registry.stale.${reasonKey}`)}</p>
+            ${s.path ? `<p class="t-mono" style="margin:0;word-break:break-all;">${esc(s.path)}</p>` : ''}
+            ${next}
+          </div>`);
+      }
+    }
+    return parts.length ? `<div style="display:grid;gap:10px;margin-top:14px;">${parts.join('')}</div>` : '';
+  }
+
+  // Bloc « Vaults détectés dans Obsidian » (registre obsidian.json, lecture seule) avec « Utiliser ce vault ».
+  function obsidianRegistryHtml(status) {
+    const reg = status?.obsidian_registry || {};
+    let body;
+    if (reg.enabled === false) body = `<p class="t-micro" style="margin:0;">${t('obsidian.registry.disabled')}</p>`;
+    else if (!reg.found) body = `<p class="t-micro" style="margin:0;">${t('obsidian.registry.notFound')}</p>`;
+    else if (!reg.vaults?.length) body = `<p class="t-micro" style="margin:0;">${t('obsidian.registry.empty')}</p>`;
+    else {
+      const items = reg.vaults.map((v) => {
+        const chips = [
+          v.in_use ? `<span class="c-chip c-chip--up">${t('obsidian.registry.inUse')}</span>` : '',
+          v.has_meridien_marker ? `<span class="c-chip c-chip--fait">${t('obsidian.registry.marker')}</span>` : '',
+          v.open ? `<span class="c-chip c-chip--fait">${t('obsidian.registry.open')}</span>` : '',
+          v.is_cloud_synced ? `<span class="c-chip c-chip--warn">${t('obsidian.registry.cloud')}</span>` : '',
+          !v.exists ? `<span class="c-chip c-chip--down">${t('obsidian.registry.missing')}</span>` : '',
+          v.exists && !v.has_obsidian_dir ? `<span class="c-chip c-chip--missing">${t('obsidian.registry.noObsidianDir')}</span>` : '',
+        ].filter(Boolean).join(' ');
+        const usable = !v.in_use && v.exists && v.has_obsidian_dir;
+        return `<li style="display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--line-subtle);">
+            <span class="t-mono" style="word-break:break-all;">${esc(v.path)}</span>
+            <span style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">${chips}
+              ${v.last_opened_at ? `<span class="t-micro">${t('obsidian.registry.lastOpened')} ${obsidianWhen(v.last_opened_at)}</span>` : ''}</span>
+            ${usable ? `<span><button type="button" class="c-btn c-btn--ghost" data-obs-action="use-vault" data-obs-path="${esc(v.path)}">${t('obsidian.registry.use')}</button></span>` : ''}
+          </li>`;
+      }).join('');
+      body = `<ul style="list-style:none;margin:0;padding:0;">${items}</ul>`;
+    }
+    return `
+      <div data-obs-group="filesystem" id="obsidian-registry" style="display:grid;gap:8px;">
+        <h3 style="margin:0;font-size:1rem;">${t('obsidian.registry.title')}</h3>
+        <p style="margin:0;">${t('obsidian.registry.help')}</p>
+        ${reg.path_hint ? `<p class="t-micro" style="margin:0;">${t('obsidian.registry.source')} <span class="t-mono" style="word-break:break-all;">${esc(reg.path_hint)}</span></p>` : ''}
+        ${body}
+      </div>`;
+  }
+
+  function obsidianRender(container, data) {
+    const s = data.settings || {};
+    const keyStorageOk = data.secrets_storage === 'ok';
+    const keyHint = s.has_rest_key
+      ? t(s.rest_key_origin === 'server' ? 'obsidian.keyFromServer' : 'obsidian.keySaved')
+      : t('obsidian.keyNone');
+    const sourceNote = (field) => (s.sources && s.sources[field] === 'app'
+      ? `<span class="t-micro">${t('obsidian.sourceApp')}</span>`
+      : `<span class="t-micro">${t('obsidian.sourceServer')}</span>`);
+    const checkbox = (name, checked, label, help) => `
+      <label style="display:flex;gap:10px;align-items:flex-start;min-height:44px;">
+        <input type="checkbox" name="${name}" ${checked ? 'checked' : ''} style="margin-top:3px;">
+        <span><span>${label}</span>${help ? `<br><span class="t-micro">${help}</span>` : ''}</span>
+      </label>`;
+    container.innerHTML = `
+      <section class="c-card" id="obsidian-card" aria-labelledby="obsidian-card-title">
+        <div class="c-card__label" id="obsidian-card-title">${t('obsidian.title')}</div>
+        <p>${t('obsidian.help')}</p>
+        <div id="obsidian-status" role="status" aria-live="polite">${obsidianStatusHtml(data.status)}</div>
+        <form id="obsidian-form" novalidate style="display:grid;gap:16px;margin-top:20px;">
+          ${obsidianRelocationBannerHtml(data.status)}
+          <div style="display:grid;gap:6px;">
+            ${choiceGroup({
+    name: 'vault_mode',
+    id: 'obsidian-mode',
+    label: t('obsidian.mode'),
+    selected: s.vault_mode || 'auto',
+    options: [
+      { value: 'auto', label: t('obsidian.modeAuto') },
+      { value: 'filesystem', label: t('obsidian.modeFilesystem') },
+      { value: 'rest', label: t('obsidian.modeRest') },
+    ],
+  })}
+            <span class="t-micro">${t('obsidian.modeHelp')}</span>
+          </div>
+          <div class="c-field" data-obs-group="filesystem">
+            <label for="obsidian-path">${t('obsidian.path')}</label>
+            <input id="obsidian-path" name="vault_path" type="text" autocomplete="off" spellcheck="false" maxlength="1024" value="${esc(s.vault_path || '')}" placeholder="${esc(t('obsidian.pathPlaceholder'))}">
+            <span class="t-micro">${t('obsidian.pathHelp')}</span>
+            ${sourceNote('vault_path')}
+          </div>
+          ${obsidianRegistryHtml(data.status)}
+          <div data-obs-group="filesystem" style="display:grid;gap:6px;">
+            ${choiceGroup({
+    name: 'auto_relocate',
+    id: 'obsidian-auto-relocate',
+    label: t('obsidian.registry.auto'),
+    selected: s.auto_relocate === false ? 'off' : 'on',
+    options: [
+      { value: 'on', label: t('obsidian.registry.autoOn') },
+      { value: 'off', label: t('obsidian.registry.autoOff') },
+    ],
+  })}
+            <span class="t-micro">${t('obsidian.registry.autoHelp')}</span>
+            ${sourceNote('auto_relocate')}
+          </div>
+          <div data-obs-group="rest" style="display:grid;gap:12px;">
+            <div class="c-field">
+              <label for="obsidian-rest-url">${t('obsidian.restUrl')}</label>
+              <input id="obsidian-rest-url" name="rest_url" type="url" autocomplete="off" spellcheck="false" maxlength="2048" value="${esc(s.rest_url || '')}" placeholder="${esc(t('obsidian.restUrlPlaceholder'))}">
+              <span class="t-micro">${t('obsidian.restUrlHelp')}</span>
+            </div>
+            <div class="c-field">
+              <label for="obsidian-rest-key">${t('obsidian.restKey')}</label>
+              <input id="obsidian-rest-key" name="rest_key" type="password" autocomplete="new-password" spellcheck="false" maxlength="512" value="" placeholder="${esc(s.has_rest_key ? t('obsidian.keyPlaceholderSaved') : t('obsidian.keyPlaceholder'))}" ${keyStorageOk ? '' : 'disabled'}>
+              <span class="t-micro">${keyHint}</span>
+              ${keyStorageOk ? '' : `<span class="c-chip c-chip--warn" role="note">${data.secrets_storage === 'invalid' ? t('obsidian.keyStorageInvalid') : t('obsidian.keyStorageMissing')}</span>`}
+              ${s.rest_key_error ? `<span class="c-chip c-chip--warn" role="note">${esc(s.rest_key_error)}</span>` : ''}
+            </div>
+            ${s.has_rest_key && s.rest_key_origin === 'app' ? checkbox('clear_rest_key', false, t('obsidian.clearKey'), '') : ''}
+            ${checkbox('rest_tls_verify', s.rest_tls_verify !== false, t('obsidian.tlsVerify'), data.production ? t('obsidian.tlsVerifyProd') : t('obsidian.tlsVerifyHelp'))}
+          </div>
+          <div class="c-field" style="max-width:260px;">
+            <label for="obsidian-interval">${t('obsidian.interval')}</label>
+            <input id="obsidian-interval" name="sync_interval_minutes" type="number" inputmode="numeric" min="${esc(s.limits?.sync_interval_minutes?.min ?? 1)}" max="${esc(s.limits?.sync_interval_minutes?.max ?? 1440)}" step="1" value="${esc(s.sync_interval_minutes ?? '')}" required>
+            <span class="t-micro">${t('obsidian.intervalHelp')}</span>
+          </div>
+          <div style="display:grid;gap:4px;">
+            ${checkbox('auto_sync', s.auto_sync !== false, t('obsidian.autoSync'), t('obsidian.autoSyncHelp'))}
+            ${checkbox('watch_changes', s.watch_changes !== false, t('obsidian.watch'), t('obsidian.watchHelp'))}
+          </div>
+          ${obsidianGitHtml(s, data.status)}
+          <div style="display:flex;flex-wrap:wrap;gap:10px;">
+            <button type="button" class="c-btn c-btn--ghost" data-obs-action="test">${t('obsidian.test')}</button>
+            <button type="submit" class="c-btn c-btn--primary" data-obs-action="save">${t('obsidian.save')}</button>
+            <button type="button" class="c-btn" data-obs-action="sync">${t('obsidian.syncNow')}</button>
+            ${Object.values(s.sources || {}).includes('app') ? `<button type="button" class="c-btn c-btn--ghost" data-obs-action="reset">${t('obsidian.reset')}</button>` : ''}
+          </div>
+          <div id="obsidian-result" aria-live="polite"></div>
+          <p class="t-micro">${t('obsidian.footnote')}</p>
+        </form>
+      </section>`;
+
+    const form = container.querySelector('#obsidian-form');
+    const result = container.querySelector('#obsidian-result');
+    const statusBox = container.querySelector('#obsidian-status');
+    const buttons = [...form.querySelectorAll('[data-obs-action]')];
+
+    const syncGroups = () => {
+      const mode = choiceValue(form, 'vault_mode') || 'auto';
+      // `display` est aussi posé en style en ligne sur le bloc Git : `hidden` seul ne suffirait pas.
+      form.querySelectorAll('[data-obs-group="filesystem"]').forEach((el) => {
+        el.hidden = mode === 'rest';
+        if (el.style.display) el.style.display = mode === 'rest' ? 'none' : 'grid';
+      });
+      form.querySelector('[data-obs-group="rest"]').hidden = mode === 'filesystem';
+    };
+    form.querySelector('#obsidian-mode').addEventListener('change', syncGroups);
+    syncGroups();
+
+    // Seuls les champs modifiés sont envoyés : les autres gardent leur origine (application ou serveur).
+    const collect = () => {
+      const body = {};
+      const mode = choiceValue(form, 'vault_mode') || 'auto';
+      if (mode !== (s.vault_mode || 'auto')) body.vault_mode = mode;
+      const pathValue = form.elements.vault_path.value.trim();
+      if (pathValue && pathValue !== (s.vault_path || '')) body.vault_path = pathValue;
+      const urlValue = form.elements.rest_url.value.trim().replace(/\/+$/, '');
+      if (urlValue !== (s.rest_url || '')) body.rest_url = urlValue || null;
+      const keyValue = form.elements.rest_key.value;
+      if (keyValue) body.rest_key = keyValue;
+      if (form.elements.clear_rest_key && form.elements.clear_rest_key.checked) body.clear_rest_key = true;
+      const tls = form.elements.rest_tls_verify.checked;
+      if (tls !== (s.rest_tls_verify !== false)) body.rest_tls_verify = tls;
+      const interval = Number(form.elements.sync_interval_minutes.value);
+      if (form.elements.sync_interval_minutes.value !== '' && interval !== s.sync_interval_minutes) body.sync_interval_minutes = interval;
+      const auto = form.elements.auto_sync.checked;
+      if (auto !== (s.auto_sync !== false)) body.auto_sync = auto;
+      const watch = form.elements.watch_changes.checked;
+      if (watch !== (s.watch_changes !== false)) body.watch_changes = watch;
+      // Absent tant que l'accord est demandé (deux boutons dédiés) ou en mode REST.
+      const git = choiceValue(form, 'git_backup');
+      if (git && git !== (s.git_backup || 'ask')) body.git_backup = git;
+      const relocateChoice = choiceValue(form, 'auto_relocate');
+      if (relocateChoice && (relocateChoice === 'on') !== (s.auto_relocate !== false)) body.auto_relocate = relocateChoice === 'on';
+      return body;
+    };
+
+    const showErrors = (errors) => {
+      result.innerHTML = `<div role="alert" style="display:grid;gap:6px;">${errors.map((e) => `<p style="margin:0;"><span class="c-chip c-chip--down">${t('common.error')}</span> ${esc(e)}</p>`).join('')}</div>`;
+    };
+
+    const busy = async (button, work) => {
+      buttons.forEach((b) => { b.disabled = true; });
+      button.setAttribute('aria-busy', 'true');
+      try {
+        await work();
+      } catch (err) {
+        if (err && (err.status === 401 || err.status === 403)) {
+          result.innerHTML = `<p role="alert"><span class="c-chip c-chip--warn">${t('obsidian.adminRequired')}</span> <a href="/admin" data-link>${t('common.adminConsole')}</a></p>`;
+        } else {
+          showErrors([err?.message || t('common.unknownError')]);
+        }
+        notify(err?.message || t('common.unknownError'), 'error');
+      } finally {
+        buttons.forEach((b) => { b.disabled = false; });
+        button.removeAttribute('aria-busy');
+      }
+    };
+
+    const interval = form.elements.sync_interval_minutes;
+    const intervalValid = () => {
+      const v = Number(interval.value);
+      const min = Number(interval.min) || 1;
+      const max = Number(interval.max) || 1440;
+      return Number.isInteger(v) && v >= min && v <= max;
+    };
+
+    form.querySelector('[data-obs-action="test"]').addEventListener('click', (ev) => busy(ev.currentTarget, async () => {
+      result.innerHTML = `<p class="t-micro">${t('obsidian.testing')}</p>`;
+      const out = await api('/api/v1/admin/vault/settings/test', { method: 'POST', body: JSON.stringify(collect()) });
+      if (!out.ok) { showErrors(out.errors || []); return; }
+      const c = out.checks || {};
+      const facts = [];
+      if (out.mode === 'filesystem') {
+        facts.push(c.will_create ? t('obsidian.testWillCreate') : t('obsidian.testExists'));
+        if (c.looks_like_obsidian) facts.push(t('obsidian.testObsidianFound'));
+        if (c.markdown_files !== null && c.markdown_files !== undefined) facts.push(t('obsidian.testNotes', { n: esc(c.markdown_files) }));
+      } else if (out.rest) {
+        facts.push(t('obsidian.testRestOk', { origin: esc(out.rest_origin || '') }));
+      }
+      result.innerHTML = `<p role="status"><span class="c-chip c-chip--up">${t('obsidian.testOk')}</span> ${facts.join(' · ')}</p>`;
+    }));
+
+    const save = async (body) => {
+      result.innerHTML = `<p class="t-micro">${t('obsidian.saving')}</p>`;
+      let out;
+      try {
+        out = await api('/api/v1/admin/vault/settings', { method: 'PUT', body: JSON.stringify(body) });
+      } catch (err) {
+        if (err && err.status === 400) { showErrors([err.message]); return; }
+        throw err;
+      }
+      notify(t('obsidian.saved'), 'ok');
+      obsidianRender(container, out);
+      const next = container.querySelector('#obsidian-result');
+      if (next) {
+        next.innerHTML = out.warning
+          ? `<p role="alert"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(out.warning)}</p>`
+          : `<p role="status"><span class="c-chip c-chip--up">${t('obsidian.saved')}</span> ${out.sync ? esc(t(`obsidian.syncStatus.${out.sync.status}`)) : ''}</p>`;
+      }
+    };
+
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const button = form.querySelector('[data-obs-action="save"]');
+      if (!intervalValid()) { showErrors([t('obsidian.intervalInvalid')]); interval.focus(); return; }
+      const body = collect();
+      if (!Object.keys(body).length) { notify(t('obsidian.noChange'), 'info'); return; }
+      busy(button, () => save(body));
+    });
+
+    form.querySelectorAll('[data-obs-action="git-on"], [data-obs-action="git-off"]').forEach((button) => {
+      button.addEventListener('click', () => busy(button, () => save({ git_backup: button.dataset.obsAction === 'git-on' ? 'on' : 'off' })));
+    });
+
+    // « Utiliser ce vault » : rattachement explicite à un vault déclaré dans Obsidian.
+    form.querySelectorAll('[data-obs-action="use-vault"]').forEach((button) => {
+      button.addEventListener('click', () => busy(button, async () => {
+        result.innerHTML = `<p class="t-micro">${t('obsidian.saving')}</p>`;
+        let out;
+        try {
+          out = await api('/api/v1/admin/vault/relocate', { method: 'POST', body: JSON.stringify({ path: button.dataset.obsPath }) });
+        } catch (err) {
+          if (err && (err.status === 400 || err.status === 409)) { showErrors([err.message]); return; }
+          throw err;
+        }
+        notify(t('obsidian.registry.switched'), 'ok');
+        obsidianRender(container, out);
+        const next = container.querySelector('#obsidian-result');
+        if (next) {
+          next.innerHTML = out.warning
+            ? `<p role="alert"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(out.warning)}</p>`
+            : `<p role="status"><span class="c-chip c-chip--up">${t('obsidian.registry.switched')}</span> ${out.sync ? esc(t(`obsidian.syncStatus.${out.sync.status}`)) : ''}</p>`;
+        }
+      }));
+    });
+
+    form.querySelector('[data-obs-action="sync"]').addEventListener('click', (ev) => busy(ev.currentTarget, async () => {
+      result.innerHTML = `<p class="t-micro">${t('obsidian.syncing')}</p>`;
+      let out;
+      try {
+        out = await api('/api/v1/admin/vault/sync', { method: 'POST' });
+      } catch (err) {
+        if (err && err.status === 409) { result.innerHTML = `<p role="status"><span class="c-chip c-chip--warn">${t('obsidian.syncBusy')}</span></p>`; return; }
+        throw err;
+      }
+      const d = out.sync?.details || {};
+      statusBox.innerHTML = obsidianStatusHtml(out.status);
+      const parts = [t('obsidian.syncWritten', { n: esc(d.written ?? out.sync?.rows ?? 0) })];
+      if (d.git?.committed) parts.push(t('obsidian.syncGit', { n: esc(d.git.files) }));
+      if (d.git?.skipped === 'consent_required') parts.push(t('obsidian.git.syncConsent'));
+      if (d.git?.error) parts.push(esc(d.git.error));
+      const gitState = form.querySelector('#obsidian-git-state');
+      if (gitState) gitState.innerHTML = obsidianGitStateHtml(out.status);
+      if (d.integrity_ok === false) parts.push(t('obsidian.integrityDegraded'));
+      result.innerHTML = `<p role="status"><span class="c-chip c-chip--up">${esc(t(`obsidian.syncStatus.${out.sync?.status || 'ok'}`))}</span> ${parts.join(' · ')}</p>`;
+      notify(t('obsidian.syncDone'), 'ok');
+    }));
+
+    const reset = form.querySelector('[data-obs-action="reset"]');
+    if (reset) {
+      reset.addEventListener('click', (ev) => {
+        if (!window.confirm(t('obsidian.resetConfirm'))) return;
+        busy(ev.currentTarget, async () => {
+          const out = await api('/api/v1/admin/vault/settings', { method: 'DELETE' });
+          notify(t('obsidian.resetDone'), 'ok');
+          obsidianRender(container, out);
+        });
+      });
+    }
+  }
   // ===== src/web/client/80-settings.js =====
 // Fragment du client SPA — Page introuvable, paramètres.
 // Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
@@ -3366,35 +4283,172 @@
   // Paramètres
   // ---------------------------------------------------------------------------
   function renderSettings() {
-    const currentTheme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    const L = (key) => t(`settings.${key}`);
+    const opts = (field, keys) => PREF_CHOICES[field].map((value, i) => ({ value, label: L(`${field}.${keys ? keys[i] : value}`) }));
+    const homeOptions = PREF_CHOICES.home.map((value) => ({ value, label: esc(value === '/' ? t('nav.dashboard') : value) }));
+    const swatches = ACCENT_PRESETS.map((p) => {
+      const color = p[effectiveTheme()];
+      const on = prefs.accent === p.id;
+      return `<button type="button" class="c-swatch" role="radio" aria-checked="${on}" data-accent="${p.id}" style="background:${color};" aria-label="${L(`accent.${p.id}`)}" title="${L(`accent.${p.id}`)}"></button>`;
+    }).join('');
+    const customValue = HEX_RE.test(prefs.accent) ? prefs.accent : resolveAccent().color;
     root.innerHTML = `
-      <div style="display:grid;gap:20px;max-width:82ch;" data-motion="off">
+      <div style="display:grid;gap:20px;" data-motion="off">
         ${pageHeader(t('settings.kicker'), t('settings.title'))}
+        <p style="max-width:80ch;">${L('introFull')}</p>
+        <form id="prefs-form" class="c-settings-grid" novalidate>
+          <section class="c-card">
+            <div class="c-card__label">${t('settings.language')}</div>
+            <p>${t('settings.languageHelp')}</p>
+            <div class="c-seg" role="radiogroup" aria-label="${t('settings.language')}">
+              <button type="button" class="c-seg__btn ${locale === 'fr-FR' ? 'is-active' : ''}" data-locale="fr-FR" role="radio" aria-checked="${locale === 'fr-FR'}">${t('common.french')}</button>
+              <button type="button" class="c-seg__btn ${locale === 'en' ? 'is-active' : ''}" data-locale="en" role="radio" aria-checked="${locale === 'en'}">${t('common.english')}</button>
+            </div>
+            <p class="t-micro">${t('settings.note')}</p>
+          </section>
+          <section class="c-card">
+            <div class="c-card__label">${t('settings.theme')}</div>
+            <p>${L('themeHelpFull')}</p>
+            ${choiceGroup({ name: 'theme', label: t('settings.theme'), options: opts('theme'), selected: prefs.theme })}
+          </section>
+          <section class="c-card">
+            <div class="c-card__label">${L('accentTitle')}</div>
+            <p>${L('accentHelp')}</p>
+            <div class="c-swatches" role="radiogroup" aria-label="${L('accentTitle')}">
+              ${swatches}
+              <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;">${L('accentCustom')}
+                <input type="color" class="c-color-input" id="pref-accent-custom" value="${esc(customValue)}"></label>
+            </div>
+            <p class="t-micro" id="pref-contrast" aria-live="polite"></p>
+          </section>
+          <section class="c-card">
+            <div class="c-card__label">${L('marketTitle')}</div>
+            <p>${L('marketHelp')}</p>
+            ${choiceGroup({ name: 'market', label: L('marketTitle'), options: opts('market'), selected: prefs.market })}
+          </section>
+          <section class="c-card">
+            <div class="c-card__label">${L('layoutTitle')}</div>
+            ${choiceGroup({ name: 'density', label: L('densityLabel'), options: opts('density'), selected: prefs.density })}
+            ${choiceGroup({ name: 'width', label: L('widthLabel'), options: opts('width'), selected: prefs.width })}
+            ${choiceGroup({ name: 'sidebar', label: L('sidebarLabel'), options: opts('sidebar'), selected: prefs.sidebar })}
+            ${choiceGroup({ name: 'radius', label: L('radiusLabel'), options: opts('radius'), selected: prefs.radius })}
+          </section>
+          <section class="c-card">
+            <div class="c-card__label">${L('typeTitle')}</div>
+            ${choiceGroup({ name: 'fontScale', label: L('fontScaleLabel'), options: PREF_CHOICES.fontScale.map((v) => ({ value: v, label: `${v} %` })), selected: prefs.fontScale })}
+            ${choiceGroup({ name: 'font', label: L('fontLabel'), options: opts('font'), selected: prefs.font })}
+          </section>
+          <section class="c-card">
+            <div class="c-card__label">${L('motionTitle')}</div>
+            <p>${L('motionHelp')}</p>
+            ${choiceGroup({ name: 'motion', label: L('motionLabel'), options: opts('motion'), selected: prefs.motion })}
+            ${choiceGroup({ name: 'cardTilt', label: L('tiltLabel'), options: opts('cardTilt'), selected: prefs.cardTilt })}
+          </section>
+          <section class="c-card">
+            <div class="c-card__label">${L('startTitle')}</div>
+            ${choiceGroup({ name: 'home', label: L('homeLabel'), options: homeOptions, selected: prefs.home, compact: true })}
+            ${choiceGroup({ name: 'refresh', label: L('refreshLabel'), options: opts('refresh'), selected: prefs.refresh })}
+          </section>
+          <section class="c-card">
+            <div class="c-card__label">${L('previewTitle')}</div>
+            <div class="c-preview">
+              <button type="button" class="c-btn c-btn--primary c-btn--sm" tabindex="-1">${L('previewButton')}</button>
+              <span class="c-chip c-chip--up">+2,41 %</span>
+              <span class="c-chip c-chip--down">−1,18 %</span>
+              <span class="t-accent">${L('previewAccent')}</span>
+              <span class="t-up">▲ 128,40</span><span class="t-down">▼ 96,12</span>
+            </div>
+          </section>
+          <section class="c-card">
+            <div class="c-card__label">${L('backupTitle')}</div>
+            <p>${L('backupHelp')}</p>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button type="button" class="c-btn c-btn--ghost c-btn--sm" id="prefs-export">${L('export')}</button>
+              <label class="c-btn c-btn--ghost c-btn--sm" style="cursor:pointer;">${L('import')}<input type="file" id="prefs-import" accept="application/json,.json" hidden></label>
+              <button type="button" class="c-btn c-btn--ghost c-btn--sm" id="prefs-reset">${L('reset')}</button>
+            </div>
+          </section>
+        </form>
+        <section class="c-card" id="settings-obsidian"></section>
         <section class="c-card">
-          <div class="c-card__label">${t('settings.language')}</div>
-          <p>${t('settings.languageHelp')}</p>
-          <div class="c-seg" role="radiogroup" aria-label="${t('settings.language')}">
-            <button type="button" class="c-seg__btn ${locale === 'fr-FR' ? 'is-active' : ''}" data-locale="fr-FR" role="radio" aria-checked="${locale === 'fr-FR'}">${t('common.french')}</button>
-            <button type="button" class="c-seg__btn ${locale === 'en' ? 'is-active' : ''}" data-locale="en" role="radio" aria-checked="${locale === 'en'}">${t('common.english')}</button>
-          </div>
-          <p class="t-micro">${t('settings.note')}</p>
-        </section>
-        <section class="c-card">
-          <div class="c-card__label">${t('settings.theme')}</div>
-          <p>${t('settings.themeHelp')}</p>
-          <div class="c-seg" role="radiogroup" aria-label="${t('settings.theme')}">
-            <button type="button" class="c-seg__btn ${currentTheme === 'dark' ? 'is-active' : ''}" data-theme-setting="dark" role="radio" aria-checked="${currentTheme === 'dark'}">${t('settings.themeDark')}</button>
-            <button type="button" class="c-seg__btn ${currentTheme === 'light' ? 'is-active' : ''}" data-theme-setting="light" role="radio" aria-checked="${currentTheme === 'light'}">${t('settings.themeLight')}</button>
-          </div>
+          <div class="c-card__label">${L('opsTitle')}</div>
+          <p>${L('opsHelp')}</p>
+          <div><a href="/operations" data-link class="c-btn c-btn--ghost c-btn--sm">${L('opsLink')}</a> <a href="/admin" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.adminConsole')}</a></div>
         </section>
       </div>`;
-    root.querySelectorAll('[data-locale]').forEach((btn) => btn.addEventListener('click', () => { switchLocale(btn.dataset.locale); }));
-    root.querySelectorAll('[data-theme-setting]').forEach((btn) => btn.addEventListener('click', () => {
-      const next = btn.dataset.themeSetting === 'light' ? 'light' : 'dark';
-      applyTheme(next);
-      try { localStorage.setItem('meridien_theme', next); } catch { /* stockage indisponible */ }
-      notify(t('settings.themeSaved', { theme: t(next === 'dark' ? 'settings.themeDark' : 'settings.themeLight') }), 'ok');
+
+    const form = root.querySelector('#prefs-form');
+    const contrastEl = root.querySelector('#pref-contrast');
+    const showContrast = () => {
+      const a = resolveAccent();
+      const ratio = a.ratio.toFixed(2).replace('.', locale === 'en' ? '.' : ',');
+      contrastEl.textContent = a.adjusted
+        ? L('contrastAdjusted').replace('{from}', a.requested).replace('{to}', a.color).replace('{ratio}', ratio)
+        : L('contrastOk').replace('{ratio}', ratio);
+    };
+    const syncSwatches = () => root.querySelectorAll('[data-accent]').forEach((b) => b.setAttribute('aria-checked', String(prefs.accent === b.dataset.accent)));
+    showContrast();
+    form.addEventListener('submit', (e) => e.preventDefault());
+    form.addEventListener('change', (e) => {
+      if (!e.target || e.target.type !== 'radio') return;
+      const next = { ...prefs };
+      for (const field of Object.keys(PREF_CHOICES)) {
+        const v = choiceValue(form, field);
+        if (v) next[field] = v;
+      }
+      savePrefs(next);
+      showContrast();
+      if (e.target.name === 'theme') renderSettings();
+    });
+    root.querySelectorAll('[data-accent]').forEach((btn) => btn.addEventListener('click', () => {
+      savePrefs({ ...prefs, accent: btn.dataset.accent });
+      syncSwatches();
+      showContrast();
     }));
+    root.querySelector('#pref-accent-custom').addEventListener('input', (e) => {
+      if (!HEX_RE.test(e.target.value)) return;
+      savePrefs({ ...prefs, accent: e.target.value.toUpperCase() });
+      syncSwatches();
+      showContrast();
+    });
+    root.querySelector('#prefs-export').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify({ format: 'meridien-prefs', version: 1, prefs, locale }, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'meridien-preferences.json';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    root.querySelector('#prefs-import').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        if (file.size > 64 * 1024) throw new Error(L('importTooLarge'));
+        const data = JSON.parse(await file.text());
+        if (!data || data.format !== 'meridien-prefs') throw new Error(L('importInvalid'));
+        savePrefs(data.prefs);
+        if (data.locale && normalizeLocale(data.locale) !== locale) await switchLocale(data.locale);
+        else renderSettings();
+        notify(L('importDone'), 'ok');
+      } catch (err) {
+        notify(err.message || L('importInvalid'), 'error');
+      }
+    });
+    root.querySelector('#prefs-reset').addEventListener('click', () => {
+      savePrefs({ ...PREF_DEFAULTS });
+      renderSettings();
+      notify(L('resetDone'), 'ok');
+    });
+    root.querySelectorAll('[data-locale]').forEach((btn) => btn.addEventListener('click', () => { switchLocale(btn.dataset.locale); }));
+    const obsidian = root.querySelector('#settings-obsidian');
+    if (typeof renderObsidianSettings === 'function') {
+      Promise.resolve(renderObsidianSettings(obsidian)).catch((err) => { obsidian.innerHTML = errorCard(err); });
+    } else {
+      obsidian.hidden = true;
+    }
   }
 
   async function switchLocale(next) {
@@ -3459,6 +4513,7 @@
     [/^\/status$/, renderStatus],
     [/^\/admin$/, renderAdmin],
     [/^\/settings$/, renderSettings],
+    [/^\/operations$/, () => renderOperations()],
     [/^\/parametres$/, renderSettings],
   ];
 
@@ -3586,11 +4641,15 @@
       if (active) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     });
-    closeNav();
-    navToggles.forEach((button) => {
-      const panel = document.getElementById(button.getAttribute('aria-controls'));
-      button.classList.toggle('is-active', Boolean(panel.querySelector('[aria-current="page"]')));
+    navGroups.forEach((group) => {
+      group.classList.toggle('is-active', Boolean(group.querySelector('[aria-current="page"]')));
     });
+    // Barre de navigation horizontale (écrans étroits) : le lien actif reste visible.
+    const current = navLinks.find((a) => a.getAttribute('aria-current') === 'page');
+    if (current && typeof current.scrollIntoView === 'function' && typeof window.matchMedia === 'function'
+      && window.matchMedia('(max-width: 980px)').matches) {
+      current.scrollIntoView({ block: 'nearest', inline: 'center' });
+    }
     disposeCharts();
     const match = ROUTES.map(([re, fn]) => [re.exec(clean), fn]).find(([m]) => m);
     try {
@@ -3633,31 +4692,8 @@
     }
   }
 
-  const navToggles = [...document.querySelectorAll('.c-nav__toggle')];
-  function closeNav(except = null) {
-    navToggles.forEach((button) => {
-      if (button === except) return;
-      button.setAttribute('aria-expanded', 'false');
-      document.getElementById(button.getAttribute('aria-controls')).hidden = true;
-    });
-  }
-  navToggles.forEach((button) => button.addEventListener('click', () => {
-    const expanded = button.getAttribute('aria-expanded') !== 'true';
-    closeNav();
-    button.setAttribute('aria-expanded', String(expanded));
-    document.getElementById(button.getAttribute('aria-controls')).hidden = !expanded;
-  }));
-  document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
-    const open = navToggles.find((button) => button.getAttribute('aria-expanded') === 'true');
-    closeNav();
-    if (open) open.focus();
-  });
-  document.addEventListener('focusin', (event) => {
-    if (!event.target.closest('#main-nav')) closeNav();
-  });
+  const navGroups = [...document.querySelectorAll('.c-nav__group')];
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('#main-nav') || e.target.closest('a[data-link]')) closeNav();
     const a = e.target.closest('a[data-link]');
     if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
@@ -3678,27 +4714,37 @@
       themeBtn.setAttribute('title', label);
     }
   }
-  const savedTheme = localStorage.getItem('meridien_theme') || config.themeDefault || 'dark';
-  applyTheme(savedTheme);
+  applyPreferences();
   if (themeBtn) {
     themeBtn.addEventListener('click', () => {
       const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      applyTheme(next);
-      try { localStorage.setItem('meridien_theme', next); } catch { /* stockage indisponible */ }
+      savePrefs({ ...prefs, theme: next });
     });
   }
   applyStaticLabels();
 
-  // --- Interactions 3D : inclinaison douce des cartes au survol (désactivée si mouvement réduit) ---
-  const prefersReducedMotion = typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!prefersReducedMotion && typeof document.addEventListener === 'function') {
+  // --- Interactions 3D : inclinaison douce des cartes au survol ---
+  // Option des Paramètres (désactivée par défaut, toujours coupée en mouvement réduit), limitée à une
+  // mesure par image (requestAnimationFrame) pour ne pas forcer de recalcul de mise en page à chaque
+  // événement de pointeur.
+  if (typeof document.addEventListener === 'function') {
     let tiltedCard = null;
     const resetTilt = (card) => {
       if (card) card.style.transform = '';
       if (tiltedCard && tiltedCard !== card) tiltedCard = null;
     };
-    document.addEventListener('pointermove', (e) => {
+    let tiltFrame = 0;
+    let lastPointer = null;
+    document.addEventListener('pointermove', (ev) => {
+      lastPointer = ev;
+      if (tiltFrame || typeof requestAnimationFrame !== 'function') return;
+      tiltFrame = requestAnimationFrame(() => { tiltFrame = 0; tiltAt(lastPointer); });
+    });
+    const tiltAt = (e) => {
+      if (prefs.cardTilt !== 'on' || reducedMotionWanted()) {
+        resetTilt(tiltedCard);
+        return;
+      }
       // Inclinaison douce des cartes au survol ; les zones qui demandent
       // du calme (paramètres) restent stables, et une carte quittée est
       // remise à plat au lieu d'être laissée inclinée.
@@ -3728,7 +4774,7 @@
           scene.style.transform = `perspective(900px) rotateX(${(-dy * 6).toFixed(2)}deg) rotateY(${(dx * 6).toFixed(2)}deg)`;
         }
       }
-    });
+    };
     document.addEventListener('pointerleave', () => {
       document.querySelectorAll('.c-card').forEach((card) => { card.style.transform = ''; });
       tiltedCard = null;
@@ -3739,5 +4785,6 @@
 
   refreshSessionBadge();
   refreshHealth();
-  navigate(config.initialRoute || window.location.pathname, false);
+  const startRoute = config.initialRoute || window.location.pathname;
+  navigate(startRoute === '/' && prefs.home !== '/' ? prefs.home : startRoute, startRoute === '/' && prefs.home !== '/');
 })();

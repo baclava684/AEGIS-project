@@ -56,7 +56,7 @@ External Sources (quotes, RSS news, dividends, Discord authorized)
 | Module | Files | Strict Responsibility |
 |---|---|---|
 | Transactional DB | `src/db/*`, `migrations/*` | Truth for numeric data (quotes, financials, results, queues, job locks). Never replaced by vault. |
-| Obsidian Memory | `src/vault/vaultClient.js` | Durable Markdown knowledge base (16 folders, `vault_index.json`, `AUTO`/`HUMAN` blocks, conflict detection, Git backup, SHA-256 integrity). |
+| Obsidian Memory | `src/vault/vaultClient.js` | Durable Markdown knowledge base (16 folders, `vault_index.json`, `AUTO`/`HUMAN` blocks, conflict detection, opt-in Git backup, SHA-256 integrity). |
 | Resilient Ingestion | `src/ingestion/connectors.js`, `circuitBreaker.js`, `cache.js` | Redundant connectors, circuit breakers (5 failures → OPEN 10 min → HALF_OPEN), `stale-while-revalidate` cache, idempotent persistence, `degraded` mode exposure. |
 | Live Connectors (opt-in) | `src/ingestion/live.js` | CSV/JSON quotes, RSS/Atom feeds, JSON feeds. Parsers tested on fixtures; current providers do not provide close attestation. No paywall/auth bypass. |
 | Discord Sync | `src/engine/discordSync.js` | Two legitimate accesses only: authorized JSON export (idempotent by `source_message_id`) and official bot (cursor `last_message_id` per channel); automatic resolution of expired signals. |

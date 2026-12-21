@@ -20,7 +20,7 @@
 | `node:http` | Serveur HTTP, API REST, `/health`, en-têtes de sécurité | `express` / `fastify` — surcouche superflue pour ~20 routes typées. |
 | `node:crypto` | SHA-256 (hashes vault & clés API), HMAC-SHA256 (sessions), nonces CSP | `bcryptjs` / `jsonwebtoken` — inutile pour des clés aléatoires 192 bits. |
 | `node:test` + `node:assert` | Tests unitaires, d'intégration et de résilience | `jest` / `vitest` — 200+ sous-dépendances pour le même résultat. |
-| `node:fs` / `node:child_process` | Accès direct vault Obsidian (Mode 1) + commits Git locaux | — |
+| `node:fs` / `node:child_process` | Accès direct vault Obsidian (Mode 1) + commits Git locaux (sur accord : `git_backup`) | — |
 | `fetch` (runtime) | Connecteurs live et synchronisation bot Discord, uniquement si activés | `axios` / `undici` — `fetch` est natif et suffisant. |
 | SVG + CSS + JS vanilla | Dataviz et interface sans CDN (repli du graphique interactif) | `chart.js` / `d3` / `gsap` — dépendances non justifiées au regard du budget. |
 | Tableaux typés JS + `node:crypto` | Calcul vectorisé léger, features, AST symbolique et hachage de dataset | NumPy/Pandas introduiraient une seconde pile runtime pour des séries actuellement limitées. |

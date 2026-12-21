@@ -14,35 +14,172 @@
   // Paramètres
   // ---------------------------------------------------------------------------
   function renderSettings() {
-    const currentTheme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    const L = (key) => t(`settings.${key}`);
+    const opts = (field, keys) => PREF_CHOICES[field].map((value, i) => ({ value, label: L(`${field}.${keys ? keys[i] : value}`) }));
+    const homeOptions = PREF_CHOICES.home.map((value) => ({ value, label: esc(value === '/' ? t('nav.dashboard') : value) }));
+    const swatches = ACCENT_PRESETS.map((p) => {
+      const color = p[effectiveTheme()];
+      const on = prefs.accent === p.id;
+      return `<button type="button" class="c-swatch" role="radio" aria-checked="${on}" data-accent="${p.id}" style="background:${color};" aria-label="${L(`accent.${p.id}`)}" title="${L(`accent.${p.id}`)}"></button>`;
+    }).join('');
+    const customValue = HEX_RE.test(prefs.accent) ? prefs.accent : resolveAccent().color;
     root.innerHTML = `
-      <div style="display:grid;gap:20px;max-width:82ch;" data-motion="off">
+      <div style="display:grid;gap:20px;" data-motion="off">
         ${pageHeader(t('settings.kicker'), t('settings.title'))}
+        <p style="max-width:80ch;">${L('introFull')}</p>
+        <form id="prefs-form" class="c-settings-grid" novalidate>
+          <section class="c-card">
+            <div class="c-card__label">${t('settings.language')}</div>
+            <p>${t('settings.languageHelp')}</p>
+            <div class="c-seg" role="radiogroup" aria-label="${t('settings.language')}">
+              <button type="button" class="c-seg__btn ${locale === 'fr-FR' ? 'is-active' : ''}" data-locale="fr-FR" role="radio" aria-checked="${locale === 'fr-FR'}">${t('common.french')}</button>
+              <button type="button" class="c-seg__btn ${locale === 'en' ? 'is-active' : ''}" data-locale="en" role="radio" aria-checked="${locale === 'en'}">${t('common.english')}</button>
+            </div>
+            <p class="t-micro">${t('settings.note')}</p>
+          </section>
+          <section class="c-card">
+            <div class="c-card__label">${t('settings.theme')}</div>
+            <p>${L('themeHelpFull')}</p>
+            ${choiceGroup({ name: 'theme', label: t('settings.theme'), options: opts('theme'), selected: prefs.theme })}
+          </section>
+          <section class="c-card">
+            <div class="c-card__label">${L('accentTitle')}</div>
+            <p>${L('accentHelp')}</p>
+            <div class="c-swatches" role="radiogroup" aria-label="${L('accentTitle')}">
+              ${swatches}
+              <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;">${L('accentCustom')}
+                <input type="color" class="c-color-input" id="pref-accent-custom" value="${esc(customValue)}"></label>
+            </div>
+            <p class="t-micro" id="pref-contrast" aria-live="polite"></p>
+          </section>
+          <section class="c-card">
+            <div class="c-card__label">${L('marketTitle')}</div>
+            <p>${L('marketHelp')}</p>
+            ${choiceGroup({ name: 'market', label: L('marketTitle'), options: opts('market'), selected: prefs.market })}
+          </section>
+          <section class="c-card">
+            <div class="c-card__label">${L('layoutTitle')}</div>
+            ${choiceGroup({ name: 'density', label: L('densityLabel'), options: opts('density'), selected: prefs.density })}
+            ${choiceGroup({ name: 'width', label: L('widthLabel'), options: opts('width'), selected: prefs.width })}
+            ${choiceGroup({ name: 'sidebar', label: L('sidebarLabel'), options: opts('sidebar'), selected: prefs.sidebar })}
+            ${choiceGroup({ name: 'radius', label: L('radiusLabel'), options: opts('radius'), selected: prefs.radius })}
+          </section>
+          <section class="c-card">
+            <div class="c-card__label">${L('typeTitle')}</div>
+            ${choiceGroup({ name: 'fontScale', label: L('fontScaleLabel'), options: PREF_CHOICES.fontScale.map((v) => ({ value: v, label: `${v} %` })), selected: prefs.fontScale })}
+            ${choiceGroup({ name: 'font', label: L('fontLabel'), options: opts('font'), selected: prefs.font })}
+          </section>
+          <section class="c-card">
+            <div class="c-card__label">${L('motionTitle')}</div>
+            <p>${L('motionHelp')}</p>
+            ${choiceGroup({ name: 'motion', label: L('motionLabel'), options: opts('motion'), selected: prefs.motion })}
+            ${choiceGroup({ name: 'cardTilt', label: L('tiltLabel'), options: opts('cardTilt'), selected: prefs.cardTilt })}
+          </section>
+          <section class="c-card">
+            <div class="c-card__label">${L('startTitle')}</div>
+            ${choiceGroup({ name: 'home', label: L('homeLabel'), options: homeOptions, selected: prefs.home, compact: true })}
+            ${choiceGroup({ name: 'refresh', label: L('refreshLabel'), options: opts('refresh'), selected: prefs.refresh })}
+          </section>
+          <section class="c-card">
+            <div class="c-card__label">${L('previewTitle')}</div>
+            <div class="c-preview">
+              <button type="button" class="c-btn c-btn--primary c-btn--sm" tabindex="-1">${L('previewButton')}</button>
+              <span class="c-chip c-chip--up">+2,41 %</span>
+              <span class="c-chip c-chip--down">−1,18 %</span>
+              <span class="t-accent">${L('previewAccent')}</span>
+              <span class="t-up">▲ 128,40</span><span class="t-down">▼ 96,12</span>
+            </div>
+          </section>
+          <section class="c-card">
+            <div class="c-card__label">${L('backupTitle')}</div>
+            <p>${L('backupHelp')}</p>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button type="button" class="c-btn c-btn--ghost c-btn--sm" id="prefs-export">${L('export')}</button>
+              <label class="c-btn c-btn--ghost c-btn--sm" style="cursor:pointer;">${L('import')}<input type="file" id="prefs-import" accept="application/json,.json" hidden></label>
+              <button type="button" class="c-btn c-btn--ghost c-btn--sm" id="prefs-reset">${L('reset')}</button>
+            </div>
+          </section>
+        </form>
+        <section class="c-card" id="settings-obsidian"></section>
         <section class="c-card">
-          <div class="c-card__label">${t('settings.language')}</div>
-          <p>${t('settings.languageHelp')}</p>
-          <div class="c-seg" role="radiogroup" aria-label="${t('settings.language')}">
-            <button type="button" class="c-seg__btn ${locale === 'fr-FR' ? 'is-active' : ''}" data-locale="fr-FR" role="radio" aria-checked="${locale === 'fr-FR'}">${t('common.french')}</button>
-            <button type="button" class="c-seg__btn ${locale === 'en' ? 'is-active' : ''}" data-locale="en" role="radio" aria-checked="${locale === 'en'}">${t('common.english')}</button>
-          </div>
-          <p class="t-micro">${t('settings.note')}</p>
-        </section>
-        <section class="c-card">
-          <div class="c-card__label">${t('settings.theme')}</div>
-          <p>${t('settings.themeHelp')}</p>
-          <div class="c-seg" role="radiogroup" aria-label="${t('settings.theme')}">
-            <button type="button" class="c-seg__btn ${currentTheme === 'dark' ? 'is-active' : ''}" data-theme-setting="dark" role="radio" aria-checked="${currentTheme === 'dark'}">${t('settings.themeDark')}</button>
-            <button type="button" class="c-seg__btn ${currentTheme === 'light' ? 'is-active' : ''}" data-theme-setting="light" role="radio" aria-checked="${currentTheme === 'light'}">${t('settings.themeLight')}</button>
-          </div>
+          <div class="c-card__label">${L('opsTitle')}</div>
+          <p>${L('opsHelp')}</p>
+          <div><a href="/operations" data-link class="c-btn c-btn--ghost c-btn--sm">${L('opsLink')}</a> <a href="/admin" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.adminConsole')}</a></div>
         </section>
       </div>`;
-    root.querySelectorAll('[data-locale]').forEach((btn) => btn.addEventListener('click', () => { switchLocale(btn.dataset.locale); }));
-    root.querySelectorAll('[data-theme-setting]').forEach((btn) => btn.addEventListener('click', () => {
-      const next = btn.dataset.themeSetting === 'light' ? 'light' : 'dark';
-      applyTheme(next);
-      try { localStorage.setItem('meridien_theme', next); } catch { /* stockage indisponible */ }
-      notify(t('settings.themeSaved', { theme: t(next === 'dark' ? 'settings.themeDark' : 'settings.themeLight') }), 'ok');
+
+    const form = root.querySelector('#prefs-form');
+    const contrastEl = root.querySelector('#pref-contrast');
+    const showContrast = () => {
+      const a = resolveAccent();
+      const ratio = a.ratio.toFixed(2).replace('.', locale === 'en' ? '.' : ',');
+      contrastEl.textContent = a.adjusted
+        ? L('contrastAdjusted').replace('{from}', a.requested).replace('{to}', a.color).replace('{ratio}', ratio)
+        : L('contrastOk').replace('{ratio}', ratio);
+    };
+    const syncSwatches = () => root.querySelectorAll('[data-accent]').forEach((b) => b.setAttribute('aria-checked', String(prefs.accent === b.dataset.accent)));
+    showContrast();
+    form.addEventListener('submit', (e) => e.preventDefault());
+    form.addEventListener('change', (e) => {
+      if (!e.target || e.target.type !== 'radio') return;
+      const next = { ...prefs };
+      for (const field of Object.keys(PREF_CHOICES)) {
+        const v = choiceValue(form, field);
+        if (v) next[field] = v;
+      }
+      savePrefs(next);
+      showContrast();
+      if (e.target.name === 'theme') renderSettings();
+    });
+    root.querySelectorAll('[data-accent]').forEach((btn) => btn.addEventListener('click', () => {
+      savePrefs({ ...prefs, accent: btn.dataset.accent });
+      syncSwatches();
+      showContrast();
     }));
+    root.querySelector('#pref-accent-custom').addEventListener('input', (e) => {
+      if (!HEX_RE.test(e.target.value)) return;
+      savePrefs({ ...prefs, accent: e.target.value.toUpperCase() });
+      syncSwatches();
+      showContrast();
+    });
+    root.querySelector('#prefs-export').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify({ format: 'meridien-prefs', version: 1, prefs, locale }, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'meridien-preferences.json';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    root.querySelector('#prefs-import').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        if (file.size > 64 * 1024) throw new Error(L('importTooLarge'));
+        const data = JSON.parse(await file.text());
+        if (!data || data.format !== 'meridien-prefs') throw new Error(L('importInvalid'));
+        savePrefs(data.prefs);
+        if (data.locale && normalizeLocale(data.locale) !== locale) await switchLocale(data.locale);
+        else renderSettings();
+        notify(L('importDone'), 'ok');
+      } catch (err) {
+        notify(err.message || L('importInvalid'), 'error');
+      }
+    });
+    root.querySelector('#prefs-reset').addEventListener('click', () => {
+      savePrefs({ ...PREF_DEFAULTS });
+      renderSettings();
+      notify(L('resetDone'), 'ok');
+    });
+    root.querySelectorAll('[data-locale]').forEach((btn) => btn.addEventListener('click', () => { switchLocale(btn.dataset.locale); }));
+    const obsidian = root.querySelector('#settings-obsidian');
+    if (typeof renderObsidianSettings === 'function') {
+      Promise.resolve(renderObsidianSettings(obsidian)).catch((err) => { obsidian.innerHTML = errorCard(err); });
+    } else {
+      obsidian.hidden = true;
+    }
   }
 
   async function switchLocale(next) {

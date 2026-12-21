@@ -34,6 +34,7 @@
     [/^\/status$/, renderStatus],
     [/^\/admin$/, renderAdmin],
     [/^\/settings$/, renderSettings],
+    [/^\/operations$/, () => renderOperations()],
     [/^\/parametres$/, renderSettings],
   ];
 

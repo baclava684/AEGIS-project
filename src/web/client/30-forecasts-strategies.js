@@ -60,10 +60,10 @@
           <div><div class="c-card__label">${t('registry.resolvedUnverified')}</div><div class="c-card__value">${live.resolved_unverified}</div><div class="t-micro">${t('registry.unverifiedNote')}</div></div>
         </div>
         ${live.resolved_verified ? statsTable(t('registry.liveCaption'), live.by_horizon) : `<p>${t('registry.liveEmpty')}</p>`}
-        <details style="margin-top:12px;"><summary>${t('registry.fingerprintTitle')}</summary>
+        <div style="margin-top:12px;"><h3 style="margin:0;font-size:15px;">${t('registry.fingerprintTitle')}</h3>
           <p class="t-micro">${t('registry.fingerprintHelp', { n: live.fingerprint.count, fields: esc(live.fingerprint.fields.join(', ')) })}</p>
           <p><code style="word-break:break-all;">${esc(live.fingerprint.head)}</code></p>
-        </details>
+        </div>
       </section>
       ${live.recent.length ? `<section class="c-card" aria-labelledby="registry-recent">
         <h2 id="registry-recent">${t('registry.recentTitle')}</h2>
@@ -174,7 +174,7 @@
           <div class="c-card__label">${t('strategies.formTitle')}</div>
           <div class="c-grid-4">
             <div class="c-field"><label for="ls-name">${t('strategies.name')}</label><input id="ls-name" placeholder="${t('strategies.namePlaceholder')}"></div>
-            <div class="c-field"><label for="ls-risk">${t('strategies.risk')}</label><select id="ls-risk"><option value="faible">${t('strategies.riskLow')}</option><option value="moderee" selected>${t('strategies.riskModerate')}</option><option value="elevee">${t('strategies.riskHigh')}</option></select></div>
+            ${choiceGroup({ name: 'risk', id: 'ls-risk', label: t('strategies.risk'), selected: 'moderee', options: [{ value: 'faible', label: t('strategies.riskLow') }, { value: 'moderee', label: t('strategies.riskModerate') }, { value: 'elevee', label: t('strategies.riskHigh') }] })}
             <div class="c-field"><label for="ls-dd">${t('strategies.maxDrawdownLabel')}</label><input id="ls-dd" type="number" min="5" max="35" value="15"></div>
             <div class="c-field"><label for="ls-yield">${t('strategies.dividendShareLabel')}</label><input id="ls-yield" type="number" min="0" max="100" value="50"></div>
           </div>
@@ -233,7 +233,7 @@
           method: 'POST',
           body: JSON.stringify({
             name: document.getElementById('ls-name').value || null,
-            risk_level: document.getElementById('ls-risk').value,
+            risk_level: choiceValue(document.getElementById('live-strat-form'), 'risk'),
             max_drawdown_pct: num(document.getElementById('ls-dd').value),
             yield_ratio: num(document.getElementById('ls-yield').value),
           }),

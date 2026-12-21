@@ -88,7 +88,7 @@
       <h1>${t('dividends.title')}</h1>
       <p>${t('dividends.intro')}</p>
       <form id="dividend-filters" class="c-card" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;">
-        <div class="c-field"><label for="div-timing">${t('dividends.filterTiming')}</label><select id="div-timing" name="timing">${['upcoming', 'past', 'undated', 'all'].map((v) => `<option value="${v}" ${filters.timing === v ? 'selected' : ''}>${t(`dividends.timingFilter.${v}`)}</option>`).join('')}</select></div>
+        ${choiceGroup({ name: 'timing', id: 'div-timing', label: t('dividends.filterTiming'), selected: filters.timing || 'upcoming', options: ['upcoming', 'past', 'undated', 'all'].map((v) => ({ value: v, label: t(`dividends.timingFilter.${v}`) })) })}
         <div class="c-field"><label for="div-ticker">${t('dividends.filterTicker')}</label><input id="div-ticker" name="ticker" maxlength="24" value="${esc(filters.ticker || '')}" placeholder="TTE.PA"></div>
         <div class="c-field"><label for="div-country">${t('dividends.filterCountry')}</label><input id="div-country" name="country" maxlength="2" value="${esc(filters.country || '')}" placeholder="FR"></div>
         <div class="c-field"><label for="div-currency">${t('dividends.filterCurrency')}</label><input id="div-currency" name="currency" maxlength="3" value="${esc(filters.currency || '')}" placeholder="EUR"></div>

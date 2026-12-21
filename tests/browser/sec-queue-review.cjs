@@ -23,13 +23,13 @@ if(!base||!keyFile)throw Error('Instance isolée SEC_UI_BASE_URL et clé locale 
         page.on('request',(request)=>{if(request.method()==='POST'&&request.url().endsWith('/insider/queue/retry'))posts++;});
         const button=panel.getByRole('button',{name:`Revoir ${row.accession_number}`,exact:true});
         await button.focus();await page.keyboard.press('Enter');
-        await panel.getByLabel('Motif de reprise SEC',{exact:true}).selectOption('manual_review_completed');
+        await panel.locator('#sec-queue-reason input[value="manual_review_completed"] + span').click();
         await panel.getByRole('button',{name:'Confirmer la remise en attente SEC'}).click();
         await page.waitForTimeout(100);assert.equal(posts,0,'confirmation non cochée : aucun POST');
         await panel.getByRole('button',{name:'Annuler la revue SEC'}).click();
         assert.equal(await page.evaluate(()=>document.activeElement.textContent.trim()),`Revoir ${row.accession_number}`);
         await button.click();
-        await panel.getByLabel('Motif de reprise SEC',{exact:true}).selectOption('manual_review_completed');
+        await panel.locator('#sec-queue-reason input[value="manual_review_completed"] + span').click();
         await panel.getByLabel('J’ai contrôlé le motif d’échec et je demande un nouvel essai.',{exact:true}).check();
         const response=page.waitForResponse((r)=>r.url().endsWith('/insider/queue/retry'));
         await panel.getByRole('button',{name:'Confirmer la remise en attente SEC'}).click();
@@ -41,7 +41,7 @@ if(!base||!keyFile)throw Error('Instance isolée SEC_UI_BASE_URL et clé locale 
         assert.ok(audit.entries.some((entry)=>entry.action==='sec_queue_retry'&&entry.resource.endsWith(row.accession_number)));
         // Conflit simulé : aucune réussite affichée et nouvelle lecture imposée.
         const remaining=panel.getByRole('button',{name:/^Revoir /}).first();await remaining.click();
-        await panel.getByLabel('Motif de reprise SEC',{exact:true}).selectOption('source_recovered');
+        await panel.locator('#sec-queue-reason input[value="source_recovered"] + span').click();
         await panel.getByLabel('J’ai contrôlé le motif d’échec et je demande un nouvel essai.',{exact:true}).check();
         await page.route('**/api/v1/admin/insider/queue/retry',(route)=>route.fulfill({status:409,contentType:'application/json',body:JSON.stringify({error:'État périmé synthétique'})}),{times:1});
         const conflict=page.waitForResponse((r)=>r.url().endsWith('/insider/queue/retry'));
