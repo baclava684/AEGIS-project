@@ -16,6 +16,11 @@ function verifyDatabase(filename) {
   }
 }
 
+/** La vérification en lecture seule d'une base WAL laisse des fichiers annexes vides : les retirer avec le temporaire. */
+function removeTemporary(file) {
+  for (const suffix of ['', '-wal', '-shm']) fs.rmSync(`${file}${suffix}`, { force: true });
+}
+
 /** Snapshot SQLite cohérent même en mode WAL, fichier privé et vérifié avant publication. */
 export async function backupDatabase(db, backupDir, { now = new Date() } = {}) {
   const dir = path.resolve(backupDir);
@@ -29,9 +34,10 @@ export async function backupDatabase(db, backupDir, { now = new Date() } = {}) {
     fs.chmodSync(temp, 0o600);
     verifyDatabase(temp);
     fs.renameSync(temp, dest);
+    removeTemporary(temp);
     return { created: true, path: dest, bytes: fs.statSync(dest).size, integrity: 'ok' };
   } catch (err) {
-    fs.rmSync(temp, { force: true });
+    removeTemporary(temp);
     throw err;
   }
 }
@@ -63,7 +69,7 @@ export function restoreDatabase(snapshotPath, dbPath, { overwrite = false, now =
     fs.renameSync(tmp, dest);
     return { restored: true, path: dest, previous, integrity: 'ok' };
   } finally {
-    fs.rmSync(tmp, { force: true });
+    removeTemporary(tmp);
   }
 }
 

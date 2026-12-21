@@ -290,6 +290,27 @@ export class RestVaultStorage {
     });
   }
 
+  /**
+   * Test de connexion sans écriture : listage de la racine (`GET /vault/`), qui exige l'authentification.
+   * Ne lève jamais : renvoie `{ reachable, http_status, authenticated, error }` (aucun secret dans l'erreur).
+   */
+  async ping() {
+    try {
+      const res = await this.requestImpl(`${this.baseUrl}/vault/`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${this.apiKey}`, Accept: 'application/json' },
+        timeoutMs: this.timeoutMs,
+        rejectUnauthorized: this.rejectUnauthorized,
+        agent: this.agent,
+      });
+      const authenticated = res.status !== 401 && res.status !== 403;
+      const error = res.status >= 400 ? `Réponse HTTP ${res.status} du plugin Obsidian Local REST API.` : null;
+      return { reachable: true, http_status: res.status, authenticated, error };
+    } catch (err) {
+      return { reachable: false, http_status: null, authenticated: false, error: err?.code === 'VAULT_UNAVAILABLE' ? err.message : 'Hôte injoignable ou certificat refusé.' };
+    }
+  }
+
   /** Le plugin crée implicitement les dossiers lors d'un `PUT` : aucun `mkdir` nécessaire. */
   async mkdirs() {}
 

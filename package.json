@@ -40,6 +40,7 @@
     "db:retention-report": "node scripts/db-retention-report.js",
     "db:backup": "node scripts/db-backup.js",
     "db:restore": "node scripts/db-restore.js",
+    "db:verify-backup": "node scripts/db-verify-backup.js",
     "db:purge-holiday-bars": "node scripts/purge-phantom-holiday-bars.js",
     "cli": "node bin/meridien.js",
     "import:market": "node scripts/import-market.js",

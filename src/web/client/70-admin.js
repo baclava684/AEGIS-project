@@ -103,8 +103,7 @@
         </ul>
         <form id="provider-key-form" style="display:grid;gap:10px;max-width:520px;margin-top:12px;" novalidate>
           <h3 style="margin:0;font-size:15px;">${t('providers.formTitle')}</h3>
-          <div class="c-field"><label for="provider-key-id">${t('providers.formProvider')}</label>
-            <select id="provider-key-id" name="provider" ${storage.secrets_key === 'ok' ? '' : 'disabled'}>${keyed.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></div>
+          ${choiceGroup({ name: 'provider', id: 'provider-key-id', label: t('providers.formProvider'), disabled: storage.secrets_key !== 'ok', options: keyed.map((p) => ({ value: p.id, label: esc(p.name) })) })}
           <div class="c-field"><label for="provider-key-secret">${t('providers.formSecret')}</label>
             <input id="provider-key-secret" name="secret" type="password" autocomplete="off" spellcheck="false" minlength="8" maxlength="512" required ${storage.secrets_key === 'ok' ? '' : 'disabled'}></div>
           <p class="t-micro" style="margin:0;">${t('providers.formNote')}</p>
@@ -170,7 +169,7 @@
       target.querySelector('#provider-key-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const input = target.querySelector('#provider-key-secret');
-        const id = target.querySelector('#provider-key-id').value;
+        const id = choiceValue(target.querySelector('#provider-key-form'), 'provider');
         const body = JSON.stringify({ secret: input.value });
         input.value = '';
         try {
@@ -203,7 +202,7 @@
       <p>${t('secDiag.intro')}</p>
       <form id="sec-diagnostics-form" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;">
         <label class="c-field">${t('secDiag.ticker')} <input name="ticker" maxlength="24" pattern="[A-Za-z0-9.^_-]{1,24}" placeholder="AAPL"></label>
-        <div class="c-field"><label for="sec-diagnostics-state">${t('secDiag.state')}</label><select id="sec-diagnostics-state" name="status"><option value="">${t('secDiag.allStates')}</option>${Object.entries(labels).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></div>
+        ${choiceGroup({ name: 'status', id: 'sec-diagnostics-state', label: t('secDiag.state'), selected: '', options: [{ value: '', label: t('secDiag.allStates') }, ...Object.entries(labels).map(([value, label]) => ({ value, label }))] })}
         <label class="c-field">${t('secDiag.accession')} <input name="accession_number" pattern="[0-9]{10}-[0-9]{2}-[0-9]{6}" placeholder="0000000000-00-000000"></label>
         <label class="c-field">${t('secDiag.from')} <input type="date" name="from_date"></label>
         <label class="c-field">${t('secDiag.to')} <input type="date" name="to_date"></label>
@@ -225,7 +224,7 @@
       for (const [key,value] of new FormData(form)) if (String(value).trim()) params.set(key,key==='ticker'?String(value).trim().toUpperCase():String(value).trim());
       if (windows.at(-1)!==null) params.set('before_id',String(windows.at(-1)));
       target.setAttribute('aria-busy','true');
-      target.querySelectorAll('button,input,select').forEach((el)=>{el.disabled=true;});
+      target.querySelectorAll('button,input').forEach((el)=>{el.disabled=true;});
       status.textContent=t('secDiag.loading'); error.textContent=''; results.innerHTML='';
       try {
         const report=await api(`/api/v1/admin/insider/observations?${params}`);
@@ -260,7 +259,7 @@
       } finally {
         if (current===generation && target.isConnected) {
           target.removeAttribute('aria-busy');
-          form.querySelectorAll('button,input,select').forEach((el)=>{el.disabled=false;});
+          form.querySelectorAll('button,input').forEach((el)=>{el.disabled=false;});
           if (focusStatus) status.focus({ preventScroll:true });
         }
       }
@@ -275,7 +274,7 @@
       <p>${t('secQueue.intro')}</p>
       <form id="sec-queue-filters" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;">
         <label class="c-field">${t('secQueue.ticker')} <input id="sec-queue-ticker" maxlength="24" pattern="[A-Za-z0-9.^_-]{1,24}"></label>
-        <div class="c-field"><label for="sec-queue-state">${t('secQueue.state')}</label><select id="sec-queue-state"><option value="needs_review">${t('secQueue.needsReview')}</option><option value="pending">${t('secQueue.pending')}</option><option value="">${t('secQueue.allStates')}</option></select></div>
+        ${choiceGroup({ name: 'state', id: 'sec-queue-state', label: t('secQueue.state'), selected: 'needs_review', options: [{ value: 'needs_review', label: t('secQueue.needsReview') }, { value: 'pending', label: t('secQueue.pending') }, { value: '', label: t('secQueue.allStates') }] })}
         <button type="submit" class="c-btn">${t('secQueue.refresh')}</button>
       </form>
       <p>${t('secQueue.windowNote')}</p>
@@ -288,10 +287,10 @@
     const load=async(focus=false)=>{
       const current=++generation;
       const params=new URLSearchParams({limit:'25',offset:String(offset)});
-      const ticker=target.querySelector('#sec-queue-ticker').value.trim().toUpperCase(),state=target.querySelector('#sec-queue-state').value;
+      const ticker=target.querySelector('#sec-queue-ticker').value.trim().toUpperCase(),state=choiceValue(form,'state');
       if(ticker)params.set('ticker',ticker);if(state)params.set('state',state);
       if(windows.at(-1)!==null)params.set('before_id',String(windows.at(-1)));
-      target.setAttribute('aria-busy','true');form.querySelectorAll('input,select,button').forEach((el)=>{el.disabled=true;});
+      target.setAttribute('aria-busy','true');form.querySelectorAll('input,button').forEach((el)=>{el.disabled=true;});
       results.innerHTML='';confirmation.innerHTML='';error.textContent='';status.textContent=t('secQueue.loading');
       try {
         const report=await api(`/api/v1/admin/insider/queue?${params}`);
@@ -313,17 +312,17 @@
           const row=report.data[Number(button.dataset.secReview)];
           confirmation.innerHTML=`<form id="sec-queue-review-form" class="c-card"><h3>${t('secQueue.reviewTitle', { accession: esc(row.accession_number) })}</h3>
             <p>${t('secQueue.reviewIntro')}</p>
-            <div class="c-field"><label for="sec-queue-reason">${t('secQueue.reason')}</label><select id="sec-queue-reason" required><option value="">${t('secQueue.chooseReason')}</option><option value="source_recovered">${t('secQueue.reasonSource')}</option><option value="parser_updated">${t('secQueue.reasonParser')}</option><option value="manual_review_completed">${t('secQueue.reasonManual')}</option></select></div>
+            ${choiceGroup({ name: 'reason', id: 'sec-queue-reason', label: t('secQueue.reason'), selected: null, required: true, options: [{ value: 'source_recovered', label: t('secQueue.reasonSource') }, { value: 'parser_updated', label: t('secQueue.reasonParser') }, { value: 'manual_review_completed', label: t('secQueue.reasonManual') }] })}
             <label style="display:flex;gap:8px;align-items:center;"><input id="sec-queue-consent" type="checkbox" required> ${t('secQueue.consent')}</label>
             <div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="submit" class="c-btn">${t('secQueue.confirm')}</button><button type="button" id="sec-queue-cancel" class="c-btn c-btn--ghost">${t('secQueue.cancel')}</button></div></form>`;
           const reviewForm=confirmation.querySelector('form');
-          confirmation.querySelector('#sec-queue-reason').focus();
+          confirmation.querySelector('#sec-queue-reason input')?.focus();
           confirmation.querySelector('#sec-queue-cancel').addEventListener('click',()=>{confirmation.innerHTML='';button.focus();});
           reviewForm.addEventListener('submit',async(event)=>{
             event.preventDefault();
-            const reason=confirmation.querySelector('#sec-queue-reason').value,confirm=confirmation.querySelector('#sec-queue-consent').checked;
+            const reason=choiceValue(reviewForm,'reason'),confirm=confirmation.querySelector('#sec-queue-consent').checked;
             if(!confirm||!reason)return;
-            target.querySelectorAll('input,select,button').forEach((el)=>{el.disabled=true;});
+            target.querySelectorAll('input,button').forEach((el)=>{el.disabled=true;});
             message.textContent='';error.textContent='';
             try {
               await api('/api/v1/admin/insider/queue/retry',{method:'POST',body:JSON.stringify({cik:row.cik,accession_number:row.accession_number,expected_last_attempt_id:row.last_attempt_id,expected_failure_count:row.failure_count,reason,confirm:true})});
@@ -336,7 +335,7 @@
           });
         }));
       } catch(err) {if(current===generation&&target.isConnected){status.textContent=t('secQueue.unavailable');error.textContent=err.message;}}
-      finally {if(current===generation&&target.isConnected){target.removeAttribute('aria-busy');form.querySelectorAll('input,select,button').forEach((el)=>{el.disabled=false;});if(focus)status.focus({preventScroll:true});}}
+      finally {if(current===generation&&target.isConnected){target.removeAttribute('aria-busy');form.querySelectorAll('input,button').forEach((el)=>{el.disabled=false;});if(focus)status.focus({preventScroll:true});}}
     };
     form.addEventListener('submit',(event)=>{event.preventDefault();windows=[null];offset=0;message.textContent='';load(true);});
     load();
@@ -454,6 +453,7 @@
     const roleIds = permissions.roles.map((r) => r.id);
     const roleLabel = (id) => (roleIds.includes(id) ? t(`role.${id}`) : t('role.custom'));
     const canManageAdmins = (me.principal.scopes || []).includes('admin:owner');
+    const grantableRoles = roleIds.filter((r) => canManageAdmins || !['admin', 'owner'].includes(r));
 
     root.innerHTML = `
       <div style="display:grid;gap:24px;">
@@ -476,7 +476,7 @@
           <div id="adm-issued-key"></div>
         </section>
 
-        <section class="c-grid-2">
+        <section style="display:grid;gap:20px;grid-template-columns:minmax(0,1fr);">
           <div class="c-card">
             <div class="c-card__label">${t('admin.apiKeys')}</div>
             <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
@@ -492,7 +492,7 @@
                     <td class="t-mono">${k.last_used_at ? esc(dateTimeFr(k.last_used_at) || k.last_used_at) : `<span class="c-chip c-chip--missing">${t('admin.neverUsed')}</span>`}</td>
                     <td><span class="c-chip ${k.active ? 'c-chip--up' : 'c-chip--down'}">${k.active ? t('admin.active') : t('admin.revoked')}</span></td>
                     <td>${manageable ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                      <select id="adm-role-${esc(k.id)}" data-role-select="${esc(k.id)}" aria-label="${t('admin.changeRoleFor', { name: esc(k.name) })}" style="min-height:38px;">${roleIds.includes(k.role) ? '' : `<option value="" disabled selected>${t('role.custom')}</option>`}${roleIds.filter((r) => canManageAdmins || !['admin', 'owner'].includes(r)).map((r) => `<option value="${r}" ${r === k.role ? 'selected' : ''}>${esc(roleLabel(r))}</option>`).join('')}</select>
+                      ${choiceGroup({ name: `adm-role-${k.id}`, id: `adm-role-${k.id}`, compact: true, selected: k.role ?? null, attrs: `style="flex-basis:100%;" data-role-select="${esc(k.id)}" aria-label="${t('admin.changeRoleFor', { name: esc(k.name) })}"`, options: grantableRoles.map((r) => ({ value: r, label: esc(roleLabel(r)) })) })}
                       <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-role-apply="${esc(k.id)}">${t('admin.changeRole')}</button>
                       <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-revoke="${esc(k.id)}">${t('admin.revoke')}</button>
                     </div>` : t('common.dash')}</td>
@@ -503,8 +503,8 @@
             </div>
             <form id="adm-key-form" style="display:grid;gap:10px;">
               <div class="c-field"><label for="adm-key-name">${t('admin.newKey')}</label><input id="adm-key-name" placeholder="${t('admin.keyPlaceholder')}" required></div>
-              <div class="c-field"><label for="adm-key-role">${t('admin.role')}</label>
-                <select id="adm-key-role">${roleIds.filter((r) => canManageAdmins || !['admin', 'owner'].includes(r)).map((r) => `<option value="${r}" ${r === 'viewer' ? 'selected' : ''}>${esc(roleLabel(r))} — ${esc(permissions.roles.find((x) => x.id === r).scopes.join(', '))}</option>`).join('')}<option value="custom">${t('role.custom')}</option></select></div>
+              ${choiceGroup({ name: 'role', id: 'adm-key-role', label: t('admin.role'), selected: 'viewer', options: [...grantableRoles.map((r) => ({ value: r, label: esc(roleLabel(r)) })), { value: 'custom', label: t('role.custom') }] })}
+              <ul class="t-micro" style="margin:0;padding-left:16px;">${grantableRoles.map((r) => `<li><strong>${esc(roleLabel(r))}</strong> — ${esc(permissions.roles.find((x) => x.id === r).scopes.join(', '))}</li>`).join('')}</ul>
               <fieldset id="adm-custom-scopes" hidden style="border:1px solid var(--line-base);border-radius:6px;padding:10px;font-size:13px;">
                 <legend class="t-micro">${t('admin.scopes')}</legend>
                 <div style="display:grid;gap:6px;">${permissions.scopes.filter((sc) => canManageAdmins || !['admin:jobs', 'admin:owner'].includes(sc.id)).map((sc) => `<label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" name="adm-scope" value="${esc(sc.id)}" ${sc.id.startsWith('read:d') || sc.id === 'read:vault' ? 'checked' : ''}> <span><code>${esc(sc.id)}</code> — ${esc(sc.description)}</span></label>`).join('')}</div>
@@ -647,10 +647,10 @@
       }
     }));
     const roleSelect = document.getElementById('adm-key-role');
-    roleSelect.addEventListener('change', () => { document.getElementById('adm-custom-scopes').hidden = roleSelect.value !== 'custom'; });
+    roleSelect.addEventListener('change', () => { document.getElementById('adm-custom-scopes').hidden = choiceValue(roleSelect, 'role') !== 'custom'; });
     root.querySelectorAll('[data-role-apply]').forEach((btn) => btn.addEventListener('click', async () => {
       const id = btn.dataset.roleApply;
-      const role = root.querySelector(`[data-role-select="${CSS.escape(id)}"]`).value;
+      const role = choiceValue(root, `adm-role-${id}`);
       if (!role) { notify(t('admin.pickRole'), 'error'); return; }
       if (!window.confirm(t('admin.confirmRole', { role: roleLabel(role) }))) return;
       btn.disabled = true;
@@ -665,7 +665,7 @@
     }));
     document.getElementById('adm-key-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const role = roleSelect.value;
+      const role = choiceValue(roleSelect, 'role');
       const grant = role === 'custom'
         ? { scopes: [...root.querySelectorAll('input[name="adm-scope"]:checked')].map((i) => i.value) }
         : { role };

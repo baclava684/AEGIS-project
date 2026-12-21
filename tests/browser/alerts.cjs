@@ -37,13 +37,13 @@ const axeSource = process.env.AXE_TOOLS_DIR
         if (!mutated) {
           // Champs dépendant du type : seuls ceux du type choisi sont visibles.
           assert.equal(await page.getByLabel('Volume ≥ × moyenne').isVisible(), false);
-          await page.getByLabel('Type').selectOption('volume_ratio');
+          await page.locator('#al-kind input[value="volume_ratio"] + span').click();
           assert.equal(await page.getByLabel('Volume ≥ × moyenne').isVisible(), true);
           assert.equal(await page.getByLabel('Seuil (%)').isVisible(), false);
-          await page.getByLabel('Type').selectOption('price_change_pct');
+          await page.locator('#al-kind input[value="price_change_pct"] + span').click();
           await page.getByLabel('Nom').fill('Variation 5 %');
           await page.getByLabel('Seuil (%)').fill('5');
-          await page.getByLabel('Sens', { exact: true }).first().selectOption('either');
+          await page.locator('#al-dir input[value="either"] + span').click();
           const created = page.waitForResponse((r) => r.url().endsWith('/api/v1/alerts/rules') && r.request().method() === 'POST');
           await page.getByRole('button', { name: 'Créer la règle' }).click();
           assert.equal((await created).status(), 201);
@@ -67,7 +67,7 @@ const axeSource = process.env.AXE_TOOLS_DIR
           await page.waitForFunction(() => document.querySelectorAll('[data-alert-read]').length === 1);
           await page.waitForFunction(() => document.getElementById('nav-alerts-link')?.textContent.trim() === 'Alertes (1)');
           // Alerte d'initiés : déclarants, codes et lien SEC affichés, langage neutre.
-          await page.getByLabel('Type').selectOption('insider_filing');
+          await page.locator('#al-kind input[value="insider_filing"] + span').click();
           assert.equal(await page.getByLabel('Fenêtre (jours de dépôt)').isVisible(), true);
           assert.equal(await page.getByLabel('Seuil (%)').isVisible(), false);
           await page.getByLabel('Nom').fill('Dépôts AIR');

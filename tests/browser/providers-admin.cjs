@@ -40,7 +40,7 @@ const SECRET = `ui_test_${Date.now()}_secret`;
           const requests = [];
           page.on('request', (r) => { if (r.method() === 'POST') requests.push({ url: r.url(), body: r.postData() || '' }); });
           // Enregistrement d'une clé : champ vidé, secret absent du DOM et des réponses.
-          await panel.getByLabel('Fournisseur', { exact: true }).selectOption('finnhub');
+          await panel.locator('#provider-key-id input[value="finnhub"] + span').click();
           await panel.getByLabel('Clé API (écriture seule)').fill(SECRET);
           const saved = page.waitForResponse((r) => r.url().endsWith('/providers/finnhub/credential'));
           await panel.getByRole('button', { name: 'Chiffrer et enregistrer' }).click();

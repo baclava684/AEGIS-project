@@ -17,7 +17,6 @@ const MESSAGE = 'Gros setup momentum sur AIR.PA et $XYZW : achat à 160, stop 17
     assert.equal((await ctx.request.post(`${base}/api/v1/auth/login`, { data: { api_key: key }, headers: { 'X-Requested-With': 'meridien-spa' } })).status(), 200);
     await page.goto(`${base}/assistant`); await page.waitForLoadState('networkidle');
     if (!imported) {
-      if (!(await page.locator('#assistant-import-box').evaluate((el) => el.open))) await page.locator('#assistant-import-box summary').click();
       await page.getByLabel('Texte du message').fill(MESSAGE);
       await page.getByLabel(/Lien du message/).fill('https://discord.com/channels/123456789012345678/223456789012345678/323456789012345678');
       await page.getByLabel(/Serveur/).fill('Serveur de démonstration');

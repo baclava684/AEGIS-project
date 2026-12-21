@@ -40,7 +40,7 @@ if(!base||!keyFile)throw Error('SEC_UI_BASE_URL et SEC_UI_KEY_FILE requis (insta
         assert.match(await panel.locator('#sec-diagnostics-status').innerText(),/Page 2/);
         assert.equal(await page.evaluate(()=>document.activeElement.id),'sec-diagnostics-status');
         await act(()=>panel.getByRole('button',{name:'Page précédente SEC',exact:true}).click());
-        await panel.getByLabel('État SEC',{exact:true}).selectOption('parsed');
+        await panel.locator('#sec-diagnostics-state input[value="parsed"] + span').click();
         await act(()=>panel.getByRole('button',{name:'Filtrer les observations SEC'}).click());
         assert.match(await rows.innerText(),/Aucune observation/);
         assert.equal(await panel.getByRole('button',{name:'Fenêtre plus ancienne SEC',exact:true}).isEnabled(),true);

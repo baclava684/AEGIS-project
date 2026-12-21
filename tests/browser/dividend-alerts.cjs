@@ -15,7 +15,7 @@ const axe = fs.readFileSync(createRequire(path.join(process.argv[3], 'package.js
     await page.goto(`${base}/alertes`); await page.waitForLoadState('networkidle');
     const body = await page.locator('#app-main').innerText();
     assert.match(body, /Sources divergentes/i); assert.match(body, /fixture:browser-check-a : 0,8/i); assert.match(body, /2 sources distinctes concordent/i); assert.match(body, /fixture:browser-check-b\s*\n?\s*annonc/i);
-    await page.selectOption('#al-kind', 'dividend_event');
+    await page.locator('#al-kind input[value="dividend_event"] + span').click();
     assert.ok(await page.locator('#al-div-sources').isVisible()); assert.match(await page.locator('#app-main').innerText(), /seuls les documents de sources/i); assert.doesNotMatch(await page.locator('#app-main').innerText(), /deux derni.res s.ances cl.tur.es disponibles/i);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
     await page.evaluate(axe);

@@ -123,7 +123,7 @@
             <div class="c-field"><label for="ac-email">${t('access.email')}</label><input id="ac-email" name="email" type="email" autocomplete="email" required></div>
             <div class="c-field"><label for="ac-tel">${t('access.phone')}</label><input id="ac-tel" name="telephone" type="tel" autocomplete="tel"></div>
           </div>
-          <div class="c-field"><label for="ac-profil">${t('access.profile')}</label><select id="ac-profil" name="profil" required><option value="">${t('access.profilePlaceholder')}</option><option value="particulier">${t('access.profile.private')}</option><option value="professionnel">${t('access.profile.professional')}</option><option value="institutionnel">${t('access.profile.institutional')}</option><option value="presse">${t('access.profile.press')}</option></select></div>
+          ${choiceGroup({ name: 'profil', id: 'ac-profil', label: t('access.profile'), selected: null, required: true, options: [{ value: 'particulier', label: t('access.profile.private') }, { value: 'professionnel', label: t('access.profile.professional') }, { value: 'institutionnel', label: t('access.profile.institutional') }, { value: 'presse', label: t('access.profile.press') }] })}
           <div class="c-field"><label for="ac-objectif">${t('access.objective')}</label><textarea id="ac-objectif" name="objectif" rows="3" maxlength="240" required placeholder="${t('access.objectivePlaceholder')}"></textarea></div>
           <div class="c-field c-honeypot" aria-hidden="true"><label for="ac-company">${t('access.companyHoneypot')}</label><input id="ac-company" name="_company" tabindex="-1" autocomplete="off"></div>
           <label style="display:flex;gap:10px;align-items:flex-start;font-size:13px;"><input id="ac-rgpd" type="checkbox" required> <span>${t('access.rgpd')}</span></label>
@@ -144,7 +144,7 @@
         nom: document.getElementById('ac-nom').value.trim(),
         email: document.getElementById('ac-email').value.trim(),
         telephone: document.getElementById('ac-tel').value.trim() || null,
-        profil: document.getElementById('ac-profil').value,
+        profil: choiceValue(form, 'profil'),
         objectif: document.getElementById('ac-objectif').value.trim(),
         rgpd: document.getElementById('ac-rgpd').checked,
         _company: document.getElementById('ac-company').value,
@@ -227,7 +227,7 @@
           <div class="c-card__label">${t('styleguide.formFields')}</div>
           <div class="c-grid-2">
             <div class="c-field"><label for="sg-input">${t('styleguide.textField')}</label><input id="sg-input" placeholder="${t('styleguide.textPlaceholder')}"></div>
-            <div class="c-field"><label for="sg-select">${t('styleguide.listField')}</label><select id="sg-select"><option>Option A</option><option>Option B</option></select></div>
+            ${choiceGroup({ name: 'sg-choice', id: 'sg-select', label: t('styleguide.listField'), options: [{ value: 'a', label: 'Option A' }, { value: 'b', label: 'Option B' }] })}
           </div>
         </section>
 
