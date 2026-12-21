@@ -1,17 +1,18 @@
 /** Façade : lance le calcul hors du fil HTTP, enregistre décisions et régime, sert les lectures. */
 import crypto from 'node:crypto';
 import { Worker } from 'node:worker_threads';
-import { computeIntelligence } from './engine.js';
-import { inTransaction } from '../../paper/engine.js';
+import { runTask } from './tasks.js';
+import { recordStudy, syncRegistry } from '../modelRegistry.js';
+import { inTransaction } from '../../db/transaction.js';
 
 const parse = (raw, fallback) => { try { return JSON.parse(raw); } catch { return fallback; } };
 
-function runWorker(dbPath, tickers, now, timeoutMs) {
+function runWorker(dbPath, task, args, timeoutMs) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./worker.js', import.meta.url), { workerData: { dbPath, tickers, now: now.toISOString() } });
+    const worker = new Worker(new URL('./worker.js', import.meta.url), { workerData: { dbPath, task, args } });
     let settled = false;
     const finish = (fn, value) => { if (settled) return; settled = true; clearTimeout(timer); worker.terminate(); fn(value); };
-    const timer = setTimeout(() => finish(reject, Object.assign(new Error('Calcul des décisions trop long.'), { code: 'INTELLIGENCE_TIMEOUT', statusCode: 503 })), timeoutMs);
+    const timer = setTimeout(() => finish(reject, Object.assign(new Error('Calcul trop long : arrêté sans enregistrer de résultat.'), { code: 'INTELLIGENCE_TIMEOUT', statusCode: 503 })), timeoutMs);
     worker.once('message', (value) => finish(resolve, value));
     worker.once('error', (err) => finish(reject, err));
     worker.once('exit', (code) => finish(reject, new Error(`Fil de calcul arrêté (${code}).`)));
@@ -38,20 +39,28 @@ export function persistIntelligence(db, result, { now = new Date() } = {}) {
 }
 
 export class IntelligenceService {
-  #running = null;
+  #running = new Map();
 
   constructor({ db, dbPath, timeoutMs = 120_000 }) { this.db = db; this.dbPath = dbPath; this.timeoutMs = timeoutMs; }
 
-  get running() { return this.#running !== null; }
+  get running() { return [...this.#running.keys()]; }
 
-  /** Un seul calcul à la fois : une demande concurrente attend le même résultat. */
+  /** Un seul calcul par tâche à la fois : une demande concurrente attend le même résultat. */
+  #once(task, args, persist) {
+    if (this.#running.has(task)) return this.#running.get(task);
+    const work = (async () => persist(this.dbPath === ':memory:' ? runTask(this.db, task, args) : await runWorker(this.dbPath, task, args, this.timeoutMs)))()
+      .finally(() => { this.#running.delete(task); });
+    this.#running.set(task, work);
+    return work;
+  }
+
   refresh({ tickers = null, now = new Date() } = {}) {
-    if (this.#running) return this.#running;
-    this.#running = (async () => {
-      const result = this.dbPath === ':memory:' ? computeIntelligence(this.db, { tickers, now }) : await runWorker(this.dbPath, tickers, now, this.timeoutMs);
-      return persistIntelligence(this.db, result, { now });
-    })().finally(() => { this.#running = null; });
-    return this.#running;
+    return this.#once('decisions', { tickers, now: now.toISOString() }, (result) => { syncRegistry(this.db, { now }); return persistIntelligence(this.db, result, { now }); });
+  }
+
+  /** Étude walk-forward complète : met à jour le registre, n'active jamais un modèle. */
+  study({ now = new Date() } = {}) {
+    return this.#once('study', {}, (result) => { syncRegistry(this.db, { now }); return recordStudy(this.db, result, { now }); });
   }
 }
 

@@ -16,6 +16,7 @@ import { assessExposure, drawdownPct, evaluateOrder, protectionFor } from '../ri
 import { currentPolicy } from '../risk/policy.js';
 import { marketFacts } from '../risk/marketFacts.js';
 import { OPEN_STATES, recordEvent, transition } from './orders.js';
+import { inTransaction } from '../db/transaction.js';
 
 const cents = (v) => Math.round((v + Number.EPSILON) * 100) / 100;
 const TIMEZONE = 'Europe/Paris';
@@ -27,18 +28,6 @@ const HISTORY_REVISION_TOLERANCE = 0.005;
 
 const fail = (message, statusCode = 400, extra = {}) => Object.assign(new Error(message), { statusCode, ...extra });
 const newId = (prefix) => `${prefix}_${crypto.randomBytes(9).toString('hex')}`;
-
-export function inTransaction(db, fn) {
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const out = fn();
-    db.exec('COMMIT');
-    return out;
-  } catch (err) {
-    try { db.exec('ROLLBACK'); } catch { /* transaction déjà annulée par SQLite */ }
-    throw err;
-  }
-}
 
 export function openPortfolio(db) {
   return db.prepare('SELECT * FROM paper_portfolios WHERE archived_at IS NULL').get() || null;
