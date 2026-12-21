@@ -1,0 +1,17 @@
+version: 2
+updates:
+  # Outils de développement npm (eslint, globals) : aucune dépendance runtime.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      dev-tooling:
+        patterns: ["*"]
+  # Actions GitHub épinglées par empreinte : Dependabot met à jour l'empreinte et le commentaire de version.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5

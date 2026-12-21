@@ -3,3 +3,6 @@
 // L'application elle-même démarre en mode réel (ENABLE_LIVE_FETCH=true, SEED_DEMO_DATA=false).
 process.env.ENABLE_LIVE_FETCH ??= 'false';
 process.env.SEED_DEMO_DATA ??= 'true';
+// Le `.env` local de l'opérateur (clé admin personnalisée, base réelle, clés fournisseurs) ne doit
+// jamais influencer la suite : hérité aussi par les processus enfants (serveur MCP, serveur HTTP).
+process.env.MERIDIEN_IGNORE_DOTENV ??= '1';
