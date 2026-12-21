@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import dns from 'node:dns';
+import https from 'node:https';
 import net from 'node:net';
 import { SecretBox } from '../security/secretBox.js';
 
@@ -9,29 +11,112 @@ import { SecretBox } from '../security/secretBox.js';
  * - URL webhook chiffrée au repos en SQLite via `SecretBox` (AES-256-GCM, AAD lié à l'ID).
  * - Protection SSRF : HTTPS obligatoire, pas d'identifiants dans l'URL, rejet des adresses
  *   localhost / privées / link-local / métadonnées cloud (`169.254.169.254`, `::1`, `fc00::/7`, etc.).
- * - `redirect: 'error'` : aucune redirection vers une cible interne.
+ * - Résolution DNS filtrée à la connexion (`guardedLookup`) : un nom public qui résout vers une
+ *   adresse interne est refusé, sans fenêtre de rebinding entre validation et envoi.
+ * - Aucune redirection suivie : aucune redirection vers une cible interne.
  * - Signature HMAC-SHA256 `X-Meridien-Signature` pour les webhooks génériques.
  * - Jamais d'URL en clair exposée dans l'API, l'UI ou les journaux (empreinte uniquement).
  */
 export const WEBHOOK_KINDS = Object.freeze(['discord', 'slack', 'generic']);
 
-function isPrivateIp(hostname) {
-  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
-  if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) return true;
-  if (net.isIPv4(host)) {
-    const [a, b] = host.split('.').map(Number);
-    if (a === 0 || a === 10 || a === 127) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
-    return false;
+// Plages non publiques (RFC 6890 et suivantes) : boucle locale, privé, CGNAT, lien local
+// (dont métadonnées cloud 169.254.169.254), multicast, réservé, documentation, bancs d'essai.
+const FORBIDDEN = new net.BlockList();
+for (const [network, prefix] of [
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
+  ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16],
+  ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4],
+]) FORBIDDEN.addSubnet(network, prefix, 'ipv4');
+for (const [network, prefix] of [
+  ['::', 128], ['::1', 128], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['100::', 64], ['2001::', 23],
+  ['2001:db8::', 32], ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8],
+]) FORBIDDEN.addSubnet(network, prefix, 'ipv6');
+
+/** Adresse IPv4 embarquée dans une IPv6 mappée (`::ffff:a.b.c.d` ou `::ffff:7f00:1`), sinon null. */
+function embeddedIpv4(ipv6) {
+  const m = /^(?:0{0,4}:){0,5}:?ffff:(.+)$/i.exec(ipv6) || /^::(\d+\.\d+\.\d+\.\d+)$/.exec(ipv6);
+  if (!m) return null;
+  const tail = m[1];
+  if (net.isIPv4(tail)) return tail;
+  const parts = tail.split(':');
+  if (parts.length !== 2 || !parts.every((p) => /^[0-9a-f]{1,4}$/i.test(p))) return null;
+  const [hi, lo] = parts.map((p) => parseInt(p, 16));
+  return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+}
+
+/** Vrai si l'adresse IP littérale n'est pas joignable publiquement (ou n'est pas une IP valide). */
+export function isForbiddenAddress(address) {
+  const ip = String(address || '').replace(/^\[|\]$/g, '').split('%')[0];
+  if (net.isIPv4(ip)) return FORBIDDEN.check(ip, 'ipv4');
+  if (net.isIPv6(ip)) {
+    const v4 = embeddedIpv4(ip);
+    if (v4) return FORBIDDEN.check(v4, 'ipv4');
+    return FORBIDDEN.check(ip, 'ipv6');
   }
-  if (net.isIPv6(host)) {
-    if (host === '::' || host === '::1') return true;
-    if (/^(fc|fd|fe80|ff|::ffff:127\.|::ffff:10\.|::ffff:192\.168\.|::ffff:169\.254\.)/i.test(host)) return true;
+  return true;
+}
+
+function isForbiddenHost(hostname) {
+  // Point final DNS (`localhost.`) et casse neutralisés avant toute comparaison.
+  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+  if (!host) return true;
+  if (net.isIP(host)) return isForbiddenAddress(host);
+  if (host === 'localhost' || /\.(localhost|local|internal|lan|home\.arpa|intranet|corp)$/.test(host)) return true;
+  // Noms sans point (hôte du réseau local) refusés : un webhook public a un nom pleinement qualifié.
+  return !host.includes('.');
+}
+
+/**
+ * Résolution DNS filtrée, utilisée par la connexion elle-même : chaque adresse obtenue est
+ * contrôlée au moment de la connexion, ce qui ferme la fenêtre de rebinding DNS entre
+ * validation et envoi (une validation lexicale seule laisse passer `127.0.0.1.nip.io`).
+ */
+export function guardedLookup(hostname, options, callback) {
+  const opts = typeof options === 'object' && options !== null ? options : { family: options };
+  dns.lookup(hostname, { ...opts, all: true }, (err, addresses) => {
+    if (err) return callback(err);
+    const list = Array.isArray(addresses) ? addresses : [];
+    if (!list.length || list.some((a) => isForbiddenAddress(a.address))) {
+      const blocked = Object.assign(new Error('Cible webhook interdite : le nom résout vers une adresse non publique.'), { code: 'WEBHOOK_FORBIDDEN_ADDRESS' });
+      return callback(blocked);
+    }
+    if (opts.all) return callback(null, list);
+    return callback(null, list[0].address, list[0].family);
+  });
+}
+
+/**
+ * POST HTTPS sans redirection, avec résolution filtrée et corps de réponse ignoré (borné).
+ * Interface minimale compatible avec l'usage de `fetch` dans ce module : `{ ok, status }`.
+ */
+export function guardedPost(url, { headers = {}, body = '', timeoutMs = 6_000, lookup = guardedLookup } = {}) {
+  return new Promise((resolve, reject) => {
+    const target = new URL(url);
+    if (target.protocol !== 'https:') return reject(new Error('HTTPS requis.'));
+    const req = https.request(target, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Length': Buffer.byteLength(body) },
+      lookup,
+      timeout: timeoutMs,
+    }, (res) => {
+      let received = 0;
+      res.on('data', (chunk) => { received += chunk.length; if (received > 64 * 1024) res.destroy(); });
+      res.on('end', () => resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode }));
+      res.on('close', () => resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode }));
+      res.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error('Délai webhook dépassé.')));
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+
+/** Envoi effectif : implémentation injectée (tests) ou POST HTTPS protégé par défaut. */
+async function postWebhook(fetchImpl, url, { headers, body, timeoutMs }) {
+  if (typeof fetchImpl === 'function' && fetchImpl !== globalThis.fetch) {
+    return fetchImpl(url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeoutMs), headers, body });
   }
-  return false;
+  return guardedPost(url, { headers, body, timeoutMs });
 }
 
 export function validateWebhookUrl(rawUrl, kind = 'generic') {
@@ -44,7 +129,7 @@ export function validateWebhookUrl(rawUrl, kind = 'generic') {
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
     throw Object.assign(new Error('Le webhook doit utiliser HTTPS sans identifiants dans l’URL.'), { statusCode: 400 });
   }
-  if (isPrivateIp(parsed.hostname)) {
+  if (isForbiddenHost(parsed.hostname)) {
     throw Object.assign(new Error('Cible webhook interdite (adresse locale ou privée).'), { statusCode: 400 });
   }
   if (kind === 'discord' && !/(^|\.)discord(app)?\.com$/i.test(parsed.hostname)) {
@@ -133,7 +218,7 @@ export function setAlertWebhookEnabled(db, id, ownerId, enabled) {
   return res.changes > 0;
 }
 
-export async function testAlertWebhook(db, config, id, ownerId, { fetchImpl = fetch, timeoutMs = 6_000, signingSecret = null } = {}) {
+export async function testAlertWebhook(db, config, id, ownerId, { fetchImpl = null, timeoutMs = 6_000, signingSecret = null } = {}) {
   const hook = db.prepare('SELECT * FROM alert_webhooks WHERE id = ? AND owner_key_id = ?').get(id, ownerId);
   if (!hook) throw Object.assign(new Error('Webhook introuvable.'), { statusCode: 404 });
   if (!config?.enableAlertWebhooks) {
@@ -155,10 +240,8 @@ export async function testAlertWebhook(db, config, id, ownerId, { fetchImpl = fe
       payload: { test: true },
     }));
     const sig = crypto.createHmac('sha256', key).update(body).digest('hex');
-    const res = await fetchImpl(url, {
-      method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(timeoutMs),
+    const res = await postWebhook(fetchImpl, url, {
+      timeoutMs,
       headers: {
         'Content-Type': 'application/json',
         'User-Agent': 'Meridien/1.0 alert-webhook-test',
@@ -180,7 +263,7 @@ export async function testAlertWebhook(db, config, id, ownerId, { fetchImpl = fe
  * Envoie les événements d'alerte nouvellement créés aux webhooks actifs du propriétaire.
  * Ne lève jamais d'erreur globale et masque les URL dans les journaux.
  */
-export async function dispatchAlertWebhooks({ db, config, events = [], fetchImpl = fetch, timeoutMs = 6_000, signingSecret = null }) {
+export async function dispatchAlertWebhooks({ db, config, events = [], fetchImpl = null, timeoutMs = 6_000, signingSecret = null }) {
   if (!config?.enableAlertWebhooks || !events.length || !config?.providerSecretsKey) {
     return { sent: 0, failed: 0, skipped: events.length };
   }
@@ -206,10 +289,8 @@ export async function dispatchAlertWebhooks({ db, config, events = [], fetchImpl
         validateWebhookUrl(url, hook.kind);
         const body = JSON.stringify(formatWebhookPayload(hook.kind, event));
         const sig = crypto.createHmac('sha256', key).update(body).digest('hex');
-        const res = await fetchImpl(url, {
-          method: 'POST',
-          redirect: 'error',
-          signal: AbortSignal.timeout(timeoutMs),
+        const res = await postWebhook(fetchImpl, url, {
+          timeoutMs,
           headers: {
             'Content-Type': 'application/json',
             'User-Agent': 'Meridien/1.0 alert-webhook',

@@ -25,7 +25,7 @@ import {
 import { parseFrankfurterRates, buildFrankfurterUrl, parseStooqCsv, parseYahooHistory, createLiveAdapters } from '../src/ingestion/live.js';
 import { IngestionService } from '../src/ingestion/connectors.js';
 import { runLiveBackfill, selectIncrementalRange } from '../src/ingestion/backfill.js';
-import { validateWebhookUrl, createAlertWebhook, listAlertWebhooks, deleteAlertWebhook, testAlertWebhook, dispatchAlertWebhooks } from '../src/engine/alertNotify.js';
+import { validateWebhookUrl, isForbiddenAddress, guardedLookup, guardedPost, createAlertWebhook, listAlertWebhooks, deleteAlertWebhook, testAlertWebhook, dispatchAlertWebhooks } from '../src/engine/alertNotify.js';
 import { buildMacroSnapshot } from '../src/engine/macroSnapshot.js';
 import { summarizeDataQuality } from '../src/engine/dataQuality.js';
 import { crossReference } from '../src/engine/crossref.js';
@@ -512,5 +512,42 @@ test('Overdrive+ : backfill incrémental, dataQuality/crossref AMF BDIF et chaî
   } finally {
     closeDatabase(db);
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Webhooks : contournements SSRF refusés (IPv6 mappée hexadécimale, NAT64, point final, multicast) et DNS filtré à la connexion', async () => {
+  for (const url of [
+    'https://[::ffff:127.0.0.1]/x', // normalisée par URL en [::ffff:7f00:1]
+    'https://[::ffff:a9fe:a9fe]/latest/meta-data', // 169.254.169.254
+    'https://[::ffff:10.0.0.1]/',
+    'https://[64:ff9b::7f00:1]/',
+    'https://[fd00::1]/', 'https://[fe80::1]/',
+    'https://2130706433/', 'https://0x7f.1/',
+    'https://224.0.0.1/', 'https://255.255.255.255/', 'https://198.18.0.1/', 'https://0.0.0.0/',
+    'https://localhost./', 'https://api.localhost/', 'https://printer.lan/', 'https://intranet/',
+  ]) {
+    assert.throws(() => validateWebhookUrl(url, 'generic'), /interdite/, url);
+  }
+  assert.equal(validateWebhookUrl('https://hooks.example.org/meridien', 'generic'), 'https://hooks.example.org/meridien');
+  assert.equal(isForbiddenAddress('8.8.8.8'), false);
+  assert.equal(isForbiddenAddress('2606:4700:4700::1111'), false);
+  assert.equal(isForbiddenAddress('::ffff:8.8.8.8'), false, 'IPv4 publique mappée acceptée');
+  assert.equal(isForbiddenAddress('pas-une-ip'), true);
+
+  // Un nom qui résout vers une adresse interne est refusé au moment de la connexion.
+  const lookupError = await new Promise((resolve) => guardedLookup('localhost', {}, (err) => resolve(err)));
+  assert.equal(lookupError?.code, 'WEBHOOK_FORBIDDEN_ADDRESS');
+
+  // Aucune connexion TCP n'atteint un service local, même si la validation lexicale était contournée.
+  const net = await import('node:net');
+  let connections = 0;
+  const server = net.createServer((sock) => { connections += 1; sock.destroy(); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const { port } = server.address();
+    await assert.rejects(guardedPost(`https://localhost:${port}/hook`, { body: '{}', timeoutMs: 2_000 }), /non publique/);
+    assert.equal(connections, 0, 'aucune connexion vers la boucle locale');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
   }
 });
