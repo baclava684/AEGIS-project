@@ -7,17 +7,19 @@ import { openDatabase, closeDatabase } from '../src/db/database.js';
 import { migrateUp } from '../src/db/migrator.js';
 import { importMarketData } from '../src/db/importMarketData.js';
 import { historicalBacktest } from '../src/engine/backtest.js';
+import { isTradingDay } from '../src/engine/exchangeCalendar.js';
 import { runAlpha158Study, studyMarkdown } from '../scripts/research-alpha158.js';
 
 const AS_OF = new Date('2026-12-02T20:00:00Z');
 const company = (ticker, currency = 'EUR') => ({ ticker, name: `Société ${ticker}`, sector: 'Industrie', country: 'FR', currency, source: 'fixture:autorisee' });
 const proof = (date) => ({ close_verified_at: `${date}T19:00:00Z`, close_verification: 'Fixture : clôture attestée' });
 
+// Séances Euronext Paris (jours fériés exclus) : une clôture attestée un jour férié est refusée (TD-018).
 function businessDays(count, end = '2026-11-30') {
   const out = [];
   const d = new Date(`${end}T12:00:00Z`);
   while (out.length < count) {
-    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) out.unshift(d.toISOString().slice(0, 10));
+    if (isTradingDay('PA', d.toISOString().slice(0, 10))) out.unshift(d.toISOString().slice(0, 10));
     d.setUTCDate(d.getUTCDate() - 1);
   }
   return out;

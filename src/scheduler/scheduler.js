@@ -1,10 +1,11 @@
 import { runWalkForwardValidation } from '../engine/walkForward.js';
-import { evaluateAlerts } from '../engine/alerts.js';
+import { evaluateAlerts, recordJobHealthEvents } from '../engine/alerts.js';
 import { dispatchAlertWebhooks } from '../engine/alertNotify.js';
 import crypto from 'node:crypto';
 import { installJobWriteFence, runWithJobLease } from './writeFence.js';
+import fs from 'node:fs';
 import path from 'node:path';
-import { backupDatabase } from '../db/backup.js';
+import { backupDatabase, pruneBackups, verifyRestore } from '../db/backup.js';
 import { newCorrelationId } from '../logger.js';
 import { resolveForecast, recalibrateWeights, computeCalibrationScorecard } from '../engine/learning.js';
 import { generateWeeklyReport } from '../engine/weeklyReport.js';
@@ -344,10 +345,23 @@ export class JobScheduler {
       },
       vault_backup: async () => {
         if (!this.vault.backupDir) throw new Error('VAULT_BACKUP_DIR requis pour sauvegarder SQLite.');
-        const database = await backupDatabase(this.db, path.join(this.vault.backupDir, 'sqlite'));
+        const sqliteDir = path.join(this.vault.backupDir, 'sqlite');
+        const database = await backupDatabase(this.db, sqliteDir);
+        // Une sauvegarde n'existe que si elle se restaure : essai réel à chaque exécution. Un échec fait
+        // échouer le job (et déclenche les alertes de santé), sans supprimer aucun snapshot antérieur.
+        const expectedMigrations = this.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map((r) => r.version);
+        let restoreTest;
+        try {
+          restoreTest = verifyRestore(database.path, { expectedMigrations });
+        } catch (err) {
+          // Snapshot non restaurable : mis en quarantaine (hors rétention, jamais pris pour une sauvegarde valide).
+          try { fs.renameSync(database.path, `${database.path}.restore-failed`); } catch { /* déjà absent */ }
+          throw err;
+        }
+        const retention = pruneBackups(sqliteDir, { keepLast: this.config?.sqliteBackupRetention ?? 14, protect: database.path });
         const gitRes = await this.vault.gitBackup();
         const snap = await this.vault.createSnapshot();
-        return { rows: gitRes.files + (snap.created ? 1 : 0) + 1, degraded: !snap.created, details: { database, vault: snap, git: gitRes } };
+        return { rows: gitRes.files + (snap.created ? 1 : 0) + 1, degraded: !snap.created, details: { database: { ...database, restore_test: restoreTest, retention }, vault: snap, git: gitRes } };
       },
       integrity_check: async () => {
         const report = await this.vault.integrityCheck();
@@ -601,6 +615,7 @@ export class JobScheduler {
           this.db.prepare(`
             UPDATE job_runs SET ended_at = ?, status = ?, attempt = ?, rows = ?, details_json = ?, error = NULL WHERE id = ?
           `).run(endedAt, status, attempt, res?.rows ?? 0, JSON.stringify(details ?? {}), runId);
+          if (status === 'degraded') await this.#notifyJobHealth({ job: jobName, status, attempt, started_at: startedAt, ended_at: endedAt, correlation_id: cid, error: null });
           return { id: runId, job: jobName, status, attempt, rows: res?.rows ?? 0, details, correlation_id: cid };
         } catch (err) {
           lastErr = safeJobError(err);
@@ -627,6 +642,7 @@ export class JobScheduler {
       this.db.prepare(`
         UPDATE job_runs SET ended_at = ?, status = 'failed', attempt = ?, error = ? WHERE id = ?
       `).run(endedAt, lastAttempt, lastErr || 'Erreur inconnue', runId);
+      await this.#notifyJobHealth({ job: jobName, status: 'failed', attempt: lastAttempt, started_at: startedAt, ended_at: endedAt, correlation_id: cid, error: lastErr || 'Erreur inconnue' });
       return { id: runId, job: jobName, status: 'failed', error: lastErr, correlation_id: cid };
     } finally {
       if (inFlightAfterTimeout) {
@@ -641,6 +657,23 @@ export class JobScheduler {
         this.releaseLock(jobName,lease.acquired_at);
       }
       this.#pruneJobRuns(jobName);
+    }
+  }
+
+  /**
+   * Alertes « santé des jobs » (règles job_health) puis webhooks si activés. Au mieux : une erreur ici
+   * (base fermée, webhook injoignable) est journalisée et ne change jamais le statut du job.
+   */
+  async #notifyJobHealth(run) {
+    try {
+      const report = recordJobHealthEvents(this.db, run);
+      if (this.config?.enableAlertWebhooks && report.new_events.length) {
+        await dispatchAlertWebhooks({ db: this.db, config: this.config, events: report.new_events, fetchImpl: this.fetchImpl });
+      }
+      return report;
+    } catch (err) {
+      this.logger?.warn(`Notification de santé du job ${run.job} impossible`, { job: run.job, correlationId: run.correlation_id, context: { error: safeJobError(err) } });
+      return null;
     }
   }
 

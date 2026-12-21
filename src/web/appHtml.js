@@ -167,6 +167,8 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
     .c-status--degraded .c-status__dot { background:var(--warn); }
     .c-status--down .c-status__dot { background:var(--down); }
 
+    .c-table-tools { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; margin:0 0 6px; }
+    .c-table-tools [data-export-status]:empty { display:none; }
     .c-table-wrap { position:relative; min-width:0; max-width:100%; overflow-x:auto; border:1px solid var(--line-base); border-radius:var(--r-md); background:var(--bg-elev-1); }
     .c-table a { color:var(--text-hi); text-decoration:underline; text-underline-offset:.15em; }
     /* Liens de contenu sans classe : jamais le bleu par défaut du navigateur (contraste insuffisant en thème sombre). */
@@ -352,6 +354,7 @@ export function renderLiveAppHtml({ brandName = 'Méridien', initialRoute = '/',
           <div class="c-nav__panel" id="nav-menu-analyses" hidden>
             <a href="/analyses" data-link data-i18n="nav.companies">${tr('nav.companies')}</a>
             <a href="/previsions" data-link data-i18n="nav.forecasts">${tr('nav.forecasts')}</a>
+            <a href="/registre" data-link data-i18n="nav.trackRecord" class="c-nav__sub">${tr('nav.trackRecord')}</a>
             <a href="/recommandations" data-link data-i18n="nav.recommendations">${tr('nav.recommendations')}</a>
             <a href="/strategies" data-link data-i18n="nav.strategies">${tr('nav.strategies')}</a>
             <a href="/discord" data-link data-i18n="nav.discordSub" class="c-nav__sub">${tr('nav.discordSub')}</a>

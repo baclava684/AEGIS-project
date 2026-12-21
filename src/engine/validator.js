@@ -76,3 +76,23 @@ export function applyDiscordGuardrail(action, drivers) {
 
   return { action, downgraded: false, discordShare: Number(discordShare.toFixed(4)) };
 }
+
+/**
+ * Garde-fou directionnel (TD-001, ADR-019). Tant qu'aucun signal directionnel n'a été validé hors échantillon
+ * (exactitude équilibrée dont l'IC par blocs exclut 50 %, sur données horodatées sans fuite), une prévision ne
+ * produit pas d'appel d'achat ou de vente : `acheter`/`vendre` deviennent `surveiller`. La distribution P10–P90,
+ * elle, reste publiée (sa couverture est mesurée et calibrée).
+ *
+ * @param {string} action action après garde-fou Discord
+ * @param {{validated?: boolean}} [options] `validated` : DIRECTIONAL_SIGNAL_VALIDATED (défaut false)
+ * @returns {{action: string, gated: boolean, reason?: string}}
+ */
+export function applyDirectionalGate(action, { validated = false } = {}) {
+  if (validated || (action !== 'acheter' && action !== 'vendre')) return { action, gated: false };
+  return {
+    action: 'surveiller',
+    gated: true,
+    original_action: action,
+    reason: 'Signal directionnel non validé (TD-001) : sur 10 ans de cours parisiens, le sens de la médiane ne bat ni le hasard ni une règle constante. Seule la fourchette P10–P90 est publiée.',
+  };
+}

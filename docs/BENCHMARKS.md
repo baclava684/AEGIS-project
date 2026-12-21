@@ -349,6 +349,11 @@ score et couverture du banc réel inchangés au quatrième décimale.
 
 ### 7.8 Valeur prédictive du tilt de score composite — `scripts/experiment-signal.js`
 
+> **Correctif 2026-12-21** : les exactitudes équilibrées par modèle ci-dessous lisaient le sens d'appel du
+> modèle `neutre` pour tous les modèles (défaut corrigé). Les taux de réussite globaux et les tests de
+> permutation ne sont pas affectés. Mesure corrigée, sur la base parisienne (10 ans) et avec IC par blocs :
+> `docs/DIRECTION-REPORT-2026-12-21.md`.
+
 Le banc évalue `compositeScore = 0`. En production, quand seules les cotations
 sont disponibles, la couche 6 est la seule active : le score vaut
 `clamp(mom30 × 5, ±0,85)` et la couverture `0,137`. Effet **isolé** de ce tilt

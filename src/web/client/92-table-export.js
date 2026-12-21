@@ -1,0 +1,109 @@
+// Fragment du client SPA — Export CSV / Excel de tous les tableaux.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
+  // ---- Export CSV / Excel de n'importe quel tableau du terminal ----
+  // Le noyau CSV (anti-injection de formule, profils csv/excel) est partagé avec le serveur et chargé
+  // à la demande depuis /csv-core.js. Un tableau peut fournir une valeur brute par cellule
+  // (`data-value`) ou refuser l'export (`data-export="off"`, ex. grilles de calendrier).
+  let csvCorePromise = null;
+  const loadCsvCore = () => {
+    if (!csvCorePromise) csvCorePromise = import('/csv-core.js').catch((err) => { csvCorePromise = null; throw err; });
+    return csvCorePromise;
+  };
+
+  function readCell(cell, cellText) {
+    if (cell.dataset && cell.dataset.value !== undefined) return cell.dataset.value;
+    const copy = cell.cloneNode(true);
+    copy.querySelectorAll('button, input, select, textarea, svg, .c-table-tools, [data-export-skip]').forEach((el) => el.remove());
+    copy.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+    copy.querySelectorAll('p, div, li').forEach((el) => el.append('\n'));
+    return cellText(copy.textContent);
+  }
+
+  /** Tableau HTML → { header, rows } (texte affiché, lignes d'état vide ignorées, colonnes vides retirées). */
+  function tableMatrix(table, cellText) {
+    const headRows = table.tHead ? [...table.tHead.rows] : [];
+    const headerCells = headRows.length ? [...headRows[headRows.length - 1].cells] : [];
+    let header = headerCells.map((cell) => readCell(cell, cellText));
+    const bodies = table.tBodies.length ? [...table.tBodies] : [table];
+    const rows = [];
+    for (const body of bodies) {
+      for (const tr of body.rows) {
+        if (tr.parentElement && tr.parentElement.tagName === 'THEAD') continue;
+        const cells = [...tr.cells];
+        if (cells.length === 1 && Number(cells[0].colSpan) > 1) continue; // empty-state row
+        rows.push(cells.map((cell) => readCell(cell, cellText)));
+      }
+    }
+    const width = Math.max(header.length, ...rows.map((r) => r.length), 0);
+    const keep = [];
+    for (let c = 0; c < width; c += 1) {
+      if ((header[c] || '') !== '' || rows.some((r) => (r[c] || '') !== '')) keep.push(c);
+    }
+    header = header.length ? keep.map((c) => header[c] || '') : [];
+    return { header, rows: rows.map((r) => keep.map((c) => r[c] ?? '')) };
+  }
+
+  function tableTitle(table) {
+    const caption = table.caption && table.caption.textContent.trim();
+    if (caption) return caption;
+    const wrap = table.closest('.c-table-wrap');
+    const label = wrap && wrap.getAttribute('aria-label');
+    if (label && label !== t('common.scrollTable')) return label;
+    const card = table.closest('section, .c-card, article');
+    const heading = card && card.querySelector('h1, h2, h3');
+    if (heading && heading.textContent.trim()) return heading.textContent.trim();
+    const pageHeading = root.querySelector('h1');
+    return pageHeading ? pageHeading.textContent.trim() : 'tableau';
+  }
+
+  async function exportTable(table, profile, button) {
+    const status = button.parentElement.querySelector('[data-export-status]');
+    try {
+      const core = await loadCsvCore();
+      const { header, rows } = tableMatrix(table, core.cellText);
+      if (!rows.length) { if (status) status.textContent = t('export.empty'); return; }
+      const body = core.toCsv(rows, { header, profile });
+      const name = core.csvFilename([tableTitle(table)]).replace(/\.csv$/, profile === 'excel' ? '-excel.csv' : '.csv');
+      const url = URL.createObjectURL(new Blob([body], { type: 'text/csv;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+      if (status) status.textContent = t('export.done', { n: rows.length, file: name });
+    } catch (err) {
+      if (status) status.textContent = t('export.failed', { message: err && err.message ? err.message : String(err) });
+    }
+  }
+
+  function enhanceTables(scope) {
+    scope.querySelectorAll('table.c-table:not([data-export-ready]):not([data-export="off"])').forEach((table) => {
+      table.setAttribute('data-export-ready', '');
+      const anchor = table.closest('.c-table-wrap') || table;
+      if (anchor.closest('[data-export="off"]')) return;
+      const title = tableTitle(table);
+      const tools = document.createElement('div');
+      tools.className = 'c-table-tools';
+      tools.innerHTML = `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-export-profile="csv" aria-label="${esc(t('export.aria', { name: title, format: 'CSV' }))}">${t('export.csv')}</button>`
+        + `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-export-profile="excel" aria-label="${esc(t('export.aria', { name: title, format: 'Excel' }))}">${t('export.excel')}</button>`
+        + '<span class="t-micro" role="status" aria-live="polite" data-export-status></span>';
+      tools.querySelectorAll('[data-export-profile]').forEach((button) => {
+        button.addEventListener('click', () => exportTable(table, button.dataset.exportProfile, button));
+      });
+      anchor.before(tools);
+    });
+  }
+
+  // Environnements sans MutationObserver (DOM minimal de test) : pas d'export, rendu inchangé.
+  let enhanceScheduled = false;
+  const scheduleFrame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
+  if (root && typeof MutationObserver === 'function') {
+    new MutationObserver(() => {
+      if (enhanceScheduled) return;
+      enhanceScheduled = true;
+      scheduleFrame(() => { enhanceScheduled = false; enhanceTables(root); });
+    }).observe(root, { childList: true, subtree: true });
+  }
+
