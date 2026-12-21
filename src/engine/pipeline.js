@@ -1,7 +1,7 @@
 import { HIGH_YIELD_THRESHOLD_PCT } from './dividends.js';
 import { newCorrelationId } from '../logger.js';
 import { resolveForecastHorizon } from './horizons.js';
-import { validateForecast, validateRecommendation, applyDiscordGuardrail } from './validator.js';
+import { validateForecast, validateRecommendation, applyDiscordGuardrail, applyDirectionalGate } from './validator.js';
 import { httpError } from '../errors.js';
 import { forecastNoteName, recommendationNoteName } from '../vault/noteNames.js';
 import { getVerifiedContributorScore, hasExplicitReferencePrice } from './discord.js';
@@ -53,7 +53,7 @@ function weightedNewsSignal(items, nowMs) {
 }
 
 export class AnalysisPipeline {
-  constructor({ db, vault, ingestion, logger, llm = null, regime = 'neutre', timezone = 'Europe/Paris' }) {
+  constructor({ db, vault, ingestion, logger, llm = null, regime = 'neutre', timezone = 'Europe/Paris', directionalSignalValidated = false }) {
     this.db = db;
     this.vault = vault;
     this.ingestion = ingestion;
@@ -61,6 +61,7 @@ export class AnalysisPipeline {
     this.llm = llm;
     this.regime = regime;
     this.timezone = timezone;
+    this.directionalSignalValidated = directionalSignalValidated === true;
   }
 
   /**
@@ -675,7 +676,8 @@ export class AnalysisPipeline {
     else if (expectedReturn <= -0.04 && confidence >= 0.55) rawAction = 'vendre';
 
     const guardrail = applyDiscordGuardrail(rawAction, drivers);
-    const finalAction = guardrail.action;
+    const directionalGate = applyDirectionalGate(guardrail.action, { validated: this.directionalSignalValidated });
+    const finalAction = directionalGate.action;
 
     const recoMint = this.#mintDailyId('reco', 'recommendations', ticker, nowIso, 'en_cours');
     const recoId = recoMint.id;
@@ -719,6 +721,7 @@ export class AnalysisPipeline {
       review_date: addDaysIso(21, now, this.timezone),
       data_sources: forecast.sources.map((s) => s.name),
       guardrail,
+      directional_gate: directionalGate,
       status: 'en_cours',
       source: pipelineSource,
     };

@@ -1,5 +1,5 @@
 import { runWalkForwardValidation } from '../engine/walkForward.js';
-import { evaluateAlerts } from '../engine/alerts.js';
+import { evaluateAlerts, recordJobHealthEvents } from '../engine/alerts.js';
 import { dispatchAlertWebhooks } from '../engine/alertNotify.js';
 import crypto from 'node:crypto';
 import { installJobWriteFence, runWithJobLease } from './writeFence.js';
@@ -601,6 +601,7 @@ export class JobScheduler {
           this.db.prepare(`
             UPDATE job_runs SET ended_at = ?, status = ?, attempt = ?, rows = ?, details_json = ?, error = NULL WHERE id = ?
           `).run(endedAt, status, attempt, res?.rows ?? 0, JSON.stringify(details ?? {}), runId);
+          if (status === 'degraded') await this.#notifyJobHealth({ job: jobName, status, attempt, started_at: startedAt, ended_at: endedAt, correlation_id: cid, error: null });
           return { id: runId, job: jobName, status, attempt, rows: res?.rows ?? 0, details, correlation_id: cid };
         } catch (err) {
           lastErr = safeJobError(err);
@@ -627,6 +628,7 @@ export class JobScheduler {
       this.db.prepare(`
         UPDATE job_runs SET ended_at = ?, status = 'failed', attempt = ?, error = ? WHERE id = ?
       `).run(endedAt, lastAttempt, lastErr || 'Erreur inconnue', runId);
+      await this.#notifyJobHealth({ job: jobName, status: 'failed', attempt: lastAttempt, started_at: startedAt, ended_at: endedAt, correlation_id: cid, error: lastErr || 'Erreur inconnue' });
       return { id: runId, job: jobName, status: 'failed', error: lastErr, correlation_id: cid };
     } finally {
       if (inFlightAfterTimeout) {
@@ -641,6 +643,23 @@ export class JobScheduler {
         this.releaseLock(jobName,lease.acquired_at);
       }
       this.#pruneJobRuns(jobName);
+    }
+  }
+
+  /**
+   * Alertes « santé des jobs » (règles job_health) puis webhooks si activés. Au mieux : une erreur ici
+   * (base fermée, webhook injoignable) est journalisée et ne change jamais le statut du job.
+   */
+  async #notifyJobHealth(run) {
+    try {
+      const report = recordJobHealthEvents(this.db, run);
+      if (this.config?.enableAlertWebhooks && report.new_events.length) {
+        await dispatchAlertWebhooks({ db: this.db, config: this.config, events: report.new_events, fetchImpl: this.fetchImpl });
+      }
+      return report;
+    } catch (err) {
+      this.logger?.warn(`Notification de santé du job ${run.job} impossible`, { job: run.job, correlationId: run.correlation_id, context: { error: safeJobError(err) } });
+      return null;
     }
   }
 

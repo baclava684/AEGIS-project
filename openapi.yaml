@@ -49,6 +49,14 @@ components:
       in: query
       description: Décalage de pagination (entier ≥ 0)
       schema: { type: integer, minimum: 0, default: 0 }
+    TabularFormat:
+      name: format
+      in: query
+      description: |
+        `json` (défaut) ; `csv` : RFC 4180, séparateur virgule ; `excel` : séparateur point-virgule, virgule décimale
+        et BOM UTF-8 (ouverture directe dans Excel en français). Les lignes de la page demandée sont exportées en pièce
+        jointe `text/csv` ; cellule vide pour une donnée manquante ; injection de formule neutralisée.
+      schema: { type: string, enum: [json, csv, excel], default: json }
   schemas:
     ErrorResponse:
       type: object
@@ -408,6 +416,12 @@ paths:
         dividend_event { horizon_days 1–90 (défaut 14), sources any|concordant|divergent (défaut any) } : ex-date connue à venir,
         annulés exclus ; un déclenchement par ex-date (lignes consolidées), measured_value = jours avant l'ex-date,
         details.amount null si les sources divergent (montants par source dans details.sources).
+        forecast_band_exit { side above|below|either (défaut either), horizon 1M|3M|6M|1A|null } : la clôture sort de la bande
+        P10–P90 de la dernière prévision ouverte non échue (changement d'état ; threshold = P10 ou P90 franchi, details.forecast).
+        regulatory_publication { window_days 1–30 (défaut 3), type_codes [codes AMF] ou null } : publications AMF
+        (info-financiere.gouv.fr) groupées par date de publication, lien officiel.
+        job_health { jobs [noms] ou null, include_degraded booléen } : **admin:jobs requis**, sans ticker ; déclenché par le
+        planificateur à l'échec d'un job (un par job et par jour), message d'erreur assaini.
         Aucune opération n'est qualifiée de positive, négative ou suspecte.
         `ticker` absent = watchlist au moment de l'évaluation.
       security:
@@ -423,13 +437,14 @@ paths:
               required: [name, kind, params]
               properties:
                 name: { type: string, minLength: 1, maxLength: 120 }
-                kind: { type: string, enum: [price_change_pct, volume_ratio, price_cross, insider_filing, insider_cluster, political_transaction, disclosure_delay, dividend_event] }
+                kind: { type: string, enum: [price_change_pct, volume_ratio, price_cross, insider_filing, insider_cluster, political_transaction, disclosure_delay, dividend_event, forecast_band_exit, regulatory_publication, job_health] }
                 ticker: { type: [string, "null"], pattern: '^[A-Za-z0-9.^_-]{1,24}$' }
                 params: { type: object }
       responses:
         "201": { description: "{ rule }" }
         "400": { description: "Règle invalide ou symbole inconnu" }
         "401": { description: "Authentification requise" }
+        "403": { description: "job_health sans scope admin:jobs" }
         "403": { description: "Scope write:analyses requis ou en-tête anti-CSRF manquant" }
         "409": { description: "Limite de règles atteinte" }
   /api/v1/alerts/rules/{id}/active:
@@ -476,8 +491,9 @@ paths:
         - { name: unread, in: query, schema: { type: string, enum: ["0", "1"] } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - $ref: "#/components/parameters/TabularFormat"
       responses:
-        "200": { description: "{ data, unread, pagination }" }
+        "200": { description: "{ data, unread, pagination } (JSON), ou déclenchements de la page en CSV" }
         "400": { description: "Paramètre invalide, inconnu ou répété" }
         "401": { description: "Authentification requise" }
   /api/v1/alerts/events/read:
@@ -525,6 +541,7 @@ paths:
         - { name: watchlist, in: query, schema: { type: string, enum: ['0', '1'] }, description: "1 : sociétés de la watchlist seulement" }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+        - $ref: "#/components/parameters/TabularFormat"
       responses:
         "200": { description: "{ as_of, data: [{ known_at, known_at_basis, ticker, amount, currency, listing_currency, currency_differs_from_listing, announce_date, ex_date, record_date: null, pay_date, status, timing, source, stored_at }], pagination, coverage, warnings }" }
         "400": { description: "Paramètre invalide, inconnu, répété ou date future" }
@@ -546,6 +563,7 @@ paths:
         - { name: watchlist, in: query, schema: { type: string, enum: ['0', '1'] }, description: "1 : sociétés de la watchlist seulement" }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+        - $ref: "#/components/parameters/TabularFormat"
       responses:
         "200": { description: "{ as_of, method, data: [{ ticker, yield_pct, unavailable_reason, calculation: { window, trailing_sum, payments_in_window, reference_price }, observed_frequency, flags, sustainability }], pagination, coverage, warnings }" }
         "400": { description: "Paramètre invalide, inconnu, répété ou date future" }
@@ -931,8 +949,10 @@ paths:
           schema: { type: string, example: AIR.PA }
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/TabularFormat"
       responses:
-        "200": { description: "Prévisions + scorecard + pagination" }
+        "200": { description: "Prévisions + scorecard + pagination (JSON), ou prévisions de la page en CSV" }
+        "400": { description: "format inconnu" }
         "400": { description: "Paramètres limit/offset invalides" }
   /api/v1/forecasts/{id}/resolve:
     post:
@@ -1754,7 +1774,7 @@ paths:
       summary: Exporter un jeu de données local au format CSV (protégé contre l'injection de formule) ou JSON
       parameters:
         - { name: dataset, in: query, schema: { type: string, enum: [quotes, dividends, earnings, macro, news], default: quotes } }
-        - { name: format, in: query, schema: { type: string, enum: [csv, json], default: csv } }
+        - { name: format, in: query, schema: { type: string, enum: [csv, excel, json], default: csv }, description: "excel : point-virgule, virgule décimale, BOM UTF-8" }
         - { name: ticker, in: query, schema: { type: string } }
       responses:
         "200": { description: "CSV en pièce jointe ou enveloppe JSON" }

@@ -110,3 +110,23 @@ ultérieure d'un cours antérieur ne réécrit pas un déclenchement déjà enre
 - Concordance limitée aux dividendes : les dépôts d'initiés et d'élus n'ont qu'une source officielle chacun
   dans le dépôt (SEC, House Clerk/Sénat), il n'y a donc rien à rapprocher automatiquement.
 - Pas de rapprochement automatique avec des actualités (corrélation ≠ causalité).
+
+## Moniteurs : sortie de bande, publications AMF, santé des jobs (migration 032, 21/12/2026)
+
+- `forecast_band_exit` : la clôture **sort** de la bande P10–P90 de la dernière prévision ouverte et non échue du
+  titre (filtres `side` et `horizon`). Changement d'état comme `price_cross` : un déclenchement par sortie, pas un
+  par séance hors bande. Si la prévision a été émise après la séance précédente, celle-ci compte comme « dans la
+  bande » (la bande est construite autour du cours de référence). `threshold` = borne franchie, `details.forecast`
+  = identifiant, horizon, émission, échéance, P10/P50/P90. Rappel affiché : une prévision est jugée à l'échéance ;
+  une sortie temporaire ne l'invalide pas.
+- `regulatory_publication` : publications réglementaires AMF (`regulatory_publications`, Licence Ouverte) du titre
+  dans la fenêtre, regroupées par date de publication, filtrables par code de catégorie AMF ; lien vers le document
+  officiel. Sa présence ne dit rien de son contenu.
+- `job_health` (scope `admin:jobs`, sans ticker) : le planificateur appelle `recordJobHealthEvents` à chaque
+  exécution en échec (ou dégradée si `include_degraded`) ; un déclenchement par (règle, job, jour) ; message
+  d'erreur déjà masqué par le planificateur puis assaini (URL et jetons). Ignoré par l'évaluation de marché.
+- **Défaut corrigé** : les alertes de cours (`price_change_pct`, `volume_ratio`, `price_cross`) et d'initiés
+  étaient enregistrées sans rejoindre `new_events` ; elles n'atteignaient donc jamais les webhooks. Toutes les
+  insertions passent désormais par la même fonction.
+- Migration 032 : reconstruction ordonnée identique à 018/019 ; rollback retirant seulement les trois nouveaux types
+  (suite 109).
