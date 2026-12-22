@@ -34,7 +34,7 @@
   function chartTheme() {
     return {
       text: cssVar('--text-low', '#7B848C'), grid: cssVar('--viz-grid', 'rgba(255,255,255,.055)'),
-      up: cssVar('--up', '#3DBE8B'), down: cssVar('--down', '#EC6E67'), accent: cssVar('--accent', '#86B6E0'),
+      up: cssVar('--up', '#35B881'), down: cssVar('--down', '#E8675F'), accent: cssVar('--accent', '#C6CFC9'),
       info: cssVar('--info', '#5B9BD5'), hi: cssVar('--text-hi', '#F2F5F6'), font: cssVar('--font-mono', 'monospace'),
     };
   }
@@ -209,6 +209,9 @@
     </div>`;
   }
 
+  /** Dessin à la largeur réelle de la page : une unité vaut un pixel, les textes gardent leur taille sur grand écran. */
+  const candleSize = (opts) => { const W = Math.max(480, Math.round(opts.width || 680)); return { W, tall: W > 900 ? 70 : 0 }; };
+
   /**
    * Graphique en chandeliers OHLC + indicateurs (MM20/MM50, RSI 14) — SVG maison,
    * zéro dépendance. Les indicateurs sont ceux de /api/v1/charts/{ticker}
@@ -230,14 +233,14 @@
       const low = Number.isFinite(c.low) ? Math.min(Number(c.low), open, close) : Math.min(open, close);
       return { date: c.date, open, high, low, close };
     });
-    const W = 680;
+    const { W, tall } = candleSize(opts);
     const pL = 52;
     const pR = 16;
     const priceTop = 16;
-    const priceBottom = showRsi ? 236 : 254;
-    const rsiTop = 266;
-    const rsiBottom = 342;
-    const H = showRsi ? 368 : 282;
+    const priceBottom = (showRsi ? 236 : 254) + tall;
+    const rsiTop = 266 + tall;
+    const rsiBottom = 342 + tall;
+    const H = (showRsi ? 368 : 282) + tall;
     let minV = Math.min(...bars.map((b) => b.low));
     let maxV = Math.max(...bars.map((b) => b.high));
     const consider = (arr) => { for (const v of arr || []) if (typeof v === 'number' && Number.isFinite(v)) { if (v < minV) minV = v; if (v > maxV) maxV = v; } };
@@ -330,11 +333,11 @@
     if (n === 0) return;
     const svg = container.querySelector('#cndl-svg');
     if (!svg) return;
-    const W = 680;
+    const { W, tall } = candleSize(opts);
     const pL = 52;
     const pR = 16;
     const priceTop = 16;
-    const priceBottom = opts.rsi ? 236 : 254;
+    const priceBottom = (opts.rsi ? 236 : 254) + tall;
     const slot = (W - pL - pR) / n;
     const vLine = svg.querySelector('#cndl-v');
     let activeIdx = n - 1;

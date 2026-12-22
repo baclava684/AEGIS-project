@@ -119,17 +119,17 @@ test('Migration 004 : répare une variante 003 incomplète sans effacer les donn
   }
 });
 
-test('Migration 038: the forecast model keeps one row, with its status and validation, under the AEGIS name', () => {
+test('Migration 039: the forecast model keeps one row, with its status and validation, under the AEGIS name', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-model-name-'));
   const db = openDatabase(path.join(tmp, 'models.db'));
   try {
     migrateUp(db);
-    migrateDown(db, downFrom('038').length);
+    migrateDown(db, downFrom('039').length);
     const add = db.prepare(`INSERT INTO model_registry (id, name, version, kind, status, data_sources_json, parameters_json, validation_json, gate_json, limitations_json, created, updated)
       VALUES (?, ?, '2.0.0', ?, 'rejected', '[]', '{}', '{"n":7}', '{}', '[]', 'x', 'x')`);
     add.run('other-forecast@2.0.0', 'other-forecast', 'forecast');
     add.run('aegis-decision@2.0.0', 'aegis-decision', 'decision');
-    assert.deepEqual(migrateUp(db), upFrom('038'));
+    assert.deepEqual(migrateUp(db), upFrom('039'));
     assert.deepEqual(db.prepare('SELECT id, name, status, validation_json AS v FROM model_registry ORDER BY id').all().map((r) => ({ ...r })), [
       { id: 'aegis-decision@2.0.0', name: 'aegis-decision', status: 'rejected', v: '{"n":7}' },
       { id: 'aegis-forecast@2.0.0', name: 'aegis-forecast', status: 'rejected', v: '{"n":7}' },

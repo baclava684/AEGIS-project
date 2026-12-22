@@ -12,6 +12,7 @@
  * `normalizeVaultRelPath()` : c'est la barrière de confinement SECURITY.md §1.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import https from 'node:https';
@@ -123,7 +124,8 @@ export class FsVaultStorage {
 
   /**
    * Acquisition atomique locale.
-   * - verrou bien formé : retiré si le PID est mort ET que le bail est expiré ;
+   * - verrou bien formé : retiré si le PID est mort ET que le bail est expiré ; un verrou antérieur au démarrage de la
+   *   machine est forcément mort, même si le système a depuis donné ce numéro à un autre programme ;
    * - verrou mal formé (crash pendant l'écriture, ancien format) : récupéré
    *   uniquement après `staleMs` d'après son mtime, sans voler un verrou actif ;
    * - verrou de récupération `.reclaim` résiduel : même règle de péremption.
@@ -166,6 +168,7 @@ export class FsVaultStorage {
         let processAlive = true;
         if (Number.isInteger(pid) && pid > 0) {
           try { process.kill(pid, 0); } catch (err) { if (err.code === 'ESRCH') processAlive = false; }
+          if (stamp < Date.now() - os.uptime() * 1000 - 60_000) processAlive = false;
         }
         if (!processAlive && Number.isFinite(stamp) && Date.now() - stamp >= staleMs) fs.unlinkSync(abs);
       }

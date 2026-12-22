@@ -102,9 +102,8 @@ test('Insider : migration, persistance idempotente NULL, filtres API, validation
     assert.equal((await (await fetch(`${base}/api/v1/insider/ticker/TEST`)).json()).data.length, 2);
     assert.equal((await (await fetch(`${base}/api/v1/insider/owner/0000000002`)).json()).data.length, 2);
     const html = await (await fetch(`${base}/insider`)).text();
-    assert.match(html, /nav-menu-signaux/);
-    assert.match(html, /id="nav-menu-analyses"/);
-    assert.doesNotMatch(html, /c-nav__toggle|aria-expanded/, 'navigation toujours visible, sans menu déroulant');
+    assert.match(html, /id="nav-menu-intelligence"/);
+    assert.match(html, /c-nav__toggle" id="nav-h-intelligence" aria-expanded="true"/, 'la catégorie de la page est dépliée dès le HTML');
     await assert.rejects(invokeMcpTool({ toolName: 'list_insider_transactions', args: { ticker: 'TEST' }, principal: null, ctx }), /Insufficient scope/);
     const mcpRows = await invokeMcpTool({ toolName: 'list_insider_transactions', args: { ticker: 'test' }, principal: { scopes: ['read:data'], actor: 'test:reader' }, ctx });
     assert.equal(mcpRows.length, 2);

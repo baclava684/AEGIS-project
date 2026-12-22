@@ -27,6 +27,8 @@ This document lets any authorized AI understand, modify and test AEGIS **without
 | Risk limit | `src/risk/policy.js` (bounds) + `src/risk/engine.js`; no import from `src/engine/intelligence/` or from a model |
 | Simulated order | `src/paper/`; transitions in `orders.js` |
 | Brand and colors | `src/web/brand.js`, `THEME_TOKENS` in `src/web/styles.js`, then `npm run build:brand` |
+| Menu page | `src/web/navigation.js` (once only), in addition to the route |
+| Desktop application | `desktop/`; launch step = a real `onPhase()` in `src/app.js` + one line in `launch.js`; native text = `desktop/strings.js` (French and English) |
 | New CLI command (read-only) | `src/cli/aegis.js` (`COMMANDS`) + `docs/CLI.md` + `tests/115-cli.test.js` |
 
 ## 3. Invariants that MUST NOT be broken

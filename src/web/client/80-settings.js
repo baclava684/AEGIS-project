@@ -27,6 +27,7 @@
       <div style="display:grid;gap:20px;" data-motion="off">
         ${pageHeader(t('settings.kicker'), t('settings.title'))}
         <p style="max-width:80ch;">${L('introFull')}</p>
+        <div id="desktop-card"></div>
         <form id="prefs-form" class="c-settings-grid" novalidate>
           <section class="c-card">
             <div class="c-card__label">${t('settings.language')}</div>
@@ -117,6 +118,7 @@
         ? L('contrastAdjusted').replace('{from}', a.requested).replace('{to}', a.color).replace('{ratio}', ratio)
         : L('contrastOk').replace('{ratio}', ratio);
     };
+    mountDesktopCard(document.getElementById('desktop-card'));
     const syncSwatches = () => root.querySelectorAll('[data-accent]').forEach((b) => b.setAttribute('aria-checked', String(prefs.accent === b.dataset.accent)));
     showContrast();
     form.addEventListener('submit', (e) => e.preventDefault());
@@ -188,9 +190,28 @@
     locale = normalized;
     document.documentElement.setAttribute('lang', normalized === 'en' ? 'en' : 'fr');
     try { localStorage.setItem('aegis_locale', normalized); } catch { /* stockage indisponible */ }
+    syncDesktopLocale();
     applyStaticLabels();
     await navigate(window.location.pathname, false);
     notify(t('settings.languageSaved', { lang: t(normalized === 'en' ? 'common.english' : 'common.french') }), 'ok');
+  }
+
+  /** Réglages propres à l'application installée ; absents dans un navigateur. */
+  /** Menus et écran de lancement de l'application de bureau dans la langue de l'interface. */
+  function syncDesktopLocale() { window.aegisDesktop?.update({ locale: locale === 'en' ? 'en' : 'fr' }); }
+
+  async function mountDesktopCard(host) {
+    const desk = window.aegisDesktop;
+    if (!desk || !host) return;
+    const s = await desk.settings();
+    if (!s) return;
+    host.innerHTML = panel(t('desktop.title'), `
+      ${choiceGroup({ name: 'desk-intro', label: t('desktop.intro'), options: ['full', 'short', 'none'].map((v) => ({ value: v, label: t(`desktop.intro.${v}`) })), selected: s.intro })}
+      ${choiceGroup({ name: 'desk-bg', label: t('desktop.background'), options: ['on', 'off'].map((v) => ({ value: v, label: t(`desktop.background.${v}`) })), selected: s.background ? 'on' : 'off' })}
+      <dl class="c-kv" style="max-width:680px;"><dt>${t('desktop.folder')}</dt><dd style="overflow-wrap:anywhere;">${esc(s.workspace || '')}</dd><dt>${t('desktop.version')}</dt><dd>${esc(s.version)}</dd></dl>
+      <div class="c-list__row" style="justify-content:flex-start;">${[['data', 'openFolder'], ['folder', 'changeFolder'], ['log', 'openLog'], ['quit', 'quit']].map(([id, k]) => `<button type="button" class="c-btn c-btn--sm" data-desk="${id}">${t(`desktop.${k}`)}</button>`).join('')}</div>`, { foot: t('desktop.note', desk.platform === 'darwin' ? { full: 'Ctrl Cmd F', quit: 'Cmd Q' } : { full: 'F11', quit: 'Ctrl Q' }) });
+    host.addEventListener('change', async () => { await desk.update({ intro: choiceValue(host, 'desk-intro'), background: choiceValue(host, 'desk-bg') === 'on' }); notify(t('desktop.saved'), 'ok'); });
+    host.querySelectorAll('[data-desk]').forEach((b) => b.addEventListener('click', () => desk.act(b.dataset.desk)));
   }
 
   function applyStaticLabels() {
@@ -198,12 +219,7 @@
       const key = el.getAttribute('data-i18n');
       if (key) el.textContent = t(key);
     });
-    const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-    const label = current === 'dark' ? t('common.themeToLight') : t('common.themeToDark');
-    if (themeBtn) {
-      themeBtn.setAttribute('aria-label', label);
-      themeBtn.setAttribute('title', label);
-    }
+    document.querySelectorAll('[data-i18n-aria]').forEach((el) => el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria'))));
     document.title = t('app.title', { brand: config.brandName });
   }
 

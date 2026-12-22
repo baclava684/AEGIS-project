@@ -31,6 +31,10 @@
 |---|---|---|
 | `eslint` + `globals` (`devDependencies`) | Unused variables, undefined identifiers and targeted static rules via `npm run check:lint`; versions locked by `package-lock.json` | No full style lint or type checking. Not required to run the service. |
 
+**Desktop application (`desktop/`, separate package)**: Electron 45 (MIT, window and embedded Node), electron-builder 26 (MIT, installers) and
+playwright-core (Apache-2.0, tests). The server and the interface do not depend on it. `overrides` forces fixed versions of `tar`, `plist`,
+`semver` and `minimatch`: `npm audit` reports nothing. Reasons in ADR-023, comparison of animations in `docs/DESKTOP.md`.
+
 **Vendored font**: IBM Plex (SIL OFL 1.1), 6 WOFF2 files in `vendor/ibm-plex/`, taken from the `@fontsource` npm packages.
 The fingerprints are in `manifest.json`, checked before sending. No CDN.
 

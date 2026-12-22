@@ -183,7 +183,8 @@
     try {
       data = await api('/api/v1/admin/operations');
     } catch (err) {
-      root.innerHTML = errorCard(err);
+      if (![401, 403].includes(err.status)) throw err;
+      root.innerHTML = authGate(t('ops.title'), err.status === 401 ? t('ops.loginRequired') : esc(err.message));
       return;
     }
     const elsewhere = [['/admin', 'jobs'], ['/recherche', 'research'], ['/donnees', 'quality']];

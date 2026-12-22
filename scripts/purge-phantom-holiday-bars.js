@@ -13,6 +13,7 @@
  */
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { isMain } from '../src/cli/isMain.js';
 import { config } from '../src/config.js';
 import { backupDatabase, verifyRestore } from '../src/db/backup.js';
 import { exchangeOf } from '../src/engine/marketQuotes.js';
@@ -91,7 +92,7 @@ async function main() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   main().catch((err) => {
     console.error(`Error: ${err.message}`);
     process.exitCode = 1;

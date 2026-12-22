@@ -1,4 +1,9 @@
-# Desktop shortcut — AEGIS
+# Earlier shortcuts
+
+The desktop application is described in [docs/DESKTOP.md](../../docs/DESKTOP.md): it creates its installer, icon and shortcut.
+
+The files of this folder remain for shortcuts that are already installed. They open the application if it is present, with the data
+of this project. Otherwise they start the server and open a browser as described below (`AEGIS_BROWSER_MODE=1` forces it).
 
 The logo and icon are in `assets/icons/` (`logo.svg` master, `icon-512.png`, `favicon.ico`).
 The shortcut points to the local server: it starts `src/server.js`, then opens a new full-screen browser window when a compatible browser is detected (Chrome, Chromium, Edge, Brave or Vivaldi).
@@ -25,7 +30,7 @@ and installs the `aegis.desktop` entry (marked as "trusted" for GNOME).
 If the browser executable is not in the `PATH`, it can be given explicitly:
 
 ```bash
-AEGIS_BROWSER=/chemin/vers/chromium npm run desktop
+AEGIS_BROWSER=/chemin/vers/chromium npm run desktop:browser:browser
 ```
 
 On Linux and macOS, `AEGIS_BROWSER_PROFILE` also lets you replace the path of the dedicated profile.

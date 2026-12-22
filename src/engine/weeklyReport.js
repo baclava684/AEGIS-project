@@ -216,7 +216,7 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
   }).join('\n') || '- No strategy recorded.';
   const macroLines = macros.map((m) => `- ${m.indicator}: ${display(m.value, ` ${m.unit || ''}`)}; period ${m.period}; source ${m.source}; internal severity ${m.severity}.`).join('\n') || '- No macro indicator recorded.';
   const newsLines = news.map((n) => `- ${n.date} — ${n.title} (source: ${n.source}).`).join('\n') || '- No news collected for the period.';
-  const decisionTable = decisionRows.map((r) => `| ${table(r.ticker)} | ${table(r.name)} | ${table(r.action)} | ${table(r.conviction)} | ${table(r.p50)} ${table(r.currency)} | ${table(r.target_date)} | ${table(r.invalidation)} |`).join('\n') || '| Missing data | No company | — | — | — | — | — |';
+  const decisionTable = decisionRows.map((r) => `| ${table(r.ticker)} | ${table(r.name)} | ${table(displayValue(r.action))} | ${table(r.conviction)} | ${table(r.p50)} ${table(r.currency)} | ${table(r.target_date)} | ${table(r.invalidation)} |`).join('\n') || '| Missing data | No company | — | — | — | — | — |';
   const riskLines = risks.map((r) => `- **${r.ticker}**: ${r.description}; model probability ${r.probability === null ? 'not provided' : `${r.probability * 100} %`}; impact ${r.impact || 'not provided'}; invalidation: ${r.invalidation || 'not provided'}.`).join('\n') || '- No structured risk from an active recommendation is recorded.';
   const annex = [
     ...openFcs.slice(0, 6).map((f) => `- [[${f.id}]] — forecast ${f.ticker}, target date ${f.target_date}.`),

@@ -147,7 +147,7 @@ export function parseBisPolicyCsv(rawText) {
     if (!prev || period > prev.period) {
       latestByArea.set(area, {
         id: `bis_cbp_${area.toLowerCase()}_${period}`,
-        theme: 'Banques Centrales',
+        theme: 'Central banks',
         indicator: `BIS policy rate (${area})`,
         value: Number(val.toFixed(3)),
         unit: '%',
