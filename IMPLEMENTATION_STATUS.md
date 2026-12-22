@@ -1,4 +1,21 @@
-# État d’implémentation — V8
+# État d’implémentation
+
+## AEGIS — 2026-12-22
+
+| Domaine | État | Vérification |
+|---|---|---|
+| Identité, système de design, terminal, présentation | Fait | Chromium : 32 pages, 4 combinaisons, axe WCAG 2.2 AA |
+| Douze modules et moteur de décision | Fait | Tests 122 et 126 |
+| Moteur de risque indépendant, tests de résistance | Fait | Test 123 |
+| Portefeuille simulé, reprise, rapprochement | Fait | Test 124 |
+| Étude, barrières, registre, dérive | Fait | Test 125, étude réelle du 2026-12-22 |
+| Module fondamental | Partiel : pas de données pour les titres suivis dans la base de contrôle | — |
+| Module sentiment | Partiel : échantillon d’articles insuffisant | — |
+| Mesure des décisions | Non validée : 0 décision résolue sur 100 requises | — |
+| MCP et CLI pour les nouveaux domaines | Non fait | — |
+| Marché réel | Volontairement absent | Test 124 |
+
+## Historique V8
 
 Date : 2026-12-14 · branche `arena/788c7e0e-meridian-project`.
 

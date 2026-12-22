@@ -1,0 +1,15 @@
+{
+  "pages": 32,
+  "combinations": 4,
+  "axe": true,
+  "page_errors": [],
+  "issues": [],
+  "actions": [
+    "ordre accepté, détail, annulation, refus par le risque",
+    "suspension, achat bloqué, arrêt, reprise",
+    "politique de risque modifiée puis rétablie",
+    "activation du seul modèle validé, puis retour",
+    "état final : active",
+    "aucune commande sans session"
+  ]
+}

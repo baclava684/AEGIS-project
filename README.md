@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="assets/icons/icon-192.png" width="96" height="96" alt="Méridien logo">
+  <img src="assets/icons/icon-192.png" width="96" height="96" alt="AEGIS logo">
 </p>
 
-<h1 align="center">Méridien</h1>
-<p align="center"><strong>Seven-layer stock research, built to learn from every forecast.</strong></p>
-<p align="center">Turn scattered market signals into a structured investment thesis and keep the evidence behind every call.</p>
+<h1 align="center">AEGIS</h1>
+<p align="center"><strong>Intelligence before action. Protection before performance.</strong></p>
+<p align="center">Self-hosted financial intelligence and risk management, in simulation only.</p>
 
 <p align="center">
   <a href="https://github.com/baclava684/Meridian-project/archive/refs/heads/main.zip"><strong>⬇ Download ZIP</strong></a> ·
@@ -22,9 +22,20 @@
 
 ---
 
-Méridien is a self-hosted equity research terminal for investors who want more than a one-line stock rating. It brings company fundamentals, dividends, macro conditions, news, policy, sector context, and carefully governed community signals into one transparent analysis. Each run produces a dated, probabilistic forecast, records its assumptions, and connects the result to your Obsidian research journal so you can see what worked, what did not, and why.
+AEGIS is a self-hosted equity research terminal for investors who want more than a one-line stock rating. It brings company fundamentals, dividends, macro conditions, news, policy, sector context, and carefully governed community signals into one transparent analysis. Each run produces a dated, probabilistic forecast, records its assumptions, and connects the result to your Obsidian research journal so you can see what worked, what did not, and why.
 
-Designed for independent investors and research teams, Méridien combines a polished web terminal with a local-first SQLite ledger, an Obsidian knowledge base, a REST API, and an MCP interface for AI assistants. You keep control of your workspace; the method stays inspectable and the forecasts can be checked against outcomes. Méridien is a decision-support and research tool, not investment advice or a promise of returns.
+Designed for independent investors and research teams, AEGIS combines a polished web terminal with a local-first SQLite ledger, an Obsidian knowledge base, a REST API, and an MCP interface for AI assistants. You keep control of your workspace; the method stays inspectable and the forecasts can be checked against outcomes. AEGIS is a decision-support and research tool, not investment advice or a promise of returns.
+
+AEGIS (Autonomous Financial Intelligence & Risk Management System) adds four parts to the research terminal:
+
+- **Command center**: engine, sources, market regime, decisions, portfolio and risk on one page, all read from your database.
+- **Decision engine**: twelve independent modules and six possible conclusions, five of which say no.
+- **Independent risk engine**: hard limits that no model or administrator can exceed, stress tests, suspension and emergency stop.
+- **Paper trading**: a persistent simulated portfolio, filled at the next session with costs. There is no broker connection.
+
+Models that fail validation are shown as rejected and cannot be activated. Today that includes all four tested strategies and the forecast itself: see the [validation study](docs/research/AEGIS-VALIDATION-2026-12.md) (`npm run research:validate`).
+
+The project was previously called Méridien. Technical identifiers such as `MERIDIEN_*` and `Méridien-Vault` are [kept on purpose](docs/adr/021-identite-aegis.md).
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE)
 
@@ -47,7 +58,7 @@ Designed for independent investors and research teams, Méridien combines a poli
 
 Suppose you assign a 70% probability to a stock rising over the next month. One correct call tells you little. **Across many comparable forecasts made at 70%, did the stock rise about seven times in ten?** That's the question calibration helps answer.
 
-| Stage | What Méridien does |
+| Stage | What AEGIS does |
 | --- | --- |
 | Before a forecast | Reads company notes and previous analyses from your vault. |
 | During analysis | Scores the thesis through seven weighted lenses, labels evidence as fact, estimate, or hypothesis, and records the dated forecast and its assumptions in SQLite. |
@@ -56,7 +67,7 @@ Suppose you assign a 70% probability to a stock rising over the next month. One 
 
 ### Seven layers. One explainable investment thesis.
 
-Instead of letting one headline or metric dominate the decision, Méridien brings seven complementary perspectives together. Each layer has a transparent baseline weight (neutral regime), a defined role, and a visible contribution to the analysis. The weights are recalibrated cautiously from resolved forecasts; they are never tuned to promise a particular outcome.
+Instead of letting one headline or metric dominate the decision, AEGIS brings seven complementary perspectives together. Each layer has a transparent baseline weight (neutral regime), a defined role, and a visible contribution to the analysis. The weights are recalibrated cautiously from resolved forecasts; they are never tuned to promise a particular outcome.
 
 | Analysis layer | Baseline weight | What it contributes |
 | --- | ---: | --- |
@@ -113,7 +124,7 @@ Open [the terminal](http://localhost:3000), then visit [Analyses](http://localho
 
 Stop with `Ctrl+C`. Next time, just run `npm start`. Prefer a dedicated window? See the [desktop launcher guide](assets/desktop/README.md).
 
-> **Real mode is the default; demo data is opt-in, fictional and excluded from calibration.** Never seed a production database. Méridien is a research tool, not investment advice.
+> **Real mode is the default; demo data is opt-in, fictional and excluded from calibration.** Never seed a production database. AEGIS is a research tool, not investment advice.
 
 ## Explore the research
 
@@ -126,7 +137,7 @@ npm run benchmark:algorithm -- --json
 - **How are forecasts built?** Read the [forecasting algorithm](docs/ALGORITHM.md) and [forecast governance](docs/FORECAST-GOVERNANCE.md).
 - **Do the results hold up?** Inspect the [benchmarks and limitations](docs/BENCHMARKS.md), [raw reports](docs/benchmarks/), and [rejected experiments](docs/DISCOVERY-REPORT.md).
 - **Want to test a signal?** Start with the [quantitative research guide](docs/QUANTITATIVE-RESEARCH.md) and [event-driven simulation](docs/EVENT-SIMULATION.md).
-- **Does the direction of a forecast beat chance?** No — see the [TD-001 report](docs/DIRECTION-REPORT-2026-12-21.md) (528 Paris-listed stocks, 10 years). Méridien therefore publishes P10–P90 ranges without buy/sell calls ([ADR-019](docs/adr/019-retrait-appel-directionnel.md)); the live record is on the public `/registre` page.
+- **Does the direction of a forecast beat chance?** No — see the [TD-001 report](docs/DIRECTION-REPORT-2026-12-21.md) (528 Paris-listed stocks, 10 years). AEGIS therefore publishes P10–P90 ranges without buy/sell calls ([ADR-019](docs/adr/019-retrait-appel-directionnel.md)); the live record is on the public `/registre` page.
 - **Prefer the terminal?** The read-only [`meridien` CLI](docs/CLI.md) prints status, forecasts, the track record and company briefs as tables, JSON or CSV.
 
 ## Join the project
@@ -159,7 +170,7 @@ npm run verify:all
 
 Open a pull request describing the problem, your solution, and how you tested it. Include before-and-after screenshots for interface changes or reproducible results for model changes.
 
-**Want to help without writing code?** [Star Méridien on GitHub](https://github.com/baclava684/Meridian-project) to find it again, or share it with someone who keeps an investment journal. Ask them how they check their old predictions.
+**Want to help without writing code?** [Star AEGIS on GitHub](https://github.com/baclava684/Meridian-project) to find it again, or share it with someone who keeps an investment journal. Ask them how they check their old predictions.
 
 ## Operate your own instance
 
@@ -187,7 +198,7 @@ Prefer containers? A minimal `Dockerfile` (Node 22, zero runtime dependencies) i
 
 ## License
 
-Méridien is released under the [MIT License](LICENSE). Third-party components keep their own licenses ([third-party notices](THIRD_PARTY_NOTICES.md)).
+AEGIS is released under the [MIT License](LICENSE). Third-party components keep their own licenses ([third-party notices](THIRD_PARTY_NOTICES.md)).
 
 ## Integrated financial intelligence (V8)
 
