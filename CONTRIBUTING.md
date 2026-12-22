@@ -1,26 +1,72 @@
 # Contributing to AEGIS
 
-I welcome any contribution. If this is your first contribution, say so and tell us which step you need help with. A clear question is enough to start a conversation.
+Thank you for being here. You do not need to be a developer or a finance expert: a clear question, a confusing label or a failed experiment helps too. If this is your first contribution, say so and we will help you.
 
-## Start with a shared example
+## Good places to start
 
-[Search existing issues](https://github.com/baclava684/AEGIS-project/issues) before [opening a new one](https://github.com/baclava684/AEGIS-project/issues/new/choose). Add your evidence to an existing thread where possible. For example:
+| You like | Try this |
+| --- | --- |
+| Using things | Run the [demo](README.md#quick-start) and [report one label or chart you cannot explain](https://github.com/baclava684/AEGIS-project/issues/new?template=problem.md). |
+| Writing | Fix an unclear sentence. GitHub's pencil icon is enough. |
+| Accessibility | Go through a page with the keyboard or a screen reader and tell us where you got stuck. |
+| Research | [Share an experiment](https://github.com/baclava684/AEGIS-project/issues/new?template=experiment.md). Negative results count. |
+| Code | Pick a point from the [known limits](docs/LIMITATIONS-ROADMAP.md) or the [technical debt](TECH_DEBT.md) list, and say in an issue that you are on it. |
 
-> I couldn't tell whether a missing value meant zero or unavailable. I can write a short explanation in English. Could someone help me create a demo case and check how a screen reader announces it?
+Beginner tasks will carry the [`good first issue`](https://github.com/baclava684/AEGIS-project/labels/good%20first%20issue) label.
 
-For larger changes, agree on a small first milestone before writing code. Comment with what you plan to tackle. If you pause, leave a short handoff: what worked, what failed, and the next step. Others can continue without repeating your work.
+## Set up
 
-## Submit a focused change
+You need [Git](https://git-scm.com/downloads) and [Node.js 22.16 or newer](https://nodejs.org/en/download). [Fork the repository](https://github.com/baclava684/AEGIS-project/fork), clone your fork, then in its folder:
 
-1. Fork the repository and create a branch from the latest `main`. For a small documentation fix, you can use GitHub's pencil icon instead.
-2. Follow the [demo setup](README.md#demo). Write the interface, messages, reports, documentation and code identifiers in English. Interface labels also need their French translation in `src/web/i18n.js`: a test checks that both languages have the same keys.
-3. For documentation, preview the rendered Markdown and check links. For code, run `npm ci` and `npm run verify:all`. Add a regression test for bug fixes. Explain any checks you couldn't run.
-4. Open a pull request against `main`. Link the issue, show what changed, and invite feedback on a specific question. Drafts are welcome for work in progress.
+```bash
+npm ci
+```
 
-Use fictional or authorized examples. Never post private vault content, credentials, or restricted market data. See [security guidance](SECURITY.md) and the [license notice](README.md#license) before sharing materials.
+This installs the development tools only: AEGIS itself has no runtime dependency. Start the [demo](README.md#quick-start) with `npm run dev` instead of `npm start` to restart the server after each change.
 
-## Review someone else's work
+## Test
 
-[Browse open pull requests](https://github.com/baclava684/AEGIS-project/pulls). Try the proposed change and report what you observed, including your setup. For research, check the baseline and whether the inputs were available at forecast time. For UI changes, try keyboard navigation and missing data.
+| When | Command |
+| --- | --- |
+| While you work | `npm test` |
+| One file | `node --import ./tests/helpers/test-env.js --test tests/02-vault.test.js` |
+| Before you open a pull request | `npm run verify:all` |
 
-Be specific and kind. Distinguish a blocking problem from a personal preference. Credit people who contributed examples, translations, or independent checks by linking their public comments in your pull request.
+`verify:all` runs the syntax, contrast, secret and bias checks, the full test suite with coverage, the build and an end-to-end run. CI runs the same command.
+
+## Conventions
+
+- **Read [AGENTS.md](AGENTS.md) first.** It says where each kind of change goes and which rules must never break.
+- JavaScript ES modules, no framework. A new dependency needs a reason in [DEPENDENCIES.md](DEPENDENCIES.md).
+- English everywhere. Interface labels also need their French translation in `src/web/i18n.js`.
+- An unknown value is shown as "Missing data", never as `0`.
+- A bug fix comes with a test that fails without it.
+- Edit `src/web/client/*.js`, then run `npm run build:client`. Never edit `src/web/appClient.js` directly.
+- Commits: one idea each, in the imperative, for example `fix(vault): keep HUMAN blocks when a note is renamed`.
+
+## Open a pull request
+
+1. For a large change, open an issue first and agree on a small first step.
+2. Create a branch from the latest `main`.
+3. Make the change and run `npm run verify:all`. If you could not run a check, say so.
+4. Open the pull request against `main`. Explain who it helps and how to verify it. Drafts are welcome.
+
+Review is about the change, never about you. We separate blocking problems from preferences, and we credit people who helped.
+
+## Report a bug
+
+[Search the existing issues](https://github.com/baclava684/AEGIS-project/issues), then [open a new one](https://github.com/baclava684/AEGIS-project/issues/new?template=problem.md). You can copy this:
+
+```markdown
+**What I was trying to do:**
+**What I expected:**
+**What happened:** (message, screenshot)
+**How to reproduce it with demo data:**
+1.
+2.
+**Setup:** AEGIS version or commit, operating system, Node.js version, browser
+```
+
+Use demo data only: no keys, no private notes, no restricted market data. **Found a security problem?** Follow the [security policy](SECURITY.md) instead.
+
+By contributing, you agree that your work is released under the [MIT License](LICENSE).

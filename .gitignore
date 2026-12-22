@@ -27,3 +27,8 @@ coverage/
 # External AGPL reference (nofx): separate aggregate, never imported into src/
 # nor committed to the MIT repository: see third_party/README.md
 /third_party/nofx/
+
+# Promo video: intermediate renders , extracted frames and copied fonts (sources stay in promo/)
+promo/out/
+promo/public/fonts/
+promo/public/frames/
