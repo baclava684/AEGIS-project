@@ -87,7 +87,7 @@
     root.innerHTML = `<section style="display:grid;gap:20px;">
       <h1>${t('dividends.title')}</h1>
       <p>${t('dividends.intro')}</p>
-      <form id="dividend-filters" class="c-card" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;">
+      <form id="dividend-filters" class="c-card c-filters">
         ${choiceGroup({ name: 'timing', id: 'div-timing', label: t('dividends.filterTiming'), selected: filters.timing || 'upcoming', options: ['upcoming', 'past', 'undated', 'all'].map((v) => ({ value: v, label: t(`dividends.timingFilter.${v}`) })) })}
         <div class="c-field"><label for="div-ticker">${t('dividends.filterTicker')}</label><input id="div-ticker" name="ticker" maxlength="24" value="${esc(filters.ticker || '')}" placeholder="TTE.PA"></div>
         <div class="c-field"><label for="div-country">${t('dividends.filterCountry')}</label><input id="div-country" name="country" maxlength="2" value="${esc(filters.country || '')}" placeholder="FR"></div>

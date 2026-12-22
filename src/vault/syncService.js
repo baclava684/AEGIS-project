@@ -28,6 +28,7 @@ import {
   resolveVaultSettings, secretsStorageStatus, validateVaultPath, vaultClientOptions,
 } from './settings.js';
 import { httpError } from '../errors.js';
+import { HOME_DIR } from '../config.js';
 import {
   AUTO_RELOCATE_ACTOR, detectVaultRelocation, inspectVaultFolder, readObsidianRegistry, samePath,
 } from './obsidianRegistry.js';
@@ -394,7 +395,8 @@ export class VaultSyncService {
     const current = {
       ...inspectVaultFolder(currentPath),
       path: currentPath,
-      is_default: samePath(path.resolve(String(currentPath || '')), path.resolve(this.rootDir, 'Méridien-Vault')),
+      // Emplacements par défaut : dossier de données de ce poste, sous l'ancien nom ou le nouveau.
+      is_default: ['Méridien-Vault', 'AEGIS-Vault'].some((name) => samePath(path.resolve(String(currentPath || '')), path.resolve(HOME_DIR, name))),
       explicit: settings.sources?.vault_path === 'app' && settings.updated_by !== AUTO_RELOCATE_ACTOR,
     };
     const vaults = registry.vaults.map((v) => {
@@ -581,9 +583,10 @@ export class VaultSyncService {
       integrity_ok: integrity.ok,
       integrity_total_files: integrity.total_files,
       pending_writes: pending,
+      notes_refused: (sync.errors || []).slice(0, 20).map(({ id, code }) => ({ id, code })),
       duration_ms: Date.now() - startedAt,
     };
-    return { rows: sync.written, degraded: pending > 0 || !integrity.ok || Boolean(gitResult.error), details: this.lastFullSync };
+    return { rows: sync.written, degraded: pending > 0 || !integrity.ok || Boolean(gitResult.error) || this.lastFullSync.notes_refused.length > 0, details: this.lastFullSync };
   }
 
   /** État complet pour la carte « Obsidian » des Paramètres. */
@@ -605,6 +608,7 @@ export class VaultSyncService {
       pending_writes: vaultStatus?.pending_writes ?? null,
       integrity: vaultStatus?.integrity ?? 'unchecked',
       last_note_written_at: vaultStatus?.synced_at ?? null,
+      notes_refused: (this.vault?.lastSyncErrors || []).slice(0, 20).map(({ id, code }) => ({ id, code })),
       last_sync: last ? { status: last.status, started_at: last.started_at, ended_at: last.ended_at, rows: last.rows, error: last.error } : null,
       last_full_sync: this.lastFullSync,
       auto_sync: {

@@ -81,7 +81,7 @@ export const APP_CSS = `
     .t-mono { font-family:var(--font-mono); } .t-num { font-family:var(--font-ui); } .t-mono, .t-num { font-variant-numeric:tabular-nums; }
     .t-micro { font-size:12px; line-height:1.45; color:var(--text-low); }
     .t-up { color:var(--up); } .t-down { color:var(--down); } .t-warn { color:var(--warn); } .t-accent { color:var(--accent); } .t-low { color:var(--text-low); }
-    .l-wrap { width:100%; max-width:1520px; margin-inline:auto; padding-inline:clamp(14px,2.2vw,28px); }
+    .l-wrap { width:100%; max-width:2256px; padding-inline:clamp(14px,2.2vw,28px); }
     .l-stack { display:grid; gap:var(--s-4); min-width:0; }
 
     /* --- Coque : en-tête, navigation, barre d’état. Trois plans séparés par des filets, aucun relief. --- */
@@ -128,7 +128,7 @@ export const APP_CSS = `
     .c-nav a[aria-current="page"] { color:var(--text-hi); background:var(--bg-elev-2); }
     .c-nav a[aria-current="page"]::before { content:""; position:absolute; z-index:1; left:24px; top:7px; bottom:7px; width:2px; background:var(--brand-keel); }
     .l-content { min-width:0; display:flex; flex-direction:column; }
-    @media (max-width:1240px) { .c-find { min-width:0; } .c-find > span { display:none; } .c-find { padding:0 6px; } }
+    @media (max-width:1240px) { .c-find { min-width:0; } .c-find > span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; } .c-find { padding:0 6px; } }
     @media (max-width:980px) {
       .l-shell { grid-template-columns:minmax(0,1fr); }
       .c-burger { display:grid; } .c-brand { width:auto; }
@@ -157,13 +157,23 @@ export const APP_CSS = `
     main { flex:1; padding-block:20px 40px; }
     main:focus { outline:none; }
     .c-page-head { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:10px 16px; padding-bottom:2px; }
+    .c-head-row { display:flex; justify-content:space-between; align-items:center; gap:8px 16px; flex-wrap:wrap; }
     .c-page-head__actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
     .c-grid-4 { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; }
     .c-grid-3 { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; }
     .c-grid-2 { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; }
     .c-asym { display:grid; grid-template-columns:minmax(0,7fr) minmax(0,5fr); gap:12px; align-items:start; }
-    @media (max-width: 1240px) { .c-asym--wide { grid-template-columns:minmax(0,1fr); } }
-    @media (min-width: 1241px) { .c-asym--wide { grid-template-columns:minmax(0,16fr) minmax(0,9fr); } }
+    /* Centre de commande : un seul quadrillage, panneaux de même hauteur par rangée, quatre colonnes dès que l’écran le permet. */
+    .c-desk { display:grid; gap:12px; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-areas:"dec dec reg" "pf lim mod" "pf al mod"; }
+    .c-desk > :nth-child(1) { grid-area:dec; } .c-desk > :nth-child(2) { grid-area:reg; } .c-desk > :nth-child(3) { grid-area:al; }
+    .c-desk > :nth-child(4) { grid-area:lim; } .c-desk > :nth-child(5) { grid-area:pf; } .c-desk > :nth-child(6) { grid-area:mod; }
+    @media (max-width: 1240px) { .c-desk { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:"dec dec" "reg lim" "reg al" "pf mod"; } }
+    @media (max-width: 860px) { .c-desk { grid-template-columns:minmax(0,1fr); grid-template-areas:"dec" "reg" "al" "lim" "pf" "mod"; } }
+    @media (min-width: 1700px) {
+      .c-desk { grid-template-columns:repeat(4,minmax(0,1fr)); grid-template-areas:"dec dec reg lim" "dec dec reg al" "pf pf mod mod"; }
+      .c-desk > :nth-child(6) .c-bars { grid-template-columns:repeat(2,fit-content(24%) minmax(56px,1fr) auto); }
+      .c-desk > :nth-child(6) .c-bars li:nth-child(even) { padding-left:22px; }
+    }
     @media (max-width: 1180px) { .c-grid-4 { grid-template-columns:repeat(2, minmax(0,1fr)); } }
     @media (max-width: 980px) { .c-grid-3, .c-grid-2, .c-asym { grid-template-columns:minmax(0,1fr); } }
     @media (max-width: 520px) { .c-grid-4 { grid-template-columns:minmax(0,1fr); } }
@@ -179,13 +189,18 @@ export const APP_CSS = `
     .c-panel__head a:hover { text-decoration:underline !important; }
     .c-panel__body { padding:14px; display:grid; gap:12px; min-width:0; align-content:start; }
     .c-panel__body--flush { padding:0; gap:0; }
-    .c-panel__foot { padding:9px 14px; border-top:1px solid var(--line-subtle); font-size:12px; color:var(--text-low); }
+    .c-panel__foot { margin-top:auto; padding:9px 14px; border-top:1px solid var(--line-subtle); font-size:12px; color:var(--text-low); }
     .c-panel .c-table-wrap { border:0; border-radius:0; background:transparent; }
 
     /* Bandeau de mesures : une grille à filets, pas une collection de cartes. */
     #app-main > div > h1 { padding-bottom:2px; }
     .c-strip, .c-kv { margin:0; }
     .c-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:1px; background:var(--bg-elev-1); border:1px solid var(--line-base); border-radius:var(--r-md); overflow:hidden; }
+    /* Nombre de cases connu : la rangée se divise sans laisser une case seule sur la dernière ligne. */
+    .c-strip[data-n="4"] { grid-template-columns:repeat(4,minmax(0,1fr)); } .c-strip[data-n="6"] { grid-template-columns:repeat(6,minmax(0,1fr)); } .c-strip[data-n="8"] { grid-template-columns:repeat(8,minmax(0,1fr)); }
+    @media (max-width: 1500px) { .c-strip[data-n="8"] { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+    @media (max-width: 1240px) { .c-strip[data-n="6"] { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+    @media (max-width: 760px) { .c-strip[data-n="4"], .c-strip[data-n="6"], .c-strip[data-n="8"] { grid-template-columns:repeat(2,minmax(0,1fr)); } }
     /* Le filet appartient à la case : une rangée incomplète ne laisse aucun aplat gris. */
     .c-strip > div { box-shadow:0 0 0 1px var(--line-base); padding:11px 14px; display:grid; gap:3px; align-content:start; min-width:0; }
     .c-strip dt, .c-strip__k { margin:0; font-size:12px; color:var(--text-low); }
@@ -231,6 +246,10 @@ export const APP_CSS = `
     .c-choice__opt input:disabled + span { opacity:.45; cursor:not-allowed; }
     .c-choice--compact .c-choice__opt span { min-height:30px; padding:0 10px; font-size:12px; }
     .c-field { display:grid; gap:5px; align-content:start; }
+    /* Barre de filtres : champs compacts sur une ligne, bouton à la suite. */
+    .c-filters { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px 18px; padding:12px 14px; }
+    .c-filters .c-field { flex:0 1 190px; font-size:13px; color:var(--text-hi); }
+    .c-card:not(.c-login__card) > .c-btn, .c-card > .c-chip { justify-self:start; }
     .c-field label { font-size:13px; color:var(--text-hi); }
     .c-field input, .c-field select, .c-field textarea { width:100%; min-height:40px; padding:8px 10px; background:var(--bg-void); border:1px solid var(--line-strong); border-radius:var(--r-md); color:var(--text-hi); font-family:var(--font-ui); font-size:14px; }
     .c-field input:focus, .c-field textarea:focus { border-color:var(--accent); }
@@ -264,6 +283,7 @@ export const APP_CSS = `
     .c-status--down .c-status__dot { background:var(--down); border-radius:0; transform:rotate(45deg); }
 
     /* --- Tables --- */
+    .c-table caption { padding:9px 14px; text-align:left; font-size:12px; color:var(--text-low); }
     .c-table-tools { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:2px; margin:0 0 -8px; }
     .c-table-tools [data-export-status]:empty { display:none; }
     .c-panel__head .c-table-tools { margin:0 0 0 auto; gap:2px; }
@@ -287,7 +307,7 @@ export const APP_CSS = `
        La provenance du cours passe à la ligne sous le montant au lieu d'élargir la colonne. */
     .c-dashboard-table td { vertical-align:top; }
     .c-dashboard-table .c-dash-price { display:block; }
-    .c-dashboard-table .c-dash-price__meta { display:block; max-width:34ch; margin-left:auto; text-align:right; font-family:var(--font-ui); white-space:normal; overflow-wrap:anywhere; }
+    .c-dashboard-table .c-dash-price__meta { display:block; max-width:48ch; margin-left:auto; text-align:right; font-family:var(--font-ui); white-space:normal; overflow-wrap:anywhere; }
     .c-dash-dividends { display:grid; gap:1px; background:var(--line-subtle); grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr)); }
     .c-dash-dividends > div { background:var(--bg-elev-1); padding:10px 14px; display:grid; gap:3px; }
     @media (max-width: 860px) {
@@ -322,8 +342,9 @@ export const APP_CSS = `
     .c-heat th { font-weight:500; color:var(--text-mid); padding:3px 6px; text-align:center; }
     .c-heat tbody th { text-align:left; }
     .c-heat td { text-align:center; padding:6px 4px; min-width:46px; }
-    .c-bars { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
-    .c-bars li { display:grid; grid-template-columns:minmax(90px,1.1fr) minmax(80px,2fr) auto; gap:10px; align-items:center; font-size:13px; }
+    /* Une seule grille pour toute la liste : libellés, barres et valeurs partent exactement du même point. */
+    .c-bars { display:grid; grid-template-columns:fit-content(46%) minmax(56px,1fr) auto; gap:8px 12px; margin:0; padding:0; list-style:none; }
+    .c-bars li { display:grid; grid-column:span 3; grid-template-columns:subgrid; align-items:center; font-size:13px; }
     .c-bars__track { position:relative; height:10px; background:var(--bg-elev-3); }
     .c-bars__fill { position:absolute; top:0; bottom:0; left:0; }
     .c-bars__limit { position:absolute; top:-3px; bottom:-3px; width:2px; background:var(--text-hi); }
@@ -360,6 +381,13 @@ export const APP_CSS = `
     .c-prose { display:block; line-height:1.65; }
     .c-prose h2, .c-prose h3, .c-prose h4 { margin-top:18px; }
     .c-prose p { margin:0 0 12px; }
+    .c-doc { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:12px; align-items:start; }
+    .c-doc > aside { position:sticky; top:calc(var(--header-h) + 16px); }
+    .c-doc .c-prose { padding:22px 28px 30px; gap:0; }
+    .c-doc .c-prose > h2 { font-size:1.3rem; margin:0 0 14px; } .c-doc .c-prose > h3 { font-size:1.05rem; margin:24px 0 10px; padding-top:18px; border-top:1px solid var(--line-subtle); scroll-margin-top:calc(var(--header-h) + 8px); }
+    .c-doc .c-prose > p, .c-doc .c-prose > ul { max-width:92ch; overflow-wrap:anywhere; } .c-doc .c-prose .c-table-wrap { margin:4px 0 16px; border:1px solid var(--line-base); border-radius:var(--r-md); }
+    .c-toc { margin:0; padding:0 0 0 18px; display:grid; gap:7px; font-size:13px; } .c-toc a { color:var(--text-mid); text-decoration:none; } .c-toc a:hover { color:var(--text-hi); text-decoration:underline; }
+    @media (max-width: 1100px) { .c-doc { grid-template-columns:minmax(0,1fr); } .c-doc > aside { position:static; order:-1; } }
     .c-prose ul { margin:0 0 12px; padding-left:20px; color:var(--text-mid); max-width:78ch; }
     .c-prose code { font-family:var(--font-mono); font-size:12.5px; background:var(--bg-void); padding:1px 5px; border-radius:var(--r-sm); }
     .c-prose blockquote { margin:0 0 12px; padding-left:14px; border-left:2px solid var(--accent-line); color:var(--text-mid); }
@@ -393,7 +421,9 @@ export const APP_CSS = `
     .c-swatch:focus-visible { outline:2px solid var(--accent); outline-offset:5px; }
     .c-swatches { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
     .c-color-input { width:46px; height:36px; padding:2px; border:1px solid var(--line-strong); border-radius:var(--r-sm); background:var(--bg-void); cursor:pointer; }
-    .c-settings-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap:12px; align-items:start; }
+    /* Colonnes équilibrées : des cartes de hauteurs différentes ne laissent pas de trous. */
+    .c-settings-grid { columns:380px; column-gap:12px; }
+    .c-settings-grid > * { break-inside:avoid; margin-bottom:12px; }
     .c-preview { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:14px; border:1px dashed var(--line-strong); border-radius:var(--r-md); }
     .c-settings-nav { display:flex; flex-wrap:wrap; gap:6px; }
 

@@ -135,7 +135,7 @@ async function journey(browser) {
     assert.equal((await login.request.post(`${base}/api/v1/auth/login`, { data: { api_key: ownerKey }, headers: { 'X-Requested-With': 'meridien-spa' } })).status(), 200);
     storageState = await login.storageState();
     await login.close();
-    const combos = [1440, 390].flatMap((width) => ['dark', 'light'].map((theme) => ({ width, theme })));
+    const combos = [{ width: 1920, theme: 'dark' }, { width: 1440, theme: 'light' }, { width: 390, theme: 'dark' }, { width: 390, theme: 'light' }];
     const part = process.env.AEGIS_UI_PART; // `pages` ou `actions` pour lancer une seule partie
     const issues = [];
     // Le service limite à 600 lectures par minute et par poste : deux combinaisons à la fois, une pause entre les deux.

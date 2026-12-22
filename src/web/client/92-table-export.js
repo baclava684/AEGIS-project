@@ -96,8 +96,15 @@
       });
       // Panneau à tableau unique : les exports rejoignent son en-tête au lieu d'occuper une ligne.
       const head = table.closest('details') ? null : table.closest('.c-panel')?.querySelector('.c-panel__head');
+      const title2 = anchor.previousElementSibling;
       if (head && !head.querySelector('.c-table-tools')) head.lastElementChild.before(tools);
-      else anchor.before(tools);
+      else if (title2?.tagName === 'H2') {
+        // Tableau précédé de son titre : les exports se placent sur la même ligne.
+        const row = document.createElement('div');
+        row.className = 'c-head-row';
+        title2.before(row);
+        row.append(title2, tools);
+      } else anchor.before(tools);
     });
   }
 

@@ -12,8 +12,10 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isMain } from '../src/cli/isMain.js';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PLACEHOLDER = /change[-_]?me|replace|example|placeholder|your[-_]|dummy|fake|xxx|<[^>]+>|^\$\{/i;
 const SECRET_NAME = /(KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS)(_|$)/;
 const NOT_SECRET = /_(VERSION|TTL|TTL_MS|ID|URL|HOST|PORT|PATH|DIR|HEADER|NAME|TIMEOUT_MS)$/;
@@ -54,7 +56,7 @@ export function scanText(file, text) {
   return findings;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+if (isMain(import.meta.url)) {
   const findings = [];
   const envPath = path.join(ROOT, '.env.example');
   if (fs.existsSync(envPath)) findings.push(...checkEnvExample(fs.readFileSync(envPath, 'utf8')));

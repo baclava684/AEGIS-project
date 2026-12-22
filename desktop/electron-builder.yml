@@ -4,7 +4,7 @@ productName: AEGIS
 copyright: Licence MIT
 electronLanguages: [fr, en-US]
 directories: { output: ../dist/desktop, buildResources: build }
-files: [main.js, settings.js, server-process.js, app-preload.cjs, launch-preload.cjs, launch/**, build/icon.*, build/tray.png, package.json]
+files: [main.js, settings.js, strings.js, server-process.js, app-preload.cjs, launch-preload.cjs, launch/**, build/icon.*, build/tray.png, package.json]
 asar: true
 extraResources:
   - from: ..

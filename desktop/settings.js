@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-export const DEFAULTS = Object.freeze({ workspace: null, intro: 'full', background: true, backgroundNoticeShown: false, window: null });
+export const DEFAULTS = Object.freeze({ workspace: null, intro: 'full', background: true, backgroundNoticeShown: false, locale: 'fr', window: null });
 const INTROS = ['full', 'short', 'none'];
 
 export function sanitizeSettings(raw) {
@@ -14,6 +14,7 @@ export function sanitizeSettings(raw) {
     intro: INTROS.includes(s.intro) ? s.intro : DEFAULTS.intro,
     background: typeof s.background === 'boolean' ? s.background : DEFAULTS.background,
     backgroundNoticeShown: s.backgroundNoticeShown === true,
+    locale: s.locale === 'en' ? 'en' : 'fr',
     window: bounds ? { width: w.width, height: w.height, x: Number.isInteger(w.x) ? w.x : null, y: Number.isInteger(w.y) ? w.y : null, maximized: w.maximized === true, fullscreen: w.fullscreen === true } : null,
   };
 }
@@ -47,7 +48,7 @@ export function prepareWorkspace(dir) {
   const env = path.join(dir, '.env');
   if (isWorkspace(dir)) return { created: false, env };
   const secret = () => crypto.randomBytes(32).toString('hex');
-  fs.writeFileSync(env, `# AEGIS — configuration de ce poste. Ne partagez pas ce fichier.\n# Clé à saisir dans Système > Administration pour ouvrir une session.\nDEFAULT_ADMIN_API_KEY=${secret()}\nSESSION_SECRET=${secret()}\n# Chiffre les clés de fournisseurs saisies dans l'application. À conserver avec vos sauvegardes.\nPROVIDER_SECRETS_KEY=${secret()}\n`, { flag: 'wx', mode: 0o600 });
+  fs.writeFileSync(env, `# AEGIS — configuration de ce poste. Ne partagez pas ce fichier.\n# Clé à saisir dans Système > Administration pour ouvrir une session.\nDEFAULT_ADMIN_API_KEY=${secret()}\nSESSION_SECRET=${secret()}\n# Chiffre les clés de fournisseurs saisies dans l'application. À conserver avec vos sauvegardes.\nPROVIDER_SECRETS_KEY=${secret()}\nOBSIDIAN_VAULT_PATH=./AEGIS-Vault\n`, { flag: 'wx', mode: 0o600 });
   return { created: true, env };
 }
 

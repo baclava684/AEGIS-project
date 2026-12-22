@@ -1,7 +1,6 @@
 import http from 'node:http';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { createAppContext, runBootstrap } from './app.js';
+import { isMain } from './cli/isMain.js';
 import { loadConfig } from './config.js';
 import { applyPendingRestore } from './db/pendingRestore.js';
 import { needsInitialLoad, runInitialLoad } from './db/realWorkspace.js';
@@ -67,7 +66,10 @@ export function createHttpServer(ctx) {
 
     try {
       if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && ctx.bootstrapStatus && ctx.bootstrapStatus !== 'ready') {
-        return sendJson(res, 503, { error: 'Initialisation en cours ou échouée.' });
+        // Refus avant tout traitement : `starting` peut être rejoué sans risque, l'interface le fait seule.
+        return ctx.bootstrapStatus === 'failed'
+          ? sendJson(res, 503, { error: 'L’initialisation d’AEGIS a échoué : aucune modification n’est possible. Relancez l’application ; le journal en indique la cause.', code: 'startup_failed' })
+          : sendJson(res, 503, { error: 'Initialisation en cours : réessayez dans quelques secondes.', code: 'starting' }, { 'Retry-After': '1' });
       }
       // Santé, SEO, code client, identité visuelle, vitrine autonome, OpenAPI
       if (await system.handle(c)) return;
@@ -113,11 +115,15 @@ export function createHttpServer(ctx) {
 export function startDeferredBootstrap(ctx, bootstrap = runBootstrap) {
   if (ctx.bootstrapPromise) return ctx.bootstrapPromise;
   ctx.bootstrapStatus = 'starting';
-  ctx.bootstrapPromise = Promise.resolve().then(() => bootstrap(ctx)).then(() => {
+  ctx.bootstrapAbort = new AbortController();
+  ctx.bootstrapSignal = ctx.bootstrapAbort.signal;
+  ctx.bootstrapPromise = Promise.resolve().then(() => bootstrap(ctx)).then((outcome) => {
     ctx.bootstrapStatus = 'ready';
+    ctx.vaultProblem = outcome?.vaultProblem || null;
     if (!ctx.shuttingDown && ctx.config.enableScheduler) {
       ctx.scheduler.start();
       ctx.vaultSync?.start();
+      if (ctx.vaultProblem) retryVaultSync(ctx);
       // Base réelle sans aucun cours : première collecte complète en arrière-plan.
       if (ctx.config.enableLiveFetch && needsInitialLoad(ctx.db)) {
         ctx.logger.info('Première collecte réelle lancée', { job: 'initial_load' });
@@ -126,18 +132,36 @@ export function startDeferredBootstrap(ctx, bootstrap = runBootstrap) {
           .catch(() => ctx.logger.warn('Première collecte réelle interrompue', { job: 'initial_load', errorClass: 'transient' }));
       }
     }
-  }).catch(() => {
+  }).catch((err) => {
     ctx.bootstrapStatus = 'failed';
     ctx.scheduler.stop();
-    ctx.logger.error('Bootstrap différé échoué ; détails sensibles masqués.', { job: 'bootstrap' });
+    if (ctx.shuttingDown) return ctx.logger.info('Initialisation interrompue par l’arrêt', { job: 'bootstrap' });
+    return ctx.logger.error('Bootstrap différé échoué ; détails sensibles masqués.', { job: 'bootstrap', context: { code: err?.code || err?.name || null } });
   });
   return ctx.bootstrapPromise;
+}
+
+/** Vault indisponible au démarrage : le verrou d'un processus tué expire après 30 s, on retente juste après puis toutes les minutes. */
+function retryVaultSync(ctx, delayMs = 35_000) {
+  setTimeout(async () => {
+    if (ctx.shuttingDown || !ctx.vaultProblem) return;
+    try {
+      const out = await ctx.scheduler.runJob('vault_sync');
+      if (['ok', 'degraded'].includes(out?.status)) {
+        ctx.vaultProblem = null;
+        await ctx.scheduler.runJob('integrity_check');
+        return;
+      }
+    } catch { /* journalisé par le planificateur */ }
+    retryVaultSync(ctx, 60_000);
+  }, delayMs).unref();
 }
 
 /** Drain bootstrap, HTTP handlers and jobs (including timed-out handlers) before closing SQLite. */
 export async function shutdownServer(server, ctx, { timeoutMs = 30_000 } = {}) {
   ctx.shuttingDown = true;
   ctx.scheduler.stop();
+  ctx.bootstrapAbort?.abort(); // une première synchronisation s'arrête entre deux notes, elle reprendra au prochain démarrage
   const closed = new Promise((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
   server.closeIdleConnections?.();
   // Un navigateur garde des connexions ouvertes sans aucune requête (préconnexion) que close() attendrait
@@ -191,8 +215,7 @@ export async function startServer({ onPhase = () => {}, onExit = (code) => proce
   return { ctx, server, shutdown, port: address.port };
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isMain) {
+if (isMain(import.meta.url)) {
   const { shutdown } = await startServer();
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
