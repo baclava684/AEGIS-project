@@ -152,7 +152,7 @@ function buildLayerPrompt(layerKey, context) {
     {
       role: 'system',
       content: [
-        'Tu es un analyste financier rigoureux intégrer dans Méridien.',
+        'Tu es un analyste financier rigoureux intégré à AEGIS.',
         'Tu reçois les faits déterministes déjà calculés pour une couche d’analyse.',
         'Tu ne fais que INTERPRÉTER ces faits : produis une narration courte et un ajustement',
         'directionnel BORNE. Tu ne fabriques aucune donnée, aucun chiffre, aucune source.',

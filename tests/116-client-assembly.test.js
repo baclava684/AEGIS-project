@@ -11,7 +11,7 @@ test('Client SPA : le fichier servi est exactement l’assemblage des fragments,
   assert.equal(fs.readFileSync('src/web/appClient.js', 'utf8'), text, 'lancer npm run build:client');
   assert.ok(parts.length >= 10);
   assert.deepEqual([...parts].sort(), parts);
-  assert.match(text, /^\/\* Terminal web Méridien/);
+  assert.match(text, /^\/\* Terminal web AEGIS/);
   assert.ok(text.endsWith('})();\n'));
   for (const name of parts) assert.ok(text.includes(`// ===== src/web/client/${name} =====`), name);
   assert.ok(text.indexOf('src/web/client/00-core.js') < text.indexOf('src/web/client/95-navigation.js'));

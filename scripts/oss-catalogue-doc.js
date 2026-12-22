@@ -30,7 +30,7 @@ function category(r) {
   if (r.status === 'unreachable') return { cat: 'E', why: 'Dépôt introuvable ou privé à l’URL fournie (git : authentification demandée).' };
   if (r.kind === 'organisation') return { cat: 'D', why: 'Organisation : chaque sous-dépôt est à évaluer séparément.' };
   const fam = r.licence_detected?.family;
-  if (['network_copyleft', 'strong_copyleft', 'source_available'].includes(fam)) return { cat: 'E', why: `Code non réutilisable dans Méridien (licence ${FAMILY[fam]}) ; usage éventuel comme outil séparé, non distribué.` };
+  if (['network_copyleft', 'strong_copyleft', 'source_available'].includes(fam)) return { cat: 'E', why: `Code non réutilisable dans AEGIS (licence ${FAMILY[fam]}) ; usage éventuel comme outil séparé, non distribué.` };
   return { cat: 'D', why: 'Métadonnées et licence vérifiées ; code non inspecté (pile incompatible ou pas de besoin immédiat).' };
 }
 
@@ -38,7 +38,7 @@ const rows = registry.repositories.map((r) => ({ r, ...category(r) }));
 const count = (pred) => rows.filter(pred).length;
 const total = (s) => (s ? Object.values(s).reduce((a, b) => a + b, 0) : null);
 const out = [];
-out.push('# Catalogue de dépôts open source — Méridien', '');
+out.push('# Catalogue de dépôts open source — AEGIS', '');
 out.push(`Généré par \`scripts/oss-catalogue-doc.js\` le ${new Date().toISOString().slice(0, 10)} à partir de \`docs/oss/registry.json\` (balayage git du ${registry.generated_at.slice(0, 10)} : ${registry.method}) et de \`docs/oss/decisions.json\`.`, '');
 out.push(`- Entrées : ${rows.length} (dont ${count((x) => x.r.kind === 'organisation')} organisations) ; atteignables : ${count((x) => x.r.status === 'reachable')} ; introuvables : ${count((x) => x.r.status === 'unreachable')}.`);
 const bases = Object.values(decisions).reduce((m, d) => m.set(d.basis, (m.get(d.basis) || 0) + 1), new Map());

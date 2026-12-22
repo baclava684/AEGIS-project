@@ -1,6 +1,8 @@
 # AGENTS.md — Contrat de contribution pour IA autorisées
 
-Ce document permet à toute IA autorisée de comprendre, modifier et tester Méridien **sans le reconstruire**.
+Ce document permet à toute IA autorisée de comprendre, modifier et tester AEGIS **sans le reconstruire**.
+
+Le projet s'appelait Méridien : les identifiants techniques `meridien-*`, `MERIDIEN_*` et `Méridien-Vault` sont conservés volontairement (ADR-021).
 
 ## 1. Conventions de code
 
@@ -23,6 +25,10 @@ Ce document permet à toute IA autorisée de comprendre, modifier et tester Mér
 | Nouveau job périodique | `src/scheduler/scheduler.js` (`JOB_SPECS` + handler idempotent) |
 | Nouvel outil IA / MCP | `src/mcp/tools.js` + mise à jour de `MCP.md` et `openapi.yaml` |
 | Nouvelle route API | module de domaine `src/routes/<domaine>.js` (`handle(c)` renvoie `true` si la requête est traitée) ; l'ordre d'évaluation est `API_ROUTES` dans `src/server.js` (motifs qui se recouvrent : ne pas réordonner sans vérifier) ; helpers de réponse dans `src/http/responses.js` |
+| Nouveau module d'analyse AEGIS | `src/engine/intelligence/modules.js` (contrat `contract.js`) puis enregistrement dans `createDefaultRegistry()` |
+| Limite de risque | `src/risk/policy.js` (bornes) + `src/risk/engine.js` ; aucun import depuis `src/engine/intelligence/` ou un modèle |
+| Ordre simulé | `src/paper/` ; transitions dans `orders.js` |
+| Marque et couleurs | `src/web/brand.js`, `THEME_TOKENS` de `src/web/styles.js`, puis `npm run build:brand` |
 | Nouvelle commande CLI (lecture seule) | `src/cli/meridien.js` (`COMMANDS`) + `docs/CLI.md` + `tests/115-cli.test.js` |
 
 ## 3. Invariants qu'il est INTERDIT de casser
@@ -37,6 +43,8 @@ Ce document permet à toute IA autorisée de comprendre, modifier et tester Mér
 8. **Écritures authentifiées** : toute écriture API exige une clé scoppée ou une session (anti-CSRF inclus). Le mode démonstration (`REQUIRE_AUTH_FOR_WRITES=false`) est une option explicite et ne doit jamais devenir le défaut ; l'administration et le pont MCP restent toujours protégés.
 9. **Vitrine autonome** : `meridien.html` doit rester fonctionnel hors ligne ; tout appel API y est conditionné à `location.protocol` http(s) et possède un repli local.
 10. **Signal sectoriel** : le momentum propre à un titre ne peut pas être étiqueté ou utilisé comme signal sectoriel. La couche `secteur` reste indisponible dans le score tant qu'un signal relatif point-in-time n'est pas validé conformément à ADR-013.
+
+11. **Simulation uniquement** : aucun connecteur de courtage, aucun mode réel. Le moteur de risque reste indépendant des modèles, une décision ne crée jamais d'ordre et un modèle rejeté ne peut pas être activé (ADR-020).
 
 ## 4. Protocole obligatoire avant tout commit
 

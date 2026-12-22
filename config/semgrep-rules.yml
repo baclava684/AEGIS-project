@@ -1,4 +1,4 @@
-# Règles semgrep locales pour l'audit statique de Méridien (`npm run audit:static`).
+# Règles semgrep locales pour l'audit statique d’AEGIS (`npm run audit:static`).
 # Conçues pour un codebase Node ES Modules sans framework : ciblent les classes de
 # risques réelles (injection de commandes, code évaluable, SQL concaténé, transport
 # en clair, matériel de clé). Exécutées hors ligne (`--metrics=off`), aucune règle

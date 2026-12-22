@@ -34,7 +34,7 @@
   function chartTheme() {
     return {
       text: cssVar('--text-low', '#7B848C'), grid: cssVar('--viz-grid', 'rgba(255,255,255,.055)'),
-      up: cssVar('--up', '#22C58B'), down: cssVar('--down', '#F0554F'), accent: cssVar('--accent', '#C8A96A'),
+      up: cssVar('--up', '#3DBE8B'), down: cssVar('--down', '#EC6E67'), accent: cssVar('--accent', '#86B6E0'),
       info: cssVar('--info', '#5B9BD5'), hi: cssVar('--text-hi', '#F2F5F6'), font: cssVar('--font-mono', 'monospace'),
     };
   }
@@ -187,7 +187,7 @@
     }).join('');
     host.querySelector('[data-factors-body]').innerHTML = `
       <p class="t-micro">${t('factors.intro', { date: esc(data.study.date || ''), n: data.study.universe ?? t('common.na'), h: data.study.horizon_sessions ?? t('common.na') })}</p>
-      <div class="c-table-wrap"><table class="c-table">
+      <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table">
         <thead><tr><th scope="col">${t('factors.colFactor')}</th><th scope="col">${t('factors.colPosition')}</th><th scope="col">${t('factors.colPercentile')}</th><th scope="col">${t('factors.colReading')}</th><th scope="col">${t('factors.colIc')}</th></tr></thead>
         <tbody>${rows}</tbody>
       </table></div>
@@ -380,8 +380,8 @@
     ${[['/strategies', t('strategies.subnavOverview')], ['/discord', t('strategies.subnavDiscord')], ['/assistant', t('strategies.subnavAssistant')]].map(([href, label]) => `<a href="${href}" data-link class="c-btn c-btn--sm ${href === current ? 'c-btn--primary' : 'c-btn--ghost'}" ${href === current ? 'aria-current="page"' : ''}>${label}</a>`).join('')}
   </nav>`;
   const pageHeader = (kicker, title, actions = '') => `
-    <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;">
+    <div class="c-page-head">
       <div style="min-width:0;overflow-wrap:anywhere;"><span class="t-micro">${kicker}</span><h1>${title}</h1></div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;">${actions}</div>
+      <div class="c-page-head__actions">${actions}</div>
     </div>`;
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# Méridien — installateur de raccourci bureau
+# AEGIS — installateur de raccourci bureau
 #
 # Installe, pour l'utilisateur courant :
 #   1. l'icône dans ~/.local/share/icons/hicolor/512x512/apps/meridien.png
@@ -36,7 +36,7 @@ DESKTOP_DIR="$(desktop_dir)"
 if [ "${1:-}" = "--uninstall" ]; then
   rm -f "${APP_DST}" "${DESKTOP_DIR}/Meridien.desktop" "${ICON_DST}"
   command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "${HOME}/.local/share/applications" >/dev/null 2>&1 || true
-  echo "Raccourci Méridien supprimé."
+  echo "Raccourci AEGIS supprimé."
   exit 0
 fi
 
@@ -68,4 +68,4 @@ echo "  • Bureau        : ${DESKTOP_DIR}/Meridien.desktop"
 echo "  • Menu d'applis : ${APP_DST}"
 echo "  • Icône         : ${ICON_DST}"
 echo
-echo "Double-cliquez sur « Méridien » : le serveur démarre et le terminal s'ouvre sur http://localhost:3000/"
+echo "Double-cliquez sur « AEGIS » : le serveur démarre et le terminal s'ouvre sur http://localhost:3000/"

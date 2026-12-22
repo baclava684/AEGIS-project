@@ -31,7 +31,7 @@ try {
   const home = await fetch(`${base}/`);
   assert.equal(home.status, 200);
   const homeHtml = await home.text();
-  assert.ok(homeHtml.includes('Méridien'));
+  assert.ok(homeHtml.includes('AEGIS'));
 
   // 2. LIVRABLE A (meridien.html)
   const landing = await fetch(`${base}/meridien.html`);

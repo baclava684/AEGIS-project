@@ -1,3 +1,4 @@
+import { processPortfolio } from '../paper/engine.js';
 import { runWalkForwardValidation } from '../engine/walkForward.js';
 import { evaluateAlerts, recordJobHealthEvents } from '../engine/alerts.js';
 import { dispatchAlertWebhooks } from '../engine/alertNotify.js';
@@ -48,6 +49,10 @@ export const JOB_SPECS = [
   { name: 'integrity_check', schedule: { weeklyAt: { weekday: 0, at: '04:00' } }, timeoutMs: 10 * 60_000, window: 'Dimanche 04:00 CET', retries: 1 },
   { name: 'healthcheck', schedule: { everyMs: 60_000 }, timeoutMs: 5_000, window: '1 min', retries: 1 },
   // Alertes de marché : après les cours, sur les seules observations locales éligibles (idempotent).
+  // Portefeuille SIMULÉ puis décisions : après la collecte de l'historique du jour (18:45). Aucun ordre n'est créé seul.
+  { name: 'paper_process', schedule: { dailyAt: '19:20', days: [1, 2, 3, 4, 5] }, timeoutMs: 120_000, window: '19:20 CET ouvrés (simulation)', retries: 2 },
+  { name: 'intelligence_refresh', schedule: { dailyAt: '19:35', days: [1, 2, 3, 4, 5] }, timeoutMs: 5 * 60_000, window: '19:35 CET ouvrés', retries: 1 },
+  { name: 'strategy_validation', schedule: { weeklyAt: { weekday: 0, at: '20:40' } }, timeoutMs: 15 * 60_000, window: 'Dimanche 20:40', retries: 1 },
   { name: 'evaluate_alerts', schedule: { everyMs: 5 * 60_000, days: [1, 2, 3, 4, 5], from: '09:05', to: '18:00' }, timeoutMs: 30_000, window: '09:05-18:00 CET ouvrés', retries: 2 },
 ];
 
@@ -61,7 +66,7 @@ export const RESEARCH_JOB_SPEC = {
 };
 
 export class JobScheduler {
-  constructor({ db, vault, ingestion, pipeline, logger, backoffMs = [2000, 8000, 30000], discord = {}, timezone = 'Europe/Paris', specs = JOB_SPECS, research = null, researchAutoRun = false, production = false, alertsAllowDemoOwner = false, config = null, fetchImpl = fetch }) {
+  constructor({ db, vault, ingestion, pipeline, logger, backoffMs = [2000, 8000, 30000], discord = {}, timezone = 'Europe/Paris', specs = JOB_SPECS, research = null, intelligence = null, researchAutoRun = false, production = false, alertsAllowDemoOwner = false, config = null, fetchImpl = fetch }) {
     this.db = db;
     installJobWriteFence(db);
     this.vault = vault;
@@ -72,6 +77,7 @@ export class JobScheduler {
     this.discord = discord;
     this.timezone = timezone;
     this.research = research;
+    this.intelligence = intelligence;
     this.researchAutoRun = researchAutoRun === true;
     // Règles « local-demo » évaluées seulement si l'instance est explicitement en démonstration.
     this.alertsAllowDemoOwner = alertsAllowDemoOwner === true;
@@ -185,6 +191,21 @@ export class JobScheduler {
       model_validation: async () => {
         const r = await runWalkForwardValidation(this.db, { timezone: this.timezone });
         return { rows: r.n, degraded: r.n === 0, details: { run_id: r.run_id, tickers: r.tickers, coverage_p10_p90: r.coverage_p10_p90, brier_skill_score: r.brier_skill_score, pinball_mean: r.pinball_mean, interval_scale: r.interval_calibration?.interval_scale ?? null, duration_ms: r.duration_ms } };
+      },
+      paper_process: async () => {
+        const r = processPortfolio(this.db);
+        return { rows: r.sessions, degraded: r.status === 'waiting_for_data' || r.reconciliation?.ok === false, details: { status: r.status, waiting_for: r.waiting_for, reconciled: r.reconciliation?.ok ?? null } };
+      },
+      intelligence_refresh: async () => {
+        if (!this.intelligence) return { rows: 0, details: { skipped: 'service_unavailable' } };
+        const r = await this.intelligence.refresh();
+        return { rows: r.new_records, details: { as_of: r.as_of, regime: r.regime, decisions: r.decisions } };
+      },
+      // Étude walk-forward des stratégies et du régime : met à jour le registre, n'active jamais un modèle.
+      strategy_validation: async () => {
+        if (!this.intelligence) return { rows: 0, details: { skipped: 'service_unavailable' } };
+        const r = await this.intelligence.study();
+        return { rows: r.recorded, degraded: r.status !== 'completed', details: { status: r.status, demoted: r.demoted ?? [] } };
       },
       // Prévisions quotidiennes de la liste de suivi, après la collecte de l'historique du jour.
       forecast_daily: async () => this.handlers.forecast_run(),

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# Méridien — lanceur bureau
+# AEGIS — lanceur bureau
 # Démarre le serveur local si nécessaire, puis ouvre le terminal en plein
 # écran dans un navigateur compatible. Aucune dépendance externe, idempotent.
 # ---------------------------------------------------------------------------
@@ -37,15 +37,15 @@ if ! is_up; then
 fi
 
 if ! is_up; then
-  MSG="Méridien n'a pas pu démarrer. Journal : ${LOG}"
-  command -v notify-send >/dev/null 2>&1 && notify-send "Méridien" "$MSG"
+  MSG="AEGIS n'a pas pu démarrer. Journal : ${LOG}"
+  command -v notify-send >/dev/null 2>&1 && notify-send "AEGIS" "$MSG"
   echo "$MSG" >&2
   exit 1
 fi
 
 # --start-fullscreen reproduit F11, contrairement à --kiosk qui le désactive.
 # Un profil dédié empêche une instance déjà ouverte du navigateur d'ignorer
-# les options de démarrage. Il conserve les réglages de Méridien entre les lancements.
+# les options de démarrage. Il conserve les réglages d’AEGIS entre les lancements.
 # MERIDIEN_BROWSER permet d'indiquer un exécutable Chromium non présent dans PATH.
 mkdir -p "$BROWSER_PROFILE"
 launch_fullscreen_browser() {

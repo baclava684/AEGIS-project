@@ -8,7 +8,7 @@
  *
  * Écarts d'adaptation par rapport à l'amont :
  * - port JavaScript pur, sans dépendance (pas de pandas, numpy ni scipy) ;
- * - DÉTECTION SEULE : yfinance « répare » (reconstruction par l'intraday, mise à l'échelle), Méridien
+ * - DÉTECTION SEULE : yfinance « répare » (reconstruction par l'intraday, mise à l'échelle), AEGIS
  *   signale (`quality_flags`) et suggère un facteur ; aucune valeur stockée n'est modifiée ;
  * - la clôture n'est jamais annulée ni réécrite (elle est validée ailleurs) ; seule la copie `cleaned`
  *   de `assessBars` met à `null` la cellule OHLC fautive, avec le drapeau correspondant ;

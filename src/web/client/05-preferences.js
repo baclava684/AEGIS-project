@@ -6,6 +6,7 @@
 
   const PREFS_KEY = 'meridien_prefs';
   const ACCENT_PRESETS = [
+    { id: 'steel', dark: '#86B6E0', light: '#1D5283' },
     { id: 'gold', dark: '#C8A96A', light: '#735720' },
     { id: 'blue', dark: '#6AA8FF', light: '#1F5FB8' },
     { id: 'emerald', dark: '#3FCF98', light: '#0E7350' },
@@ -15,14 +16,14 @@
   ];
   // Couleurs de hausse / baisse : classique, adaptée aux daltoniens (bleu/orange), convention asiatique.
   const MARKET_PALETTES = {
-    classic: { dark: ['#22C58B', '#F0554F'], light: ['#0F7A53', '#C2302B'] },
+    classic: { dark: ['#3DBE8B', '#EC6E67'], light: ['#0F6B4B', '#AD2F29'] },
     colorblind: { dark: ['#5AA9FF', '#FF9F43'], light: ['#1F5FB8', '#A65300'] },
-    inverted: { dark: ['#F0554F', '#22C58B'], light: ['#C2302B', '#0F7A53'] },
+    inverted: { dark: ['#EC6E67', '#3DBE8B'], light: ['#AD2F29', '#0F6B4B'] },
   };
-  const THEME_BG = { dark: '#07090B', light: '#F7F6F2' };
+  const THEME_BG = { dark: '#0A0F14', light: '#F4F6F8' };
   const PREF_DEFAULTS = Object.freeze({
     theme: 'dark',            // dark | light | system
-    accent: 'gold',           // id de preset ou couleur #RRGGBB
+    accent: 'steel',          // id de preset ou couleur #RRGGBB
     market: 'classic',        // classic | colorblind | inverted
     density: 'comfortable',   // compact | comfortable | spacious
     fontScale: '100',         // 90 | 100 | 110 | 125
@@ -47,7 +48,7 @@
     cardTilt: ['on', 'off'],
     width: ['standard', 'full'],
     sidebar: ['narrow', 'standard', 'wide'],
-    home: ['/', '/analyses', '/previsions', '/recommandations', '/strategies', '/insider', '/movers', '/dividendes', '/alertes', '/recherche', '/journal'],
+    home: ['/', '/marche', '/decisions', '/simulation', '/risque', '/modeles', '/analyses', '/previsions', '/recommandations', '/strategies', '/insider', '/movers', '/dividendes', '/alertes', '/recherche', '/journal'],
     refresh: ['0', '30', '60', '300'],
   };
   const HEX_RE = /^#[0-9a-f]{6}$/i;
@@ -66,6 +67,9 @@
   function loadPrefs() {
     let stored = null;
     try { stored = parseJson(localStorage.getItem(PREFS_KEY), null); } catch { stored = null; }
+    // L'accent « or » était l'ancien défaut, enregistré sans avoir été choisi : il cède la place à celui d'AEGIS.
+    // Après cette bascule (identity: 2), « or » redevient un choix explicite et il est respecté.
+    if (stored && stored.identity !== 2 && stored.accent === 'gold') stored.accent = PREF_DEFAULTS.accent;
     const prefs = sanitizePrefs(stored);
     // Compatibilité : l’ancien réglage de thème isolé reste respecté.
     if (!stored || !stored.theme) {
@@ -83,7 +87,7 @@
   function savePrefs(next) {
     prefs = sanitizePrefs(next);
     try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ ...prefs, identity: 2 }));
       if (prefs.theme !== 'system') localStorage.setItem('meridien_theme', prefs.theme);
     } catch {
       // Stockage indisponible : préférences valables pour la session seulement.
@@ -168,11 +172,11 @@
       style.setProperty('--up-soft', rgba(up, 0.12));
       style.setProperty('--down', down);
       style.setProperty('--down-soft', rgba(down, 0.12));
-      const radius = { square: ['2px', '3px', '4px'], standard: ['6px', '10px', '16px'], round: ['10px', '16px', '24px'] }[prefs.radius];
+      const radius = { square: ['0', '0', '0'], standard: ['2px', '3px', '4px'], round: ['5px', '8px', '12px'] }[prefs.radius];
       style.setProperty('--r-sm', radius[0]);
       style.setProperty('--r-md', radius[1]);
       style.setProperty('--r-lg', radius[2]);
-      style.setProperty('--side-w', { narrow: '196px', standard: '236px', wide: '280px' }[prefs.sidebar]);
+      style.setProperty('--side-w', { narrow: '188px', standard: '212px', wide: '264px' }[prefs.sidebar]);
       style.setProperty('--font-scale', String(Number(prefs.fontScale) / 100));
     }
     html.setAttribute('data-density', prefs.density);

@@ -16,7 +16,7 @@
   function renderSettings() {
     const L = (key) => t(`settings.${key}`);
     const opts = (field, keys) => PREF_CHOICES[field].map((value, i) => ({ value, label: L(`${field}.${keys ? keys[i] : value}`) }));
-    const homeOptions = PREF_CHOICES.home.map((value) => ({ value, label: esc(value === '/' ? t('nav.dashboard') : value) }));
+    const homeOptions = PREF_CHOICES.home.map((value) => ({ value, label: esc(navLinks.find((a) => a.getAttribute('href') === value)?.textContent.trim() || value) }));
     const swatches = ACCENT_PRESETS.map((p) => {
       const color = p[effectiveTheme()];
       const on = prefs.accent === p.id;

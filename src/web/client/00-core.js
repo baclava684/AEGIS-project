@@ -23,6 +23,8 @@
   } catch { /* stockage local indisponible */ }
   document.documentElement.setAttribute('lang', locale === 'en' ? 'en' : 'fr');
   const root = document.getElementById('app-main');
+  const markNode = document.querySelector?.('.c-brand__logo');
+  const BRAND_MARK = markNode?.innerHTML ? `<svg viewBox="0 0 64 64" focusable="false">${markNode.innerHTML}</svg>` : '';
   const navLinks = [...document.querySelectorAll('#main-nav a')];
   // Traduction : locale active -> fr-FR -> clé. Les valeurs peuvent contenir du HTML.
   const t = (key, vars) => {
@@ -88,13 +90,18 @@
   }
 
   /** Appels API : en-tête anti-CSRF sur toute écriture, erreurs typées. */
-  async function api(url, opts = {}) {
+  let navigationId = 0;
+  /** `background: true` : appel indépendant de la page affichée (badges, santé). */
+  async function api(url, { background = false, ...opts } = {}) {
+    const mine = navigationId;
     const method = String(opts.method || 'GET').toUpperCase();
     const headers = { ...(opts.headers || {}) };
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
     if (method !== 'GET' && method !== 'HEAD') headers['X-Requested-With'] = 'meridien-spa';
     const res = await fetch(url, { ...opts, method, headers, credentials: 'same-origin' });
     const text = await res.text();
+    // La page a changé pendant la lecture : la réponse ne doit plus rien dessiner. L'attente est abandonnée.
+    if (!background && method === 'GET' && mine !== navigationId) return new Promise(() => {});
     let data = {};
     if (text) {
       try {
@@ -138,7 +145,7 @@
 
   async function refreshHealth() {
     try {
-      const h = await api('/health');
+      const h = await api('/health', { background: true });
       const footer = document.getElementById('footer-health');
       footer.className = `c-status c-status--${h.status === 'ok' ? 'ok' : h.status === 'degraded' ? 'degraded' : 'down'}`;
       footer.innerHTML = `<span class="c-status__dot"></span>${t('common.status')} : ${esc(h.status.toUpperCase())}`
@@ -153,7 +160,7 @@
           + (h.unverified_legacy_data ? t('common.unverifiedHistory') : '')
           + (h.status !== 'ok' ? `${t('common.partialData')} — ${t('common.mode')} ${h.status.toUpperCase()}`
             + ` · ${t('common.sourcesDown')} : ${((h.sources?.sourcesDown || []).join(', ') || t('common.noneDown'))}`
-            + ` · ${t('status.lastSync')} : ${h.vault.synced_at || t('common.unknown')}` : '');
+            + ` · ${t('status.vaultShort')} : ${h.vault.synced_at ? dateTimeFr(h.vault.synced_at) : t('common.notSynced')}` : '');
       } else {
         banner.hidden = true;
       }
@@ -186,7 +193,7 @@
         flushPara();
         closeList();
         if (inCode) {
-          out.push(`<pre class="c-code">${esc(codeBuf.join('\n'))}</pre>`);
+          out.push(`<pre class="c-code" tabindex="0">${esc(codeBuf.join('\n'))}</pre>`);
           codeBuf = [];
           inCode = false;
         } else {
@@ -222,7 +229,7 @@
     }
     flushPara();
     closeList();
-    if (inCode) out.push(`<pre class="c-code">${esc(codeBuf.join('\n'))}</pre>`);
+    if (inCode) out.push(`<pre class="c-code" tabindex="0">${esc(codeBuf.join('\n'))}</pre>`);
     return out.join('\n');
   }
 

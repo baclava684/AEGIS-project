@@ -309,7 +309,7 @@ export class ObsidianVaultClient {
             ticker: null,
             created: now,
             updated: now,
-            source: { name: 'Méridien', url: null, retrieved_at: now },
+            source: { name: 'AEGIS', url: null, retrieved_at: now },
             status: 'active',
             confidence: null,
             links: [],
@@ -339,7 +339,7 @@ type: company
 ticker: null
 created: 2026-12-01T00:00:00+01:00
 updated: 2026-12-01T00:00:00+01:00
-source: { name: "Méridien", url: null, retrieved_at: null }
+source: { name: "AEGIS", url: null, retrieved_at: null }
 status: open
 confidence: null
 links: []
@@ -648,7 +648,7 @@ type: conflict
 ticker: ${note.ticker || 'null'}
 created: ${now}
 updated: ${now}
-source: { name: "Méridien", url: null, retrieved_at: ${JSON.stringify(now)} }
+source: { name: "AEGIS", url: null, retrieved_at: ${JSON.stringify(now)} }
 status: open
 links: [${JSON.stringify(path.posix.basename(relPath, '.md'))}]
 tags: ["conflit"]
@@ -724,7 +724,7 @@ ${diskAuto.trim()}
         ticker: note.ticker ?? null,
         created,
         updated: note.updated || now,
-        source: note.source || { name: 'Méridien', url: null, retrieved_at: now },
+        source: note.source || { name: 'AEGIS', url: null, retrieved_at: now },
         status: note.status || 'open',
         confidence: note.confidence ?? null,
         links,
@@ -1292,7 +1292,7 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
           status: 'active',
           links,
           tags: ['moc', 'navigation', ...extraTags],
-          source: { name: 'Méridien — navigation', url: null, retrieved_at: now },
+          source: { name: 'AEGIS — navigation', url: null, retrieved_at: now },
           autoBody,
         }, { skipUnchanged: true });
         const status = res.queued ? 'queued' : res.unchanged ? 'unchanged' : 'written';

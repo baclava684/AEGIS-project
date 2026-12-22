@@ -1,6 +1,8 @@
 // Fragment du client SPA — Navigation, badges, démarrage.
 // Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function navigate(pathname, push = true) {
+    navigationId += 1;
+    const mine = navigationId;
     const clean = pathname.replace(/\/+$/, '') || '/';
     if (push && window.location.pathname !== clean) {
       window.history.pushState({}, '', clean);
@@ -22,16 +24,23 @@
     }
     disposeCharts();
     const match = ROUTES.map(([re, fn]) => [re.exec(clean), fn]).find(([m]) => m);
+    // Le terminal s'affiche tout de suite : la page de garde ne couvre que le chargement du code, le squelette celui des données.
+    root.innerHTML = skeleton();
+    hideSplash();
     try {
       if (match) await match[1](match[0]);
       else renderNotFound();
     } catch (err) {
-      root.innerHTML = errorCard(err);
-    } finally {
-      // Un splash ne doit jamais masquer un terminal rendu (ou son erreur).
-      const splash = document.getElementById('app-splash');
-      if (splash) { splash.hidden = true; splash.setAttribute('aria-hidden', 'true'); }
+      if (mine === navigationId) root.innerHTML = errorCard(err);
     }
+  }
+
+  function hideSplash() {
+    const splash = document.getElementById('app-splash');
+    if (!splash) return;
+    splash.setAttribute('aria-hidden', 'true');
+    splash.classList.add('is-hidden');
+    setTimeout(() => { splash.hidden = true; }, 240);
   }
 
   /** Nombre de déclenchements non lus dans le lien de navigation « Alertes » (session avec read:data). */
@@ -42,7 +51,7 @@
     const canRead = Array.isArray(scopes) && (scopes.includes('read:data') || scopes.includes('admin:jobs'));
     let unread = 0;
     if (canRead) {
-      try { unread = (await api('/api/v1/alerts/events?unread=1&limit=1')).unread || 0; } catch { unread = 0; }
+      try { unread = (await api('/api/v1/alerts/events?unread=1&limit=1', { background: true })).unread || 0; } catch { unread = 0; }
     }
     link.textContent = unread > 0 ? `${base} (${unread})` : base;
     if (unread > 0) link.setAttribute('aria-label', t('nav.alertsUnread', { n: unread }));
@@ -53,7 +62,7 @@
     const badge = document.getElementById('session-badge');
     if (!badge) return;
     try {
-      const me = await api('/api/v1/auth/me');
+      const me = await api('/api/v1/auth/me', { background: true });
       badge.textContent = me.authenticated ? t('common.sessionNamed', { name: me.principal.name }) : t('common.notConnected');
       badge.className = `c-chip ${me.authenticated ? 'c-chip--up' : 'c-chip--fait'}`;
       refreshAlertsBadge(me.authenticated ? (me.principal.scopes || []) : null);
@@ -134,22 +143,10 @@
         const dy = (e.clientY - r.top) / r.height - 0.5;
         card.style.transform = `perspective(900px) rotateY(${(dx * 4).toFixed(2)}deg) rotateX(${(-dy * 4).toFixed(2)}deg) translateY(-3px)`;
       }
-      // Inclinaison réactive de la scène 3D du globe selon le pointeur (profondeur)
-      const scene = document.querySelector('.c-hero3d__scene');
-      if (scene) {
-        const r = scene.getBoundingClientRect();
-        if (r.width && r.height) {
-          const dx = (e.clientX - r.left) / r.width - 0.5;
-          const dy = (e.clientY - r.top) / r.height - 0.5;
-          scene.style.transform = `perspective(900px) rotateX(${(-dy * 6).toFixed(2)}deg) rotateY(${(dx * 6).toFixed(2)}deg)`;
-        }
-      }
     };
     document.addEventListener('pointerleave', () => {
       document.querySelectorAll('.c-card').forEach((card) => { card.style.transform = ''; });
       tiltedCard = null;
-      const scene = document.querySelector('.c-hero3d__scene');
-      if (scene) scene.style.transform = '';
     }, true);
   }
 

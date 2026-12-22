@@ -1,6 +1,6 @@
 @echo off
 REM ---------------------------------------------------------------
-REM  Méridien — lanceur Windows
+REM  AEGIS — lanceur Windows
 REM  Démarre le serveur local (si absent) puis ouvre le terminal en plein écran.
 REM ---------------------------------------------------------------
 setlocal

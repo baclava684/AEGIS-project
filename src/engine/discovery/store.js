@@ -5,7 +5,7 @@
  * au holdout sont conservés. Les transitions sont journalisées : un candidat
  * généré n'est jamais confondu avec une expérience terminée ou validée.
  *
- * La base est indépendante de la base applicative Méridien. Elle peut donc
+ * La base est indépendante de la base applicative AEGIS. Elle peut donc
  * vivre dans `data/research.db` sans modifier le schéma de production.
  *
  * @module engine/discovery/store

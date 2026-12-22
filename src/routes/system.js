@@ -3,7 +3,7 @@ import path from 'node:path';
 import { ROOT_DIR } from '../config.js';
 import { countDemoRows, countUnverifiedLegacyRows } from '../db/demoData.js';
 import { sendJson, sendText, HEAD_REQUEST } from '../http/responses.js';
-import { sendVendorAsset } from '../web/vendorAssets.js';
+import { sendFontAsset, sendVendorAsset } from '../web/vendorAssets.js';
 
 // Icônes/matière de marque : fichiers binaires servis depuis `assets/` (liste blanche stricte, pas de traversée).
 const BRAND_ASSETS = new Map([
@@ -14,6 +14,8 @@ const BRAND_ASSETS = new Map([
   ['/icon-256.png', ['icons/icon-256.png', 'image/png']],
   ['/icon-512.png', ['icons/icon-512.png', 'image/png']],
   ['/apple-touch-icon.png', ['icons/apple-touch-icon.png', 'image/png']],
+  ['/brand/aegis-app-icon.svg', ['brand/aegis-app-icon.svg', 'image/svg+xml']],
+  ...['primary', 'secondary', 'stacked', 'symbol'].flatMap((kind) => ['dark', 'light'].map((tone) => [`/brand/aegis-${kind}-${tone}.svg`, [`brand/aegis-${kind}-${tone}.svg`, 'image/svg+xml']])),
   ['/manifest.webmanifest', ['manifest.webmanifest', 'application/manifest+json; charset=utf-8']],
 ]);
 
@@ -34,14 +36,27 @@ function sendBrandAsset(res, pathname) {
   return true;
 }
 
+/**
+ * Marqueurs de provenance de `/health`. Leur calcul relit toutes les tables sources : il est donc réutilisé tant que
+ * la base n'a pas changé (`total_changes` pour cette connexion, `data_version` pour les autres processus).
+ */
+const provenanceCache = new WeakMap();
+function provenanceFlags(db) {
+  const key = `${db.prepare('SELECT total_changes() AS n').get().n}:${db.prepare('PRAGMA data_version').get().data_version}`;
+  const known = provenanceCache.get(db);
+  if (known?.key === key) return known;
+  const flags = { key, demo: countDemoRows(db) > 0, legacy: countUnverifiedLegacyRows(db) > 0 };
+  provenanceCache.set(db, flags);
+  return flags;
+}
+
 export function buildHealthPayload(ctx) {
   let dbOk = true;
   let demoData = null;
   let unverifiedLegacy = null;
   try {
     ctx.db.prepare('SELECT 1').get();
-    demoData = countDemoRows(ctx.db) > 0;
-    unverifiedLegacy = countUnverifiedLegacyRows(ctx.db) > 0;
+    ({ demo: demoData, legacy: unverifiedLegacy } = provenanceFlags(ctx.db));
   } catch {
     dbOk = false;
   }
@@ -97,7 +112,7 @@ export async function handle(c) {
   if (method === 'GET' && pathname === '/sitemap.xml') {
     const tickers = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker ASC').all().map((r) => r.ticker);
     const slugs = db.prepare('SELECT slug FROM journal_posts ORDER BY published_at DESC').all().map((r) => r.slug);
-    const paths = ['/', '/methode', '/analyses', '/previsions', '/registre', '/recommandations', '/strategies', '/calendrier', '/discord', '/rapports', '/acces', '/journal',
+    const paths = ['/', '/marche', '/decisions', '/risque', '/modeles', '/methode', '/analyses', '/previsions', '/registre', '/recommandations', '/strategies', '/calendrier', '/discord', '/rapports', '/acces', '/journal',
       ...tickers.map((t) => `/analyses/${t}`), ...slugs.map((s) => `/journal/${s}`)];
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((p) => `  <url><loc>${config.siteUrl || 'https://meridien.local'}${p}</loc></url>`).join('\n')}\n</urlset>`;
     return sendText(res, 200, xml, 'application/xml; charset=utf-8');
@@ -118,10 +133,10 @@ export async function handle(c) {
   // 3 bis. Identité visuelle : favicon, icônes PWA, manifeste (aucune dépendance externe)
   if (method === 'GET' && sendBrandAsset(res, pathname)) return true;
   // 3 ter. Bibliothèques navigateur vendorisées (même origine, SHA-256 vérifié, jamais de CDN)
-  if (method === 'GET' && sendVendorAsset(res, pathname)) return true;
+  if (method === 'GET' && (sendVendorAsset(res, pathname) || sendFontAsset(res, pathname))) return true;
 
   // 4. LIVRABLE A (fichier autonome) & OpenAPI spec
-  if (method === 'GET' && pathname === '/meridien.html') {
+  if (method === 'GET' && (pathname === '/aegis.html' || pathname === '/meridien.html')) {
     let html = fs.readFileSync(path.join(ROOT_DIR, 'meridien.html'), 'utf8');
     // URL publique de l'instance : canonical + JSON-LD de la vitrine suivent SITE_URL (aucune réécriture du fichier).
     if (config.siteUrl) html = html.split('https://meridien.local').join(config.siteUrl);

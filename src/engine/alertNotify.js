@@ -142,11 +142,11 @@ export function validateWebhookUrl(rawUrl, kind = 'generic') {
 }
 
 export function formatWebhookPayload(kind, event) {
-  const title = event.ticker ? `[Méridien] ${event.ticker} — ${event.kind}` : `[Méridien] Alerte — ${event.kind}`;
+  const title = event.ticker ? `[AEGIS] ${event.ticker} — ${event.kind}` : `[AEGIS] Alerte — ${event.kind}`;
   const text = `${title}\n${event.summary || 'Événement détecté.'}${event.date ? ` (${event.date})` : ''}`;
   if (kind === 'discord') {
     return {
-      username: 'Méridien',
+      username: 'AEGIS',
       embeds: [{
         title: title.slice(0, 240),
         description: String(event.summary || 'Événement détecté.').slice(0, 1000),
@@ -236,7 +236,7 @@ export async function testAlertWebhook(db, config, id, ownerId, { fetchImpl = nu
       kind: 'connectivity_test',
       ticker: null,
       date: now.slice(0, 10),
-      summary: 'Test de connectivité Méridien (aucune alerte de marché réelle).',
+      summary: 'Test de connectivité AEGIS (aucune alerte de marché réelle).',
       payload: { test: true },
     }));
     const sig = crypto.createHmac('sha256', key).update(body).digest('hex');

@@ -1,5 +1,5 @@
 /**
- * CLI `meridien` — consulter et scripter les résultats de Méridien depuis un terminal.
+ * CLI `meridien` — consulter et scripter les résultats d’AEGIS depuis un terminal.
  *
  * Lecture seule sur la base locale (`DB_PATH` ou `--db`) : aucune écriture, aucun appel réseau, aucun ordre.
  * Sorties : `table` (défaut, lisible), `json` (scripts), `csv` / `excel` (tableurs) selon la commande.
@@ -16,7 +16,7 @@ import { SNAPSHOT_PATTERN } from '../db/backup.js';
 
 export const CLI_VERSION = '1.0.0';
 
-const USAGE = `Méridien — interface en ligne de commande (lecture seule)
+const USAGE = `AEGIS — interface en ligne de commande (lecture seule)
 
 Usage : meridien <commande> [options]
 

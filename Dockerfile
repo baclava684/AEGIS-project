@@ -1,4 +1,4 @@
-# Image de conteneur minimale pour Méridien (zéro dépendance runtime).
+# Image de conteneur minimale pour AEGIS (zéro dépendance runtime).
 # Démarrage local :
 #   docker build -t meridien .
 #   docker run --rm -p 127.0.0.1:3000:3000 -v meridien-data:/app/data meridien

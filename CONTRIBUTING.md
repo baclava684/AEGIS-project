@@ -1,4 +1,4 @@
-# Contributing to Méridien
+# Contributing to AEGIS
 
 I welcome any contribution. If this is your first contribution, say so and tell us which step you need help with. A clear question is enough to start a conversation.
 

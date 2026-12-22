@@ -80,6 +80,8 @@
 
   function enhanceTables(scope) {
     scope.querySelectorAll('table.c-table:not([data-export-ready]):not([data-export="off"])').forEach((table) => {
+      // Rien à exporter (corps vide ou ligne « aucun résultat ») : pas de boutons.
+      if (![...table.tBodies].some((body) => [...body.rows].some((row) => row.cells.length > 1))) return;
       table.setAttribute('data-export-ready', '');
       const anchor = table.closest('.c-table-wrap') || table;
       if (anchor.closest('[data-export="off"]')) return;
@@ -92,7 +94,10 @@
       tools.querySelectorAll('[data-export-profile]').forEach((button) => {
         button.addEventListener('click', () => exportTable(table, button.dataset.exportProfile, button));
       });
-      anchor.before(tools);
+      // Panneau à tableau unique : les exports rejoignent son en-tête au lieu d'occuper une ligne.
+      const head = table.closest('details') ? null : table.closest('.c-panel')?.querySelector('.c-panel__head');
+      if (head && !head.querySelector('.c-table-tools')) head.lastElementChild.before(tools);
+      else anchor.before(tools);
     });
   }
 

@@ -17,6 +17,7 @@ import { JobScheduler } from './scheduler/scheduler.js';
 import { SecurityManager } from './security/auth.js';
 import { generateWeeklyReport } from './engine/weeklyReport.js';
 import { QuantResearchEngine } from './engine/research/engine.js';
+import { IntelligenceService } from './engine/intelligence/service.js';
 
 /**
  * Bootstrap lourd (seed, synchronisation vault, prévisions initiales, rapport
@@ -204,12 +205,15 @@ export async function createAppContext(options = {}) {
   });
 
   const research = new QuantResearchEngine({ db, logger });
+  // Décisions, régime et étude de validation : calcul dans un fil séparé, connexion en lecture seule.
+  const intelligence = new IntelligenceService({ db, dbPath: cfg.dbPath });
   const scheduler = new JobScheduler({
     db,
     vault,
     ingestion,
     pipeline,
     research,
+    intelligence,
     researchAutoRun: cfg.enableResearchAutoRun,
     production: cfg.appEnv === 'production',
     alertsAllowDemoOwner: cfg.requireAuthForWrites === false,
@@ -266,6 +270,7 @@ export async function createAppContext(options = {}) {
     scheduler,
     security,
     research,
+    intelligence,
     providers,
     vaultSync,
     close() {
