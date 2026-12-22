@@ -157,8 +157,11 @@ function retryVaultSync(ctx, delayMs = 35_000) {
   }, delayMs).unref();
 }
 
-/** Drain bootstrap, HTTP handlers and jobs (including timed-out handlers) before closing SQLite. */
-export async function shutdownServer(server, ctx, { timeoutMs = 30_000 } = {}) {
+/**
+ * Drain bootstrap, HTTP handlers and jobs (including timed-out handlers) before closing SQLite.
+ * `jobGraceMs` : une collecte réseau peut durer 15 min ; passé ce délai elle est interrompue et reprendra au démarrage suivant.
+ */
+export async function shutdownServer(server, ctx, { timeoutMs = 30_000, jobGraceMs = timeoutMs * 0.8 } = {}) {
   ctx.shuttingDown = true;
   ctx.scheduler.stop();
   ctx.bootstrapAbort?.abort(); // une première synchronisation s'arrête entre deux notes, elle reprendra au prochain démarrage
@@ -172,7 +175,12 @@ export async function shutdownServer(server, ctx, { timeoutMs = 30_000 } = {}) {
     await Promise.race([
       (async () => {
         await Promise.all([closed, server.drainRequests(), ctx.bootstrapPromise || Promise.resolve(), ctx.operations?.shutdown()]);
-        await ctx.scheduler.drain();
+        let grace;
+        const late = new Promise((resolve) => { grace = setTimeout(() => resolve(true), jobGraceMs); });
+        if (await Promise.race([ctx.scheduler.drain().then(() => false), late])) {
+          ctx.logger.info('Tâches interrompues par l’arrêt, reprises au prochain démarrage', { job: 'server', context: { jobs: ctx.scheduler.abandon() } });
+        }
+        clearTimeout(grace);
       })(),
       new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Délai d’arrêt dépassé ; travaux encore actifs.')), timeoutMs); }),
     ]);
@@ -183,9 +191,9 @@ export async function shutdownServer(server, ctx, { timeoutMs = 30_000 } = {}) {
 /**
  * Démarre l'instance : restauration en attente, contexte, écoute HTTP, puis bootstrap différé.
  * Utilisé par `npm start` et par l'application de bureau (`desktop/server-process.js`).
- * `bootstrapDelayMs` laisse l'interface s'afficher avant les synchronisations de fond.
+ * `bootstrapDelayMs` laisse l'interface s'afficher avant les synchronisations de fond ; `jobGraceMs` : voir `shutdownServer`.
  */
-export async function startServer({ onPhase = () => {}, onExit = (code) => process.exit(code), port = null, bootstrapDelayMs = 0 } = {}) {
+export async function startServer({ onPhase = () => {}, onExit = (code) => process.exit(code), port = null, bootstrapDelayMs = 0, jobGraceMs = undefined } = {}) {
   const overrides = port === null ? {} : { port };
   // Restauration demandée depuis l'application (page Opérations) : avant toute ouverture de la base.
   const restore = applyPendingRestore(loadConfig());
@@ -197,7 +205,7 @@ export async function startServer({ onPhase = () => {}, onExit = (code) => proce
   const shutdown = async () => {
     if (stopping) return;
     stopping = true;
-    try { await shutdownServer(server, ctx); onExit(0); }
+    try { await shutdownServer(server, ctx, { jobGraceMs }); onExit(0); }
     catch { ctx.logger.error('Arrêt forcé : travaux encore actifs.', { job: 'server' }); onExit(1); }
   };
   ctx.requestShutdown = shutdown;

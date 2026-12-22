@@ -65,13 +65,15 @@ if ($Startup) {
     [void]$frames.Add(@{ At = $clock.ElapsedMilliseconds; Small = $shot; Full = $full })
     if ($frames.Count -gt 6) { $old = $frames[$frames.Count - 7]; if ($old.At % 700 -gt 60) { $old.Full.Dispose(); $old.Full = $null } }
   }
-  $white = 0; $firstDark = $null; $line = @()
+  $white = 0; $grey = 0; $firstDark = $null; $line = @()
   foreach ($f in $frames) {
     $sum = 0; for ($x = 8; $x -lt 160; $x += 12) { for ($y = 14; $y -lt 92; $y += 10) { $sum += $f.Small.GetPixel($x, $y).GetBrightness() } }
     $mean = [Math]::Round($sum / 104, 3); $line += "$($f.At):$mean"
     if ($mean -lt 0.06 -and $null -eq $firstDark) { $firstDark = $f.At }
     if ($mean -gt 0.75) { $white++ }
+    $c = $f.Small.GetPixel(80, 30); if ($c.R -eq 32 -and $c.G -eq 32 -and $c.B -eq 32) { $grey++ }
   }
+  "Images où Windows montre son gris par défaut avant AEGIS : $grey"
   "Images : $($frames.Count) ; premier noir AEGIS : $firstDark ms ; images blanches : $white"
   $line -join ' '
   foreach ($i in 1..100) { if (Test-Path $env:AEGIS_METRICS) { break }; Start-Sleep -Milliseconds 200 }

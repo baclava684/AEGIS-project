@@ -36,7 +36,7 @@ try {
   }
   const { startServer } = await load('src/server.js');
   const { shutdown } = await startServer({
-    port, bootstrapDelayMs: 2500,
+    port, bootstrapDelayMs: 2500, jobGraceMs: 4000,
     onPhase: (id, detail) => post({ type: 'step', id, detail }),
     onExit: (code) => { post({ type: 'stopped', code }); setTimeout(() => process.exit(code), 50); },
   });

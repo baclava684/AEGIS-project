@@ -180,6 +180,11 @@
       style.setProperty('--side-w', { narrow: '208px', standard: '232px', wide: '264px' }[prefs.sidebar]);
       style.setProperty('--font-scale', String(Number(prefs.fontScale) / 100));
     }
+    // Application de bureau : les boutons de la fenêtre prennent les teintes de l'en-tête.
+    if (window.aegisDesktop) {
+      const css = getComputedStyle(html);
+      window.aegisDesktop.update({ chrome: { color: css.getPropertyValue('--bg-void').trim(), symbolColor: css.getPropertyValue('--text-mid').trim() } });
+    }
     html.setAttribute('data-density', prefs.density);
     html.setAttribute('data-font', prefs.font);
     html.setAttribute('data-width', prefs.width);
