@@ -62,7 +62,7 @@ test('Processus principal : isolation, liste fermée d’actions, aucun accès N
 });
 
 test('Réglages du poste : valeurs aberrantes ignorées, écriture atomique, écran débranché', () => {
-  assert.deepEqual(sanitizeSettings({ intro: 'x', background: 'oui', workspace: 'relatif', window: { width: 5, height: 5 } }), { workspace: null, intro: 'full', background: true, backgroundNoticeShown: false, locale: 'fr', window: null });
+  assert.deepEqual(sanitizeSettings({ intro: 'x', background: 'oui', workspace: 'relatif', window: { width: 5, height: 5 } }), { workspace: null, intro: 'full', background: true, backgroundNoticeShown: false, locale: 'en', window: null });
   const dir = tmp(); const file = path.join(dir, 'a', 'settings.json'); const s = new Settings(file);
   s.set({ intro: 'short', background: false }); assert.equal(new Settings(file).get('intro'), 'short');
   fs.writeFileSync(file, '{abîmé'); assert.equal(new Settings(file).get('intro'), 'full');
@@ -119,6 +119,6 @@ test('Textes natifs : chaque clé employée existe, dans les deux langues, et au
   assert.deepEqual(TEXT_KEYS.filter((key) => !isTranslated(key)), []);
   for (const [, key] of main.matchAll(/\bt\('([\w.]+)'/g)) assert.ok(TEXT_KEYS.includes(key), key);
   assert.deepEqual(TEXT_KEYS.filter((key) => !main.includes(`'${key}'`)), []);
-  assert.equal(text('en', 'ask.create', { dir: '/x' }), 'Create /x'); assert.equal(text(undefined, 'quit'), 'Quitter');
+  assert.equal(text('en', 'ask.create', { dir: '/x' }), 'Create /x'); assert.equal(text(undefined, 'quit'), 'Quit', 'English is the default'); assert.equal(text('fr', 'quit'), 'Quitter');
   assert.doesNotMatch(main, /[éèàêîôç][^'\n]*'\s*[,)}]/, 'aucun texte français écrit en dur dans le processus principal');
 });

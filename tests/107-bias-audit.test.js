@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BIAS_AUDIT_VERSION,
-  auditMeridienFeatures,
+  auditAegisFeatures,
   formatRecursiveTable,
   lookaheadAudit,
   recursiveAudit,
@@ -112,13 +112,13 @@ test('Amorçage récursif : un compteur cumulatif est récursif, une SMA ne l’
   assert.equal(byName.zeroRefNonZero.deviationsPct[20], null);
   const table = formatRecursiveTable(audit);
   assert.match(table, /\| steps/);
-  assert.match(table, /non atteint/);
-  assert.match(table, /n\/d/);
+  assert.match(table, /not reached/);
+  assert.match(table, /n\/a/);
 });
 
-test('Indicateurs Méridien : aucune anticipation ; MACD et RSI exigent un amorçage long', () => {
+test('Indicateurs AEGIS : aucune anticipation ; MACD et RSI exigent un amorçage long', () => {
   const series = bars(700);
-  const result = auditMeridienFeatures(series, { checkpointCount: 5, alpha158Windows: [5, 20] });
+  const result = auditAegisFeatures(series, { checkpointCount: 5, alpha158Windows: [5, 20] });
   assert.equal(result.biased, false, JSON.stringify(result.families.technical.biasedColumns));
   assert.deepEqual(result.families.alpha158.biasedColumns, []);
   const tech = Object.fromEntries(result.families.technical.recursive.columns.map((c) => [c.name, c]));

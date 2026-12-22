@@ -5,7 +5,7 @@
 // embargo_violations), spans d'étiquettes Series {index, values}, gardes.
 //
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 Meridian. Portions derived from Vibe-Trading
+// Copyright (c) 2026 AEGIS. Portions derived from Vibe-Trading
 // (https://github.com/HKUDS/Vibe-Trading, MIT).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

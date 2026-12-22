@@ -479,14 +479,14 @@ function baseFeatureDefinitions({ windows = [5, 10, 21, 42, 63, 126], momentumWi
         const squared = rollingMean(returns.map((value) => (Number.isFinite(value) ? Math.min(0, value) ** 2 : null)), window);
         return squared.map((value) => (value === null ? null : Math.sqrt(value) * Math.sqrt(252)));
       });
-    add(`zscore_${window}`, 'normalization', ['close'], window, { window }, `(close-mean)/std sur ${window}`,
+    add(`zscore_${window}`, 'normalization', ['close'], window, { window }, `(close-mean)/std over ${window}`,
       (bars, context) => {
         const closes = context.series.closes();
         const avg = rollingMean(closes, window);
         const sd = rollingStd(closes, window);
         return closes.map((close, index) => Number.isFinite(sd[index]) && sd[index] > EPSILON ? (close - avg[index]) / sd[index] : null);
       });
-    add(`range_position_${window}`, 'normalization', ['close'], window, { window }, `(close-min)/(max-min) sur ${window}`,
+    add(`range_position_${window}`, 'normalization', ['close'], window, { window }, `(close-min)/(max-min) over ${window}`,
       (bars, context) => {
         const closes = context.series.closes();
         const low = rollingMin(closes, window);
@@ -499,18 +499,18 @@ function baseFeatureDefinitions({ windows = [5, 10, 21, 42, 63, 126], momentumWi
         const high = rollingMax(closes, window);
         return closes.map((close, index) => Number.isFinite(high[index]) && high[index] > 0 ? close / high[index] - 1 : null);
       });
-    add(`trend_r2_${window}`, 'trend', ['close'], window, { window }, `R² de la régression log(close) sur le temps (${window})`,
+    add(`trend_r2_${window}`, 'trend', ['close'], window, { window }, `R² of the regression of log(close) on time (${window})`,
       (bars, context) => trendStats(context.series.logCloses(), window).map((value) => value?.r2 ?? null));
-    add(`efficiency_${window}`, 'trend', ['close'], window + 1, { window }, `|close[t]-close[t-w]|/somme|Δclose|`,
+    add(`efficiency_${window}`, 'trend', ['close'], window + 1, { window }, `|close[t]-close[t-w]|/sum|Δclose|`,
       (bars) => efficiencyRatio(bars, window));
-    add(`volume_z_${window}`, 'liquidity', ['volume'], window, { window }, `(volume-moyenne)/std sur ${window}`,
+    add(`volume_z_${window}`, 'liquidity', ['volume'], window, { window }, `(volume-mean)/std over ${window}`,
       (bars, context) => {
         const volumes = context.series.volumes();
         const avg = rollingMean(volumes, window);
         const sd = rollingStd(volumes, window);
         return volumes.map((volume, index) => Number.isFinite(volume) && Number.isFinite(sd[index]) && sd[index] > EPSILON ? (volume - avg[index]) / sd[index] : null);
       });
-    add(`amihud_${window}`, 'liquidity', ['close', 'volume'], window + 1, { window, scale: 1e9 }, `moyenne(|r|/(close*volume))*1e9 sur ${window}`,
+    add(`amihud_${window}`, 'liquidity', ['close', 'volume'], window + 1, { window, scale: 1e9 }, `mean(|r|/(close*volume))*1e9 over ${window}`,
       (bars) => {
         const values = bars.map((bar, index) => {
           if (index === 0 || !(bar.volume > 0) || !(bar.close > 0) || !(bars[index - 1].close > 0)) return null;
@@ -527,13 +527,13 @@ function baseFeatureDefinitions({ windows = [5, 10, 21, 42, 63, 126], momentumWi
   }
 
   for (const window of [21, 63]) {
-    add(`autocorrelation_${window}`, 'dependence', ['close'], window + 2, { window, lag: 1 }, `autocorrélation lag 1 des rendements sur ${window}`,
+    add(`autocorrelation_${window}`, 'dependence', ['close'], window + 2, { window, lag: 1 }, `lag-1 autocorrelation of returns over ${window}`,
       (bars, context) => rollingAutocorrelation(context.series.returns(), window, 1));
-    add(`realized_skew_${window}`, 'distribution', ['close'], window + 1, { window }, `skewness des log-rendements sur ${window}`,
+    add(`realized_skew_${window}`, 'distribution', ['close'], window + 1, { window }, `skewness of log returns over ${window}`,
       (bars, context) => rollingSkew(context.series.returns(), window));
-    add(`realized_kurtosis_${window}`, 'distribution', ['close'], window + 1, { window }, `excès de kurtosis des log-rendements sur ${window}`,
+    add(`realized_kurtosis_${window}`, 'distribution', ['close'], window + 1, { window }, `excess kurtosis of log returns over ${window}`,
       (bars, context) => rollingKurtosis(context.series.returns(), window));
-    add(`permutation_entropy_${window}`, 'entropy', ['close'], window + 1, { window, order: 3 }, `entropie de permutation normalisée (ordre 3)`,
+    add(`permutation_entropy_${window}`, 'entropy', ['close'], window + 1, { window, order: 3 }, `normalized permutation entropy (order 3)`,
       (bars, context) => permutationEntropy(context.series.returns(), window, 3), 3);
   }
 
@@ -542,7 +542,7 @@ function baseFeatureDefinitions({ windows = [5, 10, 21, 42, 63, 126], momentumWi
       (bars) => rsiSeries(bars, window));
   }
 
-  add('spectral_entropy_64', 'frequency', ['close'], 65, { window: 64 }, 'entropie spectrale normalisée de la FFT (fenêtre Hann)',
+  add('spectral_entropy_64', 'frequency', ['close'], 65, { window: 64 }, 'normalized spectral entropy of the FFT (Hann window)',
     (bars, context) => spectralEntropy(context.series.returns(), 64), 5);
 
   return definitions;
@@ -558,10 +558,10 @@ export class FeatureRegistry {
   }
 
   register(definition) {
-    if (this.sealed) throw new Error('Le registre est scellé : impossible d’ajouter une variable.');
+    if (this.sealed) throw new Error('The registry is sealed: cannot add a feature.');
     const required = ['name', 'family', 'inputs', 'lookback', 'params', 'formula', 'compute'];
-    for (const key of required) if (!(key in definition)) throw new TypeError(`Définition incomplète : ${key}`);
-    if (!Number.isInteger(definition.lookback) || definition.lookback < 1) throw new RangeError('lookback invalide.');
+    for (const key of required) if (!(key in definition)) throw new TypeError(`Incomplete definition: ${key}`);
+    if (!Number.isInteger(definition.lookback) || definition.lookback < 1) throw new RangeError('Invalid lookback.');
     const id = stableId('feat', {
       name: definition.name,
       family: definition.family,
@@ -571,7 +571,7 @@ export class FeatureRegistry {
       params: definition.params,
       formula: definition.formula,
     });
-    if (this.definitions.has(id)) throw new Error(`Variable déjà enregistrée : ${id}`);
+    if (this.definitions.has(id)) throw new Error(`Feature already registered: ${id}`);
     const stored = { ...definition, version: definition.version || '1.0.0', id, complexity: definition.complexity || 1 };
     this.definitions.set(id, stored);
     return stored;
@@ -584,7 +584,7 @@ export class FeatureRegistry {
 
   get(id) {
     const definition = this.definitions.get(id);
-    if (!definition) throw new RangeError(`Variable inconnue : ${id}`);
+    if (!definition) throw new RangeError(`Unknown feature: ${id}`);
     return definition;
   }
 
@@ -613,7 +613,7 @@ export class FeatureRegistry {
 
 /** Construit le registre standard (≈100 variables). */
 export function createStandardFeatureRegistry(options = {}) {
-  const registry = new FeatureRegistry({ name: 'meridien-standard', version: '1.0.0' });
+  const registry = new FeatureRegistry({ name: 'aegis-standard', version: '1.0.0' });
   for (const definition of baseFeatureDefinitions(options)) registry.register(definition);
   return registry.seal();
 }
@@ -672,7 +672,7 @@ export function computeSymbolFeatures(bars, registry, featureIds, { cache = null
   for (const id of missing) {
     const definition = registry.get(id);
     const values = definition.compute(bars, { registry, featureId: id, series: context });
-    if (!Array.isArray(values) || values.length !== bars.length) throw new Error(`Variable ${definition.name} : sortie non alignée.`);
+    if (!Array.isArray(values) || values.length !== bars.length) throw new Error(`Feature ${definition.name}: output not aligned.`);
     output[id] = values;
     if (cache && datasetHash && symbol) cache.set(cache.key(datasetHash, id, symbol), values);
   }
@@ -697,7 +697,7 @@ export function buildFeatureDataset(bars, {
   // Aligné par défaut sur runBacktest (signal à t, exécution à t+1).
   executionLag = 1,
 } = {}) {
-  if (!Number.isInteger(executionLag) || executionLag < 0) throw new RangeError('executionLag doit être un entier >= 0.');
+  if (!Number.isInteger(executionLag) || executionLag < 0) throw new RangeError('executionLag must be an integer >= 0.');
   const bySymbol = groupBarsBySymbol(bars);
   const baseIds = featureIds || registry.list().map((definition) => definition.id);
   for (const id of baseIds) registry.get(id); // validation précoce
@@ -705,14 +705,14 @@ export function buildFeatureDataset(bars, {
   for (const specification of crossSectional) {
     const source = specification.source;
     const transform = specification.transform || 'rank';
-    if (!baseIds.includes(source)) throw new RangeError(`Variable cross-sectionnelle inconnue : ${source}`);
-    if (!['rank', 'zscore'].includes(transform)) throw new RangeError(`Transformation cross-sectionnelle inconnue : ${transform}`);
+    if (!baseIds.includes(source)) throw new RangeError(`Unknown cross-sectional feature: ${source}`);
+    if (!['rank', 'zscore'].includes(transform)) throw new RangeError(`Unknown cross-sectional transform: ${transform}`);
     const id = stableId('feat', { kind: 'cross_sectional', source, transform, version: '1.0.0' });
-    derived.push({ id, source, transform, name: `xs_${transform}_${registry.get(source).name}`, family: 'cross_section', formula: `${transform} par date de ${registry.get(source).name}` });
+    derived.push({ id, source, transform, name: `xs_${transform}_${registry.get(source).name}`, family: 'cross_section', formula: `${transform} by date of ${registry.get(source).name}` });
   }
   for (const specification of interactions) {
     const [left, right] = specification.sources || [];
-    if (!baseIds.includes(left) || !baseIds.includes(right)) throw new RangeError('Interaction : variable source inconnue.');
+    if (!baseIds.includes(left) || !baseIds.includes(right)) throw new RangeError('Interaction: unknown source feature.');
     const id = stableId('feat', { kind: 'interaction', left, right, operation: specification.operation || 'multiply', version: '1.0.0' });
     derived.push({ id, sources: [left, right], operation: specification.operation || 'multiply', name: `interaction_${registry.get(left).name}_${specification.operation || 'multiply'}_${registry.get(right).name}`, family: 'interaction', formula: `${registry.get(left).name} ${specification.operation || 'multiply'} ${registry.get(right).name}` });
   }
@@ -774,7 +774,7 @@ export function buildFeatureDataset(bars, {
       if (specification.operation === 'multiply') row.features[specification.id] = a * b;
       else if (specification.operation === 'add') row.features[specification.id] = a + b;
       else if (specification.operation === 'subtract') row.features[specification.id] = a - b;
-      else throw new RangeError(`Opération d'interaction inconnue : ${specification.operation}`);
+      else throw new RangeError(`Unknown interaction operation: ${specification.operation}`);
     }
   }
 

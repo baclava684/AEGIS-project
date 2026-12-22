@@ -273,7 +273,7 @@
         <p class="t-micro" style="margin:0;">${t('data.exportHint')}</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
           ${[['quotes', 'data.exportQuotes'], ['dividends', 'data.exportDividends'], ['earnings', 'data.exportEarnings'], ['macro', 'data.exportMacro'], ['news', 'data.exportNews']].map(([ds, lbl]) => `
-            <a href="/api/v1/data/export?dataset=${ds}&amp;format=csv" class="c-btn c-btn--ghost c-btn--sm" download="meridien-${ds}.csv">${t(lbl)} (CSV)</a>
+            <a href="/api/v1/data/export?dataset=${ds}&amp;format=csv" class="c-btn c-btn--ghost c-btn--sm" download="aegis-${ds}.csv">${t(lbl)} (CSV)</a>
             <a href="/api/v1/data/export?dataset=${ds}&amp;format=json" class="c-btn c-btn--ghost c-btn--sm" target="_blank" rel="noopener noreferrer">${t(lbl)} (JSON)</a>
           `).join('')}
         </div>

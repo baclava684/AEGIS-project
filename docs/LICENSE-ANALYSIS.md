@@ -1,40 +1,40 @@
-# Analyse des licences
+# License analysis
 
-- **Date** : 2026-12-02 (Phase 3) ; **révision** : 2026-12-03 après audit des
-  ports `src/engine/quant/` et ajout de `THIRD_PARTY_NOTICES.md`.
-- **Règle** : aucune intégration de code externe sans vérification de licence.
-- **Licence du dépôt** : **MIT** (fichier `LICENSE` à la racine, champ `license` dans `package.json`). Les notices tierces (Vibe-Trading MIT, tables statsmodels BSD-3) restent dans `THIRD_PARTY_NOTICES.md` et sont compatibles avec cette licence permissive.
-- **État** : zéro dépendance runtime (`package.json`, `DEPENDENCIES.md`), mais
-  **dix modules** de `src/engine/quant/` sont des ports de code tiers sous
-  licence permissive. Les avis exigés par ces licences sont dans
+- **Date**: 2026-12-02 (Phase 3); **revision**: 2026-12-03 after an audit of the
+  `src/engine/quant/` ports and the addition of `THIRD_PARTY_NOTICES.md`.
+- **Rule**: no integration of external code without a license check.
+- **Repository license**: **MIT** (`LICENSE` file at the root, `license` field in `package.json`). Third-party notices (Vibe-Trading MIT, statsmodels BSD-3 tables) remain in `THIRD_PARTY_NOTICES.md` and are compatible with this permissive license.
+- **Status**: zero runtime dependency (`package.json`, `DEPENDENCIES.md`), but
+  **ten modules** of `src/engine/quant/` are ports of third-party code under a
+  permissive license. The notices required by these licenses are in
   [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).
 
-## 1. Licences des six dépôts étudiés (vérifiées via l'API GitHub le 2026-12-03)
+## 1. Licenses of the six repositories studied (checked through the GitHub API on 2026-12-03)
 
-| Dépôt | Licence | Statut du code | Décision |
+| Repository | License | Code status | Decision |
 |---|---|---|---|
-| Backtrader | **GPL-3.0** | Copyleft fort : tout dérivé doit être GPL | **Exclu** — aucune copie, aucun code dérivé. Étude conceptuelle |
-| StockSharp | **EULA propriétaire** (licence « Other » côté GitHub) | Usage selon conditions propriétaires | **Exclu** — aucune réutilisation, même partielle |
-| Zipline | Apache-2.0 | Permissive, attribution requise | Aucun code repris — étude conceptuelle |
-| QuantConnect LEAN | Apache-2.0 | Permissive, attribution requise | Aucun code repris — référence architecturale |
-| TradingAgents | Apache-2.0 | Permissive | Aucun code repris — étude conceptuelle |
-| Vibe-Trading | **MIT** (+ `NOTICE`) | Permissive | **Code dérivé porté** (§3) ; zéro dépendance runtime maintenue |
+| Backtrader | **GPL-3.0** | Strong copyleft: any derivative must be GPL | **Excluded** — no copy, no derived code. Conceptual study |
+| StockSharp | **Proprietary EULA** ("Other" license on GitHub) | Use under proprietary terms | **Excluded** — no reuse, even partial |
+| Zipline | Apache-2.0 | Permissive, attribution required | No code reused — conceptual study |
+| QuantConnect LEAN | Apache-2.0 | Permissive, attribution required | No code reused — architectural reference |
+| TradingAgents | Apache-2.0 | Permissive | No code reused — conceptual study |
+| Vibe-Trading | **MIT** (+ `NOTICE`) | Permissive | **Derived code ported** (§3); zero runtime dependency maintained |
 
-## 2. Compatibilité avec Méridien
+## 2. Compatibility with AEGIS
 
-- **Aucune dépendance runtime** : `package.json` ne déclare aucun paquet. Le
-  critère « licences avant intégration » reste satisfait à la source.
-- **GPL/propriétaire tenus à distance** : Backtrader et StockSharp ne sont pas
-  clonés dans le dépôt ; aucun risque de contamination par copie accidentelle.
-- **MIT et BSD-3 sont compatibles** avec un projet propriétaire ou sous licence
-  permissive, à condition de conserver les avis — ce qui est désormais fait.
+- **No runtime dependency**: `package.json` declares no package. The
+  "licenses before integration" criterion remains satisfied at the source.
+- **GPL/proprietary kept at a distance**: Backtrader and StockSharp are not
+  cloned into the repository; no risk of contamination by accidental copying.
+- **MIT and BSD-3 are compatible** with a proprietary project or one under a
+  permissive license, provided the notices are kept — which is now done.
 
-## 3. Code dérivé effectivement présent (porté)
+## 3. Derived code actually present (ported)
 
-Neuf modules JavaScript sont des **ports adaptatifs** de fichiers Python de
-`agent/src/quantlib/` (Vibe-Trading, MIT). `linalg.js` est original.
+Nine JavaScript modules are **adapted ports** of Python files from
+`agent/src/quantlib/` (Vibe-Trading, MIT). `linalg.js` is original.
 
-| Fichier Méridien | Fichier amont (Vibe-Trading, MIT) |
+| AEGIS file | Upstream file (Vibe-Trading, MIT) |
 |---|---|
 | `src/engine/quant/credit.js` | `agent/src/quantlib/credit.py` |
 | `src/engine/quant/crossvalidation.js` | `agent/src/quantlib/crossvalidation.py` |
@@ -46,41 +46,41 @@ Neuf modules JavaScript sont des **ports adaptatifs** de fichiers Python de
 | `src/engine/quant/timeseries.js` | `agent/src/quantlib/timeseries.py` |
 | `src/engine/quant/varbacktest.js` | `agent/src/quantlib/var_backtest.py` |
 
-À cela s'ajoutent :
+In addition:
 
-- les **tables de MacKinnon** de `statsmodels/tsa/adfvalues.py` (**BSD-3-Clause**)
-  reprises dans `timeseries.js` ;
-- **neuf méthodes statistiques** réimplémentées d'après `agent/backtest/` de
-  Vibe-Trading (MIT) : test de permutation, IC bootstrap du Sharpe,
-  walk-forward, turnover, ratio d'Omega, inverse-volatilité, ERC, taux de
-  diversification, hystérésis de régime — dans `scripts/benchmark-algorithm.js`,
+- the **MacKinnon tables** from `statsmodels/tsa/adfvalues.py` (**BSD-3-Clause**)
+  reused in `timeseries.js`;
+- **nine statistical methods** reimplemented after `agent/backtest/` of
+  Vibe-Trading (MIT): permutation test, bootstrap CI of the Sharpe ratio,
+  walk-forward, turnover, Omega ratio, inverse volatility, ERC, diversification
+  ratio, regime hysteresis — in `scripts/benchmark-algorithm.js`,
   `src/engine/statistics.js`, `portfolio.js`, `backtest.js`, `forecasting.js`.
 
-**Correction par rapport à la version précédente de ce document** : il affirmait
-« aucun fichier importé, neuf méthodes réimplémentées » et renvoyait la licence
-MIT intégrale à un clone éphémère (`/tmp/studies/…`). C'était insuffisant au
-regard de la clause MIT (« The above copyright notice and this permission
-notice shall be included in all copies or substantial portions ») et de la
-clause BSD-3 (a). `THIRD_PARTY_NOTICES.md` contient désormais les deux textes
-intégraux et l'inventaire fichier par fichier.
+**Correction to the previous version of this document**: it stated
+"no file imported, nine methods reimplemented" and pointed to an ephemeral clone
+(`/tmp/studies/…`) for the full MIT license. That was insufficient with
+respect to the MIT clause ("The above copyright notice and this permission
+notice shall be included in all copies or substantial portions") and the
+BSD-3 clause (a). `THIRD_PARTY_NOTICES.md` now contains both full
+texts and the file-by-file inventory.
 
-## 4. Vérifications effectuées
+## 4. Checks performed
 
-- Licence, `NOTICE` et texte MIT de Vibe-Trading relus depuis le dépôt amont
-  (API GitHub, 2026-12-03). Copyright : « Copyright (c) 2026 Vibe-Trading
-  Contributors » ; `NOTICE` : « Copyright 2026 HKUDS contributors ».
-- Licence BSD-3 et en-tête de `adfvalues.py` relus depuis `statsmodels`.
-- Les neuf fichiers amont portés ne référencent **aucune** dépendance tierce
-  (Qlib, etc.) : le `NOTICE` amont mentionne Qlib pour d'autres modules, non
-  portés ici.
-- Les fichiers dérivés portent en en-tête le nom du fichier amont, la licence
-  et les écarts d'adaptation.
+- Vibe-Trading's license, `NOTICE` and MIT text reread from the upstream repository
+  (GitHub API, 2026-12-03). Copyright: "Copyright (c) 2026 Vibe-Trading
+  Contributors"; `NOTICE`: "Copyright 2026 HKUDS contributors".
+- BSD-3 license and `adfvalues.py` header reread from `statsmodels`.
+- The nine ported upstream files reference **no** third-party dependency
+  (Qlib, etc.): the upstream `NOTICE` mentions Qlib for other modules, not
+  ported here.
+- Derived files carry in their header the upstream file name, the license
+  and the adaptation differences.
 
-## 5. Licence du projet
+## 5. Project license
 
-Le dépôt racine contient désormais un fichier `LICENSE` (**MIT**, copyright
-2026 baclava684) et `package.json` déclare `"license": "MIT"`. Ce choix est
-compatible avec les portions tierces incorporées (Vibe-Trading MIT,
-statsmodels BSD-3, notices conservées dans `THIRD_PARTY_NOTICES.md`). Le
-fichier `LICENSE` rappelle explicitement que les composants tiers restent sous
-leurs licences respectives.
+The root repository now contains a `LICENSE` file (**MIT**, copyright
+2026 baclava684) and `package.json` declares `"license": "MIT"`. This choice is
+compatible with the incorporated third-party portions (Vibe-Trading MIT,
+statsmodels BSD-3, notices kept in `THIRD_PARTY_NOTICES.md`). The
+`LICENSE` file explicitly states that third-party components remain under
+their respective licenses.

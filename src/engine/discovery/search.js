@@ -22,17 +22,17 @@ export class SearchSpace {
   }
 
   add(name, specification) {
-    if (!specification || typeof specification !== 'object') throw new TypeError(`Dimension invalide : ${name}`);
+    if (!specification || typeof specification !== 'object') throw new TypeError(`Invalid dimension: ${name}`);
     const type = specification.type;
-    if (!['float', 'int', 'categorical', 'bool'].includes(type)) throw new RangeError(`Type de dimension inconnu : ${type}`);
+    if (!['float', 'int', 'categorical', 'bool'].includes(type)) throw new RangeError(`Unknown dimension type: ${type}`);
     if (['float', 'int'].includes(type)) {
       if (!Number.isFinite(specification.min) || !Number.isFinite(specification.max) || specification.min > specification.max) {
-        throw new RangeError(`Bornes invalides pour ${name}.`);
+        throw new RangeError(`Invalid bounds for ${name}.`);
       }
-      if (specification.log && (!(specification.min > 0) || !(specification.max > 0))) throw new RangeError(`Log exige des bornes > 0 : ${name}`);
+      if (specification.log && (!(specification.min > 0) || !(specification.max > 0))) throw new RangeError(`Log requires bounds > 0: ${name}`);
     }
     if (type === 'categorical' && (!Array.isArray(specification.choices) || !specification.choices.length)) {
-      throw new RangeError(`Choix vides pour ${name}.`);
+      throw new RangeError(`Empty choices for ${name}.`);
     }
     this.dimensions[name] = { ...specification };
     return this;
@@ -69,18 +69,18 @@ export class SearchSpace {
       let value = config[name];
       if (value === undefined || value === null) {
         if (specification.default !== undefined) value = specification.default;
-        else throw new RangeError(`Dimension absente : ${name}`);
+        else throw new RangeError(`Missing dimension: ${name}`);
       }
       if (specification.type === 'float') {
         value = Number(value);
-        if (!Number.isFinite(value) || value < specification.min || value > specification.max) throw new RangeError(`${name} hors bornes.`);
+        if (!Number.isFinite(value) || value < specification.min || value > specification.max) throw new RangeError(`${name} out of bounds.`);
       } else if (specification.type === 'int') {
         value = Math.round(Number(value));
-        if (!Number.isFinite(value) || value < specification.min || value > specification.max) throw new RangeError(`${name} hors bornes.`);
+        if (!Number.isFinite(value) || value < specification.min || value > specification.max) throw new RangeError(`${name} out of bounds.`);
       } else if (specification.type === 'bool') {
         value = Boolean(value);
       } else if (!specification.choices.some((choice) => canonicalize(choice) === canonicalize(value))) {
-        throw new RangeError(`${name} : choix invalide.`);
+        throw new RangeError(`${name}: invalid choice.`);
       }
       normalized[name] = value;
     }

@@ -39,7 +39,7 @@ export function parseMarketCsv(text, {
   delimiter = null,
 } = {}) {
   const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => line.trim().length > 0);
-  if (!lines.length) throw new RangeError('CSV vide.');
+  if (!lines.length) throw new RangeError('Empty CSV.');
   const separator = delimiter || (lines[0].includes('\t') ? '\t' : ',');
   const header = (separator === '\t' ? lines[0].split('\t') : parseCsvLine(lines[0])).map((column) => column.toLowerCase());
   const find = (...names) => header.findIndex((column) => names.includes(column));
@@ -55,7 +55,7 @@ export function parseMarketCsv(text, {
     availableAt: find('available_at', 'availableat', 'published_at'),
   };
   if (indices.date < 0 || indices.close < 0 || (indices.symbol < 0 && !symbol)) {
-    throw new RangeError(`Colonnes CSV insuffisantes : date=${indices.date}, close=${indices.close}, symbol=${indices.symbol}`);
+    throw new RangeError(`Not enough CSV columns: date=${indices.date}, close=${indices.close}, symbol=${indices.symbol}`);
   }
   const bars = [];
   const errors = [];
@@ -87,7 +87,7 @@ export function parseMarketCsv(text, {
 /** Charge un CSV/JSON du disque. Les erreurs de parsing restent explicites. */
 export function loadMarketFile(filePath, options = {}) {
   const absolute = path.resolve(filePath);
-  if (!fs.existsSync(absolute)) throw new Error(`Fichier introuvable : ${absolute}`);
+  if (!fs.existsSync(absolute)) throw new Error(`File not found: ${absolute}`);
   const text = fs.readFileSync(absolute, 'utf8');
   const extension = path.extname(absolute).toLowerCase();
   if (extension === '.json') {
@@ -108,7 +108,7 @@ export function barsFromJsonPayload(payload, { source = 'json', currency = null 
       : new Map(Object.entries(payload.rowsByTicker));
     return barsFromRowsByTicker(map, { source, currency });
   }
-  throw new RangeError('JSON de marché attendu : tableau, {bars} ou {rowsByTicker}.');
+  throw new RangeError('Expected market JSON: array, {bars} or {rowsByTicker}.');
 }
 
 /** Lit les clôtures historisées de la base applicative AEGIS. */
@@ -116,7 +116,7 @@ export function loadBarsFromDatabase(db, {
   symbols = null,
   startDate = null,
   endDate = null,
-  source = 'meridien-db',
+  source = 'aegis-db',
   timeframe = '1d',
 } = {}) {
   const clauses = [];

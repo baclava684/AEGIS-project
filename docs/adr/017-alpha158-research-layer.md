@@ -1,27 +1,27 @@
-# ADR-017 — Facteurs Alpha158 : couche de recherche descriptive, hors score
+# ADR-017 — Alpha158 factors: descriptive research layer, outside the score
 
-- **Date** : 2026-12-21
-- **Statut** : accepté
-- **Périmètre** : `src/engine/research/alpha158.js`, `scripts/research-alpha158.js`, fiche société
+- **Date**: 2026-12-21
+- **Status**: accepted
+- **Scope**: `src/engine/research/alpha158.js`, `scripts/research-alpha158.js`, company brief
 
-## Contexte
+## Context
 
-Le portage d'Alpha158 (Qlib, MIT) fournit 157 facteurs. Une première étude sur 515 sociétés
-cotées à Paris (2023-12 → 2026-12, horizon 5 séances, étiquette sans anticipation) trouve 83
-facteurs significatifs après correction de Benjamini-Hochberg, dominés par la faible volatilité et
-le retour à la moyenne de court terme.
+The port of Alpha158 (Qlib, MIT) provides 157 factors. A first study on 515 companies
+listed in Paris (2023-12 → 2026-12, horizon 5 sessions, label without look-ahead) finds 83
+significant factors after Benjamini-Hochberg correction, dominated by low volatility and
+short-term mean reversion.
 
-## Décision
+## Decision
 
-- Les facteurs et l'étude sont exposés comme **recherche descriptive** : note du vault
-  `RECHERCHE--Alpha158-IC`, route `GET /api/v1/companies/{ticker}/factors`, carte de la fiche
-  société avec avertissement explicite.
-- Ils n'entrent **pas** dans le score composite ni dans les recommandations, comme la couche
-  sectorielle (ADR-013), tant qu'une validation hors échantillon (walk-forward, univers sans biais
-  du survivant, coûts et liquidité) n'est pas faite.
+- The factors and the study are exposed as **descriptive research**: vault note
+  `RECHERCHE--Alpha158-IC`, route `GET /api/v1/companies/{ticker}/factors`, card on the company
+  brief with an explicit warning.
+- They do **not** enter the composite score or the recommendations, like the sector
+  layer (ADR-013), until an out-of-sample validation (walk-forward, universe without
+  survivorship bias, costs and liquidity) has been done.
 
-## Conséquences
+## Consequences
 
-- Pas de risque de présenter un IC historique comme une prévision.
-- Biais connus documentés : survivant, rebond acheteur-vendeur sur petites valeurs, facteurs
-  corrélés (tests non indépendants).
+- No risk of presenting a historical IC as a forecast.
+- Documented known biases: survivorship, bid-ask bounce on small caps, correlated
+  factors (non-independent tests).

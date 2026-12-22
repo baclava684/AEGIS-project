@@ -46,8 +46,8 @@ export function normalizeBars(input, {
   duplicatePolicy = 'last',
   datasetName = 'market-panel',
 } = {}) {
-  if (!Array.isArray(input)) throw new TypeError('normalizeBars attend un tableau de barres.');
-  if (!['last', 'first', 'error'].includes(duplicatePolicy)) throw new RangeError('duplicatePolicy invalide.');
+  if (!Array.isArray(input)) throw new TypeError('normalizeBars expects an array of bars.');
+  if (!['last', 'first', 'error'].includes(duplicatePolicy)) throw new RangeError('Invalid duplicatePolicy.');
   const byKey = new Map();
   const quality = {
     input_rows: input.length,
@@ -109,7 +109,7 @@ export function normalizeBars(input, {
     const key = `${rowSymbol}\u0000${date}`;
     if (byKey.has(key)) {
       quality.duplicate_rows += 1;
-      if (duplicatePolicy === 'error') throw new RangeError(`Barre dupliquée : ${rowSymbol} ${date}.`);
+      if (duplicatePolicy === 'error') throw new RangeError(`Duplicate bar: ${rowSymbol} ${date}.`);
       if (duplicatePolicy === 'first') continue;
     }
     byKey.set(key, bar);
@@ -172,7 +172,7 @@ export function groupBarsBySymbol(bars) {
  */
 export function fingerprintBars(bars, metadata = {}) {
   const hash = crypto.createHash('sha256');
-  hash.update(canonicalize({ kind: 'meridian-market-panel-v1', ...metadata }));
+  hash.update(canonicalize({ kind: 'aegis-market-panel-v1', ...metadata }));
   hash.update('\n');
   // Empreinte indépendante de l'ordre d'ingestion : deux livraisons du même
   // panel (fichiers concaténés, reprise de flux) doivent produire le même id.
@@ -250,10 +250,10 @@ export function availableAt(bars, asOf) {
  * @returns {Map<number, Object>} index d'émission → étiquettes.
  */
 export function forwardLabels(bars, horizons = [1], { executionLag = 0 } = {}) {
-  if (!Number.isInteger(executionLag) || executionLag < 0) throw new RangeError('executionLag doit être un entier >= 0.');
+  if (!Number.isInteger(executionLag) || executionLag < 0) throw new RangeError('executionLag must be an integer >= 0.');
   const cleanHorizons = [...new Set(horizons)].sort((a, b) => a - b);
   for (const horizon of cleanHorizons) {
-    if (!Number.isInteger(horizon) || horizon < 1) throw new RangeError('Les horizons doivent être des entiers >= 1.');
+    if (!Number.isInteger(horizon) || horizon < 1) throw new RangeError('Horizons must be integers >= 1.');
   }
   const result = new Map();
   for (let index = 0; index < bars.length; index += 1) {

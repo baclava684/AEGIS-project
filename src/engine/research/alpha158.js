@@ -47,7 +47,7 @@ function toFloat64(series) {
 
 function assertWindow(n, minimum = 1) {
   if (!Number.isInteger(n) || n < minimum) {
-    throw new RangeError(`Fenêtre invalide : entier >= ${minimum} attendu, reçu ${n}`);
+    throw new RangeError(`Invalid window: expected integer >= ${minimum}, received ${n}`);
   }
 }
 
@@ -156,7 +156,7 @@ export function rollingMin(series, n) {
 
 /** Quantile($x, N, q) — quantile glissant, interpolation linéaire (position q × (N − 1)). */
 export function rollingQuantile(series, n, q) {
-  if (!(typeof q === 'number' && q >= 0 && q <= 1)) throw new RangeError(`Quantile invalide : ${q}`);
+  if (!(typeof q === 'number' && q >= 0 && q <= 1)) throw new RangeError(`Invalid quantile: ${q}`);
   const scratch = new Float64Array(n);
   return rollingKernel(series, n, (a, s) => {
     for (let k = 0; k < n; k += 1) scratch[k] = a[s + k];
@@ -271,7 +271,7 @@ export function rollingCorr(seriesA, seriesB, n) {
 
 /** Ref($x, d) — valeur d barres plus tôt (NaN pour les d premières barres). d = 0 : copie. */
 export function ref(series, d) {
-  if (!Number.isInteger(d) || d < 0) throw new RangeError(`Décalage invalide : ${d}`);
+  if (!Number.isInteger(d) || d < 0) throw new RangeError(`Invalid shift: ${d}`);
   const a = toFloat64(series);
   const out = nanArray(a.length);
   for (let i = d; i < a.length; i += 1) out[i] = a[i - d];
@@ -535,13 +535,13 @@ function buildContext(bars) {
  * @returns {{names: string[], columns: Record<string, Float64Array>, meta: Record<string, {family:string, window:number|null, expression:string}>, dates: Array<string|null>, length: number}}
  */
 export function computeAlpha158(bars, options = {}) {
-  if (!Array.isArray(bars)) throw new TypeError('computeAlpha158 : `bars` doit être un tableau de barres');
+  if (!Array.isArray(bars)) throw new TypeError('computeAlpha158: `bars` must be an array of bars');
   const windows = options.windows ?? DEFAULT_WINDOWS;
-  if (!Array.isArray(windows) || windows.length === 0) throw new RangeError('`windows` doit être un tableau non vide');
+  if (!Array.isArray(windows) || windows.length === 0) throw new RangeError('`windows` must be a non-empty array');
   const seen = new Set();
   for (const w of windows) {
     assertWindow(w, 2);
-    if (seen.has(w)) throw new RangeError(`Fenêtre dupliquée : ${w}`);
+    if (seen.has(w)) throw new RangeError(`Duplicate window: ${w}`);
     seen.add(w);
   }
 

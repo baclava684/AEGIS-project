@@ -10,7 +10,7 @@ export async function handle(c) {
   // ---- Forecasts ----
   if (method === 'GET' && pathname === '/api/v1/forecasts') {
     const format = tabularFormat(urlObj);
-    if (!format) return sendJson(res, 400, { error: 'format : json, csv ou excel.' });
+    if (!format) return sendJson(res, 400, { error: 'format: json, csv or excel.' });
     const pg = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
     const status = urlObj.searchParams.get('status');
     const ticker = urlObj.searchParams.get('ticker');
@@ -30,9 +30,9 @@ export async function handle(c) {
   // ---- Registre public des prévisions (lecture publique, agrégats + dernières prévisions résolues attestées) ----
   if (method === 'GET' && pathname === '/api/v1/track-record') {
     const keys = [...urlObj.searchParams.keys()];
-    if (keys.some((k) => k !== 'format') || keys.length > 1) return sendJson(res, 400, { error: 'Seul le paramètre format est accepté.' });
+    if (keys.some((k) => k !== 'format') || keys.length > 1) return sendJson(res, 400, { error: 'Only the format parameter is accepted.' });
     const format = tabularFormat(urlObj);
-    if (!format) return sendJson(res, 400, { error: 'format : json, csv ou excel.' });
+    if (!format) return sendJson(res, 400, { error: 'format: json, csv or excel.' });
     const record = buildTrackRecord(db, { directionalSignalValidated: config.directionalSignalValidated });
     if (format !== 'json') return sendCsv(res, record.live.recent, { format, filenameParts: ['registre-previsions'] });
     return sendJson(res, 200, record, { 'Cache-Control': 'public, max-age=300' });
@@ -44,7 +44,7 @@ export async function handle(c) {
     if (!principal) return true;
     const fcId = decodeURIComponent(resolveMatch[1]);
     const body = await readJsonBody(req);
-    if (typeof body.outcome_price !== 'number') return sendJson(res, 400, { error: 'outcome_price numérique requis' });
+    if (typeof body.outcome_price !== 'number') return sendJson(res, 400, { error: 'numeric outcome_price required' });
     const out = await resolveForecast(db, ctx.vault, fcId, body.outcome_price, { timezone: config.timezone });
     security.audit({ actor: principal.actor, action: 'resolve_forecast', resource: fcId, details: { outcome_price: body.outcome_price } });
     return sendJson(res, 200, out);
@@ -57,9 +57,9 @@ export async function handle(c) {
     if (!principal) return true;
     const fcId = decodeURIComponent(reviewMatch[1]);
     const body = await readJsonBody(req);
-    if (typeof body.flagged !== 'boolean') return sendJson(res, 400, { error: 'flagged (booléen) requis' });
+    if (typeof body.flagged !== 'boolean') return sendJson(res, 400, { error: 'flagged (boolean) required' });
     const row = db.prepare('SELECT id, status FROM forecasts WHERE id = ?').get(fcId);
-    if (!row) return sendJson(res, 404, { error: `Prévision introuvable : ${fcId}` });
+    if (!row) return sendJson(res, 404, { error: `Forecast not found: ${fcId}` });
     const note = body.reason ? String(body.reason).slice(0, 400) : null;
     db.prepare('UPDATE forecasts SET review_flagged = ?, updated = ? WHERE id = ?').run(body.flagged ? 1 : 0, new Date().toISOString(), fcId);
     security.audit({ actor: principal.actor, action: body.flagged ? 'forecast_flag_review' : 'forecast_clear_review', resource: fcId, details: { reason: note } });

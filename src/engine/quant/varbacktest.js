@@ -64,7 +64,7 @@ function xlogy(x, y) {
 function chi2Sf(statistic, df) {
   if (df === 1) return 2 * (1 - normalCdf(Math.sqrt(Math.max(statistic, 0))));
   if (df === 2) return Math.exp(-statistic / 2);
-  throw new RangeError(`chi2Sf: degrés de liberté non supportés, obtenu ${df}`);
+  throw new RangeError(`chi2Sf: unsupported degrees of freedom, got ${df}`);
 }
 
 /** P(X ≤ k) pour X ~ Binom(n, p) — termes itératifs (pas de factorielles). */
@@ -84,7 +84,7 @@ function binomCdf(k, n, p) {
 
 function toSide(input, name) {
   if (typeof input === 'number') {
-    if (!Number.isFinite(input)) throw new RangeError(`${name} scalaire doit être fini`);
+    if (!Number.isFinite(input)) throw new RangeError(`scalar ${name} must be finite`);
     return { scalar: input, values: null, index: null };
   }
   if (Array.isArray(input)) {
@@ -92,11 +92,11 @@ function toSide(input, name) {
   }
   if (input && Array.isArray(input.index) && Array.isArray(input.values)) {
     if (input.index.length !== input.values.length) {
-      throw new RangeError(`${name}: index et values de longueurs différentes`);
+      throw new RangeError(`${name}: index and values have different lengths`);
     }
     return { scalar: null, values: input.values, index: input.index.map(String) };
   }
-  throw new RangeError(`${name} doit être un tableau, un scalaire ou {index, values}`);
+  throw new RangeError(`${name} must be an array, a scalar or {index, values}`);
 }
 
 /**
@@ -108,7 +108,7 @@ function toSide(input, name) {
 function align(returnsInput, varInput) {
   const retSide = toSide(returnsInput, 'returns');
   const varSide = toSide(varInput, 'var');
-  if (retSide.scalar !== null) throw new RangeError('returns doit être 1-D, pas un scalaire');
+  if (retSide.scalar !== null) throw new RangeError('returns must be 1-D, not a scalar');
   if (retSide.index !== null && varSide.index !== null) {
     const onlyRet = retSide.index.filter((label) => !varSide.index.includes(label));
     const onlyVar = varSide.index.filter((label) => !retSide.index.includes(label));
@@ -117,10 +117,10 @@ function align(returnsInput, varInput) {
       && retSide.index.every((label, i) => label === varSide.index[i]);
     if (!sameOrder) {
       throw new RangeError(
-        'returns et var doivent couvrir exactement les mêmes libellés ; '
-        + `${onlyRet.length} libellé(s) uniquement dans returns et ${onlyVar.length} uniquement dans var. `
-        + 'Alignez explicitement — une jointure partielle compare chaque jour à la prévision '
-        + "d'un autre jour.",
+        'returns and var must cover exactly the same labels; '
+        + `${onlyRet.length} label(s) only in returns and ${onlyVar.length} only in var. `
+        + 'Align explicitly — a partial join compares each day with the forecast '
+        + "of another day.",
       );
     }
   }
@@ -131,11 +131,11 @@ function align(returnsInput, varInput) {
   if (retValues.length !== varValues.length) {
     throwsLength(retValues.length, varValues.length);
   }
-  if (retValues.length === 0) throw new RangeError('returns est vide');
+  if (retValues.length === 0) throw new RangeError('returns is empty');
   const keep = retValues.map((value, i) => Number.isFinite(value) && Number.isFinite(varValues[i]));
   const dropped = keep.filter((flag) => !flag).length;
   if (!keep.some(Boolean)) {
-    throw new RangeError("aucune observation n'a à la fois un rendement et un VaR finis");
+    throw new RangeError('no observation has both a finite return and a finite VaR');
   }
   const positions = [];
   const keptReturns = [];
@@ -156,7 +156,7 @@ function align(returnsInput, varInput) {
 
 function throwsLength(nRet, nVar) {
   throw new RangeError(
-    `returns et var doivent être de même longueur, obtenu ${nRet} et ${nVar}`,
+    `returns and var must have the same length, got ${nRet} and ${nVar}`,
   );
 }
 
@@ -256,9 +256,9 @@ export function christoffersenIndependence(breaches, significance = 0.05) {
   if (!(significance > 0 && significance < 1)) {
     throw new RangeError(`significance must be in (0, 1), got ${significance}`);
   }
-  if (!Array.isArray(breaches)) throw new RangeError('breaches doit être 1-D');
+  if (!Array.isArray(breaches)) throw new RangeError('breaches must be 1-D');
   if (breaches.some((value) => Array.isArray(value))) {
-    throw new RangeError('breaches doit être 1-D');
+    throw new RangeError('breaches must be 1-D');
   }
   if (breaches.length < 2) {
     throw new RangeError(`breaches needs at least 2 observations to hold a transition, got ${breaches.length}`);
@@ -275,7 +275,7 @@ export function christoffersenIndependence(breaches, significance = 0.05) {
 export function christoffersenConditionalCoverage(breaches, confidence = 0.99,
   significance = 0.05) {
   if (!Array.isArray(breaches) || breaches.some((value) => Array.isArray(value))) {
-    throw new RangeError('breaches doit être 1-D');
+    throw new RangeError('breaches must be 1-D');
   }
   const flags = breaches.map(Boolean);
   const kupiec = kupiecPof(flags.filter(Boolean).length, flags.length,

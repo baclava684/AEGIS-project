@@ -1,6 +1,6 @@
 {
   "updated_at": "2026-12-16",
-  "scale": "Grille du cahier OSS : qualité technique 20, compatibilité 20, maintenance 15, sécurité 15, licence 10, performance 10, docs/tests 5, coût d'intégration 5. Seuls les dépôts dont le code a été lu sont notés.",
+  "scale": "OSS specification scoring grid: technical quality 20, compatibility 20, maintenance 15, security 15, licence 10, performance 10, docs/tests 5, integration cost 5. Only repositories whose code was read are scored.",
   "decisions": {
     "dgunning/edgartools": {
       "category": "B",
@@ -20,9 +20,9 @@
         "edgar/ownership/core.py: get_footnotes",
         "edgar/ownership/forms.py: _parse_aff10b5_one"
       ],
-      "outcome": "Champs X0508 manquants ajoutés au parseur Form 4 de Méridien (migration 023). Aucun code copié (Python/pandas).",
+      "outcome": "Missing X0508 fields added to the AEGIS Form 4 parser (migration 023). No code copied (Python/pandas).",
       "commit": "76533a3",
-      "basis": "code lu"
+      "basis": "code read"
     },
     "OpenBB-finance/OpenBB": {
       "category": "C",
@@ -39,11 +39,11 @@
       },
       "paths": [
         "openbb_platform/core/openbb_core/provider/abstract/fetcher.py: Fetcher (transform_query, aextract_data, transform_data, require_credentials)",
-        "openbb_platform/core/openbb_core/provider/standard_models/ (181 modèles, ex. historical_dividends.py)"
+        "openbb_platform/core/openbb_core/provider/standard_models/ (181 models, e.g. historical_dividends.py)"
       ],
-      "outcome": "Référence d'architecture pour la couche fournisseurs (modèles standard par type de donnée + extensions par fournisseur). Pile Python : non intégrable. L'URL du cahier (openbq-org) est une faute de frappe ; même commit HEAD que le dépôt officiel le 15/12, seule l'URL officielle est référencée.",
+      "outcome": "Architecture reference for the provider layer (standard models per data type + per-provider extensions). Python stack: cannot be integrated. The URL in the specification (openbq-org) is a typo; same HEAD commit as the official repository on 15/12, only the official URL is referenced.",
       "commit": "97d575e",
-      "basis": "code lu"
+      "basis": "code read"
     },
     "better-auth/better-auth": {
       "category": "C",
@@ -62,9 +62,9 @@
         "packages/better-auth/src/api/routes/session.ts: listSessions, revokeSession, revokeSessions, revokeOtherSessions",
         "packages/better-auth/src/db/internal-adapter.ts"
       ],
-      "outcome": "Patron de sessions serveur révocables réimplémenté sans dépendance (migration 022, /api/v1/auth/sessions*).",
+      "outcome": "Revocable server session pattern reimplemented without dependencies (migration 022, /api/v1/auth/sessions*).",
       "commit": "8f192d7",
-      "basis": "code lu"
+      "basis": "code read"
     },
     "LuxAlgo/market-trackers": {
       "category": "C",
@@ -80,13 +80,13 @@
         "integration_cost": 4
       },
       "paths": [
-        "packages/core/src/schema/congress-trade.ts: congressTradeSchema (amountRange.text, max null si ouverte, owner)",
-        "packages/core/src/schema/provenance.ts: provenanceSchema (source, lien primaire, confiance 1/0.9/0.7)",
-        "data-licenses/README.md (code MIT, données CC0)"
+        "packages/core/src/schema/congress-trade.ts: congressTradeSchema (amountRange.text, max null if open-ended, owner)",
+        "packages/core/src/schema/provenance.ts: provenanceSchema (source, primary link, confidence 1/0.9/0.7)",
+        "data-licenses/README.md (code MIT, data CC0)"
       ],
-      "outcome": "Titulaire et fourchette imprimée ajoutés aux déclarations d'élus (migration 024). Idée de confiance par méthode d'extraction notée pour la suite.",
+      "outcome": "Holder and printed range added to elected officials' disclosures (migration 024). Idea of confidence by extraction method noted for later.",
       "commit": "1ecfcca",
-      "basis": "code lu"
+      "basis": "code read"
     },
     "LuxAlgo/market-trackers-data": {
       "category": "D",
@@ -96,9 +96,9 @@
         "archives.json",
         "clinical-trials/…/feeds"
       ],
-      "outcome": "Jeux de données CC0 dérivés de sources publiques ; utiles comme source secondaire, jamais à la place du document primaire. Non intégrés (pas de besoin couvert, provenance à recouper).",
+      "outcome": "CC0 datasets derived from public sources; useful as a secondary source, never in place of the primary document. Not integrated (no need covered, provenance to be cross-checked).",
       "commit": "7da610f",
-      "basis": "arborescence seulement"
+      "basis": "file tree only"
     },
     "DMulajkar/Quantgress": {
       "category": "C",
@@ -115,11 +115,11 @@
       },
       "paths": [
         "schema.py: parse_amount",
-        "scrape_house.py: parse_text (OCR non fiable, signalé par l'auteur)"
+        "scrape_house.py: parse_text (unreliable OCR, flagged by the author)"
       ],
-      "outcome": "Idée de lecture des fourchettes reprise (parseDisclosedRange) avec texte conservé. Scraping/OCR non repris (fiabilité et conditions d'accès).",
+      "outcome": "Range-reading idea adopted (parseDisclosedRange) with the text kept. Scraping/OCR not adopted (reliability and access conditions).",
       "commit": "49f7b13",
-      "basis": "code lu"
+      "basis": "code read"
     },
     "kadoa-org/congress-trading-monitor": {
       "category": "D",
@@ -129,18 +129,18 @@
         "public/data/filer/*.json",
         "index.html (Vite)"
       ],
-      "outcome": "Arborescence seulement : application Vite et données JSON par déclarant. Pas d'inspection du code de normalisation.",
+      "outcome": "File tree only: Vite application and JSON data per filer. Normalization code not inspected.",
       "commit": "4ba0ba9",
-      "basis": "arborescence seulement"
+      "basis": "file tree only"
     },
     "chris-jk/signalbot": {
       "category": "E",
       "reuse": "F",
       "score": null,
       "paths": [],
-      "outcome": "AGPL-3.0 : aucune réutilisation de code. Non inspecté au-delà de la licence.",
+      "outcome": "AGPL-3.0: no code reuse. Not inspected beyond the licence.",
       "commit": null,
-      "basis": "licence seulement"
+      "basis": "licence only"
     },
     "ranaroussi/quantstats": {
       "category": "B",
@@ -158,9 +158,9 @@
       "paths": [
         "quantstats/stats.py: sharpe, sortino, volatility, max_drawdown, cagr, win_rate, best, worst"
       ],
-      "outcome": "Implémentation de référence pour un test différentiel (tests/83) : égalité à 1e-9 sur 5 métriques, conventions CAGR/Sortino documentées. Pas de dépendance runtime.",
+      "outcome": "Reference implementation for a differential test (tests/83): equality to 1e-9 on 5 metrics, CAGR/Sortino conventions documented. No runtime dependency.",
       "commit": "pypi 0.0.86",
-      "basis": "code lu"
+      "basis": "code read"
     },
     "PyPortfolio/PyPortfolioOpt": {
       "category": "C",
@@ -178,9 +178,9 @@
       "paths": [
         "pypfopt/hierarchical_portfolio.py: HRPOpt.optimize, _raw_hrp_allocation"
       ],
-      "outcome": "Comparaison HRP mesurée (L1 0,05–0,17) ; trois différences de conception documentées. 1.6.0 incompatible avec SciPy 1.18 (attribut privé retiré).",
+      "outcome": "HRP comparison measured (L1 0.05–0.17); three design differences documented. 1.6.0 incompatible with SciPy 1.18 (private attribute removed).",
       "commit": "pypi 1.6.0",
-      "basis": "code lu"
+      "basis": "code read"
     },
     "polakowo/vectorbt": {
       "category": "E",
@@ -189,18 +189,18 @@
       "paths": [
         "LICENSE.md"
       ],
-      "outcome": "Apache-2.0 + Commons Clause (non OSI, revente interdite) : idées seulement, déjà réimplémentées (2026-12-03).",
+      "outcome": "Apache-2.0 + Commons Clause (not OSI, resale forbidden): ideas only, already reimplemented (2026-12-03).",
       "commit": "16eae93",
-      "basis": "licence seulement"
+      "basis": "licence only"
     },
     "nautechsystems/nautilus_trader": {
       "category": "E",
       "reuse": "F",
       "score": null,
       "paths": [],
-      "outcome": "LGPL-3.0, Rust/Python, moteur d'exécution réelle : hors périmètre (aucun ordre réel) et licence à copyleft.",
+      "outcome": "LGPL-3.0, Rust/Python, live execution engine: out of scope (no real orders) and copyleft licence.",
       "commit": null,
-      "basis": "licence seulement"
+      "basis": "licence only"
     },
     "tradingview/lightweight-charts": {
       "category": "B",
@@ -216,11 +216,11 @@
         "integration_cost": 3
       },
       "paths": [
-        "dist/lightweight-charts.standalone.production.js (200 Kio, 63 Kio gzip, dépendance fancy-canvas)"
+        "dist/lightweight-charts.standalone.production.js (200 KiB, 63 KiB gzip, fancy-canvas dependency)"
       ],
-      "outcome": "Candidat si un graphique en chandeliers devient nécessaire. Non intégré : les graphiques SVG actuels suffisent, budget de taille et politique zéro dépendance ; décision produit.",
+      "outcome": "Candidate if a candlestick chart becomes necessary. Not integrated: the current SVG charts are enough, size budget and zero-dependency policy; product decision.",
       "commit": "npm 5.4.0",
-      "basis": "paquet mesuré (taille, licence, dépendances)"
+      "basis": "package measured (size, licence, dependencies)"
     },
     "leeoniya/uPlot": {
       "category": "B",
@@ -236,11 +236,11 @@
         "integration_cost": 4
       },
       "paths": [
-        "dist/uPlot.iife.min.js (51 Kio, aucune dépendance)"
+        "dist/uPlot.iife.min.js (51 KiB, no dependencies)"
       ],
-      "outcome": "Alternative légère pour de longues séries temporelles. Non intégré (pas de besoin mesuré).",
+      "outcome": "Lightweight alternative for long time series. Not integrated (no measured need).",
       "commit": "npm 1.6.32",
-      "basis": "paquet mesuré (taille, licence, dépendances)"
+      "basis": "package measured (size, licence, dependencies)"
     },
     "gitleaks/gitleaks": {
       "category": "A",
@@ -256,11 +256,11 @@
         "integration_cost": 5
       },
       "paths": [
-        "binaire release v8.30.1 (somme vérifiée)"
+        "release binary v8.30.1 (checksum verified)"
       ],
-      "outcome": "Intégré à la CI (job secrets, historique complet) ; a trouvé l'incident de clé FMP.",
+      "outcome": "Integrated into CI (secrets job, full history); found the FMP key incident.",
       "commit": "v8.30.1",
-      "basis": "outil exécuté sur Méridien"
+      "basis": "tool run on AEGIS"
     },
     "google/osv-scanner": {
       "category": "A",
@@ -276,11 +276,11 @@
         "integration_cost": 4
       },
       "paths": [
-        "binaire release v2.7.1 (somme vérifiée), base OSV hors ligne"
+        "release binary v2.7.1 (checksum verified), offline OSV database"
       ],
-      "outcome": "Exécuté : 0 vulnérabilité. Non ajouté à la CI (base hors ligne volumineuse ; npm audit couvre l'arbre de développement).",
+      "outcome": "Run: 0 vulnerabilities. Not added to CI (large offline database; npm audit covers the development tree).",
       "commit": "v2.7.1",
-      "basis": "outil exécuté sur Méridien"
+      "basis": "tool run on AEGIS"
     },
     "semgrep/semgrep": {
       "category": "B",
@@ -296,11 +296,11 @@
         "integration_cost": 4
       },
       "paths": [
-        "règles semgrep-rules/javascript (licence Semgrep Rules v1.0)"
+        "semgrep-rules/javascript rules (Semgrep Rules licence v1.0)"
       ],
-      "outcome": "Exécuté : 3 défauts réels corrigés (GCM, ReDoS, recherche de prototype) + durcissement i18n. Non ajouté à la CI (licence des règles à relire pour un usage automatisé).",
+      "outcome": "Run: 3 real defects fixed (GCM, ReDoS, prototype lookup) + i18n hardening. Not added to CI (rules licence to be re-read for automated use).",
       "commit": "pypi 1.189.0",
-      "basis": "outil exécuté sur Méridien"
+      "basis": "tool run on AEGIS"
     },
     "microsoft/playwright": {
       "category": "A",
@@ -316,11 +316,11 @@
         "integration_cost": 4
       },
       "paths": [
-        "préinstallé dans l'environnement"
+        "preinstalled in the environment"
       ],
-      "outcome": "Utilisé pour tous les contrôles navigateur, dont le scénario multi-PC à deux contextes.",
-      "commit": "préinstallé",
-      "basis": "outil exécuté sur Méridien"
+      "outcome": "Used for all browser checks, including the two-context multi-PC scenario.",
+      "commit": "preinstalled",
+      "basis": "tool run on AEGIS"
     },
     "dequelabs/axe-core": {
       "category": "A",
@@ -336,11 +336,11 @@
         "integration_cost": 4
       },
       "paths": [
-        "axe.min.js injecté par Playwright (hors dépôt)"
+        "axe.min.js injected by Playwright (outside the repository)"
       ],
-      "outcome": "Contrôles WCAG 2.2 AA des écrans modifiés. MPL-2.0 : utilisé comme outil, non distribué.",
-      "commit": "hors dépôt",
-      "basis": "outil exécuté sur Méridien"
+      "outcome": "WCAG 2.2 AA checks on modified screens. MPL-2.0: used as a tool, not distributed.",
+      "commit": "outside the repository",
+      "basis": "tool run on AEGIS"
     },
     "dubzzz/fast-check": {
       "category": "B",
@@ -356,42 +356,42 @@
         "integration_cost": 4
       },
       "paths": [
-        "npm 4.11.0 (dépendance pure-rand)"
+        "npm 4.11.0 (pure-rand dependency)"
       ],
-      "outcome": "Recommandé en devDependency pour des tests par propriétés (parseurs, consolidation, statistiques). Non ajouté dans cette session (justification DEPENDENCIES.md à rédiger).",
+      "outcome": "Recommended as a devDependency for property-based tests (parsers, consolidation, statistics). Not added in this session (DEPENDENCIES.md justification to be written).",
       "commit": "npm 4.11.0",
-      "basis": "paquet mesuré (taille, licence, dépendances)"
+      "basis": "package measured (size, licence, dependencies)"
     },
     "yjs/yjs": {
       "category": "E",
       "reuse": "F",
       "score": null,
       "paths": [],
-      "outcome": "CRDT pour l'édition concurrente hors ligne : Méridien est auto-hébergé, état serveur faisant foi, conflits traités par réservation atomique (testé en multi-PC). Surdimensionné.",
+      "outcome": "CRDT for offline concurrent editing: AEGIS is self-hosted, server state is authoritative, conflicts are handled by atomic reservation (tested multi-PC). Oversized.",
       "commit": null,
-      "basis": "analyse d’adéquation sans lecture du code"
+      "basis": "fit analysis without reading the code"
     },
     "microsoft/qlib": {
       "category": "C",
       "reuse": "E",
       "score": null,
       "paths": [
-        "voir docs/REPO-EVALUATION-MATRIX.md §5"
+        "see docs/REPO-EVALUATION-MATRIX.md §5"
       ],
-      "outcome": "Évalué le 2026-12-03 (idées réimplémentées).",
+      "outcome": "Evaluated on 2026-12-03 (ideas reimplemented).",
       "commit": "5435523",
-      "basis": "évaluation de la session du 2026-12-03"
+      "basis": "evaluation from the 2026-12-03 session"
     },
     "optuna/optuna": {
       "category": "C",
       "reuse": "E",
       "score": null,
       "paths": [
-        "voir docs/REPO-EVALUATION-MATRIX.md §5"
+        "see docs/REPO-EVALUATION-MATRIX.md §5"
       ],
-      "outcome": "Évalué le 2026-12-03 (successive halving réimplémenté).",
+      "outcome": "Evaluated on 2026-12-03 (successive halving reimplemented).",
       "commit": "a2b99b2",
-      "basis": "évaluation de la session du 2026-12-03"
+      "basis": "evaluation from the 2026-12-03 session"
     }
   }
 }

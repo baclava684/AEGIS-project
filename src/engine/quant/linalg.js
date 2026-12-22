@@ -18,7 +18,7 @@
 export function solveLinearSystem(matrix, vector) {
   const n = matrix.length;
   if (!n || matrix.some((row) => row.length !== n) || vector.length !== n) {
-    throw new RangeError('solveLinearSystem attend une matrice carrée et un vecteur de même taille');
+    throw new RangeError('solveLinearSystem expects a square matrix and a vector of the same size');
   }
   const augmented = matrix.map((row, index) => [...row, vector[index]]);
   for (let column = 0; column < n; column += 1) {
@@ -27,7 +27,7 @@ export function solveLinearSystem(matrix, vector) {
       if (Math.abs(augmented[row][column]) > Math.abs(augmented[pivot][column])) pivot = row;
     }
     if (Math.abs(augmented[pivot][column]) < 1e-14) {
-      throw new RangeError('système linéaire singulier');
+      throw new RangeError('singular linear system');
     }
     if (pivot !== column) [augmented[pivot], augmented[column]] = [augmented[column], augmented[pivot]];
     for (let row = column + 1; row < n; row += 1) {
@@ -83,7 +83,7 @@ export function inverse(matrix) {
     for (let row = column + 1; row < n; row += 1) {
       if (Math.abs(augmented[row][column]) > Math.abs(augmented[pivot][column])) pivot = row;
     }
-    if (Math.abs(augmented[pivot][column]) < 1e-14) throw new RangeError('matrice singulière');
+    if (Math.abs(augmented[pivot][column]) < 1e-14) throw new RangeError('singular matrix');
     [augmented[pivot], augmented[column]] = [augmented[column], augmented[pivot]];
     const divisor = augmented[column][column];
     for (let col = column; col < 2 * n; col += 1) augmented[column][col] /= divisor;
@@ -101,7 +101,7 @@ export function inverse(matrix) {
 export function ols(endog, exog) {
   const n = exog.length;
   const k = exog[0].length;
-  if (endog.length !== n) throw new RangeError('endog et exog ont des longueurs différentes');
+  if (endog.length !== n) throw new RangeError('endog and exog have different lengths');
   const xt = transpose(exog);
   const xtx = matMul(xt, exog);
   const xty = matVec(xt, endog);

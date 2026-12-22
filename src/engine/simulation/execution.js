@@ -23,7 +23,7 @@ export function triggeredPrice(order, bar) {
   const type = order.type || 'market';
   if (type === 'market') return bar.open;
   if (type === 'limit') {
-    if (!(order.limitPrice > 0)) throw new RangeError('Un ordre limite exige limitPrice > 0.');
+    if (!(order.limitPrice > 0)) throw new RangeError('A limit order requires limitPrice > 0.');
     if (order.side === 'buy') {
       if (bar.open <= order.limitPrice) return bar.open;
       return bar.low <= order.limitPrice ? order.limitPrice : null;
@@ -32,7 +32,7 @@ export function triggeredPrice(order, bar) {
     return bar.high >= order.limitPrice ? order.limitPrice : null;
   }
   if (type === 'stop') {
-    if (!(order.stopPrice > 0)) throw new RangeError('Un ordre stop exige stopPrice > 0.');
+    if (!(order.stopPrice > 0)) throw new RangeError('A stop order requires stopPrice > 0.');
     if (order.side === 'buy') {
       if (bar.open >= order.stopPrice) return bar.open;
       return bar.high >= order.stopPrice ? order.stopPrice : null;
@@ -40,7 +40,7 @@ export function triggeredPrice(order, bar) {
     if (bar.open <= order.stopPrice) return bar.open;
     return bar.low <= order.stopPrice ? order.stopPrice : null;
   }
-  throw new RangeError(`Type d'ordre inconnu : ${type}.`);
+  throw new RangeError(`Unknown order type: ${type}.`);
 }
 
 /** Quantité maximale achetable avec une trésorerie et des frais donnés. */
@@ -67,8 +67,8 @@ export function simulateFill(order, bar, {
   fractional = false,
   maxQuantity = Infinity,
 } = {}) {
-  if (!ORDER_SIDES.includes(order?.side)) throw new RangeError(`Sens d'ordre invalide : ${order?.side}.`);
-  if (!Number.isFinite(order.quantity) || order.quantity <= 0) throw new RangeError('Quantité d’ordre invalide.');
+  if (!ORDER_SIDES.includes(order?.side)) throw new RangeError(`Invalid order side: ${order?.side}.`);
+  if (!Number.isFinite(order.quantity) || order.quantity <= 0) throw new RangeError('Invalid order quantity.');
   if (!bar) return { quantity: 0, price: null, notional: 0, fee: 0, slippage: 0, reason: 'no_market_bar' };
   const basePrice = triggeredPrice(order, bar);
   if (basePrice === null) return { quantity: 0, price: null, notional: 0, fee: 0, slippage: 0, reason: 'not_triggered' };

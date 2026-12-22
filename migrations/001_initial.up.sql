@@ -1,4 +1,4 @@
--- Migration 001 UP : Socle de données Méridien (§17)
+-- Migration 001 UP : Socle de données AEGIS (§17)
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS schema_migrations (

@@ -1,100 +1,100 @@
-# Intelligence open source — Méridien (opération du 15–16 décembre 2026)
+# Open source intelligence — AEGIS (operation of December 15–16, 2026)
 
-Point d'entrée des livrables du cahier « OPEN-SOURCE CODE INTELLIGENCE ». Les documents existants du dépôt sont
-réutilisés plutôt que dupliqués ; le tableau du §6 indique où se trouve chaque livrable demandé.
+Entry point for the deliverables of the "OPEN-SOURCE CODE INTELLIGENCE" specification. Existing repository documents
+are reused rather than duplicated; the table in §6 shows where each requested deliverable is.
 
-## 1. Ce que le dépôt impose (audit de départ)
+## 1. What the repository imposes (starting audit)
 
-- **Pile réelle** : Node.js ≥ 22, ES modules, serveur `node:http`, SQLite `node:sqlite`, SPA sans framework ni build
-  (`src/web/appHtml.js`, `src/web/appClient.js`), **zéro dépendance runtime** (`DEPENDENCIES.md`), ESLint seul en
-  développement, tests `node:test`. Pas de React, pas de Python dans le runtime, pas de PostgreSQL.
-- Conséquence : la plupart des 318 entrées du cahier (React/Next, design systems React, frameworks Python, bases
-  distribuées, orchestrateurs, Kubernetes…) ne peuvent pas être intégrées **sans changer d'architecture**. Elles sont
-  classées D (métadonnées vérifiées, code non lu) ou E (licence), pas présentées comme évaluées en profondeur.
-- La réutilisation de valeur passe donc par quatre voies, toutes utilisées ici :
-  1. **outils exécutés hors runtime** (sécurité, navigateur, accessibilité) ;
-  2. **implémentations de référence** pour des tests différentiels (valeurs figées dans des fixtures) ;
-  3. **réimplémentation de patrons** lus dans le code source, attribuée dans la documentation, sans code copié ;
-  4. **paquet amont** uniquement si une décision produit le justifie (aucun ajout runtime dans cette opération).
+- **Actual stack**: Node.js ≥ 22, ES modules, `node:http` server, SQLite `node:sqlite`, SPA with no framework or build
+  (`src/web/appHtml.js`, `src/web/appClient.js`), **zero runtime dependencies** (`DEPENDENCIES.md`), ESLint only in
+  development, `node:test` tests. No React, no Python in the runtime, no PostgreSQL.
+- Consequence: most of the 318 entries of the specification (React/Next, React design systems, Python frameworks,
+  distributed databases, orchestrators, Kubernetes…) cannot be integrated **without changing the architecture**. They are
+  classified D (metadata verified, code not read) or E (licence), not presented as evaluated in depth.
+- Valuable reuse therefore goes through four paths, all used here:
+  1. **tools run outside the runtime** (security, browser, accessibility);
+  2. **reference implementations** for differential tests (values frozen in fixtures);
+  3. **reimplementation of patterns** read in the source code, attributed in the documentation, with no code copied;
+  4. **upstream package** only if a product decision justifies it (no runtime addition in this operation).
 
-## 2. Méthode et limites (honnêtes)
+## 2. Method and limits (honest)
 
-- **Registre** : `docs/oss/registry.json`, produit par `npm run oss:registry` (`scripts/oss-registry-refresh.js`).
-  Uniquement avec git (l'API GitHub est fermée dans l'environnement) : existence, branche par défaut, dernier commit
-  et sa date, tags de version, fichiers de licence lus et classés par `scripts/oss-licence.js` (tests 79). Les champs
-  d'évaluation saisis à la main ne sont jamais écrasés par un rafraîchissement. Un dépôt n'est jamais « validé une fois
-  pour toutes » : relancer le rafraîchissement avant toute intégration.
-- **Ce qui n'est pas dans le registre** : étoiles, issues ouvertes, avis de sécurité GitHub, cadence de releases
-  GitHub (API indisponible). La « maintenance » se lit sur la date du dernier commit et les tags.
-- **Inspection du code** : 7 dépôts lus au niveau des fichiers et symboles, 5 outils exécutés sur Méridien, 3 paquets
-  mesurés, plus 8 dépôts étudiés le 2026-12-03 (`docs/REPO-EVALUATION-MATRIX.md`). Les 264 entrées de catégorie D
-  n'ont **pas** été inspectées au-delà des métadonnées.
-- Trois agents d'inspection parallèles ont été lancés puis interrompus par la limite d'usage avant tout résultat ;
-  les inspections ont été faites directement ensuite.
-- Faute de frappe du cahier : `openbq-org/OpenBB` (n° 1) ; même commit HEAD que `OpenBB-finance/OpenBB` le 15/12,
-  seule l'URL officielle est référencée.
+- **Registry**: `docs/oss/registry.json`, produced by `npm run oss:registry` (`scripts/oss-registry-refresh.js`).
+  With git only (the GitHub API is closed in the environment): existence, default branch, last commit
+  and its date, version tags, licence files read and classified by `scripts/oss-licence.js` (tests 79). Manually
+  entered evaluation fields are never overwritten by a refresh. A repository is never "validated once
+  and for all": rerun the refresh before any integration.
+- **What is not in the registry**: stars, open issues, GitHub security advisories, GitHub release
+  cadence (API unavailable). "Maintenance" is read from the date of the last commit and the tags.
+- **Code inspection**: 7 repositories read at file and symbol level, 5 tools run on AEGIS, 3 packages
+  measured, plus 8 repositories studied on 2026-12-03 (`docs/REPO-EVALUATION-MATRIX.md`). The 264 category D
+  entries have **not** been inspected beyond metadata.
+- Three parallel inspection agents were launched and then interrupted by the usage limit before any result;
+  the inspections were then done directly.
+- Typo in the specification: `openbq-org/OpenBB` (no. 1); same HEAD commit as `OpenBB-finance/OpenBB` on 12/15,
+  only the official URL is referenced.
 
-## 3. Intégrations réalisées (toutes testées)
+## 3. Integrations carried out (all tested)
 
-| Priorité | Intégration | Source open source | Mode | Commit |
+| Priority | Integration | Open source origin | Mode | Commit |
 | --- | --- | --- | --- | --- |
-| P0 | Analyse de secrets de l'historique : **clé FMP exposée** (à révoquer), contrôle `check:secrets` sans dépendance dans `verify:all`, job CI gitleaks à binaire vérifié | gitleaks (MIT) | outil | `b0ce9f7` |
-| P0 | Vulnérabilités des dépendances : 0 (base OSV hors ligne) | osv-scanner (Apache-2.0), npm audit | outil | `b0ce9f7` |
-| P0 | Corrections issues de Semgrep : étiquette AES-GCM tronquée acceptée, analyse Discord quadratique (16,7 s), recherche de prototype ; durcissement du repli i18n | Semgrep (LGPL), règles publiques | outil | `b0ce9f7` |
-| P1 | Sessions web enregistrées côté serveur, liste des appareils, révocation ciblée et « autres appareils » ; scénario multi-PC Chromium 7/7 | Better Auth (MIT) — patron | réimplémentation | `a766e30` |
-| P2 | Formulaire 4 : sens A/D, titre, délai, détention indirecte, dérivés, notes de bas de page avec champs annotés | edgartools (MIT) — comparaison | réimplémentation | `d9fb106` |
-| P2 | Élus : titulaire (élu/conjoint/conjoint commun/à charge, V7 §5.2) et fourchette imprimée | market-trackers (MIT), Quantgress (MIT) | réimplémentation | `3e5ddeb` |
-| P3 | Test différentiel des métriques (5 identiques à 1e-9, 2 conventions documentées) ; écart HRP mesuré | quantstats (Apache-2.0), PyPortfolioOpt (MIT) | référence | `e3eb4ab` |
+| P0 | Secret scan of the history: **exposed FMP key** (to be revoked), dependency-free `check:secrets` check in `verify:all`, gitleaks CI job with verified binary | gitleaks (MIT) | tool | `b0ce9f7` |
+| P0 | Dependency vulnerabilities: 0 (offline OSV database) | osv-scanner (Apache-2.0), npm audit | tool | `b0ce9f7` |
+| P0 | Fixes from Semgrep: truncated AES-GCM tag accepted, quadratic Discord parsing (16.7 s), prototype lookup; hardening of the i18n fallback | Semgrep (LGPL), public rules | tool | `b0ce9f7` |
+| P1 | Web sessions recorded server-side, device list, targeted and "other devices" revocation; multi-PC Chromium scenario 7/7 | Better Auth (MIT) — pattern | reimplementation | `a766e30` |
+| P2 | Form 4: A/D direction, security, deadline, indirect ownership, derivatives, footnotes with annotated fields | edgartools (MIT) — comparison | reimplementation | `d9fb106` |
+| P2 | Elected officials: holder (official/spouse/joint spouse/dependent, V7 §5.2) and printed range | market-trackers (MIT), Quantgress (MIT) | reimplementation | `3e5ddeb` |
+| P3 | Differential test of metrics (5 identical to 1e-9, 2 documented conventions); HRP gap measured | quantstats (Apache-2.0), PyPortfolioOpt (MIT) | reference | `e3eb4ab` |
 
-Aucun fichier de code tiers n'a été copié dans le dépôt ; aucune dépendance runtime ajoutée.
+No third-party code file was copied into the repository; no runtime dependency added.
 
-## 4. Audit de licences (résumé)
+## 4. Licence audit (summary)
 
-Familles détectées sur 305 dépôts atteignables : 247 permissives, 13 copyleft faible (LGPL/MPL/EPL), 8 copyleft fort
-(GPL, CC-BY-SA), 13 copyleft réseau (AGPL), 9 source disponible ou restreinte, 15 non reconnues automatiquement
-(détail par dépôt : `docs/oss/CATALOGUE.md`). Points d'attention pour une éventuelle intégration :
+Families detected across 305 reachable repositories: 247 permissive, 13 weak copyleft (LGPL/MPL/EPL), 8 strong copyleft
+(GPL, CC-BY-SA), 13 network copyleft (AGPL), 9 source-available or restricted, 15 not recognized automatically
+(per-repository detail: `docs/oss/CATALOGUE.md`). Points of attention for a possible integration:
 
-- **Interdits pour la copie de code** : AGPL (Grafana, Loki, Tempo, k6, MinIO, Zitadel, Renovate, Unleash, Netdata,
-  AppFlowy, PyMuPDF, signalbot…), GPL, Commons Clause (vectorbt), SSPL (Redis — tri-licence à relire), BUSL
-  (Terraform, Outline ; composants Meilisearch), Elastic-2.0 (Airbyte), FSL (Sentry), Sustainable Use (n8n),
-  licence commerciale (Highcharts), licence « standard » propre (GSAP).
-- **Utilisables comme outils séparés** (non distribués avec Méridien) : Semgrep (moteur LGPL ; règles sous licence
-  propre à relire avant automatisation), axe-core (MPL-2.0), k6 (AGPL) en exécution externe.
-- **Non reconnues automatiquement, à relire à la main avant tout usage** : PostgreSQL, SQLite (domaine public),
-  CockroachDB, Dragonfly, Redpanda, tldraw, Liveblocks, date-fns, FormatJS, Replicache (aucun fichier de licence
-  racine), GlitchTip, mplfinance, GraphQL spec (OWFa), ECMA-402.
-- Aucune question juridique n'est tranchée ici : toute réutilisation hors licence permissive passe par une revue.
+- **Forbidden for code copying**: AGPL (Grafana, Loki, Tempo, k6, MinIO, Zitadel, Renovate, Unleash, Netdata,
+  AppFlowy, PyMuPDF, signalbot…), GPL, Commons Clause (vectorbt), SSPL (Redis — tri-licence to re-read), BUSL
+  (Terraform, Outline; Meilisearch components), Elastic-2.0 (Airbyte), FSL (Sentry), Sustainable Use (n8n),
+  commercial licence (Highcharts), own "standard" licence (GSAP).
+- **Usable as separate tools** (not distributed with AEGIS): Semgrep (LGPL engine; rules under their own
+  licence, to re-read before automation), axe-core (MPL-2.0), k6 (AGPL) run externally.
+- **Not recognized automatically, to re-read by hand before any use**: PostgreSQL, SQLite (public domain),
+  CockroachDB, Dragonfly, Redpanda, tldraw, Liveblocks, date-fns, FormatJS, Replicache (no root licence
+  file), GlitchTip, mplfinance, GraphQL spec (OWFa), ECMA-402.
+- No legal question is settled here: any reuse outside a permissive licence goes through a review.
 
-## 5. Recommandations classées (prochaines intégrations)
+## 5. Ranked recommendations (next integrations)
 
-1. **fast-check** (MIT, devDependency) : tests par propriétés des parseurs (Form 4, fourchettes, Discord), de la
-   consolidation des dividendes et des statistiques. À justifier dans `DEPENDENCIES.md`.
-2. **Couche fournisseurs** : modèles normalisés par type de donnée validés à la frontière (patron OpenBB `Fetcher` /
-   standard models), avec confiance par méthode d'extraction (patron market-trackers `provenance.ts`).
-3. **Cohérence des métriques** : décider (ADR) d'une définition unique de Sharpe/Sortino entre découverte, backtest et
+1. **fast-check** (MIT, devDependency): property-based tests of the parsers (Form 4, ranges, Discord), of
+   dividend consolidation and statistics. To be justified in `DEPENDENCIES.md`.
+2. **Provider layer**: normalized models per data type validated at the boundary (OpenBB `Fetcher` /
+   standard models pattern), with confidence by extraction method (market-trackers `provenance.ts` pattern).
+3. **Metric consistency**: decide (ADR) on a single definition of Sharpe/Sortino across discovery, backtest and
    simulation (`docs/oss/QUANT-REFERENCE-COMPARISON.md`).
-4. **Graphiques** : lightweight-charts ou uPlot seulement si un besoin produit (chandeliers, très longues séries)
-   apparaît — décision de goût et de budget.
-5. **Rejetés pour l'architecture actuelle** : CRDT (Yjs, Automerge), bus d'événements (Kafka, NATS), bases
-   distribuées, orchestrateurs (Kestra, Dagster, Airflow, Temporal), identité externe (Keycloak, Zitadel) — aucun
-   besoin mesuré pour un service auto-hébergé mono-instance ; à réévaluer si le déploiement change.
+4. **Charts**: lightweight-charts or uPlot only if a product need (candlesticks, very long series)
+   appears — a decision of taste and budget.
+5. **Rejected for the current architecture**: CRDT (Yjs, Automerge), event buses (Kafka, NATS), distributed
+   databases, orchestrators (Kestra, Dagster, Airflow, Temporal), external identity (Keycloak, Zitadel) — no
+   measured need for a single-instance self-hosted service; to re-evaluate if the deployment changes.
 
-## 6. Correspondance avec les livrables demandés
+## 6. Mapping to the requested deliverables
 
-| Livrable demandé | Emplacement |
+| Requested deliverable | Location |
 | --- | --- |
 | OPEN_SOURCE_DISCOVERY, OPEN_SOURCE_REPOSITORY_CATALOG, REPOSITORY_COMPARISON_MATRIX | `docs/oss/CATALOGUE.md` (+ `docs/REPO-EVALUATION-MATRIX.md`, `docs/RESEARCH-SIX-REPOS.md`) |
-| REPOSITORY_TECHNICAL_AUDIT, REPOSITORY_SOURCE_CODE_MAP | `docs/oss/CATALOGUE.md` §« Décisions manuelles » (chemins et symboles) ; `docs/INSIDER.md`, `docs/POLITICAL-DISCLOSURES.md`, `docs/oss/QUANT-REFERENCE-COMPARISON.md` |
-| REPOSITORY_COMPATIBILITY_MATRIX | §1 ci-dessus + colonne « Motif » du catalogue |
-| REPOSITORY_LICENCE_AUDIT | §4 ci-dessus + `docs/LICENSE-ANALYSIS.md` |
-| THIRD_PARTY_ATTRIBUTIONS | `THIRD_PARTY_NOTICES.md` (code porté) ; patrons et références consultés : §3 ci-dessus |
-| CODE_REUSE_ARCHITECTURE, INTEGRATION_ARCHITECTURE | §1 et §3 ci-dessus ; `ARCHITECTURE.md` |
-| DATA_PROVIDER_ARCHITECTURE | `docs/PROVIDER-REGISTRY.md` (SEC EDGAR, AMF/Info-financière, Alpha Vantage, Finnhub, Twelve Data et autres), `docs/DATA-INTEGRATIONS.md` |
+| REPOSITORY_TECHNICAL_AUDIT, REPOSITORY_SOURCE_CODE_MAP | `docs/oss/CATALOGUE.md` §"Manual decisions" (paths and symbols); `docs/INSIDER.md`, `docs/POLITICAL-DISCLOSURES.md`, `docs/oss/QUANT-REFERENCE-COMPARISON.md` |
+| REPOSITORY_COMPATIBILITY_MATRIX | §1 above + "Reason" column of the catalogue |
+| REPOSITORY_LICENCE_AUDIT | §4 above + `docs/LICENSE-ANALYSIS.md` |
+| THIRD_PARTY_ATTRIBUTIONS | `THIRD_PARTY_NOTICES.md` (ported code); patterns and references consulted: §3 above |
+| CODE_REUSE_ARCHITECTURE, INTEGRATION_ARCHITECTURE | §1 and §3 above; `ARCHITECTURE.md` |
+| DATA_PROVIDER_ARCHITECTURE | `docs/PROVIDER-REGISTRY.md` (SEC EDGAR, AMF/Info-financière, Alpha Vantage, Finnhub, Twelve Data and others), `docs/DATA-INTEGRATIONS.md` |
 | AI_AGENT_ARCHITECTURE | `docs/ASSISTANT.md`, `MCP.md` |
 | QUANT_RESEARCH_ARCHITECTURE | `docs/QUANTITATIVE-RESEARCH.md`, `docs/DISCOVERY-PLATFORM.md`, `docs/oss/QUANT-REFERENCE-COMPARISON.md` |
 | SECURITY_ARCHITECTURE | `SECURITY.md`, `docs/oss/SECURITY-SCAN.md`, `docs/PERMISSIONS.md` |
-| INTEGRATION_BACKLOG, NEXT_ACTIONS | §5 ci-dessus, `TASK_BACKLOG.md`, `NEXT_ACTIONS.md` |
-| INTEGRATION_LOG, EXECUTION_LOG | §3 ci-dessus, `EXECUTION_LOG.md` |
-| DEPENDENCY_CHANGELOG | `DEPENDENCIES.md` (aucune dépendance runtime ajoutée ; outils hors dépôt listés) |
+| INTEGRATION_BACKLOG, NEXT_ACTIONS | §5 above, `TASK_BACKLOG.md`, `NEXT_ACTIONS.md` |
+| INTEGRATION_LOG, EXECUTION_LOG | §3 above, `EXECUTION_LOG.md` |
+| DEPENDENCY_CHANGELOG | `DEPENDENCIES.md` (no runtime dependency added; out-of-repository tools listed) |
 | TESTING_REPORT, PERFORMANCE_REPORT | `docs/op/REPORT-2026-12-15.md`, `docs/verification/multi-pc-2026-12-15.json`, `docs/experiments/` |
 | REMAINING_TECHNICAL_DEBT, IMPLEMENTATION_STATUS, TASK_BACKLOG | `IMPLEMENTATION_STATUS.md`, `TASK_BACKLOG.md` |

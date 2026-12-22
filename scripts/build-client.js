@@ -16,11 +16,11 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PARTS_DIR = path.join(ROOT, 'src', 'web', 'client');
 const OUTPUT = path.join(ROOT, 'src', 'web', 'appClient.js');
 
-const HEADER = `/* Terminal web AEGIS — client SPA (zéro dépendance, ES2022).
- * Servi par le serveur sous /app.js ; toutes les URLs sont relatives (aucun hôte codé en dur).
- * Configuration injectée par le shell dans <script type="application/json" id="app-config">.
+const HEADER = `/* AEGIS web terminal — SPA client (zero dependencies, ES2022).
+ * Served by the server at /app.js; all URLs are relative (no hard-coded host).
+ * Configuration injected by the shell in <script type="application/json" id="app-config">.
  *
- * FICHIER GÉNÉRÉ par \`npm run build:client\` depuis src/web/client/*.js : modifier les fragments, pas ce fichier.
+ * GENERATED FILE from src/web/client/*.js by \`npm run build:client\`: edit the fragments, not this file.
  */
 (() => {
 `;
@@ -29,10 +29,10 @@ const FOOTER = '})();\n';
 /** Texte assemblé à partir des fragments présents. */
 export function assembleClient(partsDir = PARTS_DIR) {
   const parts = fs.readdirSync(partsDir).filter((f) => /^\d{2}-[a-z0-9-]+\.js$/.test(f)).sort();
-  if (!parts.length) throw new Error(`Aucun fragment dans ${partsDir}.`);
+  if (!parts.length) throw new Error(`No fragment in ${partsDir}.`);
   const body = parts.map((name) => {
     const text = fs.readFileSync(path.join(partsDir, name), 'utf8');
-    if (!text.endsWith('\n')) throw new Error(`Fragment ${name} : saut de ligne final requis.`);
+    if (!text.endsWith('\n')) throw new Error(`Fragment ${name}: trailing newline required.`);
     return `  // ===== src/web/client/${name} =====\n${text}`;
   }).join('');
   return { text: `${HEADER}${body}${FOOTER}`, parts };
@@ -44,15 +44,15 @@ function main() {
   const current = fs.existsSync(OUTPUT) ? fs.readFileSync(OUTPUT, 'utf8') : null;
   if (check) {
     if (current !== text) {
-      console.error('src/web/appClient.js diverge de src/web/client/*.js : lancer `npm run build:client` (et ne modifier que les fragments).');
+      console.error('src/web/appClient.js diverges from src/web/client/*.js: run `npm run build:client` (and edit only the fragments).');
       process.exitCode = 1;
       return;
     }
-    console.log(`Client SPA à jour : ${parts.length} fragments assemblés.`);
+    console.log(`SPA client up to date: ${parts.length} fragments assembled.`);
     return;
   }
   fs.writeFileSync(OUTPUT, text);
-  console.log(`src/web/appClient.js assemblé depuis ${parts.length} fragments (${text.split('\n').length} lignes).`);
+  console.log(`src/web/appClient.js assembled from ${parts.length} fragments (${text.split('\n').length} lines).`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

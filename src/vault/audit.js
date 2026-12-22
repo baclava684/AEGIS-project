@@ -51,7 +51,7 @@ export async function auditVault(storage) {
   try {
     files = (await storage.list({ excludeDirs: ['14_Attachments'] })).filter((rel) => rel.endsWith('.md'));
   } catch (err) {
-    return { ...report, error: err.code === 'ENOENT' ? 'Vault introuvable.' : `Vault illisible : ${err.message}` };
+    return { ...report, error: err.code === 'ENOENT' ? 'Vault not found.' : `Unreadable vault: ${err.message}` };
   }
 
   const docs = [];

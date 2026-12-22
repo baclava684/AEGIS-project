@@ -1,16 +1,16 @@
-# Règles semgrep locales pour l'audit statique d’AEGIS (`npm run audit:static`).
-# Conçues pour un codebase Node ES Modules sans framework : ciblent les classes de
-# risques réelles (injection de commandes, code évaluable, SQL concaténé, transport
-# en clair, matériel de clé). Exécutées hors ligne (`--metrics=off`), aucune règle
-# distante n'est requise. Révision du 2026-12-21 : le rendu HTML de l'SPA via
-# templates littéraux est exclus — l'échappement y est systématique (`esc()`),
-# `translate()` échappe les clés manquantes, revue manuelle consignée dans
+# Local semgrep rules for the AEGIS static audit (`npm run audit:static`).
+# Designed for a Node ES Modules codebase without a framework: they target real
+# risk classes (command injection, evaluable code, concatenated SQL, cleartext
+# transport, key material). Run offline (`--metrics=off`), no remote rule
+# is required. Revision of 2026-12-21: the SPA's HTML rendering through
+# template literals is excluded: escaping there is systematic (`esc()`),
+# `translate()` escapes missing keys, manual review recorded in
 # docs/AUDIT-2026-12-21.md.
 rules:
   - id: child-process-exec-injection
     languages: [javascript]
     severity: ERROR
-    message: "exec/execSync appelé avec une commande non littérale — injection de commandes potentielle"
+    message: "exec/execSync called with a non-literal command: potential command injection"
     patterns:
       - pattern-either:
           - pattern-inside: |
@@ -29,7 +29,7 @@ rules:
   - id: child-process-shell-true
     languages: [javascript]
     severity: ERROR
-    message: "child_process avec shell:true — risque d'injection si un argument est influencé par l'utilisateur"
+    message: "child_process with shell:true: injection risk if an argument is influenced by the user"
     patterns:
       - pattern-either:
           - pattern: $CP.execSync($CMD, { ..., shell: true, ... })
@@ -39,7 +39,7 @@ rules:
   - id: eval-usage
     languages: [javascript]
     severity: ERROR
-    message: "eval() ou new Function() — exécution de code arbitraire potentielle"
+    message: "eval() or new Function(): potential arbitrary code execution"
     pattern-either:
       - pattern: eval(...)
       - pattern: new Function(...)
@@ -47,7 +47,7 @@ rules:
   - id: sql-template-concat
     languages: [javascript]
     severity: WARNING
-    message: "SQL construit par interpolation de gabarit — vérifier l'absence d'entrée attaquante (préférer des paramètres liés)"
+    message: "SQL built by template interpolation: check that no attacker-controlled input is involved (prefer bound parameters)"
     pattern-either:
       - pattern: "db.prepare(`SELECT ... ${...} ...`)"
       - pattern: "db.prepare(`INSERT ... ${...} ...`)"
@@ -57,7 +57,7 @@ rules:
   - id: cleartext-http-fetch
     languages: [javascript]
     severity: WARNING
-    message: "fetch en http:// clair — transport non chiffré (loopback autorisé pour les tests)"
+    message: "fetch over cleartext http://: unencrypted transport (loopback allowed for tests)"
     patterns:
       - pattern: fetch($URL, ...)
       - metavariable-regex:
@@ -67,20 +67,20 @@ rules:
   - id: hardcoded-private-key
     languages: [javascript, yaml, json]
     severity: ERROR
-    message: "Matériel de clé privée PEM détecté"
+    message: "PEM private key material detected"
     pattern: |
       -----BEGIN ... PRIVATE KEY-----
 
   - id: aws-access-key-literal
     languages: [javascript, yaml, json]
     severity: ERROR
-    message: "Identifiant d'accès AWS potentiellement codé en dur"
+    message: "Potentially hard-coded AWS access identifier"
     pattern: /AKIA[0-9A-Z]{16}/
 
   - id: generic-secret-assignment
     languages: [javascript]
     severity: WARNING
-    message: "Littéral assigné à une variable évoquant un secret — vérifier qu'il ne s'agit pas d'un vrai identifiant"
+    message: "Literal assigned to a variable whose name evokes a secret. Check that it is not a real credential"
     patterns:
       - pattern: $VAR = "..."
       - metavariable-regex:

@@ -5,7 +5,7 @@ on:
     branches: [main]
   pull_request:
 
-# Moindre privilège : lecture seule du contenu, aucun autre jeton.
+# Least privilege: read-only access to contents, no other token.
 permissions:
   contents: read
 
@@ -18,32 +18,32 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      # Actions épinglées par empreinte de commit (zizmor unpinned-uses) ; Dependabot les met à jour.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 — épinglé par SHA (mutabilité des tags flottants, revue zizmor ; runtime Node 24)
+      # Actions pinned by commit hash (zizmor unpinned-uses); Dependabot keeps them up to date.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 — pinned by SHA (floating tags are mutable, zizmor review; Node 24 runtime)
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0 — épinglé par SHA (mutabilité des tags flottants, revue zizmor ; runtime Node 24)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0 — pinned by SHA (floating tags are mutable, zizmor review; Node 24 runtime)
         with:
           node-version: '22.16.0'
           cache: 'npm'
-      - name: Installer les outils de développement verrouillés
+      - name: Install the locked development tools
         run: npm ci --ignore-scripts
-      - name: Audit des dépendances (registre npm)
+      - name: Dependency audit (npm registry)
         run: npm audit --audit-level=high
-      - name: Syntaxe, lint, contrats, tests, build et smoke
+      - name: Syntax, lint, contracts, tests, build and smoke
         run: npm run verify:all
 
   workflow-security:
-    # Analyse statique des workflows (actionlint, zizmor) et des scripts shell (shellcheck),
-    # versions épinglées installées depuis PyPI.
+    # Static analysis of workflows (actionlint, zizmor) and shell scripts (shellcheck),
+    # pinned versions installed from PyPI.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Installer actionlint, zizmor et shellcheck (versions épinglées)
-        # Environnement virtuel isolé (PEP 668 : le Python système du runner refuse pip --user).
+      - name: Install actionlint, zizmor and shellcheck (pinned versions)
+        # Isolated virtual environment (PEP 668: the runner's system Python refuses pip --user).
         run: |
           python3 -m venv "$RUNNER_TEMP/sec-tools"
           "$RUNNER_TEMP/sec-tools/bin/pip" install --quiet 'actionlint-py==1.7.12.25' 'zizmor==1.33.1' 'shellcheck-py==0.12.0.1'
@@ -53,7 +53,7 @@ jobs:
         run: '"$RUNNER_TEMP/sec-tools/bin/zizmor" --offline --min-severity low .github/workflows'
       - name: shellcheck
         run: '"$RUNNER_TEMP/sec-tools/bin/shellcheck" scripts/*.sh'
-      - name: OSV-Scanner 2.8.0 (somme vérifiée) — dépendances npm et bibliothèques vendorisées
+      - name: OSV-Scanner 2.8.0 (checksum verified) for npm dependencies and vendored libraries
         env:
           OSV_VERSION: v2.8.0
         run: |
@@ -66,16 +66,16 @@ jobs:
           "$RUNNER_TEMP/osv-scanner" scan source --lockfile package-lock.json -r .
 
   secrets:
-    # Historique complet scanné par gitleaks (binaire officiel épinglé, somme SHA-256 vérifiée avant exécution).
-    # Les constats déjà examinés sont listés avec leur justification dans .gitleaksignore.
+    # Full history scanned by gitleaks (pinned official binary, SHA-256 checksum verified before execution).
+    # Findings already reviewed are listed with their justification in .gitleaksignore.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 — épinglé par SHA (mutabilité des tags flottants, revue zizmor ; runtime Node 24)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 — pinned by SHA (floating tags are mutable, zizmor review; Node 24 runtime)
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Installer gitleaks 8.30.1 (somme vérifiée)
+      - name: Install gitleaks 8.30.1 (checksum verified)
         env:
           GITLEAKS_VERSION: 8.30.1
         run: |
@@ -85,10 +85,10 @@ jobs:
           curl -sSfL -o checksums.txt "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
           grep " gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz$" checksums.txt | awk '{print $1"  gitleaks.tgz"}' | sha256sum -c -
           tar xzf gitleaks.tgz gitleaks
-      # Portée : l'historique du commit testé (pour une PR, le commit de fusion avec main).
-      # Sans --log-opts, gitleaks analyse toutes les branches récupérées par fetch-depth: 0,
-      # si bien qu'une autre branche non fusionnée ferait échouer chaque PR.
-      - name: Scanner l'historique Git
-        # --config : étend les règles par défaut + allowance documentée de la baseline
-        # detect-secrets (config/gitleaks.toml, voir docs/AUDIT-2026-12-21.md §2.3).
+      # Scope: the history of the tested commit (for a PR, the merge commit with main).
+      # Without --log-opts, gitleaks scans every branch fetched by fetch-depth: 0,
+      # so another unmerged branch would make every PR fail.
+      - name: Scan the Git history
+        # --config: extends the default rules + documented allowance for the
+        # detect-secrets (config/gitleaks.toml, see docs/AUDIT-2026-12-21.md §2.3).
         run: ./gitleaks git --redact --config config/gitleaks.toml --exit-code 1 --log-opts="HEAD" .

@@ -7,10 +7,10 @@ const db = openDatabase(config.dbPath);
 try {
   if (direction === 'down') {
     const rev = migrateDown(db, Number(process.argv[3] || 1));
-    console.log('Migrations annulées :', rev);
+    console.log('Migrations rolled back:', rev);
   } else {
     const app = migrateUp(db);
-    console.log('Migrations appliquées :', app);
+    console.log('Migrations applied:', app);
   }
 } finally {
   closeDatabase(db);

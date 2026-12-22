@@ -76,11 +76,11 @@ function parseArgs(argv) {
     else if (arg === '--seeds') options.seeds = Number(next());
     else if (arg === '--no-real') options.real = false;
     else if (arg === '--help' || arg === '-h') {
-      console.log('Usage : node scripts/experiment-signal.js [--data <csv> | --download | --db <meridien.db>] [--no-real]\n'
+      console.log('Usage: node scripts/experiment-signal.js [--data <csv> | --download | --db <aegis.db>] [--no-real]\n'
         + '         [--horizons 30,90,180] [--step n] [--max-tickers n] [--iterations n]\n'
-        + '         [--families regime_switching,garch,jump_diffusion] [--seeds n] [--json <fichier>]');
+        + '         [--families regime_switching,garch,jump_diffusion] [--seeds n] [--json <file>]');
       process.exit(0);
-    } else throw new Error(`Argument inconnu : ${arg}`);
+    } else throw new Error(`Unknown argument: ${arg}`);
   }
   return options;
 }
@@ -319,15 +319,15 @@ function buildModels() {
  */
 function completeCapture(capture, records) {
   if (capture.length !== records.length) {
-    throw new RangeError(`Capture désalignée : ${capture.length} signaux, ${records.length} enregistrements.`);
+    throw new RangeError(`Misaligned capture: ${capture.length} signals, ${records.length} records.`);
   }
   return capture.map((item, index) => {
     const record = records[index];
     if (item.date !== record.date || item.ticker !== record.ticker) {
-      throw new RangeError(`Capture désalignée à l'index ${index} : ${item.ticker}/${record.ticker}.`);
+      throw new RangeError(`Misaligned capture at index ${index}: ${item.ticker}/${record.ticker}.`);
     }
     if (!(record.reference_price > 0) || !(record.outcome_price > 0)) {
-      throw new RangeError(`Prix de référence ou réalisé invalide à l'index ${index}.`);
+      throw new RangeError(`Invalid reference or realized price at index ${index}.`);
     }
     return { ...item, realizedReturn: record.outcome_price / record.reference_price - 1 };
   });
@@ -386,31 +386,31 @@ function printReport(report) {
     console.log(`    ${name.padEnd(16)} couv ${m.coverage_pct.toFixed(2)}  IS ${m.interval_score_pct.toFixed(3)}  MAE ${m.mae_pct.toFixed(3)}  dir ${m.hit_rate_pct.toFixed(2)} (${m.directional_calls} appels)`);
   }
   const primary = report.significance.momentum_vs_neutre_couv;
-  console.log(`    tilt (momentum − neutre_couv) : ΔIS ${primary.interval.observed_mean_diff}  p ${primary.interval.p_value}`
+  console.log(`    tilt (momentum − neutre_couv): ΔIS ${primary.interval.observed_mean_diff}  p ${primary.interval.p_value}`
     + `  | Δdirection ${primary.direction.observed_mean_diff}  p ${primary.direction.p_value}  (min ${primary.direction.min_p_value})`);
   const full = report.significance.momentum_couv1_vs_neutre;
-  console.log(`    tilt pleine force (momentum_couv1 − neutre) : ΔIS ${full.interval.observed_mean_diff}  p ${full.interval.p_value}`
+  console.log(`    full-strength tilt (momentum_couv1 − neutre): ΔIS ${full.interval.observed_mean_diff}  p ${full.interval.p_value}`
     + `  | Δdirection ${full.direction.observed_mean_diff}  p ${full.direction.p_value}`);
-  console.log(`    taux de base haussier ${report.base_rate_up_pct} %  →  toujours-haussier ${report.trivial_baselines.always_up_hit_rate_pct} %, toujours-baissier ${report.trivial_baselines.always_down_hit_rate_pct} %`);
+  console.log(`    upward base rate ${report.base_rate_up_pct}%  →  always-up ${report.trivial_baselines.always_up_hit_rate_pct}%, always-down ${report.trivial_baselines.always_down_hit_rate_pct}%`);
   for (const [name, d] of Object.entries(report.directional)) {
-    console.log(`    ${name.padEnd(16)} exactitude équilibrée ${d.balanced_accuracy_pct}  (haussier ${d.hit_rate_up_pct} % sur ${d.up_calls} appels ; baissier ${d.hit_rate_down_pct} % sur ${d.down_calls})`);
+    console.log(`    ${name.padEnd(16)} balanced accuracy ${d.balanced_accuracy_pct}  (up ${d.hit_rate_up_pct}% over ${d.up_calls} calls; down ${d.hit_rate_down_pct}% over ${d.down_calls})`);
   }
   for (const [name, v] of Object.entries(report.versus_chance)) {
     if (!v.balanced_accuracy_ci_pct) continue;
-    console.log(`    ${name.padEnd(16)} vs hasard : exact. équilibrée ${v.balanced_accuracy_pct} [${v.balanced_accuracy_ci_pct.join(' ; ')}]`
-      + `  | réussite ${v.hit_rate_pct} − règle constante ${v.best_constant_rule_pct} = ${v.excess_over_constant_pts} pts [${v.excess_over_constant_ci_pts.join(' ; ')}]`
-      + `  → ${v.beats_chance ? 'bat le hasard' : 'ne bat pas le hasard'}, ${v.beats_constant_rule ? 'bat' : 'ne bat pas'} la règle constante`);
+    console.log(`    ${name.padEnd(16)} vs chance: balanced acc. ${v.balanced_accuracy_pct} [${v.balanced_accuracy_ci_pct.join('; ')}]`
+      + `  | hit rate ${v.hit_rate_pct} − constant rule ${v.best_constant_rule_pct} = ${v.excess_over_constant_pts} pts [${v.excess_over_constant_ci_pts.join('; ')}]`
+      + `  → ${v.beats_chance ? 'beats chance' : 'does not beat chance'}, ${v.beats_constant_rule ? 'beats' : 'does not beat'} the constant rule`);
   }
   for (const [label, group] of Object.entries(report.market_regime_split)) {
-    if (!group) { console.log(`    ${label} : aucune date`); continue; }
+    if (!group) { console.log(`    ${label}: no date`); continue; }
     const neutral = group.neutre_couv;
     const tilted = group.momentum;
-    console.log(`    ${label === 'up_market' ? 'marché haussier' : 'marché baissier'} (${group.dates} dates, base ${neutral.base_rate_up_pct} %) :`
-      + ` taux de réussite ${neutral.hit_rate_pct} → ${tilted.hit_rate_pct} ; exact. équilibr. ${neutral.balanced_accuracy_pct} → ${tilted.balanced_accuracy_pct}`);
+    console.log(`    ${label === 'up_market' ? 'up market' : 'down market'} (${group.dates} dates, base ${neutral.base_rate_up_pct}%):`
+      + ` hit rate ${neutral.hit_rate_pct} → ${tilted.hit_rate_pct}; balanced acc. ${neutral.balanced_accuracy_pct} → ${tilted.balanced_accuracy_pct}`);
   }
   const ic = report.information_coefficient;
-  console.log(`    IC de rang tilt → rendement : moyenne ${ic.ic_mean}  écart-type ${ic.ic_std}  IR ${ic.ic_ir}  IC > 0 : ${(ic.positive_ic_fraction * 100).toFixed(0)} % des dates`
-    + `  | test de signe par blocs p ${ic.sign_flip.p_value} (min ${ic.sign_flip.min_p_value}, ${ic.sign_flip.blocks} blocs)`);
+  console.log(`    Rank IC tilt → return: mean ${ic.ic_mean}  std dev ${ic.ic_std}  IR ${ic.ic_ir}  IC > 0: ${(ic.positive_ic_fraction * 100).toFixed(0)}% of dates`
+    + `  | block sign test p ${ic.sign_flip.p_value} (min ${ic.sign_flip.min_p_value}, ${ic.sign_flip.blocks} blocks)`);
 }
 
 /**
@@ -440,7 +440,7 @@ async function loadDatabaseUniverse(path) {
       lines.push(`${r.date},${r.close},${r.volume ?? ''},${segment ? `${r.ticker}#${segment}` : r.ticker}`);
       previous = r;
     }
-    console.log(`  ruptures d'opérations sur titres (> ×2,5 en une séance) : ${segments} coupures`);
+    console.log(`  corporate action breaks (> ×2.5 in one trading session): ${segments} cuts`);
     return lines.join('\n');
   } finally {
     db.close();
@@ -450,17 +450,17 @@ async function loadDatabaseUniverse(path) {
 async function ensureData(options) {
   if (options.db) {
     const path = resolve(options.db);
-    if (!existsSync(path)) throw new Error(`Base absente : ${path}`);
+    if (!existsSync(path)) throw new Error(`Database missing: ${path}`);
     return { path, text: await loadDatabaseUniverse(path), downloaded: false, database: true };
   }
   const path = resolve(options.data || DEFAULT_DATA_PATH);
   if (existsSync(path)) return { path, text: readFileSync(path, 'utf8'), downloaded: false };
   if (!options.download) {
-    throw new Error(`Données absentes : ${path}\n  → fournir --data <csv> ou lancer avec --download (source : ${REAL_DATA_SOURCE.url})`);
+    throw new Error(`Missing data: ${path}\n  → provide --data <csv> or run with --download (source: ${REAL_DATA_SOURCE.url})`);
   }
   mkdirSync(dirname(path), { recursive: true });
   const response = await fetch(REAL_DATA_SOURCE.raw_url);
-  if (!response.ok) throw new Error(`Téléchargement impossible (${response.status}) : ${REAL_DATA_SOURCE.raw_url}`);
+  if (!response.ok) throw new Error(`Download failed (${response.status}): ${REAL_DATA_SOURCE.raw_url}`);
   const text = await response.text();
   writeFileSync(path, text);
   return { path, text, downloaded: true };
@@ -470,20 +470,20 @@ async function main() {
   const options = parseArgs(process.argv.slice(2));
   const report = {
     generated_at: new Date().toISOString(),
-    question: 'Le tilt de score composite (momentum 30 séances, couche 6) améliore-t-il la prévision ?',
+    question: 'Does the composite score tilt (30-session momentum, layer 6) improve the forecast?',
     models: {
-      neutre: 'compositeScore 0, signalCoverage 1 (référence du banc)',
-      neutre_couv: `compositeScore 0, signalCoverage ${PRODUCTION_COVERAGE.toFixed(4)} (couverture de production)`,
+      neutre: 'compositeScore 0, signalCoverage 1 (benchmark reference)',
+      neutre_couv: `compositeScore 0, signalCoverage ${PRODUCTION_COVERAGE.toFixed(4)} (production coverage)`,
       momentum: `compositeScore = clamp(mom30 × 5, ±0,85), signalCoverage ${PRODUCTION_COVERAGE.toFixed(4)}`,
       momentum_couv1: 'compositeScore = clamp(mom30 × 5, ±0,85), signalCoverage 1',
     },
     caveats: [
       options.db
-        ? 'Biais de survivance : univers actuel de la base (titres cotés aujourd’hui), cours bruts non ajustés des dividendes ; séries coupées aux ruptures > ×2,5.'
-        : 'Biais de survivance du jeu réel (constituents présents fin 2018 uniquement).',
-      'Le momentum 30 j est la seule composante calculable sans données fondamentales ou d’actualité.',
-      'Un tilt non significatif ne démontre pas l’absence d’effet : la puissance dépend du nombre de blocs.',
-      'Depuis ADR-013 (2026-12-14), ce tilt n’entre plus dans le score de production : `neutre_couv` est le modèle de production quand seules les cotations sont disponibles.',
+        ? 'Survivorship bias: current universe of the database (stocks listed today), raw prices not adjusted for dividends; series cut at breaks > ×2.5.'
+        : 'Survivorship bias of the real dataset (constituents present at the end of 2018 only).',
+      '30-day momentum is the only component computable without fundamental or news data.',
+      'A non-significant tilt does not demonstrate the absence of an effect: power depends on the number of blocks.',
+      'Since ADR-013 (2026-12-14), this tilt is no longer part of the production score: `neutre_couv` is the production model when only quotes are available.',
     ],
     real: null,
     synthetic: {},
@@ -492,15 +492,15 @@ async function main() {
   if (options.real) {
     const { path, text, downloaded, database } = await ensureData(options);
     const sha256 = createHash('sha256').update(text).digest('hex');
-    const datasetSource = database ? 'dataset:meridien-db/quotes_daily' : 'dataset:plotly/all_stocks_5yr';
+    const datasetSource = database ? 'dataset:aegis-db/quotes_daily' : 'dataset:plotly/all_stocks_5yr';
     const parsed = parseStockCsv(text, { source: datasetSource, minObservations: 300 });
     let tickers = parsed.tickers;
     if (Number.isFinite(options.maxTickers) && options.maxTickers < tickers.length) tickers = tickers.slice(0, options.maxTickers);
     const rowsByTicker = new Map(tickers.map((ticker) => [ticker, parsed.rowsByTicker.get(ticker)]));
     const market = { tickers, rowsByTicker };
-    console.log(`Données : ${path}\n  ${tickers.length} titres, sha256 ${sha256.slice(0, 16)}…${downloaded ? ' (téléchargé)' : ''}`);
+    console.log(`Data: ${path}\n  ${tickers.length} stocks, sha256 ${sha256.slice(0, 16)}…${downloaded ? ' (downloaded)' : ''}`);
     const sourceInfo = database
-      ? { name: 'Base AEGIS locale (quotes_daily, sources non démo)', local_path: path, first_date: parsed.stats.first_date, last_date: parsed.stats.last_date }
+      ? { name: 'Local AEGIS database (quotes_daily, non-demo sources)', local_path: path, first_date: parsed.stats.first_date, last_date: parsed.stats.last_date }
       : { ...REAL_DATA_SOURCE, local_path: path };
     report.real = { source: { ...sourceInfo, sha256, downloaded }, tickers: tickers.length, horizons: [] };
     for (const horizonDays of options.horizons) {
@@ -508,7 +508,7 @@ async function main() {
       const started = Date.now();
       const evaluation = runForecastEvaluation({ market, models: buildModels(), horizonDays, stepDays, warmup: 260 });
       const blockLength = overlapBlockLength(horizonDays, stepDays);
-      const described = describe('réel', evaluation, blockLength, options.iterations, completeCapture(realizedCapture, evaluation.records.neutre));
+      const described = describe('real', evaluation, blockLength, options.iterations, completeCapture(realizedCapture, evaluation.records.neutre));
       described.elapsed_ms = Date.now() - started;
       report.real.horizons.push(described);
       printReport(described);
@@ -516,7 +516,7 @@ async function main() {
   }
 
   for (const family of options.families) {
-    if (!Object.hasOwn(DGP_FAMILIES, family)) throw new Error(`Famille inconnue : ${family} (attendu : ${Object.keys(DGP_FAMILIES).join(', ')})`);
+    if (!Object.hasOwn(DGP_FAMILIES, family)) throw new Error(`Unknown family: ${family} (expected: ${Object.keys(DGP_FAMILIES).join(', ')})`);
     const runs = [];
     for (let index = 0; index < options.seeds; index += 1) {
       const seed = 20261202 + index * 7919;
@@ -537,24 +537,24 @@ async function main() {
     const mean = (name, key) => runs.reduce((sum, run) => sum + run.models[name][key], 0) / runs.length;
     const wins = (pair, metric) => runs.filter((run) => run.significance[pair][metric].observed_mean_diff < 0).length;
     const significant = (pair, metric) => runs.filter((run) => run.significance[pair][metric].p_value < 0.05).length;
-    console.log(`  ${family} — ${options.seeds} graines, horizon 90 j, pas 5`);
+    console.log(`  ${family} — ${options.seeds} seeds, horizon 90 d, step 5`);
     for (const name of Object.keys(runs[0].models)) {
-      console.log(`    ${name.padEnd(16)} IS ${mean(name, 'interval_score_pct').toFixed(3)}  dir ${mean(name, 'hit_rate_pct').toFixed(2)}  exact. équilibr. ${mean(name, 'balanced_accuracy_pct').toFixed(2)}  (moyenne)`);
+      console.log(`    ${name.padEnd(16)} IS ${mean(name, 'interval_score_pct').toFixed(3)}  dir ${mean(name, 'hit_rate_pct').toFixed(2)}  balanced acc. ${mean(name, 'balanced_accuracy_pct').toFixed(2)}  (mean)`);
     }
     const icMean = runs.reduce((sum, run) => sum + run.information_coefficient.ic_mean, 0) / runs.length;
-    console.log(`    IC de rang moyen : ${icMean.toFixed(4)}`);
-    console.log(`    tilt : IS mieux ${wins('momentum_vs_neutre_couv', 'interval')}/${runs.length} (sig. ${significant('momentum_vs_neutre_couv', 'interval')}),`
-      + ` direction mieux ${wins('momentum_vs_neutre_couv', 'direction')}/${runs.length} (sig. ${significant('momentum_vs_neutre_couv', 'direction')})`);
+    console.log(`    Mean rank IC: ${icMean.toFixed(4)}`);
+    console.log(`    tilt: IS better ${wins('momentum_vs_neutre_couv', 'interval')}/${runs.length} (sig. ${significant('momentum_vs_neutre_couv', 'interval')}),`
+      + ` direction better ${wins('momentum_vs_neutre_couv', 'direction')}/${runs.length} (sig. ${significant('momentum_vs_neutre_couv', 'direction')})`);
   }
 
   if (options.json) {
     mkdirSync(dirname(resolve(options.json)), { recursive: true });
     writeFileSync(resolve(options.json), JSON.stringify(report, null, 2));
-    console.log(`  JSON écrit : ${options.json}`);
+    console.log(`  JSON written: ${options.json}`);
   }
 }
 
 main().catch((error) => {
-  console.error(`Erreur : ${error.message}`);
+  console.error(`Error: ${error.message}`);
   process.exit(1);
 });

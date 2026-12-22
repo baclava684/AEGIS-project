@@ -1,8 +1,8 @@
-# Paquets de l'application de bureau. Le serveur est livré tel quel, sans dépendance, à côté de l'archive de l'interface.
+# Packages of the desktop application. The server ships as is, without dependencies, next to the interface archive.
 appId: com.aegis.terminal
 productName: AEGIS
-copyright: Licence MIT
-electronLanguages: [fr, en-US]
+copyright: MIT License
+electronLanguages: [en-US, fr]
 directories: { output: ../dist/desktop, buildResources: build }
 files: [main.js, settings.js, strings.js, server-process.js, app-preload.cjs, launch-preload.cjs, launch/**, build/icon.*, build/tray.png, package.json]
 asar: true
@@ -11,7 +11,7 @@ extraResources:
     to: server
     filter:
       - package.json
-      - meridien.html
+      - aegis.html
       - openapi.yaml
       - LICENSE
       - THIRD_PARTY_NOTICES.md
@@ -39,18 +39,18 @@ nsis:
   shortcutName: AEGIS
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
-  installerLanguages: [fr_FR, en_US]
-  # Le dossier de données (base, vault, clés) n'est jamais supprimé par la désinstallation.
+  installerLanguages: [en_US, fr_FR]
+  # Uninstalling never deletes the data folder (database, vault, keys).
   deleteAppDataOnUninstall: false
 linux:
   icon: build/icons
   category: Office
   executableName: aegis
   syncDesktopName: true
-  synopsis: Intelligence financière et gestion du risque
+  synopsis: Financial intelligence and risk management
   maintainer: AEGIS
   target: [AppImage, deb]
-  desktop: { entry: { Name: AEGIS, GenericName: Terminal d'intelligence financière } }
+  desktop: { entry: { Name: AEGIS, GenericName: Financial intelligence terminal } }
 mac:
   icon: build/icon.png
   category: public.app-category.finance

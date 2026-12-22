@@ -36,7 +36,7 @@ export async function handle(c) {
   if (method === 'GET' && repMdMatch) {
     const weekIso = decodeURIComponent(repMdMatch[1]);
     const row = db.prepare('SELECT markdown FROM weekly_reports WHERE week_iso = ?').get(weekIso);
-    if (!row) return sendJson(res, 404, { error: 'Rapport introuvable' });
+    if (!row) return sendJson(res, 404, { error: 'Report not found' });
     return sendText(res, 200, row.markdown, 'text/markdown; charset=utf-8', {
       'Content-Disposition': `attachment; filename="RAPPORT--${weekIso}.md"`,
     });
@@ -65,7 +65,7 @@ export async function handle(c) {
   if (method === 'GET' && journalMatch) {
     const slug = decodeURIComponent(journalMatch[1]);
     const post = db.prepare('SELECT * FROM journal_posts WHERE slug = ?').get(slug);
-    if (!post) return sendJson(res, 404, { error: `Article introuvable : ${slug}` });
+    if (!post) return sendJson(res, 404, { error: `Article not found: ${slug}` });
     return sendJson(res, 200, { post: { ...post, tags: JSON.parse(post.tags_json || '[]') } });
   }
   if (method === 'POST' && pathname === '/api/v1/journal') {
@@ -74,11 +74,11 @@ export async function handle(c) {
     const body = await readJsonBody(req);
     const title = String(body.title || '').trim();
     const markdown = String(body.body_md || '').trim();
-    if (title.length < 5 || title.length > 200) return sendJson(res, 400, { error: 'title requis (5 à 200 caractères).' });
-    if (markdown.length < 80) return sendJson(res, 400, { error: 'body_md requis (au moins 80 caractères).' });
-    if (markdown.length > 200_000) return sendJson(res, 400, { error: 'body_md trop volumineux (200 000 caractères max).' });
+    if (title.length < 5 || title.length > 200) return sendJson(res, 400, { error: 'title required (5 to 200 characters).' });
+    if (markdown.length < 80) return sendJson(res, 400, { error: 'body_md required (at least 80 characters).' });
+    if (markdown.length > 200_000) return sendJson(res, 400, { error: 'body_md too large (200,000 characters max).' });
     const slug = body.slug ? String(body.slug).trim().toLowerCase() : slugify(title);
-    if (!SLUG_RE.test(slug) || slug.length > 80) return sendJson(res, 400, { error: 'slug invalide (minuscules, chiffres et tirets uniquement).' });
+    if (!SLUG_RE.test(slug) || slug.length > 80) return sendJson(res, 400, { error: 'invalid slug (lowercase letters, digits and hyphens only).' });
     const existing = db.prepare('SELECT id, created FROM journal_posts WHERE slug = ?').get(slug);
     const now = new Date().toISOString();
     const excerpt = String(body.excerpt || '').trim().slice(0, 400) || plainExcerpt(markdown);
@@ -107,7 +107,7 @@ export async function handle(c) {
         source: { name: 'AEGIS Journal', url: `/journal/${slug}`, retrieved_at: now },
       });
     } catch (err) {
-      vaultResult = { queued: false, error: 'Écriture du vault indisponible.' };
+      vaultResult = { queued: false, error: 'Vault writing unavailable.' };
     }
     security.audit({ actor: principal.actor, action: existing ? 'journal_update' : 'journal_create', resource: slug, details: { vault_queued: Boolean(vaultResult?.queued) } });
     return sendJson(res, existing ? 200 : 201, {

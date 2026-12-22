@@ -1,3 +1,4 @@
+import { displayValue } from '../valueLabels.js';
 import { HIGH_YIELD_THRESHOLD_PCT } from './dividends.js';
 import { newCorrelationId } from '../logger.js';
 import { resolveForecastHorizon } from './horizons.js';
@@ -100,8 +101,8 @@ export class AnalysisPipeline {
       };
       return enriched;
     } catch (err) {
-      this.logger?.warn(`Enrichissement LLM en échec pour la couche ${layerKey}`, {
-        job: 'pipeline', context: { layer: layerKey, error: 'Échec du connecteur LLM (détails masqués).' },
+      this.logger?.warn(`LLM enrichment failed for layer ${layerKey}`, {
+        job: 'pipeline', context: { layer: layerKey, error: 'LLM connector failure (details hidden).' },
       });
       signal.llm = { provider: null, tilt: 0, narrative: '', degraded: true, sources_down: [] };
       return signal;
@@ -125,7 +126,7 @@ export class AnalysisPipeline {
       if (!row || row.status === openStatus) return { id, suffix: n === 1 ? null : id.slice(base.length + 1) };
       id = `${base}_${n === 1 ? timePart : `${timePart}-${n}`}`;
     }
-    throw httpError(409, `Impossible de générer un identifiant unique pour ${base}`);
+    throw httpError(409, `Unable to generate a unique identifier for ${base}`);
   }
 
   /**
@@ -147,7 +148,7 @@ export class AnalysisPipeline {
     const artifacts = { correlation_id: cid, ticker, stages: {} };
 
     const company = this.db.prepare('SELECT * FROM companies WHERE ticker = ?').get(ticker);
-    if (!company) throw httpError(404, `Entreprise inconnue : ${ticker}`);
+    if (!company) throw httpError(404, `Unknown company: ${ticker}`);
 
     // =========================================================================
     // ÉTAGE 1 — INGEST
@@ -156,14 +157,14 @@ export class AnalysisPipeline {
     try {
       quoteRes = await this.ingestion.fetchQuote(ticker);
     } catch (err) {
-      this.logger?.warn(`Étage 1 INGEST dégradé pour ${ticker}`, { job: 'pipeline', correlationId: cid, context: { error: err.message } });
+      this.logger?.warn(`Stage 1 INGEST degraded for ${ticker}`, { job: 'pipeline', correlationId: cid, context: { error: err.message } });
       quoteRes = { data: null, degraded: true, sourcesDown: ['quotes_primary', 'quotes_fallback'] };
     }
     const quotes = this.db.prepare('SELECT ticker, date, close, volume, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0 ORDER BY date DESC LIMIT 280').all(ticker, quoteToday);
     const eligibleQuote = quoteRes.data?.date <= quoteToday ? quoteRes.data : null;
     const reference = eligibleQuote || quotes[0];
     const refPrice = reference?.close;
-    if (!Number.isFinite(refPrice) || refPrice <= 0) throw httpError(422, `Aucun cours de référence disponible pour ${ticker}`);
+    if (!Number.isFinite(refPrice) || refPrice <= 0) throw httpError(422, `No reference price available for ${ticker}`);
     const quoteAgeDays = daysBetween(reference.date, nowMs);
     if (quoteAgeDays > 7) {
       quoteRes = { ...quoteRes, degraded: true, sourcesDown: [...new Set([...quoteRes.sourcesDown, 'quote_stale'])] };
@@ -197,7 +198,7 @@ export class AnalysisPipeline {
     // ÉTAGE 2 — CONTEXT (Consultation OBLIGATOIRE du vault Obsidian AVANT analyse)
     // =========================================================================
     if (!this.vault) {
-      throw httpError(503, 'Garde-fou §10.5 : impossible de lancer une analyse sans client Obsidian Vault.');
+      throw httpError(503, 'Safeguard §10.5: cannot start an analysis without an Obsidian Vault client.');
     }
     const vaultContext = await this.vault.getCompanyContext(ticker);
     artifacts.stages.context = {
@@ -293,7 +294,7 @@ export class AnalysisPipeline {
         : revSurprise;
       // Sans consensus (aucune source gratuite) : croissance annuelle DÉCLARÉE entre deux exercices déposés,
       // connue à la date d'analyse (point-in-time), amortie (×0,4) car moins informative qu'une surprise.
-      let basis = hasEstimates ? 'surprise vs consensus' : 'sans consensus ni historique comparable';
+      let basis = hasEstimates ? 'surprise vs consensus' : 'no comparable consensus or history';
       if (!hasEstimates) {
         const previous = this.db.prepare(`SELECT revenue, eps FROM earnings WHERE ticker = ? AND period < ? AND period LIKE 'FY%'
           AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY period DESC LIMIT 1`).get(ticker, latestEarn.period, today, nowIso);
@@ -303,7 +304,7 @@ export class AnalysisPipeline {
         if (revGrowth !== null || epsGrowth !== null) {
           revSurprise = (revGrowth ?? 0) * 0.4;
           epsSurprise = (epsGrowth ?? revGrowth ?? 0) * 0.4;
-          basis = `croissance déclarée : CA ${revGrowth === null ? 'N/A' : `${(revGrowth * 100).toFixed(1)} %`}, BPA ${epsGrowth === null ? 'N/A' : `${(epsGrowth * 100).toFixed(1)} %`}`;
+          basis = `reported growth: revenue ${revGrowth === null ? 'N/A' : `${(revGrowth * 100).toFixed(1)}%`}, EPS ${epsGrowth === null ? 'N/A' : `${(epsGrowth * 100).toFixed(1)}%`}`;
         }
       }
       const filingCurrency = String(latestEarn.source || '').match(/^live:(?:esef|sec):([A-Z]{3})/)?.[1] || company.currency;
@@ -315,7 +316,7 @@ export class AnalysisPipeline {
         seriousness: 0.9,
         sourceConfidence: 0.95,
         ageDays: daysBetween(latestEarn.date_publication, nowMs),
-        label: `${latestEarn.period} · Marge EBIT ${latestEarn.ebit_margin_pct ?? 'N/A'} %, FCF ${latestEarn.fcf ? `${(latestEarn.fcf / 1e9).toFixed(2)} Md ${filingCurrency}` : 'N/A'} · ${basis}`,
+        label: `${latestEarn.period} · EBIT margin ${latestEarn.ebit_margin_pct ?? 'N/A'}%, FCF ${latestEarn.fcf ? `${(latestEarn.fcf / 1e9).toFixed(2)} bn ${filingCurrency}` : 'N/A'} · ${basis}`,
         evidence: [latestEarn.id],
       });
     } else {
@@ -326,7 +327,7 @@ export class AnalysisPipeline {
     // Rendement publié s'il existe ; sinon rendement 12 mois glissants CALCULÉ à partir des seuls dividendes
     // réellement détachés (ex_date ≤ aujourd'hui, même devise que le titre) et du cours de référence.
     let divYield = latestDiv && Number.isFinite(latestDiv.yield_pct) ? latestDiv.yield_pct : null;
-    let divYieldLabel = 'publié';
+    let divYieldLabel = 'published';
     if (latestDiv && divYield === null && Number.isFinite(refPrice) && refPrice > 0) {
       const ttm = this.db.prepare(`SELECT SUM(amount) AS total, COUNT(*) AS n FROM dividends
         WHERE ticker = ? AND ex_date IS NOT NULL AND ex_date <= ? AND ex_date > date(?, '-365 days') AND currency = ?
@@ -336,7 +337,7 @@ export class AnalysisPipeline {
         // ≥ 8 % (seuil de l'onglet Dividendes) : versement exceptionnel probable, non récurrent → non utilisé.
         if (computed < HIGH_YIELD_THRESHOLD_PCT) {
           divYield = computed;
-          divYieldLabel = `calculé sur 12 mois glissants (${ttm.n} détachement(s))`;
+          divYieldLabel = `computed on trailing 12 months (${ttm.n} ex-dividend date(s))`;
         }
       }
     }
@@ -349,7 +350,7 @@ export class AnalysisPipeline {
         seriousness: 0.8,
         sourceConfidence: 0.9,
         ageDays: daysBetween(latestDiv.announce_date || latestDiv.updated, nowMs),
-        label: `Dividende ${latestDiv.amount} ${latestDiv.currency} · rendement ${yld} % ${divYieldLabel} · Ex ${latestDiv.ex_date || 'N/A'}`,
+        label: `Dividend ${latestDiv.amount} ${latestDiv.currency} · yield ${yld}% ${divYieldLabel} · Ex ${latestDiv.ex_date || 'N/A'}`,
         evidence: [latestDiv.id],
       });
     } else {
@@ -380,7 +381,7 @@ export class AnalysisPipeline {
         sourceConfidence: 0.85,
         ageDays: avgAge,
         horizonDays: avgDur,
-        label: `${relevantMacros.length} signaux macro (durée moy. ${avgDur} j, sérieux ${avgSev.toFixed(2)}, âge pondéré ${avgAge.toFixed(0)} j)`,
+        label: `${relevantMacros.length} macro signals (avg. duration ${avgDur} d, severity ${avgSev.toFixed(2)}, weighted age ${avgAge.toFixed(0)} d)`,
         evidence: relevantMacros.map((m) => m.id),
       });
     } else {
@@ -397,7 +398,7 @@ export class AnalysisPipeline {
         seriousness: nonRegNews.some((n) => n.impact === 'fort') ? 0.9 : 0.65,
         sourceConfidence: 0.8,
         ageDays: newsSignal.ageDays,
-        label: `${nonRegNews.length} dépêches récentes, pondérées impact/récence (${nonRegNews[0].title.slice(0, 60)})`,
+        label: `${nonRegNews.length} recent news items, weighted by impact/recency (${nonRegNews[0].title.slice(0, 60)})`,
         evidence: nonRegNews.map((n) => n.id),
       });
     } else {
@@ -414,11 +415,11 @@ export class AnalysisPipeline {
         seriousness: 0.85,
         sourceConfidence: 0.85,
         ageDays: regulatorySignal.ageDays,
-        label: `${regNews.length} élément(s) réglementaire(s) actif(s), pondérés impact/récence`,
+        label: `${regNews.length} active regulatory item(s), weighted by impact/recency`,
         evidence: regNews.map((n) => n.id),
       });
     } else if (recentNews.length) {
-      await addLayer('politique', { direction: 0, intensity: 0.25, seriousness: 0.5, sourceConfidence: 0.8, ageDays: 10, label: 'Aucun article réglementaire dans les dépêches enregistrées', evidence: [] });
+      await addLayer('politique', { direction: 0, intensity: 0.25, seriousness: 0.5, sourceConfidence: 0.8, ageDays: 10, label: 'No regulatory article in the recorded news items', evidence: [] });
     } else {
       await addLayer('politique', null);
     }
@@ -453,7 +454,7 @@ export class AnalysisPipeline {
         seriousness: 0.65,
         sourceConfidence: 0.75,
         ageDays: daysBetween(eligibleDiscord[0].posted_at, nowMs),
-        label: `${eligibleDiscord.length} signal(aux) contributeur(s) vérifié(s) (n ≥ 20)`,
+        label: `${eligibleDiscord.length} verified contributor signal(s) (n ≥ 20)`,
         evidence: eligibleDiscord.map((d) => d.id),
       });
     } else {
@@ -463,7 +464,7 @@ export class AnalysisPipeline {
         seriousness: 0.5,
         sourceConfidence: 0.5,
         ageDays: 0,
-        label: 'Aucun contributeur Discord éligible (n < 20 exclu)',
+        label: 'No eligible Discord contributor (n < 20 excluded)',
         evidence: [],
       });
     }
@@ -582,8 +583,8 @@ export class AnalysisPipeline {
     const provenanceRows = [reference, company, latestEarn, latestDiv, ...weightRows, ...allMacros, ...recentNews, ...quotes].filter(Boolean);
     const sources = [...new Map(provenanceRows.filter((row) => row.source).map((row) => [row.source,
       { name: row.source, url: null, retrieved_at: row.updated || row.date || nowIso }])).values()];
-    const pipelineSource = demoInputs ? 'seed:derived-forecast / méridien-engine'
-      : untrustedInputs ? 'unverified:legacy-derived / méridien-engine' : 'méridien-engine';
+    const pipelineSource = demoInputs ? 'seed:derived-forecast / aegis-engine'
+      : untrustedInputs ? 'unverified:legacy-derived / aegis-engine' : 'aegis-engine';
     const fcMint = this.#mintDailyId('fc', 'forecasts', ticker, nowIso, 'open');
     const forecastId = fcMint.id;
     const fcNoteName = forecastNoteName({ id: forecastId, issued_at: nowIso, ticker });
@@ -600,36 +601,36 @@ export class AnalysisPipeline {
       expected_return_pct: projection.expected_return_pct,
       confidence,
       scenarios: {
-        base: { probability: projection.scenarios.base, thesis: `Trajectoire centrale vers ${p50} ${company.currency} portée par les fondamentaux et le cycle sectoriel.`, triggers: ['Maintien de la guidance publiée'] },
-        bull: { probability: projection.scenarios.bull, thesis: `Extension vers ${p90} ${company.currency} sur surprise positive de marge ou détente taux.`, triggers: ['Surprise résultats > +5 %'] },
-        bear: { probability: projection.scenarios.bear, thesis: `Repli vers ${p10} ${company.currency} en cas de choc macro ou dégradation opérationnelle.`, triggers: [`Clôture sous ${p10} ${company.currency}`] },
+        base: { probability: projection.scenarios.base, thesis: `Central path toward ${p50} ${company.currency} driven by fundamentals and the sector cycle.`, triggers: ['Published guidance maintained'] },
+        bull: { probability: projection.scenarios.bull, thesis: `Extension toward ${p90} ${company.currency} on a positive margin surprise or rate easing.`, triggers: ['Earnings surprise > +5%'] },
+        bear: { probability: projection.scenarios.bear, thesis: `Pullback toward ${p10} ${company.currency} in case of a macro shock or operational deterioration.`, triggers: [`Close below ${p10} ${company.currency}`] },
       },
       drivers,
       invalidation: [
-        { condition: `clôture < ${p10} ${company.currency} deux séances consécutives`, action: 'revoir la thèse et recalculer les pondérations' },
-        { condition: `révision baissière de la guidance annuelle > 8 %`, action: 'passage immédiat en scénario bear' },
+        { condition: `close < ${p10} ${company.currency} two consecutive sessions`, action: 'review the thesis and recompute the weights' },
+        { condition: `downward revision of annual guidance > 8%`, action: 'immediate switch to the bear scenario' },
       ],
       epistemic: {
         faits: [
-          `Cours de référence ${isDemoSource(reference.source) ? 'de démonstration (fictif)' : hasVerifiedClose({ ...reference, ticker }, { now }) ? 'de clôture attestée' : 'enregistré mais non attesté'} au ${reference.date} : ${refPrice} ${company.currency} (source : ${reference.source || 'SQLite'}).`,
-          latestEarn ? `Dernière publication en base${isDemoSource(latestEarn.source) ? ' de démonstration (fictive)' : ''} ${latestEarn.period} (${latestEarn.date_publication}) : ${latestEarn.guidance || 'guidance non renseignée'}.` : `Entreprise classée dans le secteur ${company.sector}.`,
-          latestDiv ? `Dividende enregistré${isDemoSource(latestDiv.source) ? ' de démonstration (fictif)' : ''} FY${latestDiv.fiscal_year} : ${latestDiv.amount} ${latestDiv.currency} (rendement ${latestDiv.yield_pct === null ? 'donnée manquante' : `${latestDiv.yield_pct} %`}), statut ${latestDiv.status}, ex-dividende ${latestDiv.ex_date || 'N/A'}.` : 'Aucun dividende enregistré en base.',
-          ...(latestConsensus ? [`Consensus cours multi-sources au ${latestConsensus.quote_date} : ${latestConsensus.consensus_close} ${company.currency} (${latestConsensus.valid_count}/${latestConsensus.providers_count} sources valides, écart ${latestConsensus.spread_bps} bps, statut ${latestConsensus.status}).`] : []),
-          ...(macroFeatures.regime !== 'unknown' ? [`Régime macro observé (couverture ${macroFeatures.observed_count}/${macroFeatures.total_features}) : ${macroFeatures.regime}${macroFeatures.regime_reasons.length ? ` (${macroFeatures.regime_reasons.join(', ')})` : ''}.`] : []),
+          `${isDemoSource(reference.source) ? 'Demo (fictitious)' : hasVerifiedClose({ ...reference, ticker }, { now }) ? 'Attested close' : 'Recorded but unattested'} reference price on ${reference.date}: ${refPrice} ${company.currency} (source: ${reference.source || 'SQLite'}).`,
+          latestEarn ? `Latest publication in the database${isDemoSource(latestEarn.source) ? ' (demo, fictitious)' : ''} ${latestEarn.period} (${latestEarn.date_publication}): ${latestEarn.guidance || 'no guidance provided'}.` : `Company classified in the ${displayValue(company.sector)} sector.`,
+          latestDiv ? `Recorded dividend${isDemoSource(latestDiv.source) ? ' (demo, fictitious)' : ''} FY${latestDiv.fiscal_year}: ${latestDiv.amount} ${latestDiv.currency} (yield ${latestDiv.yield_pct === null ? 'missing data' : `${latestDiv.yield_pct}%`}), status ${latestDiv.status}, ex-dividend ${latestDiv.ex_date || 'N/A'}.` : 'No dividend recorded in the database.',
+          ...(latestConsensus ? [`Multi-source price consensus on ${latestConsensus.quote_date}: ${latestConsensus.consensus_close} ${company.currency} (${latestConsensus.valid_count}/${latestConsensus.providers_count} valid sources, spread ${latestConsensus.spread_bps} bps, status ${latestConsensus.status}).`] : []),
+          ...(macroFeatures.regime !== 'unknown' ? [`Observed macro regime (coverage ${macroFeatures.observed_count}/${macroFeatures.total_features}): ${macroFeatures.regime}${macroFeatures.regime_reasons.length ? ` (${macroFeatures.regime_reasons.join(', ')})` : ''}.`] : []),
         ],
         estimations: [
-          `Score composite des couches disponibles : ${compositeScore.toFixed(3)}, couverture ${(signalCoverage * 100).toFixed(0)} % → cible P50 ${p50} ${company.currency} (${projection.expected_return_pct} %).`,
+          `Composite score of available layers: ${compositeScore.toFixed(3)}, coverage ${(signalCoverage * 100).toFixed(0)}% → P50 target ${p50} ${company.currency} (${projection.expected_return_pct}%).`,
           ...explanations,
         ],
         hypotheses: [
-          `Continuité du régime de marché « ${this.regime} » sur l’horizon ${horizon} ; régime descriptif détecté : ${marketRegime.regime}.`,
-          ...(latestConsensus?.status === 'disputed' ? [`Attention : le dernier consensus de cours (${latestConsensus.quote_date}) est contesté (écart ${latestConsensus.spread_bps} bps) — vérifier un split ou une devise avant décision.`] : []),
+          `Continuity of the market regime “${displayValue(this.regime)}” over the ${horizon} horizon; detected descriptive regime: ${displayValue(marketRegime.regime)}.`,
+          ...(latestConsensus?.status === 'disputed' ? [`Warning: the latest price consensus (${latestConsensus.quote_date}) is disputed (spread ${latestConsensus.spread_bps} bps) — check for a split or currency issue before deciding.`] : []),
           verifiedLessons.length > 0
-            ? `Application d’une décote de confiance de −${(lessonPenalty * 100).toFixed(0)} pts suite aux ${verifiedLessons.length} enseignement(s) associés à des résultats attestés.`
-            : 'Absence de choc réglementaire imprévu hors calendrier publié.',
+            ? `Confidence discount of −${(lessonPenalty * 100).toFixed(0)} pts applied following the ${verifiedLessons.length} lesson(s) linked to attested outcomes.`
+            : 'No unforeseen regulatory shock outside the published calendar.',
           calibrationProfile.n
-            ? `Calibration ${calibrationProfile.scope} sur ${calibrationProfile.n} résultat(s) attesté(s), sans utiliser les résultats postérieurs à l'émission.`
-            : 'Calibration historique indisponible : les paramètres sont des hypothèses de modèle, non un avantage statistique démontré.',
+            ? `${calibrationProfile.scope} calibration on ${calibrationProfile.n} attested outcome(s), without using outcomes after issuance.`
+            : 'Historical calibration unavailable: the parameters are model assumptions, not a demonstrated statistical edge.',
         ],
         // Diagnostics descriptifs (ADR-010) : exposés pour relecture humaine,
         // jamais lus par un calculateur de score.
@@ -649,8 +650,8 @@ export class AnalysisPipeline {
 
     const fcCheck = validateForecast(forecast);
     if (!fcCheck.valid) {
-      this.logger?.error(`Forecast rejeté par le validateur (${ticker})`, { job: 'pipeline', correlationId: cid, context: { errors: fcCheck.errors } });
-      throw httpError(422, `Forecast invalide : ${fcCheck.errors.join('; ')}`);
+      this.logger?.error(`Forecast rejected by the validator (${ticker})`, { job: 'pipeline', correlationId: cid, context: { errors: fcCheck.errors } });
+      throw httpError(422, `Invalid forecast: ${fcCheck.errors.join('; ')}`);
     }
 
     artifacts.stages.forecast = {
@@ -696,28 +697,28 @@ export class AnalysisPipeline {
       forecast_id: forecast.id,
       action: finalAction,
       conviction: confidence,
-      thesis: `${finalAction.toUpperCase()} sur ${company.name} (${ticker}) visant ${p50} ${company.currency} à ${horizon} (${(expectedReturn * 100).toFixed(1)} %), invalidé sous ${p10} ${company.currency}.`.slice(0, 280),
+      thesis: `${String(displayValue(finalAction)).toUpperCase()} on ${company.name} (${ticker}) targeting ${p50} ${company.currency} at ${horizon} (${(expectedReturn * 100).toFixed(1)}%), invalidated below ${p10} ${company.currency}.`.slice(0, 280),
       arguments: [
         { tag: 'FAIT', text: forecast.epistemic.faits[0], source: quoteRes.data?.source || 'SQLite', date: reference.date },
-        { tag: 'FAIT', text: forecast.epistemic.faits[1], source: latestEarn?.source || 'base', date: latestEarn?.date_publication || today },
-        { tag: 'ESTIMATION', text: forecast.epistemic.estimations[0], source: 'méridien-engine', date: today },
-        { tag: 'HYPOTHÈSE', text: forecast.epistemic.hypotheses[0], source: 'méridien-engine', date: today },
+        { tag: 'FAIT', text: forecast.epistemic.faits[1], source: latestEarn?.source || 'database', date: latestEarn?.date_publication || today },
+        { tag: 'ESTIMATION', text: forecast.epistemic.estimations[0], source: 'aegis-engine', date: today },
+        { tag: 'HYPOTHÈSE', text: forecast.epistemic.hypotheses[0], source: 'aegis-engine', date: today },
       ],
       risks: [
-        { description: `Rupture du seuil technique et fondamental à ${p10} ${company.currency}`, probability: projection.scenarios.bear, impact: 'fort', mitigation: 'Revue immédiate après 2 clôtures sous le seuil' },
-        { description: `Dégradation macro sur le secteur ${company.sector}`, probability: Number(clamp(0.15 + (1 - marketFeatures.quality.score) * 0.35, 0.1, 0.5).toFixed(2)), impact: 'moyen', mitigation: 'Suivi hebdomadaire des indicateurs couche 3' },
+        { description: `Break of the technical and fundamental threshold at ${p10} ${company.currency}`, probability: projection.scenarios.bear, impact: 'fort', mitigation: 'Immediate review after 2 closes below the threshold' },
+        { description: `Macro deterioration in the ${displayValue(company.sector)} sector`, probability: Number(clamp(0.15 + (1 - marketFeatures.quality.score) * 0.35, 0.1, 0.5).toFixed(2)), impact: 'moyen', mitigation: 'Weekly monitoring of layer 3 indicators' },
       ],
       potential: {
         court: `${(expectedReturn * 100).toFixed(1)} % (${horizon})`,
-        moyen: `${(annualizedExpectedReturn * 100).toFixed(1)} % (12M annualisé)`,
+        moyen: `${(annualizedExpectedReturn * 100).toFixed(1)}% (12M annualized)`,
         long: Number.isFinite(latestDiv?.yield_pct)
-          ? `${(threeYearPriceReturn * 100 + latestDiv.yield_pct * 3).toFixed(1)} % (3A, dividende constant, hors réinvestissement)`
-          : `${(threeYearPriceReturn * 100).toFixed(1)} % (3A, dividende non renseigné)`,
+          ? `${(threeYearPriceReturn * 100 + latestDiv.yield_pct * 3).toFixed(1)}% (3Y, constant dividend, excluding reinvestment)`
+          : `${(threeYearPriceReturn * 100).toFixed(1)}% (3Y, dividend not provided)`,
       },
       expected_return: Number((expectedReturn * 100 + (Number.isFinite(latestDiv?.yield_pct) ? latestDiv.yield_pct * horizonDays / 365 : 0)).toFixed(2)),
       volatility: Number((annVol * 100).toFixed(2)),
       sector_comparison: { sector: company.sector, peers_count: sectorPeers.length, rank: null },
-      invalidation_level: `Clôture < ${p10} ${company.currency} (2 séances consécutives)`,
+      invalidation_level: `Close < ${p10} ${company.currency} (2 consecutive sessions)`,
       review_date: addDaysIso(21, now, this.timezone),
       data_sources: forecast.sources.map((s) => s.name),
       guardrail,
@@ -728,8 +729,8 @@ export class AnalysisPipeline {
 
     const recoCheck = validateRecommendation(recommendation);
     if (!recoCheck.valid) {
-      this.logger?.error(`Recommandation rejetée par le validateur (${ticker})`, { job: 'pipeline', correlationId: cid, context: { errors: recoCheck.errors } });
-      throw httpError(422, `Recommandation invalide : ${recoCheck.errors.join('; ')}`);
+      this.logger?.error(`Recommendation rejected by the validator (${ticker})`, { job: 'pipeline', correlationId: cid, context: { errors: recoCheck.errors } });
+      throw httpError(422, `Invalid recommendation: ${recoCheck.errors.join('; ')}`);
     }
 
     artifacts.stages.decision = { at: new Date().toISOString(), id: recommendation.id, action: finalAction, guardrail };
@@ -765,7 +766,7 @@ export class AnalysisPipeline {
       reviewFlagged, cid, forecast.source, nowIso, nowIso,
       JSON.stringify({ ...projection.model, mean_return_pct: projection.mean_return_pct, market_regime: marketRegime, calibration_scope: calibrationScope, diagnostic_flags: diagnosticFlagList }),
     );
-    if (persistedForecast.changes === 0) throw httpError(409, 'La prévision a été résolue pendant l’analyse ; relancer le pipeline.');
+    if (persistedForecast.changes === 0) throw httpError(409, 'The forecast was resolved during the analysis; rerun the pipeline.');
 
     const persistedRecommendation = this.db.prepare(`
       INSERT INTO recommendations
@@ -786,7 +787,7 @@ export class AnalysisPipeline {
       recommendation.invalidation_level, recommendation.review_date, JSON.stringify(recommendation.data_sources),
       recommendation.source, nowIso, nowIso
     );
-    if (persistedRecommendation.changes === 0) throw httpError(409, 'La recommandation a été clôturée pendant l’analyse ; relancer le pipeline.');
+    if (persistedRecommendation.changes === 0) throw httpError(409, 'The recommendation was closed during the analysis; rerun the pipeline.');
     this.db.exec('COMMIT;');
     } catch (err) {
       this.db.exec('ROLLBACK;');
@@ -804,18 +805,18 @@ export class AnalysisPipeline {
       links: [ticker, recommendation.id],
       tags: ['prevision', ticker.toLowerCase(), horizon.toLowerCase()],
       source: { name: forecast.source, url: null, retrieved_at: nowIso },
-      autoBody: `# Prévision ${ticker} (${horizon})
+      autoBody: `# Forecast ${ticker} (${horizon})
 
-## Contexte (vault consulté à ${vaultContext.read_at})
-- Notes liées lues avant analyse : **${vaultContext.total_related_notes}** (dont ${vaultContext.lessons.length} leçon(s)).
-- Cours réf. ${isDemoSource(reference.source) ? 'de démonstration (fictif)' : hasVerifiedClose({ ...reference, ticker }, { now }) ? 'de clôture attestée' : 'non attesté'} au ${reference.date} (source ${reference.source || 'inconnue'}) : **${refPrice} ${company.currency}** → P10 **${p10}** · P50 **${p50}** (${forecast.expected_return_pct}%) · P90 **${p90}**.
-- Confiance : **${confidence}** · Mode dégradé : ${degraded ? `OUI (${[...missingLayers, ...quoteRes.sourcesDown].join(', ')})` : 'non'}.
-- Modèle : **${FORECAST_MODEL.name} v${FORECAST_MODEL.version}** · Student-t ${projection.model.degrees_of_freedom} ddl · qualité données ${(marketFeatures.quality.score * 100).toFixed(0)} % · couverture couches ${(signalCoverage * 100).toFixed(0)} %.
-- Calibration : ${calibrationScope} (${calibrationProfile.n} résultat(s) attesté(s), poids ${(projection.model.calibration_weight * 100).toFixed(0)} %) · échelle intervalle ${projection.model.interval_scale_applied}.
-- Invalidation : ${forecast.invalidation[0].condition}.
+## Context (vault consulted at ${vaultContext.read_at})
+- Linked notes read before analysis: **${vaultContext.total_related_notes}** (including ${vaultContext.lessons.length} lesson(s)).
+- ${isDemoSource(reference.source) ? 'Demo (fictitious)' : hasVerifiedClose({ ...reference, ticker }, { now }) ? 'Attested close' : 'Unattested'} ref. price on ${reference.date} (source ${reference.source || 'unknown'}): **${refPrice} ${company.currency}** → P10 **${p10}** · P50 **${p50}** (${forecast.expected_return_pct}%) · P90 **${p90}**.
+- Confidence: **${confidence}** · Degraded mode: ${degraded ? `YES (${[...missingLayers, ...quoteRes.sourcesDown].join(', ')})` : 'no'}.
+- Model: **${FORECAST_MODEL.name} v${FORECAST_MODEL.version}** · Student-t ${projection.model.degrees_of_freedom} df · data quality ${(marketFeatures.quality.score * 100).toFixed(0)}% · layer coverage ${(signalCoverage * 100).toFixed(0)}%.
+- Calibration: ${calibrationScope} (${calibrationProfile.n} attested outcome(s), weight ${(projection.model.calibration_weight * 100).toFixed(0)}%) · interval scale ${projection.model.interval_scale_applied}.
+- Invalidation: ${forecast.invalidation[0].condition}.
 
-## Couches & pondérations
-${drivers.map((d) => `- **${d.layer}** (poids ${d.weight}, dir ${d.direction}) : ${d.label}`).join('\n')}`,
+## Layers & weights
+${drivers.map((d) => `- **${d.layer}** (weight ${d.weight}, dir ${d.direction}): ${d.label}`).join('\n')}`,
     });
 
     const vaultReco = await this.vault.upsertNote({
@@ -828,18 +829,18 @@ ${drivers.map((d) => `- **${d.layer}** (poids ${d.weight}, dir ${d.direction}) :
       links: [ticker, forecast.id],
       tags: ['recommandation', finalAction, ticker.toLowerCase()],
       source: { name: recommendation.source, url: null, retrieved_at: nowIso },
-      autoBody: `# Recommandation ${ticker} : ${finalAction.toUpperCase()}
+      autoBody: `# Recommendation ${ticker}: ${finalAction.toUpperCase()}
 
-## Thèse
+## Thesis
 ${recommendation.thesis}
 
-## Arguments étiquetés
+## Tagged arguments
 ${recommendation.arguments.map((a) => `- **[${a.tag}]** ${a.text} _(${a.source}, ${a.date})_`).join('\n')}
 
-## Garde-fous
-- Invalidation : ${recommendation.invalidation_level}
-- Date de revue obligatoire : ${recommendation.review_date}
-- Prévision liée : [[${forecast.id}]]`,
+## Safeguards
+- Invalidation: ${recommendation.invalidation_level}
+- Mandatory review date: ${recommendation.review_date}
+- Linked forecast: [[${forecast.id}]]`,
     });
 
     artifacts.stages.persist = { at: new Date().toISOString(), vault_forecast: vaultFc, vault_reco: vaultReco };

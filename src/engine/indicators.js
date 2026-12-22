@@ -15,17 +15,17 @@
 /** Validation interne : période entière strictement positive. */
 function assertPeriod(period, name) {
   if (!Number.isInteger(period) || period < 1) {
-    throw new TypeError(`${name} doit être un entier ≥ 1 (reçu : ${String(period)}).`);
+    throw new TypeError(`${name} must be an integer ≥ 1 (received: ${String(period)}).`);
   }
 }
 
 /** Validation interne : vecteur de nombres finis. */
 function assertValues(values, name = 'values') {
-  if (!Array.isArray(values)) throw new TypeError(`${name} doit être un tableau.`);
+  if (!Array.isArray(values)) throw new TypeError(`${name} must be an array.`);
   for (let i = 0; i < values.length; i++) {
     const v = values[i];
     if (typeof v !== 'number' || !Number.isFinite(v)) {
-      throw new TypeError(`${name}[${i}] doit être un nombre fini (reçu : ${String(v)}).`);
+      throw new TypeError(`${name}[${i}] must be a finite number (received: ${String(v)}).`);
     }
   }
 }
@@ -108,7 +108,7 @@ export function macd(values, { fast = 12, slow = 26, signal = 9 } = {}) {
   assertPeriod(fast, 'fast');
   assertPeriod(slow, 'slow');
   assertPeriod(signal, 'signal');
-  if (fast >= slow) throw new RangeError('fast doit être strictement inférieur à slow.');
+  if (fast >= slow) throw new RangeError('fast must be strictly less than slow.');
   const fastEma = ema(values, fast);
   const slowEma = ema(values, slow);
   const line = values.map((_, i) => (fastEma[i] === null || slowEma[i] === null ? null : fastEma[i] - slowEma[i]));
@@ -143,7 +143,7 @@ export function macd(values, { fast = 12, slow = 26, signal = 9 } = {}) {
 export function bollinger(values, { period = 20, mult = 2 } = {}) {
   assertValues(values);
   assertPeriod(period, 'period');
-  if (!(mult > 0)) throw new RangeError('mult doit être strictement positif.');
+  if (!(mult > 0)) throw new RangeError('mult must be strictly positive.');
   const out = values.map(() => ({ upper: null, middle: null, lower: null }));
   for (let i = period - 1; i < values.length; i++) {
     let sum = 0;

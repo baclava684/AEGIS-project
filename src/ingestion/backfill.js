@@ -57,7 +57,7 @@ export async function runLiveBackfill({
   if (!config?.enableLiveFetch && !dryRun) {
     return {
       status: 'live_disabled',
-      message: 'ENABLE_LIVE_FETCH=false : aucun appel réseau exécuté. Passez ENABLE_LIVE_FETCH=true dans .env pour alimenter la base avec des données réelles.',
+      message: 'ENABLE_LIVE_FETCH=false: no network call made. Set ENABLE_LIVE_FETCH=true in .env to populate the database with real data.',
       started_at: startedAt,
       finished_at: new Date().toISOString(),
       sections: activeSections,
@@ -99,7 +99,7 @@ export async function runLiveBackfill({
     totalWritten += Number(entry.written || 0);
     if (entry.status === 'error') totalErrors += 1;
   };
-  const safeErr = (err) => String(err?.message || 'Erreur inconnue').slice(0, 180);
+  const safeErr = (err) => String(err?.message || 'Unknown error').slice(0, 180);
 
   // 1. Historique OHLCV concurrent borné + bulk upsert SQLite (500 lignes/tx)
   if (activeSections.includes('quotes')) {
@@ -126,7 +126,7 @@ export async function runLiveBackfill({
             return { ticker, ok: true, provider: name, range: effectiveRange, written: bulk.written, from: rows[0].date, to: rows.at(-1).date };
           }
         } catch (err) {
-          logger?.warn?.(`Backfill cours (${name}) échec pour ${ticker}`, { job: 'backfill', context: { error: safeErr(err) } });
+          logger?.warn?.(`Price backfill (${name}) failed for ${ticker}`, { job: 'backfill', context: { error: safeErr(err) } });
         }
       }
       return { ticker, ok: false, provider: null, range: effectiveRange, written: 0, error: 'indisponible' };
@@ -179,7 +179,7 @@ export async function runLiveBackfill({
         failed_tickers: secFailed,
       });
     } else {
-      record('sec_companyfacts', { status: 'skipped', written: 0, reason: 'SEC_CONTACT_EMAIL non renseigné' });
+      record('sec_companyfacts', { status: 'skipped', written: 0, reason: 'SEC_CONTACT_EMAIL not set' });
     }
     try {
       const res = await ingestion.fetchEarnings();

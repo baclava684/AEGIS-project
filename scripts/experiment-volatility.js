@@ -49,9 +49,9 @@ function parseArgs(argv) {
     else if (arg === '--iterations') options.iterations = Number(argv[++index]);
     else if (arg === '--json') options.json = argv[++index];
     else if (arg === '--variants') options.variants = argv[++index].split(',');
-    else throw new RangeError(`Option inconnue : ${arg}`);
+    else throw new RangeError(`Unknown option: ${arg}`);
   }
-  if (!options.real && !options.families.length) throw new RangeError('Fournir --real <csv> et/ou --families <liste>.');
+  if (!options.real && !options.families.length) throw new RangeError('Provide --real <csv> and/or --families <list>.');
   return options;
 }
 
@@ -215,8 +215,8 @@ function evaluate({ market, variants, horizonDays, stepDays, stats, iterations, 
 }
 
 function line(name, row) {
-  const sig = row.vs_v2 ? `  ΔIS ${row.vs_v2.observed_mean_diff} (p ${row.vs_v2.p_value}, min ${row.vs_v2.min_p_value})` : '  (référence)';
-  return `    ${name.padEnd(8)} couv ${row.coverage_pct.toFixed(2)}  IS ${row.interval_score_pct.toFixed(3)}  largeur ${row.width_pct.toFixed(2)}  MAE ${row.mae_pct.toFixed(2)}  dir ${row.hit_rate_pct ?? 'n/a'}${sig}`;
+  const sig = row.vs_v2 ? `  ΔIS ${row.vs_v2.observed_mean_diff} (p ${row.vs_v2.p_value}, min ${row.vs_v2.min_p_value})` : '  (reference)';
+  return `    ${name.padEnd(8)} cov. ${row.coverage_pct.toFixed(2)}  IS ${row.interval_score_pct.toFixed(3)}  width ${row.width_pct.toFixed(2)}  MAE ${row.mae_pct.toFixed(2)}  dir ${row.hit_rate_pct ?? 'n/a'}${sig}`;
 }
 
 function main() {
@@ -228,12 +228,12 @@ function main() {
   if (options.real) {
     const parsed = parseStockCsv(readFileSync(resolve(options.real), 'utf8'), { source: 'dataset:plotly/all_stocks_5yr', minObservations: 300 });
     const market = { tickers: parsed.tickers, rowsByTicker: parsed.rowsByTicker };
-    console.log(`Données réelles : ${parsed.tickers.length} titres, ${parsed.stats.first_date} → ${parsed.stats.last_date}`);
+    console.log(`Real data: ${parsed.tickers.length} stocks, ${parsed.stats.first_date} → ${parsed.stats.last_date}`);
     for (const horizonDays of options.horizons) {
       const started = Date.now();
       const result = evaluate({ market, variants, horizonDays, stepDays: horizonDays, stats, iterations: options.iterations, seed: DEFAULT_SEED });
       report.real[`${horizonDays}j`] = result;
-      console.log(`\n  Horizon ${horizonDays} j (pas ${horizonDays}, ${result.v2.dates} dates, ${(Date.now() - started) / 1000 | 0} s)`);
+      console.log(`\n  Horizon ${horizonDays} d (step ${horizonDays}, ${result.v2.dates} dates, ${(Date.now() - started) / 1000 | 0} s)`);
       for (const name of variants) console.log(line(name, result[name]));
     }
   }
@@ -248,21 +248,21 @@ function main() {
       for (const name of variants) perVariant[name].push(result[name]);
     }
     report.synthetic[family] = { seeds, runs: perVariant };
-    console.log(`\n  ${family} — ${seeds.length} graines, horizon 90 j, pas 5 (${(Date.now() - started) / 1000 | 0} s)`);
+    console.log(`\n  ${family} — ${seeds.length} seeds, horizon 90 d, step 5 (${(Date.now() - started) / 1000 | 0} s)`);
     for (const name of variants) {
       const rows = perVariant[name];
       const avg = (key) => mean(rows.map((row) => row[key]));
       const wins = rows.filter((row) => row.interval_score_pct < rows[0].interval_score_pct).length;
-      console.log(`    ${name.padEnd(8)} couv ${avg('coverage_pct').toFixed(2)}  IS ${avg('interval_score_pct').toFixed(3)}  largeur ${avg('width_pct').toFixed(2)}  bat v2 : ${wins}/${rows.length} graines`
+      console.log(`    ${name.padEnd(8)} cov. ${avg('coverage_pct').toFixed(2)}  IS ${avg('interval_score_pct').toFixed(3)}  width ${avg('width_pct').toFixed(2)}  beats v2: ${wins}/${rows.length} seeds`
         + `  p<0,05 : ${rows.filter((row) => row.vs_v2 && row.vs_v2.p_value < 0.05).length}/${rows.length}`);
     }
   }
 
-  console.log(`\n  Replis (données insuffisantes ou estimateur non convergent) : ${JSON.stringify(stats.fallbacks)}`);
+  console.log(`\n  Fallbacks (insufficient data or non-converging estimator): ${JSON.stringify(stats.fallbacks)}`);
   report.fallbacks = stats.fallbacks;
   if (options.json) {
     writeFileSync(resolve(options.json), `${JSON.stringify(report, null, 2)}\n`);
-    console.log(`  JSON écrit : ${options.json}`);
+    console.log(`  JSON written: ${options.json}`);
   }
 }
 

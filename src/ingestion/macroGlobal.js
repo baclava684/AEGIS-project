@@ -59,7 +59,7 @@ export function parseWorldBankJson(rawText, { idPrefix = 'wb', indicatorLabel = 
     if (!prev || year > prev.period) {
       latestByCountry.set(iso, {
         id: `${idPrefix}_${iso.toLowerCase()}_${year}`,
-        theme: 'Macro Mondiale',
+        theme: 'Global Macro',
         indicator: `${indicatorLabel} (${iso})`,
         value: Number(val.toFixed(3)),
         unit,
@@ -86,8 +86,8 @@ export function parseNyFedRatesJson(rawText, { expectedType = null } = {}) {
     if (expectedType && type !== expectedType.toUpperCase()) continue;
     out.push({
       id: `nyfed_${type.toLowerCase()}_${date}`,
-      theme: 'Liquidité USD',
-      indicator: `Taux ${type} (NY Fed)`,
+      theme: 'USD liquidity',
+      indicator: `${type} rate (NY Fed)`,
       value: Number(rate.toFixed(4)),
       unit: '%',
       period: date,
@@ -100,7 +100,7 @@ export function parseNyFedRatesJson(rawText, { expectedType = null } = {}) {
 }
 
 /** 3) IMF DataMapper API v1 JSON : `{ values: { INDICATOR: { COUNTRY: { "2025": 2.4 } } } }` */
-export function parseImfDataMapperJson(rawText, { indicatorCode, indicatorLabel = 'FMI', unit = '%', countries = ['USA', 'FRA', 'DEU', 'EUR', 'CHN', 'JPN'] } = {}) {
+export function parseImfDataMapperJson(rawText, { indicatorCode, indicatorLabel = 'IMF', unit = '%', countries = ['USA', 'FRA', 'DEU', 'EUR', 'CHN', 'JPN'] } = {}) {
   const parsed = typeof rawText === 'string' ? JSON.parse(rawText) : rawText;
   const block = parsed?.values?.[indicatorCode];
   if (!block || typeof block !== 'object') return [];
@@ -114,7 +114,7 @@ export function parseImfDataMapperJson(rawText, { indicatorCode, indicatorLabel 
     const val = strictNum(series[latestYear]);
     out.push({
       id: `imf_${indicatorCode.toLowerCase()}_${iso.toLowerCase()}_${latestYear}`,
-      theme: 'Macro Mondiale',
+      theme: 'Global Macro',
       indicator: `${indicatorLabel} (${iso})`,
       value: Number(val.toFixed(3)),
       unit,
@@ -147,8 +147,8 @@ export function parseBisPolicyCsv(rawText) {
     if (!prev || period > prev.period) {
       latestByArea.set(area, {
         id: `bis_cbp_${area.toLowerCase()}_${period}`,
-        theme: 'Banques Centrales',
-        indicator: `Taux directeur BIS (${area})`,
+        theme: 'Central banks',
+        indicator: `BIS policy rate (${area})`,
         value: Number(val.toFixed(3)),
         unit: '%',
         period,
@@ -181,8 +181,8 @@ export function parseOecdCliCsv(rawText) {
     if (!prev || period > prev.period) {
       latest.set(area, {
         id: `oecd_cli_${area.toLowerCase()}_${period}`,
-        theme: 'Cycle Économique',
-        indicator: `Indicateur avancé OCDE CLI (${area})`,
+        theme: 'Economic cycle',
+        indicator: `OECD composite leading indicator CLI (${area})`,
         value: Number(val.toFixed(3)),
         unit: 'pts',
         period,
@@ -199,8 +199,8 @@ export function parseOecdCliCsv(rawText) {
 export const BLS_SERIES_META = Object.freeze({
   CUSR0000SA0: { key: 'cpi_u', label: 'US CPI-U (BLS)', unit: 'idx' },
   CUSR0000SA0L1E: { key: 'core_cpi', label: 'US Core CPI (BLS)', unit: 'idx' },
-  LNS14000000: { key: 'unrate', label: 'Taux de chômage US (BLS)', unit: '%' },
-  CES0000000001: { key: 'nfp', label: 'Emploi non agricole US NFP (BLS)', unit: 'k' },
+  LNS14000000: { key: 'unrate', label: 'US unemployment rate (BLS)', unit: '%' },
+  CES0000000001: { key: 'nfp', label: 'US nonfarm payrolls NFP (BLS)', unit: 'k' },
 });
 
 export function parseBlsJson(rawText) {
@@ -272,7 +272,7 @@ export function parseCoinGeckoSimplePrice(rawText, { asOfDate = new Date().toISO
     if (Number.isFinite(usd) && usd > 0) {
       out.push({
         id: `cg_${sym}_usd_${asOfDate}`,
-        theme: 'Liquidité / Risque',
+        theme: 'Liquidity / Risk',
         indicator: `${sym.toUpperCase()} / USD (CoinGecko)`,
         value: Number(usd.toFixed(2)),
         unit: 'USD',
@@ -321,7 +321,7 @@ export async function fetchGlobalMacroBundle({
       url: `${base}/country/EMU;USA;FRA;DEU/indicator/NY.GDP.MKTP.KD.ZG?format=json&per_page=100`,
       ttlMs: 24 * 3600_000, fetchImpl, timeoutMs, now,
     });
-    return parseWorldBankJson(res.text, { idPrefix: 'wb_gdp', indicatorLabel: 'Croissance PIB réel', unit: '%' });
+    return parseWorldBankJson(res.text, { idPrefix: 'wb_gdp', indicatorLabel: 'Real GDP growth', unit: '%' });
   });
 
   pushTask('ny_fed_markets', async () => {
@@ -343,7 +343,7 @@ export async function fetchGlobalMacroBundle({
       url: `${base}/NGDP_RPCH/USA/FRA/DEU/EUR/CHN/JPN`,
       ttlMs: 24 * 3600_000, fetchImpl, timeoutMs, now,
     });
-    return parseImfDataMapperJson(res.text, { indicatorCode: 'NGDP_RPCH', indicatorLabel: 'PIB réel FMI', unit: '%' });
+    return parseImfDataMapperJson(res.text, { indicatorCode: 'NGDP_RPCH', indicatorLabel: 'IMF real GDP', unit: '%' });
   });
 
   pushTask('bis_stats', async () => {

@@ -27,7 +27,7 @@ test('Assistant : analyse déterministe — seuls les titres et secteurs connus 
 });
 
 async function startApp() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-assistant-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-assistant-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backup'), enableLiveFetch: false, enableLlm: false } });
   const server = createHttpServer(ctx);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -79,12 +79,12 @@ test('API assistant : 401, isolation, propositions vérifiées, confirmation obl
   assert.equal(last.role, 'assistant');
   assert.deepEqual(last.structured.understanding.tickers, ['AIR.PA']);
   assert.equal(last.structured.data_requirements[0].eligible_quotes, 0, 'cours de démonstration exclus');
-  assert.ok(last.structured.missing.some((m) => m.includes('expérience non proposée')));
+  assert.ok(last.structured.missing.some((m) => m.includes('experiment not proposed')));
   assert.deepEqual(reply.body.conversation.actions.map((a) => a.kind), ['save_strategy'], 'jamais d’expérience sur données non éligibles');
 
   // Refus explicite d'ordre réel.
   reply = await app.call('POST', `/api/v1/assistant/conversations/${id}/messages`, analyst, { text: 'Achète pour moi AIR.PA via mon courtier' });
-  assert.match(reply.body.conversation.messages.at(-1).content, /aucun ordre réel/);
+  assert.match(reply.body.conversation.messages.at(-1).content, /no real order/);
 
   // Sauvegarde de stratégie : rien n'est enregistré avant confirmation ; confirmation unique.
   const before = app.ctx.db.prepare('SELECT COUNT(*) AS n FROM strategies').get().n;

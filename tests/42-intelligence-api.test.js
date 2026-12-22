@@ -10,7 +10,7 @@ import { invokeMcpTool } from '../src/mcp/tools.js';
 const transaction = { source:'house_clerk',source_id:'fixture:line1',person_id:'fixture',person_name:'Fixture Person',document_type:'PTR',record_kind:'transaction',ticker:'FIX',ticker_verified:true,asset_name:'Fixture Inc',transaction_type:'purchase',transaction_date:'2026-11-01',filing_date:'2026-12-01',amount_min:1001,amount_max:15000,currency:'USD',source_url:'https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/fixture.pdf',reviewed:true,lawful_access_confirmed:true };
 
 test('Intelligence HTTP/MCP : pages, validation, import admin audité, lecture et refus des privilèges insuffisants', async () => {
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'meridien-intelligence-'));
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'aegis-intelligence-'));
   const ctx=await createAppContext({startScheduler:false,silentLogs:true,configOverrides:{dbPath:path.join(tmp,'db.sqlite'),vaultPath:path.join(tmp,'vault'),vaultBackupDir:path.join(tmp,'backup'),enableLiveFetch:false,enableLlm:false,enablePoliticalFetch:false}});
   const server=createHttpServer(ctx);
   await new Promise((resolve)=>server.listen(0,'127.0.0.1',resolve));
@@ -43,14 +43,14 @@ test('Intelligence HTTP/MCP : pages, validation, import admin audité, lecture e
     const company=await(await get('/api/v1/companies/AIR.PA')).json();
     assert.ok(company.intelligence);
     for(const [toolName,args] of [['list_political_disclosures',{}],['get_market_movers',{}],['cross_reference_sources',{ticker:'FIX'}]]) {
-      await assert.rejects(invokeMcpTool({toolName,args,principal:null,ctx}),/Scope insuffisant/);
+      await assert.rejects(invokeMcpTool({toolName,args,principal:null,ctx}),/Insufficient scope/);
       const result=await invokeMcpTool({toolName,args,principal:{actor:'test:reader',scopes:['read:data']},ctx});
       assert.ok(result);
     }
     const login=await fetch(`${base}/api/v1/auth/login`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({api_key:ctx.config.defaultAdminApiKey})});
     assert.equal(login.status,200);
     const cookie=login.headers.get('set-cookie').split(';')[0];
-    const cookieImport=(csrf)=>fetch(`${base}/api/v1/political/import`,{method:'POST',headers:{'Content-Type':'application/json',Cookie:cookie,...(csrf?{'X-Requested-With':'meridien-spa'}:{})},body:JSON.stringify({records:[transaction]})});
+    const cookieImport=(csrf)=>fetch(`${base}/api/v1/political/import`,{method:'POST',headers:{'Content-Type':'application/json',Cookie:cookie,...(csrf?{'X-Requested-With':'aegis-spa'}:{})},body:JSON.stringify({records:[transaction]})});
     assert.equal((await cookieImport(false)).status,403,'anti-CSRF obligatoire sur session');
     assert.equal((await cookieImport(true)).status,200);
     const local=await ctx.ingestion.fetchPolitical();

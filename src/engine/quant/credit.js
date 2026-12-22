@@ -51,7 +51,7 @@ const MERTON_SOLVER_RESTARTS = 2;
 
 function requireFinite(value, name) {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
-    throw new RangeError(`${name} doit être un nombre fini, obtenu ${String(value)}`);
+    throw new RangeError(`${name} must be a finite number, got ${String(value)}`);
   }
   return value;
 }
@@ -59,7 +59,7 @@ function requireFinite(value, name) {
 function bpMultiplier(inputUnit) {
   const multiplier = SPREAD_INPUT_UNITS[inputUnit];
   if (multiplier === undefined) {
-    throw new RangeError(`input_unit inconnu ${JSON.stringify(inputUnit)} ; attendu l'un de ${Object.keys(SPREAD_INPUT_UNITS).join(', ')}`);
+    throw new RangeError(`unknown input_unit ${JSON.stringify(inputUnit)}; expected one of ${Object.keys(SPREAD_INPUT_UNITS).join(', ')}`);
   }
   return multiplier;
 }
@@ -80,7 +80,7 @@ export function altmanZScore({
   model = 'original',
 }) {
   const spec = ALTMAN_MODELS[model];
-  if (!spec) throw new RangeError(`modèle inconnu ${JSON.stringify(model)} ; attendu l'un de ${Object.keys(ALTMAN_MODELS).join(', ')}`);
+  if (!spec) throw new RangeError(`unknown model ${JSON.stringify(model)}; expected one of ${Object.keys(ALTMAN_MODELS).join(', ')}`);
   requireFinite(workingCapital, 'workingCapital');
   requireFinite(retainedEarnings, 'retainedEarnings');
   requireFinite(ebit, 'ebit');
@@ -88,9 +88,9 @@ export function altmanZScore({
   requireFinite(totalLiabilities, 'totalLiabilities');
   requireFinite(totalAssets, 'totalAssets');
   if (revenue !== null) requireFinite(revenue, 'revenue');
-  if (totalAssets === 0) throw new RangeError('totalAssets doit être non nul');
-  if (totalLiabilities === 0) throw new RangeError('totalLiabilities doit être non nul');
-  if (spec.usesX5 && revenue === null) throw new RangeError(`le modèle ${JSON.stringify(model)} a besoin de revenue pour le terme X5`);
+  if (totalAssets === 0) throw new RangeError('totalAssets must be non-zero');
+  if (totalLiabilities === 0) throw new RangeError('totalLiabilities must be non-zero');
+  if (spec.usesX5 && revenue === null) throw new RangeError(`model ${JSON.stringify(model)} needs revenue for the X5 term`);
 
   const x1 = workingCapital / totalAssets;
   const x2 = retainedEarnings / totalAssets;
@@ -130,7 +130,7 @@ export function mertonAssetSolve({ equityValue, equityVol, debtFace, riskFree, h
   requireFinite(riskFree, 'riskFree');
   requireFinite(horizon, 'horizon');
   if (Math.min(equityValue, equityVol, debtFace, horizon) <= 0) {
-    throw new RangeError('equityValue, equityVol, debtFace et horizon doivent tous être positifs');
+    throw new RangeError('equityValue, equityVol, debtFace and horizon must all be positive');
   }
   const discounted = debtFace * Math.exp(-riskFree * horizon);
   const residuals = ([logV, logSigma]) => {
@@ -186,7 +186,7 @@ export function mertonAssetSolve({ equityValue, equityVol, debtFace, riskFree, h
     void MERTON_SOLVER_STEP_TOL;
   }
   if (!(best <= tolerance)) {
-    throw new RangeError(`système Merton non convergé : pire résidu ${best.toExponential(3)} > tolérance ${tolerance}`);
+    throw new RangeError(`Merton system did not converge: worst residual ${best.toExponential(3)} > tolerance ${tolerance}`);
   }
   return [Math.exp(point[0]), Math.exp(point[1])];
 }
@@ -225,7 +225,7 @@ export function distanceToDefault({ assetValue, assetVol, defaultPoint, horizon,
   requireFinite(horizon, 'horizon');
   requireFinite(drift, 'drift');
   if (Math.min(assetValue, assetVol, defaultPoint, horizon) <= 0) {
-    throw new RangeError('assetValue, assetVol, defaultPoint et horizon doivent tous être positifs');
+    throw new RangeError('assetValue, assetVol, defaultPoint and horizon must all be positive');
   }
   const numerator = Math.log(assetValue / defaultPoint) + (drift - 0.5 * assetVol ** 2) * horizon;
   return numerator / (assetVol * Math.sqrt(horizon));
@@ -236,8 +236,8 @@ export function kmvDefaultPoint({ shortTermDebt, longTermDebt, longTermWeight = 
   requireFinite(shortTermDebt, 'shortTermDebt');
   requireFinite(longTermDebt, 'longTermDebt');
   requireFinite(longTermWeight, 'longTermWeight');
-  if (shortTermDebt < 0 || longTermDebt < 0) throw new RangeError('les dettes doivent être non négatives');
-  if (!(longTermWeight >= 0 && longTermWeight <= 1)) throw new RangeError(`longTermWeight doit être dans [0,1], obtenu ${longTermWeight}`);
+  if (shortTermDebt < 0 || longTermDebt < 0) throw new RangeError('debts must be non-negative');
+  if (!(longTermWeight >= 0 && longTermWeight <= 1)) throw new RangeError(`longTermWeight must be in [0,1], got ${longTermWeight}`);
   return shortTermDebt + longTermWeight * longTermDebt;
 }
 
@@ -251,7 +251,7 @@ export function kmvDistanceToDefault({ assetValue, assetVol, defaultPoint }) {
   requireFinite(assetValue, 'assetValue');
   requireFinite(assetVol, 'assetVol');
   requireFinite(defaultPoint, 'defaultPoint');
-  if (assetValue <= 0 || assetVol <= 0) throw new RangeError('assetValue et assetVol doivent être positifs');
+  if (assetValue <= 0 || assetVol <= 0) throw new RangeError('assetValue and assetVol must be positive');
   return (assetValue - defaultPoint) / (assetValue * assetVol);
 }
 
@@ -312,9 +312,9 @@ export function creditSpreadAnalysis(bondYields, riskFreeYields, { window = 252,
   requireFinite(window, 'window');
   requireFinite(lookbackPeriods, 'lookbackPeriods');
   requireFinite(signalZ, 'signalZ');
-  if (window <= 0 || lookbackPeriods <= 0) throw new RangeError('window et lookbackPeriods doivent être positifs');
+  if (window <= 0 || lookbackPeriods <= 0) throw new RangeError('window and lookbackPeriods must be positive');
   if (bondYields.length !== riskFreeYields.length) {
-    throw new RangeError(`bondYields et riskFreeYields doivent partager un index (longueurs ${bondYields.length} vs ${riskFreeYields.length})`);
+    throw new RangeError(`bondYields and riskFreeYields must share an index (lengths ${bondYields.length} vs ${riskFreeYields.length})`);
   }
   const multiplier = bpMultiplier(inputUnit);
   const n = bondYields.length;
@@ -349,7 +349,7 @@ function formatTenor(tenor) {
  * un émetteur partiellement coté produit quand même une ligne.
  */
 export function spreadTermStructure(issuers, riskFreeCurve, { inputUnit = 'decimal', decimals = 1 } = {}) {
-  if (!issuers || Object.keys(issuers).length === 0) throw new RangeError('issuers doit contenir au moins une entrée');
+  if (!issuers || Object.keys(issuers).length === 0) throw new RangeError('issuers must contain at least one entry');
   const multiplier = bpMultiplier(inputUnit);
   const rows = [];
   for (const [issuer, tenorCurve] of Object.entries(issuers)) {
@@ -369,7 +369,7 @@ export function spreadTermStructure(issuers, riskFreeCurve, { inputUnit = 'decim
 export function hazardRateToSurvivalProbability(hazardRate, tenorYears) {
   requireFinite(hazardRate, 'hazardRate');
   requireFinite(tenorYears, 'tenorYears');
-  if (hazardRate < 0 || tenorYears < 0) throw new RangeError(`hazardRate et tenorYears doivent être non négatifs, obtenu ${hazardRate}, ${tenorYears}`);
+  if (hazardRate < 0 || tenorYears < 0) throw new RangeError(`hazardRate and tenorYears must be non-negative, got ${hazardRate}, ${tenorYears}`);
   return Math.exp(-hazardRate * tenorYears);
 }
 
@@ -377,8 +377,8 @@ export function hazardRateToSurvivalProbability(hazardRate, tenorYears) {
 export function survivalProbabilityToHazardRate(survivalProb, tenorYears) {
   requireFinite(survivalProb, 'survivalProb');
   requireFinite(tenorYears, 'tenorYears');
-  if (!(survivalProb > 0 && survivalProb <= 1)) throw new RangeError(`survivalProb doit être dans (0,1], obtenu ${survivalProb}`);
-  if (tenorYears <= 0) throw new RangeError(`tenorYears doit être strictement positif, obtenu ${tenorYears}`);
+  if (!(survivalProb > 0 && survivalProb <= 1)) throw new RangeError(`survivalProb must be in (0,1], got ${survivalProb}`);
+  if (tenorYears <= 0) throw new RangeError(`tenorYears must be strictly positive, got ${tenorYears}`);
   return (-Math.log(survivalProb) / tenorYears) || 0; // normalise -0
 }
 
@@ -405,11 +405,11 @@ export function cdsPrice({
   requireFinite(couponBps, 'couponBps');
   requireFinite(notional, 'notional');
   requireFinite(paymentFrequency, 'paymentFrequency');
-  if (spreadBps < 0) throw new RangeError(`spreadBps doit être non négatif, obtenu ${spreadBps}`);
-  if (!(recoveryRate >= 0 && recoveryRate < 1)) throw new RangeError(`recoveryRate doit être dans [0,1), obtenu ${recoveryRate}`);
-  if (tenorYears <= 0) throw new RangeError(`tenorYears doit être strictement positif, obtenu ${tenorYears}`);
-  if (notional <= 0) throw new RangeError(`notional doit être strictement positif, obtenu ${notional}`);
-  if (paymentFrequency <= 0) throw new RangeError(`paymentFrequency doit être positif, obtenu ${paymentFrequency}`);
+  if (spreadBps < 0) throw new RangeError(`spreadBps must be non-negative, got ${spreadBps}`);
+  if (!(recoveryRate >= 0 && recoveryRate < 1)) throw new RangeError(`recoveryRate must be in [0,1), got ${recoveryRate}`);
+  if (tenorYears <= 0) throw new RangeError(`tenorYears must be strictly positive, got ${tenorYears}`);
+  if (notional <= 0) throw new RangeError(`notional must be strictly positive, got ${notional}`);
+  if (paymentFrequency <= 0) throw new RangeError(`paymentFrequency must be positive, got ${paymentFrequency}`);
 
   const sDec = spreadBps / 10000.0;
   const cDec = couponBps / 10000.0;
@@ -462,9 +462,9 @@ export function expectedLoss(ead, pd, lgd) {
   requireFinite(ead, 'ead');
   requireFinite(pd, 'pd');
   requireFinite(lgd, 'lgd');
-  if (ead < 0) throw new RangeError(`ead doit être non négatif, obtenu ${ead}`);
-  if (!(pd >= 0 && pd <= 1)) throw new RangeError(`pd doit être dans [0,1], obtenu ${pd}`);
-  if (!(lgd >= 0 && lgd <= 1)) throw new RangeError(`lgd doit être dans [0,1], obtenu ${lgd}`);
+  if (ead < 0) throw new RangeError(`ead must be non-negative, got ${ead}`);
+  if (!(pd >= 0 && pd <= 1)) throw new RangeError(`pd must be in [0,1], got ${pd}`);
+  if (!(lgd >= 0 && lgd <= 1)) throw new RangeError(`lgd must be in [0,1], got ${lgd}`);
   return ead * pd * lgd;
 }
 
@@ -478,11 +478,11 @@ export function vasicekCreditVar(ead, pd, lgd, assetCorrelation, confidence = 0.
   requireFinite(lgd, 'lgd');
   requireFinite(assetCorrelation, 'assetCorrelation');
   requireFinite(confidence, 'confidence');
-  if (ead <= 0) throw new RangeError(`ead doit être strictement positif, obtenu ${ead}`);
-  if (!(pd > 0 && pd < 1)) throw new RangeError(`pd doit être dans (0,1), obtenu ${pd}`);
-  if (!(lgd >= 0 && lgd <= 1)) throw new RangeError(`lgd doit être dans [0,1], obtenu ${lgd}`);
-  if (!(assetCorrelation >= 0 && assetCorrelation < 1)) throw new RangeError(`assetCorrelation doit être dans [0,1), obtenu ${assetCorrelation}`);
-  if (!(confidence > 0 && confidence < 1)) throw new RangeError(`confidence doit être dans (0,1), obtenu ${confidence}`);
+  if (ead <= 0) throw new RangeError(`ead must be strictly positive, got ${ead}`);
+  if (!(pd > 0 && pd < 1)) throw new RangeError(`pd must be in (0,1), got ${pd}`);
+  if (!(lgd >= 0 && lgd <= 1)) throw new RangeError(`lgd must be in [0,1], got ${lgd}`);
+  if (!(assetCorrelation >= 0 && assetCorrelation < 1)) throw new RangeError(`assetCorrelation must be in [0,1), got ${assetCorrelation}`);
+  if (!(confidence > 0 && confidence < 1)) throw new RangeError(`confidence must be in (0,1), got ${confidence}`);
   const rho = assetCorrelation;
   const numerator = normalPpf(pd) + Math.sqrt(rho) * normalPpf(confidence);
   const wcdr = normalCdf(numerator / Math.sqrt(1.0 - rho));
@@ -505,7 +505,7 @@ export function creditSpreadDv01(spreadDuration, { price = 100.0, face = 100.0, 
   requireFinite(face, 'face');
   requireFinite(parAmount, 'parAmount');
   if (face <= 0 || price <= 0 || parAmount <= 0 || spreadDuration < 0) {
-    throw new RangeError('price, face, parAmount doivent être positifs et spreadDuration non négatif');
+    throw new RangeError('price, face, parAmount must be positive and spreadDuration non-negative');
   }
   return spreadDuration * (price / face) * 1e-4 * parAmount;
 }
@@ -518,7 +518,7 @@ export function normalPpf(p) {
   if (p <= 0 || p >= 1) {
     if (p === 0) return -Infinity;
     if (p === 1) return Infinity;
-    throw new RangeError(`p doit être dans [0,1], obtenu ${p}`);
+    throw new RangeError(`p must be in [0,1], got ${p}`);
   }
   // Approximation rationnelle d'Acklam (erreur relative < 1.15e-9).
   const a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00];

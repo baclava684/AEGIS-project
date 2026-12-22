@@ -1,5 +1,5 @@
 {
-  "_comment": "Liste de suivi réelle (identités vérifiables : ISIN, place de cotation, secteur déclaré). Modifiable ; relue au premier démarrage d'une base vide. Aucune valeur de marché ici : cours, dividendes et fondamentaux viennent des sources live.",
+  "_comment": "Real watchlist (verifiable identities: ISIN, listing venue, declared sector). Editable; read when an empty database starts for the first time. No market value here: prices, dividends and fundamentals come from the live sources. Sector names are stored values; the interface translates them.",
   "companies": [
     {
       "ticker": "AIR.PA",

@@ -1,20 +1,20 @@
-# Environnement & secrets
+# Environment & secrets
 .env
 .env.local
 
-# Base de données runtime, vault local & backups
+# Runtime database, local vault & backups
 data/*.db
 data/*.db-shm
 data/*.db-wal
 data/*.db.*
 
-# Campagnes de découverte (bases de recherche et artefacts locaux)
+# Discovery campaigns (research databases and local artifacts)
 data/discovery-runs/
 data/research-artifacts/
 
-# Données de marché externes (validation) — jamais commitées, voir THIRD_PARTY_NOTICES.md §5
+# External market data (validation): never committed, see THIRD_PARTY_NOTICES.md §5
 data/external/
-Méridien-Vault/
+*-Vault/
 .vault-backups/
 *.log
 
@@ -24,6 +24,6 @@ node_modules/
 .cache/
 coverage/
 
-# Référence AGPL externe (nofx) : agrégat séparé, jamais importé dans src/
-# ni commité dans le dépôt MIT — voir third_party/README.md
+# External AGPL reference (nofx): separate aggregate, never imported into src/
+# nor committed to the MIT repository: see third_party/README.md
 /third_party/nofx/

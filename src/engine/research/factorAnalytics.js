@@ -35,7 +35,7 @@ function isFiniteNumber(value) {
 
 /** Normalise un panel : dates valides, éléments à pred/label finis. */
 function normalizePanel(panel) {
-  if (!Array.isArray(panel)) throw new TypeError('`panel` doit être un tableau [{ date, items }]');
+  if (!Array.isArray(panel)) throw new TypeError('`panel` must be an array [{ date, items }]');
   return panel.map((entry, index) => {
     const date = entry && entry.date !== undefined && entry.date !== null ? String(entry.date) : `#${index}`;
     const items = [];
@@ -50,12 +50,12 @@ function normalizePanel(panel) {
 
 function assertQuantile(quantile) {
   if (!(isFiniteNumber(quantile) && quantile > 0 && quantile <= 0.5)) {
-    throw new RangeError(`quantile invalide : ]0 ; 0,5] attendu, reçu ${quantile}`);
+    throw new RangeError(`invalid quantile: expected (0, 0.5], received ${quantile}`);
   }
 }
 
 function assertBuckets(buckets) {
-  if (!Number.isInteger(buckets) || buckets < 2) throw new RangeError(`nombre de groupes invalide : entier >= 2 attendu, reçu ${buckets}`);
+  if (!Number.isInteger(buckets) || buckets < 2) throw new RangeError(`invalid number of buckets: expected integer >= 2, received ${buckets}`);
 }
 
 /** Moyenne des valeurs finies ; null si aucune. */
@@ -350,7 +350,7 @@ function percentileRanks(values) {
  */
 export function predRankAutocorr(panel, options = {}) {
   const lag = options.lag ?? 1;
-  if (!Number.isInteger(lag) || lag < 1) throw new RangeError(`lag invalide : entier >= 1 attendu, reçu ${lag}`);
+  if (!Number.isInteger(lag) || lag < 1) throw new RangeError(`invalid lag: expected integer >= 1, received ${lag}`);
   const normalized = normalizePanel(panel);
   const dates = [];
   const values = [];
@@ -385,7 +385,7 @@ export function turnover(panel, options = {}) {
   const buckets = options.buckets ?? DEFAULT_BUCKETS;
   assertBuckets(buckets);
   const lag = options.lag ?? 1;
-  if (!Number.isInteger(lag) || lag < 1) throw new RangeError(`lag invalide : entier >= 1 attendu, reçu ${lag}`);
+  if (!Number.isInteger(lag) || lag < 1) throw new RangeError(`invalid lag: expected integer >= 1, received ${lag}`);
   const normalized = normalizePanel(panel);
   const dates = [];
   const top = [];

@@ -141,7 +141,7 @@
       const candidates = Array.isArray(r.candidates) ? r.candidates : [];
       // Dossier cloud sans aucun autre vault déclaré : choix délibéré possible, pas d'alerte.
       if (r.reason !== 'cloud_synced' || candidates.length) {
-        const known = ['cloud_synced', 'missing', 'not_obsidian', 'not_registered', 'default_with_meridien_vault'];
+        const known = ['cloud_synced', 'missing', 'not_obsidian', 'not_registered', 'default_with_aegis_vault'];
         const reasonKey = known.includes(r.reason) ? r.reason : 'other';
         let next = '';
         if (r.suggested) {
@@ -177,7 +177,7 @@
       const items = reg.vaults.map((v) => {
         const chips = [
           v.in_use ? `<span class="c-chip c-chip--up">${t('obsidian.registry.inUse')}</span>` : '',
-          v.has_meridien_marker ? `<span class="c-chip c-chip--fait">${t('obsidian.registry.marker')}</span>` : '',
+          v.has_aegis_marker ? `<span class="c-chip c-chip--fait">${t('obsidian.registry.marker')}</span>` : '',
           v.open ? `<span class="c-chip c-chip--fait">${t('obsidian.registry.open')}</span>` : '',
           v.is_cloud_synced ? `<span class="c-chip c-chip--warn">${t('obsidian.registry.cloud')}</span>` : '',
           !v.exists ? `<span class="c-chip c-chip--down">${t('obsidian.registry.missing')}</span>` : '',

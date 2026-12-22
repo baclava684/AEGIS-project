@@ -72,7 +72,7 @@ export function ingestDiscordExport(db, { exportPath }) {
   try {
     payload = JSON.parse(raw);
   } catch (err) {
-    throw new Error(`Export Discord illisible (JSON invalide) : ${exportPath} — ${err.message}`);
+    throw new Error(`Unreadable Discord export (invalid JSON): ${exportPath} — ${err.message}`);
   }
   const messages = normalizeDiscordExport(payload);
   const tickers = knownTickers(db);
@@ -122,7 +122,7 @@ function compareSnowflakes(a, b) {
 
 /** Lecture incrémentale des canaux déclarés en `bot_official` (API Discord v10). */
 export async function pollDiscordBot(db, { token, apiBase = 'https://discord.com/api/v10', fetchImpl = fetch, limit = 100 } = {}) {
-  if (!token) throw new Error('DISCORD_BOT_TOKEN requis pour le mode bot_official.');
+  if (!token) throw new Error('DISCORD_BOT_TOKEN required for bot_official mode.');
   const sources = db.prepare("SELECT * FROM discord_sources WHERE active = 1 AND access_mode = 'bot_official' AND channel_id IS NOT NULL").all();
   const tickers = knownTickers(db);
   const summary = { sources: sources.length, fetched: 0, accepted: 0, rejected: 0, duplicates: 0, errors: [] };
@@ -136,7 +136,7 @@ export async function pollDiscordBot(db, { token, apiBase = 'https://discord.com
       const res = await fetchImpl(url, {
         headers: {
           Authorization: `Bot ${token}`,
-          'User-Agent': 'MeridienBot (https://meridien.local, 1.0)',
+          'User-Agent': 'AegisBot (https://aegis.local, 1.0)',
           Accept: 'application/json',
         },
         redirect: 'error',
@@ -145,7 +145,7 @@ export async function pollDiscordBot(db, { token, apiBase = 'https://discord.com
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       messages = await res.json();
     } catch (err) {
-      const safe = /^HTTP \d{3}$/.test(err?.message || '') ? err.message : 'Connexion ou réponse Discord indisponible.';
+      const safe = /^HTTP \d{3}$/.test(err?.message || '') ? err.message : 'Discord connection or response unavailable.';
       summary.errors.push({ source: source.slug, error: safe });
       continue;
     }

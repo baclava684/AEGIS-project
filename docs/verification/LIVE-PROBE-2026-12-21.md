@@ -1,35 +1,35 @@
-# Sondage réel des sources — 2026-12-21
+# Live source probe — 2026-12-21
 
-Requêtes HTTPS réelles depuis l'environnement d'exécution cloud (proxy sortant à liste
-d'autorisation), une requête par source, sans clé. Ce relevé décrit **cet environnement à cette
-date** : il ne certifie ni la disponibilité future ni le comportement depuis une autre adresse IP.
+Real HTTPS requests from the cloud execution environment (outbound proxy with an allow list),
+one request per source, without keys. This survey describes **this environment on this date**:
+it certifies neither future availability nor behaviour from another IP address.
 
-| Source | Point d'accès sondé | Résultat | Interprétation |
+| Source | Probed endpoint | Result | Interpretation |
 |---|---|---|---|
-| BCE Data Portal (EXR) | `data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A` | 200, JSON | Opérationnel |
-| Frankfurter | `api.frankfurter.dev/v1/latest` | 200 | Opérationnel (`api.frankfurter.app` redirige, 301) |
-| SEC `data.sec.gov` (submissions) | `CIK0000320193.json` | 200, 163 Ko | Opérationnel ; `SEC_CONTACT_EMAIL` réel requis en production (politique SEC) |
-| SEC `www.sec.gov/files/company_tickers.json` | — | 403 | Refus sans User-Agent identifiant : comportement attendu de la SEC |
-| SEC communiqués (RSS) | `www.sec.gov/news/pressreleases.rss` | 200 | Opérationnel |
-| GLEIF (LEI) | `api.gleif.org/api/v1/lei-records` | 200 | Opérationnel |
-| OpenFIGI | `api.openfigi.com/v3/search` (GET) | 405 | Attendu : l'API n'accepte que POST |
-| GDELT DOC 2.0 | `api.gdeltproject.org/api/v2/doc/doc` | 200 en 14 s | Opérationnel mais lent ; délai dédié justifié |
-| Eurostat | `une_rt_m` (EA20) | 200 | Opérationnel |
-| OCDE SDMX (CLI) | `sdmx.oecd.org/public/rest/data/...DF_CLI` | 200 | Opérationnel |
-| AMF Info-financière | `info-financiere.gouv.fr/api/explore/v2.1/catalog/datasets` | 200 | Opérationnel |
-| AMF flux RSS | `amf-france.org/fr/flux-rss/display/21` | 200, 228 Ko | Opérationnel |
-| BCE communiqués (RSS) | `ecb.europa.eu/rss/press.html` | 200 | Opérationnel |
-| HATVP open data | `hatvp.fr/livraison/opendata/liste.csv` | 503 (corps 1,1 Mo reçu) | Réponse incohérente du serveur ; collecte opt-in, à re-vérifier |
-| Yahoo chart (query1/query2) | `v8/finance/chart/AIR.PA` | 429 | Limitation de débit sur l'IP sortante partagée ; repli prévu |
-| Stooq | `stooq.com/q/l/` | 404 puis connexion réinitialisée | Indisponible depuis cette sortie ; le routeur de cours bascule |
-| filings.xbrl.org | `api/filings` | délai dépassé (15 s) | Indisponible depuis cette sortie lors du sondage |
-| FRED CSV, US Treasury, AMF BDIF | — | refus du proxy (hôte non autorisé) | Non vérifiable ici ; à tester sur l'instance de production |
-| Les Échos, France info (RSS) | — | refus du proxy | Non vérifiable ici |
+| ECB Data Portal (EXR) | `data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A` | 200, JSON | Operational |
+| Frankfurter | `api.frankfurter.dev/v1/latest` | 200 | Operational (`api.frankfurter.app` redirects, 301) |
+| SEC `data.sec.gov` (submissions) | `CIK0000320193.json` | 200, 163 KB | Operational; a real `SEC_CONTACT_EMAIL` is required in production (SEC policy) |
+| SEC `www.sec.gov/files/company_tickers.json` | — | 403 | Refused without an identifying User-Agent: expected SEC behaviour |
+| SEC press releases (RSS) | `www.sec.gov/news/pressreleases.rss` | 200 | Operational |
+| GLEIF (LEI) | `api.gleif.org/api/v1/lei-records` | 200 | Operational |
+| OpenFIGI | `api.openfigi.com/v3/search` (GET) | 405 | Expected: the API accepts POST only |
+| GDELT DOC 2.0 | `api.gdeltproject.org/api/v2/doc/doc` | 200 in 14 s | Operational but slow; dedicated timeout justified |
+| Eurostat | `une_rt_m` (EA20) | 200 | Operational |
+| OECD SDMX (CLI) | `sdmx.oecd.org/public/rest/data/...DF_CLI` | 200 | Operational |
+| AMF Info-financière | `info-financiere.gouv.fr/api/explore/v2.1/catalog/datasets` | 200 | Operational |
+| AMF RSS feed | `amf-france.org/fr/flux-rss/display/21` | 200, 228 KB | Operational |
+| ECB press releases (RSS) | `ecb.europa.eu/rss/press.html` | 200 | Operational |
+| HATVP open data | `hatvp.fr/livraison/opendata/liste.csv` | 503 (body of 1.1 MB received) | Inconsistent server response; opt-in collection, to be re-verified |
+| Yahoo chart (query1/query2) | `v8/finance/chart/AIR.PA` | 429 | Rate limit on the shared outbound IP; fallback planned |
+| Stooq | `stooq.com/q/l/` | 404, then connection reset | Unavailable from this egress; the quote router fails over |
+| filings.xbrl.org | `api/filings` | timed out (15 s) | Unavailable from this egress during the probe |
+| FRED CSV, US Treasury, AMF BDIF | — | refused by the proxy (host not allowed) | Not verifiable here; to be tested on the production instance |
+| Les Échos, France info (RSS) | — | refused by the proxy | Not verifiable here |
 
-## Contrôle de préparation (`node scripts/check-readiness.js --online`)
+## Readiness check (`node scripts/check-readiness.js --online`)
 
-Base réelle : 528 sociétés, 0 ligne de démonstration, 0 ligne historique non vérifiée, aucune
-société suivie sans cours récent, clé d'administration de développement inactive. Échecs réseau
-limités à `quotes_primary` (Stooq) et aux flux presse bloqués par le proxy. Points de
-configuration restant à l'opérateur : `NODE_ENV=production`, `COOKIE_SECURE=true`, `SITE_URL`,
-flux dividendes/résultats sous licence, première sauvegarde SQLite et instantané du vault.
+Live database: 528 companies, 0 demo rows, 0 unverified historical rows, no tracked company
+without a recent quote, development administration key inactive. Network failures are limited to
+`quotes_primary` (Stooq) and to press feeds blocked by the proxy. Configuration points left to the
+operator: `NODE_ENV=production`, `COOKIE_SECURE=true`, `SITE_URL`, licensed dividend/earnings
+feeds, first SQLite backup and a vault snapshot.

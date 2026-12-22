@@ -151,7 +151,7 @@ const results = {
       holdout: { fraction: 0.2, minDates: 40 },
       search: { budget: 10, folds: 3, minTrainDates: 80, minResource: 1, maxResource: 2, reductionFactor: 2, modelTypes: ['ridge', 'elastic_net', 'random_forest'] },
       validation: { folds: 3, minTrainDates: 80, maxCandidates: 2 },
-      artifactsDir: path.join(os.tmpdir(), 'meridian-bench-artifacts'),
+      artifactsDir: path.join(os.tmpdir(), 'aegis-bench-artifacts'),
     },
   });
   const prepared = engine.prepareDataset(bars, { source: 'bench' });
@@ -240,7 +240,7 @@ const results = {
           portfolio: { mode: 'long_short', topFraction: 0.3, maxWeight: 0.2, longOnly: false },
           costs: { transactionCostBps: 3, slippageBps: 1 },
         } : {}),
-        artifactsDir: path.join(os.tmpdir(), 'meridian-bench-artifacts', `${matched ? 'matched' : 'default'}-${predictive ? 'effect' : 'null'}-${seed}`),
+        artifactsDir: path.join(os.tmpdir(), 'aegis-bench-artifacts', `${matched ? 'matched' : 'default'}-${predictive ? 'effect' : 'null'}-${seed}`),
       },
     });
     const started = performance.now();
@@ -288,14 +288,14 @@ const results = {
     };
   };
   results.sections.calibration = {
-    protocol: 'cible alignée sur l’exécution (lag 1) + fenêtre de validation disjointe + walk-forward purgé + FDR BY + PSR/DSR + PBO + reality check, holdout non consommé',
+    protocol: 'target aligned with execution (lag 1) + disjoint validation window + purged walk-forward + FDR BY + PSR/DSR + PBO + reality check, holdout not consumed',
     ...summarize(runs),
-    note: 'config par défaut : horizon 5, portefeuille long-only — le signal lag-2 injecté est exploitable au close suivant mais n’est pas toujours monétisé par ce portefeuille',
+    note: 'default config: horizon 5, long-only portfolio — the injected lag-2 signal is exploitable at the next close but is not always monetized by this portfolio',
   };
   results.sections.calibration_matched = {
-    protocol: 'horizon 1, portefeuille long-short, coûts 3+1 bp, mêmes plis et mêmes seuils',
+    protocol: 'horizon 1, long-short portfolio, 3+1 bp costs, same folds and same thresholds',
     ...summarize(matchedRuns),
-    note: 'configuration alignée sur la structure du signal injecté (autocorrélation de lag 2, exploitable au close suivant)',
+    note: 'configuration aligned with the structure of the injected signal (lag-2 autocorrelation, exploitable at the next close)',
   };
 }
 
@@ -306,35 +306,35 @@ if (JSON_OUT) {
   process.stdout.write(`${JSON.stringify(results, null, 2)}\n`);
 } else {
   const { features, panel_scaling: scaling, shared_matrix: shared, evaluation, backtest, calibration } = results.sections;
-  console.log(`AEGIS — banc du moteur de découverte (${results.hardware.node}, ${results.hardware.cpu}, ${results.hardware.cores} cœurs)`);
+  console.log(`AEGIS — discovery engine benchmark (${results.hardware.node}, ${results.hardware.cpu}, ${results.hardware.cores} cores)`);
   console.log('');
-  console.log(`Variables : ${features.features} définitions sur ${features.bars} barres en ${features.total_ms} ms`);
-  console.log(`  → ${features.bars_per_second} barres/s, ${features.feature_values_per_second} valeurs de variable/s`);
-  console.log(`  → plus coûteuse : ${features.slowest[0].name} (${features.slowest[0].ms} ms pour 20 symboles)`);
+  console.log(`Features: ${features.features} definitions over ${features.bars} bars in ${features.total_ms} ms`);
+  console.log(`  → ${features.bars_per_second} bars/s, ${features.feature_values_per_second} feature values/s`);
+  console.log(`  → most expensive: ${features.slowest[0].name} (${features.slowest[0].ms} ms for 20 symbols)`);
   console.log('');
-  console.log('Mise à l’échelle du panel (variables froides / cache chaud) :');
+  console.log('Panel scaling (cold features / warm cache):');
   for (const row of scaling) {
-    console.log(`  ${String(row.symbols).padStart(3)} symboles × ${row.days} j : ${String(row.cold_ms).padStart(7)} ms froid, ${String(row.warm_ms).padStart(7)} ms chaud, ${row.rows_per_second_cold} lignes/s, RSS ${row.rss_mb} Mo`);
+    console.log(`  ${String(row.symbols).padStart(3)} symbols × ${row.days} d: ${String(row.cold_ms).padStart(7)} ms cold, ${String(row.warm_ms).padStart(7)} ms warm, ${row.rows_per_second_cold} rows/s, RSS ${row.rss_mb} MB`);
   }
   console.log('');
-  console.log(`Matrice partagée vs recalcul par candidat : ${shared.shared_total_ms} ms vs ${shared.naive_total_ms} ms → ×${shared.speedup_vs_naive}`);
-  console.log(`Évaluation : ${evaluation.mean_ms_per_candidate} ms/candidat → ${evaluation.candidates_per_minute} candidats/min (${evaluation.dataset_rows} lignes, ${evaluation.folds} plis)`);
-  console.log(`Backtest : ${backtest.ms} ms pour ${backtest.bars} barres (${backtest.bars_per_second} barres/s), Sharpe ${backtest.sharpe} après coûts`);
+  console.log(`Shared matrix vs per-candidate recomputation: ${shared.shared_total_ms} ms vs ${shared.naive_total_ms} ms → ×${shared.speedup_vs_naive}`);
+  console.log(`Evaluation: ${evaluation.mean_ms_per_candidate} ms/candidate → ${evaluation.candidates_per_minute} candidates/min (${evaluation.dataset_rows} rows, ${evaluation.folds} folds)`);
+  console.log(`Backtest: ${backtest.ms} ms for ${backtest.bars} bars (${backtest.bars_per_second} bars/s), Sharpe ${backtest.sharpe} after costs`);
   console.log('');
   const { calibration_matched: matched } = results.sections;
   for (const [label, block] of [['horizon 5 + long-only', calibration], ['horizon 1 + long-short', matched]]) {
-    console.log(`Calibration ${label} (monde sans signal / signal injecté) :`);
+    console.log(`Calibration ${label} (no-signal world / injected signal):`);
     for (const run of block.runs) {
-      console.log(`  ${run.world.padEnd(6)} graine ${String(run.seed).padStart(2)} : ${run.experiments} expériences, ${run.screen_passes} filtrés, ${run.validated} validés, ${run.statistical_detection} détections statistiques, ${run.duration_ms} ms`);
+      console.log(`  ${run.world.padEnd(6)} seed ${String(run.seed).padStart(2)}: ${run.experiments} experiments, ${run.screen_passes} screened, ${run.validated} validated, ${run.statistical_detection} statistical detections, ${run.duration_ms} ms`);
     }
-    console.log(`  → faux positifs monde nul : ${(block.null_false_positive_rate * 100).toFixed(0)} % ; détection validée : ${(block.effect_detection_rate * 100).toFixed(0)} %`);
+    console.log(`  → null-world false positives: ${(block.null_false_positive_rate * 100).toFixed(0)}%; validated detection: ${(block.effect_detection_rate * 100).toFixed(0)}%`);
   }
   console.log('');
-  console.log(`Empreinte des résultats : ${results.digest}`);
+  console.log(`Results fingerprint: ${results.digest}`);
 }
 
 const outDir = path.join('docs', 'benchmarks');
 fs.mkdirSync(outDir, { recursive: true });
 const fileName = path.join(outDir, `discovery-benchmark-${results.generated_at.slice(0, 10)}.json`);
 fs.writeFileSync(fileName, `${JSON.stringify(results, null, 2)}\n`);
-console.log(`Résultats écrits : ${fileName}`);
+console.log(`Results written: ${fileName}`);

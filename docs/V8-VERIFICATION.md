@@ -1,66 +1,66 @@
-# Vérification V8 — 14 décembre 2026
+# V8 verification — December 14, 2026
 
-## Vérification obligatoire
+## Mandatory verification
 
-`npm run verify:all` : syntaxe JS, ESLint, contrats, suite complète, build et smoke
-HTTP. Le compte final et le résultat sont consignés dans `TESTS.md` et
-`docs/V8-DELIVERY.md` après la dernière exécution, sans assimiler cela à une
-certification financière ou juridique.
+`npm run verify:all`: JS syntax, ESLint, contracts, full suite, build and HTTP
+smoke test. The final count and result are recorded in `TESTS.md` and
+`docs/V8-DELIVERY.md` after the last run, without treating this as a
+financial or legal certification.
 
-Tests ajoutés : `38-insider`, `39-political`, `40-movers`, `41-crossref`,
-`42-intelligence-api`. Tests existants migrations, permissions, MCP, scheduler,
-SPA et smoke adaptés sans réduire les garde-fous métier.
+Tests added: `38-insider`, `39-political`, `40-movers`, `41-crossref`,
+`42-intelligence-api`. Existing migration, permissions, MCP, scheduler,
+SPA and smoke tests adapted without reducing the business safeguards.
 
-## Contrôle navigateur réellement exécuté
+## Browser check actually run
 
-Playwright Core + Chromium headless distribué dans le paquet npm
-`@sparticuz/chromium` et axe-core, installés dans un répertoire temporaire,
-**pas de nouvelle dépendance runtime**. Script reproductible :
+Playwright Core + headless Chromium distributed in the npm package
+`@sparticuz/chromium` and axe-core, installed in a temporary directory,
+**no new runtime dependency**. Reproducible script:
 `scripts/check-browser.js` (`npm run check:browser`).
 
-Parcours : `/insider`, `/politique`, `/movers`, `/cross-ref/AIR.PA`, `/recherche`,
-largeurs 1440 et 390 px, thèmes sombre et clair : 20 combinaisons. Mouvement réduit
-activé. Vérification du splash caché, absence d’erreur JS, absence de débordement
-global et audit axe des règles WCAG 2 A/AA, 2.1 AA et 2.2 AA.
+Paths: `/insider`, `/politique`, `/movers`, `/cross-ref/AIR.PA`, `/recherche`,
+widths 1440 and 390 px, dark and light themes: 20 combinations. Reduced motion
+enabled. Check of the hidden splash screen, absence of JS errors, absence of global
+overflow and axe audit of WCAG 2 A/AA, 2.1 AA and 2.2 AA rules.
 
-Test supplémentaire Entrée/Échap sur Signaux, navigation depuis le menu, formulaire
-de recherche politique, recherche croisée et connexion administrateur au laboratoire.
-Les résultats JSON expurgés sont conservés dans `docs/verification/v8-browser.json`.
+Additional Enter/Escape test on Signals, navigation from the menu, political
+search form, cross-reference search and administrator login to the laboratory.
+The redacted JSON results are kept in `docs/verification/v8-browser.json`.
 
-Défauts trouvés et corrigés : splash bloquant tout clic après rendu, boutons sans
-couleurs explicites à contraste fiable, conteneurs de tableaux horizontaux non
-accessibles au clavier. Capture mobile de la page politique inspectée après correction.
+Defects found and fixed: splash screen blocking all clicks after render, buttons without
+explicit colors for reliable contrast, horizontal table containers not
+accessible by keyboard. Mobile capture of the political page inspected after the fix.
 
-### Reproduire (instance isolée, jamais production)
+### Reproduce (isolated instance, never production)
 
-Installer hors du dépôt les outils optionnels :
+Install the optional tools outside the repository:
 
 ```
-npm install --prefix /tmp/meridien-browser --no-save --no-package-lock playwright-core@1.66.0 @sparticuz/chromium@158.0.1 axe-core@4.14.1
+npm install --prefix /tmp/aegis-browser --no-save --no-package-lock playwright-core@1.66.0 @sparticuz/chromium@158.0.1 axe-core@4.14.1
 ```
 
-Sur un Linux minimal, les bibliothèques natives incluses dans le paquet Chromium
-peuvent nécessiter une extraction avec son export `inflate` et l’ajout de
-`/tmp/al2023/lib` à `LD_LIBRARY_PATH`. Aucun téléchargement navigateur externe
-n’a été nécessaire ici. Les versions réellement exécutées sont dans le rapport.
-Définir `BROWSER_TOOLS_PATH`, `BROWSER_BASE_URL` vers un serveur de test isolé et,
-facultativement, `BROWSER_ADMIN_KEY` vers une clé de ce serveur uniquement.
-`BROWSER_OUTPUT_DIR` permet de choisir le répertoire des captures et du résultat.
-Ne pas inscrire de clé réelle dans le dépôt ou les rapports.
+On a minimal Linux, the native libraries included in the Chromium package
+may require extraction with its `inflate` export and adding
+`/tmp/al2023/lib` to `LD_LIBRARY_PATH`. No external browser download
+was needed here. The versions actually run are in the report.
+Set `BROWSER_TOOLS_PATH`, `BROWSER_BASE_URL` to an isolated test server and,
+optionally, `BROWSER_ADMIN_KEY` to a key for that server only.
+`BROWSER_OUTPUT_DIR` selects the directory for captures and results.
+Do not write a real key into the repository or the reports.
 
-## Ce que ces tests ne prouvent pas
+## What these tests do not prove
 
-Pas de lecteur d’écran humain, d’audit WCAG exhaustif, de test iOS/Safari/Firefox,
-de pentest externe, ni de validation financière des pièces. Les audits des nouvelles
-pages étaient principalement sur des états vides honnêtes ; aucune personne réelle
-ou donnée financière nominative n’a été injectée pour les captures.
-Aucun accès réseau live SEC ou collecte complète HATVP dans l’environnement.
-Le rendu des pages n’atteste ni la validité ni la disponibilité des sources externes.
+No human screen reader, no exhaustive WCAG audit, no iOS/Safari/Firefox testing,
+no external pentest, no financial validation of the documents. The audits of the new
+pages were mainly on honest empty states; no real person
+or named financial data was injected for the captures.
+No live SEC network access or full HATVP collection in the environment.
+Page rendering attests neither the validity nor the availability of external sources.
 
 
-## Validation documentaire API
+## API documentation validation
 
-Swagger Parser installé temporairement hors du dépôt a validé OpenAPI 3.1 et
-50 chemins. Les erreurs initiales de descriptions flow YAML non citées ont été
-corrigées, y compris pour deux réponses historiques de recherche. Ce contrôle
-n’est pas inclus dans `verify:all` en l’absence de cette dépendance facultative.
+Swagger Parser, installed temporarily outside the repository, validated OpenAPI 3.1 and
+50 paths. The initial errors from unquoted YAML flow descriptions were
+fixed, including for two historical search responses. This check
+is not included in `verify:all` in the absence of this optional dependency.

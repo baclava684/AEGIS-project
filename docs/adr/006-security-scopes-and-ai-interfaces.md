@@ -1,12 +1,12 @@
-# ADR-006 : Sécurité, scopes API et interfaces IA transmissibles
+# ADR-006: Security, API scopes and transferable AI interfaces
 
-- **Statut** : Accepté
-- **Date** : 2026-12-01
+- **Status**: Accepted
+- **Date**: 2026-12-01
 
-## Contexte
-D'autres IA autorisées doivent pouvoir consulter le vault, lancer une prévision ou résoudre un forecast sans accéder à des privilèges excessifs ni compromettre la traçabilité.
+## Context
+Other authorized AIs must be able to read the vault, run a forecast or resolve a forecast without access to excessive privileges and without compromising traceability.
 
-## Décision
-- Authentification des appels IA via clés Bearer hashées SHA-256 à scopes granulaires (`read:data`, `read:vault`, `write:vault`, `write:analyses`, `admin:jobs`).
-- Exposition d'un serveur MCP stdio JSON-RPC 2.0 (`src/mcp/server.js`) et d'un point HTTP (`/api/v1/mcp/call`) partageant exactement les mêmes contrôleurs (`src/mcp/tools.js`), le même contrôle de scopes et le même journal `audit_log`.
-- Spécification complète dans `openapi.yaml`, `MCP.md`, `AGENTS.md` et `RUNBOOK.md`.
+## Decision
+- Authentication of AI calls via SHA-256 hashed Bearer keys with granular scopes (`read:data`, `read:vault`, `write:vault`, `write:analyses`, `admin:jobs`).
+- Exposure of a stdio JSON-RPC 2.0 MCP server (`src/mcp/server.js`) and an HTTP endpoint (`/api/v1/mcp/call`) sharing exactly the same controllers (`src/mcp/tools.js`), the same scope checks and the same `audit_log`.
+- Full specification in `openapi.yaml`, `MCP.md`, `AGENTS.md` and `RUNBOOK.md`.

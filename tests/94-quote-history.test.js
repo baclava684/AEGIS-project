@@ -33,7 +33,7 @@ test('Attestation : jamais pendant la séance ni sur une source de démonstratio
   const bar = { ticker: 'MC.PA', date: '2026-12-17', close: 362.95, source: 'quotes_history:yahoo-chart' };
   const after = attestClose(bar, { now: AFTER_CLOSE });
   assert.ok(after.close_verified_at && hasVerifiedClose(after, { now: AFTER_CLOSE }));
-  assert.match(after.close_verification, /attestation automatique de l'opérateur, non cryptographique/);
+  assert.match(after.close_verification, /automatic operator attestation, not cryptographic/);
   assert.equal(attestClose(bar, { now: DURING_SESSION }).close_verified_at, undefined, 'séance en cours : pas d’attestation');
   assert.equal(attestClose({ ...bar, source: 'seed:demo' }, { now: AFTER_CLOSE }).close_verified_at, undefined);
   assert.equal(attestClose({ ...bar, ticker: 'MC' }, { now: AFTER_CLOSE }).close_verified_at, undefined, 'place inconnue : pas d’attestation');

@@ -14,7 +14,7 @@ import { SecretBox } from '../security/secretBox.js';
  * - Résolution DNS filtrée à la connexion (`guardedLookup`) : un nom public qui résout vers une
  *   adresse interne est refusé, sans fenêtre de rebinding entre validation et envoi.
  * - Aucune redirection suivie : aucune redirection vers une cible interne.
- * - Signature HMAC-SHA256 `X-Meridien-Signature` pour les webhooks génériques.
+ * - Signature HMAC-SHA256 `X-Aegis-Signature` pour les webhooks génériques.
  * - Jamais d'URL en clair exposée dans l'API, l'UI ou les journaux (empreinte uniquement).
  */
 export const WEBHOOK_KINDS = Object.freeze(['discord', 'slack', 'generic']);
@@ -77,7 +77,7 @@ export function guardedLookup(hostname, options, callback) {
     if (err) return callback(err);
     const list = Array.isArray(addresses) ? addresses : [];
     if (!list.length || list.some((a) => isForbiddenAddress(a.address))) {
-      const blocked = Object.assign(new Error('Cible webhook interdite : le nom résout vers une adresse non publique.'), { code: 'WEBHOOK_FORBIDDEN_ADDRESS' });
+      const blocked = Object.assign(new Error('Forbidden webhook target: the name resolves to a non-public address.'), { code: 'WEBHOOK_FORBIDDEN_ADDRESS' });
       return callback(blocked);
     }
     if (opts.all) return callback(null, list);
@@ -92,7 +92,7 @@ export function guardedLookup(hostname, options, callback) {
 export function guardedPost(url, { headers = {}, body = '', timeoutMs = 6_000, lookup = guardedLookup } = {}) {
   return new Promise((resolve, reject) => {
     const target = new URL(url);
-    if (target.protocol !== 'https:') return reject(new Error('HTTPS requis.'));
+    if (target.protocol !== 'https:') return reject(new Error('HTTPS required.'));
     const req = https.request(target, {
       method: 'POST',
       headers: { ...headers, 'Content-Length': Buffer.byteLength(body) },
@@ -105,7 +105,7 @@ export function guardedPost(url, { headers = {}, body = '', timeoutMs = 6_000, l
       res.on('close', () => resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode }));
       res.on('error', reject);
     });
-    req.on('timeout', () => req.destroy(new Error('Délai webhook dépassé.')));
+    req.on('timeout', () => req.destroy(new Error('Webhook timed out.')));
     req.on('error', reject);
     req.end(body);
   });
@@ -121,35 +121,35 @@ async function postWebhook(fetchImpl, url, { headers, body, timeoutMs }) {
 
 export function validateWebhookUrl(rawUrl, kind = 'generic') {
   if (!WEBHOOK_KINDS.includes(kind)) {
-    throw Object.assign(new Error('Type de webhook invalide (discord, slack ou generic).'), { statusCode: 400 });
+    throw Object.assign(new Error('Invalid webhook type (discord, slack or generic).'), { statusCode: 400 });
   }
   let parsed;
   try { parsed = new URL(String(rawUrl || '').trim()); }
-  catch { throw Object.assign(new Error('URL webhook invalide.'), { statusCode: 400 }); }
+  catch { throw Object.assign(new Error('Invalid webhook URL.'), { statusCode: 400 }); }
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
-    throw Object.assign(new Error('Le webhook doit utiliser HTTPS sans identifiants dans l’URL.'), { statusCode: 400 });
+    throw Object.assign(new Error('The webhook must use HTTPS with no credentials in the URL.'), { statusCode: 400 });
   }
   if (isForbiddenHost(parsed.hostname)) {
-    throw Object.assign(new Error('Cible webhook interdite (adresse locale ou privée).'), { statusCode: 400 });
+    throw Object.assign(new Error('Forbidden webhook target (local or private address).'), { statusCode: 400 });
   }
   if (kind === 'discord' && !/(^|\.)discord(app)?\.com$/i.test(parsed.hostname)) {
-    throw Object.assign(new Error('Un webhook Discord doit pointer vers discord.com.'), { statusCode: 400 });
+    throw Object.assign(new Error('A Discord webhook must point to discord.com.'), { statusCode: 400 });
   }
   if (kind === 'slack' && !/^hooks\.slack\.com$/i.test(parsed.hostname)) {
-    throw Object.assign(new Error('Un webhook Slack doit pointer vers hooks.slack.com.'), { statusCode: 400 });
+    throw Object.assign(new Error('A Slack webhook must point to hooks.slack.com.'), { statusCode: 400 });
   }
   return parsed.toString();
 }
 
 export function formatWebhookPayload(kind, event) {
-  const title = event.ticker ? `[AEGIS] ${event.ticker} — ${event.kind}` : `[AEGIS] Alerte — ${event.kind}`;
-  const text = `${title}\n${event.summary || 'Événement détecté.'}${event.date ? ` (${event.date})` : ''}`;
+  const title = event.ticker ? `[AEGIS] ${event.ticker} — ${event.kind}` : `[AEGIS] Alert — ${event.kind}`;
+  const text = `${title}\n${event.summary || 'Event detected.'}${event.date ? ` (${event.date})` : ''}`;
   if (kind === 'discord') {
     return {
       username: 'AEGIS',
       embeds: [{
         title: title.slice(0, 240),
-        description: String(event.summary || 'Événement détecté.').slice(0, 1000),
+        description: String(event.summary || 'Event detected.').slice(0, 1000),
         timestamp: new Date().toISOString(),
         color: 0x3b82f6,
       }],
@@ -159,7 +159,7 @@ export function formatWebhookPayload(kind, event) {
     return { text: text.slice(0, 2000) };
   }
   return {
-    source: 'meridien',
+    source: 'aegis',
     event: {
       id: event.id || null,
       alert_id: event.alert_id || null,
@@ -175,7 +175,7 @@ export function formatWebhookPayload(kind, event) {
 
 function makeBox(config) {
   if (!config?.providerSecretsKey) {
-    throw Object.assign(new Error('Stockage chiffré indisponible : définissez PROVIDER_SECRETS_KEY côté serveur.'), { statusCode: 503 });
+    throw Object.assign(new Error('Encrypted storage unavailable: set PROVIDER_SECRETS_KEY on the server.'), { statusCode: 503 });
   }
   return new SecretBox({ masterKey: config.providerSecretsKey, keyVersion: config.providerSecretsKeyVersion || 1 });
 }
@@ -183,7 +183,7 @@ function makeBox(config) {
 export function createAlertWebhook(db, config, { ownerId, label, kind = 'generic', url }) {
   const cleanUrl = validateWebhookUrl(url, kind);
   const cleanLabel = String(label || '').trim().slice(0, 80);
-  if (!cleanLabel) throw Object.assign(new Error('Libellé webhook requis.'), { statusCode: 400 });
+  if (!cleanLabel) throw Object.assign(new Error('Webhook label required.'), { statusCode: 400 });
   const box = makeBox(config);
   const id = `wh_${crypto.randomBytes(8).toString('hex')}`;
   const sealed = box.seal(cleanUrl, { providerId: 'alert_webhook', credentialId: id });
@@ -220,13 +220,13 @@ export function setAlertWebhookEnabled(db, id, ownerId, enabled) {
 
 export async function testAlertWebhook(db, config, id, ownerId, { fetchImpl = null, timeoutMs = 6_000, signingSecret = null } = {}) {
   const hook = db.prepare('SELECT * FROM alert_webhooks WHERE id = ? AND owner_key_id = ?').get(id, ownerId);
-  if (!hook) throw Object.assign(new Error('Webhook introuvable.'), { statusCode: 404 });
+  if (!hook) throw Object.assign(new Error('Webhook not found.'), { statusCode: 404 });
   if (!config?.enableAlertWebhooks) {
-    return { id, status: 'webhooks_disabled', message: 'ENABLE_ALERT_WEBHOOKS=false : aucun envoi réseau effectué.' };
+    return { id, status: 'webhooks_disabled', message: 'ENABLE_ALERT_WEBHOOKS=false: nothing was sent over the network.' };
   }
   const box = makeBox(config);
   const now = new Date().toISOString();
-  const key = signingSecret || config.sessionSecret || 'meridien';
+  const key = signingSecret || config.sessionSecret || 'aegis';
   try {
     const url = box.open(hook, { providerId: 'alert_webhook', credentialId: hook.id });
     validateWebhookUrl(url, hook.kind);
@@ -236,7 +236,7 @@ export async function testAlertWebhook(db, config, id, ownerId, { fetchImpl = nu
       kind: 'connectivity_test',
       ticker: null,
       date: now.slice(0, 10),
-      summary: 'Test de connectivité AEGIS (aucune alerte de marché réelle).',
+      summary: 'AEGIS connectivity test (no real market alert).',
       payload: { test: true },
     }));
     const sig = crypto.createHmac('sha256', key).update(body).digest('hex');
@@ -244,8 +244,8 @@ export async function testAlertWebhook(db, config, id, ownerId, { fetchImpl = nu
       timeoutMs,
       headers: {
         'Content-Type': 'application/json',
-        'User-Agent': 'Meridien/1.0 alert-webhook-test',
-        ...(hook.kind === 'generic' ? { 'X-Meridien-Signature': `sha256=${sig}` } : {}),
+        'User-Agent': 'AEGIS/1.0 alert-webhook-test',
+        ...(hook.kind === 'generic' ? { 'X-Aegis-Signature': `sha256=${sig}` } : {}),
       },
       body,
     });
@@ -254,7 +254,7 @@ export async function testAlertWebhook(db, config, id, ownerId, { fetchImpl = nu
     return { id, status: res.ok ? 'ok' : 'failed', http_status: res.status, sent_at: now };
   } catch {
     db.prepare('UPDATE alert_webhooks SET last_sent_at = ?, last_status = ?, last_error = ?, updated_at = ? WHERE id = ?')
-      .run(now, 'failed', 'Connexion impossible', now, hook.id);
+      .run(now, 'failed', 'Connection failed', now, hook.id);
     return { id, status: 'failed', http_status: null, sent_at: now };
   }
 }
@@ -272,7 +272,7 @@ export async function dispatchAlertWebhooks({ db, config, events = [], fetchImpl
   let box;
   try { box = makeBox(config); } catch { return { sent: 0, failed: 0, skipped: events.length }; }
 
-  const key = signingSecret || config.sessionSecret || 'meridien';
+  const key = signingSecret || config.sessionSecret || 'aegis';
   let sent = 0;
   let failed = 0;
   let skipped = 0;
@@ -293,15 +293,15 @@ export async function dispatchAlertWebhooks({ db, config, events = [], fetchImpl
           timeoutMs,
           headers: {
             'Content-Type': 'application/json',
-            'User-Agent': 'Meridien/1.0 alert-webhook',
-            ...(hook.kind === 'generic' ? { 'X-Meridien-Signature': `sha256=${sig}` } : {}),
+            'User-Agent': 'AEGIS/1.0 alert-webhook',
+            ...(hook.kind === 'generic' ? { 'X-Aegis-Signature': `sha256=${sig}` } : {}),
           },
           body,
         });
         updateStmt.run(now, res.ok ? 'ok' : 'failed', res.ok ? null : `HTTP ${res.status}`, now, hook.id);
         if (res.ok) sent += 1; else failed += 1;
       } catch {
-        updateStmt.run(now, 'failed', 'Connexion impossible', now, hook.id);
+        updateStmt.run(now, 'failed', 'Connection failed', now, hook.id);
         failed += 1;
       }
     }

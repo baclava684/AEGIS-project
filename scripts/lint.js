@@ -38,33 +38,33 @@ for (const file of jsFiles) {
   }
 }
 
-// Vérifier meridien.html (syntaxe JS inline, JSON-LD, zéro CDN externe)
-const htmlPath = path.join(ROOT_DIR, 'meridien.html');
+// Vérifier aegis.html (syntaxe JS inline, JSON-LD, zéro CDN externe)
+const htmlPath = path.join(ROOT_DIR, 'aegis.html');
 const html = fs.readFileSync(htmlPath, 'utf8');
 const ldMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
 if (!ldMatch) {
-  console.error('meridien.html : JSON-LD manquant');
+  console.error('aegis.html: JSON-LD missing');
   errors += 1;
 } else {
-  try { JSON.parse(ldMatch[1]); } catch (e) { console.error('meridien.html : JSON-LD invalide', e.message); errors += 1; }
+  try { JSON.parse(ldMatch[1]); } catch (e) { console.error('aegis.html: invalid JSON-LD', e.message); errors += 1; }
 }
 
 const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
 if (!scriptMatch) {
-  console.error('meridien.html : script inline manquant');
+  console.error('aegis.html: inline script missing');
   errors += 1;
 } else {
-  try { new vm.Script(scriptMatch[1]); } catch (e) { console.error('meridien.html : JS inline invalide', e.message); errors += 1; }
+  try { new vm.Script(scriptMatch[1]); } catch (e) { console.error('aegis.html: invalid inline JS', e.message); errors += 1; }
 }
 
-const externalUrls = html.match(/https?:\/\/(?!(meridien\.local|schema\.org|www\.w3\.org))/g) || [];
+const externalUrls = html.match(/https?:\/\/(?!(aegis\.local|schema\.org|www\.w3\.org))/g) || [];
 if (externalUrls.length > 0) {
-  console.error('meridien.html : requêtes externes non autorisées détectées :', externalUrls);
+  console.error('aegis.html: unauthorized external requests detected:', externalUrls);
   errors += 1;
 }
 
 if (errors > 0) {
-  console.error(`Vérification de syntaxe échouée avec ${errors} erreur(s).`);
+  console.error(`Syntax check failed with ${errors} error(s).`);
   process.exit(1);
 }
-console.log(`Vérification de syntaxe OK : ${jsFiles.length} fichiers JS + meridien.html (JSON-LD, JS inline, zéro CDN) vérifiés.`);
+console.log(`Syntax check OK: ${jsFiles.length} JS files + aegis.html (JSON-LD, inline JS, zero CDN) checked.`);

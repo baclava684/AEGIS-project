@@ -1,57 +1,57 @@
-# Raccourcis historiques
+# Earlier shortcuts
 
-L'application de bureau est décrite dans [docs/DESKTOP.md](../../docs/DESKTOP.md) : installeur, icône et raccourci sont créés par elle.
+The desktop application is described in [docs/DESKTOP.md](../../docs/DESKTOP.md): it creates its installer, icon and shortcut.
 
-Les fichiers de ce dossier restent pour les raccourcis déjà installés. Ils ouvrent l'application si elle est présente, avec les données
-de ce projet. Sinon, ils démarrent le serveur et ouvrent un navigateur comme décrit ci-dessous (`AEGIS_BROWSER_MODE=1` l'impose).
+The files of this folder remain for shortcuts that are already installed. They open the application if it is present, with the data
+of this project. Otherwise they start the server and open a browser as described below (`AEGIS_BROWSER_MODE=1` forces it).
 
-Le logo et l'icône sont dans `assets/icons/` (`logo.svg` maître, `icon-512.png`, `favicon.ico`).
-Le raccourci pointe sur le serveur local : il démarre `src/server.js` puis ouvre une nouvelle fenêtre du navigateur en plein écran lorsqu'un navigateur compatible est détecté (Chrome, Chromium, Edge, Brave ou Vivaldi).
+The logo and icon are in `assets/icons/` (`logo.svg` master, `icon-512.png`, `favicon.ico`).
+The shortcut points to the local server: it starts `src/server.js`, then opens a new full-screen browser window when a compatible browser is detected (Chrome, Chromium, Edge, Brave or Vivaldi).
 
-Le lanceur utilise le plein écran standard du navigateur, **pas le mode kiosque** : **F11** permet donc toujours de quitter le plein écran, puis d'y revenir. Si aucun navigateur compatible n'est détecté, le navigateur par défaut est ouvert normalement et F11 reste disponible manuellement.
+The launcher uses the browser's standard full screen, **not kiosk mode**: **F11** therefore always lets you leave full screen and return to it. If no compatible browser is detected, the default browser is opened normally and F11 remains available manually.
 
-Un profil Chromium dédié et persistant empêche une instance déjà ouverte du navigateur d'ignorer les options de démarrage. Les préférences et la session d’AEGIS sont conservées entre les lancements, séparément de votre navigation habituelle :
+A dedicated, persistent Chromium profile prevents an already open browser instance from ignoring the launch options. AEGIS preferences and session are kept between launches, separately from your usual browsing:
 
-- Linux : `${XDG_DATA_HOME:-~/.local/share}/meridien/chromium-profile` ;
-- macOS : `~/Library/Application Support/Meridien/ChromiumProfile` ;
-- Windows : `%LOCALAPPDATA%\Meridien\ChromiumProfile`.
+- Linux: `${XDG_DATA_HOME:-~/.local/share}/aegis/chromium-profile`;
+- macOS: `~/Library/Application Support/AEGIS/ChromiumProfile`;
+- Windows: `%LOCALAPPDATA%\AEGIS\ChromiumProfile`.
 
-## Linux (recommandé)
+## Linux (recommended)
 
 ```bash
-bash scripts/install-desktop-shortcut.sh          # installe Bureau + menu d'applications
+bash scripts/install-desktop-shortcut.sh          # installs Desktop + application menu
 bash scripts/install-desktop-shortcut.sh --uninstall
 ```
 
-L'installateur détecte le Bureau (`~/Bureau`, `~/Desktop` ou `xdg-user-dir DESKTOP`),
-copie l'icône dans `~/.local/share/icons/hicolor/512x512/apps/meridien.png`
-et installe l'entrée `meridien.desktop` (marquée « de confiance » pour GNOME).
+The installer detects the Desktop (`~/Bureau`, `~/Desktop` or `xdg-user-dir DESKTOP`),
+copies the icon to `~/.local/share/icons/hicolor/512x512/apps/aegis.png`
+and installs the `aegis.desktop` entry (marked as "trusted" for GNOME).
 
-Si l'exécutable du navigateur n'est pas dans le `PATH`, il peut être indiqué explicitement :
+If the browser executable is not in the `PATH`, it can be given explicitly:
 
 ```bash
-MERIDIEN_BROWSER=/chemin/vers/chromium npm run desktop:browser
+AEGIS_BROWSER=/chemin/vers/chromium npm run desktop:browser:browser
 ```
 
-Sous Linux et macOS, `MERIDIEN_BROWSER_PROFILE` permet également de remplacer le chemin du profil dédié.
+On Linux and macOS, `AEGIS_BROWSER_PROFILE` also lets you replace the path of the dedicated profile.
 
 ## Windows
 
-1. Copier `assets/icons/favicon.ico` vers `%LOCALAPPDATA%\Meridien\meridien.ico`.
-2. Clic droit sur `assets/desktop/Meridien.bat` → *Envoyer vers* → *Bureau (créer un raccourci)*.
-3. Propriétés du raccourci → *Changer d'icône* → sélectionner `meridien.ico`.
+1. Copy `assets/icons/favicon.ico` to `%LOCALAPPDATA%\AEGIS\aegis.ico`.
+2. Right-click `assets/desktop/AEGIS.bat` → *Send to* → *Desktop (create shortcut)*.
+3. Shortcut properties → *Change Icon* → select `aegis.ico`.
 
-`Meridien.url` est une alternative : raccourci Internet avec icône personnalisée.
+`AEGIS.url` is an alternative: an Internet shortcut with a custom icon.
 
-Sous Windows, `scripts/meridien-windows-fullscreen.ps1` recherche d'abord le navigateur Chromium par défaut (dont Brave), puis dans les emplacements d'installation usuels. Après l'ouverture de sa fenêtre dédiée, il lui envoie la touche **F11** native au lieu de dépendre de `--start-fullscreen`. Le mode kiosque n'est jamais activé et F11 reste donc utilisable. Le script utilise uniquement PowerShell et les bibliothèques Windows déjà présentes ; il ne télécharge rien.
+On Windows, `scripts/aegis-windows-fullscreen.ps1` first looks for the default Chromium browser (including Brave), then in the usual installation locations. After its dedicated window opens, it sends it the native **F11** key instead of relying on `--start-fullscreen`. Kiosk mode is never enabled, so F11 remains usable. The script uses only PowerShell and the Windows libraries already present; it downloads nothing.
 
 ## macOS
 
 ```bash
-chmod +x scripts/meridien-desktop.sh
-./scripts/meridien-desktop.sh            # test manuel
+chmod +x scripts/aegis-desktop.sh
+./scripts/aegis-desktop.sh            # manual test
 ```
 
-Pour un vrai raccourci : Automator → *Application* → *Exécuter un script shell* →
-`/chemin/vers/Meridien/scripts/meridien-desktop.sh`, puis remplacer l'icône de
-l'application par `assets/icons/icon-512.png` (Copier/Coller dans *Lire les informations*).
+For a real shortcut: Automator → *Application* → *Run Shell Script* →
+`/chemin/vers/AEGIS/scripts/aegis-desktop.sh`, then replace the application
+icon with `assets/icons/icon-512.png` (Copy/Paste in *Get Info*).

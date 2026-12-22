@@ -1,13 +1,13 @@
-# ADR-002 : Synchronisation Obsidian, sections verrouillées et conflits
+# ADR-002: Obsidian synchronization, locked sections and conflicts
 
-- **Statut** : Accepté
-- **Date** : 2026-12-01
+- **Status**: Accepted
+- **Date**: 2026-12-01
 
-## Contexte
-Le moteur doit enrichir automatiquement les fiches existantes sans jamais créer de doublon ni écraser les annotations personnelles de l'investisseur.
+## Context
+The engine must automatically enrich existing notes without ever creating a duplicate or overwriting the investor's personal annotations.
 
-## Décision
-1. Chaque entité possède un `id` global stable indexé dans `vault_index.json` (chemin → id → hash SHA-256). `upsertNote()` réutilise toujours le chemin existant pour cet `id`.
-2. Chaque note sépare strictement `<!-- AUTO:START:* --> ... <!-- AUTO:END:* -->` et `<!-- HUMAN:START --> ... <!-- HUMAN:END -->`. Le moteur ne réécrit jamais hors bloc `AUTO`.
-3. En cas de modification manuelle détectée dans un bloc `AUTO` (divergence de `auto_hash`), le contenu humain est sauvegardé dans `00_Inbox/conflicts/CONFLICT--*.md` sans aucune perte.
-4. Si le vault est verrouillé ou indisponible, les écritures sont persistées dans `vault_queue` et rejouées au démarrage ou au cycle suivant.
+## Decision
+1. Each entity has a stable global `id` indexed in `vault_index.json` (path → id → SHA-256 hash). `upsertNote()` always reuses the existing path for that `id`.
+2. Each note strictly separates `<!-- AUTO:START:* --> ... <!-- AUTO:END:* -->` and `<!-- HUMAN:START --> ... <!-- HUMAN:END -->`. The engine never rewrites outside an `AUTO` block.
+3. If a manual change is detected in an `AUTO` block (`auto_hash` divergence), the human content is saved to `00_Inbox/conflicts/CONFLICT--*.md` without any loss.
+4. If the vault is locked or unavailable, writes are persisted in `vault_queue` and replayed at startup or on the next cycle.

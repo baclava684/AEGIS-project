@@ -19,10 +19,10 @@ const BENCHMARK = 'equal_weight';
 /** Rupture de série (regroupement, scission non ajustés) : même seuil que l'univers des allocations (strategies.js). */
 const BREAK_LOG_RETURN = Math.log(2.5);
 const LIMITATIONS = Object.freeze([
-  'Séries rompues par une opération sur titre non ajustée à la source : écartées de l’univers et de la référence (liste dans data.excluded).',
-  'Biais du survivant : seuls les titres encore cotés aujourd’hui sont dans la base ; les performances absolues sont surestimées.',
-  'Dividendes exclus des rendements, pour les stratégies comme pour la référence.',
-  'Résultats passés : ils ne prédisent pas les résultats futurs.',
+  'Series broken by a corporate action not adjusted at the source: excluded from the universe and the benchmark (list in data.excluded).',
+  'Survivorship bias: only securities still listed today are in the database; absolute performance is overstated.',
+  'Dividends excluded from returns, for the strategies as for the benchmark.',
+  'Past results: they do not predict future results.',
 ]);
 
 const round = (v, d = 4) => (Number.isFinite(v) ? Number(v.toFixed(d)) : null);
@@ -213,7 +213,7 @@ export function runValidationStudy(db, { config = STUDY_CONFIG } = {}) {
     momentum_absolute_top10: { parameters: { lookback: 231, skip: 21, top_k: 10, absolute: true, rebalance: 'monthly' }, build: () => momentumTopKStrategy(tickers, { lookback: 231, skip: 21, topK: 10, absolute: true }) },
     inverse_volatility: { parameters: { lookback: 63, rebalance: 'monthly' }, build: () => inverseVolatilityStrategy(tickers, { lookback: 63 }) },
     regime_filter: {
-      parameters: { rule: 'équipondéré, liquide si le régime connu est baissier ou de stress', regime_engine: REGIME_VERSION, rebalance: 'monthly' },
+      parameters: { rule: 'equal-weighted, cash if the known regime is bearish or stress', regime_engine: REGIME_VERSION, rebalance: 'monthly' },
       build: () => (context) => {
         const month = context.date.slice(0, 7);
         if (context.state.month === month) return undefined;

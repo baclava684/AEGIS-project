@@ -29,7 +29,7 @@ export function checkEnvExample(text) {
     const value = rawValue.replace(/^["']|["']$/g, '');
     if (!SECRET_NAME.test(name) || NOT_SECRET.test(name) || value === '') return;
     if (PLACEHOLDER.test(value)) return;
-    findings.push({ file: '.env.example', line: i + 1, rule: 'env-example-secret-value', detail: `${name} a une valeur non vide qui n'est pas un marqueur d'exemple` });
+    findings.push({ file: '.env.example', line: i + 1, rule: 'env-example-secret-value', detail: `${name} has a non-empty value that is not an example marker` });
   });
   return findings;
 }
@@ -42,7 +42,7 @@ const PATTERNS = [
   ['stripe-live-key', /\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b/],
   ['openai-key', /\bsk-(?:proj-)?[A-Za-z0-9_-]{32,}\b/],
   ['google-api-key', /\bAIza[0-9A-Za-z_-]{35}\b/],
-  ['meridien-api-key', /\bmrd_(?!dev_|test_|example|live_example)[A-Za-z0-9_-]{30,}\b/],
+  ['aegis-api-key', /\bmrd_(?!dev_|test_|example|live_example)[A-Za-z0-9_-]{30,}\b/],
 ];
 const SKIP = /(^|\/)(package-lock\.json|dist\/|node_modules\/)|\.(png|jpe?g|gif|ico|woff2?|sqlite|zip|gz)$/;
 

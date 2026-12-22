@@ -1,262 +1,328 @@
-# Reprise précise
+# Precise resumption point
 
-## AEGIS — 2026-12-22 (branche `claude/busy-feynman-s2s2c5`)
+## AEGIS — 2026-12-22 (branch `claude/busy-feynman-s2s2c5`)
 
-Livré : identité, terminal refait, centre de commande, décisions, risque, portefeuille simulé, registre de modèles, étude.
-Synthèse et feuille de route : `docs/AEGIS-AUDIT-ET-FEUILLE-DE-ROUTE.md`. Décisions : ADR-020 et ADR-021.
+Delivered: identity, redone terminal, command center, decisions, risk, simulated portfolio, model registry, study.
+Synthesis and roadmap: `docs/AEGIS-AUDIT-ET-FEUILLE-DE-ROUTE.md`. Decisions: ADR-020 and ADR-021.
 
-1. Démarrer une fois le serveur : la migration 037 s'applique à la base locale. Faire `npm run db:backup` avant.
-2. Lancer `npm run research:validate`, puis « Recalculer » dans Décisions, ou attendre les tâches du soir.
-3. Dix stratégies de prix testées, dix rejetées (ADR-022). La suite utile est la donnée : titres radiés, fondamentaux datés.
-4. Pas encore d'outils MCP ni de commandes CLI pour les décisions, le risque et la simulation : API HTTP seulement.
+1. Once the server is started: migration 037 applies to the local database. Run `npm run db:backup` before.
+2. Run `npm run research:validate`, then "Recalculate" in Decisions, or wait for the evening tasks.
+3. Ten price strategies tested, ten rejected (ADR-022). The useful next step is the data: delisted stocks, dated fundamentals.
+4. No MCP tools or CLI commands yet for decisions, risk and simulation: HTTP API only.
 
 
-## Mise à jour du 2026-12-21 (branche `claude/busy-feynman-s2s2c5`)
+## Update of 2026-12-21 (branch `claude/busy-feynman-s2s2c5`)
 
-Livré et vérifié (`npm run verify:all` vert) : export CSV/Excel de tous les tableaux ; rapport TD-001
-(`docs/DIRECTION-REPORT-2026-12-21.md`) et retrait des appels acheter/vendre (ADR-019) ; moniteurs de sortie de
-bande P10–P90, de publication AMF et de santé des jobs ; sauvegardes testées en restauration avec rétention ;
-calendrier des séances (TD-018) ; registre public `/registre` ; balayage de backtests contre buy-and-hold et 1/N
-(TD-008) ; attestation des clôtures de consensus (TD-002) ; CLI `meridien` ; client SPA en fragments ; serveur HTTP découpé en modules de routes (`src/routes/`, `src/http/`) ; audit de biais.
+Delivered and verified (`npm run verify:all` green): CSV/Excel export of all tables; TD-001 report
+(`docs/DIRECTION-REPORT-2026-12-21.md`) and removal of the buy/sell calls (ADR-019); monitors for P10–P90 band exit,
+AMF publication and job health; backups tested by restore with retention; trading session calendar (TD-018);
+public track record `/registre`; backtest sweep against buy-and-hold and 1/N (TD-008); attestation of consensus
+closes (TD-002); `aegis` CLI; SPA client in fragments; HTTP server split into route modules (`src/routes/`, `src/http/`); bias audit.
 
-Actions qui demandent une décision ou un accès humain :
+Actions that require a human decision or access:
 
-1. **Barres fantômes** : `npm run db:purge-holiday-bars` (simulation) puis `-- --apply`, service arrêté, pour retirer
-   les 444 barres du 2019-12-25 de la base locale (sauvegarde vérifiée automatique avant suppression).
-2. **Seconde source de cours** : Stooq répond désormais par une page anti-robot ; configurer une clé (Tiingo,
-   EODHD, FMP…) et `QUOTE_FETCH_MODE=consensus` pour obtenir des clôtures recoupées et attestées.
-3. **Jobs en échec dans la base locale** : `meridien status` signale forecast_run, healthcheck, weekly_report,
-   ingest_* en échec ou dégradés à leur dernière exécution ; créer une règle d'alerte « Santé des jobs ».
-4. **Piste de recherche** (rapport TD-001 §2.3) : momentum transversal à 90 jours (IC +0,044) à tester en
-   pré-enregistrement sur un univers point-in-time, sans réactivation en production avant validation.
+1. **Ghost bars**: `npm run db:purge-holiday-bars` (simulation), then `-- --apply`, service stopped, to remove
+   the 444 bars of 2019-12-25 from the local database (verified backup taken automatically before deletion).
+2. **Second quote source**: Stooq now returns an anti-bot page; configure a key (Tiingo,
+   EODHD, FMP…) and `QUOTE_FETCH_MODE=consensus` to obtain cross-checked, attested closes.
+3. **Failing jobs in the local database**: `aegis status` reports forecast_run, healthcheck, weekly_report,
+   ingest_* failing or degraded at their last run; create an alert rule "Job health".
+4. **Research lead** (TD-001 report §2.3): 90-day cross-sectional momentum (IC +0.044) to be tested as a
+   pre-registered study on a point-in-time universe, with no reactivation in production before validation.
 
 
-Date : 2026-12-14 · branche `arena/788c7e0e-meridian-project`.
+Date: 2026-12-14 · branch `arena/788c7e0e`.
 
-## Dernier état connu
+## Last known state
 
-**Point d’entrée courant : `docs/READINESS.md`.** La rétention et la coordination de la file durable,
-les sources live et les périmètres internationaux manquants restent ouverts.
+**Current entry point: `docs/READINESS.md`.** Retention and coordination of the durable queue,
+live sources and the missing international scopes remain open.
 
 
-Code intégré, sans commit/push nécessaire : navigation, initiés SEC, politique
-(catalogue HATVP/import US), mouvements locaux, croisements, laboratoire administrateur.
-`npm run verify:all` : 416 tests / 0 échec, build et smoke réussis. Contrôle
-Chromium/axe : 20 combinaisons réussies. OpenAPI : 53 chemins validés.
-État détaillé dans `IMPLEMENTATION_STATUS.md` et `docs/V8-DELIVERY.md`.
+Code integrated; no commit or push needed: navigation, SEC insiders, politics
+(HATVP catalogue/US import), local movers, cross-references, administrator lab.
+`npm run verify:all`: 416 tests / 0 failures, build and smoke passed. Chromium/axe
+check: 20 combinations passed. OpenAPI: 53 paths validated.
+Detailed status in `IMPLEMENTATION_STATUS.md` and `docs/V8-DELIVERY.md`.
 
-Aperçu historique (fraîcheur à vérifier avant usage) : port 3080, données de démonstration isolées sous
-`/tmp/meridien-v8-review2`, réseau live et scheduler désactivés. Aucun jeu nominatif
-politique ou financier réel n’a été collecté pour l’aperçu. Les répertoires /tmp et
-les outils navigateur optionnels ne sont pas une livraison persistante.
+Historical preview (check freshness before use): port 3080, isolated demo data under
+`/tmp/aegis-v8-review2`, live network and scheduler disabled. No real political or financial dataset naming
+individuals was collected for the preview. The /tmp directories and the optional browser tools are not a persistent delivery.
 
-## Travaux restant réellement nécessaires
+## Work still actually required
 
-1. Valider SEC sur une instance autorisée : vrai `SEC_CONTACT_EMAIL`, réponses,
-   couverture et erreurs ; aucun accès live certifié ici. Compléter historique,
-   heure d’acceptation et amendements. Budget global, lecture bornée, isolation
-   et rotation persistante SQLite sont implémentés et testés (suites 43–44).
-2. Décider explicitement l’activation HATVP et la rétention, puis contrôler le
-   catalogue complet. Le collecteur ne traite que les métadonnées publiées.
-3. Pour US politique, vérifier les droits d’accès/réutilisation avant tout projet
-   de scraping PDF/OCR. Ne pas accepter d’accord eFD au nom de l’utilisateur.
-   L’import admin humain fonctionne mais ne remplace pas une collecte autonome.
-4. Étendre les initiés FR/UE avec sources officielles (AMF notamment), sans inférer
-   les tickers à partir des seuls noms. Périmètre non implémenté actuellement.
-5. Si un palmarès de tout le marché est nécessaire, définir un univers et une source
-   autorisée ; `/movers` ne classe que les séries SQLite non fictives.
-6. Avant scoring/alertes croisés : registre point-in-time, indépendance des sources,
-   consolidation des amendements et validation prédictive indépendante.
-7. Audit humain lecteur d’écran et cas remplis réels, Firefox/Safari, tests de charge
-   et revue sécurité externe ; axe/Chromium ne les remplacent pas.
+1. Validate SEC on an authorized instance: real `SEC_CONTACT_EMAIL`, responses,
+   coverage and errors; no certified live access here. Complete history,
+   acceptance time and amendments. Global budget, bounded reads, isolation
+   and persistent SQLite rotation are implemented and tested (suites 43–44).
+2. Decide explicitly on HATVP activation and retention, then check the full
+   catalogue. The collector only processes published metadata.
+3. For US political data, check access and reuse rights before any PDF/OCR scraping
+   project. Do not accept an eFD agreement on the user's behalf.
+   The human admin import works but does not replace autonomous collection.
+4. Extend FR/EU insiders with official sources (AMF in particular), without inferring
+   tickers from names alone. Scope not currently implemented.
+5. If a ranking of the whole market is needed, define a universe and an authorized
+   source; `/movers` only ranks non-fictitious SQLite series.
+6. Before cross-scoring or alerts: point-in-time register, source independence,
+   consolidation of amendments and independent predictive validation.
+7. Human screen-reader audit with real filled cases, Firefox/Safari, load tests
+   and an external security review; axe/Chromium do not replace them.
 
-## Consignes permanentes
+## Standing instructions
 
-Lire `AGENTS.md`, ne pas abaisser les garde-fous pour faire passer un test.
-Aucun prix, ticker, montant exact, déclaration ou résultat ne doit être inventé.
-Ne pas présenter le patrimoine HATVP comme une transaction. Budget 0 $, local,
-US + FR/UE, qualité avant vitesse, design existant conservé. Les décisions
-utilisateur sont déjà enregistrées ; pas besoin de refaire l’interview.
-Après modification : `npm run verify:all`, puis contrôle navigateur si UI concernée.
+Read `AGENTS.md`; do not lower safeguards to make a test pass.
+No price, ticker, exact amount, disclosure or result may be invented.
+Do not present HATVP assets as a transaction. Budget $0, local,
+US + FR/EU, quality before speed, existing design kept. User decisions are
+already recorded; no need to redo the interview.
+After any change: `npm run verify:all`, then a browser check if the UI is affected.
 
 
-## Continuation SEC — 2026-12-14
+## SEC continuation — 2026-12-14
 
-Le budget/transport SEC est traité ; détails dans `docs/SEC-RESILIENCE.md`. Prochaine tâche de développement possible sans accès externe : registre des métadonnées de dépôt/acceptation avec migration additive et tests, sans inférer de relations d’amendement. Les autres limites listées restent ouvertes.
+SEC budget/transport is handled; details in `docs/SEC-RESILIENCE.md`. Next development task possible without
+external access: register of filing and acceptance metadata, with an additive migration and tests, without
+inferring amendment relationships. The other listed limits remain open.
 
 
-## Reprise persistante SEC — 2026-12-14
+## Persistent SEC resume — 2026-12-14
 
-Le curseur de priorité n’est plus volatil : 010 et tests 44 sont livrés (356 tests verts). Prochaines actions : métadonnées d’acceptation/dépôt et registre par accession, sans inférer de relation 4/A ; validation réseau SEC autorisée ; les limites internationales restent ouvertes. Un arrêt brutal avant écriture peut encore entraîner des relectures, pas un saut de dépôts.
+The priority cursor is no longer volatile: 010 and tests 44 are delivered (356 tests green). Next actions:
+acceptance and filing metadata and a register by accession, without inferring a 4/A relationship; authorized
+SEC network validation; international limits remain open. An abrupt stop before a write can still cause
+re-reads, not a skip of filings.
 
 
-## Métadonnées SEC — 2026-12-14
+## SEC metadata — 2026-12-14
 
-Dernière chaîne complète : 416 tests / 0 échec, syntaxe 174 JS, lint/contrats/build/smoke réussis. Métadonnées d’acceptation/type/récupération livrées sur les transactions (011). Prochaine étape indépendante : registre par accession, y compris formulaires sans ligne exploitable et historique des erreurs/corrections. Ne pas déduire une disponibilité publique de accepted_at ni des relations 4/A. Le temps d’acceptation live reste à valider avec contact autorisé.
+Last full chain: 416 tests / 0 failures, syntax 174 JS, lint/contracts/build/smoke passed. Acceptance, type and
+retrieval metadata delivered on transactions (011). Next independent step: register by accession, including
+filings without a usable row and the history of errors and corrections. Do not infer public availability from
+accepted_at or from 4/A relationships. Live acceptance time still to be validated with an authorized contact.
 
 
-## Registre SEC — 2026-12-14
+## SEC register — 2026-12-14
 
-Registre indépendant désormais livré (012, sept tests 46), y compris formulaires sans ligne exploitable et échecs identifiables. Dernière vérification complète : 367 tests, 0 échec, syntaxe 176 JS/lint/contrats/build/smoke réussis. Prochain travail de fiabilité : journal durable avant requêtes et reprise après crash, politique de rétention et capacité. Ensuite historique SEC et amendements selon règles explicites. Les validations live autorisées et autres périmètres V8 restent ouverts. Lire docs/SEC-OBSERVATIONS.md avant de prétendre qu’un registre d’observations garantit une couverture.
+Independent register now delivered (012, seven tests 46), including filings without a usable row and
+identifiable failures. Last full check: 367 tests, 0 failures, syntax 176 JS/lint/contracts/build/smoke passed.
+Next reliability work: durable log before requests and resume after a crash, retention and capacity policy.
+Then SEC history and amendments under explicit rules. Authorized live validations and other V8 scopes remain open.
+Read docs/SEC-OBSERVATIONS.md before claiming that an observations register guarantees coverage.
 
 
-## Diagnostic SEC — 2026-12-14
+## SEC diagnostics — 2026-12-14
 
-État le plus récent : 416 tests / 0 échec, syntaxe 178 JS/lint/contrats/build/smoke réussis, OpenAPI 51 chemins validés. API de diagnostic admin livrée avec navigation bornée et avertissements (docs/SEC-DIAGNOSTICS.md). Aucun panneau graphique ajouté. La reprise après crash avant sauvegarde du lot reste la prochaine dette d’ingestion ; ne pas confondre diagnostic disponible et journal durable pré-requête. Rétention/capacité, live autorisé, historique SEC, consolidation 4/A et autres périmètres V8 restent ouverts.
+Most recent state: 416 tests / 0 failures, syntax 178 JS/lint/contracts/build/smoke passed, OpenAPI 51 paths validated.
+Admin diagnostic API delivered, with bounded navigation and warnings (docs/SEC-DIAGNOSTICS.md). No graphical panel added.
+Resume after a crash before the batch is saved remains the next ingestion debt; do not confuse an available
+diagnostic with a durable pre-request log. Retention/capacity, authorized live access, SEC history, 4/A
+consolidation and other V8 scopes remain open.
 
 
-## Provenance des croisements — 2026-12-14
+## Cross-reference provenance — 2026-12-14
 
-Dernier état : 374 tests / zéro échec, syntaxe 178 JS/lint/contrats/build/smoke. Métadonnées temporelles croisées et troncature corrigées, preuves navigateur ciblées 4/4 dans docs/verification/crossref-dates-browser.json. Les futures améliorations ne doivent pas réutiliser stored_at comme récupération. Reste notamment journal pré-requête, rétention, historique complet, validation live et registre point-in-time. Aperçu de cette tranche sur 3082, isolé sous /tmp/meridien-crossref-review avec fixtures explicites et sans réseau/scheduler ; ne pas le confondre avec données réelles.
+Latest state: 374 tests / zero failures, syntax 178 JS/lint/contracts/build/smoke. Cross-referenced temporal
+metadata and truncation fixed; targeted browser evidence 4/4 in docs/verification/crossref-dates-browser.json.
+Future improvements must not reuse stored_at as the retrieval time. Still open: pre-request log, retention,
+full history, live validation and point-in-time register. Preview of this slice on port 3082, isolated under
+/tmp/aegis-crossref-review with explicit fixtures and no network or scheduler; do not confuse it with real data.
 
 
-## Fiabilité movers — 2026-12-14
+## Movers reliability — 2026-12-14
 
-Dernière vérification complète : 416 tests / 0 échec, syntaxe 178 JS/lint/contrats/build/smoke. Movers robustesse/provenance et liens de tableau corrigés, preuve navigateur 4/4. Les priorités non livrées restent journal SEC pré-requête, rétention, historique, validation live et extensions FR/UE. Pour movers : source/univers autorisés, corporate actions/fraîcheur et performance grand univers. Aperçu 3083 isolé sous /tmp/meridien-movers-review, prix synthétiques explicitement fixtures, aucun réseau/scheduler ; pas une source de données financières réelles.
+Last full check: 416 tests / 0 failures, syntax 178 JS/lint/contracts/build/smoke. Movers robustness/provenance
+and table links fixed, browser evidence 4/4. Undelivered priorities remain the pre-request SEC log, retention,
+history, live validation and FR/EU extensions. For movers: authorized source/universe, corporate actions and
+freshness, and large-universe performance. Preview 3083 isolated under /tmp/aegis-movers-review, synthetic prices
+explicitly marked as fixtures, no network or scheduler; not a real financial data source.
 
 
-## Interface diagnostic SEC — 2026-12-14
+## SEC diagnostics interface — 2026-12-14
 
-Panneau SEC /admin livré, documentation docs/SEC-DIAGNOSTICS-UI.md. Dernier verify:all 377/0 (23 suites), syntaxe178/lint/contrats/build/smoke ; Chromium/axe admin rempli 4/4, workflows pagination/fenêtres/erreur/reprise/échappement. Prochaine dette principale : journal durable avant requêtes et rétention/capacité, puis historique/validation live/consolidation explicite. Aperçu de cette tranche sur 3084, 5001 observations synthétiques isolées sous /tmp/meridien-sec-ui-review, live/scheduler désactivés. Une clé locale de test est requise pour /admin ; ne pas la publier ni l’inclure dans le dépôt.
+SEC panel on /admin delivered, documentation in docs/SEC-DIAGNOSTICS-UI.md. Last verify:all 377/0 (23 suites),
+syntax 178/lint/contracts/build/smoke; Chromium/axe admin populated 4/4, pagination/window/error/resume/escape
+workflows. Main remaining debt: durable log before requests and retention/capacity, then explicit history,
+live validation and consolidation. Preview of this slice on port 3084, 5001 synthetic observations isolated under
+/tmp/aegis-sec-ui-review, live and scheduler disabled. A local test key is required for /admin; do not publish it
+or include it in the repository.
 
 
-## Politique commune de provenance — 2026-12-14
+## Shared provenance policy — 2026-12-14
 
-Dernier résultat : 382 tests/23 suites/0 échec, syntaxe180/lint/contrats/build/smoke. Politique source JS/SQLite unifiée et vérifiée. La présence d’une source sans marqueur ne certifie rien ; aucune collecte live déclenchée. docs/READINESS.md est maintenant le point d’entrée de l’état courant et des conditions restantes. Reprise durable avant requête et politique de rétention restent les prochains chantiers internes.
+Latest result: 382 tests / 23 suites / 0 failures, syntax 180/lint/contracts/build/smoke. Unified JS/SQLite source
+policy implemented and verified. A source without a marker certifies nothing; no live collection was triggered.
+docs/READINESS.md is now the entry point for the current state and the remaining conditions. Durable resume before
+requests and the retention policy remain the next internal workstreams.
 
 
-## File SEC durable — 2026-12-14
+## Durable SEC queue — 2026-12-14
 
-Dernier état :389tests/23suites/0échec,syntaxe182/lint/contrats/build/smoke. File durable pré-XML et reprise après SIGKILL livrées (013,docs/SEC-DURABLE-QUEUE.md). Prochains chantiers : diagnostic/commande admin de revue needs_review sans purge, politique de rétention/capacité, puis historique/validation live. Anciennes mentions de journal pré-requête absent décrivent les versions précédentes ; la garantie actuelle commence au commit après découverte, avant archives/XML. Pas de lease multi-processus.
+Latest state: 389 tests / 23 suites / 0 failures, syntax 182/lint/contracts/build/smoke. Durable pre-XML queue and
+resume after SIGKILL delivered (013, docs/SEC-DURABLE-QUEUE.md). Next workstreams: admin diagnostic and command for
+needs_review review without purge; retention/capacity policy; then history and live validation. Older mentions of a
+missing pre-request log describe earlier versions; the current guarantee starts at the commit after discovery,
+before archives/XML. No multi-process lease.
 
 
-## Revue administrative de file SEC — 2026-12-14
+## Administrative review of the SEC queue — 2026-12-14
 
-Dernierétat395tests/23suites/0échec,syntaxe184/lint/contrats/build/smoke,OpenAPI53. Revue admin file durable désormais livrée (docs/SEC-QUEUE-REVIEW.md), avec preuve navigateur4/4. Ne plus la lister comme absente. Priorité interne restante : politique de rétention/capacité sans purge implicite, puis coordination multi-processus. Aperçu3085 isolé sous /tmp/meridien-sec-queue-admin-review, fixtures seulement, sources et scheduler désactivés ; aucune revue sur données utilisateur réelles.
+Latest state: 395 tests / 23 suites / 0 failures, syntax 184/lint/contracts/build/smoke, OpenAPI 53. Admin review of
+the durable queue now delivered (docs/SEC-QUEUE-REVIEW.md), with browser evidence 4/4. Do not list it as missing any
+more. Remaining internal priority: retention/capacity policy without implicit purge, then multi-process coordination.
+Preview 3085 isolated under /tmp/aegis-sec-queue-admin-review, fixtures only, sources and scheduler disabled; no
+review on real user data.
 
 
-## Diagnostic de rétention — 2026-12-14
+## Retention diagnostics — 2026-12-14
 
-Dernierétat400tests/23suites/0échec,syntaxe187/lint/contrats/build/smoke. Diagnostic de rétention read-only livré : docs/RETENTION-DIAGNOSTIC.md. Ne pas le confondre avec politique adoptée ou purge. Prochaines actions : valider durées/finalités/licences et protocole sauvegarde/simulation avant effacement ; coordination multi-processus, historique et validation live restent ouverts. L’outil exige un chemin de base existante explicite, aucun diagnostic utilisateur actif exécuté ici.
+Latest state: 400 tests / 23 suites / 0 failures, syntax 187/lint/contracts/build/smoke. Read-only retention
+diagnostic delivered: docs/RETENTION-DIAGNOSTIC.md. Do not confuse it with an adopted policy or a purge. Next actions:
+validate durations, purposes, licences and the backup/simulation protocol before any deletion; multi-process
+coordination, history and live validation remain open. The tool requires an explicit existing database path;
+no active user diagnostic was run here.
 
 
-## Respect des baux à la reprise — 2026-12-14
+## Lease handling on resume — 2026-12-14
 
-Reprise scheduler sécurisée : recoverInterruptedJobs décide sous BEGIN IMMEDIATE et ne retire plus un bail futur ou illisible ; deferred_count rend les refus visibles. Un bail absent/expiré permet le classement recovered, avec rollback sur erreur. Trois tests52 (dont deux connexions SQLite, pas deux processus OS) et fixture06 corrigée vers expiration réelle. Dernier verify:all403tests/23suites/0échec,syntaxe188/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Pas de garantie multi-worker/exactly-once : fencing, horloge et effets externes restent ouverts ; déploiement mono-instance recommandé. Après crash avec bail futur, prévoir une nouvelle reprise après expiration si scheduler désactivé. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md.
+Secure scheduler resume: recoverInterruptedJobs decides under BEGIN IMMEDIATE and no longer removes a future or
+unreadable lease; deferred_count makes refusals visible. A missing or expired lease allows classification as
+recovered, with rollback on error. Three tests in suite 52 (two SQLite connections, not two OS processes), and
+fixture 06 corrected to a real expiry. Last verify:all 403 tests / 23 suites / 0 failures, syntax 188/lint/contracts/build/smoke.
+No schema, live or user database changed. No multi-worker or exactly-once guarantee: fencing, clock and external
+effects remain open; single-instance deployment recommended. After a crash with a future lease, plan a new resume
+after expiry if the scheduler is disabled. Report docs/SCHEDULER-RECOVERY-SAFETY.md.
 
 
-## Cycle de verrou scheduler — 2026-12-14
+## Scheduler lock cycle — 2026-12-14
 
-Acquisition alignée sur reprise : expiration illisible bloquée, pas assimilée à un abandon. Échec INSERT initial job_runs : libération du bail de notre owner et aucun handler démarré. tests53 ajoute trois tests (invalidité/expiration, registre refusé puis relance réussie, ancien owner ne supprime pas successeur). verify:all406tests/23suites/0échec,syntaxe189/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md complété. Crash entre acquisition et registre ou base indisponible peuvent laisser un bail jusqu’à expiration ; fencing/multi-processus non certifiés, mono-instance recommandé.
+Acquisition aligned with resume: unreadable expiry is blocked, not treated as abandonment. Initial job_runs INSERT
+failure: release of our owner's lease and no handler started. Tests in suite 53 add three tests (invalidity/expiry,
+registry refused then successful retry, old owner does not delete successor). verify:all 406 tests / 23 suites /
+0 failures, syntax 189/lint/contracts/build/smoke. No schema, live or user database changed. Report
+docs/SCHEDULER-RECOVERY-SAFETY.md completed. A crash between acquisition and registry, or an unavailable database,
+may leave a lease in place until it expires; fencing and multi-process operation are not certified, single instance recommended.
 
 
-## Vérification entre processus OS — 2026-12-14
+## Verification across OS processes — 2026-12-14
 
-Dernierétat409tests/23suites/0échec,syntaxe190/lint/contrats/build/smoke. Tests OS multiprocessus maintenant livrés (tests54,3/3 et10répétitions), ne plus les décrire comme entièrement absents. docs/SCHEDULER-PROCESS-VERIFICATION.md détaille portée/limites. Avant multi-worker supporté : génération/fencing à chaque mutation, idempotence effets externes/vault, pauses/horloge/quotas partagés. Mono-instance reste recommandé. Les étapes externes/live et autres manques de docs/READINESS.md ne sont pas résolus par ces tests.
+Latest state: 409 tests / 23 suites / 0 failures, syntax 190/lint/contracts/build/smoke. Multi-process OS tests are
+now delivered (suite 54: 3/3, and 10 repetitions); do not describe them as entirely absent.
+docs/SCHEDULER-PROCESS-VERIFICATION.md details scope and limits. Before supporting multi-worker: generation/fencing on
+every mutation, idempotence of external effects and vault, pauses, clock and shared quotas. Single instance remains
+recommended. External/live steps and the other gaps in docs/READINESS.md are not resolved by these tests.
 
 
-## Fencing SQLite et quota partagé SEC — 2026-12-14
+## SQLite fencing and shared SEC quota — 2026-12-14
 
-Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables main existantes hors job_locks), contrôle owner/génération/expiration/validité monotone. Scheduler renouvelle dès exécution et backoff, ne ressuscite pas bail expiré, refuse retries/succès après perte ; libération conditionnée génération. Migration014 ajoute quotaSEC partagé par base, autorisations150ms sans crédits/réservations futures ; adaptateur injecte db au client, stockage indisponible ferme les départs. SIGSTOP/SIGCONT avec expirationréelle et successeur refuse ancienwriter ; quota4processus testé à horloge contrôlée. Tests54 cinq scénarios×10répétitions=50/50 ; tests55 cinq contrôlesfence/horloge/quota/backoff. Finalverify416/23/0,syntaxe193/lint/contrats/build/smoke. Migration rollbackfixtures réindexées après premierfull5échecs. Aucun nouveaupaquet/live/baseutilisateurmigrée. Sauvegardeavantmigration014. Limites : seules connexions/schema connus et handlersscopés protégés ; fichiersvault/effetsdistants/clientsSECsansquotaDb/interbases/IP restent hors garantie, donc mono-instanceproductionrecommandé. Voir docs/SCHEDULER-FENCING-AND-QUOTA.md.
+Delivered: writeFence.js (AsyncLocalStorage + TEMP triggers on mutations of existing main tables, excluding job_locks),
+owner/generation/expiry/monotonic validity check. Scheduler renews on execution and on backoff, does not revive an
+expired lease, refuses retries or successes after loss; release conditioned on generation. Migration 014 adds a shared
+SEC quota per database: 150 ms authorizations without credits or future reservations; the adapter injects db into the
+client, and unavailable storage blocks departures. SIGSTOP/SIGCONT with real expiry and a successor: the old writer is
+refused; 4-process quota tested with a controlled clock. Tests 54: five scenarios × 10 repetitions = 50/50; tests 55:
+five fence/clock/quota/backoff controls. Final verify 416/23/0, syntax 193/lint/contracts/build/smoke. Migration
+rollback fixtures reindexed after the first full run's 5 failures. No new package, live run or user database migrated.
+Backup taken before migration 014. Limits: only known connections/schema and scoped handlers are protected; vault
+files, remote effects, SEC clients without DB quota, cross-database and IP-based paths remain outside the guarantee,
+so single-instance production is recommended. See docs/SCHEDULER-FENCING-AND-QUOTA.md.
 
 
-## Résolution conflits PR #34 — 2026-12-14
+## PR #34 conflict resolution — 2026-12-14
 
-Intégration origin/main (54007fb) dans la branche courante, sans changer de branche. Quatre conflits résolus en conservant union des routes V8/settings/parametres, navigationgroupée accessible, traductions FR/EN et testsparamètres. Nouvelles clési18n pour navigationV8 ; usageslegacy missing remplacés par traductioncommune aprèslint26erreurs détectées. npmci puis verify:all final420tests/23suites/0échec,syntaxe194JS/lint/contrats/build/smoke. Pasdenouveautestbrowser ou live.
+Integrated origin/main (54007fb) into the current branch, without switching branch. Four conflicts resolved by keeping
+the union of V8/settings/parametres routes, the grouped accessible navigation, FR/EN translations and settings tests.
+New i18n keys for V8 navigation; legacy missing usages replaced with the common translation after 26 lint errors were
+detected. `npm ci`, then final verify:all 420 tests / 23 suites / 0 failures, syntax 194 JS/lint/contracts/build/smoke.
+No new browser or live test.
 
 
-## Registre fournisseurs — 2026-12-15
+## Provider registry — 2026-12-15
 
-Lot livré (voir docs/PROVIDER-REGISTRY.md). Pour l'exploiter : définir `PROVIDER_SECRETS_KEY`
-(32 octets aléatoires), saisir les clés dans /admin, tester avec `ENABLE_LIVE_FETCH=true`.
-Suite immédiate : rôles et matrice de permissions (§5.9), en cours sur la même branche.
-Ensuite : adaptateurs d'ingestion réels pour les fournisseurs « registre seul » après test réel réussi.
+Batch delivered (see docs/PROVIDER-REGISTRY.md). To use it: set `PROVIDER_SECRETS_KEY` (32 random bytes), enter the
+keys in /admin, test with `ENABLE_LIVE_FETCH=true`. Immediate next step: roles and permissions matrix (§5.9), in progress
+on the same branch. Then: real ingestion adapters for "registry-only" providers after a successful real test.
 
 
-## Rôles — 2026-12-15
+## Roles — 2026-12-15
 
-Lot livré (docs/PERMISSIONS.md). Après déploiement de 016 : ré-attribuer `admin` aux clés d'automatisation
-promues `owner`. Lot suivant en cours : onglet Dividendes (moteur `src/engine/dividends.js` et tests 58
-préparés hors commit dans le répertoire de travail de la session).
+Batch delivered (docs/PERMISSIONS.md). After deploying 016: reassign `admin` to the automation keys promoted to `owner`.
+Next batch in progress: Dividends tab (engine `src/engine/dividends.js` and tests 58 prepared outside a commit in the
+session's working directory).
 
 
-## Dividendes — 2026-12-15
+## Dividends — 2026-12-15
 
-Livré (docs/DIVIDENDS.md). En cours : P4-10, campagne de 300 runs nuls × 2 configurations
-(`npm run benchmark:null-fpr`), résultats attendus dans docs/experiments/.
+Delivered (docs/DIVIDENDS.md). In progress: P4-10, campaign of 300 null runs × 2 configurations
+(`npm run benchmark:null-fpr`), results expected in docs/experiments/.
 
 
 ## P4-10 / P4-11 — 2026-12-15
 
-Mesurés et testés (docs/experiments/P4-10-null-fpr.md, tests 60). Prochaines pistes sans accès externe :
-P4-12 (consolidation research/ ↔ discovery/), alertes Market Movers (§5.5), Discord sous Stratégies (§5.1).
-Avec accès externe : validation réelle des fournisseurs (clés), SEC avec contact réel, AMF/Info-financière.
+Measured and tested (docs/experiments/P4-10-null-fpr.md, tests 60). Next options without external access: P4-12
+(consolidation research/ ↔ discovery/), Market Movers alerts (§5.5), Discord under Strategies (§5.1).
+With external access: real provider validation (keys), SEC with a real contact, AMF/Info-financière.
 
 
-## Reprise — fin de session 2026-12-15 (branche `claude/busy-feynman-s2s2c5`)
+## Resume — end of session 2026-12-15 (branch `claude/busy-feynman-s2s2c5`)
 
-État : arbre propre hors fichiers de mesure en cours ; `npm run verify:all` 485 tests / 0 échec au dernier commit
-de code ; OpenAPI 75 chemins ; migrations jusqu'à 021. Rapport de session : `docs/op/REPORT-2026-12-15.md`.
+State: clean tree apart from measurement files in progress; `npm run verify:all` 485 tests / 0 failures at the last code
+commit; OpenAPI 75 paths; migrations up to 021. Session report: `docs/op/REPORT-2026-12-15.md`.
 
-Faisable sans accès externe, par ordre de valeur :
-1. P4-9 : gain mesuré (×1,20 / ×1,30) ; suite : paralléliser la validation indépendante, criblage par lots,
-   mesure au-delà de 3 workers sur une machine plus large (`--out=…`, forme avec « = »).
-2. Permissions par ressource (stratégie, portefeuille).
-3. P4-12 restant : fusion du walk-forward seulement si une mesure la justifie.
+Feasible without external access, in order of value:
+1. P4-9: measured gain (×1.20 / ×1.30); next: parallelize the independent validation, batch screening, and measurement
+   beyond 3 workers on a larger machine (`--out=…`, form with "=").
+2. Per-resource permissions (strategy, portfolio).
+3. Remaining P4-12: merge the walk-forward only if a measurement justifies it.
 
-Exige une décision ou un accès :
-- Clés fournisseurs réelles + `ENABLE_LIVE_FETCH=true` pour tester Alpha Vantage / Finnhub / Twelve Data / FMP.
-- `SEC_CONTACT_EMAIL` réel ; AMF / Info-financière (hôtes non autorisés dans cette session).
-- Comptes nominatifs (mot de passe, MFA) ; notifications hors application (canal externe) ; narration LLM de l'assistant (egress).
-- Rendu des tableaux Bases dans Obsidian (application absente ici).
-
-
-## Reprise — intelligence open source (2026-12-16)
-
-1. **Propriétaire** : révoquer la clé FMP présente dans l'historique (commit `388d84b`) ; décider d'une réécriture
-   d'historique (destructive) ou non.
-2. Ajouter fast-check en devDependency et des tests par propriétés (justification dans `DEPENDENCIES.md`).
-3. ADR sur des définitions uniques de Sharpe/Sortino entre découverte, backtest et simulation.
-4. Couche fournisseurs : modèles normalisés validés à la frontière (patron OpenBB) et confiance par méthode
-   d'extraction (patron market-trackers).
-5. Rafraîchir le registre avant toute intégration : `npm run oss:registry`, puis `node scripts/oss-catalogue-doc.js`.
+Requires a decision or access:
+- Real provider keys + `ENABLE_LIVE_FETCH=true` to test Alpha Vantage / Finnhub / Twelve Data / FMP.
+- Real `SEC_CONTACT_EMAIL`; AMF / Info-financière (hosts not authorized in this session).
+- Named accounts (password, MFA); notifications outside the application (external channel); LLM narration for the assistant (egress).
+- Rendering of Bases tables in Obsidian (application not available here).
 
 
-## Reprise — audit global OPERATION OVERDRIVE (2026-12-21)
+## Resume — open source intelligence (2026-12-16)
 
-Réalisé : audit statique outillé reproductible (`npm run audit:static`), revue
-XSS/injection complète, CI épinglée SHA + dependabot, catalogue `public-apis`
-exploité (`docs/API-CATALOGUE.md`), démarrage réel et redémarrage vérifiés,
-rapport `docs/AUDIT-2026-12-21.md`, notes vault ajoutées.
+1. **Owner**: revoke the FMP key present in the history (commit `388d84b`); decide whether to rewrite the history
+   (destructive) or not.
+2. Add fast-check as a devDependency and property-based tests (justification in `DEPENDENCIES.md`).
+3. ADR on single definitions of Sharpe/Sortino across discovery, backtest and simulation.
+4. Provider layer: normalized models validated at the boundary (OpenBB pattern) and confidence per extraction
+   method (market-trackers pattern).
+5. Refresh the registry before any integration: `npm run oss:registry`, then `node scripts/oss-catalogue-doc.js`.
 
-Reste, par ordre de valeur :
 
-1. **Premier live réel** sur poste avec egress : `npm run ops:check` + observateur
-   `/health` — confirmer que les 31 fournisseurs remontent réellement (aucun
-   appel réseau possible depuis l'environnement d'audit).
-2. Propriétaire : révoquer la clé FMP de l'historique (`388d84b`) — toujours ouvert.
-3. Backlog candidats API (Duceus initiés EU, Registry Pages, EU ETF PRIIPs,
-   OpenMercantil) : spécification + licence + fixtures + test live dans cet ordre.
-4. TD-A1 : protocole `javascript:` sur `link()` Admin (voir TECH_DEBT).
-5. Intégrer shellcheck/gitleaks locaux dans RUNBOOK §outils quand l'accès aux
-   binaires est disponible.
+## Resume — global audit OPERATION OVERDRIVE (2026-12-21)
+
+Done: reproducible tooled static audit (`npm run audit:static`), full XSS/injection review, CI pinned by SHA +
+dependabot, `public-apis` catalogue used (`docs/API-CATALOGUE.md`), real start and restart verified, report
+`docs/AUDIT-2026-12-21.md`, vault notes added.
+
+Remaining, in order of value:
+
+1. **First real live run** on a machine with egress: `npm run ops:check` + `/health` watcher, to confirm that the 31
+   providers actually report (no network call is possible from the audit environment).
+2. Owner: revoke the FMP key from the history (`388d84b`) — still open.
+3. API candidate backlog (Duceus EU insiders, Registry Pages, EU ETF PRIIPs, OpenMercantil): specification + licence +
+   fixtures + live test, in this order.
+4. TD-A1: `javascript:` protocol on the admin `link()` (see TECH_DEBT).
+5. Integrate local shellcheck/gitleaks into RUNBOOK §tools when access to the binaries is available.
 ## OPERATION OVERDRIVE — 2026-12-21
 
-Livré : isolation des tests vis-à-vis du `.env` local, CI durcie (actions épinglées, zizmor,
-actionlint, shellcheck, npm audit, Dependabot), garde SSRF des webhooks (ADR-015), démarrage réel
-22 s → 2 s (ADR-014), mémoire technique du vault `16_Technique`, sondage réel des sources
-(`docs/verification/LIVE-PROBE-2026-12-21.md`). Prochaines actions : sur l'instance de production,
-définir `NODE_ENV=production`, `COOKIE_SECURE=true`, `SITE_URL`, `SEC_CONTACT_EMAIL`, créer la
-première sauvegarde (`npm run db:backup`) et revérifier FRED, US Treasury et AMF BDIF (non
-joignables depuis l'environnement cloud). Stooq/Yahoo sont limités depuis une IP partagée : une clé
-gratuite (Tiingo, EODHD, Twelve Data, Finnhub, Alpha Vantage) fiabilise les cours.
+Delivered: test isolation from the local `.env`, hardened CI (pinned actions, zizmor, actionlint, shellcheck, npm audit,
+Dependabot), SSRF guard on webhooks (ADR-015), real start time 22 s → 2 s (ADR-014), technical memory of the vault
+`16_Technique`, real probe of sources (`docs/verification/LIVE-PROBE-2026-12-21.md`). Next actions: on the production
+instance, set `NODE_ENV=production`, `COOKIE_SECURE=true`, `SITE_URL`, `SEC_CONTACT_EMAIL`, create the first backup
+(`npm run db:backup`) and re-check FRED, US Treasury and AMF BDIF (not reachable from the cloud environment).
+Stooq/Yahoo are rate-limited from a shared IP; a free key (Tiingo, EODHD, Twelve Data, Finnhub, Alpha Vantage) makes
+quotes more reliable.
 
-## OPERATION OVERDRIVE, passe dépôts — 2026-12-21
+## OPERATION OVERDRIVE, repository pass — 2026-12-21
 
-Livré : graphique Lightweight Charts (ADR-016), Alpha158 + analytique Qlib + étude réelle (ADR-017),
-statistiques Lean dans le backtest, qualité des historiques façon yfinance, routeur LLM façon
-litellm, SBOM CycloneDX, OSV-Scanner en CI. Prochaines actions : importer un ETF de référence (ex.
-CAC 40) puis renseigner `BACKTEST_BENCHMARK_TICKER` ; relancer `npm run research:alpha158`
-périodiquement (job planifié possible) ; validation walk-forward hors échantillon d'Alpha158 avant
-toute entrée dans le score ; persister le résumé `quality` des historiques (nécessite une
-migration) ; sonder IMF SDMX 3.0 sur une instance où l'hôte est autorisé.
+Delivered: Lightweight Charts chart (ADR-016), Alpha158 + Qlib analytics + real study (ADR-017), Lean statistics in the
+backtest, history quality in the yfinance style, LLM router in the litellm style, CycloneDX SBOM, OSV-Scanner in CI.
+Next actions: import a reference ETF (e.g. CAC 40), then set `BACKTEST_BENCHMARK_TICKER`; re-run
+`npm run research:alpha158` periodically (scheduled job possible); out-of-sample walk-forward validation of Alpha158
+before any entry into the score; persist the history `quality` summary (requires a migration); probe IMF SDMX 3.0 on an
+instance where the host is authorized.

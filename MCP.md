@@ -1,95 +1,108 @@
-# MCP.md — Interface Model Context Protocol (AEGIS)
+# MCP.md — Model Context Protocol interface (AEGIS)
 
-AEGIS expose 13 outils sécurisés, accessibles soit via **stdio JSON-RPC 2.0** (`npm run mcp`, avec `MERIDIEN_API_KEY` **obligatoire dans l'environnement** — le serveur refuse de démarrer sans clé ou avec une clé inactive/révoquée, code de sortie 2), soit via **HTTP** (`POST /api/v1/mcp/call` avec `Authorization: Bearer <key>` — une session cookie du terminal est refusée, `403`). Toute invocation est soumise à vérification de scope et journalisée dans `audit_log`.
+AEGIS exposes 21 secured tools, reachable either via **stdio JSON-RPC 2.0** (`npm run mcp`, with `AEGIS_API_KEY` **mandatory in the environment** — the server refuses to start without a key or with an inactive/revoked key, exit code 2), or via **HTTP** (`POST /api/v1/mcp/call` with `Authorization: Bearer <key>` — a terminal session cookie is refused, `403`). Every invocation is subject to a scope check and logged in `audit_log`.
 
-Règles du transport stdio : une requête sans `id` (notification JSON-RPC, ex. `notifications/initialized`) ne reçoit jamais de réponse ; une erreur métier (outil inconnu `-32000`, scope insuffisant `-32002`, chemin de note refusé) est renvoyée en erreur JSON-RPC sans interrompre le serveur. Les arguments sont validés côté serveur contre `inputSchema` (`required`, types et énumérations) avant le métier ; une violation renvoie `-32602`. Les noms de fichiers passés à `write_vault_note` sont confinés au vault (`VAULT_PATH_ESCAPE` sinon).
+Rules of the stdio transport: a request without `id` (JSON-RPC notification, e.g. `notifications/initialized`) never receives a response; a business error (unknown tool `-32000`, insufficient scope `-32002`, note path refused) is returned as a JSON-RPC error without stopping the server. Arguments are validated server-side against `inputSchema` (`required`, types and enumerations) before the business logic; a violation returns `-32602`. File names passed to `write_vault_note` are confined to the vault (`VAULT_PATH_ESCAPE` otherwise).
 
-## Catalogue des outils
+## Tool catalog
 
 ### 1. `get_company_context`
-- **Scope requis** : `read:vault`
-- **Entrée** : `{ "ticker": "AIR.PA" }`
-- **Sortie** : `{ ticker, read_at, vault_path, total_related_notes, analyses[], open_recommendations[], open_forecasts[], resolved_forecasts[], lessons[], recent_news[], exposed_strategies[] }`
+- **Required scope**: `read:vault`
+- **Input**: `{ "ticker": "AIR.PA" }`
+- **Output**: `{ ticker, read_at, vault_path, total_related_notes, analyses[], open_recommendations[], open_forecasts[], resolved_forecasts[], lessons[], recent_news[], exposed_strategies[] }`
 
 ### 2. `run_forecast`
-- **Scope requis** : `write:analyses`
-- **Entrée** : `{ "ticker": "AIR.PA", "horizon": "3M" }` (`1M | 3M | 6M | 1A`)
-- **Sortie** : `{ forecast, recommendation, vaultContext, artifacts }`
-- **Comportement** : lit le vault avant calcul et valide la fourchette, l'invalidation, les étiquettes et le garde-fou Discord. Un manque de données peut produire une prévision dégradée et une recommandation `surveiller` ; la provenance et les hypothèses doivent être examinées.
+- **Required scope**: `write:analyses`
+- **Input**: `{ "ticker": "AIR.PA", "horizon": "3M" }` (`1M | 3M | 6M | 1A`)
+- **Output**: `{ forecast, recommendation, vaultContext, artifacts }`
+- **Behavior**: reads the vault before computing and validates the range, the invalidation, the labels and the Discord safeguard. A lack of data can produce a degraded forecast and a `surveiller` recommendation; provenance and assumptions must be examined.
 
 ### 3. `write_vault_note`
-- **Scope requis** : `write:vault`
-- **Entrée** : `{ "id": "note_123", "type": "news", "ticker": "AIR.PA", "filename": "NEWS--2026-12-01--exemple.md", "autoBody": "...", "links": ["AIR.PA"], "tags": ["actualite"] }`
-- **Sortie** : `{ queued, id, path, conflict, hash }`
-- **Comportement** : upsert par `id` et préservation du bloc `HUMAN` non ambigu en l'absence d'édition externe simultanée ; en cas d'indisponibilité l'écriture peut être mise en file. Doublons d'ID, collisions ou blocs `HUMAN` mal formés sont refusés. Le mode REST impose un seul écrivain ; les contrôles de symlinks filesystem ne constituent pas une protection contre toutes les courses TOCTOU. Le type `journal` écrit dans `15_Journal/`.
+- **Required scope**: `write:vault`
+- **Input**: `{ "id": "note_123", "type": "news", "ticker": "AIR.PA", "filename": "NEWS--2026-12-01--exemple.md", "autoBody": "...", "links": ["AIR.PA"], "tags": ["actualite"] }`
+- **Output**: `{ queued, id, path, conflict, hash }`
+- **Behavior**: upsert by `id` and preservation of the unambiguous `HUMAN` block in the absence of a simultaneous external edit; if unavailable, the write can be queued. Duplicate IDs, collisions or malformed `HUMAN` blocks are refused. REST mode requires a single writer; the filesystem symlink checks do not protect against every TOCTOU race. The `journal` type writes to `15_Journal/`.
 
 ### 4. `list_open_forecasts`
-- **Scope requis** : `read:data`
-- **Entrée** : `{ "ticker": "AIR.PA" }` *(optionnel)*
-- **Sortie** : tableau des lignes `forecasts` où `status = 'open'`.
+- **Required scope**: `read:data`
+- **Input**: `{ "ticker": "AIR.PA" }` *(optional)*
+- **Output**: array of the `forecasts` rows where `status = 'open'`.
 
 ### 5. `propose_strategy`
-- **Scope requis** : `write:analyses`
-- **Entrée** : `{ "name": "Europe Cash-Flow", "risk_level": "moderee", "max_drawdown_pct": 15, "sectors": ["Industrie"], "exclusions": ["OR.PA"], "horizon": "3A", "yield_ratio": 45, "reinvest_dividends": true }`
-- **Sortie** : `{ id, slug, name, source, status: "proposée", allocations[], run: { cagr, volatility, sharpe, max_drawdown, vs_benchmark, methodology } }`. Les valeurs indisponibles sont `null`.
-- **Limites** : reconstitution des clôtures attestées avec l'allocation actuelle, donc biais d'anticipation ; pas de dividendes, frais, impôts, change, Sharpe ou indice inventés. La sélection peut utiliser des données de démonstration ou de provenance incertaine, signalées dans `source` et `methodology`. Une volatilité de sélection manquante est signalée et ne permet pas de vérifier le niveau de risque demandé.
+- **Required scope**: `write:analyses`
+- **Input**: `{ "name": "Europe Cash-Flow", "risk_level": "moderee", "max_drawdown_pct": 15, "sectors": ["Industrie"], "exclusions": ["OR.PA"], "horizon": "3A", "yield_ratio": 45, "reinvest_dividends": true }`
+- **Output**: `{ id, slug, name, source, status: "proposée", allocations[], run: { cagr, volatility, sharpe, max_drawdown, vs_benchmark, methodology } }`. Unavailable values are `null`.
+- **Limits**: historical reconstruction from attested closes with the current allocation, hence look-ahead bias; no invented dividends, fees, taxes, FX, Sharpe or index. The selection may use demo data or data of uncertain provenance, flagged in `source` and `methodology`. A missing selection volatility is flagged and does not allow the requested risk level to be checked.
 
 ### 6. `resolve_forecast`
-- **Scope requis** : `write:analyses`
-- **Entrée** : `{ "forecast_id": "fc_2026-12-01_AIR_PA", "outcome_price": 182.5 }` (`outcome_price` fini et positif, sinon 400)
-- **Sortie** : `{ forecast_id, outcome_price, outcome_verified, error_pct, direction_correct, in_band, brier, lesson, vault_queued, already_resolved }`.
-- **Important** : ce prix manuel n'est pas une clôture attestée (`outcome_verified: false`, `brier: null`, `lesson: null`) ; il est exclu de la calibration et ne déclenche pas de leçon. Il n'est pas automatiquement remplacé par un cours ultérieur. Une prévision déjà résolue est renvoyée sans recomptage et peut conserver un résultat antérieur vérifié. La résolution automatique exige une preuve distincte, les conditions de séance et une revue du calendrier détaillées dans [RUNBOOK.md](./RUNBOOK.md).
+- **Required scope**: `write:analyses`
+- **Input**: `{ "forecast_id": "fc_2026-12-01_AIR_PA", "outcome_price": 182.5 }` (`outcome_price` finite and positive, otherwise 400)
+- **Output**: `{ forecast_id, outcome_price, outcome_verified, error_pct, direction_correct, in_band, brier, lesson, vault_queued, already_resolved }`.
+- **Important**: this manual price is not an attested close (`outcome_verified: false`, `brier: null`, `lesson: null`); it is excluded from calibration and does not trigger a lesson. It is not automatically replaced by a later quote. An already resolved forecast is returned without being recounted and may keep an earlier verified outcome. Automatic resolution requires separate evidence, the trading session conditions and a calendar review detailed in [RUNBOOK.md](./RUNBOOK.md).
 
 ### 7. `list_insider_transactions`
-- **Scope requis** : `read:data`.
-- **Entrée** : `{ "ticker": "AAPL" }`.
-- **Sortie** : 100 dernières lignes Form 4 stockées, dates et URL source incluses.
-- Aucun appel réseau ni prédiction ; co-déclarants et amendements non consolidés.
-  Voir `docs/INSIDER.md` avant toute interprétation.
+- **Required scope**: `read:data`.
+- **Input**: `{ "ticker": "AAPL" }`.
+- **Output**: last 100 stored Form 4 rows, dates and source URL included.
+- No network call or prediction; co-filers and amendments are not consolidated.
+  See `docs/INSIDER.md` before any interpretation.
 
 ### 8. `list_political_disclosures`
-- **Scope** : `read:data` ; arguments facultatifs `ticker`, `person_id`, `country` (FR/US).
-- **Sortie** : `{data,meta,coverage}`, 50 lignes maximum. HATVP est un catalogue de
-  documents, pas une liste de transactions. US limité aux imports humains.
+- **Scope**: `read:data`; optional arguments `ticker`, `person_id`, `country` (FR/US).
+- **Output**: `{data,meta,coverage}`, 50 rows maximum. HATVP is a catalog of
+  documents, not a list of transactions. US is limited to human imports.
 
 ### 9. `get_market_movers`
-- **Scope** : `read:data` ; aucun argument.
-- **Sortie** : classement local de hausses, baisses et volumes, sources et dates.
-  Seed exclu ; pas de couverture exhaustive du marché ou de temps réel.
+- **Scope**: `read:data`; no arguments.
+- **Output**: local ranking of gains, losses and volumes, sources and dates.
+  Seed excluded; no exhaustive market coverage or real time.
 
 ### 10. `cross_reference_sources`
-- **Scope** : `read:data` ; `ticker` requis.
-- **Sortie** : chronologie 90 jours des pièces liées explicitement au symbole,
-  provenance et couverture incluses. Aucune causalité ni score prédictif.
+- **Scope**: `read:data`; `ticker` required.
+- **Output**: 90-day timeline of the items explicitly linked to the symbol,
+  provenance and coverage included. No causality or predictive score.
 
-Ces trois outils sont des lectures SQLite auditées, pas des collectes réseau.
-Références : `docs/POLITICAL-DISCLOSURES.md`, `docs/MARKET-MOVERS.md`,
+These three tools are audited SQLite reads, not network collections.
+References: `docs/POLITICAL-DISCLOSURES.md`, `docs/MARKET-MOVERS.md`,
 `docs/CROSS-REFERENCING.md`.
 
 ### 11. `list_dividend_events`
-- **Scope** : `read:data` ; `ticker` et `timing` (`upcoming`, `past`, `undated`) facultatifs.
-- **Sortie** : calendrier éligible (démonstration exclue), ex-date, paiement, annonce, statut, source,
-  `known_at` ; aucune date inventée, `record_date` toujours nulle. Voir `docs/DIVIDENDS.md`.
+- **Scope**: `read:data`; `ticker` and `timing` (`upcoming`, `past`, `undated`) optional.
+- **Output**: eligible calendar (demo excluded), ex-date, payment, announcement, status, source,
+  `known_at`; no invented date, `record_date` always null. See `docs/DIVIDENDS.md`.
 
 ### 12. `get_dividend_yields`
-- **Scope** : `read:data` ; `ticker` facultatif.
-- **Sortie** : rendement 12 mois recalculé avec son calcul, ou `unavailable_reason` ; taux de distribution
-  point-in-time si possible. Un rendement élevé est signalé, jamais présenté comme meilleur.
+- **Scope**: `read:data`; `ticker` optional.
+- **Output**: recomputed 12-month yield with its calculation, or `unavailable_reason`; point-in-time
+  payout ratio if possible. A high yield is flagged, never presented as better.
 
 ### 13. `list_alert_events`
-- **Scope** : `read:data` ; `unread_only` facultatif.
-- **Sortie** : déclenchements d'alertes **de la clé appelante uniquement** (un administrateur ne voit pas ceux
-  d'une autre clé). Observations sans attribution de cause. Voir `docs/ALERTS.md`.
+- **Scope**: `read:data`; `unread_only` optional.
+- **Output**: alert triggers of **the calling key only** (an administrator does not see those
+  of another key). Observations without attribution of cause. See `docs/ALERTS.md`.
 
 ### 14. `get_chart_series`
-- **Scope** : `read:data` ; `ticker` requis, `sessions` facultatif (20–400, défaut 120).
-- **Sortie** : chandeliers OHLC locaux + indicateurs alignés (SMA 20/50, EMA 20, RSI 14, MACD,
-  Bollinger 20×2) avec `null` pendant l'amorçage. Priorité aux cours éligibles ; repli explicite
-  `mode: 'demo'` (cours de démonstration, exclus de la recherche) et `meta.warnings`.
-  Usage descriptif — jamais une prévision ni un conseil.
+- **Scope**: `read:data`; `ticker` required, `sessions` optional (20–400, default 120).
+- **Output**: local OHLC candlesticks + aligned indicators (SMA 20/50, EMA 20, RSI 14, MACD,
+  Bollinger 20×2) with `null` during warm-up. Priority to eligible prices; explicit fallback
+  `mode: 'demo'` (demo prices, excluded from research) and `meta.warnings`.
+  Descriptive use — never a forecast or advice.
 
 ### 15. `get_ai_usage`
-- **Scope** : `read:data` ; `period` facultatif : `today` (défaut), `7d`, `30d`.
-- **Sortie** : synthèse du journal d'appels LLM (migration 031) : `total`, `count`, `by_model`,
-  `by_provider`, `by_status`, `tokens`, `avg_latency_ms`, `cost_eur_total` (0 pour les fournisseurs
-  gratuits — aucun tarif inventé). Aucun prompt, message ni secret n'est stocké ni exposé.
+- **Scope**: `read:data`; `period` optional: `today` (default), `7d`, `30d`.
+- **Output**: summary of the LLM call log (migration 031): `total`, `count`, `by_model`,
+  `by_provider`, `by_status`, `tokens`, `avg_latency_ms`, `cost_eur_total` (0 for free
+  providers — no invented price). No prompt, message or secret is stored or exposed.
+
+### 16–21. Data and provider status
+
+All six tools are read-only (`read:data`), read the local database only, and expose no key or secret.
+
+| Tool | Input | Output |
+| --- | --- | --- |
+| `get_macro_features` | none | Macro variables used by the algorithm (rates, slopes, VIX, credit spreads, inflation), macro regime and coverage. |
+| `get_macro_snapshot` | none | Latest official macro indicators and the 10Y−2Y slope, computed explicitly. |
+| `get_quote_consensus` | `ticker` optional | Agreement between price sources, with deviations in basis points. |
+| `list_amf_filings` | `ticker` optional | Local catalogue of AMF BDIF manager transactions (MAR art. 19), with official PDF links. |
+| `get_provider_health` | none | Reliability score, latency, remaining free quota and HTTP cache per provider. |
+| `get_provider_usage` | none | UTC counters (minute and day) of provider quota use. |

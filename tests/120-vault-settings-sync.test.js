@@ -92,7 +92,7 @@ async function waitFor(predicate, { timeoutMs = 5000, stepMs = 25 } = {}) {
 }
 
 test('Réglages vault : priorité réglage enregistré > configuration serveur, retour par null', () => {
-  const tmp = tmpDir('meridien-vset-');
+  const tmp = tmpDir('aegis-vset-');
   const db = openDatabase(':memory:');
   try {
     migrateUp(db);
@@ -124,43 +124,43 @@ test('Réglages vault : priorité réglage enregistré > configuration serveur, 
     assert.equal(eff.sources.sync_interval_minutes, 'server');
     assert.equal(eff.vault_path, target);
 
-    assert.throws(() => parseVaultSettingsInput({ sync_interval_minutes: 0 }), /entier entre 1 et 1440/);
-    assert.throws(() => parseVaultSettingsInput({ sync_interval_minutes: 1441 }), /entier entre 1 et 1440/);
-    assert.throws(() => parseVaultSettingsInput({ vault_mode: 'ftp' }), /Mode invalide/);
+    assert.throws(() => parseVaultSettingsInput({ sync_interval_minutes: 0 }), /integer between 1 and 1440/);
+    assert.throws(() => parseVaultSettingsInput({ sync_interval_minutes: 1441 }), /integer between 1 and 1440/);
+    assert.throws(() => parseVaultSettingsInput({ vault_mode: 'ftp' }), /Invalid mode/);
     assert.throws(() => parseVaultSettingsInput({ inconnu: 1 }), /Champs inconnus/);
-    assert.throws(() => parseVaultSettingsInput({ rest_key: 'a b' }), /sans espace/);
+    assert.throws(() => parseVaultSettingsInput({ rest_key: 'a b' }), /without spaces/);
   } finally {
     closeDatabase(db);
   }
 });
 
 test('Réglages vault : chemins dangereux refusés (relatif, système, dépôt, sauvegardes, fichier, lien)', () => {
-  const tmp = tmpDir('meridien-vpath-');
+  const tmp = tmpDir('aegis-vpath-');
   const config = baseConfig(tmp);
   const errorsFor = (p) => validateVaultPath(p, { config }).errors;
-  assert.match(errorsFor('relatif/vault').join(' '), /absolu/);
-  assert.match(errorsFor('/').join(' '), /trop large/);
-  assert.match(errorsFor('/etc/meridien').join(' '), /système/);
-  assert.match(errorsFor('/usr').join(' '), /système/);
-  assert.match(errorsFor(ROOT_DIR).join(' '), /dépôt/);
-  assert.match(errorsFor(path.dirname(ROOT_DIR)).join(' '), /dépôt|trop large/);
-  assert.match(errorsFor(path.join(ROOT_DIR, 'src', 'vault')).join(' '), /réservé/);
-  assert.match(errorsFor(config.vaultBackupDir).join(' '), /sauvegardes/);
-  assert.match(errorsFor(path.join(config.vaultBackupDir, 'sous')).join(' '), /sauvegardes/);
-  assert.match(errorsFor(tmp).join(' '), /sauvegardes|SQLite/, 'parent des sauvegardes et de la base refusé');
+  assert.match(errorsFor('relatif/vault').join(' '), /absolute/);
+  assert.match(errorsFor('/').join(' '), /too broad/);
+  assert.match(errorsFor('/etc/aegis').join(' '), /[Ss]ystem/);
+  assert.match(errorsFor('/usr').join(' '), /[Ss]ystem/);
+  assert.match(errorsFor(ROOT_DIR).join(' '), /repository/);
+  assert.match(errorsFor(path.dirname(ROOT_DIR)).join(' '), /repository|too broad/);
+  assert.match(errorsFor(path.join(ROOT_DIR, 'src', 'vault')).join(' '), /reserved/);
+  assert.match(errorsFor(config.vaultBackupDir).join(' '), /backup/);
+  assert.match(errorsFor(path.join(config.vaultBackupDir, 'sous')).join(' '), /backup/);
+  assert.match(errorsFor(tmp).join(' '), /backup|SQLite/, 'parent des sauvegardes et de la base refusé');
   const file = path.join(tmp, 'fichier.md');
   fs.writeFileSync(file, 'x');
-  assert.match(errorsFor(file).join(' '), /pas un dossier/);
+  assert.match(errorsFor(file).join(' '), /not a folder/);
   const real = path.join(tmp, 'reel');
   fs.mkdirSync(real);
   fs.symlinkSync(real, path.join(tmp, 'lien'));
-  assert.match(errorsFor(path.join(tmp, 'lien')).join(' '), /lien symbolique/);
+  assert.match(errorsFor(path.join(tmp, 'lien')).join(' '), /symbolic link/);
   const ok = validateVaultPath(path.join(tmp, 'nouveau', 'vault'), { config });
   assert.deepEqual(ok.errors, []);
   assert.equal(ok.checks.will_create, true);
   assert.equal(fs.existsSync(path.join(tmp, 'nouveau')), false, 'la validation ne crée rien');
-  const home = validateVaultPath('~/meridien-vault-test-inexistant', { config });
-  assert.equal(home.path, path.join(os.homedir(), 'meridien-vault-test-inexistant'));
+  const home = validateVaultPath('~/aegis-vault-test-inexistant', { config });
+  assert.equal(home.path, path.join(os.homedir(), 'aegis-vault-test-inexistant'));
 });
 
 test('Watcher : chemins ignorés et anti-rebond (une rafale = un rafraîchissement), fermeture propre', async () => {
@@ -201,7 +201,7 @@ test('Watcher : chemins ignorés et anti-rebond (une rafale = un rafraîchisseme
 });
 
 test('API vault : authentification admin, anti-CSRF par session, clé REST jamais renvoyée', async () => {
-  const tmp = tmpDir('meridien-vapi-');
+  const tmp = tmpDir('aegis-vapi-');
   const app = await startApp(tmp);
   try {
     const { ctx, call, admin } = app;
@@ -220,7 +220,7 @@ test('API vault : authentification admin, anti-CSRF par session, clé REST jamai
     const noCsrf = await call('/api/v1/admin/vault/settings', { method: 'PUT', headers: { Cookie: cookie }, body: { sync_interval_minutes: 10 } });
     assert.equal(noCsrf.status, 403);
     assert.equal(resolveVaultSettings({ db: ctx.db, config: ctx.vaultSync.baseConfig }).sources.sync_interval_minutes, 'server', 'rien enregistré sans CSRF');
-    const withCsrf = await call('/api/v1/admin/vault/settings', { method: 'PUT', headers: { Cookie: cookie, 'X-Requested-With': 'meridien-spa' }, body: { sync_interval_minutes: 10 } });
+    const withCsrf = await call('/api/v1/admin/vault/settings', { method: 'PUT', headers: { Cookie: cookie, 'X-Requested-With': 'aegis-spa' }, body: { sync_interval_minutes: 10 } });
     assert.equal(withCsrf.status, 200, withCsrf.text);
     assert.equal(withCsrf.json.settings.sync_interval_minutes, 10);
 
@@ -250,7 +250,7 @@ test('API vault : authentification admin, anti-CSRF par session, clé REST jamai
       assert.equal(okTest.json.rest.authenticated, true);
       const badTest = await call('/api/v1/admin/vault/settings/test', { method: 'POST', headers: admin, body: { vault_mode: 'rest', rest_key: 'mauvaise-cle-123' } });
       assert.equal(badTest.json.ok, false);
-      assert.match(badTest.json.errors.join(' '), /refusée/);
+      assert.match(badTest.json.errors.join(' '), /refused/);
       assert.equal(ctx.vault.mode, 'filesystem', 'le test ne reconfigure rien');
       assert.equal(ctx.db.prepare('SELECT updated_at FROM vault_settings WHERE id = 1').get().updated_at, before);
 
@@ -283,12 +283,12 @@ test('API vault : authentification admin, anti-CSRF par session, clé REST jamai
 });
 
 test('API vault : chemin invalide refusé, reconfiguration à chaud + synchronisation dans le nouveau vault, intervalle appliqué', async () => {
-  const tmp = tmpDir('meridien-vreconf-');
+  const tmp = tmpDir('aegis-vreconf-');
   const app = await startApp(tmp);
   try {
     const { ctx, call, admin } = app;
     const vaultBefore = ctx.vault;
-    for (const bad of ['relatif', '/etc/meridien', ROOT_DIR, path.join(tmp, 'backups')]) {
+    for (const bad of ['relatif', '/etc/aegis', ROOT_DIR, path.join(tmp, 'backups')]) {
       const res = await call('/api/v1/admin/vault/settings', { method: 'PUT', headers: admin, body: { vault_path: bad } });
       assert.equal(res.status, 400, `${bad} doit être refusé`);
       assert.ok(Array.isArray(res.json.errors) && res.json.errors.length);
@@ -340,7 +340,7 @@ test('API vault : chemin invalide refusé, reconfiguration à chaud + synchronis
 });
 
 test('Surveillance : une note créée dans Obsidian entre dans l’index et le contexte, sans toucher aux blocs HUMAN', async () => {
-  const tmp = tmpDir('meridien-vwatch-');
+  const tmp = tmpDir('aegis-vwatch-');
   const app = await startApp(tmp);
   try {
     const { ctx } = app;
@@ -371,7 +371,7 @@ test('Surveillance : une note créée dans Obsidian entre dans l’index et le c
 });
 
 test('Réglages vault au démarrage : réglage enregistré prioritaire sur .env, repli si inutilisable', async () => {
-  const tmp = tmpDir('meridien-vboot-');
+  const tmp = tmpDir('aegis-vboot-');
   const target = path.join(tmp, 'vault-enregistre');
   const db = openDatabase(path.join(tmp, 'db.sqlite'));
   try {
@@ -396,7 +396,7 @@ test('Réglages vault au démarrage : réglage enregistré prioritaire sur .env,
   const app2 = await startApp(tmp, { configOverrides: { providerSecretsKey: crypto.randomBytes(32).toString('base64') } });
   try {
     assert.equal(app2.ctx.vault.mode, 'filesystem');
-    assert.match(app2.ctx.vaultSync.status().last_error, /illisible|inutilisables/);
+    assert.match(app2.ctx.vaultSync.status().last_error, /[Uu]nreadable|[Uu]nusable/);
   } finally {
     await app2.close();
   }
@@ -415,7 +415,7 @@ test('Réglages vault au démarrage : réglage enregistré prioritaire sur .env,
     assert.equal(app3.ctx.vault.mode, 'filesystem');
     const status = app3.ctx.vaultSync.status();
     assert.equal(status.fallback_to_server_config, true);
-    assert.match(status.last_error, /injoignable au démarrage/);
+    assert.match(status.last_error, /unreachable at startup/);
     assert.equal(status.auto_sync.interval_minutes, 42);
   } finally {
     await app3.close();
@@ -425,7 +425,7 @@ test('Réglages vault au démarrage : réglage enregistré prioritaire sur .env,
 const commitCount = (root) => Number(execFileSync('git', ['rev-list', '--count', 'HEAD'], { cwd: root, stdio: 'pipe' }).toString().trim());
 
 test('Historique Git : aucun dépôt créé sans accord, `on` initialise, `off` ne commite plus, dépôt existant alimenté', async () => {
-  const tmp = tmpDir('meridien-vgit-');
+  const tmp = tmpDir('aegis-vgit-');
   try {
     const root = path.join(tmp, 'vault');
     const gitDir = path.join(root, '.git');
@@ -460,7 +460,7 @@ test('Historique Git : aucun dépôt créé sans accord, `on` initialise, `off` 
 });
 
 test('Historique Git : priorité réglage > VAULT_GIT_BACKUP > ask, valeurs refusées, accord lié au dossier', () => {
-  const tmp = tmpDir('meridien-vgitset-');
+  const tmp = tmpDir('aegis-vgitset-');
   const db = openDatabase(':memory:');
   try {
     migrateUp(db);
@@ -483,7 +483,7 @@ test('Historique Git : priorité réglage > VAULT_GIT_BACKUP > ask, valeurs refu
     assert.equal(resolve(config).git_backup, 'on', 'accord redonné avec le nouveau dossier');
     save({ git_backup: null });
     assert.equal(resolve(config).git_backup, 'off');
-    for (const bad of ['yes', 'ON', '', true, 1]) assert.throws(() => parseVaultSettingsInput({ git_backup: bad }), /ask, on ou off/);
+    for (const bad of ['yes', 'ON', '', true, 1]) assert.throws(() => parseVaultSettingsInput({ git_backup: bad }), /ask, on or off/);
     assert.throws(() => db.prepare("UPDATE vault_settings SET git_backup = 'oui'").run(), /CHECK/);
     assert.ok(productionConfigErrors(loadConfig({ appEnv: 'production', vaultGitBackup: 'oui' })).some((m) => /VAULT_GIT_BACKUP/.test(m)));
   } finally {
@@ -493,7 +493,7 @@ test('Historique Git : priorité réglage > VAULT_GIT_BACKUP > ask, valeurs refu
 });
 
 test('API vault : accord Git demandé, état exposé, synchronisation et sauvegarde de nuit sans échec', async () => {
-  const tmp = tmpDir('meridien-vgitapi-');
+  const tmp = tmpDir('aegis-vgitapi-');
   const app = await startApp(tmp);
   try {
     const { ctx, call, admin } = app;
@@ -516,7 +516,7 @@ test('API vault : accord Git demandé, état exposé, synchronisation et sauvega
 
     const bad = await put({ git_backup: 'toujours' });
     assert.equal(bad.status, 400);
-    assert.match(bad.json.error, /ask, on ou off/);
+    assert.match(bad.json.error, /ask, on or off/);
 
     const declined = await put({ git_backup: 'off' });
     assert.equal(declined.status, 200, declined.text);

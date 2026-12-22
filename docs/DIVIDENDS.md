@@ -1,102 +1,102 @@
-# Onglet Dividendes
+# Dividends tab
 
-Date : 15 décembre 2026 · cahier des charges §5.4 · aucune migration.
+Date: December 15, 2026 · specification §5.4 · no migration.
 
-## Avant / après
+## Before / after
 
-**Avant** : les dividendes n'apparaissaient que dans `/calendrier`, mélangés aux résultats et à la
-macro, via `GET /api/v1/calendar` qui renvoyait toutes les lignes, données de démonstration comprises,
-avec un `yield_pct` stocké dont l'origine et la date de cours n'étaient pas exposées.
+**Before**: dividends appeared only in `/calendrier`, mixed with results and
+macro, via `GET /api/v1/calendar`, which returned all rows, demo data included,
+with a stored `yield_pct` whose origin and price date were not exposed.
 
-**Après** :
+**After**:
 
-- `src/engine/dividends.js` : calendrier filtrable et rendement glissant **recalculé** :
-  - événements éligibles uniquement (démonstration/non vérifié exclus et comptés) ;
-  - `timing` relatif à la date de référence ; un événement sans ex-date reste « non daté » ;
-  - date d'enregistrement (record date) non stockée → toujours `null` / « Donnée manquante » ;
-  - rendement 12 mois = Σ versements dont l'ex-date ∈ ]as_of − 365 j ; as_of] ÷ dernier cours
-    éligible ≤ as_of (au plus 10 jours d'ancienneté), avec le calcul complet dans la réponse ;
-  - même ex-date chez deux sources : montant identique ⇒ fusion (signalée) ; montants ou devises
-    différents ⇒ divergence affichée avec les deux valeurs, rendement `null` ;
-  - devise du versement ≠ devise de cotation ⇒ `null` (aucune conversion silencieuse) ;
-  - rendement ≥ 8 % signalé « à vérifier » (cours en baisse, exceptionnel, non soutenable) ;
-  - fréquence **observée** sur 24 mois (mensuelle/trimestrielle/semestrielle/annuelle/irrégulière) ;
-  - soutenabilité (taux de distribution, couvertures) : non calculée, explicitement `null`.
-- API publique en lecture : `GET /api/v1/dividends`, `GET /api/v1/dividends/yields` (paramètres stricts,
-  inconnus/répétés refusés, date future refusée) — voir `openapi.yaml`.
-- Page `/dividendes` (groupe « Signaux ») : filtres, onglets accessibles Calendrier / Rendements
-  (flèches, Début/Fin), avertissement permanent « un rendement élevé n'est pas un meilleur investissement ».
-- Correctif d'accessibilité transversal découvert ici : l'accent du thème clair (`#87682B`) n'atteignait
-  que 4,45:1 sur ses propres puces (3,84:1 sur `bg-elev-2`) ; passé à `#735720` (≥ 4,88:1) dans le
-  terminal et `meridien.html`, paires composites ajoutées à `check:contracts` (15 paires).
-- Règle CSS globale `[hidden]{display:none !important}` : un style en ligne ne peut plus réafficher un
-  élément masqué (cause d'un bug réel trouvé au lot Rôles).
+- `src/engine/dividends.js`: filterable calendar and **recomputed** trailing yield:
+  - eligible events only (demo/unverified excluded and counted);
+  - `timing` relative to the reference date; an event without an ex-date remains "undated";
+  - record date not stored → always `null` / "Missing data";
+  - 12-month yield = Σ payments whose ex-date ∈ ]as_of − 365 d; as_of] ÷ latest eligible
+    price ≤ as_of (at most 10 days old), with the full computation in the response;
+  - same ex-date from two sources: identical amount ⇒ merge (flagged); different amounts or
+    currencies ⇒ divergence displayed with both values, yield `null`;
+  - payment currency ≠ quote currency ⇒ `null` (no silent conversion);
+  - yield ≥ 8% flagged "to be checked" (falling price, special, unsustainable);
+  - **observed** frequency over 24 months (monthly/quarterly/semi-annual/annual/irregular);
+  - sustainability (payout ratio, coverage ratios): not computed, explicitly `null`.
+- Public read API: `GET /api/v1/dividends`, `GET /api/v1/dividends/yields` (strict parameters,
+  unknown/repeated refused, future date refused) — see `openapi.yaml`.
+- `/dividendes` page ("Signals" group): filters, accessible Calendar / Yields tabs
+  (arrows, Home/End), permanent warning "a high yield is not a better investment".
+- Cross-cutting accessibility fix discovered here: the light theme accent (`#87682B`) reached
+  only 4.45:1 on its own chips (3.84:1 on `bg-elev-2`); changed to `#735720` (≥ 4.88:1) in the
+  terminal and `aegis.html`, composite pairs added to `check:contracts` (15 pairs).
+- Global CSS rule `[hidden]{display:none !important}`: an inline style can no longer redisplay a
+  hidden element (cause of a real bug found in the Roles batch).
 
-## Revue quantitative indépendante
+## Independent quantitative review
 
-Le calcul nominal (une ex-date, un versement, statuts propres) a été jugé correct. Défauts vérifiés
-puis corrigés et couverts par des tests (suite 58, 5 tests) :
+The nominal computation (one ex-date, one payment, clean statuses) was judged correct. Defects verified,
+then fixed and covered by tests (suite 58, 5 tests):
 
-1. Ordinaire + exceptionnel le même jour chez une même source : marqué à tort « divergent » (montants
-   différents) ou fusionné à tort (montants égaux, rendement divisé par deux) → somme par source,
-   puis comparaison des totaux entre sources.
-2. Lignes annulées ou estimées additionnées → exclues, listées dans `excluded_status_rows`.
-3. Payeur annuel dont l'ex-date avance d'un jour : deux dividendes dans la fenêtre (rendement doublé)
-   → drapeau `window_may_double_count_check_dates` (écart ≥ 330 j ou dépassement de la fréquence).
-4. Calendrier à une date passée montrant des annonces postérieures → un événement futur ou non daté
-   n'est listé que s'il était connu (annonce, sinon stockage) à la date de référence ; `known_at` exposé.
-5. Fréquence affirmée sur moins de 24 mois d'historique → `insufficient_history` ; versements
-   hebdomadaires plus étiquetés « mensuels ».
-6. Drapeau de doublon calculé sur 24 mois → limité à la fenêtre de 12 mois.
-7. Troncature non signalée → nombre affiché/total visible dans les deux onglets.
-8. Libellés : « détachés » au lieu de « versés » ; puce « estimation » réservée au statut estimé ;
-   pas de puce « à venir » sur un événement annulé ; rendement non mis en gras.
-9. Filtre devise de sens différent selon l'onglet → devise de cotation partout.
-10. Risque signalé côté ingestion : Yahoo `GBp`/`GBX`/`ZAc`/`ILA` mis en majuscules devenaient
-    `GBP`/`ZAR`/`ILS` (montants 100× trop grands) → versements ignorés, test ajouté (suite 09).
-11. Cours de référence non attesté signalé (`reference_price_not_attested`).
+1. Ordinary + special on the same day from the same source: wrongly marked "divergent" (different
+   amounts) or wrongly merged (equal amounts, yield halved) → sum per source,
+   then comparison of totals across sources.
+2. Cancelled or estimated rows added up → excluded, listed in `excluded_status_rows`.
+3. Annual payer whose ex-date moves one day earlier: two dividends in the window (yield doubled)
+   → flag `window_may_double_count_check_dates` (gap ≥ 330 d or frequency exceeded).
+4. Calendar at a past date showing later announcements → a future or undated event
+   is listed only if it was known (announcement, otherwise storage) at the reference date; `known_at` exposed.
+5. Frequency asserted on less than 24 months of history → `insufficient_history`; weekly
+   payments no longer labeled "monthly".
+6. Duplicate flag computed over 24 months → limited to the 12-month window.
+7. Truncation not reported → displayed/total count visible in both tabs.
+8. Labels: "gone ex-dividend" instead of "paid"; "estimate" chip reserved for the estimated status;
+   no "upcoming" chip on a cancelled event; yield not shown in bold.
+9. Currency filter with a different meaning depending on the tab → quote currency everywhere.
+10. Risk flagged on the ingestion side: Yahoo `GBp`/`GBX`/`ZAc`/`ILA` upper-cased became
+    `GBP`/`ZAR`/`ILS` (amounts 100× too large) → payments ignored, test added (suite 09).
+11. Unattested reference price flagged (`reference_price_not_attested`).
 
-Non corrigé (documenté) : fuseau UTC des ex-dates Yahoo (décalage possible d'un jour sur certaines
-places), absence de détection des divisions d'actions dans la fenêtre, classement par rendement
-conservé (demandé par le cahier des charges) mais sans mise en valeur et sous avertissement.
+Not fixed (documented): UTC time zone of Yahoo ex-dates (possible one-day shift on some
+exchanges), no detection of stock splits within the window, ranking by yield
+kept (required by the specification) but without emphasis and under a warning.
 
-## Vérification
+## Verification
 
-- `node --test tests/58-dividends.test.js` : consolidation, fréquence, calendrier (exclusion seed, non
-  daté, record date, filtres, pagination, 9 entrées invalides), rendement (5 % exact, cours futur
-  ignoré, doublon fusionné, divergence conservée, devise, cours ancien, rendement élevé, rendement
-  stocké jamais réutilisé), API (validation stricte, seed exclu), page servie.
-- `tests/12-spa-pages.test.js` : rendu `/dividendes` sur base de démonstration (aucun dividende fictif
-  présenté comme réel, onglets présents).
-- `tests/browser/dividends.cjs` sur instance isolée peuplée de fixtures `fixture:browser-check`
-  (non réelles) : lien de navigation `aria-current`, calendrier, record date manquante, onglets au
-  clavier, divergence, devise, rendement élevé ; axe WCAG 2.2 AA sur les deux onglets, 1440/390 px,
-  thèmes clair/sombre — `docs/verification/dividends-browser.json`.
+- `node --test tests/58-dividends.test.js`: consolidation, frequency, calendar (seed exclusion, undated,
+  record date, filters, pagination, 9 invalid inputs), yield (exact 5%, future price
+  ignored, duplicate merged, divergence kept, currency, old price, high yield, stored
+  yield never reused), API (strict validation, seed excluded), page served.
+- `tests/12-spa-pages.test.js`: `/dividendes` rendering on a demo database (no fictitious dividend
+  presented as real, tabs present).
+- `tests/browser/dividends.cjs` on an isolated instance populated with `fixture:browser-check`
+  fixtures (not real): navigation link `aria-current`, calendar, missing record date, keyboard
+  tabs, divergence, currency, high yield; axe WCAG 2.2 AA on both tabs, 1440/390 px,
+  light/dark themes — `docs/verification/dividends-browser.json`.
 
-## Limites
+## Limitations
 
-- Aucune donnée réelle : la qualité dépend des sources configurées (flux sous licence, Yahoo, FMP).
-  Les montants Yahoo sont ceux du fournisseur (éventuellement ajustés des divisions) et son
-  `fiscal_year` est l'année de l'ex-date, pas un exercice comptable.
-- Pas de rendement prévisionnel (forward) ni indiqué : seulement historique (trailing). **Décision
-  (REJETÉ en l'état, 15/12/2026)** : un rendement indiqué = prochain dividende annoncé × fréquence. Il
-  exige (1) un versement futur connu à la date de référence — Yahoo ne publie que l'historique, et les
-  événements futurs du jeu de démonstration sont exclus par la politique de sources ; (2) de savoir si ce
-  versement est ordinaire ou exceptionnel — le schéma n'a qu'un libellé libre (`label`), sans marqueur
-  fiable. L'annualiser par devinette du libellé reviendrait à fabriquer un chiffre. Condition de reprise :
-  une source qui publie les annonces futures avec un type de distribution structuré (ordinaire /
-  exceptionnel), puis une colonne dédiée via migration.
-- Soutenabilité partielle : taux de distribution = dividendes détachés sur 12 mois ÷ BPA des 4 derniers trimestres
-  consécutifs publiés au plus tard à la date de référence (sources éligibles). BPA négatif ou nul → aucun ratio ;
-  distribution supérieure au bénéfice signalée. La devise du BPA n'est pas stockée : supposée égale à la devise de
-  cotation (hypothèse affichée). Couverture par flux de trésorerie libre et endettement : non calculés (nombre
-  d'actions indisponible).
-- Vue mensuelle livrée (onglet « Mois », 15/12/2026) : grille lundi–dimanche sur grand écran, agenda des seuls jours
-  avec événements en dessous de 980 px, navigation mois précédent/suivant (focus conservé), filtres partagés ;
-  une société par jour, sources listées, « N sources concordantes » ou « Sources divergentes ». Seules les ex-dates
-  stockées sont placées (aucune extrapolation de fréquence). Contrôle : `tests/browser/dividends-month.cjs` 4/4.
-- Filtre « Watchlist seulement » (`watchlist=1` sur `/api/v1/dividends` et `/yields`, onglets Calendrier, Mois et
-  Rendements) ; il réutilise la watchlist des sociétés, pas une liste propre aux dividendes. Outils MCP en lecture : `list_dividend_events`,
-  `get_dividend_yields` (voir `MCP.md`).
-- Le cours est supposé coté dans la devise de la société (`companies.currency`), faute de colonne
-  devise sur `quotes_daily`.
+- No real data: quality depends on the configured sources (licensed feeds, Yahoo, FMP).
+  Yahoo amounts are the provider's (possibly split-adjusted) and its
+  `fiscal_year` is the year of the ex-date, not an accounting fiscal year.
+- No forward or indicated yield: trailing only. **Decision
+  (REJECTED as things stand, 15/12/2026)**: an indicated yield = next announced dividend × frequency. It
+  requires (1) a future payment known at the reference date — Yahoo publishes only history, and the
+  future events of the demo dataset are excluded by the source policy; (2) knowing whether that
+  payment is ordinary or special — the schema has only a free label (`label`), with no reliable
+  marker. Annualizing it by guessing from the label would amount to fabricating a figure. Condition for resuming:
+  a source that publishes future announcements with a structured distribution type (ordinary /
+  special), then a dedicated column via migration.
+- Partial sustainability: payout ratio = dividends gone ex over 12 months ÷ EPS of the last 4 consecutive
+  quarters published no later than the reference date (eligible sources). Negative or zero EPS → no ratio;
+  a distribution exceeding earnings is flagged. The EPS currency is not stored: assumed equal to the quote
+  currency (assumption displayed). Free cash flow coverage and leverage: not computed (share
+  count unavailable).
+- Monthly view delivered ("Month" tab, 15/12/2026): Monday–Sunday grid on large screens, agenda of only the days
+  with events below 980 px, previous/next month navigation (focus kept), shared filters;
+  one company per day, sources listed, "N concordant sources" or "Divergent sources". Only stored
+  ex-dates are placed (no frequency extrapolation). Check: `tests/browser/dividends-month.cjs` 4/4.
+- "Watchlist only" filter (`watchlist=1` on `/api/v1/dividends` and `/yields`, Calendar, Month and
+  Yields tabs); it reuses the company watchlist, not a dividend-specific list. Read-only MCP tools: `list_dividend_events`,
+  `get_dividend_yields` (see `MCP.md`).
+- The price is assumed to be quoted in the company's currency (`companies.currency`), for lack of a
+  currency column on `quotes_daily`.

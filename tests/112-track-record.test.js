@@ -40,6 +40,7 @@ test('Empreinte : déterministe, indépendante de l’ordre de lecture, sensible
   const a = registryFingerprint(rows);
   assert.equal(a.count, 2);
   assert.match(a.head, /^[0-9a-f]{64}$/);
+  assert.equal(registryFingerprint([]).head, 'fc79ca88ee8932c3d68fe7cadf60709eb2915adf9f4e92fab88a4bc177134bcb', 'the first link of the published chain never changes');
   assert.equal(registryFingerprint([...rows].reverse()).head, a.head);
   assert.notEqual(registryFingerprint([{ ...rows[0], p50: 499 }, rows[1]]).head, a.head, 'P50 réécrit → empreinte différente');
   assert.notEqual(registryFingerprint([rows[1]]).head, a.head, 'prévision supprimée → empreinte différente');
@@ -97,7 +98,7 @@ test('Registre : seules les échéances attestées comptent ; démonstration exc
 });
 
 test('API : /api/v1/track-record public, export CSV, paramètres stricts, page /registre servie', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-registry-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-registry-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'bk') } });
   const server = createHttpServer(ctx);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -106,7 +107,7 @@ test('API : /api/v1/track-record public, export CSV, paramètres stricts, page /
     const res = await fetch(`${base}/api/v1/track-record`);
     assert.equal(res.status, 200, 'lecture publique sans clé');
     const body = await res.json();
-    assert.equal(body.version, 'meridien-track-record-1.0.0');
+    assert.equal(body.version, 'aegis-track-record-1.0.0');
     assert.ok(body.live && body.replay && body.directional_call);
     const csv = await fetch(`${base}/api/v1/track-record?format=csv`);
     assert.match(csv.headers.get('content-type'), /^text\/csv/);

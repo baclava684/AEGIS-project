@@ -1,20 +1,20 @@
-# ADR-007 : Durcissement de l'API, sessions du terminal et workflow d'administration
+# ADR-007: API hardening, terminal sessions and administration workflow
 
-- **Statut** : Accepté
-- **Date** : 2026-12-02
+- **Status**: Accepted
+- **Date**: 2026-12-02
 
-## Contexte
-L'API REST exposait plusieurs écritures sans authentification (lancement d'analyse, résolution de prévision, génération de stratégie ou de rapport, ingestion Discord), sans en-têtes de sécurité, sans pagination, et le terminal web retombait sur le tableau de bord pour toute route inconnue. Les demandes d'accès étaient enregistrées mais jamais traitées, et la table `journal_posts` n'était reliée ni à l'API ni au vault.
+## Context
+The REST API exposed several writes without authentication (running an analysis, resolving a forecast, generating a strategy or a report, Discord ingestion), without security headers, without pagination, and the web terminal fell back to the dashboard for any unknown route. Access requests were recorded but never processed, and the `journal_posts` table was connected neither to the API nor to the vault.
 
-## Décision
-- **Écritures authentifiées par défaut** (`REQUIRE_AUTH_FOR_WRITES=true`) : clé API scoppée (`write:analyses`) ou session cookie. `401` sans principal, `403` sans scope. Le mode démonstration (`REQUIRE_AUTH_FOR_WRITES=false`) est une option explicite, jamais un défaut ; l'administration (`/api/v1/admin/*`, `/api/v1/jobs/:name/run`) et le pont MCP restent toujours protégés.
-- **Sessions du terminal** : `POST /api/v1/auth/login` échange une clé API valide contre un cookie `mrd_session` signé HMAC-SHA256, `HttpOnly`, `SameSite=Strict`, à durée limitée. Toute écriture par session exige l'en-tête `X-Requested-With: meridien-spa` (anti-CSRF). Les scopes sont relus en base à chaque requête : révoquer la clé invalide les sessions.
-- **Workflow des demandes d'accès** : statuts `pending` / `approved` / `rejected` (migration `002`) ; l'approbation crée une clé à moindre privilège (`read:data`, `read:vault`), refuse l'escalade vers `admin:jobs`, ne renvoie la clé en clair qu'une seule fois et journalise la décision.
-- **Durcissement HTTP** : en-têtes de sécurité systématiques, CSP à nonce pour le terminal (code client servi sous `/app.js`, aucun script inline), CSP sans origine externe pour la vitrine, `application/json` obligatoire pour les corps de requête, rate-limit global (lectures 600/min/IP, écritures 60/min/clé), pagination stricte (`limit`/`offset`, `400` si invalides), `404` réel pour les routes SPA inconnues.
-- **Journal** : `GET/POST /api/v1/journal` et `GET /api/v1/journal/{slug}` ; chaque article est écrit de façon idempotente en base et dans le vault (`15_Journal/POST--<slug>.md`, bloc `HUMAN` préservé).
-- **Revue humaine** : la colonne `forecasts.review_flagged` est posée par le pipeline (prévision dégradée, confiance < 0,45, garde-fou Discord) et levée via `POST /api/v1/forecasts/{id}/review`.
-- **Vitrine** : le formulaire d'accès et le téléchargement du rapport appellent l'API réelle quand la page est servie en http(s), et conservent un repli de démonstration explicitement étiqueté hors ligne.
+## Decision
+- **Writes authenticated by default** (`REQUIRE_AUTH_FOR_WRITES=true`): scoped API key (`write:analyses`) or session cookie. `401` without a principal, `403` without the scope. Demo mode (`REQUIRE_AUTH_FOR_WRITES=false`) is an explicit option, never a default; administration (`/api/v1/admin/*`, `/api/v1/jobs/:name/run`) and the MCP bridge always remain protected.
+- **Terminal sessions**: `POST /api/v1/auth/login` exchanges a valid API key for a `mrd_session` cookie signed with HMAC-SHA256, `HttpOnly`, `SameSite=Strict`, with a limited lifetime. Every write by session requires the `X-Requested-With: aegis-spa` header (anti-CSRF). Scopes are re-read from the database on each request: revoking the key invalidates the sessions.
+- **Access request workflow**: statuses `pending` / `approved` / `rejected` (migration `002`); approval creates a least-privilege key (`read:data`, `read:vault`), refuses escalation to `admin:jobs`, returns the key in clear text only once and logs the decision.
+- **HTTP hardening**: systematic security headers, nonce-based CSP for the terminal (client code served under `/app.js`, no inline script), CSP with no external origin for the landing page, `application/json` mandatory for request bodies, global rate limit (reads 600/min/IP, writes 60/min/key), strict pagination (`limit`/`offset`, `400` if invalid), real `404` for unknown SPA routes.
+- **Journal**: `GET/POST /api/v1/journal` and `GET /api/v1/journal/{slug}`; each article is written idempotently to the database and to the vault (`15_Journal/POST--<slug>.md`, `HUMAN` block preserved).
+- **Human review**: the `forecasts.review_flagged` column is set by the pipeline (degraded forecast, confidence < 0.45, Discord safeguard) and cleared via `POST /api/v1/forecasts/{id}/review`.
+- **Landing page**: the access form and the report download call the real API when the page is served over http(s), and keep an explicitly labelled demo fallback offline.
 
-## Conséquences
-- Les tests d'intégration doivent envoyer la clé admin sur les écritures qu'ils exercent (tests 06 et 07 mis à jour).
-- Une instance de démonstration locale doit déclarer `REQUIRE_AUTH_FOR_WRITES=false` en connaissance de cause.
+## Consequences
+- Integration tests must send the admin key on the writes they exercise (tests 06 and 07 updated).
+- A local demo instance must declare `REQUIRE_AUTH_FOR_WRITES=false` knowingly.

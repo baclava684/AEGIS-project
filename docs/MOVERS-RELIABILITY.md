@@ -1,79 +1,79 @@
-# Mouvements locaux — provenance et robustesse
+# Local movers — provenance and robustness
 
-14 décembre 2026.
+14 December 2026.
 
-## Changements effectifs
+## Actual changes
 
-`src/engine/movers.js` distingue désormais `retrieved_at` (null tant qu’inconnu),
-`stored_at` (création SQLite) et `updated_at` (mise à jour locale). Aucun de ces deux
-derniers champs ne prouve une récupération externe. Le tableau affiche donc le
-badge de donnée manquante à la place d’une fausse date de collecte.
+`src/engine/movers.js` now distinguishes `retrieved_at` (null while unknown),
+`stored_at` (SQLite creation) and `updated_at` (local update). Neither of these last
+two fields proves an external retrieval. The table therefore shows the
+missing-data badge instead of a false collection date.
 
-Les sources vides sont écartées de la sélection de date et des observations
-courantes, comme les sources seed/unverified déjà exclues. Un prédécesseur de
-provenance non admissible exclut la comparaison ; on ne saute pas silencieusement
-ce prédécesseur pour produire une variation contre une autre date.
+Empty sources are removed from the date selection and from current
+observations, like the seed/unverified sources already excluded. A predecessor with
+inadmissible provenance excludes the comparison; we do not silently skip
+that predecessor to produce a change against another date.
 
-Les variations non finies (débordement arithmétique) sont exclues avant classement
-et sérialisation JSON. Le compteur `coverage.excluded_by_reason` distingue :
-clôture courante invalide, clôture précédente invalide, source précédente non
-admissible et variation non finie. Les motifs sont exclusifs ; leur somme égale
-`coverage.excluded`. Les observations déjà écartées en SQL pour leur source ne
-sont pas dans ce compteur : ce n’est pas une mesure globale de qualité de la base.
+Non-finite changes (arithmetic overflow) are excluded before ranking
+and JSON serialization. The `coverage.excluded_by_reason` counter distinguishes:
+invalid current close, invalid previous close, inadmissible previous
+source and non-finite change. The reasons are exclusive; their sum equals
+`coverage.excluded`. Observations already removed in SQL because of their source are
+not in this counter: it is not a global measure of database quality.
 
-Les réponses ajoutent `previous_close_attested` et `comparison_attested` : seule
-une paire dont les deux clôtures passent le validateur existant est déclarée
-attestée. `close_attested` conserve sa signification de clôture courante seulement.
-Une attestation reste déclarative, pas une preuve cryptographique ou indépendante.
+Responses add `previous_close_attested` and `comparison_attested`: only
+a pair whose two closes pass the existing validator is declared
+attested. `close_attested` keeps its meaning of current close only.
+An attestation remains declarative, not a cryptographic or independent proof.
 
-La fonction interne exige une limite entière 1–100 et un pays à deux lettres
-majuscules (ou null). HTTP conserve son plafond existant de limit et refuse les
-formats pays invalides ; un code à deux lettres n’est pas une vérification complète
-du registre ISO. Le formulaire omet un pays vide et normalise les saisies en majuscules.
+The internal function requires an integer limit 1–100 and a two-letter uppercase
+country (or null). HTTP keeps its existing limit cap and refuses invalid
+country formats; a two-letter code is not a full check
+against the ISO register. The form omits an empty country and normalises input to uppercase.
 
 ## Interface
 
-`src/web/appClient.js` permet toujours l’actualisation sans pays. Le champ est limité
-à deux lettres et son motif accepte la saisie en minuscules avant normalisation.
-`src/web/appHtml.js` donne aux liens de tableau une couleur de texte contrastée
-et un soulignement explicite. Cette correction vient d’un échec axe réellement
-observé sur les liens d’un tableau movers rempli, en thème sombre.
+`src/web/appClient.js` still allows refreshing without a country. The field is limited
+to two letters and its pattern accepts lowercase input before normalisation.
+`src/web/appHtml.js` gives table links a contrasting text color
+and an explicit underline. This fix comes from an axe failure actually
+observed on the links of a populated movers table, in dark theme.
 
-OpenAPI documente le pays, les champs temporels, les attestations séparées et les
-motifs d’exclusion. Aucune migration, nouvelle route, clé ou dépendance runtime.
+OpenAPI documents the country, the time fields, the separate attestations and the
+exclusion reasons. No migration, new route, key or runtime dependency.
 
-## Tests réellement exécutés
+## Tests actually run
 
-- Suite 40 : trois tests supplémentaires, récupération inconnue vs stockage,
-  attestation courante seule puis paire attestée, bornes et pays, débordement
-  numérique, source vide et prédécesseur non contourné.
-- Suite 42 : HTTP 400 sur pays invalide ou vide explicitement transmis.
-- `npm run verify:all` final : **377 tests / 23 suites / 0 échec**, syntaxe 178 JS,
-  lint/contrats/build/smoke réussis.
-- Chromium 158/axe : quatre combinaisons 1440/390 px × clair/sombre, avec un
-  classement rempli de cours synthétiques, affichage du badge manquant, concordance
-  du JSON et actualisation du formulaire sans pays (HTTP 200). Aucun problème
-  axe détecté, débordement horizontal ou erreur JavaScript.
-  Preuve : `docs/verification/movers-provenance-browser.json`.
-- Contrats, whitespace et OpenAPI contrôlés après rédaction.
+- Suite 40: three additional tests, unknown retrieval vs storage,
+  current-only attestation then attested pair, bounds and country, numeric
+  overflow, empty source and predecessor not bypassed.
+- Suite 42: HTTP 400 on an invalid country or an explicitly passed empty one.
+- Final `npm run verify:all`: **377 tests / 23 suites / 0 failed**, syntax 178 JS,
+  lint/contracts/build/smoke passed.
+- Chromium 158/axe: four combinations 1440/390 px × light/dark, with a
+  ranking populated with synthetic prices, display of the missing badge, JSON
+  consistency and form refresh without a country (HTTP 200). No axe
+  issue detected, no horizontal overflow and no JavaScript error.
+  Evidence: `docs/verification/movers-provenance-browser.json`.
+- Contracts, whitespace and OpenAPI checked after writing.
 
-Un premier contrôle clair avait été lancé avant stabilisation de la couleur du
-texte : l’attente du thème a été rendue explicite. Le défaut réel de contraste des
-liens sombres a ensuite été reproduit puis corrigé, sans ignorer de règle axe.
+A first light-theme check had been launched before the text color had
+stabilised: the wait for the theme was made explicit. The real contrast defect of
+dark-theme links was then reproduced and fixed, without ignoring any axe rule.
 
-## Limites inchangées
+## Unchanged limits
 
-Univers SQLite local, pas palmarès exhaustif ou temps réel. La sélection charge
-encore les observations de l’univers local pour les classer ; le nombre de lignes
-retournées ne borne pas le coût SQL sur une base de très grande taille. Pas de
-benchmark de production revendiqué.
+Local SQLite universe, not an exhaustive or real-time league table. The selection still loads
+the observations of the local universe to rank them; the number of rows
+returned does not bound the SQL cost on a very large database. No
+production benchmark claimed.
 
-Les variations restent brutes, non corrigées des splits/dividendes, contre la
-précédente observation disponible et non nécessairement la séance précédente.
-Pas de calendrier de bourse exhaustif ou filtre de fraîcheur automatique ajouté.
-Les volumes sont des nombres de titres, pas des montants comparables entre devises.
-Pas de validation réseau réelle, backtest ou conseil financier dans cette tranche.
+Changes remain raw, not adjusted for splits/dividends, against the
+previous available observation and not necessarily the previous trading session.
+No exhaustive exchange calendar or automatic freshness filter added.
+Volumes are share counts, not amounts comparable across currencies.
+No real network validation, backtest or financial advice in this slice.
 
-Recherche préalable : revue du schéma quotes_daily, du validateur hasVerifiedClose,
-des requêtes de prédécesseur, des tests 40 et des routes/formulaire existants.
-Les prix et attestations de test sont uniquement des fixtures synthétiques.
+Prior research: review of the quotes_daily schema, the hasVerifiedClose validator,
+the predecessor queries, tests 40 and the existing routes/form.
+The test prices and attestations are synthetic fixtures only.

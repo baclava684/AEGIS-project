@@ -21,15 +21,15 @@ const ISIN_RE = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
 export function readWatchlist(file = DEFAULT_WATCHLIST) {
   const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
   const list = Array.isArray(doc) ? doc : doc.companies;
-  if (!Array.isArray(list) || !list.length) throw new Error('Liste de suivi vide ou illisible.');
+  if (!Array.isArray(list) || !list.length) throw new Error('Watchlist empty or unreadable.');
   const seen = new Set();
   return list.map((c, i) => {
     const ticker = String(c?.ticker || '').trim().toUpperCase();
     const isin = c?.isin ? String(c.isin).trim().toUpperCase() : null;
-    if (!TICKER_RE.test(ticker) || seen.has(ticker)) throw new Error(`Liste de suivi : ticker invalide ou dupliqué (entrée ${i + 1}).`);
-    if (isin && !ISIN_RE.test(isin)) throw new Error(`Liste de suivi : ISIN invalide pour ${ticker}.`);
+    if (!TICKER_RE.test(ticker) || seen.has(ticker)) throw new Error(`Watchlist: invalid or duplicate ticker (entry ${i + 1}).`);
+    if (isin && !ISIN_RE.test(isin)) throw new Error(`Watchlist: invalid ISIN for ${ticker}.`);
     for (const field of ['name', 'sector', 'country', 'currency']) {
-      if (typeof c[field] !== 'string' || !c[field].trim()) throw new Error(`Liste de suivi : ${field} manquant pour ${ticker}.`);
+      if (typeof c[field] !== 'string' || !c[field].trim()) throw new Error(`Watchlist: ${field} missing for ${ticker}.`);
     }
     seen.add(ticker);
     return {
@@ -45,7 +45,7 @@ export function initializeRealWorkspace(db, { adminApiKey, watchlistFile = DEFAU
   const now = new Date().toISOString();
   if (adminApiKey && db.prepare('SELECT COUNT(*) AS c FROM api_keys').get().c === 0) {
     db.prepare('INSERT INTO api_keys (id, name, key_hash, scopes_json, active, created, role) VALUES (?, ?, ?, ?, 1, ?, ?)')
-      .run('key_default_admin', 'Administrateur initial', hashApiKey(adminApiKey), JSON.stringify(['admin:jobs', 'admin:owner']), now, 'owner');
+      .run('key_default_admin', 'Initial administrator', hashApiKey(adminApiKey), JSON.stringify(['admin:jobs', 'admin:owner']), now, 'owner');
   }
   const companies = readWatchlist(watchlistFile);
   const insert = db.prepare(`INSERT OR IGNORE INTO companies
@@ -81,7 +81,7 @@ export async function runInitialLoad(scheduler, { logger = null, jobs = INITIAL_
       summary.push({ job: name, status: result?.status || 'done', rows: result?.rows ?? null, ms: Date.now() - started });
     } catch (err) {
       summary.push({ job: name, status: 'failed', error: String(err?.message || err).slice(0, 200), ms: Date.now() - started });
-      logger?.warn('Première collecte : job en échec', { job: name, errorClass: 'transient', context: { job: name } });
+      logger?.warn('First collection: job failed', { job: name, errorClass: 'transient', context: { job: name } });
     }
     onStep?.(summary.at(-1));
   }

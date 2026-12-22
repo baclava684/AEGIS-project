@@ -1,70 +1,70 @@
-# Identité et système de design AEGIS
+# AEGIS identity and design system
 
-## Symbole
+## Symbol
 
-Trois verticales forment un écu. Celle du centre est un **chandelier haussier** : le marché, tenu entre deux flancs qui le protègent.
-Quatre rectangles et deux coupes, aucun dégradé, lisible à 16 px. Le tracé unique est dans `src/web/brand.js` ;
-`npm run build:brand` en déduit tous les fichiers, y compris ceux de l'application de bureau (`-- --png` pour les PNG et ICO).
+Three verticals form a shield. The center one is a **bullish candlestick**: the market, held between two flanks that protect it.
+Four rectangles and two cuts, no gradient, legible at 16 px. The single source path is in `src/web/brand.js`;
+`npm run build:brand` derives all files from it, including those of the desktop application (`-- --png` for PNG and ICO).
 
-| Usage | Fichier (`assets/brand/`) |
+| Use | File (`assets/brand/`) |
 |---|---|
-| Logo principal, fond sombre ou clair | `aegis-primary-dark.svg`, `aegis-primary-light.svg` |
-| Logo secondaire avec le nom complet | `aegis-secondary-*.svg` |
-| Version empilée | `aegis-stacked-*.svg` |
-| Symbole seul | `aegis-symbol-*.svg` |
-| Une seule couleur | `*-mono-black.svg`, `*-mono-white.svg` |
-| Icône d'application, chargement | `aegis-app-icon.svg`, `aegis-loader.svg` |
+| Primary logo, dark or light background | `aegis-primary-dark.svg`, `aegis-primary-light.svg` |
+| Secondary logo with the full name | `aegis-secondary-*.svg` |
+| Stacked version | `aegis-stacked-*.svg` |
+| Symbol alone | `aegis-symbol-*.svg` |
+| Single color | `*-mono-black.svg`, `*-mono-white.svg` |
+| Application icon, loader | `aegis-app-icon.svg`, `aegis-loader.svg` |
 
-Les favicons et icônes PNG sont dans `assets/icons/`. Le nom est vectorisé (IBM Plex Sans, graisse 500,
-interlettrage 0,2 em, OFL). Icône Windows, installeur, barre des tâches et zone de notification : `desktop/build/`.
-Zone de protection : la largeur d'un flanc. À éviter : ombre, dégradé, rotation, recoloration.
+Favicons and PNG icons are in `assets/icons/`. The name is converted to vector paths (IBM Plex Sans, weight 500,
+letter spacing 0.2 em, OFL). Windows icon, installer, taskbar and notification area: `desktop/build/`.
+Clear space: the width of one flank. Avoid: shadow, gradient, rotation, recoloring.
 
-## Jetons
+## Tokens
 
-Source unique : `THEME_TOKENS` et `APP_CSS` dans `src/web/styles.js`.
+Single source: `THEME_TOKENS` and `APP_CSS` in `src/web/styles.js`.
 
-- **Fonds** : cinq paliers du quasi-noir au graphite (`bg-void` à `bg-elev-3`), séparés par des filets, sans ombre décorative.
-- **Accent neutre** (platine) pour l'action et la sélection. **Vert et rouge gardent un seul sens** : positif et négatif.
-  Le vert de la marque ne sert ailleurs que pour marquer la page active.
-- **Séries de graphique** : bleu, ocre, violet, turquoise, dans cet ordre fixe. Ni vert ni rouge : une série n'est pas un gain.
-  Contrôlées pour le daltonisme ; légende et tableau de valeurs toujours présents.
-- **Typographie** : IBM Plex Sans partout, chiffres à chasse fixe ; Mono pour les codes seulement. Titres de page à 22 px.
-- **Rayons** 2 à 3 px. **Animations** de 110 à 240 ms, supprimées avec `prefers-reduced-motion`.
+- **Backgrounds**: five levels from near-black to graphite (`bg-void` to `bg-elev-3`), separated by rules, without decorative shadow.
+- **Neutral accent** (platinum) for actions and selection. **Green and red keep a single meaning**: positive and negative.
+  The brand green is used elsewhere only to mark the active page.
+- **Chart series**: blue, ochre, violet, turquoise, in this fixed order. No green or red: a series is not a gain.
+  Checked for color blindness; legend and table of values always present.
+- **Typography**: IBM Plex Sans everywhere, tabular figures; Mono for codes only. Page titles at 22 px.
+- **Radii** 2 to 3 px. **Animations** from 110 to 240 ms, removed with `prefers-reduced-motion`.
 
-La page `/styleguide` montre les composants réels.
+The `/styleguide` page shows the real components.
 
-## Nature des données
+## Nature of data
 
-Chaque panneau chiffré indique sa nature : réelle, historique, simulée, estimée ou manquante, avec un symbole et un mot,
-jamais la couleur seule. Une valeur inconnue s'affiche « Donnée manquante », jamais 0.
+Each panel with figures states its nature: real, historical, simulated, estimated or missing, with a symbol and a word,
+never color alone. An unknown value is displayed as “Missing data”, never 0.
 
-## Règles de texte
+## Writing rules
 
-Phrases courtes, verbes d'action, motif avant détail. Pas de promesse de performance.
+Short sentences, action verbs, reason before detail. No performance promises.
 
 ## Navigation
 
-Sept catégories, une seule ouverte à la fois, mémorisée. La source unique est `src/web/navigation.js`. Clavier : flèches, Début,
-Fin, et Ctrl+K pour aller à une page ou à un titre. Sous 980 px, la barre devient un panneau.
+Seven categories, only one open at a time, remembered. The single source is `src/web/navigation.js`. Keyboard: arrows, Home,
+End, and Ctrl+K to go to a page or a title. Below 980 px, the bar becomes a panel.
 
-## Mise en page
+## Layout
 
-- Contenu aligné à gauche, contre la barre latérale, jusqu'à 2 200 px. Au-delà, « Pleine largeur » dans Paramètres.
-- `c-desk` : le centre de commande est un seul quadrillage (4 colonnes dès 1 700 px, puis 3, 2 et 1), panneaux de même hauteur.
-- `c-strip` : la rangée se divise en 6, 3 ou 2 pour ne jamais laisser une case seule. `c-bars` : libellés, barres et valeurs alignés.
-- `c-filters` : filtres sur une ligne, champs compacts. `c-doc` : document lisible avec sommaire fixe (rapport hebdomadaire).
-- `authGate` : une page réservée dit ce qu'il faut et propose de se connecter ; ce n'est pas une erreur.
-- `emptyRow` : un tableau vide explique pourquoi. Les tâches et les sources portent un nom clair, le code technique reste au survol.
+- Content aligned left, against the sidebar, up to 2,200 px. Beyond that, “Full width” in Settings.
+- `c-desk`: the command center is a single grid (4 columns from 1,700 px, then 3, 2 and 1), panels of equal height.
+- `c-strip`: the row splits into 6, 3 or 2 so that a cell is never left alone. `c-bars`: labels, bars and values aligned.
+- `c-filters`: filters on one line, compact fields. `c-doc`: readable document with a fixed table of contents (weekly report).
+- `authGate`: a restricted page says what is required and offers to sign in; it is not an error.
+- `emptyRow`: an empty table explains why. Tasks and sources have a clear name, the technical code remains on hover.
 
-## Ce que l'interface évite
+## What the interface avoids
 
-| Tic d'interface générée | Règle AEGIS |
+| Generated-interface tic | AEGIS rule |
 |---|---|
-| Une carte par chiffre | Un bandeau de mesures à filets ; les cartes sont réservées aux contenus autonomes |
-| Dégradés, halos, verre dépoli | Aplats et filets |
-| Titres surdimensionnés, vides inutiles | 22 px pour le titre, l'espace va aux données |
-| Icônes décoratives | Sept icônes, une par catégorie, sur la même grille |
-| Faux terminal vert sur noir | Texte blanc cassé, vert réservé au sens |
-| Mouvement sans raison | Une animation explique un changement d'état, ou n'existe pas |
+| One card per figure | A ruled strip of measures; cards are reserved for self-contained content |
+| Gradients, halos, frosted glass | Flat fills and rules |
+| Oversized titles, pointless empty space | 22 px for the title, the space goes to the data |
+| Decorative icons | Seven icons, one per category, on the same grid |
+| Fake green-on-black terminal | Off-white text, green reserved for meaning |
+| Movement without reason | An animation explains a state change, or does not exist |
 
-L'application de bureau et l'animation de lancement sont décrites dans `docs/DESKTOP.md`.
+The desktop application and the launch animation are described in `docs/DESKTOP.md`.

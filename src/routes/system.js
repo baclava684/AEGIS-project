@@ -64,7 +64,7 @@ export function buildHealthPayload(ctx) {
   const llmHealth = ctx.llm ? ctx.llm.getHealth() : { overall: 'disabled', mode: 'disabled', sourcesDown: [], sourcesUnverified: [], sources: {} };
   const { path: _privateVaultPath, ...vault } = ctx.vault.getStatus();
   const jobs = Object.fromEntries(Object.entries(ctx.scheduler.getJobsStatus()).map(([name, job]) => [name,
-    { ...job, last_error: job.last_error ? 'Erreur du job ; consulter les journaux administrateur.' : null }]));
+    { ...job, last_error: job.last_error ? 'Job error; see the administrator logs.' : null }]));
   const jobsWithIssues = Object.entries(jobs).filter(([, job]) => ['failed', 'degraded'].includes(job.last_status)).map(([name]) => name);
   const scheduler = ctx.scheduler.running ? 'running' : (ctx.config.enableScheduler ? 'stopped' : 'disabled');
 
@@ -114,7 +114,7 @@ export async function handle(c) {
     const slugs = db.prepare('SELECT slug FROM journal_posts ORDER BY published_at DESC').all().map((r) => r.slug);
     const paths = ['/', '/marche', '/decisions', '/risque', '/modeles', '/methode', '/analyses', '/previsions', '/registre', '/recommandations', '/strategies', '/calendrier', '/discord', '/rapports', '/acces', '/journal',
       ...tickers.map((t) => `/analyses/${t}`), ...slugs.map((s) => `/journal/${s}`)];
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((p) => `  <url><loc>${config.siteUrl || 'https://meridien.local'}${p}</loc></url>`).join('\n')}\n</urlset>`;
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((p) => `  <url><loc>${config.siteUrl || 'https://aegis.local'}${p}</loc></url>`).join('\n')}\n</urlset>`;
     return sendText(res, 200, xml, 'application/xml; charset=utf-8');
   }
 
@@ -136,10 +136,10 @@ export async function handle(c) {
   if (method === 'GET' && (sendVendorAsset(res, pathname) || sendFontAsset(res, pathname))) return true;
 
   // 4. LIVRABLE A (fichier autonome) & OpenAPI spec
-  if (method === 'GET' && (pathname === '/aegis.html' || pathname === '/meridien.html')) {
-    let html = fs.readFileSync(path.join(ROOT_DIR, 'meridien.html'), 'utf8');
+  if (method === 'GET' && pathname === '/aegis.html') {
+    let html = fs.readFileSync(path.join(ROOT_DIR, 'aegis.html'), 'utf8');
     // URL publique de l'instance : canonical + JSON-LD de la vitrine suivent SITE_URL (aucune réécriture du fichier).
-    if (config.siteUrl) html = html.split('https://meridien.local').join(config.siteUrl);
+    if (config.siteUrl) html = html.split('https://aegis.local').join(config.siteUrl);
     return sendText(res, 200, html, 'text/html; charset=utf-8', { 'Content-Security-Policy': LANDING_CSP });
   }
   if (method === 'GET' && pathname === '/openapi.yaml') {

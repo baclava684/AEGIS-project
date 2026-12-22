@@ -55,7 +55,7 @@ function frameRow(frame, key) {
 
 function frameColumn(frame, name) {
   const j = frame.columns.indexOf(String(name));
-  if (j < 0) throw new RangeError(`colonne ${JSON.stringify(name)} absente du cadre`);
+  if (j < 0) throw new RangeError(`column ${JSON.stringify(name)} missing from the frame`);
   return frame.data.map((row) => row[j]);
 }
 
@@ -83,11 +83,11 @@ function isFiniteRow(row) {
  * Les NaN survivent (le remplissage est à l'appelant).
  */
 export function standardiseExposures(values, { marketCaps = null, winsorise = DEFAULT_WINSORISE } = {}) {
-  if (!(winsorise >= 0 && winsorise < 0.5)) throw new RangeError(`winsorise doit être dans [0,0.5), obtenu ${winsorise}`);
+  if (!(winsorise >= 0 && winsorise < 0.5)) throw new RangeError(`winsorise must be in [0,0.5), got ${winsorise}`);
   const entries = Object.entries(values);
   const finite = entries.filter(([, value]) => Number.isFinite(value)).map(([, value]) => value);
   if (finite.length < MIN_CROSS_SECTION) {
-    throw new RangeError(`une section transversale a besoin d'au moins ${MIN_CROSS_SECTION} valeurs finies, obtenu ${finite.length}`);
+    throw new RangeError(`a cross-section needs at least ${MIN_CROSS_SECTION} finite values, got ${finite.length}`);
   }
   let lower = -Infinity; let upper = Infinity;
   if (winsorise > 0) {
@@ -104,7 +104,7 @@ export function standardiseExposures(values, { marketCaps = null, winsorise = DE
     centre = mean(Object.values(clipped).filter(Number.isFinite));
   } else {
     const missing = Object.keys(clipped).filter((asset) => !(asset in marketCaps));
-    if (missing.length) throw new RangeError(`marketCaps manque ${missing.length} actif(s) présent(s) dans values`);
+    if (missing.length) throw new RangeError(`marketCaps is missing ${missing.length} asset(s) present in values`);
     let weightedSum = 0; let weightSum = 0; let usable = 0;
     for (const [asset, value] of Object.entries(clipped)) {
       const cap = marketCaps[asset];
@@ -112,12 +112,12 @@ export function standardiseExposures(values, { marketCaps = null, winsorise = DE
         weightedSum += value * cap; weightSum += cap; usable += 1;
       }
     }
-    if (!usable) throw new RangeError("aucun actif n'a à la fois une valeur finie et une capitalisation positive");
+    if (!usable) throw new RangeError('no asset has both a finite value and a positive market capitalization');
     centre = weightedSum / weightSum;
   }
   const spread = standardDeviation(Object.values(clipped).filter(Number.isFinite), { sample: true });
   if (!Number.isFinite(spread) || spread <= 0) {
-    throw new RangeError('la caractéristique ne varie pas transversalement : un z-score diviserait par zéro');
+    throw new RangeError('the characteristic does not vary cross-sectionally: a z-score would divide by zero');
   }
   const result = {};
   for (const [asset, value] of Object.entries(clipped)) {
@@ -133,7 +133,7 @@ export function standardiseExposures(values, { marketCaps = null, winsorise = DE
  * rempli n'est pas une mesure.
  */
 export function buildStyleExposures(characteristics, { marketCaps = null, definitions = STYLE_FACTOR_DEFINITIONS, winsorise = DEFAULT_WINSORISE } = {}) {
-  if (!characteristics || characteristics.index.length === 0) throw new RangeError('characteristics est vide');
+  if (!characteristics || characteristics.index.length === 0) throw new RangeError('characteristics is empty');
   const columns = {};
   const filled = {};
   for (const [factor, recipe] of Object.entries(definitions)) {
@@ -165,7 +165,7 @@ export function buildStyleExposures(characteristics, { marketCaps = null, defini
     columns[factor] = combined;
   }
   if (!Object.keys(columns).length) {
-    throw new RangeError(`aucun facteur construisible ; colonnes présentes : ${JSON.stringify(characteristics.columns)}`);
+    throw new RangeError(`no factor can be built; columns present: ${JSON.stringify(characteristics.columns)}`);
   }
   const factorNames = Object.keys(columns);
   const data = characteristics.index.map((asset) => factorNames.map((factor) => columns[factor][asset]));
@@ -183,12 +183,12 @@ export function crossSectionalFactorReturns(returns, exposures, { marketCaps = n
   const fullRows = exposures.index.filter((_, i) => isFiniteRow(exposures.data[i]));
   const common = returnKeys.filter((asset) => fullRows.includes(asset));
   if (common.length < MIN_CROSS_SECTION) {
-    throw new RangeError(`la régression transversale a besoin d'au moins ${MIN_CROSS_SECTION} actifs avec retour ET expositions complètes, obtenu ${common.length}`);
+    throw new RangeError(`the cross-sectional regression needs at least ${MIN_CROSS_SECTION} assets with return AND complete exposures, got ${common.length}`);
   }
   const factorNames = exposures.columns;
   const nRegressors = factorNames.length + 1;
   if (nRegressors > common.length) {
-    throw new RangeError(`${nRegressors} régresseurs pour seulement ${common.length} actifs ; l'ajustement serait exactement déterminé et sans sens`);
+    throw new RangeError(`${nRegressors} regressors for only ${common.length} assets; the fit would be exactly determined and meaningless`);
   }
   const y = common.map((asset) => returns[asset]);
   const design = common.map((asset) => [1, ...frameRow(exposures, asset)]);
@@ -196,7 +196,7 @@ export function crossSectionalFactorReturns(returns, exposures, { marketCaps = n
   if (marketCaps !== null) {
     const caps = common.map((asset) => marketCaps[asset]);
     if (caps.some((cap) => !Number.isFinite(cap) || cap <= 0)) {
-      throw new RangeError('marketCaps doit être positif et défini pour chaque actif de la régression');
+      throw new RangeError('marketCaps must be positive and defined for every asset in the regression');
     }
     sqrtW = caps.map((cap) => Math.sqrt(Math.sqrt(cap))); // √(√cap) car weights = √cap
   }
@@ -209,7 +209,7 @@ export function crossSectionalFactorReturns(returns, exposures, { marketCaps = n
     const xtwy = designW.reduce((vector, row, i) => vector.map((acc, j) => acc + row[j] * yW[i]), new Array(nRegressors).fill(0));
     coefficients = solveLinearSystem(xtwx, xtwy);
   } catch {
-    throw new RangeError("la matrice d'expositions est collinéaire avec le facteur marché ou avec elle-même, donc les coefficients ne sont pas identifiés");
+    throw new RangeError('the exposure matrix is collinear with the market factor or with itself, so the coefficients are not identified');
   }
   const fitted = design.map((row) => row.reduce((sum, value, j) => sum + value * coefficients[j], 0));
   const residuals = y.map((value, i) => value - fitted[i]);
@@ -249,8 +249,8 @@ export function crossSectionalFactorReturns(returns, exposures, { marketCaps = n
  */
 export function portfolioStyleExposure(holdings, exposures, { benchmark = null } = {}) {
   const weights = Object.fromEntries(Object.entries(holdings).filter(([, value]) => Number.isFinite(value)));
-  if (!Object.keys(weights).length) throw new RangeError('holdings est vide');
-  if (!exposures.columns.length) throw new RangeError("exposures n'a pas de colonnes de facteurs");
+  if (!Object.keys(weights).length) throw new RangeError('holdings is empty');
+  if (!exposures.columns.length) throw new RangeError('exposures has no factor columns');
   const usable = exposures.index.filter((_, i) => isFiniteRow(exposures.data[i]));
   const matched = Object.keys(weights).filter((asset) => usable.includes(asset));
   let unmatchedWeight = Object.keys(weights).filter((asset) => !usable.includes(asset))
@@ -277,7 +277,7 @@ export function portfolioStyleExposure(holdings, exposures, { benchmark = null }
 /** Comment les expositions d'un portefeuille ont bougé sur l'historique. */
 export function styleDrift(exposureHistory) {
   if (exposureHistory.index.length < 2) {
-    throw new RangeError(`style drift a besoin d'au moins 2 dates, obtenu ${exposureHistory.index.length}`);
+    throw new RangeError(`style drift needs at least 2 dates, got ${exposureHistory.index.length}`);
   }
   const factors = exposureHistory.columns.filter((name) => name !== 'unmatched_weight');
   const columns = Object.fromEntries(factors.map((factor) => [factor, frameColumn(exposureHistory, factor)]));
@@ -308,7 +308,7 @@ export function factorReturnAttribution(portfolioExposures, factorReturns, portf
   const exposures = Object.fromEntries(Object.entries(portfolioExposures).filter(([key]) => key !== 'unmatched_weight'));
   const shared = Object.keys(exposures).filter((factor) => factor in factorReturns);
   if (!shared.length) {
-    throw new RangeError(`portfolioExposures et factorReturns n'ont aucun facteur commun ; expositions=${JSON.stringify(Object.keys(exposures).sort())} returns=${JSON.stringify(Object.keys(factorReturns).sort())}`);
+    throw new RangeError(`portfolioExposures and factorReturns have no common factor; exposures=${JSON.stringify(Object.keys(exposures).sort())} returns=${JSON.stringify(Object.keys(factorReturns).sort())}`);
   }
   const contributions = {};
   let explained = 0;
@@ -359,16 +359,16 @@ function jacobiEigenvalues(matrix, { iterations = 100 } = {}) {
  */
 export function factorRiskDecomposition(portfolioWeights, exposures, factorCov, specificVariances = null) {
   const wAll = Object.fromEntries(Object.entries(portfolioWeights).filter(([, value]) => Number.isFinite(value)));
-  if (!Object.keys(wAll).length) throw new RangeError('portfolioWeights ne peut pas être vide');
-  if (Object.keys(wAll).length !== Object.keys(portfolioWeights).length) throw new RangeError('portfolioWeights contient des valeurs non finies');
-  if (!exposures || !exposures.index.length) throw new RangeError('exposures doit être un cadre non vide');
-  if (exposures.data.some((row) => !isFiniteRow(row))) throw new RangeError('exposures contient des valeurs non finies');
-  if (!factorCov || !factorCov.index.length) throw new RangeError('factor_cov doit être un cadre non vide');
-  if (factorCov.data.some((row) => !isFiniteRow(row))) throw new RangeError('factor_cov contient des valeurs non finies');
+  if (!Object.keys(wAll).length) throw new RangeError('portfolioWeights cannot be empty');
+  if (Object.keys(wAll).length !== Object.keys(portfolioWeights).length) throw new RangeError('portfolioWeights contains non-finite values');
+  if (!exposures || !exposures.index.length) throw new RangeError('exposures must be a non-empty frame');
+  if (exposures.data.some((row) => !isFiniteRow(row))) throw new RangeError('exposures contains non-finite values');
+  if (!factorCov || !factorCov.index.length) throw new RangeError('factor_cov must be a non-empty frame');
+  if (factorCov.data.some((row) => !isFiniteRow(row))) throw new RangeError('factor_cov contains non-finite values');
 
   const assets = Object.keys(wAll).filter((asset) => exposures.index.includes(asset));
   if (!assets.length) {
-    throw new RangeError(`aucun actif commun entre poids (${JSON.stringify(Object.keys(wAll).sort())}) et expositions (${JSON.stringify([...exposures.index].sort())})`);
+    throw new RangeError(`no common asset between weights (${JSON.stringify(Object.keys(wAll).sort())}) and exposures (${JSON.stringify([...exposures.index].sort())})`);
   }
   let unmatchedWeight = Object.keys(wAll).filter((asset) => !assets.includes(asset))
     .reduce((sum, asset) => sum + Math.abs(wAll[asset]), 0);
@@ -376,7 +376,7 @@ export function factorRiskDecomposition(portfolioWeights, exposures, factorCov, 
 
   const factors = exposures.columns.filter((factor) => factorCov.index.includes(factor) && factorCov.columns.includes(factor));
   if (!factors.length) {
-    throw new RangeError(`aucun facteur commun entre expositions (${JSON.stringify(exposures.columns)}) et factor_cov (${JSON.stringify(factorCov.index)})`);
+    throw new RangeError(`no common factor between exposures (${JSON.stringify(exposures.columns)}) and factor_cov (${JSON.stringify(factorCov.index)})`);
   }
   const covMatrix = factors.map((rowFactor) => factors.map((colFactor) => {
     const i = factorCov.index.indexOf(rowFactor);
@@ -385,19 +385,19 @@ export function factorRiskDecomposition(portfolioWeights, exposures, factorCov, 
   }));
   for (let i = 0; i < covMatrix.length; i += 1) {
     for (let j = 0; j < covMatrix.length; j += 1) {
-      if (Math.abs(covMatrix[i][j] - covMatrix[j][i]) > 1e-8) throw new RangeError('factor_cov doit être symétrique');
+      if (Math.abs(covMatrix[i][j] - covMatrix[j][i]) > 1e-8) throw new RangeError('factor_cov must be symmetric');
     }
   }
   const eigenvalues = jacobiEigenvalues(covMatrix);
-  if (Math.min(...eigenvalues) < -1e-8) throw new RangeError('factor_cov doit être semi-définie positive');
+  if (Math.min(...eigenvalues) < -1e-8) throw new RangeError('factor_cov must be positive semi-definite');
 
   // Variances spécifiques : réindexation fill 0, négativité < −1e-8 refusée.
   const d = {};
   for (const asset of assets) d[asset] = 0;
   if (specificVariances !== null) {
     for (const [asset, value] of Object.entries(specificVariances)) {
-      if (!Number.isFinite(value)) throw new RangeError('specific_variances contient des valeurs non finies');
-      if (value < -1e-8) throw new RangeError(`specific_variances doit être non négatif, obtenu ${value} pour ${asset}`);
+      if (!Number.isFinite(value)) throw new RangeError('specific_variances contains non-finite values');
+      if (value < -1e-8) throw new RangeError(`specific_variances must be non-negative, got ${value} for ${asset}`);
       if (asset in d) d[asset] = Math.max(value, 0);
     }
   }
@@ -524,14 +524,14 @@ function kurtosisNonExcessBiasedCorrected(values) {
  * par l'appelant). `spearman` = IC de rang.
  */
 export function factorIcAnalysis(factorPanel, forwardReturns, { method = 'spearman', minCrossSection = MIN_CROSS_SECTION } = {}) {
-  if (!['spearman', 'pearson'].includes(method)) throw new RangeError(`method doit être 'spearman' ou 'pearson', obtenu ${JSON.stringify(method)}`);
+  if (!['spearman', 'pearson'].includes(method)) throw new RangeError(`method must be 'spearman' or 'pearson', got ${JSON.stringify(method)}`);
   if (!factorPanel || !factorPanel.index.length || !forwardReturns || !forwardReturns.index.length) {
-    throw new RangeError('factor_panel et forward_returns ne peuvent pas être vides');
+    throw new RangeError('factor_panel and forward_returns cannot be empty');
   }
   const commonDates = factorPanel.index.filter((date) => forwardReturns.index.includes(date));
   const commonAssets = factorPanel.columns.filter((asset) => forwardReturns.columns.includes(asset));
   if (!commonDates.length || !commonAssets.length) {
-    throw new RangeError('aucune date ni actif commun entre factor_panel et forward_returns');
+    throw new RangeError('no common date or asset between factor_panel and forward_returns');
   }
   const icByDate = new Map();
   for (const date of commonDates) {
@@ -558,7 +558,7 @@ export function factorIcAnalysis(factorPanel, forwardReturns, { method = 'spearm
     }
   }
   if (!icByDate.size) {
-    throw new RangeError(`aucune section transversale n'avait au moins ${minCrossSection} paires valides pour calculer l'IC`);
+    throw new RangeError(`no cross-section had at least ${minCrossSection} valid pairs to compute the IC`);
   }
   const icSeries = Object.fromEntries([...icByDate.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)));
   const icValues = Object.values(icSeries);

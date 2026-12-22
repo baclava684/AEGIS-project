@@ -81,13 +81,13 @@ export class VaultSyncService {
     this.#startupRelocation();
     try {
       if (this.settings.vault_mode === 'rest' && (!this.settings.rest_url || !this.settings.rest_key)) {
-        throw new Error(this.settings.rest_key_error || 'mode REST sans URL ni clé utilisable');
+        throw new Error(this.settings.rest_key_error || 'REST mode without a usable URL or key');
       }
       const vault = new ObsidianVaultClient({ ...vaultClientOptions(this.settings, this.baseConfig), ...extra });
       this.#syncConfig();
       return vault;
     } catch (err) {
-      this.#fallBackToServer(`Réglages du vault inutilisables (${err.message}) : configuration serveur appliquée.`);
+      this.#fallBackToServer(`Unusable vault settings (${err.message}): server configuration applied.`);
       return new ObsidianVaultClient({ ...vaultClientOptions(this.#serverSettings(), this.baseConfig), ...extra });
     }
   }
@@ -111,7 +111,7 @@ export class VaultSyncService {
 
   #fallBackToServer(message) {
     this.lastError = message;
-    this.logger?.warn?.('Réglages du vault inutilisables, repli sur la configuration serveur', { job: JOB, errorClass: 'permanent' });
+    this.logger?.warn?.('Unusable vault settings, falling back to the server configuration', { job: JOB, errorClass: 'permanent' });
     this.settings = { ...this.#serverSettings(), rest_key_origin: this.baseConfig.obsidianRestKey ? 'server' : 'none', fallback: true };
     this.#syncConfig();
   }
@@ -127,7 +127,7 @@ export class VaultSyncService {
     } catch (err) {
       const fromApp = Object.values(this.settings.sources || {}).includes('app');
       if (!fromApp || this.settings.fallback) throw err;
-      this.#fallBackToServer(`Vault configuré dans l’application injoignable au démarrage (${safeMessage(err)}) : configuration serveur appliquée.`);
+      this.#fallBackToServer(`Vault configured in the application unreachable at startup (${safeMessage(err)}): server configuration applied.`);
       vault.reconfigure(vaultClientOptions(this.settings, this.baseConfig));
       await vault.ensureStructure();
     }
@@ -179,7 +179,7 @@ export class VaultSyncService {
     if (!this.scheduler?.setJobSchedule || !this.scheduler.specs.some((s) => s.name === JOB)) return;
     const minutes = this.settings.sync_interval_minutes;
     this.scheduler.setJobSchedule(JOB, this.settings.auto_sync ? { everyMs: minutes * 60_000 } : null,
-      { window: this.settings.auto_sync ? `${minutes} min + événementiel` : 'manuel + événementiel' });
+      { window: this.settings.auto_sync ? `${minutes} min + event-driven` : 'manual + event-driven' });
   }
 
   #syncConfig() {
@@ -209,7 +209,7 @@ export class VaultSyncService {
       onChange: async (paths) => {
         const result = await this.vault.refreshFromExternalChanges(paths);
         if (result.rebuilt) {
-          this.logger?.info?.('Modifications Obsidian détectées : index du vault reconstruit', { job: 'vault_watch', context: { external: result.external } });
+          this.logger?.info?.('Obsidian changes detected: vault index rebuilt', { job: 'vault_watch', context: { external: result.external } });
           this.#scheduleIntegrity();
         }
         return result;
@@ -280,8 +280,8 @@ export class VaultSyncService {
     let rest = null;
     if (preview.mode === 'rest' && preview.candidate.rest_url && preview.candidate.rest_key && !preview.errors.length) {
       rest = await this.#ping(preview.candidate);
-      if (!rest.reachable) preview.errors.push(rest.error || 'Plugin Obsidian Local REST API injoignable.');
-      else if (!rest.authenticated) preview.errors.push('Clé REST refusée par le plugin Obsidian Local REST API.');
+      if (!rest.reachable) preview.errors.push(rest.error || 'Obsidian Local REST API plugin unreachable.');
+      else if (!rest.authenticated) preview.errors.push('REST key refused by the Obsidian Local REST API plugin.');
       else if (rest.http_status >= 400) preview.errors.push(rest.error);
     }
     return {
@@ -314,13 +314,13 @@ export class VaultSyncService {
     if (preview?.mode === 'rest') {
       const ping = await this.#ping(preview.candidate);
       if (!ping.reachable || !ping.authenticated || ping.http_status >= 400) {
-        const message = !ping.reachable ? (ping.error || 'Plugin Obsidian Local REST API injoignable.')
-          : !ping.authenticated ? 'Clé REST refusée par le plugin Obsidian Local REST API.' : ping.error;
-        throw Object.assign(httpError(400, `${message} Réglages non enregistrés.`), { errors: [message] });
+        const message = !ping.reachable ? (ping.error || 'Obsidian Local REST API plugin unreachable.')
+          : !ping.authenticated ? 'REST key refused by the Obsidian Local REST API plugin.' : ping.error;
+        throw Object.assign(httpError(400, `${message} Settings not saved.`), { errors: [message] });
       }
     }
     // Aucune synchronisation planifiée ne doit écrire pendant le changement d'emplacement.
-    if (!this.scheduler.acquireLock(JOB, 120_000)) throw httpError(409, 'Synchronisation du vault en cours : réessayez dans quelques instants.', 'VAULT_SYNC_RUNNING');
+    if (!this.scheduler.acquireLock(JOB, 120_000)) throw httpError(409, 'Vault synchronization in progress: try again in a few moments.', 'VAULT_SYNC_RUNNING');
     const lease = this.db.prepare('SELECT acquired_at FROM job_locks WHERE job = ?').get(JOB);
     let warning = null;
     try {
@@ -361,7 +361,7 @@ export class VaultSyncService {
       await this.vault.ensureStructure();
       return null;
     } catch (err) {
-      const warning = `Vault reconfiguré mais structure non créée : ${safeMessage(err)}`;
+      const warning = `Vault reconfigured but structure not created: ${safeMessage(err)}`;
       this.lastError = warning;
       return warning;
     }
@@ -395,8 +395,7 @@ export class VaultSyncService {
     const current = {
       ...inspectVaultFolder(currentPath),
       path: currentPath,
-      // Emplacements par défaut : dossier de données de ce poste, sous l'ancien nom ou le nouveau.
-      is_default: ['Méridien-Vault', 'AEGIS-Vault'].some((name) => samePath(path.resolve(String(currentPath || '')), path.resolve(HOME_DIR, name))),
+      is_default: samePath(path.resolve(String(currentPath || '')), path.resolve(HOME_DIR, 'AEGIS-Vault')),
       explicit: settings.sources?.vault_path === 'app' && settings.updated_by !== AUTO_RELOCATE_ACTOR,
     };
     const vaults = registry.vaults.map((v) => {
@@ -438,7 +437,7 @@ export class VaultSyncService {
         .run(`aud_${crypto.randomBytes(6).toString('hex')}`, at, AUTO_RELOCATE_ACTOR, 'vault_auto_relocate', 'vault',
           JSON.stringify({ from, to, reason, signal, phase }));
     } catch { /* journal d'audit absent (outil hors ligne) : l'état et le journal applicatif restent */ }
-    this.logger?.warn?.('Vault Obsidian déplacé : AEGIS se rattache au vault déclaré dans Obsidian', {
+    this.logger?.warn?.('Obsidian vault moved: AEGIS is reattaching to the vault declared in Obsidian', {
       job: JOB, context: { from, to, reason, signal, phase },
     });
   }
@@ -494,12 +493,12 @@ export class VaultSyncService {
    */
   relocate(rawPath, { actor }) {
     if (typeof rawPath !== 'string' || !rawPath.trim() || rawPath.length > 1024) {
-      return Promise.reject(Object.assign(httpError(400, 'Chemin du vault requis.'), { errors: ['Chemin du vault requis.'] }));
+      return Promise.reject(Object.assign(httpError(400, 'Vault path required.'), { errors: ['Vault path required.'] }));
     }
     const registry = this.#readRegistry();
     const match = registry.vaults.find((v) => samePath(v.path, rawPath.trim()));
     if (!match || !match.exists || !match.has_obsidian_dir) {
-      const message = 'Ce dossier n’est pas un vault déclaré dans Obsidian sur ce poste (ou il est introuvable).';
+      const message = 'This folder is not a vault declared in Obsidian on this computer (or it cannot be found).';
       return Promise.reject(Object.assign(httpError(400, message), { errors: [message] }));
     }
     const input = { vault_path: match.path };
@@ -526,7 +525,7 @@ export class VaultSyncService {
           exists: v.exists === true,
           has_obsidian_dir: v.has_obsidian_dir === true,
           is_cloud_synced: v.is_cloud_synced === true,
-          has_meridien_marker: v.has_meridien_marker === true,
+          has_aegis_marker: v.has_aegis_marker === true,
           in_use: Boolean(inUse) && samePath(v.path, inUse),
           last_opened_at: Number.isFinite(v.ts) ? new Date(v.ts).toISOString() : null,
         })),
@@ -557,8 +556,8 @@ export class VaultSyncService {
 
   async #runSync({ trigger, git }) {
     const out = await this.scheduler.runJob(JOB, { customHandler: () => this.#fullSync({ trigger, git }) });
-    if (out?.skipped) return { status: 'skipped', reason: out.reason, message: 'Une synchronisation est déjà en cours.' };
-    if (out?.status === 'failed') this.lastError = `Synchronisation échouée : ${out.error || 'erreur inconnue'}`;
+    if (out?.skipped) return { status: 'skipped', reason: out.reason, message: 'A synchronization is already in progress.' };
+    if (out?.status === 'failed') this.lastError = `Synchronization failed: ${out.error || 'unknown error'}`;
     else this.lastError = this.settings.rest_key_error || null;
     return { status: out.status, run_id: out.id || null, rows: out.rows ?? 0, error: out.error || null, details: out.details || null };
   }
@@ -570,7 +569,7 @@ export class VaultSyncService {
     let gitResult = { committed: false, files: 0, skipped: 'not_requested' };
     if (git) {
       try { gitResult = await this.vault.gitBackup(); }
-      catch (err) { gitResult = { committed: false, files: 0, error: err?.code === 'ENOENT' ? 'git introuvable sur le serveur' : 'sauvegarde Git impossible' }; }
+      catch (err) { gitResult = { committed: false, files: 0, error: err?.code === 'ENOENT' ? 'git not found on the server' : 'Git backup failed' }; }
     }
     const integrity = await this.vault.integrityCheck();
     const pending = this.vault.getStatus().pending_writes;
@@ -636,9 +635,9 @@ function safeOrigin(url) {
 
 /** Message d'erreur sans chemin système ni détail interne. */
 function safeMessage(err) {
-  if (err?.code === 'VAULT_UNAVAILABLE') return 'vault indisponible';
-  if (err?.code === 'VAULT_LOCKED') return 'vault verrouillé';
-  if (err?.code === 'VAULT_PATH_ESCAPE') return 'chemin refusé (lien symbolique ou sortie du vault)';
-  if (err?.code === 'EACCES' || err?.code === 'EPERM') return 'permissions insuffisantes';
-  return 'erreur d’accès au vault';
+  if (err?.code === 'VAULT_UNAVAILABLE') return 'vault unavailable';
+  if (err?.code === 'VAULT_LOCKED') return 'vault locked';
+  if (err?.code === 'VAULT_PATH_ESCAPE') return 'path refused (symbolic link or outside the vault)';
+  if (err?.code === 'EACCES' || err?.code === 'EPERM') return 'insufficient permissions';
+  return 'vault access error';
 }

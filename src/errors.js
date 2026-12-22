@@ -14,7 +14,7 @@ export function httpError(statusCode, message, code = null) {
 export function assertOutcomePrice(value, label = 'outcome_price') {
   const price = Number(value);
   if (!Number.isFinite(price) || price <= 0) {
-    throw httpError(400, `${label} doit être un nombre fini et positif (reçu : ${String(value)})`, 'INVALID_OUTCOME_PRICE');
+    throw httpError(400, `${label} must be a finite positive number (received: ${String(value)})`, 'INVALID_OUTCOME_PRICE');
   }
   return price;
 }

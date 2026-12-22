@@ -10,24 +10,24 @@ import { parseCsvLine } from '../engine/csv.js';
 
 export const BACKFILL_FROM = '2000-01-01';
 
-const ECB = { provider: 'ecb', licence: 'Politique SEBC de réutilisation : citer « Source : statistiques BCE »' };
-const EUROSTAT = { provider: 'eurostat', licence: 'Eurostat : réutilisation autorisée avec mention de la source (décision 2011/833/UE)' };
+const ECB = { provider: 'ecb', licence: 'ESCB reuse policy: cite “Source : statistiques BCE”' };
+const EUROSTAT = { provider: 'eurostat', licence: 'Eurostat: reuse authorised provided the source is acknowledged (Decision 2011/833/EU)' };
 const OECD_CLI = { flow: 'OECD.SDD.STES,DSD_STES@DF_CLI,4.1', keyTemplate: '{areas}.M.LI...AA...H' };
-const OECD = { provider: 'oecd', licence: 'OCDE : conditions d’utilisation OCDE, mention de la source requise' };
+const OECD = { provider: 'oecd', licence: 'OECD: OECD terms of use, source attribution required' };
 
 /** Catalogue : chaque entrée = une série unique, vérifiée en réel le 2026-12-16. */
 export const MACRO_SERIES = Object.freeze([
-  { id: 'ecb_estr', ...ECB, key: 'EST/B.EU000A2X2A25.WT', label: '€STR (taux court terme euro)', unit: 'pct', frequency: 'B' },
-  { id: 'ecb_dfr', ...ECB, key: 'FM/B.U2.EUR.4F.KR.DFR.LEV', label: 'Taux de la facilité de dépôt BCE', unit: 'pct', frequency: 'B' },
-  { id: 'ecb_yc_2y', ...ECB, key: 'YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_2Y', label: 'Courbe AAA zone euro, taux 2 ans', unit: 'pct', frequency: 'B' },
-  { id: 'ecb_yc_10y', ...ECB, key: 'YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y', label: 'Courbe AAA zone euro, taux 10 ans', unit: 'pct', frequency: 'B' },
-  { id: 'eurostat_hicp_ea', ...EUROSTAT, dataset: 'prc_hicp_minr', filters: { unit: 'RCH_A', coicop18: 'TOTAL', geo: 'EA' }, label: 'IPCH zone euro, glissement annuel', unit: 'pct', frequency: 'M' },
-  { id: 'eurostat_hicp_fr', ...EUROSTAT, dataset: 'prc_hicp_minr', filters: { unit: 'RCH_A', coicop18: 'TOTAL', geo: 'FR' }, label: 'IPCH France, glissement annuel', unit: 'pct', frequency: 'M' },
-  { id: 'eurostat_unemployment_fr', ...EUROSTAT, dataset: 'une_rt_m', filters: { s_adj: 'SA', age: 'TOTAL', sex: 'T', unit: 'PC_ACT', geo: 'FR' }, label: 'Chômage France (CVS, % population active)', unit: 'pct', frequency: 'M' },
-  { id: 'oecd_cli_fr', ...OECD, ...OECD_CLI, refArea: 'FRA', label: 'Indicateur avancé composite OCDE France', unit: 'index', frequency: 'M' },
-  { id: 'oecd_cli_de', ...OECD, ...OECD_CLI, refArea: 'DEU', label: 'Indicateur avancé composite OCDE Allemagne', unit: 'index', frequency: 'M' },
-  { id: 'oecd_cli_us', ...OECD, ...OECD_CLI, refArea: 'USA', label: 'Indicateur avancé composite OCDE États-Unis', unit: 'index', frequency: 'M' },
-  { id: 'oecd_cli_g7', ...OECD, ...OECD_CLI, refArea: 'G7', label: 'Indicateur avancé composite OCDE G7', unit: 'index', frequency: 'M' },
+  { id: 'ecb_estr', ...ECB, key: 'EST/B.EU000A2X2A25.WT', label: '€STR (euro short-term rate)', unit: 'pct', frequency: 'B' },
+  { id: 'ecb_dfr', ...ECB, key: 'FM/B.U2.EUR.4F.KR.DFR.LEV', label: 'ECB deposit facility rate', unit: 'pct', frequency: 'B' },
+  { id: 'ecb_yc_2y', ...ECB, key: 'YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_2Y', label: 'AAA curve euro area, 2Y rate', unit: 'pct', frequency: 'B' },
+  { id: 'ecb_yc_10y', ...ECB, key: 'YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y', label: 'AAA curve euro area, 10Y rate', unit: 'pct', frequency: 'B' },
+  { id: 'eurostat_hicp_ea', ...EUROSTAT, dataset: 'prc_hicp_minr', filters: { unit: 'RCH_A', coicop18: 'TOTAL', geo: 'EA' }, label: 'Euro area HICP, year on year', unit: 'pct', frequency: 'M' },
+  { id: 'eurostat_hicp_fr', ...EUROSTAT, dataset: 'prc_hicp_minr', filters: { unit: 'RCH_A', coicop18: 'TOTAL', geo: 'FR' }, label: 'France HICP, year on year', unit: 'pct', frequency: 'M' },
+  { id: 'eurostat_unemployment_fr', ...EUROSTAT, dataset: 'une_rt_m', filters: { s_adj: 'SA', age: 'TOTAL', sex: 'T', unit: 'PC_ACT', geo: 'FR' }, label: 'France unemployment (SA, % of labour force)', unit: 'pct', frequency: 'M' },
+  { id: 'oecd_cli_fr', ...OECD, ...OECD_CLI, refArea: 'FRA', label: 'OECD composite leading indicator, France', unit: 'index', frequency: 'M' },
+  { id: 'oecd_cli_de', ...OECD, ...OECD_CLI, refArea: 'DEU', label: 'OECD composite leading indicator, Germany', unit: 'index', frequency: 'M' },
+  { id: 'oecd_cli_us', ...OECD, ...OECD_CLI, refArea: 'USA', label: 'OECD composite leading indicator, United States', unit: 'index', frequency: 'M' },
+  { id: 'oecd_cli_g7', ...OECD, ...OECD_CLI, refArea: 'G7', label: 'OECD composite leading indicator, G7', unit: 'index', frequency: 'M' },
 ]);
 
 const BASE_URLS = {
@@ -53,13 +53,13 @@ export function periodToDate(period) {
 /** SDMX CSV (BCE `format=csvdata`, OCDE `application/vnd.sdmx.data+csv`) → [{ period, value }]. */
 export function parseSdmxCsv(text, { refArea = null } = {}) {
   const lines = String(text ?? '').replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => line.trim());
-  if (lines.length < 1) throw new Error('Réponse SDMX vide.');
+  if (lines.length < 1) throw new Error('Empty SDMX response.');
   const header = parseCsvLine(lines[0]);
   const iPeriod = header.indexOf('TIME_PERIOD');
   const iValue = header.indexOf('OBS_VALUE');
   const iArea = header.indexOf('REF_AREA');
-  if (iPeriod < 0 || iValue < 0) throw new Error('Réponse SDMX inattendue (TIME_PERIOD / OBS_VALUE absents).');
-  if (refArea && iArea < 0) throw new Error('Réponse SDMX sans REF_AREA : zone impossible à isoler.');
+  if (iPeriod < 0 || iValue < 0) throw new Error('Unexpected SDMX response (TIME_PERIOD / OBS_VALUE missing).');
+  if (refArea && iArea < 0) throw new Error('SDMX response without REF_AREA: area cannot be isolated.');
   const out = [];
   for (const line of lines.slice(1)) {
     const row = parseCsvLine(line);
@@ -79,12 +79,12 @@ export function parseSdmxCsv(text, { refArea = null } = {}) {
 export function parseJsonStat(payload) {
   const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
   if (!data || !Array.isArray(data.id) || !Array.isArray(data.size) || !data.dimension || !data.value) {
-    throw new Error('Réponse JSON-stat inattendue.');
+    throw new Error('Unexpected JSON-stat response.');
   }
   const timePos = data.id.indexOf('time');
-  if (timePos < 0) throw new Error('Dimension time absente.');
+  if (timePos < 0) throw new Error('Missing time dimension.');
   data.id.forEach((dim, i) => {
-    if (i !== timePos && data.size[i] !== 1) throw new Error(`Dimension ${dim} non filtrée (${data.size[i]} modalités).`);
+    if (i !== timePos && data.size[i] !== 1) throw new Error(`Dimension ${dim} not filtered (${data.size[i]} categories).`);
   });
   const timeIndex = data.dimension.time.category.index;
   const out = [];
@@ -121,7 +121,7 @@ export function seriesUrl(series, { since = null, baseUrls = BASE_URLS, areas: a
     else url.searchParams.set('lastNObservations', '6');
     return url.toString();
   }
-  throw new Error(`Fournisseur macro inconnu : ${series.provider}`);
+  throw new Error(`Unknown macro provider: ${series.provider}`);
 }
 
 function headersFor(series) {
@@ -174,7 +174,7 @@ export async function fetchMacroSeries({
       first = false;
       const body = await get(url, s);
       const points = s.provider === 'eurostat' ? parseJsonStat(body) : parseSdmxCsv(body, { refArea: s.refArea || null });
-      if (!points.length) throw new Error('Série vide.');
+      if (!points.length) throw new Error('Empty series.');
       for (const p of points) {
         const periodDate = periodToDate(p.period);
         if (!periodDate || periodDate > limit) continue; // aucune période future

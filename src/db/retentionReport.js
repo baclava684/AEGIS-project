@@ -5,7 +5,7 @@ import { isValidCivilDate } from '../engine/marketQuotes.js';
 import { normalizeSecTimestamp } from '../ingestion/secMetadata.js';
 
 const DAY=86400000;
-const fail=()=>{throw new Error('Paramètres de diagnostic de rétention invalides.');};
+const fail=()=>{throw new Error('Invalid retention diagnostic parameters.');};
 function ageSummary(rows,field,cutoff,end) {
   const result={examined:rows.length,older_than_threshold:cutoff===null?null:0,within_threshold:cutoff===null?null:0,future:0,unknown_timestamp:0};
   for(const row of rows) {
@@ -25,7 +25,7 @@ export function inspectRetention(db,{asOf=new Date().toISOString().slice(0,10),o
   const start=Date.parse(`${asOf}T00:00:00Z`),end=start+DAY;
   const cutoff=olderThanDays===null?null:start-olderThanDays*DAY;
   if(cutoff!==null&&!Number.isFinite(cutoff))fail();
-  if(db.isTransaction)throw new Error('Le diagnostic nécessite sa propre transaction de lecture.');
+  if(db.isTransaction)throw new Error('The diagnostic requires its own read transaction.');
   db.exec('BEGIN');
   try {
     const pageSize=db.prepare('PRAGMA page_size').get().page_size;
@@ -54,11 +54,11 @@ export function inspectRetention(db,{asOf=new Date().toISOString().slice(0,10),o
       observations:{available:observationsAvailable,examined:observationsAvailable?sampleObservations.length:null,truncated:observationsAvailable?observations.length>sampleLimit:null,
         age:observationsAvailable?ageSummary(sampleObservations,'observed_at',cutoff,end):null,linked_to_unfinished_queue:observationsAvailable&&queueAvailable?sampleObservations.filter((row)=>row.linked_to_queue).length:null,
         approved_for_deletion:0},
-      warnings:['Simulation en lecture seule : aucun âge ne constitue une autorisation de suppression.',
-        'La file pending/needs_review et ses traces liées sont nécessaires à la reprise ; un titre hors watchlist n’autorise pas leur effacement.',
-        'Échantillons bornés par ordre de stockage, pas inventaire complet des plus anciennes dates ; aucune extrapolation de volume global.',
-        'Les pages libres sont réutilisables par SQLite, pas une promesse d’espace disque récupéré ; aucun VACUUM ou checkpoint exécuté.',
-        'Aucun contenu financier, identité de déclarant, contact ou détail d’audit n’est inclus.'],
+      warnings:['Read-only simulation: no age constitutes an authorization to delete.',
+        'The pending/needs_review queue and its linked traces are needed for recovery; a stock outside the watchlist does not authorize deleting them.',
+        'Samples bounded by storage order, not a complete inventory of the oldest dates; no extrapolation of overall volume.',
+        'Free pages are reusable by SQLite, not a promise of reclaimed disk space; no VACUUM or checkpoint executed.',
+        'No financial content, filer identity, contact or audit detail is included.'],
     };
     db.exec('ROLLBACK');
     return result;
@@ -72,7 +72,7 @@ function size(filename) {
 
 /** Ouverture explicite readOnly ; ne charge pas .env et ne crée pas de base manquante. */
 export function reportRetentionFile(dbPath,options={}) {
-  if(typeof dbPath!=='string'||!dbPath||!fs.statSync(dbPath).isFile())throw new Error('Base existante requise.');
+  if(typeof dbPath!=='string'||!dbPath||!fs.statSync(dbPath).isFile())throw new Error('Existing database required.');
   const resolved=path.resolve(dbPath),db=new DatabaseSync(resolved,{readOnly:true});
   try {
     const report=inspectRetention(db,options);

@@ -27,7 +27,7 @@ async function until(fn, label, ms = 25_000, every = 80) { const end = Date.now(
 
 function home(name, extra = '') {
   const dir = path.join(tmp, name); fs.mkdirSync(path.join(dir, 'data'), { recursive: true });
-  if (process.env.AEGIS_TEST_DB) fs.copyFileSync(process.env.AEGIS_TEST_DB, path.join(dir, 'data', 'meridien.db'));
+  if (process.env.AEGIS_TEST_DB) fs.copyFileSync(process.env.AEGIS_TEST_DB, path.join(dir, 'data', 'aegis.db'));
   fs.writeFileSync(path.join(dir, '.env'), `DEFAULT_ADMIN_API_KEY=${KEY}\nSESSION_SECRET=${'s'.repeat(40)}\nENABLE_LIVE_FETCH=false\nENABLE_SCHEDULER=false\nVAULT_GIT_BACKUP=off\nVAULT_AUTO_RELOCATE=false\nPORT=3217\n${extra}`);
   return dir;
 }
@@ -60,7 +60,7 @@ const win = (app, fn, arg) => app.evaluate(({ BrowserWindow }, [src, a]) => new 
   assert.equal(await ui.locator('html').getAttribute('data-launching'), null);
   assert.equal(s.app.windows().some((w) => w.url().includes('launch/index.html')), false, 'écran de lancement fermé');
   await shot(ui, '2-interface');
-  const m = s.metrics(); console.log(`MESURES ${JSON.stringify(m)}`);
+  const m = s.metrics(); console.log(`METRICS ${JSON.stringify(m)}`);
   // Sur une machine sans carte graphique, la première image peut arriver en même temps que l'interface ; jamais après son affichage.
   assert.ok(m.first_frame < m.revealed, 'l’animation précède l’interface');
   step('lancement : animation, étapes réelles, relais vers l’interface');
@@ -70,7 +70,7 @@ const win = (app, fn, arg) => app.evaluate(({ BrowserWindow }, [src, a]) => new 
   assert.equal(await ui.locator('.c-nav__group.is-open').count(), 0, 'catégories repliées au départ');
   assert.equal(await ui.locator('.c-nav a:visible').count(), 0);
   await ui.locator('#nav-h-risque').click(); await ui.locator('#nav-menu-risque a').nth(1).click();
-  await ui.locator('#crumb span').last().waitFor(); assert.match(await ui.locator('#crumb').textContent(), /Tests de résistance/);
+  await ui.locator('#crumb span').last().waitFor(); assert.match(await ui.locator('#crumb').textContent(), /Stress tests/);
   await ui.locator('#nav-h-portefeuille').click(); assert.equal(await ui.locator('.c-nav__group.is-open').count(), 1);
   await ui.locator('#nav-h-portefeuille').press('ArrowDown'); assert.equal(await ui.evaluate(() => document.activeElement.getAttribute('href')), '/portefeuille');
   await ui.keyboard.press('ArrowLeft'); assert.equal(await ui.locator('.c-nav__group.is-open').count(), 0);
@@ -109,8 +109,8 @@ const win = (app, fn, arg) => app.evaluate(({ BrowserWindow }, [src, a]) => new 
 
   // 6. Langue : les menus natifs suivent l'interface.
   const menu = () => s.app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map((i) => i.label).join());
-  assert.match(await menu(), /Fichier/); await ui.locator('[data-locale="en"]').click(); await until(async () => /File/.test(await menu()), 'menus en anglais');
-  await ui.locator('[data-locale="fr-FR"]').click(); await until(async () => /Fichier/.test(await menu()), 'menus en français');
+  assert.match(await menu(), /File/); await ui.locator('[data-locale="fr-FR"]').click(); await until(async () => /Fichier/.test(await menu()), 'menus en français');
+  await ui.locator('[data-locale="en"]').click(); await until(async () => /File/.test(await menu()), 'menus en anglais');
   step('langue : menus natifs');
 
   // 7. Fermer la fenêtre garde le service ; relancer l'icône rouvre la même instance.
@@ -124,8 +124,8 @@ const win = (app, fn, arg) => app.evaluate(({ BrowserWindow }, [src, a]) => new 
   // 8. Le service s'arrête brutalement : l'erreur est montrée, « Réessayer » relance.
   await s.app.evaluate(({ app }) => { const p = app.getAppMetrics().find((x) => x.type === 'Utility' && /AEGIS/.test(x.serviceName + x.name)); process.kill(p.pid, 'SIGKILL'); });
   const again = await s.page('launch/index.html'); await again.locator('#notice h1').waitFor(); await shot(again, '5-panne');
-  assert.match(await again.locator('#notice h1').textContent(), /arrêté/);
-  fs.rmSync(s.env.AEGIS_METRICS); await again.locator('#notice button', { hasText: 'Réessayer' }).click(); await s.launched();
+  assert.match(await again.locator('#notice h1').textContent(), /stopped/);
+  fs.rmSync(s.env.AEGIS_METRICS); await again.locator('#notice button', { hasText: 'Try again' }).click(); await s.launched();
   assert.equal((await fetch('http://127.0.0.1:3217/health')).status, 200);
   step('panne du service : message, relance');
   await (await s.page('127.0.0.1:3217')).goto('http://127.0.0.1:3217/settings'); const over = exited(s.app);
@@ -151,18 +151,30 @@ const win = (app, fn, arg) => app.evaluate(({ BrowserWindow }, [src, a]) => new 
   step('icône recliquée pendant l’arrêt : relance programmée');
 
   // 10. Base illisible : jamais d'animation sans fin.
-  const broken = home('abime'); fs.writeFileSync(path.join(broken, 'data', 'meridien.db'), 'ceci n’est pas une base');
+  const broken = home('abime'); fs.writeFileSync(path.join(broken, 'data', 'aegis.db'), 'ceci n’est pas une base');
   const f = await start({ data: 'ud2', aegisHome: broken }); const err = await f.page('launch/index.html');
-  await err.locator('#notice h1').waitFor(); assert.match(await err.locator('#notice h1').textContent(), /n’a pas pu démarrer/); assert.match(await err.locator('#notice-body').textContent(), /illisible/); await shot(err, '6-base-illisible');
-  const end = exited(f.app); await err.locator('#notice button', { hasText: 'Quitter' }).click(); await end;
+  await err.locator('#notice h1').waitFor(); assert.match(await err.locator('#notice h1').textContent(), /could not start/); assert.match(await err.locator('#notice-body').textContent(), /unreadable/); await shot(err, '6-base-illisible');
+  const end = exited(f.app); await err.locator('#notice button', { hasText: 'Quit' }).click(); await end;
   step('base illisible : erreur expliquée');
+
+  // 10 bis. Data under another file name: the file is named, and no empty database is created beside it.
+  const stray = home('autre-nom'); const data = path.join(stray, 'data');
+  fs.rmSync(path.join(data, 'aegis.db'), { force: true });
+  const { DatabaseSync } = require('node:sqlite'); const old = new DatabaseSync(path.join(data, 'previous.db'));
+  old.exec("CREATE TABLE schema_migrations(version TEXT); INSERT INTO schema_migrations VALUES('001_init'); CREATE TABLE companies(source TEXT); INSERT INTO companies VALUES('yahoo')"); old.close();
+  const n = await start({ data: 'ud-autre-nom', aegisHome: stray }); const named = await n.page('launch/index.html');
+  await named.locator('#notice h1').waitFor(); assert.match(await named.locator('#notice h1').textContent(), /could not start/);
+  assert.match(await named.locator('#notice-detail').textContent(), /previous\.db[\s\S]*rename that file to aegis\.db/); await shot(named, '6-autre-nom');
+  assert.deepEqual(fs.readdirSync(data), ['previous.db']);
+  const closed = exited(n.app); await named.locator('#notice button', { hasText: 'Quit' }).click(); await closed;
+  step('données sous un autre nom : fichier indiqué, aucune base vide créée');
 
   // 11. Dossier de données absent (disque débranché) : question posée, jamais de base vide créée en silence.
   const gone = path.join(tmp, 'disque', 'AEGIS');
   const g = await start({ data: 'ud5', settings: { workspace: gone, intro: 'short' } }); const lost = await g.page('launch/index.html');
-  await lost.locator('#notice h1').waitFor(); assert.match(await lost.locator('#notice h1').textContent(), /plus à cet endroit/); await shot(lost, '6-dossier-absent');
+  await lost.locator('#notice h1').waitFor(); assert.match(await lost.locator('#notice h1').textContent(), /no longer there/); await shot(lost, '6-dossier-absent');
   assert.equal(fs.existsSync(gone), false); fs.mkdirSync(path.dirname(gone), { recursive: true }); fs.renameSync(home('rebranche'), gone);
-  await lost.locator('#notice button', { hasText: 'Réessayer' }).click(); await g.launched(); assert.equal((await call('/health')).status, 200); await closeAll(g);
+  await lost.locator('#notice button', { hasText: 'Try again' }).click(); await g.launched(); assert.equal((await call('/health')).status, 200); await closeAll(g);
   step('dossier absent : question, puis reprise');
 
   // 12. Instance déjà active dont la page ne se déclare jamais prête : l'animation se retire quand même.
@@ -191,8 +203,8 @@ const win = (app, fn, arg) => app.evaluate(({ BrowserWindow }, [src, a]) => new 
     const env = fs.readFileSync(path.join(fresh, 'AEGIS', '.env'), 'utf8'); const key = /^DEFAULT_ADMIN_API_KEY=([0-9a-f]{64})$/m.exec(env)?.[1]; assert.ok(key, 'clé propre au poste');
     const url = new URL(n.app.windows().find((w) => w.url().includes('127.0.0.1')).url()).origin;
     assert.equal((await fetch(`${url}/api/v1/admin/jobs`, { headers: { Authorization: `Bearer ${key}` } })).status, 200, 'la clé créée ouvre l’administration');
-    assert.match(await n.app.evaluate(() => globalThis.keyNotice?.message || ''), /clé d’administration/);
-    assert.ok(fs.existsSync(path.join(fresh, 'AEGIS', 'data', 'meridien.db')));
+    assert.match(await n.app.evaluate(() => globalThis.keyNotice?.message || ''), /administration key/);
+    assert.ok(fs.existsSync(path.join(fresh, 'AEGIS', 'data', 'aegis.db')));
     await closeAll(n);
     step('premier lancement : dossier choisi, clé unique, base créée');
   }

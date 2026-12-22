@@ -9,7 +9,7 @@ import { seedDatabase } from '../src/db/seed.js';
 import { upFrom, downFrom } from './helpers/migrations.js';
 
 test('Migrations SQLite : up -> down -> up rejouées à blanc sans erreur (toutes les migrations du répertoire)', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-mig-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-mig-'));
   const dbPath = path.join(tmp, 'mig.db');
   const db = openDatabase(dbPath);
   try {
@@ -58,7 +58,7 @@ test('Migrations SQLite : up -> down -> up rejouées à blanc sans erreur (toute
 });
 
 test('Migration 004 : répare une variante 003 incomplète sans effacer les données ni qualifier à tort une vraie source', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-legacy-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-legacy-'));
   const db = openDatabase(path.join(tmp, 'legacy.db'));
   try {
     migrateUp(db);
@@ -74,6 +74,10 @@ test('Migration 004 : répare une variante 003 incomplète sans effacer les donn
       VALUES ('earn_reel','AIR.PA','2026-Q4','2026-11-30',123456,'seed:legacy-example / Fournisseur autorisé',
       '2026-12-02T10:00:00Z','2026-12-02T10:00:00Z')`).run();
     db.prepare("UPDATE dividends SET source='seed:legacy-example / Source réellement révisée', updated='2026-12-02T10:00:00Z' WHERE id='div_AIR.PA_2025_annuel'").run();
+    // Known demo rows are recognised whatever product name their source or URL host carried.
+    db.prepare("UPDATE dividends SET amount=2.10, source='seed:legacy-example / Estimation Other / politique Airbus', created='2026-12-01T07:00:00+01:00', updated='2026-12-01T07:00:00+01:00' WHERE id='div_AIR.PA_2026_annuel'").run();
+    db.prepare("UPDATE news SET url='https://other.local/sources/air-nov-2026', source='seed:legacy-example / Communiqué presse / AMF', created='2026-12-01T07:00:00+01:00', updated='2026-12-01T07:00:00+01:00' WHERE id='news_2026_11_27_air_cadence'").run();
+    db.prepare("UPDATE news SET url='https://example.org/real-article', source='seed:legacy-example / Dépêche énergie', created='2026-12-01T07:00:00+01:00', updated='2026-12-01T07:00:00+01:00' WHERE id='news_2026_11_26_tte_gnl'").run();
     db.prepare("UPDATE discord_forecasts SET brier=0.4 WHERE id='dfc_2026_08_10_mc'").run();
     db.prepare("UPDATE contributors SET brier=0.3 WHERE handle='v_delacroix'").run();
     const count = db.prepare('SELECT COUNT(*) AS n FROM earnings').get().n;
@@ -93,6 +97,9 @@ test('Migration 004 : répare une variante 003 incomplète sans effacer les donn
     assert.equal(real.revenue, 123456);
     assert.equal(real.source, 'unverified:legacy / Fournisseur autorisé');
     assert.equal(db.prepare("SELECT source FROM dividends WHERE id='div_AIR.PA_2025_annuel'").get().source, 'unverified:legacy / Source réellement révisée');
+    assert.equal(db.prepare("SELECT source FROM dividends WHERE id='div_AIR.PA_2026_annuel'").get().source, 'seed:legacy-example / Estimation Other / politique Airbus');
+    assert.equal(db.prepare("SELECT source FROM news WHERE id='news_2026_11_27_air_cadence'").get().source, 'seed:legacy-example / Communiqué presse / AMF');
+    assert.equal(db.prepare("SELECT source FROM news WHERE id='news_2026_11_26_tte_gnl'").get().source, 'unverified:legacy / Dépêche énergie');
     assert.equal(db.prepare("SELECT brier FROM discord_forecasts WHERE id='dfc_2026_08_10_mc'").get().brier, null);
     assert.equal(db.prepare("SELECT brier FROM contributors WHERE handle='v_delacroix'").get().brier, null);
     assert.equal(db.prepare("SELECT close_verification FROM quotes_daily LIMIT 1").get().close_verification, null);
@@ -106,6 +113,27 @@ test('Migration 004 : répare une variante 003 incomplète sans effacer les donn
     assert.deepEqual(migrateDown(db, downFrom('004').length), downFrom('004'));
     assert.deepEqual(migrateUp(db), upFrom('004'));
     assert.equal(db.prepare("SELECT revenue FROM earnings WHERE id='earn_reel'").get().revenue, 123456);
+  } finally {
+    closeDatabase(db);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Migration 039: the forecast model keeps one row, with its status and validation, under the AEGIS name', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-model-name-'));
+  const db = openDatabase(path.join(tmp, 'models.db'));
+  try {
+    migrateUp(db);
+    migrateDown(db, downFrom('039').length);
+    const add = db.prepare(`INSERT INTO model_registry (id, name, version, kind, status, data_sources_json, parameters_json, validation_json, gate_json, limitations_json, created, updated)
+      VALUES (?, ?, '2.0.0', ?, 'rejected', '[]', '{}', '{"n":7}', '{}', '[]', 'x', 'x')`);
+    add.run('other-forecast@2.0.0', 'other-forecast', 'forecast');
+    add.run('aegis-decision@2.0.0', 'aegis-decision', 'decision');
+    assert.deepEqual(migrateUp(db), upFrom('039'));
+    assert.deepEqual(db.prepare('SELECT id, name, status, validation_json AS v FROM model_registry ORDER BY id').all().map((r) => ({ ...r })), [
+      { id: 'aegis-decision@2.0.0', name: 'aegis-decision', status: 'rejected', v: '{"n":7}' },
+      { id: 'aegis-forecast@2.0.0', name: 'aegis-forecast', status: 'rejected', v: '{"n":7}' },
+    ]);
   } finally {
     closeDatabase(db);
     fs.rmSync(tmp, { recursive: true, force: true });

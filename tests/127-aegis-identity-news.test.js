@@ -8,17 +8,21 @@ import { createHttpServer } from '../src/server.js';
 import { addCompany } from './helpers/market-fixture.js';
 import { MARK, resolveBrandName } from '../src/web/brand.js';
 import { THEME_TOKENS } from '../src/web/styles.js';
+import { DEFAULT_LOCALE, I18N_CATALOG, normalizeLocale } from '../src/web/i18n.js';
+import { VALUE_LABELS, displayValue } from '../src/valueLabels.js';
+import { latestBySeries, macroSeriesKey } from '../src/engine/macroSnapshot.js';
 
-test('Marque : un ancien nom ou un nom vide devient AEGIS, un nom choisi est respecté', () => {
-  for (const v of [undefined, '', '  ', 'Méridien', 'MERIDIEN']) assert.equal(resolveBrandName(v), 'AEGIS');
+test('Marque : un nom vide devient AEGIS, un nom choisi est respecté', () => {
+  for (const v of [undefined, null, '', '  ']) assert.equal(resolveBrandName(v), 'AEGIS');
   assert.equal(resolveBrandName('Desk Alpha'), 'Desk Alpha');
 });
 
 test('Marque : les fichiers SVG et la présentation partagent un seul tracé et les couleurs des thèmes', () => {
-  const landing = fs.readFileSync('meridien.html', 'utf8');
+  const landing = fs.readFileSync('aegis.html', 'utf8');
   for (const [name, text] of [['favicon', fs.readFileSync('assets/icons/favicon.svg', 'utf8')], ['présentation', landing]]) assert.ok(text.includes(MARK.keel), name);
   assert.ok(landing.includes(`--bg-base:${THEME_TOKENS.dark['bg-base']};`) && landing.includes(`--bg-base:${THEME_TOKENS.light['bg-base']};`));
-  assert.ok(!/M[ée]ridien/i.test(landing.replace(/meridien\.local|meridien_(?:theme|consent_v1)/g, '')), 'ancien nom absent de la présentation');
+  assert.match(landing, /<html lang="en"/);
+  assert.match(landing, /<title>AEGIS/);
 });
 
 test('HTTP : police locale, chemins refusés, actualités sans ligne de démonstration, santé à jour après écriture', async () => {
@@ -54,4 +58,30 @@ test('HTTP : police locale, chemins refusés, actualités sans ligne de démonst
     ctx.close();
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('Language: English is the default, French stays selectable, unknown locales fall back to English', () => {
+  assert.equal(DEFAULT_LOCALE, 'en');
+  for (const v of [undefined, '', 'de-DE', 'en-GB']) assert.equal(normalizeLocale(v), 'en');
+  for (const v of ['fr', 'fr-FR', 'fr_FR']) assert.equal(normalizeLocale(v), 'fr-FR');
+});
+
+test('Stored French values keep their value and get one label per language, shared by the server and the interface', () => {
+  assert.equal(displayValue('Énergie'), 'Energy');
+  assert.equal(displayValue('surveiller'), 'Watch');
+  assert.equal(displayValue('custom sector'), 'custom sector', 'an unknown value is shown as is');
+  assert.equal(displayValue(null), null);
+  for (const [value, [fr, en]] of Object.entries(VALUE_LABELS)) {
+    assert.deepEqual([I18N_CATALOG['fr-FR'][`value.${value}`], I18N_CATALOG.en[`value.${value}`]], [fr, en], value);
+  }
+});
+
+test('Macro series: an observation stored under an earlier label does not duplicate its series', () => {
+  assert.deepEqual(['ecb_yield_10y_2026-12-18', 'bls_cpi_u_2026-M11', 'wb_gdp_usa_2025', 'macro_bce_taux'].map(macroSeriesKey), ['ecb_yield_10y', 'bls_cpi_u', 'wb_gdp_usa', 'macro_bce_taux']);
+  const rows = [
+    { id: 'ecb_yield_10y_2026-12-17', indicator: 'Earlier label', period: '2026-12-17' },
+    { id: 'ecb_yield_10y_2026-12-18', indicator: 'Current label', period: '2026-12-18' },
+    { id: 'ecb_yield_2y_2026-12-18', indicator: 'Other series', period: '2026-12-18' },
+  ];
+  assert.deepEqual(latestBySeries(rows).map((r) => r.indicator), ['Current label', 'Other series']);
 });

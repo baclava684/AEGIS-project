@@ -138,7 +138,7 @@ async function bootClient(base, initialRoute, locale = 'fr-FR') {
     // confirm() instrumenté : les actions sensibles (révocation) doivent demander une confirmation.
     window: { location: { pathname: initialRoute, protocol: 'http:' }, addEventListener() {}, history: { pushState() {} },
       confirm(message) { confirmations.push(String(message)); return true; } },
-    localStorage: { getItem: (key) => (key === 'meridien_locale' ? savedLocale : null), setItem() {} },
+    localStorage: { getItem: (key) => (key === 'aegis_locale' ? savedLocale : null), setItem() {} },
     fetch: fetchImpl,
     Intl,
     URL,
@@ -193,7 +193,7 @@ async function bootClient(base, initialRoute, locale = 'fr-FR') {
 }
 
 async function makeServer(overrides = {}) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-spa-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-spa-'));
   const ctx = await createAppContext({
     startScheduler: false,
     silentLogs: true,
@@ -258,9 +258,9 @@ test('SPA : toutes les pages se rendent sans erreur (vue globale, analyses, soci
     await ui.navigate('/journal', 'Journal');
     assert.ok(ui.root.innerHTML.includes('pourquoi-le-brier-score-remplace-les-opinions'));
     await ui.navigate('/journal/pourquoi-le-brier-score-remplace-les-opinions', '← Journal');
-    assert.ok(ui.root.innerHTML.includes('<h3>Mesurer l’incertitude</h3>'), 'les titres Markdown sont rendus');
-    assert.ok(ui.root.innerHTML.includes('<p>Dire qu’une action'), 'les paragraphes Markdown sont rendus');
-    assert.ok(!ui.root.innerHTML.includes('## Mesurer'), 'le Markdown brut ne doit pas rester visible');
+    assert.ok(ui.root.innerHTML.includes('<h3>Measuring uncertainty</h3>'), 'les titres Markdown sont rendus');
+    assert.ok(ui.root.innerHTML.includes('<p>Saying a stock will rise'), 'les paragraphes Markdown sont rendus');
+    assert.ok(!ui.root.innerHTML.includes('## Measuring'), 'le Markdown brut ne doit pas rester visible');
     // Pages AEGIS sur une base sans calcul : états vides explicites, jamais de chiffres inventés.
     await ui.navigate('/marche', 'Conditions de marché');
     await ui.navigate('/decisions', 'Centre de décision');
@@ -421,8 +421,8 @@ test('SPA : toutes les pages se rendent en anglais sans erreur', async () => {
 });
 
 test('SPA : le shell SSR suit la locale du serveur et embarque les deux dictionnaires', async () => {
-  const fr = await makeServer();
-  const en = await makeServer({ primaryLocale: 'en' });
+  const fr = await makeServer({ primaryLocale: 'fr-FR' });
+  const en = await makeServer(); // English is the default
   try {
     const frHtml = await (await fetch(`${fr.base}/`)).text();
     assert.ok(frHtml.includes('<html lang="fr"'), 'langue fr-FR dans le shell');

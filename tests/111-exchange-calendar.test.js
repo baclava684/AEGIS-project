@@ -55,8 +55,8 @@ test('Xetra, Borsa Italiana, LSE : règles propres et jours de substitution', ()
   for (const d of ['2022-06-02', '2022-06-03', '2022-09-19', '2023-05-08']) assert.equal(isTradingDay('L', d), false, d);
   assert.deepEqual(earlyCloseTime('L', '2024-12-24'), { hour: 12, minute: 30 });
   assert.deepEqual(SUPPORTED_EXCHANGES, ['PA', 'AS', 'DE', 'MI', 'L']);
-  assert.throws(() => exchangeHolidays('NY', 2024), /non prise en charge/);
-  assert.throws(() => isTradingDay('PA', '2024-02-30'), /invalide/);
+  assert.throws(() => exchangeHolidays('NY', 2024), /Unsupported exchange/);
+  assert.throws(() => isTradingDay('PA', '2024-02-30'), /[Ii]nvalid/);
 });
 
 test('Navigation entre séances', () => {
@@ -120,8 +120,8 @@ test('Purge des barres fantômes stockées : recensement exact, barres réelles 
   } finally { closeDatabase(db); }
 });
 
-test('Vérification empirique : calendrier Euronext Paris contre les séances réellement cotées en base', { skip: !fs.existsSync('data/meridien.db') && 'base locale absente' }, () => {
-  const db = new DatabaseSync(path.resolve('data/meridien.db'), { readOnly: true });
+test('Vérification empirique : calendrier Euronext Paris contre les séances réellement cotées en base', { skip: !fs.existsSync('data/aegis.db') && 'base locale absente' }, () => {
+  const db = new DatabaseSync(path.resolve('data/aegis.db'), { readOnly: true });
   try {
     const rows = db.prepare(`SELECT date, COUNT(DISTINCT ticker) AS n FROM quotes_daily WHERE ticker LIKE '%.PA'
       AND source NOT LIKE 'seed:%' AND source NOT LIKE '%demo%' AND NOT (volume = 0 AND open = close AND high = close AND low = close)

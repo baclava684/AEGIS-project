@@ -19,7 +19,7 @@ import { historicalBacktest } from './backtest.js';
 import { clamp, hashSeed, mulberry32 } from './statistics.js';
 import { deflatedSharpeRatio, probabilityOfBacktestOverfitting } from './research/statistics.js';
 
-export const SWEEP_VERSION = 'meridien-backtest-sweep-1.0.0';
+export const SWEEP_VERSION = 'aegis-backtest-sweep-1.0.0';
 export const SWEEP_REBALANCE = Object.freeze(['none', 'monthly', 'quarterly', 'annually']);
 export const SWEEP_DEFAULT_COSTS_BPS = Object.freeze([0, 10, 25]);
 const MAX_COSTS = 5;
@@ -49,7 +49,7 @@ export function annualizedSharpe(returns, { rfPerPeriod = 0 } = {}) {
  * les deux séries, ce qui conserve leur corrélation (elles partagent les mêmes titres et les mêmes jours).
  */
 export function pairedSharpeDifference(a, b, { samples = 1000, seed = 20261221, rfPerPeriod = 0, blockLength = null } = {}) {
-  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) throw new RangeError('Séries de rendements non alignées.');
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) throw new RangeError('Return series are not aligned.');
   const observed = (() => {
     const sa = annualizedSharpe(a, { rfPerPeriod });
     const sb = annualizedSharpe(b, { rfPerPeriod });
@@ -104,10 +104,10 @@ function summarize(run, { rfPerPeriod }) {
 
 function validateGrid(rebalance, costsBps) {
   if (!Array.isArray(rebalance) || !rebalance.length || rebalance.some((r) => !SWEEP_REBALANCE.includes(r))) {
-    throw Object.assign(new Error(`rebalance : sous-ensemble non vide de ${SWEEP_REBALANCE.join(', ')}.`), { statusCode: 400 });
+    throw Object.assign(new Error(`rebalance: non-empty subset of ${SWEEP_REBALANCE.join(', ')}.`), { statusCode: 400 });
   }
   if (!Array.isArray(costsBps) || !costsBps.length || costsBps.length > MAX_COSTS || costsBps.some((c) => !Number.isFinite(c) || c < 0 || c > 200)) {
-    throw Object.assign(new Error(`costs_bps : 1 à ${MAX_COSTS} coûts entre 0 et 200 points de base.`), { statusCode: 400 });
+    throw Object.assign(new Error(`costs_bps: 1 to ${MAX_COSTS} costs between 0 and 200 basis points.`), { statusCode: 400 });
   }
   return { rebalance: [...new Set(rebalance)], costsBps: [...new Set(costsBps)].sort((x, y) => x - y) };
 }
@@ -142,7 +142,7 @@ export function runBacktestSweep(db, allocations, {
       return {
         version: SWEEP_VERSION, status: buyHold.methodology.status === 'calculated' ? 'insufficient_data' : buyHold.methodology.status,
         observations: buyHold.observations, configs: [], baselines: {}, verdict: null,
-        note: 'Historique attesté commun insuffisant (au moins 40 rendements requis) : aucun balayage.',
+        note: 'Insufficient common attested history (at least 40 returns required): no sweep.',
       };
     }
     reference ??= buyHold;
@@ -181,13 +181,13 @@ export function runBacktestSweep(db, allocations, {
     deflated_sharpe_probability: round(deflated?.probability ?? null),
     pbo: pbo && Number.isFinite(pbo.pbo) ? round(pbo.pbo) : null,
     summary: beatsBuyHold.length && deflatedOk
-      ? 'Au moins une configuration bat le buy-and-hold de façon distinguable, après correction des tests multiples.'
+      ? 'At least one configuration beats buy-and-hold distinguishably, after multiple-testing correction.'
       : beatsBuyHold.length
-        ? 'Un écart apparaît, mais il ne résiste pas à la correction des tests multiples (Sharpe déflaté < 95 %).'
-        : 'Aucune configuration ne se distingue du buy-and-hold : les écarts de Sharpe sont compatibles avec le bruit.',
+        ? 'A gap appears, but it does not survive multiple-testing correction (deflated Sharpe < 95%).'
+        : 'No configuration stands out from buy-and-hold: the Sharpe differences are compatible with noise.',
     summary_equal_weight: beatsOneOverN.length && deflatedOk
-      ? 'Au moins une configuration bat la règle 1/N de façon distinguable, après correction des tests multiples.'
-      : 'Aucune configuration ne bat la règle 1/N de façon distinguable.',
+      ? 'At least one configuration beats the 1/N rule distinguishably, after multiple-testing correction.'
+      : 'No configuration beats the 1/N rule distinguishably.',
   };
 
   return {
@@ -205,9 +205,9 @@ export function runBacktestSweep(db, allocations, {
     }])),
     verdict,
     limitations: [
-      'Allocation actuelle appliquée rétrospectivement : biais d’anticipation et de sélection.',
-      'Clôtures brutes, sans dividendes, impôts ni change ; coûts forfaitaires sans spread ni impact de marché.',
-      'Les rendements journaliers d’une même date sont corrélés entre configurations : le bootstrap apparié en tient compte, pas l’hypothèse d’indépendance.',
+      'Current allocation applied retrospectively: look-ahead and selection bias.',
+      'Raw closes, excluding dividends, taxes and FX; flat costs with no spread or market impact.',
+      'Daily returns on the same date are correlated across configurations: the paired bootstrap accounts for this, not the independence assumption.',
     ],
   };
 }

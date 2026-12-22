@@ -125,7 +125,7 @@
             <div class="c-card__label">${t('discord.recentSignals')}</div>
             ${data.forecasts.slice(0, 8).map((f) => `<div style="font-size:13px;display:grid;gap:2px;">
               <span class="t-micro">${esc(f.posted_at)} · ${esc(f.author)} · ${esc(f.source_slug)}</span>
-              <span>${esc(f.ticker || t('common.dash'))} ${esc(f.direction || '')} · ${t('discord.reference')} ${fmt(f.reference_price)} · ${t('discord.target')} ${fmt(f.target_price)} · <span class="t-mono">${esc(f.status)}</span></span>
+              <span>${esc(f.ticker || t('common.dash'))} ${storedLabel(f.direction)} · ${t('discord.reference')} ${fmt(f.reference_price)} · ${t('discord.target')} ${fmt(f.target_price)} · <span class="t-mono">${storedLabel(f.status)}</span></span>
             </div>`).join('') || `<p style="font-size:13px;">${t('discord.noSignals')}</p>`}
           </div>
         </div>
@@ -142,9 +142,9 @@
         ${latest ? `<div class="c-doc">
           <article class="c-panel c-prose" id="report-body">${renderMarkdown(latest.markdown)}</article>
           <aside class="l-stack" style="gap:12px;">
-            ${panel(esc(latest.week_iso), `<dl class="c-kv"><dt>${t('reports.statusCol')}</dt><dd>${esc(latest.status)}</dd><dt>${t('reports.lengthCol')}</dt><dd>${t('reports.words', { n: fmt(latest.word_count, 0) })}</dd></dl>`)}
+            ${panel(esc(latest.week_iso), `<dl class="c-kv"><dt>${t('reports.statusCol')}</dt><dd>${storedLabel(latest.status)}</dd><dt>${t('reports.lengthCol')}</dt><dd>${t('reports.words', { n: fmt(latest.word_count, 0) })}</dd></dl>`)}
             ${panel(t('reports.contents'), `<nav aria-label="${t('reports.contents')}"><ol class="c-toc">${sections.map((s, i) => `<li><a href="#section-${i + 1}" data-toc="${i}">${esc(s.replace(/^\d+\.\s*/, ''))}</a></li>`).join('')}</ol></nav>`)}
-            ${data.reports.length > 1 ? panel(t('reports.history'), `<ul class="c-list">${data.reports.map((r) => `<li class="c-list__row"><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-report="${esc(r.week_iso)}"${r === latest ? ' aria-current="true"' : ''}>${esc(r.week_iso)}</button><span class="t-micro">${t('reports.words', { n: fmt(r.word_count, 0) })} · ${esc(r.status)}</span></li>`).join('')}</ul>`) : ''}
+            ${data.reports.length > 1 ? panel(t('reports.history'), `<ul class="c-list">${data.reports.map((r) => `<li class="c-list__row"><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-report="${esc(r.week_iso)}"${r === latest ? ' aria-current="true"' : ''}>${esc(r.week_iso)}</button><span class="t-micro">${t('reports.words', { n: fmt(r.word_count, 0) })} · ${storedLabel(r.status)}</span></li>`).join('')}</ul>`) : ''}
           </aside>
         </div>` : panel(t('reports.title'), emptyState(t('reports.noReport')))}
       </div>`;
@@ -170,7 +170,7 @@
 
   async function renderStatus() {
     const h = await refreshHealth();
-    if (!h) throw new Error('API indisponible');
+    if (!h) throw new Error('API unavailable');
     root.innerHTML = `
       <div style="display:grid;gap:20px;">
         ${pageHeader(t('nav.g.command'), t('nav.status'), `<a href="/operations" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.operations')}</a><a href="/donnees" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.data')}</a>`)}

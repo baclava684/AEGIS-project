@@ -35,7 +35,7 @@ test('Rôles : définitions cohérentes, admin:owner jamais implicite, inférenc
 });
 
 test('Migration 016 : clés admin existantes conservent leur pouvoir (admin:owner), rollback propre', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-roles-mig-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-roles-mig-'));
   const db = openDatabase(path.join(tmp, 'db.sqlite'));
   try {
     migrateUp(db);
@@ -43,7 +43,7 @@ test('Migration 016 : clés admin existantes conservent leur pouvoir (admin:owne
     const ins = db.prepare('INSERT INTO api_keys (id, name, key_hash, scopes_json, active, created) VALUES (?, ?, ?, ?, 1, ?)');
     ins.run('k_admin', 'Ancienne admin', 'h1', JSON.stringify(['read:data', 'admin:jobs']), '2026-01-01T00:00:00Z');
     ins.run('k_reader', 'Ancien lecteur', 'h2', JSON.stringify(['read:data']), '2026-01-01T00:00:00Z');
-    ins.run('k_broken', 'JSON invalide', 'h3', 'pas du json', '2026-01-01T00:00:00Z');
+    ins.run('k_broken', 'Invalid JSON', 'h3', 'pas du json', '2026-01-01T00:00:00Z');
     ins.run('k_object', 'Objet', 'h4', JSON.stringify({ k: 'admin:jobs' }), '2026-01-01T00:00:00Z');
     ins.run('k_string', 'Chaîne', 'h5', JSON.stringify('admin:jobs'), '2026-01-01T00:00:00Z');
     assert.deepEqual(migrateUp(db), upFrom('016'));
@@ -73,7 +73,7 @@ test('Migration 016 : clés admin existantes conservent leur pouvoir (admin:owne
 });
 
 async function startApp() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-roles-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-roles-'));
   const ctx = await createAppContext({
     startScheduler: false, skipSeed: true, skipBootstrapSync: true, silentLogs: true,
     configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backup'), enableLiveFetch: false, enableLlm: false },

@@ -1,8 +1,8 @@
-/* Terminal web AEGIS — client SPA (zéro dépendance, ES2022).
- * Servi par le serveur sous /app.js ; toutes les URLs sont relatives (aucun hôte codé en dur).
- * Configuration injectée par le shell dans <script type="application/json" id="app-config">.
+/* AEGIS web terminal — SPA client (zero dependencies, ES2022).
+ * Served by the server at /app.js; all URLs are relative (no hard-coded host).
+ * Configuration injected by the shell in <script type="application/json" id="app-config">.
  *
- * FICHIER GÉNÉRÉ par `npm run build:client` depuis src/web/client/*.js : modifier les fragments, pas ce fichier.
+ * GENERATED FILE from src/web/client/*.js by `npm run build:client`: edit the fragments, not this file.
  */
 (() => {
   // ===== src/web/client/00-core.js =====
@@ -21,12 +21,11 @@
   const normalizeLocale = (value) => {
     const raw = String(value || '').trim().toLowerCase().replace('_', '-');
     if (raw === 'fr' || raw.startsWith('fr-')) return 'fr-FR';
-    if (raw === 'en' || raw.startsWith('en-')) return 'en';
-    return 'fr-FR';
+    return 'en';
   };
-  let locale = normalizeLocale(config.locale || 'fr-FR');
+  let locale = normalizeLocale(config.locale);
   try {
-    const savedLocale = localStorage.getItem('meridien_locale');
+    const savedLocale = localStorage.getItem('aegis_locale');
     if (savedLocale && I18N[normalizeLocale(savedLocale)]) locale = normalizeLocale(savedLocale);
   } catch { /* stockage local indisponible */ }
   document.documentElement.setAttribute('lang', locale === 'en' ? 'en' : 'fr');
@@ -34,11 +33,11 @@
   const markNode = document.querySelector?.('.c-brand__logo');
   const BRAND_MARK = markNode?.innerHTML ? `<svg viewBox="0 0 64 64" focusable="false">${markNode.innerHTML}</svg>` : '';
   const navLinks = [...document.querySelectorAll('#main-nav a')];
-  // Traduction : locale active -> fr-FR -> clé. Les valeurs peuvent contenir du HTML.
+  // Traduction : locale active -> en -> clé. Les valeurs peuvent contenir du HTML.
   const t = (key, vars) => {
-    const dict = I18N[locale] || I18N['fr-FR'] || {};
+    const dict = I18N[locale] || I18N.en || {};
     let value = dict[key];
-    if (value === undefined) value = (I18N['fr-FR'] || {})[key];
+    if (value === undefined) value = (I18N.en || {})[key];
     // Clé absente : renvoyée échappée (une clé dynamique ne doit jamais devenir du HTML brut ; cf. i18n.translate).
     if (value === undefined) value = String(key).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     if (vars && typeof value === 'string') {
@@ -55,6 +54,9 @@
   const fmt = (n, d = 2) => (n === null || n === undefined || Number.isNaN(Number(n))
     ? null
     : new Intl.NumberFormat(locale, { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n)));
+  // Display label of a value stored in French (action, status, sector…): translated when known, shown as is otherwise.
+  const storedText = (value) => (I18N[locale] || {})[`value.${value}`] ?? value ?? '';
+  const storedLabel = (value) => esc(storedText(value));
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const dateFr = (iso) => {
     if (!iso) return null;
@@ -105,7 +107,7 @@
     const method = String(opts.method || 'GET').toUpperCase();
     const headers = { ...(opts.headers || {}) };
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
-    if (method !== 'GET' && method !== 'HEAD') headers['X-Requested-With'] = 'meridien-spa';
+    if (method !== 'GET' && method !== 'HEAD') headers['X-Requested-With'] = 'aegis-spa';
     let res = await fetch(url, { ...opts, method, headers, credentials: 'same-origin' });
     // Pendant l'initialisation, le serveur refuse une écriture avant tout traitement : la rejouer est sans risque.
     const retries = method === 'GET' ? 0 : 20;
@@ -333,10 +335,10 @@
 // Fragment du client SPA — Préférences d’interface (couleurs, densité, typographie, mouvement, accueil).
 // Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
 // Toutes les préférences se règlent depuis la page Paramètres et sont conservées dans ce navigateur
-// (clé `meridien_prefs`). Aucune ne passe par la console. Les couleurs choisies sont corrigées
+// (clé `aegis_prefs`). Aucune ne passe par la console. Les couleurs choisies sont corrigées
 // automatiquement pour respecter un contraste WCAG 2.2 AA (≥ 4,5:1) sur le fond du thème actif.
 
-  const PREFS_KEY = 'meridien_prefs';
+  const PREFS_KEY = 'aegis_prefs';
   const ACCENT_PRESETS = [
     { id: 'platinum', dark: '#C6CFC9', light: '#2B3A33' },
     { id: 'blue-steel', dark: '#86B6E0', light: '#1D5283' },
@@ -407,7 +409,7 @@
     // Compatibilité : l’ancien réglage de thème isolé reste respecté.
     if (!stored || !stored.theme) {
       try {
-        const legacy = localStorage.getItem('meridien_theme');
+        const legacy = localStorage.getItem('aegis_theme');
         if (legacy === 'light' || legacy === 'dark') prefs.theme = legacy;
         else if (config.themeDefault === 'light') prefs.theme = 'light';
       } catch { /* stockage indisponible */ }
@@ -421,7 +423,7 @@
     prefs = sanitizePrefs(next);
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify({ ...prefs, identity: 2 }));
-      if (prefs.theme !== 'system') localStorage.setItem('meridien_theme', prefs.theme);
+      if (prefs.theme !== 'system') localStorage.setItem('aegis_theme', prefs.theme);
     } catch {
       // Stockage indisponible : préférences valables pour la session seulement.
     }
@@ -642,7 +644,7 @@
     const setLegend = (bar) => {
       if (!legend) return;
       if (!bar) { legend.textContent = ''; return; }
-      legend.textContent = `${bar.date} · O ${fmtNum(bar.open)} · H ${fmtNum(bar.high)} · B ${fmtNum(bar.low)} · C ${fmtNum(bar.close)} ${currency || ''} · Vol ${bar.volume === null ? t('common.missing') : Number(bar.volume).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR')}`;
+      legend.textContent = `${bar.date} · O ${fmtNum(bar.open)} · H ${fmtNum(bar.high)} · ${locale === 'en' ? 'L' : 'B'} ${fmtNum(bar.low)} · C ${fmtNum(bar.close)} ${currency || ''} · Vol ${bar.volume === null ? t('common.missing') : Number(bar.volume).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR')}`;
     };
     chart.subscribeCrosshairMove((param) => {
       const key = param?.time && typeof param.time === 'string' ? param.time : null;
@@ -1333,7 +1335,7 @@
         ${panel(t('sim.positions'), pf.positions.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.positions')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col" class="is-num">${t('sim.costBasis')}</th><th scope="col" class="is-num">${t('sim.price')}</th><th scope="col" class="is-num">${t('sim.value')}</th><th scope="col" class="is-num">${t('sim.weight')}</th><th scope="col" class="is-num">${t('sim.pnl')}</th></tr></thead><tbody>${pf.positions.map((p) => `<tr><td><a href="/decisions/${encodeURIComponent(p.ticker)}" data-link class="t-mono" title="${esc(p.name || '')}">${esc(p.ticker)}</a></td><td class="is-num">${fmt(p.quantity, 0)}</td><td class="is-num">${val(p.cost_basis)}</td><td class="is-num" title="${esc(p.price_date || '')}">${val(p.price)}</td><td class="is-num">${val(p.value)}</td><td class="is-num">${val(p.weight_pct, 1, ' %')}</td><td class="is-num ${signedClass(p.unrealized_pnl)}">${signed(p.unrealized_pnl)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noPositions')}</p></div>`, { flush: true, link: seeLink('/portefeuille/exposition') })}` : ''}
       ${view === 'exposure' ? `<div class="c-grid-2">
         ${sharePanel(t('sim.allocation'), [...pf.exposure.weights.map((w) => ({ label: w.ticker, pct: w.weight_pct })), { label: t('sim.cash'), pct: (pf.cash / pf.equity) * 100 }])}
-        ${sharePanel(t('risk.exposure'), pf.exposure.sectors.map((x) => ({ label: x.sector || t('risk.unknownSector'), pct: x.weight_pct })))}
+        ${sharePanel(t('risk.exposure'), pf.exposure.sectors.map((x) => ({ label: x.sector ? storedText(x.sector) : t('risk.unknownSector'), pct: x.weight_pct })))}
         ${panel(t('risk.limits'), limitBars(pf.exposure.limits), { link: seeLink('/risque/politique') })}
       </div>` : ''}
       ${orders_ && writer ? panel(t('sim.newOrder'), `<form id="sim-order" class="l-stack" novalidate><div class="c-form">
@@ -1533,10 +1535,10 @@
               ${overview.companies.map((c) => `<tr>
                 <td class="t-mono" data-label="${esc(t('dashboard.ticker'))}"><a href="/analyses/${encodeURIComponent(c.ticker)}" data-link style="color:var(--accent);text-decoration:none;font-weight:600;">${esc(c.ticker)}</a></td>
                 <td data-label="${esc(t('dashboard.company'))}">${esc(c.name)}</td>
-                <td data-label="${esc(t('dashboard.sector'))}" style="color:var(--text-low);">${esc(c.sector)}</td>
+                <td data-label="${esc(t('dashboard.sector'))}" style="color:var(--text-low);">${storedLabel(c.sector)}</td>
                 <td class="is-num" data-label="${esc(t('dashboard.price'))}">${c.latest_close !== null ? `<span class="c-dash-price">${fmt(c.latest_close)} ${esc(c.currency)}</span><span class="t-micro c-dash-price__meta">${esc(c.latest_date || t('common.dateUnknown'))} · ${sourceLabel(c.latest_source)} · ${c.latest_close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : t('common.missing')}</td>
                 <td class="is-num t-accent" data-label="${esc(t('dashboard.targetP50'))}">${c.latest_p50 !== null ? `${fmt(c.latest_p50)} ${esc(c.currency)}` : t('common.missing')}</td>
-                <td data-label="${esc(t('dashboard.reco'))}">${c.latest_action ? `<span class="c-chip c-chip--estimation">${esc(c.latest_action)}</span>` : t('common.missing')}${c.latest_review_flagged ? ` <span class="c-chip c-chip--warn">${t('common.review')}</span>` : ''}</td>
+                <td data-label="${esc(t('dashboard.reco'))}">${c.latest_action ? `<span class="c-chip c-chip--estimation">${storedLabel(c.latest_action)}</span>` : t('common.missing')}${c.latest_review_flagged ? ` <span class="c-chip c-chip--warn">${t('common.review')}</span>` : ''}</td>
               </tr>`).join('')}
             </tbody>
           </table>
@@ -1570,11 +1572,11 @@
               ${overview.companies.map((c) => `<tr>
                 <td class="t-mono"><a href="/analyses/${encodeURIComponent(c.ticker)}" data-link style="color:var(--accent);text-decoration:none;font-weight:600;">${esc(c.ticker)}</a></td>
                 <td>${esc(c.name)}<br><span class="t-micro">${esc(c.isin || t('analyses.isinMissing'))}</span></td>
-                <td style="color:var(--text-low);">${esc(c.sector)}</td>
+                <td style="color:var(--text-low);">${storedLabel(c.sector)}</td>
                 <td class="t-mono">${esc(c.country || t('common.dash'))}</td>
                 <td class="is-num">${c.latest_close !== null ? `${fmt(c.latest_close)} ${esc(c.currency)}<br><span class="t-micro">${esc(c.latest_date || t('common.dateUnknown'))} · ${sourceLabel(c.latest_source)} · ${c.latest_close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : t('common.missing')}</td>
                 <td class="is-num t-accent">${c.latest_p50 !== null ? `${fmt(c.latest_p50)} ${esc(c.currency)}` : t('common.missing')}</td>
-                <td>${c.latest_action ? `<span class="c-chip c-chip--estimation">${esc(c.latest_action)}</span>` : t('common.missing')}</td>
+                <td>${c.latest_action ? `<span class="c-chip c-chip--estimation">${storedLabel(c.latest_action)}</span>` : t('common.missing')}</td>
                 <td>${c.latest_review_flagged ? `<span class="c-chip c-chip--warn">${t('common.review')}</span>` : `<span class="t-micro">${t('common.dash')}</span>`}</td>
                 <td class="is-num"><a class="c-btn c-btn--ghost c-btn--sm" href="/analyses/${encodeURIComponent(c.ticker)}" data-link>${t('analyses.open')}</a></td>
               </tr>`).join('')}
@@ -1628,12 +1630,12 @@
       <div style="display:grid;gap:22px;">
         <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;">
           <div>
-            <span class="t-micro">${esc(c.sector)} · ISIN ${esc(c.isin || t('common.na'))} · ${t('company.relatedNotes', { n: data.vault_context.total_related_notes })}</span>
+            <span class="t-micro">${storedLabel(c.sector)} · ISIN ${esc(c.isin || t('common.na'))} · ${t('company.relatedNotes', { n: data.vault_context.total_related_notes })}</span>
             <h1>${esc(c.ticker)} — ${esc(c.name)}</h1>
           </div>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
             <span><span class="t-num" style="font-size:1.5rem;font-weight:600;">${data.quotes[0] ? `${fmt(data.quotes[0].close)} ${esc(c.currency)}` : t('common.missing')}</span>${data.quotes[0] ? `<br><span class="t-micro">${esc(data.quotes[0].date)} · ${sourceLabel(data.quotes[0].source)} · ${data.quotes[0].close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : ''}</span>
-            ${rec ? `<span class="c-chip c-chip--estimation">${esc(rec.action)} · ${fmt(rec.conviction)}</span>` : ''}
+            ${rec ? `<span class="c-chip c-chip--estimation">${storedLabel(rec.action)} · ${fmt(rec.conviction)}</span>` : ''}
             <button type="button" class="c-btn c-btn--primary c-btn--sm" id="run-analysis-btn">${t('company.restart')}</button>
           </div>
         </div>
@@ -1668,7 +1670,7 @@
 
             <div class="c-card">
               <div class="c-card__label">${t('company.epistemicArgs')}</div>
-              ${args.map((a) => `<div style="display:flex;gap:8px;align-items:flex-start;font-size:13px;"><span class="c-chip c-chip--${a.tag === 'FAIT' ? 'fait' : a.tag === 'ESTIMATION' ? 'estimation' : 'hypothese'}">${esc(a.tag)}</span><span>${esc(a.text)}</span></div>`).join('') || t('common.missing')}
+              ${args.map((a) => `<div style="display:flex;gap:8px;align-items:flex-start;font-size:13px;"><span class="c-chip c-chip--${a.tag === 'FAIT' ? 'fait' : a.tag === 'ESTIMATION' ? 'estimation' : 'hypothese'}">${storedLabel(a.tag)}</span><span>${esc(a.text)}</span></div>`).join('') || t('common.missing')}
             </div>
           </div>
         </div>
@@ -1710,11 +1712,11 @@
           </div>
           <div class="c-card">
             <div class="c-card__label">${t('company.risks')}</div>
-            ${risks.map((r) => `<div style="font-size:13px;"><strong>${esc(r.description)}</strong><br><span class="t-micro">${t('company.probability')} ${Math.round((r.probability || 0) * 100)} % · ${t('company.impact')} ${esc(r.impact)}</span></div>`).join('') || t('common.missing')}
+            ${risks.map((r) => `<div style="font-size:13px;"><strong>${esc(r.description)}</strong><br><span class="t-micro">${t('company.probability')} ${Math.round((r.probability || 0) * 100)} % · ${t('company.impact')} ${storedLabel(r.impact)}</span></div>`).join('') || t('common.missing')}
           </div>
           <div class="c-card">
             <div class="c-card__label">${t('company.lessons', { n: data.vault_context.lessons.length })}</div>
-            ${data.lessons.map((l) => `<div style="font-size:13px;"><span class="t-micro">${esc(l.date)} · ${esc(l.responsible_layer)}</span><p>${esc(l.description)}</p></div>`).join('') || `<p style="font-size:13px;">${t('company.noLessons')}</p>`}
+            ${data.lessons.map((l) => `<div style="font-size:13px;"><span class="t-micro">${esc(l.date)} · ${storedLabel(l.responsible_layer)}</span><p>${esc(l.description)}</p></div>`).join('') || `<p style="font-size:13px;">${t('company.noLessons')}</p>`}
           </div>
         </div>
 
@@ -1933,7 +1935,7 @@
       ${strip([{ k: t('recommendations.buy'), v: count('acheter') }, { k: t('recommendations.hold'), v: held }, { k: t('recommendations.sell'), v: count('vendre') }])}
       <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table">
         <thead><tr><th>${t('dashboard.ticker')}</th><th>${t('dashboard.reco')}</th><th class="is-num">${t('recommendations.convictionCol')}</th><th>${t('recommendations.thesisCol')}</th><th>${t('recommendations.invalidationCol')}</th><th>${t('recommendations.reviewCol')}</th></tr></thead>
-        <tbody>${rows.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link class="t-mono">${esc(r.ticker)}</a></td><td><span class="c-chip c-chip--${TONE[r.action] || 'fait'}">${esc(r.action)}</span></td><td class="is-num">${fmt(r.conviction)}</td>
+        <tbody>${rows.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link class="t-mono">${esc(r.ticker)}</a></td><td><span class="c-chip c-chip--${TONE[r.action] || 'fait'}">${storedLabel(r.action)}</span></td><td class="is-num">${fmt(r.conviction)}</td>
           <td style="min-width:260px;">${esc(r.thesis)}</td><td>${esc(r.invalidation_level)}</td><td class="t-num" style="white-space:nowrap;">${dateFr(r.review_date) || missingTag()}</td></tr>`).join('') || emptyRow(6, t('common.noRows'))}</tbody></table></div>
     </div>`;
   }
@@ -1952,7 +1954,7 @@
               ${data.strategies.map((s) => `<tr>
                 <td><strong>${esc(s.name)}</strong><br><span class="t-micro">${esc(s.methodology?.label || t('common.missing'))} · ${esc(s.period || t('strategies.periodUnknown'))}${s.methodology?.demo_data ? ` · ${t('strategies.demoData')}` : ''}${s.methodology?.selection_unverified_data ? ` · ${t('strategies.provenance')}` : ''}${s.methodology?.selection_missing_volatility?.length ? ` · ${t('strategies.selectionRisk')}` : ''}</span><br><span class="t-micro">${esc(String(s.thesis || '').slice(0, 90))}</span></td>
                 <td><span class="c-chip ${s.author === 'engine' ? 'c-chip--estimation' : 'c-chip--fait'}">${esc(s.author)}</span></td>
-                <td class="t-mono">${esc(s.status)}</td>
+                <td class="t-mono">${storedLabel(s.status)}</td>
                 <td class="is-num t-up">${s.cagr !== null ? `${fmt(s.cagr, 1)} %` : t('common.missing')}</td>
                 <td class="is-num">${s.volatility !== null ? `${fmt(s.volatility, 1)} %` : t('common.missing')}</td>
                 <td class="is-num t-accent">${s.sharpe !== null ? fmt(s.sharpe, 2) : t('common.missing')}</td>
@@ -2053,7 +2055,7 @@
       const absent = optional.filter((c) => !present.includes(c)).map(([, label]) => label);
       return panel(title, rows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${title}"><table class="c-table">
         <thead><tr><th>${t('calendar.exDate')}</th><th>${t('dashboard.ticker')}</th><th class="is-num">${t('calendar.amount')}</th>${present.map(([, label, , numeric]) => `<th${numeric ? ' class="is-num"' : ''}>${label}</th>`).join('')}<th>${t('calendar.fiscalYearCol')}</th><th>${t('calendar.kindCol')}</th></tr></thead>
-        <tbody>${rows.map((d) => `<tr><td class="t-num" style="white-space:nowrap;">${dateFr(d.ex_date) || missingTag()}</td><td><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="t-mono">${esc(d.ticker)}</a></td><td class="is-num">${fmt(d.amount)} ${esc(d.currency)}</td>${present.map(([k, , show, numeric]) => `<td class="${numeric ? 'is-num' : 't-num'}">${d[k] ? show(d) : missingTag()}</td>`).join('')}<td class="t-num">${esc(d.fiscal_year)}</td><td class="t-low">${esc(d.label)}</td></tr>`).join('')}</tbody></table></div>`
+        <tbody>${rows.map((d) => `<tr><td class="t-num" style="white-space:nowrap;">${dateFr(d.ex_date) || missingTag()}</td><td><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="t-mono">${esc(d.ticker)}</a></td><td class="is-num">${fmt(d.amount)} ${esc(d.currency)}</td>${present.map(([k, , show, numeric]) => `<td class="${numeric ? 'is-num' : 't-num'}">${d[k] ? show(d) : missingTag()}</td>`).join('')}<td class="t-num">${esc(d.fiscal_year)}</td><td class="t-low">${storedLabel(d.label)}</td></tr>`).join('')}</tbody></table></div>`
         : emptyState(t('calendar.noUpcoming')), { flush: true, foot: [rows.length && absent.length ? t('calendar.absent', { list: absent.join(', ').toLowerCase() }) : '', foot].filter(Boolean).join(' ') });
     };
     root.innerHTML = `
@@ -2351,7 +2353,7 @@
         <p class="t-micro" style="margin:0;">${t('data.exportHint')}</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
           ${[['quotes', 'data.exportQuotes'], ['dividends', 'data.exportDividends'], ['earnings', 'data.exportEarnings'], ['macro', 'data.exportMacro'], ['news', 'data.exportNews']].map(([ds, lbl]) => `
-            <a href="/api/v1/data/export?dataset=${ds}&amp;format=csv" class="c-btn c-btn--ghost c-btn--sm" download="meridien-${ds}.csv">${t(lbl)} (CSV)</a>
+            <a href="/api/v1/data/export?dataset=${ds}&amp;format=csv" class="c-btn c-btn--ghost c-btn--sm" download="aegis-${ds}.csv">${t(lbl)} (CSV)</a>
             <a href="/api/v1/data/export?dataset=${ds}&amp;format=json" class="c-btn c-btn--ghost c-btn--sm" target="_blank" rel="noopener noreferrer">${t(lbl)} (JSON)</a>
           `).join('')}
         </div>
@@ -2450,7 +2452,7 @@
     const currentId = selectedId || list.conversations[0]?.id || null;
     const conv = currentId ? (await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}`)).conversation : null;
     const actionLabel = (a) => (a.kind === 'save_strategy'
-      ? t('assistant.action.save', { risk: esc(a.payload.risk_level), horizon: esc(a.payload.horizon), dd: fmt(a.payload.max_drawdown_pct, 0) })
+      ? t('assistant.action.save', { risk: storedLabel(a.payload.risk_level), horizon: esc(a.payload.horizon), dd: fmt(a.payload.max_drawdown_pct, 0) })
       : t('assistant.action.run', { ticker: esc(a.payload.ticker), windows: esc(a.payload.windows.join('/')) }));
     const statusChip = (st) => `<span class="c-chip ${st === 'executed' ? 'c-chip--up' : st === 'failed' ? 'c-chip--down' : st === 'rejected' ? 'c-chip--missing' : 'c-chip--warn'}">${t(`assistant.status.${st}`)}</span>`;
     const resultText = (a) => {
@@ -2467,7 +2469,7 @@
         ${p.data_requirements.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('assistant.dataTable')}"><table class="c-table"><thead><tr><th>${t('assistant.colTicker')}</th><th class="is-num">${t('assistant.colQuotes')}</th><th>${t('assistant.colPeriod')}</th><th class="is-num">${t('assistant.colDividends')}</th><th>${t('assistant.colReady')}</th></tr></thead><tbody>
           ${p.data_requirements.map((d) => `<tr><td>${esc(d.ticker)}</td><td class="is-num">${d.eligible_quotes}${d.excluded_quotes ? `<br><span class="t-micro">${t('assistant.excluded', { n: d.excluded_quotes })}</span>` : ''}</td><td>${d.first_date ? `${esc(d.first_date)} → ${esc(d.last_date)}` : t('common.missing')}</td><td class="is-num">${d.eligible_dividends}</td><td>${d.research_ready ? t('assistant.ready') : t('assistant.notReady')}</td></tr>`).join('')}
         </tbody></table></div>` : ''}
-        <p style="margin:0;font-size:13px;"><strong>${t('assistant.config')}</strong> ${t('assistant.configLine', { risk: esc(p.proposed_configuration.risk_level), horizon: esc(p.proposed_configuration.horizon), dd: fmt(p.proposed_configuration.max_drawdown_pct, 0), sectors: esc(p.proposed_configuration.sectors.join(', ') || '—'), excl: esc(p.proposed_configuration.exclusions.join(', ') || '—') })}</p>
+        <p style="margin:0;font-size:13px;"><strong>${t('assistant.config')}</strong> ${t('assistant.configLine', { risk: storedLabel(p.proposed_configuration.risk_level), horizon: esc(p.proposed_configuration.horizon), dd: fmt(p.proposed_configuration.max_drawdown_pct, 0), sectors: esc(p.proposed_configuration.sectors.join(', ') || '—'), excl: esc(p.proposed_configuration.exclusions.join(', ') || '—') })}</p>
         ${p.missing.length ? `<div><strong style="font-size:13px;">${t('assistant.missing')}</strong><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${p.missing.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
         <div><strong style="font-size:13px;">${t('assistant.assumptions')}</strong><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${p.assumptions.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
         ${actions.length ? `<ul style="list-style:none;margin:0;padding:0;display:grid;gap:6px;">${actions.map((a) => `<li style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;border:1px solid var(--line-base);border-radius:6px;padding:8px;">
@@ -2904,7 +2906,7 @@
         <td>${day(e.pay_date)}</td>
         <td>${day(e.announce_date)}${e.known_at ? `<br><span class="t-micro">${t('dividends.knownAt', { date: esc(dateFr(e.known_at) || e.known_at), basis: t(`dividends.knownBasis.${e.known_at_basis}`) })}</span>` : ''}</td>
         <td>${missing}</td>
-        <td>${esc(t(`dividends.status.${['announced', 'paid', 'estimated', 'cancelled'].includes(e.status) ? e.status : 'unknown'}`))}<br><span class="t-micro">${esc(e.label)}</span></td>
+        <td>${esc(t(`dividends.status.${['announced', 'paid', 'estimated', 'cancelled'].includes(e.status) ? e.status : 'unknown'}`))}<br><span class="t-micro">${storedLabel(e.label)}</span></td>
         <td style="font-size:12px;">${esc(e.source)}<br><span class="t-micro">${t('dividends.storedAt')} ${esc(dateTimeFr(e.stored_at) || e.stored_at || '')}</span></td>
       </tr>`).join('') || `<tr><td colspan="8">${t('dividends.noEvents')}${pastHint}</td></tr>`;
     const yieldRows = yields.data.map((r) => {
@@ -3160,7 +3162,7 @@
             <div class="c-card__label">${t('discord.recentSignals')}</div>
             ${data.forecasts.slice(0, 8).map((f) => `<div style="font-size:13px;display:grid;gap:2px;">
               <span class="t-micro">${esc(f.posted_at)} · ${esc(f.author)} · ${esc(f.source_slug)}</span>
-              <span>${esc(f.ticker || t('common.dash'))} ${esc(f.direction || '')} · ${t('discord.reference')} ${fmt(f.reference_price)} · ${t('discord.target')} ${fmt(f.target_price)} · <span class="t-mono">${esc(f.status)}</span></span>
+              <span>${esc(f.ticker || t('common.dash'))} ${storedLabel(f.direction)} · ${t('discord.reference')} ${fmt(f.reference_price)} · ${t('discord.target')} ${fmt(f.target_price)} · <span class="t-mono">${storedLabel(f.status)}</span></span>
             </div>`).join('') || `<p style="font-size:13px;">${t('discord.noSignals')}</p>`}
           </div>
         </div>
@@ -3177,9 +3179,9 @@
         ${latest ? `<div class="c-doc">
           <article class="c-panel c-prose" id="report-body">${renderMarkdown(latest.markdown)}</article>
           <aside class="l-stack" style="gap:12px;">
-            ${panel(esc(latest.week_iso), `<dl class="c-kv"><dt>${t('reports.statusCol')}</dt><dd>${esc(latest.status)}</dd><dt>${t('reports.lengthCol')}</dt><dd>${t('reports.words', { n: fmt(latest.word_count, 0) })}</dd></dl>`)}
+            ${panel(esc(latest.week_iso), `<dl class="c-kv"><dt>${t('reports.statusCol')}</dt><dd>${storedLabel(latest.status)}</dd><dt>${t('reports.lengthCol')}</dt><dd>${t('reports.words', { n: fmt(latest.word_count, 0) })}</dd></dl>`)}
             ${panel(t('reports.contents'), `<nav aria-label="${t('reports.contents')}"><ol class="c-toc">${sections.map((s, i) => `<li><a href="#section-${i + 1}" data-toc="${i}">${esc(s.replace(/^\d+\.\s*/, ''))}</a></li>`).join('')}</ol></nav>`)}
-            ${data.reports.length > 1 ? panel(t('reports.history'), `<ul class="c-list">${data.reports.map((r) => `<li class="c-list__row"><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-report="${esc(r.week_iso)}"${r === latest ? ' aria-current="true"' : ''}>${esc(r.week_iso)}</button><span class="t-micro">${t('reports.words', { n: fmt(r.word_count, 0) })} · ${esc(r.status)}</span></li>`).join('')}</ul>`) : ''}
+            ${data.reports.length > 1 ? panel(t('reports.history'), `<ul class="c-list">${data.reports.map((r) => `<li class="c-list__row"><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-report="${esc(r.week_iso)}"${r === latest ? ' aria-current="true"' : ''}>${esc(r.week_iso)}</button><span class="t-micro">${t('reports.words', { n: fmt(r.word_count, 0) })} · ${storedLabel(r.status)}</span></li>`).join('')}</ul>`) : ''}
           </aside>
         </div>` : panel(t('reports.title'), emptyState(t('reports.noReport')))}
       </div>`;
@@ -3205,7 +3207,7 @@
 
   async function renderStatus() {
     const h = await refreshHealth();
-    if (!h) throw new Error('API indisponible');
+    if (!h) throw new Error('API unavailable');
     root.innerHTML = `
       <div style="display:grid;gap:20px;">
         ${pageHeader(t('nav.g.command'), t('nav.status'), `<a href="/operations" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.operations')}</a><a href="/donnees" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.data')}</a>`)}
@@ -4562,7 +4564,7 @@
       const candidates = Array.isArray(r.candidates) ? r.candidates : [];
       // Dossier cloud sans aucun autre vault déclaré : choix délibéré possible, pas d'alerte.
       if (r.reason !== 'cloud_synced' || candidates.length) {
-        const known = ['cloud_synced', 'missing', 'not_obsidian', 'not_registered', 'default_with_meridien_vault'];
+        const known = ['cloud_synced', 'missing', 'not_obsidian', 'not_registered', 'default_with_aegis_vault'];
         const reasonKey = known.includes(r.reason) ? r.reason : 'other';
         let next = '';
         if (r.suggested) {
@@ -4598,7 +4600,7 @@
       const items = reg.vaults.map((v) => {
         const chips = [
           v.in_use ? `<span class="c-chip c-chip--up">${t('obsidian.registry.inUse')}</span>` : '',
-          v.has_meridien_marker ? `<span class="c-chip c-chip--fait">${t('obsidian.registry.marker')}</span>` : '',
+          v.has_aegis_marker ? `<span class="c-chip c-chip--fait">${t('obsidian.registry.marker')}</span>` : '',
           v.open ? `<span class="c-chip c-chip--fait">${t('obsidian.registry.open')}</span>` : '',
           v.is_cloud_synced ? `<span class="c-chip c-chip--warn">${t('obsidian.registry.cloud')}</span>` : '',
           !v.exists ? `<span class="c-chip c-chip--down">${t('obsidian.registry.missing')}</span>` : '',
@@ -5043,11 +5045,11 @@
       showContrast();
     });
     root.querySelector('#prefs-export').addEventListener('click', () => {
-      const blob = new Blob([JSON.stringify({ format: 'meridien-prefs', version: 1, prefs, locale }, null, 2)], { type: 'application/json' });
+      const blob = new Blob([JSON.stringify({ format: 'aegis-prefs', version: 1, prefs, locale }, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'meridien-preferences.json';
+      link.download = 'aegis-preferences.json';
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -5059,7 +5061,7 @@
       try {
         if (file.size > 64 * 1024) throw new Error(L('importTooLarge'));
         const data = JSON.parse(await file.text());
-        if (!data || data.format !== 'meridien-prefs') throw new Error(L('importInvalid'));
+        if (!data || !/^[a-z]+-prefs$/.test(data.format)) throw new Error(L('importInvalid'));
         savePrefs(data.prefs);
         if (data.locale && normalizeLocale(data.locale) !== locale) await switchLocale(data.locale);
         else renderSettings();
@@ -5087,7 +5089,7 @@
     if (!normalized || normalized === locale || !I18N[normalized]) return;
     locale = normalized;
     document.documentElement.setAttribute('lang', normalized === 'en' ? 'en' : 'fr');
-    try { localStorage.setItem('meridien_locale', normalized); } catch { /* stockage indisponible */ }
+    try { localStorage.setItem('aegis_locale', normalized); } catch { /* stockage indisponible */ }
     syncDesktopLocale();
     applyStaticLabels();
     await navigate(window.location.pathname, false);

@@ -1,52 +1,52 @@
-# Table de vérité des fonctionnalités — mode réel
+# Feature truth table — real mode
 
-Relevé du 2026-12-17, sur une base neuve en mode réel (défaut : `ENABLE_LIVE_FETCH=true`, `SEED_DEMO_DATA=false`),
-démarrée par `npm start` (première collecte automatique) puis parcourue en navigateur (24 pages, connecté :
-0 erreur JavaScript, 0 appel API en échec). « Réel vérifié » = données obtenues par un appel réel réussi et
-affichées ; « bloqué » = cause externe nommée, jamais remplacée par une valeur inventée.
+Recorded on 2026-12-17, on a fresh database in real mode (default: `ENABLE_LIVE_FETCH=true`, `SEED_DEMO_DATA=false`),
+started with `npm start` (automatic first collection) then walked through in a browser (24 pages, logged in:
+0 JavaScript errors, 0 failed API calls). "Real verified" = data obtained by a successful real call and
+displayed; "blocked" = named external cause, never replaced by an invented value.
 
-## Garde-fous transverses
+## Cross-cutting safeguards
 
-- Démo **opt-in** uniquement (`SEED_DEMO_DATA=true`, hors production) ; la production refuse de démarrer avec
-  des lignes de démonstration. Les tests automatisés utilisent la démo comme jeu d'essai déterministe
-  (`tests/helpers/test-env.js`), jamais l'application.
-- Base vide → `config/watchlist.json` : identités (ticker, ISIN, secteur), aucune valeur de marché.
-- Valeur inconnue = `null` (badge « Donnée manquante ») ; source en échec = dégradé, sans valeur de repli.
-- Clôtures attestées automatiquement au relevé, seulement pour une séance close depuis plus d'une heure.
+- Demo is **opt-in** only (`SEED_DEMO_DATA=true`, outside production); production refuses to start with
+  demo rows. Automated tests use the demo as a deterministic test dataset
+  (`tests/helpers/test-env.js`), never the application.
+- Empty database → `config/watchlist.json`: identities (ticker, ISIN, sector), no market value.
+- Unknown value = `null` ("Missing data" badge); failing source = degraded, with no fallback value.
+- Closes attested automatically at collection time, only for a trading session closed for more than one hour.
 
-## Fonctionnalités
+## Features
 
-| Fonctionnalité | Source réelle | État constaté le 2026-12-17 |
+| Feature | Real source | State observed on 2026-12-17 |
 |---|---|---|
-| Cours historiques (10 ans) et graphique | Yahoo chart (repli Stooq) | **Réel vérifié** : 20 479 séances attestées pour 8 titres |
-| Cours du jour | Stooq → Yahoo → clés gratuites (EODHD, Twelve Data, Alpha Vantage, Finnhub) | **Réel vérifié** via Yahoo ; Stooq coupé par le réseau cloud ; clés non fournies |
-| Dividendes (historique, rendement 12 mois) | Yahoo (événements) | **Réel vérifié** : 75 détachements ; rendement calculé (TTE 4,58 %, SAN 4,27 %, MC 3,58 %) ; aucun détachement *à venir* publié gratuitement |
-| Fondamentaux annuels | ESEF (filings.xbrl.org) | **Réel vérifié** (L'Oréal FY2024–25, TotalEnergies, LVMH) puis **bloqué** : l'hôte coupe l'environnement cloud |
-| Consensus d'analystes | — | **Indisponible gratuitement** : la couche utilise la croissance déclarée (libellée) |
-| Taux de change | BCE (repli Frankfurter) | **Réel vérifié** (repli Frankfurter effectif quand la BCE dépasse 20 s) |
-| Séries macro (€STR, taux, IPCH, chômage, indicateurs avancés) | BCE, Eurostat, OCDE | **Réel vérifié** : 15 566 observations depuis 2000 (hors score, ADR-013) |
-| Information réglementée émetteurs | AMF Info-financière | **Réel vérifié** : 59 publications, fiche société |
-| Actualités | Flux AMF, BCE ; GDELT | **Réel vérifié** (AMF 200 entrées, BCE 15) ; AMF en maintenance lors d'une relecture ; GDELT coupé par le réseau cloud |
-| Référentiel LEI / FIGI | GLEIF, OpenFIGI | **Réel vérifié** : 8/8 |
-| Prévisions (P10/P50/P90, 7 couches) | Données ci-dessus | **Réel vérifié** : 8 prévisions ; couches fondamentaux/actualités absentes quand leur source manque ; secteur indisponible par conception |
-| Stratégies, backtests, VaR, bootstrap | Clôtures attestées réelles | **Réel vérifié** : allocation HRP, 765 séances, Kupiec vert |
-| Rapport hebdomadaire | Données ci-dessus | **Réel vérifié** (généré en fin de première collecte) |
-| Alertes, assistant, recherche quantitative | Données ci-dessus | Pages fonctionnelles, connecté |
-| Transactions d'initiés (SEC) | SEC EDGAR | **En attente** : contact `SEC_CONTACT_EMAIL` requis (source désactivée, pas en panne) |
-| Déclarations d'élus | HATVP (opt-in) | Désactivé par défaut (données personnelles) |
-| Discord | Bot officiel ou export autorisé | **En attente** : jeton ou export du propriétaire |
-| Analyse LLM | Fournisseurs LLM | Désactivé par défaut (clé requise) |
-| Ordres de bourse | — | **Absent par conception** |
+| Historical prices (10 years) and chart | Yahoo chart (Stooq fallback) | **Real verified**: 20,479 attested sessions for 8 securities |
+| Current-day prices | Stooq → Yahoo → free keys (EODHD, Twelve Data, Alpha Vantage, Finnhub) | **Real verified** via Yahoo; Stooq cut off by the cloud network; keys not provided |
+| Dividends (history, trailing 12-month yield) | Yahoo (events) | **Real verified**: 75 ex-dividend dates; yield computed (TTE 4.58%, SAN 4.27%, MC 3.58%); no *upcoming* ex-dividend date published for free |
+| Annual fundamentals | ESEF (filings.xbrl.org) | **Real verified** (L'Oréal FY2024–25, TotalEnergies, LVMH) then **blocked**: the host cuts off the cloud environment |
+| Analyst consensus | — | **Not available for free**: the layer uses declared growth (labeled) |
+| Exchange rates | ECB (Frankfurter fallback) | **Real verified** (Frankfurter fallback takes effect when the ECB exceeds 20 s) |
+| Macro series (€STR, rates, HICP, unemployment, leading indicators) | ECB, Eurostat, OECD | **Real verified**: 15,566 observations since 2000 (outside the score, ADR-013) |
+| Issuers' regulated information | AMF Info-financière | **Real verified**: 59 publications, company brief |
+| News | AMF, ECB feeds; GDELT | **Real verified** (AMF 200 entries, ECB 15); AMF under maintenance during one re-read; GDELT cut off by the cloud network |
+| LEI / FIGI reference data | GLEIF, OpenFIGI | **Real verified**: 8/8 |
+| Forecasts (P10/P50/P90, 7 layers) | Data above | **Real verified**: 8 forecasts; fundamentals/news layers absent when their source is missing; sector unavailable by design |
+| Strategies, backtests, VaR, bootstrap | Real attested closes | **Real verified**: HRP allocation, 765 sessions, Kupiec green |
+| Weekly report | Data above | **Real verified** (generated at the end of the first collection) |
+| Alerts, assistant, quantitative research | Data above | Pages functional, logged in |
+| Insider transactions (SEC) | SEC EDGAR | **Pending**: `SEC_CONTACT_EMAIL` contact required (source disabled, not broken) |
+| Elected officials' disclosures | HATVP (opt-in) | Disabled by default (personal data) |
+| Discord | Official bot or authorized export | **Pending**: owner's token or export |
+| LLM analysis | LLM providers | Disabled by default (key required) |
+| Market orders | — | **Absent by design** |
 
-## Densification (2026-12-17, base réelle)
+## Densification (2026-12-17, real database)
 
-| Fonctionnalité | État constaté |
+| Feature | State observed |
 |---|---|
-| Univers coté à Paris (AMF + Yahoo) | **Réel vérifié** : 611 émetteurs découverts, 520 retenus en 30 s |
-| Historique de cours de l'univers | **Réel vérifié** : 1 210 747 séances en 44 s |
-| Dividendes de l'univers | **Réel vérifié** : 1 370 détachements en 19 s |
-| Validation walk-forward | **Réel vérifié** : 48 809 prévisions rejouées sur 515 titres en 84 s ; couverture P10–P90 87,5 %, BSS +0,002 ; 1 083 fenêtres exclues (ruptures non ajustées, 58 titres) |
-| Calibration des intervalles par le walk-forward | **Réel vérifié** hors échantillon (2021-2026, 8 titres, 560 prévisions) : direction juste 40,9 % → 59,8 %, pinball 0,0321 → 0,0302, couverture 93,9 % → 86,3 % |
-| Stratégie sur l'univers filtré | **Réel vérifié** : 114 sociétés éligibles ; backtest 3 ans CAGR +8,6 %, MDD −15,9 % (8 titres seuls : −1,4 %, −25,9 %) |
-| Performance | Calcul des variables de marché 18× plus rapide (cache des formateurs de fuseau) |
+| Paris-listed universe (AMF + Yahoo) | **Real verified**: 611 issuers discovered, 520 retained in 30 s |
+| Price history of the universe | **Real verified**: 1,210,747 sessions in 44 s |
+| Dividends of the universe | **Real verified**: 1,370 ex-dividend dates in 19 s |
+| Walk-forward validation | **Real verified**: 48,809 forecasts replayed on 515 securities in 84 s; P10–P90 coverage 87.5%, BSS +0.002; 1,083 windows excluded (unadjusted breaks, 58 securities) |
+| Interval calibration by walk-forward | **Real verified** out of sample (2021-2026, 8 securities, 560 forecasts): correct direction 40.9% → 59.8%, pinball 0.0321 → 0.0302, coverage 93.9% → 86.3% |
+| Strategy on the filtered universe | **Real verified**: 114 eligible companies; 3-year backtest CAGR +8.6%, MDD −15.9% (8 securities alone: −1.4%, −25.9%) |
+| Performance | Market variable computation 18× faster (time zone formatter cache) |
 

@@ -1,14 +1,14 @@
-# ADR-001 : Stockage dual SQLite transactionnel + Vault Obsidian
+# ADR-001: Dual storage: transactional SQLite + Obsidian vault
 
-- **Statut** : Accepté
-- **Date** : 2026-12-01
+- **Status**: Accepted
+- **Date**: 2026-12-01
 
-## Contexte
-Le cahier des charges exige à la fois la robustesse transactionnelle pour les séries de cours, les verrous de jobs et les files de reprise, et l'usage d'Obsidian comme mémoire centrale autonome et graphe de connaissances.
+## Context
+The requirements call both for transactional robustness for price series, job locks and recovery queues, and for the use of Obsidian as an autonomous central memory and knowledge graph.
 
-## Décision
-SQLite (`node:sqlite`, mode WAL, clés étrangères actives) est la **source de vérité transactionnelle** pour les données numériques, les verrous et les journaux. Le vault Obsidian (`OBSIDIAN_VAULT_PATH`) est la **mémoire durable et le graphe de connaissances**, synchronisé en continu en sens unique DB→vault pour les données de marché, et bidirectionnel contrôlé pour les notes humaines (`HUMAN`).
+## Decision
+SQLite (`node:sqlite`, WAL mode, foreign keys enabled) is the **transactional source of truth** for numeric data, locks and logs. The Obsidian vault (`OBSIDIAN_VAULT_PATH`) is the **durable memory and knowledge graph**, continuously synchronized one way DB→vault for market data, and in a controlled two-way manner for human notes (`HUMAN`).
 
-## Conséquences
-- Zéro risque de corruption des prix ou de perte d'écriture en cas de crash.
-- Zéro dépendance à un serveur Postgres externe pour l'instance privée, tout en conservant du SQL standard facilement migrable.
+## Consequences
+- No risk of price corruption or lost writes in case of a crash.
+- No dependency on an external Postgres server for the private instance, while keeping standard SQL that is easy to migrate.

@@ -1,49 +1,49 @@
-# ADR-018 — Audit de biais (anticipation, amorçage récursif) : méthode freqtrade réimplémentée
+# ADR-018 — Bias audit (look-ahead, recursive warm-up): freqtrade method reimplemented
 
-- **Date** : 2026-12-21
-- **Statut** : accepté
-- **Périmètre** : `src/engine/research/biasAudit.js`, `scripts/audit-bias.js` (`npm run research:bias-audit`), `tests/107-bias-audit.test.js`
+- **Date**: 2026-12-21
+- **Status**: accepted
+- **Scope**: `src/engine/research/biasAudit.js`, `scripts/audit-bias.js` (`npm run research:bias-audit`), `tests/107-bias-audit.test.js`
 
-## Contexte
+## Context
 
-freqtrade (<https://github.com/freqtrade/freqtrade>) propose deux contrôles utiles à tout moteur de
-recherche quantitative : `lookahead-analysis` (une valeur calculée à t change-t-elle quand on retire
-les barres postérieures à t ?) et `recursive-analysis` (la dernière valeur d'un indicateur dépend-elle
-de la longueur d'historique chargée ?). Méridien n'avait que des tests d'absence de fuite au cas par
-cas (walk-forward, `forecastTracker`), pas de contrôle générique des colonnes.
+freqtrade (<https://github.com/freqtrade/freqtrade>) offers two checks useful to any quantitative
+research engine: `lookahead-analysis` (does a value computed at t change when the bars after t are
+removed?) and `recursive-analysis` (does the last value of an indicator depend on the length of
+history loaded?). AEGIS only had case-by-case no-leak tests
+(walk-forward, `forecastTracker`), no generic check of columns.
 
-freqtrade est distribué sous **GPL-3.0**. Copier ou porter son code obligerait à distribuer
-Méridien (MIT) sous GPL-3.0. Le reste du stack freqtrade (bot d'exécution d'ordres crypto, gestion
-d'échanges, hyperopt orienté profit) ne correspond pas au périmètre de Méridien, qui n'exécute pas
-d'ordres.
+freqtrade is distributed under **GPL-3.0**. Copying or porting its code would force distributing
+AEGIS (MIT) under GPL-3.0. The rest of the freqtrade stack (crypto order execution bot, exchange
+management, profit-oriented hyperopt) does not match the scope of AEGIS, which does not execute
+orders.
 
-## Décision
+## Decision
 
-- **Réimplémentation clean-room** des deux protocoles, à partir de leur description publique
-  uniquement ; aucune ligne de code freqtrade n'est lue pour l'écriture ni reprise. Le module ne
-  figure donc pas dans l'inventaire des portions dérivées de `THIRD_PARTY_NOTICES.md` (§1), qui
-  mentionne seulement l'inspiration.
-- Adaptation : l'audit porte sur des colonnes numériques produites par une fonction pure
-  `compute(slice)` (pas de backtest ni de signaux). Les valeurs manquantes (`null`/`NaN`) restent
-  manquantes ; une valeur présente sur la série complète mais absente sur la série tronquée est une
-  anticipation.
-- Le script de contrôle sort en code 1 si une anticipation est détectée. Il est branché dans
-  `npm run verify:all` (étape `check:bias`, série synthétique déterministe), donc exécuté par la CI
-  (`.github/workflows/ci.yml`) et par le protocole local d'AGENTS.md §4.
+- **Clean-room reimplementation** of both protocols, from their public description
+  only; no line of freqtrade code is read for the writing or reused. The module therefore
+  does not appear in the inventory of derived portions in `THIRD_PARTY_NOTICES.md` (§1), which
+  only mentions the inspiration.
+- Adaptation: the audit covers numeric columns produced by a pure function
+  `compute(slice)` (no backtest or signals). Missing values (`null`/`NaN`) stay
+  missing; a value present on the full series but absent on the truncated series is a
+  look-ahead.
+- The check script exits with code 1 if a look-ahead is detected. It is wired into
+  `npm run verify:all` (step `check:bias`, deterministic synthetic series), so it is run by CI
+  (`.github/workflows/ci.yml`) and by the local protocol of AGENTS.md §4.
 
-## Constat initial (série synthétique de 1 000 séances)
+## Initial finding (synthetic series of 1,000 sessions)
 
-- Aucune anticipation dans les 7 indicateurs techniques ni dans les 157 facteurs Alpha158.
-- Amorçage stable (écart < 0,1 %) : SMA/Bollinger 20 séances, EMA 20 ≈ 40, RSI 14 ≈ 80,
-  MACD (12, 26, 9) ≈ 150. Or `src/engine/chartSeries.js` calcule les indicateurs sur la seule fenêtre
-  affichée : les premières dizaines de séances de RSI/MACD du graphique étaient donc approximatives.
-  **Corrigé** : `INDICATOR_WARMUP_SESSIONS = 150` séances antérieures sont chargées, les indicateurs
-  calculés sur cet historique puis coupés à la fenêtre ; `meta.indicator_warmup_sessions` expose
-  l'amorçage réel et un avertissement signale un amorçage partiel. Test de non-régression :
-  `tests/99-chart-ai-usage.test.js` (valeurs stables à 0,1 % entre fenêtres de 30 et 200 séances).
+- No look-ahead in the 7 technical indicators or in the 157 Alpha158 factors.
+- Stable warm-up (gap < 0.1%): SMA/Bollinger 20 sessions, EMA 20 ≈ 40, RSI 14 ≈ 80,
+  MACD (12, 26, 9) ≈ 150. However, `src/engine/chartSeries.js` computed the indicators on the
+  displayed window only: the first few dozen sessions of RSI/MACD on the chart were therefore approximate.
+  **Fixed**: `INDICATOR_WARMUP_SESSIONS = 150` earlier sessions are loaded, the indicators
+  computed on that history and then cut to the window; `meta.indicator_warmup_sessions` exposes
+  the actual warm-up and a warning reports a partial warm-up. Regression test:
+  `tests/99-chart-ai-usage.test.js` (values stable to 0.1% between windows of 30 and 200 sessions).
 
-## Conséquences
+## Consequences
 
-- Tout nouvel indicateur ou facteur peut être audité en une ligne dans un test.
-- Limite : l'audit détecte un écart, pas sa cause ; un indicateur non déterministe (aléa non semé)
-  serait signalé à tort.
+- Any new indicator or factor can be audited in one line in a test.
+- Limit: the audit detects a gap, not its cause; a non-deterministic indicator (unseeded randomness)
+  would be wrongly reported.

@@ -19,12 +19,12 @@ test('Provenance : politique JS/SQLite identique, déterministe, enregistrement 
   const db=openDatabase(':memory:');
   try {
     registerSourcePolicy(db);registerSourcePolicy(db);
-    const stmt=db.prepare('SELECT meridien_source_eligible(?) AS eligible');
+    const stmt=db.prepare('SELECT aegis_source_eligible(?) AS eligible');
     for(const value of rejected){assert.equal(isEligibleIntelligenceSource(value),false,String(value));assert.equal(stmt.get(value).eligible,0,String(value));}
     for(const value of accepted){assert.equal(isEligibleIntelligenceSource(value),true,value);assert.equal(stmt.get(value).eligible,1,value);}
     assert.equal(isEligibleIntelligenceSource(42),false);
     assert.equal(stmt.get(new Uint8Array([1,2])).eligible,0);
-    db.exec('CREATE VIEW indirect_policy AS SELECT meridien_source_eligible(\'sec_edgar\') AS eligible');
+    db.exec('CREATE VIEW indirect_policy AS SELECT aegis_source_eligible(\'sec_edgar\') AS eligible');
     assert.throws(()=>db.prepare('SELECT * FROM indirect_policy').all(),/unsafe use/);
   } finally {db.close();}
 });
@@ -76,7 +76,7 @@ test('Provenance : démonstrations SEC/news rejetées avant LIMIT, pas de faux r
 });
 
 test('Provenance : nouvelles connexions read-only compatibles avec lectures MCP sans modifier le schéma',()=>{
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'meridien-policy-'));
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'aegis-policy-'));
   const dbPath=path.join(tmp,'fixture.sqlite');
   let db=openDatabase(dbPath);migrateUp(db);seedDatabase(db);db.close();
   try {

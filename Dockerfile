@@ -1,28 +1,28 @@
-# Image de conteneur minimale pour AEGIS (zéro dépendance runtime).
-# Démarrage local :
-#   docker build -t meridien .
-#   docker run --rm -p 127.0.0.1:3000:3000 -v meridien-data:/app/data meridien
-# En production, fournir les secrets, l'URL publique et activer les contrôles stricts :
+# Minimal container image for AEGIS (zero runtime dependencies).
+# Local start:
+#   docker build -t aegis .
+#   docker run --rm -p 127.0.0.1:3000:3000 -v aegis-data:/app/data aegis
+# In production, provide the secrets and the public URL, and enable the strict checks:
 #   docker run --rm -p 3000:3000 \
 #     -e NODE_ENV=production -e COOKIE_SECURE=true \
 #     -e SITE_URL="https://exemple.org" \
 #     -e SESSION_SECRET="$(openssl rand -hex 32)" \
 #     -e DEFAULT_ADMIN_API_KEY="$(openssl rand -hex 32)" \
-#     -v meridien-data:/app/data meridien
+#     -v aegis-data:/app/data aegis
 FROM node:22-bookworm-slim
 
 WORKDIR /app
 
-# node:sqlite est natif dans Node 22 (encore signalé expérimental par Node).
+# node:sqlite is native in Node 22 (still reported as experimental by Node).
 ENV NODE_ENV=development \
     HOST=0.0.0.0 \
     PORT=3000 \
-    DB_PATH=/app/data/meridien.db \
+    DB_PATH=/app/data/aegis.db \
     OBSIDIAN_VAULT_PATH=/app/data/vault \
     VAULT_BACKUP_DIR=/app/data/backups
 
 COPY package.json package-lock.json ./
-# Aucune dépendance runtime : les outils de développement ne sont pas nécessaires dans l'image.
+# No runtime dependency: the development tools are not needed in the image.
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 
 COPY . .

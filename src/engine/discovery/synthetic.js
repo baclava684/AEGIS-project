@@ -25,7 +25,7 @@ export function syntheticPanel({
   signalStrength = 0.25,
   signalLag = 2,
 } = {}) {
-  if (!Number.isInteger(signalLag) || signalLag < 1) throw new RangeError('signalLag doit être un entier >= 1.');
+  if (!Number.isInteger(signalLag) || signalLag < 1) throw new RangeError('signalLag must be an integer >= 1.');
   const random = seededRandom(seed);
   const names = typeof symbols === 'number'
     ? Array.from({ length: symbols }, (_, index) => `SYN${String(index + 1).padStart(3, '0')}`)

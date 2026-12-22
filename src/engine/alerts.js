@@ -56,30 +56,30 @@ const finite = (value, min, max) => typeof value === 'number' && Number.isFinite
 
 /** Valide et normalise les paramètres d'une règle ; aucune valeur par défaut silencieuse hors `lookback`. */
 export function validateRuleInput(input) {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) throw httpError(400, 'Objet JSON attendu.');
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw httpError(400, 'JSON object expected.');
   const name = typeof input.name === 'string' ? input.name.trim() : '';
-  if (name.length < 1 || name.length > 120) throw httpError(400, 'Nom requis (1 à 120 caractères).');
-  if (!ALERT_KINDS.includes(input.kind)) throw httpError(400, `Type invalide : ${ALERT_KINDS.join(', ')}.`);
+  if (name.length < 1 || name.length > 120) throw httpError(400, 'Name required (1 to 120 characters).');
+  if (!ALERT_KINDS.includes(input.kind)) throw httpError(400, `Invalid type: ${ALERT_KINDS.join(', ')}.`);
   let ticker = null;
   if (input.ticker !== undefined && input.ticker !== null && input.ticker !== '') {
-    if (typeof input.ticker !== 'string' || !/^[A-Za-z0-9.^_-]{1,24}$/.test(input.ticker)) throw httpError(400, 'Symbole invalide.');
+    if (typeof input.ticker !== 'string' || !/^[A-Za-z0-9.^_-]{1,24}$/.test(input.ticker)) throw httpError(400, 'Invalid symbol.');
     ticker = input.ticker.toUpperCase();
   }
   const p = input.params && typeof input.params === 'object' && !Array.isArray(input.params) ? input.params : null;
-  if (!p) throw httpError(400, 'Paramètres requis.');
+  if (!p) throw httpError(400, 'Parameters required.');
   let params;
   if (input.kind === 'price_change_pct') {
-    if (!finite(p.threshold_pct, 0.1, 100)) throw httpError(400, 'threshold_pct entre 0,1 et 100 requis.');
-    if (!['up', 'down', 'either'].includes(p.direction)) throw httpError(400, 'direction : up, down ou either.');
+    if (!finite(p.threshold_pct, 0.1, 100)) throw httpError(400, 'threshold_pct between 0.1 and 100 required.');
+    if (!['up', 'down', 'either'].includes(p.direction)) throw httpError(400, 'direction: up, down or either.');
     params = { threshold_pct: p.threshold_pct, direction: p.direction };
   } else if (input.kind === 'volume_ratio') {
-    if (!finite(p.min_ratio, 1, 100)) throw httpError(400, 'min_ratio entre 1 et 100 requis.');
+    if (!finite(p.min_ratio, 1, 100)) throw httpError(400, 'min_ratio between 1 and 100 required.');
     const lookback = p.lookback === undefined ? 20 : p.lookback;
-    if (!Number.isInteger(lookback) || lookback < 5 || lookback > 60) throw httpError(400, 'lookback entier entre 5 et 60.');
+    if (!Number.isInteger(lookback) || lookback < 5 || lookback > 60) throw httpError(400, 'lookback must be an integer between 5 and 60.');
     params = { min_ratio: p.min_ratio, lookback };
   } else if (input.kind === 'insider_filing') {
     const windowDays = p.window_days === undefined ? 3 : p.window_days;
-    if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 30) throw httpError(400, 'window_days entier entre 1 et 30.');
+    if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 30) throw httpError(400, 'window_days must be an integer between 1 and 30.');
     let codes = null;
     if (p.codes !== undefined && p.codes !== null) {
       if (!Array.isArray(p.codes) || p.codes.length === 0 || p.codes.some((c) => !INSIDER_CODES.includes(c))) throw httpError(400, `codes : sous-ensemble de ${INSIDER_CODES.join(', ')}.`);
@@ -88,17 +88,17 @@ export function validateRuleInput(input) {
     params = { window_days: windowDays, codes };
   } else if (input.kind === 'political_transaction') {
     const windowDays = p.window_days === undefined ? 7 : p.window_days;
-    if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 60) throw httpError(400, 'window_days entier entre 1 et 60.');
+    if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 60) throw httpError(400, 'window_days must be an integer between 1 and 60.');
     params = { window_days: windowDays };
   } else if (input.kind === 'disclosure_delay') {
-    if (!Number.isInteger(p.max_days) || p.max_days < 1 || p.max_days > 365) throw httpError(400, 'max_days entier entre 1 et 365.');
-    if (!['insider', 'political', 'both'].includes(p.scope)) throw httpError(400, 'scope : insider, political ou both.');
+    if (!Number.isInteger(p.max_days) || p.max_days < 1 || p.max_days > 365) throw httpError(400, 'max_days must be an integer between 1 and 365.');
+    if (!['insider', 'political', 'both'].includes(p.scope)) throw httpError(400, 'scope: insider, political or both.');
     const windowDays = p.window_days === undefined ? 7 : p.window_days;
-    if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 60) throw httpError(400, 'window_days entier entre 1 et 60.');
+    if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 60) throw httpError(400, 'window_days must be an integer between 1 and 60.');
     params = { max_days: p.max_days, scope: p.scope, window_days: windowDays };
   } else if (input.kind === 'dividend_event') {
     const horizonDays = p.horizon_days === undefined ? 14 : p.horizon_days;
-    if (!Number.isInteger(horizonDays) || horizonDays < 1 || horizonDays > 90) throw httpError(400, 'horizon_days entier entre 1 et 90.');
+    if (!Number.isInteger(horizonDays) || horizonDays < 1 || horizonDays > 90) throw httpError(400, 'horizon_days must be an integer between 1 and 90.');
     const sources = p.sources === undefined ? 'any' : p.sources;
     if (!DIVIDEND_SOURCE_FILTERS.includes(sources)) throw httpError(400, `sources : ${DIVIDEND_SOURCE_FILTERS.join(', ')}.`);
     params = { horizon_days: horizonDays, sources };
@@ -106,38 +106,38 @@ export function validateRuleInput(input) {
     const side = p.side === undefined ? 'either' : p.side;
     if (!BAND_SIDES.includes(side)) throw httpError(400, `side : ${BAND_SIDES.join(', ')}.`);
     const horizon = p.horizon === undefined || p.horizon === null ? null : p.horizon;
-    if (horizon !== null && !Object.hasOwn(FORECAST_HORIZON_DAYS, horizon)) throw httpError(400, `horizon : ${Object.keys(FORECAST_HORIZON_DAYS).join(', ')} ou null.`);
+    if (horizon !== null && !Object.hasOwn(FORECAST_HORIZON_DAYS, horizon)) throw httpError(400, `horizon: ${Object.keys(FORECAST_HORIZON_DAYS).join(', ')} or null.`);
     params = { side, horizon };
   } else if (input.kind === 'regulatory_publication') {
     const windowDays = p.window_days === undefined ? 3 : p.window_days;
-    if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 30) throw httpError(400, 'window_days entier entre 1 et 30.');
+    if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 30) throw httpError(400, 'window_days must be an integer between 1 and 30.');
     let typeCodes = null;
     if (p.type_codes !== undefined && p.type_codes !== null) {
       if (!Array.isArray(p.type_codes) || p.type_codes.length === 0 || p.type_codes.length > 20
-        || p.type_codes.some((c) => typeof c !== 'string' || !/^[A-Za-z0-9_-]{1,12}$/.test(c))) throw httpError(400, 'type_codes : 1 à 20 codes AMF (1 à 12 caractères).');
+        || p.type_codes.some((c) => typeof c !== 'string' || !/^[A-Za-z0-9_-]{1,12}$/.test(c))) throw httpError(400, 'type_codes: 1 to 20 AMF codes (1 to 12 characters).');
       typeCodes = [...new Set(p.type_codes)].sort();
     }
     params = { window_days: windowDays, type_codes: typeCodes };
   } else if (input.kind === 'job_health') {
-    if (ticker) throw httpError(400, 'Une alerte de santé des jobs ne porte sur aucun symbole.');
+    if (ticker) throw httpError(400, 'A job health alert does not apply to any symbol.');
     let jobs = null;
     if (p.jobs !== undefined && p.jobs !== null) {
       if (!Array.isArray(p.jobs) || p.jobs.length === 0 || p.jobs.length > 50 || p.jobs.some((j) => typeof j !== 'string' || !/^[a-z0-9_]{1,64}$/.test(j))) {
-        throw httpError(400, 'jobs : 1 à 50 noms de jobs (minuscules, chiffres, « _ »), ou null pour tous.');
+        throw httpError(400, 'jobs: 1 to 50 job names (lowercase, digits, "_"), or null for all.');
       }
       jobs = [...new Set(p.jobs)].sort();
     }
-    if (p.include_degraded !== undefined && typeof p.include_degraded !== 'boolean') throw httpError(400, 'include_degraded booléen.');
+    if (p.include_degraded !== undefined && typeof p.include_degraded !== 'boolean') throw httpError(400, 'include_degraded must be a boolean.');
     params = { jobs, include_degraded: p.include_degraded === true };
   } else if (input.kind === 'insider_cluster') {
-    if (!Number.isInteger(p.min_owners) || p.min_owners < 2 || p.min_owners > 20) throw httpError(400, 'min_owners entier entre 2 et 20.');
+    if (!Number.isInteger(p.min_owners) || p.min_owners < 2 || p.min_owners > 20) throw httpError(400, 'min_owners must be an integer between 2 and 20.');
     const windowDays = p.window_days === undefined ? 30 : p.window_days;
-    if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 90) throw httpError(400, 'window_days entier entre 1 et 90.');
+    if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 90) throw httpError(400, 'window_days must be an integer between 1 and 90.');
     params = { min_owners: p.min_owners, window_days: windowDays };
   } else {
-    if (!ticker) throw httpError(400, 'Un franchissement de prix exige un symbole précis.');
-    if (!finite(p.level, 1e-6, 1e9)) throw httpError(400, 'level strictement positif requis.');
-    if (!['above', 'below'].includes(p.direction)) throw httpError(400, 'direction : above ou below.');
+    if (!ticker) throw httpError(400, 'A price crossing requires a specific symbol.');
+    if (!finite(p.level, 1e-6, 1e9)) throw httpError(400, 'level must be strictly positive.');
+    if (!['above', 'below'].includes(p.direction)) throw httpError(400, 'direction: above or below.');
     params = { level: p.level, direction: p.direction };
   }
   return { name, kind: input.kind, ticker, params };
@@ -153,10 +153,10 @@ function ruleView(row) {
 export function createAlertRule(db, ownerKeyId, input, { now = new Date() } = {}) {
   const rule = validateRuleInput(input);
   if (rule.ticker && !db.prepare('SELECT 1 FROM companies WHERE ticker = ?').get(rule.ticker)) {
-    throw httpError(400, `Symbole inconnu localement : ${rule.ticker}.`);
+    throw httpError(400, `Symbol unknown locally: ${rule.ticker}.`);
   }
   const count = db.prepare('SELECT COUNT(*) AS n FROM alert_rules WHERE owner_key_id = ?').get(ownerKeyId).n;
-  if (count >= MAX_RULES_PER_OWNER) throw httpError(409, `Limite de ${MAX_RULES_PER_OWNER} règles atteinte.`);
+  if (count >= MAX_RULES_PER_OWNER) throw httpError(409, `Limit of ${MAX_RULES_PER_OWNER} rules reached.`);
   const id = `alr_${crypto.randomBytes(8).toString('hex')}`;
   const ts = now.toISOString();
   db.prepare(`INSERT INTO alert_rules (id, owner_key_id, name, kind, ticker, params_json, active, created_at, updated_at)
@@ -171,18 +171,18 @@ export function listAlertRules(db, ownerKeyId) {
 /** Active/désactive ou supprime une règle du propriétaire ; une règle d'autrui est introuvable (404). */
 export function updateAlertRule(db, ownerKeyId, id, { active = undefined, remove = false } = {}, { now = new Date() } = {}) {
   const row = db.prepare('SELECT * FROM alert_rules WHERE id = ? AND owner_key_id = ?').get(String(id), ownerKeyId);
-  if (!row) throw httpError(404, 'Règle introuvable.');
+  if (!row) throw httpError(404, 'Rule not found.');
   if (remove) {
     db.prepare('DELETE FROM alert_rules WHERE id = ? AND owner_key_id = ?').run(row.id, ownerKeyId);
     return { id: row.id, deleted: true };
   }
-  if (typeof active !== 'boolean') throw httpError(400, 'Champ « active » booléen requis.');
+  if (typeof active !== 'boolean') throw httpError(400, 'Boolean "active" field required.');
   db.prepare('UPDATE alert_rules SET active = ?, updated_at = ? WHERE id = ?').run(active ? 1 : 0, now.toISOString(), row.id);
   return ruleView(db.prepare('SELECT * FROM alert_rules WHERE id = ?').get(row.id));
 }
 
 export function listAlertEvents(db, ownerKeyId, { unreadOnly = false, limit = 50, offset = 0 } = {}) {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 200 || !Number.isInteger(offset) || offset < 0) throw httpError(400, 'Pagination invalide.');
+  if (!Number.isInteger(limit) || limit < 1 || limit > 200 || !Number.isInteger(offset) || offset < 0) throw httpError(400, 'Invalid pagination.');
   const filter = unreadOnly ? 'AND e.read_at IS NULL' : '';
   const total = db.prepare(`SELECT COUNT(*) AS n FROM alert_events e WHERE e.owner_key_id = ? ${filter}`).get(ownerKeyId).n;
   const unread = db.prepare('SELECT COUNT(*) AS n FROM alert_events WHERE owner_key_id = ? AND read_at IS NULL').get(ownerKeyId).n;
@@ -205,7 +205,7 @@ export function markAlertEventsRead(db, ownerKeyId, { ids = null, all = false } 
     return { updated: db.prepare('UPDATE alert_events SET read_at = ? WHERE owner_key_id = ? AND read_at IS NULL').run(ts, ownerKeyId).changes };
   }
   if (!Array.isArray(ids) || ids.length === 0 || ids.length > 200 || ids.some((id) => typeof id !== 'string' || id.length > 64)) {
-    throw httpError(400, 'Liste « ids » (1 à 200) ou « all: true » requise.');
+    throw httpError(400, '"ids" list (1 to 200) or "all: true" required.');
   }
   const stmt = db.prepare('UPDATE alert_events SET read_at = ? WHERE id = ? AND owner_key_id = ? AND read_at IS NULL');
   let updated = 0;
@@ -218,7 +218,7 @@ export function markAlertEventsRead(db, ownerKeyId, { ids = null, all = false } 
  * Retourne un rapport ; les déclenchements déjà enregistrés ne sont jamais dupliqués.
  */
 export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, allowDemoOwner = false } = {}) {
-  if (!isValidCivilDate(asOf)) throw httpError(400, 'Date de référence invalide.');
+  if (!isValidCivilDate(asOf)) throw httpError(400, 'Invalid reference date.');
   registerSourcePolicy(db);
   // Clé révoquée ou inconnue : ses règles ne sont plus évaluées (rien ne s'accumule sans lecteur possible).
   const rules = db.prepare(`SELECT r.* FROM alert_rules r WHERE r.active = 1
@@ -227,7 +227,7 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
     .all(allowDemoOwner ? 1 : 0, ...(ownerKeyId ? [ownerKeyId] : []));
   const watchlist = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker').all().map((r) => r.ticker);
   const quotesStmt = db.prepare(`SELECT ticker, date, close, volume, source, close_verified_at, close_verification FROM quotes_daily
-    WHERE ticker = ? AND date <= ? AND meridien_source_eligible(source) = 1 AND close > 0 ORDER BY date DESC LIMIT ?`);
+    WHERE ticker = ? AND date <= ? AND aegis_source_eligible(source) = 1 AND close > 0 ORDER BY date DESC LIMIT ?`);
   const insert = db.prepare(`INSERT OR IGNORE INTO alert_events
     (id, rule_id, owner_key_id, ticker, observation_date, triggered_at, measured_value, threshold, details_json)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
@@ -241,7 +241,7 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
   const triggeredAt = now.toISOString();
   const insiderStmt = db.prepare(`SELECT accession_number, reporting_owner_cik, reporting_owner_name, officer_title, is_director, is_officer,
       is_ten_percent_owner, transaction_code, transaction_date, filing_date, form_type, filing_url, source
-    FROM insider_transactions WHERE ticker = ? AND filing_date > ? AND filing_date <= ? AND meridien_source_eligible(source) = 1
+    FROM insider_transactions WHERE ticker = ? AND filing_date > ? AND filing_date <= ? AND aegis_source_eligible(source) = 1
     ORDER BY filing_date, accession_number`);
   const shift = (date, days) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
   const politicalStmt = db.prepare(`SELECT id, source, person_name, role, country, transaction_type, transaction_date, filing_date, publication_date,
@@ -250,10 +250,10 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
       AND COALESCE(publication_date, filing_date) > ? AND COALESCE(publication_date, filing_date) <= ?
     ORDER BY COALESCE(publication_date, filing_date), id`);
   const insiderDelayStmt = db.prepare(`SELECT accession_number, reporting_owner_name, transaction_date, filing_date, transaction_code, filing_url, source
-    FROM insider_transactions WHERE ticker = ? AND filing_date > ? AND filing_date <= ? AND meridien_source_eligible(source) = 1
+    FROM insider_transactions WHERE ticker = ? AND filing_date > ? AND filing_date <= ? AND aegis_source_eligible(source) = 1
     ORDER BY filing_date, accession_number`);
   const dividendStmt = db.prepare(`SELECT id, label, amount, currency, ex_date, pay_date, announce_date, status, source, created FROM dividends
-    WHERE ticker = ? AND ex_date > ? AND ex_date <= ? AND meridien_source_eligible(source) = 1 AND status NOT IN ('cancelled')
+    WHERE ticker = ? AND ex_date > ? AND ex_date <= ? AND aegis_source_eligible(source) = 1 AND status NOT IN ('cancelled')
       AND COALESCE(announce_date, substr(created, 1, 10)) <= ?
     ORDER BY ex_date, id`);
   const regulatoryStmt = db.prepare(`SELECT id, title, type_code, type_label_fr, subtype_label_fr, published_date, published_at_raw,
@@ -264,7 +264,7 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
     WHERE ticker = ? AND status = 'open' AND substr(issued_at, 1, 10) <= ? AND target_date >= ? AND (? IS NULL OR horizon = ?)
       AND p10 > 0 AND p90 >= p10
     ORDER BY issued_at DESC, id LIMIT 1`);
-  const neutral = 'Document public : aucune opération n’est qualifiée de positive, négative, suspecte ou illégale.';
+  const neutral = 'Public document: no transaction is labeled positive, negative, suspicious or illegal.';
   const record = (rule, ticker, obsDate, measured, threshold, details) => {
     const id = `ale_${crypto.randomBytes(8).toString('hex')}`;
     const res = insert.run(id, rule.id, rule.owner_key_id, ticker, obsDate, triggeredAt, measured, threshold, JSON.stringify(details));
@@ -277,7 +277,7 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
         kind: rule.kind,
         ticker,
         date: obsDate,
-        summary: details?.note || `${rule.kind} (${ticker} : ${measured} / seuil ${threshold})`,
+        summary: details?.note || `${rule.kind} (${ticker}: ${measured} / threshold ${threshold})`,
         payload: { measured, threshold, ...details },
       });
     } else report.duplicates_ignored += 1;
@@ -321,7 +321,7 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
             source: r.source, licence: r.licence,
           })),
           count: list.length, params,
-          note: 'Publication réglementaire officielle (AMF) : sa présence ne dit rien de son contenu ni de son effet. Lire le document d’origine.',
+          note: 'Official regulatory publication (AMF): its presence says nothing about its content or effect. Read the original document.',
         });
       }
       return;
@@ -352,8 +352,8 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
           })),
           days_until_ex: daysUntilEx, params: { ...params, sources: filter },
           note: concordance === 'divergent'
-            ? 'Sources en désaccord sur le montant ou la devise : aucun montant n’est retenu. Consulter les documents d’origine.'
-            : 'Événement annoncé ou stocké : un dividende peut être modifié ou annulé avant son détachement. Sources distinctes ne veut pas dire indépendantes.',
+            ? 'Sources disagree on the amount or currency: no amount is retained. See the original documents.'
+            : 'Announced or stored event: a dividend can be changed or cancelled before its ex-dividend date. Distinct sources does not mean independent ones.',
         });
       }
       return;
@@ -380,7 +380,7 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
       const unique = [...new Map(list.map((l) => [`${l.kind}:${l.reference}`, l])).values()];
       record(rule, ticker, date, Math.max(...unique.map((l) => l.delay_days)), params.max_days, {
         late: unique.slice(0, 20), count: unique.length, params,
-        note: 'Délai de déclaration observé (date d’opération → date de dépôt). Un délai long n’est pas, en soi, une irrégularité.',
+        note: 'Observed reporting delay (transaction date → filing date). A long delay is not, in itself, an irregularity.',
       });
     }
   };
@@ -413,7 +413,7 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
             amendments: list.some((r) => r.form_type === '4/A'),
             filing_urls: [...new Set(list.map((r) => r.filing_url).filter(Boolean))].slice(0, 5),
             params,
-            note: 'Déclaration publique (SEC Form 4) : ni achat ni vente n’est qualifié de positif, négatif ou suspect.',
+            note: 'Public disclosure (SEC Form 4): neither a purchase nor a sale is labeled positive, negative or suspicious.',
           };
         };
         // Via record() : le déclenchement rejoint `new_events` et donc la diffusion par webhook.
@@ -494,12 +494,12 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
         comparison: 'previous_available_observation_not_necessarily_previous_session',
         gap_days: daysBetween(previous.date, current.date),
         params,
-        note: 'Observation de marché, pas une explication : aucune cause n’est attribuée.',
+        note: 'Market observation, not an explanation: no cause is attributed.',
       };
       if (bandContext) {
         details.forecast = bandContext;
-        details.note = 'Sortie de l’intervalle P10–P90 d’une prévision ouverte. Une prévision est jugée à son échéance : '
-          + 'une sortie temporaire en cours de route est fréquente et ne l’invalide pas. Aucune cause n’est attribuée.';
+        details.note = 'Exit from the P10–P90 interval of an open forecast. A forecast is judged at maturity: '
+          + 'a temporary exit along the way is common and does not invalidate it. No cause is attributed.';
       }
       record(rule, ticker, current.date, measured, threshold, details);
     }
@@ -539,14 +539,14 @@ export function recordJobHealthEvents(db, run, { now = new Date() } = {}) {
       job: run.job, status: run.status, error, attempt: run.attempt ?? null, started_at: run.started_at ?? null, ended_at: run.ended_at ?? null,
       correlation_id: run.correlation_id ?? null, params,
       note: run.status === 'failed'
-        ? 'Échec d’un job planifié : consulter /admin (historique des jobs) et les journaux par identifiant de corrélation.'
-        : 'Exécution dégradée d’un job planifié : résultat partiel, à vérifier dans /admin.',
+        ? 'Scheduled job failure: check /admin (job history) and the logs by correlation ID.'
+        : 'Degraded run of a scheduled job: partial result, check in /admin.',
     };
     const res = insert.run(id, rule.id, rule.owner_key_id, subject, day, triggeredAt, run.status === 'failed' ? 1 : 0.5, 1, JSON.stringify(details));
     if (res.changes) {
       report.triggered += 1;
       report.new_events.push({ id, alert_id: rule.id, owner_id: rule.owner_key_id, kind: rule.kind, ticker: subject, date: day,
-        summary: `Job ${run.job} : ${run.status === 'failed' ? 'échec' : 'dégradé'}${error ? ` — ${error}` : ''}`, payload: details });
+        summary: `Job ${run.job}: ${run.status === 'failed' ? 'failed' : 'degraded'}${error ? ` — ${error}` : ''}`, payload: details });
     } else report.duplicates_ignored += 1;
   }
   return report;
@@ -555,9 +555,9 @@ export function recordJobHealthEvents(db, run, { now = new Date() } = {}) {
 /** Message d'erreur sûr pour une notification : 240 caractères, URLs et jetons masqués. */
 export function sanitizeJobError(message) {
   return String(message)
-    .replace(/https?:\/\/\S+/gi, '[url masquée]')
-    .replace(/\b(?:mrd|sk|pk|xox[abp]|ghp|gho|ghs|glpat)[-_][A-Za-z0-9_-]{8,}\b/g, '[jeton masqué]')
-    .replace(/\b[A-Za-z0-9+/_-]{32,}={0,2}\b/g, '[valeur masquée]')
+    .replace(/https?:\/\/\S+/gi, '[URL hidden]')
+    .replace(/\b(?:mrd|sk|pk|xox[abp]|ghp|gho|ghs|glpat)[-_][A-Za-z0-9_-]{8,}\b/g, '[token hidden]')
+    .replace(/\b[A-Za-z0-9+/_-]{32,}={0,2}\b/g, '[value hidden]')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 240);

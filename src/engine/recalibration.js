@@ -60,7 +60,7 @@ export function normalizeWeightRows(rows, { decimals = 4 } = {}) {
 
 export function recalibrateLayerWeights(db, { regime = 'neutre', now = new Date().toISOString(), timezone = 'Europe/Paris' } = {}) {
   const nowDate = new Date(now);
-  if (!Number.isFinite(nowDate.getTime())) throw new Error('Date de recalibration invalide.');
+  if (!Number.isFinite(nowDate.getTime())) throw new Error('Invalid recalibration date.');
   const resolved = db.prepare("SELECT * FROM forecasts WHERE status = 'resolved' AND regime = ?").all(regime)
     .filter((row) => hasVerifiedOutcome(row, { now: nowDate, timezone }));
   const currentWeights = db.prepare('SELECT * FROM layer_weights WHERE regime = ?').all(regime);
@@ -69,7 +69,7 @@ export function recalibrateLayerWeights(db, { regime = 'neutre', now = new Date(
   if (resolved.length < 30) {
     return {
       recalibrated: false,
-      reason: `Échantillon insuffisant dans le régime « ${regime} » (n = ${resolved.length} < 30). Pondérations par défaut conservées.`,
+      reason: `Insufficient sample in regime “${regime}” (n = ${resolved.length} < 30). Default weights kept.`,
       n_observations: resolved.length,
       weights: currentWeights,
     };
@@ -77,7 +77,7 @@ export function recalibrateLayerWeights(db, { regime = 'neutre', now = new Date(
   if (!currentWeights.length) {
     return {
       recalibrated: false,
-      reason: `Aucune pondération n'est configurée pour le régime « ${regime} ».`,
+      reason: `No weighting is configured for regime “${regime}”.`,
       n_observations: resolved.length,
       weights: [],
     };
@@ -160,7 +160,7 @@ export function recalibrateLayerWeights(db, { regime = 'neutre', now = new Date(
   `);
   const updatedWeights = [];
   for (const item of normalized) {
-    const justification = `Recalibration v2 bornée sur n=${resolved.length} (n_eff=${item.effective_observations}, acc=${(item.accuracy * 100).toFixed(1)} %, Brier=${item.brier ?? 'N/A'}, demi-vie ${HALF_LIFE_DAYS} j)`;
+    const justification = `Bounded v2 recalibration on n=${resolved.length} (n_eff=${item.effective_observations}, acc=${(item.accuracy * 100).toFixed(1)}%, Brier=${item.brier ?? 'N/A'}, half-life ${HALF_LIFE_DAYS} d)`;
     update.run(item.weight, resolved.length, now, justification, now, item.layer, regime);
     updatedWeights.push({
       layer: item.layer,

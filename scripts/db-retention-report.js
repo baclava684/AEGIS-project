@@ -1,9 +1,9 @@
 import { reportRetentionFile } from '../src/db/retentionReport.js';
 
-const help=`Diagnostic de rétention SQLite — lecture seule, aucune purge.
-Usage : npm run db:retention-report -- --db <base existante> [--older-than-days 365] [--sample-limit 1000] [--as-of AAAA-MM-JJ]
-Le seuil simule une ancienneté ; il n’autorise jamais une suppression.
-Aucun chemin, secret, contenu financier ou identité de déclarant n’est affiché.
+const help=`SQLite retention diagnostic — read-only, no purge.
+Usage: npm run db:retention-report -- --db <existing database> [--older-than-days 365] [--sample-limit 1000] [--as-of YYYY-MM-DD]
+The threshold simulates an age; it never authorizes a deletion.
+No path, secret, financial content or filer identity is displayed.
 `;
 const args=process.argv.slice(2);
 if(args.length===1&&args[0]==='--help')console.log(help);
@@ -19,7 +19,7 @@ else {
     if(values[flag]!==undefined){if(!/^\d+$/.test(values[flag]))valid=false;options[key]=Number(values[flag]);}
   }
   if(values['--as-of']!==undefined)options.asOf=values['--as-of'];
-  if(!valid||!values['--db']){console.error('Arguments invalides. Utiliser --help ; aucune option de suppression n’existe.');process.exitCode=2;}
+  if(!valid||!values['--db']){console.error('Invalid arguments. Use --help; no deletion option exists.');process.exitCode=2;}
   else try {console.log(JSON.stringify(reportRetentionFile(values['--db'],options),null,2));}
-  catch {console.error('Diagnostic impossible : vérifier les paramètres et une base SQLite existante et lisible. Aucun traitement de purge effectué.');process.exitCode=1;}
+  catch {console.error('Diagnostic impossible: check the parameters and that the SQLite database exists and is readable. No purge was performed.');process.exitCode=1;}
 }

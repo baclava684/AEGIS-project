@@ -60,9 +60,9 @@ test('Moniteurs : validation stricte des nouveaux types', () => {
   assert.throws(() => validateRuleInput({ name: 'r', kind: 'regulatory_publication', params: { type_codes: ['<script>'] } }), /type_codes/);
   assert.deepEqual(validateRuleInput({ name: 'j', kind: 'job_health', params: { jobs: ['vault_backup', 'ingest_quotes'] } }).params,
     { jobs: ['ingest_quotes', 'vault_backup'], include_degraded: false });
-  assert.throws(() => validateRuleInput({ name: 'j', kind: 'job_health', ticker: 'AAA', params: {} }), /aucun symbole/);
+  assert.throws(() => validateRuleInput({ name: 'j', kind: 'job_health', ticker: 'AAA', params: {} }), /does not apply to any symbol/);
   assert.throws(() => validateRuleInput({ name: 'j', kind: 'job_health', params: { jobs: ['DROP TABLE'] } }), /jobs/);
-  assert.throws(() => validateRuleInput({ name: 'j', kind: 'job_health', params: { include_degraded: 'oui' } }), /booléen/);
+  assert.throws(() => validateRuleInput({ name: 'j', kind: 'job_health', params: { include_degraded: 'oui' } }), /boolean/);
 });
 
 test('Sortie de bande P10–P90 : changement d’état, côté, horizon, anti-doublon et diffusion par webhook', () => {
@@ -88,7 +88,7 @@ test('Sortie de bande P10–P90 : changement d’état, côté, horizon, anti-do
     assert.equal(event.threshold, 105, 'seuil franchi = P90');
     assert.equal(event.details.forecast.forecast_id, 'fc_a', 'prévision ouverte non échue la plus récente');
     assert.equal(event.details.forecast.side, 'above');
-    assert.match(event.details.note, /jugée à son échéance/);
+    assert.match(event.details.note, /judged at maturity/);
     assert.equal(report.skipped.no_open_forecast, 2, 'règle 6M : aucune prévision ouverte de cet horizon (AAA et BBB)');
     // Correctif : les alertes de cours rejoignent aussi new_events (donc les webhooks).
     assert.ok(report.new_events.some((e) => e.alert_id === either.id), 'sortie de bande diffusée');
@@ -130,7 +130,7 @@ test('Publications AMF : regroupées par date, fenêtre, filtre de type, lien of
     assert.deepEqual(all.details.publications.map((p) => p.id), ['p1', 'p2']);
     assert.equal(results.measured_value, 1);
     assert.match(results.details.publications[0].document_url, /^https:\/\/www\.info-financiere\.gouv\.fr\//);
-    assert.match(all.details.note, /ne dit rien de son contenu/);
+    assert.match(all.details.note, /says nothing about its content/);
     assert.equal(report.new_events.length, 2);
   } finally { closeDatabase(db); }
 });
@@ -150,7 +150,7 @@ test('Santé des jobs : un déclenchement par job et par jour, filtres, clé ré
     const stored = listAlertEvents(db, 'key_a').data[0];
     assert.equal(stored.details.job, 'ingest_quotes');
     assert.doesNotMatch(stored.details.error, /example\.com|mrd_0123/, 'URL et jeton masqués');
-    assert.match(stored.details.error, /\[url masquée\]/);
+    assert.match(stored.details.error, /\[URL hidden\]/);
     assert.equal(recordJobHealthEvents(db, { ...failed, ended_at: '2026-12-04T15:00:00Z' }).duplicates_ignored, 1, 'même job, même jour');
     assert.equal(recordJobHealthEvents(db, { job: 'vault_backup', status: 'degraded', ended_at: '2026-12-04T03:00:00Z' }).triggered, 1, 'dégradé seulement si demandé');
     assert.equal(recordJobHealthEvents(db, { job: 'ingest_quotes', status: 'ok' }).triggered, 0);
@@ -158,12 +158,12 @@ test('Santé des jobs : un déclenchement par job et par jour, filtres, clé ré
     const market = evaluateAlerts(db, { asOf: '2026-12-04', now: new Date('2026-12-04T10:00:00Z') });
     assert.equal(market.checked, 0, 'règles système ignorées par l’évaluation de marché');
     assert.equal(sanitizeJobError('a'.repeat(500)).length <= 240, true);
-    assert.equal(sanitizeJobError('clé sk-ABCDEFGHIJKLMNOP refusée'), 'clé [jeton masqué] refusée');
+    assert.equal(sanitizeJobError('clé sk-ABCDEFGHIJKLMNOP refusée'), 'clé [token hidden] refusée');
   } finally { closeDatabase(db); }
 });
 
 test('Planificateur : un job en échec crée l’alerte de santé sans changer son statut', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-jobhealth-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-jobhealth-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'bk') } });
   try {
     ctx.db.prepare("INSERT INTO api_keys (id, name, key_hash, scopes_json, active, created) VALUES ('key_ops', 'ops', 'hash_ops', '[\"admin:jobs\"]', 1, ?)").run(NOW);
@@ -180,7 +180,7 @@ test('Planificateur : un job en échec crée l’alerte de santé sans changer s
 });
 
 test('API : une alerte de santé des jobs exige admin:jobs', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-jobhealth-api-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-jobhealth-api-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'bk') } });
   const server = createHttpServer(ctx);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -232,7 +232,7 @@ test('Garde-fou directionnel (ADR-019) : aucun appel acheter/vendre non validé'
     assert.equal(gate.original_action, action);
     assert.match(gate.reason, /TD-001/);
   }
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-gate-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-gate-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'bk') } });
   try {
     assert.equal(ctx.pipeline.directionalSignalValidated, false, 'désactivé par défaut');

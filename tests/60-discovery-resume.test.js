@@ -32,7 +32,7 @@ async function runToEnd(dbPath, artifactsDir) {
 }
 
 test('P4-11 : un run tué par SIGKILL en pleine recherche reprend sans réévaluer ni dupliquer, avec le même résultat qu’un run ininterrompu', { timeout: 240_000 }, async (t) => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-resume-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-resume-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const refDb = path.join(tmp, 'reference.sqlite');
   const cutDb = path.join(tmp, 'interrupted.sqlite');

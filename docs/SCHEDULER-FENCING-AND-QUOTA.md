@@ -1,139 +1,139 @@
-# Jobs : fencing SQLite, pauses et quota SEC partagé
+# Jobs: SQLite fencing, pauses and shared SEC quota
 
-14 décembre 2026. Complète les rapports de reprise et de tests entre processus.
+December 14, 2026. Complements the recovery and inter-process test reports.
 
-## Code effectivement livré
+## Code actually delivered
 
-### Barrière d’écriture SQLite
+### SQLite write barrier
 
-`src/scheduler/writeFence.js` installe sur la connexion du scheduler des triggers
-TEMP BEFORE INSERT/UPDATE/DELETE, pour les tables main existant après migration,
-hors tables internes SQLite et `job_locks`. Les triggers sont locaux à la connexion :
-aucune fonction applicative n’est nécessaire pour ouvrir la base avec un outil externe.
+`src/scheduler/writeFence.js` installs on the scheduler connection TEMP
+BEFORE INSERT/UPDATE/DELETE triggers, for the main tables existing after migration,
+excluding SQLite internal tables and `job_locks`. The triggers are local to the connection:
+no application function is needed to open the database with an external tool.
 
-Le contexte AsyncLocalStorage du handler transporte job, owner et génération
-`acquired_at`. Au moment de chaque mutation de ligne, le trigger exige :
+The handler's AsyncLocalStorage context carries job, owner and generation
+`acquired_at`. At the time of each row mutation, the trigger requires:
 
-- même job, même owner, même génération ;
-- bail non expiré à l’horloge murale ;
-- validité locale non perdue et deadline monotone non dépassée.
+- same job, same owner, same generation;
+- lease not expired by wall clock;
+- local validity not lost and monotonic deadline not exceeded.
 
-Sinon SQLite refuse la mutation avec `JOB_LEASE_LOST`. La vérification et l’écriture
-partagent le verrou transactionnel SQLite : ce n’est pas uniquement un SELECT de
-précontrôle séparé de l’écriture. Les callbacks asynchrones descendants du handler
-conservent ce contexte, même après le timeout logique du scheduler.
+Otherwise SQLite refuses the mutation with `JOB_LEASE_LOST`. The check and the write
+share the SQLite transaction lock: it is not merely a precheck SELECT
+separate from the write. Asynchronous callbacks descending from the handler
+keep this context, even after the scheduler's logical timeout.
 
-Les écritures hors contexte scheduler conservent leurs contrôles habituels. Ce
-mécanisme n’est pas une sandbox contre du code malveillant capable de supprimer les
-triggers, ni une barrière pour une nouvelle connexion ouverte dans un handler,
-une table créée après installation, une table attachée ou un outil SQL externe.
-Les migrations doivent précéder la construction du scheduler ; ne pas modifier
-le schéma à chaud. `job_locks` est réservé au protocole de bail et n’est pas fenced
-par ces triggers, pour que le renouvellement puisse fonctionner.
+Writes outside a scheduler context keep their usual checks. This
+mechanism is not a sandbox against malicious code able to drop the
+triggers, nor a barrier for a new connection opened inside a handler,
+a table created after installation, an attached table or an external SQL tool.
+Migrations must precede construction of the scheduler; do not modify
+the schema while running. `job_locks` is reserved for the lease protocol and is not fenced
+by these triggers, so that renewal can work.
 
-La génération est `acquired_at`, rendue strictement croissante par instance de
-scheduler, y compris deux acquisitions dans la même milliseconde. L’owner distingue
-les instances. La libération des runs compare désormais aussi cette génération,
-pour éviter qu’un ancien run libère une nouvelle acquisition du même scheduler.
+The generation is `acquired_at`, made strictly increasing per scheduler
+instance, including two acquisitions in the same millisecond. The owner distinguishes
+instances. Release of runs now also compares this generation,
+to prevent an old run from releasing a new acquisition by the same scheduler.
 
-### Cycle de vie du bail
+### Lease lifecycle
 
-`src/scheduler/scheduler.js` renouvelle le bail pendant le handler normal, le backoff
-entre retries et, comme auparavant, le handler survivant au timeout. Le renouvellement
-compare owner ET génération ET expiration encore future : il ne ressuscite pas
-un bail déjà expiré. Un échec de renouvellement marque la validité perdue et interdit
-les nouvelles tentatives. La vérification est répétée avant de déclarer un succès.
+`src/scheduler/scheduler.js` renews the lease during the normal handler, the backoff
+between retries and, as before, the handler surviving the timeout. Renewal
+compares owner AND generation AND expiry still in the future: it does not resurrect
+an already expired lease. A renewal failure marks validity as lost and forbids
+new attempts. The check is repeated before declaring success.
 
-Le délai local utilise `performance.now()` ; une marche arrière de l’horloge murale
-ne rend donc pas un handler indéfiniment valide à elle seule. L’expiration SQLite
-reste indispensable : un successeur qui a repris après une avance d’horloge ne peut
-pas être ignoré par un ancien worker dont le délai monotone serait encore valide.
-Cela n’est pas une certification des horloges de tous systèmes/hibernations.
+The local delay uses `performance.now()`; a backward step of the wall clock
+therefore does not by itself make a handler valid indefinitely. SQLite expiry
+remains indispensable: a successor that took over after a clock jump forward cannot
+be ignored by an old worker whose monotonic delay would still be valid.
+This is not a certification of clocks across all systems/hibernations.
 
-### Quota partagé EDGAR
+### Shared EDGAR quota
 
-Migration **014_sec_shared_quota**, réversible, sans modification financière.
-`src/ingestion/secQuota.js` accorde un départ sous BEGIN IMMEDIATE et impose 150 ms
-avant le prochain départ accordé sur la même base. Pas de crédits accumulés, ni
-réservation de futurs créneaux qui se regrouperaient après une pause.
+Migration **014_sec_shared_quota**, reversible, without financial modification.
+`src/ingestion/secQuota.js` grants a departure under BEGIN IMMEDIATE and imposes 150 ms
+before the next departure granted on the same database. No accumulated credits, nor
+reservation of future slots that would bunch up after a pause.
 
-`createInsiderAdapter` injecte sa base dans `createSecClient`. Ses demandes catalogue,
-submissions, index et XML partagent donc la même ligne de quota entre processus.
-Le timeout et l’annulation du client bornent aussi cette attente. Base de quota
-absente/indisponible : aucun repli silencieux vers un départ réseau non régulé.
+`createInsiderAdapter` injects its database into `createSecClient`. Its catalog,
+submissions, index and XML requests therefore share the same quota row across processes.
+The client's timeout and cancellation also bound this wait. Quota database
+absent/unavailable: no silent fallback to an unregulated network departure.
 
-Un recul d’horloge augmente l’attente, bornée par timeout ; une avance autorise au
-plus un départ avant de réinitialiser l’intervalle, pas un lot de crédits rattrapés.
-Le client vérifie aussi le bail du handler juste avant de commencer un fetch SEC.
+A clock set back increases the wait, bounded by the timeout; a jump forward allows at
+most one departure before resetting the interval, not a batch of caught-up credits.
+The client also checks the handler's lease just before starting a SEC fetch.
 
-**Périmètre important** : le quota coordonne les adaptateurs utilisant la même base.
-Les clients autonomes créés sans `quotaDb` gardent leur limite historique par
-processus. Des bases distinctes, applications externes ou autres machines partageant
-la même IP ne sont pas automatiquement coordonnées. Les 150 ms séparent les
-**autorisations** : une suspension OS entre autorisation et appel réseau reste
-possible ; ce n’est pas une garantie temps réel absolue du débit vu par le SEC.
-Le contact réel et la validation live restent nécessaires, aucun appel live réalisé.
+**Important scope**: the quota coordinates adapters using the same database.
+Standalone clients created without `quotaDb` keep their historical per-process
+limit. Distinct databases, external applications or other machines sharing
+the same IP are not automatically coordinated. The 150 ms separate the
+**authorizations**: an OS suspension between authorization and network call remains
+possible; it is not an absolute real-time guarantee of the rate seen by the SEC.
+A real contact and live validation remain necessary; no live call was made.
 
-## Vérifications exécutées
+## Checks executed
 
-`tests/54-scheduler-processes.test.js` compte désormais cinq tests OS. Aux trois
-précédents s’ajoutent :
+`tests/54-scheduler-processes.test.js` now has five OS tests. In addition to the
+three previous ones:
 
-1. SIGSTOP réel d’un handler, attente de 600 ms avec bail de test de 300 ms,
-   acquisition par successeur, SIGCONT puis refus de l’écriture périmée ; seul le
-   successeur écrit, et son verrou survit à la fin de l’ancien worker. Aucun timestamp
-   de bail n’est forcé dans cette nouvelle preuve : l’expiration est réelle.
-2. Quatre processus demandent simultanément une autorisation de quota, avec même
-   heure de test contrôlée : un seul accord, autres demandes en attente, pas de
-   réservation future. Ce test prouve l’arbitrage partagé, pas la latence réseau.
+1. real SIGSTOP of a handler, 600 ms wait with a 300 ms test lease,
+   acquisition by a successor, SIGCONT then refusal of the stale write; only the
+   successor writes, and its lock survives the end of the old worker. No lease
+   timestamp is forced in this new evidence: the expiry is real.
+2. Four processes simultaneously request a quota authorization, with the same
+   controlled test time: a single grant, other requests waiting, no
+   future reservation. This test proves shared arbitration, not network latency.
 
-Dix répétitions des cinq tests : **50/50 contrôles réussis**. Ce n’est pas cinquante
-tests supplémentaires dans le total de la suite.
+Ten repetitions of the five tests: **50/50 checks passed**. These are not fifty
+additional tests in the suite total.
 
-`tests/55-write-fence-quota.test.js`, cinq tests :
+`tests/55-write-fence-quota.test.js`, five tests:
 
-- INSERT/UPDATE/DELETE refusés après changement de génération, même owner ;
-- expiration, owner perdu, validité monotone perdue, rollback et scope hors handler ;
-- quota : frontière, recul et avance d’horloge sans crédits accumulés ;
-- attente du quota annulable et stockage manquant sans départ réseau ;
-- heartbeat pendant backoff, nouvelle tentative valide puis refus d’un faux succès
-  après perte du propriétaire.
+- INSERT/UPDATE/DELETE refused after a change of generation, same owner;
+- expiry, lost owner, lost monotonic validity, rollback and scope outside the handler;
+- quota: boundary, clock set back and clock jump forward without accumulated credits;
+- cancellable quota wait and missing storage without a network departure;
+- heartbeat during backoff, valid new attempt then refusal of a false success
+  after loss of ownership.
 
-Tests migrations et anciens tests de rollback ajustés pour descendre au même schéma
-métier qu’avant l’ajout014, sans affaiblir les assertions de conservation financière.
-La première exécution complète a signalé cinq fixtures de rollback décalées d’une
-version ; elles ont été corrigées et la chaîne complète réexécutée avec succès.
+Migration tests and old rollback tests adjusted to descend to the same business
+schema as before the addition of 014, without weakening the financial preservation assertions.
+The first full run flagged five rollback fixtures offset by one
+version; they were fixed and the full chain re-run successfully.
 
-**Dernier `npm run verify:all` : 416 tests / 23 suites / 0 échec**, syntaxe 193 JS,
-lint, contrats, build et smoke HTTP réussis. Aucun nouveau test navigateur ou de
-source live. Toutes les bases utilisées sont temporaires et synthétiques.
+**Latest `npm run verify:all`: 416 tests / 23 suites / 0 failed**, syntax 193 JS,
+lint, contracts, build and HTTP smoke passed. No new browser or live source
+test. All databases used are temporary and synthetic.
 
-## Installation / exploitation
+## Installation / operation
 
-Sauvegarder la base avant démarrage/migration, comme pour toute évolution de schéma.
-014 sera appliquée par le migrateur normal. Aucune migration de base utilisateur
-active n’a été exécutée dans cette session. Aucun paquet ou secret supplémentaire.
+Back up the database before startup/migration, as for any schema change.
+014 will be applied by the normal migrator. No migration of an active user
+database was executed in this session. No additional package or secret.
 
-Ne pas lancer une ancienne version non fenced avec une nouvelle version en pensant
-qu’elles partagent toutes deux les mêmes protections. Toutes les connexions workers
-supportées doivent construire leur scheduler après migration et partager la base
-pour le quota. Le déploiement mono-instance demeure la recommandation de production
-jusqu’aux validations des frontières ci-dessous.
+Do not run an old unfenced version alongside a new version thinking
+that both share the same protections. All supported worker connections
+must build their scheduler after migration and share the database
+for the quota. Single-instance deployment remains the production recommendation
+until the boundaries below have been validated.
 
-## Ce qui reste hors garantie — sans ambiguïté
+## What remains outside the guarantee — unambiguously
 
-La barrière implémentée protège les mutations SQLite des handlers, pas un effet
-distant déjà accepté ou une écriture vault. Un précontrôle juste avant un fetch
-n’annule pas un fetch déjà parti et n’est pas un fencing atomique chez le serveur.
-Pas de garantie exactly-once externe : elle exige une clé d’idempotence ou une
-coopération transactionnelle à la destination.
+The implemented barrier protects handlers' SQLite mutations, not a remote
+effect already accepted or a vault write. A precheck just before a fetch
+does not cancel a fetch already sent and is not atomic fencing at the server.
+No external exactly-once guarantee: it requires an idempotency key or
+transactional cooperation at the destination.
 
-Restent avant support multi-worker global : fencing/idempotence des fichiers et
-effets distants, concurrence entre jobs différents partageant un effet, coordination
-interbases/IP, migrations/démarrage simultanés, charge prolongée, tests sur plateforme
-de déploiement et revue indépendante. Une couverture complète de tous ces domaines
-ne peut pas être déclarée à partir de seuls tests locaux du scheduler.
+Remaining before global multi-worker support: fencing/idempotence of files and
+remote effects, concurrency between different jobs sharing an effect, cross-database/IP
+coordination, simultaneous migrations/startup, prolonged load, tests on the deployment
+platform and independent review. Complete coverage of all these areas
+cannot be declared on the basis of local scheduler tests alone.
 
-Référence technique consultée pour la revue des triggers TEMP et RAISE :
-https://www.sqlite.org/lang_createtrigger.html. Voir aussi
-`docs/SCHEDULER-PROCESS-VERIFICATION.md` pour la distinction verrou/exactly-once.
+Technical reference consulted for the review of TEMP triggers and RAISE:
+https://www.sqlite.org/lang_createtrigger.html. See also
+`docs/SCHEDULER-PROCESS-VERIFICATION.md` for the distinction between lock and exactly-once.

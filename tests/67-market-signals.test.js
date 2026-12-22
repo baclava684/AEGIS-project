@@ -54,7 +54,7 @@ test('Signaux : base SQLite, démonstration exclue, classement par dépassement 
     assert.throws(() => computeMarketSignals(db, { date: '2026-02-30' }), (e) => e.statusCode === 400);
   } finally { closeDatabase(db); }
 
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-signals-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-signals-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backup'), enableLiveFetch: false, enableLlm: false } });
   const server = createHttpServer(ctx);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));

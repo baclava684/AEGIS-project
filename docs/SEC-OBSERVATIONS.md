@@ -1,77 +1,77 @@
-# SEC — registre indépendant des observations de dépôt
+# SEC — independent ledger of filing observations
 
-Livraison du 14 décembre 2026. Complète les migrations 010 (priorité de parcours)
-et 011 (métadonnées des transactions), sans en modifier la signification.
+Delivery of December 14, 2026. Complements migrations 010 (traversal priority)
+and 011 (transaction metadata), without changing their meaning.
 
-## Ce qui est effectivement livré
+## What is actually delivered
 
-La migration additive `012_sec_filing_observations` ajoute un historique par passage,
-accession et CIK, indépendant du nombre de transactions extraites. Le registre
-conserve les métadonnées de dépôt, le type 4/4A, les dates connues, la provenance
-XML si récupérée, l’état terminal du passage et un code d’erreur non sensible.
+The additive migration `012_sec_filing_observations` adds a history per pass,
+accession and CIK, independent of the number of transactions extracted. The ledger
+keeps the filing metadata, the 4/4A type, the known dates, the XML provenance if
+retrieved, the terminal state of the pass and a non-sensitive error code.
 
-| État | Signification exacte | Nombre de lignes |
+| State | Exact meaning | Row count |
 |---|---|---|
-| `discovered` | Métadonnées reçues, traitement non tenté avant interruption | null |
-| `fetch_failed` | Index ou XML non récupéré | null |
-| `parse_failed` | XML récupéré, extraction rejetée | null |
-| `no_usable_rows` | Extraction terminée sans ligne exploitable | 0 |
-| `parsed` | Extraction ayant produit des lignes | nombre de lignes extraites |
+| `discovered` | Metadata received, processing not attempted before interruption | null |
+| `fetch_failed` | Index or XML not retrieved | null |
+| `parse_failed` | XML retrieved, extraction rejected | null |
+| `no_usable_rows` | Extraction completed with no usable row | 0 |
+| `parsed` | Extraction that produced rows | number of extracted rows |
 
-`no_usable_rows` ne signifie **pas** « aucune activité financière » : il peut
-s’agir d’un formulaire sans transaction, d’une identité manquante ou d’une limite
-du parseur. Ce résultat reste dégradé dans le flux existant.
+`no_usable_rows` does **not** mean "no financial activity": it can be a form
+without a transaction, a missing identity or a parser limit. This result remains
+degraded in the existing flow.
 
-Le nombre de lignes représente l’extraction du passage, pas le nombre de nouvelles
-transactions insérées : un dépôt relu peut produire des lignes déjà stockées.
-Les co-déclarants restent comptés comme dans le parseur actuel, sans consolidation.
+The row count represents the extraction of the pass, not the number of new
+transactions inserted: a re-read filing can produce already stored rows.
+Co-filers are still counted as in the current parser, without consolidation.
 
-## Chemins et flux
+## Paths and flow
 
-- `migrations/012_sec_filing_observations.{up,down}.sql` : table, contraintes et index.
-- `src/ingestion/insider.js` : identifiant UUID par passage, création des observations
-  dès réception de la liste de dépôts, états de récupération/extraction explicites.
-- `src/ingestion/secObservations.js` : validation, provenance SEC liée au CIK et à
-  l’accession, timestamps zonés, paramètres SQL et insertion sans réécriture.
-- `src/ingestion/connectors.js` : transporte les observations sur succès partiel
-  **et échec total**, puis persiste transactions et observations sous SAVEPOINT.
-- `src/scheduler/scheduler.js` : transmet les observations au stockage et indique
-  leur nombre dans les détails du job `ingest_insider` existant.
+- `migrations/012_sec_filing_observations.{up,down}.sql`: table, constraints and index.
+- `src/ingestion/insider.js`: UUID per pass, creation of observations as soon as
+  the list of filings is received, explicit retrieval/extraction states.
+- `src/ingestion/secObservations.js`: validation, SEC provenance tied to the CIK
+  and accession, zoned timestamps, SQL parameters and insertion without rewriting.
+- `src/ingestion/connectors.js`: carries observations on partial success
+  **and total failure**, then persists transactions and observations under a SAVEPOINT.
+- `src/scheduler/scheduler.js`: passes the observations to storage and reports
+  their number in the details of the existing `ingest_insider` job.
 
-La clé `(attempt_id, accession_number, cik)` rend la répétition d’un même résultat
-idempotente. Une nouvelle collecte obtient un nouvel identifiant et ajoute des
-observations : les anciennes ne sont pas mises à jour ou masquées. Les transactions
-financières restent dédupliquées par leur identité existante.
+The key `(attempt_id, accession_number, cik)` makes repeating the same result
+idempotent. A new collection gets a new identifier and adds observations: the old
+ones are not updated or hidden. Financial transactions remain deduplicated by
+their existing identity.
 
-L’historique est append-only dans ce chemin applicatif, pas inviolable : aucun
-mécanisme cryptographique ou protection contre un administrateur SQLite n’est revendiqué.
+The history is append-only along this application path, not tamper-proof: no
+cryptographic mechanism or protection against an SQLite administrator is claimed.
 
-## Cohérence et erreurs
+## Consistency and errors
 
-Le SAVEPOINT protège ensemble les insertions/enrichissements financiers et les
-observations. Une observation invalide ou une panne d’écriture financière annule
-l’ensemble du lot. L’appel reste compatible avec une transaction SQLite englobante.
-La méthode interne d’écriture des transactions est privée pour éviter un usage
-accidentel qui contournerait ce chemin atomique.
+The SAVEPOINT protects the financial insertions/enrichments and the observations
+together. An invalid observation or a financial write failure rolls back the whole
+batch. The call remains compatible with an enclosing SQLite transaction.
+The internal transaction write method is private to avoid accidental use that
+would bypass this atomic path.
 
-Une interruption de budget transmet les observations obtenues : le dépôt interrompu
-est en échec, les dépôts déjà découverts mais non tentés restent `discovered`.
-Même un échec total de source peut donc laisser un historique **après persistance
-par le job**, sans être présenté comme une collecte réussie.
+A budget interruption passes on the observations obtained: the interrupted filing
+is failed, filings already discovered but not attempted stay `discovered`.
+Even a total source failure can therefore leave a history **after persistence by
+the job**, without being presented as a successful collection.
 
-Une annulation externe explicite rejette l’adaptateur sans publier les transactions
-ou les observations accumulées. Les messages bruts de transport ne sont pas stockés :
-uniquement `SEC_FETCH_FAILED`, `SEC_PARSE_FAILED` ou `SEC_BUDGET_EXHAUSTED`.
-Le contact SEC et les corps de réponse ne sont pas conservés dans ce registre.
+An explicit external cancellation rejects the adapter without publishing the
+accumulated transactions or observations. Raw transport messages are not stored:
+only `SEC_FETCH_FAILED`, `SEC_PARSE_FAILED` or `SEC_BUDGET_EXHAUSTED`.
+The SEC contact and response bodies are not kept in this ledger.
 
-## Exploitation locale
+## Local operation
 
-La migration s’applique au prochain démarrage du nouveau code, comme les autres.
-Sauvegarder la base auparavant. Pas de nouvelle clé, permission, dépendance, route
-HTTP, outil MCP ou interface. Aucune migration sur une base utilisateur active
-n’a été effectuée pour ces tests.
+The migration applies at the next startup of the new code, like the others.
+Back up the database beforehand. No new key, permission, dependency, HTTP route,
+MCP tool or interface. No migration on an active user database was performed for
+these tests.
 
-Pour examiner un dépôt en lecture seule sur une copie locale :
+To examine a filing read-only on a local copy:
 
 ```sql
 SELECT attempt_id, accession_number, cik, form_type, filing_date, accepted_at,
@@ -81,60 +81,60 @@ WHERE accession_number = :accession_number
 ORDER BY observed_at, attempt_id;
 ```
 
-`observed_at` est l’heure locale de découverte, pas une publication SEC. L’heure
-d’acceptation n’atteste toujours pas une disponibilité publique instantanée.
+`observed_at` is the local discovery time, not an SEC publication. The acceptance
+time still does not attest instantaneous public availability.
 
-## Vérification exécutée
+## Verification performed
 
-`tests/46-sec-observations.test.js` contient sept tests :
+`tests/46-sec-observations.test.js` contains seven tests:
 
-1. parcours mixte avec transaction, zéro ligne exploitable, erreur de transport et
-   rejet XML ; relecture du même lot idempotente et nouvelle tentative historisée ;
-2. échec total propagé à travers le véritable handler du job, avec observations
-   conservées et résultat dégradé ;
-3. rollback conjoint, erreur financière et transaction appelante ;
-4. budget interrompu avec dépôts découverts non tentés ;
-5. annulation externe sans publication ;
-6. validation de provenance/états et migration down/up préservant les transactions ;
-7. fermeture puis réouverture d’une base SQLite sur disque, contenu conservé.
+1. mixed traversal with transaction, zero usable row, transport error and XML
+   rejection; idempotent re-read of the same batch and new attempt recorded in history;
+2. total failure propagated through the real job handler, with observations kept
+   and degraded result;
+3. joint rollback, financial error and calling transaction;
+4. interrupted budget with discovered filings not attempted;
+5. external cancellation without publication;
+6. provenance/state validation and down/up migration preserving transactions;
+7. closing then reopening an SQLite database on disk, content kept.
 
-Les suites de rollback 01, 21, 44 et 45 conservent leurs cibles historiques avec
-un niveau supplémentaire. `npm run verify:all` final : **367 tests, 23 suites,
-0 échec**, syntaxe 176 fichiers JS, lint, contrats, build et smoke HTTP réussis.
-`git diff --check` et contrats documentaires contrôlés après rédaction.
-Aucune collecte live SEC ni nouvelle vérification navigateur revendiquée.
+Rollback suites 01, 21, 44 and 45 keep their historical targets with one
+additional level. Final `npm run verify:all`: **367 tests, 23 suites,
+0 failed**, syntax on 176 JS files, lint, contracts, build and HTTP smoke passed.
+`git diff --check` and documentation contracts checked after writing.
+No live SEC collection or new browser verification is claimed.
 
-## Limites et prochaine étape
+## Limits and next step
 
-- Les observations sont accumulées en mémoire puis persistées par le job : un arrêt
-  brutal avant ce stockage peut les perdre. Ce n’est pas un journal durable écrit
-  avant chaque requête réseau ni une file de reprise transactionnelle.
-- Le curseur de priorité 010 est écrit séparément. Il ne promet jamais que les
-  observations ou transactions correspondantes sont déjà sauvegardées.
-- La collecte reste limitée aux cinq dépôts récents par titre ; aucune pagination
-  historique, conservation XML brute ou garantie de couverture.
-- Une erreur avant réception de la liste submissions n’identifie aucun dépôt à
-  enregistrer. L’état dégradé de la source reste le diagnostic de ce cas.
-- Aucun dépôt n’est sauté au motif qu’il figure dans le registre.
-- Historiser les passages ne rapproche pas les amendements de leurs originaux et
-  ne consolide pas les co-déclarants. Aucune correction financière automatique.
-- La table croît à chaque passage. Aucun effacement automatique n’est ajouté sans
-  politique de rétention validée ; prévoir capacité disque et sauvegardes.
-- Un lot renvoyé par un adaptateur appelé directement n’est pas sauvegardé tant
-  que son appelant ne passe pas par `persistInsider(items, { observations })`.
+- Observations are accumulated in memory then persisted by the job: an abrupt stop
+  before this storage can lose them. This is not a durable journal written before
+  each network request, nor a transactional resume queue.
+- The 010 priority cursor is written separately. It never promises that the
+  corresponding observations or transactions are already saved.
+- Collection remains limited to the five recent filings per ticker; no historical
+  pagination, raw XML retention or coverage guarantee.
+- An error before the submissions list is received identifies no filing to record.
+  The degraded state of the source remains the diagnostic for this case.
+- No filing is skipped on the grounds that it appears in the ledger.
+- Recording passes does not reconcile amendments with their originals and does not
+  consolidate co-filers. No automatic financial correction.
+- The table grows at each pass. No automatic deletion is added without a validated
+  retention policy; plan for disk capacity and backups.
+- A batch returned by an adapter called directly is not saved unless its caller
+  goes through `persistInsider(items, { observations })`.
 
-Recherche de conception : revue des chemins adapter → circuit breaker → service
-→ scheduler et des migrations/contraintes SQLite ; documentation de référence
-SEC submissions et SQLite UPSERT déjà consultée pour les tranches précédentes :
+Design research: review of the adapter → circuit breaker → service → scheduler
+paths and of the SQLite migrations/constraints; SEC submissions and SQLite UPSERT
+reference documentation already consulted for the previous slices:
 https://www.sec.gov/search-filings/edgar-application-programming-interfaces
-et https://www.sqlite.org/lang_upsert.html.
+and https://www.sqlite.org/lang_upsert.html.
 
 
-## Diagnostic SEC — 2026-12-14
+## SEC diagnostics — 2026-12-14
 
-Le registre peut désormais être consulté par API admin sans ouvrir SQLite : GET /api/v1/admin/insider/observations. Lecture bornée par fenêtres, filtres et compteurs locaux ; détails dans docs/SEC-DIAGNOSTICS.md. Ce complément ne résout pas la perte possible avant persistance d’un lot ou la rétention. Dernière chaîne complète : 371 tests verts.
+The ledger can now be consulted through the admin API without opening SQLite: GET /api/v1/admin/insider/observations. Bounded read by windows, filters and local counters; details in docs/SEC-DIAGNOSTICS.md. This addendum does not resolve the possible loss before a batch is persisted, or retention. Last full chain: 371 tests green.
 
 
-## Mise à jour — file durable 013
+## Update — durable queue 013
 
-Le travail connu est désormais sauvegardé avant récupération archives/XML et repris après crash (SIGKILL testé). Les observations restent publiées avec les transactions au stockage du lot. Le panneau présente toujours les observations, pas la file pending/needs_review. Voir `docs/SEC-DURABLE-QUEUE.md` pour la garantie exacte et les limites.
+Known work is now saved before archive/XML retrieval and resumed after a crash (SIGKILL tested). Observations are still published with the transactions when the batch is stored. The panel still shows the observations, not the pending/needs_review queue. See `docs/SEC-DURABLE-QUEUE.md` for the exact guarantee and limits.

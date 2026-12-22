@@ -152,13 +152,13 @@ function buildLayerPrompt(layerKey, context) {
     {
       role: 'system',
       content: [
-        'Tu es un analyste financier rigoureux intégré à AEGIS.',
-        'Tu reçois les faits déterministes déjà calculés pour une couche d’analyse.',
-        'Tu ne fais que INTERPRÉTER ces faits : produis une narration courte et un ajustement',
-        'directionnel BORNE. Tu ne fabriques aucune donnée, aucun chiffre, aucune source.',
-        'Réponds strictement en JSON : {"narrative": string, "tilt": number}',
-        'où tilt est un nombre entre -0.15 et 0.15 (réduction ou accroissement de la direction).',
-        'Si les faits sont insuffisants, mets tilt à 0 et explique le manque dans narrative.',
+        'You are a rigorous financial analyst built into AEGIS.',
+        'You receive the deterministic facts already computed for one analysis layer.',
+        'You only INTERPRET these facts: produce a short narrative and a BOUNDED directional',
+        'adjustment. You fabricate no data, no figures, no sources. Write in English.',
+        'Respond strictly in JSON: {"narrative": string, "tilt": number}',
+        'where tilt is a number between -0.15 and 0.15 (reducing or increasing the direction).',
+        'If the facts are insufficient, set tilt to 0 and explain what is missing in narrative.',
       ].join('\n'),
     },
     {
@@ -166,10 +166,10 @@ function buildLayerPrompt(layerKey, context) {
       content: [
         `Ticker : ${ticker}`,
         `Couche : ${layerKey}`,
-        `Signal déterministe : direction ${Number(direction).toFixed(3)}, libellé « ${label} ».`,
-        `Faits disponibles : ${facts || 'aucun fait détaillé fourni'}`,
-        `Évidence (identifiants de source) : ${evidence && evidence.length ? evidence.join(', ') : 'aucune'}.`,
-        'Produis l’interprétation JSON demandée.',
+        `Deterministic signal: direction ${Number(direction).toFixed(3)}, label “${label}”.`,
+        `Available facts: ${facts || 'no detailed facts provided'}`,
+        `Evidence (source identifiers): ${evidence && evidence.length ? evidence.join(', ') : 'none'}.`,
+        'Produce the requested JSON interpretation, with the narrative in English.',
       ].join('\n'),
     },
   ];
@@ -251,7 +251,7 @@ function httpError(res, nowMs) {
 function transportError(cause) {
   const name = cause?.name;
   const timeout = name === 'TimeoutError' || name === 'AbortError';
-  const err = new Error(timeout ? 'Délai dépassé (timeout).' : 'Erreur réseau.');
+  const err = new Error(timeout ? 'Request timed out.' : 'Network error.');
   err.status = null;
   err.kind = timeout ? 'timeout' : 'network';
   err.retryAfterMs = null;
@@ -377,7 +377,7 @@ export function createLlmRouter({
         headers: {
           'Content-Type': 'application/json',
           ...(provider.apiKey ? { Authorization: `Bearer ${provider.apiKey}` } : {}),
-          'User-Agent': 'Meridien/1.0 (financial-analysis)',
+          'User-Agent': 'AEGIS/1.0 (financial-analysis)',
         },
         body: JSON.stringify({
           model: provider.model,
@@ -398,7 +398,7 @@ export function createLlmRouter({
     } catch (cause) {
       const timeout = cause?.name === 'TimeoutError' || cause?.name === 'AbortError';
       if (timeout) throw transportError(cause);
-      const err = new Error('Réponse LLM non JSON.');
+      const err = new Error('Non-JSON LLM response.');
       err.status = res.status ?? null; err.kind = 'invalid_response'; err.retryAfterMs = null;
       throw err;
     }
@@ -411,7 +411,7 @@ export function createLlmRouter({
     const text = data?.choices?.[0]?.message?.content ?? '';
     const parsed = extractJson(text);
     if (!parsed) {
-      const err = new Error('Réponse LLM non JSON.');
+      const err = new Error('Non-JSON LLM response.');
       err.status = res.status ?? null; err.kind = 'invalid_response'; err.retryAfterMs = null; err.usage = usage;
       throw err;
     }
@@ -482,7 +482,7 @@ export function createLlmRouter({
           br.recordSuccess(now());
           return value;
         } catch (e) {
-          const err = e && e.kind ? e : Object.assign(new Error('Erreur interne du connecteur LLM.'), { kind: 'network', status: null, retryAfterMs: null });
+          const err = e && e.kind ? e : Object.assign(new Error('Internal LLM connector error.'), { kind: 'network', status: null, retryAfterMs: null });
           const delay = attempt < maxRetries ? retryDelayMs(err, attempt, hasNextFn()) : null;
           if (delay !== null && !rpmReached(provider, now())) {
             state.get(provider.name).failureCount += 1;
@@ -530,7 +530,7 @@ export function createLlmRouter({
       }
       if (!breakers.get(provider.name).canRequest(t)) {
         sourcesDown.push(provider.name);
-        lastError = lastError || Object.assign(new Error(`Circuit ouvert pour ${provider.name}.`), { kind: 'cooldown' });
+        lastError = lastError || Object.assign(new Error(`Circuit open for ${provider.name}.`), { kind: 'cooldown' });
         continue;
       }
       try {
@@ -541,9 +541,9 @@ export function createLlmRouter({
       } catch (err) {
         sourcesDown.push(provider.name);
         lastError = err;
-        logger?.warn(`Fournisseur LLM en échec (${provider.name})`, {
+        logger?.warn(`LLM provider failed (${provider.name})`, {
           job: 'llm_analyze',
-          context: { provider: provider.name, kind: err.kind || null, status: err.status ?? null, error: 'Échec du connecteur LLM (détails masqués).' },
+          context: { provider: provider.name, kind: err.kind || null, status: err.status ?? null, error: 'LLM connector failure (details hidden).' },
         });
       }
     }
@@ -559,13 +559,13 @@ export function createLlmRouter({
       degraded: true,
       sources_down: sourcesDown,
       ...(sourcesSkipped.length ? { sources_skipped: sourcesSkipped } : {}),
-      error: lastError || sourcesSkipped.length ? 'Tous les fournisseurs LLM indisponibles.' : null,
+      error: lastError || sourcesSkipped.length ? 'All LLM providers unavailable.' : null,
     };
   }
 
   const WARNINGS = {
-    auth: 'Authentification refusée par le fournisseur : vérifier la clé API (aucun nouvel essai avant la fin du refroidissement).',
-    not_found: 'Modèle ou point d’accès introuvable chez le fournisseur : vérifier la configuration (aucun nouvel essai avant la fin du refroidissement).',
+    auth: 'Authentication refused by the provider: check the API key (no new attempt before the cooldown ends).',
+    not_found: 'Model or endpoint not found at the provider: check the configuration (no new attempt before the cooldown ends).',
   };
 
   /** Santé des fournisseurs LLM (reprise du pattern getSourcesHealth) + télémétrie par fournisseur. */
@@ -592,7 +592,7 @@ export function createLlmRouter({
       out[provider.name] = {
         ...bs, status: health, model: provider.model, keyless: provider.keyless,
         ...(cd ? { cooldown_ms: cd.durationMs } : {}),
-        last_error: bs.last_error || st.lastErrorKind ? 'Erreur de fournisseur LLM : consulter les journaux.' : null,
+        last_error: bs.last_error || st.lastErrorKind ? 'LLM provider error: check the logs.' : null,
         last_error_kind: st.lastErrorKind,
         last_error_status: st.lastErrorStatus,
         cooldown_kind: cd ? cd.kind : null,

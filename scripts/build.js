@@ -8,29 +8,29 @@ const distDir = path.join(ROOT_DIR, 'dist');
 fs.mkdirSync(distDir, { recursive: true });
 
 // Copier LIVRABLE A + OpenAPI dans dist/ et calculer manifeste d'intégrité + budgets
-const meridienSrc = path.join(ROOT_DIR, 'meridien.html');
-const meridienHtml = fs.readFileSync(meridienSrc, 'utf8');
-const hash = crypto.createHash('sha256').update(meridienHtml).digest('hex').slice(0, 12);
-const outHtml = path.join(distDir, 'meridien.html');
-fs.writeFileSync(outHtml, meridienHtml, 'utf8');
+const aegisSrc = path.join(ROOT_DIR, 'aegis.html');
+const aegisHtml = fs.readFileSync(aegisSrc, 'utf8');
+const hash = crypto.createHash('sha256').update(aegisHtml).digest('hex').slice(0, 12);
+const outHtml = path.join(distDir, 'aegis.html');
+fs.writeFileSync(outHtml, aegisHtml, 'utf8');
 
-const cssText = (meridienHtml.match(/<style>([\s\S]*?)<\/style>/) || ['', ''])[1];
-const jsText = (meridienHtml.match(/<script>([\s\S]*?)<\/script>/) || ['', ''])[1];
+const cssText = (aegisHtml.match(/<style>([\s\S]*?)<\/style>/) || ['', ''])[1];
+const jsText = (aegisHtml.match(/<script>([\s\S]*?)<\/script>/) || ['', ''])[1];
 
 const manifest = {
   built_at: new Date().toISOString(),
   version: '1.0.0',
   artifacts: {
-    'meridien.html': {
+    'aegis.html': {
       sha256_prefix: hash,
-      raw_bytes: Buffer.byteLength(meridienHtml, 'utf8'),
-      gzip_bytes: zlib.gzipSync(meridienHtml).length,
+      raw_bytes: Buffer.byteLength(aegisHtml, 'utf8'),
+      gzip_bytes: zlib.gzipSync(aegisHtml).length,
       css_gzip_bytes: zlib.gzipSync(cssText).length,
       js_gzip_bytes: zlib.gzipSync(jsText).length,
     },
   },
   budgets_ok: {
-    page_under_700kb: Buffer.byteLength(meridienHtml, 'utf8') < 700 * 1024,
+    page_under_700kb: Buffer.byteLength(aegisHtml, 'utf8') < 700 * 1024,
     css_gzip_under_25kb: zlib.gzipSync(cssText).length < 25 * 1024,
     js_gzip_under_60kb: zlib.gzipSync(jsText).length < 60 * 1024,
     runtime_dependencies_under_25: 0 <= 25,
@@ -47,7 +47,7 @@ const vendorComponents = vendorLibs.flatMap((dir) => {
     let total = 0;
     for (const [file, expected] of Object.entries(meta.files)) {
       const body = fs.readFileSync(path.join(vendorRoot, dir, path.basename(file)));
-      if (crypto.createHash('sha256').update(body).digest('hex') !== expected) throw new Error(`Intégrité de vendor/${dir}/${file} invalide : SHA-256 différent du manifeste.`);
+      if (crypto.createHash('sha256').update(body).digest('hex') !== expected) throw new Error(`Invalid integrity for vendor/${dir}/${file}: SHA-256 differs from the manifest.`);
       total += body.length;
     }
     manifest.artifacts[`vendor/${dir}`] = { version: meta.version, files: Object.keys(meta.files).length, raw_bytes: total };
@@ -57,12 +57,12 @@ const vendorComponents = vendorLibs.flatMap((dir) => {
       purl: `pkg:npm/${s.package.replace('@', '%40')}@${s.version}`,
       licenses: [{ license: { id: meta.license } }],
       externalReferences: [{ type: 'distribution', url: s.url }, { type: 'website', url: meta.homepage }],
-      properties: [{ name: 'meridien:delivery', value: 'vendored-same-origin' }],
+      properties: [{ name: 'aegis:delivery', value: 'vendored-same-origin' }],
     }));
   }
   const body = fs.readFileSync(path.join(vendorRoot, dir, path.basename(meta.file)));
   const sha256 = crypto.createHash('sha256').update(body).digest('hex');
-  if (sha256 !== meta.sha256) throw new Error(`Intégrité de vendor/${dir} invalide : SHA-256 différent du manifeste.`);
+  if (sha256 !== meta.sha256) throw new Error(`Invalid integrity for vendor/${dir}: SHA-256 differs from the manifest.`);
   manifest.artifacts[`vendor/${dir}`] = { version: meta.version, sha256, raw_bytes: body.length, gzip_bytes: zlib.gzipSync(body).length };
   manifest.budgets_ok[`vendor_${dir}_gzip_under_90kb`] = zlib.gzipSync(body).length < 90 * 1024;
   return {
@@ -71,7 +71,7 @@ const vendorComponents = vendorLibs.flatMap((dir) => {
     hashes: [{ alg: 'SHA-256', content: sha256 }],
     licenses: [{ license: { id: meta.license } }],
     externalReferences: [{ type: 'distribution', url: meta.source }, { type: 'website', url: meta.homepage }],
-    properties: [{ name: 'meridien:delivery', value: 'vendored-same-origin' }],
+    properties: [{ name: 'aegis:delivery', value: 'vendored-same-origin' }],
   };
 });
 
@@ -85,7 +85,7 @@ const devComponents = Object.entries(lock.packages || {}).filter(([key]) => key.
 const sbom = {
   bomFormat: 'CycloneDX', specVersion: '1.5', version: 1,
   serialNumber: `urn:uuid:${crypto.randomUUID()}`,
-  metadata: { timestamp: manifest.built_at, component: { type: 'application', name: 'meridien', version: manifest.version, licenses: [{ license: { id: 'MIT' } }] } },
+  metadata: { timestamp: manifest.built_at, component: { type: 'application', name: 'aegis', version: manifest.version, licenses: [{ license: { id: 'MIT' } }] } },
   components: [...vendorComponents, ...devComponents],
 };
 fs.writeFileSync(path.join(distDir, 'sbom.cdx.json'), JSON.stringify(sbom, null, 2), 'utf8');
@@ -97,6 +97,6 @@ console.log('Build OK :', JSON.stringify(manifest, null, 2));
 // Un budget dépassé fait échouer le build (jamais d'artefact hors contrat publié silencieusement).
 const failedBudgets = Object.entries(manifest.budgets_ok).filter(([, ok]) => !ok).map(([name]) => name);
 if (failedBudgets.length) {
-  console.error(`Budgets dépassés : ${failedBudgets.join(', ')}`);
+  console.error(`Budgets exceeded: ${failedBudgets.join(', ')}`);
   process.exit(1);
 }

@@ -1,12 +1,11 @@
 {
-  "name": "meridien",
+  "name": "aegis",
   "version": "1.0.0",
-  "description": "AEGIS — Autonomous Financial Intelligence & Risk Management System : analyse, décision expliquée, risque indépendant et simulation",
+  "description": "AEGIS — Self-hosted trading research terminal: explainable forecasts, independent risk control and paper trading. Simulation only.",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "aegis": "bin/meridien.js",
-    "meridien": "bin/meridien.js"
+    "aegis": "bin/aegis.js"
   },
   "engines": {
     "node": ">=22.16.0"
@@ -40,7 +39,7 @@
     "desktop": "npm --prefix desktop start",
     "desktop:setup": "npm --prefix desktop ci",
     "desktop:build": "npm --prefix desktop run dist",
-    "desktop:browser": "bash scripts/meridien-desktop.sh",
+    "desktop:browser": "bash scripts/aegis-desktop.sh",
     "desktop:install": "bash scripts/install-desktop-shortcut.sh",
     "verify:all": "npm run check:syntax && npm run check:client && npm run check:brand && npm run check:secrets && npm run check:lint && npm run check:contracts && npm run check:bias && npm run test:coverage && npm run build && npm run smoke",
     "db:retention-report": "node scripts/db-retention-report.js",
@@ -48,7 +47,7 @@
     "db:restore": "node scripts/db-restore.js",
     "db:verify-backup": "node scripts/db-verify-backup.js",
     "db:purge-holiday-bars": "node scripts/purge-phantom-holiday-bars.js",
-    "cli": "node bin/meridien.js",
+    "cli": "node bin/aegis.js",
     "import:market": "node scripts/import-market.js",
     "backfill": "node scripts/backfill-live.js",
     "ops:check": "node scripts/check-readiness.js",

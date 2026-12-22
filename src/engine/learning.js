@@ -1,3 +1,4 @@
+import { displayValue } from '../valueLabels.js';
 import crypto from 'node:crypto';
 import { slugify } from '../vault/vaultClient.js';
 import { assertOutcomePrice, httpError } from '../errors.js';
@@ -28,7 +29,7 @@ async function replayForecastLessons(db, vault, forecastId) {
 export async function resolveForecast(db, vault, forecastId, outcomePrice, { resolvedAt = new Date().toISOString(), quoteDate = null, quoteSource = null, quoteVerifiedAt = null, quoteVerification = null, timezone = 'Europe/Paris' } = {}) {
   const price = assertOutcomePrice(outcomePrice);
   const fc = db.prepare('SELECT * FROM forecasts WHERE id = ?').get(forecastId);
-  if (!fc) throw httpError(404, `Prévision introuvable : ${forecastId}`);
+  if (!fc) throw httpError(404, `Forecast not found: ${forecastId}`);
   if (fc.status !== 'open') {
     const vaultQueued = await replayForecastLessons(db, vault, forecastId);
     const outcomeVerified = hasVerifiedOutcome(fc, { timezone });
@@ -43,11 +44,11 @@ export async function resolveForecast(db, vault, forecastId, outcomePrice, { res
   }
 
   const resolvedTime = new Date(resolvedAt);
-  if (!Number.isFinite(resolvedTime.getTime()) || resolvedTime.getTime() > Date.now()) throw httpError(400, 'Date de résolution invalide ou future.');
+  if (!Number.isFinite(resolvedTime.getTime()) || resolvedTime.getTime() > Date.now()) throw httpError(400, 'Invalid or future resolution date.');
   const verified = hasVerifiedOutcome({ ...fc, resolved_at: resolvedAt, outcome_price: price, outcome_quote_date: quoteDate,
     outcome_quote_source: quoteSource, outcome_quote_verified_at: quoteVerifiedAt, outcome_quote_verification: quoteVerification },
   { now: resolvedTime, timezone });
-  if ((quoteVerifiedAt !== null || quoteVerification !== null) && !verified) throw httpError(400, 'Attestation de clôture incompatible avec l’échéance ou la date de résolution.');
+  if ((quoteVerifiedAt !== null || quoteVerification !== null) && !verified) throw httpError(400, 'Close attestation incompatible with the maturity or resolution date.');
 
   const predictedMove = fc.p50 - fc.reference_price;
   const actualMove = price - fc.reference_price;
@@ -72,22 +73,22 @@ export async function resolveForecast(db, vault, forecastId, outcomePrice, { res
     lesson = {
       id: lessonId, date: resolvedAt.slice(0, 10), ticker: fc.ticker, trigger_forecast: forecastId,
       responsible_layer: worst.layer, error_type: errorType, error_pct: errorPct,
-      description: `Écart de ${errorPct} % sur ${fc.ticker} (réalisé ${price} vs P50 ${fc.p50}, direction ${directionCorrect ? 'correcte' : 'fausse'}). Couche principalement fautive : ${worst.layer} (direction prévue ${worst.direction}).`,
-      policy_change: `Surveillance renforcée de la couche ${worst.layer} ; éligible à la recalibration bornée au prochain cycle hebdomadaire (si n ≥ 30).`,
+      description: `${errorPct}% gap on ${fc.ticker} (actual ${price} vs P50 ${fc.p50}, direction ${directionCorrect ? 'correct' : 'wrong'}). Layer mainly at fault: ${worst.layer} (predicted direction ${worst.direction}).`,
+      policy_change: `Closer monitoring of layer ${worst.layer}; eligible for bounded recalibration at the next weekly cycle (if n ≥ 30).`,
     };
     note = {
       id: lesson.id, type: 'lesson', ticker: fc.ticker,
       filename: `LESSON--${lesson.date}--${slugify(fc.ticker)}-${suffix}.md`, status: 'open',
       links: [fc.ticker, forecastId], tags: ['apprentissage', worst.layer, errorType],
       source: { name: 'learning-engine', url: null, retrieved_at: resolvedAt },
-      autoBody: `# Enseignement — ${fc.ticker} (${lesson.date})
-- Prévision déclencheuse : [[${forecastId}]]
-- Couche responsable : **${worst.layer}** · Type : **${errorType}** (${errorPct} %)
-- Constat : ${lesson.description}
-- Action : ${lesson.policy_change}`,
+      autoBody: `# Lesson — ${fc.ticker} (${lesson.date})
+- Triggering forecast: [[${forecastId}]]
+- Responsible layer: **${worst.layer}** · Type: **${errorType}** (${errorPct}%)
+- Finding: ${lesson.description}
+- Action: ${lesson.policy_change}`,
     };
     if (vault && (vault.db !== db || typeof vault.enqueueWrite !== 'function' || typeof vault.replayQueue !== 'function')) {
-      throw new Error('Le client vault doit partager la base transactionnelle pour la file persistante.');
+      throw new Error('The vault client must share the transactional database for the persistent queue.');
     }
   }
 
@@ -105,7 +106,7 @@ export async function resolveForecast(db, vault, forecastId, outcomePrice, { res
     }
     db.prepare(`UPDATE recommendations SET status = ?, outcome = ?, updated = ? WHERE forecast_id = ?`).run(
       directionCorrect ? 'tenue' : 'invalidée',
-      `${verified ? 'Clôture attestée' : 'Prix fourni non vérifié'} ${price} vs P50 ${fc.p50} (erreur ${errorPct} %${brier === null ? ' ; exclu de la calibration' : `, Brier ${brier}`})`,
+      `${verified ? 'Attested close' : 'Unverified supplied price'} ${price} vs P50 ${fc.p50} (error ${errorPct}%${brier === null ? '; excluded from calibration' : `, Brier ${brier}`})`,
       resolvedAt, forecastId);
     if (lesson) {
       db.prepare(`INSERT INTO lessons
@@ -113,7 +114,7 @@ export async function resolveForecast(db, vault, forecastId, outcomePrice, { res
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'learning-engine', 1, ?, ?)`)
         .run(lesson.id, lesson.date, lesson.ticker, lesson.trigger_forecast, lesson.responsible_layer, lesson.error_type,
           lesson.error_pct, lesson.description, lesson.policy_change, resolvedAt, resolvedAt);
-      if (vault) vault.enqueueWrite(note, 'En attente de synchronisation après résolution.');
+      if (vault) vault.enqueueWrite(note, 'Waiting for synchronization after resolution.');
     }
     db.exec('COMMIT;');
   } catch (err) {
@@ -187,7 +188,7 @@ export async function computeCalibrationScorecard(db, vault = null, { now = new 
     mean_width_pct: rounded(mean(widths), 4),
     coverage_pct: coverage,
     coverage_target_ok: coverage === null ? null : coverage >= 73 && coverage <= 87,
-    note: 'Pertes normalisées en % du cours de référence ; plus bas = meilleur.',
+    note: 'Losses normalized in % of the reference price; lower = better.',
   };
 
   const horizons = [...new Set(resolved.map((f) => f.horizon || 'inconnu'))].sort();
@@ -294,27 +295,27 @@ export async function computeCalibrationScorecard(db, vault = null, { now = new 
   };
 
   if (vault) {
-    const display = (value, unit = '') => value === null ? 'Donnée manquante' : `${value}${unit}`;
+    const display = (value, unit = '') => value === null ? 'Missing data' : `${value}${unit}`;
     const curveText = scorecard.calibration_curve.filter((bucket) => bucket.n > 0)
-      .map((bucket) => `[${bucket.lower.toFixed(2)}–${bucket.upper.toFixed(2)}] prévu ${bucket.mean_predicted?.toFixed(2) ?? 'n/a'} / observé ${bucket.observed_frequency?.toFixed(2) ?? 'n/a'} (${bucket.n})`).join(' · ') || 'données insuffisantes';
+      .map((bucket) => `[${bucket.lower.toFixed(2)}–${bucket.upper.toFixed(2)}] predicted ${bucket.mean_predicted?.toFixed(2) ?? 'n/a'} / observed ${bucket.observed_frequency?.toFixed(2) ?? 'n/a'} (${bucket.n})`).join(' · ') || 'insufficient data';
     const layerText = layerPerformance.length
-      ? layerPerformance.map((item) => `${item.layer} ${item.accuracy === null ? 'n/a' : `${(item.accuracy * 100).toFixed(1)} %`}${item.status === 'échantillon_insuffisant' ? ' (n<10)' : ''}`).join(' · ')
-      : 'aucun signal exploitable';
+      ? layerPerformance.map((item) => `${displayValue(item.layer)} ${item.accuracy === null ? 'n/a' : `${(item.accuracy * 100).toFixed(1)} %`}${item.status === 'échantillon_insuffisant' ? ' (n<10)' : ''}`).join(' · ')
+      : 'no usable signal';
     await vault.upsertNote({
       id: 'calibration_scorecard', type: 'calibration', folder: '11_Apprentissage', filename: 'CALIBRATION.md',
       status: brierAlert3w ? 'alert' : (n ? 'ok' : 'incomplet'), tags: ['calibration', 'apprentissage'],
-      autoBody: `# Scorecard de calibration — AEGIS
-- Prévisions résolues : **${allResolved.length}** (ouvertes : ${openCount}) · Résultats attestés retenus : **${n}** · Exclus faute de provenance fiable : **${allResolved.length - n}**
-- Les résolutions historiques, manuelles non attestées et de démonstration ne participent pas à la calibration.
-- Direction correcte : **${display(hitRate, ' %')}** (${scorecard.n_direction_scored} observations)
-- Brier moyen : **${display(brierMean)}** (${scorecard.n_brier_scored} observations)
-- Log-loss moyen : **${display(logLossMean)}** · compétence Brier : **${display(scorecard.brier_skill_score)}** · ECE : **${display(scorecard.expected_calibration_error)}**
-- Couverture P10–P90 : **${display(coverage, ' %')}** (cible 73–87 %)
-- Pinball normalisé : **P10 ${display(intervalMetrics.pinball_p10)} · P50 ${display(intervalMetrics.pinball_p50)} · P90 ${display(intervalMetrics.pinball_p90)}** ; interval score **${display(intervalMetrics.mean_interval_score_pct)}**
-- Courbe de fiabilité : ${curveText}
-- Performance par couche (précision pondérée par la force du signal) : ${layerText}
-- Biais directionnel : **${display(bias)}**
-- Alerte dégradation 3 semaines : **${brierAlert3w ? 'ACTIVE — REVUE OBLIGATOIRE' : 'non déclenchée ou données insuffisantes'}**`,
+      autoBody: `# Calibration scorecard — AEGIS
+- Resolved forecasts: **${allResolved.length}** (open: ${openCount}) · Attested outcomes retained: **${n}** · Excluded for lack of reliable provenance: **${allResolved.length - n}**
+- Historical, unattested manual and demo resolutions do not take part in calibration.
+- Correct direction: **${display(hitRate, '%')}** (${scorecard.n_direction_scored} observations)
+- Mean Brier: **${display(brierMean)}** (${scorecard.n_brier_scored} observations)
+- Mean log-loss: **${display(logLossMean)}** · Brier skill: **${display(scorecard.brier_skill_score)}** · ECE: **${display(scorecard.expected_calibration_error)}**
+- P10–P90 coverage: **${display(coverage, '%')}** (target 73–87%)
+- Normalized pinball: **P10 ${display(intervalMetrics.pinball_p10)} · P50 ${display(intervalMetrics.pinball_p50)} · P90 ${display(intervalMetrics.pinball_p90)}**; interval score **${display(intervalMetrics.mean_interval_score_pct)}**
+- Reliability curve: ${curveText}
+- Performance by layer (accuracy weighted by signal strength): ${layerText}
+- Directional bias: **${display(bias)}**
+- 3-week degradation alert: **${brierAlert3w ? 'ACTIVE — MANDATORY REVIEW' : 'not triggered or insufficient data'}**`,
     });
   }
   return scorecard;

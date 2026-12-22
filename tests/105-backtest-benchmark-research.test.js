@@ -31,7 +31,7 @@ function rng(seed) {
 }
 
 function makeDb() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-bench-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-bench-'));
   const db = openDatabase(path.join(tmp, 'test.db'));
   migrateUp(db);
   return { db, close() { closeDatabase(db); fs.rmSync(tmp, { recursive: true, force: true }); } };
@@ -107,7 +107,7 @@ test('Étude Alpha158 : 157 facteurs, étiquette sans anticipation, p-valeurs bo
     }
     assert.match(study.protocol.label, /close\[t\+1\+5\] \/ close\[t\+1\]/);
     const md = studyMarkdown(study);
-    assert.match(md, /Étude Alpha158/);
-    assert.match(md, /biais du survivant/);
+    assert.match(md, /Alpha158 study/);
+    assert.match(md, /survivorship bias/);
   } finally { h.close(); }
 });

@@ -1,40 +1,40 @@
-# third_party — références externes
+# third_party — external references
 
-## nofx (copie locale de consultation)
+## nofx (local copy for consultation)
 
 | | |
 |---|---|
-| **Dépôt** | <https://github.com/NoFxAiOS/nofx> |
-| **Branche / commit** | `dev` @ `c9f046d16572fb532d6f45baded2b72393a0253a` (2026-12-14) |
-| **Licence** | **AGPL-3.0** (voir `nofx/LICENSE`) — conservée intacte |
-| **Contenu** | Terminal de trading IA (Go + React/TS) : Frontier, Autopilot, indicateurs, fournisseurs, MCP |
+| **Repository** | <https://github.com/NoFxAiOS/nofx> |
+| **Branch / commit** | `dev` @ `c9f046d16572fb532d6f45baded2b72393a0253a` (2026-12-14) |
+| **Licence** | **AGPL-3.0** (see `nofx/LICENSE`) — kept intact |
+| **Content** | AI trading terminal (Go + React/TS): Frontier, Autopilot, indicators, providers, MCP |
 
-Cette copie sert de **référence d'étude** pour l'intégration clean-room livrée dans
-Méridien. Elle est ignorée par Git (`/third_party/nofx/` dans `.gitignore`) et n'est
-**jamais importée** dans `src/`, `scripts/` ni `tests/`.
+This copy serves as a **study reference** for the clean-room integration delivered in
+AEGIS. It is ignored by Git (`/third_party/nofx/` in `.gitignore`) and is
+**never imported** into `src/`, `scripts/` or `tests/`.
 
-### Pourquoi ce code n'est pas copié dans Méridien
+### Why this code is not copied into AEGIS
 
-1. **Licence** : nofx est en AGPL-3.0, Méridien en MIT. Incorporer du code AGPL
-   forcerait tout le projet sous AGPL — décision explicitement écartée.
-2. **Pile technique** : 408 fichiers Go (inutilisables dans un runtime Node sans
-   chaîne de build dédiée) et un frontend React/Vite/Tailwind (vs le zéro framework
-   de Méridien).
+1. **Licence**: nofx is under AGPL-3.0, AEGIS under MIT. Incorporating AGPL code
+   would force the whole project under AGPL — a decision explicitly rejected.
+2. **Tech stack**: 408 Go files (unusable in a Node runtime without a dedicated
+   build chain) and a React/Vite/Tailwind front end (versus the no-framework
+   approach of AEGIS).
 
-### Ce qui a été réimplémenté (clean-room, MIT)
+### What was reimplemented (clean-room, MIT)
 
-| Concept nofx | Équivalent Méridien |
+| nofx concept | AEGIS equivalent |
 |---|---|
 | `web/src/utils/indicators.ts` (SMA/EMA/RSI/MACD/Bollinger) | `src/engine/indicators.js` |
-| `web/src/components/terminal/KlineChart.tsx` (chandeliers) | `src/engine/chartSeries.js` + carte « Chandeliers & indicateurs » dans `src/web/appClient.js` + `GET /api/v1/charts/{ticker}` |
-| `api/handler_ai_cost.go` + store de charges (total, count, by_model) | `src/engine/aiUsage.js` + `GET /api/v1/ai/usage` + migration `027_llm_calls` |
-| Patterns client/réseau LLM (`mcp/`) | `usageRecorder` branché dans `src/engine/llm.js` |
+| `web/src/components/terminal/KlineChart.tsx` (candlesticks) | `src/engine/chartSeries.js` + "Candlesticks & indicators" card in `src/web/appClient.js` + `GET /api/v1/charts/{ticker}` |
+| `api/handler_ai_cost.go` + cost store (total, count, by_model) | `src/engine/aiUsage.js` + `GET /api/v1/ai/usage` + migration `027_llm_calls` |
+| LLM client/network patterns (`mcp/`) | `usageRecorder` wired into `src/engine/llm.js` |
 
-Formules standard et comportements étudiés, puis **réécrits** : aucune ligne du dépôt
-AGPL n'est présente dans le code de Méridien (le registre `docs/oss/registry.json` et
-`THIRD_PARTY_NOTICES.md` restent la référence pour les tiers).
+Standard formulas and behaviors were studied, then **rewritten**: no line of the AGPL
+repository is present in the AEGIS code (the `docs/oss/registry.json` register and
+`THIRD_PARTY_NOTICES.md` remain the reference for third parties).
 
-### Mettre à jour la référence
+### Updating the reference
 
 ```bash
 git -C third_party/nofx fetch origin dev

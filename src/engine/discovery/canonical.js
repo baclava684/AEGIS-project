@@ -18,22 +18,22 @@ export function canonicalize(value, { allowUndefined = false } = {}) {
   const normalize = (input) => {
     if (input === null) return null;
     if (typeof input === 'number') {
-      if (!Number.isFinite(input)) throw new TypeError('Un nombre non fini ne peut pas être canonicalisé.');
+      if (!Number.isFinite(input)) throw new TypeError('A non-finite number cannot be canonicalized.');
       return Object.is(input, -0) ? 0 : input;
     }
     if (typeof input === 'string' || typeof input === 'boolean') return input;
     if (typeof input === 'bigint') return input.toString();
     if (typeof input === 'undefined') {
       if (allowUndefined) return undefined;
-      throw new TypeError('Une valeur undefined ne peut pas être canonicalisée.');
+      throw new TypeError('An undefined value cannot be canonicalized.');
     }
     if (typeof input === 'function' || typeof input === 'symbol') {
-      throw new TypeError(`Type non sérialisable : ${typeof input}`);
+      throw new TypeError(`Non-serializable type: ${typeof input}`);
     }
     if (input instanceof Date) return input.toISOString();
     if (Array.isArray(input)) return input.map(normalize);
     if (typeof input === 'object') {
-      if (seen.has(input)) throw new TypeError('Cycle détecté dans la valeur canonique.');
+      if (seen.has(input)) throw new TypeError('Cycle detected in the canonical value.');
       seen.add(input);
       const output = {};
       for (const key of Object.keys(input).sort()) {
@@ -43,7 +43,7 @@ export function canonicalize(value, { allowUndefined = false } = {}) {
       seen.delete(input);
       return output;
     }
-    throw new TypeError(`Type non sérialisable : ${typeof input}`);
+    throw new TypeError(`Non-serializable type: ${typeof input}`);
   };
   return JSON.stringify(normalize(value));
 }
@@ -56,7 +56,7 @@ export function sha256(value) {
 
 /** Identifiant stable préfixé, lisible et court (96 bits d'entropie). */
 export function stableId(prefix, value) {
-  if (!/^[a-z][a-z0-9_-]*$/i.test(prefix)) throw new TypeError('Préfixe d’identifiant invalide.');
+  if (!/^[a-z][a-z0-9_-]*$/i.test(prefix)) throw new TypeError('Invalid identifier prefix.');
   return `${prefix}_${sha256(value).slice(0, 24)}`;
 }
 
@@ -126,7 +126,7 @@ export function averageRanks(values) {
 
 /** Corrélation de Pearson sur paires finies. */
 export function pearson(left, right) {
-  if (left.length !== right.length) throw new RangeError('Les séries appariées doivent avoir la même longueur.');
+  if (left.length !== right.length) throw new RangeError('Paired series must have the same length.');
   const pairs = left.map((value, index) => [value, right[index]])
     .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b));
   if (pairs.length < 3) return null;
@@ -149,7 +149,7 @@ export function pearson(left, right) {
 
 /** Corrélation de Spearman (Pearson des rangs moyens). */
 export function spearman(left, right) {
-  if (left.length !== right.length) throw new RangeError('Les séries appariées doivent avoir la même longueur.');
+  if (left.length !== right.length) throw new RangeError('Paired series must have the same length.');
   const pairs = left.map((value, index) => [value, right[index]])
     .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b));
   if (pairs.length < 3) return null;

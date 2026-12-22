@@ -9,7 +9,7 @@ const {chromium:playwright}=tools('playwright-core');
 const chromium=tools('@sparticuz/chromium').default;
 const base=process.env.SEC_UI_BASE_URL;
 const keyFile=process.env.SEC_UI_KEY_FILE;
-if(!base||!keyFile)throw Error('SEC_UI_BASE_URL et SEC_UI_KEY_FILE requis (instance isolée avec fixtures 5001).');
+if(!base||!keyFile)throw Error('SEC_UI_BASE_URL and SEC_UI_KEY_FILE required (isolated instance with 5001 fixtures).');
 (async()=>{
   const browser=await playwright.launch({executablePath:await chromium.executablePath(),args:chromium.args,headless:true});
   const checks=[],errors=[];
@@ -17,41 +17,41 @@ if(!base||!keyFile)throw Error('SEC_UI_BASE_URL et SEC_UI_KEY_FILE requis (insta
     for(const width of [1440,390])for(const theme of ['light','dark']){
       const context=await browser.newContext({viewport:{width,height:1000},reducedMotion:'reduce'});
       const page=await context.newPage();page.on('pageerror',(e)=>errors.push(e.message));
-      await page.addInitScript((value)=>localStorage.setItem('meridien_theme',value),theme);
+      await page.addInitScript((value)=>localStorage.setItem('aegis_theme',value),theme);
       const unauthenticated=await context.request.get(`${base}/api/v1/admin/insider/observations`);
       assert.equal(unauthenticated.status(),401);
       const login=await context.request.post(`${base}/api/v1/auth/login`,{data:{api_key:fs.readFileSync(keyFile,'utf8').trim()}});
       assert.equal(login.status(),200);
       await page.goto(`${base}/admin`);
       const panel=page.locator('#sec-diagnostics');
-      await panel.getByRole('heading',{name:'Diagnostic des dépôts SEC'}).waitFor();
+      await panel.getByRole('heading',{name:'SEC filing diagnostics'}).waitFor();
       await page.waitForFunction(()=>!document.querySelector('#sec-diagnostics').hasAttribute('aria-busy'));
       const rows=panel.locator('tbody tr');
       assert.equal(await rows.count(),25);
-      assert.match(await panel.innerText(),/5 000|5000/);
-      assert.match(await panel.innerText(),/pas une mesure de couverture/);
+      assert.match(await panel.innerText(),/5,000|5000/);
+      assert.match(await panel.innerText(),/not a measure of SEC coverage/);
       const act=async(action)=>{
         const response=page.waitForResponse((r)=>r.url().includes('/api/v1/admin/insider/observations?'));
         await action();await response;
         await page.waitForFunction(()=>!document.querySelector('#sec-diagnostics').hasAttribute('aria-busy'));
       };
       if(width===1440&&theme==='light'){
-        await act(()=>panel.getByRole('button',{name:'Page suivante SEC',exact:true}).click());
+        await act(()=>panel.getByRole('button',{name:'Next SEC page',exact:true}).click());
         assert.match(await panel.locator('#sec-diagnostics-status').innerText(),/Page 2/);
         assert.equal(await page.evaluate(()=>document.activeElement.id),'sec-diagnostics-status');
-        await act(()=>panel.getByRole('button',{name:'Page précédente SEC',exact:true}).click());
+        await act(()=>panel.getByRole('button',{name:'Previous SEC page',exact:true}).click());
         await panel.locator('#sec-diagnostics-state input[value="parsed"] + span').click();
-        await act(()=>panel.getByRole('button',{name:'Filtrer les observations SEC'}).click());
-        assert.match(await rows.innerText(),/Aucune observation/);
-        assert.equal(await panel.getByRole('button',{name:'Fenêtre plus ancienne SEC',exact:true}).isEnabled(),true);
-        await act(()=>panel.getByRole('button',{name:'Fenêtre plus ancienne SEC',exact:true}).click());
-        assert.match(await panel.innerText(),/Fenêtre 2/);
-        assert.equal(await panel.getByRole('button',{name:'Fenêtre plus ancienne SEC',exact:true}).isEnabled(),false);
-        await act(()=>panel.getByRole('button',{name:'Fenêtre plus récente SEC',exact:true}).click());
-        await act(()=>panel.getByRole('button',{name:'Réinitialiser le diagnostic'}).click());
+        await act(()=>panel.getByRole('button',{name:'Filter SEC observations'}).click());
+        assert.match(await rows.innerText(),/No observation/);
+        assert.equal(await panel.getByRole('button',{name:'Older SEC window',exact:true}).isEnabled(),true);
+        await act(()=>panel.getByRole('button',{name:'Older SEC window',exact:true}).click());
+        assert.match(await panel.innerText(),/Window 2/);
+        assert.equal(await panel.getByRole('button',{name:'Older SEC window',exact:true}).isEnabled(),false);
+        await act(()=>panel.getByRole('button',{name:'Newer SEC window',exact:true}).click());
+        await act(()=>panel.getByRole('button',{name:'Reset diagnostics'}).click());
         assert.equal(await rows.count(),25);
         await page.route('**/api/v1/admin/insider/observations?*',(route)=>route.fulfill({status:500,contentType:'application/json',body:JSON.stringify({error:'Indisponibilité synthétique'})}),{times:1});
-        await act(()=>panel.getByRole('button',{name:'Filtrer les observations SEC'}).click());
+        await act(()=>panel.getByRole('button',{name:'Filter SEC observations'}).click());
         assert.match(await panel.locator('#sec-diagnostics-error').innerText(),/Indisponibilité synthétique/);
         assert.equal(await rows.count(),0);
         await page.route('**/api/v1/admin/insider/observations?*',async(route)=>{
@@ -59,12 +59,12 @@ if(!base||!keyFile)throw Error('SEC_UI_BASE_URL et SEC_UI_KEY_FILE requis (insta
           body.data[0].ticker='<img src=x onerror="window.__secInjected=true">';
           await route.fulfill({response,json:body});
         },{times:1});
-        await act(()=>panel.getByRole('button',{name:'Réinitialiser le diagnostic'}).click());
+        await act(()=>panel.getByRole('button',{name:'Reset diagnostics'}).click());
         assert.equal(await rows.count(),25);
         assert.equal(await panel.locator('img').count(),0);
         assert.equal(await page.evaluate(()=>window.__secInjected),undefined);
         assert.match(await rows.first().innerText(),/<img/);
-        await act(()=>panel.getByRole('button',{name:'Réinitialiser le diagnostic'}).click());
+        await act(()=>panel.getByRole('button',{name:'Reset diagnostics'}).click());
       }
       await page.waitForFunction((value)=>getComputedStyle(document.body).color===(value==='light'?'rgb(11, 14, 17)':'rgb(242, 245, 246)'),theme);
       // Laisser finir les transitions CSS après réactivation des contrôles.

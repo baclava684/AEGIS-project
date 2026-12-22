@@ -35,19 +35,19 @@ test('Import Discord : extraction — sens, niveaux, contradictions, promesses, 
   assert.deepEqual(e.levels.map((l) => [l.kind, l.value]), [['entry', 160], ['stop', 170], ['target', 150]]);
   assert.equal(e.contradictions.length, 2, 'stop au-dessus et objectif au-dessous d’une entrée acheteuse');
   assert.deepEqual(e.unverifiable_promises, ['garanti', 'to the moon'], 'formule incluse dans une plus longue non répétée');
-  assert.ok(e.potential_biases.some((b) => /Promesse invérifiable/.test(b)));
+  assert.ok(e.potential_biases.some((b) => /Unverifiable promise/.test(b)));
   assert.deepEqual(e.links, ['https://example.com/chart.png'], 'lien conservé comme texte, jamais ouvert');
   assert.equal(e.validation.status, 'non_valide');
   assert.ok(e.missing.some((m) => /XYZW/.test(m)));
 
   const horizonOnly = extract('AIR.PA intéressant à long terme, objectif 200');
   assert.equal(horizonOnly.direction, 'unspecified', '« long terme » est un horizon, pas une position acheteuse');
-  assert.ok(horizonOnly.missing.some((m) => /Sens de l’opération/.test(m)));
+  assert.ok(horizonOnly.missing.some((m) => /Trade direction/.test(m)));
   assert.ok(horizonOnly.missing.some((m) => /stop/.test(m)));
 
   const both = extract('AIR.PA : achat puis short si ça casse');
   assert.equal(both.direction, 'contradictory');
-  assert.ok(both.contradictions[0].includes('achat'));
+  assert.ok(both.contradictions[0].includes('buy'));
 
   assert.deepEqual(extract('Dans certains cas AIR.PA monte').unverifiable_promises, [], '« certains » n’est pas une promesse');
 });
@@ -62,7 +62,7 @@ test('Import Discord : niveaux très éloignés du dernier cours local signalés
 });
 
 async function startApp() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-discord-import-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-discord-import-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backup'), enableLiveFetch: false, enableLlm: false } });
   const server = createHttpServer(ctx);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -101,7 +101,7 @@ test('Import Discord HTTP : 401/403/201/400, origine conservée, isolation par c
     assert.equal(conv.origin.extraction.validation.status, 'non_valide');
     assert.equal(conv.origin.verification.status, 'non_teste');
     assert.ok(conv.actions.every((a) => a.status === 'proposed'), 'rien n’est exécuté à l’import');
-    assert.match(conv.messages[1].content, /non validé/);
+    assert.match(conv.messages[1].content, /not validated/);
 
     assert.equal((await app.call('GET', `/api/v1/assistant/conversations/${conv.id}`, other)).status, 404, 'isolation par clé');
     const again = await app.call('GET', `/api/v1/assistant/conversations/${conv.id}`, analyst);
@@ -113,11 +113,11 @@ test('Import Discord HTTP : 401/403/201/400, origine conservée, isolation par c
     assert.equal(mdOut.status, 200);
     assert.match(mdOut.type, /text\/markdown/);
     assert.equal(mdOut.disp, `attachment; filename="ASSISTANT--${conv.id}.md"`);
-    assert.match(mdOut.text, /Message d’origine importé \(Discord\)/);
-    assert.match(mdOut.text, /Statut : \*\*non validé\*\*/);
+    assert.match(mdOut.text, /Imported original message \(Discord\)/);
+    assert.match(mdOut.text, /Status: \*\*not validated\*\*/);
     assert.match(mdOut.text, /Auteur : auteur#0001/);
-    assert.match(mdOut.text, /\| save_strategy \| .* \| en attente de confirmation \|/);
-    assert.match(mdOut.text, /aucun ordre réel/);
+    assert.match(mdOut.text, /\| save_strategy \| .* \| awaiting confirmation \|/);
+    assert.match(mdOut.text, /no real order/);
     const jsonOut = await raw(`/api/v1/assistant/conversations/${conv.id}/export?format=json`, analyst);
     assert.equal(JSON.parse(jsonOut.text).conversation.origin.id, conv.origin.id);
     assert.equal((await raw(`/api/v1/assistant/conversations/${conv.id}/export?format=pdf`, analyst)).status, 400);

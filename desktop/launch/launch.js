@@ -13,7 +13,7 @@
   const canvas = document.getElementById('scene'); const g = canvas.getContext('2d', { alpha: true });
   const $ = (id) => document.getElementById(id);
   const query = new URLSearchParams(location.search);
-  const say = (fr, en) => (query.get('lang') === 'en' ? en : fr);
+  const say = (fr, en) => (query.get('lang') === 'fr' ? fr : en);
   document.documentElement.lang = say('fr', 'en'); $('boot').setAttribute('aria-label', say('Démarrage d’AEGIS', 'Starting AEGIS'));
   const mode = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : (query.get('intro') || 'full');
 
@@ -200,7 +200,7 @@
   ];
   const DETAIL = {
     database: (d) => (d.migrations_applied ? `${d.migrations_applied} ${say('migration(s) appliquée(s)', 'migration(s) applied')}` : say('schéma à jour', 'schema up to date')),
-    memory: (d) => (d.mode === 'rest' ? 'API Obsidian' : say('dossier local', 'local folder')),
+    memory: (d) => (d.mode === 'rest' ? say('API Obsidian', 'Obsidian API') : say('dossier local', 'local folder')),
     sources: (d) => (d.live ? `${d.configured} ${say('configurées', 'configured')}` : say('collecte désactivée', 'collection disabled')),
     analysis: (d) => `${d.modules} modules`,
     risk: (d) => (d.protection === 'shutdown' ? say('arrêt d’urgence actif', 'emergency stop active') : d.protection === 'suspended' ? say('simulation suspendue', 'simulation suspended') : d.portfolio ? `${say('politique', 'policy')} v${d.policy_version}` : say('aucun portefeuille', 'no portfolio')),

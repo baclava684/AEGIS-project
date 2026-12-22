@@ -60,12 +60,12 @@ export function signalsForSeries(rows, asOf) {
 
 export function computeMarketSignals(db, { date, limit = 20, country = null } = {}) {
   if (!isValidCivilDate(date) || !Number.isInteger(limit) || limit < 1 || limit > 100 || (country !== null && !/^[A-Z]{2}$/.test(country))) {
-    throw invalid('Date, limite ou pays invalide.');
+    throw invalid('Invalid date, limit or country.');
   }
   registerSourcePolicy(db);
   const companies = db.prepare(`SELECT ticker, name, country, currency FROM companies ${country ? 'WHERE country = ?' : ''} ORDER BY ticker`).all(...(country ? [country] : []));
   const stmt = db.prepare(`SELECT ticker, date, open, close, volume, source, close_verified_at, close_verification FROM quotes_daily
-    WHERE ticker = ? AND date <= ? AND meridien_source_eligible(source) = 1 AND close > 0 ORDER BY date DESC LIMIT ?`);
+    WHERE ticker = ? AND date <= ? AND aegis_source_eligible(source) = 1 AND close > 0 ORDER BY date DESC LIMIT ?`);
   const highs = []; const lows = []; const gaps = []; const volumes = []; const vols = [];
   const coverage = { companies: companies.length, evaluated: 0, stale_or_missing: 0 };
   for (const c of companies) {
@@ -92,10 +92,10 @@ export function computeMarketSignals(db, { date, limit = 20, country = null } = 
     relative_volume: top(volumes, 'ratio'),
     volatility_change: top(vols, 'ratio', (x) => Math.abs(Math.log(x.ratio))),
     warnings: [
-      'Cours bruts non ajustés des divisions ni des dividendes : un écart peut venir d’une opération sur titres.',
-      'Univers local seulement ; observation de plus de 4 jours ignorée (données retardées).',
-      '52 semaines : au moins 200 observations éligibles sur 365 jours ; volatilité : 20 rendements récents contre 60 antérieurs.',
-      'Signal descriptif, pas une explication : corrélation n’est pas causalité.',
+      'Raw prices not adjusted for splits or dividends: a gap may come from a corporate action.',
+      'Local universe only; observations older than 4 days are ignored (delayed data).',
+      '52 weeks: at least 200 eligible observations over 365 days; volatility: 20 recent returns against 60 earlier ones.',
+      'Descriptive signal, not an explanation: correlation is not causation.',
     ],
   };
 }

@@ -10,11 +10,11 @@ import { countDemoRows, countUnverifiedLegacyRows } from '../src/db/demoData.js'
 const online = process.argv.includes('--online');
 const issues = productionConfigErrors({ ...config, appEnv: 'production' });
 const checks = {};
-if (config.appEnv !== 'production') issues.push('NODE_ENV n’est pas défini à production.');
-if (!config.enableLiveFetch) issues.push('ENABLE_LIVE_FETCH est désactivé.');
-if (!config.newsRssUrls.some(Boolean)) issues.push('Aucun flux RSS configuré.');
-if (!config.dividendsFeedUrl) issues.push('Flux dividendes non configuré.');
-if (!config.earningsFeedUrl) issues.push('Flux résultats non configuré.');
+if (config.appEnv !== 'production') issues.push('NODE_ENV is not set to production.');
+if (!config.enableLiveFetch) issues.push('ENABLE_LIVE_FETCH is disabled.');
+if (!config.newsRssUrls.some(Boolean)) issues.push('No RSS feed configured.');
+if (!config.dividendsFeedUrl) issues.push('Dividend feed not configured.');
+if (!config.earningsFeedUrl) issues.push('Earnings feed not configured.');
 let db;
 try {
   if (!fs.existsSync(config.dbPath)) throw new Error('absent');
@@ -25,23 +25,23 @@ try {
   const unsafeKey = Boolean(db.prepare('SELECT 1 FROM api_keys WHERE active = 1 AND key_hash = ?').get(hashApiKey('mrd_dev_admin_key_replace_in_prod')));
   const tickersWithoutQuote = db.prepare("SELECT ticker FROM companies WHERE watchlist = 1 AND NOT EXISTS (SELECT 1 FROM quotes_daily q WHERE q.ticker=companies.ticker AND q.date >= date('now','-7 day') AND q.date <= date('now') AND q.close > 0)").all().length;
   checks.database = { status: 'ok', companies: companyCount, demo_rows: demoCount, unverified_legacy_rows: unverifiedLegacyCount, tickers_without_recent_quote: tickersWithoutQuote, dev_key_active: unsafeKey };
-  if (!companyCount) issues.push('Aucune société réelle enregistrée.');
-  if (demoCount) issues.push('La base contient des données de démonstration.');
-  if (unverifiedLegacyCount) issues.push('Des données historiques nécessitent une vérification de provenance.');
-  if (unsafeKey) issues.push('Une clé administrateur de développement reste active.');
-  if (tickersWithoutQuote) issues.push(`${tickersWithoutQuote} société(s) suivie(s) sans cours récent.`);
+  if (!companyCount) issues.push('No real company recorded.');
+  if (demoCount) issues.push('The database contains demo data.');
+  if (unverifiedLegacyCount) issues.push('Some historical data requires provenance verification.');
+  if (unsafeKey) issues.push('A development administrator key is still active.');
+  if (tickersWithoutQuote) issues.push(`${tickersWithoutQuote} tracked company(ies) without a recent price.`);
 } catch {
-  checks.database = { status: 'error', message: 'Base absente ou migrations incomplètes.' };
-  issues.push('Base absente ou illisible.');
+  checks.database = { status: 'error', message: 'Database missing or migrations incomplete.' };
+  issues.push('Database missing or unreadable.');
 }
 const isRest = config.vaultMode === 'rest' || (config.vaultMode === 'auto' && config.obsidianRestUrl && config.obsidianRestKey);
 checks.vault = { mode: isRest ? 'rest' : 'filesystem', status: isRest ? 'non_verifie' : (fs.existsSync(config.vaultPath) ? 'present' : 'absent') };
-if (!isRest && checks.vault.status === 'absent') issues.push('Vault système de fichiers introuvable.');
+if (!isRest && checks.vault.status === 'absent') issues.push('File system vault not found.');
 const sqliteDir = path.join(config.vaultBackupDir, 'sqlite');
 const backups = fs.existsSync(sqliteDir) ? fs.readdirSync(sqliteDir).filter((name) => name.endsWith('.sqlite')).length : 0;
 checks.backups = { sqlite_snapshots: backups, vault_snapshots: fs.existsSync(config.vaultBackupDir) ? fs.readdirSync(config.vaultBackupDir).filter((name) => name.startsWith('vault-snapshot-')).length : 0 };
-if (!backups) issues.push('Aucune sauvegarde SQLite trouvée.');
-if (!isRest && !checks.backups.vault_snapshots) issues.push('Aucun snapshot du vault trouvé.');
+if (!backups) issues.push('No SQLite backup found.');
+if (!isRest && !checks.backups.vault_snapshots) issues.push('No vault snapshot found.');
 
 if (online && db && checks.database.status === 'ok' && config.enableLiveFetch) {
   const adapters = createLiveAdapters({ db, config });
@@ -49,25 +49,25 @@ if (online && db && checks.database.status === 'ok' && config.enableLiveFetch) {
   const probes = [];
   const run = async (name, fn) => {
     try { await fn(); checks[name] = { status: 'ok' }; }
-    catch { checks[name] = { status: 'error', message: 'Connexion ou données invalides ; consulter les journaux sans divulguer de secret.' }; issues.push(`Vérification réseau échouée : ${name}.`); }
+    catch { checks[name] = { status: 'error', message: 'Invalid connection or data; check the logs without disclosing any secret.' }; issues.push(`Network check failed: ${name}.`); }
   };
   if (ticker) {
     probes.push(run('quotes_primary', () => adapters.quotes_primary(ticker)));
     probes.push(run('quotes_fallback', () => adapters.quotes_fallback(ticker)));
-  } else issues.push('Aucun ticker disponible pour tester les cours.');
+  } else issues.push('No ticker available to test prices.');
   for (let i = 0; i < 3; i++) if (config.newsRssUrls[i]) probes.push(run(`news_rss_${i + 1}`, () => adapters[`news_rss_${i + 1}`]()));
   if (config.dividendsFeedUrl) probes.push(run('dividends_feed', () => adapters.dividends_feed()));
   if (config.earningsFeedUrl) probes.push(run('earnings_feed', () => adapters.earnings_feed()));
   if (isRest && config.obsidianRestUrl && config.obsidianRestKey && (config.appEnv !== 'production' || (config.obsidianRestTlsVerify && config.obsidianRestUrl.startsWith('https://')))) {
     probes.push(run('obsidian_rest', async () => {
       const storage = new RestVaultStorage({ baseUrl: config.obsidianRestUrl, apiKey: config.obsidianRestKey, timeoutMs: config.obsidianRestTimeoutMs, rejectUnauthorized: config.obsidianRestTlsVerify });
-      if (await storage.read('vault_index.json') === null) throw new Error('index absent');
+      if (await storage.read('vault_index.json') === null) throw new Error('index missing');
     }));
   }
   if (config.discordBotToken) {
     probes.push(run('discord_bot', async () => {
       const base = new URL(config.discordApiBase);
-      if (config.appEnv === 'production' && (base.protocol !== 'https:' || base.hostname !== 'discord.com')) throw new Error('Origine Discord non officielle');
+      if (config.appEnv === 'production' && (base.protocol !== 'https:' || base.hostname !== 'discord.com')) throw new Error('Unofficial Discord origin');
       const headers = { Authorization: `Bot ${config.discordBotToken}` };
       const request = async (url) => {
         const response = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(config.liveFetchTimeoutMs) });
@@ -82,9 +82,9 @@ if (online && db && checks.database.status === 'ok' && config.enableLiveFetch) {
   await Promise.all(probes);
 }
 if (db) db.close();
-if (!online) issues.push('Vérifications réseau non exécutées : relancer avec --online depuis l’environnement de production.');
-if (online && (!config.enableLiveFetch || !checks.quotes_primary)) issues.push('Vérification réseau des sources réelles non effectuée.');
-checks.tls_and_restore = { status: 'verification_manuelle', note: 'Vérifier HTTPS externe, pare-feu, supervision et restauration dans un environnement isolé.' };
+if (!online) issues.push('Network checks not run: rerun with --online from the production environment.');
+if (online && (!config.enableLiveFetch || !checks.quotes_primary)) issues.push('Network check of real sources not performed.');
+checks.tls_and_restore = { status: 'verification_manuelle', note: 'Check external HTTPS, firewall, monitoring and restore in an isolated environment.' };
 const report = { status: issues.length ? 'non_pret' : 'sources_sondees_verifications_manuelles_restantes', online, checks, issues };
 console.log(JSON.stringify(report, null, 2));
 if (issues.length) process.exitCode = 1;

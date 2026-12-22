@@ -53,7 +53,7 @@ function wikilinkTargets(markdown) {
 }
 
 function tmpVault() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-orga-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-orga-'));
   return { tmp, vaultPath: path.join(tmp, 'vault') };
 }
 
@@ -234,7 +234,7 @@ test('Audit vault : détecte liens cassés, orphelines, frontmatter absent, doub
     const missing = path.join(tmp, 'inexistant');
     const absent = JSON.parse(execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'vault-audit.js'), '--vault', missing], { cwd: ROOT, encoding: 'utf8' }));
     assert.equal(absent.ok, false);
-    assert.match(absent.error, /introuvable/);
+    assert.match(absent.error, /not found/);
     assert.equal(fs.existsSync(missing), false);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
@@ -261,10 +261,10 @@ test('Tableaux de bord Bases : structure YAML attendue, modèles et cartes exclu
     const first = await vault.buildNavigation();
     assert.equal(first.hubs.find((h) => h.id === 'moc_tableaux_de_bord').status, 'written');
     const dash = fs.readFileSync(path.join(vaultPath, '00_Home', 'MOC--Tableaux-de-bord.md'), 'utf8');
-    assert.match(dash, /## Intelligence de marché \(2\)/);
+    assert.match(dash, /## Market intelligence \(2\)/);
     assert.match(dash, /`news` 2/);
     assert.doesNotMatch(dash, /`project` [1-9]/, 'les modèles (type project) ne sont pas comptés');
-    assert.match(fs.readFileSync(path.join(vaultPath, '00_Home', 'MOC--Accueil.md'), 'utf8'), /\[\[00_Home\/MOC--Tableaux-de-bord\|Tableaux de bord\]\]/);
+    assert.match(fs.readFileSync(path.join(vaultPath, '00_Home', 'MOC--Accueil.md'), 'utf8'), /\[\[00_Home\/MOC--Tableaux-de-bord\|Dashboards\]\]/);
     const again = await vault.buildNavigation();
     assert.equal(again.hubs.find((h) => h.id === 'moc_tableaux_de_bord').status, 'unchanged', 'idempotent');
   } finally {

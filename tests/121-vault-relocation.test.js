@@ -10,6 +10,7 @@ import { createAppContext } from '../src/app.js';
 import { openDatabase, closeDatabase } from '../src/db/database.js';
 import { migrateDown, migrateUp } from '../src/db/migrator.js';
 import { createHttpServer } from '../src/server.js';
+import { downFrom } from './helpers/migrations.js';
 import {
   AUTO_RELOCATE_ACTOR, comparablePath, detectVaultRelocation, folderName, isCloudSyncedPath, normaliseRegistryPath,
   readObsidianRegistry, registryLocations, samePath,
@@ -23,11 +24,11 @@ function tmpDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
-/** Vault Obsidian réaliste : dossier `.obsidian`, et structure Méridien (marque) si demandé. */
-async function makeVault(dir, { meridien = true, obsidian = true } = {}) {
+/** Vault Obsidian réaliste : dossier `.obsidian`, et structure AEGIS (marque) si demandé. */
+async function makeVault(dir, { aegis = true, obsidian = true } = {}) {
   fs.mkdirSync(dir, { recursive: true });
   if (obsidian) fs.mkdirSync(path.join(dir, '.obsidian'), { recursive: true });
-  if (meridien) await new ObsidianVaultClient({ vaultPath: dir, vaultMode: 'filesystem' }).ensureStructure();
+  if (aegis) await new ObsidianVaultClient({ vaultPath: dir, vaultMode: 'filesystem' }).ensureStructure();
   return dir;
 }
 
@@ -90,7 +91,7 @@ async function startApp(tmp, { configOverrides = {}, ...options } = {}) {
   return { ctx, call, admin, close };
 }
 
-const facts = (p, extra = {}) => ({ path: p, exists: true, has_obsidian_dir: true, is_cloud_synced: isCloudSyncedPath(p), has_meridien_marker: false, ...extra });
+const facts = (p, extra = {}) => ({ path: p, exists: true, has_obsidian_dir: true, is_cloud_synced: isCloudSyncedPath(p), has_aegis_marker: false, ...extra });
 
 // ------------------------------------------------------------------------------------------------------------
 // Fonctions pures
@@ -114,7 +115,7 @@ test('Registre Obsidian : dossiers cloud reconnus (Windows et POSIX), comparaiso
   for (const p of [
     'C:\\Users\\x\\Documents\\Vault',
     'C:\\Users\\x\\OneDriveTools\\Vault',
-    '/home/x/Obsidian/Méridien',
+    '/home/x/Obsidian/AEGIS',
     '/home/x/dropboxes/Vault',
     '',
   ]) assert.equal(isCloudSyncedPath(p), false, p);
@@ -123,7 +124,7 @@ test('Registre Obsidian : dossiers cloud reconnus (Windows et POSIX), comparaiso
   assert.equal(samePath('/home/x/Vault/', '/home/x/Vault'), true);
   assert.equal(samePath('', ''), false);
   assert.equal(comparablePath('C:\\'), 'c:/');
-  assert.equal(folderName('C:\\Users\\x\\OneDrive\\Méridien\\'), 'méridien');
+  assert.equal(folderName('C:\\Users\\x\\OneDrive\\AEGIS\\'), 'aegis');
   assert.equal(normaliseRegistryPath('relative/path'), null);
   assert.equal(normaliseRegistryPath(42), null);
   assert.equal(normaliseRegistryPath('/a\0b'), null);
@@ -140,9 +141,9 @@ test('Registre Obsidian : dossiers cloud reconnus (Windows et POSIX), comparaiso
   assert.equal(registryLocations({ env: { OBSIDIAN_CONFIG_PATH: 'off' } }), null);
 });
 
-test('Décision de relocalisation : marque Méridien, nom de dossier, ambiguïté, vault par défaut, choix explicite', () => {
-  const onedrive = 'C:\\Users\\x\\OneDrive\\Méridien';
-  const local = 'C:\\Users\\x\\Documents\\Méridien';
+test('Décision de relocalisation : marque AEGIS, nom de dossier, ambiguïté, vault par défaut, choix explicite', () => {
+  const onedrive = 'C:\\Users\\x\\OneDrive\\AEGIS';
+  const local = 'C:\\Users\\x\\Documents\\AEGIS';
   const other = 'C:\\Users\\x\\Documents\\Perso';
 
   // Cas du propriétaire : vault resté dans OneDrive, vault local de même nom (sans marque) → bascule par le nom.
@@ -153,13 +154,13 @@ test('Décision de relocalisation : marque Méridien, nom de dossier, ambiguït�
   assert.equal(d.suggested, local);
   assert.equal(d.signal, 'basename');
 
-  // La marque Méridien prime sur le nom.
-  d = detectVaultRelocation({ current: facts(onedrive), registry: { found: true, vaults: [facts(local), facts(other, { has_meridien_marker: true })] } });
+  // La marque AEGIS prime sur le nom.
+  d = detectVaultRelocation({ current: facts(onedrive), registry: { found: true, vaults: [facts(local), facts(other, { has_aegis_marker: true })] } });
   assert.equal(d.suggested, other);
   assert.equal(d.signal, 'marker');
 
   // Deux vaults marqués : aucune bascule, candidats exposés ; départage par « ouvert » s'il est unique.
-  const twoMarked = [facts(local, { has_meridien_marker: true }), facts(other, { has_meridien_marker: true })];
+  const twoMarked = [facts(local, { has_aegis_marker: true }), facts(other, { has_aegis_marker: true })];
   d = detectVaultRelocation({ current: facts(onedrive), registry: { found: true, vaults: twoMarked } });
   assert.equal(d.switch, false);
   assert.equal(d.ambiguous, true);
@@ -172,54 +173,54 @@ test('Décision de relocalisation : marque Méridien, nom de dossier, ambiguït�
 
   // Candidats exclus : dossier cloud, absent, sans .obsidian, refusé par la validation, identique au courant.
   d = detectVaultRelocation({ current: facts(onedrive), registry: { found: true, vaults: [
-    facts('C:\\Users\\x\\Dropbox\\Méridien', { has_meridien_marker: true }),
-    facts('C:\\Users\\x\\Old\\Méridien', { exists: false, has_meridien_marker: true }),
-    facts('C:\\Users\\x\\Raw\\Méridien', { has_obsidian_dir: false, has_meridien_marker: true }),
-    facts('C:\\Windows\\Méridien', { has_meridien_marker: true, valid: false }),
-    facts('c:\\users\\x\\onedrive\\méridien'),
+    facts('C:\\Users\\x\\Dropbox\\AEGIS', { has_aegis_marker: true }),
+    facts('C:\\Users\\x\\Old\\AEGIS', { exists: false, has_aegis_marker: true }),
+    facts('C:\\Users\\x\\Raw\\AEGIS', { has_obsidian_dir: false, has_aegis_marker: true }),
+    facts('C:\\Windows\\AEGIS', { has_aegis_marker: true, valid: false }),
+    facts('c:\\users\\x\\onedrive\\aegis'),
   ] } });
   assert.equal(d.candidates.length, 0);
   assert.equal(d.stale, true);
   assert.equal(d.switch, false);
 
   // Vault local à jour et déclaré : rien à faire.
-  d = detectVaultRelocation({ current: facts(local), registry: { found: true, vaults: [facts(local), facts(other, { has_meridien_marker: true })] } });
+  d = detectVaultRelocation({ current: facts(local), registry: { found: true, vaults: [facts(local), facts(other, { has_aegis_marker: true })] } });
   assert.equal(d.stale, false);
   assert.equal(d.switch, false);
 
   // Vault inconnu d'Obsidian ou sans .obsidian, registre lisible : périmé.
-  d = detectVaultRelocation({ current: facts('/home/x/Notes/Méridien', { has_obsidian_dir: false }), registry: { found: true, vaults: [facts('/home/x/Vaults/Méridien')] } });
+  d = detectVaultRelocation({ current: facts('/home/x/Notes/AEGIS', { has_obsidian_dir: false }), registry: { found: true, vaults: [facts('/home/x/Vaults/AEGIS')] } });
   assert.deepEqual(d.reasons, ['not_obsidian', 'not_registered']);
-  assert.equal(d.suggested, '/home/x/Vaults/Méridien');
+  assert.equal(d.suggested, '/home/x/Vaults/AEGIS');
   // Sans registre : ni « sans .obsidian » ni « non déclaré » ne rendent le vault périmé.
-  d = detectVaultRelocation({ current: facts('/home/x/Notes/Méridien', { has_obsidian_dir: false }), registry: { found: false, vaults: [] } });
+  d = detectVaultRelocation({ current: facts('/home/x/Notes/AEGIS', { has_obsidian_dir: false }), registry: { found: false, vaults: [] } });
   assert.equal(d.stale, false);
-  d = detectVaultRelocation({ current: facts('/home/x/Notes/Méridien', { exists: false, has_obsidian_dir: false }), registry: { found: false, vaults: [] } });
+  d = detectVaultRelocation({ current: facts('/home/x/Notes/AEGIS', { exists: false, has_obsidian_dir: false }), registry: { found: false, vaults: [] } });
   assert.deepEqual(d.reasons, ['missing']);
 
   // Vault par défaut du dépôt : jamais périmé du seul fait qu'Obsidian l'ignore…
-  const repoDefault = facts('/srv/meridien/Méridien-Vault', { has_obsidian_dir: false, is_default: true });
-  d = detectVaultRelocation({ current: repoDefault, registry: { found: true, vaults: [facts('/home/x/Vaults/Méridien-Vault')] } });
+  const repoDefault = facts('/srv/aegis/AEGIS-Vault', { has_obsidian_dir: false, is_default: true });
+  d = detectVaultRelocation({ current: repoDefault, registry: { found: true, vaults: [facts('/home/x/Vaults/AEGIS-Vault')] } });
   assert.equal(d.stale, false, 'même nom mais sans marque : vault par défaut conservé');
   assert.equal(d.switch, false);
-  // … sauf si Obsidian déclare un vault portant la marque Méridien.
-  d = detectVaultRelocation({ current: repoDefault, registry: { found: true, vaults: [facts('/home/x/Vaults/Trading', { has_meridien_marker: true })] } });
-  assert.equal(d.reason, 'default_with_meridien_vault');
+  // … sauf si Obsidian déclare un vault portant la marque AEGIS.
+  d = detectVaultRelocation({ current: repoDefault, registry: { found: true, vaults: [facts('/home/x/Vaults/Trading', { has_aegis_marker: true })] } });
+  assert.equal(d.reason, 'default_with_aegis_vault');
   assert.equal(d.switch, true);
   assert.equal(d.suggested, '/home/x/Vaults/Trading');
 
   // Choix explicite d'une personne : un dossier neuf non déclaré dans Obsidian est respecté…
-  d = detectVaultRelocation({ current: facts('/home/x/New/Méridien', { has_obsidian_dir: false, explicit: true }),
-    registry: { found: true, vaults: [facts('/home/x/Vaults/Méridien', { has_meridien_marker: true })] } });
+  d = detectVaultRelocation({ current: facts('/home/x/New/AEGIS', { has_obsidian_dir: false, explicit: true }),
+    registry: { found: true, vaults: [facts('/home/x/Vaults/AEGIS', { has_aegis_marker: true })] } });
   assert.equal(d.stale, false);
   assert.equal(d.switch, false);
   // … mais pas s'il est dans OneDrive.
-  d = detectVaultRelocation({ current: facts(onedrive, { explicit: true }), registry: { found: true, vaults: [facts(local, { has_meridien_marker: true })] } });
+  d = detectVaultRelocation({ current: facts(onedrive, { explicit: true }), registry: { found: true, vaults: [facts(local, { has_aegis_marker: true })] } });
   assert.equal(d.switch, true);
 });
 
 test('Registre Obsidian : lecture défensive (absent, corrompu, trop gros, entrées invalides, doublons)', async () => {
-  const tmp = tmpDir('meridien-oreg-');
+  const tmp = tmpDir('aegis-oreg-');
   const env = (file) => ({ env: { OBSIDIAN_CONFIG_PATH: file } });
   assert.deepEqual(readObsidianRegistry(env(path.join(tmp, 'absent.json'))), { found: false, enabled: true, files: [], vaults: [] });
   assert.equal(readObsidianRegistry({ env: { OBSIDIAN_CONFIG_PATH: 'off' } }).enabled, false);
@@ -235,8 +236,8 @@ test('Registre Obsidian : lecture défensive (absent, corrompu, trop gros, entr�
   assert.equal(readObsidianRegistry(env(huge)).found, false, 'fichier au-delà du plafond ignoré');
   assert.equal(readObsidianRegistry(env(tmp)).found, false, 'un dossier n’est pas un registre');
 
-  const vault = await makeVault(path.join(tmp, 'Vaults', 'Méridien'));
-  const plain = await makeVault(path.join(tmp, 'Vaults', 'Perso'), { meridien: false });
+  const vault = await makeVault(path.join(tmp, 'Vaults', 'AEGIS'));
+  const plain = await makeVault(path.join(tmp, 'Vaults', 'Perso'), { aegis: false });
   const bom = path.join(tmp, 'obsidian.json');
   fs.writeFileSync(bom, `\uFEFF${JSON.stringify({ vaults: {
     a: { path: vault, ts: 10 },
@@ -254,10 +255,10 @@ test('Registre Obsidian : lecture défensive (absent, corrompu, trop gros, entr�
   const merged = reg.vaults.find((v) => samePath(v.path, vault));
   assert.equal(merged.open, true);
   assert.equal(merged.ts, 20);
-  assert.equal(merged.has_meridien_marker, true);
+  assert.equal(merged.has_aegis_marker, true);
   assert.equal(merged.has_obsidian_dir, true);
   const perso = reg.vaults.find((v) => samePath(v.path, plain));
-  assert.equal(perso.has_meridien_marker, false);
+  assert.equal(perso.has_aegis_marker, false);
   const gone = reg.vaults.find((v) => v.path.includes('OneDrive'));
   assert.equal(gone.exists, false);
   assert.equal(gone.is_cloud_synced, true);
@@ -269,9 +270,9 @@ test('Registre Obsidian : lecture défensive (absent, corrompu, trop gros, entr�
 // ------------------------------------------------------------------------------------------------------------
 
 test('Cas du propriétaire : vault resté dans OneDrive, vault local déclaré dans Obsidian → bascule au démarrage', async () => {
-  const tmp = tmpDir('meridien-reloc-');
-  const oldVault = await makeVault(path.join(tmp, 'Users', 'moi', 'OneDrive', 'Méridien'));
-  const newVault = await makeVault(path.join(tmp, 'Users', 'moi', 'Documents', 'Méridien'));
+  const tmp = tmpDir('aegis-reloc-');
+  const oldVault = await makeVault(path.join(tmp, 'Users', 'moi', 'OneDrive', 'AEGIS'));
+  const newVault = await makeVault(path.join(tmp, 'Users', 'moi', 'Documents', 'AEGIS'));
   // Note humaine déjà présente dans le vault local : son bloc HUMAN ne doit jamais être réécrit.
   const humanNote = path.join(newVault, '00_Inbox', 'idee.md');
   fs.mkdirSync(path.dirname(humanNote), { recursive: true });
@@ -311,7 +312,7 @@ test('Cas du propriétaire : vault resté dans OneDrive, vault local déclaré d
     assert.equal(status.obsidian_registry.path_hint, registry);
     const inUse = status.obsidian_registry.vaults.find((v) => v.in_use);
     assert.equal(inUse.path, newVault);
-    assert.equal(inUse.has_meridien_marker, true);
+    assert.equal(inUse.has_aegis_marker, true);
     assert.equal(status.obsidian_registry.vaults.find((v) => v.path === oldVault).is_cloud_synced, true);
     assert.equal(status.relocation.stale, false);
     assert.equal(status.last_relocation.from, oldVault);
@@ -334,10 +335,10 @@ test('Cas du propriétaire : vault resté dans OneDrive, vault local déclaré d
 });
 
 test('Relocalisation : ambiguïté, désactivation (.env et réglage), registre corrompu → aucune bascule', async () => {
-  // Deux vaults marqués Méridien : rien ne change, les candidats sont exposés.
+  // Deux vaults marqués AEGIS : rien ne change, les candidats sont exposés.
   {
-    const tmp = tmpDir('meridien-reloc-amb-');
-    const oldVault = await makeVault(path.join(tmp, 'OneDrive - Contoso', 'Méridien'));
+    const tmp = tmpDir('aegis-reloc-amb-');
+    const oldVault = await makeVault(path.join(tmp, 'OneDrive - Contoso', 'AEGIS'));
     const a = await makeVault(path.join(tmp, 'local', 'A'));
     const b = await makeVault(path.join(tmp, 'local', 'B'));
     const registry = writeRegistry(path.join(tmp, 'obsidian.json'), [{ path: a }, { path: b }]);
@@ -359,9 +360,9 @@ test('Relocalisation : ambiguïté, désactivation (.env et réglage), registre 
   // VAULT_AUTO_RELOCATE=false : suggestion visible, aucune bascule ; activation depuis l'application → bascule au
   // passage suivant du job vault_sync.
   {
-    const tmp = tmpDir('meridien-reloc-off-');
+    const tmp = tmpDir('aegis-reloc-off-');
     const oldVault = await makeVault(path.join(tmp, 'Dropbox', 'Notes'));
-    const local = await makeVault(path.join(tmp, 'local', 'Notes'), { meridien: false });
+    const local = await makeVault(path.join(tmp, 'local', 'Notes'), { aegis: false });
     const registry = writeRegistry(path.join(tmp, 'obsidian.json'), [{ path: local }]);
     const app = await startApp(tmp, { configOverrides: { vaultPath: oldVault, obsidianConfigPath: registry, vaultAutoRelocate: false } });
     try {
@@ -398,8 +399,8 @@ test('Relocalisation : ambiguïté, désactivation (.env et réglage), registre 
   }
   // Registre corrompu : démarrage normal, aucune bascule.
   {
-    const tmp = tmpDir('meridien-reloc-bad-');
-    const oldVault = await makeVault(path.join(tmp, 'OneDrive', 'Méridien'));
+    const tmp = tmpDir('aegis-reloc-bad-');
+    const oldVault = await makeVault(path.join(tmp, 'OneDrive', 'AEGIS'));
     const registry = path.join(tmp, 'obsidian.json');
     fs.writeFileSync(registry, '{"vaults": {"x": {"path": ');
     const app = await startApp(tmp, { configOverrides: { vaultPath: oldVault, obsidianConfigPath: registry } });
@@ -418,9 +419,9 @@ test('Relocalisation : ambiguïté, désactivation (.env et réglage), registre 
 
 test('Relocalisation : l’accord Git « on » n’est pas reporté sur le nouveau dossier (sauf .git déjà présent)', async () => {
   for (const withGit of [false, true]) {
-    const tmp = tmpDir('meridien-reloc-git-');
-    const oldVault = await makeVault(path.join(tmp, 'OneDrive', 'Méridien'));
-    const newVault = await makeVault(path.join(tmp, 'local', 'Méridien'));
+    const tmp = tmpDir('aegis-reloc-git-');
+    const oldVault = await makeVault(path.join(tmp, 'OneDrive', 'AEGIS'));
+    const newVault = await makeVault(path.join(tmp, 'local', 'AEGIS'));
     if (withGit) fs.mkdirSync(path.join(newVault, '.git'));
     const registry = writeRegistry(path.join(tmp, 'obsidian.json'), [{ path: newVault }]);
     // Accord Git donné par une personne pour l'ancien dossier (réglage enregistré).
@@ -449,12 +450,12 @@ test('Relocalisation : l’accord Git « on » n’est pas reporté sur le nouve
 });
 
 test('API relocate : authentification, anti-CSRF, vault inconnu refusé, choix explicite audité', async () => {
-  const tmp = tmpDir('meridien-reloc-api-');
+  const tmp = tmpDir('aegis-reloc-api-');
   const current = await makeVault(path.join(tmp, 'local', 'Actuel'));
   const target = await makeVault(path.join(tmp, 'local', 'Trading'));
-  const cloud = await makeVault(path.join(tmp, 'OneDrive', 'Ancien'), { meridien: false });
+  const cloud = await makeVault(path.join(tmp, 'OneDrive', 'Ancien'), { aegis: false });
   const unregistered = await makeVault(path.join(tmp, 'local', 'Inconnu'));
-  const raw = await makeVault(path.join(tmp, 'local', 'Brut'), { obsidian: false, meridien: false });
+  const raw = await makeVault(path.join(tmp, 'local', 'Brut'), { obsidian: false, aegis: false });
   // Deux vaults marqués (Actuel, Trading) : pas de bascule automatique, le choix revient à la personne.
   const registry = writeRegistry(path.join(tmp, 'obsidian.json'), [{ path: current }, { path: target }, { path: cloud }, { path: raw }]);
   const app = await startApp(tmp, { configOverrides: { vaultPath: current, obsidianConfigPath: registry } });
@@ -477,7 +478,7 @@ test('API relocate : authentification, anti-CSRF, vault inconnu refusé, choix e
     }
     assert.equal(ctx.vault.vaultPath, current);
 
-    const ok = await call(route, { method: 'POST', headers: { Cookie: cookie, 'X-Requested-With': 'meridien-spa' }, body: { path: `${target}${path.sep}` } });
+    const ok = await call(route, { method: 'POST', headers: { Cookie: cookie, 'X-Requested-With': 'aegis-spa' }, body: { path: `${target}${path.sep}` } });
     assert.equal(ok.status, 200, ok.text);
     assert.equal(ok.json.status.path, target);
     assert.equal(ok.json.settings.vault_path, target);
@@ -503,7 +504,7 @@ test('API relocate : authentification, anti-CSRF, vault inconnu refusé, choix e
 });
 
 test('Relocalisation : réglage auto_relocate (serveur > défaut) et migration 036 réversible', async () => {
-  const tmp = tmpDir('meridien-reloc-mig-');
+  const tmp = tmpDir('aegis-reloc-mig-');
   const db = openDatabase(path.join(tmp, 'm.sqlite'));
   try {
     migrateUp(db);
@@ -515,7 +516,7 @@ test('Relocalisation : réglage auto_relocate (serveur > défaut) et migration 0
     assert.equal(eff.auto_relocate, true);
     assert.equal(eff.sources.auto_relocate, 'server');
     assert.equal(resolveVaultSettings({ db, config: { ...config, vaultAutoRelocate: false } }).auto_relocate, false);
-    migrateDown(db, 3); // 038 (index), 037 (AEGIS) puis 036
+    migrateDown(db, downFrom('036').length);
     assert.ok(!db.prepare('PRAGMA table_info(vault_settings)').all().some((c) => c.name === 'auto_relocate'), 'colonne retirée');
     assert.equal(resolveVaultSettings({ db, config }).auto_relocate, true, 'base sans la colonne : configuration serveur');
     migrateUp(db);

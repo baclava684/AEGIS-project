@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createAppContext } from '../src/app.js';
 import { createHttpServer } from '../src/server.js';
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-smoke-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-smoke-'));
 const ctx = await createAppContext({
   startScheduler: false,
   silentLogs: true,
@@ -33,8 +33,8 @@ try {
   const homeHtml = await home.text();
   assert.ok(homeHtml.includes('AEGIS'));
 
-  // 2. LIVRABLE A (meridien.html)
-  const landing = await fetch(`${base}/meridien.html`);
+  // 2. LIVRABLE A (aegis.html)
+  const landing = await fetch(`${base}/aegis.html`);
   assert.equal(landing.status, 200);
   assert.ok((await landing.text()).includes('LANDING_VARIANT : 1'));
 
@@ -86,8 +86,8 @@ try {
   // 5. Liste des prévisions + calibration
   const fcs = await (await fetch(`${base}/api/v1/forecasts`)).json();
   assert.ok(fcs.scorecard.n_resolved >= 30);
-  assert.equal(fcs.scorecard.n_verified, 0, 'Le seed est une démonstration, pas un historique attesté');
-  assert.equal(fcs.scorecard.brier_mean, null, 'Aucun Brier réel inventé à partir du seed');
+  assert.equal(fcs.scorecard.n_verified, 0, 'The seed is a demo, not an attested history');
+  assert.equal(fcs.scorecard.brier_mean, null, 'No real Brier score invented from the seed');
 
   // 6. Rapports hebdomadaires
   const reps = await (await fetch(`${base}/api/v1/reports`)).json();
@@ -117,8 +117,8 @@ try {
     method: 'POST',
     headers: adminAuth,
     body: JSON.stringify({
-      title: 'Smoke — lecture du carnet de commandes',
-      body_md: '## Carnet\n\n' + 'Le carnet de commandes constitue un indicateur avancé de la visibilité du chiffre d’affaires. '.repeat(3),
+      title: 'Smoke — reading the order backlog',
+      body_md: '## Carnet\n\n' + 'The order backlog is a leading indicator of revenue visibility. '.repeat(3),
       tags: ['smoke'],
     }),
   });
@@ -126,13 +126,13 @@ try {
   const post = await postRes.json();
   assert.equal(post.vault.queued, false);
   assert.ok(fs.existsSync(path.join(tmp, 'vault', '15_Journal', `POST--${post.post.slug}.md`)));
-  assert.equal((await (await fetch(`${base}/api/v1/journal/${post.post.slug}`)).json()).post.title, 'Smoke — lecture du carnet de commandes');
+  assert.equal((await (await fetch(`${base}/api/v1/journal/${post.post.slug}`)).json()).post.title, 'Smoke — reading the order backlog');
 
   // 10. Administration : approbation d'une demande d'accès -> clé à moindre privilège
   const reqRes = await fetch(`${base}/api/v1/access-requests`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prenom: 'Smoke', nom: 'Test', email: 'smoke@meridien.local', profil: 'particulier', objectif: 'Vérification de bout en bout', rgpd: true }),
+    body: JSON.stringify({ prenom: 'Smoke', nom: 'Test', email: 'smoke@aegis.local', profil: 'particulier', objectif: 'End-to-end verification', rgpd: true }),
   });
   assert.equal(reqRes.status, 201);
   const reference = (await reqRes.json()).reference;
@@ -150,8 +150,8 @@ try {
   assert.ok(sitemap.includes('/analyses/AIR.PA'));
 
   console.log('Smoke E2E OK :', JSON.stringify({
-    routes_checked: ['/insider', '/politique', '/movers', '/cross-ref', '/cross-ref/AIR.PA', '/recherche', '/', '/meridien.html', '/analyses/AIR.PA', '/journal', '/methode', '/acces', '/styleguide', '/admin', '/settings', '/parametres', '/app.js', '/inconnu (404)',
-      '/api/v1/companies/AIR.PA/analyze (401 puis 201)', '/api/v1/forecasts', '/api/v1/reports', '/api/v1/journal', '/api/v1/admin/access-requests', '/api/v1/admin/insider/observations (401 puis 200)', '/health', '/robots.txt', '/sitemap.xml'],
+    routes_checked: ['/insider', '/politique', '/movers', '/cross-ref', '/cross-ref/AIR.PA', '/recherche', '/', '/aegis.html', '/analyses/AIR.PA', '/journal', '/methode', '/acces', '/styleguide', '/admin', '/settings', '/parametres', '/app.js', '/inconnu (404)',
+      '/api/v1/companies/AIR.PA/analyze (401 then 201)', '/api/v1/forecasts', '/api/v1/reports', '/api/v1/journal', '/api/v1/admin/access-requests', '/api/v1/admin/insider/observations (401 then 200)', '/health', '/robots.txt', '/sitemap.xml'],
     vault_read_before_forecast: analyzed.artifacts.stages.context.vault_read,
     forecast_p50: analyzed.forecast.p50,
     weekly_report_words: reps.reports[0].word_count,

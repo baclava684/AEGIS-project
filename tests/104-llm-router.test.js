@@ -161,7 +161,7 @@ test('401 : refroidissement long (6 h) + avertissement, aucun retry ni nouvel ap
   assert.equal(h.cooldown_kind, 'auth');
   assert.equal(h.status, 'down');
   assert.equal(h.state, 'CLOSED', 'pas une panne : le disjoncteur n’est pas ouvert');
-  assert.match(h.warning, /clé API/);
+  assert.match(h.warning, /API key/);
   assert.equal(health.warnings.length, 1);
 });
 
@@ -170,7 +170,7 @@ test('404 : refroidissement long, avertissement « introuvable »', async () => 
   await router.analyzeLayer('x', ctx(1));
   const h = router.getHealth().sources.a;
   assert.equal(h.cooldown_kind, 'not_found');
-  assert.match(h.warning, /introuvable/);
+  assert.match(h.warning, /not found/);
 });
 
 test('rpm=2 : le troisième appel dans la minute passe au fournisseur suivant, sans échec compté', async () => {

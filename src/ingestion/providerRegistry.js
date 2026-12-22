@@ -17,7 +17,7 @@ import { parseAmfPage } from './amf.js';
  * côté serveur. Aucune méthode publique ne renvoie le secret à l'API, au navigateur ou aux journaux.
  */
 
-const PENDING_VERIFICATION = 'Non vérifié dans le dépôt : consulter la documentation officielle avant usage.';
+const PENDING_VERIFICATION = 'Not verified in the repository: check the official documentation before use.';
 
 export const PROVIDER_CATALOG = Object.freeze([
   {
@@ -30,12 +30,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://data.sec.gov',
     auth_type: 'contact_header',
-    auth_note: 'Aucune clé ; en-tête User-Agent avec contact réel exigé (SEC_CONTACT_EMAIL).',
+    auth_note: 'No key; User-Agent header with a real contact required (SEC_CONTACT_EMAIL).',
     pricing: 'public',
-    coverage: 'Dépôts réglementaires US (Formulaires 3/4/5 utilisés ici : Form 4).',
-    delay: 'Publication EDGAR ; heure d’acceptation à valider sur instance autorisée.',
-    quota_note: 'Politique « fair access » de la SEC ; budget et quota partagé appliqués localement (migration 014).',
-    license_note: 'Données publiques du gouvernement US ; respecter la politique d’accès SEC.',
+    coverage: 'US regulatory filings (Forms 3/4/5; used here: Form 4).',
+    delay: 'EDGAR publication; acceptance time to be validated on an authorised instance.',
+    quota_note: 'SEC “fair access” policy; budget and shared quota applied locally (migration 014).',
+    license_note: 'US government public data; comply with the SEC access policy.',
     integration_status: 'integrated',
     sources: ['insider_edgar'],
     env_credential: null,
@@ -51,12 +51,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://www.hatvp.fr',
     auth_type: 'none',
-    auth_note: 'Aucune clé ; collecte opt-in (ENABLE_POLITICAL_FETCH).',
+    auth_note: 'No key; opt-in collection (ENABLE_POLITICAL_FETCH).',
     pricing: 'public',
-    coverage: 'Catalogue des déclarations publiées (métadonnées) ; pas de transactions.',
+    coverage: 'Catalogue of published disclosures (metadata); no transactions.',
     delay: PENDING_VERIFICATION,
     quota_note: PENDING_VERIFICATION,
-    license_note: 'Licence ouverte annoncée par la HATVP ; données personnelles : revue requise avant extraction.',
+    license_note: 'Open licence announced by the HATVP; personal data: review required before extraction.',
     integration_status: 'integrated',
     sources: ['political_hatvp'],
     env_credential: null,
@@ -64,7 +64,7 @@ export const PROVIDER_CATALOG = Object.freeze([
   },
   {
     id: 'amf_info_financiere',
-    name: 'AMF — Info-financière (DILA) et BDIF (MAR art. 19)',
+    name: 'AMF — Info-financière (DILA) and BDIF (MAR art. 19)',
     category: 'regulatory',
     priority: 1,
     country: 'FR',
@@ -72,12 +72,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://www.info-financiere.gouv.fr/api/explore/v2.1',
     auth_type: 'none',
-    auth_note: 'Aucune clé (API Explore Opendatasoft publique).',
+    auth_note: 'No key (public Explore Opendatasoft API).',
     pricing: 'public',
-    coverage: 'Information réglementée déposée auprès de l’AMF (jeu flux-amf-new-prod : résultats, droits de vote, rachats d’actions, franchissements de seuil, etc.), filtrée sur les ISIN suivis ; métadonnées et lien vers le document publié. Déclarations des dirigeants (MAR art. 19 / CMF L.621-18-2) via l’API publique BDIF `informations?typesInformation=DD` (catalogue et liens PDF ; extraction PDF non automatisée).',
-    delay: 'Publication au fil de l’eau par les diffuseurs ; job horaire 06:00-22:00. Horodatage publié en +00:00 avec un fuseau déclaré séparé : conservé brut.',
-    quota_note: 'Info-financière (Opendatasoft) : 100 enregistrements par page, offset + limit ≤ 10 000 ; collecte bornée à 2 000 enregistrements par exécution. BDIF : aucune clé ; certaines IP hors UE peuvent recevoir HTTP 500 côté AMF.',
-    license_note: 'Licence Ouverte / Etalab (fr-lo), vérifiée le 2026-12-16 dans les métadonnées du jeu : réutilisation libre avec mention de la source. La DILA signale des données personnelles possibles dans les documents et demande de répercuter ses mises à jour (relecture = mise à jour de la ligne).',
+    coverage: 'Regulated information filed with the AMF (dataset flux-amf-new-prod: earnings, voting rights, share buybacks, threshold crossings, etc.), filtered on tracked ISINs; metadata and link to the published document. Managers’ transaction notifications (MAR art. 19 / CMF L.621-18-2) via the public BDIF API `informations?typesInformation=DD` (catalogue and PDF links; PDF extraction not automated).',
+    delay: 'Published continuously by the disseminators; hourly job 06:00-22:00. Timestamp published in +00:00 with a separately declared time zone: kept raw.',
+    quota_note: 'Info-financière (Opendatasoft): 100 records per page, offset + limit ≤ 10,000; collection capped at 2,000 records per run. BDIF: no key; some non-EU IP addresses may receive HTTP 500 from the AMF.',
+    license_note: 'Licence Ouverte / Etalab (fr-lo), verified on 2026-12-16 in the dataset metadata: free reuse with source attribution. The DILA flags possible personal data in the documents and asks that its updates be carried over (re-reading = updating the row).',
     integration_status: 'integrated',
     sources: ['regulatory_amf', 'universe_paris', 'amf_bdif'],
     env_credential: null,
@@ -93,12 +93,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://disclosures-clerk.house.gov',
     auth_type: 'none',
-    auth_note: 'Aucune clé ; collecte opt-in (ENABLE_POLITICAL_FETCH=true). Archive annuelle domaine public `{YEAR}FD.zip`.',
+    auth_note: 'No key; opt-in collection (ENABLE_POLITICAL_FETCH=true). Annual public domain archive `{YEAR}FD.zip`.',
     pricing: 'public',
-    coverage: 'Catalogue des Periodic Transaction Reports (FilingType=P) de la Chambre des représentants US ; liens PDF officiels uniquement.',
-    delay: 'Publication officielle sous 30 à 45 jours après transaction (STOCK Act).',
-    quota_note: 'Archive ZIP annuelle ; mise en cache locale recommandée.',
-    license_note: 'Domaine public fédéral US (aucun mur d’acceptation de conditions).',
+    coverage: 'Catalogue of Periodic Transaction Reports (FilingType=P) of the US House of Representatives; official PDF links only.',
+    delay: 'Official publication within 30 to 45 days after the transaction (STOCK Act).',
+    quota_note: 'Annual ZIP archive; local caching recommended.',
+    license_note: 'US federal public domain (no terms-acceptance wall).',
     integration_status: 'integrated',
     sources: ['political_house_clerk'],
     env_credential: null,
@@ -106,7 +106,7 @@ export const PROVIDER_CATALOG = Object.freeze([
   },
   {
     id: 'ecb_data_portal',
-    name: 'BCE — Data Portal (SDMX 2.1)',
+    name: 'ECB — Data Portal (SDMX 2.1)',
     category: 'macro',
     priority: 1,
     country: 'EU',
@@ -114,12 +114,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://data-api.ecb.europa.eu/service/data',
     auth_type: 'none',
-    auth_note: 'Aucune clé. SDMX REST CSV (`format=csvdata`).',
+    auth_note: 'No key. SDMX REST CSV (`format=csvdata`).',
     pricing: 'public',
-    coverage: 'Taux de change de référence BCE (série EXR, quotidienne, devise/EUR ; source primaire du change), taux directeurs BCE (DFR, MRR), courbe des taux AAA (2A/10A), inflation HICP zone euro (globale et sous-jacente XEF000).',
-    delay: 'Publication officielle BCE (quotidienne pour taux/courbes, mensuelle pour HICP).',
-    quota_note: 'Client REST standard à faible concurrence (l’ancien hôte sdw-wsrest a fermé en oct. 2025).',
-    license_note: 'Politique SEBC de réutilisation (vérifiée le 2026-12-16) : réutilisation gratuite, y compris commerciale, à condition de citer la source (« Source : statistiques BCE ») et de ne pas modifier les valeurs ni les métadonnées ; pas de garantie de continuité des séries. https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html',
+    coverage: 'ECB reference exchange rates (EXR series, daily, currency/EUR; primary FX source), ECB policy rates (DFR, MRR), AAA yield curve (2Y/10Y), euro area HICP inflation (headline and core XEF000).',
+    delay: 'Official ECB publication (daily for rates/curves, monthly for HICP).',
+    quota_note: 'Standard REST client with low concurrency (the former sdw-wsrest host closed in Oct. 2025).',
+    license_note: 'ESCB reuse policy (verified on 2026-12-16): free reuse, including commercial, provided the source is cited (“Source : statistiques BCE”) and neither the values nor the metadata are modified; no guarantee of series continuity. https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html',
     integration_status: 'integrated',
     sources: ['macro_ecb', 'macro_ecb_fx'],
     env_credential: null,
@@ -127,7 +127,7 @@ export const PROVIDER_CATALOG = Object.freeze([
   },
   {
     id: 'us_treasury',
-    name: 'US Treasury (courbe des taux)',
+    name: 'US Treasury (yield curve)',
     category: 'macro',
     priority: 1,
     country: 'US',
@@ -135,12 +135,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv',
     auth_type: 'none',
-    auth_note: 'Aucune clé. CSV annuel officiel Daily Treasury Par Yield Curve Rates (1990 à aujourd’hui).',
+    auth_note: 'No key. Official annual Daily Treasury Par Yield Curve Rates CSV (1990 to today).',
     pricing: 'public',
-    coverage: 'Rendements US Treasury CMT 3M, 2A, 5A, 10A, 30A pour taux sans risque USD et pente de courbe.',
-    delay: 'Publication quotidienne officielle vers 18h ET (jours ouvrés).',
-    quota_note: 'Cache HTTP conditionnel local (6 h) ; plafond de politesse 5/min, 60/j.',
-    license_note: 'Domaine public fédéral US.',
+    coverage: 'US Treasury CMT yields 3M, 2Y, 5Y, 10Y, 30Y for the USD risk-free rate and curve slope.',
+    delay: 'Official daily publication around 6 pm ET (business days).',
+    quota_note: 'Local conditional HTTP cache (6 h); politeness cap 5/min, 60/day.',
+    license_note: 'US federal public domain.',
     integration_status: 'integrated',
     sources: ['macro_us_treasury'],
     env_credential: null,
@@ -156,12 +156,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://fred.stlouisfed.org/graph/fredgraph.csv',
     auth_type: 'none',
-    auth_note: 'Aucune clé requise pour `fredgraph.csv` (VIXCLS, BAMLH0A0HYM2, BAMLC0A0CM, T10Y2Y, FEDFUNDS, DGS10, DGS2, UNRATE, CPIAUCSL).',
+    auth_note: 'No key required for `fredgraph.csv` (VIXCLS, BAMLH0A0HYM2, BAMLC0A0CM, T10Y2Y, FEDFUNDS, DGS10, DGS2, UNRATE, CPIAUCSL).',
     pricing: 'public',
-    coverage: 'Volatilité (VIX), spreads de crédit (HY/IG OAS), pente 10A−2A, Fed Funds, emploi et inflation US.',
-    delay: 'Quotidienne ou mensuelle selon série (un jour ouvré de délai sur certaines séries).',
-    quota_note: 'Cache HTTP conditionnel local (6 h) ; plafond de politesse 5/min, 120/j.',
-    license_note: 'Données publiques St. Louis Fed / vérifier droits tiers ICE BofA selon redistribution.',
+    coverage: 'Volatility (VIX), credit spreads (HY/IG OAS), 10Y−2Y slope, Fed Funds, US employment and inflation.',
+    delay: 'Daily or monthly depending on the series (one business day of delay on some series).',
+    quota_note: 'Local conditional HTTP cache (6 h); politeness cap 5/min, 120/day.',
+    license_note: 'St. Louis Fed public data / check ICE BofA third-party rights before redistribution.',
     integration_status: 'integrated',
     sources: ['macro_fred'],
     env_credential: null,
@@ -177,12 +177,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data',
     auth_type: 'none',
-    auth_note: 'Aucune clé. API Dissemination JSON-stat 2.0 (une_rt_m, prc_hicp_minr, prc_hicp_midx).',
+    auth_note: 'No key. JSON-stat 2.0 Dissemination API (une_rt_m, prc_hicp_minr, prc_hicp_midx).',
     pricing: 'public',
-    coverage: 'Chômage zone euro (EA20), inflation IPCH annuelle et indice base 2015=100 (recoupement indépendant BCE).',
-    delay: 'Publication mensuelle officielle Eurostat (statuts p provisoire, e estimé, b rupture).',
-    quota_note: 'Cache HTTP conditionnel local (12 h) ; plafond de politesse 5/min, 120/j.',
-    license_note: 'Réutilisation autorisée par la Commission européenne avec attribution de la source.',
+    coverage: 'Euro area unemployment (EA20), annual HICP inflation and index base 2015=100 (independent ECB cross-check).',
+    delay: 'Official monthly Eurostat publication (flags p provisional, e estimated, b break).',
+    quota_note: 'Local conditional HTTP cache (12 h); politeness cap 5/min, 120/day.',
+    license_note: 'Reuse authorised by the European Commission with source attribution.',
     integration_status: 'integrated',
     sources: ['macro_eurostat'],
     env_credential: null,
@@ -198,12 +198,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://api.worldbank.org/v2',
     auth_type: 'none',
-    auth_note: 'Aucune clé requise (JSON public, cache HTTP 24 h).',
+    auth_note: 'No key required (public JSON, 24 h HTTP cache).',
     pricing: 'public',
-    coverage: 'Croissance PIB réel, inflation CPI, dette publique % PIB pour EMU, USA, FRA, DEU.',
-    delay: 'Publication annuelle / trimestrielle officielle Banque mondiale.',
-    quota_note: 'Cache local 24 h ; plafond de politesse 5/min, 60/j.',
-    license_note: 'Licence CC BY 4.0 (attribution Banque mondiale).',
+    coverage: 'Real GDP growth, CPI inflation, government debt % of GDP for EMU, USA, FRA, DEU.',
+    delay: 'Official annual / quarterly World Bank release.',
+    quota_note: 'Local cache 24 h; politeness cap 5/min, 60/day.',
+    license_note: 'CC BY 4.0 licence (World Bank attribution).',
     integration_status: 'integrated',
     sources: ['macro_global'],
     env_credential: null,
@@ -219,12 +219,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://markets.newyorkfed.org/api',
     auth_type: 'none',
-    auth_note: 'Aucune clé requise (JSON officiel public).',
+    auth_note: 'No key required (official public JSON).',
     pricing: 'public',
-    coverage: 'Taux de référence SOFR, EFFR, OBFR, volumes repo et stress de financement USD.',
-    delay: 'Publication quotidienne officielle NY Fed.',
-    quota_note: 'Cache local 1 h ; plafond de politesse 5/min, 120/j.',
-    license_note: 'Domaine public fédéral US (Réserve fédérale de New York).',
+    coverage: 'SOFR, EFFR, OBFR reference rates, repo volumes and USD funding stress.',
+    delay: 'Official daily NY Fed release.',
+    quota_note: 'Local cache 1 h; politeness cap 5/min, 120/day.',
+    license_note: 'US federal public domain (Federal Reserve Bank of New York).',
     integration_status: 'integrated',
     sources: ['macro_global'],
     env_credential: null,
@@ -240,12 +240,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://www.imf.org/external/datamapper/api/v1',
     auth_type: 'none',
-    auth_note: 'Aucune clé requise (JSON officiel public).',
+    auth_note: 'No key required (official public JSON).',
     pricing: 'public',
-    coverage: 'PIB réel (NGDP_RPCH), inflation, dette brute % PIB (USA, FRA, DEU, EUR, CHN, JPN).',
-    delay: 'Publication WEO semi-annuelle officielle FMI.',
-    quota_note: 'Cache local 24 h ; plafond de politesse 5/min, 60/j.',
-    license_note: 'Données publiques FMI avec mention de source.',
+    coverage: 'Real GDP (NGDP_RPCH), inflation, gross debt % of GDP (USA, FRA, DEU, EUR, CHN, JPN).',
+    delay: 'Official semi-annual IMF WEO release.',
+    quota_note: 'Local cache 24 h; politeness cap 5/min, 60/day.',
+    license_note: 'IMF public data with source attribution.',
     integration_status: 'integrated',
     sources: ['macro_global'],
     env_credential: null,
@@ -261,12 +261,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://stats.bis.org/api/v2/data/dataflow/BIS',
     auth_type: 'none',
-    auth_note: 'Aucune clé requise (SDMX CSV officiel v2).',
+    auth_note: 'No key required (official SDMX CSV v2).',
     pricing: 'public',
-    coverage: 'Taux directeurs banques centrales (WS_CBP : US, XM, GB, JP, CH).',
-    delay: 'Publication mensuelle officielle Banque des règlements internationaux.',
-    quota_note: 'Cache local 12 h ; plafond de politesse 5/min, 60/j.',
-    license_note: 'Réutilisation autorisée par la BRI avec attribution.',
+    coverage: 'Central bank policy rates (WS_CBP: US, XM, GB, JP, CH).',
+    delay: 'Official monthly publication of the Bank for International Settlements.',
+    quota_note: 'Local cache 12 h; politeness cap 5/min, 60/day.',
+    license_note: 'Reuse authorised by the BIS with attribution.',
     integration_status: 'integrated',
     sources: ['macro_global'],
     env_credential: null,
@@ -274,7 +274,7 @@ export const PROVIDER_CATALOG = Object.freeze([
   },
   {
     id: 'oecd_sdmx',
-    name: 'OCDE SDMX Data Explorer',
+    name: 'OECD SDMX Data Explorer',
     category: 'macro',
     priority: 1,
     country: 'INTL',
@@ -282,12 +282,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://sdmx.oecd.org/public/rest/data',
     auth_type: 'none',
-    auth_note: 'Aucune clé requise (SDMX CSV officiel).',
+    auth_note: 'No key required (official SDMX CSV).',
     pricing: 'public',
-    coverage: 'Indicateurs avancés composites CLI (EA20, USA, FRA, DEU, JPN, CHN).',
-    delay: 'Publication mensuelle officielle OCDE.',
-    quota_note: 'Cache local 12 h ; plafond de politesse 5/min, 60/j.',
-    license_note: 'Données ouvertes OCDE avec attribution.',
+    coverage: 'Composite leading indicators CLI (EA20, USA, FRA, DEU, JPN, CHN).',
+    delay: 'Official monthly OECD release.',
+    quota_note: 'Local cache 12 h; politeness cap 5/min, 60/day.',
+    license_note: 'OECD open data with attribution.',
     integration_status: 'integrated',
     sources: ['macro_global'],
     env_credential: null,
@@ -303,12 +303,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://api.bls.gov/publicAPI/v2/timeseries/data/',
     auth_type: 'none',
-    auth_note: 'Aucune clé pour le palier 25 req/j (POST JSON officiel ; clé gratuite optionnelle 500/j).',
+    auth_note: 'No key for the 25 req/day tier (official JSON POST; optional free key 500/day).',
     pricing: 'public',
-    coverage: 'CPI-U, Core CPI, chômage LNS14000000, Non-Farm Payrolls CES0000000001.',
-    delay: 'Publication officielle US Bureau of Labor Statistics.',
-    quota_note: 'Plafond local : 5/min, 25/j sans clé.',
-    license_note: 'Domaine public fédéral US.',
+    coverage: 'CPI-U, Core CPI, unemployment LNS14000000, Non-Farm Payrolls CES0000000001.',
+    delay: 'Official US Bureau of Labor Statistics release.',
+    quota_note: 'Local cap: 5/min, 25/day without a key.',
+    license_note: 'US federal public domain.',
     integration_status: 'integrated',
     sources: ['macro_global'],
     env_credential: null,
@@ -324,11 +324,11 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://bdm.insee.fr/series/sdmx/data/SERIES_BDM',
     auth_type: 'none',
-    auth_note: 'Aucune clé requise (SDMX XML public INSEE).',
+    auth_note: 'No key required (public INSEE SDMX XML).',
     pricing: 'public',
-    coverage: 'IPC France, chômage BIT, climat des affaires souverain français.',
-    delay: 'Publication officielle INSEE.',
-    quota_note: 'Cache local 12 h ; plafond de politesse 5/min, 60/j.',
+    coverage: 'France CPI, ILO unemployment, French sovereign business climate.',
+    delay: 'Official INSEE release.',
+    quota_note: 'Local cache 12 h; politeness cap 5/min, 60/day.',
     license_note: 'Licence Ouverte 2.0 Etalab / INSEE.',
     integration_status: 'integrated',
     sources: ['macro_global'],
@@ -345,12 +345,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://api.coingecko.com/api/v3',
     auth_type: 'none',
-    auth_note: 'Aucune clé pour les appels publics ponctuels (cache local 15 min).',
+    auth_note: 'No key for occasional public calls (15 min local cache).',
     pricing: 'public',
-    coverage: 'BTC/USD et ETH/USD spot + variation 24 h (baromètre liquidité / appétit au risque).',
-    delay: 'Quasi temps réel / agrégé.',
-    quota_note: 'Plafond local conservateur : 5/min, 120/j.',
-    license_note: 'Usage interne avec attribution CoinGecko.',
+    coverage: 'BTC/USD and ETH/USD spot + 24 h change (liquidity / risk appetite gauge).',
+    delay: 'Near real time / aggregated.',
+    quota_note: 'Conservative local cap: 5/min, 120/day.',
+    license_note: 'Internal use with CoinGecko attribution.',
     integration_status: 'integrated',
     sources: ['macro_global'],
     env_credential: null,
@@ -358,7 +358,7 @@ export const PROVIDER_CATALOG = Object.freeze([
   },
   {
     id: 'frankfurter',
-    name: 'Frankfurter (taux BCE)',
+    name: 'Frankfurter (ECB rates)',
     category: 'macro',
     priority: 2,
     country: 'EU',
@@ -366,12 +366,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://api.frankfurter.dev/v2',
     auth_type: 'none',
-    auth_note: 'Aucune clé. Point épinglé : `/v2/providers/ecb/rates` (source BCE exclusive).',
+    auth_note: 'No key. Pinned endpoint: `/v2/providers/ecb/rates` (ECB source only).',
     pricing: 'public',
-    coverage: 'Taux de change de référence publiés par la BCE.',
-    delay: 'Publication quotidienne BCE (jours ouvrés).',
-    quota_note: 'Public sans clé ; usage raisonnable recommandé.',
-    license_note: 'Open source (MIT) ; données de référence BCE.',
+    coverage: 'Reference exchange rates published by the ECB.',
+    delay: 'Daily ECB publication (business days).',
+    quota_note: 'Public without a key; reasonable use recommended.',
+    license_note: 'Open source (MIT); ECB reference data.',
     integration_status: 'integrated',
     sources: ['macro_frankfurter'],
     env_credential: null,
@@ -379,7 +379,7 @@ export const PROVIDER_CATALOG = Object.freeze([
   },
   {
     id: 'macro_official',
-    name: 'Séries macro officielles (BCE, Eurostat, OCDE)',
+    name: 'Official macro series (ECB, Eurostat, OECD)',
     category: 'macro',
     priority: 1,
     country: 'EU',
@@ -387,12 +387,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: null,
     auth_type: 'none',
-    auth_note: 'Aucune clé (BCE SDMX, Eurostat JSON-stat, OCDE SDMX).',
+    auth_note: 'No key (ECB SDMX, Eurostat JSON-stat, OECD SDMX).',
     pricing: 'public',
-    coverage: '€STR, taux de dépôt BCE, courbe AAA 2 et 10 ans, IPCH zone euro et France, chômage France, indicateurs avancés OCDE (France, Allemagne, États-Unis, G7). Historique depuis 2000.',
-    delay: 'Quotidien (BCE) ou mensuel (Eurostat, OCDE), selon la publication.',
-    quota_note: 'Aucun quota publié ; 11 requêtes séquentielles toutes les 6 h.',
-    license_note: 'BCE : citer « Source : statistiques BCE » ; Eurostat : réutilisation avec mention de la source ; OCDE : conditions OCDE. Stocké hors score (macro_observations).',
+    coverage: '€STR, ECB deposit rate, AAA 2 and 10 year curve, HICP for the euro area and France, French unemployment, OECD leading indicators (France, Germany, United States, G7). History since 2000.',
+    delay: 'Daily (ECB) or monthly (Eurostat, OECD), depending on the release.',
+    quota_note: 'No published quota; 11 sequential requests every 6 h.',
+    license_note: 'ECB: cite “Source : statistiques BCE”; Eurostat: reuse with source attribution; OECD: OECD terms. Stored outside the score (macro_observations).',
     integration_status: 'integrated',
     sources: ['macro_series'],
     env_credential: null,
@@ -400,7 +400,7 @@ export const PROVIDER_CATALOG = Object.freeze([
   },
   {
     id: 'gleif',
-    name: 'GLEIF (LEI) et OpenFIGI (FIGI)',
+    name: 'GLEIF (LEI) and OpenFIGI (FIGI)',
     category: 'reference',
     priority: 2,
     country: 'INTL',
@@ -408,12 +408,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://api.gleif.org/api/v1',
     auth_type: 'none',
-    auth_note: 'Aucune clé (GLEIF) ; OpenFIGI fonctionne sans clé avec un débit réduit.',
+    auth_note: 'No key (GLEIF); OpenFIGI works without a key at a reduced rate.',
     pricing: 'public',
-    coverage: 'ISIN → LEI (GLEIF) et ISIN → FIGI / ticker (OpenFIGI) pour la table companies.',
-    delay: 'Hebdomadaire (dimanche 05:10).',
-    quota_note: 'OpenFIGI sans clé : lots de 10, 2,5 s entre lots.',
-    license_note: 'GLEIF : données sous licence CC0. OpenFIGI : conditions Bloomberg OpenFIGI (à revérifier).',
+    coverage: 'ISIN → LEI (GLEIF) and ISIN → FIGI / ticker (OpenFIGI) for the companies table.',
+    delay: 'Weekly (Sunday 05:10).',
+    quota_note: 'OpenFIGI without a key: batches of 10, 2.5 s between batches.',
+    license_note: 'GLEIF: data under the CC0 licence. OpenFIGI: Bloomberg OpenFIGI terms (to be rechecked).',
     integration_status: 'integrated',
     sources: ['reference_identifiers'],
     env_credential: null,
@@ -421,7 +421,7 @@ export const PROVIDER_CATALOG = Object.freeze([
   },
   {
     id: 'openfigi',
-    name: 'OpenFIGI (clé facultative)',
+    name: 'OpenFIGI (optional key)',
     category: 'reference',
     priority: 3,
     country: 'INTL',
@@ -429,10 +429,10 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: 'https://www.openfigi.com/user/signup',
     base_url: 'https://api.openfigi.com/v3',
     auth_type: 'api_key',
-    auth_note: 'Facultative : sans clé, le référentiel fonctionne avec un débit réduit.',
+    auth_note: 'Optional: without a key, the reference data works at a reduced rate.',
     pricing: 'public',
-    coverage: 'Augmente le débit du job ingest_reference.',
-    delay: 'Hebdomadaire.',
+    coverage: 'Raises the throughput of the ingest_reference job.',
+    delay: 'Weekly.',
     quota_note: PENDING_VERIFICATION,
     license_note: PENDING_VERIFICATION,
     integration_status: 'integrated',
@@ -442,7 +442,7 @@ export const PROVIDER_CATALOG = Object.freeze([
   },
   {
     id: 'gdelt',
-    name: 'GDELT DOC 2.0 (actualités mondiales)',
+    name: 'GDELT DOC 2.0 (world news)',
     category: 'news',
     priority: 2,
     country: 'INTL',
@@ -450,12 +450,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://api.gdeltproject.org/api/v2/doc/doc',
     auth_type: 'none',
-    auth_note: 'Aucune clé ; 1 requête toutes les 5 s au plus.',
+    auth_note: 'No key; at most 1 request every 5 s.',
     pricing: 'public',
-    coverage: 'Articles de presse mondiaux FR/EN par société suivie (titre, lien, domaine, date) ; tonalité lexicale du titre, comme les flux RSS.',
-    delay: 'Job horaire 06:00-23:00 ; fenêtre de 3 jours.',
-    quota_note: 'Limite publiée : 1 requête / 5 s ; réponse 429 au-delà.',
-    license_note: 'Accès libre ; les articles restent la propriété de leurs éditeurs (titre + lien seulement).',
+    coverage: 'FR/EN news articles worldwide per tracked company (title, link, domain, date); lexical tone of the title, like the RSS feeds.',
+    delay: 'Hourly job 06:00-23:00; 3-day window.',
+    quota_note: 'Published limit: 1 request / 5 s; 429 response beyond that.',
+    license_note: 'Free access; articles remain the property of their publishers (title + link only).',
     integration_status: 'integrated',
     sources: ['news_gdelt'],
     env_credential: null,
@@ -463,7 +463,7 @@ export const PROVIDER_CATALOG = Object.freeze([
   },
   {
     id: 'stooq',
-    name: 'Stooq (cours CSV)',
+    name: 'Stooq (CSV prices)',
     category: 'market',
     priority: 3,
     country: 'INTL',
@@ -471,12 +471,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://stooq.com',
     auth_type: 'none',
-    auth_note: 'Aucune clé ; URL configurable (QUOTES_PRIMARY_URL).',
+    auth_note: 'No key; configurable URL (QUOTES_PRIMARY_URL).',
     pricing: 'public',
     coverage: PENDING_VERIFICATION,
-    delay: 'Données potentiellement retardées.',
+    delay: 'Data may be delayed.',
     quota_note: PENDING_VERIFICATION,
-    license_note: 'Conditions d’utilisation à vérifier avant usage hors recherche personnelle.',
+    license_note: 'Terms of use to be checked before any use beyond personal research.',
     integration_status: 'integrated',
     sources: ['quotes_primary'],
     env_credential: null,
@@ -484,7 +484,7 @@ export const PROVIDER_CATALOG = Object.freeze([
   },
   {
     id: 'yahoo_chart',
-    name: 'Yahoo Finance (chart, non officiel)',
+    name: 'Yahoo Finance (chart, unofficial)',
     category: 'market',
     priority: 3,
     country: 'INTL',
@@ -492,12 +492,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: null,
     base_url: 'https://query1.finance.yahoo.com',
     auth_type: 'none',
-    auth_note: 'Point d’accès non documenté officiellement ; peut changer sans préavis.',
+    auth_note: 'Endpoint not officially documented; may change without notice.',
     pricing: 'public',
-    coverage: 'Cours de repli et historique des dividendes.',
-    delay: 'Données potentiellement retardées.',
+    coverage: 'Fallback prices and dividend history.',
+    delay: 'Data may be delayed.',
     quota_note: PENDING_VERIFICATION,
-    license_note: 'Conditions d’utilisation Yahoo à vérifier ; ne jamais remplacer un document réglementaire.',
+    license_note: 'Yahoo terms of use to be checked; never replace a regulatory document.',
     integration_status: 'integrated',
     sources: ['quotes_fallback', 'dividends_yahoo'],
     env_credential: null,
@@ -513,12 +513,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: 'https://site.financialmodelingprep.com/register',
     base_url: 'https://financialmodelingprep.com/stable',
     auth_type: 'api_key',
-    auth_note: 'Clé personnelle (Admin › Fournisseurs) ou FMP_API_KEY.',
-    pricing: 'freemium — palier gratuit et endpoints couverts à vérifier',
-    coverage: 'Cours et résultats ; couverture par endpoint dépendante du plan.',
+    auth_note: 'Personal key (Admin › Providers) or FMP_API_KEY.',
+    pricing: 'freemium — free tier and covered endpoints to be verified',
+    coverage: 'Prices and earnings results; per-endpoint coverage depends on the plan.',
     delay: PENDING_VERIFICATION,
     quota_note: PENDING_VERIFICATION,
-    license_note: 'Conditions du plan souscrit.',
+    license_note: 'Terms of the subscribed plan.',
     integration_status: 'integrated',
     sources: ['quotes_fmp'],
     // earnings_feed : repli FMP gaté par resolveSecret ; un flux sous licence EARNINGS_FEED_URL reste indépendant.
@@ -535,12 +535,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: 'https://www.alphavantage.co/support/#api-key',
     base_url: 'https://www.alphavantage.co',
     auth_type: 'api_key',
-    auth_note: 'Clé personnelle gratuite (Admin › Fournisseurs ou ALPHA_VANTAGE_API_KEY).',
-    pricing: 'freemium — palier gratuit : 25 req/jour, 5 req/min (usage personnel)',
-    coverage: 'Cours (GLOBAL_QUOTE), historique compact 100 j (TIME_SERIES_DAILY), résultats trimestriels (EARNINGS). Suffixe Paris `.PAR` non vérifié en réel (aucune clé).',
-    delay: 'Fin de journée / temps différé selon marché.',
-    quota_note: 'Plafond strict appliqué localement : 5 req/min et 25 req/jour (UTC) dans provider_usage.',
-    license_note: 'Usage personnel selon les CGU Alpha Vantage ; outputsize=full et DAILY_ADJUSTED sont premium.',
+    auth_note: 'Free personal key (Admin › Providers or ALPHA_VANTAGE_API_KEY).',
+    pricing: 'freemium — free tier: 25 req/day, 5 req/min (personal use)',
+    coverage: 'Prices (GLOBAL_QUOTE), 100-day compact history (TIME_SERIES_DAILY), quarterly results (EARNINGS). Paris `.PAR` suffix not verified live (no key).',
+    delay: 'End of day / delayed depending on the market.',
+    quota_note: 'Strict cap applied locally: 5 req/min and 25 req/day (UTC) in provider_usage.',
+    license_note: 'Personal use under the Alpha Vantage terms of service; outputsize=full and DAILY_ADJUSTED are premium.',
     integration_status: 'integrated',
     sources: ['quotes_alpha_vantage'],
     env_credential: 'alphaVantageApiKey',
@@ -556,12 +556,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: 'https://finnhub.io/register',
     base_url: 'https://finnhub.io/api/v1',
     auth_type: 'api_key',
-    auth_note: 'Clé personnelle gratuite via en-tête X-Finnhub-Token (Admin › Fournisseurs ou FINNHUB_API_KEY).',
-    pricing: 'freemium — palier gratuit : 60 req/min',
-    coverage: 'Cours (/quote), actualités société 1 an (/company-news), résultats (/stock/earnings). Palier gratuit : actions US seulement (page pricing, 2026-12-16) ; l’Europe exige l’offre mondiale.',
-    delay: 'Temps réel US limité / différé selon place.',
-    quota_note: 'Plafond local : 60 req/min (UTC) dans provider_usage.',
-    license_note: 'Certains endpoints (/stock/candle, dividendes, insider) peuvent requérir un plan payant.',
+    auth_note: 'Free personal key via the X-Finnhub-Token header (Admin › Providers or FINNHUB_API_KEY).',
+    pricing: 'freemium — free tier: 60 req/min',
+    coverage: 'Prices (/quote), 1 year of company news (/company-news), earnings results (/stock/earnings). Free tier: US stocks only (pricing page, 2026-12-16); Europe requires the global plan.',
+    delay: 'US real time limited / delayed depending on the exchange.',
+    quota_note: 'Local cap: 60 req/min (UTC) in provider_usage.',
+    license_note: 'Some endpoints (/stock/candle, dividends, insider) may require a paid plan.',
     integration_status: 'integrated',
     sources: ['quotes_finnhub'],
     env_credential: 'finnhubApiKey',
@@ -577,12 +577,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: 'https://twelvedata.com/register',
     base_url: 'https://api.twelvedata.com',
     auth_type: 'api_key',
-    auth_note: 'Clé personnelle gratuite via en-tête Authorization: apikey (Admin › Fournisseurs ou TWELVE_DATA_API_KEY).',
-    pricing: 'freemium — palier gratuit Basic : 8 crédits/min, 800 crédits/jour',
-    coverage: 'Cours (/quote), historique OHLCV (/time_series), dividendes (/dividends). Euronext non garanti au palier gratuit (dès l’offre Grow, page pricing 2026-12-16).',
-    delay: 'Fin de journée / temps différé selon place.',
-    quota_note: 'Plafond local : 8 req/min et 800 req/jour (UTC) dans provider_usage.',
-    license_note: 'Usage personnel/interne selon le plan Basic Twelve Data.',
+    auth_note: 'Free personal key via the Authorization: apikey header (Admin › Providers or TWELVE_DATA_API_KEY).',
+    pricing: 'freemium — free Basic tier: 8 credits/min, 800 credits/day',
+    coverage: 'Prices (/quote), OHLCV history (/time_series), dividends (/dividends). Euronext not guaranteed on the free tier (from the Grow plan, pricing page 2026-12-16).',
+    delay: 'End of day / delayed depending on the exchange.',
+    quota_note: 'Local cap: 8 req/min and 800 req/day (UTC) in provider_usage.',
+    license_note: 'Personal/internal use under the Twelve Data Basic plan.',
     integration_status: 'integrated',
     sources: ['quotes_twelve_data'],
     env_credential: 'twelveDataApiKey',
@@ -598,12 +598,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: 'https://www.tiingo.com/account/api/token',
     base_url: 'https://api.tiingo.com',
     auth_type: 'api_key',
-    auth_note: 'Clé personnelle gratuite via en-tête Authorization: Token (Admin › Fournisseurs ou TIINGO_API_KEY).',
-    pricing: 'freemium — Starter gratuit : 50 req/h, 1 000 req/j, 500 symboles/mois',
-    coverage: '30+ ans d’historique EOD ajusté (splits/dividendes) + cours consolidés US 24×5.',
-    delay: 'Fin de journée / temps réel US IEX.',
-    quota_note: 'Plafond local : 50 req/h et 1 000 req/j (UTC). Meilleur ratio gratuit pour backtests US.',
-    license_note: 'Usage personnel/interne uniquement sur le plan Starter (pas de redistribution publique).',
+    auth_note: 'Free personal key via the Authorization: Token header (Admin › Providers or TIINGO_API_KEY).',
+    pricing: 'freemium — free Starter: 50 req/h, 1,000 req/day, 500 symbols/month',
+    coverage: '30+ years of adjusted EOD history (splits/dividends) + US 24×5 consolidated prices.',
+    delay: 'End of day / US IEX real time.',
+    quota_note: 'Local cap: 50 req/h and 1,000 req/day (UTC). Best free ratio for US backtests.',
+    license_note: 'Personal/internal use only on the Starter plan (no public redistribution).',
     integration_status: 'integrated',
     sources: ['quotes_tiingo'],
     env_credential: 'tiingoApiKey',
@@ -619,12 +619,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: 'https://eodhd.com/register',
     base_url: 'https://eodhd.com/api',
     auth_type: 'api_key',
-    auth_note: 'Clé personnelle gratuite (Admin › Fournisseurs ou EODHD_API_KEY) ; URL toujours masquée.',
-    pricing: 'freemium — palier gratuit : 20 req/jour, 1 an d’historique EOD',
-    coverage: 'Cours et historique ajusté EOD actions EU/US (.PA, .US, .XETRA), ETF, FX. Euronext (suffixes .PA / .AS) ; Paris non vérifié en réel (aucune clé).',
-    delay: 'Fin de journée.',
-    quota_note: 'Plafond strict local : 20 req/jour (UTC) dans provider_usage.',
-    license_note: 'Usage personnel selon le plan gratuit EODHD.',
+    auth_note: 'Free personal key (Admin › Providers or EODHD_API_KEY); URL always masked.',
+    pricing: 'freemium — free tier: 20 req/day, 1 year of EOD history',
+    coverage: 'Prices and adjusted EOD history for EU/US stocks (.PA, .US, .XETRA), ETFs, FX. Euronext (.PA / .AS suffixes); Paris not verified live (no key).',
+    delay: 'End of day.',
+    quota_note: 'Strict local cap: 20 req/day (UTC) in provider_usage.',
+    license_note: 'Personal use under the EODHD free plan.',
     integration_status: 'integrated',
     sources: ['quotes_eodhd'],
     env_credential: 'eodhdApiKey',
@@ -640,12 +640,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: 'https://polygon.io/dashboard/signup',
     base_url: 'https://api.polygon.io',
     auth_type: 'api_key',
-    auth_note: 'Clé gratuite via en-tête Authorization: Bearer (POLYGON_API_KEY ou Admin › Fournisseurs).',
-    pricing: 'freemium — palier gratuit : 5 req/min',
-    coverage: 'Cours EOD OHLCV ajustés (/v2/aggs/ticker/{SYMBOL}/prev) actions et ETF US.',
-    delay: 'Fin de journée.',
-    quota_note: 'Plafond local : 5 req/min.',
-    license_note: 'Usage personnel selon conditions Polygon.io.',
+    auth_note: 'Free key via the Authorization: Bearer header (POLYGON_API_KEY or Admin › Providers).',
+    pricing: 'freemium — free tier: 5 req/min',
+    coverage: 'Adjusted EOD OHLCV prices (/v2/aggs/ticker/{SYMBOL}/prev) for US stocks and ETFs.',
+    delay: 'End of day.',
+    quota_note: 'Local cap: 5 req/min.',
+    license_note: 'Personal use under Polygon.io terms.',
     integration_status: 'integrated',
     sources: ['quotes_polygon'],
     env_credential: 'polygonApiKey',
@@ -661,12 +661,12 @@ export const PROVIDER_CATALOG = Object.freeze([
     signup_url: 'https://www.eia.gov/opendata/register.php',
     base_url: 'https://api.eia.gov/v2',
     auth_type: 'api_key',
-    auth_note: 'Clé gratuite obligatoire EIA (EIA_API_KEY ou Admin › Fournisseurs) ; jamais journalisée.',
-    pricing: 'public avec clé gratuite',
-    coverage: 'Prix spot officiels WTI (RWTC) et Brent (RBRTE) — alpha énergie & inflation.',
-    delay: 'Publication officielle US Energy Information Administration.',
-    quota_note: 'Cache local 6 h ; plafond local : 5/min, 250/j.',
-    license_note: 'Domaine public fédéral US.',
+    auth_note: 'Free EIA key required (EIA_API_KEY or Admin › Providers); never logged.',
+    pricing: 'public with free key',
+    coverage: 'Official WTI (RWTC) and Brent (RBRTE) spot prices — energy & inflation alpha.',
+    delay: 'Official US Energy Information Administration release.',
+    quota_note: 'Local cache 6 h; local cap: 5/min, 250/day.',
+    license_note: 'US federal public domain.',
     integration_status: 'integrated',
     sources: ['macro_eia'],
     env_credential: 'eiaApiKey',
@@ -678,13 +678,13 @@ const CATALOG_BY_ID = new Map(PROVIDER_CATALOG.map((p) => [p.id, p]));
 const MAX_SECRET_LENGTH = 512;
 
 export const TEST_STATUS_MESSAGES = Object.freeze({
-  ok: 'Réponse valide du fournisseur.',
-  auth_failed: 'Identifiant refusé par le fournisseur.',
-  quota_exceeded: 'Quota ou limite de débit atteint selon le fournisseur.',
-  unreachable: 'Fournisseur injoignable (réseau, délai ou refus de connexion).',
-  unexpected_response: 'Réponse inattendue : format ou statut non reconnu.',
-  live_disabled: 'Test non exécuté : ENABLE_LIVE_FETCH=false (aucun appel réseau).',
-  not_supported: 'Aucun test automatique défini pour ce fournisseur.',
+  ok: 'Valid response from the provider.',
+  auth_failed: 'Credential rejected by the provider.',
+  quota_exceeded: 'Quota or rate limit reached according to the provider.',
+  unreachable: 'Provider unreachable (network, timeout or connection refused).',
+  unexpected_response: 'Unexpected response: unrecognised format or status.',
+  live_disabled: 'Test not run: ENABLE_LIVE_FETCH=false (no network call).',
+  not_supported: 'No automated test defined for this provider.',
 });
 
 function httpError(statusCode, message, code) {
@@ -696,10 +696,10 @@ function httpError(statusCode, message, code) {
 
 /** Valide un secret soumis : chaîne imprimable, sans espace interne, longueur bornée. */
 export function validateSecretInput(raw) {
-  if (typeof raw !== 'string') throw httpError(400, 'Champ « secret » (chaîne) requis.');
+  if (typeof raw !== 'string') throw httpError(400, 'Field “secret” (string) required.');
   const value = raw.trim();
-  if (value.length < 8 || value.length > MAX_SECRET_LENGTH) throw httpError(400, `Le secret doit contenir entre 8 et ${MAX_SECRET_LENGTH} caractères.`);
-  if (!/^[\x21-\x7e]+$/.test(value)) throw httpError(400, 'Le secret ne doit contenir que des caractères ASCII imprimables, sans espace.');
+  if (value.length < 8 || value.length > MAX_SECRET_LENGTH) throw httpError(400, `The secret must contain between 8 and ${MAX_SECRET_LENGTH} characters.`);
+  if (!/^[\x21-\x7e]+$/.test(value)) throw httpError(400, 'The secret must contain only printable ASCII characters, without spaces.');
   return value;
 }
 
@@ -708,7 +708,7 @@ async function timedFetch(fetchImpl, url, { headers = {}, timeoutMs }) {
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetchImpl(url, {
-      headers: { 'User-Agent': 'Meridien/1.0 provider-test', Accept: 'application/json', ...headers },
+      headers: { 'User-Agent': 'AEGIS/1.0 provider-test', Accept: 'application/json', ...headers },
       redirect: 'error',
       signal: controller.signal,
     });
@@ -849,15 +849,15 @@ export class ProviderRegistry {
 
   #provider(id) {
     const entry = CATALOG_BY_ID.get(String(id || ''));
-    if (!entry) throw httpError(404, `Fournisseur inconnu : ${String(id).slice(0, 64)}`);
+    if (!entry) throw httpError(404, `Unknown provider: ${String(id).slice(0, 64)}`);
     return entry;
   }
 
   #requireBox() {
     if (!this.box) {
       throw httpError(503, this.keyStatus === 'invalid'
-        ? 'PROVIDER_SECRETS_KEY invalide : 32 octets en base64 ou 64 caractères hexadécimaux attendus.'
-        : 'Stockage chiffré indisponible : définissez PROVIDER_SECRETS_KEY côté serveur.', 'secrets_storage_unavailable');
+        ? 'Invalid PROVIDER_SECRETS_KEY: 32 bytes in base64 or 64 hexadecimal characters expected.'
+        : 'Encrypted storage unavailable: set PROVIDER_SECRETS_KEY on the server.', 'secrets_storage_unavailable');
     }
     return this.box;
   }
@@ -895,7 +895,7 @@ export class ProviderRegistry {
       } catch (err) {
         if (!this.warnedUnreadable.has(stored.id)) {
           this.warnedUnreadable.add(stored.id);
-          this.logger?.warn?.('Identifiant fournisseur illisible avec la clé maîtresse actuelle.', {
+          this.logger?.warn?.('Provider credential unreadable with the current master key.', {
             job: 'providers', context: { provider: id, credential: stored.id, code: err.code || 'unknown' },
           });
         }
@@ -987,7 +987,7 @@ export class ProviderRegistry {
 
   setEnabled(id, enabled, actor) {
     const entry = this.#provider(id);
-    if (typeof enabled !== 'boolean') throw httpError(400, 'Champ « enabled » booléen requis.');
+    if (typeof enabled !== 'boolean') throw httpError(400, 'Boolean field “enabled” required.');
     const now = this.now().toISOString();
     this.db.prepare(`
       INSERT INTO provider_settings (provider_id, enabled, updated_at, updated_by) VALUES (?, ?, ?, ?)
@@ -999,7 +999,7 @@ export class ProviderRegistry {
   /** Remplace l'identifiant actif (l'ancien est révoqué dans la même transaction). */
   setCredential(id, rawSecret, actor) {
     const entry = this.#provider(id);
-    if (entry.auth_type !== 'api_key') throw httpError(400, `Le fournisseur ${entry.name} n'utilise pas de clé stockable.`);
+    if (entry.auth_type !== 'api_key') throw httpError(400, `Provider ${entry.name} does not use a storable key.`);
     const secret = validateSecretInput(rawSecret);
     const box = this.#requireBox();
     const credentialId = `pcred_${crypto.randomBytes(8).toString('hex')}`;
@@ -1030,7 +1030,7 @@ export class ProviderRegistry {
     const entry = this.#provider(id);
     const now = this.now().toISOString();
     const res = this.db.prepare('UPDATE provider_credentials SET revoked_at = ?, revoked_by = ? WHERE provider_id = ? AND revoked_at IS NULL').run(now, actor, entry.id);
-    if (res.changes === 0) throw httpError(404, `Aucun identifiant stocké actif pour ${entry.name}.`);
+    if (res.changes === 0) throw httpError(404, `No active stored credential for ${entry.name}.`);
     return this.describe(entry.id);
   }
 
@@ -1042,14 +1042,14 @@ export class ProviderRegistry {
     const entry = this.#provider(id);
     const startedAt = this.now();
     if (!entry.test) return { provider_id: entry.id, status: 'not_supported', http_status: null, message: TEST_STATUS_MESSAGES.not_supported, tested_at: startedAt.toISOString(), recorded: false };
-    if (!this.isEnabled(entry.id)) throw httpError(409, `Fournisseur ${entry.name} désactivé : réactivez-le avant de le tester.`);
+    if (!this.isEnabled(entry.id)) throw httpError(409, `Provider ${entry.name} is disabled: re-enable it before testing.`);
     let secret = null;
     let stored = null;
     if (entry.auth_type === 'api_key') {
       stored = this.#activeCredential(entry.id);
       const resolved = this.resolveSecret(entry.id);
       if (!resolved) {
-        throw httpError(409, stored ? 'Identifiant stocké illisible avec la clé maîtresse actuelle : remplacez-le.' : `Aucune clé configurée pour ${entry.name}.`);
+        throw httpError(409, stored ? 'Stored credential unreadable with the current master key: replace it.' : `No key configured for ${entry.name}.`);
       }
       secret = resolved.value;
     }

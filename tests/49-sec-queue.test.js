@@ -54,7 +54,7 @@ test('SEC journal : découverte et intention durables AVANT réseau, acquittemen
 });
 
 test('SEC journal : SIGKILL après intention réseau, nouvelle connexion reprend sans catalogue/submissions',async()=>{
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'meridien-sec-crash-'));
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'aegis-sec-crash-'));
   const dbPath=path.join(tmp,'state.sqlite');let db=setup(dbPath);db.close();let child;
   try {
     const program=`import {openDatabase} from ${JSON.stringify(new URL('../src/db/database.js',import.meta.url).href)};

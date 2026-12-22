@@ -93,7 +93,7 @@ async function exerciseIntegrity(vault, root) {
 }
 
 test('Vault filesystem : reconstruction, renommage, collisions, bloc HUMAN, liens et hash', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-vault-integrite-fs-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-vault-integrite-fs-'));
   try {
     const root = path.join(tmp, 'vault');
     const vault = new ObsidianVaultClient({ vaultPath: root, backupDir: path.join(tmp, 'backups') });
@@ -102,7 +102,7 @@ test('Vault filesystem : reconstruction, renommage, collisions, bloc HUMAN, lien
 });
 
 test('Vault REST : les mêmes garanties de reconstruction et de préservation que le filesystem', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-vault-integrite-rest-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-vault-integrite-rest-'));
   const root = path.join(tmp, 'distant');
   const fake = await startFakeObsidianRest(root);
   try {
@@ -112,7 +112,7 @@ test('Vault REST : les mêmes garanties de reconstruction et de préservation qu
 });
 
 test('Vault filesystem : verrou exclusif entre clients et refus des liens symboliques sortants', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-vault-lock-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-vault-lock-'));
   try {
     const root = path.join(tmp, 'vault');
     const v1 = new ObsidianVaultClient({ vaultPath: root });
@@ -139,7 +139,7 @@ test('Vault filesystem : verrou exclusif entre clients et refus des liens symbol
 });
 
 test('Vault : initialisation concurrente, index d’entreprise renommé et répertoire symbolique refusé', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-init-vault-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-init-vault-'));
   try {
     const root = path.join(tmp, 'vault');
     const first = new ObsidianVaultClient({ vaultPath: root });
@@ -173,7 +173,7 @@ test('Vault : initialisation concurrente, index d’entreprise renommé et répe
 });
 
 test('Sauvegarde vault : aucun verrou suivi dans Git et refus d’un snapshot contenant un lien symbolique', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-vault-lock-backup-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-vault-lock-backup-'));
   try {
     const root = path.join(tmp, 'vault');
     const vault = new ObsidianVaultClient({ vaultPath: root, backupDir: path.join(tmp, 'backup'), gitBackupMode: 'on' });
@@ -194,7 +194,7 @@ test('Sauvegarde vault : aucun verrou suivi dans Git et refus d’un snapshot co
 });
 
 test('Vault : marqueurs injectés neutralisés et régions hors blocs AUTO/HUMAN préservées', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-vault-regions-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-vault-regions-'));
   try {
     const root = path.join(tmp, 'vault');
     const vault = new ObsidianVaultClient({ vaultPath: root });
@@ -240,7 +240,7 @@ test('Vault : marqueurs injectés neutralisés et régions hors blocs AUTO/HUMAN
 });
 
 test('Vault filesystem : verrou malformé périmé récupéré sans voler un verrou récent', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-vault-bad-lock-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-vault-bad-lock-'));
   try {
     const root = path.join(tmp, 'vault');
     const vault = new ObsidianVaultClient({ vaultPath: root });

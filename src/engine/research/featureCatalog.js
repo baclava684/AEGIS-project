@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 
-export const FEATURE_ENGINE_VERSION = 'meridien-feature-engine-1.0.0';
+export const FEATURE_ENGINE_VERSION = 'aegis-feature-engine-1.0.0';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DEFAULT_WINDOWS = Object.freeze([5, 10, 20, 63, 126, 252]);
@@ -22,7 +22,7 @@ function featureDefinition(id, formula, options = {}) {
     feature_id: id,
     mathematical_definition: formula,
     source_data: options.source_data || ['quotes_daily.close'],
-    timestamp_requirements: options.timestamp_requirements || 'Clôture connue à la date t ; n’utilise aucune observation postérieure à t.',
+    timestamp_requirements: options.timestamp_requirements || 'Close known at date t; uses no observation after t.',
     availability: options.availability || 'daily_bar_close',
     lookback_observations: options.lookback_observations ?? 1,
     unit: options.unit || 'dimensionless',
@@ -88,8 +88,8 @@ export function validateDailyBars(rows, {
   asOf = new Date().toISOString().slice(0, 10),
   requireVerified = false,
 } = {}) {
-  if (!Array.isArray(rows)) throw new TypeError('rows doit être un tableau de bougies.');
-  if (!isCivilDate(asOf)) throw new RangeError('asOf doit être une date civile YYYY-MM-DD valide.');
+  if (!Array.isArray(rows)) throw new TypeError('rows must be an array of candles.');
+  if (!isCivilDate(asOf)) throw new RangeError('asOf must be a valid YYYY-MM-DD calendar date.');
 
   const quality = {
     input_rows: rows.length,
@@ -178,7 +178,7 @@ export function buildMarketFeatureMatrix(rows, {
   requireVerified = false,
 } = {}) {
   if (!Array.isArray(windows) || windows.some((w) => !Number.isInteger(w) || w < 2 || w > 2520)) {
-    throw new RangeError('windows doit contenir des entiers de 2 à 2520 observations.');
+    throw new RangeError('windows must contain integers from 2 to 2520 observations.');
   }
   const windowList = [...new Set(windows)].sort((a, b) => a - b);
   const validated = validateDailyBars(rows, { asOf, requireVerified });
@@ -229,13 +229,13 @@ export function buildMarketFeatureMatrix(rows, {
     }
     const suffix = `${window}d`;
     add(`momentum_${suffix}`, momentum, `m_t(${window}) = C_t / C_(t-${window}) - 1`, { lookback_observations: window + 1, unit: 'simple_return' });
-    add(`volatility_${suffix}`, rollingVolatility, `sigma_t(${window}) = écart-type échantillonnal de ln(C_i/C_(i-1)) sur les ${window} dernières observations, non annualisé`, { lookback_observations: window + 1, unit: 'daily_log_return_std' });
-    add(`price_zscore_${suffix}`, priceZ, `z_t(${window}) = (ln(C_t) - moyenne[ln(C)]_{t-${window}+1:t}) / écart-type-échantillon[ln(C)]_{t-${window}+1:t}`, { lookback_observations: window, unit: 'standard_deviations' });
+    add(`volatility_${suffix}`, rollingVolatility, `sigma_t(${window}) = sample standard deviation of ln(C_i/C_(i-1)) over the last ${window} observations, not annualized`, { lookback_observations: window + 1, unit: 'daily_log_return_std' });
+    add(`price_zscore_${suffix}`, priceZ, `z_t(${window}) = (ln(C_t) - mean[ln(C)]_{t-${window}+1:t}) / sample-std[ln(C)]_{t-${window}+1:t}`, { lookback_observations: window, unit: 'standard_deviations' });
     add(`drawdown_${suffix}`, drawdown, `dd_t(${window}) = C_t / max(C_{t-${window}+1:t}) - 1`, { lookback_observations: window, unit: 'simple_return' });
-    add(`volume_zscore_${suffix}`, volumeZ, `z_t(${window}) = z-score de ln(V_t) dans la fenêtre courante de ${window} séances ; V doit être strictement positif`, {
+    add(`volume_zscore_${suffix}`, volumeZ, `z_t(${window}) = z-score of ln(V_t) within the current window of ${window} trading sessions; V must be strictly positive`, {
       source_data: ['quotes_daily.volume'], lookback_observations: window, unit: 'standard_deviations',
     });
-    add(`turnover_zscore_${suffix}`, turnoverZ, `z_t(${window}) = z-score de ln(C_t × V_t) dans la fenêtre courante de ${window} séances ; V doit être strictement positif`, {
+    add(`turnover_zscore_${suffix}`, turnoverZ, `z_t(${window}) = z-score of ln(C_t × V_t) within the current window of ${window} trading sessions; V must be strictly positive`, {
       source_data: ['quotes_daily.close', 'quotes_daily.volume'], lookback_observations: window, unit: 'standard_deviations',
     });
   }
@@ -256,7 +256,7 @@ export function buildMarketFeatureMatrix(rows, {
     if (lossSum[i] === 0 && gainSum[i] === 0) continue;
     rsi[i] = lossSum[i] === 0 ? 100 : 100 - 100 / (1 + gainSum[i] / lossSum[i]);
   }
-  add('rsi_14d', rsi, 'RSI_t(14) = 100 - 100/(1 + somme(max(r_i,0))/somme(max(-r_i,0))) sur les 14 dernières variations simples ; moyenne simple, non Wilder', { lookback_observations: 15, unit: 'index_0_100' });
+  add('rsi_14d', rsi, 'RSI_t(14) = 100 - 100/(1 + sum(max(r_i,0))/sum(max(-r_i,0))) over the last 14 simple changes; simple average, not Wilder', { lookback_observations: 15, unit: 'index_0_100' });
 
   const volumeChange = makeMissingArray(n);
   const turnover = makeMissingArray(n);
@@ -278,14 +278,14 @@ export function buildMarketFeatureMatrix(rows, {
       trueRangePct[i] = trueRange[i] / bars[i].close;
     }
   }
-  add('volume_change_1d', volumeChange, 'ln(V_t/V_(t-1)) si V_t et V_(t-1) > 0', { source_data: ['quotes_daily.volume'], lookback_observations: 2, unit: 'log_volume_change' });
-  add('dollar_turnover_1d', turnover, 'T_t = C_t × V_t si le volume est strictement positif', { source_data: ['quotes_daily.close', 'quotes_daily.volume'], unit: 'currency_volume' });
-  add('range_pct_1d', rangePct, '(H_t - L_t) / C_t ; proxy OHLC et non spread coté', { source_data: ['quotes_daily.high', 'quotes_daily.low', 'quotes_daily.close'], unit: 'range_over_close' });
+  add('volume_change_1d', volumeChange, 'ln(V_t/V_(t-1)) if V_t and V_(t-1) > 0', { source_data: ['quotes_daily.volume'], lookback_observations: 2, unit: 'log_volume_change' });
+  add('dollar_turnover_1d', turnover, 'T_t = C_t × V_t if volume is strictly positive', { source_data: ['quotes_daily.close', 'quotes_daily.volume'], unit: 'currency_volume' });
+  add('range_pct_1d', rangePct, '(H_t - L_t) / C_t; OHLC proxy, not a quoted spread', { source_data: ['quotes_daily.high', 'quotes_daily.low', 'quotes_daily.close'], unit: 'range_over_close' });
   const atrWindow = 14;
   const atr = makeMissingArray(n);
   const atrSums = rollingSum(trueRange, atrWindow);
   for (let i = 0; i < n; i += 1) if (Number.isFinite(atrSums[i])) atr[i] = atrSums[i] / atrWindow / closes[i];
-  add('atr_pct_14d', atr, `ATR_t(14)/C_t, ATR = moyenne simple de TR_i sur 14 séances ; TR_i=max(H_i-L_i, |H_i-C_(i-1)|, |L_i-C_(i-1)|)`, {
+  add('atr_pct_14d', atr, `ATR_t(14)/C_t, ATR = simple average of TR_i over 14 trading sessions; TR_i=max(H_i-L_i, |H_i-C_(i-1)|, |L_i-C_(i-1)|)`, {
     source_data: ['quotes_daily.high', 'quotes_daily.low', 'quotes_daily.close'], lookback_observations: 15, unit: 'range_over_close',
   });
 
@@ -294,7 +294,7 @@ export function buildMarketFeatureMatrix(rows, {
     const vol20 = features.volatility_20d;
     const ratio = makeMissingArray(n);
     for (let i = 0; i < n; i += 1) if (Number.isFinite(vol5[i]) && Number.isFinite(vol20[i]) && vol20[i] > 1e-12) ratio[i] = vol5[i] / vol20[i];
-    add('volatility_ratio_5_20', ratio, 'sigma_t(5) / sigma_t(20), où sigma est l’écart-type des rendements logarithmiques journaliers', { lookback_observations: 21, unit: 'volatility_ratio' });
+    add('volatility_ratio_5_20', ratio, 'sigma_t(5) / sigma_t(20), where sigma is the standard deviation of daily log returns', { lookback_observations: 21, unit: 'volatility_ratio' });
   }
 
   const dataDigest = crypto.createHash('sha256');
@@ -322,9 +322,9 @@ export function buildMarketFeatureMatrix(rows, {
  */
 export function buildCrossSectionalFeatureMatrix(seriesByTicker, { window = 20 } = {}) {
   if (!seriesByTicker || typeof seriesByTicker !== 'object' || Array.isArray(seriesByTicker)) {
-    throw new TypeError('seriesByTicker doit être un objet ticker → bougies.');
+    throw new TypeError('seriesByTicker must be an object ticker → candles.');
   }
-  if (!Number.isInteger(window) || window < 2 || window > 2520) throw new RangeError('window invalide.');
+  if (!Number.isInteger(window) || window < 2 || window > 2520) throw new RangeError('Invalid window.');
   const tickers = Object.keys(seriesByTicker).sort();
   if (tickers.length < 2) return { tickers, window, by_ticker: {}, status: 'insufficient_universe' };
 
@@ -393,17 +393,17 @@ export function buildCrossSectionalFeatureMatrix(seriesByTicker, { window = 20 }
         cross_sectional_return_rank: rank,
       },
       definitions: {
-        cross_sectional_relative_return_1d: featureDefinition('cross_sectional_relative_return_1d', 'r_(i,t) - moyenne_{j≠i}(r_(j,t)) sur les titres présents à la date t', {
+        cross_sectional_relative_return_1d: featureDefinition('cross_sectional_relative_return_1d', 'r_(i,t) - mean_{j≠i}(r_(j,t)) over the stocks present at date t', {
           source_data: ['quotes_daily.close'], availability: 'same_close_cross_section', lookback_observations: 2,
-          timestamp_requirements: 'Calculé à la clôture t sur les actifs ayant une clôture disponible à t ; exiger un univers historisé sans biais de survivance.',
+          timestamp_requirements: 'Computed at close t on the assets with a close available at t; requires a point-in-time universe without survivorship bias.',
         }),
-        cross_sectional_peer_correlation: featureDefinition('cross_sectional_peer_correlation', `corrélation de Pearson glissante sur ${window} rendements journaliers avec le portefeuille égal-pondéré des autres actifs disponibles`, {
+        cross_sectional_peer_correlation: featureDefinition('cross_sectional_peer_correlation', `rolling Pearson correlation over ${window} daily returns with the equal-weighted portfolio of the other available assets`, {
           source_data: ['quotes_daily.close'], availability: 'same_close_cross_section', lookback_observations: window + 1,
-          timestamp_requirements: 'Fenêtre strictement rétrospective, alignée sur la date ; les actifs absents ne sont pas remplis par anticipation.',
+          timestamp_requirements: 'Strictly backward-looking window, aligned by date; absent assets are not filled using look-ahead.',
         }),
-        cross_sectional_return_rank: featureDefinition('cross_sectional_return_rank', 'rang fractionnaire du rendement journalier au sein des actifs observés à la date t ; rang = position/(N-1)', {
+        cross_sectional_return_rank: featureDefinition('cross_sectional_return_rank', 'fractional rank of the daily return among the assets observed at date t; rank = position/(N-1)', {
           source_data: ['quotes_daily.close'], availability: 'same_close_cross_section', lookback_observations: 2,
-          timestamp_requirements: 'Le rang n’inclut que les actifs dont la clôture est connue à la date t ; vérifier l’univers historique.',
+          timestamp_requirements: 'The rank only includes assets whose close is known at date t; check the historical universe.',
         }),
       },
     };
@@ -423,15 +423,15 @@ export function alignPointInTimeEvents(bars, events, {
   maxStalenessDays = null,
   sourceLabel = 'external_event',
 } = {}) {
-  if (!Array.isArray(bars) || !Array.isArray(events) || !Array.isArray(values)) throw new TypeError('bars, events et values doivent être des tableaux.');
-  if (maxStalenessDays !== null && (!Number.isInteger(maxStalenessDays) || maxStalenessDays < 1)) throw new RangeError('maxStalenessDays invalide.');
+  if (!Array.isArray(bars) || !Array.isArray(events) || !Array.isArray(values)) throw new TypeError('bars, events and values must be arrays.');
+  if (maxStalenessDays !== null && (!Number.isInteger(maxStalenessDays) || maxStalenessDays < 1)) throw new RangeError('Invalid maxStalenessDays.');
   const sortedBars = [...bars].sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const sortedEvents = events.filter((event) => isCivilDate(String(event?.[availabilityField] || '')))
     .sort((a, b) => String(a[availabilityField]).localeCompare(String(b[availabilityField])));
   const features = Object.create(null);
   const definitions = Object.create(null);
   for (const field of values) {
-    if (!field || typeof field.name !== 'string' || typeof field.valueField !== 'string') throw new TypeError('Chaque variable doit définir name et valueField.');
+    if (!field || typeof field.name !== 'string' || typeof field.valueField !== 'string') throw new TypeError('Each feature must define name and valueField.');
     const output = makeMissingArray(sortedBars.length);
     let eventIndex = 0;
     let current = NaN;
@@ -450,10 +450,10 @@ export function alignPointInTimeEvents(bars, events, {
       if (Number.isFinite(current) && (maxStalenessDays === null || ageDays <= maxStalenessDays)) output[i] = current;
     }
     features[field.name] = output;
-    definitions[field.name] = featureDefinition(field.name, `Dernière valeur de ${field.valueField} dont ${availabilityField} < date de la bougie ; portée en avant${maxStalenessDays ? ` au plus ${maxStalenessDays} jours` : ''}`, {
+    definitions[field.name] = featureDefinition(field.name, `Latest value of ${field.valueField} whose ${availabilityField} < candle date; carried forward${maxStalenessDays ? ` at most ${maxStalenessDays} days` : ''}`, {
       source_data: [sourceLabel, field.valueField], availability: 'after_publication_date_only',
       lookback_observations: 0, point_in_time_safe: false,
-      timestamp_requirements: 'La publication date-only est exclue le jour même (disponible le lendemain). Ce calcul n’est pas vintage-safe : l’historique des révisions doit être fourni avant usage prédictif.',
+      timestamp_requirements: 'A date-only publication is excluded on the same day (available the next day). This calculation is not vintage-safe: the revision history must be provided before predictive use.',
     });
     definitions[field.name].point_in_time_safe = false;
   }

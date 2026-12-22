@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 async function makeCtx(extra = {}) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-sec-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-sec-'));
   const ctx = await createAppContext({
     startScheduler: false,
     silentLogs: true,
@@ -136,7 +136,7 @@ test('Résolution : jamais deux comptages, jamais de NaN, jamais de seconde leç
 
     await assert.rejects(resolveForecast(ctx.db, ctx.vault, run.forecast.id, NaN), (e) => e.statusCode === 400);
     await assert.rejects(resolveForecast(ctx.db, ctx.vault, run.forecast.id, -1), (e) => e.statusCode === 400);
-    await assert.rejects(resolveForecast(ctx.db, ctx.vault, 'fc_inexistant', 100), /introuvable/i);
+    await assert.rejects(resolveForecast(ctx.db, ctx.vault, 'fc_inexistant', 100), /not found/i);
   } finally {
     ctx.close();
     fs.rmSync(tmp, { recursive: true, force: true });
@@ -234,7 +234,7 @@ test('Scheduler : start() planifie les 30 jobs, le timeout conserve le verrou ju
     const gate = new Promise((resolve) => { finish = resolve; });
     const out = await ctx.scheduler.runJob('healthcheck', { customHandler: () => gate });
     assert.equal(out.status, 'failed');
-    assert.match(out.error || '', /Délai.*verrou conservé/);
+    assert.match(out.error || '', /timeout exceeded.*lock kept/);
     assert.equal(ctx.db.prepare("SELECT COUNT(*) AS c FROM job_locks WHERE job = 'healthcheck'").get().c, 1, 'verrou conservé tant que le handler tourne');
     finish();
     await new Promise((resolve) => setImmediate(resolve));
@@ -323,7 +323,7 @@ test('API : rate-limit non contournable par X-Forwarded-For, outcome_price inval
     assert.equal(jobRes.status, 500);
     const jobBody = await jobRes.json();
     assert.equal(jobBody.status, 'failed');
-    assert.match(jobBody.error, /détails sensibles masqués/);
+    assert.match(jobBody.error, /sensitive details hidden/);
     assert.doesNotMatch(jobBody.error, /boom/);
   } finally {
     server.close();
@@ -336,35 +336,35 @@ test('API : rate-limit non contournable par X-Forwarded-For, outcome_price inval
 // 8. Configuration : .env chargé sans écraser l'environnement existant
 // ---------------------------------------------------------------------------
 test('Config : loadDotEnv lit le fichier, définit les variables absentes, n’écrase pas celles déjà définies', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-env-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-env-'));
   try {
     const envPath = path.join(tmp, '.env');
-    fs.writeFileSync(envPath, 'MERIDIEN_TEST_NEW_VAR=from-dotenv\nMERIDIEN_TEST_KEEP=from-dotenv\n', 'utf8');
-    process.env.MERIDIEN_TEST_KEEP = 'from-environment';
+    fs.writeFileSync(envPath, 'AEGIS_TEST_NEW_VAR=from-dotenv\nAEGIS_TEST_KEEP=from-dotenv\n', 'utf8');
+    process.env.AEGIS_TEST_KEEP = 'from-environment';
     assert.equal(loadDotEnv(envPath), true);
-    assert.equal(process.env.MERIDIEN_TEST_NEW_VAR, 'from-dotenv');
-    assert.equal(process.env.MERIDIEN_TEST_KEEP, 'from-environment', 'une variable déjà définie ne doit pas être écrasée');
+    assert.equal(process.env.AEGIS_TEST_NEW_VAR, 'from-dotenv');
+    assert.equal(process.env.AEGIS_TEST_KEEP, 'from-environment', 'une variable déjà définie ne doit pas être écrasée');
     assert.equal(loadDotEnv(path.join(tmp, 'absent.env')), false, 'fichier absent → false, sans exception');
-    delete process.env.MERIDIEN_TEST_NEW_VAR;
-    delete process.env.MERIDIEN_TEST_KEEP;
+    delete process.env.AEGIS_TEST_NEW_VAR;
+    delete process.env.AEGIS_TEST_KEEP;
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 
-test('Config : MERIDIEN_IGNORE_DOTENV=1 isole les exécutions du .env racine, un chemin explicite reste chargé', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-env-'));
-  const previous = process.env.MERIDIEN_IGNORE_DOTENV;
+test('Config : AEGIS_IGNORE_DOTENV=1 isole les exécutions du .env racine, un chemin explicite reste chargé', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-env-'));
+  const previous = process.env.AEGIS_IGNORE_DOTENV;
   try {
-    process.env.MERIDIEN_IGNORE_DOTENV = '1';
+    process.env.AEGIS_IGNORE_DOTENV = '1';
     assert.equal(loadDotEnv(), false, 'chargement implicite du .env racine désactivé');
     const envPath = path.join(tmp, '.env');
-    fs.writeFileSync(envPath, 'MERIDIEN_TEST_EXPLICIT=ok\n', 'utf8');
+    fs.writeFileSync(envPath, 'AEGIS_TEST_EXPLICIT=ok\n', 'utf8');
     assert.equal(loadDotEnv(envPath), true, 'un chemin explicite reste chargé');
-    assert.equal(process.env.MERIDIEN_TEST_EXPLICIT, 'ok');
-    delete process.env.MERIDIEN_TEST_EXPLICIT;
+    assert.equal(process.env.AEGIS_TEST_EXPLICIT, 'ok');
+    delete process.env.AEGIS_TEST_EXPLICIT;
   } finally {
-    if (previous === undefined) delete process.env.MERIDIEN_IGNORE_DOTENV; else process.env.MERIDIEN_IGNORE_DOTENV = previous;
+    if (previous === undefined) delete process.env.AEGIS_IGNORE_DOTENV; else process.env.AEGIS_IGNORE_DOTENV = previous;
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
@@ -372,8 +372,8 @@ test('Config : MERIDIEN_IGNORE_DOTENV=1 isole les exécutions du .env racine, un
 // ---------------------------------------------------------------------------
 // 9. Serveur MCP stdio : clé API obligatoire, notifications ignorées
 // ---------------------------------------------------------------------------
-test('MCP stdio : sans MERIDIEN_API_KEY → code 2 ; avec clé → initialize + tools/list répondus, notification ignorée', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-mcp-'));
+test('MCP stdio : sans AEGIS_API_KEY → code 2 ; avec clé → initialize + tools/list répondus, notification ignorée', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-mcp-'));
   const env = {
     ...process.env,
     DB_PATH: path.join(tmp, 'mcp.db'),
@@ -381,7 +381,7 @@ test('MCP stdio : sans MERIDIEN_API_KEY → code 2 ; avec clé → initialize + 
     VAULT_BACKUP_DIR: path.join(tmp, 'bk'),
     ENABLE_SCHEDULER: 'false',
   };
-  delete env.MERIDIEN_API_KEY;
+  delete env.AEGIS_API_KEY;
   const script = path.join(REPO_ROOT, 'src', 'mcp', 'server.js');
 
   const noKey = spawn(process.execPath, [script], { env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -390,12 +390,12 @@ test('MCP stdio : sans MERIDIEN_API_KEY → code 2 ; avec clé → initialize + 
   assert.equal(fs.existsSync(path.join(tmp, 'mcp.db')), false, 'aucune base ne doit être créée sans clé');
   assert.equal(fs.existsSync(path.join(tmp, 'vault')), false, 'aucun vault ne doit être écrit sans clé');
 
-  const badKey = spawn(process.execPath, [script], { env: { ...env, MERIDIEN_API_KEY: 'mrd_cle_invalide' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const badKey = spawn(process.execPath, [script], { env: { ...env, AEGIS_API_KEY: 'mrd_cle_invalide' }, stdio: ['ignore', 'pipe', 'pipe'] });
   const badKeyCode = await new Promise((resolve) => badKey.on('exit', resolve));
   assert.equal(badKeyCode, 2, 'une clé inconnue doit être refusée avant bootstrap');
   assert.equal(fs.existsSync(path.join(tmp, 'mcp.db')), false, 'une clé invalide ne doit pas créer la base');
 
-  const withKey = spawn(process.execPath, [script], { env: { ...env, MERIDIEN_API_KEY: 'mrd_dev_admin_key_replace_in_prod' }, stdio: ['pipe', 'pipe', 'pipe'] });
+  const withKey = spawn(process.execPath, [script], { env: { ...env, AEGIS_API_KEY: 'mrd_dev_admin_key_replace_in_prod' }, stdio: ['pipe', 'pipe', 'pipe'] });
   const lines = [];
   withKey.stdout.on('data', (d) => lines.push(...String(d).split('\n').filter(Boolean)));
   const send = (obj) => withKey.stdin.write(`${JSON.stringify(obj)}\n`);
@@ -413,7 +413,7 @@ test('MCP stdio : sans MERIDIEN_API_KEY → code 2 ; avec clé → initialize + 
   const parsed = lines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   const ids = parsed.map((m) => m.id);
   assert.deepEqual(ids, [1, 2, 3], 'exactement une réponse par requête, aucune pour la notification');
-  assert.equal(parsed[0].result.serverInfo.name, 'meridien-mcp');
+  assert.equal(parsed[0].result.serverInfo.name, 'aegis-mcp');
   assert.equal(parsed[1].result.tools.length, 21);
   assert.ok(Array.isArray(parsed[2].result?.content), 'tools/call renvoie un résultat content[]');
 });
