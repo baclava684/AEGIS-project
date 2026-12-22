@@ -1,5 +1,5 @@
 /**
- * Moteur prévisionnel robuste de Méridien — modèle v2.
+ * Moteur prévisionnel robuste d’AEGIS — modèle v2.
  *
  * Principes :
  * - rendements logarithmiques, volatilité EWMA et estimation winsorisée ;

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { ROOT_DIR } from '../src/config.js';
+import { THEME_TOKENS } from '../src/web/styles.js';
 
 function hexToRgb(hex) {
   const clean = hex.replace('#', '');
@@ -31,24 +32,20 @@ function assert(cond, msg) {
 }
 
 // 1. Vérification mathématique des contrastes WCAG 2.2 AA (≥ 4.5:1 corps)
-const pairs = [
-  ['dark text-hi / bg-base', '#F2F5F6', '#07090B', 4.5],
-  ['dark text-mid / bg-elev-1', '#A6AEB5', '#0C0F12', 4.5],
-  ['dark text-low / bg-elev-1', '#7B848C', '#0C0F12', 4.5],
-  ['dark accent / bg-elev-1', '#C8A96A', '#0C0F12', 4.5],
-  ['dark up / bg-elev-1', '#22C58B', '#0C0F12', 4.5],
-  ['dark down / bg-elev-1', '#F0554F', '#0C0F12', 4.5],
-  ['dark cta primary', '#05070A', '#F2F5F6', 4.5],
-  ['light text-hi / bg-base', '#0B0E11', '#F7F6F2', 4.5],
-  ['light text-mid / bg-elev-1', '#3F4750', '#FFFFFF', 4.5],
-  ['light text-low / bg-elev-1', '#58616B', '#FFFFFF', 4.5],
-  ['light accent / bg-elev-1', '#735720', '#FFFFFF', 4.5],
-  // Puces « estimation » : accent sur son propre fond translucide (12 %) composé sur chaque surface claire.
-  ['light accent / chip on bg-elev-1', '#735720', '#EEEBE4', 4.5],
-  ['light accent / chip on bg-elev-2', '#735720', '#E0DBCF', 4.5],
-  ['light accent / chip on bg-base', '#735720', '#E7E3D9', 4.5],
-  ['dark accent / chip on bg-elev-2', '#C8A96A', '#2B2B24', 4.5],
-];
+// Les couleurs sont lues dans le système de design : un jeton modifié est contrôlé sans recopie.
+const over = (fg, bg, alpha) => `#${hexToRgb(fg).map((v, i) => Math.round(v * alpha + hexToRgb(bg)[i] * (1 - alpha)).toString(16).padStart(2, '0')).join('')}`;
+const pairs = [];
+for (const [theme, tk] of Object.entries(THEME_TOKENS)) {
+  for (const fg of ['text-hi', 'text-mid', 'text-low', 'accent', 'up', 'down', 'warn', 'info']) {
+    for (const bg of ['bg-void', 'bg-base', 'bg-elev-1', 'bg-elev-2']) pairs.push([`${theme} ${fg} / ${bg}`, tk[fg], tk[bg], 4.5]);
+  }
+  // Étiquettes : la couleur sur son propre fond translucide (13 %), composé sur chaque surface.
+  for (const fg of ['accent', 'up', 'down', 'warn', 'info']) {
+    for (const bg of ['bg-base', 'bg-elev-1', 'bg-elev-2']) pairs.push([`${theme} ${fg} / étiquette sur ${bg}`, tk[fg], over(tk[fg], tk[bg], 0.13), 4.5]);
+  }
+  pairs.push([`${theme} bouton principal`, theme === 'light' ? '#FFFFFF' : tk['bg-void'], tk.accent, 4.5]);
+  pairs.push([`${theme} bouton principal survolé`, tk['text-invert'], tk['text-hi'], 4.5]);
+}
 for (const [label, fg, bg, min] of pairs) {
   const cr = contrastRatio(fg, bg);
   assert(cr >= min, `Contraste insuffisant pour ${label}: ${cr}:1 < ${min}:1`);
@@ -85,6 +82,9 @@ const requiredDocs = [
   'docs/adr/004-autonomous-scheduler-and-resilience.md',
   'docs/adr/005-source-selection-and-compliance.md',
   'docs/adr/006-security-scopes-and-ai-interfaces.md',
+  'docs/adr/020-aegis-decision-risque-simulation.md',
+  'docs/adr/021-identite-aegis.md',
+  'docs/design/AEGIS-BRAND.md',
 ];
 for (const doc of requiredDocs) {
   assert(fs.existsSync(path.join(ROOT_DIR, doc)), `Documentation obligatoire manquante : ${doc}`);

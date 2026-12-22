@@ -1,2044 +1,233 @@
 <!DOCTYPE html>
 <!--
-  =============================================================================
-  MÉRIDIEN — LIVRABLE A (Landing + Démonstrateur autonome hors ligne)
-  BRAND_NAME      : Méridien
-  LANDING_VARIANT : 1 — Terminal éditorial (hero typographique plein cadre,
-                    ticker tape, colonnes asymétriques 7/5, dataviz réelles)
-  PRIMARY_LOCALE  : fr-FR
-  TIMEZONE        : Europe/Paris
-  THEME_DEFAULT   : dark (light AA optionnel)
-  AUTONOMIE       : Fichier unique HTML+CSS+JS, zéro CDN, zéro dépendance
-                    externe, zéro requête tierce avant consentement RGPD.
-  NOTE DONNÉES    : Les chiffres ci-dessous sont des données de démonstration
-                    cohérentes et datées. L'application complète (LIVRABLE B)
-                    alimente ces vues depuis SQLite + Vault Obsidian.
-  =============================================================================
+  AEGIS — LIVRABLE A (présentation autonome, hors ligne)
+  LANDING_VARIANT : 1 — page éditoriale en un seul fichier
+  Aucune requête tierce, aucun CDN. Servie par le moteur, la page affiche en plus l'état réel de l'instance.
+  Les chiffres de l'étude proviennent de docs/research/AEGIS-VALIDATION-2026-12.md. Aucun cours ni statut n'est inventé.
 -->
 <html lang="fr" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Méridien — Analyse boursière calibrée &amp; mémoire Obsidian</title>
-  <meta name="description" content="Méridien croise fondamentaux, dividendes, macro, actualités et signaux de marché, puis mesure ses propres erreurs dans un vault Obsidian pour affiner chaque prévision.">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiByb2xlPSJpbWciIGFyaWEtbGFiZWw9IkxvZ28gTcOpcmlkaWVuIj48ZGVmcz48cmFkaWFsR3JhZGllbnQgaWQ9Im0tdXAtZ2xvdyIgY3g9IjAuMjYiIGN5PSIwLjI0IiByPSIwLjYiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzJGRDM3RiIgc3RvcC1vcGFjaXR5PSIwLjIwIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMkZEMzdGIiBzdG9wLW9wYWNpdHk9IjAiLz48L3JhZGlhbEdyYWRpZW50PjxyYWRpYWxHcmFkaWVudCBpZD0ibS1kb3duLWdsb3ciIGN4PSIwLjc2IiBjeT0iMC44MiIgcj0iMC42Ij48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNGMDU1NEYiIHN0b3Atb3BhY2l0eT0iMC4xOCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI0YwNTU0RiIgc3RvcC1vcGFjaXR5PSIwIi8+PC9yYWRpYWxHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTIiIGZpbGw9IiMwNzA5MEIiLz48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcng9IjExMiIgZmlsbD0idXJsKCNtLXVwLWdsb3cpIi8+PHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTIiIGZpbGw9InVybCgjbS1kb3duLWdsb3cpIi8+PGNpcmNsZSBjeD0iMjU2IiBjeT0iMjU2IiByPSIxNTIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzk2OUVBNiIgc3Ryb2tlLW9wYWNpdHk9IjAuMzYiIHN0cm9rZS13aWR0aD0iNSIvPjxwYXRoIGQ9Ik0xNjQgMzQ4IEwyMDggMTk0IiBmaWxsPSJub25lIiBzdHJva2U9IiMyRkQzN0YiIHN0cm9rZS13aWR0aD0iNDAiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMDggMTk0IEwyNTYgMjk2IiBmaWxsPSJub25lIiBzdHJva2U9IiNGMDU1NEYiIHN0cm9rZS13aWR0aD0iNDAiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yNTYgMjk2IEwzMDQgMTk0IiBmaWxsPSJub25lIiBzdHJva2U9IiMyRkQzN0YiIHN0cm9rZS13aWR0aD0iNDAiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0zMDQgMTk0IEwzNDggMzQ4IiBmaWxsPSJub25lIiBzdHJva2U9IiNGMDU1NEYiIHN0cm9rZS13aWR0aD0iNDAiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSI1MTAiIGhlaWdodD0iNTEwIiByeD0iMTEyIiBmaWxsPSJub25lIiBzdHJva2U9IiM5NjlFQTYiIHN0cm9rZS1vcGFjaXR5PSIwLjIyIiBzdHJva2Utd2lkdGg9IjIiLz48L3N2Zz4=">
-  <meta name="theme-color" content="#07090B">
+  <title>AEGIS — Intelligence financière et gestion du risque</title>
+  <meta name="description" content="AEGIS analyse le marché avec douze modules, explique chaque conclusion, applique un contrôle du risque indépendant et n’opère qu’en simulation.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjQgMyA1NiA2MCI+PHRpdGxlPkFFR0lTPC90aXRsZT48c3R5bGU+LmJ7ZmlsbDojMEQxQjJBfS5re2ZpbGw6IzFENTI4M31AbWVkaWEgKHByZWZlcnMtY29sb3Itc2NoZW1lOmRhcmspey5ie2ZpbGw6I0U5RUVGMn0ua3tmaWxsOiM4NkI2RTB9fTwvc3R5bGU+PHBhdGggY2xhc3M9ImIiIGQ9Ik0yOCA2SDhWMzEuNUwxNC40IDQwLjVaTTM2IDZINTZWMzEuNUw0OS42IDQwLjVaTTMyIDE3TDM3LjYgMzFIMjYuNFoiLz48cGF0aCBjbGFzcz0iayIgZD0iTTI0LjQgMzZIMzkuNkw0NSA0OUwzMiA2MEwxOSA0OVoiLz48L3N2Zz4K">
+  <meta name="theme-color" content="#0A0F14">
   <link rel="canonical" href="https://meridien.local/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="fr_FR">
-  <meta property="og:site_name" content="Méridien">
-  <meta property="og:title" content="Méridien — Vos analyses ne repartent jamais de zéro.">
-  <meta property="og:description" content="Plateforme d'analyse boursière multi-couches, prévisions fourchettes P10–P90, calibration Brier et mémoire centrale Obsidian.">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Méridien — Analyse boursière calibrée">
-  <meta name="twitter:description" content="Chaque prévision est datée, chiffrée, sourcée et peut être démentie.">
+  <meta property="og:site_name" content="AEGIS">
+  <meta property="og:title" content="AEGIS — Vos analyses ne repartent jamais de zéro.">
+  <meta property="og:description" content="Décisions expliquées, risque indépendant, simulation uniquement.">
   <meta name="color-scheme" content="dark light">
-
   <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "Organization",
-        "name": "Méridien",
-        "url": "https://meridien.local/",
-        "description": "Plateforme privée d'analyse boursière multi-couches avec boucle d'apprentissage et mémoire centrale Obsidian."
-      },
-      {
-        "@type": "WebSite",
-        "name": "Méridien",
-        "url": "https://meridien.local/",
-        "inLanguage": "fr-FR",
-        "potentialAction": {
-          "@type": "SearchAction",
-          "target": "https://meridien.local/#apercu-fiche?q={search_term_string}",
-          "query-input": "required name=search_term_string"
-        }
-      },
-      {
-        "@type": "BreadcrumbList",
-        "itemListElement": [
-          { "@type": "ListItem", "position": 1, "name": "Accueil", "item": "https://meridien.local/" },
-          { "@type": "ListItem", "position": 2, "name": "Méthode", "item": "https://meridien.local/#methode" },
-          { "@type": "ListItem", "position": 3, "name": "Analyses", "item": "https://meridien.local/#apercu-fiche" }
-        ]
-      },
-      {
-        "@type": "Dataset",
-        "name": "Méridien — Journal public de calibration des prévisions (démo)",
-        "description": "Prévisions boursières datées avec fourchettes P10–P90, résultats observés, erreur absolue et Brier score.",
-        "license": "https://meridien.local/#legal-cgu"
-      },
-      {
-        "@type": "FAQPage",
-        "mainEntity": [
-          {
-            "@type": "Question",
-            "name": "Sur quoi repose une prévision ?",
-            "acceptedAnswer": { "@type": "Answer", "text": "7 couches pondérées, fourchette P10–P90, conditions d'invalidation datées. Les faits, estimations et hypothèses sont étiquetés séparément." }
-          },
-          {
-            "@type": "Question",
-            "name": "Comment le système apprend-il ?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Chaque prévision est résolue à échéance ; l'erreur est attribuée à la couche fautive ; les pondérations ne changent qu'au-delà de 30 prévisions résolues dans le régime de marché courant." }
-          },
-          {
-            "@type": "Question",
-            "name": "Pourquoi les signaux Discord comptent-ils si peu ?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Parce qu'ils sont pondérés par la fiabilité mesurée, avec shrinkage bayésien, et qu'ils ne peuvent jamais justifier seuls une recommandation." }
-          },
-          {
-            "@type": "Question",
-            "name": "Que se passe-t-il si une source tombe ?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Mode dégradé affiché, sources redondantes, reprise automatique, historique conservé." }
-          },
-          {
-            "@type": "Question",
-            "name": "Mes données sont-elles exploitées ?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Non. Instance privée, vault local, aucune revente, aucun entraînement sur vos notes." }
-          },
-          {
-            "@type": "Question",
-            "name": "Est-ce un conseil en investissement ?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Non. Analyses informatives, jamais de garantie de performance." }
-          },
-          {
-            "@type": "Question",
-            "name": "Puis-je modifier une analyse ?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Oui. Les blocs de notes humaines sont préservés octet pour octet ; la machine ne réécrit que ses propres blocs." }
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "AEGIS",
+      "alternateName": "Autonomous Financial Intelligence & Risk Management System",
+      "applicationCategory": "FinanceApplication",
+      "url": "https://meridien.local/",
+      "inLanguage": "fr-FR",
+      "description": "Analyse de marché, décisions expliquées, contrôle du risque indépendant et portefeuille simulé."
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "AEGIS passe-t-il des ordres en bourse ?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Non. Il n’existe aucune connexion à un courtier dans l’application. Les ordres sont exécutés dans un simulateur, sur des cours réels déjà clôturés, avec frais et glissement."
           }
-        ]
-      }
-    ]
-  }
+        },
+        {
+          "@type": "Question",
+          "name": "Pourquoi conclut-il si souvent qu’il ne faut rien faire ?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Parce qu’un signal positif ne suffit pas. Il faut aussi des données fraîches, des modules qui ne se contredisent pas, une capacité prédictive démontrée et un écart attendu supérieur aux frais."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Le modèle de prévision bat-il le marché ?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Rien ne le démontre à ce jour. Son gain mesuré sur la référence est trop faible pour passer la validation : il est affiché comme rejeté, et les décisions en tiennent compte."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Un modèle peut-il passer outre une limite de risque ?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Non. Le contrôle du risque est un module séparé. Il est appliqué à chaque ordre, et les plafonds absolus sont fixés dans le code."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Que se passe-t-il si une source tombe ?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "La source est affichée en panne, une source de secours prend le relais quand elle existe, et un cours trop ancien bloque la conclusion au lieu d’être utilisé en silence."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Où sont mes données ?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Sur votre machine : une base SQLite et un vault Obsidian local. Vos notes personnelles ne sont jamais réécrites."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Est-ce un conseil en investissement ?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Non. Les résultats sont informatifs et tout investissement comporte un risque de perte en capital."
+          }
+        }
+      ]
+    }
+  ]
+}
   </script>
-
   <style>
-    /* =====================================================================
-       §3 & §5 — DESIGN TOKENS (contrats exacts, dark par défaut, light AA)
-       ===================================================================== */
-    :root {
-      /* Typographie */
-      --font-display: "Suisse Int'l", "Inter Tight", "Helvetica Neue", Inter, system-ui, -apple-system, sans-serif;
-      --font-ui: Inter, "SF Pro Text", system-ui, -apple-system, "Segoe UI", sans-serif;
-      --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-
-      --fs-display: clamp(2.75rem, 6.2vw, 5.5rem);
-      --fs-h1:      clamp(2.25rem, 4.4vw, 3.75rem);
-      --fs-h2:      clamp(1.75rem, 3vw, 2.625rem);
-      --fs-h3:      clamp(1.25rem, 1.8vw, 1.5rem);
-      --fs-lead:    clamp(1.0625rem, 1.35vw, 1.25rem);
-      --fs-body:    1rem;
-      --fs-sm:      0.875rem;
-      --fs-xs:      0.8125rem;
-      --fs-micro:   0.6875rem;
-
-      /* Palette sombre — Salle des marchés à 3 h du matin */
-      --bg-void:      #040506;
-      --bg-base:      #07090B;
-      --bg-elev-1:    #0C0F12;
-      --bg-elev-2:    #121619;
-      --bg-elev-3:    #191E23;
-
-      --line-subtle:  rgba(255,255,255,.055);
-      --line-base:    rgba(255,255,255,.09);
-      --line-strong:  rgba(255,255,255,.16);
-
-      --text-hi:      #F2F5F6;
-      --text-mid:     #A6AEB5;
-      --text-low:     #7B848C; /* >= 4.9:1 sur --bg-elev-1 pour AA strict */
-      --text-invert:  #05070A;
-
-      --accent:       #C8A96A;
-      --accent-soft:  rgba(200,169,106,.14);
-      --accent-line:  rgba(200,169,106,.42);
-      --accent-glow:  rgba(200,169,106,.22);
-
-      --up:           #22C58B;
-      --up-soft:      rgba(34,197,139,.12);
-      --down:         #F0554F;
-      --down-soft:    rgba(240,85,79,.12);
-      --warn:         #E8A33D;
-      --warn-soft:    rgba(232,163,61,.14);
-      --info:         #5B9BD5;
-      --info-soft:    rgba(91,155,213,.14);
-      --neutral:      #8A939A;
-
-      --viz-1: #C8A96A; --viz-2: #5B9BD5; --viz-3: #22C58B;
-      --viz-4: #F0554F; --viz-5: #9B7BD4; --viz-6: #8A939A;
-      --viz-grid: rgba(255,255,255,.055);
-      --viz-band: rgba(200,169,106,.10);
-
-      /* Espacement */
-      --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px;
-      --sp-6:32px; --sp-7:48px; --sp-8:64px; --sp-9:96px; --sp-10:128px; --sp-11:160px;
-
-      /* Rayons */
-      --r-sm:6px; --r-md:10px; --r-lg:16px; --r-xl:24px; --r-pill:999px;
-
-      /* Ombres */
-      --sh-1: 0 1px 2px rgba(0,0,0,.5);
-      --sh-2: 0 8px 24px -8px rgba(0,0,0,.7);
-      --sh-3: 0 24px 64px -24px rgba(0,0,0,.85);
-      --sh-accent: 0 0 0 1px var(--accent-line), 0 12px 40px -16px var(--accent-glow);
-
-      /* Z-index */
-      --z-base:0; --z-sticky:100; --z-header:200; --z-dropdown:300;
-      --z-overlay:400; --z-modal:500; --z-toast:600; --z-tooltip:700;
-
-      /* Mouvement */
-      --dur-1:120ms; --dur-2:200ms; --dur-3:320ms; --dur-4:480ms; --dur-5:720ms;
-      --ease-out-quart: cubic-bezier(.25,1,.5,1);
-      --ease-out-expo:  cubic-bezier(.16,1,.3,1);
-      --ease-in-out:    cubic-bezier(.65,0,.35,1);
-      --ease-spring:    cubic-bezier(.34,1.56,.64,1);
-
-      /* Conteneurs */
-      --w-page: 1440px;
-      --w-content: 1120px;
-      --w-read: 72ch;
-      --gutter: clamp(16px, 4vw, 40px);
-      --header-h: 72px;
-    }
-
-    /* Thème clair optionnel (contrastes AA vérifiés) */
-    [data-theme="light"] {
-      --bg-void:      #F2F1ED;
-      --bg-base:      #F7F6F2;
-      --bg-elev-1:    #FFFFFF;
-      --bg-elev-2:    #EFEDE7;
-      --bg-elev-3:    #E5E2D9;
-      --line-subtle:  rgba(12,15,18,.07);
-      --line-base:    rgba(12,15,18,.12);
-      --line-strong:  rgba(12,15,18,.22);
-      --text-hi:      #0B0E11;
-      --text-mid:     #3F4750;
-      --text-low:     #58616B;
-      --text-invert:  #F7F6F2;
-      --accent:       #735720;
-      --accent-soft:  rgba(115,87,32,.12);
-      --accent-line:  rgba(115,87,32,.45);
-      --accent-glow:  rgba(115,87,32,.18);
-      --up:           #0F7A53;
-      --up-soft:      rgba(15,122,83,.10);
-      --down:         #C2302B;
-      --down-soft:    rgba(194,48,43,.10);
-      --warn:         #9A6008;
-      --info:         #245D94;
-      --viz-grid:     rgba(12,15,18,.08);
-      --viz-band:     rgba(115,87,32,.12);
-      --sh-1: 0 1px 2px rgba(0,0,0,.06);
-      --sh-2: 0 8px 24px -8px rgba(0,0,0,.12);
-      --sh-3: 0 24px 64px -24px rgba(0,0,0,.18);
-    }
-
-    /* Reset & Base */
-    *, *::before, *::after { box-sizing: border-box; }
-    html {
-      scroll-behavior: smooth;
-      background: var(--bg-void);
-      color: var(--text-hi);
-      font-family: var(--font-ui);
-      font-size: 16px;
-      line-height: 1.55;
-      -webkit-font-smoothing: antialiased;
-      text-rendering: optimizeLegibility;
-    }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      background:
-        radial-gradient(ellipse 80% 50% at 15% 0%, rgba(200,169,106,.055), transparent 60%),
-        var(--bg-base);
-      color: var(--text-hi);
-      overflow-x: hidden;
-    }
-    body::before {
-      /* Grain subtil 2% inline SVG data-URI */
-      content: "";
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: 1;
-      opacity: .022;
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-    }
-
-    main, header, footer { position: relative; z-index: 2; }
-
-    /* Focus visible WCAG 2.2 AA — 2px champagne + offset 2px */
-    :focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-      border-radius: 3px;
-    }
-
-    /* Skip link */
-    .u-skip {
-      position: fixed;
-      top: -100px;
-      left: var(--sp-4);
-      z-index: calc(var(--z-tooltip) + 10);
-      background: var(--text-hi);
-      color: var(--text-invert);
-      padding: 12px 20px;
-      border-radius: var(--r-sm);
-      font-weight: 600;
-      text-decoration: none;
-      transition: top var(--dur-1) var(--ease-out-quart);
-    }
-    .u-skip:focus { top: var(--sp-4); }
-
-    /* Typographie & Chiffres tabulaires */
-    .t-display, h1, h2, h3 {
-      font-family: var(--font-display);
-      margin: 0;
-      font-weight: 500;
-      color: var(--text-hi);
-    }
-    h1 { font-size: var(--fs-display); line-height: 1.02; letter-spacing: -0.032em; }
-    h2 { font-size: var(--fs-h2); line-height: 1.12; letter-spacing: -0.024em; }
-    h3 { font-size: var(--fs-h3); line-height: 1.25; letter-spacing: -0.015em; }
-    p { margin: 0; color: var(--text-mid); }
-    a { color: inherit; }
-
-    .t-mono, .t-num {
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-      font-feature-settings: "tnum", "ss01";
-    }
-    .t-micro {
-      font-family: var(--font-mono);
-      font-size: var(--fs-micro);
-      letter-spacing: .08em;
-      text-transform: uppercase;
-      color: var(--text-low);
-    }
-    .t-lead { font-size: var(--fs-lead); color: var(--text-mid); max-width: 60ch; }
-    .t-up { color: var(--up); }
-    .t-down { color: var(--down); }
-    .t-warn { color: var(--warn); }
-    .t-accent { color: var(--accent); }
-    .sr-only {
-      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-      overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
-    }
-
-    /* Layout & Grille 12 colonnes */
-    .l-wrap {
-      width: 100%;
-      max-width: var(--w-page);
-      margin-inline: auto;
-      padding-inline: var(--gutter);
-    }
-    .l-section {
-      padding-block: clamp(72px, 9vw, 144px);
-      border-top: 1px solid var(--line-subtle);
-    }
-    .l-section--data {
-      padding-block: clamp(48px, 5vw, 88px);
-    }
-    .l-section--void { background: var(--bg-void); }
-    .l-section--lazy {
-      content-visibility: auto;
-      contain-intrinsic-size: 640px;
-    }
-    .l-grid {
-      display: grid;
-      grid-template-columns: repeat(12, minmax(0, 1fr));
-      gap: 24px;
-    }
-    .l-asym {
-      display: grid;
-      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-      gap: clamp(24px, 4vw, 56px);
-      align-items: start;
-    }
-    .l-split {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 24px;
-    }
-    .l-section-head {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: flex-end;
-      gap: var(--sp-5);
-      margin-bottom: clamp(32px, 4.5vw, 56px);
-    }
-    .l-section-head__left { max-width: 66ch; display: grid; gap: var(--sp-3); }
-
-    /* =====================================================================
-       §5.2 — COMPOSANTS (BEM, états complets)
-       ===================================================================== */
-
-    /* Header sticky */
-    .c-header {
-      position: sticky;
-      top: 0;
-      z-index: var(--z-header);
-      height: var(--header-h);
-      background: rgba(7,9,11,.78);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border-bottom: 1px solid var(--line-subtle);
-      transition: height var(--dur-2) var(--ease-out-quart), background var(--dur-2) var(--ease-out-quart), border-color var(--dur-2) var(--ease-out-quart);
-    }
-    [data-theme="light"] .c-header { background: rgba(247,246,242,.86); }
-    .c-header.is-compact { height: 56px; border-bottom-color: var(--line-base); }
-    .c-header__inner {
-      height: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--sp-4);
-    }
-    .c-brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      text-decoration: none;
-      font-family: var(--font-display);
-      font-size: 1.0625rem;
-      font-weight: 600;
-      letter-spacing: -0.02em;
-      min-height: 44px;
-    }
-    .c-brand__mark {
-      width: 28px; height: 28px;
-      flex: none;
-      display: block;
-      color: var(--accent);
-      transition: transform .45s cubic-bezier(.16,1,.3,1), filter .3s ease;
-      filter: drop-shadow(0 2px 6px rgba(47,211,127,.26));
-    }
-    .c-brand__mark svg { width: 100%; height: 100%; display: block; }
-    .c-brand:hover .c-brand__mark,
-    .c-brand:focus-visible .c-brand__mark {
-      transform: rotateY(24deg) rotateX(8deg) scale(1.08);
-      filter: drop-shadow(0 4px 12px rgba(47,211,127,.42));
-    }
-    .c-nav {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-    .c-nav__link {
-      padding: 10px 12px;
-      min-height: 44px;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      text-decoration: none;
-      font-size: var(--fs-sm);
-      color: var(--text-mid);
-      border-radius: var(--r-sm);
-      border: 0;
-      background: transparent;
-      cursor: pointer;
-      transition: color var(--dur-1) var(--ease-out-quart), background var(--dur-1) var(--ease-out-quart);
-    }
-    .c-nav__link:hover, .c-nav__link[aria-current="page"] {
-      color: var(--text-hi);
-      background: var(--line-subtle);
-    }
-    .c-nav__link[aria-current="page"] { color: var(--accent); }
-    .c-header__actions { display: flex; align-items: center; gap: 10px; }
-
-    /* Mega-nav 3 colonnes */
-    .c-meganav {
-      position: absolute;
-      top: 100%;
-      left: 0;
-      right: 0;
-      background: var(--bg-elev-3);
-      border-bottom: 1px solid var(--line-base);
-      box-shadow: var(--sh-3);
-      padding-block: var(--sp-6);
-      display: none;
-      z-index: var(--z-dropdown);
-    }
-    .c-meganav.is-open { display: block; }
-    .c-meganav__grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: var(--sp-6);
-    }
-    .c-meganav__col { display: grid; gap: 8px; align-content: start; }
-    .c-meganav__item {
-      display: grid; gap: 2px;
-      padding: 10px 12px;
-      border-radius: var(--r-sm);
-      text-decoration: none;
-      border: 1px solid transparent;
-      transition: background var(--dur-1), border-color var(--dur-1);
-    }
-    .c-meganav__item:hover { background: var(--bg-elev-2); border-color: var(--line-base); }
-    .c-meganav__title { font-size: var(--fs-sm); color: var(--text-hi); font-weight: 500; }
-    .c-meganav__desc { font-size: var(--fs-xs); color: var(--text-low); }
-
-    /* Mobile drawer */
-    .c-menu-toggle {
-      display: none;
-      min-width: 44px; min-height: 44px;
-      align-items: center; justify-content: center;
-      background: transparent;
-      border: 1px solid var(--line-base);
-      border-radius: var(--r-sm);
-      color: var(--text-hi);
-      cursor: pointer;
-    }
-    .c-drawer {
-      display: none;
-      position: fixed;
-      inset: 56px 0 0 0;
-      background: var(--bg-void);
-      z-index: var(--z-overlay);
-      padding: var(--sp-6) var(--gutter);
-      overflow-y: auto;
-    }
-    .c-drawer.is-open { display: grid; gap: var(--sp-3); align-content: start; }
-
-    /* Boutons (.c-btn) */
-    .c-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      min-height: 48px;
-      padding: 0 22px;
-      border-radius: var(--r-md);
-      font-family: var(--font-ui);
-      font-size: var(--fs-sm);
-      font-weight: 500;
-      text-decoration: none;
-      cursor: pointer;
-      border: 1px solid transparent;
-      white-space: nowrap;
-      transition: transform var(--dur-2) var(--ease-spring), box-shadow var(--dur-2) var(--ease-out-quart), background var(--dur-1), border-color var(--dur-1), color var(--dur-1);
-    }
-    .c-btn--sm { min-height: 44px; padding: 0 16px; font-size: var(--fs-xs); }
-    .c-btn--lg { min-height: 52px; padding: 0 28px; font-size: var(--fs-body); }
-    .c-btn--primary {
-      background: var(--text-hi);
-      color: var(--text-invert);
-      border-color: var(--text-hi);
-    }
-    .c-btn--primary:hover:not(:disabled) {
-      box-shadow: var(--sh-accent);
-      transform: translateY(-1px);
-    }
-    .c-btn--ghost {
-      background: transparent;
-      color: var(--text-hi);
-      border-color: var(--line-strong);
-    }
-    .c-btn--ghost:hover:not(:disabled) {
-      background: var(--bg-elev-2);
-      border-color: var(--accent-line);
-    }
-    .c-btn--quiet {
-      background: var(--bg-elev-1);
-      color: var(--text-mid);
-      border-color: var(--line-base);
-    }
-    .c-btn--quiet:hover:not(:disabled) { color: var(--text-hi); border-color: var(--line-strong); }
-    .c-btn--danger {
-      background: var(--down-soft);
-      color: var(--down);
-      border-color: rgba(240,85,79,.35);
-    }
-    .c-btn:active:not(:disabled) { transform: translateY(0); }
-    .c-btn:disabled, .c-btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; pointer-events: none; }
-    .c-btn.is-loading { position: relative; color: transparent; pointer-events: none; }
-    .c-btn.is-loading::after {
-      content: "";
-      position: absolute;
-      width: 16px; height: 16px;
-      border-radius: 50%;
-      border: 1.5px solid currentColor;
-      border-top-color: transparent;
-      color: var(--text-invert);
-      animation: spin .7s linear infinite;
-    }
-    .c-btn--ghost.is-loading::after, .c-btn--quiet.is-loading::after { color: var(--text-hi); }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    /* Cards (.c-card) */
-    .c-card {
-      background: var(--bg-elev-1);
-      border: 1px solid var(--line-base);
-      border-radius: var(--r-md);
-      padding: var(--sp-5);
-      box-shadow: var(--sh-1);
-      display: grid;
-      gap: var(--sp-3);
-      transition: transform var(--dur-2) var(--ease-out-quart), border-color var(--dur-2) var(--ease-out-quart), box-shadow var(--dur-2) var(--ease-out-quart);
-    }
-    .c-card--interactive:hover {
-      transform: translateY(-2px);
-      border-color: var(--line-strong);
-      box-shadow: var(--sh-2);
-    }
-    .c-card__label {
-      font-family: var(--font-mono);
-      font-size: var(--fs-micro);
-      letter-spacing: .08em;
-      text-transform: uppercase;
-      color: var(--text-low);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-    }
-    .c-card__value {
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-      font-size: clamp(1.5rem, 2.6vw, 2.5rem);
-      font-weight: 500;
-      letter-spacing: -0.02em;
-      color: var(--text-hi);
-      line-height: 1.1;
-    }
-    .c-card__delta {
-      font-family: var(--font-mono);
-      font-size: var(--fs-xs);
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .c-card__meta { font-size: var(--fs-xs); color: var(--text-low); }
-
-    /* Epistemic chips (.c-chip) */
-    .c-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 3px 9px;
-      border-radius: 4px;
-      font-family: var(--font-mono);
-      font-size: var(--fs-micro);
-      letter-spacing: .06em;
-      text-transform: uppercase;
-      line-height: 1.3;
-      border: 1px solid var(--line-strong);
-      position: relative;
-      cursor: default;
-    }
-    .c-chip--fait {
-      background: rgba(255,255,255,.04);
-      color: var(--text-hi);
-      border-color: var(--line-strong);
-    }
-    .c-chip--estimation {
-      background: var(--accent-soft);
-      color: var(--accent);
-      border-color: var(--accent-line);
-    }
-    .c-chip--hypothese {
-      background: transparent;
-      color: var(--text-mid);
-      border: 1px dashed var(--line-strong);
-    }
-    .c-chip--up { background: var(--up-soft); color: var(--up); border-color: rgba(34,197,139,.35); }
-    .c-chip--down { background: var(--down-soft); color: var(--down); border-color: rgba(240,85,79,.35); }
-    .c-chip--warn { background: var(--warn-soft); color: var(--warn); border-color: rgba(232,163,61,.35); }
-    .c-chip--missing { background: var(--bg-elev-2); color: var(--text-low); border: 1px dotted var(--line-strong); }
-
-    /* Status indicator (.c-status) — jamais couleur seule */
-    .c-status {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-family: var(--font-mono);
-      font-size: var(--fs-xs);
-      color: var(--text-mid);
-    }
-    .c-status__dot {
-      width: 8px; height: 8px;
-      border-radius: 50%;
-      flex: none;
-    }
-    .c-status--ok .c-status__dot { background: var(--up); box-shadow: 0 0 0 3px var(--up-soft); }
-    .c-status--degraded .c-status__dot { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
-    .c-status--down .c-status__dot { background: var(--down); box-shadow: 0 0 0 3px var(--down-soft); }
-
-    /* Hero section */
-    .c-hero {
-      padding-top: clamp(44px, 6vw, 96px);
-      padding-bottom: 0;
-      border-top: 0;
-      position: relative;
-      overflow: hidden;
-    }
-    .c-hero__meta {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--sp-4);
-      margin-bottom: var(--sp-5);
-    }
-    .c-hero__copy { display: grid; gap: var(--sp-5); align-content: start; }
-    .c-hero__cta { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; }
-    .c-hero__micro { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-low); }
-
-    /* Mot à mot H1 (accessible, jamais masqué si reduced-motion) */
-    .c-hero__word-wrap { display: inline-block; overflow: hidden; vertical-align: bottom; }
-    .c-hero__word {
-      display: inline-block;
-      transform: translateY(100%);
-      animation: wordReveal var(--dur-5) var(--ease-out-expo) forwards;
-      animation-delay: calc(80ms + var(--wi, 0) * 45ms);
-    }
-    @keyframes wordReveal { to { transform: translateY(0); } }
-
-    /* Terminal chart panel */
-    .c-terminal {
-      background: var(--bg-elev-1);
-      border: 1px solid var(--line-base);
-      border-radius: var(--r-md);
-      box-shadow: var(--sh-3);
-      overflow: hidden;
-    }
-    .c-terminal__bar {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: var(--sp-3);
-      padding: 14px 18px;
-      border-bottom: 1px solid var(--line-subtle);
-      background: var(--bg-elev-2);
-    }
-    .c-terminal__body { padding: 18px; display: grid; gap: var(--sp-4); }
-
-    /* Ticker tape (.c-ticker) */
-    .c-ticker-wrap {
-      margin-top: clamp(48px, 6vw, 88px);
-      border-top: 1px solid var(--line-base);
-      border-bottom: 1px solid var(--line-base);
-      background: var(--bg-void);
-    }
-    .c-ticker {
-      overflow: hidden;
-      display: flex;
-      user-select: none;
-    }
-    .c-ticker__track {
-      display: flex;
-      flex-shrink: 0;
-      gap: 36px;
-      padding: 12px 18px;
-      animation: marquee 60s linear infinite;
-    }
-    .c-ticker:hover .c-ticker__track,
-    .c-ticker:focus-within .c-ticker__track { animation-play-state: paused; }
-    @keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-    .c-ticker__item {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      font-family: var(--font-mono);
-      font-size: var(--fs-micro);
-      letter-spacing: .04em;
-      white-space: nowrap;
-      color: var(--text-mid);
-    }
-    .c-ticker__item strong { color: var(--text-hi); font-weight: 600; }
-    .c-ticker__fallback {
-      padding: 6px var(--gutter);
-      border-top: 1px solid var(--line-subtle);
-      font-size: var(--fs-xs);
-      color: var(--text-low);
-    }
-    .c-ticker__fallback summary { cursor: pointer; padding: 6px 0; }
-
-    /* Manifeste */
-    .c-manifesto {
-      display: grid;
-      gap: clamp(24px, 3vw, 40px);
-      max-width: 980px;
-    }
-    .c-manifesto__line {
-      font-family: var(--font-display);
-      font-size: clamp(1.5rem, 3.2vw, 2.75rem);
-      line-height: 1.18;
-      letter-spacing: -0.025em;
-      color: var(--text-hi);
-      padding-left: var(--sp-5);
-      border-left: 1px solid var(--line-base);
-    }
-    .c-manifesto__line span { color: var(--accent); font-family: var(--font-mono); font-size: var(--fs-xs); display: block; margin-bottom: 6px; letter-spacing: .1em; }
-
-    /* Tabs (.c-tabs) */
-    .c-tabs__bar {
-      position: relative;
-      display: inline-flex;
-      flex-wrap: wrap;
-      gap: 4px;
-      padding: 4px;
-      background: var(--bg-void);
-      border: 1px solid var(--line-base);
-      border-radius: var(--r-md);
-    }
-    .c-tabs__btn {
-      position: relative;
-      z-index: 1;
-      min-height: 44px;
-      padding: 0 16px;
-      background: transparent;
-      border: 0;
-      color: var(--text-mid);
-      font-family: var(--font-ui);
-      font-size: var(--fs-sm);
-      cursor: pointer;
-      border-radius: var(--r-sm);
-      transition: color var(--dur-2) var(--ease-out-quart);
-    }
-    .c-tabs__btn[aria-selected="true"] { color: var(--text-hi); background: var(--bg-elev-2); }
-    .c-tabs__panel { padding-top: var(--sp-5); }
-    .c-tabs__panel[hidden] { display: none; }
-
-    /* Table (.c-table) */
-    .c-table-wrap {
-      overflow-x: auto;
-      border: 1px solid var(--line-base);
-      border-radius: var(--r-md);
-      background: var(--bg-elev-1);
-    }
-    .c-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: var(--fs-sm);
-    }
-    .c-table th, .c-table td {
-      padding: 13px 16px;
-      text-align: left;
-      border-bottom: 1px solid var(--line-subtle);
-      vertical-align: middle;
-    }
-    .c-table thead th {
-      position: sticky;
-      top: 0;
-      background: var(--bg-elev-2);
-      font-family: var(--font-mono);
-      font-size: var(--fs-micro);
-      text-transform: uppercase;
-      letter-spacing: .07em;
-      color: var(--text-low);
-      font-weight: 500;
-      white-space: nowrap;
-    }
-    .c-table tbody tr:last-child td { border-bottom: 0; }
-    .c-table tbody tr:hover { background: rgba(255,255,255,.02); }
-    .c-table .is-num {
-      text-align: right;
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-    .c-table--compact th, .c-table--compact td { padding: 9px 12px; font-size: var(--fs-xs); }
-
-    /* Price chart & Forecast band */
-    .c-chart { width: 100%; position: relative; }
-    .c-chart svg { width: 100%; height: auto; display: block; overflow: visible; }
-    .c-chart__path-anim {
-      stroke-dasharray: 1200;
-      stroke-dashoffset: 0;
-    }
-    .c-chart__tooltip {
-      position: absolute;
-      top: 8px;
-      right: 8px;
-      background: var(--bg-elev-3);
-      border: 1px solid var(--line-strong);
-      border-radius: var(--r-sm);
-      padding: 8px 12px;
-      font-family: var(--font-mono);
-      font-size: var(--fs-xs);
-      pointer-events: none;
-      opacity: 0;
-      transition: opacity var(--dur-1);
-      z-index: var(--z-tooltip);
-    }
-    .c-chart__tooltip.is-visible { opacity: 1; }
-    .c-chart__data-toggle {
-      margin-top: var(--sp-3);
-      font-size: var(--fs-xs);
-      color: var(--text-low);
-    }
-    .c-chart__data-toggle summary { cursor: pointer; min-height: 36px; display: inline-flex; align-items: center; }
-
-    /* Forecast band bar (.c-band) */
-    .c-band {
-      display: grid;
-      gap: 10px;
-      padding: var(--sp-4);
-      background: var(--bg-void);
-      border: 1px solid var(--line-base);
-      border-radius: var(--r-md);
-    }
-    .c-band__track {
-      position: relative;
-      height: 32px;
-      background: var(--bg-elev-2);
-      border-radius: 4px;
-      overflow: hidden;
-    }
-    .c-band__range {
-      position: absolute;
-      top: 4px; bottom: 4px;
-      background: var(--viz-band);
-      border: 1px solid var(--accent-line);
-      border-radius: 3px;
-    }
-    .c-band__p50 {
-      position: absolute;
-      top: 0; bottom: 0;
-      width: 2px;
-      background: var(--accent);
-    }
-    .c-band__inv {
-      position: absolute;
-      top: 0; bottom: 0;
-      width: 0;
-      border-left: 2px dashed var(--down);
-    }
-
-    /* Code block vault excerpt */
-    .c-code {
-      margin: 0;
-      padding: var(--sp-5);
-      background: var(--bg-void);
-      border: 1px solid var(--line-base);
-      border-radius: var(--r-md);
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      line-height: 1.65;
-      color: var(--text-mid);
-      overflow-x: auto;
-    }
-    .c-code .hl-key { color: var(--accent); }
-    .c-code .hl-auto { color: var(--info); }
-    .c-code .hl-human { color: var(--up); }
-
-    /* Accordion FAQ (.c-acc) */
-    .c-acc { display: grid; border-top: 1px solid var(--line-base); }
-    .c-acc__item { border-bottom: 1px solid var(--line-base); }
-    .c-acc__btn {
-      width: 100%;
-      min-height: 60px;
-      padding: 18px 0;
-      background: transparent;
-      border: 0;
-      color: var(--text-hi);
-      font-family: var(--font-display);
-      font-size: var(--fs-lead);
-      text-align: left;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: var(--sp-4);
-      cursor: pointer;
-    }
-    .c-acc__icon {
-      flex: none;
-      width: 20px; height: 20px;
-      color: var(--accent);
-      transition: transform var(--dur-2) var(--ease-out-quart);
-    }
-    .c-acc__btn[aria-expanded="true"] .c-acc__icon { transform: rotate(180deg); }
-    .c-acc__panel {
-      display: grid;
-      grid-template-rows: 0fr;
-      opacity: 0;
-      transition: grid-template-rows var(--dur-3) var(--ease-out-quart), opacity var(--dur-3) var(--ease-out-quart);
-    }
-    .c-acc__panel.is-open { grid-template-rows: 1fr; opacity: 1; }
-    .c-acc__inner { overflow: hidden; }
-    .c-acc__inner p { padding-bottom: 22px; max-width: 72ch; font-size: var(--fs-body); }
-
-    /* Formulaires (.c-field) */
-    .c-form { display: grid; gap: var(--sp-4); }
-    .c-field { display: grid; gap: 6px; }
-    .c-field label { font-size: var(--fs-sm); color: var(--text-hi); font-weight: 500; }
-    .c-field__input, .c-field__select, .c-field__textarea {
-      width: 100%;
-      min-height: 46px;
-      padding: 11px 14px;
-      background: var(--bg-void);
-      border: 1px solid var(--line-strong);
-      border-radius: var(--r-sm);
-      color: var(--text-hi);
-      font-family: var(--font-ui);
-      font-size: var(--fs-body);
-      transition: border-color var(--dur-1);
-    }
-    .c-field__textarea { min-height: 104px; resize: vertical; }
-    .c-field__input:hover, .c-field__select:hover, .c-field__textarea:hover { border-color: var(--accent-line); }
-    .c-field--invalid .c-field__input,
-    .c-field--invalid .c-field__select,
-    .c-field--invalid .c-field__textarea { border-color: var(--down); }
-    .c-field__hint { font-size: var(--fs-xs); color: var(--text-low); }
-    .c-field__error { font-size: var(--fs-xs); color: var(--down); min-height: 18px; }
-    .c-check {
-      display: flex;
-      align-items: flex-start;
-      gap: 12px;
-      min-height: 44px;
-      cursor: pointer;
-      font-size: var(--fs-sm);
-      color: var(--text-mid);
-    }
-    .c-check input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent); flex: none; }
-    .u-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
-
-    /* Stepper (.c-stepper) */
-    .c-stepper { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: var(--sp-5); }
-    .c-stepper__step {
-      flex: 1 1 160px;
-      padding: 12px 14px;
-      border: 1px solid var(--line-base);
-      border-radius: var(--r-sm);
-      background: var(--bg-void);
-      font-family: var(--font-mono);
-      font-size: var(--fs-xs);
-      color: var(--text-low);
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .c-stepper__step[aria-current="step"] {
-      border-color: var(--accent-line);
-      color: var(--text-hi);
-      background: var(--accent-soft);
-    }
-    .c-stepper__step.is-done { border-color: rgba(34,197,139,.35); color: var(--up); }
-
-    /* Calendrier (.c-cal) */
-    .c-cal-grid {
-      display: grid;
-      grid-template-columns: repeat(7, minmax(0, 1fr));
-      gap: 6px;
-    }
-    .c-cal__day {
-      min-height: 92px;
-      padding: 8px;
-      background: var(--bg-elev-1);
-      border: 1px solid var(--line-subtle);
-      border-radius: var(--r-sm);
-      display: grid;
-      align-content: start;
-      gap: 6px;
-      font-size: var(--fs-xs);
-    }
-    .c-cal__day--muted { opacity: .4; }
-    .c-cal__num { font-family: var(--font-mono); color: var(--text-low); }
-    .c-cal__dots { display: flex; flex-wrap: wrap; gap: 4px; }
-    .c-cal__pill {
-      padding: 2px 6px;
-      border-radius: 3px;
-      font-family: var(--font-mono);
-      font-size: 10px;
-      line-height: 1.3;
-    }
-    .c-cal__pill--ann { background: var(--info-soft); color: var(--info); }
-    .c-cal__pill--ex { background: var(--accent-soft); color: var(--accent); }
-    .c-cal__pill--pay { background: var(--up-soft); color: var(--up); }
-    .c-cal__pill--earn { background: var(--warn-soft); color: var(--warn); }
-
-    /* Modal (<dialog> .c-modal) */
-    dialog.c-modal {
-      width: min(680px, calc(100vw - 32px));
-      max-height: calc(100vh - 48px);
-      background: var(--bg-elev-3);
-      color: var(--text-hi);
-      border: 1px solid var(--line-strong);
-      border-radius: var(--r-lg);
-      padding: 0;
-      box-shadow: var(--sh-3);
-    }
-    dialog.c-modal::backdrop { background: rgba(4,5,6,.78); backdrop-filter: blur(6px); }
-    .c-modal__head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 20px 24px;
-      border-bottom: 1px solid var(--line-base);
-    }
-    .c-modal__body { padding: 24px; overflow-y: auto; display: grid; gap: var(--sp-4); }
-
-    /* Toast (.c-toast) */
-    .c-toasts {
-      position: fixed;
-      bottom: 24px;
-      right: 24px;
-      z-index: var(--z-toast);
-      display: grid;
-      gap: 10px;
-      max-width: 380px;
-    }
-    .c-toast {
-      background: var(--bg-elev-3);
-      border: 1px solid var(--accent-line);
-      border-radius: var(--r-md);
-      padding: 14px 16px;
-      box-shadow: var(--sh-2);
-      font-size: var(--fs-sm);
-      color: var(--text-hi);
-    }
-
-    /* Skeleton (.c-skel) */
-    .c-skel {
-      height: 18px;
-      border-radius: 4px;
-      background: linear-gradient(90deg, var(--bg-elev-2) 25%, var(--bg-elev-3) 50%, var(--bg-elev-2) 75%);
-      background-size: 200% 100%;
-      animation: shimmer 1.4s linear infinite;
-    }
-    @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
-
-    /* Sticky CTA discret (desktop > 60% scroll) */
-    .c-sticky-cta {
-      position: fixed;
-      bottom: 20px;
-      left: 50%;
-      transform: translate(-50%, 120px);
-      z-index: var(--z-sticky);
-      height: 56px;
-      padding: 0 10px 0 20px;
-      background: var(--bg-elev-3);
-      border: 1px solid var(--line-strong);
-      border-radius: var(--r-pill);
-      box-shadow: var(--sh-3);
-      display: flex;
-      align-items: center;
-      gap: 18px;
-      opacity: 0;
-      pointer-events: none;
-      transition: transform var(--dur-3) var(--ease-out-expo), opacity var(--dur-3);
-    }
-    .c-sticky-cta.is-visible { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
-
-    /* Bannière RGPD (2 boutons strictement égaux, zéro dark pattern) */
-    .c-consent {
-      position: fixed;
-      bottom: 16px;
-      left: 16px;
-      right: 16px;
-      max-width: 560px;
-      z-index: calc(var(--z-modal) + 10);
-      background: var(--bg-elev-3);
-      border: 1px solid var(--line-strong);
-      border-radius: var(--r-lg);
-      padding: 20px;
-      box-shadow: var(--sh-3);
-      display: grid;
-      gap: 14px;
-    }
-    .c-consent[hidden] { display: none; }
-    .c-consent__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-
-    /* Reveal wrapper (.u-reveal) — JAMAIS sur les valeurs financières critiques */
-    .u-reveal {
-      opacity: 0;
-      transform: translateY(16px);
-      transition: opacity var(--dur-4) var(--ease-out-quart), transform var(--dur-4) var(--ease-out-quart);
-      transition-delay: var(--reveal-delay, 0ms);
-    }
-    .u-reveal.is-revealed { opacity: 1; transform: translateY(0); }
-
-    /* Footer riche 4 colonnes */
-    .c-footer {
-      background: var(--bg-void);
-      border-top: 1px solid var(--line-base);
-      padding-top: var(--sp-8);
-      padding-bottom: var(--sp-6);
-    }
-    .c-footer__grid {
-      display: grid;
-      grid-template-columns: 1.4fr 1fr 1fr 1.2fr;
-      gap: var(--sp-6);
-      padding-bottom: var(--sp-7);
-      border-bottom: 1px solid var(--line-subtle);
-    }
-    .c-footer__col { display: grid; gap: 10px; align-content: start; }
-    .c-footer__col a { color: var(--text-mid); text-decoration: none; font-size: var(--fs-sm); min-height: 32px; display: inline-flex; align-items: center; }
-    .c-footer__col a:hover { color: var(--text-hi); }
-    .c-footer__disclaimer {
-      margin-top: var(--sp-5);
-      padding: 14px 16px;
-      background: var(--bg-elev-1);
-      border: 1px solid var(--line-subtle);
-      border-radius: var(--r-sm);
-      font-size: var(--fs-xs);
-      color: var(--text-low);
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 12px;
-    }
-
-    /* Knowledge graph hover highlight */
-    .kg-node { cursor: pointer; transition: opacity var(--dur-2); }
-    .kg-edge { transition: stroke var(--dur-2), stroke-width var(--dur-2), opacity var(--dur-2); }
-
-    /* Responsive breakpoints (360 / 768 / 1440 / 1920) */
-    @media (max-width: 1040px) {
-      .c-nav { display: none; }
-      .c-menu-toggle { display: inline-flex; }
-      .l-asym { grid-template-columns: 1fr; }
-      .c-footer__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    @media (max-width: 720px) {
-      .l-split { grid-template-columns: 1fr; }
-      .c-footer__grid { grid-template-columns: 1fr; }
-      .c-sticky-cta {
-        left: auto; right: 16px; bottom: 16px;
-        transform: translateY(120px);
-        padding: 0 14px;
-      }
-      .c-sticky-cta span { display: none; }
-      .c-sticky-cta.is-visible { transform: translateY(0); }
-      .c-cal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .c-consent__actions { grid-template-columns: 1fr; }
-    }
-
-    /* §6 & §14 — prefers-reduced-motion respecté partout */
-    @media (prefers-reduced-motion: reduce) {
-      html { scroll-behavior: auto; }
-      *, *::before, *::after {
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
-      }
-      .u-reveal { opacity: 1 !important; transform: none !important; }
-      .c-hero__word { transform: none !important; }
-      .c-ticker__track { animation: none !important; }
-      .c-skel { animation: none !important; }
-    }
+    @font-face { font-family:"Plex Condensed"; font-weight:600; font-display:swap; src:url("/vendor/fonts/ibm-plex-sans-condensed-latin-600-normal.woff2") format("woff2"), url("vendor/ibm-plex/ibm-plex-sans-condensed-latin-600-normal.woff2") format("woff2"); }
+    @font-face { font-family:"Plex Sans"; font-weight:400; font-display:swap; src:url("/vendor/fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"), url("vendor/ibm-plex/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); }
+    @font-face { font-family:"Plex Sans"; font-weight:600; font-display:swap; src:url("/vendor/fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"), url("vendor/ibm-plex/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); }
+    :root { --bg-void:#070B0F; --bg-base:#0A0F14; --bg-elev-1:#0F161D; --bg-elev-2:#151E27; --bg-elev-3:#1E2935; --text-hi:#E9EEF2; --text-mid:#A9B5C0; --text-low:#8493A1; --text-invert:#0A0F14; --accent:#86B6E0; --up:#3DBE8B; --down:#EC6E67; --warn:#DDA23F; --brand-body:#E9EEF2; --brand-keel:#86B6E0; --cat-1:#5B9BD5; --cat-2:#D08C30; --cat-3:#B07BD8; --cat-4:#3AA57E; --s-3:12px; --line-base:rgba(158,184,209,.17); --line-strong:rgba(158,184,209,.34); --viz-grid:rgba(158,184,209,.12); --s-4:16px; }
+    [data-theme="light"] { --line-base:rgba(20,45,70,.17); --line-strong:rgba(20,45,70,.34); --viz-grid:rgba(20,45,70,.12); --bg-void:#E9EDF1; --bg-base:#F4F6F8; --bg-elev-1:#FFFFFF; --bg-elev-2:#ECF0F4; --bg-elev-3:#DDE4EA; --text-hi:#0D1B2A; --text-mid:#3A4754; --text-low:#52606D; --text-invert:#FFFFFF; --accent:#1D5283; --up:#0F6B4B; --down:#AD2F29; --warn:#7D5104; --brand-body:#0D1B2A; --brand-keel:#1D5283; --cat-1:#1F6CB0; --cat-2:#B06A00; --cat-3:#7A4FB5; --cat-4:#12805A; }
+    *,*::before,*::after { box-sizing:border-box; }
+    [hidden] { display:none !important; }
+    html { scroll-behavior:smooth; scroll-padding-top:76px; }
+    body { margin:0; background:var(--bg-base); color:var(--text-hi); font:400 16px/1.6 "Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif; -webkit-font-smoothing:antialiased; }
+    h1,h2,h3 { font-family:"Plex Condensed","Plex Sans",system-ui,sans-serif; font-weight:600; line-height:1.12; margin:0; text-wrap:balance; }
+    h1 { font-size:clamp(2.6rem,5.4vw,4.5rem); letter-spacing:-.015em; }
+    h2 { font-size:clamp(1.8rem,3.2vw,2.6rem); letter-spacing:-.01em; }
+    h3 { font-size:1.15rem; }
+    p { margin:0; max-width:62ch; color:var(--text-mid); text-wrap:pretty; }
+    a { color:var(--accent); }
+    :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+    .wrap { width:min(1200px,100% - 40px); margin-inline:auto; }
+    .u-skip { position:absolute; left:-999px; } .u-skip:focus { left:12px; top:12px; z-index:9; padding:8px 14px; background:var(--bg-elev-2); }
+    .u-hp { position:absolute; left:-9999px; }
+    header { position:sticky; top:0; z-index:5; background:var(--bg-void); border-bottom:1px solid var(--line-base); }
+    header .wrap { display:flex; align-items:center; gap:28px; min-height:60px; }
+    .brand { display:flex; align-items:center; gap:11px; color:var(--text-hi); text-decoration:none; font-weight:600; font-size:1.2rem; letter-spacing:.09em; }
+    .mark { width:30px; height:30px; }
+    header nav { display:flex; gap:22px; margin-left:auto; }
+    header nav a { color:var(--text-mid); text-decoration:none; font-size:14.5px; padding:6px 0; } header nav a:hover { color:var(--text-hi); }
+    .btn { display:inline-flex; align-items:center; justify-content:center; min-height:42px; padding:8px 18px; border:1px solid var(--line-strong); border-radius:3px; background:none; color:var(--text-hi); font:600 14.5px/1.2 inherit; font-family:inherit; text-decoration:none; cursor:pointer; transition:background-color .15s,border-color .15s; }
+    .btn:hover { background:var(--bg-elev-2); border-color:var(--text-mid); }
+    .btn--main, .c-btn--primary { background:var(--accent); border-color:var(--accent); color:var(--bg-void); }
+    [data-theme="light"] .btn--main, [data-theme="light"] .c-btn--primary { color:#fff; }
+    .btn--main:hover, .c-btn--primary:hover { background:var(--text-hi); border-color:var(--text-hi); color:var(--text-invert) !important; }
+    .btn[disabled], .c-btn[disabled] { opacity:.55; cursor:progress; }
+    .hero { padding:clamp(48px,8vw,104px) 0 clamp(40px,6vw,80px); display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.12fr); gap:clamp(32px,5vw,72px); align-items:center; }
+    .hero p { font-size:1.14rem; margin:22px 0 28px; }
+    .row { display:flex; flex-wrap:wrap; gap:10px; }
+    figure { margin:0; padding:20px; background:var(--bg-elev-1); border:1px solid var(--line-base); border-radius:4px; }
+    figure h2 { font-size:1.35rem; margin-bottom:12px; }
+    figure svg { width:100%; height:auto; display:block; }
+    figure path { fill:none; stroke-width:2; stroke-linejoin:round; } figure .g { stroke:var(--viz-grid); } figure text { font-size:13px; fill:var(--text-low); }
+    figure ul { list-style:none; margin:0 0 10px; padding:0; display:flex; flex-wrap:wrap; gap:4px 16px; font-size:13px; color:var(--text-mid); }
+    figure li { display:flex; align-items:center; gap:7px; } figure i { width:16px; border-top:2px solid; }
+    figcaption { margin-top:10px; font-size:13px; color:var(--text-low); }
+    section { border-top:1px solid var(--line-base); padding:clamp(52px,7vw,96px) 0; }
+    .lead { margin:14px 0 34px; font-size:1.06rem; }
+    .two { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.5fr); gap:clamp(28px,5vw,72px); align-items:start; }
+    dl.list { margin:0; border-top:1px solid var(--line-base); }
+    dl.list div { display:grid; grid-template-columns:minmax(150px,.8fr) 1.6fr; gap:8px 20px; padding:13px 0; border-bottom:1px solid var(--line-base); }
+    dt { font-weight:600; } dd { margin:0; color:var(--text-mid); }
+    .mods { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0 32px; }
+    .mods li { padding:14px 0; border-top:1px solid var(--line-base); display:grid; gap:2px; } .mods div { display:flex; justify-content:space-between; gap:10px; font-weight:600; }
+    .mods span { font-weight:400; font-size:13px; color:var(--text-low); } .mods .vote { color:var(--accent); } .mods small { font-size:14px; color:var(--text-mid); }
+    .scroll { overflow-x:auto; }
+    table { border-collapse:collapse; width:100%; font-size:15px; font-variant-numeric:tabular-nums; }
+    th,td { padding:11px 14px 11px 0; border-bottom:1px solid var(--line-base); text-align:right; } th:first-child { text-align:left; } thead th { font-size:13px; color:var(--text-low); font-weight:400; } tbody th { font-weight:600; } td small { color:var(--text-low); white-space:nowrap; }
+    .tag { font-size:13px; font-weight:600; } .down { color:var(--down); } .up { color:var(--up); } .warn { color:var(--warn); } .miss { color:var(--text-low); }
+    .live { display:flex; flex-wrap:wrap; gap:10px 34px; align-items:center; padding:16px 0; } .live[hidden] { display:none; } .live span { color:var(--text-mid); font-size:14.5px; } .live b { color:var(--text-hi); }
+    .livebar { background:var(--bg-elev-1); border-top:1px solid var(--line-base); }
+    details { border-bottom:1px solid var(--line-base); } details:first-of-type { border-top:1px solid var(--line-base); }
+    summary { cursor:pointer; padding:15px 0; font-weight:600; } details p { padding:0 0 18px; }
+    .c-form { display:grid; gap:16px; } .l-split { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+    .c-field { display:grid; gap:5px; } .c-field label { font-size:14px; }
+    .c-field__input,.c-field__select,.c-field__textarea { width:100%; min-height:42px; padding:9px 11px; background:var(--bg-void); color:var(--text-hi); border:1px solid var(--line-strong); border-radius:3px; font:inherit; } .c-field__textarea { min-height:92px; resize:vertical; }
+    .c-field__error { color:var(--down); font-size:13.5px; } .c-field__error:empty { display:none; } .c-field--invalid .c-field__input,.c-field--invalid .c-field__textarea,.c-field--invalid .c-field__select { border-color:var(--down); }
+    .c-field__hint,.c-card__meta { font-size:13px; color:var(--text-low); } .c-check { display:flex; gap:10px; align-items:flex-start; }
+    .c-btn { min-height:42px; padding:8px 18px; border:1px solid var(--line-strong); border-radius:3px; font:600 14.5px "Plex Sans",system-ui,sans-serif; cursor:pointer; }
+    .c-chip--up { color:var(--up); font-weight:600; }
+    footer { background:var(--bg-void); border-top:1px solid var(--line-base); padding:34px 0; font-size:14px; } footer .wrap { display:grid; gap:18px; } footer .row a { color:var(--text-mid); margin-right:14px; }
+    dialog { width:min(620px,calc(100vw - 32px)); padding:24px; background:var(--bg-elev-1); color:var(--text-hi); border:1px solid var(--line-strong); border-radius:4px; } dialog::backdrop { background:rgba(5,9,13,.65); } dialog p { margin:0 0 12px; }
+    .consent { position:fixed; z-index:6; inset:auto 16px 16px auto; width:min(380px,calc(100vw - 32px)); padding:16px; background:var(--bg-elev-2); border:1px solid var(--line-strong); border-radius:4px; font-size:14px; } .consent[hidden] { display:none; } .consent .row { margin-top:12px; } .consent .btn { flex:1; min-height:38px; }
+    .toast { position:fixed; z-index:7; left:16px; bottom:16px; max-width:calc(100vw - 32px); padding:11px 15px; background:var(--bg-elev-3); border:1px solid var(--line-strong); border-radius:3px; } .toast:empty { display:none; }
+    @media (max-width:900px) { .hero,.two { grid-template-columns:minmax(0,1fr); } header nav { display:none; } #theme-toggle { margin-left:auto; } .mods { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media (max-width:560px) { .mods,.l-split,dl.list div { grid-template-columns:minmax(0,1fr); } header .wrap { gap:10px; } header .btn { padding:8px 12px; } figure { padding:14px; } figure text { font-size:17px; } header .btn { font-size:13px; } header .btn--main span { display:none; } header .btn--main { text-transform:capitalize; } }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto; } * { transition:none !important; animation:none !important; } }
+    @media print { header,.consent,#acces { display:none !important; } }
   </style>
 </head>
 <body>
-  <a href="#main-content" class="u-skip">Aller au contenu principal</a>
-
-  <!-- HEADER STICKY -->
-  <header class="c-header" id="site-header">
-    <div class="l-wrap c-header__inner">
-      <a href="#top" class="c-brand" aria-label="Méridien — Accueil">
-        <span class="c-brand__mark" aria-hidden="true"><svg viewBox="0 0 512 512" focusable="false"><circle cx="256" cy="256" r="152" fill="none" stroke="#969EA6" stroke-opacity="0.4" stroke-width="10"/><path d="M164 348 L208 194" fill="none" stroke="#2FD37F" stroke-width="44" stroke-linecap="round"/><path d="M208 194 L256 296" fill="none" stroke="#F0554F" stroke-width="44" stroke-linecap="round"/><path d="M256 296 L304 194" fill="none" stroke="#2FD37F" stroke-width="44" stroke-linecap="round"/><path d="M304 194 L348 348" fill="none" stroke="#F0554F" stroke-width="44" stroke-linecap="round"/></svg></span>
-        <span>Méridien</span>
-      </a>
-
-      <nav class="c-nav" aria-label="Navigation principale">
-        <button type="button" class="c-nav__link" id="meganav-trigger" aria-expanded="false" aria-controls="meganav-panel">
-          Plateforme
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-        </button>
-        <a href="#methode" class="c-nav__link">Méthode</a>
-        <a href="#apercu-fiche" class="c-nav__link">Analyses</a>
-        <a href="#previsions" class="c-nav__link">Prévisions</a>
-        <a href="#strategies" class="c-nav__link">Stratégies</a>
-        <a href="#calendrier" class="c-nav__link">Calendrier</a>
-        <a href="#discord" class="c-nav__link">Discord</a>
-        <a href="#rapports" class="c-nav__link">Rapports</a>
-      </nav>
-
-      <div class="c-header__actions">
-        <button type="button" class="c-btn c-btn--quiet c-btn--sm" id="theme-toggle" aria-label="Basculer le thème clair ou sombre" title="Changer de thème">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-          <span class="sr-only">Thème</span>
-        </button>
-        <a href="#acces" class="c-btn c-btn--primary c-btn--sm" data-cta="header_access" data-cta-loc="header">Demander un accès</a>
-        <button type="button" class="c-menu-toggle" id="mobile-menu-btn" aria-expanded="false" aria-controls="mobile-drawer" aria-label="Ouvrir le menu">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-        </button>
+  <a class="u-skip" href="#contenu">Aller au contenu</a>
+  <header><div class="wrap">
+    <a class="brand" href="#top"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path fill="var(--brand-body)" d="M28 6H8V31.5L14.4 40.5ZM36 6H56V31.5L49.6 40.5ZM32 17L37.6 31H26.4Z"/><path fill="var(--brand-keel)" d="M24.4 36H39.6L45 49L32 60L19 49Z"/></svg>AEGIS</a>
+    <nav aria-label="Sections"><a href="#decisions">Décisions</a><a href="#modules">Modules</a><a href="#risque">Risque</a><a href="#validation">Validation</a><a href="#questions">Questions</a><a href="#acces">Accès</a></nav>
+    <button type="button" class="btn" id="theme-toggle">Thème clair</button>
+    <a class="btn btn--main" data-terminal href="/" hidden aria-label="Ouvrir le terminal"><span>Ouvrir le&nbsp;</span>terminal</a>
+  </div></header>
+  <main id="contenu">
+    <div class="wrap hero" id="top">
+      <div>
+        <h1>Vos analyses ne repartent jamais de zéro.</h1>
+        <p>AEGIS réunit les données de marché, les fait examiner par douze modules et explique chaque conclusion, preuves à l’appui. Il s’arrête quand les preuves manquent. Tout se passe en simulation.</p>
+        <div class="row"><a class="btn btn--main" href="#acces">Demander un accès</a><a class="btn" href="#validation">Voir les résultats de test</a></div>
       </div>
+      <figure>
+        <h2>Quatre stratégies testées. Quatre rejetées.</h2>
+        <ul><li><i style="border-color:var(--text-mid);border-top-style:dashed"></i>Référence équipondérée</li><li><i style="border-color:var(--cat-1)"></i>Volatilité inverse</li><li><i style="border-color:var(--cat-2)"></i>Momentum 12-1</li><li><i style="border-color:var(--cat-3)"></i>Momentum absolu</li><li><i style="border-color:var(--cat-4)"></i>Filtre de régime</li></ul>
+        <svg viewBox="0 0 720 360" role="img" aria-label="Valeur simulée, base 100 en décembre 2018, jusqu’en décembre 2026. Aucune des quatre stratégies ne bat nettement la référence équipondérée. Les chiffres figurent dans le tableau de la section Validation."><line x1="42" x2="714" y1="288.1" y2="288.1" class="g"/><text x="36" y="292.1" text-anchor="end">100</text><line x1="42" x2="714" y1="211.3" y2="211.3" class="g"/><text x="36" y="215.3" text-anchor="end">125</text><line x1="42" x2="714" y1="134.4" y2="134.4" class="g"/><text x="36" y="138.4" text-anchor="end">150</text><line x1="42" x2="714" y1="57.6" y2="57.6" class="g"/><text x="36" y="61.6" text-anchor="end">175</text><text x="49.0" y="354" text-anchor="middle">2019</text><text x="133.0" y="354" text-anchor="middle">2020</text><text x="217.0" y="354" text-anchor="middle">2021</text><text x="301.0" y="354" text-anchor="middle">2022</text><text x="385.0" y="354" text-anchor="middle">2023</text><text x="469.0" y="354" text-anchor="middle">2024</text><text x="553.0" y="354" text-anchor="middle">2025</text><text x="637.0" y="354" text-anchor="middle">2026</text><path d="M42.0 299.7L49.0 277.7L56.0 259.0L63.0 260.8L70.0 235.7L77.0 258.3L84.0 247.2L91.0 233.5L98.0 251.6L105.0 228.6L112.0 222.9L119.0 212.7L126.0 209.2L133.0 211.1L140.0 228.7L147.0 320.8L154.0 323.7L161.0 315.9L168.0 288.2L175.0 290.5L182.0 287.6L189.0 299.8L196.0 301.3L203.0 242.5L210.0 235.5L217.0 243.8L224.0 210.8L231.0 200.9L238.0 191.1L245.0 183.6L252.0 181.6L259.0 183.0L266.0 174.2L273.0 175.3L280.0 163.7L287.0 174.2L294.0 149.8L301.0 156.4L308.0 171.0L315.0 185.6L322.0 192.5L329.0 187.6L336.0 215.4L343.0 214.5L350.0 212.4L357.0 238.8L364.0 207.3L371.0 185.7L378.0 197.5L385.0 157.6L392.0 134.9L399.0 148.7L406.0 134.0L413.0 137.2L420.0 142.4L427.0 121.3L434.0 133.9L441.0 149.1L448.0 169.4L455.0 139.7L462.0 117.2L469.0 122.8L476.0 109.4L483.0 86.8L490.0 92.2L497.0 84.4L504.0 119.5L511.0 128.2L518.0 129.5L525.0 128.2L532.0 130.9L539.0 149.4L546.0 141.5L553.0 104.6L560.0 90.9L567.0 98.0L574.0 112.8L581.0 91.2L588.0 107.2L595.0 88.0L602.0 93.9L609.0 83.4L616.0 69.3L623.0 75.1L630.0 66.3L637.0 56.4L644.0 29.0L651.0 85.1L658.0 58.8L665.0 38.5L672.0 23.7L679.0 20.3L686.0 36.5L693.0 54.0L700.0 58.6L707.0 50.0L714.0 50.7" style="stroke:var(--text-mid)" stroke-dasharray="5 4"/><path d="M42.0 298.9L49.0 280.0L56.0 265.8L63.0 264.2L70.0 244.2L77.0 260.7L84.0 250.0L91.0 239.7L98.0 255.1L105.0 233.1L112.0 230.3L119.0 220.1L126.0 217.4L133.0 216.1L140.0 231.9L147.0 320.4L154.0 321.6L161.0 314.5L168.0 289.0L175.0 290.7L182.0 289.4L189.0 298.1L196.0 299.8L203.0 251.9L210.0 244.4L217.0 249.9L224.0 225.7L231.0 213.6L238.0 202.6L245.0 195.5L252.0 191.6L259.0 190.5L266.0 182.1L273.0 183.7L280.0 174.2L287.0 184.2L294.0 162.4L301.0 166.6L308.0 179.1L315.0 191.7L322.0 194.7L329.0 194.3L336.0 219.7L343.0 218.2L350.0 218.1L357.0 243.8L364.0 214.5L371.0 192.9L378.0 203.6L385.0 169.2L392.0 147.4L399.0 159.2L406.0 141.0L413.0 147.3L420.0 154.9L427.0 136.1L434.0 146.1L441.0 159.4L448.0 176.0L455.0 148.2L462.0 130.3L469.0 131.0L476.0 116.7L483.0 95.1L490.0 100.2L497.0 93.0L504.0 125.9L511.0 132.9L518.0 131.6L525.0 127.3L532.0 131.1L539.0 148.4L546.0 144.2L553.0 108.4L560.0 91.5L567.0 90.2L574.0 100.3L581.0 84.6L588.0 102.4L595.0 86.7L602.0 95.8L609.0 88.0L616.0 75.5L623.0 80.1L630.0 73.0L637.0 65.0L644.0 34.9L651.0 82.9L658.0 59.3L665.0 47.6L672.0 34.6L679.0 29.7L686.0 47.7L693.0 63.7L700.0 67.1L707.0 51.9L714.0 51.6" style="stroke:var(--cat-1)"/><path d="M42.0 302.8L49.0 283.8L56.0 267.1L63.0 259.1L70.0 244.2L77.0 260.2L84.0 252.6L91.0 243.4L98.0 260.4L105.0 245.0L112.0 243.9L119.0 233.2L126.0 233.2L133.0 220.0L140.0 237.9L147.0 314.3L154.0 306.1L161.0 293.2L168.0 268.1L175.0 261.2L182.0 265.3L189.0 259.4L196.0 259.9L203.0 229.3L210.0 224.5L217.0 223.0L224.0 202.2L231.0 186.8L238.0 180.4L245.0 167.6L252.0 160.3L259.0 157.7L266.0 157.0L273.0 150.3L280.0 143.9L287.0 155.3L294.0 134.1L301.0 177.3L308.0 202.6L315.0 214.6L322.0 227.9L329.0 227.6L336.0 252.5L343.0 265.5L350.0 258.6L357.0 277.6L364.0 252.6L371.0 235.2L378.0 239.0L385.0 216.3L392.0 202.5L399.0 225.2L406.0 226.0L413.0 239.4L420.0 242.3L427.0 235.6L434.0 245.9L441.0 258.4L448.0 273.1L455.0 246.3L462.0 223.2L469.0 214.7L476.0 199.3L483.0 193.8L490.0 203.9L497.0 188.1L504.0 214.0L511.0 225.1L518.0 227.3L525.0 219.8L532.0 224.5L539.0 222.5L546.0 217.6L553.0 182.8L560.0 165.1L567.0 183.9L574.0 192.6L581.0 176.0L588.0 190.6L595.0 179.4L602.0 190.7L609.0 180.0L616.0 176.4L623.0 181.7L630.0 171.0L637.0 152.1L644.0 111.9L651.0 169.4L658.0 130.3L665.0 100.8L672.0 92.4L679.0 109.0L686.0 140.2L693.0 135.5L700.0 158.0L707.0 180.5L714.0 174.9" style="stroke:var(--cat-2)"/><path d="M42.0 302.8L49.0 283.8L56.0 267.1L63.0 259.1L70.0 244.2L77.0 260.2L84.0 252.6L91.0 243.4L98.0 260.4L105.0 245.0L112.0 243.9L119.0 233.2L126.0 233.2L133.0 220.0L140.0 237.9L147.0 314.3L154.0 306.1L161.0 294.1L168.0 269.0L175.0 262.2L182.0 266.3L189.0 260.4L196.0 260.8L203.0 230.4L210.0 220.2L217.0 218.1L224.0 197.0L231.0 181.4L238.0 174.9L245.0 162.0L252.0 154.6L259.0 151.9L266.0 151.2L273.0 144.4L280.0 137.9L287.0 149.5L294.0 128.0L301.0 171.8L308.0 197.4L315.0 209.5L322.0 223.0L329.0 222.8L336.0 247.9L343.0 261.1L350.0 250.8L357.0 271.1L364.0 245.6L371.0 239.1L378.0 241.4L385.0 219.0L392.0 205.8L399.0 226.0L406.0 226.8L413.0 240.1L420.0 243.0L427.0 236.3L434.0 246.6L441.0 259.1L448.0 273.8L455.0 247.0L462.0 224.0L469.0 215.5L476.0 200.1L483.0 194.7L490.0 204.8L497.0 189.0L504.0 214.8L511.0 225.8L518.0 228.0L525.0 220.5L532.0 225.2L539.0 223.3L546.0 218.3L553.0 183.7L560.0 166.0L567.0 184.7L574.0 193.4L581.0 170.0L588.0 182.8L595.0 171.4L602.0 182.9L609.0 172.0L616.0 168.4L623.0 173.8L630.0 163.0L637.0 143.7L644.0 102.6L651.0 161.2L658.0 121.4L665.0 91.4L672.0 82.8L679.0 99.7L686.0 131.4L693.0 126.7L700.0 149.7L707.0 172.6L714.0 166.9" style="stroke:var(--cat-3)"/><path d="M42.0 288.1L49.0 288.1L56.0 288.1L63.0 294.7L70.0 272.1L77.0 292.5L84.0 282.4L91.0 270.2L98.0 286.5L105.0 265.8L112.0 260.7L119.0 251.4L126.0 248.3L133.0 250.1L140.0 265.9L147.0 284.5L154.0 284.5L161.0 284.5L168.0 284.5L175.0 288.3L182.0 285.4L189.0 286.4L196.0 286.4L203.0 286.4L210.0 286.1L217.0 293.3L224.0 265.0L231.0 256.5L238.0 248.1L245.0 241.6L252.0 239.9L259.0 241.1L266.0 233.6L273.0 234.5L280.0 224.5L287.0 233.5L294.0 212.6L301.0 218.2L308.0 230.8L315.0 243.3L322.0 249.3L329.0 247.9L336.0 247.9L343.0 247.9L350.0 247.9L357.0 247.9L364.0 247.9L371.0 234.2L378.0 244.6L385.0 209.3L392.0 189.3L399.0 201.5L406.0 188.5L413.0 191.3L420.0 195.9L427.0 177.3L434.0 188.4L441.0 201.8L448.0 219.8L455.0 211.6L462.0 199.4L469.0 204.0L476.0 193.0L483.0 174.3L490.0 178.7L497.0 172.2L504.0 201.3L511.0 209.7L518.0 202.9L525.0 198.3L532.0 199.6L539.0 215.4L546.0 217.9L553.0 217.9L560.0 203.9L567.0 209.4L574.0 220.9L581.0 204.2L588.0 216.6L595.0 201.7L602.0 206.3L609.0 198.2L616.0 187.2L623.0 191.7L630.0 184.9L637.0 177.2L644.0 156.0L651.0 199.5L658.0 179.1L665.0 163.3L672.0 151.9L679.0 149.2L686.0 161.8L693.0 175.3L700.0 186.0L707.0 186.0L714.0 192.2" style="stroke:var(--cat-4)"/></svg>
+        <figcaption>Simulation hors échantillon sur 40 actions, décembre 2018 à décembre 2026, frais et glissement déduits, base 100.</figcaption>
+      </figure>
     </div>
+    <div class="livebar"><div class="wrap live" id="live" hidden></div></div>
 
-    <!-- Mega-nav 3 colonnes -->
-    <div class="c-meganav" id="meganav-panel" role="region" aria-label="Plan de la plateforme">
-      <div class="l-wrap c-meganav__grid">
-        <div class="c-meganav__col">
-          <span class="t-micro">Analyse &amp; Décision</span>
-          <a href="#apercu-fiche" class="c-meganav__item"><span class="c-meganav__title">Fiches entreprises</span><span class="c-meganav__desc">Cours, bande P10–P90, dividendes 3 dates, risques.</span></a>
-          <a href="#previsions" class="c-meganav__item"><span class="c-meganav__title">Calibration &amp; Prévisions</span><span class="c-meganav__desc">Brier score, hit rate et courbe de fiabilité.</span></a>
-          <a href="#strategies" class="c-meganav__item"><span class="c-meganav__title">Stratégies &amp; Générateur</span><span class="c-meganav__desc">Comparaison risque/rendement et génération contrainte.</span></a>
-        </div>
-        <div class="c-meganav__col">
-          <span class="t-micro">Signaux &amp; Mémoire</span>
-          <a href="#obsidian" class="c-meganav__item"><span class="c-meganav__title">Vault Obsidian</span><span class="c-meganav__desc">Graphe de connaissances, blocs AUTO/HUMAN verrouillés.</span></a>
-          <a href="#discord" class="c-meganav__item"><span class="c-meganav__title">Observatoire Discord</span><span class="c-meganav__desc">Shrinkage bayésien, n ≥ 20 obligatoire, zéro popularité.</span></a>
-          <a href="#calendrier" class="c-meganav__item"><span class="c-meganav__title">Calendrier boursier</span><span class="c-meganav__desc">Annonces, ex-dividendes, versements et publications.</span></a>
-        </div>
-        <div class="c-meganav__col">
-          <span class="t-micro">Rendez-vous &amp; Système</span>
-          <a href="#rapports" class="c-meganav__item"><span class="c-meganav__title">Rapport hebdomadaire</span><span class="c-meganav__desc">Lundi 07 h 00, 9 sections obligatoires, export .md.</span></a>
-          <a href="#styleguide" class="c-meganav__item"><span class="c-meganav__title">Styleguide &amp; UI Kit</span><span class="c-meganav__desc">Tokens, contrastes AA et états complets.</span></a>
-          <a href="#garanties" class="c-meganav__item"><span class="c-meganav__title">Garanties &amp; Limites</span><span class="c-meganav__desc">Ce que le système fait et ne fait pas.</span></a>
-        </div>
-      </div>
-    </div>
-  </header>
+    <section id="decisions"><div class="wrap two">
+      <div><h2>Six conclusions possibles, dont cinq disent non</h2><p class="lead">Un score élevé ne suffit jamais. Chaque conclusion garde la liste des modules consultés, les valeurs observées, leur source et leur date.</p></div>
+      <dl class="list"><div><dt class="miss">Information insuffisante</dt><dd>Données absentes, trop anciennes ou de source non fiable.</dd></div><div><dt class="">Rien à conclure</dt><dd>Le signal est faible, ou les preuves se compensent.</dd></div><div><dt class="warn">Incertitude élevée</dt><dd>Le signal est positif, mais une condition de fiabilité manque.</dd></div><div><dt class="down">Opportunité rejetée</dt><dd>Les preuves sont négatives, ou l’écart attendu ne couvre pas les frais.</dd></div><div><dt class="down">Bloqué par le risque</dt><dd>Une limite interdit l’opération, quel que soit le signal.</dd></div><div><dt class="up">À essayer en simulation</dt><dd>Toutes les conditions sont remplies. Aucun ordre n’est créé pour autant.</dd></div></dl>
+    </div></section>
 
-  <!-- Mobile drawer -->
-  <nav class="c-drawer" id="mobile-drawer" aria-label="Menu mobile">
-    <a href="#methode" class="c-nav__link">Méthode (7 couches)</a>
-    <a href="#apercu-fiche" class="c-nav__link">Aperçu fiche entreprise</a>
-    <a href="#boucle" class="c-nav__link">Boucle d'apprentissage</a>
-    <a href="#obsidian" class="c-nav__link">Mémoire Obsidian</a>
-    <a href="#previsions" class="c-nav__link">Prévisions &amp; Calibration</a>
-    <a href="#discord" class="c-nav__link">Observatoire Discord</a>
-    <a href="#strategies" class="c-nav__link">Stratégies &amp; Générateur</a>
-    <a href="#calendrier" class="c-nav__link">Calendrier boursier</a>
-    <a href="#rapports" class="c-nav__link">Rapport hebdomadaire</a>
-    <a href="#styleguide" class="c-nav__link">Styleguide UI Kit</a>
-    <a href="#acces" class="c-btn c-btn--primary" style="margin-top:12px;">Demander un accès</a>
-  </nav>
+    <section id="modules"><div class="wrap">
+      <h2>Douze modules, un même contrat</h2>
+      <p class="lead">Quatre modules votent. Les huit autres ne poussent ni à acheter ni à vendre : ils mesurent le contexte, les coûts et l’incertitude. Un module sans donnée se déclare indisponible.</p>
+      <ul class="mods"><li><div>Technique<span class="vote">Vote</span></div><small>Tendance et RSI</small></li><li><div>Quantitatif<span class="vote">Vote</span></div><small>Momentum et faible volatilité, classés dans l’univers</small></li><li><div>Fondamental<span class="vote">Vote</span></div><small>Marge, bénéfice et chiffre d’affaires publiés</small></li><li><div>Sentiment<span class="vote">Vote</span></div><small>Tonalité des titres de presse, si l’échantillon suffit</small></li><li><div>Macroéconomie<span class="">Contexte</span></div><small>Taux, inflation, indicateur avancé</small></li><li><div>Actualités<span class="">Contexte</span></div><small>Publications récentes liées au titre</small></li><li><div>Volatilité<span class="">Contexte</span></div><small>Volatilité réalisée et pondérée</small></li><li><div>Corrélation<span class="">Contexte</span></div><small>Bêta et lien avec le marché</small></li><li><div>Liquidité<span class="">Contexte</span></div><small>Volume échangé et écart achat-vente estimé</small></li><li><div>Régime de marché<span class="">Contexte</span></div><small>Tendance, largeur, volatilité et chaîne de Markov</small></li><li><div>Statistiques<span class="">Contexte</span></div><small>Significativité et queues de distribution</small></li><li><div>Incertitude du modèle<span class="">Contexte</span></div><small>Performance rejouée des prévisions</small></li></ul>
+    </div></section>
 
-  <main id="main-content" tabindex="-1">
+    <section id="risque"><div class="wrap two">
+      <div><h2>Le risque a le dernier mot</h2><p class="lead">Le contrôle du risque ne dépend d’aucun modèle. Il examine chaque ordre simulé, suspend les achats quand le repli dépasse le seuil et ne reprend que sur décision humaine.</p><p>Les plafonds sont écrits dans le code. Aucun droit d’accès ne permet de les dépasser.</p></div>
+      <div class="scroll" tabindex="0" role="region" aria-label="Limites de risque"><table><thead><tr><th scope="col">Limite</th><th scope="col">Par défaut</th><th scope="col">Plafond</th></tr></thead><tbody><tr><th scope="row">Taille d’une position</th><td>10 %</td><td>25 %</td></tr><tr><th scope="row">Exposition totale</th><td>80 %</td><td>100 %</td></tr><tr><th scope="row">Exposition par secteur</th><td>30 %</td><td>60 %</td></tr><tr><th scope="row">Taille d’un ordre</th><td>5 %</td><td>15 %</td></tr><tr><th scope="row">Repli déclenchant la suspension</th><td>12 %</td><td>30 %</td></tr><tr><th scope="row">Part du volume quotidien</th><td>2 %</td><td>10 %</td></tr><tr><th scope="row">Volatilité annuelle du titre</th><td>60 %</td><td>120 %</td></tr><tr><th scope="row">Âge du cours</th><td>3 séances</td><td>10 séances</td></tr></tbody></table></div>
+    </div></section>
 
-    <!-- =================================================================
-         SECTION 1 — HERO « TERMINAL » (Variante 1 : Terminal éditorial)
-         ================================================================= -->
-    <section class="l-section c-hero" id="top" aria-labelledby="hero-title">
-      <div class="l-wrap">
-        <div class="l-asym">
-          <div class="c-hero__copy">
-            <div class="c-hero__meta">
-              <span class="c-status c-status--ok">
-                <span class="c-status__dot" aria-hidden="true"></span>
-                Dernière synchro vault : il y a 4 min
-              </span>
-              <span class="c-chip c-chip--estimation">Données de démonstration</span>
-            </div>
+    <section id="validation"><div class="wrap">
+      <h2>Les échecs sont publiés</h2>
+      <p class="lead">Une stratégie n’est validée que si elle bat la référence avec une marge statistique, période après période, et après frais. Aucune n’y est parvenue. Un modèle rejeté ne peut pas être activé.</p>
+      <div class="scroll" tabindex="0" role="region" aria-label="Résultats de l’étude"><table><thead><tr><th scope="col">Stratégie</th><th scope="col">Rendement annuel</th><th scope="col">Pire repli</th><th scope="col">Sharpe</th><th scope="col">Écart annuel à la référence</th><th scope="col">Verdict</th></tr></thead><tbody><tr><th scope="row">Référence équipondérée</th><td>+7,4 %</td><td>−41,6 %</td><td>0,25</td><td>—</td><td></td></tr><tr><th scope="row">Volatilité inverse</th><td>+7,4 %</td><td>−40,1 %</td><td>0,27</td><td>−0,3 % <small>[−2,7 ; 2,1]</small></td><td><span class="tag down">Rejetée</span></td></tr><tr><th scope="row">Momentum 12-1</th><td>+4,0 %</td><td>−40,0 %</td><td>0,07</td><td>−2,9 % <small>[−11,3 ; 5,3]</small></td><td><span class="tag down">Rejetée</span></td></tr><tr><th scope="row">Momentum absolu</th><td>+4,2 %</td><td>−40,0 %</td><td>0,08</td><td>−2,7 % <small>[−11,7 ; 6,0]</small></td><td><span class="tag down">Rejetée</span></td></tr><tr><th scope="row">Filtre de régime</th><td>+3,4 %</td><td>−21,9 %</td><td>0,07</td><td>−4,7 % <small>[−17,8 ; 9,3]</small></td><td><span class="tag down">Rejetée</span></td></tr></tbody></table></div>
+      <p class="lead" style="margin-bottom:0;font-size:14.5px;">Univers actuel de 40 titres : les sociétés radiées manquent, ce qui embellit les résultats. Intervalles à 98,75 %. Des performances simulées ne préjugent pas de l’avenir.</p>
+    </div></section>
 
-            <h1 id="hero-title">
-              <span class="c-hero__word-wrap"><span class="c-hero__word" style="--wi:0">Vos</span></span>
-              <span class="c-hero__word-wrap"><span class="c-hero__word" style="--wi:1">analyses</span></span>
-              <span class="c-hero__word-wrap"><span class="c-hero__word" style="--wi:2">ne</span></span>
-              <span class="c-hero__word-wrap"><span class="c-hero__word" style="--wi:3">repartent</span></span>
-              <span class="c-hero__word-wrap"><span class="c-hero__word" style="--wi:4">jamais</span></span>
-              <span class="c-hero__word-wrap"><span class="c-hero__word" style="--wi:5">de</span></span>
-              <span class="c-hero__word-wrap"><span class="c-hero__word" style="--wi:6">zéro.</span></span>
-            </h1>
+    <section id="questions"><div class="wrap two">
+      <h2>Questions directes</h2>
+      <div><details><summary>AEGIS passe-t-il des ordres en bourse ?</summary><p>Non. Il n’existe aucune connexion à un courtier dans l’application. Les ordres sont exécutés dans un simulateur, sur des cours réels déjà clôturés, avec frais et glissement.</p></details><details><summary>Pourquoi conclut-il si souvent qu’il ne faut rien faire ?</summary><p>Parce qu’un signal positif ne suffit pas. Il faut aussi des données fraîches, des modules qui ne se contredisent pas, une capacité prédictive démontrée et un écart attendu supérieur aux frais.</p></details><details><summary>Le modèle de prévision bat-il le marché ?</summary><p>Rien ne le démontre à ce jour. Son gain mesuré sur la référence est trop faible pour passer la validation : il est affiché comme rejeté, et les décisions en tiennent compte.</p></details><details><summary>Un modèle peut-il passer outre une limite de risque ?</summary><p>Non. Le contrôle du risque est un module séparé. Il est appliqué à chaque ordre, et les plafonds absolus sont fixés dans le code.</p></details><details><summary>Que se passe-t-il si une source tombe ?</summary><p>La source est affichée en panne, une source de secours prend le relais quand elle existe, et un cours trop ancien bloque la conclusion au lieu d’être utilisé en silence.</p></details><details><summary>Où sont mes données ?</summary><p>Sur votre machine : une base SQLite et un vault Obsidian local. Vos notes personnelles ne sont jamais réécrites.</p></details><details><summary>Est-ce un conseil en investissement ?</summary><p>Non. Les résultats sont informatifs et tout investissement comporte un risque de perte en capital.</p></details></div>
+    </div></section>
 
-            <p class="t-lead">
-              Méridien croise fondamentaux, dividendes, macro, actualités et signaux de marché — puis mesure ses propres erreurs pour affiner la suivante. Chaque prévision est datée, chiffrée, et peut être démentie.
-            </p>
-
-            <div class="c-hero__cta">
-              <a href="#acces" class="c-btn c-btn--primary c-btn--lg js-magnetic" data-cta="hero_access" data-cta-loc="hero" data-variant="A">Demander un accès</a>
-              <a href="#methode" class="c-btn c-btn--ghost c-btn--lg" data-cta="hero_method" data-cta-loc="hero">Voir la méthode</a>
-            </div>
-
-            <p class="c-hero__micro">
-              Accès sur invitation · Aucune promesse de rendement · Vos données ne quittent pas votre instance.
-            </p>
-          </div>
-
-          <!-- Visuel principal : Terminal produit réel (graphique + bande P10–P90 + crosshair) -->
-          <div class="c-terminal" id="hero-visual">
-            <div class="c-terminal__bar">
-              <div>
-                <span class="t-mono" style="font-weight:600;">AIR.PA</span>
-                <span class="t-micro" style="margin-left:8px;">Airbus SE · Aéronautique</span>
-              </div>
-              <div style="display:flex;align-items:center;gap:12px;">
-                <span class="t-num" style="font-size:1.125rem;font-weight:600;" id="hero-price">172,40 €</span>
-                <span class="c-chip c-chip--up">+1,42 %</span>
-                <span class="c-chip c-chip--estimation">Acheter · 0,62</span>
-              </div>
-            </div>
-            <div class="c-terminal__body">
-              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-                <span class="t-micro">Historique 6M + projection 3M (P10–P90)</span>
-                <div style="display:flex;gap:12px;font-family:var(--font-mono);font-size:11px;color:var(--text-low);">
-                  <span><span style="color:var(--text-hi);">—</span> Réel</span>
-                  <span><span style="color:var(--accent);">—</span> P50 (181,50 €)</span>
-                  <span><span style="color:var(--down);">--</span> Invalidation (148,00 €)</span>
-                </div>
-              </div>
-              <div class="c-chart" id="hero-chart-wrap">
-                <div class="c-chart__tooltip" id="hero-chart-tip" role="status" aria-live="polite"></div>
-                <svg id="hero-chart-svg" viewBox="0 0 540 240" role="img" aria-label="Graphique AIR.PA : cours historique de 154,20 € à 172,40 € et projection à 3 mois avec P10 à 148,00 €, P50 à 181,50 € et P90 à 205,00 €." tabindex="0"></svg>
-                <details class="c-chart__data-toggle">
-                  <summary>Afficher le tableau de données équivalent (AIR.PA)</summary>
-                  <div class="c-table-wrap" style="margin-top:8px;">
-                    <table class="c-table c-table--compact">
-                      <thead><tr><th>Date</th><th class="is-num">Cours (€)</th><th class="is-num">Type</th></tr></thead>
-                      <tbody id="hero-chart-table-body"></tbody>
-                    </table>
-                  </div>
-                </details>
-              </div>
-              <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;">
-                <div style="padding:10px;background:var(--bg-void);border:1px solid var(--line-subtle);border-radius:var(--r-sm);">
-                  <div class="t-micro">Cible P50 (3M)</div>
-                  <div class="t-num" style="margin-top:4px;color:var(--accent);">181,50 € (+5,28 %)</div>
-                </div>
-                <div style="padding:10px;background:var(--bg-void);border:1px solid var(--line-subtle);border-radius:var(--r-sm);">
-                  <div class="t-micro">Ex-dividende</div>
-                  <div class="t-num" style="margin-top:4px;">20 avr. 2027 · 2,10 €</div>
-                </div>
-                <div style="padding:10px;background:var(--bg-void);border:1px solid var(--line-subtle);border-radius:var(--r-sm);">
-                  <div class="t-micro">Invalidation</div>
-                  <div class="t-num t-down" style="margin-top:4px;">&lt; 148,00 € (2 séances)</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Ticker tape discret + liste statique accessible -->
-      <div class="c-ticker-wrap">
-        <div class="c-ticker" aria-hidden="true">
-          <div class="c-ticker__track" id="ticker-track"></div>
-        </div>
-        <details class="c-ticker__fallback">
-          <summary>Liste statique accessible des valeurs suivies (données de démonstration)</summary>
-          <ul id="ticker-accessible-list" style="display:flex;flex-wrap:wrap;gap:14px;list-style:none;padding:8px 0;margin:0;font-family:var(--font-mono);"></ul>
-        </details>
-      </div>
-    </section>
-
-    <!-- =================================================================
-         SECTION 2 — MANIFESTE 3 LIGNES
-         ================================================================= -->
-    <section class="l-section l-section--void" aria-label="Manifeste">
-      <div class="l-wrap">
-        <div class="c-manifesto">
-          <p class="c-manifesto__line u-reveal"><span>01 / CALIBRATION</span>Une prévision sans fourchette n'est pas une prévision.</p>
-          <p class="c-manifesto__line u-reveal" style="--reveal-delay:60ms"><span>02 / DISCIPLINE</span>Une recommandation sans niveau d'invalidation n'est pas une recommandation.</p>
-          <p class="c-manifesto__line u-reveal" style="--reveal-delay:120ms"><span>03 / MÉMOIRE</span>Une analyse qui ignore ses erreurs passées n'est pas une analyse.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================
-         SECTION 3 — TRACK RECORD LIVE (Chiffres immédiatement lisibles !)
-         ================================================================= -->
-    <section class="l-section l-section--data" id="track-record" aria-labelledby="tr-title">
-      <div class="l-wrap">
-        <div class="l-section-head">
-          <div class="l-section-head__left">
-            <span class="t-micro">Track record du moteur · jeu de démonstration vérifiable</span>
-            <h2 id="tr-title">Mesuré avant d'être cru</h2>
-          </div>
-          <span class="c-chip c-chip--estimation">Jeu démo · 12 mois glissants</span>
-        </div>
-
-        <div class="l-grid">
-          <article class="c-card" style="grid-column: span 3;">
-            <div class="c-card__label">Prévisions résolues <span class="c-chip c-chip--fait">Fait</span></div>
-            <div class="c-card__value" data-count="148" data-decimals="0">148</div>
-            <div class="c-card__delta t-up">+12 sur 30 j</div>
-            <p class="c-card__meta">Toutes datées avant échéance dans le vault.</p>
-          </article>
-          <article class="c-card" style="grid-column: span 3;">
-            <div class="c-card__label">Direction correcte <span class="c-chip c-chip--fait">Fait</span></div>
-            <div class="c-card__value" data-count="64.9" data-decimals="1" data-suffix=" %">64,9 %</div>
-            <div class="c-card__delta t-up">+4,2 pts vs T1</div>
-            <p class="c-card__meta">Couverture P10–P90 observée : 79,1 % (cible 80 %).</p>
-          </article>
-          <article class="c-card" style="grid-column: span 3;">
-            <div class="c-card__label">Brier score <span class="c-chip c-chip--estimation">Modèle</span></div>
-            <div class="c-card__value" data-count="0.184" data-decimals="3">0,184</div>
-            <div class="c-card__delta t-up">−0,031 sur 6 mois (cible &lt; 0,22)</div>
-            <p class="c-card__meta">Plus bas = meilleure calibration probabiliste.</p>
-          </article>
-          <article class="c-card" style="grid-column: span 3;">
-            <div class="c-card__label">Sociétés couvertes <span class="c-chip c-chip--fait">Fait</span></div>
-            <div class="c-card__value" data-count="42" data-decimals="0">42</div>
-            <div class="c-card__delta">8 secteurs · Europe &amp; US</div>
-            <p class="c-card__meta">316 notes liées dans Méridien-Vault.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================
-         SECTION 4 — LES 7 COUCHES (/methode)
-         ================================================================= -->
-    <section class="l-section l-section--lazy" id="methode" aria-labelledby="layers-title">
-      <div class="l-wrap">
-        <div class="l-section-head">
-          <div class="l-section-head__left">
-            <span class="t-micro">Méthode analytique</span>
-            <h2 id="layers-title">Sept couches, une seule décision</h2>
-            <p class="t-lead">Chaque couche produit une direction, une intensité, un horizon et une date de péremption. Le composite n'est pas une moyenne : c'est une pondération qui évolue avec ce que le système a appris.</p>
-          </div>
-          <!-- Diagramme SVG 7 anneaux concentriques, 1 anneau champagne -->
-          <svg width="168" height="168" viewBox="0 0 180 180" role="img" aria-label="Diagramme des 7 couches analytiques concentriques" style="flex:none;">
-            <circle cx="90" cy="90" r="82" fill="none" stroke="rgba(255,255,255,.10)" stroke-width="1"/>
-            <circle cx="90" cy="90" r="70" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="1"/>
-            <circle cx="90" cy="90" r="58" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="1"/>
-            <circle cx="90" cy="90" r="46" fill="none" stroke="var(--accent)" stroke-width="1.5"/>
-            <circle cx="90" cy="90" r="34" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="1"/>
-            <circle cx="90" cy="90" r="22" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="1"/>
-            <circle cx="90" cy="90" r="10" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1"/>
-          </svg>
-        </div>
-
-        <div class="l-grid" id="layers-grid"></div>
-      </div>
-    </section>
-
-    <!-- =================================================================
-         SECTION 5 — APERÇU FICHE ENTREPRISE (Onglets interactifs)
-         ================================================================= -->
-    <section class="l-section l-section--void l-section--lazy" id="apercu-fiche" aria-labelledby="fiche-title">
-      <div class="l-wrap">
-        <div class="l-section-head">
-          <div class="l-section-head__left">
-            <span class="t-micro">Aperçu fiche entreprise · /analyses/[ticker]</span>
-            <h2 id="fiche-title">Tout le dossier sur un seul écran</h2>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;" role="group" aria-label="Sélectionner une société">
-            <button type="button" class="c-btn c-btn--quiet c-btn--sm js-company-btn" data-ticker="AIR.PA" aria-pressed="true">AIR.PA · Airbus</button>
-            <button type="button" class="c-btn c-btn--quiet c-btn--sm js-company-btn" data-ticker="MC.PA" aria-pressed="false">MC.PA · LVMH</button>
-            <button type="button" class="c-btn c-btn--quiet c-btn--sm js-company-btn" data-ticker="TTE.PA" aria-pressed="false">TTE.PA · TotalEnergies</button>
-          </div>
-        </div>
-
-        <div class="c-terminal">
-          <div class="c-terminal__bar">
-            <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;">
-              <strong class="t-mono" style="font-size:1.25rem;" id="co-ticker">AIR.PA</strong>
-              <span id="co-name" style="color:var(--text-mid);">Airbus SE</span>
-              <span class="t-micro" id="co-sector">Aéronautique &amp; Défense</span>
-            </div>
-            <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-              <span class="t-num" style="font-size:1.35rem;font-weight:600;" id="co-price">172,40 €</span>
-              <span class="c-chip c-chip--up" id="co-delta">+1,42 %</span>
-              <span class="c-chip c-chip--estimation" id="co-reco">Acheter · conviction 0,62</span>
-            </div>
-          </div>
-
-          <div class="c-terminal__body">
-            <div class="c-tabs__bar" role="tablist" aria-label="Vues de la fiche entreprise">
-              <button type="button" class="c-tabs__btn" role="tab" id="tab-cours" aria-selected="true" aria-controls="panel-cours">Cours &amp; Bande</button>
-              <button type="button" class="c-tabs__btn" role="tab" id="tab-prev" aria-selected="false" aria-controls="panel-prev">Prévision</button>
-              <button type="button" class="c-tabs__btn" role="tab" id="tab-div" aria-selected="false" aria-controls="panel-div">Dividendes (3 dates)</button>
-              <button type="button" class="c-tabs__btn" role="tab" id="tab-risk" aria-selected="false" aria-controls="panel-risk">Risques &amp; Enseignements</button>
-            </div>
-
-            <div class="c-tabs__panel" id="panel-cours" role="tabpanel" aria-labelledby="tab-cours"></div>
-            <div class="c-tabs__panel" id="panel-prev" role="tabpanel" aria-labelledby="tab-prev" hidden></div>
-            <div class="c-tabs__panel" id="panel-div" role="tabpanel" aria-labelledby="tab-div" hidden></div>
-            <div class="c-tabs__panel" id="panel-risk" role="tabpanel" aria-labelledby="tab-risk" hidden></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================
-         SECTION 6 — LA BOUCLE D'APPRENTISSAGE
-         ================================================================= -->
-    <section class="l-section l-section--lazy" id="boucle" aria-labelledby="loop-title">
-      <div class="l-wrap">
-        <div class="l-section-head">
-          <div class="l-section-head__left">
-            <span class="t-micro">Auto-apprentissage mesurable</span>
-            <h2 id="loop-title">Le seul actif qui s'apprécie : l'erreur documentée</h2>
-          </div>
-        </div>
-
-        <div class="l-asym">
-          <div style="display:grid;gap:12px;" id="loop-steps">
-            <article class="c-card c-card--interactive">
-              <div class="c-card__label">Étape 01 <span class="t-accent">Prévoir</span></div>
-              <p>Calcul composite sur 7 couches avec fourchette P10–P50–P90, trois scénarios et seuils d'invalidation chiffrés.</p>
-            </article>
-            <article class="c-card c-card--interactive">
-              <div class="c-card__label">Étape 02 <span class="t-accent">Enregistrer</span></div>
-              <p>Persistance transactionnelle SQLite et écriture idempotente dans <code>05_Previsions/</code> du vault Obsidian avec hash SHA-256.</p>
-            </article>
-            <article class="c-card c-card--interactive">
-              <div class="c-card__label">Étape 03 <span class="t-accent">Mesurer</span></div>
-              <p>À échéance, comparaison au cours réel : erreur absolue en %, direction correcte, Brier score et couverture d'intervalle.</p>
-            </article>
-            <article class="c-card c-card--interactive">
-              <div class="c-card__label">Étape 04 <span class="t-accent">Attribuer l'erreur</span></div>
-              <p>Si |erreur| &gt; 10 % ou direction fausse, attribution à la couche responsable et création automatique d'une note <code>11_Apprentissage/LESSON--…</code>.</p>
-            </article>
-            <article class="c-card c-card--interactive">
-              <div class="c-card__label">Étape 05 <span class="t-accent">Recalibrer</span></div>
-              <p>Les pondérations ne bougent qu'au-delà de n ≥ 30 prévisions résolues dans le régime courant. Sinon, conservation et mention explicite.</p>
-            </article>
-          </div>
-
-          <div class="c-card" style="justify-items:center;padding:var(--sp-6);">
-            <svg viewBox="0 0 360 360" width="320" height="320" role="img" aria-label="Boucle d'apprentissage circulaire en 5 étapes : Prévoir, Enregistrer, Mesurer, Attribuer l'erreur, Recalibrer">
-              <defs>
-                <marker id="arr-gold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)"/>
-                </marker>
-              </defs>
-              <circle cx="180" cy="180" r="126" fill="none" stroke="var(--line-base)" stroke-width="1.25"/>
-              <path d="M 180 54 A 126 126 0 1 1 82 100" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="5 5" marker-end="url(#arr-gold)"/>
-              <g font-family="var(--font-mono)" font-size="11" text-anchor="middle">
-                <circle cx="180" cy="54" r="24" fill="var(--bg-elev-2)" stroke="var(--accent)"/><text x="180" y="58" fill="var(--text-hi)">01</text>
-                <text x="180" y="20" fill="var(--text-mid)">PRÉVOIR</text>
-
-                <circle cx="300" cy="141" r="24" fill="var(--bg-elev-2)" stroke="var(--line-strong)"/><text x="300" y="145" fill="var(--text-hi)">02</text>
-                <text x="300" y="182" fill="var(--text-mid)">ENREGISTRER</text>
-
-                <circle cx="254" cy="282" r="24" fill="var(--bg-elev-2)" stroke="var(--line-strong)"/><text x="254" y="286" fill="var(--text-hi)">03</text>
-                <text x="254" y="324" fill="var(--text-mid)">MESURER</text>
-
-                <circle cx="106" cy="282" r="24" fill="var(--bg-elev-2)" stroke="var(--line-strong)"/><text x="106" y="286" fill="var(--text-hi)">04</text>
-                <text x="106" y="324" fill="var(--text-mid)">ATTRIBUER</text>
-
-                <circle cx="60" cy="141" r="24" fill="var(--bg-elev-2)" stroke="var(--accent)"/><text x="60" y="145" fill="var(--accent)">05</text>
-                <text x="60" y="182" fill="var(--accent)">RECALIBRER</text>
-              </g>
-              <text x="180" y="176" text-anchor="middle" font-family="var(--font-mono)" font-size="10" fill="var(--text-low)">OBJECTIF CONTRACTUEL</text>
-              <text x="180" y="196" text-anchor="middle" font-family="var(--font-mono)" font-size="15" fill="var(--accent)">BRIER &lt; 0,22</text>
-            </svg>
-            <p class="c-card__meta" style="text-align:center;">Alerte automatique + revue obligatoire si le Brier se dégrade 3 semaines consécutives.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================
-         SECTION 7 — OBSIDIAN : LA MÉMOIRE
-         ================================================================= -->
-    <section class="l-section l-section--void l-section--lazy" id="obsidian" aria-labelledby="obs-title">
-      <div class="l-wrap">
-        <div class="l-section-head">
-          <div class="l-section-head__left">
-            <span class="t-micro">Mémoire centrale autonome · Méridien-Vault</span>
-            <h2 id="obs-title">La mémoire n'est pas un dossier, c'est un graphe</h2>
-            <p class="t-lead">Chaque actualité se relie aux entreprises qu'elle touche, aux secteurs concernés, aux prévisions qu'elle fragilise et aux stratégies qu'elle expose. Rien n'est ressaisi. Rien n'est perdu.</p>
-          </div>
-        </div>
-
-        <div class="l-split">
-          <!-- Graphe de connaissances SVG interactif -->
-          <div class="c-card">
-            <div class="c-card__label">Graphe de propagation automatique <span class="t-accent">Survolez un nœud</span></div>
-            <svg id="knowledge-graph" viewBox="0 0 520 320" role="img" aria-label="Graphe Obsidian reliant actualité, secteur, entreprise, prévision, recommandation et stratégie">
-              <line class="kg-edge" data-path="news-sec" x1="88" y1="80" x2="210" y2="120" stroke="var(--accent-line)" stroke-width="1.5"/>
-              <line class="kg-edge" data-path="sec-co" x1="210" y1="120" x2="220" y2="230" stroke="var(--accent-line)" stroke-width="1.5"/>
-              <line class="kg-edge" data-path="co-fc" x1="220" y1="230" x2="355" y2="160" stroke="var(--accent)" stroke-width="2"/>
-              <line class="kg-edge" data-path="fc-strat" x1="355" y1="160" x2="450" y2="85" stroke="var(--accent-line)" stroke-width="1.5"/>
-              <line class="kg-edge" data-path="fc-lesson" x1="355" y1="160" x2="440" y2="255" stroke="var(--line-strong)" stroke-dasharray="4 4" stroke-width="1.25"/>
-              <line class="kg-edge" data-path="news-fc" x1="88" y1="80" x2="355" y2="160" stroke="var(--line-base)" stroke-width="1"/>
-
-              <g class="kg-node" data-node="news" tabindex="0">
-                <circle cx="88" cy="80" r="28" fill="var(--bg-void)" stroke="var(--info)" stroke-width="1.5"/>
-                <text x="88" y="77" text-anchor="middle" font-family="var(--font-mono)" font-size="9" fill="var(--info)">NEWS</text>
-                <text x="88" y="90" text-anchor="middle" font-family="var(--font-mono)" font-size="8" fill="var(--text-mid)">Cadence A320</text>
-              </g>
-              <g class="kg-node" data-node="sec" tabindex="0">
-                <circle cx="210" cy="120" r="28" fill="var(--bg-void)" stroke="var(--line-strong)" stroke-width="1.5"/>
-                <text x="210" y="117" text-anchor="middle" font-family="var(--font-mono)" font-size="9" fill="var(--text-hi)">SECTEUR</text>
-                <text x="210" y="130" text-anchor="middle" font-family="var(--font-mono)" font-size="8" fill="var(--text-mid)">Aéronautique</text>
-              </g>
-              <g class="kg-node" data-node="co" tabindex="0">
-                <circle cx="220" cy="230" r="30" fill="var(--bg-void)" stroke="var(--accent)" stroke-width="1.5"/>
-                <text x="220" y="227" text-anchor="middle" font-family="var(--font-mono)" font-size="10" fill="var(--accent)">AIR.PA</text>
-                <text x="220" y="240" text-anchor="middle" font-family="var(--font-mono)" font-size="8" fill="var(--text-mid)">01_Entreprises</text>
-              </g>
-              <g class="kg-node" data-node="fc" tabindex="0">
-                <circle cx="355" cy="160" r="32" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
-                <text x="355" y="157" text-anchor="middle" font-family="var(--font-mono)" font-size="9" fill="var(--text-hi)">PRÉVISION</text>
-                <text x="355" y="170" text-anchor="middle" font-family="var(--font-mono)" font-size="8" fill="var(--accent)">P50 181,5 €</text>
-              </g>
-              <g class="kg-node" data-node="strat" tabindex="0">
-                <circle cx="450" cy="85" r="28" fill="var(--bg-void)" stroke="var(--up)" stroke-width="1.5"/>
-                <text x="450" y="82" text-anchor="middle" font-family="var(--font-mono)" font-size="9" fill="var(--up)">STRATÉGIE</text>
-                <text x="450" y="95" text-anchor="middle" font-family="var(--font-mono)" font-size="8" fill="var(--text-mid)">Qualité EU</text>
-              </g>
-              <g class="kg-node" data-node="lesson" tabindex="0">
-                <circle cx="440" cy="255" r="26" fill="var(--bg-void)" stroke="var(--warn)" stroke-width="1.5"/>
-                <text x="440" y="252" text-anchor="middle" font-family="var(--font-mono)" font-size="9" fill="var(--warn)">LEÇON</text>
-                <text x="440" y="265" text-anchor="middle" font-family="var(--font-mono)" font-size="8" fill="var(--text-mid)">Supply-chain</text>
-              </g>
-            </svg>
-            <p class="c-card__meta" id="kg-caption">Chemin actif : <code>NEWS → SECTEUR → AIR.PA → PRÉVISION → STRATÉGIE</code>. Cohabitation humaine garantie : zéro écriture dans les blocs <code>HUMAN</code>.</p>
-          </div>
-
-          <!-- Extrait de note vault réelle -->
-          <div class="c-card">
-            <div class="c-card__label">Extrait · 05_Previsions/FC--2026-11-28--AIR.PA.md <span class="c-chip c-chip--fait">Idempotent</span></div>
-            <pre class="c-code" lang="en"><code>---
-<span class="hl-key">id</span>: fc_2026-11-28_AIR_PA
-<span class="hl-key">type</span>: forecast
-<span class="hl-key">ticker</span>: AIR.PA
-<span class="hl-key">status</span>: open
-<span class="hl-key">confidence</span>: 0.62
-<span class="hl-key">links</span>: [RECO--2026-11-28--AIR.PA, SECTEUR--aeronautique]
-<span class="hl-key">hash</span>: sha256:9f2c8b41e0…
----
-<span class="hl-auto">&lt;!-- AUTO:START:forecast --&gt;</span>
-## Contexte (lu avant analyse)
-- Dernière reco (2026-10-15) : Conserver · écart +2,4 %.
-- Leçon intégrée : pénalité chaîne moteurs Pratt &amp; Whitney.
-- Fourchette 3M : P10 148,0 € · P50 181,5 € · P90 205,0 €.
-<span class="hl-auto">&lt;!-- AUTO:END:forecast --&gt;</span>
-
-## Notes personnelles
-<span class="hl-human">&lt;!-- HUMAN:START --&gt;</span>
-Vérifier l'impact de la grève fournisseurs Toulouse avant renforcement.
-<span class="hl-human">&lt;!-- HUMAN:END --&gt;</span></code></pre>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================
-         SECTION 8 — PRÉVISION EN CLAIR + COURBE DE CALIBRATION (/previsions)
-         ================================================================= -->
-    <section class="l-section l-section--lazy" id="previsions" aria-labelledby="epist-title">
-      <div class="l-wrap">
-        <div class="l-section-head">
-          <div class="l-section-head__left">
-            <span class="t-micro">Rigueur épistémique &amp; calibration</span>
-            <h2 id="epist-title">Ce qui est su, ce qui est estimé, ce qui est supposé</h2>
-            <p class="t-lead">Chaque argument d'une recommandation porte sa nature exacte. Aucun mélange entre un chiffre publié et une projection de modèle.</p>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <span class="c-chip c-chip--fait" title="Source datée et vérifiable">[FAIT] source datée</span>
-            <span class="c-chip c-chip--estimation" title="Sortie calculée par le moteur">[ESTIMATION] modèle</span>
-            <span class="c-chip c-chip--hypothese" title="Jugement explicite révisable">[HYPOTHÈSE] jugement</span>
-          </div>
-        </div>
-
-        <div class="l-split">
-          <article class="c-card">
-            <div class="c-card__label">Dossier AIR.PA · Horizon 3M <span class="t-mono">fc_2026-11-28_AIR_PA</span></div>
-            <div class="c-band">
-              <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:12px;">
-                <span class="t-down">Invalidation 148,00 €</span>
-                <span class="t-accent">P50 · 181,50 €</span>
-                <span>P90 · 205,00 €</span>
-              </div>
-              <div class="c-band__track" role="img" aria-label="Fourchette de prévision AIR.PA de 148 € à 205 €, médiane P50 à 181,50 €, niveau d'invalidation à 148 €">
-                <div class="c-band__range" style="left:18%;width:68%;"></div>
-                <div class="c-band__p50" style="left:58%;"></div>
-                <div class="c-band__inv" style="left:18%;"></div>
-              </div>
-              <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:11px;color:var(--text-low);">
-                <span>P10 : 148,00 € (−14,2 %)</span>
-                <span>Réf. : 172,40 €</span>
-                <span>Confiance : 62 %</span>
-              </div>
-            </div>
-
-            <ul style="list-style:none;padding:0;margin:0;display:grid;gap:12px;">
-              <li style="display:flex;gap:10px;align-items:flex-start;">
-                <span class="c-chip c-chip--fait" title="Source : Communiqué Airbus T3 2026 (29/10/2026)">Fait</span>
-                <span style="font-size:var(--fs-sm);color:var(--text-mid);">Carnet de commandes de 8 749 appareils au 30/09/2026 et FCF ajusté T3 à 2,14 Md€ (Communiqué T3 2026).</span>
-              </li>
-              <li style="display:flex;gap:10px;align-items:flex-start;">
-                <span class="c-chip c-chip--estimation" title="Modèle couche 1 + couche 6 · 28/11/2026">Estimation</span>
-                <span style="font-size:var(--fs-sm);color:var(--text-mid);">Marge EBIT ajustée projetée à 10,8 % ± 0,7 pt sur les 4 prochains trimestres.</span>
-              </li>
-              <li style="display:flex;gap:10px;align-items:flex-start;">
-                <span class="c-chip c-chip--hypothese" title="Revue planifiée le 22/12/2026">Hypothèse</span>
-                <span style="font-size:var(--fs-sm);color:var(--text-mid);">Résorption progressive des goulots d'approvisionnement nacelles avant fin T1 2027.</span>
-              </li>
-            </ul>
-          </article>
-
-          <!-- Courbe de calibration (anti-vanité absolue) -->
-          <article class="c-card">
-            <div class="c-card__label">Courbe de calibration (n = 148) <span class="t-accent">Diagonale = perfection</span></div>
-            <svg id="calibration-svg" viewBox="0 0 460 260" role="img" aria-label="Courbe de calibration comparant la probabilité prédite à la fréquence réellement observée sur 148 prévisions résolues"></svg>
-            <p class="c-card__meta">Un modèle trop confiant se situe sous la diagonale. Méridien corrige son biais directionnel à chaque cycle hebdomadaire.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================
-         SECTION 9 — OBSERVATOIRE DISCORD (/discord)
-         ================================================================= -->
-    <section class="l-section l-section--void l-section--lazy" id="discord" aria-labelledby="disc-title">
-      <div class="l-wrap">
-        <div class="l-section-head">
-          <div class="l-section-head__left">
-            <span class="t-micro">Couche 7 · Observatoire Discord</span>
-            <h2 id="disc-title">La popularité n'est pas une compétence</h2>
-            <p class="t-lead">Chaque prévision communautaire est enregistrée, vérifiée à échéance et notée. Un contributeur n'entre dans le modèle qu'au-delà de vingt prévisions résolues.</p>
-          </div>
-          <span class="t-mono" style="font-size:var(--fs-xs);color:var(--text-low);">p̂ = (k + 20×0,5) / (n + 20) · Plafond 0,40 couche 7</span>
-        </div>
-
-        <div class="c-table-wrap">
-          <table class="c-table">
-            <thead>
-              <tr>
-                <th>Contributeur</th>
-                <th>Serveur autorisé</th>
-                <th class="is-num">Résolues (n)</th>
-                <th class="is-num">Hit rate brut</th>
-                <th class="is-num">Score bayésien (p̂)</th>
-                <th class="is-num">Brier</th>
-                <th>Biais directionnel</th>
-                <th>Statut modèle</th>
-              </tr>
-            </thead>
-            <tbody id="discord-table-body"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================
-         SECTION 10 — STRATÉGIES COMPARÉES + GÉNÉRATEUR 4 ÉTAPES (/strategies)
-         ================================================================= -->
-    <section class="l-section l-section--lazy" id="strategies" aria-labelledby="strat-title">
-      <div class="l-wrap">
-        <div class="l-section-head">
-          <div class="l-section-head__left">
-            <span class="t-micro">Espace stratégies · utilisateur &amp; moteur</span>
-            <h2 id="strat-title">Comparer risque, rendement et discipline</h2>
-            <p class="t-lead">Présentez vos propres stratégies ou laissez le moteur en concevoir à partir de vos contraintes de drawdown, de secteurs et de dividendes.</p>
-          </div>
-          <button type="button" class="c-btn c-btn--primary c-btn--sm" id="open-strat-gen">Générer une stratégie</button>
-        </div>
-
-        <div class="l-asym" style="margin-bottom:var(--sp-6);">
-          <div class="c-table-wrap">
-            <table class="c-table">
-              <thead>
-                <tr>
-                  <th>Stratégie</th>
-                  <th>Auteur</th>
-                  <th class="is-num">CAGR</th>
-                  <th class="is-num">Volatilité</th>
-                  <th class="is-num">Sharpe</th>
-                  <th class="is-num">Max DD</th>
-                  <th class="is-num">Dividende</th>
-                </tr>
-              </thead>
-              <tbody id="strategies-table-body"></tbody>
-            </table>
-          </div>
-          <div class="c-card">
-            <div class="c-card__label">Courbes comparées (base 100 · 3 ans) <span class="t-accent">vs CAC 40 GR</span></div>
-            <svg id="strategies-svg" viewBox="0 0 460 220" role="img" aria-label="Comparaison de performance sur 3 ans de trois stratégies face à l'indice de référence CAC 40 GR"></svg>
-          </div>
-        </div>
-
-        <!-- Générateur multi-étapes (4 étapes, persisté sessionStorage) -->
-        <div class="c-card" id="strat-generator" hidden>
-          <div class="c-card__label">Générateur de stratégie contrainte · 4 étapes <button type="button" class="c-btn c-btn--quiet c-btn--sm" id="close-strat-gen">Fermer</button></div>
-          <ol class="c-stepper" style="list-style:none;padding:0;margin:0 0 16px 0;" id="strat-stepper">
-            <li class="c-stepper__step" data-step="1" aria-current="step">01 · Risque</li>
-            <li class="c-stepper__step" data-step="2">02 · Univers</li>
-            <li class="c-stepper__step" data-step="3">03 · Objectifs</li>
-            <li class="c-stepper__step" data-step="4">04 · Revue</li>
-          </ol>
-          <form id="strat-form" class="c-form" novalidate>
-            <div class="js-step" data-step="1">
-              <div class="l-split">
-                <div class="c-field">
-                  <label for="sg-risk">Tolérance au risque</label>
-                  <select id="sg-risk" class="c-field__select">
-                    <option value="faible">Faible (défensif)</option>
-                    <option value="moderee" selected>Modérée (équilibrée)</option>
-                    <option value="elevee">Élevée (croissance)</option>
-                  </select>
-                </div>
-                <div class="c-field">
-                  <label for="sg-dd">Drawdown maximum accepté : <strong class="t-mono" id="sg-dd-val">15 %</strong></label>
-                  <input id="sg-dd" type="range" min="5" max="35" value="15">
-                </div>
-              </div>
-            </div>
-            <div class="js-step" data-step="2" hidden>
-              <div class="l-split">
-                <div class="c-field">
-                  <label for="sg-sectors">Secteurs privilégiés</label>
-                  <input id="sg-sectors" class="c-field__input" value="Aéronautique, Énergie, Santé, Industrie">
-                </div>
-                <div class="c-field">
-                  <label for="sg-excl">Exclusions (tickers séparés par virgules)</label>
-                  <input id="sg-excl" class="c-field__input" placeholder="Ex : OR.PA">
-                </div>
-              </div>
-            </div>
-            <div class="js-step" data-step="3" hidden>
-              <div class="l-split">
-                <div class="c-field">
-                  <label for="sg-horizon">Horizon de placement</label>
-                  <select id="sg-horizon" class="c-field__select">
-                    <option value="6M">6 mois</option>
-                    <option value="1A">1 an</option>
-                    <option value="3A" selected>3 ans</option>
-                    <option value="5A">5 ans</option>
-                  </select>
-                </div>
-                <div class="c-field">
-                  <label for="sg-yield">Part rendement dividendes vs plus-value : <strong class="t-mono" id="sg-yield-val">45 %</strong></label>
-                  <input id="sg-yield" type="range" min="0" max="100" value="45">
-                </div>
-              </div>
-            </div>
-            <div class="js-step" data-step="4" hidden>
-              <div id="sg-summary" class="c-code" style="margin-bottom:12px;"></div>
-              <p class="c-card__meta">Avertissement : la génération produit une proposition analytique, pas une garantie de performance ni un conseil en investissement.</p>
-            </div>
-            <div style="display:flex;justify-content:space-between;gap:12px;">
-              <button type="button" class="c-btn c-btn--ghost c-btn--sm" id="sg-prev" disabled>Étape précédente</button>
-              <button type="button" class="c-btn c-btn--primary c-btn--sm" id="sg-next">Étape suivante</button>
-              <button type="submit" class="c-btn c-btn--primary c-btn--sm" id="sg-submit" hidden>Générer la stratégie</button>
-            </div>
-          </form>
-          <div id="sg-result" hidden style="margin-top:16px;"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================
-         CALENDRIER BOURSIER ENRICHI (3 dates de dividende + montant)
-         ================================================================= -->
-    <section class="l-section l-section--void l-section--lazy" id="calendrier" aria-labelledby="cal-title">
-      <div class="l-wrap">
-        <div class="l-section-head">
-          <div class="l-section-head__left">
-            <span class="t-micro">Calendrier boursier enrichi · Décembre 2026</span>
-            <h2 id="cal-title">Résultats, annonces, détachements et versements</h2>
-            <p class="t-lead">Chaque dividende affiche systématiquement sa date d'annonce, sa date de détachement (ex-dividende), sa date de versement et le montant annoncé.</p>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;" role="group" aria-label="Filtrer le calendrier">
-            <button type="button" class="c-btn c-btn--quiet c-btn--sm js-cal-filter" data-type="all" aria-pressed="true">Tout</button>
-            <button type="button" class="c-btn c-btn--quiet c-btn--sm js-cal-filter" data-type="dividende" aria-pressed="false">Dividendes</button>
-            <button type="button" class="c-btn c-btn--quiet c-btn--sm js-cal-filter" data-type="resultats" aria-pressed="false">Résultats</button>
-            <button type="button" class="c-btn c-btn--quiet c-btn--sm js-cal-filter" data-type="macro" aria-pressed="false">Macro</button>
-          </div>
-        </div>
-
-        <div class="c-table-wrap">
-          <table class="c-table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Type</th>
-                <th>Valeur / Thème</th>
-                <th>Détail (annonce · détachement · versement)</th>
-                <th class="is-num">Montant / Impact</th>
-              </tr>
-            </thead>
-            <tbody id="calendar-table-body"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================
-         SECTION 11 — RAPPORT HEBDOMADAIRE (/rapports)
-         ================================================================= -->
-    <section class="l-section l-section--lazy" id="rapports" aria-labelledby="rep-title">
-      <div class="l-wrap">
-        <div class="l-section-head">
-          <div class="l-section-head__left">
-            <span class="t-micro">Rendez-vous hebdomadaire · 1200–2000 mots · validateur anti-banalité</span>
-            <h2 id="rep-title">Le rendez-vous du lundi, 7 h 00</h2>
-            <p class="t-lead">Trois dossiers approfondis, un tableau de décisions datées, une scorecard de calibration, et la liste honnête de ce que le système ne sait pas.</p>
-          </div>
-          <button type="button" class="c-btn c-btn--primary" id="download-report-btn">Télécharger le dernier rapport (.md)</button>
-        </div>
-
-        <div class="l-grid">
-          <article class="c-card" style="grid-column: span 4;">
-            <div class="c-card__label">Section 1 &amp; 2 <span class="c-chip c-chip--fait">Daté</span></div>
-            <h3>Fait marquant &amp; Tableau des décisions</h3>
-            <p>8 lignes actives avec variation de P50 semaine contre semaine, catalyseur daté et niveau d'invalidation chiffré.</p>
-          </article>
-          <article class="c-card" style="grid-column: span 4;">
-            <div class="c-card__label">Section 3 <span class="c-chip c-chip--estimation">40 % du rapport</span></div>
-            <h3>Trois dossiers approfondis</h3>
-            <p>AIR.PA, TTE.PA, SU.PA : faits chiffrés, ce que le marché price, ce qui n'est pas pricé, scénarios probabilisés.</p>
-          </article>
-          <article class="c-card" style="grid-column: span 4;">
-            <div class="c-card__label">Section 4 à 8 <span class="c-chip c-chip--hypothese">Obligatoire</span></div>
-            <h3>Calibration &amp; « Ce que je ne sais pas »</h3>
-            <p>Erreurs attribuées, registre des 5 risques majeurs et angles morts documentés. Tout rapport banal est rejeté.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================
-         SECTION 12 — GARANTIES & LIMITES (Trust Pack)
-         ================================================================= -->
-    <section class="l-section l-section--void l-section--lazy" id="garanties" aria-labelledby="trust-title">
-      <div class="l-wrap">
-        <div class="l-section-head">
-          <div class="l-section-head__left">
-            <span class="t-micro">Transparence radicale</span>
-            <h2 id="trust-title">Ce que le système fait — et ce qu'il refuse de faire</h2>
-          </div>
-        </div>
-
-        <div class="l-split">
-          <article class="c-card">
-            <div class="c-card__label"><span class="t-up">Ce que Méridien fait</span></div>
-            <ul style="margin:0;padding-left:18px;display:grid;gap:10px;color:var(--text-mid);">
-              <li>Croiser 7 couches pondérées avec horodatage et péremption explicite.</li>
-              <li>Mesurer ses propres erreurs à échéance et documenter chaque leçon dans Obsidian.</li>
-              <li>Relier automatiquement actualités, entreprises, secteurs, prévisions et stratégies.</li>
-              <li>Publier sa calibration (Brier, hit rate, couverture P10–P90) et signaler les modes dégradés.</li>
-            </ul>
-          </article>
-          <article class="c-card">
-            <div class="c-card__label"><span class="t-down">Ce que Méridien ne fait pas</span></div>
-            <ul style="margin:0;padding-left:18px;display:grid;gap:10px;color:var(--text-mid);">
-              <li>Prédire un cours exact ou promettre un rendement.</li>
-              <li>Remplacer votre jugement ou fournir un conseil en investissement personnalisé.</li>
-              <li>Exploiter des sources non autorisées, contourner un paywall ou un captcha.</li>
-              <li>Écraser vos notes personnelles dans les blocs <code>HUMAN</code> du vault.</li>
-            </ul>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================
-         SECTION 13 — FAQ (7 questions exactes)
-         ================================================================= -->
-    <section class="l-section l-section--lazy" id="faq" aria-labelledby="faq-title">
-      <div class="l-wrap">
-        <div class="l-section-head">
-          <div class="l-section-head__left">
-            <span class="t-micro">Questions fréquentes</span>
-            <h2 id="faq-title">Réponses directes</h2>
-          </div>
-        </div>
-        <div class="c-acc" id="faq-list"></div>
-      </div>
-    </section>
-
-    <!-- =================================================================
-         SECTION 14 — CTA FINAL & FORMULAIRE /acces
-         ================================================================= -->
-    <section class="l-section l-section--void" id="acces" aria-labelledby="acces-title">
-      <div class="l-wrap">
-        <div class="l-asym">
-          <div style="display:grid;gap:var(--sp-4);align-content:start;">
-            <span class="t-micro">Accès sur invitation</span>
-            <h2 id="acces-title">Accéder à Méridien</h2>
-            <p class="t-lead">Invitation, pas inscription. Réponse sous 72 h.</p>
-            <p style="font-size:var(--fs-sm);max-width:50ch;">Aucune page tarifaire publique : l'instance est déployée en environnement privé avec votre propre vault Obsidian local ou synchronisé.</p>
-            <div class="c-card" style="margin-top:var(--sp-3);">
-              <div class="c-card__label">État de l'instance (démo)</div>
-              <div style="display:grid;gap:8px;">
-                <span class="c-status c-status--ok"><span class="c-status__dot"></span>SQLite transactionnel : opérationnel</span>
-                <span class="c-status c-status--ok"><span class="c-status__dot"></span>Vault sync : 0 écriture en attente</span>
-                <span class="c-status c-status--ok"><span class="c-status__dot"></span>Dernier backup : 03:00 CET (SHA-256 vérifié)</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="c-card" id="access-form-card">
+    <section id="acces"><div class="wrap two">
+      <div><h2>Demander un accès</h2><p class="lead">AEGIS s’installe sur votre machine ou votre serveur. L’administrateur de l’instance valide chaque demande.</p></div>
+      <div id="access-form-card">
             <form id="access-form" class="c-form" novalidate>
               <div class="l-split">
                 <div class="c-field" id="f-prenom">
@@ -2101,136 +290,27 @@ Vérifier l'impact de la grève fournisseurs Toulouse avant renforcement.
                 <button type="submit" class="c-btn c-btn--primary" id="access-submit-btn">Envoyer la demande</button>
               </div>
             </form>
-          </div>
-        </div>
       </div>
-    </section>
-
-    <!-- =================================================================
-         STYLEGUIDE INTERNE (UI Kit & États complets)
-         ================================================================= -->
-    <section class="l-section l-section--data l-section--lazy" id="styleguide" aria-labelledby="sg-title">
-      <div class="l-wrap">
-        <details>
-          <summary style="cursor:pointer;font-family:var(--font-display);font-size:var(--fs-h3);list-style:none;display:flex;align-items:center;justify-content:space-between;padding:8px 0;">
-            <span id="sg-title">Styleguide &amp; UI Kit — Tokens, composants et états (page interne)</span>
-            <span class="t-micro">Ouvrir / Fermer</span>
-          </summary>
-          <div style="padding-top:var(--sp-5);display:grid;gap:var(--sp-5);">
-            <div class="l-split">
-              <div class="c-card">
-                <div class="c-card__label">Boutons &amp; États</div>
-                <div style="display:flex;flex-wrap:wrap;gap:10px;">
-                  <button type="button" class="c-btn c-btn--primary c-btn--sm">Primaire</button>
-                  <button type="button" class="c-btn c-btn--ghost c-btn--sm">Ghost</button>
-                  <button type="button" class="c-btn c-btn--quiet c-btn--sm">Quiet</button>
-                  <button type="button" class="c-btn c-btn--danger c-btn--sm">Danger</button>
-                  <button type="button" class="c-btn c-btn--primary c-btn--sm" disabled>Désactivé</button>
-                  <button type="button" class="c-btn c-btn--primary c-btn--sm is-loading" aria-label="Chargement">Chargement</button>
-                </div>
-              </div>
-              <div class="c-card">
-                <div class="c-card__label">Chips épistémiques, Statuts &amp; Skeleton</div>
-                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-                  <span class="c-chip c-chip--fait">Fait</span>
-                  <span class="c-chip c-chip--estimation">Estimation</span>
-                  <span class="c-chip c-chip--hypothese">Hypothèse</span>
-                  <span class="c-chip c-chip--missing">Donnée manquante</span>
-                  <span class="c-status c-status--ok"><span class="c-status__dot"></span>OK</span>
-                  <span class="c-status c-status--degraded"><span class="c-status__dot"></span>Dégradé</span>
-                  <span class="c-status c-status--down"><span class="c-status__dot"></span>Arrêt</span>
-                </div>
-                <div class="c-skel" style="width:65%;"></div>
-              </div>
-            </div>
-          </div>
-        </details>
-      </div>
-    </section>
+    </div></section>
   </main>
-
-  <!-- =================================================================
-       SECTION 15 — FOOTER RICHE 4 COLONNES
-       ================================================================= -->
-  <footer class="c-footer">
-    <div class="l-wrap">
-      <div class="c-footer__grid">
-        <div class="c-footer__col">
-          <a href="#top" class="c-brand"><span class="c-brand__mark" aria-hidden="true"><svg viewBox="0 0 512 512" focusable="false"><circle cx="256" cy="256" r="152" fill="none" stroke="#969EA6" stroke-opacity="0.4" stroke-width="10"/><path d="M164 348 L208 194" fill="none" stroke="#2FD37F" stroke-width="44" stroke-linecap="round"/><path d="M208 194 L256 296" fill="none" stroke="#F0554F" stroke-width="44" stroke-linecap="round"/><path d="M256 296 L304 194" fill="none" stroke="#2FD37F" stroke-width="44" stroke-linecap="round"/><path d="M304 194 L348 348" fill="none" stroke="#F0554F" stroke-width="44" stroke-linecap="round"/></svg></span><span>Méridien</span></a>
-          <p style="font-size:var(--fs-sm);max-width:34ch;">Plateforme d'analyse boursière multi-couches, calibration probabiliste et mémoire centrale Obsidian.</p>
-          <span class="t-micro">Variante landing 1 · Terminal éditorial</span>
-        </div>
-
-        <div class="c-footer__col">
-          <span class="t-micro">Navigation</span>
-          <a href="#methode">Méthode (7 couches)</a>
-          <a href="#apercu-fiche">Fiches entreprises</a>
-          <a href="#previsions">Prévisions &amp; Calibration</a>
-          <a href="#strategies">Stratégies</a>
-          <a href="#calendrier">Calendrier boursier</a>
-          <a href="#discord">Observatoire Discord</a>
-        </div>
-
-        <div class="c-footer__col">
-          <span class="t-micro">Légal &amp; Conformité</span>
-          <a id="legal-mentions" href="#legal-mentions" class="js-open-legal" data-legal="mentions">Mentions légales</a>
-          <a id="legal-confidentialite" href="#legal-confidentialite" class="js-open-legal" data-legal="confidentialite">Politique de confidentialité</a>
-          <a id="legal-cgu" href="#legal-cgu" class="js-open-legal" data-legal="cgu">Conditions d'utilisation</a>
-          <a id="legal-cookies" href="#legal-cookies" class="js-open-legal" data-legal="cookies">Gestion des cookies</a>
-          <a id="legal-avertissement" href="#legal-avertissement" class="js-open-legal" data-legal="avertissement">Avertissement investissement</a>
-        </div>
-
-        <div class="c-footer__col">
-          <span class="t-micro">Santé des services</span>
-          <span class="c-status c-status--ok"><span class="c-status__dot"></span>Moteur &amp; API : opérationnels</span>
-          <span class="c-status c-status--ok"><span class="c-status__dot"></span>Vault sync : 04 min · intègre</span>
-          <span class="t-mono" style="font-size:11px;color:var(--text-low);">Dernier run hebdo : lun. 07:00 CET</span>
-          <span class="t-mono" style="font-size:11px;color:var(--text-low);">Backup quotidien : 03:00 CET</span>
-        </div>
-      </div>
-
-      <div class="c-footer__disclaimer">
-        <span><strong>Avertissement :</strong> Les analyses, prévisions et stratégies présentées sont strictement informatives et ne constituent pas un conseil en investissement. Les performances passées ne préjugent pas des performances futures.</span>
-        <span class="t-mono">© 2026 Méridien</span>
-      </div>
-    </div>
-  </footer>
-
-  <!-- Sticky CTA discret (> 60% scroll) -->
-  <div class="c-sticky-cta" id="sticky-cta" aria-hidden="true">
-    <span style="font-size:var(--fs-sm);color:var(--text-mid);">Instance privée · Vault Obsidian intégré</span>
-    <a href="#acces" class="c-btn c-btn--primary c-btn--sm" data-cta="sticky_access" data-cta-loc="sticky">Demander un accès</a>
-  </div>
-
-  <!-- Modal légale native <dialog> -->
-  <dialog class="c-modal" id="legal-modal" aria-labelledby="legal-modal-title">
-    <div class="c-modal__head">
-      <h3 id="legal-modal-title">Information légale</h3>
-      <button type="button" class="c-btn c-btn--quiet c-btn--sm" id="legal-modal-close" aria-label="Fermer la fenêtre">Fermer</button>
-    </div>
-    <div class="c-modal__body" id="legal-modal-body"></div>
-  </dialog>
-
-  <!-- Bannière RGPD (2 boutons strictement égaux, zéro dark pattern) -->
-  <aside class="c-consent" id="consent-banner" role="dialog" aria-label="Préférences de confidentialité" hidden>
-    <div class="t-micro">Confidentialité &amp; Mesure</div>
-    <p style="font-size:var(--fs-sm);">Méridien n'effectue aucune requête tierce sans votre accord. Autorisez-vous la mesure locale d'événements d'interface (<code>dataLayer</code>, sans aucune donnée personnelle) ?</p>
-    <div class="c-consent__actions">
-      <button type="button" class="c-btn c-btn--ghost c-btn--sm" id="consent-reject">Refuser</button>
-      <button type="button" class="c-btn c-btn--ghost c-btn--sm" id="consent-accept">Accepter</button>
-    </div>
-  </aside>
-
-  <!-- Empilement de toasts (max 3) -->
-  <div class="c-toasts" id="toast-region" role="status" aria-live="polite"></div>
-
+  <footer><div class="wrap">
+    <a class="brand" href="#top"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path fill="var(--brand-body)" d="M28 6H8V31.5L14.4 40.5ZM36 6H56V31.5L49.6 40.5ZM32 17L37.6 31H26.4Z"/><path fill="var(--brand-keel)" d="M24.4 36H39.6L45 49L32 60L19 49Z"/></svg>AEGIS</a>
+    <p>Les analyses, prévisions et simulations présentées sont informatives et ne constituent pas un conseil en investissement. Tout investissement comporte un risque de perte en capital.</p>
+    <div class="row"><a id="legal-mentions" href="#legal-mentions" class="js-open-legal" data-legal="mentions">Mentions légales</a><a id="legal-confidentialite" href="#legal-confidentialite" class="js-open-legal" data-legal="confidentialite">Confidentialité</a><a id="legal-cgu" href="#legal-cgu" class="js-open-legal" data-legal="cgu">Conditions d’utilisation</a><a id="legal-cookies" href="#legal-cookies" class="js-open-legal" data-legal="cookies">Stockage local</a><a id="legal-avertissement" href="#legal-avertissement" class="js-open-legal" data-legal="avertissement">Avertissement</a></div>
+  </div></footer>
+  <dialog id="legal-modal" aria-labelledby="legal-modal-title"><h2 id="legal-modal-title" style="font-size:1.4rem;margin-bottom:14px;">Information légale</h2><div id="legal-modal-body"></div><button type="button" class="btn" id="legal-modal-close">Fermer</button></dialog>
+  <aside class="consent" id="consent-banner" role="dialog" aria-label="Préférences de confidentialité" hidden><p>Aucune requête tierce. Autorisez-vous la mesure locale des clics, sans donnée personnelle ?</p><div class="row"><button type="button" class="btn" id="consent-reject">Refuser</button><button type="button" class="btn" id="consent-accept">Accepter</button></div></aside>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script>
   (() => {
     'use strict';
-
-    /* =====================================================================
-       §18 — DATA LAYER & CONSENTEMENT RGPD (zéro PII)
-       ===================================================================== */
+    let toastTimer = null;
+    function showToast(message) {
+      const el = document.getElementById('toast');
+      el.textContent = message;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.textContent = ''; }, 5000);
+    }
     window.dataLayer = window.dataLayer || [];
     const CONSENT_KEY = 'meridien_consent_v1'; // gitleaks:allow — nom d'entrée localStorage, pas un secret
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2269,87 +349,11 @@ Vérifier l'impact de la grève fournisseurs Toulouse avant renforcement.
       showToast('Préférences enregistrées (mesure non essentielle désactivée).');
     });
 
-    /* =====================================================================
-       DONNÉES DE DÉMONSTRATION INLINE (cohérentes, datées, 100% hors ligne)
-       ===================================================================== */
-    const DEMO_TICKERS = [
-      { ticker: 'AIR.PA', name: 'Airbus SE', sector: 'Aéronautique & Défense', price: 172.40, delta: 1.42, action: 'Acheter', conviction: 0.62, p10: 148.0, p50: 181.5, p90: 205.0, inv: 148.0, div: { amount: 2.10, yield: 1.22, announce: '2027-02-18', ex: '2027-04-20', pay: '2027-04-22' },
-        series: [154.2,156.8,155.1,159.0,162.4,160.9,165.3,167.0,164.8,169.5,171.1,172.4],
-        risks: [
-          { label: 'Goulot fournisseurs moteurs Pratt & Whitney', prob: 'Moyenne (35 %)', impact: 'Fort (−12 %)' },
-          { label: 'Retard certification cadence A320 à 75/mois', prob: 'Modérée (25 %)', impact: 'Moyen (−7 %)' }
-        ],
-        lessons: ['2026-08-19 : Sous-estimation de la sensibilité FCF aux délais de livraison T2 (couche 1 pondérée −0,02).']
-      },
-      { ticker: 'MC.PA', name: 'LVMH Moët Hennessy', sector: 'Luxe', price: 642.80, delta: -0.64, action: 'Conserver', conviction: 0.54, p10: 570.0, p50: 668.0, p90: 745.0, inv: 565.0, div: { amount: 13.00, yield: 2.02, announce: '2027-01-28', ex: '2027-04-26', pay: '2027-04-28' },
-        series: [678.0,671.5,662.0,655.4,660.2,649.8,644.1,651.0,647.5,639.2,646.9,642.8],
-        risks: [
-          { label: 'Consommation Chine continentale inférieure au consensus', prob: 'Élevée (45 %)', impact: 'Fort (−14 %)' },
-          { label: 'Droits de douane vins & spiritueux US', prob: 'Moyenne (30 %)', impact: 'Modéré (−5 %)' }
-        ],
-        lessons: ['2026-09-10 : Sur-pondération du rebond PMI chinois sur la couche 3 (révision durée impact macro à 90 j).']
-      },
-      { ticker: 'TTE.PA', name: 'TotalEnergies SE', sector: 'Énergie', price: 61.35, delta: 0.88, action: 'Acheter', conviction: 0.71, p10: 54.5, p50: 67.2, p90: 74.0, inv: 54.0, div: { amount: 3.22, yield: 5.25, announce: '2026-10-31', ex: '2026-12-18', pay: '2027-01-04' },
-        series: [58.1,59.4,58.8,60.2,61.5,59.9,60.4,59.7,60.8,61.0,60.8,61.35],
-        risks: [
-          { label: 'Repli prolongé du Brent sous 65 $/baril', prob: 'Modérée (28 %)', impact: 'Fort (−13 %)' },
-          { label: 'Fiscalité exceptionnelle européenne sur raffinage', prob: 'Faible (18 %)', impact: 'Modéré (−4 %)' }
-        ],
-        lessons: ['2026-07-04 : La politique de rachat d’actions amortit la volatilité baissière de 18 % en régime neutre.']
-      },
-      { ticker: 'SU.PA', name: 'Schneider Electric', sector: 'Industrie', price: 244.60, delta: 1.15, action: 'Acheter', conviction: 0.66, p10: 215.0, p50: 262.0, p90: 292.0, inv: 212.0, div: { amount: 3.90, yield: 1.59, announce: '2027-02-20', ex: '2027-05-12', pay: '2027-05-14' }, series: [220,224,226,229,231,234,238,236,240,242,241.8,244.6], risks: [], lessons: [] },
-      { ticker: 'SAN.PA', name: 'Sanofi SA', sector: 'Santé', price: 96.20, delta: -0.21, action: 'Conserver', conviction: 0.58, p10: 87.0, p50: 102.5, p90: 112.0, inv: 86.0, div: { amount: 3.92, yield: 4.07, announce: '2027-02-05', ex: '2027-05-11', pay: '2027-05-13' }, series: [98,97,96,95,97,98,96,95.5,96.8,96.4,96.4,96.2], risks: [], lessons: [] },
-      { ticker: 'ASML.AS', name: 'ASML Holding', sector: 'Semi-conducteurs', price: 718.50, delta: 2.04, action: 'Surveiller', conviction: 0.49, p10: 610.0, p50: 760.0, p90: 880.0, inv: 605.0, div: { amount: 6.40, yield: 0.89, announce: '2027-01-29', ex: '2027-04-28', pay: '2027-05-06' }, series: [690,682,705,712,698,701,715,709,704,710,704.1,718.5], risks: [], lessons: [] }
-    ];
-
-    const LAYERS = [
-      { n: '01', name: 'Fondamentaux & résultats', weight: '25 %', decay: '90 j', desc: 'Publications trimestrielles, FCF, marges, dette nette et révisions de guidance.' },
-      { n: '02', name: 'Dividendes & retour aux actionnaires', weight: '12 %', decay: '180 j', desc: 'Montant, rendement, couverture par le FCF, annonces, détachements et versements.' },
-      { n: '03', name: 'Macro & cycle', weight: '15 %', decay: '60 j', desc: 'Taux directeurs, inflation, PMI et emploi — pondérés par durée d’impact et degré de sérieux.' },
-      { n: '04', name: 'Actualités & géopolitique', weight: '15 %', decay: '21 j', desc: 'Dépêches sourcées reliées automatiquement aux titres, secteurs et prévisions ouvertes.' },
-      { n: '05', name: 'Politique & réglementation', weight: '10 %', decay: '120 j', desc: 'Calendriers législatifs, droits de douane, fiscalité sectorielle et normes.' },
-      { n: '06', name: 'Secteur & perspectives', weight: '13 %', decay: '90 j', desc: 'Positionnement face aux pairs, multiples relatifs et dynamique de demande.' },
-      { n: '07', name: 'Signal communautaire, pondéré par la preuve', weight: '10 %', decay: '14 j', desc: 'Prévisions Discord vérifiées a posteriori avec shrinkage bayésien (n ≥ 20).' }
-    ];
-
-    const DISCORD_CONTRIBS = [
-      { handle: 'v_delacroix', server: 'Bourse Europe Alpha', n: 38, k: 27, brier: 0.172, bias: '+0,04 (neutre)' },
-      { handle: 'm_kessler', server: 'Value & Dividendes FR', n: 29, k: 19, brier: 0.198, bias: '+0,08 (léger bull)' },
-      { handle: 's_renard', server: 'Macro Desk Privé', n: 24, k: 13, brier: 0.236, bias: '−0,06 (prudent)' },
-      { handle: 'l_moreau', server: 'Bourse Europe Alpha', n: 12, k: 10, brier: 0.165, bias: '+0,19 (bull)' },
-      { handle: 'k_benali', server: 'Tech & Semi', n: 6, k: 5, brier: null, bias: null }
-    ];
-
-    const STRATEGIES = [
-      { slug: 'qualite-europe', name: 'Qualité & FCF Europe', author: 'Moteur', cagr: 13.4, vol: 12.1, sharpe: 0.94, dd: -11.8, div: 2.6, curve: [100,104,107,105,112,118,121,126,129,134,139,145] },
-      { slug: 'dividendes-couverts', name: 'Dividendes Couverts 4 %+', author: 'Utilisateur', cagr: 10.2, vol: 9.8, sharpe: 0.86, dd: -8.9, div: 4.7, curve: [100,102,104,106,108,111,113,116,120,124,129,133] },
-      { slug: 'asymmetrie-aero', name: 'Asymétrie Industrie & Énergie', author: 'Moteur', cagr: 15.8, vol: 16.4, sharpe: 0.83, dd: -16.2, div: 2.9, curve: [100,106,102,110,117,114,124,131,135,142,148,155] },
-      { slug: 'cac40-gr', name: 'Indice CAC 40 GR (référence)', author: 'Benchmark', cagr: 8.9, vol: 14.2, sharpe: 0.51, dd: -15.4, div: 3.1, curve: [100,103,101,105,108,106,111,114,117,120,123,128] }
-    ];
-
-    const CALENDAR_EVENTS = [
-      { date: '2026-12-04', type: 'macro', title: 'Emploi US (NFP) — Novembre', detail: 'Durée impact estimée : 30 j · Sérieux : 0,85 · Secteurs : Taux & Tech', metric: 'Impact fort' },
-      { date: '2026-12-10', type: 'macro', title: 'Décision taux BCE', detail: 'Durée impact estimée : 90 j · Sérieux : 0,92 · Scénario central : −25 pb', metric: 'Impact fort' },
-      { date: '2026-12-18', type: 'dividende', title: 'TTE.PA — TotalEnergies (acompte T3)', detail: 'Annonce : 31/10/2026 · Détachement : 18/12/2026 · Versement : 04/01/2027', metric: '0,85 € / action' },
-      { date: '2026-12-22', type: 'resultats', title: 'AIR.PA — Point livraisons & revue prévision', detail: 'Revue obligatoire fc_2026-11-28_AIR_PA · Seuil livraisons T4 : 210 unités', metric: 'Catalyseur clé' },
-      { date: '2027-01-28', type: 'dividende', title: 'MC.PA — Annonce dividende annuel', detail: 'Annonce : 28/01/2027 · Détachement : 26/04/2027 · Versement : 28/04/2027', metric: '13,00 € (est.)' },
-      { date: '2027-02-18', type: 'dividende', title: 'AIR.PA — Annonce dividende FY2026', detail: 'Annonce : 18/02/2027 · Détachement : 20/04/2027 · Versement : 22/04/2027', metric: '2,10 € (est.)' }
-    ];
-
-    const FAQS = [
-      ['Sur quoi repose une prévision ?', '7 couches pondérées, fourchette P10–P90, conditions d’invalidation datées. Les faits, estimations et hypothèses sont étiquetés séparément.'],
-      ['Comment le système apprend-il ?', 'Chaque prévision est résolue à échéance ; l’erreur est attribuée à la couche fautive ; les pondérations ne changent qu’au-delà de 30 prévisions résolues dans le régime de marché courant.'],
-      ['Pourquoi les signaux Discord comptent-ils si peu ?', 'Parce qu’ils sont pondérés par la fiabilité mesurée, avec shrinkage bayésien, et qu’ils ne peuvent jamais justifier seuls une recommandation.'],
-      ['Que se passe-t-il si une source tombe ?', 'Mode dégradé affiché, sources redondantes, reprise automatique, historique conservé.'],
-      ['Mes données sont-elles exploitées ?', 'Non. Instance privée, vault local, aucune revente, aucun entraînement sur vos notes.'],
-      ['Est-ce un conseil en investissement ?', 'Non. Analyses informatives, jamais de garantie de performance.'],
-      ['Puis-je modifier une analyse ?', 'Oui. Les blocs de notes humaines sont préservés octet pour octet ; la machine ne réécrit que ses propres blocs.']
-    ];
 
     const LEGAL_CONTENT = {
       mentions: {
         title: 'Mentions légales',
-        html: '<p><strong>Éditeur :</strong> Projet Méridien — instance logicielle privée d’analyse financière et de gestion de connaissances.</p><p><strong>Hébergement :</strong> Instance locale / serveur dédié choisi par l’utilisateur. Aucune donnée de portefeuille n’est hébergée chez un tiers sans configuration explicite.</p><p><strong>Contact :</strong> contact@meridien.local</p>'
+        html: '<p><strong>Éditeur :</strong> AEGIS — instance logicielle privée d’analyse financière et de gestion de connaissances.</p><p><strong>Hébergement :</strong> Instance locale / serveur dédié choisi par l’utilisateur. Aucune donnée de portefeuille n’est hébergée chez un tiers sans configuration explicite.</p><p><strong>Contact :</strong> contact@meridien.local</p>'
       },
       confidentialite: {
         title: 'Politique de confidentialité (RGPD)',
@@ -2357,535 +361,18 @@ Vérifier l'impact de la grève fournisseurs Toulouse avant renforcement.
       },
       cgu: {
         title: 'Conditions générales d’utilisation',
-        html: '<p>L’accès à Méridien s’effectue sur invitation. L’utilisateur demeure seul responsable de ses décisions financières et de la conformité des clés API et sources tierces qu’il choisit de connecter.</p>'
+        html: '<p>L’accès à AEGIS s’effectue sur invitation. L’utilisateur demeure seul responsable de ses décisions financières et de la conformité des clés API et sources tierces qu’il choisit de connecter.</p>'
       },
       cookies: {
         title: 'Gestion des cookies & stockage local',
-        html: '<p>Méridien n’utilise aucun cookie publicitaire ni traceur tiers. Seuls <code>localStorage</code> (choix de thème et consentement) et <code>sessionStorage</code> (progression du générateur de stratégie) sont utilisés localement.</p>'
+        html: '<p>AEGIS n’utilise aucun cookie publicitaire ni traceur tiers. Seul <code>localStorage</code> (choix de thème et consentement) est utilisé localement.</p>'
       },
       avertissement: {
         title: 'Avertissement relatif à l’investissement',
-        html: '<p>Les analyses, fourchettes P10–P90, scores de calibration, stratégies générées et rapports hebdomadaires produits par Méridien ont une portée strictement informative. Ils ne constituent ni un conseil en investissement, ni une sollicitation d’achat ou de vente d’instruments financiers. Tout investissement comporte un risque de perte en capital. Les performances passées ne préjugent pas des performances futures.</p>'
+        html: '<p>Les analyses, fourchettes P10–P90, scores de calibration, stratégies générées et rapports hebdomadaires produits par AEGIS ont une portée strictement informative. Ils ne constituent ni un conseil en investissement, ni une sollicitation d’achat ou de vente d’instruments financiers. Tout investissement comporte un risque de perte en capital. Les performances passées ne préjugent pas des performances futures.</p>'
       }
     };
 
-    /* =====================================================================
-       UTILITAIRES UI (Toast, formatage FR)
-       ===================================================================== */
-    const fmtNum = (n, dec = 2) => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: dec, maximumFractionDigits: dec }).format(n);
-
-    function showToast(msg) {
-      const region = document.getElementById('toast-region');
-      while (region.children.length >= 3) region.removeChild(region.firstChild);
-      const el = document.createElement('div');
-      el.className = 'c-toast';
-      el.textContent = msg;
-      region.appendChild(el);
-      setTimeout(() => el.remove(), 5000);
-    }
-
-    /* =====================================================================
-       RENDU DES GRAPHIQUES SVG MAISON (≤ 8 Ko, zéro dépendance)
-       ===================================================================== */
-    function renderPriceForecastChart(svg, company, tipEl, tableBody) {
-      const W = 540, H = 240, padL = 42, padR = 16, padT = 16, padB = 26;
-      const hist = company.series;
-      const allVals = [...hist, company.p10, company.p50, company.p90, company.inv];
-      const minV = Math.min(...allVals) * 0.97;
-      const maxV = Math.max(...allVals) * 1.03;
-      const xHistEnd = padL + (W - padL - padR) * 0.68;
-      const xProjEnd = W - padR;
-      const sx = (i) => padL + (i / (hist.length - 1)) * (xHistEnd - padL);
-      const sy = (v) => padT + ((maxV - v) / (maxV - minV)) * (H - padT - padB);
-
-      const pts = hist.map((v, i) => [sx(i), sy(v)]);
-      const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
-      const areaPath = `${linePath} L${xHistEnd.toFixed(1)},${H - padB} L${padL},${H - padB} Z`;
-
-      const lastX = pts[pts.length - 1][0], lastY = pts[pts.length - 1][1];
-      const yP90 = sy(company.p90), yP50 = sy(company.p50), yP10 = sy(company.p10), yInv = sy(company.inv);
-
-      const gridTicks = 4;
-      let gridSvg = '';
-      for (let i = 0; i <= gridTicks; i++) {
-        const val = minV + (i / gridTicks) * (maxV - minV);
-        const y = sy(val);
-        gridSvg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--viz-grid)" stroke-width="1"/>`;
-        gridSvg += `<text x="${padL - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-family="var(--font-mono)" font-size="10" fill="var(--text-low)">${Math.round(val)}</text>`;
-      }
-
-      svg.innerHTML = `
-        <defs>
-          <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="var(--text-hi)" stop-opacity="0.14"/>
-            <stop offset="100%" stop-color="var(--text-hi)" stop-opacity="0"/>
-          </linearGradient>
-        </defs>
-        ${gridSvg}
-        <line x1="${xHistEnd.toFixed(1)}" y1="${padT}" x2="${xHistEnd.toFixed(1)}" y2="${H - padB}" stroke="var(--line-base)" stroke-dasharray="3 3"/>
-        <polygon points="${lastX.toFixed(1)},${lastY.toFixed(1)} ${xProjEnd},${yP90.toFixed(1)} ${xProjEnd},${yP10.toFixed(1)}" fill="var(--viz-band)" stroke="var(--accent-line)" stroke-width="1"/>
-        <line x1="${lastX.toFixed(1)}" y1="${lastY.toFixed(1)}" x2="${xProjEnd}" y2="${yP50.toFixed(1)}" stroke="var(--accent)" stroke-width="2"/>
-        <line x1="${xHistEnd.toFixed(1)}" y1="${yInv.toFixed(1)}" x2="${xProjEnd}" y2="${yInv.toFixed(1)}" stroke="var(--down)" stroke-width="1.25" stroke-dasharray="5 4"/>
-        <path d="${areaPath}" fill="url(#areaGrad)"/>
-        <path d="${linePath}" fill="none" stroke="var(--text-hi)" stroke-width="1.75" class="c-chart__path-anim"/>
-        <circle cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="3.5" fill="var(--text-hi)"/>
-        <circle cx="${xProjEnd}" cy="${yP50.toFixed(1)}" r="3.5" fill="var(--accent)"/>
-        <text x="${padL}" y="${H - 6}" font-family="var(--font-mono)" font-size="10" fill="var(--text-low)">−6M</text>
-        <text x="${xHistEnd.toFixed(1)}" y="${H - 6}" text-anchor="middle" font-family="var(--font-mono)" font-size="10" fill="var(--text-mid)">Aujourd'hui</text>
-        <text x="${xProjEnd}" y="${H - 6}" text-anchor="end" font-family="var(--font-mono)" font-size="10" fill="var(--accent)">+3M (P10–P90)</text>
-        <line id="ch-v" x1="0" y1="${padT}" x2="0" y2="${H - padB}" stroke="var(--accent-line)" stroke-width="1" visibility="hidden"/>
-        <circle id="ch-dot" cx="0" cy="0" r="4" fill="var(--accent)" visibility="hidden"/>
-      `;
-
-      // Crosshair souris + clavier
-      let activeIdx = hist.length - 1;
-      const vLine = svg.querySelector('#ch-v');
-      const dot = svg.querySelector('#ch-dot');
-
-      function focusPoint(idx) {
-        activeIdx = Math.max(0, Math.min(hist.length - 1, idx));
-        const [px, py] = pts[activeIdx];
-        vLine.setAttribute('x1', px.toFixed(1));
-        vLine.setAttribute('x2', px.toFixed(1));
-        vLine.setAttribute('visibility', 'visible');
-        dot.setAttribute('cx', px.toFixed(1));
-        dot.setAttribute('cy', py.toFixed(1));
-        dot.setAttribute('visibility', 'visible');
-        if (tipEl) {
-          tipEl.textContent = `${company.ticker} · Point ${activeIdx + 1}/${hist.length} : ${fmtNum(hist[activeIdx])} €`;
-          tipEl.classList.add('is-visible');
-        }
-      }
-      function hideCrosshair() {
-        vLine.setAttribute('visibility', 'hidden');
-        dot.setAttribute('visibility', 'hidden');
-        if (tipEl) tipEl.classList.remove('is-visible');
-      }
-
-      svg.onmousemove = (e) => {
-        const rect = svg.getBoundingClientRect();
-        const relX = ((e.clientX - rect.left) / rect.width) * W;
-        const idx = Math.round(((relX - padL) / (xHistEnd - padL)) * (hist.length - 1));
-        if (idx >= 0 && idx < hist.length) focusPoint(idx);
-      };
-      svg.onmouseleave = hideCrosshair;
-      svg.onkeydown = (e) => {
-        if (e.key === 'ArrowLeft') { e.preventDefault(); focusPoint(activeIdx - 1); }
-        if (e.key === 'ArrowRight') { e.preventDefault(); focusPoint(activeIdx + 1); }
-        if (e.key === 'Escape') hideCrosshair();
-      };
-
-      if (tableBody) {
-        tableBody.innerHTML = hist.map((v, i) => `<tr><td class="t-mono">M−${hist.length - 1 - i}</td><td class="is-num">${fmtNum(v)}</td><td class="is-num">Historique</td></tr>`).join('')
-          + `<tr><td class="t-mono">+3M (P10 / P50 / P90)</td><td class="is-num">${fmtNum(company.p10)} / ${fmtNum(company.p50)} / ${fmtNum(company.p90)}</td><td class="is-num t-accent">Projection</td></tr>`;
-      }
-    }
-
-    function renderCalibrationChart() {
-      const svg = document.getElementById('calibration-svg');
-      const W = 460, H = 260, pL = 44, pR = 16, pT = 16, pB = 34;
-      const sx = (v) => pL + v * (W - pL - pR);
-      const sy = (v) => H - pB - v * (H - pT - pB);
-      const bins = [
-        { pred: 0.20, obs: 0.22, n: 18 },
-        { pred: 0.35, obs: 0.33, n: 24 },
-        { pred: 0.50, obs: 0.52, n: 35 },
-        { pred: 0.65, obs: 0.62, n: 41 },
-        { pred: 0.80, obs: 0.77, n: 30 }
-      ];
-      let out = '';
-      for (const t of [0, 0.25, 0.5, 0.75, 1]) {
-        out += `<line x1="${pL}" y1="${sy(t)}" x2="${W - pR}" y2="${sy(t)}" stroke="var(--viz-grid)"/>`;
-        out += `<text x="${pL - 8}" y="${sy(t) + 3}" text-anchor="end" font-family="var(--font-mono)" font-size="10" fill="var(--text-low)">${Math.round(t * 100)}%</text>`;
-        out += `<text x="${sx(t)}" y="${H - 12}" text-anchor="middle" font-family="var(--font-mono)" font-size="10" fill="var(--text-low)">${Math.round(t * 100)}%</text>`;
-      }
-      out += `<line x1="${sx(0)}" y1="${sy(0)}" x2="${sx(1)}" y2="${sy(1)}" stroke="var(--line-strong)" stroke-dasharray="4 4"/>`;
-      const path = bins.map((b, i) => `${i === 0 ? 'M' : 'L'}${sx(b.pred).toFixed(1)},${sy(b.obs).toFixed(1)}`).join(' ');
-      out += `<path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2"/>`;
-      for (const b of bins) {
-        out += `<circle cx="${sx(b.pred).toFixed(1)}" cy="${sy(b.obs).toFixed(1)}" r="${3 + b.n / 12}" fill="var(--bg-void)" stroke="var(--accent)" stroke-width="2"/>`;
-      }
-      svg.innerHTML = out;
-    }
-
-    function renderStrategiesChart() {
-      const svg = document.getElementById('strategies-svg');
-      const W = 460, H = 220, pL = 38, pR = 14, pT = 16, pB = 26;
-      const colors = ['var(--viz-1)', 'var(--viz-3)', 'var(--viz-2)', 'var(--viz-6)'];
-      const minV = 95, maxV = 160;
-      const sx = (i) => pL + (i / 11) * (W - pL - pR);
-      const sy = (v) => pT + ((maxV - v) / (maxV - minV)) * (H - pT - pB);
-      let out = '';
-      for (const t of [100, 120, 140, 160]) {
-        out += `<line x1="${pL}" y1="${sy(t)}" x2="${W - pR}" y2="${sy(t)}" stroke="var(--viz-grid)"/>`;
-        out += `<text x="${pL - 6}" y="${sy(t) + 3}" text-anchor="end" font-family="var(--font-mono)" font-size="10" fill="var(--text-low)">${t}</text>`;
-      }
-      STRATEGIES.forEach((st, idx) => {
-        const d = st.curve.map((v, i) => `${i === 0 ? 'M' : 'L'}${sx(i).toFixed(1)},${sy(v).toFixed(1)}`).join(' ');
-        out += `<path d="${d}" fill="none" stroke="${colors[idx]}" stroke-width="${idx === 3 ? 1.25 : 2}" ${idx === 3 ? 'stroke-dasharray="4 4"' : ''}/>`;
-      });
-      svg.innerHTML = out;
-    }
-
-    /* =====================================================================
-       PEUPLEMENT DES SECTIONS DYNAMIQUES
-       ===================================================================== */
-    // Ticker tape + liste accessible
-    const tickerItemsHtml = DEMO_TICKERS.map((t) => {
-      const cls = t.delta >= 0 ? 't-up' : 't-down';
-      const sign = t.delta >= 0 ? '+' : '';
-      return `<span class="c-ticker__item"><strong>${t.ticker}</strong><span>${fmtNum(t.price)} €</span><span class="${cls}">${sign}${fmtNum(t.delta)} %</span><span>P50 ${fmtNum(t.p50)} €</span></span>`;
-    }).join('');
-    document.getElementById('ticker-track').innerHTML = tickerItemsHtml + tickerItemsHtml;
-    document.getElementById('ticker-accessible-list').innerHTML = DEMO_TICKERS.map((t) =>
-      `<li>${t.ticker} (${t.name}) : ${fmtNum(t.price)} € (${t.delta >= 0 ? '+' : ''}${fmtNum(t.delta)} %), cible P50 ${fmtNum(t.p50)} €</li>`
-    ).join('');
-
-    // Hero chart
-    renderPriceForecastChart(
-      document.getElementById('hero-chart-svg'),
-      DEMO_TICKERS[0],
-      document.getElementById('hero-chart-tip'),
-      document.getElementById('hero-chart-table-body')
-    );
-
-    // 7 couches
-    document.getElementById('layers-grid').innerHTML = LAYERS.map((l, idx) => `
-      <article class="c-card c-card--interactive u-reveal" style="grid-column: span ${idx < 4 ? 3 : 4}; --reveal-delay:${Math.min(idx, 5) * 60}ms;">
-        <div class="c-card__label"><span>Couche ${l.n}</span><span class="t-accent">${l.weight} · ${l.decay}</span></div>
-        <h3>${l.name}</h3>
-        <p style="font-size:var(--fs-sm);">${l.desc}</p>
-      </article>
-    `).join('');
-
-    // Fiche entreprise interactive
-    let currentCompany = DEMO_TICKERS[0];
-    function renderCompanyPreview(co) {
-      currentCompany = co;
-      document.getElementById('co-ticker').textContent = co.ticker;
-      document.getElementById('co-name').textContent = co.name;
-      document.getElementById('co-sector').textContent = co.sector;
-      document.getElementById('co-price').textContent = `${fmtNum(co.price)} €`;
-      const dEl = document.getElementById('co-delta');
-      dEl.textContent = `${co.delta >= 0 ? '+' : ''}${fmtNum(co.delta)} %`;
-      dEl.className = `c-chip ${co.delta >= 0 ? 'c-chip--up' : 'c-chip--down'}`;
-      document.getElementById('co-reco').textContent = `${co.action} · conviction ${fmtNum(co.conviction)}`;
-
-      document.getElementById('panel-cours').innerHTML = `
-        <div class="l-asym">
-          <div class="c-chart">
-            <div class="c-chart__tooltip" id="co-chart-tip"></div>
-            <svg id="co-chart-svg" viewBox="0 0 540 240" role="img" aria-label="Graphique ${co.ticker}" tabindex="0"></svg>
-          </div>
-          <div style="display:grid;gap:12px;">
-            <div class="c-card"><div class="c-card__label">Cible P50 (3M)</div><div class="c-card__value t-accent">${fmtNum(co.p50)} €</div><div class="c-card__meta">Fourchette P10 ${fmtNum(co.p10)} € — P90 ${fmtNum(co.p90)} €</div></div>
-            <div class="c-card"><div class="c-card__label">Dividende annoncé</div><div class="c-card__value">${fmtNum(co.div.amount)} €</div><div class="c-card__meta">Rendement ${fmtNum(co.div.yield)} % · Détachement ${co.div.ex}</div></div>
-          </div>
-        </div>
-      `;
-      renderPriceForecastChart(document.getElementById('co-chart-svg'), co, document.getElementById('co-chart-tip'));
-
-      document.getElementById('panel-prev').innerHTML = `
-        <div class="l-split">
-          <div class="c-card"><div class="c-card__label">Scénario central (55 %)</div><p>Trajectoire vers ${fmtNum(co.p50)} € soutenue par la couche Fondamentaux (25 %) et la discipline de retour aux actionnaires.</p></div>
-          <div class="c-card"><div class="c-card__label">Invalidation <span class="t-down">&lt; ${fmtNum(co.inv)} €</span></div><p>Deux clôtures consécutives sous ${fmtNum(co.inv)} € déclenchent une révision obligatoire de la thèse et une note dans <code>11_Apprentissage/</code>.</p></div>
-        </div>
-      `;
-      document.getElementById('panel-div').innerHTML = `
-        <div class="c-table-wrap">
-          <table class="c-table">
-            <thead><tr><th>Montant annoncé</th><th class="is-num">Rendement</th><th>Date d'annonce</th><th>Détachement (ex-dividende)</th><th>Date de versement</th></tr></thead>
-            <tbody><tr><td class="t-mono">${fmtNum(co.div.amount)} €</td><td class="is-num">${fmtNum(co.div.yield)} %</td><td class="t-mono">${co.div.announce}</td><td class="t-mono t-accent">${co.div.ex}</td><td class="t-mono t-up">${co.div.pay}</td></tr></tbody>
-          </table>
-        </div>
-      `;
-      document.getElementById('panel-risk').innerHTML = `
-        <div class="l-split">
-          <div class="c-card"><div class="c-card__label">Registre des risques</div>${co.risks.map((r) => `<p style="font-size:var(--fs-sm);"><strong>${r.label}</strong> — Prob. ${r.prob} · Impact ${r.impact}</p>`).join('') || '<span class="c-chip c-chip--missing">Aucun risque majeur enregistré</span>'}</div>
-          <div class="c-card"><div class="c-card__label">Enseignements Obsidian lus avant analyse</div>${co.lessons.map((l) => `<p style="font-size:var(--fs-sm);">${l}</p>`).join('') || '<span class="c-chip c-chip--missing">Aucune leçon antérieure</span>'}</div>
-        </div>
-      `;
-    }
-    renderCompanyPreview(DEMO_TICKERS[0]);
-
-    document.querySelectorAll('.js-company-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.js-company-btn').forEach((b) => b.setAttribute('aria-pressed', 'false'));
-        btn.setAttribute('aria-pressed', 'true');
-        const found = DEMO_TICKERS.find((t) => t.ticker === btn.dataset.ticker);
-        if (found) {
-          renderCompanyPreview(found);
-          track('company_view', { ticker: found.ticker, sector: found.sector, has_open_forecast: true });
-        }
-      });
-    });
-
-    // Tabs accessibles (clavier Flèches Gauche/Droite)
-    const tabBtns = [...document.querySelectorAll('.c-tabs__btn')];
-    tabBtns.forEach((btn, i) => {
-      btn.addEventListener('click', () => {
-        tabBtns.forEach((b) => {
-          b.setAttribute('aria-selected', 'false');
-          document.getElementById(b.getAttribute('aria-controls')).hidden = true;
-        });
-        btn.setAttribute('aria-selected', 'true');
-        document.getElementById(btn.getAttribute('aria-controls')).hidden = false;
-      });
-      btn.addEventListener('keydown', (e) => {
-        if (e.key === 'ArrowRight') tabBtns[(i + 1) % tabBtns.length].focus();
-        if (e.key === 'ArrowLeft') tabBtns[(i - 1 + tabBtns.length) % tabBtns.length].focus();
-      });
-    });
-
-    // Calibration + Strategies charts
-    renderCalibrationChart();
-    renderStrategiesChart();
-
-    // Discord table (shrinkage bayésien α = 20, jamais fiable avant n >= 20)
-    document.getElementById('discord-table-body').innerHTML = DISCORD_CONTRIBS.map((c) => {
-      const alpha = 20;
-      const hit = (c.k / c.n) * 100;
-      const shrunk = (c.k + alpha * 0.5) / (c.n + alpha);
-      const sufficient = c.n >= 20;
-      const tierChip = !sufficient
-        ? '<span class="c-chip c-chip--warn">Échantillon insuffisant (n &lt; 20)</span>'
-        : shrunk >= 0.58
-          ? '<span class="c-chip c-chip--up">Pondéré · Fiable</span>'
-          : '<span class="c-chip c-chip--fait">Pondéré · Neutre</span>';
-      return `<tr>
-        <td class="t-mono">${c.handle}</td>
-        <td>${c.server}</td>
-        <td class="is-num">${c.n}</td>
-        <td class="is-num">${fmtNum(hit, 1)} %</td>
-        <td class="is-num t-accent">${fmtNum(shrunk, 3)}</td>
-        <td class="is-num">${c.brier === null ? '<span class="c-chip c-chip--missing">Donnée manquante</span>' : fmtNum(c.brier, 3)}</td>
-        <td>${c.bias === null ? '<span class="c-chip c-chip--missing">Donnée manquante</span>' : c.bias}</td>
-        <td>${tierChip}</td>
-      </tr>`;
-    }).join('');
-
-    // Strategies table
-    document.getElementById('strategies-table-body').innerHTML = STRATEGIES.map((s) => `
-      <tr>
-        <td><strong>${s.name}</strong></td>
-        <td><span class="c-chip ${s.author === 'Moteur' ? 'c-chip--estimation' : 'c-chip--fait'}">${s.author}</span></td>
-        <td class="is-num t-up">+${fmtNum(s.cagr, 1)} %</td>
-        <td class="is-num">${fmtNum(s.vol, 1)} %</td>
-        <td class="is-num t-accent">${fmtNum(s.sharpe, 2)}</td>
-        <td class="is-num t-down">${fmtNum(s.dd, 1)} %</td>
-        <td class="is-num">${fmtNum(s.div, 1)} %</td>
-      </tr>
-    `).join('');
-
-    // Calendar table + filters
-    function renderCalendar(filter = 'all') {
-      const rows = filter === 'all' ? CALENDAR_EVENTS : CALENDAR_EVENTS.filter((e) => e.type === filter);
-      document.getElementById('calendar-table-body').innerHTML = rows.map((e) => `
-        <tr>
-          <td class="t-mono">${e.date}</td>
-          <td><span class="c-chip ${e.type === 'dividende' ? 'c-chip--estimation' : e.type === 'resultats' ? 'c-chip--warn' : 'c-chip--fait'}">${e.type}</span></td>
-          <td><strong>${e.title}</strong></td>
-          <td style="color:var(--text-mid);">${e.detail}</td>
-          <td class="is-num t-accent">${e.metric}</td>
-        </tr>
-      `).join('');
-    }
-    renderCalendar();
-    document.querySelectorAll('.js-cal-filter').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.js-cal-filter').forEach((b) => b.setAttribute('aria-pressed', 'false'));
-        btn.setAttribute('aria-pressed', 'true');
-        renderCalendar(btn.dataset.type);
-        track('calendar_filter', { event_type: btn.dataset.type, month: '2026-12' });
-      });
-    });
-
-    // FAQ accordion (grid-template-rows 0fr/1fr)
-    document.getElementById('faq-list').innerHTML = FAQS.map(([q, a], i) => `
-      <div class="c-acc__item">
-        <button type="button" class="c-acc__btn" aria-expanded="false" aria-controls="faq-p-${i}">
-          <span>${q}</span>
-          <svg class="c-acc__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-        </button>
-        <div class="c-acc__panel" id="faq-p-${i}" role="region"><div class="c-acc__inner"><p>${a}</p></div></div>
-      </div>
-    `).join('');
-    document.querySelectorAll('.c-acc__btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const open = btn.getAttribute('aria-expanded') === 'true';
-        btn.setAttribute('aria-expanded', String(!open));
-        document.getElementById(btn.getAttribute('aria-controls')).classList.toggle('is-open', !open);
-      });
-    });
-
-    /* =====================================================================
-       GÉNÉRATEUR DE STRATÉGIE MULTI-ÉTAPES (sessionStorage)
-       ===================================================================== */
-    const stratBox = document.getElementById('strat-generator');
-    let sgStep = Number(sessionStorage.getItem('mrd_sg_step') || 1);
-    const sgPrev = document.getElementById('sg-prev');
-    const sgNext = document.getElementById('sg-next');
-    const sgSub = document.getElementById('sg-submit');
-    const sgDd = document.getElementById('sg-dd');
-    const sgYield = document.getElementById('sg-yield');
-
-    sgDd.addEventListener('input', () => { document.getElementById('sg-dd-val').textContent = `${sgDd.value} %`; });
-    sgYield.addEventListener('input', () => { document.getElementById('sg-yield-val').textContent = `${sgYield.value} %`; });
-
-    function updateStepper() {
-      sessionStorage.setItem('mrd_sg_step', String(sgStep));
-      document.querySelectorAll('#strat-form .js-step').forEach((el) => {
-        el.hidden = Number(el.dataset.step) !== sgStep;
-      });
-      document.querySelectorAll('#strat-stepper .c-stepper__step').forEach((el) => {
-        const n = Number(el.dataset.step);
-        el.toggleAttribute('aria-current', n === sgStep);
-        if (n === sgStep) el.setAttribute('aria-current', 'step');
-        el.classList.toggle('is-done', n < sgStep);
-      });
-      sgPrev.disabled = sgStep === 1;
-      sgNext.hidden = sgStep === 4;
-      sgSub.hidden = sgStep !== 4;
-      if (sgStep === 4) {
-        document.getElementById('sg-summary').textContent = JSON.stringify({
-          risque: document.getElementById('sg-risk').value,
-          drawdown_max_pct: Number(sgDd.value),
-          secteurs: document.getElementById('sg-sectors').value,
-          exclusions: document.getElementById('sg-excl').value || 'aucune',
-          horizon: document.getElementById('sg-horizon').value,
-          part_dividende_pct: Number(sgYield.value)
-        }, null, 2);
-      }
-    }
-    document.getElementById('open-strat-gen').addEventListener('click', () => { stratBox.hidden = false; updateStepper(); stratBox.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'nearest' }); });
-    document.getElementById('close-strat-gen').addEventListener('click', () => { stratBox.hidden = true; });
-    sgPrev.addEventListener('click', () => { sgStep = Math.max(1, sgStep - 1); updateStepper(); });
-    sgNext.addEventListener('click', () => {
-      track('form_step_complete', { form_id: 'strategy_generator', step: sgStep, step_name: `step_${sgStep}` });
-      sgStep = Math.min(4, sgStep + 1);
-      updateStepper();
-    });
-    document.getElementById('strat-form').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const risk = document.getElementById('sg-risk').value;
-      const yieldPct = Number(sgYield.value);
-      const alloc = yieldPct >= 50
-        ? [['TTE.PA', '35 %', 'Rendement 5,25 % couvert par FCF'], ['SAN.PA', '30 %', 'Dividende 4,07 % résilient'], ['AIR.PA', '20 %', 'Croissance carnet 8 749 avions'], ['SU.PA', '15 %', 'Électrification & data centers']]
-        : [['AIR.PA', '32 %', 'Potentiel P50 +5,28 % sur 3M'], ['SU.PA', '30 %', 'Qualité FCF & marges'], ['TTE.PA', '23 %', 'Ancre rendement 5,25 %'], ['SAN.PA', '15 %', 'Amortisseur défensif']];
-      const res = document.getElementById('sg-result');
-      res.hidden = false;
-      res.innerHTML = `<div class="c-card"><div class="c-card__label">Proposition générée · statut : proposée <span class="c-chip c-chip--estimation">Simulation démo</span></div><table class="c-table c-table--compact"><thead><tr><th>Ticker</th><th class="is-num">Poids</th><th>Justification</th></tr></thead><tbody>${alloc.map(([t,w,j]) => `<tr><td class="t-mono">${t}</td><td class="is-num t-accent">${w}</td><td>${j}</td></tr>`).join('')}</tbody></table></div>`;
-      track('strategy_generate', { constraints_hash: `${risk}_${sgDd.value}_${yieldPct}`, risk_level: risk });
-      showToast('Proposition de stratégie générée (statut : proposée).');
-    });
-
-    /* =====================================================================
-       TÉLÉCHARGEMENT DU RAPPORT HEBDOMADAIRE .MD (≥ 1200 mots, 9 sections)
-       ===================================================================== */
-    document.getElementById('download-report-btn').addEventListener('click', async () => {
-      // Servie par le moteur (http/https) : on télécharge le dernier rapport réellement généré et validé.
-      if (location.protocol === 'http:' || location.protocol === 'https:') {
-        try {
-          const res = await fetch('/api/v1/reports?limit=1', { headers: { Accept: 'application/json' } });
-          if (res.ok) {
-            const data = await res.json();
-            const latest = (data.reports || [])[0];
-            if (latest && latest.week_iso) {
-              const link = document.createElement('a');
-              link.href = '/api/v1/reports/' + encodeURIComponent(latest.week_iso) + '/markdown';
-              link.download = 'RAPPORT--' + latest.week_iso + '.md';
-              document.body.appendChild(link);
-              link.click();
-              link.remove();
-              track('report_download', { week_iso: latest.week_iso, source: 'api' });
-              showToast('Rapport RAPPORT--' + latest.week_iso + '.md téléchargé (généré par le moteur).');
-              return;
-            }
-          }
-        } catch (err) {
-          /* API absente : repli sur le rapport de démonstration ci-dessous */
-        }
-      }
-      const md = `---
-id: weekly_report_2026_W49
-type: weekly_report
-week_iso: 2026-W49
-created: 2026-12-01T07:00:00+01:00
-status: published
-generated_by: méridien-engine@1.0.0
----
-# Rapport hebdomadaire d'aide à la décision — Semaine 2026-W49
-
-- Période couverte : 2026-11-24 au 2026-11-30
-- Prévisions ouvertes : 12 · Résolues cette semaine : 4
-- Couverture sources : Cours 100 % · Fondamentaux 100 % · News 96 % · Discord 100 %
-- Incidents : 0 interruption critique
-
-## 1. Le fait marquant de la semaine
-[FAIT] Le 27/11/2026, la révision des cadences industrielles européennes publiée par Eurostat indique une contraction manufacturière ralentie à −0,4 % sur un an contre −1,1 % au trimestre précédent. [ESTIMATION] Notre modèle macro (couche 3, durée d'impact estimée à 60 jours, sérieux 0,82) révise l'écart de rendement attendu sur les valeurs industrielles européennes de +0,9 pt sur 3 mois. [HYPOTHÈSE] Si la BCE confirme une baisse de 25 points de base le 10/12/2026, le coût de refinancement des grands groupes industriels diminuera dès T1 2027, invalidation si l'inflation sous-jacente dépasse 3,1 % en décembre 2026.
-
-## 2. Tableau des décisions
-| Ticker | Action | Conviction | Δ P50 vs S-1 | Catalyseur daté | Niveau d'invalidation |
-|---|---|---:|---:|---|---|
-| AIR.PA | Acheter | 0,62 | +1,4 % | Point livraisons T4 le 22/12/2026 | Clôture < 148,00 € (2 séances) |
-| TTE.PA | Acheter | 0,71 | +0,8 % | Ex-dividende acompte le 18/12/2026 (0,85 €) | Clôture < 54,00 € ou Brent < 62 $ |
-| SU.PA | Acheter | 0,66 | +1,1 % | Publications commandes data centers le 20/02/2027 | Clôture < 212,00 € |
-| MC.PA | Conserver | 0,54 | −0,6 % | Annonce annuelle le 28/01/2027 | Clôture < 565,00 € |
-| SAN.PA | Conserver | 0,58 | +0,2 % | Résultats T4 le 05/02/2027 | Clôture < 86,00 € |
-
-## 3. Trois dossiers approfondis
-### 3.1 AIR.PA — Airbus SE
-[FAIT] Cours au 30/11/2026 : 172,40 €, carnet de commandes de 8 749 appareils au 30/09/2026 (Communiqué Airbus T3 2026) et flux de trésorerie disponible ajusté de 2,14 Md€. [ESTIMATION] Fourchette 3 mois : P10 148,00 €, P50 181,50 € (+5,28 %), P90 205,00 €. Ce que le marché semble anticiper : une livraison annuelle proche de 765 appareils. [HYPOTHÈSE] Ce qui n'est pas encore intégré : l'amélioration du mix A350 sur les marges brutes 2027 (+60 pb estimés). Scénarios : Base 55 % (livraisons ≥ 760), Bull 25 % (résorption goulots moteurs avant mars 2027), Bear 20 % (livraisons T4 < 210 unités). Limite explicite : visibilité partielle sur les sous-traitants de rang 2.
-
-### 3.2 TTE.PA — TotalEnergies SE
-[FAIT] Cours au 30/11/2026 : 61,35 €, dividende annualisé de 3,22 € soit 5,25 % de rendement, acompte de 0,85 € détaché le 18/12/2026 et versé le 04/01/2027 (Communiqué TotalEnergies 31/10/2026). [ESTIMATION] Fourchette 3 mois : P10 54,50 €, P50 67,20 € (+9,54 %), P90 74,00 €. La génération de cash-flow opérationnel couvre 1,7× le dividende à 70 $/baril. [HYPOTHÈSE] La discipline d'allocation capital entre GNL et électricité intégrée limite le risque de compression de multiple ; invalidation sous 54,00 €.
-
-### 3.3 SU.PA — Schneider Electric SE
-[FAIT] Cours au 30/11/2026 : 244,60 €, croissance organique gestion de l'énergie +11,2 % au T3 2026 (Communiqué T3 2026). [ESTIMATION] Fourchette 3 mois : P10 215,00 €, P50 262,00 € (+7,11 %), P90 292,00 €. [HYPOTHÈSE] Les carnets d'infrastructures électriques pour centres de données soutiennent une marge EBITA supérieure à 18,4 % ; invalidation sous 212,00 €.
-
-## 4. Scorecard de calibration
-[FAIT] Sur 148 prévisions résolues sur 12 mois glissants : hit rate directionnel 64,9 %, Brier score moyen 0,184 (cible < 0,22), couverture réelle des intervalles P10–P90 à 79,1 % (cible 80 % ± 7 pts). Erreur notable intégrée : sous-estimation de la durée d'impact macro Chine sur MC.PA (LESSON--2026-09-10).
-
-## 5. Revue des stratégies
-[FAIT] Qualité & FCF Europe affiche +13,4 % annualisé (Sharpe 0,94, max drawdown −11,8 %) contre +8,9 % pour le CAC 40 GR. Aucun changement de régime majeur détecté cette semaine ; conservation des pondérations actuelles.
-
-## 6. Agenda de la semaine à venir
-- 2026-12-04 : Emploi US (NFP novembre) — impact taux et devises.
-- 2026-12-10 : Décision de politique monétaire BCE.
-- 2026-12-18 : Détachement dividende acompte TTE.PA (0,85 €).
-
-## 7. Registre des risques
-1. Ralentissement consommation Chine (probabilité 45 %, impact fort sur Luxe, bascule si ventes détail < +1,5 %).
-2. Tension chaîne moteurs aéronautique (probabilité 35 %, impact fort sur AIR.PA, bascule si livraisons T4 < 210).
-3. Chute Brent sous 65 $ (probabilité 28 %, impact fort sur Énergie, bascule si stocks OCDE +5 %).
-4. Hausse droits de douane US/UE (probabilité 30 %, impact modéré, bascule sur annonce officielle USTR).
-5. Rebonds inflation services zone euro > 3,1 % (probabilité 22 %, impact moyen sur multiples croissance).
-
-## 8. Ce que je ne sais pas
-- Détail contractuel des pénalités fournisseurs de rang 2 sur AIR.PA (non publié).
-- Volume exact des flux passifs de rééquilibrage de fin d'année sur l'indice EuroStoxx 50.
-- Décisions fiscales nationales 2027 sur les rachats d'actions en France avant vote définitif.
-
-## 9. Annexe — Notes du vault liées
-- [[FC--2026-11-28--AIR.PA]]
-- [[RECO--2026-11-28--AIR.PA]]
-- [[DIV--TTE.PA--2026]]
-- [[LESSON--2026-09-10--mc-pa-macro-chine]]
-`;
-      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'RAPPORT--2026-W49.md';
-      a.click();
-      URL.revokeObjectURL(url);
-      track('report_download', { week_iso: '2026-W49', source: 'demo' });
-      showToast('Démo hors-ligne : rapport d’exemple RAPPORT--2026-W49.md téléchargé.');
-    });
-
-    /* =====================================================================
-       FORMULAIRE /acces (Validation inline blur, honeypot, ≥ 2s, machine à états)
-       ===================================================================== */
     const accessForm = document.getElementById('access-form');
     const formLoadedAt = Date.now();
     let formStarted = false;
@@ -2997,176 +484,57 @@ generated_by: méridien-engine@1.0.0
           <h3>Référence <span class="t-mono t-accent">${ref}</span></h3>
           ${mode === 'api'
             ? `<p>Votre demande (profil : <strong>${profil}</strong>) a été enregistrée côté serveur. Statut : <strong>${status}</strong>. Conservez cette référence : elle sera demandée lors de la validation par l’administrateur.</p>`
-            : `<p>Votre demande (profil : <strong>${profil}</strong>) a été enregistrée localement en <strong>mode démonstration hors-ligne</strong> : aucune donnée n’a été transmise. Ouvrez la page depuis le serveur Méridien pour l’enregistrer réellement.</p>`}
+            : `<p>Votre demande (profil : <strong>${profil}</strong>) a été enregistrée localement en <strong>mode démonstration hors-ligne</strong> : aucune donnée n’a été transmise. Ouvrez la page depuis le serveur AEGIS pour l’enregistrer réellement.</p>`}
           <p class="c-card__meta">Aucune donnée personnelle n’a été transmise à un tiers.</p>
         </div>
       `;
       track('submit_success', { form_id: 'access_request', reference: ref, mode, duration_ms: Math.round(performance.now() - t0) });
     });
 
-    /* =====================================================================
-       NAVIGATION, MEGA-NAV, MENU MOBILE, MODALE LÉGALE, THÈME
-       ===================================================================== */
-    const megaBtn = document.getElementById('meganav-trigger');
-    const megaPanel = document.getElementById('meganav-panel');
-    function closeMega() { megaBtn.setAttribute('aria-expanded', 'false'); megaPanel.classList.remove('is-open'); }
-    megaBtn.addEventListener('click', () => {
-      const open = megaBtn.getAttribute('aria-expanded') === 'true';
-      megaBtn.setAttribute('aria-expanded', String(!open));
-      megaPanel.classList.toggle('is-open', !open);
-    });
-    megaPanel.querySelectorAll('a').forEach((a) => a.addEventListener('click', closeMega));
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeMega(); closeDrawer(); } });
-    document.addEventListener('click', (e) => { if (!megaPanel.contains(e.target) && !megaBtn.contains(e.target)) closeMega(); });
-
-    const mobileBtn = document.getElementById('mobile-menu-btn');
-    const drawer = document.getElementById('mobile-drawer');
-    function closeDrawer() { mobileBtn.setAttribute('aria-expanded', 'false'); drawer.classList.remove('is-open'); }
-    mobileBtn.addEventListener('click', () => {
-      const open = mobileBtn.getAttribute('aria-expanded') === 'true';
-      mobileBtn.setAttribute('aria-expanded', String(!open));
-      drawer.classList.toggle('is-open', !open);
-    });
-    drawer.querySelectorAll('a').forEach((a) => a.addEventListener('click', closeDrawer));
-
-    // Modale légale <dialog>
     const legalModal = document.getElementById('legal-modal');
-    let lastFocusBeforeModal = null;
-    document.querySelectorAll('.js-open-legal').forEach((el) => {
-      el.addEventListener('click', (e) => {
-        e.preventDefault();
-        const data = LEGAL_CONTENT[el.dataset.legal];
-        if (!data) return;
-        lastFocusBeforeModal = el;
-        document.getElementById('legal-modal-title').textContent = data.title;
-        document.getElementById('legal-modal-body').innerHTML = data.html;
-        legalModal.showModal();
-      });
-    });
+    document.querySelectorAll('.js-open-legal').forEach((el) => el.addEventListener('click', (e) => {
+      e.preventDefault();
+      const data = LEGAL_CONTENT[el.dataset.legal];
+      if (!data) return;
+      document.getElementById('legal-modal-title').textContent = data.title;
+      document.getElementById('legal-modal-body').innerHTML = data.html;
+      legalModal.showModal();
+    }));
     document.getElementById('legal-modal-close').addEventListener('click', () => legalModal.close());
-    legalModal.addEventListener('close', () => { if (lastFocusBeforeModal) lastFocusBeforeModal.focus(); });
 
-    // Thème sombre (défaut) / clair AA
-    const themeToggleBtn = document.getElementById('theme-toggle');
-    const SUN_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg><span class="sr-only">Thème</span>';
-    const MOON_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><span class="sr-only">Thème</span>';
-    function applyShowcaseTheme(theme) {
-      const t = theme === 'light' ? 'light' : 'dark';
-      document.documentElement.setAttribute('data-theme', t);
-      if (themeToggleBtn) {
-        themeToggleBtn.innerHTML = t === 'dark' ? SUN_ICON : MOON_ICON;
-        const label = t === 'dark' ? 'Passer en mode jour' : 'Passer en mode nuit';
-        themeToggleBtn.setAttribute('aria-label', label);
-        themeToggleBtn.setAttribute('title', label);
-      }
+    const themeBtn = document.getElementById('theme-toggle');
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      themeBtn.textContent = theme === 'light' ? 'Thème sombre' : 'Thème clair';
     }
-    const savedTheme = localStorage.getItem('meridien_theme') || 'dark';
-    applyShowcaseTheme(savedTheme);
-    themeToggleBtn.addEventListener('click', () => {
-      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      applyShowcaseTheme(next);
+    applyTheme(localStorage.getItem('meridien_theme') === 'light' ? 'light' : 'dark');
+    themeBtn.addEventListener('click', () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
       localStorage.setItem('meridien_theme', next);
-      track('theme_toggle', { theme: next });
+      applyTheme(next);
     });
 
-    // Knowledge graph interactions
-    const kgCaptions = {
-      news: 'Actualité détectée (09_Actualites/) → correspondance ticker + secteur automatique.',
-      sec: 'Secteur Aéronautique (08_Macro_Secteurs/) → propage l’impact sur les valeurs liées.',
-      co: 'Fiche vivante AIR.PA (01_Entreprises/) → lue obligatoirement avant toute nouvelle analyse.',
-      fc: 'Prévision ouverte (05_Previsions/) → marquée « à revoir » si l’actualité fragilise la thèse.',
-      strat: 'Stratégie exposée (07_Strategies/) → évalue le poids sectoriel et le risque cumulé.',
-      lesson: 'Leçon apprise (11_Apprentissage/) → ajustement de pondération après résolution.'
-    };
-    document.querySelectorAll('.kg-node').forEach((node) => {
-      const show = () => { document.getElementById('kg-caption').textContent = kgCaptions[node.dataset.node] || ''; };
-      node.addEventListener('mouseenter', show);
-      node.addEventListener('focus', show);
-    });
-
-    // Tracking CTA clicks
-    document.querySelectorAll('[data-cta]').forEach((el) => {
-      el.addEventListener('click', () => {
-        track('cta_click', { cta_id: el.dataset.cta, cta_label: el.textContent.trim(), location: el.dataset.ctaLoc || 'page', variant: el.dataset.variant || 'A' });
-      });
-    });
-
-    /* =====================================================================
-       §6 — ANIMATIONS : 1 SEUL IntersectionObserver + 1 SEULE BOUCLE rAF
-       ===================================================================== */
-    const header = document.getElementById('site-header');
-    const stickyCta = document.getElementById('sticky-cta');
-    const heroVisual = document.getElementById('hero-visual');
-
-    if (!reducedMotion && 'IntersectionObserver' in window) {
-      const revealIO = new IntersectionObserver((entries) => {
-        for (const e of entries) {
-          if (!e.isIntersecting) continue;
-          e.target.classList.add('is-revealed');
-          revealIO.unobserve(e.target);
-        }
-      }, { threshold: 0.15, rootMargin: '0px 0px -8% 0px' });
-      document.querySelectorAll('.u-reveal').forEach((el) => revealIO.observe(el));
-
-      // Compteurs KPI (valeurs déjà lisibles, animation douce sans jamais masquer)
-      const countIO = new IntersectionObserver((entries) => {
-        for (const e of entries) {
-          if (!e.isIntersecting) continue;
-          const el = e.target;
-          const targetVal = Number(el.dataset.count);
-          const dec = Number(el.dataset.decimals || 0);
-          const suffix = el.dataset.suffix || '';
-          const start = performance.now();
-          const dur = 1100;
-          const step = (now) => {
-            const p = Math.min(1, (now - start) / dur);
-            const eased = 1 - Math.pow(1 - p, 4);
-            el.textContent = fmtNum(targetVal * eased, dec) + suffix;
-            if (p < 1) requestAnimationFrame(step);
-          };
-          requestAnimationFrame(step);
-          countIO.unobserve(el);
-        }
-      }, { threshold: 0.3 });
-      document.querySelectorAll('[data-count]').forEach((el) => countIO.observe(el));
-    } else {
-      document.querySelectorAll('.u-reveal').forEach((el) => el.classList.add('is-revealed'));
-    }
-
-    // Une seule boucle rAF globale pour header compact + sticky CTA + parallax héros
-    let scrollTarget = window.scrollY;
-    let scrollCurrent = scrollTarget;
-    window.addEventListener('scroll', () => { scrollTarget = window.scrollY; }, { passive: true });
-
-    const tick = () => {
-      scrollCurrent += (scrollTarget - scrollCurrent) * 0.08;
-      header.classList.toggle('is-compact', scrollTarget > 32);
-
-      const docH = document.documentElement.scrollHeight - window.innerHeight;
-      const showSticky = docH > 0 && (scrollTarget / docH) > 0.60 && scrollTarget < docH - 220;
-      stickyCta.classList.toggle('is-visible', showSticky);
-      stickyCta.setAttribute('aria-hidden', String(!showSticky));
-
-      if (!reducedMotion && window.innerWidth >= 900 && scrollTarget < 900) {
-        heroVisual.style.transform = `translate3d(0,${(scrollCurrent * 0.08).toFixed(2)}px,0)`;
-      } else {
-        heroVisual.style.transform = '';
-      }
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-
-    // Magnétisme léger CTA primaire (desktop + pointer fine + pas reduced-motion)
-    if (!reducedMotion && window.matchMedia('(pointer: fine)').matches) {
-      document.querySelectorAll('.js-magnetic').forEach((btn) => {
-        btn.addEventListener('pointermove', (e) => {
-          const r = btn.getBoundingClientRect();
-          const x = Math.max(-6, Math.min(6, (e.clientX - r.left - r.width / 2) * 0.18));
-          const y = Math.max(-6, Math.min(6, (e.clientY - r.top - r.height / 2) * 0.18));
-          btn.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`;
-        });
-        btn.addEventListener('pointerleave', () => { btn.style.transform = ''; });
-      });
+    // Servie par le moteur : lien vers le terminal et état réel de l'instance. Hors ligne : rien n'est affiché.
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+      document.querySelectorAll('[data-terminal]').forEach((el) => { el.hidden = false; });
+      fetch('/api/v1/command-center', { headers: { Accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)).then((cc) => {
+        if (!cc) return;
+        const live = document.getElementById('live');
+        const regimes = { bullish: 'haussier', bearish: 'baissier', sideways: 'sans tendance', stress: 'tension' };
+        const add = (label, value) => {
+          if (value === null || value === undefined || value === '') return;
+          const span = document.createElement('span');
+          const b = document.createElement('b');
+          b.textContent = value;
+          span.append(`${label} : `, b);
+          live.append(span);
+        };
+        add('Cette instance, dernière séance', cc.system.last_bar);
+        add('Titres cotés en base', cc.system.tickers_with_quotes || null);
+        add('Régime de marché', cc.regime ? regimes[cc.regime.regime] || 'indéterminé' : null);
+        add('Modèles validés', cc.models.total ? `${cc.models.validated} sur ${cc.models.total}` : null);
+        live.hidden = !live.childElementCount;
+      }).catch(() => {});
     }
   })();
   </script>

@@ -117,7 +117,7 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'EUR', ?, ?, 1, ?, ?)
     `);
     const divSchedule = [
-      ['AIR.PA', 2026, 'Annuel', 2.10, 1.22, '2027-02-18', '2027-04-20', '2027-04-22', 'estimated', 'Estimation Méridien / politique Airbus'],
+      ['AIR.PA', 2026, 'Annuel', 2.10, 1.22, '2027-02-18', '2027-04-20', '2027-04-22', 'estimated', 'Estimation AEGIS / politique Airbus'],
       ['AIR.PA', 2025, 'Annuel', 2.00, 1.16, '2026-02-19', '2026-04-21', '2026-04-23', 'paid', 'Communiqué Airbus 2026'],
       ['AIR.PA', 2024, 'Annuel', 1.80, 1.04, '2025-02-20', '2025-04-16', '2025-04-18', 'paid', 'Rapport annuel Airbus 2024'],
       ['MC.PA', 2026, 'Annuel', 13.00, 2.02, '2027-01-28', '2027-04-26', '2027-04-28', 'estimated', 'Politique de distribution LVMH'],
@@ -244,7 +244,7 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
         JSON.stringify(drivers),
         JSON.stringify([{ condition: `clôture < ${p10} € deux séances consécutives`, action: 'revoir la thèse' }]),
         JSON.stringify({ faits: [`Cours de référence ${refP} €`], estimations: [`Cible P50 ${p50} €`], hypotheses: ['Maintien du régime de taux'] }),
-        JSON.stringify([{ name: 'Historique Méridien', url: 'https://meridien.local', retrieved_at: issued }]),
+        JSON.stringify([{ name: 'Historique AEGIS', url: 'https://meridien.local', retrieved_at: issued }]),
         'resolved', `${target}T18:30:00+01:00`, outcomeP, errPct, dirHit, inBand, brier, `cor_hist_${i + 1}`, source, issued, now
       );
     }
@@ -310,7 +310,7 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
     insPost.run(
       'post_brier_calibration', 'pourquoi-le-brier-score-remplace-les-opinions',
       'Pourquoi le Brier score remplace les opinions en analyse boursière',
-      'Un taux de réussite sans probabilité associée masque l’excès de confiance. Retour sur la méthode de calibration utilisée par Méridien.',
+      'Un taux de réussite sans probabilité associée masque l’excès de confiance. Retour sur la méthode de calibration utilisée par AEGIS.',
       '## Mesurer l’incertitude\n\nDire qu’une action va monter ne suffit pas : il faut fixer une fourchette P10–P90, une probabilité explicite et un niveau d’invalidation vérifiable à date fixe.',
       JSON.stringify(['calibration', 'methode', 'brier']), '2026-11-20', source, now, now
     );

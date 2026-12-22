@@ -10,7 +10,7 @@
  * Entrée commune (`panel`) : `[{ date, items: [{ id, pred, label }] }]`, une entrée par date, triée par
  * date croissante. `pred` = score du facteur, `label` = rendement réalisé (brut, jamais un score).
  *
- * Conventions Méridien :
+ * Conventions AEGIS :
  *   - un élément dont `pred` ou `label` n'est pas un nombre fini est écarté (jamais lu comme 0) ;
  *   - une statistique non définie vaut `null` (jamais 0) ; les séries par date gardent leurs dates et
  *     portent `null` aux dates où la mesure est indéfinie ;

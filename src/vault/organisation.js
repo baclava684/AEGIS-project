@@ -17,7 +17,7 @@ export const NAV_SECTION = 'navigation';
 /** Clés de frontmatter attendues sur toute note générée par l'application. */
 export const STANDARD_FRONTMATTER_KEYS = ['id', 'type', 'created', 'updated', 'source', 'tags'];
 
-export const HOME_NOTE = Object.freeze({ id: 'moc_accueil', filename: 'MOC--Accueil.md', title: 'Accueil Méridien' });
+export const HOME_NOTE = Object.freeze({ id: 'moc_accueil', filename: 'MOC--Accueil.md', title: 'Accueil AEGIS' });
 export const DASHBOARD_NOTE = Object.freeze({ id: 'moc_tableaux_de_bord', filename: 'MOC--Tableaux-de-bord.md', title: 'Tableaux de bord' });
 
 /**
@@ -144,7 +144,7 @@ export const HUB_SPECS = Object.freeze([
     description: 'Modèles disponibles dans 13_Templates (plugin « Modèles » d’Obsidian).',
     templates: true,
     sections: [
-      { label: 'Modèles Méridien', types: [], folders: [] },
+      { label: 'Modèles AEGIS', types: [], folders: [] },
       { label: 'Autres modèles', types: [], folders: [] },
     ],
   },
@@ -292,7 +292,7 @@ export function templateDocument(spec) {
   return `${frontmatterHeader(spec)}
 # {{title}}
 
-> Modèle Méridien « ${spec.label} » : ${spec.purpose}
+> Modèle AEGIS « ${spec.label} » : ${spec.purpose}
 > Valeur inconnue : écrire « Donnée manquante », jamais 0.
 
 ${body}
@@ -389,7 +389,7 @@ export function hubNoteCount(hubKey, plan) {
 /** Corps AUTO d'une carte de domaine : déterministe (aucune date), donc stable entre deux exécutions. */
 export function renderHubBody(hub, plan, { templateLink = null } = {}) {
   const lists = plan.hubs[hub.key];
-  const parts = [`# ${hub.title}`, '', `> Carte de contenu générée par Méridien : ${hub.description} Seules les notes existantes sont liées ; ajoutez vos propres liens dans « Notes personnelles ».`];
+  const parts = [`# ${hub.title}`, '', `> Carte de contenu générée par AEGIS : ${hub.description} Seules les notes existantes sont liées ; ajoutez vos propres liens dans « Notes personnelles ».`];
   hub.sections.forEach((section, i) => {
     parts.push('', `## ${section.label} (${lists[i].length})`, renderList(lists[i], { recentFirst: section.recentFirst }));
   });
@@ -404,7 +404,7 @@ export function renderHomeBody(plan, hubLinks, { dashboardRel = null } = {}) {
   const parts = [
     `# ${HOME_NOTE.title}`,
     '',
-    '> Point d’entrée du vault. Les dossiers numérotés restent inchangés ; cette page et les cartes de contenu de `00_Home/` sont régénérées par Méridien à chaque synchronisation.',
+    '> Point d’entrée du vault. Les dossiers numérotés restent inchangés ; cette page et les cartes de contenu de `00_Home/` sont régénérées par AEGIS à chaque synchronisation.',
     '',
     '## Cartes de contenu',
   ];

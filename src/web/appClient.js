@@ -1,4 +1,4 @@
-/* Terminal web Méridien — client SPA (zéro dépendance, ES2022).
+/* Terminal web AEGIS — client SPA (zéro dépendance, ES2022).
  * Servi par le serveur sous /app.js ; toutes les URLs sont relatives (aucun hôte codé en dur).
  * Configuration injectée par le shell dans <script type="application/json" id="app-config">.
  *
@@ -31,6 +31,8 @@
   } catch { /* stockage local indisponible */ }
   document.documentElement.setAttribute('lang', locale === 'en' ? 'en' : 'fr');
   const root = document.getElementById('app-main');
+  const markNode = document.querySelector?.('.c-brand__logo');
+  const BRAND_MARK = markNode?.innerHTML ? `<svg viewBox="0 0 64 64" focusable="false">${markNode.innerHTML}</svg>` : '';
   const navLinks = [...document.querySelectorAll('#main-nav a')];
   // Traduction : locale active -> fr-FR -> clé. Les valeurs peuvent contenir du HTML.
   const t = (key, vars) => {
@@ -96,13 +98,18 @@
   }
 
   /** Appels API : en-tête anti-CSRF sur toute écriture, erreurs typées. */
-  async function api(url, opts = {}) {
+  let navigationId = 0;
+  /** `background: true` : appel indépendant de la page affichée (badges, santé). */
+  async function api(url, { background = false, ...opts } = {}) {
+    const mine = navigationId;
     const method = String(opts.method || 'GET').toUpperCase();
     const headers = { ...(opts.headers || {}) };
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
     if (method !== 'GET' && method !== 'HEAD') headers['X-Requested-With'] = 'meridien-spa';
     const res = await fetch(url, { ...opts, method, headers, credentials: 'same-origin' });
     const text = await res.text();
+    // La page a changé pendant la lecture : la réponse ne doit plus rien dessiner. L'attente est abandonnée.
+    if (!background && method === 'GET' && mine !== navigationId) return new Promise(() => {});
     let data = {};
     if (text) {
       try {
@@ -146,7 +153,7 @@
 
   async function refreshHealth() {
     try {
-      const h = await api('/health');
+      const h = await api('/health', { background: true });
       const footer = document.getElementById('footer-health');
       footer.className = `c-status c-status--${h.status === 'ok' ? 'ok' : h.status === 'degraded' ? 'degraded' : 'down'}`;
       footer.innerHTML = `<span class="c-status__dot"></span>${t('common.status')} : ${esc(h.status.toUpperCase())}`
@@ -161,7 +168,7 @@
           + (h.unverified_legacy_data ? t('common.unverifiedHistory') : '')
           + (h.status !== 'ok' ? `${t('common.partialData')} — ${t('common.mode')} ${h.status.toUpperCase()}`
             + ` · ${t('common.sourcesDown')} : ${((h.sources?.sourcesDown || []).join(', ') || t('common.noneDown'))}`
-            + ` · ${t('status.lastSync')} : ${h.vault.synced_at || t('common.unknown')}` : '');
+            + ` · ${t('status.vaultShort')} : ${h.vault.synced_at ? dateTimeFr(h.vault.synced_at) : t('common.notSynced')}` : '');
       } else {
         banner.hidden = true;
       }
@@ -194,7 +201,7 @@
         flushPara();
         closeList();
         if (inCode) {
-          out.push(`<pre class="c-code">${esc(codeBuf.join('\n'))}</pre>`);
+          out.push(`<pre class="c-code" tabindex="0">${esc(codeBuf.join('\n'))}</pre>`);
           codeBuf = [];
           inCode = false;
         } else {
@@ -230,7 +237,7 @@
     }
     flushPara();
     closeList();
-    if (inCode) out.push(`<pre class="c-code">${esc(codeBuf.join('\n'))}</pre>`);
+    if (inCode) out.push(`<pre class="c-code" tabindex="0">${esc(codeBuf.join('\n'))}</pre>`);
     return out.join('\n');
   }
 
@@ -289,6 +296,7 @@
 
   const PREFS_KEY = 'meridien_prefs';
   const ACCENT_PRESETS = [
+    { id: 'steel', dark: '#86B6E0', light: '#1D5283' },
     { id: 'gold', dark: '#C8A96A', light: '#735720' },
     { id: 'blue', dark: '#6AA8FF', light: '#1F5FB8' },
     { id: 'emerald', dark: '#3FCF98', light: '#0E7350' },
@@ -298,14 +306,14 @@
   ];
   // Couleurs de hausse / baisse : classique, adaptée aux daltoniens (bleu/orange), convention asiatique.
   const MARKET_PALETTES = {
-    classic: { dark: ['#22C58B', '#F0554F'], light: ['#0F7A53', '#C2302B'] },
+    classic: { dark: ['#3DBE8B', '#EC6E67'], light: ['#0F6B4B', '#AD2F29'] },
     colorblind: { dark: ['#5AA9FF', '#FF9F43'], light: ['#1F5FB8', '#A65300'] },
-    inverted: { dark: ['#F0554F', '#22C58B'], light: ['#C2302B', '#0F7A53'] },
+    inverted: { dark: ['#EC6E67', '#3DBE8B'], light: ['#AD2F29', '#0F6B4B'] },
   };
-  const THEME_BG = { dark: '#07090B', light: '#F7F6F2' };
+  const THEME_BG = { dark: '#0A0F14', light: '#F4F6F8' };
   const PREF_DEFAULTS = Object.freeze({
     theme: 'dark',            // dark | light | system
-    accent: 'gold',           // id de preset ou couleur #RRGGBB
+    accent: 'steel',          // id de preset ou couleur #RRGGBB
     market: 'classic',        // classic | colorblind | inverted
     density: 'comfortable',   // compact | comfortable | spacious
     fontScale: '100',         // 90 | 100 | 110 | 125
@@ -330,7 +338,7 @@
     cardTilt: ['on', 'off'],
     width: ['standard', 'full'],
     sidebar: ['narrow', 'standard', 'wide'],
-    home: ['/', '/analyses', '/previsions', '/recommandations', '/strategies', '/insider', '/movers', '/dividendes', '/alertes', '/recherche', '/journal'],
+    home: ['/', '/marche', '/decisions', '/simulation', '/risque', '/modeles', '/analyses', '/previsions', '/recommandations', '/strategies', '/insider', '/movers', '/dividendes', '/alertes', '/recherche', '/journal'],
     refresh: ['0', '30', '60', '300'],
   };
   const HEX_RE = /^#[0-9a-f]{6}$/i;
@@ -349,6 +357,9 @@
   function loadPrefs() {
     let stored = null;
     try { stored = parseJson(localStorage.getItem(PREFS_KEY), null); } catch { stored = null; }
+    // L'accent « or » était l'ancien défaut, enregistré sans avoir été choisi : il cède la place à celui d'AEGIS.
+    // Après cette bascule (identity: 2), « or » redevient un choix explicite et il est respecté.
+    if (stored && stored.identity !== 2 && stored.accent === 'gold') stored.accent = PREF_DEFAULTS.accent;
     const prefs = sanitizePrefs(stored);
     // Compatibilité : l’ancien réglage de thème isolé reste respecté.
     if (!stored || !stored.theme) {
@@ -366,7 +377,7 @@
   function savePrefs(next) {
     prefs = sanitizePrefs(next);
     try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ ...prefs, identity: 2 }));
       if (prefs.theme !== 'system') localStorage.setItem('meridien_theme', prefs.theme);
     } catch {
       // Stockage indisponible : préférences valables pour la session seulement.
@@ -451,11 +462,11 @@
       style.setProperty('--up-soft', rgba(up, 0.12));
       style.setProperty('--down', down);
       style.setProperty('--down-soft', rgba(down, 0.12));
-      const radius = { square: ['2px', '3px', '4px'], standard: ['6px', '10px', '16px'], round: ['10px', '16px', '24px'] }[prefs.radius];
+      const radius = { square: ['0', '0', '0'], standard: ['2px', '3px', '4px'], round: ['5px', '8px', '12px'] }[prefs.radius];
       style.setProperty('--r-sm', radius[0]);
       style.setProperty('--r-md', radius[1]);
       style.setProperty('--r-lg', radius[2]);
-      style.setProperty('--side-w', { narrow: '196px', standard: '236px', wide: '280px' }[prefs.sidebar]);
+      style.setProperty('--side-w', { narrow: '188px', standard: '212px', wide: '264px' }[prefs.sidebar]);
       style.setProperty('--font-scale', String(Number(prefs.fontScale) / 100));
     }
     html.setAttribute('data-density', prefs.density);
@@ -516,7 +527,7 @@
   function chartTheme() {
     return {
       text: cssVar('--text-low', '#7B848C'), grid: cssVar('--viz-grid', 'rgba(255,255,255,.055)'),
-      up: cssVar('--up', '#22C58B'), down: cssVar('--down', '#F0554F'), accent: cssVar('--accent', '#C8A96A'),
+      up: cssVar('--up', '#3DBE8B'), down: cssVar('--down', '#EC6E67'), accent: cssVar('--accent', '#86B6E0'),
       info: cssVar('--info', '#5B9BD5'), hi: cssVar('--text-hi', '#F2F5F6'), font: cssVar('--font-mono', 'monospace'),
     };
   }
@@ -669,7 +680,7 @@
     }).join('');
     host.querySelector('[data-factors-body]').innerHTML = `
       <p class="t-micro">${t('factors.intro', { date: esc(data.study.date || ''), n: data.study.universe ?? t('common.na'), h: data.study.horizon_sessions ?? t('common.na') })}</p>
-      <div class="c-table-wrap"><table class="c-table">
+      <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table">
         <thead><tr><th scope="col">${t('factors.colFactor')}</th><th scope="col">${t('factors.colPosition')}</th><th scope="col">${t('factors.colPercentile')}</th><th scope="col">${t('factors.colReading')}</th><th scope="col">${t('factors.colIc')}</th></tr></thead>
         <tbody>${rows}</tbody>
       </table></div>
@@ -862,11 +873,566 @@
     ${[['/strategies', t('strategies.subnavOverview')], ['/discord', t('strategies.subnavDiscord')], ['/assistant', t('strategies.subnavAssistant')]].map(([href, label]) => `<a href="${href}" data-link class="c-btn c-btn--sm ${href === current ? 'c-btn--primary' : 'c-btn--ghost'}" ${href === current ? 'aria-current="page"' : ''}>${label}</a>`).join('')}
   </nav>`;
   const pageHeader = (kicker, title, actions = '') => `
-    <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;">
+    <div class="c-page-head">
       <div style="min-width:0;overflow-wrap:anywhere;"><span class="t-micro">${kicker}</span><h1>${title}</h1></div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;">${actions}</div>
+      <div class="c-page-head__actions">${actions}</div>
     </div>`;
 
+  // ===== src/web/client/12-viz.js =====
+// Fragment du client SPA — Graphiques AEGIS (SVG natif) : courbes, matrices, barres de limite, bande de régimes.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
+  // Un graphique est déclaré par `viz(spec)` (renvoie un conteneur) puis dessiné par `mountViz()` à la largeur
+  // réelle du conteneur : les libellés gardent leur taille sur téléphone. Chaque courbe a sa table de valeurs.
+
+  /** Nature de la donnée : real | historical | simulated | estimated | missing. */
+  const kindTag = (kind) => `<span class="c-kind c-kind--${kind}">${t(`kind.${kind}`)}</span>`;
+  const missingTag = () => `<span class="c-chip c-chip--missing">${t('kind.missing')}</span>`;
+  /** Nombre formaté, ou étiquette « Donnée manquante » : une valeur absente ne devient jamais 0. */
+  const val = (v, d = 2, unit = '') => (num(v) === null ? missingTag() : `${fmt(v, d)}${unit}`);
+  const signed = (v, d = 2, unit = '') => (num(v) === null ? missingTag() : `${Number(v) > 0 ? '+' : ''}${fmt(v, d)}${unit}`);
+  const signedClass = (v) => (num(v) === null || Number(v) === 0 ? '' : Number(v) > 0 ? 't-up' : 't-down');
+
+  const vizSpecs = new Map();
+  let vizCount = 0;
+  let vizObserver = null;
+
+  /**
+   * @param {{ label:string, series:Array<{ name:string, color:string, points:Array<[string, number]>, dash?:boolean, area?:boolean }>,
+   *   height?:number, digits?:number, unit?:string, zero?:boolean }} spec
+   */
+  function viz(spec) {
+    vizCount += 1;
+    const id = `viz-${vizCount}`;
+    vizSpecs.set(id, spec);
+    const legend = spec.series.length > 1
+      ? `<div class="c-viz__legend">${spec.series.map((s) => `<span><i style="color:${s.color};${s.dash ? 'border-top-style:dashed;' : ''}"></i>${esc(s.name)}</span>`).join('')}</div>` : '';
+    // Table équivalente : dernière valeur de chaque mois, exportable comme les autres tableaux.
+    const last = new Map();
+    spec.series.forEach((s, i) => s.points.forEach(([date, v]) => { const m = date.slice(0, 7); const row = last.get(m) || { date, v: [] }; if (date >= row.date) row.date = date; row.v[i] = v; last.set(m, row); }));
+    const rows = [...last.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
+    return `<div class="c-viz-block l-stack" style="gap:8px;">${legend}<div class="c-viz" data-viz="${id}" style="min-height:${spec.height || 220}px;"></div>
+      <details class="c-details"><summary>${t('cc.table')}</summary><div class="c-table-wrap" tabindex="0" role="region" aria-label="${esc(spec.label)}" style="max-height:300px;overflow:auto;"><table class="c-table"><thead><tr><th scope="col">${t('cc.date')}</th>${spec.series.map((s) => `<th scope="col" class="is-num">${esc(s.name)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(r.date)}</td>${spec.series.map((_, i) => `<td class="is-num">${val(r.v[i], spec.digits ?? 1)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details></div>`;
+  }
+
+  /** Graduations « rondes » : 1, 2 ou 5 × 10^n. */
+  function niceTicks(lo, hi, count = 4) {
+    const raw = (hi - lo) / count || 1;
+    const mag = 10 ** Math.floor(Math.log10(raw));
+    const step = [1, 2, 5, 10].map((k) => k * mag).find((s) => s >= raw);
+    const out = [];
+    for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-6; v += step) out.push(Math.abs(v) < step * 1e-6 ? 0 : v);
+    return out;
+  }
+
+  function drawViz(el) {
+    const spec = vizSpecs.get(el.getAttribute('data-viz'));
+    if (!spec) return;
+    const W = Math.max(240, Math.round(el.clientWidth || 640));
+    const H = spec.height || 220;
+    const dates = [...new Set(spec.series.flatMap((s) => s.points.map((p) => p[0])))].sort();
+    const index = new Map(dates.map((d, i) => [d, i]));
+    const values = spec.series.flatMap((s) => s.points.map((p) => p[1])).filter(Number.isFinite);
+    if (dates.length < 2 || !values.length) return;
+    let lo = Math.min(...values); let hi = Math.max(...values);
+    if (spec.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+    const pad = (hi - lo || Math.abs(hi) || 1) * 0.06;
+    lo -= spec.zero && lo === 0 ? 0 : pad; hi += spec.zero && hi === 0 ? 0 : pad;
+    const axisDigits = hi - lo < 5 ? 1 : 0;
+    const pL = Math.max(...niceTicks(lo, hi).map((v) => `${fmt(v, axisDigits)}${spec.unit || ''}`.length)) * 6.4 + 10;
+    const pT = 8; const pB = 22; const pR = 6;
+    const x = (i) => pL + (i / (dates.length - 1)) * (W - pL - pR);
+    const y = (v) => pT + ((hi - v) / (hi - lo)) * (H - pT - pB);
+    const grid = niceTicks(lo, hi).map((v) => `<line x1="${pL}" x2="${W - pR}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="var(--viz-grid)"/><text x="${pL - 8}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="end">${fmt(v, axisDigits)}${spec.unit || ''}</text>`).join('');
+    // Au-delà de trois ans, une graduation par année civile (éclaircie si la place manque) ; sinon des dates réparties.
+    const years = (Date.parse(dates.at(-1)) - Date.parse(dates[0])) / 31_557_600_000;
+    const slots = Math.max(2, Math.min(7, Math.floor((W - pL) / 110)));
+    let at0 = Array.from({ length: slots }, (_, k) => Math.round((k / (slots - 1)) * (dates.length - 1)));
+    if (years > 3) {
+      at0 = dates.map((d, i) => i).filter((i) => i && dates[i].slice(0, 4) !== dates[i - 1].slice(0, 4));
+      const every = Math.ceil(at0.length / Math.max(2, Math.floor((W - pL) / 60)));
+      at0 = at0.filter((_, k) => k % every === 0);
+    }
+    const dateLabel = new Intl.DateTimeFormat(locale, years > 3 ? { year: 'numeric' } : { month: 'short', year: '2-digit' });
+    const xAxis = at0.map((i) => `<text x="${x(i).toFixed(1)}" y="${H - 5}" text-anchor="${x(i) - pL < 24 && years <= 3 ? 'start' : W - pR - x(i) < 24 ? 'end' : 'middle'}">${esc(dateLabel.format(new Date(dates[i])))}</text>`).join('');
+    const lines = spec.series.map((s) => {
+      const pts = s.points.filter((p) => Number.isFinite(p[1]));
+      const d = pts.map((p, i) => `${i ? 'L' : 'M'}${x(index.get(p[0])).toFixed(1)} ${y(p[1]).toFixed(1)}`).join('');
+      const base = y(spec.zero ? 0 : lo).toFixed(1);
+      const area = s.area && pts.length ? `<path d="${d}L${x(index.get(pts.at(-1)[0])).toFixed(1)} ${base}L${x(index.get(pts[0][0])).toFixed(1)} ${base}Z" fill="${s.color}" fill-opacity=".13"/>` : '';
+      return `${area}<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"${s.dash ? ' stroke-dasharray="5 4"' : ''}/>`;
+    }).join('');
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" tabindex="0" aria-label="${esc(`${spec.label}. ${t('cc.chartHint')}`)}">${grid}${xAxis}${lines}<g data-cursor hidden><line y1="${pT}" y2="${H - pB}" stroke="var(--line-strong)"/></g></svg><div class="c-viz__tip" hidden role="status"></div>`;
+    const byDate = spec.series.map((s) => new Map(s.points));
+    const svg = el.querySelector('svg'); const cursor = el.querySelector('[data-cursor]'); const tip = el.querySelector('.c-viz__tip');
+    let at = dates.length - 1;
+    const show = (i) => {
+      at = Math.max(0, Math.min(dates.length - 1, i));
+      cursor.removeAttribute('hidden'); cursor.setAttribute('transform', `translate(${x(at).toFixed(1)} 0)`);
+      tip.innerHTML = `<div class="t-low">${dateFr(dates[at])}</div>${spec.series.map((s, k) => `<div style="display:flex;justify-content:space-between;gap:12px;"><span><i style="display:inline-block;width:8px;height:8px;margin-right:6px;background:${s.color};"></i>${esc(s.name)}</span><span class="t-num">${num(byDate[k].get(dates[at])) === null ? t('common.dash') : `${fmt(byDate[k].get(dates[at]), spec.digits ?? 1)}${spec.unit || ''}`}</span></div>`).join('')}`;
+      tip.hidden = false;
+      const left = x(at) > W / 2 ? x(at) - tip.offsetWidth - 10 : x(at) + 10;
+      tip.style.transform = `translate(${Math.max(0, Math.min(W - tip.offsetWidth, left))}px, 4px)`;
+    };
+    const hide = () => { cursor.setAttribute('hidden', ''); tip.hidden = true; };
+    svg.addEventListener('pointermove', (e) => { const r = svg.getBoundingClientRect(); show(Math.round((((e.clientX - r.left) / r.width) * W - pL) / (W - pL - pR) * (dates.length - 1))); });
+    svg.addEventListener('pointerleave', hide);
+    svg.addEventListener('blur', hide);
+    svg.addEventListener('keydown', (e) => {
+      const step = { ArrowLeft: -1, ArrowRight: 1, PageUp: -20, PageDown: 20 }[e.key];
+      if (step) { e.preventDefault(); show(tip.hidden ? at : at + step); } else if (e.key === 'Escape') hide();
+    });
+  }
+
+  function mountViz(scope = root) {
+    const nodes = [...scope.querySelectorAll('[data-viz]')];
+    if (vizObserver) vizObserver.disconnect();
+    nodes.forEach(drawViz);
+    if (typeof ResizeObserver !== 'function' || !nodes.length) return;
+    const widths = new Map(nodes.map((n) => [n, n.clientWidth]));
+    vizObserver = new ResizeObserver((entries) => entries.forEach(({ target }) => { if (Math.abs(target.clientWidth - widths.get(target)) > 1) { widths.set(target, target.clientWidth); drawViz(target); } }));
+    nodes.forEach((n) => vizObserver.observe(n));
+  }
+
+  /** Matrice de corrélation : deux teintes, milieu neutre ; la valeur est écrite dans chaque case. */
+  function correlationHeat({ tickers, matrix }, label) {
+    const cell = (v, i, j) => {
+      if (i === j) return `<td class="t-low">1</td>`;
+      if (num(v) === null) return `<td class="t-low" title="${t('kind.missing')}">${t('common.dash')}</td>`;
+      const share = Math.min(46, Math.round(Math.abs(v) * 46));
+      return `<td style="background:color-mix(in srgb, var(${v >= 0 ? '--cat-1' : '--cat-2'}) ${share}%, var(--bg-elev-1));">${fmt(v, 2)}</td>`;
+    };
+    return `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${esc(label)}" data-export="off"><table class="c-heat" data-export="off"><thead><tr><td></td>${tickers.map((x) => `<th scope="col">${esc(x.split('.')[0])}</th>`).join('')}</tr></thead><tbody>${matrix.map((row, i) => `<tr><th scope="row">${esc(tickers[i].split('.')[0])}</th>${row.map((v, j) => cell(v, i, j)).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }
+
+  /** Barre horizontale avec repère de limite. `max` fixe l'échelle commune du groupe. */
+  const barRow = ({ label, value, text, max, limit = null, tone = 'var(--cat-1)' }) => `<li><span>${label}</span><span class="c-bars__track" aria-hidden="true"><span class="c-bars__fill" style="width:${Math.max(0, Math.min(100, (value / max) * 100)).toFixed(1)}%;background:${tone};"></span>${limit === null ? '' : `<span class="c-bars__limit" style="left:${Math.min(100, (limit / max) * 100).toFixed(1)}%;"></span>`}</span><span class="t-num">${text}</span></li>`;
+
+  /** Barre centrée sur zéro (signal de −1 à +1, effet d'un scénario). */
+  function divergingBar(value, max, { width = 120 } = {}) {
+    if (num(value) === null) return missingTag();
+    const half = Math.min(50, (Math.abs(value) / max) * 50);
+    return `<span aria-hidden="true" style="position:relative;display:inline-block;width:${width}px;height:10px;background:var(--bg-elev-3);vertical-align:middle;"><span style="position:absolute;top:0;bottom:0;${value >= 0 ? 'left:50%' : `left:${(50 - half).toFixed(1)}%`};width:${half.toFixed(1)}%;background:var(${value >= 0 ? '--up' : '--down'});"></span><span style="position:absolute;top:-2px;bottom:-2px;left:50%;width:1px;background:var(--text-mid);"></span></span>`;
+  }
+
+  const panel = (title, body, { tag = '', link = '', foot = '', flush = false, attrs = '' } = {}) => `<section class="c-panel"${attrs ? ` ${attrs}` : ''}><div class="c-panel__head"><h2>${title}</h2><div class="c-list__row">${tag}${link}</div></div><div class="c-panel__body${flush ? ' c-panel__body--flush' : ''}">${body}</div>${foot ? `<div class="c-panel__foot">${foot}</div>` : ''}</section>`;
+  const emptyState = (title, hint = '', action = '') => `<div class="c-empty"><strong>${title}</strong>${hint ? `<p>${hint}</p>` : ''}${action}</div>`;
+  const strip = (items) => `<dl class="c-strip">${items.map(({ k, v, n = '', text = false }) => `<div><dt>${k}</dt><dd${text ? ' class="is-text"' : ''}>${v}</dd>${n ? `<dd class="c-strip__n" style="font-family:var(--font-ui);font-size:12px;font-weight:400;color:var(--text-low);">${n}</dd>` : ''}</div>`).join('')}</dl>`;
+  const seeLink = (href) => `<a href="${href}" data-link>${t('cc.see')}</a>`;
+  const skeleton = () => `<div class="c-skel" role="status" aria-label="${t('common.loading')}"><i></i><i></i><i></i></div>`;
+
+  /** Session courante : { authenticated, scopes }. Sert à l'affichage ; l'autorisation reste au serveur. */
+  async function sessionScopes() {
+    try { const me = await api('/api/v1/auth/me'); return me.authenticated ? (me.principal.scopes || []) : []; } catch { return []; }
+  }
+  const canDo = (scopes, scope) => scopes.includes(scope) || scopes.includes('admin:jobs');
+  const loginHint = (scope) => `<p class="t-micro">${t('cc.loginNeeded', { scope: esc(scope) })} <a href="/admin" data-link>${t('cc.loginToAct')}</a></p>`;
+  // ===== src/web/client/14-command.js =====
+// Fragment du client SPA — Centre de commande et conditions de marché.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
+  const STATE_TONE = { simulation_candidate: 'up', opportunity_rejected: 'down', risk_restriction: 'down', elevated_uncertainty: 'warn', insufficient_information: 'missing', no_actionable_conclusion: 'fait' };
+  const stateChip = (state) => `<span class="c-chip c-chip--${STATE_TONE[state] || 'fait'}">${t(`state.${state}`)}</span>`;
+  const REGIME_TONE = { bullish: 'up', bearish: 'down', stress: 'down', sideways: 'fait' };
+  const reasonText = (r) => {
+    const d = (v) => (num(v) === null ? t('kind.missing') : fmt(v, Number.isInteger(v) ? 0 : Math.abs(v) < 0.1 ? 3 : 2));
+    if (r.code.startsWith('risk_')) return `${t(`rule.${r.code.slice(5)}`)} : ${d(r.value)} (${t('cc.limit')} ${d(r.limit)})`;
+    return t(`reason.${r.code}`, { value: d(r.value), limit: d(r.limit) });
+  };
+  const protectionLabel = (p) => (p ? t(`risk.protection.${p.state}`) : t('risk.protection.none'));
+
+  function limitBars(limits) {
+    return `<ul class="c-bars">${limits.map((l) => barRow({
+      label: t(`rule.${l.rule}`), value: num(l.usage_pct) ?? 0, max: 120, limit: 100,
+      tone: l.breached ? 'var(--down)' : l.usage_pct >= 80 ? 'var(--warn)' : 'var(--cat-1)',
+      text: `${val(l.observed, 1)} / ${fmt(l.limit, 0)}`,
+    })).join('')}</ul>`;
+  }
+
+  function regimeSummary(r) {
+    return strip([
+      { k: t('cc.regime'), v: `<span class="c-chip c-chip--${REGIME_TONE[r.regime] || 'missing'}">${t(`regime.${r.regime}`)}</span>`, text: true },
+      { k: t('regime.volatility'), v: t(`regime.${r.volatility_state}`), text: true },
+      { k: t('regime.liquidity'), v: t(`regime.${r.liquidity_state}`), text: true },
+      { k: t('regime.uncertainty'), v: num(r.uncertainty) === null ? missingTag() : `${fmt(r.uncertainty * 100, 0)} %` },
+    ]);
+  }
+
+  const regimeChart = (r, height) => viz({ label: t('regime.index'), height, digits: 1, series: [{ name: t('regime.index'), color: 'var(--cat-1)', points: r.index, area: true }] });
+
+  function decisionTable(items) {
+    return `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('cc.decisions')}"><table class="c-table">
+      <thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col">${t('decisions.state')}</th><th scope="col">${t('decisions.score')}</th><th scope="col" class="is-num">${t('decisions.uncertainty')}</th><th scope="col">${t('decisions.why')}</th></tr></thead>
+      <tbody>${items.map((d) => `<tr><td><a href="/decisions/${encodeURIComponent(d.ticker)}" data-link class="t-mono" title="${esc(d.name || '')}">${esc(d.ticker)}</a></td><td>${stateChip(d.state)}</td>
+        <td data-value="${d.score ?? ''}" style="white-space:nowrap;">${divergingBar(d.score, 1, { width: 72 })} <span class="t-num">${signed(d.score)}</span></td><td class="is-num">${num(d.uncertainty) === null ? missingTag() : `${fmt(d.uncertainty * 100, 0)} %`}</td>
+        <td style="min-width:200px;">${d.reasons[0] ? reasonText(d.reasons[0]) : t('common.dash')}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+
+  /** Synthèse AEGIS affichée en tête de la page d'accueil. */
+  function commandSections(cc, regimePayload) {
+    const s = cc.system;
+    const src = s.sources;
+    const pf = cc.portfolio;
+    const r = regimePayload?.regime;
+    const alerts = cc.alerts.length ? `<ul class="c-list">${cc.alerts.map((a) => `<li class="c-list__row"><span class="c-status c-status--${a.level === 'critical' ? 'down' : a.level === 'warning' ? 'degraded' : 'info'}"><span class="c-status__dot"></span><span>${t(`alert.${a.code}`)}${a.detail ? ` : ${esc(a.detail)}` : ''}</span></span><span class="t-micro">${a.at ? dateTimeFr(a.at) : ''}</span></li>`).join('')}</ul>` : `<div class="c-empty"><p>${t('cc.noAlerts')}</p></div>`;
+    return `
+      ${strip([
+        { k: t('cc.engine'), v: s.running.length ? t('cc.running') : t(`cc.engine.${s.engine}`), n: t(`cc.engineNote.${s.data_mode === 'live' ? 'live' : 'local'}`), text: true },
+        { k: t('cc.sources'), v: `${src.ok} / ${src.total}`, n: t('cc.sourcesNote', { degraded: src.degraded, down: src.down, never: src.never_run }) },
+        { k: t('cc.lastSync'), v: s.last_sync ? dateTimeFr(s.last_sync.ended_at) : missingTag(), n: s.last_sync ? esc(s.last_sync.job) : '', text: true },
+        { k: t('cc.lastBar'), v: s.last_bar ? dateFr(s.last_bar) : missingTag(), n: t('cc.lastBarNote', { n: s.tickers_with_quotes }), text: true },
+        { k: t('cc.simulation'), v: protectionLabel(cc.risk.protection), n: pf ? esc(pf.name) : '', text: true },
+        { k: t('cc.modelsValidated'), v: `${cc.models.validated} / ${cc.models.total}`, n: t('cc.modelsNote', { rejected: cc.models.rejected, active: cc.models.active }) },
+      ])}
+      <div class="c-asym">
+        ${panel(t('cc.decisions'), cc.decisions.items.length ? decisionTable(cc.decisions.items) : emptyState(t('decisions.empty'), t('decisions.emptyHint')), { flush: true, tag: cc.decisions.as_of ? `<span class="t-micro">${t('cc.asOf', { date: dateFr(cc.decisions.as_of) })}</span>` : '', link: seeLink('/decisions') })}
+        <div class="l-stack" style="gap:12px;">
+          ${panel(t('cc.regime'), r ? `${regimeSummary(r)}<div style="padding:12px 14px;">${regimeChart(r, 150)}</div>` : emptyState(t('regime.empty')), { flush: true, tag: r ? kindTag('estimated') : '', link: seeLink('/marche') })}
+          ${panel(t('cc.alerts'), alerts, { flush: true, link: `<a href="/status" data-link>${t('cc.see')}</a>` })}
+        </div>
+      </div>
+      <div class="c-grid-3">
+        ${panel(t('cc.portfolio'), pf ? `${strip([{ k: t('sim.equity'), v: `${fmt(pf.equity, 0)} ${esc(pf.currency)}` }, { k: t('sim.return'), v: `<span class="${signedClass(pf.return_pct)}">${signed(pf.return_pct, 2, ' %')}</span>` }])}${pf.curve.length > 1 ? `<div style="padding:12px 14px;">${viz({ label: t('sim.curve'), height: 140, digits: 0, series: [{ name: t('sim.curve'), color: 'var(--info)', points: pf.curve, area: true }] })}</div>` : ''}` : emptyState(t('sim.none'), '', `<a href="/simulation" data-link class="c-btn c-btn--sm">${t('sim.create')}</a>`), { flush: true, tag: kindTag('simulated'), link: seeLink('/simulation') })}
+        ${panel(t('cc.risk'), cc.risk.limits ? limitBars(cc.risk.limits) : `<p>${t('risk.limitsEmpty')}</p>`, { link: seeLink('/risque') })}
+        ${panel(t('cc.modules'), s.modules.length ? `<ul class="c-bars">${s.modules.map((m) => barRow({ label: t(`module.${m.id}`), value: m.coverage.ok, max: Math.max(1, m.coverage.total), text: `${m.coverage.ok} / ${m.coverage.total}`, tone: m.coverage.ok ? 'var(--cat-1)' : 'transparent' })).join('')}</ul>` : `<p>${t('cc.modulesEmpty')}</p>`, { foot: s.modules.length ? t('cc.modulesNote') : '' })}
+      </div>`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Conditions de marché
+  // ---------------------------------------------------------------------------
+  function validityRows(validation) {
+    return validation.map((m) => {
+      const v = m.validation; const pts = (x) => (num(x) === null ? null : x * 100);
+      return `<li><div class="c-list__row"><span>${t(`market.validity.${m.name}`)}</span><span class="c-chip c-chip--${m.status === 'rejected' ? 'down' : m.status === 'candidate' ? 'missing' : 'up'}">${t(`modelStatus.${m.status}`)}</span></div>
+        <span class="t-num">${signed(pts(v.edge?.mean), 1)} pt <span class="t-low">${t('models.ci', { low: val(pts(v.edge?.ci_low), 1), high: val(pts(v.edge?.ci_high), 1) })}</span></span></li>`;
+    }).join('');
+  }
+
+  async function renderMarket() {
+    root.innerHTML = skeleton();
+    const [payload, risk, macro, news] = await Promise.all([api('/api/v1/regime'), api('/api/v1/risk').catch(() => null), api('/api/v1/macro').catch(() => null), api('/api/v1/news?limit=8').catch(() => null)]);
+    const r = payload.regime;
+    const m = r?.metrics || {};
+    const pctOf = (v) => (num(v) === null ? missingTag() : `${fmt(v * 100, 1)} %`);
+    const measures = [['trend_vs_ma200', pctOf], ['return_63', pctOf], ['drawdown', pctOf], ['volatility_20', pctOf], ['volatility_percentile', pctOf], ['breadth_above_ma200', pctOf], ['liquidity_ratio', (v) => val(v, 2)], ['markov_p_high_volatility', pctOf]];
+    const drift = payload.drift;
+    const macroRows = macro ? [...macro.policy_rates, ...macro.yields, ...macro.derived, ...macro.inflation] : [];
+    root.innerHTML = `<div class="l-stack">
+      ${pageHeader(t('market.kicker', { date: r ? t('cc.asOf', { date: dateFr(r.as_of) }) : '' }), t('market.title'), `<a href="/movers" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.movers')}</a><a href="/calendrier" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.calendar')}</a>`)}
+      ${r ? regimeSummary(r) : emptyState(t('regime.empty'), t('decisions.emptyHint'))}
+      ${r ? `<div class="c-asym">
+        ${panel(t('regime.index'), regimeChart(r, 280), { tag: kindTag('historical'), foot: t('regime.indexNote', { n: r.basket?.size ?? t('common.na') }) })}
+        <div class="l-stack" style="gap:12px;">
+          ${panel(t('market.measures'), `<dl class="c-kv">${measures.map(([k, f]) => `<dt>${t(`market.m.${k}`)}</dt><dd>${f(m[k])}</dd>`).join('')}</dl><div class="c-list__row" style="justify-content:flex-start;">${Object.entries(r.votes || {}).map(([k, v]) => `<span class="c-chip">${t(`market.vote.${k}`)} : ${t(`market.vote.${v > 0 ? 'up' : v < 0 ? 'down' : 'flat'}`)}</span>`).join('')}</div>`, { tag: kindTag('estimated') })}
+        </div></div>` : ''}
+      <div class="c-grid-2">
+        ${panel(t('market.validity'), payload.validation.length ? `<ul class="c-list">${validityRows(payload.validation)}</ul>` : emptyState(t('market.validity.none')), { flush: true, link: seeLink('/modeles') })}
+        ${panel(t('market.drift'), `<span><span class="c-chip c-chip--${drift.status === 'stable' ? 'up' : drift.status === 'drift_detected' ? 'warn' : 'missing'}">${t(`market.drift.${drift.status}`)}</span></span>${drift.market_distribution ? `<p>${t('market.driftNote', { recent: drift.recent_sessions, reference: drift.reference_sessions, p: fmt(drift.market_distribution.p_value, 2) })}</p>` : ''}<p class="t-micro">${t('market.historyNote', { n: payload.history.length })}</p>`)}
+      </div>
+      <div class="c-grid-2">
+        ${panel(t('market.macro'), macroRows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('market.macro')}"><table class="c-table"><thead><tr><th scope="col">${t('market.indicator')}</th><th scope="col" class="is-num">${t('cc.value')}</th><th scope="col">${t('market.period')}</th></tr></thead><tbody>${macroRows.map((x) => `<tr><td title="${esc(x.source || x.formula || '')}">${esc(x.indicator)}</td><td class="is-num">${val(x.value, 2)} ${esc(x.unit)}</td><td class="t-num">${esc(x.period)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty">${missingTag()}</div>`, { flush: true, tag: kindTag('real'), foot: t('market.macroSource') })}
+        ${risk ? panel(t('market.correlation'), correlationHeat(risk.correlation, t('market.correlation')), { tag: kindTag('historical'), foot: t('market.correlationNote', { n: risk.correlation.window }) }) : ''}
+      </div>
+      ${panel(t('market.news'), news?.news.length ? `<ul class="c-list">${news.news.map((n) => `<li>${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : `<span>${esc(n.title)}</span>`}<span class="t-micro">${dateFr(n.date)} · ${esc(n.source)}${n.tickers.length ? ` · ${esc(n.tickers.join(', '))}` : ''}</span></li>`).join('')}</ul>` : emptyState(t('market.newsEmpty')), { flush: true, tag: kindTag('real') })}
+    </div>`;
+    mountViz();
+  }
+  // ===== src/web/client/16-decisions.js =====
+// Fragment du client SPA — Centre de décision : liste des conclusions et dossier d'un titre.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
+  async function renderDecisions(state = '') {
+    if (!state) root.innerHTML = skeleton();
+    const [data, scopes] = await Promise.all([api('/api/v1/decisions'), sessionScopes()]);
+    const all = data.decisions;
+    const shown = state ? all.filter((d) => d.state === state) : all;
+    const asOf = all.map((d) => d.as_of).sort().at(-1);
+    const count = (s) => all.filter((d) => d.state === s).length;
+    root.innerHTML = `<div class="l-stack">
+      ${pageHeader(t('decisions.kicker', { date: asOf ? t('cc.asOf', { date: dateFr(asOf) }) : '' }), t('decisions.title'), canDo(scopes, 'write:analyses') ? `<button type="button" class="c-btn c-btn--primary c-btn--sm" id="decisions-refresh"><span class="c-btn__spinner" aria-hidden="true"></span>${t('decisions.refresh')}</button>` : `<a href="/admin" data-link class="c-btn c-btn--ghost c-btn--sm">${t('cc.loginToAct')}</a>`)}
+      ${all.length ? `<div class="c-seg" role="group" aria-label="${t('decisions.state')}">${['', ...data.states].map((s) => `<button type="button" class="c-seg__btn" data-state="${s}" aria-pressed="${s === state}">${s ? t(`state.${s}`) : t('decisions.all')} (${s ? count(s) : all.length})</button>`).join('')}</div>
+        ${state ? `<p>${t(`stateHelp.${state}`)}</p>` : ''}
+        <section class="c-panel"><div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('decisions.title')}"><table class="c-table">
+          <thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col">${t('decisions.state')}</th><th scope="col">${t('decisions.score')}</th><th scope="col" class="is-num">${t('decisions.uncertainty')}</th><th scope="col" class="is-num">${t('decisions.coverage')}</th><th scope="col" class="is-num">${t('decisions.contradiction')}</th><th scope="col" class="is-num">${t('decisions.netEdge')}</th><th scope="col">${t('cc.reason')}</th></tr></thead>
+          <tbody>${shown.map((d) => `<tr><td><a href="/decisions/${encodeURIComponent(d.ticker)}" data-link class="t-mono">${esc(d.ticker)}</a><br><span class="t-micro">${esc(d.name || '')}</span></td><td>${stateChip(d.state)}</td>
+            <td data-value="${d.score ?? ''}" style="white-space:nowrap;">${divergingBar(d.score, 1, { width: 90 })} <span class="t-num">${signed(d.score)}</span></td>
+            <td class="is-num">${val(d.uncertainty * 100, 0, ' %')}</td><td class="is-num">${val(d.coverage * 100, 0, ' %')}</td><td class="is-num">${val(d.contradiction * 100, 0, ' %')}</td><td class="is-num ${signedClass(d.net_edge_pct)}">${signed(d.net_edge_pct, 1, ' %')}</td>
+            <td style="min-width:260px;">${d.reasons.map((x) => `<div>${reasonText(x)}</div>`).join('')}</td></tr>`).join('') || `<tr><td colspan="8">${t('decisions.empty')}</td></tr>`}</tbody></table></div>
+          <div class="c-panel__foot">${t('decisions.signalNote')}</div></section>` : `<section class="c-panel">${emptyState(t('decisions.empty'), t('decisions.emptyHint'))}</section>`}
+    </div>`;
+    root.querySelectorAll('[data-state]').forEach((b) => b.addEventListener('click', () => renderDecisions(b.dataset.state)));
+    const refresh = document.getElementById('decisions-refresh');
+    if (refresh) refresh.addEventListener('click', async () => {
+      refresh.classList.add('is-loading'); refresh.setAttribute('aria-busy', 'true');
+      try {
+        const out = await api('/api/v1/decisions/refresh', { method: 'POST', body: '{}' });
+        notify(t('decisions.refreshed', { n: out.decisions.length }), 'ok');
+        if (window.location.pathname === '/decisions') await renderDecisions(state);
+      } catch (err) { notify(err.message, 'error'); } finally { refresh.classList.remove('is-loading'); refresh.removeAttribute('aria-busy'); }
+    });
+  }
+
+  function moduleDetails(m) {
+    const value = (e) => (e.value === null ? missingTag() : typeof e.value === 'number' ? `${fmt(e.value, Math.abs(e.value) >= 1000 ? 0 : 2)}${e.unit && !['percentile', 'index', 'pct'].includes(e.unit) ? ` ${esc(e.unit)}` : e.unit === 'pct' ? ' %' : ''}` : esc(e.id === 'market_regime' ? t(`regime.${e.value}`) : e.value));
+    const kind = { observed: 'real', derived: 'historical', estimated: 'estimated' };
+    return `<details class="c-details"><summary><span style="flex:1;">${t(`module.${m.id}`)}</span>
+        <span class="t-micro">${t(`decision.role.${m.role}`)}</span>
+        ${m.role === 'directional' && m.status === 'ok' ? `<span style="white-space:nowrap;">${divergingBar(m.score, 1, { width: 72 })} <span class="t-num">${signed(m.score)}</span></span>` : ''}
+        <span class="c-chip c-chip--${m.status === 'ok' ? 'up' : m.status === 'invalid' ? 'down' : 'missing'}">${t(`decision.moduleStatus.${m.status}`)}</span></summary>
+      <div class="c-details__body">
+        ${m.evidence.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t(`module.${m.id}`)}"><table class="c-table"><tbody>${m.evidence.map((e) => `<tr><th scope="row">${t(`evidence.${e.id}`)}</th><td ${typeof e.value === 'number' ? 'class="is-num"' : ''}>${value(e)}</td><td>${kindTag(kind[e.kind] || 'estimated')}</td><td class="t-micro">${esc(e.source || t('common.sourceUnknown'))}${e.observed_at ? ` · ${esc(String(e.observed_at).slice(0, 10))}` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+        ${m.warnings.length ? `<ul class="c-list">${m.warnings.map((w) => `<li><span class="t-warn">${t(`warning.${w}`)}</span></li>`).join('')}</ul>` : ''}
+        <span class="t-micro">${esc(m.id)} ${esc(m.version)}</span>
+      </div></details>`;
+  }
+
+  async function renderDecision(ticker) {
+    root.innerHTML = skeleton();
+    let d;
+    try { d = await api(`/api/v1/decisions/${encodeURIComponent(ticker)}`); } catch (err) {
+      if (err.status !== 404) throw err;
+      root.innerHTML = `<div class="l-stack">${pageHeader(t('decisions.title'), esc(ticker))}<section class="c-panel">${emptyState(t('decision.none', { ticker: esc(ticker) }), t('decisions.emptyHint'), `<a href="/decisions" data-link class="c-btn c-btn--sm">${t('decision.back')}</a>`)}</section></div>`;
+      return;
+    }
+    const f = d.facts;
+    const weights = { model: 35, regime: 25, contradiction: 20, data: 20 };
+    const scale = Math.max(5, ...d.scenarios.map((s) => Math.abs(num(s.net_pct) ?? 0)));
+    const facts = [['price', `${val(f.price)} ${esc(f.currency || '')}`], ['data_age_sessions', val(f.data_age_sessions, 0)], ['history_sessions', val(f.history_sessions, 0)], ['median_turnover', num(f.median_turnover) === null ? missingTag() : `${fmt(f.median_turnover / 1e6, 1)} M ${esc(f.currency || '')}`], ['annual_volatility_pct', val(f.annual_volatility_pct, 1, ' %')], ['last_move_pct', signed(f.last_move_pct, 2, ' %')]];
+    root.innerHTML = `<div class="l-stack">
+      ${pageHeader(`<a href="/decisions" data-link>${t('decision.back')}</a> · ${t('cc.asOf', { date: dateFr(d.as_of) })}`, esc(d.ticker), `<a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="c-btn c-btn--ghost c-btn--sm">${t('decision.company')}</a>${d.state === 'simulation_candidate' ? `<a href="/simulation" data-link class="c-btn c-btn--primary c-btn--sm">${t('decision.simulate')}</a>` : ''}`)}
+      ${strip([{ k: t('decisions.state'), v: stateChip(d.state), n: t(`stateHelp.${d.state}`), text: true }, { k: t('decisions.score'), v: signed(d.score) }, { k: t('decisions.uncertainty'), v: val(d.uncertainty * 100, 0, ' %') }, { k: t('decisions.confidence'), v: val(d.confidence * 100, 0, ' %') }, { k: t('decisions.coverage'), v: val(d.coverage * 100, 0, ' %') }, { k: t('decisions.contradiction'), v: val(d.contradiction * 100, 0, ' %') }])}
+      <div class="c-asym">
+        <div class="l-stack" style="gap:12px;">
+          ${panel(t('decision.reasons'), `<ul class="c-list">${d.reasons.map((r) => `<li>${reasonText(r)}</li>`).join('')}</ul>`, { flush: true })}
+          ${panel(t('decision.evidence'), d.modules.map(moduleDetails).join(''), { flush: true, foot: t('decision.evidenceNote') })}
+        </div>
+        <div class="l-stack" style="gap:12px;">
+          ${panel(t('decision.scenarios'), d.scenarios.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('decision.scenarios')}"><table class="c-table"><thead><tr><th scope="col">${t('risk.scenario')}</th><th scope="col" class="is-num">${t('decision.price')}</th><th scope="col">${t('decision.net')}</th></tr></thead><tbody>${d.scenarios.map((s) => `<tr><th scope="row">${t(`decision.scenario.${s.id}`)}</th><td class="is-num">${val(s.price)}</td><td data-value="${s.net_pct ?? ''}" style="white-space:nowrap;">${divergingBar(s.net_pct, scale, { width: 80 })} <span class="t-num">${signed(s.net_pct, 1, ' %')}</span></td></tr>`).join('')}</tbody></table></div>` : emptyState(t('reason.no_open_forecast')), { flush: true, tag: kindTag(d.scenarios.length ? 'estimated' : 'missing'), foot: d.forecast ? t('decision.scenariosNote', { issued: dateFr(d.forecast.issued_at), target: dateFr(d.forecast.target_date), costs: val(d.costs.pct) }) : '' })}
+          ${panel(t('decision.uncertaintyParts'), `<ul class="c-bars">${Object.entries(d.uncertainty_parts).map(([k, v]) => barRow({ label: `${t(`decision.part.${k}`)} <span class="t-micro">${t('decision.partWeight', { w: weights[k] })}</span>`, value: num(v) ?? 0, max: 1, text: val(v * 100, 0, ' %') })).join('')}</ul>`)}
+          ${panel(t('decision.riskCheck'), d.risk ? (d.risk.breaches.length ? `<ul class="c-list">${d.risk.breaches.map((b) => `<li class="c-list__row"><span>${t(`rule.${b.rule}`)}</span><span class="t-num">${val(b.observed)} / ${val(b.limit)}</span></li>`).join('')}</ul>` : `<p>${t('decision.riskOk')}</p>`) : `<p>${t('decision.riskNone')}</p>`, { link: seeLink('/risque'), flush: Boolean(d.risk?.breaches.length) })}
+          ${panel(t('decision.facts'), `<dl class="c-kv">${facts.map(([k, v]) => `<dt>${t(`decision.f.${k}`)}</dt><dd>${v}</dd>`).join('')}</dl>`, { tag: kindTag(f.source_ok ? 'real' : 'missing') })}
+          ${panel(t('decision.history'), `<ol class="c-timeline">${d.history.map((h) => `<li><div class="c-list__row"><span>${dateFr(h.as_of)}</span>${stateChip(h.state)}</div></li>`).join('')}</ol>`)}
+        </div>
+      </div>
+      <p class="t-micro" style="overflow-wrap:anywhere;max-width:none;">${t('decision.traceNote', { engine: esc(d.engine_version), hash: esc(d.input_hash) })}</p>
+    </div>`;
+  }
+  // ===== src/web/client/17-simulation-risk.js =====
+// Fragment du client SPA — Portefeuille simulé et centre de risque.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
+  const ORDER_TONE = { filled: 'up', rejected: 'down', error: 'down', cancelled: 'missing', expired: 'missing', accepted: 'accent', partially_filled: 'accent' };
+  const orderChip = (s) => `<span class="c-chip c-chip--${ORDER_TONE[s] || 'fait'}">${t(`order.${s}`)}</span>`;
+  const RULE_CODES = /^risk:([a-z_,]+)$/;
+  /** Motif d'un ordre : codes du moteur de risque traduits, sinon texte du serveur échappé. */
+  const orderReason = (reason) => {
+    if (!reason) return '';
+    const m = RULE_CODES.exec(reason);
+    if (m) return m[1].split(',').map((r) => t(`rule.${r}`)).join(', ');
+    const fill = /^([\d.]+) @ ([\d.]+)$/.exec(reason);
+    if (fill) return `${fmt(fill[1], 0)} × ${fmt(fill[2])}`;
+    return ['emergency_shutdown', 'simulation_suspended'].includes(reason) ? t(`rule.${reason}`) : esc(reason);
+  };
+  /** Détail d'un événement de risque : « buy 900 AIR.PA — risk:cash » devient lisible, le reste est échappé tel quel. */
+  const eventDetail = (detail) => {
+    const m = /^(buy|sell) (\d+) (\S+) — (.+)$/.exec(detail || '');
+    return m ? `${t(`sim.${m[1]}`)} ${fmt(m[2], 0)} ${esc(m[3])} : ${orderReason(m[4])}` : esc(detail || '');
+  };
+  /** Clé d'idempotence d'un formulaire : un double clic ou une relance réseau ne crée qu'un ordre. */
+  const orderKey = () => `ui-${typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`}`;
+
+  function sharePanel(title, rows, foot = '') {
+    const max = Math.max(1, ...rows.map((r) => r.pct));
+    return panel(title, rows.length ? `<ul class="c-bars">${rows.map((r) => barRow({ label: esc(r.label), value: r.pct, max, text: `${fmt(r.pct, 1)} %` })).join('')}</ul>` : `<p>${t('sim.noPositions')}</p>`, { foot });
+  }
+
+  async function renderSimulation() {
+    root.innerHTML = skeleton();
+    const [{ portfolio: pf }, ordersPayload, scopes] = await Promise.all([api('/api/v1/paper'), api('/api/v1/paper/orders?limit=100'), sessionScopes()]);
+    const writer = canDo(scopes, 'write:analyses');
+    if (!pf) {
+      root.innerHTML = `<div class="l-stack">${pageHeader(t('nav.simRisk'), t('sim.title'))}
+        <section class="c-panel">${emptyState(t('sim.none'), t('sim.noneHint'), writer ? '' : loginHint('write:analyses'))}
+        ${writer ? `<form id="sim-create" class="c-panel__body"><div class="c-form"><div class="c-field"><label for="sim-name">${t('sim.name')}</label><input id="sim-name" maxlength="80" value="${t('sim.defaultName')}"></div><div class="c-field"><label for="sim-cash">${t('sim.capital')}</label><input id="sim-cash" type="number" min="1000" max="100000000" step="1000" value="100000" required></div><button class="c-btn c-btn--primary">${t('sim.create')}</button></div></form>` : ''}</section></div>`;
+      const form = document.getElementById('sim-create');
+      if (writer && form) form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try { await api('/api/v1/paper/portfolio', { method: 'POST', body: JSON.stringify({ name: document.getElementById('sim-name').value, initial_cash: Number(document.getElementById('sim-cash').value) }) }); await renderSimulation(); } catch (err) { notify(err.message, 'error'); }
+      });
+      return;
+    }
+    const cur = esc(pf.currency);
+    const orders = ordersPayload.orders;
+    const equityPoints = pf.curve.map((p) => [p.date, p.equity]);
+    root.innerHTML = `<div class="l-stack">
+      ${pageHeader(t('sim.kicker', { date: pf.last_session ? t('cc.asOf', { date: dateFr(pf.last_session) }) : '' }), esc(pf.name), writer ? `<button type="button" class="c-btn c-btn--sm" id="sim-process">${t('sim.process')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" id="sim-archive">${t('sim.archive')}</button>` : `<a href="/admin" data-link class="c-btn c-btn--ghost c-btn--sm">${t('cc.loginToAct')}</a>`)}
+      ${pf.protection.state !== 'active' ? `<div class="c-card" role="alert" style="border-color:var(--down);"><strong>${t(`risk.protection.${pf.protection.state}`)}</strong><span>${esc(pf.protection.reason || '')}</span></div>` : ''}
+      ${strip([
+        { k: t('sim.equity'), v: `${val(pf.equity, 0)} ${cur}`, n: kindTag('simulated') },
+        { k: t('sim.return'), v: `<span class="${signedClass(pf.return_pct)}">${signed(pf.return_pct, 2, ' %')}</span>`, n: t('sim.returnNote', { capital: `${fmt(pf.initial_cash, 0)} ${cur}` }) },
+        { k: t('sim.drawdown'), v: val(pf.drawdown_pct, 2, ' %') },
+        { k: t('sim.cash'), v: `${val(pf.cash, 0)} ${cur}` },
+        { k: t('sim.costs'), v: `${val(pf.costs.fees + pf.costs.slippage)} ${cur}`, n: t('sim.costsNote', { n: pf.costs.fills }) },
+        { k: t('sim.dividends'), v: `${val(pf.dividends)} ${cur}`, n: pf.reconciliation.ok ? t('sim.reconciled') : `<span class="t-down">${t('sim.notReconciled')}</span>` },
+      ])}
+      <div class="c-asym">
+        ${panel(t('sim.curve'), equityPoints.length > 1 ? viz({ label: t('sim.curve'), height: 240, digits: 0, series: [{ name: t('sim.curve'), color: 'var(--info)', points: equityPoints, area: true }] }) : `<p>${t('sim.curveEmpty')}</p>`, { tag: kindTag('simulated') })}
+        ${equityPoints.length > 1 ? panel(t('sim.drawdownCurve'), viz({ label: t('sim.drawdownCurve'), height: 240, digits: 2, unit: ' %', zero: true, series: [{ name: t('sim.drawdown'), color: 'var(--down)', points: pf.curve.map((p) => [p.date, -p.drawdown_pct]), area: true }] }), { tag: kindTag('simulated'), link: seeLink('/risque') }) : ''}
+      </div>
+      <div class="c-asym">
+        ${panel(t('sim.positions'), pf.positions.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.positions')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col" class="is-num">${t('sim.costBasis')}</th><th scope="col" class="is-num">${t('sim.price')}</th><th scope="col" class="is-num">${t('sim.value')}</th><th scope="col" class="is-num">${t('sim.weight')}</th><th scope="col" class="is-num">${t('sim.pnl')}</th></tr></thead><tbody>${pf.positions.map((p) => `<tr><td><a href="/decisions/${encodeURIComponent(p.ticker)}" data-link class="t-mono" title="${esc(p.name || '')}">${esc(p.ticker)}</a></td><td class="is-num">${fmt(p.quantity, 0)}</td><td class="is-num">${val(p.cost_basis)}</td><td class="is-num" title="${esc(p.price_date || '')}">${val(p.price)}</td><td class="is-num">${val(p.value)}</td><td class="is-num">${val(p.weight_pct, 1, ' %')}</td><td class="is-num ${signedClass(p.unrealized_pnl)}">${signed(p.unrealized_pnl)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noPositions')}</p></div>`, { flush: true })}
+        ${sharePanel(t('sim.allocation'), [...pf.exposure.weights.map((w) => ({ label: w.ticker, pct: w.weight_pct })), { label: t('sim.cash'), pct: (pf.cash / pf.equity) * 100 }])}
+      </div>
+      ${writer ? panel(t('sim.newOrder'), `<form id="sim-order" class="l-stack" novalidate><div class="c-form">
+          <div class="c-field"><label for="so-ticker">${t('decisions.ticker')}</label><input id="so-ticker" required maxlength="32" autocapitalize="characters" autocomplete="off" placeholder="AIR.PA"></div>
+          <div class="c-field"><label for="so-qty">${t('sim.quantity')}</label><input id="so-qty" type="number" min="1" step="1" required></div>
+          <div class="c-field"><label for="so-price">${t('sim.orderPrice')}</label><input id="so-price" type="number" min="0" step="any" disabled></div>
+        </div><div class="c-list__row" style="justify-content:flex-start;gap:20px;align-items:flex-end;">
+          ${choiceGroup({ name: 'so-side', label: t('sim.side'), options: ['buy', 'sell'].map((v) => ({ value: v, label: t(`sim.${v}`) })) })}
+          ${choiceGroup({ name: 'so-type', label: t('sim.type'), options: ['market', 'limit', 'stop'].map((v) => ({ value: v, label: t(`sim.type.${v}`) })) })}
+          ${choiceGroup({ name: 'so-tif', label: t('sim.tif'), options: ['day', 'gtc'].map((v) => ({ value: v, label: t(`sim.tif.${v}`) })) })}
+          <button class="c-btn c-btn--primary">${t('sim.submit')}</button></div><p id="so-result" role="status" class="t-micro"></p></form>`, { tag: kindTag('simulated') }) : ''}
+      ${panel(t('sim.orders'), orders.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.orders')}"><table class="c-table"><thead><tr><th scope="col">${t('sim.created')}</th><th scope="col">${t('decisions.ticker')}</th><th scope="col">${t('sim.side')}</th><th scope="col">${t('sim.type')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col">${t('cc.status')}</th><th scope="col">${t('cc.reason')}</th><th scope="col"></th></tr></thead><tbody>${orders.map((o) => `<tr><td class="t-num" style="white-space:nowrap;">${dateTimeFr(o.created)}</td><td class="t-mono">${esc(o.ticker)}</td><td>${t(`sim.${o.side}`)}</td><td style="white-space:nowrap;">${t(`sim.type.${o.type}`)}${o.limit_price || o.stop_price ? ` ${fmt(o.limit_price || o.stop_price)}` : ''}</td><td class="is-num">${fmt(o.filled_quantity, 0)} / ${fmt(o.quantity, 0)}</td><td>${orderChip(o.status)}</td><td>${orderReason(o.reason)}</td><td style="white-space:nowrap;"><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-order="${esc(o.id)}">${t('sim.detail')}</button>${writer && ['accepted', 'partially_filled'].includes(o.status) ? ` <button type="button" class="c-btn c-btn--danger c-btn--sm" data-cancel-order="${esc(o.id)}">${t('sim.cancel')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noOrders')}</p></div>`, { flush: true })}
+      <div id="sim-order-detail" tabindex="-1"></div>
+    </div>`;
+    mountViz();
+    const act = async (fn, done) => { try { const out = await fn(); notify(done(out), 'ok'); await renderSimulation(); } catch (err) { notify(err.message, 'error'); } };
+    root.querySelectorAll('[data-order]').forEach((b) => b.addEventListener('click', () => showOrder(b.dataset.order)));
+    root.querySelectorAll('[data-cancel-order]').forEach((b) => b.addEventListener('click', () => act(() => api(`/api/v1/paper/orders/${b.dataset.cancelOrder}/cancel`, { method: 'POST', body: '{}' }), () => t('sim.cancelled'))));
+    if (!writer) return;
+    document.getElementById('sim-process').addEventListener('click', () => act(() => api('/api/v1/paper/process', { method: 'POST', body: '{}' }), (o) => `${t('sim.processed', { n: o.sessions })}${o.waiting_for?.length ? ` ${t('sim.waiting', { tickers: o.waiting_for.join(', ') })}` : ''}`));
+    document.getElementById('sim-archive').addEventListener('click', () => { if (window.confirm(t('sim.archiveConfirm'))) act(() => api('/api/v1/paper/portfolio', { method: 'POST', body: JSON.stringify({ action: 'archive' }) }), () => t('sim.archive')); });
+    const form = document.getElementById('sim-order');
+    const price = document.getElementById('so-price');
+    let key = orderKey();
+    form.addEventListener('change', () => { price.disabled = choiceValue(form, 'so-type') === 'market'; });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const type = choiceValue(form, 'so-type');
+      const body = { ticker: document.getElementById('so-ticker').value.trim().toUpperCase(), side: choiceValue(form, 'so-side'), type, quantity: Number(document.getElementById('so-qty').value), time_in_force: choiceValue(form, 'so-tif'), client_order_id: key };
+      if (type !== 'market') body[`${type}_price`] = Number(price.value);
+      const result = document.getElementById('so-result');
+      try {
+        const { order, duplicate } = await api('/api/v1/paper/orders', { method: 'POST', body: JSON.stringify(body) });
+        key = orderKey();
+        notify(duplicate ? t('sim.duplicate') : order.status === 'rejected' ? t('sim.rejected', { reason: orderReason(order.reason) }) : t('sim.accepted'), order.status === 'rejected' ? 'error' : 'ok');
+        await renderSimulation();
+      } catch (err) { result.textContent = err.message; result.className = 't-down'; }
+    });
+  }
+
+  async function showOrder(id) {
+    const host = document.getElementById('sim-order-detail');
+    try {
+      const { order, events, fills } = await api(`/api/v1/paper/orders/${encodeURIComponent(id)}`);
+      const checks = order.risk?.checks || [];
+      host.innerHTML = panel(`${esc(order.ticker)} · ${t(`sim.${order.side}`)} ${fmt(order.quantity, 0)}`, `<div class="c-grid-3">
+        <div class="l-stack" style="gap:8px;"><h3>${t('sim.events')}</h3><ol class="c-timeline">${events.map((ev) => `<li><div>${orderChip(ev.to_status)}</div><span class="t-micro">${dateTimeFr(ev.at)}${ev.session_date ? ` · ${esc(ev.session_date)}` : ''}${ev.detail ? ` · ${orderReason(ev.detail)}` : ''}</span></li>`).join('')}</ol></div>
+        <div class="l-stack" style="gap:8px;"><h3>${t('sim.checks')}</h3><dl class="c-kv">${checks.map((k) => `<dt>${t(`rule.${k.rule}`)}</dt><dd class="${k.ok ? '' : 't-down'}">${k.missing ? t('kind.missing') : num(k.observed) === null ? (k.ok ? t('models.pass') : t('models.fail')) : `${fmt(k.observed)}${num(k.limit) === null ? '' : ` / ${fmt(k.limit)}`}`}</dd>`).join('')}</dl></div>
+        <div class="l-stack" style="gap:8px;"><h3>${t('sim.fills')}</h3>${fills.length ? `<dl class="c-kv">${fills.map((x) => `<dt>${esc(x.session_date)} · ${fmt(x.quantity, 0)} × ${fmt(x.price)}</dt><dd>${t('sim.costs')} ${fmt(x.fee + x.slippage)}</dd>`).join('')}</dl>` : `<p>${t('common.dash')}</p>`}</div></div>`, { tag: kindTag('simulated') });
+      host.focus();
+      host.scrollIntoView({ block: 'nearest' });
+    } catch (err) { notify(err.message, 'error'); }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Centre de risque
+  // ---------------------------------------------------------------------------
+  function policyPanel(policy, admin) {
+    const rows = Object.entries(policy.values);
+    const table = `<dl class="c-kv">${rows.map(([k, v]) => `<dt>${t(`policy.${k}`)} <span class="t-micro">${t('risk.bounds', { min: fmt(policy.bounds[k].min, policy.bounds[k].min % 1 ? 1 : 0), max: fmt(policy.bounds[k].max, policy.bounds[k].max % 1 ? 2 : 0) })}</span></dt><dd>${fmt(v, v % 1 ? 2 : 0)}</dd>`).join('')}</dl>`;
+    const form = admin ? `<details class="c-details"><summary>${t('risk.policyEdit')}</summary><form id="risk-policy" class="c-details__body"><div class="c-form">${rows.map(([k, v]) => `<div class="c-field"><label for="rp-${k}">${t(`policy.${k}`)}</label><input id="rp-${k}" name="${k}" type="number" step="any" min="${policy.bounds[k].min}" max="${policy.bounds[k].max}" value="${v}"></div>`).join('')}</div><div class="c-field"><label for="rp-reason">${t('risk.reasonField')}</label><input id="rp-reason" minlength="5" maxlength="500" required></div><div><button class="c-btn c-btn--primary">${t('risk.policySave')}</button></div></form></details>` : '';
+    return panel(t('risk.policy'), table + form, { tag: `<span class="t-micro">${policy.version ? t('risk.policyVersion', { v: policy.version }) : t('risk.policyDefault')}</span>`, foot: t('risk.policyNote') });
+  }
+
+  async function renderRisk() {
+    root.innerHTML = skeleton();
+    const [r, scopes] = await Promise.all([api('/api/v1/risk'), sessionScopes()]);
+    const writer = canDo(scopes, 'write:analyses');
+    const admin = scopes.includes('admin:jobs');
+    const s = r.stress;
+    const state = r.protection?.state;
+    const scale = s ? Math.max(1, ...s.scenarios.map((x) => Math.abs(num(x.impact_pct) ?? 0))) : 1;
+    root.innerHTML = `<div class="l-stack">
+      ${pageHeader(t('risk.kicker'), t('risk.title'), `<a href="/simulation" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.simulation')}</a>`)}
+      ${strip([
+        { k: t('risk.protection'), v: `<span class="c-chip c-chip--${state === 'active' ? 'up' : state ? 'down' : 'missing'}">${protectionLabel(r.protection)}</span>`, n: esc(r.protection?.reason || ''), text: true },
+        { k: t('sim.drawdown'), v: val(r.drawdown_pct, 2, ' %') },
+        { k: t('risk.var'), v: val(s?.var_95_1d_pct, 2, ' %'), n: s ? t('cc.sessions', { n: s.observations }) : '' },
+        { k: t('risk.cvar'), v: val(s?.cvar_95_1d_pct, 2, ' %') },
+        { k: t('risk.vol'), v: val(s?.volatility_pct, 1, ' %'), n: s ? `${t('risk.volOne')} : ${val(s.volatility_correlation_one_pct, 1, ' %')}` : '' },
+        { k: t('risk.beta'), v: val(s?.beta), n: r.exposure ? `${t('risk.effective')} : ${val(r.exposure.effective_positions, 1)}` : '' },
+      ])}
+      <div class="c-asym">
+        <div class="l-stack" style="gap:12px;">
+          ${panel(t('risk.stress'), s ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.stress')}"><table class="c-table"><thead><tr><th scope="col">${t('risk.scenario')}</th><th scope="col">${t('risk.impact')}</th><th scope="col">${t('cc.status')}</th><th scope="col" class="is-num">${t('risk.covered')}</th></tr></thead><tbody>${s.scenarios.map((x) => `<tr><th scope="row">${t(`risk.sc.${x.id}`)}${x.start ? `<br><span class="t-micro">${esc(x.start)} – ${esc(x.end)}</span>` : ''}</th><td data-value="${x.impact_pct ?? ''}" style="white-space:nowrap;">${divergingBar(x.impact_pct, scale, { width: 110 })} <span class="t-num">${signed(x.impact_pct, 1, ' %')}</span></td><td>${kindTag(x.kind === 'historical' ? 'historical' : 'estimated')}</td><td class="is-num">${val(x.coverage_pct, 0, ' %')}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('risk.limitsEmpty')}</p></div>`, { flush: true, foot: s ? t('risk.stressNote') : '' })}
+          ${s ? panel(t('risk.byPosition'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.byPosition')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('risk.beta')}</th><th scope="col" class="is-num">${t('risk.vol')}</th><th scope="col" class="is-num">${t('risk.worstGap')}</th><th scope="col" class="is-num">${t('risk.liquidate')}</th></tr></thead><tbody>${s.positions.map((p) => `<tr><td class="t-mono">${esc(p.ticker)}</td><td class="is-num">${val(p.beta)}</td><td class="is-num">${val(p.volatility_pct, 1, ' %')}</td><td class="is-num" title="${esc(p.worst_gap_date || '')}">${val(p.worst_gap_pct, 1, ' %')}</td><td class="is-num">${num(p.days_to_liquidate) !== null && p.days_to_liquidate < 0.01 ? '&lt; 0,01' : val(p.days_to_liquidate)}</td></tr>`).join('')}</tbody></table></div>`, { flush: true }) : ''}
+          ${panel(t('risk.correlation'), correlationHeat(r.correlation, t('risk.correlation')), { tag: kindTag('historical'), foot: t('market.correlationNote', { n: r.correlation.window }) })}
+          ${panel(t('risk.events'), r.events.length ? `<div style="padding:14px;max-height:360px;overflow:auto;" tabindex="0" role="region" aria-label="${t('risk.events')}"><ol class="c-timeline">${r.events.map((e) => `<li><strong>${t(`riskEvent.${e.kind}`)}</strong><div>${eventDetail(e.detail)}</div><span class="t-micro">${dateTimeFr(e.at)}</span></li>`).join('')}</ol></div>` : `<div class="c-empty"><p>${t('risk.noEvents')}</p></div>`, { flush: true })}
+        </div>
+        <div class="l-stack" style="gap:12px;">
+          ${panel(t('risk.protection'), `<p>${t('risk.protectionNote')}</p>${!state ? '' : writer ? `<form id="risk-protect" class="l-stack" style="gap:10px;"><div class="c-field"><label for="rk-reason">${t('risk.reasonField')}</label><input id="rk-reason" minlength="5" maxlength="500" required></div><div class="c-list__row" style="justify-content:flex-start;">${state === 'active' ? `<button class="c-btn c-btn--danger" value="suspend">${t('risk.suspend')}</button>` : ''}${state !== 'shutdown' ? `<button class="c-btn c-btn--danger" value="shutdown">${t('risk.shutdown')}</button>` : ''}${state !== 'active' && admin ? `<button class="c-btn c-btn--primary" value="resume">${t('risk.resume')}</button>` : ''}</div></form>` : loginHint('write:analyses')}`)}
+          ${panel(t('risk.limits'), r.exposure ? limitBars(r.exposure.limits) : `<p>${t('risk.limitsEmpty')}</p>`)}
+          ${r.exposure ? sharePanel(t('risk.exposure'), r.exposure.sectors.map((x) => ({ label: x.sector || t('risk.unknownSector'), pct: x.weight_pct }))) : ''}
+          ${policyPanel(r.policy, admin)}
+        </div>
+      </div>
+    </div>`;
+    const protect = document.getElementById('risk-protect');
+    if (state && writer && protect) protect.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const action = e.submitter?.value;
+      if (!action || (action === 'shutdown' && !window.confirm(t('risk.shutdownConfirm')))) return;
+      try { await api(`/api/v1/risk/${action}`, { method: 'POST', body: JSON.stringify({ reason: document.getElementById('rk-reason').value }) }); notify(t('risk.done'), 'ok'); await renderRisk(); } catch (err) { notify(err.message, 'error'); }
+    });
+    const policyForm = document.getElementById('risk-policy');
+    if (admin && policyForm) policyForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const changes = Object.fromEntries(Object.entries(r.policy.values).map(([k, v]) => [k, document.getElementById(`rp-${k}`).value, v]).filter(([, raw, v]) => raw !== '' && Number(raw) !== v).map(([k, raw]) => [k, Number(raw)]));
+      if (!Object.keys(changes).length) { notify(t('risk.policyUnchanged')); return; }
+      try { const out = await api('/api/v1/risk/policy', { method: 'PUT', body: JSON.stringify({ changes, reason: document.getElementById('rp-reason').value }) }); notify(t('risk.policySaved', { v: out.version }), 'ok'); await renderRisk(); } catch (err) { notify(err.message, 'error'); }
+    });
+  }
+  // ===== src/web/client/18-models.js =====
+// Fragment du client SPA — Registre de modèles, étude de validation et barrières.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
+  const MODEL_TONE = { validated: 'up', simulation_active: 'accent', rejected: 'down', candidate: 'missing', retired: 'missing' };
+  const modelChip = (s) => `<span class="c-chip c-chip--${MODEL_TONE[s] || 'fait'}">${t(`modelStatus.${s}`)}</span>`;
+  const criterionText = (v) => (Array.isArray(v) ? v.map((x) => fmt(x, 2)).join(' – ') : val(v, Number.isInteger(v) ? 0 : 3));
+
+  function modelCard(m, admin) {
+    const v = m.validation || {};
+    const folds = v.folds || [];
+    const scale = Math.max(1, ...folds.map((f) => Math.abs(num(f.excess_pct) ?? 0)));
+    const actions = admin ? `<div class="c-list__row" style="justify-content:flex-start;">${m.status === 'validated' ? `<button type="button" class="c-btn c-btn--primary c-btn--sm" data-model="${esc(m.id)}" data-status="simulation_active">${t('models.activate')}</button>` : ''}${m.status === 'simulation_active' ? `<button type="button" class="c-btn c-btn--sm" data-model="${esc(m.id)}" data-status="candidate">${t('models.deactivate')}</button>` : ''}${m.status !== 'retired' ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-model="${esc(m.id)}" data-status="retired">${t('models.retire')}</button>` : ''}</div>` : '';
+    return `<details class="c-details"><summary><span style="flex:1;">${t(`models.name.${m.name}`)}</span><span class="t-micro">${t(`models.kind.${m.kind}`)}</span>${modelChip(m.status)}</summary>
+      <div class="c-details__body"><div class="c-grid-2">
+        <div class="l-stack" style="gap:8px;"><h3>${t('models.gate')}</h3><div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('models.gate')}"><table class="c-table"><thead><tr><th scope="col"></th><th scope="col" class="is-num">${t('cc.observed')}</th><th scope="col" class="is-num">${t('cc.limit')}</th><th scope="col"></th></tr></thead><tbody>${m.gate.criteria.map((c) => `<tr><th scope="row">${t(`gate.${c.id}`)}</th><td class="is-num">${criterionText(c.value)}</td><td class="is-num">${criterionText(c.limit)}</td><td><span class="c-chip c-chip--${c.ok === null ? 'missing' : c.ok ? 'up' : 'down'}">${t(`models.${c.ok === null ? 'unknown' : c.ok ? 'pass' : 'fail'}`)}</span></td></tr>`).join('')}</tbody></table></div>
+          ${folds.length ? `<h3>${t('models.folds')}</h3><div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('models.folds')}"><table class="c-table"><thead><tr><th scope="col">${t('models.period')}</th><th scope="col" class="is-num">${t('models.foldReturn')}</th><th scope="col">${t('models.foldExcess')}</th></tr></thead><tbody>${folds.map((f) => `<tr><td class="t-num">${esc(f.start.slice(0, 7))} – ${esc(f.end.slice(0, 7))}</td><td class="is-num">${signed(f.return_pct, 1, ' %')}</td><td data-value="${f.excess_pct ?? ''}" style="white-space:nowrap;">${divergingBar(f.excess_pct, scale, { width: 80 })} <span class="t-num">${signed(f.excess_pct, 1, ' %')}</span></td></tr>`).join('')}</tbody></table></div>` : ''}</div>
+        <div class="l-stack" style="gap:8px;"><h3>${t('models.parameters')}</h3><dl class="c-kv"><dt>${t('models.trainingPeriod')}</dt><dd>${m.training_start ? `${esc(m.training_start)} – ${esc(m.training_end)}` : missingTag()}</dd>${v.test_start ? `<dt>${t('models.testPeriod')}</dt><dd>${esc(v.test_start)} – ${esc(v.test_end)}</dd>` : ''}${v.evaluated_at ? `<dt>${t('models.evaluatedAt')}</dt><dd>${dateFr(v.evaluated_at)}</dd>` : ''}<dt>${t('models.sources')}</dt><dd>${esc((m.data_sources || []).join(', '))}</dd>${Object.entries(m.parameters || {}).map(([k, x]) => `<dt class="t-mono">${esc(k)}</dt><dd>${esc(typeof x === 'object' ? JSON.stringify(x) : x)}</dd>`).join('')}</dl>
+          <h3>${t('models.limitations')}</h3><ul class="c-list">${m.limitations.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>
+      </div>${actions}<span class="t-micro">${esc(m.id)}</span></div></details>`;
+  }
+
+  async function renderModels() {
+    root.innerHTML = skeleton();
+    const [{ models }, scopes] = await Promise.all([api('/api/v1/models'), sessionScopes()]);
+    const strategies = models.filter((m) => m.kind === 'strategy');
+    const full = new Map((await Promise.all(strategies.map((m) => api(`/api/v1/models/${encodeURIComponent(m.id)}`).catch(() => null)))).filter(Boolean).map(({ model }) => [model.id, model]));
+    const detailed = models.map((m) => full.get(m.id) || m);
+    const curves = detailed.filter((m) => m.kind === 'strategy' && m.validation?.curve);
+    const first = curves[0]?.validation;
+    const years = first ? (Date.parse(first.test_end) - Date.parse(first.test_start)) / 31_557_600_000 : null;
+    const metricRow = (name, x, excess, status, dash) => `<tr><th scope="row">${name}</th><td class="is-num">${signed(x.cagr_pct, 1, ' %')}</td><td class="is-num">${val(x.volatility_annualized_pct, 1, ' %')}</td><td class="is-num">${val(x.sharpe)}</td><td class="is-num">${val(x.sortino)}</td><td class="is-num">${val(x.max_drawdown_pct, 1, ' %')}</td><td class="is-num">${val(x.average_exposure_pct, 0, ' %')}</td><td class="is-num">${val(num(x.total_turnover_pct) === null || !years ? null : x.total_turnover_pct / years, 0, ' %')}</td><td class="is-num">${dash ? t('common.dash') : `${signed(excess?.mean_pct, 1, ' %')}<br><span class="t-micro">${t('models.ci', { low: val(excess?.ci_low_pct, 1), high: val(excess?.ci_high_pct, 1) })}</span>`}</td><td>${status}</td></tr>`;
+    root.innerHTML = `<div class="l-stack">
+      ${pageHeader(t('models.kicker'), t('models.title'), `<a href="/recherche" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.researchLab')}</a><a href="/registre" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.trackRecord')}</a>`)}
+      <p>${t('models.intro')}</p>
+      ${first ? `${panel(t('models.curves'), viz({ label: t('models.curves'), height: 320, digits: 1, series: [{ name: t('models.benchmark'), color: 'var(--text-mid)', dash: true, points: first.benchmark_curve }, ...curves.slice(0, 4).map((m, i) => ({ name: t(`models.name.${m.name}`), color: `var(--cat-${i + 1})`, points: m.validation.curve }))] }), { tag: kindTag('simulated'), foot: t('models.curvesNote', { start: dateFr(first.test_start), n: first.universe_size ?? t('common.na') }) })}
+      ${panel(t('models.compare'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('models.compare')}"><table class="c-table"><thead><tr><th scope="col">${t('models.model')}</th>${['cagr', 'vol', 'sharpe', 'sortino', 'maxDd', 'exposure', 'turnover', 'excess'].map((k) => `<th scope="col" class="is-num">${t(`models.${k}`)}</th>`).join('')}<th scope="col">${t('cc.status')}</th></tr></thead><tbody>${metricRow(t('models.benchmark'), first.benchmark_metrics, null, '', true)}${curves.map((m) => metricRow(t(`models.name.${m.name}`), m.validation.metrics, m.validation.excess, modelChip(m.status))).join('')}</tbody></table></div>`, { flush: true, tag: kindTag('simulated') })}` : ''}
+      ${models.length ? detailed.map((m) => modelCard(m, scopes.includes('admin:jobs'))).join('') : `<section class="c-panel">${emptyState(t('models.empty'), t('models.emptyHint'))}</section>`}
+    </div>`;
+    mountViz();
+    root.querySelectorAll('[data-model]').forEach((b) => b.addEventListener('click', async () => {
+      try { await api(`/api/v1/models/${encodeURIComponent(b.dataset.model)}/status`, { method: 'POST', body: JSON.stringify({ status: b.dataset.status }) }); notify(t('models.statusSaved'), 'ok'); await renderModels(); } catch (err) { notify(err.message, 'error'); }
+    }));
+  }
   // ===== src/web/client/20-overview.js =====
 // Fragment du client SPA — Vue globale, liste des analyses, fiche société.
 // Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
@@ -874,37 +1440,18 @@
   // Vue globale & analyses
   // ---------------------------------------------------------------------------
   async function renderDashboard() {
-    const [overview, health] = await Promise.all([api('/api/v1/overview'), refreshHealth()]);
+    const [overview, health, cc, regimePayload] = await Promise.all([api('/api/v1/overview'), refreshHealth(), api('/api/v1/command-center'), api('/api/v1/regime').catch(() => null)]);
     const sc = overview.scorecard;
     root.innerHTML = `
-      <div style="display:grid;gap:24px;">
+      <div class="l-stack">
         ${pageHeader(t('dashboard.kicker'), t('dashboard.title'), `
-          <a href="/analyses/AIR.PA" data-link class="c-btn c-btn--primary c-btn--sm">${t('dashboard.openAir')}</a>
+          <a href="/decisions" data-link class="c-btn c-btn--primary c-btn--sm">${t('nav.decisions')}</a>
           <a href="/rapports" data-link class="c-btn c-btn--ghost c-btn--sm">${t('dashboard.weeklyReport')}</a>
           <a href="/cross-ref" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.crossref')}</a>
           <a href="/movers" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.movers')}</a>`)}
+        ${commandSections(cc, regimePayload)}
 
-        <section class="c-hero3d" aria-label="${t('dashboard.heroAria')}">
-          <div class="c-hero3d__scene" aria-hidden="true">
-            <div class="c-hero3d__globe">
-              <span class="c-hero3d__ring c-hero3d__ring--y-0"></span>
-              <span class="c-hero3d__ring c-hero3d__ring--y-45"></span>
-              <span class="c-hero3d__ring c-hero3d__ring--y-90"></span>
-              <span class="c-hero3d__ring c-hero3d__ring--y-135"></span>
-              <span class="c-hero3d__ring c-hero3d__ring--x"></span>
-              <span class="c-hero3d__meridian c-hero3d__meridian--a"></span>
-              <span class="c-hero3d__meridian c-hero3d__meridian--b"></span>
-              <span class="c-hero3d__core"></span>
-              <span class="c-hero3d__orbit"><i></i></span>
-            </div>
-          </div>
-          <div class="c-hero3d__body">
-            <div class="c-card__label">${t('dashboard.heroLabel')}</div>
-            <h2 class="c-hero3d__title">${t('dashboard.heroTitle')}</h2>
-            <p class="t-micro" style="margin:0;">${t('dashboard.heroBody')}</p>
-          </div>
-        </section>
-
+        <h2>${t('cc.forecastRecord')}</h2>
         <div class="c-grid-4">
           <article class="c-card"><div class="c-card__label">${t('dashboard.resolved')}</div><div class="c-card__value">${sc.n_resolved}</div><div class="t-micro">${t('dashboard.open')} : ${sc.n_open} · ${t('dashboard.attested')} : ${sc.n_verified} · ${t('dashboard.excluded')} : ${sc.n_unverified}</div></article>
           <article class="c-card"><div class="c-card__label">${t('dashboard.correctDirection')}</div><div class="c-card__value t-up">${sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : t('common.missing')}</div><div class="t-micro">${t('dashboard.coverage')} : ${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : t('common.na')}</div></article>
@@ -912,6 +1459,7 @@
           <article class="c-card"><div class="c-card__label">${t('dashboard.companiesVault')}</div><div class="c-card__value">${overview.companies.length}</div><div class="t-micro">${t('dashboard.vaultIntegrity')} : ${esc(health?.vault?.integrity || 'ok')}</div></article>
         </div>
 
+        <h2>${t('cc.companies')}</h2>
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${esc(t('dashboard.tableAria'))}">
           <table class="c-table c-dashboard-table">
             <thead><tr><th>${t('dashboard.ticker')}</th><th>${t('dashboard.company')}</th><th>${t('dashboard.sector')}</th><th class="is-num">${t('dashboard.price')}</th><th class="is-num">${t('dashboard.targetP50')}</th><th>${t('dashboard.reco')}</th></tr></thead>
@@ -931,7 +1479,7 @@
           <div class="c-card__label">${t('dashboard.upcomingDividends')}</div>
           ${overview.upcoming_dividends.length ? `<div class="c-dash-dividends">
             ${overview.upcoming_dividends.map((d) => `
-              <div style="padding:10px;background:var(--bg-void);border:1px solid var(--line-subtle);border-radius:6px;display:grid;gap:4px;">
+              <div>
                 <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><strong class="t-mono">${esc(d.ticker)}</strong><span class="t-mono t-accent">${fmt(d.amount)} ${esc(d.currency)} (${d.yield_pct ? `${fmt(d.yield_pct)} %` : t('common.na')})</span></div>
                 <div class="t-micro">${t('dashboard.announcement')} ${esc(d.announce_date || t('common.na'))} · ${t('dashboard.exDate')} ${esc(d.ex_date || t('common.na'))} · ${t('dashboard.payment')} ${esc(d.pay_date || t('common.na'))}</div>
               </div>
@@ -940,13 +1488,7 @@
         </div>
       </div>`;
 
-    // L'écran de démarrage s'efface dès que le tableau de bord est rendu
-    // (pas de délai artificiel : il disparaît dès que le contenu est prêt).
-    const splash = document.getElementById('app-splash');
-    if (splash) {
-      splash.classList.add('is-hidden');
-      splash.addEventListener('transitionend', () => splash.remove(), { once: true });
-    }
+    mountViz();
   }
 
   async function renderAnalyses() {
@@ -2569,7 +3111,7 @@
             <div class="c-card__label"><span>${esc(latest.week_iso)} · ${t('reports.words', { n: latest.word_count })} · ${t('reports.status')} ${esc(latest.status)}</span>
               <a class="c-btn c-btn--ghost c-btn--sm" href="/api/v1/reports/${encodeURIComponent(latest.week_iso)}/markdown" download="RAPPORT--${esc(latest.week_iso)}.md">${t('reports.download')}</a>
             </div>
-            <pre class="c-code">${esc(latest.markdown)}</pre>
+            <pre class="c-code" tabindex="0">${esc(latest.markdown)}</pre>
           </div>` : `<p>${t('reports.noReport')}</p>`}
         ${data.reports.length > 1 ? `<div class="c-card"><div class="c-card__label">${t('reports.history')}</div>${data.reports.map((r) => `<div style="font-size:13px;display:flex;justify-content:space-between;"><span class="t-mono">${esc(r.week_iso)}</span><span>${t('reports.words', { n: r.word_count })} · ${esc(r.status)} · <a href="/api/v1/reports/${encodeURIComponent(r.week_iso)}/markdown" download style="color:var(--accent);">.md</a></span></div>`).join('')}</div>` : ''}
       </div>`;
@@ -2804,6 +3346,15 @@
           </div>
         </section>
 
+        <section class="c-card">
+          <div class="c-card__label">${t('styleguide.brand')}</div>
+          <div class="c-list__row" style="justify-content:flex-start;gap:24px;align-items:center;">${['dark', 'light'].map((v) => `<img src="/brand/aegis-primary-${v}.svg" alt="" height="44" style="padding:14px 18px;background:${v === 'dark' ? '#0A0F14' : '#FFFFFF'};border:1px solid var(--line-base);">`).join('')}<img src="/brand/aegis-app-icon.svg" alt="" width="64" height="64"></div>
+        </section>
+        <section class="c-card">
+          <div class="c-card__label">${t('styleguide.dataKinds')}</div>
+          <div class="c-list__row" style="justify-content:flex-start;gap:18px;">${['real', 'historical', 'simulated', 'estimated', 'missing'].map(kindTag).join('')}</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;">${[1, 2, 3, 4].map((n) => swatch(t('styleguide.series', { n }), `var(--cat-${n})`)).join('')}</div>
+        </section>
         <section class="c-card">
           <div class="c-card__label">${t('styleguide.typography')}</div>
           <h1>${t('styleguide.h1')}</h1>
@@ -3226,7 +3777,7 @@
         <section class="c-login">
           <div class="c-login__card c-card" id="login-card">
             <div class="c-login__logo" aria-hidden="true">
-              <svg viewBox="0 0 512 512" focusable="false"><circle cx="256" cy="256" r="152" fill="none" stroke="#969EA6" stroke-opacity="0.4" stroke-width="8"/><path d="M164 348 L208 194" fill="none" stroke="#2FD37F" stroke-width="40" stroke-linecap="round"/><path d="M208 194 L256 296" fill="none" stroke="#F0554F" stroke-width="40" stroke-linecap="round"/><path d="M256 296 L304 194" fill="none" stroke="#2FD37F" stroke-width="40" stroke-linecap="round"/><path d="M304 194 L348 348" fill="none" stroke="#F0554F" stroke-width="40" stroke-linecap="round"/></svg>
+              ${BRAND_MARK}
             </div>
             <h1 class="c-login__title">${t('admin.loginTitle')}</h1>
             <p class="t-micro" style="margin:0;">${t('admin.loginHint')}</p>
@@ -4285,7 +4836,7 @@
   function renderSettings() {
     const L = (key) => t(`settings.${key}`);
     const opts = (field, keys) => PREF_CHOICES[field].map((value, i) => ({ value, label: L(`${field}.${keys ? keys[i] : value}`) }));
-    const homeOptions = PREF_CHOICES.home.map((value) => ({ value, label: esc(value === '/' ? t('nav.dashboard') : value) }));
+    const homeOptions = PREF_CHOICES.home.map((value) => ({ value, label: esc(navLinks.find((a) => a.getAttribute('href') === value)?.textContent.trim() || value) }));
     const swatches = ACCENT_PRESETS.map((p) => {
       const color = p[effectiveTheme()];
       const on = prefs.accent === p.id;
@@ -4484,6 +5035,12 @@
   // ---------------------------------------------------------------------------
   const ROUTES = [
     [/^\/$/, renderDashboard],
+    [/^\/marche$/, renderMarket],
+    [/^\/decisions$/, () => renderDecisions()],
+    [/^\/decisions\/([^/]+)$/, (m) => renderDecision(decodeURIComponent(m[1]).toUpperCase())],
+    [/^\/simulation$/, renderSimulation],
+    [/^\/risque$/, renderRisk],
+    [/^\/modeles$/, renderModels],
     [/^\/analyses$/, renderAnalyses],
     [/^\/analyses\/(.+)$/, (m) => renderCompany(decodeURIComponent(m[1]))],
     [/^\/previsions$/, renderPrevisions],
@@ -4600,6 +5157,8 @@
 
   function enhanceTables(scope) {
     scope.querySelectorAll('table.c-table:not([data-export-ready]):not([data-export="off"])').forEach((table) => {
+      // Rien à exporter (corps vide ou ligne « aucun résultat ») : pas de boutons.
+      if (![...table.tBodies].some((body) => [...body.rows].some((row) => row.cells.length > 1))) return;
       table.setAttribute('data-export-ready', '');
       const anchor = table.closest('.c-table-wrap') || table;
       if (anchor.closest('[data-export="off"]')) return;
@@ -4612,7 +5171,10 @@
       tools.querySelectorAll('[data-export-profile]').forEach((button) => {
         button.addEventListener('click', () => exportTable(table, button.dataset.exportProfile, button));
       });
-      anchor.before(tools);
+      // Panneau à tableau unique : les exports rejoignent son en-tête au lieu d'occuper une ligne.
+      const head = table.closest('details') ? null : table.closest('.c-panel')?.querySelector('.c-panel__head');
+      if (head && !head.querySelector('.c-table-tools')) head.lastElementChild.before(tools);
+      else anchor.before(tools);
     });
   }
 
@@ -4631,6 +5193,8 @@
 // Fragment du client SPA — Navigation, badges, démarrage.
 // Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function navigate(pathname, push = true) {
+    navigationId += 1;
+    const mine = navigationId;
     const clean = pathname.replace(/\/+$/, '') || '/';
     if (push && window.location.pathname !== clean) {
       window.history.pushState({}, '', clean);
@@ -4652,16 +5216,23 @@
     }
     disposeCharts();
     const match = ROUTES.map(([re, fn]) => [re.exec(clean), fn]).find(([m]) => m);
+    // Le terminal s'affiche tout de suite : la page de garde ne couvre que le chargement du code, le squelette celui des données.
+    root.innerHTML = skeleton();
+    hideSplash();
     try {
       if (match) await match[1](match[0]);
       else renderNotFound();
     } catch (err) {
-      root.innerHTML = errorCard(err);
-    } finally {
-      // Un splash ne doit jamais masquer un terminal rendu (ou son erreur).
-      const splash = document.getElementById('app-splash');
-      if (splash) { splash.hidden = true; splash.setAttribute('aria-hidden', 'true'); }
+      if (mine === navigationId) root.innerHTML = errorCard(err);
     }
+  }
+
+  function hideSplash() {
+    const splash = document.getElementById('app-splash');
+    if (!splash) return;
+    splash.setAttribute('aria-hidden', 'true');
+    splash.classList.add('is-hidden');
+    setTimeout(() => { splash.hidden = true; }, 240);
   }
 
   /** Nombre de déclenchements non lus dans le lien de navigation « Alertes » (session avec read:data). */
@@ -4672,7 +5243,7 @@
     const canRead = Array.isArray(scopes) && (scopes.includes('read:data') || scopes.includes('admin:jobs'));
     let unread = 0;
     if (canRead) {
-      try { unread = (await api('/api/v1/alerts/events?unread=1&limit=1')).unread || 0; } catch { unread = 0; }
+      try { unread = (await api('/api/v1/alerts/events?unread=1&limit=1', { background: true })).unread || 0; } catch { unread = 0; }
     }
     link.textContent = unread > 0 ? `${base} (${unread})` : base;
     if (unread > 0) link.setAttribute('aria-label', t('nav.alertsUnread', { n: unread }));
@@ -4683,7 +5254,7 @@
     const badge = document.getElementById('session-badge');
     if (!badge) return;
     try {
-      const me = await api('/api/v1/auth/me');
+      const me = await api('/api/v1/auth/me', { background: true });
       badge.textContent = me.authenticated ? t('common.sessionNamed', { name: me.principal.name }) : t('common.notConnected');
       badge.className = `c-chip ${me.authenticated ? 'c-chip--up' : 'c-chip--fait'}`;
       refreshAlertsBadge(me.authenticated ? (me.principal.scopes || []) : null);
@@ -4764,22 +5335,10 @@
         const dy = (e.clientY - r.top) / r.height - 0.5;
         card.style.transform = `perspective(900px) rotateY(${(dx * 4).toFixed(2)}deg) rotateX(${(-dy * 4).toFixed(2)}deg) translateY(-3px)`;
       }
-      // Inclinaison réactive de la scène 3D du globe selon le pointeur (profondeur)
-      const scene = document.querySelector('.c-hero3d__scene');
-      if (scene) {
-        const r = scene.getBoundingClientRect();
-        if (r.width && r.height) {
-          const dx = (e.clientX - r.left) / r.width - 0.5;
-          const dy = (e.clientY - r.top) / r.height - 0.5;
-          scene.style.transform = `perspective(900px) rotateX(${(-dy * 6).toFixed(2)}deg) rotateY(${(dx * 6).toFixed(2)}deg)`;
-        }
-      }
     };
     document.addEventListener('pointerleave', () => {
       document.querySelectorAll('.c-card').forEach((card) => { card.style.transform = ''; });
       tiltedCard = null;
-      const scene = document.querySelector('.c-hero3d__scene');
-      if (scene) scene.style.transform = '';
     }, true);
   }
 

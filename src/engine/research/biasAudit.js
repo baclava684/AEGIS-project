@@ -3,7 +3,7 @@
  *
  * Provenance : **réimplémentation clean-room** des *méthodes* décrites dans la documentation
  * publique de freqtrade (`docs/lookahead-analysis.md`, `docs/recursive-analysis.md`).
- * freqtrade est sous GPL-3.0 : aucune ligne de son code n'est reprise ici (Méridien est MIT).
+ * freqtrade est sous GPL-3.0 : aucune ligne de son code n'est reprise ici (AEGIS est MIT).
  * Seules les idées de protocole — qui ne sont pas protégeables — sont reprises :
  *
  * 1. **Anticipation** : calculer les colonnes sur la série complète (référence), puis sur la
@@ -16,7 +16,7 @@
  *    `startup` barres d'amorçage à celle calculée sur toute la série ; l'écart relatif indique
  *    l'historique minimal nécessaire pour qu'un backtest et le calcul « en direct » concordent.
  *
- * Écarts d'adaptation vs freqtrade : pas de backtest ni de signaux d'entrée/sortie (Méridien
+ * Écarts d'adaptation vs freqtrade : pas de backtest ni de signaux d'entrée/sortie (AEGIS
  * n'exécute pas d'ordres) ; l'audit porte directement sur des colonnes numériques produites par
  * une fonction pure `compute(slice)`. Valeurs manquantes : `null`, `undefined` et `NaN` sont
  * équivalents (« donnée manquante ») — jamais 0.
@@ -200,7 +200,7 @@ export function formatRecursiveTable(audit, { digits = 3 } = {}) {
 }
 
 /**
- * Colonnes des indicateurs techniques de Méridien (`src/engine/indicators.js`) à partir de barres
+ * Colonnes des indicateurs techniques d’AEGIS (`src/engine/indicators.js`) à partir de barres
  * { close }. Sert de cible par défaut aux audits.
  */
 export function technicalIndicatorColumns(bars) {
@@ -219,7 +219,7 @@ export function technicalIndicatorColumns(bars) {
 }
 
 /**
- * Audit complet des familles de colonnes de Méridien : indicateurs techniques et Alpha158.
+ * Audit complet des familles de colonnes d’AEGIS : indicateurs techniques et Alpha158.
  * @param {Array<{date?: string, open: number, high: number, low: number, close: number, volume: number}>} bars
  * @param {{checkpointCount?: number, startups?: number[], tolerancePct?: number, alpha158Windows?: number[]}} [options]
  */

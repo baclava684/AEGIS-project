@@ -98,7 +98,7 @@ export function buildProposal(db, text) {
   if (idea.blocked) {
     return {
       idea,
-      refusal: 'Méridien est limité à la recherche, à la configuration et à la simulation historique : aucun ordre réel, aucun courtier, aucun paiement.',
+      refusal: 'AEGIS est limité à la recherche, à la configuration et à la simulation historique : aucun ordre réel, aucun courtier, aucun paiement.',
       actions: [],
     };
   }

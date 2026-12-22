@@ -15,7 +15,7 @@
  *   2. Variance nulle : `rollingRsquare` et `rollingCorr` renvoient NaN quand l'écart-type d'une
  *      série de la fenêtre est négligeable, avec une tolérance RELATIVE (écart-type <= 1e-12 × |moyenne|),
  *      là où Qlib dépend d'un 0/0 flottant dont le résultat varie avec l'arrondi.
- *   3. VWAP0 omis : les barres Méridien n'ont pas de champ `vwap` ; on calcule donc 157 facteurs
+ *   3. VWAP0 omis : les barres AEGIS n'ont pas de champ `vwap` ; on calcule donc 157 facteurs
  *      (9 KBAR + 3 ratios de prix + 29 familles × fenêtres) au lieu de 158.
  *   4. Aucune valeur infinie : toute division par zéro (ex. `volume / Ref(volume, 1)` avec un volume
  *      nul la veille) donne NaN, jamais ±Infinity. Les prix <= 0 ou non finis et les volumes < 0 sont
@@ -578,7 +578,7 @@ export function computeAlpha158(bars, options = {}) {
   ];
   KBAR_NAMES.forEach((name, i) => add(name, 'KBAR', null, KBAR_EXPRESSIONS[i], kbar[i]));
 
-  // Ratios de prix à d = 0 (VWAP0 omis : pas de champ vwap dans les barres Méridien).
+  // Ratios de prix à d = 0 (VWAP0 omis : pas de champ vwap dans les barres AEGIS).
   add('OPEN0', 'PRICE', 0, '$open/$close', divide(open, close));
   add('HIGH0', 'PRICE', 0, '$high/$close', divide(high, close));
   add('LOW0', 'PRICE', 0, '$low/$close', divide(low, close));

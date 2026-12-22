@@ -4,37 +4,18 @@
   // Vue globale & analyses
   // ---------------------------------------------------------------------------
   async function renderDashboard() {
-    const [overview, health] = await Promise.all([api('/api/v1/overview'), refreshHealth()]);
+    const [overview, health, cc, regimePayload] = await Promise.all([api('/api/v1/overview'), refreshHealth(), api('/api/v1/command-center'), api('/api/v1/regime').catch(() => null)]);
     const sc = overview.scorecard;
     root.innerHTML = `
-      <div style="display:grid;gap:24px;">
+      <div class="l-stack">
         ${pageHeader(t('dashboard.kicker'), t('dashboard.title'), `
-          <a href="/analyses/AIR.PA" data-link class="c-btn c-btn--primary c-btn--sm">${t('dashboard.openAir')}</a>
+          <a href="/decisions" data-link class="c-btn c-btn--primary c-btn--sm">${t('nav.decisions')}</a>
           <a href="/rapports" data-link class="c-btn c-btn--ghost c-btn--sm">${t('dashboard.weeklyReport')}</a>
           <a href="/cross-ref" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.crossref')}</a>
           <a href="/movers" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.movers')}</a>`)}
+        ${commandSections(cc, regimePayload)}
 
-        <section class="c-hero3d" aria-label="${t('dashboard.heroAria')}">
-          <div class="c-hero3d__scene" aria-hidden="true">
-            <div class="c-hero3d__globe">
-              <span class="c-hero3d__ring c-hero3d__ring--y-0"></span>
-              <span class="c-hero3d__ring c-hero3d__ring--y-45"></span>
-              <span class="c-hero3d__ring c-hero3d__ring--y-90"></span>
-              <span class="c-hero3d__ring c-hero3d__ring--y-135"></span>
-              <span class="c-hero3d__ring c-hero3d__ring--x"></span>
-              <span class="c-hero3d__meridian c-hero3d__meridian--a"></span>
-              <span class="c-hero3d__meridian c-hero3d__meridian--b"></span>
-              <span class="c-hero3d__core"></span>
-              <span class="c-hero3d__orbit"><i></i></span>
-            </div>
-          </div>
-          <div class="c-hero3d__body">
-            <div class="c-card__label">${t('dashboard.heroLabel')}</div>
-            <h2 class="c-hero3d__title">${t('dashboard.heroTitle')}</h2>
-            <p class="t-micro" style="margin:0;">${t('dashboard.heroBody')}</p>
-          </div>
-        </section>
-
+        <h2>${t('cc.forecastRecord')}</h2>
         <div class="c-grid-4">
           <article class="c-card"><div class="c-card__label">${t('dashboard.resolved')}</div><div class="c-card__value">${sc.n_resolved}</div><div class="t-micro">${t('dashboard.open')} : ${sc.n_open} · ${t('dashboard.attested')} : ${sc.n_verified} · ${t('dashboard.excluded')} : ${sc.n_unverified}</div></article>
           <article class="c-card"><div class="c-card__label">${t('dashboard.correctDirection')}</div><div class="c-card__value t-up">${sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : t('common.missing')}</div><div class="t-micro">${t('dashboard.coverage')} : ${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : t('common.na')}</div></article>
@@ -42,6 +23,7 @@
           <article class="c-card"><div class="c-card__label">${t('dashboard.companiesVault')}</div><div class="c-card__value">${overview.companies.length}</div><div class="t-micro">${t('dashboard.vaultIntegrity')} : ${esc(health?.vault?.integrity || 'ok')}</div></article>
         </div>
 
+        <h2>${t('cc.companies')}</h2>
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${esc(t('dashboard.tableAria'))}">
           <table class="c-table c-dashboard-table">
             <thead><tr><th>${t('dashboard.ticker')}</th><th>${t('dashboard.company')}</th><th>${t('dashboard.sector')}</th><th class="is-num">${t('dashboard.price')}</th><th class="is-num">${t('dashboard.targetP50')}</th><th>${t('dashboard.reco')}</th></tr></thead>
@@ -61,7 +43,7 @@
           <div class="c-card__label">${t('dashboard.upcomingDividends')}</div>
           ${overview.upcoming_dividends.length ? `<div class="c-dash-dividends">
             ${overview.upcoming_dividends.map((d) => `
-              <div style="padding:10px;background:var(--bg-void);border:1px solid var(--line-subtle);border-radius:6px;display:grid;gap:4px;">
+              <div>
                 <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><strong class="t-mono">${esc(d.ticker)}</strong><span class="t-mono t-accent">${fmt(d.amount)} ${esc(d.currency)} (${d.yield_pct ? `${fmt(d.yield_pct)} %` : t('common.na')})</span></div>
                 <div class="t-micro">${t('dashboard.announcement')} ${esc(d.announce_date || t('common.na'))} · ${t('dashboard.exDate')} ${esc(d.ex_date || t('common.na'))} · ${t('dashboard.payment')} ${esc(d.pay_date || t('common.na'))}</div>
               </div>
@@ -70,13 +52,7 @@
         </div>
       </div>`;
 
-    // L'écran de démarrage s'efface dès que le tableau de bord est rendu
-    // (pas de délai artificiel : il disparaît dès que le contenu est prêt).
-    const splash = document.getElementById('app-splash');
-    if (splash) {
-      splash.classList.add('is-hidden');
-      splash.addEventListener('transitionend', () => splash.remove(), { once: true });
-    }
+    mountViz();
   }
 
   async function renderAnalyses() {

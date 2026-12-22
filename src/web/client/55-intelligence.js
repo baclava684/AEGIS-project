@@ -146,7 +146,7 @@
             <div class="c-card__label"><span>${esc(latest.week_iso)} · ${t('reports.words', { n: latest.word_count })} · ${t('reports.status')} ${esc(latest.status)}</span>
               <a class="c-btn c-btn--ghost c-btn--sm" href="/api/v1/reports/${encodeURIComponent(latest.week_iso)}/markdown" download="RAPPORT--${esc(latest.week_iso)}.md">${t('reports.download')}</a>
             </div>
-            <pre class="c-code">${esc(latest.markdown)}</pre>
+            <pre class="c-code" tabindex="0">${esc(latest.markdown)}</pre>
           </div>` : `<p>${t('reports.noReport')}</p>`}
         ${data.reports.length > 1 ? `<div class="c-card"><div class="c-card__label">${t('reports.history')}</div>${data.reports.map((r) => `<div style="font-size:13px;display:flex;justify-content:space-between;"><span class="t-mono">${esc(r.week_iso)}</span><span>${t('reports.words', { n: r.word_count })} · ${esc(r.status)} · <a href="/api/v1/reports/${encodeURIComponent(r.week_iso)}/markdown" download style="color:var(--accent);">.md</a></span></div>`).join('')}</div>` : ''}
       </div>`;

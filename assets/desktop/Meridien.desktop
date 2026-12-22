@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Version=1.5
-Name=Méridien
+Name=AEGIS
 GenericName=Terminal d'analyse boursière
 Comment=Analyse multi-couches, prévisions P10–P90 calibrées et mémoire Obsidian
 Exec=__EXEC__

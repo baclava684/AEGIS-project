@@ -306,7 +306,7 @@ if (JSON_OUT) {
   process.stdout.write(`${JSON.stringify(results, null, 2)}\n`);
 } else {
   const { features, panel_scaling: scaling, shared_matrix: shared, evaluation, backtest, calibration } = results.sections;
-  console.log(`Méridien — banc du moteur de découverte (${results.hardware.node}, ${results.hardware.cpu}, ${results.hardware.cores} cœurs)`);
+  console.log(`AEGIS — banc du moteur de découverte (${results.hardware.node}, ${results.hardware.cpu}, ${results.hardware.cores} cœurs)`);
   console.log('');
   console.log(`Variables : ${features.features} définitions sur ${features.bars} barres en ${features.total_ms} ms`);
   console.log(`  → ${features.bars_per_second} barres/s, ${features.feature_values_per_second} valeurs de variable/s`);

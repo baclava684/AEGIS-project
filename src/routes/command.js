@@ -6,6 +6,7 @@ import { defaultTickers } from '../engine/intelligence/engine.js';
 import { driftReport, getModel, listModels, setModelStatus } from '../engine/modelRegistry.js';
 import { archivePortfolio, cancelOrder, createPortfolio, lastFinalDate, openPortfolio, portfolioReport, portfolioView, processPortfolio, setProtection, submitOrder } from '../paper/engine.js';
 import { currentPolicy, POLICY_FIELDS, updatePolicy } from '../risk/policy.js';
+import { isUntrustedSource } from '../engine/marketQuotes.js';
 import { correlationMatrix, stressPortfolio } from '../risk/stress.js';
 
 /**
@@ -36,7 +37,7 @@ export function commandCenter(ctx, now = new Date()) {
   const report = portfolioReport(db, { now });
   const models = listModels(db);
   const drift = driftReport(db);
-  const freshness = db.prepare('SELECT MAX(date) AS last_bar, COUNT(DISTINCT ticker) AS tickers FROM quotes_daily WHERE close > 0').get();
+  const freshness = db.prepare('SELECT MAX(d) AS last_bar, COUNT(d) AS tickers FROM (SELECT (SELECT MAX(q.date) FROM quotes_daily q WHERE q.ticker = c.ticker) AS d FROM companies c)').get();
   const alerts = [];
   if (report && report.protection.state !== 'active') alerts.push({ code: `protection_${report.protection.state}`, level: 'critical', detail: report.protection.reason });
   if (report && report.reconciliation?.ok === false) alerts.push({ code: 'reconciliation_failed', level: 'critical', detail: null });
@@ -86,6 +87,14 @@ export async function handle(c) {
   }
   if (method === 'GET' && pathname === '/api/v1/regime') {
     return sendJson(res, 200, { regime: latestRegime(db), history: regimeHistory(db), drift: driftReport(db), validation: listModels(db).filter((m) => m.kind === 'regime') });
+  }
+
+  // ---- Actualités réelles : métadonnées et lien vers l'éditeur, jamais une ligne de démonstration ----
+  if (method === 'GET' && pathname === '/api/v1/news') {
+    const pg = parsePagination(urlObj, { defaultLimit: 20, maxLimit: 100 });
+    const rows = db.prepare('SELECT id, date, title, source, url, impact, regulation, tickers_json, created FROM news ORDER BY date DESC, rowid DESC LIMIT 1000').all().filter((r) => !isUntrustedSource(r.source));
+    return sendJson(res, 200, { total: rows.length, limit: pg.limit, offset: pg.offset,
+      news: rows.slice(pg.offset, pg.offset + pg.limit).map(({ tickers_json: tickers, regulation, created, ...n }) => ({ ...n, url: /^https?:\/\//.test(n.url || '') ? n.url : null, regulation: regulation === 1, tickers: parse(tickers) || [], retrieved_at: created })) });
   }
 
   // ---- Décisions ----
