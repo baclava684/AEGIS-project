@@ -162,7 +162,8 @@ export const APP_CSS = `
     .c-grid-3 { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; }
     .c-grid-2 { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; }
     .c-asym { display:grid; grid-template-columns:minmax(0,7fr) minmax(0,5fr); gap:12px; align-items:start; }
-    @media (min-width: 1181px) { .c-asym--wide { grid-template-columns:minmax(0,16fr) minmax(0,9fr); } }
+    @media (max-width: 1240px) { .c-asym--wide { grid-template-columns:minmax(0,1fr); } }
+    @media (min-width: 1241px) { .c-asym--wide { grid-template-columns:minmax(0,16fr) minmax(0,9fr); } }
     @media (max-width: 1180px) { .c-grid-4 { grid-template-columns:repeat(2, minmax(0,1fr)); } }
     @media (max-width: 980px) { .c-grid-3, .c-grid-2, .c-asym { grid-template-columns:minmax(0,1fr); } }
     @media (max-width: 520px) { .c-grid-4 { grid-template-columns:minmax(0,1fr); } }
@@ -184,12 +185,14 @@ export const APP_CSS = `
     /* Bandeau de mesures : une grille à filets, pas une collection de cartes. */
     #app-main > div > h1 { padding-bottom:2px; }
     .c-strip, .c-kv { margin:0; }
-    .c-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:1px; background:var(--line-base); border:1px solid var(--line-base); border-radius:var(--r-md); overflow:hidden; }
-    .c-strip > div { background:var(--bg-elev-1); padding:11px 14px; display:grid; gap:3px; align-content:start; min-width:0; }
+    .c-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:1px; background:var(--bg-elev-1); border:1px solid var(--line-base); border-radius:var(--r-md); overflow:hidden; }
+    /* Le filet appartient à la case : une rangée incomplète ne laisse aucun aplat gris. */
+    .c-strip > div { box-shadow:0 0 0 1px var(--line-base); padding:11px 14px; display:grid; gap:3px; align-content:start; min-width:0; }
     .c-strip dt, .c-strip__k { margin:0; font-size:12px; color:var(--text-low); }
     .c-strip dd, .c-strip__v { margin:0; font-family:var(--font-ui); font-size:1.32rem; font-weight:500; line-height:1.25; letter-spacing:-.005em; color:var(--text-hi); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
     .c-strip__n { font-size:12px; color:var(--text-low); line-height:1.4; }
     .c-panel .c-strip { border:0; border-radius:0; grid-template-columns:repeat(2,minmax(0,1fr)); border-bottom:1px solid var(--line-base); }
+    .l-stack > .c-panel > .c-panel__body--flush > .c-strip:only-child { grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); border-bottom:0; }
     .c-strip .is-text { font-family:var(--font-ui); font-size:1rem; font-weight:600; }
 
     .c-kv { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 16px; margin:0; }

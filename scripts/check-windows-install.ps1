@@ -41,8 +41,8 @@ if ($Startup) {
     New-Item -ItemType Directory -Force $Captures | Out-Null
     foreach ($f in $frames) { if ($f.Full) { $f.Full.Save((Join-Path $Captures ('lancement-{0:d5}.png' -f [int]$f.At))) } }
     # Deux vignettes lisibles directement dans le journal.
-    foreach ($want in 4200, 8900) {
-      $pick = $frames | Where-Object { $_.Full } | Sort-Object { [Math]::Abs($_.At - $want) } | Select-Object -First 1
+    foreach ($want in 2600, 4200) {
+      $pick = $frames | Where-Object { $null -ne $_.Full } | Sort-Object -Property @{ Expression = { [Math]::Abs($_.At - $want) } } | Select-Object -First 1
       $thumb = New-Object Drawing.Bitmap 640, 400; $g = [Drawing.Graphics]::FromImage($thumb); $g.DrawImage($pick.Full, 0, 0, 640, 400); $g.Dispose()
       $ms = New-Object IO.MemoryStream; $thumb.Save($ms, [Drawing.Imaging.ImageFormat]::Jpeg); "VIGNETTE $($pick.At) $([Convert]::ToBase64String($ms.ToArray()))"
     }

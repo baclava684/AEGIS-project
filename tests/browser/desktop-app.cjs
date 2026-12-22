@@ -127,6 +127,8 @@ const win = (app, fn, arg) => app.evaluate(({ BrowserWindow }, [src, a]) => new 
     const fresh = path.join(tmp, 'compte'); fs.mkdirSync(fresh, { recursive: true });
     Object.assign(process.env, { HOME: fresh, USERPROFILE: fresh, ENABLE_LIVE_FETCH: 'false', ENABLE_SCHEDULER: 'false', VAULT_AUTO_RELOCATE: 'false' });
     const n = await start({ data: 'ud4' }); await n.app.evaluate(({ dialog }) => { dialog.showMessageBox = async (_w, o) => { globalThis.keyNotice = o; return { response: 1 }; }; });
+    // Windows ignore USERPROFILE pour ce chemin : le dossier personnel du test est imposé, jamais celui du compte.
+    await n.app.evaluate(({ app }, dir) => { app.setPath('home', dir); }, fresh);
     const ask = await n.page('launch/index.html'); await ask.locator('#notice button').nth(1).waitFor(); await wait(300); await shot(ask, '7-premier-lancement');
     await ask.locator('#notice button').nth(1).click(); await n.launched();
     const env = fs.readFileSync(path.join(fresh, 'AEGIS', '.env'), 'utf8'); const key = /^DEFAULT_ADMIN_API_KEY=([0-9a-f]{64})$/m.exec(env)?.[1]; assert.ok(key, 'clé propre au poste');
