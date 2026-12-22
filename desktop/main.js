@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Settings, isWorkspace, prepareWorkspace, visibleBounds } from './settings.js';
+import { text } from './strings.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = app.isPackaged ? path.join(process.resourcesPath, 'server') : path.resolve(HERE, '..');
@@ -28,8 +29,9 @@ if (!app.requestSingleInstanceLock()) app.exit(0);
 
 let settings; let win = null; let launch = null; let server = null; let tray = null;
 let state = 'starting'; // starting → ready → (failed) ; `quitting` prime sur tout
-let origin = null; let quitting = false; let owned = false; let logo = null; let createdEnv = null;
+let origin = null; let quitting = false; let owned = false; let createdEnv = null; let watch = null;
 const queue = [];
+const t = (key, vars) => text(settings?.get('locale'), key, vars);
 
 const logFile = () => path.join(app.getPath('userData'), 'logs', 'aegis.log');
 function openLogStream() {
@@ -46,11 +48,8 @@ const logTail = () => {
 };
 /** Causes connues, dites simplement avec quoi faire. Le message technique reste affiché en dessous. */
 const CAUSES = [
-  [/not a database|malformed|SQLITE_CORRUPT/i, 'La base de données est illisible ou endommagée. Remplacez data/meridien.db par une sauvegarde (dossier .vault-backups/sqlite), puis réessayez.'],
-  [/SQLITE_BUSY|database is locked/i, 'La base est utilisée par un autre programme. Fermez-le, puis réessayez.'],
-  [/ENOSPC|disk is full/i, 'Le disque est plein. Libérez de l’espace, puis réessayez.'],
-  [/EACCES|EPERM|EROFS|readonly/i, 'AEGIS n’a pas le droit d’écrire dans le dossier de données. Vérifiez ses autorisations ou choisissez-en un autre.'],
-  [/Configuration production refusée/i, 'La configuration du fichier .env est refusée en mode production.'],
+  [/not a database|malformed|SQLITE_CORRUPT/i, 'cause.corrupt'], [/SQLITE_BUSY|database is locked/i, 'cause.busy'], [/ENOSPC|disk is full/i, 'cause.full'],
+  [/EACCES|EPERM|EROFS|readonly/i, 'cause.denied'], [/Configuration production refusée/i, 'cause.production'],
 ];
 
 // --- Écran de lancement ---------------------------------------------------------------------------------------------
@@ -62,7 +61,7 @@ function openLaunch() {
   view.setBackgroundColor('#00000000');
   launch = { view, listening: false };
   win.contentView.addChildView(view); fitLaunch();
-  view.webContents.loadFile(path.join(HERE, 'launch', 'index.html'), { query: { intro: settings.get('intro') } });
+  view.webContents.loadFile(path.join(HERE, 'launch', 'index.html'), { query: { intro: settings.get('intro'), lang: settings.get('locale') } });
   view.webContents.on('render-process-gone', () => closeLaunch());
 }
 function fitLaunch() { if (launch && win) { const { width, height } = win.getContentBounds(); launch.view.setBounds({ x: 0, y: 0, width, height }); } }
@@ -79,8 +78,8 @@ function closeLaunch() {
 function settleApp() { win?.webContents.send('launched'); setTimeout(closeLaunch, 60); }
 
 function fail(title, body, detail = '') {
-  state = 'failed'; openLaunch();
-  tell({ type: 'notice', title, body, detail, actions: [{ id: 'retry', label: 'Réessayer' }, { id: 'log', label: 'Ouvrir le journal', keep: true }, { id: 'folder', label: 'Changer de dossier' }, { id: 'quit', label: 'Quitter' }] });
+  clearTimeout(watch); state = 'failed'; openLaunch();
+  tell({ type: 'notice', title: t(title), body: t(body), detail, actions: [{ id: 'retry', label: t('retry') }, { id: 'log', label: t('openLog'), keep: true }, { id: 'folder', label: t('changeFolder') }, { id: 'quit', label: t('quit') }] });
 }
 
 // --- Dossier de données ---------------------------------------------------------------------------------------------
@@ -92,22 +91,29 @@ function resolveWorkspace() {
   return isWorkspace(defaultWorkspace()) ? defaultWorkspace() : null;
 }
 async function chooseWorkspace() {
-  const r = await dialog.showOpenDialog(win, { title: 'Dossier de données AEGIS', defaultPath: settings.get('workspace') || app.getPath('home'), properties: ['openDirectory', 'createDirectory'] });
+  const r = await dialog.showOpenDialog(win, { title: t('folder.dialog'), defaultPath: settings.get('workspace') || app.getPath('home'), properties: ['openDirectory', 'createDirectory'] });
   return r.canceled ? null : r.filePaths[0];
 }
 function askWorkspace() {
-  tell({ type: 'notice', title: 'Où sont vos données ?', body: 'AEGIS garde sa base et votre vault Obsidian dans un dossier de votre ordinateur. Si vous utilisiez déjà AEGIS, choisissez ce dossier pour tout retrouver.',
-    actions: [{ id: 'existing', label: 'Choisir un dossier existant' }, { id: 'create', label: `Créer ${defaultWorkspace()}` }] });
+  tell({ type: 'notice', title: t('ask.title'), body: t('ask.body'), actions: [{ id: 'existing', label: t('ask.existing') }, { id: 'create', label: t('ask.create', { dir: defaultWorkspace() }) }] });
+}
+/** Dossier connu mais introuvable ou vidé (disque débranché, dossier déplacé) : ne jamais y recréer une base vide en silence. */
+function openWorkspace(dir) {
+  if (!dir) return askWorkspace();
+  if (isWorkspace(dir)) return startServer(dir);
+  state = 'failed'; openLaunch();
+  return tell({ type: 'notice', title: t('missing.title'), body: t('missing.body', { dir }),
+    actions: [{ id: 'retry', label: t('retry') }, { id: 'folder', label: t('changeFolder') }, ...(fs.existsSync(dir) ? [{ id: 'here', label: t('missing.create') }] : []), { id: 'quit', label: t('quit') }] });
 }
 function useWorkspace(dir) {
   try {
     const made = prepareWorkspace(dir); if (made.created) createdEnv = made.env;
     settings.set({ workspace: dir }); startServer(dir);
-  } catch (err) { fail('Ce dossier ne peut pas être utilisé', 'AEGIS doit pouvoir y écrire. Choisissez un autre dossier.', err.message); }
+  } catch (err) { fail('folder.refused', 'folder.refusedBody', err.message); }
 }
 function announceKey() {
   const key = /^DEFAULT_ADMIN_API_KEY=(.+)$/m.exec(fs.readFileSync(createdEnv, 'utf8'))?.[1]; const file = createdEnv; createdEnv = null;
-  dialog.showMessageBox(win, { type: 'info', title: 'AEGIS', message: 'Votre clé d’administration est prête', detail: `Elle ouvre une session dans Système > Administration. Elle est enregistrée ici :\n${file}`, buttons: ['Copier la clé', 'Fermer'], defaultId: 0, cancelId: 1, noLink: true })
+  dialog.showMessageBox(win, { type: 'info', title: 'AEGIS', message: t('key.title'), detail: t('key.body', { file }), buttons: [t('key.copy'), t('close')], defaultId: 0, cancelId: 1, noLink: true })
     .then(({ response }) => { if (response === 0 && key) clipboard.writeText(key); });
 }
 
@@ -117,7 +123,7 @@ function startServer(home) {
   const child = utilityProcess.fork(path.join(HERE, 'server-process.js'), [ROOT, home, path.join(app.getPath('userData'), 'code-cache')], { serviceName: 'AEGIS — service local', stdio: 'pipe', cwd: home });
   server = child; let failure = null;
   const log = openLogStream(); child.stdout.pipe(log, { end: false }); child.stderr.pipe(log, { end: false });
-  const slow = setTimeout(() => tell({ type: 'note', text: 'Le démarrage prend plus de temps que d’habitude.' }), 12_000);
+  const slow = setTimeout(() => tell({ type: 'note', text: t('slow') }), 12_000);
   child.on('message', (m) => {
     if (m.type === 'step') { mark(`step_${m.id}`); tell({ type: 'step', id: m.id, detail: m.detail }); if (m.id === 'server') { clearTimeout(slow); openApp(m.detail.port); } }
     else if (m.type === 'existing') {
@@ -133,14 +139,32 @@ function startServer(home) {
     // Arrêt propre demandé par l'application (restauration de base) : le service repart, puis la page se recharge.
     if (code === 0 && state === 'ready') { openLaunch(); startServer(home); return; }
     const cause = failure && CAUSES.find(([re]) => re.test(`${failure.code || ''} ${failure.message}`))?.[1];
-    fail(state === 'ready' ? 'Le service AEGIS s’est arrêté' : 'AEGIS n’a pas pu démarrer',
-      cause || (failure ? 'Le service local a signalé une erreur au démarrage.' : 'Le service local s’est arrêté sans donner de raison. Vos données enregistrées sont intactes.'), failure?.message || logTail());
+    fail(state === 'ready' ? 'service.stopped' : 'start.failed', cause || (failure ? 'start.reported' : 'service.silent'), failure?.message || logTail());
   });
 }
 
+/** Nouvel essai : jamais deux services sur la même base, celui qui tourne encore est d'abord arrêté. */
+async function restart(dir) {
+  const old = server;
+  if (old) { owned = false; const gone = new Promise((resolve) => { old.once('exit', resolve); }); old.postMessage({ type: 'shutdown' }); setTimeout(() => old.kill(), 8000).unref(); await gone; }
+  openWorkspace(dir);
+}
+
+/** Adresse numérique : « localhost » ferait d'abord essayer IPv6, où rien n'écoute (jusqu'à 300 ms perdues sous Windows). */
 function openApp(port) {
-  origin = `http://localhost:${port}`; logo = null;
-  win.webContents.loadURL(`${origin}/`).catch((err) => { if (!quitting && err.code !== 'ERR_ABORTED') fail('L’interface ne répond pas', 'Le service local a démarré, mais la page n’a pas pu être chargée.', err.message); });
+  origin = `http://127.0.0.1:${port}`; clearTimeout(watch);
+  watch = setTimeout(() => fail('page.silent', 'page.silentBody'), 45_000);
+  win.webContents.loadURL(`${origin}/`).then(() => {
+    // Page chargée mais jamais déclarée prête (instance d'une autre version, erreur dans la page) : elle est montrée telle
+    // quelle. L'animation ne doit rien cacher.
+    clearTimeout(watch); watch = setTimeout(() => { if (state === 'starting' && !quitting) appReady(null); }, 12_000);
+  }).catch((err) => { if (!quitting && err.code !== 'ERR_ABORTED') fail('page.silent', 'page.silentBody', err.message); });
+}
+function appReady(rect) {
+  clearTimeout(watch); mark('interface'); state = 'ready';
+  if (!launch) { win.webContents.send('launched'); return; }
+  const logo = rect && ['x', 'y', 'size'].every((k) => Number.isFinite(rect[k])) ? rect : null;
+  tell({ type: 'step', id: 'interface', detail: {} }); tell({ type: 'ready', logo });
 }
 
 // --- Fenêtre --------------------------------------------------------------------------------------------------------
@@ -175,7 +199,12 @@ function createWindow() {
   // La page ne sort jamais du service local ; un lien externe s'ouvre dans le navigateur.
   webContents.on('will-navigate', (event, url) => { if (!origin || new URL(url).origin !== origin) { event.preventDefault(); openExternal(url); } });
   webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' }; });
-  webContents.on('render-process-gone', (_e, d) => { if (!quitting && d.reason !== 'clean-exit' && origin) webContents.reload(); });
+  const crashes = [];
+  webContents.on('render-process-gone', (_e, d) => {
+    if (quitting || d.reason === 'clean-exit' || !origin) return;
+    crashes.push(Date.now());
+    if (crashes.filter((at) => Date.now() - at < 60_000).length > 3) { crashes.length = 0; fail('page.crashed', 'page.crashedBody', d.reason); } else webContents.reload();
+  });
   webContents.session.setPermissionRequestHandler((_wc, permission, done) => done(permission === 'clipboard-sanitized-write'));
 }
 function openExternal(url) { try { if (['https:', 'http:', 'obsidian:'].includes(new URL(url).protocol)) shell.openExternal(url); } catch { /* adresse invalide ignorée */ } }
@@ -188,14 +217,17 @@ function show() {
 function keepInBackground() {
   if (!tray) {
     try {
-      tray = new Tray(path.join(HERE, 'build', 'tray.png')); tray.setToolTip('AEGIS — collecte active'); tray.on('click', show);
-      tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Ouvrir AEGIS', click: show }, { type: 'separator' }, { label: 'Quitter', click: quit }]));
+      tray = new Tray(path.join(HERE, 'build', 'tray.png')); tray.on('click', show); labelTray();
     } catch { /* bureau sans zone de notification : l'icône de l'application rouvre la fenêtre */ }
   }
   if (!settings.get('backgroundNoticeShown') && Notification.isSupported()) {
-    new Notification({ title: 'AEGIS reste actif', body: 'La collecte continue en arrière-plan. Pour tout arrêter : Fichier > Quitter, ou l’icône de la zone de notification.' }).show();
+    new Notification({ title: t('bg.title'), body: t('bg.body', { keys: process.platform === 'darwin' ? 'Cmd+Q' : 'Ctrl+Q' }) }).show();
     settings.set({ backgroundNoticeShown: true });
   }
+}
+function labelTray() {
+  tray?.setToolTip(t('tray.tip'));
+  tray?.setContextMenu(Menu.buildFromTemplate([{ label: t('tray.open'), click: show }, { type: 'separator' }, { label: t('quit'), click: quit }]));
 }
 function quit() {
   if (quitting) return;
@@ -212,9 +244,9 @@ function buildMenu() {
   const mac = process.platform === 'darwin';
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(mac ? [{ role: 'appMenu' }] : []),
-    { label: 'Fichier', submenu: [{ label: 'Changer de dossier de données…', click: () => act('folder') }, { label: 'Ouvrir le journal', click: () => act('log') }, { type: 'separator' }, { label: 'Quitter', accelerator: 'CmdOrCtrl+Q', click: quit }] },
-    { role: 'editMenu', label: 'Édition' },
-    { label: 'Affichage', submenu: [{ role: 'reload', label: 'Recharger' }, { type: 'separator' }, { role: 'resetZoom', label: 'Taille réelle' }, { role: 'zoomIn', label: 'Agrandir' }, { role: 'zoomOut', label: 'Réduire' }, { type: 'separator' }, { role: 'togglefullscreen', label: 'Plein écran', accelerator: mac ? 'Ctrl+Cmd+F' : 'F11' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }])] },
+    { label: t('menu.file'), submenu: [{ label: t('menu.folder'), click: () => act('folder') }, { label: t('openLog'), click: () => act('log') }, { type: 'separator' }, { label: t('quit'), accelerator: 'CmdOrCtrl+Q', click: quit }] },
+    { role: 'editMenu', label: t('menu.edit') },
+    { label: t('menu.view'), submenu: [{ role: 'reload', label: t('menu.reload') }, { type: 'separator' }, { role: 'resetZoom', label: t('menu.reset') }, { role: 'zoomIn', label: t('menu.in') }, { role: 'zoomOut', label: t('menu.out') }, { type: 'separator' }, { role: 'togglefullscreen', label: t('menu.full'), accelerator: mac ? 'Ctrl+Cmd+F' : 'F11' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }])] },
   ]));
 }
 
@@ -223,11 +255,12 @@ async function act(id) {
   if (id === 'log') return shell.openPath(logFile());
   if (id === 'data') return shell.openPath(resolveWorkspace() || app.getPath('home'));
   if (id === 'quit') return quit();
-  if (id === 'retry') { const dir = resolveWorkspace(); return dir ? startServer(dir) : askWorkspace(); }
+  if (id === 'retry') return restart(resolveWorkspace());
+  if (id === 'here') return useWorkspace(resolveWorkspace());
   if (id === 'create') return useWorkspace(defaultWorkspace());
   if (id === 'existing' || id === 'folder') {
     const dir = await chooseWorkspace();
-    if (!dir) { if (!server) (resolveWorkspace() ? fail('Aucun dossier choisi', 'Choisissez un dossier de données ou réessayez avec le précédent.') : askWorkspace()); return null; }
+    if (!dir) { if (!server) (resolveWorkspace() ? fail('folder.none', 'folder.noneBody') : askWorkspace()); return null; }
     if (!server) return useWorkspace(dir);
     if (!isWorkspace(dir)) prepareWorkspace(dir);
     settings.set({ workspace: dir }); app.relaunch(); return quit();
@@ -244,21 +277,23 @@ ipcMain.on('launch', (event, message) => {
   else if (message.type === 'done') { marks.animation = message.detail; settleApp(); }
 });
 const fromApp = (event) => win && event.sender === win.webContents && origin && event.senderFrame?.origin === origin;
-ipcMain.on('app-ready', (event, rect) => {
-  if (!fromApp(event)) return;
-  mark('interface'); state = 'ready';
-  logo = rect && ['x', 'y', 'size'].every((k) => Number.isFinite(rect[k])) ? rect : null;
-  if (!launch) { win.webContents.send('launched'); return; }
-  tell({ type: 'step', id: 'interface', detail: {} }); tell({ type: 'ready', logo });
-});
+ipcMain.on('app-ready', (event, rect) => { if (fromApp(event)) appReady(rect); });
 const publicSettings = () => ({ intro: settings.get('intro'), background: settings.get('background'), workspace: resolveWorkspace(), owned, version: app.getVersion() });
 ipcMain.handle('desktop:settings', (event) => (fromApp(event) ? publicSettings() : null));
-ipcMain.handle('desktop:update', (event, changes) => { if (!fromApp(event)) return null; const { intro, background } = changes || {}; settings.set({ ...(intro === undefined ? {} : { intro }), ...(background === undefined ? {} : { background }) }); return publicSettings(); });
-ipcMain.handle('desktop:act', (event, id) => (fromApp(event) && ['log', 'data', 'folder'].includes(id) ? act(id).then(() => true) : false));
+ipcMain.handle('desktop:update', (event, changes) => {
+  if (!fromApp(event)) return null;
+  const allowed = Object.fromEntries(['intro', 'background', 'locale'].filter((k) => changes?.[k] !== undefined && changes[k] !== settings.get(k)).map((k) => [k, changes[k]]));
+  if (Object.keys(allowed).length) settings.set(allowed);
+  if (allowed.locale) { buildMenu(); labelTray(); }
+  return publicSettings();
+});
+ipcMain.handle('desktop:act', (event, id) => (fromApp(event) && ['log', 'data', 'folder', 'quit'].includes(id) ? act(id).then(() => true) : false));
 
 function writeMetrics() { if (process.env.AEGIS_METRICS) fs.writeFileSync(process.env.AEGIS_METRICS, JSON.stringify(marks, null, 2)); }
 
-app.on('second-instance', show);
+// Icône recliquée pendant l'arrêt (écritures en cours de fin) : AEGIS repart dès qu'il est arrêté, au lieu de montrer une fenêtre mourante.
+let reopening = false;
+app.on('second-instance', () => { if (!quitting) show(); else if (!reopening) { reopening = true; app.relaunch(); } });
 app.on('activate', show);
 app.on('before-quit', (event) => { if (!quitting) { event.preventDefault(); quit(); } });
 app.on('window-all-closed', () => { if (quitting) app.quit(); });
@@ -268,6 +303,5 @@ app.whenReady().then(() => {
   // Sans langue déclarée, Chromium ne télécharge aucun dictionnaire.
   session.defaultSession.setSpellCheckerLanguages([]); session.defaultSession.setSpellCheckerEnabled(false);
   buildMenu(); createWindow(); openLaunch();
-  const home = resolveWorkspace();
-  if (home) startServer(home); else askWorkspace();
+  openWorkspace(resolveWorkspace());
 });

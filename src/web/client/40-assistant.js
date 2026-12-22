@@ -5,7 +5,7 @@
     try { list = await api('/api/v1/assistant/conversations'); }
     catch (err) {
       if (![401, 403].includes(err.status)) throw err;
-      root.innerHTML = `<section class="c-card" style="max-width:60ch;"><h1>${t('assistant.title')}</h1><p>${err.status === 401 ? t('assistant.loginRequired') : esc(err.message)}</p><a href="/admin" data-link class="c-btn">${t('research.lockedCta')}</a></section>`;
+      root.innerHTML = authGate(t('assistant.title'), err.status === 401 ? t('assistant.loginRequired') : esc(err.message));
       return;
     }
     const currentId = selectedId || list.conversations[0]?.id || null;

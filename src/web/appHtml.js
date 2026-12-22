@@ -59,7 +59,7 @@ export function renderLiveAppHtml({ brandName = BRAND_NAME, initialRoute = '/', 
 
   <header class="c-header">
     <div class="l-wrap c-header__inner">
-      <button type="button" class="c-burger" id="nav-burger" aria-expanded="false" aria-controls="app-side" aria-label="${tr('nav.menu')}"><i></i><i></i><i></i></button>
+      <button type="button" class="c-burger" id="nav-burger" aria-expanded="false" aria-controls="app-side" data-i18n-aria="nav.menu" aria-label="${tr('nav.menu')}"><i></i><i></i><i></i></button>
       <a href="/" class="c-brand" data-link>
         ${markSvg({ className: 'c-brand__logo' })}
         <span>${safeBrand}</span>
@@ -79,7 +79,7 @@ export function renderLiveAppHtml({ brandName = BRAND_NAME, initialRoute = '/', 
 
   <div class="l-shell">
     <aside class="c-side" id="app-side">
-      <nav class="c-nav" aria-label="${tr('common.mainNav')}" id="main-nav">
+      <nav class="c-nav" data-i18n-aria="common.mainNav" aria-label="${tr('common.mainNav')}" id="main-nav">
         ${renderNavigation(tr, initialRoute)}
       </nav>
     </aside>

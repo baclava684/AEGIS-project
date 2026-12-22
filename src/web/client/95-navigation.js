@@ -233,5 +233,6 @@
   } catch { /* sans stockage */ }
   refreshSessionBadge();
   refreshHealth();
+  syncDesktopLocale();
   const startRoute = config.initialRoute || window.location.pathname;
   navigate(startRoute === '/' && prefs.home !== '/' ? prefs.home : startRoute, startRoute === '/' && prefs.home !== '/');

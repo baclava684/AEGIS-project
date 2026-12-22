@@ -13,6 +13,8 @@
   const canvas = document.getElementById('scene'); const g = canvas.getContext('2d', { alpha: true });
   const $ = (id) => document.getElementById(id);
   const query = new URLSearchParams(location.search);
+  const say = (fr, en) => (query.get('lang') === 'en' ? en : fr);
+  document.documentElement.lang = say('fr', 'en'); $('boot').setAttribute('aria-label', say('Démarrage d’AEGIS', 'Starting AEGIS'));
   const mode = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : (query.get('intro') || 'full');
 
   // --- Mathématiques ------------------------------------------------------------------------------------------
@@ -187,19 +189,25 @@
 
   // --- Étapes réelles ------------------------------------------------------------------------------------------------
   const STEPS = [
-    ['window', 'Fenêtre'], ['database', 'Infrastructure de données'], ['memory', 'Mémoire Obsidian'], ['sources', 'Sources de marché'],
-    ['analysis', 'Intelligence financière'], ['risk', 'Risque et portefeuille simulé'], ['server', 'Service local'], ['interface', 'Interface'],
+    ['window', 'Fenêtre', 'Window'],
+    ['database', 'Infrastructure de données', 'Data infrastructure'],
+    ['memory', 'Mémoire Obsidian', 'Obsidian memory'],
+    ['sources', 'Sources de marché', 'Market sources'],
+    ['analysis', 'Intelligence financière', 'Financial intelligence'],
+    ['risk', 'Risque et portefeuille simulé', 'Risk and simulated portfolio'],
+    ['server', 'Service local', 'Local service'],
+    ['interface', 'Interface', 'Interface'],
   ];
   const DETAIL = {
-    database: (d) => (d.migrations_applied ? `${d.migrations_applied} migration(s) appliquée(s)` : 'schéma à jour'),
-    memory: (d) => (d.mode === 'rest' ? 'API Obsidian' : 'dossier local'),
-    sources: (d) => (d.live ? `${d.configured} configurées` : 'collecte désactivée'),
+    database: (d) => (d.migrations_applied ? `${d.migrations_applied} ${say('migration(s) appliquée(s)', 'migration(s) applied')}` : say('schéma à jour', 'schema up to date')),
+    memory: (d) => (d.mode === 'rest' ? 'API Obsidian' : say('dossier local', 'local folder')),
+    sources: (d) => (d.live ? `${d.configured} ${say('configurées', 'configured')}` : say('collecte désactivée', 'collection disabled')),
     analysis: (d) => `${d.modules} modules`,
-    risk: (d) => (d.protection === 'shutdown' ? 'arrêt d’urgence actif' : d.protection === 'suspended' ? 'simulation suspendue' : d.portfolio ? `politique v${d.policy_version}` : 'aucun portefeuille'),
-    server: (d) => (d.existing ? 'instance déjà active' : `port ${d.port}`),
+    risk: (d) => (d.protection === 'shutdown' ? say('arrêt d’urgence actif', 'emergency stop active') : d.protection === 'suspended' ? say('simulation suspendue', 'simulation suspended') : d.portfolio ? `${say('politique', 'policy')} v${d.policy_version}` : say('aucun portefeuille', 'no portfolio')),
+    server: (d) => (d.existing ? say('instance déjà active', 'already running') : `port ${d.port}`),
   };
   const done = new Map(); let shown = 0;
-  $('steps').innerHTML = STEPS.map(([id, label]) => `<li data-step="${id}"><i></i><span>${label}</span><span></span></li>`).join('');
+  $('steps').innerHTML = STEPS.map(([id, fr, en]) => `<li data-step="${id}"><i></i><span>${say(fr, en)}</span><span></span></li>`).join('');
   function drawSteps(t) {
     // Une étape n'est cochée que si son message est arrivé ; l'affichage suit l'ordre et peut seulement être en retard.
     while (shown < STEPS.length && done.has(STEPS[shown][0]) && t > T.steps + 0.1 + shown * 0.055) {

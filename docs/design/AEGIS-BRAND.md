@@ -47,6 +47,15 @@ Phrases courtes, verbes d'action, motif avant détail. Pas de promesse de perfor
 Sept catégories, une seule ouverte à la fois, mémorisée. La source unique est `src/web/navigation.js`. Clavier : flèches, Début,
 Fin, et Ctrl+K pour aller à une page ou à un titre. Sous 980 px, la barre devient un panneau.
 
+## Mise en page
+
+- Contenu aligné à gauche, contre la barre latérale, jusqu'à 2 200 px. Au-delà, « Pleine largeur » dans Paramètres.
+- `c-desk` : le centre de commande est un seul quadrillage (4 colonnes dès 1 700 px, puis 3, 2 et 1), panneaux de même hauteur.
+- `c-strip` : la rangée se divise en 6, 3 ou 2 pour ne jamais laisser une case seule. `c-bars` : libellés, barres et valeurs alignés.
+- `c-filters` : filtres sur une ligne, champs compacts. `c-doc` : document lisible avec sommaire fixe (rapport hebdomadaire).
+- `authGate` : une page réservée dit ce qu'il faut et propose de se connecter ; ce n'est pas une erreur.
+- `emptyRow` : un tableau vide explique pourquoi. Les tâches et les sources portent un nom clair, le code technique reste au survol.
+
 ## Ce que l'interface évite
 
 | Tic d'interface générée | Règle AEGIS |

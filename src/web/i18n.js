@@ -292,7 +292,7 @@ const FR = {
   'forecasts.brier': 'Brier',
   'forecasts.attested': 'attesté',
   'forecasts.unverified': 'non vérifié ou démo',
-  'forecasts.pagination': '{total} prévisions · {limit} affichées (pagination : ?limit=&offset=)',
+  'forecasts.pagination': '{total} prévision(s), {shown} affichée(s)',
 
   'recommendations.title': 'Recommandations datées',
   'recommendations.buy': 'Acheter',
@@ -395,7 +395,7 @@ const FR = {
   'journal.title': 'Journal',
   'journal.methodLink': 'Méthode',
   'journal.noPosts': 'Aucun article publié.',
-  'journal.articles': '{total} article(s) · pagination : ?limit=&offset=',
+  'journal.articles': '{total} article(s)',
   'journal.back': '← Journal',
 
   'method.title': 'Méthode AEGIS',
@@ -1151,7 +1151,7 @@ const FR = {
   'settings.themeHelp': 'Le thème clair ou sombre est conservé dans ce navigateur.',
   'settings.themeDark': 'Sombre',
   'settings.themeLight': 'Clair',
-  'settings.introFull': 'Personnalisez entièrement le terminal sans passer par la console : chaque réglage s’applique immédiatement et reste enregistré dans ce navigateur. Les couleurs sont corrigées automatiquement pour rester lisibles (contraste WCAG 2.2 AA).',
+  'settings.introFull': 'Personnalisez entièrement le terminal sans passer par la console : chaque réglage s’applique immédiatement et reste enregistré sur cet appareil. Les couleurs sont corrigées automatiquement pour rester lisibles (contraste WCAG 2.2 AA).',
   'settings.themeHelpFull': '« Système » suit automatiquement le réglage clair/sombre de votre ordinateur.',
   'settings.theme.dark': 'Sombre',
   'settings.theme.light': 'Clair',
@@ -2009,7 +2009,7 @@ const EN = {
   'forecasts.brier': 'Brier',
   'forecasts.attested': 'verified',
   'forecasts.unverified': 'unverified or demo',
-  'forecasts.pagination': '{total} forecasts · {limit} shown (pagination: ?limit=&offset=)',
+  'forecasts.pagination': '{total} forecast(s), {shown} shown',
 
   'recommendations.title': 'Dated recommendations',
   'recommendations.buy': 'Buy',
@@ -2112,7 +2112,7 @@ const EN = {
   'journal.title': 'Journal',
   'journal.methodLink': 'Method',
   'journal.noPosts': 'No articles published.',
-  'journal.articles': '{total} article(s) · pagination: ?limit=&offset=',
+  'journal.articles': '{total} article(s)',
   'journal.back': '← Journal',
 
   'method.title': 'AEGIS Method',
@@ -2868,7 +2868,7 @@ const EN = {
   'settings.themeHelp': 'The light or dark theme is stored in this browser.',
   'settings.themeDark': 'Dark',
   'settings.themeLight': 'Light',
-  'settings.introFull': 'Customise the whole terminal without using the console: every setting applies instantly and is saved in this browser. Colours are automatically corrected to stay readable (WCAG 2.2 AA contrast).',
+  'settings.introFull': 'Customise the whole terminal without using the console: every setting applies instantly and is saved on this device. Colours are automatically corrected to stay readable (WCAG 2.2 AA contrast).',
   'settings.themeHelpFull': '“System” automatically follows your computer’s light/dark setting.',
   'settings.theme.dark': 'Dark',
   'settings.theme.light': 'Light',

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Settings, isWorkspace, prepareWorkspace, sanitizeSettings, visibleBounds } from '../desktop/settings.js';
+import { TEXT_KEYS, isTranslated, text } from '../desktop/strings.js';
 import { NAV_GROUPS, renderNavigation } from '../src/web/navigation.js';
 import { renderLiveAppHtml } from '../src/web/appHtml.js';
 import { MARK } from '../src/web/brand.js';
@@ -45,7 +46,7 @@ test('Écran de lancement : autonome, tracé de la marque, étapes jamais simul�
   assert.ok(js.includes('[[9.5, 24], [25, 17], [25, -5.5], [9.5, -21]]'), 'flancs du symbole (repère centré en 32,32)');
   assert.match(js, /prefers-reduced-motion/);
   assert.doesNotMatch(js, /%'|pourcent/i, 'aucun pourcentage affiché');
-  const steps = [...js.matchAll(/^ {4}((?:\['\w+', '[^']+'\],? ?)+)$/gm)].flatMap((m) => [...m[1].matchAll(/\['(\w+)'/g)].map((x) => x[1]));
+  const steps = [...js.matchAll(/^ {4}\['(\w+)', '[^']+', '[^']+'\],$/gm)].map((m) => m[1]);
   const emitted = [...(read('src/app.js') + read('src/server.js')).matchAll(/(?:phase|onPhase)\('(\w+)'/g)].map((m) => m[1]);
   assert.deepEqual(steps, ['window', ...emitted, 'interface'], 'chaque ligne correspond à un événement réel');
 });
@@ -54,14 +55,14 @@ test('Processus principal : isolation, liste fermée d’actions, aucun accès N
   const main = read('desktop/main.js');
   assert.equal(main.match(/sandbox: true, contextIsolation: true, nodeIntegration: false/g).length, 2);
   assert.doesNotMatch(main, /nodeIntegration: true|webSecurity: false|contextIsolation: false|enableRemoteModule/);
-  assert.match(main, /\['log', 'data', 'folder'\]\.includes\(id\)/);
+  assert.match(main, /\['log', 'data', 'folder', 'quit'\]\.includes\(id\)/);
   assert.match(main, /senderFrame\?\.origin === origin/);
   const preload = read('desktop/app-preload.cjs');
   assert.doesNotMatch(preload, /exposeInMainWorld\([^)]*ipcRenderer\s*[,)]/);
 });
 
 test('Réglages du poste : valeurs aberrantes ignorées, écriture atomique, écran débranché', () => {
-  assert.deepEqual(sanitizeSettings({ intro: 'x', background: 'oui', workspace: 'relatif', window: { width: 5, height: 5 } }), { workspace: null, intro: 'full', background: true, backgroundNoticeShown: false, window: null });
+  assert.deepEqual(sanitizeSettings({ intro: 'x', background: 'oui', workspace: 'relatif', window: { width: 5, height: 5 } }), { workspace: null, intro: 'full', background: true, backgroundNoticeShown: false, locale: 'fr', window: null });
   const dir = tmp(); const file = path.join(dir, 'a', 'settings.json'); const s = new Settings(file);
   s.set({ intro: 'short', background: false }); assert.equal(new Settings(file).get('intro'), 'short');
   fs.writeFileSync(file, '{abîmé'); assert.equal(new Settings(file).get('intro'), 'full');
@@ -111,4 +112,13 @@ test('Provenance : comptage des cours par index partiel, sans relire la table', 
     assert.match(plan, /idx_quotes_(demo|legacy)_source/, plan);
   }
   db.close();
+});
+
+test('Textes natifs : chaque clé employée existe, dans les deux langues, et aucune ne reste inutilisée', () => {
+  const main = read('desktop/main.js');
+  assert.deepEqual(TEXT_KEYS.filter((key) => !isTranslated(key)), []);
+  for (const [, key] of main.matchAll(/\bt\('([\w.]+)'/g)) assert.ok(TEXT_KEYS.includes(key), key);
+  assert.deepEqual(TEXT_KEYS.filter((key) => !main.includes(`'${key}'`)), []);
+  assert.equal(text('en', 'ask.create', { dir: '/x' }), 'Create /x'); assert.equal(text(undefined, 'quit'), 'Quitter');
+  assert.doesNotMatch(main, /[éèàêîôç][^'\n]*'\s*[,)}]/, 'aucun texte français écrit en dur dans le processus principal');
 });

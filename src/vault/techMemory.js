@@ -210,7 +210,8 @@ export async function syncTechnicalMemory(vault, { rootDir, providers = null } =
     try {
       const res = await vault.upsertNote(note, { skipUnchanged: true });
       if (res?.unchanged) result.unchanged += 1; else result.written += 1;
-    } catch {
+    } catch (err) {
+      if (err?.code === 'VAULT_SYNC_ABORTED') throw err; // arrêt demandé : ne pas parcourir le reste
       result.failed += 1;
     }
   } });

@@ -1,14 +1,50 @@
 ﻿<#
   Installe l'installeur construit sans assistant, puis vérifie ce que l'utilisateur voit : raccourci du Bureau, menu Démarrer,
   icône réellement portée par l'exécutable. Avec -Startup : filme le lancement depuis le raccourci et refuse toute image
-  blanche. Avec -Uninstall : désinstalle et vérifie que les données restent en place.
+  blanche. Avec -Launcher : essaie l'ancien lanceur Meridien.bat (application si elle est installée, navigateur sinon).
+  Avec -Uninstall : désinstalle et vérifie que les données restent en place.
 #>
-param([string]$Captures = '', [switch]$Uninstall, [switch]$Startup)
+param([string]$Captures = '', [switch]$Uninstall, [switch]$Startup, [ValidateSet('', 'app', 'browser')][string]$Launcher = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'AEGIS.lnk'
 $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'AEGIS.lnk'
 function Target([string]$Link) { (New-Object -ComObject WScript.Shell).CreateShortcut($Link).TargetPath }
+# L'icône affichée par Windows est lue dans le fichier lui-même, puis comparée aux couleurs de la marque.
+function Test-Icon([string]$File, [string]$Name) {
+  Add-Type -AssemblyName System.Drawing
+  $icon = [Drawing.Icon]::ExtractAssociatedIcon($File).ToBitmap()
+  $green = 0; $light = 0; $dark = 0
+  for ($x = 0; $x -lt $icon.Width; $x++) { for ($y = 0; $y -lt $icon.Height; $y++) {
+    $p = $icon.GetPixel($x, $y); if ($p.A -lt 128) { continue }
+    if ($p.G -gt 110 -and $p.G -gt $p.R + 50) { $green++ } elseif ($p.R -gt 180 -and $p.G -gt 180) { $light++ } elseif ($p.R -lt 40 -and $p.G -lt 40) { $dark++ }
+  } }
+  Write-Host "Icône ($Name) $($icon.Width)x$($icon.Height) : vert $green, clair $light, sombre $dark pixels"
+  if ($green -lt 40 -or $light -lt 80 -or $dark -lt 200) { throw "Ce fichier ne porte pas l'icône AEGIS : $File" }
+  if ($Captures) { New-Item -ItemType Directory -Force $Captures | Out-Null; $icon.Save((Join-Path $Captures "icone-$Name.png")) }
+}
+
+if ($Launcher) {
+  $env:ENABLE_LIVE_FETCH = 'false'; $env:ENABLE_SCHEDULER = 'false'; $env:VAULT_AUTO_RELOCATE = 'false'
+  $env:AEGIS_USER_DATA = Join-Path $env:RUNNER_TEMP 'aegis-lanceur'; $env:AEGIS_METRICS = Join-Path $env:RUNNER_TEMP 'lanceur.json'
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  $script = Start-Process cmd -ArgumentList '/c', (Join-Path $root 'assets\desktop\Meridien.bat') -PassThru -WindowStyle Minimized
+  $ok = $false
+  foreach ($i in 1..200) {
+    if ($Launcher -eq 'app') { $ok = Test-Path $env:AEGIS_METRICS } else { try { $ok = (Invoke-WebRequest 'http://127.0.0.1:3000/health' -TimeoutSec 2).StatusCode -eq 200 } catch { $ok = $false } }
+    if ($ok) { break }; Start-Sleep -Milliseconds 300
+  }
+  $app = @(Get-Process AEGIS -ErrorAction SilentlyContinue)
+  if ($Launcher -eq 'app') { $app | Stop-Process -Force }
+  else {
+    if ($app.Count) { throw 'Application inattendue : elle devrait être désinstallée.' }
+    Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
+    if (-not $script.HasExited) { Stop-Process -Id $script.Id -Force -ErrorAction SilentlyContinue }
+  }
+  if (-not $ok) { throw "Meridien.bat n'a rien ouvert ($Launcher)." }
+  "Ancien lanceur ($Launcher) : prêt en $([Math]::Round($clock.Elapsed.TotalSeconds, 1)) s."
+  return
+}
 
 if ($Startup) {
   Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -78,17 +114,8 @@ $exe = Target $desktop
 if (-not (Test-Path $exe)) { throw "Le raccourci pointe vers un fichier absent : $exe" }
 "Installé en $([int]$clock.Elapsed.TotalSeconds) s : $exe ($([int]($setup.Length / 1MB)) Mo)"
 
-# L'icône affichée par Windows est lue dans l'exécutable installé, puis comparée aux couleurs de la marque.
-Add-Type -AssemblyName System.Drawing
-$icon = [Drawing.Icon]::ExtractAssociatedIcon($exe).ToBitmap()
-$green = 0; $light = 0; $dark = 0
-for ($x = 0; $x -lt $icon.Width; $x++) { for ($y = 0; $y -lt $icon.Height; $y++) {
-  $p = $icon.GetPixel($x, $y); if ($p.A -lt 128) { continue }
-  if ($p.G -gt 110 -and $p.G -gt $p.R + 50) { $green++ } elseif ($p.R -gt 180 -and $p.G -gt 180) { $light++ } elseif ($p.R -lt 40 -and $p.G -lt 40) { $dark++ }
-} }
-"Icône installée $($icon.Width)x$($icon.Height) : vert $green, clair $light, sombre $dark pixels"
-if ($green -lt 40 -or $light -lt 80 -or $dark -lt 200) { throw "L'exécutable installé ne porte pas l'icône AEGIS." }
-if ($Captures) { New-Item -ItemType Directory -Force $Captures | Out-Null; $icon.Save((Join-Path $Captures 'icone-installee.png')) }
+Test-Icon $exe 'installee'
+Test-Icon $setup.FullName 'installeur'
 $info = (Get-Item $exe).VersionInfo
 "Fiche du programme : $($info.ProductName) $($info.ProductVersion) - $($info.FileDescription)"
 if ($info.ProductName -ne 'AEGIS') { throw 'Nom de produit inattendu.' }
