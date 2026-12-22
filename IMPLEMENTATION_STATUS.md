@@ -4,7 +4,9 @@
 
 | Area | Status | Verification |
 |---|---|---|
-| Identity, design system, terminal, presentation | Done | Chromium: 32 pages, 4 combinations, axe WCAG 2.2 AA |
+| Identity, design system, terminal, presentation | Done | Chromium: 36 pages, 4 combinations, axe WCAG 2.2 AA |
+| Desktop application, launch screen, installers | Done on Linux and Windows; macOS never built | Sixteen journeys on the installed application |
+| Navigation in seven categories, institutional dark theme | Done | Chromium: 36 pages, 4 combinations |
 | Twelve modules and decision engine | Done | Tests 122 and 126 |
 | Independent risk engine, stress tests | Done | Test 123 |
 | Simulated portfolio, resume, reconciliation | Done | Test 124 |

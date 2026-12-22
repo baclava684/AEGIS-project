@@ -28,7 +28,7 @@ class El {
     this.textContent = '';
     this.value = '';
     this.checked = false;
-    this.classList = { add() {}, remove() {}, toggle() {} };
+    this.classList = { add() {}, remove() {}, toggle() {}, contains() { return false; } };
   }
 
   set innerHTML(v) {
@@ -267,6 +267,9 @@ test('SPA : toutes les pages se rendent sans erreur (vue globale, analyses, soci
     await ui.navigate('/simulation', 'Portefeuille simulé');
     assert.ok(!ui.root.innerHTML.includes('id="sim-create"'), 'création réservée aux sessions autorisées');
     await ui.navigate('/risque', 'Centre de risque');
+    await ui.navigate('/risque/resistance', 'Tests de résistance');
+    await ui.navigate('/risque/politique', 'Politique de risque');
+    await ui.navigate('/portefeuille', 'Portefeuille simulé');
     assert.ok(!ui.root.innerHTML.includes('id="risk-protect"') && !ui.root.innerHTML.includes('id="risk-policy"'), 'aucune commande de risque sans session');
     await ui.navigate('/modeles', 'Modèles et validation');
     assert.ok(ui.root.innerHTML.includes('research:validate'), 'la page indique comment lancer l’étude');
@@ -277,7 +280,7 @@ test('SPA : toutes les pages se rendent sans erreur (vue globale, analyses, soci
     assert.ok(ui.root.innerHTML.includes('name="_company"'), 'honeypot présent');
     await ui.navigate('/styleguide', 'Styleguide');
     assert.ok(ui.root.innerHTML.includes('Accessibilité'));
-    await ui.navigate('/status', 'Santé, Jobs');
+    await ui.navigate('/status', 'État du système');
     assert.ok(ui.root.innerHTML.includes('healthcheck'));
     await ui.navigate('/inconnu', 'Page introuvable');
   } finally {
@@ -393,11 +396,13 @@ test('SPA : toutes les pages se rendent en anglais sans erreur', async () => {
     await ui.navigate('/decisions', 'Decision center');
     await ui.navigate('/simulation', 'Simulated portfolio');
     await ui.navigate('/risque', 'Risk center');
+    await ui.navigate('/risque/resistance', 'Stress tests');
+    await ui.navigate('/risque/politique', 'Risk policy');
     await ui.navigate('/modeles', 'Models and validation');
     await ui.navigate('/methode', 'AEGIS Method');
     await ui.navigate('/acces', 'Request access');
     await ui.navigate('/styleguide', 'Style guide');
-    await ui.navigate('/status', 'Health');
+    await ui.navigate('/status', 'System status');
     await ui.navigate('/insider', 'Insider transactions — SEC Form 4');
     assert.ok(!ui.root.innerHTML.includes('Aucune déclaration disponible'), 'page insider en anglais');
     await ui.navigate('/politique', 'Political disclosures — documents and transactions');

@@ -1,7 +1,7 @@
 # ADR-021 — One name: AEGIS
 
 - **Date**: 2026-12-22
-- **Status**: accepted
+- **Status**: accepted; the visual identity is described in ADR-023
 
 ## Decision
 
@@ -43,9 +43,11 @@ Stop the service, make a backup, then:
   Explicit paths keep working; an installation that relied on the default paths must rename its database file and vault folder,
   otherwise AEGIS starts with an empty database;
 - update webhook receivers to the new signature header, and scripts to the new write header and command;
-- reinstall the desktop shortcut and remove the previous one by hand;
+- desktop application: rename the database file and the vault folder in its data folder before the first start, otherwise it reports
+  that your data is no longer there;
+- reinstall the browser shortcut, if you use it, and remove the previous one by hand;
 - expect browser preferences (theme, accent, language, consent) to return to their defaults once. An exported preferences file
   can still be imported.
 
-Migration 038 renames the forecast model in the registry. Snapshots taken under another file prefix are still listed, restorable
+Migration 039 renames the forecast model in the registry. Snapshots taken under another file prefix are still listed, restorable
 and rotated. Vault folder names, web routes and stored enum values keep their French spelling: they are data and links, not text.

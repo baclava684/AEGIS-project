@@ -6,7 +6,7 @@
     root.innerHTML = `<section style="display:grid;gap:20px;">
       <h1>${t('crossref.title')}</h1>
       <p>${t('crossref.intro')}</p>
-      <form id="crossref-filters" class="c-card"><label class="c-field">${t('crossref.exactTicker')} <input name="ticker" required maxlength="24" value="${esc(ticker)}" placeholder="AAPL"></label><label class="c-field">${t('crossref.windowDays')} <input type="number" name="days" min="1" max="366" value="${esc(filters.days || '90')}"></label><button type="submit" class="c-btn">${t('crossref.run')}</button></form>
+      <form id="crossref-filters" class="c-card c-filters"><label class="c-field">${t('crossref.exactTicker')} <input name="ticker" required maxlength="24" value="${esc(ticker)}" placeholder="AAPL"></label><label class="c-field">${t('crossref.windowDays')} <input type="number" name="days" min="1" max="366" value="${esc(filters.days || '90')}"></label><button type="submit" class="c-btn">${t('crossref.run')}</button></form>
       ${result ? `<h2>${esc(result.ticker)} · ${esc(result.from_date)} → ${esc(result.as_of)}</h2>
         <div class="c-grid-3"><div class="c-card">${t('crossref.insiders', { n: result.coverage.insider })}</div><div class="c-card">${t('crossref.politics', { n: result.coverage.political })}</div><div class="c-card">${t('crossref.news', { n: result.coverage.news })}</div></div>
         <p>${result.coverage.truncated ? t('crossref.truncated') : t('crossref.maxRows')} ${t('crossref.disclaimer')}</p>
@@ -55,7 +55,7 @@
       <section style="display:grid;gap:20px;">
         <h1>${t('insider.title')}</h1>
         <p>${t('insider.intro')}</p>
-        <form id="insider-filters" class="c-card">
+        <form id="insider-filters" class="c-card c-filters">
           <label class="c-field">${t('insider.symbol')} <input name="ticker" value="${esc(filters.ticker || '')}" placeholder="AAPL" maxlength="24"></label>
           ${choiceGroup({ name: 'transaction_code', label: t('insider.operation'), selected: filters.transaction_code || '', options: [{ value: '', label: t('insider.all') }, { value: 'P', label: t('insider.buys') }, { value: 'S', label: t('insider.sells') }] })}
           <button class="c-btn" type="submit">${t('insider.filter')}</button>
@@ -108,7 +108,7 @@
                 <td class="is-num t-accent">${fmt(c.shrunk_score, 3)}</td>
                 <td class="is-num">${fmt(c.layer_weight, 3)}</td>
                 <td><span class="c-chip ${c.n_resolved < 20 ? 'c-chip--warn' : c.reliability_tier === 'reliable' ? 'c-chip--up' : 'c-chip--fait'}">${c.n_resolved < 20 ? t('discord.insufficientSample') : esc(c.reliability_tier)}</span></td>
-              </tr>`).join('')}
+              </tr>`).join('') || emptyRow(7, t('discord.noContributor'))}
             </tbody>
           </table>
         </div>
@@ -132,24 +132,25 @@
       </div>`;
   }
 
-  async function renderReports() {
+  async function renderReports(week = null) {
     const data = await api('/api/v1/reports');
-    const latest = data.reports[0] || null;
+    const latest = data.reports.find((r) => r.week_iso === week) || data.reports[0] || null;
+    const sections = latest ? [...latest.markdown.matchAll(/^## (.+)$/gm)].map((x) => x[1].trim()) : [];
     root.innerHTML = `
-      <div style="display:grid;gap:20px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
-          <div><span class="t-micro">${t('reports.antiBanality')}</span><h1>${t('reports.title')}</h1></div>
-          <button type="button" class="c-btn c-btn--primary c-btn--sm" id="gen-rep-btn">${t('reports.generate')}</button>
-        </div>
-        ${latest ? `
-          <div class="c-card">
-            <div class="c-card__label"><span>${esc(latest.week_iso)} · ${t('reports.words', { n: latest.word_count })} · ${t('reports.status')} ${storedLabel(latest.status)}</span>
-              <a class="c-btn c-btn--ghost c-btn--sm" href="/api/v1/reports/${encodeURIComponent(latest.week_iso)}/markdown" download="RAPPORT--${esc(latest.week_iso)}.md">${t('reports.download')}</a>
-            </div>
-            <pre class="c-code" tabindex="0">${esc(latest.markdown)}</pre>
-          </div>` : `<p>${t('reports.noReport')}</p>`}
-        ${data.reports.length > 1 ? `<div class="c-card"><div class="c-card__label">${t('reports.history')}</div>${data.reports.map((r) => `<div style="font-size:13px;display:flex;justify-content:space-between;"><span class="t-mono">${esc(r.week_iso)}</span><span>${t('reports.words', { n: r.word_count })} · ${esc(r.status)} · <a href="/api/v1/reports/${encodeURIComponent(r.week_iso)}/markdown" download style="color:var(--accent);">.md</a></span></div>`).join('')}</div>` : ''}
+      <div class="l-stack">
+        ${pageHeader(t('reports.antiBanality'), t('reports.title'), `${latest ? `<a class="c-btn c-btn--ghost c-btn--sm" href="/api/v1/reports/${encodeURIComponent(latest.week_iso)}/markdown" download="RAPPORT--${esc(latest.week_iso)}.md">${t('reports.download')}</a>` : ''}<button type="button" class="c-btn c-btn--primary c-btn--sm" id="gen-rep-btn">${t('reports.generate')}</button>`)}
+        ${latest ? `<div class="c-doc">
+          <article class="c-panel c-prose" id="report-body">${renderMarkdown(latest.markdown)}</article>
+          <aside class="l-stack" style="gap:12px;">
+            ${panel(esc(latest.week_iso), `<dl class="c-kv"><dt>${t('reports.statusCol')}</dt><dd>${storedLabel(latest.status)}</dd><dt>${t('reports.lengthCol')}</dt><dd>${t('reports.words', { n: fmt(latest.word_count, 0) })}</dd></dl>`)}
+            ${panel(t('reports.contents'), `<nav aria-label="${t('reports.contents')}"><ol class="c-toc">${sections.map((s, i) => `<li><a href="#section-${i + 1}" data-toc="${i}">${esc(s.replace(/^\d+\.\s*/, ''))}</a></li>`).join('')}</ol></nav>`)}
+            ${data.reports.length > 1 ? panel(t('reports.history'), `<ul class="c-list">${data.reports.map((r) => `<li class="c-list__row"><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-report="${esc(r.week_iso)}"${r === latest ? ' aria-current="true"' : ''}>${esc(r.week_iso)}</button><span class="t-micro">${t('reports.words', { n: fmt(r.word_count, 0) })} · ${storedLabel(r.status)}</span></li>`).join('')}</ul>`) : ''}
+          </aside>
+        </div>` : panel(t('reports.title'), emptyState(t('reports.noReport')))}
       </div>`;
+    const headings = [...root.querySelectorAll('#report-body h3')];
+    root.querySelectorAll('[data-toc]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); headings[Number(a.dataset.toc)]?.scrollIntoView({ behavior: reducedMotionWanted() ? 'auto' : 'smooth', block: 'start' }); }));
+    root.querySelectorAll('[data-report]').forEach((b) => b.addEventListener('click', () => renderReports(b.dataset.report)));
     document.getElementById('gen-rep-btn').addEventListener('click', async (e) => {
       const btn = e.currentTarget;
       btn.disabled = true;
@@ -164,27 +165,31 @@
     });
   }
 
+  const JOB_TONE = { ok: 'up', failed: 'down', down: 'down', degraded: 'warn', running: 'accent' };
+  const jobChip = (s) => `<span class="c-chip c-chip--${JOB_TONE[s] || 'missing'}">${['ok', 'failed', 'down', 'degraded', 'running', 'never_run'].includes(s) ? t(`health.${s}`) : esc(s)}</span>`;
+
   async function renderStatus() {
     const h = await refreshHealth();
     if (!h) throw new Error('API unavailable');
     root.innerHTML = `
       <div style="display:grid;gap:20px;">
-        <h1>${t('status.title')}</h1>
-        <div class="c-grid-3">
-          <div class="c-card"><div class="c-card__label">${t('status.global')}</div><div class="c-card__value">${esc(h.status.toUpperCase())}</div><div class="t-micro">${t('status.version')} ${esc(h.version)} · ${t('status.db')} ${esc(h.db)}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('status.vault')}</div><div class="c-card__value">${esc(h.vault.integrity)}</div><div class="t-micro">${t('status.pendingFile')} ${h.vault.pending_writes} · ${t('status.mode')} ${esc(h.vault.mode)}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('status.externalSources')}</div><div class="c-card__value">${esc(h.sources.overall)}</div><div class="t-micro">${t('status.sourcesDownShort')} : ${(h.sources.sourcesDown || []).join(', ') || t('status.noneDown')}</div></div>
-        </div>
+        ${pageHeader(t('nav.g.command'), t('nav.status'), `<a href="/operations" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.operations')}</a><a href="/donnees" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.data')}</a>`)}
+        ${strip([
+          { k: t('status.global'), v: healthLabel(h), n: `${t('status.version')} ${esc(h.version)} · ${t('status.db')} ${esc(h.db)}`, text: true },
+          { k: t('status.vault'), v: jobChip(h.vault.integrity), n: `${t('status.pendingFile')} ${h.vault.pending_writes} · ${t('status.mode')} ${esc(h.vault.mode)}`, text: true },
+          { k: t('status.externalSources'), v: jobChip(h.sources.overall), n: `${t('status.sourcesDownShort')} : ${esc((h.sources.sourcesDown || []).join(', ')) || t('status.noneDown')}`, text: true },
+          { k: t('status.jobsIssues'), v: (h.jobs_with_issues || []).length, n: (h.jobs_with_issues || []).map(jobLabel).join(', ') },
+        ])}
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
             <thead><tr><th>${t('status.job')}</th><th>${t('status.window')}</th><th>${t('status.lastStatus')}</th><th class="is-num">${t('status.rows')}</th><th>${t('status.lastEnd')}</th><th>${t('status.error')}</th></tr></thead>
             <tbody>
               ${Object.entries(h.jobs).map(([name, j]) => `<tr>
-                <td class="t-mono">${esc(name)}</td>
+                <td>${jobLabel(name)} <span class="t-micro t-mono">${esc(name)}</span></td>
                 <td>${esc(j.window)}</td>
-                <td><span class="c-chip ${j.last_status === 'ok' ? 'c-chip--up' : j.last_status === 'failed' ? 'c-chip--down' : 'c-chip--fait'}">${esc(j.last_status)}</span></td>
-                <td class="is-num">${j.last_rows}</td>
-                <td class="t-mono">${esc(j.last_ended_at || t('common.dash'))}</td>
+                <td>${jobChip(j.last_status)}</td>
+                <td class="is-num">${j.last_ended_at ? fmt(j.last_rows, 0) : t('common.dash')}</td>
+                <td class="t-num" style="white-space:nowrap;">${j.last_ended_at ? dateTimeFr(j.last_ended_at) : t('common.dash')}</td>
                 <td style="font-size:12px;color:var(--text-low);">${esc(j.last_error || t('common.dash'))}</td>
               </tr>`).join('')}
             </tbody>

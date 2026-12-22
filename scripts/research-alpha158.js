@@ -20,6 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { isMain } from '../src/cli/isMain.js';
 import { config, ROOT_DIR } from '../src/config.js';
 import { computeAlpha158 } from '../src/engine/research/alpha158.js';
 import { calcIc } from '../src/engine/research/factorAnalytics.js';
@@ -182,7 +183,7 @@ ${study.limitations.map((l) => `- ${l}`).join('\n')}
 Source: \`scripts/research-alpha158.js\`, factors \`src/engine/research/alpha158.js\` (Qlib expressions, MIT).`;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const t0 = performance.now();
   const db = new DatabaseSync(config.dbPath, { readOnly: true });
   const study = runAlpha158Study(db);

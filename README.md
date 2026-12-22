@@ -113,7 +113,7 @@ This runs AEGIS with real data. Get the code as in the [demo](#demo), then, in t
 
 Next time, `npm start` is enough. If a page does not load, check <http://localhost:3000/health> and the terminal logs. Behind an outbound proxy, set `NODE_USE_ENV_PROXY=1`, and `NODE_EXTRA_CA_CERTS` if it re-signs TLS.
 
-The interface is in English by default; French is available in **Settings**. Prefer a dedicated window? See the [desktop launcher](assets/desktop/README.md).
+The interface is in English by default; French is available in **Settings**. Prefer a desktop application, with its own icon and installer? See the [desktop guide](docs/DESKTOP.md).
 
 ## How it works
 

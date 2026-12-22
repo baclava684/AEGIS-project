@@ -26,13 +26,13 @@ const axeSource = process.env.AXE_TOOLS_DIR
         await page.goto(`${base}/strategies`);
         await page.getByRole('navigation', { name: 'Strategy sections' }).waitFor();
         // Discord n'est plus dans « Signaux » mais sous Stratégies (groupe Analyses).
-        assert.equal(await page.locator('#nav-menu-signaux a[href="/discord"]').count(), 0);
-        assert.equal(await page.locator('#nav-menu-analyses a[href="/discord"]').count(), 1);
+        assert.equal(await page.locator('#nav-menu-laboratoire a[href="/discord"]').count(), 0);
+        assert.equal(await page.locator('#nav-menu-intelligence a[href="/discord"]').count(), 1);
         await page.getByRole('navigation', { name: 'Strategy sections' }).getByRole('link', { name: 'Discord ideas' }).click();
         await page.waitForFunction(() => location.pathname === '/discord');
         await page.getByRole('heading', { level: 1 }).waitFor();
         assert.equal(await page.locator('#main-nav a[href="/discord"]').getAttribute('aria-current'), 'page');
-        assert.equal(await page.locator('#nav-menu-analyses').evaluate((el) => el.classList.contains('is-active')), true, 'parent group active');
+        assert.equal(await page.locator('#nav-menu-intelligence').evaluate((el) => el.classList.contains('is-active')), true, 'parent group active');
         assert.equal(await page.getByRole('navigation', { name: 'Strategy sections' }).getByRole('link', { name: 'Discord ideas' }).getAttribute('aria-current'), 'page');
         assert.ok(await page.getByRole('link', { name: 'Strategies' }).first().isVisible(), 'breadcrumb to Strategies');
         await page.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });

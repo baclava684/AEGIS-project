@@ -1,0 +1,57 @@
+# Packages of the desktop application. The server ships as is, without dependencies, next to the interface archive.
+appId: com.aegis.terminal
+productName: AEGIS
+copyright: MIT License
+electronLanguages: [en-US, fr]
+directories: { output: ../dist/desktop, buildResources: build }
+files: [main.js, settings.js, strings.js, server-process.js, app-preload.cjs, launch-preload.cjs, launch/**, build/icon.*, build/tray.png, package.json]
+asar: true
+extraResources:
+  - from: ..
+    to: server
+    filter:
+      - package.json
+      - aegis.html
+      - openapi.yaml
+      - LICENSE
+      - THIRD_PARTY_NOTICES.md
+      - '*.md'
+      - src/**
+      - migrations/**
+      - assets/**
+      - vendor/**
+      - config/**
+      - scripts/*.js
+      - docs/**/*.md
+      - docs/**/*.json
+      - '!**/node_modules/**'
+npmRebuild: false
+publish: null
+win:
+  icon: build/icon.ico
+  target: [{ target: nsis, arch: [x64] }]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: AEGIS
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerLanguages: [en_US, fr_FR]
+  # Uninstalling never deletes the data folder (database, vault, keys).
+  deleteAppDataOnUninstall: false
+linux:
+  icon: build/icons
+  category: Office
+  executableName: aegis
+  syncDesktopName: true
+  synopsis: Financial intelligence and risk management
+  maintainer: AEGIS
+  target: [AppImage, deb]
+  desktop: { entry: { Name: AEGIS, GenericName: Financial intelligence terminal } }
+mac:
+  icon: build/icon.png
+  category: public.app-category.finance
+  target: [dmg]

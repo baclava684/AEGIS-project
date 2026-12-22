@@ -135,7 +135,11 @@
 
   const panel = (title, body, { tag = '', link = '', foot = '', flush = false, attrs = '' } = {}) => `<section class="c-panel"${attrs ? ` ${attrs}` : ''}><div class="c-panel__head"><h2>${title}</h2><div class="c-list__row">${tag}${link}</div></div><div class="c-panel__body${flush ? ' c-panel__body--flush' : ''}">${body}</div>${foot ? `<div class="c-panel__foot">${foot}</div>` : ''}</section>`;
   const emptyState = (title, hint = '', action = '') => `<div class="c-empty"><strong>${title}</strong>${hint ? `<p>${hint}</p>` : ''}${action}</div>`;
-  const strip = (items) => `<dl class="c-strip">${items.map(({ k, v, n = '', text = false }) => `<div><dt>${k}</dt><dd${text ? ' class="is-text"' : ''}>${v}</dd>${n ? `<dd class="c-strip__n" style="font-family:var(--font-ui);font-size:12px;font-weight:400;color:var(--text-low);">${n}</dd>` : ''}</div>`).join('')}</dl>`;
+  const strip = (items) => `<dl class="c-strip" data-n="${items.length}">${items.map(({ k, v, n = '', text = false }) => `<div><dt>${k}</dt><dd${text ? ' class="is-text"' : ''}>${v}</dd>${n ? `<dd class="c-strip__n" style="font-family:var(--font-ui);font-size:12px;font-weight:400;color:var(--text-low);">${n}</dd>` : ''}</div>`).join('')}</dl>`;
+  /** Page réservée : ce n'est pas une panne. On dit ce qu'il faut et on propose de se connecter. */
+  const authGate = (title, text) => `<div class="l-stack">${pageHeader('', title)}<section class="c-panel">${emptyState(t('gate.title'), text, `<a href="/admin" data-link class="c-btn c-btn--primary c-btn--sm">${t('research.lockedCta')}</a>`)}</section></div>`;
+  /** Ligne unique d'un tableau vide : l'absence de donnée est dite, jamais laissée en blanc. */
+  const emptyRow = (columns, text) => `<tr><td colspan="${columns}" class="t-low">${text}</td></tr>`;
   const seeLink = (href) => `<a href="${href}" data-link>${t('cc.see')}</a>`;
   const skeleton = () => `<div class="c-skel" role="status" aria-label="${t('common.loading')}"><i></i><i></i><i></i></div>`;
 

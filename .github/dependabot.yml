@@ -17,6 +17,16 @@ updates:
           - "eslint*"
           - "globals"
 
+  # Electron suit Chromium : ses correctifs de sécurité ne doivent pas attendre.
+  - package-ecosystem: npm
+    directory: "/desktop"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Paris
+    open-pull-requests-limit: 5
+
   - package-ecosystem: github-actions
     directory: "/"
     schedule:

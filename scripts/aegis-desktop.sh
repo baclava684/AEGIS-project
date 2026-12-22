@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
 # AEGIS — desktop launcher
-# Starts the local server if needed, then opens the terminal in full
-# screen in a compatible browser. No external dependency, idempotent.
+# Opens the AEGIS application if it is present (installed, or built in desktop/).
+# Otherwise: starts the local server and opens the terminal in a browser, in full screen.
+# AEGIS_BROWSER or AEGIS_BROWSER_MODE=1 forces the browser.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
@@ -18,6 +19,17 @@ fi
 BROWSER_PROFILE="${AEGIS_BROWSER_PROFILE:-$DEFAULT_BROWSER_PROFILE}"
 
 cd "$ROOT_DIR"
+
+if [ -z "${AEGIS_BROWSER:-}" ] && [ "${AEGIS_BROWSER_MODE:-0}" != "1" ]; then
+  # The project folder stays the data folder: existing shortcuts find their database and vault again.
+  export AEGIS_HOME="${AEGIS_HOME:-$ROOT_DIR}"
+  for app in /opt/AEGIS/aegis /Applications/AEGIS.app/Contents/MacOS/AEGIS; do
+    [ -x "$app" ] && exec "$app"
+  done
+  if [ -x "$ROOT_DIR/desktop/node_modules/electron/dist/electron" ]; then
+    exec "$ROOT_DIR/desktop/node_modules/electron/dist/electron" "$ROOT_DIR/desktop"
+  fi
+fi
 
 is_up() {
   if command -v curl >/dev/null 2>&1; then

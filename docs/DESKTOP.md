@@ -1,0 +1,149 @@
+# AEGIS desktop application
+
+## Install
+
+| System | File | Where to find it |
+|---|---|---|
+| Windows 10 and 11 | `AEGIS Setup 1.0.0.exe` | GitHub > Actions > “Desktop application” > latest run > `aegis-Windows` |
+| Linux | `.deb` or `.AppImage` | same page, `aegis-Linux` |
+| macOS | to be built on a Mac: `npm run desktop:setup && npm run desktop:build` | — |
+
+On first launch, AEGIS asks where your data is. **If you already used AEGIS, choose the project folder** (the one that
+contains `data/` and `.env`): database, vault and keys are reused as they are. Otherwise, an `AEGIS` folder is created in your
+home folder, with an administration key specific to this computer.
+
+The installer is not signed: Windows shows “Unknown publisher”. A signing certificate would remove this warning.
+
+In development: `npm run desktop:setup` once, then `npm run desktop`.
+
+## Start-up
+
+```
+icon → black window → launch screen (local file, its own process)
+              └→ local service (separate process) → real steps → interface loaded underneath
+                                                         interface ready → the symbol joins the header
+```
+
+| File | Role |
+|---|---|
+| `desktop/main.js` | Window, service, errors, background. No slow work. |
+| `desktop/server-process.js` | Starts `src/server.js`, or reuses an instance that is already running |
+| `desktop/launch/` | Animation and messages. No remote resource. |
+| `desktop/settings.js` | Settings of this computer, data folder |
+| `desktop/strings.js` | Native texts in French and English; they follow the interface language |
+
+- A click or a key press cuts the animation short once the interface is ready. Setting: full, short or none.
+- With “reduce motion” enabled in the system, the screen is static.
+- A failure interrupts the animation and shows the cause, the detail and the possible actions.
+
+| Situation | What AEGIS does |
+|---|---|
+| Unreadable database, full disk, folder not writable | Plain cause, “Try again”, “Change folder” |
+| Data folder missing or emptied (disk unplugged, folder moved) | Asks the question; never silently recreates an empty database |
+| Page loaded but never ready | Removes the animation after 12 s and shows the page as it is |
+| Page that does not load | Message after 45 s |
+| Service stopped while running | Message and restart; the old service is always stopped before the new one |
+| Port taken by another program | Another port, chosen automatically |
+| Icon clicked again during shutdown | Restarts as soon as the shutdown is complete |
+| Closing during a long collection | Stops in about 4 s; the interrupted task resumes at the next launch |
+| Vault locked or note damaged | The application opens anyway and reports it (see `RUNBOOK.md`, §3) |
+
+During the first seconds, a request that modifies data waits for initialization to finish, then goes through on its own.
+
+## Commands
+
+The menu bar is hidden. Everything is accessible another way: **Settings > Desktop application** (folder, log, quit),
+`F11` full screen, `Ctrl+R` reload, `Ctrl+Q` quit, right-click on the notification area icon.
+
+## Measurements
+
+Linux check machine, 4 cores, software rendering, 630 MB database. Time since process creation.
+
+| Step | Before | After |
+|---|---:|---:|
+| First response from the service | 1,580 to 2,370 ms | 354 to 403 ms |
+| Worst block during the first 4 seconds | 1,400 to 1,630 ms | 150 to 170 ms |
+| First visible element | none before the browser | about 1.0 s |
+| Service ready | — | about 1.15 s |
+| Interface ready under the animation | — | about 1.4 s |
+
+Application **installed on Windows 11**: GitHub Actions virtual machine without a graphics card, empty database. Latest check, and in
+parentheses the range over the last 5.
+
+| Step | First launch after installation | Next launch |
+|---|---:|---:|
+| AEGIS black screen visible, filmed from the click on the shortcut | 0.9 s (0.6 to 1.9 s) | not filmed |
+| First frame of the animation, since process creation | 1.0 s (0.7 to 1.8 s) | 0.9 s (0.5 to 0.9 s) |
+| Service ready | 1.5 s (1.1 to 2.0 s) | 2.5 s (0.9 to 2.5 s) |
+| Interface ready under the animation | 2.2 s (1.5 to 2.8 s) | 3.2 s (1.3 to 3.2 s) |
+| Full animation | 64 frames/s, worst frame 16 ms | 62 frames/s, worst frame 47 ms |
+| White or grey frames | 0 | not filmed |
+
+Before, the old launcher waited 3 s no matter what and showed nothing until the browser opened. Showing the window even
+earlier was tried: Windows displayed 0.2 to 0.4 s of its default grey there. Rejected.
+
+Linux check machine: 60 frames per second up to 2560 × 1440, worst frame 17 to 67 ms. Quitting during a real collection: 4.3 s,
+against 30 s before. Slowest service response during that collection: 4 ms. `AEGIS_METRICS=file.json` writes these measurements.
+
+**Where the slowness came from**
+
+1. Vault synchronization re-checked 21 folders before each note, without yielding. It is now grouped and yields.
+2. `/health` re-read the whole quotes table. Two partial indexes, empty on a real database, avoid it (migration 038).
+3. The Windows launcher waited 3 s no matter what. It now waits for the actual response from the service.
+4. Filling a new vault re-read all notes at each creation: 99 s for 2,329 notes, against 1 s now, identical content.
+5. `localhost` first tried an IPv6 address where nothing listens. The application uses `127.0.0.1`.
+
+## Choice of animation technology
+
+Size and evaluation time measured in Chromium (median of 9), minified code.
+
+| Technology | Size | Evaluation | Verdict for this screen |
+|---|---:|---:|---|
+| **Canvas 2D, own code** | 17 KB | < 1 ms | **Selected**: no loading, full control, 60 frames/s even without a graphics card |
+| Anime.js 5.1 (MIT) | 36 KB | 3 ms | Good for the DOM, useless on a canvas |
+| Motion 15.0 (MIT) | 79 KB | 6.5 ms | Excellent in a React interface, not here |
+| GSAP 3.15 (own license) | 69 KB | 8 ms | The best timeline of the lot. Idea reused: `lagSmoothing` |
+| Theatre.js 0.7 (Apache-2.0) | 105 KB | 14 ms | Useful visual editor, but last commit in April 2024 |
+| Lottie 5.13 (MIT) | 302 KB | 21 ms | Assumes an After Effects file |
+| React Three Fiber with Three.js (MIT) | 921 KB | 30 ms | Full 3D, disproportionate; depends on the graphics card |
+| Rive 2.61 (MIT) | 367 KB + 2.4 MB | 43 ms | Very good tool, but WebAssembly to load and a file to draw in its editor |
+
+## Interface references studied
+
+| Project | Commit | Principle retained |
+|---|---|---|
+| Radix Primitives (MIT) | `72b4895` | Accordion: arrows, Home, End, `aria-expanded`, a collapsed group is out of the tab order |
+| shadcn/ui (MIT) | `b37b8de` | Sidebar state preserved; sliding panel on a small window |
+| Tailwind CSS (MIT) | `4a74dde` | A single scale of values rather than free numbers |
+| cmdk (MIT) | `dd2250e` | Direct access: filtered list, `aria-activedescendant`, keyboard only |
+| Carbon (Apache-2.0) | `759b4a5` | Table density, layered surfaces, Plex typeface |
+
+No code copied, no dependency added to the interface.
+
+## Security
+
+- Isolated pages: `sandbox`, `contextIsolation`, no access to Node. The bridge exposes only four functions.
+- Each message has its sender checked. Actions are a closed list.
+- The window never leaves the local service; an external link opens in the browser.
+- No request from Chromium to the outside (components, dictionaries and telemetry disabled, verified by network log).
+- `.env` created with owner-only read access, with three random secrets.
+
+## Verify
+
+```bash
+xvfb-run -a node tests/browser/desktop-app.cjs dev captures
+```
+
+Sixteen journeys on the installed application: launch, navigation, sizes, settings, calculations and backup, language, background,
+failure, Quit button, closing during the animation, relaunch during shutdown, unreadable database, missing folder, silent interface,
+port taken, first launch.
+The GitHub check “Desktop application” replays them on the **installed** application, on Windows and Linux.
+
+## Limits
+
+- macOS: configuration written, never built or tested.
+- Unsigned packages, no automatic update.
+- The application contains its own copy of the program: after a code change, you must rebuild and reinstall.
+- 4K screen without a graphics card: 22 to 31 frames per second instead of 60. Lowering the resolution was tried and is even slower.
+- Display preferences depend on the port; a port that is permanently taken makes them revert to the original values.
+- Multiple screens: returning from an unplugged screen is tested by calculation, not on hardware.

@@ -63,6 +63,9 @@ export const TYPE_TO_FOLDER = {
 const INDEX_REL_PATH = 'vault_index.json';
 const LOCK_REL_PATH = '.vault.lock';
 const LOCK_STALE_MS = 30_000;
+const INDEX_FLUSH_MS = 500;
+/** Refus propres à une note : elle reste intacte, est signalée, et ne doit jamais bloquer les autres. */
+export const NOTE_ERRORS = new Set(['VAULT_HUMAN_BLOCK_INVALID', 'VAULT_LAYOUT_INVALID', 'VAULT_DUPLICATE_ID', 'VAULT_FILENAME_COLLISION']);
 // Protection des écritures concurrentes au sein d'un même processus, y compris en mode REST.
 const ACTIVE_LOCKS = new Set();
 
@@ -273,7 +276,41 @@ export class ObsidianVaultClient {
     }
   }
 
+  /**
+   * Regroupe une longue série d'écritures (synchronisation complète) :
+   *  - l'arborescence est revérifiée toutes les 2 s, et non avant chaque note ;
+   *  - `vault_index.json` est écrit au plus deux fois par seconde, puis à la fin ;
+   *  - la boucle d'événements est rendue régulièrement : l'interface reste fluide.
+   * Les contrôles de chemin, de lien symbolique et de verrou restent faits à chaque écriture. Après un arrêt brutal,
+   * l'index en retard de quelques notes est reconstruit au passage suivant (`rebuildIndex`).
+   *
+   * @param {() => Promise<any>} work
+   * @param {{ signal?: AbortSignal|null, exclusive?: boolean }} [options] `signal` : interruption propre entre deux notes.
+   *   `exclusive` : aucun autre écrivain dans ce processus (démarrage), les relectures complètes respirent aussi.
+   */
+  async batch(work, { signal = null, exclusive = false } = {}) {
+    if (this.batchDepth) { this.batchDepth += 1; try { return await work(); } finally { this.batchDepth -= 1; } }
+    this.batchDepth = 1; this.batchSignal = signal; this.batchExclusive = exclusive;
+    try { return await work(); } finally {
+      this.batchDepth = 0; this.batchSignal = null; this.batchExclusive = false; this.structureCheckedAt = 0;
+      await this.#flushIndex();
+    }
+  }
+
+  async #breathe() {
+    if (this.batchSignal?.aborted) throw Object.assign(new Error('Vault synchronization interrupted.'), { code: 'VAULT_SYNC_ABORTED' });
+    if (performance.now() - (this.lastYield || 0) < 12) return;
+    await new Promise((resolve) => { setImmediate(resolve); });
+    this.lastYield = performance.now();
+  }
+
   async ensureStructure() {
+    if (this.batchDepth && performance.now() - (this.structureCheckedAt || -Infinity) < 2000) return;
+    await this.#ensureStructureNow();
+    this.structureCheckedAt = performance.now();
+  }
+
+  async #ensureStructureNow() {
     await this.storage.mkdirs(VAULT_FOLDERS);
     const template = '13_Templates/TEMPLATE--note-aegis.md';
     const indexMd = '01_Entreprises/_Index.md';
@@ -394,12 +431,60 @@ Space reserved for the user: never modified by the engine.
     }
   }
 
-  async #saveIndex(idx) {
+  /** Index modifié en mémoire pendant un lot et pas encore écrit. */
+  #indexDirty = null;
+  #indexSavedAt = 0;
+
+  async #saveIndex(idx, { now = false } = {}) {
     idx.updated_at = new Date().toISOString();
+    if (this.batchDepth && !now && performance.now() - this.#indexSavedAt < INDEX_FLUSH_MS) {
+      const sig = await this.#indexSignature();
+      // Sans empreinte (Mode 2), l'index en mémoire ne peut pas être validé : écriture immédiate, comme hors lot.
+      if (sig !== null) { this.#indexCache = { sig, idx }; this.#indexDirty = idx; return; }
+    }
     this.#indexCache = null;
     await this.storage.write(INDEX_REL_PATH, JSON.stringify(idx, null, 2));
+    this.#indexDirty = null; this.#indexSavedAt = performance.now();
     const sig = await this.#indexSignature();
     if (sig !== null) this.#indexCache = { sig, idx };
+  }
+
+  /** Fin de lot : écrit l'index resté en mémoire, sauf s'il a été remplacé entre-temps par un autre processus. */
+  async #flushIndex() {
+    const idx = this.#indexDirty;
+    if (!idx) return;
+    try { await this.#acquireLock(); } catch { return; } // repris à la prochaine écriture ou reconstruction
+    try {
+      const sig = await this.#indexSignature();
+      if (this.#indexCache?.idx === idx && this.#indexCache.sig === sig) await this.#saveIndex(idx, { now: true });
+      else this.#indexDirty = null;
+    } finally { await this.#releaseLock(); }
+  }
+
+  /** Fichiers vus lors de la dernière lecture complète, complétés par nos propres écritures. */
+  #scan = null;
+
+  async #listNotes() {
+    return (await this.storage.list({ excludeDirs: ['13_Templates', '14_Attachments', 'conflicts'] })).filter((rel) => rel.endsWith('.md'));
+  }
+
+  /**
+   * Une note absente de l'index existe peut-être ailleurs (renommée ou déplacée dans Obsidian) : il ne faut jamais en créer
+   * une seconde. Relire tout le vault pour chaque nouvelle note coûtait un temps quadratique (99 s pour 2 000 notes).
+   *  - `vanished` : la note était indexée et son fichier a disparu. Il a pu prendre le nom d'une autre note supprimée :
+   *    seule une relecture complète tranche.
+   *  - identifiant jamais vu, index issu d'une lecture complète : comparer les NOMS suffit, un fichier ajouté ou déplacé
+   *    est un nom inconnu et déclenche la relecture. Dans un lot, cette comparaison a lieu au plus quatre fois par seconde.
+   */
+  async #completeIndex(idx, { vanished }) {
+    const scan = this.#scan;
+    if (vanished || !scan || scan.idx !== idx) return this.#rebuildIndexFromStorage();
+    if (!this.batchDepth || performance.now() - scan.checkedAt > 250) {
+      const files = await this.#listNotes();
+      if (files.some((rel) => !scan.paths.has(rel))) return this.#rebuildIndexFromStorage();
+      scan.checkedAt = performance.now();
+    }
+    return idx;
   }
 
   async rebuildIndex() {
@@ -412,9 +497,9 @@ Space reserved for the user: never modified by the engine.
   async #rebuildIndexFromStorage() {
     const entries = {};
     const duplicateIds = [];
-    const files = await this.storage.list({ excludeDirs: ['13_Templates', '14_Attachments', 'conflicts'] });
+    const files = await this.#listNotes();
     for (const rel of files) {
-      if (!rel.endsWith('.md')) continue;
+      if (this.batchExclusive) await this.#breathe();
       const content = await this.storage.read(rel);
       if (content === null) continue;
       const { meta } = parseFrontmatter(content);
@@ -437,7 +522,8 @@ Space reserved for the user: never modified by the engine.
       };
     }
     const idx = { schema_version: 1, updated_at: new Date().toISOString(), entries, duplicate_ids: duplicateIds };
-    await this.#saveIndex(idx);
+    await this.#saveIndex(idx, { now: true });
+    this.#scan = { idx, paths: new Set(files), checkedAt: performance.now() };
     this.lastIntegrity = null; // la reconstruction invalide l'ancien rapport, un nouveau contrôle est nécessaire
     return idx;
   }
@@ -537,6 +623,7 @@ Space reserved for the user: never modified by the engine.
       throw err;
     }
     if (!note.filename || !String(note.filename).endsWith('.md')) throw invalidFilename(note.filename);
+    if (this.batchDepth) await this.#breathe();
 
     // Validation préalable du chemin : un `folder`/`filename` fourni par l'appelant ne doit jamais sortir du vault.
     // Chaque partie est validée SÉPARÉMENT : un `filename` absolu (`/etc/passwd.md`) est refusé au lieu d'être
@@ -569,7 +656,7 @@ Space reserved for the user: never modified by the engine.
       let idx = await this.#loadIndex();
       // Un index partiel ou un fichier déplacé ne doit jamais recréer une seconde note.
       const indexed = idx.entries[note.id];
-      if (!indexed || !(await this.storage.exists(normalizeVaultRelPath(indexed.path)))) idx = await this.#rebuildIndexFromStorage();
+      if (!indexed || !(await this.storage.exists(normalizeVaultRelPath(indexed.path)))) idx = await this.#completeIndex(idx, { vanished: Boolean(indexed) });
       if ((idx.duplicate_ids || []).some((item) => item.id === note.id) ||
           (this.lastIntegrity?.duplicate_ids || []).some((item) => item.id === note.id)) {
         const err = new Error(`Several notes carry the identifier ${note.id}: reconcile the HUMAN blocks, then rebuild the index.`);
@@ -741,6 +828,7 @@ ${diskAuto.trim()}
 
       const fullDoc = `${buildFrontmatter(meta)}\n${composedBody}`;
       await this.storage.write(relPath, fullDoc);
+      if (this.#scan?.idx === idx) this.#scan.paths.add(relPath);
 
       idx.entries[note.id] = {
         id: note.id,
@@ -758,8 +846,9 @@ ${diskAuto.trim()}
 
       return { queued: false, id: note.id, path: relPath, conflict, hash: idx.entries[note.id].hash };
     } catch (err) {
-      // L'index a pu être modifié en mémoire avant l'échec : ne jamais le resservir depuis le cache.
-      this.#indexCache = null;
+      // L'index a pu être modifié en mémoire avant l'échec : ne jamais le resservir depuis le cache. Dans un lot, un refus
+      // prononcé AVANT toute modification (note abîmée, collision) garde l'index : rien n'y a changé.
+      if (!this.batchDepth || !NOTE_ERRORS.has(err.code)) { this.#indexCache = null; this.#indexDirty = null; }
       // Une indisponibilité réseau du backend (Mode 2) est transitoire : on met en file persistante.
       if (err.code === 'VAULT_UNAVAILABLE') return this.#queueOrThrow(note, err, skipQueueOnFail);
       throw err;
@@ -773,7 +862,14 @@ ${diskAuto.trim()}
    */
   async getCompanyContext(ticker) {
     await this.ensureStructure();
-    await this.#acquireLock();
+    // Lecture seule : une écriture de quelques millisecondes en cours fait attendre, elle n'est pas une erreur.
+    for (let attempt = 0; ; attempt += 1) {
+      try { await this.#acquireLock(); break; }
+      catch (err) {
+        if (err.code !== 'VAULT_LOCKED' || this.simulateUnavailable || attempt >= 60) throw err;
+        await new Promise((resolve) => { setTimeout(resolve, 25); });
+      }
+    }
     let idx;
     try { idx = await this.#loadIndex(); } finally { await this.#releaseLock(); }
     const allEntries = Object.values(idx.entries);
@@ -855,10 +951,28 @@ ${diskAuto.trim()}
   }
 
   async syncAllFromDb(db) {
+    return this.batch(() => this.#syncAllFromDb(db));
+  }
+
+  /** Écrit une note ; un refus propre à cette note est consigné dans `errors` au lieu d'interrompre la synchronisation. */
+  async #syncNote(write, note, errors) {
+    try { return await write(note); }
+    catch (err) {
+      if (!NOTE_ERRORS.has(err?.code)) throw err;
+      errors.push({ id: note.id, code: err.code, message: err.message });
+      this.logger?.warn(`Vault note left as is: to be fixed in Obsidian (${note.id})`, {
+        job: 'vault_sync', errorClass: 'permanent', context: { note_id: note.id, code: err.code },
+      });
+      return null;
+    }
+  }
+
+  async #syncAllFromDb(db) {
     // Resynchronisation complète idempotente : une note dont le bloc AUTO et les métadonnées
     // gérées sont inchangés n'est pas réécrite (ni `updated`, ni l'index) — un redémarrage
     // sur un vault à jour ne produit aucune écriture.
-    const syncUpsert = (note) => this.upsertNote(note, { skipUnchanged: true });
+    const errors = [];
+    const syncUpsert = (note) => this.#syncNote((n) => this.upsertNote(n, { skipUnchanged: true }), note, errors);
     await this.ensureStructure();
     // Détecte également les doublons ajoutés hors de l'application depuis la dernière sync.
     await this.rebuildIndex();
@@ -1039,7 +1153,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${displayValue(d.label)}): **${d.amou
         ...impactedFcs.map((f) => f.id),
         ...impactedStrats.map((s) => `STRAT--${s.slug}`),
       ];
-      await this.#upsertWithDistinctName({
+      await this.#syncNote((note) => this.#upsertWithDistinctName(note, { skipUnchanged: true }), {
         id: n.id,
         type: 'news',
         ticker: nTickers[0] || null,
@@ -1058,7 +1172,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${displayValue(d.label)}): **${d.amou
 
 ## Summary
 ${n.summary}`,
-      }, { skipUnchanged: true });
+      }, errors);
       written += 1;
     }
 
@@ -1104,7 +1218,7 @@ ${invalidation.map((inv) => `- Invalidation: ${inv.condition} → ${inv.action}`
         links: [r.ticker, r.forecast_id],
         tags: ['recommandation', r.action, slugify(r.ticker)],
         source: { name: r.source, url: null, retrieved_at: r.updated },
-        autoBody: `# Recommendation ${r.ticker}: ${r.action.toUpperCase()}
+        autoBody: `# Recommendation ${r.ticker}: ${String(displayValue(r.action)).toUpperCase()}
 
 ## Context
 - Thesis: ${r.thesis}
@@ -1237,7 +1351,9 @@ ${allocs.map((a) => `- [[${a.ticker}]]: **${Math.round(a.weight * 100)} %** — 
     // 12. Navigation (§5.11) : accueil + cartes de contenu, idempotentes et non bloquantes.
     const navigation = await this.buildNavigation();
 
-    return { written, synced_at: this.lastSyncAt, mode: this.mode, navigation };
+    this.lastCheckedAt = new Date().toISOString();
+    this.lastSyncErrors = errors;
+    return { written: written - errors.length, errors, synced_at: this.lastSyncAt, mode: this.mode, navigation };
   }
 
   /**
@@ -1301,6 +1417,7 @@ ${allocs.map((a) => `- [[${a.ticker}]]: **${Math.round(a.weight * 100)} %** — 
         hubs.push({ id: spec.id, path: res.path || null, status });
         return res.queued ? null : res.path;
       } catch (err) {
+        if (err.code === 'VAULT_SYNC_ABORTED') throw err;
         errors.push({ id: spec.id, code: err.code || 'ERROR', message: err.message });
         this.logger?.warn(`Map of content not regenerated (${spec.id})`, {
           job: 'vault_sync', errorClass: 'permanent', context: { note_id: spec.id, code: err.code || null },
@@ -1424,6 +1541,7 @@ ${allocs.map((a) => `- [[${a.ticker}]]: **${Math.round(a.weight * 100)} %** — 
     }
     const files = listed.filter((rel) => !rel.startsWith(templatePrefix));
     for (const rel of files) {
+      if (this.batchExclusive) await this.#breathe();
       const content = await this.storage.read(rel);
       if (content === null) continue;
       const { meta, body } = parseFrontmatter(content);
@@ -1434,6 +1552,7 @@ ${allocs.map((a) => `- [[${a.ticker}]]: **${Math.round(a.weight * 100)} %** — 
     }
 
     for (const { rel, content, meta, body } of documents) {
+      if (this.batchExclusive) await this.#breathe();
       if (!meta || !meta.id) {
         missingFrontmatter.push(rel);
         continue;
@@ -1498,7 +1617,8 @@ ${allocs.map((a) => `- [[${a.ticker}]]: **${Math.round(a.weight * 100)} %** — 
     return {
       mode: this.mode,
       path: safePath,
-      synced_at: this.lastSyncAt,
+      synced_at: this.lastSyncAt, // dernière note écrite
+      checked_at: this.lastCheckedAt ?? null, // dernière synchronisation complète, même sans rien à écrire
       pending_writes: pendingWrites,
       integrity: this.lastIntegrity ? (this.lastIntegrity.ok ? 'ok' : 'degraded') : 'unchecked',
       available: !this.simulateUnavailable,

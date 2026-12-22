@@ -100,7 +100,14 @@
     const headers = { ...(opts.headers || {}) };
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
     if (method !== 'GET' && method !== 'HEAD') headers['X-Requested-With'] = 'aegis-spa';
-    const res = await fetch(url, { ...opts, method, headers, credentials: 'same-origin' });
+    let res = await fetch(url, { ...opts, method, headers, credentials: 'same-origin' });
+    // Pendant l'initialisation, le serveur refuse une écriture avant tout traitement : la rejouer est sans risque.
+    const retries = method === 'GET' ? 0 : 20;
+    for (let i = 0; i < retries && res.status === 503 && res.headers.get('retry-after') === '1'; i += 1) {
+      if (i === 0) notify(t('health.bootWait'));
+      await new Promise((resolve) => { setTimeout(resolve, 1000); });
+      res = await fetch(url, { ...opts, method, headers, credentials: 'same-origin' });
+    }
     const text = await res.text();
     // La page a changé pendant la lecture : la réponse ne doit plus rien dessiner. L'attente est abandonnée.
     if (!background && method === 'GET' && mine !== navigationId) return new Promise(() => {});
@@ -145,27 +152,52 @@
     return `<div class="c-card"><h2>${t('common.error')}</h2><p>${esc(err?.message || t('common.unknownError'))}</p>${hint}</div>`;
   }
 
+  /** Nom lisible d'une tâche ou d'une source de cours ; l'identifiant technique sert de repli. */
+  const jobLabel = (name) => { const key = `job.${name}`; const label = t(key); return label === key ? esc(name) : label; };
+  const SOURCE_NAMES = { quotes_fallback: 'Yahoo Finance', quotes_tiingo: 'Tiingo', quotes_fmp: 'FMP', quotes_twelve_data: 'Twelve Data', quotes_eodhd: 'EODHD', quotes_polygon: 'Polygon', quotes_finnhub: 'Finnhub', quotes_alpha_vantage: 'Alpha Vantage' };
+  function sourceLabel(code) {
+    if (!code) return t('common.sourceUnknown');
+    const base = String(code).split(':')[0];
+    const name = SOURCE_NAMES[base] || (base === 'quotes_primary' ? t('source.primary') : null);
+    return name ? `<span title="${esc(code)}">${name}</span>` : esc(code);
+  }
+
+  /** État du service en une phrase, avec sa cause : jamais un code brut. */
+  function healthLabel(h) {
+    if (h.bootstrap && h.bootstrap !== 'ready') return t(h.bootstrap === 'failed' ? 'health.bootFailed' : 'health.booting');
+    if (h.status === 'ok') return t('health.allOk');
+    if (h.status === 'down') return t('health.downShort');
+    const down = (h.sources?.sourcesDown || []).length;
+    const jobs = (h.jobs_with_issues || []).length;
+    return [t('health.partial'), jobs ? t('health.jobs', { n: jobs }) : '', down ? t('health.sources', { n: down }) : ''].filter(Boolean).join(' · ');
+  }
+
+  let bootPoll = null;
   async function refreshHealth() {
     try {
       const h = await api('/health', { background: true });
       const footer = document.getElementById('footer-health');
       footer.className = `c-status c-status--${h.status === 'ok' ? 'ok' : h.status === 'degraded' ? 'degraded' : 'down'}`;
-      footer.innerHTML = `<span class="c-status__dot"></span>${t('common.status')} : ${esc(h.status.toUpperCase())}`
-        + ` · ${t('status.vaultShort')} : ${h.vault.synced_at ? esc(h.vault.synced_at.slice(0, 19).replace('T', ' ')) : t('common.notSynced')}`
-        + ` · ${t('status.pendingFile')} ${h.vault.pending_writes}`;
+      footer.innerHTML = `<span class="c-status__dot"></span><a href="/status" data-link>${healthLabel(h)}</a>`
+        + (h.bootstrap === 'starting' ? '' : ` · ${t('status.vaultShort')} : ${h.vault.checked_at || h.vault.synced_at ? dateTimeFr(h.vault.checked_at || h.vault.synced_at) : t('common.notSynced')}`)
+        + (h.vault.pending_writes ? ` · ${t('status.pendingFile')} ${h.vault.pending_writes}` : '');
 
       const banner = document.getElementById('degraded-banner');
-      if (h.status !== 'ok' || h.demo_data || h.unverified_legacy_data) {
+      // Un service partiel tient dans la barre d'état ; le bandeau est réservé à ce qui change la lecture des chiffres
+      // ou bloque toute modification.
+      const bootFailed = h.bootstrap === 'failed';
+      if (bootFailed || h.status === 'down' || h.demo_data || h.unverified_legacy_data) {
         banner.hidden = false;
         document.getElementById('degraded-banner-text').textContent =
-          (h.demo_data ? t('common.demoDataNotice') : '')
+          (bootFailed ? t('health.bootNotice') : '')
+          + (h.demo_data ? t('common.demoDataNotice') : '')
           + (h.unverified_legacy_data ? t('common.unverifiedHistory') : '')
-          + (h.status !== 'ok' ? `${t('common.partialData')} — ${t('common.mode')} ${h.status.toUpperCase()}`
-            + ` · ${t('common.sourcesDown')} : ${((h.sources?.sourcesDown || []).join(', ') || t('common.noneDown'))}`
-            + ` · ${t('status.vaultShort')} : ${h.vault.synced_at ? dateTimeFr(h.vault.synced_at) : t('common.notSynced')}` : '');
+          + (h.status === 'down' ? t('health.downNotice') : '');
       } else {
         banner.hidden = true;
       }
+      clearTimeout(bootPoll);
+      if (h.bootstrap === 'starting') bootPoll = setTimeout(refreshHealth, 1500);
       return h;
     } catch (err) {
       const footer = document.getElementById('footer-health');
@@ -177,7 +209,7 @@
 
   /** Rendu Markdown minimal et sûr (échappement systématique avant toute transformation). */
   function renderMarkdown(md) {
-    const inline = (t) => esc(t)
+    const inline = (raw) => esc(raw)
       .replace(/`([^`]+)`/g, '<code>$1</code>')
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replace(/\*([^*]+)\*/g, '<em>$1</em>')
@@ -189,6 +221,13 @@
     let para = [];
     const flushPara = () => { if (para.length) { out.push(`<p>${inline(para.join(' '))}</p>`); para = []; } };
     const closeList = () => { if (inList) { out.push('</ul>'); inList = false; } };
+    let table = [];
+    const cells = (row) => row.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+    const flushTable = () => {
+      if (!table.length) return;
+      const [head, ...rest] = table.filter((row) => !/^\|?[\s:|-]+\|?$/.test(row)).map(cells); table = [];
+      out.push(`<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table" data-export="off"><thead><tr>${head.map((c) => `<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>${rest.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+    };
 
     for (const line of String(md || '').replace(/\r\n/g, '\n').split('\n')) {
       if (line.trim().startsWith('```')) {
@@ -204,6 +243,8 @@
         continue;
       }
       if (inCode) { codeBuf.push(line); continue; }
+      if (/^\s*\|.*\|\s*$/.test(line)) { flushPara(); closeList(); table.push(line); continue; }
+      flushTable();
       const heading = line.match(/^(#{1,4})\s+(.*)$/);
       if (heading) {
         flushPara();
@@ -231,6 +272,7 @@
     }
     flushPara();
     closeList();
+    flushTable();
     if (inCode) out.push(`<pre class="c-code" tabindex="0">${esc(codeBuf.join('\n'))}</pre>`);
     return out.join('\n');
   }

@@ -1,7 +1,6 @@
 import http from 'node:http';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { createAppContext, runBootstrap } from './app.js';
+import { isMain } from './cli/isMain.js';
 import { loadConfig } from './config.js';
 import { applyPendingRestore } from './db/pendingRestore.js';
 import { needsInitialLoad, runInitialLoad } from './db/realWorkspace.js';
@@ -67,7 +66,10 @@ export function createHttpServer(ctx) {
 
     try {
       if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && ctx.bootstrapStatus && ctx.bootstrapStatus !== 'ready') {
-        return sendJson(res, 503, { error: 'Initialization in progress or failed.' });
+        // Refused before any processing: `starting` can be replayed safely, and the interface does it on its own.
+        return ctx.bootstrapStatus === 'failed'
+          ? sendJson(res, 503, { error: 'AEGIS failed to initialize: no change is possible. Restart the application; the log gives the cause.', code: 'startup_failed' })
+          : sendJson(res, 503, { error: 'Initialization in progress: try again in a few seconds.', code: 'starting' }, { 'Retry-After': '1' });
       }
       // Santé, SEO, code client, identité visuelle, vitrine autonome, OpenAPI
       if (await system.handle(c)) return;
@@ -113,11 +115,15 @@ export function createHttpServer(ctx) {
 export function startDeferredBootstrap(ctx, bootstrap = runBootstrap) {
   if (ctx.bootstrapPromise) return ctx.bootstrapPromise;
   ctx.bootstrapStatus = 'starting';
-  ctx.bootstrapPromise = Promise.resolve().then(() => bootstrap(ctx)).then(() => {
+  ctx.bootstrapAbort = new AbortController();
+  ctx.bootstrapSignal = ctx.bootstrapAbort.signal;
+  ctx.bootstrapPromise = Promise.resolve().then(() => bootstrap(ctx)).then((outcome) => {
     ctx.bootstrapStatus = 'ready';
+    ctx.vaultProblem = outcome?.vaultProblem || null;
     if (!ctx.shuttingDown && ctx.config.enableScheduler) {
       ctx.scheduler.start();
       ctx.vaultSync?.start();
+      if (ctx.vaultProblem) retryVaultSync(ctx);
       // Base réelle sans aucun cours : première collecte complète en arrière-plan.
       if (ctx.config.enableLiveFetch && needsInitialLoad(ctx.db)) {
         ctx.logger.info('First real collection started', { job: 'initial_load' });
@@ -126,18 +132,39 @@ export function startDeferredBootstrap(ctx, bootstrap = runBootstrap) {
           .catch(() => ctx.logger.warn('First real collection interrupted', { job: 'initial_load', errorClass: 'transient' }));
       }
     }
-  }).catch(() => {
+  }).catch((err) => {
     ctx.bootstrapStatus = 'failed';
     ctx.scheduler.stop();
-    ctx.logger.error('Deferred bootstrap failed; sensitive details hidden.', { job: 'bootstrap' });
+    if (ctx.shuttingDown) return ctx.logger.info('Initialization interrupted by the shutdown', { job: 'bootstrap' });
+    return ctx.logger.error('Deferred bootstrap failed; sensitive details hidden.', { job: 'bootstrap', context: { code: err?.code || err?.name || null } });
   });
   return ctx.bootstrapPromise;
 }
 
-/** Drain bootstrap, HTTP handlers and jobs (including timed-out handlers) before closing SQLite. */
-export async function shutdownServer(server, ctx, { timeoutMs = 30_000 } = {}) {
+/** Vault indisponible au démarrage : le verrou d'un processus tué expire après 30 s, on retente juste après puis toutes les minutes. */
+function retryVaultSync(ctx, delayMs = 35_000) {
+  setTimeout(async () => {
+    if (ctx.shuttingDown || !ctx.vaultProblem) return;
+    try {
+      const out = await ctx.scheduler.runJob('vault_sync');
+      if (['ok', 'degraded'].includes(out?.status)) {
+        ctx.vaultProblem = null;
+        await ctx.scheduler.runJob('integrity_check');
+        return;
+      }
+    } catch { /* journalisé par le planificateur */ }
+    retryVaultSync(ctx, 60_000);
+  }, delayMs).unref();
+}
+
+/**
+ * Drain bootstrap, HTTP handlers and jobs (including timed-out handlers) before closing SQLite.
+ * `jobGraceMs` : une collecte réseau peut durer 15 min ; passé ce délai elle est interrompue et reprendra au démarrage suivant.
+ */
+export async function shutdownServer(server, ctx, { timeoutMs = 30_000, jobGraceMs = timeoutMs * 0.8 } = {}) {
   ctx.shuttingDown = true;
   ctx.scheduler.stop();
+  ctx.bootstrapAbort?.abort(); // une première synchronisation s'arrête entre deux notes, elle reprendra au prochain démarrage
   const closed = new Promise((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
   server.closeIdleConnections?.();
   // Un navigateur garde des connexions ouvertes sans aucune requête (préconnexion) que close() attendrait
@@ -148,7 +175,12 @@ export async function shutdownServer(server, ctx, { timeoutMs = 30_000 } = {}) {
     await Promise.race([
       (async () => {
         await Promise.all([closed, server.drainRequests(), ctx.bootstrapPromise || Promise.resolve(), ctx.operations?.shutdown()]);
-        await ctx.scheduler.drain();
+        let grace;
+        const late = new Promise((resolve) => { grace = setTimeout(() => resolve(true), jobGraceMs); });
+        if (await Promise.race([ctx.scheduler.drain().then(() => false), late])) {
+          ctx.logger.info('Tasks interrupted by the shutdown, resumed at the next start', { job: 'server', context: { jobs: ctx.scheduler.abandon() } });
+        }
+        clearTimeout(grace);
       })(),
       new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Shutdown timeout exceeded; work still active.')), timeoutMs); }),
     ]);
@@ -156,29 +188,43 @@ export async function shutdownServer(server, ctx, { timeoutMs = 30_000 } = {}) {
   } finally { clearTimeout(timer); clearTimeout(reaper); }
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isMain) {
+/**
+ * Démarre l'instance : restauration en attente, contexte, écoute HTTP, puis bootstrap différé.
+ * Utilisé par `npm start` et par l'application de bureau (`desktop/server-process.js`).
+ * `bootstrapDelayMs` laisse l'interface s'afficher avant les synchronisations de fond ; `jobGraceMs` : voir `shutdownServer`.
+ */
+export async function startServer({ onPhase = () => {}, onExit = (code) => process.exit(code), port = null, bootstrapDelayMs = 0, jobGraceMs = undefined } = {}) {
+  const overrides = port === null ? {} : { port };
   // Restauration demandée depuis l'application (page Opérations) : avant toute ouverture de la base.
   const restore = applyPendingRestore(loadConfig());
-  const ctx = await createAppContext({ skipBootstrapSync: true, skipRecovery: true, startScheduler: false });
+  const ctx = await createAppContext({ configOverrides: overrides, onPhase, skipBootstrapSync: true, skipRecovery: true, startScheduler: false });
   if (restore) ctx.security.audit({ actor: restore.requested_by || 'system', action: restore.applied ? 'database_restore_applied' : 'database_restore_failed', resource: 'database', details: restore });
   ctx.bootstrapStatus = 'starting';
   const server = createHttpServer(ctx);
-  server.listen(ctx.config.port, ctx.config.host, () => {
-    ctx.logger.info(`AEGIS started on http://${ctx.config.host}:${ctx.config.port}`, {
-      job: 'server', context: { auth_writes: ctx.config.requireAuthForWrites },
-    });
-    startDeferredBootstrap(ctx);
-  });
-
   let stopping = false;
   const shutdown = async () => {
     if (stopping) return;
     stopping = true;
-    try { await shutdownServer(server, ctx); process.exit(0); }
-    catch { ctx.logger.error('Forced shutdown: work still active.', { job: 'server' }); process.exit(1); }
+    try { await shutdownServer(server, ctx, { jobGraceMs }); onExit(0); }
+    catch { ctx.logger.error('Forced shutdown: work still active.', { job: 'server' }); onExit(1); }
   };
   ctx.requestShutdown = shutdown;
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(ctx.config.port, ctx.config.host, () => { server.removeListener('error', reject); resolve(); });
+  });
+  const address = server.address();
+  ctx.logger.info(`AEGIS started on http://${ctx.config.host}:${address.port}`, {
+    job: 'server', context: { auth_writes: ctx.config.requireAuthForWrites },
+  });
+  onPhase('server', { port: address.port });
+  if (bootstrapDelayMs > 0) setTimeout(() => { if (!stopping) startDeferredBootstrap(ctx); }, bootstrapDelayMs).unref();
+  else startDeferredBootstrap(ctx);
+  return { ctx, server, shutdown, port: address.port };
+}
+
+if (isMain(import.meta.url)) {
+  const { shutdown } = await startServer();
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
 }

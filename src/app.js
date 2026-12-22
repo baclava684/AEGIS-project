@@ -18,6 +18,9 @@ import { SecurityManager } from './security/auth.js';
 import { generateWeeklyReport } from './engine/weeklyReport.js';
 import { QuantResearchEngine } from './engine/research/engine.js';
 import { IntelligenceService } from './engine/intelligence/service.js';
+import { createDefaultRegistry } from './engine/intelligence/modules.js';
+import { openPortfolio } from './paper/engine.js';
+import { currentPolicy } from './risk/policy.js';
 
 /**
  * Bootstrap lourd (seed, synchronisation vault, prévisions initiales, rapport
@@ -36,6 +39,7 @@ export async function runBootstrap({
   providers = null,
   skipSeed = false,
   skipRecovery = false,
+  bootstrapSignal = null,
 }) {
   // 1) Base vide : jeu de démonstration seulement sur demande explicite (SEED_DEMO_DATA=true, hors
   // production) ; sinon espace réel (liste de suivi déclarée, aucune donnée de marché inventée).
@@ -46,29 +50,47 @@ export async function runBootstrap({
   }
 
   // 2) Synchronisation vault, 3) prévisions initiales & rapport hebdo, 4) intégrité
-  await vault.syncAllFromDb(db);
-  // Mémoire technique (ADR versionnés + fournisseurs d'API, sans secret) — idempotente.
-  await syncTechnicalMemory(vault, { rootDir: ROOT_DIR, providers });
-  const openFcCount = db.prepare("SELECT COUNT(*) AS c FROM forecasts WHERE status = 'open'").get().c;
-  if (openFcCount === 0 && config.appEnv !== 'production') {
-    const tickers = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 AND EXISTS (SELECT 1 FROM quotes_daily q WHERE q.ticker = companies.ticker) ORDER BY ticker LIMIT 5').all();
-    for (const { ticker } of tickers) await pipeline.runForCompany(ticker);
+  let vaultProblem = null;
+  try {
+    await vault.batch(async () => {
+      await vault.syncAllFromDb(db);
+      // Mémoire technique (ADR versionnés + fournisseurs d'API, sans secret) — idempotente.
+      await syncTechnicalMemory(vault, { rootDir: ROOT_DIR, providers });
+      const openFcCount = db.prepare("SELECT COUNT(*) AS c FROM forecasts WHERE status = 'open'").get().c;
+      if (openFcCount === 0 && config.appEnv !== 'production') {
+        const tickers = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 AND EXISTS (SELECT 1 FROM quotes_daily q WHERE q.ticker = companies.ticker) ORDER BY ticker LIMIT 5').all();
+        for (const { ticker } of tickers) await pipeline.runForCompany(ticker);
+      }
+      const repCount = db.prepare('SELECT COUNT(*) AS c FROM weekly_reports').get().c;
+      const actualCompanies = db.prepare('SELECT COUNT(*) AS c FROM companies').get().c;
+      // Pas de rapport sur une base réelle encore sans cours : il serait vide (généré en fin de première collecte).
+      const quoteCount = db.prepare('SELECT COUNT(*) AS c FROM quotes_daily').get().c;
+      if (repCount === 0 && config.appEnv !== 'production' && actualCompanies > 0 && quoteCount > 0) {
+        await generateWeeklyReport(db, vault, { sourcesHealth: ingestion.getSourcesHealth(), timezone: config.timezone });
+      }
+      // Cartes de contenu à jour des prévisions et du rapport produits ci-dessus (sans réécriture si inchangées).
+      await vault.buildNavigation();
+      await vault.integrityCheck();
+    }, { signal: bootstrapSignal, exclusive: true });
+  } catch (err) {
+    if (!isVaultTrouble(err)) throw err;
+    // Le vault est une projection de la base : verrouillé par un arrêt brutal, déplacé ou en lecture seule, il ne doit
+    // pas rendre l'application inutilisable. L'état le signale et la synchronisation est retentée (`server.js`).
+    vaultProblem = err.code;
+    logger?.warn('Vault not synchronized at startup: automatic retry', { job: 'bootstrap', errorClass: 'transient', context: { code: err.code } });
   }
-  const repCount = db.prepare('SELECT COUNT(*) AS c FROM weekly_reports').get().c;
-  const actualCompanies = db.prepare('SELECT COUNT(*) AS c FROM companies').get().c;
-  // Pas de rapport sur une base réelle encore sans cours : il serait vide (généré en fin de première collecte).
-  const quoteCount = db.prepare('SELECT COUNT(*) AS c FROM quotes_daily').get().c;
-  if (repCount === 0 && config.appEnv !== 'production' && actualCompanies > 0 && quoteCount > 0) {
-    await generateWeeklyReport(db, vault, { sourcesHealth: ingestion.getSourcesHealth(), timezone: config.timezone });
-  }
-  // Cartes de contenu à jour des prévisions et du rapport produits ci-dessus (sans réécriture si inchangées).
-  await vault.buildNavigation();
-  await vault.integrityCheck();
 
   // Reprise automatique de tout job tué en cours avant redémarrage
   if (!skipRecovery) {
-    await scheduler.recoverInterruptedJobs();
+    // Les verrous sont libérés avant l'ouverture ; relancer une longue collecte interrompue se fait ensuite, en arrière-plan.
+    await scheduler.recoverInterruptedJobs({ background: true });
   }
+  return { vaultProblem };
+}
+
+/** Panne du vault ou de son dossier (codes `VAULT_*`, `EACCES`, `ENOSPC`…), hors arrêt demandé et hors erreur SQLite (`ERR_…`). */
+function isVaultTrouble(err) {
+  return err?.code !== 'VAULT_SYNC_ABORTED' && /^(VAULT_[A-Z_]+|E[A-Z]+)$/.test(String(err?.code || ''));
 }
 
 export async function createAppContext(options = {}) {
@@ -76,11 +98,14 @@ export async function createAppContext(options = {}) {
   const configErrors = productionConfigErrors(cfg);
   if (configErrors.length) throw new Error(`Production configuration refused: ${configErrors.join(' ')}`);
   const logger = new Logger({ silent: Boolean(options.silentLogs) });
+  // Étapes réelles du démarrage, pour l'écran de lancement : chaque appel suit le travail terminé, jamais avant.
+  const phase = options.onPhase || (() => {});
   const db = openDatabase(cfg.dbPath);
   logger.setDb(db);
 
   try {
-  migrateUp(db);
+  const applied = migrateUp(db);
+  phase('database', { migrations_applied: applied.length });
 
   const companyCount = db.prepare('SELECT COUNT(*) AS c FROM companies').get().c;
   if (cfg.appEnv === 'production') {
@@ -114,6 +139,7 @@ export async function createAppContext(options = {}) {
     timezone: cfg.timezone,
   });
   await vaultSync.ensureStartupStructure(vault);
+  phase('memory', { mode: vault.getStatus().mode });
 
   // Registre fournisseurs : activation admin et clés chiffrées relues à chaque usage (migration 015).
   const providers = new ProviderRegistry({ db, config: cfg, logger, fetchImpl: options.fetchImpl || fetch });
@@ -177,6 +203,8 @@ export async function createAppContext(options = {}) {
     quotaReserveRatio: cfg.quotaReserveRatio,
   });
 
+  phase('sources', { configured: Object.values(options.configuredSources || defaultConfiguredSources).filter(Boolean).length, live: cfg.enableLiveFetch });
+
   // Dernier contact réel de chaque source, restauré depuis l'historique des jobs (redémarrage).
   if (cfg.enableLiveFetch) ingestion.restoreSourceState();
 
@@ -207,6 +235,7 @@ export async function createAppContext(options = {}) {
   const research = new QuantResearchEngine({ db, logger });
   // Décisions, régime et étude de validation : calcul dans un fil séparé, connexion en lecture seule.
   const intelligence = new IntelligenceService({ db, dbPath: cfg.dbPath });
+  phase('analysis', { modules: createDefaultRegistry().list().length });
   const scheduler = new JobScheduler({
     db,
     vault,
@@ -239,6 +268,9 @@ export async function createAppContext(options = {}) {
     sessionTtlMs: cfg.sessionTtlMs,
     cookieSecure: cfg.cookieSecure,
   });
+
+  const portfolio = openPortfolio(db);
+  phase('risk', { policy_version: currentPolicy(db).version, portfolio: Boolean(portfolio), protection: portfolio?.protection ?? null });
 
   // Initialisation cohérente si base fraîchement seedée : bootstrap lourd
   if (options.skipBootstrapSync !== true) {

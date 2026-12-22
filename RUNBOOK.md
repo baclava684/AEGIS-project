@@ -19,6 +19,14 @@
 - **"Buys requested today" refused**: the daily limit is reached (Risk page, 20 by default). Look for a loop before raising it.
 - **Study**: `npm run research:validate` (about 40 s on 528 stocks) or the Sunday 20:40 task.
 
+## 1 ter. Desktop application
+
+- Installation, data folder and measurements: `docs/DESKTOP.md`.
+- Log: Settings > Desktop application > Open the log.
+- With the window closed, collection continues; quit through Settings > Desktop application, the notification area or Ctrl+Q.
+- Quitting during a collection: shutdown waits 4 s at most, then the task is interrupted cleanly and resumes at the next launch (24 s for `npm start`).
+- An instance already started by `npm start` is reused: there are never two schedulers on the same database.
+
 ## 2. Failed or stuck job
 
 1. Check `/health` (summary status, sensitive messages masked), `/api/v1/admin/jobs`, the administrator logs and `job_runs`. `failed` or `degraded` jobs, a non-empty vault queue or an incorrect vault integrity degrade `/health`. A stopped scheduler also degrades health in production.
@@ -34,7 +42,8 @@
 ## 3. Divergent or locked vault
 
 1. For a diagnostic with no write at all (no lock, no index), run `npm run vault:audit` (JSON report, code 0; see `docs/OBSIDIAN-ORGANISATION.md`). Then consult `/api/v1/admin/vault/integrity` (authenticated POST): duplicate IDs, broken or ambiguous links, inconsistent index, malformed `HUMAN` blocks, differing hashes. Do not erase human notes; resolve ambiguities and keep a copy. `AUTO` conflicts are recorded under `00_Inbox/conflicts/`; move the relevant content into the `HUMAN` block of the target note after examination.
-2. **Filesystem**: `.vault.lock` is acquired atomically. A well-formed lock older than 30 s is reclaimed only if the recorded PID is considered dead. A malformed lock is reclaimed after 30 s based on its mtime; a leftover `.vault.lock.reclaim` is reclaimed only after a long expiry. The PID test assumes a reliable process space: do not share the vault between machines/containers with different PID spaces without external coordination.
+2. **Filesystem**: `.vault.lock` is acquired atomically. A well-formed lock older than 30 s is reclaimed only if the recorded PID is considered dead, or if the lock predates the machine's boot (its PID may have been reassigned). **At startup**, a vault that is locked, unreachable or read-only no longer prevents the application from opening: the state is degraded and synchronization is retried after 35 s, then every minute. A malformed lock is reclaimed after 30 s based on its mtime; a leftover `.vault.lock.reclaim` is reclaimed only after a long expiry. The PID test assumes a reliable process space: do not share the vault between machines/containers with different PID spaces without external coordination.
+   **Refused note** (`HUMAN` or `AUTO` markers erased, duplicate identifier, name already taken): it is left as is, the others are synchronized. The list is in Settings > Obsidian and in the detail of the `vault_sync` job (`notes_refused`).
 3. **REST**: testing then writing the lock is not atomic between processes. A single writer is allowed; any leftover lock, even an old one, requires human review. Stop and verify all writers, keep a copy of the lock file and of the vault, then remove the orphaned lock by the appropriate administration means before restarting. Never purge it simply because 30 s have elapsed.
 4. After correction, replay the queue via `POST /api/v1/admin/vault/replay-queue`, or the `vault_sync` job, then rerun the integrity check. Do not assume a replay succeeded while `remaining` or `pending_writes` is not zero. `npm run vault:sync` also synchronizes the database and can trigger job recovery at startup: only use it when the other writers are stopped.
 5. The symlink checks detect the links present but do not close every race between check and write. Reserve write permissions on the vault **and its parent directories** for trusted accounts. An Obsidian editor that does not respect the lock can modify a note between its read and its replacement: suspend human editing during synchronization, then check the `HUMAN` blocks and keep backups.

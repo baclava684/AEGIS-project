@@ -5,7 +5,7 @@
     try { result = await api(`/api/v1/admin/research/experiments?limit=25&offset=${offset}`); }
     catch (err) {
       if (![401,403].includes(err.status)) throw err;
-      root.innerHTML = `<section class="c-card"><h1>${t('research.lockedTitle')}</h1><p>${t('research.lockedBody')}</p><a href="/admin" data-link class="c-btn">${t('research.lockedCta')}</a></section>`;
+      root.innerHTML = authGate(t('research.lockedTitle'), t('research.lockedBody'));
       return;
     }
     root.innerHTML = `<section style="display:grid;gap:20px;">
@@ -59,7 +59,7 @@
     root.innerHTML = `<section style="display:grid;gap:20px;">
       <h1>${t('political.title')}</h1>
       <p>${t('political.intro')}</p>
-      <form id="political-filters" class="c-card">
+      <form id="political-filters" class="c-card c-filters">
         <label class="c-field">${t('political.declarant')} <input name="search" value="${esc(filters.search || '')}" maxlength="150"></label>
         ${choiceGroup({ name: 'country', label: t('political.country'), selected: filters.country || '', options: [{ value: '', label: t('political.all') }, ...['FR', 'US'].map((c) => ({ value: c, label: c }))] })}
         ${choiceGroup({ name: 'kind', label: t('political.kind'), selected: filters.kind || '', options: [{ value: '', label: t('political.allKinds') }, { value: 'document', label: t('political.documents') }, { value: 'transaction', label: t('political.operations') }] })}
@@ -100,11 +100,12 @@
     if (!filters.country) delete filters.country;
     const [result, signals] = await Promise.all([api(`/api/v1/movers?${new URLSearchParams(filters)}`), api(`/api/v1/movers/signals?${new URLSearchParams(filters)}`)]);
     const signalTable = (title, rows, value, extra) => `<section class="c-card"><h3 style="margin:0;font-size:15px;">${title}</h3><div class="c-table-wrap" tabindex="0" role="region" aria-label="${esc(title)}"><table class="c-table"><thead><tr><th>${t('signals.colTicker')}</th><th class="is-num">${t('signals.colValue')}</th><th>${t('signals.colDetail')}</th></tr></thead><tbody>${rows.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a><br><span class="t-micro">${esc(r.date)} · ${esc(r.source)}${r.close_attested ? '' : ` · ${t('common.closedUnverified')}`}</span></td><td class="is-num">${value(r)}</td><td style="font-size:12px;">${extra(r)}</td></tr>`).join('') || `<tr><td colspan="3">${t('signals.none')}</td></tr>`}</tbody></table></div></section>`;
-    const ranking = (title, rows) => `<section class="c-card"><h2>${title}</h2><div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table"><thead><tr><th>${t('movers.colTicker')}</th><th>${t('movers.colChange')}</th><th>${t('movers.colVolume')}</th><th>${t('movers.colSource')}</th></tr></thead><tbody>${rows.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a><br>${esc(r.currency)}</td><td>${fmt(r.change_pct)} %</td><td>${fmt(r.volume,0) ?? t('common.missing')}</td><td>${esc(r.previous_date)} → ${esc(r.date)}<br>${esc(r.source)}<br>${r.close_attested ? t('movers.attestationPresent') : t('movers.attestationMissing')}<br>${t('movers.retrieved')} ${dateTimeFr(r.retrieved_at) || t('common.missing')}</td></tr>`).join('') || `<tr><td colspan="4">${t('movers.empty')}</td></tr>`}</tbody></table></div></section>`;
+    const provenance = (r) => [esc(r.source), r.close_attested ? t('movers.attestationPresent') : t('movers.attestationMissing'), `${t('movers.retrieved')} ${dateTimeFr(r.retrieved_at) || t('kind.missing')}`].join(' · ');
+    const ranking = (title, rows) => panel(title, `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${title}"><table class="c-table"><thead><tr><th>${t('movers.colTicker')}</th><th class="is-num">${t('movers.colChange')}</th><th class="is-num">${t('movers.colVolume')}</th><th>${t('movers.colSource')}</th></tr></thead><tbody>${rows.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link class="t-mono">${esc(r.ticker)}</a> <span class="t-micro">${esc(r.currency)}</span></td><td class="is-num ${signedClass(r.change_pct)}">${signed(r.change_pct, 2, ' %')}</td><td class="is-num">${num(r.volume) === null ? missingTag() : fmt(r.volume, 0)}</td><td class="t-micro" title="${esc(provenance(r).replace(/<[^>]*>/g, ''))}">${dateFr(r.previous_date)} → ${dateFr(r.date)}${r.close_attested ? '' : ` · ${t('movers.attestationMissing')}`}</td></tr>`).join('') || emptyRow(4, t('movers.empty'))}</tbody></table></div>`, { flush: true });
     root.innerHTML = `<section style="display:grid;gap:20px;">
       <h1>${t('movers.title')}</h1>
       <p>${t('movers.intro')}</p>
-      <form id="movers-filters" class="c-card"><label class="c-field">${t('movers.dateLimit')} <input type="date" name="date" value="${esc(filters.date || result.requested_date)}"></label><label class="c-field">${t('movers.companyCountry')} <input name="country" value="${esc(filters.country || '')}" maxlength="2" pattern="[A-Za-z]{2}" placeholder="FR"></label><button type="submit" class="c-btn">${t('movers.refresh')}</button></form>
+      <form id="movers-filters" class="c-card c-filters"><label class="c-field">${t('movers.dateLimit')} <input type="date" name="date" value="${esc(filters.date || result.requested_date)}"></label><label class="c-field">${t('movers.companyCountry')} <input name="country" value="${esc(filters.country || '')}" maxlength="2" pattern="[A-Za-z]{2}" placeholder="FR"></label><button type="submit" class="c-btn">${t('movers.refresh')}</button></form>
       <p>${t('movers.summary', { date: esc(result.as_of || t('movers.none')), comparable: result.coverage.comparable, excluded: result.coverage.excluded })}</p>
       <div class="c-grid-3">${ranking(t('movers.gainers'),result.gainers)}${ranking(t('movers.losers'),result.losers)}${ranking(t('movers.mostActive'),result.active)}</div>
       <div class="c-card">${result.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}</div>

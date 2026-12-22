@@ -6,8 +6,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const registry = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/oss/registry.json'), 'utf8'));
 const { decisions, scale } = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/oss/decisions.json'), 'utf8'));
 
