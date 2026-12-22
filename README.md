@@ -122,7 +122,7 @@ npm start
 
 Open [the terminal](http://localhost:3000), then visit [Analyses](http://localhost:3000/analyses). Compare a company’s analysis with its Markdown notes in `Méridien-Vault/`. If the page doesn’t load, check [service health](http://localhost:3000/health) and the terminal logs.
 
-Stop with `Ctrl+C`. Next time, just run `npm start`. Prefer a dedicated window? See the [desktop launcher guide](assets/desktop/README.md).
+Stop with `Ctrl+C`. Next time, just run `npm start`. Prefer a real desktop app, with its own icon and installer? See the [desktop guide](docs/DESKTOP.md).
 
 > **Real mode is the default; demo data is opt-in, fictional and excluded from calibration.** Never seed a production database. AEGIS is a research tool, not investment advice.
 

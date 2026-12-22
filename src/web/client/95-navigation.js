@@ -7,21 +7,21 @@
     if (push && window.location.pathname !== clean) {
       window.history.pushState({}, '', clean);
     }
+    // Le lien le plus précis gagne : /risque/resistance n'allume pas aussi /risque.
+    const owner = navLinks.map((a) => a.getAttribute('href')).filter((h) => (h === '/' ? clean === '/' : clean === h || clean.startsWith(`${h}/`))).sort((a, b) => b.length - a.length)[0];
     navLinks.forEach((a) => {
       const href = a.getAttribute('href');
-      const active = href === '/' ? clean === '/' : clean === href || clean.startsWith(`${href}/`);
+      const active = href === owner;
       if (active) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     });
     navGroups.forEach((group) => {
-      group.classList.toggle('is-active', Boolean(group.querySelector('[aria-current="page"]')));
+      const active = Boolean(group.querySelector('[aria-current="page"]'));
+      group.classList.toggle('is-active', active);
+      if (active && clean !== '/') setGroupOpen(group, true);
     });
-    // Barre de navigation horizontale (écrans étroits) : le lien actif reste visible.
-    const current = navLinks.find((a) => a.getAttribute('aria-current') === 'page');
-    if (current && typeof current.scrollIntoView === 'function' && typeof window.matchMedia === 'function'
-      && window.matchMedia('(max-width: 980px)').matches) {
-      current.scrollIntoView({ block: 'nearest', inline: 'center' });
-    }
+    updateCrumb(clean);
+    setDrawer(false);
     disposeCharts();
     const match = ROUTES.map(([re, fn]) => [re.exec(clean), fn]).find(([m]) => m);
     // Le terminal s'affiche tout de suite : la page de garde ne couvre que le chargement du code, le squelette celui des données.
@@ -33,6 +33,8 @@
     } catch (err) {
       if (mine === navigationId) root.innerHTML = errorCard(err);
     }
+    // Première page affichée avec ses données : l'application de bureau attend ce signal pour lever l'écran de lancement.
+    if (mine === navigationId) document.documentElement.setAttribute('data-ready', '1');
   }
 
   function hideSplash() {
@@ -64,7 +66,7 @@
     try {
       const me = await api('/api/v1/auth/me', { background: true });
       badge.textContent = me.authenticated ? t('common.sessionNamed', { name: me.principal.name }) : t('common.notConnected');
-      badge.className = `c-chip ${me.authenticated ? 'c-chip--up' : 'c-chip--fait'}`;
+      badge.className = `c-session${me.authenticated ? ' is-on' : ''}`;
       refreshAlertsBadge(me.authenticated ? (me.principal.scopes || []) : null);
     } catch {
       badge.textContent = t('common.unknownSession');
@@ -72,6 +74,97 @@
   }
 
   const navGroups = [...document.querySelectorAll('.c-nav__group')];
+
+  // --- Catégories dépliables : une seule ouverte à la fois, état conservé d'une session à l'autre ---
+  const NAV_KEY = 'aegis_nav_open';
+  const navToggle = (group) => group.querySelector('.c-nav__toggle');
+  function setGroupOpen(group, open) {
+    navGroups.forEach((g) => {
+      const on = g === group ? open : open ? false : g.classList.contains('is-open');
+      g.classList.toggle('is-open', on);
+      const toggle = navToggle(g);
+      if (toggle) toggle.setAttribute('aria-expanded', String(on));
+    });
+    try { window.localStorage.setItem(NAV_KEY, open ? group.id : ''); } catch { /* sans stockage */ }
+  }
+  navGroups.forEach((group) => {
+    const toggle = navToggle(group);
+    if (toggle) toggle.addEventListener('click', () => setGroupOpen(group, !group.classList.contains('is-open')));
+  });
+  const mainNav = document.getElementById('main-nav');
+  if (mainNav) mainNav.addEventListener('keydown', (e) => {
+    const visible = navGroups.flatMap((g) => [navToggle(g), ...(g.classList.contains('is-open') ? g.querySelectorAll('a') : [])]);
+    const i = visible.indexOf(document.activeElement);
+    if (i < 0) return;
+    const group = visible[i].closest('.c-nav__group');
+    const target = { ArrowDown: visible[i + 1], ArrowUp: visible[i - 1], Home: visible[0], End: visible.at(-1) }[e.key];
+    if (target) target.focus();
+    else if (e.key === 'ArrowRight' && !group.classList.contains('is-open')) setGroupOpen(group, true);
+    else if (e.key === 'ArrowLeft' && group.classList.contains('is-open')) { setGroupOpen(group, false); navToggle(group).focus(); }
+    else return;
+    e.preventDefault();
+  });
+
+  function updateCrumb(pathname) {
+    const crumb = document.getElementById('crumb');
+    const link = navLinks.find((a) => a.getAttribute('aria-current') === 'page');
+    const group = navGroups.find((g) => g.classList.contains('is-active'));
+    if (!crumb) return;
+    const tail = link && pathname !== link.getAttribute('href') ? decodeURIComponent(pathname.split('/').at(-1)) : '';
+    crumb.innerHTML = [group && navToggle(group)?.textContent, link?.textContent, tail].filter(Boolean).map((s) => `<span>${esc(s)}</span>`).join('');
+  }
+
+  // --- Panneau de navigation des fenêtres étroites ---
+  const burger = document.getElementById('nav-burger');
+  const side = document.getElementById('app-side');
+  function setDrawer(open) {
+    if (!burger || !side) return;
+    side.classList.toggle('is-open', open);
+    burger.setAttribute('aria-expanded', String(open));
+  }
+  if (burger) burger.addEventListener('click', () => setDrawer(burger.getAttribute('aria-expanded') !== 'true'));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') setDrawer(false);
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === 'k') { e.preventDefault(); openFinder(); }
+  });
+
+  // --- Accès direct (Ctrl+K) : toutes les pages, y compris celles des catégories repliées ---
+  const plain = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function openFinder() {
+    if (document.querySelector('.c-finder')) return;
+    const pages = navGroups.flatMap((g) => [...g.querySelectorAll('a')].map((a) => ({ href: a.getAttribute('href'), label: a.textContent, group: navToggle(g).textContent })));
+    const dialog = document.createElement('dialog');
+    dialog.className = 'c-dialog c-finder';
+    dialog.setAttribute('aria-label', t('nav.find'));
+    dialog.innerHTML = `<input type="text" role="combobox" aria-expanded="true" aria-controls="finder-list" aria-label="${t('nav.find')}" placeholder="${t('nav.findHint')}" autocomplete="off" spellcheck="false"><ul id="finder-list" role="listbox"></ul>`;
+    document.body.appendChild(dialog);
+    const input = dialog.querySelector('input'); const list = dialog.querySelector('ul');
+    let hits = []; let at = 0;
+    const draw = () => {
+      const q = plain(input.value).trim();
+      hits = pages.filter((p) => !q || plain(`${p.group} ${p.label}`).includes(q)).sort((a, b) => Number(plain(b.label).startsWith(q)) - Number(plain(a.label).startsWith(q)));
+      const ticker = /^[a-z0-9.^-]{1,12}$/i.test(input.value.trim()) && input.value.trim().toUpperCase();
+      if (ticker && q.length > 1) hits.push({ href: `/analyses/${encodeURIComponent(ticker)}`, label: ticker, group: t('nav.findTicker') });
+      at = 0; mark();
+    };
+    const mark = () => {
+      list.innerHTML = hits.length ? hits.map((p, i) => `<li role="option" id="finder-${i}" aria-selected="${i === at}" data-href="${esc(p.href)}"><span>${esc(p.label)}</span><small>${esc(p.group)}</small></li>`).join('') : `<li class="is-empty">${t('nav.findNone')}</li>`;
+      input.setAttribute('aria-activedescendant', hits.length ? `finder-${at}` : '');
+      list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+    };
+    const go = (href) => { dialog.close(); if (href) navigate(href); };
+    input.addEventListener('input', draw);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % Math.max(1, hits.length); mark(); }
+      if (e.key === 'Enter') { e.preventDefault(); go(hits[at]?.href); }
+    });
+    dialog.addEventListener('click', (e) => { const li = e.target.closest('[data-href]'); if (li) go(li.dataset.href); else if (e.target === dialog) dialog.close(); });
+    dialog.addEventListener('close', () => dialog.remove());
+    draw();
+    dialog.showModal();
+  }
+  const finderButton = document.getElementById('nav-find');
+  if (finderButton) finderButton.addEventListener('click', openFinder);
   document.addEventListener('click', (e) => {
     const a = e.target.closest('a[data-link]');
     if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -80,26 +173,10 @@
   });
   window.addEventListener('popstate', () => navigate(window.location.pathname, false));
 
-  const themeBtn = document.getElementById('app-theme-btn');
-  const SUN_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
-  const MOON_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
   function applyTheme(theme) {
-    const selected = theme === 'light' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', selected);
-    if (themeBtn) {
-      themeBtn.innerHTML = selected === 'dark' ? SUN_ICON : MOON_ICON;
-      const label = selected === 'dark' ? t('common.themeToLight') : t('common.themeToDark');
-      themeBtn.setAttribute('aria-label', label);
-      themeBtn.setAttribute('title', label);
-    }
+    document.documentElement.setAttribute('data-theme', theme === 'light' ? 'light' : 'dark');
   }
   applyPreferences();
-  if (themeBtn) {
-    themeBtn.addEventListener('click', () => {
-      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      savePrefs({ ...prefs, theme: next });
-    });
-  }
   applyStaticLabels();
 
   // --- Interactions 3D : inclinaison douce des cartes au survol ---
@@ -150,6 +227,10 @@
     }, true);
   }
 
+  try {
+    const remembered = navGroups.find((g) => g.id === window.localStorage.getItem(NAV_KEY));
+    if (remembered && !navGroups.some((g) => g.classList.contains('is-open'))) setGroupOpen(remembered, true);
+  } catch { /* sans stockage */ }
   refreshSessionBadge();
   refreshHealth();
   const startRoute = config.initialRoute || window.location.pathname;

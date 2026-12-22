@@ -1,4 +1,9 @@
-# Raccourci bureau — AEGIS
+# Raccourcis historiques
+
+L'application de bureau est décrite dans [docs/DESKTOP.md](../../docs/DESKTOP.md) : installeur, icône et raccourci sont créés par elle.
+
+Les fichiers de ce dossier restent pour les raccourcis déjà installés. Ils ouvrent l'application si elle est présente, avec les données
+de ce projet. Sinon, ils démarrent le serveur et ouvrent un navigateur comme décrit ci-dessous (`AEGIS_BROWSER_MODE=1` l'impose).
 
 Le logo et l'icône sont dans `assets/icons/` (`logo.svg` maître, `icon-512.png`, `favicon.ico`).
 Le raccourci pointe sur le serveur local : il démarre `src/server.js` puis ouvre une nouvelle fenêtre du navigateur en plein écran lorsqu'un navigateur compatible est détecté (Chrome, Chromium, Edge, Brave ou Vivaldi).
@@ -25,7 +30,7 @@ et installe l'entrée `meridien.desktop` (marquée « de confiance » pour GNOME
 Si l'exécutable du navigateur n'est pas dans le `PATH`, il peut être indiqué explicitement :
 
 ```bash
-MERIDIEN_BROWSER=/chemin/vers/chromium npm run desktop
+MERIDIEN_BROWSER=/chemin/vers/chromium npm run desktop:browser
 ```
 
 Sous Linux et macOS, `MERIDIEN_BROWSER_PROFILE` permet également de remplacer le chemin du profil dédié.

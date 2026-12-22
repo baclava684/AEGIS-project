@@ -164,17 +164,21 @@
     });
   }
 
+  const JOB_TONE = { ok: 'up', failed: 'down', down: 'down', degraded: 'warn', running: 'accent' };
+  const jobChip = (s) => `<span class="c-chip c-chip--${JOB_TONE[s] || 'missing'}">${['ok', 'failed', 'down', 'degraded', 'running', 'never_run'].includes(s) ? t(`health.${s}`) : esc(s)}</span>`;
+
   async function renderStatus() {
     const h = await refreshHealth();
     if (!h) throw new Error('API indisponible');
     root.innerHTML = `
       <div style="display:grid;gap:20px;">
-        <h1>${t('status.title')}</h1>
-        <div class="c-grid-3">
-          <div class="c-card"><div class="c-card__label">${t('status.global')}</div><div class="c-card__value">${esc(h.status.toUpperCase())}</div><div class="t-micro">${t('status.version')} ${esc(h.version)} · ${t('status.db')} ${esc(h.db)}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('status.vault')}</div><div class="c-card__value">${esc(h.vault.integrity)}</div><div class="t-micro">${t('status.pendingFile')} ${h.vault.pending_writes} · ${t('status.mode')} ${esc(h.vault.mode)}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('status.externalSources')}</div><div class="c-card__value">${esc(h.sources.overall)}</div><div class="t-micro">${t('status.sourcesDownShort')} : ${(h.sources.sourcesDown || []).join(', ') || t('status.noneDown')}</div></div>
-        </div>
+        ${pageHeader(t('nav.g.command'), t('nav.status'), `<a href="/operations" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.operations')}</a><a href="/donnees" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.data')}</a>`)}
+        ${strip([
+          { k: t('status.global'), v: healthLabel(h), n: `${t('status.version')} ${esc(h.version)} · ${t('status.db')} ${esc(h.db)}`, text: true },
+          { k: t('status.vault'), v: jobChip(h.vault.integrity), n: `${t('status.pendingFile')} ${h.vault.pending_writes} · ${t('status.mode')} ${esc(h.vault.mode)}`, text: true },
+          { k: t('status.externalSources'), v: jobChip(h.sources.overall), n: `${t('status.sourcesDownShort')} : ${esc((h.sources.sourcesDown || []).join(', ')) || t('status.noneDown')}`, text: true },
+          { k: t('status.jobsIssues'), v: (h.jobs_with_issues || []).length, n: esc((h.jobs_with_issues || []).join(', ')) },
+        ])}
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
             <thead><tr><th>${t('status.job')}</th><th>${t('status.window')}</th><th>${t('status.lastStatus')}</th><th class="is-num">${t('status.rows')}</th><th>${t('status.lastEnd')}</th><th>${t('status.error')}</th></tr></thead>
@@ -182,9 +186,9 @@
               ${Object.entries(h.jobs).map(([name, j]) => `<tr>
                 <td class="t-mono">${esc(name)}</td>
                 <td>${esc(j.window)}</td>
-                <td><span class="c-chip ${j.last_status === 'ok' ? 'c-chip--up' : j.last_status === 'failed' ? 'c-chip--down' : 'c-chip--fait'}">${esc(j.last_status)}</span></td>
-                <td class="is-num">${j.last_rows}</td>
-                <td class="t-mono">${esc(j.last_ended_at || t('common.dash'))}</td>
+                <td>${jobChip(j.last_status)}</td>
+                <td class="is-num">${j.last_ended_at ? fmt(j.last_rows, 0) : t('common.dash')}</td>
+                <td class="t-num" style="white-space:nowrap;">${j.last_ended_at ? dateTimeFr(j.last_ended_at) : t('common.dash')}</td>
                 <td style="font-size:12px;color:var(--text-low);">${esc(j.last_error || t('common.dash'))}</td>
               </tr>`).join('')}
             </tbody>

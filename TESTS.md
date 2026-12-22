@@ -3,7 +3,9 @@
 ## AEGIS (2026-12-22)
 
 - Tests 122 à 128 : décision, risque, simulation, registre et étude, API, identité, méthodes open source.
-- Contrôle navigateur optionnel : `tests/browser/aegis-pages.cjs` (32 pages, 1440 et 390 px, sombre et clair, axe WCAG 2.2 AA,
+- Test 129 : navigation, écran de lancement, isolation, dossier de données, synchronisation groupée.
+- Application de bureau réelle : `tests/browser/desktop-app.cjs` (10 parcours), rejoué sur les paquets installés par `.github/workflows/desktop.yml`.
+- Contrôle navigateur optionnel : `tests/browser/aegis-pages.cjs` (36 pages, 1440 et 390 px, sombre et clair, axe WCAG 2.2 AA,
   puis ordre, refus, annulation, suspension, arrêt, reprise, politique, activation). À lancer sur une **copie** de la base.
 - Preuve : `docs/verification/aegis-pages-browser.json`.
 

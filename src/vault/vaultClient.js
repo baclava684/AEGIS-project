@@ -271,7 +271,30 @@ export class ObsidianVaultClient {
     }
   }
 
+  /**
+   * Regroupe une longue série d'écritures (synchronisation complète). L'arborescence n'est revérifiée que toutes les
+   * 2 s au lieu d'avant chaque note, et la boucle d'événements est rendue régulièrement : l'interface reste fluide.
+   * Les contrôles de chemin, de lien symbolique et de verrou restent faits à chaque écriture.
+   */
+  async batch(work) {
+    this.batchDepth = (this.batchDepth || 0) + 1;
+    try { return await work(); } finally { this.batchDepth -= 1; if (!this.batchDepth) this.structureCheckedAt = 0; }
+  }
+
+  async #breathe() {
+    const now = performance.now();
+    if (now - (this.lastYield || 0) < 12) return;
+    await new Promise((resolve) => { setImmediate(resolve); });
+    this.lastYield = performance.now();
+  }
+
   async ensureStructure() {
+    if (this.batchDepth && performance.now() - (this.structureCheckedAt || -Infinity) < 2000) return;
+    await this.#ensureStructureNow();
+    this.structureCheckedAt = performance.now();
+  }
+
+  async #ensureStructureNow() {
     await this.storage.mkdirs(VAULT_FOLDERS);
     const template = '13_Templates/TEMPLATE--note-meridien.md';
     const indexMd = '01_Entreprises/_Index.md';
@@ -535,6 +558,7 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
       throw err;
     }
     if (!note.filename || !String(note.filename).endsWith('.md')) throw invalidFilename(note.filename);
+    if (this.batchDepth) await this.#breathe();
 
     // Validation préalable du chemin : un `folder`/`filename` fourni par l'appelant ne doit jamais sortir du vault.
     // Chaque partie est validée SÉPARÉMENT : un `filename` absolu (`/etc/passwd.md`) est refusé au lieu d'être
@@ -853,6 +877,10 @@ ${diskAuto.trim()}
   }
 
   async syncAllFromDb(db) {
+    return this.batch(() => this.#syncAllFromDb(db));
+  }
+
+  async #syncAllFromDb(db) {
     // Resynchronisation complète idempotente : une note dont le bloc AUTO et les métadonnées
     // gérées sont inchangés n'est pas réécrite (ni `updated`, ni l'index) — un redémarrage
     // sur un vault à jour ne produit aucune écriture.

@@ -15,13 +15,12 @@
           <a href="/movers" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.movers')}</a>`)}
         ${commandSections(cc, regimePayload)}
 
-        <h2>${t('cc.forecastRecord')}</h2>
-        <div class="c-grid-4">
-          <article class="c-card"><div class="c-card__label">${t('dashboard.resolved')}</div><div class="c-card__value">${sc.n_resolved}</div><div class="t-micro">${t('dashboard.open')} : ${sc.n_open} · ${t('dashboard.attested')} : ${sc.n_verified} · ${t('dashboard.excluded')} : ${sc.n_unverified}</div></article>
-          <article class="c-card"><div class="c-card__label">${t('dashboard.correctDirection')}</div><div class="c-card__value t-up">${sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : t('common.missing')}</div><div class="t-micro">${t('dashboard.coverage')} : ${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : t('common.na')}</div></article>
-          <article class="c-card"><div class="c-card__label">${t('dashboard.brierMean')}</div><div class="c-card__value t-accent">${sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : t('common.missing')}</div><div class="t-micro">${t('dashboard.contractualTarget')}</div></article>
-          <article class="c-card"><div class="c-card__label">${t('dashboard.companiesVault')}</div><div class="c-card__value">${overview.companies.length}</div><div class="t-micro">${t('dashboard.vaultIntegrity')} : ${esc(health?.vault?.integrity || 'ok')}</div></article>
-        </div>
+        ${panel(t('cc.forecastRecord'), strip([
+          { k: t('dashboard.resolved'), v: sc.n_resolved, n: `${t('dashboard.open')} : ${sc.n_open} · ${t('dashboard.attested')} : ${sc.n_verified} · ${t('dashboard.excluded')} : ${sc.n_unverified}` },
+          { k: t('dashboard.correctDirection'), v: sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : missingTag(), n: `${t('dashboard.coverage')} : ${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : t('common.na')}` },
+          { k: t('dashboard.brierMean'), v: sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : missingTag(), n: t('dashboard.contractualTarget') },
+          { k: t('dashboard.companiesVault'), v: overview.companies.length, n: `${t('dashboard.vaultIntegrity')} : ${esc(health?.vault?.integrity || 'ok')}` },
+        ]), { flush: true, link: seeLink('/registre') })}
 
         <h2>${t('cc.companies')}</h2>
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${esc(t('dashboard.tableAria'))}">
@@ -135,18 +134,6 @@
           </div>
         </div>
 
-        <section class="c-card" aria-label="${t('company.crossrefAria')}">
-          <h2>${t('company.crossrefTitle')}</h2>
-          <p>${t('company.crossrefCoverage', { insider: data.intelligence?.coverage?.insider ?? 0, political: data.intelligence?.coverage?.political ?? 0, news: data.intelligence?.coverage?.news ?? 0 })}</p>
-          <p>${t('company.crossrefHatvp')}</p>
-          <button class="c-btn" id="company-crossref" type="button">${t('company.crossrefButton')}</button>
-        </section>
-
-        <section class="c-card" data-factors hidden aria-labelledby="factors-title">
-          <h2 id="factors-title">${t('factors.title')}</h2>
-          <div data-factors-body></div>
-        </section>
-
         <div class="c-asym">
           <div class="c-card">
             <div class="c-card__label">${t('company.historyTitle')} <span class="t-accent">${fc ? t('company.horizon', { h: esc(fc.horizon) }) : ''}</span></div>
@@ -155,7 +142,7 @@
               <div><div class="t-micro">${t('company.dividendStatus', { status: esc(div?.status || t('common.unknownStatus')) })}</div><div class="t-num">${div ? `${fmt(div.amount)} ${esc(div.currency)}` : t('common.missing')}</div></div>
               <div><div class="t-micro">${t('company.announceDate')}</div><div class="t-num">${esc(div?.announce_date || t('common.na'))}</div></div>
               <div><div class="t-micro">${t('company.exDate')}</div><div class="t-num t-accent">${esc(div?.ex_date || t('common.na'))}</div></div>
-              <div><div class="t-micro">${t('company.paymentDate')}</div><div class="t-num t-up">${esc(div?.pay_date || t('common.na'))}</div></div>
+              <div><div class="t-micro">${t('company.paymentDate')}</div><div class="t-num">${esc(div?.pay_date || t('common.na'))}</div></div>
             </div>
           </div>
 
@@ -192,6 +179,18 @@
             </div>` : ''}
           <div class="c-chart" id="candle-chart">${renderCandleChart(candlePayload, candleOpts)}</div>
           <p class="t-micro" id="candle-caption" aria-live="polite" style="min-height:1.2em;margin:6px 0 0;"></p>
+        </section>
+
+        <section class="c-card" aria-label="${t('company.crossrefAria')}">
+          <h2>${t('company.crossrefTitle')}</h2>
+          <p>${t('company.crossrefCoverage', { insider: data.intelligence?.coverage?.insider ?? 0, political: data.intelligence?.coverage?.political ?? 0, news: data.intelligence?.coverage?.news ?? 0 })}</p>
+          <p>${t('company.crossrefHatvp')}</p>
+          <button class="c-btn" id="company-crossref" type="button">${t('company.crossrefButton')}</button>
+        </section>
+
+        <section class="c-card" data-factors hidden aria-labelledby="factors-title">
+          <h2 id="factors-title">${t('factors.title')}</h2>
+          <div data-factors-body></div>
         </section>
 
         <div class="c-grid-3">

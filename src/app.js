@@ -18,6 +18,9 @@ import { SecurityManager } from './security/auth.js';
 import { generateWeeklyReport } from './engine/weeklyReport.js';
 import { QuantResearchEngine } from './engine/research/engine.js';
 import { IntelligenceService } from './engine/intelligence/service.js';
+import { createDefaultRegistry } from './engine/intelligence/modules.js';
+import { openPortfolio } from './paper/engine.js';
+import { currentPolicy } from './risk/policy.js';
 
 /**
  * Bootstrap lourd (seed, synchronisation vault, prévisions initiales, rapport
@@ -76,11 +79,14 @@ export async function createAppContext(options = {}) {
   const configErrors = productionConfigErrors(cfg);
   if (configErrors.length) throw new Error(`Configuration production refusée : ${configErrors.join(' ')}`);
   const logger = new Logger({ silent: Boolean(options.silentLogs) });
+  // Étapes réelles du démarrage, pour l'écran de lancement : chaque appel suit le travail terminé, jamais avant.
+  const phase = options.onPhase || (() => {});
   const db = openDatabase(cfg.dbPath);
   logger.setDb(db);
 
   try {
-  migrateUp(db);
+  const applied = migrateUp(db);
+  phase('database', { migrations_applied: applied.length });
 
   const companyCount = db.prepare('SELECT COUNT(*) AS c FROM companies').get().c;
   if (cfg.appEnv === 'production') {
@@ -114,6 +120,7 @@ export async function createAppContext(options = {}) {
     timezone: cfg.timezone,
   });
   await vaultSync.ensureStartupStructure(vault);
+  phase('memory', { mode: vault.getStatus().mode });
 
   // Registre fournisseurs : activation admin et clés chiffrées relues à chaque usage (migration 015).
   const providers = new ProviderRegistry({ db, config: cfg, logger, fetchImpl: options.fetchImpl || fetch });
@@ -177,6 +184,8 @@ export async function createAppContext(options = {}) {
     quotaReserveRatio: cfg.quotaReserveRatio,
   });
 
+  phase('sources', { configured: Object.values(options.configuredSources || defaultConfiguredSources).filter(Boolean).length, live: cfg.enableLiveFetch });
+
   // Dernier contact réel de chaque source, restauré depuis l'historique des jobs (redémarrage).
   if (cfg.enableLiveFetch) ingestion.restoreSourceState();
 
@@ -207,6 +216,7 @@ export async function createAppContext(options = {}) {
   const research = new QuantResearchEngine({ db, logger });
   // Décisions, régime et étude de validation : calcul dans un fil séparé, connexion en lecture seule.
   const intelligence = new IntelligenceService({ db, dbPath: cfg.dbPath });
+  phase('analysis', { modules: createDefaultRegistry().list().length });
   const scheduler = new JobScheduler({
     db,
     vault,
@@ -239,6 +249,9 @@ export async function createAppContext(options = {}) {
     sessionTtlMs: cfg.sessionTtlMs,
     cookieSecure: cfg.cookieSecure,
   });
+
+  const portfolio = openPortfolio(db);
+  phase('risk', { policy_version: currentPolicy(db).version, portfolio: Boolean(portfolio), protection: portfolio?.protection ?? null });
 
   // Initialisation cohérente si base fraîchement seedée : bootstrap lourd
   if (options.skipBootstrapSync !== true) {

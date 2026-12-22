@@ -34,6 +34,10 @@
 **Police vendorisée** : IBM Plex (SIL OFL 1.1), 6 fichiers WOFF2 dans `vendor/ibm-plex/`, tirés des paquets npm `@fontsource`.
 Les empreintes sont dans `manifest.json`, contrôlées avant envoi. Aucun CDN.
 
+**Application de bureau (`desktop/`, paquet séparé)** : Electron 45 (MIT, fenêtre et Node embarqué), electron-builder 26 (MIT, installeurs) et
+playwright-core (Apache-2.0, tests). Le serveur et l'interface n'en dépendent pas. `overrides` impose des versions corrigées de `tar`, `plist`,
+`semver` et `minimatch` : `npm audit` ne signale rien. Raisons dans l'ADR-023, comparatif des animations dans `docs/DESKTOP.md`.
+
 **AEGIS (2026-12-22)** : aucun paquet ajouté. Comparatif de 8 projets : `docs/oss/COMPARATIF-AEGIS-2026-12-22.md`.
 
 ## Évaluation des frameworks de recherche (décision 2026-12-03)

@@ -156,29 +156,44 @@ export async function shutdownServer(server, ctx, { timeoutMs = 30_000 } = {}) {
   } finally { clearTimeout(timer); clearTimeout(reaper); }
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isMain) {
+/**
+ * Démarre l'instance : restauration en attente, contexte, écoute HTTP, puis bootstrap différé.
+ * Utilisé par `npm start` et par l'application de bureau (`desktop/server-process.js`).
+ * `bootstrapDelayMs` laisse l'interface s'afficher avant les synchronisations de fond.
+ */
+export async function startServer({ onPhase = () => {}, onExit = (code) => process.exit(code), port = null, bootstrapDelayMs = 0 } = {}) {
+  const overrides = port === null ? {} : { port };
   // Restauration demandée depuis l'application (page Opérations) : avant toute ouverture de la base.
   const restore = applyPendingRestore(loadConfig());
-  const ctx = await createAppContext({ skipBootstrapSync: true, skipRecovery: true, startScheduler: false });
+  const ctx = await createAppContext({ configOverrides: overrides, onPhase, skipBootstrapSync: true, skipRecovery: true, startScheduler: false });
   if (restore) ctx.security.audit({ actor: restore.requested_by || 'system', action: restore.applied ? 'database_restore_applied' : 'database_restore_failed', resource: 'database', details: restore });
   ctx.bootstrapStatus = 'starting';
   const server = createHttpServer(ctx);
-  server.listen(ctx.config.port, ctx.config.host, () => {
-    ctx.logger.info(`AEGIS démarré sur http://${ctx.config.host}:${ctx.config.port}`, {
-      job: 'server', context: { auth_writes: ctx.config.requireAuthForWrites },
-    });
-    startDeferredBootstrap(ctx);
-  });
-
   let stopping = false;
   const shutdown = async () => {
     if (stopping) return;
     stopping = true;
-    try { await shutdownServer(server, ctx); process.exit(0); }
-    catch { ctx.logger.error('Arrêt forcé : travaux encore actifs.', { job: 'server' }); process.exit(1); }
+    try { await shutdownServer(server, ctx); onExit(0); }
+    catch { ctx.logger.error('Arrêt forcé : travaux encore actifs.', { job: 'server' }); onExit(1); }
   };
   ctx.requestShutdown = shutdown;
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(ctx.config.port, ctx.config.host, () => { server.removeListener('error', reject); resolve(); });
+  });
+  const address = server.address();
+  ctx.logger.info(`AEGIS démarré sur http://${ctx.config.host}:${address.port}`, {
+    job: 'server', context: { auth_writes: ctx.config.requireAuthForWrites },
+  });
+  onPhase('server', { port: address.port });
+  if (bootstrapDelayMs > 0) setTimeout(() => { if (!stopping) startDeferredBootstrap(ctx); }, bootstrapDelayMs).unref();
+  else startDeferredBootstrap(ctx);
+  return { ctx, server, shutdown, port: address.port };
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  const { shutdown } = await startServer();
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
 }
