@@ -31,6 +31,11 @@
 |---|---|---|
 | `eslint` + `globals` (`devDependencies`) | Variables inutilisées, identifiants non définis et règles statiques ciblées via `npm run check:lint` ; versions verrouillées par `package-lock.json` | Aucun lint de style complet ni vérification de types. Non requis pour lancer le service. |
 
+**Police vendorisée** : IBM Plex (SIL OFL 1.1), 6 fichiers WOFF2 dans `vendor/ibm-plex/`, tirés des paquets npm `@fontsource`.
+Les empreintes sont dans `manifest.json`, contrôlées avant envoi. Aucun CDN.
+
+**AEGIS (2026-12-22)** : aucun paquet ajouté. Comparatif de 8 projets : `docs/oss/COMPARATIF-AEGIS-2026-12-22.md`.
+
 ## Évaluation des frameworks de recherche (décision 2026-12-03)
 
 | Technologie | Usage possible | Décision actuelle |

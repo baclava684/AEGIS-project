@@ -1,6 +1,6 @@
-# Avis de licences tierces — Méridien
+# Avis de licences tierces — AEGIS
 
-Méridien n'a **aucune dépendance runtime** (`package.json` : `dependencies: {}`).
+AEGIS n'a **aucune dépendance runtime** (`package.json` : `dependencies: {}`).
 Certaines portions de code sont néanmoins **dérivées** de projets tiers sous
 licence permissive. Ces licences exigent que l'avis de copyright et l'avis de
 permission accompagnent toute copie ou portion substantielle : ce fichier est
@@ -8,7 +8,7 @@ cet avis.
 
 ## 1. Inventaire des portions dérivées
 
-| Fichier Méridien | Œuvre amont | Licence amont | Nature |
+| Fichier AEGIS | Œuvre amont | Licence amont | Nature |
 |---|---|---|---|
 | `src/engine/quant/credit.js` | `agent/src/quantlib/credit.py` | MIT (Vibe-Trading) | Port adaptatif JavaScript |
 | `src/engine/quant/crossvalidation.js` | `agent/src/quantlib/crossvalidation.py` | MIT (Vibe-Trading) | Port adaptatif JavaScript |
@@ -26,12 +26,12 @@ cet avis.
 | `src/engine/research/alpha158.js`, `factorAnalytics.js` | `qlib/contrib/data/loader.py`, `qlib/data/ops.py`, `qlib/contrib/eva/alpha.py` (Qlib) | MIT (Microsoft) | Expressions copiées, opérateurs et analytique portés (§8) |
 | `vendor/lightweight-charts/lightweight-charts.standalone.production.js` | `lightweight-charts` 5.4.0 (TradingView) | Apache-2.0 | Fichier distribué tel quel (§9) |
 
-`src/engine/research/biasAudit.js` est une œuvre originale de Méridien : il réimplémente
+`src/engine/research/biasAudit.js` est une œuvre originale d’AEGIS : il réimplémente
 les *protocoles* `lookahead-analysis` et `recursive-analysis` décrits dans la documentation
 publique de freqtrade (GPL-3.0), sans reprise de code (voir ADR-018). Aucune obligation de
-licence freqtrade ne s'applique donc à Méridien.
+licence freqtrade ne s'applique donc à AEGIS.
 
-`src/engine/quant/linalg.js` est une œuvre originale de Méridien (aucune
+`src/engine/quant/linalg.js` est une œuvre originale d’AEGIS (aucune
 dérive d'un fichier amont).
 
 Chaque fichier dérivé porte en en-tête le nom du fichier amont, la licence et
@@ -194,7 +194,7 @@ Voir aussi `docs/HISTORY-QUALITY.md`.
 Source : <https://github.com/microsoft/qlib> (commit `8a16503`, fichier `LICENSE`).
 Copyright (c) Microsoft Corporation.
 
-| Fichier Méridien | Œuvre amont | Nature |
+| Fichier AEGIS | Œuvre amont | Nature |
 |---|---|---|
 | `src/engine/research/alpha158.js` | `qlib/contrib/data/loader.py` (`Alpha158DL.get_feature_config`), `qlib/data/ops.py`, `qlib/data/_libs/rolling.pyx` | Port JavaScript : les chaînes d'expressions des facteurs (`meta[NOM].expression`) sont **recopiées telles quelles** de `loader.py` ; la sémantique des opérateurs glissants est réimplémentée |
 | `src/engine/research/factorAnalytics.js` | `qlib/contrib/eva/alpha.py`, `qlib/contrib/report/analysis_model/analysis_model_performance.py` | Réimplémentation des mesures IC, rank IC, long-short, précision, groupes, autocorrélation et turnover |
@@ -239,3 +239,9 @@ SOFTWARE.
 
 - Conformément à la licence, chaque graphique affiche le lien d'attribution vers tradingview.com
   (option `attributionLogo`), et la légende du graphique mentionne « TradingView Lightweight Charts™ ».
+
+## 10. IBM Plex — SIL Open Font License 1.1 (police vendorisée)
+
+- Fichiers WOFF2 non modifiés dans `vendor/ibm-plex/` (Sans, Sans Condensed, Mono). Provenance et empreintes : `manifest.json`.
+- Copyright © 2017 IBM Corp., nom réservé « Plex ». Texte complet : `vendor/ibm-plex/LICENSE`.
+- Le nom AEGIS des logos est vectorisé depuis IBM Plex Sans Condensed, usage permis par la licence.
