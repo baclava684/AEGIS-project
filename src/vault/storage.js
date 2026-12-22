@@ -9,7 +9,7 @@
  * préservation des blocs `HUMAN`, détection de conflit, file de reprise) quel que soit le mode.
  *
  * Tous les chemins sont RELATIFS au vault, en POSIX (`/`), et validés par
- * `normalizeVaultRelPath()` : c'est la barrière de confinement SECURITY.md §1.
+ * `normalizeVaultRelPath()` : c'est la barrière de confinement docs/SECURITY-OPERATIONS.md (Protecting research data).
  */
 import fs from 'node:fs';
 import os from 'node:os';

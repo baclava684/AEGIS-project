@@ -35,6 +35,11 @@
 playwright-core (Apache-2.0, tests). The server and the interface do not depend on it. `overrides` forces fixed versions of `tar`, `plist`,
 `semver` and `minimatch`: `npm audit` reports nothing. Reasons in ADR-023, comparison of animations in `docs/DESKTOP.md`.
 
+**Promo video (`promo/`, separate package)**: Remotion 4.0.551 (`remotion`, `@remotion/bundler`, `@remotion/cli`, `@remotion/renderer`), React 19 (MIT)
+and TypeScript (Apache-2.0), used only to render `assets/promo.mp4`. Nothing else depends on it, and it is not shipped. **Remotion is not MIT**: its own
+license is free for individuals, non-profits and for-profit organizations of up to 3 employees; larger ones need a company license
+(`promo/node_modules/remotion/LICENSE.md`). It covers the tool, not the use of AEGIS.
+
 **Vendored font**: IBM Plex (SIL OFL 1.1), 6 WOFF2 files in `vendor/ibm-plex/`, taken from the `@fontsource` npm packages.
 The fingerprints are in `manifest.json`, checked before sending. No CDN.
 

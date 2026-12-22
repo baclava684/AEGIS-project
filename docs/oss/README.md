@@ -92,7 +92,7 @@ Families detected across 305 reachable repositories: 247 permissive, 13 weak cop
 | DATA_PROVIDER_ARCHITECTURE | `docs/PROVIDER-REGISTRY.md` (SEC EDGAR, AMF/Info-financière, Alpha Vantage, Finnhub, Twelve Data and others), `docs/DATA-INTEGRATIONS.md` |
 | AI_AGENT_ARCHITECTURE | `docs/ASSISTANT.md`, `MCP.md` |
 | QUANT_RESEARCH_ARCHITECTURE | `docs/QUANTITATIVE-RESEARCH.md`, `docs/DISCOVERY-PLATFORM.md`, `docs/oss/QUANT-REFERENCE-COMPARISON.md` |
-| SECURITY_ARCHITECTURE | `SECURITY.md`, `docs/oss/SECURITY-SCAN.md`, `docs/PERMISSIONS.md` |
+| SECURITY_ARCHITECTURE | `SECURITY.md`, `docs/SECURITY-OPERATIONS.md`, `docs/oss/SECURITY-SCAN.md`, `docs/PERMISSIONS.md` |
 | INTEGRATION_BACKLOG, NEXT_ACTIONS | §5 above, `TASK_BACKLOG.md`, `NEXT_ACTIONS.md` |
 | INTEGRATION_LOG, EXECUTION_LOG | §3 above, `EXECUTION_LOG.md` |
 | DEPENDENCY_CHANGELOG | `DEPENDENCIES.md` (no runtime dependency added; out-of-repository tools listed) |

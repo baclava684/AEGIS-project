@@ -344,3 +344,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Les paquets installables contiennent Electron (MIT, © Electron contributors, © GitHub Inc.) et Chromium. Leurs avis complets sont livrés
 avec l'application : `LICENSE.electron.txt` et `LICENSES.chromium.html`.
+
+## 13. Promo video — music (CC BY 4.0)
+
+"Beauty Flow" by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0,
+<https://creativecommons.org/licenses/by/4.0/>. Source: <https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1900008>,
+license read on the track page on 2026-12-22. Changes: excerpt, fades, adjusted volume. Files: `assets/promo.mp4`,
+`promo/public/music/beauty-flow-excerpt.m4a`. They are not covered by the MIT License of AEGIS.
