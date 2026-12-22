@@ -99,7 +99,7 @@ async function bootClient(base, initialRoute, locale = 'fr-FR') {
   harness.dataEls = [];
   const root = new El('app-main');
   const configEl = new El('app-config');
-  configEl.textContent = JSON.stringify({ initialRoute, themeDefault: 'dark', locale, brandName: 'Méridien', translations: I18N_CATALOG });
+  configEl.textContent = JSON.stringify({ initialRoute, themeDefault: 'dark', locale, brandName: 'AEGIS', translations: I18N_CATALOG });
   harness.elements.set('app-main', root);
   harness.elements.set('app-config', configEl);
   const navLinks = ['/', '/analyses', '/previsions', '/recommandations', '/strategies', '/calendrier', '/insider', '/politique', '/movers', '/cross-ref', '/recherche', '/discord', '/rapports', '/journal', '/methode', '/acces', '/status', '/admin', '/settings', '/parametres']
@@ -208,16 +208,16 @@ test('SPA : toutes les pages se rendent sans erreur (vue globale, analyses, soci
   const s = await makeServer();
   try {
     const ui = await bootClient(s.base, '/');
-    await ui.waitFor(() => ui.root.innerHTML.includes('Vue d’ensemble Méridien'), 'tableau de bord');
+    await ui.waitFor(() => ui.root.innerHTML.includes('Bilan des prévisions'), 'tableau de bord');
     assert.ok(ui.root.innerHTML.includes('Brier score moyen'));
     assert.ok(ui.root.innerHTML.includes('AIR.PA'));
     // Vue globale : tableau pleine largeur (plus de colonne latérale étroite ni de défilement horizontal)
     assert.ok(ui.root.innerHTML.includes('c-dashboard-table'), 'tableau du tableau de bord en pleine largeur');
     assert.ok(ui.root.innerHTML.includes('data-label="Cible P50"') && ui.root.innerHTML.includes('data-label="Reco"'), 'toutes les colonnes présentes');
     assert.ok(ui.root.innerHTML.includes('c-dash-dividends'), 'dividendes à venir en grille pleine largeur');
-    assert.ok(!ui.root.innerHTML.includes('c-asym'), 'plus de mise en page asymétrique sur la vue globale');
+    assert.ok(!/<div class="c-asym">(?:(?!<\/section>)[\s\S])*c-dashboard-table/.test(ui.root.innerHTML), 'le tableau des sociétés n’est pas serré dans une colonne');
     assert.ok(!ui.root.innerHTML.includes('Tableau défilant horizontalement'), 'plus de tableau défilant sur la vue globale');
-    assert.equal(ui.elements.get('app-splash').hidden,true,'le splash ne bloque plus le terminal');
+    await ui.waitFor(() => ui.elements.get('app-splash').hidden === true, 'écran de lancement retiré');
 
     await ui.navigate('/analyses', 'Analyses par société');
     assert.ok(ui.root.innerHTML.includes('NL0000235190'), 'ISIN affiché');
@@ -261,7 +261,16 @@ test('SPA : toutes les pages se rendent sans erreur (vue globale, analyses, soci
     assert.ok(ui.root.innerHTML.includes('<h3>Mesurer l’incertitude</h3>'), 'les titres Markdown sont rendus');
     assert.ok(ui.root.innerHTML.includes('<p>Dire qu’une action'), 'les paragraphes Markdown sont rendus');
     assert.ok(!ui.root.innerHTML.includes('## Mesurer'), 'le Markdown brut ne doit pas rester visible');
-    await ui.navigate('/methode', 'Méthode Méridien');
+    // Pages AEGIS sur une base sans calcul : états vides explicites, jamais de chiffres inventés.
+    await ui.navigate('/marche', 'Conditions de marché');
+    await ui.navigate('/decisions', 'Centre de décision');
+    await ui.navigate('/simulation', 'Portefeuille simulé');
+    assert.ok(!ui.root.innerHTML.includes('id="sim-create"'), 'création réservée aux sessions autorisées');
+    await ui.navigate('/risque', 'Centre de risque');
+    assert.ok(!ui.root.innerHTML.includes('id="risk-protect"') && !ui.root.innerHTML.includes('id="risk-policy"'), 'aucune commande de risque sans session');
+    await ui.navigate('/modeles', 'Modèles et validation');
+    assert.ok(ui.root.innerHTML.includes('research:validate'), 'la page indique comment lancer l’étude');
+    await ui.navigate('/methode', 'Méthode AEGIS');
     assert.ok(ui.root.innerHTML.includes('Pipeline en 5 étages'));
     assert.ok(ui.root.innerHTML.includes('25 %'));
     await ui.navigate('/acces', 'Demander un accès');
@@ -369,7 +378,7 @@ test('SPA : toutes les pages se rendent en anglais sans erreur', async () => {
   const s = await makeServer();
   try {
     const ui = await bootClient(s.base, '/', 'en');
-    await ui.waitFor(() => ui.root.innerHTML.includes('Méridien overview'), 'tableau de bord anglais');
+    await ui.waitFor(() => ui.root.innerHTML.includes('Forecast record'), 'tableau de bord anglais');
     assert.ok(ui.root.innerHTML.includes('Mean Brier score'));
     await ui.navigate('/analyses', 'Company analyses');
     await ui.navigate('/analyses/AIR.PA', 'Airbus SE');
@@ -380,7 +389,12 @@ test('SPA : toutes les pages se rendent en anglais sans erreur', async () => {
     await ui.navigate('/discord', 'Discord observatory');
     await ui.navigate('/rapports', 'Weekly reports');
     await ui.navigate('/journal', 'Journal');
-    await ui.navigate('/methode', 'Méridien Method');
+    await ui.navigate('/marche', 'Market conditions');
+    await ui.navigate('/decisions', 'Decision center');
+    await ui.navigate('/simulation', 'Simulated portfolio');
+    await ui.navigate('/risque', 'Risk center');
+    await ui.navigate('/modeles', 'Models and validation');
+    await ui.navigate('/methode', 'AEGIS Method');
     await ui.navigate('/acces', 'Request access');
     await ui.navigate('/styleguide', 'Style guide');
     await ui.navigate('/status', 'Health');
@@ -407,13 +421,13 @@ test('SPA : le shell SSR suit la locale du serveur et embarque les deux dictionn
   try {
     const frHtml = await (await fetch(`${fr.base}/`)).text();
     assert.ok(frHtml.includes('<html lang="fr"'), 'langue fr-FR dans le shell');
-    assert.ok(frHtml.includes('Vue globale'), 'navigation française rendue côté serveur');
+    assert.ok(frHtml.includes('Centre de commande'), 'navigation française rendue côté serveur');
     assert.ok(frHtml.includes('"translations"'), 'dictionnaires injectés dans le shell');
     assert.ok(frHtml.includes('"en"'), 'locale anglaise disponible dans le shell');
 
     const enHtml = await (await fetch(`${en.base}/`)).text();
     assert.ok(enHtml.includes('<html lang="en"'), 'langue anglaise dans le shell');
-    assert.ok(enHtml.includes('Dashboard'), 'navigation anglaise rendue côté serveur');
+    assert.ok(enHtml.includes('Command center'), 'navigation anglaise rendue côté serveur');
     assert.ok(enHtml.includes('"fr-FR"'), 'dictionnaire français toujours disponible');
     assert.ok(enHtml.includes('Settings'), 'page paramètres annoncée');
   } finally {
@@ -430,7 +444,7 @@ test('SPA : le choix de langue mémorisé l’emporte sur la locale serveur', as
   try {
     savedLocale = 'en';
     const ui = await bootClient(s.base, '/', 'fr-FR');
-    await ui.waitFor(() => ui.root.innerHTML.includes('Méridien overview'), 'tableau de bord anglais malgré le shell FR');
+    await ui.waitFor(() => ui.root.innerHTML.includes('Forecast record'), 'tableau de bord anglais malgré le shell FR');
     assert.equal(ui.documentElement.getAttribute('lang'), 'en');
   } finally {
     savedLocale = null;

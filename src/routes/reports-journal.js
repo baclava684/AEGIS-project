@@ -104,7 +104,7 @@ export async function handle(c) {
         autoBody: markdown,
         status: 'published',
         tags,
-        source: { name: 'Méridien Journal', url: `/journal/${slug}`, retrieved_at: now },
+        source: { name: 'AEGIS Journal', url: `/journal/${slug}`, retrieved_at: now },
       });
     } catch (err) {
       vaultResult = { queued: false, error: 'Écriture du vault indisponible.' };

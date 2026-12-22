@@ -348,7 +348,7 @@
         <section class="c-login">
           <div class="c-login__card c-card" id="login-card">
             <div class="c-login__logo" aria-hidden="true">
-              <svg viewBox="0 0 512 512" focusable="false"><circle cx="256" cy="256" r="152" fill="none" stroke="#969EA6" stroke-opacity="0.4" stroke-width="8"/><path d="M164 348 L208 194" fill="none" stroke="#2FD37F" stroke-width="40" stroke-linecap="round"/><path d="M208 194 L256 296" fill="none" stroke="#F0554F" stroke-width="40" stroke-linecap="round"/><path d="M256 296 L304 194" fill="none" stroke="#2FD37F" stroke-width="40" stroke-linecap="round"/><path d="M304 194 L348 348" fill="none" stroke="#F0554F" stroke-width="40" stroke-linecap="round"/></svg>
+              ${BRAND_MARK}
             </div>
             <h1 class="c-login__title">${t('admin.loginTitle')}</h1>
             <p class="t-micro" style="margin:0;">${t('admin.loginHint')}</p>

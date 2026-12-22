@@ -7,6 +7,12 @@ const appCsp = (nonce) => `default-src 'self'; script-src 'self' 'nonce-${nonce}
 /** Routes servies par le shell SPA. Tout autre GET renvoie un vrai 404 (au lieu du tableau de bord). */
 const SPA_ROUTES = [
   /^\/$/,
+  /^\/marche$/,
+  /^\/decisions$/,
+  /^\/decisions\/[A-Za-z0-9._%^-]+$/,
+  /^\/simulation$/,
+  /^\/risque$/,
+  /^\/modeles$/,
   /^\/analyses$/,
   /^\/analyses\/[A-Za-z0-9._%+-]+$/,
   /^\/previsions$/,

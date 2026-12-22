@@ -1,11 +1,11 @@
-# Raccourci bureau — Méridien
+# Raccourci bureau — AEGIS
 
 Le logo et l'icône sont dans `assets/icons/` (`logo.svg` maître, `icon-512.png`, `favicon.ico`).
 Le raccourci pointe sur le serveur local : il démarre `src/server.js` puis ouvre une nouvelle fenêtre du navigateur en plein écran lorsqu'un navigateur compatible est détecté (Chrome, Chromium, Edge, Brave ou Vivaldi).
 
 Le lanceur utilise le plein écran standard du navigateur, **pas le mode kiosque** : **F11** permet donc toujours de quitter le plein écran, puis d'y revenir. Si aucun navigateur compatible n'est détecté, le navigateur par défaut est ouvert normalement et F11 reste disponible manuellement.
 
-Un profil Chromium dédié et persistant empêche une instance déjà ouverte du navigateur d'ignorer les options de démarrage. Les préférences et la session de Méridien sont conservées entre les lancements, séparément de votre navigation habituelle :
+Un profil Chromium dédié et persistant empêche une instance déjà ouverte du navigateur d'ignorer les options de démarrage. Les préférences et la session d’AEGIS sont conservées entre les lancements, séparément de votre navigation habituelle :
 
 - Linux : `${XDG_DATA_HOME:-~/.local/share}/meridien/chromium-profile` ;
 - macOS : `~/Library/Application Support/Meridien/ChromiumProfile` ;

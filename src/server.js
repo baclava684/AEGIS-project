@@ -13,6 +13,7 @@ import * as admin from './routes/admin.js';
 import * as alerts from './routes/alerts.js';
 import * as assistant from './routes/assistant.js';
 import * as auth from './routes/auth.js';
+import * as command from './routes/command.js';
 import * as companies from './routes/companies.js';
 import * as data from './routes/data.js';
 import * as discord from './routes/discord.js';
@@ -36,7 +37,7 @@ export { buildHealthPayload } from './routes/system.js';
  * plusieurs motifs se recouvrent (`/forecasts` vs `/forecasts/:id/resolve`, `/insider` vs `/insider/ticker/:t`…),
  * donc ne jamais réordonner sans vérifier les chevauchements. Chaque module renvoie `true` s'il a répondu.
  */
-const API_ROUTES = [auth, companies, forecasts, strategies, discord, political, assistant, alerts, data,
+const API_ROUTES = [auth, command, companies, forecasts, strategies, discord, political, assistant, alerts, data,
   intelligence, reportsJournal, access, admin, research, vaultRoutes, ops, operations];
 
 export function createHttpServer(ctx) {
@@ -164,7 +165,7 @@ if (isMain) {
   ctx.bootstrapStatus = 'starting';
   const server = createHttpServer(ctx);
   server.listen(ctx.config.port, ctx.config.host, () => {
-    ctx.logger.info(`Méridien démarré sur http://${ctx.config.host}:${ctx.config.port}`, {
+    ctx.logger.info(`AEGIS démarré sur http://${ctx.config.host}:${ctx.config.port}`, {
       job: 'server', context: { auth_writes: ctx.config.requireAuthForWrites },
     });
     startDeferredBootstrap(ctx);

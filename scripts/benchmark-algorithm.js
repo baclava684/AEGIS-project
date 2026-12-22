@@ -609,7 +609,7 @@ function main() {
     const nextGap = Math.abs(next - 80);
     return `${previous} % → ${next} % (écart à la cible 80 % : ${previousGap.toFixed(1)} → ${nextGap.toFixed(1)} pts, ${nextGap < previousGap ? 'amélioration' : 'dégradation'})`;
   };
-  console.log('Benchmark Méridien — moteur v2 (données synthétiques déterministes)');
+  console.log('Benchmark AEGIS — moteur v2 (données synthétiques déterministes)');
   console.log(`Forecast : ${forecast.evaluations} prévisions à horizon ${forecast.horizon_days} séances`);
   console.log(`  Couverture P10–P90 (cible 80 %) : ${coverageDelta()}`);
   console.log(`  Pinball normalisé              : ${delta(forecast.new_student_t_ewma, forecast.old_normal_1_28_sigma, 'pinball_pct')}`);

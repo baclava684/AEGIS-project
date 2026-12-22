@@ -1,4 +1,14 @@
-# Reprise précise — V8
+# Reprise précise
+
+## AEGIS — 2026-12-22 (branche `claude/busy-feynman-s2s2c5`)
+
+Livré : identité, terminal refait, centre de commande, décisions, risque, portefeuille simulé, registre de modèles, étude.
+Synthèse et feuille de route : `docs/AEGIS-AUDIT-ET-FEUILLE-DE-ROUTE.md`. Décisions : ADR-020 et ADR-021.
+
+1. Démarrer une fois le serveur : la migration 037 s'applique à la base locale. Faire `npm run db:backup` avant.
+2. Lancer `npm run research:validate`, puis « Recalculer » dans Décisions, ou attendre les tâches du soir.
+3. Pas encore d'outils MCP ni de commandes CLI pour les décisions, le risque et la simulation : API HTTP seulement.
+
 
 ## Mise à jour du 2026-12-21 (branche `claude/busy-feynman-s2s2c5`)
 

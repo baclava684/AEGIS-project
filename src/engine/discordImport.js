@@ -169,7 +169,7 @@ export function extractDiscordMessage(rawText, { companies = [], strategies = []
 
   const biases = [
     'Biais de sélection : un message publié a pu être choisi après coup parmi d’autres idées non publiées.',
-    'Aucun historique vérifié de l’auteur dans Méridien : le seuil de fiabilité Discord (n ≥ 20 prévisions résolues) ne s’applique qu’aux sources autorisées synchronisées.',
+    'Aucun historique vérifié de l’auteur dans AEGIS : le seuil de fiabilité Discord (n ≥ 20 prévisions résolues) ne s’applique qu’aux sources autorisées synchronisées.',
     'Un test historique ne reproduit pas les conditions d’exécution du message (prix réellement obtenus, liquidité, frais).',
   ];
   if (promises.length) biases.push(`Promesse invérifiable relevée (${promises.join(', ')}) : aucune performance n’est assurée.`);

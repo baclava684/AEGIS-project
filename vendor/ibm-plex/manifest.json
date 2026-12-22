@@ -1,0 +1,36 @@
+{
+  "name": "ibm-plex",
+  "version": "5.3.1",
+  "license": "OFL-1.1",
+  "homepage": "https://github.com/IBM/plex",
+  "subset": "latin",
+  "sources": [
+    {
+      "package": "@fontsource/ibm-plex-sans",
+      "version": "5.3.1",
+      "url": "https://registry.npmjs.org/@fontsource/ibm-plex-sans/-/ibm-plex-sans-5.3.1.tgz",
+      "tarball_integrity": "sha512-hoPG0UApEs3Ih291ylTaf0nRsX8XJOC6xixDJrjyycEUtsNaEG7u4d2YSljBtxfeMtyBJYITGZXq2ssa1J4nQA=="
+    },
+    {
+      "package": "@fontsource/ibm-plex-sans-condensed",
+      "version": "5.3.1",
+      "url": "https://registry.npmjs.org/@fontsource/ibm-plex-sans-condensed/-/ibm-plex-sans-condensed-5.3.1.tgz",
+      "tarball_integrity": "sha512-l/vFET9CuIZoKRcFivJPWr1iqnWlj+aKrArsdPFkNgNBSOnjlaPvBRAv5A+z639ePA32Fnhf6/tScqO4rfo6tA=="
+    },
+    {
+      "package": "@fontsource/ibm-plex-mono",
+      "version": "5.3.2",
+      "url": "https://registry.npmjs.org/@fontsource/ibm-plex-mono/-/ibm-plex-mono-5.3.2.tgz",
+      "tarball_integrity": "sha512-FTiS2Eikv25AeMo5qslJhEAV4VWzREQE37VzgXCd3ekccNCGaegEhJdj+rPTvAIxNbshImF1GzOcLFQR9d6T/w=="
+    }
+  ],
+  "files": {
+    "ibm-plex-mono-latin-400-normal.woff2": "7ced53420784c93cecccb7c27237594f0e41e5a7990581565f0aef8eda9e9d2f",
+    "ibm-plex-mono-latin-500-normal.woff2": "6e618344335cc436ffd25deba4f4cb5a60ca6c3a4832e67f236ca43922f74eea",
+    "ibm-plex-sans-condensed-latin-600-normal.woff2": "3d72a0923c5830358b0a8e25b258aecadbecbf542b6ee9a25f387803e37d56b9",
+    "ibm-plex-sans-latin-400-normal.woff2": "3b646991d30055a93a4ecc499713d4347953a74a947ecab435ab72070cbdab0e",
+    "ibm-plex-sans-latin-500-normal.woff2": "0717336fb31fcdcde4b8deb3675bb4a0f7f6d484864afcd6751ac29975962203",
+    "ibm-plex-sans-latin-600-normal.woff2": "8960851d691c054ed38e259bdcf1a6190d157b4203ed5bb32c632a863fb8ec2f"
+  },
+  "attribution": "IBM Plex — Copyright © 2017 IBM Corp. with Reserved Font Name \"Plex\". SIL Open Font License 1.1."
+}

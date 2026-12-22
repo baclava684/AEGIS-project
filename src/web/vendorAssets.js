@@ -70,6 +70,39 @@ export function sendVendorAsset(res, pathname) {
   return true;
 }
 
+/** Polices IBM Plex : mêmes règles que les scripts (liste du manifeste, SHA-256 vérifié, même origine). */
+const FONT_DIR = path.join(ROOT_DIR, 'vendor', 'ibm-plex');
+let fontManifest = null;
+export function sendFontAsset(res, pathname) {
+  const m = /^\/vendor\/fonts\/([a-z0-9-]+\.woff2)$/.exec(pathname);
+  if (!m) return false;
+  let body = cache.get(`font:${m[1]}`);
+  if (body === undefined) {
+    try {
+      fontManifest ||= JSON.parse(fs.readFileSync(path.join(FONT_DIR, 'manifest.json'), 'utf8'));
+      const file = Object.hasOwn(fontManifest.files, m[1]) ? fs.readFileSync(path.join(FONT_DIR, m[1])) : null;
+      body = file && crypto.createHash('sha256').update(file).digest('hex') === fontManifest.files[m[1]] ? file : null;
+    } catch {
+      body = null;
+    }
+    // Un nom inconnu n'est pas mémorisé : la table ne peut pas grossir au gré des requêtes.
+    if (body) cache.set(`font:${m[1]}`, body);
+  }
+  if (!body) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+    res.end('Police introuvable ou intégrité non vérifiée.');
+    return true;
+  }
+  res.writeHead(200, {
+    'Content-Type': 'font/woff2',
+    'Content-Length': String(body.length),
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(body);
+  return true;
+}
+
 /** Réservé aux tests : oublie les fichiers chargés. */
 export function resetVendorCache() {
   cache.clear();

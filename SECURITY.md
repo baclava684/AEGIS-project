@@ -1,8 +1,8 @@
-# Méridien security policy
+# AEGIS security policy
 
 [Report a vulnerability](#report-a-vulnerability) · [Secure your deployment](#production-checklist) · [Respond to an incident](#incident-response) · [Contribute](#help-improve-security)
 
-Méridien connects a self-hosted stock research terminal to SQLite, an Obsidian vault, and AI tools through the Model Context Protocol (MCP). This guide explains who can read your research, who can change it, and what you need to protect yourself.
+AEGIS connects a self-hosted stock research terminal to SQLite, an Obsidian vault, and AI tools through the Model Context Protocol (MCP). This guide explains who can read your research, who can change it, and what you need to protect yourself.
 
 > [!WARNING]
 > **Requiring a login for writes does not make your notes private.** Public company pages and `GET /api/v1/companies/{ticker}` can expose vault excerpts, including `HUMAN` notes. The `read:vault` scope protects the MCP tool, not public HTTP reads. Keep private deployments on a restricted network or require authentication at the reverse proxy for both pages and API routes.
@@ -49,7 +49,7 @@ Give each integration its own key with only the scopes it needs. Approved access
 
 **Roles** (migration 016) are named scope sets stored on each key: `viewer` (read), `analyst` (+ `write:analyses`), `researcher` (+ `write:vault`, `research:run`), `admin` (+ `read:audit`, `admin:jobs`), `owner` (+ `admin:owner`). Scopes remain the enforced unit; the full matrix is served by `GET /api/v1/admin/permissions` and shown in `/admin`. Safeguards: a key can only grant scopes it holds; managing an administrator key requires `admin:owner`; the last active owner key cannot be revoked or demoted through the API (local operator revocation stays possible for incidents); refusals are audited. Existing `admin:jobs` keys were upgraded to `owner` by the migration so they keep their previous power. Each key records `last_used_at` (at most one write per minute).
 
-Generated API keys contain 192 random bits. Méridien stores their SHA-256 hashes and displays the plaintext only at creation. Store it securely before closing the dialog.
+Generated API keys contain 192 random bits. AEGIS stores their SHA-256 hashes and displays the plaintext only at creation. Store it securely before closing the dialog.
 
 ### Web sessions, REST API, and MCP
 
@@ -79,7 +79,7 @@ Other controls include parameterized SQL, HTML escaping, validated slugs, and bo
 
 ## Protecting research data
 
-| Area | What Méridien does | What you need to do |
+| Area | What AEGIS does | What you need to do |
 | --- | --- | --- |
 | Obsidian notes | `upsertNote()` updates by ID, preserves `HUMAN` blocks, and records `AUTO` conflicts in `00_Inbox/conflicts/`. | Review conflicts. Treat `HUMAN` as protection against automated edits, **not** a privacy setting. |
 | Local vault | Uses atomic `.vault.lock` acquisition and file replacement. Rejects paths outside the vault with `VAULT_PATH_ESCAPE`. | Allow only trusted writers. Symlink checks cannot eliminate all races. Pause editors that ignore the lock during sync. |
@@ -112,7 +112,7 @@ Changing `DEFAULT_ADMIN_API_KEY` **does not rotate an existing key**. It only in
 
 ## Help improve security
 
-You don’t need to find a vulnerability to make Méridien safer. Try the setup guide with fictional data, clarify a permission description, or improve a backup checklist. Developers can add regression tests for documented behavior, such as preserving handwritten notes during sync.
+You don’t need to find a vulnerability to make AEGIS safer. Try the setup guide with fictional data, clarify a permission description, or improve a backup checklist. Developers can add regression tests for documented behavior, such as preserving handwritten notes during sync.
 
 For **non-sensitive improvements**, [read the contributor guide](CONTRIBUTING.md), [explore the tests](TESTS.md), or [suggest a documentation change](https://github.com/baclava684/Meridian-project/issues/new?template=proposal.md). If an example could expose a weakness, [report it privately](#report-a-vulnerability) instead.
 

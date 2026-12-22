@@ -1,4 +1,4 @@
-# Architecture — Méridien
+# Architecture — AEGIS
 
 ## 1. Vue d'ensemble des flux
 
@@ -36,6 +36,10 @@ Sources externes (cours primaire + repli, 3 flux RSS news, dividendes, Discord a
 | Ingestion résiliente | `src/ingestion/connectors.js`, `circuitBreaker.js`, `cache.js` | Connecteurs redondants, circuit breakers (5 échecs → OPEN 10 min → HALF_OPEN), cache `stale-while-revalidate`, persistance idempotente, exposition du mode `degraded`. |
 | Connecteurs live (opt-in) | `src/ingestion/live.js` | Cours CSV/JSON, RSS/Atom et flux JSON déclarés. Parseurs testés sur fixtures ; les fournisseurs actuels ne fournissent pas d'attestation de clôture. Aucun contournement de paywall ou d'authentification. |
 | Synchronisation Discord | `src/engine/discordSync.js` | Deux accès légitimes seulement : export JSON autorisé (idempotent par `source_message_id`) et bot officiel (curseur `last_message_id` par canal) ; résolution automatique des signaux échus. |
+| Décision AEGIS | `src/engine/intelligence/*` | 12 modules à contrat unique, régime de marché, agrégation, six conclusions traçables. Calcul dans un fil séparé. Ne crée jamais d'ordre. |
+| Risque | `src/risk/*` | Politique versionnée et bornée, contrôle de chaque ordre, exposition, tests de résistance. N'importe aucun modèle. |
+| Simulation | `src/paper/*` | Ordres simulés, exécution à la séance suivante, comptabilité, reprise, rapprochement. |
+| Validation des modèles | `src/engine/validationStudy.js`, `modelRegistry.js` | Étude walk-forward, barrières, registre. Aucune activation automatique. |
 | Moteur analytique | `src/engine/pipeline.js`, `validator.js` | Pipeline en 5 étages idempotents avec `correlation_id`. Bloque toute recommandation sans `review_date`, `invalidation_level`, `forecast_id` ou < 3 arguments étiquetés. |
 | Diagnostics descriptifs | `src/engine/diagnostics.js` | Six diagnostics (volume anormal, rendement extrême, contradiction entre couches, divergence prix/fondamentaux, tendance des résultats, sous-valorisation) strictement descriptifs (ADR-010) : exposés dans les artefacts, l'épistémique et `model_json.diagnostic_flags`, jamais dans le score composite. `applicable: false` au lieu d'une conclusion sans donnée. |
 | Prévision & calibration | `src/engine/forecasting.js`, `calibration.js`, `statistics.js` | Distribution de Student-t sur rendements logarithmiques, volatilité EWMA/long terme/MAD, incertitude de paramètre, calibration de Platt et d'intervalle conditionnée au régime, sans fuite temporelle. Détail : [docs/ALGORITHM.md](./docs/ALGORITHM.md). |
@@ -51,7 +55,7 @@ Sources externes (cours primaire + repli, 3 flux RSS news, dividendes, Discord a
 | Scheduler | `src/scheduler/scheduler.js`, `calendar.js` | 18 jobs de base à cadences calendaires dans `TIMEZONE`, verrous SQLite, backoff et reprise sous hypothèse d'un scheduler unique ; le job `research_discovery` est ajouté uniquement si `ENABLE_RESEARCH_AUTORUN=true`. Un timeout ne tue pas le handler : aucun retry concurrent et verrou renouvelé jusqu'à sa fin effective. |
 | Sécurité & IA | `src/security/auth.js`, `src/mcp/*` | Clés API scoppées (`read:data`, `read:vault`, `write:vault`, `write:analyses`, `research:run`, `read:audit`, `admin:jobs`, `admin:owner`) et rôles nommés (`src/security/roles.js`, migration 016), sessions cookie signées, anti-CSRF, rate-limit, journal `audit_log`, outils MCP. |
 | API HTTP | `src/server.js` | En-têtes de sécurité, CSP à nonce, pagination stricte, authentification des écritures, workflow d'administration, journal, 404 réels. |
-| Terminal web | `src/web/appHtml.js`, `src/web/appClient.js` | Shell HTML + client SPA sans dépendance : navigation, rendu des pages, console d'administration, session cookie. |
+| Terminal web | `src/web/appHtml.js`, `styles.js`, `brand.js`, `client/*.js` | Shell HTML + client SPA sans dépendance : navigation, rendu des pages, console d'administration, session cookie. |
 
 ## 3. Moteur prévisionnel et allocation
 

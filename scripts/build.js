@@ -40,8 +40,26 @@ const manifest = {
 // Bibliothèques navigateur vendorisées : intégrité revérifiée et budget de poids (chargées à la demande).
 const vendorRoot = path.join(ROOT_DIR, 'vendor');
 const vendorLibs = fs.existsSync(vendorRoot) ? fs.readdirSync(vendorRoot).filter((d) => fs.existsSync(path.join(vendorRoot, d, 'manifest.json'))) : [];
-const vendorComponents = vendorLibs.map((dir) => {
+const vendorComponents = vendorLibs.flatMap((dir) => {
   const meta = JSON.parse(fs.readFileSync(path.join(vendorRoot, dir, 'manifest.json'), 'utf8'));
+  if (meta.files) {
+    // Famille de polices : plusieurs fichiers déjà compressés, tirés d'un ou plusieurs paquets.
+    let total = 0;
+    for (const [file, expected] of Object.entries(meta.files)) {
+      const body = fs.readFileSync(path.join(vendorRoot, dir, path.basename(file)));
+      if (crypto.createHash('sha256').update(body).digest('hex') !== expected) throw new Error(`Intégrité de vendor/${dir}/${file} invalide : SHA-256 différent du manifeste.`);
+      total += body.length;
+    }
+    manifest.artifacts[`vendor/${dir}`] = { version: meta.version, files: Object.keys(meta.files).length, raw_bytes: total };
+    manifest.budgets_ok[`vendor_${dir}_under_150kb`] = total < 150 * 1024;
+    return meta.sources.map((s) => ({
+      type: 'library', name: s.package, version: s.version, scope: 'required',
+      purl: `pkg:npm/${s.package.replace('@', '%40')}@${s.version}`,
+      licenses: [{ license: { id: meta.license } }],
+      externalReferences: [{ type: 'distribution', url: s.url }, { type: 'website', url: meta.homepage }],
+      properties: [{ name: 'meridien:delivery', value: 'vendored-same-origin' }],
+    }));
+  }
   const body = fs.readFileSync(path.join(vendorRoot, dir, path.basename(meta.file)));
   const sha256 = crypto.createHash('sha256').update(body).digest('hex');
   if (sha256 !== meta.sha256) throw new Error(`Intégrité de vendor/${dir} invalide : SHA-256 différent du manifeste.`);

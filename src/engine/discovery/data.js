@@ -320,7 +320,7 @@ export function panelSummary(bars) {
   };
 }
 
-/** Convertit le format `rowsByTicker` déjà utilisé par Méridien en barres. */
+/** Convertit le format `rowsByTicker` déjà utilisé par AEGIS en barres. */
 export function barsFromRowsByTicker(rowsByTicker, { source = null, currency = null } = {}) {
   const bars = [];
   for (const [symbol, rows] of rowsByTicker) {
