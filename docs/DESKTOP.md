@@ -47,7 +47,17 @@ Machine de contrôle Linux, 4 cœurs, rendu logiciel, base de 630 Mo. Temps depu
 | Service prêt | — | environ 1,15 s |
 | Interface prête sous l'animation | — | environ 1,4 s |
 
-Animation : 60 images par seconde, pire image 16,8 ms. Sur Windows, l'ancien lanceur ajoutait en plus 3 s d'attente fixe.
+Application **installée sous Windows 11** (machine GitHub Actions, base vide, 3 passages) :
+
+| Étape, depuis le clic sur le raccourci ou la création du processus | Temps |
+|---|---:|
+| Fenêtre AEGIS visible à l'écran, filmée depuis le clic | 0,55 s à chaud, 2,1 à 2,3 s juste après l'installation |
+| Fenêtre créée | 0,4 à 0,55 s à chaud |
+| Service prêt | 0,9 à 1,2 s |
+| Interface prête sous l'animation | 1,3 à 1,7 s |
+| Images blanches | 0 |
+
+Animation : 60 images par seconde, pire image 16,8 ms. Mesure faite sur la machine Linux de contrôle. Sur Windows, l'ancien lanceur ajoutait en plus 3 s d'attente fixe.
 Le premier lancement après installation est plus lent (environ 1,8 s). `AEGIS_METRICS=fichier.json` écrit ces mesures.
 
 **D'où venait la lenteur**
