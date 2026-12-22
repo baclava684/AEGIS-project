@@ -1,7 +1,7 @@
 # ADR-021 — Le projet s'appelle AEGIS
 
 - **Date** : 2026-12-22
-- **Statut** : accepté
+- **Statut** : accepté ; identité visuelle remplacée par l'ADR-023, identifiants conservés toujours valables
 
 ## Décision
 

@@ -143,24 +143,33 @@
     return `<div class="c-card"><h2>${t('common.error')}</h2><p>${esc(err?.message || t('common.unknownError'))}</p>${hint}</div>`;
   }
 
+  /** État du service en une phrase, avec sa cause : jamais un code brut. */
+  function healthLabel(h) {
+    if (h.bootstrap && h.bootstrap !== 'ready') return t(h.bootstrap === 'failed' ? 'health.bootFailed' : 'health.booting');
+    if (h.status === 'ok') return t('health.allOk');
+    if (h.status === 'down') return t('health.downShort');
+    const down = (h.sources?.sourcesDown || []).length;
+    const jobs = (h.jobs_with_issues || []).length;
+    return [t('health.partial'), jobs ? t('health.jobs', { n: jobs }) : '', down ? t('health.sources', { n: down }) : ''].filter(Boolean).join(' · ');
+  }
+
   async function refreshHealth() {
     try {
       const h = await api('/health', { background: true });
       const footer = document.getElementById('footer-health');
       footer.className = `c-status c-status--${h.status === 'ok' ? 'ok' : h.status === 'degraded' ? 'degraded' : 'down'}`;
-      footer.innerHTML = `<span class="c-status__dot"></span>${t('common.status')} : ${esc(h.status.toUpperCase())}`
-        + ` · ${t('status.vaultShort')} : ${h.vault.synced_at ? esc(h.vault.synced_at.slice(0, 19).replace('T', ' ')) : t('common.notSynced')}`
-        + ` · ${t('status.pendingFile')} ${h.vault.pending_writes}`;
+      footer.innerHTML = `<span class="c-status__dot"></span><a href="/status" data-link>${healthLabel(h)}</a>`
+        + ` · ${t('status.vaultShort')} : ${h.vault.synced_at ? dateTimeFr(h.vault.synced_at) : t('common.notSynced')}`
+        + (h.vault.pending_writes ? ` · ${t('status.pendingFile')} ${h.vault.pending_writes}` : '');
 
       const banner = document.getElementById('degraded-banner');
-      if (h.status !== 'ok' || h.demo_data || h.unverified_legacy_data) {
+      // Un service partiel tient dans la barre d'état ; le bandeau est réservé à ce qui change la lecture des chiffres.
+      if (h.status === 'down' || h.demo_data || h.unverified_legacy_data) {
         banner.hidden = false;
         document.getElementById('degraded-banner-text').textContent =
           (h.demo_data ? t('common.demoDataNotice') : '')
           + (h.unverified_legacy_data ? t('common.unverifiedHistory') : '')
-          + (h.status !== 'ok' ? `${t('common.partialData')} — ${t('common.mode')} ${h.status.toUpperCase()}`
-            + ` · ${t('common.sourcesDown')} : ${((h.sources?.sourcesDown || []).join(', ') || t('common.noneDown'))}`
-            + ` · ${t('status.vaultShort')} : ${h.vault.synced_at ? dateTimeFr(h.vault.synced_at) : t('common.notSynced')}` : '');
+          + (h.status === 'down' ? t('health.downNotice') : '');
       } else {
         banner.hidden = true;
       }

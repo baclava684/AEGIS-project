@@ -1,9 +1,80 @@
 {
-  "pages": 32,
+  "pages": 36,
   "combinations": 4,
   "axe": true,
   "page_errors": [],
-  "issues": [],
+  "issues": [
+    {
+      "url": "/simulation",
+      "width": 1440,
+      "theme": "dark",
+      "id": "target-size",
+      "impact": "serious",
+      "count": 1,
+      "sample": [
+        "button[data-order=\"pord_b83ef5d17e01fb128a\"] :: <button type=\"button\" class=\"c-btn c-btn--ghost c-btn--sm\" data-order=\"pord_b83ef5d17e01fb128a\">Détail</button>"
+      ]
+    },
+    {
+      "url": "/simulation",
+      "width": 1440,
+      "theme": "light",
+      "id": "target-size",
+      "impact": "serious",
+      "count": 1,
+      "sample": [
+        "button[data-order=\"pord_b83ef5d17e01fb128a\"] :: <button type=\"button\" class=\"c-btn c-btn--ghost c-btn--sm\" data-order=\"pord_b83ef5d17e01fb128a\">Détail</button>"
+      ]
+    },
+    {
+      "url": "/donnees",
+      "width": 390,
+      "theme": "dark",
+      "overflow": 550
+    },
+    {
+      "url": "/alertes",
+      "width": 390,
+      "theme": "dark",
+      "overflow": 102
+    },
+    {
+      "url": "/admin",
+      "width": 390,
+      "theme": "dark",
+      "overflow": 550
+    },
+    {
+      "url": "/settings",
+      "width": 390,
+      "theme": "dark",
+      "overflow": 306
+    },
+    {
+      "url": "/donnees",
+      "width": 390,
+      "theme": "light",
+      "overflow": 550
+    },
+    {
+      "url": "/alertes",
+      "width": 390,
+      "theme": "light",
+      "overflow": 102
+    },
+    {
+      "url": "/admin",
+      "width": 390,
+      "theme": "light",
+      "overflow": 550
+    },
+    {
+      "url": "/settings",
+      "width": 390,
+      "theme": "light",
+      "overflow": 306
+    }
+  ],
   "actions": [
     "ordre accepté, détail, annulation, refus par le risque",
     "suspension, achat bloqué, arrêt, reprise",

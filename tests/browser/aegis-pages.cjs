@@ -13,7 +13,7 @@ if (!base || !ownerKey) throw new Error('AEGIS_UI_BASE_URL et AEGIS_UI_OWNER_KEY
 const axeSource = process.env.AXE_TOOLS_DIR
   ? fs.readFileSync(createRequire(path.join(process.env.AXE_TOOLS_DIR, 'package.json')).resolve('axe-core/axe.min.js'), 'utf8')
   : null;
-const PAGES = ['/', '/marche', '/decisions', '/decisions/AIR.PA', '/simulation', '/risque', '/modeles', '/analyses', '/analyses/AIR.PA', '/previsions', '/recommandations', '/strategies', '/calendrier', '/dividendes', '/movers', '/insider', '/politique', '/cross-ref', '/recherche', '/registre', '/discord', '/rapports', '/journal', '/methode', '/acces', '/status', '/donnees', '/alertes', '/admin', '/settings', '/styleguide', '/meridien.html'];
+const PAGES = ['/', '/marche', '/decisions', '/decisions/AIR.PA', '/portefeuille', '/portefeuille/exposition', '/simulation', '/risque', '/risque/resistance', '/risque/politique', '/modeles', '/analyses', '/analyses/AIR.PA', '/previsions', '/recommandations', '/strategies', '/calendrier', '/dividendes', '/movers', '/insider', '/politique', '/cross-ref', '/recherche', '/registre', '/discord', '/rapports', '/journal', '/methode', '/acces', '/status', '/donnees', '/alertes', '/admin', '/settings', '/styleguide', '/meridien.html'];
 const errors = [];
 let storageState = null; // une seule connexion : la route est limitée en débit
 
@@ -37,6 +37,8 @@ async function sweep(browser, options) {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (overflow > 1) issues.push({ url, ...options, overflow });
     if (axeSource) {
+      // La barre d'état collante recouvre à moitié la ligne située au bord de l'écran : le défilement la libère, axe non.
+      await page.addStyleTag({ content: '.c-footer{position:static!important}' });
       await page.evaluate(axeSource);
       const found = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((v) => ({ id: v.id, impact: v.impact, count: v.nodes.length, sample: v.nodes.slice(0, 2).map((n) => `${n.target.join(' ')} :: ${n.html.slice(0, 140)}`) }))));
       for (const v of found) issues.push({ url, width: options.width, theme: options.theme, ...v });
@@ -90,7 +92,7 @@ async function journey(browser) {
   await protect('resume');
   done.push('suspension, achat bloqué, arrêt, reprise');
 
-  await page.goto(`${base}/risque`);
+  await page.goto(`${base}/risque/politique`);
   await page.locator('#risk-policy').locator('xpath=..').locator('summary').click();
   const field = page.locator('#rp-max_order_pct');
   const before = Number(await field.inputValue());
@@ -116,7 +118,7 @@ async function journey(browser) {
   await context.close();
 
   const anon = await session(browser, { width: 1440, theme: 'dark', auth: false });
-  for (const [url, selectors] of [['/simulation', ['#sim-order', '#sim-create']], ['/risque', ['#risk-protect', '#risk-policy']], ['/modeles', ['[data-model]']]]) {
+  for (const [url, selectors] of [['/simulation', ['#sim-order', '#sim-create']], ['/risque', ['#risk-protect']], ['/risque/politique', ['#risk-policy']], ['/modeles', ['[data-model]']]]) {
     await anon.page.goto(base + url);
     await settled(anon.page);
     for (const s of selectors) assert.equal(await anon.page.locator(s).count(), 0, `${url} anonyme : ${s}`);
@@ -135,7 +137,14 @@ async function journey(browser) {
     await login.close();
     const combos = [1440, 390].flatMap((width) => ['dark', 'light'].map((theme) => ({ width, theme })));
     const part = process.env.AEGIS_UI_PART; // `pages` ou `actions` pour lancer une seule partie
-    const issues = part === 'actions' ? [] : (await Promise.all(combos.map((c) => sweep(browser, c)))).flat();
+    const issues = [];
+    // Le service limite à 600 lectures par minute et par poste : deux combinaisons à la fois, une pause entre les deux.
+    const pause = () => new Promise((r) => { setTimeout(r, 45_000); });
+    if (part !== 'actions') {
+      issues.push(...(await Promise.all(combos.slice(0, 2).map((c) => sweep(browser, c)))).flat()); await pause();
+      issues.push(...(await Promise.all(combos.slice(2).map((c) => sweep(browser, c)))).flat());
+      if (part !== 'pages') await pause();
+    }
     const actions = part === 'pages' ? [] : await journey(browser);
     const report = { pages: PAGES.length, combinations: combos.length, axe: Boolean(axeSource), page_errors: errors, issues, actions };
     if (process.argv[2]) fs.writeFileSync(process.argv[2], `${JSON.stringify(report, null, 2)}\n`);

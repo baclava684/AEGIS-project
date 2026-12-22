@@ -34,7 +34,7 @@
   function chartTheme() {
     return {
       text: cssVar('--text-low', '#7B848C'), grid: cssVar('--viz-grid', 'rgba(255,255,255,.055)'),
-      up: cssVar('--up', '#3DBE8B'), down: cssVar('--down', '#EC6E67'), accent: cssVar('--accent', '#86B6E0'),
+      up: cssVar('--up', '#35B881'), down: cssVar('--down', '#E8675F'), accent: cssVar('--accent', '#C6CFC9'),
       info: cssVar('--info', '#5B9BD5'), hi: cssVar('--text-hi', '#F2F5F6'), font: cssVar('--font-mono', 'monospace'),
     };
   }

@@ -339,3 +339,8 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## 12. Electron et Chromium — application de bureau
+
+Les paquets installables contiennent Electron (MIT, © Electron contributors, © GitHub Inc.) et Chromium. Leurs avis complets sont livrés
+avec l'application : `LICENSE.electron.txt` et `LICENSES.chromium.html`.

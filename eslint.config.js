@@ -5,7 +5,7 @@ export default [
   // assemblé src/web/appClient.js (npm run build:client), qui contient exactement le même code.
   { ignores: ['src/web/client/**'] },
   {
-    files: ['src/**/*.js', 'scripts/**/*.js', 'tests/**/*.js'],
+    files: ['src/**/*.js', 'scripts/**/*.js', 'tests/**/*.js', 'desktop/*.js'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',

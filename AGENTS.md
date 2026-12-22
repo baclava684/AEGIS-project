@@ -28,6 +28,8 @@ Le projet s'appelait Méridien : les identifiants techniques `meridien-*`, `MERI
 | Nouveau module d'analyse AEGIS | `src/engine/intelligence/modules.js` (contrat `contract.js`) puis enregistrement dans `createDefaultRegistry()` |
 | Limite de risque | `src/risk/policy.js` (bornes) + `src/risk/engine.js` ; aucun import depuis `src/engine/intelligence/` ou un modèle |
 | Ordre simulé | `src/paper/` ; transitions dans `orders.js` |
+| Page du menu | `src/web/navigation.js` (une seule fois), en plus de la route |
+| Application de bureau | `desktop/` ; étape de lancement = un `onPhase()` réel dans `src/app.js` + une ligne de `launch.js` |
 | Marque et couleurs | `src/web/brand.js`, `THEME_TOKENS` de `src/web/styles.js`, puis `npm run build:brand` |
 | Nouvelle commande CLI (lecture seule) | `src/cli/meridien.js` (`COMMANDS`) + `docs/CLI.md` + `tests/115-cli.test.js` |
 

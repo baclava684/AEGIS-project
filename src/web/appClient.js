@@ -151,24 +151,33 @@
     return `<div class="c-card"><h2>${t('common.error')}</h2><p>${esc(err?.message || t('common.unknownError'))}</p>${hint}</div>`;
   }
 
+  /** État du service en une phrase, avec sa cause : jamais un code brut. */
+  function healthLabel(h) {
+    if (h.bootstrap && h.bootstrap !== 'ready') return t(h.bootstrap === 'failed' ? 'health.bootFailed' : 'health.booting');
+    if (h.status === 'ok') return t('health.allOk');
+    if (h.status === 'down') return t('health.downShort');
+    const down = (h.sources?.sourcesDown || []).length;
+    const jobs = (h.jobs_with_issues || []).length;
+    return [t('health.partial'), jobs ? t('health.jobs', { n: jobs }) : '', down ? t('health.sources', { n: down }) : ''].filter(Boolean).join(' · ');
+  }
+
   async function refreshHealth() {
     try {
       const h = await api('/health', { background: true });
       const footer = document.getElementById('footer-health');
       footer.className = `c-status c-status--${h.status === 'ok' ? 'ok' : h.status === 'degraded' ? 'degraded' : 'down'}`;
-      footer.innerHTML = `<span class="c-status__dot"></span>${t('common.status')} : ${esc(h.status.toUpperCase())}`
-        + ` · ${t('status.vaultShort')} : ${h.vault.synced_at ? esc(h.vault.synced_at.slice(0, 19).replace('T', ' ')) : t('common.notSynced')}`
-        + ` · ${t('status.pendingFile')} ${h.vault.pending_writes}`;
+      footer.innerHTML = `<span class="c-status__dot"></span><a href="/status" data-link>${healthLabel(h)}</a>`
+        + ` · ${t('status.vaultShort')} : ${h.vault.synced_at ? dateTimeFr(h.vault.synced_at) : t('common.notSynced')}`
+        + (h.vault.pending_writes ? ` · ${t('status.pendingFile')} ${h.vault.pending_writes}` : '');
 
       const banner = document.getElementById('degraded-banner');
-      if (h.status !== 'ok' || h.demo_data || h.unverified_legacy_data) {
+      // Un service partiel tient dans la barre d'état ; le bandeau est réservé à ce qui change la lecture des chiffres.
+      if (h.status === 'down' || h.demo_data || h.unverified_legacy_data) {
         banner.hidden = false;
         document.getElementById('degraded-banner-text').textContent =
           (h.demo_data ? t('common.demoDataNotice') : '')
           + (h.unverified_legacy_data ? t('common.unverifiedHistory') : '')
-          + (h.status !== 'ok' ? `${t('common.partialData')} — ${t('common.mode')} ${h.status.toUpperCase()}`
-            + ` · ${t('common.sourcesDown')} : ${((h.sources?.sourcesDown || []).join(', ') || t('common.noneDown'))}`
-            + ` · ${t('status.vaultShort')} : ${h.vault.synced_at ? dateTimeFr(h.vault.synced_at) : t('common.notSynced')}` : '');
+          + (h.status === 'down' ? t('health.downNotice') : '');
       } else {
         banner.hidden = true;
       }
@@ -296,7 +305,8 @@
 
   const PREFS_KEY = 'meridien_prefs';
   const ACCENT_PRESETS = [
-    { id: 'steel', dark: '#86B6E0', light: '#1D5283' },
+    { id: 'platinum', dark: '#C6CFC9', light: '#2B3A33' },
+    { id: 'blue-steel', dark: '#86B6E0', light: '#1D5283' },
     { id: 'gold', dark: '#C8A96A', light: '#735720' },
     { id: 'blue', dark: '#6AA8FF', light: '#1F5FB8' },
     { id: 'emerald', dark: '#3FCF98', light: '#0E7350' },
@@ -306,14 +316,14 @@
   ];
   // Couleurs de hausse / baisse : classique, adaptée aux daltoniens (bleu/orange), convention asiatique.
   const MARKET_PALETTES = {
-    classic: { dark: ['#3DBE8B', '#EC6E67'], light: ['#0F6B4B', '#AD2F29'] },
+    classic: { dark: ['#35B881', '#E8675F'], light: ['#0F6B4B', '#AD2F29'] },
     colorblind: { dark: ['#5AA9FF', '#FF9F43'], light: ['#1F5FB8', '#A65300'] },
-    inverted: { dark: ['#EC6E67', '#3DBE8B'], light: ['#AD2F29', '#0F6B4B'] },
+    inverted: { dark: ['#E8675F', '#35B881'], light: ['#AD2F29', '#0F6B4B'] },
   };
-  const THEME_BG = { dark: '#0A0F14', light: '#F4F6F8' };
+  const THEME_BG = { dark: '#090C0B', light: '#F2F4F1' };
   const PREF_DEFAULTS = Object.freeze({
     theme: 'dark',            // dark | light | system
-    accent: 'steel',          // id de preset ou couleur #RRGGBB
+    accent: 'platinum',          // id de preset ou couleur #RRGGBB
     market: 'classic',        // classic | colorblind | inverted
     density: 'comfortable',   // compact | comfortable | spacious
     fontScale: '100',         // 90 | 100 | 110 | 125
@@ -338,7 +348,7 @@
     cardTilt: ['on', 'off'],
     width: ['standard', 'full'],
     sidebar: ['narrow', 'standard', 'wide'],
-    home: ['/', '/marche', '/decisions', '/simulation', '/risque', '/modeles', '/analyses', '/previsions', '/recommandations', '/strategies', '/insider', '/movers', '/dividendes', '/alertes', '/recherche', '/journal'],
+    home: ['/', '/marche', '/decisions', '/portefeuille', '/simulation', '/risque', '/modeles', '/analyses', '/previsions', '/recommandations', '/strategies', '/insider', '/movers', '/dividendes', '/alertes', '/recherche', '/journal'],
     refresh: ['0', '30', '60', '300'],
   };
   const HEX_RE = /^#[0-9a-f]{6}$/i;
@@ -466,7 +476,7 @@
       style.setProperty('--r-sm', radius[0]);
       style.setProperty('--r-md', radius[1]);
       style.setProperty('--r-lg', radius[2]);
-      style.setProperty('--side-w', { narrow: '188px', standard: '212px', wide: '264px' }[prefs.sidebar]);
+      style.setProperty('--side-w', { narrow: '208px', standard: '232px', wide: '264px' }[prefs.sidebar]);
       style.setProperty('--font-scale', String(Number(prefs.fontScale) / 100));
     }
     html.setAttribute('data-density', prefs.density);
@@ -527,7 +537,7 @@
   function chartTheme() {
     return {
       text: cssVar('--text-low', '#7B848C'), grid: cssVar('--viz-grid', 'rgba(255,255,255,.055)'),
-      up: cssVar('--up', '#3DBE8B'), down: cssVar('--down', '#EC6E67'), accent: cssVar('--accent', '#86B6E0'),
+      up: cssVar('--up', '#35B881'), down: cssVar('--down', '#E8675F'), accent: cssVar('--accent', '#C6CFC9'),
       info: cssVar('--info', '#5B9BD5'), hi: cssVar('--text-hi', '#F2F5F6'), font: cssVar('--font-mono', 'monospace'),
     };
   }
@@ -1063,7 +1073,7 @@
       <thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col">${t('decisions.state')}</th><th scope="col">${t('decisions.score')}</th><th scope="col" class="is-num">${t('decisions.uncertainty')}</th><th scope="col">${t('decisions.why')}</th></tr></thead>
       <tbody>${items.map((d) => `<tr><td><a href="/decisions/${encodeURIComponent(d.ticker)}" data-link class="t-mono" title="${esc(d.name || '')}">${esc(d.ticker)}</a></td><td>${stateChip(d.state)}</td>
         <td data-value="${d.score ?? ''}" style="white-space:nowrap;">${divergingBar(d.score, 1, { width: 72 })} <span class="t-num">${signed(d.score)}</span></td><td class="is-num">${num(d.uncertainty) === null ? missingTag() : `${fmt(d.uncertainty * 100, 0)} %`}</td>
-        <td style="min-width:200px;">${d.reasons[0] ? reasonText(d.reasons[0]) : t('common.dash')}</td></tr>`).join('')}</tbody></table></div>`;
+        <td style="min-width:150px;">${d.reasons[0] ? reasonText(d.reasons[0]) : t('common.dash')}</td></tr>`).join('')}</tbody></table></div>`;
   }
 
   /** Synthèse AEGIS affichée en tête de la page d'accueil. */
@@ -1076,13 +1086,13 @@
     return `
       ${strip([
         { k: t('cc.engine'), v: s.running.length ? t('cc.running') : t(`cc.engine.${s.engine}`), n: t(`cc.engineNote.${s.data_mode === 'live' ? 'live' : 'local'}`), text: true },
-        { k: t('cc.sources'), v: `${src.ok} / ${src.total}`, n: t('cc.sourcesNote', { degraded: src.degraded, down: src.down, never: src.never_run }) },
+        { k: t('cc.sources'), v: `${src.ok} / ${src.total}`, n: src.ok === src.total ? t('cc.sourcesOk') : t('cc.sourcesNote', { degraded: src.degraded, down: src.down, never: src.never_run }) },
         { k: t('cc.lastSync'), v: s.last_sync ? dateTimeFr(s.last_sync.ended_at) : missingTag(), n: s.last_sync ? esc(s.last_sync.job) : '', text: true },
         { k: t('cc.lastBar'), v: s.last_bar ? dateFr(s.last_bar) : missingTag(), n: t('cc.lastBarNote', { n: s.tickers_with_quotes }), text: true },
         { k: t('cc.simulation'), v: protectionLabel(cc.risk.protection), n: pf ? esc(pf.name) : '', text: true },
         { k: t('cc.modelsValidated'), v: `${cc.models.validated} / ${cc.models.total}`, n: t('cc.modelsNote', { rejected: cc.models.rejected, active: cc.models.active }) },
       ])}
-      <div class="c-asym">
+      <div class="c-asym c-asym--wide">
         ${panel(t('cc.decisions'), cc.decisions.items.length ? decisionTable(cc.decisions.items) : emptyState(t('decisions.empty'), t('decisions.emptyHint')), { flush: true, tag: cc.decisions.as_of ? `<span class="t-micro">${t('cc.asOf', { date: dateFr(cc.decisions.as_of) })}</span>` : '', link: seeLink('/decisions') })}
         <div class="l-stack" style="gap:12px;">
           ${panel(t('cc.regime'), r ? `${regimeSummary(r)}<div style="padding:12px 14px;">${regimeChart(r, 150)}</div>` : emptyState(t('regime.empty')), { flush: true, tag: r ? kindTag('estimated') : '', link: seeLink('/marche') })}
@@ -1090,7 +1100,7 @@
         </div>
       </div>
       <div class="c-grid-3">
-        ${panel(t('cc.portfolio'), pf ? `${strip([{ k: t('sim.equity'), v: `${fmt(pf.equity, 0)} ${esc(pf.currency)}` }, { k: t('sim.return'), v: `<span class="${signedClass(pf.return_pct)}">${signed(pf.return_pct, 2, ' %')}</span>` }])}${pf.curve.length > 1 ? `<div style="padding:12px 14px;">${viz({ label: t('sim.curve'), height: 140, digits: 0, series: [{ name: t('sim.curve'), color: 'var(--info)', points: pf.curve, area: true }] })}</div>` : ''}` : emptyState(t('sim.none'), '', `<a href="/simulation" data-link class="c-btn c-btn--sm">${t('sim.create')}</a>`), { flush: true, tag: kindTag('simulated'), link: seeLink('/simulation') })}
+        ${panel(t('cc.portfolio'), pf ? `${strip([{ k: t('sim.equity'), v: `${fmt(pf.equity, 0)} ${esc(pf.currency)}` }, { k: t('sim.return'), v: `<span class="${signedClass(pf.return_pct)}">${signed(pf.return_pct, 2, ' %')}</span>` }])}${pf.curve.length > 1 ? `<div style="padding:12px 14px;">${viz({ label: t('sim.curve'), height: 140, digits: 0, series: [{ name: t('sim.curve'), color: 'var(--info)', points: pf.curve, area: true }] })}</div>` : ''}` : emptyState(t('sim.none'), '', `<a href="/simulation" data-link class="c-btn c-btn--sm">${t('sim.create')}</a>`), { flush: true, tag: kindTag('simulated'), link: seeLink('/portefeuille') })}
         ${panel(t('cc.risk'), cc.risk.limits ? limitBars(cc.risk.limits) : `<p>${t('risk.limitsEmpty')}</p>`, { link: seeLink('/risque') })}
         ${panel(t('cc.modules'), s.modules.length ? `<ul class="c-bars">${s.modules.map((m) => barRow({ label: t(`module.${m.id}`), value: m.coverage.ok, max: Math.max(1, m.coverage.total), text: `${m.coverage.ok} / ${m.coverage.total}`, tone: m.coverage.ok ? 'var(--cat-1)' : 'transparent' })).join('')}</ul>` : `<p>${t('cc.modulesEmpty')}</p>`, { foot: s.modules.length ? t('cc.modulesNote') : '' })}
       </div>`;
@@ -1228,6 +1238,7 @@
     if (m) return m[1].split(',').map((r) => t(`rule.${r}`)).join(', ');
     const fill = /^([\d.]+) @ ([\d.]+)$/.exec(reason);
     if (fill) return `${fmt(fill[1], 0)} × ${fmt(fill[2])}`;
+    if (reason === 'user_request') return t('sim.byUser');
     return ['emergency_shutdown', 'simulation_suspended'].includes(reason) ? t(`rule.${reason}`) : esc(reason);
   };
   /** Détail d'un événement de risque : « buy 900 AIR.PA — risk:cash » devient lisible, le reste est échappé tel quel. */
@@ -1243,26 +1254,28 @@
     return panel(title, rows.length ? `<ul class="c-bars">${rows.map((r) => barRow({ label: esc(r.label), value: r.pct, max, text: `${fmt(r.pct, 1)} %` })).join('')}</ul>` : `<p>${t('sim.noPositions')}</p>`, { foot });
   }
 
-  async function renderSimulation() {
+  /** Portefeuille (synthèse), exposition et ordres : trois pages sur la même réponse d'API. */
+  async function renderPortfolio(view = 'overview') {
     root.innerHTML = skeleton();
     const [{ portfolio: pf }, ordersPayload, scopes] = await Promise.all([api('/api/v1/paper'), api('/api/v1/paper/orders?limit=100'), sessionScopes()]);
     const writer = canDo(scopes, 'write:analyses');
     if (!pf) {
-      root.innerHTML = `<div class="l-stack">${pageHeader(t('nav.simRisk'), t('sim.title'))}
+      root.innerHTML = `<div class="l-stack">${pageHeader(t('nav.g.portfolio'), t('sim.title'))}
         <section class="c-panel">${emptyState(t('sim.none'), t('sim.noneHint'), writer ? '' : loginHint('write:analyses'))}
         ${writer ? `<form id="sim-create" class="c-panel__body"><div class="c-form"><div class="c-field"><label for="sim-name">${t('sim.name')}</label><input id="sim-name" maxlength="80" value="${t('sim.defaultName')}"></div><div class="c-field"><label for="sim-cash">${t('sim.capital')}</label><input id="sim-cash" type="number" min="1000" max="100000000" step="1000" value="100000" required></div><button class="c-btn c-btn--primary">${t('sim.create')}</button></div></form>` : ''}</section></div>`;
       const form = document.getElementById('sim-create');
       if (writer && form) form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        try { await api('/api/v1/paper/portfolio', { method: 'POST', body: JSON.stringify({ name: document.getElementById('sim-name').value, initial_cash: Number(document.getElementById('sim-cash').value) }) }); await renderSimulation(); } catch (err) { notify(err.message, 'error'); }
+        try { await api('/api/v1/paper/portfolio', { method: 'POST', body: JSON.stringify({ name: document.getElementById('sim-name').value, initial_cash: Number(document.getElementById('sim-cash').value) }) }); await renderPortfolio(view); } catch (err) { notify(err.message, 'error'); }
       });
       return;
     }
     const cur = esc(pf.currency);
     const orders = ordersPayload.orders;
     const equityPoints = pf.curve.map((p) => [p.date, p.equity]);
+    const orders_ = view === 'orders'; const overview = view === 'overview';
     root.innerHTML = `<div class="l-stack">
-      ${pageHeader(t('sim.kicker', { date: pf.last_session ? t('cc.asOf', { date: dateFr(pf.last_session) }) : '' }), esc(pf.name), writer ? `<button type="button" class="c-btn c-btn--sm" id="sim-process">${t('sim.process')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" id="sim-archive">${t('sim.archive')}</button>` : `<a href="/admin" data-link class="c-btn c-btn--ghost c-btn--sm">${t('cc.loginToAct')}</a>`)}
+      ${pageHeader(t('sim.kicker', { date: pf.last_session ? t('cc.asOf', { date: dateFr(pf.last_session) }) : '' }), view === 'exposure' ? t('nav.exposure') : orders_ ? t('nav.simulation') : esc(pf.name), writer && !orders_ ? '' : writer ? `<button type="button" class="c-btn c-btn--sm" id="sim-process">${t('sim.process')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" id="sim-archive">${t('sim.archive')}</button>` : `<a href="/admin" data-link class="c-btn c-btn--ghost c-btn--sm">${t('cc.loginToAct')}</a>`)}
       ${pf.protection.state !== 'active' ? `<div class="c-card" role="alert" style="border-color:var(--down);"><strong>${t(`risk.protection.${pf.protection.state}`)}</strong><span>${esc(pf.protection.reason || '')}</span></div>` : ''}
       ${strip([
         { k: t('sim.equity'), v: `${val(pf.equity, 0)} ${cur}`, n: kindTag('simulated') },
@@ -1272,15 +1285,17 @@
         { k: t('sim.costs'), v: `${val(pf.costs.fees + pf.costs.slippage)} ${cur}`, n: t('sim.costsNote', { n: pf.costs.fills }) },
         { k: t('sim.dividends'), v: `${val(pf.dividends)} ${cur}`, n: pf.reconciliation.ok ? t('sim.reconciled') : `<span class="t-down">${t('sim.notReconciled')}</span>` },
       ])}
-      <div class="c-asym">
+      ${overview ? `<div class="c-asym">
         ${panel(t('sim.curve'), equityPoints.length > 1 ? viz({ label: t('sim.curve'), height: 240, digits: 0, series: [{ name: t('sim.curve'), color: 'var(--info)', points: equityPoints, area: true }] }) : `<p>${t('sim.curveEmpty')}</p>`, { tag: kindTag('simulated') })}
         ${equityPoints.length > 1 ? panel(t('sim.drawdownCurve'), viz({ label: t('sim.drawdownCurve'), height: 240, digits: 2, unit: ' %', zero: true, series: [{ name: t('sim.drawdown'), color: 'var(--down)', points: pf.curve.map((p) => [p.date, -p.drawdown_pct]), area: true }] }), { tag: kindTag('simulated'), link: seeLink('/risque') }) : ''}
       </div>
-      <div class="c-asym">
-        ${panel(t('sim.positions'), pf.positions.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.positions')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col" class="is-num">${t('sim.costBasis')}</th><th scope="col" class="is-num">${t('sim.price')}</th><th scope="col" class="is-num">${t('sim.value')}</th><th scope="col" class="is-num">${t('sim.weight')}</th><th scope="col" class="is-num">${t('sim.pnl')}</th></tr></thead><tbody>${pf.positions.map((p) => `<tr><td><a href="/decisions/${encodeURIComponent(p.ticker)}" data-link class="t-mono" title="${esc(p.name || '')}">${esc(p.ticker)}</a></td><td class="is-num">${fmt(p.quantity, 0)}</td><td class="is-num">${val(p.cost_basis)}</td><td class="is-num" title="${esc(p.price_date || '')}">${val(p.price)}</td><td class="is-num">${val(p.value)}</td><td class="is-num">${val(p.weight_pct, 1, ' %')}</td><td class="is-num ${signedClass(p.unrealized_pnl)}">${signed(p.unrealized_pnl)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noPositions')}</p></div>`, { flush: true })}
+        ${panel(t('sim.positions'), pf.positions.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.positions')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col" class="is-num">${t('sim.costBasis')}</th><th scope="col" class="is-num">${t('sim.price')}</th><th scope="col" class="is-num">${t('sim.value')}</th><th scope="col" class="is-num">${t('sim.weight')}</th><th scope="col" class="is-num">${t('sim.pnl')}</th></tr></thead><tbody>${pf.positions.map((p) => `<tr><td><a href="/decisions/${encodeURIComponent(p.ticker)}" data-link class="t-mono" title="${esc(p.name || '')}">${esc(p.ticker)}</a></td><td class="is-num">${fmt(p.quantity, 0)}</td><td class="is-num">${val(p.cost_basis)}</td><td class="is-num" title="${esc(p.price_date || '')}">${val(p.price)}</td><td class="is-num">${val(p.value)}</td><td class="is-num">${val(p.weight_pct, 1, ' %')}</td><td class="is-num ${signedClass(p.unrealized_pnl)}">${signed(p.unrealized_pnl)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noPositions')}</p></div>`, { flush: true, link: seeLink('/portefeuille/exposition') })}` : ''}
+      ${view === 'exposure' ? `<div class="c-grid-2">
         ${sharePanel(t('sim.allocation'), [...pf.exposure.weights.map((w) => ({ label: w.ticker, pct: w.weight_pct })), { label: t('sim.cash'), pct: (pf.cash / pf.equity) * 100 }])}
-      </div>
-      ${writer ? panel(t('sim.newOrder'), `<form id="sim-order" class="l-stack" novalidate><div class="c-form">
+        ${sharePanel(t('risk.exposure'), pf.exposure.sectors.map((x) => ({ label: x.sector || t('risk.unknownSector'), pct: x.weight_pct })))}
+        ${panel(t('risk.limits'), limitBars(pf.exposure.limits), { link: seeLink('/risque/politique') })}
+      </div>` : ''}
+      ${orders_ && writer ? panel(t('sim.newOrder'), `<form id="sim-order" class="l-stack" novalidate><div class="c-form">
           <div class="c-field"><label for="so-ticker">${t('decisions.ticker')}</label><input id="so-ticker" required maxlength="32" autocapitalize="characters" autocomplete="off" placeholder="AIR.PA"></div>
           <div class="c-field"><label for="so-qty">${t('sim.quantity')}</label><input id="so-qty" type="number" min="1" step="1" required></div>
           <div class="c-field"><label for="so-price">${t('sim.orderPrice')}</label><input id="so-price" type="number" min="0" step="any" disabled></div>
@@ -1289,14 +1304,14 @@
           ${choiceGroup({ name: 'so-type', label: t('sim.type'), options: ['market', 'limit', 'stop'].map((v) => ({ value: v, label: t(`sim.type.${v}`) })) })}
           ${choiceGroup({ name: 'so-tif', label: t('sim.tif'), options: ['day', 'gtc'].map((v) => ({ value: v, label: t(`sim.tif.${v}`) })) })}
           <button class="c-btn c-btn--primary">${t('sim.submit')}</button></div><p id="so-result" role="status" class="t-micro"></p></form>`, { tag: kindTag('simulated') }) : ''}
-      ${panel(t('sim.orders'), orders.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.orders')}"><table class="c-table"><thead><tr><th scope="col">${t('sim.created')}</th><th scope="col">${t('decisions.ticker')}</th><th scope="col">${t('sim.side')}</th><th scope="col">${t('sim.type')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col">${t('cc.status')}</th><th scope="col">${t('cc.reason')}</th><th scope="col"></th></tr></thead><tbody>${orders.map((o) => `<tr><td class="t-num" style="white-space:nowrap;">${dateTimeFr(o.created)}</td><td class="t-mono">${esc(o.ticker)}</td><td>${t(`sim.${o.side}`)}</td><td style="white-space:nowrap;">${t(`sim.type.${o.type}`)}${o.limit_price || o.stop_price ? ` ${fmt(o.limit_price || o.stop_price)}` : ''}</td><td class="is-num">${fmt(o.filled_quantity, 0)} / ${fmt(o.quantity, 0)}</td><td>${orderChip(o.status)}</td><td>${orderReason(o.reason)}</td><td style="white-space:nowrap;"><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-order="${esc(o.id)}">${t('sim.detail')}</button>${writer && ['accepted', 'partially_filled'].includes(o.status) ? ` <button type="button" class="c-btn c-btn--danger c-btn--sm" data-cancel-order="${esc(o.id)}">${t('sim.cancel')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noOrders')}</p></div>`, { flush: true })}
+      ${orders_ ? panel(t('sim.orders'), orders.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.orders')}"><table class="c-table"><thead><tr><th scope="col">${t('sim.created')}</th><th scope="col">${t('decisions.ticker')}</th><th scope="col">${t('sim.side')}</th><th scope="col">${t('sim.type')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col">${t('cc.status')}</th><th scope="col">${t('cc.reason')}</th><th scope="col"></th></tr></thead><tbody>${orders.map((o) => `<tr><td class="t-num" style="white-space:nowrap;">${dateTimeFr(o.created)}</td><td class="t-mono">${esc(o.ticker)}</td><td>${t(`sim.${o.side}`)}</td><td style="white-space:nowrap;">${t(`sim.type.${o.type}`)}${o.limit_price || o.stop_price ? ` ${fmt(o.limit_price || o.stop_price)}` : ''}</td><td class="is-num">${fmt(o.filled_quantity, 0)} / ${fmt(o.quantity, 0)}</td><td>${orderChip(o.status)}</td><td>${orderReason(o.reason)}</td><td style="white-space:nowrap;"><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-order="${esc(o.id)}">${t('sim.detail')}</button>${writer && ['accepted', 'partially_filled'].includes(o.status) ? ` <button type="button" class="c-btn c-btn--danger c-btn--sm" data-cancel-order="${esc(o.id)}">${t('sim.cancel')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noOrders')}</p></div>`, { flush: true }) : ''}
       <div id="sim-order-detail" tabindex="-1"></div>
     </div>`;
     mountViz();
-    const act = async (fn, done) => { try { const out = await fn(); notify(done(out), 'ok'); await renderSimulation(); } catch (err) { notify(err.message, 'error'); } };
+    const act = async (fn, done) => { try { const out = await fn(); notify(done(out), 'ok'); await renderPortfolio(view); } catch (err) { notify(err.message, 'error'); } };
     root.querySelectorAll('[data-order]').forEach((b) => b.addEventListener('click', () => showOrder(b.dataset.order)));
     root.querySelectorAll('[data-cancel-order]').forEach((b) => b.addEventListener('click', () => act(() => api(`/api/v1/paper/orders/${b.dataset.cancelOrder}/cancel`, { method: 'POST', body: '{}' }), () => t('sim.cancelled'))));
-    if (!writer) return;
+    if (!writer || !orders_) return;
     document.getElementById('sim-process').addEventListener('click', () => act(() => api('/api/v1/paper/process', { method: 'POST', body: '{}' }), (o) => `${t('sim.processed', { n: o.sessions })}${o.waiting_for?.length ? ` ${t('sim.waiting', { tickers: o.waiting_for.join(', ') })}` : ''}`));
     document.getElementById('sim-archive').addEventListener('click', () => { if (window.confirm(t('sim.archiveConfirm'))) act(() => api('/api/v1/paper/portfolio', { method: 'POST', body: JSON.stringify({ action: 'archive' }) }), () => t('sim.archive')); });
     const form = document.getElementById('sim-order');
@@ -1313,7 +1328,7 @@
         const { order, duplicate } = await api('/api/v1/paper/orders', { method: 'POST', body: JSON.stringify(body) });
         key = orderKey();
         notify(duplicate ? t('sim.duplicate') : order.status === 'rejected' ? t('sim.rejected', { reason: orderReason(order.reason) }) : t('sim.accepted'), order.status === 'rejected' ? 'error' : 'ok');
-        await renderSimulation();
+        await renderPortfolio(view);
       } catch (err) { result.textContent = err.message; result.className = 't-down'; }
     });
   }
@@ -1348,7 +1363,8 @@
       { flush: true, tag: kindTag('estimated'), foot: `${t('risk.sharesNote', { now: `${fmt(x.volatility_pct, 1)} %`, calm: `${fmt(x.calmer_volatility_pct, 1)} %` })}${x.partial ? ` ${t('risk.sharesPartial')}` : ''}` });
   }
 
-  async function renderRisk() {
+  /** Vue du risque, tests de résistance, politique : trois pages sur la même réponse d'API. */
+  async function renderRisk(view = 'overview') {
     root.innerHTML = skeleton();
     const [r, scopes] = await Promise.all([api('/api/v1/risk'), sessionScopes()]);
     const writer = canDo(scopes, 'write:analyses');
@@ -1357,7 +1373,7 @@
     const state = r.protection?.state;
     const scale = s ? Math.max(1, ...s.scenarios.map((x) => Math.abs(num(x.impact_pct) ?? 0))) : 1;
     root.innerHTML = `<div class="l-stack">
-      ${pageHeader(t('risk.kicker'), t('risk.title'), `<a href="/simulation" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.simulation')}</a>`)}
+      ${pageHeader(t('risk.kicker'), t(view === 'stress' ? 'nav.stress' : view === 'policy' ? 'nav.policy' : 'risk.title'), `<a href="/portefeuille" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.g.portfolio')}</a>`)}
       ${strip([
         { k: t('risk.protection'), v: `<span class="c-chip c-chip--${state === 'active' ? 'up' : state ? 'down' : 'missing'}">${protectionLabel(r.protection)}</span>`, n: esc(r.protection?.reason || ''), text: true },
         { k: t('sim.drawdown'), v: val(r.drawdown_pct, 2, ' %') },
@@ -1367,35 +1383,36 @@
         { k: t('risk.vol'), v: val(s?.volatility_pct, 1, ' %'), n: s ? `${t('risk.volOne')} : ${val(s.volatility_correlation_one_pct, 1, ' %')}` : '' },
         { k: t('risk.beta'), v: val(s?.beta), n: r.exposure ? `${t('risk.effective')} : ${val(r.exposure.effective_positions, 1)}` : '' },
       ])}
-      <div class="c-asym">
+      ${view === 'stress' ? `<div class="c-asym">
+        ${panel(t('risk.stress'), s ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.stress')}"><table class="c-table"><thead><tr><th scope="col">${t('risk.scenario')}</th><th scope="col">${t('risk.impact')}</th><th scope="col">${t('cc.status')}</th><th scope="col" class="is-num">${t('risk.covered')}</th></tr></thead><tbody>${s.scenarios.map((x) => `<tr><th scope="row">${t(`risk.sc.${x.id}`)}${x.start ? `<br><span class="t-micro">${esc(x.start)} – ${esc(x.end)}</span>` : ''}</th><td data-value="${x.impact_pct ?? ''}" style="white-space:nowrap;">${divergingBar(x.impact_pct, scale, { width: 110 })} <span class="t-num">${signed(x.impact_pct, 1, ' %')}</span></td><td>${kindTag(x.kind === 'historical' ? 'historical' : 'estimated')}</td><td class="is-num">${val(x.coverage_pct, 0, ' %')}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('risk.limitsEmpty')}</p></div>`, { flush: true, foot: s ? t('risk.stressNote') : '' })}
+        ${panel(t('risk.correlation'), correlationHeat(r.correlation, t('risk.correlation')), { tag: kindTag('historical'), foot: t('market.correlationNote', { n: r.correlation.window }) })}
+      </div>` : view === 'policy' ? `<div class="c-asym">
+        ${policyPanel(r.policy, admin)}
+        ${panel(t('risk.events'), r.events.length ? `<div style="padding:14px;max-height:360px;overflow:auto;" tabindex="0" role="region" aria-label="${t('risk.events')}"><ol class="c-timeline">${r.events.map((e) => `<li><strong>${t(`riskEvent.${e.kind}`)}</strong><div>${eventDetail(e.detail)}</div><span class="t-micro">${dateTimeFr(e.at)}</span></li>`).join('')}</ol></div>` : `<div class="c-empty"><p>${t('risk.noEvents')}</p></div>`, { flush: true })}
+      </div>` : `<div class="c-asym">
         <div class="l-stack" style="gap:12px;">
-          ${panel(t('risk.stress'), s ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.stress')}"><table class="c-table"><thead><tr><th scope="col">${t('risk.scenario')}</th><th scope="col">${t('risk.impact')}</th><th scope="col">${t('cc.status')}</th><th scope="col" class="is-num">${t('risk.covered')}</th></tr></thead><tbody>${s.scenarios.map((x) => `<tr><th scope="row">${t(`risk.sc.${x.id}`)}${x.start ? `<br><span class="t-micro">${esc(x.start)} – ${esc(x.end)}</span>` : ''}</th><td data-value="${x.impact_pct ?? ''}" style="white-space:nowrap;">${divergingBar(x.impact_pct, scale, { width: 110 })} <span class="t-num">${signed(x.impact_pct, 1, ' %')}</span></td><td>${kindTag(x.kind === 'historical' ? 'historical' : 'estimated')}</td><td class="is-num">${val(x.coverage_pct, 0, ' %')}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('risk.limitsEmpty')}</p></div>`, { flush: true, foot: s ? t('risk.stressNote') : '' })}
           ${s?.risk_shares ? riskSharesPanel(s.risk_shares) : ''}
           ${s ? panel(t('risk.byPosition'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.byPosition')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('risk.beta')}</th><th scope="col" class="is-num">${t('risk.vol')}</th><th scope="col" class="is-num">${t('risk.worstGap')}</th><th scope="col" class="is-num">${t('risk.liquidate')}</th></tr></thead><tbody>${s.positions.map((p) => `<tr><td class="t-mono">${esc(p.ticker)}</td><td class="is-num">${val(p.beta)}</td><td class="is-num">${val(p.volatility_pct, 1, ' %')}</td><td class="is-num" title="${esc(p.worst_gap_date || '')}">${val(p.worst_gap_pct, 1, ' %')}</td><td class="is-num">${num(p.days_to_liquidate) !== null && p.days_to_liquidate < 0.01 ? '&lt; 0,01' : val(p.days_to_liquidate)}</td></tr>`).join('')}</tbody></table></div>`, { flush: true }) : ''}
-          ${panel(t('risk.correlation'), correlationHeat(r.correlation, t('risk.correlation')), { tag: kindTag('historical'), foot: t('market.correlationNote', { n: r.correlation.window }) })}
-          ${panel(t('risk.events'), r.events.length ? `<div style="padding:14px;max-height:360px;overflow:auto;" tabindex="0" role="region" aria-label="${t('risk.events')}"><ol class="c-timeline">${r.events.map((e) => `<li><strong>${t(`riskEvent.${e.kind}`)}</strong><div>${eventDetail(e.detail)}</div><span class="t-micro">${dateTimeFr(e.at)}</span></li>`).join('')}</ol></div>` : `<div class="c-empty"><p>${t('risk.noEvents')}</p></div>`, { flush: true })}
         </div>
         <div class="l-stack" style="gap:12px;">
           ${panel(t('risk.protection'), `<p>${t('risk.protectionNote')}</p>${!state ? '' : writer ? `<form id="risk-protect" class="l-stack" style="gap:10px;"><div class="c-field"><label for="rk-reason">${t('risk.reasonField')}</label><input id="rk-reason" minlength="5" maxlength="500" required></div><div class="c-list__row" style="justify-content:flex-start;">${state === 'active' ? `<button class="c-btn c-btn--danger" value="suspend">${t('risk.suspend')}</button>` : ''}${state !== 'shutdown' ? `<button class="c-btn c-btn--danger" value="shutdown">${t('risk.shutdown')}</button>` : ''}${state !== 'active' && admin ? `<button class="c-btn c-btn--primary" value="resume">${t('risk.resume')}</button>` : ''}</div></form>` : loginHint('write:analyses')}`)}
           ${panel(t('risk.limits'), r.exposure ? limitBars(r.exposure.limits) : `<p>${t('risk.limitsEmpty')}</p>`)}
-          ${r.exposure ? sharePanel(t('risk.exposure'), r.exposure.sectors.map((x) => ({ label: x.sector || t('risk.unknownSector'), pct: x.weight_pct }))) : ''}
-          ${policyPanel(r.policy, admin)}
         </div>
-      </div>
+      </div>`}
     </div>`;
     const protect = document.getElementById('risk-protect');
     if (state && writer && protect) protect.addEventListener('submit', async (e) => {
       e.preventDefault();
       const action = e.submitter?.value;
       if (!action || (action === 'shutdown' && !window.confirm(t('risk.shutdownConfirm')))) return;
-      try { await api(`/api/v1/risk/${action}`, { method: 'POST', body: JSON.stringify({ reason: document.getElementById('rk-reason').value }) }); notify(t('risk.done'), 'ok'); await renderRisk(); } catch (err) { notify(err.message, 'error'); }
+      try { await api(`/api/v1/risk/${action}`, { method: 'POST', body: JSON.stringify({ reason: document.getElementById('rk-reason').value }) }); notify(t('risk.done'), 'ok'); await renderRisk(view); } catch (err) { notify(err.message, 'error'); }
     });
     const policyForm = document.getElementById('risk-policy');
     if (admin && policyForm) policyForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const changes = Object.fromEntries(Object.entries(r.policy.values).map(([k, v]) => [k, document.getElementById(`rp-${k}`).value, v]).filter(([, raw, v]) => raw !== '' && Number(raw) !== v).map(([k, raw]) => [k, Number(raw)]));
       if (!Object.keys(changes).length) { notify(t('risk.policyUnchanged')); return; }
-      try { const out = await api('/api/v1/risk/policy', { method: 'PUT', body: JSON.stringify({ changes, reason: document.getElementById('rp-reason').value }) }); notify(t('risk.policySaved', { v: out.version }), 'ok'); await renderRisk(); } catch (err) { notify(err.message, 'error'); }
+      try { const out = await api('/api/v1/risk/policy', { method: 'PUT', body: JSON.stringify({ changes, reason: document.getElementById('rp-reason').value }) }); notify(t('risk.policySaved', { v: out.version }), 'ok'); await renderRisk(view); } catch (err) { notify(err.message, 'error'); }
     });
   }
   // ===== src/web/client/18-models.js =====
@@ -1460,13 +1477,12 @@
           <a href="/movers" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.movers')}</a>`)}
         ${commandSections(cc, regimePayload)}
 
-        <h2>${t('cc.forecastRecord')}</h2>
-        <div class="c-grid-4">
-          <article class="c-card"><div class="c-card__label">${t('dashboard.resolved')}</div><div class="c-card__value">${sc.n_resolved}</div><div class="t-micro">${t('dashboard.open')} : ${sc.n_open} · ${t('dashboard.attested')} : ${sc.n_verified} · ${t('dashboard.excluded')} : ${sc.n_unverified}</div></article>
-          <article class="c-card"><div class="c-card__label">${t('dashboard.correctDirection')}</div><div class="c-card__value t-up">${sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : t('common.missing')}</div><div class="t-micro">${t('dashboard.coverage')} : ${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : t('common.na')}</div></article>
-          <article class="c-card"><div class="c-card__label">${t('dashboard.brierMean')}</div><div class="c-card__value t-accent">${sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : t('common.missing')}</div><div class="t-micro">${t('dashboard.contractualTarget')}</div></article>
-          <article class="c-card"><div class="c-card__label">${t('dashboard.companiesVault')}</div><div class="c-card__value">${overview.companies.length}</div><div class="t-micro">${t('dashboard.vaultIntegrity')} : ${esc(health?.vault?.integrity || 'ok')}</div></article>
-        </div>
+        ${panel(t('cc.forecastRecord'), strip([
+          { k: t('dashboard.resolved'), v: sc.n_resolved, n: `${t('dashboard.open')} : ${sc.n_open} · ${t('dashboard.attested')} : ${sc.n_verified} · ${t('dashboard.excluded')} : ${sc.n_unverified}` },
+          { k: t('dashboard.correctDirection'), v: sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : missingTag(), n: `${t('dashboard.coverage')} : ${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : t('common.na')}` },
+          { k: t('dashboard.brierMean'), v: sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : missingTag(), n: t('dashboard.contractualTarget') },
+          { k: t('dashboard.companiesVault'), v: overview.companies.length, n: `${t('dashboard.vaultIntegrity')} : ${esc(health?.vault?.integrity || 'ok')}` },
+        ]), { flush: true, link: seeLink('/registre') })}
 
         <h2>${t('cc.companies')}</h2>
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${esc(t('dashboard.tableAria'))}">
@@ -1580,18 +1596,6 @@
           </div>
         </div>
 
-        <section class="c-card" aria-label="${t('company.crossrefAria')}">
-          <h2>${t('company.crossrefTitle')}</h2>
-          <p>${t('company.crossrefCoverage', { insider: data.intelligence?.coverage?.insider ?? 0, political: data.intelligence?.coverage?.political ?? 0, news: data.intelligence?.coverage?.news ?? 0 })}</p>
-          <p>${t('company.crossrefHatvp')}</p>
-          <button class="c-btn" id="company-crossref" type="button">${t('company.crossrefButton')}</button>
-        </section>
-
-        <section class="c-card" data-factors hidden aria-labelledby="factors-title">
-          <h2 id="factors-title">${t('factors.title')}</h2>
-          <div data-factors-body></div>
-        </section>
-
         <div class="c-asym">
           <div class="c-card">
             <div class="c-card__label">${t('company.historyTitle')} <span class="t-accent">${fc ? t('company.horizon', { h: esc(fc.horizon) }) : ''}</span></div>
@@ -1600,7 +1604,7 @@
               <div><div class="t-micro">${t('company.dividendStatus', { status: esc(div?.status || t('common.unknownStatus')) })}</div><div class="t-num">${div ? `${fmt(div.amount)} ${esc(div.currency)}` : t('common.missing')}</div></div>
               <div><div class="t-micro">${t('company.announceDate')}</div><div class="t-num">${esc(div?.announce_date || t('common.na'))}</div></div>
               <div><div class="t-micro">${t('company.exDate')}</div><div class="t-num t-accent">${esc(div?.ex_date || t('common.na'))}</div></div>
-              <div><div class="t-micro">${t('company.paymentDate')}</div><div class="t-num t-up">${esc(div?.pay_date || t('common.na'))}</div></div>
+              <div><div class="t-micro">${t('company.paymentDate')}</div><div class="t-num">${esc(div?.pay_date || t('common.na'))}</div></div>
             </div>
           </div>
 
@@ -1637,6 +1641,18 @@
             </div>` : ''}
           <div class="c-chart" id="candle-chart">${renderCandleChart(candlePayload, candleOpts)}</div>
           <p class="t-micro" id="candle-caption" aria-live="polite" style="min-height:1.2em;margin:6px 0 0;"></p>
+        </section>
+
+        <section class="c-card" aria-label="${t('company.crossrefAria')}">
+          <h2>${t('company.crossrefTitle')}</h2>
+          <p>${t('company.crossrefCoverage', { insider: data.intelligence?.coverage?.insider ?? 0, political: data.intelligence?.coverage?.political ?? 0, news: data.intelligence?.coverage?.news ?? 0 })}</p>
+          <p>${t('company.crossrefHatvp')}</p>
+          <button class="c-btn" id="company-crossref" type="button">${t('company.crossrefButton')}</button>
+        </section>
+
+        <section class="c-card" data-factors hidden aria-labelledby="factors-title">
+          <h2 id="factors-title">${t('factors.title')}</h2>
+          <div data-factors-body></div>
         </section>
 
         <div class="c-grid-3">
@@ -1823,18 +1839,16 @@
     const sc = data.scorecard;
     root.innerHTML = `
       <div style="display:grid;gap:20px;">
-        <h1>${t('forecasts.title')}</h1>
-        <div class="c-grid-4">
-          <div class="c-card"><div class="c-card__label">${t('forecasts.resolved')}</div><div class="c-card__value">${sc.n_resolved}</div><div class="t-micro">${t('dashboard.attested')} : ${sc.n_verified} · ${t('dashboard.excluded')} : ${sc.n_unverified}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('forecasts.hitRate')}</div><div class="c-card__value">${sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : t('common.missing')}</div><div class="t-micro"><a href="/registre" data-link>${t('forecasts.hitRateCaveat')}</a></div></div>
-          <div class="c-card"><div class="c-card__label">${t('forecasts.brierMean')}</div><div class="c-card__value t-accent">${sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : t('common.missing')}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('forecasts.coverage')}</div><div class="c-card__value">${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : t('common.missing')}</div></div>
-        </div>
-        <div class="c-grid-3">
-          <div class="c-card"><div class="c-card__label">${t('forecasts.logLoss')}</div><div class="c-card__value">${sc.log_loss_mean !== null && sc.log_loss_mean !== undefined ? fmt(sc.log_loss_mean, 3) : t('common.missing')}</div><div class="t-micro">${t('forecasts.lowerIsBetter')}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('forecasts.brierSkill')}</div><div class="c-card__value">${sc.brier_skill_score !== null && sc.brier_skill_score !== undefined ? fmt(sc.brier_skill_score, 3) : t('common.missing')}</div><div class="t-micro">${t('forecasts.baseRate')}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('forecasts.pinball')}</div><div class="c-card__value">${sc.interval_metrics?.pinball_p50 !== null && sc.interval_metrics?.pinball_p50 !== undefined ? fmt(sc.interval_metrics.pinball_p50, 3) : t('common.missing')}</div><div class="t-micro">${t('forecasts.normalizedLoss')}</div></div>
-        </div>
+        ${pageHeader(t('nav.g.quant'), t('forecasts.title'), `<a href="/registre" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.trackRecord')}</a>`)}
+        ${strip([
+          { k: t('forecasts.resolved'), v: sc.n_resolved, n: `${t('dashboard.attested')} : ${sc.n_verified} · ${t('dashboard.excluded')} : ${sc.n_unverified}` },
+          { k: t('forecasts.hitRate'), v: sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : missingTag(), n: t('forecasts.hitRateCaveat') },
+          { k: t('forecasts.brierMean'), v: sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : missingTag() },
+          { k: t('forecasts.coverage'), v: sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : missingTag() },
+          { k: t('forecasts.logLoss'), v: num(sc.log_loss_mean) !== null ? fmt(sc.log_loss_mean, 3) : missingTag(), n: t('forecasts.lowerIsBetter') },
+          { k: t('forecasts.brierSkill'), v: num(sc.brier_skill_score) !== null ? fmt(sc.brier_skill_score, 3) : missingTag(), n: t('forecasts.baseRate') },
+          { k: t('forecasts.pinball'), v: num(sc.interval_metrics?.pinball_p50) !== null ? fmt(sc.interval_metrics.pinball_p50, 3) : missingTag(), n: t('forecasts.normalizedLoss') },
+        ])}
         ${walkForwardCard(validation.validation)}
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
@@ -3138,17 +3152,21 @@
     });
   }
 
+  const JOB_TONE = { ok: 'up', failed: 'down', down: 'down', degraded: 'warn', running: 'accent' };
+  const jobChip = (s) => `<span class="c-chip c-chip--${JOB_TONE[s] || 'missing'}">${['ok', 'failed', 'down', 'degraded', 'running', 'never_run'].includes(s) ? t(`health.${s}`) : esc(s)}</span>`;
+
   async function renderStatus() {
     const h = await refreshHealth();
     if (!h) throw new Error('API indisponible');
     root.innerHTML = `
       <div style="display:grid;gap:20px;">
-        <h1>${t('status.title')}</h1>
-        <div class="c-grid-3">
-          <div class="c-card"><div class="c-card__label">${t('status.global')}</div><div class="c-card__value">${esc(h.status.toUpperCase())}</div><div class="t-micro">${t('status.version')} ${esc(h.version)} · ${t('status.db')} ${esc(h.db)}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('status.vault')}</div><div class="c-card__value">${esc(h.vault.integrity)}</div><div class="t-micro">${t('status.pendingFile')} ${h.vault.pending_writes} · ${t('status.mode')} ${esc(h.vault.mode)}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('status.externalSources')}</div><div class="c-card__value">${esc(h.sources.overall)}</div><div class="t-micro">${t('status.sourcesDownShort')} : ${(h.sources.sourcesDown || []).join(', ') || t('status.noneDown')}</div></div>
-        </div>
+        ${pageHeader(t('nav.g.command'), t('nav.status'), `<a href="/operations" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.operations')}</a><a href="/donnees" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.data')}</a>`)}
+        ${strip([
+          { k: t('status.global'), v: healthLabel(h), n: `${t('status.version')} ${esc(h.version)} · ${t('status.db')} ${esc(h.db)}`, text: true },
+          { k: t('status.vault'), v: jobChip(h.vault.integrity), n: `${t('status.pendingFile')} ${h.vault.pending_writes} · ${t('status.mode')} ${esc(h.vault.mode)}`, text: true },
+          { k: t('status.externalSources'), v: jobChip(h.sources.overall), n: `${t('status.sourcesDownShort')} : ${esc((h.sources.sourcesDown || []).join(', ')) || t('status.noneDown')}`, text: true },
+          { k: t('status.jobsIssues'), v: (h.jobs_with_issues || []).length, n: esc((h.jobs_with_issues || []).join(', ')) },
+        ])}
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
             <thead><tr><th>${t('status.job')}</th><th>${t('status.window')}</th><th>${t('status.lastStatus')}</th><th class="is-num">${t('status.rows')}</th><th>${t('status.lastEnd')}</th><th>${t('status.error')}</th></tr></thead>
@@ -3156,9 +3174,9 @@
               ${Object.entries(h.jobs).map(([name, j]) => `<tr>
                 <td class="t-mono">${esc(name)}</td>
                 <td>${esc(j.window)}</td>
-                <td><span class="c-chip ${j.last_status === 'ok' ? 'c-chip--up' : j.last_status === 'failed' ? 'c-chip--down' : 'c-chip--fait'}">${esc(j.last_status)}</span></td>
-                <td class="is-num">${j.last_rows}</td>
-                <td class="t-mono">${esc(j.last_ended_at || t('common.dash'))}</td>
+                <td>${jobChip(j.last_status)}</td>
+                <td class="is-num">${j.last_ended_at ? fmt(j.last_rows, 0) : t('common.dash')}</td>
+                <td class="t-num" style="white-space:nowrap;">${j.last_ended_at ? dateTimeFr(j.last_ended_at) : t('common.dash')}</td>
                 <td style="font-size:12px;color:var(--text-low);">${esc(j.last_error || t('common.dash'))}</td>
               </tr>`).join('')}
             </tbody>
@@ -4856,6 +4874,7 @@
       <div style="display:grid;gap:20px;" data-motion="off">
         ${pageHeader(t('settings.kicker'), t('settings.title'))}
         <p style="max-width:80ch;">${L('introFull')}</p>
+        <div id="desktop-card"></div>
         <form id="prefs-form" class="c-settings-grid" novalidate>
           <section class="c-card">
             <div class="c-card__label">${t('settings.language')}</div>
@@ -4946,6 +4965,7 @@
         ? L('contrastAdjusted').replace('{from}', a.requested).replace('{to}', a.color).replace('{ratio}', ratio)
         : L('contrastOk').replace('{ratio}', ratio);
     };
+    mountDesktopCard(document.getElementById('desktop-card'));
     const syncSwatches = () => root.querySelectorAll('[data-accent]').forEach((b) => b.setAttribute('aria-checked', String(prefs.accent === b.dataset.accent)));
     showContrast();
     form.addEventListener('submit', (e) => e.preventDefault());
@@ -5022,17 +5042,26 @@
     notify(t('settings.languageSaved', { lang: t(normalized === 'en' ? 'common.english' : 'common.french') }), 'ok');
   }
 
+  /** Réglages propres à l'application installée ; absents dans un navigateur. */
+  async function mountDesktopCard(host) {
+    const desk = window.aegisDesktop;
+    if (!desk || !host) return;
+    const s = await desk.settings();
+    if (!s) return;
+    host.innerHTML = panel(t('desktop.title'), `
+      ${choiceGroup({ name: 'desk-intro', label: t('desktop.intro'), options: ['full', 'short', 'none'].map((v) => ({ value: v, label: t(`desktop.intro.${v}`) })), selected: s.intro })}
+      ${choiceGroup({ name: 'desk-bg', label: t('desktop.background'), options: ['on', 'off'].map((v) => ({ value: v, label: t(`desktop.background.${v}`) })), selected: s.background ? 'on' : 'off' })}
+      <dl class="c-kv"><dt>${t('desktop.folder')}</dt><dd style="overflow-wrap:anywhere;">${esc(s.workspace || '')}</dd><dt>${t('desktop.version')}</dt><dd>${esc(s.version)}</dd></dl>
+      <div class="c-list__row" style="justify-content:flex-start;">${[['data', 'openFolder'], ['folder', 'changeFolder'], ['log', 'openLog']].map(([id, k]) => `<button type="button" class="c-btn c-btn--sm" data-desk="${id}">${t(`desktop.${k}`)}</button>`).join('')}</div>`, { foot: t('desktop.note') });
+    host.addEventListener('change', async () => { await desk.update({ intro: choiceValue(host, 'desk-intro'), background: choiceValue(host, 'desk-bg') === 'on' }); notify(t('desktop.saved'), 'ok'); });
+    host.querySelectorAll('[data-desk]').forEach((b) => b.addEventListener('click', () => desk.act(b.dataset.desk)));
+  }
+
   function applyStaticLabels() {
     document.querySelectorAll('[data-i18n]').forEach((el) => {
       const key = el.getAttribute('data-i18n');
       if (key) el.textContent = t(key);
     });
-    const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-    const label = current === 'dark' ? t('common.themeToLight') : t('common.themeToDark');
-    if (themeBtn) {
-      themeBtn.setAttribute('aria-label', label);
-      themeBtn.setAttribute('title', label);
-    }
     document.title = t('app.title', { brand: config.brandName });
   }
 
@@ -5047,8 +5076,12 @@
     [/^\/marche$/, renderMarket],
     [/^\/decisions$/, () => renderDecisions()],
     [/^\/decisions\/([^/]+)$/, (m) => renderDecision(decodeURIComponent(m[1]).toUpperCase())],
-    [/^\/simulation$/, renderSimulation],
-    [/^\/risque$/, renderRisk],
+    [/^\/portefeuille$/, () => renderPortfolio()],
+    [/^\/portefeuille\/exposition$/, () => renderPortfolio('exposure')],
+    [/^\/simulation$/, () => renderPortfolio('orders')],
+    [/^\/risque$/, () => renderRisk()],
+    [/^\/risque\/resistance$/, () => renderRisk('stress')],
+    [/^\/risque\/politique$/, () => renderRisk('policy')],
     [/^\/modeles$/, renderModels],
     [/^\/analyses$/, renderAnalyses],
     [/^\/analyses\/(.+)$/, (m) => renderCompany(decodeURIComponent(m[1]))],
@@ -5208,21 +5241,21 @@
     if (push && window.location.pathname !== clean) {
       window.history.pushState({}, '', clean);
     }
+    // Le lien le plus précis gagne : /risque/resistance n'allume pas aussi /risque.
+    const owner = navLinks.map((a) => a.getAttribute('href')).filter((h) => (h === '/' ? clean === '/' : clean === h || clean.startsWith(`${h}/`))).sort((a, b) => b.length - a.length)[0];
     navLinks.forEach((a) => {
       const href = a.getAttribute('href');
-      const active = href === '/' ? clean === '/' : clean === href || clean.startsWith(`${href}/`);
+      const active = href === owner;
       if (active) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     });
     navGroups.forEach((group) => {
-      group.classList.toggle('is-active', Boolean(group.querySelector('[aria-current="page"]')));
+      const active = Boolean(group.querySelector('[aria-current="page"]'));
+      group.classList.toggle('is-active', active);
+      if (active && clean !== '/') setGroupOpen(group, true);
     });
-    // Barre de navigation horizontale (écrans étroits) : le lien actif reste visible.
-    const current = navLinks.find((a) => a.getAttribute('aria-current') === 'page');
-    if (current && typeof current.scrollIntoView === 'function' && typeof window.matchMedia === 'function'
-      && window.matchMedia('(max-width: 980px)').matches) {
-      current.scrollIntoView({ block: 'nearest', inline: 'center' });
-    }
+    updateCrumb(clean);
+    setDrawer(false);
     disposeCharts();
     const match = ROUTES.map(([re, fn]) => [re.exec(clean), fn]).find(([m]) => m);
     // Le terminal s'affiche tout de suite : la page de garde ne couvre que le chargement du code, le squelette celui des données.
@@ -5234,6 +5267,8 @@
     } catch (err) {
       if (mine === navigationId) root.innerHTML = errorCard(err);
     }
+    // Première page affichée avec ses données : l'application de bureau attend ce signal pour lever l'écran de lancement.
+    if (mine === navigationId) document.documentElement.setAttribute('data-ready', '1');
   }
 
   function hideSplash() {
@@ -5265,7 +5300,7 @@
     try {
       const me = await api('/api/v1/auth/me', { background: true });
       badge.textContent = me.authenticated ? t('common.sessionNamed', { name: me.principal.name }) : t('common.notConnected');
-      badge.className = `c-chip ${me.authenticated ? 'c-chip--up' : 'c-chip--fait'}`;
+      badge.className = `c-session${me.authenticated ? ' is-on' : ''}`;
       refreshAlertsBadge(me.authenticated ? (me.principal.scopes || []) : null);
     } catch {
       badge.textContent = t('common.unknownSession');
@@ -5273,6 +5308,97 @@
   }
 
   const navGroups = [...document.querySelectorAll('.c-nav__group')];
+
+  // --- Catégories dépliables : une seule ouverte à la fois, état conservé d'une session à l'autre ---
+  const NAV_KEY = 'aegis_nav_open';
+  const navToggle = (group) => group.querySelector('.c-nav__toggle');
+  function setGroupOpen(group, open) {
+    navGroups.forEach((g) => {
+      const on = g === group ? open : open ? false : g.classList.contains('is-open');
+      g.classList.toggle('is-open', on);
+      const toggle = navToggle(g);
+      if (toggle) toggle.setAttribute('aria-expanded', String(on));
+    });
+    try { window.localStorage.setItem(NAV_KEY, open ? group.id : ''); } catch { /* sans stockage */ }
+  }
+  navGroups.forEach((group) => {
+    const toggle = navToggle(group);
+    if (toggle) toggle.addEventListener('click', () => setGroupOpen(group, !group.classList.contains('is-open')));
+  });
+  const mainNav = document.getElementById('main-nav');
+  if (mainNav) mainNav.addEventListener('keydown', (e) => {
+    const visible = navGroups.flatMap((g) => [navToggle(g), ...(g.classList.contains('is-open') ? g.querySelectorAll('a') : [])]);
+    const i = visible.indexOf(document.activeElement);
+    if (i < 0) return;
+    const group = visible[i].closest('.c-nav__group');
+    const target = { ArrowDown: visible[i + 1], ArrowUp: visible[i - 1], Home: visible[0], End: visible.at(-1) }[e.key];
+    if (target) target.focus();
+    else if (e.key === 'ArrowRight' && !group.classList.contains('is-open')) setGroupOpen(group, true);
+    else if (e.key === 'ArrowLeft' && group.classList.contains('is-open')) { setGroupOpen(group, false); navToggle(group).focus(); }
+    else return;
+    e.preventDefault();
+  });
+
+  function updateCrumb(pathname) {
+    const crumb = document.getElementById('crumb');
+    const link = navLinks.find((a) => a.getAttribute('aria-current') === 'page');
+    const group = navGroups.find((g) => g.classList.contains('is-active'));
+    if (!crumb) return;
+    const tail = link && pathname !== link.getAttribute('href') ? decodeURIComponent(pathname.split('/').at(-1)) : '';
+    crumb.innerHTML = [group && navToggle(group)?.textContent, link?.textContent, tail].filter(Boolean).map((s) => `<span>${esc(s)}</span>`).join('');
+  }
+
+  // --- Panneau de navigation des fenêtres étroites ---
+  const burger = document.getElementById('nav-burger');
+  const side = document.getElementById('app-side');
+  function setDrawer(open) {
+    if (!burger || !side) return;
+    side.classList.toggle('is-open', open);
+    burger.setAttribute('aria-expanded', String(open));
+  }
+  if (burger) burger.addEventListener('click', () => setDrawer(burger.getAttribute('aria-expanded') !== 'true'));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') setDrawer(false);
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === 'k') { e.preventDefault(); openFinder(); }
+  });
+
+  // --- Accès direct (Ctrl+K) : toutes les pages, y compris celles des catégories repliées ---
+  const plain = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function openFinder() {
+    if (document.querySelector('.c-finder')) return;
+    const pages = navGroups.flatMap((g) => [...g.querySelectorAll('a')].map((a) => ({ href: a.getAttribute('href'), label: a.textContent, group: navToggle(g).textContent })));
+    const dialog = document.createElement('dialog');
+    dialog.className = 'c-dialog c-finder';
+    dialog.setAttribute('aria-label', t('nav.find'));
+    dialog.innerHTML = `<input type="text" role="combobox" aria-expanded="true" aria-controls="finder-list" aria-label="${t('nav.find')}" placeholder="${t('nav.findHint')}" autocomplete="off" spellcheck="false"><ul id="finder-list" role="listbox"></ul>`;
+    document.body.appendChild(dialog);
+    const input = dialog.querySelector('input'); const list = dialog.querySelector('ul');
+    let hits = []; let at = 0;
+    const draw = () => {
+      const q = plain(input.value).trim();
+      hits = pages.filter((p) => !q || plain(`${p.group} ${p.label}`).includes(q)).sort((a, b) => Number(plain(b.label).startsWith(q)) - Number(plain(a.label).startsWith(q)));
+      const ticker = /^[a-z0-9.^-]{1,12}$/i.test(input.value.trim()) && input.value.trim().toUpperCase();
+      if (ticker && q.length > 1) hits.push({ href: `/analyses/${encodeURIComponent(ticker)}`, label: ticker, group: t('nav.findTicker') });
+      at = 0; mark();
+    };
+    const mark = () => {
+      list.innerHTML = hits.length ? hits.map((p, i) => `<li role="option" id="finder-${i}" aria-selected="${i === at}" data-href="${esc(p.href)}"><span>${esc(p.label)}</span><small>${esc(p.group)}</small></li>`).join('') : `<li class="is-empty">${t('nav.findNone')}</li>`;
+      input.setAttribute('aria-activedescendant', hits.length ? `finder-${at}` : '');
+      list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+    };
+    const go = (href) => { dialog.close(); if (href) navigate(href); };
+    input.addEventListener('input', draw);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % Math.max(1, hits.length); mark(); }
+      if (e.key === 'Enter') { e.preventDefault(); go(hits[at]?.href); }
+    });
+    dialog.addEventListener('click', (e) => { const li = e.target.closest('[data-href]'); if (li) go(li.dataset.href); else if (e.target === dialog) dialog.close(); });
+    dialog.addEventListener('close', () => dialog.remove());
+    draw();
+    dialog.showModal();
+  }
+  const finderButton = document.getElementById('nav-find');
+  if (finderButton) finderButton.addEventListener('click', openFinder);
   document.addEventListener('click', (e) => {
     const a = e.target.closest('a[data-link]');
     if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -5281,26 +5407,10 @@
   });
   window.addEventListener('popstate', () => navigate(window.location.pathname, false));
 
-  const themeBtn = document.getElementById('app-theme-btn');
-  const SUN_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
-  const MOON_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
   function applyTheme(theme) {
-    const selected = theme === 'light' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', selected);
-    if (themeBtn) {
-      themeBtn.innerHTML = selected === 'dark' ? SUN_ICON : MOON_ICON;
-      const label = selected === 'dark' ? t('common.themeToLight') : t('common.themeToDark');
-      themeBtn.setAttribute('aria-label', label);
-      themeBtn.setAttribute('title', label);
-    }
+    document.documentElement.setAttribute('data-theme', theme === 'light' ? 'light' : 'dark');
   }
   applyPreferences();
-  if (themeBtn) {
-    themeBtn.addEventListener('click', () => {
-      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      savePrefs({ ...prefs, theme: next });
-    });
-  }
   applyStaticLabels();
 
   // --- Interactions 3D : inclinaison douce des cartes au survol ---
@@ -5351,6 +5461,10 @@
     }, true);
   }
 
+  try {
+    const remembered = navGroups.find((g) => g.id === window.localStorage.getItem(NAV_KEY));
+    if (remembered && !navGroups.some((g) => g.classList.contains('is-open'))) setGroupOpen(remembered, true);
+  } catch { /* sans stockage */ }
   refreshSessionBadge();
   refreshHealth();
   const startRoute = config.initialRoute || window.location.pathname;

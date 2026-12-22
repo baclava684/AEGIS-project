@@ -10,6 +10,13 @@
 6. N'exécuter **qu'un scheduler actif** par base, notamment au démarrage/reprise. Pour le vault REST, un seul processus écrivain est impératif. Le moteur peut démarrer sans sociétés en production, mais il n'a alors aucune donnée réelle à analyser.
 7. **Conteneur** : un `Dockerfile` minimal (Node 22, zéro dépendance runtime) est fourni. L'image écoute sur `0.0.0.0` à l'intérieur du conteneur et persiste `/app/data` (SQLite, vault, sauvegardes) dans un volume. Monter le volume hors du dépôt, injecter les secrets par variables d'environnement (`-e`/secrets d'orchestration) et ne jamais intégrer de `.env` à l'image. Le healthcheck natif interroge `/health`. Le scheduler reste unique par base : ne pas lancer deux répliques partageant le même volume.
 
+## 1 ter. Application de bureau
+
+- Installation, dossier de données et mesures : `docs/DESKTOP.md`.
+- Journal : menu Fichier (touche Alt) ou Paramètres > Application de bureau > Ouvrir le journal.
+- La fenêtre fermée, la collecte continue ; quitter par la zone de notification ou Ctrl+Q.
+- Une instance déjà lancée par `npm start` est réutilisée : il n'y a jamais deux planificateurs sur la même base.
+
 ## 1 bis. Simulation et risque
 
 - **Arrêter** : page Risque, « Suspendre » (les ventes restent possibles) ou « Arrêt d'urgence » (tout s'arrête, ordres annulés).
