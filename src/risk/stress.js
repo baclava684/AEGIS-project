@@ -8,6 +8,7 @@
  * Une position sans historique suffisant est comptée dans `uncovered`, jamais supposée sans risque.
  */
 import { historicalCvar, historicalVar } from '../engine/quant/risk.js';
+import { conditionalDrawdownAtRisk, ledoitWolfConstantCorrelation, minimumVariance } from '../engine/quant/allocation.js';
 import { annualVolatilityPct, correlation, loadBars, returnsOf } from './marketFacts.js';
 
 export const HISTORICAL_SCENARIOS = Object.freeze([
@@ -49,6 +50,33 @@ function portfolioReturns(rows, equity) {
   const maps = rows.map((r) => ({ w: r.value / equity, m: new Map(r.returns.map((x) => [x.date, x.value])) }));
   if (!maps.length) return [];
   return [...maps[0].m.keys()].filter((d) => maps.every((x) => x.m.has(d))).sort().map((date) => ({ date, value: maps.reduce((s, x) => s + x.w * x.m.get(date), 0) }));
+}
+
+/**
+ * Part de chaque position dans la variance du portefeuille, et poids de volatilité minimale à exposition égale.
+ * La baisse de volatilité de cette méthode est mesurée hors échantillon ; aucun gain de rendement ne l'est
+ * (docs/research/AEGIS-VALIDATION-2026-12.md). C'est un repère de risque, jamais un ordre.
+ */
+function riskShares(rows, equity, policy) {
+  const covered = rows.filter((r) => r.returns.length >= MIN_OBSERVATIONS);
+  if (covered.length < 2) return null;
+  const maps = covered.map((r) => new Map(r.returns.map((x) => [x.date, x.value])));
+  const dates = [...maps[0].keys()].filter((d) => maps.every((m) => m.has(d))).sort();
+  if (dates.length < MIN_OBSERVATIONS) return null;
+  const estimate = ledoitWolfConstantCorrelation(maps.map((m) => dates.map((d) => m.get(d))));
+  if (!estimate) return null;
+  const S = estimate.covariance;
+  const w = covered.map((r) => r.value / equity);
+  const variance = (x) => x.reduce((s, a, i) => s + a * x.reduce((q, b, j) => q + S[i][j] * b, 0), 0);
+  const total = variance(w);
+  if (!(total > 0)) return null;
+  const gross = w.reduce((a, b) => a + b, 0);
+  const calm = minimumVariance(S, Math.min(1, policy.max_position_pct / 100 / gross)).map((x) => x * gross);
+  return {
+    observations: dates.length, shrinkage: round(estimate.shrinkage, 3), partial: covered.length < rows.length,
+    volatility_pct: round(Math.sqrt(total * 252) * 100, 2), calmer_volatility_pct: round(Math.sqrt(variance(calm) * 252) * 100, 2),
+    positions: covered.map((r, i) => ({ ticker: r.ticker, weight_pct: round(w[i] * 100, 2), risk_share_pct: round(w[i] * S[i].reduce((s, c, j) => s + c * w[j], 0) / total * 100, 1), calmer_weight_pct: round(calm[i] * 100, 2) })),
+  };
 }
 
 /**
@@ -94,6 +122,8 @@ export function stressPortfolio(db, portfolio, { asOf, policy }) {
     uncovered: rows.filter((r) => r.returns.length < MIN_OBSERVATIONS).map((r) => r.ticker),
     var_95_1d_pct: enough ? round(historicalVar(values, 0.95) * 100, 2) : null,
     cvar_95_1d_pct: enough ? round(historicalCvar(values, 0.95) * 100, 2) : null,
+    cdar_95_pct: enough ? round(conditionalDrawdownAtRisk(values) * 100, 2) : null,
+    risk_shares: riskShares(rows, equity, policy),
     volatility_pct: enough ? round(annualVolatilityPct(pr, 250), 2) : null,
     volatility_correlation_one_pct: vols ? round(rows.reduce((s, r) => s + (r.value / equity) * r.vol, 0), 2) : null,
     beta: rows.every((r) => r.beta !== null) ? round(rows.reduce((s, r) => s + (r.value / equity) * r.beta, 0), 2) : null,

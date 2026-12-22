@@ -212,7 +212,7 @@ export async function handle(c) {
   }
 
   // ---- Registre de modèles ----
-  if (method === 'GET' && pathname === '/api/v1/models') return sendJson(res, 200, { models: listModels(db), drift: driftReport(db) });
+  if (method === 'GET' && pathname === '/api/v1/models') return sendJson(res, 200, { models: listModels(db, { full: c.urlObj.searchParams.get('detail') === 'full' }), drift: driftReport(db) });
   const model = pathname.match(/^\/api\/v1\/models\/([^/]{1,200})(\/status)?$/);
   if (model) {
     let id;

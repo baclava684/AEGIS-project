@@ -20,6 +20,7 @@ export const POLICY_FIELDS = Object.freeze({
   min_history_sessions: [250, 60, 1250],
   max_data_age_sessions: [3, 1, 10],
   max_daily_move_pct: [20, 5, 50],
+  max_orders_per_day: [20, 1, 200],
   fee_bps: [10, 0, 200],
   slippage_bps: [8, 0, 200],
   max_volume_share_pct: [5, 0.5, 20],
@@ -28,7 +29,7 @@ export const POLICY_FIELDS = Object.freeze({
 
 export const DEFAULT_POLICY = Object.freeze(Object.fromEntries(Object.entries(POLICY_FIELDS).map(([k, v]) => [k, v[0]])));
 
-const INTEGER_FIELDS = new Set(['max_positions', 'min_history_sessions', 'max_data_age_sessions', 'gtc_sessions']);
+const INTEGER_FIELDS = new Set(['max_positions', 'max_orders_per_day', 'min_history_sessions', 'max_data_age_sessions', 'gtc_sessions']);
 
 function invalid(message) {
   return Object.assign(new Error(message), { statusCode: 400 });

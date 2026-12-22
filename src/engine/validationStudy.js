@@ -9,10 +9,12 @@ import { isUntrustedSource } from './marketQuotes.js';
 import { mean, mulberry32, standardDeviation } from './statistics.js';
 import { runWalkForwardBacktest } from './simulation/validation.js';
 import { equalWeightStrategy, inverseVolatilityStrategy, momentumTopKStrategy } from './simulation/strategies.js';
+import { conditionalDrawdownAtRisk } from './quant/allocation.js';
+import { ossDefinitions } from './research/ossStrategies.js';
 import { REGIME_PARAMS, REGIME_VERSION, basketIndex, classifyRegime } from './intelligence/regime.js';
 
-export const STUDY_VERSION = 'aegis-study-1.0.0';
-export const STUDY_CONFIG = Object.freeze({ universe: 40, warmup_sessions: 504, folds: 5, embargo: 5, fee_bps: 10, slippage_bps: 8, max_volume_share: 0.05, initial_cash: 1_000_000, bootstrap: 2000, block: 20, seed: 20261221, min_months: 60 });
+export const STUDY_VERSION = 'aegis-study-2.0.0';
+export const STUDY_CONFIG = Object.freeze({ universe: 40, warmup_sessions: 504, folds: 5, embargo: 5, fee_bps: 10, slippage_bps: 8, max_volume_share: 0.05, initial_cash: 1_000_000, bootstrap: 10_000, block: 20, drawdown_block: 60, seed: 20261221, min_months: 60 });
 const BENCHMARK = 'equal_weight';
 /** Rupture de série (regroupement, scission non ajustés) : même seuil que l'univers des allocations (strategies.js). */
 const BREAK_LOG_RETURN = Math.log(2.5);
@@ -27,7 +29,7 @@ const round = (v, d = 4) => (Number.isFinite(v) ? Number(v.toFixed(d)) : null);
 const median = (v) => { const s = [...v].sort((a, b) => a - b); const m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
 
 /** Univers causal : titres présents dès le début et les plus échangés sur la seule période de chauffe. */
-export function loadStudyBars(db, { universe = STUDY_CONFIG.universe, warmup = STUDY_CONFIG.warmup_sessions } = {}) {
+export function loadStudyBars(db, { universe = STUDY_CONFIG.universe, warmup = STUDY_CONFIG.warmup_sessions, skip = 0 } = {}) {
   const calendar = db.prepare('SELECT date, COUNT(*) AS c FROM quotes_daily WHERE close > 0 GROUP BY date ORDER BY date').all();
   const busiest = Math.max(0, ...calendar.map((d) => d.c));
   const dates = calendar.filter((d) => d.c >= busiest * 0.3).map((d) => d.date);
@@ -43,12 +45,13 @@ export function loadStudyBars(db, { universe = STUDY_CONFIG.universe, warmup = S
   ranked.sort((a, b) => b.turnover - a.turnover || a.ticker.localeCompare(b.ticker));
   const load = db.prepare(`SELECT date, open, high, low, close, volume FROM quotes_daily WHERE ticker = ? AND date >= ?
     AND open > 0 AND low > 0 AND close > 0 AND high >= MAX(open, close, low) AND low <= MIN(open, close) ORDER BY date`);
-  const bars = new Map(); const excluded = [];
+  const bars = new Map(); const excluded = []; let skipped = 0;
   for (const { ticker, turnover } of ranked) {
     if (bars.size >= universe || !(turnover > 0)) break;
     const rows = load.all(ticker, start);
     const broken = rows.find((r, i) => i > 0 && Math.abs(Math.log(r.close / rows[i - 1].close)) > BREAK_LOG_RETURN);
     if (broken) excluded.push({ ticker, date: broken.date, reason: 'price_break' });
+    else if (skipped < skip) skipped += 1;
     else bars.set(ticker, rows.map((b) => ({ ...b, ticker })));
   }
   if (bars.size < 5) return null;
@@ -102,6 +105,43 @@ export function monthlyRegimes(bars, startDate) {
   return { months: out, index };
 }
 
+/**
+ * Protection réelle ou simple mise en liquidités ? La référence est ramenée à la même exposition moyenne, puis la
+ * différence de CDaR 95 % (pertes depuis le sommet) est mesurée sur des tirages appariés par blocs.
+ */
+export function compareProtection(strategy, benchmark, exposureRatio, { iterations = STUDY_CONFIG.bootstrap, block = STUDY_CONFIG.drawdown_block, alpha = 0.05, seed = STUDY_CONFIG.seed } = {}) {
+  if (strategy.length !== benchmark.length || strategy.length < block * 5 || !(exposureRatio > 0)) return null;
+  const matched = benchmark.map((v) => v * exposureRatio);
+  const random = mulberry32(seed); const stats = []; const n = strategy.length;
+  const runs = Math.min(iterations, 4000); const a = new Float64Array(n); const b = new Float64Array(n);
+  for (let i = 0; i < runs; i += 1) {
+    let c = 0;
+    while (c < n) { const s = Math.floor(random() * n); for (let k = 0; k < block && c < n; k += 1, c += 1) { a[c] = strategy[(s + k) % n]; b[c] = matched[(s + k) % n]; } }
+    stats.push(conditionalDrawdownAtRisk(a) - conditionalDrawdownAtRisk(b));
+  }
+  stats.sort((x, y) => x - y);
+  const own = conditionalDrawdownAtRisk(strategy); const ref = conditionalDrawdownAtRisk(matched);
+  return { exposure_ratio: round(exposureRatio, 3), cdar_95_pct: round(own * 100, 2), matched_cdar_95_pct: round(ref * 100, 2), difference_pct: round((own - ref) * 100, 2),
+    ci_low_pct: round(stats[Math.floor(alpha / 2 * runs)] * 100, 2), ci_high_pct: round(stats[Math.min(runs - 1, Math.floor((1 - alpha / 2) * runs))] * 100, 2), confidence: round(1 - alpha, 4) };
+}
+
+/** Écart de volatilité annuelle avec la référence ramenée à la même exposition, par blocs appariés. */
+export function compareVolatility(strategy, benchmark, exposureRatio, { iterations = STUDY_CONFIG.bootstrap, block = STUDY_CONFIG.block, alpha = 0.05, seed = STUDY_CONFIG.seed } = {}) {
+  const n = strategy.length;
+  if (n !== benchmark.length || n < block * 5 || !(exposureRatio > 0)) return null;
+  const random = mulberry32(seed); const stats = new Float64Array(iterations);
+  const annual = (s, q) => Math.sqrt(Math.max(0, (q - s * s / n) / (n - 1)) * 252) * 100;
+  for (let i = 0; i < iterations; i += 1) {
+    let a = 0; let aa = 0; let b = 0; let bb = 0; let c = 0;
+    while (c < n) { const s = Math.floor(random() * n); for (let k = 0; k < block && c < n; k += 1, c += 1) { const x = strategy[(s + k) % n]; const y = benchmark[(s + k) % n] * exposureRatio; a += x; aa += x * x; b += y; bb += y * y; } }
+    stats[i] = annual(a, aa) - annual(b, bb);
+  }
+  stats.sort();
+  const vol = (v, f = 1) => standardDeviation(v.map((x) => x * f), { sample: true }) * Math.sqrt(252) * 100;
+  return { exposure_ratio: round(exposureRatio, 3), volatility_pct: round(vol(strategy), 2), matched_volatility_pct: round(vol(benchmark, exposureRatio), 2),
+    ci_low_pct: round(stats[Math.floor(alpha / 2 * iterations)], 2), ci_high_pct: round(stats[Math.min(iterations - 1, Math.floor((1 - alpha / 2) * iterations))], 2), confidence: round(1 - alpha, 4) };
+}
+
 function difference(a, b, { seed, iterations = STUDY_CONFIG.bootstrap }) {
   if (a.length < 5 || b.length < 5) return null;
   const random = mulberry32(seed);
@@ -124,6 +164,39 @@ export function evaluateRegimes(months) {
     trend_edge: difference(pick((m) => m.regime === 'bullish', 'forward_return'), pick((m) => ['bearish', 'stress'].includes(m.regime), 'forward_return'), { seed: STUDY_CONFIG.seed }),
     volatility_edge: difference(pick((m) => m.volatility_state === 'high', 'forward_vol'), pick((m) => m.volatility_state === 'low', 'forward_vol'), { seed: STUDY_CONFIG.seed + 1 }),
   };
+}
+
+const replay = (data, build, config, rate) => runWalkForwardBacktest({ bars: data.bars, strategyFactory: build, folds: config.folds, trainSize: config.warmup_sessions,
+  testSize: Math.floor((data.bars.get(data.tickers[0]).length - config.warmup_sessions - config.embargo) / config.folds), embargo: config.embargo,
+  initialCash: config.initial_cash, feeBps: config.fee_bps, slippageBps: config.slippage_bps, maxVolumeShare: config.max_volume_share, riskFreeRatePct: rate });
+const averageRate = (db, data) => db.prepare("SELECT AVG(value) AS v FROM macro_observations WHERE series_id = 'ecb_dfr' AND period_date BETWEEN ? AND ?").get(data.warmupEnd, data.end).v;
+
+/** Méthodes et univers fixés par docs/research/PREENREGISTREMENT-CONFIRMATION-2026-12-22.md. Ne pas modifier sans nouveau pré-enregistrement. */
+export const CONFIRMATION = Object.freeze({ methods: ['min_volatility', 'min_cdar'], universes: 2 });
+
+/** Test de confirmation sur des titres jamais utilisés par l'étude principale. */
+export function runConfirmation(db, { config = STUDY_CONFIG } = {}) {
+  const universes = [];
+  for (let u = 1; u <= CONFIRMATION.universes; u += 1) {
+    const data = loadStudyBars(db, { universe: config.universe, warmup: config.warmup_sessions, skip: u * config.universe });
+    // Univers incomplet : le test n'est pas mesuré, il n'est jamais fait sur un panier réduit.
+    if (!data || data.tickers.length < config.universe) return null;
+    const rate = averageRate(db, data);
+    const definitions = ossDefinitions(data.bars);
+    const bench = replay(data, () => equalWeightStrategy(data.tickers), config, rate); const bm = bench.out_of_sample.metrics;
+    const benchByDate = new Map(bench.out_of_sample.daily.map((d) => [d.date, d.daily_return]));
+    universes.push({ ranks: [u * config.universe + 1, (u + 1) * config.universe], tickers: data.tickers, data_hash: bench.data.hash,
+      benchmark: { cagr_pct: bm.cagr_pct, volatility_pct: bm.volatility_annualized_pct, sharpe: bm.sharpe, max_drawdown_pct: bm.max_drawdown_pct },
+      methods: Object.fromEntries(CONFIRMATION.methods.map((name) => {
+        const run = replay(data, definitions[name].build, config, rate); const m = run.out_of_sample.metrics;
+        const ratio = m.average_exposure_pct / bm.average_exposure_pct;
+        const paired = run.out_of_sample.daily.filter((d) => benchByDate.has(d.date));
+        return [name, { cagr_pct: m.cagr_pct, sharpe: m.sharpe, max_drawdown_pct: m.max_drawdown_pct, sharpe_gain: round(m.sharpe - bm.sharpe, 3),
+          drawdown_saved_pct: run.folds.map((f, i) => round(f.metrics.max_drawdown_pct - bench.folds[i].metrics.max_drawdown_pct * ratio, 2)),
+          volatility: compareVolatility(paired.map((d) => d.daily_return), paired.map((d) => benchByDate.get(d.date)), ratio, { iterations: config.bootstrap, alpha: 0.05 / (CONFIRMATION.methods.length * CONFIRMATION.universes) }) }];
+      })) });
+  }
+  return { protocol: 'docs/research/PREENREGISTREMENT-CONFIRMATION-2026-12-22.md', universes };
 }
 
 /** Exécute toute l'étude. Lecture seule ; l'enregistrement appartient à `modelRegistry.js`. */
@@ -149,12 +222,12 @@ export function runValidationStudy(db, { config = STUDY_CONFIG } = {}) {
         return { targets: known && riskOn.get(known) === false ? {} : Object.fromEntries(tickers.map((t) => [t, 1 / tickers.length])) };
       },
     },
+    ...ossDefinitions(data.bars),
   };
-  const rate = db.prepare("SELECT AVG(value) AS v FROM macro_observations WHERE series_id = 'ecb_dfr' AND period_date BETWEEN ? AND ?").get(data.warmupEnd, data.end).v;
+  const rate = averageRate(db, data);
   const runs = {};
   for (const [name, def] of Object.entries(definitions)) {
-    runs[name] = runWalkForwardBacktest({ bars: data.bars, strategyFactory: def.build, folds: config.folds, trainSize: config.warmup_sessions, testSize: Math.floor((data.bars.get(tickers[0]).length - config.warmup_sessions - config.embargo) / config.folds), embargo: config.embargo,
-      initialCash: config.initial_cash, feeBps: config.fee_bps, slippageBps: config.slippage_bps, maxVolumeShare: config.max_volume_share, riskFreeRatePct: rate });
+    runs[name] = replay(data, def.build, config, rate);
   }
   const bench = runs[BENCHMARK];
   const benchByDate = new Map(bench.out_of_sample.daily.map((d) => [d.date, d.daily_return]));
@@ -162,11 +235,18 @@ export function runValidationStudy(db, { config = STUDY_CONFIG } = {}) {
   const strategies = Object.entries(runs).map(([name, run]) => {
     const m = run.out_of_sample.metrics;
     const diffs = run.out_of_sample.daily.filter((d) => benchByDate.has(d.date)).map((d) => d.daily_return - benchByDate.get(d.date));
+    const role = definitions[name].role ?? 'return';
+    const paired = run.out_of_sample.daily.filter((d) => benchByDate.has(d.date));
+    const ratio = m.average_exposure_pct / bench.out_of_sample.metrics.average_exposure_pct;
     return {
-      name, parameters: definitions[name].parameters, benchmark: name === BENCHMARK ? null : BENCHMARK,
+      name, role, protection: role === 'protection' ? compareProtection(paired.map((d) => d.daily_return), paired.map((d) => benchByDate.get(d.date)), ratio, { iterations: config.bootstrap, alpha: 0.05 / compared }) : null,
+      sharpe_gain: name === BENCHMARK ? null : round(m.sharpe - bench.out_of_sample.metrics.sharpe, 3),
+      parameters: definitions[name].parameters, benchmark: name === BENCHMARK ? null : BENCHMARK,
       metrics: Object.fromEntries(['total_return_pct', 'cagr_pct', 'volatility_annualized_pct', 'sharpe', 'sortino', 'max_drawdown_pct', 'average_exposure_pct', 'total_turnover_pct', 'total_fees', 'total_slippage', 'expected_shortfall_95_daily_pct', 'fills'].map((k) => [k, m[k]])),
-      folds: run.folds.map((f, i) => ({ start: f.test.start, end: f.test.end, return_pct: f.metrics.total_return_pct, max_drawdown_pct: f.metrics.max_drawdown_pct, excess_pct: name === BENCHMARK ? null : round(f.metrics.total_return_pct - bench.folds[i].metrics.total_return_pct, 2) })),
-      excess: name === BENCHMARK ? null : pairedBlockBootstrap(diffs, { alpha: 0.05 / compared }),
+      folds: run.folds.map((f, i) => ({ start: f.test.start, end: f.test.end, return_pct: f.metrics.total_return_pct, max_drawdown_pct: f.metrics.max_drawdown_pct, excess_pct: name === BENCHMARK ? null : round(f.metrics.total_return_pct - bench.folds[i].metrics.total_return_pct, 2),
+        // Repli évité par rapport à la référence de même exposition (positif = mieux protégé).
+        drawdown_saved_pct: role === 'protection' ? round(f.metrics.max_drawdown_pct - bench.folds[i].metrics.max_drawdown_pct * ratio, 2) : null })),
+      excess: name === BENCHMARK ? null : pairedBlockBootstrap(diffs, { iterations: config.bootstrap, alpha: 0.05 / compared }),
       curve: run.out_of_sample.daily.filter((_, i, a) => i % 5 === 0 || i === a.length - 1).map((d) => [d.date, round(d.equity / config.initial_cash * 100, 2)]),
     };
   });
