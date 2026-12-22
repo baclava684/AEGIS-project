@@ -48,7 +48,7 @@ function postJson(base, url, body, headers = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Confinement des écritures vault (SECURITY.md §1)
+// 1. Confinement des écritures vault (docs/SECURITY-OPERATIONS.md)
 // ---------------------------------------------------------------------------
 test('Vault : tout filename sortant du vault est refusé avant écriture ou mise en file (VAULT_PATH_ESCAPE)', async () => {
   const { ctx, tmp } = await makeCtx();
