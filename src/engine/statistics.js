@@ -40,7 +40,7 @@ export function quantile(values, probability) {
   const clean = finiteValues(values).sort((a, b) => a - b);
   if (!clean.length) return null;
   if (!Number.isFinite(probability) || probability < 0 || probability > 1) {
-    throw new RangeError('Le quantile doit être compris entre 0 et 1.');
+    throw new RangeError('The quantile must be between 0 and 1.');
   }
   if (clean.length === 1 || probability === 0) return clean[0];
   if (probability === 1) return clean.at(-1);
@@ -195,7 +195,7 @@ export function normalQuantile(probability) {
   if (!(probability > 0 && probability < 1)) {
     if (probability === 0) return -Infinity;
     if (probability === 1) return Infinity;
-    throw new RangeError('Probabilité normale hors de [0, 1].');
+    throw new RangeError('Normal probability outside [0, 1].');
   }
   const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
   const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
@@ -307,9 +307,9 @@ export function studentTQuantile(probability, degreesOfFreedom) {
   if (!(p > 0 && p < 1)) {
     if (p === 0) return -Infinity;
     if (p === 1) return Infinity;
-    throw new RangeError('Probabilité de Student hors de [0, 1].');
+    throw new RangeError('Student probability outside [0, 1].');
   }
-  if (!(df > 0)) throw new RangeError('Degrés de liberté de Student invalides.');
+  if (!(df > 0)) throw new RangeError('Invalid Student degrees of freedom.');
   if (df > 1e7) return normalQuantile(p);
   const key = `${p.toFixed(8)}|${df.toFixed(4)}`;
   if (studentTQuantileCache.has(key)) return studentTQuantileCache.get(key);

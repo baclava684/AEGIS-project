@@ -1,103 +1,103 @@
-# Reprise scheduler — respect des baux au démarrage
+# Scheduler recovery — respecting leases at startup
 
-14 décembre 2026.
+December 14, 2026.
 
-## Défaut constaté et correction
+## Defect observed and fix
 
-`recoverInterruptedJobs()` considérait tous les runs `running` comme interrompus et
-supprimait leur verrou par nom de job, indépendamment de son propriétaire ou de son
-expiration. Un second démarrage pouvait donc retirer le verrou d’un worker vivant.
+`recoverInterruptedJobs()` treated all `running` runs as interrupted and
+deleted their lock by job name, regardless of its owner or its
+expiry. A second startup could therefore remove the lock of a live worker.
 
-Dans `src/scheduler/scheduler.js`, sélection des runs, lecture des baux et changements
-sont désormais réunis dans une transaction `BEGIN IMMEDIATE` :
+In `src/scheduler/scheduler.js`, run selection, lease reading and changes
+are now combined in a `BEGIN IMMEDIATE` transaction:
 
-- bail présent avec expiration future : run et verrou inchangés, reprise différée ;
-- expiration illisible : même refus conservateur ;
-- bail absent ou expiré : run marqué recovered et verrou expiré supprimé avec
-  comparaison de son propriétaire et de son expiration ;
-- erreur de stockage : rollback de toutes les modifications de cette phase.
+- lease present with a future expiry: run and lock unchanged, recovery deferred;
+- unreadable expiry: same conservative refusal;
+- lease absent or expired: run marked recovered and expired lock deleted with a
+  comparison of its owner and expiry;
+- storage error: rollback of all changes of this phase.
 
-Le résultat ajoute `deferred_count` et conserve `recovered_count`,
-`replayed_vault_writes` et `rerun_results`. Plusieurs anciens runs d’un même job
-ne déclenchent qu’une relance de ce nom dans cet appel. La relance utilise toujours
-`runJob` et son acquisition normale de verrou, après commit de la phase de décision.
-Les écritures vault en attente restent rejouées par le mécanisme existant.
+The result adds `deferred_count` and keeps `recovered_count`,
+`replayed_vault_writes` and `rerun_results`. Several old runs of the same job
+trigger only one relaunch of that name in this call. The relaunch still uses
+`runJob` and its normal lock acquisition, after commit of the decision phase.
+Pending vault writes are still replayed by the existing mechanism.
 
-## Exploitation
+## Operation
 
-Un démarrage immédiat après un crash peut donc différer un run dont le bail n’a pas
-encore expiré. C’est délibéré : l’absence de preuve d’abandon ne vaut pas droit de
-retirer un verrou. La récupération n’ajoute pas de boucle de polling ; les prochains
-jobs planifiés utilisent leur acquisition habituelle. Un nouvel appel de reprise
-après expiration peut classer les anciens runs. Avec scheduler désactivé, un opérateur
-doit prévoir une nouvelle reprise contrôlée après expiration plutôt qu’attendre une
-relance automatique inexistante.
+A startup immediately after a crash may therefore defer a run whose lease has not
+yet expired. This is deliberate: absence of proof of abandonment does not grant the right to
+remove a lock. Recovery adds no polling loop; the next
+scheduled jobs use their usual acquisition. A new recovery call
+after expiry can classify the old runs. With the scheduler disabled, an operator
+must plan a new controlled recovery after expiry rather than wait for a
+nonexistent automatic relaunch.
 
-Ne pas supprimer manuellement les verrous d’une instance dont l’arrêt n’est pas
-établi. Un bail au timestamp corrompu exige un diagnostic humain, il ne sera pas
-considéré abandonné automatiquement par cette méthode.
+Do not manually delete the locks of an instance whose shutdown has not been
+established. A lease with a corrupted timestamp requires human diagnosis; it will not be
+automatically considered abandoned by this method.
 
-Aucun changement de schéma, activation de service ou action sur une base utilisateur.
+No schema change, service activation or action on a user database.
 
-## Tests exécutés
+## Tests executed
 
-`tests/52-recovery-lock.test.js`, trois tests :
+`tests/52-recovery-lock.test.js`, three tests:
 
-1. deux connexions SQLite sur le même fichier : un bail futur reste intact depuis
-   l’autre connexion ; après expiration contrôlée, reprise puis aucun second classement ;
-2. bail illisible conservé ; absence de bail récupérée ; noms de job dédupliqués ;
-3. trigger d’échec au deuxième run : rollback du premier changement et de la
-   suppression du verrou, transaction bien refermée.
+1. two SQLite connections on the same file: a future lease remains intact from
+   the other connection; after controlled expiry, recovery then no second classification;
+2. unreadable lease kept; absence of a lease recovered; job names deduplicated;
+3. failure trigger on the second run: rollback of the first change and of the
+   lock deletion, transaction properly closed.
 
-Le test de résilience existant 06 utilisait un worker dit mort mais un bail expirant
-en 2099. Il utilise maintenant un bail réellement expiré ; le nouveau test couvre
-explicitement le refus de reprendre un bail futur, plutôt que masquer ce cas.
+The existing resilience test 06 used a supposedly dead worker but a lease expiring
+in 2099. It now uses a genuinely expired lease; the new test explicitly covers
+the refusal to take over a future lease, rather than hiding this case.
 
-`npm run verify:all` : **403 tests, 23 suites, zéro échec** ; syntaxe 188 JS,
-lint, contrats, build et smoke HTTP réussis. Pas de nouveau contrôle navigateur,
-charge, panne réseau ou test multi-processus OS effectué dans cette tranche : le
-nouveau test utilise deux connexions dans un seul processus.
+`npm run verify:all`: **403 tests, 23 suites, zero failures**; syntax 188 JS,
+lint, contracts, build and HTTP smoke passed. No new browser check,
+load, network failure or OS multi-process test performed in this increment: the
+new test uses two connections in a single process.
 
-## Limites maintenues explicitement
+## Limitations explicitly maintained
 
-Ce correctif n’est **pas** une certification multi-worker ni une garantie exactly-once.
-Les baux reposent sur l’horloge du processus ; sauts d’horloge, suspension prolongée,
-blocage de boucle et expiration avant fin réelle d’un handler restent des risques.
-Le renouvellement existant des handlers continuant après timeout n’est pas une
-barrière de fencing à chaque écriture. La file SEC n’acquiert pas de lease par dépôt.
-Le rejeu vault et les effets externes conservent leurs limites de concurrence.
+This fix is **not** a multi-worker certification nor an exactly-once guarantee.
+Leases rely on the process clock; clock jumps, prolonged suspension,
+loop blocking and expiry before the actual end of a handler remain risks.
+The existing renewal for handlers continuing after a timeout is not a
+fencing barrier on every write. The SEC queue does not acquire a lease per filing.
+Vault replay and external effects keep their concurrency limitations.
 
-Conserver le déploiement local mono-instance recommandé. Une véritable extension
-multi-processus demande un protocole de bail/fencing de bout en bout, tests de crash
-entre processus et validation des effets externes, pas seulement cette correction.
+Keep the recommended local single-instance deployment. A genuine multi-process
+extension requires an end-to-end lease/fencing protocol, inter-process crash
+tests and validation of external effects, not just this fix.
 
-## Complément : acquisition et échec du registre
+## Addendum: acquisition and ledger failure
 
-La même règle conservatrice s’applique maintenant à `acquireLock` : un bail dont
-l’expiration n’est pas interprétable n’est pas repris. Il faut diagnostiquer cet
-état plutôt que considérer automatiquement la donnée corrompue comme expirée.
+The same conservative rule now applies to `acquireLock`: a lease whose
+expiry cannot be interpreted is not taken over. This state must be diagnosed
+rather than automatically treating the corrupted data as expired.
 
-Si l’INSERT initial dans `job_runs` échoue après acquisition, `runJob` libère son
-propre verrou avant de propager l’échec ; le handler ne démarre pas. La suppression
-reste conditionnée par `owner`, donc un ancien propriétaire ne peut pas supprimer
-le bail de son successeur. Si la base elle-même est devenue totalement inaccessible,
-la libération peut évidemment échouer aussi ; la récupération par expiration reste
-nécessaire. L’acquisition et l’INSERT du registre ne sont pas une transaction unique :
-un crash entre les deux peut encore laisser un bail sans run jusqu’à expiration.
+If the initial INSERT into `job_runs` fails after acquisition, `runJob` releases its
+own lock before propagating the failure; the handler does not start. The deletion
+remains conditional on `owner`, so an old owner cannot delete
+its successor's lease. If the database itself has become totally inaccessible,
+the release can obviously fail too; recovery by expiry remains
+necessary. The acquisition and the ledger INSERT are not a single transaction:
+a crash between the two can still leave a lease without a run until expiry.
 
-Trois tests supplémentaires dans `tests/53-lock-lifecycle.test.js` vérifient :
+Three additional tests in `tests/53-lock-lifecycle.test.js` verify:
 
-- refus d’expiration illisible et acquisition après expiration passée ;
-- registre refusant l’INSERT par trigger : aucun handler, aucun verrou résiduel,
-  puis lancement normal réussi après retrait du trigger ;
-- libération par ancien propriétaire sans perte du verrou de son successeur.
+- refusal of an unreadable expiry and acquisition after a past expiry;
+- ledger refusing the INSERT via trigger: no handler, no residual lock,
+  then successful normal launch after removing the trigger;
+- release by an old owner without loss of its successor's lock.
 
-Dernier `npm run verify:all` : **406 tests / 23 suites / 0 échec**, syntaxe 189 JS,
-lint, contrats, build et smoke HTTP réussis. Aucun test OS multi-processus ou nouveau
-navigateur revendiqué ; les limites mono-instance/fencing exposées plus haut restent
-applicables. Aucune migration ou dépendance ajoutée.
+Latest `npm run verify:all`: **406 tests / 23 suites / 0 failed**, syntax 189 JS,
+lint, contracts, build and HTTP smoke passed. No OS multi-process or new
+browser test claimed; the single-instance/fencing limitations set out above remain
+applicable. No migration or dependency added.
 
 
-## Évolution ultérieure — fencing et quota
+## Later development — fencing and quota
 
-Les limites historiques concernant absence de fencing SQLite, absence de tests de pause réelle et quota purement processus sont désormais partiellement levées : handlers SQLite fenced, SIGSTOP/SIGCONT avec expiration réelle testé et adaptateurs SEC avec quota partagé014. Voir `docs/SCHEDULER-FENCING-AND-QUOTA.md` pour le périmètre exact et les limites restantes (effets externes/vault/interbases). Dernier total416tests/0échec.
+The historical limitations concerning the absence of SQLite fencing, the absence of real pause tests and a purely per-process quota are now partially lifted: SQLite handlers fenced, SIGSTOP/SIGCONT with real expiry tested and SEC adapters with shared quota 014. See `docs/SCHEDULER-FENCING-AND-QUOTA.md` for the exact scope and the remaining limitations (external/vault/cross-database effects). Latest total: 416 tests / 0 failed.

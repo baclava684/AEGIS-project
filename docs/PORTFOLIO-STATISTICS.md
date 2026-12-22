@@ -1,130 +1,131 @@
-# Statistiques de portefeuille
+# Portfolio statistics
 
-Module : `src/engine/quant/portfolioStats.js` — tests : `tests/101-portfolio-stats.test.js`.
+Module: `src/engine/quant/portfolioStats.js`; tests: `tests/101-portfolio-stats.test.js`.
 
-Quatre fonctions pures, sans dépendance, qui complètent le socle existant
-(`src/engine/statistics.js`, `src/engine/quant/risk.js`) sans le dupliquer :
+Four pure, dependency-free functions that complete the existing base
+(`src/engine/statistics.js`, `src/engine/quant/risk.js`) without duplicating it:
 
-| Fonction | Rôle |
+| Function | Role |
 |---|---|
-| `benchmarkStats(r, b, {A, rf})` | bêta, corrélation, R², alpha, tracking error, information ratio, Treynor, captures, M² |
-| `ratioStats(r, {A, rf, mar})` | Sharpe, Sortino, Martin, Pain ratio, tail ratio, Common Sense Ratio, asymétrie, kurtosis |
-| `tradeStats(trades)` | statistiques par transaction : win rate, payoff, profit factor, espérance, SQN, Kelly, séries, drawdown clos, MAE/MFE |
-| `rollingStats(r, b, window)` | Sharpe, volatilité, bêta et drawdown max glissants |
+| `benchmarkStats(r, b, {A, rf})` | beta, correlation, R², alpha, tracking error, information ratio, Treynor, captures, M² |
+| `ratioStats(r, {A, rf, mar})` | Sharpe, Sortino, Martin, Pain ratio, tail ratio, Common Sense Ratio, skewness, kurtosis |
+| `tradeStats(trades)` | per-trade statistics: win rate, payoff, profit factor, expectancy, SQN, Kelly, streaks, closed drawdown, MAE/MFE |
+| `rollingStats(r, b, window)` | rolling Sharpe, volatility, beta and max drawdown |
 
-## 1. Conventions communes
+## 1. Common conventions
 
-- Rendements en décimales (0,01 = 1 %), périodiques, alignés indice par indice avec le benchmark.
-- `A` = périodes par an (252 par défaut). `rf` et `mar` sont exprimés **par période** ;
-  le taux annualisé est `rfAnn = (1 + rf)^A − 1`.
-- Covariance, variances et écarts-types : **échantillon (ddof = 1)**, sauf les moments
-  d'asymétrie/kurtosis (population) et le dénominateur du Sortino (demi-variance sur n).
-- **Règle de bord** : une métrique vaut `null` si n < 2, si les longueurs diffèrent, si une
-  entrée n'est pas un nombre fini, ou si `|dénominateur| < 1e-12`. Jamais `0` pour
-  « inconnu », jamais `Infinity`/`NaN`. Les fonctions ne lèvent pas d'exception : l'objet
-  garde toutes ses clés, à `null`. L'UI doit afficher le badge « Donnée manquante ».
-- Signe des drawdowns de ce module : **négatif** (`-0,02` = 2 % sous le pic), comme LEAN et
-  `statistics.maxDrawdown`. `risk.js` renvoie des pertes positives ; le module convertit.
+- Returns as decimals (0.01 = 1%), periodic, aligned index by index with the benchmark.
+- `A` = periods per year (252 by default). `rf` and `mar` are expressed **per period**;
+  the annualized rate is `rfAnn = (1 + rf)^A − 1`.
+- Covariance, variances and standard deviations: **sample (ddof = 1)**, except the
+  skewness/kurtosis moments (population) and the Sortino denominator (semi-variance over n).
+- **Edge rule**: a metric is `null` if n < 2, if the lengths differ, if an input is not a
+  finite number, or if `|denominator| < 1e-12`. Never `0` for "unknown", never
+  `Infinity`/`NaN`. The functions throw no exception: the object keeps all its keys, set to
+  `null`. The UI must display the "Missing data" badge.
+- Sign of this module's drawdowns: **negative** (`-0.02` = 2% below the peak), like LEAN and
+  `statistics.maxDrawdown`. `risk.js` returns positive losses; the module converts.
 
 ## 2. `benchmarkStats`
 
-Notation : `annPerf(x) = (1 + moyenne(x))^A − 1` (forme LEAN), `ann(x) = produit(1 + x)^(A/len(x)) − 1` (géométrique).
+Notation: `annPerf(x) = (1 + mean(x))^A − 1` (LEAN form), `ann(x) = product(1 + x)^(A/len(x)) − 1` (geometric).
 
-| Métrique | Formule | Origine |
+| Metric | Formula | Source |
 |---|---|---|
 | `beta` | `cov(r, b) / var(b)` (ddof = 1) | LEAN `PortfolioStatistics.cs` |
-| `correlation`, `rSquared` | Pearson ; R² = corrélation² | manuel |
+| `correlation`, `rSquared` | Pearson; R² = correlation² | textbook |
 | `alpha` | `annPerf(r) − (rfAnn + beta × (annPerf(b) − rfAnn))` | LEAN (Jensen) |
 | `trackingError` | `sqrt(var1(r − b) × A)` | LEAN `Statistics.TrackingError` |
-| `informationRatio` | `(annPerf(r) − annPerf(b)) / trackingError` | LEAN (forme annualisée) |
-| `informationRatioPerPeriod` | `moyenne(r − b) / écart-type1(r − b)` | manuel |
+| `informationRatio` | `(annPerf(r) − annPerf(b)) / trackingError` | LEAN (annualized form) |
+| `informationRatioPerPeriod` | `mean(r − b) / stdev1(r − b)` | textbook |
 | `treynor` | `(annPerf(r) − rfAnn) / beta` | LEAN |
-| `upCapture` / `downCapture` | `ann(r \| b>0) / ann(b \| b>0)` ; idem avec `b<0` | manuel |
-| `captureRatio` | `ann(r) / ann(b)` sur **toutes** les périodes | manuel |
-| `m2` | `sharpeAnn × sigmaB_ann + rfAnn` (Modigliani) | manuel |
+| `upCapture` / `downCapture` | `ann(r \| b>0) / ann(b \| b>0)`; same with `b<0` | textbook |
+| `captureRatio` | `ann(r) / ann(b)` over **all** periods | textbook |
+| `m2` | `sharpeAnn × sigmaB_ann + rfAnn` (Modigliani) | textbook |
 
-Points d'attention :
+Points to watch:
 
-- `captureRatio` n'est **pas** `upCapture / downCapture` : c'est le rapport global des
-  rendements annualisés (vecteur de test V2 : up 1,3296, down 2,0, global 1,1295).
-- L'information ratio de LEAN divise une différence de rendements annualisés par une
-  tracking error annualisée ; il n'est pas égal à `informationRatioPerPeriod × sqrt(A)`
-  (arithmétique vs géométrique). Les deux sont fournis ; choisir et documenter côté appelant.
-- Avec `A = 1`, `annPerf` se réduit à la moyenne, ce qui permet de recouper à la main.
-- Benchmark constant : `beta`, `correlation`, `alpha`, `treynor` sont `null` (variance nulle).
-- Un sous-ensemble vide (aucune période `b < 0`) donne `downCapture = null`.
+- `captureRatio` is **not** `upCapture / downCapture`: it is the overall ratio of the
+  annualized returns (test vector V2: up 1.3296, down 2.0, overall 1.1295).
+- LEAN's information ratio divides a difference of annualized returns by an annualized
+  tracking error; it is not equal to `informationRatioPerPeriod × sqrt(A)` (arithmetic vs
+  geometric). Both are provided; the caller chooses and documents.
+- With `A = 1`, `annPerf` reduces to the mean, which allows checking by hand.
+- Constant benchmark: `beta`, `correlation`, `alpha`, `treynor` are `null` (zero variance).
+- An empty subset (no period with `b < 0`) gives `downCapture = null`.
 
 ## 3. `ratioStats`
 
-| Métrique | Formule | Origine |
+| Metric | Formula | Source |
 |---|---|---|
-| `sharpe` | `moyenne(r − rf) / écart-type1 × sqrt(A)` (arithmétique) | manuel (Sharpe 1966) |
-| `sortino` | `moyenne(r − mar) × A / (sqrt(moyenne(min(r − mar, 0)²)) × sqrt(A))` | manuel (Sortino & Price) |
-| `ulcerIndex`, `painIndex` | équity `cumprod(1 + r)` démarrant à 1, point initial inclus ; fractions | manuel, via `risk.js` |
-| `martinRatio` | `(annRet − rfAnn) / ulcerIndex` | manuel (Martin) |
-| `painRatio` | `(annRet − rfAnn) / painIndex` | manuel |
-| `tailRatio` | `abs(p95) / abs(p5)`, quantile linéaire (identique à numpy) | manuel |
-| `commonSenseRatio` | `tailRatio × (1 + annRet)` | manuel |
-| `skewness`, `excessKurtosis` | moments centrés de population (`m3/m2^1,5`, `m4/m2² − 3`) | manuel |
+| `sharpe` | `mean(r − rf) / stdev1 × sqrt(A)` (arithmetic) | textbook (Sharpe 1966) |
+| `sortino` | `mean(r − mar) × A / (sqrt(mean(min(r − mar, 0)²)) × sqrt(A))` | textbook (Sortino & Price) |
+| `ulcerIndex`, `painIndex` | equity `cumprod(1 + r)` starting at 1, initial point included; fractions | textbook, via `risk.js` |
+| `martinRatio` | `(annRet − rfAnn) / ulcerIndex` | textbook (Martin) |
+| `painRatio` | `(annRet − rfAnn) / painIndex` | textbook |
+| `tailRatio` | `abs(p95) / abs(p5)`, linear quantile (identical to numpy) | textbook |
+| `commonSenseRatio` | `tailRatio × (1 + annRet)` | textbook |
+| `skewness`, `excessKurtosis` | population central moments (`m3/m2^1,5`, `m4/m2² − 3`) | textbook |
 
-`annRet = produit(1 + r)^(A/n) − 1`. Si un rendement vaut −100 % ou moins, l'équity n'est plus
-strictement positive : Ulcer, Pain, Martin et Pain ratio sont `null` (et `annualReturn` aussi si le
-produit cumulé devient non positif). Sans perte sous `mar`, le Sortino est `null` (risque baissier nul).
+`annRet = product(1 + r)^(A/n) − 1`. If a return is −100% or less, equity is no longer strictly
+positive: Ulcer, Pain, Martin and Pain ratio are `null` (and `annualReturn` too if the cumulative
+product becomes non-positive). Without a loss below `mar`, the Sortino is `null` (zero downside risk).
 
 ## 4. `tradeStats`
 
-Entrée : `{ pnl, entryTime?, exitTime?, mae?, mfe? }` ; temps en `Date`, ms epoch ou chaîne ISO.
-Si tous les `exitTime` sont valides, les trades sont triés par sortie (tri stable) avant les
-statistiques séquentielles.
+Input: `{ pnl, entryTime?, exitTime?, mae?, mfe? }`; times as `Date`, epoch ms or ISO string.
+If all `exitTime` values are valid, trades are sorted by exit (stable sort) before the
+sequential statistics.
 
-| Métrique | Formule | Origine |
+| Metric | Formula | Source |
 |---|---|---|
-| `winRate`, `lossRate` | parts de `pnl > 0` et `pnl < 0` (un pnl nul n'est ni l'un ni l'autre) | LEAN |
-| `avgWin`, `avgLoss`, `largestWin`, `largestLoss` | moyennes et extrêmes des gains / pertes | LEAN |
+| `winRate`, `lossRate` | shares of `pnl > 0` and `pnl < 0` (a zero pnl is neither) | LEAN |
+| `avgWin`, `avgLoss`, `largestWin`, `largestLoss` | means and extremes of gains / losses | LEAN |
 | `payoff` | `avgWin / abs(avgLoss)` | LEAN (`ProfitLossRatio`) |
-| `profitFactor` | `somme des gains / abs(somme des pertes)` | LEAN, **sans** plafond à 10 |
-| `expectancy` | pnl moyen (monnaie) | LEAN (`AverageProfitLoss`) |
+| `profitFactor` | `sum of gains / abs(sum of losses)` | LEAN, **without** the cap at 10 |
+| `expectancy` | mean pnl (currency) | LEAN (`AverageProfitLoss`) |
 | `expectancyR` | `winRate × payoff − lossRate` | LEAN |
-| `sqn` | `sqrt(N) × moyenne / écart-type1` | manuel (Van Tharp) |
-| `kelly` | `w − (1 − w) / payoff` | manuel |
-| `maxConsecutiveWins/Losses` | plus longue série ; un pnl nul rompt les deux séries | LEAN |
-| `maxClosedTradeDrawdown` | pnl cumulé, pic initial à 0, valeur ≤ 0 | LEAN |
-| `profitToMaxDrawdown` | `pnl total / abs(drawdown)`, sans plafond à 10 | LEAN adapté |
-| `tradeSharpe` | `moyenne / écart-type1` (pnl par trade, non annualisé) | LEAN adapté (ddof = 1) |
-| `tradeSortino` | `moyenne / écart-type1 des pnl perdants` (≥ 2 pertes) | LEAN adapté |
-| `avgDurationDays`, `medianDurationDays` | `(exitTime − entryTime)` en jours | LEAN |
-| `avgMae/Mfe`, `largestMae/Mfe` | moyenne ; valeur de plus grande amplitude (signe conservé) | LEAN |
+| `sqn` | `sqrt(N) × mean / stdev1` | textbook (Van Tharp) |
+| `kelly` | `w − (1 − w) / payoff` | textbook |
+| `maxConsecutiveWins/Losses` | longest streak; a zero pnl breaks both streaks | LEAN |
+| `maxClosedTradeDrawdown` | cumulative pnl, initial peak at 0, value ≤ 0 | LEAN |
+| `profitToMaxDrawdown` | `total pnl / abs(drawdown)`, without the cap at 10 | LEAN adapted |
+| `tradeSharpe` | `mean / stdev1` (pnl per trade, not annualized) | LEAN adapted (ddof = 1) |
+| `tradeSortino` | `mean / stdev1 of losing pnl` (≥ 2 losses) | LEAN adapted |
+| `avgDurationDays`, `medianDurationDays` | `(exitTime − entryTime)` in days | LEAN |
+| `avgMae/Mfe`, `largestMae/Mfe` | mean; value of largest magnitude (sign kept) | LEAN |
 
-Trades vides : `count = 0`, le reste `null`. Un `pnl` non fini invalide tout l'objet (`count = null`).
-Sans gain **ou** sans perte, `payoff`, `expectancyR` et `kelly` sont `null` (au lieu du 0 de LEAN).
+Empty trades: `count = 0`, the rest `null`. A non-finite `pnl` invalidates the whole object
+(`count = null`). Without any gain **or** without any loss, `payoff`, `expectancyR` and `kelly`
+are `null` (instead of LEAN's 0).
 
-Écarts avec LEAN, délibérés : plafond de 10 supprimé (profit factor, profit/drawdown) ; ratios
-dégénérés `null` au lieu de `0` ; écart-type avec ddof = 1 pour le Sharpe/Sortino de trades.
+Deliberate deviations from LEAN: cap of 10 removed (profit factor, profit/drawdown); degenerate
+ratios `null` instead of `0`; standard deviation with ddof = 1 for the trade Sharpe/Sortino.
 
 ## 5. `rollingStats`
 
-Quatre séries de la longueur de `returns`, `null` tant que la fenêtre (entier ≥ 2) n'est pas pleine.
-Chaque point vaut exactement la statistique correspondante calculée sur la fenêtre isolée
-(test de cohérence avec `ratioStats` et `benchmarkStats`). Drawdown : équity `cumprod(1 + r)`
-repartant de 1 à chaque fenêtre. Sans benchmark valide, `beta` reste `null`.
+Four series of the length of `returns`, `null` until the window (integer ≥ 2) is full. Each point
+is exactly the corresponding statistic computed on the isolated window (consistency test with
+`ratioStats` and `benchmarkStats`). Drawdown: equity `cumprod(1 + r)` restarting from 1 at each
+window. Without a valid benchmark, `beta` stays `null`.
 
-## 6. Différence avec le Sharpe de `backtest.js`
+## 6. Difference from the Sharpe of `backtest.js`
 
-Le Sharpe de `src/engine/backtest.js` est `(CAGR − rf) / volatilité` : numérateur géométrique en
-pourcentage annuel (calculé sur les jours calendaires, `null` sous un an), dénominateur écart-type
-**de population** annualisé. Ce module calcule le Sharpe **arithmétique** classique
-`moyenne(r − rf) / écart-type1 × sqrt(A)`, défini dès n = 2, sans condition de durée. Les deux
-ne sont pas comparables : un CAGR est inférieur à la moyenne arithmétique annualisée d'environ
-`σ²/2`. `backtest.js` n'est pas modifié ; afficher les deux côte à côte exige d'étiqueter la méthode.
+The Sharpe of `src/engine/backtest.js` is `(CAGR − rf) / volatility`: geometric numerator in
+annual percentage (computed on calendar days, `null` under one year), denominator the annualized
+**population** standard deviation. This module computes the classic **arithmetic** Sharpe
+`mean(r − rf) / stdev1 × sqrt(A)`, defined from n = 2, with no duration condition. The two are not
+comparable: a CAGR is lower than the annualized arithmetic mean by roughly `σ²/2`. `backtest.js`
+is not modified; displaying both side by side requires labelling the method.
 
-## 7. Limites
+## 7. Limits
 
-- `A` n'est pas déduit des dates : l'appelant fournit des rendements réguliers.
-- Le Sharpe et le Sortino d'échantillon court sont très bruités ; utiliser le Sharpe probabiliste
-  et déflaté de `src/engine/discovery/statistics.js` avant toute conclusion.
-- Aucune de ces statistiques n'est une garantie de performance future.
+- `A` is not deduced from dates: the caller supplies regular returns.
+- Short-sample Sharpe and Sortino are very noisy; use the probabilistic and deflated Sharpe of
+  `src/engine/discovery/statistics.js` before any conclusion.
+- None of these statistics is a guarantee of future performance.
 
 ## 8. Attribution
 
-Définitions LEAN (Apache-2.0, QuantConnect) : voir `THIRD_PARTY_NOTICES.md`, section « QuantConnect LEAN —
-statistiques de portefeuille ». Les dépôts `backtesting.py` et `vectorbt` n'ont servi que de référence de formules.
+LEAN definitions (Apache-2.0, QuantConnect): see `THIRD_PARTY_NOTICES.md`, section « QuantConnect LEAN —
+statistiques de portefeuille ». The `backtesting.py` and `vectorbt` repositories served only as formula references.

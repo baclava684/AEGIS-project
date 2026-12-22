@@ -61,7 +61,7 @@ test('Sharpe annualisé et écart apparié : identités et cas distinguable', ()
 });
 
 test('Balayage : grille complète, références buy-and-hold et 1/N, tests multiples, verdict prudent', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-sweep-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-sweep-'));
   const db = openDatabase(path.join(tmp, 'db.sqlite'));
   try {
     migrateUp(db);
@@ -101,7 +101,7 @@ test('Balayage : grille complète, références buy-and-hold et 1/N, tests multi
 });
 
 test('API : /api/v1/strategies/{slug}/sweep — 404, paramètres stricts, budget de calcul', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-sweep-api-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-sweep-api-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'bk') } });
   const server = createHttpServer(ctx);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));

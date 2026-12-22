@@ -256,8 +256,8 @@ export function runStatisticsComparison() {
     quantileDiff.add(research.inverseNormalCdf(p), normalQuantile(p), `p=${p}`);
   }
   for (const p of [1e-12, 1e-9, 1e-6, 1 - 1e-6, 1 - 1e-9]) quantileDiff.add(research.inverseNormalCdf(p), normalQuantile(p), `p=${p}`);
-  report.normal_cdf = { ...cdf.toJSON(), note: 'research/ : Abramowitz-Stegun 7.1.26 (≈7,5e-8) ; noyau : quant/linalg.normalCdf (gammaQ, précision machine)' };
-  report.normal_quantile = { ...quantileDiff.toJSON(), note: 'même approximation d’Acklam ; seul log(1-p) vs log1p(-p) diffère en queue haute' };
+  report.normal_cdf = { ...cdf.toJSON(), note: 'research/: Abramowitz-Stegun 7.1.26 (≈7.5e-8); core: quant/linalg.normalCdf (gammaQ, machine precision)' };
+  report.normal_quantile = { ...quantileDiff.toJSON(), note: 'same Acklam approximation; only log(1-p) vs log1p(-p) differs in the upper tail' };
 
   // 4. PSR (benchmark fixe), moments et Sharpe.
   const psr = { sharpe: new Diff(), skewness: new Diff(), excess_kurtosis: new Diff(), probability: new Diff() };
@@ -368,7 +368,7 @@ export function runStatisticsComparison() {
   report.pearson = pearsonDiff.toJSON();
   report.mean = meanDiff.toJSON();
   report.sample_standard_deviation = sdDiff.toJSON();
-  report.spearman_rank_ic = { note: 'aucune implémentation dans research/ (l’IC y est un Pearson) ; pas de doublon à consolider' };
+  report.spearman_rank_ic = { note: 'no implementation in research/ (its IC is a Pearson); no duplicate to consolidate' };
   return report;
 }
 
@@ -399,7 +399,7 @@ function sanitize(value) {
 }
 
 function summaryLine(name, entry) {
-  return `${name.padEnd(42)} max|Δ|=${Number(entry.max_abs_diff).toExponential(2)}  n=${entry.compared_values}  nullités≠=${entry.null_mismatches}`;
+  return `${name.padEnd(42)} max|Δ|=${Number(entry.max_abs_diff).toExponential(2)}  n=${entry.compared_values}  nulls≠=${entry.null_mismatches}`;
 }
 
 function main(argv) {
@@ -408,7 +408,7 @@ function main(argv) {
   if (snapshotIndex >= 0) {
     const target = path.resolve(argv[snapshotIndex + 1]);
     fs.writeFileSync(target, `${JSON.stringify(sanitize(researchFacadeSnapshot()), null, 2)}\n`);
-    console.log(`Instantané research/ écrit : ${path.relative(ROOT, target)}`);
+    console.log(`research/ snapshot written: ${path.relative(ROOT, target)}`);
     return;
   }
   const report = runStatisticsComparison();
@@ -419,14 +419,14 @@ function main(argv) {
     summaryLine('normalCdf', report.normal_cdf),
     summaryLine('inverseNormalCdf', report.normal_quantile),
     ...Object.entries(report.psr).map(([key, entry]) => summaryLine(`PSR ${key}`, entry)),
-    summaryLine('E[max SR] (variance égale)', report.dsr.expected_max_sharpe_equal_variance),
-    summaryLine('DSR (variance égale)', report.dsr.dsr_probability_equal_variance),
+    summaryLine('E[max SR] (equal variance)', report.dsr.expected_max_sharpe_equal_variance),
+    summaryLine('DSR (equal variance)', report.dsr.dsr_probability_equal_variance),
     summaryLine('PBO research vs noyau', report.pbo.research_vs_core),
-    summaryLine('PBO research vs manuel (C(S,S/2))', report.pbo.research_vs_textbook),
-    summaryLine('PBO noyau vs manuel (C(S,S/2))', report.pbo.core_vs_textbook),
+    summaryLine('PBO research vs manual (C(S,S/2))', report.pbo.research_vs_textbook),
+    summaryLine('PBO core vs manual (C(S,S/2))', report.pbo.core_vs_textbook),
     summaryLine('Pearson', report.pearson),
     summaryLine('mean', report.mean),
-    summaryLine('écart-type (ddof=1)', report.sample_standard_deviation),
+    summaryLine('standard deviation (ddof=1)', report.sample_standard_deviation),
   ];
   console.log(lines.join('\n'));
   if (labelIndex >= 0) {
@@ -434,7 +434,7 @@ function main(argv) {
     const existing = fs.existsSync(COMPARISON_PATH) ? JSON.parse(fs.readFileSync(COMPARISON_PATH, 'utf8')) : null;
     const document = existing || {
       task: 'P4-12',
-      description: 'Écarts absolus maximaux entre src/engine/research/ (façade) et src/engine/discovery/ (noyau) sur entrées identiques et déterministes.',
+      description: 'Maximum absolute differences between src/engine/research/ (facade) and src/engine/discovery/ (core) on identical, deterministic inputs.',
       seeds: SEEDS,
       command: 'node scripts/compare-statistics.js --label <before|after>',
       runs: {},
@@ -442,7 +442,7 @@ function main(argv) {
     document.runs[label] = sanitize(report);
     fs.mkdirSync(path.dirname(COMPARISON_PATH), { recursive: true });
     fs.writeFileSync(COMPARISON_PATH, `${JSON.stringify(document, null, 2)}\n`);
-    console.log(`\nÉcrit : ${path.relative(ROOT, COMPARISON_PATH)} (runs.${label})`);
+    console.log(`\nWritten: ${path.relative(ROOT, COMPARISON_PATH)} (runs.${label})`);
   }
 }
 

@@ -55,7 +55,7 @@ export function createHttpServer(ctx) {
     try {
       if (!req.url?.startsWith('/') || req.url.startsWith('//')) throw new Error('invalid target');
       urlObj = new URL(req.url, 'http://localhost');
-    } catch { return sendJson(res, 400, { error: 'URL invalide.' }); }
+    } catch { return sendJson(res, 400, { error: 'Invalid URL.' }); }
     const pathname = urlObj.pathname;
 
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
@@ -67,7 +67,7 @@ export function createHttpServer(ctx) {
 
     try {
       if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && ctx.bootstrapStatus && ctx.bootstrapStatus !== 'ready') {
-        return sendJson(res, 503, { error: 'Initialisation en cours ou échouée.' });
+        return sendJson(res, 503, { error: 'Initialization in progress or failed.' });
       }
       // Santé, SEO, code client, identité visuelle, vitrine autonome, OpenAPI
       if (await system.handle(c)) return;
@@ -81,23 +81,23 @@ export function createHttpServer(ctx) {
         // Rate-limit de lecture global (par IP) — les endpoints d'écriture ont leur propre seau
         if (method === 'GET') {
           const rl = security.checkRateLimit(`read:${c.ip}`, { maxRequests: 600, windowMs: 60_000 });
-          if (!rl.allowed) return sendJson(res, 429, { error: 'Trop de requêtes. Réessayez dans un instant.' }, { 'Retry-After': String(rl.retryAfterSec) });
+          if (!rl.allowed) return sendJson(res, 429, { error: 'Too many requests. Try again in a moment.' }, { 'Retry-After': String(rl.retryAfterSec) });
         }
 
         for (const routes of API_ROUTES) {
           if (await routes.handle(c)) return;
         }
-        return sendJson(res, 404, { error: `Endpoint API introuvable : ${pathname}` });
+        return sendJson(res, 404, { error: `API endpoint not found: ${pathname}` });
       }
 
       // Shell SPA (SSR) : routes front-end connues, 404 non indexé sinon
       if (await spa.handle(c)) return;
 
-      return sendJson(res, 405, { error: 'Méthode non autorisée' }, { Allow: 'GET, HEAD, POST' });
+      return sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, POST' });
     } catch (err) {
       const code = err.statusCode || 500;
-      ctx.logger?.error(`Erreur HTTP ${method}`, { job: 'http', context: { code, error: code >= 500 ? 'Erreur interne (détails masqués).' : 'Requête refusée.' } });
-      return sendJson(res, code, { error: code >= 500 ? 'Erreur interne du serveur.' : err.message }, code === 413 ? { Connection: 'close' } : {});
+      ctx.logger?.error(`HTTP ${method} error`, { job: 'http', context: { code, error: code >= 500 ? 'Internal error (details hidden).' : 'Request refused.' } });
+      return sendJson(res, code, { error: code >= 500 ? 'Internal server error.' : err.message }, code === 413 ? { Connection: 'close' } : {});
     }
   };
   const server = http.createServer((req, res) => {
@@ -120,16 +120,16 @@ export function startDeferredBootstrap(ctx, bootstrap = runBootstrap) {
       ctx.vaultSync?.start();
       // Base réelle sans aucun cours : première collecte complète en arrière-plan.
       if (ctx.config.enableLiveFetch && needsInitialLoad(ctx.db)) {
-        ctx.logger.info('Première collecte réelle lancée', { job: 'initial_load' });
+        ctx.logger.info('First real collection started', { job: 'initial_load' });
         runInitialLoad(ctx.scheduler, { logger: ctx.logger })
-          .then((summary) => ctx.logger.info('Première collecte réelle terminée', { job: 'initial_load', context: { summary } }))
-          .catch(() => ctx.logger.warn('Première collecte réelle interrompue', { job: 'initial_load', errorClass: 'transient' }));
+          .then((summary) => ctx.logger.info('First real collection finished', { job: 'initial_load', context: { summary } }))
+          .catch(() => ctx.logger.warn('First real collection interrupted', { job: 'initial_load', errorClass: 'transient' }));
       }
     }
   }).catch(() => {
     ctx.bootstrapStatus = 'failed';
     ctx.scheduler.stop();
-    ctx.logger.error('Bootstrap différé échoué ; détails sensibles masqués.', { job: 'bootstrap' });
+    ctx.logger.error('Deferred bootstrap failed; sensitive details hidden.', { job: 'bootstrap' });
   });
   return ctx.bootstrapPromise;
 }
@@ -150,7 +150,7 @@ export async function shutdownServer(server, ctx, { timeoutMs = 30_000 } = {}) {
         await Promise.all([closed, server.drainRequests(), ctx.bootstrapPromise || Promise.resolve(), ctx.operations?.shutdown()]);
         await ctx.scheduler.drain();
       })(),
-      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Délai d’arrêt dépassé ; travaux encore actifs.')), timeoutMs); }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Shutdown timeout exceeded; work still active.')), timeoutMs); }),
     ]);
     ctx.close();
   } finally { clearTimeout(timer); clearTimeout(reaper); }
@@ -165,7 +165,7 @@ if (isMain) {
   ctx.bootstrapStatus = 'starting';
   const server = createHttpServer(ctx);
   server.listen(ctx.config.port, ctx.config.host, () => {
-    ctx.logger.info(`AEGIS démarré sur http://${ctx.config.host}:${ctx.config.port}`, {
+    ctx.logger.info(`AEGIS started on http://${ctx.config.host}:${ctx.config.port}`, {
       job: 'server', context: { auth_writes: ctx.config.requireAuthForWrites },
     });
     startDeferredBootstrap(ctx);
@@ -176,7 +176,7 @@ if (isMain) {
     if (stopping) return;
     stopping = true;
     try { await shutdownServer(server, ctx); process.exit(0); }
-    catch { ctx.logger.error('Arrêt forcé : travaux encore actifs.', { job: 'server' }); process.exit(1); }
+    catch { ctx.logger.error('Forced shutdown: work still active.', { job: 'server' }); process.exit(1); }
   };
   ctx.requestShutdown = shutdown;
   process.on('SIGINT', shutdown);

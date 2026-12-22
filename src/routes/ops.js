@@ -44,10 +44,10 @@ export async function handle(c) {
   }
   if (method === 'POST' && pathname === '/api/v1/mcp/call') {
     const principal = security.authenticateRequest(req);
-    if (!principal) return sendJson(res, 401, { error: 'Clé API manquante ou invalide.' });
-    if (principal.via === 'session') return sendJson(res, 403, { error: 'Le pont MCP HTTP exige une clé API (pas une session cookie).' });
+    if (!principal) return sendJson(res, 401, { error: 'API key missing or invalid.' });
+    if (principal.via === 'session') return sendJson(res, 403, { error: 'The HTTP MCP bridge requires an API key (not a session cookie).' });
     const rl = security.checkRateLimit(`key:${principal.id}`, { maxRequests: 120, windowMs: 60_000 });
-    if (!rl.allowed) return sendJson(res, 429, { error: 'Rate limit clé API dépassé.' });
+    if (!rl.allowed) return sendJson(res, 429, { error: 'API key rate limit exceeded.' });
     const body = await readJsonBody(req);
     const out = await invokeMcpTool({ toolName: body.tool, args: body.arguments || {}, principal, ctx });
     return sendJson(res, 200, { tool: body.tool, result: out });
@@ -58,7 +58,7 @@ export async function handle(c) {
     const principal = authorizeAdmin(req, res);
     if (!principal) return true;
     const jobName = decodeURIComponent(jobRunMatch[1]);
-    if (!ctx.scheduler.specs.some((s) => s.name === jobName)) return sendJson(res, 404, { error: `Job inconnu : ${jobName}` });
+    if (!ctx.scheduler.specs.some((s) => s.name === jobName)) return sendJson(res, 404, { error: `Unknown job: ${jobName}` });
     const out = await ctx.scheduler.runJob(jobName);
     security.audit({ actor: principal.actor, action: 'job_run', resource: jobName, correlationId: out.correlation_id, details: { status: out.status } });
     // Un job en échec après épuisement des retries n'est pas un succès HTTP

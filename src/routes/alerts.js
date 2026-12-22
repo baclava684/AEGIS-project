@@ -13,16 +13,16 @@ export async function handle(c) {
     const owner = () => {
       const principal = security.authenticateRequest(req);
       if (principal) {
-        if (!security.hasScope(principal, 'read:data')) { sendJson(res, 403, { error: 'Scope read:data requis.' }); return null; }
+        if (!security.hasScope(principal, 'read:data')) { sendJson(res, 403, { error: 'Scope read:data required.' }); return null; }
         return principal;
       }
       if (!requireAuth()) return { id: 'local-demo', actor: 'local-demo', scopes: [], via: 'demo' };
-      sendJson(res, 401, { error: 'Authentification requise : les alertes sont propres à chaque clé.' });
+      sendJson(res, 401, { error: 'Authentication required: alerts belong to each key.' });
       return null;
     };
     const readObject = async () => {
       const body = await readJsonBody(req, 4096);
-      if (!body || typeof body !== 'object' || Array.isArray(body)) throw Object.assign(new Error('Objet JSON attendu.'), { statusCode: 400 });
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw Object.assign(new Error('JSON object expected.'), { statusCode: 400 });
       return body;
     };
     if (method === 'GET' && pathname === '/api/v1/alerts/rules') {
@@ -34,11 +34,11 @@ export async function handle(c) {
       const principal = owner();
       if (!principal) return true;
       const keys = [...urlObj.searchParams.keys()];
-      if (keys.some((k) => !['unread', 'limit', 'offset', 'format'].includes(k)) || new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Paramètres inconnus ou répétés.' });
+      if (keys.some((k) => !['unread', 'limit', 'offset', 'format'].includes(k)) || new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Unknown or repeated parameters.' });
       const format = tabularFormat(urlObj);
-      if (!format) return sendJson(res, 400, { error: 'format : json, csv ou excel.' });
+      if (!format) return sendJson(res, 400, { error: 'format: json, csv or excel.' });
       const unread = urlObj.searchParams.get('unread');
-      if (unread !== null && !['0', '1'].includes(unread)) return sendJson(res, 400, { error: 'unread : 0 ou 1.' });
+      if (unread !== null && !['0', '1'].includes(unread)) return sendJson(res, 400, { error: 'unread: 0 or 1.' });
       const { limit, offset } = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
       const events = listAlertEvents(db, principal.id, { unreadOnly: unread === '1', limit, offset });
       if (format !== 'json') return sendCsv(res, events.data, { format, filenameParts: ['alertes'] });
@@ -50,7 +50,7 @@ export async function handle(c) {
       const input = await readObject();
       // Santé des jobs : informations d'exploitation, réservées à l'administration des jobs.
       if (input?.kind === 'job_health' && !security.hasScope(principal, 'admin:jobs')) {
-        return sendJson(res, 403, { error: 'Scope admin:jobs requis pour une alerte de santé des jobs.' });
+        return sendJson(res, 403, { error: 'Scope admin:jobs required for a job health alert.' });
       }
       const rule = createAlertRule(db, principal.id, input);
       security.audit({ actor: principal.actor, action: 'alert_rule_create', resource: rule.id, details: { kind: rule.kind, ticker: rule.ticker } });
@@ -80,7 +80,7 @@ export async function handle(c) {
       if (!principal) return true;
       // Quota propre à l'évaluation : ne consomme pas celui des autres écritures, et inversement.
       const rl = security.checkRateLimit(`alerts-eval:${principal.id}`, { maxRequests: 6, windowMs: 60_000 });
-      if (!rl.allowed) return sendJson(res, 429, { error: 'Trop d’évaluations : réessayez plus tard.' }, { 'Retry-After': String(rl.retryAfterSec) });
+      if (!rl.allowed) return sendJson(res, 429, { error: 'Too many evaluations: try again later.' }, { 'Retry-After': String(rl.retryAfterSec) });
       const report = evaluateAlerts(db, { asOf: marketDate(new Date(), config.timezone), ownerKeyId: principal.id, allowDemoOwner: !requireAuth() });
       let webhooks = null;
       if (config.enableAlertWebhooks && report.new_events?.length) {
@@ -110,25 +110,25 @@ export async function handle(c) {
       const [, whId, action] = webhookAction;
       if (action === 'test') {
         const rl = security.checkRateLimit(`wh-test:${principal.id}`, { maxRequests: 6, windowMs: 60_000 });
-        if (!rl.allowed) return sendJson(res, 429, { error: 'Trop de tests webhook : réessayez plus tard.' }, { 'Retry-After': String(rl.retryAfterSec) });
+        if (!rl.allowed) return sendJson(res, 429, { error: 'Too many webhook tests: try again later.' }, { 'Retry-After': String(rl.retryAfterSec) });
         const result = await testAlertWebhook(db, config, whId, principal.id);
         security.audit({ actor: principal.actor, action: 'alert_webhook_test', resource: whId, details: { status: result.status } });
         return sendJson(res, 200, { result });
       }
       if (action === 'delete') {
         const removed = deleteAlertWebhook(db, whId, principal.id);
-        if (!removed) return sendJson(res, 404, { error: 'Webhook introuvable.' });
+        if (!removed) return sendJson(res, 404, { error: 'Webhook not found.' });
         security.audit({ actor: principal.actor, action: 'alert_webhook_delete', resource: whId });
         return sendJson(res, 200, { deleted: true, id: whId });
       }
       const body = await readObject();
-      if (typeof body.enabled !== 'boolean') return sendJson(res, 400, { error: 'Champ enabled booléen requis.' });
+      if (typeof body.enabled !== 'boolean') return sendJson(res, 400, { error: 'Boolean enabled field required.' });
       const updated = setAlertWebhookEnabled(db, whId, principal.id, body.enabled);
-      if (!updated) return sendJson(res, 404, { error: 'Webhook introuvable.' });
+      if (!updated) return sendJson(res, 404, { error: 'Webhook not found.' });
       security.audit({ actor: principal.actor, action: body.enabled ? 'alert_webhook_enable' : 'alert_webhook_disable', resource: whId });
       return sendJson(res, 200, { id: whId, enabled: body.enabled });
     }
-    return sendJson(res, 404, { error: 'Route d’alerte inconnue.' });
+    return sendJson(res, 404, { error: 'Unknown alert route.' });
   }
   return false;
 }

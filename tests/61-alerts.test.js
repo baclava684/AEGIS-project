@@ -68,7 +68,7 @@ test('Alertes : déclenchements exacts, anti-doublon, démonstration et données
     const vol = createAlertRule(db, 'key_a', { name: 'Volume x3', kind: 'volume_ratio', ticker: 'AAA', params: { min_ratio: 3 } });
     const cross = createAlertRule(db, 'key_b', { name: 'BBB sous 95', kind: 'price_cross', ticker: 'BBB', params: { level: 95, direction: 'below' } });
     const offList = createAlertRule(db, 'key_b', { name: 'CCC', kind: 'price_change_pct', ticker: 'CCC', params: { threshold_pct: 5, direction: 'up' } });
-    assert.throws(() => createAlertRule(db, 'key_a', { name: 'inconnu', kind: 'price_change_pct', ticker: 'ZZZ', params: { threshold_pct: 5, direction: 'up' } }), /inconnu/);
+    assert.throws(() => createAlertRule(db, 'key_a', { name: 'inconnu', kind: 'price_change_pct', ticker: 'ZZZ', params: { threshold_pct: 5, direction: 'up' } }), /unknown/);
 
     const report = evaluateAlerts(db, { asOf: '2026-12-04', now: new Date('2026-12-04T10:00:00Z') });
     const events = (owner) => listAlertEvents(db, owner, { limit: 200 }).data;
@@ -82,7 +82,7 @@ test('Alertes : déclenchements exacts, anti-doublon, démonstration et données
     const bbb = a.find((e) => e.ticker === 'BBB');
     assert.ok(Math.abs(bbb.measured_value - -6) < 1e-9);
     assert.equal(bbb.details.close_attested, false);
-    assert.match(bbb.details.note, /aucune cause/);
+    assert.match(bbb.details.note, /no cause/);
     // key_b : franchissement BBB à la baisse + CCC (hors watchlist mais ciblé explicitement).
     assert.deepEqual(b.map((e) => e.ticker).sort(), ['BBB', 'CCC']);
     assert.ok(!a.concat(b).some((e) => e.ticker === 'DDD'), 'cours de démonstration jamais évalués');
@@ -129,7 +129,7 @@ test('Alertes : historique de volume insuffisant ignoré, limite de règles par 
 });
 
 test('API alertes : 401/403, propriété par clé, CSRF de session, évaluation manuelle, page servie', async (t) => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-alerts-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-alerts-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backup'), enableLiveFetch: false, enableLlm: false } });
   const server = createHttpServer(ctx);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -164,10 +164,10 @@ test('API alertes : 401/403, propriété par clé, CSRF de session, évaluation 
   assert.equal((await call('POST', '/api/v1/alerts/events/read', analystA, {})).status, 400);
   assert.equal((await call('GET', '/api/v1/alerts/unknown', analystA)).status, 404);
   // Session cookie sans en-tête anti-CSRF : écriture refusée.
-  const login = await fetch(`${base}/api/v1/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'meridien-spa' }, body: JSON.stringify({ api_key: analystA }) });
+  const login = await fetch(`${base}/api/v1/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'aegis-spa' }, body: JSON.stringify({ api_key: analystA }) });
   const cookie = login.headers.get('set-cookie').split(';')[0];
   assert.equal((await call('POST', '/api/v1/alerts/rules', null, rule, { Cookie: cookie })).status, 403);
-  assert.equal((await call('POST', '/api/v1/alerts/rules', null, rule, { Cookie: cookie, 'X-Requested-With': 'meridien-spa' })).status, 201);
+  assert.equal((await call('POST', '/api/v1/alerts/rules', null, rule, { Cookie: cookie, 'X-Requested-With': 'aegis-spa' })).status, 201);
   assert.equal(ctx.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'alert_rule_create'").get().n, 2);
   assert.equal((await fetch(`${base}/alertes`)).status, 200);
 });
@@ -252,7 +252,7 @@ test('Alertes initiés : nouvelle déclaration groupée par date de dépôt, reg
     const dec1 = of(filing)[0].details;
     assert.deepEqual(dec1.codes, ['P', 'S']);
     assert.equal(dec1.owner_count, 2);
-    assert.match(dec1.note, /ni achat ni vente/);
+    assert.match(dec1.note, /neither a purchase nor a sale/);
     assert.equal(of(filing)[1].details.amendments, true, 'dépôt amendé 4/A signalé');
     // Filtre de codes : seuls les achats (P) ; BBB (démonstration) exclu.
     assert.deepEqual(of(buys).map((e) => [e.ticker, e.observation_date]), [['AAA', '2026-12-01']]);
@@ -322,13 +322,13 @@ test('Alertes politiques, délais de déclaration et dividendes à venir : fourc
     assert.equal(p[0].details.count, 1, 'version retirée (is_current = 0) ignorée');
     assert.deepEqual(p[0].details.disclosures[0].amount_range, { min: 1001, max: 15000, currency: 'USD' });
     assert.equal(p[0].details.disclosures[0].disclosure_delay_days, 62);
-    assert.match(p[0].details.note, /suspecte/);
+    assert.match(p[0].details.note, /suspicious/);
     const d = of(delay);
     assert.equal(d.length, 2, 'un déclenchement par date de dépôt (politique 02/12, initié 03/12)');
     const insiderLate = d.find((e) => e.observation_date === '2026-12-03');
     assert.equal(insiderLate.details.count, 1, 'lignes d’une même accession comptées une fois ; délai de 2 jours exclu');
     assert.equal(insiderLate.measured_value, 49);
-    assert.match(insiderLate.details.note, /pas, en soi, une irrégularité/);
+    assert.match(insiderLate.details.note, /not, in itself, an irregularity/);
     // Dividendes : annoncé et connu au 04/12 → oui ; annulé → non ; annoncé le 08/12 → pas encore connu ; démo → non.
     assert.deepEqual(of(dividend).map((e) => [e.ticker, e.observation_date, e.measured_value, e.details.amount, e.details.concordance]), [['AAA', '2026-12-10', 6, 1.2, 'single_source']]);
     evaluateAlerts(db, { asOf: '2026-12-08' });
@@ -353,7 +353,7 @@ test('MCP : list_alert_events ne renvoie que les alertes de la clé appelante ; 
     await assert.rejects(invokeMcpTool({ toolName: 'list_alert_events', args: {}, principal: { id: 'v', actor: 'v', scopes: ['research:run'] }, ctx }), (e) => e.statusCode === 403);
     await assert.rejects(invokeMcpTool({ toolName: 'list_dividend_events', args: { timing: 'soon' }, principal: { id: 'key_a', actor: 'a', scopes: ['read:data'] }, ctx }), (e) => e.statusCode === 400);
     const yields = await invokeMcpTool({ toolName: 'get_dividend_yields', args: { ticker: 'aaa' }, principal: { id: 'key_a', actor: 'a', scopes: ['read:data'] }, ctx });
-    assert.ok(Array.isArray(yields.data) && yields.warnings.some((w) => w.includes('pas un meilleur investissement')));
+    assert.ok(Array.isArray(yields.data) && yields.warnings.some((w) => w.includes('not a better investment')));
   } finally { closeDatabase(db); }
 });
 
@@ -382,7 +382,7 @@ test('Alertes dividendes : une ex-date à plusieurs lignes déclenche une fois, 
       ['2026-12-12', 2.5, 'single_source', 1],
     ]);
     assert.deepEqual(of(any)[1].details.sources.map((x) => [x.source, x.amount]), [['live:feed-a', 0.8], ['live:feed-b', 0.9]]);
-    assert.match(of(any)[1].details.note, /aucun montant n’est retenu/);
+    assert.match(of(any)[1].details.note, /no amount is retained/);
     assert.deepEqual(of(any)[2].details.sources[0].rows.map((r) => r.label).sort(), ['Exceptionnel', 'Ordinaire']);
     assert.deepEqual(of(conc).map((e) => e.observation_date), ['2026-12-10']);
     assert.deepEqual(of(div2).map((e) => e.observation_date), ['2026-12-11']);

@@ -1,93 +1,93 @@
-# Scheduler — vérification entre processus et portée des garanties
+# Scheduler — inter-process verification and scope of guarantees
 
-14 décembre 2026.
+December 14, 2026.
 
-## Résumé de livraison
+## Delivery summary
 
-Les contrôles antérieurs utilisaient deux connexions dans un processus. Le nouveau
-`tests/54-scheduler-processes.test.js` lance maintenant des processus Node séparés
-par `fork`, chacun avec son scheduler, son owner et sa connexion au même fichier
-SQLite WAL temporaire. Le worker synthétique est versionné dans
-`tests/fixtures/scheduler-worker.mjs`. Aucun serveur, source réseau ou secret requis.
+The earlier checks used two connections in one process. The new
+`tests/54-scheduler-processes.test.js` now launches separate Node processes
+via `fork`, each with its own scheduler, owner and connection to the same temporary
+SQLite WAL file. The synthetic worker is versioned in
+`tests/fixtures/scheduler-worker.mjs`. No server, network source or secret required.
 
-Cette tranche ajoute des preuves reproductibles ; elle ne change pas le code de
-production et ne transforme pas un bail à expiration en verrou distribué infaillible.
+This increment adds reproducible evidence; it does not change production
+code and does not turn an expiring lease into an infallible distributed lock.
 
-## Scénarios exécutés
+## Scenarios executed
 
-| Scénario | Résultat constaté | Bornes de la preuve |
+| Scenario | Observed result | Limits of the evidence |
 |---|---|---|
-| Quatre workers demandent le même bail via IPC, sans attendre les autres résultats | Un seul succès, quatre owners distincts | Ordonnancement contrôlé par OS, pas de synchronisation nanoseconde ; SQLite local |
-| Successeur acquiert après expiration ; ancien propriétaire libère | Bail du successeur conservé | Expiration stockée changée explicitement par le test |
-| Un worker exécute un handler ; l’autre tente une reprise au démarrage | Run et bail conservés, exécution concurrente refusée | Handler synthétique sans effets externes |
-| Worker actif arrêté par SIGKILL | Processus réellement terminé ; bail futur encore respecté | Ce n’est pas une panne machine ou une coupure électrique |
-| Après crash, bail rendu expiré, reprise puis nouveau lancement | Un run classé recovered, seconde récupération sans nouveau classement, nouveau handler terminé avec succès | Expiration simulée ; nom fixture non standard, relance du handler vérifiée séparément après la reprise |
-| Timeout du scheduler pendant un handler non terminé | Job failed mais verrou présent ; autre worker refusé ; après fin et drain, nouveau lancement possible | Test ne mesure pas un renouvellement pendant toute une longue durée de bail |
+| Four workers request the same lease via IPC, without waiting for the others' results | A single success, four distinct owners | Scheduling controlled by the OS, no nanosecond synchronization; local SQLite |
+| Successor acquires after expiry; old owner releases | Successor's lease kept | Stored expiry changed explicitly by the test |
+| One worker executes a handler; the other attempts a recovery at startup | Run and lease kept, concurrent execution refused | Synthetic handler without external effects |
+| Active worker stopped by SIGKILL | Process actually terminated; future lease still respected | This is not a machine failure or a power cut |
+| After the crash, lease made expired, recovery then new launch | One run classified recovered, second recovery without a new classification, new handler completed successfully | Simulated expiry; non-standard fixture name, handler relaunch verified separately after the recovery |
+| Scheduler timeout during an unfinished handler | Job failed but lock present; other worker refused; after completion and drain, new launch possible | The test does not measure renewal over a whole long lease duration |
 
-Chaque test nettoie ses workers et sa base temporaire, y compris en cas d’assertion
-en échec. Les messages IPC ont un délai de garde. Les tests ne récupèrent aucun
-chemin de base ou clé utilisateur depuis la configuration applicative.
+Each test cleans up its workers and temporary database, including when an assertion
+fails. IPC messages have a guard timeout. The tests do not retrieve any
+database path or user key from the application configuration.
 
-## Résultats exécutés
+## Executed results
 
-- `node --test tests/54-scheduler-processes.test.js` : **3/3 réussis** ;
-- même commande répétée **10 fois**, **30/30 contrôles réussis** ;
-- `npm run verify:all` : **409 tests / 23 suites / 0 échec**, syntaxe 190 JS,
-  lint, contrats, build et smoke HTTP réussis ;
-- `git diff --check` réussi.
+- `node --test tests/54-scheduler-processes.test.js`: **3/3 passed**;
+- same command repeated **10 times**, **30/30 checks passed**;
+- `npm run verify:all`: **409 tests / 23 suites / 0 failed**, syntax 190 JS,
+  lint, contracts, build and HTTP smoke passed;
+- `git diff --check` passed.
 
-Les 30 répétitions sont un contrôle supplémentaire, pas 30 tests ajoutés au total409.
-Pas de nouveau test navigateur, de charge prolongée ou de source live dans cette tranche.
+The 30 repetitions are an additional check, not 30 tests added to the total of 409.
+No new browser, prolonged load or live source test in this increment.
 
-## Ce que nous pouvons affirmer
+## What we can assert
 
-Sur l’environnement Linux/Node/SQLite local testé, l’acquisition du même verrou
-par plusieurs processus est exclusive tant que le bail observé est valide. Un
-second processus ne force pas la reprise d’un run dont le bail est valide. Un
-crash laisse le bail en place jusqu’à expiration ; la reprise et le lancement
-suivant sont ensuite possibles. La libération est conditionnée par l’owner.
+On the local Linux/Node/SQLite environment tested, acquisition of the same lock
+by several processes is exclusive as long as the observed lease is valid. A
+second process does not force the recovery of a run whose lease is valid. A
+crash leaves the lease in place until expiry; recovery and the next
+launch are then possible. Release is conditional on the owner.
 
-Ces garanties sont **par nom de job**, pas par dépôt SEC, requête HTTP ou effet
-externe. Deux jobs de noms différents ne s’excluent pas automatiquement. Un appel
-direct à un collecteur ne passe pas nécessairement par ce verrou de scheduler.
+These guarantees are **per job name**, not per SEC filing, HTTP request or external
+effect. Two jobs with different names do not automatically exclude each other. A direct
+call to a collector does not necessarily go through this scheduler lock.
 
-## Pourquoi ce n’est toujours pas exactly-once
+## Why this is still not exactly-once
 
-Considérer un effet distant accepté, suivi d’un crash avant d’avoir enregistré son
-succès local. Après reprise, le système ne peut distinguer « effet jamais accepté »
-de « effet accepté mais acquittement perdu » sans protocole propre à ce destinataire.
-Ne pas rejouer risque de perdre l’action ; rejouer risque de la dupliquer.
+Consider a remote effect accepted, followed by a crash before its local success was
+recorded. After recovery, the system cannot distinguish "effect never accepted"
+from "effect accepted but acknowledgment lost" without a protocol specific to that recipient.
+Not replaying risks losing the action; replaying risks duplicating it.
 
-Une garantie effective demande au minimum :
+An effective guarantee requires at least:
 
-1. identité stable de l’opération, conservée avant tentative ;
-2. déduplication atomique côté état cible ou clé d’idempotence supportée par le service ;
-3. trace de l’intention et de l’acquittement, avec reprise après chaque frontière de crash ;
-4. pour les workers susceptibles de survivre à leur bail, jeton de fencing contrôlé
-   à chaque écriture cible, pas uniquement au début du handler ;
-5. preuves de crash, concurrence, pauses et reprises propres à chaque effet.
+1. a stable identity of the operation, saved before the attempt;
+2. atomic deduplication on the target state side or an idempotency key supported by the service;
+3. a record of the intent and the acknowledgment, with recovery after each crash boundary;
+4. for workers likely to survive their lease, a fencing token checked
+   on every target write, not only at the start of the handler;
+5. evidence of crash, concurrency, pauses and recoveries specific to each effect.
 
-Une transaction SQLite peut protéger ensemble les lignes de **cette base** ; elle
-ne rend pas atomiques une requête réseau, un fichier vault et une écriture SQLite.
-La file SEC et l’acquittement conditionnel fournissent leurs protections locales,
-mais ne constituent pas une promesse universelle d’unicité pour tous les jobs.
+A SQLite transaction can protect the rows of **this database** together; it
+does not make a network request, a vault file and a SQLite write atomic.
+The SEC queue and conditional acknowledgment provide their local protections,
+but do not constitute a universal uniqueness promise for all jobs.
 
-## Conditions encore nécessaires avant multi-worker supporté
+## Conditions still required before supported multi-worker
 
-- associer sans ambiguïté génération de bail, run et autorisation de chaque mutation ;
-- renouvellement et arrêt/refus des écritures après perte du bail, y compris backoff ;
-- fencing ou idempotence aux frontières SQLite/vault/services ;
-- tests de suspension prolongée, expiration réelle, horloge, contention et arrêt
-  entre les étapes d’écriture, pas seulement SIGKILL d’un handler en attente ;
-- coordination des limites SEC entre tous les processus et points d’entrée ;
-- politique explicite pour reprise vault et tâches de noms différents partageant un effet ;
-- validation opérationnelle de la plateforme de déploiement.
+- unambiguously associate lease generation, run and authorization of each mutation;
+- renewal and stop/refusal of writes after loss of the lease, including backoff;
+- fencing or idempotence at the SQLite/vault/services boundaries;
+- tests of prolonged suspension, real expiry, clock, contention and stop
+  between write steps, not only SIGKILL of a waiting handler;
+- coordination of SEC limits across all processes and entry points;
+- an explicit policy for vault recovery and tasks with different names sharing an effect;
+- operational validation of the deployment platform.
 
-**Déploiement recommandé : mono-instance.** Les tests multiprocessus de cette tranche
-sont une preuve ciblée plus forte, pas une certification de production multi-worker.
-Les limites et instructions du rapport `docs/SCHEDULER-RECOVERY-SAFETY.md` restent valides.
+**Recommended deployment: single instance.** The multi-process tests of this increment
+are stronger targeted evidence, not a multi-worker production certification.
+The limitations and instructions of the `docs/SCHEDULER-RECOVERY-SAFETY.md` report remain valid.
 
 
-## Évolution ultérieure — fencing et quota
+## Later development — fencing and quota
 
-Les limites historiques concernant absence de fencing SQLite, absence de tests de pause réelle et quota purement processus sont désormais partiellement levées : handlers SQLite fenced, SIGSTOP/SIGCONT avec expiration réelle testé et adaptateurs SEC avec quota partagé014. Voir `docs/SCHEDULER-FENCING-AND-QUOTA.md` pour le périmètre exact et les limites restantes (effets externes/vault/interbases). Dernier total416tests/0échec.
+The historical limitations concerning the absence of SQLite fencing, the absence of real pause tests and a purely per-process quota are now partially lifted: SQLite handlers fenced, SIGSTOP/SIGCONT with real expiry tested and SEC adapters with shared quota 014. See `docs/SCHEDULER-FENCING-AND-QUOTA.md` for the exact scope and the remaining limitations (external/vault/cross-database effects). Latest total: 416 tests / 0 failed.

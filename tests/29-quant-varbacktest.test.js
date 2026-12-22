@@ -6,7 +6,7 @@
 // cassent les transitions) et libellés de dépassement.
 //
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 Meridian. Portions derived from Vibe-Trading
+// Copyright (c) 2026 AEGIS. Portions derived from Vibe-Trading
 // (https://github.com/HKUDS/Vibe-Trading, MIT).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,7 +41,7 @@ describe('quant.varbacktest — violationIndicator', () => {
     }), [true, false]);
     assert.throws(() => violationIndicator(indexed, {
       index: ['d0', 'dX'], values: [0.015, 0.015],
-    }), /mêmes libellés/);
+    }), /same labels/);
   });
 });
 
@@ -229,12 +229,12 @@ describe('quant.varbacktest — varBacktest de bout en bout', () => {
     assert.equal(report.violations, 4);
     assert.equal(report.breachDates, null);
     // Longueurs différentes.
-    assert.throws(() => varBacktest([0.01, -0.02], [0.03]), /même longueur/);
+    assert.throws(() => varBacktest([0.01, -0.02], [0.03]), /same length/);
     // Retours vides.
-    assert.throws(() => varBacktest([], []), /vide/);
+    assert.throws(() => varBacktest([], []), /empty/);
     // Aucune paire finie.
     assert.throws(() => varBacktest([NaN, NaN], [NaN, NaN]),
-      /aucune observation/);
+      /no (finite )?observation/);
     // Moins de 2 paires survivantes.
     assert.throws(() => varBacktest([NaN, -0.05, NaN], 0.03),
       /at least 2 aligned observations/);
@@ -242,9 +242,9 @@ describe('quant.varbacktest — varBacktest de bout en bout', () => {
     const labels = ['a', 'b', 'c'];
     assert.throws(() => varBacktest({ index: labels, values: [0.01, -0.02, -0.03] },
       { index: ['a', 'b', 'x'], values: [0.03, 0.03, 0.03] }),
-    /mêmes libellés/);
+    /same labels/);
     // Scalaire non fini.
-    assert.throws(() => varBacktest([0.01, 0.02], NaN), /scalaire doit être fini/);
+    assert.throws(() => varBacktest([0.01, 0.02], NaN), /scalar .*must be finite/);
     // Sortie invalide de returns.
     assert.throws(() => varBacktest(0.01, [0.03]), /1-D/);
   });

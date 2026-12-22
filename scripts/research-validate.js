@@ -26,7 +26,7 @@ try {
   const models = listModels(db);
   if (process.argv.includes('--json')) console.log(JSON.stringify({ outcome, models }, null, 2));
   else {
-    console.log(`Étude : ${study.status}. Résultats enregistrés : ${outcome.recorded ?? 0}.`);
+    console.log(`Study: ${study.status}. Results recorded: ${outcome.recorded ?? 0}.`);
     for (const m of models) console.log(`  ${m.status.padEnd(10)} ${m.kind.padEnd(9)} ${m.name}`);
   }
   if (study.status !== 'completed') process.exitCode = 1;

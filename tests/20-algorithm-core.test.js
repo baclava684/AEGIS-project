@@ -74,7 +74,7 @@ import { createAppContext } from '../src/app.js';
 const AS_OF = new Date('2026-12-02T20:00:00Z');
 
 function makeDb() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-algo-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-algo-'));
   const db = openDatabase(path.join(tmp, 'test.db'));
   migrateUp(db);
   initializeLayerWeights(db);
@@ -488,7 +488,7 @@ test('Prédation Vibe-Trading : omega, règles de référence et hystérésis de
   // 1) Entrée franchie puis refroidissement dans la bande morte : stress maintenu.
   const inBand = detectMarketRegime(features(0.34, [...alternating(0.45, 130), ...alternating(0.34, 130)]));
   assert.equal(inBand.regime, 'stress');
-  assert.ok(inBand.reason.includes('Hystérésis'));
+  assert.ok(inBand.reason.includes('hysteresis'));
   // 2) Jamais entré : pas de stress (même snapshot à 0,34).
   assert.equal(detectMarketRegime(features(0.34, alternating(0.30, 260))).regime, 'neutre');
   // 3) Entré puis sorti sous 30 % : retour au neutre.
@@ -590,9 +590,9 @@ test('Backtest : rééquilibrage coûteux, métriques de risque et méthodologie
     assert.ok(free.total_return !== null && costly.total_return !== null);
     assert.ok(costly.total_return < free.total_return, 'Les frais de rééquilibrage doivent réduire la performance');
     assert.equal(free.methodology.rebalancing.frequency, 'none');
-    assert.ok(free.methodology.limitations.some((line) => line.includes('sans dividendes')));
+    assert.ok(free.methodology.limitations.some((line) => line.includes('excluding dividends')));
     assert.ok(!free.methodology.limitations.some((line) => line.includes('rééquilibrage')));
-    assert.ok(costly.methodology.limitations.some((line) => line.includes('rééquilibrage forfaitaires')));
+    assert.ok(costly.methodology.limitations.some((line) => line.includes('rebalancing fees')));
     assert.ok(costly.methodology.risk_metrics.initial_cost_pct > 0);
     assert.ok(costly.methodology.risk_metrics.turnover_pct > 0);
     assert.equal(costly.methodology.risk_metrics.rebalance_count > 0, true);
@@ -607,7 +607,7 @@ test('Backtest : rééquilibrage coûteux, métriques de risque et méthodologie
 });
 
 test('Pipeline : le modèle v2 est exposé et les probabilités de scénarios sont cohérentes', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-pipeline-v2-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-pipeline-v2-'));
   const ctx = await createAppContext({
     startScheduler: false, silentLogs: true, skipBootstrapSync: true, skipRecovery: true,
     configOverrides: { dbPath: path.join(tmp, 'test.db'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backup') },

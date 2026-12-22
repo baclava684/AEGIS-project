@@ -15,7 +15,7 @@ async function makeExecutable(filePath, source) {
 
 async function runLauncher(env) {
   return new Promise((resolve, reject) => {
-    const child = spawn('bash', ['scripts/meridien-desktop.sh'], {
+    const child = spawn('bash', ['scripts/aegis-desktop.sh'], {
       cwd: ROOT_DIR,
       env,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -49,7 +49,7 @@ async function readArgumentsWhenReady(filePath) {
 test('le lanceur Unix utilise un profil dédié pour ouvrir le plein écran sans mode kiosque', {
   skip: process.platform === 'win32',
 }, async t => {
-  const tempDir = await mkdtemp(path.join(tmpdir(), 'meridien-desktop-'));
+  const tempDir = await mkdtemp(path.join(tmpdir(), 'aegis-desktop-'));
   t.after(() => rm(tempDir, { recursive: true, force: true }));
 
   const binDir = path.join(tempDir, 'bin');
@@ -58,15 +58,15 @@ test('le lanceur Unix utilise un profil dédié pour ouvrir le plein écran sans
   const profilePath = path.join(tempDir, 'profil navigateur');
   await mkdir(binDir);
   await makeExecutable(path.join(binDir, 'curl'), '#!/bin/sh\nexit 0\n');
-  await makeExecutable(browserPath, '#!/bin/sh\nprintf "%s\\n" "$@" > "$MERIDIEN_TEST_ARGS_FILE"\n');
+  await makeExecutable(browserPath, '#!/bin/sh\nprintf "%s\\n" "$@" > "$AEGIS_TEST_ARGS_FILE"\n');
 
   const result = await runLauncher({
     ...process.env,
     PATH: `${binDir}:/usr/local/bin:/usr/bin:/bin`,
     PORT: '3211',
-    MERIDIEN_BROWSER: browserPath,
-    MERIDIEN_BROWSER_PROFILE: profilePath,
-    MERIDIEN_TEST_ARGS_FILE: argsPath,
+    AEGIS_BROWSER: browserPath,
+    AEGIS_BROWSER_PROFILE: profilePath,
+    AEGIS_TEST_ARGS_FILE: argsPath,
   });
 
   assert.equal(result.code, 0, result.stderr || result.stdout);
@@ -84,15 +84,15 @@ test('le lanceur Unix utilise un profil dédié pour ouvrir le plein écran sans
 });
 
 test('le lanceur Windows délègue le plein écran natif avec repli par défaut', async () => {
-  const launcher = await readFile(path.join(ROOT_DIR, 'assets/desktop/Meridien.bat'), 'utf8');
-  assert.ok(launcher.includes('scripts\\meridien-windows-fullscreen.ps1'));
+  const launcher = await readFile(path.join(ROOT_DIR, 'assets/desktop/AEGIS.bat'), 'utf8');
+  assert.ok(launcher.includes('scripts\\aegis-windows-fullscreen.ps1'));
   assert.ok(launcher.includes('powershell.exe -NoLogo'));
   assert.match(launcher, /else \(\r?\n\s*start "" "%URL%"/);
   assert.doesNotMatch(launcher, /^\s*start .*--kiosk/m);
 });
 
 test('le lanceur PowerShell active Brave et envoie un vrai F11 sans kiosque', async () => {
-  const launcher = await readFile(path.join(ROOT_DIR, 'scripts/meridien-windows-fullscreen.ps1'), 'utf8');
+  const launcher = await readFile(path.join(ROOT_DIR, 'scripts/aegis-windows-fullscreen.ps1'), 'utf8');
   assert.ok(launcher.includes('UrlAssociations\\http\\UserChoice'));
   assert.ok(launcher.includes('$programFilesX86\\BraveSoftware\\Brave-Browser\\Application\\brave.exe'));
   assert.ok(launcher.includes('Start-Process -FilePath $browserPath'));

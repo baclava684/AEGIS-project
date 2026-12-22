@@ -27,7 +27,7 @@ export class OperationRunner {
     this.pending = new Set();
     this.stopping = false;
     // Un processus précédent arrêté en cours d'opération ne doit pas laisser de verrou.
-    ctx.db.prepare("UPDATE operation_runs SET status = 'interrupted', ended_at = ?, error = 'Service arrêté pendant l’opération.' WHERE status = 'running'")
+    ctx.db.prepare("UPDATE operation_runs SET status = 'interrupted', ended_at = ?, error = 'Service stopped during the operation.' WHERE status = 'running'")
       .run(new Date().toISOString());
   }
 
@@ -53,16 +53,16 @@ export class OperationRunner {
   /** Valide, verrouille et démarre ; renvoie immédiatement l'enregistrement « running ». */
   start(operation, input, principal) {
     const params = validateParams(operation, input, this.ctx);
-    if (this.stopping || this.ctx.shuttingDown) throw httpError(503, 'Arrêt du service en cours.');
+    if (this.stopping || this.ctx.shuttingDown) throw httpError(503, 'Service shutdown in progress.');
     operation.precheck?.({ ctx: this.ctx, params });
-    if (this.active.has(operation.id)) throw httpError(409, 'Cette opération est déjà en cours.');
+    if (this.active.has(operation.id)) throw httpError(409, 'This operation is already running.');
     const runId = `opr_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
     const stored = operation.publicParams ? operation.publicParams(params) : params;
     try {
       this.ctx.db.prepare(`INSERT INTO operation_runs (id, operation, status, actor, params_json, started_at)
         VALUES (?, ?, 'running', ?, ?, ?)`).run(runId, operation.id, principal.actor, JSON.stringify(stored), new Date().toISOString());
     } catch (err) {
-      if (/UNIQUE/i.test(err.message)) throw httpError(409, 'Cette opération est déjà en cours.');
+      if (/UNIQUE/i.test(err.message)) throw httpError(409, 'This operation is already running.');
       throw err;
     }
     this.active.set(operation.id, runId);
@@ -86,13 +86,13 @@ export class OperationRunner {
       result = await operation.run({
         ctx, config: ctx.config, params, runId, runner: this, progress, actor: principal.actor,
         script: (name, args, options = {}) => {
-          if (this.stopping) throw new Error('Opération interrompue par l’arrêt du service.');
+          if (this.stopping) throw new Error('Operation interrupted by service shutdown.');
           return runScript(name, args, { config: ctx.config, children: this.children, ...options });
         },
       });
     } catch (err) {
       status = 'failed';
-      error = String(err?.message || 'Erreur inconnue').slice(0, 300);
+      error = String(err?.message || 'Unknown error').slice(0, 300);
     }
     this.active.delete(operation.id);
     let json = result ? JSON.stringify(result) : null;
@@ -105,7 +105,7 @@ export class OperationRunner {
         .run(status, json, error, new Date().toISOString(), runId);
       ctx.security.audit({ actor: principal.actor, action: 'operation_finished', resource: operation.id, details: { run_id: runId, status } });
     } catch {
-      ctx.logger?.warn('Résultat d’opération non enregistré (base fermée).', { job: 'operations' });
+      ctx.logger?.warn('Operation result not recorded (database closed).', { job: 'operations' });
     }
   }
 

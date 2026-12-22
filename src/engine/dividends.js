@@ -127,12 +127,12 @@ export function trailingEps(rows, asOf) {
 }
 
 function validateCommon({ asOf, country, currency, ticker, limit, offset }) {
-  if (!isValidCivilDate(asOf)) throw invalid('Date de référence invalide (AAAA-MM-JJ).');
-  if (country !== null && (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country))) throw invalid('Pays invalide (code ISO à deux lettres).');
-  if (currency !== null && (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency))) throw invalid('Devise invalide (code ISO à trois lettres).');
-  if (ticker !== null && (typeof ticker !== 'string' || !/^[A-Z0-9.^_-]{1,24}$/.test(ticker))) throw invalid('Symbole invalide.');
-  if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw invalid('Limite invalide (1 à 500).');
-  if (!Number.isInteger(offset) || offset < 0 || offset > 100_000) throw invalid('Décalage invalide.');
+  if (!isValidCivilDate(asOf)) throw invalid('Invalid reference date (YYYY-MM-DD).');
+  if (country !== null && (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country))) throw invalid('Invalid country (two-letter ISO code).');
+  if (currency !== null && (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency))) throw invalid('Invalid currency (three-letter ISO code).');
+  if (ticker !== null && (typeof ticker !== 'string' || !/^[A-Z0-9.^_-]{1,24}$/.test(ticker))) throw invalid('Invalid symbol.');
+  if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw invalid('Invalid limit (1 to 500).');
+  if (!Number.isInteger(offset) || offset < 0 || offset > 100_000) throw invalid('Invalid offset.');
 }
 
 /**
@@ -144,9 +144,9 @@ export function listDividendEvents(db, {
   currency = null, timing = null, watchlistOnly = false, limit = 100, offset = 0,
 } = {}) {
   validateCommon({ asOf, country, currency, ticker, limit, offset });
-  for (const [name, value] of [['from', from], ['to', to]]) if (value !== null && !isValidCivilDate(value)) throw invalid(`Date ${name} invalide.`);
-  if (from && to && from > to) throw invalid('Intervalle de dates inversé.');
-  if (timing !== null && !['upcoming', 'past', 'undated'].includes(timing)) throw invalid('Filtre timing invalide (upcoming, past, undated).');
+  for (const [name, value] of [['from', from], ['to', to]]) if (value !== null && !isValidCivilDate(value)) throw invalid(`Invalid ${name} date.`);
+  if (from && to && from > to) throw invalid('Inverted date range.');
+  if (timing !== null && !['upcoming', 'past', 'undated'].includes(timing)) throw invalid('Invalid timing filter (upcoming, past, undated).');
   registerSourcePolicy(db);
   const where = [];
   const params = [];
@@ -166,13 +166,13 @@ export function listDividendEvents(db, {
   if (timing === 'undated') where.push('d.ex_date IS NULL');
   const filter = where.length ? `AND ${where.map((w) => `(${w})`).join(' AND ')}` : '';
   const excluded = db.prepare(`SELECT COUNT(*) AS n FROM dividends d JOIN companies c ON c.ticker = d.ticker
-    WHERE meridien_source_eligible(d.source) = 0 ${filter}`).get(...params).n;
+    WHERE aegis_source_eligible(d.source) = 0 ${filter}`).get(...params).n;
   const total = db.prepare(`SELECT COUNT(*) AS n FROM dividends d JOIN companies c ON c.ticker = d.ticker
-    WHERE meridien_source_eligible(d.source) = 1 ${filter}`).get(...params).n;
+    WHERE aegis_source_eligible(d.source) = 1 ${filter}`).get(...params).n;
   const rows = db.prepare(`
     SELECT d.*, c.name, c.country, c.currency AS listing_currency
     FROM dividends d JOIN companies c ON c.ticker = d.ticker
-    WHERE meridien_source_eligible(d.source) = 1 ${filter}
+    WHERE aegis_source_eligible(d.source) = 1 ${filter}
     ORDER BY d.ex_date IS NULL, d.ex_date ASC, d.ticker ASC, d.id ASC
     LIMIT ? OFFSET ?
   `).all(...params, limit, offset);
@@ -204,10 +204,10 @@ export function listDividendEvents(db, {
     pagination: { limit, offset, total, has_more: offset + rows.length < total },
     coverage: { excluded_ineligible_sources: excluded, source_policy: 'exclude_marked_demo_unverified_or_blank_v1', record_date_available: false },
     warnings: [
-      'Calendrier limité aux sociétés et sources locales ; pas une couverture exhaustive du marché.',
-      'Un événement passé ou estimé ne garantit aucun versement futur.',
-      'La date d’enregistrement (record date) n’est pas stockée : affichée comme donnée manquante.',
-      'À une date de référence passée, un événement futur n’est listé que s’il était déjà annoncé (ou stocké) à cette date ; les montants sont ceux connus aujourd’hui.',
+      'Calendar limited to local companies and sources; not exhaustive market coverage.',
+      'A past or estimated event guarantees no future payment.',
+      'The record date is not stored: shown as missing data.',
+      'At a past reference date, a future event is listed only if it was already announced (or stored) by then; amounts are those known today.',
     ],
   };
 }
@@ -228,11 +228,11 @@ function sustainabilityFor(trailingSum, earningsRows, asOf, yieldReason) {
     earnings_cover: null, payout_ratio: null,
     // Le flux de trésorerie libre stocké est un total d'entreprise : sans nombre d'actions, aucune couverture par action.
     free_cash_flow_cover: null,
-    currency_assumption: 'BPA supposé exprimé dans la devise de cotation (la devise des résultats n’est pas stockée).',
+    currency_assumption: 'EPS assumed to be expressed in the quote currency (the earnings currency is not stored).',
   };
-  if (yieldReason !== null || trailingSum === null) return { ...base, reason: 'Rendement non calculé : taux de distribution non calculé.' };
-  if (eps.value === null) return { ...base, reason: `BPA glissant indisponible (${eps.reason}).` };
-  if (!(eps.value > 0)) return { ...base, reason: 'BPA glissant négatif ou nul : taux de distribution non significatif.', flags: ['non_positive_earnings'] };
+  if (yieldReason !== null || trailingSum === null) return { ...base, reason: 'Yield not computed: payout ratio not computed.' };
+  if (eps.value === null) return { ...base, reason: `Trailing EPS unavailable (${eps.reason}).` };
+  if (!(eps.value > 0)) return { ...base, reason: 'Trailing EPS negative or zero: payout ratio not meaningful.', flags: ['non_positive_earnings'] };
   const payout = trailingSum / eps.value;
   return { ...base, payout_ratio: payout, earnings_cover: 1 / payout, reason: null, flags: payout > 1 ? ['payout_above_earnings'] : [] };
 }
@@ -249,13 +249,13 @@ export function computeDividendYields(db, { asOf = new Date().toISOString().slic
   if (watchlistOnly) where.push('c.watchlist = 1');
   const companies = db.prepare(`SELECT ticker, name, country, currency FROM companies c ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ticker`).all(...params);
   const dividendsStmt = db.prepare(`SELECT id, ticker, amount, currency, ex_date, label, source, status FROM dividends
-    WHERE ticker = ? AND ex_date IS NOT NULL AND ex_date > ? AND ex_date <= ? AND meridien_source_eligible(source) = 1 AND amount > 0`);
+    WHERE ticker = ? AND ex_date IS NOT NULL AND ex_date > ? AND ex_date <= ? AND aegis_source_eligible(source) = 1 AND amount > 0`);
   const firstStmt = db.prepare(`SELECT MIN(ex_date) AS first FROM dividends
-    WHERE ticker = ? AND ex_date IS NOT NULL AND ex_date <= ? AND meridien_source_eligible(source) = 1 AND amount > 0`);
-  const ineligibleStmt = db.prepare(`SELECT COUNT(*) AS n FROM dividends WHERE ticker = ? AND ex_date > ? AND ex_date <= ? AND meridien_source_eligible(source) = 0`);
+    WHERE ticker = ? AND ex_date IS NOT NULL AND ex_date <= ? AND aegis_source_eligible(source) = 1 AND amount > 0`);
+  const ineligibleStmt = db.prepare(`SELECT COUNT(*) AS n FROM dividends WHERE ticker = ? AND ex_date > ? AND ex_date <= ? AND aegis_source_eligible(source) = 0`);
   const earningsStmt = db.prepare('SELECT period, date_publication, eps, source FROM earnings WHERE ticker = ?');
   const quoteStmt = db.prepare(`SELECT ticker, date, close, source, close_verified_at, close_verification FROM quotes_daily
-    WHERE ticker = ? AND date <= ? AND meridien_source_eligible(source) = 1 AND close > 0 ORDER BY date DESC LIMIT 1`);
+    WHERE ticker = ? AND date <= ? AND aegis_source_eligible(source) = 1 AND close > 0 ORDER BY date DESC LIMIT 1`);
   let excludedIneligible = 0;
   const rows = [];
   for (const company of companies) {
@@ -307,7 +307,7 @@ export function computeDividendYields(db, { asOf = new Date().toISOString().slic
         payments_in_window: windowPayments.map((p) => ({ ex_date: p.ex_date, amount: p.amount, currency: p.currency, divergent: p.divergent, sources: p.sources })),
         excluded_status_rows: excludedStatusRows,
         reference_price: quote ? { date: quote.date, close: quote.close, source: quote.source, age_days: daysBetween(quote.date, asOf), close_attested: priceAttested } : null,
-        currency_assumption: 'Cours supposé coté dans la devise de la société (companies.currency) ; aucune conversion appliquée.',
+        currency_assumption: 'Price assumed quoted in the company currency (companies.currency); no conversion applied.',
       },
       observed_frequency: frequency,
       flags,
@@ -320,7 +320,7 @@ export function computeDividendYields(db, { asOf = new Date().toISOString().slic
   return {
     as_of: asOf,
     method: {
-      definition: 'Rendement glissant 12 mois = somme des dividendes dont l’ex-date tombe dans ]as_of − 365 j ; as_of], divisée par le dernier cours éligible au plus tard à as_of.',
+      definition: 'Trailing 12-month yield = sum of dividends whose ex-date falls in ]as_of − 365 d; as_of], divided by the last eligible price at as_of at the latest.',
       price_max_age_days: PRICE_MAX_AGE_DAYS,
       high_yield_threshold_pct: HIGH_YIELD_THRESHOLD_PCT,
       kind: 'trailing',
@@ -329,12 +329,12 @@ export function computeDividendYields(db, { asOf = new Date().toISOString().slic
     pagination: { limit, offset, total: ordered.length, has_more: offset + limit < ordered.length },
     coverage: { companies_with_dividends: rows.length, ranked: ranked.length, unavailable: unranked.length, excluded_ineligible_sources_in_window: excludedIneligible, source_policy: 'exclude_marked_demo_unverified_or_blank_v1', whole_market: false },
     warnings: [
-      'Un rendement élevé n’est pas un meilleur investissement : il peut refléter une baisse du cours, un dividende exceptionnel ou une distribution non soutenable.',
-      'Rendement historique (trailing), pas une prévision : les versements futurs peuvent être réduits ou supprimés.',
-      'Montants tels que publiés par la source (éventuellement ajustés des divisions d’actions selon le fournisseur) ; aucune conversion de devise.',
-      'Taux de distribution calculé seulement avec 4 trimestres consécutifs publiés (BPA supposé en devise de cotation) ; couverture par flux de trésorerie libre non calculée (nombre d’actions indisponible).',
-      'Fenêtre par ex-date : un dividende détaché peut ne pas encore être payé. Versements annulés ou estimés exclus du calcul.',
-      'Montants tels que connus aujourd’hui (corrections et ajustements éventuels du fournisseur) ; pas de reconstitution point-in-time.',
+      'A high yield is not a better investment: it may reflect a falling price, a special dividend or an unsustainable distribution.',
+      'Historical (trailing) yield, not a forecast: future payments may be reduced or cancelled.',
+      'Amounts as published by the source (possibly adjusted for stock splits depending on the provider); no currency conversion.',
+      'Payout ratio computed only with 4 consecutive published quarters (EPS assumed in quote currency); free cash flow coverage not computed (share count unavailable).',
+      'Window by ex-date: a dividend that has gone ex may not yet be paid. Cancelled or estimated payments are excluded from the calculation.',
+      'Amounts as known today (possible corrections and provider adjustments); no point-in-time reconstruction.',
     ],
   };
 }

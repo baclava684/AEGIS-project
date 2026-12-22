@@ -22,7 +22,7 @@ function countFiles(dir) {
 }
 
 test('Vault Mode 2 (Obsidian Local REST API) : mêmes invariants que le Mode 1, sans montage du vault', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-rest-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-rest-'));
   const remoteRoot = path.join(tmp, 'remote-vault');
   let fake = await startFakeObsidianRest(remoteRoot);
   const apiKey = fake.apiKey;
@@ -46,7 +46,7 @@ test('Vault Mode 2 (Obsidian Local REST API) : mêmes invariants que le Mode 1, 
 
     await vault.ensureStructure();
     assert.ok(fs.existsSync(path.join(remoteRoot, 'vault_index.json')), 'Index écrit via REST');
-    assert.ok(fs.existsSync(path.join(remoteRoot, '13_Templates', 'TEMPLATE--note-meridien.md')));
+    assert.ok(fs.existsSync(path.join(remoteRoot, '13_Templates', 'TEMPLATE--note-aegis.md')));
 
     // 1. Double sync -> zéro doublon
     const first = await vault.syncAllFromDb(db);

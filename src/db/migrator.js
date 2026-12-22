@@ -15,7 +15,7 @@ function repairLegacy003(db) {
   };
   for (const [table, names] of Object.entries(columns)) {
     const present = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((col) => col.name));
-    if (!present.size) throw new Error(`Migration 004 : table ${table} manquante.`);
+    if (!present.size) throw new Error(`Migration 004: table ${table} missing.`);
     for (const name of names) if (!present.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} TEXT`);
   }
 }
@@ -76,7 +76,7 @@ export function migrateDown(db, steps = 1) {
   for (const version of toRevert) {
     const downPath = path.join(MIGRATIONS_DIR, `${version}.down.sql`);
     if (!fs.existsSync(downPath)) {
-      throw new Error(`Migration down introuvable : ${downPath}`);
+      throw new Error(`Down migration not found: ${downPath}`);
     }
     const sql = fs.readFileSync(downPath, 'utf8');
     db.exec('BEGIN;');

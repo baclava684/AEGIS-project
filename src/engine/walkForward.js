@@ -39,7 +39,7 @@ export function replaySeries(bars, {
   ticker, horizon = '3M', stepSessions = 21, minHistory = 260, lookback = 260, timezone = 'Europe/Paris', maxOutcomeLagDays = 7,
 } = {}) {
   const horizonDays = FORECAST_HORIZON_DAYS[horizon];
-  if (!horizonDays) throw new Error(`Horizon inconnu : ${horizon}`);
+  if (!horizonDays) throw new Error(`Unknown horizon: ${horizon}`);
   const series = [...new Map((bars || [])
     .filter((b) => b && /^\d{4}-\d{2}-\d{2}$/.test(b.date) && Number.isFinite(b.close) && b.close > 0 && !isUntrustedSource(b.source))
     .map((b) => [b.date, b])).values()].sort((a, b) => a.date.localeCompare(b.date));
@@ -65,7 +65,7 @@ export function replaySeries(bars, {
     const window = series.slice(Math.max(0, i - lookback + 1), i + 1).map((b) => ({
       ticker, date: b.date, close: b.close, source: b.source,
       close_verified_at: issuedAt,
-      close_verification: 'Réplique walk-forward : clôture historique traitée comme observée à la date d’origine (mémoire uniquement).',
+      close_verification: 'Walk-forward replica: historical close treated as observed at the origin date (in memory only).',
     }));
     const now = new Date(issuedAt);
     const features = buildMarketFeatures(window, { now, ticker, timezone, lookback });

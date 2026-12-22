@@ -16,7 +16,7 @@ import { I18N_CATALOG } from '../src/web/i18n.js';
 const ADMIN = 'mrd_dev_admin_key_replace_in_prod';
 
 async function withServer(fn) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-ops-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-ops-'));
   const ctx = await createAppContext({
     startScheduler: false,
     silentLogs: true,
@@ -70,7 +70,7 @@ test('Opérations : catalogue et lancement réservés à l’administrateur, ant
     assert.equal(catalogue.body.operations.find((op) => op.id === 'holiday_purge').destructive, true);
 
     // Session : écriture refusée sans l'en-tête anti-CSRF.
-    const login = await call('/api/v1/auth/login', { method: 'POST', body: { api_key: ADMIN }, key: null, headers: { 'X-Requested-With': 'meridien-spa' } });
+    const login = await call('/api/v1/auth/login', { method: 'POST', body: { api_key: ADMIN }, key: null, headers: { 'X-Requested-With': 'aegis-spa' } });
     const cookie = login.headers.get('set-cookie').split(';')[0];
     const noCsrf = await call('/api/v1/admin/operations/holiday_scan/run', { method: 'POST', body: {}, key: null, headers: { Cookie: cookie } });
     assert.equal(noCsrf.status, 403);
@@ -147,7 +147,7 @@ test('Opérations : verrou par opération, sauvegarde, purge et import exécuté
     // Provenance non fiable : le script refuse, l'exécution est en échec avec un message lisible.
     const refused = await run('import_market', { confirm: 'import_market', params: { payload: { companies: [{ ...payload.companies[0], source: 'seed:demo' }] } } });
     assert.equal(refused.status, 'failed');
-    assert.match(refused.error, /provenance/);
+    assert.match(refused.error, /untrusted source/);
 
     const retention = await run('retention_report', { params: { older_than_days: 30 } });
     assert.equal(retention.status, 'succeeded', retention.error);
@@ -160,7 +160,7 @@ test('Opérations : verrou par opération, sauvegarde, purge et import exécuté
 });
 
 test('Opérations : restauration différée appliquée une seule fois, base précédente conservée', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-ops-restore-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-ops-restore-'));
   const config = { dbPath: path.join(tmp, 'live.db'), vaultBackupDir: path.join(tmp, 'backups') };
   try {
     let db = openDatabase(config.dbPath);
@@ -187,7 +187,7 @@ test('Opérations : restauration différée appliquée une seule fois, base pré
 });
 
 test('Arrêt demandé depuis l’application : une connexion ouverte sans requête ne bloque pas la fermeture', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-ops-stop-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-ops-stop-'));
   const ctx = await createAppContext({
     startScheduler: false,
     silentLogs: true,

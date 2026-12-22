@@ -49,7 +49,7 @@ test('Rétention : aucun seuil inventé, tables absentes inconnues plutôt que v
     assert.equal(report.queue.available,false);assert.equal(report.queue.examined,null);assert.equal(report.queue.by_state,null);
     assert.equal(report.observations.age,null);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_schema WHERE type='table'").get().n,0);
-    for(const bad of [{asOf:'2026-02-30'},{olderThanDays:0},{olderThanDays:3651},{sampleLimit:0},{sampleLimit:5001},{sampleLimit:1.5}])assert.throws(()=>inspectRetention(db,bad),/invalides/);
+    for(const bad of [{asOf:'2026-02-30'},{olderThanDays:0},{olderThanDays:3651},{sampleLimit:0},{sampleLimit:5001},{sampleLimit:1.5}])assert.throws(()=>inspectRetention(db,bad),/[Ii]nvalid/);
     db.exec('BEGIN');assert.throws(()=>inspectRetention(db),/transaction/);db.exec('ROLLBACK');
     fixture(db);
     assert.equal(inspectRetention(db,{asOf:'2026-12-14'}).observations.age.older_than_threshold,null);
@@ -69,7 +69,7 @@ test('Rétention : limite de lecture explicite, troncature sans extrapolation ni
 });
 
 test('Rétention : inspection fichier read-only, schéma/contenu inchangés et aucune base manquante créée',()=>{
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'meridien-retention-')),file=path.join(dir,'fixture.sqlite');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'aegis-retention-')),file=path.join(dir,'fixture.sqlite');
   let db=openDatabase(file);fixture(db);
   const schema=db.prepare('PRAGMA schema_version').get().schema_version;db.close();
   try {
@@ -84,7 +84,7 @@ test('Rétention : inspection fichier read-only, schéma/contenu inchangés et a
 });
 
 test('Rétention CLI : succès JSON, erreurs fermées, aucun --apply/--delete et chemin non divulgué',()=>{
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'meridien-retention-cli-')),file=path.join(dir,'fixture.sqlite');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'aegis-retention-cli-')),file=path.join(dir,'fixture.sqlite');
   const db=openDatabase(file);fixture(db);db.close();
   const command=new URL('../scripts/db-retention-report.js',import.meta.url).pathname;
   const run=(args)=>spawnSync(process.execPath,[command,...args],{encoding:'utf8'});

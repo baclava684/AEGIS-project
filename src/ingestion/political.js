@@ -22,7 +22,7 @@ export function parseDelimited(input, delimiter = ';') {
     if (ch === '"') {
       if (quoted && input[i + 1] === '"') { field += '"'; i++; }
       else if (quoted || !field) quoted = !quoted;
-      else throw new Error('Guillemet CSV invalide.');
+      else throw new Error('Invalid CSV quote character.');
     } else if (ch === delimiter && !quoted) { row.push(field); field = ''; }
     else if ((ch === '\n' || ch === '\r') && !quoted) {
       if (ch === '\r' && input[i + 1] === '\n') i++;
@@ -30,7 +30,7 @@ export function parseDelimited(input, delimiter = ';') {
       row = []; field = '';
     } else field += ch;
   }
-  if (quoted) throw new Error('Champ CSV non terminé.');
+  if (quoted) throw new Error('Unterminated CSV field.');
   row.push(field); if (row.some(Boolean)) rows.push(row);
   return rows;
 }
@@ -39,12 +39,12 @@ export function parseHatvpCatalog(csv, { retrievedAt = new Date().toISOString(),
   const [rawHeaders, ...lines] = parseDelimited(String(csv).replace(/^\uFEFF/, ''));
   const headers = rawHeaders || [];
   for (const required of ['prenom', 'nom', 'type_document', 'date_publication', 'date_depot', 'nom_fichier', 'url_dossier']) {
-    if (!headers.includes(required)) throw new Error('Schéma catalogue HATVP non reconnu.');
+    if (!headers.includes(required)) throw new Error('Unrecognised HATVP catalogue schema.');
   }
   const items = [];
   let skipped = 0;
   for (const cells of lines) {
-    if (cells.length !== headers.length) throw new Error('Ligne CSV HATVP incohérente.');
+    if (cells.length !== headers.length) throw new Error('Inconsistent HATVP CSV row.');
     const row = Object.fromEntries(headers.map((name, i) => [name, cells[i].trim()]));
     // Exclure les fiches en cours, dispensées, non publiées et les dates futures.
     if (!row.nom_fichier?.endsWith('.pdf') || !isValidCivilDate(row.date_publication) || row.date_publication > today) { skipped++; continue; }
@@ -89,41 +89,41 @@ export function parseDisclosedRange(text) {
 
 /** Import US volontairement humain : aucune acceptation automatique des conditions eFD. */
 export function normalizeUsDisclosure(input, { retrievedAt = new Date().toISOString() } = {}) {
-  if (!input || !['house_clerk', 'senate_efd'].includes(input.source)) throw new Error('Source US non autorisée.');
-  if (input.reviewed !== true || input.lawful_access_confirmed !== true) throw new Error('Revue humaine et accès licite à confirmer.');
+  if (!input || !['house_clerk', 'senate_efd'].includes(input.source)) throw new Error('Unauthorised US source.');
+  if (input.reviewed !== true || input.lawful_access_confirmed !== true) throw new Error('Human review and lawful access to be confirmed.');
   const sourceUrl = politicalSourceUrl(input.source_url, input.source);
-  if (!sourceUrl || !/^[A-Za-z0-9_.:-]{1,150}$/.test(input.source_id || '')) throw new Error('Identité ou URL source invalide.');
-  if (['person_name','person_id','document_type'].some((key) => typeof input[key] !== 'string' || !input[key].trim())) throw new Error('Déclarant et document requis.');
-  if (!['document', 'transaction'].includes(input.record_kind)) throw new Error('Nature de déclaration invalide.');
+  if (!sourceUrl || !/^[A-Za-z0-9_.:-]{1,150}$/.test(input.source_id || '')) throw new Error('Invalid identity or source URL.');
+  if (['person_name','person_id','document_type'].some((key) => typeof input[key] !== 'string' || !input[key].trim())) throw new Error('Filer and document required.');
+  if (!['document', 'transaction'].includes(input.record_kind)) throw new Error('Invalid disclosure type.');
   for (const key of ['transaction_date', 'filing_date', 'publication_date']) {
-    if (input[key] != null && (!isValidCivilDate(input[key]) || input[key] > retrievedAt.slice(0, 10))) throw new Error(`Date invalide : ${key}`);
+    if (input[key] != null && (!isValidCivilDate(input[key]) || input[key] > retrievedAt.slice(0, 10))) throw new Error(`Invalid date: ${key}`);
   }
-  if (!input.filing_date) throw new Error('Date de dépôt requise.');
-  if (input.record_kind === 'transaction' && (!input.transaction_date || !['purchase', 'sale', 'exchange', 'other'].includes(input.transaction_type) || !input.asset_name)) throw new Error('Opération incomplète.');
+  if (!input.filing_date) throw new Error('Filing date required.');
+  if (input.record_kind === 'transaction' && (!input.transaction_date || !['purchase', 'sale', 'exchange', 'other'].includes(input.transaction_type) || !input.asset_name)) throw new Error('Incomplete transaction.');
   for (const key of ['amount_min', 'amount_max']) {
-    if (input[key] != null && (typeof input[key] !== 'number' || !Number.isFinite(input[key]) || input[key] < 0)) throw new Error('Fourchette de montant invalide.');
+    if (input[key] != null && (typeof input[key] !== 'number' || !Number.isFinite(input[key]) || input[key] < 0)) throw new Error('Invalid amount range.');
   }
-  if (input.amount_min != null && input.amount_max != null && input.amount_min > input.amount_max) throw new Error('Fourchette inversée.');
-  if (input.ticker != null && (!/^[A-Za-z0-9.^_-]{1,24}$/.test(input.ticker) || input.ticker_verified !== true)) throw new Error('Correspondance ticker à vérifier humainement.');
-  if (input.record_kind === 'document' && [input.ticker, input.transaction_date, input.transaction_type, input.amount_min, input.amount_max].some((v) => v != null)) throw new Error('Un document ne doit pas être assimilé à une transaction.');
-  if (input.currency != null && !/^[A-Z]{3}$/.test(input.currency)) throw new Error('Devise invalide.');
-  if (input.owner_type != null && !OWNER_TYPES.includes(input.owner_type)) throw new Error(`Titulaire invalide (${OWNER_TYPES.join(', ')}).`);
-  if (input.record_kind === 'document' && (input.owner_type != null || input.amount_range_text != null)) throw new Error('Un document ne doit pas être assimilé à une transaction.');
+  if (input.amount_min != null && input.amount_max != null && input.amount_min > input.amount_max) throw new Error('Inverted range.');
+  if (input.ticker != null && (!/^[A-Za-z0-9.^_-]{1,24}$/.test(input.ticker) || input.ticker_verified !== true)) throw new Error('Ticker match requires human verification.');
+  if (input.record_kind === 'document' && [input.ticker, input.transaction_date, input.transaction_type, input.amount_min, input.amount_max].some((v) => v != null)) throw new Error('A document must not be treated as a transaction.');
+  if (input.currency != null && !/^[A-Z]{3}$/.test(input.currency)) throw new Error('Invalid currency.');
+  if (input.owner_type != null && !OWNER_TYPES.includes(input.owner_type)) throw new Error(`Invalid owner (${OWNER_TYPES.join(', ')}).`);
+  if (input.record_kind === 'document' && (input.owner_type != null || input.amount_range_text != null)) throw new Error('A document must not be treated as a transaction.');
   // Fourchette imprimée : conservée mot pour mot ; elle fixe les bornes si elles manquent et doit les confirmer sinon.
   let range = null;
   if (input.amount_range_text != null) {
     range = parseDisclosedRange(input.amount_range_text);
-    if (!range) throw new Error('Fourchette imprimée illisible.');
+    if (!range) throw new Error('Unreadable printed range.');
     for (const [key, value] of [['amount_min', range.min], ['amount_max', range.max]]) {
-      if (input[key] != null && input[key] !== value) throw new Error(`Fourchette imprimée et ${key} incohérents.`);
+      if (input[key] != null && input[key] !== value) throw new Error(`Printed range and ${key} are inconsistent.`);
     }
-    if (range.max === null && input.amount_max != null) throw new Error('Fourchette ouverte : amount_max doit rester vide.');
+    if (range.max === null && input.amount_max != null) throw new Error('Open range: amount_max must stay empty.');
   }
   const clean = {};
   for (const key of ['person_id', 'person_name', 'role', 'document_type', 'record_kind', 'asset_name', 'transaction_type', 'transaction_date', 'filing_date', 'publication_date', 'amount_min', 'amount_max', 'currency']) {
     clean[key] = input[key] ?? null;
-    if (!['amount_min','amount_max'].includes(key) && clean[key] !== null && typeof clean[key] !== 'string') throw new Error('Type de champ invalide.');
-    if (typeof clean[key] === 'string' && clean[key].length > 1000) throw new Error('Champ trop long.');
+    if (!['amount_min','amount_max'].includes(key) && clean[key] !== null && typeof clean[key] !== 'string') throw new Error('Invalid field type.');
+    if (typeof clean[key] === 'string' && clean[key].length > 1000) throw new Error('Field too long.');
   }
   if (range) {
     clean.amount_min = range.min;
@@ -148,7 +148,7 @@ export function persistPolitical(db, items, { catalogSnapshot = false } = {}) {
   db.exec('SAVEPOINT political_import');
   try {
     if (catalogSnapshot) {
-      if (!items.length || items.some((item) => item.source !== 'hatvp')) throw new Error('Snapshot HATVP incomplet ou vide.');
+      if (!items.length || items.some((item) => item.source !== 'hatvp')) throw new Error('Incomplete or empty HATVP snapshot.');
       db.prepare("UPDATE political_disclosures SET is_current=0 WHERE source='hatvp'").run();
     }
     for (const item of items) statement.run(...FIELDS.map((f) => item[f] ?? null), item.retrieved_at, item.retrieved_at);
@@ -162,15 +162,15 @@ export function persistPolitical(db, items, { catalogSnapshot = false } = {}) {
 /** Corps borné, pas de redirection, timeout couvrant aussi la lecture. */
 export async function fetchHatvpCatalog({ fetchImpl = fetch, timeoutMs = 20_000 } = {}) {
   const response = await fetchImpl(HATVP_CATALOG_URL, { redirect: 'error', signal: AbortSignal.timeout(timeoutMs), headers: { Accept: 'text/csv' } });
-  if (!response.ok) throw new Error('Catalogue HATVP indisponible.');
+  if (!response.ok) throw new Error('HATVP catalogue unavailable.');
   const chunks = []; let size = 0;
   for await (const chunk of response.body) {
     size += chunk.byteLength;
-    if (size > 32_000_000) { await response.body.cancel?.().catch(() => {}); throw new Error('Catalogue HATVP trop volumineux.'); }
+    if (size > 32_000_000) { await response.body.cancel?.().catch(() => {}); throw new Error('HATVP catalogue too large.'); }
     chunks.push(Buffer.from(chunk));
   }
   const result = parseHatvpCatalog(Buffer.concat(chunks).toString('utf8'));
-  if (!result.items.length) throw new Error('Catalogue HATVP vide : aucune désactivation automatique.');
+  if (!result.items.length) throw new Error('Empty HATVP catalogue: no automatic deactivation.');
   return { ...result, snapshot_complete: true };
 }
 

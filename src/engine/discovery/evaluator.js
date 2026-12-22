@@ -67,7 +67,7 @@ function dateMapForBars(barsBySymbol) {
 export function purgedDevelopmentIndices(dataset, horizon, holdoutStart, embargo = 0) {
   const dateIndex = new Map(dataset.dates.map((date, index) => [date, index]));
   const startIndex = dateIndex.get(holdoutStart);
-  if (!Number.isFinite(startIndex)) throw new RangeError(`Date de holdout inconnue : ${holdoutStart}`);
+  if (!Number.isFinite(startIndex)) throw new RangeError(`Unknown holdout date: ${holdoutStart}`);
   const lastAllowed = startIndex - Math.max(0, embargo) - 1;
   const result = [];
   for (let index = 0; index < dataset.rows.length; index += 1) {
@@ -238,7 +238,7 @@ export class DiscoveryEvaluator {
       : this.selectedFeatures({ fold, foldIndex, horizon, field, featureIds, selection, resource });
     const modelType = candidate.model?.type || 'ridge';
     if (!selected.selected.length && !['mean', 'zero'].includes(modelType)) {
-      throw new RangeError(`Aucune variable exploitable pour ${modelType} sur le pli ${foldIndex}.`);
+      throw new RangeError(`No usable feature for ${modelType} on fold ${foldIndex}.`);
     }
     const X = this.matrix(selected.selected);
     const targets = this.targets(horizon, field);
@@ -247,7 +247,7 @@ export class DiscoveryEvaluator {
     if (plan.trainRowCap && trainIndices.length > plan.trainRowCap) trainIndices = trainIndices.slice(-plan.trainRowCap);
     const fitIndices = trainIndices.filter((index) => Number.isFinite(targets[index]));
     const testIndices = fold.test.filter((index) => Number.isFinite(targets[index]));
-    if (fitIndices.length < 10 || !testIndices.length) throw new RangeError(`Pli ${foldIndex} insuffisant (train=${fitIndices.length}, test=${testIndices.length}).`);
+    if (fitIndices.length < 10 || !testIndices.length) throw new RangeError(`Insufficient fold ${foldIndex} (train=${fitIndices.length}, test=${testIndices.length}).`);
     const XTrain = fitIndices.map((index) => X[index]);
     const yTrain = fitIndices.map((index) => targets[index]);
     const XTest = testIndices.map((index) => X[index]);
@@ -380,7 +380,7 @@ export class DiscoveryEvaluator {
       }
     }
     if (!predictions.length) {
-      const error = new Error(`Aucune prévision produite : ${failures.map((item) => `pli ${item.fold}: ${item.error}`).join(' | ')}`);
+      const error = new Error(`No forecast produced: ${failures.map((item) => `fold ${item.fold}: ${item.error}`).join(' | ')}`);
       error.failures = failures;
       throw error;
     }
@@ -397,7 +397,7 @@ export class DiscoveryEvaluator {
     let portfolio = null;
     if (runPortfolio && metrics.dates >= 3) {
       try { portfolio = this.portfolioFromPredictions(predictions, candidate); }
-      catch (error) { failures.push({ fold: null, error: `portefeuille: ${error?.message || error}` }); }
+      catch (error) { failures.push({ fold: null, error: `portfolio: ${error?.message || error}` }); }
     }
     const backtestMetrics = portfolio?.result.metrics || null;
     const modelComplexity = foldResults.length

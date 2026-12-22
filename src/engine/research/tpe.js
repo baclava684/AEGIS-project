@@ -41,10 +41,10 @@ export function* tpeInspiredSuggestions(observations, dimensions, {
   maxAttempts = count * 50,
 } = {}) {
   const axes = Object.entries(dimensions || {});
-  if (!axes.length || axes.some(([, values]) => !Array.isArray(values) || values.length === 0)) throw new RangeError('Dimensions de TPE vides ou invalides.');
+  if (!axes.length || axes.some(([, values]) => !Array.isArray(values) || values.length === 0)) throw new RangeError('Empty or invalid TPE dimensions.');
   if (!Array.isArray(observations) || !Number.isInteger(count) || count < 0 || !Number.isInteger(seed) ||
       !(goodFraction > 0 && goodFraction < 1) || !(priorWeight > 0) || !(explorationFraction >= 0 && explorationFraction <= 1) ||
-      !Number.isInteger(maxAttempts) || maxAttempts < count) throw new RangeError('Paramètres de TPE invalides.');
+      !Number.isInteger(maxAttempts) || maxAttempts < count) throw new RangeError('Invalid TPE parameters.');
   const valid = observations.map((item) => ({ configuration: item?.configuration || item, score: Number(item?.score) }))
     .filter((item) => item.configuration && Number.isFinite(item.score));
   if (valid.length < 4) {

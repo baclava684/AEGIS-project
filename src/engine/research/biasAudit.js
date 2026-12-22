@@ -25,7 +25,7 @@
 import { bollinger, ema, macd, rsi, sma } from '../indicators.js';
 import { computeAlpha158 } from './alpha158.js';
 
-export const BIAS_AUDIT_VERSION = 'meridien-bias-audit-1.0.0';
+export const BIAS_AUDIT_VERSION = 'aegis-bias-audit-1.0.0';
 export const DEFAULT_STARTUPS = Object.freeze([20, 40, 80, 100, 150, 300, 500]);
 const DEFAULT_TOLERANCE = 1e-9;
 
@@ -43,18 +43,18 @@ function differs(a, b, tolerance) {
 }
 
 function assertSeries(series) {
-  if (!Array.isArray(series)) throw new TypeError('`series` doit être un tableau.');
+  if (!Array.isArray(series)) throw new TypeError('`series` must be an array.');
 }
 
 /** Normalise le retour de `compute` en { nom: tableau } et vérifie l'alignement. */
 function computeColumns(compute, slice) {
   const result = compute(slice);
   const columns = result && typeof result === 'object' && result.columns && typeof result.columns === 'object' ? result.columns : result;
-  if (!columns || typeof columns !== 'object') throw new TypeError('`compute` doit retourner un objet { colonne: tableau }.');
+  if (!columns || typeof columns !== 'object') throw new TypeError('`compute` must return an object { column: array }.');
   for (const [name, column] of Object.entries(columns)) {
-    if (!column || typeof column.length !== 'number') throw new TypeError(`Colonne « ${name} » : tableau attendu.`);
+    if (!column || typeof column.length !== 'number') throw new TypeError(`Column “${name}”: array expected.`);
     if (column.length !== slice.length) {
-      throw new RangeError(`Colonne « ${name} » : longueur ${column.length} ≠ ${slice.length} (sortie non alignée sur l'entrée).`);
+      throw new RangeError(`Column “${name}”: length ${column.length} ≠ ${slice.length} (output not aligned with input).`);
     }
   }
   return columns;
@@ -62,7 +62,7 @@ function computeColumns(compute, slice) {
 
 /** Points de contrôle répartis uniformément dans [first, last] (entiers distincts). */
 export function spreadCheckpoints(length, count, { first = 0 } = {}) {
-  if (!Number.isInteger(count) || count < 1) throw new RangeError('`count` doit être un entier ≥ 1.');
+  if (!Number.isInteger(count) || count < 1) throw new RangeError('`count` must be an integer ≥ 1.');
   const last = length - 2; // la dernière barre ne peut pas révéler d'anticipation (aucun futur)
   if (last < first) return [];
   if (count === 1) return [last];
@@ -89,7 +89,7 @@ export function lookaheadAudit(series, compute, {
   compareHistory = true,
 } = {}) {
   assertSeries(series);
-  if (typeof compute !== 'function') throw new TypeError('`compute` doit être une fonction.');
+  if (typeof compute !== 'function') throw new TypeError('`compute` must be a function.');
   const reference = computeColumns(compute, series);
   const points = (checkpoints ?? spreadCheckpoints(series.length, checkpointCount, { first: minIndex }))
     .filter((t) => Number.isInteger(t) && t >= 0 && t < series.length - 1);
@@ -139,9 +139,9 @@ export function lookaheadAudit(series, compute, {
  */
 export function recursiveAudit(series, compute, { startups = DEFAULT_STARTUPS, tolerancePct = 0.1 } = {}) {
   assertSeries(series);
-  if (typeof compute !== 'function') throw new TypeError('`compute` doit être une fonction.');
-  if (series.length < 2) throw new RangeError('Série trop courte pour un audit d\'amorçage (≥ 2 barres).');
-  if (!(tolerancePct >= 0)) throw new RangeError('`tolerancePct` doit être ≥ 0.');
+  if (typeof compute !== 'function') throw new TypeError('`compute` must be a function.');
+  if (series.length < 2) throw new RangeError('Series too short for a warm-up audit (≥ 2 bars).');
+  if (!(tolerancePct >= 0)) throw new RangeError('`tolerancePct` must be ≥ 0.');
   const sizes = [...new Set(startups)]
     .filter((s) => Number.isInteger(s) && s >= 1 && s + 1 < series.length)
     .sort((a, b) => a - b);
@@ -183,16 +183,16 @@ export function recursiveAudit(series, compute, { startups = DEFAULT_STARTUPS, t
 
 /** Tableau texte lisible (rapport CLI / note de recherche) d'un `recursiveAudit`. */
 export function formatRecursiveTable(audit, { digits = 3 } = {}) {
-  const header = ['indicateur', ...audit.startups.map(String), 'amorçage stable'];
+  const header = ['indicator', ...audit.startups.map(String), 'stable warm-up'];
   const lines = audit.columns.map((row) => [
     row.name,
     ...audit.startups.map((s) => {
       const d = row.deviationsPct[s];
-      if (d === null) return 'n/d';
+      if (d === null) return 'n/a';
       if (Math.abs(d) < 1e-9) return '-';
       return `${d.toFixed(digits)} %`;
     }),
-    row.minStableStartup === null ? 'non atteint' : String(row.minStableStartup),
+    row.minStableStartup === null ? 'not reached' : String(row.minStableStartup),
   ]);
   const widths = header.map((h, i) => Math.max(h.length, ...lines.map((l) => l[i].length)));
   const fmt = (cells) => `| ${cells.map((c, i) => c.padEnd(widths[i])).join(' | ')} |`;
@@ -223,7 +223,7 @@ export function technicalIndicatorColumns(bars) {
  * @param {Array<{date?: string, open: number, high: number, low: number, close: number, volume: number}>} bars
  * @param {{checkpointCount?: number, startups?: number[], tolerancePct?: number, alpha158Windows?: number[]}} [options]
  */
-export function auditMeridienFeatures(bars, { checkpointCount = 8, startups = DEFAULT_STARTUPS, tolerancePct = 0.1, alpha158Windows } = {}) {
+export function auditAegisFeatures(bars, { checkpointCount = 8, startups = DEFAULT_STARTUPS, tolerancePct = 0.1, alpha158Windows } = {}) {
   const alpha = (slice) => computeAlpha158(slice, alpha158Windows ? { windows: alpha158Windows } : {}).columns;
   const minIndex = Math.min(60, Math.max(0, bars.length - 2));
   const families = { technical: technicalIndicatorColumns, alpha158: alpha };

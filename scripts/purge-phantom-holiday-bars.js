@@ -79,12 +79,12 @@ async function main() {
     }
     if (json) console.log(JSON.stringify(report, null, 2));
     else {
-      console.log(`Barres fantômes de jour férié : ${report.phantom_bars} (${report.mode})`);
+      console.log(`Phantom holiday bars: ${report.phantom_bars} (${report.mode})`);
       for (const [key, n] of Object.entries(report.phantom_by_date)) console.log(`  ${key} : ${n}`);
-      console.log(`Barres de jour férié avec volume ou amplitude (conservées, à examiner) : ${report.suspicious_holiday_bars_kept}`);
+      console.log(`Holiday bars with volume or range (kept, to be examined): ${report.suspicious_holiday_bars_kept}`);
       for (const [key, n] of Object.entries(report.suspicious_by_date)) console.log(`  ${key} : ${n}`);
-      if (report.backup) console.log(`Sauvegarde vérifiée : ${report.backup.path} ; ${report.deleted} lignes supprimées.`);
-      else if (!apply && report.phantom_bars) console.log('Simulation : relancer avec --apply (service arrêté) pour supprimer après sauvegarde vérifiée.');
+      if (report.backup) console.log(`Backup verified: ${report.backup.path}; ${report.deleted} rows deleted.`);
+      else if (!apply && report.phantom_bars) console.log('Simulation: rerun with --apply (service stopped) to delete after a verified backup.');
     }
   } finally {
     db.close();
@@ -93,7 +93,7 @@ async function main() {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   main().catch((err) => {
-    console.error(`Erreur : ${err.message}`);
+    console.error(`Error: ${err.message}`);
     process.exitCode = 1;
   });
 }

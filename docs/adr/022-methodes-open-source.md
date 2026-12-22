@@ -1,25 +1,25 @@
-# ADR-022 — Méthodes portées depuis les projets open source
+# ADR-022 — Methods ported from open source projects
 
-- **Date** : 2026-12-22
-- **Statut** : accepté
+- **Date**: 2026-12-22
+- **Status**: accepted
 
-## Contexte
+## Context
 
-Les projets cités dans la demande initiale contiennent des méthodes utiles, mais AEGIS ne doit rien activer sans preuve.
+The projects cited in the initial request contain useful methods, but AEGIS must not activate anything without evidence.
 
-## Décision
+## Decision
 
-1. **Porter les formules, pas les dépendances.** Qlib (modèle linéaire, TopkDropout), FinRL (turbulence), PyPortfolioOpt
-   (Ledoit-Wolf, variance minimale) et Riskfolio-Lib (CDaR) sont réécrits en JavaScript et testés.
-2. **Une barrière propre aux méthodes de protection**, fixée avant le calcul : pertes plus faibles que la référence à même
-   exposition, au moins 60 % des périodes gagnées, Sharpe non dégradé.
-3. **Limiteur de cadence** inspiré de NautilusTrader : 20 achats demandés par jour par défaut, refus compris. Une boucle
-   s'arrête seule. Les ventes ne sont jamais freinées.
-4. **Part de risque et poids les plus calmes** sur la page Risque, en lecture seule.
-5. Une nouvelle version de l'étude retire l'ancienne du registre.
+1. **Port the formulas, not the dependencies.** Qlib (linear model, TopkDropout), FinRL (turbulence), PyPortfolioOpt
+   (Ledoit-Wolf, minimum variance) and Riskfolio-Lib (CDaR) are rewritten in JavaScript and tested.
+2. **A gate specific to protection methods**, set before the computation: losses smaller than the benchmark at the same
+   exposure, at least 60% of periods won, Sharpe not degraded.
+3. **Rate limiter** inspired by NautilusTrader: 20 purchases requested per day by default, rejections included. A loop
+   stops on its own. Sales are never throttled.
+4. **Risk contribution and calmest weights** on the Risk page, read-only.
+5. A new version of the study removes the old one from the registry.
 
-## Conséquences
+## Consequences
 
-- Les six méthodes sont rejetées et ne peuvent pas être activées. Voir `docs/research/AEGIS-VALIDATION-2026-12.md`.
-- LEAN, vectorbt et backtesting.py n'apportent rien de plus ici : statistiques, balayages et exécution existent déjà.
-- `src/risk/` importe `src/engine/quant/allocation.js`, qui ne contient que des mathématiques : l'indépendance est conservée.
+- All six methods are rejected and cannot be activated. See `docs/research/AEGIS-VALIDATION-2026-12.md`.
+- LEAN, vectorbt and backtesting.py bring nothing more here: statistics, sweeps and execution already exist.
+- `src/risk/` imports `src/engine/quant/allocation.js`, which contains only mathematics: independence is preserved.

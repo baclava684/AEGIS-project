@@ -28,7 +28,7 @@ import { PROVIDER_CATALOG, classifyTestResponse } from '../src/ingestion/provide
 import { invokeMcpTool } from '../src/mcp/tools.js';
 
 function makeDb() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-fabric-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-fabric-'));
   const db = openDatabase(path.join(dir, 'test.db'));
   migrateUp(db);
   return {
@@ -53,7 +53,7 @@ test('US Treasury CSV : parsing par nom d’en-tête (1.5 Month, cellules vides 
   assert.equal(y10.unit, '%');
   assert.equal(y10.source, 'live:us-treasury-cmt');
   assert.ok(y10.direction > 0);
-  assert.throws(() => parseUsTreasuryCsv('<html>error</html>'), /invalide/);
+  assert.throws(() => parseUsTreasuryCsv('<html>error</html>'), /[Ii]nvalid/);
 });
 
 test('FRED CSV : observation_date et DATE historique, valeurs "." ignorées', () => {
@@ -195,7 +195,7 @@ test('Quotas horaires & réserve de priorité (20 %) + score de fiabilité', () 
 
     // Quota horaire Tiingo
     consumeProviderQuota(db, 'tiingo', { cost: 50, now: t });
-    assert.throws(() => consumeProviderQuota(db, 'tiingo', { cost: 1, now: t }), /par heure/);
+    assert.throws(() => consumeProviderQuota(db, 'tiingo', { cost: 1, now: t }), /per hour/);
     const usage = getProviderUsageSummary(db, { now: t });
     assert.equal(usage.tiingo.hour_used, 50);
     assert.equal(usage.tiingo.hour_limit, 50);
@@ -258,19 +258,19 @@ test('MacroFeatures & Snapshot US/EU + régimes (constructive / late_cycle / str
     const now = '2026-12-16T08:00:00Z';
     const add = (id, theme, ind, val, unit, period, src) => ins.run(id, theme, ind, val, unit, period, '[]', src, now, now);
 
-    add('ecb_deposit_rate_2026-12-15', 'BCE', 'Taux facilité de dépôt BCE', 2.5, '%', '2026-12-15', 'live:ecb-sdmx');
+    add('ecb_deposit_rate_2026-12-15', 'BCE', 'ECB deposit facility rate', 2.5, '%', '2026-12-15', 'live:ecb-sdmx');
     add('ecb_yield_2y_2026-12-15', 'BCE', 'Rendement souverain AAA 2 ans', 2.1, '%', '2026-12-15', 'live:ecb-sdmx');
     add('ecb_yield_10y_2026-12-15', 'BCE', 'Rendement souverain AAA 10 ans', 2.8, '%', '2026-12-15', 'live:ecb-sdmx');
-    add('ust_yield_3m_2026-12-15', 'US', 'Rendement US Treasury 3 mois (CMT)', 4.25, '%', '2026-12-15', 'live:us-treasury-cmt');
-    add('ust_yield_2y_2026-12-15', 'US', 'Rendement US Treasury 2 ans (CMT)', 4.5, '%', '2026-12-15', 'live:us-treasury-cmt');
-    add('ust_yield_10y_2026-12-15', 'US', 'Rendement US Treasury 10 ans (CMT)', 4.9, '%', '2026-12-15', 'live:us-treasury-cmt');
-    add('fred_vix_2026-12-15', 'Stress', 'Indice VIX (CBOE)', 16.5, 'pts', '2026-12-15', 'live:fred-csv');
+    add('ust_yield_3m_2026-12-15', 'US', 'US Treasury 3M yield (CMT)', 4.25, '%', '2026-12-15', 'live:us-treasury-cmt');
+    add('ust_yield_2y_2026-12-15', 'US', 'US Treasury 2Y yield (CMT)', 4.5, '%', '2026-12-15', 'live:us-treasury-cmt');
+    add('ust_yield_10y_2026-12-15', 'US', 'US Treasury 10Y yield (CMT)', 4.9, '%', '2026-12-15', 'live:us-treasury-cmt');
+    add('fred_vix_2026-12-15', 'Stress', 'VIX index (CBOE)', 16.5, 'pts', '2026-12-15', 'live:fred-csv');
 
-    add('eurostat_unrate_ea20_2026-11', 'Emploi', 'Taux de chômage zone euro (Eurostat EA20)', 6.3, '%', '2026-11', 'live:eurostat-jsonstat:une_rt_m');
-    add('eurostat_hicp_rate_ea_2026-11', 'Inflation', 'IPCH zone euro — glissement annuel (Eurostat)', 2.1, '%', '2026-11', 'live:eurostat-jsonstat:prc_hicp_minr');
+    add('eurostat_unrate_ea20_2026-11', 'Emploi', 'Euro area unemployment rate (Eurostat EA20)', 6.3, '%', '2026-11', 'live:eurostat-jsonstat:une_rt_m');
+    add('eurostat_hicp_rate_ea_2026-11', 'Inflation', 'Euro area HICP — year on year (Eurostat)', 2.1, '%', '2026-11', 'live:eurostat-jsonstat:prc_hicp_minr');
     add('fred_t10yie_2026-12-15', 'Inflation', 'Anticipations inflation US 10 ans (Breakeven T10YIE)', 2.35, '%', '2026-12-15', 'live:fred-csv');
     add('fred_dfii10_2026-12-15', 'US', 'Taux réel US 10 ans (TIPS DFII10)', 2.1, '%', '2026-12-15', 'live:fred-csv');
-    add('fred_dxy_broad_2026-12-15', 'Devises', 'Indice dollar US pondéré large (DTWEXBGS)', 124.2, 'pts', '2026-12-15', 'live:fred-csv');
+    add('fred_dxy_broad_2026-12-15', 'Devises', 'Broad weighted US dollar index (DTWEXBGS)', 124.2, 'pts', '2026-12-15', 'live:fred-csv');
 
     const snap = buildMacroSnapshot(db);
     assert.ok(snap.stress.length === 1);
@@ -300,10 +300,10 @@ test('MacroFeatures & Snapshot US/EU + régimes (constructive / late_cycle / str
     assert.equal(fp.features.eu_unemployment_pct.value, 6.3);
     assert.equal(fp.features.inflation_eur_pct.value, 2.1); // repli Eurostat prc_hicp_minr
 
-    add('fred_vix_2026-12-16', 'Stress', 'Indice VIX (CBOE)', 28.0, 'pts', '2026-12-16', 'live:fred-csv');
+    add('fred_vix_2026-12-16', 'Stress', 'VIX index (CBOE)', 28.0, 'pts', '2026-12-16', 'live:fred-csv');
     assert.equal(buildMacroFeatures(db).regime, 'stress');
 
-    add('fred_hy_oas_2026-12-16', 'Stress', 'Spread crédit US High Yield OAS', 7.1, '%', '2026-12-16', 'live:fred-csv');
+    add('fred_hy_oas_2026-12-16', 'Stress', 'US High Yield OAS credit spread', 7.1, '%', '2026-12-16', 'live:fred-csv');
     assert.equal(buildMacroFeatures(db).regime, 'crisis');
 
     assert.equal(buildMacroFeatures(db, { asOf: '2020-01-01T00:00:00Z' }).observed_count, 0);
@@ -340,7 +340,7 @@ test('Eurostat JSON-stat 2.0 : parsing objet/tableau, statuts p/e, rejet vide et
   assert.equal(arrRows[2].value, 2.1);
 
   // HTTP 200 vide (mauvais code filtre Eurostat) doit échouer explicitement
-  assert.throws(() => parseEurostatJsonStat({ id: [], size: [], dimension: {}, value: {} }, EUROSTAT_CORE_SERIES[0]), /absente|invalide/i);
+  assert.throws(() => parseEurostatJsonStat({ id: [], size: [], dimension: {}, value: {} }, EUROSTAT_CORE_SERIES[0]), /missing|Invalid/i);
 
   const { db, close } = makeDb();
   try {
@@ -424,7 +424,7 @@ test('Cache HTTP conditionnel ETag/304 sur BCE SDMX, AMF BDIF et SEC CompanyFact
       assert.equal(init.headers['If-None-Match'], '"sec-1"');
       return new Response(null, { status: 304 });
     };
-    const secCfg = { secContactEmail: 'research@meridien.local', liveFetchTimeoutMs: 5000 };
+    const secCfg = { secContactEmail: 'research@aegis.local', liveFetchTimeoutMs: 5000 };
     const s1 = await fetchSecCompanyFacts('AAPL', { config: secCfg, db, fetchImpl: secFetch, ttlMs: 60_000 });
     assert.equal(s1.length, 1);
     // Hit frais (ne rappelle pas companyfacts)
@@ -490,7 +490,7 @@ test('Consensus devise (GBX vs GBP) & purge cache / observations', () => {
 
 test('API + MCP + consensus + purge cache + pipeline épistémique + catalogue 31 fournisseurs (27 Data Fabric + 4 référentiel/macro/GDELT)', async (t) => {
   assert.equal(PROVIDER_CATALOG.length, 31);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-fabric-api-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-fabric-api-'));
   const ctx = await createAppContext({
     startScheduler: false, skipBootstrapSync: true, silentLogs: true,
     adapters: {
@@ -607,10 +607,10 @@ test('API + MCP + consensus + purge cache + pipeline épistémique + catalogue 3
 
   // Pipeline épistémique expose régime macro & consensus cours
   ctx.db.prepare('INSERT INTO macro_signals (id, theme, indicator, value, unit, period, direction, impact_duration_days, severity, sectors_json, source, schema_version, created, updated) VALUES (?, ?, ?, ?, ?, ?, 0, 10, 0.2, ?, ?, 1, ?, ?)')
-    .run('fred_vix_2026-12-15', 'Stress', 'Indice VIX (CBOE)', 15.2, 'pts', '2026-12-15', '[]', 'live:fred-csv', '2026-12-15T10:00:00Z', '2026-12-15T10:00:00Z');
+    .run('fred_vix_2026-12-15', 'Stress', 'VIX index (CBOE)', 15.2, 'pts', '2026-12-15', '[]', 'live:fred-csv', '2026-12-15T10:00:00Z', '2026-12-15T10:00:00Z');
   const analysis = await ctx.pipeline.runForCompany('AIR.PA', { horizon: '1M' });
-  assert.ok(analysis.forecast.epistemic.faits.some((f) => f.includes('Consensus cours multi-sources')));
-  assert.ok(analysis.forecast.epistemic.faits.some((f) => f.includes('Régime macro observé')));
+  assert.ok(analysis.forecast.epistemic.faits.some((f) => f.includes('Multi-source price consensus')));
+  assert.ok(analysis.forecast.epistemic.faits.some((f) => f.includes('Observed macro regime')));
 
   // 3 nouveaux outils MCP read:data
   const mcpHealth = await invokeMcpTool({ toolName: 'get_provider_health', args: {}, principal: writer, ctx });

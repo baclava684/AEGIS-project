@@ -20,7 +20,7 @@ function fixtureDb() {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   // AAA : deux versements dans la fenêtre, l'un présent chez deux sources au même montant ; un ancien hors fenêtre.
   div.run('a1', 'AAA', 2026, 'Acompte', 1.0, 99, null, '2026-05-10', '2026-05-15', 'EUR', 'paid', 'live:dividends-feed', NOW, NOW);
-  div.run('a1y', 'AAA', 2026, 'Dividende Yahoo', 1.0, null, null, '2026-05-10', null, 'EUR', 'unknown', 'live:yahoo-dividends', NOW, NOW);
+  div.run('a1y', 'AAA', 2026, 'Yahoo dividend', 1.0, null, null, '2026-05-10', null, 'EUR', 'unknown', 'live:yahoo-dividends', NOW, NOW);
   div.run('a2', 'AAA', 2026, 'Solde', 1.5, null, null, '2026-11-20', null, 'EUR', 'paid', 'live:dividends-feed', NOW, NOW);
   div.run('a0', 'AAA', 2025, 'Solde', 1.4, null, null, '2025-11-20', null, 'EUR', 'paid', 'live:dividends-feed', NOW, NOW);
   div.run('a3', 'AAA', 2027, 'Annoncé', 1.2, null, '2026-12-01', '2027-01-20', '2027-01-25', 'EUR', 'announced', 'live:dividends-feed', NOW, NOW);
@@ -28,7 +28,7 @@ function fixtureDb() {
   div.run('b1', 'BBB', 2026, 'Q', 0.5, null, null, '2026-09-01', null, 'EUR', 'paid', 'live:dividends-feed', NOW, NOW);
   // CCC : deux sources divergentes pour la même ex-date.
   div.run('c1', 'CCC', 2026, 'Annuel', 2.0, null, null, '2026-06-01', null, 'EUR', 'paid', 'live:dividends-feed', NOW, NOW);
-  div.run('c1y', 'CCC', 2026, 'Dividende Yahoo', 2.2, null, null, '2026-06-01', null, 'EUR', 'unknown', 'live:yahoo-dividends', NOW, NOW);
+  div.run('c1y', 'CCC', 2026, 'Yahoo dividend', 2.2, null, null, '2026-06-01', null, 'EUR', 'unknown', 'live:yahoo-dividends', NOW, NOW);
   // DDD : rendement très élevé (cours effondré) → signalé, pas valorisé.
   div.run('d1', 'DDD', 2026, 'Annuel', 3.0, null, null, '2026-07-01', null, 'EUR', 'paid', 'live:dividends-feed', NOW, NOW);
   // EEE : données de démonstration uniquement → exclues.
@@ -86,7 +86,7 @@ test('Dividendes : consolidation multi-sources et fréquence observée', () => {
   const crossSource = consolidatePayments([
     { id: 'r', ex_date: '2026-05-01', amount: 1, currency: 'EUR', source: 'feed', label: 'Ordinaire' },
     { id: 's', ex_date: '2026-05-01', amount: 0.5, currency: 'EUR', source: 'feed', label: 'Exceptionnel' },
-    { id: 'y', ex_date: '2026-05-01', amount: 1.5, currency: 'EUR', source: 'yahoo', label: 'Dividende Yahoo' },
+    { id: 'y', ex_date: '2026-05-01', amount: 1.5, currency: 'EUR', source: 'yahoo', label: 'Yahoo dividend' },
   ]);
   assert.equal(crossSource[0].divergent, false);
   assert.equal(crossSource[0].amount, 1.5);
@@ -147,7 +147,7 @@ test('Rendement glissant : calcul exposé, doublon fusionné, divergence/devise/
     assert.ok(by.DDD.flags.includes('single_payment_in_window'));
     assert.equal(by.AAA.sustainability.payout_ratio, null);
     assert.deepEqual(out.data.slice(0, 2).map((r) => r.ticker), ['DDD', 'AAA'], 'classés en tête, indisponibles ensuite');
-    assert.ok(out.warnings.some((w) => w.includes('pas un meilleur investissement')));
+    assert.ok(out.warnings.some((w) => w.includes('not a better investment')));
     // Cours trop ancien.
     const stale = computeDividendYields(db, { asOf: '2026-12-31', ticker: 'AAA' });
     assert.equal(stale.data[0].unavailable_reason, 'stale_price');
@@ -166,7 +166,7 @@ test('API dividendes : validation stricte, démonstration exclue, page SPA servi
   const path = await import('node:path');
   const { createAppContext } = await import('../src/app.js');
   const { createHttpServer } = await import('../src/server.js');
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-div-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-div-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backup'), enableLiveFetch: false, enableLlm: false } });
   const server = createHttpServer(ctx);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -178,7 +178,7 @@ test('API dividendes : validation stricte, démonstration exclue, page SPA servi
   assert.ok(events.coverage.excluded_ineligible_sources > 0);
   const yields = await (await fetch(`${base}/api/v1/dividends/yields`)).json();
   assert.equal(yields.data.length, 0);
-  assert.ok(yields.warnings.some((w) => w.includes('pas un meilleur investissement')));
+  assert.ok(yields.warnings.some((w) => w.includes('not a better investment')));
   for (const url of ['/api/v1/dividends?timing=soon', '/api/v1/dividends?country=fr', '/api/v1/dividends?as_of=2099-01-01', '/api/v1/dividends?limit=0',
     '/api/v1/dividends?ticker=A&ticker=B', '/api/v1/dividends?sort=yield', '/api/v1/dividends?watchlist=yes', '/api/v1/dividends/yields?watchlist=2', '/api/v1/dividends/yields?timing=past', '/api/v1/dividends?from=2026-12-01&to=2026-01-01', '/api/v1/dividends/yields?currency=euro']) {
     assert.equal((await fetch(base + url)).status, 400, url);
@@ -246,7 +246,7 @@ test('Soutenabilité : taux de distribution sur 4 trimestres consécutifs publi�
     assert.ok(Math.abs(by.AAA.sustainability.payout_ratio - 2.5 / 4.5) < 1e-12);
     assert.ok(Math.abs(by.AAA.sustainability.earnings_cover - 4.5 / 2.5) < 1e-12);
     assert.equal(by.AAA.sustainability.free_cash_flow_cover, null);
-    assert.match(by.AAA.sustainability.currency_assumption, /devise de cotation/);
+    assert.match(by.AAA.sustainability.currency_assumption, /quote currency/);
     // DDD : BPA glissant −4,5 → pas de ratio.
     assert.equal(by.DDD.sustainability.payout_ratio, null);
     assert.deepEqual(by.DDD.sustainability.flags, ['non_positive_earnings']);

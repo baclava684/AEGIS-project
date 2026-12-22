@@ -12,12 +12,12 @@ export function configurationId(configuration) {
 
 /** Taille exacte du produit cartésien, sans allouer ses éléments. */
 export function searchSpaceSize(dimensions) {
-  if (!dimensions || typeof dimensions !== 'object' || Array.isArray(dimensions)) throw new TypeError('dimensions doit être un objet axe → valeurs.');
+  if (!dimensions || typeof dimensions !== 'object' || Array.isArray(dimensions)) throw new TypeError('dimensions must be an object axis → values.');
   let count = 1n;
   const axes = Object.entries(dimensions);
   if (!axes.length) return '0';
   for (const [name, values] of axes) {
-    if (!Array.isArray(values) || values.length === 0) throw new RangeError(`L’axe ${name} doit contenir au moins une valeur.`);
+    if (!Array.isArray(values) || values.length === 0) throw new RangeError(`Axis ${name} must contain at least one value.`);
     count *= BigInt(values.length);
   }
   return count.toString();
@@ -27,8 +27,8 @@ export function searchSpaceSize(dimensions) {
 export function* iterateGrid(dimensions, { limit = Infinity } = {}) {
   const axes = Object.entries(dimensions || {});
   if (!axes.length) return;
-  if (!(limit === Infinity || Number.isInteger(limit) && limit >= 0)) throw new RangeError('limit invalide.');
-  if (axes.some(([, values]) => !Array.isArray(values) || values.length === 0)) throw new RangeError('Chaque axe doit être non vide.');
+  if (!(limit === Infinity || Number.isInteger(limit) && limit >= 0)) throw new RangeError('Invalid limit.');
+  if (axes.some(([, values]) => !Array.isArray(values) || values.length === 0)) throw new RangeError('Every axis must be non-empty.');
   let yielded = 0;
   const walk = function* (index, current) {
     if (yielded >= limit) return;
@@ -62,8 +62,8 @@ function mulberry32(seed) {
 /** Baseline random-search déterministe avec déduplication exacte des configurations. */
 export function* randomConfigurations(dimensions, { samples = 1000, seed = 20261203, maxAttempts = samples * 30 } = {}) {
   const axes = Object.entries(dimensions || {});
-  if (!axes.length || axes.some(([, values]) => !Array.isArray(values) || values.length === 0)) throw new RangeError('Dimensions de recherche vides ou invalides.');
-  if (!Number.isInteger(samples) || samples < 0 || !Number.isInteger(seed) || !Number.isInteger(maxAttempts) || maxAttempts < samples) throw new RangeError('Paramètres de random search invalides.');
+  if (!axes.length || axes.some(([, values]) => !Array.isArray(values) || values.length === 0)) throw new RangeError('Empty or invalid search dimensions.');
+  if (!Number.isInteger(samples) || samples < 0 || !Number.isInteger(seed) || !Number.isInteger(maxAttempts) || maxAttempts < samples) throw new RangeError('Invalid random search parameters.');
   const random = mulberry32(seed);
   const seen = new Set();
   let attempts = 0;
@@ -85,8 +85,8 @@ export function* randomConfigurations(dimensions, { samples = 1000, seed = 20261
  * déduplication par corrélation des sorties lorsque l'on cherche des features.
  */
 export function deduplicateConfigurations(configurations, { numericTolerance = 0 } = {}) {
-  if (!Array.isArray(configurations)) throw new TypeError('configurations doit être un tableau.');
-  if (!Number.isFinite(numericTolerance) || numericTolerance < 0) throw new RangeError('numericTolerance invalide.');
+  if (!Array.isArray(configurations)) throw new TypeError('configurations must be an array.');
+  if (!Number.isFinite(numericTolerance) || numericTolerance < 0) throw new RangeError('Invalid numericTolerance.');
   const axes = [...new Set(configurations.flatMap((item) => Object.keys(item?.configuration || item || {})))].sort();
   const ranges = new Map(axes.map((axis) => {
     let min = Infinity, max = -Infinity;
@@ -132,11 +132,11 @@ export function successiveHalving(candidates, evaluate, {
   scoreFn = null,
   idFn = (candidate) => candidate?.id || configurationId(candidate?.configuration || candidate),
 } = {}) {
-  if (!Array.isArray(candidates) || typeof evaluate !== 'function') throw new TypeError('candidates et evaluate requis.');
+  if (!Array.isArray(candidates) || typeof evaluate !== 'function') throw new TypeError('candidates and evaluate are required.');
   if (!Array.isArray(budgets) || budgets.length < 1 || budgets.some((value, index) => !Number.isFinite(value) || value <= 0 || value > 1 || index > 0 && value <= budgets[index - 1])) {
-    throw new RangeError('budgets doit être croissant, dans (0, 1].');
+    throw new RangeError('budgets must be increasing, in (0, 1].');
   }
-  if (!Number.isInteger(eta) || eta < 2) throw new RangeError('eta doit être un entier ≥ 2.');
+  if (!Number.isInteger(eta) || eta < 2) throw new RangeError('eta must be an integer ≥ 2.');
   const seen = new Set();
   let active = candidates.filter((candidate) => {
     const id = idFn(candidate);
@@ -178,10 +178,10 @@ export function successiveHalving(candidates, evaluate, {
 
 /** Populations de configurations mutées autour des meilleurs parents (algorithme évolutionnaire simple). */
 export function* evolutionaryConfigurations(parents, dimensions, { count = 100, seed = 20261203, mutationRate = 0.35 } = {}) {
-  if (!Array.isArray(parents) || parents.length === 0) throw new RangeError('Au moins un parent est requis.');
-  if (!Number.isInteger(count) || count < 0 || !Number.isInteger(seed) || !(mutationRate > 0 && mutationRate <= 1)) throw new RangeError('Paramètres évolutionnaires invalides.');
+  if (!Array.isArray(parents) || parents.length === 0) throw new RangeError('At least one parent is required.');
+  if (!Number.isInteger(count) || count < 0 || !Number.isInteger(seed) || !(mutationRate > 0 && mutationRate <= 1)) throw new RangeError('Invalid evolutionary parameters.');
   const axes = Object.entries(dimensions || {});
-  if (axes.some(([, values]) => !Array.isArray(values) || values.length === 0)) throw new RangeError('Axe évolutionnaire vide.');
+  if (axes.some(([, values]) => !Array.isArray(values) || values.length === 0)) throw new RangeError('Empty evolutionary axis.');
   const rng = mulberry32(seed);
   const seen = new Set();
   for (let i = 0, attempts = 0; i < count && attempts < count * 20 + 20; attempts += 1) {

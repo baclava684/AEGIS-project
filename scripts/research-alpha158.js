@@ -52,7 +52,7 @@ function benjaminiHochberg(pValues, q = 0.10) {
 
 export function runAlpha158Study(db, { years = YEARS, horizon = HORIZON, minBars = MIN_BARS } = {}) {
   const end = db.prepare('SELECT max(date) AS d FROM quotes_daily').get().d;
-  if (!end) throw new Error('Aucun cours en base.');
+  if (!end) throw new Error('No price in the database.');
   const startDate = new Date(`${end}T00:00:00Z`);
   startDate.setUTCFullYear(startDate.getUTCFullYear() - years);
   const start = startDate.toISOString().slice(0, 10);
@@ -106,7 +106,7 @@ export function runAlpha158Study(db, { years = YEARS, horizon = HORIZON, minBars
     if (bars[lastIndex].date === end) latest.set(ticker, names.map((name) => columns[name][lastIndex]));
     perTicker.delete(ticker);
   }
-  if (!names) throw new Error('Univers insuffisant pour l’étude.');
+  if (!names) throw new Error('Universe too small for the study.');
 
   const rows = names.map((name, f) => {
     const panel = sampleDates.map((date, i) => ({ date, items: panels[f][i] }));
@@ -145,16 +145,16 @@ export function runAlpha158Study(db, { years = YEARS, horizon = HORIZON, minBars
   }
   return {
     generated_at: new Date().toISOString(),
-    protocol: { start, end, years, horizon_sessions: horizon, label: `close[t+1+${horizon}] / close[t+1] - 1`, sampling: `une séance sur ${horizon}`, min_names_per_date: 30, fdr: 'Benjamini-Hochberg 10 %' },
+    protocol: { start, end, years, horizon_sessions: horizon, label: `close[t+1+${horizon}] / close[t+1] - 1`, sampling: `one trading session in ${horizon}`, min_names_per_date: 30, fdr: 'Benjamini-Hochberg 10 %' },
     universe: { tickers: tickers.length, sample_dates: sampleDates.length },
     factors: rows,
     snapshot: { date: end, factors: snapshotFactors, tickers: latest.size, percentiles },
     limitations: [
-      'Univers des sociétés actuellement suivies : biais du survivant.',
-      'Coûts de transaction, liquidité et capacité ignorés.',
-      'Facteurs de retour à la moyenne (MIN, RESI, KLEN) possiblement gonflés par le rebond acheteur-vendeur des petites valeurs peu liquides.',
-      'Les 157 facteurs sont fortement corrélés entre eux : les tests ne sont pas indépendants.',
-      'Statistique descriptive : un facteur significatif ici n’est pas un signal validé hors échantillon.',
+      'Universe of currently tracked companies: survivorship bias.',
+      'Transaction costs, liquidity and capacity ignored.',
+      'Mean-reversion factors (MIN, RESI, KLEN) possibly inflated by bid-ask bounce in illiquid small caps.',
+      'The 157 factors are highly correlated with each other: the tests are not independent.',
+      'Descriptive statistic: a factor that is significant here is not a signal validated out of sample.',
     ],
   };
 }
@@ -164,22 +164,22 @@ const fmt = (v, d = 4) => (v === null || v === undefined || !Number.isFinite(v) 
 export function studyMarkdown(study) {
   const top = study.factors.slice(0, 20);
   const nSig = study.factors.filter((r) => r.fdr_10pct).length;
-  return `# Étude Alpha158 — IC transversal sur l'univers réel
+  return `# Alpha158 study — cross-sectional IC on the real universe
 
-- Période : ${study.protocol.start} → ${study.protocol.end} · horizon ${study.protocol.horizon_sessions} séances · ${study.universe.tickers} sociétés · ${study.universe.sample_dates} dates d'observation
-- Étiquette : \`${study.protocol.label}\` (sans anticipation) · échantillonnage : ${study.protocol.sampling}
-- Facteurs significatifs après correction ${study.protocol.fdr} : **${nSig} / ${study.factors.length}**
+- Period: ${study.protocol.start} → ${study.protocol.end} · horizon ${study.protocol.horizon_sessions} trading sessions · ${study.universe.tickers} companies · ${study.universe.sample_dates} observation dates
+- Label: \`${study.protocol.label}\` (no look-ahead) · sampling: ${study.protocol.sampling}
+- Significant factors after ${study.protocol.fdr} correction: **${nSig} / ${study.factors.length}**
 
-## 20 facteurs au |t| le plus élevé (rank IC)
+## 20 factors with the highest |t| (rank IC)
 
-| Facteur | Rank IC moyen | Rank ICIR | t | p | FDR 10 % |
+| Factor | Mean rank IC | Rank ICIR | t | p | FDR 10% |
 |---|---|---|---|---|---|
-${top.map((r) => `| ${r.factor} | ${fmt(r.rank_ic_mean)} | ${fmt(r.rank_icir, 3)} | ${fmt(r.t_stat, 2)} | ${fmt(r.p_value, 4)} | ${r.fdr_10pct ? 'oui' : 'non'} |`).join('\n')}
+${top.map((r) => `| ${r.factor} | ${fmt(r.rank_ic_mean)} | ${fmt(r.rank_icir, 3)} | ${fmt(r.t_stat, 2)} | ${fmt(r.p_value, 4)} | ${r.fdr_10pct ? 'yes' : 'no'} |`).join('\n')}
 
-## Limites
+## Limitations
 ${study.limitations.map((l) => `- ${l}`).join('\n')}
 
-Source : \`scripts/research-alpha158.js\`, facteurs \`src/engine/research/alpha158.js\` (expressions Qlib, MIT).`;
+Source: \`scripts/research-alpha158.js\`, factors \`src/engine/research/alpha158.js\` (Qlib expressions, MIT).`;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -193,7 +193,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   fs.writeFileSync(outFile, JSON.stringify(study, null, 2));
   const md = studyMarkdown(study);
   console.log(md);
-  console.log(`\nRésultat : ${path.relative(ROOT_DIR, outFile)} (${Math.round(performance.now() - t0)} ms)`);
+  console.log(`\nResult: ${path.relative(ROOT_DIR, outFile)} (${Math.round(performance.now() - t0)} ms)`);
   if (WRITE_VAULT) {
     const { ObsidianVaultClient } = await import('../src/vault/vaultClient.js');
     const vault = new ObsidianVaultClient({ vaultPath: config.vaultPath, backupDir: config.vaultBackupDir });
@@ -203,6 +203,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       source: { name: 'scripts/research-alpha158.js', url: null, retrieved_at: study.generated_at },
       autoBody: md,
     });
-    console.log('Note du vault : 11_Apprentissage/RECHERCHE--Alpha158-IC.md');
+    console.log('Vault note: 11_Apprentissage/RECHERCHE--Alpha158-IC.md');
   }
 }

@@ -225,7 +225,7 @@ test('Sous-valorisation : seuils, état des fondamentaux, prudence', () => {
   assert.equal(cheap.applicable, true);
   assert.equal(cheap.possible, true);
   assert.ok(cheap.value_signals.includes('per_bas'));
-  assert.match(cheap.caveat, /ni recommandation/);
+  assert.match(cheap.caveat, /neither a recommendation/);
 
   // Rendement élevé seul suffit.
   const yieldOnly = undervaluationSignal({ per: 28, yieldPct: 4.5, fundamentalDirection: 0 });

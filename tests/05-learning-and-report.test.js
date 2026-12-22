@@ -9,7 +9,7 @@ import { generateWeeklyReport, validateWeeklyReport } from '../src/engine/weekly
 import { expectedClosingDate } from '../src/engine/marketQuotes.js';
 
 test('Boucle d’apprentissage : résolution -> error_pct, Brier, lesson auto ; recalibration n<30 vs n>=30 ; rapport hebdo validé & banalité rejetée', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-learn-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-learn-'));
   const ctx = await createAppContext({
     startScheduler: false,
     silentLogs: true,
@@ -76,8 +76,8 @@ test('Boucle d’apprentissage : résolution -> error_pct, Brier, lesson auto ; 
     const banalReport = `# Rapport de la semaine\n## 1. Le fait marquant\nLe marché est volatil, il faudra surveiller les actions et diversifier son portefeuille pour un rendement garanti sans risque.`;
     const banalCheck = validateWeeklyReport(banalReport);
     assert.equal(banalCheck.valid, false, 'Un rapport banal doit être rejeté');
-    assert.ok(banalCheck.errors.some((e) => e.includes('Longueur insuffisante')));
-    assert.ok(banalCheck.errors.some((e) => e.includes('banale ou interdite')));
+    assert.ok(banalCheck.errors.some((e) => e.includes('Insufficient length')));
+    assert.ok(banalCheck.errors.some((e) => e.includes('Platitude or banned wording')));
   } finally {
     ctx.close();
     fs.rmSync(tmp, { recursive: true, force: true });

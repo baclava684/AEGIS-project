@@ -1,80 +1,80 @@
-# État courant de livraison et conditions de clôture
+# Current delivery status and closing conditions
 
-21 décembre 2026 (OPERATION OVERDRIVE — audit global et passe dépôts). Ce document
-résume le **dernier état**, sans remplacer l’historique des rapports de chaque tranche.
-Ne pas lire un ancien compteur comme résultat actuel.
+21 December 2026 (OPERATION OVERDRIVE — global audit and repository pass). This document
+summarizes the **latest state**, without replacing the history of each slice's reports.
+Do not read an old counter as a current result.
 
-## Vérifié localement
+## Verified locally
 
-- **2026-12-21** : `npm run verify:all` : **718 tests, 26 suites, 0 échec** ;
-  syntaxe, secrets, lint, contrats, couverture (lignes ≥ 92 %, branches ≥ 80 %),
-  build et smoke HTTP. `npm audit` : 0 vulnérabilité. Audit statique
-  `npm run audit:static` (semgrep règles locales + detect-secrets baseline revue)
-  : **0 constat bloquant**. Détails : `docs/AUDIT-2026-12-21.md` ; catalogue API :
+- **2026-12-21**: `npm run verify:all`: **718 tests, 26 suites, 0 failed**;
+  syntax, secrets, lint, contracts, coverage (lines ≥ 92%, branches ≥ 80%),
+  build and HTTP smoke. `npm audit`: 0 vulnerabilities. Static audit
+  `npm run audit:static` (semgrep local rules + reviewed detect-secrets baseline)
+  : **0 blocking findings**. Details: `docs/AUDIT-2026-12-21.md`; API catalog:
   `docs/API-CATALOGUE.md`.
-- Application réelle démarrée sur la base réelle (528 sociétés, aucune donnée de
-  démonstration) : `/health` (honnête en `degraded` sans egress), pages, API
-  sociétés/prévisions/movers/macro répondent ; 11 routes 200 ; démarrage ≈ 2 s
-  (contre 22 s avant ADR-014), stable au redémarrage.
-- Sources réelles sondées le 21/12/2026 : `docs/verification/LIVE-PROBE-2026-12-21.md`
-  (BCE, Frankfurter, SEC data, GLEIF, GDELT, Eurostat, OCDE, AMF opérationnels ;
-  Stooq/Yahoo limités depuis l’IP sortante partagée).
-- **Aucune API live certifiée depuis cet environnement** (egress restreinte à
-  GitHub/npm/PyPI) : la première collecte réelle doit être observée sur un
-  poste autorisé (RUNBOOK).
-- Fiche société : graphique interactif (10 ans d'OHLCV, Lightweight Charts
-  vendorisé), carte « Facteurs Alpha158 » issue de l'étude réelle
-  `npm run research:alpha158` (515 sociétés) ; backtests avec statistiques Lean
-  et référence configurable (`BACKTEST_BENCHMARK_TICKER`).
-- CI : actions épinglées SHA (checkout v7.0.1, setup-node v7.2.0), job
-  `workflow-security` (actionlint, zizmor, shellcheck, OSV-Scanner), gitleaks
-  avec config allowlistée et portée `HEAD`, dependabot actif.
-- État antérieur (14 décembre) : 420 tests, OpenAPI 53 chemins, contrôle
-  navigateur admin `docs/verification/sec-queue-review-browser.json`.
-- Aucune exactitude financière réelle n’est certifiée par ces résultats.
+- Real application started on the real database (528 companies, no demo
+  data): `/health` (honestly `degraded` without egress), pages,
+  companies/forecasts/movers/macro APIs respond; 11 routes 200; startup ≈ 2 s
+  (versus 22 s before ADR-014), stable on restart.
+- Real sources probed on 21/12/2026: `docs/verification/LIVE-PROBE-2026-12-21.md`
+  (ECB, Frankfurter, SEC data, GLEIF, GDELT, Eurostat, OECD, AMF operational;
+  Stooq/Yahoo throttled from the shared outbound IP).
+- **No live API certified from this environment** (egress restricted to
+  GitHub/npm/PyPI): the first real collection must be observed on an
+  authorized machine (RUNBOOK).
+- Company brief: interactive chart (10 years of OHLCV, vendored Lightweight
+  Charts), "Alpha158 factors" card from the real study
+  `npm run research:alpha158` (515 companies); backtests with Lean statistics
+  and a configurable benchmark (`BACKTEST_BENCHMARK_TICKER`).
+- CI: SHA-pinned actions (checkout v7.0.1, setup-node v7.2.0),
+  `workflow-security` job (actionlint, zizmor, shellcheck, OSV-Scanner), gitleaks
+  with an allowlisted config and `HEAD` scope, dependabot active.
+- Previous state (14 December): 420 tests, OpenAPI 53 paths, admin browser
+  check `docs/verification/sec-queue-review-browser.json`.
+- No real financial accuracy is certified by these results.
 
-## Livré dans les dernières tranches
+## Delivered in the latest slices
 
-Transport SEC borné/annulable, budget global, priorité persistante (010), métadonnées
-transaction/dépôt/acceptation/récupération distinctes (011), historique indépendant
-d’observations (012), API et panneau de diagnostic admin, provenance temporelle
-corrigée dans les croisements/movers, exclusions numériques et politique de sources
-commune. File pré-récupération durable et reprise après crash ajoutées par 013.
+Bounded/cancellable SEC transport, global budget, persistent priority (010), distinct
+transaction/filing/acceptance/retrieval metadata (011), independent observation
+history (012), admin diagnostics API and panel, corrected temporal provenance
+in cross-references/movers, numeric exclusions and common source
+policy. Durable pre-retrieval queue and post-crash resume added by 013.
 
-Le démarrage respecte désormais les baux de jobs encore valides ; cela ne certifie
-pas le déploiement multi-worker. Fencing SQLite des handlers, renouvellement couvrant les retries,
-SIGSTOP/SIGCONT avec expiration réelle et quota SEC partagé (014) sont livrés.
-Cinq tests OS et dix répétitions ciblées passent. Les effets externes/vault et la
-coordination interbases restent hors garantie. Voir
+Startup now respects still-valid job leases; this does not certify
+multi-worker deployment. SQLite fencing of handlers, renewal covering retries,
+SIGSTOP/SIGCONT with real expiry and shared SEC quota (014) are delivered.
+Five OS tests and ten targeted repetitions pass. External/vault effects and
+cross-database coordination remain outside the guarantee. See
 `docs/SCHEDULER-FENCING-AND-QUOTA.md`.
 
-## Conditions de clôture encore non satisfaites
+## Closing conditions still not met
 
-| Domaine | Manque réel | Nature de l’étape suivante |
+| Area | Real gap | Nature of the next step |
 |---|---|---|
-| SEC opérationnel | Validation réseau/contact/couverture | Contact réel autorisé et essais contrôlés, pas de contact inventé |
-| Reprise après crash | File durable avant archives/XML livrée (013), SIGKILL vérifié | Revue admin auditée livrée ; rétention et coordination multi-processus restent ouvertes |
-| Historique SEC | Collecte limitée aux dépôts récents, pas d’archive XML | Pagination historique, conservation autorisée et gestion des corrections |
-| Amendements | 4/A identifié mais non consolidé | Règles métier validées, jamais de rattachement supposé |
-| FR/UE initiés | Collecteur officiel absent | Recherche AMF/autres sources et contrat vérifiable |
-| HATVP | Catalogue opt-in testé sur fixtures, contenu patrimonial non extrait | Décision d’activation/rétention et contrôle réel des données personnelles |
-| Politique US | Import humain, pas de collecte PDF/OCR autonome | Conditions de réutilisation/accessibilité avant collecte ; pas d’accord eFD accepté pour l’utilisateur |
-| Marchés | Classement local brut seulement | Source/univers autorisés, corporate actions, fraîcheur et performance |
-| Point-in-time | Pas d’état historique de la connaissance | Registre bitemporel, indépendance et validation avant backtest/scoring croisé |
-| Exploitation | Diagnostic read-only de capacité/ancienneté livré | Durées à valider, aucune purge adoptée ; historique de croissance non livré |
-| Audits | Pas de revue externe exhaustive | Humain lecteur d’écran, autres navigateurs, charge, sécurité et juridique |
+| Operational SEC | Network/contact/coverage validation | Authorized real contact and controlled trials, no invented contact |
+| Crash recovery | Durable queue before archives/XML delivered (013), SIGKILL verified | Audited admin review delivered; retention and multi-process coordination remain open |
+| SEC history | Collection limited to recent filings, no XML archive | Historical pagination, authorized retention and handling of corrections |
+| Amendments | 4/A identified but not consolidated | Validated business rules, never an assumed match |
+| FR/EU insiders | Official collector absent | Research AMF/other sources and a verifiable contract |
+| HATVP | Opt-in catalog tested on fixtures, wealth content not extracted | Activation/retention decision and real check of personal data |
+| US political | Human import, no autonomous PDF/OCR collection | Reuse/accessibility terms before collection; no eFD agreement accepted on the user's behalf |
+| Markets | Local raw ranking only | Authorized source/universe, corporate actions, freshness and performance |
+| Point-in-time | No historical state of knowledge | Bitemporal ledger, independence and validation before cross backtest/scoring |
+| Operations | Read-only capacity/age diagnostic delivered | Durations to be validated, no purge adopted; growth history not delivered |
+| Audits | No exhaustive external review | Human screen-reader testing, other browsers, load, security and legal |
 
-« Tout terminé » ne serait donc pas une description honnête du projet. Les étapes
-externes nécessitent des accès/décisions réels ; les travaux de conception manquants
-restent des travaux, pas des tests déjà passés.
+"All done" would therefore not be an honest description of the project. The external
+steps require real access/decisions; the missing design work
+remains work, not tests already passed.
 
-## Repères
+## References
 
-- Dernier rapport : `docs/SCHEDULER-FENCING-AND-QUOTA.md`.
-- Diagnostic : `docs/SEC-DIAGNOSTICS-UI.md` et `docs/SEC-OBSERVATIONS.md`.
-- Limites des calculs : `docs/CROSSREF-PROVENANCE.md`, `docs/MOVERS-RELIABILITY.md`.
-- Suivi : `NEXT_ACTIONS.md`, `TASK_BACKLOG.md`, `IMPLEMENTATION_STATUS.md`.
+- Latest report: `docs/SCHEDULER-FENCING-AND-QUOTA.md`.
+- Diagnostics: `docs/SEC-DIAGNOSTICS-UI.md` and `docs/SEC-OBSERVATIONS.md`.
+- Calculation limitations: `docs/CROSSREF-PROVENANCE.md`, `docs/MOVERS-RELIABILITY.md`.
+- Tracking: `NEXT_ACTIONS.md`, `TASK_BACKLOG.md`, `IMPLEMENTATION_STATUS.md`.
 
-Les aperçus temporaires peuvent servir des versions antérieures du backend tant
-qu’ils ne sont pas redémarrés. Le port actif ne constitue pas une preuve de fraîcheur
-ou d’activation live. Ne pas employer leurs fixtures comme données de marché réelles.
+Temporary previews may serve earlier backend versions until
+they are restarted. An active port is not proof of freshness
+or of live activation. Do not use their fixtures as real market data.

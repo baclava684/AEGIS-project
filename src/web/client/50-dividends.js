@@ -38,7 +38,7 @@
         <td>${day(e.pay_date)}</td>
         <td>${day(e.announce_date)}${e.known_at ? `<br><span class="t-micro">${t('dividends.knownAt', { date: esc(dateFr(e.known_at) || e.known_at), basis: t(`dividends.knownBasis.${e.known_at_basis}`) })}</span>` : ''}</td>
         <td>${missing}</td>
-        <td>${esc(t(`dividends.status.${['announced', 'paid', 'estimated', 'cancelled'].includes(e.status) ? e.status : 'unknown'}`))}<br><span class="t-micro">${esc(e.label)}</span></td>
+        <td>${esc(t(`dividends.status.${['announced', 'paid', 'estimated', 'cancelled'].includes(e.status) ? e.status : 'unknown'}`))}<br><span class="t-micro">${storedLabel(e.label)}</span></td>
         <td style="font-size:12px;">${esc(e.source)}<br><span class="t-micro">${t('dividends.storedAt')} ${esc(dateTimeFr(e.stored_at) || e.stored_at || '')}</span></td>
       </tr>`).join('') || `<tr><td colspan="8">${t('dividends.noEvents')}${pastHint}</td></tr>`;
     const yieldRows = yields.data.map((r) => {

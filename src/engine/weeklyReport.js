@@ -1,3 +1,4 @@
+import { displayValue } from '../valueLabels.js';
 import { computeCalibrationScorecard } from './learning.js';
 import { listStrategies } from './strategies.js';
 import { httpError } from '../errors.js';
@@ -5,6 +6,13 @@ import { addCalendarDays, marketDate, hasVerifiedClose, isDemoSource } from './m
 import { countDemoRows, countUnverifiedLegacyRows } from '../db/demoData.js';
 
 export const BANNED_PLATITUDES = [
+  'remains to be seen',
+  'time will tell',
+  'the market is volatile',
+  'diversify your portfolio',
+  'guaranteed return',
+  'risk-free',
+  'unbeatable',
   'il faudra surveiller',
   'le marché est volatil',
   'le marche est volatil',
@@ -15,15 +23,15 @@ export const BANNED_PLATITUDES = [
 ];
 
 const REQUIRED_SECTIONS = [
-  /##\s*1\.\s*le fait marquant/i,
-  /##\s*2\.\s*tableau des d[ée]cisions/i,
-  /##\s*3\.\s*trois dossiers approfondis/i,
-  /##\s*4\.\s*scorecard de calibration/i,
-  /##\s*5\.\s*revue des strat[ée]gies/i,
-  /##\s*6\.\s*agenda de la semaine/i,
-  /##\s*7\.\s*registre des risques/i,
-  /##\s*8\.\s*ce que je ne sais pas/i,
-  /##\s*9\.\s*annexe/i,
+  /##\s*1\.\s*key fact of the week/i,
+  /##\s*2\.\s*decision table/i,
+  /##\s*3\.\s*three in-depth files/i,
+  /##\s*4\.\s*calibration scorecard/i,
+  /##\s*5\.\s*strategy review/i,
+  /##\s*6\.\s*week ahead/i,
+  /##\s*7\.\s*risk register/i,
+  /##\s*8\.\s*what i do not know/i,
+  /##\s*9\.\s*appendix/i,
 ];
 
 export function countWords(text) {
@@ -47,35 +55,35 @@ export function validateWeeklyReport(markdown) {
   const errors = [];
 
   if (words < 1200) {
-    errors.push(`Longueur insuffisante : ${words} mots (minimum contractuel : 1200 mots).`);
+    errors.push(`Insufficient length: ${words} words (contractual minimum: 1200 words).`);
   }
 
   REQUIRED_SECTIONS.forEach((re, idx) => {
     if (!re.test(text)) {
-      errors.push(`Section obligatoire manquante : section ${idx + 1}.`);
+      errors.push(`Missing mandatory section: section ${idx + 1}.`);
     }
   });
 
-  const faitsCount = (text.match(/\[FAIT\]/g) || []).length;
-  const estCount = (text.match(/\[ESTIMATION\]/g) || []).length;
-  const hypCount = (text.match(/\[HYPOTH[ÈE]SE\]/g) || []).length;
+  const faitsCount = (text.match(/\[FACT\]/g) || []).length;
+  const estCount = (text.match(/\[ESTIMATE\]/g) || []).length;
+  const hypCount = (text.match(/\[HYPOTHESIS\]/g) || []).length;
   if (faitsCount < 3 || estCount < 3 || hypCount < 3) {
-    errors.push(`Étiquettes épistémiques insuffisantes ([FAIT]=${faitsCount}, [ESTIMATION]=${estCount}, [HYPOTHÈSE]=${hypCount} ; min 3 de chaque).`);
+    errors.push(`Not enough epistemic tags ([FACT]=${faitsCount}, [ESTIMATE]=${estCount}, [HYPOTHESIS]=${hypCount}; min 3 of each).`);
   }
 
   for (const phrase of BANNED_PLATITUDES) {
     if (lower.includes(phrase)) {
-      errors.push(`Formulation banale ou interdite détectée : « ${phrase} ».`);
+      errors.push(`Platitude or banned wording detected: “${phrase}”.`);
     }
   }
 
   if (!/invalidation/i.test(text)) {
-    errors.push('Aucun niveau d’invalidation associé aux décisions.');
+    errors.push('No invalidation level is attached to the decisions.');
   }
 
   const datesFound = (text.match(/\b20\d{2}-\d{2}-\d{2}\b|\b\d{2}\/\d{2}\/20\d{2}\b/g) || []).length;
   if (datesFound < 5) {
-    errors.push(`Chiffres et événements insuffisamment datés (${datesFound} dates trouvées, min 5).`);
+    errors.push(`Figures and events are not sufficiently dated (${datesFound} dates found, min 5).`);
   }
 
   return {
@@ -99,7 +107,7 @@ export function getIsoWeek(date = new Date(), timezone = 'Europe/Paris') {
 export async function generateWeeklyReport(db, vault, { weekIso = null, now = new Date(), sourcesHealth = null, timezone = 'Europe/Paris' } = {}) {
   const currentIso = getIsoWeek(now, timezone);
   if (weekIso && weekIso !== currentIso) {
-    throw httpError(400, 'Seule la semaine courante peut être générée ; les données historiques ne permettent pas une reconstitution fidèle.');
+    throw httpError(400, 'Only the current week can be generated; historical data does not allow a faithful reconstruction.');
   }
   const iso = currentIso;
   const nowIso = now.toISOString();
@@ -117,33 +125,33 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
   const scorecard = await computeCalibrationScorecard(db, vault, { now, timezone });
   const downSources = Array.isArray(sourcesHealth?.sourcesDown) ? sourcesHealth.sourcesDown : [];
   const issues = [];
-  if (!sourcesHealth) issues.push('État des sources non communiqué');
-  if (downSources.length) issues.push(`Sources dégradées : ${downSources.join(', ')}`);
-  if (sourcesHealth?.mode === 'local') issues.push('Connecteurs externes désactivés : seules les données locales sont utilisées');
-  if (sourcesHealth?.sourcesUnverified?.length) issues.push(`Sources non vérifiées : ${sourcesHealth.sourcesUnverified.join(', ')}`);
-  if (sourcesHealth?.sourcesDisabled?.length) issues.push(`Sources non configurées : ${sourcesHealth.sourcesDisabled.join(', ')}`);
+  if (!sourcesHealth) issues.push('Source status not provided');
+  if (downSources.length) issues.push(`Degraded sources: ${downSources.join(', ')}`);
+  if (sourcesHealth?.mode === 'local') issues.push('External connectors disabled: only local data is used');
+  if (sourcesHealth?.sourcesUnverified?.length) issues.push(`Unverified sources: ${sourcesHealth.sourcesUnverified.join(', ')}`);
+  if (sourcesHealth?.sourcesDisabled?.length) issues.push(`Unconfigured sources: ${sourcesHealth.sourcesDisabled.join(', ')}`);
   const demo = countDemoRows(db) > 0;
   const unverifiedLegacy = countUnverifiedLegacyRows(db) > 0;
   const reportSource = demo ? 'seed:derived-report / weekly-report-engine'
     : unverifiedLegacy ? 'unverified:legacy-derived / weekly-report-engine' : 'weekly-report-engine';
-  if (demo) issues.push('Jeu de démonstration présent : les données ne représentent pas nécessairement le marché réel');
-  if (unverifiedLegacy) issues.push('Provenance historique incertaine : revue humaine requise avant utilisation en production');
-  if (!news.length) issues.push('Aucune actualité enregistrée sur les sept derniers jours');
-  if (scorecard.n_unverified) issues.push(`${scorecard.n_unverified} résolution(s) historique(s), manuelle(s) ou de démonstration exclue(s) de la calibration faute de provenance fiable`);
+  if (demo) issues.push('Demo dataset present: the data does not necessarily represent the real market');
+  if (unverifiedLegacy) issues.push('Uncertain historical provenance: human review required before production use');
+  if (!news.length) issues.push('No news recorded over the last seven days');
+  if (scorecard.n_unverified) issues.push(`${scorecard.n_unverified} historical, manual or demo resolution(s) excluded from calibration for lack of reliable provenance`);
 
   const latestQuote = db.prepare('SELECT ticker, date, close, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0 ORDER BY date DESC LIMIT 1');
   const quotesByTicker = new Map();
   for (const co of companies) {
     const quote = latestQuote.get(co.ticker, today);
     quotesByTicker.set(co.ticker, quote || null);
-    if (!quote) issues.push(`Cours absent : ${co.ticker}`);
+    if (!quote) issues.push(`Price missing: ${co.ticker}`);
     else {
-      if (!hasVerifiedClose(quote, { now })) issues.push(`Cours non attesté ou de démonstration : ${co.ticker} (${quote.date})`);
-      if (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${quote.date}T00:00:00Z`) > 7 * 86400000) issues.push(`Cours ancien : ${co.ticker} (${quote.date})`);
+      if (!hasVerifiedClose(quote, { now })) issues.push(`Unattested or demo price: ${co.ticker} (${quote.date})`);
+      if (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${quote.date}T00:00:00Z`) > 7 * 86400000) issues.push(`Stale price: ${co.ticker} (${quote.date})`);
     }
   }
-  if (!companies.length) issues.push('Aucune société suivie');
-  if (!openFcs.length) issues.push('Aucune prévision ouverte enregistrée');
+  if (!companies.length) issues.push('No tracked company');
+  if (!openFcs.length) issues.push('No open forecast recorded');
 
   const dossiers = companies.slice(0, 8).map((co) => {
     const fc = openFcs.find((f) => f.ticker === co.ticker) || null;
@@ -160,8 +168,8 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
       forecast_id: fc?.id ?? null, recommendation_id: rec?.id ?? null,
     };
   });
-  const display = (value, unit = '') => value === null || value === undefined ? 'Donnée manquante' : `${value}${unit}`;
-  const table = (value) => String(value ?? 'Donnée manquante').replace(/\|/g, '/').replace(/[\r\n]+/g, ' ');
+  const display = (value, unit = '') => value === null || value === undefined ? 'Missing data' : `${value}${unit}`;
+  const table = (value) => String(value ?? 'Missing data').replace(/\|/g, '/').replace(/[\r\n]+/g, ' ');
   const latestDividend = db.prepare('SELECT * FROM dividends WHERE ticker = ? AND (announce_date IS NULL OR announce_date <= ?) AND julianday(created) <= julianday(?) ORDER BY fiscal_year DESC LIMIT 1');
   const latestEarnings = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC LIMIT 1');
   const detailed = dossiers.slice(0, 3);
@@ -170,26 +178,26 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
     const earn = latestEarnings.get(co.ticker, today, nowIso);
     const div = latestDividend.get(co.ticker, today, nowIso);
     const relevantNews = news.find((n) => { try { return JSON.parse(n.tickers_json || '[]').includes(co.ticker); } catch { return false; } });
-    const quoteLabel = quote && isDemoSource(quote.source) ? 'de démonstration (fictif)' : quote && hasVerifiedClose(quote, { now }) ? 'de clôture attestée' : 'enregistré, non attesté';
-    const quoteText = quote ? `Le dernier cours ${quoteLabel} est **${quote.close} ${co.currency}**, daté du ${quote.date} (source : ${quote.source}). Il ne doit pas être confondu avec une cotation en temps réel si la date est ancienne.` : 'Aucun cours exploitable n’est enregistré pour cette société à la date du rapport ; aucune valeur de substitution n’est utilisée.';
-    const earnText = earn ? `La dernière publication en base est ${earn.period}, datée du ${earn.date_publication} (source : ${earn.source}) ; chiffre d’affaires ${display(earn.revenue)}, marge EBIT ${display(earn.ebit_margin_pct, ' %')}, FCF ${display(earn.fcf)} et guidance « ${earn.guidance || 'non communiquée'} ».` : 'Aucune publication de résultats datée n’est disponible en base pour cette société.';
-    const forecastText = fc ? `La prévision ${fc.id}, émise le ${fc.issued_at.slice(0, 10)} pour l’échéance ${fc.target_date}, fournit P10 ${fc.p10}, P50 ${fc.p50} et P90 ${fc.p90} ${co.currency}, avec une confiance ${fc.confidence}. Il s’agit d’une estimation du modèle, pas d’un résultat observé.` : 'Aucune prévision ouverte n’est disponible : aucune cible P10, P50 ou P90 n’est inventée.';
-    const recommendationText = rec ? `La recommandation enregistrée est « ${rec.action} » avec une conviction de ${rec.conviction} ; son niveau d’invalidation est ${rec.invalidation_level} et sa date de revue est ${rec.review_date}.` : 'Aucune recommandation active associée n’est disponible ; aucun conseil ni niveau d’invalidation de substitution n’est créé.';
-    const divText = div ? `Dernier dividende déclaré dans la base : exercice ${div.fiscal_year}, ${div.amount} ${div.currency}, statut ${div.status}, source ${div.source}. Les dates de détachement et de versement sont ${div.ex_date || 'non renseignée'} et ${div.pay_date || 'non renseignée'}.` : 'Aucun dividende connu à la date du rapport n’est disponible dans la base.';
-    const newsText = relevantNews ? `Actualité récente liée : « ${relevantNews.title} », le ${relevantNews.date}, source ${relevantNews.source}.` : 'Aucune actualité liée à cette valeur n’a été enregistrée sur les sept derniers jours.';
-    return `### 3.${i + 1} ${co.ticker} — ${co.name} (${co.sector})\n\n[FAIT] ${quoteText} ${earnText}\n\n[FAIT] ${divText} ${newsText}\n\n[ESTIMATION] ${forecastText} ${recommendationText} Les données de prix, de résultats et de dividendes peuvent provenir de périodes différentes ; leurs dates et leurs sources doivent être vérifiées séparément avant toute interprétation.\n\n[HYPOTHÈSE] Une évolution différente des résultats ou de la situation sectorielle peut modifier la thèse associée à ${co.ticker}. ${rec ? `Une revue est prévue le ${rec.review_date} ; le seuil d’invalidation indiqué ci-dessus décrit la règle enregistrée et non une garantie de protection.` : 'Sans recommandation active, aucun seuil d’invalidation n’est attribué automatiquement.'} L’absence d’un événement dans la base ne prouve pas son absence dans le marché ; elle limite ce dossier aux informations effectivement collectées.`;
-  }).join('\n\n') || 'Aucun dossier approfondi disponible : aucune société n’est enregistrée.';
+    const quoteLabel = quote && isDemoSource(quote.source) ? 'demo (fictitious)' : quote && hasVerifiedClose(quote, { now }) ? 'attested close' : 'recorded, not attested';
+    const quoteText = quote ? `The latest price (${quoteLabel}) is **${quote.close} ${co.currency}**, dated ${quote.date} (source: ${quote.source}). It must not be mistaken for a real-time quote if the date is old.` : 'No usable price is recorded for this company as of the report date; no substitute value is used.';
+    const earnText = earn ? `The latest publication in the database is ${earn.period}, dated ${earn.date_publication} (source: ${earn.source}); revenue ${display(earn.revenue)}, EBIT margin ${display(earn.ebit_margin_pct, ' %')}, FCF ${display(earn.fcf)} and guidance “${earn.guidance || 'not disclosed'}”.` : 'No dated earnings publication is available in the database for this company.';
+    const forecastText = fc ? `Forecast ${fc.id}, issued on ${fc.issued_at.slice(0, 10)} with target date ${fc.target_date}, gives P10 ${fc.p10}, P50 ${fc.p50} and P90 ${fc.p90} ${co.currency}, with a confidence of ${fc.confidence}. This is a model estimate, not an observed result.` : 'No open forecast is available: no P10, P50 or P90 target is invented.';
+    const recommendationText = rec ? `The recorded recommendation is “${displayValue(rec.action)}” with a conviction of ${rec.conviction}; its invalidation level is ${rec.invalidation_level} and its review date is ${rec.review_date}.` : 'No associated active recommendation is available; no substitute advice or invalidation level is created.';
+    const divText = div ? `Latest dividend declared in the database: fiscal year ${div.fiscal_year}, ${div.amount} ${div.currency}, status ${div.status}, source ${div.source}. The ex-dividend and payment dates are ${div.ex_date || 'not provided'} and ${div.pay_date || 'not provided'}.` : 'No dividend known as of the report date is available in the database.';
+    const newsText = relevantNews ? `Related recent news: “${relevantNews.title}”, on ${relevantNews.date}, source ${relevantNews.source}.` : 'No news related to this stock has been recorded over the last seven days.';
+    return `### 3.${i + 1} ${co.ticker} — ${co.name} (${displayValue(co.sector)})\n\n[FACT] ${quoteText} ${earnText}\n\n[FACT] ${divText} ${newsText}\n\n[ESTIMATE] ${forecastText} ${recommendationText} Price, earnings and dividend data may come from different periods; their dates and sources must be checked separately before any interpretation.\n\n[HYPOTHESIS] A different development in earnings or in the sector situation may change the thesis associated with ${co.ticker}. ${rec ? `A review is scheduled for ${rec.review_date}; the invalidation threshold given above describes the recorded rule and is not a guarantee of protection.` : 'Without an active recommendation, no invalidation threshold is assigned automatically.'} The absence of an event from the database does not prove its absence from the market; it limits this file to the information actually collected.`;
+  }).join('\n\n') || 'No in-depth file available: no company is recorded.';
 
   const dividends = db.prepare('SELECT * FROM dividends WHERE julianday(created) <= julianday(?)').all(nowIso);
   const calendar = [];
   for (const d of dividends) {
-    for (const [field, label] of [['announce_date', 'Annonce'], ['ex_date', 'Détachement'], ['pay_date', 'Versement']]) {
+    for (const [field, label] of [['announce_date', 'Announcement'], ['ex_date', 'Ex-dividend date'], ['pay_date', 'Payment']]) {
       const date = d[field];
-      if (date && date >= today && date <= nextWeek) calendar.push({ date, description: `${label} dividende ${d.ticker} FY${d.fiscal_year} : ${d.amount} ${d.currency} (statut ${d.status}, source ${d.source})` });
+      if (date && date >= today && date <= nextWeek) calendar.push({ date, description: `${label} dividend ${d.ticker} FY${d.fiscal_year}: ${d.amount} ${d.currency} (status ${d.status}, source ${d.source})` });
     }
   }
   const earnings = db.prepare('SELECT ticker, period, date_publication, source FROM earnings WHERE date_publication BETWEEN ? AND ? AND julianday(created) <= julianday(?) ORDER BY date_publication').all(today, nextWeek, nowIso);
-  for (const e of earnings) calendar.push({ date: e.date_publication, description: `Résultats ${e.ticker} ${e.period} (source ${e.source})` });
+  for (const e of earnings) calendar.push({ date: e.date_publication, description: `Earnings ${e.ticker} ${e.period} (source ${e.source})` });
   calendar.sort((a, b) => a.date.localeCompare(b.date));
   const risks = [];
   for (const rec of recos.slice(0, 8)) {
@@ -202,102 +210,102 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
   }
   const unknowns = [...new Set(issues)];
   const strategyLines = strategies.map((s) => {
-    const kind = s.run_kind === 'historical_price_only' ? 'reconstitution historique des cours, allocation actuelle' : s.run_kind === 'legacy_simulation' ? 'ancienne simulation non vérifiée' : 'donnée manquante';
+    const kind = s.run_kind === 'historical_price_only' ? 'historical price reconstruction, current allocation' : s.run_kind === 'legacy_simulation' ? 'old unverified simulation' : 'missing data';
     const isDemo = s.methodology?.demo_data || /seed:/i.test(s.source || '');
-    return `- **${s.name}** : ${kind}${isDemo ? ' — données de démonstration' : ''}${s.methodology?.selection_unverified_data ? ' — provenance de sélection à vérifier' : ''} ; période ${s.period || 'non renseignée'} ; CAGR ${display(s.cagr, ' %')} ; volatilité ${display(s.volatility, ' %')} ; drawdown ${display(s.max_drawdown, ' %')}.`;
-  }).join('\n') || '- Aucune stratégie enregistrée.';
-  const macroLines = macros.map((m) => `- ${m.indicator} : ${display(m.value, ` ${m.unit || ''}`)} ; période ${m.period} ; source ${m.source} ; sérieux interne ${m.severity}.`).join('\n') || '- Aucun indicateur macro enregistré.';
-  const newsLines = news.map((n) => `- ${n.date} — ${n.title} (source : ${n.source}).`).join('\n') || '- Aucune actualité collectée pour la période.';
-  const decisionTable = decisionRows.map((r) => `| ${table(r.ticker)} | ${table(r.name)} | ${table(r.action)} | ${table(r.conviction)} | ${table(r.p50)} ${table(r.currency)} | ${table(r.target_date)} | ${table(r.invalidation)} |`).join('\n') || '| Donnée manquante | Aucune société | — | — | — | — | — |';
-  const riskLines = risks.map((r) => `- **${r.ticker}** : ${r.description} ; probabilité modèle ${r.probability === null ? 'non renseignée' : `${r.probability * 100} %`} ; impact ${r.impact || 'non renseigné'} ; invalidation : ${r.invalidation || 'non renseignée'}.`).join('\n') || '- Aucun risque structuré issu d’une recommandation active n’est enregistré.';
+    return `- **${s.name}**: ${kind}${isDemo ? ' — demo data' : ''}${s.methodology?.selection_unverified_data ? ' — selection provenance to be checked' : ''}; period ${s.period || 'not provided'}; CAGR ${display(s.cagr, ' %')}; volatility ${display(s.volatility, ' %')}; drawdown ${display(s.max_drawdown, ' %')}.`;
+  }).join('\n') || '- No strategy recorded.';
+  const macroLines = macros.map((m) => `- ${m.indicator}: ${display(m.value, ` ${m.unit || ''}`)}; period ${m.period}; source ${m.source}; internal severity ${m.severity}.`).join('\n') || '- No macro indicator recorded.';
+  const newsLines = news.map((n) => `- ${n.date} — ${n.title} (source: ${n.source}).`).join('\n') || '- No news collected for the period.';
+  const decisionTable = decisionRows.map((r) => `| ${table(r.ticker)} | ${table(r.name)} | ${table(r.action)} | ${table(r.conviction)} | ${table(r.p50)} ${table(r.currency)} | ${table(r.target_date)} | ${table(r.invalidation)} |`).join('\n') || '| Missing data | No company | — | — | — | — | — |';
+  const riskLines = risks.map((r) => `- **${r.ticker}**: ${r.description}; model probability ${r.probability === null ? 'not provided' : `${r.probability * 100} %`}; impact ${r.impact || 'not provided'}; invalidation: ${r.invalidation || 'not provided'}.`).join('\n') || '- No structured risk from an active recommendation is recorded.';
   const annex = [
-    ...openFcs.slice(0, 6).map((f) => `- [[${f.id}]] — prévision ${f.ticker}, échéance ${f.target_date}.`),
-    ...recos.slice(0, 4).map((r) => `- [[${r.id}]] — recommandation ${r.ticker}, revue ${r.review_date}.`),
-    ...(scorecard.n_resolved > 0 && vault ? ['- [[11_Apprentissage/CALIBRATION]] — scorecard courante.'] : []),
-  ].join('\n') || '- Aucune prévision ou recommandation active à relier.';
+    ...openFcs.slice(0, 6).map((f) => `- [[${f.id}]] — forecast ${f.ticker}, target date ${f.target_date}.`),
+    ...recos.slice(0, 4).map((r) => `- [[${r.id}]] — recommendation ${r.ticker}, review ${r.review_date}.`),
+    ...(scorecard.n_resolved > 0 && vault ? ['- [[11_Apprentissage/CALIBRATION]] — current scorecard.'] : []),
+  ].join('\n') || '- No active forecast or recommendation to link.';
 
-  const markdown = `# Rapport hebdomadaire d'aide à la décision — Semaine ${iso}
+  const markdown = `# Weekly decision-support report — Week ${iso}
 
-- **Période observée :** ${weekStart} au ${today} · **Généré le :** ${nowIso}
-- **Qualité :** ${issues.length ? `incomplet — ${[...new Set(issues)].join(' ; ')}` : 'aucune anomalie de couverture détectée par ces contrôles'}.
-- **Périmètre :** ${companies.length} sociétés · ${openFcs.length} prévisions ouvertes · ${scorecard.n_resolved} prévisions résolues en base.
-- **Provenance :** les données affichées sont celles de la base et de leurs sources déclarées ; leur présence ne constitue pas une vérification indépendante.
+- **Observed period:** ${weekStart} to ${today} · **Generated on:** ${nowIso}
+- **Quality:** ${issues.length ? `incomplete — ${[...new Set(issues)].join('; ')}` : 'no coverage anomaly detected by these checks'}.
+- **Scope:** ${companies.length} companies · ${openFcs.length} open forecasts · ${scorecard.n_resolved} resolved forecasts in the database.
+- **Provenance:** the data shown is that of the database and of its declared sources; its presence does not constitute independent verification.
 
-## 1. Le fait marquant de la semaine
+## 1. Key fact of the week
 
-[FAIT] Actualités enregistrées entre le ${weekStart} et le ${today} :
+[FACT] News recorded between ${weekStart} and ${today}:
 ${newsLines}
 
-[FAIT] Derniers signaux macro disponibles dans la base, avec leur période d’observation :
+[FACT] Latest macro signals available in the database, with their observation period:
 ${macroLines}
 
-[ESTIMATION] Les indications de sérieux, de sentiment et les prévisions sont des sorties du modèle interne. Elles ne mesurent pas une probabilité statistique validée et ne permettent pas, à elles seules, de conclure à un lien de causalité entre actualité, secteur et prix. Les séries dont la période est antérieure à la semaine doivent être lues comme contexte et non comme une publication nouvelle.
+[ESTIMATE] The severity indications, the sentiment indications and the forecasts are outputs of the internal model. They do not measure a validated statistical probability and do not, on their own, allow any conclusion about a causal link between news, sector and price. Series whose period predates the week must be read as context and not as a new publication.
 
-[HYPOTHÈSE] Une actualisation des sources, ou une information contradictoire, peut changer l’interprétation des signaux enregistrés. Lorsque la collecte n’a pas fourni de nouvelle dépêche, le rapport le signale explicitement plutôt que d’affirmer qu’aucun événement ne s’est produit. La date et la nature de chaque source restent essentielles à la vérification humaine.
+[HYPOTHESIS] An update of the sources, or contradictory information, may change the interpretation of the recorded signals. When collection has not provided any new news item, the report states this explicitly rather than claiming that no event occurred. The date and nature of each source remain essential for human verification.
 
-## 2. Tableau des décisions
+## 2. Decision table
 
-| Ticker | Société | Action enregistrée | Conviction | Cible P50 | Échéance | Invalidation enregistrée |
+| Ticker | Company | Recorded action | Conviction | P50 target | Target date | Recorded invalidation |
 |---|---|---|---:|---:|---|---|
 ${decisionTable}
 
-[ESTIMATION] La cible et la conviction proviennent uniquement des prévisions et recommandations actives associées. Une cellule « Donnée manquante » ne représente ni zéro, ni une instruction implicite d’achat ou de conservation. Les seuils d’invalidation sont ceux enregistrés par le moteur ; ils ne garantissent ni exécution ni résultat.
+[ESTIMATE] The target and the conviction come only from the associated active forecasts and recommendations. A “Missing data” cell represents neither zero nor an implicit instruction to buy or to hold. The invalidation thresholds are those recorded by the engine; they guarantee neither execution nor outcome.
 
-## 3. Trois dossiers approfondis
+## 3. Three in-depth files
 
 ${deepDives}
 
-## 4. Scorecard de calibration
+## 4. Calibration scorecard
 
-[FAIT] La base contient ${scorecard.n_resolved} prévisions résolues et ${scorecard.n_open} ouvertes. Parmi elles, ${scorecard.n_verified} résolution(s) attestée(s) sont retenues et ${scorecard.n_unverified} sont exclues faute de provenance fiable ou parce qu’elles proviennent de la démonstration. Le taux de direction correcte disponible est ${display(scorecard.hit_rate, ' %')}, le score de Brier moyen ${display(scorecard.brier_mean)}, le log-loss moyen ${display(scorecard.log_loss_mean)}, la compétence de Brier ${display(scorecard.brier_skill_score)}, la couverture P10–P90 ${display(scorecard.coverage_p10_p90, ' %')}, le Pinball P50 normalisé ${display(scorecard.interval_metrics?.pinball_p50)} et le biais directionnel ${display(scorecard.directional_bias)}. Ces mesures décrivent uniquement l’échantillon retenu et non une performance future.
+[FACT] The database contains ${scorecard.n_resolved} resolved forecasts and ${scorecard.n_open} open ones. Among them, ${scorecard.n_verified} attested resolution(s) are retained and ${scorecard.n_unverified} are excluded for lack of reliable provenance or because they come from the demo. The available rate of correct direction is ${display(scorecard.hit_rate, ' %')}, the mean Brier score ${display(scorecard.brier_mean)}, the mean log-loss ${display(scorecard.log_loss_mean)}, the Brier skill ${display(scorecard.brier_skill_score)}, the P10–P90 coverage ${display(scorecard.coverage_p10_p90, ' %')}, the normalised P50 Pinball ${display(scorecard.interval_metrics?.pinball_p50)} and the directional bias ${display(scorecard.directional_bias)}. These measures describe only the retained sample and not future performance.
 
-[ESTIMATION] Fenêtre de douze mois : ${scorecard.windows['12M']?.n ?? 0} observation(s) et score de Brier ${display(scorecard.windows['12M']?.brier)}. Alerte interne de dégradation : ${scorecard.brier_alert_3w ? 'active' : 'non déclenchée ou données insuffisantes'}. Le nombre d’observations, leur provenance et les conditions de résolution doivent être examinés avant de tirer une conclusion sur la calibration.
+[ESTIMATE] Twelve-month window: ${scorecard.windows['12M']?.n ?? 0} observation(s) and a Brier score of ${display(scorecard.windows['12M']?.brier)}. Internal degradation alert: ${scorecard.brier_alert_3w ? 'active' : 'not triggered or insufficient data'}. The number of observations, their provenance and the resolution conditions must be examined before drawing a conclusion about calibration.
 
-**Leçons enregistrées dans la période :**
-${lessons.map((l) => `- ${l.date} — ${l.ticker || 'global'} : ${l.description} Action enregistrée : ${l.policy_change}`).join('\n') || '- Aucune leçon enregistrée pendant cette période.'}
+**Lessons recorded in the period:**
+${lessons.map((l) => `- ${l.date} — ${l.ticker || 'global'}: ${l.description} Recorded action: ${l.policy_change}`).join('\n') || '- No lesson recorded during this period.'}
 
-## 5. Revue des stratégies
+## 5. Strategy review
 
-[FAIT] Résultats et méthodes actuellement enregistrés :
+[FACT] Results and methods currently recorded:
 ${strategyLines}
 
-[ESTIMATION] Les reconstitutions historiques appliquent l’allocation actuelle aux cours passés : elles présentent un biais d’anticipation et ne sont pas un test prédictif indépendant. Les cours bruts excluent dividendes, frais, impôts et change. Les anciennes simulations ou données de démonstration ne sont pas assimilées à des performances réelles. Sans historique de référence vérifié, aucune comparaison à un indice n’est inventée.
+[ESTIMATE] Historical reconstructions apply the current allocation to past prices: they carry a look-ahead bias and are not an independent predictive test. Raw prices exclude dividends, fees, taxes and foreign exchange. Old simulations or demo data are not treated as real performance. Without a verified reference history, no comparison with an index is invented.
 
-[HYPOTHÈSE] Une allocation sélectionnée avec les informations disponibles aujourd’hui aurait pu être différente dans le passé. Il faut donc comparer les dates et les sources, puis réaliser un test hors échantillon avant de considérer les indicateurs comme représentatifs d’un processus de décision reproductible.
+[HYPOTHESIS] An allocation selected with the information available today could have been different in the past. It is therefore necessary to compare the dates and the sources, then to run an out-of-sample test before considering the indicators representative of a reproducible decision process.
 
-## 6. Agenda de la semaine à venir
+## 6. Week ahead
 
-[FAIT] Événements datés présents en base entre le ${today} et le ${nextWeek} :
-${calendar.map((e) => `- ${e.date} — ${e.description}.`).join('\n') || '- Aucun événement enregistré dans cette fenêtre.'}
+[FACT] Dated events present in the database between ${today} and ${nextWeek}:
+${calendar.map((e) => `- ${e.date} — ${e.description}.`).join('\n') || '- No event recorded in this window.'}
 
-Les dates sont restituées telles qu’enregistrées, avec leur statut et leur source. Un dividende estimé ne devient pas une annonce officielle parce qu’il figure dans cet agenda. Une absence de données dans le calendrier ne démontre pas qu’aucun événement n’est prévu ; il convient de vérifier les communications officielles avant utilisation.
+Dates are reported as recorded, with their status and source. An estimated dividend does not become an official announcement because it appears in this calendar. A lack of data in the calendar does not demonstrate that no event is planned; official communications should be checked before use.
 
-## 7. Registre des risques
+## 7. Risk register
 
-[ESTIMATION] Risques provenant des recommandations actives ; les probabilités éventuellement affichées sont des hypothèses du modèle, pas des fréquences mesurées :
+[ESTIMATE] Risks coming from the active recommendations; any probabilities shown are model assumptions, not measured frequencies:
 ${riskLines}
 
-La qualité de ce registre dépend du contenu enregistré et de la fraîcheur des données. Les niveaux d’invalidation ne remplacent pas une validation humaine, notamment lorsque le cours ou la source associée est ancien. Les risques sans valeur chiffrée restent non renseignés ; aucune probabilité fixe n’est attribuée pour compléter la liste.
+The quality of this register depends on the recorded content and on how fresh the data is. Invalidation levels do not replace human validation, particularly when the price or the associated source is old. Risks without a figure remain not provided; no fixed probability is assigned to complete the list.
 
-## 8. Ce que je ne sais pas
+## 8. What I do not know
 
-[HYPOTHÈSE] Les limites et informations manquantes identifiées à la génération sont :
-${unknowns.map((item) => `- ${item}.`).join('\n') || '- Aucune anomalie automatique détectée ; la vérification indépendante des sources reste nécessaire.'}
-- Les données non publiées, les flux non configurés et les événements non ingérés ne sont pas observables ici.
-- Les cours de clôture, dividendes et résultats peuvent être révisés par leurs fournisseurs ; l’historique doit être contrôlé avant toute analyse de performance.
-- Les prévisions, probabilités et scénarios sont des estimations conditionnelles : ils ne constituent pas des faits futurs.
+[HYPOTHESIS] The limits and missing information identified at generation time are:
+${unknowns.map((item) => `- ${item}.`).join('\n') || '- No automatic anomaly detected; independent verification of the sources is still necessary.'}
+- Unpublished data, unconfigured feeds and events that were not ingested cannot be observed here.
+- Closing prices, dividends and earnings may be revised by their providers; the history must be checked before any performance analysis.
+- Forecasts, probabilities and scenarios are conditional estimates: they are not future facts.
 
-## 9. Annexe — Notes du vault créées ou liées cette semaine
+## 9. Appendix — Vault notes created or linked this week
 
 ${annex}
 
-Les liens ci-dessus utilisent les identifiants des notes, exposés comme alias Obsidian. Ils renvoient aux enregistrements du vault lorsqu’il est synchronisé. La base transactionnelle demeure la référence pour les chiffres ; en cas de divergence ou de lien cassé, le contrôle d’intégrité doit être consulté avant toute exploitation.
+The links above use the note identifiers, exposed as Obsidian aliases. They point to the vault records when the vault is synchronized. The transactional database remains the reference for figures; in case of a discrepancy or a broken link, the integrity check must be consulted before any use.
 `;
 
   const validation = validateWeeklyReport(markdown);
   const status = validation.valid ? (issues.length ? 'incomplet' : 'published') : 'rejected';
   const id = `weekly_report_${iso.replace('-', '_')}`;
-  const summary = `Semaine ${iso} : ${decisionRows.length} sociétés, Brier ${scorecard.brier_mean ?? 'donnée manquante'}, statut ${status}.`;
+  const summary = `Week ${iso}: ${decisionRows.length} companies, Brier ${scorecard.brier_mean ?? 'missing data'}, status ${status}.`;
   db.prepare(`
     INSERT INTO weekly_reports
     (id, week_iso, published_at, status, word_count, summary, decisions_json, deep_dives_json, calibration_json, risks_json, unknowns_json, markdown, validation_errors_json, source, schema_version, created, updated)

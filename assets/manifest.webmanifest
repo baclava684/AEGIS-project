@@ -1,8 +1,8 @@
 {
-  "name": "AEGIS — Intelligence financière et gestion du risque",
+  "name": "AEGIS — Financial intelligence and risk management",
   "short_name": "AEGIS",
-  "description": "Analyse de marché, décisions expliquées, contrôle du risque indépendant et portefeuille simulé.",
-  "lang": "fr",
+  "description": "Market analysis, explained decisions, independent risk control and a simulated portfolio.",
+  "lang": "en",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

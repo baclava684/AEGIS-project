@@ -8,7 +8,7 @@ dist
 .env.*
 *.log
 data/
-Méridien-Vault/
+*-Vault/
 .vault-backups/
 .cache/
 .arena/

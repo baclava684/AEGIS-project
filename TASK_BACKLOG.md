@@ -1,7 +1,7 @@
 # Task Backlog — OPERATION OVERDRIVE V8
 
 - **Date**: 2026-12-14
-- **Branch**: `arena/788c7e0e-meridian-project`
+- **Branch**: `arena/788c7e0e`
 
 ---
 
@@ -50,251 +50,272 @@
 - [x] Validate decisions against research and user preferences
 - [x] Deliver docs/V8-ARCHITECTURE-DESIGN.md
 
-## Phase 5 — Intégration livrée, couverture complète encore partielle
-
-### 5.1 Initiés SEC
-- [x] Migration 008, parser, adaptateur EDGAR, circuit breaker, job et API
-- [x] Valeurs inconnues null, identité accession/déclarant/ligne, dates distinctes
-- [x] Page paginée et lien direct par ticker, MCP et documentation
-- [x] Tests unitaires, réseau simulé, persistance, API, permissions et navigateur
-- [ ] Validation live SEC sur instance autorisée
-- [ ] Historique, amendements consolidés, horodatage précis d’acceptation
-- [ ] Initiés FR/UE, dont AMF
-
-### 5.2 Politique
-- [x] Migration 009, catalogue HATVP opt-in, circuit breaker et job hebdomadaire
-- [x] Désactivation des références retirées d’un snapshot valide sans effacer l’historique
-- [x] Import US humain avec source officielle, identifiant de ligne, dates, bornes de montant
-- [x] Import admin atomique, CSRF et audit ; lecture publique filtrée et paginée
-- [x] Page et vue personne, MCP, tests et documentation
-- [ ] Collecte complète HATVP exécutée en conditions réelles
-- [ ] Extraction du contenu XML HATVP avec revue des données personnelles
-- [ ] Parsing PDF/OCR House et Sénat — non livré, conditions d’accès à vérifier
-- [ ] Politique de rétention/purge des déclarations retirées à décider par l’exploitant
+## Phase 5 — Integration delivered, full coverage still partial
+
+### 5.1 SEC insiders
+- [x] Migration 008, parser, EDGAR adapter, circuit breaker, job and API
+- [x] Unknown values null, accession/filer/row identity, separate dates
+- [x] Paginated page and direct link by ticker, MCP and documentation
+- [x] Unit tests, simulated network, persistence, API, permissions and browser
+- [ ] Live SEC validation on an authorized instance
+- [ ] History, consolidated amendments, precise acceptance timestamp
+- [ ] FR/EU insiders, including AMF
+
+### 5.2 Political disclosures
+- [x] Migration 009, opt-in HATVP catalogue, circuit breaker and weekly job
+- [x] Withdrawn references in a valid snapshot deactivated without deleting history
+- [x] Human-led US import with official source, row identifier, dates, amount bounds
+- [x] Atomic admin import, CSRF and audit; public read filtered and paginated
+- [x] Person page and view, MCP, tests and documentation
+- [ ] Full HATVP collection run under real conditions
+- [ ] Extraction of HATVP XML content with personal-data review
+- [ ] House and Senate PDF/OCR parsing — not delivered; access conditions to be checked
+- [ ] Retention/purge policy for withdrawn disclosures to be decided by the operator
 
-### 5.3 Mouvements de marché
-- [x] Calcul local hausses/baisses/volumes, date commune et seed exclu
-- [x] Sources, dates d’observation et état d’attestation conservés
-- [x] API, page, MCP, calculs testés, documentation
-- [x] Signaux locaux : 52 semaines, gaps, volume relatif, volatilité (15/12/2026)
-- [ ] Screener exhaustif NASDAQ/NYSE/Euronext (non remplacé par l’univers local)
-- [ ] Gestion des opérations sur titres et comparaison en liquidité économique
+### 5.3 Market movers
+- [x] Local gainers/losers/volume calculation, common date, seed excluded
+- [x] Sources, observation dates and attestation status kept
+- [x] API, page, MCP, calculations tested, documentation
+- [x] Local signals: 52 weeks, gaps, relative volume, volatility (15/12/2026)
+- [ ] Exhaustive NASDAQ/NYSE/Euronext screener (not replaced by the local universe)
+- [ ] Handling of corporate actions and comparison on economic liquidity
 
-### 5.4 Info Trading / croisements
-- [x] Définition utilisateur : insider + politique + actualités
-- [x] Chronologie exacte par symbole et dates de publication/dépôt
-- [x] Page, fiches sociétés, tableau de bord, API et MCP reliés
-- [x] Tests des dates, JSON malformés, faux rapprochements, seed et permissions
-- [x] Aucune causalité, indépendance ou performance prédictive prétendue
-- [ ] Preuves indépendantes, registre bitemporel et consolidation multi-sources
-- [ ] Alertes et éventuelle intégration prédictive après validation indépendante
+### 5.4 Info Trading / cross-references
+- [x] User definition: insider + political + news
+- [x] Exact timeline by symbol and publication/filing dates
+- [x] Page, company briefs, dashboard, API and MCP linked
+- [x] Tests of dates, malformed JSON, false matches, seed and permissions
+- [x] No causality, independence or predictive performance claimed
+- [ ] Independent evidence, bitemporal register and multi-source consolidation
+- [ ] Alerts and possible predictive integration after independent validation
 
-### 5.5 Recherche / ergonomie
-- [x] Laboratoire administrateur relié au moteur existant (hypothèse, lancement borné, registre)
-- [x] Garde-fous d’attestation/statistiques conservés, aucune promotion automatique
-- [x] Navigation groupée et fermeture clavier/focus/clic
-- [x] Splash bloquant corrigé, tableaux accessibles au clavier et contrastes boutons corrigés
+### 5.5 Research / ergonomics
+- [x] Administrator lab connected to the existing engine (hypothesis, bounded launch, ledger)
+- [x] Attestation/statistics safeguards kept; no automatic promotion
+- [x] Grouped navigation and keyboard/focus/click closing
+- [x] Blocking splash fixed, tables keyboard-accessible, button contrasts fixed
 
-## Phase 6 — Vérification de la tranche exécutée
-- [x] `npm run verify:all` : 356 tests / 0 échec, build et smoke HTTP
-- [x] Migrations up/down/replay et régressions métier
-- [x] Auth, scopes, CSRF et audit de l’import US
-- [x] Chromium : 20 combinaisons (5 pages × 2 thèmes × 2 largeurs)
-- [x] Formulaires, navigation clavier et accès laboratoire administrateur
-- [x] Axe : aucune violation détectée sur les états testés
-- [x] Validation OpenAPI 3.1 : 50 chemins
-- [ ] Tests réseau live des sources sur instance locale autorisée
-- [ ] Audit humain lecteur d’écran, autres navigateurs et jeux de documents réels
-- [ ] Tests de charge et audit juridique/externe approfondis
+## Phase 6 — Verification of the executed slice
+- [x] `npm run verify:all`: 356 tests / 0 failures, build and HTTP smoke
+- [x] Migrations up/down/replay and business regressions
+- [x] Auth, scopes, CSRF and audit of the US import
+- [x] Chromium: 20 combinations (5 pages × 2 themes × 2 widths)
+- [x] Forms, keyboard navigation and administrator lab access
+- [x] Axe: no violation detected in the tested states
+- [x] OpenAPI 3.1 validation: 50 paths
+- [ ] Live network tests of the sources on an authorized local instance
+- [ ] Human screen-reader audit, other browsers and real document sets
+- [ ] Load tests and in-depth legal/external audit
 
-## Phase 7 — Raffinement exécuté sur les nouveaux parcours
-- [x] Revue critique des affirmations, valeurs inconnues et dates
-- [x] Corrections suite aux tests navigateur réels
-- [x] Nouvelle vérification complète après corrections
-- [ ] Revue exhaustive de l’ensemble du produit en usage réel, pas revendiquée
+## Phase 7 — Refinement executed on the new flows
+- [x] Critical review of claims, unknown values and dates
+- [x] Fixes following real browser tests
+- [x] New full check after fixes
+- [ ] Exhaustive review of the whole product in real use, not claimed
 
-## Phase 8 — Livraison documentée de la tranche, pas clôture de toute l’ambition
-- [x] `docs/V8-DELIVERY.md`, état exact et limites
-- [x] Architecture, OpenAPI, MCP, sécurité, exploitation et tests actualisés
-- [x] Dix documents de suivi maintenus
-- [x] Aucun abonnement payant ni clé réelle ajouté
-- [ ] Toutes les ambitions V7/V8 closes : non, voir les cases ouvertes ci-dessus
+## Phase 8 — Documented delivery of the slice, not closure of the whole ambition
+- [x] `docs/V8-DELIVERY.md`, exact status and limits
+- [x] Architecture, OpenAPI, MCP, security, operations and tests updated
+- [x] Ten tracking documents maintained
+- [x] No paid subscription or real key added
+- [ ] All V7/V8 ambitions closed: no, see the open items above
 
-Les choix techniques révisant le plan initial sont explicités dans
-`docs/V8-ARCHITECTURE-DESIGN.md` et ne sont pas comptés comme des fonctionnalités
-équivalentes quand ils ne le sont pas (import US ≠ scraper ; classement local ≠ screener).
+Technical choices that revise the initial plan are explained in `docs/V8-ARCHITECTURE-DESIGN.md` and are not counted
+as equivalent features when they are not (US import ≠ scraper; local ranking ≠ screener).
 
-## Renforcement SEC après livraison intégrée
-- [x] Budget global annulable, lecture bornée pendant réception et nettoyage
-- [x] Contacts/cache isolés, TTL catalogue et validation des métadonnées
-- [x] Plafond de candidats XML, document primaire prioritaire
-- [x] Complétude/budget transmis aux résultats de jobs
-- [x] Rotation en mémoire évitant la famine répétée des derniers titres
-- [x] Dix tests de résilience et vérification complète : 356 tests verts
-- [x] Priorité de rotation persistante SQLite (010)
-- [ ] Checkpoint par dépôt et coordination multi-processus
-- [ ] Réseau SEC réel, historique/amendements/heure exacte restent à vérifier/implémenter
+## SEC hardening after integrated delivery
+- [x] Cancellable global budget, bounded reads during reception and cleanup
+- [x] Isolated contacts/cache, catalogue TTL and metadata validation
+- [x] Cap on XML candidates, primary document prioritized
+- [x] Completeness/budget passed on to job results
+- [x] In-memory rotation avoiding repeated starvation of the last stocks
+- [x] Ten resilience tests and full check: 356 tests green
+- [x] SQLite persistent rotation priority (010)
+- [ ] Checkpoint per filing and multi-process coordination
+- [ ] Real SEC network; history, amendments and exact time remain to be verified or implemented
 
 
-## Reprise persistante SEC — 2026-12-14
+## Persistent SEC resume — 2026-12-14
 
-Reprise de priorité après redémarrage terminée et testée (quatre tests 44, migration 010). Le checkpoint de chaque dépôt et la coordination entre processus restent des tâches séparées, non marquées terminées.
+Priority resume after restart completed and tested (four tests in suite 44, migration 010). The per-filing checkpoint
+and inter-process coordination remain separate tasks, not marked as done.
 
 
-## Métadonnées SEC — 2026-12-14
+## SEC metadata — 2026-12-14
 
-[x] Conserver type 4/4A, acceptation SEC zonée et première récupération locale sur les transactions (011, suite 45). [ ] Registre autonome par accession incluant dépôts sans transaction, états/erreurs et journal de corrections. [ ] Consolidation explicite des amendements après validation métier.
+[x] Keep type 4/4A, zoned SEC acceptance time and first local retrieval on transactions (011, suite 45). [ ] Standalone register by accession including filings with no transaction, states/errors and a corrections log. [ ] Explicit consolidation of amendments after business validation.
 
 
-## Registre SEC — 2026-12-14
+## SEC register — 2026-12-14
 
-[x] Registre d’observations par passage/accession/CIK, y compris échec total et zéro ligne exploitable (012, tests 46). [x] Persistance atomique des transactions et observations. [ ] Journal durable avant requêtes et récupération après crash. [ ] Politique de rétention/capacité du registre, historique complet, rapprochement des amendements et archivage XML.
+[x] Observations register per pass/accession/CIK, including total failure and zero usable rows (012, tests 46). [x] Atomic persistence of transactions and observations. [ ] Durable log before requests and recovery after a crash. [ ] Retention/capacity policy for the register, complete history, amendment reconciliation and XML archiving.
 
 
-## Diagnostic SEC — 2026-12-14
+## SEC diagnostics — 2026-12-14
 
-[x] API de diagnostic du registre SEC, admin seulement, filtres/pagination/compteurs de fenêtre et navigation historique bornée (suite 47). [ ] Interface graphique reprenant les limites de couverture et la navigation par fenêtres. [ ] Journal pré-requête durable, rétention/capacité et validation live restent distincts.
+[x] SEC register diagnostic API, admin only, filters/pagination/window counters and bounded history navigation (suite 47). [ ] Graphical interface showing the coverage limits and window navigation. [ ] Durable pre-request log, retention/capacity and live validation remain separate.
 
 
-## Provenance des croisements — 2026-12-14
+## Cross-reference provenance — 2026-12-14
 
-[x] Propagation des métadonnées SEC dans les croisements ; stockage distinct de récupération. [x] Exclusion démonstration avant LIMIT et borne interne stricte. [ ] Historique de récupération des actualités et véritable registre point-in-time restent ouverts.
+[x] SEC metadata propagated into cross-references; storage separate from retrieval. [x] Demo exclusion before LIMIT and strict internal bound. [ ] News retrieval history and a true point-in-time register remain open.
 
 
-## Fiabilité movers — 2026-12-14
+## Movers reliability — 2026-12-14
 
-[x] Fiabiliser provenance/débordement/attestations des movers ; contraste des liens de tableau et formulaire sans pays vérifiés. [ ] Source globale autorisée, ajustements corporate actions, fraîcheur et coût sur très grand univers restent ouverts.
+[x] Movers provenance, overflow and attestations made reliable; table link contrast and form without country verified. [ ] Authorized global source, corporate-action adjustments, freshness and cost on a very large universe remain open.
 
 
-## Interface diagnostic SEC — 2026-12-14
+## SEC diagnostics interface — 2026-12-14
 
-[x] Panneau graphique admin du diagnostic SEC, filtres, pages/fenêtres, erreurs et avertissements de couverture (contrôle navigateur rempli 4/4). [ ] Journal pré-requête, rétention, validation live et audit humain/multi-navigateurs restent ouverts.
+[x] Admin graphical panel for the SEC diagnostic: filters, pages/windows, errors and coverage warnings (browser check passed 4/4). [ ] Pre-request log, retention, live validation and human/multi-browser audit remain open.
 
 
-## Politique commune de provenance — 2026-12-14
+## Shared provenance policy — 2026-12-14
 
-[x] Politique commune d’exclusion des sources marquées démonstration/non vérifiées/vides dans movers et croisements, avant LIMIT ; tests JS/SQLite/read-only. L’absence de marqueur ne certifie pas la donnée. Conditions restantes consolidées dans docs/READINESS.md ; aucune clôture totale revendiquée.
+[x] Shared exclusion policy for sources marked demo/unverified/empty in movers and cross-references, applied before LIMIT; JS/SQLite/read-only tests. The absence of a marker does not certify the data. Remaining conditions consolidated in docs/READINESS.md; no full closure claimed.
 
 
-## File SEC durable — 2026-12-14
+## Durable SEC queue — 2026-12-14
 
-[x] File durable avant archives/XML SEC, reprise après crash vérifiée SIGKILL, acquittement conjoint et revue après trois échecs (013/suite49). [ ] Interface/commande autorisée de revue de la file et remise en attente. [ ] Rétention/capacité, coordination multi-processus et couverture historique complète restent ouvertes.
+[x] Durable queue before SEC archives/XML, crash resume verified by SIGKILL, joint acknowledgement and review after three failures (013/suite 49). [ ] Authorized interface/command to review the queue and return items to pending. [ ] Retention/capacity, multi-process coordination and complete historical coverage remain open.
 
 
-## Revue administrative de file SEC — 2026-12-14
+## Administrative review of the SEC queue — 2026-12-14
 
-[x] Consultation de file durable et remise en attente needs_review dans /admin avec confirmation, version attendue, audit strict, anti-CSRF et aucun téléchargement immédiat. [x] Limites JSON en octets et 413 utilisable. [ ] Rétention/capacité, leases multi-processus et validation live restent ouvertes.
+[x] Durable queue browsing and return of needs_review items to pending in /admin, with confirmation, expected version, strict audit, anti-CSRF and no immediate download. [x] JSON limits in bytes and a usable 413. [ ] Retention/capacity, multi-process leases and live validation remain open.
 
 
-## Diagnostic de rétention — 2026-12-14
+## Retention diagnostics — 2026-12-14
 
-[x] Diagnostic read-only de rétention/capacité, seuil de simulation explicite, échantillon borné et travail inachevé protégé (CLI, tests51). [ ] Durées/finalités/licences à valider avant toute politique effective ; aucun effacement ajouté. [ ] Croissance, leases multi-processus et validation live restent ouverts.
+[x] Read-only retention/capacity diagnostic, explicit simulation threshold, bounded sample and unfinished work protected (CLI, tests 51). [ ] Durations, purposes and licences to be validated before any effective policy; no deletion added. [ ] Growth, multi-process leases and live validation remain open.
 
 
-## Respect des baux à la reprise — 2026-12-14
+## Lease handling on resume — 2026-12-14
 
-Reprise scheduler sécurisée : recoverInterruptedJobs décide sous BEGIN IMMEDIATE et ne retire plus un bail futur ou illisible ; deferred_count rend les refus visibles. Un bail absent/expiré permet le classement recovered, avec rollback sur erreur. Trois tests52 (dont deux connexions SQLite, pas deux processus OS) et fixture06 corrigée vers expiration réelle. Dernier verify:all403tests/23suites/0échec,syntaxe188/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Pas de garantie multi-worker/exactly-once : fencing, horloge et effets externes restent ouverts ; déploiement mono-instance recommandé. Après crash avec bail futur, prévoir une nouvelle reprise après expiration si scheduler désactivé. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md.
+Secure scheduler resume: recoverInterruptedJobs decides under BEGIN IMMEDIATE and no longer removes a future or
+unreadable lease; deferred_count makes refusals visible. A missing or expired lease allows classification as
+recovered, with rollback on error. Three tests in suite 52 (two SQLite connections, not two OS processes), and
+fixture 06 corrected to a real expiry. Last verify:all 403 tests / 23 suites / 0 failures; syntax 188/lint/contracts/build/smoke.
+No schema, live or user database changed. No multi-worker or exactly-once guarantee: fencing, clock and external
+effects remain open; single-instance deployment recommended. After a crash with a future lease, plan a new resume
+after expiry if the scheduler is disabled. Report docs/SCHEDULER-RECOVERY-SAFETY.md.
 
 
-## Cycle de verrou scheduler — 2026-12-14
+## Scheduler lock cycle — 2026-12-14
 
-Acquisition alignée sur reprise : expiration illisible bloquée, pas assimilée à un abandon. Échec INSERT initial job_runs : libération du bail de notre owner et aucun handler démarré. tests53 ajoute trois tests (invalidité/expiration, registre refusé puis relance réussie, ancien owner ne supprime pas successeur). verify:all406tests/23suites/0échec,syntaxe189/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md complété. Crash entre acquisition et registre ou base indisponible peuvent laisser un bail jusqu’à expiration ; fencing/multi-processus non certifiés, mono-instance recommandé.
+Acquisition aligned with resume: unreadable expiry is blocked, not treated as abandonment. Initial job_runs INSERT
+failure: release of our owner's lease and no handler started. Tests in suite 53 add three tests (invalidity/expiry,
+registry refused then successful retry, old owner does not delete successor). verify:all 406 tests / 23 suites /
+0 failures; syntax 189/lint/contracts/build/smoke. No schema, live or user database changed. Report
+docs/SCHEDULER-RECOVERY-SAFETY.md completed. A crash between acquisition and registry, or an unavailable database,
+may leave a lease in place until it expires; fencing and multi-process operation are not certified, single instance recommended.
 
 
-## Vérification entre processus OS — 2026-12-14
+## Verification across OS processes — 2026-12-14
 
-[x] Tests OS entre processus scheduler : concurrence, reprise avec worker vivant, SIGKILL, relance après expiration simulée, timeout/handler toujours actif. [x] Dix répétitions3/3. [ ] Fencing à chaque mutation, idempotence des effets externes, pauses/horloge/quotas partagés restent nécessaires avant support multi-worker.
+[x] OS-process tests for the scheduler: concurrency, resume with a live worker, SIGKILL, resume after a simulated expiry, timeout with the handler still active. [x] Ten repetitions: 3/3. [ ] Fencing on every mutation, idempotence of external effects, pauses/clock/shared quotas remain necessary before multi-worker support.
 
 
-## Fencing SQLite et quota partagé SEC — 2026-12-14
+## SQLite fencing and shared SEC quota — 2026-12-14
 
-Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables main existantes hors job_locks), contrôle owner/génération/expiration/validité monotone. Scheduler renouvelle dès exécution et backoff, ne ressuscite pas bail expiré, refuse retries/succès après perte ; libération conditionnée génération. Migration014 ajoute quotaSEC partagé par base, autorisations150ms sans crédits/réservations futures ; adaptateur injecte db au client, stockage indisponible ferme les départs. SIGSTOP/SIGCONT avec expirationréelle et successeur refuse ancienwriter ; quota4processus testé à horloge contrôlée. Tests54 cinq scénarios×10répétitions=50/50 ; tests55 cinq contrôlesfence/horloge/quota/backoff. Finalverify416/23/0,syntaxe193/lint/contrats/build/smoke. Migration rollbackfixtures réindexées après premierfull5échecs. Aucun nouveaupaquet/live/baseutilisateurmigrée. Sauvegardeavantmigration014. Limites : seules connexions/schema connus et handlersscopés protégés ; fichiersvault/effetsdistants/clientsSECsansquotaDb/interbases/IP restent hors garantie, donc mono-instanceproductionrecommandé. Voir docs/SCHEDULER-FENCING-AND-QUOTA.md.
+Delivered: writeFence.js (AsyncLocalStorage + TEMP triggers on mutations of existing main tables, excluding job_locks),
+owner/generation/expiry/monotonic validity check. Scheduler renews on execution and on backoff, does not revive an
+expired lease, refuses retries or successes after loss; release conditioned on generation. Migration 014 adds a shared
+SEC quota per database: 150 ms authorizations without credits or future reservations; the adapter injects db into the
+client, and unavailable storage blocks departures. SIGSTOP/SIGCONT with real expiry and a successor: the old writer is
+refused; 4-process quota tested with a controlled clock. Tests 54: five scenarios × 10 repetitions = 50/50; tests 55:
+five fence/clock/quota/backoff controls. Final verify 416/23/0; syntax 193/lint/contracts/build/smoke. Migration
+rollback fixtures reindexed after the first full run's 5 failures. No new package, live run or user database migrated.
+Backup taken before migration 014. Limits: only known connections/schema and scoped handlers are protected; vault
+files, remote effects, SEC clients without DB quota, cross-database and IP-based paths remain outside the guarantee,
+so single-instance production is recommended. See docs/SCHEDULER-FENCING-AND-QUOTA.md.
 
 
-## Registre fournisseurs et clés (§5.6) — 2026-12-15
+## Provider register and keys (§5.6) — 2026-12-15
 
-- [x] Catalogue de fournisseurs, activation, état, liens d'inscription officiels
-- [x] Coffre chiffré écriture seule, remplacement, révocation, audit, UI admin
-- [x] Test réel borné (statuts fixes, aucun écho de réponse), respect de ENABLE_LIVE_FETCH
-- [ ] Vérifier quotas/tarifs/couverture sur documentation officielle et dater `last_verified_at`
-- [ ] Adaptateurs d'ingestion Alpha Vantage / Finnhub / Twelve Data (après test réel réussi)
-- [ ] Suivi de consommation de quota par fournisseur
-- [ ] Clés par utilisateur (dépend du modèle de comptes)
+- [x] Provider catalogue, activation, status, official sign-up links
+- [x] Write-only encrypted vault, replacement, revocation, audit, admin UI
+- [x] Bounded real test (fixed statuses, no echo of responses), respecting ENABLE_LIVE_FETCH
+- [ ] Verify quotas, pricing and coverage against official documentation and date `last_verified_at`
+- [ ] Ingestion adapters for Alpha Vantage / Finnhub / Twelve Data (after a successful real test)
+- [ ] Quota consumption tracking per provider
+- [ ] Keys per user (depends on the account model)
 
 
-## Rôles et permissions (§5.9) — 2026-12-15
+## Roles and permissions (§5.9) — 2026-12-15
 
-- [x] Rôles nommés, matrice appliquée côté serveur, anti-escalade, anti-verrouillage, audit des refus
-- [x] Laboratoire ouvert au rôle Chercheur sans administration
-- [x] Dernière utilisation des clés
-- [ ] Comptes utilisateurs nominatifs (identifiant, mot de passe/MFA, profils) — décision produit requise
-- [ ] Permissions par ressource (stratégie, portefeuille)
+- [x] Named roles, matrix enforced server-side, anti-escalation, anti-lockout, audit of refusals
+- [x] Lab open to the Researcher role without administration
+- [x] Last use of keys
+- [ ] Named user accounts (identifier, password/MFA, profiles) — product decision required
+- [ ] Per-resource permissions (strategy, portfolio)
 
 
-## Dividendes (§5.4) — 2026-12-15
+## Dividends (§5.4) — 2026-12-15
 
-- [x] Onglet dédié, calendrier filtrable, rendement glissant expliqué, divergences, avertissement rendement élevé
-- [x] Taux de distribution point-in-time (BPA trimestriels)
-- [ ] Couverture par flux de trésorerie libre (nombre d’actions requis)
-- [x] Rendement prévisionnel/indiqué : REJETÉ en l'état (aucune annonce future ni type ordinaire/exceptionnel structuré ; voir docs/DIVIDENDS.md)
-- [x] Alertes dividendes (consolidées par ex-date, concordance des sources) ; outils MCP `list_dividend_events`, `get_dividend_yields`
-- [x] Vue calendrier mensuelle (grille/agenda, sources concordantes ou divergentes)
-- [x] Filtre watchlist sur les dividendes (calendrier, mois, rendements)
-- [ ] Conversion des sous-unités (pence) et ex-dates Yahoo en fuseau de la place
+- [x] Dedicated tab, filterable calendar, explained rolling yield, discrepancies, high-yield warning
+- [x] Point-in-time payout ratio (quarterly EPS)
+- [ ] Coverage by free cash flow (share count required)
+- [x] Forward/indicated yield: REJECTED as it stands (no future announcement and no structured ordinary/special type; see docs/DIVIDENDS.md)
+- [x] Dividend alerts (consolidated by ex-date, source agreement); MCP tools `list_dividend_events`, `get_dividend_yields`
+- [x] Monthly calendar view (grid/agenda, sources agreeing or diverging)
+- [x] Watchlist filter on dividends (calendar, months, yields)
+- [ ] Conversion of sub-units (pence) and Yahoo ex-dates to the exchange's time zone
 
 
-## Découverte — constats P4-10 (2026-12-15)
+## Discovery — P4-10 findings (2026-12-15)
 
-- [x] `validation.requireComputableChecks` activé par défaut (décision utilisateur du 15/12/2026)
-- [x] Campagne élargie : 1 000 nuls + 300 signal appariés, modes strict et historique identiques (aucun cas non calculable)
-- [x] P4-12 : statistiques consolidées dans le noyau, PBO et Sharpe constant corrigés, `null → 0` corrigé dans research/
-- [ ] P4-12 : walk-forward des deux moteurs (fusion non justifiée par une mesure à ce jour)
-- [x] Re-mesure P4-10 après correction du PBO : 23/1000 inchangé, PBO identique sur 1 000 graines
+- [x] `validation.requireComputableChecks` enabled by default (user decision of 2026-12-15)
+- [x] Expanded campaign: 1,000 null runs + 300 paired signal runs; strict and historical modes identical (no non-computable case)
+- [x] P4-12: statistics consolidated into the core; PBO and constant Sharpe fixed; `null → 0` fixed in research/
+- [ ] P4-12: walk-forward of the two engines (merge not justified by any measurement to date)
+- [x] P4-10 re-measured after the PBO fix: 23/1000 unchanged, PBO identical across 1,000 seeds
 
 
-## Alertes (§5.5) — 2026-12-15
+## Alerts (§5.5) — 2026-12-15
 
-- [x] Règles variation/volume/franchissement, anti-doublon, isolation par clé, job et page
-- [x] Alertes initiés (nouvelle déclaration, plusieurs déclarants, codes, 4/A signalé)
-- [x] Alertes élus, dividendes à venir, délai de déclaration
-- [x] Dividendes : concordance/divergence de sources distinctes (filtre `sources`) — l'indépendance réelle reste non établie
-- [ ] Concordance « indépendante » au sens strict (registre point-in-time de l'indépendance des sources)
-- [x] Badge de non-lus dans la navigation
-- [ ] Notifications hors application (courriel, push) — nécessite un service externe
-- [x] Dette : tests de rollback codant en dur la liste des migrations — résolue par `tests/helpers/migrations.js` (vérifié avec une migration 018 fictive : 42/42 sans modification)
+- [x] Change, volume and threshold-crossing rules, duplicate prevention, per-key isolation, job and page
+- [x] Insider alerts (new filing, several filers, codes, 4/A flagged)
+- [x] Elected-official alerts, upcoming dividends, filing delay
+- [x] Dividends: agreement/divergence of distinct sources (`sources` filter) — real independence remains unestablished
+- [ ] "Independent" agreement in the strict sense (point-in-time register of source independence)
+- [x] Unread badge in the navigation
+- [ ] Notifications outside the application (email, push) — requires an external service
+- [x] Debt: rollback tests hard-coding the migration list — resolved by `tests/helpers/migrations.js` (verified with a fictitious migration 018: 42/42 without modification)
 
 
 ## Navigation (§5.1) — 2026-12-15
 
-- [x] Discord comme sous-section de Stratégies (sous-navigation, fil d'Ariane, groupe parent actif)
-- [ ] Stratégies : constructeur, simulations, comparaison en sous-sections
-- [ ] Revue de l'architecture d'information complète avec l'utilisateur (décision de goût)
+- [x] Discord as a sub-section of Strategies (sub-navigation, breadcrumb, active parent group)
+- [ ] Strategies: builder, simulations, comparison as sub-sections
+- [ ] Full information-architecture review with the user (taste decision)
 
 
 ## Assistant (§5.7) — 2026-12-15
 
-- [x] Conversations persistantes par clé, idée → configuration vérifiée, actions confirmées, expériences réelles
-- [ ] Dialogue multi-tours et narration LLM optionnelle (décision d'egress requise)
-- [x] Import de messages Discord collés dans l'assistant (migration 021, tests 69, navigateur 4/4)
-- [ ] Export de conversation (Markdown/JSON)
+- [x] Conversations persisted per key, idea → verified configuration, confirmed actions, real experiments
+- [ ] Multi-turn dialogue and optional LLM narration (egress decision required)
+- [x] Import of pasted Discord messages into the assistant (migration 021, tests 69, browser 4/4)
+- [ ] Conversation export (Markdown/JSON)
 
 
 ## Obsidian (§5.11) — 2026-12-15
 
-- [x] Accueil et cartes de contenu, modèles, frontmatter standardisé, audit en lecture seule
-- [ ] Notes d'initiés, politiques et alertes dans le vault (cartes correspondantes encore vides)
-- [x] Tableaux de bord natifs : plugin cœur Bases (pas de dépendance communautaire), 9 vues ; rendu Obsidian non vérifié
+- [x] Home page and content cards, templates, standardized frontmatter, read-only audit
+- [ ] Insider, political and alert notes in the vault (corresponding cards still empty)
+- [x] Native dashboards: core Bases plugin (no community dependency), 9 views; rendering in Obsidian not verified
 
 
-## Intelligence open source — 2026-12-16
+## Open source intelligence — 2026-12-16
 
-- [x] Registre de 318 dépôts (git), licences classées, catalogue A–E généré
-- [x] gitleaks / osv-scanner / Semgrep exécutés ; défauts corrigés ; CI secrets
-- [x] Sessions web révocables par appareil ; scénario multi-PC navigateur
-- [x] Form 4 : champs X0508 et notes ; élus : titulaire et fourchette imprimée
-- [x] Test différentiel des métriques (quantstats) ; comparaison HRP (PyPortfolioOpt)
-- [ ] Révocation de la clé FMP exposée (propriétaire)
-- [ ] fast-check (tests par propriétés)
-- [ ] ADR définitions de métriques
-- [ ] Modèles normalisés par type de donnée dans la couche fournisseurs
-- [ ] Inspection du code des 264 entrées de catégorie D (seulement si un besoin produit les rend pertinentes)
+- [x] Registry of 318 repositories (git), licences classified, A–E catalogue generated
+- [x] gitleaks / osv-scanner / Semgrep run; defects fixed; secrets CI
+- [x] Web sessions revocable per device; multi-PC browser scenario
+- [x] Form 4: X0508 fields and notes; elected officials: holder and printed range
+- [x] Differential test of metrics (quantstats); HRP comparison (PyPortfolioOpt)
+- [ ] Revocation of the exposed FMP key (owner)
+- [ ] fast-check (property-based tests)
+- [ ] ADR on metric definitions
+- [ ] Normalized models per data type in the provider layer
+- [ ] Code inspection of the 264 category-D entries (only if a product need makes them relevant)

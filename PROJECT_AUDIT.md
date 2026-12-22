@@ -1,7 +1,7 @@
-# Project Audit — Méridien
+# Project Audit — AEGIS
 
 - **Date**: 2026-12-14 (OPERATION OVERDRIVE V8, Phase 1 — Discovery)
-- **Branch**: `arena/788c7e0e-meridian-project` (from `271c282` on `main`)
+- **Branch**: `arena/788c7e0e` (from `271c282` on `main`)
 - **Auditor**: Arena Agent Mode
 - **Scope**: Complete inspection of existing application before any modification
 
@@ -9,7 +9,7 @@
 
 ## 1. Executive Summary
 
-Méridien is a **mature, production-grade, self-hosted stock research terminal** with an Obsidian research journal. It is not a prototype — it is a carefully engineered system with:
+AEGIS is a **mature, production-grade, self-hosted stock research terminal** with an Obsidian research journal. It is not a prototype — it is a carefully engineered system with:
 
 - **Zero external runtime dependencies** (Node.js ≥22.16 native: `node:sqlite`, `node:http`, `node:test`)
 - **330 tests, 0 failures** (verified 2026-12-14 via `npm run verify:all` history)
@@ -18,7 +18,7 @@ Méridien is a **mature, production-grade, self-hosted stock research terminal**
 - **Dual-truth architecture**: SQLite (transactional truth) + Obsidian vault (durable memory)
 - **Security-first**: Scoped API keys, signed sessions, anti-CSRF, audit logging, opt-in live connectors
 
-**The application is in excellent health.** The V8 mission is not to "fix" Méridien but to **extend it** with the missing V7 domains (insider transactions, political disclosures, market movers, info trading) while preserving its architectural integrity.
+**The application is in excellent health.** The V8 mission is not to "fix" AEGIS but to **extend it** with the missing V7 domains (insider transactions, political disclosures, market movers, info trading) while preserving its architectural integrity.
 
 ---
 
@@ -261,7 +261,7 @@ Documentation: `docs/DISCOVERY-PLATFORM.md` (design and measures), `docs/DISCOVE
 
 ## 8. Conclusion
 
-Méridien is a **well-engineered, methodologically rigorous, honestly documented** research terminal. The V8 mission is to **extend** it with missing V7 domains while preserving its architectural integrity and methodological standards.
+AEGIS is a **well-engineered, methodologically rigorous, honestly documented** research terminal. The V8 mission is to **extend** it with missing V7 domains while preserving its architectural integrity and methodological standards.
 
 **No destructive changes are needed.** The existing foundation is strong. The work is additive: new ingestion connectors, new database tables, new UI pages, new API endpoints — all following the established patterns (circuit breakers, idempotent persistence, HUMAN blocks, auth scopes).
 
@@ -270,94 +270,93 @@ Méridien is a **well-engineered, methodologically rigorous, honestly documented
 *Audit completed 2026-12-14. Next: Phase 2 — Research (REPOSITORY_INTELLIGENCE.md).*
 
 
-## Mise à jour — 2026-12-14, tranche 5.1
+## Update — 2026-12-14, slice 5.1
 
-La tranche 5.1 ajoute les déclarations SEC et une navigation regroupée. Ce résultat ne transforme pas les audits initiaux en certification de production. Politique/movers/croisements et audit visuel restent ouverts.
-
-
-## État après intégration V8
-
-Cet audit initial décrit le point de départ, pas un inventaire actuel figé.
-Le nouvel état vérifié est dans `IMPLEMENTATION_STATUS.md` : insider, catalogue
-politique/import US, mouvements locaux, croisements et laboratoire ont été intégrés.
-Leurs limites live/internationales restent ouvertes. Livraison : `docs/V8-DELIVERY.md`.
+Slice 5.1 adds SEC disclosures and grouped navigation. This result does not turn the initial audits into a production certification. Policy, market movers, cross-referencing and the visual audit remain open.
 
 
-## Continuation SEC — 2026-12-14
+## Current state after V8 integration
 
-Revue SEC : les défauts de lecture non bornée, contact/cache globaux et budget global absent ont été corrigés. Vérification complète 352 tests verts ; réseau SEC réel toujours non certifié.
-
-
-## Reprise persistante SEC — 2026-12-14
-
-La perte de priorité de rotation au redémarrage est corrigée par la migration additive 010. Vérification complète : 356 tests verts. La reprise de priorité ne clôt pas la dette de registre par dépôt ni la validation financière live.
+This initial audit describes the starting point, not a frozen current inventory.
+The new verified state is in `IMPLEMENTATION_STATUS.md`: insider transactions, the US political catalogue and import, local market movers, cross-referencing and the laboratory have been integrated.
+Their live and international limits remain open. Delivery: `docs/V8-DELIVERY.md`.
 
 
-## Métadonnées SEC — 2026-12-14
+## SEC continuation — 2026-12-14
 
-Traçabilité temporelle améliorée : transaction, dépôt, acceptation SEC et récupération locale sont distincts (011). Les lignes historiques restent null sans nouvelle observation. Pas encore de registre de tous les dépôts ni d’attestation point-in-time. 360 tests verts ne remplacent pas une validation financière live.
-
-
-## Registre SEC — 2026-12-14
-
-Le registre indépendant par accession existe maintenant sous forme d’historique d’observations (012), sans lien obligatoire avec une transaction financière. Échecs totaux et zéro ligne conservés après job, écriture atomique testée. Pas de preuve d’exhaustivité : pas d’écriture avant requête, historique limité, pas de consolidation. 367 tests verts, réseau simulé.
+SEC review: unbounded read defects, the global contact/cache and the missing global budget have been fixed. Full verification: 352 tests passing; live SEC network still not certified.
 
 
-## Diagnostic SEC — 2026-12-14
+## Persistent SEC resumption — 2026-12-14
 
-Le registre 012 est maintenant consultable sans SQL via une API admin contrôlée (scope admin:jobs), avec états et compteurs bornés honnêtes. Pas de migration ou nouvelle dépendance. Pas d’indicateur global trompeur de couverture ou réussite. 371 tests verts ; les observations restent celles d’un collecteur non validé live ici.
-
-
-## Provenance des croisements — 2026-12-14
-
-La propagation croisée des métadonnées 011 a été vérifiée et corrigée, y compris l’exclusion des sources avant LIMIT. Une récupération inconnue ne reçoit plus la date de stockage comme substitut. 374 tests et quatre contrôles navigateur ciblés réussis ; aucune promesse de validité historique bitemporelle.
+The loss of rotation priority on restart is fixed by additive migration 010. Full verification: 356 tests passing. Restoring priority does not close the per-filing registry debt or live financial validation.
 
 
-## Fiabilité movers — 2026-12-14
+## SEC metadata — 2026-12-14
 
-Les movers ne présentent plus updated comme collecte ; une paire ne devient pas attestée par la seule clôture courante. Débordements numériques et sources vides explicitement exclus. Contraste de liens rempli corrigé après axe. Vérification locale uniquement, 377 tests verts.
-
-
-## Interface diagnostic SEC — 2026-12-14
-
-Diagnostic SEC désormais utilisable dans l’administration sans SQL ou manipulation manuelle d’URL. Table remplie et faux échec testés ; comptage borné et absence d’exhaustivité visibles. Aucun enrichissement de finance réelle ou preuve de réseau live. Audit humain d’accessibilité toujours ouvert.
+Improved temporal traceability: transaction, filing, SEC acceptance and local retrieval are now distinct (011). Historical rows remain null until a new observation is recorded. There is not yet a registry of all filings, nor point-in-time attestation. 360 passing tests do not replace live financial validation.
 
 
-## Politique commune de provenance — 2026-12-14
+## SEC registry — 2026-12-14
 
-Écart de politique de provenance corrigé : demo et démonstration hors préfixe seed passaient certains classements. Filtre commun maintenant exécuté avant LIMIT et sélection de date. Validateur d’attestation rejette tout unverified, pas seulement legacy. Cinq régressions ajoutées. Pas de certification implicite ou de fournisseur validé.
-
-
-## File SEC durable — 2026-12-14
-
-Le principal manque de reprise avant stockage du lot est réduit : les dépôts connus sont commités en file avant récupération archive/XML et repris après crash testé. Pas de reconstruction imaginaire des observations perdues, pas de collecte complète certifiée. Trois échecs imposent revue sans supprimer le travail.389tests verts.
+The independent per-accession registry now exists as an observation history (012), with no mandatory link to a financial transaction. Total failures and zero-row results are kept after a job; atomic writes are tested. No proof of completeness: no write before the request, limited history, no consolidation. 367 tests passing, simulated network.
 
 
-## Revue administrative de file SEC — 2026-12-14
+## SEC diagnostic — 2026-12-14
 
-La file durable est maintenant exploitable sans SQL : lecture bornée et reprise administrative explicitement confirmée, audit strict et verrou optimiste. Aucun effacement, action financière ou activation réseau. 395tests verts et navigateur rempli4/4. La revue humaine reste une action réelle de l’opérateur, pas une certification automatique.
-
-
-## Diagnostic de rétention — 2026-12-14
-
-Capacité/ancienneté désormais observables par CLI sans modifier les données : photographie logique SQLite et échantillons bornés, traces liées au travail inachevé identifiées. Pas d’autorisation de suppression déduite de l’âge. Le choix des durées et la conformité ne sont pas résolus par un compteur.400tests verts.
+Registry 012 can now be read without SQL through a controlled admin API (scope `admin:jobs`), with honest bounded states and counters. No migration or new dependency. No misleading global coverage or success indicator. 371 tests passing; the observations remain those of a collector not validated live here.
 
 
-## Respect des baux à la reprise — 2026-12-14
+## Provenance of cross-referencing — 2026-12-14
 
-Reprise scheduler sécurisée : recoverInterruptedJobs décide sous BEGIN IMMEDIATE et ne retire plus un bail futur ou illisible ; deferred_count rend les refus visibles. Un bail absent/expiré permet le classement recovered, avec rollback sur erreur. Trois tests52 (dont deux connexions SQLite, pas deux processus OS) et fixture06 corrigée vers expiration réelle. Dernier verify:all403tests/23suites/0échec,syntaxe188/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Pas de garantie multi-worker/exactly-once : fencing, horloge et effets externes restent ouverts ; déploiement mono-instance recommandé. Après crash avec bail futur, prévoir une nouvelle reprise après expiration si scheduler désactivé. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md.
-
-
-## Cycle de verrou scheduler — 2026-12-14
-
-Acquisition alignée sur reprise : expiration illisible bloquée, pas assimilée à un abandon. Échec INSERT initial job_runs : libération du bail de notre owner et aucun handler démarré. tests53 ajoute trois tests (invalidité/expiration, registre refusé puis relance réussie, ancien owner ne supprime pas successeur). verify:all406tests/23suites/0échec,syntaxe189/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md complété. Crash entre acquisition et registre ou base indisponible peuvent laisser un bail jusqu’à expiration ; fencing/multi-processus non certifiés, mono-instance recommandé.
+The cross-propagation of 011 metadata was verified and fixed, including excluding sources before `LIMIT`. An unknown retrieval no longer receives the storage date as a substitute. 374 tests and four targeted browser checks passed; no promise of bitemporal historical validity.
 
 
-## Vérification entre processus OS — 2026-12-14
+## Movers reliability — 2026-12-14
 
-Les preuves de concurrence scheduler passent maintenant entre processusOS et non plus seulement connexions. Aucune promesse de certification multi-worker : expiration simulée dans le testcrash, absence fencing et effets externes restent limites explicites.409testsverts.
+Market movers no longer present "updated" as a collection; a pair does not become attested from the current close alone. Numeric overflows and empty sources are explicitly excluded. Filled-link contrast corrected after an axe audit. Local verification only; 377 tests passing.
 
 
-## Fencing SQLite et quota partagé SEC — 2026-12-14
+## SEC diagnostic interface — 2026-12-14
 
-Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables main existantes hors job_locks), contrôle owner/génération/expiration/validité monotone. Scheduler renouvelle dès exécution et backoff, ne ressuscite pas bail expiré, refuse retries/succès après perte ; libération conditionnée génération. Migration014 ajoute quotaSEC partagé par base, autorisations150ms sans crédits/réservations futures ; adaptateur injecte db au client, stockage indisponible ferme les départs. SIGSTOP/SIGCONT avec expirationréelle et successeur refuse ancienwriter ; quota4processus testé à horloge contrôlée. Tests54 cinq scénarios×10répétitions=50/50 ; tests55 cinq contrôlesfence/horloge/quota/backoff. Finalverify416/23/0,syntaxe193/lint/contrats/build/smoke. Migration rollbackfixtures réindexées après premierfull5échecs. Aucun nouveaupaquet/live/baseutilisateurmigrée. Sauvegardeavantmigration014. Limites : seules connexions/schema connus et handlersscopés protégés ; fichiersvault/effetsdistants/clientsSECsansquotaDb/interbases/IP restent hors garantie, donc mono-instanceproductionrecommandé. Voir docs/SCHEDULER-FENCING-AND-QUOTA.md.
+The SEC diagnostic is now usable in administration without SQL or manual URL editing. A populated table and a false failure were tested; bounded counts and the absence of completeness are visible. No real financial enrichment and no live network proof. The human accessibility audit remains open.
+
+
+## Shared provenance policy — 2026-12-14
+
+Provenance policy gap fixed: `demo` and `démonstration` outside the seed prefix passed some rankings. The shared filter now runs before `LIMIT` and date selection. The attestation validator rejects every `unverified` record, not only legacy ones. Five regressions added. No implicit certification or validated provider.
+
+
+## Durable SEC queue — 2026-12-14
+
+The main recovery gap before batch storage is reduced: known filings are committed to the queue before archive/XML retrieval and resumed after a tested crash. No invented reconstruction of lost observations, no certified complete collection. Three failures require review without deleting the work. 389 tests passing.
+
+
+## Administrative review of the SEC queue — 2026-12-14
+
+The durable queue can now be used without SQL: bounded reads and administrative resumption that must be explicitly confirmed, with strict audit and optimistic locking. No deletion, financial action or network activation. 395 tests passing; browser form-fill checks 4/4. Human review remains a real action by the operator, not an automatic certification.
+
+
+## Retention diagnostic — 2026-12-14
+
+Capacity and age can now be observed through the CLI without modifying data: a logical SQLite snapshot and bounded samples, with traces linked to unfinished work identified. No deletion permission is inferred from age. Retention periods and compliance are not resolved by a counter. 400 tests passing.
+
+
+## Lease handling on recovery — 2026-12-14
+
+Scheduler recovery is secured: `recoverInterruptedJobs` decides under `BEGIN IMMEDIATE` and no longer removes a future or unreadable lease; `deferred_count` makes refusals visible. A missing or expired lease allows the `recovered` classification, with rollback on error. Three tests added, 52 in total (two of them use two SQLite connections, not two OS processes), and fixture 06 corrected to a real expiry. Last `verify:all`: 403 tests / 23 suites / 0 failures; syntax check 188 / lint / contracts / build / smoke. No schema, live or user database changed. No multi-worker or exactly-once guarantee: fencing, clock and external effects remain open; single-instance deployment recommended. After a crash with a future lease, plan a new recovery after expiry if the scheduler is disabled. Report: `docs/SCHEDULER-RECOVERY-SAFETY.md`.
+
+
+## Scheduler lock cycle — 2026-12-14
+
+Lock acquisition is now aligned with recovery: an unreadable expiry is blocked, not treated as an abandonment. Failure of the initial `job_runs` INSERT releases the lease held by our owner, and no handler starts. Test count now 53, with three tests added (invalid/expired lease, registry refused then successful retry, a former owner does not delete its successor). `verify:all`: 406 tests / 23 suites / 0 failures; syntax check 189 / lint / contracts / build / smoke. No schema, live or user database changed. Report `docs/SCHEDULER-RECOVERY-SAFETY.md` completed. A crash between acquisition and the registry, or an unavailable database, can leave a lease in place until it expires; fencing and multi-process behaviour are not certified; single-instance deployment recommended.
+
+
+## Cross-OS-process verification — 2026-12-14
+
+Scheduler concurrency proofs now run across OS processes, no longer only across connections. No multi-worker certification is claimed: simulated expiry in the crash test; the absence of fencing and of external effects remain explicit limits. 409 tests passing.
+
+
+## SEC fencing and shared quota — 2026-12-14
+
+Delivered: `writeFence.js` (AsyncLocalStorage + TEMP triggers on mutations of the existing main tables, excluding `job_locks`), with owner, generation, expiry and monotonic validity checks. The scheduler renews on execution and backoff, does not revive an expired lease, and refuses retries or successes after a loss; release is conditioned on the generation. Migration 014 adds a shared SEC quota per database: 150 ms authorisations without credits or future reservations; the adapter injects the db into the client, and unavailable storage closes departures. SIGSTOP/SIGCONT with a real expiry and a successor: the successor refuses the old writer; quota across 4 processes tested with a controlled clock. Tests 54: five scenarios × 10 repetitions = 50/50; tests 55: five fence/clock/quota/backoff checks. Final `verify`: 416 / 23 / 0, syntax check 193 / lint / contracts / build / smoke. Migration rollback fixtures reindexed after the first full run's 5 failures. No new package; no live or user database migrated. Backup before migration 014. Limits: only known connections/schema and scoped handlers are protected; vault files, remote effects, SEC clients without DB quota, cross-database and IP quotas remain outside the guarantee, so single-instance production deployment is recommended. See `docs/SCHEDULER-FENCING-AND-QUOTA.md`.

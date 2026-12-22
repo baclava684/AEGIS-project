@@ -19,74 +19,74 @@ import { LLM_USAGE_PERIODS, summarizeLlmUsage } from '../engine/aiUsage.js';
 export const MCP_TOOL_DEFINITIONS = [
   {
     name: 'get_macro_features', requiredScope: 'read:data',
-    description: 'Pack de variables macro pour l’algorithme : taux sans risque EUR/USD, pentes 10A−2A, VIX, HY/IG OAS, inflation, régime macro et couverture.',
+    description: 'Macro variable pack for the algorithm: EUR/USD risk-free rates, 10Y−2Y slopes, VIX, HY/IG OAS, inflation, macro regime and coverage.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'get_provider_health', requiredScope: 'read:data',
-    description: 'Scorecards de fiabilité (0–100), latence EWMA, taux de hits 304, marges de quotas gratuits et cache HTTP par fournisseur (aucun secret exposé).',
+    description: 'Reliability scorecards (0–100), EWMA latency, 304 hit rates, free quota headroom and HTTP cache per provider (no secret exposed).',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'get_quote_consensus', requiredScope: 'read:data',
-    description: 'Consensus multi-sources et détection d’anomalies/écarts (bps) sur les cours locaux.',
+    description: 'Multi-source consensus and detection of anomalies/deviations (bps) on local prices.',
     inputSchema: { type: 'object', properties: { ticker: { type: 'string' } } },
   },
   {
     name: 'list_amf_filings', requiredScope: 'read:data',
-    description: 'Catalogue local des déclarations de dirigeants AMF BDIF (MAR art. 19) avec liens PDF officiels uniquement.',
+    description: 'Local catalogue of AMF BDIF manager transaction disclosures (MAR art. 19) with official PDF links only.',
     inputSchema: { type: 'object', properties: { ticker: { type: 'string' } } },
   },
   {
     name: 'get_macro_snapshot', requiredScope: 'read:data',
-    description: 'Derniers indicateurs macro officiels (taux BCE, courbe AAA 2A/10A, IPCH, taux FX) et pente 10A−2A calculée explicitement.',
+    description: 'Latest official macro indicators (ECB rates, AAA 2Y/10Y curve, HICP, FX rates) and 10Y−2Y slope computed explicitly.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'get_provider_usage', requiredScope: 'read:data',
-    description: 'Compteurs UTC (minute/jour) d’utilisation des quotas API fournisseurs (aucun secret ni clé exposé).',
+    description: 'UTC counters (minute/day) of provider API quota usage (no secret or key exposed).',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'list_dividend_events', requiredScope: 'read:data',
-    description: 'Calendrier des dividendes éligibles (démonstration exclue) : ex-date, paiement, annonce, statut, source ; aucune date inventée, record date toujours nulle.',
+    description: 'Calendar of eligible dividends (demo excluded): ex-date, payment, announcement, status, source; no invented date, record date always null.',
     inputSchema: { type: 'object', properties: { ticker: { type: 'string' }, timing: { type: 'string', enum: ['upcoming', 'past', 'undated'] } } },
   },
   {
     name: 'get_dividend_yields', requiredScope: 'read:data',
-    description: 'Rendement glissant 12 mois recalculé avec son calcul, ou la raison de son absence ; un rendement élevé est signalé, jamais présenté comme meilleur.',
+    description: 'Trailing 12-month yield recomputed with its calculation, or the reason it is absent; a high yield is flagged, never presented as better.',
     inputSchema: { type: 'object', properties: { ticker: { type: 'string' } } },
   },
   {
     name: 'list_alert_events', requiredScope: 'read:data',
-    description: 'Déclenchements d’alertes de la clé appelante uniquement (observations, aucune cause attribuée).',
+    description: 'Alert triggers for the calling key only (observations, no cause attributed).',
     inputSchema: { type: 'object', properties: { unread_only: { type: 'boolean' } } },
   },
   {
     name: 'list_political_disclosures', requiredScope: 'read:data',
-    description: 'Lit les documents politiques locaux ; HATVP ne constitue pas un flux de transactions.',
+    description: 'Reads local political documents; HATVP is not a transaction feed.',
     inputSchema: { type: 'object', properties: { ticker: { type: 'string' }, person_id: { type: 'string' }, country: { type: 'string', enum: ['FR','US'] } } },
   },
   {
     name: 'get_market_movers', requiredScope: 'read:data',
-    description: 'Classement descriptif de cours locaux non fictifs ; pas un classement de tout le marché.',
+    description: 'Descriptive ranking of local non-fictitious prices; not a ranking of the whole market.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'cross_reference_sources', requiredScope: 'read:data',
-    description: 'Co-occurrences documentaires insider, politique et actualités, sans score prédictif.',
+    description: 'Documentary co-occurrences of insider, political and news items, with no predictive score.',
     inputSchema: { type: 'object', required: ['ticker'], properties: { ticker: { type: 'string' } } },
   },
   {
     name: 'list_insider_transactions',
     requiredScope: 'read:data',
-    description: 'Lit les 100 dernières lignes Form 4 pour un titre, avec dates et sources. Ne constitue pas un signal prédictif.',
+    description: 'Reads the last 100 Form 4 rows for a stock, with dates and sources. Not a predictive signal.',
     inputSchema: { type: 'object', required: ['ticker'], properties: { ticker: { type: 'string' } } },
   },
   {
     name: 'get_company_context',
     requiredScope: 'read:vault',
-    description: 'Lit le vault Obsidian pour une entreprise (5 dernières analyses, recos ouvertes, prévisions, leçons, actualités 30j, stratégies exposées).',
+    description: 'Reads the Obsidian vault for a company (last 5 analyses, open recommendations, forecasts, lessons, 30-day news, exposed strategies).',
     inputSchema: {
       type: 'object',
       required: ['ticker'],
@@ -96,7 +96,7 @@ export const MCP_TOOL_DEFINITIONS = [
   {
     name: 'run_forecast',
     requiredScope: 'write:analyses',
-    description: 'Exécute le pipeline complet en 5 étages (lecture vault préalable obligatoire + 7 couches + prévision P10–P90 + recommandation validée + persistance DB & vault).',
+    description: 'Runs the full 5-stage pipeline (mandatory prior vault read + 7 layers + P10–P90 forecast + validated recommendation + DB & vault persistence).',
     inputSchema: {
       type: 'object',
       required: ['ticker'],
@@ -109,7 +109,7 @@ export const MCP_TOOL_DEFINITIONS = [
   {
     name: 'write_vault_note',
     requiredScope: 'write:vault',
-    description: 'Écrit ou met à jour de façon idempotente une note dans le vault Obsidian en préservant octet pour octet le bloc HUMAN.',
+    description: 'Writes or updates a note in the Obsidian vault idempotently, preserving the HUMAN block byte for byte.',
     inputSchema: {
       type: 'object',
       required: ['id', 'type', 'filename', 'autoBody'],
@@ -127,7 +127,7 @@ export const MCP_TOOL_DEFINITIONS = [
   {
     name: 'list_open_forecasts',
     requiredScope: 'read:data',
-    description: 'Liste les prévisions ouvertes (optionnellement filtrées par ticker).',
+    description: 'Lists open forecasts (optionally filtered by ticker).',
     inputSchema: {
       type: 'object',
       properties: { ticker: { type: 'string' } },
@@ -136,7 +136,7 @@ export const MCP_TOOL_DEFINITIONS = [
   {
     name: 'propose_strategy',
     requiredScope: 'write:analyses',
-    description: 'Génère une proposition de stratégie contrainte (risque, drawdown, secteurs, exclusions, horizon, dividendes) et la persiste en DB + vault.',
+    description: 'Generates a constrained strategy proposal (risk, drawdown, sectors, exclusions, horizon, dividends) and persists it in DB + vault.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -154,7 +154,7 @@ export const MCP_TOOL_DEFINITIONS = [
   {
     name: 'resolve_forecast',
     requiredScope: 'write:analyses',
-    description: 'Enregistre un prix manuel non attesté ; il est exclu de la calibration et ne crée pas de leçon automatique.',
+    description: 'Records an unattested manual price; it is excluded from calibration and does not create an automatic lesson.',
     inputSchema: {
       type: 'object',
       required: ['forecast_id', 'outcome_price'],
@@ -167,7 +167,7 @@ export const MCP_TOOL_DEFINITIONS = [
   {
     name: 'get_chart_series',
     requiredScope: 'read:data',
-    description: 'Séries OHLC en chandeliers + indicateurs alignés (SMA 20/50, EMA 20, RSI 14, MACD, Bollinger 20×2) pour un titre local. Repli explicite mode=demo si aucun cours éligible ; indicatif, jamais une prévision.',
+    description: 'OHLC candlestick series + aligned indicators (SMA 20/50, EMA 20, RSI 14, MACD, Bollinger 20×2) for a local stock. Explicit mode=demo fallback if no eligible price; indicative, never a forecast.',
     inputSchema: {
       type: 'object',
       required: ['ticker'],
@@ -180,7 +180,7 @@ export const MCP_TOOL_DEFINITIONS = [
   {
     name: 'get_ai_usage',
     requiredScope: 'read:data',
-    description: 'Synthèse d’usage LLM sur la période (today|7d|30d) : total, répartition par modèle et fournisseur, jetons, latence moyenne, statuts. Aucun prompt ni secret exposé.',
+    description: 'LLM usage summary over the period (today|7d|30d): total, breakdown by model and provider, tokens, average latency, statuses. No prompt or secret exposed.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -192,7 +192,7 @@ export const MCP_TOOL_DEFINITIONS = [
 
 
 function invalidArguments(message) {
-  const err = new Error(`Arguments MCP invalides : ${message}`);
+  const err = new Error(`Invalid MCP arguments: ${message}`);
   err.statusCode = 400;
   err.code = 'MCP_INVALID_ARGUMENTS';
   return err;
@@ -205,26 +205,26 @@ function invalidArguments(message) {
  */
 export function validateMcpToolArguments(definition, args) {
   if (args === undefined) args = {};
-  if (!args || typeof args !== 'object' || Array.isArray(args)) throw invalidArguments('un objet est attendu.');
+  if (!args || typeof args !== 'object' || Array.isArray(args)) throw invalidArguments('an object is expected.');
   const schema = definition?.inputSchema || {};
   const properties = schema.properties || {};
   for (const name of schema.required || []) {
-    if (args[name] === undefined || args[name] === null) throw invalidArguments(`champ requis absent : ${name}.`);
+    if (args[name] === undefined || args[name] === null) throw invalidArguments(`required field missing: ${name}.`);
   }
   for (const [name, rule] of Object.entries(properties)) {
     const value = args[name];
     if (value === undefined || value === null) continue;
-    if (rule.type === 'string' && typeof value !== 'string') throw invalidArguments(`${name} doit être une chaîne.`);
-    if (rule.type === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) throw invalidArguments(`${name} doit être un nombre fini.`);
-    if (rule.type === 'boolean' && typeof value !== 'boolean') throw invalidArguments(`${name} doit être un booléen.`);
+    if (rule.type === 'string' && typeof value !== 'string') throw invalidArguments(`${name} must be a string.`);
+    if (rule.type === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) throw invalidArguments(`${name} must be a finite number.`);
+    if (rule.type === 'boolean' && typeof value !== 'boolean') throw invalidArguments(`${name} must be a boolean.`);
     if (rule.type === 'array') {
-      if (!Array.isArray(value)) throw invalidArguments(`${name} doit être un tableau.`);
+      if (!Array.isArray(value)) throw invalidArguments(`${name} must be an array.`);
       if (rule.items?.type === 'string' && value.some((item) => typeof item !== 'string')) {
-        throw invalidArguments(`${name} ne doit contenir que des chaînes.`);
+        throw invalidArguments(`${name} must contain only strings.`);
       }
     }
     if (Array.isArray(rule.enum) && !rule.enum.includes(value)) {
-      throw invalidArguments(`${name} doit valoir ${rule.enum.join(', ')}.`);
+      throw invalidArguments(`${name} must be one of ${rule.enum.join(', ')}.`);
     }
   }
   return args;
@@ -233,12 +233,12 @@ export function validateMcpToolArguments(definition, args) {
 export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
   const def = MCP_TOOL_DEFINITIONS.find((t) => t.name === toolName);
   if (!def) {
-    const err = new Error(`Outil MCP inconnu : ${toolName}`);
+    const err = new Error(`Unknown MCP tool: ${toolName}`);
     err.statusCode = 404;
     throw err;
   }
   if (!ctx.security.hasScope(principal, def.requiredScope)) {
-    const err = new Error(`Scope insuffisant : ${def.requiredScope} requis.`);
+    const err = new Error(`Insufficient scope: ${def.requiredScope} required.`);
     err.statusCode = 403;
     throw err;
   }
@@ -326,7 +326,7 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
     case 'get_chart_series': {
       const sessions = args.sessions === undefined ? CHART_SESSIONS.default : Number(args.sessions);
       if (!Number.isInteger(sessions) || sessions < CHART_SESSIONS.min || sessions > CHART_SESSIONS.max) {
-        throw invalidArguments(`sessions doit être un entier entre ${CHART_SESSIONS.min} et ${CHART_SESSIONS.max}.`);
+        throw invalidArguments(`sessions must be an integer between ${CHART_SESSIONS.min} and ${CHART_SESSIONS.max}.`);
       }
       // Les erreurs 400/404 de buildChartSeries portent déjà un statusCode explicite.
       result = buildChartSeries(ctx.db, symbol(args.ticker) || '', { sessions });
@@ -334,14 +334,14 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
     }
     case 'get_ai_usage': {
       const period = args.period || 'today';
-      if (!LLM_USAGE_PERIODS.includes(period)) throw invalidArguments(`period doit valoir ${LLM_USAGE_PERIODS.join(', ')}.`);
+      if (!LLM_USAGE_PERIODS.includes(period)) throw invalidArguments(`period must be one of ${LLM_USAGE_PERIODS.join(', ')}.`);
       result = summarizeLlmUsage(ctx.db, { period });
       break;
     }
     default: {
       // Inatteignable tant que le switch couvre MCP_TOOL_DEFINITIONS ; garde-fou explicite pour toute
       // définition ajoutée sans implémentation (sinon erreur 500 opaque au lieu d'un message clair).
-      const err = new Error(`Outil MCP déclaré mais non implémenté : ${toolName}`);
+      const err = new Error(`MCP tool declared but not implemented: ${toolName}`);
       err.statusCode = 501;
       throw err;
     }

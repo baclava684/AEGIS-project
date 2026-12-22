@@ -42,21 +42,21 @@ export const GPD_SHAPE_SIGNIFICANCE_SIGMAS = 2.0;
 
 function cleanReturns(returns) {
   if (!Array.isArray(returns) && !ArrayBuffer.isView(returns)) {
-    throw new TypeError('returns doit être un tableau 1-D de nombres');
+    throw new TypeError('returns must be a 1-D array of numbers');
   }
   const values = Array.from(returns).filter((value) => Number.isFinite(value));
-  if (!values.length) throw new RangeError('returns ne contient aucune observation finie');
+  if (!values.length) throw new RangeError('returns contains no finite observation');
   return values;
 }
 
 function validateConfidence(confidence) {
   if (!(confidence > 0 && confidence < 1)) {
-    throw new RangeError(`confidence doit être dans (0, 1), reçu ${confidence}`);
+    throw new RangeError(`confidence must be in (0, 1), received ${confidence}`);
   }
 }
 
 function validateHorizon(horizon) {
-  if (horizon < 1) throw new RangeError(`horizon doit être >= 1, reçu ${horizon}`);
+  if (horizon < 1) throw new RangeError(`horizon must be >= 1, received ${horizon}`);
 }
 
 /**
@@ -97,7 +97,7 @@ export function parametricVar(returns, confidence = 0.95, horizon = 1) {
   validateHorizon(horizon);
   const values = cleanReturns(returns);
   if (values.length < 2) {
-    throw new RangeError('parametricVar exige au moins 2 observations pour l\'estimation de sigma');
+    throw new RangeError('parametricVar requires at least 2 observations to estimate sigma');
   }
   const mu = mean(values);
   const sigma = standardDeviation(values, { sample: true });
@@ -120,9 +120,9 @@ export function historicalCvar(returns, confidence = 0.95, horizon = 1) {
 
 function cleanEquity(equity) {
   const values = Array.from(equity).filter((value) => Number.isFinite(value));
-  if (!values.length) throw new RangeError('equity ne contient aucune observation finie');
+  if (!values.length) throw new RangeError('equity contains no finite observation');
   if (values.some((value) => value <= 0)) {
-    throw new RangeError('equity doit être strictement positif pour exprimer le drawdown en fraction');
+    throw new RangeError('equity must be strictly positive to express the drawdown as a fraction');
   }
   return values;
 }
@@ -295,10 +295,10 @@ export function maxDrawdownAnalysis(equity, { dates = null } = {}) {
  * Colonne 0 strictement `s0` sur chaque trajectoire.
  */
 export function monteCarloGbm(s0, mu, sigma, nSteps = TRADING_DAYS_PER_YEAR, nPaths = 10000, { seed = null, stepsPerYear = TRADING_DAYS_PER_YEAR } = {}) {
-  if (!(s0 > 0)) throw new RangeError(`s0 doit être > 0, reçu ${s0}`);
-  if (sigma < 0) throw new RangeError(`sigma doit être >= 0, reçu ${sigma}`);
-  if (nSteps < 1 || nPaths < 1) throw new RangeError('nSteps et nPaths doivent être >= 1');
-  if (stepsPerYear < 1) throw new RangeError('stepsPerYear doit être >= 1');
+  if (!(s0 > 0)) throw new RangeError(`s0 must be > 0, received ${s0}`);
+  if (sigma < 0) throw new RangeError(`sigma must be >= 0, received ${sigma}`);
+  if (nSteps < 1 || nPaths < 1) throw new RangeError('nSteps and nPaths must be >= 1');
+  if (stepsPerYear < 1) throw new RangeError('stepsPerYear must be >= 1');
   const dt = 1 / stepsPerYear;
   const random = mulberry32(seed === null ? Math.floor(Math.random() * 2 ** 31) : seed);
   const gaussian = () => {
@@ -331,11 +331,11 @@ export function monteCarloGbm(s0, mu, sigma, nSteps = TRADING_DAYS_PER_YEAR, nPa
 export function analyzeMcResults(paths, confidence = 0.95) {
   validateConfidence(confidence);
   if (!Array.isArray(paths) || paths.length === 0 || paths[0].length < 2) {
-    throw new RangeError('paths doit être une matrice 2-D avec >= 2 colonnes');
+    throw new RangeError('paths must be a 2-D matrix with >= 2 columns');
   }
   const start = paths.map((row) => row[0]);
   if (start.some((value) => !(value > 0))) {
-    throw new RangeError('la colonne 0 de paths (prix de départ) doit être strictement positive');
+    throw new RangeError('column 0 of paths (start price) must be strictly positive');
   }
   const last = paths.map((row) => row[row.length - 1]);
   const returns = last.map((value, index) => value / start[index] - 1);
@@ -359,7 +359,7 @@ export function analyzeMcResults(paths, confidence = 0.95) {
 export function monteCarloSummary(s0, mu, sigma, nSteps = TRADING_DAYS_PER_YEAR, nPaths = 10000, { seed, stepsPerYear = TRADING_DAYS_PER_YEAR, confidence = 0.95 } = {}) {
   validateConfidence(confidence);
   if (typeof seed !== 'number' || !Number.isInteger(seed)) {
-    throw new RangeError('seed doit être un entier explicite pour la reproductibilité');
+    throw new RangeError('seed must be an explicit integer for reproducibility');
   }
   const paths = monteCarloGbm(s0, mu, sigma, nSteps, nPaths, { seed, stepsPerYear });
   return {
@@ -471,13 +471,13 @@ function fitGpdMle(exceedances) {
  */
 export function fitGpdTail(returns, thresholdPct = 5.0) {
   if (!(thresholdPct > 0 && thresholdPct < 100)) {
-    throw new RangeError(`thresholdPct doit être dans (0, 100), reçu ${thresholdPct}`);
+    throw new RangeError(`thresholdPct must be in (0, 100), received ${thresholdPct}`);
   }
   const values = cleanReturns(returns);
   const threshold = quantile(sortAscending(values), thresholdPct / 100);
   const exceedances = values.filter((value) => value < threshold).map((value) => threshold - value);
   if (exceedances.length < 2) {
-    throw new RangeError(`au moins 2 excès sont nécessaires pour ajuster une GPD, obtenu ${exceedances.length} à thresholdPct=${thresholdPct}`);
+    throw new RangeError(`at least 2 exceedances are needed to fit a GPD, got ${exceedances.length} at thresholdPct=${thresholdPct}`);
   }
   const { shape, scale } = fitGpdMle(exceedances);
   const shapeStderr = Math.abs(1 + shape) / Math.sqrt(exceedances.length);

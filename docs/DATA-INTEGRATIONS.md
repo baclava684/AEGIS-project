@@ -1,31 +1,31 @@
-# Données et intégrations
+# Data and integrations
 
-Date : 15 décembre 2026 · cahier des charges §5.1 (point 7) et §5.6.
+Date: December 15, 2026 · specification §5.1 (item 7) and §5.6.
 
-## Avant / après
+## Before / after
 
-**Avant** : l'état des sources était visible dans `/status` (santé globale) et les fournisseurs dans `/admin` ; aucune
-vue ne montrait, par jeu de données, combien de lignes sont réellement utilisables et d'où elles viennent.
+**Before**: the state of the sources was visible in `/status` (global health) and the providers in `/admin`; no
+view showed, per dataset, how many rows are actually usable and where they come from.
 
-**Après** : page `/donnees` (groupe Admin) et `GET /api/v1/data/quality` (lecture publique de comptes, comme l'aperçu) :
+**After**: `/donnees` page (Admin group) and `GET /api/v1/data/quality` (public read of counts, like the overview):
 
-- par jeu de données (cours, dividendes, résultats, actualités, initiés, déclarations politiques) : lignes totales,
-  éligibles, exclues ventilées (démonstration, « unverified: », vide/autre), date éligible la plus récente,
-  principales sources avec leur statut ;
-- état des sources d'ingestion (mode local/live, dernier succès, échecs consécutifs) ;
-- registre des fournisseurs et coffre de clés pour les administrateurs (même composant que `/admin`).
+- per dataset (prices, dividends, results, news, insiders, political disclosures): total rows,
+  eligible, excluded broken down (demo, "unverified:", empty/other), most recent eligible date,
+  main sources with their status;
+- state of the ingestion sources (local/live mode, last success, consecutive failures);
+- provider registry and key vault for administrators (same component as `/admin`).
 
-Aucune donnée nominative n'est exposée (comptes et noms de source uniquement). « Éligible » signifie « sans marqueur
-d'exclusion », pas « certifié ».
+No personal data is exposed (counts and source names only). "Eligible" means "without an exclusion
+marker", not "certified".
 
-## Vérification
+## Verification
 
-- `node --test tests/66-data-quality.test.js` (ventilation exacte, date des seules lignes éligibles, API, page servie)
-  et rendu SPA (suite 12).
-- Contrôle navigateur transversal `tests/browser/site-pages.cjs` : 24 routes × visiteur/admin × 1440/390 px ×
-  clair/sombre = 192 combinaisons, 0 erreur JS, 0 débordement, 0 violation axe, `aria-current` correct —
+- `node --test tests/66-data-quality.test.js` (exact breakdown, date of eligible rows only, API, page served)
+  and SPA rendering (suite 12).
+- Cross-site browser check `tests/browser/site-pages.cjs`: 24 routes × visitor/admin × 1440/390 px ×
+  light/dark = 192 combinations, 0 JS errors, 0 overflow, 0 axe violations, correct `aria-current` —
   `docs/verification/site-pages-browser.json`.
 
-## Limites
+## Limitations
 
-- Pas de suivi de consommation de quota par fournisseur ni d'import/export de données depuis cette page.
+- No per-provider quota consumption tracking and no data import/export from this page.

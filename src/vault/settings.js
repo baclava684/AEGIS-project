@@ -58,14 +58,14 @@ function secretBox(config) {
 function openStoredKey(row, config) {
   if (!row?.rest_key_ciphertext) return null;
   const box = secretBox(config);
-  if (!box) return { error: 'PROVIDER_SECRETS_KEY absente ou invalide : la clé REST enregistrée est illisible.' };
+  if (!box) return { error: 'PROVIDER_SECRETS_KEY missing or invalid: the stored REST key cannot be read.' };
   try {
     return {
       value: box.open({ key_version: row.rest_key_version, iv: row.rest_key_iv, ciphertext: row.rest_key_ciphertext, auth_tag: row.rest_key_auth_tag },
         { providerId: SECRET_SCOPE, credentialId: row.rest_key_id }),
     };
   } catch {
-    return { error: 'Clé REST enregistrée illisible (clé maîtresse différente ou donnée altérée).' };
+    return { error: 'Stored REST key cannot be read (different master key or altered data).' };
   }
 }
 
@@ -191,37 +191,37 @@ function nearestExisting(target) {
 export function validateVaultPath(raw, { config, rootDir = ROOT_DIR, countNotes = true } = {}) {
   const errors = [];
   const checks = { exists: false, is_directory: false, writable: false, will_create: false, looks_like_obsidian: false, markdown_files: null };
-  if (typeof raw !== 'string' || !raw.trim()) return { path: null, errors: ['Chemin du vault requis.'], checks };
+  if (typeof raw !== 'string' || !raw.trim()) return { path: null, errors: ['Vault path required.'], checks };
   const input = raw.trim();
-  if (input.length > 1024 || input.includes('\0')) return { path: null, errors: ['Chemin du vault invalide.'], checks };
+  if (input.length > 1024 || input.includes('\0')) return { path: null, errors: ['Invalid vault path.'], checks };
   const expanded = expandHome(input);
-  if (!path.isAbsolute(expanded)) return { path: null, errors: ['Le chemin du vault doit être absolu (ex. /home/moi/Obsidian/Méridien ou ~/Obsidian/Méridien).'], checks };
+  if (!path.isAbsolute(expanded)) return { path: null, errors: ['The vault path must be absolute (e.g. /home/me/Obsidian/AEGIS or ~/Obsidian/AEGIS).'], checks };
   const resolved = path.resolve(expanded);
 
   const forbidden = (candidate) => {
     const out = [];
     const norm = path.resolve(candidate);
     if (BROAD_ROOTS.includes(norm) || norm === path.parse(norm).root || norm === path.resolve(os.homedir())) {
-      out.push('Ce dossier est trop large : choisissez un sous-dossier dédié au vault.');
+      out.push('This folder is too broad: choose a subfolder dedicated to the vault.');
     }
     if (SYSTEM_TREES.some((dir) => isInside(norm, dir)) || /^[A-Za-z]:\\(Windows|Program Files)/i.test(norm)) {
-      out.push('Un dossier système ne peut pas accueillir le vault.');
+      out.push('A system folder cannot host the vault.');
     }
     const repo = path.resolve(rootDir);
-    if (isInside(repo, norm)) out.push('Le vault ne peut pas être le dépôt AEGIS ni l’un de ses dossiers parents.');
-    else if (REPO_PROTECTED.some((dir) => isInside(norm, path.join(repo, dir)))) out.push('Ce dossier du dépôt est réservé au code ou aux données de l’application.');
+    if (isInside(repo, norm)) out.push('The vault cannot be the AEGIS repository or one of its parent folders.');
+    else if (REPO_PROTECTED.some((dir) => isInside(norm, path.join(repo, dir)))) out.push('This repository folder is reserved for the application’s code or data.');
     if (config?.vaultBackupDir && sameOrNested(norm, path.resolve(config.vaultBackupDir))) {
-      out.push('Le vault et le dossier des sauvegardes (VAULT_BACKUP_DIR) ne doivent pas se chevaucher.');
+      out.push('The vault and the backup folder (VAULT_BACKUP_DIR) must not overlap.');
     }
     if (config?.dbPath && config.dbPath !== ':memory:' && isInside(path.resolve(config.dbPath), norm)) {
-      out.push('La base SQLite ne doit pas se trouver dans le vault.');
+      out.push('The SQLite database must not be inside the vault.');
     }
     return out;
   };
   errors.push(...forbidden(resolved));
 
   const existing = nearestExisting(resolved);
-  if (!existing) errors.push('Aucun dossier parent accessible pour ce chemin.');
+  if (!existing) errors.push('No accessible parent folder for this path.');
   else {
     // Même contrôle sur le chemin réel : un lien symbolique parent ne doit pas contourner les règles.
     let real = existing;
@@ -233,8 +233,8 @@ export function validateVaultPath(raw, { config, rootDir = ROOT_DIR, countNotes 
       checks.exists = true;
       let st = null;
       try { st = fs.lstatSync(resolved); } catch { /* signalé ci-dessous */ }
-      if (st?.isSymbolicLink()) errors.push('Le dossier du vault ne doit pas être un lien symbolique.');
-      else if (!st?.isDirectory()) errors.push('Ce chemin existe mais n’est pas un dossier.');
+      if (st?.isSymbolicLink()) errors.push('The vault folder must not be a symbolic link.');
+      else if (!st?.isDirectory()) errors.push('This path exists but is not a folder.');
       else {
         checks.is_directory = true;
         checks.looks_like_obsidian = fs.existsSync(path.join(resolved, '.obsidian'));
@@ -242,14 +242,14 @@ export function validateVaultPath(raw, { config, rootDir = ROOT_DIR, countNotes 
       }
     } else {
       checks.will_create = true;
-      try { if (!fs.statSync(existing).isDirectory()) errors.push('Un élément du chemin existe mais n’est pas un dossier.'); }
-      catch { errors.push('Dossier parent inaccessible.'); }
+      try { if (!fs.statSync(existing).isDirectory()) errors.push('An element of the path exists but is not a folder.'); }
+      catch { errors.push('Parent folder not accessible.'); }
     }
     try {
       fs.accessSync(existing, fs.constants.W_OK);
       checks.writable = true;
     } catch {
-      errors.push(checks.exists ? 'Le dossier du vault n’est pas accessible en écriture.' : 'Le dossier parent n’est pas accessible en écriture : impossible de créer le vault.');
+      errors.push(checks.exists ? 'The vault folder is not writable.' : 'The parent folder is not writable: the vault cannot be created.');
     }
   }
   return { path: resolved, errors, checks };
@@ -259,12 +259,12 @@ export function validateVaultPath(raw, { config, rootDir = ROOT_DIR, countNotes 
 export function validateRestUrl(raw, { production = false, tlsVerify = true } = {}) {
   const errors = [];
   let url;
-  try { url = new URL(String(raw || '')); } catch { return ['URL de l’API REST Obsidian invalide (ex. https://127.0.0.1:27124).']; }
-  if (!['http:', 'https:'].includes(url.protocol)) errors.push('L’URL REST doit utiliser http ou https.');
-  if (url.username || url.password) errors.push('L’URL REST ne doit pas contenir d’identifiants : utilisez le champ clé.');
-  if (!url.hostname) errors.push('L’URL REST doit comporter un hôte.');
-  if (url.search || url.hash || (url.pathname && url.pathname !== '/')) errors.push('L’URL REST doit être une origine (schéma, hôte, port), sans chemin.');
-  if (production && (url.protocol !== 'https:' || !tlsVerify)) errors.push('En production, le vault REST doit utiliser HTTPS avec vérification TLS.');
+  try { url = new URL(String(raw || '')); } catch { return ['Invalid Obsidian REST API URL (e.g. https://127.0.0.1:27124).']; }
+  if (!['http:', 'https:'].includes(url.protocol)) errors.push('The REST URL must use http or https.');
+  if (url.username || url.password) errors.push('The REST URL must not contain credentials: use the key field.');
+  if (!url.hostname) errors.push('The REST URL must include a host.');
+  if (url.search || url.hash || (url.pathname && url.pathname !== '/')) errors.push('The REST URL must be an origin (scheme, host, port), without a path.');
+  if (production && (url.protocol !== 'https:' || !tlsVerify)) errors.push('In production, the REST vault must use HTTPS with TLS verification.');
   return errors;
 }
 
@@ -274,7 +274,7 @@ export function validateRestUrl(raw, { production = false, tlsVerify = true } = 
  * Renvoie `{ patch, restKey, clearRestKey }` ; lève 400 avec la liste des erreurs.
  */
 export function parseVaultSettingsInput(body) {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) throw httpError(400, 'Objet JSON attendu.');
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw httpError(400, 'JSON object expected.');
   const allowed = new Set([...FIELDS, 'rest_key', 'clear_rest_key']);
   const unknown = Object.keys(body).filter((k) => !allowed.has(k));
   if (unknown.length) throw httpError(400, `Champs inconnus : ${unknown.map((k) => String(k).slice(0, 40)).join(', ')}.`);
@@ -282,41 +282,41 @@ export function parseVaultSettingsInput(body) {
   const patch = {};
   const has = (k) => Object.prototype.hasOwnProperty.call(body, k);
   if (has('vault_mode')) {
-    if (body.vault_mode !== null && !VAULT_MODES.includes(body.vault_mode)) errors.push('Mode invalide : auto, filesystem ou rest.');
+    if (body.vault_mode !== null && !VAULT_MODES.includes(body.vault_mode)) errors.push('Invalid mode: auto, filesystem or rest.');
     else patch.vault_mode = body.vault_mode;
   }
   if (has('vault_path')) {
-    if (body.vault_path !== null && typeof body.vault_path !== 'string') errors.push('Chemin du vault : chaîne attendue.');
+    if (body.vault_path !== null && typeof body.vault_path !== 'string') errors.push('Vault path: string expected.');
     else patch.vault_path = body.vault_path === null || !body.vault_path.trim() ? null : body.vault_path.trim();
   }
   if (has('rest_url')) {
-    if (body.rest_url !== null && typeof body.rest_url !== 'string') errors.push('URL REST : chaîne attendue.');
+    if (body.rest_url !== null && typeof body.rest_url !== 'string') errors.push('REST URL: string expected.');
     else patch.rest_url = body.rest_url === null || !body.rest_url.trim() ? null : body.rest_url.trim().replace(/\/+$/, '');
   }
   if (has('git_backup')) {
-    if (body.git_backup !== null && !GIT_BACKUP_MODES.includes(body.git_backup)) errors.push('Historique Git : ask, on ou off.');
+    if (body.git_backup !== null && !GIT_BACKUP_MODES.includes(body.git_backup)) errors.push('Git history: ask, on or off.');
     else patch.git_backup = body.git_backup;
   }
   for (const field of ['rest_tls_verify', 'auto_sync', 'watch_changes', 'auto_relocate']) {
     if (!has(field)) continue;
-    if (body[field] !== null && typeof body[field] !== 'boolean') errors.push(`${field} : booléen attendu.`);
+    if (body[field] !== null && typeof body[field] !== 'boolean') errors.push(`${field}: boolean expected.`);
     else patch[field] = body[field];
   }
   if (has('sync_interval_minutes')) {
     const v = body.sync_interval_minutes;
     if (v !== null && (!Number.isInteger(v) || v < SYNC_INTERVAL_MIN || v > SYNC_INTERVAL_MAX)) {
-      errors.push(`Intervalle de synchronisation : entier entre ${SYNC_INTERVAL_MIN} et ${SYNC_INTERVAL_MAX} minutes.`);
+      errors.push(`Synchronization interval: integer between ${SYNC_INTERVAL_MIN} and ${SYNC_INTERVAL_MAX} minutes.`);
     } else patch.sync_interval_minutes = v;
   }
   let restKey = null;
   if (has('rest_key') && body.rest_key !== null && body.rest_key !== '') {
     if (typeof body.rest_key !== 'string' || body.rest_key.length < 8 || body.rest_key.length > 512 || /\s/.test(body.rest_key)) {
-      errors.push('Clé REST : jeton sans espace de 8 à 512 caractères.');
+      errors.push('REST key: token without spaces, 8 to 512 characters.');
     } else restKey = body.rest_key;
   }
   const clearRestKey = body.clear_rest_key === true;
-  if (has('clear_rest_key') && typeof body.clear_rest_key !== 'boolean') errors.push('clear_rest_key : booléen attendu.');
-  if (restKey && clearRestKey) errors.push('Indiquer une nouvelle clé ou sa suppression, pas les deux.');
+  if (has('clear_rest_key') && typeof body.clear_rest_key !== 'boolean') errors.push('clear_rest_key: boolean expected.');
+  if (restKey && clearRestKey) errors.push('Provide either a new key or its removal, not both.');
   if (errors.length) throw Object.assign(httpError(400, errors.join(' ')), { errors });
   return { patch, restKey, clearRestKey };
 }
@@ -345,8 +345,8 @@ export function previewVaultSettings({ db, config, input }) {
   const mode = effectiveMode(candidate);
   if (restKey && secretsStorageStatus(config) !== 'ok') {
     errors.push(secretsStorageStatus(config) === 'invalid'
-      ? 'PROVIDER_SECRETS_KEY invalide : impossible de chiffrer la clé REST.'
-      : 'Stockage chiffré indisponible : définissez PROVIDER_SECRETS_KEY côté serveur pour enregistrer la clé REST depuis l’application.');
+      ? 'Invalid PROVIDER_SECRETS_KEY: the REST key cannot be encrypted.'
+      : 'Encrypted storage unavailable: set PROVIDER_SECRETS_KEY on the server to save the REST key from the application.');
   }
   if (mode === 'filesystem' || (patch.vault_path !== undefined && patch.vault_path !== null)) {
     const result = validateVaultPath(candidate.vault_path, { config });
@@ -355,15 +355,15 @@ export function previewVaultSettings({ db, config, input }) {
     if (result.path) candidate.vault_path = result.path;
   }
   if (mode === 'rest') {
-    if (!candidate.rest_url) errors.push('Le mode REST exige l’URL du plugin Obsidian Local REST API.');
+    if (!candidate.rest_url) errors.push('REST mode requires the URL of the Obsidian Local REST API plugin.');
     else errors.push(...validateRestUrl(candidate.rest_url, { production, tlsVerify: candidate.rest_tls_verify }));
-    if (!candidate.rest_key) errors.push(candidate.rest_key_error || 'Le mode REST exige la clé du plugin Obsidian Local REST API.');
+    if (!candidate.rest_key) errors.push(candidate.rest_key_error || 'REST mode requires the key of the Obsidian Local REST API plugin.');
   }
   if (candidate.rest_url && mode !== 'rest') {
     const urlErrors = validateRestUrl(candidate.rest_url, { production, tlsVerify: candidate.rest_tls_verify });
     errors.push(...urlErrors);
   }
-  if (production && candidate.rest_tls_verify === false) errors.push('La vérification TLS ne peut être désactivée qu’en développement isolé.');
+  if (production && candidate.rest_tls_verify === false) errors.push('TLS verification can only be disabled in isolated development.');
   // L'accord « créer un historique Git » vaut pour le dossier pour lequel il a été donné : changer de vault
   // sans le redonner revient à la configuration serveur (par défaut : demander).
   if (patch.git_backup === undefined && current.sources.git_backup === 'app' && current.git_backup === 'on'
@@ -394,7 +394,7 @@ export function persistVaultSettings({ db, config, preview, actor }) {
   if (clearRestKey) key = { rest_key_id: null, rest_key_version: null, rest_key_iv: null, rest_key_ciphertext: null, rest_key_auth_tag: null, rest_key_fingerprint: null };
   if (restKey) {
     const box = secretBox(config);
-    if (!box) throw httpError(503, 'Stockage chiffré indisponible : définissez PROVIDER_SECRETS_KEY côté serveur.', 'secrets_storage_unavailable');
+    if (!box) throw httpError(503, 'Encrypted storage unavailable: set PROVIDER_SECRETS_KEY on the server.', 'secrets_storage_unavailable');
     const id = `vrk_${crypto.randomBytes(8).toString('hex')}`;
     const sealed = box.seal(restKey, { providerId: SECRET_SCOPE, credentialId: id });
     key = { rest_key_id: id, rest_key_version: sealed.key_version, rest_key_iv: sealed.iv, rest_key_ciphertext: sealed.ciphertext,
@@ -410,7 +410,7 @@ export function persistVaultSettings({ db, config, preview, actor }) {
       watch_changes = excluded.watch_changes, git_backup = excluded.git_backup, auto_relocate = excluded.auto_relocate, rest_key_id = excluded.rest_key_id, rest_key_version = excluded.rest_key_version,
       rest_key_iv = excluded.rest_key_iv, rest_key_ciphertext = excluded.rest_key_ciphertext, rest_key_auth_tag = excluded.rest_key_auth_tag,
       rest_key_fingerprint = excluded.rest_key_fingerprint, updated_at = excluded.updated_at, updated_by = excluded.updated_by
-  `).run({ ...next, ...key, updated_at: now, updated_by: String(actor || 'inconnu').slice(0, 200) });
+  `).run({ ...next, ...key, updated_at: now, updated_by: String(actor || 'unknown').slice(0, 200) });
 }
 
 /** Supprime tous les réglages enregistrés (retour intégral à la configuration serveur). */

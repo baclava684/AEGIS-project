@@ -1,34 +1,34 @@
-# Info Trading — chronologie et co-occurrences
+# Info Trading — timeline and co-occurrences
 
-`src/engine/crossref.js`, `/cross-ref` et `/cross-ref/:ticker`, section dédiée dans
-la fiche société. `GET /api/v1/cross-ref/:ticker?days=90&as_of=YYYY-MM-DD` ; outil MCP
-`cross_reference_sources`, scope `read:data`.
+`src/engine/crossref.js`, `/cross-ref` and `/cross-ref/:ticker`, dedicated section in
+the company brief. `GET /api/v1/cross-ref/:ticker?days=90&as_of=YYYY-MM-DD`; MCP tool
+`cross_reference_sources`, `read:data` scope.
 
-## Règles
+## Rules
 
-- Symbole exact, pas de rapprochement approximatif de noms.
-- Dépôts SEC : disponibilité par date de dépôt, pas par date d’opération seule.
-- Politique : uniquement opérations importées revues humainement avec ticker
-  vérifié. Le catalogue de patrimoine/intérêts HATVP ne produit pas de lien boursier.
-- Actualités : symbole dans le tableau JSON `tickers_json`, pas une sous-chaîne
-  trouvée dans le texte. Les JSON malformés sont ignorés.
-- Exclusion des données seed et de provenance legacy incertaine.
-- Maximum 100 lignes par famille et indicateur explicite de troncature.
-- Fenêtre 1–366 jours, dates futures rejetées en HTTP.
-- Dates d’événement, dépôt/publication et collecte distinctes.
+- Exact symbol, no fuzzy name matching.
+- SEC filings: availability by filing date, not by transaction date alone.
+- Politics: only human-reviewed imported transactions with a verified
+  ticker. The HATVP assets/interests catalogue produces no stock market link.
+- News: symbol in the `tickers_json` JSON array, not a substring
+  found in the text. Malformed JSON is ignored.
+- Exclusion of seed data and data with uncertain legacy provenance.
+- Maximum 100 rows per family and an explicit truncation indicator.
+- Window 1–366 days, future dates rejected over HTTP.
+- Event, filing/publication and collection dates are distinct.
 
-Le résultat contient une interprétation déterministe, non générée par IA :
+The result contains a deterministic interpretation, not AI-generated:
 `kind=descriptive_cooccurrence`, `predictive_score=null`, `causal_claim=false`,
-`independent_sources_verified=false`. Un nombre de familles n’est pas une mesure
-de fiabilité. Deux dépôts peuvent parler du même événement, deux articles copier
-la même dépêche. Les amendements et co-déclarants ne sont pas consolidés.
+`independent_sources_verified=false`. A number of families is not a measure
+of reliability. Two filings may be about the same event, two articles may copy
+the same news item. Amendments and co-filers are not consolidated.
 
-## Pas de validation prédictive déguisée
+## No disguised predictive validation
 
-Ce module n’ajoute aucun poids aux prévisions ou stratégies. Il n’est pas utilisé
-comme dataset de backtest : dates de dépôt à la journée seulement, imports et
-corrections connus a posteriori, pas de registre bitemporel immuable.
-`as_of` filtre les dates des pièces, **pas** l’état de la base historiquement connu.
-Le registre expérimental `evidence.js` n’est pas présenté comme certificateur de
-ces documents. Les liens sources et empreintes conservées aident à la revue, mais
-ne prouvent pas leur authenticité ni leur indépendance.
+This module adds no weight to forecasts or strategies. It is not used
+as a backtest dataset: filing dates at day granularity only, imports and
+corrections known after the fact, no immutable bitemporal ledger.
+`as_of` filters the dates of the documents, **not** the state of the database as historically known.
+The experimental `evidence.js` ledger is not presented as certifying
+these documents. The source links and retained fingerprints help review, but
+prove neither their authenticity nor their independence.

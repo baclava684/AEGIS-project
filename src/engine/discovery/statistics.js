@@ -64,8 +64,8 @@ export function neweyWestTest(series, { lag = 0, nullMean = 0 } = {}) {
  * (dépendance arbitraire, plus conservateur).
  */
 export function falseDiscoveryRate(pValues, { alpha = 0.05, method = 'BH' } = {}) {
-  if (!(alpha > 0 && alpha < 1)) throw new RangeError('alpha doit être dans (0,1).');
-  if (!['BH', 'BY'].includes(method)) throw new RangeError('Méthode FDR inconnue (BH ou BY).');
+  if (!(alpha > 0 && alpha < 1)) throw new RangeError('alpha must be in (0,1).');
+  if (!['BH', 'BY'].includes(method)) throw new RangeError('Unknown FDR method (BH or BY).');
   const clean = pValues.map((value, index) => ({ index, p: value }))
     .filter((item) => Number.isFinite(item.p) && item.p >= 0 && item.p <= 1)
     .sort((left, right) => left.p - right.p || left.index - right.index);
@@ -278,16 +278,16 @@ export function probabilityOfBacktestOverfitting(performanceMatrix, {
   overfitRule = 'lambda_le_0',
   undefinedSharpe = 0,
 } = {}) {
-  if (!Array.isArray(performanceMatrix) || performanceMatrix.length < 4) throw new RangeError('Matrice de performance insuffisante.');
+  if (!Array.isArray(performanceMatrix) || performanceMatrix.length < 4) throw new RangeError('Insufficient performance matrix.');
   const columns = performanceMatrix[0]?.length || 0;
-  if (columns < 2) throw new RangeError('PBO exige au moins deux candidats.');
-  if (performanceMatrix.some((row) => !Array.isArray(row) || row.length !== columns)) throw new RangeError('Matrice de performance irrégulière.');
-  if (!Number.isInteger(partitions) || partitions < 2 || partitions % 2 !== 0) throw new RangeError('partitions doit être un entier pair >= 2.');
-  if (!['sharpe', 'mean'].includes(metric)) throw new RangeError('Métrique PBO inconnue.');
-  if (!['average', 'ordinal'].includes(ranking)) throw new RangeError('Classement PBO inconnu (average ou ordinal).');
-  if (!['lambda_le_0', 'lambda_lt_0'].includes(overfitRule)) throw new RangeError('Règle PBO inconnue (lambda_le_0 ou lambda_lt_0).');
+  if (columns < 2) throw new RangeError('PBO requires at least two candidates.');
+  if (performanceMatrix.some((row) => !Array.isArray(row) || row.length !== columns)) throw new RangeError('Irregular performance matrix.');
+  if (!Number.isInteger(partitions) || partitions < 2 || partitions % 2 !== 0) throw new RangeError('partitions must be an even integer >= 2.');
+  if (!['sharpe', 'mean'].includes(metric)) throw new RangeError('Unknown PBO metric.');
+  if (!['average', 'ordinal'].includes(ranking)) throw new RangeError('Unknown PBO ranking (average or ordinal).');
+  if (!['lambda_le_0', 'lambda_lt_0'].includes(overfitRule)) throw new RangeError('Unknown PBO rule (lambda_le_0 or lambda_lt_0).');
   const boundaries = Array.from({ length: partitions + 1 }, (_, index) => Math.floor(index * performanceMatrix.length / partitions));
-  if (new Set(boundaries).size !== boundaries.length) throw new RangeError('Pas assez de périodes pour le nombre de partitions.');
+  if (new Set(boundaries).size !== boundaries.length) throw new RangeError('Not enough periods for the number of partitions.');
   const blocks = Array.from({ length: partitions }, (_, index) => performanceMatrix.slice(boundaries[index], boundaries[index + 1]));
   // P4-12 : toutes les C(S, S/2) combinaisons, comme dans CSCV. Une
   // combinaison et son complément ne portent PAS la même information : les
@@ -350,12 +350,12 @@ export function whiteRealityCheck(performanceMatrix, {
   iterations = 2000,
   seed = 1,
 } = {}) {
-  if (!Array.isArray(performanceMatrix) || performanceMatrix.length < 8) throw new RangeError('Série insuffisante pour le Reality Check.');
+  if (!Array.isArray(performanceMatrix) || performanceMatrix.length < 8) throw new RangeError('Series too short for the Reality Check.');
   const columns = performanceMatrix[0]?.length || 0;
-  if (!columns) throw new RangeError('Aucune stratégie candidate.');
-  if (performanceMatrix.some((row) => row.length !== columns)) throw new RangeError('Matrice irrégulière.');
+  if (!columns) throw new RangeError('No candidate strategy.');
+  if (performanceMatrix.some((row) => row.length !== columns)) throw new RangeError('Irregular matrix.');
   const benchmark = benchmarkReturns || new Array(performanceMatrix.length).fill(0);
-  if (benchmark.length !== performanceMatrix.length) throw new RangeError('Benchmark non aligné.');
+  if (benchmark.length !== performanceMatrix.length) throw new RangeError('Benchmark not aligned.');
   const excess = performanceMatrix.map((row, index) => row.map((value, column) => {
     const base = benchmark[index]?.[column] ?? benchmark[index] ?? 0;
     return (Number.isFinite(value) ? value : 0) - (Number.isFinite(base) ? base : 0);

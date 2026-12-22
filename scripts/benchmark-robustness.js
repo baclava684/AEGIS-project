@@ -59,10 +59,10 @@ function parseArgs(argv) {
     else if (arg === '--iterations') options.iterations = Number(argv[++index]);
     else if (arg === '--json') options.json = argv[++index];
     else if (arg === '--no-calibrated') options.calibrated = false;
-    else throw new RangeError(`Option inconnue : ${arg}`);
+    else throw new RangeError(`Unknown option: ${arg}`);
   }
   for (const family of options.families) {
-    if (!DGP_FAMILIES[family]) throw new RangeError(`Famille inconnue : ${family} (attendu : ${Object.keys(DGP_FAMILIES).join(', ')})`);
+    if (!DGP_FAMILIES[family]) throw new RangeError(`Unknown family: ${family} (expected: ${Object.keys(DGP_FAMILIES).join(', ')})`);
   }
   return options;
 }
@@ -138,13 +138,13 @@ function main() {
       horizon_days: options.horizon,
       step_days: options.step,
       block_length: blockLength,
-      inference: 'Bootstrap et permutation par blocs de dates contiguës ; p-value minimale atteignable rapportée.',
-      note: 'Données 100 % synthétiques : aucune conclusion de performance de marché.',
+      inference: 'Bootstrap and permutation by blocks of contiguous dates; minimum attainable p-value reported.',
+      note: '100% synthetic data: no market performance conclusion.',
     },
     families: {},
   };
 
-  console.log(`Banc de robustesse — ${options.families.length} familles × ${seeds.length} graines, horizon ${options.horizon}, pas ${options.step}, blocs de ${blockLength} dates`);
+  console.log(`Robustness benchmark — ${options.families.length} families × ${seeds.length} seeds, horizon ${options.horizon}, step ${options.step}, blocks of ${blockLength} dates`);
 
   for (const family of options.families) {
     const runs = [];
@@ -190,8 +190,8 @@ function main() {
       runs.push(run);
       const v2 = run.models.v2;
       const old = run.models.ancien;
-      console.log(`  ${family.padEnd(17)} seed ${String(seed).padEnd(9)} v2 couv ${v2.coverage_pct.toFixed(1)} IS ${v2.interval_score_pct.toFixed(2)} | ancien couv ${old.coverage_pct.toFixed(1)} IS ${old.interval_score_pct.toFixed(2)}`
-        + `${options.calibrated ? ` | calibré IS ${run.models.v2_calibre.interval_score_pct.toFixed(2)}` : ''}`
+      console.log(`  ${family.padEnd(17)} seed ${String(seed).padEnd(9)} v2 cov. ${v2.coverage_pct.toFixed(1)} IS ${v2.interval_score_pct.toFixed(2)} | previous cov. ${old.coverage_pct.toFixed(1)} IS ${old.interval_score_pct.toFixed(2)}`
+        + `${options.calibrated ? ` | calibrated IS ${run.models.v2_calibre.interval_score_pct.toFixed(2)}` : ''}`
         + ` | p(bloc) ${run.significance.interval_v2_vs_ancien.p_value} (min ${run.significance.interval_v2_vs_ancien.min_p_value}) — ${(run.elapsed_ms / 1000).toFixed(1)} s`);
     }
 
@@ -227,16 +227,16 @@ function main() {
     }
     report.families[family] = familySummary;
 
-    console.log(`  → ${family} : v2 bat l'ancienne règle dans ${wins}/${runs.length} graines ; p(bloc) < 0,05 dans ${significant}/${runs.length}`);
+    console.log(`  → ${family}: v2 beats the old rule in ${wins}/${runs.length} seeds; p(block) < 0.05 in ${significant}/${runs.length}`);
     for (const name of names) {
       const agg = aggregate[name];
-      console.log(`      ${name.padEnd(11)} couverture ${agg.coverage_pct.mean} ± ${agg.coverage_pct.std} [${agg.coverage_pct.min} ; ${agg.coverage_pct.max}]  IS ${agg.interval_score_pct.mean} ± ${agg.interval_score_pct.std}`);
+      console.log(`      ${name.padEnd(11)} coverage ${agg.coverage_pct.mean} ± ${agg.coverage_pct.std} [${agg.coverage_pct.min}, ${agg.coverage_pct.max}]  IS ${agg.interval_score_pct.mean} ± ${agg.interval_score_pct.std}`);
     }
   }
 
   if (options.json) {
     writeFileSync(resolve(options.json), `${JSON.stringify(report, null, 2)}\n`);
-    console.log(`\nJSON écrit : ${options.json}`);
+    console.log(`\nJSON written: ${options.json}`);
   }
 }
 

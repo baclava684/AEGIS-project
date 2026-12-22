@@ -21,10 +21,10 @@ test('Mémoire technique : ADR et fournisseurs publiés dans 16_Technique, idemp
   const providers = buildProviderNotes(views);
   assert.equal(providers.length, PROVIDER_CATALOG.length);
   const keyedNote = providers.find((n) => n.id === `api_provider_${keyed.id}`);
-  assert.match(keyedNote.autoBody, /présente \(origine : coffre chiffré\)/);
+  assert.match(keyedNote.autoBody, /present \(origin: encrypted store\)/);
   assert.ok(!providers.some((n) => n.autoBody.includes(secretLike)), 'aucune empreinte ni valeur de clé écrite');
 
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-tech-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-tech-'));
   try {
     const vault = new ObsidianVaultClient({ vaultPath: path.join(tmp, 'vault'), backupDir: path.join(tmp, 'bk') });
     const fakeProviders = { list: () => views };

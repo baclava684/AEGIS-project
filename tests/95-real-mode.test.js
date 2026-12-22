@@ -16,7 +16,7 @@ const logger = { info() {}, warn() {}, error() {} };
 const YAHOO = fs.readFileSync(new URL('./fixtures/yahoo-chart-mcpa-1mo.json', import.meta.url), 'utf8');
 const AFTER_CLOSE = new Date('2026-12-17T19:00:00Z');
 
-function tmpDir() { return fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-real-')); }
+function tmpDir() { return fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-real-')); }
 
 test('Mode réel : base vide → liste de suivi déclarée, clé propriétaire, aucune donnée de démonstration', () => {
   const db = openDatabase(':memory:'); migrateUp(db);
@@ -42,10 +42,10 @@ test('Mode réel : liste de suivi invalide refusée (jamais complétée)', () =>
   const write = (doc) => { const f = path.join(dir, `w${Math.random()}.json`); fs.writeFileSync(f, JSON.stringify(doc)); return f; };
   const ok = { ticker: 'MC.PA', name: 'LVMH', isin: 'FR0000121014', sector: 'Luxe', country: 'FR', currency: 'EUR' };
   assert.equal(readWatchlist(write({ companies: [ok] })).length, 1);
-  assert.throws(() => readWatchlist(write({ companies: [] })), /vide/);
-  assert.throws(() => readWatchlist(write([ok, ok])), /dupliqué/);
-  assert.throws(() => readWatchlist(write([{ ...ok, isin: 'XX' }])), /ISIN invalide/);
-  assert.throws(() => readWatchlist(write([{ ...ok, sector: '' }])), /sector manquant/);
+  assert.throws(() => readWatchlist(write({ companies: [] })), /empty/);
+  assert.throws(() => readWatchlist(write([ok, ok])), /[Dd]uplicate/);
+  assert.throws(() => readWatchlist(write([{ ...ok, isin: 'XX' }])), /[Ii]nvalid ISIN/);
+  assert.throws(() => readWatchlist(write([{ ...ok, sector: '' }])), /sector missing/);
 });
 
 test('Mode réel : application démarrée sans démo ; santé sans données fictives', async () => {
@@ -136,9 +136,9 @@ test('Pipeline réel : rendement 12 mois calculé, croissance déclarée sans co
     const drivers = res.forecast.drivers;
     const dividend = drivers.find((d) => d.layer === 'dividendes');
     assert.ok(dividend, 'couche dividendes présente');
-    assert.match(dividend.label, /calculé sur 12 mois glissants \(2 détachement/);
+    assert.match(dividend.label, /computed on trailing 12 months \(2 ex-dividend date/);
     const fundamentals = drivers.find((d) => d.layer === 'fondamentaux');
-    assert.match(fundamentals.label, /croissance déclarée : CA -1\.7 %, BPA -17\.2 %/);
+    assert.match(fundamentals.label, /reported growth: revenue -1\.7%, EPS -17\.2%/);
     assert.match(fundamentals.label, /Md EUR|N\/A/);
     assert.ok(fundamentals.direction < 0, 'baisse déclarée → direction négative');
     assert.ok(!res.forecast.missing_layers.includes('cours_reference_non_atteste'), 'référence attestée');

@@ -13,12 +13,11 @@
   const normalizeLocale = (value) => {
     const raw = String(value || '').trim().toLowerCase().replace('_', '-');
     if (raw === 'fr' || raw.startsWith('fr-')) return 'fr-FR';
-    if (raw === 'en' || raw.startsWith('en-')) return 'en';
-    return 'fr-FR';
+    return 'en';
   };
-  let locale = normalizeLocale(config.locale || 'fr-FR');
+  let locale = normalizeLocale(config.locale);
   try {
-    const savedLocale = localStorage.getItem('meridien_locale');
+    const savedLocale = localStorage.getItem('aegis_locale');
     if (savedLocale && I18N[normalizeLocale(savedLocale)]) locale = normalizeLocale(savedLocale);
   } catch { /* stockage local indisponible */ }
   document.documentElement.setAttribute('lang', locale === 'en' ? 'en' : 'fr');
@@ -26,11 +25,11 @@
   const markNode = document.querySelector?.('.c-brand__logo');
   const BRAND_MARK = markNode?.innerHTML ? `<svg viewBox="0 0 64 64" focusable="false">${markNode.innerHTML}</svg>` : '';
   const navLinks = [...document.querySelectorAll('#main-nav a')];
-  // Traduction : locale active -> fr-FR -> clé. Les valeurs peuvent contenir du HTML.
+  // Traduction : locale active -> en -> clé. Les valeurs peuvent contenir du HTML.
   const t = (key, vars) => {
-    const dict = I18N[locale] || I18N['fr-FR'] || {};
+    const dict = I18N[locale] || I18N.en || {};
     let value = dict[key];
-    if (value === undefined) value = (I18N['fr-FR'] || {})[key];
+    if (value === undefined) value = (I18N.en || {})[key];
     // Clé absente : renvoyée échappée (une clé dynamique ne doit jamais devenir du HTML brut ; cf. i18n.translate).
     if (value === undefined) value = String(key).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     if (vars && typeof value === 'string') {
@@ -47,6 +46,9 @@
   const fmt = (n, d = 2) => (n === null || n === undefined || Number.isNaN(Number(n))
     ? null
     : new Intl.NumberFormat(locale, { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n)));
+  // Display label of a value stored in French (action, status, sector…): translated when known, shown as is otherwise.
+  const storedText = (value) => (I18N[locale] || {})[`value.${value}`] ?? value ?? '';
+  const storedLabel = (value) => esc(storedText(value));
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const dateFr = (iso) => {
     if (!iso) return null;
@@ -97,7 +99,7 @@
     const method = String(opts.method || 'GET').toUpperCase();
     const headers = { ...(opts.headers || {}) };
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
-    if (method !== 'GET' && method !== 'HEAD') headers['X-Requested-With'] = 'meridien-spa';
+    if (method !== 'GET' && method !== 'HEAD') headers['X-Requested-With'] = 'aegis-spa';
     const res = await fetch(url, { ...opts, method, headers, credentials: 'same-origin' });
     const text = await res.text();
     // La page a changé pendant la lecture : la réponse ne doit plus rien dessiner. L'attente est abandonnée.

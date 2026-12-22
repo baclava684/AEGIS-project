@@ -66,10 +66,10 @@ function check() {
     .filter(([rel, body]) => { try { return fs.readFileSync(path.join(ROOT_DIR, 'assets', rel), 'utf8') !== body; } catch { return true; } })
     .map(([rel]) => rel);
   if (stale.length) {
-    console.error(`Fichiers de marque à régénérer (npm run build:brand) : ${stale.join(', ')}`);
+    console.error(`Brand files to regenerate (npm run build:brand): ${stale.join(', ')}`);
     return 1;
   }
-  console.log(`Marque : ${Object.keys(BRAND_FILES).length} SVG conformes à la source.`);
+  console.log(`Brand: ${Object.keys(BRAND_FILES).length} SVG files match the source.`);
   return 0;
 }
 
@@ -116,5 +116,5 @@ if (process.argv.includes('--check')) {
 } else {
   for (const [rel, body] of Object.entries(BRAND_FILES)) fs.writeFileSync(path.join(ROOT_DIR, 'assets', rel), body);
   if (process.argv.includes('--png')) await rasterize();
-  console.log(`Marque générée : ${Object.keys(BRAND_FILES).length} SVG${process.argv.includes('--png') ? ', 4 PNG, favicon.ico' : ''}.`);
+  console.log(`Brand generated: ${Object.keys(BRAND_FILES).length} SVG files${process.argv.includes('--png') ? ', 4 PNG, favicon.ico' : ''}.`);
 }

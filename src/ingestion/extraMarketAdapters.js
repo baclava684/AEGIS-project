@@ -13,10 +13,10 @@ export function parsePolygonPrevAgg(rawText, ticker) {
   const parsed = typeof rawText === 'string' ? JSON.parse(rawText) : rawText;
   const r = Array.isArray(parsed?.results) ? parsed.results[0] : null;
   if (!r || !Number.isFinite(Number(r.c)) || Number(r.c) <= 0) {
-    throw new Error(`Cours Polygon indisponible pour ${ticker}`);
+    throw new Error(`Polygon price unavailable for ${ticker}`);
   }
   const ts = Number(r.t);
-  if (!Number.isFinite(ts) || ts <= 0) throw new Error(`Date Polygon absente pour ${ticker}`);
+  if (!Number.isFinite(ts) || ts <= 0) throw new Error(`Missing Polygon date for ${ticker}`);
   const date = new Date(ts).toISOString().slice(0, 10);
   const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
   return {
@@ -32,7 +32,7 @@ export function parsePolygonPrevAgg(rawText, ticker) {
   };
 }
 
-export function parseEiaSpotJson(rawText, { seriesKey = 'wti', label = 'Pétrole WTI spot (EIA)', unit = 'USD/bbl' } = {}) {
+export function parseEiaSpotJson(rawText, { seriesKey = 'wti', label = 'WTI crude oil spot (EIA)', unit = 'USD/bbl' } = {}) {
   const parsed = typeof rawText === 'string' ? JSON.parse(rawText) : rawText;
   const rows = Array.isArray(parsed?.response?.data) ? parsed.response.data : [];
   let best = null;
@@ -43,7 +43,7 @@ export function parseEiaSpotJson(rawText, { seriesKey = 'wti', label = 'Pétrole
     if (!best || period > best.period) {
       best = {
         id: `eia_${seriesKey}_${period}`,
-        theme: 'Énergie & Inflation',
+        theme: 'Energy & Inflation',
         indicator: label,
         value: Number(val.toFixed(3)),
         unit,
@@ -65,7 +65,7 @@ export async function fetchPolygonQuote({
   timeoutMs = 10_000,
   now = () => new Date(),
 } = {}) {
-  if (!apiKey) throw new Error('Clé Polygon.io absente (POLYGON_API_KEY ou Admin › Fournisseurs).');
+  if (!apiKey) throw new Error('Polygon.io key missing (POLYGON_API_KEY or Admin › Providers).');
   if (db) consumeProviderQuota(db, 'polygon_io', { now: now() });
   const sym = encodeURIComponent(String(ticker).toUpperCase());
   const url = `https://api.polygon.io/v2/aggs/ticker/${sym}/prev?adjusted=true`;
@@ -93,7 +93,7 @@ export async function fetchEiaEnergyMacro({
   timeoutMs = 10_000,
   now = () => new Date(),
 } = {}) {
-  if (!apiKey) throw new Error('Clé EIA absente (EIA_API_KEY ou Admin › Fournisseurs).');
+  if (!apiKey) throw new Error('EIA key missing (EIA_API_KEY or Admin › Providers).');
   if (db) consumeProviderQuota(db, 'eia_open_data', { now: now() });
   // La clé EIA est obligatoire en paramètre de requête : on utilise une logicalKey sans secret
   // pour ne jamais stocker d'URL contenant la clé dans http_cache ou les messages d'erreur.
@@ -113,8 +113,8 @@ export async function fetchEiaEnergyMacro({
   const wtiRows = rows.filter((r) => String(r?.series || '').toUpperCase() === 'RWTC');
   const brentRows = rows.filter((r) => String(r?.series || '').toUpperCase() === 'RBRTE');
   const items = [
-    ...parseEiaSpotJson({ response: { data: wtiRows } }, { seriesKey: 'wti', label: 'Pétrole WTI spot (EIA)', unit: 'USD/bbl' }),
-    ...parseEiaSpotJson({ response: { data: brentRows } }, { seriesKey: 'brent', label: 'Pétrole Brent spot (EIA)', unit: 'USD/bbl' }),
+    ...parseEiaSpotJson({ response: { data: wtiRows } }, { seriesKey: 'wti', label: 'WTI crude oil spot (EIA)', unit: 'USD/bbl' }),
+    ...parseEiaSpotJson({ response: { data: brentRows } }, { seriesKey: 'brent', label: 'Brent crude oil spot (EIA)', unit: 'USD/bbl' }),
   ];
   const written = db ? bulkUpsertMacroSignals(db, items, { now: now() }).written : 0;
   return { items, written, degraded: false, sourcesDown: [] };

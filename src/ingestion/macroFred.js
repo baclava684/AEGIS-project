@@ -13,18 +13,18 @@ import { consumeProviderQuota } from './providerQuota.js';
  * - Chaque série conserve sa fréquence et son unité d'origine sans interpolation.
  */
 export const FRED_CORE_SERIES = Object.freeze([
-  { id: 'VIXCLS', key: 'vix', theme: 'Volatilité et crédit', indicator: 'Indice VIX (CBOE)', unit: 'pts', duration: 10 },
-  { id: 'BAMLH0A0HYM2', key: 'hy_oas', theme: 'Volatilité et crédit', indicator: 'Spread crédit US High Yield OAS', unit: '%', duration: 20 },
-  { id: 'BAMLC0A0CM', key: 'ig_oas', theme: 'Volatilité et crédit', indicator: 'Spread crédit US Investment Grade OAS', unit: '%', duration: 20 },
-  { id: 'T10Y2Y', key: 't10y2y', theme: 'Taux souverains US', indicator: 'Pente US Treasury 10A − 2A (FRED)', unit: 'pp', duration: 45 },
-  { id: 'FEDFUNDS', key: 'fedfunds', theme: 'Politique monétaire US', indicator: 'Taux directeur Fed Funds effectif', unit: '%', duration: 90 },
-  { id: 'DGS10', key: 'dgs10', theme: 'Taux souverains US', indicator: 'Rendement US Treasury 10 ans (FRED)', unit: '%', duration: 60 },
-  { id: 'DGS2', key: 'dgs2', theme: 'Taux souverains US', indicator: 'Rendement US Treasury 2 ans (FRED)', unit: '%', duration: 30 },
-  { id: 'UNRATE', key: 'unrate', theme: 'Emploi et cycle US', indicator: 'Taux de chômage US (UNRATE)', unit: '%', duration: 60 },
-  { id: 'CPIAUCSL', key: 'cpiaucsl', theme: 'Inflation', indicator: 'Indice des prix US CPI-U (CPIAUCSL)', unit: 'index', duration: 60 },
-  { id: 'T10YIE', key: 't10yie', theme: 'Inflation', indicator: 'Anticipations d’inflation US 10 ans (breakeven T10YIE)', unit: '%', duration: 45 },
-  { id: 'DFII10', key: 'dfii10', theme: 'Taux souverains US', indicator: 'Rendement réel US Treasury 10 ans (TIPS DFII10)', unit: '%', duration: 60 },
-  { id: 'DTWEXBGS', key: 'dxy_broad', theme: 'Change et liquidité', indicator: 'Indice dollar US pondéré large (DTWEXBGS)', unit: 'index', duration: 20 },
+  { id: 'VIXCLS', key: 'vix', theme: 'Volatility and credit', indicator: 'VIX index (CBOE)', unit: 'pts', duration: 10 },
+  { id: 'BAMLH0A0HYM2', key: 'hy_oas', theme: 'Volatility and credit', indicator: 'US High Yield OAS credit spread', unit: '%', duration: 20 },
+  { id: 'BAMLC0A0CM', key: 'ig_oas', theme: 'Volatility and credit', indicator: 'US Investment Grade OAS credit spread', unit: '%', duration: 20 },
+  { id: 'T10Y2Y', key: 't10y2y', theme: 'US sovereign rates', indicator: 'US Treasury slope 10Y − 2Y (FRED)', unit: 'pp', duration: 45 },
+  { id: 'FEDFUNDS', key: 'fedfunds', theme: 'US monetary policy', indicator: 'Effective Fed Funds rate', unit: '%', duration: 90 },
+  { id: 'DGS10', key: 'dgs10', theme: 'US sovereign rates', indicator: 'US Treasury 10Y yield (FRED)', unit: '%', duration: 60 },
+  { id: 'DGS2', key: 'dgs2', theme: 'US sovereign rates', indicator: 'US Treasury 2Y yield (FRED)', unit: '%', duration: 30 },
+  { id: 'UNRATE', key: 'unrate', theme: 'US employment and cycle', indicator: 'US unemployment rate (UNRATE)', unit: '%', duration: 60 },
+  { id: 'CPIAUCSL', key: 'cpiaucsl', theme: 'Inflation', indicator: 'US CPI-U price index (CPIAUCSL)', unit: 'index', duration: 60 },
+  { id: 'T10YIE', key: 't10yie', theme: 'Inflation', indicator: 'US 10Y inflation expectations (breakeven T10YIE)', unit: '%', duration: 45 },
+  { id: 'DFII10', key: 'dfii10', theme: 'US sovereign rates', indicator: 'US Treasury 10-year real yield (TIPS DFII10)', unit: '%', duration: 60 },
+  { id: 'DTWEXBGS', key: 'dxy_broad', theme: 'FX and liquidity', indicator: 'Broad weighted US dollar index (DTWEXBGS)', unit: 'index', duration: 20 },
 ]);
 
 function isValidPeriod(period) {
@@ -35,16 +35,16 @@ function isValidPeriod(period) {
 export function parseFredCsv(csvText, seriesSpec, { maxObs = 5, now = new Date() } = {}) {
   const raw = String(csvText || '').trim();
   if (!raw || /^<!doctype\s+html|^<html/i.test(raw)) {
-    throw new Error(`Réponse FRED CSV invalide pour ${seriesSpec.id}.`);
+    throw new Error(`Invalid FRED CSV response for ${seriesSpec.id}.`);
   }
   const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
-  if (lines.length < 2) throw new Error(`CSV FRED vide pour ${seriesSpec.id}.`);
+  if (lines.length < 2) throw new Error(`Empty FRED CSV for ${seriesSpec.id}.`);
 
   const headers = lines[0].split(',').map((h) => h.replace(/^\uFEFF/, '').trim());
   const dateIdx = headers.findIndex((h) => h.toLowerCase() === 'observation_date' || h.toLowerCase() === 'date');
   const valIdx = headers.findIndex((h) => h.toUpperCase() === seriesSpec.id.toUpperCase());
   if (dateIdx < 0 || valIdx < 0) {
-    throw new Error(`Colonnes FRED attendues absentes pour ${seriesSpec.id}.`);
+    throw new Error(`Expected FRED columns missing for ${seriesSpec.id}.`);
   }
 
   const today = now.toISOString().slice(0, 10);
@@ -112,7 +112,7 @@ export async function fetchFredMacroSeries({
         fetchImpl,
         timeoutMs,
         maxBytes: 2_000_000,
-        headers: { Accept: 'text/csv,*/*', 'User-Agent': 'Meridien/1.0' },
+        headers: { Accept: 'text/csv,*/*', 'User-Agent': 'AEGIS/1.0' },
       });
       items.push(...parseFredCsv(res.text, spec, { maxObs }));
     } catch {

@@ -44,6 +44,8 @@ export function masterKeyStatus(raw) {
   return parseMasterKey(raw) ? 'ok' : 'invalid';
 }
 
+// FROZEN context label: every stored provider secret was sealed with keys derived from it. Changing it makes them
+// undecryptable. ADR-021 describes the re-encryption needed to replace it.
 function derive(master, label) {
   return Buffer.from(crypto.hkdfSync('sha256', master, Buffer.alloc(0), Buffer.from(`meridien:${label}:v1`), KEY_BYTES));
 }
@@ -56,8 +58,8 @@ export class SecretBox {
   /** @param {{ masterKey: string, keyVersion?: number }} options */
   constructor({ masterKey, keyVersion = 1 }) {
     const master = parseMasterKey(masterKey);
-    if (!master) throw new SecretBoxError('Clé maîtresse de chiffrement absente ou invalide (32 octets base64 ou 64 hex).', 'secrets_key_invalid');
-    if (!Number.isInteger(keyVersion) || keyVersion < 1) throw new SecretBoxError('Version de clé invalide.', 'secrets_key_invalid');
+    if (!master) throw new SecretBoxError('Encryption master key missing or invalid (32 bytes base64 or 64 hex).', 'secrets_key_invalid');
+    if (!Number.isInteger(keyVersion) || keyVersion < 1) throw new SecretBoxError('Invalid key version.', 'secrets_key_invalid');
     this.keyVersion = keyVersion;
     // Les sous-clés ne sont pas exposées par l'instance (champs privés).
     this.#encKey = derive(master, 'provider-secret-enc');
@@ -69,7 +71,7 @@ export class SecretBox {
   #fpKey;
 
   seal(plaintext, { providerId, credentialId }) {
-    if (typeof plaintext !== 'string' || plaintext.length === 0) throw new SecretBoxError('Secret vide.', 'secret_invalid');
+    if (typeof plaintext !== 'string' || plaintext.length === 0) throw new SecretBoxError('Empty secret.', 'secret_invalid');
     const iv = crypto.randomBytes(IV_BYTES);
     const cipher = crypto.createCipheriv('aes-256-gcm', this.#encKey, iv, { authTagLength: GCM_TAG_BYTES });
     cipher.setAAD(aadFor(providerId, credentialId));
@@ -84,7 +86,7 @@ export class SecretBox {
 
   open(record, { providerId, credentialId }) {
     if (!record || record.key_version !== this.keyVersion) {
-      throw new SecretBoxError('Secret chiffré avec une autre version de clé.', 'secret_key_version');
+      throw new SecretBoxError('Secret encrypted with another key version.', 'secret_key_version');
     }
     try {
       // Étiquette d'authentification de 16 octets exactement : sans authTagLength, Node accepterait une étiquette
@@ -97,7 +99,7 @@ export class SecretBox {
       return Buffer.concat([decipher.update(Buffer.from(record.ciphertext, 'base64')), decipher.final()]).toString('utf8');
     } catch {
       // Ne jamais remonter le détail OpenSSL : il n'aide pas l'opérateur et peut aider un attaquant.
-      throw new SecretBoxError('Secret illisible (clé maîtresse différente ou donnée altérée).', 'secret_unreadable');
+      throw new SecretBoxError('Unreadable secret (different master key or altered data).', 'secret_unreadable');
     }
   }
 

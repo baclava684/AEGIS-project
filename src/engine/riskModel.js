@@ -63,10 +63,10 @@ export function rollingVarBacktest(returns, { confidence = 0.95, window = 250, s
     reason: null,
   };
   if (!Number.isFinite(window) || window < 30) {
-    return { ...base, reason: `Fenêtre invalide (${window}) : au moins 30 séances requises.` };
+    return { ...base, reason: `Invalid window (${window}): at least 30 sessions required.` };
   }
   if (available < MIN_VAR_BACKTEST_OBSERVATIONS) {
-    return { ...base, reason: `${available} observation(s) hors échantillon, ${MIN_VAR_BACKTEST_OBSERVATIONS} requises.` };
+    return { ...base, reason: `${available} out-of-sample observation(s), ${MIN_VAR_BACKTEST_OBSERVATIONS} required.` };
   }
   const realized = [];
   const forecasts = [];

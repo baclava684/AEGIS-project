@@ -60,7 +60,7 @@ function parseArgs(argv) {
     else if (arg === '--max-tickers') options.maxTickers = Number(argv[++index]);
     else if (arg === '--iterations') options.iterations = Number(argv[++index]);
     else if (arg === '--json') options.json = argv[++index];
-    else throw new RangeError(`Option inconnue : ${arg}`);
+    else throw new RangeError(`Unknown option: ${arg}`);
   }
   return options;
 }
@@ -95,11 +95,11 @@ async function ensureData(options) {
   const path = resolve(options.data || DEFAULT_DATA_PATH);
   if (existsSync(path)) return { path, text: readFileSync(path, 'utf8'), downloaded: false };
   if (!options.download) {
-    throw new Error(`Données absentes : ${path}\n  → fournir --data <csv> ou lancer avec --download (source : ${REAL_DATA_SOURCE.url})`);
+    throw new Error(`Missing data: ${path}\n  → provide --data <csv> or run with --download (source: ${REAL_DATA_SOURCE.url})`);
   }
   mkdirSync(dirname(path), { recursive: true });
   const response = await fetch(REAL_DATA_SOURCE.raw_url);
-  if (!response.ok) throw new Error(`Téléchargement impossible (${response.status}) : ${REAL_DATA_SOURCE.raw_url}`);
+  if (!response.ok) throw new Error(`Download failed (${response.status}): ${REAL_DATA_SOURCE.raw_url}`);
   const text = await response.text();
   writeFileSync(path, text);
   return { path, text, downloaded: true };
@@ -148,17 +148,17 @@ async function main() {
     source: { ...REAL_DATA_SOURCE, local_path: path, sha256, downloaded },
     dataset: { ...parsed.stats, tickers_evaluated: tickers.length },
     methodology: {
-      walk_forward: 'Chaque émission n\'utilise que les clôtures de date ≤ date d\'émission.',
-      step: 'Pas par défaut égal à l\'horizon : les horizons ne se chevauchent pas.',
-      inference: 'Bootstrap et permutation par blocs de dates contiguës (dépendance transversale et temporelle conservée).',
-      attestation: 'Aucune attestation de clôture : mode all_available_degraded, qualité réduite — identique au banc synthétique.',
-      regimes: 'Deux stratifications sont fournies : ex post (descriptive, seuils pleine période) et causale (terciles expansifs du passé seul, utilisable en temps réel).',
+      walk_forward: 'Each emission uses only closes dated ≤ the emission date.',
+      step: 'Default step equals the horizon: horizons do not overlap.',
+      inference: 'Bootstrap and permutation by blocks of contiguous dates (cross-sectional and temporal dependence preserved).',
+      attestation: 'No close attestation: all_available_degraded mode, reduced quality — identical to the synthetic benchmark.',
+      regimes: 'Two stratifications are provided: ex post (descriptive, full-period thresholds) and causal (expanding terciles of the past only, usable in real time).',
     },
     horizons: {},
   };
 
-  console.log(`Données : ${path}${downloaded ? ' (téléchargées)' : ''}`);
-  console.log(`  ${parsed.stats.tickers_kept} titres retenus, ${parsed.stats.first_date} → ${parsed.stats.last_date}, sha256 ${sha256.slice(0, 16)}…`);
+  console.log(`Data: ${path}${downloaded ? ' (downloaded)' : ''}`);
+  console.log(`  ${parsed.stats.tickers_kept} stocks kept, ${parsed.stats.first_date} → ${parsed.stats.last_date}, sha256 ${sha256.slice(0, 16)}…`);
 
   for (const horizonDays of options.horizons) {
     const stepDays = options.step && options.step > 0 ? options.step : horizonDays;
@@ -189,7 +189,7 @@ async function main() {
       };
     }
     horizonReport.significance = {
-      note: 'Permutation appariée par blocs de dates (signes). min_p_value = plus petite p-value atteignable avec ce nombre de blocs.',
+      note: 'Paired permutation by date blocks (signs). min_p_value = smallest p-value attainable with this number of blocks.',
       interval: pairedBlockPermutation(evaluation.records.v2, evaluation.records.ancien, { metric: 'interval', blockLength, iterations: options.iterations }),
       pinball: pairedBlockPermutation(evaluation.records.v2, evaluation.records.ancien, { metric: 'pinball', blockLength, iterations: options.iterations }),
       coverage: pairedBlockPermutation(evaluation.records.v2, evaluation.records.ancien, { metric: 'covered', blockLength, iterations: options.iterations }),
@@ -201,34 +201,34 @@ async function main() {
     horizonReport.elapsed_ms = Date.now() - started;
     report.horizons[`${horizonDays}j`] = horizonReport;
 
-    console.log(`\n=== Horizon ${horizonDays} séances (pas ${stepDays}, ${evaluation.dates.length} dates, ${tickers.length} titres, ${(horizonReport.elapsed_ms / 1000).toFixed(1)} s) ===`);
+    console.log(`\n=== Horizon ${horizonDays} trading sessions (step ${stepDays}, ${evaluation.dates.length} dates, ${tickers.length} stocks, ${(horizonReport.elapsed_ms / 1000).toFixed(1)} s) ===`);
     for (const [name, model] of Object.entries(horizonReport.models)) {
       const ci = model.bootstrap_ci;
-      console.log(`  ${name.padEnd(7)} couverture ${formatPct(model.coverage_pct)} [IC95 ${formatPct(ci.coverage_pct.ci_low, 1)} ; ${formatPct(ci.coverage_pct.ci_high, 1)}]`
+      console.log(`  ${name.padEnd(7)} coverage ${formatPct(model.coverage_pct)} [CI95 ${formatPct(ci.coverage_pct.ci_low, 1)}, ${formatPct(ci.coverage_pct.ci_high, 1)}]`
         + `  IS ${model.interval_score_pct.toFixed(3)} [${ci.interval_score_pct.ci_low.toFixed(2)} ; ${ci.interval_score_pct.ci_high.toFixed(2)}]`
-        + `  largeur ${model.width_pct.toFixed(2)}  MAE ${model.mae_pct.toFixed(2)}  RMSE ${model.rmse_pct.toFixed(2)}`
+        + `  width ${model.width_pct.toFixed(2)}  MAE ${model.mae_pct.toFixed(2)}  RMSE ${model.rmse_pct.toFixed(2)}`
         + `  direction ${formatPct(model.hit_rate_pct)}  dates eff. ${model.effective_independent_dates.n_effective}/${model.effective_independent_dates.n}`);
       for (const [regime, stats] of Object.entries(model.by_market_regime)) {
-        console.log(`      ${regime.padEnd(7)} n=${String(stats.n).padStart(5)}  couverture ${formatPct(stats.coverage_pct)}  IS ${stats.interval_score_pct.toFixed(3)}  largeur ${stats.width_pct.toFixed(2)}`);
+        console.log(`      ${regime.padEnd(7)} n=${String(stats.n).padStart(5)}  coverage ${formatPct(stats.coverage_pct)}  IS ${stats.interval_score_pct.toFixed(3)}  width ${stats.width_pct.toFixed(2)}`);
       }
     }
     const sig = horizonReport.significance;
-    console.log(`  v2 − ancien (IS) : Δ ${sig.interval.observed_mean_diff}  p ${sig.interval.p_value} (min ${sig.interval.min_p_value}, ${sig.interval.blocks} blocs${sig.interval.exact ? ', exact' : ''})`);
-    console.log(`  v2 − ancien (couv.) : Δ ${sig.coverage.observed_mean_diff}  p ${sig.coverage.p_value}`);
+    console.log(`  v2 − previous (IS): Δ ${sig.interval.observed_mean_diff}  p ${sig.interval.p_value} (min ${sig.interval.min_p_value}, ${sig.interval.blocks} blocks${sig.interval.exact ? ', exact' : ''})`);
+    console.log(`  v2 − previous (cov.): Δ ${sig.coverage.observed_mean_diff}  p ${sig.coverage.p_value}`);
     if (options.calibrated) {
       const cal = horizonReport.models.v2_calibre;
-      console.log(`  v2 calibré : couverture ${formatPct(cal.coverage_pct)}  IS ${cal.interval_score_pct.toFixed(3)}  largeur ${cal.width_pct.toFixed(2)}`
-        + `  | calibré − v2 (IS) : Δ ${sig.interval_calibre_vs_v2.observed_mean_diff}  p ${sig.interval_calibre_vs_v2.p_value}`);
+      console.log(`  v2 calibrated: coverage ${formatPct(cal.coverage_pct)}  IS ${cal.interval_score_pct.toFixed(3)}  width ${cal.width_pct.toFixed(2)}`
+        + `  | calibrated − v2 (IS): Δ ${sig.interval_calibre_vs_v2.observed_mean_diff}  p ${sig.interval_calibre_vs_v2.p_value}`);
     }
   }
 
   if (options.json) {
     writeFileSync(resolve(options.json), `${JSON.stringify(report, null, 2)}\n`);
-    console.log(`\nJSON écrit : ${options.json}`);
+    console.log(`\nJSON written: ${options.json}`);
   }
 }
 
 main().catch((error) => {
-  console.error(`Erreur : ${error.message}`);
+  console.error(`Error: ${error.message}`);
   process.exitCode = 1;
 });

@@ -22,25 +22,25 @@ const numOrNull = (value) => {
 
 function parseJson(payload, label) {
   if (typeof payload !== 'string') return payload;
-  try { return JSON.parse(payload); } catch { throw new Error(`Réponse ${label} illisible (JSON attendu).`); }
+  try { return JSON.parse(payload); } catch { throw new Error(`Unreadable ${label} response (JSON expected).`); }
 }
 
 function assertOkOrMaskError(res, label) {
-  if (!res.ok) throw new Error(`HTTP ${res.status} depuis ${label}.`);
+  if (!res.ok) throw new Error(`HTTP ${res.status} from ${label}.`);
 }
 
 // ------------------------------------------------------------------ Alpha Vantage
 function assertAlphaVantageBody(data) {
-  if (!data || typeof data !== 'object') throw new Error('Réponse Alpha Vantage invalide.');
+  if (!data || typeof data !== 'object') throw new Error('Invalid Alpha Vantage response.');
   if (typeof data.Note === 'string' && data.Note.trim()) {
-    throw Object.assign(new Error('Quota Alpha Vantage atteint (limite minute ou jour).'), { code: 'PROVIDER_QUOTA_EXCEEDED' });
+    throw Object.assign(new Error('Alpha Vantage quota reached (per-minute or daily limit).'), { code: 'PROVIDER_QUOTA_EXCEEDED' });
   }
   if (typeof data.Information === 'string' && data.Information.trim()) {
     const isQuota = /rate limit|requests per day|call frequency|premium/i.test(data.Information);
-    throw Object.assign(new Error(isQuota ? 'Quota ou restriction de plan Alpha Vantage atteint.' : 'Message Alpha Vantage inattendu.'), { code: isQuota ? 'PROVIDER_QUOTA_EXCEEDED' : 'PROVIDER_ERROR' });
+    throw Object.assign(new Error(isQuota ? 'Alpha Vantage quota or plan restriction reached.' : 'Unexpected Alpha Vantage message.'), { code: isQuota ? 'PROVIDER_QUOTA_EXCEEDED' : 'PROVIDER_ERROR' });
   }
   if (typeof data['Error Message'] === 'string' && data['Error Message'].trim()) {
-    throw new Error('Symbole ou requête refusé par Alpha Vantage.');
+    throw new Error('Symbol or request rejected by Alpha Vantage.');
   }
 }
 
@@ -49,12 +49,12 @@ export function parseAlphaVantageQuote(payload, ticker, source = 'quotes_alpha_v
   assertAlphaVantageBody(data);
   const gq = data['Global Quote'];
   if (!gq || typeof gq !== 'object' || !gq['05. price']) {
-    throw new Error(`Cours Alpha Vantage indisponible pour ${ticker}.`);
+    throw new Error(`Alpha Vantage price unavailable for ${ticker}.`);
   }
   const date = String(gq['07. latest trading day'] || '').slice(0, 10);
   const close = numOrNull(gq['05. price']);
   if (!isValidCivilDate(date) || close === null || close <= 0) {
-    throw new Error(`Cours Alpha Vantage invalide pour ${ticker}.`);
+    throw new Error(`Invalid Alpha Vantage price for ${ticker}.`);
   }
   return {
     ticker,
@@ -73,7 +73,7 @@ export function parseAlphaVantageDailyHistory(payload, ticker, { maxDays = 100, 
   assertAlphaVantageBody(data);
   const series = data['Time Series (Daily)'];
   if (!series || typeof series !== 'object') {
-    throw new Error(`Historique Alpha Vantage indisponible pour ${ticker}.`);
+    throw new Error(`Alpha Vantage history unavailable for ${ticker}.`);
   }
   const rows = [];
   for (const [date, bar] of Object.entries(series)) {
@@ -129,17 +129,17 @@ export function parseAlphaVantageEarnings(payload, ticker, { maxPeriods = 12 } =
 // ------------------------------------------------------------------ Finnhub
 export function parseFinnhubQuote(payload, ticker, source = 'quotes_finnhub') {
   const data = parseJson(payload, 'Finnhub');
-  if (!data || typeof data !== 'object') throw new Error(`Réponse Finnhub invalide pour ${ticker}.`);
+  if (!data || typeof data !== 'object') throw new Error(`Invalid Finnhub response for ${ticker}.`);
   if (typeof data.error === 'string' && data.error.trim()) {
-    throw new Error(/limit/i.test(data.error) ? 'Quota Finnhub atteint.' : 'Requête Finnhub refusée.');
+    throw new Error(/limit/i.test(data.error) ? 'Finnhub quota reached.' : 'Finnhub request rejected.');
   }
   const close = numOrNull(data.c);
   const ts = numOrNull(data.t);
   if (close === null || close <= 0 || ts === null || ts <= 0) {
-    throw new Error(`Cours Finnhub indisponible pour ${ticker}.`);
+    throw new Error(`Finnhub price unavailable for ${ticker}.`);
   }
   const date = new Date(ts * 1000).toISOString().slice(0, 10);
-  if (!isValidCivilDate(date)) throw new Error(`Date Finnhub invalide pour ${ticker}.`);
+  if (!isValidCivilDate(date)) throw new Error(`Invalid Finnhub date for ${ticker}.`);
   return {
     ticker,
     date,
@@ -154,7 +154,7 @@ export function parseFinnhubQuote(payload, ticker, source = 'quotes_finnhub') {
 
 export function parseFinnhubCompanyNews(payload, ticker, { now = new Date(), sourceName = 'Finnhub News' } = {}) {
   const data = parseJson(payload, 'Finnhub');
-  if (!Array.isArray(data)) throw new Error('Réponse actualités Finnhub invalide.');
+  if (!Array.isArray(data)) throw new Error('Invalid Finnhub news response.');
   const today = now.toISOString().slice(0, 10);
   return data.slice(0, 30).map((entry) => {
     const title = String(entry?.headline || '').trim().slice(0, 240);
@@ -182,7 +182,7 @@ export function parseFinnhubCompanyNews(payload, ticker, { now = new Date(), sou
 
 export function parseFinnhubEarnings(payload, ticker, { maxPeriods = 8 } = {}) {
   const data = parseJson(payload, 'Finnhub');
-  if (!Array.isArray(data)) throw new Error('Réponse résultats Finnhub invalide.');
+  if (!Array.isArray(data)) throw new Error('Invalid Finnhub earnings response.');
   return data.slice(0, maxPeriods).map((row) => {
     const fiscal = String(row?.period || '').slice(0, 10);
     if (!isValidCivilDate(fiscal)) return null;
@@ -212,11 +212,11 @@ export function parseFinnhubEarnings(payload, ticker, { maxPeriods = 8 } = {}) {
 
 // ------------------------------------------------------------------ Twelve Data
 function assertTwelveDataBody(data) {
-  if (!data || typeof data !== 'object') throw new Error('Réponse Twelve Data invalide.');
+  if (!data || typeof data !== 'object') throw new Error('Invalid Twelve Data response.');
   if (data.status === 'error' || (Number.isFinite(Number(data.code)) && Number(data.code) >= 400)) {
     const code = Number(data.code);
-    if (code === 429) throw Object.assign(new Error('Quota Twelve Data atteint.'), { code: 'PROVIDER_QUOTA_EXCEEDED' });
-    throw new Error(`Erreur Twelve Data${code ? ` (${code})` : ''}.`);
+    if (code === 429) throw Object.assign(new Error('Twelve Data quota reached.'), { code: 'PROVIDER_QUOTA_EXCEEDED' });
+    throw new Error(`Twelve Data error${code ? ` (${code})` : ''}.`);
   }
 }
 
@@ -226,7 +226,7 @@ export function parseTwelveDataQuote(payload, ticker, source = 'quotes_twelve_da
   const close = numOrNull(data.close ?? data.price);
   const date = String(data.datetime || '').slice(0, 10);
   if (close === null || close <= 0 || !isValidCivilDate(date)) {
-    throw new Error(`Cours Twelve Data indisponible pour ${ticker}.`);
+    throw new Error(`Twelve Data price unavailable for ${ticker}.`);
   }
   const vol = numOrNull(data.volume);
   return {
@@ -246,7 +246,7 @@ export function parseTwelveDataTimeSeries(payload, ticker, { source = 'twelve_da
   const data = parseJson(payload, 'Twelve Data');
   assertTwelveDataBody(data);
   if (!Array.isArray(data.values) || !data.values.length) {
-    throw new Error(`Historique Twelve Data vide pour ${ticker}.`);
+    throw new Error(`Empty Twelve Data history for ${ticker}.`);
   }
   const rows = [];
   for (const bar of data.values) {
@@ -283,6 +283,7 @@ export function parseTwelveDataDividends(payload, ticker) {
       id: `div_td_${ticker}_${exDate}`,
       ticker,
       fiscal_year: Number(exDate.slice(0, 4)),
+      // Stored value: part of the unique identity of a dividend (idx_dividends_event). Only its display is translated.
       label: 'Dividende Twelve Data',
       amount,
       yield_pct: null,
@@ -305,7 +306,7 @@ export function eodhdSymbol(ticker) {
 
 export function parseTiingoPrices(payload, ticker, { source = 'tiingo:daily' } = {}) {
   const data = parseJson(payload, 'Tiingo');
-  if (!Array.isArray(data) || !data.length) throw new Error(`Historique Tiingo indisponible pour ${ticker}.`);
+  if (!Array.isArray(data) || !data.length) throw new Error(`Tiingo history unavailable for ${ticker}.`);
   const rows = [];
   for (const bar of data) {
     const date = String(bar?.date || '').slice(0, 10);
@@ -325,7 +326,7 @@ export function parseTiingoPrices(payload, ticker, { source = 'tiingo:daily' } =
     });
   }
   rows.sort((a, b) => a.date.localeCompare(b.date));
-  if (!rows.length) throw new Error(`Aucune barre Tiingo valide pour ${ticker}.`);
+  if (!rows.length) throw new Error(`No valid Tiingo bar for ${ticker}.`);
   return rows;
 }
 
@@ -347,7 +348,7 @@ export function parseTiingoQuote(payload, ticker, source = 'quotes_tiingo') {
 
 export function parseEodhdPrices(payload, ticker, { source = 'eodhd:eod' } = {}) {
   const data = parseJson(payload, 'EODHD');
-  if (!Array.isArray(data) || !data.length) throw new Error(`Historique EODHD indisponible pour ${ticker}.`);
+  if (!Array.isArray(data) || !data.length) throw new Error(`EODHD history unavailable for ${ticker}.`);
   const rows = [];
   for (const bar of data) {
     const date = String(bar?.date || '').slice(0, 10);
@@ -367,7 +368,7 @@ export function parseEodhdPrices(payload, ticker, { source = 'eodhd:eod' } = {})
     });
   }
   rows.sort((a, b) => a.date.localeCompare(b.date));
-  if (!rows.length) throw new Error(`Aucune barre EODHD valide pour ${ticker}.`);
+  if (!rows.length) throw new Error(`No valid EODHD bar for ${ticker}.`);
   return rows;
 }
 
@@ -403,13 +404,13 @@ export function createExtraProviderAdapters({ db, config, fetchImpl = fetch, res
     let res;
     try {
       res = await fetchImpl(url, {
-        headers: { Accept: 'application/json', 'User-Agent': 'Meridien/1.0', ...headers },
+        headers: { Accept: 'application/json', 'User-Agent': 'AEGIS/1.0', ...headers },
         redirect: 'error',
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch {
       recordProviderCall(db, providerId, { ok: false, latencyMs: Date.now() - startedAt, errorCode: 'NETWORK_ERROR' });
-      throw new Error(`Connexion ${label} indisponible.`);
+      throw new Error(`${label} connection unavailable.`);
     }
     const latencyMs = Date.now() - startedAt;
     if (!res.ok) {
@@ -422,7 +423,7 @@ export function createExtraProviderAdapters({ db, config, fetchImpl = fetch, res
 
   const avRequest = async (params) => {
     const key = secretFor('alpha_vantage', config.alphaVantageApiKey);
-    if (!key) throw new Error('Alpha Vantage non configuré : ajoutez une clé dans Admin › Fournisseurs.');
+    if (!key) throw new Error('Alpha Vantage not configured: add a key in Admin › Providers.');
     const url = new URL('https://www.alphavantage.co/query');
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
     url.searchParams.set('apikey', key);
@@ -431,7 +432,7 @@ export function createExtraProviderAdapters({ db, config, fetchImpl = fetch, res
 
   const finnhubRequest = async (path, params) => {
     const key = secretFor('finnhub', config.finnhubApiKey);
-    if (!key) throw new Error('Finnhub non configuré : ajoutez une clé dans Admin › Fournisseurs.');
+    if (!key) throw new Error('Finnhub not configured: add a key in Admin › Providers.');
     const url = new URL(`https://finnhub.io/api/v1/${path}`);
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
     return callJson('finnhub', url.toString(), { headers: { 'X-Finnhub-Token': key }, label: 'Finnhub' });
@@ -439,7 +440,7 @@ export function createExtraProviderAdapters({ db, config, fetchImpl = fetch, res
 
   const twelveRequest = async (path, params) => {
     const key = secretFor('twelve_data', config.twelveDataApiKey);
-    if (!key) throw new Error('Twelve Data non configuré : ajoutez une clé dans Admin › Fournisseurs.');
+    if (!key) throw new Error('Twelve Data not configured: add a key in Admin › Providers.');
     const url = new URL(`https://api.twelvedata.com/${path}`);
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
     return callJson('twelve_data', url.toString(), { headers: { Authorization: `apikey ${key}` }, label: 'Twelve Data' });
@@ -447,7 +448,7 @@ export function createExtraProviderAdapters({ db, config, fetchImpl = fetch, res
 
   const tiingoRequest = async (ticker, startDate = null) => {
     const key = secretFor('tiingo', config.tiingoApiKey);
-    if (!key) throw new Error('Tiingo non configuré : ajoutez une clé dans Admin › Fournisseurs.');
+    if (!key) throw new Error('Tiingo not configured: add a key in Admin › Providers.');
     const url = new URL(`https://api.tiingo.com/tiingo/daily/${encodeURIComponent(ticker)}/prices`);
     if (startDate) url.searchParams.set('startDate', startDate);
     return callJson('tiingo', url.toString(), { headers: { Authorization: `Token ${key}` }, label: 'Tiingo' });
@@ -455,7 +456,7 @@ export function createExtraProviderAdapters({ db, config, fetchImpl = fetch, res
 
   const eodhdRequest = async (ticker, from = null) => {
     const key = secretFor('eodhd', config.eodhdApiKey);
-    if (!key) throw new Error('EODHD non configuré : ajoutez une clé dans Admin › Fournisseurs.');
+    if (!key) throw new Error('EODHD not configured: add a key in Admin › Providers.');
     const url = new URL(`https://eodhd.com/api/eod/${encodeURIComponent(eodhdSymbol(ticker))}`);
     url.searchParams.set('fmt', 'json');
     if (from) url.searchParams.set('from', from);

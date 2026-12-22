@@ -99,7 +99,7 @@ test('Walk-forward : persistance, remplacement à chaque exécution, calibration
 });
 
 test('Pipeline : intervalles calibrés par le walk-forward quand aucun résultat réel n’est résolu', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-wf-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-wf-'));
   const ctx = await createAppContext({
     startScheduler: false, silentLogs: true, skipRecovery: true,
     configOverrides: { dbPath: path.join(dir, 'w.db'), vaultPath: path.join(dir, 'vault'), vaultBackupDir: path.join(dir, 'b'), enableLiveFetch: false, seedDemoData: false, enableLlm: false, enableScheduler: false },

@@ -36,7 +36,7 @@ export const SEC_COMPANYFACTS_BASE_URL = 'https://data.sec.gov/api/xbrl/companyf
 export const DEFAULT_MAX_BYTES = 60 * 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_DELAY_MS = 1_000;
-const APP_USER_AGENT = 'Meridien/1.0';
+const APP_USER_AGENT = 'AEGIS/1.0';
 
 /** Dimensions « techniques » d'un fait xBRL-JSON ; toute autre clé est une dimension métier. */
 const CORE_DIMENSIONS = new Set(['concept', 'entity', 'period', 'unit', 'language']);
@@ -114,7 +114,7 @@ function parseJsonPayload(payload, label) {
   try {
     return JSON.parse(payload);
   } catch {
-    throw new Error(`${label} : JSON invalide`);
+    throw new Error(`${label}: invalid JSON`);
   }
 }
 
@@ -136,12 +136,12 @@ export async function fetchTextCapped(url, { fetchImpl = fetch, timeoutMs = DEFA
       redirect: 'error',
       signal: controller.signal,
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status} de la source`);
+    if (!res.ok) throw new Error(`HTTP ${res.status} from the source`);
     const declared = Number(res.headers?.get?.('content-length'));
-    if (Number.isFinite(declared) && declared > maxBytes) throw new Error(`Réponse trop volumineuse (> ${maxBytes} octets)`);
+    if (Number.isFinite(declared) && declared > maxBytes) throw new Error(`Response too large (> ${maxBytes} bytes)`);
     if (!res.body || typeof res.body.getReader !== 'function') {
       const text = await res.text();
-      if (Buffer.byteLength(text, 'utf8') > maxBytes) throw new Error(`Réponse trop volumineuse (> ${maxBytes} octets)`);
+      if (Buffer.byteLength(text, 'utf8') > maxBytes) throw new Error(`Response too large (> ${maxBytes} bytes)`);
       return text;
     }
     const reader = res.body.getReader();
@@ -153,15 +153,15 @@ export async function fetchTextCapped(url, { fetchImpl = fetch, timeoutMs = DEFA
       total += value.byteLength;
       if (total > maxBytes) {
         controller.abort();
-        throw new Error(`Réponse trop volumineuse (> ${maxBytes} octets)`);
+        throw new Error(`Response too large (> ${maxBytes} bytes)`);
       }
       chunks.push(value);
     }
     return Buffer.concat(chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength))).toString('utf8');
   } catch (err) {
-    if (err && err.name === 'AbortError') throw new Error(`Timeout ${timeoutMs} ms de la source`);
-    if (/^HTTP \d{3} de la source$/.test(err?.message || '') || /^Réponse trop volumineuse/.test(err?.message || '')) throw err;
-    throw new Error('Connexion ou réponse de la source indisponible.');
+    if (err && err.name === 'AbortError') throw new Error(`Source timeout after ${timeoutMs} ms`);
+    if (/^HTTP \d{3} from the source$/.test(err?.message || '') || /^Response too large/.test(err?.message || '')) throw err;
+    throw new Error('Source connection or response unavailable.');
   } finally {
     clearTimeout(timer);
   }
@@ -170,8 +170,8 @@ export async function fetchTextCapped(url, { fetchImpl = fetch, timeoutMs = DEFA
 /** Appelle le `fetchText` injecté puis revérifie la taille (cas d'un `fetchText` sans plafond). */
 async function guardedFetch(fetchText, url, { fetchImpl, timeoutMs, headers, maxBytes }) {
   const text = await fetchText(url, { fetchImpl, timeoutMs, headers, maxBytes });
-  if (typeof text !== 'string') throw new Error('Réponse de la source illisible');
-  if (text.length > maxBytes) throw new Error(`Réponse trop volumineuse (> ${maxBytes} octets)`);
+  if (typeof text !== 'string') throw new Error('Unreadable source response');
+  if (text.length > maxBytes) throw new Error(`Response too large (> ${maxBytes} bytes)`);
   return text;
 }
 
@@ -184,8 +184,8 @@ async function guardedFetch(fetchText, url, { fetchImpl, timeoutMs, headers, max
  * Les entrées sans date de clôture valide ou sans chemin xBRL-JSON relatif sont écartées.
  */
 export function parseEsefIndex(payload) {
-  const doc = parseJsonPayload(payload, 'Index ESEF');
-  if (!doc || typeof doc !== 'object' || !Array.isArray(doc.data)) throw new Error('Index ESEF : tableau JSON:API `data` attendu');
+  const doc = parseJsonPayload(payload, 'ESEF index');
+  if (!doc || typeof doc !== 'object' || !Array.isArray(doc.data)) throw new Error('ESEF index: JSON:API `data` array expected');
   const out = [];
   for (const item of doc.data) {
     const a = item?.attributes;
@@ -339,8 +339,8 @@ function entityId(entity) {
  *   seulement si les deux sont présents et le chiffre d'affaires > 0.
  */
 export function extractEsefFundamentals(xbrlJson, { ticker, periodEnd, publishedDate, lei = null, filingId = null } = {}) {
-  const doc = parseJsonPayload(xbrlJson, 'xBRL-JSON ESEF');
-  if (!doc || typeof doc !== 'object' || !doc.facts || typeof doc.facts !== 'object') throw new Error('xBRL-JSON ESEF : objet `facts` attendu');
+  const doc = parseJsonPayload(xbrlJson, 'ESEF xBRL-JSON');
+  if (!doc || typeof doc !== 'object' || !doc.facts || typeof doc.facts !== 'object') throw new Error('ESEF xBRL-JSON: `facts` object expected');
   const tick = String(ticker || '').trim().toUpperCase();
   const end = datePart(periodEnd);
   const pubDate = datePart(publishedDate);
@@ -444,8 +444,8 @@ export async function fetchEsefFundamentals({
   logger = null, wait = sleep,
 } = {}) {
   const id = String(lei || '').trim().toUpperCase();
-  if (!/^[A-Z0-9]{18}[0-9]{2}$/.test(id)) throw new Error('LEI invalide pour la source ESEF');
-  if (!String(ticker || '').trim()) throw new Error('Ticker manquant pour la source ESEF');
+  if (!/^[A-Z0-9]{18}[0-9]{2}$/.test(id)) throw new Error('Invalid LEI for the ESEF source');
+  if (!String(ticker || '').trim()) throw new Error('Ticker missing for the ESEF source');
   const base = new URL(baseUrl);
   const filter = JSON.stringify([{ name: 'entity.identifier', op: 'eq', val: id }]);
   const indexUrl = `${base.origin}/api/filings?filter=${encodeURIComponent(filter)}&page%5Bsize%5D=20&sort=-period_end`;
@@ -466,10 +466,10 @@ export async function fetchEsefFundamentals({
       if (row) rows.push(row);
     } catch (err) {
       failures += 1;
-      logger?.warn?.('Dépôt ESEF ignoré', { job: 'ingest_earnings', context: { lei: id, periodEnd: filing.periodEnd, error: err?.message || String(err) } });
+      logger?.warn?.('ESEF filing ignored', { job: 'ingest_earnings', context: { lei: id, periodEnd: filing.periodEnd, error: err?.message || String(err) } });
     }
   }
-  if (selected.length && failures === selected.length) throw new Error('Aucun dépôt ESEF lisible pour cet émetteur');
+  if (selected.length && failures === selected.length) throw new Error('No readable ESEF filing for this issuer');
   return rows;
 }
 
@@ -498,9 +498,9 @@ const SEC_QUARTER_FORMS = new Set(['10-Q', '10-Q/A']);
  *   unique et sûre).
  */
 export function extractSecFundamentals(companyfacts, { ticker } = {}) {
-  const doc = parseJsonPayload(companyfacts, 'companyfacts SEC');
+  const doc = parseJsonPayload(companyfacts, 'SEC companyfacts');
   const gaap = doc?.facts?.['us-gaap'];
-  if (!gaap || typeof gaap !== 'object') throw new Error('companyfacts SEC : section `facts.us-gaap` attendue');
+  if (!gaap || typeof gaap !== 'object') throw new Error('SEC companyfacts: `facts.us-gaap` section expected');
   const tick = String(ticker || '').trim().toUpperCase();
   if (!tick) return [];
 
@@ -614,9 +614,9 @@ export function extractSecFundamentals(companyfacts, { ticker } = {}) {
 /** Contact SEC : adresse électronique fournie par l'exploitant (politique d'accès SEC). */
 function validSecContact(contact) {
   const c = String(contact ?? '').trim();
-  if (!c) throw new Error('contact SEC manquant');
+  if (!c) throw new Error('missing SEC contact');
   if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(c) && !/<[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+>/.test(c)) {
-    throw new Error('contact SEC invalide (adresse électronique attendue)');
+    throw new Error('invalid SEC contact (email address expected)');
   }
   return c;
 }
@@ -628,8 +628,8 @@ export async function fetchSecFundamentals({
 } = {}) {
   const who = validSecContact(contact);
   const digits = String(cik ?? '').trim().replace(/^CIK/i, '');
-  if (!/^\d{1,10}$/.test(digits)) throw new Error('CIK SEC invalide');
-  if (!String(ticker || '').trim()) throw new Error('Ticker manquant pour la source SEC');
+  if (!/^\d{1,10}$/.test(digits)) throw new Error('Invalid SEC CIK');
+  if (!String(ticker || '').trim()) throw new Error('Ticker missing for the SEC source');
   const url = `${String(baseUrl).replace(/\/+$/, '')}/CIK${digits.padStart(10, '0')}.json`;
   const text = await guardedFetch(fetchText, url, {
     fetchImpl, timeoutMs, maxBytes, headers: { 'User-Agent': `${APP_USER_AGENT} ${who}`, Accept: 'application/json' },

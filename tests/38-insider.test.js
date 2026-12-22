@@ -64,7 +64,7 @@ test('EDGAR : sélection ownership XML via index JSON, chemins sûrs, User-Agent
 });
 
 test('Insider : migration, persistance idempotente NULL, filtres API, validation, SPA et MCP protégé', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-insider-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-insider-'));
   const ctx = await createAppContext({ startScheduler: false, skipSeed: true, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backups'), sessionSecret: 'test-only-secret' } });
   const server = createHttpServer(ctx);
   try {
@@ -105,7 +105,7 @@ test('Insider : migration, persistance idempotente NULL, filtres API, validation
     assert.match(html, /nav-menu-signaux/);
     assert.match(html, /id="nav-menu-analyses"/);
     assert.doesNotMatch(html, /c-nav__toggle|aria-expanded/, 'navigation toujours visible, sans menu déroulant');
-    await assert.rejects(invokeMcpTool({ toolName: 'list_insider_transactions', args: { ticker: 'TEST' }, principal: null, ctx }), /Scope insuffisant/);
+    await assert.rejects(invokeMcpTool({ toolName: 'list_insider_transactions', args: { ticker: 'TEST' }, principal: null, ctx }), /Insufficient scope/);
     const mcpRows = await invokeMcpTool({ toolName: 'list_insider_transactions', args: { ticker: 'test' }, principal: { scopes: ['read:data'], actor: 'test:reader' }, ctx });
     assert.equal(mcpRows.length, 2);
     assert.ok(ctx.db.prepare("SELECT * FROM audit_log WHERE action = 'mcp:list_insider_transactions'").get());
@@ -187,7 +187,7 @@ test('Form 4 (schéma X0508, comparaison edgartools) : A/D, titre, délai, déte
 });
 
 test('Form 4 : une réingestion complète les champs inconnus sans jamais écraser une valeur connue', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-insider-023-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-insider-023-'));
   const ctx = await createAppContext({ startScheduler: false, skipSeed: true, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backups'), sessionSecret: 'test-only-secret' } });
   try {
     const rich = parseForm4Xml(richXml, context);

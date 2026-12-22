@@ -8,8 +8,6 @@
  */
 export const BRAND_NAME = 'AEGIS';
 export const BRAND_FULL_NAME = 'AEGIS — Autonomous Financial Intelligence & Risk Management System';
-/** Valeur historique de BRAND_NAME : les fichiers .env existants la contiennent encore. */
-export const LEGACY_BRAND_NAMES = Object.freeze(['Méridien', 'Meridien', 'MÉRIDIEN', 'MERIDIEN']);
 
 export const MARK = Object.freeze({
   viewBox: '0 0 64 64',
@@ -22,10 +20,9 @@ export const BRAND_COLORS = Object.freeze({
   light: { body: '#0D1B2A', keel: '#1D5283', bg: '#F4F6F8' },
 });
 
-/** Nom affiché : la valeur historique est traitée comme absente (ADR-021), tout autre nom est respecté. */
+/** Displayed name: `BRAND_NAME` when set, AEGIS otherwise (ADR-021). */
 export function resolveBrandName(value) {
-  const name = String(value ?? '').trim();
-  return !name || LEGACY_BRAND_NAMES.includes(name) ? BRAND_NAME : name;
+  return String(value ?? '').trim() || BRAND_NAME;
 }
 
 /** Symbole en ligne, coloré par les variables CSS du thème actif. */

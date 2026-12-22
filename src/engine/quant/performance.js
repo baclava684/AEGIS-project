@@ -63,7 +63,7 @@ function normalizeDate(value, fieldName = 'date') {
       }
     }
   }
-  throw new RangeError(`${fieldName} invalide : ${String(value)} (ISO YYYY-MM-DD attendu)`);
+  throw new RangeError(`invalid ${fieldName}: ${String(value)} (expected ISO YYYY-MM-DD)`);
 }
 
 function dayDiff(earlier, later) {
@@ -82,28 +82,28 @@ function normalizeValuations(valuations) {
   } else if (Array.isArray(valuations)) {
     rawItems = valuations.map((item, index) => {
       if (!Array.isArray(item) || item.length !== 2) {
-        throw new RangeError(`valuations[${index}] doit être une paire (date, valeur)`);
+        throw new RangeError(`valuations[${index}] must be a (date, value) pair`);
       }
       return [item[0], item[1]];
     });
   } else {
-    throw new RangeError('valuations doit être un objet {date: valeur} ou un tableau de paires');
+    throw new RangeError('valuations must be a {date: value} object or an array of pairs');
   }
   if (rawItems.length < 2) {
-    throw new RangeError(`un rendement a besoin d'une valorisation d'ouverture et de clôture ; obtenu ${rawItems.length}`);
+    throw new RangeError(`a return needs an opening and a closing valuation; got ${rawItems.length}`);
   }
   const resolved = rawItems.map(([rawDate, rawValue]) => {
     const when = normalizeDate(rawDate, 'date de valorisation');
     const value = Number(rawValue);
     if (!Number.isFinite(value)) {
-      throw new RangeError(`valorisation du ${when} doit être finie, obtenu ${String(rawValue)} ; une marque manquante se corrige à la source, pas en NaN`);
+      throw new RangeError(`valuation on ${when} must be finite, got ${String(rawValue)}; fix a missing mark at the source, not with NaN`);
     }
     return [when, value];
   });
   resolved.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   for (let i = 1; i < resolved.length; i += 1) {
     if (resolved[i - 1][0] === resolved[i][0]) {
-      throw new RangeError(`deux valorisations partagent la date ${resolved[i][0]} ; une seule marque par jour`);
+      throw new RangeError(`two valuations share the date ${resolved[i][0]}; only one mark per day`);
     }
   }
   return resolved;
@@ -125,7 +125,7 @@ export function externalFlows(flows, { externalKinds = null, internalKinds = nul
     : new Set(Array.from(internalKinds, normalizeKind));
   const overlap = [...external].filter((kind) => internal.has(kind));
   if (overlap.length) {
-    throw new RangeError(`un kind ne peut pas être externe et interne ; chevauchement : ${overlap.sort().join(', ')}`);
+    throw new RangeError(`a kind cannot be both external and internal; overlap: ${overlap.sort().join(', ')}`);
   }
   const selected = [];
   for (const flow of flows) {
@@ -135,7 +135,7 @@ export function externalFlows(flows, { externalKinds = null, internalKinds = nul
     if (external.has(kind)) {
       selected.push([when, -Number(flow.amount)]);
     } else if (!internal.has(kind)) {
-      throw new RangeError(`kind de flux « ${kind} » le ${when} classé ni externe ni interne ; précisez externalKinds/internalKinds. Externes connus : ${[...external].sort().join(', ')}`);
+      throw new RangeError(`flow kind “${kind}” on ${when} is classified neither external nor internal; specify externalKinds/internalKinds. Known external: ${[...external].sort().join(', ')}`);
     }
   }
   selected.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
@@ -157,11 +157,11 @@ function assignFlowsToPeriods(dates, flows, flowTiming) {
   const buckets = new Array(dates.length - 1).fill(0.0);
   for (const [when, amount] of flows) {
     if (when < first || when > last) {
-      throw new RangeError(`flux de trésorerie du ${when} hors de la fenêtre ${first}..${last} ; étendez les valorisations ou taillez les flux, sans jamais dropper un flux`);
+      throw new RangeError(`cash flow on ${when} outside the window ${first}..${last}; extend the valuations or trim the flows, without ever silently dropping a flow`);
     }
     if (flowTiming === FLOW_TIMING_END) {
       if (when === first) {
-        throw new RangeError(`flux du ${when} coincident avec la valorisation d'ouverture et flowTiming='end' le placerait dans la valeur d'ouverture (double comptage). Utilisez flowTiming='start' ou commencez les valorisations une période plus tôt.`);
+        throw new RangeError(`flow on ${when} coincides with the opening valuation and flowTiming='end' would place it in the opening value (double counting). Use flowTiming='start' or start the valuations one period earlier.`);
       }
       let index = -1;
       for (let k = 1; k < dates.length; k += 1) {
@@ -170,7 +170,7 @@ function assignFlowsToPeriods(dates, flows, flowTiming) {
       buckets[index] += amount;
     } else {
       if (when === last) {
-        throw new RangeError(`flux du ${when} coincident avec la valorisation de clôture et flowTiming='start' le placerait après la fenêtre. Utilisez flowTiming='end' ou prolongez les valorisations.`);
+        throw new RangeError(`flow on ${when} coincides with the closing valuation and flowTiming='start' would place it after the window. Use flowTiming='end' or extend the valuations.`);
       }
       let index = 0;
       for (let k = 0; k < dates.length - 1; k += 1) {
@@ -197,7 +197,7 @@ function assignFlowsToPeriods(dates, flows, flowTiming) {
  */
 export function timeWeightedReturn(valuations, flows = null, { flowTiming = FLOW_TIMING_END, externalKinds = null, internalKinds = null } = {}) {
   if (!FLOW_TIMINGS.has(flowTiming)) {
-    throw new RangeError(`flowTiming doit être l'un de ${[...FLOW_TIMINGS].join(', ')}, obtenu ${JSON.stringify(flowTiming)}`);
+    throw new RangeError(`flowTiming must be one of ${[...FLOW_TIMINGS].join(', ')}, got ${JSON.stringify(flowTiming)}`);
   }
   const marks = normalizeValuations(valuations);
   const dates = marks.map(([when]) => when);
@@ -220,7 +220,7 @@ export function timeWeightedReturn(valuations, flows = null, { flowTiming = FLOW
       numerator = closing;
     }
     if (!(base > 0.0)) {
-      throw new RangeError(`intervalle ${dates[index]}..${dates[index + 1]} a une base investie de ${base} ; un rendement est indéfini sur capital nul ou négatif`);
+      throw new RangeError(`interval ${dates[index]}..${dates[index + 1]} has an invested base of ${base}; a return is undefined on zero or negative capital`);
     }
     const periodReturn = numerator / base - 1.0;
     growth *= 1.0 + periodReturn;
@@ -261,13 +261,13 @@ export function modifiedDietzReturn(valuations, flows = null, { externalKinds = 
   const [endDate, endValue] = marks[marks.length - 1];
   const calendarDays = dayDiff(startDate, endDate);
   if (calendarDays <= 0) {
-    throw new RangeError(`Modified Dietz exige une période d'au moins un jour, obtenu ${startDate}..${endDate}`);
+    throw new RangeError(`Modified Dietz requires a period of at least one day, got ${startDate}..${endDate}`);
   }
   const selected = externalFlows(flows, { externalKinds, internalKinds });
   const weights = [];
   for (const [when, amount] of selected) {
     if (when < startDate || when > endDate) {
-      throw new RangeError(`flux du ${when} hors de la période ${startDate}..${endDate} ; taillez les flux ou élargissez la période`);
+      throw new RangeError(`flow on ${when} outside the period ${startDate}..${endDate}; trim the flows or widen the period`);
     }
     const weight = (calendarDays - dayDiff(startDate, when)) / calendarDays;
     weights.push([when, amount, weight]);
@@ -276,7 +276,7 @@ export function modifiedDietzReturn(valuations, flows = null, { externalKinds = 
   const weightedFlow = weights.reduce((sum, [, amount, weight]) => sum + amount * weight, 0);
   const averageCapital = startValue + weightedFlow;
   if (!(averageCapital > 0.0)) {
-    throw new RangeError(`capital moyen = ${averageCapital} ; Modified Dietz est indéfini sur une base investie non positive`);
+    throw new RangeError(`average capital = ${averageCapital}; Modified Dietz is undefined on a non-positive invested base`);
   }
   const totalReturn = (endValue - startValue - netFlow) / averageCapital;
   return {
@@ -331,7 +331,7 @@ function npv(rate, years, amounts) {
 /** Bissection du taux annuel qui annule la VAN (jamais de Newton : pas de divergence, pas de guess). */
 function solveIrr(years, amounts) {
   if (!amounts.some((amount) => amount > 0) || !amounts.some((amount) => amount < 0)) {
-    throw new UnsolvableRateError('un taux de rendement interne a besoin d\'au moins un entrant et un sortant ; ce flux est unidirectionnel');
+    throw new UnsolvableRateError('an internal rate of return needs at least one inflow and one outflow; this stream is one-directional');
   }
   let low = IRR_LOWER_BOUND;
   let npvLow = npv(low, years, amounts);
@@ -345,7 +345,7 @@ function solveIrr(years, amounts) {
     iterations += 1;
   }
   if (npvLow * npvHigh > 0.0) {
-    throw new UnsolvableRateError(`aucun taux entre ${IRR_LOWER_BOUND} et ${IRR_UPPER_LIMIT} n'explique ce flux ; la VAN ne change jamais de signe`);
+    throw new UnsolvableRateError(`no rate between ${IRR_LOWER_BOUND} and ${IRR_UPPER_LIMIT} explains this stream; the NPV never changes sign`);
   }
   while (iterations < IRR_MAX_ITERATIONS && high - low > IRR_TOLERANCE) {
     const middle = 0.5 * (low + high);
@@ -368,20 +368,20 @@ function solveIrr(years, amounts) {
  */
 export function xirr(datedAmounts) {
   if (datedAmounts.length < 2) {
-    throw new RangeError(`un IRR a besoin d'au moins deux montants datés, obtenu ${datedAmounts.length}`);
+    throw new RangeError(`an IRR needs at least two dated amounts, got ${datedAmounts.length}`);
   }
   const totals = new Map();
   for (const [rawDate, rawAmount] of datedAmounts) {
     const when = normalizeDate(rawDate, 'date de flux');
     const amount = Number(rawAmount);
     if (!Number.isFinite(amount)) {
-      throw new RangeError(`montant du ${when} doit être fini, obtenu ${String(rawAmount)}`);
+      throw new RangeError(`amount on ${when} must be finite, got ${String(rawAmount)}`);
     }
     totals.set(when, (totals.get(when) ?? 0) + amount);
   }
   const ordered = [...totals.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   if (ordered.length < 2) {
-    throw new RangeError(`tous les montants tombent le ${ordered[0][0]} ; un IRR a besoin d'une fenêtre temporelle`);
+    throw new RangeError(`all amounts fall on ${ordered[0][0]}; an IRR needs a time window`);
   }
   const origin = ordered[0][0];
   const years = ordered.map(([when]) => dayDiff(origin, when) / DAYS_PER_YEAR);
@@ -402,12 +402,12 @@ export function moneyWeightedReturn(valuations, flows = null, { externalKinds = 
   const [endDate, endValue] = marks[marks.length - 1];
   const windowDays = dayDiff(startDate, endDate);
   if (windowDays <= 0) {
-    throw new RangeError(`un rendement pondéré par l'argent a besoin d'au moins un jour, obtenu ${startDate}..${endDate}`);
+    throw new RangeError(`a money-weighted return needs at least one day, got ${startDate}..${endDate}`);
   }
   const selected = externalFlows(flows, { externalKinds, internalKinds });
   for (const [when] of selected) {
     if (when < startDate || when > endDate) {
-      throw new RangeError(`flux du ${when} hors de la fenêtre ${startDate}..${endDate} ; taillez les flux ou élargissez la fenêtre`);
+      throw new RangeError(`flow on ${when} outside the window ${startDate}..${endDate}; trim the flows or widen the window`);
     }
   }
   // Flux portefeuille → sens détenteur (l'argent qui entre au portefeuille

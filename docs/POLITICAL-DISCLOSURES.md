@@ -1,109 +1,109 @@
-# Déclarations politiques : périmètre, usage et exploitation
+# Political disclosures: scope, use and operation
 
-## Ce qui fonctionne
+## What works
 
-Migration 009, stockage transactionnel, recherche paginée, filtres pays/nature/titre/
-nom/personne, page `/politique`, vues personne et liens vers le croisement.
-Collecteur du **catalogue de documents HATVP**, import US humain protégé et audité,
-job `ingest_political` le lundi à 06:40 dans le fuseau configuré.
+Migration 009, transactional storage, paginated search, filters by country/nature/stock/
+name/person, `/politique` page, person views and links to cross-referencing.
+Collector for the **HATVP document catalogue**, protected and audited human US import,
+`ingest_political` job on Mondays at 06:40 in the configured time zone.
 
-HATVP publie des documents d’intérêts et de patrimoine. Nous n’en déduisons ni
-achats, ni ventes, ni dates d’opérations, ni montants, ni correspondances ticker.
-Les documents restent `record_kind=document`, avec les champs transactionnels null.
-Le catalogue est normalisé selon les colonnes réellement consultées le 14/12/2026 :
+HATVP publishes declarations of interests and assets. We derive from them no
+purchases, sales, transaction dates, amounts or ticker matches.
+The documents stay `record_kind=document`, with the transaction fields null.
+The catalogue is normalised according to the columns actually consulted on 14/12/2026:
 `prenom`, `nom`, `qualite`, `type_document`, `date_publication`, `date_depot`,
-`nom_fichier`, `url_dossier`, etc. Les fiches non publiées sont exclues.
+`nom_fichier`, `url_dossier`, etc. Unpublished records are excluded.
 
-## Sources consultées et décisions
+## Sources consulted and decisions
 
-- https://www.hatvp.fr/open-data/ : catalogue CSV et contenu XML, Licence Ouverte.
-- https://www.hatvp.fr/livraison/opendata/liste.csv : en-tête et premières lignes
-  consultés ; pas de collecte complète exécutée ni conservée pendant cette session.
-- https://disclosures-clerk.house.gov/FinancialDisclosure : documents publics et
-  archives annuelles ; les transactions sont dans les rapports, pas dans un flux JSON.
-- https://efdsearch.senate.gov/search/home/ : accord préalable et restrictions
-  explicites, notamment d’utilisation commerciale et de sollicitation.
+- https://www.hatvp.fr/open-data/ : CSV catalogue and XML content, Licence Ouverte.
+- https://www.hatvp.fr/livraison/opendata/liste.csv : header and first rows
+  consulted; no full collection run or retained during this session.
+- https://disclosures-clerk.house.gov/FinancialDisclosure : public documents and
+  annual archives; transactions are in the reports, not in a JSON feed.
+- https://efdsearch.senate.gov/search/home/ : prior agreement and explicit
+  restrictions, notably on commercial use and solicitation.
 
-**Décision : pas de scraper eFD acceptant des conditions au nom de l’utilisateur.**
-Pas de contournement de CAPTCHA et pas d’extraction PDF présentée à tort comme
-fiable. L’importateur US reçoit uniquement des lignes obtenues par accès licite,
-vérifiées humainement. L’usage financier/commercial doit faire l’objet d’une
-vérification juridique par l’exploitant ; la case d’attestation ne l’autorise pas.
-Ce choix ne constitue pas une implémentation du scraping PDF House/Senate prévu
-initialement. Cette partie est différée et explicitement non livrée.
+**Decision: no eFD scraper that accepts terms on the user's behalf.**
+No CAPTCHA circumvention and no PDF extraction wrongly presented as
+reliable. The US importer only receives lines obtained through lawful access
+and checked by a human. Financial/commercial use requires a legal
+review by the operator; the attestation box does not authorize it.
+This choice is not an implementation of the House/Senate PDF scraping originally
+planned. That part is deferred and explicitly not delivered.
 
-## Configuration HATVP
+## HATVP configuration
 
 ```
 ENABLE_LIVE_FETCH=true
 ENABLE_POLITICAL_FETCH=true
 ```
 
-Le deuxième réglage est **désactivé par défaut**, pour ne pas commencer une
-collecte nominative sans choix de l’exploitant. Corps limité à 32 MB, timeout réseau,
-sans redirection, circuit breaker et journalisation générique des échecs.
-Le job se lance également via la console des jobs avec un administrateur.
-Une réponse non conforme ne remplace pas le catalogue valide existant.
+The second setting is **disabled by default**, so that no collection of
+named individuals starts without a choice by the operator. Body limited to 32 MB, network timeout,
+no redirects, circuit breaker and generic logging of failures.
+The job can also be started from the jobs console by an administrator.
+A non-conforming response does not replace the existing valid catalogue.
 
-Un snapshot complet non vide désactive les références sorties du catalogue
-(`is_current=0`) sans supprimer l’historique. Les lectures publiques montrent
-uniquement les références courantes. La politique de purge/rétention de l’historique
-reste à définir par l’exploitant ; aucune suppression destructive automatique.
+A complete non-empty snapshot deactivates references that left the catalogue
+(`is_current=0`) without deleting history. Public reads show
+only current references. The history purge/retention policy
+remains to be defined by the operator; no automatic destructive deletion.
 
-## Import US
+## US import
 
-`POST /api/v1/political/import`, scope `admin:jobs`, clé ou session administrateur
-avec anti-CSRF. 1 à 200 lignes, corps limité à 256 KiB, validation avant écriture,
-transaction SQLite et événement `political_import` dans `audit_log` sans copie du
-contenu personnel. Un accès `read:data` est insuffisant.
+`POST /api/v1/political/import`, `admin:jobs` scope, key or administrator session
+with anti-CSRF. 1 to 200 lines, body limited to 256 KiB, validation before writing,
+SQLite transaction and a `political_import` event in `audit_log` without a copy of the
+personal content. `read:data` access is not sufficient.
 
-Objet transmis : `{ "records": [ ... ] }`. Le formulaire de `/politique` transmet
-cet objet via la session existante de la console Admin. Pour chaque ligne :
+Object sent: `{ "records": [ ... ] }`. The `/politique` form sends
+this object through the existing Admin console session. For each line:
 
-| Champ | Règle |
+| Field | Rule |
 |---|---|
-| `source` | `house_clerk` ou `senate_efd` |
-| `source_id` | identifiant stable document **et ligne**, 150 caractères maximum |
-| `person_id`, `person_name`, `document_type` | chaînes requises, provenant de la pièce |
-| `record_kind` | `document` ou `transaction` |
-| `source_url` | HTTPS, hôte officiel correspondant, sans identifiants |
-| `reviewed`, `lawful_access_confirmed` | booléens explicitement vrais |
-| `filing_date` | date civile de dépôt requise |
-| `publication_date` | date de publication si connue, sinon null |
-| `transaction_date`, `transaction_type`, `asset_name` | requis pour une opération ; type purchase/sale/exchange/other |
-| `ticker`, `ticker_verified` | symbole facultatif ; si fourni, confirmation humaine requise |
-| `amount_min`, `amount_max` | bornes numériques indépendantes, éventuellement null, jamais de point médian inventé |
-| `currency` | code ISO à trois lettres si connu, sinon null |
+| `source` | `house_clerk` or `senate_efd` |
+| `source_id` | stable identifier of document **and line**, 150 characters maximum |
+| `person_id`, `person_name`, `document_type` | required strings, taken from the document |
+| `record_kind` | `document` or `transaction` |
+| `source_url` | HTTPS, matching official host, without credentials |
+| `reviewed`, `lawful_access_confirmed` | booleans explicitly true |
+| `filing_date` | filing calendar date required |
+| `publication_date` | publication date if known, otherwise null |
+| `transaction_date`, `transaction_type`, `asset_name` | required for a transaction; type purchase/sale/exchange/other |
+| `ticker`, `ticker_verified` | optional symbol; if provided, human confirmation required |
+| `amount_min`, `amount_max` | independent numeric bounds, possibly null, never an invented midpoint |
+| `currency` | three-letter ISO code if known, otherwise null |
 
-Un document sans lignes transactionnelles ne doit pas avoir de ticker, montant ou
-date d’opération. La plateforme ne certifie pas la revue humaine :
-`verification_status=human_reviewed`, jamais `verified_by_platform`.
-Les dépôts et publications futurs sont rejetés. Empreinte SHA-256 de la ligne
-normalisée pour identifier la provenance importée, pas une preuve de son authenticité.
+A document without transaction lines must have no ticker, amount or
+transaction date. The platform does not certify the human review:
+`verification_status=human_reviewed`, never `verified_by_platform`.
+Future filings and publications are rejected. SHA-256 fingerprint of the normalised
+line to identify the imported provenance, not proof of its authenticity.
 
-## API et limites
+## API and limits
 
-- `GET /api/v1/political` → `{data,meta,coverage}` ; `limit` 1–200, `offset` ≥0,
+- `GET /api/v1/political` → `{data,meta,coverage}`; `limit` 1–200, `offset` ≥0,
   `country`, `kind`, `ticker`, `person_id`, `search`.
-- `GET /api/v1/political/ticker/:ticker` et `/person/:person_id`, pagination identique.
-- Outil MCP `list_political_disclosures`, scope `read:data`, appel audité.
+- `GET /api/v1/political/ticker/:ticker` and `/person/:person_id`, identical pagination.
+- MCP tool `list_political_disclosures`, `read:data` scope, call audited.
 
-Couverture US limitée aux imports. Pas de parsing PDF/OCR automatique, ni inventaire
-annuel House, ni flux live US. Pas d’analyse du patrimoine détaillé ou du XML HATVP.
-Pas de promesse de délai légal respecté ni d’exhaustivité. Identité des personnes
-basée sur les identifiants source, pas de fusion floue par nom.
+US coverage limited to imports. No automatic PDF/OCR parsing, no annual House
+inventory, no live US feed. No analysis of detailed assets or of the HATVP XML.
+No promise that legal deadlines were met, nor of exhaustiveness. Identity of persons
+based on source identifiers, no fuzzy merging by name.
 
-## Titulaire et fourchette imprimée (migration 024, 2026-12-16)
+## Owner and printed range (migration 024, 2026-12-16)
 
-Comparaison avec `LuxAlgo/market-trackers` (MIT, commit `1ecfcca`, `packages/core/src/schema/congress-trade.ts`) et
-`DMulajkar/Quantgress` (MIT, commit `49f7b13`, `schema.py : parse_amount`) :
+Comparison with `LuxAlgo/market-trackers` (MIT, commit `1ecfcca`, `packages/core/src/schema/congress-trade.ts`) and
+`DMulajkar/Quantgress` (MIT, commit `49f7b13`, `schema.py : parse_amount`):
 
-- `owner_type` (`self`, `spouse`, `joint`, `dependent`) : distingue l'élu, son conjoint, la propriété conjointe et une
-  personne à charge (exigence V7 §5.2). Non renseigné = `NULL` (inconnu), jamais supposé « élu ».
-- `amount_range_text` : la fourchette exactement telle qu'imprimée. `parseDisclosedRange` (réimplémentation de l'idée
-  de `parse_amount`) en tire les bornes ; une fourchette ouverte (« Over $50,000,000 », « $50,000,001 + ») garde une
-  borne haute `NULL`. Jamais de point milieu ni de montant exact. Si des bornes sont aussi saisies, elles doivent
-  correspondre au texte, sinon l'import est refusé.
-- Un document (patrimoine, intérêts) ne peut porter ni titulaire d'opération ni fourchette.
-- Interface : « Imprimé : … », « sans borne haute », pastille du titulaire.
-Tests : `tests/39-political.test.js`.
+- `owner_type` (`self`, `spouse`, `joint`, `dependent`): distinguishes the official, their spouse, joint ownership and a
+  dependent (V7 §5.2 requirement). Not provided = `NULL` (unknown), never assumed to be the official.
+- `amount_range_text`: the range exactly as printed. `parseDisclosedRange` (reimplementation of the idea
+  of `parse_amount`) derives the bounds from it; an open range ("Over $50,000,000", "$50,000,001 + ") keeps a
+  `NULL` upper bound. Never a midpoint or exact amount. If bounds are also entered, they must
+  match the text, otherwise the import is refused.
+- A document (assets, interests) can carry neither a transaction owner nor a range.
+- Interface: "Printed: …", "no upper bound", owner badge.
+Tests: `tests/39-political.test.js`.

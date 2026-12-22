@@ -11,7 +11,7 @@ import { renderLiveAppHtml } from '../src/web/appHtml.js';
 import { vendorAssetPath, vendorAssetsStatus, resetVendorCache } from '../src/web/vendorAssets.js';
 
 async function withServer(fn) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-chart-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-chart-'));
   const ctx = await createAppContext({
     startScheduler: false,
     silentLogs: true,
@@ -97,8 +97,8 @@ test('Historique OHLCV : plages, tri croissant, valeurs inconnues à null, valid
 });
 
 test('Facteurs Alpha158 : instantané de la dernière étude, motifs explicites sinon, aucune valeur inventée', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-factors-'));
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-factors-app-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-factors-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-factors-app-'));
   const ctx = await createAppContext({
     startScheduler: false, silentLogs: true,
     configOverrides: { dbPath: path.join(tmp, 'app.db'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'bk'), enableLiveFetch: false, seedDemoData: true, enableScheduler: false, researchArtifactsDir: dir },

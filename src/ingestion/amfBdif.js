@@ -73,10 +73,10 @@ function safeAmfDocumentUrl(docPath) {
 export function parseAmfBdifResponse(payload, { companies = [], retrievedAt = new Date().toISOString() } = {}) {
   let data = payload;
   if (typeof payload === 'string') {
-    try { data = JSON.parse(payload); } catch { throw new Error('Réponse AMF BDIF illisible (JSON attendu).'); }
+    try { data = JSON.parse(payload); } catch { throw new Error('Unreadable AMF BDIF response (JSON expected).'); }
   }
   if (!data || typeof data !== 'object' || !Array.isArray(data.result)) {
-    throw new Error('Schéma AMF BDIF inattendu (champ result manquant).');
+    throw new Error('Unexpected AMF BDIF schema (missing result field).');
   }
   const today = retrievedAt.slice(0, 10);
   const items = [];
@@ -150,12 +150,12 @@ export async function fetchAmfBdifDeclarations({
       maxBytes: 5_000_000,
       headers: {
         Accept: 'application/json',
-        'User-Agent': 'Meridien/1.0 (regulatory-research)',
+        'User-Agent': 'AEGIS/1.0 (regulatory-research)',
       },
     });
   } catch (err) {
     if (/HTTP 500 depuis amf_info_financiere/.test(err?.message || '')) {
-      throw new Error('HTTP 500 depuis AMF BDIF (certaines IP hors UE sont filtrées par l’AMF).');
+      throw new Error('HTTP 500 from AMF BDIF (some non-EU IP addresses are filtered by the AMF).');
     }
     throw err;
   }

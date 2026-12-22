@@ -21,13 +21,13 @@ function validProduction(tmp) {
     defaultAdminApiKey: crypto.randomBytes(32).toString('hex'), cookieSecure: true, requireAuthForWrites: true,
     dbPath: path.join(tmp, 'prod.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backups'),
     vaultMode: 'filesystem', obsidianRestUrl: '', obsidianRestKey: '', obsidianRestTlsVerify: true,
-    enableLiveFetch: false, enableScheduler: true, siteUrl: 'https://meridien.example',
+    enableLiveFetch: false, enableScheduler: true, siteUrl: 'https://aegis.example',
   };
 }
 const contextOptions = (configOverrides) => ({ configOverrides, startScheduler: false, silentLogs: true, skipBootstrapSync: true, skipRecovery: true });
 
 test('Production : configuration dangereuse refusée ; pas de seed et révocation persistante de la clé initiale', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-prod-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-prod-'));
   try {
     const cfg = validProduction(tmp);
     assert.deepEqual(productionConfigErrors(loadConfig(cfg)), []);
@@ -45,7 +45,7 @@ test('Production : configuration dangereuse refusée ; pas de seed et révocatio
     assert.ok(productionConfigErrors(loadConfig({ ...cfg, siteUrl: '' })).some((e) => e.includes('SITE_URL')));
     assert.ok(productionConfigErrors(loadConfig({ ...cfg, siteUrl: 'http://insecure.test' })).some((e) => e.includes('SITE_URL')));
     assert.ok(!productionConfigErrors(loadConfig(cfg)).some((e) => e.includes('SITE_URL')));
-    await assert.rejects(createAppContext(contextOptions({ ...cfg, cookieSecure: false })), /Configuration production refusée/);
+    await assert.rejects(createAppContext(contextOptions({ ...cfg, cookieSecure: false })), /Production configuration refused/);
     assert.equal(fs.existsSync(cfg.dbPath), false, 'refus avant ouverture de la base');
 
     let ctx = await createAppContext(contextOptions(cfg));
@@ -69,7 +69,7 @@ test('Production : configuration dangereuse refusée ; pas de seed et révocatio
 });
 
 test('Production : une ancienne base de démonstration est refusée même si les sociétés et cours ont été retirés', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-prod-demo-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-prod-demo-'));
   try {
     const cfg = validProduction(tmp);
     const db = openDatabase(cfg.dbPath);
@@ -77,12 +77,12 @@ test('Production : une ancienne base de démonstration est refusée même si les
     db.prepare('DELETE FROM companies').run(); // laisse notamment paramètres et contributeurs seed
     assert.ok(db.prepare("SELECT COUNT(*) AS n FROM layer_weights WHERE source LIKE 'seed:%'").get().n);
     closeDatabase(db);
-    await assert.rejects(createAppContext(contextOptions(cfg)), /base de démonstration/);
+    await assert.rejects(createAppContext(contextOptions(cfg)), /demo database/);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
 test('SQLite WAL : sauvegarde cohérente pendant écriture, permissions, corruption et restauration hors service', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-backup-wal-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-backup-wal-'));
   let db;
   try {
     const active = path.join(tmp, 'active.sqlite');
@@ -114,12 +114,12 @@ test('SQLite WAL : sauvegarde cohérente pendant écriture, permissions, corrupt
     const corrupt = path.join(tmp, 'corrupt.sqlite'); fs.writeFileSync(corrupt, 'ceci ne constitue pas une base SQLite');
     assert.throws(() => restoreDatabase(corrupt, path.join(tmp, 'new.sqlite')));
     assert.equal(fs.existsSync(path.join(tmp, 'new.sqlite')), false);
-    assert.throws(() => restoreDatabase(first.path, first.path), /différer/);
+    assert.throws(() => restoreDatabase(first.path, first.path), /must differ/);
   } finally { if (db) closeDatabase(db); fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
 test('Job de sauvegarde : snapshots SQLite et vault distincts, sans .git ni verrou, et signalement REST dégradé', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-job-backup-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-job-backup-'));
   const cfg = { dbPath: path.join(tmp, 'local.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backups'), vaultGitBackup: 'on' };
   let ctx;
   let fake;
@@ -153,7 +153,7 @@ test('Job de sauvegarde : snapshots SQLite et vault distincts, sans .git ni verr
 });
 
 test('Santé : sources non vérifiées, job en échec et URL/jetons masqués dans la réponse publique', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-sante-secrets-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-sante-secrets-'));
   const secret = 'secret-test-qui-ne-doit-pas-sortir';
   let ctx; let server;
   try {
@@ -214,7 +214,7 @@ test('Configuration : HOST par défaut en boucle locale (127.0.0.1) et SITE_URL 
 });
 
 test('Diagnostic opérateur : aucune base créée et aucun secret exposé sans configuration réelle', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-ops-check-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-ops-check-'));
   try {
     const secret = 'jeton-confidentiel-de-test';
     const dbPath = path.join(tmp, 'absente.sqlite');
@@ -224,14 +224,14 @@ test('Diagnostic opérateur : aucune base créée et aucun secret exposé sans c
     assert.equal(run.status, 1);
     const report = JSON.parse(run.stdout);
     assert.equal(report.status, 'non_pret');
-    assert.ok(report.issues.some((issue) => issue.includes('réseau non exécutées')));
+    assert.ok(report.issues.some((issue) => issue.includes('Network checks not run')));
     assert.ok(!run.stdout.includes(secret) && !run.stderr.includes(secret));
     assert.equal(fs.existsSync(dbPath), false);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
 test('Production : provenance legacy incertaine bloquante même sans données de démonstration', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-prod-legacy-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-prod-legacy-'));
   try {
     const cfg = validProduction(tmp);
     const db = openDatabase(cfg.dbPath);
@@ -241,7 +241,7 @@ test('Production : provenance legacy incertaine bloquante même sans données de
       VALUES ('earn_incertain','AIR.PA','2026-Q4','2026-11-30',123456,'unverified:legacy / Fournisseur autorisé',
       '2026-12-02T10:00:00Z','2026-12-02T10:00:00Z')`).run();
     closeDatabase(db);
-    await assert.rejects(createAppContext(contextOptions(cfg)), /provenance historique à vérifier/);
+    await assert.rejects(createAppContext(contextOptions(cfg)), /historical provenance to verify/);
     const verify = openDatabase(cfg.dbPath);
     assert.equal(verify.prepare("SELECT revenue FROM earnings WHERE id='earn_incertain'").get().revenue, 123456);
     assert.equal(verify.prepare("SELECT source FROM earnings WHERE id='earn_incertain'").get().source, 'unverified:legacy / Fournisseur autorisé');

@@ -8,9 +8,9 @@ function verifyDatabase(filename) {
   const check = new DatabaseSync(filename, { readOnly: true });
   try {
     const result = check.prepare('PRAGMA integrity_check').get();
-    if (!result || Object.values(result)[0] !== 'ok') throw new Error('Vérification SQLite integrity_check en échec.');
+    if (!result || Object.values(result)[0] !== 'ok') throw new Error('SQLite integrity_check verification failed.');
     const foreignKeys = check.prepare('PRAGMA foreign_key_check').all();
-    if (foreignKeys.length) throw new Error(`Vérification SQLite foreign_key_check en échec (${foreignKeys.length} lignes).`);
+    if (foreignKeys.length) throw new Error(`SQLite foreign_key_check verification failed (${foreignKeys.length} rows).`);
   } finally {
     check.close();
   }
@@ -26,7 +26,7 @@ export async function backupDatabase(db, backupDir, { now = new Date() } = {}) {
   const dir = path.resolve(backupDir);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const stamp = now.toISOString().replace(/[:.]/g, '-');
-  const name = `meridien-${stamp}-${crypto.randomBytes(4).toString('hex')}.sqlite`;
+  const name = `aegis-${stamp}-${crypto.randomBytes(4).toString('hex')}.sqlite`;
   const dest = path.join(dir, name);
   const temp = `${dest}.part`;
   try {
@@ -46,11 +46,11 @@ export async function backupDatabase(db, backupDir, { now = new Date() } = {}) {
 export function restoreDatabase(snapshotPath, dbPath, { overwrite = false, now = new Date() } = {}) {
   const src = path.resolve(snapshotPath);
   const dest = path.resolve(dbPath);
-  if (src === dest) throw new Error('La source de restauration doit différer de la base active.');
-  if (!fs.existsSync(src)) throw new Error('Snapshot SQLite introuvable.');
-  if (fs.existsSync(dest) && !overwrite) throw new Error('La base existe déjà : --force est requis après arrêt du service.');
+  if (src === dest) throw new Error('The restore source must differ from the active database.');
+  if (!fs.existsSync(src)) throw new Error('SQLite snapshot not found.');
+  if (fs.existsSync(dest) && !overwrite) throw new Error('The database already exists: --force is required after stopping the service.');
   if (fs.existsSync(`${dest}-wal`) || fs.existsSync(`${dest}-shm`)) {
-    throw new Error('Fichiers WAL/SHM détectés : arrêter le service et vérifier la base avant restauration.');
+    throw new Error('WAL/SHM files detected: stop the service and check the database before restoring.');
   }
   verifyDatabase(src);
   fs.mkdirSync(path.dirname(dest), { recursive: true, mode: 0o700 });
@@ -73,8 +73,11 @@ export function restoreDatabase(snapshotPath, dbPath, { overwrite = false, now =
   }
 }
 
-/** Fichiers produits par `backupDatabase` (jamais d'autre fichier du répertoire). */
-export const SNAPSHOT_PATTERN = /^meridien-\d{4}-\d{2}-\d{2}T[\d-]+Z-[0-9a-f]{8}\.sqlite$/;
+/**
+ * Files written by `backupDatabase`, and no other file of the directory. The timestamp and the random suffix identify
+ * them, not the name prefix: snapshots taken under another prefix stay listed, restorable and rotated.
+ */
+export const SNAPSHOT_PATTERN = /^[a-z]+-\d{4}-\d{2}-\d{2}T[\d-]+Z-[0-9a-f]{8}\.sqlite$/;
 
 function tableCounts(filename) {
   const db = new DatabaseSync(filename, { readOnly: true });
@@ -102,22 +105,22 @@ function tableCounts(filename) {
  */
 export function verifyRestore(snapshotPath, { expectedMigrations = null, tmpRoot = os.tmpdir() } = {}) {
   const started = Date.now();
-  const dir = fs.mkdtempSync(path.join(tmpRoot, 'meridien-restore-test-'));
+  const dir = fs.mkdtempSync(path.join(tmpRoot, 'aegis-restore-test-'));
   try {
     const target = path.join(dir, 'restored.sqlite');
     restoreDatabase(snapshotPath, target);
     const source = tableCounts(path.resolve(snapshotPath));
     const restored = tableCounts(target);
     const tables = Object.keys(source.counts);
-    if (!tables.length) throw new Error('Essai de restauration : snapshot sans table.');
+    if (!tables.length) throw new Error('Restore test: snapshot without any table.');
     for (const table of tables) {
       if (restored.counts[table] !== source.counts[table]) {
-        throw new Error(`Essai de restauration : table ${table} — ${restored.counts[table] ?? 'absente'} lignes restaurées pour ${source.counts[table]} sauvegardées.`);
+        throw new Error(`Restore test: table ${table} — ${restored.counts[table] ?? 'absent'} rows restored for ${source.counts[table]} backed up.`);
       }
     }
     if (expectedMigrations) {
       const missing = expectedMigrations.filter((v) => !restored.migrations.includes(v));
-      if (missing.length) throw new Error(`Essai de restauration : schéma incomplet (${missing.length} migrations manquantes, dont ${missing[0]}).`);
+      if (missing.length) throw new Error(`Restore test: incomplete schema (${missing.length} migrations missing, including ${missing[0]}).`);
     }
     return {
       restore_tested: true,
@@ -141,7 +144,7 @@ export function verifyRestore(snapshotPath, { expectedMigrations = null, tmpRoot
  * @returns {{kept: number, removed: string[], removed_partial: string[]}}
  */
 export function pruneBackups(backupDir, { keepLast = 14, protect = null, now = new Date() } = {}) {
-  if (!Number.isInteger(keepLast) || keepLast < 1) throw new RangeError('keepLast doit être un entier ≥ 1.');
+  if (!Number.isInteger(keepLast) || keepLast < 1) throw new RangeError('keepLast must be an integer ≥ 1.');
   const dir = path.resolve(backupDir);
   if (!fs.existsSync(dir)) return { kept: 0, removed: [], removed_partial: [] };
   const protectedName = protect ? path.basename(protect) : null;

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { formatTable, parseArgs, runCli, CLI_VERSION } from '../src/cli/meridien.js';
+import { formatTable, parseArgs, runCli, CLI_VERSION } from '../src/cli/aegis.js';
 import { openDatabase, closeDatabase } from '../src/db/database.js';
 import { migrateUp } from '../src/db/migrator.js';
 
@@ -16,7 +16,7 @@ function capture() {
 
 // Base d'essai : jeu déterministe « fixture », jamais une donnée applicative.
 function fixtureDb() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-cli-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-cli-'));
   const dbPath = path.join(dir, 'db.sqlite');
   const db = openDatabase(dbPath);
   migrateUp(db);
@@ -36,8 +36,8 @@ function fixtureDb() {
 
 test('Analyse des arguments et tableau texte', () => {
   assert.deepEqual(parseArgs(['forecasts', '--limit', '5', 'extra']), { command: 'forecasts', args: ['extra'], options: { limit: '5' } });
-  assert.throws(() => parseArgs(['forecasts', '--limit']), /Valeur manquante/);
-  assert.equal(formatTable([], [{ label: 'a', value: () => 1 }]), '(aucune ligne)');
+  assert.throws(() => parseArgs(['forecasts', '--limit']), /Missing value/);
+  assert.equal(formatTable([], [{ label: 'a', value: () => 1 }]), '(no rows)');
   const table = formatTable([{ a: 'x', b: 12 }], [{ label: 'A', value: (r) => r.a }, { label: 'Nombre', value: (r) => r.b, align: 'right' }]);
   assert.equal(table.split('\n')[2], 'x      12');
 });
@@ -45,16 +45,16 @@ test('Analyse des arguments et tableau texte', () => {
 test('CLI : aide, version, commandes inconnues et base absente', () => {
   let io = capture();
   assert.equal(runCli(['--version'], io), 0);
-  assert.equal(io.out().trim(), `meridien ${CLI_VERSION}`);
+  assert.equal(io.out().trim(), `aegis ${CLI_VERSION}`);
   io = capture();
   assert.equal(runCli([], io), 0);
-  assert.match(io.out(), /Usage : meridien/);
+  assert.match(io.out(), /Usage: aegis/);
   io = capture();
   assert.equal(runCli(['vendre-tout'], io), 2);
-  assert.match(io.err(), /Commande inconnue/);
+  assert.match(io.err(), /Unknown command/);
   io = capture();
   assert.equal(runCli(['status', '--db', '/nonexistent/x.sqlite'], io), 1);
-  assert.match(io.err(), /Base introuvable/);
+  assert.match(io.err(), /Database not found/);
 });
 
 test('CLI : status, forecasts (table/json/csv/excel), track-record, company, ask, report — lecture seule', () => {
@@ -70,14 +70,14 @@ test('CLI : status, forecasts (table/json/csv/excel), track-record, company, ask
     assert.equal(s.quotes.last_date, '2026-12-16');
     assert.equal(s.forecasts.open, 2);
     assert.equal(s.backups.count, 0);
-    assert.match(run('status').out, /Cours réels/);
+    assert.match(run('status').out, /Real quotes/);
 
     const json = JSON.parse(run('forecasts', '--format', 'json').out);
     assert.deepEqual(json.map((f) => f.id), ['f1'], 'prévision de démonstration exclue');
     assert.equal(json[0].in_band, null, 'pas de résultat : null, jamais 0');
     const table = run('forecasts');
     assert.match(table.out, /AIR\.PA/);
-    assert.match(table.out, /170,20/, 'nombres au format français');
+    assert.match(table.out, /170\.20/, 'nombres au format anglais');
     const csv = run('forecasts', '--format', 'csv').out;
     assert.match(csv.split('\r\n')[0], /^id,ticker,horizon/);
     const excel = run('forecasts', '--format', 'excel').out;
@@ -88,21 +88,21 @@ test('CLI : status, forecasts (table/json/csv/excel), track-record, company, ask
 
     const record = run('track-record');
     assert.equal(record.code, 0, record.err);
-    assert.match(record.out, /Appel directionnel : non validé/);
-    assert.match(record.out, /Exactitude équilibrée : 50 % = hasard/);
+    assert.match(record.out, /Directional call: not validated/);
+    assert.match(record.out, /Balanced accuracy: 50% = chance/);
     assert.equal(JSON.parse(run('track-record', '--format', 'json').out).live.published, 1);
 
     const company = run('company', 'air.pa');
     assert.match(company.out, /AIR\.PA — Airbus/);
-    assert.match(company.out, /171,50 EUR le 2026-12-16/);
-    assert.match(company.out, /P10 150,00 · P50 170,20 · P90 195,00/);
+    assert.match(company.out, /171\.50 EUR on 2026-12-16/);
+    assert.match(company.out, /P10 150\.00 · P50 170\.20 · P90 195\.00/);
     assert.equal(run('company', 'ZZZ.PA').code, 1);
     assert.equal(run('company').code, 2);
 
     const ask = run('ask', 'stratégie', 'prudente', 'sur', 'AIR.PA', 'momentum');
     assert.equal(ask.code, 0, ask.err);
-    assert.match(ask.out, /Titres reconnus : AIR\.PA/);
-    assert.match(ask.out, /non exécutées/);
+    assert.match(ask.out, /Recognized stocks: AIR\.PA/);
+    assert.match(ask.out, /not executed/);
     assert.match(ask.out, /AIR\.PA — Airbus/);
     assert.equal(JSON.parse(run('ask', 'AIR.PA', '--format', 'json').out).briefings.length, 1);
     assert.equal(run('ask').code, 2);
@@ -118,8 +118,8 @@ test('CLI : status, forecasts (table/json/csv/excel), track-record, company, ask
   }
 });
 
-test('CLI : exécutable bin/meridien.js et code de sortie', () => {
-  const out = execFileSync(process.execPath, ['bin/meridien.js', '--version'], { encoding: 'utf8' });
-  assert.equal(out.trim(), `meridien ${CLI_VERSION}`);
-  assert.throws(() => execFileSync(process.execPath, ['bin/meridien.js', 'inconnue'], { stdio: 'pipe' }), (err) => err.status === 2);
+test('CLI : exécutable bin/aegis.js et code de sortie', () => {
+  const out = execFileSync(process.execPath, ['bin/aegis.js', '--version'], { encoding: 'utf8' });
+  assert.equal(out.trim(), `aegis ${CLI_VERSION}`);
+  assert.throws(() => execFileSync(process.execPath, ['bin/aegis.js', 'inconnue'], { stdio: 'pipe' }), (err) => err.status === 2);
 });

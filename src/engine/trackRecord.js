@@ -22,16 +22,17 @@ import { FORECAST_HORIZON_DAYS } from './horizons.js';
 import { hasVerifiedOutcome, isUntrustedSource } from './marketQuotes.js';
 import { WALK_FORWARD_VERSION } from './walkForward.js';
 
-export const TRACK_RECORD_VERSION = 'meridien-track-record-1.0.0';
+export const TRACK_RECORD_VERSION = 'aegis-track-record-1.0.0';
 export const NOMINAL_BAND_COVERAGE = 0.8;
-const GENESIS = 'meridien-registre-genese';
+/** Fixed first link of the published chain. Changing it would look like a rewrite of every past forecast. */
+const GENESIS_HEAD = 'fc79ca88ee8932c3d68fe7cadf60709eb2915adf9f4e92fab88a4bc177134bcb';
 
 const round = (value, digits = 4) => (value === null || value === undefined || !Number.isFinite(value) ? null : Number(value.toFixed(digits)));
 
 /** Intervalle de Wilson (score) pour une proportion ; null si n = 0. */
 export function wilsonInterval(successes, n, { z = 1.959964 } = {}) {
   if (!Number.isInteger(n) || n <= 0) return null;
-  if (!Number.isFinite(successes) || successes < 0 || successes > n) throw new RangeError('successes doit être compris entre 0 et n.');
+  if (!Number.isFinite(successes) || successes < 0 || successes > n) throw new RangeError('successes must be between 0 and n.');
   const p = successes / n;
   const denominator = 1 + (z * z) / n;
   const centre = (p + (z * z) / (2 * n)) / denominator;
@@ -75,7 +76,7 @@ export function summarizeCounts(c) {
       best_constant_rule_label: c.up >= down ? 'toujours_haussier' : 'toujours_baissier',
       balanced_accuracy: recallUp === null || recallDown === null ? null : round((recallUp + recallDown) / 2),
       share_called_up: round(c.calledUp / c.directional),
-      note: 'Exactitude équilibrée 0,5 = hasard. Le taux de réussite seul n’est pas une mesure de compétence.',
+      note: 'Balanced accuracy 0.5 = chance. The hit rate alone is not a measure of skill.',
     } : null,
   };
 }
@@ -113,7 +114,7 @@ function countsFromRows(rows) {
 
 /** Chaîne SHA-256 des champs d'émission (dans l'ordre d'émission puis d'identifiant). */
 export function registryFingerprint(rows) {
-  let head = crypto.createHash('sha256').update(GENESIS).digest('hex');
+  let head = GENESIS_HEAD;
   const sorted = [...rows].sort((a, b) => a.issued_at.localeCompare(b.issued_at) || a.id.localeCompare(b.id));
   for (const r of sorted) {
     const payload = JSON.stringify([r.id, r.ticker, r.horizon, r.issued_at, r.target_date, r.reference_price, r.p10, r.p50, r.p90]);
@@ -166,15 +167,15 @@ export function buildTrackRecord(db, { now = new Date(), recentLimit = 200, dire
       by_horizon: Object.fromEntries(replayRows.map((row) => [row.horizon, {
         ...summarizeCounts(row), tickers: row.tickers, first_issued: row.first_issued, last_resolved: row.last_resolved,
       }])),
-      note: 'Rejeu point-in-time du modèle de production sur l’historique réel ; échéances chevauchantes (intervalles optimistes). Ce ne sont pas des prévisions publiées.',
+      note: 'Point-in-time replay of the production model on real history; overlapping maturities (optimistic intervals). These are not published forecasts.',
     },
     directional_call: {
       validated: directionalSignalValidated === true,
       decision: 'ADR-019',
       report: 'docs/DIRECTION-REPORT-2026-12-21.md',
       summary: directionalSignalValidated === true
-        ? 'Signal directionnel déclaré validé par l’exploitant.'
-        : 'Le sens de la médiane ne bat pas le hasard sur 10 ans de cours parisiens : aucun appel d’achat ou de vente n’est émis.',
+        ? 'Directional signal declared validated by the operator.'
+        : 'The direction of the median does not beat chance over 10 years of Paris prices: no buy or sell call is issued.',
     },
   };
 }

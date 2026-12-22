@@ -12,8 +12,8 @@ const us = (more = {}) => ({ source: 'house_clerk', source_id: 'document-1:line-
 
 test('HATVP : CSV cité/CRLF/multiligne, schéma et documents sans fausses opérations', () => {
   assert.deepEqual(parseDelimited('a;b\r\n"bonjour;monde";"deux\n""lignes"""'), [['a','b'],['bonjour;monde','deux\n"lignes"']]);
-  assert.throws(() => parseDelimited('a;"inachevé'), /terminé/);
-  assert.throws(() => parseHatvpCatalog('prenom;nom\na;b'), /Schéma/);
+  assert.throws(() => parseDelimited('a;"inachevé'), /Unterminated/);
+  assert.throws(() => parseHatvpCatalog('prenom;nom\na;b'), /[Ss]chema/);
   const result = parseHatvpCatalog(`${headers}\n${row}\n${row.replace('test-dia123.pdf','').replace('Livrée','En cours')}\n${row.replace('2026-12-10','2027-01-01')}`, { retrievedAt: now });
   assert.equal(result.items.length,1);
   assert.equal(result.skipped,2);
@@ -69,9 +69,9 @@ test('HATVP : requête officielle bornée, timeout et échecs visibles', async (
     return new Response(`${headers}\n${row}`);
   } });
   assert.equal(result.items.length,1);
-  await assert.rejects(fetchHatvpCatalog({ fetchImpl: async () => new Response('',{status:503}) }),/indisponible/);
-  await assert.rejects(fetchHatvpCatalog({ fetchImpl: async () => new Response('schéma incorrect') }),/Schéma/);
-  await assert.rejects(fetchHatvpCatalog({ fetchImpl: async () => new Response(new Uint8Array(32_000_001)) }),/volumineux/);
+  await assert.rejects(fetchHatvpCatalog({ fetchImpl: async () => new Response('',{status:503}) }),/[Uu]navailable/);
+  await assert.rejects(fetchHatvpCatalog({ fetchImpl: async () => new Response('schéma incorrect') }),/[Ss]chema/);
+  await assert.rejects(fetchHatvpCatalog({ fetchImpl: async () => new Response(new Uint8Array(32_000_001)) }),/too large/);
 });
 
 test('HATVP : retrait du catalogue désactive la lecture sans détruire l’historique', () => {
@@ -83,7 +83,7 @@ test('HATVP : retrait du catalogue désactive la lecture sans détruire l’hist
     persistPolitical(db,next,{catalogSnapshot:true});
     assert.equal(listPolitical(db).meta.total,1);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM political_disclosures').get().n,2);
-    assert.throws(()=>persistPolitical(db,[],{catalogSnapshot:true}),/incomplet/);
+    assert.throws(()=>persistPolitical(db,[],{catalogSnapshot:true}),/[Ii]ncomplete/);
     assert.equal(listPolitical(db).meta.total,1,'snapshot vide ne retire pas les documents valides');
   } finally {db.close();}
 });
@@ -100,10 +100,10 @@ test('Élus US : fourchette imprimée conservée mot pour mot, bornes jamais inv
   assert.deepEqual([open.amount_min, open.amount_max], [50000000, null], 'aucun montant exact ni point milieu');
   assert.equal(normalizeUsDisclosure(us(), { retrievedAt: now }).owner_type, null, 'titulaire non renseigné : inconnu');
   for (const [patch, re] of [
-    [{ owner_type: 'child' }, /Titulaire invalide/],
-    [{ amount_range_text: '$1,001 - $15,000', amount_max: 16000 }, /incohérents/],
-    [{ amount_range_text: 'Over $50,000,000', amount_min: 50000000, amount_max: 60000000 }, /incohérents|ouverte/],
-    [{ amount_range_text: 'beaucoup' }, /illisible/],
+    [{ owner_type: 'child' }, /Invalid owner/],
+    [{ amount_range_text: '$1,001 - $15,000', amount_max: 16000 }, /inconsistent/],
+    [{ amount_range_text: 'Over $50,000,000', amount_min: 50000000, amount_max: 60000000 }, /inconsistent|Open range/],
+    [{ amount_range_text: 'beaucoup' }, /[Uu]nreadable/],
     [{ record_kind: 'document', ticker: null, transaction_date: null, transaction_type: null, amount_min: null, amount_max: null, owner_type: 'self' }, /document/],
   ]) assert.throws(() => normalizeUsDisclosure(us(patch), { retrievedAt: now }), re, JSON.stringify(patch));
 

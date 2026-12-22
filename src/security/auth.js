@@ -14,7 +14,7 @@ export const DEFAULT_GRANTED_SCOPES = ['read:data', 'read:vault'];
 
 /** En-tête anti-CSRF exigé pour toute écriture authentifiée par cookie de session. */
 export const CSRF_HEADER = 'x-requested-with';
-export const CSRF_HEADER_VALUE = 'meridien-spa';
+export const CSRF_HEADER_VALUE = 'aegis-spa';
 export const SESSION_COOKIE = 'mrd_session';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -64,17 +64,17 @@ export class SecurityManager {
   /** Résout `{ role }` ou `{ scopes }` en liste de scopes validée et rôle enregistré. */
   resolveGrant({ role, scopes }) {
     if (role !== undefined && role !== null) {
-      if (typeof role !== 'string' || !ROLE_NAMES.includes(role)) throw httpError(400, `Rôle invalide : ${ROLE_NAMES.join(', ')} attendus.`);
-      if (scopes !== undefined && scopes !== null) throw httpError(400, 'Indiquer un rôle ou une liste de scopes, pas les deux.');
+      if (typeof role !== 'string' || !ROLE_NAMES.includes(role)) throw httpError(400, `Invalid role: ${ROLE_NAMES.join(', ')} expected.`);
+      if (scopes !== undefined && scopes !== null) throw httpError(400, 'Provide a role or a list of scopes, not both.');
       return { role, scopes: [...ROLES[role].scopes] };
     }
-    if (!Array.isArray(scopes)) throw httpError(400, 'Liste de scopes requise.');
+    if (!Array.isArray(scopes)) throw httpError(400, 'List of scopes required.');
     const invalid = scopes.filter((s) => !VALID_SCOPES.includes(s));
-    if (invalid.length > 0) throw httpError(400, `Scopes invalides : ${invalid.map((s) => String(s).slice(0, 40)).join(', ')}.`);
+    if (invalid.length > 0) throw httpError(400, `Invalid scopes: ${invalid.map((s) => String(s).slice(0, 40)).join(', ')}.`);
     const cleanScopes = [...new Set(scopes)];
-    if (cleanScopes.length === 0) throw httpError(400, 'Au moins un scope valide requis.');
+    if (cleanScopes.length === 0) throw httpError(400, 'At least one valid scope required.');
     // admin:owner n'a de sens qu'avec admin:jobs : sinon une clé « propriétaire » ne pourrait rien administrer.
-    if (cleanScopes.includes('admin:owner') && !cleanScopes.includes('admin:jobs')) throw httpError(400, 'admin:owner exige admin:jobs.');
+    if (cleanScopes.includes('admin:owner') && !cleanScopes.includes('admin:jobs')) throw httpError(400, 'admin:owner requires admin:jobs.');
     return { role: inferRole(cleanScopes), scopes: cleanScopes };
   }
 
@@ -85,15 +85,15 @@ export class SecurityManager {
   assertCanGrant(actor, scopes) {
     if (!actor) return;
     if (isPrivileged(scopes) && !this.hasScope(actor, 'admin:owner')) {
-      throw httpError(403, 'Scope admin:owner requis pour gérer une clé administrateur.');
+      throw httpError(403, 'Scope admin:owner required to manage an administrator key.');
     }
     const missing = scopes.filter((s) => !this.hasScope(actor, s));
-    if (missing.length) throw httpError(403, `Impossible d'accorder des scopes non détenus : ${missing.join(', ')}.`);
+    if (missing.length) throw httpError(403, `Cannot grant scopes you do not hold: ${missing.join(', ')}.`);
   }
 
   createApiKey({ name, scopes, role } = {}, { actor = null } = {}) {
     const cleanName = String(name || '').trim().slice(0, 120);
-    if (!cleanName) throw httpError(400, 'Nom de clé requis.');
+    if (!cleanName) throw httpError(400, 'Key name required.');
     const grant = this.resolveGrant({ role, scopes });
     this.assertCanGrant(actor, grant.scopes);
 
@@ -145,11 +145,11 @@ export class SecurityManager {
     if (!row || row.active !== 1) return false;
     const scopes = JSON.parse(row.scopes_json || '[]');
     if (actor && isPrivileged(scopes) && !this.hasScope(actor, 'admin:owner')) {
-      throw httpError(403, 'Scope admin:owner requis pour révoquer une clé administrateur.');
+      throw httpError(403, 'Scope admin:owner required to revoke an administrator key.');
     }
     // Anti-verrouillage via l'API seulement : un exploitant (appel interne, incident) peut toujours révoquer.
     if (actor && scopes.includes('admin:owner') && this.#activeOwnerCount(row.id) === 0) {
-      throw httpError(409, 'Impossible de révoquer la dernière clé propriétaire active.');
+      throw httpError(409, 'Cannot revoke the last active owner key.');
     }
     const now = new Date().toISOString();
     const res = this.db.prepare('UPDATE api_keys SET active = 0, revoked_at = ? WHERE id = ? AND active = 1').run(now, row.id);
@@ -163,13 +163,13 @@ export class SecurityManager {
   /** Change le rôle d'une clé active : ses scopes deviennent exactement ceux du rôle. */
   setApiKeyRole(id, role, { actor }) {
     const row = this.#keyRow(id);
-    if (!row || row.active !== 1) throw httpError(404, `Clé introuvable ou révoquée : ${String(id).slice(0, 64)}`);
+    if (!row || row.active !== 1) throw httpError(404, `Key not found or revoked: ${String(id).slice(0, 64)}`);
     const grant = this.resolveGrant({ role });
     const current = JSON.parse(row.scopes_json || '[]');
     // Modifier une clé administrative, ou en créer une, relève du propriétaire.
     this.assertCanGrant(actor, [...new Set([...grant.scopes, ...(isPrivileged(current) ? ['admin:owner'] : [])])]);
     if (current.includes('admin:owner') && !grant.scopes.includes('admin:owner') && this.#activeOwnerCount(row.id) === 0) {
-      throw httpError(409, 'Impossible de rétrograder la dernière clé propriétaire active.');
+      throw httpError(409, 'Cannot demote the last active owner key.');
     }
     this.db.prepare('UPDATE api_keys SET scopes_json = ?, role = ? WHERE id = ? AND active = 1').run(JSON.stringify(grant.scopes), grant.role, row.id);
     return this.listApiKeys().find((k) => k.id === row.id);
@@ -295,9 +295,9 @@ export class SecurityManager {
 
   /** Révoque une session de la clé (404 si elle n'existe pas pour cette clé : jamais celle d'une autre clé). */
   revokeSession(keyId, sessionId, reason = 'user_revoked') {
-    if (typeof sessionId !== 'string' || !SESSION_ID_RE.test(sessionId)) throw httpError(404, 'Session introuvable.');
+    if (typeof sessionId !== 'string' || !SESSION_ID_RE.test(sessionId)) throw httpError(404, 'Session not found.');
     const row = this.db.prepare('SELECT id, revoked_at FROM web_sessions WHERE id = ? AND key_id = ?').get(sessionId, keyId);
-    if (!row) throw httpError(404, 'Session introuvable.');
+    if (!row) throw httpError(404, 'Session not found.');
     if (row.revoked_at) return { id: row.id, revoked: false, already_revoked: true };
     this.db.prepare('UPDATE web_sessions SET revoked_at = ?, revoked_reason = ? WHERE id = ? AND revoked_at IS NULL')
       .run(new Date().toISOString(), reason, sessionId);

@@ -11,7 +11,7 @@ import { seededRandom } from '../src/engine/discovery/canonical.js';
 import { makeBars } from './helpers/discovery-fixtures.js';
 
 const SYMBOLS = ['AAA', 'BBB', 'CCC', 'DDD', 'EEE', 'FFF'];
-const artifactsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-discovery-'));
+const artifactsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-discovery-'));
 
 function fastConfig(name, overrides = {}) {
   const base = {
@@ -103,7 +103,7 @@ test('signal synthétique : le candidat retenu est validé puis testé une seule
     prepared: result.prepared,
     evaluator: result.evaluator,
     candidate: result.validation.validated[0].candidate,
-  }), /déjà consommé|réservé/);
+  }), /already consumed|[Rr]eserved/);
 });
 
 test('compteurs distincts : généré, lancé, terminé, filtré, validé', () => {
@@ -270,8 +270,8 @@ test('agents : propositions intégrées sans duplication ni privilège de valida
     hashes.add(key);
   }
   assert.ok(generated.candidates.length >= proposals.length);
-  assert.throws(() => agent.certify(), /Privilège refusé/);
-  assert.throws(() => agent.accessHoldout(), /Privilège refusé/);
+  assert.throws(() => agent.certify(), /Privilege denied/);
+  assert.throws(() => agent.accessHoldout(), /Privilege denied/);
   agent.propose({ count: 1 });
   engine.close();
 });

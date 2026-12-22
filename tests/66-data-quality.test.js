@@ -31,12 +31,12 @@ test('Qualité des données : éligibles, démonstration, non vérifiées et vid
     assert.equal(quotes.top_sources[0].source, 'live:quotes_primary');
     assert.equal(quotes.top_sources[0].eligible, true);
     assert.ok(out.datasets.find((d) => d.id === 'insider').total === 0);
-    assert.ok(out.notes.some((n) => n.includes('pas « certifié »')));
+    assert.ok(out.notes.some((n) => n.includes('not “certified”')));
   } finally { closeDatabase(db); }
 });
 
 test('API /api/v1/data/quality : lecture publique de comptes, paramètres refusés, page servie', async (t) => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-dq-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-dq-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backup'), enableLiveFetch: false, enableLlm: false } });
   const server = createHttpServer(ctx);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));

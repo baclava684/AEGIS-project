@@ -11,15 +11,15 @@ AEGIS connects a self-hosted stock research terminal to SQLite, an Obsidian vaul
 
 **Please report suspected vulnerabilities privately.** Do not post details in a public issue, pull request, or discussion, even if you already have a fix.
 
-1. Open the [repository’s Security tab](https://github.com/baclava684/Meridian-project/security). If **Report a vulnerability** is available, use it to send a private report.
-2. If the button is missing, [ask for a private contact](https://github.com/baclava684/Meridian-project/issues/new?title=Private%20contact%20request). Post only this request: *“Could a maintainer provide a private security contact?”* Wait for a private channel before sharing details.
+1. Open the [repository’s Security tab](https://github.com/baclava684/AEGIS-project/security). If **Report a vulnerability** is available, use it to send a private report.
+2. If the button is missing, [ask for a private contact](https://github.com/baclava684/AEGIS-project/issues/new?title=Private%20contact%20request). Post only this request: *“Could a maintainer provide a private security contact?”* Wait for a private channel before sharing details.
 3. In the private report, include the affected version or commit, deployment mode, expected and observed behavior, potential impact, and a minimal example using fictional data. A suggested fix is welcome but optional.
 
 English and French are welcome. Test only systems you own or have explicit permission to assess. Stop if you encounter someone else’s data. Never send live credentials, private notes, database dumps, or unredacted logs. Coordinate disclosure with maintainers before publishing details. There is no announced bug bounty program.
 
 ## Production checklist
 
-Use this checklist **before connecting a real vault or exposing the terminal to a network**. For a local demo, follow the [quick start](README.md#run-the-demo) and bind to `127.0.0.1`.
+Use this checklist **before connecting a real vault or exposing the terminal to a network**. For a local demo, follow the [demo instructions](README.md#demo) and bind to `127.0.0.1`.
 
 - [ ] Set `NODE_ENV=production`, `REQUIRE_AUTH_FOR_WRITES=true`, and `COOKIE_SECURE=true`. Never expose a demo with unauthenticated writes.
 - [ ] Generate separate random values of at least 32 characters for `SESSION_SECRET` and `DEFAULT_ADMIN_API_KEY`. Run `openssl rand -hex 32` separately for each. Keep secrets in a secret manager or environment, never in Git.
@@ -53,9 +53,9 @@ Generated API keys contain 192 random bits. AEGIS stores their SHA-256 hashes an
 
 ### Web sessions, REST API, and MCP
 
-- **Web terminal:** The HMAC-SHA256 signed `mrd_session` cookie uses `HttpOnly`, `SameSite=Strict`, and `Secure` when `COOKIE_SECURE=true`. Sessions default to eight hours (`SESSION_TTL_MS`). Session writes require `X-Requested-With: meridien-spa` for CSRF protection. Permissions are checked on each request.
+- **Web terminal:** The HMAC-SHA256 signed `mrd_session` cookie uses `HttpOnly`, `SameSite=Strict`, and `Secure` when `COOKIE_SECURE=true`. Sessions default to eight hours (`SESSION_TTL_MS`). Session writes require `X-Requested-With: aegis-spa` for CSRF protection. Permissions are checked on each request.
 - **API:** Protected writes accept a scoped Bearer key or an authorized session. Missing authentication returns `401`; insufficient scope returns `403`. Administration and manual jobs always require `admin:jobs`, even in demo mode.
-- **MCP:** `POST /api/v1/mcp/call` requires a key with the tool’s scope and rejects cookie sessions. The stdio server requires a valid `MERIDIEN_API_KEY` and exits with code `2` rather than falling back to an admin key. See the [MCP tool reference](MCP.md).
+- **MCP:** `POST /api/v1/mcp/call` requires a key with the tool’s scope and rejects cookie sessions. The stdio server requires a valid `AEGIS_API_KEY` and exits with code `2` rather than falling back to an admin key. See the [MCP tool reference](MCP.md).
 
 <details>
 <summary>HTTP limits and request validation</summary>
@@ -114,69 +114,69 @@ Changing `DEFAULT_ADMIN_API_KEY` **does not rotate an existing key**. It only in
 
 You don’t need to find a vulnerability to make AEGIS safer. Try the setup guide with fictional data, clarify a permission description, or improve a backup checklist. Developers can add regression tests for documented behavior, such as preserving handwritten notes during sync.
 
-For **non-sensitive improvements**, [read the contributor guide](CONTRIBUTING.md), [explore the tests](TESTS.md), or [suggest a documentation change](https://github.com/baclava684/Meridian-project/issues/new?template=proposal.md). If an example could expose a weakness, [report it privately](#report-a-vulnerability) instead.
+For **non-sensitive improvements**, [read the contributor guide](CONTRIBUTING.md), [explore the tests](TESTS.md), or [suggest a documentation change](https://github.com/baclava684/AEGIS-project/issues/new?template=proposal.md). If an example could expose a weakness, [report it privately](#report-a-vulnerability) instead.
 
-## Ajouts V8 — intelligence financière
+## V8 additions: financial intelligence
 
-- Les lectures financières sont publiques comme le socle ; les déclarations
-  nominatives publiées peuvent être sensibles. Déploiement local conseillé,
-  pas d’exposition publique sans revue d’accès et de réutilisation des sources.
-- L’import politique est exclusivement administrateur (`admin:jobs`), audité,
-  anti-CSRF si session, validation avant transaction, corps borné.
-- HATVP est opt-in, métadonnées seulement ; retrait du catalogue ⇒ désactivation
-  publique sans suppression automatique. Définir une rétention adaptée au contexte.
-- Pas de scraping eFD ni d’acceptation automatique de conditions légales. Une
-  attestation humaine d’accès ne remplace pas une analyse juridique.
-- URL de provenance US limitée à l’hôte officiel HTTPS. Requêtes HATVP sans
-  redirection, timeout et taille limités ; EDGAR avec contact et espacement.
-- Les liens externes sont échappés, protocoles web uniquement, nouvel onglet avec
-  `noopener noreferrer`. Les tableaux, noms, documents et JSON sont échappés au rendu.
-- Les outils MCP de lecture supplémentaires requièrent `read:data` et sont audités.
-  Aucun de ces outils n’exécute des ordres, n’obtient de secret ou ne lance d’ingestion.
+- Financial reads are public like the base; published named disclosures
+  can be sensitive. Local deployment is advised, with no public exposure
+  without a review of access and of source reuse.
+- Political import is administrator-only (`admin:jobs`), audited,
+  CSRF-protected when a session is used, validated before the transaction, with a bounded body.
+- HATVP is opt-in, metadata only; removal from the catalog ⇒ public
+  deactivation without automatic deletion. Define a retention suited to the context.
+- No eFD scraping and no automatic acceptance of legal terms. A human
+  attestation of access does not replace a legal analysis.
+- US provenance URL limited to the official HTTPS host. HATVP requests without
+  redirects, with limited timeout and size; EDGAR with contact and spacing.
+- External links are escaped, web protocols only, new tab with
+  `noopener noreferrer`. Tables, names, documents and JSON are escaped at render time.
+- The additional MCP read tools require `read:data` and are audited.
+  None of these tools executes orders, obtains secrets or starts ingestion.
 
-Limites conservées : pas de preuve d’authenticité cryptographique des documents,
-pas de pentest externe, pas de test humain lecteur d’écran. Voir
-`docs/V8-VERIFICATION.md` et `docs/POLITICAL-DISCLOSURES.md`.
+Limits retained: no cryptographic proof of document authenticity,
+no external pentest, no human screen-reader test. See
+`docs/V8-VERIFICATION.md` and `docs/POLITICAL-DISCLOSURES.md`.
 
-## Clés de fournisseurs de données (coffre chiffré, migration 015)
+## Data provider keys (encrypted vault, migration 015)
 
-- Les clés de fournisseurs (FMP, Alpha Vantage, Finnhub, Twelve Data) se saisissent dans
-  `/admin › Fournisseurs de données et clés` ou via `POST /api/v1/admin/providers/{id}/credential`
-  (scope `admin:jobs`, anti-CSRF si session, corps ≤ 4 Kio, audit).
-- Chiffrement côté serveur AES-256-GCM avec `PROVIDER_SECRETS_KEY` (32 octets aléatoires, base64
-  ou hex), sous-clés HKDF distinctes pour chiffrement et empreinte, données associées liant chaque
-  chiffré à son fournisseur et à sa ligne. Sans clé maîtresse valide, l'enregistrement est refusé
-  (503) : jamais de stockage en clair ni de clé par défaut.
-- Écriture seule : aucune route ne renvoie un secret ; l'API, l'audit et l'interface n'exposent
-  qu'une empreinte HMAC de 12 caractères. Le champ du formulaire est vidé avant la réponse.
-- Les tests fournisseurs renvoient des statuts et messages fixes, jamais le corps ni l'URL de la
-  réponse (qui peuvent réfléchir la clé). Sans `ENABLE_LIVE_FETCH`, aucun appel réseau.
-- Rotation de `PROVIDER_SECRETS_KEY` : les clés stockées deviennent illisibles (état « Clé
-  illisible », aucun repli silencieux sur `.env`) et doivent être ressaisies. Sauvegarder la clé
-  maîtresse hors de la base : une copie de la base sans la clé ne livre pas les secrets.
-- Limite : les clés sont des secrets d'instance administrés par `admin:jobs`, pas des secrets par
-  utilisateur ; le modèle de rôles multi-utilisateurs reste à livrer. Voir `docs/PROVIDER-REGISTRY.md`.
+- Provider keys (FMP, Alpha Vantage, Finnhub, Twelve Data) are entered in
+  `/admin › Data providers and keys` or via `POST /api/v1/admin/providers/{id}/credential`
+  (`admin:jobs` scope, CSRF protection when a session is used, body ≤ 4 KiB, audit).
+- Server-side AES-256-GCM encryption with `PROVIDER_SECRETS_KEY` (32 random bytes, base64
+  or hex), distinct HKDF subkeys for encryption and fingerprint, associated data binding each
+  ciphertext to its provider and row. Without a valid master key, saving is refused
+  (503): never plaintext storage nor a default key.
+- Write-only: no route returns a secret; the API, audit and interface expose
+  only a 12-character HMAC fingerprint. The form field is cleared before the response.
+- Provider tests return fixed statuses and messages, never the body or URL of the
+  response (which may reflect the key). Without `ENABLE_LIVE_FETCH`, no network call.
+- Rotating `PROVIDER_SECRETS_KEY`: stored keys become unreadable (state "Unreadable
+  key", no silent fallback to `.env`) and must be re-entered. Back up the master
+  key outside the database: a copy of the database without the key does not yield the secrets.
+- Limit: the keys are instance secrets administered by `admin:jobs`, not per-user
+  secrets; the multi-user role model remains to be delivered. See `docs/PROVIDER-REGISTRY.md`.
 
-## Analyse outillée et incident de clé (2026-12-15)
+## Tool-assisted analysis and key incident (2026-12-15)
 
-- **Incident** : une clé Financial Modeling Prep a été commitée dans `.env.example` le 2026-12-02 (commit `388d84b`)
-  et retirée le même jour ; elle reste dans l'historique Git publié. **Elle doit être considérée comme compromise et
-  révoquée par son propriétaire.** Réécrire l'historique est une décision du propriétaire du dépôt.
-- **Prévention** : `npm run check:secrets` (dans `verify:all`, sans dépendance) et job CI `secrets` (gitleaks sur
-  l'historique complet, binaire à somme vérifiée). Constats examinés : `.gitleaksignore`.
-- **Corrections issues de l'analyse** : étiquette AES-GCM de 16 octets exigée dans le coffre de clés ; analyse Discord
-  rendue linéaire (déni de service par blancs répétés) ; repli d'i18n échappé.
-- Détail, outils, versions et limites : [`docs/oss/SECURITY-SCAN.md`](docs/oss/SECURITY-SCAN.md).
+- **Incident**: a Financial Modeling Prep key was committed in `.env.example` on 2026-12-02 (commit `388d84b`)
+  and removed the same day; it remains in the published Git history. **It must be considered compromised and
+  revoked by its owner.** Rewriting history is a decision for the repository owner.
+- **Prevention**: `npm run check:secrets` (in `verify:all`, no dependency) and the CI job `secrets` (gitleaks on
+  the full history, checksum-verified binary). Reviewed findings: `.gitleaksignore`.
+- **Fixes resulting from the analysis**: 16-byte AES-GCM tag required in the key vault; Discord parsing
+  made linear (denial of service through repeated whitespace); i18n fallback escaped.
+- Details, tools, versions and limits: [`docs/oss/SECURITY-SCAN.md`](docs/oss/SECURITY-SCAN.md).
 
-## Sessions web enregistrées côté serveur (migration 022)
+## Web sessions recorded server-side (migration 022)
 
-Avant : le cookie de session était seulement signé (HMAC) ; « Se déconnecter » effaçait le cookie du navigateur
-courant, mais une copie (autre ordinateur, cookie volé) restait valable jusqu'à son expiration (8 h) sauf
-révocation de la clé entière. Désormais chaque connexion crée une ligne `web_sessions` (identifiant aléatoire
-128 bits, clé, dates, agent utilisateur tronqué, IP hachée par HMAC) ; un cookie n'est accepté que si sa session
-existe, n'est ni expirée ni révoquée. La déconnexion révoque la session côté serveur ; la page Admin/Session liste
-les appareils et permet de déconnecter l'un d'eux ou tous les autres (`/api/v1/auth/sessions*`, CSRF exigé,
-audité, isolé par clé). La révocation d'une clé marque ses sessions. Les cookies émis avant la migration ne sont plus
-acceptés (reconnexion une fois). Patron de référence : sessions serveur de Better Auth (MIT, `listSessions`,
-`revokeSession`, `revokeOtherSessions`), réimplémenté sans dépendance. Tests : `tests/82-web-sessions.test.js` ;
-scénario navigateur à deux contextes : `tests/browser/multi-pc.cjs`.
+Before: the session cookie was only signed (HMAC); "Sign out" erased the cookie of the current
+browser, but a copy (another computer, stolen cookie) stayed valid until it expired (8 h) unless
+the whole key was revoked. Now each login creates a `web_sessions` row (random 128-bit
+identifier, key, dates, truncated user agent, IP hashed by HMAC); a cookie is accepted only if its session
+exists and is neither expired nor revoked. Signing out revokes the session server-side; the Admin/Session page lists
+the devices and lets you sign out one of them or all the others (`/api/v1/auth/sessions*`, CSRF required,
+audited, isolated per key). Revoking a key marks its sessions. Cookies issued before the migration are no longer
+accepted (sign in again once). Reference pattern: Better Auth server sessions (MIT, `listSessions`,
+`revokeSession`, `revokeOtherSessions`), reimplemented without a dependency. Tests: `tests/82-web-sessions.test.js`;
+two-context browser scenario: `tests/browser/multi-pc.cjs`.

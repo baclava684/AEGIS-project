@@ -1,12 +1,12 @@
-# ADR-004 : Autonomie sans IA connectée, scheduler et reprise sur incident
+# ADR-004: Autonomy without a connected AI, scheduler and incident recovery
 
-- **Statut** : Accepté
-- **Date** : 2026-12-01
+- **Status**: Accepted
+- **Date**: 2026-12-01
 
-## Contexte
-L'application doit fonctionner en continu sans dépendre d'une session IA active, gérer les coupures de sources et reprendre proprement après arrêt brutal.
+## Context
+The application must run continuously without depending on an active AI session, handle source outages and recover cleanly after an abrupt stop.
 
-## Décision
-- Un scheduler interne (`src/scheduler/scheduler.js`) gère les 13 tâches planifiées avec verrou distribué SQLite (`job_locks`), journal `job_runs` et backoff exponentiel (2/8/30 s).
-- Au démarrage, `recoverInterruptedJobs()` détecte les exécutions restées en statut `running`, purge leurs verrous orphelins, rejoue `vault_queue` et relance les jobs interrompus de manière idempotente.
-- Les sources externes sont isolées derrière des circuit breakers (5 échecs → OPEN 10 min → HALF_OPEN) et un cache SWR, avec bannière de mode dégradé visible dans l'UI.
+## Decision
+- An internal scheduler (`src/scheduler/scheduler.js`) manages the 13 scheduled tasks with a distributed SQLite lock (`job_locks`), a `job_runs` log and exponential backoff (2/8/30 s).
+- At startup, `recoverInterruptedJobs()` detects runs left in `running` status, purges their orphaned locks, replays `vault_queue` and restarts the interrupted jobs idempotently.
+- External sources are isolated behind circuit breakers (5 failures → OPEN 10 min → HALF_OPEN) and an SWR cache, with a degraded-mode banner visible in the UI.

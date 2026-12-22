@@ -18,27 +18,27 @@ import { PROVIDER_CATALOG } from '../ingestion/providerRegistry.js';
 export const TECH_FOLDER = '16_Technique';
 
 const CONNECTION_LABELS = Object.freeze({
-  verified: 'vérifiée (dernier test réussi)',
-  test_failed: 'échec du dernier test',
-  untested: 'clé présente, jamais testée',
-  keyless: 'sans clé (aucun test enregistré)',
-  missing_credential: 'clé absente : à fournir manuellement',
-  credential_unreadable: 'clé stockée illisible (clé maîtresse changée ?)',
-  not_integrated: 'référencé, non intégré',
-  disabled: 'désactivé par l’administrateur',
+  verified: 'verified (last test passed)',
+  test_failed: 'last test failed',
+  untested: 'key present, never tested',
+  keyless: 'no key (no test recorded)',
+  missing_credential: 'key missing: must be provided manually',
+  credential_unreadable: 'stored key unreadable (master key changed?)',
+  not_integrated: 'referenced, not integrated',
+  disabled: 'disabled by the administrator',
 });
 
 function parseAdr(fileName, markdown) {
   const number = (/^(\d{3})/.exec(fileName) || [])[1] || null;
   const title = (/^#\s+(.+)$/m.exec(markdown) || [])[1]?.trim() || fileName.replace(/\.md$/, '');
-  const status = (/\*\*Statut\*\*\s*:\s*(.+)$/im.exec(markdown) || [])[1]?.trim().toLowerCase() || 'inconnu';
+  const status = (/\*\*Stat(?:us|ut)\*\*\s*:\s*(.+)$/im.exec(markdown) || [])[1]?.trim().toLowerCase() || 'unknown';
   const date = (/\*\*Date\*\*\s*:\s*(\d{4}-\d{2}-\d{2})/i.exec(markdown) || [])[1] || null;
   return { number, title, status, date };
 }
 
 /** Neutralise tout marqueur de bloc géré présent dans un document source (jamais de bloc HUMAN/AUTO imbriqué). */
 function neutralizeMarkers(text) {
-  return String(text).replace(/<!--\s*(HUMAN|AUTO):(START|END)[^>]*-->/g, '<!-- marqueur retiré -->');
+  return String(text).replace(/<!--\s*(HUMAN|AUTO):(START|END)[^>]*-->/g, '<!-- marker removed -->');
 }
 
 export function buildAdrNotes(rootDir) {
@@ -56,11 +56,11 @@ export function buildAdrNotes(rootDir) {
         folder: TECH_FOLDER,
         filename: `ADR--${name}`,
         sectionName: 'adr',
-        status: adr.status.startsWith('accept') ? 'accepted' : adr.status.startsWith('rempla') || adr.status.startsWith('supers') ? 'superseded' : 'proposed',
+        status: adr.status.startsWith('accept') ? 'accepted' : /^(rempla|replaced|supers)/.test(adr.status) ? 'superseded' : 'proposed',
         links: [],
         tags: ['adr', 'architecture'],
         source: { name: `docs/adr/${name}`, url: null, retrieved_at: adr.date },
-        autoBody: `> Copie générée depuis \`docs/adr/${name}\` (source de vérité versionnée dans le dépôt). Statut : ${adr.status}.\n\n${neutralizeMarkers(markdown).trim()}`,
+        autoBody: `> Copy generated from \`docs/adr/${name}\` (versioned source of truth in the repository). Status: ${adr.status}.\n\n${neutralizeMarkers(markdown).trim()}`,
       };
     });
 }
@@ -85,7 +85,7 @@ export const TECH_DOCUMENTS = Object.freeze([
   { file: 'docs/LLM-ROUTER.md', id: 'tech_module_llm_router', type: 'project', filename: 'MODULE--Routeur-LLM.md', tags: ['module', 'ia', 'litellm'] },
 ]);
 
-const DECISION_LABELS = Object.freeze({ integre: 'intégré', porte: 'porté (code adapté avec attribution)', idees: 'idées réimplémentées', ecarte: 'écarté' });
+const DECISION_LABELS = Object.freeze({ integre: 'integrated', porte: 'ported (code adapted with attribution)', idees: 'ideas reimplemented', ecarte: 'rejected' });
 export const REPOSITORY_EVALUATION_FILE = 'docs/oss/evaluation-2026-12-21.json';
 
 /** Une note `repository` par dépôt évalué (source : docs/oss/evaluation-*.json). */
@@ -107,17 +107,17 @@ export function buildRepositoryNotes(rootDir) {
       source: { name: REPOSITORY_EVALUATION_FILE, url: r.repo.includes('/') ? `https://github.com/${r.repo}` : null, retrieved_at: data.evaluated_at },
       autoBody: `# ${r.repo}
 
-- Décision : **${DECISION_LABELS[r.decision] || r.decision}** · Domaine : ${r.domain} · Licence : ${r.licence}
-- Code lu : ${r.read ? `oui, commit \`${r.commit}\`` : 'non (décision sur documentation et contraintes du projet)'} · Évalué le ${data.evaluated_at}
+- Decision: **${DECISION_LABELS[r.decision] || r.decision}** · Domain: ${r.domain} · Licence: ${r.licence}
+- Code read: ${r.read ? `yes, commit \`${r.commit}\`` : 'no (decision based on documentation and project constraints)'} · Evaluated on ${data.evaluated_at}
 
-## Apport
+## Contribution
 ${r.what}
 
-## Emplacement dans AEGIS
-${(r.where || []).map((w) => `- \`${w}\``).join('\n') || '- Aucun (non retenu).'}
+## Location in AEGIS
+${(r.where || []).map((w) => `- \`${w}\``).join('\n') || '- None (not adopted).'}
 
-## Limites et raisons
-${r.limits || 'Aucune limite particulière relevée.'}`,
+## Limits and reasons
+${r.limits || 'No particular limit noted.'}`,
     };
   });
 }
@@ -137,7 +137,7 @@ export function buildDocumentNotes(rootDir) {
       links: [],
       tags: doc.tags,
       source: { name: doc.file, url: null, retrieved_at: null },
-      autoBody: `> Copie générée depuis \`${doc.file}\` (source de vérité versionnée dans le dépôt).\n\n${neutralizeMarkers(markdown).trim()}`,
+      autoBody: `> Copy generated from \`${doc.file}\` (versioned source of truth in the repository).\n\n${neutralizeMarkers(markdown).trim()}`,
     }];
   });
 }
@@ -146,38 +146,38 @@ function providerBody(entry, view) {
   const credential = view?.credential || { present: false, origin: 'none' };
   const state = view?.connection_state || null;
   const lastTest = credential.last_test || null;
-  const missing = 'Donnée manquante';
+  const missing = 'Missing data';
   const credentialLine = entry.auth_type === 'api_key'
-    ? `${credential.present ? `présente (origine : ${credential.origin === 'env' ? 'variable d’environnement' : 'coffre chiffré'})` : 'absente'} · variable : \`${entry.env_credential || missing}\``
-    : 'aucune clé requise';
+    ? `${credential.present ? `present (origin: ${credential.origin === 'env' ? 'environment variable' : 'encrypted store'})` : 'absent'} · variable: \`${entry.env_credential || missing}\``
+    : 'no key required';
   return `# ${entry.name}
 
-## Identité
-- Identifiant : \`${entry.id}\` · Catégorie : ${entry.category} · Pays : ${entry.country || missing} · Priorité : ${entry.priority ?? missing}
-- Documentation : ${entry.docs_url || missing}
-- URL de base : ${entry.base_url || missing}
-- Inscription : ${entry.signup_url || 'sans inscription'}
+## Identity
+- Identifier: \`${entry.id}\` · Category: ${entry.category} · Country: ${entry.country || missing} · Priority: ${entry.priority ?? missing}
+- Documentation: ${entry.docs_url || missing}
+- Base URL: ${entry.base_url || missing}
+- Sign-up: ${entry.signup_url || 'no sign-up'}
 
-## Accès
-- Authentification : ${entry.auth_type} — ${entry.auth_note || missing}
-- Clé : ${credentialLine}
-- Tarification : ${entry.pricing || missing}
+## Access
+- Authentication: ${entry.auth_type} — ${entry.auth_note || missing}
+- Key: ${credentialLine}
+- Pricing: ${entry.pricing || missing}
 
-## Conditions
-- Quotas : ${entry.quota_note || missing}
-- Licence : ${entry.license_note || missing}
-- Délai de publication : ${entry.delay || missing}
+## Terms
+- Quotas: ${entry.quota_note || missing}
+- Licence: ${entry.license_note || missing}
+- Publication delay: ${entry.delay || missing}
 
-## Données couvertes
+## Data covered
 - ${entry.coverage || missing}
-- Sources internes alimentées : ${(entry.sources || []).map((s) => `\`${s}\``).join(', ') || 'aucune'}
+- Internal sources fed: ${(entry.sources || []).map((s) => `\`${s}\``).join(', ') || 'none'}
 
-## État observé sur cette instance
-- Intégration : ${entry.integration_status}
-- Connexion : ${state ? (CONNECTION_LABELS[state] || state) : missing}
-- Dernier test : ${lastTest ? `${lastTest.status}${lastTest.http_status ? ` (HTTP ${lastTest.http_status})` : ''} le ${lastTest.at}` : 'aucun test enregistré'}
+## State observed on this instance
+- Integration: ${entry.integration_status}
+- Connection: ${state ? (CONNECTION_LABELS[state] || state) : missing}
+- Last test: ${lastTest ? `${lastTest.status}${lastTest.http_status ? ` (HTTP ${lastTest.http_status})` : ''} on ${lastTest.at}` : 'no test recorded'}
 
-> Ne jamais coller de clé ni de jeton dans cette note : la saisie se fait dans Admin › Fournisseurs (coffre AES-256-GCM) ou \`.env\`.`;
+> Never paste a key or a token into this note: enter it in Admin › Providers (AES-256-GCM store) or \`.env\`.`;
 }
 
 export function buildProviderNotes(providerViews = []) {

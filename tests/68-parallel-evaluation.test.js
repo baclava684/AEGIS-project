@@ -12,7 +12,7 @@ const config = (workers) => ({
   validation: { folds: 3, minTrainDates: 80, maxCandidates: 2 },
   portfolio: { mode: 'long_short', topFraction: 0.3, maxWeight: 0.2, longOnly: false },
   costs: { transactionCostBps: 3, slippageBps: 1 },
-  artifactsDir: path.join(os.tmpdir(), `meridien-p4-9-${workers}-${process.pid}`),
+  artifactsDir: path.join(os.tmpdir(), `aegis-p4-9-${workers}-${process.pid}`),
 });
 
 async function snapshot(workers) {

@@ -1,18 +1,18 @@
-# Index des livrables « Reality Engine »
+# "Reality Engine" deliverables index
 
-Le cahier demande 18 documents. La plupart de ces sujets sont déjà couverts par la documentation du
-dépôt ; ils ne sont pas dupliqués. Ce tableau renvoie vers le document qui fait foi.
+The specification asks for 18 documents. Most of these topics are already covered by the repository
+documentation; they are not duplicated. This table points to the authoritative document.
 
-| Livrable demandé | Document de référence |
+| Requested deliverable | Reference document |
 |---|---|
 | PROJECT_BASELINE | `PROJECT_AUDIT.md`, `IMPLEMENTATION_STATUS.md` |
 | ARCHITECTURE_CURRENT | `ARCHITECTURE.md`, `ARCHITECTURE_MAP.md` |
 | ARCHITECTURE_TARGET | `docs/TARGET-ARCHITECTURE.md`, `docs/V8-ARCHITECTURE-DESIGN.md` |
 | IMPLEMENTATION_PLAN | `docs/PLAN-PRIORISE.md`, `TASK_BACKLOG.md`, `NEXT_ACTIONS.md` |
-| Plan d’approvisionnement en données | **`docs/DATA-SOURCING-PLAN.md`** (nouveau) |
-| FEATURE_TRUTH_TABLE | **`docs/FEATURE_TRUTH_TABLE.md`** (nouveau) |
-| DATA_PROVIDER_MATRIX | **`docs/DATA_PROVIDER_MATRIX.md`** (nouveau), `docs/PROVIDER-REGISTRY.md` |
-| DATA_SCHEMA | `migrations/*.up.sql` (source de vérité), `openapi.yaml` |
+| Data sourcing plan | **`docs/DATA-SOURCING-PLAN.md`** (new) |
+| FEATURE_TRUTH_TABLE | **`docs/FEATURE_TRUTH_TABLE.md`** (new) |
+| DATA_PROVIDER_MATRIX | **`docs/DATA_PROVIDER_MATRIX.md`** (new), `docs/PROVIDER-REGISTRY.md` |
+| DATA_SCHEMA | `migrations/*.up.sql` (source of truth), `openapi.yaml` |
 | DATA_QUALITY_AND_PROVENANCE | `docs/SOURCE-PROVENANCE-POLICY.md`, `docs/CROSSREF-PROVENANCE.md` |
 | REPOSITORY_EVALUATION | `REPOSITORY_INTELLIGENCE.md`, `docs/REPO-EVALUATION-MATRIX.md`, `docs/oss/` |
 | SECURITY_REVIEW | `SECURITY_AUDIT.md`, `docs/oss/SECURITY-SCAN.md` |
@@ -23,7 +23,7 @@ dépôt ; ils ne sont pas dupliqués. Ce tableau renvoie vers le document qui fa
 | TEST_STRATEGY | `TESTS.md` |
 | KNOWN_LIMITATIONS | `docs/LIMITATIONS-ROADMAP.md`, `TECH_DEBT.md` |
 | OPERATIONS_RUNBOOK | `RUNBOOK.md`, `docs/MAINTENANCE.md` |
-| CHANGELOG_IMPLEMENTATION | `EXECUTION_LOG.md`, historique git |
+| CHANGELOG_IMPLEMENTATION | `EXECUTION_LOG.md`, git history |
 
-Statut machine des fournisseurs, sans secret : `GET /health` (sources et santé des disjoncteurs) et
-Admin › Fournisseurs (`/api/v1/admin/providers`, authentifié).
+Machine status of providers (never exposes a secret), from `GET /health` (sources and circuit breaker health) and
+Admin › Providers (`/api/v1/admin/providers`, authenticated).

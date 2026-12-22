@@ -7,7 +7,7 @@ import { createAppContext } from '../src/app.js';
 import { validateRecommendation } from '../src/engine/validator.js';
 
 test('Pipeline 5 étages : lecture vault obligatoire AVANT prévision, invalidation & étiquettes épistémiques présentes', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-pipe-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-pipe-'));
   const ctx = await createAppContext({
     startScheduler: false,
     silentLogs: true,
@@ -88,7 +88,7 @@ test('Pipeline 5 étages : lecture vault obligatoire AVANT prévision, invalidat
     // Note créée dans le vault
     const fcNotePath = path.join(tmp, 'vault', res.artifacts.stages.persist.vault_forecast.path);
     assert.ok(fs.existsSync(fcNotePath));
-    assert.ok(fs.readFileSync(fcNotePath, 'utf8').includes('vault consulté'));
+    assert.ok(fs.readFileSync(fcNotePath, 'utf8').includes('vault consulted'));
 
     // Rejet d'une recommandation sans invalidation ni date de revue ni forecast_id
     const badReco = validateRecommendation({ action: 'acheter', thesis: 'Test', arguments: [] });
@@ -101,7 +101,7 @@ test('Pipeline 5 étages : lecture vault obligatoire AVANT prévision, invalidat
 });
 
 test('Pipeline : horizon invalide rejeté avant toute écriture DB ou vault', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-horizon-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-horizon-'));
   const ctx = await createAppContext({
     startScheduler: false,
     silentLogs: true,

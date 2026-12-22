@@ -28,7 +28,7 @@ import {
 } from './statistics.js';
 
 export const FORECAST_MODEL = Object.freeze({
-  name: 'meridien-robust-logreturn',
+  name: 'aegis-robust-logreturn',
   version: '2.0.0',
   distribution: 'student_t_logreturn',
   volatility: 'ewma_winsorized_blend',
@@ -257,7 +257,7 @@ export function projectForecastDistribution(features, {
   now = new Date(),
 } = {}) {
   const referencePrice = features?.last_close;
-  if (!Number.isFinite(referencePrice) || referencePrice <= 0) throw new Error('Cours de référence invalide pour la projection.');
+  if (!Number.isFinite(referencePrice) || referencePrice <= 0) throw new Error('Invalid reference price for the projection.');
   const quality = clamp(features?.quality?.score ?? 0, 0, 1);
   const coverage = clamp(signalCoverage, 0, 1);
   const horizon = clamp(horizonDays, 5, 365 * 5);
@@ -431,7 +431,7 @@ export function detectMarketRegime(features) {
   const trend = features?.trend?.annualized_return ?? null;
   const drawdown = features?.drawdown_from_peak ?? null;
   if (!features?.volatility?.measured || !Number.isFinite(annualizedVol) || !Number.isFinite(trend)) {
-    return { regime: 'indetermine', confidence: 0, reason: 'Volatilité non mesurée ou historique insuffisant : aucun régime n’est affirmé.' };
+    return { regime: 'indetermine', confidence: 0, reason: 'Volatility not measured or insufficient history: no regime is asserted.' };
   }
   // Hystérésis : l'état du chemin (entrée 38 %, sortie 30 %) recouvre le
   // seuil ponctuel — jamais substitutif, jamais descendant : un stress
@@ -445,13 +445,13 @@ export function detectMarketRegime(features) {
       regime: 'stress',
       confidence: Number(clamp(0.5 + annualizedVol, 0.5, 0.9).toFixed(2)),
       reason: hysteresisOnly
-        ? 'Hystérésis de volatilité : seuil d’entrée franchi dans la fenêtre, sortie (30 %) pas encore atteinte.'
-        : 'Volatilité élevée ou drawdown supérieur à 20 %.',
+        ? 'Volatility hysteresis: entry threshold crossed within the window, exit (30%) not yet reached.'
+        : 'High volatility or drawdown above 20%.',
     };
   }
-  if (trend >= 0.08) return { regime: 'haussier', confidence: Number(clamp(0.5 + (features.trend.r_squared || 0) * 0.4, 0.5, 0.9).toFixed(2)), reason: 'Tendance annualisée positive et structurée.' };
-  if (trend <= -0.08) return { regime: 'baissier', confidence: Number(clamp(0.5 + (features.trend.r_squared || 0) * 0.4, 0.5, 0.9).toFixed(2)), reason: 'Tendance annualisée négative et structurée.' };
-  return { regime: 'neutre', confidence: 0.55, reason: 'Tendance et risque sans signal dominant.' };
+  if (trend >= 0.08) return { regime: 'haussier', confidence: Number(clamp(0.5 + (features.trend.r_squared || 0) * 0.4, 0.5, 0.9).toFixed(2)), reason: 'Positive and structured annualized trend.' };
+  if (trend <= -0.08) return { regime: 'baissier', confidence: Number(clamp(0.5 + (features.trend.r_squared || 0) * 0.4, 0.5, 0.9).toFixed(2)), reason: 'Negative and structured annualized trend.' };
+  return { regime: 'neutre', confidence: 0.55, reason: 'Trend and risk with no dominant signal.' };
 }
 
 export function modelExplanation(projection, features) {
@@ -459,14 +459,14 @@ export function modelExplanation(projection, features) {
   const calibration = projection?.model?.calibration || {};
   const volatilityMeasured = features?.volatility?.measured;
   const volText = volatilityMeasured
-    ? `Volatilité robuste/EWMA ${(projection.annualized_volatility * 100).toFixed(1)} %`
-    : `Volatilité non mesurée de façon fiable, hypothèse de repli ${(projection.annualized_volatility * 100).toFixed(1)} %`;
+    ? `Robust/EWMA volatility ${(projection.annualized_volatility * 100).toFixed(1)}%`
+    : `Volatility not reliably measured, fallback assumption ${(projection.annualized_volatility * 100).toFixed(1)}%`;
   return [
-    `Score composite ${projection.model.signal_coverage < 1 ? 'et couverture des couches' : ''} → dérive logarithmique ${projection.model.log_drift.toFixed(4)}, cible P50 ${projection.p50}.`,
-    `${volText} ; distribution de Student-t à ${projection.model.degrees_of_freedom.toFixed(1)} degrés de liberté → P10 ${projection.p10}, P90 ${projection.p90}.`,
-    `Qualité des données ${(Number(quality.score || 0) * 100).toFixed(0)} % (${quality.status || 'indéterminée'}), ${features?.verified_observations || 0} clôture(s) attestée(s) sur ${features?.total_observations || 0}.`,
+    `Composite score ${projection.model.signal_coverage < 1 ? 'and layer coverage' : ''} → log drift ${projection.model.log_drift.toFixed(4)}, P50 target ${projection.p50}.`,
+    `${volText}; Student-t distribution with ${projection.model.degrees_of_freedom.toFixed(1)} degrees of freedom → P10 ${projection.p10}, P90 ${projection.p90}.`,
+    `Data quality ${(Number(quality.score || 0) * 100).toFixed(0)}% (${quality.status || 'undetermined'}), ${features?.verified_observations || 0} attested close(s) out of ${features?.total_observations || 0}.`,
     calibration?.n
-      ? `Calibration glissante sur ${calibration.n} résultat(s) attesté(s), poids ${(projection.model.calibration_weight * 100).toFixed(0)} %, échelle d'intervalle ${projection.model.interval_scale_applied}.`
-      : 'Aucune calibration historique attestée exploitable : corrections neutres et confiance prudente.',
+      ? `Rolling calibration on ${calibration.n} attested outcome(s), weight ${(projection.model.calibration_weight * 100).toFixed(0)}%, interval scale ${projection.model.interval_scale_applied}.`
+      : 'No usable attested historical calibration: neutral corrections and cautious confidence.',
   ];
 }

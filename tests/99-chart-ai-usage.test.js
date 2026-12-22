@@ -70,7 +70,7 @@ test('Indicateurs : validations d’entrées (type et période)', () => {
 // ---------------------------------------------------------------------------
 
 test('ChartSeries : repli démonstration explicite sur base seed + indicateurs alignés', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-chart-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-chart-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'bk') } });
   try {
     const out = buildChartSeries(ctx.db, 'air.pa', { sessions: 60 });
@@ -86,13 +86,13 @@ test('ChartSeries : repli démonstration explicite sur base seed + indicateurs a
     assert.ok(Number.isInteger(warmup) && warmup >= 0 && warmup <= INDICATOR_WARMUP_SESSIONS);
     if (warmup < 19) assert.equal(out.indicators.sma20[18 - warmup], null, 'amorçage MM20 en null');
     else assert.notEqual(out.indicators.sma20[0], null, 'historique antérieur : MM20 renseignée dès la 1re séance');
-    assert.ok(out.meta.warnings.some((w) => /démonstration/i.test(w)));
+    assert.ok(out.meta.warnings.some((w) => /demo/i.test(w)));
     assert.equal(out.currency, 'EUR');
   } finally { ctx.close(); }
 });
 
 test('ChartSeries : deux cours éligibles suffisent à basculer en mode eligible', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-chart2-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-chart2-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'bk') } });
   try {
     const now = new Date().toISOString();
@@ -104,12 +104,12 @@ test('ChartSeries : deux cours éligibles suffisent à basculer en mode eligible
     assert.equal(out.sessions, 2, 'seuls les cours éligibles sont servis');
     assert.deepEqual(out.candles.map((c) => c.date), ['2026-12-15', '2026-12-16']);
     assert.ok(out.meta.excluded_rows > 0, 'les lignes seed écartées sont comptées');
-    assert.ok(out.meta.warnings.some((w) => /non éligibles écartés/.test(w)));
+    assert.ok(out.meta.warnings.some((w) => /ineligible quotes discarded/.test(w)));
   } finally { ctx.close(); }
 });
 
 test('ChartSeries : les indicateurs d’une séance ne dépendent pas de la fenêtre affichée (amorçage, ADR-018)', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-chart3-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-chart3-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'bk') } });
   try {
     // 400 séances éligibles déterministes (jeu de test, jamais une donnée applicative).
@@ -129,7 +129,7 @@ test('ChartSeries : les indicateurs d’une séance ne dépendent pas de la fen�
     assert.equal(short.mode, 'eligible');
     assert.equal(short.meta.indicator_warmup_sessions, INDICATOR_WARMUP_SESSIONS);
     assert.equal(short.indicators.macd_signal.length, 30);
-    assert.ok(!short.meta.warnings.some((w) => /Amorçage partiel/.test(w)));
+    assert.ok(!short.meta.warnings.some((w) => /Partial indicator warm-up/.test(w)));
     const offset = long.sessions - short.sessions;
     for (const key of ['rsi14', 'ema20', 'macd', 'macd_signal', 'sma50']) {
       assert.notEqual(short.indicators[key][0], null, `${key} renseigné dès la 1re séance affichée`);
@@ -143,12 +143,12 @@ test('ChartSeries : les indicateurs d’une séance ne dépendent pas de la fen�
     }
     const partial = buildChartSeries(ctx.db, 'AIR.PA', { sessions: 300 });
     assert.equal(partial.meta.indicator_warmup_sessions, 100);
-    assert.ok(partial.meta.warnings.some((w) => /Amorçage partiel des indicateurs \(100\/150/.test(w)));
+    assert.ok(partial.meta.warnings.some((w) => /Partial indicator warm-up \(100\/150/.test(w)));
   } finally { ctx.close(); }
 });
 
 test('ChartSeries : erreurs 400/404 explicites (ticker, sessions, société inconnue)', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-chart3-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-chart3-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'bk') } });
   try {
     assert.throws(() => buildChartSeries(ctx.db, 'bad!ticker', {}), (e) => e.statusCode === 400);
@@ -164,7 +164,7 @@ test('ChartSeries : erreurs 400/404 explicites (ticker, sessions, société inco
 // ---------------------------------------------------------------------------
 
 test('aiUsage : enregistrement puis synthèse today/7d/30d sans secret', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-aiusage-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-aiusage-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'bk') } });
   try {
     assert.equal(recordLlmCall(ctx.db, { provider: 'llm_ovh', model: 'llama-70b', purpose: 'fondamentaux', status: 'ok', latency_ms: 1234, tokens_prompt: 210, tokens_completion: 80, cost_eur: 0 }), true);
@@ -187,7 +187,7 @@ test('aiUsage : enregistrement puis synthèse today/7d/30d sans secret', async (
     const cols = ctx.db.prepare('PRAGMA table_info(llm_calls)').all().map((c) => c.name);
     assert.equal(cols.includes('prompt'), false);
     assert.equal(cols.includes('messages'), false);
-    assert.throws(() => periodCutoff('1y'), /Période invalide/);
+    assert.throws(() => periodCutoff('1y'), /Invalid period/);
     const since7 = periodCutoff('7d', new Date('2026-12-17T12:00:00Z'));
     assert.equal(since7, '2026-12-10T12:00:00.000Z');
     const sinceToday = periodCutoff('today', new Date('2026-12-17T12:00:00Z'));
@@ -197,7 +197,7 @@ test('aiUsage : enregistrement puis synthèse today/7d/30d sans secret', async (
 });
 
 test('aiUsage : best-effort sur base sans table (aucune exception)', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-aiusage-notable-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-aiusage-notable-'));
   const dbPath = path.join(tmp, 'fresh.db');
   const db = openDatabase(dbPath);
   try {
@@ -279,7 +279,7 @@ test('LLM usageRecorder : un enregistreur qui lève ne casse jamais l’analyse'
 // ---------------------------------------------------------------------------
 
 test('API : GET /api/v1/charts/{ticker} et /api/v1/ai/usage (200/400/404) + outils MCP', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-chartapi-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-chartapi-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'bk') } });
   const server = createHttpServer(ctx);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -315,8 +315,8 @@ test('API : GET /api/v1/charts/{ticker} et /api/v1/ai/usage (200/400/404) + outi
 
     // Outils MCP : lecture autorisée, scope insuffisant refusé, arguments validés.
     const principal = { actor: 'test:reader', scopes: ['read:data'] };
-    await assert.rejects(invokeMcpTool({ toolName: 'get_chart_series', args: { ticker: 'AIR.PA' }, principal: null, ctx }), /Scope insuffisant/);
-    await assert.rejects(invokeMcpTool({ toolName: 'get_ai_usage', args: {}, principal: null, ctx }), /Scope insuffisant/);
+    await assert.rejects(invokeMcpTool({ toolName: 'get_chart_series', args: { ticker: 'AIR.PA' }, principal: null, ctx }), /Insufficient scope/);
+    await assert.rejects(invokeMcpTool({ toolName: 'get_ai_usage', args: {}, principal: null, ctx }), /Insufficient scope/);
     const series = await invokeMcpTool({ toolName: 'get_chart_series', args: { ticker: 'air.pa', sessions: 30 }, principal, ctx });
     assert.equal(series.ticker, 'AIR.PA');
     assert.equal(series.sessions, 30);

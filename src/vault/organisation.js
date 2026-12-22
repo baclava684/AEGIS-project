@@ -17,8 +17,8 @@ export const NAV_SECTION = 'navigation';
 /** Clés de frontmatter attendues sur toute note générée par l'application. */
 export const STANDARD_FRONTMATTER_KEYS = ['id', 'type', 'created', 'updated', 'source', 'tags'];
 
-export const HOME_NOTE = Object.freeze({ id: 'moc_accueil', filename: 'MOC--Accueil.md', title: 'Accueil AEGIS' });
-export const DASHBOARD_NOTE = Object.freeze({ id: 'moc_tableaux_de_bord', filename: 'MOC--Tableaux-de-bord.md', title: 'Tableaux de bord' });
+export const HOME_NOTE = Object.freeze({ id: 'moc_accueil', filename: 'MOC--Accueil.md', title: 'AEGIS home' });
+export const DASHBOARD_NOTE = Object.freeze({ id: 'moc_tableaux_de_bord', filename: 'MOC--Tableaux-de-bord.md', title: 'Dashboards' });
 
 /**
  * Tableaux de bord natifs Obsidian (Bases, plugin cœur, Obsidian ≥ 1.9) embarqués dans des blocs ```base.
@@ -27,15 +27,15 @@ export const DASHBOARD_NOTE = Object.freeze({ id: 'moc_tableaux_de_bord', filena
  * Syntaxe : https://help.obsidian.md/bases/syntax (filters and/or/not, views table, groupBy, order, limit).
  */
 export const DASHBOARD_SPECS = Object.freeze([
-  { key: 'projets', title: 'Projets et statut de développement', types: ['project'], groupBy: 'status', columns: ['status', 'updated'] },
+  { key: 'projets', title: 'Projects and development status', types: ['project'], groupBy: 'status', columns: ['status', 'updated'] },
   { key: 'recherche', title: 'Recherche quantitative', types: ['research', 'model', 'feature', 'lesson', 'calibration'], groupBy: 'type', columns: ['type', 'status', 'updated'] },
-  { key: 'experiences', title: 'Expériences', types: ['experiment'], groupBy: 'status', columns: ['status', 'confidence', 'updated'] },
-  { key: 'previsions', title: 'Prévisions et recommandations', types: ['forecast', 'recommendation'], groupBy: 'type', columns: ['ticker', 'status', 'confidence', 'updated'] },
-  { key: 'intelligence', title: 'Intelligence de marché', types: ['news', 'macro', 'dividend', 'market_event', 'earnings'], groupBy: 'type', columns: ['ticker', 'status', 'updated'] },
-  { key: 'strategies', title: 'Stratégies et Discord', types: ['strategy', 'discord_source', 'discord_contributor', 'discord_forecast'], groupBy: 'type', columns: ['status', 'updated'] },
-  { key: 'securite', title: 'Sécurité', types: ['security_incident'], groupBy: 'status', columns: ['status', 'updated'] },
-  { key: 'decisions', title: 'Décisions', types: ['architecture_decision', 'adr', 'decision'], groupBy: 'status', columns: ['type', 'status', 'updated'] },
-  { key: 'integrations', title: 'Intégrations API', types: ['api_provider'], groupBy: 'status', columns: ['status', 'updated'] },
+  { key: 'experiences', title: 'Experiments', types: ['experiment'], groupBy: 'status', columns: ['status', 'confidence', 'updated'] },
+  { key: 'previsions', title: 'Forecasts and recommendations', types: ['forecast', 'recommendation'], groupBy: 'type', columns: ['ticker', 'status', 'confidence', 'updated'] },
+  { key: 'intelligence', title: 'Market intelligence', types: ['news', 'macro', 'dividend', 'market_event', 'earnings'], groupBy: 'type', columns: ['ticker', 'status', 'updated'] },
+  { key: 'strategies', title: 'Strategies and Discord', types: ['strategy', 'discord_source', 'discord_contributor', 'discord_forecast'], groupBy: 'type', columns: ['status', 'updated'] },
+  { key: 'securite', title: 'Security', types: ['security_incident'], groupBy: 'status', columns: ['status', 'updated'] },
+  { key: 'decisions', title: 'Decisions', types: ['architecture_decision', 'adr', 'decision'], groupBy: 'status', columns: ['type', 'status', 'updated'] },
+  { key: 'integrations', title: 'API integrations', types: ['api_provider'], groupBy: 'status', columns: ['status', 'updated'] },
 ]);
 const DASHBOARD_ROW_LIMIT = 200;
 
@@ -50,75 +50,75 @@ export const HUB_SPECS = Object.freeze([
     key: 'entreprises',
     id: 'moc_entreprises',
     filename: 'MOC--Entreprises.md',
-    title: 'Entreprises & secteurs',
-    description: 'Fiches sociétés, secteurs, résultats publiés et historique.',
+    title: 'Companies & sectors',
+    description: 'Company briefs, sectors, published results and history.',
     sections: [
-      { label: 'Entreprises suivies', types: ['company'], folders: ['01_Entreprises'] },
-      { label: 'Secteurs', types: ['sector'], folders: [] },
-      { label: 'Résultats publiés', types: ['earnings'], folders: ['03_Resultats'], recentFirst: true },
-      { label: 'Historique', types: ['history'], folders: ['02_Historique'] },
+      { label: 'Tracked companies', types: ['company'], folders: ['01_Entreprises'] },
+      { label: 'Sectors', types: ['sector'], folders: [] },
+      { label: 'Published results', types: ['earnings'], folders: ['03_Resultats'], recentFirst: true },
+      { label: 'History', types: ['history'], folders: ['02_Historique'] },
     ],
   },
   {
     key: 'previsions',
     id: 'moc_previsions',
     filename: 'MOC--Previsions-Recommandations.md',
-    title: 'Prévisions & recommandations',
-    description: 'Prévisions probabilistes (P10/P50/P90) et recommandations associées.',
+    title: 'Forecasts & recommendations',
+    description: 'Probabilistic forecasts (P10/P50/P90) and associated recommendations.',
     sections: [
-      { label: 'Prévisions', types: ['forecast'], folders: ['05_Previsions'], recentFirst: true },
-      { label: 'Recommandations', types: ['recommendation'], folders: ['06_Recommandations'], recentFirst: true },
+      { label: 'Forecasts', types: ['forecast'], folders: ['05_Previsions'], recentFirst: true },
+      { label: 'Recommendations', types: ['recommendation'], folders: ['06_Recommandations'], recentFirst: true },
     ],
   },
   {
     key: 'strategies',
     id: 'moc_strategies',
     filename: 'MOC--Strategies-Discord.md',
-    title: 'Stratégies & Discord',
-    description: 'Stratégies de portefeuille et sources Discord autorisées (serveurs, contributeurs, signaux).',
+    title: 'Strategies & Discord',
+    description: 'Portfolio strategies and authorized Discord sources (servers, contributors, signals).',
     sections: [
-      { label: 'Stratégies', types: ['strategy'], folders: ['07_Strategies'] },
+      { label: 'Strategies', types: ['strategy'], folders: ['07_Strategies'] },
       { label: 'Serveurs Discord', types: ['discord_source'], folders: ['10_Discord'] },
-      { label: 'Contributeurs Discord', types: ['discord_contributor'], folders: [] },
-      { label: 'Signaux Discord', types: ['discord_forecast'], folders: [], recentFirst: true },
+      { label: 'Discord contributors', types: ['discord_contributor'], folders: [] },
+      { label: 'Discord signals', types: ['discord_forecast'], folders: [], recentFirst: true },
     ],
   },
   {
     key: 'recherche',
     id: 'moc_recherche',
     filename: 'MOC--Recherche-Experiences.md',
-    title: 'Recherche & expériences',
-    description: 'Apprentissage, calibration, recherches, modèles, features et expériences.',
+    title: 'Research & experiments',
+    description: 'Learning, calibration, research, models, features and experiments.',
     sections: [
       { label: 'Apprentissage & calibration', types: ['lesson', 'calibration'], folders: ['11_Apprentissage'], recentFirst: true },
       { label: 'Recherches', types: ['research'], folders: [] },
-      { label: 'Modèles', types: ['model'], folders: [] },
+      { label: 'Models', types: ['model'], folders: [] },
       { label: 'Features', types: ['feature'], folders: [] },
-      { label: 'Expériences', types: ['experiment'], folders: [], recentFirst: true },
+      { label: 'Experiments', types: ['experiment'], folders: [], recentFirst: true },
     ],
   },
   {
     key: 'intelligence',
     id: 'moc_intelligence',
     filename: 'MOC--Intelligence-Marche.md',
-    title: 'Intelligence de marché',
-    description: 'Actualités, macro, dividendes, événements de marché, initiés, déclarations politiques et alertes.',
+    title: 'Market intelligence',
+    description: 'News, macro, dividends, market events, insiders, political disclosures and alerts.',
     sections: [
-      { label: 'Actualités', types: ['news'], folders: ['09_Actualites'], recentFirst: true },
+      { label: 'News', types: ['news'], folders: ['09_Actualites'], recentFirst: true },
       { label: 'Macro', types: ['macro'], folders: ['08_Macro_Secteurs'] },
-      { label: 'Dividendes', types: ['dividend'], folders: ['04_Dividendes'], recentFirst: true },
-      { label: 'Événements de marché', types: ['market_event'], folders: [], recentFirst: true },
-      { label: 'Initiés, déclarations politiques & alertes', types: ['insider', 'political', 'alert'], folders: [], recentFirst: true },
+      { label: 'Dividends', types: ['dividend'], folders: ['04_Dividendes'], recentFirst: true },
+      { label: 'Market events', types: ['market_event'], folders: [], recentFirst: true },
+      { label: 'Insiders, political disclosures & alerts', types: ['insider', 'political', 'alert'], folders: [], recentFirst: true },
     ],
   },
   {
     key: 'rapports',
     id: 'moc_rapports',
     filename: 'MOC--Rapports-Journal.md',
-    title: 'Rapports & journal',
-    description: 'Rapports hebdomadaires validés et billets du journal.',
+    title: 'Reports & journal',
+    description: 'Validated weekly reports and journal entries.',
     sections: [
-      { label: 'Rapports hebdomadaires', types: ['weekly_report'], folders: ['12_Rapports_Hebdo'], recentFirst: true },
+      { label: 'Weekly reports', types: ['weekly_report'], folders: ['12_Rapports_Hebdo'], recentFirst: true },
       { label: 'Journal', types: ['journal'], folders: ['15_Journal'], recentFirst: true },
     ],
   },
@@ -126,26 +126,26 @@ export const HUB_SPECS = Object.freeze([
     key: 'decisions',
     id: 'moc_decisions',
     filename: 'MOC--Decisions-ADR.md',
-    title: 'Décisions, ADR & technique',
-    description: "Décisions d'architecture, projets, dépôts, fournisseurs d'API et incidents de sécurité.",
+    title: 'Decisions, ADR & technical',
+    description: 'Architecture decisions, projects, repositories, API providers and security incidents.',
     sections: [
-      { label: "Décisions d'architecture (ADR)", types: ['architecture_decision', 'adr', 'decision'], folders: [], recentFirst: true },
+      { label: 'Architecture decisions (ADR)', types: ['architecture_decision', 'adr', 'decision'], folders: [], recentFirst: true },
       { label: 'Projets', types: ['project'], folders: [] },
-      { label: 'Dépôts', types: ['repository'], folders: [] },
-      { label: "Fournisseurs d'API", types: ['api_provider'], folders: [] },
-      { label: 'Incidents de sécurité', types: ['security_incident'], folders: [], recentFirst: true },
+      { label: 'Repositories', types: ['repository'], folders: [] },
+      { label: 'API providers', types: ['api_provider'], folders: [] },
+      { label: 'Security incidents', types: ['security_incident'], folders: [], recentFirst: true },
     ],
   },
   {
     key: 'modeles',
     id: 'moc_modeles',
     filename: 'MOC--Modeles.md',
-    title: 'Modèles de notes',
-    description: 'Modèles disponibles dans 13_Templates (plugin « Modèles » d’Obsidian).',
+    title: 'Note templates',
+    description: 'Templates available in 13_Templates (Obsidian “Templates” plugin).',
     templates: true,
     sections: [
-      { label: 'Modèles AEGIS', types: [], folders: [] },
-      { label: 'Autres modèles', types: [], folders: [] },
+      { label: 'AEGIS templates', types: [], folders: [] },
+      { label: 'Other templates', types: [], folders: [] },
     ],
   },
 ]);
@@ -157,7 +157,7 @@ const frontmatterHeader = (spec) => [
   'ticker: null',
   'created: "{{date:YYYY-MM-DD}}"',
   'updated: "{{date:YYYY-MM-DD}}"',
-  'source: { name: "saisie manuelle", url: null, retrieved_at: null }',
+  'source: { name: "manual entry", url: null, retrieved_at: null }',
   `status: ${spec.status}`,
   'links: []',
   `tags: ${JSON.stringify(spec.tags)}`,
@@ -170,118 +170,118 @@ const frontmatterHeader = (spec) => [
 export const TEMPLATE_SPECS = Object.freeze([
   {
     id: 'template_projet', filename: 'TEMPLATE--projet.md', label: 'Projet', type: 'project', status: 'brouillon', tags: ['projet'],
-    purpose: 'cadrer un projet (objectif, périmètre, jalons).',
+    purpose: 'frame a project (objective, scope, milestones).',
     sections: [
-      ['Objectif', ['Problème traité :', 'Résultat attendu (mesurable) :']],
-      ['Périmètre', ['Inclus :', 'Exclus :']],
-      ['Livrables & jalons', ['- [ ] Jalon 1 — date cible :']],
-      ['Risques & dépendances', ['Risque :', 'Mitigation :']],
-      ['Liens', ['Dépôts : ', 'Décisions (ADR) : ']],
+      ['Objective', ['Problem addressed:', 'Expected result (measurable):']],
+      ['Scope', ['Included:', 'Excluded:']],
+      ['Livrables & jalons', ['- [ ] Milestone 1 — target date:']],
+      ['Risks & dependencies', ['Risque :', 'Mitigation :']],
+      ['Links', ['Repositories: ', 'Decisions (ADR): ']],
     ],
   },
   {
-    id: 'template_depot', filename: 'TEMPLATE--depot.md', label: 'Dépôt', type: 'repository', status: 'actif', tags: ['depot'],
-    purpose: 'documenter un dépôt de code et son rôle.',
+    id: 'template_depot', filename: 'TEMPLATE--depot.md', label: 'Repository', type: 'repository', status: 'actif', tags: ['depot'],
+    purpose: 'document a code repository and its role.',
     sections: [
-      ['Identité', ['URL du dépôt :', 'Branche par défaut :', 'Licence :']],
-      ['Stack', ['Langage & runtime :', 'Dépendances notables :']],
-      ['Rôle dans Méridien', ['Fonction :', 'Modules consommateurs :']],
-      ['Vérification', ['Commande de test :', 'Dernière vérification :']],
-      ['Points d’attention', ['Dette connue :']],
+      ['Identity', ['Repository URL:', 'Default branch:', 'Licence :']],
+      ['Stack', ['Language & runtime:', 'Notable dependencies:']],
+      ['Role in AEGIS', ['Function:', 'Modules consommateurs :']],
+      ['Verification', ['Test command:', 'Last verification:']],
+      ['Points d’attention', ['Known debt:']],
     ],
   },
   {
     id: 'template_recherche', filename: 'TEMPLATE--recherche.md', label: 'Recherche', type: 'research', status: 'en_cours', tags: ['recherche'],
-    purpose: 'formaliser une question de recherche et ses résultats.',
+    purpose: 'formalize a research question and its results.',
     sections: [
-      ['Question de recherche', ['Question :', 'Hypothèse :']],
-      ['Données & sources', ['Sources (provenance, licence) :', 'Disponibilité point-in-time :']],
-      ['Méthode', ['Protocole :', 'Biais anticipés (look-ahead, survivant) :']],
-      ['Résultats', ['Résultat : Donnée manquante']],
-      ['Limites & suites', ['Limites :', 'Prochaine étape :']],
+      ['Question de recherche', ['Question :', 'Hypothesis:']],
+      ['Data & sources', ['Sources (provenance, licence) :', 'Point-in-time availability:']],
+      ['Method', ['Protocol:', 'Anticipated biases (look-ahead, survivorship):']],
+      ['Results', ['Result: Missing data']],
+      ['Limits & next steps', ['Limits:', 'Next step:']],
     ],
   },
   {
-    id: 'template_modele', filename: 'TEMPLATE--modele.md', label: 'Modèle', type: 'model', status: 'brouillon', tags: ['modele'],
-    purpose: 'décrire un modèle quantitatif et sa validation.',
+    id: 'template_modele', filename: 'TEMPLATE--modele.md', label: 'Model', type: 'model', status: 'brouillon', tags: ['modele'],
+    purpose: 'describe a quantitative model and its validation.',
     sections: [
-      ['Objectif de prévision', ['Cible :', 'Horizon :']],
-      ['Entrées', ['Features utilisées :', 'Fréquence & disponibilité :']],
-      ['Méthode', ['Algorithme :', 'Hyperparamètres :']],
-      ['Validation', ['Schéma (walk-forward, purge, embargo) :', 'Métriques hors échantillon :', 'Calibration (Brier, couverture P10–P90) :']],
-      ['Statut & limites', ['Statut de déploiement :', 'Limites connues :']],
+      ['Forecasting objective', ['Target:', 'Horizon :']],
+      ['Inputs', ['Features used:', 'Frequency & availability:']],
+      ['Method', ['Algorithm:', 'Hyperparameters:']],
+      ['Validation', ['Scheme (walk-forward, purge, embargo):', 'Out-of-sample metrics:', 'Calibration (Brier, P10–P90 coverage):']],
+      ['Status & limits', ['Deployment status:', 'Known limits:']],
     ],
   },
   {
     id: 'template_feature', filename: 'TEMPLATE--feature.md', label: 'Feature', type: 'feature', status: 'brouillon', tags: ['feature'],
-    purpose: 'spécifier une variable explicative sans fuite temporelle.',
+    purpose: 'specify an explanatory variable without temporal leakage.',
     sections: [
-      ['Définition', ['Nom technique :', 'Formule :']],
-      ['Source & disponibilité', ['Source :', 'Date de disponibilité (point-in-time) :', 'Fenêtre de calcul :']],
-      ['Contrôles', ['Test anti look-ahead :', 'Valeurs manquantes (null, jamais 0) :']],
-      ['Utilisation', ['Modèles consommateurs :']],
+      ['Definition', ['Technical name:', 'Formule :']],
+      ['Source & availability', ['Source:', 'Availability date (point-in-time):', 'Calculation window:']],
+      ['Checks', ['Test anti look-ahead :', 'Missing values (null, never 0):']],
+      ['Usage', ['Consumer models:']],
     ],
   },
   {
-    id: 'template_experience', filename: 'TEMPLATE--experience.md', label: 'Expérience', type: 'experiment', status: 'planifiee', tags: ['experience'],
-    purpose: 'tracer une expérience reproductible.',
+    id: 'template_experience', filename: 'TEMPLATE--experience.md', label: 'Experiment', type: 'experiment', status: 'planifiee', tags: ['experience'],
+    purpose: 'record a reproducible experiment.',
     sections: [
-      ['Hypothèse', ['Hypothèse testée :', 'Critère de réussite défini avant exécution :']],
-      ['Protocole', ['Jeu de données & période :', 'Commande exécutée :', 'Commit :']],
-      ['Résultats', ['Métriques : Donnée manquante', 'Intervalle de confiance :']],
-      ['Conclusion', ['Hypothèse retenue / rejetée :', 'Décision prise :']],
+      ['Hypothesis', ['Hypothesis tested:', 'Success criterion defined before execution:']],
+      ['Protocol', ['Dataset & period:', 'Command executed:', 'Commit :']],
+      ['Results', ['Metrics: Missing data', 'Confidence interval:']],
+      ['Conclusion', ['Hypothesis retained / rejected:', 'Decision taken:']],
     ],
   },
   {
-    id: 'template_strategie', filename: 'TEMPLATE--strategie.md', label: 'Stratégie', type: 'strategy', status: 'proposée', tags: ['strategie'],
-    purpose: 'documenter une stratégie, ses contraintes et son invalidation.',
+    id: 'template_strategie', filename: 'TEMPLATE--strategie.md', label: 'Strategy', type: 'strategy', status: 'proposée', tags: ['strategie'],
+    purpose: 'document a strategy, its constraints and its invalidation.',
     sections: [
-      ['Thèse', ['Thèse :', 'Horizon :']],
-      ['Univers & règles', ['Univers :', 'Règles d’entrée :', 'Règles de sortie :']],
-      ['Contraintes de risque', ['Volatilité cible :', 'Poids maximal par ligne :', 'Drawdown toléré :']],
-      ['Allocation', ['- [[TICKER]] : poids — justification']],
-      ['Invalidation & suivi', ['Condition d’invalidation :', 'Date de revue :']],
+      ['Thesis', ['Thesis:', 'Horizon :']],
+      ['Universe & rules', ['Universe:', 'Entry rules:', 'Exit rules:']],
+      ['Risk constraints', ['Target volatility:', 'Maximum weight per holding:', 'Tolerated drawdown:']],
+      ['Allocation', ['- [[TICKER]]: weight — rationale']],
+      ['Invalidation & monitoring', ['Condition d’invalidation :', 'Review date:']],
     ],
   },
   {
-    id: 'template_evenement_marche', filename: 'TEMPLATE--evenement-marche.md', label: 'Événement de marché', type: 'market_event', status: 'ouvert', tags: ['evenement-marche'],
-    purpose: 'consigner un événement de marché et ses effets.',
+    id: 'template_evenement_marche', filename: 'TEMPLATE--evenement-marche.md', label: 'Market event', type: 'market_event', status: 'ouvert', tags: ['evenement-marche'],
+    purpose: 'record a market event and its effects.',
     sections: [
-      ['Événement', ['Date :', 'Description :', 'Source (URL, date de collecte) :']],
-      ['Exposition', ['Tickers concernés :', 'Secteurs concernés :']],
-      ['Impact attendu', ['Direction :', 'Durée estimée :', 'Prévisions à revoir :']],
-      ['Suivi', ['Constat a posteriori :']],
+      ['Event', ['Date :', 'Description :', 'Source (URL, collection date):']],
+      ['Exposure', ['Tickers concerned:', 'Sectors concerned:']],
+      ['Expected impact', ['Direction :', 'Estimated duration:', 'Forecasts to review:']],
+      ['Monitoring', ['After-the-fact finding:']],
     ],
   },
   {
-    id: 'template_fournisseur_api', filename: 'TEMPLATE--fournisseur-api.md', label: 'Fournisseur API', type: 'api_provider', status: 'evaluation', tags: ['fournisseur-api'],
-    purpose: 'évaluer une source de données externe. Ne jamais coller de clé ni de jeton dans cette note.',
+    id: 'template_fournisseur_api', filename: 'TEMPLATE--fournisseur-api.md', label: 'API provider', type: 'api_provider', status: 'evaluation', tags: ['fournisseur-api'],
+    purpose: 'assess an external data source. Never paste a key or a token into this note.',
     sections: [
-      ['Identité', ['Nom :', 'Documentation :', 'Variable de configuration (.env, sans valeur) :']],
-      ['Conditions', ['Licence & conditions d’usage :', 'Limites de débit :', 'Coût :']],
-      ['Données couvertes', ['Périmètre :', 'Fréquence :', 'Disponibilité point-in-time :']],
-      ['Fiabilité', ['Incidents observés :', 'Disjoncteur (CircuitBreaker) :']],
+      ['Identity', ['Name:', 'Documentation :', 'Configuration variable (.env, no value):']],
+      ['Conditions', ['Licence & terms of use:', 'Rate limits:', 'Cost:']],
+      ['Data covered', ['Scope:', 'Frequency:', 'Point-in-time availability:']],
+      ['Reliability', ['Observed incidents:', 'Circuit breaker (CircuitBreaker):']],
     ],
   },
   {
-    id: 'template_incident_securite', filename: 'TEMPLATE--incident-securite.md', label: 'Incident sécurité', type: 'security_incident', status: 'ouvert', tags: ['incident-securite'],
-    purpose: 'suivre un incident de sécurité. Ne jamais coller de secret, de jeton ou de mot de passe.',
+    id: 'template_incident_securite', filename: 'TEMPLATE--incident-securite.md', label: 'Security incident', type: 'security_incident', status: 'ouvert', tags: ['incident-securite'],
+    purpose: 'track a security incident. Never paste a secret, a token or a password.',
     sections: [
-      ['Détection', ['Date de détection :', 'Gravité (faible / moyenne / élevée / critique) :', 'Détecté par :']],
-      ['Description & périmètre', ['Description :', 'Systèmes et données concernés :']],
-      ['Actions', ['Actions immédiates (révocation, rotation) :', 'Cause racine :', 'Actions correctives :']],
-      ['Clôture', ['Date de clôture :', 'Leçons retenues :']],
+      ['Detection', ['Detection date:', 'Severity (low / medium / high / critical):', 'Detected by:']],
+      ['Description & scope', ['Description :', 'Systems and data concerned:']],
+      ['Actions', ['Immediate actions (revocation, rotation):', 'Root cause:', 'Actions correctives :']],
+      ['Closure', ['Closure date:', 'Lessons learned:']],
     ],
   },
   {
-    id: 'template_decision_architecture', filename: 'TEMPLATE--decision-architecture.md', label: "Décision d'architecture", type: 'architecture_decision', status: 'proposée', tags: ['adr', 'decision'],
-    purpose: 'consigner une décision d’architecture (format ADR).',
+    id: 'template_decision_architecture', filename: 'TEMPLATE--decision-architecture.md', label: 'Architecture decision', type: 'architecture_decision', status: 'proposée', tags: ['adr', 'decision'],
+    purpose: 'record an architecture decision (ADR format).',
     sections: [
-      ['Contexte', ['Problème :', 'Contraintes :']],
-      ['Décision', ['Décision retenue :']],
-      ['Alternatives considérées', ['Option A :', 'Option B :']],
-      ['Conséquences', ['Positives :', 'Négatives & dette assumée :']],
-      ['Statut', ['Statut (proposée / acceptée / remplacée) :', 'Remplace / remplacée par :']],
+      ['Context', ['Problem:', 'Constraints:']],
+      ['Decision', ['Chosen decision:']],
+      ['Alternatives considered', ['Option A :', 'Option B :']],
+      ['Consequences', ['Positives :', 'Negative & accepted debt:']],
+      ['Status', ['Status (proposed / accepted / superseded):', 'Supersedes / superseded by:']],
     ],
   },
 ]);
@@ -292,12 +292,12 @@ export function templateDocument(spec) {
   return `${frontmatterHeader(spec)}
 # {{title}}
 
-> Modèle AEGIS « ${spec.label} » : ${spec.purpose}
-> Valeur inconnue : écrire « Donnée manquante », jamais 0.
+> AEGIS template “${spec.label}”: ${spec.purpose}
+> Unknown value: write “Missing data”, never 0.
 
 ${body}
 
-## Notes personnelles
+## Personal notes
 <!-- HUMAN:START -->
 
 <!-- HUMAN:END -->
@@ -321,7 +321,7 @@ export function wikilink(rel, label = null) {
 
 function displayLabel(rel) {
   const base = noteBasename(rel);
-  return base === '_Index' ? 'Index des entreprises' : base;
+  return base === '_Index' ? 'Company index' : base;
 }
 
 /**
@@ -342,7 +342,7 @@ export function classifyVaultNotes(files, entries = []) {
       for (const folder of section.folders) folderRoute.set(folder, [hub.key, i]);
     });
   }
-  const templateNames = new Set([...TEMPLATE_SPECS.map((t) => t.filename), 'TEMPLATE--note-meridien.md']);
+  const templateNames = new Set([...TEMPLATE_SPECS.map((t) => t.filename), 'TEMPLATE--note-aegis.md']);
   const inbox = [];
   const unclassified = [];
   let conflicts = 0;
@@ -371,14 +371,14 @@ export function classifyVaultNotes(files, entries = []) {
   return { hubs, inbox, unclassified, conflicts, keyNotes, typeCounts };
 }
 
-function renderList(rels, { recentFirst = false, emptyText = '_Aucune note pour l’instant._' } = {}) {
+function renderList(rels, { recentFirst = false, emptyText = '_No note yet._' } = {}) {
   if (!rels.length) return `- ${emptyText}`;
   const sorted = [...rels].sort((a, b) => {
     const cmp = noteBasename(a).localeCompare(noteBasename(b), 'fr') || a.localeCompare(b);
     return recentFirst ? -cmp : cmp;
   });
   const shown = sorted.slice(0, MAX_LINKS_PER_SECTION).map((rel) => `- ${wikilink(rel, displayLabel(rel))}`);
-  if (sorted.length > MAX_LINKS_PER_SECTION) shown.push(`- … et ${sorted.length - MAX_LINKS_PER_SECTION} autres notes (parcourir le dossier d’origine).`);
+  if (sorted.length > MAX_LINKS_PER_SECTION) shown.push(`- … and ${sorted.length - MAX_LINKS_PER_SECTION} more notes (browse the source folder).`);
   return shown.join('\n');
 }
 
@@ -389,12 +389,12 @@ export function hubNoteCount(hubKey, plan) {
 /** Corps AUTO d'une carte de domaine : déterministe (aucune date), donc stable entre deux exécutions. */
 export function renderHubBody(hub, plan, { templateLink = null } = {}) {
   const lists = plan.hubs[hub.key];
-  const parts = [`# ${hub.title}`, '', `> Carte de contenu générée par AEGIS : ${hub.description} Seules les notes existantes sont liées ; ajoutez vos propres liens dans « Notes personnelles ».`];
+  const parts = [`# ${hub.title}`, '', `> Map of content generated by AEGIS: ${hub.description} Only existing notes are linked; add your own links under “Personal notes”.`];
   hub.sections.forEach((section, i) => {
     parts.push('', `## ${section.label} (${lists[i].length})`, renderList(lists[i], { recentFirst: section.recentFirst }));
   });
   if (hub.key === 'decisions' && templateLink && hubNoteCount('decisions', plan) === 0) {
-    parts.push('', `Pour consigner une première décision : ${templateLink}.`);
+    parts.push('', `To record a first decision: ${templateLink}.`);
   }
   return parts.join('\n');
 }
@@ -404,28 +404,28 @@ export function renderHomeBody(plan, hubLinks, { dashboardRel = null } = {}) {
   const parts = [
     `# ${HOME_NOTE.title}`,
     '',
-    '> Point d’entrée du vault. Les dossiers numérotés restent inchangés ; cette page et les cartes de contenu de `00_Home/` sont régénérées par AEGIS à chaque synchronisation.',
+    '> Vault entry point. The numbered folders stay unchanged; this page and the maps of content in `00_Home/` are regenerated by AEGIS at each synchronization.',
     '',
-    '## Cartes de contenu',
+    '## Maps of content',
   ];
-  if (!hubLinks.length) parts.push('- _Aucune carte disponible._');
+  if (!hubLinks.length) parts.push('- _No map available._');
   for (const { hub, rel } of hubLinks) {
     parts.push(`- ${wikilink(rel, hub.title)} — ${hubNoteCount(hub.key, plan)} note(s) · ${hub.description}`);
   }
-  if (dashboardRel) parts.push(`- ${wikilink(dashboardRel, DASHBOARD_NOTE.title)} — vues natives Obsidian (Bases) par type et statut.`);
+  if (dashboardRel) parts.push(`- ${wikilink(dashboardRel, DASHBOARD_NOTE.title)} — native Obsidian views (Bases) by type and status.`);
   const keys = [
-    [plan.keyNotes.index, 'Index des entreprises'],
+    [plan.keyNotes.index, 'Company index'],
     [plan.keyNotes.calibration, 'Scorecard de calibration'],
-    [plan.keyNotes.latestReport, `Dernier rapport hebdomadaire (${plan.keyNotes.latestReport ? noteBasename(plan.keyNotes.latestReport) : ''})`],
+    [plan.keyNotes.latestReport, `Latest weekly report (${plan.keyNotes.latestReport ? noteBasename(plan.keyNotes.latestReport) : ''})`],
   ].filter(([rel]) => rel);
-  parts.push('', '## Notes clés', keys.length ? keys.map(([rel, label]) => `- ${wikilink(rel, label)}`).join('\n') : '- _Aucune note clé pour l’instant._');
-  parts.push('', `## Boîte de réception (${plan.inbox.length})`, renderList(plan.inbox, { emptyText: 'Rien à trier.' }));
-  parts.push(`- Conflits AUTO en attente d’examen dans \`00_Inbox/conflicts/\` : ${plan.conflicts}`);
-  parts.push('', `## Notes non classées (${plan.unclassified.length})`, renderList(plan.unclassified, { emptyText: 'Aucune.' }));
-  parts.push('', '## Règles du vault',
-    '- Le contenu entre `HUMAN:START` et `HUMAN:END` n’est jamais modifié par le moteur.',
-    '- Les blocs `AUTO` sont régénérés ; une modification manuelle y est sauvegardée en conflit dans `00_Inbox/conflicts/`.',
-    '- Audit en lecture seule : `npm run vault:audit`.');
+  parts.push('', '## Key notes', keys.length ? keys.map(([rel, label]) => `- ${wikilink(rel, label)}`).join('\n') : '- _No key note yet._');
+  parts.push('', `## Inbox (${plan.inbox.length})`, renderList(plan.inbox, { emptyText: 'Nothing to sort.' }));
+  parts.push(`- AUTO conflicts awaiting review in \`00_Inbox/conflicts/\`: ${plan.conflicts}`);
+  parts.push('', `## Unclassified notes (${plan.unclassified.length})`, renderList(plan.unclassified, { emptyText: 'None.' }));
+  parts.push('', '## Vault rules',
+    '- Content between `HUMAN:START` and `HUMAN:END` is never modified by the engine.',
+    '- `AUTO` blocks are regenerated; a manual change made there is saved as a conflict in `00_Inbox/conflicts/`.',
+    '- Read-only audit: `npm run vault:audit`.');
   return parts.join('\n');
 }
 
@@ -463,9 +463,9 @@ export function renderDashboardsBody(plan) {
   const parts = [
     `# ${DASHBOARD_NOTE.title}`,
     '',
-    '> Vues natives Obsidian (plugin cœur **Bases**, Obsidian ≥ 1.9). Sans ce plugin, chaque bloc s’affiche comme du code :',
-    '> les cartes de contenu de `00_Home/` restent la navigation de référence. Les comptes indiqués sont ceux de l’index',
-    '> `vault_index.json` à la dernière synchronisation ; les tableaux, eux, se recalculent en direct dans Obsidian.',
+    '> Native Obsidian views (**Bases** core plugin, Obsidian ≥ 1.9). Without this plugin, each block is displayed as code:',
+    '> the maps of content in `00_Home/` remain the reference navigation. The counts shown are those of the',
+    '> `vault_index.json` index at the last synchronization; the tables themselves are recalculated live in Obsidian.',
   ];
   for (const spec of DASHBOARD_SPECS) {
     const total = spec.types.reduce((sum, type) => sum + (counts[type] || 0), 0);

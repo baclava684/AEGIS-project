@@ -1,45 +1,45 @@
-# ADR-013 — Neutralisation du momentum individuel non validé
+# ADR-013 — Neutralization of the unvalidated individual momentum
 
-- **Date** : 2026-12-14
-- **Statut** : accepté
-- **Périmètre** : couche 6 du pipeline de prévision
+- **Date**: 2026-12-14
+- **Status**: accepted
+- **Scope**: layer 6 of the forecasting pipeline
 
-## Contexte
+## Context
 
-La couche nommée `secteur` calculait `mom30` à partir des cours du titre
-analysé, puis affichait le nombre de pairs suivis sans comparer leurs
-rendements. Elle n'était donc pas sectorielle. Le rapport de mesure
-`docs/BENCHMARKS.md` §7.8 ne démontre pas de valeur prédictive robuste pour ce
-tilt : l'IC de rang est proche de zéro aux trois horizons et l'effet
-observé dépend de la dérive haussière du marché.
+The layer named `secteur` computed `mom30` from the prices of the analyzed
+stock, then displayed the number of peers followed without comparing their
+returns. It was therefore not sector-based. The measurement report
+`docs/BENCHMARKS.md` §7.8 does not demonstrate a robust predictive value for this
+tilt: the rank IC is close to zero at all three horizons and the observed
+effect depends on the upward drift of the market.
 
-Ce signal entrait néanmoins dans le score composite de production et pouvait
-influencer la prévision comme unique couche active lorsque les autres données
-manquaient.
+This signal nevertheless entered the production composite score and could
+influence the forecast as the only active layer when the other data was
+missing.
 
-## Décision
+## Decision
 
-La couche `secteur` est désormais marquée indisponible (`null`) dans le pipeline.
-Elle est exclue du score et signalée dans `missing_layers`; les analyses qui
-n'ont pas d'autre couverture suffisante restent donc explicitement dégradées.
-Le diagnostic descriptif de momentum reste disponible séparément, mais ne
-confirme pas un signal Discord ni une prévision.
+The `secteur` layer is now marked unavailable (`null`) in the pipeline.
+It is excluded from the score and reported in `missing_layers`; analyses that
+have no other sufficient coverage therefore remain explicitly degraded.
+The descriptive momentum diagnostic remains available separately, but does not
+confirm a Discord signal or a forecast.
 
-La couche ne sera réactivée qu'après :
+The layer will only be reactivated after:
 
-1. une mesure sectorielle réellement relative, bâtie à partir de séries
-   comparables et disponibles à la date d'émission ;
-2. une validation hors échantillon indépendante, incluant des périodes
-   baissières et une comparaison contre une baseline simple ;
-3. des tests de non-anticipation et une mise à jour de la documentation des
-   limites et performances.
+1. a truly relative sector measure, built from comparable series
+   available at the issue date;
+2. an independent out-of-sample validation, including bear periods
+   and a comparison against a simple baseline;
+3. look-ahead tests and an update of the documentation of limits
+   and performance.
 
-## Conséquences
+## Consequences
 
-- Le score composite et les prévisions peuvent changer par rapport aux versions
-  précédentes ; les résultats historiques ne sont pas recalculés.
-- La couverture baisse en l'absence d'autres couches valides, ce qui est
-  préférable à présenter un momentum individuel comme une preuve sectorielle.
-- Le garde-fou Discord ne peut plus être corroboré par cette couche absente ;
-  les fondamentaux ou dividendes doivent suffire, sinon l'action est abaissée.
-- Aucun ordre réel ou promotion automatique n'est introduit.
+- The composite score and the forecasts may change compared with previous
+  versions; historical results are not recomputed.
+- Coverage drops in the absence of other valid layers, which is
+  preferable to presenting an individual momentum as sector evidence.
+- The Discord safeguard can no longer be corroborated by this missing layer;
+  fundamentals or dividends must suffice, otherwise the action is downgraded.
+- No real order or automatic promotion is introduced.

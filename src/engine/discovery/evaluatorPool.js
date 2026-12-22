@@ -12,7 +12,7 @@ const WORKER = fileURLToPath(new URL('./evaluatorWorker.js', import.meta.url));
 
 export class EvaluatorPool {
   constructor({ size, config, bars, dataset }) {
-    if (!Number.isInteger(size) || size < 2 || size > 32) throw new RangeError('Taille de pool entre 2 et 32.');
+    if (!Number.isInteger(size) || size < 2 || size > 32) throw new RangeError('Pool size between 2 and 32.');
     this.workers = [];
     this.queue = [];
     this.pending = new Map();
@@ -23,7 +23,7 @@ export class EvaluatorPool {
       const slot = { worker, busy: null, ready: false };
       worker.on('message', (msg) => this.#onMessage(slot, msg));
       worker.on('error', (err) => this.#fail(slot, err));
-      worker.on('exit', (code) => { if (!this.closed && code !== 0) this.#fail(slot, new Error(`Travailleur arrêté (code ${code}).`)); });
+      worker.on('exit', (code) => { if (!this.closed && code !== 0) this.#fail(slot, new Error(`Worker stopped (code ${code}).`)); });
       this.workers.push(slot);
     }
   }
@@ -60,7 +60,7 @@ export class EvaluatorPool {
   }
 
   evaluate(candidate, options) {
-    if (this.closed) return Promise.reject(new Error('Pool fermé.'));
+    if (this.closed) return Promise.reject(new Error('Pool closed.'));
     return new Promise((resolve, reject) => {
       this.queue.push({ id: this.nextId++, candidate, options, resolve, reject });
       this.#pump();

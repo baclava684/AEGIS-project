@@ -57,7 +57,7 @@ export function evaluationStarts(rows, { warmup, horizonDays, stepDays, maxDates
  * @returns {Object} Variables `buildMarketFeatures`.
  */
 export function featuresAt(rows, start, ticker) {
-  if (!Array.isArray(rows) || !rows[start]) throw new RangeError('featuresAt : indice de séance invalide.');
+  if (!Array.isArray(rows) || !rows[start]) throw new RangeError('featuresAt: invalid session index.');
   const asOf = rows[start].date;
   const now = new Date(`${asOf}T20:00:00Z`);
   const history = rows.slice(0, start + 1);
@@ -76,10 +76,10 @@ function datePositions(rows, ticker) {
   for (let index = 0; index < rows.length; index += 1) {
     const date = rows[index]?.date;
     if (typeof date !== 'string' || positions.has(date)) {
-      throw new RangeError(`Série ${ticker} invalide : date absente ou dupliquée (${date}).`);
+      throw new RangeError(`Invalid series ${ticker}: missing or duplicate date (${date}).`);
     }
     if (previous !== null && date <= previous) {
-      throw new RangeError(`Série ${ticker} non chronologique : ${previous} puis ${date}.`);
+      throw new RangeError(`Series ${ticker} not chronological: ${previous} then ${date}.`);
     }
     positions.set(date, index);
     previous = date;
@@ -117,14 +117,14 @@ export function runForecastEvaluation({
   calibrationEvery = 10,
 }) {
   const { tickers, rowsByTicker } = market;
-  if (!Array.isArray(tickers) || !tickers.length) throw new RangeError('Le marché doit contenir au moins un titre.');
-  if (new Set(tickers).size !== tickers.length) throw new RangeError('Le marché contient des tickers dupliqués.');
+  if (!Array.isArray(tickers) || !tickers.length) throw new RangeError('The market must contain at least one stock.');
+  if (new Set(tickers).size !== tickers.length) throw new RangeError('The market contains duplicate tickers.');
   const reference = rowsByTicker.get(tickers[0]);
-  if (!Array.isArray(reference) || !reference.length) throw new RangeError(`Série de référence absente : ${tickers[0]}.`);
+  if (!Array.isArray(reference) || !reference.length) throw new RangeError(`Missing reference series: ${tickers[0]}.`);
   const starts = evaluationStarts(reference, { warmup, horizonDays, stepDays, maxDates });
   const positionsByTicker = new Map(tickers.map((ticker) => {
     const rows = rowsByTicker.get(ticker);
-    if (!Array.isArray(rows)) throw new RangeError(`Série absente : ${ticker}.`);
+    if (!Array.isArray(rows)) throw new RangeError(`Missing series: ${ticker}.`);
     return [ticker, datePositions(rows, ticker)];
   }));
   const records = Object.fromEntries([...Object.keys(models), ...Object.keys(calibratedModels)].map((name) => [name, []]));
@@ -134,7 +134,7 @@ export function runForecastEvaluation({
   let profile = null;
   let sinceRebuild = Infinity;
   const baseName = Object.keys(models)[0];
-  if (!baseName) throw new RangeError('Au moins un modèle de référence est requis.');
+  if (!baseName) throw new RangeError('At least one baseline model is required.');
 
   for (const start of starts) {
     const asOf = reference[start].date;
@@ -245,7 +245,7 @@ export function runForecastEvaluation({
  */
 export function compareModels(recordsA, recordsB, { blockLength = 1, iterations = 2000, seed = 20261202 } = {}) {
   if (!Array.isArray(recordsA) || !Array.isArray(recordsB) || recordsA.length !== recordsB.length) {
-    throw new RangeError('compareModels : les deux séries doivent avoir la même longueur.');
+    throw new RangeError('compareModels: both series must have the same length.');
   }
   const metrics = ['interval', 'pinball', 'absError', 'covered', 'width', 'direction'];
   const result = {};

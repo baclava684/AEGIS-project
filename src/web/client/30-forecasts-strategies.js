@@ -157,7 +157,7 @@
               ${data.strategies.map((s) => `<tr>
                 <td><strong>${esc(s.name)}</strong><br><span class="t-micro">${esc(s.methodology?.label || t('common.missing'))} · ${esc(s.period || t('strategies.periodUnknown'))}${s.methodology?.demo_data ? ` · ${t('strategies.demoData')}` : ''}${s.methodology?.selection_unverified_data ? ` · ${t('strategies.provenance')}` : ''}${s.methodology?.selection_missing_volatility?.length ? ` · ${t('strategies.selectionRisk')}` : ''}</span><br><span class="t-micro">${esc(String(s.thesis || '').slice(0, 90))}</span></td>
                 <td><span class="c-chip ${s.author === 'engine' ? 'c-chip--estimation' : 'c-chip--fait'}">${esc(s.author)}</span></td>
-                <td class="t-mono">${esc(s.status)}</td>
+                <td class="t-mono">${storedLabel(s.status)}</td>
                 <td class="is-num t-up">${s.cagr !== null ? `${fmt(s.cagr, 1)} %` : t('common.missing')}</td>
                 <td class="is-num">${s.volatility !== null ? `${fmt(s.volatility, 1)} %` : t('common.missing')}</td>
                 <td class="is-num t-accent">${s.sharpe !== null ? fmt(s.sharpe, 2) : t('common.missing')}</td>
@@ -258,7 +258,7 @@
             <tbody>
               ${data.dividends.map((d) => `<tr>
                 <td class="t-mono"><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link style="color:var(--accent);">${esc(d.ticker)}</a></td>
-                <td>${t('calendar.fiscalYear', { n: d.fiscal_year })} · ${esc(d.label)}</td>
+                <td>${t('calendar.fiscalYear', { n: d.fiscal_year })} · ${storedLabel(d.label)}</td>
                 <td class="is-num">${fmt(d.amount)} ${esc(d.currency)}</td>
                 <td class="is-num">${d.yield_pct ? `${fmt(d.yield_pct)} %` : t('common.missing')}</td>
                 <td class="t-mono">${esc(d.announce_date || t('common.na'))}</td>

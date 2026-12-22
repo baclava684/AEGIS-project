@@ -16,12 +16,12 @@ import { mean, spearman, standardDeviation } from './canonical.js';
 
 /** Sépare les dates de développement du holdout final (dernières dates). */
 export function assignFinalHoldout(dataset, { fraction = 0.2, startDate = null, minDates = 20 } = {}) {
-  if (!(fraction > 0 && fraction < 1)) throw new RangeError('fraction de holdout invalide.');
+  if (!(fraction > 0 && fraction < 1)) throw new RangeError('Invalid holdout fraction.');
   const dates = dataset.dates;
   const holdoutCount = Math.max(minDates, Math.ceil(dates.length * fraction));
-  if (holdoutCount >= dates.length - 10) throw new RangeError('Holdout trop grand : développement insuffisant.');
+  if (holdoutCount >= dates.length - 10) throw new RangeError('Holdout too large: insufficient development data.');
   const start = startDate || dates[dates.length - holdoutCount];
-  if (!dates.includes(start)) throw new RangeError(`Date de holdout inconnue : ${start}`);
+  if (!dates.includes(start)) throw new RangeError(`Unknown holdout date: ${start}`);
   const holdoutDates = dates.filter((date) => date >= start);
   const developmentDates = dates.filter((date) => date < start);
   return {
@@ -50,12 +50,12 @@ export function assignFinalHoldout(dataset, { fraction = 0.2, startDate = null, 
  * qu'une fois les candidats figés ; le holdout final reste ensuite intouché.
  */
 export function assignValidationWindow(dataset, { fraction = 0.2, startDate = null, minDates = 20 } = {}) {
-  if (!(fraction > 0 && fraction < 1)) throw new RangeError('fraction de validation invalide.');
+  if (!(fraction > 0 && fraction < 1)) throw new RangeError('Invalid validation fraction.');
   const developmentDates = dataset.developmentDates || dataset.dates;
   const count = Math.max(minDates, Math.ceil(developmentDates.length * fraction));
-  if (count >= developmentDates.length - 10) throw new RangeError('Fenêtre de validation trop grande : recherche insuffisante.');
+  if (count >= developmentDates.length - 10) throw new RangeError('Validation window too large: insufficient research data.');
   const start = startDate || developmentDates[developmentDates.length - count];
-  if (!developmentDates.includes(start)) throw new RangeError(`Date de validation inconnue : ${start}`);
+  if (!developmentDates.includes(start)) throw new RangeError(`Unknown validation date: ${start}`);
   const validationDates = developmentDates.filter((date) => date >= start);
   const searchDates = developmentDates.filter((date) => date < start);
   const validationSet = new Set(validationDates);
@@ -94,13 +94,13 @@ export function panelWalkForwardSplits(dataset, {
 } = {}) {
   const cutoff = holdoutStart || dataset.holdout?.start_date || null;
   const dates = dataset.dates.filter((date) => !cutoff || date < cutoff);
-  if (dates.length < folds + 2) throw new RangeError('Pas assez de dates pour le walk-forward.');
+  if (dates.length < folds + 2) throw new RangeError('Not enough dates for walk-forward.');
   const testPool = testStartDate ? dates.filter((date) => date >= testStartDate) : dates;
-  if (testStartDate && !testPool.length) throw new RangeError(`Fenêtre de validation vide à partir de ${testStartDate}.`);
+  if (testStartDate && !testPool.length) throw new RangeError(`Empty validation window from ${testStartDate}.`);
   const block = testStartDate
     ? Math.floor(testPool.length / folds)
     : Math.floor(dates.length / (folds + 1));
-  if (block < 2) throw new RangeError('Blocs de test trop petits.');
+  if (block < 2) throw new RangeError('Test blocks too small.');
   const dateToIndex = new Map(dataset.dates.map((date, index) => [date, index]));
   const rowsByDate = new Map();
   for (let index = 0; index < dataset.rows.length; index += 1) {
@@ -155,7 +155,7 @@ export function panelWalkForwardSplits(dataset, {
       train_window_dates: trainWindowDates,
     });
   }
-  if (!splits.length) throw new RangeError('Aucun pli exploitable : augmentez l’historique ou réduisez minTrainDates/folds.');
+  if (!splits.length) throw new RangeError('No usable fold: increase the history or reduce minTrainDates/folds.');
   return splits;
 }
 
@@ -291,7 +291,7 @@ export function evaluatePredictions(predictions, {
  */
 export class HoldoutVault {
   constructor(store, datasetId, { maxEvaluations = 1 } = {}) {
-    if (maxEvaluations !== 1) throw new RangeError('Le holdout final exige maxEvaluations = 1.');
+    if (maxEvaluations !== 1) throw new RangeError('The final holdout requires maxEvaluations = 1.');
     this.store = store;
     this.datasetId = datasetId;
     this.maxEvaluations = maxEvaluations;
@@ -310,9 +310,9 @@ export class HoldoutVault {
   evaluateOnce({ candidateId, evaluator }) {
     const existing = this.store.getHoldoutAccess(this.datasetId);
     if (existing) {
-      throw new Error(`Holdout déjà consommé par ${existing.candidate_id} le ${existing.accessed_at}. Toute nouvelle évaluation serait une fuite de sélection.`);
+      throw new Error(`Holdout already consumed by ${existing.candidate_id} on ${existing.accessed_at}. Any new evaluation would be selection leakage.`);
     }
-    if (typeof evaluator !== 'function') throw new TypeError('evaluator doit être une fonction.');
+    if (typeof evaluator !== 'function') throw new TypeError('evaluator must be a function.');
     this.store.reserveHoldoutAccess(this.datasetId, candidateId);
     try {
       const result = evaluator();

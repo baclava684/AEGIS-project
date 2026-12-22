@@ -1,85 +1,83 @@
-# SEC — métadonnées temporelles des transactions
+# SEC — temporal metadata of transactions
 
-14 décembre 2026 · tranche livrée après la reprise persistante de priorité.
+December 14, 2026 · slice delivered after the persistent resumption of priority.
 
-## Changements effectifs
+## Actual changes
 
-Migration additive `011_insider_filing_metadata` : trois colonnes nullable sur
-`insider_transactions`, sans backfill depuis les anciennes dates :
+Additive migration `011_insider_filing_metadata`: three nullable columns on
+`insider_transactions`, with no backfill from the old dates:
 
-| Champ | Signification | Origine |
+| Field | Meaning | Origin |
 |---|---|---|
-| `transaction_date` (existant) | Jour déclaré de la transaction | XML ownership |
-| `filing_date` (existant) | Jour de dépôt déclaré | submissions JSON |
-| `form_type` | `4` ou `4/A`, sinon null | submissions JSON |
-| `accepted_at` | Acceptation fournie, normalisée UTC | `acceptanceDateTime` de submissions |
-| `retrieved_at` | Heure locale de récupération du XML, en UTC | Horloge du collecteur |
-| `created_at` (existant) | Insertion SQLite | Base locale |
+| `transaction_date` (existing) | Declared transaction day | ownership XML |
+| `filing_date` (existing) | Declared filing day | submissions JSON |
+| `form_type` | `4` or `4/A`, otherwise null | submissions JSON |
+| `accepted_at` | Supplied acceptance, normalized to UTC | `acceptanceDateTime` from submissions |
+| `retrieved_at` | Local time the XML was retrieved, in UTC | Collector clock |
+| `created_at` (existing) | SQLite insertion | Local database |
 
-`accepted_at` n’est **pas** une preuve de disponibilité publique instantanée. Ces
-champs ne rendent pas un backtest point-in-time valide. `retrieved_at` est l’heure
-de fin de récupération retenue par l’adaptateur avant extraction, pas la date de
-publication SEC et pas une horloge indépendante certifiée.
+`accepted_at` is **not** proof of instantaneous public availability. These fields
+do not make a point-in-time backtest valid. `retrieved_at` is the retrieval
+completion time recorded by the adapter before extraction, not the SEC
+publication date and not a certified independent clock.
 
-`src/ingestion/secMetadata.js` valide les dates civiles et exige un fuseau explicite
-pour tout horodatage présent. Aucun fuseau implicite de la machine n’est appliqué.
-Une colonne optionnelle absente donne null ; si présente, sa longueur doit être
-alignée avec les autres colonnes SEC. Une valeur malformée fait échouer la lecture
-des métadonnées du titre, sans être transformée en absence d’activité.
+`src/ingestion/secMetadata.js` validates calendar dates and requires an explicit
+time zone for any timestamp present. No implicit machine time zone is applied.
+A missing optional column gives null; if present, its length must be aligned with
+the other SEC columns. A malformed value makes reading the ticker's metadata
+fail, without being turned into an absence of activity.
 
-`insider.js` transmet les métadonnées à chaque ligne extraite. `connectors.js`
-les conserve avec des requêtes liées. Une ligne déjà stockée peut être enrichie
-uniquement dans ses champs de métadonnées encore null : jamais ses montants,
-son code de transaction ou ses métadonnées déjà connues. Un enrichissement compte
-comme une ligne modifiée dans le compteur existant ; une répétition identique
-compte zéro. La première récupération connue est donc préservée.
+`insider.js` passes the metadata to each extracted row. `connectors.js` stores it
+with bound queries. An already stored row can be enriched only in its metadata
+fields that are still null: never its amounts, its transaction code or already
+known metadata. An enrichment counts as one modified row in the existing counter;
+an identical repeat counts zero. The first known retrieval is therefore preserved.
 
-Les réponses API existantes, ainsi que les lectures MCP des lignes complètes,
-peuvent exposer ces nouveaux champs. OpenAPI décrit les champs et leur caractère
-nullable ; aucune route, permission, tâche scheduler ou interface supplémentaire.
+Existing API responses, as well as MCP reads of complete rows, can expose these
+new fields. OpenAPI describes the fields and their nullability; there is no
+additional route, permission, scheduler task or interface.
 
-## Vérification réellement exécutée
+## Verification actually performed
 
-- `tests/45-sec-metadata.test.js` : quatre tests couvrant les fuseaux et dates
-  invalides, l’alignement des colonnes, les champs absents, la propagation via
-  l’adaptateur réel avec réseau simulé, et la migration up/down sans perte de lignes.
-- Suite 38 enrichie : insertion/enrichissement/relecture idempotents, conservation
-  des montants et de la première acceptation, assertions sur les champs HTTP.
-- Scénarios de rollback des suites 01, 21 et 44 adaptés à la nouvelle migration,
-  en conservant leurs cibles historiques.
-- `npm run verify:all` : **360 tests réussis / 0 échec**, syntaxe 174 fichiers JS,
-  lint, contrats, build et smoke HTTP réussis. Fixtures synthétiques uniquement.
-- Aucun test live SEC ni nouveau contrôle navigateur revendiqué.
+- `tests/45-sec-metadata.test.js`: four tests covering time zones and invalid
+  dates, column alignment, missing fields, propagation through the real adapter
+  with a simulated network, and the up/down migration without losing rows.
+- Suite 38 extended: idempotent insertion/enrichment/re-read, preservation of
+  amounts and of the first acceptance, assertions on the HTTP fields.
+- Rollback scenarios of suites 01, 21 and 44 adapted to the new migration, while
+  keeping their historical targets.
+- `npm run verify:all`: **360 tests passed / 0 failed**, syntax on 174 JS files,
+  lint, contracts, build and HTTP smoke passed. Synthetic fixtures only.
+- No live SEC test or new browser check is claimed.
 
-## Exploitation et limites
+## Operation and limits
 
-La migration sera exécutée au prochain démarrage du nouveau code sur la base
-ciblée. Sauvegarder avant mise à jour selon le runbook. Pas de nouvelle clé ou
-permission ; aucune migration n’a été exécutée ici sur une base utilisateur active.
+The migration will be run at the next startup of the new code on the targeted
+database. Back up before updating, as described in the runbook. No new key or
+permission; no migration was run here on an active user database.
 
-Les anciennes lignes restent null jusqu’à une nouvelle récupération qui les
-rencontre. La collecte reste limitée aux cinq dépôts récents du parcours existant.
-Aucune reconstitution automatique d’historique, archive XML, journal de corrections
-ou relation entre `4/A` et dépôt initial n’est ajoutée. Si une métadonnée déjà
-connue change à la source, elle n’est pas écrasée : une politique de réconciliation
-et un journal de versions restent nécessaires.
+Old rows stay null until a new retrieval encounters them. Collection remains
+limited to the five recent filings of the existing traversal.
+No automatic history reconstruction, XML archive, correction log or link between
+a `4/A` and the original filing is added. If an already known metadata value
+changes at the source, it is not overwritten: a reconciliation policy and a
+version log are still needed.
 
-**Pas de registre indépendant des dépôts dans cette tranche.** Un formulaire sans
-ligne de transaction exploitable n’obtient pas de ligne dans cette table. Il faut
-encore une table par accession avec états de récupération et de parsing, conservation
-des erreurs, et gestion des corrections avant de revendiquer une couverture complète.
-Le curseur 010 reste seulement une priorité de parcours.
+**No independent filing ledger in this slice.** A form with no usable transaction
+row gets no row in this table. A table per accession with retrieval and parsing
+states, error retention and correction handling is still required before claiming
+complete coverage. The 010 cursor remains only a traversal priority.
 
-## Recherche préalable
+## Prior research
 
-Documentation officielle consultée avant implémentation :
+Official documentation consulted before implementation:
 https://www.sec.gov/search-filings/edgar-application-programming-interfaces
 
-Elle décrit le JSON submissions compact et sa fenêtre de dépôts récents. Cette
-consultation documentaire ne valide ni un contact SEC opérationnel, ni la collecte
-live de l’application. Les cas de dates de tests sont des fixtures, pas des dépôts réels.
+It describes the compact submissions JSON and its window of recent filings. This
+documentation review validates neither an operational SEC contact nor live
+collection by the application. The test date cases are fixtures, not real filings.
 
 
-## Registre SEC — 2026-12-14
+## SEC ledger — 2026-12-14
 
-Le registre indépendant laissé ouvert dans cette tranche a depuis été ajouté par 012 : voir docs/SEC-OBSERVATIONS.md. Il conserve des observations par passage et non une garantie de couverture ni un journal durable avant requête. Les métadonnées des transactions de 011 restent inchangées. Dernière vérification globale : 367 tests verts.
+The independent ledger left open in this slice has since been added by 012: see docs/SEC-OBSERVATIONS.md. It keeps observations per pass, not a coverage guarantee or a durable pre-request journal. The transaction metadata from 011 remains unchanged. Last global verification: 367 tests green.

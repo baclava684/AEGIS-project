@@ -20,8 +20,8 @@ test('Macro : parseurs sur réponses réelles (valeurs publiées, sans transform
   assert.deepEqual(parseSdmxCsv(CLI).map((p) => p.period).sort(), ['2026-09', '2026-10', '2026-11']);
   assert.equal(parseSdmxCsv(CLI).find((p) => p.period === '2026-11').value, 100.8023);
   assert.deepEqual(parseJsonStat(HICP_FR), [{ period: '2026-09', value: 3.4 }, { period: '2026-10', value: 3.7 }, { period: '2026-11', value: 3.2 }]);
-  assert.throws(() => parseJsonStat(HICP_TWO_GEOS), /geo non filtrée/, 'deux zones mélangées : rejet plutôt qu’une série ambiguë');
-  assert.throws(() => parseSdmxCsv('<html>'), /inattendue/);
+  assert.throws(() => parseJsonStat(HICP_TWO_GEOS), /geo not filtered/, 'deux zones mélangées : rejet plutôt qu’une série ambiguë');
+  assert.throws(() => parseSdmxCsv('<html>'), /Unexpected/);
   assert.deepEqual(parseSdmxCsv('TIME_PERIOD,OBS_VALUE\n2026-01,\n2026-02,NaN\n2026-03,1.5'), [{ period: '2026-03', value: 1.5 }], 'valeur manquante jamais convertie en 0');
 });
 

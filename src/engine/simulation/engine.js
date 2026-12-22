@@ -38,28 +38,28 @@ const DEFAULT_CONFIG = Object.freeze({
 });
 
 function assertConfig(config) {
-  if (!(config.initialCash > 0)) throw new RangeError('initialCash doit être strictement positif.');
+  if (!(config.initialCash > 0)) throw new RangeError('initialCash must be strictly positive.');
   for (const key of ['feeBps', 'fixedFee', 'slippageBps', 'priceImpact']) {
-    if (!Number.isFinite(config[key]) || config[key] < 0) throw new RangeError(`${key} invalide.`);
+    if (!Number.isFinite(config[key]) || config[key] < 0) throw new RangeError(`Invalid ${key}.`);
   }
   if (config.maxVolumeShare !== null && (!(config.maxVolumeShare > 0) || config.maxVolumeShare > 1)) {
-    throw new RangeError('maxVolumeShare doit être dans ]0, 1] ou null.');
+    throw new RangeError('maxVolumeShare must be in (0, 1] or null.');
   }
-  if (!(config.maxPositionWeight > 0) || config.maxPositionWeight > 1) throw new RangeError('maxPositionWeight doit être dans ]0, 1].');
-  if (!(config.maxGrossExposure > 0) || config.maxGrossExposure > 1) throw new RangeError('maxGrossExposure doit être dans ]0, 1].');
+  if (!(config.maxPositionWeight > 0) || config.maxPositionWeight > 1) throw new RangeError('maxPositionWeight must be in (0, 1].');
+  if (!(config.maxGrossExposure > 0) || config.maxGrossExposure > 1) throw new RangeError('maxGrossExposure must be in (0, 1].');
   if (config.maxDrawdownPct !== null && (!(config.maxDrawdownPct > 0) || config.maxDrawdownPct >= 100)) {
-    throw new RangeError('maxDrawdownPct doit être dans ]0, 100[ ou null.');
+    throw new RangeError('maxDrawdownPct must be in (0, 100) or null.');
   }
 }
 
 function normalizeTargets(rawTargets, knownTickers, config) {
   if (rawTargets === null || rawTargets === undefined) return null;
-  if (typeof rawTargets !== 'object' || Array.isArray(rawTargets)) throw new TypeError('targets doit être un objet ticker → poids.');
+  if (typeof rawTargets !== 'object' || Array.isArray(rawTargets)) throw new TypeError('targets must be an object ticker → weight.');
   const weights = new Map();
   for (const [ticker, rawWeight] of Object.entries(rawTargets)) {
-    if (!knownTickers.has(ticker)) throw new RangeError(`Cible sur ticker inconnu : ${ticker}.`);
+    if (!knownTickers.has(ticker)) throw new RangeError(`Target on unknown ticker: ${ticker}.`);
     const weight = Number(rawWeight);
-    if (!Number.isFinite(weight) || weight < 0) throw new RangeError(`Poids cible invalide pour ${ticker} : ${rawWeight}.`);
+    if (!Number.isFinite(weight) || weight < 0) throw new RangeError(`Invalid target weight for ${ticker}: ${rawWeight}.`);
     if (weight > 0) weights.set(ticker, Math.min(weight, config.maxPositionWeight));
   }
   let gross = [...weights.values()].reduce((sum, value) => sum + value, 0);
@@ -74,7 +74,7 @@ function normalizeTargets(rawTargets, knownTickers, config) {
 function parseStrategyOutput(output) {
   if (output === null || output === undefined) return { targets: null, orders: [] };
   if (Array.isArray(output)) return { targets: null, orders: output };
-  if (typeof output !== 'object') throw new TypeError('La stratégie doit renvoyer des cibles, des ordres, ou les deux.');
+  if (typeof output !== 'object') throw new TypeError('The strategy must return targets, orders, or both.');
   if (Object.hasOwn(output, 'targets') || Object.hasOwn(output, 'orders')) {
     return { targets: output.targets ?? null, orders: output.orders ?? [] };
   }
@@ -90,13 +90,13 @@ function parseStrategyOutput(output) {
  * @returns {Object} Run card, courbe, ordres, exécutions et métriques.
  */
 export function runEventBacktest({ bars, strategy, ...rawConfig }) {
-  if (typeof strategy !== 'function') throw new TypeError('strategy doit être une fonction.');
+  if (typeof strategy !== 'function') throw new TypeError('strategy must be a function.');
   const config = { ...DEFAULT_CONFIG, ...rawConfig };
   assertConfig(config);
   const { barsByTicker, calendar } = normalizeMarketBars(bars);
   const knownTickers = new Set(barsByTicker.keys());
   const activeDates = calendar.filter((date) => (!config.startDate || date >= config.startDate) && (!config.endDate || date <= config.endDate));
-  if (!activeDates.length) throw new RangeError('Aucune séance dans la fenêtre demandée.');
+  if (!activeDates.length) throw new RangeError('No trading session in the requested window.');
 
   let cash = config.initialCash;
   let peakEquity = config.initialCash;
@@ -123,18 +123,18 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
     return value;
   };
   const makeOrder = (raw, createdAt) => {
-    if (!raw || typeof raw !== 'object') throw new TypeError('Ordre invalide.');
-    if (!knownTickers.has(raw.ticker)) throw new RangeError(`Ordre sur ticker inconnu : ${raw.ticker}.`);
-    if (!ORDER_SIDES.includes(raw.side)) throw new RangeError(`Sens d'ordre invalide : ${raw.side}.`);
+    if (!raw || typeof raw !== 'object') throw new TypeError('Invalid order.');
+    if (!knownTickers.has(raw.ticker)) throw new RangeError(`Order on unknown ticker: ${raw.ticker}.`);
+    if (!ORDER_SIDES.includes(raw.side)) throw new RangeError(`Invalid order side: ${raw.side}.`);
     const type = raw.type || 'market';
-    if (!ORDER_TYPES.includes(type)) throw new RangeError(`Type d'ordre invalide : ${type}.`);
+    if (!ORDER_TYPES.includes(type)) throw new RangeError(`Invalid order type: ${type}.`);
     const quantity = Number(raw.quantity);
-    if (!Number.isFinite(quantity) || quantity <= 0) throw new RangeError('Quantité d’ordre invalide.');
-    if (!config.fractional && !Number.isInteger(quantity)) throw new RangeError('Quantité entière requise (fractional=false).');
+    if (!Number.isFinite(quantity) || quantity <= 0) throw new RangeError('Invalid order quantity.');
+    if (!config.fractional && !Number.isInteger(quantity)) throw new RangeError('Integer quantity required (fractional=false).');
     const timeInForce = raw.timeInForce || 'day';
-    if (!['day', 'gtc'].includes(timeInForce)) throw new RangeError(`timeInForce invalide : ${timeInForce}.`);
-    if (type === 'limit' && !(raw.limitPrice > 0)) throw new RangeError('Ordre limite sans limitPrice.');
-    if (type === 'stop' && !(raw.stopPrice > 0)) throw new RangeError('Ordre stop sans stopPrice.');
+    if (!['day', 'gtc'].includes(timeInForce)) throw new RangeError(`Invalid timeInForce: ${timeInForce}.`);
+    if (type === 'limit' && !(raw.limitPrice > 0)) throw new RangeError('Limit order without limitPrice.');
+    if (type === 'stop' && !(raw.stopPrice > 0)) throw new RangeError('Stop order without stopPrice.');
     orderSequence += 1;
     return {
       id: `ord_${String(orderSequence).padStart(6, '0')}`,
@@ -162,7 +162,7 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
     cash += cashDelta;
     const previous = positionQuantity(order.ticker);
     const next = order.side === 'buy' ? previous + fill.quantity : previous - fill.quantity;
-    if (next < -1e-9) throw new Error(`Position négative interdite sur ${order.ticker}.`);
+    if (next < -1e-9) throw new Error(`Negative position forbidden on ${order.ticker}.`);
     if (Math.abs(next) < 1e-12) positions.delete(order.ticker);
     else positions.set(order.ticker, next);
     const execution = {
@@ -279,7 +279,7 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
       const price = openPrice(ticker);
       if (!(price > 0)) {
         if (positionQuantity(ticker) > 0 || (targets.weights.get(ticker) || 0) > 0) {
-          warnings.push(`${date} : cible ${ticker} non exécutable (pas d'ouverture).`);
+          warnings.push(`${date}: target ${ticker} not executable (no open).`);
         }
         continue;
       }
@@ -331,7 +331,7 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
     peakEquity = Math.max(peakEquity, equity);
     const drawdownPct = peakEquity > 0 ? (equity / peakEquity - 1) * 100 : -100;
     const stalePositions = [...positions.keys()].filter((ticker) => !todayBars.has(ticker));
-    if (stalePositions.length) warnings.push(`${date} : ${stalePositions.length} position(s) valorisée(s) au dernier prix connu.`);
+    if (stalePositions.length) warnings.push(`${date}: ${stalePositions.length} position(s) valued at the last known price.`);
 
     for (const fill of fills.slice(dayStartOrderCount)) {
       dayFees += fill.fee;
@@ -363,7 +363,7 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
     if (!halted && config.maxDrawdownPct !== null && drawdownPct <= -config.maxDrawdownPct) {
       halted = true;
       haltReason = `max_drawdown_${config.maxDrawdownPct}pct`;
-      warnings.push(`${date} : arrêt de risque (${haltReason}) ; liquidation à la prochaine ouverture.`);
+      warnings.push(`${date}: risk halt (${haltReason}); liquidation at the next open.`);
     }
 
     // 3. Décision après clôture, exécutable seulement à la séance suivante.
@@ -391,7 +391,7 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
       });
       const output = parseStrategyOutput(strategy(context));
       pendingTargets = normalizeTargets(output.targets, knownTickers, config);
-      if (!Array.isArray(output.orders)) throw new TypeError('orders doit être un tableau.');
+      if (!Array.isArray(output.orders)) throw new TypeError('orders must be an array.');
       pendingOrders = pendingOrders.concat(output.orders.map((order) => makeOrder(order, date)));
     }
 
@@ -423,7 +423,7 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
   });
 
   return {
-    model: 'meridien-event-driven',
+    model: 'aegis-event-driven',
     version: '1.0.0',
     mode: 'research_backtest_only',
     real_orders_enabled: false,

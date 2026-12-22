@@ -1,140 +1,140 @@
-# Déclarations d’initiés — tranche V8 / 5.1
+# Insider filings — V8 / 5.1 slice
 
-## Périmètre livré
+## Delivered scope
 
-- Migration `008_insider_transactions` automatiquement appliquée au démarrage.
-- Collecte gratuite SEC EDGAR pour les titres suivis reconnus dans `company_tickers.json`.
-- Extraction des lignes Form 4 et 4/A récentes : quantités, prix déclarés,
-  propriétaire, rôle, instrument, nature directe/indirecte, lien vers le dépôt.
-- Page `/insider`, navigation supérieure regroupée en panneaux de divulgation
-  (boutons natifs, Tab/Entrée/Espace, Échap, fermeture à la sortie du focus).
-- API publique en lecture et outil MCP `list_insider_transactions` sous `read:data`.
-- Aucun jeu financier fictif ajouté pour cette page.
+- Migration `008_insider_transactions` applied automatically at startup.
+- Free SEC EDGAR collection for watched stocks recognized in `company_tickers.json`.
+- Extraction of recent Form 4 and 4/A lines: quantities, reported prices,
+  owner, role, instrument, direct/indirect nature, link to the filing.
+- `/insider` page, top navigation grouped into disclosure panels
+  (native buttons, Tab/Enter/Space, Escape, closes when focus leaves).
+- Public read API and MCP tool `list_insider_transactions` under `read:data`.
+- No fictitious financial dataset added for this page.
 
-## Configuration et automatisation
+## Configuration and automation
 
-Activer la collecte live selon `.env.example` (`ENABLE_LIVE_FETCH=true`) et
-renseigner `SEC_CONTACT_EMAIL` avec une adresse de contact réelle. Aucun abonnement
-ni clé payante. Sans cette adresse, les requêtes EDGAR sont refusées localement ;
-l’échec est remonté par le circuit breaker. Le mode local relit uniquement SQLite.
+Enable live collection as described in `.env.example` (`ENABLE_LIVE_FETCH=true`) and
+set `SEC_CONTACT_EMAIL` to a real contact address. No subscription
+or paid key. Without this address, EDGAR requests are refused locally;
+the failure is reported by the circuit breaker. Local mode only rereads SQLite.
 
-Le job `ingest_insider` se déclenche à 06:30 dans le fuseau configuré du scheduler
-(par défaut Europe/Paris), avec les mécanismes existants de verrouillage et reprise.
-Le connecteur espace les départs des requêtes EDGAR de 150 ms dans ce processus.
-Cela ne coordonne pas plusieurs instances ; le produit cible une instance locale.
-Le réseau SEC n’est pas accessible depuis l’environnement d’exécution de cette
-session : tests sur réponses simulées et transport natif vers serveur local,
-pas de certification live SEC.
+The `ingest_insider` job runs at 06:30 in the scheduler's configured time zone
+(default Europe/Paris), with the existing locking and recovery mechanisms.
+The connector spaces EDGAR request starts by 150 ms within this process.
+This does not coordinate several instances; the product targets one local instance.
+The SEC network is not reachable from this session's execution
+environment: tests on simulated responses and native transport to a local server,
+no live SEC certification.
 
-## Contrat des données
+## Data contract
 
-- `transaction_date` = date déclarée de l’opération ; `filing_date` = date du dépôt ;
-  `created_at` = première insertion locale UTC. Ne pas confondre ces événements.
-- Aucun prix inconnu remplacé par zéro. `total_value` est un calcul quantité × prix
-  déclaré, pas une estimation de prix de marché. La devise n’est pas attestée par le connecteur et l’interface n’attribue aucune
-  devise aux montants. Aucune conversion automatique.
-- Identité : accession + CIK du déclarant + type/index de ligne XML. Deux lignes
-  identiques dans un même dépôt restent distinctes ; une valeur NULL n’altère pas
-  l’idempotence. Un dépôt avec plusieurs déclarants produit une ligne par déclarant.
-  Ces lignes ne doivent pas être additionnées comme des opérations indépendantes.
-- `is_10b5_plan` est nullable : `aff10b5One` absent = inconnu. Le filtre
-  `exclude_10b5=true` garde seulement les lignes explicitement marquées `0`.
-- Les dérivés sont distingués des non-dérivés. Aucun agrégat achat/vente ni score
-  prédictif n’est calculé ; mélanger options, actions et co-déclarants serait trompeur.
+- `transaction_date` = reported date of the transaction; `filing_date` = date of the filing;
+  `created_at` = first local insertion, UTC. Do not confuse these events.
+- No unknown price replaced with zero. `total_value` is a calculation of quantity × reported
+  price, not a market price estimate. The currency is not attested by the connector and the interface assigns no
+  currency to amounts. No automatic conversion.
+- Identity: accession + filer CIK + XML line type/index. Two identical
+  lines in the same filing remain distinct; a NULL value does not break
+  idempotence. A filing with several filers produces one line per filer.
+  These lines must not be added up as independent transactions.
+- `is_10b5_plan` is nullable: `aff10b5One` absent = unknown. The
+  `exclude_10b5=true` filter keeps only lines explicitly marked `0`.
+- Derivatives are distinguished from non-derivatives. No buy/sell aggregate or predictive
+  score is computed; mixing options, shares and co-filers would be misleading.
 
 ## API
 
 `GET /api/v1/insider` → `{data, meta:{total,limit,offset}}`.
-Filtres : `ticker` (normalisé en majuscules), `owner_cik`, `transaction_code`,
+Filters: `ticker` (normalised to uppercase), `owner_cik`, `transaction_code`,
 `from_date`, `to_date`, `min_value`, `exclude_10b5`, `limit` (1–200), `offset` (≥0).
-Dates civiles et pagination invalides : 400. Le total compte les lignes déclarées,
-pas un nombre d’opérations économiques distinctes.
+Invalid calendar dates and pagination: 400. The total counts reported lines,
+not a number of distinct economic transactions.
 
-`GET /api/v1/insider/ticker/:ticker` → `{data,ticker}` et
-`GET /api/v1/insider/owner/:cik` → `{data,owner_cik}` ; `limit` maximal 200.
-L’interface pagine par 50 lignes et l’API expose également offset/limit.
-La route `/insider/:ticker` ouvre directement la vue filtrée.
+`GET /api/v1/insider/ticker/:ticker` → `{data,ticker}` and
+`GET /api/v1/insider/owner/:cik` → `{data,owner_cik}`; maximum `limit` 200.
+The interface paginates by 50 lines and the API also exposes offset/limit.
+The `/insider/:ticker` route opens the filtered view directly.
 
-## Limites explicites
+## Explicit limits
 
-- Cinq dépôts récents maximum par titre et par passage ; pas de rattrapage historique.
-- 4/A stockés séparément : pas encore de rapprochement annulation/remplacement.
-- Extraction XML volontairement limitée aux balises SEC usuelles sans namespace ;
-  rejet des DTD et entités externes, pas un parseur XML généraliste.
-- Pas d’interprétation des footnotes, prix en fourchette ou devises atypiques.
-- Pas de conservation du XML brut ni de preuve cryptographique du dépôt.
-- `filing_date` n’est pas l’heure précise de publication/acceptation EDGAR ; cette
-  heure n’est pas encore conservée. `created_at` n’est pas rafraîchi à chaque relecture.
-- Un budget global annulable borne maintenant chaque collecte (120 s par défaut,
-  plafond 150 s sous le timeout scheduler de 180 s). Les lignes déjà acquises restent
-  disponibles ; les titres non traités sont signalés. La rotation évite
-  de toujours abandonner les mêmes derniers titres ; sa priorité est désormais
-  persistée dans SQLite (migration 010). Ce n’est pas une preuve de complétude.
-- Les erreurs partielles sont remontées dans `sourcesIncomplete` ; une absence
-  de résultats ne signifie jamais absence d’activité d’initiés sur le marché entier.
-- Pas de couverture AMF/FR/UE ou d’alertes insider. Politique et croisements
-  descriptifs ajoutés dans les modules documentés séparément.
-- Tests DOM simulés, audit Chromium/axe exécuté pour les nouvelles pages (voir
-  `docs/V8-VERIFICATION.md`), sans test humain lecteur d’écran.
-
-
-## Renforcement du transport SEC — 2026-12-14
-
-`src/ingestion/secClient.js` isole contact et cache de chaque client, tout en
-partageant le quota de départs réseau entre clients du même processus. Le cache
-CIK expire après 24 h ; un catalogue malformé ou vide n’est jamais mémorisé.
-Les réponses sont lues par morceaux, avec arrêt à 5 000 000 octets et annulation
-du lecteur ; le timeout inclut l’attente du quota, la connexion et le corps.
-Le client refuse les origines autres que HTTPS www.sec.gov/data.sec.gov.
-
-`INSIDER_FETCH_BUDGET_MS=120000` contrôle la durée totale d’une collecte (maximum
-150000). Une expiration partielle retourne les lignes déjà acquises et indique
-`reason=budget_exhausted` dans `sourcesIncomplete` transmis au job. Sans résultat,
-la collecte échoue au lieu de prétendre à une absence d’activité. Une annulation
-externe explicite rejette tout le résultat de cette exécution.
-
-L’index XML est limité à dix candidats et le document primaire est prioritaire.
-Un schéma de soumissions incohérent est une erreur visible, pas une liste vide.
-Détails et tests : `docs/SEC-RESILIENCE.md` et `tests/43-sec-resilience.test.js`.
-
-Reprise après redémarrage : `docs/SEC-CHECKPOINTS.md`, migration additive 010 et tests 44.
+- At most five recent filings per stock per pass; no historical backfill.
+- 4/A stored separately: no cancellation/replacement reconciliation yet.
+- XML extraction deliberately limited to the usual SEC tags without namespace;
+  DTDs and external entities rejected; not a general-purpose XML parser.
+- No interpretation of footnotes, price ranges or unusual currencies.
+- No retention of the raw XML and no cryptographic proof of the filing.
+- `filing_date` is not the precise EDGAR publication/acceptance time; that
+  time is not yet retained. `created_at` is not refreshed on each reread.
+- A cancellable overall budget now bounds each collection (120 s by default,
+  150 s cap under the 180 s scheduler timeout). Lines already acquired remain
+  available; unprocessed stocks are reported. Rotation avoids
+  always dropping the same last stocks; its priority is now
+  persisted in SQLite (migration 010). This is not proof of completeness.
+- Partial errors are reported in `sourcesIncomplete`; an absence
+  of results never means an absence of insider activity across the whole market.
+- No AMF/FR/EU coverage or insider alerts. Political disclosures and descriptive
+  cross-referencing added in separately documented modules.
+- Simulated DOM tests, Chromium/axe audit run for the new pages (see
+  `docs/V8-VERIFICATION.md`), no human screen reader test.
 
 
-## Métadonnées SEC — 2026-12-14
+## SEC transport hardening — 2026-12-14
 
-Les lignes disposent maintenant de form_type, accepted_at et retrieved_at (011), null si inconnus. Enrichissement des seuls champs null, sans écraser les montants. accepted_at provient des submissions SEC ; retrieved_at de l’horloge du collecteur après récupération XML. Ni preuve de publication instantanée ni consolidation 4/A. Détails : docs/SEC-METADATA.md.
+`src/ingestion/secClient.js` isolates each client's contact and cache, while
+sharing the network start quota between clients in the same process. The CIK
+cache expires after 24 h; a malformed or empty catalogue is never memorized.
+Responses are read in chunks, with a stop at 5,000,000 bytes and cancellation
+of the reader; the timeout includes the quota wait, the connection and the body.
+The client refuses origins other than HTTPS www.sec.gov/data.sec.gov.
+
+`INSIDER_FETCH_BUDGET_MS=120000` controls the total duration of a collection (maximum
+150000). A partial expiry returns the lines already acquired and reports
+`reason=budget_exhausted` in the `sourcesIncomplete` passed to the job. With no result,
+the collection fails instead of claiming an absence of activity. An explicit
+external cancellation rejects the whole result of that run.
+
+The XML index is limited to ten candidates and the primary document has priority.
+An inconsistent submissions schema is a visible error, not an empty list.
+Details and tests: `docs/SEC-RESILIENCE.md` and `tests/43-sec-resilience.test.js`.
+
+Resume after restart: `docs/SEC-CHECKPOINTS.md`, additive migration 010 and tests 44.
 
 
-## Registre SEC — 2026-12-14
+## SEC metadata — 2026-12-14
 
-Le registre 012 conserve désormais les observations de dépôt indépendamment des lignes de transaction, y compris no_usable_rows et échecs. Le handler du job les persiste atomiquement avec les transactions. Un état no_usable_rows n’est jamais une preuve d’absence d’activité. Aucun dépôt déjà vu n’est sauté. Voir docs/SEC-OBSERVATIONS.md pour sémantique et limites.
+Lines now have form_type, accepted_at and retrieved_at (011), null if unknown. Only null fields are enriched, without overwriting amounts. accepted_at comes from SEC submissions; retrieved_at from the collector's clock after XML retrieval. Neither is proof of instant publication nor 4/A consolidation. Details: docs/SEC-METADATA.md.
 
 
-## Diagnostic SEC — 2026-12-14
+## SEC ledger — 2026-12-14
 
-Consultation du registre via GET /api/v1/admin/insider/observations, admin:jobs requis. Les compteurs et filtres portent sur une fenêtre de 5000 observations ; consulter coverage.history_truncated et next_before_id. Ce n’est pas une mesure d’exhaustivité. Documentation : docs/SEC-DIAGNOSTICS.md. Aucun panneau UI ajouté.
+Ledger 012 now keeps filing observations independently of transaction lines, including no_usable_rows and failures. The job handler persists them atomically with the transactions. A no_usable_rows state is never proof of an absence of activity. No previously seen filing is skipped. See docs/SEC-OBSERVATIONS.md for semantics and limits.
 
-## Champs complémentaires du Formulaire 4 (migration 023, 2026-12-16)
 
-Comparaison au niveau du code avec **edgartools** (MIT, commit `76533a3`, `edgar/ownership/table_containers.py` :
-`NonDerivativeTable.extract_transactions`, `DerivativeTable.extract_transactions` ; `edgar/ownership/core.py` :
-`get_footnotes`). Aucun code copié : les champs du schéma SEC ownership X0508 ont été ajoutés au parseur existant.
+## SEC diagnostics — 2026-12-14
 
-| Champ | Élément XML | Pourquoi |
+Consult the ledger via GET /api/v1/admin/insider/observations, admin:jobs required. Counters and filters apply to a window of 5000 observations; check coverage.history_truncated and next_before_id. This is not a measure of exhaustiveness. Documentation: docs/SEC-DIAGNOSTICS.md. No UI panel added.
+
+## Additional Form 4 fields (migration 023, 2026-12-16)
+
+Code-level comparison with **edgartools** (MIT, commit `76533a3`, `edgar/ownership/table_containers.py`:
+`NonDerivativeTable.extract_transactions`, `DerivativeTable.extract_transactions`; `edgar/ownership/core.py`:
+`get_footnotes`). No code copied: the fields of the SEC ownership X0508 schema were added to the existing parser.
+
+| Field | XML element | Why |
 | --- | --- | --- |
-| `acquired_disposed` (A/D) | `transactionAcquiredDisposedCode` | Le sens déclaré ; le code de transaction seul ne le donne pas pour les codes M, A, F, G, J… |
-| `security_title` | `securityTitle` | Distingue les catégories d'actions (classe A, B…) et les instruments dérivés |
-| `transaction_timeliness` (E/L) | `transactionTimeliness` | Déclaration hors délai indiquée par le déclarant lui-même |
-| `deemed_execution_date` | `deemedExecutionDate` | Date d'exécution réputée, distincte de la date d'opération |
-| `equity_swap_involved` | `equitySwapInvolved` | Opération réalisée via un swap |
-| `nature_of_ownership` | `natureOfOwnership` | Pour une détention indirecte : fiducie, conjoint, société… |
-| `conversion_or_exercise_price`, `exercise_date`, `expiration_date`, `underlying_security_title`, `underlying_shares` | éléments du tableau des dérivés | Caractéristiques de l'option ou du droit |
-| `footnotes_json` | `footnoteId` + `<footnotes>` | Texte des notes et **champs auxquels elles s'appliquent** (ex. prix moyen pondéré d'une fourchette). edgartools rattache les notes à la transaction ; ici chaque note garde aussi la liste des champs qui y renvoient |
+| `acquired_disposed` (A/D) | `transactionAcquiredDisposedCode` | The reported direction; the transaction code alone does not give it for codes M, A, F, G, J… |
+| `security_title` | `securityTitle` | Distinguishes share classes (class A, B…) and derivative instruments |
+| `transaction_timeliness` (E/L) | `transactionTimeliness` | Late filing as indicated by the filer |
+| `deemed_execution_date` | `deemedExecutionDate` | Deemed execution date, distinct from the transaction date |
+| `equity_swap_involved` | `equitySwapInvolved` | Transaction carried out through a swap |
+| `nature_of_ownership` | `natureOfOwnership` | For indirect holdings: trust, spouse, company… |
+| `conversion_or_exercise_price`, `exercise_date`, `expiration_date`, `underlying_security_title`, `underlying_shares` | derivative table elements | Characteristics of the option or right |
+| `footnotes_json` | `footnoteId` + `<footnotes>` | Footnote text and **the fields they apply to** (e.g. weighted average price of a range). edgartools attaches footnotes to the transaction; here each footnote also keeps the list of fields that refer to it |
 
-Règles : valeur absente ou date non civile → `NULL` (jamais inventée ; une date d'exercice qui n'est qu'une note reste
-`NULL` avec sa note). Les notes sont conservées telles que déposées, jamais interprétées : une note qui mentionne un
-plan 10b5-1 ne remplit pas `is_10b5_plan`, qui reste la case `aff10b5One` du document. Les lignes déjà stockées restent
-`NULL` ; une réingestion du même dépôt complète les champs inconnus sans écraser une valeur connue (un amendement
-est un formulaire 4/A distinct). Interface : sens (A/D), titre, détention indirecte, « déclarée hors délai (L) » et
-notes dépliables. Tests : `tests/38-insider.test.js` (fixture synthétique conforme au schéma, structure vérifiée sur un
-dépôt réel).
+Rules: absent value or non-calendar date → `NULL` (never invented; an exercise date that is only a footnote stays
+`NULL` with its footnote). Footnotes are kept as filed, never interpreted: a footnote mentioning a
+10b5-1 plan does not fill `is_10b5_plan`, which remains the document's `aff10b5One` box. Lines already stored stay
+`NULL`; re-ingesting the same filing fills unknown fields without overwriting a known value (an amendment
+is a distinct 4/A form). Interface: direction (A/D), title, indirect holding, "Filed late (L)" and
+expandable footnotes. Tests: `tests/38-insider.test.js` (synthetic fixture conforming to the schema, structure checked against a
+real filing).

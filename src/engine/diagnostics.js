@@ -292,7 +292,7 @@ export function undervaluationSignal({
   yieldThreshold = VALUE_YIELD_THRESHOLD,
   directionFloor = VALUE_DIRECTION_FLOOR,
 } = {}) {
-  const caveat = `Heuristique descriptive (PER < ${perThreshold}, rendement ≥ ${yieldThreshold} %) : ni recommandation ni signal de trading.`;
+  const caveat = `Descriptive heuristic (P/E < ${perThreshold}, yield ≥ ${yieldThreshold}%): neither a recommendation nor a trading signal.`;
   const perAvailable = Number.isFinite(per);
   const yieldAvailable = Number.isFinite(yieldPct);
   if (!perAvailable && !yieldAvailable) {

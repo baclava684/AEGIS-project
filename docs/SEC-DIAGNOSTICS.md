@@ -1,125 +1,123 @@
-# SEC — API de diagnostic bornée du registre
+# SEC — bounded diagnostics API for the ledger
 
-Livraison du 14 décembre 2026, après le registre d’observations 012.
+Delivery of December 14, 2026, after the 012 observation ledger.
 
-## Usage et périmètre
+## Use and scope
 
-`GET /api/v1/admin/insider/observations` expose une lecture locale du registre.
-Authentification obligatoire par clé API ou session, scope **admin:jobs**. Le mode
-démonstration ne contourne pas cette protection. Les réponses ont `Cache-Control:
-no-store` et sont soumises à la limite administrative partagée existante.
+`GET /api/v1/admin/insider/observations` exposes a local read of the ledger.
+Authentication by API key or session is mandatory, scope **admin:jobs**. Demo
+mode does not bypass this protection. Responses have `Cache-Control: no-store`
+and are subject to the existing shared administrative limit.
 
-Pas de collecte réseau, écriture financière, nouvelle permission ou
-migration supplémentaire. Le diagnostic dispose désormais aussi d’un panneau
-dans `/admin` ; voir `docs/SEC-DIAGNOSTICS-UI.md`.
+No network collection, financial write, new permission or additional migration.
+The diagnostics now also have a panel in `/admin`; see
+`docs/SEC-DIAGNOSTICS-UI.md`.
 
-## Paramètres stricts
+## Strict parameters
 
-| Paramètre | Règle |
+| Parameter | Rule |
 |---|---|
-| `limit` | Entier 1–200, défaut 50 ; dépassement refusé, pas tronqué silencieusement |
-| `offset` | Entier 0–5000, défaut 0 ; pagination à l’intérieur de la fenêtre |
-| `before_id` | Identifiant de stockage positif, exclusif ; navigation vers une fenêtre plus ancienne |
-| `ticker` | Symbole 1–24 caractères, normalisé en majuscules |
-| `accession_number` | Format SEC à tirets `0000000000-00-000000` |
-| `status` | discovered, fetch_failed, parse_failed, no_usable_rows ou parsed |
-| `from_date`, `to_date` | Dates civiles ISO inclusives de **découverte locale UTC**, pas de dépôt |
+| `limit` | Integer 1–200, default 50; exceeding it is refused, not silently truncated |
+| `offset` | Integer 0–5000, default 0; pagination inside the window |
+| `before_id` | Positive storage identifier, exclusive; navigation to an older window |
+| `ticker` | Symbol of 1–24 characters, normalized to upper case |
+| `accession_number` | Dashed SEC format `0000000000-00-000000` |
+| `status` | discovered, fetch_failed, parse_failed, no_usable_rows or parsed |
+| `from_date`, `to_date` | Inclusive ISO calendar dates of **local UTC discovery**, not of filing |
 
-Paramètres inconnus ou répétés refusés (400), de même que dates impossibles,
-intervalle inversé, décimales, notation exponentielle ou pagination excessive.
-L’authentification précède la validation : sans accès, même une requête invalide
-retourne 401. Un simple lecteur `read:data` reçoit 403.
+Unknown or repeated parameters are refused (400), as are impossible dates, an
+inverted range, decimals, exponential notation or excessive pagination.
+Authentication precedes validation: without access, even an invalid request
+returns 401. A plain `read:data` reader gets 403.
 
-Exemple relatif, sans identifiant secret :
+Relative example, without a secret identifier:
 
 ```text
 /api/v1/admin/insider/observations?status=fetch_failed&limit=50
 ```
 
-## Lecture bornée : contrat essentiel
+## Bounded read: essential contract
 
-`src/ingestion/secDiagnostics.js` exécute **une seule lecture** : les 5000 dernières
-observations stockées avant `before_id`, plus une ligne de détection. L’ordre est
-`rowid DESC`, pas la date de dépôt ou l’heure de découverte. Le curseur utilise
-la clé entière SQLite existante : pas de tri temporaire ni de COUNT historique.
+`src/ingestion/secDiagnostics.js` performs **a single read**: the last 5000
+observations stored before `before_id`, plus one detection row. The order is
+`rowid DESC`, not the filing date or discovery time. The cursor uses the existing
+SQLite integer key: no temporary sort and no historical COUNT.
 
-Les filtres sont ensuite appliqués à cette fenêtre. Cela borne le nombre de lignes
-chargées à 5001, même si l’historique croît ou qu’un filtre ne trouve aucune ligne.
-Ce n’est pas une mesure de charge de production, et la taille des valeurs d’une
-base modifiée manuellement n’est pas certifiée par cette borne de lignes.
+The filters are then applied to this window. This bounds the number of rows loaded
+to 5001, even if the history grows or a filter finds no row.
+It is not a measure of production load, and the size of values in a manually
+modified database is not certified by this row bound.
 
-La réponse contient :
+The response contains:
 
-- `data` : au plus 200 observations et leur `observation_id` de stockage local ;
-- `pagination.total_in_window` et `has_more_in_window` : résultats filtrés **dans
-  cette fenêtre**, pas dans tout l’historique ;
-- `coverage.scanned` : nombre d’observations examinées avant filtres, au plus 5000 ;
-- `coverage.history_truncated` : une partie plus ancienne reste à explorer ;
-- `coverage.next_before_id` : curseur pour continuer, même si aucun résultat ne
-  correspond aux filtres de la fenêtre courante ;
-- `summary` : observations, tentatives et dépôts distincts (couple CIK/accession),
-  avec compteurs par état, uniquement sur les résultats filtrés de la fenêtre ;
-- `filters` : filtres normalisés ; `warnings` : limites d’interprétation explicites.
+- `data`: at most 200 observations and their local storage `observation_id`;
+- `pagination.total_in_window` and `has_more_in_window`: filtered results **within
+  this window**, not in the whole history;
+- `coverage.scanned`: number of observations examined before filters, at most 5000;
+- `coverage.history_truncated`: an older part remains to be explored;
+- `coverage.next_before_id`: cursor to continue, even if no result matches the
+  filters of the current window;
+- `summary`: observations, attempts and distinct filings (CIK/accession pair),
+  with counters per status, only on the filtered results of the window;
+- `filters`: normalized filters; `warnings`: explicit interpretation limits.
 
-`complete_market_coverage` reste **false**, y compris pour une base vide ou une
-fenêtre non tronquée. La fin de l’historique local ne signifie pas que la SEC a
-été collectée exhaustivement. Un dépôt observé trois fois compte trois observations,
-mais un seul dépôt distinct ; `parsed` ne compte pas les nouvelles lignes insérées.
+`complete_market_coverage` stays **false**, including for an empty database or a
+non-truncated window. The end of the local history does not mean SEC has been
+collected exhaustively. A filing observed three times counts as three
+observations, but only one distinct filing; `parsed` does not count the new rows inserted.
 
-## Parcours de l’historique
+## Traversing the history
 
-1. Lire la première fenêtre et paginer ses résultats avec `offset` si nécessaire.
-2. Si `history_truncated` est vrai, reprendre avec `before_id=next_before_id`, les
-   mêmes filtres et `offset=0` pour examiner la fenêtre précédente.
-3. Continuer jusqu’à `history_truncated=false`.
+1. Read the first window and paginate its results with `offset` if needed.
+2. If `history_truncated` is true, resume with `before_id=next_before_id`, the
+   same filters and `offset=0` to examine the previous window.
+3. Continue until `history_truncated=false`.
 
-Une réponse sans résultats filtrés peut encore fournir `next_before_id` : continuer
-si l’objectif est d’explorer des observations plus anciennes. Les insertions plus
-récentes ne déplacent pas les fenêtres anciennes parcourues par ce curseur exclusif.
-En revanche, plusieurs requêtes offset sans borne initiale ne constituent pas une
-photographie atomique : une nouvelle insertion peut déplacer la première fenêtre.
-Pour un parcours stable face aux insertions, fixer une borne `before_id` dès le
-début (identifiant le plus récent reçu + 1, dans la limite des entiers sûrs).
+A response with no filtered results can still supply `next_before_id`: continue
+if the goal is to explore older observations. More recent insertions do not shift
+the older windows traversed by this exclusive cursor.
+However, several offset requests without an initial bound are not an atomic
+snapshot: a new insertion can shift the first window.
+For a traversal stable against insertions, set a `before_id` bound from the start
+(most recent identifier received + 1, within the limit of safe integers).
 
-Le curseur est un identifiant interne de navigation, pas un identifiant SEC durable.
-Après restauration ou migration destructive, reprendre la lecture depuis le début.
-Aucun engagement de snapshot multi-requêtes ou de conservation après suppression
-manuelle n’est ajouté.
+The cursor is an internal navigation identifier, not a durable SEC identifier.
+After a restore or a destructive migration, restart the read from the beginning.
+No commitment to a multi-request snapshot or to retention after manual deletion is added.
 
-## Vérifications exécutées
+## Checks performed
 
-`tests/47-sec-diagnostics.test.js` ajoute quatre tests :
+`tests/47-sec-diagnostics.test.js` adds four tests:
 
-1. base vide, filtres, dates de découverte, pagination et distinction
-   observations/tentatives/dépôts distincts ;
-2. 5001 observations synthétiques, fenêtre tronquée, navigation exclusive après
-   insertion, plan SQLite utilisant la clé entière sans tri temporaire ;
-3. refus des paramètres invalides et absence d’effets de bord ;
-4. vrai serveur HTTP : 401, 403, accès admin, session, no-store, validation et
-   absence de modification du registre ou des transactions, même en démonstration.
+1. empty database, filters, discovery dates, pagination and the distinction
+   between observations/attempts/distinct filings;
+2. 5001 synthetic observations, truncated window, exclusive navigation after an
+   insertion, SQLite plan using the integer key without a temporary sort;
+3. refusal of invalid parameters and absence of side effects;
+4. real HTTP server: 401, 403, admin access, session, no-store, validation and no
+   modification of the ledger or transactions, even in demo mode.
 
-Le smoke HTTP vérifie aussi 401 puis 200 avec registre vide. Dernière exécution
-`npm run verify:all` : **371 tests, 23 suites, 0 échec**, syntaxe 178 fichiers JS,
-lint, contrats, build et smoke réussis. OpenAPI 3.1 validé avec Swagger Parser :
-**51 chemins**. `git diff --check` et contrats documentaires contrôlés après rédaction.
+The HTTP smoke also checks 401 then 200 with an empty ledger. Last run of
+`npm run verify:all`: **371 tests, 23 suites, 0 failed**, syntax on 178 JS files,
+lint, contracts, build and smoke passed. OpenAPI 3.1 validated with Swagger Parser:
+**51 paths**. `git diff --check` and documentation contracts checked after writing.
 
-Le premier essai HTTP du test a détecté l’absence de clé initiale sur une base
-créée avec skipSeed ; la fixture crée désormais explicitement sa clé admin.
-Aucune protection du code de production n’a été assouplie pour faire passer ce test.
+The first HTTP run of the test detected the absence of an initial key on a
+database created with skipSeed; the fixture now creates its admin key explicitly.
+No production code protection was relaxed to make this test pass.
 
-## Limites et suites
+## Limits and next steps
 
-Le diagnostic ne corrige pas les limites de collecte documentées dans
-`docs/SEC-OBSERVATIONS.md` : pas de journal avant requête, d’historique SEC complet,
-de consolidation des amendements ou de validation live. Aucun contrôle navigateur
-supplémentaire n’est revendiqué, car aucune interface n’a changé.
+The diagnostics do not fix the collection limits documented in
+`docs/SEC-OBSERVATIONS.md`: no pre-request journal, complete SEC history,
+consolidation of amendments or live validation. No additional browser check is
+claimed, since no interface changed.
 
-La rétention et la capacité disque doivent encore être définies. La lecture bornée
-évite les agrégations historiques complètes dans ce endpoint ; elle ne remplace pas
-une politique de sauvegarde et n’efface rien automatiquement. Une future UI devra
-reprendre ces avertissements et ne pas transformer les compteurs locaux en taux
-de réussite ou de couverture du marché.
+Retention and disk capacity still have to be defined. The bounded read avoids
+full historical aggregations in this endpoint; it does not replace a backup
+policy and deletes nothing automatically. A future UI must carry these warnings
+over and must not turn the local counters into success or market coverage rates.
 
-Recherche préalable : revue des routes admin, contrôles de scope et pagination,
-contraintes du registre 012 et plan de requête SQLite. Le choix d’une fenêtre de
-stockage bornée évite une migration d’index et les requêtes COUNT non bornées.
+Prior research: review of the admin routes, scope and pagination checks,
+constraints of the 012 ledger and SQLite query plan. Choosing a bounded storage
+window avoids an index migration and unbounded COUNT queries.

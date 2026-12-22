@@ -1,264 +1,263 @@
 # Architecture — AEGIS
 
-## 1. Vue d'ensemble des flux
+## 1. Flow overview
 
 ```
-Sources externes (cours primaire + repli, 3 flux RSS news, dividendes, Discord autorisé)
+External sources (primary price + fallback, 3 news RSS feeds, dividends, authorized Discord)
         │
-        ▼ (Circuit breakers par source + Cache SWR)
-[1] INGEST  ──────────► SQLite (vérité transactionnelle : cours, fondamentaux, jobs, files)
-        │
-        ▼
-[2] CONTEXT ◄────────── Obsidian Vault (OBSIDIAN_VAULT_PATH : mémoire durable & graphe)
-        │                (lecture obligatoire avant chaque analyse — garde-fou logiciel)
-        ▼
-[3] ANALYSIS ─────────► 7 couches configurées ; couche secteur neutralisée (ADR-013)
+        ▼ (Per-source circuit breakers + SWR cache)
+[1] INGEST  ──────────► SQLite (transactional truth: prices, fundamentals, jobs, queues)
         │
         ▼
-[4] FORECAST ─────────► P10 / P50 / P90 + scénarios + invalidations + [FAIT/ESTIMATION/HYPOTHÈSE]
+[2] CONTEXT ◄────────── Obsidian Vault (OBSIDIAN_VAULT_PATH: durable memory & graph)
+        │                (mandatory read before each analysis — software safeguard)
+        ▼
+[3] ANALYSIS ─────────► 7 configured layers; sector layer neutralized (ADR-013)
         │
         ▼
-[5] DECISION ─────────► Validateur strict + garde-fou Discord (>35 % sans couche dure → surveiller)
+[4] FORECAST ─────────► P10 / P50 / P90 + scenarios + invalidations + [FACT/ESTIMATE/HYPOTHESIS]
         │
         ▼
-    PERSIST  ─────────► SQLite + Upsert idempotent Vault (blocs AUTO réécrits, HUMAN sacrés)
+[5] DECISION ─────────► Strict validator + Discord safeguard (>35 % without a hard layer → surveiller)
         │
         ▼
-  HTTP / UI / MCP ────► Terminal Web live (/), API REST (/api/v1/*), MCP stdio & HTTP, /health
+    PERSIST  ─────────► SQLite + idempotent Vault upsert (AUTO blocks rewritten, HUMAN sacred)
+        │
+        ▼
+  HTTP / UI / MCP ────► Live web terminal (/), REST API (/api/v1/*), MCP stdio & HTTP, /health
 ```
 
-## 2. Séparation des responsabilités
+## 2. Separation of responsibilities
 
-| Module | Fichiers | Responsabilité stricte |
+| Module | Files | Strict responsibility |
 |---|---|---|
-| Base transactionnelle | `src/db/*`, `migrations/*` | Vérité des données numériques (cours, états financiers, résultats, files d'attente, verrous de jobs). Jamais remplacée par le vault. |
-| Mémoire Obsidian | `src/vault/vaultClient.js` | Mémoire durable et réseau de connaissances Markdown (16 dossiers, `vault_index.json`, blocs `AUTO`/`HUMAN`, détection de conflits, backup Git sur accord, intégrité SHA-256). |
-| Ingestion résiliente | `src/ingestion/connectors.js`, `circuitBreaker.js`, `cache.js` | Connecteurs redondants, circuit breakers (5 échecs → OPEN 10 min → HALF_OPEN), cache `stale-while-revalidate`, persistance idempotente, exposition du mode `degraded`. |
-| Connecteurs live (opt-in) | `src/ingestion/live.js` | Cours CSV/JSON, RSS/Atom et flux JSON déclarés. Parseurs testés sur fixtures ; les fournisseurs actuels ne fournissent pas d'attestation de clôture. Aucun contournement de paywall ou d'authentification. |
-| Synchronisation Discord | `src/engine/discordSync.js` | Deux accès légitimes seulement : export JSON autorisé (idempotent par `source_message_id`) et bot officiel (curseur `last_message_id` par canal) ; résolution automatique des signaux échus. |
-| Décision AEGIS | `src/engine/intelligence/*` | 12 modules à contrat unique, régime de marché, agrégation, six conclusions traçables. Calcul dans un fil séparé. Ne crée jamais d'ordre. |
-| Risque | `src/risk/*` | Politique versionnée et bornée, contrôle de chaque ordre, exposition, tests de résistance. N'importe aucun modèle. |
-| Simulation | `src/paper/*` | Ordres simulés, exécution à la séance suivante, comptabilité, reprise, rapprochement. |
-| Validation des modèles | `src/engine/validationStudy.js`, `modelRegistry.js` | Étude walk-forward, barrières, registre. Aucune activation automatique. |
-| Moteur analytique | `src/engine/pipeline.js`, `validator.js` | Pipeline en 5 étages idempotents avec `correlation_id`. Bloque toute recommandation sans `review_date`, `invalidation_level`, `forecast_id` ou < 3 arguments étiquetés. |
-| Diagnostics descriptifs | `src/engine/diagnostics.js` | Six diagnostics (volume anormal, rendement extrême, contradiction entre couches, divergence prix/fondamentaux, tendance des résultats, sous-valorisation) strictement descriptifs (ADR-010) : exposés dans les artefacts, l'épistémique et `model_json.diagnostic_flags`, jamais dans le score composite. `applicable: false` au lieu d'une conclusion sans donnée. |
-| Prévision & calibration | `src/engine/forecasting.js`, `calibration.js`, `statistics.js` | Distribution de Student-t sur rendements logarithmiques, volatilité EWMA/long terme/MAD, incertitude de paramètre, calibration de Platt et d'intervalle conditionnée au régime, sans fuite temporelle. Détail : [docs/ALGORITHM.md](./docs/ALGORITHM.md). |
-| Allocation | `src/engine/portfolio.js` | Covariance rétrécie sur dates communes, HRP, inclinaison par score, plafonds position/secteur par projections alternées, contributions au risque. |
-| Observatoire Discord | `src/engine/discord.js` | Extraction, rejet des messages sans prix de référence, shrinkage bayésien (α = 20, jamais fiable avant `n >= 20`), plafonnement à 40 % de la couche 7. |
-| Apprentissage | `src/engine/learning.js`, `marketQuotes.js` | Résolution automatique sur clôture attestée ; calcul, leçon et recalibration uniquement pour les résultats admissibles. Transaction SQLite et outbox pour la note de leçon ; recalibration bornée si `n >= 30` dans le régime. |
-| Stratégies | `src/engine/strategies.js`, `backtest.js`, `portfolio.js` | Classement multifactoriel robuste, sélection diversifiée par secteur et corrélation, allocation HRP contrainte, reconstitution rétrospective des cours attestés avec rééquilibrage et coûts optionnels, provenance, données manquantes et biais explicités ; les contraintes de risque ne sont pas garanties. |
-| Bibliothèque quantitative | `src/engine/quant/*` (10 modules) | Mesures de risque, économétrie, performance, crédit, modèles factoriels, taux, backtest VaR, validation croisée purgée, options. Ports de Vibe-Trading (MIT) et tables de MacKinnon (statsmodels, BSD-3) — voir [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md). `risk.js` et `varbacktest.js` sont consommés en production par `riskModel.js` ; les autres modules sont utilisés par les scripts de validation. |
-| Modèle de risque | `src/engine/riskModel.js` | Validation **hors échantillon** de la VaR : à chaque date, VaR historique glissante (250 j, 95 %) estimée sur le passé seul, puis Kupiec, Christoffersen, couverture conditionnelle et zone supervisée. Exposée dans `methodology.risk_metrics.var_model_validation` ; `null` explicite si l'échantillon est insuffisant. |
-| Moteur de validation | `src/engine/validation/*` | Mesures de qualité de prévision, inférence **par blocs de dates contiguës** (bootstrap, permutation appariée, nombre effectif d'observations), trois familles de DGP déterministes, banc d'évaluation sans fuite temporelle, parseur de données réelles. Utilisé par `scripts/benchmark-robustness.js`, `benchmark-real-data.js`, `experiment-volatility.js`. |
-| Laboratoire de recherche | `src/engine/research/*`, migration 007 | Features OHLCV documentées, alignement transversal et d'événements, expressions symboliques fermées, recherche bornée successive-halving, FDR/DSR/PBO, walk-forward avec holdout, registre durable et API admin. Promotion interdite par conception. Job hebdomadaire `research_discovery` opt-in (`ENABLE_RESEARCH_AUTORUN=false` par défaut) ; pas de calcul distribué ni de réseaux profonds. Voir [docs/QUANTITATIVE-RESEARCH.md](./docs/QUANTITATIVE-RESEARCH.md). |
-| Rapport hebdo | `src/engine/weeklyReport.js` | Semaine courante uniquement, 9 sections et au moins 1 200 mots ; validateur anti-banalité et signalement des données insuffisantes. |
-| Scheduler | `src/scheduler/scheduler.js`, `calendar.js` | 18 jobs de base à cadences calendaires dans `TIMEZONE`, verrous SQLite, backoff et reprise sous hypothèse d'un scheduler unique ; le job `research_discovery` est ajouté uniquement si `ENABLE_RESEARCH_AUTORUN=true`. Un timeout ne tue pas le handler : aucun retry concurrent et verrou renouvelé jusqu'à sa fin effective. |
-| Sécurité & IA | `src/security/auth.js`, `src/mcp/*` | Clés API scoppées (`read:data`, `read:vault`, `write:vault`, `write:analyses`, `research:run`, `read:audit`, `admin:jobs`, `admin:owner`) et rôles nommés (`src/security/roles.js`, migration 016), sessions cookie signées, anti-CSRF, rate-limit, journal `audit_log`, outils MCP. |
-| API HTTP | `src/server.js` | En-têtes de sécurité, CSP à nonce, pagination stricte, authentification des écritures, workflow d'administration, journal, 404 réels. |
-| Terminal web | `src/web/appHtml.js`, `styles.js`, `brand.js`, `client/*.js` | Shell HTML + client SPA sans dépendance : navigation, rendu des pages, console d'administration, session cookie. |
+| Transactional database | `src/db/*`, `migrations/*` | Truth of numeric data (prices, financial statements, results, queues, job locks). Never replaced by the vault. |
+| Obsidian memory | `src/vault/vaultClient.js` | Durable memory and Markdown knowledge network (16 folders, `vault_index.json`, `AUTO`/`HUMAN` blocks, conflict detection, Git backup on approval, SHA-256 integrity). |
+| Resilient ingestion | `src/ingestion/connectors.js`, `circuitBreaker.js`, `cache.js` | Redundant connectors, circuit breakers (5 failures → OPEN 10 min → HALF_OPEN), `stale-while-revalidate` cache, idempotent persistence, exposure of `degraded` mode. |
+| Live connectors (opt-in) | `src/ingestion/live.js` | CSV/JSON prices, RSS/Atom and declared JSON feeds. Parsers tested on fixtures; the current providers supply no close attestation. No circumvention of paywalls or authentication. |
+| Discord synchronization | `src/engine/discordSync.js` | Two legitimate accesses only: authorized JSON export (idempotent by `source_message_id`) and official bot (`last_message_id` cursor per channel); automatic resolution of matured signals. |
+| AEGIS decision | `src/engine/intelligence/*` | 12 modules with a single contract, market regime, aggregation, six traceable conclusions. Computation in a separate thread. Never creates an order. |
+| Risk | `src/risk/*` | Versioned and bounded policy, check of every order, exposure, stress tests. Imports no model. |
+| Simulation | `src/paper/*` | Simulated orders, execution at the next trading session, accounting, recovery, reconciliation. |
+| Model validation | `src/engine/validationStudy.js`, `modelRegistry.js` | Walk-forward study, gates, registry. No automatic activation. |
+| Analytical engine | `src/engine/pipeline.js`, `validator.js` | 5-stage idempotent pipeline with `correlation_id`. Blocks any recommendation without `review_date`, `invalidation_level`, `forecast_id` or with fewer than 3 labelled arguments. |
+| Descriptive diagnostics | `src/engine/diagnostics.js` | Six diagnostics (abnormal volume, extreme return, contradiction between layers, price/fundamentals divergence, earnings trend, undervaluation), strictly descriptive (ADR-010): exposed in artifacts, the epistemic record and `model_json.diagnostic_flags`, never in the composite score. `applicable: false` instead of a conclusion without data. |
+| Forecasting & calibration | `src/engine/forecasting.js`, `calibration.js`, `statistics.js` | Student-t distribution on log returns, EWMA/long-term/MAD volatility, parameter uncertainty, regime-conditioned Platt and interval calibration, without temporal leakage. Details: [docs/ALGORITHM.md](./docs/ALGORITHM.md). |
+| Allocation | `src/engine/portfolio.js` | Shrunk covariance on common dates, HRP, score tilt, position/sector caps by alternating projections, risk contributions. |
+| Discord observatory | `src/engine/discord.js` | Extraction, rejection of messages without a reference price, Bayesian shrinkage (α = 20, never reliable before `n >= 20`), cap at 40% of layer 7. |
+| Learning | `src/engine/learning.js`, `marketQuotes.js` | Automatic resolution on an attested close; calculation, lesson and recalibration only for eligible results. SQLite transaction and outbox for the lesson note; bounded recalibration if `n >= 30` in the regime. |
+| Strategies | `src/engine/strategies.js`, `backtest.js`, `portfolio.js` | Robust multi-factor ranking, selection diversified by sector and correlation, constrained HRP allocation, retrospective reconstruction from attested closes with rebalancing and optional costs, provenance, missing data and biases made explicit; risk constraints are not guaranteed. |
+| Quantitative library | `src/engine/quant/*` (10 modules) | Risk measures, econometrics, performance, credit, factor models, rates, VaR backtest, purged cross-validation, options. Ports from Vibe-Trading (MIT) and MacKinnon tables (statsmodels, BSD-3) — see [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md). `risk.js` and `varbacktest.js` are used in production by `riskModel.js`; the other modules are used by the validation scripts. |
+| Risk model | `src/engine/riskModel.js` | **Out-of-sample** validation of VaR: at each date, rolling historical VaR (250 d, 95%) estimated on the past only, then Kupiec, Christoffersen, conditional coverage and supervised zone. Exposed in `methodology.risk_metrics.var_model_validation`; explicit `null` if the sample is insufficient. |
+| Validation engine | `src/engine/validation/*` | Forecast quality measures, inference **by blocks of contiguous dates** (bootstrap, paired permutation, effective number of observations), three families of deterministic DGPs, evaluation bench without temporal leakage, real-data parser. Used by `scripts/benchmark-robustness.js`, `benchmark-real-data.js`, `experiment-volatility.js`. |
+| Research lab | `src/engine/research/*`, migration 007 | Documented OHLCV features, cross-sectional and event alignment, closed symbolic expressions, bounded successive-halving search, FDR/DSR/PBO, walk-forward with holdout, durable registry and admin API. Promotion forbidden by design. Weekly `research_discovery` job is opt-in (`ENABLE_RESEARCH_AUTORUN=false` by default); no distributed computing or deep networks. See [docs/QUANTITATIVE-RESEARCH.md](./docs/QUANTITATIVE-RESEARCH.md). |
+| Weekly report | `src/engine/weeklyReport.js` | Current week only, 9 sections and at least 1,200 words; anti-platitude validator and reporting of insufficient data. |
+| Scheduler | `src/scheduler/scheduler.js`, `calendar.js` | 18 core jobs with calendar schedules in `TIMEZONE`, SQLite locks, backoff and recovery under the assumption of a single scheduler; the `research_discovery` job is added only if `ENABLE_RESEARCH_AUTORUN=true`. A timeout does not kill the handler: no concurrent retry, and the lock is renewed until it actually ends. |
+| Security & AI | `src/security/auth.js`, `src/mcp/*` | Scoped API keys (`read:data`, `read:vault`, `write:vault`, `write:analyses`, `research:run`, `read:audit`, `admin:jobs`, `admin:owner`) and named roles (`src/security/roles.js`, migration 016), signed session cookies, anti-CSRF, rate limit, `audit_log`, MCP tools. |
+| HTTP API | `src/server.js` | Security headers, nonce-based CSP, strict pagination, authentication of writes, administration workflow, journal, real 404s. |
+| Web terminal | `src/web/appHtml.js`, `styles.js`, `brand.js`, `client/*.js` | HTML shell + dependency-free SPA client: navigation, page rendering, administration console, session cookie. |
 
-## 3. Moteur prévisionnel et allocation
+## 3. Forecasting engine and allocation
 
-Le détail mathématique, les garde-fous et le benchmark reproductible sont dans
-[docs/ALGORITHM.md](./docs/ALGORITHM.md). En résumé :
+The mathematical details, safeguards and reproducible benchmark are in
+[docs/ALGORITHM.md](./docs/ALGORITHM.md). In summary:
 
-- **Forecast** : Student-t à queues épaisses (degrés de liberté estimés puis
-  augmentés avec l'horizon), volatilité EWMA + long terme + MAD, traîne de
-  volatilité, incertitude de paramètre, correction d'intervalle empirique bornée.
-- **Calibration** : uniquement sur résultats attestés et déjà résolus ; Platt
-  régularisé, demi-vie 240 jours, pondération par similarité de régime,
-  asymétrie de prudence (on élargit plus volontiers qu'on ne resserre).
-- **Allocation** : HRP sur covariance rétrécie et dates communes, inclinaison
-  par score, contraintes de position/secteur par projections alternées avec
-  résidus mesurés.
-- **Apprentissage** : recalibration des couches bloquée sous `n = 30`, bornée à
-  ±0,03, normalisée exactement à 1 ; scorecard enrichie (Brier, log-loss,
-  compétence, ECE, Pinball, interval score, performance par couche).
-- **Validation** : les mesures de couverture, d'intervalle score et de pinball
-  sont confrontées à des **blocs de dates contiguës** (horizons qui se
-  recouvrent, facteur marché commun) et non à des observations isolées. Le
-  générateur de `validation/synthetic.js` est identique bit à bit à celui de
-  `scripts/benchmark-algorithm.js` ; le banc réel (`scripts/benchmark-real-data.js`)
-  utilise des horizons non chevauchants. Résultats : [docs/BENCHMARKS.md](./docs/BENCHMARKS.md) §7.
+- **Forecast**: fat-tailed Student-t (degrees of freedom estimated then
+  increased with the horizon), EWMA + long-term + MAD volatility, volatility
+  drag, parameter uncertainty, bounded empirical interval correction.
+- **Calibration**: only on attested and already resolved results; regularized
+  Platt, 240-day half-life, weighting by regime similarity, prudence asymmetry
+  (widening is preferred to tightening).
+- **Allocation**: HRP on shrunk covariance and common dates, score tilt,
+  position/sector constraints by alternating projections with measured
+  residuals.
+- **Learning**: layer recalibration blocked below `n = 30`, bounded to
+  ±0.03, normalized exactly to 1; enriched scorecard (Brier, log-loss,
+  skill, ECE, Pinball, interval score, per-layer performance).
+- **Validation**: coverage, interval score and pinball measures are confronted
+  with **blocks of contiguous dates** (overlapping horizons, common market
+  factor) and not with isolated observations. The generator in
+  `validation/synthetic.js` is bit-for-bit identical to that of
+  `scripts/benchmark-algorithm.js`; the real-data bench (`scripts/benchmark-real-data.js`)
+  uses non-overlapping horizons. Results: [docs/BENCHMARKS.md](./docs/BENCHMARKS.md) §7.
 
-## 4. Choix structurants et justifications
+## 4. Structural choices and justifications
 
-- **Node.js ≥ 22.16 natif (`node:sqlite`, `node:http`, `node:test`)** : zéro paquet runtime externe ; `node:sqlite` peut émettre un avertissement expérimental selon la version de Node.
-- **Vérité duale contrôlée (ADR-001)** : SQLite garantit l'atomicité des prix et des verrous ; Obsidian garantit la pérennité humaine, la lisibilité et le graphe de liens.
-- **Double livrable front (arbitrage A1)** : `meridien.html` reste 100 % autonome hors ligne (zéro build, zéro CDN) et bascule sur l'API réelle quand il est servi par le moteur ; `src/web/appClient.js` consomme `/api/v1/*` via URLs relatives.
-- **Authentification par défaut (ADR-007)** : lectures publiques, écritures protégées par clé scoppée ou session cookie ; le mode démonstration est une option explicite (`REQUIRE_AUTH_FOR_WRITES=false`), jamais un défaut.
-- **Connecteurs réseau opt-in (ADR-008)** : `ENABLE_LIVE_FETCH=false` par défaut ; les flux sous licence sont déclarés dans `.env` et l'absence de configuration produit une erreur explicite, jamais une donnée inventée.
-- **Moteur LLM opt-in** : `ENABLE_LLM=false` par défaut (2026-12-03). Les fournisseurs sans clé transmettaient le ticker, les titres de dépêches et les faits à des tiers non authentifiés, et le tilt de score rendait la prévision non reproductible sans gain mesuré. L'activation est une décision explicite de l'opérateur.
+- **Native Node.js ≥ 22.16 (`node:sqlite`, `node:http`, `node:test`)**: zero external runtime packages; `node:sqlite` may emit an experimental warning depending on the Node version.
+- **Controlled dual truth (ADR-001)**: SQLite guarantees the atomicity of prices and locks; Obsidian guarantees human durability, readability and the link graph.
+- **Dual front-end deliverable (trade-off A1)**: `aegis.html` remains 100% standalone offline (zero build, zero CDN) and switches to the real API when served by the engine; `src/web/appClient.js` consumes `/api/v1/*` through relative URLs.
+- **Authentication by default (ADR-007)**: public reads, writes protected by a scoped key or session cookie; demo mode is an explicit option (`REQUIRE_AUTH_FOR_WRITES=false`), never a default.
+- **Opt-in network connectors (ADR-008)**: `ENABLE_LIVE_FETCH=false` by default; licensed feeds are declared in `.env` and a missing configuration produces an explicit error, never invented data.
+- **Opt-in LLM engine**: `ENABLE_LLM=false` by default (2026-12-03). Keyless providers sent the ticker, news headlines and facts to unauthenticated third parties, and the score tilt made the forecast non-reproducible with no measured gain. Enabling it is an explicit operator decision.
 
-## 5. Authentification des écritures
+## 5. Authentication of writes
 
 ```
-Client API ── Authorization: Bearer <clé> ──► verifyApiKey (SHA-256) ──► scopes ──► écriture + audit_log
-Navigateur ── POST /api/v1/auth/login ─────► cookie mrd_session (HttpOnly, SameSite=Strict)
-                 └─ écriture : en-tête X-Requested-With: meridien-spa exigé (anti-CSRF)
-                 └─ la clé reste révoquable : une session liée à une clé révoquée est refusée
+API client ── Authorization: Bearer <key> ──► verifyApiKey (SHA-256) ──► scopes ──► write + audit_log
+Browser ── POST /api/v1/auth/login ─────► mrd_session cookie (HttpOnly, SameSite=Strict)
+                 └─ write: X-Requested-With: aegis-spa header required (anti-CSRF)
+                 └─ the key stays revocable: a session tied to a revoked key is refused
 ```
 
-## 6. Intégrité des résultats et provenance
+## 6. Result integrity and provenance
 
-- `quotes_daily.close_verified_at` et `close_verification` matérialisent une **attestation déclarée**, pas une preuve cryptographique. Les adaptateurs live intégrés n'en produisent pas ; l'import explicite accepte une preuve fournie par un opérateur ou fournisseur autorisé et la rejette si elle est invalide ou future.
-- La résolution automatique demande la date de séance exacte, une clôture attestée au moins une heure après la clôture normale locale et une prévision publiée avant le début de cette date de séance. Places reconnues : `.PA`, `.AS`, `.DE`, `.MI`, `.L` ; autres places non résolues automatiquement. Le week-end reporte au lundi, **sans calendrier complet des jours fériés ou séances écourtées** : une échéance fériée reste généralement en attente et la preuve comme le calendrier exigent une revue humaine.
-- Le prix manuel API/MCP ne comporte aucune attestation : sa résolution est conservée mais exclue de la calibration et ne déclenche pas de leçon automatique. Le Brier Discord reste `null` car la confiance d'extraction n'est pas une probabilité de succès. Les métriques des résultats seed, legacy incertains ou non attestés sont exclues/masquées.
-- Le pipeline écrit prévision et recommandation dans une transaction SQLite, puis synchronise le vault. Lors de la résolution, prévision, recommandation, leçon et entrée de file de la leçon sont atomiques en SQLite ; l'écriture vault intervient après commit avec rejeu ciblé. Il n'y a pas de transaction distribuée SQLite/vault ; une file non vide dégrade la santé.
-- La reconstitution des stratégies applique l'allocation choisie aujourd'hui aux cours historiques : **biais d'anticipation**, sans validation prédictive indépendante. Sans données adéquates les métriques sont `null` ; les dividendes, frais, impôts, change, taux sans risque et indice ne sont pas modélisés. Le classement n'applique pas de pénalité de volatilité quand elle manque et ne garantit donc pas le risque demandé.
+- `quotes_daily.close_verified_at` and `close_verification` record a **declared attestation**, not a cryptographic proof. The built-in live adapters produce none; explicit import accepts evidence supplied by an authorized operator or provider and rejects it if invalid or in the future.
+- Automatic resolution requires the exact trading session date, a close attested at least one hour after the normal local close and a forecast published before the start of that session date. Recognized venues: `.PA`, `.AS`, `.DE`, `.MI`, `.L`; other venues are not resolved automatically. Weekends roll over to Monday, **without a complete calendar of holidays or shortened sessions**: a holiday maturity generally stays pending, and both the evidence and the calendar require human review.
+- The manual API/MCP price carries no attestation: its resolution is kept but excluded from calibration and triggers no automatic lesson. The Discord Brier stays `null` because extraction confidence is not a probability of success. Metrics of seed results and of uncertain or unattested legacy results are excluded/hidden.
+- The pipeline writes forecast and recommendation in one SQLite transaction, then synchronizes the vault. On resolution, forecast, recommendation, lesson and the lesson's queue entry are atomic in SQLite; the vault write happens after commit with targeted replay. There is no distributed SQLite/vault transaction; a non-empty queue degrades health.
+- Strategy reconstruction applies the allocation chosen today to historical prices: **look-ahead bias**, with no independent predictive validation. Without adequate data the metrics are `null`; dividends, fees, taxes, FX, risk-free rate and index are not modeled. The ranking applies no volatility penalty when volatility is missing and therefore does not guarantee the requested risk.
 
-## 7. Exploitation et limites de stockage
+## 7. Operations and storage limits
 
-- Les migrations 003/004 ajoutent et réparent les colonnes de provenance ; 005 ajoute `forecasts.model_json` (version et diagnostics du modèle au moment de l'émission, `{}` pour l'historique). `004.down` conserve volontairement les corrections de provenance et ne recrée pas les anciens Brier Discord ; sauvegarder avant migration et ne pas promettre une restauration logique parfaite par `down`. Les archives anciennes n'ayant pas conservé leurs sources ne peuvent pas toutes être identifiées automatiquement : audit humain nécessaire avant production.
-- En filesystem, les écritures sont remplacées atomiquement et le verrou local est acquis de manière atomique. Les chemins et symlinks existants sont contrôlés, mais les contrôles puis opérations ne sont pas immunisés contre les courses TOCTOU : le vault et ses parents doivent être inscriptibles uniquement par des acteurs de confiance. Le verrou ne coordonne pas un éditeur externe qui l'ignore : une édition simultanée peut être écrasée entre lecture et remplacement. Suspendre les éditions humaines pendant la synchronisation et conserver des sauvegardes.
-- En REST Obsidian, le verrou est consulté puis écrit sans primitive atomique interprocessus : **un seul écrivain/scheduler** et arrêt complet avant intervention. Le snapshot distant n'est pas implémenté.
-- `vault_backup` réalise séparément un snapshot SQLite vérifié, un commit Git (si l'historique est autorisé ou déjà présent, `git_backup`) et un snapshot filesystem du vault. Ces opérations ne sont pas atomiques entre elles ; il faut arrêter les écritures pour obtenir un point de restauration cohérent et sauvegarder le vault distant par un moyen externe.
-- `/health` peut être `degraded` pour source, intégrité vault, file d'attente, provenance historique incertaine ou job en échec ; en production, un scheduler arrêté le dégrade aussi. Le statut `ok` n'atteste ni les données financières ni les sauvegardes ni la sécurité du déploiement.
+- Migrations 003/004 add and repair the provenance columns; 005 adds `forecasts.model_json` (model version and diagnostics at the time of issue, `{}` for history). `004.down` deliberately keeps the provenance corrections and does not recreate the old Discord Brier values; back up before migrating and do not promise a perfect logical restore through `down`. Old archives that did not keep their sources cannot all be identified automatically: a human audit is needed before production.
+- On the filesystem, writes are replaced atomically and the local lock is acquired atomically. Existing paths and symlinks are checked, but check-then-act is not immune to TOCTOU races: the vault and its parents must be writable only by trusted actors. The lock does not coordinate with an external editor that ignores it: a simultaneous edit can be overwritten between read and replace. Suspend human edits during synchronization and keep backups.
+- In Obsidian REST mode, the lock is consulted then written without an atomic inter-process primitive: **a single writer/scheduler** and a full stop before intervening. The remote snapshot is not implemented.
+- `vault_backup` separately performs a verified SQLite snapshot, a Git commit (if the history is authorized or already present, `git_backup`) and a filesystem snapshot of the vault. These operations are not atomic with each other; writes must be stopped to get a consistent restore point, and the remote vault must be backed up by external means.
+- `/health` can be `degraded` for a source, vault integrity, queue, uncertain historical provenance or a failed job; in production, a stopped scheduler also degrades it. The `ok` status attests neither the financial data, nor the backups, nor the security of the deployment.
 
-## 8. Moteur de découverte (`src/engine/discovery/`)
+## 8. Discovery engine (`src/engine/discovery/`)
 
-Couche séparée de l'application HTTP, sans dépendance externe : ingestion et
-contrôle qualité, registre scellé de 93 variables causales, criblage
-statistique (IC par date, Newey-West, FDR), modèles (ridge, elastic net,
-forêts/boosting par histogrammes, GP symbolique), recherche multi-objectif
-(successive halving, NSGA-II), simulation d'exécution avec coûts, validation
-indépendante (walk-forward purgé/embargoé, PSR/DSR, PBO, reality check) et
-holdout final à usage unique.
+A layer separate from the HTTP application, with no external dependency: ingestion
+and quality control, sealed registry of 93 causal variables, statistical
+screening (IC by date, Newey-West, FDR), models (ridge, elastic net,
+histogram-based forests/boosting, symbolic GP), multi-objective search
+(successive halving, NSGA-II), execution simulation with costs, independent
+validation (purged/embargoed walk-forward, PSR/DSR, PBO, reality check) and a
+single-use final holdout.
 
-Invariants :
+Invariants:
 
-- aucune ligne de holdout n'entre dans un pli de recherche ou de validation
-  (vérifié pli par pli avant toute évaluation) ;
-- la recherche, la validation indépendante et le holdout occupent des fenêtres
-  chronologiques disjointes ; les cibles et la purge incluent le lag
-  d'exécution ;
-- un candidat ne peut pas certifier sa propre découverte : la validation est
-  une étape distincte, les agents n'ont que proposition et analyse ;
-- le DSR de validation reçoit le nombre d'essais et la dispersion des Sharpes
-  de toute la recherche, pas seulement ceux du finaliste ;
-- les échecs, élagages et rejets restent dans la base de recherche ;
-- génération, lancement, achèvement, crible initial et validation
-  indépendante sont comptés séparément.
+- no holdout row enters a research or validation fold
+  (checked fold by fold before any evaluation);
+- research, independent validation and holdout occupy disjoint chronological
+  windows; targets and purging include the execution lag;
+- a candidate cannot certify its own discovery: validation is a distinct step,
+  agents only have proposal and analysis;
+- the validation DSR receives the number of trials and the dispersion of Sharpes
+  of the whole search, not only those of the finalist;
+- failures, prunings and rejections stay in the research database;
+- generation, launch, completion, initial screen and independent validation
+  are counted separately.
 
-Documentation : `docs/DISCOVERY-PLATFORM.md` (conception et mesures),
-`docs/DISCOVERY-REPORT.md` (résultats et limites), CLI `npm run discover`.
+Documentation: `docs/DISCOVERY-PLATFORM.md` (design and measures),
+`docs/DISCOVERY-REPORT.md` (results and limits), CLI `npm run discover`.
 
 
-## V8 — déclarations d’initiés (tranche 5.1)
+## V8 — insider filings (slice 5.1)
 
-`src/ingestion/insider.js` → adaptateur `insider_edgar` dans `live.js` →
+`src/ingestion/insider.js` → `insider_edgar` adapter in `live.js` →
 `IngestionService.fetchInsider/persistInsider` → SQLite migration 008.
-Job quotidien `ingest_insider`, trois endpoints `/api/v1/insider*`, page `/insider`
-et outil MCP de lecture. Les transactions et dépôts gardent des dates séparées ;
-la clé accession/déclarant/ligne assure l’idempotence sans fusionner les NULL.
-Navigation regroupée à boutons de divulgation, sans menu horizontal défilant.
-Contrats et limites : `docs/INSIDER.md`. Validation live SEC non effectuée.
+Daily job `ingest_insider`, three `/api/v1/insider*` endpoints, `/insider` page
+and read-only MCP tool. Transactions and filings keep separate dates;
+the accession/filer/line key ensures idempotence without merging NULLs.
+Grouped navigation with disclosure buttons, without a scrolling horizontal menu.
+Contracts and limits: `docs/INSIDER.md`. Live SEC validation not performed.
 
 
-## V8 — politique, mouvements, croisements et laboratoire
+## V8 — politics, movers, cross-references and lab
 
-- `src/ingestion/political.js` : catalogue HATVP borné et normaliseur d’import US
-  revu humainement → table `political_disclosures` (009). Pas de transaction déduite
-  du patrimoine. Collecte HATVP opt-in ; job hebdomadaire avec circuit breaker.
-- `src/engine/movers.js` : classement descriptif sur les cours SQLite non seed,
-  à date commune ; réutilise les ingestions existantes, pas de scraper NASDAQ.
-- `src/engine/crossref.js` : chronologie insider/politique/news, symbole exact,
-  dates distinctes, limites de couverture et absence de validation prédictive.
-- Pages `/politique`, `/movers`, `/cross-ref/:ticker`, `/recherche`, liens depuis
-  les fiches sociétés et le tableau de bord. Laboratoire utilise les endpoints
-  administrateur existants, sans promotion en production.
-- API d’import politique admin avec anti-CSRF, validation atomique et audit.
-  Trois outils MCP de lecture additionnels ; total 13 outils MCP et 18 jobs (alertes et dividendes ajoutés le 15/12/2026).
-- Correctif du splash initial et tableaux défilants accessibles au clavier.
+- `src/ingestion/political.js`: bounded HATVP catalog and normalizer for human-reviewed
+  US imports → `political_disclosures` table (009). No transaction inferred
+  from net worth. HATVP collection opt-in; weekly job with circuit breaker.
+- `src/engine/movers.js`: descriptive ranking on non-seed SQLite prices,
+  at a common date; reuses the existing ingestions, no NASDAQ scraper.
+- `src/engine/crossref.js`: insider/political/news timeline, exact symbol,
+  distinct dates, coverage limits and no predictive validation.
+- Pages `/politique`, `/movers`, `/cross-ref/:ticker`, `/recherche`, links from
+  company briefs and the dashboard. The lab uses the existing administrator
+  endpoints, with no promotion to production.
+- Admin political import API with anti-CSRF, atomic validation and audit.
+  Three additional read-only MCP tools; 13 MCP tools and 18 jobs in total on 2026-12-15 (current list of 21 tools: `MCP.md`).
+- Fix for the initial splash and keyboard-accessible scrolling tables.
 
-Voir les contrats dans `openapi.yaml`, `MCP.md` et les documents dédiés
+See the contracts in `openapi.yaml`, `MCP.md` and the dedicated documents
 `docs/POLITICAL-DISCLOSURES.md`, `docs/MARKET-MOVERS.md`, `docs/CROSS-REFERENCING.md`.
-Les limites du plan initial sont explicites dans `docs/V8-DELIVERY.md`.
+The limits of the initial plan are explicit in `docs/V8-DELIVERY.md`.
 
-### Transport SEC isolé et annulable
+### Isolated, cancellable SEC transport
 
-`src/ingestion/secClient.js` porte le quota de processus, la borne des corps lus,
-les timeouts et l’annulation. `insider.js` conserve le parsing et l’orchestration,
-avec cache CIK par client et budget global configurable (120 s, plafond 150 s).
-Les résultats partiels sont conservés et le job reçoit `budget_exhausted` ; une
-rotation en mémoire évite la famine de fin de watchlist. Pas de checkpoint durable.
-Détails : `docs/SEC-RESILIENCE.md`, tests 43. Aucune nouvelle migration ou API.
+`src/ingestion/secClient.js` carries the process quota, the bound on bodies read,
+the timeouts and cancellation. `insider.js` keeps the parsing and orchestration,
+with a per-client CIK cache and a configurable global budget (120 s, 150 s cap).
+Partial results are kept and the job receives `budget_exhausted`; an in-memory
+rotation avoids starving the end of the watchlist. No durable checkpoint.
+Details: `docs/SEC-RESILIENCE.md`, tests 43. No new migration or API.
 
-### Priorité SEC persistante (010)
+### Persistent SEC priority (010)
 
-`src/ingestion/checkpoints.js` lit/écrit `ingestion_checkpoints` par source via
-requêtes liées et UPSERT. L’adaptateur SEC relit la priorité à chaque passage,
-y compris après reconstruction, et sauvegarde la rotation après interruption.
-La priorité n’est pas une liste de dépôts traités : pas de saut de téléchargement,
-pas de promesse d’exhaustivité. Le verrou de job existant reste nécessaire.
-Migration additive 010 sans modification des transactions, cours ou API publiques.
-
-
-## Métadonnées SEC — 2026-12-14
-
-Migration 011 : form_type/accepted_at/retrieved_at nullable sur insider_transactions. secMetadata.js normalise les timestamps explicitement zonés en UTC, sans extrapolation depuis filing_date. La persistance enrichit seulement les champs null et préserve les valeurs financières. Le curseur 010 reste indépendant et n’indique aucune complétude.
+`src/ingestion/checkpoints.js` reads/writes `ingestion_checkpoints` per source via
+bound queries and UPSERT. The SEC adapter re-reads the priority on each pass,
+including after reconstruction, and saves the rotation after an interruption.
+The priority is not a list of processed filings: no skipped download,
+no promise of exhaustiveness. The existing job lock remains necessary.
+Additive migration 010 with no change to transactions, prices or public APIs.
 
 
-## Registre SEC — 2026-12-14
+## SEC metadata — 2026-12-14
 
-sec_filing_observations (012) journalise l’état terminal observé de chaque dépôt découvert par passage. L’adaptateur renvoie les observations sans les écrire, le service les transporte même sur échec total, le job les persiste avec les transactions sous SAVEPOINT. Clé passage/accession/CIK, nouvelle tentative historisée, même lot idempotent. Aucun saut réseau fondé sur cet historique. Ce n’est pas un journal écrit avant requête.
-
-
-## Diagnostic SEC — 2026-12-14
-
-secDiagnostics.js fournit une vue opérationnelle bornée du registre 012 : une lecture de 5000 + 1 lignes ordonnées par rowid, filtrage ensuite, pagination interne et curseur before_id pour fenêtres anciennes. Aucun décompte historique global ou taux de couverture. Route admin:jobs uniquement, sans nouvelle table ou écriture. La première fenêtre non bornée peut bouger entre requêtes ; pas de garantie de snapshot multi-requêtes.
+Migration 011: nullable form_type/accepted_at/retrieved_at on insider_transactions. secMetadata.js normalizes explicitly zoned timestamps to UTC, without extrapolation from filing_date. Persistence only fills null fields and preserves financial values. The 010 cursor stays independent and indicates no completeness.
 
 
-## Provenance des croisements — 2026-12-14
+## SEC register — 2026-12-14
 
-Croisements : récupération connue et stockage local exposés séparément ; accepted_at/form_type SEC ne changent pas le filtre de dépôt. Exclusion seed/unverified/vides avant LIMIT, borne interne 1–100. News sans heure de récupération attestée : retrieved_at null, created présenté uniquement comme stored_at.
-
-
-## Fiabilité movers — 2026-12-14
-
-Movers conserve la comparaison au prédécesseur disponible, sans sauter une source non admissible ; exclusions avec motifs uniques. retrieved_at reste null sans preuve, created/updated exposés séparément. Deux validations hasVerifiedClose conditionnent comparison_attested. Aucun couplage scoring/prévision.
+sec_filing_observations (012) logs the observed terminal state of each filing discovered per pass. The adapter returns the observations without writing them, the service carries them even on total failure, the job persists them with the transactions under a SAVEPOINT. Key pass/accession/CIK, new attempt recorded in history, same batch idempotent. No network skip based on this history. It is not a log written before the request.
 
 
-## Interface diagnostic SEC — 2026-12-14
+## SEC diagnostics — 2026-12-14
 
-L’administration monte un panneau de diagnostic indépendant : API lecture seule, pagination25, pile de curseurs de fenêtre, génération de requête et vérification de connexion DOM avant application. Gestion d’erreur locale pour ne pas casser les autres opérations admin. Aucun nouveau job/table/endpoint/dépendance runtime.
-
-
-## Politique commune de provenance — 2026-12-14
-
-La politique source est installée à l’entrée des calculs movers/crossref, une fois par objet connexion, sans modifier le schéma. Même prédicat JS/SQLite pour provenance non vide sans marqueurs connus. Une provenance admissible n’est pas une attestation ; couverture expose source_policy et avertissement explicite.
+secDiagnostics.js provides a bounded operational view of register 012: one read of 5000 + 1 rows ordered by rowid, then filtering, internal pagination and a before_id cursor for older windows. No global historical count or coverage rate. admin:jobs route only, with no new table or write. The first unbounded window can move between requests; no multi-request snapshot guarantee.
 
 
-## File SEC durable — 2026-12-14
+## Cross-reference provenance — 2026-12-14
 
-013 introduit une file séparée de l’historique012. La file conserve le travail jusqu’au commit conjoint des lignes/observations et de son acquittement. Reprise ne dépend pas du catalogue pour travail déjà connu. Journal avant archives/XML, pas avant catalogue/submissions. Needs_review après3échecs, pas de purge ; concurrence distribuée non couverte.
-
-
-## Revue administrative de file SEC — 2026-12-14
-
-secQueueAdmin sépare consultation bornée et commande reprise. Le POST ne crée aucun job ; il change needs_review→pending sous comparaison de tentative/compteur puis audit STRICT, transactionjointe. Les tentatives cumulées restent ; les échecs de cycle et intention active sont réinitialisés avec avant-image auditée. Pas de lease ou snapshot inter-requêtes.
+Cross-references: known retrieval and local storage exposed separately; SEC accepted_at/form_type do not change the filing filter. Seed/unverified/empty excluded before LIMIT, internal bound 1–100. News without an attested retrieval time: retrieved_at null, created presented only as stored_at.
 
 
-## Diagnostic de rétention — 2026-12-14
+## Movers reliability — 2026-12-14
 
-Diagnostic de rétention autonome sans chargement config. Connexion readOnly existante, courte transaction de lecture, échantillons anciens par stockage et non par date. Seuil non fourni null ; dates ambiguës/futures séparées. Pas de mutation, de migration ou d’exécuteur de purge. Mesures fichiers explicitement distinctes du snapshot SQL.
-
-
-## Respect des baux à la reprise — 2026-12-14
-
-Reprise scheduler sécurisée : recoverInterruptedJobs décide sous BEGIN IMMEDIATE et ne retire plus un bail futur ou illisible ; deferred_count rend les refus visibles. Un bail absent/expiré permet le classement recovered, avec rollback sur erreur. Trois tests52 (dont deux connexions SQLite, pas deux processus OS) et fixture06 corrigée vers expiration réelle. Dernier verify:all403tests/23suites/0échec,syntaxe188/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Pas de garantie multi-worker/exactly-once : fencing, horloge et effets externes restent ouverts ; déploiement mono-instance recommandé. Après crash avec bail futur, prévoir une nouvelle reprise après expiration si scheduler désactivé. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md.
+Movers keeps the comparison with the available predecessor, without skipping an ineligible source; exclusions with unique reasons. retrieved_at stays null without evidence, created/updated exposed separately. Two hasVerifiedClose validations condition comparison_attested. No scoring/forecast coupling.
 
 
-## Cycle de verrou scheduler — 2026-12-14
+## SEC diagnostics interface — 2026-12-14
 
-Acquisition alignée sur reprise : expiration illisible bloquée, pas assimilée à un abandon. Échec INSERT initial job_runs : libération du bail de notre owner et aucun handler démarré. tests53 ajoute trois tests (invalidité/expiration, registre refusé puis relance réussie, ancien owner ne supprime pas successeur). verify:all406tests/23suites/0échec,syntaxe189/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md complété. Crash entre acquisition et registre ou base indisponible peuvent laisser un bail jusqu’à expiration ; fencing/multi-processus non certifiés, mono-instance recommandé.
-
-
-## Vérification entre processus OS — 2026-12-14
-
-Les verrous scheduler sont des baux par nom dejob ; testsOS exclusivitétantquevalides. Ils ne couvrent pas appels directs/effetsinterjobs/quotasglobaux. Exactly-onceexterne nécessite idempotence cible ou protocoletransactionnel, pas seulement verrou/transactionSQLite. Rapport docs/SCHEDULER-PROCESS-VERIFICATION.md.
+Administration mounts an independent diagnostics panel: read-only API, pagination25, window cursor stack, request generation and DOM connection check before applying. Local error handling so as not to break the other admin operations. No new job/table/endpoint/runtime dependency.
 
 
-## Fencing SQLite et quota partagé SEC — 2026-12-14
+## Common provenance policy — 2026-12-14
 
-Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables main existantes hors job_locks), contrôle owner/génération/expiration/validité monotone. Scheduler renouvelle dès exécution et backoff, ne ressuscite pas bail expiré, refuse retries/succès après perte ; libération conditionnée génération. Migration014 ajoute quotaSEC partagé par base, autorisations150ms sans crédits/réservations futures ; adaptateur injecte db au client, stockage indisponible ferme les départs. SIGSTOP/SIGCONT avec expirationréelle et successeur refuse ancienwriter ; quota4processus testé à horloge contrôlée. Tests54 cinq scénarios×10répétitions=50/50 ; tests55 cinq contrôlesfence/horloge/quota/backoff. Finalverify416/23/0,syntaxe193/lint/contrats/build/smoke. Migration rollbackfixtures réindexées après premierfull5échecs. Aucun nouveaupaquet/live/baseutilisateurmigrée. Sauvegardeavantmigration014. Limites : seules connexions/schema connus et handlersscopés protégés ; fichiersvault/effetsdistants/clientsSECsansquotaDb/interbases/IP restent hors garantie, donc mono-instanceproductionrecommandé. Voir docs/SCHEDULER-FENCING-AND-QUOTA.md.
+The source policy is installed at the entry of the movers/crossref computations, once per connection object, without changing the schema. Same JS/SQLite predicate for non-empty provenance without known markers. An eligible provenance is not an attestation; coverage exposes source_policy and an explicit warning.
+
+
+## Durable SEC queue — 2026-12-14
+
+013 introduces a queue separate from the012 history. The queue keeps the work until the joint commit of the rows/observations and its acknowledgement. Resumption does not depend on the catalog for already known work. Log before archives/XML, not before catalog/submissions. Needs_review after3failures, no purge; distributed concurrency not covered.
+
+
+## Administrative review of the SEC queue — 2026-12-14
+
+secQueueAdmin separates bounded consultation from the resume command. The POST creates no job; it changes needs_review→pending under an attempt/counter comparison then STRICT audit, joint transaction. Cumulative attempts remain; cycle failures and the active intent are reset with an audited before-image. No lease or inter-request snapshot.
+
+
+## Retention diagnostics — 2026-12-14
+
+Standalone retention diagnostics without loading config. Existing readOnly connection, short read transaction, oldest samples by storage and not by date. Threshold not provided is null; ambiguous/future dates separated. No mutation, migration or purge executor. File measures explicitly distinct from the SQL snapshot.
+
+
+## Respecting leases on resume — 2026-12-14
+
+Secured scheduler resume: recoverInterruptedJobs decides under BEGIN IMMEDIATE and no longer removes a future or unreadable lease; deferred_count makes refusals visible. An absent/expired lease allows the recovered classification, with rollback on error. Three tests52 (including two SQLite connections, not two OS processes) and fixture06 corrected to real expiration. Last verify:all403tests/23suites/0failures, syntax188/lint/contracts/build/smoke. No schema/live/user database modified. No multi-worker/exactly-once guarantee: fencing, clock and external effects remain open; single-instance deployment recommended. After a crash with a future lease, plan a new resume after expiration if the scheduler is disabled. Report docs/SCHEDULER-RECOVERY-SAFETY.md.
+
+
+## Scheduler lock cycle — 2026-12-14
+
+Acquisition aligned with resume: unreadable expiration is blocked, not treated as abandonment. Failure of the initial job_runs INSERT: release of our owner's lease and no handler started. tests53 adds three tests (invalidity/expiration, registry refused then successful restart, old owner does not delete successor). verify:all406tests/23suites/0failures, syntax189/lint/contracts/build/smoke. No schema/live/user database modified. Report docs/SCHEDULER-RECOVERY-SAFETY.md completed. A crash between acquisition and registry, or an unavailable database, can leave a lease until expiration; fencing/multi-process not certified, single instance recommended.
+
+
+## Verification across OS processes — 2026-12-14
+
+Scheduler locks are leases per job name; OS tests of exclusivity while valid. They do not cover direct calls/inter-job effects/global quotas. External exactly-once requires target idempotence or a transactional protocol, not only a lock/SQLite transaction. Report docs/SCHEDULER-PROCESS-VERIFICATION.md.
+
+
+## SQLite fencing and shared SEC quota — 2026-12-14
+
+Delivered: writeFence.js (AsyncLocalStorage+TEMP triggers on mutations of existing main tables other than job_locks), owner/generation/expiration/monotonic validity check. The scheduler renews from execution and backoff, does not revive an expired lease, refuses retries/success after loss; release conditioned on generation. Migration014 adds a SEC quota shared per database, 150ms authorizations without credits/future reservations; the adapter injects db into the client, unavailable storage closes departures. SIGSTOP/SIGCONT with real expiration and successor refuses the old writer; 4-process quota tested with a controlled clock. Tests54 five scenarios×10repetitions=50/50; tests55 five fence/clock/quota/backoff checks. Final verify416/23/0, syntax193/lint/contracts/build/smoke. Migration rollback fixtures reindexed after first full5failures. No new package/live/user database migrated. Back up before migration014. Limits: only known connections/schema and scoped handlers are protected; vault files/remote effects/SEC clients without quotaDb/across databases/IPs remain outside the guarantee, so single-instance production recommended. See docs/SCHEDULER-FENCING-AND-QUOTA.md.

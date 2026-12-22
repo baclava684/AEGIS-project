@@ -35,7 +35,7 @@ import { lookupLeiByIsin, mapIsinsToFigi } from './identifiers.js';
 import { fetchGdeltNews } from './gdelt.js';
 import { parseCsvLine } from '../engine/csv.js';
 
-const USER_AGENT = 'Meridien/1.0 (+https://meridien.local)';
+const USER_AGENT = 'AEGIS/1.0 (+https://aegis.local)';
 
 const STOOQ_SUFFIX = {
   PA: 'fr', AS: 'nl', DE: 'de', MI: 'it', L: 'uk', BR: 'be', LS: 'pt', MC: 'es',
@@ -81,7 +81,7 @@ function numOrNull(v) {
 function requireQuoteDate(value, ticker) {
   const date = String(value || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(`${date}T00:00:00Z`)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) {
-    throw new Error(`Date de cours manquante ou invalide pour ${ticker}`);
+    throw new Error(`Missing or invalid price date for ${ticker}`);
   }
   return date;
 }
@@ -111,13 +111,13 @@ export async function fetchText(url, { fetchImpl = fetch, timeoutMs = 8_000, hea
       redirect: 'error', // ne jamais transmettre un jeton à une cible de redirection inattendue
       signal: controller.signal,
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status} de la source`);
+    if (!res.ok) throw new Error(`HTTP ${res.status} from the source`);
     return await res.text();
   } catch (err) {
-    if (err && err.name === 'AbortError') throw new Error(`Timeout ${timeoutMs} ms de la source`);
-    if (/^HTTP \d{3} de la source$/.test(err?.message || '')) throw err;
+    if (err && err.name === 'AbortError') throw new Error(`Source timeout after ${timeoutMs} ms`);
+    if (/^HTTP \d{3} from the source$/.test(err?.message || '')) throw err;
     // Les exceptions réseau peuvent contenir une URL, un jeton ou une réponse fournisseur.
-    throw new Error('Connexion ou réponse de la source indisponible.');
+    throw new Error('Source connection or response unavailable.');
   } finally {
     clearTimeout(timer);
   }
@@ -127,13 +127,13 @@ export async function fetchText(url, { fetchImpl = fetch, timeoutMs = 8_000, hea
 export function parseStooqCsv(csv, ticker, sourceName = 'quotes_primary') {
   const raw = String(csv || '').trim();
   if (/exceeded the daily hits limit|api key required|captcha/i.test(raw)) {
-    throw Object.assign(new Error(`Quota ou captcha Stooq atteint pour ${ticker}`), { code: 'PROVIDER_QUOTA_EXCEEDED' });
+    throw Object.assign(new Error(`Stooq quota or captcha reached for ${ticker}`), { code: 'PROVIDER_QUOTA_EXCEEDED' });
   }
   if (/^<!doctype\s+html|^<html[\s>]/i.test(raw)) {
-    throw new Error(`Réponse HTML inattendue de Stooq pour ${ticker} (vérification/quota probable)`);
+    throw new Error(`Unexpected HTML response from Stooq for ${ticker} (probable verification/quota)`);
   }
   const lines = raw.split(/\r?\n/).filter(Boolean);
-  if (lines.length < 2) throw new Error(`Réponse CSV vide pour ${ticker}`);
+  if (lines.length < 2) throw new Error(`Empty CSV response for ${ticker}`);
   const header = lines[0].split(',').map((h) => h.trim().toLowerCase());
   const row = lines[1].split(',').map((c) => c.trim());
   const get = (name) => {
@@ -142,7 +142,7 @@ export function parseStooqCsv(csv, ticker, sourceName = 'quotes_primary') {
   };
   const close = Number(get('close'));
   if (!Number.isFinite(close) || close <= 0) {
-    throw new Error(`Cours indisponible pour ${ticker}`);
+    throw new Error(`Price unavailable for ${ticker}`);
   }
   return {
     ticker,
@@ -163,12 +163,12 @@ export function parseYahooChart(payload, ticker, sourceName = 'quotes_fallback')
     try {
       data = JSON.parse(payload);
     } catch {
-      throw new Error(`Réponse JSON illisible pour ${ticker}`);
+      throw new Error(`Unreadable JSON response for ${ticker}`);
     }
   }
   const result = data?.chart?.result?.[0];
   if (!result) {
-    throw new Error(`Aucune donnée de cours pour ${ticker}`);
+    throw new Error(`No price data for ${ticker}`);
   }
   const meta = result.meta || {};
   const { currency, factor } = normalizeYahooSubunit(meta.currency);
@@ -183,9 +183,9 @@ export function parseYahooChart(payload, ticker, sourceName = 'quotes_fallback')
   }
   const rawClose = idx >= 0 ? Number(quote.close[idx]) : Number(meta.regularMarketPrice);
   const close = Number.isFinite(rawClose) ? Number((rawClose * factor).toFixed(6)) : NaN;
-  if (!Number.isFinite(close) || close <= 0) throw new Error(`Cours indisponible pour ${ticker}`);
+  if (!Number.isFinite(close) || close <= 0) throw new Error(`Price unavailable for ${ticker}`);
   const epoch = idx >= 0 ? Number(timestamps[idx]) : Number(meta.regularMarketTime);
-  if (!Number.isFinite(epoch) || epoch <= 0 || !Number.isFinite(new Date(epoch * 1000).getTime())) throw new Error(`Date de cours manquante ou invalide pour ${ticker}`);
+  if (!Number.isFinite(epoch) || epoch <= 0 || !Number.isFinite(new Date(epoch * 1000).getTime())) throw new Error(`Missing or invalid price date for ${ticker}`);
   const scale = (v) => {
     const n = numOrNull(v);
     return n !== null ? Number((n * factor).toFixed(6)) : null;
@@ -292,13 +292,13 @@ export function scoreHeadline(haystack, title = haystack, hasTicker = false) {
  * Les articles sans date de publication valable (ou future) sont exclus, jamais antidatés
  * ni datés du jour. Un flux partiel expose son nombre de dates rejetées à l'ingestion.
  */
-export function parseRssFeed(xml, { sourceName = 'Flux RSS', companies = [], now = new Date() } = {}) {
+export function parseRssFeed(xml, { sourceName = 'RSS feed', companies = [], now = new Date() } = {}) {
   const text = String(xml || '');
   const blocks = [
     ...text.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi),
     ...text.matchAll(/<entry(?:\s[^>]*)?>([\s\S]*?)<\/entry>/gi),
   ].map((m) => m[1]);
-  if (blocks.length === 0) throw new Error(`Flux RSS illisible ou vide (${sourceName})`);
+  if (blocks.length === 0) throw new Error(`Unreadable or empty RSS feed (${sourceName})`);
 
   const items = [];
   let rejectedDates = 0;
@@ -338,14 +338,14 @@ export function parseRssFeed(xml, { sourceName = 'Flux RSS', companies = [], now
       regulation,
     });
   }
-  if (!items.length && rejectedDates) throw new Error(`Flux RSS sans date de publication valide (${sourceName})`);
+  if (!items.length && rejectedDates) throw new Error(`RSS feed without a valid publication date (${sourceName})`);
   Object.defineProperty(items, 'rejected_dates', { value: rejectedDates, enumerable: false });
   return items;
 }
 
 /** Flux JSON de dividendes (fournisseur sous licence, déclaré par l'utilisateur). */
 export function normalizeDividends(rows) {
-  if (!Array.isArray(rows)) throw new Error('Flux dividendes : tableau JSON attendu');
+  if (!Array.isArray(rows)) throw new Error('Dividend feed: JSON array expected');
   return rows.map((r) => {
     if (!r || typeof r !== 'object') return null;
     const ticker = String(r.ticker || '').toUpperCase();
@@ -357,7 +357,7 @@ export function normalizeDividends(rows) {
     if (!ticker || yearValue == null || !Number.isInteger(fiscalYear) || fiscalYear < 1900 || fiscalYear > 2200 ||
         !Number.isFinite(amount) || amount <= 0 || !/^[A-Z]{3}$/.test(currency) ||
         dates.some((date) => date != null && !isValidCivilDate(date))) return null;
-    const label = String(r.label || 'Non précisé');
+    const label = String(r.label || 'Non précisé'); // stored value, see parseYahooDividends
     return {
       id: r.id || `div_${ticker}_${fiscalYear}_${slug(label)}${dates[1] ? `_${dates[1]}` : ''}`,
       ticker,
@@ -377,7 +377,7 @@ export function normalizeDividends(rows) {
 
 /** Flux JSON de résultats trimestriels (fournisseur sous licence, déclaré par l'utilisateur). */
 export function normalizeEarnings(rows) {
-  if (!Array.isArray(rows)) throw new Error('Flux résultats : tableau JSON attendu');
+  if (!Array.isArray(rows)) throw new Error('Earnings feed: JSON array expected');
   return rows.map((r) => {
     if (!r || typeof r !== 'object') return null;
     const ticker = String(r.ticker || '').toUpperCase();
@@ -411,15 +411,15 @@ export function normalizeEarnings(rows) {
 export function parseFmpQuote(payload, ticker, sourceName = 'quotes_primary') {
   let data = payload;
   if (typeof payload === 'string') {
-    try { data = JSON.parse(payload); } catch { throw new Error(`Réponse ${sourceName} illisible (JSON attendu).`); }
+    try { data = JSON.parse(payload); } catch { throw new Error(`Unreadable ${sourceName} response (JSON expected).`); }
   }
   const row = Array.isArray(data) ? data[0] : data;
-  if (!row || typeof row !== 'object') throw new Error(`Aucune donnée de cours pour ${ticker}`);
+  if (!row || typeof row !== 'object') throw new Error(`No price data for ${ticker}`);
   const close = numOrNull(row.price ?? row.close ?? row.regularMarketPrice);
   const rawDate = String(row.date ?? '');
   const epochDate = row.date ? '' : (row.regularMarketTime ? new Date(Number(row.regularMarketTime) * 1000).toISOString().slice(0, 10) : '');
   const date = requireQuoteDate(rawDate || epochDate, ticker);
-  if (!close || close <= 0) throw new Error(`Cours indisponible pour ${ticker}`);
+  if (!close || close <= 0) throw new Error(`Price unavailable for ${ticker}`);
   const rawCcy = typeof row.currency === 'string' && row.currency.trim() ? row.currency.trim().toUpperCase() : null;
   return {
     ticker,
@@ -441,11 +441,11 @@ export function parseFmpQuote(payload, ticker, sourceName = 'quotes_primary') {
 export function parseYahooDividends(payload, ticker) {
   let data = payload;
   if (typeof payload === 'string') {
-    try { data = JSON.parse(payload); } catch { throw new Error(`Réponse dividendes Yahoo illisible pour ${ticker}.`); }
+    try { data = JSON.parse(payload); } catch { throw new Error(`Unreadable Yahoo dividend response for ${ticker}.`); }
   }
   const result = data?.chart?.result?.[0];
   const dividends = result?.events?.dividends;
-  if (!result || typeof result !== 'object') throw new Error(`Réponse dividendes Yahoo invalide pour ${ticker}.`);
+  if (!result || typeof result !== 'object') throw new Error(`Invalid Yahoo dividend response for ${ticker}.`);
   if (!dividends || typeof dividends !== 'object') return [];
   // Devises en sous-unité (pence GBp/GBX, ZAc, ILA) : les mettre en majuscules les ferait passer pour
   // GBP/ZAR/ILS avec un montant 100× trop grand. Aucune conversion supposée : versements ignorés.
@@ -460,6 +460,7 @@ export function parseYahooDividends(payload, ticker) {
       id: `div_yahoo_${ticker}_${date}`,
       ticker,
       fiscal_year: Number(date.slice(0, 4)),
+      // Stored value: part of the unique identity of a dividend (idx_dividends_event). Only its display is translated.
       label: 'Dividende Yahoo',
       amount,
       yield_pct: null,
@@ -494,11 +495,11 @@ export function normalizeYahooSubunit(rawCurrency) {
 export function parseYahooHistory(payload, ticker, { sourceName = 'yahoo:history-5y' } = {}) {
   let data = payload;
   if (typeof payload === 'string') {
-    try { data = JSON.parse(payload); } catch { throw new Error(`Historique Yahoo illisible pour ${ticker}.`); }
+    try { data = JSON.parse(payload); } catch { throw new Error(`Unreadable Yahoo history for ${ticker}.`); }
   }
   const result = data?.chart?.result?.[0];
   if (!result || !Array.isArray(result.timestamp)) {
-    throw new Error(`Historique Yahoo vide pour ${ticker}.`);
+    throw new Error(`Empty Yahoo history for ${ticker}.`);
   }
   const meta = result.meta || {};
   const { currency, factor } = normalizeYahooSubunit(meta.currency);
@@ -555,16 +556,16 @@ export function parseYahooHistory(payload, ticker, { sourceName = 'yahoo:history
 export function parseFrankfurterRates(payload) {
   let data = payload;
   if (typeof payload === 'string') {
-    try { data = JSON.parse(payload); } catch { throw new Error('Réponse taux de change illisible (JSON attendu).'); }
+    try { data = JSON.parse(payload); } catch { throw new Error('Unreadable exchange rate response (JSON expected).'); }
   }
   if (Array.isArray(data)) {
-    if (!data.length) throw new Error('Réponse taux de change incomplète.');
+    if (!data.length) throw new Error('Incomplete exchange rate response.');
     const rates = {};
     let latestDate = '';
     let base = '';
     for (const row of data) {
       if (!row || typeof row !== 'object' || !isValidCivilDate(String(row.date || '')) || !row.base || !row.quote || !Number.isFinite(Number(row.rate)) || Number(row.rate) <= 0) {
-        throw new Error('Réponse taux de change incomplète.');
+        throw new Error('Incomplete exchange rate response.');
       }
       const rowBase = String(row.base).toUpperCase();
       if (!base) base = rowBase;
@@ -572,12 +573,12 @@ export function parseFrankfurterRates(payload) {
       if (row.date > latestDate) latestDate = row.date;
       rates[String(row.quote).toUpperCase()] = Number(row.rate);
     }
-    if (!latestDate || !Object.keys(rates).length) throw new Error('Réponse taux de change incomplète.');
+    if (!latestDate || !Object.keys(rates).length) throw new Error('Incomplete exchange rate response.');
     return { date: latestDate, base, rates };
   }
   const date = String(data?.date || '');
   if (!isValidCivilDate(date) || !data?.base || !data?.rates || typeof data.rates !== 'object' || Array.isArray(data.rates)) {
-    throw new Error('Réponse taux de change incomplète.');
+    throw new Error('Incomplete exchange rate response.');
   }
   return { date, base: String(data.base).toUpperCase(), rates: data.rates };
 }
@@ -597,11 +598,11 @@ export function buildFrankfurterUrl(baseUrl, baseCurrency, quoteCurrencies) {
  */
 export function parseEcbExrCsv(text) {
   const lines = String(text ?? '').replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => line.trim());
-  if (lines.length < 2) throw new Error('Réponse BCE vide ou illisible (CSV attendu).');
+  if (lines.length < 2) throw new Error('Empty or unreadable ECB response (CSV expected).');
   const header = parseCsvLine(lines[0]);
   const col = (name) => header.indexOf(name);
   const [iCur, iDenom, iType, iPeriod, iValue] = ['CURRENCY', 'CURRENCY_DENOM', 'EXR_TYPE', 'TIME_PERIOD', 'OBS_VALUE'].map(col);
-  if ([iCur, iDenom, iType, iPeriod, iValue].some((index) => index < 0)) throw new Error('Réponse BCE incomplète (colonnes EXR manquantes).');
+  if ([iCur, iDenom, iType, iPeriod, iValue].some((index) => index < 0)) throw new Error('Incomplete ECB response (EXR columns missing).');
   const byDate = new Map();
   for (const line of lines.slice(1)) {
     const row = parseCsvLine(line);
@@ -613,7 +614,7 @@ export function parseEcbExrCsv(text) {
     if (!byDate.has(date)) byDate.set(date, {});
     byDate.get(date)[currency] = value;
   }
-  if (!byDate.size) throw new Error('Réponse BCE sans observation exploitable.');
+  if (!byDate.size) throw new Error('ECB response has no usable observation.');
   const date = [...byDate.keys()].sort().at(-1);
   return { date, base: 'EUR', rates: byDate.get(date) };
 }
@@ -637,16 +638,16 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
     .replaceAll('{ticker}', encodeURIComponent(ticker))
     .replaceAll('{symbol}', encodeURIComponent(stooqSymbol(ticker)));
   const notConfigured = (label, envName) => async () => {
-    throw new Error(`${label} non configuré : renseignez ${envName} dans .env (ENABLE_LIVE_FETCH=true).`);
+    throw new Error(`${label} not configured: set ${envName} in .env (ENABLE_LIVE_FETCH=true).`);
   };
   const tokenHeader = (token) => (token ? { Authorization: `Bearer ${token}` } : {});
   const fmpHeader = (apiKey) => (apiKey ? { apikey: apiKey } : {});
   const safeJson = (text, label) => {
-    try { return JSON.parse(text); } catch { throw new Error(`Réponse ${label} illisible (JSON attendu).`); }
+    try { return JSON.parse(text); } catch { throw new Error(`Unreadable ${label} response (JSON expected).`); }
   };
 
   const newsAdapter = (url, name) => {
-    if (!url) return notConfigured(`Flux d'actualités « ${name} »`, 'NEWS_RSS_N_URL');
+    if (!url) return notConfigured(`News feed “${name}”`, 'NEWS_RSS_N_URL');
     return async () => parseRssFeed(
       // Flux institutionnels volumineux (AMF ~230 Ko) : délai propre (NEWS_FETCH_TIMEOUT_MS, 20 s par défaut).
       await fetchText(url, { fetchImpl, timeoutMs: config.newsFetchTimeoutMs ?? timeoutMs, headers: { Accept: 'application/rss+xml, application/xml, text/xml' } }),
@@ -662,12 +663,12 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
         const url = new URL(urlFor(template, ticker));
         if (dividends) { url.searchParams.set('range', '5y'); url.searchParams.set('interval', '1d'); url.searchParams.set('events', 'div'); }
         const text = await fetchText(url.toString(), {
-          fetchImpl, timeoutMs, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Meridien/1.0)', Accept: 'application/json' },
+          fetchImpl, timeoutMs, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AEGIS/1.0)', Accept: 'application/json' },
         });
         return dividends ? parseYahooDividends(text, ticker) : parseYahooChart(text, ticker, 'quotes_fallback');
       } catch { /* Essayer l'hôte suivant, sans exposer les URL et jetons. */ }
     }
-    throw new Error('Toutes les sources Yahoo sont indisponibles.');
+    throw new Error('All Yahoo sources are unavailable.');
   };
   const yahooQuote = (ticker) => yahooFetch(ticker);
 
@@ -678,7 +679,7 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
   const fmpRequest = async (endpoint, params, label) => {
     const apiKey = fmpKey();
     if (!apiKey) {
-      throw new Error(`Source FMP « ${label} » non configurée : ajoutez une clé dans Admin › Fournisseurs ou FMP_API_KEY dans .env.`);
+      throw new Error(`FMP source “${label}” not configured: add a key in Admin › Providers or FMP_API_KEY in .env.`);
     }
     consumeProviderQuota(db, 'fmp');
     const url = new URL(`${String(config.fmpBaseUrl).replace(/\/$/, '')}/${endpoint}`);
@@ -699,7 +700,7 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
     },
     quotes_fallback: yahooQuote,
     quotes_fmp: async (ticker) => parseFmpQuote(
-      await fmpRequest('quote', { symbol: ticker }, 'cours FMP'),
+      await fmpRequest('quote', { symbol: ticker }, 'FMP quotes'),
       ticker,
       'quotes_fmp',
     ),
@@ -717,7 +718,7 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
           url.searchParams.set('interval', '1d');
           url.searchParams.set('events', 'div|splits');
           const text = await fetchText(url.toString(), {
-            fetchImpl, timeoutMs, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Meridien/1.0)', Accept: 'application/json' },
+            fetchImpl, timeoutMs, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AEGIS/1.0)', Accept: 'application/json' },
           });
           const rows = parseYahooHistory(text, ticker);
           recordProviderCall(db, 'yahoo_chart', { ok: true, status: 200, latencyMs: Math.max(0, Date.now() - startedAt) });
@@ -725,27 +726,27 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
         } catch { /* hôte Yahoo suivant */ }
       }
       recordProviderCall(db, 'yahoo_chart', { ok: false, latencyMs: Math.max(0, Date.now() - startedAt), errorCode: 'FETCH_ERROR' });
-      throw new Error(`Historique Yahoo indisponible pour ${ticker}.`);
+      throw new Error(`Yahoo history unavailable for ${ticker}.`);
     },
     history_alpha_vantage: extra.history_alpha_vantage,
     history_twelve_data: extra.history_twelve_data,
     history_tiingo: extra.history_tiingo,
     history_eodhd: extra.history_eodhd,
-    news_rss_1: newsAdapter(config.newsRssUrls?.[0], config.newsRssNames?.[0] || 'Flux RSS 1'),
-    news_rss_2: newsAdapter(config.newsRssUrls?.[1], config.newsRssNames?.[1] || 'Flux RSS 2'),
-    news_rss_3: newsAdapter(config.newsRssUrls?.[2], config.newsRssNames?.[2] || 'Flux RSS 3'),
-    news_rss_4: newsAdapter(config.newsRssUrls?.[3], config.newsRssNames?.[3] || 'Flux RSS 4'),
-    news_rss_5: newsAdapter(config.newsRssUrls?.[4], config.newsRssNames?.[4] || 'Flux RSS 5'),
+    news_rss_1: newsAdapter(config.newsRssUrls?.[0], config.newsRssNames?.[0] || 'RSS feed 1'),
+    news_rss_2: newsAdapter(config.newsRssUrls?.[1], config.newsRssNames?.[1] || 'RSS feed 2'),
+    news_rss_3: newsAdapter(config.newsRssUrls?.[2], config.newsRssNames?.[2] || 'RSS feed 3'),
+    news_rss_4: newsAdapter(config.newsRssUrls?.[3], config.newsRssNames?.[3] || 'RSS feed 4'),
+    news_rss_5: newsAdapter(config.newsRssUrls?.[4], config.newsRssNames?.[4] || 'RSS feed 5'),
     news_finnhub: extra.news_finnhub,
     dividends_feed: config.dividendsFeedUrl
       ? async () => normalizeDividends(safeJson(await fetchText(config.dividendsFeedUrl, {
         fetchImpl, timeoutMs, headers: { Accept: 'application/json', ...tokenHeader(config.dividendsFeedToken) },
       }), 'dividendes'))
-      : notConfigured('Flux dividendes', 'DIVIDENDS_FEED_URL'),
+      : notConfigured('Dividend feed', 'DIVIDENDS_FEED_URL'),
     dividends_yahoo: async () => {
       // Tout l'univers (liste de suivi d'abord), par paquets de 4 requêtes parallèles.
       const tickers = db.prepare('SELECT ticker FROM companies ORDER BY watchlist DESC, ticker').all().map((row) => row.ticker);
-      if (!tickers.length) throw new Error('Aucun ticker de surveillance disponible pour les dividendes Yahoo.');
+      if (!tickers.length) throw new Error('No watchlist ticker available for Yahoo dividends.');
       const rows = [];
       const failed = [];
       for (let i = 0; i < tickers.length; i += 4) {
@@ -753,7 +754,7 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
         const results = await Promise.allSettled(batch.map((ticker) => yahooFetch(ticker, { dividends: true })));
         results.forEach((res, k) => { if (res.status === 'fulfilled') rows.push(...res.value); else failed.push(batch[k]); });
       }
-      if (failed.length === tickers.length) throw new Error('Dividendes Yahoo indisponibles pour tous les tickers.');
+      if (failed.length === tickers.length) throw new Error('Yahoo dividends unavailable for all tickers.');
       Object.defineProperty(rows, 'failed_tickers', { value: failed, enumerable: false });
       return rows;
     },
@@ -761,13 +762,13 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
     earnings_feed: config.earningsFeedUrl
       ? async () => normalizeEarnings(safeJson(await fetchText(config.earningsFeedUrl, {
         fetchImpl, timeoutMs, headers: { Accept: 'application/json', ...tokenHeader(config.earningsFeedToken) },
-      }), 'résultats'))
+      }), 'earnings results'))
       : async () => {
         const tickers = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker').all().map((row) => row.ticker);
         if (!tickers.length) return [];
         const rows = [];
         for (const ticker of tickers) {
-          rows.push(...normalizeEarnings(await fmpRequest('earnings', { symbol: ticker }, `résultats FMP ${ticker}`)));
+          rows.push(...normalizeEarnings(await fmpRequest('earnings', { symbol: ticker }, `FMP earnings results ${ticker}`)));
         }
         return rows;
       },
@@ -795,7 +796,7 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
     // Change de référence BCE (série EXR) : source primaire du job ingest_macro (Frankfurter en repli).
     macro_ecb_fx: async () => {
       const currencies = config.fxQuoteCurrencies.filter((currency) => /^[A-Z]{3}$/.test(currency) && currency !== 'EUR');
-      if (!config.ecbDataApiUrl || !currencies.length) throw new Error('Source BCE non configurée (ECB_DATA_API_URL / FX_QUOTE_CURRENCIES).');
+      if (!config.ecbDataApiUrl || !currencies.length) throw new Error('ECB source not configured (ECB_DATA_API_URL / FX_QUOTE_CURRENCIES).');
       const url = `${String(config.ecbDataApiUrl).replace(/\/$/, '')}/EXR/D.${currencies.join('+')}.EUR.SP00.A?lastNObservations=1&format=csvdata`;
       // Latence BCE observée de 0,6 à plus de 8 s : délai propre plus long que le délai général.
       return parseEcbExrCsv(await fetchText(url, { fetchImpl, timeoutMs: Math.max(timeoutMs, 20_000), headers: { Accept: 'text/csv' } }));
@@ -811,7 +812,7 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
       let downloads = 0;
       const MAX_DOWNLOADS = 6; // sobriété : ~20 Mo par rapport ; le reste au passage suivant (job quotidien)
       const pause = () => new Promise((resolve) => setTimeout(resolve, 3_000));
-      const headers = { Accept: 'application/vnd.api+json, application/json', 'User-Agent': 'Meridien/1.0 (recherche personnelle ; ESEF)' };
+      const headers = { Accept: 'application/vnd.api+json, application/json', 'User-Agent': 'AEGIS/1.0 (personal research; ESEF)' };
       for (const c of companies) {
         let filings;
         try {
@@ -879,7 +880,7 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
     },
     // Actualités GDELT : sans clé, 1 requête / 5 s ; tonalité lexicale du titre (comme les flux RSS).
     news_gdelt: async () => {
-      if (!config.enableGdelt) throw new Error('GDELT désactivé (ENABLE_GDELT=false).');
+      if (!config.enableGdelt) throw new Error('GDELT disabled (ENABLE_GDELT=false).');
       const companies = db.prepare('SELECT ticker, name, aliases_json FROM companies WHERE watchlist = 1 ORDER BY ticker').all()
         .map((c) => ({ ticker: c.ticker, name: c.name, aliases: safeAliases(c.aliases_json) }));
       const result = await fetchGdeltNews({ companies, fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 15_000) });
@@ -892,7 +893,7 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
       return result;
     },
     regulatory_amf: async () => {
-      if (!config.amfInfoFinanciereUrl) throw new Error('Source Info-financière non configurée (AMF_INFO_FINANCIERE_URL).');
+      if (!config.amfInfoFinanciereUrl) throw new Error('Info-financière source not configured (AMF_INFO_FINANCIERE_URL).');
       // Liste de suivi seulement : l'URL du filtre ISIN doit rester courte (l'univers en compte des centaines).
       const tickerByIsin = new Map(db.prepare("SELECT isin, ticker FROM companies WHERE watchlist = 1 AND isin IS NOT NULL AND isin <> ''").all()
         .map((row) => [String(row.isin).toUpperCase(), row.ticker]));
@@ -905,11 +906,11 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
       });
     },
     political_hatvp: () => {
-      if (!config.enablePoliticalFetch) throw new Error('Collecte HATVP désactivée.');
+      if (!config.enablePoliticalFetch) throw new Error('HATVP collection disabled.');
       return fetchHatvpCatalog({ fetchImpl, timeoutMs: config.liveFetchTimeoutMs });
     },
     political_house_clerk: () => {
-      if (!config.enablePoliticalFetch) throw new Error('Collecte House Clerk désactivée.');
+      if (!config.enablePoliticalFetch) throw new Error('House Clerk collection disabled.');
       return fetchHouseClerkCatalog({ fetchImpl, timeoutMs: Math.max(15_000, config.liveFetchTimeoutMs || 8_000) });
     },
     insider_edgar: createInsiderAdapter({ db, config, fetchImpl }),

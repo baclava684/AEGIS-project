@@ -48,7 +48,7 @@ test('Yahoo : rejets devise non EUR, type non EQUITY, résultat vide, clôtures 
   assert.equal(parseYahooValidation(JSON.stringify(o), 'X').reason, 'aucune_cotation_recente');
   const r = await validateYahooSymbol({ ticker: 'ZZZ', fetchText: async () => { throw new Error('HTTP 404 de la source'); } });
   assert.deepEqual(r, { ok: false, reason: 'yahoo_introuvable' });
-  const r2 = await validateYahooSymbol({ ticker: 'ZZZ', fetchText: async () => { throw new Error('Connexion ou réponse de la source indisponible.'); } });
+  const r2 = await validateYahooSymbol({ ticker: 'ZZZ', fetchText: async () => { throw new Error('Source connection or response unavailable.'); } });
   assert.equal(r2.reason, 'reseau');
 });
 

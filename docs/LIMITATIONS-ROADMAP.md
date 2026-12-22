@@ -1,147 +1,147 @@
-# Limites restantes et feuille de route
+# Remaining limitations and roadmap
 
-- **Date** : 2026-12-02 (Phase 10 du plan en dix phases)
-- **Principe** : tout ce qui n'est pas démontré ici est explicitement hors
-  champ ; rien de ce document n'est présenté comme opérationnel.
+- **Date**: 2026-12-02 (Phase 10 of the ten-phase plan)
+- **Principle**: everything not demonstrated here is explicitly out of
+  scope; nothing in this document is presented as operational.
 
-## 1. Limites démontrées (avec preuve)
+## 1. Demonstrated limitations (with evidence)
 
-| # | Limite | Preuve / mesure | Impact |
+| # | Limitation | Evidence / measurement | Impact |
 |---|---|---|---|
-| L1 | **Calibration walk-forward qui n'améliore pas le banc** | 11 configurations testées : toutes dégradent l'interval score vs non-calibré (meilleur : 56,73 vs 56,38 sur l'ancien DGP ; sur le DGP corrigé 78,32 vs 65,79). `BENCHMARKS.md` §3.1 | Les défauts `CAL_*` restent inchangés ; aucune amélioration calibration n'est revendiquée |
-| L2 | **Sous-couverture en régime calme** | Couverture par régime v2 : calme 47,2 % / modéré 72,4 % / stress 65,3 % (`BENCHMARKS.md` §3.1) | La bande glisse trop lentement à la transition haussière de volatilité |
-| L3 | **Dispersion des contributions de risque plus élevée avec HRP** | 6,98 (EW) → 9,42 (HRP contraint), +34,9 %, alors que RC max et volatilité baissent (`ALGORITHM.md` §10) | Aucun indicateur unique ne suffit ; à surveiller |
-| L4 | **Banc historique 100 % synthétique** | `synthetic_data: true` dans chaque sortie de `benchmark-algorithm.js` | **Partiellement levé le 2026-12-03** : `scripts/benchmark-real-data.js` mesure sur 498 titres réels (2013-2018) — voir L10 à L13 |
-| L5 | **Une seule publication par ticker dans le seed** | `fundamentalTrend.applicable === false` asserté dans tests/03 | La tendance fondamentale reste non conclusive tant que l'historique `earnings` n'est pas réellement alimenté (≥3 périodes) |
-| L6 | **Scorecard production sans MAE/RMSE/stabilité** | `learning.js` inchangé ; le banc mesure ces métriques en premier | Extension à valider séparément (règle : pas de modification de production sans validation expérimentale) |
-| L7 | **Pas de LICENSE racine** | `LICENSE-ANALYSIS.md` §3 | Décision juridique de l'utilisateur, pas de l'agent |
-| L8 | **Hétérogénéité temporelle de la couverture** | Walk-forward 5 fenêtres (v2) : 50,0 / 56,5 / 85,3 / 39,4 / 92,8 % — consistance 40 % (`BENCHMARKS.md` §3.4) | L'écart de moitiés (8,8 pts) masquait des oscillations bien plus fortes ; aucun des 3 modèles ne dépasse 2 fenêtres/5 au-dessus de 70 % |
-| L9 | **Écart de Sharpe non établi face aux règles simples** | IC bootstrap 95 % qui se recouvrent : v2 [−0,157 ; 0,974], inv-vol [−0,200 ; 0,841], ERC [−0,215 ; 0,877] (`BENCHMARKS.md` §3.3) | Sur 41 fenêtres, l'avantage Sharpe de l'HRP face aux règles gratuites n'est pas distinguable du bruit |
-| L10 | **Biais de survivance du jeu réel** | `all_stocks_5yr.csv` ne contient que les constituents du S&P 500 présents fin 2018 (`THIRD_PARTY_NOTICES.md` §5) | Les résultats réels (`BENCHMARKS.md` §7.2) sont optimistes et non généralisables ; il faut un univers sans survivance pour une conclusion |
-| L11 | **Fenêtre réelle unique, sans marché baissier** | 2013-02-08 → 2018-02-07 : un seul cycle haussier | Aucune preuve de robustesse en crise ; les DGP synthétiques (régimes, GARCH, sauts) ne sont pas des marchés |
-| L12 | **Puissance statistique insuffisante à 90 et 180 j** | 11 et 5 blocs indépendants ; p(bloc) 0,146 et 0,455 | Un écart non significatif **ne démontre pas** l'absence d'écart ; allonger l'historique ou regrouper les horizons |
-| L13 | **Taux directionnel du P50 inférieur au hasard sur données réelles** | 46,5 % / 47,1 % / 45,3 % à 30 / 90 / 180 j (`BENCHMARKS.md` §7.2) | Le score composite n'est jamais validé (`compositeScore = 0`) ; la dérive neutre produit un biais baissier. Corriger exige des données fondamentales et d'actualité horodatées |
-| L15 | **Le tilt de score composite n'a pas de valeur prédictive démontrée** | IC de rang +0,001 / +0,043 / +0,037 (p 0,97 / 0,42 / 0,63) ; le gain directionnel s'inverse quand le marché baisse (`BENCHMARKS.md` §7.8) | **Neutralisé le 2026-12-14** par ADR-013 : la couche secteur est absente du score tant qu'un signal sectoriel relatif n'est pas validé. Réactivation conditionnée aux critères de sortie |
-| L16 | **Simulateur événementiel simplifié et non intégré** | `docs/EVENT-SIMULATION.md` : pas de carnet d'ordres, latence, marge, change ni fiscalité ; prix ajustés requis en amont | Les résultats sont des diagnostics de recherche ; aucune intégration production ni revendication de profitabilité |
-| L17 | **Registre de prévisions non alimenté par la production** | `forecastTracker.js` est autonome et testé, mais aucune prévision réelle n'y est encore enregistrée | L'utilité du suivi reste à démontrer sur des prévisions réelles échues, sans modifier le modèle de production |
-| L14 | **Avantage de v2 spécifique à un DGP** | v2 bat l'ancienne règle 10/12 graines sous régimes, 3/12 sous GARCH, 5/12 sous sauts ; jamais significatif (`BENCHMARKS.md` §7.1) | Ne pas présenter v2 comme supérieur dans l'absolu ; l'écart réel à 30 j (p 0,001) est la seule preuve indépendante |
+| L1 | **Walk-forward calibration that does not improve the bench** | 11 configurations tested: all degrade the interval score vs uncalibrated (best: 56.73 vs 56.38 on the old DGP; on the corrected DGP 78.32 vs 65.79). `BENCHMARKS.md` §3.1 | The `CAL_*` defaults remain unchanged; no calibration improvement is claimed |
+| L2 | **Under-coverage in the calm regime** | Coverage by regime v2: calm 47.2% / moderate 72.4% / stress 65.3% (`BENCHMARKS.md` §3.1) | The band slides too slowly at the upward volatility transition |
+| L3 | **Higher dispersion of risk contributions with HRP** | 6.98 (EW) → 9.42 (constrained HRP), +34.9%, while max RC and volatility fall (`ALGORITHM.md` §10) | No single indicator is sufficient; to be monitored |
+| L4 | **Historical bench 100% synthetic** | `synthetic_data: true` in every output of `benchmark-algorithm.js` | **Partly lifted on 2026-12-03**: `scripts/benchmark-real-data.js` measures on 498 real securities (2013-2018), see L10 to L13 |
+| L5 | **Only one publication per ticker in the seed** | `fundamentalTrend.applicable === false` asserted in tests/03 | The fundamental trend remains inconclusive as long as the `earnings` history is not actually populated (≥3 periods) |
+| L6 | **Production scorecard without MAE/RMSE/stability** | `learning.js` unchanged; the bench measures these metrics first | Extension to be validated separately (rule: no production change without experimental validation) |
+| L7 | **No root LICENSE** | `LICENSE-ANALYSIS.md` §3 | Legal decision of the user, not the agent |
+| L8 | **Temporal heterogeneity of coverage** | Walk-forward 5 windows (v2): 50.0 / 56.5 / 85.3 / 39.4 / 92.8%, consistency 40% (`BENCHMARKS.md` §3.4) | The gap between halves (8.8 pts) masked much stronger oscillations; none of the 3 models exceeds 2 windows/5 above 70% |
+| L9 | **Sharpe gap not established against simple rules** | Overlapping 95% bootstrap CIs: v2 [−0.157; 0.974], inv-vol [−0.200; 0.841], ERC [−0.215; 0.877] (`BENCHMARKS.md` §3.3) | Over 41 windows, the HRP Sharpe advantage over free rules cannot be distinguished from noise |
+| L10 | **Survivorship bias of the real dataset** | `all_stocks_5yr.csv` contains only the S&P 500 constituents present at end-2018 (`THIRD_PARTY_NOTICES.md` §5) | The real results (`BENCHMARKS.md` §7.2) are optimistic and not generalizable; a survivorship-free universe is needed for a conclusion |
+| L11 | **Single real window, with no bear market** | 2013-02-08 → 2018-02-07: a single bull cycle | No evidence of robustness in a crisis; synthetic DGPs (regimes, GARCH, jumps) are not markets |
+| L12 | **Insufficient statistical power at 90 and 180 d** | 11 and 5 independent blocks; p(block) 0.146 and 0.455 | A non-significant gap **does not demonstrate** the absence of a gap; lengthen the history or pool the horizons |
+| L13 | **P50 directional rate below chance on real data** | 46.5% / 47.1% / 45.3% at 30 / 90 / 180 d (`BENCHMARKS.md` §7.2) | The composite score is never validated (`compositeScore = 0`); the neutral drift produces a bearish bias. Fixing this requires timestamped fundamental and news data |
+| L15 | **The composite score tilt has no demonstrated predictive value** | Rank IC +0.001 / +0.043 / +0.037 (p 0.97 / 0.42 / 0.63); the directional gain reverses when the market falls (`BENCHMARKS.md` §7.8) | **Neutralized on 2026-12-14** by ADR-013: the sector layer is absent from the score as long as a relative sector signal is not validated. Reactivation conditional on the exit criteria |
+| L16 | **Simplified, non-integrated event-driven simulator** | `docs/EVENT-SIMULATION.md`: no order book, latency, margin, FX or taxes; adjusted prices required upstream | The results are research diagnostics; no production integration or claim of profitability |
+| L17 | **Forecast ledger not fed by production** | `forecastTracker.js` is standalone and tested, but no real forecast is recorded in it yet | The usefulness of the tracking remains to be demonstrated on real matured forecasts, without changing the production model |
+| L14 | **v2 advantage specific to one DGP** | v2 beats the old rule on 10/12 seeds under regimes, 3/12 under GARCH, 5/12 under jumps; never significant (`BENCHMARKS.md` §7.1) | Do not present v2 as superior in absolute terms; the real gap at 30 d (p 0.001) is the only independent evidence |
 
-## 2. Limites structurelles assumées
+## 2. Accepted structural limitations
 
-- **Aucune prédiction de rupture non annoncée** : aucun modèle ne anticipe un
-  changement de régime non prévu (`ALGORITHM.md` §10).
-- **Backtest rétrospectif** : biais d'anticipation inhérent ; ne remplace ni un
-  paper trading prolongé ni une validation OOS réelle.
-- **Obsidian comme base de connaissances** : le vault est source *d'historisation*
-  pas source *de vérité* ; les blocs `HUMAN` sont la seule partie réellement
-  fiablee, le reste est reconstruction (`AGENTS.md` §3).
-- **Discord comme evidence** : les prévisions Discord ne sont scorées qu'à
-  n ≥ 20 avec attestation — en dessous, aucune statistique n'est produite
-  (seuil anti-bruit, pas une garantie de qualité).
-- **Zéro dépendance** : tout est écrit à la main (statistiques, calibration,
-  HRP) — puissance de maintenance maximale, mais pas de « bibliothèque battle
-  testée » derrière chaque formule. Les tests (274 au 2026-12-03) portent cette
-  responsabilité.
-- **Score composite non validé** (L13) : la qualité prédictive du signal
-  directionnel n'est mesurée nulle part, faute de données fondamentales et
-  d'actualité horodatées dans le dépôt. Le banc mesure la **distribution**
-  (couverture, intervalle score), pas la **direction**.
+- **No prediction of unannounced breaks**: no model anticipates an
+  unforeseen regime change (`ALGORITHM.md` §10).
+- **Retrospective backtest**: inherent look-ahead bias; replaces neither
+  extended paper trading nor real OOS validation.
+- **Obsidian as a knowledge base**: the vault is a source of *history keeping*,
+  not a source of *truth*; the `HUMAN` blocks are the only truly
+  reliable part, the rest is reconstruction (`AGENTS.md` §3).
+- **Discord as evidence**: Discord forecasts are only scored at
+  n ≥ 20 with attestation; below that, no statistic is produced
+  (anti-noise threshold, not a guarantee of quality).
+- **Zero dependencies**: everything is written by hand (statistics, calibration,
+  HRP): maximum maintainability, but no "battle-tested library"
+  behind each formula. The tests (274 as of 2026-12-03) carry this
+  responsibility.
+- **Composite score not validated** (L13): the predictive quality of the
+  directional signal is not measured anywhere, for lack of timestamped fundamental
+  and news data in the repository. The bench measures the **distribution**
+  (coverage, interval score), not the **direction**.
 
-## 3. Fonctionnalités rejetées (et pourquoi)
+## 3. Rejected features (and why)
 
-| Fonctionnalité | Raison du rejet |
+| Feature | Reason for rejection |
 |---|---|
-| Ordres réels / connecteur de trading | **Interdit par la mission** — aucune exception |
-| Intégration de code Backtrader (GPL-3.0) | Contamination GPL ; zéro dépendance |
-| Intégration de code StockSharp | EULA propriétaire |
-| Agents LLM multiples type TradingAgents | Dépendance runtime + coût non borné + aucun test de leur part + interdiction de modifier le comportement modèle sans validation |
-| Calibration « forcée » pour gonfler le banc | Les données disent le contraire ; forcer serait une fausse démonstration |
-| Persistance SQL dédiée des diagnostics | `epistemic_json`/`model_json` suffisent ; migration = risque sans valeur |
-| Ensembles de modèles (mean/median blending) | Nécessite des données réelles multiples et une OOS indépendante — pas démontrable ici |
-| Estimateurs de volatilité alternatifs (EWMA rapide, HAR-RV, GARCH, réversion, plancher) | **Testés le 2026-12-03** sur données réelles et 3 DGP × 12 graines : aucun ne bat l'estimateur actuel de façon robuste (`BENCHMARKS.md` §7.4) |
-| Réactivation du multiplicateur de régime (`crise`/`expansion`) | Code mort supprimé (A3) : les régimes produits par `detectMarketRegime` ne correspondent pas ; réintroduire un effet de régime exige une validation dédiée |
-| Moteur LLM keyless actif par défaut | Egress vers des tiers non authentifiés, tilt non reproductible, aucun gain mesuré — `ENABLE_LLM=false` par défaut (A9) |
-| Scorecard étendue en même temps que le banc | Étendre un artefact de mesure consommé par 3 tests sans séparer la validation = dette méthodologique |
+| Real orders / trading connector | **Forbidden by the mission**, no exception |
+| Integration of Backtrader code (GPL-3.0) | GPL contamination; zero dependencies |
+| Integration of StockSharp code | Proprietary EULA |
+| Multiple LLM agents such as TradingAgents | Runtime dependency + unbounded cost + no tests on their side + ban on changing model behavior without validation |
+| "Forced" calibration to inflate the bench | The data says the opposite; forcing it would be a false demonstration |
+| Dedicated SQL persistence of diagnostics | `epistemic_json`/`model_json` are enough; migration = risk without value |
+| Model ensembles (mean/median blending) | Requires multiple real data and an independent OOS, not demonstrable here |
+| Alternative volatility estimators (fast EWMA, HAR-RV, GARCH, reversion, floor) | **Tested on 2026-12-03** on real data and 3 DGPs × 12 seeds: none beats the current estimator robustly (`BENCHMARKS.md` §7.4) |
+| Reactivation of the regime multiplier (`crise`/`expansion`) | Dead code removed (A3): the regimes produced by `detectMarketRegime` do not match; reintroducing a regime effect requires dedicated validation |
+| Keyless LLM engine active by default | Egress to unauthenticated third parties, non-reproducible tilt, no measured gain; `ENABLE_LLM=false` by default (A9) |
+| Scorecard extended at the same time as the bench | Extending a measurement artifact consumed by 3 tests without separating validation = methodological debt |
 
-## 4. Feuille de route priorisée
+## 4. Prioritized roadmap
 
-### Court terme (prochaine itération)
+### Short term (next iteration)
 
-1. ~~**Régler L2**~~ — **REQUALIFIÉ le 2026-12-03** : la sous-couverture en
-   régime calme est un artefact de graine unique (77,5 % en moyenne sur 12
-   graines). 8 estimateurs de volatilité alternatifs ont été testés
-   (`scripts/experiment-volatility.js`) : **aucun ne gagne de façon robuste**,
-   l'estimateur actuel est conservé. Le vrai sujet est la transition de régime
-   non annoncée, qui relève d'une détection et non d'un estimateur.
-2. **Étendre la scorecard** (L6) : MAE/RMSE/hit rate/stabilité dans
-   `learning.js` avec migration des assertions tests/05, 16, 20 — démarche
-   séparée, testée isolément.
-3. **Alimenter l'historique `earnings`** (L5) : importer ≥3 périodes réelles
-   attestées par connecteur autorisé pour rendre `fundamentalTrend`
-   applicable en production.
-4. **Calibration** : soit accepter L1 comme défaut documenté, soit tester
-   (expérience dédiée) un shrinkage de `interval_scale` vers 1 quand nEff est
-   faible — jamais branché sans chiffres.
+1. ~~**Fix L2**~~ — **RECLASSIFIED on 2026-12-03**: under-coverage in the
+   calm regime is a single-seed artifact (77.5% on average over 12
+   seeds). 8 alternative volatility estimators were tested
+   (`scripts/experiment-volatility.js`): **none wins robustly**,
+   the current estimator is kept. The real issue is the unannounced regime
+   transition, which is a matter of detection and not of the estimator.
+2. **Extend the scorecard** (L6): MAE/RMSE/hit rate/stability in
+   `learning.js` with migration of the tests/05, 16, 20 assertions, a separate
+   effort, tested in isolation.
+3. **Populate the `earnings` history** (L5): import ≥3 real periods
+   attested by an authorized connector to make `fundamentalTrend`
+   applicable in production.
+4. **Calibration**: either accept L1 as a documented default, or test
+   (dedicated experiment) a shrinkage of `interval_scale` toward 1 when nEff is
+   low, never wired in without figures.
 
-### Moyen terme
+### Medium term
 
-5. **Validation croisée sur données réelles** : les méthodes
-   Vibe-Trading (p-values de permutation, IC bootstrap de Sharpe — MIT)
-   sont désormais **codées au banc** (`scripts/benchmark-algorithm.js`,
-   voir `BENCHMARKS.md` §3.3) ; resterait à les appliquer sur les
-   prévisions réelles accumulées dans la scorecard.
-6. ~~**Détection de changement de régime améliorée**~~ — **FAIT** :
-   hystérésis de Schmitt (concept Vibe-Trading, MIT) codée dans
-   `detectMarketRegime` (`src/engine/forecasting.js`), bande morte 30–38 %,
-   testée dans `tests/20-algorithm-core.test.js`.
-7. **Ensembles légers** : comparer médiane vs moyenne des scénarios P10/P50/P90
-   — seulement si une OOS réelle le justifie.
-8. **Paper trading prolongé** : journaliser les prévisions en conditions
-   réelles sans exécution, pour une vraie courbe de fiabilité hors synthétique ;
-   utiliser les run cards du simulateur et le registre chaîné, sans brancher
-   d'ordre réel ni modifier automatiquement le modèle.
+5. **Cross-validation on real data**: the
+   Vibe-Trading methods (permutation p-values, Sharpe bootstrap CI, MIT)
+   are now **coded in the bench** (`scripts/benchmark-algorithm.js`,
+   see `BENCHMARKS.md` §3.3); what remains is applying them to the
+   real forecasts accumulated in the scorecard.
+6. ~~**Improved regime change detection**~~ — **DONE**:
+   Schmitt hysteresis (Vibe-Trading concept, MIT) coded in
+   `detectMarketRegime` (`src/engine/forecasting.js`), 30–38% dead band,
+   tested in `tests/20-algorithm-core.test.js`.
+7. **Light ensembles**: compare median vs mean of the P10/P50/P90 scenarios,
+   only if a real OOS justifies it.
+8. **Extended paper trading**: log forecasts under real conditions
+   without execution, for a true non-synthetic reliability curve;
+   use the simulator run cards and the chained ledger, without wiring in
+   any real order or automatically changing the model.
 
-### Long terme
+### Long term
 
-9. **Hybride quant/fondamental mesuré** : évaluer l'apport des diagnostics
-   fondamentaux (`fundamentalTrend`, `undervaluationSignal`) comme *features*
-   d'une expérience dédiée — jamais directement dans le score.
-10. **Architecture plugin** (concept LEAN) : rendre les couches de
-    l'étage ANALYSE remplaçables par configuration si le besoin apparaît.
-11. **LICENSE** : décision de l'utilisateur, `LICENSE-ANALYSIS.md` fournit
-    l'analyse de compatibilité.
+9. **Measured quant/fundamental hybrid**: assess the contribution of the fundamental
+   diagnostics (`fundamentalTrend`, `undervaluationSignal`) as *features*
+   of a dedicated experiment, never directly in the score.
+10. **Plugin architecture** (LEAN concept): make the layers of the
+    ANALYSIS stage replaceable by configuration if the need arises.
+11. **LICENSE**: the user's decision, `LICENSE-ANALYSIS.md` provides
+    the compatibility analysis.
 
-## 5. Critères de sortie de chaque limite
+## 5. Exit criteria for each limitation
 
-| Limite | Condition de clôture |
+| Limitation | Closing condition |
 |---|---|
-| L1 | Une configuration gagne l'interval score vs non-calibré sur ≥2 DGP, avec OOS — sinon reste ouverte |
-| L2 | Couverture régime calme ≥ 60 % sans dégrader l'interval score global de > 5 % |
-| L3 | Dispersion RC ≤ celle de l'EW, ou justification documentée |
-| L4 | Courbe de fiabilité sur prévisions réelles attestées (n ≥ 100) — **levée partiellement** : banc réel 498 titres, mais avec survivance (L10) |
-| L10 | Univers réel sans biais de survivance, ou démonstration que le classement v2/ancien est invariant au retrait des titres déclassés |
-| L11 | Période réelle couvrant au moins un marché baissier (2007-2009 ou 2020) avec données sous licence |
-| L12 | p(bloc) < 0,05 sur ≥ 20 blocs indépendants à 90 j |
-| L13 | Taux directionnel > 50 % avec IC par blocs excluant 50 %, sur données horodatées sans fuite |
-| L15 | **Déjà neutralisé** par ADR-013 ; clôture seulement après validation OOS d'un vrai signal sectoriel relatif sur ≥ 2 horizons, stable en marché baissier |
-| L14 | Avantage de v2 significatif (p(bloc) < 0,05) sur ≥ 2 familles de DGP |
-| L5 | ≥3 périodes `earnings` attestées par ticker en base |
-| L6 | Scorecard étendue, 3 suites de tests mises à jour, `verify:all` vert |
-| L8 | Couverture dans chaque fenêtre walk-forward entre 60 % et 90 % (consistance ≥ 80 %) sur ≥2 DGP |
-| L9 | IC bootstrap des Sharpe non recouvrants, ou abandon documenté du critère Sharpe au profit du couple (dispersion RC, turnover) |
+| L1 | A configuration wins the interval score vs uncalibrated on ≥2 DGPs, with OOS, otherwise stays open |
+| L2 | Calm regime coverage ≥ 60% without degrading the overall interval score by > 5% |
+| L3 | RC dispersion ≤ that of EW, or documented justification |
+| L4 | Reliability curve on real attested forecasts (n ≥ 100), **partly lifted**: real bench of 498 securities, but with survivorship (L10) |
+| L10 | Real universe without survivorship bias, or demonstration that the v2/old ranking is invariant to the removal of delisted securities |
+| L11 | Real period covering at least one bear market (2007-2009 or 2020) with licensed data |
+| L12 | p(block) < 0.05 on ≥ 20 independent blocks at 90 d |
+| L13 | Directional rate > 50% with block CI excluding 50%, on timestamped data without leakage |
+| L15 | **Already neutralized** by ADR-013; closure only after OOS validation of a true relative sector signal on ≥ 2 horizons, stable in a bear market |
+| L14 | Significant v2 advantage (p(block) < 0.05) on ≥ 2 DGP families |
+| L5 | ≥3 attested `earnings` periods per ticker in the database |
+| L6 | Scorecard extended, 3 test suites updated, `verify:all` green |
+| L8 | Coverage in each walk-forward window between 60% and 90% (consistency ≥ 80%) on ≥2 DGPs |
+| L9 | Non-overlapping Sharpe bootstrap CIs, or documented abandonment of the Sharpe criterion in favor of the pair (RC dispersion, turnover) |
 
-## L18 — Intelligence documentaire V8 (2026-12-14)
+## L18 — V8 document intelligence (2026-12-14)
 
-Implémentés : insider SEC, catalogue politique HATVP opt-in/import US humain,
-classements locaux non fictifs, chronologie croisée et interface du laboratoire.
-Les tests ne certifient pas les données financières ni les droits de réutilisation.
+Implemented: SEC insiders, opt-in HATVP political catalog/human US import,
+local non-fictitious rankings, cross-referenced timeline and laboratory interface.
+The tests certify neither the financial data nor the reuse rights.
 
-Restent non livrés : transactions initiés AMF/FR/UE, scraper PDF/OCR House/Senate,
-contenu détaillé XML HATVP, screener exhaustif NASDAQ/Euronext, rapprochement
-indépendant d’identités/sources, alertes croisées et validation prédictive.
-Les amendements SEC ne sont pas consolidés et l’horodatage exact d’acceptation n’est
-pas conservé. Les modules ne forment pas un dataset point-in-time historique.
-La production d’ordres de bourse reste hors périmètre : aucune exécution financière.
+Still not delivered: AMF/FR/EU insider transactions, House/Senate PDF/OCR scraper,
+detailed HATVP XML content, exhaustive NASDAQ/Euronext screener, independent
+reconciliation of identities/sources, cross-source alerts and predictive validation.
+SEC amendments are not consolidated and the exact acceptance timestamp is not
+kept. The modules do not form a historical point-in-time dataset.
+Producing market orders remains out of scope: no financial execution.
 
-Voir `docs/V8-DELIVERY.md`, `docs/INSIDER.md`, `docs/POLITICAL-DISCLOSURES.md`,
-`docs/MARKET-MOVERS.md`, `docs/CROSS-REFERENCING.md` pour le détail.
+See `docs/V8-DELIVERY.md`, `docs/INSIDER.md`, `docs/POLITICAL-DISCLOSURES.md`,
+`docs/MARKET-MOVERS.md`, `docs/CROSS-REFERENCING.md` for details.

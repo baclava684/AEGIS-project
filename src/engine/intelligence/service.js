@@ -12,10 +12,10 @@ function runWorker(dbPath, task, args, timeoutMs) {
     const worker = new Worker(new URL('./worker.js', import.meta.url), { workerData: { dbPath, task, args } });
     let settled = false;
     const finish = (fn, value) => { if (settled) return; settled = true; clearTimeout(timer); worker.terminate(); fn(value); };
-    const timer = setTimeout(() => finish(reject, Object.assign(new Error('Calcul trop long : arrêté sans enregistrer de résultat.'), { code: 'INTELLIGENCE_TIMEOUT', statusCode: 503 })), timeoutMs);
+    const timer = setTimeout(() => finish(reject, Object.assign(new Error('Computation too long: stopped without saving a result.'), { code: 'INTELLIGENCE_TIMEOUT', statusCode: 503 })), timeoutMs);
     worker.once('message', (value) => finish(resolve, value));
     worker.once('error', (err) => finish(reject, err));
-    worker.once('exit', (code) => finish(reject, new Error(`Fil de calcul arrêté (${code}).`)));
+    worker.once('exit', (code) => finish(reject, new Error(`Worker thread stopped (${code}).`)));
   });
 }
 

@@ -48,7 +48,7 @@ test('Quota : un seul départ, recul d’horloge conservateur, avancée sans cr�
     assert.equal(trySecPermit(db,900),250);assert.equal(trySecPermit(db,1150),0);
     assert.equal(trySecPermit(db,1000000),0);assert.equal(trySecPermit(db,1000000),150);
     db.exec('BEGIN');assert.throws(()=>trySecPermit(db,1000000),/transaction/);db.exec('ROLLBACK');
-    assert.throws(()=>trySecPermit(db,NaN),/Horloge/);
+    assert.throws(()=>trySecPermit(db,NaN),/clock/);
   }finally{db.close();}
 });
 

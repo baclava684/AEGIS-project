@@ -4,7 +4,7 @@ import { config } from '../src/config.js';
 import { openDatabase, closeDatabase } from '../src/db/database.js';
 import { backupDatabase } from '../src/db/backup.js';
 
-if (!fs.existsSync(config.dbPath)) throw new Error('Base SQLite introuvable ; aucune base vide ne sera créée.');
+if (!fs.existsSync(config.dbPath)) throw new Error('SQLite database not found; no empty database will be created.');
 const db = openDatabase(config.dbPath);
 try {
   const result = await backupDatabase(db, path.join(config.vaultBackupDir, 'sqlite'));

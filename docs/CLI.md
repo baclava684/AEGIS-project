@@ -1,32 +1,32 @@
-# CLI `meridien`
+# `aegis` CLI
 
-Consultation et scripts depuis un terminal, **en lecture seule** sur la base locale : aucune écriture, aucun
-appel réseau, aucun ordre. Logique : `src/cli/meridien.js` (tests : `tests/115-cli.test.js`) ; exécutable :
-`bin/meridien.js` (déclaré dans `package.json` → `bin`).
+Consultation and scripts from a terminal, **read-only** on the local database: no writes, no
+network calls, no orders. Logic: `src/cli/aegis.js` (tests: `tests/115-cli.test.js`); executable:
+`bin/aegis.js` (declared in `package.json` → `bin`).
 
-Les opérations d'exploitation qui écrivent (sauvegarde, restauration différée, import, purge, études) se lancent
-depuis l'application, page `/operations` (voir `RUNBOOK.md`, section 4).
+Operations that write (backup, deferred restore, import, purge, studies) are launched
+from the application, page `/operations` (see `RUNBOOK.md`, section 4).
 
 ```bash
 npm run cli -- status
 ```
 
 ```bash
-npx meridien forecasts --ticker MC.PA --format csv > previsions-mc.csv
+node bin/aegis.js forecasts --ticker MC.PA --format csv > previsions-mc.csv
 ```
 
-| Commande | Contenu | Formats |
+| Command | Content | Formats |
 |---|---|---|
-| `status` | Base, sociétés, cours réels et dernière séance, prévisions, jobs en difficulté (dernière exécution), snapshots SQLite | `table`, `json` |
-| `forecasts [--ticker T] [--status open\|resolved] [--limit N]` | Prévisions publiées (démonstration exclue) : P10/P50/P90, résultat, dans la bande | `table`, `json`, `csv`, `excel` |
-| `track-record` | Registre public : couverture P10–P90, sens correct à côté de la règle constante et de l'exactitude équilibrée, empreinte du registre | `table`, `json` |
-| `company <TICKER>` | Dernière clôture attestée, prévisions ouvertes, prochain dividende, dernière publication AMF | `table`, `json` |
-| `ask "<texte>"` | Assistant de recherche déterministe (`buildProposal`) : titres et secteurs reconnus, données disponibles, éléments manquants, actions proposées **non exécutées**, fiche des titres cités | `table`, `json` |
-| `report [--week AAAA-Www]` | Rapport hebdomadaire publié (dernier par défaut) | `markdown`, `json` |
+| `status` | Database, companies, real prices and last trading session, forecasts, jobs in difficulty (last run), SQLite snapshots | `table`, `json` |
+| `forecasts [--ticker T] [--status open\|resolved] [--limit N]` | Published forecasts (demo excluded): P10/P50/P90, outcome, within the band | `table`, `json`, `csv`, `excel` |
+| `track-record` | Public track record: P10–P90 coverage, correct direction next to the constant rule and balanced accuracy, track record fingerprint | `table`, `json` |
+| `company <TICKER>` | Last attested close, open forecasts, next dividend, latest AMF publication | `table`, `json` |
+| `ask "<texte>"` | Deterministic research assistant (`buildProposal`): recognized stocks and sectors, available data, missing items, proposed actions **not executed**, brief of the stocks mentioned | `table`, `json` |
+| `report [--week AAAA-Www]` | Published weekly report (latest by default) | `markdown`, `json` |
 
-Options communes : `--db <chemin>` (défaut `DB_PATH` puis `./data/meridien.db`), `--format`, `--version`, `help`.
-Codes de sortie : `0` succès, `1` erreur d'exécution (base absente, titre inconnu…), `2` usage invalide.
+Common options: `--db <chemin>` (default `DB_PATH`, then `./data/aegis.db`), `--format`, `--version`, `help`.
+Exit codes: `0` success, `1` execution error (database missing, unknown stock…), `2` invalid usage.
 
-Limites : `ask` ne répond pas à des questions libres (aucun LLM n'est appelé) ; il analyse une idée par mots-clés
-comme l'assistant du terminal. Les nombres de la sortie `table` sont au format français ; utiliser `json` ou `csv`
-pour les traiter dans un script. Aucune sortie n'est un conseil en investissement.
+Limits: `ask` does not answer free-form questions (no LLM is called); it analyzes an idea by keywords
+like the terminal assistant. Numbers in `table` output are formatted for reading; use `json` or `csv`
+to process them in a script. No output is investment advice.

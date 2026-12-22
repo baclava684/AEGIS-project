@@ -12,7 +12,7 @@ export function secError(code, message) {
 /** Interrompt aussi les transports/flux de test qui ignorent le signal natif. */
 export function abortable(promise, signal) {
   return new Promise((resolve, reject) => {
-    const aborted = () => reject(signal.reason || secError('SEC_ABORTED', 'Collecte SEC interrompue.'));
+    const aborted = () => reject(signal.reason || secError('SEC_ABORTED', 'SEC collection interrupted.'));
     if (signal.aborted) { Promise.resolve(promise).catch(() => {}); aborted(); return; }
     signal.addEventListener('abort', aborted, { once: true });
     Promise.resolve(promise).then(resolve, reject).finally(() => signal.removeEventListener('abort', aborted));
@@ -48,12 +48,12 @@ function cancelBody(body) {
 
 export function createSecClient({ contact, fetchImpl = fetch, timeoutMs = 8000, maxResponseBytes = 5_000_000, quotaDb = null } = {}) {
   const validContact = typeof contact === 'string' && contact.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact);
-  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || !Number.isInteger(maxResponseBytes) || maxResponseBytes < 1) throw new Error('Limites SEC invalides.');
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || !Number.isInteger(maxResponseBytes) || maxResponseBytes < 1) throw new Error('Invalid SEC limits.');
   const performFetch = async (value, { signal, headers = {}, allow304 = false } = {}) => {
-    if (!validContact) throw secError('SEC_CONTACT_REQUIRED', 'SEC_CONTACT_EMAIL requis pour EDGAR.');
+    if (!validContact) throw secError('SEC_CONTACT_REQUIRED', 'SEC_CONTACT_EMAIL required for EDGAR.');
     let url;
-    try { url = new URL(value); } catch { throw secError('SEC_URL_INVALID', 'URL SEC invalide.'); }
-    if (url.protocol !== 'https:' || !['www.sec.gov','data.sec.gov'].includes(url.hostname) || url.username || url.password || url.port) throw secError('SEC_URL_INVALID', 'URL SEC invalide.');
+    try { url = new URL(value); } catch { throw secError('SEC_URL_INVALID', 'Invalid SEC URL.'); }
+    if (url.protocol !== 'https:' || !['www.sec.gov','data.sec.gov'].includes(url.hostname) || url.username || url.password || url.port) throw secError('SEC_URL_INVALID', 'Invalid SEC URL.');
     const controller = new AbortController();
     const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     const timer = setTimeout(() => controller.abort(secError('SEC_TIMEOUT', `Timeout ${timeoutMs} ms from SEC EDGAR`)), timeoutMs);
@@ -66,7 +66,7 @@ export function createSecClient({ contact, fetchImpl = fetch, timeoutMs = 8000, 
       const res = await abortable(Promise.resolve().then(() => {
         combined.throwIfAborted();
         assertCurrentJobLease();
-        return fetchImpl(url.href, { headers: { ...headers, 'User-Agent': `Meridien/1.0 (${contact})`, Accept: '*/*' }, redirect: 'error', signal: combined });
+        return fetchImpl(url.href, { headers: { ...headers, 'User-Agent': `AEGIS/1.0 (${contact})`, Accept: '*/*' }, redirect: 'error', signal: combined });
       }).then((response) => {
         if (combined.aborted) cancelBody(response?.body);
         return response;
@@ -83,8 +83,8 @@ export function createSecClient({ contact, fetchImpl = fetch, timeoutMs = 8000, 
       }
       if (!res.ok) { cancelBody(res.body); throw secError('SEC_HTTP', `HTTP ${res.status} from SEC EDGAR`); }
       const length = Number(res.headers?.get('content-length'));
-      if (Number.isFinite(length) && length > maxResponseBytes) { cancelBody(res.body); throw secError('SEC_TOO_LARGE', 'Réponse SEC trop volumineuse.'); }
-      if (!res.body || typeof res.body.getReader !== 'function') throw secError('SEC_BODY_INVALID', 'Corps SEC illisible.');
+      if (Number.isFinite(length) && length > maxResponseBytes) { cancelBody(res.body); throw secError('SEC_TOO_LARGE', 'SEC response too large.'); }
+      if (!res.body || typeof res.body.getReader !== 'function') throw secError('SEC_BODY_INVALID', 'Unreadable SEC body.');
       reader = res.body.getReader();
       const chunks = []; let size = 0;
       while (true) {
@@ -92,7 +92,7 @@ export function createSecClient({ contact, fetchImpl = fetch, timeoutMs = 8000, 
         combined.throwIfAborted();
         if (done) { complete = true; break; }
         size += chunk.byteLength;
-        if (size > maxResponseBytes) throw secError('SEC_TOO_LARGE', 'Réponse SEC trop volumineuse.');
+        if (size > maxResponseBytes) throw secError('SEC_TOO_LARGE', 'SEC response too large.');
         chunks.push(Buffer.from(chunk));
       }
       return {
@@ -103,7 +103,7 @@ export function createSecClient({ contact, fetchImpl = fetch, timeoutMs = 8000, 
         contentType: res.headers?.get?.('content-type') || null,
       };
     } catch (err) {
-      if (signal?.aborted) throw secError('SEC_ABORTED', 'Collecte SEC interrompue.');
+      if (signal?.aborted) throw secError('SEC_ABORTED', 'SEC collection interrupted.');
       if (controller.signal.aborted) throw controller.signal.reason;
       if (['SEC_HTTP','SEC_TOO_LARGE','SEC_BODY_INVALID'].includes(err?.code)) throw err;
       throw secError('SEC_UNAVAILABLE', 'SEC EDGAR connection unavailable.');

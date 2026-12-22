@@ -30,7 +30,7 @@ test('GLEIF : lookupLeiByIsin utilise fetchText, refuse un ISIN invalide, null s
   const r = await lookupLeiByIsin({ isin: 'fr0000121014', fetchText });
   assert.equal(r.lei, 'IOG4E947OATN0KJYSD45');
   assert.match(called, /filter\[isin\]=FR0000121014/);
-  await assert.rejects(() => lookupLeiByIsin({ isin: 'FR1', fetchText }), /ISIN invalide/);
+  await assert.rejects(() => lookupLeiByIsin({ isin: 'FR1', fetchText }), /[Ii]nvalid ISIN/);
   const none = await lookupLeiByIsin({ isin: 'FR0000121014', fetchText: async () => '{"data":[]}' });
   assert.equal(none.lei, null);
   assert.equal(none.legal_name, null);

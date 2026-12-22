@@ -25,36 +25,36 @@ const snapshotParam = { name: 'snapshot', type: 'snapshot', required: true };
 /** Valide et normalise les paramètres reçus ; toute clé inconnue ou valeur hors bornes est refusée. */
 export function validateParams(operation, input, { config }) {
   const raw = input ?? {};
-  if (typeof raw !== 'object' || Array.isArray(raw)) throw bad('params doit être un objet.');
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw bad('params must be an object.');
   const names = new Set(operation.params.map((p) => p.name));
-  for (const key of Object.keys(raw)) if (!names.has(key)) throw bad(`Paramètre inconnu : ${key.slice(0, 40)}`);
+  for (const key of Object.keys(raw)) if (!names.has(key)) throw bad(`Unknown parameter: ${key.slice(0, 40)}`);
   const out = {};
   for (const spec of operation.params) {
     let value = raw[spec.name];
     if (value === undefined || value === null || value === '') {
-      if (spec.required) throw bad(`Paramètre requis : ${spec.name}`);
+      if (spec.required) throw bad(`Required parameter: ${spec.name}`);
       out[spec.name] = spec.default ?? null;
       continue;
     }
     if (spec.type === 'choice') {
       value = String(value);
-      if (!spec.options.some((o) => o.value === value)) throw bad(`Valeur invalide pour ${spec.name}.`);
+      if (!spec.options.some((o) => o.value === value)) throw bad(`Invalid value for ${spec.name}.`);
     } else if (spec.type === 'int') {
       value = Number(value);
-      if (!Number.isInteger(value) || value < spec.min || value > spec.max) throw bad(`${spec.name} : entier entre ${spec.min} et ${spec.max} attendu.`);
+      if (!Number.isInteger(value) || value < spec.min || value > spec.max) throw bad(`${spec.name}: integer between ${spec.min} and ${spec.max} expected.`);
     } else if (spec.type === 'date') {
       const ok = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`))
         && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
-      if (!ok) throw bad(`${spec.name} : date AAAA-MM-JJ attendue.`);
+      if (!ok) throw bad(`${spec.name}: YYYY-MM-DD date expected.`);
     } else if (spec.type === 'tickers') {
       const list = String(value).split(/[\s,;]+/).map((v) => v.trim().toUpperCase()).filter(Boolean);
-      if (list.length > spec.max || list.some((t) => !TICKER_RE.test(t))) throw bad(`${spec.name} : au plus ${spec.max} tickers valides.`);
+      if (list.length > spec.max || list.some((t) => !TICKER_RE.test(t))) throw bad(`${spec.name}: at most ${spec.max} valid tickers.`);
       value = [...new Set(list)];
     } else if (spec.type === 'snapshot') {
       resolveSnapshot(config, value);
     } else if (spec.type === 'json_file') {
-      if (typeof value !== 'object' || Array.isArray(value) || !Array.isArray(value.companies)) throw bad('Fichier attendu : { "companies": [...], "quotes": [...] }.');
-      if (value.quotes !== undefined && !Array.isArray(value.quotes)) throw bad('quotes doit être un tableau.');
+      if (typeof value !== 'object' || Array.isArray(value) || !Array.isArray(value.companies)) throw bad('Expected file: { "companies": [...], "quotes": [...] }.');
+      if (value.quotes !== undefined && !Array.isArray(value.quotes)) throw bad('quotes must be an array.');
     }
     out[spec.name] = value;
   }
@@ -150,7 +150,7 @@ export const OPERATIONS = Object.freeze([
     /** Le contenu importé n'est jamais conservé dans l'historique ni l'audit : seuls les volumes le sont. */
     publicParams: (params) => ({ companies: params.payload.companies.length, quotes: params.payload.quotes?.length ?? 0 }),
     async run({ params, script }) {
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-import-'));
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-import-'));
       try {
         const file = path.join(dir, 'import.json');
         fs.writeFileSync(file, JSON.stringify(params.payload), { mode: 0o600 });
@@ -164,8 +164,8 @@ export const OPERATIONS = Object.freeze([
   {
     id: 'collect', group: 'data', params: [],
     precheck({ ctx }) {
-      if (!ctx.config.enableLiveFetch) throw bad('La collecte réelle est désactivée (ENABLE_LIVE_FETCH=false).', 409);
-      if (countDemoRows(ctx.db) > 0) throw bad('Cette base contient des données de démonstration : collecte réelle refusée.', 409);
+      if (!ctx.config.enableLiveFetch) throw bad('Real data collection is disabled (ENABLE_LIVE_FETCH=false).', 409);
+      if (countDemoRows(ctx.db) > 0) throw bad('This database contains demo data: real collection refused.', 409);
     },
     async run({ ctx, progress }) {
       const jobs = INITIAL_LOAD_JOBS.filter((name) => ctx.scheduler.handlers?.[name]);
@@ -216,7 +216,7 @@ export const OPERATIONS = Object.freeze([
     async run({ ctx, params, script }) {
       const args = ['--years', params.years, '--horizon', params.horizon, '--no-vault'];
       const { stdout } = await script('research-alpha158.js', args, { timeoutMs: 45 * 60_000 });
-      const report = stdout.split('\nRésultat :')[0].trim();
+      const report = stdout.split('\nResult:')[0].trim();
       if (params.write_note !== 'yes') return { report_markdown: report };
       await ctx.vault.upsertNote({
         id: 'research_alpha158_ic', type: 'research', folder: '11_Apprentissage', filename: 'RECHERCHE--Alpha158-IC.md',
@@ -236,7 +236,7 @@ export const OPERATIONS = Object.freeze([
       choice('holdout', YES_NO),
     ],
     precheck({ params }) {
-      if (params.source === 'database' && !params.symbols?.length) throw bad('Indiquer au moins un ticker de la base.');
+      if (params.source === 'database' && !params.symbols?.length) throw bad('Provide at least one ticker from the database.');
     },
     async run({ params, script, config, runId }) {
       const out = path.join(path.dirname(config.dbPath), 'discovery-runs', runId);

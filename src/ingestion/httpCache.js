@@ -247,7 +247,7 @@ export async function conditionalFetchText({
             continue;
           }
           recordProviderCall(db, providerId, { ok: false, status: res.status, latencyMs, errorCode: `HTTP_${res.status}`, now: nowDate });
-          const err = new Error(`HTTP ${res.status} depuis ${providerId || 'source'}.`);
+          const err = new Error(`HTTP ${res.status} from ${providerId || 'source'}.`);
           const ra = parseRetryAfterMs(res.headers?.get?.('retry-after'), { maxMs: 60 * 60_000 });
           if (ra) err.retryAfterMs = ra;
           lastError = err;
@@ -257,7 +257,7 @@ export async function conditionalFetchText({
         const bodyText = await res.text();
         if (Buffer.byteLength(bodyText, 'utf8') > maxBytes) {
           recordProviderCall(db, providerId, { ok: false, status: res.status, latencyMs, errorCode: 'TOO_LARGE', now: nowDate });
-          throw new Error(`Réponse trop volumineuse depuis ${providerId || 'source'}.`);
+          throw new Error(`Response too large from ${providerId || 'source'}.`);
         }
 
         if (canCache) {
@@ -284,7 +284,7 @@ export async function conditionalFetchText({
         };
       } catch (err) {
         const latencyMs = Math.max(0, Date.now() - startedAt);
-        if (/^Réponse trop volumineuse/.test(err?.message || '')) throw err;
+        if (/^Response too large/.test(err?.message || '')) throw err;
         const code = err?.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK_ERROR';
         if (attempt + 1 < attempts) {
           runtimeCounters.retries_executed += 1;
@@ -292,7 +292,7 @@ export async function conditionalFetchText({
           continue;
         }
         recordProviderCall(db, providerId, { ok: false, status: null, latencyMs, errorCode: code, now: nowDate });
-        lastError = new Error(code === 'TIMEOUT' ? `Timeout ${timeoutMs} ms depuis ${providerId || 'source'}.` : `Connexion indisponible (${providerId || 'source'}).`);
+        lastError = new Error(code === 'TIMEOUT' ? `Timeout ${timeoutMs} ms from ${providerId || 'source'}.` : `Connection unavailable (${providerId || 'source'}).`);
       } finally {
         clearTimeout(timer);
       }
@@ -309,12 +309,12 @@ export async function conditionalFetchText({
         fromCache: true,
         revalidated: false,
         staleFallback: true,
-        staleError: lastError?.message || 'Source temporairement indisponible',
+        staleError: lastError?.message || 'Source temporarily unavailable',
         latencyMs: 0,
       };
     }
 
-    throw lastError || new Error(`Connexion indisponible (${providerId || 'source'}).`);
+    throw lastError || new Error(`Connection unavailable (${providerId || 'source'}).`);
   };
 
   const promise = execute();

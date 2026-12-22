@@ -15,7 +15,7 @@ export async function handle(c) {
   if (method === 'GET' && pathname === '/api/v1/insider/amf') {
     const { limit, offset } = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
     const ticker = urlObj.searchParams.get('ticker')?.trim().toUpperCase() || null;
-    if (ticker && !/^[A-Za-z0-9.^_-]{1,32}$/.test(ticker)) return sendJson(res, 400, { error: 'ticker invalide.' });
+    if (ticker && !/^[A-Za-z0-9.^_-]{1,32}$/.test(ticker)) return sendJson(res, 400, { error: 'invalid ticker.' });
     const result = listRegulatoryFilings(db, { ticker, source: 'amf_bdif', limit, offset });
     return sendJson(res, 200, { ...result, pagination: pageEnvelope({ limit, offset }, result.total) });
   }
@@ -27,19 +27,19 @@ export async function handle(c) {
       ? ['as_of', 'country', 'currency', 'ticker', 'watchlist', 'limit', 'offset', 'format']
       : ['as_of', 'from', 'to', 'ticker', 'country', 'currency', 'timing', 'watchlist', 'limit', 'offset', 'format'];
     const keys = [...urlObj.searchParams.keys()];
-    if (new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Paramètres répétés interdits.' });
+    if (new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Repeated parameters are not allowed.' });
     const unknown = keys.filter((k) => !allowed.includes(k));
-    if (unknown.length) return sendJson(res, 400, { error: `Paramètres inconnus : ${unknown.map((k) => k.slice(0, 32)).join(', ')}.` });
+    if (unknown.length) return sendJson(res, 400, { error: `Unknown parameters: ${unknown.map((k) => k.slice(0, 32)).join(', ')}.` });
     const today = marketDate(new Date(), config.timezone);
     const asOf = urlObj.searchParams.get('as_of') || today;
-    if (!isValidCivilDate(asOf) || asOf > today) return sendJson(res, 400, { error: 'Date de référence invalide ou future.' });
+    if (!isValidCivilDate(asOf) || asOf > today) return sendJson(res, 400, { error: 'Invalid or future reference date.' });
     const { limit, offset } = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
     const opt = (name) => urlObj.searchParams.get(name);
     const ticker = opt('ticker') === null ? null : opt('ticker').toUpperCase();
-    if (opt('watchlist') !== null && !['0', '1'].includes(opt('watchlist'))) return sendJson(res, 400, { error: 'watchlist : 0 ou 1.' });
+    if (opt('watchlist') !== null && !['0', '1'].includes(opt('watchlist'))) return sendJson(res, 400, { error: 'watchlist: 0 or 1.' });
     const common = { asOf, ticker, country: opt('country'), currency: opt('currency'), watchlistOnly: opt('watchlist') === '1', limit, offset };
     const format = tabularFormat(urlObj);
-    if (!format) return sendJson(res, 400, { error: 'format : json, csv ou excel.' });
+    if (!format) return sendJson(res, 400, { error: 'format: json, csv or excel.' });
     const payload = isYields
       ? computeDividendYields(db, common)
       : listDividendEvents(db, { ...common, from: opt('from'), to: opt('to'), timing: opt('timing') });
@@ -50,9 +50,9 @@ export async function handle(c) {
   if (method === 'GET' && crossRefMatch) {
     const days = Number(urlObj.searchParams.get('days') || 90);
     const asOf = urlObj.searchParams.get('as_of') || marketDate(new Date(), config.timezone);
-    if (!isValidCivilDate(asOf) || asOf > marketDate(new Date(), config.timezone)) return sendJson(res, 400, { error: 'Date invalide ou future.' });
+    if (!isValidCivilDate(asOf) || asOf > marketDate(new Date(), config.timezone)) return sendJson(res, 400, { error: 'Invalid or future date.' });
     try { return sendJson(res, 200, crossReference(db, decodeURIComponent(crossRefMatch[1]), { days, asOf })); }
-    catch { return sendJson(res, 400, { error: 'Symbole ou fenêtre invalide.' }); }
+    catch { return sendJson(res, 400, { error: 'Invalid symbol or window.' }); }
   }
 
   // ---- Validation walk-forward du modèle de prévision ----
@@ -62,17 +62,17 @@ export async function handle(c) {
 
   // ---- Séries macro officielles (BCE, Eurostat, OCDE), hors score ----
   if (method === 'GET' && pathname === '/api/v1/macro/series') {
-    return sendJson(res, 200, { data: listMacroSeries(db), meta: { note: 'Observations publiées, stockées hors score (macro_observations).' } });
+    return sendJson(res, 200, { data: listMacroSeries(db), meta: { note: 'Published observations, stored outside the score (macro_observations).' } });
   }
   const macroSeriesMatch = method === 'GET' ? pathname.match(/^\/api\/v1\/macro\/series\/([a-z0-9_]{1,64})$/) : null;
   if (macroSeriesMatch) {
     const series = MACRO_SERIES.find((s) => s.id === macroSeriesMatch[1]);
-    if (!series) return sendJson(res, 404, { error: 'Série inconnue' });
+    if (!series) return sendJson(res, 404, { error: 'Unknown series' });
     const from = urlObj.searchParams.get('from');
-    if (from !== null && !isValidCivilDate(from)) return sendJson(res, 400, { error: 'Date from invalide' });
+    if (from !== null && !isValidCivilDate(from)) return sendJson(res, 400, { error: 'Invalid from date' });
     const limitRaw = urlObj.searchParams.get('limit');
     const limit = limitRaw === null ? 5000 : Number(limitRaw);
-    if (!Number.isInteger(limit) || limit < 1 || limit > 20000) return sendJson(res, 400, { error: 'limit : entier entre 1 et 20000' });
+    if (!Number.isInteger(limit) || limit < 1 || limit > 20000) return sendJson(res, 400, { error: 'limit: integer between 1 and 20000' });
     return sendJson(res, 200, {
       series: { id: series.id, provider: series.provider, label: series.label, unit: series.unit, frequency: series.frequency, licence: series.licence },
       data: macroSeriesHistory(db, series.id, { from, limit }),
@@ -83,7 +83,7 @@ export async function handle(c) {
   if (method === 'GET' && pathname === '/api/v1/regulatory-publications') {
     const { limit, offset } = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
     const ticker = urlObj.searchParams.get('ticker');
-    if (ticker !== null && !/^[A-Z0-9.\-]{1,20}$/i.test(ticker)) return sendJson(res, 400, { error: 'Symbole invalide' });
+    if (ticker !== null && !/^[A-Z0-9.\-]{1,20}$/i.test(ticker)) return sendJson(res, 400, { error: 'Invalid symbol' });
     return sendJson(res, 200, listRegulatoryPublications(db, { ticker: ticker ? ticker.toUpperCase() : null, limit, offset }));
   }
 
@@ -96,11 +96,11 @@ export async function handle(c) {
     const fromDate = urlObj.searchParams.get('from_date');
     const toDate = urlObj.searchParams.get('to_date');
     if ((fromDate && !isValidCivilDate(fromDate)) || (toDate && !isValidCivilDate(toDate)) || (fromDate && toDate && fromDate > toDate)) {
-      return sendJson(res, 400, { error: 'Intervalle de dates invalide' });
+      return sendJson(res, 400, { error: 'Invalid date range' });
     }
     const minValue = urlObj.searchParams.get('min_value');
     if (minValue !== null && (!Number.isFinite(Number(minValue)) || Number(minValue) < 0)) {
-      return sendJson(res, 400, { error: 'min_value invalide' });
+      return sendJson(res, 400, { error: 'invalid min_value' });
     }
     const exclude10b5 = urlObj.searchParams.get('exclude_10b5') === 'true';
 

@@ -41,5 +41,5 @@ console.log(JSON.stringify({
   seed,
   status: result.status,
   compute_cost_ms: result.compute_cost_ms,
-  note: 'Mesure en mémoire incluant features et validation, excluant lecture SQLite et attestation métier ; ne constitue pas une performance de marché ni un SLA.',
+  note: 'In-memory measurement including features and validation, excluding SQLite reads and business attestation; it is neither a market performance nor an SLA.',
 }, null, 2));
