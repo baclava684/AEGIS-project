@@ -116,6 +116,7 @@
     const rec = data.recommendations[0] || null;
     const div = data.dividends[0] || null;
     const earn = data.earnings[0] || null;
+    const dividendStatus = (status) => { const key = `dividends.status.${status}`; const label = t(key); return !status || label === key ? t('common.unknownStatus') : label; };
     const args = rec ? parseJson(rec.arguments_json, []) : [];
     const risks = rec ? parseJson(rec.risks_json, []) : [];
     const invs = fc ? parseJson(fc.invalidation_json, []) : [];
@@ -139,10 +140,10 @@
             <div class="c-card__label">${t('company.historyTitle')} <span class="t-accent">${fc ? t('company.horizon', { h: esc(fc.horizon) }) : ''}</span></div>
             ${renderChartShell(data.quotes, fc)}
             <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding-top:10px;border-top:1px solid var(--line-subtle);">
-              <div><div class="t-micro">${t('company.dividendStatus', { status: esc(div?.status || t('common.unknownStatus')) })}</div><div class="t-num">${div ? `${fmt(div.amount)} ${esc(div.currency)}` : t('common.missing')}</div></div>
-              <div><div class="t-micro">${t('company.announceDate')}</div><div class="t-num">${esc(div?.announce_date || t('common.na'))}</div></div>
-              <div><div class="t-micro">${t('company.exDate')}</div><div class="t-num t-accent">${esc(div?.ex_date || t('common.na'))}</div></div>
-              <div><div class="t-micro">${t('company.paymentDate')}</div><div class="t-num">${esc(div?.pay_date || t('common.na'))}</div></div>
+              <div><div class="t-micro">${t('company.dividendStatus', { status: dividendStatus(div?.status) })}</div><div class="t-num">${div ? `${fmt(div.amount)} ${esc(div.currency)}` : t('common.missing')}</div></div>
+              <div><div class="t-micro">${t('company.announceDate')}</div><div class="t-num">${dateFr(div?.announce_date) || t('common.missing')}</div></div>
+              <div><div class="t-micro">${t('company.exDate')}</div><div class="t-num t-accent">${dateFr(div?.ex_date) || t('common.missing')}</div></div>
+              <div><div class="t-micro">${t('company.paymentDate')}</div><div class="t-num">${dateFr(div?.pay_date) || t('common.missing')}</div></div>
             </div>
           </div>
 
