@@ -7,7 +7,8 @@ Synthèse et feuille de route : `docs/AEGIS-AUDIT-ET-FEUILLE-DE-ROUTE.md`. Déci
 
 1. Démarrer une fois le serveur : la migration 037 s'applique à la base locale. Faire `npm run db:backup` avant.
 2. Lancer `npm run research:validate`, puis « Recalculer » dans Décisions, ou attendre les tâches du soir.
-3. Pas encore d'outils MCP ni de commandes CLI pour les décisions, le risque et la simulation : API HTTP seulement.
+3. Dix stratégies de prix testées, dix rejetées (ADR-022). La suite utile est la donnée : titres radiés, fondamentaux datés.
+4. Pas encore d'outils MCP ni de commandes CLI pour les décisions, le risque et la simulation : API HTTP seulement.
 
 
 ## Mise à jour du 2026-12-21 (branche `claude/busy-feynman-s2s2c5`)

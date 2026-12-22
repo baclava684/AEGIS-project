@@ -4,15 +4,20 @@
  * Écrit les résultats dans le registre des modèles. N'active jamais un modèle ; un modèle actif
  * qui échoue est rétrogradé. Même calcul que la tâche hebdomadaire `strategy_validation`.
  *
- * Usage : npm run research:validate [-- --json]
+ * Usage : npm run research:validate [-- --json | --confirm]
+ * --confirm : refait seulement le test de confirmation sur les titres hors étude, sans rien enregistrer.
  */
 import { config } from '../src/config.js';
 import { openDatabase, closeDatabase } from '../src/db/database.js';
 import { migrateUp } from '../src/db/migrator.js';
 import { listModels, recordStudy, syncRegistry } from '../src/engine/modelRegistry.js';
-import { runValidationStudy } from '../src/engine/validationStudy.js';
+import { runConfirmation, runValidationStudy } from '../src/engine/validationStudy.js';
 
 const db = openDatabase(config.dbPath);
+if (process.argv.includes('--confirm')) {
+  try { console.log(JSON.stringify(runConfirmation(db), null, 2)); } finally { closeDatabase(db); }
+  process.exit(0);
+}
 try {
   migrateUp(db);
   syncRegistry(db);

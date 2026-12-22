@@ -102,7 +102,9 @@ export function portfolioView(db, pf, { now = new Date() } = {}) {
     const sector = db.prepare('SELECT sector FROM companies WHERE ticker = ?').get(o.ticker)?.sector;
     return { ticker: o.ticker, side: o.side, quantity, value: quantity * Math.max(mark?.close || 0, o.limit_price || 0, o.stop_price || 0), sector: sector && sector !== 'Non classé' ? sector : null };
   });
-  return { id: pf.id, cash: pf.cash, equity, positions, pending, peak_equity: pf.peak_equity, protection: pf.protection };
+  // Toutes les demandes d'achat du jour comptent, refus compris : c'est la cadence qui est limitée.
+  const buysToday = db.prepare("SELECT COUNT(*) AS c FROM paper_orders WHERE portfolio_id = ? AND side = 'buy' AND decision_date = ?").get(pf.id, marketDate(now, TIMEZONE)).c;
+  return { id: pf.id, buys_today: buysToday, cash: pf.cash, equity, positions, pending, peak_equity: pf.peak_equity, protection: pf.protection };
 }
 
 function normalizeOrder(input) {

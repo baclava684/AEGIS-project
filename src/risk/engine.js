@@ -39,6 +39,11 @@ export function evaluateOrder({ policy, portfolio, order, market }) {
 
   if (portfolio.protection === 'suspended') check('simulation_suspended', null, null, false);
 
+  // Limiteur de cadence (principe de NautilusTrader) : arrête une boucle d'ordres. Les ventes ne sont jamais freinées.
+  const submitted = portfolio.buys_today;
+  if (Number.isFinite(submitted)) check('order_rate', submitted + 1, policy.max_orders_per_day, submitted < policy.max_orders_per_day);
+  else check('order_rate', null, policy.max_orders_per_day, false, { missing: true });
+
   // Qualité des données : tout élément manquant interdit un achat.
   const need = (rule, value, limit, test) => (Number.isFinite(value) ? check(rule, value, limit, test(value)) : check(rule, null, limit, false, { missing: true }));
   check('data_source', null, null, market.source_ok === true);

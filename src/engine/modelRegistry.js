@@ -14,6 +14,8 @@ export const REGISTRY_GATES = Object.freeze({
   forecast: { min_n: 500, min_skill: 0.01, coverage: [0.75, 0.9] },
   regime: { min_months: 60 },
   strategy: { min_fold_wins: 0.6, max_drawdown_ratio: 1.1 },
+  // Fixée avant l'étude 2.0.0 : pertes plus faibles à exposition égale, sans dégrader le rendement par unité de risque.
+  protection: { min_fold_wins: 0.6, min_sharpe_gain: 0 },
   decision: { min_resolved: 100 },
 });
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
@@ -33,6 +35,15 @@ export function evaluateGate(kind, v) {
     criterion('sample_months', v?.months, g.min_months, v?.months >= g.min_months),
     criterion('edge_ci_low', v?.edge?.ci_low, 0, v?.edge?.ci_low > 0),
   ]);
+  if (kind === 'strategy' && v?.role === 'protection') {
+    const p = REGISTRY_GATES.protection; const saved = (v.folds || []).map((f) => f.drawdown_saved_pct);
+    const wins = saved.length && saved.every(Number.isFinite) ? saved.filter((x) => x > 0).length / saved.length : null;
+    return gate([
+      criterion('protection_ci_high_pct', v.protection?.ci_high_pct, 0, v.protection?.ci_high_pct < 0),
+      criterion('protection_fold_win_rate', wins, p.min_fold_wins, wins >= p.min_fold_wins),
+      criterion('sharpe_gain', v.sharpe_gain, p.min_sharpe_gain, v.sharpe_gain >= p.min_sharpe_gain),
+    ]);
+  }
   if (kind === 'strategy') {
     const wins = v?.folds?.length ? v.folds.filter((f) => f.excess_pct > 0).length / v.folds.length : null;
     const ratio = v?.benchmark_max_drawdown_pct < 0 && Number.isFinite(v?.metrics?.max_drawdown_pct) ? v.metrics.max_drawdown_pct / v.benchmark_max_drawdown_pct : null;
@@ -91,13 +102,15 @@ export function recordStudy(db, study, { now = new Date() } = {}) {
     const ids = [];
     for (const s of study.strategies.filter((x) => x.benchmark)) ids.push(upsert(db, {
       name: s.name, version: study.study_version, kind: 'strategy', training: period, sources: ['quotes_daily', 'macro_observations'], parameters: { ...s.parameters, costs: { fee_bps: study.config.fee_bps, slippage_bps: study.config.slippage_bps } },
-      validation: { ...common, metrics: s.metrics, folds: s.folds, excess: s.excess, curve: s.curve, benchmark: bench.name, benchmark_metrics: bench.metrics, benchmark_curve: bench.curve, benchmark_max_drawdown_pct: bench.metrics.max_drawdown_pct, excluded: study.data.excluded, universe_size: study.data.universe.length }, limitations: study.limitations,
+      validation: { ...common, role: s.role, protection: s.protection, sharpe_gain: s.sharpe_gain, metrics: s.metrics, folds: s.folds, excess: s.excess, curve: s.curve, benchmark: bench.name, benchmark_metrics: bench.metrics, benchmark_curve: bench.curve, benchmark_max_drawdown_pct: bench.metrics.max_drawdown_pct, excluded: study.data.excluded, universe_size: study.data.universe.length }, limitations: study.limitations,
     }, at));
     const r = study.regime;
     for (const [name, edge, groups, note] of [
       ['aegis-regime-trend', r.trend_edge, r.by_regime, 'Rendement à 21 séances après un régime haussier moins celui après un régime baissier ou de stress.'],
       ['aegis-regime-volatility', r.volatility_edge, r.by_volatility, 'Volatilité réalisée à 21 séances après un état élevé moins celle après un état bas.'],
     ]) ids.push(upsert(db, { name, version: REGIME_VERSION, kind: 'regime', training: period, sources: ['quotes_daily'], parameters: REGIME_PARAMS, validation: { ...common, months: r.months, persistence: r.persistence, edge, groups, measure: note }, limitations: [...study.limitations, 'Les régimes passés ne se répètent pas à l’identique.'] }, at));
+    // Une ancienne version de l'étude ne reste ni affichée comme courante ni activable : la nouvelle mesure fait foi.
+    db.prepare("UPDATE model_registry SET status = 'retired', updated = ? WHERE kind = 'strategy' AND version <> ? AND status <> 'retired'").run(at, study.study_version);
     return { status: 'completed', recorded: ids.length, demoted: ids.filter((x) => x.demoted).map((x) => x.id) };
   });
 }
@@ -108,7 +121,8 @@ const view = (r, full) => {
   return { id: r.id, name: r.name, version: r.version, kind: r.kind, status: r.status, training_start: r.training_start, training_end: r.training_end, data_sources: parse(r.data_sources_json) || [], parameters: parse(r.parameters_json) || {},
     validation: full ? { ...light, folds, curve, benchmark_curve: benchmarkCurve } : light, gate: parse(r.gate_json), limitations: parse(r.limitations_json) || [], created: r.created, updated: r.updated };
 };
-export const listModels = (db) => db.prepare('SELECT * FROM model_registry ORDER BY kind, name, version DESC').all().map((r) => view(r, false));
+/** `full` ajoute périodes et courbes, sauf pour les modèles retirés. */
+export const listModels = (db, { full = false } = {}) => db.prepare('SELECT * FROM model_registry ORDER BY kind, name, version DESC').all().map((r) => view(r, full && r.status !== 'retired'));
 export function getModel(db, id) { const r = db.prepare('SELECT * FROM model_registry WHERE id = ?').get(id); return r ? view(r, true) : null; }
 
 /** Changement de statut demandé par un humain. La barrière est relue et recalculée : elle ne se contourne pas. */

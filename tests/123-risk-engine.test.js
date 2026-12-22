@@ -8,7 +8,7 @@ import { marketFacts } from '../src/risk/marketFacts.js';
 import { addBar, addCompany, addSeries, freshDb, rng, sessions } from './helpers/market-fixture.js';
 
 const market = (o = {}) => ({ ticker: 'A.PA', price: 50, sector: 'Industrie', history_sessions: 500, data_age_sessions: 0, median_turnover: 50_000_000, annual_volatility_pct: 20, max_correlation: null, last_move_pct: 1, source_ok: true, ...o });
-const portfolio = (o = {}) => ({ protection: 'active', equity: 100_000, cash: 100_000, positions: [], pending: [], ...o });
+const portfolio = (o = {}) => ({ protection: 'active', buys_today: 0, equity: 100_000, cash: 100_000, positions: [], pending: [], ...o });
 const buy = (quantity = 50) => ({ ticker: 'A.PA', side: 'buy', quantity });
 const run = (o = {}) => evaluateOrder({ policy: DEFAULT_POLICY, portfolio: portfolio(o.portfolio), order: o.order || buy(), market: market(o.market) });
 const rules = (r) => r.breaches.map((b) => b.rule);
@@ -37,6 +37,14 @@ test('Chaque limite bloque seule un achat', () => {
   assert.deepEqual(rules(run({ market: { max_correlation: { ticker: 'B', value: 0.95 } } })), ['correlation']);
   assert.deepEqual(rules(run({ market: { data_age_sessions: 9 } })), ['data_freshness']);
   assert.deepEqual(rules(run({ market: { source_ok: false } })), ['data_source']);
+});
+
+test('Cadence : achats limités par jour, compteur absent = refus, ventes jamais freinées', () => {
+  assert.deepEqual(rules(run({ portfolio: { buys_today: DEFAULT_POLICY.max_orders_per_day } })), ['order_rate']);
+  assert.equal(run({ portfolio: { buys_today: DEFAULT_POLICY.max_orders_per_day - 1 } }).allowed, true);
+  const unknown = run({ portfolio: { buys_today: undefined } });
+  assert.deepEqual(unknown.breaches.map((b) => [b.rule, b.missing]), [['order_rate', true]]);
+  assert.equal(run({ order: { ticker: 'A.PA', side: 'sell', quantity: 1 }, portfolio: { buys_today: 9999, positions: [{ ticker: 'A.PA', value: 50, quantity: 1, sector: null }] } }).allowed, true);
 });
 
 test('Donnée manquante : achat refusé, jamais supposé sûr', () => {
@@ -116,6 +124,14 @@ test('Tests de résistance : bêta retrouvé, crise rejouée, position sans hist
   const expected = ['A.PA', 'D.PA'].reduce((x, t) => x + 20 * (px(t, covid.end) / px(t, covid.start) - 1), 0);
   assert.ok(Math.abs(covid.impact_pct - expected) < 0.01);
   assert.ok(s.cvar_95_1d_pct >= s.var_95_1d_pct && s.var_95_1d_pct > 0);
+  assert.ok(s.cdar_95_pct > s.cvar_95_1d_pct, 'les pertes cumulées dépassent la perte d’un jour');
+  const share = s.risk_shares;
+  assert.equal(share.partial, true, 'NEW.PA sans historique est signalé');
+  assert.ok(Math.abs(share.positions.reduce((x, p) => x + p.risk_share_pct, 0) - 100) < 0.2);
+  const [a, d] = ['A.PA', 'D.PA'].map((t) => share.positions.find((p) => p.ticker === t));
+  assert.ok(a.risk_share_pct > d.risk_share_pct * 2, 'à poids égal, le titre à fort bêta porte le risque');
+  assert.ok(share.calmer_volatility_pct <= share.volatility_pct);
+  assert.ok(Math.abs(a.calmer_weight_pct + d.calmer_weight_pct - 40) < 0.05, 'même exposition');
   assert.equal(stressPortfolio(db, { equity: 1000, positions: [] }, { asOf, policy: DEFAULT_POLICY }), null);
   assert.equal(beta([], []), null);
   const m = correlationMatrix(db, ['A.PA', 'B.PA', 'NEW.PA'], { asOf }).matrix;
