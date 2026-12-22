@@ -4,7 +4,7 @@ name: Application de bureau
 on:
   workflow_dispatch:
   push:
-    paths: ['desktop/**', '.github/workflows/desktop.yml']
+    paths: ['desktop/**', '.github/workflows/desktop.yml', 'scripts/check-windows-install.ps1', 'tests/browser/desktop-app.cjs']
 
 permissions:
   contents: read
