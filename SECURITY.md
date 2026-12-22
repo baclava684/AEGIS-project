@@ -11,8 +11,8 @@ AEGIS connects a self-hosted stock research terminal to SQLite, an Obsidian vaul
 
 **Please report suspected vulnerabilities privately.** Do not post details in a public issue, pull request, or discussion, even if you already have a fix.
 
-1. Open the [repository’s Security tab](https://github.com/baclava684/Meridian-project/security). If **Report a vulnerability** is available, use it to send a private report.
-2. If the button is missing, [ask for a private contact](https://github.com/baclava684/Meridian-project/issues/new?title=Private%20contact%20request). Post only this request: *“Could a maintainer provide a private security contact?”* Wait for a private channel before sharing details.
+1. Open the [repository’s Security tab](https://github.com/baclava684/AEGIS-project/security). If **Report a vulnerability** is available, use it to send a private report.
+2. If the button is missing, [ask for a private contact](https://github.com/baclava684/AEGIS-project/issues/new?title=Private%20contact%20request). Post only this request: *“Could a maintainer provide a private security contact?”* Wait for a private channel before sharing details.
 3. In the private report, include the affected version or commit, deployment mode, expected and observed behavior, potential impact, and a minimal example using fictional data. A suggested fix is welcome but optional.
 
 English and French are welcome. Test only systems you own or have explicit permission to assess. Stop if you encounter someone else’s data. Never send live credentials, private notes, database dumps, or unredacted logs. Coordinate disclosure with maintainers before publishing details. There is no announced bug bounty program.
@@ -114,7 +114,7 @@ Changing `DEFAULT_ADMIN_API_KEY` **does not rotate an existing key**. It only in
 
 You don’t need to find a vulnerability to make AEGIS safer. Try the setup guide with fictional data, clarify a permission description, or improve a backup checklist. Developers can add regression tests for documented behavior, such as preserving handwritten notes during sync.
 
-For **non-sensitive improvements**, [read the contributor guide](CONTRIBUTING.md), [explore the tests](TESTS.md), or [suggest a documentation change](https://github.com/baclava684/Meridian-project/issues/new?template=proposal.md). If an example could expose a weakness, [report it privately](#report-a-vulnerability) instead.
+For **non-sensitive improvements**, [read the contributor guide](CONTRIBUTING.md), [explore the tests](TESTS.md), or [suggest a documentation change](https://github.com/baclava684/AEGIS-project/issues/new?template=proposal.md). If an example could expose a weakness, [report it privately](#report-a-vulnerability) instead.
 
 ## Ajouts V8 — intelligence financière
 

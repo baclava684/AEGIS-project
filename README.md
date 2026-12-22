@@ -7,17 +7,17 @@
 <p align="center">Self-hosted financial intelligence and risk management, in simulation only.</p>
 
 <p align="center">
-  <a href="https://github.com/baclava684/Meridian-project/archive/refs/heads/main.zip"><strong>⬇ Download ZIP</strong></a> ·
+  <a href="https://github.com/baclava684/AEGIS-project/archive/refs/heads/main.zip"><strong>⬇ Download ZIP</strong></a> ·
   <a href="#run-the-demo">Run the demo</a> ·
   <a href="#explore-the-research">Explore the research</a> ·
   <a href="#join-the-project">Join the project</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/baclava684/Meridian-project/actions/workflows/ci.yml"><img src="https://github.com/baclava684/Meridian-project/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <a href="https://github.com/baclava684/AEGIS-project/actions/workflows/ci.yml"><img src="https://github.com/baclava684/AEGIS-project/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
   <a href="https://nodejs.org/en/download"><img src="https://img.shields.io/badge/Node.js-22.16%2B-346751" alt="Node.js 22.16 or newer"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
-  <a href="https://github.com/baclava684/Meridian-project/stargazers"><img src="https://img.shields.io/github/stars/baclava684/Meridian-project?style=social" alt="GitHub stars"></a>
+  <a href="https://github.com/baclava684/AEGIS-project/stargazers"><img src="https://img.shields.io/github/stars/baclava684/AEGIS-project?style=social" alt="GitHub stars"></a>
 </p>
 
 ---
@@ -52,7 +52,7 @@ The project was previously called Méridien. Technical identifiers such as `MERI
 
 </details>
 
-**Help shape the next version.** We're building a research terminal where anyone can challenge a forecast, reproduce a result, or make the evidence easier to understand. [Pick a first contribution](#join-the-project) or [propose an idea](https://github.com/baclava684/Meridian-project/issues/new?template=proposal.md). No coding experience required.
+**Help shape the next version.** We're building a research terminal where anyone can challenge a forecast, reproduce a result, or make the evidence easier to understand. [Pick a first contribution](#join-the-project) or [propose an idea](https://github.com/baclava684/AEGIS-project/issues/new?template=proposal.md). No coding experience required.
 
 ## How it works
 
@@ -91,13 +91,13 @@ You need [Node.js 22.16 or newer](https://nodejs.org/en/download) with npm. **No
 
 ### 1. Get the source
 
-[Download the latest `main` branch as a ZIP](https://github.com/baclava684/Meridian-project/archive/refs/heads/main.zip), extract it, and open a terminal in the folder containing `package.json`. No Git required.
+[Download the latest `main` branch as a ZIP](https://github.com/baclava684/AEGIS-project/archive/refs/heads/main.zip), extract it, and open a terminal in the folder containing `package.json`. No Git required.
 
 Prefer Git? Run these commands instead:
 
 ```bash
-git clone https://github.com/baclava684/Meridian-project.git
-cd Meridian-project
+git clone https://github.com/baclava684/AEGIS-project.git
+cd AEGIS-project
 ```
 
 ### 2. Configure a local workspace
@@ -148,10 +148,10 @@ Our goal is a community where investors, researchers, designers, and developers 
 
 | Try this | Share your work |
 | --- | --- |
-| Open the demo and find one chart or label you can't explain. | [Report a problem](https://github.com/baclava684/Meridian-project/issues/new?template=problem.md) |
-| Help someone reproduce a reported issue, even if it works on your machine. | [Find a conversation](https://github.com/baclava684/Meridian-project/issues) |
-| Improve a setup step or sketch a clearer way to show uncertainty. | [Suggest an improvement](https://github.com/baclava684/Meridian-project/issues/new?template=proposal.md) |
-| Reproduce a benchmark and document where the baseline wins. Negative results count. | [Share an experiment](https://github.com/baclava684/Meridian-project/issues/new?template=experiment.md) |
+| Open the demo and find one chart or label you can't explain. | [Report a problem](https://github.com/baclava684/AEGIS-project/issues/new?template=problem.md) |
+| Help someone reproduce a reported issue, even if it works on your machine. | [Find a conversation](https://github.com/baclava684/AEGIS-project/issues) |
+| Improve a setup step or sketch a clearer way to show uncertainty. | [Suggest an improvement](https://github.com/baclava684/AEGIS-project/issues/new?template=proposal.md) |
+| Reproduce a benchmark and document where the baseline wins. Negative results count. | [Share an experiment](https://github.com/baclava684/AEGIS-project/issues/new?template=experiment.md) |
 
 **Looking for a bigger challenge?** Explore the [roadmap](docs/LIMITATIONS-ROADMAP.md), then propose one small milestone with a way to measure success. Tell others where you need a collaborator: data review, design, implementation, or testing.
 
@@ -159,7 +159,7 @@ Our goal is a community where investors, researchers, designers, and developers 
 
 Read the [contribution guide](CONTRIBUTING.md) for examples, review guidelines, and how to coordinate with other contributors.
 
-For code changes, [browse issues](https://github.com/baclava684/Meridian-project/issues), fork the repository, and make one focused change. Check the [architecture](ARCHITECTURE.md) and [test guide](TESTS.md), then run:
+For code changes, [browse issues](https://github.com/baclava684/AEGIS-project/issues), fork the repository, and make one focused change. Check the [architecture](ARCHITECTURE.md) and [test guide](TESTS.md), then run:
 
 ```bash
 npm ci  # Install locked development tools, including ESLint
@@ -170,7 +170,7 @@ npm run verify:all
 
 Open a pull request describing the problem, your solution, and how you tested it. Include before-and-after screenshots for interface changes or reproducible results for model changes.
 
-**Want to help without writing code?** [Star AEGIS on GitHub](https://github.com/baclava684/Meridian-project) to find it again, or share it with someone who keeps an investment journal. Ask them how they check their old predictions.
+**Want to help without writing code?** [Star AEGIS on GitHub](https://github.com/baclava684/AEGIS-project) to find it again, or share it with someone who keeps an investment journal. Ask them how they check their old predictions.
 
 ## Operate your own instance
 

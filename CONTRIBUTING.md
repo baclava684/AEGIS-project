@@ -4,7 +4,7 @@ I welcome any contribution. If this is your first contribution, say so and tell 
 
 ## Start with a shared example
 
-[Search existing issues](https://github.com/baclava684/Meridian-project/issues) before [opening a new one](https://github.com/baclava684/Meridian-project/issues/new/choose). Add your evidence to an existing thread where possible. For example:
+[Search existing issues](https://github.com/baclava684/AEGIS-project/issues) before [opening a new one](https://github.com/baclava684/AEGIS-project/issues/new/choose). Add your evidence to an existing thread where possible. For example:
 
 > I couldn't tell whether a missing value meant zero or unavailable. I can write a short explanation in English. Could someone help me create a demo case and check how a screen reader announces it?
 
@@ -21,6 +21,6 @@ Use fictional or authorized examples. Never post private vault content, credenti
 
 ## Review someone else's work
 
-[Browse open pull requests](https://github.com/baclava684/Meridian-project/pulls). Try the proposed change and report what you observed, including your setup. For research, check the baseline and whether the inputs were available at forecast time. For UI changes, try keyboard navigation and missing data.
+[Browse open pull requests](https://github.com/baclava684/AEGIS-project/pulls). Try the proposed change and report what you observed, including your setup. For research, check the baseline and whether the inputs were available at forecast time. For UI changes, try keyboard navigation and missing data.
 
 Be specific and kind. Distinguish a blocking problem from a personal preference. Credit people who contributed examples, translations, or independent checks by linking their public comments in your pull request.
