@@ -12,3 +12,5 @@ data/
 .vault-backups/
 .cache/
 .arena/
+promo
+assets/promo*

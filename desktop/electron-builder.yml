@@ -25,6 +25,8 @@ extraResources:
       - docs/**/*.md
       - docs/**/*.json
       - '!**/node_modules/**'
+      # Promo video of the README: useless in the application.
+      - '!assets/promo*'
 npmRebuild: false
 publish: null
 win:
