@@ -45,6 +45,7 @@ icône → fenêtre noire → écran de lancement (fichier local, son propre pro
 | Service arrêté en cours de route | Message et relance ; l'ancien service est toujours arrêté avant le nouveau |
 | Port occupé par un autre programme | Autre port, choisi seul |
 | Icône recliquée pendant l'arrêt | Redémarre dès que l'arrêt est terminé |
+| Fermeture pendant une longue collecte | S'arrête en 4 s environ ; la tâche interrompue reprend au lancement suivant |
 | Vault verrouillé ou note abîmée | L'application s'ouvre quand même et le signale (voir `RUNBOOK.md`, §3) |
 
 Pendant les premières secondes, une demande qui modifie des données attend la fin de l'initialisation, puis part seule.
@@ -66,18 +67,23 @@ Machine de contrôle Linux, 4 cœurs, rendu logiciel, base de 630 Mo. Temps depu
 | Service prêt | — | environ 1,15 s |
 | Interface prête sous l'animation | — | environ 1,4 s |
 
-Application **installée sous Windows 11** (machine GitHub Actions, base vide, 3 passages) :
+Application **installée sous Windows 11** : machine virtuelle GitHub Actions sans carte graphique, base vide. Dernier contrôle, et entre
+parenthèses l'étendue des 5 derniers.
 
-| Étape, depuis le clic sur le raccourci ou la création du processus | Temps |
-|---|---:|
-| Fenêtre AEGIS visible à l'écran, filmée depuis le clic | 0,55 s à chaud, 2,1 à 2,3 s juste après l'installation |
-| Fenêtre créée | 0,4 à 0,55 s à chaud |
-| Service prêt | 0,9 à 1,2 s |
-| Interface prête sous l'animation | 1,3 à 1,7 s |
-| Images blanches | 0 |
+| Étape | Premier lancement après installation | Lancement suivant |
+|---|---:|---:|
+| Écran noir AEGIS visible, filmé depuis le clic sur le raccourci | 0,9 s (0,6 à 1,9 s) | non filmé |
+| Première image de l'animation, depuis la création du processus | 1,0 s (0,7 à 1,8 s) | 0,9 s (0,5 à 0,9 s) |
+| Service prêt | 1,5 s (1,1 à 2,0 s) | 2,5 s (0,9 à 2,5 s) |
+| Interface prête sous l'animation | 2,2 s (1,5 à 2,8 s) | 3,2 s (1,3 à 3,2 s) |
+| Animation complète | 64 images/s, pire image 16 ms | 62 images/s, pire image 47 ms |
+| Images blanches ou grises | 0 | non filmé |
 
-Animation : 60 images par seconde, pire image 16,8 ms. Mesure faite sur la machine Linux de contrôle. Sur Windows, l'ancien lanceur ajoutait en plus 3 s d'attente fixe.
-Le premier lancement après installation est plus lent (environ 1,8 s). `AEGIS_METRICS=fichier.json` écrit ces mesures.
+Avant, l'ancien lanceur attendait 3 s quoi qu'il arrive et n'affichait rien jusqu'à l'ouverture du navigateur. Afficher la fenêtre encore
+plus tôt a été essayé : Windows y montrait 0,2 à 0,4 s de son gris par défaut. Écarté.
+
+Machine Linux de contrôle : 60 images par seconde jusqu'en 2560 × 1440, pire image 17 à 67 ms. Quitter pendant une collecte réelle : 4,3 s,
+contre 30 s avant. Réponse la plus lente du service pendant cette collecte : 4 ms. `AEGIS_METRICS=fichier.json` écrit ces mesures.
 
 **D'où venait la lenteur**
 

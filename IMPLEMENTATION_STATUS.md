@@ -5,7 +5,7 @@
 | Domaine | État | Vérification |
 |---|---|---|
 | Identité, système de design, terminal, présentation | Fait | Chromium : 36 pages, 4 combinaisons, axe WCAG 2.2 AA |
-| Application de bureau, écran de lancement, installeurs | Fait sous Linux et Windows ; macOS jamais construit | Dix parcours sur l’application installée |
+| Application de bureau, écran de lancement, installeurs | Fait sous Linux et Windows ; macOS jamais construit | Seize parcours sur l’application installée |
 | Navigation à sept catégories, thème sombre institutionnel | Fait | Chromium : 36 pages, 4 combinaisons |
 | Douze modules et moteur de décision | Fait | Tests 122 et 126 |
 | Moteur de risque indépendant, tests de résistance | Fait | Test 123 |

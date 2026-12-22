@@ -15,6 +15,7 @@
 - Installation, dossier de données et mesures : `docs/DESKTOP.md`.
 - Journal : Paramètres > Application de bureau > Ouvrir le journal.
 - La fenêtre fermée, la collecte continue ; quitter par Paramètres > Application de bureau, la zone de notification ou Ctrl+Q.
+- Quitter pendant une collecte : l'arrêt attend 4 s au plus, puis la tâche est interrompue proprement et reprend au lancement suivant (24 s pour `npm start`).
 - Une instance déjà lancée par `npm start` est réutilisée : il n'y a jamais deux planificateurs sur la même base.
 
 ## 1 bis. Simulation et risque
