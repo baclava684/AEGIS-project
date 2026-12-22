@@ -35,17 +35,22 @@ if ($Startup) {
   }
   "Images : $($frames.Count) ; premier noir AEGIS : $firstDark ms ; images blanches : $white"
   $line -join ' '
+  foreach ($i in 1..100) { if (Test-Path $env:AEGIS_METRICS) { break }; Start-Sleep -Milliseconds 200 }
   if (Test-Path $env:AEGIS_METRICS) { "MESURES $((Get-Content $env:AEGIS_METRICS -Raw) -replace '\s+', '')" } else { throw "Le lancement ne s'est pas terminé." }
   if ($Captures) {
     New-Item -ItemType Directory -Force $Captures | Out-Null
     foreach ($f in $frames) { if ($f.Full) { $f.Full.Save((Join-Path $Captures ('lancement-{0:d5}.png' -f [int]$f.At))) } }
     # Deux vignettes lisibles directement dans le journal.
-    foreach ($want in 1700, 8500) {
+    foreach ($want in 4200, 8900) {
       $pick = $frames | Where-Object { $_.Full } | Sort-Object { [Math]::Abs($_.At - $want) } | Select-Object -First 1
       $thumb = New-Object Drawing.Bitmap 640, 400; $g = [Drawing.Graphics]::FromImage($thumb); $g.DrawImage($pick.Full, 0, 0, 640, 400); $g.Dispose()
       $ms = New-Object IO.MemoryStream; $thumb.Save($ms, [Drawing.Imaging.ImageFormat]::Jpeg); "VIGNETTE $($pick.At) $([Convert]::ToBase64String($ms.ToArray()))"
     }
   }
+  # Vue finale : la fenêtre réelle, avec ses boutons Windows.
+  $full = New-Object Drawing.Bitmap $area.Width, $area.Height; $g = [Drawing.Graphics]::FromImage($full); $g.CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size); $g.Dispose()
+  if ($Captures) { $full.Save((Join-Path $Captures 'interface-windows.png')) }
+  $ms = New-Object IO.MemoryStream; $full.Save($ms, [Drawing.Imaging.ImageFormat]::Jpeg); "VIGNETTE 99999 $([Convert]::ToBase64String($ms.ToArray()))"
   Get-Process AEGIS -ErrorAction SilentlyContinue | Stop-Process -Force
   if ($white -gt 0) { throw "$white image(s) blanche(s) au lancement." }
   return
