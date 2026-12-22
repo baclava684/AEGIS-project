@@ -157,6 +157,18 @@ const win = (app, fn, arg) => app.evaluate(({ BrowserWindow }, [src, a]) => new 
   const end = exited(f.app); await err.locator('#notice button', { hasText: 'Quit' }).click(); await end;
   step('base illisible : erreur expliquée');
 
+  // 10 bis. Data under another file name: the file is named, and no empty database is created beside it.
+  const stray = home('autre-nom'); const data = path.join(stray, 'data');
+  fs.rmSync(path.join(data, 'aegis.db'), { force: true });
+  const { DatabaseSync } = require('node:sqlite'); const old = new DatabaseSync(path.join(data, 'previous.db'));
+  old.exec("CREATE TABLE schema_migrations(version TEXT); INSERT INTO schema_migrations VALUES('001_init'); CREATE TABLE companies(source TEXT); INSERT INTO companies VALUES('yahoo')"); old.close();
+  const n = await start({ data: 'ud-autre-nom', aegisHome: stray }); const named = await n.page('launch/index.html');
+  await named.locator('#notice h1').waitFor(); assert.match(await named.locator('#notice h1').textContent(), /could not start/);
+  assert.match(await named.locator('#notice-detail').textContent(), /previous\.db[\s\S]*rename that file to aegis\.db/); await shot(named, '6-autre-nom');
+  assert.deepEqual(fs.readdirSync(data), ['previous.db']);
+  const closed = exited(n.app); await named.locator('#notice button', { hasText: 'Quit' }).click(); await closed;
+  step('données sous un autre nom : fichier indiqué, aucune base vide créée');
+
   // 11. Dossier de données absent (disque débranché) : question posée, jamais de base vide créée en silence.
   const gone = path.join(tmp, 'disque', 'AEGIS');
   const g = await start({ data: 'ud5', settings: { workspace: gone, intro: 'short' } }); const lost = await g.page('launch/index.html');
