@@ -34,7 +34,7 @@ import { invokeMcpTool } from '../src/mcp/tools.js';
 const silentLogger = { info() {}, warn() {}, error() {} };
 
 function makeTempDb() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-overdrive-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-overdrive-'));
   const db = openDatabase(path.join(tmp, 'db.sqlite'));
   migrateUp(db);
   seedDatabase(db);
@@ -92,7 +92,7 @@ test('Overdrive : quotas atomiques provider_usage (minute et jour UTC)', () => {
       const m = new Date(t0.getTime() + (1 + Math.floor(i / 5)) * 60_000);
       consumeProviderQuota(db, 'alpha_vantage', { now: m });
     }
-    assert.throws(() => consumeProviderQuota(db, 'alpha_vantage', { now: new Date('2026-12-16T11:00:00Z') }), /par jour/);
+    assert.throws(() => consumeProviderQuota(db, 'alpha_vantage', { now: new Date('2026-12-16T11:00:00Z') }), /per day/);
 
     const summary = getProviderUsageSummary(db, { now: new Date('2026-12-16T11:00:00Z') });
     assert.equal(summary.alpha_vantage.day_used, 25);
@@ -117,10 +117,10 @@ test('Overdrive : Frankfurter v2 réel (tableau BCE), URL épinglée et détecti
     { date: '2026-12-15', base: 'EUR', quote: 'CAD', rate: 1.549 },
   ]);
   assert.deepEqual(v2, { date: '2026-12-15', base: 'EUR', rates: { USD: 1.095, CAD: 1.549 } });
-  assert.throws(() => parseFrankfurterRates([{ rates: {} }]), /incomplète/);
+  assert.throws(() => parseFrankfurterRates([{ rates: {} }]), /[Ii]ncomplete/);
 
-  assert.throws(() => parseStooqCsv('Exceeded the daily hits limit', 'AIR.PA'), /Quota ou captcha Stooq/);
-  assert.throws(() => parseStooqCsv('<!doctype html><html><body>verification</body></html>', 'AIR.PA'), /HTML inattendue/);
+  assert.throws(() => parseStooqCsv('Exceeded the daily hits limit', 'AIR.PA'), /Stooq quota or captcha/);
+  assert.throws(() => parseStooqCsv('<!doctype html><html><body>verification</body></html>', 'AIR.PA'), /Unexpected HTML/);
 
   const yahooHist = parseYahooHistory({
     chart: {
@@ -271,7 +271,7 @@ test('Overdrive : adaptateurs Alpha Vantage / Finnhub / Twelve Data (en-têtes s
   const { db, tmp } = makeTempDb();
   try {
     assert.equal(parseAlphaVantageQuote({ 'Global Quote': { '02. open': '100', '03. high': '105', '04. low': '99', '05. price': '104.5', '06. volume': '500', '07. latest trading day': '2026-12-15' } }, 'IBM').close, 104.5);
-    assert.throws(() => parseAlphaVantageQuote({ Note: 'Thank you for using Alpha Vantage! API rate limit' }, 'IBM'), /Quota/);
+    assert.throws(() => parseAlphaVantageQuote({ Note: 'Thank you for using Alpha Vantage! API rate limit' }, 'IBM'), /quota/);
     assert.equal(parseAlphaVantageDailyHistory({ 'Time Series (Daily)': { '2026-12-15': { '1. open': '10', '2. high': '12', '3. low': '9', '4. close': '11', '5. volume': '100' } } }, 'IBM').length, 1);
     assert.equal(parseAlphaVantageEarnings({ quarterlyEarnings: [{ fiscalDateEnding: '2026-09-30', reportedDate: '2026-10-25', reportedEPS: '2.1', estimatedEPS: '2.0' }] }, 'IBM')[0].period, '2026-Q3');
 
@@ -316,11 +316,11 @@ test('Overdrive : adaptateurs Alpha Vantage / Finnhub / Twelve Data (en-têtes s
 
 test('Overdrive : webhooks alertes chiffrés (SSRF bloqué, HMAC-SHA256) et endpoints HTTP', async () => {
   assert.throws(() => validateWebhookUrl('http://discord.com/api/webhooks/1/2', 'discord'), /HTTPS/);
-  assert.throws(() => validateWebhookUrl('https://127.0.0.1/hook', 'generic'), /interdite/);
-  assert.throws(() => validateWebhookUrl('https://169.254.169.254/latest/meta-data', 'generic'), /interdite/);
+  assert.throws(() => validateWebhookUrl('https://127.0.0.1/hook', 'generic'), /[Ff]orbidden/);
+  assert.throws(() => validateWebhookUrl('https://169.254.169.254/latest/meta-data', 'generic'), /[Ff]orbidden/);
   assert.throws(() => validateWebhookUrl('https://evil.example/hook', 'discord'), /discord\.com/);
 
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-od-srv-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-od-srv-'));
   const masterKey = crypto.randomBytes(32).toString('base64');
   const adminKey = `mrd_${crypto.randomBytes(18).toString('hex')}`;
   const ctx = await createAppContext({
@@ -342,7 +342,7 @@ test('Overdrive : webhooks alertes chiffrés (SSRF bloqué, HMAC-SHA256) et endp
   const base = `http://127.0.0.1:${srv.address().port}`;
   try {
     // Dispatch HMAC unitaire sur fetch injecté
-    const wh = createAlertWebhook(ctx.db, ctx.config, { ownerId: 'owner-1', label: 'Desk', kind: 'generic', url: 'https://hooks.example.org/meridien' });
+    const wh = createAlertWebhook(ctx.db, ctx.config, { ownerId: 'owner-1', label: 'Desk', kind: 'generic', url: 'https://hooks.example.org/aegis' });
     assert.equal(listAlertWebhooks(ctx.db, 'owner-1').length, 1);
     let sentHeaders = null;
     const dOut = await dispatchAlertWebhooks({
@@ -352,7 +352,7 @@ test('Overdrive : webhooks alertes chiffrés (SSRF bloqué, HMAC-SHA256) et endp
       fetchImpl: async (_url, opts) => { sentHeaders = opts.headers; return { ok: true, status: 200 }; },
     });
     assert.equal(dOut.sent, 1);
-    assert.ok(/^sha256=[a-f0-9]{64}$/.test(sentHeaders['X-Meridien-Signature']));
+    assert.ok(/^sha256=[a-f0-9]{64}$/.test(sentHeaders['X-Aegis-Signature']));
     assert.equal(deleteAlertWebhook(ctx.db, wh.id, 'owner-1'), true);
 
     // Backfill offline : jamais de donnée fabriquée
@@ -400,10 +400,10 @@ test('Overdrive : webhooks alertes chiffrés (SSRF bloqué, HMAC-SHA256) et endp
     // Macro snapshot + spread 10A-2A calculé + endpoint /api/v1/macro
     const nowIso = new Date().toISOString();
     const insMacro = ctx.db.prepare('INSERT INTO macro_signals (id, theme, indicator, value, unit, period, direction, impact_duration_days, severity, sectors_json, source, schema_version, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)');
-    insMacro.run('ecb_deposit_rate_2026-12-15', 'Taux', 'Taux facilité de dépôt BCE', 2.0, '%', '2026-12-15', 0, 90, 0.9, '[]', 'ecb_data_portal:FM', nowIso, nowIso);
-    insMacro.run('ecb_yield_10y_aaa_2026-12-15', 'Courbe', 'Rendement souverain AAA 10 ans zone euro', 2.75, '%', '2026-12-15', 0, 60, 0.85, '[]', 'ecb_data_portal:YC', nowIso, nowIso);
-    insMacro.run('ecb_yield_2y_aaa_2026-12-15', 'Courbe', 'Rendement souverain AAA 2 ans zone euro', 2.15, '%', '2026-12-15', 0, 45, 0.75, '[]', 'ecb_data_portal:YC', nowIso, nowIso);
-    insMacro.run('ecb_hicp_headline_2026-11', 'Inflation', 'IPCH global zone euro (glissement annuel)', 2.2, '%', '2026-11', 0, 60, 0.85, '[]', 'ecb_data_portal:HICP', nowIso, nowIso);
+    insMacro.run('ecb_deposit_rate_2026-12-15', 'Taux', 'ECB deposit facility rate', 2.0, '%', '2026-12-15', 0, 90, 0.9, '[]', 'ecb_data_portal:FM', nowIso, nowIso);
+    insMacro.run('ecb_yield_10y_aaa_2026-12-15', 'Courbe', 'AAA sovereign yield 10Y euro area', 2.75, '%', '2026-12-15', 0, 60, 0.85, '[]', 'ecb_data_portal:YC', nowIso, nowIso);
+    insMacro.run('ecb_yield_2y_aaa_2026-12-15', 'Courbe', 'AAA sovereign yield 2Y euro area', 2.15, '%', '2026-12-15', 0, 45, 0.75, '[]', 'ecb_data_portal:YC', nowIso, nowIso);
+    insMacro.run('ecb_hicp_headline_2026-11', 'Inflation', 'Headline HICP euro area (year on year)', 2.2, '%', '2026-11', 0, 60, 0.85, '[]', 'ecb_data_portal:HICP', nowIso, nowIso);
     insMacro.run('macro_fx_EURUSD_2026-12-15', 'Change', 'Taux EUR/USD', 1.095, 'rate', '2026-12-15', 0, 5, 0.1, '[]', 'live:frankfurter-ecb', nowIso, nowIso);
 
     const macroRes = await fetch(`${base}/api/v1/macro`);
@@ -526,9 +526,9 @@ test('Webhooks : contournements SSRF refusés (IPv6 mappée hexadécimale, NAT64
     'https://224.0.0.1/', 'https://255.255.255.255/', 'https://198.18.0.1/', 'https://0.0.0.0/',
     'https://localhost./', 'https://api.localhost/', 'https://printer.lan/', 'https://intranet/',
   ]) {
-    assert.throws(() => validateWebhookUrl(url, 'generic'), /interdite/, url);
+    assert.throws(() => validateWebhookUrl(url, 'generic'), /[Ff]orbidden/, url);
   }
-  assert.equal(validateWebhookUrl('https://hooks.example.org/meridien', 'generic'), 'https://hooks.example.org/meridien');
+  assert.equal(validateWebhookUrl('https://hooks.example.org/aegis', 'generic'), 'https://hooks.example.org/aegis');
   assert.equal(isForbiddenAddress('8.8.8.8'), false);
   assert.equal(isForbiddenAddress('2606:4700:4700::1111'), false);
   assert.equal(isForbiddenAddress('::ffff:8.8.8.8'), false, 'IPv4 publique mappée acceptée');
@@ -545,7 +545,7 @@ test('Webhooks : contournements SSRF refusés (IPv6 mappée hexadécimale, NAT64
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   try {
     const { port } = server.address();
-    await assert.rejects(guardedPost(`https://localhost:${port}/hook`, { body: '{}', timeoutMs: 2_000 }), /non publique/);
+    await assert.rejects(guardedPost(`https://localhost:${port}/hook`, { body: '{}', timeoutMs: 2_000 }), /non-public/);
     assert.equal(connections, 0, 'aucune connexion vers la boucle locale');
   } finally {
     await new Promise((resolve) => server.close(resolve));

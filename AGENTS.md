@@ -1,81 +1,79 @@
-# AGENTS.md — Contrat de contribution pour IA autorisées
+# AGENTS.md — Contribution contract for authorized AIs
 
-Ce document permet à toute IA autorisée de comprendre, modifier et tester AEGIS **sans le reconstruire**.
+This document lets any authorized AI understand, modify and test AEGIS **without rebuilding it**.
 
-Le projet s'appelait Méridien : les identifiants techniques `meridien-*`, `MERIDIEN_*` et `Méridien-Vault` sont conservés volontairement (ADR-021).
+## 1. Code conventions
 
-## 1. Conventions de code
+- **Runtime**: Node.js ≥ 22, ES Modules (`"type": "module"`). No front-end framework, no external runtime dependency that is not justified in `DEPENDENCIES.md`.
+- **Language**: the interface, CLI, API messages, documentation, Obsidian notes and reports are written in **English by default**; French remains selectable in the interface ("Settings") through `src/web/i18n.js`. Code identifiers and SQL are in English, with consistent snake_case/camelCase.
+- **Missing data**: never display `0` for an unknown value; return `null` in the API/DB and show the `Missing data` badge in the UI.
+- **Browser URLs**: always relative (`/api/v1/...`, `/health`), never `localhost` or `127.0.0.1`.
+- **Absolute URLs**: only in configuration (`.env`, default values of live sources) and in the operations documentation (`RUNBOOK.md`); tests may reach an ephemeral server on `127.0.0.1` with a port allocated by the OS.
 
-- **Runtime** : Node.js ≥ 22, ES Modules (`"type": "module"`). Zéro framework front, zéro dépendance runtime externe non justifiée dans `DEPENDENCIES.md`.
-- **Langue** : Interface utilisateur en **français (FR-FR) par défaut**, internationalisée en anglais via `src/web/i18n.js` et le sélecteur « Paramètres » ; documentation, notes Obsidian et rapports restent en français. Identifiants de code et SQL en anglais snake_case/camelCase cohérent.
-- **Données manquantes** : ne jamais afficher `0` pour une valeur inconnue ; retourner `null` en API/DB et afficher le badge `Donnée manquante` dans l'UI.
-- **URLs navigateur** : toujours relatives (`/api/v1/...`, `/health`), jamais `localhost` ni `127.0.0.1`.
-- **URLs absolues** : uniquement en configuration (`.env`, valeurs par défaut des sources live) et dans la documentation d'exploitation (`RUNBOOK.md`) ; les tests peuvent joindre un serveur éphémère sur `127.0.0.1` avec un port alloué par l'OS.
+## 2. Where to write what
 
-## 2. Où écrire quoi
-
-| Besoin | Emplacement |
+| Need | Location |
 |---|---|
-| Nouvelle table / colonne | `migrations/00X_*.up.sql` + `migrations/00X_*.down.sql` |
-| Nouveau connecteur externe | `src/ingestion/connectors.js` (adaptateur + `CircuitBreaker` dédié) ; adaptateur réseau dans `src/ingestion/live.js` + variables dans `.env.example` |
-| Nouvelle source Discord | `src/engine/discordSync.js` (uniquement `bot_official` ou `authorized_export`) |
-| Nouvelle page / route du terminal | fragment `src/web/client/NN-*.js` (rendu) puis `npm run build:client` (assemble `src/web/appClient.js`, ne jamais l'éditer directement) + `SPA_ROUTES` dans `src/routes/spa.js` + `openapi.yaml` si API |
-| Nouvelle règle de scoring / couche | `src/engine/pipeline.js` + `src/engine/validator.js` ; statistiques dans `src/engine/statistics.js`, prévision dans `forecasting.js`, calibration dans `calibration.js` |
-| Nouvelle note Obsidian | `src/vault/vaultClient.js` via `upsertNote()` uniquement |
-| Nouveau job périodique | `src/scheduler/scheduler.js` (`JOB_SPECS` + handler idempotent) |
-| Nouvel outil IA / MCP | `src/mcp/tools.js` + mise à jour de `MCP.md` et `openapi.yaml` |
-| Nouvelle route API | module de domaine `src/routes/<domaine>.js` (`handle(c)` renvoie `true` si la requête est traitée) ; l'ordre d'évaluation est `API_ROUTES` dans `src/server.js` (motifs qui se recouvrent : ne pas réordonner sans vérifier) ; helpers de réponse dans `src/http/responses.js` |
-| Nouveau module d'analyse AEGIS | `src/engine/intelligence/modules.js` (contrat `contract.js`) puis enregistrement dans `createDefaultRegistry()` |
-| Limite de risque | `src/risk/policy.js` (bornes) + `src/risk/engine.js` ; aucun import depuis `src/engine/intelligence/` ou un modèle |
-| Ordre simulé | `src/paper/` ; transitions dans `orders.js` |
-| Page du menu | `src/web/navigation.js` (une seule fois), en plus de la route |
-| Application de bureau | `desktop/` ; étape de lancement = un `onPhase()` réel dans `src/app.js` + une ligne de `launch.js` ; texte natif = `desktop/strings.js` (français et anglais) |
-| Marque et couleurs | `src/web/brand.js`, `THEME_TOKENS` de `src/web/styles.js`, puis `npm run build:brand` |
-| Nouvelle commande CLI (lecture seule) | `src/cli/meridien.js` (`COMMANDS`) + `docs/CLI.md` + `tests/115-cli.test.js` |
+| New table / column | `migrations/00X_*.up.sql` + `migrations/00X_*.down.sql` |
+| New external connector | `src/ingestion/connectors.js` (adapter + dedicated `CircuitBreaker`); network adapter in `src/ingestion/live.js` + variables in `.env.example` |
+| New Discord source | `src/engine/discordSync.js` (only `bot_official` or `authorized_export`) |
+| New terminal page / route | fragment `src/web/client/NN-*.js` (rendering), then `npm run build:client` (assembles `src/web/appClient.js`, never edit it directly) + `SPA_ROUTES` in `src/routes/spa.js` + `openapi.yaml` if there is an API |
+| New scoring rule / layer | `src/engine/pipeline.js` + `src/engine/validator.js`; statistics in `src/engine/statistics.js`, forecasting in `forecasting.js`, calibration in `calibration.js` |
+| New Obsidian note | `src/vault/vaultClient.js` through `upsertNote()` only |
+| New periodic job | `src/scheduler/scheduler.js` (`JOB_SPECS` + idempotent handler) |
+| New AI / MCP tool | `src/mcp/tools.js` + update `MCP.md` and `openapi.yaml` |
+| New API route | domain module `src/routes/<domaine>.js` (`handle(c)` returns `true` if the request is handled); the evaluation order is `API_ROUTES` in `src/server.js` (overlapping patterns: do not reorder without checking); response helpers in `src/http/responses.js` |
+| New AEGIS analysis module | `src/engine/intelligence/modules.js` (contract `contract.js`), then register it in `createDefaultRegistry()` |
+| Risk limit | `src/risk/policy.js` (bounds) + `src/risk/engine.js`; no import from `src/engine/intelligence/` or from a model |
+| Simulated order | `src/paper/`; transitions in `orders.js` |
+| Brand and colors | `src/web/brand.js`, `THEME_TOKENS` in `src/web/styles.js`, then `npm run build:brand` |
+| Menu page | `src/web/navigation.js` (once only), in addition to the route |
+| Desktop application | `desktop/`; launch step = a real `onPhase()` in `src/app.js` + one line in `launch.js`; native text = `desktop/strings.js` (French and English) |
+| New CLI command (read-only) | `src/cli/aegis.js` (`COMMANDS`) + `docs/CLI.md` + `tests/115-cli.test.js` |
 
-## 3. Invariants qu'il est INTERDIT de casser
+## 3. Invariants that MUST NOT be broken
 
-1. **Blocs `HUMAN` du vault** : aucune fonction ne doit jamais modifier l'intérieur de `<!-- HUMAN:START --> ... <!-- HUMAN:END -->`.
-2. **Idempotence du vault** : toute écriture passe par `upsertNote()` indexé par `id` ; double exécution = zéro doublon.
-3. **Lecture préalable du vault** : l'étape 2 (`vault.getCompanyContext(ticker)`) est obligatoire avant toute prévision.
-4. **Seuil Discord** : aucun contributeur avec `n_resolved < 20` ne peut être classé `reliable` ni recevoir un `layer_weight > 0`.
-5. **Validateur rapport hebdo** : ne jamais assouplir le plancher de 1200 mots, les 9 sections obligatoires ou la liste des platitudes interdites.
-6. **Garde-fous d'accessibilité & budgets** : contrastes ≥ WCAG 2.2 AA, `prefers-reduced-motion`, zéro CDN dans `meridien.html`, zéro terme interdit (« garantie », « sans risque », « imbattable »).
-7. **Secrets** : jamais de clé réelle, token Discord ou mot de passe commité dans le dépôt.
-8. **Écritures authentifiées** : toute écriture API exige une clé scoppée ou une session (anti-CSRF inclus). Le mode démonstration (`REQUIRE_AUTH_FOR_WRITES=false`) est une option explicite et ne doit jamais devenir le défaut ; l'administration et le pont MCP restent toujours protégés.
-9. **Vitrine autonome** : `meridien.html` doit rester fonctionnel hors ligne ; tout appel API y est conditionné à `location.protocol` http(s) et possède un repli local.
-10. **Signal sectoriel** : le momentum propre à un titre ne peut pas être étiqueté ou utilisé comme signal sectoriel. La couche `secteur` reste indisponible dans le score tant qu'un signal relatif point-in-time n'est pas validé conformément à ADR-013.
+1. **Vault `HUMAN` blocks**: no function may ever modify the inside of `<!-- HUMAN:START --> ... <!-- HUMAN:END -->`.
+2. **Vault idempotence**: every write goes through `upsertNote()` indexed by `id`; running twice = zero duplicates.
+3. **Read the vault first**: step 2 (`vault.getCompanyContext(ticker)`) is mandatory before any forecast.
+4. **Discord threshold**: no contributor with `n_resolved < 20` may be classed `reliable` or receive a `layer_weight > 0`.
+5. **Weekly report validator**: never relax the 1200-word floor, the 9 mandatory sections or the list of banned platitudes.
+6. **Accessibility safeguards & budgets**: contrasts ≥ WCAG 2.2 AA, `prefers-reduced-motion`, zero CDN in `aegis.html`, zero banned terms ("guaranteed return", "risk-free", "unbeatable" and their French equivalents).
+7. **Secrets**: never a real key, Discord token or password committed to the repository.
+8. **Authenticated writes**: every API write requires a scoped key or a session (anti-CSRF included). Demo mode (`REQUIRE_AUTH_FOR_WRITES=false`) is an explicit option and must never become the default; administration and the MCP bridge always remain protected.
+9. **Standalone landing page**: `aegis.html` must keep working offline; every API call in it is conditional on an http(s) `location.protocol` and has a local fallback.
+10. **Sector signal**: a stock's own momentum must not be labelled or used as a sector signal. The `secteur` layer stays unavailable in the score until a point-in-time relative signal is validated in accordance with ADR-013.
 
-11. **Simulation uniquement** : aucun connecteur de courtage, aucun mode réel. Le moteur de risque reste indépendant des modèles, une décision ne crée jamais d'ordre et un modèle rejeté ne peut pas être activé (ADR-020).
+11. **Simulation only**: no brokerage connector, no live mode. The risk engine stays independent of the models, a decision never creates an order and a rejected model cannot be activated (ADR-020).
 
-## 4. Protocole obligatoire avant tout commit
+## 4. Mandatory protocol before any commit
 
 ```bash
 npm ci
 npm run verify:all
-# Exécute dans l'ordre :
-# 1. npm run check:syntax    (syntaxe JS, JSON-LD, zéro CDN, zéro localhost navigateur)
-# 1a. npm run check:client   (src/web/appClient.js identique à l'assemblage de src/web/client/*.js)
-# 1b. npm run check:secrets  (secrets : valeurs dans .env.example, formats de jetons dans les fichiers suivis)
-# 2. npm run check:lint      (ESLint : variables inutilisées et erreurs statiques sélectionnées)
-# 3. npm run check:contracts (contrastes WCAG AA, budgets, docs obligatoires ; pas une vérification de types)
-# 3b. npm run check:bias     (aucune anticipation dans les indicateurs et Alpha158 ; ADR-018)
-# 4. npm run test:coverage   (suite complète unitaires + intégration + résilience, seuils de couverture)
-# 5. npm run build           (artefacts dist/ + manifeste SHA-256)
-# 6. npm run smoke           (parcours HTTP E2E de bout en bout)
-npm run audit:static   # Complément optionnel mais recommandé avant une livraison sécurité :
-                       # semgrep (config/semgrep-rules.yml) + detect-secrets (baseline revue).
-                       # Exige les outils Python dans le PATH (pipx install semgrep detect-secrets) ;
-                       # code 2 = outil manquant (ou --optional pour un SKIP explicite).
+# Runs in order:
+# 1. npm run check:syntax    (JS syntax, JSON-LD, zero CDN, zero browser localhost)
+# 1a. npm run check:client   (src/web/appClient.js identical to the assembly of src/web/client/*.js)
+# 1b. npm run check:secrets  (secrets: values in .env.example, token formats in tracked files)
+# 2. npm run check:lint      (ESLint: unused variables and selected static errors)
+# 3. npm run check:contracts (WCAG AA contrasts, budgets, mandatory docs; not a type check)
+# 3b. npm run check:bias     (no look-ahead in the indicators and Alpha158; ADR-018)
+# 4. npm run test:coverage   (full unit + integration + resilience suite, coverage thresholds)
+# 5. npm run build           (dist/ artifacts + SHA-256 manifest)
+# 6. npm run smoke           (end-to-end HTTP E2E run)
+npm run audit:static   # Optional add-on, recommended before a security delivery:
+                       # semgrep (config/semgrep-rules.yml) + detect-secrets (reviewed baseline).
+                       # Requires the Python tools in the PATH (pipx install semgrep detect-secrets);
+                       # code 2 = missing tool (or --optional for an explicit SKIP).
 ```
 
-## 5. Format de compte rendu imposé
+## 5. Required report format
 
-Tout compte rendu final doit suivre strictement les 7 sections du §22 :
-1. Changements effectivement réalisés (chemins réels)
-2. Tests et vérifications exécutés (commandes + extraits réels)
-3. Fonctionnalités incomplètes ou non vérifiées
-4. Autonomie : ce qui tourne seul / ce qui exige un humain ou une IA
-5. Accès, services, configurations nécessaires
-6. Décisions prises par défaut
-7. Risques connus et dette assumée
+Every final report must strictly follow the 7 sections of §22:
+1. Changes actually made (real paths)
+2. Tests and checks run (commands + real excerpts)
+3. Incomplete or unverified features
+4. Autonomy: what runs on its own / what requires a human or an AI
+5. Access, services, configuration needed
+6. Decisions taken by default
+7. Known risks and accepted technical debt

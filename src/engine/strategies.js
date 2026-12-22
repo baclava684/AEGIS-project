@@ -1,3 +1,4 @@
+import { displayValue } from '../valueLabels.js';
 import { computeDividendYields } from './dividends.js';
 import crypto from 'node:crypto';
 import { slugify } from '../vault/vaultClient.js';
@@ -16,7 +17,7 @@ import {
 import { hasVerifiedClose, isDemoSource, isUntrustedSource, marketDate, marketSchedule } from './marketQuotes.js';
 import { clamp, mean, median, simpleReturns, standardDeviation, medianAbsoluteDeviation } from './statistics.js';
 
-const STRATEGY_MODEL = 'meridien-multifactor-hrp-1.0.0';
+const STRATEGY_MODEL = 'aegis-multifactor-hrp-1.0.0';
 
 function finiteMean(values) {
   const clean = values.filter(Number.isFinite);
@@ -138,8 +139,8 @@ function allocationRationale(item) {
     .filter(([, value]) => Number.isFinite(value?.z))
     .sort((a, b) => Math.abs(b[1].z) - Math.abs(a[1].z))
     .slice(0, 2)
-    .map(([name, value]) => `${name} ${value.z >= 0 ? 'favorable' : 'défavorable'} (z=${value.z})`);
-  return `Rendement ${item.divYield === null ? 'donnée manquante' : `${item.divYield.toFixed(2)} %`}, volatilité ${item.vol === null ? 'donnée manquante' : `${item.vol.toFixed(1)} %`}, secteur ${item.co.sector}. Score multifactoriel ${item.model_score}/100${strengths.length ? ` ; ${strengths.join(', ')}` : ''}${item.quality === 'demo' ? ' ; données de démonstration' : item.quality === 'unverified' ? ' ; provenance à vérifier' : ''}.`;
+    .map(([name, value]) => `${name} ${value.z >= 0 ? 'favorable' : 'unfavorable'} (z=${value.z})`);
+  return `Yield ${item.divYield === null ? 'missing data' : `${item.divYield.toFixed(2)}%`}, volatility ${item.vol === null ? 'missing data' : `${item.vol.toFixed(1)}%`}, sector ${displayValue(item.co.sector)}. Multifactor score ${item.model_score}/100${strengths.length ? `; ${strengths.join(', ')}` : ''}${item.quality === 'demo' ? '; demo data' : item.quality === 'unverified' ? '; provenance to be verified' : ''}.`;
 }
 
 /** Sociétés de l'univers élargi aux données assez longues, continues et liquides pour une allocation. */
@@ -162,14 +163,14 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
     reinvest_dividends = true, author = 'engine', universe = false,
   } = constraints;
   if (!['faible', 'moderee', 'elevee'].includes(risk_level) || !['engine', 'user'].includes(author) || !['1A', '3A', '5A'].includes(horizon) || typeof reinvest_dividends !== 'boolean') {
-    throw httpError(400, 'Niveau de risque, horizon, réinvestissement ou auteur invalide.');
+    throw httpError(400, 'Invalid risk level, horizon, reinvestment or author.');
   }
-  if (!Array.isArray(sectors) || !Array.isArray(exclusions)) throw httpError(400, 'Secteurs et exclusions doivent être des listes.');
-  if (typeof universe !== 'boolean') throw httpError(400, 'universe doit être un booléen.');
+  if (!Array.isArray(sectors) || !Array.isArray(exclusions)) throw httpError(400, 'Sectors and exclusions must be lists.');
+  if (typeof universe !== 'boolean') throw httpError(400, 'universe must be a boolean.');
   if (!Number.isFinite(Number(yield_ratio)) || Number(yield_ratio) < 0 || Number(yield_ratio) > 100 ||
       !Number.isFinite(Number(max_drawdown_pct)) || Number(max_drawdown_pct) <= 0 ||
       !Number.isFinite(Number(target_volatility)) || Number(target_volatility) <= 0) {
-    throw httpError(400, 'Contraintes numériques invalides.');
+    throw httpError(400, 'Invalid numeric constraints.');
   }
 
   const yieldRatio = Number(yield_ratio);
@@ -182,8 +183,8 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
   const companies = db.prepare('SELECT * FROM companies WHERE watchlist = 1').all();
   if (universe) companies.push(...eligibleUniverseCompanies(db));
   const pool = companies.filter((c) => !exclSet.has(c.ticker.toUpperCase()) &&
-    (sectorFilter.length === 0 || sectorFilter.some((s) => c.sector.toLowerCase().includes(s))));
-  if (pool.length === 0) throw httpError(422, 'Aucune société compatible avec les secteurs et exclusions demandés.');
+    (sectorFilter.length === 0 || sectorFilter.some((s) => c.sector.toLowerCase().includes(s) || String(displayValue(c.sector)).toLowerCase().includes(s))));
+  if (pool.length === 0) throw httpError(422, 'No company matches the requested sectors and exclusions.');
 
   const now = new Date();
   const nowIso = now.toISOString();
@@ -250,9 +251,9 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
         forecastSources = Array.isArray(parsed) ? parsed.flatMap((item) => {
           const names = typeof item === 'string' ? [item] : [item?.name, item?.source];
           const valid = names.filter((name) => typeof name === 'string' && name.trim());
-          return valid.length ? valid : ['unverified:legacy / source de prévision invalide'];
-        }) : ['unverified:legacy / liste de sources de prévision invalide'];
-      } catch { forecastSources = ['unverified:legacy / liste de sources de prévision invalide']; }
+          return valid.length ? valid : ['unverified:legacy / invalid forecast source'];
+        }) : ['unverified:legacy / invalid forecast source list'];
+      } catch { forecastSources = ['unverified:legacy / invalid forecast source list']; }
     }
     const inputs = [co.source, div?.source, earn?.source, fc?.source, ...forecastSources, ...quoteRows.map((q) => q.source)].filter(Boolean);
     const quality = inputs.some(isDemoSource) ? 'demo' : inputs.some(isUntrustedSource) ? 'unverified' : 'declared';
@@ -414,10 +415,10 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
   const positionCapRaised = portfolio.diagnostics.position_cap > positionCap + 1e-9;
   const sectorCapRaised = portfolio.diagnostics.sector_cap > sectorCap + 1e-9;
   if (positionCapRaised) {
-    run.methodology.limitations.push(`Plafond de position demandé ${(positionCap * 100).toFixed(2)} % infaisable avec ${selectedTickers.length} positions : relevé à ${(portfolio.diagnostics.position_cap * 100).toFixed(2)} % (1 / nombre de positions).`);
+    run.methodology.limitations.push(`Requested position cap ${(positionCap * 100).toFixed(2)}% infeasible with ${selectedTickers.length} positions: raised to ${(portfolio.diagnostics.position_cap * 100).toFixed(2)}% (1 / number of positions).`);
   }
   if (sectorCapRaised) {
-    run.methodology.limitations.push(`Plafond sectoriel demandé ${(sectorCap * 100).toFixed(2)} % infaisable avec ${new Set(Object.values(sectorByTicker)).size} secteurs distincts : relevé à ${(portfolio.diagnostics.sector_cap * 100).toFixed(2)} %.`);
+    run.methodology.limitations.push(`Requested sector cap ${(sectorCap * 100).toFixed(2)}% infeasible with ${new Set(Object.values(sectorByTicker)).size} distinct sectors: raised to ${(portfolio.diagnostics.sector_cap * 100).toFixed(2)}%.`);
   }
   run.methodology.risk_constraints = {
     requested: { risk_level, max_drawdown_pct: maxDrawdownTarget, target_volatility_pct: targetVolatility, position_cap_pct: Number((positionCap * 100).toFixed(2)), sector_cap_pct: Number((sectorCap * 100).toFixed(2)) },
@@ -434,29 +435,29 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
     portfolio_construction: portfolio.diagnostics,
   };
   run.methodology.demo_data ||= selectionDemo;
-  if (selectionDemo) run.methodology.limitations.push('La sélection de l’allocation utilise des données de démonstration ; cette proposition ne représente pas le marché réel.');
-  if (selectionUnverified) run.methodology.limitations.push('La sélection de l’allocation utilise une provenance historique incertaine qui exige une revue humaine.');
+  if (selectionDemo) run.methodology.limitations.push('Allocation selection uses demo data; this proposal does not represent the real market.');
+  if (selectionUnverified) run.methodology.limitations.push('Allocation selection uses uncertain historical provenance that requires human review.');
   run.methodology.selection_missing_volatility = selected.filter((item) => item.vol === null).map((item) => item.co.ticker);
-  run.methodology.limitations.push('Score multifactoriel robuste (dividende, qualité, croissance, valorisation, momentum, faible risque) et allocation HRP contrainte ; les facteurs absents réduisent la couverture, sans être remplacés par zéro.');
-  run.methodology.limitations.push('Volatilité de sélection calculée sur au moins 20 rendements récents et réguliers issus de clôtures attestées.');
+  run.methodology.limitations.push('Robust multifactor score (dividend, quality, growth, valuation, momentum, low risk) and constrained HRP allocation; missing factors reduce coverage and are not replaced by zero.');
+  run.methodology.limitations.push('Selection volatility computed on at least 20 recent, regular returns from attested closes.');
   if (run.methodology.selection_missing_volatility.length) {
-    run.methodology.limitations.push(`Volatilité manquante pour ${run.methodology.selection_missing_volatility.join(', ')} : le classement n’applique pas de pénalité de volatilité à ces valeurs ; le niveau de risque demandé ne peut pas être vérifié.`);
+    run.methodology.limitations.push(`Missing volatility for ${run.methodology.selection_missing_volatility.join(', ')}: the ranking applies no volatility penalty to these securities; the requested risk level cannot be verified.`);
   }
   if (estimatedPortfolioVolatility === null) {
-    run.methodology.limitations.push('Volatilité de portefeuille non calculable sans historique attesté commun suffisant ; les contributions au risque sont nulles.');
+    run.methodology.limitations.push('Portfolio volatility cannot be computed without sufficient common attested history; risk contributions are zero.');
   } else if (estimatedPortfolioVolatility > targetVolatility) {
-    run.methodology.limitations.push(`Volatilité de portefeuille estimée à ${estimatedPortfolioVolatility} %, supérieure à la cible de ${targetVolatility} % : aucun levier ni actif sans risque n'est inventé pour la masquer.`);
+    run.methodology.limitations.push(`Portfolio volatility estimated at ${estimatedPortfolioVolatility}%, above the ${targetVolatility}% target: no leverage or risk-free asset is invented to hide it.`);
   }
   const strategySource = selectionDemo ? 'seed:derived-strategy / strategy-engine'
     : selectionUnverified ? 'unverified:legacy-derived / strategy-engine' : 'strategy-engine';
   const backtestSource = selectionDemo ? 'seed:derived-backtest / quotes_daily'
     : selectionUnverified ? 'unverified:legacy-derived / quotes_daily' : 'quotes_daily';
-  const stratName = name || `Stratégie ${risk_level} · ${horizon} (${yield_ratio}% div.)`;
+  const stratName = name || `Strategy ${risk_level} · ${horizon} (${yield_ratio}% div.)`;
   const slug = `${slugify(stratName)}-${crypto.randomBytes(2).toString('hex')}`;
   const id = `strat_${slug}`;
   const runId = `backtest_${slug}`;
   const usedSectors = [...new Set(allocations.map((a) => a.sector))];
-  const thesis = `Allocation ${author === 'engine' ? 'proposée par le moteur' : 'définie par l’utilisateur'} sur horizon ${horizon}, risque ${risk_level}, par score multifactoriel et parité de risque hiérarchique. Drawdown cible ${max_drawdown_pct} % et volatilité cible ${target_volatility} % : objectifs indicatifs non garantis par le classement.`;
+  const thesis = `Allocation ${author === 'engine' ? 'proposed by the engine' : 'defined by the user'} over horizon ${horizon}, risk ${risk_level}, using multifactor score and hierarchical risk parity. Target drawdown ${max_drawdown_pct}% and target volatility ${target_volatility}%: indicative objectives not guaranteed by the ranking.`;
   const storedConstraints = { max_drawdown_pct, target_volatility, sectors, exclusions, yield_ratio, reinvest_dividends };
   db.exec('BEGIN;');
   try {
@@ -479,12 +480,12 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
   }
 
   if (vault) {
-    const metric = (value) => value === null ? 'donnée manquante' : `${value} %`;
+    const metric = (value) => value === null ? 'missing data' : `${value} %`;
     await vault.upsertNote({
       id, type: 'strategy', filename: `STRAT--${slug}.md`, status: 'proposée',
       links: allocations.map((a) => a.ticker), tags: ['strategie', author, risk_level],
       source: { name: strategySource, url: null, retrieved_at: nowIso },
-      autoBody: `# Stratégie — ${stratName}\n\n## Thèse & contraintes\n- ${thesis}\n\n## Reconstitution historique des cours\n- ${run.period} · ${run.observations} observations · rendement ${metric(run.total_return)} · CAGR ${metric(run.cagr)} · drawdown ${metric(run.max_drawdown)}.\n- ${run.methodology.limitations.join(' ')}\n\n## Construction du portefeuille\n- Modèle ${STRATEGY_MODEL}, HRP contraint, rééquilibrage trimestriel, coût simulé 10 pb.\n- Volatilité estimée : ${metric(estimatedPortfolioVolatility)} · cible ${target_volatility} %.\n- Exposition sectorielle : ${sectorExposures.map((item) => `${item.group} ${(item.weight * 100).toFixed(1)} %`).join(', ')}.\n\n## Allocation justifiée\n${allocations.map((a) => `- [[${a.ticker}]] : **${(a.weight * 100).toFixed(1)} %** — ${a.rationale}`).join('\n')}`,
+      autoBody: `# Strategy — ${stratName}\n\n## Thesis & constraints\n- ${thesis}\n\n## Historical price reconstruction\n- ${run.period} · ${run.observations} observations · return ${metric(run.total_return)} · CAGR ${metric(run.cagr)} · drawdown ${metric(run.max_drawdown)}.\n- ${run.methodology.limitations.join(' ')}\n\n## Portfolio construction\n- Model ${STRATEGY_MODEL}, constrained HRP, quarterly rebalancing, simulated cost 10 bp.\n- Estimated volatility: ${metric(estimatedPortfolioVolatility)} · target ${target_volatility}%.\n- Sector exposure: ${sectorExposures.map((item) => `${item.group} ${(item.weight * 100).toFixed(1)}%`).join(', ')}.\n\n## Justified allocation\n${allocations.map((a) => `- [[${a.ticker}]]: **${(a.weight * 100).toFixed(1)}%** — ${a.rationale}`).join('\n')}`,
     });
   }
   return {
@@ -526,8 +527,8 @@ export function listStrategies(db) {
     ...row,
     methodology: row.methodology_json ? JSON.parse(row.methodology_json) : {
       kind: row.run_kind,
-      label: row.run_kind === 'legacy_simulation' ? 'Simulation ou résultat antérieur non vérifié' : 'Donnée manquante',
-      limitations: row.run_kind === 'legacy_simulation' ? ['Résultat antérieur : sources et méthode non vérifiées, à ne pas interpréter comme un backtest.'] : [],
+      label: row.run_kind === 'legacy_simulation' ? 'Unverified earlier simulation or result' : 'Missing data',
+      limitations: row.run_kind === 'legacy_simulation' ? ['Earlier result: sources and method unverified, not to be read as a backtest.'] : [],
     },
   }));
 }

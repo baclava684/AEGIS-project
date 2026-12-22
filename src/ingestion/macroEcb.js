@@ -15,8 +15,8 @@ export const ECB_SERIES = Object.freeze([
     id: 'ecb_deposit_rate',
     dataflow: 'FM',
     sdmxCode: 'B.U2.EUR.4F.KR.DFR.LEV',
-    theme: 'Taux directeurs zone euro',
-    indicator: 'Taux facilité de dépôt BCE',
+    theme: 'Euro area policy rates',
+    indicator: 'ECB deposit facility rate',
     unit: '%',
     impact_duration_days: 90,
     severity: 0.9,
@@ -26,8 +26,8 @@ export const ECB_SERIES = Object.freeze([
     id: 'ecb_mrr_rate',
     dataflow: 'FM',
     sdmxCode: 'B.U2.EUR.4F.KR.MRR_FR.LEV',
-    theme: 'Taux directeurs zone euro',
-    indicator: 'Taux principal de refinancement BCE',
+    theme: 'Euro area policy rates',
+    indicator: 'ECB main refinancing rate',
     unit: '%',
     impact_duration_days: 90,
     severity: 0.85,
@@ -37,8 +37,8 @@ export const ECB_SERIES = Object.freeze([
     id: 'ecb_yield_10y_aaa',
     dataflow: 'YC',
     sdmxCode: 'B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y',
-    theme: 'Courbe des taux zone euro',
-    indicator: 'Rendement souverain AAA 10 ans zone euro',
+    theme: 'Euro area yield curve',
+    indicator: 'AAA sovereign yield 10Y euro area',
     unit: '%',
     impact_duration_days: 60,
     severity: 0.85,
@@ -48,8 +48,8 @@ export const ECB_SERIES = Object.freeze([
     id: 'ecb_yield_2y_aaa',
     dataflow: 'YC',
     sdmxCode: 'B.U2.EUR.4F.G_N_A.SV_C_YM.SR_2Y',
-    theme: 'Courbe des taux zone euro',
-    indicator: 'Rendement souverain AAA 2 ans zone euro',
+    theme: 'Euro area yield curve',
+    indicator: 'AAA sovereign yield 2Y euro area',
     unit: '%',
     impact_duration_days: 45,
     severity: 0.75,
@@ -60,7 +60,7 @@ export const ECB_SERIES = Object.freeze([
     dataflow: 'HICP',
     sdmxCode: 'M.U2.N.000000.4D0.ANR',
     theme: 'Inflation zone euro',
-    indicator: 'IPCH global zone euro (glissement annuel)',
+    indicator: 'Headline HICP euro area (year on year)',
     unit: '%',
     impact_duration_days: 60,
     severity: 0.85,
@@ -71,7 +71,7 @@ export const ECB_SERIES = Object.freeze([
     dataflow: 'HICP',
     sdmxCode: 'M.U2.N.XEF000.4D0.ANR',
     theme: 'Inflation zone euro',
-    indicator: 'IPCH sous-jacent hors énergie et alimentation',
+    indicator: 'Core HICP excluding energy and food',
     unit: '%',
     impact_duration_days: 60,
     severity: 0.8,
@@ -95,7 +95,7 @@ function validPeriod(period) {
  */
 export function parseEcbCsvSeries(csvText, seriesMeta, { source = 'ecb_data_portal' } = {}) {
   const lines = String(csvText || '').replace(/^\uFEFF/, '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  if (lines.length < 2) throw new Error(`Série BCE vide ou illisible (${seriesMeta.id}).`);
+  if (lines.length < 2) throw new Error(`Empty or unreadable ECB series (${seriesMeta.id}).`);
   const splitCsv = (line) => {
     const cells = [];
     let cur = '';
@@ -118,7 +118,7 @@ export function parseEcbCsvSeries(csvText, seriesMeta, { source = 'ecb_data_port
   const headers = splitCsv(lines[0]).map((h) => h.toUpperCase());
   const timeIdx = headers.indexOf('TIME_PERIOD');
   const valIdx = headers.indexOf('OBS_VALUE');
-  if (timeIdx === -1 || valIdx === -1) throw new Error(`Schéma CSV BCE inattendu (${seriesMeta.id}).`);
+  if (timeIdx === -1 || valIdx === -1) throw new Error(`Unexpected ECB CSV schema (${seriesMeta.id}).`);
   const obs = [];
   for (let i = 1; i < lines.length; i += 1) {
     const cols = splitCsv(lines[i]);
@@ -129,7 +129,7 @@ export function parseEcbCsvSeries(csvText, seriesMeta, { source = 'ecb_data_port
     if (!Number.isFinite(value)) continue;
     obs.push({ period, value });
   }
-  if (!obs.length) throw new Error(`Aucune observation BCE exploitable (${seriesMeta.id}).`);
+  if (!obs.length) throw new Error(`No usable ECB observation (${seriesMeta.id}).`);
   obs.sort((a, b) => a.period.localeCompare(b.period));
   const latest = obs.at(-1);
   const previous = obs.length >= 2 ? obs.at(-2) : null;
@@ -186,7 +186,7 @@ export async function fetchEcbMacroSeries({
         maxBytes: 2_000_000,
         headers: {
           Accept: 'text/csv, application/vnd.ecb.data+csv;version=1.0.0',
-          'User-Agent': 'Meridien/1.0 (macro-research)',
+          'User-Agent': 'AEGIS/1.0 (macro-research)',
         },
       });
       items.push(parseEcbCsvSeries(res.text, meta));
@@ -194,7 +194,7 @@ export async function fetchEcbMacroSeries({
       failed.push(meta.id);
     }
   }
-  if (!items.length) throw new Error('Portail de données BCE indisponible pour toutes les séries.');
+  if (!items.length) throw new Error('ECB Data Portal unavailable for all series.');
   Object.defineProperty(items, 'failed_series', { value: failed, enumerable: false });
   return items;
 }

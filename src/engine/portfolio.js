@@ -375,7 +375,7 @@ function applySectorCaps(weights, tickers, sectors, sectorCap) {
   if (!Number.isFinite(sectorCap) || sectorCap <= 0 || sectorCap >= 1) return weights.slice();
   const groups = new Map();
   tickers.forEach((ticker, index) => {
-    const sector = sectors[ticker] || 'Sans secteur';
+    const sector = sectors[ticker] || 'No sector';
     if (!groups.has(sector)) groups.set(sector, []);
     groups.get(sector).push(index);
   });
@@ -447,7 +447,7 @@ export function constrainedScoreTiltedHrp({
     sectorResidual = (() => {
       const groups = new Map();
       tickers.forEach((ticker, index) => {
-        const sector = sectors[ticker] || 'Sans secteur';
+        const sector = sectors[ticker] || 'No sector';
         groups.set(sector, (groups.get(sector) || 0) + constrained[index]);
       });
       const feasible = Number.isFinite(sectorCap) && sectorCap > 0 && sectorCap < 1 ? Math.max(sectorCap, 1 / groups.size) : 1;
@@ -460,7 +460,7 @@ export function constrainedScoreTiltedHrp({
   // compris : ils peuvent donc différer d'un millième du point d'arrêt interne.
   const finalGroups = new Map();
   tickers.forEach((ticker, index) => {
-    const sector = sectors[ticker] || 'Sans secteur';
+    const sector = sectors[ticker] || 'No sector';
     finalGroups.set(sector, (finalGroups.get(sector) || 0) + rounded[index]);
   });
   const feasibleSectorCap = Number.isFinite(sectorCap) && sectorCap > 0 && sectorCap < 1
@@ -535,7 +535,7 @@ export function riskContributions(weights, covariance, tickers) {
 export function groupExposures(weights, tickers, groups) {
   const exposure = new Map();
   tickers.forEach((ticker, index) => {
-    const group = groups[ticker] || 'Non classé';
+    const group = groups[ticker] || 'Unclassified';
     exposure.set(group, (exposure.get(group) || 0) + weights[index]);
   });
   return [...exposure.entries()].map(([group, weight]) => ({ group, weight: Number(weight.toFixed(4)) }))

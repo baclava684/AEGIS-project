@@ -60,7 +60,7 @@ export function attestConsensusClose(quote, consensus, { now = new Date() } = {}
   const candidate = {
     ...quote,
     close_verified_at: verifiedAt,
-    close_verification: `Clôture concordante entre ${providers.length} fournisseurs distincts (${providers.join(', ')}), écart maximal ${consensus.spread_bps} pb, relevée après la clôture de la séance (${verifiedAt}) ; attestation automatique de l'opérateur, non cryptographique.`,
+    close_verification: `Matching close across ${providers.length} distinct providers (${providers.join(', ')}), maximum spread ${consensus.spread_bps} bp, recorded after the session close (${verifiedAt}); automatic operator attestation, not cryptographic.`,
   };
   return hasVerifiedClose(candidate, { now }) ? candidate : quote;
 }
@@ -72,7 +72,7 @@ export function attestClose(quote, { now = new Date() } = {}) {
   const candidate = {
     ...quote,
     close_verified_at: verifiedAt,
-    close_verification: `Barre journalière relevée auprès de ${String(quote.source).split(':')[0]} après la clôture de la séance (${verifiedAt}) ; attestation automatique de l'opérateur, non cryptographique.`,
+    close_verification: `Daily bar retrieved from ${String(quote.source).split(':')[0]} after the session close (${verifiedAt}); automatic operator attestation, not cryptographic.`,
   };
   return hasVerifiedClose(candidate, { now }) ? candidate : quote;
 }
@@ -88,7 +88,7 @@ const num = (value) => (value === null || value === undefined || value === '' ||
 export function parseYahooHistory(payload, ticker, { now = new Date(), sourceName = 'quotes_history' } = {}) {
   const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
   const result = data?.chart?.result?.[0];
-  if (!result) throw new Error(`Historique indisponible pour ${ticker}.`);
+  if (!result) throw new Error(`History unavailable for ${ticker}.`);
   const timezone = marketSchedule(ticker)?.timezone || result.meta?.exchangeTimezoneName || 'Europe/Paris';
   const ts = Array.isArray(result.timestamp) ? result.timestamp : [];
   const q = result.indicators?.quote?.[0] || {};
@@ -128,10 +128,10 @@ export function parseYahooHistory(payload, ticker, { now = new Date(), sourceNam
 /** CSV Stooq complet (`Date,Open,High,Low,Close,Volume`) → barres journalières. */
 export function parseStooqHistory(csv, ticker, { now = new Date(), sourceName = 'quotes_history' } = {}) {
   const lines = String(csv || '').trim().split(/\r?\n/).filter(Boolean);
-  if (lines.length < 2) throw new Error(`Historique Stooq vide pour ${ticker}.`);
+  if (lines.length < 2) throw new Error(`Empty Stooq history for ${ticker}.`);
   const header = lines[0].toLowerCase().split(',').map((h) => h.trim());
   const col = (name) => header.indexOf(name);
-  if (col('date') < 0 || col('close') < 0) throw new Error(`Historique Stooq inattendu pour ${ticker}.`);
+  if (col('date') < 0 || col('close') < 0) throw new Error(`Unexpected Stooq history for ${ticker}.`);
   const today = marketDate(now, marketSchedule(ticker)?.timezone || 'Europe/Paris');
   const bars = [];
   for (const line of lines.slice(1)) {
@@ -164,18 +164,18 @@ export async function fetchQuoteHistory({ ticker, range = '1mo', fetchText, fetc
     url.searchParams.set('interval', '1d');
     url.searchParams.set('range', range);
     url.searchParams.set('events', 'div|splits');
-    const body = await fetchText(url.toString(), { fetchImpl, timeoutMs, headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 (compatible; Meridien/1.0)' } });
+    const body = await fetchText(url.toString(), { fetchImpl, timeoutMs, headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 (compatible; AEGIS/1.0)' } });
     const parsed = parseYahooHistory(body, ticker, { now: now() });
     if (parsed.bars.length) return { ...parsed, provider: 'yahoo' };
-    errors.push('yahoo: aucune barre');
+    errors.push('yahoo: no bars');
   } catch { errors.push('yahoo'); }
   try {
     const body = await fetchText(`https://stooq.com/q/d/l/?s=${encodeURIComponent(stooqHistorySymbol(ticker))}&i=d`, { fetchImpl, timeoutMs, headers: { Accept: 'text/csv' } });
     const parsed = parseStooqHistory(body, ticker, { now: now() });
     if (parsed.bars.length) return { ...parsed, provider: 'stooq' };
-    errors.push('stooq: aucune barre');
+    errors.push('stooq: no bars');
   } catch { errors.push('stooq'); }
-  throw new Error(`Historique indisponible pour ${ticker} (${errors.join(', ')}).`);
+  throw new Error(`History unavailable for ${ticker} (${errors.join(', ')}).`);
 }
 
 /**

@@ -91,10 +91,10 @@ export function normalizeAmfRecord(raw, { retrievedAt = new Date().toISOString()
 export function parseAmfPage(payload, options = {}) {
   let data = payload;
   if (typeof payload === 'string') {
-    try { data = JSON.parse(payload); } catch { throw new Error('Réponse Info-financière illisible (JSON attendu).'); }
+    try { data = JSON.parse(payload); } catch { throw new Error('Unreadable Info-financière response (JSON expected).'); }
   }
   if (!data || !Array.isArray(data.results) || !Number.isInteger(data.total_count)) {
-    throw new Error('Réponse Info-financière inattendue (results/total_count absents).');
+    throw new Error('Unexpected Info-financière response (results/total_count missing).');
   }
   const records = data.results.map((raw) => normalizeAmfRecord(raw, options)).filter(Boolean);
   return { total: data.total_count, received: data.results.length, records };
@@ -103,8 +103,8 @@ export function parseAmfPage(payload, options = {}) {
 /** URL d'une page : émetteurs suivis (ISIN) publiés depuis `sinceDate`, du plus récent au plus ancien. */
 export function amfRecordsUrl(baseUrl, { isins, sinceDate, offset = 0, limit = PAGE_SIZE }) {
   const valid = [...new Set(isins)].filter((isin) => ISIN_RE.test(isin));
-  if (!valid.length) throw new Error('Aucun ISIN valide à interroger.');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(sinceDate)) throw new Error('Date de début invalide.');
+  if (!valid.length) throw new Error('No valid ISIN to query.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(sinceDate)) throw new Error('Invalid start date.');
   const url = new URL(`${String(baseUrl).replace(/\/$/, '')}/catalog/datasets/${AMF_DATASET}/records`);
   url.searchParams.set('where', `identificationsociete_iso_cd_isi IN (${valid.map((isin) => `"${isin}"`).join(',')}) AND uin_dat_amf >= date'${sinceDate}'`);
   url.searchParams.set('order_by', 'uin_dat_amf desc');
@@ -182,6 +182,6 @@ export function listRegulatoryPublications(db, { ticker = null, limit = 50, offs
   const rows = db.prepare(`SELECT * FROM regulatory_publications ${where} ORDER BY published_date DESC, published_at_raw DESC, id DESC LIMIT ? OFFSET ?`).all(...params, bounded, skip);
   return {
     data: rows.map(({ subtype_codes_json: codes, ...row }) => ({ ...row, subtype_codes: JSON.parse(codes || '[]') })),
-    meta: { total, limit: bounded, offset: skip, source: AMF_SOURCE, licence: AMF_LICENCE, attribution: 'Source : AMF / DILA — info-financiere.gouv.fr' },
+    meta: { total, limit: bounded, offset: skip, source: AMF_SOURCE, licence: AMF_LICENCE, attribution: 'Source: AMF / DILA — info-financiere.gouv.fr' },
   };
 }

@@ -1,52 +1,52 @@
-# AEGIS — audit initial, architecture et feuille de route
+# AEGIS — initial audit, architecture and roadmap
 
-## 1. État au départ (2026-12-21, 792 tests verts)
+## 1. Starting state (2026-12-21, 792 tests passed)
 
-| Constat | Détail |
+| Finding | Detail |
 |---|---|
-| Fonctionne | Collecte réelle, prévisions P10–P90, calibration, recherche, vault Obsidian, rôles, sauvegardes, MCP |
-| Partiel | Rejeu historique sans portefeuille durable ; régime descriptif ; simulation d'événements hors interface |
-| Absent | Centre de commande, décision neutre, politique de risque, ordres simulés, registre de modèles, tests de résistance |
-| Mal placé | Calculs dans le fil HTTP ; styles mêlés au gabarit HTML ; `/health` recalculait la provenance à chaque appel |
-| Dette | Deux identités visuelles (terminal et présentation), présentation avec des cours fictifs |
-| Réutilisé | Moteur d'exécution simulée, validation purgée, statistiques par blocs, HRP, calendrier des bourses |
-| Limite d'échelle | Un écrivain SQLite, un planificateur. Suffisant pour une instance privée |
+| Works | Real data collection, P10–P90 forecasts, calibration, research, Obsidian vault, roles, backups, MCP |
+| Partial | Historical replay without a durable portfolio; descriptive regime; event simulation outside the interface |
+| Absent | Command center, neutral decision, risk policy, simulated orders, model registry, stress tests |
+| Misplaced | Computations in the HTTP thread; styles mixed into the HTML template; `/health` recomputed provenance on every call |
+| Debt | Two visual identities (terminal and presentation), presentation with fictitious prices |
+| Reused | Simulated execution engine, purged validation, block statistics, HRP, exchange calendar |
+| Scale limit | One SQLite writer, one scheduler. Sufficient for a private instance |
 
 ## 2. Architecture
 
 ```
-Sources → ingestion → SQLite ─┬→ 12 modules → décision (6 conclusions) → affichage
-                              │                     ↑ contrôle en lecture
-                              ├→ risque ────────────┘
-                              │     ↓ obligatoire
-                              └→ ordre simulé → exécution à J+1 → comptabilité → rapprochement
-Étude walk-forward → registre de modèles → barrières (jamais d'activation automatique)
+Sources → ingestion → SQLite ─┬→ 12 modules → decision (6 conclusions) → display
+                              │                     ↑ read-only check
+                              ├→ risk ──────────────┘
+                              │     ↓ mandatory
+                              └→ simulated order → execution at D+1 → accounting → reconciliation
+Walk-forward study → model registry → gates (never automatic activation)
 ```
 
-Une décision ne crée pas d'ordre. Tout ordre passe par `src/risk/engine.js`. Voir ADR-020.
+A decision does not create an order. Every order goes through `src/risk/engine.js`. See ADR-020.
 
-## 3. Feuille de route
+## 3. Roadmap
 
-| Priorité | Travail | Condition |
+| Priority | Work | Condition |
 |---|---|---|
-| 1 | Composition historique et titres radiés | Source sous licence, à choisir par le propriétaire |
-| 2 | Seconde source de cours et mode consensus | Clé d'un fournisseur |
-| 3 | Mesure des décisions résolues (100 requises) | Temps : le journal se remplit chaque soir de séance |
-| 4 | Fondamentaux sur les titres suivis | Le module est indisponible sur 8 titres sur 8 dans la base de contrôle |
-| 5 | Dividendes dans la référence de l'étude | Historique de dividendes complet |
-| 6 | Autres familles de signaux (fondamentaux, publications) | Données point-in-time ; dix stratégies de prix déjà rejetées |
+| 1 | Historical index composition and delisted securities | Licensed source, to be chosen by the owner |
+| 2 | Second price source and consensus mode | A provider key |
+| 3 | Measurement of resolved decisions (100 required) | Time: the log fills each trading session evening |
+| 4 | Fundamentals on the followed securities | The module is unavailable on 8 securities out of 8 in the control database |
+| 5 | Dividends in the study benchmark | Complete dividend history |
+| 6 | Other signal families (fundamentals, publications) | Point-in-time data; ten price strategies already rejected |
 
-## 4. Revue de sécurité du nouveau périmètre
+## 4. Security review of the new scope
 
-| Sujet | Contrôle | Preuve |
+| Topic | Control | Evidence |
 |---|---|---|
-| Écritures | Clé à portée ou session avec anti-CSRF ; 401 et 403 testés sur les 10 routes | `tests/126` |
-| Séparation des droits | Analyste : ordres et arrêt. Administrateur : reprise, politique, modèles | `tests/126` |
-| Limites | Bornes dans le code, politique versionnée avec auteur et motif | `tests/123` |
-| Entrées | Schéma strict, quantités entières, identifiants à format fixe, SQL paramétré | `tests/123`, `tests/126` |
-| Concurrence | Transition conditionnée à l'état lu, `BEGIN IMMEDIATE`, unicité par ordre et séance | `tests/124` |
-| Liens externes | Seuls http et https sont rendus | `tests/127` |
-| Fichiers servis | Liste fermée de polices et d'images | `tests/127` |
-| Marché réel | Aucun connecteur de courtage ; une contrainte SQL refuse tout mode autre que la simulation | `tests/124` |
+| Writes | Scoped key or session with anti-CSRF; 401 and 403 tested on the 10 routes | `tests/126` |
+| Separation of rights | Analyst: orders and stop. Administrator: resume, policy, models | `tests/126` |
+| Limits | Bounds in the code, versioned policy with author and reason | `tests/123` |
+| Inputs | Strict schema, integer quantities, fixed-format identifiers, parameterized SQL | `tests/123`, `tests/126` |
+| Concurrency | Transition conditional on the state read, `BEGIN IMMEDIATE`, uniqueness per order and session | `tests/124` |
+| External links | Only http and https are rendered | `tests/127` |
+| Served files | Closed list of fonts and images | `tests/127` |
+| Real market | No brokerage connector; an SQL constraint rejects any mode other than simulation | `tests/124` |
 
-Restent : base non chiffrée sur le disque, un seul nœud, pas de test d'intrusion externe.
+Remaining: database not encrypted on disk, a single node, no external penetration test.

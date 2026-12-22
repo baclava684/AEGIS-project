@@ -115,7 +115,7 @@ function asLabelSpans(labelEndTimes, nSamples = null) {
     });
   } else {
     if (!Array.isArray(labelEndTimes)) {
-      throw new RangeError('label_end_times doit être un tableau ou {index, values}');
+      throw new RangeError('label_end_times must be an array or {index, values}');
     }
     if (labelEndTimes.ndim !== undefined) throw new RangeError('label_end_times must be 1-D');
     if (!labelEndTimes.length) throw new RangeError('label_end_times is empty');

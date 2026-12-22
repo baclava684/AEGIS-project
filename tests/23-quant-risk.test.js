@@ -45,7 +45,7 @@ test('Quant risk : VaR/CVaR, convention de signe et invariants', () => {
   // Validation : confiance hors bornes, horizon < 1, série vide.
   assert.throws(() => historicalVar(SAMPLE, 1.5), /confidence/);
   assert.throws(() => historicalVar(SAMPLE, 0.95, 0), /horizon/);
-  assert.throws(() => historicalVar([], 0.95), /finie/);
+  assert.throws(() => historicalVar([], 0.95), /finite/);
   // Non-interpolation : exactement une observation observée du seuil.
   const sortedWorst = Math.min(...SAMPLE);
   assert.ok(var95 <= -sortedWorst + 1e-12);
@@ -89,8 +89,8 @@ test('Quant risk : drawdowns, Ulcer, Pain et épisodes', () => {
   assert.equal(rising.max_drawdown, 0);
   assert.equal(rising.recovered, true);
   // Entrées invalides (les NaN sont filtrés ; seule une série vide échoue).
-  assert.throws(() => drawdownSeries([100, 0]), /strictement positif/);
-  assert.throws(() => drawdownSeries([NaN, Infinity]), /finie/);
+  assert.throws(() => drawdownSeries([100, 0]), /strictly positive/);
+  assert.throws(() => drawdownSeries([NaN, Infinity]), /finite/);
 });
 
 test('Quant risk : Monte Carlo GBM déterministe et statistiques terminales', () => {
@@ -116,8 +116,8 @@ test('Quant risk : Monte Carlo GBM déterministe et statistiques terminales', ()
   assert.throws(() => monteCarloGbm(0, 0.05, 0.2), /s0/);
   assert.throws(() => monteCarloGbm(100, 0.05, -1), /sigma/);
   assert.throws(() => monteCarloSummary(100, 0.05, 0.2, 10, 10, {}), /seed/);
-  assert.throws(() => analyzeMcResults([[100]], 0.95), /2 colonnes/);
-  assert.throws(() => analyzeMcResults([[0, 100]], 0.95), /strictement positive/);
+  assert.throws(() => analyzeMcResults([[100]], 0.95), /2 columns/);
+  assert.throws(() => analyzeMcResults([[0, 100]], 0.95), /strictly positive/);
 });
 
 test('Quant risk : queue EVT (GPD) — forme classifiée contre l\'erreur d\'estimation', () => {
@@ -146,5 +146,5 @@ test('Quant risk : queue EVT (GPD) — forme classifiée contre l\'erreur d\'est
   assert.ok(Math.abs(expo.shape_xi) <= GPD_SHAPE_SIGNIFICANCE_SIGMAS * expo.shape_stderr);
   // Bornes de validation.
   assert.throws(() => fitGpdTail(SAMPLE, 0), /thresholdPct/);
-  assert.throws(() => fitGpdTail([1, 2], 50), /excès/);
+  assert.throws(() => fitGpdTail([1, 2], 50), /exceedances/);
 });

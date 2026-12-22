@@ -28,7 +28,7 @@ const NUMERIC_TEXT = /^[+-]?\d[\d\s\u00a0\u202f.,]*(?:\s?(?:%|€|\$|£|pts?))?$
 /** Profil normalisé ; lève une RangeError si inconnu. */
 export function csvProfile(name = 'csv') {
   const profile = CSV_PROFILES[name];
-  if (!profile) throw new RangeError(`Profil CSV inconnu : ${String(name)} (attendu : ${Object.keys(CSV_PROFILES).join(', ')}).`);
+  if (!profile) throw new RangeError(`Unknown CSV profile: ${String(name)} (expected: ${Object.keys(CSV_PROFILES).join(', ')}).`);
   return profile;
 }
 
@@ -66,7 +66,7 @@ export function csvCell(value, { separator = ',', decimal = '.' } = {}) {
  * @returns {string}
  */
 export function toCsv(rows, { columns = null, header, profile = 'csv' } = {}) {
-  if (!Array.isArray(rows)) throw new TypeError('toCsv : `rows` doit être un tableau.');
+  if (!Array.isArray(rows)) throw new TypeError('toCsv: `rows` must be an array.');
   const options = csvProfile(profile);
   const objects = rows.length > 0 && !Array.isArray(rows[0]);
   let keys = columns;
@@ -86,7 +86,7 @@ export function toCsv(rows, { columns = null, header, profile = 'csv' } = {}) {
   return `${options.bom ? '\ufeff' : ''}${lines.join('\r\n')}${lines.length ? '\r\n' : ''}`;
 }
 
-/** Nom de fichier sûr : `meridien-<parties>-<AAAA-MM-JJ>.csv` (ASCII, tirets). */
+/** Nom de fichier sûr : `aegis-<parties>-<AAAA-MM-JJ>.csv` (ASCII, tirets). */
 export function csvFilename(parts, { date = new Date() } = {}) {
   const slug = (Array.isArray(parts) ? parts : [parts])
     .filter((part) => part !== null && part !== undefined && String(part).trim() !== '')
@@ -100,7 +100,7 @@ export function csvFilename(parts, { date = new Date() } = {}) {
     .filter(Boolean)
     .join('-');
   const day = Number.isNaN(date.getTime()) ? 'date-inconnue' : date.toISOString().slice(0, 10);
-  return `meridien-${slug || 'export'}-${day}.csv`;
+  return `aegis-${slug || 'export'}-${day}.csv`;
 }
 
 /**

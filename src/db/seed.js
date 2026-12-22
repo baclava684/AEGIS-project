@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { displayValue } from '../valueLabels.js';
 
 export const DEFAULT_LAYERS = [
   { layer: 'fondamentaux', weight: 0.25, decay_days: 90 },
@@ -11,14 +12,14 @@ export const DEFAULT_LAYERS = [
 ];
 
 export const SEED_COMPANIES = [
-  { ticker: 'AIR.PA', name: 'Airbus SE', sector: 'Aéronautique & Défense', country: 'FR', currency: 'EUR', market_cap: 136.4e9, employees: 147893, isin: 'NL0000235190', basePrice: 172.4, aliases: ['Airbus', 'AIR', 'A320', 'A350'], description: 'Constructeur aéronautique européen leader sur les monocouloirs A320neo, long-courriers A350, hélicoptères et défense spatiale.' },
-  { ticker: 'MC.PA', name: 'LVMH Moët Hennessy Louis Vuitton', sector: 'Luxe', country: 'FR', currency: 'EUR', market_cap: 321.5e9, employees: 213000, isin: 'FR0000121014', basePrice: 642.8, aliases: ['LVMH', 'Louis Vuitton', 'Dior'], description: 'Leader mondial du luxe dans la mode & maroquinerie, vins & spiritueux, parfums, montres et distribution sélective.' },
-  { ticker: 'TTE.PA', name: 'TotalEnergies SE', sector: 'Énergie', country: 'FR', currency: 'EUR', market_cap: 143.2e9, employees: 102579, isin: 'FR0000120271', basePrice: 61.35, aliases: ['TotalEnergies', 'Total', 'TTE'], description: 'Compagnie multi-énergies mondiale : pétrole, GNL, électricité renouvelable et distribution.' },
-  { ticker: 'SU.PA', name: 'Schneider Electric SE', sector: 'Industrie', country: 'FR', currency: 'EUR', market_cap: 140.1e9, employees: 168000, isin: 'FR0000121972', basePrice: 244.6, aliases: ['Schneider', 'Schneider Electric'], description: 'Spécialiste mondial de la gestion de l’énergie et des automatismes industriels, fortement exposé aux centres de données.' },
-  { ticker: 'SAN.PA', name: 'Sanofi SA', sector: 'Santé', country: 'FR', currency: 'EUR', market_cap: 121.0e9, employees: 86088, isin: 'FR0000120578', basePrice: 96.2, aliases: ['Sanofi', 'Dupixent'], description: 'Groupe pharmaceutique mondial axé immunologie, vaccins et médecine de spécialité.' },
-  { ticker: 'SAF.PA', name: 'Safran SA', sector: 'Aéronautique & Défense', country: 'FR', currency: 'EUR', market_cap: 96.5e9, employees: 92000, isin: 'FR0000073272', basePrice: 228.4, aliases: ['Safran', 'LEAP'], description: 'Équipementier aéronautique, propulsion (moteurs LEAP), défense et intérieurs cabines.' },
-  { ticker: 'OR.PA', name: "L'Oréal SA", sector: 'Consommation', country: 'FR', currency: 'EUR', market_cap: 194.2e9, employees: 90000, isin: 'FR0000120321', basePrice: 362.5, aliases: ["L'Oréal", 'LOreal'], description: 'Leader mondial des cosmétiques et soins dermatologiques.' },
-  { ticker: 'ASML.AS', name: 'ASML Holding NV', sector: 'Semi-conducteurs', country: 'NL', currency: 'EUR', market_cap: 282.4e9, employees: 42400, isin: 'NL0010273215', basePrice: 718.5, aliases: ['ASML', 'EUV'], description: 'Fournisseur unique de systèmes de lithographie EUV pour la fabrication de semi-conducteurs avancés.' },
+  { ticker: 'AIR.PA', name: 'Airbus SE', sector: 'Aéronautique & Défense', country: 'FR', currency: 'EUR', market_cap: 136.4e9, employees: 147893, isin: 'NL0000235190', basePrice: 172.4, aliases: ['Airbus', 'AIR', 'A320', 'A350'], description: 'Leading European aircraft manufacturer in A320neo single-aisle jets, A350 long-haul jets, helicopters and space defense.' },
+  { ticker: 'MC.PA', name: 'LVMH Moët Hennessy Louis Vuitton', sector: 'Luxe', country: 'FR', currency: 'EUR', market_cap: 321.5e9, employees: 213000, isin: 'FR0000121014', basePrice: 642.8, aliases: ['LVMH', 'Louis Vuitton', 'Dior'], description: 'World luxury leader in fashion & leather goods, wines & spirits, perfumes, watches and selective retailing.' },
+  { ticker: 'TTE.PA', name: 'TotalEnergies SE', sector: 'Énergie', country: 'FR', currency: 'EUR', market_cap: 143.2e9, employees: 102579, isin: 'FR0000120271', basePrice: 61.35, aliases: ['TotalEnergies', 'Total', 'TTE'], description: 'Global multi-energy company: oil, LNG, renewable electricity and distribution.' },
+  { ticker: 'SU.PA', name: 'Schneider Electric SE', sector: 'Industrie', country: 'FR', currency: 'EUR', market_cap: 140.1e9, employees: 168000, isin: 'FR0000121972', basePrice: 244.6, aliases: ['Schneider', 'Schneider Electric'], description: 'Global specialist in energy management and industrial automation, with high exposure to data centers.' },
+  { ticker: 'SAN.PA', name: 'Sanofi SA', sector: 'Santé', country: 'FR', currency: 'EUR', market_cap: 121.0e9, employees: 86088, isin: 'FR0000120578', basePrice: 96.2, aliases: ['Sanofi', 'Dupixent'], description: 'Global pharmaceutical group focused on immunology, vaccines and specialty care.' },
+  { ticker: 'SAF.PA', name: 'Safran SA', sector: 'Aéronautique & Défense', country: 'FR', currency: 'EUR', market_cap: 96.5e9, employees: 92000, isin: 'FR0000073272', basePrice: 228.4, aliases: ['Safran', 'LEAP'], description: 'Aerospace equipment supplier: propulsion (LEAP engines), defense and cabin interiors.' },
+  { ticker: 'OR.PA', name: "L'Oréal SA", sector: 'Consommation', country: 'FR', currency: 'EUR', market_cap: 194.2e9, employees: 90000, isin: 'FR0000120321', basePrice: 362.5, aliases: ["L'Oréal", 'LOreal'], description: 'World leader in cosmetics and dermatological care.' },
+  { ticker: 'ASML.AS', name: 'ASML Holding NV', sector: 'Semi-conducteurs', country: 'NL', currency: 'EUR', market_cap: 282.4e9, employees: 42400, isin: 'NL0010273215', basePrice: 718.5, aliases: ['ASML', 'EUV'], description: 'Sole supplier of EUV lithography systems for advanced semiconductor manufacturing.' },
 ];
 
 function deterministicRand(seed) {
@@ -41,7 +42,7 @@ export function initializeLayerWeights(db) {
 
 export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_prod' } = {}) {
   const now = '2026-12-01T07:00:00+01:00';
-  const source = 'seed:meridien-demo-2026';
+  const source = 'seed:aegis-demo-2026';
 
   db.exec('BEGIN;');
   try {
@@ -52,7 +53,7 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
     `);
     for (const l of DEFAULT_LAYERS) {
-      insLayer.run(`lw_${l.layer}_neutre`, l.layer, 'neutre', l.weight, l.weight, l.decay_days, 36, now, 'Pondération initiale calibrée (§9.2)', source, now, now);
+      insLayer.run(`lw_${l.layer}_neutre`, l.layer, 'neutre', l.weight, l.weight, l.decay_days, 36, now, 'Calibrated initial weighting (§9.2)', source, now, now);
     }
 
     // 2. Companies & 90 days of OHLCV quotes
@@ -97,14 +98,14 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
     `);
     const earningsData = [
-      ['AIR.PA', '2026-Q3', '2026-10-29', 16.4e9, 16.1e9, 1.48, 1.39, 'Confirmation objectif 770 livraisons et FCF ajusté 4,2 Md€', 2.14e9, -8.4e9, 24.8, 10.6, 'Communiqué Airbus T3 2026'],
-      ['MC.PA', '2026-Q3', '2026-10-15', 19.6e9, 20.1e9, null, null, 'Croissance organique Mode −2 % en Asie, résilience US/Europe', 11.2e9, 12.1e9, 21.4, 24.2, 'Communiqué LVMH T3 2026'],
-      ['TTE.PA', '2026-Q3', '2026-10-31', 52.1e9, 51.0e9, 2.04, 1.96, 'Rachats d’actions 2 Md$/trimestre et hausse dividende +6,8 %', 6.8e9, 14.5e9, 8.9, 16.1, 'Communiqué TotalEnergies T3 2026'],
-      ['SU.PA', '2026-Q3', '2026-10-30', 9.9e9, 9.5e9, null, null, 'Croissance organique +11,2 % tirée par la gestion énergie data centers', 4.3e9, 9.8e9, 28.5, 18.4, 'Communiqué Schneider T3 2026'],
-      ['SAN.PA', '2026-Q3', '2026-10-25', 13.4e9, 13.1e9, 2.86, 2.74, 'Dupixent +21 %, relèvement guidance BNPA 2026', 5.1e9, 10.4e9, 12.2, 27.8, 'Communiqué Sanofi T3 2026'],
-      ['SAF.PA', '2026-Q3', '2026-10-25', 6.8e9, 6.6e9, null, null, 'Services moteurs civils +19 % en dollars, FCF relevé à 3,1 Md€', 3.1e9, -0.6e9, 29.1, 15.2, 'Communiqué Safran T3 2026'],
-      ['OR.PA', '2026-Q3', '2026-10-22', 10.5e9, 10.7e9, null, null, 'Ralentissement beauté sélective Chine, beauté dermatologique +9 %', 6.4e9, 4.9e9, 28.9, 20.1, "Communiqué L'Oréal T3 2026"],
-      ['ASML.AS', '2026-Q3', '2026-10-16', 7.5e9, 7.2e9, 5.28, 4.91, 'Commandes nettes 3,8 Md€, prudence 2027 hors IA', 4.9e9, -1.2e9, 34.6, 32.7, 'Communiqué ASML T3 2026'],
+      ['AIR.PA', '2026-Q3', '2026-10-29', 16.4e9, 16.1e9, 1.48, 1.39, 'Confirmed target of 770 deliveries and adjusted FCF of €4.2bn', 2.14e9, -8.4e9, 24.8, 10.6, 'Communiqué Airbus T3 2026'],
+      ['MC.PA', '2026-Q3', '2026-10-15', 19.6e9, 20.1e9, null, null, 'Organic Fashion growth −2% in Asia, US/Europe resilience', 11.2e9, 12.1e9, 21.4, 24.2, 'Communiqué LVMH T3 2026'],
+      ['TTE.PA', '2026-Q3', '2026-10-31', 52.1e9, 51.0e9, 2.04, 1.96, 'Share buybacks of $2bn per quarter and dividend increase of +6.8%', 6.8e9, 14.5e9, 8.9, 16.1, 'Communiqué TotalEnergies T3 2026'],
+      ['SU.PA', '2026-Q3', '2026-10-30', 9.9e9, 9.5e9, null, null, 'Organic growth +11.2% driven by data center energy management', 4.3e9, 9.8e9, 28.5, 18.4, 'Communiqué Schneider T3 2026'],
+      ['SAN.PA', '2026-Q3', '2026-10-25', 13.4e9, 13.1e9, 2.86, 2.74, 'Dupixent +21%, 2026 EPS guidance raised', 5.1e9, 10.4e9, 12.2, 27.8, 'Communiqué Sanofi T3 2026'],
+      ['SAF.PA', '2026-Q3', '2026-10-25', 6.8e9, 6.6e9, null, null, 'Civil engine services +19% in dollars, FCF raised to €3.1bn', 3.1e9, -0.6e9, 29.1, 15.2, 'Communiqué Safran T3 2026'],
+      ['OR.PA', '2026-Q3', '2026-10-22', 10.5e9, 10.7e9, null, null, 'Slowdown in selective beauty in China, dermatological beauty +9%', 6.4e9, 4.9e9, 28.9, 20.1, "Communiqué L'Oréal T3 2026"],
+      ['ASML.AS', '2026-Q3', '2026-10-16', 7.5e9, 7.2e9, 5.28, 4.91, 'Net bookings €3.8bn, 2027 caution outside AI', 4.9e9, -1.2e9, 34.6, 32.7, 'Communiqué ASML T3 2026'],
     ];
     for (const e of earningsData) {
       insEarn.run(`earn_${e[0]}_${e[1]}`, ...e.slice(0, -1), `${source} / exemple : ${e.at(-1)}`, now, now);
@@ -141,11 +142,11 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
     `);
     const macros = [
-      ['macro_bce_taux', 'Taux directeurs zone euro', 'Taux facilité de dépôt BCE', 2.75, '%', '2026-11', 0.45, 90, 0.88, ['Industrie', 'Aéronautique & Défense', 'Luxe'], 'BCE (2026-11-15)'],
-      ['macro_pmi_eu', 'Activité manufacturière UE', 'PMI Manufacturier HCOB', 48.6, 'pts', '2026-11', 0.20, 60, 0.72, ['Industrie', 'Aéronautique & Défense'], 'S&P Global / HCOB (2026-11-24)'],
-      ['macro_chine_conso', 'Demande intérieure Chine', 'Ventes au détail YoY', 2.8, '%', '2026-10', -0.55, 120, 0.85, ['Luxe', 'Consommation'], 'NBS Chine (2026-11-15)'],
-      ['macro_brent', 'Énergie & matières premières', 'Brent Mer du Nord', 73.4, '$/bbl', '2026-11-29', 0.30, 45, 0.78, ['Énergie'], 'ICE Futures (2026-11-29)'],
-      ['macro_tarifs_us', 'Politique commerciale US/UE', 'Risque droits de douane ciblés', 10.0, '%', '2026-Q4', -0.40, 180, 0.70, ['Luxe', 'Semi-conducteurs', 'Consommation'], 'Calendrier USTR (2026-11-20)'],
+      ['macro_bce_taux', 'Euro area policy rates', 'ECB deposit facility rate', 2.75, '%', '2026-11', 0.45, 90, 0.88, ['Industrie', 'Aéronautique & Défense', 'Luxe'], 'BCE (2026-11-15)'],
+      ['macro_pmi_eu', 'EU manufacturing activity', 'HCOB Manufacturing PMI', 48.6, 'pts', '2026-11', 0.20, 60, 0.72, ['Industrie', 'Aéronautique & Défense'], 'S&P Global / HCOB (2026-11-24)'],
+      ['macro_chine_conso', 'China domestic demand', 'Retail sales YoY', 2.8, '%', '2026-10', -0.55, 120, 0.85, ['Luxe', 'Consommation'], 'NBS Chine (2026-11-15)'],
+      ['macro_brent', 'Energy & commodities', 'North Sea Brent', 73.4, '$/bbl', '2026-11-29', 0.30, 45, 0.78, ['Énergie'], 'ICE Futures (2026-11-29)'],
+      ['macro_tarifs_us', 'US/EU trade policy', 'Targeted tariff risk', 10.0, '%', '2026-Q4', -0.40, 180, 0.70, ['Luxe', 'Semi-conducteurs', 'Consommation'], 'Calendrier USTR (2026-11-20)'],
     ];
     for (const m of macros) {
       insMacro.run(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], JSON.stringify(m[9]), `${source} / exemple : ${m[10]}`, now, now);
@@ -158,11 +159,11 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
     `);
     const newsItems = [
-      ['news_2026_11_27_air_cadence', '2026-11-27', 'Airbus confirme une accélération des livraisons A320neo en novembre', 'Communiqué presse / AMF', 'https://meridien.local/sources/air-nov-2026', 'Les livraisons mensuelles atteignent 74 appareils en novembre, rapprochant la trajectoire annuelle de la guidance.', 0.65, ['AIR.PA', 'SAF.PA'], ['Aéronautique & Défense'], 'fort', 0],
-      ['news_2026_11_26_tte_gnl', '2026-11-26', 'TotalEnergies signe un contrat GNL 15 ans en Asie du Sud-Est', 'Dépêche énergie', 'https://meridien.local/sources/tte-gnl-2026', 'Sécurisation de 1,5 Mt/an à marge indexée réduisant la sensibilité au Brent spot.', 0.50, ['TTE.PA'], ['Énergie'], 'moyen', 0],
-      ['news_2026_11_25_lvmh_douanes', '2026-11-25', 'Débat réglementaire sur les droits de douane spiritueux UE/US', 'Journal officiel commerce', 'https://meridien.local/sources/reg-spiritueux', 'Consultation ouverte de 60 jours pouvant affecter la division Vins & Spiritueux.', -0.45, ['MC.PA'], ['Luxe'], 'moyen', 1],
-      ['news_2026_11_24_su_dc', '2026-11-24', 'Schneider Electric remporte 1,2 Md€ d’infrastructures électriques data centers Europe', 'Presse industrielle', 'https://meridien.local/sources/su-dc-2026', 'Extension du carnet haute marge sur l’alimentation et le refroidissement liquide.', 0.72, ['SU.PA'], ['Industrie'], 'fort', 0],
-      ['news_2026_11_22_asml_export', '2026-11-22', 'Précisions réglementaires néerlandaises sur les licences de maintenance DUV', 'Ministère commerce NL', 'https://meridien.local/sources/asml-reg', 'Encadrement prolongé des licences de services Chine, impact chiffré à −3 % sur les services 2027.', -0.50, ['ASML.AS'], ['Semi-conducteurs'], 'fort', 1],
+      ['news_2026_11_27_air_cadence', '2026-11-27', 'Airbus confirms faster A320neo deliveries in November', 'Communiqué presse / AMF', 'https://aegis.local/sources/air-nov-2026', 'Monthly deliveries reach 74 aircraft in November, bringing the annual trajectory closer to guidance.', 0.65, ['AIR.PA', 'SAF.PA'], ['Aéronautique & Défense'], 'fort', 0],
+      ['news_2026_11_26_tte_gnl', '2026-11-26', 'TotalEnergies signs a 15-year LNG contract in Southeast Asia', 'Dépêche énergie', 'https://aegis.local/sources/tte-gnl-2026', '1.5 Mt/year secured at an indexed margin, reducing sensitivity to spot Brent.', 0.50, ['TTE.PA'], ['Énergie'], 'moyen', 0],
+      ['news_2026_11_25_lvmh_douanes', '2026-11-25', 'Regulatory debate on EU/US spirits tariffs', 'Journal officiel commerce', 'https://aegis.local/sources/reg-spiritueux', 'Open 60-day consultation that may affect the Wines & Spirits division.', -0.45, ['MC.PA'], ['Luxe'], 'moyen', 1],
+      ['news_2026_11_24_su_dc', '2026-11-24', 'Schneider Electric wins €1.2bn of electrical infrastructure for European data centers', 'Presse industrielle', 'https://aegis.local/sources/su-dc-2026', 'Extension of the high-margin backlog in power supply and liquid cooling.', 0.72, ['SU.PA'], ['Industrie'], 'fort', 0],
+      ['news_2026_11_22_asml_export', '2026-11-22', 'Dutch regulatory clarifications on DUV maintenance licenses', 'Ministère commerce NL', 'https://aegis.local/sources/asml-reg', 'Extended controls on China service licenses, impact estimated at −3% on 2027 services.', -0.50, ['ASML.AS'], ['Semi-conducteurs'], 'fort', 1],
     ];
     for (const n of newsItems) {
       insNews.run(n[0], n[1], n[2], `${source} / exemple : ${n[3]}`, n[4], n[5], n[6], JSON.stringify(n[7]), JSON.stringify(n[8]), n[9], n[10], now, now);
@@ -204,9 +205,9 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
       (id, source_slug, raw_text, author, posted_at, ticker, direction, reference_price, target_price, deadline, extraction_confidence, needs_human_review, status, resolved_price, outcome, brier, source, schema_version, created, updated)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
     `);
-    insDFc.run('dfc_2026_11_25_air', 'bourse-europe-alpha', 'Long $AIR.PA à 170€, cible 185€ d’ici fin février 2027 sur accélération cadences A320.', 'v_delacroix', '2026-11-25T14:20:00+01:00', 'AIR.PA', 'bull', 170.0, 185.0, '2027-02-28', 0.91, 0, 'open', null, null, null, source, now, now);
-    insDFc.run('dfc_2026_11_26_tte', 'value-dividendes-fr', '$TTE.PA achat zone 61€, objectif 68€ horizon 3 mois avec dividende 5,2 %.', 'm_kessler', '2026-11-26T09:45:00+01:00', 'TTE.PA', 'bull', 61.0, 68.0, '2027-02-26', 0.88, 0, 'open', null, null, null, source, now, now);
-    insDFc.run('dfc_2026_08_10_mc', 'macro-desk-prive', 'Prudence sur $MC.PA à 685€, risque retour 640€ avant novembre sur ralentissement Chine.', 's_renard', '2026-08-10T11:00:00+01:00', 'MC.PA', 'bear', 685.0, 640.0, '2026-11-10', 0.86, 0, 'réalisée', 641.2, 'Direction et cible atteintes', null, source, now, now);
+    insDFc.run('dfc_2026_11_25_air', 'bourse-europe-alpha', 'Long $AIR.PA at 170€, target 185€ by end of February 2027 on faster A320 production rates.', 'v_delacroix', '2026-11-25T14:20:00+01:00', 'AIR.PA', 'bull', 170.0, 185.0, '2027-02-28', 0.91, 0, 'open', null, null, null, source, now, now);
+    insDFc.run('dfc_2026_11_26_tte', 'value-dividendes-fr', '$TTE.PA buy zone 61€, target 68€ over 3 months with a 5.2% dividend.', 'm_kessler', '2026-11-26T09:45:00+01:00', 'TTE.PA', 'bull', 61.0, 68.0, '2027-02-26', 0.88, 0, 'open', null, null, null, source, now, now);
+    insDFc.run('dfc_2026_08_10_mc', 'macro-desk-prive', 'Caution on $MC.PA at 685€, risk of a return to 640€ before November on China slowdown.', 's_renard', '2026-08-10T11:00:00+01:00', 'MC.PA', 'bear', 685.0, 640.0, '2026-11-10', 0.86, 0, 'réalisée', 641.2, 'Direction and target reached', null, source, now, now);
 
     // 8. Exemples historiques fictifs : jamais retenus pour une calibration réelle.
     const insFc = db.prepare(`
@@ -233,18 +234,18 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
       const issued = new Date(Date.UTC(2026, 2 + Math.floor(i / 6), 5 + (i % 6) * 4)).toISOString();
       const target = new Date(Date.UTC(2026, 5 + Math.floor(i / 6), 5 + (i % 6) * 4)).toISOString().slice(0, 10);
       const drivers = [
-        { layer: 'fondamentaux', direction: bullBias >= 0 ? 0.6 : -0.4, weight: 0.25, label: 'Résultats trimestriels', evidence: [`earn_${co.ticker}_2026-Q3`] },
-        { layer: 'macro', direction: bullBias >= 0 ? 0.2 : -0.5, weight: 0.15, label: 'Cycle taux & PMI', evidence: ['macro_bce_taux'] },
-        { layer: 'secteur', direction: bullBias >= 0 ? 0.4 : -0.2, weight: 0.13, label: `Dynamique ${co.sector}`, evidence: [] },
+        { layer: 'fondamentaux', direction: bullBias >= 0 ? 0.6 : -0.4, weight: 0.25, label: 'Quarterly results', evidence: [`earn_${co.ticker}_2026-Q3`] },
+        { layer: 'macro', direction: bullBias >= 0 ? 0.2 : -0.5, weight: 0.15, label: 'Rate & PMI cycle', evidence: ['macro_bce_taux'] },
+        { layer: 'secteur', direction: bullBias >= 0 ? 0.4 : -0.2, weight: 0.13, label: `${displayValue(co.sector)} momentum`, evidence: [] },
       ];
       insFc.run(
         `fc_hist_${String(i + 1).padStart(2, '0')}_${co.ticker.replace('.', '_')}`,
         co.ticker, issued, '3M', target, refP, p10, p50, p90, expRet, conf,
-        JSON.stringify({ base: { probability: 0.55, thesis: 'Trajectoire centrale', triggers: ['Guidance tenue'] }, bull: { probability: 0.25, thesis: 'Surprise marge', triggers: ['Commandes > consensus'] }, bear: { probability: 0.20, thesis: 'Ralentissement macro', triggers: ['Repli volumes'] } }),
+        JSON.stringify({ base: { probability: 0.55, thesis: 'Central path', triggers: ['Guidance tenue'] }, bull: { probability: 0.25, thesis: 'Margin surprise', triggers: ['Orders > consensus'] }, bear: { probability: 0.20, thesis: 'Macro slowdown', triggers: ['Volume decline'] } }),
         JSON.stringify(drivers),
-        JSON.stringify([{ condition: `clôture < ${p10} € deux séances consécutives`, action: 'revoir la thèse' }]),
-        JSON.stringify({ faits: [`Cours de référence ${refP} €`], estimations: [`Cible P50 ${p50} €`], hypotheses: ['Maintien du régime de taux'] }),
-        JSON.stringify([{ name: 'Historique AEGIS', url: 'https://meridien.local', retrieved_at: issued }]),
+        JSON.stringify([{ condition: `close < ${p10} € on two consecutive sessions`, action: 'review the thesis' }]),
+        JSON.stringify({ faits: [`Reference price ${refP} €`], estimations: [`P50 target ${p50} €`], hypotheses: ['Rate regime unchanged'] }),
+        JSON.stringify([{ name: 'AEGIS history', url: 'https://aegis.local', retrieved_at: issued }]),
         'resolved', `${target}T18:30:00+01:00`, outcomeP, errPct, dirHit, inBand, brier, `cor_hist_${i + 1}`, source, issued, now
       );
     }
@@ -255,8 +256,8 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
       (id, date, ticker, trigger_forecast, responsible_layer, error_type, error_pct, description, policy_change, applied, source, schema_version, created, updated)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 1, ?, ?)
     `);
-    insLesson.run('lesson_2026_09_10_mc', '2026-09-10', 'MC.PA', 'fc_hist_02_MC_PA', 'macro', 'direction_fausse', -11.4, 'Sur-estimation de la vitesse de reprise de la consommation discrétionnaire chinoise.', 'Allongement de la durée d’impact du signal macro Chine à 120 jours et réduction du poids court terme.', source, now, now);
-    insLesson.run('lesson_2026_08_19_air', '2026-08-19', 'AIR.PA', 'fc_hist_01_AIR_PA', 'fondamentaux', 'amplitude_sous_estimee', -10.8, 'Sous-estimation de la sensibilité du FCF trimestriel aux retards moteurs fournisseurs.', 'Ajout d’un seuil d’invalidation explicite sur les livraisons mensuelles cumulées.', source, now, now);
+    insLesson.run('lesson_2026_09_10_mc', '2026-09-10', 'MC.PA', 'fc_hist_02_MC_PA', 'macro', 'direction_fausse', -11.4, 'Overestimated the speed of the recovery in Chinese discretionary consumption.', 'Extended the impact duration of the China macro signal to 120 days and reduced the short-term weight.', source, now, now);
+    insLesson.run('lesson_2026_08_19_air', '2026-08-19', 'AIR.PA', 'fc_hist_01_AIR_PA', 'fondamentaux', 'amplitude_sous_estimee', -10.8, 'Underestimated the sensitivity of quarterly FCF to engine supplier delays.', 'Added an explicit invalidation threshold on cumulative monthly deliveries.', source, now, now);
 
     // 10. Strategies & runs
     const insStrat = db.prepare(`
@@ -272,27 +273,27 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
 
     const seedStrats = [
       {
-        slug: 'qualite-fcf-europe', name: 'Qualité & FCF Europe', author: 'engine',
-        thesis: 'Sélection de leaders européens à génération de trésorerie disponible croissante et dette nette maîtrisée.',
+        slug: 'qualite-fcf-europe', name: 'Quality & FCF Europe', author: 'engine',
+        thesis: 'Selection of European leaders with growing free cash flow and controlled net debt.',
         horizon: '3A', risk: 'moderee', sectors: ['Aéronautique & Défense', 'Industrie', 'Santé'],
         constraints: { max_drawdown_pct: 15, yield_ratio: 35, reinvest_dividends: true },
-        allocations: [{ ticker: 'AIR.PA', weight: 0.30, rationale: 'Carnet 8 749 avions & FCF' }, { ticker: 'SU.PA', weight: 0.30, rationale: 'Croissance organique +11,2 %' }, { ticker: 'SAF.PA', weight: 0.20, rationale: 'Services moteurs haute marge' }, { ticker: 'SAN.PA', weight: 0.20, rationale: 'Amortisseur santé & dividende 4,07 %' }],
+        allocations: [{ ticker: 'AIR.PA', weight: 0.30, rationale: 'Carnet 8 749 avions & FCF' }, { ticker: 'SU.PA', weight: 0.30, rationale: 'Organic growth +11.2%' }, { ticker: 'SAF.PA', weight: 0.20, rationale: 'High-margin engine services' }, { ticker: 'SAN.PA', weight: 0.20, rationale: 'Healthcare buffer & 4.07% dividend' }],
         run: { cagr: 13.4, vol: 12.1, sharpe: 0.94, dd: -11.8, div: 2.6, vs: 4.5, curve: [100,104,107,105,112,118,121,126,129,134,139,145] }
       },
       {
-        slug: 'dividendes-couverts-4pct', name: 'Dividendes Couverts 4 %+', author: 'user',
-        thesis: 'Rendement distribué supérieur à 4 % entièrement couvert par le free cash-flow opérationnel, volatilité contenue.',
+        slug: 'dividendes-couverts-4pct', name: 'Covered Dividends 4%+', author: 'user',
+        thesis: 'Distributed yield above 4%, fully covered by operating free cash flow, contained volatility.',
         horizon: '5A', risk: 'faible', sectors: ['Énergie', 'Santé', 'Luxe'],
         constraints: { max_drawdown_pct: 12, yield_ratio: 75, reinvest_dividends: true },
-        allocations: [{ ticker: 'TTE.PA', weight: 0.45, rationale: 'Rendement 5,25 % couvert 1,7x' }, { ticker: 'SAN.PA', weight: 0.35, rationale: 'Dividende 4,07 % en croissance' }, { ticker: 'MC.PA', weight: 0.20, rationale: 'Flux de trésorerie résilient' }],
+        allocations: [{ ticker: 'TTE.PA', weight: 0.45, rationale: 'Yield 5.25%, covered 1.7x' }, { ticker: 'SAN.PA', weight: 0.35, rationale: 'Growing 4.07% dividend' }, { ticker: 'MC.PA', weight: 0.20, rationale: 'Resilient cash flow' }],
         run: { cagr: 10.2, vol: 9.8, sharpe: 0.86, dd: -8.9, div: 4.7, vs: 1.3, curve: [100,102,104,106,108,111,113,116,120,124,129,133] }
       },
       {
-        slug: 'asymetrie-industrie-energie', name: 'Asymétrie Industrie & Énergie', author: 'engine',
-        thesis: 'Combinaison de croissance industrielle électrification/aéronautique et d’ancre cash-flow énergie.',
+        slug: 'asymetrie-industrie-energie', name: 'Industry & Energy Asymmetry', author: 'engine',
+        thesis: 'Combination of industrial growth in electrification/aerospace and an energy cash-flow anchor.',
         horizon: '3A', risk: 'elevee', sectors: ['Aéronautique & Défense', 'Industrie', 'Énergie', 'Semi-conducteurs'],
         constraints: { max_drawdown_pct: 20, yield_ratio: 25, reinvest_dividends: false },
-        allocations: [{ ticker: 'SU.PA', weight: 0.30, rationale: 'Data centers' }, { ticker: 'AIR.PA', weight: 0.25, rationale: 'Montée en cadence' }, { ticker: 'TTE.PA', weight: 0.25, rationale: 'Ancre cash-flow' }, { ticker: 'ASML.AS', weight: 0.20, rationale: 'Monopole EUV' }],
+        allocations: [{ ticker: 'SU.PA', weight: 0.30, rationale: 'Data centers' }, { ticker: 'AIR.PA', weight: 0.25, rationale: 'Production ramp-up' }, { ticker: 'TTE.PA', weight: 0.25, rationale: 'Cash-flow anchor' }, { ticker: 'ASML.AS', weight: 0.20, rationale: 'Monopole EUV' }],
         run: { cagr: 15.8, vol: 16.4, sharpe: 0.83, dd: -16.2, div: 2.9, vs: 6.9, curve: [100,106,102,110,117,114,124,131,135,142,148,155] }
       }
     ];
@@ -309,9 +310,9 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
     `);
     insPost.run(
       'post_brier_calibration', 'pourquoi-le-brier-score-remplace-les-opinions',
-      'Pourquoi le Brier score remplace les opinions en analyse boursière',
-      'Un taux de réussite sans probabilité associée masque l’excès de confiance. Retour sur la méthode de calibration utilisée par AEGIS.',
-      '## Mesurer l’incertitude\n\nDire qu’une action va monter ne suffit pas : il faut fixer une fourchette P10–P90, une probabilité explicite et un niveau d’invalidation vérifiable à date fixe.',
+      'Why the Brier score replaces opinions in equity analysis',
+      'A success rate without an associated probability hides overconfidence. A look at the calibration method used by AEGIS.',
+      '## Measuring uncertainty\n\nSaying a stock will rise is not enough: you must set a P10–P90 range, an explicit probability and an invalidation level verifiable at a fixed date.',
       JSON.stringify(['calibration', 'methode', 'brier']), '2026-11-20', source, now, now
     );
 

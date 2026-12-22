@@ -35,29 +35,29 @@ function finitePositive(value) {
 export function normalizeMarketBars(input) {
   const grouped = new Map();
   const append = (ticker, bar) => {
-    if (typeof ticker !== 'string' || !ticker.trim()) throw new RangeError('Ticker de barre invalide.');
+    if (typeof ticker !== 'string' || !ticker.trim()) throw new RangeError('Invalid bar ticker.');
     const symbol = ticker.trim();
     if (!grouped.has(symbol)) grouped.set(symbol, []);
     grouped.get(symbol).push({ ...bar, ticker: symbol });
   };
   if (input instanceof Map) {
     for (const [ticker, rows] of input) {
-      if (!Array.isArray(rows)) throw new RangeError(`Barres absentes pour ${ticker}.`);
+      if (!Array.isArray(rows)) throw new RangeError(`Missing bars for ${ticker}.`);
       for (const bar of rows) append(ticker, bar);
     }
   } else if (Array.isArray(input)) {
     for (const bar of input) append(bar?.ticker, bar);
   } else {
-    throw new TypeError('bars doit être un tableau OHLC ou une Map ticker → barres.');
+    throw new TypeError('bars must be an OHLC array or a Map ticker → bars.');
   }
-  if (!grouped.size) throw new RangeError('Aucune barre de marché.');
+  if (!grouped.size) throw new RangeError('No market bar.');
 
   const barsByTicker = new Map();
   const calendar = new Set();
   for (const [ticker, rows] of grouped) {
     const byDate = new Map();
     for (const raw of rows) {
-      if (!isCivilDate(raw.date)) throw new RangeError(`${ticker} : date civile invalide (${raw.date}).`);
+      if (!isCivilDate(raw.date)) throw new RangeError(`${ticker}: invalid calendar date (${raw.date}).`);
       const bar = {
         ticker,
         date: raw.date,
@@ -68,15 +68,15 @@ export function normalizeMarketBars(input) {
         volume: raw.volume === null || raw.volume === undefined ? null : Number(raw.volume),
       };
       if (![bar.open, bar.high, bar.low, bar.close].every(finitePositive)) {
-        throw new RangeError(`${ticker} ${bar.date} : OHLC strictement positif requis.`);
+        throw new RangeError(`${ticker} ${bar.date}: strictly positive OHLC required.`);
       }
       if (bar.high < Math.max(bar.open, bar.close) || bar.low > Math.min(bar.open, bar.close) || bar.high < bar.low) {
-        throw new RangeError(`${ticker} ${bar.date} : OHLC incohérent.`);
+        throw new RangeError(`${ticker} ${bar.date}: inconsistent OHLC.`);
       }
       if (bar.volume !== null && (!Number.isFinite(bar.volume) || bar.volume < 0)) {
-        throw new RangeError(`${ticker} ${bar.date} : volume invalide.`);
+        throw new RangeError(`${ticker} ${bar.date}: invalid volume.`);
       }
-      if (byDate.has(bar.date)) throw new RangeError(`${ticker} ${bar.date} : barre dupliquée.`);
+      if (byDate.has(bar.date)) throw new RangeError(`${ticker} ${bar.date}: duplicate bar.`);
       byDate.set(bar.date, Object.freeze(bar));
       calendar.add(bar.date);
     }
@@ -115,7 +115,7 @@ export function createHistoryView({ barsByTicker, calendar, currentDate, default
   const visibleDates = Object.freeze(calendar.slice(0, dateIndex + 1));
   const window = (ticker, count = defaultLookback) => {
     const rows = barsByTicker.get(ticker);
-    if (!rows) throw new RangeError(`Ticker inconnu : ${ticker}.`);
+    if (!rows) throw new RangeError(`Unknown ticker: ${ticker}.`);
     const limit = Math.max(0, Math.floor(count));
     const dates = datesByTicker.get(ticker);
     const end = upperBound(dates, currentDate);
@@ -123,7 +123,7 @@ export function createHistoryView({ barsByTicker, calendar, currentDate, default
   };
   const all = (ticker) => {
     const rows = barsByTicker.get(ticker);
-    if (!rows) throw new RangeError(`Ticker inconnu : ${ticker}.`);
+    if (!rows) throw new RangeError(`Unknown ticker: ${ticker}.`);
     const end = upperBound(datesByTicker.get(ticker), currentDate);
     return Object.freeze(rows.slice(0, end));
   };

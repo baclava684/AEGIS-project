@@ -1,93 +1,93 @@
-# Intelligence — politique commune de provenance des sources
+# Intelligence — common source provenance policy
 
-14 décembre 2026. Node exécuté : v22.22.3.
+December 14, 2026. Node executed: v22.22.3.
 
-## Défaut reproduit
+## Reproduced defect
 
-Les movers et croisements rejetaient les préfixes seed/unverified, mais pas tous
-les marqueurs de démonstration reconnus ailleurs par `isDemoSource`. Des libellés
-comme `vendor/demo/feed` ou `fixture démonstration` pouvaient donc entrer dans ces
-lectures. La classification d’une attestation ne rejetait en outre que le sous-type
-`unverified:legacy`, pas tous les préfixes unverified.
+Movers and cross-references rejected the seed/unverified prefixes, but not all
+demo markers recognized elsewhere by `isDemoSource`. Labels
+such as `vendor/demo/feed` or `fixture démonstration` could therefore enter these
+reads. In addition, attestation classification rejected only the
+`unverified:legacy` subtype, not all unverified prefixes.
 
-## Correction
+## Fix
 
-- `src/engine/marketQuotes.js` : marqueurs évalués sans espaces extérieurs,
-  reconnaissance des libellés français/anglais de démonstration et rejet de tout
-  préfixe `unverified:` dans `isUntrustedSource`.
-- `src/engine/sourcePolicy.js` : règle commune `isEligibleIntelligenceSource` :
-  chaîne non vide et non marquée fictive/non vérifiée. La même fonction est installée
-  comme `meridien_source_eligible` sur la connexion SQLite utilisée.
-- `src/engine/movers.js` : règle commune pour date sélectionnée, observation courante
-  et prédécesseur. Un prédécesseur rejeté n’est pas sauté pour calculer une autre paire.
-- `src/engine/crossref.js` : règle commune pour transactions SEC et actualités,
-  **avant LIMIT**, pour préserver résultats admissibles et état de troncature.
+- `src/engine/marketQuotes.js`: markers evaluated without surrounding spaces,
+  recognition of French/English demo labels and rejection of any
+  `unverified:` prefix in `isUntrustedSource`.
+- `src/engine/sourcePolicy.js`: common rule `isEligibleIntelligenceSource`:
+  a non-empty string not marked fictitious/unverified. The same function is installed
+  as `aegis_source_eligible` on the SQLite connection in use.
+- `src/engine/movers.js`: common rule for the selected date, current observation
+  and predecessor. A rejected predecessor is not skipped to compute another pair.
+- `src/engine/crossref.js`: common rule for SEC transactions and news,
+  **before LIMIT**, to preserve eligible results and the truncation state.
 
-La règle de démonstration conserve les marqueurs demo délimités déjà reconnus ;
-elle ne rejette pas `demographics:research` ou `vendor:democracy` simplement à
-cause des premières lettres. Les préfixes et marqueurs sont insensibles à la casse.
+The demo rule keeps the delimited demo markers already recognized;
+it does not reject `demographics:research` or `vendor:democracy` merely because
+of their first letters. Prefixes and markers are case-insensitive.
 
-Le champ `coverage.source_policy` explicite la politique appliquée dans les deux
-réponses. Des avertissements indiquent qu’une source sans marqueur d’exclusion
-n’est **pas** automatiquement certifiée ou validée indépendamment.
+The `coverage.source_policy` field states the policy applied in both
+responses. Warnings indicate that a source without an exclusion marker
+is **not** automatically certified or independently validated.
 
-## SQLite et sécurité
+## SQLite and security
 
-Enregistrement une seule fois par objet connexion, suivi par WeakSet. Aucun
-schéma, fichier de données, index, migration, clé ou dépendance supplémentaire.
-L’enregistrement fonctionne aussi sur une connexion ouverte en lecture seule.
+Registered only once per connection object, tracked by WeakSet. No
+additional schema, data file, index, migration, key or dependency.
+Registration also works on a connection opened read-only.
 
-La fonction SQLite est déterministe et `directOnly` : elle ne peut pas être
-invoquée indirectement par une vue ou un trigger. Son nom est constant, les valeurs
-sont des arguments SQL, jamais une interpolation de provenance dans une requête.
-Aucun appel réseau ou accès fichier dans le callback.
+The SQLite function is deterministic and `directOnly`: it cannot be
+invoked indirectly by a view or a trigger. Its name is constant, the values
+are SQL arguments, never an interpolation of provenance into a query.
+No network call or file access in the callback.
 
-Les fichiers restent lisibles par les outils SQLite sans cette fonction : aucune
-vue ou contrainte persistée ne la référence. Un consommateur qui recopie les
-nouvelles requêtes SQL hors de ces fonctions devra installer la politique lui-même.
+The files remain readable by SQLite tools without this function: no
+persisted view or constraint references it. A consumer that copies the
+new SQL queries outside these functions will have to install the policy itself.
 
-## Effet sur les attestations existantes
+## Effect on existing attestations
 
-`hasVerifiedClose` réutilise `isUntrustedSource` : une provenance `unverified:manual`
-ou entourée d’espaces ne peut plus être attestée par simple présence de métadonnées.
-Cela peut réduire le nombre de clôtures jugées admissibles lors des prochains calculs.
-Aucun résultat, montant, attestation ou rapport stocké n’est réécrit par cette tranche.
-Les garde-fous de marché, fuseau et heure de clôture ne sont pas assouplis.
+`hasVerifiedClose` reuses `isUntrustedSource`: a provenance of `unverified:manual`,
+or one surrounded by spaces, can no longer be attested by the mere presence of metadata.
+This may reduce the number of closes judged eligible in subsequent computations.
+No stored result, amount, attestation or report is rewritten by this increment.
+The safeguards on market, time zone and closing time are not relaxed.
 
-## Tests exécutés
+## Tests executed
 
-`tests/48-source-policy.test.js` ajoute cinq tests :
+`tests/48-source-policy.test.js` adds five tests:
 
-1. matrice de valeurs admises/rejetées identique en JS et SQLite ; double
-   enregistrement sans erreur et refus d’invocation par une vue ;
-2. helpers de démonstration/rejet et garde-fous d’attestation ;
-3. sélection de date movers et prédécesseur selon la même politique ;
-4. dépôts/news de démonstration plus récents que les lignes admissibles, avec
-   limite à une ligne : résultats non masqués et troncature correcte ;
-5. nouvelle connexion read-only brute, lectures movers/crossref et version de
-   schéma inchangée ; écriture SQL toujours refusée.
+1. matrix of accepted/rejected values identical in JS and SQLite; double
+   registration without error and refusal of invocation by a view;
+2. demo/rejection helpers and attestation safeguards;
+3. mover date selection and predecessor according to the same policy;
+4. demo filings/news more recent than the eligible rows, with
+   a one-row limit: results not masked and correct truncation;
+5. new raw read-only connection, movers/crossref reads and unchanged schema
+   version; SQL writes still refused.
 
-`npm run verify:all` : **382 tests / 23 suites / 0 échec**, syntaxe 180 JS,
-lint/contrats/build/smoke réussis. Les tests utilisent uniquement des fixtures.
-Pas de nouveau contrôle navigateur revendiqué : la structure d’interface est
-inchangée ; les preuves UI précédentes restent des vérifications distinctes.
+`npm run verify:all`: **382 tests / 23 suites / 0 failed**, syntax 180 JS,
+lint/contracts/build/smoke passed. The tests use fixtures only.
+No new browser check is claimed: the interface structure is
+unchanged; the previous UI evidence remains separate verification.
 
-## Limites non masquées
+## Unmasked limitations
 
-Cette politique détecte des **marqueurs**, pas l’authenticité d’une donnée. Une
-source fictive mal étiquetée peut passer ; un fournisseur réel portant un marqueur
-exclu peut être rejeté de façon conservatrice. Aucun fournisseur n’est certifié par
-cette règle. La politique n’est pas une liste d’autorisation ou un contrôle de licence.
+This policy detects **markers**, not the authenticity of data. A
+mislabeled fictitious source can get through; a real provider carrying an excluded
+marker may be conservatively rejected. No provider is certified by
+this rule. The policy is not an allowlist or a license check.
 
-Le registre diagnostique garde les observations reçues et ne devient pas un registre
-de données certifiées. Les déclarations politiques sont soumises à leur modèle
-fermé de sources et de revue humaine existant, pas à une nouvelle certification.
-Aucune prétention de validation live, couverture totale ou validité point-in-time.
+The diagnostic ledger keeps the observations received and does not become a ledger
+of certified data. Political disclosures are subject to their existing closed
+model of sources and human review, not to a new certification.
+No claim of live validation, full coverage or point-in-time validity.
 
-## Recherche préalable
+## Prior research
 
-Revue des usages de `isDemoSource`, `isUntrustedSource`, du validateur de clôture,
-des connexions read-only MCP et des filtres SQL. Documentation Node SQLite consultée :
-https://nodejs.org/api/sqlite.html. Les options effectivement utilisées ont été
-exécutées et testées sous Node v22.22.3 ; aucune API du module asynchrone plus récent
-n’est utilisée.
+Review of the uses of `isDemoSource`, `isUntrustedSource`, the close validator,
+the MCP read-only connections and the SQL filters. Node SQLite documentation consulted:
+https://nodejs.org/api/sqlite.html. The options actually used were
+executed and tested under Node v22.22.3; no API of the newer asynchronous module
+is used.

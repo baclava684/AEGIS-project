@@ -74,7 +74,7 @@ function polyvalHighFirst(coefficientsHighFirst, x) {
 export function mackinnonP(testStat, regression = 'c', N = 1) {
   const row = N - 1;
   if (!(row >= 0 && row < TAU_STAR[regression].length)) {
-    throw new RangeError(`mackinnonP : N=${N} hors table pour regression='${regression}'`);
+    throw new RangeError(`mackinnonP: N=${N} outside the table for regression='${regression}'`);
   }
   if (testStat > TAU_MAX[regression][row]) return 1;
   if (testStat < TAU_MIN[regression][row]) return 0;
@@ -90,7 +90,7 @@ export function mackinnonP(testStat, regression = 'c', N = 1) {
 export function mackinnonCrit(N = 1, regression = 'c', nobs = Infinity) {
   const table = TAU_2010[regression];
   if (!table || N - 1 >= table.length) {
-    throw new RangeError(`mackinnonCrit : N=${N} hors table pour regression='${regression}'`);
+    throw new RangeError(`mackinnonCrit: N=${N} outside the table for regression='${regression}'`);
   }
   const rows = table[N - 1];
   if (!Number.isFinite(nobs)) return rows.map((coefficients) => coefficients[0]);
@@ -100,7 +100,7 @@ export function mackinnonCrit(N = 1, regression = 'c', nobs = Infinity) {
 
 function cleanFinite(values, label) {
   const clean = Array.from(values).filter((value) => Number.isFinite(value));
-  if (clean.length < 2) throw new RangeError(`${label} exige au moins 2 observations finies`);
+  if (clean.length < 2) throw new RangeError(`${label} requires at least 2 finite observations`);
   return clean;
 }
 
@@ -153,13 +153,13 @@ function inverseSafe(matrix) {
 export function adfTest(series, significance = 0.05, { maxlag = null, autolag = 'aic' } = {}) {
   const x = cleanFinite(series, 'adfTest');
   const n = x.length;
-  if (x.every((value) => value === x[0])) throw new RangeError('adfTest : série constante');
+  if (x.every((value) => value === x[0])) throw new RangeError('adfTest: constant series');
   const ntrend = 1; // régression 'c'
   let maxLag = maxlag;
   if (maxLag === null || maxLag === undefined) {
     maxLag = Math.ceil(12 * Math.pow(n / 100, 0.25));
     maxLag = Math.min(Math.floor(n / 2) - ntrend - 1, maxLag);
-    if (maxLag < 0) throw new RangeError('adfTest : échantillon trop court pour la régression choisie');
+    if (maxLag < 0) throw new RangeError('adfTest: sample too short for the chosen regression');
   }
   const dy = [];
   for (let i = 1; i < n; i += 1) dy.push(x[i] - x[i - 1]);
@@ -217,16 +217,16 @@ export function adfTest(series, significance = 0.05, { maxlag = null, autolag = 
  */
 export function cointegrationTest(y, x, significance = 0.05) {
   if (y.length !== x.length) {
-    throw new RangeError(`cointegrationTest : longueurs différentes (${y.length} vs ${x.length})`);
+    throw new RangeError(`cointegrationTest: different lengths (${y.length} vs ${x.length})`);
   }
   const yClean = Array.from(y);
   const xClean = Array.from(x);
   for (let i = 0; i < yClean.length; i += 1) {
     if (!Number.isFinite(yClean[i]) || !Number.isFinite(xClean[i])) {
-      throw new RangeError('cointegrationTest : valeurs non finies (index commune exigée)');
+      throw new RangeError('cointegrationTest: non-finite values (common index required)');
     }
   }
-  if (yClean.length < 4) throw new RangeError('cointegrationTest : au moins 4 observations');
+  if (yClean.length < 4) throw new RangeError('cointegrationTest: at least 4 observations');
   const design = xClean.map((value) => [value, 1]); // tendance 'c' en fin
   const fit = ols(yClean, design);
   const r2 = fit.r2;
@@ -294,10 +294,10 @@ function lagDeltaPairs(series) {
  */
 export function computeHalfLife(spread) {
   const pairs = lagDeltaPairs(spread);
-  if (pairs.length < 3) throw new RangeError(`computeHalfLife : au moins 3 paires lag/delta, obtenu ${pairs.length}`);
+  if (pairs.length < 3) throw new RangeError(`computeHalfLife: at least 3 lag/delta pairs, got ${pairs.length}`);
   const lags = pairs.map((pair) => pair.lag);
   if (standardDeviation(lags, { sample: false }) === 0) {
-    throw new RangeError('computeHalfLife : le spread ne varie pas (régresseur constant)');
+    throw new RangeError('computeHalfLife: the spread does not vary (constant regressor)');
   }
   const design = lags.map((value) => [1, value]);
   const fit = ols(pairs.map((pair) => pair.delta), design);
@@ -312,16 +312,16 @@ export function computeHalfLife(spread) {
  * `θ = -ln(b)/dt`, `μ = a/(1-b)`, `σ = sqrt(2θ var_stationnaire)`.
  */
 export function fitOrnsteinUhlenbeck(series, dt = 1.0) {
-  if (!(dt > 0)) throw new RangeError(`fitOrnsteinUhlenbeck : dt doit être > 0, reçu ${dt}`);
+  if (!(dt > 0)) throw new RangeError(`fitOrnsteinUhlenbeck: dt must be > 0, received ${dt}`);
   const clean = Array.from(series);
   if (clean.some((value) => !Number.isFinite(value))) {
-    throw new RangeError('fitOrnsteinUhlenbeck : la série contient des valeurs non finies');
+    throw new RangeError('fitOrnsteinUhlenbeck: the series contains non-finite values');
   }
   const pairs = lagDeltaPairs(clean);
-  if (pairs.length < 3) throw new RangeError(`fitOrnsteinUhlenbeck : au moins 3 paires lag, obtenu ${pairs.length}`);
+  if (pairs.length < 3) throw new RangeError(`fitOrnsteinUhlenbeck: at least 3 lag pairs, got ${pairs.length}`);
   const lags = pairs.map((pair) => pair.lag);
   if (standardDeviation(lags, { sample: false }) === 0) {
-    throw new RangeError('fitOrnsteinUhlenbeck : la série est constante');
+    throw new RangeError('fitOrnsteinUhlenbeck: the series is constant');
   }
   const design = lags.map((value) => [1, value]);
   const current = pairs.map((pair) => pair.lag + pair.delta); // X_{t+1}
@@ -366,15 +366,15 @@ export function fitOrnsteinUhlenbeck(series, dt = 1.0) {
 
 /** Ratio de couverture de paire `y = α + β·x + ε` + demi-vie du spread. */
 export function findHedgeRatio(y, x) {
-  if (y.length !== x.length) throw new RangeError('findHedgeRatio : y et x de longueurs différentes');
+  if (y.length !== x.length) throw new RangeError('findHedgeRatio: y and x have different lengths');
   const pairs = [];
   for (let i = 0; i < y.length; i += 1) {
     if (Number.isFinite(y[i]) && Number.isFinite(x[i])) pairs.push({ y: y[i], x: x[i] });
   }
-  if (pairs.length < 3) throw new RangeError(`findHedgeRatio : au moins 3 observations alignées, obtenu ${pairs.length}`);
+  if (pairs.length < 3) throw new RangeError(`findHedgeRatio: at least 3 aligned observations, got ${pairs.length}`);
   const xValues = pairs.map((pair) => pair.x);
   if (standardDeviation(xValues, { sample: false }) === 0) {
-    throw new RangeError('findHedgeRatio : x est constant (jambe de couverture plate)');
+    throw new RangeError('findHedgeRatio: x is constant (flat hedge leg)');
   }
   const design = pairs.map((pair) => [1, pair.x]);
   const fit = ols(pairs.map((pair) => pair.y), design);
@@ -398,8 +398,8 @@ export function findHedgeRatio(y, x) {
  * Retourne `{lag: p_value}`.
  */
 export function grangerTest(y, x, maxLag = 5) {
-  if (maxLag < 1) throw new RangeError(`grangerTest : maxLag >= 1, reçu ${maxLag}`);
-  if (y.length !== x.length) throw new RangeError('grangerTest : y et x de longueurs différentes');
+  if (maxLag < 1) throw new RangeError(`grangerTest: maxLag >= 1, received ${maxLag}`);
+  if (y.length !== x.length) throw new RangeError('grangerTest: y and x have different lengths');
   const n = y.length;
   const results = {};
   for (let lag = 1; lag <= maxLag; lag += 1) {
@@ -484,9 +484,9 @@ function nelderMead(objective, start, { iterations = 600, tolerance = 1e-10 } = 
  * α + β < 1 ; prévision de volatilité `h_{T+k} = ω + (α+β)^{k-1}(α ε_T² + β h_T)`.
  */
 export function fitGarch(returns, horizon = 5) {
-  if (horizon < 1) throw new RangeError(`fitGarch : horizon >= 1, reçu ${horizon}`);
+  if (horizon < 1) throw new RangeError(`fitGarch: horizon >= 1, received ${horizon}`);
   const r = Array.from(returns).filter((value) => Number.isFinite(value));
-  if (r.length < 50) throw new RangeError(`fitGarch : au moins 50 observations, obtenu ${r.length}`);
+  if (r.length < 50) throw new RangeError(`fitGarch: at least 50 observations, got ${r.length}`);
   const n = r.length;
   const sampleVar = standardDeviation(r, { sample: true }) ** 2;
   const objective = (params) => {
@@ -559,9 +559,9 @@ export function fitGarch(returns, horizon = 5) {
  * `smoothed_probabilities` est un tableau d'objets `{regime_0: p, regime_1: p}`.
  */
 export function fitMarkovRegime(returns, nRegimes = 2, switchingVariance = true) {
-  if (nRegimes < 2) throw new RangeError(`fitMarkovRegime : nRegimes >= 2, reçu ${nRegimes}`);
+  if (nRegimes < 2) throw new RangeError(`fitMarkovRegime: nRegimes >= 2, received ${nRegimes}`);
   const r = Array.from(returns).filter((value) => Number.isFinite(value));
-  if (r.length < 50) throw new RangeError(`fitMarkovRegime : au moins 50 observations finies, obtenu ${r.length}`);
+  if (r.length < 50) throw new RangeError(`fitMarkovRegime: at least 50 finite observations, got ${r.length}`);
   const n = r.length;
   const k = nRegimes;
   // Initialisation déterministe : quantiles de la volatilité locaux.
@@ -750,7 +750,7 @@ function logAdd(a, b) {
 export function heteroscedasticityTest(residuals, exog, significance = 0.05) {
   const e = Array.from(residuals);
   const X = exog.map((row) => Array.from(row));
-  if (e.length !== X.length) throw new RangeError('heteroscedasticityTest : longueurs résidus/exog différentes');
+  if (e.length !== X.length) throw new RangeError('heteroscedasticityTest: residual/exog lengths differ');
   const n = e.length;
   const squared = e.map((value) => value * value);
   // White (statsmodels `het_white`) : colonnes = produits paires i ≤ j de l'exog.
@@ -791,10 +791,10 @@ export function heteroscedasticityTest(residuals, exog, significance = 0.05) {
  * (vs ~2 % à `lags=1`) ; lire `ljung_box_p` par lag, pas un drapeau isolé.
  */
 export function autocorrelationTest(residuals, lags = 10, significance = 0.05) {
-  if (lags < 1) throw new RangeError(`autocorrelationTest : lags >= 1, reçu ${lags}`);
+  if (lags < 1) throw new RangeError(`autocorrelationTest: lags >= 1, received ${lags}`);
   const e = Array.from(residuals).filter((value) => Number.isFinite(value));
   if (lags >= e.length) {
-    throw new RangeError(`autocorrelationTest : lags doit être < nombre d'observations (${e.length})`);
+    throw new RangeError(`autocorrelationTest: lags must be < number of observations (${e.length})`);
   }
   const n = e.length;
   const eMean = mean(e);
@@ -841,7 +841,7 @@ export function autocorrelationTest(residuals, lags = 10, significance = 0.05) {
  * `severeThreshold` → 'severe', de `watchThreshold` → 'watch'.
  */
 export function vifTest(X, severeThreshold = 10.0, watchThreshold = 5.0) {
-  if (!X.length || !X[0] || !X[0].length) throw new RangeError('vifTest : au moins une colonne exigée');
+  if (!X.length || !X[0] || !X[0].length) throw new RangeError('vifTest: at least one column required');
   const nRows = X.length;
   const nCols = X[0].length;
   // Standardisation (défaut `standardize=True` de statsmodels ≥ 0.15) :
@@ -900,9 +900,9 @@ export function vifTest(X, severeThreshold = 10.0, watchThreshold = 5.0) {
  */
 export function bootstrapStatistic(data, statisticFunc, { nBootstrap = 10000, confidence = 0.95, seed = null } = {}) {
   const sample = Array.from(data).filter((value) => Number.isFinite(value));
-  if (!sample.length) throw new RangeError('bootstrapStatistic : échantillon vide');
-  if (nBootstrap < 1) throw new RangeError(`bootstrapStatistic : nBootstrap >= 1, reçu ${nBootstrap}`);
-  if (!(confidence > 0 && confidence < 1)) throw new RangeError(`bootstrapStatistic : confidence dans (0,1), reçu ${confidence}`);
+  if (!sample.length) throw new RangeError('bootstrapStatistic: empty sample');
+  if (nBootstrap < 1) throw new RangeError(`bootstrapStatistic: nBootstrap >= 1, received ${nBootstrap}`);
+  if (!(confidence > 0 && confidence < 1)) throw new RangeError(`bootstrapStatistic: confidence in (0,1), received ${confidence}`);
   const random = mulberry32(seed === null ? Math.floor(Math.random() * 2 ** 31) : seed);
   const n = sample.length;
   const bootstrapStats = [];

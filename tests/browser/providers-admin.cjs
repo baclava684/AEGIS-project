@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
 
 const base = process.env.PROVIDERS_UI_BASE_URL;
 const adminKey = process.env.PROVIDERS_UI_ADMIN_KEY;
-if (!base || !adminKey) throw new Error('PROVIDERS_UI_BASE_URL et PROVIDERS_UI_ADMIN_KEY requis (instance isolée).');
+if (!base || !adminKey) throw new Error('PROVIDERS_UI_BASE_URL and PROVIDERS_UI_ADMIN_KEY required (isolated instance).');
 const axeSource = process.env.AXE_TOOLS_DIR
   ? fs.readFileSync(createRequire(path.join(process.env.AXE_TOOLS_DIR, 'package.json')).resolve('axe-core/axe.min.js'), 'utf8')
   : null;
@@ -27,54 +27,54 @@ const SECRET = `ui_test_${Date.now()}_secret`;
         const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce', deviceScaleFactor: 1 });
         const page = await context.newPage();
         page.on('pageerror', (e) => errors.push(e.message));
-        await page.addInitScript((value) => localStorage.setItem('meridien_theme', value), theme);
-        const login = await context.request.post(`${base}/api/v1/auth/login`, { data: { api_key: adminKey }, headers: { 'X-Requested-With': 'meridien-spa' } });
+        await page.addInitScript((value) => localStorage.setItem('aegis_theme', value), theme);
+        const login = await context.request.post(`${base}/api/v1/auth/login`, { data: { api_key: adminKey }, headers: { 'X-Requested-With': 'aegis-spa' } });
         assert.equal(login.status(), 200);
         await page.goto(`${base}/admin`);
         const panel = page.locator('#providers');
-        await panel.getByRole('heading', { name: 'Fournisseurs de données et clés' }).waitFor();
+        await panel.getByRole('heading', { name: 'Data providers and keys' }).waitFor();
         await page.waitForFunction(() => !document.querySelector('#providers')?.hasAttribute('aria-busy') && document.querySelector('#providers [data-provider-card]'));
-        assert.equal(await panel.locator('[data-provider-card]').count(), 10, 'une fiche par fournisseur');
+        assert.equal(await panel.locator('[data-provider-card]').count(), 10, 'one card per provider');
 
         if (!mutated) {
           const requests = [];
           page.on('request', (r) => { if (r.method() === 'POST') requests.push({ url: r.url(), body: r.postData() || '' }); });
           // Enregistrement d'une clé : champ vidé, secret absent du DOM et des réponses.
           await panel.locator('#provider-key-id input[value="finnhub"] + span').click();
-          await panel.getByLabel('Clé API (écriture seule)').fill(SECRET);
+          await panel.getByLabel('API key (write-only)').fill(SECRET);
           const saved = page.waitForResponse((r) => r.url().endsWith('/providers/finnhub/credential'));
-          await panel.getByRole('button', { name: 'Chiffrer et enregistrer' }).click();
+          await panel.getByRole('button', { name: 'Encrypt and save' }).click();
           const res = await saved;
           assert.equal(res.status(), 201);
-          assert.ok(!(await res.text()).includes(SECRET), 'réponse sans secret');
-          await page.waitForFunction(() => document.querySelector('[data-provider-card="finnhub"]')?.textContent.includes('Coffre chiffré'));
-          assert.equal(await panel.getByLabel('Clé API (écriture seule)').inputValue(), '', 'champ vidé');
-          assert.ok(!(await page.content()).includes(SECRET), 'secret absent du DOM');
+          assert.ok(!(await res.text()).includes(SECRET), 'response without secret');
+          await page.waitForFunction(() => document.querySelector('[data-provider-card="finnhub"]')?.textContent.includes('Encrypted vault'));
+          assert.equal(await panel.getByLabel('API key (write-only)').inputValue(), '', 'field cleared');
+          assert.ok(!(await page.content()).includes(SECRET), 'secret absent from the DOM');
           const list = await (await context.request.get(`${base}/api/v1/admin/providers`)).text();
-          assert.ok(!list.includes(SECRET), 'liste API sans secret');
+          assert.ok(!list.includes(SECRET), 'API list without secret');
 
           // Test : ENABLE_LIVE_FETCH=false → aucun appel réseau, état jamais « vérifié ».
           await panel.locator('[data-provider-test="finnhub"]').click();
           await page.waitForFunction(() => document.querySelector('#providers-status')?.textContent.includes('ENABLE_LIVE_FETCH'));
           const finnhubRow = panel.locator('[data-provider-card="finnhub"]');
           const finnhubText = await finnhubRow.innerText();
-          assert.ok(/test non concluant/i.test(finnhubText), finnhubText);
+          assert.ok(/test inconclusive/i.test(finnhubText), finnhubText);
 
           // Désactivation : refus de la confirmation → aucun POST ; acceptation → état « Désactivé ».
           const before = requests.length;
           page.once('dialog', (d) => d.dismiss());
           await panel.locator('[data-provider-toggle="stooq"]').click();
           await page.waitForTimeout(150);
-          assert.equal(requests.length, before, 'confirmation refusée : aucune écriture');
+          assert.equal(requests.length, before, 'confirmation declined: no write');
           page.once('dialog', (d) => d.accept());
           await panel.locator('[data-provider-toggle="stooq"]').click();
-          await page.waitForFunction(() => document.querySelector('[data-provider-card="stooq"]')?.textContent.includes('Désactivé'));
+          await page.waitForFunction(() => document.querySelector('[data-provider-card="stooq"]')?.textContent.includes('Disabled'));
           page.once('dialog', (d) => d.accept());
           await panel.locator('[data-provider-revoke="finnhub"]').click();
           await page.waitForFunction(() => ![...document.querySelectorAll('[data-provider-revoke]')].length);
           await panel.locator('[data-provider-toggle="stooq"]').click();
           await page.waitForFunction(() => document.querySelector('[data-provider-toggle="stooq"]')?.dataset.enabled === '1');
-          assert.ok(requests.every((r) => !r.url.includes('finnhub.io')), 'aucune requête directe du navigateur vers un fournisseur');
+          assert.ok(requests.every((r) => !r.url.includes('finnhub.io')), 'no direct browser request to a provider');
           const audit = await (await context.request.get(`${base}/api/v1/admin/audit?limit=50`)).text();
           assert.ok(audit.includes('provider_credential_set') && audit.includes('provider_credential_revoke') && !audit.includes(SECRET));
           mutated = true;
@@ -102,7 +102,7 @@ const SECRET = `ui_test_${Date.now()}_secret`;
   const report = { checked_at: new Date().toISOString(), base_url_kind: 'isolated-local', checks, page_errors: errors };
   if (process.argv[2]) fs.writeFileSync(process.argv[2], `${JSON.stringify(report, null, 2)}\n`);
   console.log(JSON.stringify(report, null, 2));
-  assert.equal(errors.length, 0, 'aucune erreur JS');
-  assert.ok(checks.every((c) => !c.overflow), 'aucun débordement horizontal global');
-  if (axeSource) assert.ok(checks.every((c) => c.axe_violations.length === 0), 'aucune violation axe dans le panneau');
+  assert.equal(errors.length, 0, 'no JS error');
+  assert.ok(checks.every((c) => !c.overflow), 'no global horizontal overflow');
+  if (axeSource) assert.ok(checks.every((c) => c.axe_violations.length === 0), 'no axe violation in the panel');
 })().catch((err) => { console.error(err); process.exit(1); });

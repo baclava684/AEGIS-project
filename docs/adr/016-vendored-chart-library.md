@@ -1,28 +1,28 @@
-# ADR-016 — Graphique interactif : bibliothèque vendorisée en même origine
+# ADR-016 — Interactive chart: library vendored on the same origin
 
-- **Date** : 2026-12-21
-- **Statut** : accepté
-- **Périmètre** : `vendor/`, `src/web/vendorAssets.js`, fiche société
+- **Date**: 2026-12-21
+- **Status**: accepted
+- **Scope**: `vendor/`, `src/web/vendorAssets.js`, company brief
 
-## Contexte
+## Context
 
-La fiche société affichait un tracé SVG de 90 clôtures alors que la base contient jusqu'à 10 ans
-d'OHLCV. Un terminal d'analyse a besoin de chandeliers, volume, zoom, défilement et réticule. Les
-contrats du projet interdisent les CDN et exigent de justifier toute dépendance.
+The company brief displayed an SVG plot of 90 closes while the database holds up to 10 years
+of OHLCV. An analysis terminal needs candlesticks, volume, zoom, scrolling and crosshair. The
+project contracts forbid CDNs and require every dependency to be justified.
 
-## Décision
+## Decision
 
-- Adopter TradingView Lightweight Charts 5.4.0 (Apache-2.0, 200 Ko, zéro dépendance), copiée dans
-  `vendor/` avec licence, NOTICE et manifeste (intégrité du tarball npm, SHA-256 du fichier).
-- Servir le fichier sous `/vendor/lightweight-charts-<version>.js` (cache immuable) uniquement si
-  son SHA-256 correspond au manifeste ; sinon 503. Le build revérifie l'empreinte, impose un budget
-  de 90 Ko gzip et inscrit la bibliothèque dans la SBOM CycloneDX.
-- Chargement à la demande sur la fiche société ; le SVG reste le repli.
-- Nouvelle route `GET /api/v1/companies/{ticker}/history?range=` (valeurs inconnues à null).
+- Adopt TradingView Lightweight Charts 5.4.0 (Apache-2.0, 200 KB, zero dependencies), copied into
+  `vendor/` with licence, NOTICE and manifest (npm tarball integrity, SHA-256 of the file).
+- Serve the file under `/vendor/lightweight-charts-<version>.js` (immutable cache) only if
+  its SHA-256 matches the manifest; otherwise 503. The build re-checks the fingerprint, imposes a
+  budget of 90 KB gzip and records the library in the CycloneDX SBOM.
+- Loaded on demand on the company brief; the SVG remains the fallback.
+- New route `GET /api/v1/companies/{ticker}/history?range=` (unknown values set to null).
 
-## Conséquences
+## Consequences
 
-- Écarts écartés : ECharts (~1 Mo), Plotly (~3,5 Mo), visx (React).
-- La bibliothèque n'est pas suivie par Dependabot : mise à jour manuelle (remplacer le fichier,
-  recalculer le SHA-256 du manifeste ; les tests 103 vérifient la cohérence).
-- Le lien d'attribution TradingView est une exigence de licence et ne doit pas être masqué.
+- Discarded alternatives: ECharts (~1 MB), Plotly (~3.5 MB), visx (React).
+- The library is not tracked by Dependabot: manual update (replace the file,
+  recompute the SHA-256 in the manifest; tests 103 check consistency).
+- The TradingView attribution link is a licence requirement and must not be hidden.

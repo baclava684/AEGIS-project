@@ -50,7 +50,7 @@ function parseArguments(argv) {
     const token = argv[index];
     const next = () => {
       index += 1;
-      if (index >= argv.length) throw new Error(`Valeur manquante pour ${token}`);
+      if (index >= argv.length) throw new Error(`Missing value for ${token}`);
       return argv[index];
     };
     switch (token) {
@@ -76,7 +76,7 @@ function parseArguments(argv) {
       case '--json': options.json = true; break;
       case '--quiet': options.quiet = true; break;
       case '--help': case '-h': options.help = true; break;
-      default: throw new Error(`Option inconnue : ${token}`);
+      default: throw new Error(`Unknown option: ${token}`);
     }
   }
   return options;
@@ -84,12 +84,12 @@ function parseArguments(argv) {
 
 function describe(options) {
   return [
-    'AEGIS — étude de découverte (recherche historique uniquement, aucun ordre réel).',
+    'AEGIS — discovery study (historical research only, no real order).',
     '',
-    `  source        : ${options.input ? options.input : options.db ? `${options.db} (base AEGIS)` : 'panel synthétique'}`,
-    `  budget        : ${options.budget} candidats, ${options.folds} plis de recherche, ressource max ${options.maxResource}`,
-    `  validation    : ${options.validationFolds} plis indépendants, ${options.maxValidationCandidates} candidats max`,
-    `  holdout final : ${options.holdout ? 'oui (accès unique)' : 'non'}`,
+    `  source        : ${options.input ? options.input : options.db ? `${options.db} (AEGIS database)` : 'synthetic panel'}`,
+    `  budget        : ${options.budget} candidates, ${options.folds} search folds, max resource ${options.maxResource}`,
+    `  validation    : ${options.validationFolds} independent folds, ${options.maxValidationCandidates} candidates max`,
+    `  final holdout : ${options.holdout ? 'yes (single access)' : 'no'}`,
     `  graine        : ${options.seed}`,
     '',
   ].join('\n');
@@ -111,7 +111,7 @@ function loadBars(options) {
       return {
         bars,
         provenance: ingestionProvenance({ format: 'sqlite', source: options.db, path: options.db, rows: bars.length, errors: [] }),
-        dataset: { source: 'meridien-db', timeframe: '1d' },
+        dataset: { source: 'aegis-db', timeframe: '1d' },
       };
     } finally {
       db.close();
@@ -133,8 +133,8 @@ function loadBars(options) {
       rows_read: bars.length,
       rejected_or_unparseable: 0,
       note: options.predictive
-        ? `autocorrélation de lag ${options.signalLag} injectée : sert à tester la puissance de détection, pas une performance de marché`
-        : 'marche aléatoire : sert à vérifier l’absence de faux positifs',
+        ? `lag-${options.signalLag} autocorrelation injected: used to test detection power, not a market performance`
+        : 'random walk: used to check for the absence of false positives',
       read_at: new Date().toISOString(),
     },
     dataset: { source: 'synthetic' },
@@ -170,16 +170,16 @@ function buildConfig(options, artifactsDir) {
 function renderReport({ options, provenance, result, config }) {
   const summary = result.summary;
   const lines = [];
-  lines.push('# Étude de découverte — rapport d’exécution');
+  lines.push('# Discovery study — run report');
   lines.push('');
-  lines.push(`Générée le ${new Date().toISOString()} — **recherche historique uniquement, aucun ordre passé**.`);
+  lines.push(`Generated on ${new Date().toISOString()} — **historical research only, no order placed**.`);
   lines.push('');
-  lines.push('## 1. Données et provenance');
+  lines.push('## 1. Data and provenance');
   lines.push('');
-  lines.push(`- Source : \`${provenance.source}\` (format ${provenance.format})`);
-  lines.push(`- Lignes lues : ${provenance.rows_read} ; rejetées non parseables : ${provenance.rejected_or_unparseable}`);
-  lines.push(`- Jeu de données : \`${summary.dataset_id}\``);
-  lines.push(`- Statut qualité : ${result.prepared.quality.status} ; doublons ${result.prepared.quality.duplicate_rows}, lignes rejetées ${result.prepared.quality.rejected_rows}`);
+  lines.push(`- Source: \`${provenance.source}\` (format ${provenance.format})`);
+  lines.push(`- Rows read: ${provenance.rows_read}; rejected as unparseable: ${provenance.rejected_or_unparseable}`);
+  lines.push(`- Dataset: \`${summary.dataset_id}\``);
+  lines.push(`- Quality status: ${result.prepared.quality.status}; duplicates ${result.prepared.quality.duplicate_rows}, rejected rows ${result.prepared.quality.rejected_rows}`);
   if (provenance.note) lines.push(`- Note : ${provenance.note}`);
   lines.push('');
   lines.push('## 2. Configuration');
@@ -196,27 +196,27 @@ function renderReport({ options, provenance, result, config }) {
   }, null, 2));
   lines.push('```');
   lines.push('');
-  lines.push('## 3. Compteurs (distincts)');
+  lines.push('## 3. Counters (distinct)');
   lines.push('');
-  lines.push('| Étape | Valeur |');
+  lines.push('| Stage | Value |');
   lines.push('| --- | --- |');
-  lines.push(`| Candidats générés | ${summary.generated_candidates} |`);
-  lines.push(`| Expériences enregistrées | ${summary.experiments_total} |`);
-  lines.push(`| Expériences terminées | ${summary.status_counts.completed ?? 0} |`);
-  lines.push(`| Élaguées | ${summary.status_counts.pruned ?? 0} |`);
-  lines.push(`| Rejetées | ${summary.status_counts.rejected ?? 0} |`);
-  lines.push(`| Échouées (conservées) | ${summary.status_counts.failed ?? 0} |`);
-  lines.push(`| Passes du crible initial | ${summary.initial_screen_passes} |`);
-  lines.push(`| Validées indépendamment | ${summary.independently_validated} |`);
-  lines.push(`| Holdout final consommé | ${summary.holdout_locked ? 'oui' : 'non'} |`);
+  lines.push(`| Candidates generated | ${summary.generated_candidates} |`);
+  lines.push(`| Experiments recorded | ${summary.experiments_total} |`);
+  lines.push(`| Experiments completed | ${summary.status_counts.completed ?? 0} |`);
+  lines.push(`| Pruned | ${summary.status_counts.pruned ?? 0} |`);
+  lines.push(`| Rejected | ${summary.status_counts.rejected ?? 0} |`);
+  lines.push(`| Failed (kept) | ${summary.status_counts.failed ?? 0} |`);
+  lines.push(`| Initial screen passes | ${summary.initial_screen_passes} |`);
+  lines.push(`| Independently validated | ${summary.independently_validated} |`);
+  lines.push(`| Final holdout consumed | ${summary.holdout_locked ? 'yes' : 'no'} |`);
   lines.push('');
-  lines.push(`Durée : ${summary.duration_ms} ms. Front de Pareto : ${summary.search.pareto_size} point(s).`);
+  lines.push(`Duration: ${summary.duration_ms} ms. Pareto front: ${summary.search.pareto_size} point(s).`);
   lines.push('');
-  lines.push('## 4. Front de Pareto (meilleurs scores, non modèles sélectionnés)');
+  lines.push('## 4. Pareto front (best scores, not selected models)');
   lines.push('');
-  if (!summary.search.pareto.length) lines.push('_Aucun point admissible._');
+  if (!summary.search.pareto.length) lines.push('_No admissible point._');
   else {
-    lines.push('| Type | IC rang | Sharpe portefeuille | Pire drawdown % | Score crible |');
+    lines.push('| Type | Rank IC | Portfolio Sharpe | Worst drawdown % | Screening score |');
     lines.push('| --- | --- | --- | --- | --- |');
     for (const point of summary.search.pareto.slice(0, 10)) {
       const objectives = point.objectives || {};
@@ -224,17 +224,17 @@ function renderReport({ options, provenance, result, config }) {
     }
   }
   lines.push('');
-  lines.push('## 5. Validation indépendante');
+  lines.push('## 5. Independent validation');
   lines.push('');
-  if (!summary.independent_validation) lines.push('_Aucune validation exécutée._');
+  if (!summary.independent_validation) lines.push('_No validation run._');
   else {
     const validation = summary.independent_validation;
-    lines.push(`- Testés : ${validation.tested} ; validés : ${validation.validated} (sur ${validation.trial_count} essais de recherche déclarés pour la correction FDR)`);
-    if (validation.fdr) lines.push(`- FDR ${validation.fdr.method} : ${validation.fdr.rejected}/${validation.fdr.tested} rejetés à alpha ${config.validation.fdrAlpha}`);
+    lines.push(`- Tested: ${validation.tested}; validated: ${validation.validated} (out of ${validation.trial_count} search trials declared for the FDR correction)`);
+    if (validation.fdr) lines.push(`- FDR ${validation.fdr.method}: ${validation.fdr.rejected}/${validation.fdr.tested} rejected at alpha ${config.validation.fdrAlpha}`);
     if (validation.pbo) lines.push(`- PBO : ${format(validation.pbo.pbo)} (${validation.pbo.interpretation}, ${validation.pbo.combinations} combinaisons)`);
     if (validation.reality_check) lines.push(`- White reality check : p = ${format(validation.reality_check.p_value)}`);
     lines.push('');
-    lines.push('| Candidat | Décision | q-value | IC rang | Sharpe | Contrôles |');
+    lines.push('| Candidate | Decision | q-value | Rank IC | Sharpe | Checks |');
     lines.push('| --- | --- | --- | --- | --- | --- |');
     for (const item of validation.evaluations) {
       lines.push(`| ${item.candidate.model?.type ?? '?'} | ${item.decision ?? '?'} | ${format(item.q_value)} | ${format(item.rank_ic)} | ${format(item.portfolio_sharpe)} | ${item.checks ? Object.entries(item.checks).map(([key, value]) => `${key}=${value ? 'oui' : 'non'}`).join(', ') : '—'} |`);
@@ -243,20 +243,20 @@ function renderReport({ options, provenance, result, config }) {
   lines.push('');
   lines.push('## 6. Holdout final');
   lines.push('');
-  if (!summary.final_holdout) lines.push('_Non exécuté._');
+  if (!summary.final_holdout) lines.push('_Not run._');
   else {
     const holdout = summary.final_holdout;
-    lines.push(`- Expérience : \`${holdout.experiment_id}\``);
+    lines.push(`- Experiment: \`${holdout.experiment_id}\``);
     lines.push(`- IC rang : ${format(holdout.rank_ic)} ; p = ${format(holdout.p_value)}`);
-    lines.push(`- Sharpe portefeuille : ${format(holdout.portfolio_sharpe)} ; rendement total : ${format(holdout.total_return_pct)} %`);
+    lines.push(`- Portfolio Sharpe: ${format(holdout.portfolio_sharpe)}; total return: ${format(holdout.total_return_pct)}%`);
     lines.push(`- Artefact : \`${holdout.artifact.path}\` (sha256 ${holdout.artifact.sha256.slice(0, 16)}…)`);
   }
   lines.push('');
-  lines.push('## 7. Limites');
+  lines.push('## 7. Limits');
   lines.push('');
-  lines.push('- Le front de Pareto et les scores proviennent d’un seul jeu de données : ils ne constituent pas une preuve de performance future.');
-  lines.push('- Les coûts sont paramétrés explicitement mais restent des hypothèses ; aucun carnet d’ordres réel n’est simulé.');
-  lines.push('- Les échecs et rejets sont conservés dans la base de recherche du run ; ils ne sont jamais supprimés.');
+  lines.push('- The Pareto front and the scores come from a single dataset: they are not evidence of future performance.');
+  lines.push('- Costs are set explicitly but remain assumptions; no real order book is simulated.');
+  lines.push('- Failures and rejections are kept in the run’s research database; they are never deleted.');
   lines.push('');
   return lines.join('\n');
 }
@@ -270,7 +270,7 @@ function format(value) {
 async function main() {
   const options = parseArguments(process.argv.slice(2));
   if (options.help) {
-    console.log(describe({ ...options, input: null, db: null, holdout: false, budget: 8, folds: 3, maxResource: 2, validationFolds: 3, maxValidationCandidates: 2, seed: 20261203 }) + '\nOptions : --input, --db, --symbols, --days, --seed, --budget, --folds, --max-resource, --reduction-factor, --validation-folds, --max-validation-candidates, --models, --cost-bps, --slippage-bps, --holdout, --predictive, --signal-lag, --dry-run, --out, --json, --quiet');
+    console.log(describe({ ...options, input: null, db: null, holdout: false, budget: 8, folds: 3, maxResource: 2, validationFolds: 3, maxValidationCandidates: 2, seed: 20261203 }) + '\nOptions: --input, --db, --symbols, --days, --seed, --budget, --folds, --max-resource, --reduction-factor, --validation-folds, --max-validation-candidates, --models, --cost-bps, --slippage-bps, --holdout, --predictive, --signal-lag, --dry-run, --out, --json, --quiet');
     return;
   }
   if (!options.quiet) console.log(describe(options));
@@ -278,9 +278,9 @@ async function main() {
   const artifactsDir = path.join(runRoot, 'artifacts');
   const researchDb = path.join(runRoot, 'research.db');
   const loaded = loadBars(options);
-  if (!loaded.bars.length) throw new Error('Aucune barre chargée : vérifier le fichier ou les symboles demandés.');
+  if (!loaded.bars.length) throw new Error('No bar loaded: check the file or the requested symbols.');
   const config = buildConfig(options, artifactsDir);
-  const engine = new DiscoveryEngine({ dbPath: researchDb, config, codeCommit: process.env.MERIDIAN_CODE_COMMIT || null });
+  const engine = new DiscoveryEngine({ dbPath: researchDb, config, codeCommit: process.env.AEGIS_CODE_COMMIT || null });
   try {
     if (options.dryRun) {
       const prepared = engine.prepareDataset(loaded.bars, loaded.dataset);
@@ -297,9 +297,9 @@ async function main() {
       };
       if (options.json) process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
       else {
-        console.log(`Essai à blanc : ${output.rows} lignes, ${output.symbols} symboles, qualité ${output.quality.status}.`);
-        console.log(`Holdout réservé : ${output.holdout.start_date} → ${output.holdout.end_date} (${output.holdout.rows} lignes).`);
-        console.log(`Candidats qui seraient lancés : ${output.candidates_would_generate} (${[...new Set(output.model_types)].join(', ')}).`);
+        console.log(`Dry run: ${output.rows} rows, ${output.symbols} symbols, quality ${output.quality.status}.`);
+        console.log(`Reserved holdout: ${output.holdout.start_date} → ${output.holdout.end_date} (${output.holdout.rows} rows).`);
+        console.log(`Candidates that would be launched: ${output.candidates_would_generate} (${[...new Set(output.model_types)].join(', ')}).`);
       }
       return;
     }
@@ -308,7 +308,7 @@ async function main() {
     let holdoutError = null;
     if (options.holdout) {
       if (!result.validation?.validated?.length) {
-        holdoutError = 'aucun candidat validé indépendamment : holdout non consommé (règle de gouvernance)';
+        holdoutError = 'no independently validated candidate: holdout not consumed (governance rule)';
       } else {
         const best = result.validation.validated[0];
         try {
@@ -379,10 +379,10 @@ async function main() {
     }, null, 2)}\n`);
     if (options.json) process.stdout.write(`${JSON.stringify(finalSummary, null, 2)}\n`);
     else {
-      console.log(`Étude terminée : ${finalSummary.experiments_total} expériences, ${finalSummary.initial_screen_passes} passes du crible, ${finalSummary.independently_validated} validation(s) indépendante(s).`);
-      if (options.holdout) console.log(holdoutError ? `Holdout : ${holdoutError}` : 'Holdout final évalué une seule fois (voir rapport).');
+      console.log(`Study completed: ${finalSummary.experiments_total} experiments, ${finalSummary.initial_screen_passes} screen passes, ${finalSummary.independently_validated} independent validation(s).`);
+      if (options.holdout) console.log(holdoutError ? `Holdout : ${holdoutError}` : 'Final holdout evaluated only once (see report).');
       console.log(`Rapport : ${path.join(runRoot, 'REPORT.md')}`);
-      console.log(`Synthèse : ${path.join(runRoot, 'summary.json')}`);
+      console.log(`Summary: ${path.join(runRoot, 'summary.json')}`);
       console.log(`Base de recherche : ${researchDb}`);
     }
   } finally {
@@ -391,7 +391,7 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(`Échec de l’étude : ${error?.message || error}`);
-  if (process.env.MERIDIAN_DEBUG) console.error(error?.stack || error);
+  console.error(`Study failed: ${error?.message || error}`);
+  if (process.env.AEGIS_DEBUG) console.error(error?.stack || error);
   process.exitCode = 1;
 });

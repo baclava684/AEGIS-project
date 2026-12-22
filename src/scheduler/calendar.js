@@ -105,7 +105,7 @@ function nextWindowStart(afterMs, schedule, timeZone) {
     if (dayAllowed && candidate.getTime() > afterMs) return candidate;
     cursor = addDays(cursor, 1);
   }
-  throw new Error('Aucune fenêtre de planification trouvée dans les 8 prochains jours.');
+  throw new Error('No scheduling window found in the next 8 days.');
 }
 
 /** Prochain instant d'exécution d'une `schedule`, strictement après `from`. */
@@ -130,7 +130,7 @@ export function nextRunAt(schedule, from = new Date(), timeZone = 'Europe/Paris'
       if (dayAllowed && candidate.getTime() > fromMs) return candidate;
       cursor = addDays(cursor, 1);
     }
-    throw new Error('Aucun jour de planification trouvé dans les 8 prochains jours.');
+    throw new Error('No scheduling day found in the next 8 days.');
   }
 
   if (schedule.weeklyAt) {
@@ -142,20 +142,20 @@ export function nextRunAt(schedule, from = new Date(), timeZone = 'Europe/Paris'
       if (dayAllowed && candidate.getTime() > fromMs) return candidate;
       cursor = addDays(cursor, 1);
     }
-    throw new Error('Aucun jour de planification trouvé dans les 8 prochains jours.');
+    throw new Error('No scheduling day found in the next 8 days.');
   }
 
-  throw new Error('Schedule invalide : everyMs, dailyAt ou weeklyAt attendu.');
+  throw new Error('Invalid schedule: everyMs, dailyAt or weeklyAt expected.');
 }
 
 /** Libellé lisible d'une `schedule` (pour l'API d'administration). */
 export function describeSchedule(schedule) {
   if (schedule.everyMs) {
-    const base = `toutes les ${Math.round(schedule.everyMs / 1000)} s`;
+    const base = `every ${Math.round(schedule.everyMs / 1000)} s`;
     const win = [schedule.from, schedule.to].filter(Boolean).join('–');
     return win ? `${base} (${win})` : base;
   }
-  if (schedule.dailyAt) return `quotidien ${schedule.dailyAt}`;
-  if (schedule.weeklyAt) return `hebdomadaire ${WEEKDAYS[schedule.weeklyAt.weekday]} ${schedule.weeklyAt.at}`;
-  return 'inconnu';
+  if (schedule.dailyAt) return `daily ${schedule.dailyAt}`;
+  if (schedule.weeklyAt) return `weekly ${WEEKDAYS[schedule.weeklyAt.weekday]} ${schedule.weeklyAt.at}`;
+  return 'unknown';
 }

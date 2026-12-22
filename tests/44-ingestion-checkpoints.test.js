@@ -28,8 +28,8 @@ test('Checkpoint : validation, upsert idempotent, isolation source et migration 
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM ingestion_checkpoints').get().n,2);
     assert.equal(readIngestionCheckpoint(db,'insider_edgar').nextTicker,'BBB');
     assert.ok(Date.parse(readIngestionCheckpoint(db,'insider_edgar').updatedAt));
-    for(const source of ["' OR 1=1",'',null])assert.throws(()=>writeIngestionCheckpoint(db,source,'AAA'),/invalide/);
-    for(const ticker of ['../../etc','A'.repeat(25),42,undefined])assert.throws(()=>writeIngestionCheckpoint(db,'insider_edgar',ticker),/invalide/);
+    for(const source of ["' OR 1=1",'',null])assert.throws(()=>writeIngestionCheckpoint(db,source,'AAA'),/[Ii]nvalid/);
+    for(const ticker of ['../../etc','A'.repeat(25),42,undefined])assert.throws(()=>writeIngestionCheckpoint(db,'insider_edgar',ticker),/[Ii]nvalid/);
     writeIngestionCheckpoint(db,'insider_edgar',null);
     assert.equal(readIngestionCheckpoint(db,'insider_edgar').nextTicker,null);
     assert.equal(readIngestionCheckpoint(db,'other_source').nextTicker,'CCC');
@@ -42,7 +42,7 @@ test('Checkpoint : validation, upsert idempotent, isolation source et migration 
 });
 
 test('Checkpoint : reprise vérifiée par nouveau processus, nouvelle connexion et nouvel adaptateur',async()=>{
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'meridien-checkpoint-'));
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'aegis-checkpoint-'));
   const dbPath=path.join(tmp,'db.sqlite');
   let db=openDatabase(dbPath);migrateUp(db);seedWatchlist(db);
   const reached=[];

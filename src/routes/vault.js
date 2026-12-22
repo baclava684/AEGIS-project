@@ -11,7 +11,7 @@ import { sendJson } from '../http/responses.js';
 /** Détail d'audit sans secret : champs modifiés, jamais leurs valeurs sensibles. */
 function auditFields(body) {
   if (!body || typeof body !== 'object') return [];
-  return Object.keys(body).filter((k) => k !== 'rest_key').concat(body.rest_key ? ['rest_key (remplacée)'] : []).slice(0, 12);
+  return Object.keys(body).filter((k) => k !== 'rest_key').concat(body.rest_key ? ['rest_key (replaced)'] : []).slice(0, 12);
 }
 
 export async function handle(c) {

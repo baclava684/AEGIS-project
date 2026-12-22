@@ -67,7 +67,7 @@ test('VaR glissante : échantillons insuffisants ou invalides → statut explici
 
   const invalid = rollingVarBacktest(gaussian(1, 1000, 0.01), { window: 10 });
   assert.equal(invalid.status, 'insufficient_data');
-  assert.match(invalid.reason, /Fenêtre invalide/);
+  assert.match(invalid.reason, /Invalid window/);
 
   const empty = rollingVarBacktest([]);
   assert.equal(empty.status, 'insufficient_data');

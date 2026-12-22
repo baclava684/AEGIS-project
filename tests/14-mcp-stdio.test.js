@@ -19,7 +19,7 @@ function tmpEnv(tmp) {
     ENABLE_SCHEDULER: 'false',
     ENABLE_LIVE_FETCH: 'false',
   };
-  delete env.MERIDIEN_API_KEY;
+  delete env.AEGIS_API_KEY;
   return env;
 }
 
@@ -29,7 +29,7 @@ function tmpEnv(tmp) {
  */
 function spawnServer(env, withKey) {
   const child = spawn(process.execPath, [SCRIPT], {
-    env: withKey ? { ...env, MERIDIEN_API_KEY: withKey } : env,
+    env: withKey ? { ...env, AEGIS_API_KEY: withKey } : env,
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   const messages = [];
@@ -65,7 +65,7 @@ async function stop(child) {
 }
 
 test('MCP stdio : parcours JSON-RPC complet sur une instance isolée (initialize, tools, erreurs métier)', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-mcp14-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-mcp14-'));
   const env = tmpEnv(tmp);
   const { child, messages, send, waitFor } = spawnServer(env, ADMIN_KEY);
   try {
@@ -77,7 +77,7 @@ test('MCP stdio : parcours JSON-RPC complet sur une instance isolée (initialize
     const init = byId(1);
     const list = byId(2);
     assert.ok(init && list, `réponses initialize (id 1) et tools/list (id 2) reçues : ${messages.map((m) => m.id).join(',')}`);
-    assert.equal(init.result.serverInfo.name, 'meridien-mcp');
+    assert.equal(init.result.serverInfo.name, 'aegis-mcp');
     assert.ok(typeof init.result.protocolVersion === 'string' && init.result.protocolVersion.length > 0);
     assert.deepEqual(init.result.capabilities, { tools: {} });
     assert.equal(list.id, 2);
@@ -135,10 +135,10 @@ test('MCP stdio : parcours JSON-RPC complet sur une instance isolée (initialize
     const badHorizon = byId(7);
     const missingAutoBody = byId(8);
     assert.equal(unknown.id, 3);
-    assert.match(unknown.error.message, /inconnu/i);
+    assert.match(unknown.error.message, /unknown/i);
     assert.equal(unknown.error.data.status, 404);
     assert.equal(missing.id, 4);
-    assert.match(missing.error.message, /introuvable/i);
+    assert.match(missing.error.message, /not found/i);
     assert.equal(missing.error.data.status, 404);
     assert.equal(method.id, 5);
     assert.equal(method.error.code, -32601);
@@ -157,11 +157,11 @@ test('MCP stdio : parcours JSON-RPC complet sur une instance isolée (initialize
 });
 
 test('MCP stdio : une clé révoquée est refusée en cours de session et une clé restreinte ne peut pas écrire', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-mcp14b-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-mcp14b-'));
   const env = tmpEnv(tmp);
   try {
     // 1) Une clé de lecture seule ne peut pas exécuter d'outil d'écriture
-    const readOnly = spawnServer({ ...env, MERIDIEN_API_KEY: ADMIN_KEY }, ADMIN_KEY);
+    const readOnly = spawnServer({ ...env, AEGIS_API_KEY: ADMIN_KEY }, ADMIN_KEY);
     readOnly.send({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_open_forecasts', arguments: {} } });
     await readOnly.waitFor(1);
     await stop(readOnly.child);

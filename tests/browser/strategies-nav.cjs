@@ -7,7 +7,7 @@ const { createRequire } = require('node:module');
 const { chromium } = require('playwright');
 
 const base = process.env.NAV_UI_BASE_URL;
-if (!base) throw new Error('NAV_UI_BASE_URL requis (instance isolée).');
+if (!base) throw new Error('NAV_UI_BASE_URL required (isolated instance).');
 const axeSource = process.env.AXE_TOOLS_DIR
   ? fs.readFileSync(createRequire(path.join(process.env.AXE_TOOLS_DIR, 'package.json')).resolve('axe-core/axe.min.js'), 'utf8')
   : null;
@@ -22,19 +22,19 @@ const axeSource = process.env.AXE_TOOLS_DIR
         const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce', deviceScaleFactor: 1 });
         const page = await context.newPage();
         page.on('pageerror', (e) => errors.push(e.message));
-        await page.addInitScript((value) => localStorage.setItem('meridien_theme', value), theme);
+        await page.addInitScript((value) => localStorage.setItem('aegis_theme', value), theme);
         await page.goto(`${base}/strategies`);
-        await page.getByRole('navigation', { name: 'Sections des stratégies' }).waitFor();
+        await page.getByRole('navigation', { name: 'Strategy sections' }).waitFor();
         // Discord n'est plus dans « Signaux » mais sous Stratégies (groupe Analyses).
         assert.equal(await page.locator('#nav-menu-laboratoire a[href="/discord"]').count(), 0);
         assert.equal(await page.locator('#nav-menu-intelligence a[href="/discord"]').count(), 1);
-        await page.getByRole('navigation', { name: 'Sections des stratégies' }).getByRole('link', { name: 'Idées Discord' }).click();
+        await page.getByRole('navigation', { name: 'Strategy sections' }).getByRole('link', { name: 'Discord ideas' }).click();
         await page.waitForFunction(() => location.pathname === '/discord');
         await page.getByRole('heading', { level: 1 }).waitFor();
         assert.equal(await page.locator('#main-nav a[href="/discord"]').getAttribute('aria-current'), 'page');
-        assert.equal(await page.locator('#nav-menu-intelligence').evaluate((el) => el.classList.contains('is-active')), true, 'groupe parent actif');
-        assert.equal(await page.getByRole('navigation', { name: 'Sections des stratégies' }).getByRole('link', { name: 'Idées Discord' }).getAttribute('aria-current'), 'page');
-        assert.ok(await page.getByRole('link', { name: 'Stratégies' }).first().isVisible(), 'fil d’Ariane vers Stratégies');
+        assert.equal(await page.locator('#nav-menu-intelligence').evaluate((el) => el.classList.contains('is-active')), true, 'parent group active');
+        assert.equal(await page.getByRole('navigation', { name: 'Strategy sections' }).getByRole('link', { name: 'Discord ideas' }).getAttribute('aria-current'), 'page');
+        assert.ok(await page.getByRole('link', { name: 'Strategies' }).first().isVisible(), 'breadcrumb to Strategies');
         await page.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });
         await page.waitForTimeout(300);
         let axeViolations = null;
@@ -54,7 +54,7 @@ const axeSource = process.env.AXE_TOOLS_DIR
   const report = { checked_at: new Date().toISOString(), base_url_kind: 'isolated-local', checks, page_errors: errors };
   if (process.argv[2]) fs.writeFileSync(process.argv[2], `${JSON.stringify(report, null, 2)}\n`);
   console.log(JSON.stringify(report, null, 2));
-  assert.equal(errors.length, 0, 'aucune erreur JS');
-  assert.ok(checks.every((c) => !c.overflow), 'aucun débordement horizontal global');
-  if (axeSource) assert.ok(checks.every((c) => c.axe_violations.length === 0), 'aucune violation axe');
+  assert.equal(errors.length, 0, 'no JS error');
+  assert.ok(checks.every((c) => !c.overflow), 'no global horizontal overflow');
+  if (axeSource) assert.ok(checks.every((c) => c.axe_violations.length === 0), 'no axe violation');
 })().catch((err) => { console.error(err); process.exit(1); });

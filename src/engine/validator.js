@@ -3,42 +3,42 @@ const VALID_EPISTEMIC_TAGS = new Set(['FAIT', 'ESTIMATION', 'HYPOTHÈSE', 'HYPOT
 
 export function validateForecast(fc) {
   const errors = [];
-  if (!fc || typeof fc !== 'object') return { valid: false, errors: ['forecast vide'] };
-  if (!fc.id || !fc.ticker) errors.push('id et ticker obligatoires');
-  if (!(fc.p10 < fc.p50 && fc.p50 < fc.p90)) errors.push('fourchette invalide : p10 < p50 < p90 requis');
-  if (typeof fc.confidence !== 'number' || fc.confidence <= 0 || fc.confidence >= 1) errors.push('confidence doit être dans ]0, 1[');
-  if (!Array.isArray(fc.invalidation) || fc.invalidation.length === 0) errors.push('au moins une condition d’invalidation requise');
-  if (!fc.epistemic || !Array.isArray(fc.epistemic.faits) || fc.epistemic.faits.length === 0) errors.push('au moins un [FAIT] épistémique requis');
-  if (!fc.epistemic || !Array.isArray(fc.epistemic.estimations) || fc.epistemic.estimations.length === 0) errors.push('au moins une [ESTIMATION] épistémique requise');
-  if (!fc.epistemic || !Array.isArray(fc.epistemic.hypotheses) || fc.epistemic.hypotheses.length === 0) errors.push('au moins une [HYPOTHÈSE] épistémique requise');
-  if (!Array.isArray(fc.sources) || fc.sources.length === 0) errors.push('sources datées obligatoires');
+  if (!fc || typeof fc !== 'object') return { valid: false, errors: ['empty forecast'] };
+  if (!fc.id || !fc.ticker) errors.push('id and ticker are required');
+  if (!(fc.p10 < fc.p50 && fc.p50 < fc.p90)) errors.push('invalid range: p10 < p50 < p90 required');
+  if (typeof fc.confidence !== 'number' || fc.confidence <= 0 || fc.confidence >= 1) errors.push('confidence must be in ]0, 1[');
+  if (!Array.isArray(fc.invalidation) || fc.invalidation.length === 0) errors.push('at least one invalidation condition is required');
+  if (!fc.epistemic || !Array.isArray(fc.epistemic.faits) || fc.epistemic.faits.length === 0) errors.push('at least one epistemic [FACT] is required');
+  if (!fc.epistemic || !Array.isArray(fc.epistemic.estimations) || fc.epistemic.estimations.length === 0) errors.push('at least one epistemic [ESTIMATE] is required');
+  if (!fc.epistemic || !Array.isArray(fc.epistemic.hypotheses) || fc.epistemic.hypotheses.length === 0) errors.push('at least one epistemic [HYPOTHESIS] is required');
+  if (!Array.isArray(fc.sources) || fc.sources.length === 0) errors.push('dated sources are required');
   return { valid: errors.length === 0, errors };
 }
 
 export function validateRecommendation(reco) {
   const errors = [];
-  if (!reco || typeof reco !== 'object') return { valid: false, errors: ['recommendation vide'] };
-  if (!VALID_ACTIONS.has(reco.action)) errors.push(`action invalide : ${reco.action}`);
-  if (!reco.forecast_id) errors.push('forecast_id obligatoire');
-  if (!reco.invalidation_level || String(reco.invalidation_level).trim().length < 4) errors.push('invalidation_level obligatoire');
+  if (!reco || typeof reco !== 'object') return { valid: false, errors: ['empty recommendation'] };
+  if (!VALID_ACTIONS.has(reco.action)) errors.push(`invalid action: ${reco.action}`);
+  if (!reco.forecast_id) errors.push('forecast_id required');
+  if (!reco.invalidation_level || String(reco.invalidation_level).trim().length < 4) errors.push('invalidation_level required');
   if (!reco.review_date) {
-    errors.push('review_date obligatoire');
+    errors.push('review_date required');
   } else {
     const diffDays = (Date.parse(reco.review_date) - Date.now()) / 86400000;
     if (Number.isNaN(diffDays) || diffDays > 31) {
-      errors.push('review_date doit être une date valide à <= 30 jours');
+      errors.push('review_date must be a valid date within <= 30 days');
     }
   }
-  if (!reco.thesis || reco.thesis.length > 280) errors.push('thèse obligatoire (<= 280 caractères)');
+  if (!reco.thesis || reco.thesis.length > 280) errors.push('thesis is required (<= 280 characters)');
   if (!Array.isArray(reco.arguments) || reco.arguments.length < 3) {
-    errors.push('au moins 3 arguments étiquetés obligatoires');
+    errors.push('at least 3 tagged arguments are required');
   } else {
     for (const arg of reco.arguments) {
       if (!arg.tag || !VALID_EPISTEMIC_TAGS.has(String(arg.tag).toUpperCase())) {
-        errors.push(`étiquette épistémique invalide sur argument : ${arg.tag}`);
+        errors.push(`invalid epistemic tag on argument: ${arg.tag}`);
       }
       if (!arg.text || arg.text.trim().length < 10) {
-        errors.push('texte d’argument trop court');
+        errors.push('argument text too short');
       }
     }
   }
@@ -70,7 +70,7 @@ export function applyDiscordGuardrail(action, drivers) {
       action: 'surveiller',
       downgraded: true,
       discordShare: Number(discordShare.toFixed(4)),
-      reason: 'Garde-fou Discord : contribution > 35 % sans corroboration par une couche dure disponible (fondamentaux/dividendes/secteur validé).',
+      reason: 'Discord safeguard: contribution > 35% without corroboration from an available hard layer (validated fundamentals/dividends/sector).',
     };
   }
 
@@ -93,6 +93,6 @@ export function applyDirectionalGate(action, { validated = false } = {}) {
     action: 'surveiller',
     gated: true,
     original_action: action,
-    reason: 'Signal directionnel non validé (TD-001) : sur 10 ans de cours parisiens, le sens de la médiane ne bat ni le hasard ni une règle constante. Seule la fourchette P10–P90 est publiée.',
+    reason: 'Unvalidated directional signal (TD-001): over 10 years of Paris prices, the direction of the median beats neither chance nor a constant rule. Only the P10–P90 range is published.',
   };
 }

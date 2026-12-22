@@ -18,7 +18,7 @@ export async function handle(c) {
     const principal = authorizeAdmin(req, res);
     if (!principal) return true;
     const body = (await readJsonBody(req, 4096)) ?? {};
-    if (typeof body !== 'object' || Array.isArray(body)) return sendJson(res, 400, { error: 'Objet JSON attendu.' });
+    if (typeof body !== 'object' || Array.isArray(body)) return sendJson(res, 400, { error: 'JSON object expected.' });
     let created;
     try {
       created = security.createApiKey({ name: body.name, scopes: body.scopes, role: body.role }, { actor: principal });
@@ -34,9 +34,9 @@ export async function handle(c) {
     const principal = authorizeAdmin(req, res);
     if (!principal) return true;
     const id = decodeURIComponent(revokeMatch[1]);
-    if (id === principal.id) return sendJson(res, 400, { error: 'Impossible de révoquer la clé utilisée pour cette requête.' });
+    if (id === principal.id) return sendJson(res, 400, { error: 'Cannot revoke the key used for this request.' });
     const revoked = security.revokeApiKey(id, { actor: principal });
-    if (!revoked) return sendJson(res, 404, { error: `Clé introuvable ou déjà révoquée : ${id}` });
+    if (!revoked) return sendJson(res, 404, { error: `Key not found or already revoked: ${id}` });
     security.audit({ actor: principal.actor, action: 'api_key_revoke', resource: id });
     return sendJson(res, 200, { id, active: false });
   }
@@ -46,8 +46,8 @@ export async function handle(c) {
     if (!principal) return true;
     const id = decodeURIComponent(roleMatch[1]);
     const body = (await readJsonBody(req, 1024)) ?? {};
-    if (typeof body !== 'object' || Array.isArray(body)) return sendJson(res, 400, { error: 'Objet JSON attendu.' });
-    if (id === principal.id) return sendJson(res, 400, { error: 'Impossible de modifier le rôle de la clé utilisée pour cette requête.' });
+    if (typeof body !== 'object' || Array.isArray(body)) return sendJson(res, 400, { error: 'JSON object expected.' });
+    if (id === principal.id) return sendJson(res, 400, { error: 'Cannot change the role of the key used for this request.' });
     let updated;
     try {
       updated = security.setApiKeyRole(id, body.role, { actor: principal });
@@ -66,9 +66,9 @@ export async function handle(c) {
       scopes: Object.entries(SCOPE_DESCRIPTIONS).map(([id, description]) => ({ id, description })),
       matrix: PERMISSION_MATRIX,
       notes: [
-        'Les scopes sont contrôlés côté serveur sur chaque route ; masquer un bouton n’est pas une frontière.',
-        'admin:jobs couvre tous les scopes métier ; seul admin:owner permet de gérer les clés administrateur.',
-        'Le rôle est un libellé d’administration ; une clé « custom » porte une combinaison libre de scopes.',
+        'Scopes are checked server-side on every route; hiding a button is not a boundary.',
+        'admin:jobs covers all business scopes; only admin:owner can manage administrator keys.',
+        'The role is an administration label; a “custom” key carries any combination of scopes.',
       ],
     });
   }
@@ -88,9 +88,9 @@ export async function handle(c) {
     const principal = authorizeAdmin(req, res);
     if (!principal) return true;
     const rl = security.checkRateLimit(`admin-backfill:${principal.id}`, { maxRequests: 2, windowMs: 60_000 });
-    if (!rl.allowed) return sendJson(res, 429, { error: 'Trop de lancements de backfill : réessayez plus tard.' }, { 'Retry-After': String(rl.retryAfterSec) });
+    if (!rl.allowed) return sendJson(res, 429, { error: 'Too many backfill launches: try again later.' }, { 'Retry-After': String(rl.retryAfterSec) });
     const body = await readJsonBody(req, 8192);
-    if (body && (typeof body !== 'object' || Array.isArray(body))) return sendJson(res, 400, { error: 'Objet JSON attendu.' });
+    if (body && (typeof body !== 'object' || Array.isArray(body))) return sendJson(res, 400, { error: 'JSON object expected.' });
     const sections = Array.isArray(body?.sections) ? body.sections.filter((s) => BACKFILL_SECTIONS.includes(s)) : BACKFILL_SECTIONS;
     const tickers = Array.isArray(body?.tickers) ? body.tickers.filter((t) => typeof t === 'string' && /^[A-Za-z0-9.^_-]{1,32}$/.test(t.trim())) : null;
     const range = ['1mo', '3mo', '6mo', '1y', '2y', '5y', 'max'].includes(body?.range) ? body.range : '5y';
@@ -116,7 +116,7 @@ export async function handle(c) {
     try {
       const readObject = async (max) => {
         const body = await readJsonBody(req, max);
-        if (!body || typeof body !== 'object' || Array.isArray(body)) throw Object.assign(new Error('Objet JSON attendu.'), { statusCode: 400 });
+        if (!body || typeof body !== 'object' || Array.isArray(body)) throw Object.assign(new Error('JSON object expected.'), { statusCode: 400 });
         return body;
       };
       if (action === 'credential') {
@@ -147,7 +147,7 @@ export async function handle(c) {
         return sendJson(res, 200, { provider });
       }
       const rl = security.checkRateLimit(`provider-test:${principal.id}`, { maxRequests: 6, windowMs: 60_000 });
-      if (!rl.allowed) return sendJson(res, 429, { error: 'Trop de tests fournisseurs : réessayez plus tard.' }, { 'Retry-After': String(rl.retryAfterSec) });
+      if (!rl.allowed) return sendJson(res, 429, { error: 'Too many provider tests: try again later.' }, { 'Retry-After': String(rl.retryAfterSec) });
       const result = await ctx.providers.test(providerId);
       security.audit({ actor: principal.actor, action: 'provider_test', resource: providerId, details: { status: result.status, http_status: result.http_status } });
       return sendJson(res, 200, { result, provider: ctx.providers.describe(providerId) });
@@ -162,7 +162,7 @@ export async function handle(c) {
     const principal = authorizeAdmin(req, res);
     if (!principal) return true;
     const keys = [...urlObj.searchParams.keys()];
-    if (new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Filtres SEC répétés interdits.' });
+    if (new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Repeated SEC filters are not allowed.' });
     return sendJson(res, 200, listSecQueue(db, Object.fromEntries(urlObj.searchParams)));
   }
 
@@ -177,7 +177,7 @@ export async function handle(c) {
     const principal = authorizeAdmin(req, res);
     if (!principal) return true;
     const keys = [...urlObj.searchParams.keys()];
-    if (new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Filtres SEC répétés interdits.' });
+    if (new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Repeated SEC filters are not allowed.' });
     return sendJson(res, 200, getSecDiagnostics(db, Object.fromEntries(urlObj.searchParams)));
   }
 

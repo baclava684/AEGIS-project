@@ -48,7 +48,7 @@ const MANIFESTS = [
 
 async function inspect(entry, workdir) {
   const base = { id: entry.id, domain: entry.domain, slug: entry.slug, url: `https://github.com/${entry.slug.replace(/^@/, '')}`, checked_at: new Date().toISOString() };
-  if (entry.slug.startsWith('@')) return { ...base, kind: 'organisation', status: 'organisation_not_swept', note: 'Organisation : évaluer chaque sous-dépôt séparément.' };
+  if (entry.slug.startsWith('@')) return { ...base, kind: 'organisation', status: 'organisation_not_swept', note: 'Organisation: assess each sub-repository separately.' };
   const url = `${base.url}.git`;
   let head;
   try { head = await git(['ls-remote', '--symref', url, 'HEAD']); } catch (err) {
@@ -121,5 +121,5 @@ await Promise.all(Array.from({ length: Math.max(1, concurrency) }, async () => {
 fs.rmSync(workdir, { recursive: true, force: true });
 const merged = only ? previous.repositories.filter((r) => !only.includes(r.slug)).concat(results) : results;
 merged.sort((a, b) => String(a.id).localeCompare(String(b.id), 'en', { numeric: true }));
-fs.writeFileSync(OUTPUT, `${JSON.stringify({ generated_at: new Date().toISOString(), method: 'git ls-remote + clone --depth 1 --filter=blob:none ; aucun code exécuté', repositories: merged }, null, 2)}\n`);
-console.log(`Registre écrit : ${path.relative(ROOT, OUTPUT)} (${merged.length} entrées)`);
+fs.writeFileSync(OUTPUT, `${JSON.stringify({ generated_at: new Date().toISOString(), method: 'git ls-remote + clone --depth 1 --filter=blob:none; no code executed', repositories: merged }, null, 2)}\n`);
+console.log(`Registry written: ${path.relative(ROOT, OUTPUT)} (${merged.length} entries)`);

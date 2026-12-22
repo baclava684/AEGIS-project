@@ -5,16 +5,16 @@ const reasons=['source_recovered','parser_updated','manual_review_completed'];
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const integer=(value,fallback,max)=>{
   if(value===undefined)return fallback;
-  if(!/^[0-9]+$/.test(String(value))||!Number.isSafeInteger(Number(value))||Number(value)>max)throw error(400,'Pagination SEC invalide.');
+  if(!/^[0-9]+$/.test(String(value))||!Number.isSafeInteger(Number(value))||Number(value)>max)throw error(400,'Invalid SEC pagination.');
   return Number(value);
 };
 
 export function listSecQueue(db,options={}) {
-  if(Object.keys(options).some((key)=>!['state','ticker','limit','offset','before_id'].includes(key)))throw error(400,'Filtre de file SEC inconnu.');
+  if(Object.keys(options).some((key)=>!['state','ticker','limit','offset','before_id'].includes(key)))throw error(400,'Unknown SEC queue filter.');
   const limit=integer(options.limit,25,100),offset=integer(options.offset,0,1000),beforeId=integer(options.before_id,null,Number.MAX_SAFE_INTEGER);
-  if(limit<1 || beforeId===0)throw error(400,'Pagination SEC invalide.');
-  if(options.ticker!==undefined && (typeof options.ticker!=='string'||!/^[A-Za-z0-9.^_-]{1,24}$/.test(options.ticker)))throw error(400,'Symbole SEC invalide.');
-  if(options.state!==undefined&&!['pending','needs_review'].includes(options.state))throw error(400,'État de file SEC invalide.');
+  if(limit<1 || beforeId===0)throw error(400,'Invalid SEC pagination.');
+  if(options.ticker!==undefined && (typeof options.ticker!=='string'||!/^[A-Za-z0-9.^_-]{1,24}$/.test(options.ticker)))throw error(400,'Invalid SEC symbol.');
+  if(options.state!==undefined&&!['pending','needs_review'].includes(options.state))throw error(400,'Invalid SEC queue status.');
   const ticker=options.ticker?.toUpperCase();
   const candidates=db.prepare(`SELECT q.rowid AS queue_id,q.cik,q.accession_number,q.ticker,q.state,q.queued_at,
     q.attempt_count,q.failure_count,q.last_attempt_id,q.last_attempt_at,q.last_error_code,
@@ -25,7 +25,7 @@ export function listSecQueue(db,options={}) {
   const rows=window.filter((row)=>(ticker===undefined||row.ticker.toUpperCase()===ticker)&&(options.state===undefined||row.state===options.state));
   return {data:rows.slice(offset,offset+limit),pagination:{limit,offset,total_in_window:rows.length,has_more_in_window:offset+limit<rows.length},
     coverage:{scope:'bounded_queue_window',scanned:window.length,history_truncated:candidates.length>1000,next_before_id:candidates.length>1000?window.at(-1).queue_id:null},
-    warnings:['File locale de travail, pas une mesure de couverture SEC.','Les filtres et compteurs portent sur la fenêtre de 1000 entrées, pas sur toute la file.','Une remise en attente ne déclenche pas de téléchargement immédiat ni de correction financière.']};
+    warnings:['Local work queue, not an SEC coverage measure.','Filters and counters apply to the 1000-entry window, not to the whole queue.','Requeuing does not trigger an immediate download or any financial correction.']};
 }
 
 /** Modification et audit STRICT dans la même transaction ; aucun réseau ni suppression. */
@@ -34,19 +34,19 @@ export function retrySecQueueEntry(db,body,actor) {
     || typeof body.cik!=='string'||!/^\d{1,10}$/.test(body.cik)||!/^\d{10}-\d{2}-\d{6}$/.test(body.accession_number)
     || typeof body.expected_last_attempt_id!=='string'||!uuid.test(body.expected_last_attempt_id)
     || !Number.isSafeInteger(body.expected_failure_count)||body.expected_failure_count<3
-    || body.confirm!==true||!reasons.includes(body.reason))throw error(400,'Revue SEC invalide : confirmation et version du dépôt requises.');
-  if(typeof actor!=='string'||!actor.trim()||actor.length>256)throw error(400,'Acteur de revue SEC requis.');
+    || body.confirm!==true||!reasons.includes(body.reason))throw error(400,'Invalid SEC review: confirmation and filing version required.');
+  if(typeof actor!=='string'||!actor.trim()||actor.length>256)throw error(400,'SEC review actor required.');
   const cik=body.cik.padStart(10,'0');
   db.exec('SAVEPOINT sec_queue_review');
   try {
     const row=db.prepare('SELECT * FROM sec_filing_queue WHERE cik=? AND accession_number=?').get(cik,body.accession_number);
-    if(!row)throw error(404,'Dépôt absent de la file SEC.');
-    if(row.state!=='needs_review'||row.last_attempt_id!==body.expected_last_attempt_id||row.failure_count!==body.expected_failure_count)throw error(409,'État SEC modifié : actualisez la file avant une nouvelle revue.');
-    if(!db.prepare('SELECT 1 FROM companies WHERE ticker=? AND watchlist=1').get(row.ticker))throw error(409,'Titre hors watchlist : aucune remise en attente autorisée.');
+    if(!row)throw error(404,'Filing not in the SEC queue.');
+    if(row.state!=='needs_review'||row.last_attempt_id!==body.expected_last_attempt_id||row.failure_count!==body.expected_failure_count)throw error(409,'SEC state changed: refresh the queue before a new review.');
+    if(!db.prepare('SELECT 1 FROM companies WHERE ticker=? AND watchlist=1').get(row.ticker))throw error(409,'Stock not on the watchlist: no requeue allowed.');
     const updated=db.prepare(`UPDATE sec_filing_queue SET state='pending',failure_count=0,last_attempt_id=NULL,last_attempt_at=NULL,last_error_code=NULL
       WHERE cik=? AND accession_number=? AND state='needs_review' AND last_attempt_id=? AND failure_count=?`)
       .run(cik,body.accession_number,body.expected_last_attempt_id,body.expected_failure_count);
-    if(updated.changes!==1)throw error(409,'État SEC modifié : actualisez la file.');
+    if(updated.changes!==1)throw error(409,'SEC state changed: refresh the queue.');
     const reviewId=randomUUID();
     // Ne pas utiliser l’audit best-effort : son échec doit annuler la remise en attente.
     db.prepare(`INSERT INTO audit_log (id,ts,actor,action,resource,correlation_id,details_json) VALUES (?,?,?,'sec_queue_retry',?,NULL,?)`)

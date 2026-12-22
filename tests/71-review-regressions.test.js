@@ -19,7 +19,7 @@ import { downFrom } from './helpers/migrations.js';
 const logger = { warn() {}, error() {}, info() {} };
 const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const closeServer = (server) => new Promise((resolve) => server.close(resolve));
-const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-review-'));
+const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-review-'));
 const gate = () => { let release; const promise = new Promise((resolve) => { release = resolve; }); return { promise, release }; };
 
 async function context(dir, extra = {}) {
@@ -202,7 +202,7 @@ test('Le drain attend aussi le handler réel après son timeout', async () => {
 });
 
 test('Une réponse Yahoo invalide n’est pas considérée comme une liste vide réussie', () => {
-  assert.throws(() => parseYahooDividends({ chart: { result: null } }, 'AIR.PA'), /invalide/);
+  assert.throws(() => parseYahooDividends({ chart: { result: null } }, 'AIR.PA'), /[Ii]nvalid/);
 });
 
 test('Deux dividendes portant le même libellé produisent deux notes vault distinctes', async () => {

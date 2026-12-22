@@ -238,7 +238,7 @@ export function symbolicSearch(X, y, {
   const random = seededRandom(seed);
   const train = trainIndices || y.map((_, index) => index);
   const validation = validationIndices || [];
-  if (!validation.length) throw new RangeError('La régression symbolique exige une validation interne.');
+  if (!validation.length) throw new RangeError('Symbolic regression requires internal validation.');
   let population = Array.from({ length: populationSize }, () => simplifyExpression(randomTree(featureCount, random, maxDepth)));
   const cache = new Map();
   const evaluate = (node) => {
@@ -338,7 +338,7 @@ export class SymbolicModel {
     const validationStart = Math.max(1, Math.floor(ordered.length * (1 - this.validationFraction)));
     const internalValidation = validationIndices || ordered.slice(validationStart);
     const internalTrain = ordered.slice(0, Math.max(1, validationStart - Math.max(this.validationGap, horizon)));
-    if (!internalTrain.length || !internalValidation.length) throw new RangeError('Échantillon insuffisant pour la régression symbolique.');
+    if (!internalTrain.length || !internalValidation.length) throw new RangeError('Sample too small for symbolic regression.');
     this.search_ = symbolicSearch(X, y, {
       trainIndices: internalTrain,
       validationIndices: internalValidation,

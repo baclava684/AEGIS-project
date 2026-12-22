@@ -134,7 +134,7 @@
       ${strip([{ k: t('recommendations.buy'), v: count('acheter') }, { k: t('recommendations.hold'), v: held }, { k: t('recommendations.sell'), v: count('vendre') }])}
       <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table">
         <thead><tr><th>${t('dashboard.ticker')}</th><th>${t('dashboard.reco')}</th><th class="is-num">${t('recommendations.convictionCol')}</th><th>${t('recommendations.thesisCol')}</th><th>${t('recommendations.invalidationCol')}</th><th>${t('recommendations.reviewCol')}</th></tr></thead>
-        <tbody>${rows.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link class="t-mono">${esc(r.ticker)}</a></td><td><span class="c-chip c-chip--${TONE[r.action] || 'fait'}">${esc(r.action)}</span></td><td class="is-num">${fmt(r.conviction)}</td>
+        <tbody>${rows.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link class="t-mono">${esc(r.ticker)}</a></td><td><span class="c-chip c-chip--${TONE[r.action] || 'fait'}">${storedLabel(r.action)}</span></td><td class="is-num">${fmt(r.conviction)}</td>
           <td style="min-width:260px;">${esc(r.thesis)}</td><td>${esc(r.invalidation_level)}</td><td class="t-num" style="white-space:nowrap;">${dateFr(r.review_date) || missingTag()}</td></tr>`).join('') || emptyRow(6, t('common.noRows'))}</tbody></table></div>
     </div>`;
   }
@@ -153,7 +153,7 @@
               ${data.strategies.map((s) => `<tr>
                 <td><strong>${esc(s.name)}</strong><br><span class="t-micro">${esc(s.methodology?.label || t('common.missing'))} · ${esc(s.period || t('strategies.periodUnknown'))}${s.methodology?.demo_data ? ` · ${t('strategies.demoData')}` : ''}${s.methodology?.selection_unverified_data ? ` · ${t('strategies.provenance')}` : ''}${s.methodology?.selection_missing_volatility?.length ? ` · ${t('strategies.selectionRisk')}` : ''}</span><br><span class="t-micro">${esc(String(s.thesis || '').slice(0, 90))}</span></td>
                 <td><span class="c-chip ${s.author === 'engine' ? 'c-chip--estimation' : 'c-chip--fait'}">${esc(s.author)}</span></td>
-                <td class="t-mono">${esc(s.status)}</td>
+                <td class="t-mono">${storedLabel(s.status)}</td>
                 <td class="is-num t-up">${s.cagr !== null ? `${fmt(s.cagr, 1)} %` : t('common.missing')}</td>
                 <td class="is-num">${s.volatility !== null ? `${fmt(s.volatility, 1)} %` : t('common.missing')}</td>
                 <td class="is-num t-accent">${s.sharpe !== null ? fmt(s.sharpe, 2) : t('common.missing')}</td>
@@ -254,7 +254,7 @@
       const absent = optional.filter((c) => !present.includes(c)).map(([, label]) => label);
       return panel(title, rows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${title}"><table class="c-table">
         <thead><tr><th>${t('calendar.exDate')}</th><th>${t('dashboard.ticker')}</th><th class="is-num">${t('calendar.amount')}</th>${present.map(([, label, , numeric]) => `<th${numeric ? ' class="is-num"' : ''}>${label}</th>`).join('')}<th>${t('calendar.fiscalYearCol')}</th><th>${t('calendar.kindCol')}</th></tr></thead>
-        <tbody>${rows.map((d) => `<tr><td class="t-num" style="white-space:nowrap;">${dateFr(d.ex_date) || missingTag()}</td><td><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="t-mono">${esc(d.ticker)}</a></td><td class="is-num">${fmt(d.amount)} ${esc(d.currency)}</td>${present.map(([k, , show, numeric]) => `<td class="${numeric ? 'is-num' : 't-num'}">${d[k] ? show(d) : missingTag()}</td>`).join('')}<td class="t-num">${esc(d.fiscal_year)}</td><td class="t-low">${esc(d.label)}</td></tr>`).join('')}</tbody></table></div>`
+        <tbody>${rows.map((d) => `<tr><td class="t-num" style="white-space:nowrap;">${dateFr(d.ex_date) || missingTag()}</td><td><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="t-mono">${esc(d.ticker)}</a></td><td class="is-num">${fmt(d.amount)} ${esc(d.currency)}</td>${present.map(([k, , show, numeric]) => `<td class="${numeric ? 'is-num' : 't-num'}">${d[k] ? show(d) : missingTag()}</td>`).join('')}<td class="t-num">${esc(d.fiscal_year)}</td><td class="t-low">${storedLabel(d.label)}</td></tr>`).join('')}</tbody></table></div>`
         : emptyState(t('calendar.noUpcoming')), { flush: true, foot: [rows.length && absent.length ? t('calendar.absent', { list: absent.join(', ').toLowerCase() }) : '', foot].filter(Boolean).join(' ') });
     };
     root.innerHTML = `

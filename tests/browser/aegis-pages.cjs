@@ -9,17 +9,17 @@ const { chromium } = require('playwright');
 
 const base = process.env.AEGIS_UI_BASE_URL;
 const ownerKey = process.env.AEGIS_UI_OWNER_KEY;
-if (!base || !ownerKey) throw new Error('AEGIS_UI_BASE_URL et AEGIS_UI_OWNER_KEY requis (instance isolée).');
+if (!base || !ownerKey) throw new Error('AEGIS_UI_BASE_URL and AEGIS_UI_OWNER_KEY required (isolated instance).');
 const axeSource = process.env.AXE_TOOLS_DIR
   ? fs.readFileSync(createRequire(path.join(process.env.AXE_TOOLS_DIR, 'package.json')).resolve('axe-core/axe.min.js'), 'utf8')
   : null;
-const PAGES = ['/', '/marche', '/decisions', '/decisions/AIR.PA', '/portefeuille', '/portefeuille/exposition', '/simulation', '/risque', '/risque/resistance', '/risque/politique', '/modeles', '/analyses', '/analyses/AIR.PA', '/previsions', '/recommandations', '/strategies', '/calendrier', '/dividendes', '/movers', '/insider', '/politique', '/cross-ref', '/recherche', '/registre', '/discord', '/rapports', '/journal', '/methode', '/acces', '/status', '/donnees', '/alertes', '/admin', '/settings', '/styleguide', '/meridien.html'];
+const PAGES = ['/', '/marche', '/decisions', '/decisions/AIR.PA', '/portefeuille', '/portefeuille/exposition', '/simulation', '/risque', '/risque/resistance', '/risque/politique', '/modeles', '/analyses', '/analyses/AIR.PA', '/previsions', '/recommandations', '/strategies', '/calendrier', '/dividendes', '/movers', '/insider', '/politique', '/cross-ref', '/recherche', '/registre', '/discord', '/rapports', '/journal', '/methode', '/acces', '/status', '/donnees', '/alertes', '/admin', '/settings', '/styleguide', '/aegis.html'];
 const errors = [];
 let storageState = null; // une seule connexion : la route est limitée en débit
 
 async function session(browser, { width, theme, auth = true }) {
   const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce', ...(auth ? { storageState } : {}), bypassCSP: Boolean(axeSource) });
-  await context.addInitScript((t) => { localStorage.setItem('meridien_theme', t); localStorage.setItem('meridien_consent_v1', 'rejected'); }, theme);
+  await context.addInitScript((t) => { localStorage.setItem('aegis_theme', t); localStorage.setItem('aegis_consent_v1', 'rejected'); }, theme);
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(`${page.url()} ${e.message}`));
   page.on('dialog', (d) => d.accept());
@@ -32,7 +32,7 @@ async function sweep(browser, options) {
   const issues = [];
   for (const url of PAGES) {
     await page.goto(base + url);
-    try { await settled(page); } catch { errors.push(`${url} : rendu inachevé (${options.width} ${options.theme})`); continue; }
+    try { await settled(page); } catch { errors.push(`${url}: rendering not finished (${options.width} ${options.theme})`); continue; }
     await page.waitForTimeout(150);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (overflow > 1) issues.push({ url, ...options, overflow });
@@ -72,25 +72,25 @@ async function journey(browser) {
   await settled(page);
   if (await page.locator('#sim-create').count()) {
     await Promise.all([wait('/paper/portfolio'), page.locator('#sim-create button').click()]);
-    done.push('création du portefeuille');
+    done.push('portfolio created');
   }
   const ok = await order('AIR.PA', 1);
   assert.equal(ok.order.status, 'accepted', JSON.stringify(ok));
   const big = await order('AIR.PA', 1000000);
-  assert.equal(big.order.status, 'rejected', 'ordre démesuré refusé par le risque');
+  assert.equal(big.order.status, 'rejected', 'oversized order rejected by risk');
   await settled(page);
   await page.locator(`[data-order="${ok.order.id}"]`).click();
   await page.locator('#sim-order-detail .c-timeline li').first().waitFor();
   const [cancelled] = await Promise.all([wait('/cancel'), page.locator(`[data-cancel-order="${ok.order.id}"]`).click()]);
   assert.equal(cancelled.status(), 200);
-  done.push('ordre accepté, détail, annulation, refus par le risque');
+  done.push('order accepted, detail, cancellation, risk rejection');
 
   await protect('suspend');
   const blocked = await order('AIR.PA', 1);
-  assert.equal(blocked.order.status, 'rejected', 'achat refusé pendant la suspension');
+  assert.equal(blocked.order.status, 'rejected', 'buy rejected during suspension');
   await protect('shutdown');
   await protect('resume');
-  done.push('suspension, achat bloqué, arrêt, reprise');
+  done.push('suspension, buy blocked, shutdown, resume');
 
   await page.goto(`${base}/risque/politique`);
   await page.locator('#risk-policy').locator('xpath=..').locator('summary').click();
@@ -100,31 +100,31 @@ async function journey(browser) {
   await page.locator('#rp-reason').fill('Contrôle navigateur');
   const [saved] = await Promise.all([wait('/risk/policy', 'PUT'), page.locator('#risk-policy button').click()]);
   assert.equal(saved.status(), 200);
-  assert.equal((await context.request.put(`${base}/api/v1/risk/policy`, { data: { changes: { max_order_pct: before }, reason: 'Retour à la valeur initiale' }, headers: { 'X-Requested-With': 'meridien-spa' } })).status(), 200);
-  done.push('politique de risque modifiée puis rétablie');
+  assert.equal((await context.request.put(`${base}/api/v1/risk/policy`, { data: { changes: { max_order_pct: before }, reason: 'Retour à la valeur initiale' }, headers: { 'X-Requested-With': 'aegis-spa' } })).status(), 200);
+  done.push('risk policy changed then restored');
 
   await page.goto(`${base}/modeles`);
   await settled(page);
   const activate = page.locator('[data-model][data-status="simulation_active"]');
-  assert.equal(await activate.count(), 1, 'seul le modèle validé propose l’activation');
+  assert.equal(await activate.count(), 1, 'only the validated model offers activation');
   await activate.locator('xpath=ancestor::details').locator('summary').click();
   const [activated] = await Promise.all([wait('/status'), activate.click()]);
   assert.equal(activated.status(), 200);
   const list = (await (await context.request.get(`${base}/api/v1/models`)).json()).models;
   const active = list.find((m) => m.status === 'simulation_active');
-  await context.request.post(`${base}/api/v1/models/${encodeURIComponent(active.id)}/status`, { data: { status: 'candidate' }, headers: { 'X-Requested-With': 'meridien-spa' } });
-  done.push('activation du seul modèle validé, puis retour');
-  done.push(`état final : ${await state()}`);
+  await context.request.post(`${base}/api/v1/models/${encodeURIComponent(active.id)}/status`, { data: { status: 'candidate' }, headers: { 'X-Requested-With': 'aegis-spa' } });
+  done.push('activation of the only validated model, then revert');
+  done.push(`final state: ${await state()}`);
   await context.close();
 
   const anon = await session(browser, { width: 1440, theme: 'dark', auth: false });
   for (const [url, selectors] of [['/simulation', ['#sim-order', '#sim-create']], ['/risque', ['#risk-protect']], ['/risque/politique', ['#risk-policy']], ['/modeles', ['[data-model]']]]) {
     await anon.page.goto(base + url);
     await settled(anon.page);
-    for (const s of selectors) assert.equal(await anon.page.locator(s).count(), 0, `${url} anonyme : ${s}`);
+    for (const s of selectors) assert.equal(await anon.page.locator(s).count(), 0, `${url} anonymous: ${s}`);
   }
   await anon.context.close();
-  done.push('aucune commande sans session');
+  done.push('no command without a session');
   return done;
 }
 
@@ -132,7 +132,7 @@ async function journey(browser) {
   const browser = await chromium.launch();
   try {
     const login = await browser.newContext();
-    assert.equal((await login.request.post(`${base}/api/v1/auth/login`, { data: { api_key: ownerKey }, headers: { 'X-Requested-With': 'meridien-spa' } })).status(), 200);
+    assert.equal((await login.request.post(`${base}/api/v1/auth/login`, { data: { api_key: ownerKey }, headers: { 'X-Requested-With': 'aegis-spa' } })).status(), 200);
     storageState = await login.storageState();
     await login.close();
     const combos = [{ width: 1920, theme: 'dark' }, { width: 1440, theme: 'light' }, { width: 390, theme: 'dark' }, { width: 390, theme: 'light' }];

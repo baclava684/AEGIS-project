@@ -22,9 +22,9 @@ test('Croisements : symbole exact, disponibilité par dépôt, seed exclu et auc
     assert.equal(crossReference(db,'TEST',{asOf:'2026-12-01'}).entries.length,0,'opération antérieure mais dépôt ultérieur exclu');
     assert.equal(crossReference(db,'TEST',{asOf:'2026-12-14',days:1}).entries.length,0);
     assert.equal(crossReference(db,'NONE').entries.length,0);
-    assert.throws(() => crossReference(db,'TEST',{days:400}),/invalides/);
-    assert.throws(() => crossReference(db,"' OR 1=1"),/invalides/);
-    assert.throws(() => parseHatvpCatalog('invalide'),/Schéma/);
+    assert.throws(() => crossReference(db,'TEST',{days:400}),/[Ii]nvalid/);
+    assert.throws(() => crossReference(db,"' OR 1=1"),/[Ii]nvalid/);
+    assert.throws(() => parseHatvpCatalog('invalide'),/[Ss]chema/);
   } finally { db.close(); }
 });
 
@@ -60,7 +60,7 @@ test('Croisements : exclusion des sources de démonstration avant LIMIT et tronc
     assert.equal(one.coverage.insider,1);assert.equal(one.coverage.truncated,true);
     const two=crossReference(db,'TEST',{asOf:'2026-12-14',limit:2});
     assert.deepEqual(two.entries.map((r)=>r.accession),['valid1','valid2']);assert.equal(two.coverage.truncated,false);
-    for(const limit of [-1,0,101,1.5,Infinity,'1'])assert.throws(()=>crossReference(db,'TEST',{limit}),/invalides/);
+    for(const limit of [-1,0,101,1.5,Infinity,'1'])assert.throws(()=>crossReference(db,'TEST',{limit}),/[Ii]nvalid/);
   } finally {db.close();}
 });
 

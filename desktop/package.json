@@ -6,7 +6,7 @@
   "type": "module",
   "main": "main.js",
   "license": "MIT",
-  "description": "AEGIS — Intelligence financière et gestion du risque",
+  "description": "AEGIS — Financial intelligence and risk management",
   "author": {
     "name": "AEGIS"
   },

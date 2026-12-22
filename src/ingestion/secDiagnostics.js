@@ -2,7 +2,7 @@ import { isValidCivilDate } from '../engine/marketQuotes.js';
 
 const WINDOW_SIZE = 5000;
 const STATUSES = ['discovered','fetch_failed','parse_failed','no_usable_rows','parsed'];
-const invalid = () => { throw Object.assign(new Error('Filtres de diagnostic SEC invalides.'),{statusCode:400}); };
+const invalid = () => { throw Object.assign(new Error('Invalid SEC diagnostic filters.'),{statusCode:400}); };
 
 /** Une seule lecture bornée, indexée par rowid : jamais de COUNT global de l’historique. */
 export function getSecDiagnostics(db, options = {}) {
@@ -47,9 +47,9 @@ export function getSecDiagnostics(db, options = {}) {
     summary:{observations:matches.length,distinct_filings:new Set(matches.map((r)=>`${r.cik}:${r.accession_number}`)).size,
       attempts:new Set(matches.map((r)=>r.attempt_id)).size,counts_by_status:counts},
     filters:{ticker:ticker??null,status:status??null,accession_number:accession??null,from_date:fromDate??null,to_date:toDate??null,before_id:beforeId},
-    warnings:['Diagnostic local de passages, pas une mesure de couverture SEC exhaustive.',
-      'Les filtres et compteurs portent uniquement sur la fenêtre de stockage parcourue ; poursuivre avec next_before_id si elle est tronquée.',
-      'no_usable_rows ne prouve pas une absence de transaction ; parsed compte une extraction, pas de nouvelles lignes financières.',
-      'from_date et to_date filtrent la découverte locale observed_at (UTC), pas le dépôt ou la transaction.'],
+    warnings:['Local diagnostic of runs, not an exhaustive SEC coverage measure.',
+      'Filters and counters apply only to the storage window scanned; continue with next_before_id if it is truncated.',
+      'no_usable_rows does not prove there was no transaction; parsed counts an extraction, not new financial rows.',
+      'from_date and to_date filter the local discovery observed_at (UTC), not the filing or transaction.'],
   };
 }

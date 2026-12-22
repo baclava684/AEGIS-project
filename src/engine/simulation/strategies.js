@@ -109,13 +109,13 @@ export function inverseVolatilityStrategy(tickers, { lookback = 63, topK = null 
  * Chaque exécution repart du même capital et ne partage aucun état.
  */
 export function compareStrategies({ bars, strategies, ...config }) {
-  if (!strategies || !Object.keys(strategies).length) throw new RangeError('Au moins une stratégie est requise.');
+  if (!strategies || !Object.keys(strategies).length) throw new RangeError('At least one strategy is required.');
   const runs = {};
   for (const [name, strategy] of Object.entries(strategies)) {
     runs[name] = runEventBacktest({ bars, strategy, ...config });
   }
   return {
-    model: 'meridien-strategy-comparison',
+    model: 'aegis-strategy-comparison',
     version: '1.0.0',
     mode: 'research_backtest_only',
     real_orders_enabled: false,
@@ -138,7 +138,7 @@ export function compareStrategies({ bars, strategies, ...config }) {
 /** Utilitaire de signal momentum exporté pour les expériences. */
 export function momentumScore(history, ticker, { lookback = 126, skip = 0 } = {}) {
   if (!Number.isInteger(lookback) || lookback < 1 || !Number.isInteger(skip) || skip < 0) {
-    throw new RangeError('lookback doit être positif et skip doit être un entier positif ou nul.');
+    throw new RangeError('lookback must be positive and skip must be a non-negative integer.');
   }
   const required = lookback + skip + 1;
   const rows = history.window(ticker, required);

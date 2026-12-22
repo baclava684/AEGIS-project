@@ -10,7 +10,7 @@ import { migrateUp } from '../src/db/migrator.js';
 
 function worker(file,timeout=5000,extraEnv={}) {
   const child=fork(new URL('./fixtures/scheduler-worker.mjs',import.meta.url),[],{
-    env:{...process.env,MERIDIEN_TEST_DB:file,MERIDIEN_TEST_TIMEOUT:String(timeout),...extraEnv},stdio:['ignore','ignore','pipe','ipc'],
+    env:{...process.env,AEGIS_TEST_DB:file,AEGIS_TEST_TIMEOUT:String(timeout),...extraEnv},stdio:['ignore','ignore','pipe','ipc'],
   });
   let next=0;const pending=new Map(),events=new Map();let stderr='';
   child.stderr.on('data',(chunk)=>{stderr=(stderr+chunk).slice(-4000);});
@@ -35,7 +35,7 @@ function worker(file,timeout=5000,extraEnv={}) {
   };
 }
 function fixture(){
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'meridien-multiprocess-')),file=path.join(dir,'fixture.sqlite');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'aegis-multiprocess-')),file=path.join(dir,'fixture.sqlite');
   const db=openDatabase(file);migrateUp(db);return {dir,file,db};
 }
 async function dispose(ctx,workers){await Promise.all(workers.map((w)=>w.kill()));ctx.db.close();fs.rmSync(ctx.dir,{recursive:true,force:true});}
@@ -100,8 +100,8 @@ test('Processus : timeout du scheduler ne libère pas le bail tant que le handle
 
 test('Processus : SIGSTOP, expiration réelle et successeur ; SIGCONT refuse l’écriture du handler périmé',{timeout:30000},async()=>{
   const ctx=fixture();ctx.db.exec('CREATE TABLE job_fence_probe (owner TEXT NOT NULL)');
-  const a=worker(ctx.file,5000,{MERIDIEN_TEST_TTL:'300',MERIDIEN_TEST_WRITE:'true'});
-  const b=worker(ctx.file,5000,{MERIDIEN_TEST_WRITE:'true'}),workers=[a,b];
+  const a=worker(ctx.file,5000,{AEGIS_TEST_TTL:'300',AEGIS_TEST_WRITE:'true'});
+  const b=worker(ctx.file,5000,{AEGIS_TEST_WRITE:'true'}),workers=[a,b];
   try {
     await Promise.all(workers.map((w)=>w.event('ready')));
     const stale=a.request('run');await a.event('handler_started');

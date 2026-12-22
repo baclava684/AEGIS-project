@@ -45,12 +45,12 @@ function finite(value) {
  */
 export function buildChartSeries(db, rawTicker, { sessions = CHART_SESSIONS.default } = {}) {
   const ticker = String(rawTicker || '').trim().toUpperCase();
-  if (!TICKER_PATTERN.test(ticker)) throw httpError(400, 'Ticker invalide.');
+  if (!TICKER_PATTERN.test(ticker)) throw httpError(400, 'Invalid ticker.');
   if (!Number.isInteger(sessions) || sessions < CHART_SESSIONS.min || sessions > CHART_SESSIONS.max) {
-    throw httpError(400, `sessions doit être un entier entre ${CHART_SESSIONS.min} et ${CHART_SESSIONS.max}.`);
+    throw httpError(400, `sessions must be an integer between ${CHART_SESSIONS.min} and ${CHART_SESSIONS.max}.`);
   }
   const company = db.prepare('SELECT ticker, name, currency FROM companies WHERE ticker = ?').get(ticker);
-  if (!company) throw httpError(404, `Société introuvable : ${ticker}`);
+  if (!company) throw httpError(404, `Company not found: ${ticker}`);
 
   const rows = db.prepare(`
     SELECT date, open, high, low, close, volume, source
@@ -69,12 +69,12 @@ export function buildChartSeries(db, rawTicker, { sessions = CHART_SESSIONS.defa
     mode = 'eligible';
     chosen = eligible;
     excluded = rows.length - eligible.length;
-    if (excluded > 0) warnings.push(`${excluded} cours non éligibles écartés (démonstration ou provenance incertaine).`);
+    if (excluded > 0) warnings.push(`${excluded} ineligible quotes discarded (demo or uncertain provenance).`);
   } else {
     mode = 'demo';
     chosen = rows.filter((r) => finite(r.close) && r.close > 0);
-    warnings.push('Aucun cours éligible : affichage des cours de démonstration, exclus de la recherche et de la calibration.');
-    if (chosen.length === 0) warnings.push('Aucun cours disponible pour ce titre.');
+    warnings.push('No eligible quote: showing demo quotes, excluded from research and calibration.');
+    if (chosen.length === 0) warnings.push('No quote available for this stock.');
   }
   // Les lignes sont en ordre décroissant : on garde les `sessions` plus récentes, plus
   // l'amorçage des indicateurs, puis on remonte.
@@ -82,7 +82,7 @@ export function buildChartSeries(db, rawTicker, { sessions = CHART_SESSIONS.defa
   chosen = chosen.slice(0, displayed + INDICATOR_WARMUP_SESSIONS);
   const warmup = chosen.length - displayed;
   if (displayed > 0 && warmup < INDICATOR_WARMUP_SESSIONS) {
-    warnings.push(`Amorçage partiel des indicateurs (${warmup}/${INDICATOR_WARMUP_SESSIONS} séances antérieures) : RSI et MACD approximatifs en début de graphique.`);
+    warnings.push(`Partial indicator warm-up (${warmup}/${INDICATOR_WARMUP_SESSIONS} earlier sessions): RSI and MACD are approximate at the start of the chart.`);
   }
 
   // Ordre chronologique ascendant (index 0 = séance la plus ancienne).
@@ -124,7 +124,7 @@ export function buildChartSeries(db, rawTicker, { sessions = CHART_SESSIONS.defa
     meta: {
       first_date: candles[0]?.date ?? null,
       last_date: candles[candles.length - 1]?.date ?? null,
-      source: mode === 'eligible' ? 'cours éligibles locaux' : 'cours de démonstration',
+      source: mode === 'eligible' ? 'local eligible quotes' : 'demo quotes',
       excluded_rows: excluded,
       indicator_warmup_sessions: warmup,
       computed_at: new Date().toISOString(),

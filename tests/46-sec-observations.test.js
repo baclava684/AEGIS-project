@@ -122,7 +122,7 @@ test('SEC registre : validation de provenance et rollback de migration sans alt�
 
 
 test('SEC registre : observations durables après fermeture et réouverture SQLite',async()=>{
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'meridien-sec-observations-'));
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'aegis-sec-observations-'));
   const dbPath=path.join(tmp,'state.sqlite');
   const {db,service,saved}=setup(['parsed','empty'],{},dbPath);
   let reopened;

@@ -1,10 +1,10 @@
 // Fragment du client SPA — Préférences d’interface (couleurs, densité, typographie, mouvement, accueil).
 // Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
 // Toutes les préférences se règlent depuis la page Paramètres et sont conservées dans ce navigateur
-// (clé `meridien_prefs`). Aucune ne passe par la console. Les couleurs choisies sont corrigées
+// (clé `aegis_prefs`). Aucune ne passe par la console. Les couleurs choisies sont corrigées
 // automatiquement pour respecter un contraste WCAG 2.2 AA (≥ 4,5:1) sur le fond du thème actif.
 
-  const PREFS_KEY = 'meridien_prefs';
+  const PREFS_KEY = 'aegis_prefs';
   const ACCENT_PRESETS = [
     { id: 'platinum', dark: '#C6CFC9', light: '#2B3A33' },
     { id: 'blue-steel', dark: '#86B6E0', light: '#1D5283' },
@@ -75,7 +75,7 @@
     // Compatibilité : l’ancien réglage de thème isolé reste respecté.
     if (!stored || !stored.theme) {
       try {
-        const legacy = localStorage.getItem('meridien_theme');
+        const legacy = localStorage.getItem('aegis_theme');
         if (legacy === 'light' || legacy === 'dark') prefs.theme = legacy;
         else if (config.themeDefault === 'light') prefs.theme = 'light';
       } catch { /* stockage indisponible */ }
@@ -89,7 +89,7 @@
     prefs = sanitizePrefs(next);
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify({ ...prefs, identity: 2 }));
-      if (prefs.theme !== 'system') localStorage.setItem('meridien_theme', prefs.theme);
+      if (prefs.theme !== 'system') localStorage.setItem('aegis_theme', prefs.theme);
     } catch {
       // Stockage indisponible : préférences valables pour la session seulement.
     }

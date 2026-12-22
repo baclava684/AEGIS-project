@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
 
 const base = process.env.SITE_UI_BASE_URL;
 const adminKey = process.env.SITE_UI_ADMIN_KEY;
-if (!base || !adminKey) throw new Error('SITE_UI_BASE_URL et SITE_UI_ADMIN_KEY requis (instance isolée).');
+if (!base || !adminKey) throw new Error('SITE_UI_BASE_URL and SITE_UI_ADMIN_KEY required (isolated instance).');
 const axeSource = process.env.AXE_TOOLS_DIR
   ? fs.readFileSync(createRequire(path.join(process.env.AXE_TOOLS_DIR, 'package.json')).resolve('axe-core/axe.min.js'), 'utf8')
   : null;
@@ -28,10 +28,10 @@ const ROUTES = ['/', '/analyses', '/analyses/AIR.PA', '/previsions', '/recommand
         for (const theme of ['dark', 'light']) {
           const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce', deviceScaleFactor: 1 });
           const page = await context.newPage();
-          page.on('pageerror', (e) => errors.push(`${session} ${width} ${theme} ${page.url()} : ${e.message}`));
-          await page.addInitScript((value) => localStorage.setItem('meridien_theme', value), theme);
+          page.on('pageerror', (e) => errors.push(`${session} ${width} ${theme} ${page.url()}: ${e.message}`));
+          await page.addInitScript((value) => localStorage.setItem('aegis_theme', value), theme);
           if (session === 'admin') {
-            const login = await context.request.post(`${base}/api/v1/auth/login`, { data: { api_key: adminKey }, headers: { 'X-Requested-With': 'meridien-spa' } });
+            const login = await context.request.post(`${base}/api/v1/auth/login`, { data: { api_key: adminKey }, headers: { 'X-Requested-With': 'aegis-spa' } });
             assert.equal(login.status(), 200);
           }
           for (const route of ROUTES) {
@@ -62,6 +62,6 @@ const ROUTES = ['/', '/analyses', '/analyses/AIR.PA', '/previsions', '/recommand
   const report = { checked_at: new Date().toISOString(), base_url_kind: 'isolated-local-demo-data', routes: ROUTES.length, combinations: results.length, failures, page_errors: errors };
   if (process.argv[2]) fs.writeFileSync(process.argv[2], `${JSON.stringify(report, null, 2)}\n`);
   console.log(JSON.stringify({ ...report, failures: failures.slice(0, 20) }, null, 2));
-  assert.equal(errors.length, 0, 'aucune erreur JS');
-  assert.equal(failures.length, 0, 'aucun débordement, aucune violation axe, aria-current correct');
+  assert.equal(errors.length, 0, 'no JS error');
+  assert.equal(failures.length, 0, 'no overflow, no axe violation, correct aria-current');
 })().catch((err) => { console.error(err); process.exit(1); });

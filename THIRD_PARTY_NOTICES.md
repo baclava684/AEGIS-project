@@ -1,51 +1,51 @@
-# Avis de licences tierces — AEGIS
+# Third-party license notices — AEGIS
 
-AEGIS n'a **aucune dépendance runtime** (`package.json` : `dependencies: {}`).
-Certaines portions de code sont néanmoins **dérivées** de projets tiers sous
-licence permissive. Ces licences exigent que l'avis de copyright et l'avis de
-permission accompagnent toute copie ou portion substantielle : ce fichier est
-cet avis.
+AEGIS has **no runtime dependency** (`package.json`: `dependencies: {}`).
+Some portions of code are nevertheless **derived** from third-party projects under a
+permissive license. These licenses require the copyright notice and the permission
+notice to accompany any copy or substantial portion: this file is
+that notice.
 
-## 1. Inventaire des portions dérivées
+## 1. Inventory of derived portions
 
-| Fichier AEGIS | Œuvre amont | Licence amont | Nature |
+| AEGIS file | Upstream work | Upstream license | Nature |
 |---|---|---|---|
-| `src/engine/quant/credit.js` | `agent/src/quantlib/credit.py` | MIT (Vibe-Trading) | Port adaptatif JavaScript |
-| `src/engine/quant/crossvalidation.js` | `agent/src/quantlib/crossvalidation.py` | MIT (Vibe-Trading) | Port adaptatif JavaScript |
-| `src/engine/quant/factormodel.js` | `agent/src/quantlib/factormodel.py` | MIT (Vibe-Trading) | Port adaptatif JavaScript |
-| `src/engine/quant/fixedincome.js` | `agent/src/quantlib/fixedincome.py` | MIT (Vibe-Trading) | Port adaptatif JavaScript |
-| `src/engine/quant/options.js` | `agent/src/quantlib/options.py` | MIT (Vibe-Trading) | Port adaptatif JavaScript |
-| `src/engine/quant/performance.js` | `agent/src/quantlib/performance.py` | MIT (Vibe-Trading) | Port adaptatif JavaScript |
-| `src/engine/quant/risk.js` | `agent/src/quantlib/risk.py` | MIT (Vibe-Trading) | Port adaptatif JavaScript |
-| `src/engine/quant/timeseries.js` | `agent/src/quantlib/timeseries.py` | MIT (Vibe-Trading) | Port adaptatif JavaScript |
-| `src/engine/quant/varbacktest.js` | `agent/src/quantlib/var_backtest.py` | MIT (Vibe-Trading) | Port adaptatif JavaScript |
-| `src/engine/quant/timeseries.js` (tables de MacKinnon) | `statsmodels/tsa/adfvalues.py` | BSD-3-Clause (statsmodels) | Tables de valeurs critiques et surfaces de p-values |
-| `src/engine/statistics.js`, `portfolio.js`, `backtest.js`, `forecasting.js`, `scripts/benchmark-algorithm.js` | `agent/backtest/*.py` (Vibe-Trading) | MIT (Vibe-Trading) | Méthodes statistiques réimplémentées (Omega, inverse-volatilité, ERC, taux de diversification, hystérésis de régime, permutation, bootstrap, walk-forward, turnover) |
-| `src/engine/quant/portfolioStats.js` | `Common/Statistics/PortfolioStatistics.cs`, `Statistics.cs`, `TradeStatistics.cs` (Lean) | Apache-2.0 (QuantConnect) | Port adaptatif JavaScript (§6) |
-| `src/ingestion/historyQuality.js`, `live.js`, `quoteHistory.js` (date de séance, détections) | `yfinance/scrapers/history.py` | Apache-2.0 (yfinance) | Heuristiques réimplémentées (§7) |
-| `src/engine/research/alpha158.js`, `factorAnalytics.js` | `qlib/contrib/data/loader.py`, `qlib/data/ops.py`, `qlib/contrib/eva/alpha.py` (Qlib) | MIT (Microsoft) | Expressions copiées, opérateurs et analytique portés (§8) |
-| `vendor/lightweight-charts/lightweight-charts.standalone.production.js` | `lightweight-charts` 5.4.0 (TradingView) | Apache-2.0 | Fichier distribué tel quel (§9) |
+| `src/engine/quant/credit.js` | `agent/src/quantlib/credit.py` | MIT (Vibe-Trading) | Adapted JavaScript port |
+| `src/engine/quant/crossvalidation.js` | `agent/src/quantlib/crossvalidation.py` | MIT (Vibe-Trading) | Adapted JavaScript port |
+| `src/engine/quant/factormodel.js` | `agent/src/quantlib/factormodel.py` | MIT (Vibe-Trading) | Adapted JavaScript port |
+| `src/engine/quant/fixedincome.js` | `agent/src/quantlib/fixedincome.py` | MIT (Vibe-Trading) | Adapted JavaScript port |
+| `src/engine/quant/options.js` | `agent/src/quantlib/options.py` | MIT (Vibe-Trading) | Adapted JavaScript port |
+| `src/engine/quant/performance.js` | `agent/src/quantlib/performance.py` | MIT (Vibe-Trading) | Adapted JavaScript port |
+| `src/engine/quant/risk.js` | `agent/src/quantlib/risk.py` | MIT (Vibe-Trading) | Adapted JavaScript port |
+| `src/engine/quant/timeseries.js` | `agent/src/quantlib/timeseries.py` | MIT (Vibe-Trading) | Adapted JavaScript port |
+| `src/engine/quant/varbacktest.js` | `agent/src/quantlib/var_backtest.py` | MIT (Vibe-Trading) | Adapted JavaScript port |
+| `src/engine/quant/timeseries.js` (MacKinnon tables) | `statsmodels/tsa/adfvalues.py` | BSD-3-Clause (statsmodels) | Critical value tables and p-value surfaces |
+| `src/engine/statistics.js`, `portfolio.js`, `backtest.js`, `forecasting.js`, `scripts/benchmark-algorithm.js` | `agent/backtest/*.py` (Vibe-Trading) | MIT (Vibe-Trading) | Reimplemented statistical methods (Omega, inverse volatility, ERC, diversification ratio, regime hysteresis, permutation, bootstrap, walk-forward, turnover) |
+| `src/engine/quant/portfolioStats.js` | `Common/Statistics/PortfolioStatistics.cs`, `Statistics.cs`, `TradeStatistics.cs` (Lean) | Apache-2.0 (QuantConnect) | Adapted JavaScript port (§6) |
+| `src/ingestion/historyQuality.js`, `live.js`, `quoteHistory.js` (session date, detections) | `yfinance/scrapers/history.py` | Apache-2.0 (yfinance) | Reimplemented heuristics (§7) |
+| `src/engine/research/alpha158.js`, `factorAnalytics.js` | `qlib/contrib/data/loader.py`, `qlib/data/ops.py`, `qlib/contrib/eva/alpha.py` (Qlib) | MIT (Microsoft) | Expressions copied, operators and analytics ported (§8) |
+| `vendor/lightweight-charts/lightweight-charts.standalone.production.js` | `lightweight-charts` 5.4.0 (TradingView) | Apache-2.0 | File distributed as is (§9) |
 
-`src/engine/research/biasAudit.js` est une œuvre originale d’AEGIS : il réimplémente
-les *protocoles* `lookahead-analysis` et `recursive-analysis` décrits dans la documentation
-publique de freqtrade (GPL-3.0), sans reprise de code (voir ADR-018). Aucune obligation de
-licence freqtrade ne s'applique donc à AEGIS.
+`src/engine/research/biasAudit.js` is an original AEGIS work: it reimplements
+the `lookahead-analysis` and `recursive-analysis` *protocols* described in the public
+documentation of freqtrade (GPL-3.0), without reusing any code (see ADR-018). No freqtrade
+license obligation therefore applies to AEGIS.
 
-`src/engine/quant/linalg.js` est une œuvre originale d’AEGIS (aucune
-dérive d'un fichier amont).
+`src/engine/quant/linalg.js` is an original AEGIS work (not
+derived from any upstream file).
 
-Chaque fichier dérivé porte en en-tête le nom du fichier amont, la licence et
-les écarts d'adaptation. Vérification du 2026-12-03 : les neuf fichiers amont
-portés ne contiennent aucune référence à Qlib ni à une autre dépendance tierce
-(le `NOTICE` de Vibe-Trading mentionne Qlib pour d'autres modules, non portés
-ici).
+Each derived file carries in its header the upstream file name, the license and
+the adaptation differences. Check of 2026-12-03: the nine ported upstream files
+contain no reference to Qlib or to any other third-party dependency
+(Vibe-Trading's `NOTICE` mentions Qlib for other modules, not ported
+here).
 
 ## 2. Vibe-Trading — MIT License
 
-Source : <https://github.com/HKUDS/Vibe-Trading> (fichier `LICENSE`, vérifié
-via l'API GitHub le 2026-12-03). `NOTICE` amont : « Copyright 2026 HKUDS
+Source: <https://github.com/HKUDS/Vibe-Trading> (`LICENSE` file, checked
+through the GitHub API on 2026-12-03). Upstream `NOTICE`: "Copyright 2026 HKUDS
 contributors. This product includes software developed at HKUDS
-(https://github.com/HKUDS). »
+(https://github.com/HKUDS). "
 
 ```
 MIT License
@@ -73,11 +73,11 @@ SOFTWARE.
 
 ## 3. statsmodels — BSD 3-Clause License
 
-Source : <https://github.com/statsmodels/statsmodels> (fichier `LICENSE.txt`,
-vérifié via l'API GitHub le 2026-12-03). Portion reprise : les tables
-`tau_star`, `tau_min`, `tau_max` et `smallp` de `statsmodels/tsa/adfvalues.py`
-(copyright MacKinnon 1994, 2010), utilisées par `mackinnonP` et `mackinnonCrit`
-dans `src/engine/quant/timeseries.js`.
+Source: <https://github.com/statsmodels/statsmodels> (`LICENSE.txt` file,
+checked through the GitHub API on 2026-12-03). Portion reused: the tables
+`tau_star`, `tau_min`, `tau_max` and `smallp` of `statsmodels/tsa/adfvalues.py`
+(copyright MacKinnon 1994, 2010), used by `mackinnonP` and `mackinnonCrit`
+in `src/engine/quant/timeseries.js`.
 
 ```
 Copyright (C) 2006, Jonathan E. Taylor
@@ -116,91 +116,91 @@ OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGE.
 ```
 
-## 4. Dépôts étudiés sans réutilisation de code
+## 4. Repositories studied without code reuse
 
-| Dépôt | Licence | Statut |
+| Repository | License | Status |
 |---|---|---|
-| Backtrader | GPL-3.0 | **Aucun code** repris ni dérivé — étude conceptuelle |
-| StockSharp | EULA propriétaire | **Aucun code** repris — étude documentaire |
-| Zipline | Apache-2.0 | Aucun code repris — étude conceptuelle |
-| QuantConnect LEAN | Apache-2.0 | Aucun code repris — référence architecturale |
-| TradingAgents | Apache-2.0 | Aucun code repris — étude conceptuelle |
+| Backtrader | GPL-3.0 | **No code** reused or derived — conceptual study |
+| StockSharp | Proprietary EULA | **No code** reused — documentary study |
+| Zipline | Apache-2.0 | No code reused — conceptual study |
+| QuantConnect LEAN | Apache-2.0 | No code reused — architectural reference |
+| TradingAgents | Apache-2.0 | No code reused — conceptual study |
 
-## 5. Données de validation
+## 5. Validation data
 
-Le banc sur données réelles (`scripts/benchmark-real-data.js`) lit un fichier
-CSV **non distribué** dans ce dépôt :
-`plotly/datasets` — `all_stocks_5yr.csv` (licence MIT du dépôt, clôtures
-journalières S&P 500 2013-2018). Le fichier n'est ni commité ni redistribué
-ici ; seule son empreinte SHA-256 figure dans les rapports de benchmark.
+The real-data benchmark (`scripts/benchmark-real-data.js`) reads a CSV
+file **not distributed** in this repository:
+`plotly/datasets` — `all_stocks_5yr.csv` (repository MIT license, daily
+S&P 500 closes 2013-2018). The file is neither committed nor redistributed
+here; only its SHA-256 fingerprint appears in the benchmark reports.
 
-## 6. QuantConnect LEAN — statistiques de portefeuille (Apache-2.0)
+## 6. QuantConnect LEAN — portfolio statistics (Apache-2.0)
 
-`src/engine/quant/portfolioStats.js` est un port adaptatif en JavaScript de
-définitions et formules issues de **QuantConnect LEAN** (dépôt
-`QuantConnect/Lean`), « Copyright 2014 QuantConnect Corporation », sous
-**licence Apache, version 2.0** (<http://www.apache.org/licenses/LICENSE-2.0>) :
+`src/engine/quant/portfolioStats.js` is an adapted JavaScript port of
+definitions and formulas from **QuantConnect LEAN** (repository
+`QuantConnect/Lean`), "Copyright 2014 QuantConnect Corporation", under the
+**Apache License, Version 2.0** (<http://www.apache.org/licenses/LICENSE-2.0>):
 
-- `Common/Statistics/PortfolioStatistics.cs` (bêta, alpha, tracking error,
-  information ratio, Treynor) ;
-- `Common/Statistics/Statistics.cs` (performance annualisée, tracking error) ;
-- `Common/Statistics/TradeStatistics.cs` (taux de gain, payoff, profit
-  factor, espérance, drawdown de trades clos, séries consécutives).
+- `Common/Statistics/PortfolioStatistics.cs` (beta, alpha, tracking error,
+  information ratio, Treynor);
+- `Common/Statistics/Statistics.cs` (annualized performance, tracking error);
+- `Common/Statistics/TradeStatistics.cs` (win rate, payoff, profit
+  factor, expectancy, closed-trade drawdown, consecutive streaks).
 
-Modifications apportées (Apache-2.0 §4(b)) : réécriture en JavaScript sans
-dépendance ; valeurs indéfinies renvoyées sous forme de `null` au lieu de `0` ;
-suppression du plafond à 10 du profit factor et du ratio profit/drawdown ;
-écart-type d'échantillon (ddof = 1) pour le Sharpe et le Sortino de trades ;
-ajout de statistiques absentes de LEAN (ratios de Martin, Pain, tail ratio,
-Common Sense Ratio, SQN, Kelly, statistiques glissantes). Le texte intégral de
-la licence Apache-2.0 est disponible à l'adresse ci-dessus ; aucune mention
-« NOTICE » de LEAN n'est requise pour les fichiers portés.
+Changes made (Apache-2.0 §4(b)): rewrite in dependency-free
+JavaScript; undefined values returned as `null` instead of `0`;
+removal of the cap at 10 on profit factor and profit/drawdown ratio;
+sample standard deviation (ddof = 1) for the trade Sharpe and Sortino;
+addition of statistics absent from LEAN (Martin, Pain, tail ratio,
+Common Sense Ratio, SQN, Kelly, rolling statistics). The full text of
+the Apache-2.0 license is available at the address above; no LEAN
+"NOTICE" statement is required for the ported files.
 
-Les dépôts `backtesting.py` (AGPL-3.0) et `vectorbt` (Apache-2.0 avec clause
-Commons Clause) n'ont été consultés que pour des formules mathématiques
-publiques ; **aucun code** n'en a été repris.
+The `backtesting.py` (AGPL-3.0) and `vectorbt` (Apache-2.0 with a
+Commons Clause) repositories were consulted only for public mathematical
+formulas; **no code** was reused from them.
 
-## 7. yfinance — qualité des barres journalières (Apache-2.0)
+## 7. yfinance — daily bar quality (Apache-2.0)
 
-`src/ingestion/historyQuality.js` (et son câblage dans `src/ingestion/live.js` et
-`src/ingestion/quoteHistory.js`) est un port adaptatif en JavaScript de
-**heuristiques de détection** issues de **yfinance** (dépôt `ranaroussi/yfinance`,
-auteur « Ran Aroussi » et contributeurs), sous **licence Apache, version 2.0**
-(<http://www.apache.org/licenses/LICENSE-2.0>), fichier amont
-`yfinance/scrapers/history.py` (révision `76a5107`) :
+`src/ingestion/historyQuality.js` (and its wiring in `src/ingestion/live.js` and
+`src/ingestion/quoteHistory.js`) is an adapted JavaScript port of
+**detection heuristics** from **yfinance** (repository `ranaroussi/yfinance`,
+author "Ran Aroussi" and contributors), under the **Apache License, Version 2.0**
+(<http://www.apache.org/licenses/LICENSE-2.0>), upstream file
+`yfinance/scrapers/history.py` (revision `76a5107`):
 
-- `_fix_zeroes` (cellules nulles/absentes, clôture ou ouverture hors [bas, haut],
-  volume nul avec amplitude ou avec variation de clôture > 5 %) ;
-- `_fix_unit_random_mixups` (erreurs d'unité ×100 / ÷100 repérées par le ratio à la
-  médiane des voisins arrondi au multiple de 20) ;
-- `_fix_bad_stock_splits` (saut de prix voisin de l'inverse du ratio du split) ;
-- `history()` (dates journalières dans le fuseau de la place, doublons de date
-  éliminés en gardant la première occurrence).
+- `_fix_zeroes` (null/missing cells, close or open outside [low, high],
+  zero volume with a price range or with a close change > 5%);
+- `_fix_unit_random_mixups` (×100 / ÷100 unit errors spotted by the ratio to the
+  median of neighbors rounded to a multiple of 20);
+- `_fix_bad_stock_splits` (price jump close to the inverse of the split ratio);
+- `history()` (daily dates in the exchange's time zone, duplicate dates
+  removed by keeping the first occurrence).
 
-Modifications apportées (Apache-2.0 §4(b)) : réécriture en JavaScript sans
-dépendance (ni pandas, numpy ni scipy) ; **détection seule** — aucune des
-réparations de yfinance (reconstruction par données intraday, mise à l'échelle,
-ré-ajustement des splits) n'est reprise : les anomalies sont signalées par des
-drapeaux `quality_flags` et un facteur suggéré, jamais corrigées ; médiane des
-voisins temporels sur la clôture (et non filtre médian 3×3 sur toutes les colonnes) ;
-détection ajoutée d'un changement d'unité durable (≥ 5 barres) et du double
-ajustement de split (signalé, non corrigé) ; valeurs inconnues renvoyées sous forme
-de `null` au lieu de `0`. Le texte intégral de la licence Apache-2.0 est disponible
-à l'adresse ci-dessus ; yfinance ne fournit pas de fichier `NOTICE` à reproduire.
-Voir aussi `docs/HISTORY-QUALITY.md`.
+Changes made (Apache-2.0 §4(b)): rewrite in dependency-free JavaScript
+(no pandas, numpy or scipy); **detection only** — none of yfinance's
+repairs (reconstruction from intraday data, rescaling,
+split re-adjustment) is reused: anomalies are reported by
+`quality_flags` flags and a suggested factor, never corrected; median of
+temporal neighbors on the close (not a 3×3 median filter over all columns);
+added detection of a lasting unit change (≥ 5 bars) and of double
+split adjustment (reported, not corrected); unknown values returned as
+`null` instead of `0`. The full text of the Apache-2.0 license is available
+at the address above; yfinance provides no `NOTICE` file to reproduce.
+See also `docs/HISTORY-QUALITY.md`.
 
-## 8. Qlib — MIT License (Alpha158 et analytique de facteurs)
+## 8. Qlib — MIT License (Alpha158 and factor analytics)
 
-Source : <https://github.com/microsoft/qlib> (commit `8a16503`, fichier `LICENSE`).
+Source: <https://github.com/microsoft/qlib> (commit `8a16503`, `LICENSE` file).
 Copyright (c) Microsoft Corporation.
 
-| Fichier AEGIS | Œuvre amont | Nature |
+| AEGIS file | Upstream work | Nature |
 |---|---|---|
-| `src/engine/research/alpha158.js` | `qlib/contrib/data/loader.py` (`Alpha158DL.get_feature_config`), `qlib/data/ops.py`, `qlib/data/_libs/rolling.pyx` | Port JavaScript : les chaînes d'expressions des facteurs (`meta[NOM].expression`) sont **recopiées telles quelles** de `loader.py` ; la sémantique des opérateurs glissants est réimplémentée |
-| `src/engine/research/factorAnalytics.js` | `qlib/contrib/eva/alpha.py`, `qlib/contrib/report/analysis_model/analysis_model_performance.py` | Réimplémentation des mesures IC, rank IC, long-short, précision, groupes, autocorrélation et turnover |
+| `src/engine/research/alpha158.js` | `qlib/contrib/data/loader.py` (`Alpha158DL.get_feature_config`), `qlib/data/ops.py`, `qlib/data/_libs/rolling.pyx` | JavaScript port: the factor expression strings (`meta[NOM].expression`) are **copied verbatim** from `loader.py`; the semantics of the rolling operators are reimplemented |
+| `src/engine/research/factorAnalytics.js` | `qlib/contrib/eva/alpha.py`, `qlib/contrib/report/analysis_model/analysis_model_performance.py` | Reimplementation of the IC, rank IC, long-short, precision, group, autocorrelation and turnover measures |
 
-Écarts d'adaptation : voir `docs/ALPHA158.md`. Aucun fichier de Qlib n'est
-distribué dans ce dépôt ; Qlib n'est pas une dépendance (`dependencies: {}`).
+Adaptation differences: see `docs/ALPHA158.md`. No Qlib file is
+distributed in this repository; Qlib is not a dependency (`dependencies: {}`).
 
 ```
 MIT License
@@ -226,37 +226,37 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## 9. TradingView Lightweight Charts™ — Apache-2.0 (bibliothèque vendorisée)
+## 9. TradingView Lightweight Charts™ — Apache-2.0 (vendored library)
 
-- Version 5.4.0, copiée telle quelle dans `vendor/lightweight-charts/` depuis le paquet npm officiel
-  (`https://registry.npmjs.org/lightweight-charts/-/lightweight-charts-5.4.0.tgz`, intégrité
-  `sha512-DElrN5H4…MCKw==` consignée dans `vendor/lightweight-charts/manifest.json`). Aucune modification.
-- Texte de licence : `vendor/lightweight-charts/LICENSE` (Apache License 2.0).
-- Avis d'attribution (fichier `vendor/lightweight-charts/NOTICE`) :
+- Version 5.4.0, copied as is into `vendor/lightweight-charts/` from the official npm package
+  (`https://registry.npmjs.org/lightweight-charts/-/lightweight-charts-5.4.0.tgz`, integrity
+  `sha512-DElrN5H4…MCKw==` recorded in `vendor/lightweight-charts/manifest.json`). No modification.
+- License text: `vendor/lightweight-charts/LICENSE` (Apache License 2.0).
+- Attribution notice (file `vendor/lightweight-charts/NOTICE`):
 
   > TradingView Lightweight Charts™
   > Copyright (с) 2025 TradingView, Inc. https://www.tradingview.com/
 
-- Conformément à la licence, chaque graphique affiche le lien d'attribution vers tradingview.com
-  (option `attributionLogo`), et la légende du graphique mentionne « TradingView Lightweight Charts™ ».
+- In accordance with the license, each chart displays the attribution link to tradingview.com
+  (`attributionLogo` option), and the chart legend mentions "TradingView Lightweight Charts™".
 
-## 10. IBM Plex — SIL Open Font License 1.1 (police vendorisée)
+## 10. IBM Plex — SIL Open Font License 1.1 (vendored font)
 
-- Fichiers WOFF2 non modifiés dans `vendor/ibm-plex/` (Sans, Sans Condensed, Mono). Provenance et empreintes : `manifest.json`.
-- Copyright © 2017 IBM Corp., nom réservé « Plex ». Texte complet : `vendor/ibm-plex/LICENSE`.
-- Le nom AEGIS des logos est vectorisé depuis IBM Plex Sans Condensed, usage permis par la licence.
+- Unmodified WOFF2 files in `vendor/ibm-plex/` (Sans, Sans Condensed, Mono). Provenance and fingerprints: `manifest.json`.
+- Copyright © 2017 IBM Corp., reserved name "Plex". Full text: `vendor/ibm-plex/LICENSE`.
+- The AEGIS name in the logos is converted to vector paths from IBM Plex Sans Condensed, a use permitted by the license.
 
-## 11. FinRL, PyPortfolioOpt et Riskfolio-Lib — méthodes portées
+## 11. FinRL, PyPortfolioOpt and Riskfolio-Lib — ported methods
 
-| Projet | Commit | Portion | Fichier AEGIS |
+| Project | Commit | Portion | AEGIS file |
 |---|---|---|---|
-| FinRL (MIT) | `f99a934` | `calculate_turbulence`, seuil au 90e centile | `src/engine/research/ossStrategies.js` |
+| FinRL (MIT) | `f99a934` | `calculate_turbulence`, threshold at the 90th percentile | `src/engine/research/ossStrategies.js` |
 | PyPortfolioOpt (MIT) | `a6638d2` | `_ledoit_wolf_constant_correlation`, `min_volatility` | `src/engine/quant/allocation.js` |
-| Riskfolio-Lib (BSD-3-Clause) | `344b899` | `CDaR_Abs`, portefeuille à CDaR minimale | `src/engine/quant/allocation.js` |
+| Riskfolio-Lib (BSD-3-Clause) | `344b899` | `CDaR_Abs`, minimum CDaR portfolio | `src/engine/quant/allocation.js` |
 
-Le modèle linéaire et TopkDropout viennent de Qlib (licence en section 8). NautilusTrader (LGPL) : principe de limitation seulement, aucun code copié.
+The linear model and TopkDropout come from Qlib (license in section 8). NautilusTrader (LGPL): limitation principle only, no code copied.
 
-FinRL :
+FinRL:
 
 ```
 The MIT License (MIT)
@@ -282,7 +282,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-PyPortfolioOpt :
+PyPortfolioOpt:
 
 ```
 MIT License
@@ -308,7 +308,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-Riskfolio-Lib :
+Riskfolio-Lib:
 
 ```
 Copyright (c) 2020-2026, Dany Cajas

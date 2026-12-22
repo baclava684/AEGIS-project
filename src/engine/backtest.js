@@ -35,7 +35,7 @@ function isRebalanceDate(previousDate, currentDate, frequency) {
     return previousDate.slice(0, 4) !== currentDate.slice(0, 4) || previousQuarter !== currentQuarter;
   }
   if (frequency === 'annually') return previousDate.slice(0, 4) !== currentDate.slice(0, 4);
-  throw new Error(`Fréquence de rééquilibrage inconnue : ${frequency}`);
+  throw new Error(`Unknown rebalancing frequency: ${frequency}`);
 }
 
 function monthlyReturns(dates, values) {
@@ -78,7 +78,7 @@ function bootstrapConfidence(returns, { samples, seed }) {
     total_return_pct_ci90: [round(quantile(totalReturns, 0.05)), round(quantile(totalReturns, 0.95))],
     max_drawdown_pct_ci90: [round(quantile(drawdowns, 0.05)), round(quantile(drawdowns, 0.95))],
     probability_positive_pct: round(totalReturns.filter((value) => value > 0).length / totalReturns.length * 100),
-    note: 'Bootstrap sur les rendements reconstitués : ne corrige ni le biais de sélection ni le biais d’anticipation.',
+    note: 'Bootstrap on reconstructed returns: corrects neither selection bias nor look-ahead bias.',
   };
 }
 
@@ -181,10 +181,10 @@ export function historicalBacktest(db, allocations, {
 } = {}) {
   if (!Array.isArray(allocations) || !allocations.length || allocations.some((a) => !a.ticker || !Number.isFinite(a.weight) || a.weight <= 0) ||
       new Set(allocations.map((a) => a.ticker)).size !== allocations.length || Math.abs(allocations.reduce((sum, a) => sum + a.weight, 0) - 1) > 0.001) {
-    throw new Error('Allocation invalide : les poids positifs doivent totaliser 1 et les tickers être uniques.');
+    throw new Error('Invalid allocation: positive weights must sum to 1 and tickers must be unique.');
   }
-  if (!['none', 'daily', 'monthly', 'quarterly', 'annually'].includes(rebalance)) throw new Error('Fréquence de rééquilibrage invalide.');
-  if (!Number.isFinite(transactionCostBps) || transactionCostBps < 0 || transactionCostBps > 500) throw new Error('Coût de transaction invalide.');
+  if (!['none', 'daily', 'monthly', 'quarterly', 'annually'].includes(rebalance)) throw new Error('Invalid rebalancing frequency.');
+  if (!Number.isFinite(transactionCostBps) || transactionCostBps < 0 || transactionCostBps > 500) throw new Error('Invalid transaction cost.');
   const end = addCalendarDays(marketDate(now, timezone), -1); // exclut la séance en cours
   const startDate = new Date(`${end}T00:00:00Z`);
   startDate.setUTCFullYear(startDate.getUTCFullYear() - years);
@@ -202,8 +202,8 @@ export function historicalBacktest(db, allocations, {
   const demo = sourceNames.some((s) => /seed:|demo|démonstration/i.test(s));
   const methodology = {
     kind: 'historical_price_only',
-    label: 'Reconstitution historique des cours — allocation actuelle',
-    model: 'meridien-backtest-2.0.0',
+    label: 'Historical price reconstruction — current allocation',
+    model: 'aegis-backtest-2.0.0',
     status: !comparableCurrency ? 'incompatible_currencies' : (dates.length >= 2 ? 'calculated' : 'insufficient_data'),
     requested_start: start,
     requested_end: end,
@@ -216,29 +216,29 @@ export function historicalBacktest(db, allocations, {
       transaction_cost_bps: transactionCostBps,
       initial_cost_bps: transactionCostBps,
       note: rebalance === 'none'
-        ? `Achat initial (coût d'entrée ${transactionCostBps} pb) puis dérive libre des poids, sans rééquilibrage.`
-        : `Rééquilibrage ${rebalance} aux dates communes, avec ${transactionCostBps} pb de coût d'entrée et sur le turnover.`,
+        ? `Initial purchase (entry cost ${transactionCostBps} bp), then weights drift freely, with no rebalancing.`
+        : `${rebalance} rebalancing on common dates, with ${transactionCostBps} bp entry cost and on turnover.`,
     },
     limitations: [
-      'Allocation actuelle appliquée rétrospectivement : biais d’anticipation et de sélection.',
+      'Current allocation applied retrospectively: look-ahead and selection bias.',
       rebalance === 'none' && transactionCostBps === 0
-        ? 'Clôtures brutes, sans dividendes, frais, impôts ni change ; aucune performance totale.'
+        ? 'Raw closes, excluding dividends, fees, taxes and FX; no total performance.'
         : rebalance === 'none'
-          ? `Clôtures brutes, sans dividendes, impôts ni change ; seul le coût d'entrée forfaitaire de ${transactionCostBps} pb est simulé.`
-          : 'Clôtures brutes, sans dividendes, impôts ni change ; seuls les frais d’entrée et de rééquilibrage forfaitaires sont simulés.',
-      'Seules les clôtures attestées et les dates communes aux valeurs sont retenues ; les séances absentes ne sont pas inventées.',
-      'CAGR fourni uniquement sur au moins 365 jours ; volatilité annualisée approximative sur au moins 20 rendements et une série suffisamment régulière.',
-      ...(!comparableCurrency ? ['Devises différentes ou inconnues : aucune agrégation sans taux de change vérifiés.'] : []),
-      'Sharpe et comparaison à un indice non calculés sans taux et historique de référence vérifiés.',
-      'La validation VaR (Kupiec/Christoffersen) porte sur une VaR historique glissante à 95 % ; elle mesure la couverture du modèle de risque, pas la qualité de l’allocation.',
-      ...(reinvestDividends ? ['Le réinvestissement des dividendes demandé n’est pas modélisé dans ce calcul.'] : []),
-      ...(demo ? ['Des cours proviennent du jeu de démonstration : les résultats ne décrivent pas le marché réel.'] : []),
-      ...(rebalance !== 'none' ? [`Rééquilibrage ${rebalance} simulé ; le coût forfaitaire de ${transactionCostBps} pb ne couvre ni spread, ni slippage, ni impact de marché.`] : []),
+          ? `Raw closes, excluding dividends, taxes and FX; only the flat entry cost of ${transactionCostBps} bp is simulated.`
+          : 'Raw closes, excluding dividends, taxes and FX; only flat entry and rebalancing fees are simulated.',
+      'Only attested closes and dates common to all securities are kept; missing sessions are not invented.',
+      'CAGR provided only over at least 365 days; annualized volatility is approximate, over at least 20 returns and a sufficiently regular series.',
+      ...(!comparableCurrency ? ['Different or unknown currencies: no aggregation without verified exchange rates.'] : []),
+      'Sharpe and benchmark comparison not computed without a verified rate and reference history.',
+      'The VaR validation (Kupiec/Christoffersen) applies to a rolling 95% historical VaR; it measures the coverage of the risk model, not the quality of the allocation.',
+      ...(reinvestDividends ? ['The requested dividend reinvestment is not modeled in this calculation.'] : []),
+      ...(demo ? ['Some quotes come from the demo dataset: the results do not describe the real market.'] : []),
+      ...(rebalance !== 'none' ? [`${rebalance} rebalancing simulated; the flat cost of ${transactionCostBps} bp covers neither spread, slippage nor market impact.`] : []),
     ],
   };
   if (dates.length < 2 || !comparableCurrency) {
     return {
-      period: comparableCurrency ? 'Historique attesté insuffisant' : 'Devises incompatibles',
+      period: comparableCurrency ? 'Insufficient attested history' : 'Devises incompatibles',
       start_date: dates[0] || null,
       end_date: dates.at(-1) || null,
       observations: dates.length,
@@ -313,7 +313,7 @@ export function historicalBacktest(db, allocations, {
   riskMetrics.initial_cost_pct = Number((transactionCostBps / 100).toFixed(4));
   riskMetrics.longest_drawdown_observations = drawdown.longest_duration_observations;
   methodology.risk_metrics = riskMetrics;
-  if (Number.isFinite(riskFreeRatePct)) methodology.limitations.push(`Sharpe calculé avec un taux sans risque fourni de ${riskFreeRatePct} %, non vérifié par AEGIS.`);
+  if (Number.isFinite(riskFreeRatePct)) methodology.limitations.push(`Sharpe computed with a supplied risk-free rate of ${riskFreeRatePct}%, not verified by AEGIS.`);
   // Statistiques Lean / vectorbt (convention arithmétique, voir docs/PORTFOLIO-STATISTICS.md) :
   // complémentaires du Sharpe historique ci-dessus (fondé sur le TCAC), sans le remplacer.
   const rfPerPeriod = Number.isFinite(riskFreeRatePct) ? (1 + riskFreeRatePct / 100) ** (1 / 252) - 1 : 0;
@@ -326,7 +326,7 @@ export function historicalBacktest(db, allocations, {
     });
   }
   return {
-    period: `${initial} au ${dates.at(-1)}`,
+    period: `${initial} to ${dates.at(-1)}`,
     start_date: initial,
     end_date: dates.at(-1),
     observations: dates.length,

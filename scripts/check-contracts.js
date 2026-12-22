@@ -41,36 +41,36 @@ for (const [theme, tk] of Object.entries(THEME_TOKENS)) {
   }
   // Étiquettes : la couleur sur son propre fond translucide (13 %), composé sur chaque surface.
   for (const fg of ['accent', 'up', 'down', 'warn', 'info']) {
-    for (const bg of ['bg-base', 'bg-elev-1', 'bg-elev-2']) pairs.push([`${theme} ${fg} / étiquette sur ${bg}`, tk[fg], over(tk[fg], tk[bg], 0.13), 4.5]);
+    for (const bg of ['bg-base', 'bg-elev-1', 'bg-elev-2']) pairs.push([`${theme} ${fg} / tag on ${bg}`, tk[fg], over(tk[fg], tk[bg], 0.13), 4.5]);
   }
   pairs.push([`${theme} bouton principal`, theme === 'light' ? '#FFFFFF' : tk['bg-void'], tk.accent, 4.5]);
-  pairs.push([`${theme} bouton principal survolé`, tk['text-invert'], tk['text-hi'], 4.5]);
+  pairs.push([`${theme} primary button hovered`, tk['text-invert'], tk['text-hi'], 4.5]);
 }
 for (const [label, fg, bg, min] of pairs) {
   const cr = contrastRatio(fg, bg);
-  assert(cr >= min, `Contraste insuffisant pour ${label}: ${cr}:1 < ${min}:1`);
+  assert(cr >= min, `Insufficient contrast for ${label}: ${cr}:1 < ${min}:1`);
 }
 
-// 2. Budgets & contrats meridien.html (§19, §24, §25)
-const html = fs.readFileSync(path.join(ROOT_DIR, 'meridien.html'), 'utf8');
+// 2. Budgets & contrats aegis.html (§19, §24, §25)
+const html = fs.readFileSync(path.join(ROOT_DIR, 'aegis.html'), 'utf8');
 const rawBytes = Buffer.byteLength(html, 'utf8');
 const cssText = (html.match(/<style>([\s\S]*?)<\/style>/) || ['', ''])[1];
 const jsText = (html.match(/<script>([\s\S]*?)<\/script>/) || ['', ''])[1];
 const cssGzip = zlib.gzipSync(cssText).length;
 const jsGzip = zlib.gzipSync(jsText).length;
 
-assert(rawBytes < 700 * 1024, `Poids meridien.html (${rawBytes} B) >= 700 Ko`);
+assert(rawBytes < 700 * 1024, `aegis.html size (${rawBytes} B) >= 700 KB`);
 assert(cssGzip < 25 * 1024, `CSS gzip (${cssGzip} B) >= 25 Ko`);
 assert(jsGzip < 60 * 1024, `JS gzip (${jsGzip} B) >= 60 Ko`);
-assert(html.includes('LANDING_VARIANT : 1'), 'Numéro de variante absent de l’en-tête meridien.html');
-assert((html.match(/<h1[\s>]/g) || []).length === 1, 'Il doit y avoir exactement 1 <h1> dans meridien.html');
-assert(html.includes('prefers-reduced-motion: reduce'), 'prefers-reduced-motion manquant');
-assert(html.includes(':focus-visible'), ':focus-visible manquant');
-assert(html.includes('u-skip'), 'skip-link manquant');
-assert(html.includes('name="_company"'), 'honeypot _company manquant');
-assert(html.includes('consent-banner'), 'bannière RGPD manquante');
-assert(html.includes('Vos') && html.includes('repartent'), 'H1 héros §15 manquant');
-assert(!/garantie de rendement|sans risque|imbattable/i.test(html), 'Terme interdit §25 détecté dans meridien.html');
+assert(html.includes('LANDING_VARIANT : 1'), 'Variant number missing from the aegis.html header');
+assert((html.match(/<h1[\s>]/g) || []).length === 1, 'aegis.html must contain exactly 1 <h1>');
+assert(html.includes('prefers-reduced-motion: reduce'), 'prefers-reduced-motion missing');
+assert(html.includes(':focus-visible'), ':focus-visible missing');
+assert(html.includes('u-skip'), 'skip-link missing');
+assert(html.includes('name="_company"'), '_company honeypot missing');
+assert(html.includes('consent-banner'), 'GDPR banner missing');
+assert(html.includes('never start from scratch'), '§15 hero H1 missing');
+assert(!/garantie de rendement|sans risque|imbattable|guaranteed return|risk[- ]free|unbeatable/i.test(html), 'Forbidden §25 term detected in aegis.html');
 
 // 3. Docs IA obligatoires (§12)
 const requiredDocs = [
@@ -87,17 +87,17 @@ const requiredDocs = [
   'docs/design/AEGIS-BRAND.md',
 ];
 for (const doc of requiredDocs) {
-  assert(fs.existsSync(path.join(ROOT_DIR, doc)), `Documentation obligatoire manquante : ${doc}`);
+  assert(fs.existsSync(path.join(ROOT_DIR, doc)), `Missing mandatory documentation: ${doc}`);
 }
 
 if (failures > 0) {
-  console.error(`Check-contracts échoué (${failures} violation(s)).`);
+  console.error(`Check-contracts failed (${failures} violation(s)).`);
   process.exit(1);
 }
 console.log(JSON.stringify({
   contracts: 'OK',
   wcag_pairs_verified: pairs.length,
-  meridien_html_raw_kb: Number((rawBytes / 1024).toFixed(1)),
+  aegis_html_raw_kb: Number((rawBytes / 1024).toFixed(1)),
   css_gzip_kb: Number((cssGzip / 1024).toFixed(2)),
   js_gzip_kb: Number((jsGzip / 1024).toFixed(2)),
   docs_verified: requiredDocs.length,

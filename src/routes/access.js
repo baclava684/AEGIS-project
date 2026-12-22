@@ -19,7 +19,7 @@ function insertAccessRequest(ctx, body) {
       if (!/UNIQUE/.test(String(err.message))) throw err;
     }
   }
-  throw new Error('Impossible de générer une référence unique, réessayez.');
+  throw new Error('Unable to generate a unique reference, try again.');
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -31,17 +31,17 @@ export async function handle(c) {
   if (method === 'POST' && pathname === '/api/v1/access-requests') {
     const rl = security.checkRateLimit(`access:${ip}`, { maxRequests: 5, windowMs: 10 * 60 * 1000 });
     if (!rl.allowed) {
-      return sendJson(res, 429, { error: 'Trop de tentatives. Réessayez plus tard.' }, { 'Retry-After': String(rl.retryAfterSec) });
+      return sendJson(res, 429, { error: 'Too many attempts. Try again later.' }, { 'Retry-After': String(rl.retryAfterSec) });
     }
     const body = await readJsonBody(req);
     if (body._company && String(body._company).trim() !== '') {
-      return sendJson(res, 400, { error: 'Requête rejetée (anti-spam).' });
+      return sendJson(res, 400, { error: 'Request rejected (anti-spam).' });
     }
     if (!body.prenom || !body.nom || !body.email || !body.profil || !body.objectif || !body.rgpd) {
-      return sendJson(res, 400, { error: 'Champs obligatoires manquants ou consentement RGPD non coché.' });
+      return sendJson(res, 400, { error: 'Required fields missing or GDPR consent not checked.' });
     }
     if (!EMAIL_RE.test(String(body.email).trim())) {
-      return sendJson(res, 400, { error: 'Adresse e-mail invalide.' });
+      return sendJson(res, 400, { error: 'Invalid email address.' });
     }
     const ref = insertAccessRequest(ctx, { ...body, email: String(body.email).trim() });
     security.audit({ actor: `ip:${ip}`, action: 'access_request', resource: ref });
@@ -54,7 +54,7 @@ export async function handle(c) {
     if (!principal) return true;
     const pg = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
     const status = urlObj.searchParams.get('status') || 'pending';
-    if (!['pending', 'approved', 'rejected', 'all'].includes(status)) return sendJson(res, 400, { error: 'status invalide (pending, approved, rejected, all).' });
+    if (!['pending', 'approved', 'rejected', 'all'].includes(status)) return sendJson(res, 400, { error: 'invalid status (pending, approved, rejected, all).' });
     const clause = status === 'all' ? '' : 'WHERE status = ?';
     const params = status === 'all' ? [] : [status];
     const total = countRows(db, `SELECT COUNT(*) AS c FROM access_requests ${clause}`, ...params);
@@ -69,8 +69,8 @@ export async function handle(c) {
     const decision = approveMatch[2];
     const body = await readJsonBody(req);
     const row = db.prepare('SELECT * FROM access_requests WHERE reference = ?').get(reference);
-    if (!row) return sendJson(res, 404, { error: `Demande introuvable : ${reference}` });
-    if (row.status !== 'pending') return sendJson(res, 409, { error: `Demande déjà traitée (${row.status}).` });
+    if (!row) return sendJson(res, 404, { error: `Request not found: ${reference}` });
+    if (row.status !== 'pending') return sendJson(res, 409, { error: `Request already processed (${row.status}).` });
     const now = new Date().toISOString();
     const note = body.note ? String(body.note).slice(0, 400) : null;
 
@@ -84,9 +84,9 @@ export async function handle(c) {
     const scopes = body.scopes === undefined ? DEFAULT_GRANTED_SCOPES : body.scopes;
     // Une demande d'accès publique n'obtient jamais de scope administratif (admin:jobs, admin:owner).
     if (!Array.isArray(scopes) || scopes.some((s) => !VALID_SCOPES.includes(s)) || isPrivileged(scopes)) {
-      return sendJson(res, 400, { error: `Scopes invalides : ${VALID_SCOPES.filter((s) => !PRIVILEGED_SCOPES.includes(s)).join(', ')} uniquement.` });
+      return sendJson(res, 400, { error: `Invalid scopes: ${VALID_SCOPES.filter((s) => !PRIVILEGED_SCOPES.includes(s)).join(', ')} only.` });
     }
-    const created = security.createApiKey({ name: `Accès ${row.prenom} ${row.nom} (${reference})`.slice(0, 120), scopes }, { actor: principal });
+    const created = security.createApiKey({ name: `Access ${row.prenom} ${row.nom} (${reference})`.slice(0, 120), scopes }, { actor: principal });
     db.prepare('UPDATE access_requests SET status = ?, decided_at = ?, decided_by = ?, decision_note = ?, api_key_id = ? WHERE reference = ?')
       .run('approved', now, principal.actor, note, created.id, reference);
     security.audit({ actor: principal.actor, action: 'access_request_approve', resource: reference, details: { api_key_id: created.id, scopes: created.scopes } });

@@ -10,7 +10,7 @@ import {
 import { successiveHalving } from './search.js';
 import { evaluateFactorWalkForward, evaluateLockedOutOfSample, summarizeValidationResult } from './validation.js';
 
-export const RESEARCH_ENGINE_VERSION = 'meridien-research-engine-1.0.0';
+export const RESEARCH_ENGINE_VERSION = 'aegis-research-engine-1.0.0';
 const DEFAULT_CANDIDATE_LIMIT = 384;
 const MAX_DIRECT_CANDIDATES = 10_000;
 const MAX_DATABASE_CANDIDATES = 1_000;
@@ -106,7 +106,7 @@ function alignedReturnMatrix(states) {
 
 function adaptDateToCutoff(value) {
   const date = value || new Date().toISOString().slice(0, 10);
-  if (!isCivilDate(date)) throw new RangeError('as_of doit être une date civile YYYY-MM-DD.');
+  if (!isCivilDate(date)) throw new RangeError('as_of must be a YYYY-MM-DD calendar date.');
   return date;
 }
 
@@ -115,20 +115,20 @@ function mergeAdditionalFeatures(matrix, additionalFeatureSet) {
   if (!additionalFeatureSet) return [];
   if (additionalFeatureSet.dates && (additionalFeatureSet.dates.length !== matrix.dates.length ||
       additionalFeatureSet.dates.some((date, index) => date !== matrix.dates[index]))) {
-    throw new RangeError('Les features additionnelles doivent être alignées exactement sur les dates des bougies.');
+    throw new RangeError('Additional features must be aligned exactly with the candle dates.');
   }
-  if (!additionalFeatureSet.features || typeof additionalFeatureSet.features !== 'object') throw new TypeError('additionalFeatureSet.features requis.');
+  if (!additionalFeatureSet.features || typeof additionalFeatureSet.features !== 'object') throw new TypeError('additionalFeatureSet.features is required.');
   const added = [];
   for (const [name, values] of Object.entries(additionalFeatureSet.features)) {
-    if (!/^[A-Za-z0-9_.-]{1,128}$/.test(name) || Object.hasOwn(matrix.features, name)) throw new RangeError(`Nom de feature additionnelle invalide ou dupliqué : ${name}.`);
-    if (!values || values.length !== matrix.bars.length) throw new RangeError(`Feature additionnelle non alignée : ${name}.`);
+    if (!/^[A-Za-z0-9_.-]{1,128}$/.test(name) || Object.hasOwn(matrix.features, name)) throw new RangeError(`Invalid or duplicate additional feature name: ${name}.`);
+    if (!values || values.length !== matrix.bars.length) throw new RangeError(`Additional feature not aligned: ${name}.`);
     matrix.features[name] = Float64Array.from(values, (value) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) ? Number(value) : NaN);
     const supplied = additionalFeatureSet.definitions?.[name] || {};
     matrix.definitions[name] = {
       feature_id: name,
-      mathematical_definition: supplied.mathematical_definition || 'Définition externe non fournie ; ne pas utiliser sans revue.',
+      mathematical_definition: supplied.mathematical_definition || 'External definition not provided; do not use without review.',
       source_data: Array.isArray(supplied.source_data) ? supplied.source_data : ['external:unspecified'],
-      timestamp_requirements: supplied.timestamp_requirements || 'L’appelant doit établir la disponibilité à la date t, sans fuite future.',
+      timestamp_requirements: supplied.timestamp_requirements || 'The caller must establish availability at date t, with no future leakage.',
       availability: supplied.availability || 'external_aligned_series',
       lookback_observations: Number.isInteger(supplied.lookback_observations) ? supplied.lookback_observations : 0,
       point_in_time_safe: supplied.point_in_time_safe === true,
@@ -165,14 +165,14 @@ export function runAlphaDiscovery({
   finalCandidateLimit = 20,
   requireVerified = false,
   additionalFeatureSet = null,
-  hypothesis = 'Les transformations causales de prix, rendement, volatilité et volume contiennent une information prédictive incrémentale après coûts.',
+  hypothesis = 'Causal transforms of price, return, volatility and volume contain incremental predictive information after costs.',
 }) {
-  if (!Number.isInteger(horizon) || horizon < 1 || horizon > 252) throw new RangeError('horizon doit être un entier compris entre 1 et 252 séances.');
-  if (!Number.isInteger(candidateLimit) || candidateLimit < 1 || candidateLimit > MAX_DIRECT_CANDIDATES) throw new RangeError(`candidateLimit doit être compris entre 1 et ${MAX_DIRECT_CANDIDATES}.`);
-  if (!Number.isFinite(costsBps) || costsBps < 0 || costsBps > 500) throw new RangeError('costsBps doit appartenir à [0, 500].');
-  if (!Number.isInteger(seed)) throw new TypeError('seed doit être entier.');
-  if (!Number.isInteger(minSamples) || minSamples < 30) throw new RangeError('minSamples doit être un entier ≥ 30.');
-  if (!Number.isInteger(finalCandidateLimit) || finalCandidateLimit < 1 || finalCandidateLimit > 100) throw new RangeError('finalCandidateLimit invalide.');
+  if (!Number.isInteger(horizon) || horizon < 1 || horizon > 252) throw new RangeError('horizon must be an integer between 1 and 252 trading sessions.');
+  if (!Number.isInteger(candidateLimit) || candidateLimit < 1 || candidateLimit > MAX_DIRECT_CANDIDATES) throw new RangeError(`candidateLimit must be between 1 and ${MAX_DIRECT_CANDIDATES}.`);
+  if (!Number.isFinite(costsBps) || costsBps < 0 || costsBps > 500) throw new RangeError('costsBps must be in [0, 500].');
+  if (!Number.isInteger(seed)) throw new TypeError('seed must be an integer.');
+  if (!Number.isInteger(minSamples) || minSamples < 30) throw new RangeError('minSamples must be an integer ≥ 30.');
+  if (!Number.isInteger(finalCandidateLimit) || finalCandidateLimit < 1 || finalCandidateLimit > 100) throw new RangeError('Invalid finalCandidateLimit.');
   const cutoff = adaptDateToCutoff(asOf);
   const startedAt = performance.now();
   const matrix = buildMarketFeatureMatrix(bars, { windows, asOf: cutoff, requireVerified });
@@ -452,7 +452,7 @@ export function runAlphaDiscovery({
       generated_candidates: candidates.length,
       generated_candidate_limit: candidateLimit,
       grammar: EXPRESSION_GRAMMAR_VERSION,
-      note: 'Le nombre est une borne syntaxique approximative (avec doublons et expressions équivalentes possibles). Seuls les candidats générés sont testés ; la taille de l’espace n’est pas une preuve de capacité prédictive.',
+      note: 'The number is an approximate syntactic bound (duplicates and equivalent expressions are possible). Only generated candidates are tested; the size of the space is not evidence of predictive ability.',
     },
     experiment_count: candidates.length,
     search: {
@@ -476,7 +476,7 @@ export function runAlphaDiscovery({
       deflated_sharpe_trials: candidates.length,
       p_value_method: 'Newey–West HAC with asymptotic normal reference; diagnostic approximation, not a substitute for block inference.',
       locked_holdout_fraction: 0.20,
-      holdout_reuse_warning: 'Un échantillon historique réutilisé dans plusieurs expériences cesse d’être indépendant ; figer une fenêtre finale et journaliser chaque essai.',
+      holdout_reuse_warning: 'A historical sample reused across several experiments stops being independent; freeze a final window and log every trial.',
     },
     pbo,
     benchmarks: {
@@ -527,7 +527,7 @@ function experimentFromRow(row) {
 
 export class QuantResearchEngine {
   constructor({ db, logger = null, now = () => new Date() }) {
-    if (!db) throw new TypeError('db requis.');
+    if (!db) throw new TypeError('db is required.');
     this.db = db;
     this.logger = logger;
     this.now = now;
@@ -676,14 +676,14 @@ export class QuantResearchEngine {
     production = false,
   } = {}) {
     const cleanTicker = String(ticker || '').trim().toUpperCase();
-    if (!/^[A-Z0-9.^_-]{1,32}$/.test(cleanTicker)) throw new RangeError('ticker invalide.');
-    if (!Number.isInteger(horizon) || horizon < 1 || horizon > 252) throw new RangeError('horizon doit être compris entre 1 et 252.');
-    if (!Number.isInteger(candidateLimit) || candidateLimit < 1 || candidateLimit > MAX_DATABASE_CANDIDATES) throw new RangeError(`candidateLimit doit être compris entre 1 et ${MAX_DATABASE_CANDIDATES}.`);
-    if (production && allowUnverified) throw new RangeError('Les données non vérifiées sont interdites en production.');
-    if (typeof allowUnverified !== 'boolean' || typeof includePointInTimeEvents !== 'boolean') throw new TypeError('allowUnverified et includePointInTimeEvents doivent être booléens.');
+    if (!/^[A-Z0-9.^_-]{1,32}$/.test(cleanTicker)) throw new RangeError('Invalid ticker.');
+    if (!Number.isInteger(horizon) || horizon < 1 || horizon > 252) throw new RangeError('horizon must be between 1 and 252.');
+    if (!Number.isInteger(candidateLimit) || candidateLimit < 1 || candidateLimit > MAX_DATABASE_CANDIDATES) throw new RangeError(`candidateLimit must be between 1 and ${MAX_DATABASE_CANDIDATES}.`);
+    if (production && allowUnverified) throw new RangeError('Unverified data is forbidden in production.');
+    if (typeof allowUnverified !== 'boolean' || typeof includePointInTimeEvents !== 'boolean') throw new TypeError('allowUnverified and includePointInTimeEvents must be booleans.');
     const cutoff = adaptDateToCutoff(asOf);
     const id = randomId('exp');
-    const declaredHypothesis = String(hypothesis || `Les features causales de ${cleanTicker} prédisent un rendement futur à ${horizon} séances après coûts et validation chronologique.`).slice(0, 500);
+    const declaredHypothesis = String(hypothesis || `The causal features of ${cleanTicker} predict a future return over ${horizon} trading sessions after costs and chronological validation.`).slice(0, 500);
     const config = {
       featureConfiguration: { engine: FEATURE_CONFIGURATION_VERSION, windows, grammar: EXPRESSION_GRAMMAR_VERSION, candidate_limit: candidateLimit, include_point_in_time_events: includePointInTimeEvents },
       modelConfiguration: { model: 'univariate_directional_factor_v1', family: 'standardized_signal_with_train_only_direction' },
@@ -756,7 +756,7 @@ export class QuantResearchEngine {
         point_in_time_event_features: includePointInTimeEvents
           ? (result.additional_feature_names.length ? 'exploratory_only_not_vintage_safe' : 'requested_but_no_eligible_events')
           : 'disabled',
-        warning: allowUnverified ? 'Résultat exploratoire sur cotations non attestées ; ne constitue pas une validation financière.' : null,
+        warning: allowUnverified ? 'Exploratory result on unattested quotes; it does not constitute financial validation.' : null,
       };
       result.compute_cost_ms = Number((performance.now() - started).toFixed(3));
       result.feature_configuration = config.featureConfiguration;

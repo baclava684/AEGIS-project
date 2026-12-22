@@ -1,7 +1,7 @@
 # V8 Architecture & Design — OPERATION OVERDRIVE
 
 - **Date**: 2026-12-14 (Phase 4 — Architecture and Design)
-- **Branch**: `arena/788c7e0e-meridian-project`
+- **Branch**: `arena/788c7e0e`
 - **Status**: Design complete, ready for implementation
 
 ---
@@ -33,20 +33,20 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│ Méridien  [Vue d'ensemble] [Analyses ▾] [Signaux ▾] [Recherche ▾] [Admin ▾]│
+│ AEGIS  [Overview]       [Analyses ▾] [Signals ▾] [Research ▾]  [Admin ▾]│
 │           Dashboard       Companies     Insider      Quant Lab    Admin    │
 │                           Forecasts     Political    Discovery    Status  │
-│                           Recommand.    Movers       Simulation   Styleguide│
-│                           Stratégies    Cross-ref    Méthode      Accès   │
-│                           Calendrier    Discord      Rapports     Journal │
+│                           Recommend.    Movers       Simulation   Styleguide│
+│                           Strategies    Cross-ref    Method       Access  │
+│                           Calendar      Discord      Reports      Journal │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
 **Groups**:
-1. **Vue d'ensemble** (Dashboard) — `/`
+1. **Overview** (Dashboard) — `/`
 2. **Analyses** — Companies, Forecasts, Recommendations, Strategies, Calendar
-3. **Signaux** — Insider, Political, Movers, Cross-ref, Discord
-4. **Recherche** — Quant Lab, Discovery, Simulation, Method, Reports, Journal
+3. **Signals** — Insider, Political, Movers, Cross-ref, Discord
+4. **Research** — Quant Lab, Discovery, Simulation, Method, Reports, Journal
 5. **Admin** — Admin, Status, Styleguide, Access
 
 **Rationale**: 
@@ -59,10 +59,10 @@
 
 | Page | Route | Group | Description |
 |---|---|---|---|
-| Insider | `/insider` | Signaux | SEC Form 4 feed + ticker detail |
-| Political | `/politique` | Signaux | HATVP (FR) + Congress (US) disclosures |
-| Movers | `/movers` | Signaux | Top gainers, losers, most active |
-| Cross-ref | `/cross-ref` | Signaux | Cross-referenced signals (insider + political + news) |
+| Insider | `/insider` | Signals | SEC Form 4 feed + ticker detail |
+| Political | `/politique` | Signals | HATVP (FR) + Congress (US) disclosures |
+| Movers | `/movers` | Signals | Top gainers, losers, most active |
+| Cross-ref | `/cross-ref` | Signals | Cross-referenced signals (insider + political + news) |
 
 ### 2.3 Existing Pages (Preserved)
 
@@ -253,7 +253,7 @@ All 16 existing pages preserved. Navigation redesigned (grouped dropdowns). Comp
 
 **Density**: Balanced (user preference) — key metrics visible, details on demand.
 
-**Language**: French (FR-FR) for UI, English for code/SQL (per AGENTS.md §1).
+**Language**: English by default for the UI (French selectable in settings), English for code/SQL.
 
 ---
 
@@ -274,12 +274,12 @@ All 16 existing pages preserved. Navigation redesigned (grouped dropdowns). Comp
 
 ## 8. Testing Strategy
 
-**New test suites** (livrées ; les noms initialement prévus `38-insider-ingestion`, `39-political-ingestion` et `42-v7-api` ont été fusionnés dans les suites réelles ci-dessous) :
-- `tests/38-insider.test.js` — parsing Form 4/EDGAR, persistance idempotente, API, SPA, MCP protégé
-- `tests/39-political.test.js` — HATVP (CSV cité/multiligne), imports US revus, upsert et atomicité
-- `tests/40-movers.test.js` — calcul des mouvements, exclusions de provenance, attestations
-- `tests/41-crossref.test.js` — croisement des sources, dates distinctes, absence de causalité
-- `tests/42-intelligence-api.test.js` — contrat des endpoints intelligence et permissions MCP/HTTP
+**New test suites** (delivered; the initially planned names `38-insider-ingestion`, `39-political-ingestion` and `42-v7-api` were merged into the actual suites below) :
+- `tests/38-insider.test.js` — Form 4/EDGAR parsing, idempotent persistence, API, SPA, protected MCP
+- `tests/39-political.test.js` — HATVP (quoted/multiline CSV), reviewed US imports, upsert and atomicity
+- `tests/40-movers.test.js` — computation of movements, provenance exclusions, attestations
+- `tests/41-crossref.test.js` — cross-referencing of sources, distinct dates, absence of causality
+- `tests/42-intelligence-api.test.js` — contract of the intelligence endpoints and MCP/HTTP permissions
 
 **Test patterns** (follow existing):
 - Parser tests: Fixtures from real API responses (saved JSON/XML)
@@ -358,29 +358,29 @@ All 16 existing pages preserved. Navigation redesigned (grouped dropdowns). Comp
 - [ ] Cross-referencing combines insider + political + news
 - [ ] Documentation updated (ARCHITECTURE, openapi, MCP, SECURITY, TESTS, LIMITATIONS)
 - [ ] No secrets committed
-- [ ] French UI (FR-FR)
+- [ ] English UI by default (French selectable in settings)
 - [ ] WCAG AA accessibility
 
 ---
 
 *Architecture & design completed 2026-12-14. Ready for Phase 5 — Implementation.*
 
-## Révision d’exécution — 2026-12-14
+## Execution review — 2026-12-14
 
-Cette section prévaut sur les propositions initiales ci-dessus, sans les présenter
-rétroactivement comme des décisions déjà implémentées :
+This section takes precedence over the initial proposals above, without presenting them
+retroactively as decisions already implemented:
 
-| Proposition initiale | Décision après examen / état réel |
+| Initial proposal | Decision after review / actual state |
 |---|---|
-| Scraping House et Senate | Import US humain sourcé ; scraping PDF/OCR non livré, accord eFD non contourné |
-| HATVP transactions | Catalogue de documents uniquement, aucune transaction inférée ; opt-in |
-| NASDAQ primaire / FMP repli | Classement sur cours locaux existants, seed exclu ; pas de scraper NASDAQ nouveau |
-| Cross-ref preuve indépendante | Chronologie descriptive, indépendance non vérifiée et score prédictif null |
-| Recherche dans navigation | Page `/recherche` branchée sur les API administrateur existantes |
-| Insider feed | Pagination UI et routes directes par ticker ajoutées |
+| House and Senate scraping | Sourced human US import; PDF/OCR scraping not delivered, eFD agreement not circumvented |
+| HATVP transactions | Document catalog only, no transaction inferred; opt-in |
+| NASDAQ primary / FMP fallback | Ranking on existing local prices, seed excluded; no new NASDAQ scraper |
+| Cross-ref independent evidence | Descriptive timeline, independence unverified and predictive score null |
+| Research in navigation | `/recherche` page wired to the existing administrator APIs |
+| Insider feed | UI pagination and direct per-ticker routes added |
 
-API personne politique : `/api/v1/political/person/:person_id` pour ne pas rendre
-ambigu le routage avec `/ticker/:ticker`. Import : `/api/v1/political/import`,
-admin exclusivement, CSRF et audit. Les endpoints exacts et paramètres font foi
-dans `openapi.yaml`. Aucun marché, connecteur ou résultat n’est annoncé comme
-live parce que son interface existe. Voir la matrice `docs/V8-DELIVERY.md`.
+Political person API: `/api/v1/political/person/:person_id` so as not to make
+routing ambiguous with `/ticker/:ticker`. Import: `/api/v1/political/import`,
+admin only, CSRF and audit. The exact endpoints and parameters are authoritative
+in `openapi.yaml`. No market, connector or result is announced as
+live because its interface exists. See the matrix in `docs/V8-DELIVERY.md`.

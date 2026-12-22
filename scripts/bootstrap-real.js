@@ -18,18 +18,18 @@ const ctx = await createAppContext({
 });
 try {
   if (!ctx.config.enableLiveFetch) {
-    console.error('ENABLE_LIVE_FETCH=false : la collecte réelle est désactivée. Activez-la dans .env puis relancez.');
+    console.error('ENABLE_LIVE_FETCH=false: real data collection is disabled. Enable it in .env and rerun.');
     process.exitCode = 2;
   } else if (countDemoRows(ctx.db) > 0) {
-    console.error('Cette base contient des données de démonstration : utilisez une nouvelle base (DB_PATH) pour le mode réel.');
+    console.error('This database contains demo data: use a new database (DB_PATH) for real mode.');
     process.exitCode = 2;
   } else if (!force && !needsInitialLoad(ctx.db)) {
-    console.log('Des cours réels existent déjà : rien à faire (--force pour relancer la collecte complète).');
+    console.log('Real prices already exist: nothing to do (--force to rerun the full collection).');
   } else {
-    console.log(`Collecte réelle : ${INITIAL_LOAD_JOBS.join(', ')}`);
+    console.log(`Real data collection: ${INITIAL_LOAD_JOBS.join(', ')}`);
     const summary = await runInitialLoad(ctx.scheduler, {
       logger: ctx.logger,
-      onStep: (s) => console.log(`  ${s.status === 'failed' ? '✗' : '✓'} ${s.job} — ${s.status}${s.rows != null ? `, ${s.rows} ligne(s)` : ''} (${s.ms} ms)`),
+      onStep: (s) => console.log(`  ${s.status === 'failed' ? '✗' : '✓'} ${s.job} — ${s.status}${s.rows != null ? `, ${s.rows} row(s)` : ''} (${s.ms} ms)`),
     });
     const counts = Object.fromEntries(['companies', 'quotes_daily', 'dividends', 'earnings', 'macro_signals', 'macro_observations', 'regulatory_publications', 'news', 'forecasts']
       .map((t) => [t, ctx.db.prepare(`SELECT COUNT(*) AS c FROM ${t}`).get().c]));

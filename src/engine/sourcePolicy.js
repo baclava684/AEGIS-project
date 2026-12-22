@@ -10,7 +10,7 @@ export function isEligibleIntelligenceSource(value) {
 /** Connexions normales ou read-only : aucune écriture du schéma ni du fichier. */
 export function registerSourcePolicy(db) {
   if (registered.has(db)) return;
-  db.function('meridien_source_eligible', { deterministic:true, directOnly:true },
+  db.function('aegis_source_eligible', { deterministic:true, directOnly:true },
     (value) => isEligibleIntelligenceSource(value) ? 1 : 0);
   registered.add(db);
 }

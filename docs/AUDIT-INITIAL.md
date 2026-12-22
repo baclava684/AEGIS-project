@@ -1,110 +1,96 @@
-# Audit initial du système Méridien
+# Initial audit of the AEGIS system
 
-- **Date** : 2026-12-02 (Phase 1 du plan en dix phases)
-- **Périmètre** : `src/` (11 567 lignes JS), `tests/` (4 361 lignes), `scripts/`, `migrations/`, documentation
-- **Méthode** : lecture intégrale des modules moteur, grep de cross-références, exécution du benchmark et de la suite de tests en l'état, historique Git
+- **Date**: 2026-12-02 (Phase 1 of the ten-phase plan)
+- **Scope**: `src/` (11,567 lines of JS), `tests/` (4,361 lines), `scripts/`, `migrations/`, documentation
+- **Method**: full reading of the engine modules, cross-reference grep, benchmark and test suite run in their current state, Git history
 
-## 1. État des lieux
+## 1. Current state
 
-| Axe | Constat |
+| Axis | Finding |
 |---|---|
-| Tests | 82/82 verts, `npm run verify:all` complet (lint, contrats, tests, build, smoke) |
-| Dépendances | Zéro dépendance runtime (`DEPENDENCIES.md`) — atout maintenance confirmé |
-| Architecture | Pipeline 5 étages (ingest → contexte → analyse → forecast → décision) propre et testé |
-| Benchmark | Reproducible (seed 20261202), 846 prévisions + 41 fenêtres d'allocation |
+| Tests | 82/82 green, `npm run verify:all` complete (lint, contracts, tests, build, smoke) |
+| Dependencies | Zero runtime dependencies (`DEPENDENCIES.md`) — maintenance advantage confirmed |
+| Architecture | Clean, tested 5-stage pipeline (ingest → context → analysis → forecast → decision) |
+| Benchmark | Reproducible (seed 20261202), 846 forecasts + 41 allocation windows |
 
-L'audit ne relève donc **pas** de défauts bloquants de fonctionnement : le
-système tourne, se teste et se documente. Les défauts sont de rigueur
-statistique, de modularité et d'observabilité.
+The audit therefore finds **no** blocking operational defects: the system runs, is tested and is
+documented. The defects concern statistical rigour, modularity and observability.
 
-## 2. Défauts identifiés (classés par criticité)
+## 2. Identified defects (ranked by severity)
 
-### D1 — DGP du benchmark : volatilité de régime morte (critique, corrigé)
+### D1 — Benchmark DGP: dead volatility regimes (critical, fixed)
 
-`scripts/benchmark-algorithm.js` construisait un `volatilityPath` à trois
-régimes (0,010 / 0,016 / 0,024) **jamais utilisé** : le choc marché était
-multiplié par un `factorVolatility` indépendant du régime. Le banc ne mesurait
-donc jamais la capacité du modèle à traverser des régimes de volatilité — le
-cas d'usage central du projet. *Corrigé : `marketShock = volatilityPath[dayIndex] × t5`.*
+`scripts/benchmark-algorithm.js` built a three-regime `volatilityPath` (0.010 / 0.016 / 0.024)
+that was **never used**: the market shock was multiplied by a `factorVolatility` independent of
+the regime. The benchmark therefore never measured the model's ability to traverse volatility
+regimes — the central use case of the project. *Fixed: `marketShock = volatilityPath[dayIndex] × t5`.*
 
-### D2 — Volume stocké, jamais analysé (critique, corrigé)
+### D2 — Volume stored, never analyzed (critical, fixed)
 
-`quotes_daily.volume` est lu par le pipeline (`SELECT … volume …`) mais aucun
-module du moteur ne le référence : ni anomalie, ni tendance, ni régime de
-liquidité. La mission impose la détection d'anomalies statistiques. *Corrigé :
-`detectVolumeAnomalies()` en z robuste (MAD).*
+`quotes_daily.volume` is read by the pipeline (`SELECT … volume …`) but no engine module references
+it: no anomaly, no trend, no liquidity regime. The mission requires statistical anomaly detection.
+*Fixed: `detectVolumeAnomalies()` with a robust z-score (MAD).*
 
-### D3 — `earnings` en LIMIT 1 : tendance fondamentale impossible (critique, corrigé)
+### D3 — `earnings` with LIMIT 1: fundamental trend impossible (critical, fixed)
 
-La requête du pipeline ne récupérait que la dernière publication
-(`LIMIT 1 .get()`), rendant structurellement impossible toute détection de
-« fondamentaux en amélioration » ou de divergence prix/fonds. *Corrigé :
-`LIMIT 8 .all()` avec les mêmes prédicats point-in-time, `latestEarn = history[0]`.*
+The pipeline query retrieved only the latest publication (`LIMIT 1 .get()`), which made any
+detection of "improving fundamentals" or price/fundamentals divergence structurally impossible.
+*Fixed: `LIMIT 8 .all()` with the same point-in-time predicates, `latestEarn = history[0]`.*
 
-### D4 — EWMA dupliqué, exports morts (majeur, corrigé)
+### D4 — Duplicated EWMA, dead exports (major, fixed)
 
-Le calcul EWMA λ=0,965 était codé en dur dans `forecasting.js` alors que
-`statistics.js` expose `ewmaVariance` (source de vérité unique). Cinq exports
-n'avaient aucune référence : `weightedVariance`, `ewmaSeries`, `geometricMean`
-(statistics), `finiteOrNull`, `meanFinite` (calibration). *Corrigé : dédoublonnage
-bit-à-bit prouvé par test d'épinglage, exports morts supprimés.*
+The EWMA computation with λ=0.965 was hard-coded in `forecasting.js` although `statistics.js`
+exposes `ewmaVariance` (single source of truth). Five exports had no reference: `weightedVariance`,
+`ewmaSeries`, `geometricMean` (statistics), `finiteOrNull`, `meanFinite` (calibration).
+*Fixed: bit-for-bit deduplication proven by a pinning test; dead exports removed.*
 
-### D5 — Scorecard sans MAE/RMSE ni stabilité (majeur, corrigé)
+### D5 — Scorecard without MAE/RMSE or stability (major, fixed)
 
-`computeCalibrationScorecard` ne produisait ni erreur absolue/quadratique sur
-P50, ni taux directionnel exploitable, ni mesure de stabilité entre moitiés
-chronologiques — alors que la mission impose ces métriques. *Corrigé côté banc
-(`summarize` : MAE, RMSE, hit rate, stabilité demi-échantillon, couverture par
-régime) ; la scorecard production conserve son périmètre (voir LIMITATIONS).*
+`computeCalibrationScorecard` produced neither absolute/quadratic error on P50, nor a usable
+directional rate, nor a stability measure between chronological halves — although the mission
+requires these metrics. *Fixed on the benchmark side (`summarize`: MAE, RMSE, hit rate, half-sample
+stability, coverage by regime); the production scorecard keeps its scope (see LIMITATIONS).*
 
-### D6 — Aucun détecteur de divergence/contradiction (majeur, corrigé)
+### D6 — No divergence/contradiction detector (major, fixed)
 
-Ni divergence prix/fondamentaux, ni signes contradictoires entre couches, ni
-sous-valorisation possible, ni réaction d'événement — alors que la mission les
-exige explicitement. *Corrigé : `src/engine/diagnostics.js` (six diagnostics,
-ADR-010, strictement descriptifs).*
+No price/fundamentals divergence, no contradictory signs between layers, no possible
+undervaluation, no event reaction — although the mission explicitly requires them.
+*Fixed: `src/engine/diagnostics.js` (six diagnostics, ADR-010, strictly descriptive).*
 
-### D7 — Métriques d'allocation incomplètes (majeur, corrigé)
+### D7 — Incomplete allocation metrics (major, fixed)
 
-Le banc ne mesurait que volatilité, drawdown et dispersion : aucun rendement,
-Sharpe, Sortino ou Calmar, alors que la mission liste ces métriques et interdit
-la sélection sur le rendement historique seul. *Corrigé : les quatre métriques
-ajoutées aux quatre stratégies comparées.*
+The benchmark measured only volatility, drawdown and dispersion: no return, Sharpe, Sortino or
+Calmar, although the mission lists these metrics and forbids selection on historical return alone.
+*Fixed: the four metrics added to the four compared strategies.*
 
-### D8 — Calibration qui n'améliore pas le banc (mineur, documenté)
+### D8 — Calibration that does not improve the benchmark (minor, documented)
 
-Toutes les variantes `CAL_TARGET`/`CAL_LOCATION_MULT`/`CAL_SCALE_MULT` testées
-(11 configurations) produisent un interval score **supérieur** au modèle non
-calibré. Les défauts sont inchangés et le compromis est documenté plutôt que
-masqué (voir `docs/BENCHMARKS.md`).
+All `CAL_TARGET`/`CAL_LOCATION_MULT`/`CAL_SCALE_MULT` variants tested (11 configurations) produce an
+interval score **higher** than the uncalibrated model. The defaults are unchanged and the trade-off is
+documented rather than hidden (see `docs/BENCHMARKS.md`).
 
-### D9 — Pas de LICENSE racine (mineur, documenté)
+### D9 — No root LICENSE (minor, documented)
 
-Aucun fichier LICENSE à la racine alors que le projet est distribué. Analyse
-des licences des six dépôts étudiés dans `docs/LICENSE-ANALYSIS.md` ; aucune
-compatibilité requise puisque zéro dépendance runtime.
+No LICENSE file at the root although the project is distributed. Licence analysis of the six
+repositories studied in `docs/LICENSE-ANALYSIS.md`; no compatibility requirement, since there are
+zero runtime dependencies.
 
-## 3. Risques non Défauts (confirmés sains)
+## 3. Risks that are not defects (confirmed healthy)
 
-- **Fuite temporelle** : prédicats `date_publication <= ?` et
-  `julianday(created) <= julianday(?)` partout, calibration rétrospective
-  stricte — vérifié sur les requêtes du pipeline.
-- **Survivorship** : le banc synthétique ne filtre aucune entreprise.
-- **Validation** : walk-forward dans le banc (profil reconstruit tous les 10
-  lots sur résultats résolus antérieurs à la date d'évaluation).
-- **Sécurité** : scopes MCP, clés hashées, honeypot, consentement — hors périmètre
-  des corrections, non touchés.
+- **Temporal leakage**: predicates `date_publication <= ?` and
+  `julianday(created) <= julianday(?)` everywhere, strict retrospective calibration — checked against the pipeline queries.
+- **Survivorship**: the synthetic benchmark filters no company.
+- **Validation**: walk-forward in the benchmark (profile rebuilt every 10 batches from resolved results prior to the evaluation date).
+- **Security**: MCP scopes, hashed keys, honeypot, consent — outside the scope of the corrections, untouched.
 
-## 4. Mesures avant (baseline figée)
+## 4. Measurements before (frozen baseline)
 
-- Benchmark seed 20261202, avant correction D1 : `/tmp/baseline-bench.json`
-  (couverture 91,7 % ancienne vs 82,5 % v2 sur l'ancien DGP — voir
-  `docs/BENCHMARKS.md` pour la comparaison après).
-- Tests : 82/82 (`/tmp/baseline-test.log`).
-- Timing : benchmark 12,2 s ; `npm test` 41,1 s.
+- Benchmark seed 20261202, before the D1 fix: `/tmp/baseline-bench.json`
+  (coverage 91.7% old vs 82.5% v2 on the old DGP — see `docs/BENCHMARKS.md` for the comparison after).
+- Tests: 82/82 (`/tmp/baseline-test.log`).
+- Timing: benchmark 12.2 s; `npm test` 41.1 s.
 
-## 5. Verdict de phase
+## 5. Phase verdict
 
-Aucun défaut critique bloquant ne subsiste en fin de phase : D1–D7 sont
-corrigés et testés, D8–D9 sont documentés. La phase suivante (implémentation
-progressive) peut avancer sans dette critique non résolue.
+No blocking critical defect remains at the end of the phase: D1–D7 are fixed and tested, D8–D9 are
+documented. The next phase (progressive implementation) can proceed without unresolved critical debt.

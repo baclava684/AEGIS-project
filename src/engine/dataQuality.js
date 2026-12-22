@@ -8,24 +8,24 @@ import { isDemoSource } from './marketQuotes.js';
  * personnelle (noms de déclarants) n'est exposée, seulement des comptes et des noms de source.
  */
 const DATASETS = Object.freeze([
-  { id: 'quotes', table: 'quotes_daily', date: 'date', label: 'Cours quotidiens' },
-  { id: 'dividends', table: 'dividends', date: 'ex_date', label: 'Dividendes' },
-  { id: 'earnings', table: 'earnings', date: 'date_publication', label: 'Résultats' },
-  { id: 'news', table: 'news', date: 'date', label: 'Actualités' },
-  { id: 'insider', table: 'insider_transactions', date: 'filing_date', label: 'Initiés (SEC Form 4)' },
-  { id: 'amf_bdif', table: 'regulatory_filings', date: 'COALESCE(publication_date, information_date)', label: 'Initiés FR (AMF BDIF)' },
-  { id: 'political', table: 'political_disclosures', date: 'COALESCE(publication_date, filing_date)', label: 'Déclarations politiques' },
+  { id: 'quotes', table: 'quotes_daily', date: 'date', label: 'Daily prices' },
+  { id: 'dividends', table: 'dividends', date: 'ex_date', label: 'Dividends' },
+  { id: 'earnings', table: 'earnings', date: 'date_publication', label: 'Earnings' },
+  { id: 'news', table: 'news', date: 'date', label: 'News' },
+  { id: 'insider', table: 'insider_transactions', date: 'filing_date', label: 'Insiders (SEC Form 4)' },
+  { id: 'amf_bdif', table: 'regulatory_filings', date: 'COALESCE(publication_date, information_date)', label: 'FR insiders (AMF BDIF)' },
+  { id: 'political', table: 'political_disclosures', date: 'COALESCE(publication_date, filing_date)', label: 'Political disclosures' },
 ]);
 
 export function summarizeDataQuality(db) {
   registerSourcePolicy(db);
   const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name));
   const datasets = DATASETS.filter((d) => tables.has(d.table)).map((d) => {
-    const totals = db.prepare(`SELECT COUNT(*) AS total, SUM(meridien_source_eligible(source)) AS eligible,
-      MAX(CASE WHEN meridien_source_eligible(source) = 1 THEN ${d.date} END) AS latest_eligible FROM ${d.table}`).get();
-    const sources = db.prepare(`SELECT source, COUNT(*) AS n, meridien_source_eligible(source) AS eligible FROM ${d.table}
+    const totals = db.prepare(`SELECT COUNT(*) AS total, SUM(aegis_source_eligible(source)) AS eligible,
+      MAX(CASE WHEN aegis_source_eligible(source) = 1 THEN ${d.date} END) AS latest_eligible FROM ${d.table}`).get();
+    const sources = db.prepare(`SELECT source, COUNT(*) AS n, aegis_source_eligible(source) AS eligible FROM ${d.table}
       GROUP BY source ORDER BY n DESC, source LIMIT 6`).all();
-    const excluded = db.prepare(`SELECT source, COUNT(*) AS n FROM ${d.table} WHERE meridien_source_eligible(source) = 0 GROUP BY source`).all();
+    const excluded = db.prepare(`SELECT source, COUNT(*) AS n FROM ${d.table} WHERE aegis_source_eligible(source) = 0 GROUP BY source`).all();
     let demo = 0;
     let unverified = 0;
     let blank = 0;
@@ -46,8 +46,8 @@ export function summarizeDataQuality(db) {
     datasets,
     policy: 'exclude_marked_demo_unverified_or_blank_v1',
     notes: [
-      'Éligible signifie « sans marqueur d’exclusion », pas « certifié » : la provenance reste à vérifier source par source.',
-      'Les dates sont celles des données (cours, ex-date, publication, dépôt), pas des dates de collecte.',
+      'Eligible means “without an exclusion marker”, not “certified”: provenance still needs to be checked source by source.',
+      'Dates are those of the data (price, ex-date, publication, filing), not collection dates.',
     ],
   };
 }

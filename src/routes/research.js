@@ -10,8 +10,8 @@ export async function handle(c) {
     const pg = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
     const ticker = urlObj.searchParams.get('ticker');
     const status = urlObj.searchParams.get('status');
-    if (ticker && !/^[A-Za-z0-9.^_-]{1,32}$/.test(ticker)) return sendJson(res, 400, { error: 'ticker invalide.' });
-    if (status && !['queued', 'running', 'completed', 'failed'].includes(status)) return sendJson(res, 400, { error: 'status invalide.' });
+    if (ticker && !/^[A-Za-z0-9.^_-]{1,32}$/.test(ticker)) return sendJson(res, 400, { error: 'invalid ticker.' });
+    if (status && !['queued', 'running', 'completed', 'failed'].includes(status)) return sendJson(res, 400, { error: 'invalid status.' });
     return sendJson(res, 200, ctx.research.listExperiments({ limit: pg.limit, offset: pg.offset, ticker, status }));
   }
 
@@ -21,11 +21,11 @@ export async function handle(c) {
     if (!principal) return true;
     const pg = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
     const rawExperimentId = pathname.slice(researchExperimentPrefix.length);
-    if (rawExperimentId.includes('/')) return sendJson(res, 404, { error: 'Expérience introuvable.' });
+    if (rawExperimentId.includes('/')) return sendJson(res, 404, { error: 'Experiment not found.' });
     const detail = ctx.research.getExperiment(decodeURIComponent(rawExperimentId), {
       candidateLimit: pg.limit, candidateOffset: pg.offset,
     });
-    if (!detail) return sendJson(res, 404, { error: 'Expérience introuvable.' });
+    if (!detail) return sendJson(res, 404, { error: 'Experiment not found.' });
     return sendJson(res, 200, detail);
   }
 
@@ -40,30 +40,30 @@ export async function handle(c) {
     const principal = authorizeAdmin(req, res, 'research:run');
     if (!principal) return true;
     const rl = security.checkRateLimit(`research:${principal.id}`, { maxRequests: 4, windowMs: 60 * 60 * 1000 });
-    if (!rl.allowed) return sendJson(res, 429, { error: 'Limite de recherches atteinte : 4 lancements par heure.' }, { 'Retry-After': String(rl.retryAfterSec) });
+    if (!rl.allowed) return sendJson(res, 429, { error: 'Research limit reached: 4 launches per hour.' }, { 'Retry-After': String(rl.retryAfterSec) });
     const body = await readJsonBody(req, 32 * 1024);
-    if (!body || typeof body !== 'object' || Array.isArray(body)) return sendJson(res, 400, { error: 'Objet JSON requis.' });
-    if (typeof body.ticker !== 'string' || !/^[A-Za-z0-9.^_-]{1,32}$/.test(body.ticker.trim())) return sendJson(res, 400, { error: 'ticker requis et invalide.' });
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return sendJson(res, 400, { error: 'JSON object required.' });
+    if (typeof body.ticker !== 'string' || !/^[A-Za-z0-9.^_-]{1,32}$/.test(body.ticker.trim())) return sendJson(res, 400, { error: 'ticker required and invalid.' });
     const horizon = body.horizon === undefined ? 5 : Number(body.horizon);
     const candidateLimit = body.candidate_limit === undefined ? 128 : Number(body.candidate_limit);
     const costsBps = body.costs_bps === undefined ? 10 : Number(body.costs_bps);
     const seed = body.seed === undefined ? 20261203 : Number(body.seed);
     if (!Number.isInteger(horizon) || horizon < 1 || horizon > 252 || !Number.isInteger(candidateLimit) || candidateLimit < 1 || candidateLimit > 250 ||
         !Number.isFinite(costsBps) || costsBps < 0 || costsBps > 500 || !Number.isInteger(seed)) {
-      return sendJson(res, 400, { error: 'Paramètres invalides : horizon 1–252, candidate_limit 1–250, costs_bps 0–500 et seed entier.' });
+      return sendJson(res, 400, { error: 'Invalid parameters: horizon 1–252, candidate_limit 1–250, costs_bps 0–500 and integer seed.' });
     }
     if (body.as_of !== undefined) {
-      if (typeof body.as_of !== 'string' || body.as_of.length !== 10 || body.as_of[4] !== '-' || body.as_of[7] !== '-') return sendJson(res, 400, { error: 'as_of doit être au format YYYY-MM-DD.' });
+      if (typeof body.as_of !== 'string' || body.as_of.length !== 10 || body.as_of[4] !== '-' || body.as_of[7] !== '-') return sendJson(res, 400, { error: 'as_of must be in YYYY-MM-DD format.' });
       const parsedAsOf = new Date(`${body.as_of}T00:00:00Z`);
-      if (!Number.isFinite(parsedAsOf.getTime()) || parsedAsOf.toISOString().slice(0, 10) !== body.as_of) return sendJson(res, 400, { error: 'as_of doit être une date civile valide.' });
+      if (!Number.isFinite(parsedAsOf.getTime()) || parsedAsOf.toISOString().slice(0, 10) !== body.as_of) return sendJson(res, 400, { error: 'as_of must be a valid calendar date.' });
     }
-    if (body.allow_unverified !== undefined && typeof body.allow_unverified !== 'boolean') return sendJson(res, 400, { error: 'allow_unverified doit être booléen.' });
-    if (body.include_point_in_time_events !== undefined && typeof body.include_point_in_time_events !== 'boolean') return sendJson(res, 400, { error: 'include_point_in_time_events doit être booléen.' });
-    if (config.appEnv === 'production' && body.allow_unverified === true) return sendJson(res, 400, { error: 'Les données non attestées ne sont pas autorisées en production.' });
+    if (body.allow_unverified !== undefined && typeof body.allow_unverified !== 'boolean') return sendJson(res, 400, { error: 'allow_unverified must be a boolean.' });
+    if (body.include_point_in_time_events !== undefined && typeof body.include_point_in_time_events !== 'boolean') return sendJson(res, 400, { error: 'include_point_in_time_events must be a boolean.' });
+    if (config.appEnv === 'production' && body.allow_unverified === true) return sendJson(res, 400, { error: 'Unattested data is not allowed in production.' });
     if (body.windows !== undefined && (!Array.isArray(body.windows) || body.windows.length > 10 || body.windows.some((window) => !Number.isInteger(window) || window < 2 || window > 2520))) {
-      return sendJson(res, 400, { error: 'windows doit contenir au plus 10 entiers compris entre 2 et 2520.' });
+      return sendJson(res, 400, { error: 'windows must contain at most 10 integers between 2 and 2520.' });
     }
-    if (body.hypothesis !== undefined && (typeof body.hypothesis !== 'string' || body.hypothesis.length > 500)) return sendJson(res, 400, { error: 'hypothesis doit être une chaîne de 500 caractères maximum.' });
+    if (body.hypothesis !== undefined && (typeof body.hypothesis !== 'string' || body.hypothesis.length > 500)) return sendJson(res, 400, { error: 'hypothesis must be a string of 500 characters maximum.' });
     const result = ctx.research.run({
       ticker: body.ticker,
       horizon,

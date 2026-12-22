@@ -35,7 +35,7 @@ function intOrNull(value) {
 
 /** Début de période en ISO UTC (bornes journalières UTC, comme les compteurs de quota). */
 export function periodCutoff(period, now = new Date()) {
-  if (!LLM_USAGE_PERIODS.includes(period)) throw new Error(`Période invalide : ${period}`);
+  if (!LLM_USAGE_PERIODS.includes(period)) throw new Error(`Invalid period: ${period}`);
   if (period === 'today') return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
   const days = period === '7d' ? 7 : 30;
   return new Date(now.getTime() - days * 86_400_000).toISOString();

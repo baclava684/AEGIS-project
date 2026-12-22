@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
 
 const base = process.env.ROLES_UI_BASE_URL;
 const ownerKey = process.env.ROLES_UI_OWNER_KEY;
-if (!base || !ownerKey) throw new Error('ROLES_UI_BASE_URL et ROLES_UI_OWNER_KEY requis (instance isolée).');
+if (!base || !ownerKey) throw new Error('ROLES_UI_BASE_URL and ROLES_UI_OWNER_KEY required (isolated instance).');
 const axeSource = process.env.AXE_TOOLS_DIR
   ? fs.readFileSync(createRequire(path.join(process.env.AXE_TOOLS_DIR, 'package.json')).resolve('axe-core/axe.min.js'), 'utf8')
   : null;
@@ -25,23 +25,23 @@ const axeSource = process.env.AXE_TOOLS_DIR
         const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce', deviceScaleFactor: 1 });
         const page = await context.newPage();
         page.on('pageerror', (e) => errors.push(e.message));
-        await page.addInitScript((value) => localStorage.setItem('meridien_theme', value), theme);
-        const login = await context.request.post(`${base}/api/v1/auth/login`, { data: { api_key: ownerKey }, headers: { 'X-Requested-With': 'meridien-spa' } });
+        await page.addInitScript((value) => localStorage.setItem('aegis_theme', value), theme);
+        const login = await context.request.post(`${base}/api/v1/auth/login`, { data: { api_key: ownerKey }, headers: { 'X-Requested-With': 'aegis-spa' } });
         assert.equal(login.status(), 200);
         await page.goto(`${base}/admin`);
         const matrix = page.locator('section[aria-labelledby="adm-permissions-title"]');
-        await matrix.getByRole('heading', { name: 'Rôles et permissions' }).waitFor();
-        assert.equal(await matrix.locator('tbody tr').count(), 9, 'neuf capacités');
-        const ownerRow = await matrix.locator('tbody tr').filter({ hasText: 'Clés API administrateur' }).innerText();
-        assert.equal((ownerRow.match(/✓/g) || []).length, 1, 'seul le propriétaire gère les clés administrateur');
+        await matrix.getByRole('heading', { name: 'Roles and permissions' }).waitFor();
+        assert.equal(await matrix.locator('tbody tr').count(), 9, 'nine capabilities');
+        const ownerRow = await matrix.locator('tbody tr').filter({ hasText: 'Administrator API keys' }).innerText();
+        assert.equal((ownerRow.match(/✓/g) || []).length, 1, 'only the owner manages administrator keys');
 
         if (!mutated) {
           const posts = [];
           page.on('request', (r) => { if (r.method() === 'POST') posts.push(r.url()); });
           // Création par rôle : la clé affichée une fois porte exactement les scopes du rôle.
-          await page.getByLabel('Nouvelle clé').fill('Clé navigateur chercheur');
+          await page.getByLabel('New key').fill('Clé navigateur chercheur');
           await page.locator('#adm-key-role input[value="researcher"] + span').click();
-          assert.equal(await page.locator('#adm-custom-scopes').isHidden(), true, 'scopes libres masqués hors « Personnalisé »');
+          assert.equal(await page.locator('#adm-custom-scopes').isHidden(), true, 'free scopes hidden outside "Custom"');
           const created = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/api-keys') && r.request().method() === 'POST');
           await page.locator('#adm-key-form button[type="submit"]').click();
           const res = await created;
@@ -57,14 +57,14 @@ const axeSource = process.env.AXE_TOOLS_DIR
           // Session chercheur dans un navigateur distinct : page « Ma session » puis laboratoire accessible.
           const rContext = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce' });
           const rPage = await rContext.newPage();
-          rPage.on('pageerror', (e) => errors.push(`chercheur: ${e.message}`));
-          assert.equal((await rContext.request.post(`${base}/api/v1/auth/login`, { data: { api_key: body.api_key.key }, headers: { 'X-Requested-With': 'meridien-spa' } })).status(), 200);
+          rPage.on('pageerror', (e) => errors.push(`researcher: ${e.message}`));
+          assert.equal((await rContext.request.post(`${base}/api/v1/auth/login`, { data: { api_key: body.api_key.key }, headers: { 'X-Requested-With': 'aegis-spa' } })).status(), 200);
           await rPage.goto(`${base}/admin`);
-          await rPage.getByRole('heading', { name: 'Ma session' }).waitFor();
-          await rPage.getByRole('link', { name: 'Ouvrir le laboratoire quantitatif' }).click();
+          await rPage.getByRole('heading', { name: 'My session' }).waitFor();
+          await rPage.getByRole('link', { name: 'Open the quantitative lab' }).click();
           // #app-main seulement : le catalogue de traductions injecté dans la page contient aussi le message de refus.
-          await rPage.waitForFunction(() => location.pathname === '/recherche' && document.querySelector('#app-main h1')?.textContent.includes('Laboratoire quantitatif')
-            && !document.querySelector('#app-main').textContent.includes('Scope research:run requis') && document.querySelector('#app-main form'));
+          await rPage.waitForFunction(() => location.pathname === '/recherche' && document.querySelector('#app-main h1')?.textContent.includes('Quantitative laboratory')
+            && !document.querySelector('#app-main').textContent.includes('Scope research:run required') && document.querySelector('#app-main form'));
           await rContext.close();
 
           // Changement de rôle : confirmation refusée = aucune écriture ; acceptée = rôle appliqué.
@@ -74,12 +74,12 @@ const axeSource = process.env.AXE_TOOLS_DIR
           page.once('dialog', (d) => d.dismiss());
           await page.locator(`[data-role-apply="${body.api_key.id}"]`).click();
           await page.waitForTimeout(150);
-          assert.equal(posts.length, before, 'refus de confirmation : aucun POST');
+          assert.equal(posts.length, before, 'confirmation declined: no POST');
           page.once('dialog', (d) => d.accept());
           const changed = page.waitForResponse((r) => r.url().endsWith(`/api-keys/${body.api_key.id}/role`));
           await page.locator(`[data-role-apply="${body.api_key.id}"]`).click();
           assert.equal((await changed).status(), 200);
-          assert.equal((await context.request.get(`${base}/api/v1/admin/research/experiments`, asResearcher)).status(), 403, 'analyste : plus de laboratoire');
+          assert.equal((await context.request.get(`${base}/api/v1/admin/research/experiments`, asResearcher)).status(), 403, 'analyst: no more lab access');
 
           // Révocation avec confirmation.
           await page.waitForFunction((id) => document.querySelector(`[data-revoke="${id}"]`), body.api_key.id);
@@ -87,7 +87,7 @@ const axeSource = process.env.AXE_TOOLS_DIR
           const beforeRevoke = posts.length;
           await page.locator(`[data-revoke="${body.api_key.id}"]`).click();
           await page.waitForTimeout(150);
-          assert.equal(posts.length, beforeRevoke, 'révocation non confirmée : aucun POST');
+          assert.equal(posts.length, beforeRevoke, 'revocation not confirmed: no POST');
           page.once('dialog', (d) => d.accept());
           const revoked = page.waitForResponse((r) => r.url().endsWith(`/api-keys/${body.api_key.id}/revoke`));
           await page.locator(`[data-revoke="${body.api_key.id}"]`).click();
@@ -112,10 +112,10 @@ const axeSource = process.env.AXE_TOOLS_DIR
   } finally {
     await browser.close();
   }
-  const report = { checked_at: new Date().toISOString(), base_url_kind: 'isolated-local', scope: '/admin (page entière pour axe)', checks, page_errors: errors };
+  const report = { checked_at: new Date().toISOString(), base_url_kind: 'isolated-local', scope: '/admin (whole page for axe)', checks, page_errors: errors };
   if (process.argv[2]) fs.writeFileSync(process.argv[2], `${JSON.stringify(report, null, 2)}\n`);
   console.log(JSON.stringify(report, null, 2));
-  assert.equal(errors.length, 0, 'aucune erreur JS');
-  assert.ok(checks.every((c) => !c.overflow), 'aucun débordement horizontal global');
-  if (axeSource) assert.ok(checks.every((c) => c.axe_violations.length === 0), 'aucune violation axe');
+  assert.equal(errors.length, 0, 'no JS error');
+  assert.ok(checks.every((c) => !c.overflow), 'no global horizontal overflow');
+  if (axeSource) assert.ok(checks.every((c) => c.axe_violations.length === 0), 'no axe violation');
 })().catch((err) => { console.error(err); process.exit(1); });

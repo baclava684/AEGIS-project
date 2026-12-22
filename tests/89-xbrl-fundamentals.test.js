@@ -166,7 +166,7 @@ test('Index ESEF : chemins absolus ou traversants rejetés, réponse non JSON:AP
     { id: '5', attributes: { period_end: '2025-12-31', json_url: '/a/x.json', date_added: '2026-01-02 10:00:00' } },
   ] });
   assert.deepEqual(rows.map((r) => r.id), ['5']);
-  assert.throws(() => parseEsefIndex('<html>'), /JSON invalide/);
+  assert.throws(() => parseEsefIndex('<html>'), /[Ii]nvalid JSON/);
   assert.throws(() => parseEsefIndex({ errors: [] }), /data/);
 });
 
@@ -193,19 +193,19 @@ test('fetchEsefFundamentals : requêtes séquentielles, dépôt illisible ignor�
   await assert.rejects(fetchEsefFundamentals({
     lei: LEI, ticker: 'TTE.PA', wait: async () => {},
     fetchText: async (url) => (url.includes('/api/filings') ? JSON.stringify(TTE_INDEX) : Promise.reject(new Error('Timeout'))),
-  }), /Aucun dépôt ESEF lisible/);
-  await assert.rejects(fetchEsefFundamentals({ lei: 'pas-un-lei', ticker: 'X' }), /LEI invalide/);
+  }), /No readable ESEF filing/);
+  await assert.rejects(fetchEsefFundamentals({ lei: 'pas-un-lei', ticker: 'X' }), /Invalid LEI/);
   // Garde de taille même si le fetchText injecté n'en applique pas.
-  await assert.rejects(fetchEsefFundamentals({ lei: LEI, ticker: 'X', maxBytes: 100, fetchText: async () => 'x'.repeat(101) }), /trop volumineuse/);
+  await assert.rejects(fetchEsefFundamentals({ lei: LEI, ticker: 'X', maxBytes: 100, fetchText: async () => 'x'.repeat(101) }), /too large/);
 });
 
 test('fetchTextCapped : plafond de taille (déclaré ou lu en flux) et redirections refusées', async () => {
   let seen = null;
   const big = async (url, init) => { seen = init; return new Response('x'.repeat(2048)); };
-  await assert.rejects(fetchTextCapped('https://filings.xbrl.org/x.json', { fetchImpl: big, maxBytes: 1024 }), /trop volumineuse/);
+  await assert.rejects(fetchTextCapped('https://filings.xbrl.org/x.json', { fetchImpl: big, maxBytes: 1024 }), /too large/);
   assert.equal(seen.redirect, 'error');
   const declared = async () => new Response('{}', { headers: { 'content-length': '999999999' } });
-  await assert.rejects(fetchTextCapped('https://filings.xbrl.org/x.json', { fetchImpl: declared, maxBytes: 1024 }), /trop volumineuse/);
+  await assert.rejects(fetchTextCapped('https://filings.xbrl.org/x.json', { fetchImpl: declared, maxBytes: 1024 }), /too large/);
   assert.equal(await fetchTextCapped('https://x.test/', { fetchImpl: async () => new Response('{"a":1}') }), '{"a":1}');
   await assert.rejects(fetchTextCapped('https://x.test/', { fetchImpl: async () => new Response('', { status: 403 }) }), /HTTP 403/);
 });
@@ -238,9 +238,9 @@ test('SEC (fixture synthétique) : 10-K => FY, 10-Q => trimestre isolé, cumuls 
 test('SEC : contact obligatoire, jamais inventé ; CIK normalisé sur 10 chiffres', async () => {
   let called = false;
   const fetchText = async () => { called = true; return JSON.stringify(SEC_FACTS); };
-  await assert.rejects(fetchSecFundamentals({ cik: '320193', ticker: 'X', fetchText }), /contact SEC manquant/);
-  await assert.rejects(fetchSecFundamentals({ cik: '320193', ticker: 'X', contact: '   ', fetchText }), /contact SEC manquant/);
-  await assert.rejects(fetchSecFundamentals({ cik: '320193', ticker: 'X', contact: 'personne', fetchText }), /contact SEC invalide/);
+  await assert.rejects(fetchSecFundamentals({ cik: '320193', ticker: 'X', fetchText }), /missing SEC contact/);
+  await assert.rejects(fetchSecFundamentals({ cik: '320193', ticker: 'X', contact: '   ', fetchText }), /missing SEC contact/);
+  await assert.rejects(fetchSecFundamentals({ cik: '320193', ticker: 'X', contact: 'personne', fetchText }), /invalid SEC contact/);
   assert.equal(called, false);
 
   let seen = null;
@@ -249,8 +249,8 @@ test('SEC : contact obligatoire, jamais inventé ; CIK normalisé sur 10 chiffre
     fetchText: async (url, opts) => { seen = { url, opts }; return JSON.stringify(SEC_FACTS); },
   });
   assert.equal(seen.url, 'https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json');
-  assert.equal(seen.opts.headers['User-Agent'], 'Meridien/1.0 ops@example.org');
+  assert.equal(seen.opts.headers['User-Agent'], 'AEGIS/1.0 ops@example.org');
   assert.equal(rows.length, 3);
-  await assert.rejects(fetchSecFundamentals({ cik: 'abc', ticker: 'X', contact: 'ops@example.org', fetchText }), /CIK SEC invalide/);
+  await assert.rejects(fetchSecFundamentals({ cik: 'abc', ticker: 'X', contact: 'ops@example.org', fetchText }), /Invalid SEC CIK/);
   assert.throws(() => extractSecFundamentals({ facts: {} }, { ticker: 'X' }), /us-gaap/);
 });

@@ -1,87 +1,87 @@
-# Administration — diagnostic SEC utilisable
+# Administration — usable SEC diagnostics
 
-14 décembre 2026.
+December 14, 2026.
 
-## Livraison
+## Delivery
 
-La page `/admin` contient maintenant un panneau **Diagnostic des dépôts SEC**.
-Il utilise exclusivement l’API protégée existante, sans collecte ni écriture métier.
-Une session avec `admin:jobs` reste nécessaire ; aucune clé n’est ajoutée au code client.
+The `/admin` page now contains a **SEC filing diagnostics** panel.
+It uses only the existing protected API, with no collection or business write.
+A session with `admin:jobs` is still required; no key is added to client code.
 
-`src/web/appClient.js` ajoute :
+`src/web/appClient.js` adds:
 
-- filtres de symbole, état, accession et dates de découverte UTC ;
-- 25 observations par page et compteurs explicitement limités à la fenêtre ;
-- navigation entre pages, puis fenêtres plus anciennes/récentes ;
-- poursuite vers une fenêtre ancienne même si les filtres donnent zéro résultat ;
-- réinitialisation des filtres et retour à la première fenêtre ;
-- états de chargement, erreur et reprise sans conserver de tableau périmé ;
-- annonce des résultats et déplacement du focus vers leur résumé après action ;
-- valeurs inconnues indiquées par le badge existant, zéro conservé lorsqu’il est connu.
+- filters for symbol, status, accession and UTC discovery dates;
+- 25 observations per page and counters explicitly limited to the window;
+- navigation between pages, then older/newer windows;
+- continuing to an older window even when the filters give zero results;
+- filter reset and return to the first window;
+- loading, error and retry states without keeping a stale table;
+- announcement of results and focus moved to their summary after an action;
+- unknown values shown with the existing badge, zero kept when it is known.
 
-Les accès API se font en URL relative et par session existante. Les réponses reçues
-après disparition du panneau ne sont pas appliquées au nouveau contenu de page.
-Les champs sont désactivés pendant la requête et restaurés après erreur.
+API access uses a relative URL and the existing session. Responses received after
+the panel has disappeared are not applied to the new page content.
+The fields are disabled during the request and restored after an error.
 
-Les champs de réponse sont échappés avant insertion HTML. Les URL de pièces ne
-sont pas transformées en liens actifs dans ce panneau. Aucune interprétation ou
-consolidation automatique d’un amendement n’est ajoutée.
+Response fields are escaped before HTML insertion. Document URLs are not turned
+into active links in this panel. No automatic interpretation or consolidation of
+an amendment is added.
 
-## Sémantique visible
+## Visible semantics
 
-Les avertissements précisent que :
+The warnings state that:
 
-- le registre local n’est pas une mesure de couverture de la SEC ;
-- les filtres et compteurs portent sur au plus 5000 observations par fenêtre ;
-- « sans ligne exploitable » n’est pas « aucune transaction » ;
-- « lignes extraites » ne compte pas les nouvelles insertions financières ;
-- les dates de filtre sont celles de découverte locale UTC, pas de transaction ;
-- les heures d’acceptation/récupération sont affichées dans le fuseau du navigateur ;
-- une première fenêtre peut évoluer entre lectures : pas de snapshot historique.
+- the local ledger is not a measure of SEC coverage;
+- filters and counters apply to at most 5000 observations per window;
+- "no usable row" is not "no transaction";
+- "extracted rows" does not count new financial insertions;
+- the filter dates are those of local UTC discovery, not of the transaction;
+- acceptance/retrieval times are displayed in the browser's time zone;
+- a first window can change between reads: there is no historical snapshot.
 
-L’observation UTC est affichée telle quelle, avec sa zone. Les autres horodatages
-utilisent le format d’affichage existant et son avertissement explicite de fuseau.
+The UTC observation is displayed as is, with its zone. The other timestamps use
+the existing display format and its explicit time zone warning.
 
-## Responsive et accessibilité
+## Responsive and accessibility
 
-`src/web/appHtml.js` borne les contenus de cartes et les conteneurs de tableaux ;
-les grilles mobiles utilisent une colonne `minmax(0,1fr)`. Le contenu long du titre
-de session peut se couper sans élargir la page. Les tableaux conservent leur défilement
-horizontal local et leur région clavier, plutôt que déborder le document.
+`src/web/appHtml.js` bounds card contents and table containers; mobile grids use
+one `minmax(0,1fr)` column. The long content of the session title can wrap without
+widening the page. Tables keep their local horizontal scrolling and their keyboard
+region, rather than overflowing the document.
 
-Le panneau utilise un titre, des labels, un tableau avec caption/en-têtes, une zone
-status et une alerte d’erreur. Le select d’état dispose d’un label explicite. Les
-boutons de navigation indisponibles sont réellement désactivés. La pagination
-replace le focus sur le résumé, au lieu de perdre le focus sur un bouton retiré.
+The panel uses a title, labels, a table with caption/headers, a status zone and an
+error alert. The status select has an explicit label. Unavailable navigation
+buttons are actually disabled. Pagination moves focus back to the summary instead
+of losing focus on a removed button.
 
-## Vérifications exécutées
+## Checks performed
 
-`tests/browser/sec-diagnostics.cjs` conserve le contrôle navigateur optionnel :
+`tests/browser/sec-diagnostics.cjs` keeps the optional browser check:
 
-- instance isolée avec 5001 observations synthétiques et clé de test lue depuis
-  un fichier local, jamais inscrite dans le rapport ;
-- authentification requise, 25 lignes affichées, filtres et compteur de fenêtre ;
-- page suivante/précédente et focus de retour ;
-- fenêtre filtrée vide mais historique ancien disponible ; navigation ancienne/récente ;
-- réinitialisation, erreur HTTP simulée sans données périmées, puis reprise ;
-- contenu HTML hostile simulé dans une réponse, affiché comme texte et sans image ;
-- quatre combinaisons 1440/390 px × clair/sombre : zéro erreur JavaScript,
-  violation axe détectée ou débordement horizontal du document.
+- isolated instance with 5001 synthetic observations and a test key read from a
+  local file, never written to the report;
+- authentication required, 25 rows displayed, filters and window counter;
+- next/previous page and focus return;
+- empty filtered window but older history available; older/newer navigation;
+- reset, simulated HTTP error without stale data, then retry;
+- simulated hostile HTML content in a response, displayed as text and without an image;
+- four 1440/390 px × light/dark combinations: zero JavaScript errors, detected
+  axe violations or horizontal document overflow.
 
-Preuve : `docs/verification/sec-diagnostics-ui-browser.json`.
-Les workflows détaillés ont été exercés sur bureau clair ; les quatre combinaisons
-vérifient le rendu rempli, la provenance des compteurs et l’accessibilité automatisée.
+Evidence: `docs/verification/sec-diagnostics-ui-browser.json`.
+The detailed workflows were exercised on light desktop; the four combinations
+check the populated rendering, the provenance of the counters and automated accessibility.
 
-Le harnais DOM de `tests/12-spa-pages.test.js` a été étendu pour représenter
-`FormData(form)` : l’implémentation native Node n’accepte pas un formulaire DOM.
-Les assertions vérifient aussi le diagnostic vide et sa requête filtrée, tout en
-conservant les parcours de connexion, approbation et révocation existants.
+The DOM harness of `tests/12-spa-pages.test.js` was extended to represent
+`FormData(form)`: Node's native implementation does not accept a DOM form.
+The assertions also check the empty diagnostics and its filtered request, while
+keeping the existing login, approval and revocation flows.
 
-Dernier `npm run verify:all` : **377 tests, 23 suites, 0 échec**, syntaxe 178 JS,
-lint, contrats, build et smoke HTTP réussis. Ce chiffre ne compte pas les quatre
-combinaisons navigateur comme de nouveaux tests unitaires.
+Last `npm run verify:all`: **377 tests, 23 suites, 0 failed**, syntax on 178 JS,
+lint, contracts, build and HTTP smoke passed. This figure does not count the four
+browser combinations as new unit tests.
 
-Exécution optionnelle du contrôle, outils externes et instance de fixtures préparés :
+Optional run of the check, with external tools and fixture instance prepared:
 
 ```sh
 BROWSER_TOOLS_DIR="$TOOLS_DIR" \
@@ -90,35 +90,35 @@ SEC_UI_KEY_FILE="$LOCAL_TEST_KEY_FILE" \
 node tests/browser/sec-diagnostics.cjs
 ```
 
-Le script attend 5001 observations de test découvertes, pas des données financières
-réelles ; ne pas le lancer sur une instance utilisateur/production. Les dépendances
-Playwright/Chromium/axe ne sont pas ajoutées au runtime. Les bibliothèques système
-nécessaires restent propres à l’environnement de test.
+The script expects 5001 discovered test observations, not real financial data; do
+not run it against a user/production instance. The Playwright/Chromium/axe
+dependencies are not added to the runtime. The required system libraries remain
+specific to the test environment.
 
-## Échecs observés et corrigés
+## Failures observed and fixed
 
-Le select a d’abord révélé une association de label ambiguë dans le contrôle réel ;
-son label est maintenant explicite. Le contrôle mobile a révélé des minima de grille
-qui élargissaient le document ; ils ont été corrigés, sans masquer le débordement.
-Les transitions de réactivation des boutons doivent finir avant la mesure de contraste.
-Un lancement Chromium a aussi échoué par SIGSEGV ; la relance a réussi sans changement
-des règles de test. Le premier verify:all a échoué sur FormData du harnais ; la version
-finale passe entièrement après correction de ce double de DOM.
+The select first revealed an ambiguous label association in the real check; its
+label is now explicit. The mobile check revealed grid minimums that widened the
+document; they were fixed without hiding the overflow.
+Button re-enable transitions must finish before contrast is measured.
+One Chromium launch also failed with SIGSEGV; the rerun succeeded without any
+change to the test rules. The first verify:all failed on the harness's FormData;
+the final version passes entirely after fixing this DOM double.
 
-## Limites
+## Limits
 
-Ce panneau ne résout ni la persistance avant requête, ni la rétention/capacité,
-l’historique complet, la consolidation 4/A ou la validation réseau SEC réelle.
-Il ne réalise pas d’action de réparation. Une erreur de diagnostic ne signifie
-jamais une absence d’activité. Les audits humains lecteur d’écran et Firefox/Safari
-restent ouverts ; axe/Chromium ne certifient pas une conformité WCAG complète.
-
-
-## Mise à jour — file durable 013
-
-Le travail connu est désormais sauvegardé avant récupération archives/XML et repris après crash (SIGKILL testé). Les observations restent publiées avec les transactions au stockage du lot. Le panneau présente toujours les observations, pas la file pending/needs_review. Voir `docs/SEC-DURABLE-QUEUE.md` pour la garantie exacte et les limites.
+This panel solves neither pre-request persistence, nor retention/capacity,
+complete history, 4/A consolidation or real SEC network validation.
+It performs no repair action. A diagnostics error never means an absence of
+activity. Human screen reader and Firefox/Safari audits remain open;
+axe/Chromium do not certify full WCAG conformance.
 
 
-## Mise à jour — revue de la file
+## Update — durable queue 013
 
-La file durable dispose désormais de son propre panneau admin et d’une commande de remise en attente après confirmation, contrôle de version/watchlist et audit strict. Aucun téléchargement immédiat. Voir `docs/SEC-QUEUE-REVIEW.md` ; les limites de rétention et de multi-processus restent ouvertes.
+Known work is now saved before archive/XML retrieval and resumed after a crash (SIGKILL tested). Observations are still published with the transactions when the batch is stored. The panel still shows the observations, not the pending/needs_review queue. See `docs/SEC-DURABLE-QUEUE.md` for the exact guarantee and limits.
+
+
+## Update — queue review
+
+The durable queue now has its own admin panel and a requeue command after confirmation, with version/watchlist checks and strict audit. No immediate download. See `docs/SEC-QUEUE-REVIEW.md`; the retention and multi-process limits remain open.

@@ -12,17 +12,17 @@ export async function handle(c) {
   if (sweepMatch) {
     const keys = [...urlObj.searchParams.keys()];
     if (new Set(keys).size !== keys.length || keys.some((k) => !['years', 'costs_bps', 'rebalance', 'risk_free_pct'].includes(k))) {
-      return sendJson(res, 400, { error: 'Paramètres : years, costs_bps, rebalance, risk_free_pct (une fois chacun).' });
+      return sendJson(res, 400, { error: 'Parameters: years, costs_bps, rebalance, risk_free_pct (once each).' });
     }
     const rl = security.checkRateLimit(`sweep:${ip}`, { maxRequests: 10, windowMs: 60_000 });
-    if (!rl.allowed) return sendJson(res, 429, { error: 'Balayage limité à 10 calculs par minute.' }, { 'Retry-After': String(rl.retryAfterSec) });
+    if (!rl.allowed) return sendJson(res, 429, { error: 'Sweep limited to 10 computations per minute.' }, { 'Retry-After': String(rl.retryAfterSec) });
     const strategy = db.prepare('SELECT slug, name, allocations_json FROM strategies WHERE slug = ?').get(sweepMatch[1]);
-    if (!strategy) return sendJson(res, 404, { error: 'Stratégie introuvable.' });
+    if (!strategy) return sendJson(res, 404, { error: 'Strategy not found.' });
     const years = urlObj.searchParams.has('years') ? Number(urlObj.searchParams.get('years')) : 3;
-    if (!Number.isInteger(years) || years < 1 || years > 10) return sendJson(res, 400, { error: 'years : entier de 1 à 10.' });
+    if (!Number.isInteger(years) || years < 1 || years > 10) return sendJson(res, 400, { error: 'years: integer from 1 to 10.' });
     const list = (name, fallback) => (urlObj.searchParams.has(name) ? urlObj.searchParams.get(name).split(',').map((v) => v.trim()).filter(Boolean) : fallback);
     const riskFree = urlObj.searchParams.has('risk_free_pct') ? Number(urlObj.searchParams.get('risk_free_pct')) : null;
-    if (riskFree !== null && (!Number.isFinite(riskFree) || riskFree < -5 || riskFree > 20)) return sendJson(res, 400, { error: 'risk_free_pct entre -5 et 20.' });
+    if (riskFree !== null && (!Number.isFinite(riskFree) || riskFree < -5 || riskFree > 20)) return sendJson(res, 400, { error: 'risk_free_pct between -5 and 20.' });
     const allocations = JSON.parse(strategy.allocations_json).map((a) => ({ ticker: a.ticker, weight: a.weight }));
     const sweep = runBacktestSweep(db, allocations, {
       years, timezone: config.timezone, riskFreeRatePct: riskFree,

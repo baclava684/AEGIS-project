@@ -21,8 +21,8 @@ test('P4-10 : intervalle de Clopper-Pearson exact sur des valeurs de référence
   const one = clopperPearson(1, 10);
   close(one.lower, 0.00253);
   close(one.upper, 0.44502);
-  assert.throws(() => clopperPearson(3, 2), /invalides/);
-  assert.throws(() => clopperPearson(0, 0), /invalides/);
+  assert.throws(() => clopperPearson(3, 2), /[Ii]nvalid/);
+  assert.throws(() => clopperPearson(0, 0), /[Ii]nvalid/);
 });
 
 test('P4-10 : Wilson cohérent et configuration identique au banc de calibration', () => {

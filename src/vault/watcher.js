@@ -70,10 +70,10 @@ export class VaultWatcher {
 
   #fail(err) {
     this.lastError = err?.code === 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM'
-      ? 'Surveillance récursive indisponible sur cette plateforme : la synchronisation périodique reste active.'
-      : `Surveillance interrompue (${err?.code || 'erreur'}) : la synchronisation périodique reste active.`;
+      ? 'Recursive watching is unavailable on this platform: periodic synchronization stays active.'
+      : `Watching interrupted (${err?.code || 'error'}): periodic synchronization stays active.`;
     this.state = 'error';
-    this.logger?.warn?.('Surveillance du vault interrompue', { job: 'vault_watch', errorClass: 'transient', context: { code: err?.code || null } });
+    this.logger?.warn?.('Vault watching interrupted', { job: 'vault_watch', errorClass: 'transient', context: { code: err?.code || null } });
     this.#closeHandle();
   }
 
@@ -124,8 +124,8 @@ export class VaultWatcher {
           this.#schedule();
           return null;
         }
-        this.lastError = 'Rafraîchissement de l’index impossible après une modification externe.';
-        this.logger?.warn?.('Rafraîchissement du vault après modification externe impossible', { job: 'vault_watch', errorClass: 'transient', context: { code: err?.code || null } });
+        this.lastError = 'Unable to refresh the index after an external change.';
+        this.logger?.warn?.('Vault refresh after an external change failed', { job: 'vault_watch', errorClass: 'transient', context: { code: err?.code || null } });
         return null;
       } finally {
         this.flushing = null;

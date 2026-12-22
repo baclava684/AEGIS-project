@@ -48,9 +48,9 @@ test('Alpha Vantage (forme documentée) : série quotidienne et réponses 200 de
   const rows = parseAlphaVantage(AV, 'MC.PA', opt);
   assert.deepEqual(rows.map((r) => r.close), [695.1, 705.2]);
   for (const bad of [{ Note: 'Thank you ... 25 requests per day' }, { Information: 'rate limit' }, { 'Error Message': 'Invalid API call' }]) {
-    assert.throws(() => parseAlphaVantage(bad, 'MC.PA', opt), /refusé/);
+    assert.throws(() => parseAlphaVantage(bad, 'MC.PA', opt), /rejected/);
   }
-  assert.throws(() => parseAlphaVantage({}, 'MC.PA', opt), /absente/);
+  assert.throws(() => parseAlphaVantage({}, 'MC.PA', opt), /missing/);
 });
 
 test('Finnhub (forme documentée) : /quote US, date issue de t', () => {
@@ -68,15 +68,15 @@ test('mapping des symboles', () => {
   assert.deepEqual(twelveDataSymbol('MC.PA'), { symbol: 'MC', exchange: 'Euronext' });
   assert.equal(alphaVantageSymbol('MC.PA'), 'MC.PAR');
   assert.equal(alphaVantageSymbol('MC.PA', { PA: 'EPA' }), 'MC.EPA');
-  assert.throws(() => alphaVantageSymbol('X.ZZ'), /sans correspondance/);
+  assert.throws(() => alphaVantageSymbol('X.ZZ'), /has no Alpha Vantage mapping/);
   assert.equal(finnhubSymbol('AAPL'), 'AAPL');
-  assert.throws(() => finnhubSymbol('MC.PA'), /US uniquement/);
+  assert.throws(() => finnhubSymbol('MC.PA'), /US stocks only/);
 });
 
 test('clé absente : erreur française claire, aucun appel réseau', async () => {
   const fetchText = async () => { throw new Error('ne doit pas être appelé'); };
   for (const [fn, name] of [[fetchEodhd, 'EODHD'], [fetchTwelveData, 'Twelve Data'], [fetchAlphaVantage, 'Alpha Vantage'], [fetchFinnhubQuote, 'Finnhub']]) {
-    await assert.rejects(fn({ ticker: 'AAPL', apiKey: '', fetchText }), new RegExp(`clé ${name} absente : à saisir dans Admin › Fournisseurs`));
+    await assert.rejects(fn({ ticker: 'AAPL', apiKey: '', fetchText }), new RegExp(`${name} key missing: enter it in Admin › Providers`));
   }
 });
 

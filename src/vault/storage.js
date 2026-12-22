@@ -19,7 +19,7 @@ import https from 'node:https';
 import crypto from 'node:crypto';
 
 function pathEscape(raw) {
-  const err = new Error(`Chemin refusé hors du vault Obsidian : ${raw}`);
+  const err = new Error(`Path outside the Obsidian vault refused: ${raw}`);
   err.code = 'VAULT_PATH_ESCAPE';
   err.statusCode = 400;
   return err;
@@ -223,7 +223,7 @@ function httpRequest(url, { method = 'GET', headers = {}, body = null, timeoutMs
     try {
       target = new URL(url);
     } catch (err) {
-      reject(unavailable('URL Obsidian REST invalide.', err));
+      reject(unavailable('Invalid Obsidian REST URL.', err));
       return;
     }
     const lib = target.protocol === 'https:' ? https : http;
@@ -233,10 +233,10 @@ function httpRequest(url, { method = 'GET', headers = {}, body = null, timeoutMs
       res.on('end', () => resolve({ status: res.statusCode || 0, headers: res.headers, text: Buffer.concat(chunks).toString('utf8') }));
     });
     req.setTimeout(timeoutMs, () => {
-      req.destroy(unavailable(`Timeout Obsidian REST après ${timeoutMs} ms (${method})`));
+      req.destroy(unavailable(`Obsidian REST timeout after ${timeoutMs} ms (${method})`));
     });
     req.on('error', (err) => {
-      reject(err.code === 'VAULT_UNAVAILABLE' ? err : unavailable('Obsidian REST injoignable.', err));
+      reject(err.code === 'VAULT_UNAVAILABLE' ? err : unavailable('Obsidian REST unreachable.', err));
     });
     if (body !== null) req.write(body);
     req.end();
@@ -259,7 +259,7 @@ export class RestVaultStorage {
     this.timeoutMs = timeoutMs;
     this.rejectUnauthorized = rejectUnauthorized;
     this.requestImpl = requestImpl;
-    if (!this.baseUrl) throw new Error('OBSIDIAN_REST_URL requis pour le mode REST du vault.');
+    if (!this.baseUrl) throw new Error('OBSIDIAN_REST_URL is required for the vault’s REST mode.');
     // Agent dédié SANS keep-alive : après un redémarrage du plugin, un socket poolé réutilisé
     // échouerait en « socket hang up » au lieu de retenter proprement sur une connexion neuve.
     const isHttps = this.baseUrl.startsWith('https:');
@@ -307,10 +307,10 @@ export class RestVaultStorage {
         agent: this.agent,
       });
       const authenticated = res.status !== 401 && res.status !== 403;
-      const error = res.status >= 400 ? `Réponse HTTP ${res.status} du plugin Obsidian Local REST API.` : null;
+      const error = res.status >= 400 ? `HTTP ${res.status} response from the Obsidian Local REST API plugin.` : null;
       return { reachable: true, http_status: res.status, authenticated, error };
     } catch (err) {
-      return { reachable: false, http_status: null, authenticated: false, error: err?.code === 'VAULT_UNAVAILABLE' ? err.message : 'Hôte injoignable ou certificat refusé.' };
+      return { reachable: false, http_status: null, authenticated: false, error: err?.code === 'VAULT_UNAVAILABLE' ? err.message : 'Host unreachable or certificate refused.' };
     }
   }
 
@@ -320,13 +320,13 @@ export class RestVaultStorage {
   async read(rel) {
     const res = await this.#call('GET', rel);
     if (res.status === 404) return null;
-    if (res.status >= 400) throw unavailable(`Lecture Obsidian REST refusée (${res.status}) pour ${rel}`);
+    if (res.status >= 400) throw unavailable(`Obsidian REST read refused (${res.status}) for ${rel}`);
     return res.text;
   }
 
   async write(rel, content) {
     const res = await this.#call('PUT', rel, String(content));
-    if (res.status >= 400) throw unavailable(`Écriture Obsidian REST refusée (${res.status}) pour ${rel}`);
+    if (res.status >= 400) throw unavailable(`Obsidian REST write refused (${res.status}) for ${rel}`);
   }
 
   async exists(rel) {
@@ -336,7 +336,7 @@ export class RestVaultStorage {
   async remove(rel) {
     const res = await this.#call('DELETE', rel);
     if (res.status >= 400 && res.status !== 404) {
-      throw unavailable(`Suppression Obsidian REST refusée (${res.status}) pour ${rel}`);
+      throw unavailable(`Obsidian REST deletion refused (${res.status}) for ${rel}`);
     }
   }
 
@@ -351,12 +351,12 @@ export class RestVaultStorage {
       rejectUnauthorized: this.rejectUnauthorized,
       agent: this.agent,
     });
-    if (res.status >= 400) throw unavailable(`Listage Obsidian REST refusé (${res.status}) pour ${dirRel || '/'}`);
+    if (res.status >= 400) throw unavailable(`Obsidian REST listing refused (${res.status}) for ${dirRel || '/'}`);
     let parsed;
     try {
       parsed = JSON.parse(res.text);
     } catch (err) {
-      throw unavailable('Réponse de listage Obsidian REST illisible (JSON attendu).', err);
+      throw unavailable('Unreadable Obsidian REST listing response (JSON expected).', err);
     }
     const files = Array.isArray(parsed) ? parsed : (parsed.files || []);
     return files.map((f) => String(f));

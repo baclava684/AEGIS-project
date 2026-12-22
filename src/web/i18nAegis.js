@@ -3,6 +3,8 @@
  * Une ligne par clé : [clé, français, anglais]. Une clé ne peut donc pas exister dans une seule langue.
  * Fusionné dans `I18N_CATALOG` par `i18n.js`.
  */
+import { VALUE_LABELS } from '../valueLabels.js';
+
 const ROWS = [
   // Coque
   ['app.title', '{brand} — Intelligence financière et gestion du risque', '{brand} — Financial intelligence and risk management'],
@@ -591,7 +593,7 @@ const ROWS = [
   ['models.role.protection', 'Méthode de protection : jugée sur les pertes évitées à exposition égale.', 'Protection method: judged on losses avoided at equal exposure.'],
   ['models.saved', 'Repli évité', 'Drawdown avoided'],
   ['models.name.regime_filter', 'Filtre de régime', 'Regime filter'],
-  ['models.name.meridien-forecast', 'Prévision P10–P90', 'P10–P90 forecast'],
+  ['models.name.aegis-forecast', 'Prévision P10–P90', 'P10–P90 forecast'],
   ['models.name.aegis-decision', 'Moteur de décision', 'Decision engine'],
   ['models.name.aegis-regime-trend', 'Régime, tendance', 'Regime, trend'],
   ['models.name.aegis-regime-volatility', 'Régime, volatilité', 'Regime, volatility'],
@@ -634,6 +636,8 @@ const ROWS = [
   ['styleguide.series', 'Série {n}', 'Series {n}'],
   ['settings.accent.steel', 'Acier', 'Steel'],
 ];
+
+for (const [value, [fr, en]] of Object.entries(VALUE_LABELS)) ROWS.push([`value.${value}`, fr, en]);
 
 export const AEGIS_FR = Object.fromEntries(ROWS.map(([key, fr]) => [key, fr]));
 export const AEGIS_EN = Object.fromEntries(ROWS.map(([key, , en]) => [key, en]));

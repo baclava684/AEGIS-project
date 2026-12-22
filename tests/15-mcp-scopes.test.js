@@ -24,7 +24,7 @@ function baseEnv(tmp) {
 /** Exécute une séquence de requêtes JSON-RPC dans un processus serveur neuf et renvoie les réponses. */
 async function runSession(env, apiKey, requests, timeoutMs = 30_000) {
   const child = spawn(process.execPath, [SCRIPT], {
-    env: { ...env, MERIDIEN_API_KEY: apiKey },
+    env: { ...env, AEGIS_API_KEY: apiKey },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   const messages = [];
@@ -54,7 +54,7 @@ async function runSession(env, apiKey, requests, timeoutMs = 30_000) {
 }
 
 test('MCP scopes : une clé lecture seule ne peut pas écrire, une clé absente des scopes est refusée', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-mcp15-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-mcp15-'));
   const env = baseEnv(tmp);
   try {
     // Initialise la base (migrations + seed) puis crée deux clés restreintes.
@@ -103,14 +103,14 @@ test('MCP scopes : une clé lecture seule ne peut pas écrire, une clé absente 
 });
 
 test('MCP scopes : le serveur refuse de démarrer sans clé, la clé par défaut fonctionne (scripts), une clé révoquée est rejetée', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-mcp15b-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-mcp15b-'));
   const env = baseEnv(tmp);
   try {
     const noKey = { ...env };
-    delete noKey.MERIDIEN_API_KEY;
+    delete noKey.AEGIS_API_KEY;
     const refused = spawnSync(process.execPath, [SCRIPT], { env: noKey, input: '', encoding: 'utf8', timeout: 30_000 });
     assert.equal(refused.status, 2);
-    assert.match(refused.stderr, /MERIDIEN_API_KEY manquant/);
+    assert.match(refused.stderr, /AEGIS_API_KEY missing/);
 
     // Initialise la base, crée puis révoque une clé
     const { createAppContext } = await import('../src/app.js');
@@ -125,16 +125,16 @@ test('MCP scopes : le serveur refuse de démarrer sans clé, la clé par défaut
     ctx.security.revokeApiKey(ctx.security.listApiKeys().find((k) => k.id === doomed.id).id);
     ctx.close();
 
-    const revoked = spawnSync(process.execPath, [SCRIPT], { env: { ...env, MERIDIEN_API_KEY: doomed.key }, input: '', encoding: 'utf8', timeout: 30_000 });
+    const revoked = spawnSync(process.execPath, [SCRIPT], { env: { ...env, AEGIS_API_KEY: doomed.key }, input: '', encoding: 'utf8', timeout: 30_000 });
     assert.equal(revoked.status, 2);
-    assert.match(revoked.stderr, /invalide ou révoquée/);
+    assert.match(revoked.stderr, /invalid or revoked/);
 
     // La clé admin de démonstration reste utilisable (compatibilité des scripts documentés)
     const admin = await runSession(env, ADMIN_KEY, [
       { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
       { jsonrpc: '2.0', id: 2, method: 'tools/list' },
     ]);
-    assert.equal(admin.byId(1).result.serverInfo.name, 'meridien-mcp');
+    assert.equal(admin.byId(1).result.serverInfo.name, 'aegis-mcp');
     assert.equal(admin.byId(2).result.tools.length, 21);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

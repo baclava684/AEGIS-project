@@ -13,14 +13,14 @@
  */
 
 export const SCOPE_DESCRIPTIONS = Object.freeze({
-  'read:data': 'Lire les données de marché, analyses, prévisions et signaux (API et MCP).',
-  'read:vault': 'Lire le contexte du vault Obsidian.',
-  'write:analyses': 'Lancer des analyses, rapports, journal et résolutions de prévisions.',
-  'write:vault': 'Écrire des notes dans le vault via upsertNote().',
-  'research:run': 'Consulter le laboratoire quantitatif et lancer des expériences de recherche (aucune promotion en production).',
-  'read:audit': 'Consulter le journal d’audit.',
-  'admin:jobs': 'Administration : jobs, vault, file SEC, clés API, fournisseurs, demandes d’accès. Couvre tous les scopes métier.',
-  'admin:owner': 'Propriétaire : émettre, modifier ou révoquer des clés administrateur.',
+  'read:data': 'Read market data, analyses, forecasts and signals (API and MCP).',
+  'read:vault': 'Read Obsidian vault context.',
+  'write:analyses': 'Run analyses, reports, journal and forecast resolutions.',
+  'write:vault': 'Write notes to the vault via upsertNote().',
+  'research:run': 'Consult the quantitative lab and launch research experiments (no promotion to production).',
+  'read:audit': 'Consult the audit log.',
+  'admin:jobs': 'Administration: jobs, vault, SEC queue, API keys, providers, access requests. Covers all business scopes.',
+  'admin:owner': 'Owner: issue, change or revoke administrator keys.',
 });
 
 export const ALL_SCOPES = Object.freeze(Object.keys(SCOPE_DESCRIPTIONS));
@@ -30,28 +30,28 @@ export const PRIVILEGED_SCOPES = Object.freeze(['admin:jobs', 'admin:owner']);
 
 export const ROLES = Object.freeze({
   viewer: Object.freeze({
-    label: 'Lecteur',
-    description: 'Consultation des données et du vault, sans écriture.',
+    label: 'Reader',
+    description: 'Consultation of data and vault, without writing.',
     scopes: Object.freeze(['read:data', 'read:vault']),
   }),
   analyst: Object.freeze({
-    label: 'Analyste',
-    description: 'Consultation et production d’analyses, rapports et journal.',
+    label: 'Analyst',
+    description: 'Consultation and production of analyses, reports and journal.',
     scopes: Object.freeze(['read:data', 'read:vault', 'write:analyses']),
   }),
   researcher: Object.freeze({
-    label: 'Chercheur',
-    description: 'Analyste + notes vault et laboratoire quantitatif, sans administration.',
+    label: 'Researcher',
+    description: 'Analyst + vault notes and quantitative lab, without administration.',
     scopes: Object.freeze(['read:data', 'read:vault', 'write:analyses', 'write:vault', 'research:run']),
   }),
   admin: Object.freeze({
-    label: 'Administrateur',
-    description: 'Exploitation complète, sauf gestion des clés administrateur.',
+    label: 'Administrator',
+    description: 'Full operation, except management of administrator keys.',
     scopes: Object.freeze(['read:data', 'read:vault', 'write:analyses', 'write:vault', 'research:run', 'read:audit', 'admin:jobs']),
   }),
   owner: Object.freeze({
-    label: 'Propriétaire',
-    description: 'Administrateur + émission et révocation des clés administrateur.',
+    label: 'Owner',
+    description: 'Administrator + issuing and revoking administrator keys.',
     scopes: Object.freeze(['read:data', 'read:vault', 'write:analyses', 'write:vault', 'research:run', 'read:audit', 'admin:jobs', 'admin:owner']),
   }),
 });
@@ -63,15 +63,15 @@ export const ROLE_NAMES = Object.freeze(Object.keys(ROLES));
  * Chaque ligne indique le scope exigé ; la colonne « rôles » est déduite, jamais saisie à la main.
  */
 export const PERMISSION_MATRIX = Object.freeze([
-  { capability: 'Lire données, analyses, signaux', scope: 'read:data', examples: ['MCP list_insider_transactions', 'MCP get_market_movers', 'MCP list_open_forecasts'] },
-  { capability: 'Lire le contexte vault', scope: 'read:vault', examples: ['MCP get_company_context'] },
-  { capability: 'Lancer analyses, rapports, journal', scope: 'write:analyses', examples: ['POST /api/v1/companies/{ticker}/analyze', 'POST /api/v1/reports/generate', 'POST /api/v1/journal', 'MCP run_forecast', 'MCP propose_strategy'] },
-  { capability: 'Écrire dans le vault', scope: 'write:vault', examples: ['MCP write_vault_note (pont HTTP : clé API obligatoire, jamais de session)'] },
-  { capability: 'Laboratoire quantitatif', scope: 'research:run', examples: ['GET /api/v1/admin/research/experiments', 'POST /api/v1/admin/research/run'] },
-  { capability: 'Consulter l’audit', scope: 'read:audit', examples: ['GET /api/v1/admin/audit'] },
-  { capability: 'Exploitation (jobs, vault, SEC, fournisseurs, demandes d’accès)', scope: 'admin:jobs', examples: ['POST /api/v1/jobs/{name}/run', '/api/v1/admin/providers', '/api/v1/admin/access-requests'] },
-  { capability: 'Clés API non administrateur', scope: 'admin:jobs', examples: ['POST /api/v1/admin/api-keys (rôles viewer → researcher)'] },
-  { capability: 'Clés API administrateur', scope: 'admin:owner', examples: ['POST /api/v1/admin/api-keys (rôles admin, owner)', 'révocation d’une clé administrateur'] },
+  { capability: 'Read data, analyses, signals', scope: 'read:data', examples: ['MCP list_insider_transactions', 'MCP get_market_movers', 'MCP list_open_forecasts'] },
+  { capability: 'Read vault context', scope: 'read:vault', examples: ['MCP get_company_context'] },
+  { capability: 'Run analyses, reports, journal', scope: 'write:analyses', examples: ['POST /api/v1/companies/{ticker}/analyze', 'POST /api/v1/reports/generate', 'POST /api/v1/journal', 'MCP run_forecast', 'MCP propose_strategy'] },
+  { capability: 'Write to the vault', scope: 'write:vault', examples: ['MCP write_vault_note (HTTP bridge: API key required, never a session)'] },
+  { capability: 'Quantitative laboratory', scope: 'research:run', examples: ['GET /api/v1/admin/research/experiments', 'POST /api/v1/admin/research/run'] },
+  { capability: 'View the audit', scope: 'read:audit', examples: ['GET /api/v1/admin/audit'] },
+  { capability: 'Operations (jobs, vault, SEC, providers, access requests)', scope: 'admin:jobs', examples: ['POST /api/v1/jobs/{name}/run', '/api/v1/admin/providers', '/api/v1/admin/access-requests'] },
+  { capability: 'Non-administrator API keys', scope: 'admin:jobs', examples: ['POST /api/v1/admin/api-keys (roles viewer → researcher)'] },
+  { capability: 'Administrator API keys', scope: 'admin:owner', examples: ['POST /api/v1/admin/api-keys (roles admin, owner)', 'revocation of an administrator key'] },
 ].map((row) => Object.freeze({ ...row, roles: ROLE_NAMES.filter((role) => scopesGrant(ROLES[role].scopes, row.scope)) })));
 
 /** Vrai si l'ensemble de scopes accorde `required` (admin:jobs couvre tout sauf admin:owner). */

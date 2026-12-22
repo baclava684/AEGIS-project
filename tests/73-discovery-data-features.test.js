@@ -24,7 +24,7 @@ import { makeBars } from './helpers/discovery-fixtures.js';
 test('canonical : clés triées, nombres non finis refusés, graines reproductibles', () => {
   assert.equal(canonicalize({ b: 1, a: [2, 3] }), '{"a":[2,3],"b":1}');
   assert.equal(canonicalize({ a: -0 }), '{"a":0}');
-  assert.throws(() => canonicalize({ x: NaN }), /non fini/);
+  assert.throws(() => canonicalize({ x: NaN }), /non-finite/);
   assert.throws(() => canonicalize({ x: undefined }), /undefined/);
   const left = Array.from({ length: 5 }, () => seededRandom('same')());
   const right = Array.from({ length: 5 }, () => seededRandom('same')());
@@ -49,7 +49,7 @@ test('normalisation : doublons déterministes, dates civiles et qualité rapport
   assert.equal(result.quality.rejected_rows, 3);
   assert.equal(result.quality.status, 'warnings');
   assert.equal(result.datasetId, normalizeBars(bars, { source: 'test', duplicatePolicy: 'last' }).datasetId);
-  assert.throws(() => normalizeBars(bars, { duplicatePolicy: 'error' }), /dupliquée/);
+  assert.throws(() => normalizeBars(bars, { duplicatePolicy: 'error' }), /[Dd]uplicate/);
 });
 
 test('étiquettes forward alignées sur la barre d’émission, sans valeur terminale inventée', () => {
@@ -103,7 +103,7 @@ test('registre standard : définitions versionnées, scellées et sans doublon',
   assert.ok(registry.list().length >= 90);
   assert.equal(new Set(registry.list().map((item) => item.id)).size, registry.list().length);
   assert.ok(registry.list().every((item) => item.version === '1.0.0' && item.lookback >= 1));
-  assert.throws(() => registry.register({}), /scellé/);
+  assert.throws(() => registry.register({}), /sealed/);
   assert.equal(registry.manifest().length, registry.list().length);
 });
 

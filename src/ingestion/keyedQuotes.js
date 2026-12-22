@@ -7,10 +7,10 @@
 import { fetchText as defaultFetchText } from './live.js';
 
 export const KEYED_QUOTE_PROVIDERS = Object.freeze([
-  Object.freeze({ id: 'eodhd', name: 'EODHD', free_tier: '20 appels/jour (historique limité à 1 an)', calls_per_day: 20, eu_coverage: true, docs_url: 'https://eodhd.com/financial-apis/api-for-historical-data-and-volumes' }),
-  Object.freeze({ id: 'twelve_data', name: 'Twelve Data', free_tier: '800 appels/jour, 8 appels/minute (Euronext généralement hors palier gratuit)', calls_per_day: 800, eu_coverage: false, docs_url: 'https://twelvedata.com/docs' }),
-  Object.freeze({ id: 'alpha_vantage', name: 'Alpha Vantage', free_tier: '25 appels/jour', calls_per_day: 25, eu_coverage: true, docs_url: 'https://www.alphavantage.co/documentation/' }),
-  Object.freeze({ id: 'finnhub', name: 'Finnhub', free_tier: '60 appels/minute ; /quote limité aux actions US, /stock/candle réservé aux plans payants', calls_per_day: null, eu_coverage: false, docs_url: 'https://finnhub.io/docs/api' }),
+  Object.freeze({ id: 'eodhd', name: 'EODHD', free_tier: '20 calls/day (history limited to 1 year)', calls_per_day: 20, eu_coverage: true, docs_url: 'https://eodhd.com/financial-apis/api-for-historical-data-and-volumes' }),
+  Object.freeze({ id: 'twelve_data', name: 'Twelve Data', free_tier: '800 calls/day, 8 calls/minute (Euronext generally not in the free tier)', calls_per_day: 800, eu_coverage: false, docs_url: 'https://twelvedata.com/docs' }),
+  Object.freeze({ id: 'alpha_vantage', name: 'Alpha Vantage', free_tier: '25 calls/day', calls_per_day: 25, eu_coverage: true, docs_url: 'https://www.alphavantage.co/documentation/' }),
+  Object.freeze({ id: 'finnhub', name: 'Finnhub', free_tier: '60 calls/minute; /quote limited to US stocks, /stock/candle reserved for paid plans', calls_per_day: null, eu_coverage: false, docs_url: 'https://finnhub.io/docs/api' }),
 ]);
 
 const EODHD_EXCHANGE = { PA: 'PA', AS: 'AS', BR: 'BR', LS: 'LSE', MI: 'MI', DE: 'XETRA' };
@@ -18,7 +18,7 @@ const AV_SUFFIX = { PA: 'PAR', AS: 'AMS', BR: 'BRU', LS: 'LIS', MI: 'MIL', DE: '
 
 function split(ticker) {
   const [code, market] = String(ticker || '').trim().toUpperCase().split('.');
-  if (!code) throw new Error('Ticker vide');
+  if (!code) throw new Error('Empty ticker');
   return { code, market: market || null };
 }
 
@@ -41,14 +41,14 @@ export function alphaVantageSymbol(ticker, suffixes = AV_SUFFIX) {
   const { code, market } = split(ticker);
   if (!market) return code;
   const suffix = suffixes[market];
-  if (!suffix) throw new Error(`Place ${market} sans correspondance Alpha Vantage pour ${ticker}`);
+  if (!suffix) throw new Error(`Exchange ${market} has no Alpha Vantage mapping for ${ticker}`);
   return `${code}.${suffix}`;
 }
 
 /** Finnhub gratuit : actions US uniquement (ticker sans suffixe de place). */
 export function finnhubSymbol(ticker) {
   const { code, market } = split(ticker);
-  if (market) throw new Error(`Finnhub gratuit : actions US uniquement (${ticker} non couvert)`);
+  if (market) throw new Error(`Finnhub free tier: US stocks only (${ticker} not covered)`);
   return code;
 }
 
@@ -83,26 +83,26 @@ function buildRows(items, ticker, sourceId, sourceName, now) {
 }
 
 export function parseEodhd(payload, ticker, { sourceName = 'quotes_primary', now = new Date() } = {}) {
-  if (!Array.isArray(payload)) throw new Error(`Réponse EODHD inattendue pour ${ticker}`);
+  if (!Array.isArray(payload)) throw new Error(`Unexpected EODHD response for ${ticker}`);
   return buildRows(payload.filter((r) => r && typeof r === 'object'), ticker, 'eodhd', sourceName, now);
 }
 
 export function parseTwelveData(payload, ticker, { sourceName = 'quotes_primary', now = new Date() } = {}) {
-  if (!payload || typeof payload !== 'object') throw new Error(`Réponse Twelve Data inattendue pour ${ticker}`);
+  if (!payload || typeof payload !== 'object') throw new Error(`Unexpected Twelve Data response for ${ticker}`);
   if (payload.status === 'error' || !Array.isArray(payload.values)) {
-    throw new Error(`Twelve Data a refusé la requête pour ${ticker} (code ${Number.isFinite(Number(payload.code)) ? Number(payload.code) : 'inconnu'})`);
+    throw new Error(`Twelve Data rejected the request for ${ticker} (code ${Number.isFinite(Number(payload.code)) ? Number(payload.code) : 'unknown'})`);
   }
   return buildRows(payload.values.map((v) => ({ ...v, date: v?.datetime })), ticker, 'twelve-data', sourceName, now);
 }
 
 export function parseAlphaVantage(payload, ticker, { sourceName = 'quotes_primary', now = new Date() } = {}) {
-  if (!payload || typeof payload !== 'object') throw new Error(`Réponse Alpha Vantage inattendue pour ${ticker}`);
+  if (!payload || typeof payload !== 'object') throw new Error(`Unexpected Alpha Vantage response for ${ticker}`);
   // Quota, clé invalide ou limite : HTTP 200 avec Note / Information / Error Message -> jamais des données.
   if (payload.Note || payload.Information || payload['Error Message']) {
-    throw new Error(`Alpha Vantage a refusé la requête pour ${ticker} (quota, clé ou symbole)`);
+    throw new Error(`Alpha Vantage rejected the request for ${ticker} (quota, key or symbol)`);
   }
   const series = payload['Time Series (Daily)'];
-  if (!series || typeof series !== 'object') throw new Error(`Série quotidienne Alpha Vantage absente pour ${ticker}`);
+  if (!series || typeof series !== 'object') throw new Error(`Alpha Vantage daily series missing for ${ticker}`);
   const items = Object.entries(series).map(([date, v]) => ({
     date, open: v?.['1. open'], high: v?.['2. high'], low: v?.['3. low'], close: v?.['4. close'], volume: v?.['5. volume'],
   }));
@@ -111,8 +111,8 @@ export function parseAlphaVantage(payload, ticker, { sourceName = 'quotes_primar
 
 /** Finnhub /quote : {c,h,l,o,pc,d,dp,t} ; t = epoch secondes. Une seule ligne (cours du jour). */
 export function parseFinnhubQuote(payload, ticker, { sourceName = 'quotes_primary', now = new Date() } = {}) {
-  if (!payload || typeof payload !== 'object') throw new Error(`Réponse Finnhub inattendue pour ${ticker}`);
-  if (payload.error) throw new Error(`Finnhub a refusé la requête pour ${ticker}`);
+  if (!payload || typeof payload !== 'object') throw new Error(`Unexpected Finnhub response for ${ticker}`);
+  if (payload.error) throw new Error(`Finnhub rejected the request for ${ticker}`);
   const t = Number(payload.t);
   const date = Number.isFinite(t) && t > 0 ? new Date(t * 1000).toISOString().slice(0, 10) : null;
   return buildRows([{ date, open: payload.o, high: payload.h, low: payload.l, close: payload.c, volume: null }], ticker, 'finnhub', sourceName, now);
@@ -120,13 +120,13 @@ export function parseFinnhubQuote(payload, ticker, { sourceName = 'quotes_primar
 
 function requireKey(apiKey, provider) {
   if (typeof apiKey !== 'string' || apiKey.trim() === '') {
-    throw new Error(`clé ${provider} absente : à saisir dans Admin › Fournisseurs`);
+    throw new Error(`${provider} key missing: enter it in Admin › Providers`);
   }
   return apiKey.trim();
 }
 
 function safeJson(text, provider) {
-  try { return JSON.parse(text); } catch { throw new Error(`Réponse ${provider} illisible (JSON invalide)`); }
+  try { return JSON.parse(text); } catch { throw new Error(`Unreadable ${provider} response (invalid JSON)`); }
 }
 
 /** Exécute la requête ; toute erreur est expurgée de la clé avant d'être relancée. */
@@ -134,7 +134,7 @@ async function call(url, key, { fetchText, fetchImpl, timeoutMs, headers, provid
   try {
     return safeJson(await fetchText(url, { fetchImpl, timeoutMs, headers: { Accept: 'application/json', ...headers } }), provider);
   } catch (err) {
-    const msg = String(err?.message || 'erreur inconnue').split(key).join('***');
+    const msg = String(err?.message || 'unknown error').split(key).join('***');
     throw new Error(msg);
   }
 }

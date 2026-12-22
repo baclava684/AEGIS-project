@@ -11,7 +11,7 @@
     const currentId = selectedId || list.conversations[0]?.id || null;
     const conv = currentId ? (await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}`)).conversation : null;
     const actionLabel = (a) => (a.kind === 'save_strategy'
-      ? t('assistant.action.save', { risk: esc(a.payload.risk_level), horizon: esc(a.payload.horizon), dd: fmt(a.payload.max_drawdown_pct, 0) })
+      ? t('assistant.action.save', { risk: storedLabel(a.payload.risk_level), horizon: esc(a.payload.horizon), dd: fmt(a.payload.max_drawdown_pct, 0) })
       : t('assistant.action.run', { ticker: esc(a.payload.ticker), windows: esc(a.payload.windows.join('/')) }));
     const statusChip = (st) => `<span class="c-chip ${st === 'executed' ? 'c-chip--up' : st === 'failed' ? 'c-chip--down' : st === 'rejected' ? 'c-chip--missing' : 'c-chip--warn'}">${t(`assistant.status.${st}`)}</span>`;
     const resultText = (a) => {
@@ -28,7 +28,7 @@
         ${p.data_requirements.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('assistant.dataTable')}"><table class="c-table"><thead><tr><th>${t('assistant.colTicker')}</th><th class="is-num">${t('assistant.colQuotes')}</th><th>${t('assistant.colPeriod')}</th><th class="is-num">${t('assistant.colDividends')}</th><th>${t('assistant.colReady')}</th></tr></thead><tbody>
           ${p.data_requirements.map((d) => `<tr><td>${esc(d.ticker)}</td><td class="is-num">${d.eligible_quotes}${d.excluded_quotes ? `<br><span class="t-micro">${t('assistant.excluded', { n: d.excluded_quotes })}</span>` : ''}</td><td>${d.first_date ? `${esc(d.first_date)} → ${esc(d.last_date)}` : t('common.missing')}</td><td class="is-num">${d.eligible_dividends}</td><td>${d.research_ready ? t('assistant.ready') : t('assistant.notReady')}</td></tr>`).join('')}
         </tbody></table></div>` : ''}
-        <p style="margin:0;font-size:13px;"><strong>${t('assistant.config')}</strong> ${t('assistant.configLine', { risk: esc(p.proposed_configuration.risk_level), horizon: esc(p.proposed_configuration.horizon), dd: fmt(p.proposed_configuration.max_drawdown_pct, 0), sectors: esc(p.proposed_configuration.sectors.join(', ') || '—'), excl: esc(p.proposed_configuration.exclusions.join(', ') || '—') })}</p>
+        <p style="margin:0;font-size:13px;"><strong>${t('assistant.config')}</strong> ${t('assistant.configLine', { risk: storedLabel(p.proposed_configuration.risk_level), horizon: esc(p.proposed_configuration.horizon), dd: fmt(p.proposed_configuration.max_drawdown_pct, 0), sectors: esc(p.proposed_configuration.sectors.join(', ') || '—'), excl: esc(p.proposed_configuration.exclusions.join(', ') || '—') })}</p>
         ${p.missing.length ? `<div><strong style="font-size:13px;">${t('assistant.missing')}</strong><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${p.missing.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
         <div><strong style="font-size:13px;">${t('assistant.assumptions')}</strong><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${p.assumptions.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
         ${actions.length ? `<ul style="list-style:none;margin:0;padding:0;display:grid;gap:6px;">${actions.map((a) => `<li style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;border:1px solid var(--line-base);border-radius:6px;padding:8px;">

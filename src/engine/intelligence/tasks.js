@@ -8,6 +8,6 @@ const TASKS = Object.freeze({
 });
 
 export function runTask(db, task, args) {
-  if (!Object.hasOwn(TASKS, task)) throw new Error(`Tâche inconnue : ${task}.`);
+  if (!Object.hasOwn(TASKS, task)) throw new Error(`Unknown task: ${task}.`);
   return TASKS[task](db, args);
 }

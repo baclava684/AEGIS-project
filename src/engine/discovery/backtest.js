@@ -21,18 +21,18 @@ const TRADING_DAYS = 252;
 
 function alignMarket(barsBySymbol) {
   const entries = barsBySymbol instanceof Map ? [...barsBySymbol.entries()] : Object.entries(barsBySymbol || {});
-  if (!entries.length) throw new RangeError('Aucun symbole pour le backtest.');
+  if (!entries.length) throw new RangeError('No symbol for the backtest.');
   const maps = new Map();
   let common = null;
   for (const [symbol, rows] of entries) {
-    if (!Array.isArray(rows) || !rows.length) throw new RangeError(`Série vide : ${symbol}`);
+    if (!Array.isArray(rows) || !rows.length) throw new RangeError(`Empty series: ${symbol}`);
     const byDate = new Map(rows.map((row) => [row.date, row]));
     maps.set(symbol, byDate);
     const dates = new Set(byDate.keys());
     common = common === null ? dates : new Set([...common].filter((date) => dates.has(date)));
   }
   const dates = [...common].sort();
-  if (dates.length < 3) throw new RangeError('Moins de 3 dates communes aux symboles.');
+  if (dates.length < 3) throw new RangeError('Fewer than 3 dates common to the symbols.');
   const symbols = [...maps.keys()].sort();
   const aligned = new Map();
   for (const symbol of symbols) {
@@ -132,7 +132,7 @@ export function scoresToTargetWeights(scoresBySymbol, dates, {
         const total = positive.reduce((sum, item) => sum + Math.abs(item.score), 0);
         if (total > 0) for (const item of positive) weights[item.symbol] = item.score / total * grossLeverage;
       } else {
-        throw new RangeError(`Mode de construction de portefeuille inconnu : ${mode}`);
+        throw new RangeError(`Unknown portfolio construction mode: ${mode}`);
       }
     }
     weights = constrainWeights(weights, { longOnly: mode === 'long_short' ? false : longOnly, maxWeight, grossLeverage });
@@ -224,7 +224,7 @@ export function runBacktest({ barsBySymbol, targetWeights, ...options } = {}) {
   const weightsMap = targetWeights instanceof Map ? targetWeights : new Map(Object.entries(targetWeights || {}));
   for (const symbol of symbols) {
     const values = weightsMap.get(symbol);
-    if (!values || values.length !== dates.length) throw new RangeError(`Poids cibles non alignés pour ${symbol}.`);
+    if (!values || values.length !== dates.length) throw new RangeError(`Target weights not aligned for ${symbol}.`);
   }
   const units = Object.fromEntries(symbols.map((symbol) => [symbol, 0]));
   let cash = config.initialCapital;
@@ -358,7 +358,7 @@ export function runBacktest({ barsBySymbol, targetWeights, ...options } = {}) {
     benchmark: { kind: 'equal_weight_buy_and_hold', metrics: benchmarkMetrics, equity: benchmarkEquity },
     methodology: {
       kind: 'event_driven_signal_backtest',
-      execution: `signal à la clôture t, exécution à la clôture t+${config.executionLag}`,
+      execution: `signal at close t, execution at close t+${config.executionLag}`,
       initial_capital: config.initialCapital,
       transaction_cost_bps: config.transactionCostBps,
       slippage_bps: config.slippageBps,
@@ -372,11 +372,11 @@ export function runBacktest({ barsBySymbol, targetWeights, ...options } = {}) {
         max_turnover_per_rebalance: config.maxTurnoverPerRebalance,
       },
       limitations: [
-        'Clôtures uniquement : pas de carnet, pas de spread historique, pas de latence intraday.',
-        'Dividendes, impôts, changes et corporate actions non modélisés.',
-        'ADV calculé sur les séances strictement antérieures ; les volumes manquants lèvent le plafond de participation et sont signalés par les données.',
-        'L’exécution au close suivant ne garantit pas un prix réalisable ; les scénarios de coûts doivent être comparés.',
-        'Aucun ordre réel : simulation historique et papier uniquement.',
+        'Closes only: no order book, no historical spread, no intraday latency.',
+        'Dividends, taxes, FX and corporate actions are not modeled.',
+        'ADV is computed on strictly earlier trading sessions; missing volumes lift the participation cap and are flagged by the data.',
+        'Execution at the next close does not guarantee an achievable price; cost scenarios must be compared.',
+        'No real orders: historical and paper simulation only.',
       ],
     },
   };

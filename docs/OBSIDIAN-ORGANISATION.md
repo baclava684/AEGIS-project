@@ -1,28 +1,28 @@
-# Organisation du vault Obsidian (spec §5.11)
+# Obsidian vault organisation (spec §5.11)
 
-Ce document décrit la réorganisation **purement additive** du vault Méridien : une couche de navigation
-(accueil + cartes de contenu), des modèles de notes, un frontmatter standardisé et un audit en lecture seule.
-Aucun dossier ni chemin de note existant n'est renommé ou déplacé.
+This document describes the **purely additive** reorganisation of the AEGIS vault: a navigation layer
+(home + maps of content), note templates, standardised frontmatter and a read-only audit.
+No existing folder or note path is renamed or moved.
 
-## 1. Avant / après
+## 1. Before / after
 
-| | Avant | Après |
+| | Before | After |
 |---|---|---|
-| Dossiers | 16 dossiers numérotés `00_Inbox` … `15_Journal` (+ `00_Inbox/conflicts`, `99_Archive`) | Identiques, **plus** `00_Home/` (ajouté à `VAULT_FOLDERS`, créé par `ensureStructure()`) |
-| Point d'entrée | Aucun ; navigation par dossiers et `01_Entreprises/_Index.md` | `00_Home/MOC--Accueil.md` puis une carte de contenu (MOC) par domaine |
-| Modèles | `13_Templates/TEMPLATE--note-meridien.md` | Le même, **plus** 11 modèles thématiques |
-| Frontmatter | `id`, `type`, `ticker`, `created`, `updated`, `source`, `status`, `confidence`, `links`, `aliases`, `tags`, `schema_version`, `generated_by`, `auto_hash`, `hash` | Inchangé, avec deux compléments : `tags` n'est plus jamais vide (étiquette dérivée du `type` à défaut) ; les notes de conflit portent aussi `source`, `tags` et `generated_by` |
-| Contrôle | `integrityCheck()` (verrou, index) | Inchangé, plus `npm run vault:audit` (lecture seule, sans verrou ni index) |
+| Folders | 16 numbered folders `00_Inbox` … `15_Journal` (+ `00_Inbox/conflicts`, `99_Archive`) | Identical, **plus** `00_Home/` (added to `VAULT_FOLDERS`, created by `ensureStructure()`) |
+| Entry point | None; navigation by folders and `01_Entreprises/_Index.md` | `00_Home/MOC--Accueil.md` then one map of content (MOC) per domain |
+| Templates | `13_Templates/TEMPLATE--note-aegis.md` | The same, **plus** 11 topic templates |
+| Frontmatter | `id`, `type`, `ticker`, `created`, `updated`, `source`, `status`, `confidence`, `links`, `aliases`, `tags`, `schema_version`, `generated_by`, `auto_hash`, `hash` | Unchanged, with two additions: `tags` is never empty any more (a tag derived from `type` by default); conflict notes also carry `source`, `tags` and `generated_by` |
+| Checks | `integrityCheck()` (lock, index) | Unchanged, plus `npm run vault:audit` (read-only, no lock and no index) |
 
-Pourquoi `00_Home` plutôt que `00_Inbox` : `00_Inbox` est une zone de tri (conflits, notes à classer) ;
-y placer les hubs mélangerait navigation stable et éléments transitoires. `00_Home` est trié avant
-`00_Inbox` dans l'explorateur d'Obsidian, ce qui en fait le premier dossier visible.
+Why `00_Home` rather than `00_Inbox`: `00_Inbox` is a sorting area (conflicts, notes to file);
+putting the hubs there would mix stable navigation and transient items. `00_Home` sorts before
+`00_Inbox` in the Obsidian explorer, which makes it the first visible folder.
 
-## 2. Structure de navigation
+## 2. Navigation structure
 
 ```
 00_Home/
-  MOC--Accueil.md                       accueil : liens vers chaque carte, notes clés, inbox, non classées
+  MOC--Accueil.md                       home: links to each map, key notes, inbox, unclassified
   MOC--Entreprises.md                   company, sector, earnings, history
   MOC--Previsions-Recommandations.md    forecast, recommendation
   MOC--Strategies-Discord.md            strategy, discord_source, discord_contributor, discord_forecast
@@ -30,129 +30,129 @@ y placer les hubs mélangerait navigation stable et éléments transitoires. `00
   MOC--Intelligence-Marche.md           news, macro, dividend, market_event, insider, political, alert
   MOC--Rapports-Journal.md              weekly_report, journal
   MOC--Decisions-ADR.md                 architecture_decision/adr/decision, project, repository, api_provider, security_incident
-  MOC--Modeles.md                       fichiers de 13_Templates
-  MOC--Tableaux-de-bord.md              9 tableaux natifs Obsidian (Bases) : projets, recherche, expériences,
-                                        prévisions, intelligence de marché, stratégies, sécurité, décisions, API
+  MOC--Modeles.md                       files of 13_Templates
+  MOC--Tableaux-de-bord.md              9 native Obsidian dashboards (Bases): projects, research, experiments,
+                                        forecasts, market intelligence, strategies, security, decisions, API
 ```
 
-**Tableaux de bord natifs (ajout du 15/12/2026).** `MOC--Tableaux-de-bord.md` est écrit par `upsertNote()` comme
-les cartes. Chaque section contient un bloc ` ```base ` (plugin cœur **Bases**, Obsidian ≥ 1.9 ; syntaxe vérifiée sur
-la documentation officielle `help.obsidian.md/bases/syntax`) : filtre sur la propriété `type`, exclusion de
-`13_Templates/` (les modèles portent un `type`) et de `00_Home/`, vue tableau groupée par `status` ou `type`,
-colonnes `ticker`/`status`/`confidence`/`updated` selon le domaine, 200 lignes au plus. Les comptes affichés au-dessus
-de chaque bloc viennent de `vault_index.json` ; le corps ne contient aucune date, donc une synchronisation sans
-changement ne réécrit rien. Choix de Bases plutôt que Dataview : plugin cœur, sans extension communautaire à
-installer. Vérifié : structure (test 63), YAML chargé par PyYAML `safe_load` sur les 9 blocs. **Non vérifié** :
-rendu dans l'application Obsidian (non disponible dans l'environnement de travail).
+**Native dashboards (added 15/12/2026).** `MOC--Tableaux-de-bord.md` is written by `upsertNote()` like
+the maps. Each section contains a ` ```base ` block (**Bases** core plugin, Obsidian ≥ 1.9; syntax checked against
+the official documentation `help.obsidian.md/bases/syntax`): filter on the `type` property, exclusion of
+`13_Templates/` (templates carry a `type`) and of `00_Home/`, table view grouped by `status` or `type`,
+`ticker`/`status`/`confidence`/`updated` columns depending on the domain, 200 rows at most. The counts shown above
+each block come from `vault_index.json`; the body contains no date, so a synchronisation with no
+change rewrites nothing. Bases chosen over Dataview: core plugin, no community extension to
+install. Verified: structure (test 63), YAML loaded by PyYAML `safe_load` on all 9 blocks. **Not verified**:
+rendering in the Obsidian application (not available in the working environment).
 
-Règles de classement (`src/vault/organisation.js`, fonction pure `classifyVaultNotes`) :
+Classification rules (`src/vault/organisation.js`, pure function `classifyVaultNotes`):
 
-1. par le `type` de la note dans `vault_index.json` ;
-2. à défaut, par le dossier d'origine (ex. une note sans frontmatter dans `07_Strategies` va dans « Stratégies ») ;
-3. sinon : `00_Inbox/*` → section « Boîte de réception » de l'accueil, le reste → « Notes non classées ».
+1. by the note's `type` in `vault_index.json`;
+2. failing that, by its source folder (e.g. a note without frontmatter in `07_Strategies` goes into "Strategies");
+3. otherwise: `00_Inbox/*` → "Inbox" section of the home page, everything else → "Unclassified notes".
 
-Exclusions : les cartes elles-mêmes (`type: moc`), `99_Archive/`, `14_Attachments/` ; les conflits
-`00_Inbox/conflicts/` sont seulement comptés (ils sont exclus de l'index par conception).
+Exclusions: the maps themselves (`type: moc`), `99_Archive/`, `14_Attachments/`; conflicts in
+`00_Inbox/conflicts/` are only counted (they are excluded from the index by design).
 
-Les liens sont écrits par chemin (`[[01_Entreprises/AIR.PA|AIR.PA]]`) : ils restent non ambigus même si deux notes
-partagent un nom. Seuls des fichiers listés au moment de la génération sont liés ; un nom incompatible avec un
-wikilink (`[`, `]`, `|`, `#`, `^`) est affiché en texte brut. Au-delà de 300 notes par section, la liste est
-tronquée avec un renvoi au dossier d'origine. Les cartes ne se lient pas entre elles et ne renvoient pas vers
-l'accueil : seul l'accueil lie les cartes effectivement présentes (pas de lien artificiel).
+Links are written by path (`[[01_Entreprises/AIR.PA|AIR.PA]]`): they stay unambiguous even if two notes
+share a name. Only files listed at generation time are linked; a name incompatible with a
+wikilink (`[`, `]`, `|`, `#`, `^`) is shown as plain text. Beyond 300 notes per section, the list is
+truncated with a pointer to the source folder. The maps do not link to each other and do not link back to
+the home page: only the home page links the maps that are actually present (no artificial link).
 
-Les modèles (`13_Templates/TEMPLATE--*.md`) : projet, dépôt, recherche, modèle, feature, expérience, stratégie,
-événement de marché, fournisseur API, incident sécurité, décision d'architecture. Ils utilisent les
-placeholders du plugin « Modèles » d'Obsidian (`{{title}}`, `{{date:YYYY-MM-DD}}`) et le frontmatter standard ;
-ils se terminent par un bloc `HUMAN`. Les modèles « fournisseur API » et « incident sécurité » rappellent de ne
-jamais coller de clé, jeton ou mot de passe.
+The templates (`13_Templates/TEMPLATE--*.md`): project, repository, research, model, feature, experiment, strategy,
+market event, API provider, security incident, architecture decision. They use the
+placeholders of Obsidian's "Templates" plugin (`{{title}}`, `{{date:YYYY-MM-DD}}`) and the standard frontmatter;
+they end with a `HUMAN` block. The "API provider" and "security incident" templates remind you never to
+paste a key, token or password.
 
-## 3. Frontmatter standard
+## 3. Standard frontmatter
 
-Clés attendues sur toute note générée par l'application (`STANDARD_FRONTMATTER_KEYS`) :
-`id`, `type`, `created`, `updated`, `source`, `tags` ; `ticker` est renseigné lorsqu'il est pertinent (sinon `null`).
-Le reste du schéma historique (`status`, `confidence`, `links`, `aliases`, `schema_version`, `generated_by`,
-`auto_hash`, `hash`) est conservé tel quel : aucun champ n'a été renommé ni retiré. Les notes créées à la main
-ne sont pas réécrites ; l'audit les signale seulement si elles n'ont pas de frontmatter (`missing_frontmatter`).
+Keys expected on every note generated by the application (`STANDARD_FRONTMATTER_KEYS`):
+`id`, `type`, `created`, `updated`, `source`, `tags`; `ticker` is filled in when relevant (otherwise `null`).
+The rest of the historical schema (`status`, `confidence`, `links`, `aliases`, `schema_version`, `generated_by`,
+`auto_hash`, `hash`) is kept as is: no field has been renamed or removed. Notes created by hand
+are not rewritten; the audit only flags them if they have no frontmatter (`missing_frontmatter`).
 
-## 4. Invariants préservés
+## 4. Preserved invariants
 
-- **Blocs HUMAN** : les cartes passent exclusivement par `upsertNote()`, qui conserve octet pour octet le bloc
-  `HUMAN` et les régions hors blocs. Une carte dont le bloc `HUMAN` est absent ou ambigu n'est pas écrite :
-  l'erreur est remontée dans `navigation.errors` et journalisée, la synchronisation continue, et l'accueil ne
-  lie pas cette carte.
-- **Modèles** : créés uniquement s'ils sont absents, **jamais réécrits** (une modification utilisateur, bloc
-  `HUMAN` compris, est définitive). Comme le modèle historique, ils sont hors index (leurs `id` sont des
-  placeholders) ; `integrityCheck()` les accepte désormais comme cibles de lien sans les indexer.
-- **Idempotence** : les cartes sont indexées par `id` (`moc_accueil`, `moc_entreprises`, …) ; leur corps est
-  déterministe (aucune date). L'option `upsertNote(..., { skipUnchanged: true })` évite toute réécriture quand
-  le bloc AUTO et les métadonnées gérées sont identiques : deux exécutions successives laissent les fichiers de
-  `00_Home/` et `13_Templates/` identiques et ne créent aucun doublon. Les autres producteurs n'utilisent pas
-  cette option (comportement inchangé).
-- **Conflits** : une modification manuelle du bloc `AUTO` d'une carte suit la règle commune (copie dans
-  `00_Inbox/conflicts/`, puis régénération).
-- **Lecture préalable du vault**, seuil Discord, chemins confinés, mode REST : non modifiés. Les cartes n'ajoutent
-  aucun lien de frontmatter vers les notes de société, ce qui laisse `getCompanyContext()` inchangé.
+- **HUMAN blocks**: the maps go exclusively through `upsertNote()`, which preserves the `HUMAN`
+  block and the regions outside blocks byte for byte. A map whose `HUMAN` block is absent or ambiguous is not written:
+  the error is reported in `navigation.errors` and logged, synchronisation continues, and the home page does not
+  link that map.
+- **Templates**: created only if absent, **never rewritten** (a user change, `HUMAN` block
+  included, is final). Like the historical template, they are outside the index (their `id`s are
+  placeholders); `integrityCheck()` now accepts them as link targets without indexing them.
+- **Idempotence**: the maps are indexed by `id` (`moc_accueil`, `moc_entreprises`, …); their body is
+  deterministic (no date). The `upsertNote(..., { skipUnchanged: true })` option avoids any rewrite when
+  the AUTO block and the managed metadata are identical: two successive runs leave the files of
+  `00_Home/` and `13_Templates/` identical and create no duplicate. The other producers do not use
+  this option (behaviour unchanged).
+- **Conflicts**: a manual change to a map's `AUTO` block follows the common rule (copy into
+  `00_Inbox/conflicts/`, then regeneration).
+- **Prior vault reading**, Discord threshold, confined paths, REST mode: not modified. The maps add
+  no frontmatter link to company notes, which leaves `getCompanyContext()` unchanged.
 
-## 5. Déclenchement
+## 5. Triggering
 
-- `syncAllFromDb()` (job `vault_sync`, `npm run vault:sync`, démarrage) appelle `buildNavigation()` en fin de
-  synchronisation et renvoie un champ `navigation` (`templates.created`, `hubs[].status` =
+- `syncAllFromDb()` (`vault_sync` job, `npm run vault:sync`, startup) calls `buildNavigation()` at the end of
+  synchronisation and returns a `navigation` field (`templates.created`, `hubs[].status` =
   `written | unchanged | queued`, `errors`).
-- Au démarrage, `buildNavigation()` est rappelée après les prévisions et le rapport initiaux pour que les
-  cartes les incluent.
-- Appel direct possible : `await vault.buildNavigation()`.
+- At startup, `buildNavigation()` is called again after the initial forecasts and report so that the
+  maps include them.
+- A direct call is possible: `await vault.buildNavigation()`.
 
-## 6. Audit en lecture seule
+## 6. Read-only audit
 
 ```bash
-npm run vault:audit                      # vault configuré (OBSIDIAN_VAULT_PATH ou mode REST)
-node scripts/vault-audit.js --vault ./Méridien-Vault
+npm run vault:audit                      # configured vault (OBSIDIAN_VAULT_PATH or REST mode)
+node scripts/vault-audit.js --vault ./AEGIS-Vault
 ```
 
-Sortie JSON sur la sortie standard, code de sortie **0** (rapport uniquement). Le script n'ouvre pas la base,
-ne prend aucun verrou, ne crée aucun dossier : seuls `list()` et `read()` du stockage sont appelés.
+JSON output on standard output, exit code **0** (report only). The script does not open the database,
+takes no lock and creates no folder: only the storage's `list()` and `read()` are called.
 
-| Champ | Contenu |
+| Field | Content |
 |---|---|
-| `broken_links` | wikilinks et `links` du frontmatter sans cible (chemin, nom de fichier ou alias) |
-| `orphan_notes` | notes sans aucun lien entrant (hors accueil, modèles, archives et conflits) |
-| `missing_frontmatter` | notes sans frontmatter ou sans `id` |
-| `incomplete_frontmatter` | notes générées (`generated_by`) auxquelles manque une clé standard |
-| `duplicate_ids` / `duplicate_titles` | même `id`, ou même nom de fichier (insensible à la casse) dans deux dossiers |
-| `empty_notes` | notes sans contenu une fois retirés frontmatter, commentaires HTML et titres |
+| `broken_links` | wikilinks and frontmatter `links` with no target (path, file name or alias) |
+| `orphan_notes` | notes with no incoming link (excluding home, templates, archives and conflicts) |
+| `missing_frontmatter` | notes with no frontmatter or no `id` |
+| `incomplete_frontmatter` | generated notes (`generated_by`) missing a standard key |
+| `duplicate_ids` / `duplicate_titles` | same `id`, or same file name (case-insensitive) in two folders |
+| `empty_notes` | notes with no content once frontmatter, HTML comments and headings are removed |
 
-Les listes sont plafonnées à 200 éléments ; `counts` donne les totaux exacts. Un vault absent produit
-`{ ok: false, error: "Vault introuvable." }`.
+Lists are capped at 200 items; `counts` gives the exact totals. A missing vault produces
+`{ ok: false, error: "Vault not found." }`.
 
-## 7. Limites
+## 7. Limitations
 
-- Les cartes reflètent le vault au moment de la dernière synchronisation : une note créée entre deux
-  `vault_sync` n'y apparaît qu'au passage suivant (l'audit la signale alors comme orpheline si rien ne la lie).
-- Une note supprimée à la main laisse un lien cassé dans sa carte jusqu'à la synchronisation suivante.
-- Les modèles ne sont jamais mis à jour automatiquement : une évolution des modèles livrés n'atteint pas un
-  vault où le fichier existe déjà (supprimer le fichier pour obtenir la nouvelle version).
-- Le classement repose sur le `type` indexé : une note utilisateur au `type` inconnu, hors des dossiers
-  numérotés, apparaît dans « Notes non classées ».
-- En mode REST, la génération des cartes lit l'arborescence via le plugin (une requête par dossier) et
-  l'existence de chaque modèle (une requête par modèle).
-- Les notes initiés, déclarations politiques et alertes n'ont pas encore de producteur dans le vault : leurs
-  sections restent vides tant que de telles notes n'existent pas.
-- Les tableaux Bases n'existent que dans Obsidian ≥ 1.9 avec le plugin cœur activé ; ailleurs, le bloc s'affiche
-  comme du code et les cartes de contenu restent la navigation de référence.
+- The maps reflect the vault at the time of the last synchronisation: a note created between two
+  `vault_sync` runs only appears at the next one (the audit then reports it as orphaned if nothing links to it).
+- A note deleted by hand leaves a broken link in its map until the next synchronisation.
+- Templates are never updated automatically: a change to the shipped templates does not reach a
+  vault where the file already exists (delete the file to get the new version).
+- Classification relies on the indexed `type`: a user note with an unknown `type`, outside the
+  numbered folders, appears under "Unclassified notes".
+- In REST mode, map generation reads the tree through the plugin (one request per folder) and
+  the existence of each template (one request per template).
+- Insider, political disclosure and alert notes have no producer in the vault yet: their
+  sections stay empty as long as no such notes exist.
+- Bases dashboards only exist in Obsidian ≥ 1.9 with the core plugin enabled; elsewhere, the block is shown
+  as code and the maps of content remain the reference navigation.
 
-## Mémoire technique `16_Technique` (ajout du 21/12/2026)
+## Technical memory `16_Technique` (added 21/12/2026)
 
-Dossier additif (ajouté à `VAULT_FOLDERS`), alimenté à chaque démarrage et par `npm run vault:sync`
-via `syncTechnicalMemory()` (`src/vault/techMemory.js`), uniquement par `upsertNote()` :
+Additive folder (added to `VAULT_FOLDERS`), fed at each startup and by `npm run vault:sync`
+via `syncTechnicalMemory()` (`src/vault/techMemory.js`), only through `upsertNote()`:
 
-| Notes | Type | Source de vérité |
+| Notes | Type | Source of truth |
 |---|---|---|
 | `ADR--NNN-*.md` | `adr` | `docs/adr/*.md` |
 | `PROJET--Etat-de-preparation.md`, `PROJET--Sondage-sources-*.md`, `PROJET--Matrice-fournisseurs.md` | `project` | `docs/READINESS.md`, `docs/verification/LIVE-PROBE-*.md`, `docs/DATA_PROVIDER_MATRIX.md` |
 | `SECURITE--Audit.md` | `security_incident` | `SECURITY_AUDIT.md` |
-| `API--<fournisseur>.md` | `api_provider` | `PROVIDER_CATALOG` + état de connexion local |
+| `API--<fournisseur>.md` | `api_provider` | `PROVIDER_CATALOG` + local connection state |
 
-Ces notes apparaissent dans `MOC--Decisions-ADR.md`. Elles sont des copies : modifier le document
-du dépôt, pas le bloc AUTO. Le bloc HUMAN de chaque note reste libre pour l'opérateur. Aucune clé,
-valeur secrète ni empreinte de clé n'est écrite (seulement « présente / absente » et l'origine).
-Une resynchronisation sans changement ne réécrit aucune note (ADR-014).
+These notes appear in `MOC--Decisions-ADR.md`. They are copies: edit the repository
+document, not the AUTO block. The HUMAN block of each note stays free for the operator. No key,
+secret value or key fingerprint is written (only "present / absent" and the origin).
+A resynchronisation with no change rewrites no note (ADR-014).

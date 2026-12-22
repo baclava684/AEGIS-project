@@ -15,7 +15,7 @@ function tmpDir(prefix) {
 }
 
 test('Essai de restauration : chemin réel, comptages, schéma attendu, répertoire temporaire nettoyé', async () => {
-  const dir = tmpDir('meridien-restoretest-');
+  const dir = tmpDir('aegis-restoretest-');
   try {
     const db = openDatabase(path.join(dir, 'live.sqlite'));
     migrateUp(db);
@@ -29,7 +29,7 @@ test('Essai de restauration : chemin réel, comptages, schéma attendu, réperto
     assert.equal(ok.migrations, versions.length);
     assert.ok(ok.tables > 20 && ok.rows >= 1);
     assert.deepEqual(fs.readdirSync(tmpRoot), [], 'aucun résidu temporaire');
-    assert.throws(() => verifyRestore(snapshot.path, { expectedMigrations: [...versions, '999_future'], tmpRoot }), /schéma incomplet/);
+    assert.throws(() => verifyRestore(snapshot.path, { expectedMigrations: [...versions, '999_future'], tmpRoot }), /incomplete schema/);
     assert.deepEqual(fs.readdirSync(tmpRoot), [], 'nettoyé aussi en cas d’échec');
     // Snapshot corrompu : refusé par la vérification d'intégrité du chemin de restauration.
     const corrupt = path.join(dir, 'bk', 'corrupt.sqlite');
@@ -38,7 +38,7 @@ test('Essai de restauration : chemin réel, comptages, schéma attendu, réperto
     // Snapshot vide (aucune table) : refusé.
     const empty = path.join(dir, 'empty.sqlite');
     new DatabaseSync(empty).close();
-    assert.throws(() => verifyRestore(empty, { tmpRoot }), /sans table/);
+    assert.throws(() => verifyRestore(empty, { tmpRoot }), /without any table/);
     closeDatabase(db);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -46,17 +46,19 @@ test('Essai de restauration : chemin réel, comptages, schéma attendu, réperto
 });
 
 test('Rétention : les plus récents conservés, fichier protégé, .part anciens purgés, fichiers étrangers intacts', () => {
-  const dir = tmpDir('meridien-prune-');
+  const dir = tmpDir('aegis-prune-');
   try {
     const names = [];
     for (let day = 1; day <= 6; day += 1) {
-      const name = `meridien-2026-12-0${day}T03-00-00-000Z-0000000${day}.sqlite`;
+      const name = `aegis-2026-12-0${day}T03-00-00-000Z-0000000${day}.sqlite`;
       assert.ok(SNAPSHOT_PATTERN.test(name));
       fs.writeFileSync(path.join(dir, name), 'x');
       names.push(name);
     }
+    assert.ok(SNAPSHOT_PATTERN.test('other-2026-11-30T03-00-00-000Z-0a1b2c3d.sqlite'), 'snapshots taken under another prefix stay managed');
+    assert.ok(!SNAPSHOT_PATTERN.test('other-manual-copy.sqlite'));
     fs.writeFileSync(path.join(dir, 'notes-operateur.txt'), 'ne pas toucher');
-    fs.writeFileSync(path.join(dir, 'meridien-manuel.sqlite'), 'copie manuelle');
+    fs.writeFileSync(path.join(dir, 'aegis-manuel.sqlite'), 'copie manuelle');
     const oldPart = `${names[0]}.part`;
     const freshPart = `${names[1]}.part`;
     fs.writeFileSync(path.join(dir, oldPart), 'x');
@@ -69,7 +71,7 @@ test('Rétention : les plus récents conservés, fichier protégé, .part ancien
     assert.deepEqual(report.removed_partial, [oldPart]);
     assert.equal(report.kept, 4);
     const left = fs.readdirSync(dir).sort();
-    for (const keep of [names[0], names[3], names[4], names[5], 'notes-operateur.txt', 'meridien-manuel.sqlite', freshPart]) assert.ok(left.includes(keep), keep);
+    for (const keep of [names[0], names[3], names[4], names[5], 'notes-operateur.txt', 'aegis-manuel.sqlite', freshPart]) assert.ok(left.includes(keep), keep);
     assert.deepEqual(pruneBackups(path.join(dir, 'absent')), { kept: 0, removed: [], removed_partial: [] });
     assert.throws(() => pruneBackups(dir, { keepLast: 0 }), RangeError);
   } finally {
@@ -78,7 +80,7 @@ test('Rétention : les plus récents conservés, fichier protégé, .part ancien
 });
 
 test('Job vault_backup : essai de restauration et rétention rapportés ; un échec déclenche l’alerte de santé', async () => {
-  const dir = tmpDir('meridien-backupjob-');
+  const dir = tmpDir('aegis-backupjob-');
   const cfg = { dbPath: path.join(dir, 'db.sqlite'), vaultPath: path.join(dir, 'vault'), vaultBackupDir: path.join(dir, 'bk'), sqliteBackupRetention: 2 };
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, backoffMs: [1, 1, 1], configOverrides: cfg });
   try {

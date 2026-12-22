@@ -137,7 +137,7 @@ export class IngestionService {
   async #defaultLocalQuote(ticker, sourceName) {
     const today = marketDate(new Date(), marketSchedule(ticker)?.timezone || this.timezone);
     const row = this.db.prepare('SELECT close, date, open, high, low, volume, adj_close, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0 ORDER BY date DESC LIMIT 1').get(ticker, today);
-    if (!row) throw new Error(`Aucun cours connu pour ${ticker}`);
+    if (!row) throw new Error(`No known price for ${ticker}`);
     // En mode offline déterministe, on renvoie la dernière clôture fiable horodatée sans inventer de bruit
     return {
       ticker,
@@ -199,10 +199,10 @@ export class IngestionService {
     if (q?.ticker !== ticker || !Number.isFinite(q?.close) || q.close <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
         !Number.isFinite(Date.parse(`${date}T00:00:00Z`)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date ||
         date > marketDate(new Date(), marketSchedule(ticker)?.timezone || this.timezone)) {
-      throw new Error(`Cours invalide ou non daté pour ${ticker}`);
+      throw new Error(`Invalid or undated price for ${ticker}`);
     }
     if ((q.close_verified_at != null || q.close_verification != null) && !hasVerifiedClose(q, { timezone: this.timezone })) {
-      throw new Error(`Attestation de clôture invalide pour ${ticker}`);
+      throw new Error(`Invalid close attestation for ${ticker}`);
     }
     // Séance terminée depuis plus d'une heure : clôture attestée par l'opérateur (règle hasVerifiedClose).
     return attestClose(q);
@@ -252,10 +252,10 @@ export class IngestionService {
           } else {
             recordProviderCall(this.db, providerId, { ok: false, latencyMs: Date.now() - startedAt, errorCode: err?.code || 'FETCH_ERROR' });
           }
-          this.logger.warn(`Source cours en échec (${srcName}) pour ${ticker}`, {
+          this.logger.warn(`Price source failed (${srcName}) for ${ticker}`, {
             job: 'ingest_quotes',
             errorClass: 'transient',
-            context: { ticker, source: srcName, error: 'Échec du connecteur de cours (détails sensibles masqués).' },
+            context: { ticker, source: srcName, error: 'Price connector failed (sensitive details redacted).' },
           });
         }
       }
@@ -307,10 +307,10 @@ export class IngestionService {
           } else {
             recordProviderCall(this.db, providerId, { ok: false, latencyMs: Date.now() - startedAt, errorCode: err?.code || 'FETCH_ERROR' });
           }
-          this.logger.warn(`Source cours en échec (${srcName}) pour ${ticker}`, {
+          this.logger.warn(`Price source failed (${srcName}) for ${ticker}`, {
             job: 'ingest_quotes',
             errorClass: 'transient',
-            context: { ticker, source: srcName, error: 'Échec du connecteur de cours (détails sensibles masqués).' },
+            context: { ticker, source: srcName, error: 'Price connector failed (sensitive details redacted).' },
           });
         }
       }
@@ -340,7 +340,7 @@ export class IngestionService {
       };
     }
 
-    throw new Error(`Impossible de récupérer le cours de ${ticker} (sources HS : ${sourcesDown.join(', ')})`);
+    throw new Error(`Unable to fetch the price of ${ticker} (sources down: ${sourcesDown.join(', ')})`);
   }
 
   /** Raccourci explicite pour recouper un ticker sur plusieurs sources gratuites. */
@@ -376,10 +376,10 @@ export class IngestionService {
       } catch (err) {
         recordProviderCall(this.db, MACRO_FX_PROVIDER_IDS[name], { ok: false, latencyMs: Math.max(0, Date.now() - startedAt), errorCode: err?.code || 'FETCH_ERROR' });
         sourcesDown.push(name);
-        this.logger.warn('Flux macro indisponible', {
+        this.logger.warn('Macro feed unavailable', {
           job: 'ingest_macro',
           errorClass: 'transient',
-          context: { source: name, error: 'Taux de change indisponibles (détails sensibles masqués).' },
+          context: { source: name, error: 'Exchange rates unavailable (sensitive details redacted).' },
         });
       }
     }
@@ -396,17 +396,17 @@ export class IngestionService {
     // utilisable — elle est rejetée ici (la source est comptée en échec).
     const today = marketDate(new Date(), this.timezone);
     if (!isValidCivilDate(String(rates.date || '')) || rates.date > today) {
-      throw new Error('Date de taux de change invalide ou future.');
+      throw new Error('Invalid or future exchange rate date.');
     }
     // Variation calculée contre la dernière valeur BCE connue, quelle que soit la source de transport.
     const labels = Object.values(MACRO_FX_SOURCE_LABELS);
-    const previousRateQuery = this.db.prepare(`SELECT value FROM macro_signals WHERE indicator = ? AND source IN (${labels.map(() => '?').join(', ')}) AND period < ? ORDER BY period DESC LIMIT 1`);
+    const previousRateQuery = this.db.prepare(`SELECT value FROM macro_signals WHERE indicator IN (?, ?) AND source IN (${labels.map(() => '?').join(', ')}) AND period < ? ORDER BY period DESC LIMIT 1`);
     const now = new Date().toISOString();
     const statements = [];
     for (const [currency, rateRaw] of Object.entries(rates.rates || {})) {
       const rate = Number(rateRaw);
       if (!Number.isFinite(rate) || rate <= 0) continue;
-      const previousRate = previousRateQuery.get(`Taux ${base}/${currency}`, ...labels, rates.date)?.value ?? null;
+      const previousRate = previousRateQuery.get(`${base}/${currency} rate`, `Taux ${base}/${currency}`, ...labels, rates.date)?.value ?? null;
       let direction = 0;
       let severity = 0;
       if (previousRate && Number.isFinite(previousRate) && previousRate > 0) {
@@ -415,8 +415,8 @@ export class IngestionService {
       }
       statements.push({
         id: `macro_fx_${base}${currency}_${rates.date}`,
-        theme: 'Change et liquidité',
-        indicator: `Taux ${base}/${currency}`,
+        theme: 'FX and liquidity',
+        indicator: `${base}/${currency} rate`,
         value: rate,
         unit: 'rate',
         period: rates.date,
@@ -430,7 +430,7 @@ export class IngestionService {
         updated: now,
       });
     }
-    if (!statements.length) throw new Error('Aucun taux exploitable.');
+    if (!statements.length) throw new Error('No usable rate.');
     this.cache.set('macro:rates', rates, CACHE_TTLS.macro);
     this.persistMacro(statements);
     return statements;
@@ -458,7 +458,7 @@ export class IngestionService {
       const validPeriod = isValidCivilDate(periodStr) || (/^\d{4}-(0[1-9]|1[0-2])$/.test(periodStr)) || (/^\d{4}-Q[1-4]$/.test(periodStr));
       if (!item?.id || !item.indicator || !Number.isFinite(value) || (!allowNonPositive && value <= 0) || !Number.isFinite(direction) ||
           !Number.isFinite(severity) || severity < 0 || severity > 1 || !validPeriod) {
-        this.logger.warn('Signal macro ignoré (champs invalides)', { job: 'ingest_macro', errorClass: 'permanent', context: { id: item?.id ?? null } });
+        this.logger.warn('Macro signal ignored (invalid fields)', { job: 'ingest_macro', errorClass: 'permanent', context: { id: item?.id ?? null } });
         continue;
       }
       const sectorsJson = item.sectors_json || (Array.isArray(item.sectors) ? JSON.stringify(item.sectors) : '[]');
@@ -488,10 +488,10 @@ export class IngestionService {
         }
       } catch (err) {
         sourcesDown.push(srcName);
-        this.logger.warn(`Flux actualités indisponible (${srcName})`, {
+        this.logger.warn(`News feed unavailable (${srcName})`, {
           job: 'ingest_news',
           errorClass: 'transient',
-          context: { source: srcName, error: 'Échec du flux d’actualités (détails sensibles masqués).' },
+          context: { source: srcName, error: 'News feed failed (sensitive details redacted).' },
         });
       }
     }
@@ -535,12 +535,12 @@ export class IngestionService {
     for (const item of items || []) {
       const sentiment = item?.sentiment == null || item.sentiment === '' ? NaN : Number(item.sentiment);
       if (!item?.id || !item.title || !isValidCivilDate(item.date) || item.date > now.slice(0, 10) || !Number.isFinite(sentiment)) {
-        this.logger.warn('Actualité ignorée (champs obligatoires manquants)', { job: 'ingest_news', errorClass: 'permanent', context: { id: item?.id ?? null } });
+        this.logger.warn('News item ignored (required fields missing)', { job: 'ingest_news', errorClass: 'permanent', context: { id: item?.id ?? null } });
         continue;
       }
       const impact = ['fort', 'moyen', 'faible'].includes(item.impact) ? item.impact : 'moyen';
       stmt.run(
-        item.id, item.date, String(item.title).slice(0, 280), item.source || 'inconnu', item.url ?? null,
+        item.id, item.date, String(item.title).slice(0, 280), item.source || 'unknown', item.url ?? null,
         String(item.summary || item.title).slice(0, 2000), Math.max(-1, Math.min(1, sentiment)),
         JSON.stringify(toArray(item.tickers ?? item.tickers_json)),
         JSON.stringify(toArray(item.sectors ?? item.sectors_json)),
@@ -571,10 +571,10 @@ export class IngestionService {
       if (!item?.ticker || !known.has(item.ticker) || !Number.isFinite(amount) || amount <= 0 ||
           item.fiscal_year == null || !Number.isInteger(year) || year < 1900 || year > 2200 || !/^[A-Z]{3}$/.test(currency) ||
           dates.some((date) => date != null && !isValidCivilDate(date))) {
-        this.logger.warn('Dividende ignoré (ticker, montant, exercice, devise ou date invalide)', { job: 'ingest_dividends', errorClass: 'permanent', context: { ticker: item?.ticker ?? null } });
+        this.logger.warn('Dividend ignored (invalid ticker, amount, fiscal year, currency or date)', { job: 'ingest_dividends', errorClass: 'permanent', context: { ticker: item?.ticker ?? null } });
         continue;
       }
-      const label = item.label || 'Non précisé';
+      const label = item.label || 'Non précisé'; // stored value, part of idx_dividends_event
       stmt.run(
         item.id || `div_${item.ticker}_${year}_${String(label).toLowerCase().replace(/\s+/g, '_')}${item.ex_date ? `_${item.ex_date}` : ''}`,
         item.ticker, year, label, amount,
@@ -601,7 +601,7 @@ export class IngestionService {
     let written = 0;
     for (const item of items || []) {
       if (!item?.ticker || !known.has(item.ticker) || !item.period || !isValidCivilDate(item.date_publication)) {
-        this.logger.warn('Résultat ignoré (ticker inconnu, période ou date manquante)', { job: 'ingest_earnings', errorClass: 'permanent', context: { ticker: item?.ticker ?? null } });
+        this.logger.warn('Earnings result ignored (unknown ticker, missing period or date)', { job: 'ingest_earnings', errorClass: 'permanent', context: { ticker: item?.ticker ?? null } });
         continue;
       }
       stmt.run(
@@ -671,12 +671,12 @@ export class IngestionService {
     let written = 0;
     for (const item of items || []) {
       if (!item?.transaction_index || !item?.reporting_owner_cik || !isValidCivilDate(item?.filing_date) || !item?.cik || !item?.accession_number || !item?.transaction_code || !item?.transaction_date || !isValidCivilDate(item.transaction_date)) {
-        this.logger.warn('Transaction insider ignorée (CIK, accession, code ou date manquante)', { job: 'ingest_insider', errorClass: 'permanent', context: { ticker: item?.ticker ?? null } });
+        this.logger.warn('Insider transaction ignored (missing CIK, accession, code or date)', { job: 'ingest_insider', errorClass: 'permanent', context: { ticker: item?.ticker ?? null } });
         continue;
       }
       const result = stmt.run(
-        item.transaction_index, item.instrument_type, item.cik, item.ticker ?? null, item.issuer_name || 'Inconnu',
-        item.reporting_owner_cik || '', item.reporting_owner_name || 'Inconnu',
+        item.transaction_index, item.instrument_type, item.cik, item.ticker ?? null, item.issuer_name || 'Unknown',
+        item.reporting_owner_cik || '', item.reporting_owner_name || 'Unknown',
         item.officer_title ?? null, item.is_director ? 1 : 0, item.is_officer ? 1 : 0, item.is_ten_percent_owner ? 1 : 0,
         item.transaction_date, item.filing_date, item.transaction_code,
         item.shares ?? null, item.price_per_share ?? null, item.total_value ?? null,
@@ -706,10 +706,10 @@ export class IngestionService {
         }
       } catch (err) {
         sourcesDown.push(srcName);
-        this.logger.warn(`Flux dividendes indisponible (${srcName})`, {
+        this.logger.warn(`Dividend feed unavailable (${srcName})`, {
           job: 'ingest_dividends',
           errorClass: 'transient',
-          context: { source: srcName, error: 'Dividendes indisponibles (détails sensibles masqués).' },
+          context: { source: srcName, error: 'Dividends unavailable (sensitive details redacted).' },
         });
       }
     }
@@ -743,10 +743,10 @@ export class IngestionService {
         if (Array.isArray(rows)) all.push(...rows);
       } catch (err) {
         sourcesDown.push(srcName);
-        this.logger.warn(`Flux résultats indisponible (${srcName})`, {
+        this.logger.warn(`Earnings feed unavailable (${srcName})`, {
           job: 'ingest_earnings',
           errorClass: 'transient',
-          context: { source: srcName, error: 'Résultats indisponibles (détails sensibles masqués).' },
+          context: { source: srcName, error: 'Earnings results unavailable (sensitive details redacted).' },
         });
       }
     }
@@ -803,9 +803,9 @@ export class IngestionService {
       const written = persistRegulatoryPublications(this.db, items);
       return { items, written, total: result?.total ?? items.length, truncated: Boolean(result?.truncated), skipped: result?.skipped || null, degraded: Boolean(result?.truncated), sourcesDown: [] };
     } catch {
-      this.logger.warn('Information réglementée AMF indisponible', {
+      this.logger.warn('AMF regulated information unavailable', {
         job: 'ingest_regulatory', errorClass: 'transient',
-        context: { source: name, error: 'Info-financière indisponible (détails sensibles masqués).' },
+        context: { source: name, error: 'Info-financière unavailable (sensitive details redacted).' },
       });
       return { items: [], written: 0, degraded: true, sourcesDown: [name] };
     }
@@ -824,7 +824,7 @@ export class IngestionService {
       const result = await this.breakers[name].execute(this.adapters[name]);
       return { ...persist(result), sourcesDown: [] };
     } catch {
-      this.logger.warn(`Source indisponible (${name})`, { job, errorClass: 'transient', context: { source: name, error: 'Source indisponible (détails sensibles masqués).' } });
+      this.logger.warn(`Source unavailable (${name})`, { job, errorClass: 'transient', context: { source: name, error: 'Source unavailable (sensitive details redacted).' } });
       return { written: 0, degraded: true, sourcesDown: [name] };
     }
   }
@@ -882,11 +882,11 @@ export class IngestionService {
       results.forEach((res, k) => {
         if (res.status === 'fulfilled') return;
         failed.push(batch[k]);
-        this.logger.warn(`Historique de cours indisponible (${batch[k]})`, { job: 'ingest_quote_history', errorClass: 'transient', context: { source: name, ticker: batch[k] } });
+        this.logger.warn(`Price history unavailable (${batch[k]})`, { job: 'ingest_quote_history', errorClass: 'transient', context: { source: name, ticker: batch[k] } });
       });
     }
     // Disjoncteur : succès si au moins un titre a abouti, échec si tous ont échoué.
-    if (list.length && failed.length === list.length) this.breakers[name].recordFailure(new Error('Historique indisponible pour tous les titres'));
+    if (list.length && failed.length === list.length) this.breakers[name].recordFailure(new Error('History unavailable for all stocks'));
     else if (list.length) this.breakers[name].recordSuccess();
     if (written) this.cache.clear?.();
     return { written, attested, providers, failed, degraded: failed.length > 0, sourcesDown: failed.length === list.length && list.length ? [name] : [] };
@@ -947,10 +947,10 @@ export class IngestionService {
         if (err.code === 'SEC_JOURNAL_FAILED') throw err;
         if (err.code !== 'SEC_ABORTED' && Array.isArray(err.observations)) observations.push(...err.observations);
         sourcesDown.push(srcName);
-        this.logger.warn(`Transactions insider indisponibles (${srcName})`, {
+        this.logger.warn(`Insider transactions unavailable (${srcName})`, {
           job: 'ingest_insider',
           errorClass: 'transient',
-          context: { source: srcName, error: 'Insider indisponible (détails sensibles masqués).' },
+          context: { source: srcName, error: 'Insider data unavailable (sensitive details redacted).' },
         });
       }
     }
@@ -968,7 +968,7 @@ export class IngestionService {
       return { ...result, degraded: false, sourcesDown: [] };
     } catch (err) {
       recordProviderCall(this.db, 'hatvp', { ok: false, latencyMs: Math.max(0, Date.now() - startedAt), errorCode: err?.code || 'FETCH_ERROR' });
-      this.logger.warn('Catalogue HATVP indisponible', { job: 'ingest_political', errorClass: 'transient' });
+      this.logger.warn('HATVP catalogue unavailable', { job: 'ingest_political', errorClass: 'transient' });
       return { items: [], degraded: true, sourcesDown: ['political_hatvp'] };
     }
   }
@@ -1017,7 +1017,7 @@ export class IngestionService {
       const sourcesDown = failed.map((f) => `macro_ecb:${typeof f === 'string' ? f : f.series}`);
       return { items, written, degraded: sourcesDown.length > 0, sourcesDown };
     } catch {
-      this.logger.warn('BCE Data Portal indisponible', { job: 'ingest_macro', errorClass: 'transient' });
+      this.logger.warn('ECB Data Portal unavailable', { job: 'ingest_macro', errorClass: 'transient' });
       return { items: [], written: 0, degraded: true, sourcesDown: ['macro_ecb'] };
     }
   }
@@ -1035,7 +1035,7 @@ export class IngestionService {
       const written = this.persistMacro(Array.isArray(items) ? items : []);
       return { items: Array.isArray(items) ? items : [], written, degraded: false, sourcesDown: [] };
     } catch {
-      this.logger.warn('US Treasury CSV indisponible', { job: 'ingest_macro', errorClass: 'transient' });
+      this.logger.warn('US Treasury CSV unavailable', { job: 'ingest_macro', errorClass: 'transient' });
       return { items: [], written: 0, degraded: true, sourcesDown: ['macro_us_treasury'] };
     }
   }
@@ -1056,7 +1056,7 @@ export class IngestionService {
       const sourcesDown = failed.map((s) => `macro_fred:${s}`);
       return { items, written, degraded: sourcesDown.length > 0, sourcesDown };
     } catch {
-      this.logger.warn('FRED CSV indisponible', { job: 'ingest_macro', errorClass: 'transient' });
+      this.logger.warn('FRED CSV unavailable', { job: 'ingest_macro', errorClass: 'transient' });
       return { items: [], written: 0, degraded: true, sourcesDown: ['macro_fred'] };
     }
   }
@@ -1077,7 +1077,7 @@ export class IngestionService {
       const sourcesDown = failed.map((s) => `macro_eurostat:${s}`);
       return { items, written, degraded: sourcesDown.length > 0, sourcesDown };
     } catch {
-      this.logger.warn('Eurostat API indisponible', { job: 'ingest_macro', errorClass: 'transient' });
+      this.logger.warn('Eurostat API unavailable', { job: 'ingest_macro', errorClass: 'transient' });
       return { items: [], written: 0, degraded: true, sourcesDown: ['macro_eurostat'] };
     }
   }
@@ -1096,7 +1096,7 @@ export class IngestionService {
       const written = persistRegulatoryFilings(this.db, items);
       return { items, written, skipped: result?.skipped || 0, degraded: false, sourcesDown: [] };
     } catch {
-      this.logger.warn('AMF BDIF indisponible', { job: 'ingest_insider', errorClass: 'transient' });
+      this.logger.warn('AMF BDIF unavailable', { job: 'ingest_insider', errorClass: 'transient' });
       return { items: [], written: 0, degraded: true, sourcesDown: ['amf_bdif'] };
     }
   }
@@ -1116,7 +1116,7 @@ export class IngestionService {
       return { ...result, degraded: false, sourcesDown: [] };
     } catch (err) {
       recordProviderCall(this.db, 'house_clerk', { ok: false, latencyMs: Math.max(0, Date.now() - startedAt), errorCode: err?.code || 'FETCH_ERROR' });
-      this.logger.warn('Catalogue House Clerk indisponible', { job: 'ingest_political', errorClass: 'transient' });
+      this.logger.warn('House Clerk catalogue unavailable', { job: 'ingest_political', errorClass: 'transient' });
       return { items: [], degraded: true, sourcesDown: ['political_house_clerk'] };
     }
   }
@@ -1138,7 +1138,7 @@ export class IngestionService {
         sourcesDown: Array.isArray(result?.sourcesDown) ? result.sourcesDown : [],
       };
     } catch {
-      this.logger.warn('Bundle macro global indisponible', { job: 'ingest_macro', errorClass: 'transient' });
+      this.logger.warn('Global macro bundle unavailable', { job: 'ingest_macro', errorClass: 'transient' });
       return { items: [], written: 0, degraded: true, sourcesDown: ['macro_global'] };
     }
   }
@@ -1160,7 +1160,7 @@ export class IngestionService {
         sourcesDown: Array.isArray(result?.sourcesDown) ? result.sourcesDown : [],
       };
     } catch {
-      this.logger.warn('EIA Open Data indisponible', { job: 'ingest_macro', errorClass: 'transient' });
+      this.logger.warn('EIA Open Data unavailable', { job: 'ingest_macro', errorClass: 'transient' });
       return { items: [], written: 0, degraded: true, sourcesDown: ['macro_eia'] };
     }
   }
@@ -1211,7 +1211,7 @@ export class IngestionService {
       else if (st.consecutive_failures > 0) health = 'degraded';
       else if (this.enableLiveFetch && !st.last_success_at) health = 'never_run';
       else health = 'ok';
-      out[name] = { ...st, status: health, last_error: st.last_error ? 'Erreur de source : consulter les journaux d’exploitation.' : null };
+      out[name] = { ...st, status: health, last_error: st.last_error ? 'Source error: check the operations logs.' : null };
     }
     const entries = Object.entries(out);
     const sourcesDown = entries.filter(([, v]) => v.status === 'down' || v.status === 'degraded').map(([k]) => k);

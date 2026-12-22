@@ -2,7 +2,7 @@
  * Registre des vaults d'Obsidian (`obsidian.json`) et détection d'un vault déplacé.
  *
  * Obsidian tient la liste des vaults ouverts sur la machine dans son propre fichier de configuration :
- * `{ "vaults": { "<id>": { "path": "...", "ts": <ms>, "open": true? } } }`. Méridien le LIT seulement (jamais
+ * `{ "vaults": { "<id>": { "path": "...", "ts": <ms>, "open": true? } } }`. AEGIS le LIT seulement (jamais
  * d'écriture) pour retrouver un vault déplacé — typiquement sorti d'un dossier OneDrive vers un dossier local —
  * sans console ni saisie manuelle.
  *
@@ -21,11 +21,11 @@ import path from 'node:path';
 
 export const REGISTRY_MAX_BYTES = 1024 * 1024;
 export const REGISTRY_MAX_VAULTS = 200;
-/** Acteur enregistré (réglages, audit) pour un changement d'emplacement décidé par Méridien. */
+/** Acteur enregistré (réglages, audit) pour un changement d'emplacement décidé par AEGIS. */
 export const AUTO_RELOCATE_ACTOR = 'system:auto-relocate';
 
-// Fichiers que seul Méridien crée à la racine d'un vault (voir src/vault/vaultClient.js).
-const MARKER_TEMPLATE = path.join('13_Templates', 'TEMPLATE--note-meridien.md');
+// Fichiers que seul AEGIS crée à la racine d'un vault (voir src/vault/vaultClient.js).
+const MARKER_TEMPLATE = path.join('13_Templates', 'TEMPLATE--note-aegis.md');
 const MARKER_INDEX = 'vault_index.json';
 const MARKER_INDEX_FOLDER = '01_Entreprises';
 
@@ -63,7 +63,7 @@ const looksWindows = (p) => /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\');
 
 /**
  * Forme comparable d'un chemin : séparateurs unifiés, sans séparateur final, NFC ; insensible à la casse pour un
- * chemin Windows (lettre de lecteur ou UNC) ou si Méridien tourne sous Windows.
+ * chemin Windows (lettre de lecteur ou UNC) ou si AEGIS tourne sous Windows.
  */
 export function comparablePath(raw) {
   let p = String(raw || '').trim().normalize('NFC');
@@ -140,8 +140,8 @@ function readJsonCapped(file) {
 const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
 
-/** Vrai si le dossier contient les fichiers que Méridien écrit à la racine d'un vault. */
-export function hasMeridienMarker(dir) {
+/** Vrai si le dossier contient les fichiers qu’AEGIS écrit à la racine d'un vault. */
+export function hasAegisMarker(dir) {
   if (!dir) return false;
   if (isFile(path.join(dir, MARKER_TEMPLATE))) return true;
   return isFile(path.join(dir, MARKER_INDEX)) && isDir(path.join(dir, MARKER_INDEX_FOLDER));
@@ -157,13 +157,13 @@ export function inspectVaultFolder(rawPath) {
     exists,
     has_obsidian_dir: exists && isDir(path.join(p, '.obsidian')),
     is_cloud_synced: isCloudSyncedPath(p),
-    has_meridien_marker: exists && hasMeridienMarker(p),
+    has_aegis_marker: exists && hasAegisMarker(p),
   };
 }
 
 /**
  * Lit le registre d'Obsidian. Renvoie `{ found, enabled, files, vaults }` ; chaque vault :
- * `{ id, path, ts, open, exists, has_obsidian_dir, is_cloud_synced, has_meridien_marker }`, du plus récent au plus ancien.
+ * `{ id, path, ts, open, exists, has_obsidian_dir, is_cloud_synced, has_aegis_marker }`, du plus récent au plus ancien.
  */
 export function readObsidianRegistry(options = {}) {
   const locations = registryLocations(options);
@@ -195,7 +195,7 @@ export function readObsidianRegistry(options = {}) {
  *
  * @param {{
  *   current: { path: string, exists: boolean, has_obsidian_dir: boolean, is_cloud_synced: boolean, is_default?: boolean, explicit?: boolean },
- *   registry: { found: boolean, vaults: Array<{ path: string, exists: boolean, has_obsidian_dir: boolean, is_cloud_synced: boolean, has_meridien_marker: boolean, open?: boolean, valid?: boolean }> },
+ *   registry: { found: boolean, vaults: Array<{ path: string, exists: boolean, has_obsidian_dir: boolean, is_cloud_synced: boolean, has_aegis_marker: boolean, open?: boolean, valid?: boolean }> },
  * }} input
  *   `is_default` : chemin par défaut du dépôt (jamais réglé) ; `explicit` : chemin choisi par une personne dans l'application.
  * @returns {{ stale: boolean, reason: string|null, reasons: string[], candidates: object[], suggested: string|null, signal: string|null, switch: boolean, ambiguous: boolean }}
@@ -204,7 +204,7 @@ export function detectVaultRelocation({ current, registry }) {
   const vaults = registry?.found ? (registry.vaults || []) : [];
   const listed = vaults.some((v) => samePath(v.path, current.path));
   const candidates = vaults.filter((v) => v.exists && v.has_obsidian_dir && !v.is_cloud_synced && v.valid !== false && !samePath(v.path, current.path));
-  const markerMatches = candidates.filter((v) => v.has_meridien_marker);
+  const markerMatches = candidates.filter((v) => v.has_aegis_marker);
 
   const reasons = [];
   if (current.is_cloud_synced) reasons.push('cloud_synced');
@@ -216,8 +216,8 @@ export function detectVaultRelocation({ current, registry }) {
   let staleReasons = reasons;
   if (current.is_default) {
     // Vault par défaut du dépôt : normal qu'Obsidian ne le connaisse pas. Périmé seulement si Obsidian connaît
-    // un vault portant la marque Méridien (le vrai vault est ailleurs).
-    staleReasons = markerMatches.length ? ['default_with_meridien_vault'] : [];
+    // un vault portant la marque AEGIS (le vrai vault est ailleurs).
+    staleReasons = markerMatches.length ? ['default_with_aegis_vault'] : [];
   } else if (current.explicit) {
     // Choix fait par une personne dans l'application : on ne le remet en cause que s'il a disparu ou est
     // dans un dossier cloud (un dossier neuf non encore ouvert dans Obsidian reste respecté).
@@ -243,7 +243,7 @@ export function detectVaultRelocation({ current, registry }) {
     reason: staleReasons[0] || null,
     reasons: staleReasons,
     candidates: candidates.map((v) => ({
-      path: v.path, open: v.open === true, has_meridien_marker: v.has_meridien_marker === true,
+      path: v.path, open: v.open === true, has_aegis_marker: v.has_aegis_marker === true,
       same_name: folderName(v.path) === folderName(current.path),
     })),
     suggested: pick ? pick.path : null,

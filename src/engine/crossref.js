@@ -4,17 +4,17 @@ import { isValidCivilDate } from './marketQuotes.js';
 /** Co-occurrences documentées, sans causalité, sans score prédictif, sans modifier le pipeline. */
 export function crossReference(db, ticker, { asOf = new Date().toISOString().slice(0, 10), days = 90, limit = 100 } = {}) {
   ticker = String(ticker).toUpperCase();
-  if (!/^[A-Z0-9.^_-]{1,24}$/.test(ticker) || !isValidCivilDate(asOf) || !Number.isInteger(days) || days < 1 || days > 366 || !Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('Paramètres de croisement invalides.');
+  if (!/^[A-Z0-9.^_-]{1,24}$/.test(ticker) || !isValidCivilDate(asOf) || !Number.isInteger(days) || days < 1 || days > 366 || !Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('Invalid cross-reference parameters.');
   registerSourcePolicy(db);
   const from = new Date(`${asOf}T00:00:00Z`); from.setUTCDate(from.getUTCDate() - days);
   const fromDate = from.toISOString().slice(0,10);
-  const insider = db.prepare(`SELECT * FROM insider_transactions WHERE ticker=? AND filing_date BETWEEN ? AND ? AND meridien_source_eligible(source)=1 ORDER BY filing_date DESC,id DESC LIMIT ?`).all(ticker, fromDate, asOf, limit + 1);
+  const insider = db.prepare(`SELECT * FROM insider_transactions WHERE ticker=? AND filing_date BETWEEN ? AND ? AND aegis_source_eligible(source)=1 ORDER BY filing_date DESC,id DESC LIMIT ?`).all(ticker, fromDate, asOf, limit + 1);
   // La disponibilité est basée sur publication/dépôt, jamais sur la date d’opération seule.
   const political = db.prepare(`SELECT * FROM political_disclosures WHERE ticker=? AND is_current=1 AND record_kind='transaction'
     AND COALESCE(publication_date,filing_date) BETWEEN ? AND ? ORDER BY COALESCE(publication_date,filing_date) DESC,id LIMIT ?`).all(ticker, fromDate, asOf, limit + 1);
   const news = db.prepare(`SELECT n.* FROM news n WHERE substr(n.date,1,10) BETWEEN ? AND ?
     AND json_valid(n.tickers_json) AND EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(n.tickers_json) THEN n.tickers_json ELSE '[]' END) j WHERE upper(j.value)=?)
-    AND meridien_source_eligible(n.source)=1
+    AND aegis_source_eligible(n.source)=1
     ORDER BY n.date DESC,n.id LIMIT ?`).all(fromDate, asOf, ticker, limit + 1);
   const hasRegTable = Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='regulatory_filings'").get());
   const amf = hasRegTable
@@ -35,6 +35,6 @@ export function crossReference(db, ticker, { asOf = new Date().toISOString().sli
     ticker, from_date: fromDate, as_of: asOf, days, entries,
     coverage: { insider: Math.min(insider.length,limit), amf_bdif: Math.min(amf.length,limit), political: Math.min(political.length,limit), news: Math.min(news.length,limit), truncated: [insider, amf, political, news].some((rows) => rows.length > limit), matched_types: types.size, independent_sources_verified: false, source_policy:'exclude_marked_demo_unverified_or_blank_v1' },
     interpretation: { kind: 'descriptive_cooccurrence', predictive_score: null, causal_claim: false, ai_generated: false },
-    warnings: ['Co-occurrence documentaire, pas confirmation indépendante ni conseil financier.', 'Une source sans marqueur de démonstration ou de rejet n’est pas pour autant certifiée ou validée indépendamment.', 'Le catalogue HATVP ne fournit aucune correspondance ticker ; il est exclu de ce rapprochement.', 'Dépôts amendés et co-déclarants non consolidés ; ne pas additionner les lignes.', 'Une date d’insertion locale ne remplace pas une heure de récupération ; les récupérations inconnues restent null.', 'L’acceptation SEC n’atteste pas une publication instantanée et ne remplace pas la date de dépôt utilisée pour cette chronologie.', 'Les données disponibles aujourd’hui ne constituent pas une base point-in-time historique : aucune utilisation en backtest.'],
+    warnings: ['Documentary co-occurrence, not independent confirmation or financial advice.', 'A source without a demo or rejection marker is not thereby certified or independently validated.', 'The HATVP catalog provides no ticker mapping; it is excluded from this cross-reference.', 'Amended filings and co-filers are not consolidated; do not add up the rows.', 'A local insertion date does not replace a retrieval time; unknown retrievals remain null.', 'SEC acceptance does not attest instant publication and does not replace the filing date used for this timeline.', 'Data available today is not a historical point-in-time database: no use in backtests.'],
   };
 }

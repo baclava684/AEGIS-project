@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=AEGIS
+GenericName=Stock analysis terminal
+Comment=Multi-layer analysis, calibrated P10–P90 forecasts and Obsidian memory
+Exec=__EXEC__
+Icon=__ICON__
+Terminal=false
+Categories=Office;Finance;
+Keywords=analysis;stocks;finance;portfolio;forecast;obsidian;
+StartupNotify=true
+StartupWMClass=AEGIS

@@ -1,63 +1,63 @@
-# Simulateur événementiel de recherche — contrat, validation et limites
+# Research event-driven simulator: contract, validation and limits
 
-- **Date** : 2026-12-03
-- **Statut** : expérimental, testé, **non branché au moteur de production**.
-- **Périmètre autorisé** : recherche, backtest et paper trading. Aucun
-  connecteur de courtage, aucune route d'ordre réel, aucune capacité de
-  transaction. `real_orders_enabled` vaut toujours `false`.
-- **Code** : `src/engine/simulation/` ; tests : `tests/35-event-simulation.test.js`
-  et `tests/36-research-validation.test.js`.
+- **Date**: 2026-12-03
+- **Status**: experimental, tested, **not connected to the production engine**.
+- **Authorized scope**: research, backtest and paper trading. No brokerage
+  connector, no real order route, no transaction capability.
+  `real_orders_enabled` is always `false`.
+- **Code**: `src/engine/simulation/`; tests: `tests/35-event-simulation.test.js`
+  and `tests/36-research-validation.test.js`.
 
-## 1. Pourquoi un second moteur
+## 1. Why a second engine
 
-Le banc historique (`validation/harness.js`) évalue des **prévisions**. Il ne
-simule ni portefeuille, ni exécution, ni liquidité. Le simulateur événementiel
-ajoute cette couche sans modifier le moteur de prévision :
+The historical bench (`validation/harness.js`) evaluates **forecasts**. It
+simulates neither portfolio, nor execution, nor liquidity. The event-driven
+simulator adds this layer without changing the forecasting engine:
 
-| Besoin | Réponse du module |
+| Need | Module's answer |
 |---|---|
-| Empêcher le look-ahead d'exécution | Décision après la clôture de `t`, exécution à l'ouverture de `t+1` |
-| Ne pas valoriser au prix utilisé pour décider | Prix de référence = ouverture de la séance d'exécution |
-| Mesurer des performances nettes | Frais fixes/proportionnels, slippage adverse, impact, volume |
-| Éviter les résultats impossibles | Cash borné, pas de vente à découvert, participation au volume |
-| Rendre les résultats auditables | Run card, empreinte SHA-256 des données, ordres et exécutions journalisés |
-| Comparer sans se raconter d'histoire | Baselines, walk-forward, ablations, sensibilités, régimes causaux |
+| Prevent execution look-ahead | Decision after the close of `t`, execution at the open of `t+1` |
+| Do not value at the price used to decide | Reference price = open of the execution session |
+| Measure net performance | Fixed/proportional fees, adverse slippage, impact, volume |
+| Avoid impossible results | Bounded cash, no short selling, volume participation |
+| Make results auditable | Run card, SHA-256 data fingerprint, logged orders and executions |
+| Compare without fooling yourself | Baselines, walk-forward, ablations, sensitivities, causal regimes |
 
-## 2. Séquence causale d'une séance
+## 2. Causal sequence of a session
 
-Pour chaque date `t` du calendrier :
+For each date `t` of the calendar:
 
-1. **Exécution** des intentions émises après la clôture de `t−1` :
-   ventes d'abord (elles libèrent du cash), puis achats.
-2. **Valorisation** au close de `t`. Une position sans cotation du jour est
-   valorisée au dernier prix connu et signalée dans `warnings` ; aucune
-   nouvelle barre n'est inventée.
-3. **Contrôle du risque** : drawdown maximal, equity épuisée.
-4. **Décision** : la stratégie reçoit une vue `history` strictement bornée à
-   `t` ; ses cibles/ordres sont mis en file pour `t+1`.
+1. **Execution** of the intentions issued after the close of `t−1`: sells first
+   (they free cash), then buys.
+2. **Valuation** at the close of `t`. A position without a quote for the day is
+   valued at the last known price and flagged in `warnings`; no new bar is
+   invented.
+3. **Risk control**: maximum drawdown, exhausted equity.
+4. **Decision**: the strategy receives a `history` view strictly bounded to `t`;
+   its targets/orders are queued for `t+1`.
 
-Une stratégie ne reçoit ni la série complète, ni un indice permettant d'aller
-chercher le futur. Les objets de l'historique sont des copies figées : en
-conserver une référence ne donne pas accès aux séances ultérieures.
+A strategy receives neither the full series nor a clue that would let it go and
+fetch the future. History objects are frozen copies: keeping a reference to them
+gives no access to later sessions.
 
-## 3. Contrat de données
+## 3. Data contract
 
-`normalizeMarketBars(bars)` accepte un tableau plat ou une `Map ticker → barres`.
-Chaque barre exige :
+`normalizeMarketBars(bars)` accepts a flat array or a `Map ticker → barres`
+(bars). Each bar requires:
 
-- `date` civile valide `YYYY-MM-DD` (les dates impossibles comme le
-  30 février sont rejetées, pas normalisées) ;
-- `open`, `high`, `low`, `close` finis et strictement positifs ;
-- `high ≥ max(open, close)`, `low ≤ min(open, close)`, `high ≥ low` ;
-- `volume` fini ≥ 0 ou `null` ;
-- aucune date dupliquée pour un ticker.
+- a valid calendar `date` `YYYY-MM-DD` (impossible dates such as 30 February are
+  rejected, not normalized);
+- `open`, `high`, `low`, `close` finite and strictly positive;
+- `high ≥ max(open, close)`, `low ≤ min(open, close)`, `high ≥ low`;
+- finite `volume` ≥ 0 or `null`;
+- no duplicated date for a ticker.
 
-Les séries sont triées explicitement par date. **Les prix doivent être ajustés
-des splits et dividendes en amont** : le moteur ne reconstitue pas une série de
-performance totale. Les calendriers peuvent différer d'un ticker à l'autre ;
-aucun appariement par indice de ligne n'est effectué.
+Series are explicitly sorted by date. **Prices must be adjusted for splits and
+dividends upstream**: the engine does not reconstruct a total return series.
+Calendars may differ from one ticker to another; no pairing by row index is
+performed.
 
-## 4. API de stratégie
+## 4. Strategy API
 
 ```js
 import { runEventBacktest } from './src/engine/simulation/index.js';
@@ -70,93 +70,93 @@ const run = runEventBacktest({
   maxVolumeShare: 0.05,
   strategy(context) {
     // context.date, context.history, context.portfolio, context.state
-    // Retour possible : { targets: { AAA: 0.6, BBB: 0.4 } }
-    // ou { orders: [{ ticker: 'AAA', side: 'buy', quantity: 10 }] }
+    // Possible return: { targets: { AAA: 0.6, BBB: 0.4 } }
+    // or { orders: [{ ticker: 'AAA', side: 'buy', quantity: 10 }] }
     return { targets: { AAA: 0.6, BBB: 0.4 } };
   },
 });
 ```
 
-- `targets` : poids cibles non négatifs. Les poids sont plafonnés par
-  `maxPositionWeight`, puis renormalisés si leur somme dépasse
+- `targets`: non-negative target weights. Weights are capped by
+  `maxPositionWeight`, then renormalized if their sum exceeds
   `maxGrossExposure`.
-- `orders` : ordres explicites `market`, `limit` ou `stop`, `day` ou `gtc`.
-  La vente à découvert est refusée ; une vente est bornée par la position.
-- La fonction est **synchrone** et ne doit utiliser que `context`.
+- `orders`: explicit `market`, `limit` or `stop` orders, `day` or `gtc`. Short
+  selling is refused; a sell is bounded by the position.
+- The function is **synchronous** and must use only `context`.
 
-## 5. Exécution, coûts et liquidité
+## 5. Execution, costs and liquidity
 
-| Élément | Règle |
+| Item | Rule |
 |---|---|
-| Market | Ouverture de la séance d'exécution |
-| Limit | Déclenchement si le range atteint la limite ; ouverture si elle est meilleure ; le slippage ne franchit jamais la limite |
-| Stop | Déclenchement si le range atteint le stop ; ouverture si elle est plus défavorable |
-| Slippage | `slippageBps` adverse + impact quadratique `priceImpact × participation²` |
-| Volume | `maxVolumeShare` plafonne la quantité ; volume absent/nul → pas d'exécution si le plafond est actif |
-| Frais | `fixedFee` par exécution + `feeBps` sur le notionnel |
-| Partiel | `day` : reliquat expiré ; `gtc` : reliquat reporté |
-| Cash | Quantité achetable recalculée jusqu'à convergence ; aucune exécution si le coût total dépasse le cash |
-| Fin de backtest | Intentions non exécutées annulées avec motif `backtest_ended` |
+| Market | Open of the execution session |
+| Limit | Triggered if the range reaches the limit; open if it is better; slippage never crosses the limit |
+| Stop | Triggered if the range reaches the stop; open if it is more unfavorable |
+| Slippage | Adverse `slippageBps` + quadratic impact `priceImpact × participation²` |
+| Volume | `maxVolumeShare` caps the quantity; absent/zero volume → no execution if the cap is active |
+| Fees | `fixedFee` per execution + `feeBps` on the notional |
+| Partial | `day`: remainder expired; `gtc`: remainder carried over |
+| Cash | Purchasable quantity recomputed until convergence; no execution if the total cost exceeds cash |
+| End of backtest | Unexecuted intentions cancelled with reason `backtest_ended` |
 
-Le slippage est un **modèle déterministe**, pas une estimation de marché. Le
-modèle d'impact quadratique est volontairement simple et testable ; il ne
-prétend pas reproduire un carnet d'ordres.
+Slippage is a **deterministic model**, not a market estimate. The quadratic
+impact model is deliberately simple and testable; it does not claim to reproduce
+an order book.
 
-## 6. Risque et métriques
+## 6. Risk and metrics
 
-- `maxDrawdownPct` : arrêt des nouvelles décisions puis liquidation à
-  l'ouverture suivante ; `status = 'halted'` et motif explicite.
-- Exposition : `maxPositionWeight`, `maxGrossExposure`.
-- Métriques : rendement total, CAGR (si ≥ 365 jours), volatilité annualisée
-  (252), Sharpe si un taux sans risque est fourni, Sortino, Calmar, drawdown
-  maximal et durée, VaR/ES historiques 95 %, Oméga, Ulcer, exposition, cash,
-  turnover, frais, slippage, ordres/exécutions.
+- `maxDrawdownPct`: stop of new decisions, then liquidation at the next open;
+  `status = 'halted'` and an explicit reason.
+- Exposure: `maxPositionWeight`, `maxGrossExposure`.
+- Metrics: total return, CAGR (if ≥ 365 days), annualized volatility (252),
+  Sharpe if a risk-free rate is provided, Sortino, Calmar, maximum drawdown and
+  duration, historical 95% VaR/ES, Omega, Ulcer, exposure, cash, turnover, fees,
+  slippage, orders/executions.
 
-Ces métriques décrivent **cette simulation**. Elles ne sont ni une prévision,
-ni une promesse, ni une attestation de liquidité future.
+These metrics describe **this simulation**. They are neither a forecast, nor a
+promise, nor an attestation of future liquidity.
 
-## 7. Protocoles de validation
+## 7. Validation protocols
 
-### 7.1 Empreinte et run card
+### 7.1 Fingerprint and run card
 
-`marketFingerprint(bars)` calcule un SHA-256 canonique des barres, du nombre de
- séances et des dates extrêmes. `buildRunCard({ run, strategyName, parameters,
-data, now })` produit une carte reproductible : configuration, statut,
- métriques, avertissements, limites et identifiant dérivé des entrées.
+`marketFingerprint(bars)` computes a canonical SHA-256 of the bars, the number of
+sessions and the extreme dates. `buildRunCard({ run, strategyName, parameters,
+data, now })` produces a reproducible card: configuration, status, metrics,
+warnings, limitations and an identifier derived from the inputs.
 
-### 7.2 Walk-forward chronologique
+### 7.2 Chronological walk-forward
 
 `chronologicalSplits(dates, { folds, trainSize, testSize, embargo, expanding })`
-produit des fenêtres ordonnées. `embargo` purge des séances entre train et
-test. `runWalkForwardBacktest` :
+produces ordered windows. `embargo` purges sessions between train and test.
+`runWalkForwardBacktest`:
 
-1. reconstruit la stratégie avec les **seules** barres d'apprentissage ;
-2. exécute le test sur la fenêtre suivante ;
-3. chaîne les rendements hors échantillon ;
-4. renvoie les métriques par pli et la courbe OOS.
+1. rebuilds the strategy with the training bars **only**;
+2. runs the test on the following window;
+3. chains the out-of-sample returns;
+4. returns the per-fold metrics and the OOS curve.
 
-La séance précédant le test sert uniquement à émettre l'ordre exécuté à
-l'ouverture du premier jour de test ; elle n'entre pas dans les métriques OOS.
+The session preceding the test serves only to issue the order executed at the
+open of the first test day; it does not enter the OOS metrics.
 
-### 7.3 Robustesse, sensibilité, ablation, coûts
+### 7.3 Robustness, sensitivity, ablation, costs
 
-- `runParameterSensitivity` : distribution des métriques sur une grille.
-  Le maximum n'est **pas** une performance attendue ; privilégier les zones
-  stables et confirmer hors échantillon.
-- `runCostSensitivity` : mêmes barres et stratégie, scénarios de frais,
-  slippage, impact et liquidité différents.
-- `runAblationStudy` : deltas contre une variante de référence.
-- `regimePerformance` : métriques conditionnelles à partir d'étiquettes de
-  dates. Pour un usage causal, utiliser `causalVolatilityRegimes`, jamais les
-  terciles ex post de `volatilityRegimes`.
-- `blockBootstrapStrategy` : IC par blocs mobiles des rendements journaliers ;
-  l'IC mesure l'incertitude d'échantillonnage, pas un changement de régime.
-- `baselineStrategies` : cash, achat-conservation équipondéré et
-  équipondération rebalancée.
+- `runParameterSensitivity`: distribution of metrics over a grid. The maximum is
+  **not** an expected performance; favor stable regions and confirm out of
+  sample.
+- `runCostSensitivity`: same bars and strategy, different fee, slippage, impact
+  and liquidity scenarios.
+- `runAblationStudy`: deltas against a reference variant.
+- `regimePerformance`: conditional metrics from date labels. For causal use,
+  use `causalVolatilityRegimes`, never the ex post terciles of
+  `volatilityRegimes`.
+- `blockBootstrapStrategy`: moving-block CI of daily returns; the CI measures
+  sampling uncertainty, not a regime change.
+- `baselineStrategies`: cash, equal-weight buy-and-hold and rebalanced equal
+  weighting.
 
-## 8. Vérification mesurée
+## 8. Measured verification
 
-Commandes ciblées :
+Targeted commands:
 
 ```bash
 node --test tests/35-event-simulation.test.js
@@ -164,22 +164,21 @@ node --test tests/36-research-validation.test.js
 node --test tests/32-validation-engine.test.js
 ```
 
-Les tests couvrent notamment : exécution différée, prix d'ouverture, frais et
-slippage, ordres limite/stop, partiels GTC, plafond de volume, cash non négatif,
-kill-switch, historique figé, rejet OHLC/date invalide, empreinte, splits avec
-embargo, walk-forward, chaînage OOS, sensibilités, ablation, régimes,
-bootstrap, run cards et baselines.
+The tests cover in particular: deferred execution, open price, fees and slippage,
+limit/stop orders, GTC partials, volume cap, non-negative cash, kill switch,
+frozen history, rejection of invalid OHLC/date, fingerprint, splits with embargo,
+walk-forward, OOS chaining, sensitivities, ablation, regimes, bootstrap, run
+cards and baselines.
 
-## 9. Limites assumées
+## 9. Accepted limits
 
-- Pas de carnet d'ordres, pas de files d'attente, pas de latence, pas de
-  marché partiellement ouvert, pas de change ni de fiscalité.
-- Pas de vente à découvert, pas de marge, pas de produits dérivés.
-- Les dividendes/splits doivent être intégrés aux prix d'entrée.
-- Le contrat causal suppose qu'une stratégie n'utilise que `context` (ou les
-  `trainBars` du walk-forward). Le moteur ne peut pas empêcher une fonction de
-  fermer sur des données externes ou futures : les revues et tests doivent le
-  vérifier.
-- Les résultats sur DGP synthétiques ne démontrent aucune profitabilité réelle.
-- Le moteur n'est pas relié à la scorecard de production : c'est un choix de
-  gouvernance, pas un oubli. Toute intégration exige une validation séparée.
+- No order book, no queues, no latency, no partially open market, no foreign
+  exchange and no taxation.
+- No short selling, no margin, no derivatives.
+- Dividends/splits must be built into the input prices.
+- The causal contract assumes that a strategy uses only `context` (or the
+  walk-forward `trainBars`). The engine cannot prevent a function from closing
+  over external or future data: reviews and tests must verify this.
+- Results on synthetic DGPs demonstrate no real profitability.
+- The engine is not connected to the production scorecard: this is a governance
+  choice, not an oversight. Any integration requires separate validation.

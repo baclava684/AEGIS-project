@@ -1,6 +1,6 @@
-/** Textes natifs (messages, menus, notifications) : [français, anglais]. L'anglais suit la langue choisie dans l'interface. */
+/** Native texts (messages, menus, notifications): [French, English]. They follow the interface language; English is the default. */
 const TEXTS = {
-  'cause.corrupt': ['La base de données est illisible ou endommagée. Remplacez data/meridien.db par une sauvegarde (dossier .vault-backups/sqlite), puis réessayez.', 'The database is unreadable or damaged. Replace data/meridien.db with a backup (.vault-backups/sqlite folder), then try again.'],
+  'cause.corrupt': ['La base de données est illisible ou endommagée. Remplacez data/aegis.db par une sauvegarde (dossier .vault-backups/sqlite), puis réessayez.', 'The database is unreadable or damaged. Replace data/aegis.db with a backup (.vault-backups/sqlite folder), then try again.'],
   'cause.busy': ['La base est utilisée par un autre programme. Fermez-le, puis réessayez.', 'The database is in use by another program. Close it, then try again.'],
   'cause.full': ['Le disque est plein. Libérez de l’espace, puis réessayez.', 'The disk is full. Free some space, then try again.'],
   'cause.denied': ['AEGIS n’a pas le droit d’écrire dans le dossier de données. Vérifiez ses autorisations ou choisissez-en un autre.', 'AEGIS is not allowed to write to the data folder. Check its permissions or choose another one.'],
@@ -35,6 +35,6 @@ const TEXTS = {
   'menu.reload': ['Recharger', 'Reload'], 'menu.reset': ['Taille réelle', 'Actual size'], 'menu.in': ['Agrandir', 'Zoom in'], 'menu.out': ['Réduire', 'Zoom out'], 'menu.full': ['Plein écran', 'Full screen'],
 };
 
-export const text = (locale, key, vars = {}) => TEXTS[key][locale === 'en' ? 1 : 0].replace(/\{(\w+)\}/g, (_, name) => vars[name] ?? '');
+export const text = (locale, key, vars = {}) => TEXTS[key][locale === 'fr' ? 0 : 1].replace(/\{(\w+)\}/g, (_, name) => vars[name] ?? '');
 export const TEXT_KEYS = Object.freeze(Object.keys(TEXTS));
 export const isTranslated = (key) => TEXTS[key].length === 2 && TEXTS[key].every(Boolean);

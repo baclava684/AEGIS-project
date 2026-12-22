@@ -1,4 +1,4 @@
-# Architecture Map — Méridien
+# Architecture Map — AEGIS
 
 - **Date**: 2026-12-14 (OPERATION OVERDRIVE V8, Phase 1 — Discovery)
 - **Source**: `ARCHITECTURE.md`, `docs/TARGET-ARCHITECTURE.md`, code inspection
@@ -34,9 +34,9 @@
 │  [3] ANALYSIS  (src/engine/pipeline.js)                                    │
 │  7 layers → composite_score [-1,1]                                         │
 │  + DIAGNOSTICS (diagnostics.js) — descriptive only, never in score         │
-│  Layers: fondamentaux · technique · sentiment · macro · ESG · secteur*     │
+│  Layers: fundamentals · technical · sentiment · macro · ESG · sector*      │
 │          · discord (capped 40%, n≥20)                                      │
-│  *secteur neutralized per ADR-013 (momentum ≠ sector signal)               │
+│  *sector neutralized per ADR-013 (momentum ≠ sector signal)                │
 └──────────────────────────────┬──────────────────────────────────────────────┘
                                │
                                ▼
@@ -149,12 +149,12 @@
 | `ingest_dividends` | Daily 06:10 | 06:10 CET |
 | `ingest_earnings` | Daily 06:20 | 06:20 CET |
 | `ingest_regulatory` | Every 3600s | 06:00-22:00 CET |
-| `ingest_universe` | Weekly (Sat 06:30) | Samedi |
-| `model_validation` | Weekly (Sun 19:40) | Dimanche |
-| `forecast_daily` | Daily 19:05 (Mon–Fri) | Après clôture |
-| `ingest_quote_history` | Daily 18:45 | Après clôture + 1 h |
+| `ingest_universe` | Weekly (Sat 06:30) | Saturday |
+| `model_validation` | Weekly (Sun 19:40) | Sunday |
+| `forecast_daily` | Daily 19:05 (Mon–Fri) | After close |
+| `ingest_quote_history` | Daily 18:45 | After close + 1 h |
 | `ingest_macro_series` | Every 21600s | 24/7 |
-| `ingest_reference` | Weekly (Sun 05:10) | Dimanche |
+| `ingest_reference` | Weekly (Sun 05:10) | Sunday |
 | `ingest_news_gdelt` | Every 3600s | 06:00-23:00 CET |
 | `ingest_macro` | Every 1800s | 24/7 |
 | `discord_ingest` | Every 1800s | 07:00–23:00 |
@@ -199,7 +199,7 @@
 ```
 Client API ── Authorization: Bearer <key> ──► verifyApiKey (SHA-256) ──► scopes ──► write + audit_log
 Browser ── POST /api/v1/auth/login ─────► cookie mrd_session (HttpOnly, SameSite=Strict)
-                 └─ write: X-Requested-With: meridien-spa required (anti-CSRF)
+                 └─ write: X-Requested-With: aegis-spa required (anti-CSRF)
                  └─ key revocable: session linked to revoked key refused
 ```
 
@@ -211,10 +211,10 @@ Browser ── POST /api/v1/auth/login ─────► cookie mrd_session (Ht
 3. Vault read mandatory before each forecast
 4. Discord threshold: `n_resolved < 20` cannot be `reliable` nor `layer_weight > 0`
 5. Weekly report validator: 1200 words, 9 sections, banned platitudes
-6. Accessibility: WCAG 2.2 AA contrasts, `prefers-reduced-motion`, zero CDN in `meridien.html`, zero banned terms
+6. Accessibility: WCAG 2.2 AA contrasts, `prefers-reduced-motion`, zero CDN in `aegis.html`, zero banned terms
 7. Secrets never committed
 8. Writes authenticated; demo mode explicit, never default; admin and MCP bridge always protected
-9. `meridien.html` offline-functional; API calls conditioned on `location.protocol` http(s) with local fallback
+9. `aegis.html` offline-functional; API calls conditioned on `location.protocol` http(s) with local fallback
 10. Sector signal: stock momentum cannot be labeled/used as sector signal; `secteur` layer unavailable until relative point-in-time signal validated (ADR-013)
 
 ---
@@ -234,7 +234,7 @@ All extensions must follow:
 - `null` for missing data (never `0`)
 - Relative URLs in browser
 - Authenticated writes
-- French UI (FR-FR)
+- English UI by default (French selectable in Settings)
 - Tests in `tests/` directory
 - Documentation in `docs/`
 
@@ -243,103 +243,102 @@ All extensions must follow:
 *Architecture map completed 2026-12-14.*
 
 
-## Mise à jour — 2026-12-14, tranche 5.1
+## Update — 2026-12-14, slice 5.1
 
-Ajout : `insider.js` → `live.js` → `IngestionService` → table 008 → `/api/v1/insider*` → `/insider` ; scheduler `ingest_insider`, MCP `list_insider_transactions`. Voir `docs/INSIDER.md`.
+Added: `insider.js` → `live.js` → `IngestionService` → table 008 → `/api/v1/insider*` → `/insider`; scheduler `ingest_insider`, MCP `list_insider_transactions`. See `docs/INSIDER.md`.
 
 
-## Extension V8 — état intégré
+## V8 extension — integrated state
 
 ```
 HATVP CSV (opt-in) → political.js → breaker/job → political_disclosures (009)
-Import US humain → admin + CSRF + validation + audit → même table
-quotes_daily (hors seed/legacy) → movers.js → API /movers → UI + MCP
-insider (008) + opérations politiques + news symboles exacts
-  → crossref.js → API /cross-ref/:ticker → fiches sociétés + UI + MCP
-Moteur research existant → API admin existantes → /recherche
+Manual US import → admin + CSRF + validation + audit → same table
+quotes_daily (excluding seed/legacy) → movers.js → API /movers → UI + MCP
+insider (008) + political operations + exact-symbol news
+  → crossref.js → API /cross-ref/:ticker → company briefs + UI + MCP
+Existing research engine → existing admin API → /recherche
 ```
 
-Les retraits de catalogue passent `is_current=0`, sans effacer l’historique.
-Total actuel : 18 jobs, 13 outils MCP ; toutes les lectures ajoutées réutilisent
-SQLite et la politique d’authentification existante. Pas de nouvelle dépendance runtime.
-Pas de promotion de recherche ou de données croisées dans les prévisions.
+Catalogue withdrawals set `is_current=0`, without deleting history.
+Current total: 18 jobs, 21 MCP tools; all added reads reuse SQLite and the existing authentication policy. No new runtime dependency.
+No research or cross-referenced data is promoted into forecasts.
 
 
-## Continuation SEC — 2026-12-14
+## SEC continuation — 2026-12-14
 
-Transport ajouté : `secClient.js` (quota commun, clients isolés, streaming/annulation) → helpers/cache `insider.js` → budget global et rotation → résultat partiel/circuit breaker → job existant. Aucun changement de schéma ou contrat REST.
-
-
-## Reprise persistante SEC — 2026-12-14
-
-`insider.js` ↔ `checkpoints.js` ↔ `ingestion_checkpoints` (010) : priorité de rotation persistante par source, relue à chaque exécution. Pas de lien de complétude avec les lignes financières ; les téléchargements restent idempotents et ne sont pas sautés.
+Transport added: `secClient.js` (shared quota, isolated clients, streaming/cancellation) → `insider.js` helpers/cache → global budget and rotation → partial result/circuit breaker → existing job. No change to the schema or REST contract.
 
 
-## Métadonnées SEC — 2026-12-14
+## Persistent SEC resumption — 2026-12-14
 
-submissions JSON → secMetadata.js (validation/UTC) → insider.js (extraction) → connectors.persistInsider (enrichissement des seuls champs null) → insider_transactions (011) → lectures HTTP/MCP existantes. Pas de table autonome par accession dans cette tranche.
-
-
-## Registre SEC — 2026-12-14
-
-insider.js → observations du passage (ou erreur totale porteuse d’observations) → IngestionService.fetchInsider → handler ingest_insider → persistInsider sous SAVEPOINT → insider_transactions + sec_filing_observations (012). Le curseur 010 reste séparé et ne marque pas une persistance réussie.
+`insider.js` ↔ `checkpoints.js` ↔ `ingestion_checkpoints` (010): persistent rotation priority per source, re-read at each run. No completeness link with financial rows; downloads remain idempotent and are not skipped.
 
 
-## Diagnostic SEC — 2026-12-14
+## SEC metadata — 2026-12-14
 
-GET /api/v1/admin/insider/observations → authorizeAdmin → secDiagnostics.getSecDiagnostics → lecture rowid bornée de sec_filing_observations. Filtres après fenêtre, résumés locaux, before_id exclusif pour navigation. Aucun appel réseau, écriture métier ou couplage avec le pipeline prédictif.
-
-
-## Provenance des croisements — 2026-12-14
-
-crossref.js transmet maintenant retrieved_at/stored_at séparés et accepted_at/form_type SEC vers HTTP, MCP et fiches sociétés. Le filtre reste le jour de dépôt, pas le timestamp UTC. Les sources non admissibles sont écartées dans SQL avant LIMIT.
+submissions JSON → `secMetadata.js` (validation/UTC) → `insider.js` (extraction) → `connectors.persistInsider` (enrichment of null fields only) → `insider_transactions` (011) → existing HTTP/MCP reads. No standalone per-accession table in this slice.
 
 
-## Fiabilité movers — 2026-12-14
+## SEC registry — 2026-12-14
 
-computeMovers → sélection de date/source → prédécesseur inchangé → exclusion par motif exclusif → classement fini → HTTP/MCP. retrieved_at null sans preuve, stockage/mise à jour séparés. Le validateur de clôture est appelé sur chaque date/ticker de la paire.
-
-
-## Interface diagnostic SEC — 2026-12-14
-
-/admin → mountSecDiagnostics → API admin observations existante → fenêtre locale de registre. État client éphémère : pile de curseurs/offset, filtres et numéro de génération. Pas d’écriture, nouvelle route ou persistance navigateur de clé. Réponses hors panneau ignorées.
+`insider.js` → observations from the pass (or a total error carrying observations) → `IngestionService.fetchInsider` → handler `ingest_insider` → `persistInsider` under SAVEPOINT → `insider_transactions` + `sec_filing_observations` (012). The 010 cursor stays separate and does not mark a successful persistence.
 
 
-## Politique commune de provenance — 2026-12-14
+## SEC diagnostic — 2026-12-14
 
-marketQuotes.isUntrustedSource → sourcePolicy.isEligibleIntelligenceSource → même callback SQLite meridien_source_eligible (connexion, déterministe/directOnly) → requêtes movers et SEC/news crossref. Pas de dépendance persistée dans le schéma ; aucune migration.
-
-
-## File SEC durable — 2026-12-14
-
-submissions → queueSecFilings (commit autonome013) → startSecAttempt (intention) → fetch/parse → service persistInsider SAVEPOINT(finance+observations+acquittement). Reprise pending avant redécouverte, même watchlist, maximum5. Revue après3 échecs, pas de réseau dans transaction SQL.
+`GET /api/v1/admin/insider/observations` → `authorizeAdmin` → `secDiagnostics.getSecDiagnostics` → bounded rowid read of `sec_filing_observations`. Filters applied after the window, local summaries, exclusive `before_id` for navigation. No network call, business write or coupling with the forecasting pipeline.
 
 
-## Revue administrative de file SEC — 2026-12-14
+## Provenance of cross-referencing — 2026-12-14
 
-/admin mountSecQueue → GET queue borné / POST queue/retry → authorizeAdmin+antiCSRF → secQueueAdmin SAVEPOINT(updateCAS+auditstrict). Les observations historiques012 restent séparées de la file013. Pas de nouveau job ou schéma.
-
-
-## Diagnostic de rétention — 2026-12-14
-
-npm db:retention-report → reportRetentionFile (DatabaseSync readOnly, chemin explicite) → inspectRetention (transaction de lecture courte, PRAGMA et échantillons rowid bornés) → JSON agrégé sans identité/chemin. Aucun service réseau, config .env, migration ou tâche automatique.
+`crossref.js` now passes separate `retrieved_at`/`stored_at` and SEC `accepted_at`/`form_type` to HTTP, MCP and company briefs. The filter remains the filing day, not the UTC timestamp. Ineligible sources are excluded in SQL before `LIMIT`.
 
 
-## Respect des baux à la reprise — 2026-12-14
+## Movers reliability — 2026-12-14
 
-Reprise scheduler sécurisée : recoverInterruptedJobs décide sous BEGIN IMMEDIATE et ne retire plus un bail futur ou illisible ; deferred_count rend les refus visibles. Un bail absent/expiré permet le classement recovered, avec rollback sur erreur. Trois tests52 (dont deux connexions SQLite, pas deux processus OS) et fixture06 corrigée vers expiration réelle. Dernier verify:all403tests/23suites/0échec,syntaxe188/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Pas de garantie multi-worker/exactly-once : fencing, horloge et effets externes restent ouverts ; déploiement mono-instance recommandé. Après crash avec bail futur, prévoir une nouvelle reprise après expiration si scheduler désactivé. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md.
-
-
-## Cycle de verrou scheduler — 2026-12-14
-
-Acquisition alignée sur reprise : expiration illisible bloquée, pas assimilée à un abandon. Échec INSERT initial job_runs : libération du bail de notre owner et aucun handler démarré. tests53 ajoute trois tests (invalidité/expiration, registre refusé puis relance réussie, ancien owner ne supprime pas successeur). verify:all406tests/23suites/0échec,syntaxe189/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md complété. Crash entre acquisition et registre ou base indisponible peuvent laisser un bail jusqu’à expiration ; fencing/multi-processus non certifiés, mono-instance recommandé.
+`computeMovers` → date/source selection → unchanged predecessor → exclusion by exclusive pattern → finite ranking → HTTP/MCP. `retrieved_at` null without proof; storage and update kept separate. The close validator is called on each date/ticker of the pair.
 
 
-## Vérification entre processus OS — 2026-12-14
+## SEC diagnostic interface — 2026-12-14
 
-tests54 → fork workerfixtureIPC → JobScheduler/connexionWAL distincts → même base temporaire. Pas de configapplication/clé/source live. Preuve par nom dejob seulement ; pas verrou global interjobs ni par dépôt.
+`/admin` → `mountSecDiagnostics` → existing admin observations API → local registry window. Ephemeral client state: cursor/offset stack, filters and generation number. No write, new route or browser persistence of a key. Responses outside the panel are ignored.
 
 
-## Fencing SQLite et quota partagé SEC — 2026-12-14
+## Shared provenance policy — 2026-12-14
 
-Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables main existantes hors job_locks), contrôle owner/génération/expiration/validité monotone. Scheduler renouvelle dès exécution et backoff, ne ressuscite pas bail expiré, refuse retries/succès après perte ; libération conditionnée génération. Migration014 ajoute quotaSEC partagé par base, autorisations150ms sans crédits/réservations futures ; adaptateur injecte db au client, stockage indisponible ferme les départs. SIGSTOP/SIGCONT avec expirationréelle et successeur refuse ancienwriter ; quota4processus testé à horloge contrôlée. Tests54 cinq scénarios×10répétitions=50/50 ; tests55 cinq contrôlesfence/horloge/quota/backoff. Finalverify416/23/0,syntaxe193/lint/contrats/build/smoke. Migration rollbackfixtures réindexées après premierfull5échecs. Aucun nouveaupaquet/live/baseutilisateurmigrée. Sauvegardeavantmigration014. Limites : seules connexions/schema connus et handlersscopés protégés ; fichiersvault/effetsdistants/clientsSECsansquotaDb/interbases/IP restent hors garantie, donc mono-instanceproductionrecommandé. Voir docs/SCHEDULER-FENCING-AND-QUOTA.md.
+`marketQuotes.isUntrustedSource` → `sourcePolicy.isEligibleIntelligenceSource` → same SQLite callback `aegis_source_eligible` (connection, deterministic/directOnly) → movers and SEC/news crossref queries. No persisted dependency in the schema; no migration.
+
+
+## Durable SEC queue — 2026-12-14
+
+`submissions` → `queueSecFilings` (autonomous commit 013) → `startSecAttempt` (intent) → fetch/parse → `persistInsider` service under SAVEPOINT (finance + observations + acknowledgement). Pending work resumed before rediscovery, same watchlist, maximum 5. Review after 3 failures; no network in the SQL transaction.
+
+
+## Administrative review of the SEC queue — 2026-12-14
+
+`/admin` `mountSecQueue` → GET queue (bounded) / POST queue/retry → `authorizeAdmin` + anti-CSRF → `secQueueAdmin` SAVEPOINT (updateCAS + strict audit). Historical observations 012 remain separate from queue 013. No new job or schema.
+
+
+## Retention diagnostic — 2026-12-14
+
+`npm db:retention-report` → `reportRetentionFile` (`DatabaseSync` readOnly, explicit path) → `inspectRetention` (short read transaction, PRAGMA and bounded rowid samples) → aggregated JSON without identity or path. No network service, `.env` configuration, migration or automatic task.
+
+
+## Lease handling on recovery — 2026-12-14
+
+Scheduler recovery is secured: `recoverInterruptedJobs` decides under `BEGIN IMMEDIATE` and no longer removes a future or unreadable lease; `deferred_count` makes refusals visible. A missing or expired lease allows the `recovered` classification, with rollback on error. Three tests added, 52 in total (two of them use two SQLite connections, not two OS processes), and fixture 06 corrected to a real expiry. Last `verify:all`: 403 tests / 23 suites / 0 failures; syntax check 188 / lint / contracts / build / smoke. No schema, live or user database changed. No multi-worker or exactly-once guarantee: fencing, clock and external effects remain open; single-instance deployment recommended. After a crash with a future lease, plan a new recovery after expiry if the scheduler is disabled. Report: `docs/SCHEDULER-RECOVERY-SAFETY.md`.
+
+
+## Scheduler lock cycle — 2026-12-14
+
+Lock acquisition is now aligned with recovery: an unreadable expiry is blocked, not treated as an abandonment. Failure of the initial `job_runs` INSERT releases the lease held by our owner, and no handler starts. Test count now 53, with three tests added (invalid/expired lease, registry refused then successful retry, a former owner does not delete its successor). `verify:all`: 406 tests / 23 suites / 0 failures; syntax check 189 / lint / contracts / build / smoke. No schema, live or user database changed. Report `docs/SCHEDULER-RECOVERY-SAFETY.md` completed. A crash between acquisition and the registry, or an unavailable database, can leave a lease in place until it expires; fencing and multi-process behaviour are not certified; single-instance deployment recommended.
+
+
+## Cross-OS-process verification — 2026-12-14
+
+Tests 54 → fork worker fixture → IPC → distinct `JobScheduler` / WAL connections → same temporary database. No application, key or live source configuration. Proof by job name only; no global inter-job lock nor per-filing lock.
+
+
+## SEC fencing and shared quota — 2026-12-14
+
+Delivered: `writeFence.js` (AsyncLocalStorage + TEMP triggers on mutations of the existing main tables, excluding `job_locks`), with owner, generation, expiry and monotonic validity checks. The scheduler renews on execution and backoff, does not revive an expired lease, and refuses retries or successes after a loss; release is conditioned on the generation. Migration 014 adds a shared SEC quota per database: 150 ms authorisations without credits or future reservations; the adapter injects the db into the client, and unavailable storage closes departures. SIGSTOP/SIGCONT with a real expiry and a successor: the successor refuses the old writer; quota across 4 processes tested with a controlled clock. Tests 54: five scenarios × 10 repetitions = 50/50; tests 55: five fence/clock/quota/backoff checks. Final `verify`: 416 / 23 / 0, syntax check 193 / lint / contracts / build / smoke. Migration rollback fixtures reindexed after the first full run's 5 failures. No new package; no live or user database migrated. Backup before migration 014. Limits: only known connections/schema and scoped handlers are protected; vault files, remote effects, SEC clients without DB quota, cross-database and IP quotas remain outside the guarantee, so single-instance production deployment is recommended. See `docs/SCHEDULER-FENCING-AND-QUOTA.md`.

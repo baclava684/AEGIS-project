@@ -28,7 +28,7 @@ test('Movers : seed exclu, comparaison à date commune et sources conservées', 
     assert.equal(computeMovers(db,{date:'2026-12-12'}).as_of,'2026-12-11');
     db.prepare("UPDATE quotes_daily SET source='seed:demo' WHERE ticker='AIR.PA' AND date='2026-12-10'").run();
     assert.equal(computeMovers(db,{date:'2026-12-12'}).gainers.length,0,'ne pas mélanger base fictive et cours réel');
-    assert.throws(() => computeMovers(db,{date:'2026-02-30'}),/invalide/);
+    assert.throws(() => computeMovers(db,{date:'2026-02-30'}),/[Ii]nvalid/);
   } finally { db.close(); }
 });
 
@@ -46,8 +46,8 @@ test('Movers : récupération inconnue distincte du stockage, attestations sépa
     db.prepare("UPDATE quotes_daily SET close_verified_at='2026-12-11T12:00:00Z',close_verification='fixture:operator_attestation' WHERE id='fixture:previous'").run();
     const attested=computeMovers(db,{date:'2026-12-11'}).gainers[0];
     assert.equal(attested.previous_close_attested,true);assert.equal(attested.comparison_attested,true);
-    for(const limit of [-1,0,101,1.5,Infinity,'1'])assert.throws(()=>computeMovers(db,{limit}),/invalide/);
-    for(const country of ['',"FR' OR 1=1",'France','fr',42])assert.throws(()=>computeMovers(db,{country}),/invalide/);
+    for(const limit of [-1,0,101,1.5,Infinity,'1'])assert.throws(()=>computeMovers(db,{limit}),/[Ii]nvalid/);
+    for(const country of ['',"FR' OR 1=1",'France','fr',42])assert.throws(()=>computeMovers(db,{country}),/[Ii]nvalid/);
   } finally {db.close();}
 });
 

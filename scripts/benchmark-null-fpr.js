@@ -36,7 +36,7 @@ export function nullRunConfig({ seed, matched, strict = true }) {
       portfolio: { mode: 'long_short', topFraction: 0.3, maxWeight: 0.2, longOnly: false },
       costs: { transactionCostBps: 3, slippageBps: 1 },
     } : {}),
-    artifactsDir: path.join(os.tmpdir(), 'meridian-fpr-artifacts', `${matched ? 'matched' : 'default'}-${seed}`),
+    artifactsDir: path.join(os.tmpdir(), 'aegis-fpr-artifacts', `${matched ? 'matched' : 'default'}-${seed}`),
   };
 }
 
@@ -76,7 +76,7 @@ function bisect(fn, lo = 0, hi = 1) {
 
 /** Intervalle exact de Clopper-Pearson (bilatéral, niveau 1 − alpha). */
 export function clopperPearson(k, n, alpha = 0.05) {
-  if (!Number.isInteger(n) || n < 1 || !Number.isInteger(k) || k < 0 || k > n) throw new Error('k et n invalides.');
+  if (!Number.isInteger(n) || n < 1 || !Number.isInteger(k) || k < 0 || k > n) throw new Error('Invalid k and n.');
   const lower = k === 0 ? 0 : bisect((p) => upperTail(k, n, p) >= alpha / 2);
   const upper = k === n ? 1 : bisect((p) => 1 - upperTail(k + 1, n, p) <= alpha / 2);
   return { lower, upper };
@@ -135,10 +135,10 @@ if (!isMainThread) {
   // Strict par défaut (défaut du moteur) ; --historical reproduit l'ancien comportement pour comparaison.
   const strict = !process.argv.includes('--historical');
   const world = arg('world', 'null');
-  if (!['null', 'signal'].includes(world)) { console.error('--world : null ou signal.'); process.exit(2); }
+  if (!['null', 'signal'].includes(world)) { console.error('--world: null or signal.'); process.exit(2); }
   const predictive = world === 'signal';
   if (!Number.isInteger(runs) || runs < 1 || !['default', 'matched'].includes(configName) || !Number.isInteger(seedBase)) {
-    console.error('Paramètres invalides.');
+    console.error('Invalid parameters.');
     process.exit(2);
   }
   const matched = configName === 'matched';
@@ -183,17 +183,17 @@ if (!isMainThread) {
     concurrency,
     per_run: results,
     interpretation: predictive
-      ? 'Monde avec signal injecté : proportion de runs validant au moins un candidat (puissance de détection). Le champ false_positive_* désigne ici des validations, pas des erreurs.'
-      : 'Proportion de mondes nuls où au moins un candidat est validé indépendamment (taux d’erreur par famille au niveau du run). Mesure valable pour ce générateur synthétique et cette configuration uniquement.',
+      ? 'World with an injected signal: proportion of runs validating at least one candidate (detection power). The false_positive_* field here denotes validations, not errors.'
+      : 'Proportion of null worlds where at least one candidate is independently validated (run-level family-wise error rate). Measurement valid for this synthetic generator and this configuration only.',
   };
   const json = `${JSON.stringify(report, null, 2)}\n`;
   if (outFile) fs.writeFileSync(outFile, json);
   const pct = (x) => `${(100 * x).toFixed(2)} %`;
-  console.log(`Monde ${world}${strict ? ' (contrôles obligatoires)' : ' (mode historique)'} — runs : ${ok.length}/${runs} terminés (${report.runs_failed} en erreur), ${report.wall_clock_s} s, ${concurrency} travailleurs`);
+  console.log(`World ${world}${strict ? ' (mandatory checks)' : ' (historical mode)'} — runs: ${ok.length}/${runs} completed (${report.runs_failed} failed), ${report.wall_clock_s} s, ${concurrency} workers`);
   if (ok.length) {
-    console.log(`${predictive ? 'Détections validées' : 'Faux positifs'} (≥ 1 candidat validé) : ${fpRuns}/${ok.length} = ${pct(report.false_positive_run_rate)}`);
-    console.log(`IC 95 % Clopper-Pearson : [${pct(report.clopper_pearson_95.lower)} ; ${pct(report.clopper_pearson_95.upper)}]`);
-    console.log(`IC 95 % Wilson : [${pct(report.wilson_95.lower)} ; ${pct(report.wilson_95.upper)}]`);
-    console.log(`Détections statistiques (FDR + IC de rang > 0) : ${detectRuns}/${ok.length}`);
+    console.log(`${predictive ? 'Validated detections' : 'False positives'} (≥ 1 validated candidate): ${fpRuns}/${ok.length} = ${pct(report.false_positive_run_rate)}`);
+    console.log(`95% CI Clopper-Pearson: [${pct(report.clopper_pearson_95.lower)}, ${pct(report.clopper_pearson_95.upper)}]`);
+    console.log(`95% CI Wilson: [${pct(report.wilson_95.lower)}, ${pct(report.wilson_95.upper)}]`);
+    console.log(`Statistical detections (FDR + rank IC > 0): ${detectRuns}/${ok.length}`);
   }
 }

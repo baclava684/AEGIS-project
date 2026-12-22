@@ -43,9 +43,9 @@ function parseArgs(argv) {
     else if (arg === '--folds') options.folds = Number(next());
     else if (arg === '--json') options.json = next();
     else if (arg === '--help' || arg === '-h') {
-      console.log('Usage : node scripts/benchmark-simulation.js [--seed n] [--days n] [--folds n] [--json <fichier>]');
+      console.log('Usage: node scripts/benchmark-simulation.js [--seed n] [--days n] [--folds n] [--json <file>]');
       process.exit(0);
-    } else throw new Error(`Argument inconnu : ${arg}`);
+    } else throw new Error(`Unknown argument: ${arg}`);
   }
   return options;
 }
@@ -153,11 +153,11 @@ function main() {
   });
 
   const report = {
-    model: 'meridien-event-simulation-benchmark',
+    model: 'aegis-event-simulation-benchmark',
     version: '1.0.0',
     mode: 'research_synthetic_only',
     real_orders_enabled: false,
-    warning: 'DGP synthétique : OHLC dérivés des clôtures, volume constant. Aucun résultat de marché réel ou de profitabilité.',
+    warning: 'Synthetic DGP: OHLC derived from closes, constant volume. No real market or profitability result.',
     generated_at: new Date().toISOString(),
     seed: options.seed,
     data: fingerprint,
@@ -179,15 +179,15 @@ function main() {
   mkdirSync(dirname(output), { recursive: true });
   writeFileSync(output, `${JSON.stringify(report, null, 2)}\n`);
 
-  console.log(`Banc synthétique : ${tickers.length} actifs, ${fingerprint.sessions} séances, empreinte ${fingerprint.hash.slice(0, 16)}…`);
+  console.log(`Synthetic benchmark: ${tickers.length} assets, ${fingerprint.sessions} trading sessions, fingerprint ${fingerprint.hash.slice(0, 16)}…`);
   for (const [name, metrics] of Object.entries(comparison.summary)) {
-    console.log(`  ${name.padEnd(22)} rendement ${metrics.total_return_pct} %  Sharpe ${metrics.sharpe}  maxDD ${metrics.max_drawdown_pct} %  frais ${metrics.total_fees}`);
+    console.log(`  ${name.padEnd(22)} return ${metrics.total_return_pct}%  Sharpe ${metrics.sharpe}  maxDD ${metrics.max_drawdown_pct}%  fees ${metrics.total_fees}`);
   }
   console.log('  Walk-forward OOS :');
   for (const [name, result] of Object.entries(walkForward)) {
-    console.log(`    ${name.padEnd(22)} rendement ${result.out_of_sample.total_return_pct} %  Sharpe ${result.out_of_sample.sharpe}  maxDD ${result.out_of_sample.max_drawdown_pct} %`);
+    console.log(`    ${name.padEnd(22)} return ${result.out_of_sample.total_return_pct}%  Sharpe ${result.out_of_sample.sharpe}  maxDD ${result.out_of_sample.max_drawdown_pct}%`);
   }
-  console.log(`  JSON écrit : ${options.json}`);
+  console.log(`  JSON written: ${options.json}`);
 }
 
 main();

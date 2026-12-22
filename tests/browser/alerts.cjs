@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
 
 const base = process.env.ALERTS_UI_BASE_URL;
 const key = process.env.ALERTS_UI_KEY;
-if (!base || !key) throw new Error('ALERTS_UI_BASE_URL et ALERTS_UI_KEY requis (instance isolée).');
+if (!base || !key) throw new Error('ALERTS_UI_BASE_URL and ALERTS_UI_KEY required (isolated instance).');
 const axeSource = process.env.AXE_TOOLS_DIR
   ? fs.readFileSync(createRequire(path.join(process.env.AXE_TOOLS_DIR, 'package.json')).resolve('axe-core/axe.min.js'), 'utf8')
   : null;
@@ -25,62 +25,62 @@ const axeSource = process.env.AXE_TOOLS_DIR
         const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce', deviceScaleFactor: 1 });
         const page = await context.newPage();
         page.on('pageerror', (e) => errors.push(e.message));
-        await page.addInitScript((value) => localStorage.setItem('meridien_theme', value), theme);
+        await page.addInitScript((value) => localStorage.setItem('aegis_theme', value), theme);
         // Sans session : invitation à se connecter, aucune donnée.
         if (!mutated) {
           await page.goto(`${base}/alertes`);
-          await page.getByText('Les alertes sont propres à chaque clé').waitFor();
+          await page.getByText('Alerts belong to each key').waitFor();
         }
-        assert.equal((await context.request.post(`${base}/api/v1/auth/login`, { data: { api_key: key }, headers: { 'X-Requested-With': 'meridien-spa' } })).status(), 200);
+        assert.equal((await context.request.post(`${base}/api/v1/auth/login`, { data: { api_key: key }, headers: { 'X-Requested-With': 'aegis-spa' } })).status(), 200);
         await page.goto(`${base}/alertes`);
-        await page.getByRole('heading', { name: 'Nouvelle règle' }).waitFor();
+        await page.getByRole('heading', { name: 'New rule' }).waitFor();
         if (!mutated) {
           // Champs dépendant du type : seuls ceux du type choisi sont visibles.
-          assert.equal(await page.getByLabel('Volume ≥ × moyenne').isVisible(), false);
+          assert.equal(await page.getByLabel('Volume ≥ × average').isVisible(), false);
           await page.locator('#al-kind input[value="volume_ratio"] + span').click();
-          assert.equal(await page.getByLabel('Volume ≥ × moyenne').isVisible(), true);
-          assert.equal(await page.getByLabel('Seuil (%)').isVisible(), false);
+          assert.equal(await page.getByLabel('Volume ≥ × average').isVisible(), true);
+          assert.equal(await page.getByLabel('Threshold (%)').isVisible(), false);
           await page.locator('#al-kind input[value="price_change_pct"] + span').click();
-          await page.getByLabel('Nom').fill('Variation 5 %');
-          await page.getByLabel('Seuil (%)').fill('5');
+          await page.getByLabel('Name').fill('Variation 5 %');
+          await page.getByLabel('Threshold (%)').fill('5');
           await page.locator('#al-dir input[value="either"] + span').click();
           const created = page.waitForResponse((r) => r.url().endsWith('/api/v1/alerts/rules') && r.request().method() === 'POST');
-          await page.getByRole('button', { name: 'Créer la règle' }).click();
+          await page.getByRole('button', { name: 'Create rule' }).click();
           assert.equal((await created).status(), 201);
           await page.getByText('Variation 5 %').first().waitFor();
           const evaluated = page.waitForResponse((r) => r.url().endsWith('/api/v1/alerts/evaluate'));
-          await page.getByRole('button', { name: 'Évaluer maintenant' }).click();
+          await page.getByRole('button', { name: 'Evaluate now' }).click();
           assert.equal((await evaluated).status(), 200);
           // Fixtures : AIR.PA +6 % et MC.PA −6 % déclenchent ; ASML.AS +1 % non.
           await page.waitForFunction(() => document.querySelectorAll('[data-alert-read]').length === 2);
-          const table = await page.getByRole('region', { name: 'Déclenchements d’alertes' }).innerText();
+          const table = await page.getByRole('region', { name: 'Alert triggers' }).innerText();
           assert.ok(table.includes('AIR.PA') && table.includes('MC.PA') && !table.includes('ASML.AS'), table);
-          assert.ok(/6,00 %/.test(table) && /−6,00 %|-6,00 %/.test(table), 'mesures affichées');
+          assert.ok(/6\.00 %/.test(table) && /−6\.00 %|-6\.00 %/.test(table), 'measures shown');
           // Réévaluation : aucun doublon.
-          await page.getByRole('button', { name: 'Évaluer maintenant' }).click();
-          await page.waitForFunction(() => document.querySelector('#alerts-status')?.textContent.includes('0 nouveau'));
+          await page.getByRole('button', { name: 'Evaluate now' }).click();
+          await page.waitForFunction(() => document.querySelector('#alerts-status')?.textContent.includes('0 new'));
           assert.equal(await page.locator('[data-alert-read]').count(), 2);
           // Badge de navigation : nombre de non-lus, mis à jour après lecture.
-          await page.waitForFunction(() => document.getElementById('nav-alerts-link')?.textContent.trim() === 'Alertes (2)');
-          assert.equal(await page.locator('#nav-alerts-link').getAttribute('aria-label'), 'Alertes, 2 non lue(s)');
+          await page.waitForFunction(() => document.getElementById('nav-alerts-link')?.textContent.trim() === 'Alerts (2)');
+          assert.equal(await page.locator('#nav-alerts-link').getAttribute('aria-label'), 'Alerts, 2 unread');
           await page.locator('[data-alert-read]').first().click();
           await page.waitForFunction(() => document.querySelectorAll('[data-alert-read]').length === 1);
-          await page.waitForFunction(() => document.getElementById('nav-alerts-link')?.textContent.trim() === 'Alertes (1)');
+          await page.waitForFunction(() => document.getElementById('nav-alerts-link')?.textContent.trim() === 'Alerts (1)');
           // Alerte d'initiés : déclarants, codes et lien SEC affichés, langage neutre.
           await page.locator('#al-kind input[value="insider_filing"] + span').click();
-          assert.equal(await page.getByLabel('Fenêtre (jours de dépôt)').isVisible(), true);
-          assert.equal(await page.getByLabel('Seuil (%)').isVisible(), false);
-          await page.getByLabel('Nom').fill('Dépôts AIR');
-          await page.getByLabel('Symbole').fill('AIR.PA');
-          await page.getByLabel('Fenêtre (jours de dépôt)').fill('5');
+          assert.equal(await page.getByLabel('Window (filing days)').isVisible(), true);
+          assert.equal(await page.getByLabel('Threshold (%)').isVisible(), false);
+          await page.getByLabel('Name').fill('Dépôts AIR');
+          await page.getByLabel('Symbol').fill('AIR.PA');
+          await page.getByLabel('Window (filing days)').fill('5');
           const insiderRule = page.waitForResponse((r) => r.url().endsWith('/api/v1/alerts/rules') && r.request().method() === 'POST');
-          await page.getByRole('button', { name: 'Créer la règle' }).click();
+          await page.getByRole('button', { name: 'Create rule' }).click();
           assert.equal((await insiderRule).status(), 201);
           await page.getByText('Dépôts AIR').first().waitFor();
-          await page.getByRole('button', { name: 'Évaluer maintenant' }).click();
-          await page.waitForFunction(() => document.querySelector('[aria-label="Déclenchements d’alertes"]')?.textContent.includes('Fixture Owner A'));
-          const insiderTable = await page.getByRole('region', { name: 'Déclenchements d’alertes' }).innerText();
-          assert.ok(insiderTable.includes('2 déclaration(s)') && insiderTable.includes('Fixture Owner B') && /codes : p, s/i.test(insiderTable), insiderTable);
+          await page.getByRole('button', { name: 'Evaluate now' }).click();
+          await page.waitForFunction(() => document.querySelector('[aria-label="Alert triggers"]')?.textContent.includes('Fixture Owner A'));
+          const insiderTable = await page.getByRole('region', { name: 'Alert triggers' }).innerText();
+          assert.ok(insiderTable.includes('2 filing(s)') && insiderTable.includes('Fixture Owner B') && /codes: p, s/i.test(insiderTable), insiderTable);
           assert.ok(!/suspect/i.test(insiderTable));
           assert.equal(await page.locator('a[href="https://www.sec.gov/Archives/fixture-a"]').count(), 1);
           // Suppression : refus de confirmation = aucune écriture.
@@ -109,10 +109,10 @@ const axeSource = process.env.AXE_TOOLS_DIR
   } finally {
     await browser.close();
   }
-  const report = { checked_at: new Date().toISOString(), base_url_kind: 'isolated-local-fixtures', data: 'fixture:browser-check (non réelles)', checks, page_errors: errors };
+  const report = { checked_at: new Date().toISOString(), base_url_kind: 'isolated-local-fixtures', data: 'fixture:browser-check (not real)', checks, page_errors: errors };
   if (process.argv[2]) fs.writeFileSync(process.argv[2], `${JSON.stringify(report, null, 2)}\n`);
   console.log(JSON.stringify(report, null, 2));
-  assert.equal(errors.length, 0, 'aucune erreur JS');
-  assert.ok(checks.every((c) => !c.overflow), 'aucun débordement horizontal global');
-  if (axeSource) assert.ok(checks.every((c) => c.axe_violations.length === 0), 'aucune violation axe');
+  assert.equal(errors.length, 0, 'no JS error');
+  assert.ok(checks.every((c) => !c.overflow), 'no global horizontal overflow');
+  if (axeSource) assert.ok(checks.every((c) => c.axe_violations.length === 0), 'no axe violation');
 })().catch((err) => { console.error(err); process.exit(1); });

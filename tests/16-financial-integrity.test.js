@@ -22,7 +22,7 @@ const quote = (ticker, date, close, extra = {}) => ({ ticker, date, close, sourc
 const proof = (date) => ({ close_verified_at: `${date}T19:00:00Z`, close_verification: 'Fixture : clôture officiellement attestée' });
 
 function makeDb() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-integrite-finance-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-integrite-finance-'));
   const db = openDatabase(path.join(tmp, 'test.db'));
   migrateUp(db);
   return { db, tmp, close() { closeDatabase(db); fs.rmSync(tmp, { recursive: true, force: true }); } };
@@ -76,16 +76,16 @@ test('Import : transactionnel, sans cours inventé, preuve validée et invalidé
     importMarketData(h.db, { companies: [], quotes: [quote('AAA.PA', '2026-11-30', 101)] }, { now: AS_OF });
     assert.equal(h.db.prepare('SELECT close_verified_at FROM quotes_daily').get().close_verified_at, null);
     assert.equal(findClosingQuote(h.db, 'AAA.PA', '2026-11-30', { now: AS_OF }), null);
-    assert.throws(() => importMarketData(h.db, { companies: [], quotes: [quote('AAA.PA', '2026-12-01', 110, { close_verified_at: '2026-12-01T10:00:00Z', close_verification: 'trop tôt' })] }, { now: AS_OF }), /Attestation/);
+    assert.throws(() => importMarketData(h.db, { companies: [], quotes: [quote('AAA.PA', '2026-12-01', 110, { close_verified_at: '2026-12-01T10:00:00Z', close_verification: 'trop tôt' })] }, { now: AS_OF }), /attestation/);
     assert.throws(() => importMarketData(h.db, { companies: [], quotes: [quote('AAA.PA', '2026-12-01', 110, { close_verified_at: '2026-12-02T19:00:00Z' })] }, { now: AS_OF }), /close_verification/);
-    assert.throws(() => importMarketData(h.db, { companies: [company('BBB.PA')], quotes: [quote('UNKNOWN.PA', '2026-11-30', 20)] }, { now: AS_OF }), /inconnue/);
+    assert.throws(() => importMarketData(h.db, { companies: [company('BBB.PA')], quotes: [quote('UNKNOWN.PA', '2026-11-30', 20)] }, { now: AS_OF }), /unknown company/);
     assert.equal(h.db.prepare("SELECT COUNT(*) AS n FROM companies WHERE ticker='BBB.PA'").get().n, 0, 'rollback intégral');
-    assert.throws(() => importMarketData(h.db, { companies: [], quotes: [quote('AAA.PA', '2026-02-30', 3)] }, { now: AS_OF }), /invalide/);
+    assert.throws(() => importMarketData(h.db, { companies: [], quotes: [quote('AAA.PA', '2026-02-30', 3)] }, { now: AS_OF }), /[Ii]nvalid/);
   } finally { h.close(); }
 });
 
 test('Résolution automatique des prévisions et signaux : rien sans clôture attestée, puis provenance conservée et idempotence', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-resolution-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-resolution-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, skipBootstrapSync: true, skipRecovery: true,
     configOverrides: { dbPath: path.join(tmp, 'test.db'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backup') } });
   try {
@@ -159,7 +159,7 @@ test('Reconstitution : cours attestés, pondérations observables, pas de perfor
     assert.equal(result.total_return, 2); assert.equal(result.max_drawdown, -12);
     assert.equal(result.observations, 3); assert.equal(result.cagr, null); assert.equal(result.volatility, null);
     assert.equal(result.sharpe, null); assert.equal(result.dividend_yield, null); assert.equal(result.vs_benchmark, null);
-    assert.match(result.methodology.limitations.join(' '), /biais d’anticipation/);
+    assert.match(result.methodology.limitations.join(' '), /look-ahead and selection bias/);
     h.db.prepare("UPDATE companies SET currency='USD' WHERE ticker='BBB.PA'").run();
     const mixed = historicalBacktest(h.db, allocations, { now: AS_OF });
     assert.equal(mixed.methodology.status, 'incompatible_currencies'); assert.equal(mixed.total_return, null);
@@ -179,19 +179,19 @@ test('Rapport : données absentes explicites, aucune valeur ou agenda de substit
     const rep = await generateWeeklyReport(h.db, null, { now: AS_OF, sourcesHealth: { mode: 'local', sourcesDown: [] } });
     assert.equal(rep.validation.valid, true, rep.validation.errors.join(' ; '));
     assert.equal(rep.status, 'incomplet'); assert.ok(rep.validation.word_count >= 1200);
-    assert.match(rep.markdown, /Cours absent : AAA\.PA/);
-    assert.match(rep.markdown, /Aucun événement enregistré dans cette fenêtre/);
-    assert.match(rep.markdown, /aucune valeur de substitution/i);
+    assert.match(rep.markdown, /Price missing: AAA\.PA/);
+    assert.match(rep.markdown, /No event recorded in this window/);
+    assert.match(rep.markdown, /no substitute value/i);
     assert.doesNotMatch(rep.markdown, /100 EUR|annonce BCE figée/i);
-    await assert.rejects(generateWeeklyReport(h.db, null, { now: AS_OF, weekIso: '2025-W01' }), /semaine courante/);
+    await assert.rejects(generateWeeklyReport(h.db, null, { now: AS_OF, weekIso: '2025-W01' }), /current week/);
   } finally { h.close(); }
 });
 
 test('Parseurs et transport : date et OHLC absents ne sont pas fabriqués ; erreurs réseau sans URL secrète', async () => {
   const q = parseStooqCsv('Date,Open,High,Low,Close,Volume\n2026-12-01,,,,10,\n', 'AAA.PA');
   assert.equal(q.open, null); assert.equal(q.high, null); assert.equal(q.low, null); assert.equal(q.volume, null);
-  assert.throws(() => parseStooqCsv('Date,Close\n,10', 'AAA.PA'), /Date de cours/);
-  assert.throws(() => parseYahooChart({ chart: { result: [{ meta: { regularMarketPrice: 10 } }] } }, 'AAA.PA'), /Date de cours/);
+  assert.throws(() => parseStooqCsv('Date,Close\n,10', 'AAA.PA'), /price date/);
+  assert.throws(() => parseYahooChart({ chart: { result: [{ meta: { regularMarketPrice: 10 } }] } }, 'AAA.PA'), /price date/);
   const secret = 'jeton-confidentiel-ici';
   await assert.rejects(fetchText(`https://exemple.test/?token=${secret}`, { fetchImpl: async () => { throw new Error(`URL ${secret}`); } }),
     (err) => !err.message.includes(secret));
@@ -200,7 +200,7 @@ test('Parseurs et transport : date et OHLC absents ne sont pas fabriqués ; erre
 });
 
 test('Résolution manuelle non attestée : information conservée mais sans leçon ni calibration', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-manuel-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-manuel-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, skipBootstrapSync: true, skipRecovery: true,
     configOverrides: { dbPath: path.join(tmp, 'test.db'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backup') } });
   try {
@@ -302,7 +302,7 @@ test('Stratégies : volatilité de sélection absente si historique court, calcu
     const short = await proposeStrategy(h.db, null, { name: 'Historique court', horizon: '3A' });
     assert.equal(short.allocations[0].volatility, null);
     assert.deepEqual(short.run.methodology.selection_missing_volatility, ['AAA.PA']);
-    assert.match(short.run.methodology.limitations.join(' '), /niveau de risque demandé ne peut pas être vérifié/);
+    assert.match(short.run.methodology.limitations.join(' '), /requested risk level cannot be verified/);
     importMarketData(h.db, { companies: [], quotes: quotes.slice(3) }, { now });
     const regular = await proposeStrategy(h.db, null, { name: 'Historique régulier', horizon: '3A' });
     assert.ok(Number.isFinite(regular.allocations[0].volatility));
@@ -311,7 +311,7 @@ test('Stratégies : volatilité de sélection absente si historique court, calcu
 });
 
 test('Stratégies : provenance de sélection propagée et volatilité non inventée à partir de cours non attestés', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-strategie-provenance-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-strategie-provenance-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, skipBootstrapSync: true, skipRecovery: true,
     configOverrides: { dbPath: path.join(tmp, 'test.db'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'backup') } });
   try {
@@ -330,7 +330,7 @@ test('Stratégies : provenance de sélection propagée et volatilité non invent
     const listed = listStrategies(ctx.db).find((item) => item.id === generated.id);
     assert.equal(listed.methodology.demo_data, true);
     const note = fs.readFileSync(path.join(tmp, 'vault', '07_Strategies', `STRAT--${generated.slug}.md`), 'utf8');
-    assert.match(note, /données de démonstration/i);
+    assert.match(note, /demo data/i);
   } finally { ctx.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 

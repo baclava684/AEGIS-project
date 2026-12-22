@@ -5,7 +5,7 @@
 // (évaluation + récupération de paramètres par fit).
 //
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 Meridian. Portions derived from Vibe-Trading
+// Copyright (c) 2026 AEGIS. Portions derived from Vibe-Trading
 // (https://github.com/HKUDS/Vibe-Trading, MIT).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -69,9 +69,9 @@ describe('quant.fixedincome — conventions de day count', () => {
     // Format de date et convention inconnus.
     assert.throws(() => yearFraction('01/01/2024', '2024-02-01'), /YYYY-MM-DD/);
     assert.throws(() => yearFraction('2024-01-01', '2024-02-01', '30/365'),
-      /day_count inconnu/);
+      /unknown day_count/);
     // Date calendriaire invalide (31 février).
-    assert.throws(() => yearFraction('2024-02-31', '2024-03-01'), /invalide/);
+    assert.throws(() => yearFraction('2024-02-31', '2024-03-01'), /[Ii]nvalid/);
   });
 });
 
@@ -81,17 +81,17 @@ describe('quant.fixedincome — cash-flows, prix, YTM', () => {
     assert.deepEqual(periods, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     assert.equal(amounts[0], 2.5);
     assert.equal(amounts[9], 102.5);
-    assert.throws(() => bondCashflows(0, COUPON, N, FREQ), /strictement positif/);
-    assert.throws(() => bondCashflows(FACE, COUPON, 2.5, FREQ), /entier/);
-    assert.throws(() => bondCashflows(FACE, COUPON, N, 0), /strictement positif/);
-    assert.throws(() => bondCashflows(NaN, COUPON, N, FREQ), /doit être fini/);
+    assert.throws(() => bondCashflows(0, COUPON, N, FREQ), /strictly positive/);
+    assert.throws(() => bondCashflows(FACE, COUPON, 2.5, FREQ), /integer/);
+    assert.throws(() => bondCashflows(FACE, COUPON, N, 0), /strictly positive/);
+    assert.throws(() => bondCashflows(NaN, COUPON, N, FREQ), /must be finite/);
   });
 
   it('accruedInterest : endpoints, prorata et bornes du règlement', () => {
     assert.equal(accruedInterest(FACE, COUPON, FREQ, '2024-01-01', '2024-01-01', '2024-07-01'), 0);
     assert.equal(accruedInterest(FACE, COUPON, FREQ, '2024-01-01', '2024-04-01', '2024-07-01'), 1.25);
     assert.equal(accruedInterest(FACE, COUPON, FREQ, '2024-01-01', '2024-07-01', '2024-07-01'), 2.5);
-    assert.throws(() => accruedInterest(FACE, COUPON, FREQ, '2024-01-01', '2024-08-01', '2024-07-01'), /doit tomber/);
+    assert.throws(() => accruedInterest(FACE, COUPON, FREQ, '2024-01-01', '2024-08-01', '2024-07-01'), /must fall/);
   });
 
   it('bondPrice oracle + compounding continue + gardes', () => {
@@ -106,7 +106,7 @@ describe('quant.fixedincome — cash-flows, prix, YTM', () => {
     // 1 + y/f ≤ 0 refusé, compounding inconnu refusé.
     assert.throws(() => bondPrice(FACE, COUPON, -3, N, FREQ), /1 \+ ytm\/freq/);
     assert.throws(() => bondPrice(FACE, COUPON, YTM, N, FREQ, 'annual'),
-      /compounding inconnu/);
+      /unknown compounding/);
     // Prix nette > par souscoupon, < par surcoupon.
     assert.ok(bondPrice(FACE, COUPON, 0.08, N, FREQ) < FACE);
     assert.ok(bondPrice(FACE, COUPON, 0.02, N, FREQ) > FACE);
@@ -125,10 +125,10 @@ describe('quant.fixedincome — cash-flows, prix, YTM', () => {
     const contBack = ytmSolve(contPrice, FACE, COUPON, N, FREQ, 'continuous');
     assert.ok(Math.abs(contBack - YTM) < 1e-9);
     // Aucun prix atteignable dans le bracket → refus nommé.
-    assert.throws(() => ytmSolve(-5, FACE, COUPON, N, FREQ), /aucun rendement/);
+    assert.throws(() => ytmSolve(-5, FACE, COUPON, N, FREQ), /no yield/);
     assert.throws(() => ytmSolve(10, FACE, COUPON, N, FREQ, 'discrete', [5, 1]),
-      /croissant/);
-    assert.throws(() => ytmSolve(NaN, FACE, COUPON, N, FREQ), /doit être fini/);
+      /increasing/);
+    assert.throws(() => ytmSolve(NaN, FACE, COUPON, N, FREQ), /must be finite/);
   });
 });
 
@@ -150,7 +150,7 @@ describe('quant.fixedincome — durées, convexité, KRD, DV01', () => {
     const dvHalf = dv01(FACE, COUPON, YTM, N, FREQ, 500_000);
     assert.ok(Math.abs(dvHalf - BOND.dv01 / 2) < 1e-9);
     assert.throws(() => dv01(0, COUPON, YTM, N, FREQ), /non-zero/);
-    assert.throws(() => dv01(FACE, COUPON, YTM, N, FREQ, NaN), /doit être fini/);
+    assert.throws(() => dv01(FACE, COUPON, YTM, N, FREQ, NaN), /must be finite/);
   });
 
   it('keyRateDuration : oracle complet + somme = durée modifiée + gardes', () => {
@@ -173,11 +173,11 @@ describe('quant.fixedincome — durées, convexité, KRD, DV01', () => {
     assert.ok(Math.abs(customSum - BOND.modified) < 1e-12);
     // Gardes.
     assert.throws(() => keyRateDuration(FACE, COUPON, YTM, N, FREQ, []),
-      /au moins un tenor/);
+      /at least one tenor/);
     assert.throws(() => keyRateDuration(FACE, COUPON, YTM, N, FREQ, [2, 1]),
-      /strictement croissants/);
+      /strictly increasing/);
     assert.throws(() => keyRateDuration(FACE, COUPON, YTM, N, FREQ, [1, NaN]),
-      /doit être fini/);
+      /must be finite/);
     assert.ok(DEFAULT_KEY_RATE_TENORS.length === 9);
   });
 
@@ -187,9 +187,9 @@ describe('quant.fixedincome — durées, convexité, KRD, DV01', () => {
     // Oracle : 4.410690068161836 (différence finie 1 bp vs analytique).
     assert.ok(Math.abs(eff - 4.410690068161836) < 1e-9, String(eff));
     assert.ok(Math.abs(eff - BOND.modified) / BOND.modified < 1e-6);
-    assert.throws(() => effectiveDuration(reprice, YTM, 0), /strictement positif/);
+    assert.throws(() => effectiveDuration(reprice, YTM, 0), /strictly positive/);
     assert.throws(() => effectiveDuration(() => 0, YTM), /base price is zero/);
-    assert.throws(() => effectiveDuration(reprice, NaN), /doit être fini/);
+    assert.throws(() => effectiveDuration(reprice, NaN), /must be finite/);
   });
 });
 
@@ -218,7 +218,7 @@ describe('quant.fixedincome — courbes Nelson-Siegel / Svensson', () => {
     });
     // Gardes : decay non positif, beta non fini, maturité négative.
     assert.throws(() => nelsonSiegel(1, 0.03, -0.02, 0.01, 0), /must be positive/);
-    assert.throws(() => nelsonSiegel(1, NaN, -0.02, 0.01, 1.5), /doit être fini/);
+    assert.throws(() => nelsonSiegel(1, NaN, -0.02, 0.01, 1.5), /must be finite/);
     assert.throws(() => nelsonSiegel(-1, 0.03, -0.02, 0.01, 1.5),
       /non-negative/);
     assert.throws(() => svensson(1, 0.03, -0.02, 0.01, 0.005, 1.5, -8),
@@ -263,11 +263,11 @@ describe('quant.fixedincome — courbes Nelson-Siegel / Svensson', () => {
     assert.ok(Math.abs(l2 - 8.0) < 1e-3, String(l2));
     assert.ok(fit.rmse < 1e-9, String(fit.rmse));
     // Gardes.
-    assert.throws(() => fitYieldCurve(tau, yields, 'vasicek'), /inconnu/);
+    assert.throws(() => fitYieldCurve(tau, yields, 'vasicek'), /unknown/);
     assert.throws(() => fitYieldCurve([1, 2], [0.01], 'nelson_siegel'),
-      /même longueur/);
+      /same length/);
     assert.throws(() => fitYieldCurve([1, 2], [0.01, NaN], 'nelson_siegel'),
-      /doit être fini/);
+      /must be finite/);
     assert.throws(() => fitYieldCurve([0, 1, 2, 3, 4, 5], [1, 2, 3, 4, 5, 6],
       'nelson_siegel'), /strictly positive/);
     assert.throws(() => fitYieldCurve([1, 2, 3], [0.01, 0.02, 0.03],

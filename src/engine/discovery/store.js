@@ -148,7 +148,7 @@ export class ResearchStore {
     this.db.exec('PRAGMA busy_timeout = 5000;');
     this.db.exec(SCHEMA);
     this.setMeta('schema_version', '1');
-    this.setMeta('engine', 'meridien-discovery');
+    this.setMeta('engine', 'aegis-discovery');
   }
 
   now() { return this.clock(); }
@@ -275,7 +275,7 @@ export class ResearchStore {
   }
 
   setStatus(experimentId, status, details = {}) {
-    if (!['validated', 'rejected', 'archived'].includes(status)) throw new RangeError(`Statut de recherche inconnu : ${status}`);
+    if (!['validated', 'rejected', 'archived'].includes(status)) throw new RangeError(`Unknown research status: ${status}`);
     const result = this.db.prepare('UPDATE experiments SET status=? WHERE id=?').run(status, experimentId);
     if (result.changes) this.recordEvent(experimentId, status, details);
     return result.changes > 0;
@@ -389,7 +389,7 @@ export class ResearchStore {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const existing = this.db.prepare('SELECT * FROM holdout_access WHERE dataset_id=?').get(datasetId);
-      if (existing) throw new Error(`Holdout déjà réservé pour ${datasetId}.`);
+      if (existing) throw new Error(`Holdout already reserved for ${datasetId}.`);
       this.db.prepare('INSERT INTO holdout_access(dataset_id,candidate_id,accessed_at,status) VALUES (?,?,?,?)')
         .run(datasetId, candidateId, this.now(), 'reserved');
       this.db.exec('COMMIT');
@@ -404,7 +404,7 @@ export class ResearchStore {
 
   completeHoldoutAccess(datasetId, { status, result = null, error = null }) {
     const row = this.db.prepare('SELECT result_json FROM holdout_access WHERE dataset_id=?').get(datasetId);
-    if (!row) throw new Error('Aucun accès holdout réservé.');
+    if (!row) throw new Error('No reserved holdout access.');
     this.db.prepare('UPDATE holdout_access SET status=?, result_json=?, error=? WHERE dataset_id=?')
       .run(status, result === null ? row.result_json : canonicalize(result), error, datasetId);
   }

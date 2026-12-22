@@ -8,7 +8,7 @@
 
 const ISIN_RE = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
 const LEI_RE = /^[A-Z0-9]{18}[0-9]{2}$/;
-const USER_AGENT = 'Meridien/1.0 (+https://meridien.local)';
+const USER_AGENT = 'AEGIS/1.0 (+https://aegis.local)';
 export const GLEIF_URL = 'https://api.gleif.org/api/v1/lei-records';
 export const OPENFIGI_URL = 'https://api.openfigi.com/v3/mapping';
 const MAX_JOBS_PER_BATCH = 10;
@@ -63,12 +63,12 @@ export function parseGleifRecords(payload) {
 /** Retourne le premier enregistrement ACTIVE s'il existe, sinon le premier ; `null` si rien. */
 export async function lookupLeiByIsin({ isin, fetchText, fetchImpl = fetch, timeoutMs = 10_000 } = {}) {
   const code = String(isin || '').trim().toUpperCase();
-  if (!isValidIsin(code)) throw new Error('ISIN invalide.');
-  if (typeof fetchText !== 'function') throw new Error('fetchText requis.');
+  if (!isValidIsin(code)) throw new Error('Invalid ISIN.');
+  if (typeof fetchText !== 'function') throw new Error('fetchText required.');
   const url = `${GLEIF_URL}?filter[isin]=${encodeURIComponent(code)}`;
   const text = await fetchText(url, { fetchImpl, timeoutMs, headers: { Accept: 'application/vnd.api+json' } });
   let payload;
-  try { payload = JSON.parse(text); } catch { throw new Error('Réponse GLEIF illisible.'); }
+  try { payload = JSON.parse(text); } catch { throw new Error('Unreadable GLEIF response.'); }
   const records = parseGleifRecords(payload);
   if (!records.length) return { isin: code, lei: null, legal_name: null, status: null, jurisdiction: null };
   const best = records.find((r) => r.status === 'ACTIVE') || records[0];
@@ -110,12 +110,12 @@ export async function postJson(url, body, { fetchImpl = fetch, timeoutMs = 10_00
       redirect: 'error',
       signal: controller.signal,
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status} de la source`);
+    if (!res.ok) throw new Error(`HTTP ${res.status} from the source`);
     return await res.text();
   } catch (err) {
-    if (err && err.name === 'AbortError') throw new Error(`Timeout ${timeoutMs} ms de la source`);
-    if (/^HTTP \d{3} de la source$/.test(err?.message || '')) throw err;
-    throw new Error('Connexion ou réponse de la source indisponible.');
+    if (err && err.name === 'AbortError') throw new Error(`Source timeout after ${timeoutMs} ms`);
+    if (/^HTTP \d{3} from the source$/.test(err?.message || '')) throw err;
+    throw new Error('Source connection or response unavailable.');
   } finally {
     clearTimeout(timer);
   }
@@ -146,7 +146,7 @@ export async function mapIsinsToFigi({
     try {
       const text = await post(OPENFIGI_URL, body, { fetchImpl, timeoutMs, headers });
       let payload;
-      try { payload = JSON.parse(text); } catch { throw new Error('Réponse OpenFIGI illisible.'); }
+      try { payload = JSON.parse(text); } catch { throw new Error('Unreadable OpenFIGI response.'); }
       items.push(...parseOpenFigi(payload, batch));
     } catch {
       failed.push(...batch.map((j) => j.isin));

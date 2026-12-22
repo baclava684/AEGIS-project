@@ -38,7 +38,7 @@ function makeBars(count = 900, { start = '2020-01-01', seed = 12345 } = {}) {
   return bars;
 }
 
-function tempDir(prefix = 'meridien-research-') {
+function tempDir(prefix = 'aegis-research-') {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
@@ -62,7 +62,7 @@ test('research.features : qualité, dates de cutoff, formules OHLCV et NaN avant
   assert.ok(Number.isFinite(matrix.features.rsi_14d[15]));
   assert.equal(matrix.definitions.momentum_5d.mathematical_definition, 'm_t(5) = C_t / C_(t-5) - 1');
   assert.equal(matrix.definitions.range_pct_1d.point_in_time_safe, true);
-  assert.match(matrix.definitions.range_pct_1d.mathematical_definition, /proxy OHLC et non spread coté/);
+  assert.match(matrix.definitions.range_pct_1d.mathematical_definition, /OHLC proxy, not a quoted spread/);
   assert.match(matrix.dataset_version, /^sha256:[a-f0-9]{64}$/);
 });
 
@@ -119,8 +119,8 @@ test('research.expressions : DSL fermé, canonicalisation, interactions et éval
   const lag = evaluateExpression({ op: 'lag', arg: { type: 'feature', name: 'a' }, window: 2 }, features);
   assert.ok(Number.isNaN(lag[1]));
   assert.equal(lag[2], 1);
-  assert.throws(() => evaluateExpression({ op: 'constructor', arg: { type: 'feature', name: 'a' } }, features), /Opérateur interdit/);
-  assert.throws(() => evaluateExpression({ type: 'feature', name: 'missing' }, features), /Feature introuvable/);
+  assert.throws(() => evaluateExpression({ op: 'constructor', arg: { type: 'feature', name: 'a' } }, features), /Forbidden operator/);
+  assert.throws(() => evaluateExpression({ type: 'feature', name: 'missing' }, features), /Feature not found/);
   const described = describeExpression({ op: 'mul', left: expression.left, right: expression.right }, {
     a: { source_data: ['quotes_daily.close'], lookback_observations: 2, point_in_time_safe: true },
     b: { source_data: ['quotes_daily.volume'], lookback_observations: 3, point_in_time_safe: true },
@@ -203,11 +203,11 @@ test('research.validation : les barres désordonnées, dates dupliquées ou date
     ['2024-01-02', '2024-01-03'],
     ['2024-01-03', '2024-01-04'],
   ]);
-  assert.throws(() => buildForwardReturnSamples([...ascending].reverse(), 1), /non chronologique/);
-  assert.throws(() => buildForwardReturnSamples([ascending[0], ascending[0], ascending[2]], 1), /date dupliquée/);
+  assert.throws(() => buildForwardReturnSamples([...ascending].reverse(), 1), /not chronological/);
+  assert.throws(() => buildForwardReturnSamples([ascending[0], ascending[0], ascending[2]], 1), /duplicate date/);
   assert.throws(() => buildForwardReturnSamples([
     ascending[0], { date: '2024-02-30', close: 101 }, ascending[2],
-  ], 1), /Date de barre invalide/);
+  ], 1), /Invalid bar date/);
 });
 
 test('research.validation : walk-forward chronologique purgé, holdout séparé et coûts', () => {
@@ -307,7 +307,7 @@ test('research.registry : enregistre les candidats positifs/négatifs, les featu
 });
 
 test('research API : registre privé, écriture admin-only et validation de budget', async () => {
-  const tmp = tempDir('meridien-research-api-');
+  const tmp = tempDir('aegis-research-api-');
   const ctx = await createAppContext({
     startScheduler: false, silentLogs: true, skipBootstrapSync: true, skipRecovery: true, skipSeed: true,
     configOverrides: {

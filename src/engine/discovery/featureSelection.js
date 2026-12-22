@@ -319,7 +319,7 @@ function medianImputer(X, indices, featureCount) {
  * Ajustement sur `trainIndices` uniquement, standardisation incluse.
  */
 export function fitPca(X, trainIndices, { components = 5, iterations = 200, tolerance = 1e-9 } = {}) {
-  if (!trainIndices.length) throw new RangeError('ACP : échantillon vide.');
+  if (!trainIndices.length) throw new RangeError('PCA: empty sample.');
   const featureCount = X[0]?.length || 0;
   const count = Math.min(components, featureCount);
   const medians = medianImputer(X, trainIndices, featureCount);

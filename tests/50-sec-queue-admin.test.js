@@ -78,7 +78,7 @@ test('SEC file : lecture bornée, filtre vide avec fenêtre ancienne et validati
 });
 
 test('SEC file HTTP : admin/CSRF obligatoires même en démo, confirmation et conflit, aucune collecte',async()=>{
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'meridien-sec-review-'));
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'aegis-sec-review-'));
   const ctx=await createAppContext({startScheduler:false,skipSeed:true,silentLogs:true,configOverrides:{dbPath:path.join(tmp,'db.sqlite'),vaultPath:path.join(tmp,'vault'),vaultBackupDir:path.join(tmp,'backup'),requireAuthForWrites:false,enableLiveFetch:false,enableLlm:false}});
   const body=fixture(ctx.db),admin=ctx.security.createApiKey({name:'review admin fixture',scopes:['admin:jobs']}),reader=ctx.security.createApiKey({name:'review reader fixture',scopes:['read:data']});
   const adminKey=admin.rawKey||admin.key,readerKey=reader.rawKey||reader.key;
@@ -106,7 +106,7 @@ test('SEC file HTTP : admin/CSRF obligatoires même en démo, confirmation et co
     const login=await fetch(`${base}/api/v1/auth/login`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({api_key:adminKey})});
     const cookie=login.headers.get('set-cookie').split(';')[0];
     assert.equal((await post(body,{Cookie:cookie})).status,403);
-    const accepted=await post(body,{Cookie:cookie,'X-Requested-With':'meridien-spa'});assert.equal(accepted.status,200);
+    const accepted=await post(body,{Cookie:cookie,'X-Requested-With':'aegis-spa'});assert.equal(accepted.status,200);
     assert.equal((await accepted.json()).download_started,false);
     assert.equal((await post(body,auth)).status,409);
     assert.equal(ctx.db.prepare('SELECT COUNT(*) AS n FROM insider_transactions').get().n,0);
@@ -116,7 +116,7 @@ test('SEC file HTTP : admin/CSRF obligatoires même en démo, confirmation et co
 });
 
 test('SEC file HTTP : échec audit masqué au client sans remise en attente partielle',async()=>{
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'meridien-sec-review-error-'));
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'aegis-sec-review-error-'));
   const ctx=await createAppContext({startScheduler:false,skipSeed:true,silentLogs:true,configOverrides:{dbPath:path.join(tmp,'db.sqlite'),vaultPath:path.join(tmp,'vault'),vaultBackupDir:path.join(tmp,'backup'),enableLiveFetch:false,enableLlm:false}});
   const body=fixture(ctx.db),admin=ctx.security.createApiKey({name:'review fixture',scopes:['admin:jobs']});
   ctx.db.exec("CREATE TRIGGER refuse_review_audit BEFORE INSERT ON audit_log BEGIN SELECT RAISE(ABORT,'private fixture detail'); END");

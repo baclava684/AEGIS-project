@@ -1,13 +1,13 @@
-# ADR-005 : Sélection des sources, conformité légale et redondance
+# ADR-005: Source selection, legal compliance and redundancy
 
-- **Statut** : Accepté
-- **Date** : 2026-12-01
+- **Status**: Accepted
+- **Date**: 2026-12-01
 
-## Contexte
-Les données financières et communautaires sont soumises à des licences et conditions d'utilisation strictes.
+## Context
+Financial and community data are subject to strict licences and terms of use.
 
-## Décision
-- Redondance imposée : 2 sources de cours (`quotes_primary`, `quotes_fallback`) et 3 flux d'actualités RSS indépendants (`news_rss_1..3`).
-- Aucune source protégée par paywall ou captcha n'est contournée : les connecteurs payants ou authentifiés sont déclarés dans `.env.example` et activés uniquement lorsque l'utilisateur fournit ses accès légitimes.
-- Discord : uniquement serveurs où l'utilisateur est membre avec accès autorisé (`bot_official` ou `authorized_export`).
-- En l'absence de configuration live (`ENABLE_LIVE_FETCH=false`), l'application fonctionne de manière déterministe sur sa base locale et signale explicitement la provenance de chaque donnée.
+## Decision
+- Required redundancy: 2 price sources (`quotes_primary`, `quotes_fallback`) and 3 independent RSS news feeds (`news_rss_1..3`).
+- No source protected by a paywall or captcha is circumvented: paid or authenticated connectors are declared in `.env.example` and enabled only when the user provides their legitimate access.
+- Discord: only servers where the user is a member with authorized access (`bot_official` or `authorized_export`).
+- Without live configuration (`ENABLE_LIVE_FETCH=false`), the application works deterministically on its local database and explicitly reports the provenance of each data item.

@@ -39,7 +39,7 @@ import { buildMacroSnapshot } from '../src/engine/macroSnapshot.js';
 import { PROVIDER_CATALOG } from '../src/ingestion/providerRegistry.js';
 
 function makeTempDb() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-hyperscale-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-hyperscale-'));
   const db = openDatabase(path.join(dir, 'hs.db'));
   migrateUp(db);
   return {
@@ -251,7 +251,7 @@ test('Catalogue 31 providers, backfill parallèle & API /capacity + /consensus/b
   assert.equal(PROVIDER_CATALOG.filter((p) => p.auth_type !== 'api_key').length, 22);
   assert.equal(PROVIDER_CATALOG.filter((p) => p.auth_type === 'api_key').length, 9);
 
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-hs-api-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-hs-api-'));
   const ctx = await createAppContext({
     startScheduler: false,
     skipBootstrapSync: true,

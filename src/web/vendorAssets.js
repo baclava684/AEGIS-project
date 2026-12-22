@@ -52,12 +52,12 @@ export function sendVendorAsset(res, pathname) {
   const lib = loadLib(m[1]);
   if (!lib.manifest || lib.manifest.version !== m[2]) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
-    res.end('Bibliothèque introuvable.');
+    res.end('Library not found.');
     return true;
   }
   if (!lib.ok) {
     res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
-    res.end('Intégrité de la bibliothèque non vérifiée : fichier refusé.');
+    res.end('Library integrity not verified: file refused.');
     return true;
   }
   res.writeHead(200, {
@@ -90,7 +90,7 @@ export function sendFontAsset(res, pathname) {
   }
   if (!body) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
-    res.end('Police introuvable ou intégrité non vérifiée.');
+    res.end('Font not found or integrity not verified.');
     return true;
   }
   res.writeHead(200, {

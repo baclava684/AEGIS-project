@@ -1,5 +1,5 @@
 {
-  "model": "meridien-event-simulation-benchmark",
+  "model": "aegis-event-simulation-benchmark",
   "version": "1.0.0",
   "mode": "research_synthetic_only",
   "real_orders_enabled": false,
@@ -492,7 +492,7 @@
   },
   "run_cards": {
     "buy_and_hold_equal": {
-      "schema": "meridien-run-card/v1",
+      "schema": "aegis-run-card/v1",
       "run_id": "run_2bffd38172f3a9e3",
       "created_at": "2026-12-03T00:00:00.000Z",
       "mode": "research_backtest_only",
@@ -588,7 +588,7 @@
       ]
     },
     "equal_weight_monthly": {
-      "schema": "meridien-run-card/v1",
+      "schema": "aegis-run-card/v1",
       "run_id": "run_b3e9dfb2f50329f5",
       "created_at": "2026-12-03T00:00:00.000Z",
       "mode": "research_backtest_only",
@@ -684,7 +684,7 @@
       ]
     },
     "momentum_63_top2": {
-      "schema": "meridien-run-card/v1",
+      "schema": "aegis-run-card/v1",
       "run_id": "run_d6ef74e9f6d6b8b9",
       "created_at": "2026-12-03T00:00:00.000Z",
       "mode": "research_backtest_only",
@@ -780,7 +780,7 @@
       ]
     },
     "inverse_volatility_63": {
-      "schema": "meridien-run-card/v1",
+      "schema": "aegis-run-card/v1",
       "run_id": "run_04c852389ac2f318",
       "created_at": "2026-12-03T00:00:00.000Z",
       "mode": "research_backtest_only",

@@ -60,7 +60,7 @@ export class CircuitBreaker {
 
   async execute(fn, now = Date.now()) {
     if (!this.canRequest(now)) {
-      const err = new Error(`Circuit breaker OPEN pour la source ${this.name}`);
+      const err = new Error(`Circuit breaker OPEN for source ${this.name}`);
       err.code = 'CIRCUIT_OPEN';
       throw err;
     }

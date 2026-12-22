@@ -149,7 +149,7 @@ test('parameterGrid et sensibilité : distribution, pas classement trompeur', ()
   });
   assert.equal(result.trials.length, 2);
   assert.equal(result.summary.total_return_pct.n, 2);
-  assert.match(result.warning, /surapprentissage/);
+  assert.match(result.warning, /overfitting/);
 });
 
 test('sensibilité aux coûts : les frais dégradent le résultat à stratégie identique', () => {
@@ -264,7 +264,7 @@ test('harness : une série non chronologique est rejetée au lieu d’être lue 
     horizonDays: 2,
     stepDays: 1,
     warmup: 2,
-  }), /non chronologique/);
+  }), /not chronological/);
 });
 
 test('compareModels : direction null = absence d’appel, paire exclue', () => {

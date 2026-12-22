@@ -39,13 +39,13 @@ export function lastFinalDate(now = new Date()) {
   return zonedParts(now, TIMEZONE).hour >= SESSION_FINAL_HOUR ? today : addCalendarDays(today, -1);
 }
 
-export function createPortfolio(db, { name = 'Portefeuille simulé', initialCash, now = new Date() } = {}) {
-  if (typeof name !== 'string' || !name.trim() || name.length > 80) throw fail('Nom requis (80 caractères maximum).');
-  if (typeof initialCash !== 'number' || !Number.isFinite(initialCash) || initialCash < 1_000 || initialCash > 100_000_000) throw fail('Capital virtuel requis, entre 1 000 et 100 000 000 EUR.');
+export function createPortfolio(db, { name = 'Simulated portfolio', initialCash, now = new Date() } = {}) {
+  if (typeof name !== 'string' || !name.trim() || name.length > 80) throw fail('Name required (80 characters maximum).');
+  if (typeof initialCash !== 'number' || !Number.isFinite(initialCash) || initialCash < 1_000 || initialCash > 100_000_000) throw fail('Virtual capital required, between 1,000 and 100,000,000 EUR.');
   const at = now.toISOString();
   const today = marketDate(now, TIMEZONE);
   return inTransaction(db, () => {
-    if (openPortfolio(db)) throw fail('Un portefeuille simulé est déjà ouvert : archivez-le avant d’en créer un autre.', 409);
+    if (openPortfolio(db)) throw fail('A simulated portfolio is already open: archive it before creating another one.', 409);
     const id = newId('ppf');
     const cash = cents(initialCash);
     db.prepare(`INSERT INTO paper_portfolios (id, name, initial_cash, cash, peak_equity, start_date, last_session, created, updated)
@@ -60,7 +60,7 @@ export function archivePortfolio(db, { now = new Date() } = {}) {
   const at = now.toISOString();
   return inTransaction(db, () => {
     const pf = openPortfolio(db);
-    if (!pf) throw fail('Aucun portefeuille simulé ouvert.', 404);
+    if (!pf) throw fail('No simulated portfolio open.', 404);
     cancelOpenOrders(db, pf.id, () => true, 'portfolio_archived', at);
     db.prepare('UPDATE paper_portfolios SET archived_at = ?, updated = ? WHERE id = ?').run(at, at, pf.id);
     return { id: pf.id, archived_at: at };
@@ -108,22 +108,22 @@ export function portfolioView(db, pf, { now = new Date() } = {}) {
 }
 
 function normalizeOrder(input) {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) throw fail('Objet JSON requis.');
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw fail('JSON object required.');
   const ticker = String(input.ticker || '').trim().toUpperCase();
-  if (!/^[A-Z0-9.^_-]{1,32}$/.test(ticker)) throw fail('ticker invalide.');
-  if (!['buy', 'sell'].includes(input.side)) throw fail('side doit valoir buy ou sell.');
+  if (!/^[A-Z0-9.^_-]{1,32}$/.test(ticker)) throw fail('invalid ticker.');
+  if (!['buy', 'sell'].includes(input.side)) throw fail('side must be buy or sell.');
   const type = input.type ?? 'market';
-  if (!['market', 'limit', 'stop'].includes(type)) throw fail('type doit valoir market, limit ou stop.');
-  if (!Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 100_000_000) throw fail('quantity doit être un entier positif.');
+  if (!['market', 'limit', 'stop'].includes(type)) throw fail('type must be market, limit or stop.');
+  if (!Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 100_000_000) throw fail('quantity must be a positive integer.');
   const price = (name, required) => {
-    if (!required) { if (input[name] != null) throw fail(`${name} n’est pas admis pour un ordre ${type}.`); return null; }
-    if (typeof input[name] !== 'number' || !(input[name] > 0) || !Number.isFinite(input[name])) throw fail(`${name} doit être un prix positif.`);
+    if (!required) { if (input[name] != null) throw fail(`${name} is not allowed for a ${type} order.`); return null; }
+    if (typeof input[name] !== 'number' || !(input[name] > 0) || !Number.isFinite(input[name])) throw fail(`${name} must be a positive price.`);
     return input[name];
   };
   const tif = input.time_in_force ?? 'day';
-  if (!['day', 'gtc'].includes(tif)) throw fail('time_in_force doit valoir day ou gtc.');
+  if (!['day', 'gtc'].includes(tif)) throw fail('time_in_force must be day or gtc.');
   const key = input.client_order_id;
-  if (typeof key !== 'string' || !/^[A-Za-z0-9._:-]{1,64}$/.test(key)) throw fail('client_order_id requis (1 à 64 caractères : lettres, chiffres, . _ : -).');
+  if (typeof key !== 'string' || !/^[A-Za-z0-9._:-]{1,64}$/.test(key)) throw fail('client_order_id required (1 to 64 characters: letters, digits, . _ : -).');
   return { ticker, side: input.side, type, quantity: input.quantity, limit_price: price('limit_price', type === 'limit'), stop_price: price('stop_price', type === 'stop'), time_in_force: tif, client_order_id: key };
 }
 
@@ -137,16 +137,16 @@ export function submitOrder(db, input, { actor, now = new Date(), origin = 'manu
   const at = now.toISOString();
   return inTransaction(db, () => {
     const pf = openPortfolio(db);
-    if (!pf) throw fail('Aucun portefeuille simulé ouvert.', 404);
+    if (!pf) throw fail('No simulated portfolio open.', 404);
     const existing = db.prepare('SELECT * FROM paper_orders WHERE portfolio_id = ? AND client_order_id = ?').get(pf.id, spec.client_order_id);
     if (existing) {
-      if (existing.request_hash !== hash) throw fail('client_order_id déjà utilisé pour un ordre différent.', 409);
+      if (existing.request_hash !== hash) throw fail('client_order_id already used for a different order.', 409);
       return { order: existing, duplicate: true };
     }
     const { policy, version } = currentPolicy(db);
     const view = portfolioView(db, pf, { now });
     const facts = marketFacts(db, spec.ticker, { now, heldTickers: view.positions.map((p) => p.ticker) });
-    if (!facts.known) throw fail(`Titre inconnu : ${spec.ticker}.`, 404);
+    if (!facts.known) throw fail(`Unknown stock: ${spec.ticker}.`, 404);
     // Le contrôle porte sur le prix le plus défavorable connu : un achat limite/stop au-dessus du cours compte à ce prix.
     const riskFacts = { ...facts, price: facts.price === null ? null : Math.max(facts.price, spec.limit_price || 0, spec.stop_price || 0) };
     const risk = evaluateOrder({ policy, portfolio: view, order: spec, market: riskFacts });
@@ -176,7 +176,7 @@ export function submitOrder(db, input, { actor, now = new Date(), origin = 'manu
 export function cancelOrder(db, id, { now = new Date() } = {}) {
   return inTransaction(db, () => {
     const order = db.prepare('SELECT * FROM paper_orders WHERE id = ?').get(id);
-    if (!order) throw fail('Ordre introuvable.', 404);
+    if (!order) throw fail('Order not found.', 404);
     if (order.status === 'cancelled') return order;
     transition(db, order, 'cancelled', { detail: 'user_request', at: now.toISOString() });
     return db.prepare('SELECT * FROM paper_orders WHERE id = ?').get(id);
@@ -185,12 +185,12 @@ export function cancelOrder(db, id, { now = new Date() } = {}) {
 
 /** Suspension, arrêt d'urgence ou reprise. La reprise est toujours une action humaine motivée. */
 export function setProtection(db, state, { actor, reason, now = new Date() }) {
-  if (!['active', 'suspended', 'shutdown'].includes(state)) throw fail('État de protection invalide.');
-  if (typeof reason !== 'string' || reason.trim().length < 5 || reason.length > 500) throw fail('Motif requis (5 à 500 caractères).');
+  if (!['active', 'suspended', 'shutdown'].includes(state)) throw fail('Invalid protection state.');
+  if (typeof reason !== 'string' || reason.trim().length < 5 || reason.length > 500) throw fail('Reason required (5 to 500 characters).');
   return inTransaction(db, () => {
     const pf = openPortfolio(db);
-    if (!pf) throw fail('Aucun portefeuille simulé ouvert.', 404);
-    if (pf.protection === 'shutdown' && state === 'suspended') throw fail('Arrêt d’urgence actif : seule une reprise explicite peut le lever.', 409);
+    if (!pf) throw fail('No simulated portfolio open.', 404);
+    if (pf.protection === 'shutdown' && state === 'suspended') throw fail('Emergency stop active: only an explicit resume can lift it.', 409);
     applyProtection(db, pf, state, { actor, reason: reason.trim(), at: now.toISOString() });
     // Reprise après drawdown : le sommet repart de la valeur courante, sinon la suspension se redéclencherait aussitôt.
     if (state === 'active' && pf.protection !== 'active') {
@@ -362,7 +362,7 @@ export function reconcile(db, { now = new Date(), enforce = true } = {}) {
     const at = now.toISOString();
     inTransaction(db, () => {
       db.prepare("INSERT INTO risk_events (portfolio_id, kind, actor, detail, at) VALUES (?, 'reconciliation_failed', 'risk-engine', ?, ?)").run(pf.id, JSON.stringify(issues).slice(0, 2000), at);
-      applyProtection(db, pf, 'suspended', { actor: 'risk-engine', reason: 'réconciliation en échec', at });
+      applyProtection(db, pf, 'suspended', { actor: 'risk-engine', reason: 'reconciliation failed', at });
     });
   }
   return { ok: issues.length === 0, issues };

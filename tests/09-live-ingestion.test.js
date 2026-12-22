@@ -17,7 +17,7 @@ import { hasVaultStructuralMarker } from '../src/vault/structural.js';
 const silentLogger = { info() {}, warn() {}, error() {} };
 
 function makeDb() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-live-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-live-'));
   const db = openDatabase(path.join(tmp, 'live.db'));
   migrateUp(db);
   seedDatabase(db);
@@ -30,14 +30,14 @@ const RSS_FIXTURE = `<?xml version="1.0" encoding="UTF-8"?>
   <item>
     <guid>air-1</guid>
     <title>Airbus signe un contrat majeur et relève sa guidance</title>
-    <link>https://meridien.local/news/air-1</link>
+    <link>https://aegis.local/news/air-1</link>
     <pubDate>Mon, 01 Dec 2026 08:30:00 GMT</pubDate>
     <description><![CDATA[<p>Airbus confirme une <b>hausse</b> des commandes et un record de livraisons.</p>]]></description>
   </item>
   <item>
     <guid>asml-2</guid>
     <title>Enquête réglementaire : nouvelle directive sur les licences d'exportation</title>
-    <link>https://meridien.local/news/asml-2</link>
+    <link>https://aegis.local/news/asml-2</link>
     <pubDate>Tue, 02 Dec 2026 10:00:00 GMT</pubDate>
     <description>Le ministère publie un décret qui durcit les contrôles pour ASML.AS.</description>
   </item>
@@ -53,7 +53,7 @@ test('Connecteurs live : parseurs purs (Stooq, chart JSON, RSS, flux JSON) et d�
     ticker: 'AIR.PA', date: '2026-12-01', open: 171.2, high: 173.4, low: 170.8, close: 172.9, volume: 1234567,
     source: 'quotes_primary:stooq-csv',
   });
-  assert.throws(() => parseStooqCsv('Date,Time,Open,High,Low,Close,Volume\nN/D,N/D,N/D,N/D,N/D,N/D,N/D\n', 'AIR.PA'), /Cours indisponible/);
+  assert.throws(() => parseStooqCsv('Date,Time,Open,High,Low,Close,Volume\nN/D,N/D,N/D,N/D,N/D,N/D,N/D\n', 'AIR.PA'), /Price unavailable/);
 
   const yahoo = parseYahooChart(JSON.stringify({
     chart: { result: [{ meta: { regularMarketPrice: 173.5, regularMarketTime: 1793520000 }, timestamp: [1793433600, 1793520000], indicators: { quote: [{ open: [170, 171], high: [172, 174], low: [169, 170.5], close: [171, 173.5], volume: [1000, 2000] }] } }] },
@@ -61,7 +61,7 @@ test('Connecteurs live : parseurs purs (Stooq, chart JSON, RSS, flux JSON) et d�
   assert.equal(yahoo.close, 173.5);
   assert.equal(yahoo.date, '2026-11-01');
   assert.equal(yahoo.source, 'quotes_fallback:chart-json');
-  assert.throws(() => parseYahooChart('{"chart":{"result":null,"error":{"description":"Not Found"}}}', 'AIR.PA'), /Aucune donnée de cours/);
+  assert.throws(() => parseYahooChart('{"chart":{"result":null,"error":{"description":"Not Found"}}}', 'AIR.PA'), /No price data/);
 
   const companies = [
     { ticker: 'AIR.PA', sector: 'Aéronautique & Défense', aliases_json: '["Airbus","A320"]' },
@@ -80,7 +80,7 @@ test('Connecteurs live : parseurs purs (Stooq, chart JSON, RSS, flux JSON) et d�
   assert.ok(items[1].sentiment < 0);
   // Id stable : reparser le même flux ne crée pas de doublon
   assert.deepEqual(parseRssFeed(RSS_FIXTURE, { sourceName: 'Dépêches', companies }).map((i) => i.id), items.map((i) => i.id));
-  assert.throws(() => parseRssFeed('<html>pas de flux</html>', { sourceName: 'x' }), /illisible ou vide/);
+  assert.throws(() => parseRssFeed('<html>pas de flux</html>', { sourceName: 'x' }), /Unreadable or empty RSS feed/);
 
   assert.deepEqual(detectTickers('Renforcement sur $TTE.PA et LVMH', [{ ticker: 'MC.PA', aliases_json: '["LVMH"]' }, { ticker: 'TTE.PA', aliases_json: '["Total"]' }]), ['MC.PA', 'TTE.PA']);
 
@@ -93,7 +93,7 @@ test('Connecteurs live : parseurs purs (Stooq, chart JSON, RSS, flux JSON) et d�
   assert.equal(divs[0].ex_date, '2027-04-20');
   const earns = normalizeEarnings([{ ticker: 'AIR.PA', period: '2026-Q4', datePublication: '2027-02-15', revenue: 18e9 }]);
   assert.equal(earns[0].id, 'earn_AIR.PA_2026-Q4');
-  assert.throws(() => normalizeDividends({ rows: [] }), /tableau JSON attendu/);
+  assert.throws(() => normalizeDividends({ rows: [] }), /JSON array expected/);
 });
 
 test('Connecteurs live : parseurs redondants FMP, Yahoo dividendes et Frankfurter', () => {
@@ -123,7 +123,7 @@ test('Connecteurs live : parseurs redondants FMP, Yahoo dividendes et Frankfurte
 
   const rates = parseFrankfurterRates({ date: '2026-12-02', base: 'EUR', rates: { USD: 1.089, GBP: 0.852 } });
   assert.deepEqual(rates, { date: '2026-12-02', base: 'EUR', rates: { USD: 1.089, GBP: 0.852 } });
-  assert.throws(() => parseFrankfurterRates('{"base":"EUR"}'), /incomplète/);
+  assert.throws(() => parseFrankfurterRates('{"base":"EUR"}'), /[Ii]ncomplete/);
 });
 
 test('Connecteurs live : adaptateurs réseau (fetch injecté), flux non configurés explicites, timeout', async () => {
@@ -176,12 +176,12 @@ test('Connecteurs live : adaptateurs réseau (fetch injecté), flux non configur
     await assert.rejects(adapters.news_rss_2(), /NEWS_RSS_N_URL/);
     const yahooDividends = await adapters.dividends_yahoo();
     assert.equal(yahooDividends.length, 16);
-    await assert.rejects(adapters.macro_frankfurter(), /indisponible/);
+    await assert.rejects(adapters.macro_frankfurter(), /[Uu]navailable/);
 
     // HTTP non OK, timeout, et jeton transmis au flux sous licence
     const failing = createLiveAdapters({ db, config: { ...config, quotesPrimaryUrl: 'https://boom.example/{ticker}', newsRssUrls: ['https://slow.example/feed', '', ''] }, fetchImpl });
     await assert.rejects(failing.quotes_primary('AIR.PA'), /HTTP 503/);
-    await assert.rejects(failing.news_rss_1(), /Timeout 30 ms/);
+    await assert.rejects(failing.news_rss_1(), /timeout after 30 ms/);
 
     const tokenCalls = [];
     await createLiveAdapters({
@@ -209,7 +209,7 @@ test('Ingestion : les adaptateurs live ne sont utilisés que si ENABLE_LIVE_FETC
     // Mode offline par défaut : adaptateurs locaux, provenance explicite
     const offline = new IngestionService({ db, logger: silentLogger });
     const local = await offline.fetchQuote('AIR.PA', { forceRefresh: true });
-    assert.equal(local.data.source, 'seed:meridien-demo-2026', 'La provenance du cours local est conservée');
+    assert.equal(local.data.source, 'seed:aegis-demo-2026', 'La provenance du cours local est conservée');
     assert.equal(local.data.adapter, 'quotes_primary:local-db');
 
     const liveAdapters = {
@@ -287,7 +287,7 @@ test('Flux externes : dates de publication absentes et devises inconnues ne sont
     const items = parseRssFeed(partial, { sourceName: 'Fixture', now });
     assert.equal(items.length, 1); assert.equal(items[0].date, '2026-12-01');
     assert.equal(items.rejected_dates, 4);
-    assert.throws(() => parseRssFeed('<rss><item><title>Sans date</title></item></rss>', { now }), /sans date de publication valide/);
+    assert.throws(() => parseRssFeed('<rss><item><title>Sans date</title></item></rss>', { now }), /without a valid publication date/);
     const ingest = new IngestionService({ db, logger: silentLogger, adapters: {
       news_rss_1: async () => items, news_rss_2: async () => [], news_rss_3: async () => [],
     } });

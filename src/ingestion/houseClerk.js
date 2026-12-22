@@ -18,7 +18,7 @@ const hash = (text) => crypto.createHash('sha256').update(String(text)).digest('
 
 export function houseCatalogUrl(year) {
   const y = Number(year);
-  if (!Number.isInteger(y) || y < 2012 || y > 2100) throw new Error('Année House Clerk invalide.');
+  if (!Number.isInteger(y) || y < 2012 || y > 2100) throw new Error('Invalid House Clerk year.');
   return `https://disclosures-clerk.house.gov/public_disc/financial-pdfs/${y}FD.zip`;
 }
 
@@ -29,7 +29,7 @@ export function houseCatalogUrl(year) {
  */
 export function extractXmlFromZip(zipBuffer, { maxOutputBytes = MAX_XML_BYTES } = {}) {
   const buf = Buffer.isBuffer(zipBuffer) ? zipBuffer : Buffer.from(zipBuffer);
-  if (buf.length < 22) throw new Error('Archive ZIP House Clerk tronquée.');
+  if (buf.length < 22) throw new Error('Truncated House Clerk ZIP archive.');
 
   // Recherche du marqueur End of Central Directory (0x06054b50) depuis la fin (commentaire ≤ 65535 octets).
   const minOffset = Math.max(0, buf.length - 65_557);
@@ -37,18 +37,18 @@ export function extractXmlFromZip(zipBuffer, { maxOutputBytes = MAX_XML_BYTES } 
   for (let i = buf.length - 22; i >= minOffset; i -= 1) {
     if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
   }
-  if (eocd === -1) throw new Error('Archive ZIP House Clerk invalide (EOCD absent).');
+  if (eocd === -1) throw new Error('Invalid House Clerk ZIP archive (EOCD missing).');
 
   const entryCount = buf.readUInt16LE(eocd + 10);
   const cdOffset = buf.readUInt32LE(eocd + 16);
   if (entryCount === 0 || entryCount > 50 || cdOffset >= buf.length) {
-    throw new Error('Archive ZIP House Clerk suspecte.');
+    throw new Error('Suspicious House Clerk ZIP archive.');
   }
 
   let cursor = cdOffset;
   for (let i = 0; i < entryCount; i += 1) {
     if (cursor + 46 > buf.length || buf.readUInt32LE(cursor) !== 0x02014b50) {
-      throw new Error('Entrée Central Directory ZIP invalide.');
+      throw new Error('Invalid ZIP Central Directory entry.');
     }
     const method = buf.readUInt16LE(cursor + 10);
     const compSize = buf.readUInt32LE(cursor + 20);
@@ -62,28 +62,28 @@ export function extractXmlFromZip(zipBuffer, { maxOutputBytes = MAX_XML_BYTES } 
 
     if (!/^[A-Za-z0-9_.-]+\.xml$/i.test(name) || name.includes('..')) continue;
     if (uncompSize > maxOutputBytes || compSize > MAX_ZIP_BYTES) {
-      throw new Error('XML House Clerk trop volumineux.');
+      throw new Error('House Clerk XML too large.');
     }
     if (localOffset + 30 > buf.length || buf.readUInt32LE(localOffset) !== 0x04034b50) {
-      throw new Error('En-tête local ZIP invalide.');
+      throw new Error('Invalid ZIP local header.');
     }
     const localNameLen = buf.readUInt16LE(localOffset + 26);
     const localExtraLen = buf.readUInt16LE(localOffset + 28);
     const dataStart = localOffset + 30 + localNameLen + localExtraLen;
     const compressed = buf.subarray(dataStart, dataStart + compSize);
-    if (compressed.length !== compSize) throw new Error('Données ZIP tronquées.');
+    if (compressed.length !== compSize) throw new Error('Truncated ZIP data.');
 
     if (method === 0) {
-      if (compressed.length > maxOutputBytes) throw new Error('XML House Clerk trop volumineux.');
+      if (compressed.length > maxOutputBytes) throw new Error('House Clerk XML too large.');
       return compressed.toString('utf8');
     }
     if (method === 8) {
       const inflated = zlib.inflateRawSync(compressed, { maxOutputLength: maxOutputBytes });
       return inflated.toString('utf8');
     }
-    throw new Error(`Méthode de compression ZIP non supportée (${method}).`);
+    throw new Error(`Unsupported ZIP compression method (${method}).`);
   }
-  throw new Error('Aucun fichier XML trouvé dans l’archive House Clerk.');
+  throw new Error('No XML file found in the House Clerk archive.');
 }
 
 function xmlTag(block, tag) {
@@ -105,7 +105,7 @@ function parseUsDate(value) {
 export function parseHouseClerkXml(xml, { retrievedAt = new Date().toISOString(), limit = 200 } = {}) {
   const text = String(xml || '');
   if (text.length > MAX_XML_BYTES || /<!DOCTYPE|<!ENTITY/i.test(text)) {
-    throw new Error('XML House Clerk non supporté.');
+    throw new Error('Unsupported House Clerk XML.');
   }
   const today = retrievedAt.slice(0, 10);
   const items = [];
@@ -172,16 +172,16 @@ export async function fetchHouseClerkCatalog({ year = new Date().getUTCFullYear(
   const res = await fetchImpl(url, {
     redirect: 'error',
     signal: AbortSignal.timeout(timeoutMs),
-    headers: { Accept: 'application/zip, application/octet-stream', 'User-Agent': 'Meridien/1.0 (public-disclosure-catalog)' },
+    headers: { Accept: 'application/zip, application/octet-stream', 'User-Agent': 'AEGIS/1.0 (public-disclosure-catalog)' },
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status} depuis House Clerk (${year}).`);
+  if (!res.ok) throw new Error(`HTTP ${res.status} from House Clerk (${year}).`);
   const chunks = [];
   let size = 0;
   for await (const chunk of res.body) {
     size += chunk.byteLength;
     if (size > MAX_ZIP_BYTES) {
       await res.body.cancel?.().catch(() => {});
-      throw new Error('Archive House Clerk trop volumineuse.');
+      throw new Error('House Clerk archive too large.');
     }
     chunks.push(Buffer.from(chunk));
   }

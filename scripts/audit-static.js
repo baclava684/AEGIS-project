@@ -42,18 +42,18 @@ let missing = 0;
 // ── 1. semgrep ────────────────────────────────────────────────────────────────
 if (!which('semgrep')) {
   missing += 1;
-  report.semgrep = { status: 'SKIP', reason: 'semgrep absent du PATH' };
-  console.log('[SKIP] semgrep : introuvable. Installer : pipx install semgrep (ou venv Python).');
+  report.semgrep = { status: 'SKIP', reason: 'semgrep not on PATH' };
+  console.log('[SKIP] semgrep: not found. Install: pipx install semgrep (or a Python venv).');
 } else if (!fs.existsSync(RULES)) {
   missing += 1;
-  report.semgrep = { status: 'SKIP', reason: 'config/semgrep-rules.yml absent' };
-  console.error('[SKIP] config/semgrep-rules.yml absent.');
+  report.semgrep = { status: 'SKIP', reason: 'config/semgrep-rules.yml missing' };
+  console.error('[SKIP] config/semgrep-rules.yml missing.');
 } else {
   const res = run('semgrep', ['--quiet', '--metrics=off', '--json', '--config', RULES, 'src', 'scripts', 'tests']);
   if (res.status !== 0 && !res.stdout) {
-    console.error('[FAIL] semgrep : exécution en erreur.', (res.stderr || '').slice(0, 2000));
+    console.error('[FAIL] semgrep: execution error.', (res.stderr || '').slice(0, 2000));
     blocking += 1;
-    report.semgrep = { status: 'ERROR', reason: 'exécution en erreur' };
+    report.semgrep = { status: 'ERROR', reason: 'execution error' };
   } else {
     let findings = [];
     try { findings = JSON.parse(res.stdout).results || []; } catch { findings = []; }
@@ -70,7 +70,7 @@ if (!which('semgrep')) {
       const sev = f.extra?.severity === 'ERROR' ? 'ERROR' : 'WARN ';
       console.log(`[${sev}] semgrep ${f.check_id.split('.').pop()} ${f.path}:${f.start.line}`);
     }
-    console.log(`[semgrep] ${errors.length} ERROR, ${warnings.length} WARNING sur ${findings.length} constat(s).`);
+    console.log(`[semgrep] ${errors.length} ERROR, ${warnings.length} WARNING out of ${findings.length} finding(s).`);
   }
 }
 
@@ -78,8 +78,8 @@ if (!which('semgrep')) {
 const BASELINE_PATH = path.join(ROOT_DIR, 'config', 'detect-secrets-baseline.json');
 if (!which('detect-secrets')) {
   missing += 1;
-  report.detect_secrets = { status: 'SKIP', reason: 'detect-secrets absent du PATH' };
-  console.log('[SKIP] detect-secrets : introuvable. Installer : pipx install detect-secrets (ou venv Python).');
+  report.detect_secrets = { status: 'SKIP', reason: 'detect-secrets not on PATH' };
+  console.log('[SKIP] detect-secrets: not found. Install: pipx install detect-secrets (or a Python venv).');
 } else {
   let tracked = [];
   try {
@@ -104,9 +104,9 @@ if (!which('detect-secrets')) {
     } catch { /* sortie illisible : traité ci-dessous */ }
   }
   if (res.status !== 0 && !res.stdout) {
-    console.error('[FAIL] detect-secrets : exécution en erreur.', (res.stderr || '').slice(0, 2000));
+    console.error('[FAIL] detect-secrets: execution error.', (res.stderr || '').slice(0, 2000));
     blocking += 1;
-    report.detect_secrets = { status: 'ERROR', reason: 'exécution en erreur' };
+    report.detect_secrets = { status: 'ERROR', reason: 'execution error' };
   } else {
     // Soustraction de la baseline revue : seuls les NOUVEAUX constats bloquent.
     const reviewed = new Set();
@@ -122,7 +122,7 @@ if (!which('detect-secrets')) {
             if (typeof fp !== 'string' || !/^[0-9a-f]{40}$/.test(fp)
               || typeof s.type !== 'string' || !s.type
               || typeof file !== 'string' || !file) {
-              console.error(`[ERROR] baseline invalide (entrée non conforme) : ${file} ${JSON.stringify(s).slice(0, 120)}`);
+              console.error(`[ERROR] invalid baseline (non-conforming entry): ${file} ${JSON.stringify(s).slice(0, 120)}`);
               blocking += 1;
               continue;
             }
@@ -132,11 +132,11 @@ if (!which('detect-secrets')) {
           }
         }
       } catch (err) {
-        console.error('[FAIL] baseline illisible :', err.message);
+        console.error('[FAIL] unreadable baseline:', err.message);
         blocking += 1;
       }
     } else {
-      console.error('[FAIL] config/detect-secrets-baseline.json absent (baseline revue obligatoire).');
+      console.error('[FAIL] config/detect-secrets-baseline.json missing (a reviewed baseline is mandatory).');
       blocking += 1;
     }
     const fresh = findings.filter((f) => !reviewed.has(`${f.file} ${f.type} ${f.hashed}`));
@@ -149,25 +149,25 @@ if (!which('detect-secrets')) {
       fresh,
     };
     blocking += fresh.length;
-    console.log(`[detect-secrets] ${findings.length} constat(s) total, ${findings.length - fresh.length} dans la baseline revue, ${fresh.length} nouveau(x).`);
+    console.log(`[detect-secrets] ${findings.length} finding(s) in total, ${findings.length - fresh.length} in the reviewed baseline, ${fresh.length} new.`);
   }
 }
 
 // ── Synthèse ──────────────────────────────────────────────────────────────────
-console.log('\nAUDIT STATIQUE — synthèse :');
+console.log('\nSTATIC AUDIT — summary:');
 console.log(JSON.stringify(report, null, 2));
 
 if (blocking > 0) {
-  console.error(`\nAUDIT STATIQUE ÉCHEC : ${blocking} constat(s) bloquant(s).`);
+  console.error(`\nSTATIC AUDIT FAILED: ${blocking} blocking finding(s).`);
   process.exit(1);
 }
 if (missing > 0 && !OPTIONAL) {
-  console.error(`\nAUDIT STATIQUE INCOMPLET : ${missing} outil(s) absent(s). Relancer avec --optional pour un SKIP explicite, ou installer les outils.`);
+  console.error(`\nSTATIC AUDIT INCOMPLETE: ${missing} tool(s) missing. Rerun with --optional for an explicit SKIP, or install the tools.`);
   process.exit(2);
 }
 if (missing > 0) {
-  console.log(`\nAUDIT STATIQUE PARTIEL : ${missing} outil(s) absent(s) (SKIP explicite). Aucun constat bloquant sur les outils disponibles.`);
+  console.log(`\nSTATIC AUDIT PARTIAL: ${missing} tool(s) missing (explicit SKIP). No blocking finding from the available tools.`);
   process.exit(0);
 }
-console.log('\nAUDIT STATIQUE OK : aucun constat bloquant.');
+console.log('\nSTATIC AUDIT OK: no blocking finding.');
 process.exit(0);

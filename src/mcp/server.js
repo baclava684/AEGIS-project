@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Serveur MCP stdio (JSON-RPC 2.0) pour AEGIS.
- * Exige MERIDIEN_API_KEY dans l'environnement afin d'appliquer les scopes et le journal d'audit.
+ * Exige AEGIS_API_KEY dans l'environnement afin d'appliquer les scopes et le journal d'audit.
  */
 import fs from 'node:fs';
 import readline from 'node:readline';
@@ -11,11 +11,11 @@ import { loadConfig } from '../config.js';
 import { SecurityManager } from '../security/auth.js';
 import { MCP_TOOL_DEFINITIONS, invokeMcpTool } from './tools.js';
 
-// `MERIDIEN_API_KEY` est OBLIGATOIRE (MCP.md) : aucun repli silencieux sur la clé admin par défaut,
+// `AEGIS_API_KEY` est OBLIGATOIRE (MCP.md) : aucun repli silencieux sur la clé admin par défaut,
 // qui possède tous les scopes (dont write:vault) — un serveur MCP mal configuré ne doit pas tourner en admin.
-const rawKey = (process.env.MERIDIEN_API_KEY || '').trim();
+const rawKey = (process.env.AEGIS_API_KEY || '').trim();
 if (!rawKey) {
-  console.error('MERIDIEN_API_KEY manquant : définissez la clé API (scopes restreints) avant de lancer le serveur MCP.');
+  console.error('AEGIS_API_KEY missing: set the API key (restricted scopes) before starting the MCP server.');
   process.exit(2);
 }
 
@@ -68,14 +68,14 @@ function authenticateBeforeBootstrap(raw) {
 
 const { principal: preAuth } = authenticateBeforeBootstrap(rawKey);
 if (!preAuth) {
-  console.error('MERIDIEN_API_KEY invalide ou révoquée (aucune clé active ne correspond).');
+  console.error('AEGIS_API_KEY invalid or revoked (no active key matches).');
   process.exit(2);
 }
 
 const ctx = await createAppContext({ startScheduler: false, silentLogs: true });
 const principal = ctx.security.verifyApiKey(rawKey);
 if (!principal) {
-  console.error('MERIDIEN_API_KEY invalide ou révoquée (aucune clé active ne correspond).');
+  console.error('AEGIS_API_KEY invalid or revoked (no active key matches).');
   ctx.close();
   process.exit(2);
 }
@@ -106,7 +106,7 @@ rl.on('line', async (line) => {
         id: req.id,
         result: {
           protocolVersion: '2024-11-05',
-          serverInfo: { name: 'meridien-mcp', version: ctx.config.version },
+          serverInfo: { name: 'aegis-mcp', version: ctx.config.version },
           capabilities: { tools: {} },
         },
       });
@@ -138,13 +138,13 @@ rl.on('line', async (line) => {
       } catch (err) {
         // Erreur métier (outil inconnu, scope insuffisant, chemin hors vault…) → erreur JSON-RPC, pas un crash
         const rpcCode = err.statusCode === 403 ? -32002 : (err.statusCode === 400 ? -32602 : -32000);
-        send({ jsonrpc: '2.0', id: req.id, error: { code: rpcCode, message: err.statusCode >= 400 && err.statusCode < 500 ? err.message : 'Erreur interne du serveur.', data: { status: err.statusCode || 500, code: err.code || null } } });
+        send({ jsonrpc: '2.0', id: req.id, error: { code: rpcCode, message: err.statusCode >= 400 && err.statusCode < 500 ? err.message : 'Internal server error.', data: { status: err.statusCode || 500, code: err.code || null } } });
       }
       return;
     }
 
-    send({ jsonrpc: '2.0', id: req.id, error: { code: -32601, message: `Méthode non supportée : ${req.method}` } });
+    send({ jsonrpc: '2.0', id: req.id, error: { code: -32601, message: `Unsupported method: ${req.method}` } });
   } catch (err) {
-    send({ jsonrpc: '2.0', id: req.id, error: { code: -32000, message: 'Erreur interne du serveur.' } });
+    send({ jsonrpc: '2.0', id: req.id, error: { code: -32000, message: 'Internal server error.' } });
   }
 });

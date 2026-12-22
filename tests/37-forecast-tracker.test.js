@@ -72,8 +72,8 @@ test('prévision : hypothèses, incertitude et limites obligatoires', () => {
   assert.throws(() => ledgerWithForecast({ uncertainty: '' }), RangeError);
   assert.throws(() => ledgerWithForecast({ limitations: [] }), RangeError);
   assert.throws(() => ledgerWithForecast({ p10: 110, p50: 105, p90: 120 }), /p10/);
-  assert.throws(() => ledgerWithForecast({ targetDate: '2025-12-31' }), /postérieure/);
-  assert.throws(() => ledgerWithForecast({ targetDate: '2026-02-30' }), /date civile/);
+  assert.throws(() => ledgerWithForecast({ targetDate: '2025-12-31' }), /must be after/);
+  assert.throws(() => ledgerWithForecast({ targetDate: '2026-02-30' }), /civil date/);
 });
 
 test('résolution : ajout seul, pas de doublon ni de résolution avant cible', () => {
@@ -100,7 +100,7 @@ test('résolution : ajout seul, pas de doublon ni de résolution avant cible', (
     resolvedAt: '2026-01-31T20:00:00.000Z',
     outcomePrice: 111,
     source: 'doublon',
-  }), /déjà résolue/);
+  }), /already resolved/);
   assert.equal(ledger.resolutions.length, 0, 'le registre initial n’est pas muté');
 });
 
@@ -123,7 +123,7 @@ test('intégrité : toute altération de prévision ou de résolution est détec
     resolutions: resolved.resolutions.map((entry) => ({ ...entry, outcome_price: 1 })),
   };
   assert.equal(verifyLedger(tamperedResolution).valid, false);
-  assert.throws(() => serializeLedger(tamperedForecast), /altéré/);
+  assert.throws(() => serializeLedger(tamperedForecast), /tampered/);
 });
 
 test('évaluation : métriques, regroupements et prévisions en attente', () => {
@@ -159,7 +159,7 @@ test('évaluation : métriques, regroupements et prévisions en attente', () => 
   assert.ok(evaluation.by_horizon['30']);
   const summary = formatEvaluationSummary(evaluation);
   assert.equal(summary.coverage_gap_pct, 20);
-  assert.match(summary.note, /aucune garantie/);
+  assert.match(summary.note, /no guarantee/);
 });
 
 test('sérialisation : round-trip JSON vérifié et déterministe', () => {
@@ -171,7 +171,7 @@ test('sérialisation : round-trip JSON vérifié et déterministe', () => {
 });
 
 test('persistance : écriture atomique puis relecture', async (context) => {
-  const directory = await mkdtemp(join(tmpdir(), 'meridien-ledger-'));
+  const directory = await mkdtemp(join(tmpdir(), 'aegis-ledger-'));
   context.after(async () => { await rm(directory, { recursive: true, force: true }); });
   const filePath = join(directory, 'nested', 'ledger.json');
   const ledger = ledgerWithForecast();
@@ -202,7 +202,7 @@ test('preuves : contenu non fiable, secrets masqués, empreinte vérifiable', ()
   assert.equal(citation.content_sha256, evidence.content_sha256);
   const tampered = { ...evidence, content: `${evidence.content} altération` };
   assert.equal(verifyEvidence(tampered).valid, false);
-  assert.throws(() => toCitation(tampered), /invalide/);
+  assert.throws(() => toCitation(tampered), /[Ii]nvalid/);
 });
 
 test('preuves : canonicalisation stable et refus des structures ambiguës', () => {

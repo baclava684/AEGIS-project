@@ -1,36 +1,36 @@
-# ADR-023 — Une vraie application de bureau
+# ADR-023 — A real desktop application
 
-- **Date** : 2026-12-22
-- **Statut** : accepté
-- **Remplace** : l'identité visuelle de l'ADR-021 (les identifiants techniques conservés ne changent pas)
+- **Date**: 2026-12-22
+- **Status**: accepted
+- **Replaces**: the visual identity of ADR-021 (the technical identifiers it kept do not change)
 
-## Contexte
+## Context
 
-L'icône du Bureau lançait un fichier `.bat` : console, Node, **3 s d'attente fixe**, PowerShell, navigateur, puis une touche F11
-simulée. Rien ne s'affichait avant la fin. Le serveur répondait en 1,6 à 2,4 s, puis bloquait l'interface 1,5 s de plus.
+The Desktop icon launched a `.bat` file: console, Node, **fixed 3 s wait**, PowerShell, browser, then a simulated F11 key
+press. Nothing was displayed before the end. The server responded in 1.6 to 2.4 s, then blocked the interface for another 1.5 s.
 
-## Décision
+## Decision
 
-1. **Electron**, dans `desktop/`, avec son propre `package.json`. Le serveur garde zéro dépendance. Electron embarque Node et
-   `node:sqlite` : rien d'autre à installer sur le poste.
-2. **Une fenêtre, un écran de lancement par-dessus.** La fenêtre naît noire, l'écran de lancement est un fichier local dans son
-   propre processus de rendu. Le serveur tourne dans un processus séparé. L'interface se charge sous l'écran, qui se retire.
-3. **Canvas 2D, sans bibliothèque**, pour l'animation (comparatif dans `docs/DESKTOP.md`).
-4. **Étapes réelles seulement.** Chaque ligne affichée correspond à un message émis après le travail. Aucun pourcentage.
-5. **Sept catégories repliées** dans la barre latérale, une seule ouverte à la fois, et un accès direct par Ctrl+K.
-6. **Accent d'interaction neutre.** Le vert et le rouge ne servent qu'au sens financier et à la marque.
+1. **Electron**, in `desktop/`, with its own `package.json`. The server keeps zero dependencies. Electron embeds Node and
+   `node:sqlite`: nothing else to install on the computer.
+2. **One window, with a launch screen on top.** The window is born black, the launch screen is a local file in its own
+   rendering process. The server runs in a separate process. The interface loads under the screen, which then goes away.
+3. **Canvas 2D, without a library**, for the animation (comparison in `docs/DESKTOP.md`).
+4. **Real steps only.** Each line displayed corresponds to a message emitted after the work. No percentage.
+5. **Seven collapsed categories** in the sidebar, only one open at a time, and direct access with Ctrl+K.
+6. **Neutral interaction accent.** Green and red only serve financial meaning and the brand.
 
-## Alternatives écartées
+## Rejected alternatives
 
-- **Tauri** : paquet plus petit, mais il faudrait livrer Node à côté et gérer deux moteurs web selon le système.
-- **Garder le navigateur** : impossible d'afficher quoi que ce soit avant lui, ni de porter une icône propre.
+- **Tauri**: smaller package, but Node would have to be shipped alongside and two web engines managed depending on the system.
+- **Keep the browser**: impossible to display anything before it, or to carry our own icon.
 
-## Conséquences
+## Consequences
 
-- Environ 100 à 125 Mo par paquet, et des mises à jour d'Electron à suivre pour la sécurité (Dependabot).
-- L'ancien raccourci ouvre l'application si elle est présente, sinon le navigateur comme avant.
-- Fermer la fenêtre laisse la collecte active, comme avant. Le réglage est dans Paramètres.
-- Paquets non signés : Windows et macOS affichent un avertissement au premier lancement.
-- Le vault est une projection de la base : son indisponibilité dégrade l'état mais n'empêche jamais d'ouvrir ni d'utiliser
-  l'application. C'est ce qu'a montré l'essai de l'application installée, tuée puis relancée aussitôt.
-- Sous Windows, la fenêtre s'affiche avec sa première image noire, ou au plus tard après 0,5 s.
+- About 100 to 125 MB per package, and Electron updates to follow for security (Dependabot).
+- The old shortcut opens the application if it is present, otherwise the browser as before.
+- Closing the window leaves collection running, as before. The setting is in Settings.
+- Unsigned packages: Windows and macOS show a warning on first launch.
+- The vault is a projection of the database: its unavailability degrades the status but never prevents opening or using
+  the application. This is what the test of the installed application showed, killed then relaunched immediately.
+- On Windows, the window is shown with its first black frame, or at the latest after 0.5 s.

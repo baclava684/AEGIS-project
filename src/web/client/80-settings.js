@@ -145,11 +145,11 @@
       showContrast();
     });
     root.querySelector('#prefs-export').addEventListener('click', () => {
-      const blob = new Blob([JSON.stringify({ format: 'meridien-prefs', version: 1, prefs, locale }, null, 2)], { type: 'application/json' });
+      const blob = new Blob([JSON.stringify({ format: 'aegis-prefs', version: 1, prefs, locale }, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'meridien-preferences.json';
+      link.download = 'aegis-preferences.json';
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -161,7 +161,7 @@
       try {
         if (file.size > 64 * 1024) throw new Error(L('importTooLarge'));
         const data = JSON.parse(await file.text());
-        if (!data || data.format !== 'meridien-prefs') throw new Error(L('importInvalid'));
+        if (!data || !/^[a-z]+-prefs$/.test(data.format)) throw new Error(L('importInvalid'));
         savePrefs(data.prefs);
         if (data.locale && normalizeLocale(data.locale) !== locale) await switchLocale(data.locale);
         else renderSettings();
@@ -189,7 +189,7 @@
     if (!normalized || normalized === locale || !I18N[normalized]) return;
     locale = normalized;
     document.documentElement.setAttribute('lang', normalized === 'en' ? 'en' : 'fr');
-    try { localStorage.setItem('meridien_locale', normalized); } catch { /* stockage indisponible */ }
+    try { localStorage.setItem('aegis_locale', normalized); } catch { /* stockage indisponible */ }
     syncDesktopLocale();
     applyStaticLabels();
     await navigate(window.location.pathname, false);

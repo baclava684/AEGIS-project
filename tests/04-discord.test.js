@@ -42,7 +42,7 @@ test('Discord : n=5 -> échantillon insuffisant (poids 0), n=25 -> score bayési
   assert.equal(corroborated.action, 'acheter');
 
   // 4. Ingestion DB : message sans prix de référence ni cours -> rejeté ; message valide -> enregistré & résolu
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-disc-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-disc-'));
   const db = openDatabase(path.join(tmp, 'disc.db'));
   try {
     migrateUp(db);

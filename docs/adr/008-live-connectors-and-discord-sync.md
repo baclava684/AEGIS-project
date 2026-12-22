@@ -1,25 +1,25 @@
-# ADR-008 : Connecteurs réseau opt-in et synchronisation Discord idempotente
+# ADR-008: Opt-in network connectors and idempotent Discord synchronization
 
-- **Statut** : Accepté
-- **Date** : 2026-12-02
+- **Status**: Accepted
+- **Date**: 2026-12-02
 
-## Contexte
-`ENABLE_LIVE_FETCH=true` n'avait aucun effet : les sept adaptateurs lisaient la base locale. Le job `discord_ingest` était un no-op et les variables `DISCORD_BOT_TOKEN` / `DISCORD_EXPORT_PATH` n'étaient pas utilisées, alors que l'ADR-005 autorisait deux accès légitimes.
+## Context
+`ENABLE_LIVE_FETCH=true` had no effect: all seven adapters read the local database. The `discord_ingest` job was a no-op and the `DISCORD_BOT_TOKEN` / `DISCORD_EXPORT_PATH` variables were unused, even though ADR-005 allowed two legitimate accesses.
 
-## Décision
-- **Adaptateurs live** (`src/ingestion/live.js`), utilisés uniquement si `ENABLE_LIVE_FETCH=true` :
-  - cours : CSV (modèle d'URL `QUOTES_PRIMARY_URL`) et JSON `chart` (`QUOTES_FALLBACK_URL`), avec conversion de symbole (`AIR.PA` → `air.fr`) ;
-  - actualités : trois flux RSS/Atom indépendants (`NEWS_RSS_1..3`), détection des tickers, sentiment et impact heuristiques et déterministes, identifiant stable par `guid`/lien ;
-  - dividendes et résultats : flux JSON sous licence déclarés par l'utilisateur (`DIVIDENDS_FEED_*`, `EARNINGS_FEED_*`).
-- **Parseurs purs** : aucune dépendance réseau dans les tests ; les adaptateurs reçoivent `fetch` par injection. Un flux non configuré lève une erreur explicite (reprise par le circuit breaker et le mode dégradé) — aucune donnée n'est inventée.
-- **Persistance idempotente** : `persistNews`, `persistDividends`, `persistEarnings` écrivent sur les clés métier (id, ticker + exercice + libellé, ticker + période) et ignorent les tickers inconnus.
-- **Synchronisation Discord** (`src/engine/discordSync.js`) :
-  - `authorized_export` : lecture d'un export JSON local (tableau, objet `{ messages }` ou DiscordChatExporter), idempotente par `source_message_id` (index unique partiel, migration `002`) ;
-  - `bot_official` : lecture incrémentale de l'API Discord avec `DISCORD_BOT_TOKEN` et curseur `last_message_id` par canal ;
-  - résolution automatique des signaux ouverts arrivés à échéance, avec la dernière clôture disponible ;
-  - sans configuration, le job reste silencieux (arbitrage A5) et journalise cette absence.
-- **Provenance** : chaque donnée ramenée porte sa source (`quotes_primary:stooq-csv`, `discord:<slug>`, …).
+## Decision
+- **Live adapters** (`src/ingestion/live.js`), used only if `ENABLE_LIVE_FETCH=true`:
+  - prices: CSV (URL template `QUOTES_PRIMARY_URL`) and `chart` JSON (`QUOTES_FALLBACK_URL`), with symbol conversion (`AIR.PA` → `air.fr`);
+  - news: three independent RSS/Atom feeds (`NEWS_RSS_1..3`), ticker detection, heuristic and deterministic sentiment and impact, stable identifier by `guid`/link;
+  - dividends and earnings: licensed JSON feeds declared by the user (`DIVIDENDS_FEED_*`, `EARNINGS_FEED_*`).
+- **Pure parsers**: no network dependency in tests; adapters receive `fetch` by injection. An unconfigured feed raises an explicit error (handled by the circuit breaker and degraded mode) — no data is invented.
+- **Idempotent persistence**: `persistNews`, `persistDividends`, `persistEarnings` write on business keys (id, ticker + fiscal year + label, ticker + period) and ignore unknown tickers.
+- **Discord synchronization** (`src/engine/discordSync.js`):
+  - `authorized_export`: reads a local JSON export (array, `{ messages }` object or DiscordChatExporter), idempotent by `source_message_id` (partial unique index, migration `002`);
+  - `bot_official`: incremental read of the Discord API with `DISCORD_BOT_TOKEN` and a `last_message_id` cursor per channel;
+  - automatic resolution of open signals that have matured, with the latest available close;
+  - without configuration, the job stays silent (trade-off A5) and logs that absence.
+- **Provenance**: each data item brought back carries its source (`quotes_primary:stooq-csv`, `discord:<slug>`, …).
 
-## Conséquences
-- Le mode local déterministe (`ENABLE_LIVE_FETCH=false`) reste le défaut : les tests et la démonstration n'effectuent aucun appel réseau.
-- Un même export Discord peut être relu sans risque de doublon ni de recomptage des contributeurs.
+## Consequences
+- The deterministic local mode (`ENABLE_LIVE_FETCH=false`) remains the default: tests and the demo make no network calls.
+- The same Discord export can be re-read without risk of duplicates or of recounting contributors.

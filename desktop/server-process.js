@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 
 const [root, home, cacheDir] = process.argv.slice(2);
 const post = (message) => process.parentPort.postMessage(message);
-process.env.MERIDIEN_HOME = home;
+process.env.AEGIS_HOME = home;
 if (cacheDir) enableCompileCache(cacheDir);
 
 const isFree = (port) => new Promise((resolve) => {

@@ -3,7 +3,7 @@
  * Le comportement vit dans `src/web/appClient.js` (servi sous /app.js) : aucun script inline,
  * ce qui permet une CSP stricte `script-src 'self' 'nonce-…'`.
  */
-import { I18N_CATALOG, normalizeLocale, translate } from './i18n.js';
+import { DEFAULT_LOCALE, I18N_CATALOG, normalizeLocale, translate } from './i18n.js';
 import { BRAND_COLORS, BRAND_NAME, markSvg } from './brand.js';
 import { renderNavigation } from './navigation.js';
 import { APP_CSS } from './styles.js';
@@ -24,7 +24,7 @@ function absoluteSiteBase(value) {
   }
 }
 
-export function renderLiveAppHtml({ brandName = BRAND_NAME, initialRoute = '/', nonce = '', themeDefault = 'dark', locale = 'fr-FR', translations = I18N_CATALOG, siteUrl = '' } = {}) {
+export function renderLiveAppHtml({ brandName = BRAND_NAME, initialRoute = '/', nonce = '', themeDefault = 'dark', locale = DEFAULT_LOCALE, translations = I18N_CATALOG, siteUrl = '' } = {}) {
   const safeBrand = String(brandName).replace(/[<>&\"]/g, '');
   const nonceAttr = nonce ? ` nonce="${String(nonce).replace(/[^A-Za-z0-9+/=]/g, '')}"` : '';
   const theme = themeDefault === 'light' ? 'light' : 'dark';
@@ -106,7 +106,7 @@ export function renderLiveAppHtml({ brandName = BRAND_NAME, initialRoute = '/', 
   <footer class="c-footer">
     <div id="footer-health" class="c-status c-status--ok"><span class="c-status__dot"></span>${tr('common.healthChecking')}</div>
     <span class="c-footer__note" data-i18n="common.notAdvice">${tr('common.notAdvice')}</span>
-    <a href="/meridien.html" data-i18n="nav.landing">${tr('nav.landing')}</a>
+    <a href="/aegis.html" data-i18n="nav.landing">${tr('nav.landing')}</a>
   </footer>
 
   <script type="application/json" id="app-config">${bootConfig}</script>

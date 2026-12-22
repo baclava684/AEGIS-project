@@ -27,7 +27,7 @@ test('SearchSpace : échantillonnage reproductible, normalisation et mutation', 
   assert.deepEqual(space.normalize(a), a);
   const mutated = space.mutate(a, seededRandom(10), { rate: 1 });
   assert.deepEqual(space.normalize(mutated), mutated);
-  assert.throws(() => space.normalize({ ...a, n: 99 }), /hors bornes/);
+  assert.throws(() => space.normalize({ ...a, n: 99 }), /out of bounds/);
   assert.equal(configHash(a), configHash({ ...a }));
   assert.equal(space.versionHash, space.versionHash);
 });
@@ -151,7 +151,7 @@ test('store : cycle de vie, déduplication, échecs et checkpoints persistants',
   assert.deepEqual(store.getCheckpoint('run1', 'step'), { index: 2 });
   assert.deepEqual(store.listCheckpoints('run1'), { step: { index: 2 } });
   store.reserveHoldoutAccess('ds', 'candidate');
-  assert.throws(() => store.reserveHoldoutAccess('ds', 'other'), /déjà réservé/);
+  assert.throws(() => store.reserveHoldoutAccess('ds', 'other'), /already reserved/);
   store.completeHoldoutAccess('ds', { status: 'completed', result: { ok: true } });
   assert.deepEqual(store.getHoldoutAccess('ds').result, { ok: true });
   store.close();
@@ -163,10 +163,10 @@ test('agent de recherche : propose et analyse sans privilège de validation', ()
   assert.equal(proposals.length, 3);
   assert.ok(proposals.every((candidate) => candidate.proposed_by === 'a1'));
   assert.equal(agent.permissions.modify_validation, false);
-  assert.throws(() => agent.certify(), /Privilège refusé/);
-  assert.throws(() => agent.modifyValidation(), /Privilège refusé/);
-  assert.throws(() => agent.accessHoldout(), /Privilège refusé/);
+  assert.throws(() => agent.certify(), /Privilege denied/);
+  assert.throws(() => agent.modifyValidation(), /Privilege denied/);
+  assert.throws(() => agent.accessHoldout(), /Privilege denied/);
   const analysis = agent.analyze({ status: 'failed', metrics: { rank_ic: 0.1 }, objectives: {} });
   assert.equal(analysis.agent_can_certify, false);
-  assert.match(analysis.recommendation, /historique/);
+  assert.match(analysis.recommendation, /history/);
 });

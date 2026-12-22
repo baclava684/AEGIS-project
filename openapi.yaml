@@ -3,59 +3,59 @@ info:
   title: AEGIS API
   version: 1.3.0
   description: |
-    API REST et point d'entrée MCP de la plateforme AEGIS — intelligence financière autonome et gestion du risque (simulation uniquement).
+    REST API and MCP entry point of the AEGIS platform — autonomous financial intelligence and risk management (simulation only).
 
-    **Authentification** — les lectures sont publiques. Toute écriture exige :
-    - une clé API scoppée (`Authorization: Bearer <clé>` ou `X-API-Key`), ou
-    - une session cookie `mrd_session` (HttpOnly, SameSite=Strict) ouverte via `POST /api/v1/auth/login`,
-      accompagnée de l'en-tête `X-Requested-With: meridien-spa` pour les requêtes non sûres (anti-CSRF).
+    **Authentication** — reads are public. Every write requires:
+    - a scoped API key (`Authorization: Bearer <key>` or `X-API-Key`), or
+    - an `mrd_session` session cookie (HttpOnly, SameSite=Strict) opened via `POST /api/v1/auth/login`,
+      together with the `X-Requested-With: aegis-spa` header for unsafe requests (anti-CSRF).
 
-    Le mode démonstration local (`REQUIRE_AUTH_FOR_WRITES=false`) rouvre les écritures sans clé ;
-    les endpoints d'administration et le pont MCP restent toujours protégés. Les fiches publiques
-    peuvent inclure des extraits et des notes HUMAN du vault : protéger l'accès réseau si nécessaire.
+    The local demo mode (`REQUIRE_AUTH_FOR_WRITES=false`) reopens writes without a key;
+    administration endpoints and the MCP bridge always remain protected. Public briefs
+    may include excerpts and HUMAN notes from the vault: protect network access if needed.
 
-    Les prix saisis manuellement sont non attestés et exclus de la calibration. La résolution
-    automatique exige la séance exacte et une attestation déclarative ; les fournisseurs live
-    intégrés ne l'émettent pas et le calendrier des jours fériés/séances écourtées est incomplet.
-    Les données seed sont fictives, les métriques indisponibles restent null, et les stratégies
-    sont des reconstitutions historiques rétrospectives avec biais d'anticipation.
+    Manually entered prices are not attested and are excluded from calibration. Automatic
+    resolution requires the exact trading session and a declarative attestation; the built-in live
+    providers do not emit it, and the holiday/early-close calendar is incomplete.
+    Seed data is fictitious, unavailable metrics stay null, and strategies
+    are retrospective historical reconstructions with look-ahead bias.
 servers:
   - url: /
-    description: Instance locale ou proxifiée (URLs relatives)
+    description: Local or proxied instance (relative URLs)
 components:
   securitySchemes:
     ApiKeyAuth:
       type: http
       scheme: bearer
-      description: Clé API scoppée (`read:data`, `read:vault`, `write:vault`, `write:analyses`, `admin:jobs`)
+      description: Scoped API key (`read:data`, `read:vault`, `write:vault`, `write:analyses`, `admin:jobs`)
     ApiKeyHeader:
       type: apiKey
       in: header
       name: X-API-Key
-      description: Alternative à Authorization Bearer avec les mêmes scopes
+      description: Alternative to Authorization Bearer with the same scopes
     SessionCookie:
       type: apiKey
       in: cookie
       name: mrd_session
-      description: "Session signée HMAC-SHA256 (cookie HttpOnly, SameSite=Strict) — écrire avec l'en-tête X-Requested-With: meridien-spa"
+      description: "HMAC-SHA256 signed session (HttpOnly, SameSite=Strict cookie) — write with the X-Requested-With: aegis-spa header"
   parameters:
     Limit:
       name: limit
       in: query
-      description: Nombre maximal de lignes (entier ≥ 1, plafonné selon l'endpoint)
+      description: Maximum number of rows (integer ≥ 1, capped per endpoint)
       schema: { type: integer, minimum: 1, default: 100 }
     Offset:
       name: offset
       in: query
-      description: Décalage de pagination (entier ≥ 0)
+      description: Pagination offset (integer ≥ 0)
       schema: { type: integer, minimum: 0, default: 0 }
     TabularFormat:
       name: format
       in: query
       description: |
-        `json` (défaut) ; `csv` : RFC 4180, séparateur virgule ; `excel` : séparateur point-virgule, virgule décimale
-        et BOM UTF-8 (ouverture directe dans Excel en français). Les lignes de la page demandée sont exportées en pièce
-        jointe `text/csv` ; cellule vide pour une donnée manquante ; injection de formule neutralisée.
+        `json` (default); `csv`: RFC 4180, comma separator; `excel`: semicolon separator, decimal comma
+        and UTF-8 BOM (opens directly in French-locale Excel). The rows of the requested page are exported as a
+        `text/csv` attachment; empty cell for missing data; formula injection neutralized.
       schema: { type: string, enum: [json, csv, excel], default: json }
   schemas:
     ErrorResponse:
@@ -80,8 +80,8 @@ components:
         timestamp: { type: string, format: date-time }
         db: { type: string, enum: [ok, down] }
         scheduler: { type: string, enum: [running, stopped, disabled] }
-        demo_data: { type: [boolean, "null"], description: Présence de données marquées de démonstration }
-        unverified_legacy_data: { type: [boolean, "null"], description: Présence de provenance historique incertaine }
+        demo_data: { type: [boolean, "null"], description: Presence of data marked as demo }
+        unverified_legacy_data: { type: [boolean, "null"], description: Presence of uncertain historical provenance }
         jobs_with_issues: { type: array, items: { type: string } }
         vault:
           type: object
@@ -107,32 +107,32 @@ components:
         p10: { type: number, example: 148.0 }
         p50: { type: number, example: 181.5 }
         p90: { type: number, example: 205.0 }
-        expected_return_pct: { type: number, example: 5.28, description: "Mouvement du P50 (médiane), pas l'espérance mathématique" }
-        confidence: { type: number, example: 0.62, description: "Probabilité que la direction du P50 soit correcte, calibrée sur résultats attestés" }
+        expected_return_pct: { type: number, example: 5.28, description: "Move of the P50 (median), not the mathematical expectation" }
+        confidence: { type: number, example: 0.62, description: "Probability that the P50 direction is correct, calibrated on attested outcomes" }
         scenarios:
           type: object
-          description: Probabilités base/bull/bear issues de la distribution et normalisées à 1
+          description: Base/bull/bear probabilities derived from the distribution and normalized to 1
           properties:
             base: { type: object }
             bull: { type: object }
             bear: { type: object }
         model:
           type: object
-          description: Modèle (nom/version/distribution), degrés de liberté, échelle, qualité, poids de calibration, espérance de rendement (mean_return_pct), régime descriptif et portée de calibration (ticker_horizon/regime/global). null pour les prévisions historiques sans métadonnée.
+          description: Model (name/version/distribution), degrees of freedom, scale, quality, calibration weight, expected return (mean_return_pct), descriptive regime and calibration scope (ticker_horizon/regime/global). null for historical forecasts without metadata.
         status: { type: string, enum: [open, resolved, invalidated] }
-        review_flagged: { type: integer, enum: [0, 1], description: "Revue humaine demandée (prévision dégradée, peu confiante ou garde-fou Discord)" }
+        review_flagged: { type: integer, enum: [0, 1], description: "Human review requested (degraded or low-confidence forecast, or Discord safeguard)" }
         source: { type: string }
         outcome_price: { type: [number, "null"] }
         outcome_quote_date: { type: [string, "null"], format: date }
         outcome_quote_source: { type: [string, "null"] }
         outcome_quote_verified_at: { type: [string, "null"], format: date-time }
         outcome_quote_verification: { type: [string, "null"] }
-        outcome_verified: { type: boolean, description: Admissibilité vérifiée pour la calibration }
+        outcome_verified: { type: boolean, description: Verified eligibility for calibration }
         error_pct: { type: [number, "null"] }
-        brier: { type: [number, "null"], description: Masqué si le résultat n'est pas vérifié }
+        brier: { type: [number, "null"], description: Hidden if the outcome is not verified }
     ManualForecastResolution:
       type: object
-      description: Une nouvelle résolution manuelle n'est pas attestée ; une résolution préexistante peut être attestée.
+      description: A new manual resolution is not attested; a pre-existing resolution may be attested.
       properties:
         forecast_id: { type: string }
         outcome_price: { type: [number, "null"] }
@@ -183,31 +183,31 @@ components:
       required: [source, source_id, person_id, person_name, document_type, record_kind, source_url, filing_date, reviewed, lawful_access_confirmed]
       properties:
         source: { type: string, enum: [house_clerk, senate_efd] }
-        source_id: { type: string, maxLength: 150, description: Identifiant stable document et ligne }
+        source_id: { type: string, maxLength: 150, description: Stable document and line identifier }
         person_id: { type: string, maxLength: 1000 }
         person_name: { type: string, maxLength: 1000 }
         document_type: { type: string, maxLength: 1000 }
         record_kind: { type: string, enum: [document, transaction] }
-        source_url: { type: string, format: uri, description: HTTPS sur l’hôte officiel de la source }
+        source_url: { type: string, format: uri, description: HTTPS on the official host of the source }
         filing_date: { type: string, format: date }
         publication_date: { type: [string, "null"], format: date }
         transaction_date: { type: [string, "null"], format: date }
         transaction_type: { type: [string, "null"], enum: [purchase, sale, exchange, other, null] }
         asset_name: { type: [string, "null"], maxLength: 1000 }
         ticker: { type: [string, "null"], maxLength: 24 }
-        ticker_verified: { type: boolean, description: Doit être vrai si ticker fourni }
+        ticker_verified: { type: boolean, description: Must be true if a ticker is provided }
         amount_min: { type: [number, "null"], minimum: 0 }
         amount_max: { type: [number, "null"], minimum: 0 }
         currency: { type: [string, "null"], pattern: '^[A-Z]{3}$' }
-        owner_type: { type: [string, "null"], enum: [self, spouse, joint, dependent, null], description: "Titulaire de l'actif (élu, conjoint, propriété conjointe, personne à charge) ; null si non indiqué" }
-        amount_range_text: { type: [string, "null"], maxLength: 120, description: "Fourchette telle qu'imprimée (ex. « $1,001 - $15,000 », « Over $50,000,000 ») ; fixe ou confirme amount_min/amount_max, borne haute null si ouverte" }
+        owner_type: { type: [string, "null"], enum: [self, spouse, joint, dependent, null], description: "Asset owner (official, spouse, joint ownership, dependent); null if not stated" }
+        amount_range_text: { type: [string, "null"], maxLength: 120, description: "Range as printed (e.g. “$1,001 - $15,000”, “Over $50,000,000”); sets or confirms amount_min/amount_max, upper bound null if open-ended" }
         reviewed: { type: boolean, const: true }
         lawful_access_confirmed: { type: boolean, const: true }
 paths:
   /api/v1/political:
     get:
-      summary: Déclarations politiques courantes stockées localement
-      description: HATVP catalogue documentaire, pas de transactions déduites. US limité aux imports humains. Pas d’exhaustivité.
+      summary: Current political disclosures stored locally
+      description: HATVP document catalog, no inferred transactions. US limited to human imports. Not exhaustive.
       parameters:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
@@ -218,7 +218,7 @@ paths:
         - { name: search, in: query, schema: { type: string, maxLength: 150 } }
       responses:
         '200':
-          description: Lignes, pagination et limites de couverture
+          description: Rows, pagination and coverage limits
           content:
             application/json:
               schema:
@@ -227,31 +227,31 @@ paths:
                   data: { type: array, items: { $ref: '#/components/schemas/PoliticalDisclosure' } }
                   meta: { type: object, properties: { total: { type: integer }, limit: { type: integer }, offset: { type: integer } } }
                   coverage: { type: object, additionalProperties: true }
-        '400': { description: "Filtre ou pagination invalide" }
+        '400': { description: "Invalid filter or pagination" }
   /api/v1/political/ticker/{ticker}:
     get:
-      summary: Déclarations avec correspondance ticker explicite
+      summary: Disclosures with an explicit ticker match
       parameters:
         - { name: ticker, in: path, required: true, schema: { type: string } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
       responses:
-        '200': { description: "Objet data, meta et coverage identique à la liste" }
+        '200': { description: "data, meta and coverage object identical to the list" }
         '400': { description: "Pagination invalide" }
   /api/v1/political/person/{person_id}:
     get:
-      summary: Déclarations d’une personne identifiée par la source
+      summary: Disclosures of a person identified by the source
       parameters:
         - { name: person_id, in: path, required: true, schema: { type: string } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
       responses:
-        '200': { description: "Objet data, meta et coverage identique à la liste" }
+        '200': { description: "data, meta and coverage object identical to the list" }
         '400': { description: "Pagination invalide" }
   /api/v1/political/import:
     post:
-      summary: Import US revu par un humain, administrateur exclusivement
-      description: Conditions d’accès et réutilisation à vérifier par l’exploitant. Aucun scraper ni attestation indépendante. Session avec anti-CSRF ou clé admin requise.
+      summary: Human-reviewed US import, administrator only
+      description: Access and reuse conditions to be checked by the operator. No scraper or independent attestation. Session with anti-CSRF or admin key required.
       security: [{ ApiKeyAuth: [] }, { ApiKeyHeader: [] }, { SessionCookie: [] }]
       requestBody:
         required: true
@@ -263,14 +263,14 @@ paths:
               properties:
                 records: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/PoliticalImportRecord' } }
       responses:
-        '200': { description: "Objet rows et verification human_reviewed_not_independently_verified" }
-        '400': { description: "Import invalide, aucune ligne modifiée" }
+        '200': { description: "rows object and verification human_reviewed_not_independently_verified" }
+        '400': { description: "Invalid import, no row modified" }
         '401': { description: "Authentification requise" }
-        '403': { description: "Scope admin ou anti-CSRF insuffisant" }
-        '413': { description: "Corps supérieur à 256 KiB" }
+        '403': { description: "Insufficient admin scope or anti-CSRF" }
+        '413': { description: "Body larger than 256 KiB" }
   /api/v1/assistant/conversations:
     get:
-      summary: Conversations de l'assistant de stratégie de la clé connectée (read:data)
+      summary: Strategy assistant conversations of the connected key (read:data)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -279,7 +279,7 @@ paths:
         "200": { description: "{ conversations: [{ id, title, created_at, updated_at }] }" }
         "401": { description: "Authentification requise" }
     post:
-      summary: Créer une conversation (write:analyses, 200 maximum par clé)
+      summary: Create a conversation (write:analyses, maximum 200 per key)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -293,13 +293,13 @@ paths:
         "409": { description: "Limite atteinte" }
   /api/v1/assistant/imports/discord:
     post:
-      summary: Importer un message Discord collé dans une nouvelle conversation (write:analyses)
+      summary: Import a pasted Discord message into a new conversation (write:analyses)
       description: |
-        Aucun accès à Discord : le texte est fourni par l'utilisateur, le lien est seulement conservé (jamais ouvert).
-        Extraction déterministe (symboles suivis ou non, sens, niveaux d'entrée/stop/objectif, conditions, liens cités,
-        contradictions, promesses invérifiables, niveaux éloignés du dernier cours éligible, informations manquantes,
-        biais possibles, stratégies proches) puis proposition de l'assistant ; aucune action exécutée sans confirmation.
-        Statut toujours « non_valide » à l'import. L'audit n'enregistre ni le texte ni l'auteur.
+        No access to Discord: the text is provided by the user, the link is only stored (never opened).
+        Deterministic extraction (tracked or untracked symbols, side, entry/stop/target levels, conditions, cited links,
+        contradictions, unverifiable promises, levels far from the latest eligible price, missing information,
+        possible biases, similar strategies) followed by the assistant's proposal; no action executed without confirmation.
+        Status always "non_valide" on import. The audit log records neither the text nor the author.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -316,16 +316,16 @@ paths:
                 message_url: { type: string, nullable: true, pattern: '^https://((ptb|canary)\.)?discord(app)?\.com/channels/(\d{15,25}|@me)/\d{15,25}/\d{15,25}$' }
                 server_label: { type: string, nullable: true, maxLength: 120 }
                 author_label: { type: string, nullable: true, maxLength: 120 }
-                posted_at: { type: string, nullable: true, description: "AAAA-MM-JJ ou date-heure ISO 8601 ; jamais devinée" }
+                posted_at: { type: string, nullable: true, description: "YYYY-MM-DD or ISO 8601 date-time; never guessed" }
       responses:
-        "201": { description: "{ conversation } avec origin" }
-        "400": { description: "Texte absent ou trop long, lien non Discord, date invalide" }
+        "201": { description: "{ conversation } with origin" }
+        "400": { description: "Missing or too long text, non-Discord link, invalid date" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope write:analyses ou anti-CSRF insuffisant" }
-        "429": { description: "Limite de débit" }
+        "403": { description: "Insufficient write:analyses scope or anti-CSRF" }
+        "429": { description: "Rate limit" }
   /api/v1/assistant/conversations/{id}:
     get:
-      summary: Messages et actions d'une conversation (404 si elle appartient à une autre clé)
+      summary: Messages and actions of a conversation (404 if it belongs to another key)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -333,14 +333,14 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, pattern: '^cnv_[a-f0-9]{16}$' } }
       responses:
-        "200": { description: "{ conversation: { messages, actions, origin } } — origin non nul pour un import Discord (texte original, métadonnées, extraction, verification dérivée des actions)" }
+        "200": { description: "{ conversation: { messages, actions, origin } } — origin non-null for a Discord import (original text, metadata, extraction, verification derived from actions)" }
         "404": { description: "Conversation introuvable" }
   /api/v1/assistant/conversations/{id}/export:
     get:
-      summary: Exporter une conversation (rapport Markdown ou JSON), propriétaire seulement (read:data)
+      summary: Export a conversation (Markdown or JSON report), owner only (read:data)
       description: |
-        Faits stockés uniquement : messages, origine importée, actions et résultats réels. Le Markdown échappe le texte
-        utilisateur (aucun HTML ni lien actif injecté) ; Content-Disposition attachment.
+        Stored facts only: messages, imported origin, actual actions and results. The Markdown escapes user
+        text (no injected HTML or active link); Content-Disposition attachment.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -349,17 +349,17 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, pattern: '^cnv_[a-f0-9]{16}$' } }
         - { name: format, in: query, required: false, schema: { type: string, enum: [md, json], default: md } }
       responses:
-        "200": { description: "text/markdown ou application/json" }
+        "200": { description: "text/markdown or application/json" }
         "400": { description: "Format inconnu" }
         "401": { description: "Authentification requise" }
-        "404": { description: "Conversation introuvable (ou d'une autre clé)" }
+        "404": { description: "Conversation not found (or belongs to another key)" }
   /api/v1/assistant/conversations/{id}/messages:
     post:
-      summary: Soumettre une idée ; réponse structurée déterministe (aucun modèle de langage externe)
+      summary: Submit an idea; deterministic structured reply (no external language model)
       description: |
-        Compréhension (titres/secteurs connus seulement), disponibilité mesurée des données éligibles, configuration
-        proposée, hypothèses, informations manquantes, actions proposées (save_strategy, run_experiment) jamais
-        exécutées sans confirmation. Toute demande d'ordre réel est refusée.
+        Understanding (known stocks/sectors only), measured availability of eligible data, proposed
+        configuration, assumptions, missing information, proposed actions (save_strategy, run_experiment) never
+        executed without confirmation. Any request for a real order is refused.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -373,14 +373,14 @@ paths:
             schema: { type: object, required: [text], properties: { text: { type: string, minLength: 1, maxLength: 2000 } } }
       responses:
         "201": { description: "{ conversation }" }
-        "400": { description: "Message vide ou trop long" }
+        "400": { description: "Empty or too long message" }
         "404": { description: "Conversation introuvable" }
   /api/v1/assistant/actions/{id}/{decision}:
     post:
-      summary: Confirmer ou refuser une action proposée (exécution unique par les composants réels)
+      summary: Confirm or refuse a proposed action (single execution by the real components)
       description: |
-        save_strategy appelle la proposition de stratégie existante ; run_experiment exige research:run et le quota du
-        laboratoire (4/heure). Refus de scope ou de quota : l'action reste confirmable. Double confirmation : 409.
+        save_strategy calls the existing strategy proposal; run_experiment requires research:run and the lab
+        quota (4/hour). Scope or quota refusal: the action remains confirmable. Double confirmation: 409.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -390,13 +390,13 @@ paths:
         - { name: decision, in: path, required: true, schema: { type: string, enum: [confirm, reject] } }
       responses:
         "200": { description: "{ action: { id, status: executed|rejected|failed, result } }" }
-        "403": { description: "Scope insuffisant (write:analyses, research:run pour une expérience)" }
+        "403": { description: "Insufficient scope (write:analyses, research:run for an experiment)" }
         "404": { description: "Action introuvable" }
-        "409": { description: "Action déjà traitée" }
+        "409": { description: "Action already processed" }
         "429": { description: "Quota de recherche atteint" }
   /api/v1/alerts/rules:
     get:
-      summary: Règles d'alerte de la clé connectée (read:data ; jamais celles d'une autre clé)
+      summary: Alert rules of the connected key (read:data; never those of another key)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -404,27 +404,27 @@ paths:
       responses:
         "200": { description: "{ rules: [{ id, name, kind, ticker, scope, params, active, created_at, updated_at }] }" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope read:data requis" }
+        "403": { description: "read:data scope required" }
     post:
-      summary: Créer une règle (write:analyses, 50 règles maximum par clé)
+      summary: Create a rule (write:analyses, maximum 50 rules per key)
       description: |
         `kind` : price_change_pct { threshold_pct 0,1–100, direction up|down|either },
-        volume_ratio { min_ratio 1–100, lookback 5–60 (défaut 20) }, price_cross { level > 0, direction above|below, ticker obligatoire }.
-        insider_filing { window_days 1–30 (défaut 3), codes ⊆ [P,S,A,M,F,G] ou null } : un déclenchement par date de dépôt SEC ;
-        insider_cluster { min_owners 2–20, window_days 1–90 (défaut 30) } : déclarants distincts dans la fenêtre.
-        political_transaction { window_days 1–60 (défaut 7) } : transactions d'élus publiées (version courante seulement, fourchettes déclarées) ;
-        disclosure_delay { max_days 1–365, scope insider|political|both, window_days 1–60 } : délai opération → dépôt ;
-        dividend_event { horizon_days 1–90 (défaut 14), sources any|concordant|divergent (défaut any) } : ex-date connue à venir,
-        annulés exclus ; un déclenchement par ex-date (lignes consolidées), measured_value = jours avant l'ex-date,
-        details.amount null si les sources divergent (montants par source dans details.sources).
-        forecast_band_exit { side above|below|either (défaut either), horizon 1M|3M|6M|1A|null } : la clôture sort de la bande
-        P10–P90 de la dernière prévision ouverte non échue (changement d'état ; threshold = P10 ou P90 franchi, details.forecast).
-        regulatory_publication { window_days 1–30 (défaut 3), type_codes [codes AMF] ou null } : publications AMF
-        (info-financiere.gouv.fr) groupées par date de publication, lien officiel.
-        job_health { jobs [noms] ou null, include_degraded booléen } : **admin:jobs requis**, sans ticker ; déclenché par le
-        planificateur à l'échec d'un job (un par job et par jour), message d'erreur assaini.
-        Aucune opération n'est qualifiée de positive, négative ou suspecte.
-        `ticker` absent = watchlist au moment de l'évaluation.
+        volume_ratio { min_ratio 1–100, lookback 5–60 (default 20) }, price_cross { level > 0, direction above|below, ticker required }.
+        insider_filing { window_days 1–30 (default 3), codes ⊆ [P,S,A,M,F,G] or null }: one trigger per SEC filing date;
+        insider_cluster { min_owners 2–20, window_days 1–90 (default 30) }: distinct filers within the window.
+        political_transaction { window_days 1–60 (default 7) }: published transactions of elected officials (current version only, declared ranges);
+        disclosure_delay { max_days 1–365, scope insider|political|both, window_days 1–60 }: delay from transaction to filing;
+        dividend_event { horizon_days 1–90 (default 14), sources any|concordant|divergent (default any) }: known upcoming ex-date,
+        cancelled ones excluded; one trigger per ex-date (consolidated rows), measured_value = days before the ex-date,
+        details.amount null if sources diverge (amounts per source in details.sources).
+        forecast_band_exit { side above|below|either (default either), horizon 1M|3M|6M|1A|null }: the close leaves the P10–P90
+        band of the latest open, unmatured forecast (state change; threshold = P10 or P90 crossed, details.forecast).
+        regulatory_publication { window_days 1–30 (default 3), type_codes [AMF codes] or null }: AMF publications
+        (info-financiere.gouv.fr) grouped by publication date, official link.
+        job_health { jobs [names] or null, include_degraded boolean }: **admin:jobs required**, no ticker; triggered by the
+        scheduler on job failure (one per job per day), sanitized error message.
+        No transaction is labeled positive, negative or suspicious.
+        Absent `ticker` = watchlist at evaluation time.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -443,14 +443,14 @@ paths:
                 params: { type: object }
       responses:
         "201": { description: "{ rule }" }
-        "400": { description: "Règle invalide ou symbole inconnu" }
+        "400": { description: "Invalid rule or unknown symbol" }
         "401": { description: "Authentification requise" }
         "403": { description: "job_health sans scope admin:jobs" }
-        "403": { description: "Scope write:analyses requis ou en-tête anti-CSRF manquant" }
-        "409": { description: "Limite de règles atteinte" }
+        "403": { description: "write:analyses scope required or anti-CSRF header missing" }
+        "409": { description: "Rule limit reached" }
   /api/v1/alerts/rules/{id}/active:
     post:
-      summary: Activer ou mettre en pause une règle de la clé connectée
+      summary: Enable or pause a rule of the connected key
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -464,11 +464,11 @@ paths:
             schema: { type: object, required: [active], properties: { active: { type: boolean } } }
       responses:
         "200": { description: "{ rule }" }
-        "400": { description: "Champ active booléen requis" }
-        "404": { description: "Règle introuvable (ou appartenant à une autre clé)" }
+        "400": { description: "Boolean active field required" }
+        "404": { description: "Rule not found (or belongs to another key)" }
   /api/v1/alerts/rules/{id}/delete:
     post:
-      summary: Supprimer une règle et ses déclenchements
+      summary: Delete a rule and its triggers
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -477,13 +477,13 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, pattern: '^alr_[a-f0-9]{16}$' } }
       responses:
         "200": { description: "{ id, deleted: true }" }
-        "404": { description: "Règle introuvable (ou appartenant à une autre clé)" }
+        "404": { description: "Rule not found (or belongs to another key)" }
   /api/v1/alerts/events:
     get:
-      summary: Déclenchements de la clé connectée, du plus récent au plus ancien
+      summary: Triggers of the connected key, newest first
       description: |
-        Chaque déclenchement porte la date de l'observation, l'instant d'évaluation, la mesure, le seuil, les deux
-        observations comparées, leur source et l'attestation de clôture. Aucune cause n'est attribuée.
+        Each trigger carries the observation date, evaluation time, measurement, threshold, the two compared
+        observations, their source and the close attestation. No cause is attributed.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -494,12 +494,12 @@ paths:
         - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
         - $ref: "#/components/parameters/TabularFormat"
       responses:
-        "200": { description: "{ data, unread, pagination } (JSON), ou déclenchements de la page en CSV" }
-        "400": { description: "Paramètre invalide, inconnu ou répété" }
+        "200": { description: "{ data, unread, pagination } (JSON), or the page's triggers as CSV" }
+        "400": { description: "Invalid, unknown or repeated parameter" }
         "401": { description: "Authentification requise" }
   /api/v1/alerts/events/read:
     post:
-      summary: Marquer des déclenchements comme lus (ids, 1 à 200, ou all = true)
+      summary: Mark triggers as read (ids, 1 to 200, or all = true)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -511,11 +511,11 @@ paths:
             schema: { type: object, properties: { ids: { type: array, items: { type: string }, maxItems: 200 }, all: { type: boolean } } }
       responses:
         "200": { description: "{ updated }" }
-        "400": { description: "ids ou all requis" }
+        "400": { description: "ids or all required" }
   /api/v1/alerts/evaluate:
     post:
-      summary: Évaluer maintenant les règles actives de la clé connectée (6 par minute)
-      description: Idempotent — un déclenchement existant (règle, titre, date d'observation) n'est jamais dupliqué. Observations de plus de 4 jours ignorées.
+      summary: Evaluate the connected key's active rules now (6 per minute)
+      description: Idempotent — an existing trigger (rule, stock, observation date) is never duplicated. Observations older than 4 days ignored.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -523,122 +523,122 @@ paths:
       responses:
         "200": { description: "{ report: { as_of, rules, checked, triggered, duplicates_ignored, skipped: { insufficient_data, stale_observation } } }" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope write:analyses requis" }
+        "403": { description: "write:analyses scope required" }
   /api/v1/dividends:
     get:
-      summary: Calendrier des dividendes (sources éligibles, aucune date inventée)
+      summary: Dividend calendar (eligible sources, no invented date)
       description: |
-        Événements triés par ex-date (non datés en fin). Données de démonstration ou marquées non vérifiées
-        exclues et comptées dans `coverage.excluded_ineligible_sources`. `record_date` est toujours null
-        (non stockée). `timing` est relatif à `as_of`. Paramètres inconnus ou répétés refusés.
+        Events sorted by ex-date (undated last). Demo data or data marked unverified
+        is excluded and counted in `coverage.excluded_ineligible_sources`. `record_date` is always null
+        (not stored). `timing` is relative to `as_of`. Unknown or repeated parameters are refused.
       parameters:
-        - { name: as_of, in: query, schema: { type: string, format: date }, description: "Défaut : date de marché du jour ; futur refusé" }
+        - { name: as_of, in: query, schema: { type: string, format: date }, description: "Default: today's market date; future dates refused" }
         - { name: from, in: query, schema: { type: string, format: date } }
         - { name: to, in: query, schema: { type: string, format: date } }
         - { name: timing, in: query, schema: { type: string, enum: [upcoming, past, undated] } }
         - { name: ticker, in: query, schema: { type: string, pattern: '^[A-Za-z0-9.^_-]{1,24}$' } }
         - { name: country, in: query, schema: { type: string, pattern: '^[A-Z]{2}$' } }
-        - { name: currency, in: query, schema: { type: string, pattern: '^[A-Z]{3}$' }, description: "Devise de cotation de la société (même sens que /yields)" }
-        - { name: watchlist, in: query, schema: { type: string, enum: ['0', '1'] }, description: "1 : sociétés de la watchlist seulement" }
+        - { name: currency, in: query, schema: { type: string, pattern: '^[A-Z]{3}$' }, description: "Company's quotation currency (same meaning as /yields)" }
+        - { name: watchlist, in: query, schema: { type: string, enum: ['0', '1'] }, description: "1: watchlist companies only" }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
         - $ref: "#/components/parameters/TabularFormat"
       responses:
         "200": { description: "{ as_of, data: [{ known_at, known_at_basis, ticker, amount, currency, listing_currency, currency_differs_from_listing, announce_date, ex_date, record_date: null, pay_date, status, timing, source, stored_at }], pagination, coverage, warnings }" }
-        "400": { description: "Paramètre invalide, inconnu, répété ou date future" }
+        "400": { description: "Invalid, unknown or repeated parameter, or future date" }
   /api/v1/dividends/yields:
     get:
-      summary: Rendement glissant 12 mois recalculé, avec calcul exposé ou raison d'indisponibilité
+      summary: Recomputed trailing 12-month yield, with the calculation shown or the reason for unavailability
       description: |
-        Σ dividendes (ex-date dans ]as_of − 365 j ; as_of]) ÷ dernier cours éligible ≤ as_of (≤ 10 jours).
-        `yield_pct` null avec `unavailable_reason` si devise différente, sources divergentes pour une même
-        ex-date, cours absent ou trop ancien. Versements d'une même source additionnés, totaux entre sources
-        comparés ; annulés/estimés exclus (`excluded_status_rows`) ; double comptage annuel signalé. Rendement ≥ 8 % signalé
-        (`high_yield_check_price_and_special_dividends`), jamais présenté comme meilleur. Soutenabilité : taux de distribution
-        sur 4 trimestres consécutifs publiés (BPA point-in-time, devise supposée), sinon null avec raison.
+        Σ dividends (ex-date in ]as_of − 365 d; as_of]) ÷ latest eligible price ≤ as_of (≤ 10 days).
+        `yield_pct` null with `unavailable_reason` if the currency differs, sources diverge for the same
+        ex-date, or the price is missing or too old. Payments from the same source are added up, totals across sources
+        compared; cancelled/estimated excluded (`excluded_status_rows`); annual double counting flagged. Yield ≥ 8% flagged
+        (`high_yield_check_price_and_special_dividends`), never presented as better. Sustainability: payout ratio
+        over 4 consecutive published quarters (point-in-time EPS, assumed currency), otherwise null with a reason.
       parameters:
         - { name: as_of, in: query, schema: { type: string, format: date } }
         - { name: ticker, in: query, schema: { type: string, pattern: '^[A-Za-z0-9.^_-]{1,24}$' } }
         - { name: country, in: query, schema: { type: string, pattern: '^[A-Z]{2}$' } }
         - { name: currency, in: query, schema: { type: string, pattern: '^[A-Z]{3}$' } }
-        - { name: watchlist, in: query, schema: { type: string, enum: ['0', '1'] }, description: "1 : sociétés de la watchlist seulement" }
+        - { name: watchlist, in: query, schema: { type: string, enum: ['0', '1'] }, description: "1: watchlist companies only" }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
         - $ref: "#/components/parameters/TabularFormat"
       responses:
         "200": { description: "{ as_of, method, data: [{ ticker, yield_pct, unavailable_reason, calculation: { window, trailing_sum, payments_in_window, reference_price }, observed_frequency, flags, sustainability }], pagination, coverage, warnings }" }
-        "400": { description: "Paramètre invalide, inconnu, répété ou date future" }
+        "400": { description: "Invalid, unknown or repeated parameter, or future date" }
   /api/v1/movers/signals:
     get:
-      summary: Signaux descriptifs complémentaires (52 semaines, gaps, volume relatif, volatilité)
+      summary: Additional descriptive signals (52 weeks, gaps, relative volume, volatility)
       description: |
-        Calculés sur les cours locaux éligibles (démonstration exclue), observation de moins de 4 jours. Nouveaux plus
-        hauts/bas 52 semaines (≥ 200 observations sur 365 jours) classés par dépassement relatif de l'extrême
-        précédent ; gap d'ouverture ; volume relatif à la moyenne de 20 séances ; volatilité 20 vs 60 rendements.
-        Cours bruts non ajustés ; aucune cause attribuée.
+        Computed on eligible local prices (demo excluded), observation less than 4 days old. New 52-week
+        highs/lows (≥ 200 observations over 365 days) ranked by how far they exceed the previous
+        extreme; opening gap; volume relative to the 20-session average; volatility of 20 vs 60 returns.
+        Raw unadjusted prices; no cause attributed.
       parameters:
         - { name: date, in: query, schema: { type: string, format: date } }
         - { name: country, in: query, schema: { type: string, pattern: '^[A-Z]{2}$' } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
       responses:
         "200": { description: "{ coverage, new_52w_highs, new_52w_lows, largest_gaps, relative_volume, volatility_change, warnings }" }
-        "400": { description: "Paramètre invalide, inconnu, répété ou date future" }
+        "400": { description: "Invalid, unknown or repeated parameter, or future date" }
   /api/v1/movers:
     get:
-      summary: Hausses, baisses et volumes sur l’univers local non fictif
-      description: Observations brutes à date commune, pas un screener exhaustif ni du temps réel. Variation contre observation précédente disponible, non nécessairement séance précédente. retrieved_at est null si la récupération externe est inconnue ; stored_at et updated_at décrivent le stockage. Attestations courante et précédente séparées, comparaison attestée seulement si les deux le sont. Variations non finies exclues avec compteurs par motif.
+      summary: Gainers, losers and volumes over the non-fictitious local universe
+      description: Raw observations at a common date, not an exhaustive screener or real time. Change against the previous available observation, not necessarily the previous session. retrieved_at is null if the external retrieval is unknown; stored_at and updated_at describe storage. Current and previous attestations are separate; the comparison is attested only if both are. Non-finite changes excluded with counters by reason.
       parameters:
         - { name: date, in: query, schema: { type: string, format: date } }
-        - { name: country, in: query, description: Pays de la société, schema: { type: string, pattern: '^[A-Z]{2}$' } }
+        - { name: country, in: query, description: Company country, schema: { type: string, pattern: '^[A-Z]{2}$' } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
       responses:
-        '200': { description: "as_of, requested_date, universe, coverage, gainers, losers, active et warnings. Sources, dates et état d’attestation par ligne." }
-        '400': { description: "Date future/invalide ou pagination invalide" }
+        '200': { description: "as_of, requested_date, universe, coverage, gainers, losers, active and warnings. Sources, dates and attestation status per row." }
+        '400': { description: "Future/invalid date or invalid pagination" }
   /api/v1/cross-ref/{ticker}:
     get:
-      summary: Chronologie de co-occurrences documentaires, sans score prédictif
-      description: Filtre par dates des pièces, pas un état bitemporel historique. Ne pas utiliser en backtest. Maximum 100 lignes par famille. retrieved_at est null si la récupération est inconnue ; stored_at indique séparément le stockage local. Les entrées SEC transmettent accepted_at et form_type sans changer le filtre par jour de dépôt.
+      summary: Timeline of documentary co-occurrences, without a predictive score
+      description: Filtered by document dates, not a bitemporal historical state. Do not use in backtests. Maximum 100 rows per family. retrieved_at is null if retrieval is unknown; stored_at separately indicates local storage. SEC entries pass through accepted_at and form_type without changing the filing-day filter.
       parameters:
         - { name: ticker, in: path, required: true, schema: { type: string, maxLength: 24 } }
         - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 366, default: 90 } }
         - { name: as_of, in: query, schema: { type: string, format: date } }
       responses:
-        '200': { description: "ticker, from_date, as_of, days, entries sourcées, coverage avec troncature, interpretation et warnings. predictive_score null, causal_claim false." }
-        '400': { description: "Symbole, date ou fenêtre invalide" }
+        '200': { description: "ticker, from_date, as_of, days, sourced entries, coverage with truncation, interpretation and warnings. predictive_score null, causal_claim false." }
+        '400': { description: "Invalid symbol, date or window" }
   /api/v1/model/validation:
     get:
-      summary: Dernière validation walk-forward du modèle de prévision (historique réel)
-      description: Prévisions du modèle de marché rejouées point-in-time et résolues à 90 jours — couverture P10–P90, Brier, score de compétence, perte pinball, échelle d'intervalle et biais de médiane calibrés, détail par titre. validation null si aucune exécution.
+      summary: Latest walk-forward validation of the forecast model (real history)
+      description: Market model forecasts replayed point-in-time and resolved at 90 days — P10–P90 coverage, Brier, skill score, pinball loss, calibrated interval scale and median bias, per-stock detail. validation null if never run.
       responses:
-        '200': { description: "validation (résumé, details.summary, details.per_ticker) ou null" }
+        '200': { description: "validation (summary, details.summary, details.per_ticker) or null" }
   /api/v1/macro/series:
     get:
-      summary: Catalogue des séries macro officielles (BCE, Eurostat, OCDE) avec dernière observation
-      description: Observations publiées telles quelles, stockées hors score (macro_observations). latest null si aucune observation collectée.
+      summary: Catalog of official macro series (ECB, Eurostat, OECD) with latest observation
+      description: Observations published as is, stored outside the score (macro_observations). latest null if no observation has been collected.
       responses:
-        '200': { description: "data (id, provider, label, unit, frequency, licence, latest, observations) et meta" }
+        '200': { description: "data (id, provider, label, unit, frequency, licence, latest, observations) and meta" }
   /api/v1/macro/series/{series_id}:
     get:
-      summary: Historique d'une série macro officielle
+      summary: History of an official macro series
       parameters:
         - { name: series_id, in: path, required: true, schema: { type: string } }
         - { name: from, in: query, schema: { type: string, format: date } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 20000, default: 5000 } }
       responses:
-        '200': { description: "series (métadonnées et licence) et data (period, period_date, value), ordre chronologique" }
-        '400': { description: "Date ou limite invalide" }
-        '404': { description: "Série inconnue" }
+        '200': { description: "series (metadata and licence) and data (period, period_date, value), chronological order" }
+        '400': { description: "Invalid date or limit" }
+        '404': { description: "Unknown series" }
   /api/v1/regulatory-publications:
     get:
-      summary: Information réglementée AMF des émetteurs suivis (Info-financière, DILA)
-      description: Métadonnées des publications déposées auprès de l'AMF pour les ISIN suivis (titre, type et sous-type FR/EN, date, lien HTTPS vers le document publié par la DILA). published_at_raw conserve l'horodatage tel que publié (fuseau déclaré séparément). Licence Ouverte 2.0, mention de la source dans meta.attribution. Liste vide hors mode live ; aucune publication fictive.
+      summary: AMF regulated information of tracked issuers (Info-financière, DILA)
+      description: Metadata of publications filed with the AMF for tracked ISINs (title, type and subtype FR/EN, date, HTTPS link to the document published by DILA). published_at_raw keeps the timestamp as published (time zone declared separately). Licence Ouverte 2.0, source credited in meta.attribution. Empty list outside live mode; no fictitious publication.
       parameters:
         - { name: ticker, in: query, schema: { type: string } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
       responses:
         '200':
-          description: Objet data (publications) et meta (total, limit, offset, source, licence, attribution)
+          description: data (publications) and meta (total, limit, offset, source, licence, attribution) object
           content:
             application/json:
               schema:
@@ -654,11 +654,11 @@ paths:
                       source: { type: string }
                       licence: { type: string }
                       attribution: { type: string }
-        '400': { description: "Symbole ou pagination invalide" }
+        '400': { description: "Invalid symbol or pagination" }
   /api/v1/insider:
     get:
-      summary: Lignes de déclarations SEC Form 4 stockées localement
-      description: Dates distinctes et valeurs inconnues null. form_type (4 ou 4/A), accepted_at (acceptation SEC zonée normalisée UTC) et retrieved_at (récupération XML locale) sont optionnels et null pour les anciennes lignes non enrichies. Co-déclarants et amendements non consolidés. Aucun score prédictif.
+      summary: SEC Form 4 filing rows stored locally
+      description: Distinct dates, unknown values null. form_type (4 or 4/A), accepted_at (zoned SEC acceptance normalized to UTC) and retrieved_at (local XML retrieval) are optional and null for older non-enriched rows. Co-filers and amendments not consolidated. No predictive score.
       parameters:
         - { name: ticker, in: query, schema: { type: string } }
         - { name: owner_cik, in: query, schema: { type: string } }
@@ -666,12 +666,12 @@ paths:
         - { name: from_date, in: query, schema: { type: string, format: date } }
         - { name: to_date, in: query, schema: { type: string, format: date } }
         - { name: min_value, in: query, schema: { type: number, minimum: 0 } }
-        - { name: exclude_10b5, in: query, description: Exclut aussi les plans inconnus, schema: { type: boolean } }
+        - { name: exclude_10b5, in: query, description: Also excludes unknown plans, schema: { type: boolean } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
       responses:
         '200':
-          description: Objet data (lignes complètes avec provenance) et meta (total, limit, offset)
+          description: data (full rows with provenance) and meta (total, limit, offset) object
           content:
             application/json:
               schema:
@@ -684,40 +684,40 @@ paths:
                       total: { type: integer }
                       limit: { type: integer }
                       offset: { type: integer }
-        '400': { description: "Pagination, valeur ou intervalle de dates invalide" }
+        '400': { description: "Invalid pagination, value or date range" }
   /api/v1/insider/ticker/{ticker}:
     get:
-      summary: Dernières lignes Form 4 pour un titre
+      summary: Latest Form 4 rows for a stock
       parameters:
         - { name: ticker, in: path, required: true, schema: { type: string } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
       responses:
-        '200': { description: "Objet data et ticker" }
+        '200': { description: "data and ticker object" }
         '400': { description: "Pagination invalide" }
   /api/v1/insider/owner/{cik}:
     get:
-      summary: Dernières lignes Form 4 pour un déclarant
+      summary: Latest Form 4 rows for a filer
       parameters:
         - { name: cik, in: path, required: true, schema: { type: string } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
       responses:
-        '200': { description: "Objet data et owner_cik" }
+        '200': { description: "data and owner_cik object" }
         '400': { description: "Pagination invalide" }
   /health:
     get:
-      summary: État de santé (DB, Vault, Sources, Jobs)
-      description: Une santé ok ne certifie ni les données financières, ni les sauvegardes, ni la sécurité du déploiement. File vault, intégrité, provenance legacy ou jobs en anomalie dégradent le statut.
+      summary: Health status (DB, Vault, Sources, Jobs)
+      description: An ok health status certifies neither the financial data, nor the backups, nor the deployment security. Vault queue, integrity, legacy provenance or failing jobs degrade the status.
       responses:
         "200":
-          description: Système opérationnel ou dégradé
+          description: System operational or degraded
           content:
             application/json:
               schema: { $ref: "#/components/schemas/HealthResponse" }
         "503":
-          description: Système en panne critique
+          description: System critically down
   /api/v1/auth/login:
     post:
-      summary: Ouvrir une session cookie à partir d'une clé API valide
+      summary: Open a session cookie from a valid API key
       requestBody:
         required: true
         content:
@@ -729,16 +729,16 @@ paths:
                 api_key: { type: string, example: mrd_… }
       responses:
         "200": { description: "Session ouverte (Set-Cookie: mrd_session; HttpOnly; SameSite=Strict)" }
-        "401": { description: "Clé API invalide ou révoquée" }
+        "401": { description: "Invalid or revoked API key" }
         "429": { description: "Trop de tentatives (10 / 5 min / IP)" }
   /api/v1/auth/logout:
     post:
-      summary: Fermer la session (cookie effacé)
+      summary: Close the session (cookie cleared)
       responses:
-        "200": { description: "Session fermée" }
+        "200": { description: "Session closed" }
   /api/v1/auth/sessions:
     get:
-      summary: Sessions web de la clé connectée (multi-appareils), actives d'abord ; aucune adresse IP exposée
+      summary: Web sessions of the connected key (multi-device), active first; no IP address exposed
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -748,7 +748,7 @@ paths:
         "401": { description: "Authentification requise" }
   /api/v1/auth/sessions/{id}/revoke:
     post:
-      summary: Révoquer une session de la clé connectée (déconnecter un autre appareil) ; 404 pour la session d'une autre clé
+      summary: Revoke a session of the connected key (sign out another device); 404 for another key's session
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -756,14 +756,14 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-f0-9]{32}$' } }
       responses:
-        "200": { description: "{ id, revoked, current } ; si current, le cookie est effacé" }
+        "200": { description: "{ id, revoked, current }; if current, the cookie is cleared" }
         "401": { description: "Authentification requise" }
-        "403": { description: "En-tête anti-CSRF manquant (session cookie)" }
-        "404": { description: "Session introuvable pour cette clé" }
-        "429": { description: "Limite de débit" }
+        "403": { description: "Anti-CSRF header missing (session cookie)" }
+        "404": { description: "Session not found for this key" }
+        "429": { description: "Rate limit" }
   /api/v1/auth/sessions/revoke-others:
     post:
-      summary: Révoquer toutes les autres sessions de la clé (« déconnecter les autres appareils »)
+      summary: Revoke all other sessions of the key ("sign out other devices")
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -771,39 +771,39 @@ paths:
       responses:
         "200": { description: "{ revoked: nombre }" }
         "401": { description: "Authentification requise" }
-        "403": { description: "En-tête anti-CSRF manquant (session cookie)" }
+        "403": { description: "Anti-CSRF header missing (session cookie)" }
   /api/v1/auth/me:
     get:
-      summary: État de la session courante
+      summary: Current session status
       responses:
         "200": { description: "{ authenticated, principal, demo_writes }" }
   /api/v1/data/quality:
     get:
-      summary: Qualité et provenance des données locales (comptes par jeu de données et état des sources)
+      summary: Quality and provenance of local data (counts per dataset and source status)
       description: |
-        Lecture publique de comptes uniquement (aucune donnée nominative) : par jeu de données suivi, lignes
-        totales, éligibles (sans marqueur d'exclusion : démonstration, « unverified: », vide/autre), date
-        éligible la plus récente et principales sources avec leur statut ; plus l'état des sources d'ingestion.
-        « Éligible » signifie « sans marqueur d'exclusion », pas « certifié ».
+        Public read of counts only (no personal data): per tracked dataset, total rows,
+        eligible rows (without an exclusion marker: demo, "unverified:", empty/other), most recent eligible
+        date and main sources with their status; plus the status of ingestion sources.
+        "Eligible" means "without an exclusion marker", not "certified".
       responses:
         "200": { description: "{ generated_at, datasets, policy, notes, sources }" }
-        "400": { description: "Aucun paramètre n'est accepté" }
+        "400": { description: "No parameter is accepted" }
   /api/v1/overview:
     get:
-      summary: Vue synthétique (sociétés, scorecard de calibration, prochains dividendes)
+      summary: Overview (companies, calibration scorecard, upcoming dividends)
       responses:
-        "200": { description: "Synthèse retournée" }
+        "200": { description: "Summary returned" }
   /api/v1/companies:
     get:
-      summary: Liste des entreprises suivies
+      summary: List of tracked companies
       parameters:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
-        "200": { description: "Sociétés + pagination" }
-        "400": { description: "Paramètres limit/offset invalides" }
+        "200": { description: "Companies + pagination" }
+        "400": { description: "Invalid limit/offset parameters" }
     post:
-      summary: Ajouter ou mettre à jour une société suivie (watchlist)
+      summary: Add or update a tracked company (watchlist)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -823,39 +823,39 @@ paths:
                 currency: { type: string, pattern: '^[A-Z]{3}$' }
                 watchlist: { type: boolean, default: true }
       responses:
-        "200": { description: "{ company } mise à jour" }
-        "201": { description: "{ company } créée" }
+        "200": { description: "{ company } updated" }
+        "201": { description: "{ company } created" }
         "400": { description: "Champs invalides" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope write:analyses requis" }
+        "403": { description: "write:analyses scope required" }
   /api/v1/companies/{ticker}:
     get:
-      summary: Fiche complète d'une société (cours, dividendes 3 dates, résultats, prévisions, leçons, contexte vault)
-      description: Lecture publique ; le contexte peut comprendre des extraits de notes et le contenu HUMAN lié à la société.
+      summary: Full company brief (prices, 3 dividend dates, earnings, forecasts, lessons, vault context)
+      description: Public read; the context may include note excerpts and HUMAN content linked to the company.
       parameters:
         - name: ticker
           in: path
           required: true
           schema: { type: string, example: AIR.PA }
       responses:
-        "200": { description: "Fiche entreprise complète" }
-        "404": { description: "Société introuvable" }
+        "200": { description: "Full company brief" }
+        "404": { description: "Company not found" }
   /api/v1/companies/{ticker}/factors:
     get:
-      summary: Position de la société dans la dernière étude Alpha158 (facteurs Qlib, IC transversal)
-      description: Lecture publique d'un résultat de recherche descriptif (npm run research:alpha158). Percentile 0–100 dans l'univers à la dernière séance ; `favorable_extreme` indique l'extrême historiquement associé à un rendement relatif supérieur. Pas une recommandation.
+      summary: Company's position in the latest Alpha158 study (Qlib factors, cross-sectional IC)
+      description: Public read of a descriptive research result (npm run research:alpha158). Percentile 0–100 in the universe at the latest session; `favorable_extreme` indicates the extreme historically associated with a higher relative return. Not a recommendation.
       parameters:
         - name: ticker
           in: path
           required: true
           schema: { type: string, example: AIR.PA }
       responses:
-        "200": { description: "Instantané (available true) ou motif d'indisponibilité (no_study, unreadable_study, ticker_not_in_snapshot)" }
+        "200": { description: "Snapshot (available true) or reason for unavailability (no_study, unreadable_study, ticker_not_in_snapshot)" }
         "400": { description: "Ticker invalide" }
   /api/v1/companies/{ticker}/history:
     get:
-      summary: Historique OHLCV quotidien d'une société sur une plage (graphique interactif)
-      description: Lecture publique. Valeurs OHLC/volume inconnues renvoyées à null (jamais 0) ; au plus 10 000 séances ; dividendes détachés sur la plage.
+      summary: Daily OHLCV history of a company over a range (interactive chart)
+      description: Public read. Unknown OHLC/volume values returned as null (never 0); at most 10,000 sessions; ex-dividends within the range.
       parameters:
         - name: ticker
           in: path
@@ -867,7 +867,7 @@ paths:
           schema: { type: string, enum: [3m, 6m, 1y, 3y, 5y, max], default: 1y }
       responses:
         "200":
-          description: Séances triées par date croissante
+          description: Sessions sorted by ascending date
           content:
             application/json:
               schema:
@@ -895,11 +895,11 @@ paths:
                   dividends:
                     type: array
                     items: { type: object }
-        "400": { description: "Ticker ou plage invalide" }
+        "400": { description: "Invalid ticker or range" }
   /api/v1/charts/{ticker}:
     get:
-      summary: Séries de chandeliers OHLC + indicateurs techniques (SMA, EMA, RSI, MACD, Bollinger)
-      description: Lecture publique. Priorité aux cours éligibles locaux ; à défaut repli explicite mode=demo (cours de démonstration exclus de la recherche). Indicateurs descriptifs alignés sur les séances (null pendant l'amorçage), jamais une prévision.
+      summary: OHLC candlestick series + technical indicators (SMA, EMA, RSI, MACD, Bollinger)
+      description: Public read. Eligible local prices take priority; otherwise explicit mode=demo fallback (demo prices excluded from research). Descriptive indicators aligned on sessions (null during warm-up), never a forecast.
       parameters:
         - name: ticker
           in: path
@@ -910,11 +910,11 @@ paths:
           schema: { type: integer, minimum: 20, maximum: 400, default: 120 }
       responses:
         "200": { description: "{ ticker, name, currency, mode, sessions, candles[], indicators{}, meta{} }" }
-        "400": { description: "Ticker ou sessions invalide" }
-        "404": { description: "Société introuvable" }
+        "400": { description: "Invalid ticker or sessions" }
+        "404": { description: "Company not found" }
   /api/v1/companies/{ticker}/analyze:
     post:
-      summary: Exécuter le pipeline 5 étages (lecture vault préalable obligatoire -> 7 couches -> forecast -> reco -> persist)
+      summary: Run the 5-stage pipeline (mandatory prior vault read -> 7 layers -> forecast -> reco -> persist)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -932,29 +932,29 @@ paths:
               properties:
                 horizon: { type: string, enum: [1M, 3M, 6M, 1A], default: 3M }
       responses:
-        "201": { description: "Prévision et recommandation persistées en DB ; synchronisation vault immédiate ou mise en file" }
+        "201": { description: "Forecast and recommendation persisted in DB; immediate vault sync or queued" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope write:analyses requis (ou en-tête anti-CSRF absent)" }
-        "404": { description: "Société introuvable" }
-        "422": { description: "Aucun cours de référence exploitable" }
+        "403": { description: "write:analyses scope required (or anti-CSRF header absent)" }
+        "404": { description: "Company not found" }
+        "422": { description: "No usable reference price" }
   /api/v1/track-record:
     get:
-      summary: Registre public des prévisions (lecture publique)
+      summary: Public forecast track record (public read)
       description: |
-        Prévisions publiées (hors démonstration) et, séparément, rejeu walk-forward du modèle de production. Seules les
-        prévisions échues dont la clôture d'échéance est attestée sont mesurées : couverture P10–P90 face à 80 % (Wilson 95 %),
-        dépassements, verdict de fourchette ; taux de sens correct toujours accompagné de la meilleure règle constante et de
-        l'exactitude équilibrée (ADR-019). `live.fingerprint` : chaîne SHA-256 des champs d'émission (détection de réécriture).
-        `format=csv|excel` exporte les dernières prévisions échues attestées.
+        Published forecasts (excluding demo) and, separately, walk-forward replay of the production model. Only
+        matured forecasts whose close at maturity is attested are measured: P10–P90 coverage against 80% (Wilson 95%),
+        breaches, band verdict; correct-direction rate always accompanied by the best constant rule and by
+        balanced accuracy (ADR-019). `live.fingerprint`: SHA-256 chain of the issuance fields (rewrite detection).
+        `format=csv|excel` exports the latest matured attested forecasts.
       parameters:
         - $ref: "#/components/parameters/TabularFormat"
       responses:
         "200": { description: "{ version, generated_at, live: { published, open, resolved, resolved_verified, resolved_unverified, overall, by_horizon, fingerprint, recent }, replay: { model_version, by_horizon }, directional_call }" }
-        "400": { description: "Paramètre inconnu ou format invalide" }
+        "400": { description: "Unknown parameter or invalid format" }
   /api/v1/forecasts:
     get:
-      summary: Liste des prévisions et scorecard de calibration
-      description: La scorecard distingue n_resolved, n_verified et n_unverified ; seules les clôtures admissibles sont utilisées. Les valeurs indisponibles et Brier non vérifiés sont null.
+      summary: List of forecasts and calibration scorecard
+      description: The scorecard distinguishes n_resolved, n_verified and n_unverified; only eligible closes are used. Unavailable values and unverified Brier are null.
       parameters:
         - name: status
           in: query
@@ -966,13 +966,13 @@ paths:
         - $ref: "#/components/parameters/Offset"
         - $ref: "#/components/parameters/TabularFormat"
       responses:
-        "200": { description: "Prévisions + scorecard + pagination (JSON), ou prévisions de la page en CSV" }
+        "200": { description: "Forecasts + scorecard + pagination (JSON), or the page's forecasts as CSV" }
         "400": { description: "format inconnu" }
-        "400": { description: "Paramètres limit/offset invalides" }
+        "400": { description: "Invalid limit/offset parameters" }
   /api/v1/forecasts/{id}/resolve:
     post:
-      summary: Enregistrer un prix manuel de résolution
-      description: Le prix transmis ici est non attesté, exclu de la calibration et ne crée pas de leçon automatique. Une prévision déjà résolue reste inchangée ; le prix fourni ne remplace pas son résultat.
+      summary: Record a manual resolution price
+      description: The price sent here is not attested, is excluded from calibration and does not create an automatic lesson. An already resolved forecast stays unchanged; the provided price does not replace its outcome.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -990,20 +990,20 @@ paths:
               type: object
               required: [outcome_price]
               properties:
-                outcome_price: { type: number, example: 184.2, description: "Nombre fini et positif" }
+                outcome_price: { type: number, example: 184.2, description: "Finite, positive number" }
       responses:
         "200":
-          description: Prix manuel enregistré, ou résultat préexistant si already_resolved est vrai
+          description: Manual price recorded, or pre-existing outcome if already_resolved is true
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ManualForecastResolution" }
-        "400": { description: "outcome_price invalide (non numérique, NaN, nul ou négatif)" }
+        "400": { description: "Invalid outcome_price (non-numeric, NaN, zero or negative)" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope write:analyses requis" }
-        "404": { description: "Prévision introuvable" }
+        "403": { description: "write:analyses scope required" }
+        "404": { description: "Forecast not found" }
   /api/v1/forecasts/{id}/review:
     post:
-      summary: Poser ou lever le drapeau de revue humaine d'une prévision (`review_flagged`)
+      summary: Set or clear a forecast's human review flag (`review_flagged`)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1025,32 +1025,32 @@ paths:
                 reason: { type: string, maxLength: 400 }
       responses:
         "200": { description: "{ id, review_flagged, status, reason }" }
-        "400": { description: "flagged manquant ou non booléen" }
-        "404": { description: "Prévision introuvable" }
+        "400": { description: "flagged missing or not boolean" }
+        "404": { description: "Forecast not found" }
   /api/v1/recommendations:
     get:
-      summary: Liste des recommandations datées et étiquetées
+      summary: List of dated and labeled recommendations
       parameters:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
         "200": { description: "Recommandations + pagination" }
-  # ---- AEGIS : centre de commande, décisions, portefeuille SIMULÉ, risque et registre de modèles (ADR-020) ----
+  # ---- AEGIS: command center, decisions, SIMULATED portfolio, risk and model registry (ADR-020) ----
   /api/v1/command-center:
     get:
-      summary: 'Synthèse de l’état complet du système'
-      description: 'Simulation uniquement (`mode: simulation`, `live_trading: false`). Un élément jamais calculé vaut null.'
+      summary: "Summary of the complete system state"
+      description: "Simulation only (`mode: simulation`, `live_trading: false`). An item never computed is null."
       responses:
         "200": { description: "{ system, alerts, regime, decisions, portfolio, risk, models }" }
   /api/v1/regime:
     get:
-      summary: 'Régime de marché, incertitude, historique, dérive et validation du détecteur'
+      summary: "Market regime, uncertainty, history, drift and detector validation"
       responses:
         "200": { description: "{ regime, history, drift, validation }" }
   /api/v1/news:
     get:
-      summary: 'Actualités réelles en base, de la plus récente à la plus ancienne'
-      description: 'Titre, source, date et lien éditeur. Les lignes de démonstration ou de provenance non fiable sont exclues.'
+      summary: "Real news stored in the database, newest first"
+      description: "Title, source, date and publisher link. Demo rows or rows of unreliable provenance are excluded."
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
@@ -1058,8 +1058,8 @@ paths:
         "200": { description: "{ total, limit, offset, news }" }
   /api/v1/decisions:
     get:
-      summary: 'Dernière conclusion par titre, avec motifs'
-      description: 'Une conclusion `simulation_candidate` autorise un essai simulé ; elle ne crée aucun ordre et n''est pas un conseil.'
+      summary: "Latest conclusion per stock, with reasons"
+      description: "A `simulation_candidate` conclusion allows a simulated trial; it creates no order and is not advice."
       parameters:
         - { name: state, in: query, schema: { type: string, enum: [no_actionable_conclusion, insufficient_information, elevated_uncertainty, simulation_candidate, opportunity_rejected, risk_restriction] } }
       responses:
@@ -1067,7 +1067,7 @@ paths:
         "400": { description: "state invalide" }
   /api/v1/decisions/refresh:
     post:
-      summary: 'Recalculer régime et décisions (fil séparé)'
+      summary: "Recompute regime and decisions (separate thread)"
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1075,25 +1075,25 @@ paths:
       responses:
         "200": { description: "{ as_of, regime, decisions, new_records }" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope write:analyses requis" }
-        "429": { description: "6 calculs par minute" }
-        "503": { description: "Calcul interrompu (délai)" }
+        "403": { description: "write:analyses scope required" }
+        "429": { description: "6 computations per minute" }
+        "503": { description: "Computation interrupted (timeout)" }
   /api/v1/decisions/{ticker}:
     get:
-      summary: 'Dossier de décision complet (12 modules, preuves, scénarios, coûts, risque)'
+      summary: "Full decision file (12 modules, evidence, scenarios, costs, risk)"
       parameters:
         - { name: ticker, in: path, required: true, schema: { type: string } }
       responses:
-        "200": { description: "Décision et historique" }
-        "404": { description: "Aucune décision enregistrée" }
+        "200": { description: "Decision and history" }
+        "404": { description: "No decision recorded" }
   /api/v1/paper:
     get:
-      summary: 'Portefeuille simulé (positions, courbe, coûts, réconciliation)'
+      summary: "Simulated portfolio (positions, curve, costs, reconciliation)"
       responses:
         "200": { description: "{ mode, live_trading: false, portfolio | null }" }
   /api/v1/paper/portfolio:
     post:
-      summary: 'Ouvrir un portefeuille simulé, ou archiver le portefeuille ouvert'
+      summary: "Open a simulated portfolio, or archive the open portfolio"
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1108,22 +1108,22 @@ paths:
                 initial_cash: { type: number, minimum: 1000, maximum: 100000000 }
                 action: { type: string, enum: [archive] }
       responses:
-        "201": { description: "Portefeuille créé" }
+        "201": { description: "Portfolio created" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope write:analyses requis" }
-        "400": { description: "Capital ou nom invalide" }
-        "409": { description: "Un portefeuille est déjà ouvert" }
+        "403": { description: "write:analyses scope required" }
+        "400": { description: "Invalid capital or name" }
+        "409": { description: "A portfolio is already open" }
   /api/v1/paper/orders:
     get:
-      summary: 'Ordres simulés, du plus récent au plus ancien'
+      summary: "Simulated orders, newest first"
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
       responses:
         "200": { description: "{ total, limit, offset, orders }" }
     post:
-      summary: 'Créer un ordre simulé (idempotent par client_order_id)'
-      description: 'Contrôle de risque indépendant avant acceptation ; un refus est enregistré (`status rejected`). Exécution au plus tôt à la séance suivante.'
+      summary: "Create a simulated order (idempotent by client_order_id)"
+      description: "Independent risk check before acceptance; a refusal is recorded (`status rejected`). Execution at the next session at the earliest."
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1144,16 +1144,16 @@ paths:
                 time_in_force: { type: string, enum: [day, gtc], default: day }
                 client_order_id: { type: string, pattern: '^[A-Za-z0-9._:-]{1,64}$' }
       responses:
-        "201": { description: "Ordre enregistré" }
+        "201": { description: "Order recorded" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope write:analyses requis" }
+        "403": { description: "write:analyses scope required" }
         "200": { description: "Rejeu : ordre existant (duplicate true)" }
         "400": { description: "Ordre invalide" }
-        "404": { description: "Titre inconnu ou aucun portefeuille" }
-        "409": { description: "Clé déjà utilisée pour un ordre différent" }
+        "404": { description: "Unknown stock or no portfolio" }
+        "409": { description: "Key already used for a different order" }
   /api/v1/paper/orders/{id}:
     get:
-      summary: 'Ordre simulé, contrôles de risque, journal des états et exécutions'
+      summary: "Simulated order, risk checks, state log and fills"
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, pattern: '^pord_[a-f0-9]{18}$' } }
       responses:
@@ -1161,7 +1161,7 @@ paths:
         "404": { description: "Ordre introuvable" }
   /api/v1/paper/orders/{id}/cancel:
     post:
-      summary: 'Annuler un ordre simulé ouvert'
+      summary: "Cancel an open simulated order"
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1171,12 +1171,12 @@ paths:
       responses:
         "200": { description: "OK" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope write:analyses requis" }
+        "403": { description: "write:analyses scope required" }
         "404": { description: "Ordre introuvable" }
-        "409": { description: "Ordre déjà terminé" }
+        "409": { description: "Order already completed" }
   /api/v1/paper/process:
     post:
-      summary: 'Traiter les séances closes en attente (idempotent)'
+      summary: "Process pending closed sessions (idempotent)"
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1184,16 +1184,16 @@ paths:
       responses:
         "200": { description: "{ status, sessions, waiting_for, reconciliation }" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope write:analyses requis" }
+        "403": { description: "write:analyses scope required" }
   /api/v1/risk:
     get:
-      summary: 'Politique, expositions, tests de résistance, corrélations et événements de risque'
+      summary: "Policy, exposures, stress tests, correlations and risk events"
       responses:
         "200": { description: "{ policy, protection, exposure, stress, correlation, events }" }
   /api/v1/risk/policy:
     put:
-      summary: 'Modifier la politique de risque (nouvelle version)'
-      description: 'Chaque champ a un plafond dur, y compris pour un administrateur.'
+      summary: "Modify the risk policy (new version)"
+      description: "Each field has a hard cap, including for an administrator."
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1210,11 +1210,11 @@ paths:
       responses:
         "200": { description: "OK" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope admin:jobs requis" }
-        "400": { description: "Champ inconnu ou hors plafond" }
+        "403": { description: "admin:jobs scope required" }
+        "400": { description: "Unknown field or above cap" }
   /api/v1/risk/suspend:
     post:
-      summary: 'Suspendre les achats simulés'
+      summary: "Suspend simulated buys"
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1230,12 +1230,12 @@ paths:
       responses:
         "200": { description: "OK" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope write:analyses requis" }
-        "404": { description: "Aucun portefeuille simulé ouvert" }
-        "409": { description: "Arrêt d’urgence déjà actif" }
+        "403": { description: "write:analyses scope required" }
+        "404": { description: "No open simulated portfolio" }
+        "409": { description: "Emergency stop already active" }
   /api/v1/risk/shutdown:
     post:
-      summary: 'Arrêt d’urgence de la simulation (annule tous les ordres ouverts)'
+      summary: "Emergency stop of the simulation (cancels all open orders)"
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1251,11 +1251,11 @@ paths:
       responses:
         "200": { description: "OK" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope write:analyses requis" }
-        "404": { description: "Aucun portefeuille simulé ouvert" }
+        "403": { description: "write:analyses scope required" }
+        "404": { description: "No open simulated portfolio" }
   /api/v1/risk/resume:
     post:
-      summary: 'Reprendre après une suspension ou un arrêt'
+      summary: "Resume after a suspension or a stop"
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1271,33 +1271,33 @@ paths:
       responses:
         "200": { description: "OK" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope admin:jobs requis" }
-        "404": { description: "Aucun portefeuille simulé ouvert" }
+        "403": { description: "admin:jobs scope required" }
+        "404": { description: "No open simulated portfolio" }
   /api/v1/models:
     get:
-      summary: 'Registre de modèles et dérive'
+      summary: "Model registry and drift"
       parameters:
-        - { name: detail, in: query, schema: { type: string, enum: [full] }, description: 'full : ajoute périodes et courbes des modèles non retirés' }
+        - { name: detail, in: query, schema: { type: string, enum: [full] }, description: "full: adds periods and curves of non-retired models" }
       responses:
         "200": { description: "{ models, drift }" }
   /api/v1/models/{id}:
     get:
-      summary: 'Fiche d’un modèle (validation, plis, courbes, barrière, limites)'
+      summary: "Model card (validation, folds, curves, gate, limitations)"
       parameters:
-        - { name: id, in: path, required: true, schema: { type: string }, description: 'nom@version, encodé URL' }
+        - { name: id, in: path, required: true, schema: { type: string }, description: "name@version, URL-encoded" }
       responses:
         "200": { description: "{ model }" }
-        "404": { description: "Modèle introuvable" }
+        "404": { description: "Model not found" }
   /api/v1/models/{id}/status:
     post:
-      summary: 'Changer le statut d’un modèle (action humaine)'
-      description: '`simulation_active` est refusé tant que la barrière, recalculée côté serveur, n''est pas franchie.'
+      summary: "Change a model's status (human action)"
+      description: "`simulation_active` is refused until the gate, recomputed server-side, is passed."
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
         - SessionCookie: []
       parameters:
-        - { name: id, in: path, required: true, schema: { type: string }, description: 'nom@version, encodé URL' }
+        - { name: id, in: path, required: true, schema: { type: string }, description: "name@version, URL-encoded" }
       requestBody:
         content:
           application/json:
@@ -1309,38 +1309,38 @@ paths:
       responses:
         "200": { description: "OK" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope admin:jobs requis" }
-        "404": { description: "Modèle introuvable" }
-        "409": { description: "Barrière de validation non franchie" }
+        "403": { description: "admin:jobs scope required" }
+        "404": { description: "Model not found" }
+        "409": { description: "Validation gate not passed" }
   /api/v1/strategies/{slug}/sweep:
     get:
-      summary: Balayage de paramètres d'une stratégie contre buy-and-hold et la règle 1/N (TD-008)
+      summary: Parameter sweep of a strategy against buy-and-hold and the 1/N rule (TD-008)
       description: |
-        Grille fréquence de rééquilibrage × coût de transaction sur les clôtures attestées communes. Pour chaque configuration :
-        Sharpe, rendement total, drawdown maximal, rotation, et écart de Sharpe apparié (bootstrap par blocs mobiles, IC 95 %)
-        contre le buy-and-hold de la même allocation et contre 1/N rééquilibré mensuellement. Tests multiples : Sharpe déflaté de la
-        meilleure configuration et PBO (CSCV). Lecture publique, 10 calculs par minute et par IP.
+        Grid of rebalancing frequency × transaction cost over the common attested closes. For each configuration:
+        Sharpe, total return, maximum drawdown, turnover, and paired Sharpe difference (moving block bootstrap, 95% CI)
+        against buy-and-hold of the same allocation and against monthly rebalanced 1/N. Multiple testing: deflated Sharpe of the
+        best configuration and PBO (CSCV). Public read, 10 computations per minute per IP.
       parameters:
         - { name: slug, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9-]{1,120}$' } }
         - { name: years, in: query, schema: { type: integer, minimum: 1, maximum: 10, default: 3 } }
-        - { name: costs_bps, in: query, schema: { type: string, example: '0,10,25' }, description: "1 à 5 coûts entre 0 et 200 pb, séparés par des virgules" }
+        - { name: costs_bps, in: query, schema: { type: string, example: '0,10,25' }, description: "1 to 5 costs between 0 and 200 bps, comma-separated" }
         - { name: rebalance, in: query, schema: { type: string, example: 'none,monthly,quarterly,annually' } }
         - { name: risk_free_pct, in: query, schema: { type: number, minimum: -5, maximum: 20 } }
       responses:
         "200": { description: "{ strategy, sweep: { status, period, observations, grid, bootstrap, configs[], baselines, verdict, limitations } }" }
-        "400": { description: "Paramètre invalide" }
-        "404": { description: "Stratégie introuvable" }
-        "429": { description: "Budget de calcul dépassé" }
+        "400": { description: "Invalid parameter" }
+        "404": { description: "Strategy not found" }
+        "429": { description: "Compute budget exceeded" }
   /api/v1/strategies:
     get:
-      summary: Liste des stratégies utilisateur et générées
-      description: Les résultats historiques utilisent les clôtures attestées et l'allocation actuelle avec biais d'anticipation. Les anciennes simulations sont étiquetées ; les métriques manquantes sont null.
+      summary: List of user and generated strategies
+      description: Historical results use attested closes and the current allocation with look-ahead bias. Old simulations are labeled; missing metrics are null.
       responses:
-        "200": { description: "Stratégies et runs" }
+        "200": { description: "Strategies and runs" }
   /api/v1/strategies/propose:
     post:
-      summary: Générer et enregistrer une proposition de stratégie (DB + vault)
-      description: Les objectifs de risque et drawdown sont indicatifs, non garantis. La méthodologie expose les sources, lacunes et biais ; une volatilité manquante ne démontre pas un risque faible.
+      summary: Generate and record a strategy proposal (DB + vault)
+      description: Risk and drawdown targets are indicative, not guaranteed. The methodology lays out sources, gaps and biases; a missing volatility does not demonstrate low risk.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1359,28 +1359,28 @@ paths:
                 exclusions: { type: array, items: { type: string } }
                 horizon: { type: string, enum: [1A, 3A, 5A] }
                 yield_ratio: { type: number, minimum: 0, maximum: 100 }
-                reinvest_dividends: { type: boolean, description: Le réinvestissement demandé n'est pas modélisé dans la reconstitution des cours }
+                reinvest_dividends: { type: boolean, description: Requested reinvestment is not modeled in the price reconstruction }
                 author: { type: string, enum: [engine, user] }
       responses:
-        "201": { description: "Stratégie créée avec source, allocations et run.methodology" }
+        "201": { description: "Strategy created with source, allocations and run.methodology" }
         "400": { description: "Contraintes invalides" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope write:analyses requis" }
-        "422": { description: "Aucune société compatible avec ces exclusions" }
+        "403": { description: "write:analyses scope required" }
+        "422": { description: "No company compatible with these exclusions" }
   /api/v1/calendar:
     get:
-      summary: Calendrier boursier enrichi (dividendes 3 dates + résultats + macro)
+      summary: Enriched market calendar (3 dividend dates + earnings + macro)
       responses:
-        "200": { description: "Événements du calendrier" }
+        "200": { description: "Calendar events" }
   /api/v1/discord:
     get:
-      summary: Observatoire Discord (sources, contributeurs scorés bayésiens, prévisions)
-      description: La confiance d'extraction n'est pas une probabilité de succès ; les Brier Discord sont null. Les résultats non attestés ou nécessitant revue sont exclus du classement.
+      summary: Discord observatory (sources, Bayesian-scored contributors, forecasts)
+      description: Extraction confidence is not a probability of success; Discord Brier scores are null. Unattested results or results requiring review are excluded from the ranking.
       responses:
-        "200": { description: "Données Discord" }
+        "200": { description: "Discord data" }
   /api/v1/discord/ingest:
     post:
-      summary: Extraire et normaliser une prévision depuis un message Discord autorisé
+      summary: Extract and normalize a forecast from an authorized Discord message
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1393,21 +1393,21 @@ paths:
               type: object
               required: [raw_text, author, posted_at]
               properties:
-                raw_text: { type: string, description: Doit contenir un ticker et un prix d'entrée explicite ; une cible seule ne suffit pas }
+                raw_text: { type: string, description: Must contain a ticker and an explicit entry price; a target alone is not enough }
                 author: { type: string }
-                source_slug: { type: string, description: "Doit exister dans discord_sources" }
-                source_message_id: { type: string, description: "Identifiant du message source (idempotence)" }
+                source_slug: { type: string, description: "Must exist in discord_sources" }
+                source_message_id: { type: string, description: "Source message identifier (idempotency)" }
                 server: { type: string }
-                posted_at: { type: string, format: date-time, description: Horodatage explicite non futur avec fuseau }
+                posted_at: { type: string, format: date-time, description: Explicit non-future timestamp with time zone }
       responses:
-        "201": { description: "Prévision Discord enregistrée ; revue humaine si échéance ou extraction insuffisante" }
+        "201": { description: "Discord forecast recorded; human review if maturity or extraction is insufficient" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope write:analyses requis" }
-        "422": { description: "Rejetée (date de publication invalide ou manquante, prix d'entrée ou ticker absent, auteur/texte manquant, source inconnue, message déjà ingéré)" }
+        "403": { description: "write:analyses scope required" }
+        "422": { description: "Rejected (invalid or missing publication date, missing entry price or ticker, missing author/text, unknown source, message already ingested)" }
   /api/v1/discord/forecasts/{id}/resolve:
     post:
-      summary: Enregistrer un prix manuel pour un signal Discord (idempotent)
-      description: La résolution manuelle n'est pas attestée et n'entre pas dans le classement fiable ; le Brier Discord reste null.
+      summary: Record a manual price for a Discord signal (idempotent)
+      description: Manual resolution is not attested and does not enter the reliable ranking; the Discord Brier stays null.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1427,12 +1427,12 @@ paths:
               properties:
                 outcome_price: { type: number, example: 190.0 }
       responses:
-        "200": { description: "Signal résolu, ou already_resolved: true" }
+        "200": { description: "Signal resolved, or already_resolved: true" }
         "400": { description: "outcome_price invalide" }
         "404": { description: "Signal introuvable" }
   /api/v1/reports:
     get:
-      summary: Archive des rapports hebdomadaires
+      summary: Weekly report archive
       parameters:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
@@ -1440,7 +1440,7 @@ paths:
         "200": { description: "Rapports + pagination" }
   /api/v1/reports/{week_iso}/markdown:
     get:
-      summary: Télécharger le rapport hebdomadaire au format Markdown Obsidian
+      summary: Download the weekly report as Obsidian Markdown
       parameters:
         - name: week_iso
           in: path
@@ -1451,8 +1451,8 @@ paths:
         "404": { description: "Rapport introuvable" }
   /api/v1/reports/generate:
     post:
-      summary: Générer et valider le rapport de la semaine courante (anti-banalité ≥ 1200 mots)
-      description: Les lacunes ou sources incertaines produisent un statut incomplet ; aucune reconstitution historique d'une semaine antérieure n'est promise.
+      summary: Generate and validate the current week's report (anti-filler ≥ 1,200 words)
+      description: Gaps or uncertain sources produce an incomplete status; no historical reconstruction of an earlier week is promised.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1465,21 +1465,21 @@ paths:
               properties:
                 week_iso: { type: string, example: 2026-W50 }
       responses:
-        "201": { description: "Rapport généré et validé avec status published ou incomplet et provenance" }
-        "400": { description: "Seule la semaine courante peut être générée" }
+        "201": { description: "Report generated and validated with status published or incomplet, and provenance" }
+        "400": { description: "Only the current week can be generated" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope write:analyses requis" }
-        "422": { description: "Rejeté par le validateur" }
+        "403": { description: "write:analyses scope required" }
+        "422": { description: "Rejected by the validator" }
   /api/v1/journal:
     get:
-      summary: Liste des articles du journal (métadonnées uniquement)
+      summary: List of journal articles (metadata only)
       parameters:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
         "200": { description: "Articles + pagination" }
     post:
-      summary: Créer ou mettre à jour un article (idempotent par slug) et le synchroniser dans le vault (`15_Journal/POST--<slug>.md`)
+      summary: Create or update an article (idempotent by slug) and sync it to the vault (`15_Journal/POST--<slug>.md`)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1494,16 +1494,16 @@ paths:
               properties:
                 title: { type: string, minLength: 5, maxLength: 200 }
                 body_md: { type: string, minLength: 80, maxLength: 200000 }
-                slug: { type: string, description: "Minuscules, chiffres et tirets (dérivé du titre si absent)" }
+                slug: { type: string, description: "Lowercase letters, digits and hyphens (derived from the title if absent)" }
                 excerpt: { type: string, maxLength: 400 }
                 tags: { type: array, items: { type: string }, maxItems: 10 }
                 published_at: { type: string, format: date-time }
       responses:
-        "201": { description: "Article créé" }
-        "200": { description: "Article mis à jour (slug existant)" }
-        "400": { description: "Titre, corps ou slug invalide" }
+        "201": { description: "Article created" }
+        "200": { description: "Article updated (existing slug)" }
+        "400": { description: "Invalid title, body or slug" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope write:analyses requis" }
+        "403": { description: "write:analyses scope required" }
   /api/v1/journal/{slug}:
     get:
       summary: Article complet (corps Markdown)
@@ -1517,7 +1517,7 @@ paths:
         "404": { description: "Article introuvable" }
   /api/v1/access-requests:
     post:
-      summary: Demande d'accès sur invitation (honeypot + rate-limit 5 / 10 min / IP)
+      summary: Invitation-only access request (honeypot + rate limit 5 / 10 min / IP)
       requestBody:
         required: true
         content:
@@ -1533,15 +1533,15 @@ paths:
                 profil: { type: string }
                 objectif: { type: string, maxLength: 240 }
                 rgpd: { type: boolean }
-                _company: { type: string, description: "Honeypot — toute valeur non vide rejette la demande" }
+                _company: { type: string, description: "Honeypot — any non-empty value rejects the request" }
       responses:
-        "201": { description: "Demande enregistrée avec référence ACC-YYYY-NNNNNN (statut pending)" }
-        "400": { description: "Champs manquants, e-mail invalide ou honeypot rempli" }
+        "201": { description: "Request recorded with reference ACC-YYYY-NNNNNN (status pending)" }
+        "400": { description: "Missing fields, invalid email or honeypot filled" }
         "415": { description: "Content-Type non JSON" }
         "429": { description: "Trop de tentatives" }
   /api/v1/admin/access-requests:
     get:
-      summary: Demandes d'accès filtrées par statut (scope admin:jobs)
+      summary: Access requests filtered by status (admin:jobs scope)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1554,11 +1554,11 @@ paths:
         - $ref: "#/components/parameters/Offset"
       responses:
         "200": { description: "Demandes + pagination" }
-        "401": { description: "Clé API requise" }
-        "403": { description: "Scope admin:jobs requis" }
+        "401": { description: "API key required" }
+        "403": { description: "admin:jobs scope required" }
   /api/v1/admin/access-requests/{reference}/approve:
     post:
-      summary: Approuver une demande et délivrer une clé API à moindre privilège (affichée une seule fois)
+      summary: Approve a request and issue a least-privilege API key (shown only once)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1574,16 +1574,16 @@ paths:
             schema:
               type: object
               properties:
-                scopes: { type: array, items: { type: string, enum: [read:data, read:vault, write:vault, write:analyses, research:run, read:audit] }, default: [read:data, read:vault], description: "admin:jobs et admin:owner refusés (400)" }
+                scopes: { type: array, items: { type: string, enum: [read:data, read:vault, write:vault, write:analyses, research:run, read:audit] }, default: [read:data, read:vault], description: "admin:jobs and admin:owner refused (400)" }
                 note: { type: string, maxLength: 400 }
       responses:
         "200": { description: "{ reference, status: approved, api_key: { id, name, key, scopes }, delivery: one_time }" }
-        "400": { description: "Scopes invalides ou tentative d'escalade vers admin:jobs" }
+        "400": { description: "Invalid scopes or attempted escalation to admin:jobs" }
         "404": { description: "Demande introuvable" }
-        "409": { description: "Demande déjà traitée" }
+        "409": { description: "Request already processed" }
   /api/v1/admin/access-requests/{reference}/reject:
     post:
-      summary: Refuser une demande d'accès
+      summary: Refuse an access request
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1603,22 +1603,22 @@ paths:
       responses:
         "200": { description: "{ reference, status: rejected, decided_at }" }
         "404": { description: "Demande introuvable" }
-        "409": { description: "Demande déjà traitée" }
+        "409": { description: "Request already processed" }
   /api/v1/admin/api-keys:
     get:
-      summary: Liste des clés API (jamais le hash ni la clé en clair)
+      summary: List of API keys (never the hash or the cleartext key)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
         - SessionCookie: []
       responses:
-        "200": { description: "Clés API" }
+        "200": { description: "API keys" }
     post:
-      summary: Créer une clé API par rôle ou par scopes (clé en clair renvoyée une seule fois)
+      summary: Create an API key by role or by scopes (cleartext key returned only once)
       description: |
-        Indiquer `role` (viewer, analyst, researcher, admin, owner) ou `scopes`, pas les deux.
-        Anti-escalade : on n'accorde que des scopes détenus ; une clé portant admin:jobs ou admin:owner
-        exige admin:owner. Les refus sont audités (`api_key_create_denied`).
+        Provide `role` (viewer, analyst, researcher, admin, owner) or `scopes`, not both.
+        Anti-escalation: only scopes you hold can be granted; a key carrying admin:jobs or admin:owner
+        requires admin:owner. Refusals are audited (`api_key_create_denied`).
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1636,11 +1636,11 @@ paths:
                 scopes: { type: array, items: { type: string, enum: [read:data, read:vault, write:vault, write:analyses, research:run, read:audit, admin:jobs, admin:owner] }, minItems: 1 }
       responses:
         "201": { description: "{ api_key: { id, name, key, scopes, role }, delivery: one_time }" }
-        "400": { description: "Nom, rôle ou scopes invalides ; rôle et scopes fournis ensemble" }
-        "403": { description: "Escalade refusée : scope non détenu ou admin:owner requis" }
+        "400": { description: "Invalid name, role or scopes; role and scopes provided together" }
+        "403": { description: "Escalation refused: scope not held or admin:owner required" }
   /api/v1/admin/api-keys/{id}/revoke:
     post:
-      summary: Révoquer une clé API (invalide immédiatement les sessions associées)
+      summary: Revoke an API key (immediately invalidates associated sessions)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1652,13 +1652,13 @@ paths:
           schema: { type: string }
       responses:
         "200": { description: "{ id, active: false }" }
-        "400": { description: "Impossible de révoquer sa propre clé" }
-        "403": { description: "Clé administrateur : admin:owner requis" }
-        "404": { description: "Clé introuvable ou déjà révoquée" }
-        "409": { description: "Dernière clé propriétaire active protégée" }
+        "400": { description: "Cannot revoke your own key" }
+        "403": { description: "Administrator key: admin:owner required" }
+        "404": { description: "Key not found or already revoked" }
+        "409": { description: "Last active owner key is protected" }
   /api/v1/admin/api-keys/{id}/role:
     post:
-      summary: Appliquer un rôle à une clé active (ses scopes deviennent exactement ceux du rôle)
+      summary: Apply a role to an active key (its scopes become exactly those of the role)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1676,14 +1676,14 @@ paths:
                 role: { type: string, enum: [viewer, analyst, researcher, admin, owner] }
       responses:
         "200": { description: "{ api_key: { id, name, scopes, role, active, created, revoked_at, last_used_at } }" }
-        "400": { description: "Rôle invalide ou clé de la requête elle-même" }
+        "400": { description: "Invalid role or the request's own key" }
         "401": { description: "Authentification requise" }
-        "403": { description: "admin:jobs requis ; admin:owner pour une clé ou un rôle administrateur" }
-        "404": { description: "Clé introuvable ou révoquée" }
-        "409": { description: "Rétrogradation de la dernière clé propriétaire refusée" }
+        "403": { description: "admin:jobs required; admin:owner for an administrator key or role" }
+        "404": { description: "Key not found or revoked" }
+        "409": { description: "Demotion of the last owner key refused" }
   /api/v1/admin/permissions:
     get:
-      summary: Rôles, scopes et matrice des permissions appliquée par le serveur
+      summary: Roles, scopes and permission matrix enforced by the server
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1691,16 +1691,16 @@ paths:
       responses:
         "200": { description: "{ roles: [{ id, label, description, scopes }], scopes: [{ id, description }], matrix: [{ capability, scope, examples, roles }], notes }" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope admin:jobs requis" }
+        "403": { description: "admin:jobs scope required" }
   /api/v1/admin/providers:
     get:
-      summary: Registre des fournisseurs de données et état du coffre chiffré
+      summary: Data provider registry and encrypted vault status
       description: |
-        Catalogue déclaratif (documentation, authentification, sources branchées) et état local :
-        activation, origine de l'identifiant (coffre chiffré, variable .env ou aucun), empreinte
-        non réversible et dernier test réel. Aucune valeur secrète n'est jamais renvoyée.
-        Quotas/tarifs non datés : `last_verified_at: null`, à vérifier sur la documentation officielle.
-        `connection_state` vaut `verified` uniquement après un test API réussi.
+        Declarative catalog (documentation, authentication, connected sources) and local state:
+        activation, origin of the credential (encrypted vault, .env variable or none), non-reversible
+        fingerprint and last real test. No secret value is ever returned.
+        Undated quotas/pricing: `last_verified_at: null`, to be checked against the official documentation.
+        `connection_state` is `verified` only after a successful API test.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1709,13 +1709,13 @@ paths:
         "200":
           description: "{ providers: [...], storage: { secrets_key: ok|missing|invalid, key_version } }"
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope admin:jobs requis (ou en-tête CSRF manquant pour une session)" }
+        "403": { description: "admin:jobs scope required (or CSRF header missing for a session)" }
   /api/v1/admin/providers/{id}/credential:
     post:
-      summary: Enregistrer ou remplacer la clé d'un fournisseur (écriture seule, chiffrée AES-256-GCM)
+      summary: Record or replace a provider's key (write-only, AES-256-GCM encrypted)
       description: |
-        Le secret n'est jamais renvoyé, journalisé ni audité en clair ; l'audit conserve l'empreinte.
-        L'identifiant actif précédent est révoqué dans la même transaction. Exige PROVIDER_SECRETS_KEY.
+        The secret is never returned, logged or audited in cleartext; the audit log keeps the fingerprint.
+        The previously active credential is revoked in the same transaction. Requires PROVIDER_SECRETS_KEY.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1733,14 +1733,14 @@ paths:
                 secret: { type: string, minLength: 8, maxLength: 512, writeOnly: true, description: "ASCII imprimable, sans espace" }
       responses:
         "201": { description: "{ provider, replaced, delivery: write_only }" }
-        "400": { description: "Secret invalide ou fournisseur sans clé stockable" }
+        "400": { description: "Invalid secret or provider without a storable key" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope admin:jobs requis" }
+        "403": { description: "admin:jobs scope required" }
         "404": { description: "Fournisseur inconnu" }
-        "503": { description: "Coffre indisponible : PROVIDER_SECRETS_KEY absente ou invalide" }
+        "503": { description: "Vault unavailable: PROVIDER_SECRETS_KEY missing or invalid" }
   /api/v1/admin/providers/{id}/credential/revoke:
     post:
-      summary: Révoquer la clé stockée d'un fournisseur (historique conservé, repli éventuel sur .env)
+      summary: Revoke a provider's stored key (history kept, possible fallback to .env)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1750,11 +1750,11 @@ paths:
       responses:
         "200": { description: "{ provider }" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope admin:jobs requis" }
-        "404": { description: "Fournisseur inconnu ou aucune clé stockée active" }
+        "403": { description: "admin:jobs scope required" }
+        "404": { description: "Unknown provider or no active stored key" }
   /api/v1/admin/providers/{id}/enabled:
     post:
-      summary: Activer ou désactiver un fournisseur (ses sources d'ingestion sont ignorées tant qu'il est désactivé)
+      summary: Enable or disable a provider (its ingestion sources are ignored while disabled)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1772,16 +1772,16 @@ paths:
                 enabled: { type: boolean }
       responses:
         "200": { description: "{ provider }" }
-        "400": { description: "Champ enabled booléen requis" }
+        "400": { description: "Boolean enabled field required" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope admin:jobs requis" }
+        "403": { description: "admin:jobs scope required" }
         "404": { description: "Fournisseur inconnu" }
   /api/v1/admin/providers/{id}/test:
     post:
-      summary: Tester réellement un fournisseur (requête minimale, statut et message fixes)
+      summary: Actually test a provider (minimal request, fixed status and message)
       description: |
-        Sans ENABLE_LIVE_FETCH, aucun appel réseau : statut `live_disabled`. Les messages renvoyés
-        ne reprennent jamais le corps ni l'URL du fournisseur. Limité à 6 tests par minute et par principal.
+        Without ENABLE_LIVE_FETCH, no network call: status `live_disabled`. Returned messages
+        never echo the provider's body or URL. Limited to 6 tests per minute per principal.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1792,13 +1792,13 @@ paths:
         "200":
           description: "{ result: { status: ok|auth_failed|quota_exceeded|unreachable|unexpected_response|live_disabled|not_supported, http_status, message, tested_at }, provider }"
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope admin:jobs requis" }
+        "403": { description: "admin:jobs scope required" }
         "404": { description: "Fournisseur inconnu" }
-        "409": { description: "Fournisseur désactivé ou aucune clé utilisable" }
+        "409": { description: "Provider disabled or no usable key" }
         "429": { description: "Trop de tests" }
   /api/v1/admin/providers/usage:
     get:
-      summary: Consulter les compteurs de quotas UTC par fournisseur (minute / jour)
+      summary: View UTC quota counters per provider (minute / day)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1806,10 +1806,10 @@ paths:
       responses:
         "200": { description: "{ usage }" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope admin:jobs requis" }
+        "403": { description: "admin:jobs scope required" }
   /api/v1/admin/operations:
     get:
-      summary: Catalogue des opérations d'exploitation, dernières exécutions et sauvegardes disponibles
+      summary: Catalog of operations, latest runs and available backups
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1817,13 +1817,13 @@ paths:
       responses:
         "200": { description: "{ operations: [{ id, group, label_key, description_key, destructive, scope, allowed, params, last_run }], backups, pending_restore, last_restore }" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope admin:jobs requis" }
+        "403": { description: "admin:jobs scope required" }
   /api/v1/admin/operations/{id}/run:
     post:
-      summary: Lancer une opération (asynchrone, journalisée, une seule exécution simultanée par opération)
+      summary: Launch an operation (asynchronous, logged, only one concurrent run per operation)
       description: |
-        Les opérations qui modifient les données exigent `confirm` égal à l'identifiant. `restore_prepare`
-        exige le scope admin:owner ; la restauration est appliquée au prochain démarrage du serveur.
+        Operations that modify data require `confirm` equal to the identifier. `restore_prepare`
+        requires the admin:owner scope; the restore is applied at the next server start.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1841,19 +1841,19 @@ paths:
             schema:
               type: object
               properties:
-                params: { type: object, description: "Paramètres décrits par le catalogue ; clé inconnue refusée. Import limité à 5 Mo." }
+                params: { type: object, description: "Parameters described by the catalog; unknown keys refused. Import limited to 5 MB." }
                 confirm: { type: string }
       responses:
-        "202": { description: "{ run } en cours, à suivre par /api/v1/admin/operations/runs/{runId}" }
-        "400": { description: "Paramètres invalides ou confirmation manquante" }
+        "202": { description: "{ run } in progress, to be followed via /api/v1/admin/operations/runs/{runId}" }
+        "400": { description: "Invalid parameters or missing confirmation" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope insuffisant ou en-tête anti-CSRF absent" }
-        "404": { description: "Opération inconnue" }
-        "409": { description: "Opération déjà en cours ou précondition non remplie" }
+        "403": { description: "Insufficient scope or anti-CSRF header absent" }
+        "404": { description: "Unknown operation" }
+        "409": { description: "Operation already running or precondition not met" }
         "429": { description: "Limite de lancements atteinte" }
   /api/v1/admin/operations/runs/{runId}:
     get:
-      summary: Suivre une exécution (statut, progression, résultat)
+      summary: Follow a run (status, progress, result)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1865,12 +1865,12 @@ paths:
           schema: { type: string }
       responses:
         "200": { description: "{ run: { id, operation, status, progress, result, error, started_at, ended_at } }" }
-        "404": { description: "Exécution introuvable" }
+        "404": { description: "Run not found" }
   /api/v1/admin/backfill:
     post:
-      summary: Lancer l'alimentation historique live (ou vérifier le plan en dry_run)
+      summary: Launch live historical loading (or check the plan in dry_run)
       description: |
-        Sans ENABLE_LIVE_FETCH, aucun appel réseau ni donnée fabriquée (`status: live_disabled`).
+        Without ENABLE_LIVE_FETCH, no network call and no fabricated data (`status: live_disabled`).
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1887,23 +1887,23 @@ paths:
                 sections: { type: array, items: { type: string } }
                 tickers: { type: array, items: { type: string } }
       responses:
-        "200": { description: "Rapport d'exécution par source et compteurs d'utilisation" }
+        "200": { description: "Run report per source and usage counters" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope admin:jobs requis" }
+        "403": { description: "admin:jobs scope required" }
         "429": { description: "Limite de lancements atteinte" }
   /api/v1/alerts/webhooks:
     get:
-      summary: Lister les webhooks sortants chiffrés du principal authentifié
+      summary: List the authenticated principal's encrypted outbound webhooks
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
         - SessionCookie: []
       responses:
-        "200": { description: "{ webhooks, enabled_globally, secrets_ready } — URL jamais exposées" }
+        "200": { description: "{ webhooks, enabled_globally, secrets_ready } — URLs never exposed" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope write:analyses requis" }
+        "403": { description: "write:analyses scope required" }
     post:
-      summary: Enregistrer un webhook sortant chiffré (Discord, Slack ou HTTPS générique HMAC-SHA256)
+      summary: Register an encrypted outbound webhook (Discord, Slack or generic HTTPS HMAC-SHA256)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1920,14 +1920,14 @@ paths:
                 kind: { type: string, enum: [discord, slack, generic], default: generic }
                 url: { type: string, format: uri }
       responses:
-        "201": { description: "{ webhook } avec empreinte uniquement (URL chiffrée AES-256-GCM)" }
-        "400": { description: "URL HTTPS/SSRF invalide ou type inconnu" }
+        "201": { description: "{ webhook } with fingerprint only (URL AES-256-GCM encrypted)" }
+        "400": { description: "Invalid HTTPS/SSRF URL or unknown type" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope write:analyses requis" }
+        "403": { description: "write:analyses scope required" }
         "503": { description: "PROVIDER_SECRETS_KEY absente" }
   /api/v1/alerts/webhooks/{id}/enabled:
     post:
-      summary: Activer ou suspendre un webhook d'alerte appartenant au principal
+      summary: Enable or suspend an alert webhook belonging to the principal
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1948,7 +1948,7 @@ paths:
         "404": { description: "Webhook introuvable" }
   /api/v1/alerts/webhooks/{id}/test:
     post:
-      summary: Envoyer un ping de test signé vers un webhook d'alerte appartenant au principal
+      summary: Send a signed test ping to an alert webhook belonging to the principal
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1960,7 +1960,7 @@ paths:
         "404": { description: "Webhook introuvable" }
   /api/v1/alerts/webhooks/{id}/delete:
     post:
-      summary: Supprimer un webhook d'alerte appartenant au principal
+      summary: Delete an alert webhook belonging to the principal
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -1972,55 +1972,55 @@ paths:
         "404": { description: "Webhook introuvable" }
   /api/v1/macro:
     get:
-      summary: Synthèse des derniers indicateurs macro officiels (BCE, US Treasury, FRED, Frankfurter) et pentes 10A−2A / 10A−3M calculées
+      summary: Summary of the latest official macro indicators (ECB, US Treasury, FRED, Frankfurter) and computed 10Y−2Y / 10Y−3M slopes
       responses:
         "200": { description: "{ policy_rates, yields, inflation, stress, labor, fx_rates, derived, total_series }" }
-        "400": { description: "Aucun paramètre attendu" }
+        "400": { description: "No parameter expected" }
   /api/v1/macro/features:
     get:
-      summary: Pack de variables macroéconomiques normalisées pour l'algorithme (taux sans risque EUR/USD, pentes, VIX, HY/IG OAS, régime)
+      summary: Pack of normalized macroeconomic variables for the algorithm (EUR/USD risk-free rates, slopes, VIX, HY/IG OAS, regime)
       responses:
         "200": { description: "{ as_of, regime, regime_reasons, observed_count, total_features, coverage_pct, features }" }
-        "400": { description: "Aucun paramètre attendu" }
+        "400": { description: "No parameter expected" }
   /api/v1/data/providers/health:
     get:
-      summary: Scorecards de fiabilité (0–100), latence EWMA, hits 304, marges de quotas gratuits et cache HTTP par fournisseur
+      summary: Reliability scorecards (0–100), EWMA latency, 304 hits, free quota headroom and HTTP cache per provider
       responses:
         "200": { description: "{ generated_at, total_providers, zero_key_count, free_key_count, cache, providers }" }
-        "400": { description: "Aucun paramètre attendu" }
+        "400": { description: "No parameter expected" }
   /api/v1/ai/usage:
     get:
-      summary: "Synthèse d'usage LLM (journal d'appels : fournisseur, modèle, jetons, latence, statut)"
-      description: Lecture publique des agrégats uniquement — aucun prompt, message ni secret. cost_eur reste à 0 pour les fournisseurs gratuits du catalogue (aucun tarif inventé).
+      summary: "LLM usage summary (call log: provider, model, tokens, latency, status)"
+      description: Public read of aggregates only — no prompt, message or secret. cost_eur stays at 0 for the catalog's free providers (no invented pricing).
       parameters:
         - name: period
           in: query
           schema: { type: string, enum: [today, 7d, 30d], default: today }
       responses:
         "200": { description: "{ period, since, total, count, by_model[], by_provider[], by_status, tokens, avg_latency_ms, cost_eur_total }" }
-        "400": { description: "Période ou paramètres invalides" }
+        "400": { description: "Invalid period or parameters" }
   /api/v1/data/consensus:
     get:
-      summary: Synthèse de consensus multi-sources et écarts (bps) par titre et séance
+      summary: Multi-source consensus summary and spreads (bps) per stock and session
       parameters:
         - { name: ticker, in: query, schema: { type: string } }
         - $ref: "#/components/parameters/Limit"
       responses:
         "200": { description: "{ consensus }" }
-        "400": { description: "Paramètre invalide" }
+        "400": { description: "Invalid parameter" }
   /api/v1/data/observations:
     get:
-      summary: Observations brutes de cours multi-sources avec horodatage point-in-time et drapeaux d'anomalie
+      summary: Raw multi-source price observations with point-in-time timestamps and anomaly flags
       parameters:
         - { name: ticker, in: query, schema: { type: string } }
         - { name: provider, in: query, schema: { type: string } }
         - $ref: "#/components/parameters/Limit"
       responses:
         "200": { description: "{ observations }" }
-        "400": { description: "Paramètre invalide" }
+        "400": { description: "Invalid parameter" }
   /api/v1/data/consensus/run:
     post:
-      summary: Lancer un recoupement multi-sources de cours (un titre ou la watchlist active)
+      summary: Run a multi-source price cross-check (one stock or the active watchlist)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2036,11 +2036,11 @@ paths:
         "200": { description: "{ results }" }
         "400": { description: "ticker invalide" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope write:analyses requis" }
+        "403": { description: "write:analyses scope required" }
         "429": { description: "Limite atteinte" }
   /api/v1/data/cache/prune:
     post:
-      summary: Purger les entrées expirées du cache HTTP conditionnel et les observations de cours anciennes
+      summary: Purge expired conditional HTTP cache entries and old price observations
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2056,13 +2056,13 @@ paths:
                 obs_max_age_days: { type: integer, minimum: 1, maximum: 3650 }
       responses:
         "200": { description: "{ cache, observations_deleted, stats }" }
-        "400": { description: "Paramètre invalide" }
+        "400": { description: "Invalid parameter" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope admin:jobs requis" }
+        "403": { description: "admin:jobs scope required" }
         "429": { description: "Limite atteinte" }
   /api/v1/data/diagnostics:
     get:
-      summary: Diagnostic de préparation algorithmique par valeur (barres, fraîcheur, OHLC, trous, splits suspects, consensus)
+      summary: Algorithmic readiness diagnostic per stock (bars, freshness, OHLC, gaps, suspected splits, consensus)
       parameters:
         - { name: ticker, in: query, schema: { type: string, pattern: '^[A-Z0-9.^_-]{1,24}$' } }
       responses:
@@ -2070,12 +2070,12 @@ paths:
         "400": { description: "ticker invalide" }
   /api/v1/data/capacity:
     get:
-      summary: Capacité de traitement, performances SQLite, compteurs de résilience cache HTTP et état agrégé des connecteurs
+      summary: Processing capacity, SQLite performance, HTTP cache resilience counters and aggregated connector status
       responses:
         "200": { description: "{ providers, breakers, database, cache, processing }" }
   /api/v1/data/consensus/batch:
     post:
-      summary: Lancer un consensus de cours multi-sources en parallèle (pool borné) sur un lot de tickers ou la watchlist
+      summary: Run a parallel multi-source price consensus (bounded pool) on a batch of tickers or the watchlist
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2093,13 +2093,13 @@ paths:
                 concurrency: { type: integer, minimum: 1, maximum: 8 }
       responses:
         "200": { description: "{ results, throughput }" }
-        "400": { description: "Paramètres invalides" }
+        "400": { description: "Invalid parameters" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope write:analyses requis" }
+        "403": { description: "write:analyses scope required" }
         "429": { description: "Limite atteinte" }
   /api/v1/data/breakers/reset:
     post:
-      summary: Réinitialiser un circuit breaker précis ou tous les circuit breakers d'ingestion
+      summary: Reset a specific circuit breaker or all ingestion circuit breakers
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2115,12 +2115,12 @@ paths:
         "200": { description: "{ reset, sources }" }
         "400": { description: "name invalide" }
         "401": { description: "Authentification requise" }
-        "403": { description: "Scope admin:jobs requis" }
+        "403": { description: "admin:jobs scope required" }
         "404": { description: "Circuit breaker inconnu" }
         "429": { description: "Limite atteinte" }
   /api/v1/companies/{ticker}/watchlist:
     post:
-      summary: Activer ou retirer une société de la liste de surveillance active
+      summary: Add a company to or remove it from the active watchlist
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2138,34 +2138,34 @@ paths:
                 watchlist: { type: boolean }
       responses:
         "200": { description: "{ company }" }
-        "404": { description: "Société introuvable" }
+        "404": { description: "Company not found" }
   /api/v1/data/export:
     get:
-      summary: Exporter un jeu de données local au format CSV (protégé contre l'injection de formule) ou JSON
+      summary: Export a local dataset as CSV (protected against formula injection) or JSON
       parameters:
         - { name: dataset, in: query, schema: { type: string, enum: [quotes, dividends, earnings, macro, news], default: quotes } }
-        - { name: format, in: query, schema: { type: string, enum: [csv, excel, json], default: csv }, description: "excel : point-virgule, virgule décimale, BOM UTF-8" }
+        - { name: format, in: query, schema: { type: string, enum: [csv, excel, json], default: csv }, description: "excel: semicolon, decimal comma, UTF-8 BOM" }
         - { name: ticker, in: query, schema: { type: string } }
       responses:
-        "200": { description: "CSV en pièce jointe ou enveloppe JSON" }
-        "400": { description: "Paramètre invalide" }
+        "200": { description: "CSV attachment or JSON envelope" }
+        "400": { description: "Invalid parameter" }
   /api/v1/insider/amf:
     get:
-      summary: Consulter le catalogue local des déclarations dirigeants France (AMF BDIF — MAR art. 19)
+      summary: View the local catalog of French executives' disclosures (AMF BDIF — MAR art. 19)
       parameters:
         - { name: ticker, in: query, schema: { type: string } }
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
         "200": { description: "{ data, total, pagination } — liens PDF officiels uniquement" }
-        "400": { description: "Paramètre invalide" }
+        "400": { description: "Invalid parameter" }
   /api/v1/admin/insider/queue:
     get:
-      summary: Consulter une fenêtre bornée de la file durable SEC
+      summary: View a bounded window of the durable SEC queue
       description: |
-        Lecture locale sous admin:jobs. Au plus 1000 entrées examinées plus une de
-        détection, filtres appliqués dans cette fenêtre et ordre rowid décroissant.
-        Aucun total global ni téléchargement. Paramètres inconnus/répétés refusés.
+        Local read under admin:jobs. At most 1000 entries examined plus one for
+        detection, filters applied within this window, descending rowid order.
+        No overall total or download. Unknown/repeated parameters refused.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2178,7 +2178,7 @@ paths:
         - { name: state, in: query, schema: { type: string, enum: [pending, needs_review] } }
       responses:
         '200':
-          description: data avec état/version/watchlist et pagination de fenêtre bornée
+          description: data with state/version/watchlist and bounded window pagination
           content:
             application/json:
               schema:
@@ -2201,18 +2201,18 @@ paths:
                       history_truncated: { type: boolean }
                       next_before_id: { type: [integer, 'null'] }
                   warnings: { type: array, items: { type: string } }
-        '400': { description: Filtres ou pagination invalides }
+        '400': { description: Invalid filters or pagination }
         '401': { description: Authentification requise }
-        '403': { description: Scope admin:jobs requis }
-        '429': { description: Limite administrative partagée atteinte }
+        '403': { description: admin:jobs scope required }
+        '429': { description: Shared administrative limit reached }
   /api/v1/admin/insider/queue/retry:
     post:
-      summary: Remettre un dépôt SEC bloqué en attente après revue explicite et auditée
+      summary: Put a blocked SEC filing back to pending after explicit, audited review
       description: |
-        admin:jobs requis même en démonstration. Session soumise à anti-CSRF.
-        Uniquement needs_review et titre dans la watchlist, avec comparaison de
-        dernière tentative et compteur observés. Modification et audit atomiques.
-        Pas de téléchargement immédiat, de correction financière ou de suppression.
+        admin:jobs required even in demo mode. Session subject to anti-CSRF.
+        Only needs_review and a stock in the watchlist, with comparison of the
+        last attempt and counter observed. Atomic modification and audit.
+        No immediate download, financial correction or deletion.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2234,7 +2234,7 @@ paths:
                 confirm: { const: true }
       responses:
         '200':
-          description: Remise en attente avec identifiant d’audit, sans réseau
+          description: Re-queued with audit identifier, without network
           content:
             application/json:
               schema:
@@ -2245,24 +2245,24 @@ paths:
                   state: { const: pending }
                   review_id: { type: string, format: uuid }
                   download_started: { const: false }
-        '400': { description: Revue ou confirmation invalide }
+        '400': { description: Invalid review or confirmation }
         '401': { description: Authentification requise }
-        '403': { description: Scope ou anti-CSRF insuffisant }
-        '404': { description: Dépôt absent de la file }
-        '409': { description: État périmé ou titre hors watchlist }
-        '413': { description: Corps JSON supérieur à 4096 octets }
-        '429': { description: Limite administrative partagée atteinte }
-        '500': { description: "Échec stockage ou audit, modification annulée et détails masqués" }
+        '403': { description: Insufficient scope or anti-CSRF }
+        '404': { description: Filing absent from the queue }
+        '409': { description: Stale state or stock outside the watchlist }
+        '413': { description: JSON body larger than 4096 bytes }
+        '429': { description: Shared administrative limit reached }
+        '500': { description: "Storage or audit failure, change rolled back and details masked" }
   /api/v1/admin/insider/observations:
     get:
-      summary: Diagnostic borné du registre local des passages SEC
+      summary: Bounded diagnostic of the local registry of SEC passes
       description: |
-        Scope admin:jobs requis même en démonstration. Lecture seule, sans appel réseau.
-        Les filtres sont appliqués après sélection des 5000 dernières observations
-        stockées avant before_id (exclusif). Aucun total historique ou taux de couverture
-        de marché n'est calculé. L'ordre est celui du stockage, pas celui du dépôt.
-        Les dates filtrent observed_at UTC, la découverte locale.
-        Les paramètres inconnus ou répétés sont refusés.
+        admin:jobs scope required even in demo mode. Read-only, no network call.
+        Filters are applied after selecting the last 5000 observations
+        stored before before_id (exclusive). No historical total or market coverage
+        rate is computed. The order is that of storage, not of filing.
+        Dates filter observed_at UTC, the local discovery.
+        Unknown or repeated parameters are refused.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2270,7 +2270,7 @@ paths:
       parameters:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 5000, default: 0 } }
-        - { name: before_id, in: query, description: Identifiant de stockage exclusif pour parcourir une fenêtre plus ancienne, schema: { type: integer, minimum: 1, maximum: 9007199254740991 } }
+        - { name: before_id, in: query, description: Exclusive storage identifier to page through an older window, schema: { type: integer, minimum: 1, maximum: 9007199254740991 } }
         - { name: ticker, in: query, schema: { type: string, pattern: '^[A-Za-z0-9.^_-]{1,24}$' } }
         - { name: accession_number, in: query, schema: { type: string, pattern: '^\d{10}-\d{2}-\d{6}$' } }
         - { name: status, in: query, schema: { type: string, enum: [discovered, fetch_failed, parse_failed, no_usable_rows, parsed] } }
@@ -2278,7 +2278,7 @@ paths:
         - { name: to_date, in: query, schema: { type: string, format: date } }
       responses:
         '200':
-          description: Observations paginées et compteurs limités à la fenêtre parcourue
+          description: Paginated observations and counters limited to the window scanned
           content:
             application/json:
               schema:
@@ -2290,7 +2290,7 @@ paths:
                     maxItems: 200
                     items:
                       type: object
-                      description: Ligne du registre avec observation_id local et métadonnées de dépôt. Aucun corps XML ou message brut de transport.
+                      description: Registry row with local observation_id and filing metadata. No XML body or raw transport message.
                       properties:
                         observation_id: { type: integer }
                         attempt_id: { type: string, format: uuid }
@@ -2317,7 +2317,7 @@ paths:
                       complete_market_coverage: { const: false }
                   summary:
                     type: object
-                    description: Compteurs des observations correspondant aux filtres dans la fenêtre uniquement. Un dépôt relu peut compter plusieurs fois.
+                    description: Counters of observations matching the filters within the window only. A re-read filing may count several times.
                     properties:
                       observations: { type: integer }
                       distinct_filings: { type: integer }
@@ -2325,13 +2325,13 @@ paths:
                       counts_by_status: { type: object, additionalProperties: { type: integer } }
                   filters: { type: object }
                   warnings: { type: array, items: { type: string } }
-        '400': { description: Filtres ou pagination invalides }
+        '400': { description: Invalid filters or pagination }
         '401': { description: Authentification requise }
-        '403': { description: Scope admin:jobs requis }
-        '429': { description: Limite partagée des requêtes administrateur atteinte }
+        '403': { description: admin:jobs scope required }
+        '429': { description: Shared administrator request limit reached }
   /api/v1/admin/audit:
     get:
-      summary: Journal d'audit horodaté (scope read:audit, couvert par admin:jobs)
+      summary: Timestamped audit log (read:audit scope, covered by admin:jobs)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2340,10 +2340,10 @@ paths:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
-        "200": { description: "Entrées d'audit + pagination" }
+        "200": { description: "Audit entries + pagination" }
   /api/v1/admin/research/experiments:
     get:
-      summary: Lister les expériences de recherche quantitative, y compris les échecs (scope research:run)
+      summary: List quantitative research experiments, including failures (research:run scope)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2358,12 +2358,12 @@ paths:
           in: query
           schema: { type: string, enum: [queued, running, completed, failed] }
       responses:
-        "200": { description: "Expériences enregistrées + pagination" }
-        "401": { description: "Clé API requise" }
-        "403": { description: "Scope admin:jobs requis" }
+        "200": { description: "Recorded experiments + pagination" }
+        "401": { description: "API key required" }
+        "403": { description: "admin:jobs scope required" }
   /api/v1/admin/research/experiments/{id}:
     get:
-      summary: Consulter une expérience et ses résultats candidat paginés (scope research:run)
+      summary: View an experiment and its paginated candidate results (research:run scope)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2376,13 +2376,13 @@ paths:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
-        "200": { description: "Expérience, résultats et pagination" }
-        "401": { description: "Clé API requise" }
-        "403": { description: "Scope admin:jobs requis" }
-        "404": { description: "Expérience introuvable" }
+        "200": { description: "Experiment, results and pagination" }
+        "401": { description: "API key required" }
+        "403": { description: "admin:jobs scope required" }
+        "404": { description: "Experiment not found" }
   /api/v1/admin/research/features:
     get:
-      summary: Consulter le catalogue de définitions et l'historique d'évaluation des features (scope research:run)
+      summary: View the catalog of feature definitions and evaluation history (research:run scope)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2391,13 +2391,13 @@ paths:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
-        "200": { description: "Catalogue paginé des features" }
-        "401": { description: "Clé API requise" }
-        "403": { description: "Scope admin:jobs requis" }
+        "200": { description: "Paginated feature catalog" }
+        "401": { description: "API key required" }
+        "403": { description: "admin:jobs scope required" }
   /api/v1/admin/research/run:
     post:
-      summary: Lancer une recherche alpha locale bornée et l'enregistrer (scope research:run)
-      description: "Traitement CPU synchrone, plafonné à 250 candidats par appel et quatre lancements/heure. Les clôtures attestées sont exigées par défaut ; les résultats ne modifient jamais les modèles de production et ne créent aucun ordre de marché."
+      summary: Run a bounded local alpha search and record it (research:run scope)
+      description: "Synchronous CPU processing, capped at 250 candidates per call and four runs/hour. Attested closes are required by default; results never modify production models and create no market order."
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2416,19 +2416,19 @@ paths:
                 costs_bps: { type: number, minimum: 0, maximum: 500, default: 10 }
                 seed: { type: integer, default: 20261203 }
                 as_of: { type: string, format: date }
-                allow_unverified: { type: boolean, default: false, description: "Mode exploratoire non production ; les sources seed/demo restent exclues" }
-                include_point_in_time_events: { type: boolean, default: false, description: "Inclut les résultats horodatés par date de publication ; les features restent explicitement non vintage-safe" }
+                allow_unverified: { type: boolean, default: false, description: "Non-production exploratory mode; seed/demo sources remain excluded" }
+                include_point_in_time_events: { type: boolean, default: false, description: "Includes results timestamped by publication date; features remain explicitly not vintage-safe" }
                 windows: { type: array, maxItems: 10, items: { type: integer, minimum: 2, maximum: 2520 } }
                 hypothesis: { type: string, maxLength: 500 }
       responses:
-        "201": { description: "Expérience terminée ou rejetée pour qualité, persistée dans le registre" }
-        "400": { description: "Paramètres invalides" }
-        "401": { description: "Clé API requise" }
-        "403": { description: "Scope admin:jobs requis" }
+        "201": { description: "Experiment completed or rejected on quality, persisted in the registry" }
+        "400": { description: "Invalid parameters" }
+        "401": { description: "API key required" }
+        "403": { description: "admin:jobs scope required" }
         "429": { description: "Limite de lancements atteinte" }
   /api/v1/admin/jobs:
     get:
-      summary: Spécifications des 15 jobs de base (plus recherche opt-in), cadence, verrous et exécutions récentes
+      summary: Specifications of the 15 base jobs (plus opt-in research), cadence, locks and recent runs
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2437,7 +2437,7 @@ paths:
         "200": { description: "{ specs, status (window, schedule, next_run_at…), next_runs, locks, runs }" }
   /api/v1/admin/vault/replay-queue:
     post:
-      summary: Rejouer la file persistante d'écritures vault
+      summary: Replay the persistent vault write queue
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2446,48 +2446,48 @@ paths:
         "200": { description: "{ replayed, remaining }" }
   /api/v1/admin/vault/integrity:
     post:
-      summary: Lancer le contrôle d'intégrité du vault
+      summary: Run the vault integrity check
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
         - SessionCookie: []
       responses:
-        "200": { description: "Rapport d'intégrité" }
+        "200": { description: "Integrity report" }
   /api/v1/admin/vault/snapshot:
     post:
-      summary: Créer un snapshot du vault (Mode 1 uniquement)
-      description: Aucun snapshot du vault distant en mode REST. Le snapshot vault n'est pas atomique avec la sauvegarde SQLite.
+      summary: Create a vault snapshot (Mode 1 only)
+      description: No snapshot of the remote vault in REST mode. The vault snapshot is not atomic with the SQLite backup.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
         - SessionCookie: []
       responses:
-        "200": { description: "{ created, path } ou { created: false, skipped: rest }" }
+        "200": { description: "{ created, path } or { created: false, skipped: rest }" }
   /api/v1/admin/vault/status:
     get:
-      summary: État de la synchronisation du vault Obsidian (scope admin:jobs)
-      description: "Mode effectif, chemin (Mode 1) ou origine REST (Mode 2), dernière synchronisation (job_runs), écritures en file, surveillance des modifications Obsidian, intervalle et prochaine exécution, dernière erreur, historique Git (git_backup, git_backup_source, git_repository, git_consent_required). Aucun secret."
+      summary: Obsidian vault sync status (admin:jobs scope)
+      description: "Effective mode, path (Mode 1) or REST origin (Mode 2), last sync (job_runs), queued writes, watching of Obsidian changes, interval and next run, last error, Git history (git_backup, git_backup_source, git_repository, git_consent_required). No secret."
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
         - SessionCookie: []
       responses:
         "200":
-          description: "État du vault"
+          description: "Vault status"
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  git_backup: { type: string, enum: [ask, "on", "off"], description: "Choix effectif pour l'historique Git" }
+                  git_backup: { type: string, enum: [ask, "on", "off"], description: "Effective choice for Git history" }
                   git_backup_source: { type: string, enum: [app, server] }
-                  git_repository: { type: boolean, description: "Dossier .git présent dans le vault (false en mode REST)" }
-                  git_consent_required: { type: boolean, description: "true : Mode 1, aucun dépôt et choix ask ; aucun git init sans accord" }
-                  auto_relocate: { type: boolean, description: "Relocalisation automatique d'un vault déplacé (VAULT_AUTO_RELOCATE ou réglage enregistré)" }
+                  git_repository: { type: boolean, description: ".git folder present in the vault (false in REST mode)" }
+                  git_consent_required: { type: boolean, description: "true: Mode 1, no repository and choice ask; no git init without consent" }
+                  auto_relocate: { type: boolean, description: "Automatic relocation of a moved vault (VAULT_AUTO_RELOCATE or saved setting)" }
                   auto_relocate_source: { type: string, enum: [app, server] }
                   obsidian_registry:
                     type: object
-                    description: "Registre des vaults d'Obsidian (obsidian.json), lu sans écriture. Chemins locaux visibles par l'administrateur seulement."
+                    description: "Obsidian's vault registry (obsidian.json), read without writing. Local paths visible to the administrator only."
                     properties:
                       enabled: { type: boolean, description: "false si OBSIDIAN_CONFIG_PATH=off" }
                       found: { type: boolean }
@@ -2501,17 +2501,17 @@ paths:
                             open: { type: boolean }
                             exists: { type: boolean }
                             has_obsidian_dir: { type: boolean }
-                            is_cloud_synced: { type: boolean, description: "Dossier OneDrive, Dropbox, iCloud Drive ou Google Drive" }
-                            has_meridien_marker: { type: boolean, description: "Fichiers propres à AEGIS présents (template, vault_index.json)" }
+                            is_cloud_synced: { type: boolean, description: "OneDrive, Dropbox, iCloud Drive or Google Drive folder" }
+                            has_aegis_marker: { type: boolean, description: "AEGIS's own files present (template, vault_index.json)" }
                             in_use: { type: boolean }
                             last_opened_at: { type: string, format: date-time, nullable: true }
                   relocation:
                     type: object
                     nullable: true
-                    description: "null en mode REST. stale : vault configuré dans un dossier cloud, absent, sans .obsidian ou inconnu d'Obsidian ; suggested : seul vault correspondant (marque AEGIS, sinon même nom de dossier)."
+                    description: "null in REST mode. stale: configured vault is in a cloud folder, missing, without .obsidian or unknown to Obsidian; suggested: the only matching vault (AEGIS marker, otherwise same folder name)."
                     properties:
                       stale: { type: boolean }
-                      reason: { type: string, nullable: true, enum: [cloud_synced, missing, not_obsidian, not_registered, default_with_meridien_vault, null] }
+                      reason: { type: string, nullable: true, enum: [cloud_synced, missing, not_obsidian, not_registered, default_with_aegis_vault, null] }
                       reasons: { type: array, items: { type: string } }
                       candidates: { type: array, items: { type: object } }
                       suggested: { type: string, nullable: true }
@@ -2519,29 +2519,29 @@ paths:
                   last_relocation:
                     type: object
                     nullable: true
-                    description: "Dernière relocalisation automatique (acteur system:auto-relocate, journal d'audit vault_auto_relocate)"
+                    description: "Last automatic relocation (actor system:auto-relocate, audit log vault_auto_relocate)"
                     properties:
                       from: { type: string }
                       to: { type: string }
                       at: { type: string, format: date-time }
                       reason: { type: string }
-        "401": { description: "Clé API requise" }
-        "403": { description: "Scope admin:jobs requis" }
+        "401": { description: "API key required" }
+        "403": { description: "admin:jobs scope required" }
   /api/v1/admin/vault/settings:
     get:
-      summary: Réglages du vault Obsidian modifiables depuis l'application (scope admin:jobs)
-      description: "Priorité par champ : réglage enregistré (vault_settings) > configuration serveur (.env) > défaut. `sources` indique l'origine de chaque valeur. La clé REST n'est jamais renvoyée : has_rest_key, rest_key_origin (app, server, none, app_unreadable) et empreinte non réversible seulement."
+      summary: Obsidian vault settings editable from the application (admin:jobs scope)
+      description: "Per-field priority: saved setting (vault_settings) > server configuration (.env) > default. `sources` indicates where each value comes from. The REST key is never returned: only has_rest_key, rest_key_origin (app, server, none, app_unreadable) and a non-reversible fingerprint."
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
         - SessionCookie: []
       responses:
-        "200": { description: "settings (dont git_backup et sources.git_backup), secrets_storage, production, status (dont git_repository, git_consent_required)" }
-        "401": { description: "Clé API requise" }
-        "403": { description: "Scope admin:jobs requis" }
+        "200": { description: "settings (including git_backup and sources.git_backup), secrets_storage, production, status (including git_repository, git_consent_required)" }
+        "401": { description: "API key required" }
+        "403": { description: "admin:jobs scope required" }
     put:
-      summary: Enregistrer et appliquer à chaud les réglages du vault (scope admin:jobs, anti-CSRF en session)
-      description: "Validation (chemin absolu hors répertoires système, dépôt, sauvegardes et base ; URL REST sans identifiants, HTTPS + TLS vérifié en production ; test d'authentification REST), reconfiguration de l'instance vault partagée sous le verrou du job vault_sync, création de la structure, intervalle du job, surveillance des modifications puis synchronisation complète immédiate. Un champ à null revient à la configuration serveur. La clé REST est chiffrée (PROVIDER_SECRETS_KEY requise). Audité."
+      summary: Save and hot-apply the vault settings (admin:jobs scope, anti-CSRF in session)
+      description: "Validation (absolute path outside system directories, repository, backups and database; REST URL without credentials, HTTPS + verified TLS in production; REST authentication test), reconfiguration of the shared vault instance under the vault_sync job lock, structure creation, job interval, change watching, then immediate full sync. A null field reverts to the server configuration. The REST key is encrypted (PROVIDER_SECRETS_KEY required). Audited."
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2555,38 +2555,38 @@ paths:
               additionalProperties: false
               properties:
                 vault_mode: { type: string, enum: [auto, filesystem, rest], nullable: true }
-                vault_path: { type: string, nullable: true, description: "Chemin absolu (ou ~/...) du vault en Mode 1" }
+                vault_path: { type: string, nullable: true, description: "Absolute path (or ~/...) of the vault in Mode 1" }
                 rest_url: { type: string, nullable: true, example: "https://127.0.0.1:27124" }
                 rest_tls_verify: { type: boolean, nullable: true }
-                rest_key: { type: string, writeOnly: true, description: "Remplace la clé du plugin Obsidian Local REST API (jamais renvoyée)" }
+                rest_key: { type: string, writeOnly: true, description: "Replaces the Obsidian Local REST API plugin key (never returned)" }
                 clear_rest_key: { type: boolean }
                 sync_interval_minutes: { type: integer, minimum: 1, maximum: 1440, nullable: true }
                 auto_sync: { type: boolean, nullable: true }
                 watch_changes: { type: boolean, nullable: true }
-                git_backup: { type: string, enum: [ask, "on", "off"], nullable: true, description: "Historique Git du vault : ask (aucun dépôt créé sans accord), on (création autorisée), off (aucun commit). « on » enregistré revient à la configuration serveur si le dossier du vault change sans le redonner." }
-                auto_relocate: { type: boolean, nullable: true, description: "Rattachement automatique à un vault déplacé déclaré dans Obsidian (défaut : VAULT_AUTO_RELOCATE, activé)" }
+                git_backup: { type: string, enum: [ask, "on", "off"], nullable: true, description: "Vault Git history: ask (no repository created without consent), on (creation allowed), off (no commit). A saved “on” reverts to the server configuration if the vault folder changes without providing it again." }
+                auto_relocate: { type: boolean, nullable: true, description: "Automatic reattachment to a moved vault declared in Obsidian (default: VAULT_AUTO_RELOCATE, enabled)" }
       responses:
         "200": { description: "settings, status, sync, warning" }
-        "400": { description: "Réglages refusés (error, errors[]) ; rien n'est enregistré" }
-        "401": { description: "Clé API requise" }
-        "403": { description: "Scope admin:jobs requis ou en-tête anti-CSRF manquant" }
-        "409": { description: "Synchronisation ou écriture vault en cours" }
-        "503": { description: "Stockage chiffré indisponible (PROVIDER_SECRETS_KEY)" }
+        "400": { description: "Settings refused (error, errors[]); nothing is saved" }
+        "401": { description: "API key required" }
+        "403": { description: "admin:jobs scope required or anti-CSRF header missing" }
+        "409": { description: "Vault sync or write in progress" }
+        "503": { description: "Encrypted storage unavailable (PROVIDER_SECRETS_KEY)" }
     delete:
-      summary: Supprimer les réglages enregistrés et revenir à la configuration serveur (scope admin:jobs)
+      summary: Delete the saved settings and revert to the server configuration (admin:jobs scope)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
         - SessionCookie: []
       responses:
         "200": { description: "settings, status, sync" }
-        "401": { description: "Clé API requise" }
-        "403": { description: "Scope admin:jobs requis" }
-        "409": { description: "Synchronisation en cours" }
+        "401": { description: "API key required" }
+        "403": { description: "admin:jobs scope required" }
+        "409": { description: "Sync in progress" }
   /api/v1/admin/vault/settings/test:
     post:
-      summary: Tester des réglages du vault sans rien modifier (scope admin:jobs)
-      description: "Même corps que PUT /api/v1/admin/vault/settings (vide = réglages actuels). Aucun dossier créé, aucun réglage enregistré ; en mode REST, listage authentifié de la racine du vault distant."
+      summary: Test vault settings without changing anything (admin:jobs scope)
+      description: "Same body as PUT /api/v1/admin/vault/settings (empty = current settings). No folder created, no setting saved; in REST mode, authenticated listing of the remote vault root."
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2599,12 +2599,12 @@ paths:
       responses:
         "200": { description: "ok, mode, path, rest_origin, errors[], checks, rest" }
         "400": { description: "Corps invalide" }
-        "401": { description: "Clé API requise" }
-        "403": { description: "Scope admin:jobs requis" }
+        "401": { description: "API key required" }
+        "403": { description: "admin:jobs scope required" }
   /api/v1/admin/vault/relocate:
     post:
-      summary: Utiliser un vault déclaré dans Obsidian (scope admin:jobs, anti-CSRF en session)
-      description: "Choix explicite d'un vault listé par status.obsidian_registry.vaults : le dossier doit figurer dans obsidian.json, exister et contenir .obsidian. Même chemin qu'un PUT /api/v1/admin/vault/settings { vault_path } (validation, verrou vault_sync, structure, synchronisation complète ; passage en Mode 1 si besoin). L'ancien dossier n'est ni modifié ni supprimé ; un accord Git « on » n'est pas reporté sur le nouveau dossier. Audité."
+      summary: Use a vault declared in Obsidian (admin:jobs scope, anti-CSRF in session)
+      description: "Explicit choice of a vault listed by status.obsidian_registry.vaults: the folder must appear in obsidian.json, exist and contain .obsidian. Same path as a PUT /api/v1/admin/vault/settings { vault_path } (validation, vault_sync lock, structure, full sync; switch to Mode 1 if needed). The old folder is neither modified nor deleted; a Git “on” consent is not carried over to the new folder. Audited."
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2617,35 +2617,35 @@ paths:
               type: object
               required: [path]
               properties:
-                path: { type: string, description: "Chemin exact d'un vault listé dans obsidian_registry.vaults" }
+                path: { type: string, description: "Exact path of a vault listed in obsidian_registry.vaults" }
       responses:
         "200": { description: "settings, status, sync, warning" }
-        "400": { description: "Dossier absent du registre Obsidian, introuvable ou refusé (error, errors[])" }
-        "401": { description: "Clé API requise" }
-        "403": { description: "Scope admin:jobs requis ou en-tête anti-CSRF manquant" }
-        "409": { description: "Synchronisation ou écriture vault en cours" }
+        "400": { description: "Folder absent from the Obsidian registry, not found or refused (error, errors[])" }
+        "401": { description: "API key required" }
+        "403": { description: "admin:jobs scope required or anti-CSRF header missing" }
+        "409": { description: "Vault sync or write in progress" }
   /api/v1/admin/vault/sync:
     post:
-      summary: Synchroniser maintenant (base → vault, mémoire technique, sauvegarde Git en Mode 1, contrôle d'intégrité)
-      description: "Équivalent applicatif de npm run vault:sync, exécuté sous le verrou du job vault_sync (job_runs) et audité. Aucun bloc HUMAN n'est modifié. Aucun dépôt Git n'est créé sans accord (details.git.skipped : consent_required, disabled ou rest)."
+      summary: Sync now (database → vault, technical memory, Git backup in Mode 1, integrity check)
+      description: "Application equivalent of npm run vault:sync, executed under the vault_sync job lock (job_runs) and audited. No HUMAN block is modified. No Git repository is created without consent (details.git.skipped: consent_required, disabled or rest)."
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
         - SessionCookie: []
       responses:
-        "200": { description: "sync (status, rows, details) et status" }
-        "401": { description: "Clé API requise" }
-        "403": { description: "Scope admin:jobs requis" }
-        "409": { description: "Une synchronisation est déjà en cours" }
-        "502": { description: "Synchronisation échouée (détail dans sync.error)" }
+        "200": { description: "sync (status, rows, details) and status" }
+        "401": { description: "API key required" }
+        "403": { description: "admin:jobs scope required" }
+        "409": { description: "A sync is already running" }
+        "502": { description: "Sync failed (details in sync.error)" }
   /api/v1/mcp/tools:
     get:
-      summary: Liste des outils MCP exposés et leurs schémas
+      summary: List of exposed MCP tools and their schemas
       responses:
-        "200": { description: "Définitions MCP" }
+        "200": { description: "MCP definitions" }
   /api/v1/mcp/call:
     post:
-      summary: Invoquer un outil MCP (clé API scoppée obligatoire + audit — une session cookie est refusée)
+      summary: Invoke an MCP tool (scoped API key required + audit — a session cookie is refused)
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2660,13 +2660,13 @@ paths:
                 tool: { type: string, example: get_company_context }
                 arguments: { type: object }
       responses:
-        "200": { description: "Résultat de l'outil" }
-        "401": { description: "Clé API invalide" }
-        "403": { description: "Scope insuffisant ou session cookie" }
+        "200": { description: "Tool result" }
+        "401": { description: "Invalid API key" }
+        "403": { description: "Insufficient scope or session cookie" }
   /api/v1/jobs/{name}/run:
     post:
-      summary: Déclencher manuellement un job planifié (scope admin:jobs)
-      description: Un timeout n'annule pas le handler ; le verrou est conservé jusqu'à sa fin effective et aucun retry concurrent n'est lancé.
+      summary: Manually trigger a scheduled job (admin:jobs scope)
+      description: A timeout does not cancel the handler; the lock is held until it actually finishes and no concurrent retry is started.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2677,8 +2677,8 @@ paths:
           required: true
           schema: { type: string, example: vault_sync }
       responses:
-        "200": { description: "Résultat d'exécution du job (status ok ou degraded), ou skipped avec reason lock_held" }
-        "401": { description: "Clé API requise" }
-        "403": { description: "Scope admin:jobs requis" }
+        "200": { description: "Job run result (status ok or degraded), or skipped with reason lock_held" }
+        "401": { description: "API key required" }
+        "403": { description: "admin:jobs scope required" }
         "404": { description: "Job inconnu" }
-        "500": { description: "Retries épuisés ou timeoutMs dépassé (status failed)" }
+        "500": { description: "Retries exhausted or timeoutMs exceeded (status failed)" }

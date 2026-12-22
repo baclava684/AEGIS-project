@@ -1,59 +1,58 @@
-# ADR-010 : Diagnostics descriptifs strictement non décisionnels
+# ADR-010: Strictly non-decisional descriptive diagnostics
 
-- **Statut** : Accepté
-- **Date** : 2026-12-02
+- **Status**: Accepted
+- **Date**: 2026-12-02
 
-## Contexte
+## Context
 
-Le diagnostic d'audit (Phase 1) a relevé l'absence totale de détection d'anomalies
-statistiques, de divergences prix/fondamentaux, de signaux contradictoires et de
-tendances fondamentales dans `src/engine/` : les volumes étaient stockés et lus
-sans jamais être analysés, la table `earnings` n'était interrogée qu'en
-`LIMIT 1` (aucune tendance possible), et aucun seuil de z robuste n'existait.
-La mission exige ces détections sans pour autant transformer le score composite
-en boîte noire : toute nouvelle source de signal non validée expérimentalement
-augmenterait le risque de sur-optimisation (interdiction de modifier le
-comportement de production sans validation).
+The audit diagnosis (Phase 1) found a total absence of detection of statistical
+anomalies, price/fundamentals divergences, contradictory signals and
+fundamental trends in `src/engine/`: volumes were stored and read without ever
+being analyzed, the `earnings` table was only queried with `LIMIT 1` (no trend
+possible), and no robust z threshold existed.
+The mission requires these detections without turning the composite score into
+a black box: any new signal source not validated experimentally would increase
+the risk of over-optimization (changing production behavior without validation
+is forbidden).
 
-## Décision
+## Decision
 
-Créer un module purement descriptif `src/engine/diagnostics.js` exposant six
-diagnostics, avec les garanties suivantes :
+Create a purely descriptive module `src/engine/diagnostics.js` exposing six
+diagnostics, with the following guarantees:
 
-1. **Aucun lien vers le calculateur de score.** Le module n'importe ni le
-   pipeline, ni le moteur de prévision, ni `addLayer` ; un test
-   (`tests/21-diagnostics.test.js`) vérifie statiquement cette rupture. Aucun
-   diagnostic n'entre dans `composite_score`, dans les contributions de couches
-   ou dans la décision `acheter/vendre/conserver`.
-2. **`applicable: false` au lieu d'une conclusion sans donnée.** Chaque
-   diagnostic renvoie un booléen `applicable` ; `false` signifie « donnée
-   insuffisante pour conclure » et jamais « rien à signaler ». Les valeurs
-   manquantes restent `null` (convention AGENTS.md), jamais 0.
-3. **Exposition à trois niveaux** (additifs, non intrusifs) :
-   - `artifacts.stages.analysis.diagnostics` — objet complet pour l'API et la
-     relecture humaine ;
-   - `forecast.epistemic.diagnostics` — persisté avec la prévision
-     (`epistemic_json`) pour l'audit temporel ;
-   - `model_json.diagnostic_flags` — drapeaux ASCII compacts
-     (`volume_anormal`, `signes_contradictoires`, …) pour l'interrogation
-     machine.
-4. **Seuils explicites et documentés** : z robuste ≥ 3,5 (MAD normalisé),
-   minorité de contradiction ≥ 25 % du poids total, momentum 63 j ≥ 5 % pour
-   la divergence, PER < 15 ou rendement ≥ 4 % pour la sous-valorisation,
-   variation ≥ 5 % pour la tendance des résultats (≥ 3 publications exigées).
-5. **Pureté** : aucune lecture de base de données, aucune mutation des entrées
-   (vérifié par snapshot JSON dans les tests).
+1. **No link to the score calculator.** The module imports neither the
+   pipeline, nor the forecasting engine, nor `addLayer`; a test
+   (`tests/21-diagnostics.test.js`) statically checks this separation. No
+   diagnostic enters `composite_score`, the layer contributions or the
+   `acheter/vendre/conserver` decision.
+2. **`applicable: false` instead of a conclusion without data.** Each
+   diagnostic returns a boolean `applicable`; `false` means "not enough data to
+   conclude" and never "nothing to report". Missing values remain `null`
+   (AGENTS.md convention), never 0.
+3. **Exposure at three levels** (additive, non-intrusive):
+   - `artifacts.stages.analysis.diagnostics` — full object for the API and
+     human review;
+   - `forecast.epistemic.diagnostics` — persisted with the forecast
+     (`epistemic_json`) for temporal audit;
+   - `model_json.diagnostic_flags` — compact ASCII flags
+     (`volume_anormal`, `signes_contradictoires`, …) for machine
+     querying.
+4. **Explicit, documented thresholds**: robust z ≥ 3.5 (normalized MAD),
+   contradiction minority ≥ 25% of total weight, 63-day momentum ≥ 5% for
+   divergence, P/E < 15 or yield ≥ 4% for undervaluation,
+   change ≥ 5% for the earnings trend (≥ 3 publications required).
+5. **Purity**: no database reads, no mutation of the inputs
+   (checked by JSON snapshot in the tests).
 
-## Conséquences
+## Consequences
 
-- Les diagnostics sont visibles dans l'artefact d'analyse, la note épistémique
-  et `model_json`, donc exploitables par un humain ou un outil de revue sans
-  jamais fausser un score.
-- Le gain est l'**observabilité** : un analyste voit qu'un volume est anormal,
-  que les couches se contredisent ou que les résultats se dégradent, et en
-  décide. Ce n'est pas un avantage statistique démontré — il n'est pas présenté
-  comme tel.
-- Toute évolution future qui ferait entrer un diagnostic dans le score devrait
-  d'abord être validée expérimentalement (scorecard, OOS) dans un ADR distinct,
-  conformément à l'interdiction de modifier le comportement de production sans
-  validation.
+- The diagnostics are visible in the analysis artifact, the epistemic note
+  and `model_json`, so a human or a review tool can use them without ever
+  skewing a score.
+- The gain is **observability**: an analyst sees that a volume is abnormal,
+  that the layers contradict each other or that earnings are deteriorating, and
+  decides. This is not a demonstrated statistical edge — it is not presented
+  as one.
+- Any future change that would bring a diagnostic into the score should first
+  be validated experimentally (scorecard, OOS) in a separate ADR, in accordance
+  with the ban on changing production behavior without validation.

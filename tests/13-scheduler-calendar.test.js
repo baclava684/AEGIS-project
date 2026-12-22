@@ -105,11 +105,11 @@ test('Calendrier : les 30 jobs respectent leur fenêtre documentée', () => {
     assert.ok(next.getTime() - wed.getTime() <= 8 * 24 * 3600_000, `${s.name} doit être planifié sous 8 jours`);
     assert.ok(describeSchedule(s.schedule).length > 3);
   }
-  assert.throws(() => nextRunAt({}, wed), /Schedule invalide/);
+  assert.throws(() => nextRunAt({}, wed), /Invalid schedule/);
 });
 
 test('Scheduler : start() arme les 30 jobs sur leur prochaine échéance, exécute puis réarme ; runJob() ignore les fenêtres', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-cal-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-cal-'));
   const db = openDatabase(path.join(tmp, 'cal.db'));
   migrateUp(db);
   const silent = { info() {}, warn() {}, error() {} };
@@ -124,7 +124,7 @@ test('Scheduler : start() arme les 30 jobs sur leur prochaine échéance, exécu
     }
     const status = scheduler.getJobsStatus();
     assert.ok(status.ingest_quotes.next_run_at, 'la prochaine exécution est exposée');
-    assert.match(status.ingest_quotes.schedule, /toutes les 60 s \(09:00–17:35\)/);
+    assert.match(status.ingest_quotes.schedule, /every 60 s \(09:00–17:35\)/);
     scheduler.stop();
     assert.equal(scheduler.timers.length, 0);
     assert.deepEqual(scheduler.nextRuns, {});

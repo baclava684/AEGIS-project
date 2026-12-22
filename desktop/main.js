@@ -45,13 +45,13 @@ function openLogStream() {
 const logTail = () => {
   try {
     return fs.readFileSync(logFile(), 'utf8').split('\n').filter((l) => l && !/ExperimentalWarning|trace-warnings/.test(l)).slice(-6)
-      .map((l) => { try { const m = JSON.parse(l); return `${new Date(m.ts).toLocaleTimeString('fr-FR')}  ${m.message}`; } catch { return l; } }).join('\n').slice(-1200);
+      .map((l) => { try { const m = JSON.parse(l); return `${new Date(m.ts).toLocaleTimeString(settings?.get('locale') === 'fr' ? 'fr-FR' : 'en-GB')}  ${m.message}`; } catch { return l; } }).join('\n').slice(-1200);
   } catch { return ''; }
 };
 /** Causes connues, dites simplement avec quoi faire. Le message technique reste affiché en dessous. */
 const CAUSES = [
   [/not a database|malformed|SQLITE_CORRUPT/i, 'cause.corrupt'], [/SQLITE_BUSY|database is locked/i, 'cause.busy'], [/ENOSPC|disk is full/i, 'cause.full'],
-  [/EACCES|EPERM|EROFS|readonly/i, 'cause.denied'], [/Configuration production refusée/i, 'cause.production'],
+  [/EACCES|EPERM|EROFS|readonly/i, 'cause.denied'], [/Production configuration refused/i, 'cause.production'],
 ];
 
 // --- Écran de lancement ---------------------------------------------------------------------------------------------
@@ -129,7 +129,7 @@ function announceKey() {
 // --- Serveur --------------------------------------------------------------------------------------------------------
 function startServer(home) {
   state = 'starting'; origin = null; owned = true; tell({ type: 'reset' });
-  const child = utilityProcess.fork(path.join(HERE, 'server-process.js'), [ROOT, home, path.join(app.getPath('userData'), 'code-cache')], { serviceName: 'AEGIS — service local', stdio: 'pipe', cwd: home });
+  const child = utilityProcess.fork(path.join(HERE, 'server-process.js'), [ROOT, home, path.join(app.getPath('userData'), 'code-cache')], { serviceName: 'AEGIS — local service', stdio: 'pipe', cwd: home });
   server = child; let failure = null;
   const log = openLogStream(); child.stdout.pipe(log, { end: false }); child.stderr.pipe(log, { end: false });
   const slow = setTimeout(() => tell({ type: 'note', text: t('slow') }), 12_000);
