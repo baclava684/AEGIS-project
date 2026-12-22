@@ -208,7 +208,7 @@ export function validateVaultPath(raw, { config, rootDir = ROOT_DIR, countNotes 
       out.push('Un dossier système ne peut pas accueillir le vault.');
     }
     const repo = path.resolve(rootDir);
-    if (isInside(repo, norm)) out.push('Le vault ne peut pas être le dépôt Méridien ni l’un de ses dossiers parents.');
+    if (isInside(repo, norm)) out.push('Le vault ne peut pas être le dépôt AEGIS ni l’un de ses dossiers parents.');
     else if (REPO_PROTECTED.some((dir) => isInside(norm, path.join(repo, dir)))) out.push('Ce dossier du dépôt est réservé au code ou aux données de l’application.');
     if (config?.vaultBackupDir && sameOrNested(norm, path.resolve(config.vaultBackupDir))) {
       out.push('Le vault et le dossier des sauvegardes (VAULT_BACKUP_DIR) ne doivent pas se chevaucher.');

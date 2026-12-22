@@ -6,7 +6,7 @@
  *    ou contenir un marqueur explicite d'exemple (change-me, replace, example, placeholder…). Un vrai jeton y a été
  *    commité le 2026-12-02 (clé FMP, commit 388d84b, retirée le jour même mais restée dans l'historique).
  * 2. Fichiers suivis par Git : formats à forte confiance (clés privées PEM, jetons AWS/GitHub/Slack/Stripe/OpenAI/
- *    Google, clés Méridien `mrd_` réelles, en-têtes Authorization avec jeton littéral).
+ *    Google, clés AEGIS `mrd_` réelles, en-têtes Authorization avec jeton littéral).
  * Complément, pas substitut : gitleaks (règles et historique complet) tourne dans la CI (`.github/workflows/ci.yml`).
  */
 import { execFileSync } from 'node:child_process';

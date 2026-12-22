@@ -13,8 +13,8 @@
  *   sauvegarde Git en Mode 1, contrôle d'intégrité), exécuté sous le verrou du job `vault_sync`.
  * - Vault déplacé (Mode 1) : au démarrage, puis au plus toutes les 10 min au passage du job `vault_sync`, le
  *   registre d'Obsidian (`obsidian.json`) est relu. Si le vault configuré est périmé (dossier OneDrive/Dropbox/
- *   iCloud, absent, sans `.obsidian`) et qu'un seul vault déclaré correspond (marque Méridien, sinon même nom de
- *   dossier), Méridien s'y rattache seul : réglage enregistré (`system:auto-relocate`), audit, synchronisation
+ *   iCloud, absent, sans `.obsidian`) et qu'un seul vault déclaré correspond (marque AEGIS, sinon même nom de
+ *   dossier), AEGIS s'y rattache seul : réglage enregistré (`system:auto-relocate`), audit, synchronisation
  *   complète. L'ancien dossier n'est jamais modifié ni supprimé, aucun fichier n'est copié.
  */
 import crypto from 'node:crypto';
@@ -142,7 +142,7 @@ export class VaultSyncService {
   }
 
   /**
-   * Contrôle de relocalisation au passage du job `vault_sync` (verrou du job déjà détenu) : si Méridien change
+   * Contrôle de relocalisation au passage du job `vault_sync` (verrou du job déjà détenu) : si AEGIS change
    * d'emplacement, le passage devient une synchronisation complète du nouveau vault.
    */
   #wrapScheduledSync() {
@@ -436,7 +436,7 @@ export class VaultSyncService {
         .run(`aud_${crypto.randomBytes(6).toString('hex')}`, at, AUTO_RELOCATE_ACTOR, 'vault_auto_relocate', 'vault',
           JSON.stringify({ from, to, reason, signal, phase }));
     } catch { /* journal d'audit absent (outil hors ligne) : l'état et le journal applicatif restent */ }
-    this.logger?.warn?.('Vault Obsidian déplacé : Méridien se rattache au vault déclaré dans Obsidian', {
+    this.logger?.warn?.('Vault Obsidian déplacé : AEGIS se rattache au vault déclaré dans Obsidian', {
       job: JOB, context: { from, to, reason, signal, phase },
     });
   }

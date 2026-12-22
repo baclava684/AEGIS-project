@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { masterKeyStatus } from './security/secretBox.js';
+import { resolveBrandName } from './web/brand.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(__dirname, '..');
@@ -46,7 +47,7 @@ function intEnv(name, fallback) {
 export function loadConfig(overrides = {}) {
   const cfg = {
     appEnv: process.env.NODE_ENV || 'development',
-    brandName: process.env.BRAND_NAME || 'Méridien',
+    brandName: resolveBrandName(process.env.BRAND_NAME),
     landingVariant: Number(process.env.LANDING_VARIANT || 1),
     primaryLocale: process.env.PRIMARY_LOCALE || 'fr-FR',
     timezone: process.env.TIMEZONE || 'Europe/Paris',

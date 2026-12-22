@@ -129,7 +129,7 @@ function advancedRiskMetrics(dates, values, returns, { maxDrawdownValue, cagr, r
  * n'est imputé par défaut ; aucune donnée manquante n'est remplacée par une valeur fictive.
  *
  * Le mode par défaut (`rebalance: 'none'`, coût nul) reproduit exactement la
- * reconstitution historique historique de Méridien. Les options de
+ * reconstitution historique historique d’AEGIS. Les options de
  * rééquilibrage et de frais sont explicites et consignées dans la méthodologie.
  */
 /**
@@ -313,7 +313,7 @@ export function historicalBacktest(db, allocations, {
   riskMetrics.initial_cost_pct = Number((transactionCostBps / 100).toFixed(4));
   riskMetrics.longest_drawdown_observations = drawdown.longest_duration_observations;
   methodology.risk_metrics = riskMetrics;
-  if (Number.isFinite(riskFreeRatePct)) methodology.limitations.push(`Sharpe calculé avec un taux sans risque fourni de ${riskFreeRatePct} %, non vérifié par Méridien.`);
+  if (Number.isFinite(riskFreeRatePct)) methodology.limitations.push(`Sharpe calculé avec un taux sans risque fourni de ${riskFreeRatePct} %, non vérifié par AEGIS.`);
   // Statistiques Lean / vectorbt (convention arithmétique, voir docs/PORTFOLIO-STATISTICS.md) :
   // complémentaires du Sharpe historique ci-dessus (fondé sur le TCAC), sans le remplacer.
   const rfPerPeriod = Number.isFinite(riskFreeRatePct) ? (1 + riskFreeRatePct / 100) ** (1 / 252) - 1 : 0;

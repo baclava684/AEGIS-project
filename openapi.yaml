@@ -1046,6 +1046,15 @@ paths:
       summary: 'Régime de marché, incertitude, historique, dérive et validation du détecteur'
       responses:
         "200": { description: "{ regime, history, drift, validation }" }
+  /api/v1/news:
+    get:
+      summary: 'Actualités réelles en base, de la plus récente à la plus ancienne'
+      description: 'Titre, source, date et lien éditeur. Les lignes de démonstration ou de provenance non fiable sont exclues.'
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        "200": { description: "{ total, limit, offset, news }" }
   /api/v1/decisions:
     get:
       summary: 'Dernière conclusion par titre, avec motifs'
@@ -2490,13 +2499,13 @@ paths:
                             exists: { type: boolean }
                             has_obsidian_dir: { type: boolean }
                             is_cloud_synced: { type: boolean, description: "Dossier OneDrive, Dropbox, iCloud Drive ou Google Drive" }
-                            has_meridien_marker: { type: boolean, description: "Fichiers propres à Méridien présents (template, vault_index.json)" }
+                            has_meridien_marker: { type: boolean, description: "Fichiers propres à AEGIS présents (template, vault_index.json)" }
                             in_use: { type: boolean }
                             last_opened_at: { type: string, format: date-time, nullable: true }
                   relocation:
                     type: object
                     nullable: true
-                    description: "null en mode REST. stale : vault configuré dans un dossier cloud, absent, sans .obsidian ou inconnu d'Obsidian ; suggested : seul vault correspondant (marque Méridien, sinon même nom de dossier)."
+                    description: "null en mode REST. stale : vault configuré dans un dossier cloud, absent, sans .obsidian ou inconnu d'Obsidian ; suggested : seul vault correspondant (marque AEGIS, sinon même nom de dossier)."
                     properties:
                       stale: { type: boolean }
                       reason: { type: string, nullable: true, enum: [cloud_synced, missing, not_obsidian, not_registered, default_with_meridien_vault, null] }

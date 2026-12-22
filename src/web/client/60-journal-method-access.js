@@ -186,6 +186,15 @@
         </section>
 
         <section class="c-card">
+          <div class="c-card__label">${t('styleguide.brand')}</div>
+          <div class="c-list__row" style="justify-content:flex-start;gap:24px;align-items:center;">${['dark', 'light'].map((v) => `<img src="/brand/aegis-primary-${v}.svg" alt="" height="44" style="padding:14px 18px;background:${v === 'dark' ? '#0A0F14' : '#FFFFFF'};border:1px solid var(--line-base);">`).join('')}<img src="/brand/aegis-app-icon.svg" alt="" width="64" height="64"></div>
+        </section>
+        <section class="c-card">
+          <div class="c-card__label">${t('styleguide.dataKinds')}</div>
+          <div class="c-list__row" style="justify-content:flex-start;gap:18px;">${['real', 'historical', 'simulated', 'estimated', 'missing'].map(kindTag).join('')}</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;">${[1, 2, 3, 4].map((n) => swatch(t('styleguide.series', { n }), `var(--cat-${n})`)).join('')}</div>
+        </section>
+        <section class="c-card">
           <div class="c-card__label">${t('styleguide.typography')}</div>
           <h1>${t('styleguide.h1')}</h1>
           <h2>${t('styleguide.h2')}</h2>

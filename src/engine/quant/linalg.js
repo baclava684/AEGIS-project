@@ -1,7 +1,7 @@
 /**
  * Algèbre linéaire et fonctions spéciales pour la bibliothèque quantique.
  *
- * Auteur original Méridien ; les conventions de portage suivent les besoins
+ * Auteur original AEGIS ; les conventions de portage suivent les besoins
  * des modules prédés de Vibe-Trading (**MIT**, `agent/src/quantlib/*`) qui
  * utilisent numpy/scipy : systèmes linéaires, inverses, et lois de
  * référence (chi², F, normale) pour les tests de significativité sans

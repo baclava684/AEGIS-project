@@ -84,9 +84,9 @@ function parseArguments(argv) {
 
 function describe(options) {
   return [
-    'Méridien — étude de découverte (recherche historique uniquement, aucun ordre réel).',
+    'AEGIS — étude de découverte (recherche historique uniquement, aucun ordre réel).',
     '',
-    `  source        : ${options.input ? options.input : options.db ? `${options.db} (base Méridien)` : 'panel synthétique'}`,
+    `  source        : ${options.input ? options.input : options.db ? `${options.db} (base AEGIS)` : 'panel synthétique'}`,
     `  budget        : ${options.budget} candidats, ${options.folds} plis de recherche, ressource max ${options.maxResource}`,
     `  validation    : ${options.validationFolds} plis indépendants, ${options.maxValidationCandidates} candidats max`,
     `  holdout final : ${options.holdout ? 'oui (accès unique)' : 'non'}`,

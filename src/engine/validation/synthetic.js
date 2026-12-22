@@ -7,7 +7,7 @@
  *
  * - `regimeSwitchingMarket` — régimes de volatilité persistants non annoncés,
  *   chocs de Student-t, structure à facteur marché + secteur + idiosyncratique.
- *   C'est le DGP historique du banc Méridien (reproduit à l'identique).
+ *   C'est le DGP historique du banc AEGIS (reproduit à l'identique).
  * - `garchMarket` — volatilité GARCH(1,1) : grappes de volatilité et retour
  *   vers la moyenne, sans régime discret.
  * - `jumpDiffusionMarket` — diffusion avec sauts (Merton) : chocs rares et

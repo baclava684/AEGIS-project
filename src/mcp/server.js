@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Serveur MCP stdio (JSON-RPC 2.0) pour Méridien.
+ * Serveur MCP stdio (JSON-RPC 2.0) pour AEGIS.
  * Exige MERIDIEN_API_KEY dans l'environnement afin d'appliquer les scopes et le journal d'audit.
  */
 import fs from 'node:fs';

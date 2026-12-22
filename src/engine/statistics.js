@@ -1,5 +1,5 @@
 /**
- * Socle statistique sans dépendance de Méridien.
+ * Socle statistique sans dépendance d’AEGIS.
  *
  * Toutes les fonctions sont pures, déterministes et tolérantes aux échantillons
  * incomplets : une donnée non finie est ignorée, jamais remplacée par zéro.

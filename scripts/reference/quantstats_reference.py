@@ -1,4 +1,4 @@
-"""Valeurs de référence quantstats pour le test différentiel des métriques de Méridien (outil de développement).
+"""Valeurs de référence quantstats pour le test différentiel des métriques d’AEGIS (outil de développement).
 
 Hors runtime : nécessite Python, pandas, numpy et quantstats (Apache-2.0) dans un environnement séparé, par ex.
     python3 -m venv /tmp/qs && /tmp/qs/bin/pip install quantstats

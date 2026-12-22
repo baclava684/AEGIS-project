@@ -303,7 +303,7 @@ export async function computeCalibrationScorecard(db, vault = null, { now = new 
     await vault.upsertNote({
       id: 'calibration_scorecard', type: 'calibration', folder: '11_Apprentissage', filename: 'CALIBRATION.md',
       status: brierAlert3w ? 'alert' : (n ? 'ok' : 'incomplet'), tags: ['calibration', 'apprentissage'],
-      autoBody: `# Scorecard de calibration — Méridien
+      autoBody: `# Scorecard de calibration — AEGIS
 - Prévisions résolues : **${allResolved.length}** (ouvertes : ${openCount}) · Résultats attestés retenus : **${n}** · Exclus faute de provenance fiable : **${allResolved.length - n}**
 - Les résolutions historiques, manuelles non attestées et de démonstration ne participent pas à la calibration.
 - Direction correcte : **${display(hitRate, ' %')}** (${scorecard.n_direction_scored} observations)

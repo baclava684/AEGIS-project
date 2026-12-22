@@ -16,7 +16,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PARTS_DIR = path.join(ROOT, 'src', 'web', 'client');
 const OUTPUT = path.join(ROOT, 'src', 'web', 'appClient.js');
 
-const HEADER = `/* Terminal web Méridien — client SPA (zéro dépendance, ES2022).
+const HEADER = `/* Terminal web AEGIS — client SPA (zéro dépendance, ES2022).
  * Servi par le serveur sous /app.js ; toutes les URLs sont relatives (aucun hôte codé en dur).
  * Configuration injectée par le shell dans <script type="application/json" id="app-config">.
  *

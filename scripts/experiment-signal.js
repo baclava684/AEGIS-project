@@ -13,7 +13,7 @@
  * correspond désormais à `neutre_couv` ; l'expérience reste la mesure de
  * référence pour toute réactivation.
  *
- * Sources : `--data` (CSV externe, US 2013-2018) ou `--db` (base Méridien,
+ * Sources : `--data` (CSV externe, US 2013-2018) ou `--db` (base AEGIS,
  * univers Paris, séries coupées aux ruptures d'opérations sur titres).
  *
  * Cette expérience mesure l'effet **isolé** de ce tilt, toutes choses égales
@@ -414,7 +414,7 @@ function printReport(report) {
 }
 
 /**
- * Charge l'univers depuis une base Méridien (lecture seule) au format attendu par le banc :
+ * Charge l'univers depuis une base AEGIS (lecture seule) au format attendu par le banc :
  * cours de clôture non issus de démonstration, au moins 300 séances par titre. Les clôtures
  * historiques ne sont pas « attestées » : elles servent ici d'observations passées, comme
  * dans le jeu CSV externe.
@@ -500,7 +500,7 @@ async function main() {
     const market = { tickers, rowsByTicker };
     console.log(`Données : ${path}\n  ${tickers.length} titres, sha256 ${sha256.slice(0, 16)}…${downloaded ? ' (téléchargé)' : ''}`);
     const sourceInfo = database
-      ? { name: 'Base Méridien locale (quotes_daily, sources non démo)', local_path: path, first_date: parsed.stats.first_date, last_date: parsed.stats.last_date }
+      ? { name: 'Base AEGIS locale (quotes_daily, sources non démo)', local_path: path, first_date: parsed.stats.first_date, last_date: parsed.stats.last_date }
       : { ...REAL_DATA_SOURCE, local_path: path };
     report.real = { source: { ...sourceInfo, sha256, downloaded }, tickers: tickers.length, horizons: [] };
     for (const horizonDays of options.horizons) {

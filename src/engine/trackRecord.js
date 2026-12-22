@@ -1,5 +1,5 @@
 /**
- * Registre public des prévisions (track record) — ce que Méridien a annoncé et ce qui s'est réellement passé.
+ * Registre public des prévisions (track record) — ce qu’AEGIS a annoncé et ce qui s'est réellement passé.
  *
  * Deux sources strictement séparées, jamais additionnées :
  * - **Prévisions réelles** (`forecasts`) : seules les prévisions résolues dont la clôture d'échéance est

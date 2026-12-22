@@ -1,7 +1,7 @@
 /**
  * Ingestion de données historiques pour la recherche.
  *
- * Trois sources déterministes et sans réseau : CSV, JSON et base Méridien.
+ * Trois sources déterministes et sans réseau : CSV, JSON et base AEGIS.
  * Les lignes brutes sont conservées telles quelles ; `normalizeBars` applique
  * ensuite la politique qualité et l'empreinte. Le parseur CSV gère les champs
  * entre guillemets (les virgules dans un libellé ne cassent pas une ligne).
@@ -111,7 +111,7 @@ export function barsFromJsonPayload(payload, { source = 'json', currency = null 
   throw new RangeError('JSON de marché attendu : tableau, {bars} ou {rowsByTicker}.');
 }
 
-/** Lit les clôtures historisées de la base applicative Méridien. */
+/** Lit les clôtures historisées de la base applicative AEGIS. */
 export function loadBarsFromDatabase(db, {
   symbols = null,
   startDate = null,

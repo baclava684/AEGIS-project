@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Audit de biais des colonnes de Méridien (indicateurs techniques + Alpha158) :
+ * Audit de biais des colonnes d’AEGIS (indicateurs techniques + Alpha158) :
  * anticipation (look-ahead) et sensibilité à l'amorçage des indicateurs récursifs.
  * Méthode : src/engine/research/biasAudit.js (protocole inspiré de freqtrade, réimplémenté).
  *

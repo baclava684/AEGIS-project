@@ -1,0 +1,109 @@
+// Fragment du client SPA — Centre de commande et conditions de marché.
+// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
+  const STATE_TONE = { simulation_candidate: 'up', opportunity_rejected: 'down', risk_restriction: 'down', elevated_uncertainty: 'warn', insufficient_information: 'missing', no_actionable_conclusion: 'fait' };
+  const stateChip = (state) => `<span class="c-chip c-chip--${STATE_TONE[state] || 'fait'}">${t(`state.${state}`)}</span>`;
+  const REGIME_TONE = { bullish: 'up', bearish: 'down', stress: 'down', sideways: 'fait' };
+  const reasonText = (r) => {
+    const d = (v) => (num(v) === null ? t('kind.missing') : fmt(v, Number.isInteger(v) ? 0 : Math.abs(v) < 0.1 ? 3 : 2));
+    if (r.code.startsWith('risk_')) return `${t(`rule.${r.code.slice(5)}`)} : ${d(r.value)} (${t('cc.limit')} ${d(r.limit)})`;
+    return t(`reason.${r.code}`, { value: d(r.value), limit: d(r.limit) });
+  };
+  const protectionLabel = (p) => (p ? t(`risk.protection.${p.state}`) : t('risk.protection.none'));
+
+  function limitBars(limits) {
+    return `<ul class="c-bars">${limits.map((l) => barRow({
+      label: t(`rule.${l.rule}`), value: num(l.usage_pct) ?? 0, max: 120, limit: 100,
+      tone: l.breached ? 'var(--down)' : l.usage_pct >= 80 ? 'var(--warn)' : 'var(--cat-1)',
+      text: `${val(l.observed, 1)} / ${fmt(l.limit, 0)}`,
+    })).join('')}</ul>`;
+  }
+
+  function regimeSummary(r) {
+    return strip([
+      { k: t('cc.regime'), v: `<span class="c-chip c-chip--${REGIME_TONE[r.regime] || 'missing'}">${t(`regime.${r.regime}`)}</span>`, text: true },
+      { k: t('regime.volatility'), v: t(`regime.${r.volatility_state}`), text: true },
+      { k: t('regime.liquidity'), v: t(`regime.${r.liquidity_state}`), text: true },
+      { k: t('regime.uncertainty'), v: num(r.uncertainty) === null ? missingTag() : `${fmt(r.uncertainty * 100, 0)} %` },
+    ]);
+  }
+
+  const regimeChart = (r, height) => viz({ label: t('regime.index'), height, digits: 1, series: [{ name: t('regime.index'), color: 'var(--cat-1)', points: r.index, area: true }] });
+
+  function decisionTable(items) {
+    return `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('cc.decisions')}"><table class="c-table">
+      <thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col">${t('decisions.state')}</th><th scope="col">${t('decisions.score')}</th><th scope="col" class="is-num">${t('decisions.uncertainty')}</th><th scope="col">${t('decisions.why')}</th></tr></thead>
+      <tbody>${items.map((d) => `<tr><td><a href="/decisions/${encodeURIComponent(d.ticker)}" data-link class="t-mono" title="${esc(d.name || '')}">${esc(d.ticker)}</a></td><td>${stateChip(d.state)}</td>
+        <td data-value="${d.score ?? ''}" style="white-space:nowrap;">${divergingBar(d.score, 1, { width: 72 })} <span class="t-num">${signed(d.score)}</span></td><td class="is-num">${num(d.uncertainty) === null ? missingTag() : `${fmt(d.uncertainty * 100, 0)} %`}</td>
+        <td style="min-width:200px;">${d.reasons[0] ? reasonText(d.reasons[0]) : t('common.dash')}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+
+  /** Synthèse AEGIS affichée en tête de la page d'accueil. */
+  function commandSections(cc, regimePayload) {
+    const s = cc.system;
+    const src = s.sources;
+    const pf = cc.portfolio;
+    const r = regimePayload?.regime;
+    const alerts = cc.alerts.length ? `<ul class="c-list">${cc.alerts.map((a) => `<li class="c-list__row"><span class="c-status c-status--${a.level === 'critical' ? 'down' : a.level === 'warning' ? 'degraded' : 'info'}"><span class="c-status__dot"></span><span>${t(`alert.${a.code}`)}${a.detail ? ` : ${esc(a.detail)}` : ''}</span></span><span class="t-micro">${a.at ? dateTimeFr(a.at) : ''}</span></li>`).join('')}</ul>` : `<div class="c-empty"><p>${t('cc.noAlerts')}</p></div>`;
+    return `
+      ${strip([
+        { k: t('cc.engine'), v: s.running.length ? t('cc.running') : t(`cc.engine.${s.engine}`), n: t(`cc.engineNote.${s.data_mode === 'live' ? 'live' : 'local'}`), text: true },
+        { k: t('cc.sources'), v: `${src.ok} / ${src.total}`, n: t('cc.sourcesNote', { degraded: src.degraded, down: src.down, never: src.never_run }) },
+        { k: t('cc.lastSync'), v: s.last_sync ? dateTimeFr(s.last_sync.ended_at) : missingTag(), n: s.last_sync ? esc(s.last_sync.job) : '', text: true },
+        { k: t('cc.lastBar'), v: s.last_bar ? dateFr(s.last_bar) : missingTag(), n: t('cc.lastBarNote', { n: s.tickers_with_quotes }), text: true },
+        { k: t('cc.simulation'), v: protectionLabel(cc.risk.protection), n: pf ? esc(pf.name) : '', text: true },
+        { k: t('cc.modelsValidated'), v: `${cc.models.validated} / ${cc.models.total}`, n: t('cc.modelsNote', { rejected: cc.models.rejected, active: cc.models.active }) },
+      ])}
+      <div class="c-asym">
+        ${panel(t('cc.decisions'), cc.decisions.items.length ? decisionTable(cc.decisions.items) : emptyState(t('decisions.empty'), t('decisions.emptyHint')), { flush: true, tag: cc.decisions.as_of ? `<span class="t-micro">${t('cc.asOf', { date: dateFr(cc.decisions.as_of) })}</span>` : '', link: seeLink('/decisions') })}
+        <div class="l-stack" style="gap:12px;">
+          ${panel(t('cc.regime'), r ? `${regimeSummary(r)}<div style="padding:12px 14px;">${regimeChart(r, 150)}</div>` : emptyState(t('regime.empty')), { flush: true, tag: r ? kindTag('estimated') : '', link: seeLink('/marche') })}
+          ${panel(t('cc.alerts'), alerts, { flush: true, link: `<a href="/status" data-link>${t('cc.see')}</a>` })}
+        </div>
+      </div>
+      <div class="c-grid-3">
+        ${panel(t('cc.portfolio'), pf ? `${strip([{ k: t('sim.equity'), v: `${fmt(pf.equity, 0)} ${esc(pf.currency)}` }, { k: t('sim.return'), v: `<span class="${signedClass(pf.return_pct)}">${signed(pf.return_pct, 2, ' %')}</span>` }])}${pf.curve.length > 1 ? `<div style="padding:12px 14px;">${viz({ label: t('sim.curve'), height: 140, digits: 0, series: [{ name: t('sim.curve'), color: 'var(--info)', points: pf.curve, area: true }] })}</div>` : ''}` : emptyState(t('sim.none'), '', `<a href="/simulation" data-link class="c-btn c-btn--sm">${t('sim.create')}</a>`), { flush: true, tag: kindTag('simulated'), link: seeLink('/simulation') })}
+        ${panel(t('cc.risk'), cc.risk.limits ? limitBars(cc.risk.limits) : `<p>${t('risk.limitsEmpty')}</p>`, { link: seeLink('/risque') })}
+        ${panel(t('cc.modules'), s.modules.length ? `<ul class="c-bars">${s.modules.map((m) => barRow({ label: t(`module.${m.id}`), value: m.coverage.ok, max: Math.max(1, m.coverage.total), text: `${m.coverage.ok} / ${m.coverage.total}`, tone: m.coverage.ok ? 'var(--cat-1)' : 'transparent' })).join('')}</ul>` : `<p>${t('cc.modulesEmpty')}</p>`, { foot: s.modules.length ? t('cc.modulesNote') : '' })}
+      </div>`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Conditions de marché
+  // ---------------------------------------------------------------------------
+  function validityRows(validation) {
+    return validation.map((m) => {
+      const v = m.validation; const pts = (x) => (num(x) === null ? null : x * 100);
+      return `<li><div class="c-list__row"><span>${t(`market.validity.${m.name}`)}</span><span class="c-chip c-chip--${m.status === 'rejected' ? 'down' : m.status === 'candidate' ? 'missing' : 'up'}">${t(`modelStatus.${m.status}`)}</span></div>
+        <span class="t-num">${signed(pts(v.edge?.mean), 1)} pt <span class="t-low">${t('models.ci', { low: val(pts(v.edge?.ci_low), 1), high: val(pts(v.edge?.ci_high), 1) })}</span></span></li>`;
+    }).join('');
+  }
+
+  async function renderMarket() {
+    root.innerHTML = skeleton();
+    const [payload, risk, macro, news] = await Promise.all([api('/api/v1/regime'), api('/api/v1/risk').catch(() => null), api('/api/v1/macro').catch(() => null), api('/api/v1/news?limit=8').catch(() => null)]);
+    const r = payload.regime;
+    const m = r?.metrics || {};
+    const pctOf = (v) => (num(v) === null ? missingTag() : `${fmt(v * 100, 1)} %`);
+    const measures = [['trend_vs_ma200', pctOf], ['return_63', pctOf], ['drawdown', pctOf], ['volatility_20', pctOf], ['volatility_percentile', pctOf], ['breadth_above_ma200', pctOf], ['liquidity_ratio', (v) => val(v, 2)], ['markov_p_high_volatility', pctOf]];
+    const drift = payload.drift;
+    const macroRows = macro ? [...macro.policy_rates, ...macro.yields, ...macro.derived, ...macro.inflation] : [];
+    root.innerHTML = `<div class="l-stack">
+      ${pageHeader(t('market.kicker', { date: r ? t('cc.asOf', { date: dateFr(r.as_of) }) : '' }), t('market.title'), `<a href="/movers" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.movers')}</a><a href="/calendrier" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.calendar')}</a>`)}
+      ${r ? regimeSummary(r) : emptyState(t('regime.empty'), t('decisions.emptyHint'))}
+      ${r ? `<div class="c-asym">
+        ${panel(t('regime.index'), regimeChart(r, 280), { tag: kindTag('historical'), foot: t('regime.indexNote', { n: r.basket?.size ?? t('common.na') }) })}
+        <div class="l-stack" style="gap:12px;">
+          ${panel(t('market.measures'), `<dl class="c-kv">${measures.map(([k, f]) => `<dt>${t(`market.m.${k}`)}</dt><dd>${f(m[k])}</dd>`).join('')}</dl><div class="c-list__row" style="justify-content:flex-start;">${Object.entries(r.votes || {}).map(([k, v]) => `<span class="c-chip">${t(`market.vote.${k}`)} : ${t(`market.vote.${v > 0 ? 'up' : v < 0 ? 'down' : 'flat'}`)}</span>`).join('')}</div>`, { tag: kindTag('estimated') })}
+        </div></div>` : ''}
+      <div class="c-grid-2">
+        ${panel(t('market.validity'), payload.validation.length ? `<ul class="c-list">${validityRows(payload.validation)}</ul>` : emptyState(t('market.validity.none')), { flush: true, link: seeLink('/modeles') })}
+        ${panel(t('market.drift'), `<span><span class="c-chip c-chip--${drift.status === 'stable' ? 'up' : drift.status === 'drift_detected' ? 'warn' : 'missing'}">${t(`market.drift.${drift.status}`)}</span></span>${drift.market_distribution ? `<p>${t('market.driftNote', { recent: drift.recent_sessions, reference: drift.reference_sessions, p: fmt(drift.market_distribution.p_value, 2) })}</p>` : ''}<p class="t-micro">${t('market.historyNote', { n: payload.history.length })}</p>`)}
+      </div>
+      <div class="c-grid-2">
+        ${panel(t('market.macro'), macroRows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('market.macro')}"><table class="c-table"><thead><tr><th scope="col">${t('market.indicator')}</th><th scope="col" class="is-num">${t('cc.value')}</th><th scope="col">${t('market.period')}</th></tr></thead><tbody>${macroRows.map((x) => `<tr><td title="${esc(x.source || x.formula || '')}">${esc(x.indicator)}</td><td class="is-num">${val(x.value, 2)} ${esc(x.unit)}</td><td class="t-num">${esc(x.period)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty">${missingTag()}</div>`, { flush: true, tag: kindTag('real'), foot: t('market.macroSource') })}
+        ${risk ? panel(t('market.correlation'), correlationHeat(risk.correlation, t('market.correlation')), { tag: kindTag('historical'), foot: t('market.correlationNote', { n: risk.correlation.window }) }) : ''}
+      </div>
+      ${panel(t('market.news'), news?.news.length ? `<ul class="c-list">${news.news.map((n) => `<li>${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : `<span>${esc(n.title)}</span>`}<span class="t-micro">${dateFr(n.date)} · ${esc(n.source)}${n.tickers.length ? ` · ${esc(n.tickers.join(', '))}` : ''}</span></li>`).join('')}</ul>` : emptyState(t('market.newsEmpty')), { flush: true, tag: kindTag('real') })}
+    </div>`;
+    mountViz();
+  }

@@ -165,7 +165,7 @@ if (isMain) {
   ctx.bootstrapStatus = 'starting';
   const server = createHttpServer(ctx);
   server.listen(ctx.config.port, ctx.config.host, () => {
-    ctx.logger.info(`Méridien démarré sur http://${ctx.config.host}:${ctx.config.port}`, {
+    ctx.logger.info(`AEGIS démarré sur http://${ctx.config.host}:${ctx.config.port}`, {
       job: 'server', context: { auth_writes: ctx.config.requireAuthForWrites },
     });
     startDeferredBootstrap(ctx);

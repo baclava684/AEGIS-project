@@ -5,6 +5,12 @@
   // ---------------------------------------------------------------------------
   const ROUTES = [
     [/^\/$/, renderDashboard],
+    [/^\/marche$/, renderMarket],
+    [/^\/decisions$/, () => renderDecisions()],
+    [/^\/decisions\/([^/]+)$/, (m) => renderDecision(decodeURIComponent(m[1]).toUpperCase())],
+    [/^\/simulation$/, renderSimulation],
+    [/^\/risque$/, renderRisk],
+    [/^\/modeles$/, renderModels],
     [/^\/analyses$/, renderAnalyses],
     [/^\/analyses\/(.+)$/, (m) => renderCompany(decodeURIComponent(m[1]))],
     [/^\/previsions$/, renderPrevisions],
