@@ -48,6 +48,9 @@ if ($Launcher) {
 
 if ($Startup) {
   Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+  # Les machines de contrôle coupent les animations de Windows : les rétablir pour filmer ce que voit un poste ordinaire.
+  Add-Type -Namespace Native -Name Ui -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, uint param, IntPtr value, uint flags);'
+  [void][Native.Ui]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 3)
   $area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
   $env:AEGIS_HOME = Join-Path $env:RUNNER_TEMP 'aegis-lancement'; New-Item -ItemType Directory -Force $env:AEGIS_HOME | Out-Null
   Set-Content (Join-Path $env:AEGIS_HOME '.env') "DEFAULT_ADMIN_API_KEY=$('t' * 40)`nSESSION_SECRET=$('s' * 40)`nENABLE_LIVE_FETCH=false`nENABLE_SCHEDULER=false`nPORT=3218"
@@ -76,8 +79,8 @@ if ($Startup) {
   if ($Captures) {
     New-Item -ItemType Directory -Force $Captures | Out-Null
     foreach ($f in $frames) { if ($f.Full) { $f.Full.Save((Join-Path $Captures ('lancement-{0:d5}.png' -f [int]$f.At))) } }
-    # Deux vignettes lisibles directement dans le journal.
-    foreach ($want in 2600, 4200) {
+    # Vignettes lisibles directement dans le journal.
+    foreach ($want in 700, 1400, 2100, 2800, 3500, 4200, 5600) {
       $pick = $frames | Where-Object { $null -ne $_.Full } | Sort-Object -Property @{ Expression = { [Math]::Abs($_.At - $want) } } | Select-Object -First 1
       $thumb = New-Object Drawing.Bitmap 640, 400; $g = [Drawing.Graphics]::FromImage($thumb); $g.DrawImage($pick.Full, 0, 0, 640, 400); $g.Dispose()
       $ms = New-Object IO.MemoryStream; $thumb.Save($ms, [Drawing.Imaging.ImageFormat]::Jpeg); "VIGNETTE $($pick.At) $([Convert]::ToBase64String($ms.ToArray()))"

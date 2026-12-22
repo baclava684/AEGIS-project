@@ -177,14 +177,14 @@ function createWindow() {
     frame: process.platform !== 'linux', autoHideMenuBar: true, titleBarStyle: 'hidden', ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 18, y: 17 } } : { titleBarOverlay: { color: NIGHT, symbolColor: '#A6ADA8', height: 47 } }),
     webPreferences: { preload: path.join(HERE, 'app-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });
-  // Affichée dès que sa première image noire est prête. Plus tôt, le système montrerait un cadre blanc.
-  // Agrandie avant sa première image : la retailler au moment de l'afficher laisserait passer un cadre vide.
-  const settle = () => { if (maximize) win.maximize(); if (saved?.fullscreen) win.setFullScreen(true); };
-  win.once('ready-to-show', () => {
-    if (process.platform !== 'linux') { win.show(); settle(); mark('window'); return; }
+  // Créée à sa taille finale : la retailler au moment de l'afficher laisserait passer un cadre vide.
+  const settle = () => { if (maximize) win.maximize(); if (saved?.fullscreen) win.setFullScreen(true); mark('window'); };
+  // Windows et macOS peignent eux-mêmes le fond noir demandé : la fenêtre répond au clic sans attendre Chromium.
+  if (process.platform !== 'linux') { win.show(); settle(); }
+  else win.once('ready-to-show', () => {
     // X11 peint le fond clair du thème pendant une image : la fenêtre naît hors écran, puis se place une fois noire.
     const at = win.getBounds(); win.setPosition(-32_000, at.y); win.showInactive();
-    setTimeout(() => { if (!win) return; win.setPosition(at.x, at.y); win.focus(); settle(); mark('window'); }, 50);
+    setTimeout(() => { if (!win) return; win.setPosition(at.x, at.y); win.focus(); settle(); }, 50);
   });
   win.loadFile(path.join(HERE, 'launch', 'blank.html'));
   const remember = () => { if (!win || win.isMinimized()) return; const b = win.getNormalBounds(); settings.set({ window: { ...b, maximized: win.isMaximized(), fullscreen: win.isFullScreen() } }); };
