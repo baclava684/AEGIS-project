@@ -583,6 +583,18 @@ export class JobScheduler {
     }
   }
 
+  /**
+   * Arrêt sans attendre une longue collecte : libère les baux de cette instance. Les exécutions restent « running » et sont
+   * reprises dès le démarrage suivant, au lieu d'attendre l'expiration du bail (jusqu'à 20 min). À appeler juste avant la
+   * fin du processus : le bail perdu interdit toute écriture tardive (`writeFence.js`).
+   * @returns {string[]} tâches interrompues
+   */
+  abandon() {
+    const jobs = this.db.prepare('SELECT job FROM job_locks WHERE owner = ?').all(this.ownerId).map((row) => row.job);
+    this.db.prepare('DELETE FROM job_locks WHERE owner = ?').run(this.ownerId);
+    return jobs;
+  }
+
   async #runJob(jobName, { customHandler = null } = {}) {
     const spec = this.specs.find((j) => j.name === jobName);
     const handler = customHandler || this.handlers[jobName];

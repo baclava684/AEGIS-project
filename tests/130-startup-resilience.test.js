@@ -120,6 +120,22 @@ test('Tâche interrompue : relancée en arrière-plan, sans retarder l’ouvertu
   } finally { ctx.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('Quitter pendant une longue collecte : arrêt rapide, bail libéré, reprise dès le démarrage suivant', async () => {
+  const dir = temp(); let ctx = await context(dir); const server = createHttpServer(ctx); await listen(server); let release = () => {};
+  try {
+    let started; const running = new Promise((resolve) => { started = resolve; });
+    ctx.scheduler.handlers.ingest_reference = () => { started(); return new Promise((resolve) => { release = resolve; }); };
+    ctx.scheduler.runJob('ingest_reference').catch(() => {}); await running;
+    const t0 = performance.now(); await shutdownServer(server, ctx, { jobGraceMs: 60 });
+    assert.ok(performance.now() - t0 < 3000);
+    ctx = await createAppContext({ startScheduler: false, skipBootstrapSync: true, silentLogs: true, configOverrides: { ...ctx.config } });
+    assert.equal(ctx.db.prepare('SELECT COUNT(*) AS n FROM job_locks').get().n, 0, 'aucun bail à attendre');
+    let again = false; ctx.scheduler.handlers.ingest_reference = async () => { again = true; return { rows: 1 }; };
+    await ctx.scheduler.recoverInterruptedJobs({ background: true }); await ctx.scheduler.drain();
+    assert.equal(again, true);
+  } finally { release({ rows: 0 }); ctx.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('Création en série : coût linéaire, index final complet', async () => {
   const dir = temp();
   try {

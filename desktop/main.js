@@ -14,6 +14,7 @@ import { text } from './strings.js';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = app.isPackaged ? path.join(process.resourcesPath, 'server') : path.resolve(HERE, '..');
 const NIGHT = '#050706';
+const NIGHT_CHROME = { color: NIGHT, symbolColor: '#A6ADA8' };
 const launchedAt = process.getCreationTime() || Date.now();
 const marks = {};
 const mark = (name) => { marks[name] ??= Math.round(Date.now() - launchedAt); };
@@ -30,6 +31,7 @@ if (!app.requestSingleInstanceLock()) app.exit(0);
 let settings; let win = null; let launch = null; let server = null; let tray = null;
 let state = 'starting'; // starting → ready → (failed) ; `quitting` prime sur tout
 let origin = null; let quitting = false; let owned = false; let createdEnv = null; let watch = null;
+let pageChrome = NIGHT_CHROME;
 const queue = [];
 const t = (key, vars) => text(settings?.get('locale'), key, vars);
 
@@ -60,14 +62,21 @@ function openLaunch() {
   const view = new WebContentsView({ webPreferences: { preload: path.join(HERE, 'launch-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false } });
   view.setBackgroundColor('#00000000');
   launch = { view, listening: false };
-  win.contentView.addChildView(view); fitLaunch();
+  win.contentView.addChildView(view); fitLaunch(); paintChrome();
   view.webContents.loadFile(path.join(HERE, 'launch', 'index.html'), { query: { intro: settings.get('intro'), lang: settings.get('locale') } });
   view.webContents.on('render-process-gone', () => closeLaunch());
 }
 function fitLaunch() { if (launch && win) { const { width, height } = win.getContentBounds(); launch.view.setBounds({ x: 0, y: 0, width, height }); } }
+/** Boutons et liseré de la fenêtre dans la teinte de ce qui est affiché : écran de lancement (noir) ou en-tête de la page. */
+function paintChrome() {
+  if (!win || win.isDestroyed() || process.platform === 'darwin') return;
+  const chrome = launch ? NIGHT_CHROME : pageChrome;
+  win.setTitleBarOverlay({ ...chrome, height: 47 });
+  if (process.platform === 'win32') win.setAccentColor(chrome.color);
+}
 function closeLaunch() {
   if (!launch) return;
-  const { view } = launch; launch = null; queue.length = 0;
+  const { view } = launch; launch = null; queue.length = 0; paintChrome();
   if (win && !win.isDestroyed()) { win.contentView.removeChildView(view); win.webContents.focus(); }
   if (!view.webContents.isDestroyed()) view.webContents.close();
   mark('revealed'); writeMetrics();
@@ -174,7 +183,9 @@ function createWindow() {
   win = new BrowserWindow({
     ...(maximize ? screen.getDisplayMatching({ x: 0, y: 0, ...bounds }).workArea : bounds), minWidth: 720, minHeight: 520, show: false, backgroundColor: NIGHT, title: 'AEGIS', icon: process.platform === 'darwin' ? undefined : path.join(HERE, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     // Linux : le cadre GTK peindrait une image claire avant la nôtre ; les boutons viennent de `titleBarOverlay`.
-    frame: process.platform !== 'linux', autoHideMenuBar: true, titleBarStyle: 'hidden', ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 18, y: 17 } } : { titleBarOverlay: { color: NIGHT, symbolColor: '#A6ADA8', height: 47 } }),
+    frame: process.platform !== 'linux', autoHideMenuBar: true, titleBarStyle: 'hidden', ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 18, y: 17 } } : { titleBarOverlay: { ...NIGHT_CHROME, height: 47 } }),
+    // Windows 11 remplit la fenêtre de sa propre teinte (gris foncé) avant la première image : lui donner la nôtre.
+    ...(process.platform === 'win32' ? { accentColor: NIGHT } : {}),
     webPreferences: { preload: path.join(HERE, 'app-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });
   // Créée à sa taille finale : la retailler au moment de l'afficher laisserait passer un cadre vide.
@@ -285,6 +296,8 @@ ipcMain.handle('desktop:update', (event, changes) => {
   const allowed = Object.fromEntries(['intro', 'background', 'locale'].filter((k) => changes?.[k] !== undefined && changes[k] !== settings.get(k)).map((k) => [k, changes[k]]));
   if (Object.keys(allowed).length) settings.set(allowed);
   if (allowed.locale) { buildMenu(); labelTray(); }
+  const { color, symbolColor } = changes?.chrome || {}; const hex = /^#[0-9a-f]{6}$/i;
+  if (hex.test(color) && hex.test(symbolColor)) { pageChrome = { color, symbolColor }; paintChrome(); }
   return publicSettings();
 });
 ipcMain.handle('desktop:act', (event, id) => (fromApp(event) && ['log', 'data', 'folder', 'quit'].includes(id) ? act(id).then(() => true) : false));
@@ -293,7 +306,12 @@ function writeMetrics() { if (process.env.AEGIS_METRICS) fs.writeFileSync(proces
 
 // Icône recliquée pendant l'arrêt (écritures en cours de fin) : AEGIS repart dès qu'il est arrêté, au lieu de montrer une fenêtre mourante.
 let reopening = false;
-app.on('second-instance', () => { if (!quitting) show(); else if (!reopening) { reopening = true; app.relaunch(); } });
+app.on('second-instance', () => {
+  if (!quitting) { show(); return; }
+  if (reopening) return;
+  reopening = true; app.relaunch();
+  if (Notification.isSupported()) new Notification({ title: 'AEGIS', body: t('reopening') }).show();
+});
 app.on('activate', show);
 app.on('before-quit', (event) => { if (!quitting) { event.preventDefault(); quit(); } });
 app.on('window-all-closed', () => { if (quitting) app.quit(); });

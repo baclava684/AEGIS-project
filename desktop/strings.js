@@ -30,6 +30,7 @@ const TEXTS = {
   'tray.tip': ['AEGIS — collecte active', 'AEGIS — collecting data'], 'tray.open': ['Ouvrir AEGIS', 'Open AEGIS'],
   'bg.title': ['AEGIS reste actif', 'AEGIS is still running'],
   'bg.body': ['La collecte continue en arrière-plan. Pour tout arrêter : icône de la zone de notification > Quitter, ou {keys} dans la fenêtre.', 'Data collection continues in the background. To stop everything: notification area icon > Quit, or {keys} in the window.'],
+  reopening: ['AEGIS termine son arrêt et se rouvre dans un instant.', 'AEGIS is finishing its shutdown and will reopen in a moment.'],
   'menu.file': ['Fichier', 'File'], 'menu.folder': ['Changer de dossier de données…', 'Change data folder…'], 'menu.edit': ['Édition', 'Edit'], 'menu.view': ['Affichage', 'View'],
   'menu.reload': ['Recharger', 'Reload'], 'menu.reset': ['Taille réelle', 'Actual size'], 'menu.in': ['Agrandir', 'Zoom in'], 'menu.out': ['Réduire', 'Zoom out'], 'menu.full': ['Plein écran', 'Full screen'],
 };
