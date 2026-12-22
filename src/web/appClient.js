@@ -106,7 +106,14 @@
     const headers = { ...(opts.headers || {}) };
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
     if (method !== 'GET' && method !== 'HEAD') headers['X-Requested-With'] = 'meridien-spa';
-    const res = await fetch(url, { ...opts, method, headers, credentials: 'same-origin' });
+    let res = await fetch(url, { ...opts, method, headers, credentials: 'same-origin' });
+    // Pendant l'initialisation, le serveur refuse une écriture avant tout traitement : la rejouer est sans risque.
+    const retries = method === 'GET' ? 0 : 20;
+    for (let i = 0; i < retries && res.status === 503 && res.headers.get('retry-after') === '1'; i += 1) {
+      if (i === 0) notify(t('health.bootWait'));
+      await new Promise((resolve) => { setTimeout(resolve, 1000); });
+      res = await fetch(url, { ...opts, method, headers, credentials: 'same-origin' });
+    }
     const text = await res.text();
     // La page a changé pendant la lecture : la réponse ne doit plus rien dessiner. L'attente est abandonnée.
     if (!background && method === 'GET' && mine !== navigationId) return new Promise(() => {});
@@ -151,27 +158,52 @@
     return `<div class="c-card"><h2>${t('common.error')}</h2><p>${esc(err?.message || t('common.unknownError'))}</p>${hint}</div>`;
   }
 
+  /** Nom lisible d'une tâche ou d'une source de cours ; l'identifiant technique sert de repli. */
+  const jobLabel = (name) => { const key = `job.${name}`; const label = t(key); return label === key ? esc(name) : label; };
+  const SOURCE_NAMES = { quotes_fallback: 'Yahoo Finance', quotes_tiingo: 'Tiingo', quotes_fmp: 'FMP', quotes_twelve_data: 'Twelve Data', quotes_eodhd: 'EODHD', quotes_polygon: 'Polygon', quotes_finnhub: 'Finnhub', quotes_alpha_vantage: 'Alpha Vantage' };
+  function sourceLabel(code) {
+    if (!code) return t('common.sourceUnknown');
+    const base = String(code).split(':')[0];
+    const name = SOURCE_NAMES[base] || (base === 'quotes_primary' ? t('source.primary') : null);
+    return name ? `<span title="${esc(code)}">${name}</span>` : esc(code);
+  }
+
+  /** État du service en une phrase, avec sa cause : jamais un code brut. */
+  function healthLabel(h) {
+    if (h.bootstrap && h.bootstrap !== 'ready') return t(h.bootstrap === 'failed' ? 'health.bootFailed' : 'health.booting');
+    if (h.status === 'ok') return t('health.allOk');
+    if (h.status === 'down') return t('health.downShort');
+    const down = (h.sources?.sourcesDown || []).length;
+    const jobs = (h.jobs_with_issues || []).length;
+    return [t('health.partial'), jobs ? t('health.jobs', { n: jobs }) : '', down ? t('health.sources', { n: down }) : ''].filter(Boolean).join(' · ');
+  }
+
+  let bootPoll = null;
   async function refreshHealth() {
     try {
       const h = await api('/health', { background: true });
       const footer = document.getElementById('footer-health');
       footer.className = `c-status c-status--${h.status === 'ok' ? 'ok' : h.status === 'degraded' ? 'degraded' : 'down'}`;
-      footer.innerHTML = `<span class="c-status__dot"></span>${t('common.status')} : ${esc(h.status.toUpperCase())}`
-        + ` · ${t('status.vaultShort')} : ${h.vault.synced_at ? esc(h.vault.synced_at.slice(0, 19).replace('T', ' ')) : t('common.notSynced')}`
-        + ` · ${t('status.pendingFile')} ${h.vault.pending_writes}`;
+      footer.innerHTML = `<span class="c-status__dot"></span><a href="/status" data-link>${healthLabel(h)}</a>`
+        + (h.bootstrap === 'starting' ? '' : ` · ${t('status.vaultShort')} : ${h.vault.checked_at || h.vault.synced_at ? dateTimeFr(h.vault.checked_at || h.vault.synced_at) : t('common.notSynced')}`)
+        + (h.vault.pending_writes ? ` · ${t('status.pendingFile')} ${h.vault.pending_writes}` : '');
 
       const banner = document.getElementById('degraded-banner');
-      if (h.status !== 'ok' || h.demo_data || h.unverified_legacy_data) {
+      // Un service partiel tient dans la barre d'état ; le bandeau est réservé à ce qui change la lecture des chiffres
+      // ou bloque toute modification.
+      const bootFailed = h.bootstrap === 'failed';
+      if (bootFailed || h.status === 'down' || h.demo_data || h.unverified_legacy_data) {
         banner.hidden = false;
         document.getElementById('degraded-banner-text').textContent =
-          (h.demo_data ? t('common.demoDataNotice') : '')
+          (bootFailed ? t('health.bootNotice') : '')
+          + (h.demo_data ? t('common.demoDataNotice') : '')
           + (h.unverified_legacy_data ? t('common.unverifiedHistory') : '')
-          + (h.status !== 'ok' ? `${t('common.partialData')} — ${t('common.mode')} ${h.status.toUpperCase()}`
-            + ` · ${t('common.sourcesDown')} : ${((h.sources?.sourcesDown || []).join(', ') || t('common.noneDown'))}`
-            + ` · ${t('status.vaultShort')} : ${h.vault.synced_at ? dateTimeFr(h.vault.synced_at) : t('common.notSynced')}` : '');
+          + (h.status === 'down' ? t('health.downNotice') : '');
       } else {
         banner.hidden = true;
       }
+      clearTimeout(bootPoll);
+      if (h.bootstrap === 'starting') bootPoll = setTimeout(refreshHealth, 1500);
       return h;
     } catch (err) {
       const footer = document.getElementById('footer-health');
@@ -183,7 +215,7 @@
 
   /** Rendu Markdown minimal et sûr (échappement systématique avant toute transformation). */
   function renderMarkdown(md) {
-    const inline = (t) => esc(t)
+    const inline = (raw) => esc(raw)
       .replace(/`([^`]+)`/g, '<code>$1</code>')
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replace(/\*([^*]+)\*/g, '<em>$1</em>')
@@ -195,6 +227,13 @@
     let para = [];
     const flushPara = () => { if (para.length) { out.push(`<p>${inline(para.join(' '))}</p>`); para = []; } };
     const closeList = () => { if (inList) { out.push('</ul>'); inList = false; } };
+    let table = [];
+    const cells = (row) => row.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+    const flushTable = () => {
+      if (!table.length) return;
+      const [head, ...rest] = table.filter((row) => !/^\|?[\s:|-]+\|?$/.test(row)).map(cells); table = [];
+      out.push(`<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table" data-export="off"><thead><tr>${head.map((c) => `<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>${rest.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+    };
 
     for (const line of String(md || '').replace(/\r\n/g, '\n').split('\n')) {
       if (line.trim().startsWith('```')) {
@@ -210,6 +249,8 @@
         continue;
       }
       if (inCode) { codeBuf.push(line); continue; }
+      if (/^\s*\|.*\|\s*$/.test(line)) { flushPara(); closeList(); table.push(line); continue; }
+      flushTable();
       const heading = line.match(/^(#{1,4})\s+(.*)$/);
       if (heading) {
         flushPara();
@@ -237,6 +278,7 @@
     }
     flushPara();
     closeList();
+    flushTable();
     if (inCode) out.push(`<pre class="c-code" tabindex="0">${esc(codeBuf.join('\n'))}</pre>`);
     return out.join('\n');
   }
@@ -296,7 +338,8 @@
 
   const PREFS_KEY = 'meridien_prefs';
   const ACCENT_PRESETS = [
-    { id: 'steel', dark: '#86B6E0', light: '#1D5283' },
+    { id: 'platinum', dark: '#C6CFC9', light: '#2B3A33' },
+    { id: 'blue-steel', dark: '#86B6E0', light: '#1D5283' },
     { id: 'gold', dark: '#C8A96A', light: '#735720' },
     { id: 'blue', dark: '#6AA8FF', light: '#1F5FB8' },
     { id: 'emerald', dark: '#3FCF98', light: '#0E7350' },
@@ -306,14 +349,14 @@
   ];
   // Couleurs de hausse / baisse : classique, adaptée aux daltoniens (bleu/orange), convention asiatique.
   const MARKET_PALETTES = {
-    classic: { dark: ['#3DBE8B', '#EC6E67'], light: ['#0F6B4B', '#AD2F29'] },
+    classic: { dark: ['#35B881', '#E8675F'], light: ['#0F6B4B', '#AD2F29'] },
     colorblind: { dark: ['#5AA9FF', '#FF9F43'], light: ['#1F5FB8', '#A65300'] },
-    inverted: { dark: ['#EC6E67', '#3DBE8B'], light: ['#AD2F29', '#0F6B4B'] },
+    inverted: { dark: ['#E8675F', '#35B881'], light: ['#AD2F29', '#0F6B4B'] },
   };
-  const THEME_BG = { dark: '#0A0F14', light: '#F4F6F8' };
+  const THEME_BG = { dark: '#090C0B', light: '#F2F4F1' };
   const PREF_DEFAULTS = Object.freeze({
     theme: 'dark',            // dark | light | system
-    accent: 'steel',          // id de preset ou couleur #RRGGBB
+    accent: 'platinum',          // id de preset ou couleur #RRGGBB
     market: 'classic',        // classic | colorblind | inverted
     density: 'comfortable',   // compact | comfortable | spacious
     fontScale: '100',         // 90 | 100 | 110 | 125
@@ -338,7 +381,7 @@
     cardTilt: ['on', 'off'],
     width: ['standard', 'full'],
     sidebar: ['narrow', 'standard', 'wide'],
-    home: ['/', '/marche', '/decisions', '/simulation', '/risque', '/modeles', '/analyses', '/previsions', '/recommandations', '/strategies', '/insider', '/movers', '/dividendes', '/alertes', '/recherche', '/journal'],
+    home: ['/', '/marche', '/decisions', '/portefeuille', '/simulation', '/risque', '/modeles', '/analyses', '/previsions', '/recommandations', '/strategies', '/insider', '/movers', '/dividendes', '/alertes', '/recherche', '/journal'],
     refresh: ['0', '30', '60', '300'],
   };
   const HEX_RE = /^#[0-9a-f]{6}$/i;
@@ -466,8 +509,13 @@
       style.setProperty('--r-sm', radius[0]);
       style.setProperty('--r-md', radius[1]);
       style.setProperty('--r-lg', radius[2]);
-      style.setProperty('--side-w', { narrow: '188px', standard: '212px', wide: '264px' }[prefs.sidebar]);
+      style.setProperty('--side-w', { narrow: '208px', standard: '232px', wide: '264px' }[prefs.sidebar]);
       style.setProperty('--font-scale', String(Number(prefs.fontScale) / 100));
+    }
+    // Application de bureau : les boutons de la fenêtre prennent les teintes de l'en-tête.
+    if (window.aegisDesktop) {
+      const css = getComputedStyle(html);
+      window.aegisDesktop.update({ chrome: { color: css.getPropertyValue('--bg-void').trim(), symbolColor: css.getPropertyValue('--text-mid').trim() } });
     }
     html.setAttribute('data-density', prefs.density);
     html.setAttribute('data-font', prefs.font);
@@ -527,7 +575,7 @@
   function chartTheme() {
     return {
       text: cssVar('--text-low', '#7B848C'), grid: cssVar('--viz-grid', 'rgba(255,255,255,.055)'),
-      up: cssVar('--up', '#3DBE8B'), down: cssVar('--down', '#EC6E67'), accent: cssVar('--accent', '#86B6E0'),
+      up: cssVar('--up', '#35B881'), down: cssVar('--down', '#E8675F'), accent: cssVar('--accent', '#C6CFC9'),
       info: cssVar('--info', '#5B9BD5'), hi: cssVar('--text-hi', '#F2F5F6'), font: cssVar('--font-mono', 'monospace'),
     };
   }
@@ -702,6 +750,9 @@
     </div>`;
   }
 
+  /** Dessin à la largeur réelle de la page : une unité vaut un pixel, les textes gardent leur taille sur grand écran. */
+  const candleSize = (opts) => { const W = Math.max(480, Math.round(opts.width || 680)); return { W, tall: W > 900 ? 70 : 0 }; };
+
   /**
    * Graphique en chandeliers OHLC + indicateurs (MM20/MM50, RSI 14) — SVG maison,
    * zéro dépendance. Les indicateurs sont ceux de /api/v1/charts/{ticker}
@@ -723,14 +774,14 @@
       const low = Number.isFinite(c.low) ? Math.min(Number(c.low), open, close) : Math.min(open, close);
       return { date: c.date, open, high, low, close };
     });
-    const W = 680;
+    const { W, tall } = candleSize(opts);
     const pL = 52;
     const pR = 16;
     const priceTop = 16;
-    const priceBottom = showRsi ? 236 : 254;
-    const rsiTop = 266;
-    const rsiBottom = 342;
-    const H = showRsi ? 368 : 282;
+    const priceBottom = (showRsi ? 236 : 254) + tall;
+    const rsiTop = 266 + tall;
+    const rsiBottom = 342 + tall;
+    const H = (showRsi ? 368 : 282) + tall;
     let minV = Math.min(...bars.map((b) => b.low));
     let maxV = Math.max(...bars.map((b) => b.high));
     const consider = (arr) => { for (const v of arr || []) if (typeof v === 'number' && Number.isFinite(v)) { if (v < minV) minV = v; if (v > maxV) maxV = v; } };
@@ -823,11 +874,11 @@
     if (n === 0) return;
     const svg = container.querySelector('#cndl-svg');
     if (!svg) return;
-    const W = 680;
+    const { W, tall } = candleSize(opts);
     const pL = 52;
     const pR = 16;
     const priceTop = 16;
-    const priceBottom = opts.rsi ? 236 : 254;
+    const priceBottom = (opts.rsi ? 236 : 254) + tall;
     const slot = (W - pL - pR) / n;
     const vLine = svg.querySelector('#cndl-v');
     let activeIdx = n - 1;
@@ -1016,7 +1067,11 @@
 
   const panel = (title, body, { tag = '', link = '', foot = '', flush = false, attrs = '' } = {}) => `<section class="c-panel"${attrs ? ` ${attrs}` : ''}><div class="c-panel__head"><h2>${title}</h2><div class="c-list__row">${tag}${link}</div></div><div class="c-panel__body${flush ? ' c-panel__body--flush' : ''}">${body}</div>${foot ? `<div class="c-panel__foot">${foot}</div>` : ''}</section>`;
   const emptyState = (title, hint = '', action = '') => `<div class="c-empty"><strong>${title}</strong>${hint ? `<p>${hint}</p>` : ''}${action}</div>`;
-  const strip = (items) => `<dl class="c-strip">${items.map(({ k, v, n = '', text = false }) => `<div><dt>${k}</dt><dd${text ? ' class="is-text"' : ''}>${v}</dd>${n ? `<dd class="c-strip__n" style="font-family:var(--font-ui);font-size:12px;font-weight:400;color:var(--text-low);">${n}</dd>` : ''}</div>`).join('')}</dl>`;
+  const strip = (items) => `<dl class="c-strip" data-n="${items.length}">${items.map(({ k, v, n = '', text = false }) => `<div><dt>${k}</dt><dd${text ? ' class="is-text"' : ''}>${v}</dd>${n ? `<dd class="c-strip__n" style="font-family:var(--font-ui);font-size:12px;font-weight:400;color:var(--text-low);">${n}</dd>` : ''}</div>`).join('')}</dl>`;
+  /** Page réservée : ce n'est pas une panne. On dit ce qu'il faut et on propose de se connecter. */
+  const authGate = (title, text) => `<div class="l-stack">${pageHeader('', title)}<section class="c-panel">${emptyState(t('gate.title'), text, `<a href="/admin" data-link class="c-btn c-btn--primary c-btn--sm">${t('research.lockedCta')}</a>`)}</section></div>`;
+  /** Ligne unique d'un tableau vide : l'absence de donnée est dite, jamais laissée en blanc. */
+  const emptyRow = (columns, text) => `<tr><td colspan="${columns}" class="t-low">${text}</td></tr>`;
   const seeLink = (href) => `<a href="${href}" data-link>${t('cc.see')}</a>`;
   const skeleton = () => `<div class="c-skel" role="status" aria-label="${t('common.loading')}"><i></i><i></i><i></i></div>`;
 
@@ -1063,7 +1118,7 @@
       <thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col">${t('decisions.state')}</th><th scope="col">${t('decisions.score')}</th><th scope="col" class="is-num">${t('decisions.uncertainty')}</th><th scope="col">${t('decisions.why')}</th></tr></thead>
       <tbody>${items.map((d) => `<tr><td><a href="/decisions/${encodeURIComponent(d.ticker)}" data-link class="t-mono" title="${esc(d.name || '')}">${esc(d.ticker)}</a></td><td>${stateChip(d.state)}</td>
         <td data-value="${d.score ?? ''}" style="white-space:nowrap;">${divergingBar(d.score, 1, { width: 72 })} <span class="t-num">${signed(d.score)}</span></td><td class="is-num">${num(d.uncertainty) === null ? missingTag() : `${fmt(d.uncertainty * 100, 0)} %`}</td>
-        <td style="min-width:200px;">${d.reasons[0] ? reasonText(d.reasons[0]) : t('common.dash')}</td></tr>`).join('')}</tbody></table></div>`;
+        <td style="min-width:150px;">${d.reasons[0] ? reasonText(d.reasons[0]) : t('common.dash')}</td></tr>`).join('')}</tbody></table></div>`;
   }
 
   /** Synthèse AEGIS affichée en tête de la page d'accueil. */
@@ -1072,26 +1127,22 @@
     const src = s.sources;
     const pf = cc.portfolio;
     const r = regimePayload?.regime;
-    const alerts = cc.alerts.length ? `<ul class="c-list">${cc.alerts.map((a) => `<li class="c-list__row"><span class="c-status c-status--${a.level === 'critical' ? 'down' : a.level === 'warning' ? 'degraded' : 'info'}"><span class="c-status__dot"></span><span>${t(`alert.${a.code}`)}${a.detail ? ` : ${esc(a.detail)}` : ''}</span></span><span class="t-micro">${a.at ? dateTimeFr(a.at) : ''}</span></li>`).join('')}</ul>` : `<div class="c-empty"><p>${t('cc.noAlerts')}</p></div>`;
+    const alerts = cc.alerts.length ? `<ul class="c-list">${cc.alerts.map((a) => `<li class="c-list__row"><span class="c-status c-status--${a.level === 'critical' ? 'down' : a.level === 'warning' ? 'degraded' : 'info'}"><span class="c-status__dot"></span><span>${t(`alert.${a.code}`)}${a.detail ? ` : ${jobLabel(a.detail)}` : ''}</span></span><span class="t-micro">${a.at ? dateTimeFr(a.at) : ''}</span></li>`).join('')}</ul>` : `<div class="c-empty"><p>${t('cc.noAlerts')}</p></div>`;
     return `
       ${strip([
         { k: t('cc.engine'), v: s.running.length ? t('cc.running') : t(`cc.engine.${s.engine}`), n: t(`cc.engineNote.${s.data_mode === 'live' ? 'live' : 'local'}`), text: true },
-        { k: t('cc.sources'), v: `${src.ok} / ${src.total}`, n: t('cc.sourcesNote', { degraded: src.degraded, down: src.down, never: src.never_run }) },
-        { k: t('cc.lastSync'), v: s.last_sync ? dateTimeFr(s.last_sync.ended_at) : missingTag(), n: s.last_sync ? esc(s.last_sync.job) : '', text: true },
+        { k: t('cc.sources'), v: `${src.ok} / ${src.total}`, n: src.ok === src.total ? t('cc.sourcesOk') : t('cc.sourcesNote', { degraded: src.degraded, down: src.down, never: src.never_run }) },
+        { k: t('cc.lastSync'), v: s.last_sync ? dateTimeFr(s.last_sync.ended_at) : missingTag(), n: s.last_sync ? jobLabel(s.last_sync.job) : '', text: true },
         { k: t('cc.lastBar'), v: s.last_bar ? dateFr(s.last_bar) : missingTag(), n: t('cc.lastBarNote', { n: s.tickers_with_quotes }), text: true },
         { k: t('cc.simulation'), v: protectionLabel(cc.risk.protection), n: pf ? esc(pf.name) : '', text: true },
         { k: t('cc.modelsValidated'), v: `${cc.models.validated} / ${cc.models.total}`, n: t('cc.modelsNote', { rejected: cc.models.rejected, active: cc.models.active }) },
       ])}
-      <div class="c-asym">
+      <div class="c-desk">
         ${panel(t('cc.decisions'), cc.decisions.items.length ? decisionTable(cc.decisions.items) : emptyState(t('decisions.empty'), t('decisions.emptyHint')), { flush: true, tag: cc.decisions.as_of ? `<span class="t-micro">${t('cc.asOf', { date: dateFr(cc.decisions.as_of) })}</span>` : '', link: seeLink('/decisions') })}
-        <div class="l-stack" style="gap:12px;">
-          ${panel(t('cc.regime'), r ? `${regimeSummary(r)}<div style="padding:12px 14px;">${regimeChart(r, 150)}</div>` : emptyState(t('regime.empty')), { flush: true, tag: r ? kindTag('estimated') : '', link: seeLink('/marche') })}
-          ${panel(t('cc.alerts'), alerts, { flush: true, link: `<a href="/status" data-link>${t('cc.see')}</a>` })}
-        </div>
-      </div>
-      <div class="c-grid-3">
-        ${panel(t('cc.portfolio'), pf ? `${strip([{ k: t('sim.equity'), v: `${fmt(pf.equity, 0)} ${esc(pf.currency)}` }, { k: t('sim.return'), v: `<span class="${signedClass(pf.return_pct)}">${signed(pf.return_pct, 2, ' %')}</span>` }])}${pf.curve.length > 1 ? `<div style="padding:12px 14px;">${viz({ label: t('sim.curve'), height: 140, digits: 0, series: [{ name: t('sim.curve'), color: 'var(--info)', points: pf.curve, area: true }] })}</div>` : ''}` : emptyState(t('sim.none'), '', `<a href="/simulation" data-link class="c-btn c-btn--sm">${t('sim.create')}</a>`), { flush: true, tag: kindTag('simulated'), link: seeLink('/simulation') })}
+        ${panel(t('cc.regime'), r ? `${regimeSummary(r)}<div style="padding:12px 14px;">${regimeChart(r, 150)}</div>` : emptyState(t('regime.empty')), { flush: true, tag: r ? kindTag('estimated') : '', link: seeLink('/marche') })}
+        ${panel(t('cc.alerts'), alerts, { flush: true, link: `<a href="/status" data-link>${t('cc.see')}</a>` })}
         ${panel(t('cc.risk'), cc.risk.limits ? limitBars(cc.risk.limits) : `<p>${t('risk.limitsEmpty')}</p>`, { link: seeLink('/risque') })}
+        ${panel(t('cc.portfolio'), pf ? `${strip([{ k: t('sim.equity'), v: `${fmt(pf.equity, 0)} ${esc(pf.currency)}` }, { k: t('sim.return'), v: `<span class="${signedClass(pf.return_pct)}">${signed(pf.return_pct, 2, ' %')}</span>` }])}${pf.curve.length > 1 ? `<div style="padding:12px 14px;">${viz({ label: t('sim.curve'), height: 190, digits: 0, series: [{ name: t('sim.curve'), color: 'var(--info)', points: pf.curve, area: true }] })}</div>` : ''}` : emptyState(t('sim.none'), '', `<a href="/simulation" data-link class="c-btn c-btn--sm">${t('sim.create')}</a>`), { flush: true, tag: kindTag('simulated'), link: seeLink('/portefeuille') })}
         ${panel(t('cc.modules'), s.modules.length ? `<ul class="c-bars">${s.modules.map((m) => barRow({ label: t(`module.${m.id}`), value: m.coverage.ok, max: Math.max(1, m.coverage.total), text: `${m.coverage.ok} / ${m.coverage.total}`, tone: m.coverage.ok ? 'var(--cat-1)' : 'transparent' })).join('')}</ul>` : `<p>${t('cc.modulesEmpty')}</p>`, { foot: s.modules.length ? t('cc.modulesNote') : '' })}
       </div>`;
   }
@@ -1228,6 +1279,7 @@
     if (m) return m[1].split(',').map((r) => t(`rule.${r}`)).join(', ');
     const fill = /^([\d.]+) @ ([\d.]+)$/.exec(reason);
     if (fill) return `${fmt(fill[1], 0)} × ${fmt(fill[2])}`;
+    if (reason === 'user_request') return t('sim.byUser');
     return ['emergency_shutdown', 'simulation_suspended'].includes(reason) ? t(`rule.${reason}`) : esc(reason);
   };
   /** Détail d'un événement de risque : « buy 900 AIR.PA — risk:cash » devient lisible, le reste est échappé tel quel. */
@@ -1243,26 +1295,28 @@
     return panel(title, rows.length ? `<ul class="c-bars">${rows.map((r) => barRow({ label: esc(r.label), value: r.pct, max, text: `${fmt(r.pct, 1)} %` })).join('')}</ul>` : `<p>${t('sim.noPositions')}</p>`, { foot });
   }
 
-  async function renderSimulation() {
+  /** Portefeuille (synthèse), exposition et ordres : trois pages sur la même réponse d'API. */
+  async function renderPortfolio(view = 'overview') {
     root.innerHTML = skeleton();
     const [{ portfolio: pf }, ordersPayload, scopes] = await Promise.all([api('/api/v1/paper'), api('/api/v1/paper/orders?limit=100'), sessionScopes()]);
     const writer = canDo(scopes, 'write:analyses');
     if (!pf) {
-      root.innerHTML = `<div class="l-stack">${pageHeader(t('nav.simRisk'), t('sim.title'))}
+      root.innerHTML = `<div class="l-stack">${pageHeader(t('nav.g.portfolio'), t('sim.title'))}
         <section class="c-panel">${emptyState(t('sim.none'), t('sim.noneHint'), writer ? '' : loginHint('write:analyses'))}
         ${writer ? `<form id="sim-create" class="c-panel__body"><div class="c-form"><div class="c-field"><label for="sim-name">${t('sim.name')}</label><input id="sim-name" maxlength="80" value="${t('sim.defaultName')}"></div><div class="c-field"><label for="sim-cash">${t('sim.capital')}</label><input id="sim-cash" type="number" min="1000" max="100000000" step="1000" value="100000" required></div><button class="c-btn c-btn--primary">${t('sim.create')}</button></div></form>` : ''}</section></div>`;
       const form = document.getElementById('sim-create');
       if (writer && form) form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        try { await api('/api/v1/paper/portfolio', { method: 'POST', body: JSON.stringify({ name: document.getElementById('sim-name').value, initial_cash: Number(document.getElementById('sim-cash').value) }) }); await renderSimulation(); } catch (err) { notify(err.message, 'error'); }
+        try { await api('/api/v1/paper/portfolio', { method: 'POST', body: JSON.stringify({ name: document.getElementById('sim-name').value, initial_cash: Number(document.getElementById('sim-cash').value) }) }); await renderPortfolio(view); } catch (err) { notify(err.message, 'error'); }
       });
       return;
     }
     const cur = esc(pf.currency);
     const orders = ordersPayload.orders;
     const equityPoints = pf.curve.map((p) => [p.date, p.equity]);
+    const orders_ = view === 'orders'; const overview = view === 'overview';
     root.innerHTML = `<div class="l-stack">
-      ${pageHeader(t('sim.kicker', { date: pf.last_session ? t('cc.asOf', { date: dateFr(pf.last_session) }) : '' }), esc(pf.name), writer ? `<button type="button" class="c-btn c-btn--sm" id="sim-process">${t('sim.process')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" id="sim-archive">${t('sim.archive')}</button>` : `<a href="/admin" data-link class="c-btn c-btn--ghost c-btn--sm">${t('cc.loginToAct')}</a>`)}
+      ${pageHeader(t('sim.kicker', { date: pf.last_session ? t('cc.asOf', { date: dateFr(pf.last_session) }) : '' }), view === 'exposure' ? t('nav.exposure') : orders_ ? t('nav.simulation') : esc(pf.name), writer && !orders_ ? '' : writer ? `<button type="button" class="c-btn c-btn--sm" id="sim-process">${t('sim.process')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" id="sim-archive">${t('sim.archive')}</button>` : `<a href="/admin" data-link class="c-btn c-btn--ghost c-btn--sm">${t('cc.loginToAct')}</a>`)}
       ${pf.protection.state !== 'active' ? `<div class="c-card" role="alert" style="border-color:var(--down);"><strong>${t(`risk.protection.${pf.protection.state}`)}</strong><span>${esc(pf.protection.reason || '')}</span></div>` : ''}
       ${strip([
         { k: t('sim.equity'), v: `${val(pf.equity, 0)} ${cur}`, n: kindTag('simulated') },
@@ -1272,15 +1326,17 @@
         { k: t('sim.costs'), v: `${val(pf.costs.fees + pf.costs.slippage)} ${cur}`, n: t('sim.costsNote', { n: pf.costs.fills }) },
         { k: t('sim.dividends'), v: `${val(pf.dividends)} ${cur}`, n: pf.reconciliation.ok ? t('sim.reconciled') : `<span class="t-down">${t('sim.notReconciled')}</span>` },
       ])}
-      <div class="c-asym">
+      ${overview ? `<div class="c-asym">
         ${panel(t('sim.curve'), equityPoints.length > 1 ? viz({ label: t('sim.curve'), height: 240, digits: 0, series: [{ name: t('sim.curve'), color: 'var(--info)', points: equityPoints, area: true }] }) : `<p>${t('sim.curveEmpty')}</p>`, { tag: kindTag('simulated') })}
         ${equityPoints.length > 1 ? panel(t('sim.drawdownCurve'), viz({ label: t('sim.drawdownCurve'), height: 240, digits: 2, unit: ' %', zero: true, series: [{ name: t('sim.drawdown'), color: 'var(--down)', points: pf.curve.map((p) => [p.date, -p.drawdown_pct]), area: true }] }), { tag: kindTag('simulated'), link: seeLink('/risque') }) : ''}
       </div>
-      <div class="c-asym">
-        ${panel(t('sim.positions'), pf.positions.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.positions')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col" class="is-num">${t('sim.costBasis')}</th><th scope="col" class="is-num">${t('sim.price')}</th><th scope="col" class="is-num">${t('sim.value')}</th><th scope="col" class="is-num">${t('sim.weight')}</th><th scope="col" class="is-num">${t('sim.pnl')}</th></tr></thead><tbody>${pf.positions.map((p) => `<tr><td><a href="/decisions/${encodeURIComponent(p.ticker)}" data-link class="t-mono" title="${esc(p.name || '')}">${esc(p.ticker)}</a></td><td class="is-num">${fmt(p.quantity, 0)}</td><td class="is-num">${val(p.cost_basis)}</td><td class="is-num" title="${esc(p.price_date || '')}">${val(p.price)}</td><td class="is-num">${val(p.value)}</td><td class="is-num">${val(p.weight_pct, 1, ' %')}</td><td class="is-num ${signedClass(p.unrealized_pnl)}">${signed(p.unrealized_pnl)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noPositions')}</p></div>`, { flush: true })}
+        ${panel(t('sim.positions'), pf.positions.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.positions')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col" class="is-num">${t('sim.costBasis')}</th><th scope="col" class="is-num">${t('sim.price')}</th><th scope="col" class="is-num">${t('sim.value')}</th><th scope="col" class="is-num">${t('sim.weight')}</th><th scope="col" class="is-num">${t('sim.pnl')}</th></tr></thead><tbody>${pf.positions.map((p) => `<tr><td><a href="/decisions/${encodeURIComponent(p.ticker)}" data-link class="t-mono" title="${esc(p.name || '')}">${esc(p.ticker)}</a></td><td class="is-num">${fmt(p.quantity, 0)}</td><td class="is-num">${val(p.cost_basis)}</td><td class="is-num" title="${esc(p.price_date || '')}">${val(p.price)}</td><td class="is-num">${val(p.value)}</td><td class="is-num">${val(p.weight_pct, 1, ' %')}</td><td class="is-num ${signedClass(p.unrealized_pnl)}">${signed(p.unrealized_pnl)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noPositions')}</p></div>`, { flush: true, link: seeLink('/portefeuille/exposition') })}` : ''}
+      ${view === 'exposure' ? `<div class="c-grid-2">
         ${sharePanel(t('sim.allocation'), [...pf.exposure.weights.map((w) => ({ label: w.ticker, pct: w.weight_pct })), { label: t('sim.cash'), pct: (pf.cash / pf.equity) * 100 }])}
-      </div>
-      ${writer ? panel(t('sim.newOrder'), `<form id="sim-order" class="l-stack" novalidate><div class="c-form">
+        ${sharePanel(t('risk.exposure'), pf.exposure.sectors.map((x) => ({ label: x.sector || t('risk.unknownSector'), pct: x.weight_pct })))}
+        ${panel(t('risk.limits'), limitBars(pf.exposure.limits), { link: seeLink('/risque/politique') })}
+      </div>` : ''}
+      ${orders_ && writer ? panel(t('sim.newOrder'), `<form id="sim-order" class="l-stack" novalidate><div class="c-form">
           <div class="c-field"><label for="so-ticker">${t('decisions.ticker')}</label><input id="so-ticker" required maxlength="32" autocapitalize="characters" autocomplete="off" placeholder="AIR.PA"></div>
           <div class="c-field"><label for="so-qty">${t('sim.quantity')}</label><input id="so-qty" type="number" min="1" step="1" required></div>
           <div class="c-field"><label for="so-price">${t('sim.orderPrice')}</label><input id="so-price" type="number" min="0" step="any" disabled></div>
@@ -1289,14 +1345,14 @@
           ${choiceGroup({ name: 'so-type', label: t('sim.type'), options: ['market', 'limit', 'stop'].map((v) => ({ value: v, label: t(`sim.type.${v}`) })) })}
           ${choiceGroup({ name: 'so-tif', label: t('sim.tif'), options: ['day', 'gtc'].map((v) => ({ value: v, label: t(`sim.tif.${v}`) })) })}
           <button class="c-btn c-btn--primary">${t('sim.submit')}</button></div><p id="so-result" role="status" class="t-micro"></p></form>`, { tag: kindTag('simulated') }) : ''}
-      ${panel(t('sim.orders'), orders.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.orders')}"><table class="c-table"><thead><tr><th scope="col">${t('sim.created')}</th><th scope="col">${t('decisions.ticker')}</th><th scope="col">${t('sim.side')}</th><th scope="col">${t('sim.type')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col">${t('cc.status')}</th><th scope="col">${t('cc.reason')}</th><th scope="col"></th></tr></thead><tbody>${orders.map((o) => `<tr><td class="t-num" style="white-space:nowrap;">${dateTimeFr(o.created)}</td><td class="t-mono">${esc(o.ticker)}</td><td>${t(`sim.${o.side}`)}</td><td style="white-space:nowrap;">${t(`sim.type.${o.type}`)}${o.limit_price || o.stop_price ? ` ${fmt(o.limit_price || o.stop_price)}` : ''}</td><td class="is-num">${fmt(o.filled_quantity, 0)} / ${fmt(o.quantity, 0)}</td><td>${orderChip(o.status)}</td><td>${orderReason(o.reason)}</td><td style="white-space:nowrap;"><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-order="${esc(o.id)}">${t('sim.detail')}</button>${writer && ['accepted', 'partially_filled'].includes(o.status) ? ` <button type="button" class="c-btn c-btn--danger c-btn--sm" data-cancel-order="${esc(o.id)}">${t('sim.cancel')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noOrders')}</p></div>`, { flush: true })}
+      ${orders_ ? panel(t('sim.orders'), orders.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.orders')}"><table class="c-table"><thead><tr><th scope="col">${t('sim.created')}</th><th scope="col">${t('decisions.ticker')}</th><th scope="col">${t('sim.side')}</th><th scope="col">${t('sim.type')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col">${t('cc.status')}</th><th scope="col">${t('cc.reason')}</th><th scope="col"></th></tr></thead><tbody>${orders.map((o) => `<tr><td class="t-num" style="white-space:nowrap;">${dateTimeFr(o.created)}</td><td class="t-mono">${esc(o.ticker)}</td><td>${t(`sim.${o.side}`)}</td><td style="white-space:nowrap;">${t(`sim.type.${o.type}`)}${o.limit_price || o.stop_price ? ` ${fmt(o.limit_price || o.stop_price)}` : ''}</td><td class="is-num">${fmt(o.filled_quantity, 0)} / ${fmt(o.quantity, 0)}</td><td>${orderChip(o.status)}</td><td>${orderReason(o.reason)}</td><td style="white-space:nowrap;"><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-order="${esc(o.id)}">${t('sim.detail')}</button>${writer && ['accepted', 'partially_filled'].includes(o.status) ? ` <button type="button" class="c-btn c-btn--danger c-btn--sm" data-cancel-order="${esc(o.id)}">${t('sim.cancel')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noOrders')}</p></div>`, { flush: true }) : ''}
       <div id="sim-order-detail" tabindex="-1"></div>
     </div>`;
     mountViz();
-    const act = async (fn, done) => { try { const out = await fn(); notify(done(out), 'ok'); await renderSimulation(); } catch (err) { notify(err.message, 'error'); } };
+    const act = async (fn, done) => { try { const out = await fn(); notify(done(out), 'ok'); await renderPortfolio(view); } catch (err) { notify(err.message, 'error'); } };
     root.querySelectorAll('[data-order]').forEach((b) => b.addEventListener('click', () => showOrder(b.dataset.order)));
     root.querySelectorAll('[data-cancel-order]').forEach((b) => b.addEventListener('click', () => act(() => api(`/api/v1/paper/orders/${b.dataset.cancelOrder}/cancel`, { method: 'POST', body: '{}' }), () => t('sim.cancelled'))));
-    if (!writer) return;
+    if (!writer || !orders_) return;
     document.getElementById('sim-process').addEventListener('click', () => act(() => api('/api/v1/paper/process', { method: 'POST', body: '{}' }), (o) => `${t('sim.processed', { n: o.sessions })}${o.waiting_for?.length ? ` ${t('sim.waiting', { tickers: o.waiting_for.join(', ') })}` : ''}`));
     document.getElementById('sim-archive').addEventListener('click', () => { if (window.confirm(t('sim.archiveConfirm'))) act(() => api('/api/v1/paper/portfolio', { method: 'POST', body: JSON.stringify({ action: 'archive' }) }), () => t('sim.archive')); });
     const form = document.getElementById('sim-order');
@@ -1313,7 +1369,7 @@
         const { order, duplicate } = await api('/api/v1/paper/orders', { method: 'POST', body: JSON.stringify(body) });
         key = orderKey();
         notify(duplicate ? t('sim.duplicate') : order.status === 'rejected' ? t('sim.rejected', { reason: orderReason(order.reason) }) : t('sim.accepted'), order.status === 'rejected' ? 'error' : 'ok');
-        await renderSimulation();
+        await renderPortfolio(view);
       } catch (err) { result.textContent = err.message; result.className = 't-down'; }
     });
   }
@@ -1348,7 +1404,8 @@
       { flush: true, tag: kindTag('estimated'), foot: `${t('risk.sharesNote', { now: `${fmt(x.volatility_pct, 1)} %`, calm: `${fmt(x.calmer_volatility_pct, 1)} %` })}${x.partial ? ` ${t('risk.sharesPartial')}` : ''}` });
   }
 
-  async function renderRisk() {
+  /** Vue du risque, tests de résistance, politique : trois pages sur la même réponse d'API. */
+  async function renderRisk(view = 'overview') {
     root.innerHTML = skeleton();
     const [r, scopes] = await Promise.all([api('/api/v1/risk'), sessionScopes()]);
     const writer = canDo(scopes, 'write:analyses');
@@ -1357,7 +1414,7 @@
     const state = r.protection?.state;
     const scale = s ? Math.max(1, ...s.scenarios.map((x) => Math.abs(num(x.impact_pct) ?? 0))) : 1;
     root.innerHTML = `<div class="l-stack">
-      ${pageHeader(t('risk.kicker'), t('risk.title'), `<a href="/simulation" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.simulation')}</a>`)}
+      ${pageHeader(t('risk.kicker'), t(view === 'stress' ? 'nav.stress' : view === 'policy' ? 'nav.policy' : 'risk.title'), `<a href="/portefeuille" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.g.portfolio')}</a>`)}
       ${strip([
         { k: t('risk.protection'), v: `<span class="c-chip c-chip--${state === 'active' ? 'up' : state ? 'down' : 'missing'}">${protectionLabel(r.protection)}</span>`, n: esc(r.protection?.reason || ''), text: true },
         { k: t('sim.drawdown'), v: val(r.drawdown_pct, 2, ' %') },
@@ -1367,35 +1424,36 @@
         { k: t('risk.vol'), v: val(s?.volatility_pct, 1, ' %'), n: s ? `${t('risk.volOne')} : ${val(s.volatility_correlation_one_pct, 1, ' %')}` : '' },
         { k: t('risk.beta'), v: val(s?.beta), n: r.exposure ? `${t('risk.effective')} : ${val(r.exposure.effective_positions, 1)}` : '' },
       ])}
-      <div class="c-asym">
+      ${view === 'stress' ? `<div class="c-asym">
+        ${panel(t('risk.stress'), s ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.stress')}"><table class="c-table"><thead><tr><th scope="col">${t('risk.scenario')}</th><th scope="col">${t('risk.impact')}</th><th scope="col">${t('cc.status')}</th><th scope="col" class="is-num">${t('risk.covered')}</th></tr></thead><tbody>${s.scenarios.map((x) => `<tr><th scope="row">${t(`risk.sc.${x.id}`)}${x.start ? `<br><span class="t-micro">${esc(x.start)} – ${esc(x.end)}</span>` : ''}</th><td data-value="${x.impact_pct ?? ''}" style="white-space:nowrap;">${divergingBar(x.impact_pct, scale, { width: 110 })} <span class="t-num">${signed(x.impact_pct, 1, ' %')}</span></td><td>${kindTag(x.kind === 'historical' ? 'historical' : 'estimated')}</td><td class="is-num">${val(x.coverage_pct, 0, ' %')}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('risk.limitsEmpty')}</p></div>`, { flush: true, foot: s ? t('risk.stressNote') : '' })}
+        ${panel(t('risk.correlation'), correlationHeat(r.correlation, t('risk.correlation')), { tag: kindTag('historical'), foot: t('market.correlationNote', { n: r.correlation.window }) })}
+      </div>` : view === 'policy' ? `<div class="c-asym">
+        ${policyPanel(r.policy, admin)}
+        ${panel(t('risk.events'), r.events.length ? `<div style="padding:14px;max-height:360px;overflow:auto;" tabindex="0" role="region" aria-label="${t('risk.events')}"><ol class="c-timeline">${r.events.map((e) => `<li><strong>${t(`riskEvent.${e.kind}`)}</strong><div>${eventDetail(e.detail)}</div><span class="t-micro">${dateTimeFr(e.at)}</span></li>`).join('')}</ol></div>` : `<div class="c-empty"><p>${t('risk.noEvents')}</p></div>`, { flush: true })}
+      </div>` : `<div class="c-asym">
         <div class="l-stack" style="gap:12px;">
-          ${panel(t('risk.stress'), s ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.stress')}"><table class="c-table"><thead><tr><th scope="col">${t('risk.scenario')}</th><th scope="col">${t('risk.impact')}</th><th scope="col">${t('cc.status')}</th><th scope="col" class="is-num">${t('risk.covered')}</th></tr></thead><tbody>${s.scenarios.map((x) => `<tr><th scope="row">${t(`risk.sc.${x.id}`)}${x.start ? `<br><span class="t-micro">${esc(x.start)} – ${esc(x.end)}</span>` : ''}</th><td data-value="${x.impact_pct ?? ''}" style="white-space:nowrap;">${divergingBar(x.impact_pct, scale, { width: 110 })} <span class="t-num">${signed(x.impact_pct, 1, ' %')}</span></td><td>${kindTag(x.kind === 'historical' ? 'historical' : 'estimated')}</td><td class="is-num">${val(x.coverage_pct, 0, ' %')}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('risk.limitsEmpty')}</p></div>`, { flush: true, foot: s ? t('risk.stressNote') : '' })}
           ${s?.risk_shares ? riskSharesPanel(s.risk_shares) : ''}
           ${s ? panel(t('risk.byPosition'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.byPosition')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('risk.beta')}</th><th scope="col" class="is-num">${t('risk.vol')}</th><th scope="col" class="is-num">${t('risk.worstGap')}</th><th scope="col" class="is-num">${t('risk.liquidate')}</th></tr></thead><tbody>${s.positions.map((p) => `<tr><td class="t-mono">${esc(p.ticker)}</td><td class="is-num">${val(p.beta)}</td><td class="is-num">${val(p.volatility_pct, 1, ' %')}</td><td class="is-num" title="${esc(p.worst_gap_date || '')}">${val(p.worst_gap_pct, 1, ' %')}</td><td class="is-num">${num(p.days_to_liquidate) !== null && p.days_to_liquidate < 0.01 ? '&lt; 0,01' : val(p.days_to_liquidate)}</td></tr>`).join('')}</tbody></table></div>`, { flush: true }) : ''}
-          ${panel(t('risk.correlation'), correlationHeat(r.correlation, t('risk.correlation')), { tag: kindTag('historical'), foot: t('market.correlationNote', { n: r.correlation.window }) })}
-          ${panel(t('risk.events'), r.events.length ? `<div style="padding:14px;max-height:360px;overflow:auto;" tabindex="0" role="region" aria-label="${t('risk.events')}"><ol class="c-timeline">${r.events.map((e) => `<li><strong>${t(`riskEvent.${e.kind}`)}</strong><div>${eventDetail(e.detail)}</div><span class="t-micro">${dateTimeFr(e.at)}</span></li>`).join('')}</ol></div>` : `<div class="c-empty"><p>${t('risk.noEvents')}</p></div>`, { flush: true })}
         </div>
         <div class="l-stack" style="gap:12px;">
           ${panel(t('risk.protection'), `<p>${t('risk.protectionNote')}</p>${!state ? '' : writer ? `<form id="risk-protect" class="l-stack" style="gap:10px;"><div class="c-field"><label for="rk-reason">${t('risk.reasonField')}</label><input id="rk-reason" minlength="5" maxlength="500" required></div><div class="c-list__row" style="justify-content:flex-start;">${state === 'active' ? `<button class="c-btn c-btn--danger" value="suspend">${t('risk.suspend')}</button>` : ''}${state !== 'shutdown' ? `<button class="c-btn c-btn--danger" value="shutdown">${t('risk.shutdown')}</button>` : ''}${state !== 'active' && admin ? `<button class="c-btn c-btn--primary" value="resume">${t('risk.resume')}</button>` : ''}</div></form>` : loginHint('write:analyses')}`)}
           ${panel(t('risk.limits'), r.exposure ? limitBars(r.exposure.limits) : `<p>${t('risk.limitsEmpty')}</p>`)}
-          ${r.exposure ? sharePanel(t('risk.exposure'), r.exposure.sectors.map((x) => ({ label: x.sector || t('risk.unknownSector'), pct: x.weight_pct }))) : ''}
-          ${policyPanel(r.policy, admin)}
         </div>
-      </div>
+      </div>`}
     </div>`;
     const protect = document.getElementById('risk-protect');
     if (state && writer && protect) protect.addEventListener('submit', async (e) => {
       e.preventDefault();
       const action = e.submitter?.value;
       if (!action || (action === 'shutdown' && !window.confirm(t('risk.shutdownConfirm')))) return;
-      try { await api(`/api/v1/risk/${action}`, { method: 'POST', body: JSON.stringify({ reason: document.getElementById('rk-reason').value }) }); notify(t('risk.done'), 'ok'); await renderRisk(); } catch (err) { notify(err.message, 'error'); }
+      try { await api(`/api/v1/risk/${action}`, { method: 'POST', body: JSON.stringify({ reason: document.getElementById('rk-reason').value }) }); notify(t('risk.done'), 'ok'); await renderRisk(view); } catch (err) { notify(err.message, 'error'); }
     });
     const policyForm = document.getElementById('risk-policy');
     if (admin && policyForm) policyForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const changes = Object.fromEntries(Object.entries(r.policy.values).map(([k, v]) => [k, document.getElementById(`rp-${k}`).value, v]).filter(([, raw, v]) => raw !== '' && Number(raw) !== v).map(([k, raw]) => [k, Number(raw)]));
       if (!Object.keys(changes).length) { notify(t('risk.policyUnchanged')); return; }
-      try { const out = await api('/api/v1/risk/policy', { method: 'PUT', body: JSON.stringify({ changes, reason: document.getElementById('rp-reason').value }) }); notify(t('risk.policySaved', { v: out.version }), 'ok'); await renderRisk(); } catch (err) { notify(err.message, 'error'); }
+      try { const out = await api('/api/v1/risk/policy', { method: 'PUT', body: JSON.stringify({ changes, reason: document.getElementById('rp-reason').value }) }); notify(t('risk.policySaved', { v: out.version }), 'ok'); await renderRisk(view); } catch (err) { notify(err.message, 'error'); }
     });
   }
   // ===== src/web/client/18-models.js =====
@@ -1460,13 +1518,12 @@
           <a href="/movers" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.movers')}</a>`)}
         ${commandSections(cc, regimePayload)}
 
-        <h2>${t('cc.forecastRecord')}</h2>
-        <div class="c-grid-4">
-          <article class="c-card"><div class="c-card__label">${t('dashboard.resolved')}</div><div class="c-card__value">${sc.n_resolved}</div><div class="t-micro">${t('dashboard.open')} : ${sc.n_open} · ${t('dashboard.attested')} : ${sc.n_verified} · ${t('dashboard.excluded')} : ${sc.n_unverified}</div></article>
-          <article class="c-card"><div class="c-card__label">${t('dashboard.correctDirection')}</div><div class="c-card__value t-up">${sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : t('common.missing')}</div><div class="t-micro">${t('dashboard.coverage')} : ${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : t('common.na')}</div></article>
-          <article class="c-card"><div class="c-card__label">${t('dashboard.brierMean')}</div><div class="c-card__value t-accent">${sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : t('common.missing')}</div><div class="t-micro">${t('dashboard.contractualTarget')}</div></article>
-          <article class="c-card"><div class="c-card__label">${t('dashboard.companiesVault')}</div><div class="c-card__value">${overview.companies.length}</div><div class="t-micro">${t('dashboard.vaultIntegrity')} : ${esc(health?.vault?.integrity || 'ok')}</div></article>
-        </div>
+        ${panel(t('cc.forecastRecord'), strip([
+          { k: t('dashboard.resolved'), v: sc.n_resolved, n: `${t('dashboard.open')} : ${sc.n_open} · ${t('dashboard.attested')} : ${sc.n_verified} · ${t('dashboard.excluded')} : ${sc.n_unverified}` },
+          { k: t('dashboard.correctDirection'), v: sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : missingTag(), n: `${t('dashboard.coverage')} : ${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : t('common.na')}` },
+          { k: t('dashboard.brierMean'), v: sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : missingTag(), n: t('dashboard.contractualTarget') },
+          { k: t('dashboard.companiesVault'), v: overview.companies.length, n: `${t('dashboard.vaultIntegrity')} : ${esc(health?.vault?.integrity || 'ok')}` },
+        ]), { flush: true, link: seeLink('/registre') })}
 
         <h2>${t('cc.companies')}</h2>
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${esc(t('dashboard.tableAria'))}">
@@ -1477,7 +1534,7 @@
                 <td class="t-mono" data-label="${esc(t('dashboard.ticker'))}"><a href="/analyses/${encodeURIComponent(c.ticker)}" data-link style="color:var(--accent);text-decoration:none;font-weight:600;">${esc(c.ticker)}</a></td>
                 <td data-label="${esc(t('dashboard.company'))}">${esc(c.name)}</td>
                 <td data-label="${esc(t('dashboard.sector'))}" style="color:var(--text-low);">${esc(c.sector)}</td>
-                <td class="is-num" data-label="${esc(t('dashboard.price'))}">${c.latest_close !== null ? `<span class="c-dash-price">${fmt(c.latest_close)} ${esc(c.currency)}</span><span class="t-micro c-dash-price__meta">${esc(c.latest_date || t('common.dateUnknown'))} · ${esc(c.latest_source || t('common.sourceUnknown'))} · ${c.latest_close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : t('common.missing')}</td>
+                <td class="is-num" data-label="${esc(t('dashboard.price'))}">${c.latest_close !== null ? `<span class="c-dash-price">${fmt(c.latest_close)} ${esc(c.currency)}</span><span class="t-micro c-dash-price__meta">${esc(c.latest_date || t('common.dateUnknown'))} · ${sourceLabel(c.latest_source)} · ${c.latest_close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : t('common.missing')}</td>
                 <td class="is-num t-accent" data-label="${esc(t('dashboard.targetP50'))}">${c.latest_p50 !== null ? `${fmt(c.latest_p50)} ${esc(c.currency)}` : t('common.missing')}</td>
                 <td data-label="${esc(t('dashboard.reco'))}">${c.latest_action ? `<span class="c-chip c-chip--estimation">${esc(c.latest_action)}</span>` : t('common.missing')}${c.latest_review_flagged ? ` <span class="c-chip c-chip--warn">${t('common.review')}</span>` : ''}</td>
               </tr>`).join('')}
@@ -1515,7 +1572,7 @@
                 <td>${esc(c.name)}<br><span class="t-micro">${esc(c.isin || t('analyses.isinMissing'))}</span></td>
                 <td style="color:var(--text-low);">${esc(c.sector)}</td>
                 <td class="t-mono">${esc(c.country || t('common.dash'))}</td>
-                <td class="is-num">${c.latest_close !== null ? `${fmt(c.latest_close)} ${esc(c.currency)}<br><span class="t-micro">${esc(c.latest_date || t('common.dateUnknown'))} · ${esc(c.latest_source || t('common.sourceUnknown'))} · ${c.latest_close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : t('common.missing')}</td>
+                <td class="is-num">${c.latest_close !== null ? `${fmt(c.latest_close)} ${esc(c.currency)}<br><span class="t-micro">${esc(c.latest_date || t('common.dateUnknown'))} · ${sourceLabel(c.latest_source)} · ${c.latest_close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : t('common.missing')}</td>
                 <td class="is-num t-accent">${c.latest_p50 !== null ? `${fmt(c.latest_p50)} ${esc(c.currency)}` : t('common.missing')}</td>
                 <td>${c.latest_action ? `<span class="c-chip c-chip--estimation">${esc(c.latest_action)}</span>` : t('common.missing')}</td>
                 <td>${c.latest_review_flagged ? `<span class="c-chip c-chip--warn">${t('common.review')}</span>` : `<span class="t-micro">${t('common.dash')}</span>`}</td>
@@ -1562,6 +1619,7 @@
     const rec = data.recommendations[0] || null;
     const div = data.dividends[0] || null;
     const earn = data.earnings[0] || null;
+    const dividendStatus = (status) => { const key = `dividends.status.${status}`; const label = t(key); return !status || label === key ? t('common.unknownStatus') : label; };
     const args = rec ? parseJson(rec.arguments_json, []) : [];
     const risks = rec ? parseJson(rec.risks_json, []) : [];
     const invs = fc ? parseJson(fc.invalidation_json, []) : [];
@@ -1574,33 +1632,21 @@
             <h1>${esc(c.ticker)} — ${esc(c.name)}</h1>
           </div>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-            <span><span class="t-num" style="font-size:1.5rem;font-weight:600;">${data.quotes[0] ? `${fmt(data.quotes[0].close)} ${esc(c.currency)}` : t('common.missing')}</span>${data.quotes[0] ? `<br><span class="t-micro">${esc(data.quotes[0].date)} · ${esc(data.quotes[0].source)} · ${data.quotes[0].close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : ''}</span>
+            <span><span class="t-num" style="font-size:1.5rem;font-weight:600;">${data.quotes[0] ? `${fmt(data.quotes[0].close)} ${esc(c.currency)}` : t('common.missing')}</span>${data.quotes[0] ? `<br><span class="t-micro">${esc(data.quotes[0].date)} · ${sourceLabel(data.quotes[0].source)} · ${data.quotes[0].close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : ''}</span>
             ${rec ? `<span class="c-chip c-chip--estimation">${esc(rec.action)} · ${fmt(rec.conviction)}</span>` : ''}
             <button type="button" class="c-btn c-btn--primary c-btn--sm" id="run-analysis-btn">${t('company.restart')}</button>
           </div>
         </div>
-
-        <section class="c-card" aria-label="${t('company.crossrefAria')}">
-          <h2>${t('company.crossrefTitle')}</h2>
-          <p>${t('company.crossrefCoverage', { insider: data.intelligence?.coverage?.insider ?? 0, political: data.intelligence?.coverage?.political ?? 0, news: data.intelligence?.coverage?.news ?? 0 })}</p>
-          <p>${t('company.crossrefHatvp')}</p>
-          <button class="c-btn" id="company-crossref" type="button">${t('company.crossrefButton')}</button>
-        </section>
-
-        <section class="c-card" data-factors hidden aria-labelledby="factors-title">
-          <h2 id="factors-title">${t('factors.title')}</h2>
-          <div data-factors-body></div>
-        </section>
 
         <div class="c-asym">
           <div class="c-card">
             <div class="c-card__label">${t('company.historyTitle')} <span class="t-accent">${fc ? t('company.horizon', { h: esc(fc.horizon) }) : ''}</span></div>
             ${renderChartShell(data.quotes, fc)}
             <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding-top:10px;border-top:1px solid var(--line-subtle);">
-              <div><div class="t-micro">${t('company.dividendStatus', { status: esc(div?.status || t('common.unknownStatus')) })}</div><div class="t-num">${div ? `${fmt(div.amount)} ${esc(div.currency)}` : t('common.missing')}</div></div>
-              <div><div class="t-micro">${t('company.announceDate')}</div><div class="t-num">${esc(div?.announce_date || t('common.na'))}</div></div>
-              <div><div class="t-micro">${t('company.exDate')}</div><div class="t-num t-accent">${esc(div?.ex_date || t('common.na'))}</div></div>
-              <div><div class="t-micro">${t('company.paymentDate')}</div><div class="t-num t-up">${esc(div?.pay_date || t('common.na'))}</div></div>
+              <div><div class="t-micro">${t('company.dividendStatus', { status: dividendStatus(div?.status) })}</div><div class="t-num">${div ? `${fmt(div.amount)} ${esc(div.currency)}` : t('common.missing')}</div></div>
+              <div><div class="t-micro">${t('company.announceDate')}</div><div class="t-num">${dateFr(div?.announce_date) || t('common.missing')}</div></div>
+              <div><div class="t-micro">${t('company.exDate')}</div><div class="t-num t-accent">${dateFr(div?.ex_date) || t('common.missing')}</div></div>
+              <div><div class="t-micro">${t('company.paymentDate')}</div><div class="t-num">${dateFr(div?.pay_date) || t('common.missing')}</div></div>
             </div>
           </div>
 
@@ -1637,6 +1683,18 @@
             </div>` : ''}
           <div class="c-chart" id="candle-chart">${renderCandleChart(candlePayload, candleOpts)}</div>
           <p class="t-micro" id="candle-caption" aria-live="polite" style="min-height:1.2em;margin:6px 0 0;"></p>
+        </section>
+
+        <section class="c-card" aria-label="${t('company.crossrefAria')}">
+          <h2>${t('company.crossrefTitle')}</h2>
+          <p>${t('company.crossrefCoverage', { insider: data.intelligence?.coverage?.insider ?? 0, political: data.intelligence?.coverage?.political ?? 0, news: data.intelligence?.coverage?.news ?? 0 })}</p>
+          <p>${t('company.crossrefHatvp')}</p>
+          <button class="c-btn" id="company-crossref" type="button">${t('company.crossrefButton')}</button>
+        </section>
+
+        <section class="c-card" data-factors hidden aria-labelledby="factors-title">
+          <h2 id="factors-title">${t('factors.title')}</h2>
+          <div data-factors-body></div>
         </section>
 
         <div class="c-grid-3">
@@ -1676,10 +1734,17 @@
     const paintCandles = () => {
       const container = document.getElementById('candle-chart');
       if (!container) return;
+      candleOpts.width = container.clientWidth;
       container.innerHTML = renderCandleChart(candlePayload, candleOpts);
       wireCandleCrosshair(container, document.getElementById('candle-caption'), candlePayload, candleOpts);
     };
     paintCandles();
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(([e], observer) => {
+        if (!e.target.isConnected) observer.disconnect();
+        else if (Math.abs(e.contentRect.width - candleOpts.width) > 24) paintCandles();
+      }).observe(document.getElementById('candle-chart'));
+    }
     const bindCandleToggle = (id, key) => {
       const btn = document.getElementById(id);
       if (!btn) return;
@@ -1823,18 +1888,16 @@
     const sc = data.scorecard;
     root.innerHTML = `
       <div style="display:grid;gap:20px;">
-        <h1>${t('forecasts.title')}</h1>
-        <div class="c-grid-4">
-          <div class="c-card"><div class="c-card__label">${t('forecasts.resolved')}</div><div class="c-card__value">${sc.n_resolved}</div><div class="t-micro">${t('dashboard.attested')} : ${sc.n_verified} · ${t('dashboard.excluded')} : ${sc.n_unverified}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('forecasts.hitRate')}</div><div class="c-card__value">${sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : t('common.missing')}</div><div class="t-micro"><a href="/registre" data-link>${t('forecasts.hitRateCaveat')}</a></div></div>
-          <div class="c-card"><div class="c-card__label">${t('forecasts.brierMean')}</div><div class="c-card__value t-accent">${sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : t('common.missing')}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('forecasts.coverage')}</div><div class="c-card__value">${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : t('common.missing')}</div></div>
-        </div>
-        <div class="c-grid-3">
-          <div class="c-card"><div class="c-card__label">${t('forecasts.logLoss')}</div><div class="c-card__value">${sc.log_loss_mean !== null && sc.log_loss_mean !== undefined ? fmt(sc.log_loss_mean, 3) : t('common.missing')}</div><div class="t-micro">${t('forecasts.lowerIsBetter')}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('forecasts.brierSkill')}</div><div class="c-card__value">${sc.brier_skill_score !== null && sc.brier_skill_score !== undefined ? fmt(sc.brier_skill_score, 3) : t('common.missing')}</div><div class="t-micro">${t('forecasts.baseRate')}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('forecasts.pinball')}</div><div class="c-card__value">${sc.interval_metrics?.pinball_p50 !== null && sc.interval_metrics?.pinball_p50 !== undefined ? fmt(sc.interval_metrics.pinball_p50, 3) : t('common.missing')}</div><div class="t-micro">${t('forecasts.normalizedLoss')}</div></div>
-        </div>
+        ${pageHeader(t('nav.g.quant'), t('forecasts.title'), `<a href="/registre" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.trackRecord')}</a>`)}
+        ${strip([
+          { k: t('forecasts.resolved'), v: sc.n_resolved, n: `${t('dashboard.attested')} : ${sc.n_verified} · ${t('dashboard.excluded')} : ${sc.n_unverified}` },
+          { k: t('forecasts.hitRate'), v: sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : missingTag(), n: t('forecasts.hitRateCaveat') },
+          { k: t('forecasts.brierMean'), v: sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : missingTag() },
+          { k: t('forecasts.coverage'), v: sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : missingTag() },
+          { k: t('forecasts.logLoss'), v: num(sc.log_loss_mean) !== null ? fmt(sc.log_loss_mean, 3) : missingTag(), n: t('forecasts.lowerIsBetter') },
+          { k: t('forecasts.brierSkill'), v: num(sc.brier_skill_score) !== null ? fmt(sc.brier_skill_score, 3) : missingTag(), n: t('forecasts.baseRate') },
+          { k: t('forecasts.pinball'), v: num(sc.interval_metrics?.pinball_p50) !== null ? fmt(sc.interval_metrics.pinball_p50, 3) : missingTag(), n: t('forecasts.normalizedLoss') },
+        ])}
         ${walkForwardCard(validation.validation)}
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
@@ -1855,26 +1918,24 @@
             </tbody>
           </table>
         </div>
-        <p class="t-micro">${t('forecasts.pagination', { total: data.pagination.total, limit: data.pagination.limit })}</p>
+        <p class="t-micro">${t('forecasts.pagination', { total: data.pagination.total, shown: data.forecasts.length })}</p>
       </div>`;
   }
 
   async function renderRecommendations() {
     const data = await api('/api/v1/recommendations?limit=200');
-    const groups = { acheter: [], conserver: [], vendre: [], surveiller: [] };
-    for (const r of data.recommendations) (groups[r.action] || groups.conserver).push(r);
-    const col = (title, items, cls) => `
-      <div style="display:grid;gap:12px;align-content:start;">
-        <div class="t-micro ${cls}">${title} (${items.length})</div>
-        ${items.map((r) => `
-          <article class="c-card">
-            <div class="c-card__label"><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link style="color:var(--accent);text-decoration:none;">${esc(r.ticker)}</a><span>${t('recommendations.conviction', { n: fmt(r.conviction) })}</span></div>
-            <p style="font-size:13.5px;color:var(--text-hi);">${esc(r.thesis)}</p>
-            <div class="t-micro">${t('recommendations.invalidation', { x: esc(r.invalidation_level) })}</div>
-            <div class="t-micro">${t('recommendations.reviewDue', { date: esc(r.review_date) })}</div>
-          </article>`).join('') || `<div class="c-card"><span class="t-micro">${t('common.noRows')}</span></div>`}
-      </div>`;
-    root.innerHTML = `<div style="display:grid;gap:20px;"><h1>${t('recommendations.title')}</h1><div class="c-grid-3">${col(t('recommendations.buy'), groups.acheter, 't-up')}${col(t('recommendations.hold'), [...groups.conserver, ...groups.surveiller], 't-accent')}${col(t('recommendations.sell'), groups.vendre, 't-down')}</div></div>`;
+    const rows = data.recommendations;
+    const count = (...actions) => rows.filter((r) => actions.includes(r.action)).length;
+    const TONE = { acheter: 'up', vendre: 'down' };
+    const held = rows.length - count('acheter', 'vendre');
+    root.innerHTML = `<div class="l-stack">
+      ${pageHeader('', t('recommendations.title'), `<a href="/decisions" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.decisions')}</a>`)}
+      ${strip([{ k: t('recommendations.buy'), v: count('acheter') }, { k: t('recommendations.hold'), v: held }, { k: t('recommendations.sell'), v: count('vendre') }])}
+      <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table">
+        <thead><tr><th>${t('dashboard.ticker')}</th><th>${t('dashboard.reco')}</th><th class="is-num">${t('recommendations.convictionCol')}</th><th>${t('recommendations.thesisCol')}</th><th>${t('recommendations.invalidationCol')}</th><th>${t('recommendations.reviewCol')}</th></tr></thead>
+        <tbody>${rows.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link class="t-mono">${esc(r.ticker)}</a></td><td><span class="c-chip c-chip--${TONE[r.action] || 'fait'}">${esc(r.action)}</span></td><td class="is-num">${fmt(r.conviction)}</td>
+          <td style="min-width:260px;">${esc(r.thesis)}</td><td>${esc(r.invalidation_level)}</td><td class="t-num" style="white-space:nowrap;">${dateFr(r.review_date) || missingTag()}</td></tr>`).join('') || emptyRow(6, t('common.noRows'))}</tbody></table></div>
+    </div>`;
   }
 
   async function renderStrategies() {
@@ -1898,7 +1959,7 @@
                 <td class="is-num t-down">${s.max_drawdown !== null ? `${fmt(s.max_drawdown, 1)} %` : t('common.missing')}</td>
                 <td class="is-num">${s.dividend_yield !== null ? `${fmt(s.dividend_yield, 1)} %` : t('common.missing')}</td>
                 <td><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-sweep="${esc(s.slug)}" aria-label="${esc(t('sweep.runAria', { name: s.name }))}">${t('sweep.run')}</button></td>
-              </tr>`).join('')}
+              </tr>`).join('') || emptyRow(9, t('strategies.none'))}
             </tbody>
           </table>
         </div>
@@ -1980,28 +2041,26 @@
     });
   }
 
-  async function renderCalendar() {
+  async function renderCalendar({ all = false } = {}) {
     const data = await api('/api/v1/calendar');
+    const today = new Date().toISOString().slice(0, 10);
+    const upcoming = data.dividends.filter((d) => d.ex_date && d.ex_date >= today);
+    const past = data.dividends.filter((d) => !d.ex_date || d.ex_date < today).reverse();
+    const shown = all ? past : past.slice(0, 40);
+    const optional = [['yield_pct', t('calendar.yield'), (d) => `${fmt(d.yield_pct)} %`, true], ['announce_date', t('calendar.announcement'), (d) => dateFr(d.announce_date)], ['pay_date', t('calendar.payment'), (d) => dateFr(d.pay_date)]];
+    const dividendPanel = (title, rows, foot = '') => {
+      const present = optional.filter(([k]) => rows.some((d) => d[k]));
+      const absent = optional.filter((c) => !present.includes(c)).map(([, label]) => label);
+      return panel(title, rows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${title}"><table class="c-table">
+        <thead><tr><th>${t('calendar.exDate')}</th><th>${t('dashboard.ticker')}</th><th class="is-num">${t('calendar.amount')}</th>${present.map(([, label, , numeric]) => `<th${numeric ? ' class="is-num"' : ''}>${label}</th>`).join('')}<th>${t('calendar.fiscalYearCol')}</th><th>${t('calendar.kindCol')}</th></tr></thead>
+        <tbody>${rows.map((d) => `<tr><td class="t-num" style="white-space:nowrap;">${dateFr(d.ex_date) || missingTag()}</td><td><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="t-mono">${esc(d.ticker)}</a></td><td class="is-num">${fmt(d.amount)} ${esc(d.currency)}</td>${present.map(([k, , show, numeric]) => `<td class="${numeric ? 'is-num' : 't-num'}">${d[k] ? show(d) : missingTag()}</td>`).join('')}<td class="t-num">${esc(d.fiscal_year)}</td><td class="t-low">${esc(d.label)}</td></tr>`).join('')}</tbody></table></div>`
+        : emptyState(t('calendar.noUpcoming')), { flush: true, foot: [rows.length && absent.length ? t('calendar.absent', { list: absent.join(', ').toLowerCase() }) : '', foot].filter(Boolean).join(' ') });
+    };
     root.innerHTML = `
-      <div style="display:grid;gap:20px;">
-        <h1>${t('calendar.title')}</h1>
-        <p>${t('calendar.intro')}</p>
-        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
-          <table class="c-table">
-            <thead><tr><th>${t('dashboard.ticker')}</th><th>${t('calendar.fiscalYear')} / Type</th><th class="is-num">${t('calendar.amount')}</th><th class="is-num">${t('calendar.yield')}</th><th>${t('calendar.announcement')}</th><th>${t('calendar.exDate')}</th><th>${t('calendar.payment')}</th></tr></thead>
-            <tbody>
-              ${data.dividends.map((d) => `<tr>
-                <td class="t-mono"><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link style="color:var(--accent);">${esc(d.ticker)}</a></td>
-                <td>${t('calendar.fiscalYear', { n: d.fiscal_year })} · ${esc(d.label)}</td>
-                <td class="is-num">${fmt(d.amount)} ${esc(d.currency)}</td>
-                <td class="is-num">${d.yield_pct ? `${fmt(d.yield_pct)} %` : t('common.missing')}</td>
-                <td class="t-mono">${esc(d.announce_date || t('common.na'))}</td>
-                <td class="t-mono t-accent">${esc(d.ex_date || t('common.na'))}</td>
-                <td class="t-mono t-up">${esc(d.pay_date || t('common.na'))}</td>
-              </tr>`).join('')}
-            </tbody>
-          </table>
-        </div>
+      <div class="l-stack">
+        ${pageHeader('', t('calendar.title'), `<a href="/dividendes" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.dividends')}</a>`)}
+        ${dividendPanel(t('calendar.upcoming'), upcoming)}
+        ${dividendPanel(t('calendar.past'), shown, past.length > shown.length ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="calendar-all">${t('calendar.showAll', { n: fmt(past.length, 0) })}</button>` : '')}
         <div class="c-grid-2">
           <div class="c-card">
             <div class="c-card__label">${t('calendar.earnings')}</div>
@@ -2013,6 +2072,7 @@
           </div>
         </div>
       </div>`;
+    document.getElementById('calendar-all')?.addEventListener('click', () => renderCalendar({ all: true }));
   }
 
   // ===== src/web/client/35-research-data.js =====
@@ -2023,7 +2083,7 @@
     try { result = await api(`/api/v1/admin/research/experiments?limit=25&offset=${offset}`); }
     catch (err) {
       if (![401,403].includes(err.status)) throw err;
-      root.innerHTML = `<section class="c-card"><h1>${t('research.lockedTitle')}</h1><p>${t('research.lockedBody')}</p><a href="/admin" data-link class="c-btn">${t('research.lockedCta')}</a></section>`;
+      root.innerHTML = authGate(t('research.lockedTitle'), t('research.lockedBody'));
       return;
     }
     root.innerHTML = `<section style="display:grid;gap:20px;">
@@ -2077,7 +2137,7 @@
     root.innerHTML = `<section style="display:grid;gap:20px;">
       <h1>${t('political.title')}</h1>
       <p>${t('political.intro')}</p>
-      <form id="political-filters" class="c-card">
+      <form id="political-filters" class="c-card c-filters">
         <label class="c-field">${t('political.declarant')} <input name="search" value="${esc(filters.search || '')}" maxlength="150"></label>
         ${choiceGroup({ name: 'country', label: t('political.country'), selected: filters.country || '', options: [{ value: '', label: t('political.all') }, ...['FR', 'US'].map((c) => ({ value: c, label: c }))] })}
         ${choiceGroup({ name: 'kind', label: t('political.kind'), selected: filters.kind || '', options: [{ value: '', label: t('political.allKinds') }, { value: 'document', label: t('political.documents') }, { value: 'transaction', label: t('political.operations') }] })}
@@ -2118,11 +2178,12 @@
     if (!filters.country) delete filters.country;
     const [result, signals] = await Promise.all([api(`/api/v1/movers?${new URLSearchParams(filters)}`), api(`/api/v1/movers/signals?${new URLSearchParams(filters)}`)]);
     const signalTable = (title, rows, value, extra) => `<section class="c-card"><h3 style="margin:0;font-size:15px;">${title}</h3><div class="c-table-wrap" tabindex="0" role="region" aria-label="${esc(title)}"><table class="c-table"><thead><tr><th>${t('signals.colTicker')}</th><th class="is-num">${t('signals.colValue')}</th><th>${t('signals.colDetail')}</th></tr></thead><tbody>${rows.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a><br><span class="t-micro">${esc(r.date)} · ${esc(r.source)}${r.close_attested ? '' : ` · ${t('common.closedUnverified')}`}</span></td><td class="is-num">${value(r)}</td><td style="font-size:12px;">${extra(r)}</td></tr>`).join('') || `<tr><td colspan="3">${t('signals.none')}</td></tr>`}</tbody></table></div></section>`;
-    const ranking = (title, rows) => `<section class="c-card"><h2>${title}</h2><div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table"><thead><tr><th>${t('movers.colTicker')}</th><th>${t('movers.colChange')}</th><th>${t('movers.colVolume')}</th><th>${t('movers.colSource')}</th></tr></thead><tbody>${rows.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a><br>${esc(r.currency)}</td><td>${fmt(r.change_pct)} %</td><td>${fmt(r.volume,0) ?? t('common.missing')}</td><td>${esc(r.previous_date)} → ${esc(r.date)}<br>${esc(r.source)}<br>${r.close_attested ? t('movers.attestationPresent') : t('movers.attestationMissing')}<br>${t('movers.retrieved')} ${dateTimeFr(r.retrieved_at) || t('common.missing')}</td></tr>`).join('') || `<tr><td colspan="4">${t('movers.empty')}</td></tr>`}</tbody></table></div></section>`;
+    const provenance = (r) => [esc(r.source), r.close_attested ? t('movers.attestationPresent') : t('movers.attestationMissing'), `${t('movers.retrieved')} ${dateTimeFr(r.retrieved_at) || t('kind.missing')}`].join(' · ');
+    const ranking = (title, rows) => panel(title, `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${title}"><table class="c-table"><thead><tr><th>${t('movers.colTicker')}</th><th class="is-num">${t('movers.colChange')}</th><th class="is-num">${t('movers.colVolume')}</th><th>${t('movers.colSource')}</th></tr></thead><tbody>${rows.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link class="t-mono">${esc(r.ticker)}</a> <span class="t-micro">${esc(r.currency)}</span></td><td class="is-num ${signedClass(r.change_pct)}">${signed(r.change_pct, 2, ' %')}</td><td class="is-num">${num(r.volume) === null ? missingTag() : fmt(r.volume, 0)}</td><td class="t-micro" title="${esc(provenance(r).replace(/<[^>]*>/g, ''))}">${dateFr(r.previous_date)} → ${dateFr(r.date)}${r.close_attested ? '' : ` · ${t('movers.attestationMissing')}`}</td></tr>`).join('') || emptyRow(4, t('movers.empty'))}</tbody></table></div>`, { flush: true });
     root.innerHTML = `<section style="display:grid;gap:20px;">
       <h1>${t('movers.title')}</h1>
       <p>${t('movers.intro')}</p>
-      <form id="movers-filters" class="c-card"><label class="c-field">${t('movers.dateLimit')} <input type="date" name="date" value="${esc(filters.date || result.requested_date)}"></label><label class="c-field">${t('movers.companyCountry')} <input name="country" value="${esc(filters.country || '')}" maxlength="2" pattern="[A-Za-z]{2}" placeholder="FR"></label><button type="submit" class="c-btn">${t('movers.refresh')}</button></form>
+      <form id="movers-filters" class="c-card c-filters"><label class="c-field">${t('movers.dateLimit')} <input type="date" name="date" value="${esc(filters.date || result.requested_date)}"></label><label class="c-field">${t('movers.companyCountry')} <input name="country" value="${esc(filters.country || '')}" maxlength="2" pattern="[A-Za-z]{2}" placeholder="FR"></label><button type="submit" class="c-btn">${t('movers.refresh')}</button></form>
       <p>${t('movers.summary', { date: esc(result.as_of || t('movers.none')), comparable: result.coverage.comparable, excluded: result.coverage.excluded })}</p>
       <div class="c-grid-3">${ranking(t('movers.gainers'),result.gainers)}${ranking(t('movers.losers'),result.losers)}${ranking(t('movers.mostActive'),result.active)}</div>
       <div class="c-card">${result.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}</div>
@@ -2383,7 +2444,7 @@
     try { list = await api('/api/v1/assistant/conversations'); }
     catch (err) {
       if (![401, 403].includes(err.status)) throw err;
-      root.innerHTML = `<section class="c-card" style="max-width:60ch;"><h1>${t('assistant.title')}</h1><p>${err.status === 401 ? t('assistant.loginRequired') : esc(err.message)}</p><a href="/admin" data-link class="c-btn">${t('research.lockedCta')}</a></section>`;
+      root.innerHTML = authGate(t('assistant.title'), err.status === 401 ? t('assistant.loginRequired') : esc(err.message));
       return;
     }
     const currentId = selectedId || list.conversations[0]?.id || null;
@@ -2549,7 +2610,7 @@
       [rules, events, me] = await Promise.all([api('/api/v1/alerts/rules'), api('/api/v1/alerts/events?limit=100'), api('/api/v1/auth/me').catch(() => ({ authenticated: false }))]);
     } catch (err) {
       if (![401, 403].includes(err.status)) throw err;
-      root.innerHTML = `<section class="c-card" style="max-width:60ch;"><h1>${t('alerts.title')}</h1><p>${err.status === 401 ? t('alerts.loginRequired') : esc(err.message)}</p><a href="/admin" data-link class="c-btn">${t('research.lockedCta')}</a></section>`;
+      root.innerHTML = authGate(t('alerts.title'), err.status === 401 ? t('alerts.loginRequired') : esc(err.message));
       return;
     }
     const kindLabel = (k) => t(`alerts.kind.${k}`);
@@ -2892,7 +2953,7 @@
     root.innerHTML = `<section style="display:grid;gap:20px;">
       <h1>${t('dividends.title')}</h1>
       <p>${t('dividends.intro')}</p>
-      <form id="dividend-filters" class="c-card" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;">
+      <form id="dividend-filters" class="c-card c-filters">
         ${choiceGroup({ name: 'timing', id: 'div-timing', label: t('dividends.filterTiming'), selected: filters.timing || 'upcoming', options: ['upcoming', 'past', 'undated', 'all'].map((v) => ({ value: v, label: t(`dividends.timingFilter.${v}`) })) })}
         <div class="c-field"><label for="div-ticker">${t('dividends.filterTicker')}</label><input id="div-ticker" name="ticker" maxlength="24" value="${esc(filters.ticker || '')}" placeholder="TTE.PA"></div>
         <div class="c-field"><label for="div-country">${t('dividends.filterCountry')}</label><input id="div-country" name="country" maxlength="2" value="${esc(filters.country || '')}" placeholder="FR"></div>
@@ -2980,7 +3041,7 @@
     root.innerHTML = `<section style="display:grid;gap:20px;">
       <h1>${t('crossref.title')}</h1>
       <p>${t('crossref.intro')}</p>
-      <form id="crossref-filters" class="c-card"><label class="c-field">${t('crossref.exactTicker')} <input name="ticker" required maxlength="24" value="${esc(ticker)}" placeholder="AAPL"></label><label class="c-field">${t('crossref.windowDays')} <input type="number" name="days" min="1" max="366" value="${esc(filters.days || '90')}"></label><button type="submit" class="c-btn">${t('crossref.run')}</button></form>
+      <form id="crossref-filters" class="c-card c-filters"><label class="c-field">${t('crossref.exactTicker')} <input name="ticker" required maxlength="24" value="${esc(ticker)}" placeholder="AAPL"></label><label class="c-field">${t('crossref.windowDays')} <input type="number" name="days" min="1" max="366" value="${esc(filters.days || '90')}"></label><button type="submit" class="c-btn">${t('crossref.run')}</button></form>
       ${result ? `<h2>${esc(result.ticker)} · ${esc(result.from_date)} → ${esc(result.as_of)}</h2>
         <div class="c-grid-3"><div class="c-card">${t('crossref.insiders', { n: result.coverage.insider })}</div><div class="c-card">${t('crossref.politics', { n: result.coverage.political })}</div><div class="c-card">${t('crossref.news', { n: result.coverage.news })}</div></div>
         <p>${result.coverage.truncated ? t('crossref.truncated') : t('crossref.maxRows')} ${t('crossref.disclaimer')}</p>
@@ -3029,7 +3090,7 @@
       <section style="display:grid;gap:20px;">
         <h1>${t('insider.title')}</h1>
         <p>${t('insider.intro')}</p>
-        <form id="insider-filters" class="c-card">
+        <form id="insider-filters" class="c-card c-filters">
           <label class="c-field">${t('insider.symbol')} <input name="ticker" value="${esc(filters.ticker || '')}" placeholder="AAPL" maxlength="24"></label>
           ${choiceGroup({ name: 'transaction_code', label: t('insider.operation'), selected: filters.transaction_code || '', options: [{ value: '', label: t('insider.all') }, { value: 'P', label: t('insider.buys') }, { value: 'S', label: t('insider.sells') }] })}
           <button class="c-btn" type="submit">${t('insider.filter')}</button>
@@ -3082,7 +3143,7 @@
                 <td class="is-num t-accent">${fmt(c.shrunk_score, 3)}</td>
                 <td class="is-num">${fmt(c.layer_weight, 3)}</td>
                 <td><span class="c-chip ${c.n_resolved < 20 ? 'c-chip--warn' : c.reliability_tier === 'reliable' ? 'c-chip--up' : 'c-chip--fait'}">${c.n_resolved < 20 ? t('discord.insufficientSample') : esc(c.reliability_tier)}</span></td>
-              </tr>`).join('')}
+              </tr>`).join('') || emptyRow(7, t('discord.noContributor'))}
             </tbody>
           </table>
         </div>
@@ -3106,24 +3167,25 @@
       </div>`;
   }
 
-  async function renderReports() {
+  async function renderReports(week = null) {
     const data = await api('/api/v1/reports');
-    const latest = data.reports[0] || null;
+    const latest = data.reports.find((r) => r.week_iso === week) || data.reports[0] || null;
+    const sections = latest ? [...latest.markdown.matchAll(/^## (.+)$/gm)].map((x) => x[1].trim()) : [];
     root.innerHTML = `
-      <div style="display:grid;gap:20px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
-          <div><span class="t-micro">${t('reports.antiBanality')}</span><h1>${t('reports.title')}</h1></div>
-          <button type="button" class="c-btn c-btn--primary c-btn--sm" id="gen-rep-btn">${t('reports.generate')}</button>
-        </div>
-        ${latest ? `
-          <div class="c-card">
-            <div class="c-card__label"><span>${esc(latest.week_iso)} · ${t('reports.words', { n: latest.word_count })} · ${t('reports.status')} ${esc(latest.status)}</span>
-              <a class="c-btn c-btn--ghost c-btn--sm" href="/api/v1/reports/${encodeURIComponent(latest.week_iso)}/markdown" download="RAPPORT--${esc(latest.week_iso)}.md">${t('reports.download')}</a>
-            </div>
-            <pre class="c-code" tabindex="0">${esc(latest.markdown)}</pre>
-          </div>` : `<p>${t('reports.noReport')}</p>`}
-        ${data.reports.length > 1 ? `<div class="c-card"><div class="c-card__label">${t('reports.history')}</div>${data.reports.map((r) => `<div style="font-size:13px;display:flex;justify-content:space-between;"><span class="t-mono">${esc(r.week_iso)}</span><span>${t('reports.words', { n: r.word_count })} · ${esc(r.status)} · <a href="/api/v1/reports/${encodeURIComponent(r.week_iso)}/markdown" download style="color:var(--accent);">.md</a></span></div>`).join('')}</div>` : ''}
+      <div class="l-stack">
+        ${pageHeader(t('reports.antiBanality'), t('reports.title'), `${latest ? `<a class="c-btn c-btn--ghost c-btn--sm" href="/api/v1/reports/${encodeURIComponent(latest.week_iso)}/markdown" download="RAPPORT--${esc(latest.week_iso)}.md">${t('reports.download')}</a>` : ''}<button type="button" class="c-btn c-btn--primary c-btn--sm" id="gen-rep-btn">${t('reports.generate')}</button>`)}
+        ${latest ? `<div class="c-doc">
+          <article class="c-panel c-prose" id="report-body">${renderMarkdown(latest.markdown)}</article>
+          <aside class="l-stack" style="gap:12px;">
+            ${panel(esc(latest.week_iso), `<dl class="c-kv"><dt>${t('reports.statusCol')}</dt><dd>${esc(latest.status)}</dd><dt>${t('reports.lengthCol')}</dt><dd>${t('reports.words', { n: fmt(latest.word_count, 0) })}</dd></dl>`)}
+            ${panel(t('reports.contents'), `<nav aria-label="${t('reports.contents')}"><ol class="c-toc">${sections.map((s, i) => `<li><a href="#section-${i + 1}" data-toc="${i}">${esc(s.replace(/^\d+\.\s*/, ''))}</a></li>`).join('')}</ol></nav>`)}
+            ${data.reports.length > 1 ? panel(t('reports.history'), `<ul class="c-list">${data.reports.map((r) => `<li class="c-list__row"><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-report="${esc(r.week_iso)}"${r === latest ? ' aria-current="true"' : ''}>${esc(r.week_iso)}</button><span class="t-micro">${t('reports.words', { n: fmt(r.word_count, 0) })} · ${esc(r.status)}</span></li>`).join('')}</ul>`) : ''}
+          </aside>
+        </div>` : panel(t('reports.title'), emptyState(t('reports.noReport')))}
       </div>`;
+    const headings = [...root.querySelectorAll('#report-body h3')];
+    root.querySelectorAll('[data-toc]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); headings[Number(a.dataset.toc)]?.scrollIntoView({ behavior: reducedMotionWanted() ? 'auto' : 'smooth', block: 'start' }); }));
+    root.querySelectorAll('[data-report]').forEach((b) => b.addEventListener('click', () => renderReports(b.dataset.report)));
     document.getElementById('gen-rep-btn').addEventListener('click', async (e) => {
       const btn = e.currentTarget;
       btn.disabled = true;
@@ -3138,27 +3200,31 @@
     });
   }
 
+  const JOB_TONE = { ok: 'up', failed: 'down', down: 'down', degraded: 'warn', running: 'accent' };
+  const jobChip = (s) => `<span class="c-chip c-chip--${JOB_TONE[s] || 'missing'}">${['ok', 'failed', 'down', 'degraded', 'running', 'never_run'].includes(s) ? t(`health.${s}`) : esc(s)}</span>`;
+
   async function renderStatus() {
     const h = await refreshHealth();
     if (!h) throw new Error('API indisponible');
     root.innerHTML = `
       <div style="display:grid;gap:20px;">
-        <h1>${t('status.title')}</h1>
-        <div class="c-grid-3">
-          <div class="c-card"><div class="c-card__label">${t('status.global')}</div><div class="c-card__value">${esc(h.status.toUpperCase())}</div><div class="t-micro">${t('status.version')} ${esc(h.version)} · ${t('status.db')} ${esc(h.db)}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('status.vault')}</div><div class="c-card__value">${esc(h.vault.integrity)}</div><div class="t-micro">${t('status.pendingFile')} ${h.vault.pending_writes} · ${t('status.mode')} ${esc(h.vault.mode)}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('status.externalSources')}</div><div class="c-card__value">${esc(h.sources.overall)}</div><div class="t-micro">${t('status.sourcesDownShort')} : ${(h.sources.sourcesDown || []).join(', ') || t('status.noneDown')}</div></div>
-        </div>
+        ${pageHeader(t('nav.g.command'), t('nav.status'), `<a href="/operations" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.operations')}</a><a href="/donnees" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.data')}</a>`)}
+        ${strip([
+          { k: t('status.global'), v: healthLabel(h), n: `${t('status.version')} ${esc(h.version)} · ${t('status.db')} ${esc(h.db)}`, text: true },
+          { k: t('status.vault'), v: jobChip(h.vault.integrity), n: `${t('status.pendingFile')} ${h.vault.pending_writes} · ${t('status.mode')} ${esc(h.vault.mode)}`, text: true },
+          { k: t('status.externalSources'), v: jobChip(h.sources.overall), n: `${t('status.sourcesDownShort')} : ${esc((h.sources.sourcesDown || []).join(', ')) || t('status.noneDown')}`, text: true },
+          { k: t('status.jobsIssues'), v: (h.jobs_with_issues || []).length, n: (h.jobs_with_issues || []).map(jobLabel).join(', ') },
+        ])}
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
             <thead><tr><th>${t('status.job')}</th><th>${t('status.window')}</th><th>${t('status.lastStatus')}</th><th class="is-num">${t('status.rows')}</th><th>${t('status.lastEnd')}</th><th>${t('status.error')}</th></tr></thead>
             <tbody>
               ${Object.entries(h.jobs).map(([name, j]) => `<tr>
-                <td class="t-mono">${esc(name)}</td>
+                <td>${jobLabel(name)} <span class="t-micro t-mono">${esc(name)}</span></td>
                 <td>${esc(j.window)}</td>
-                <td><span class="c-chip ${j.last_status === 'ok' ? 'c-chip--up' : j.last_status === 'failed' ? 'c-chip--down' : 'c-chip--fait'}">${esc(j.last_status)}</span></td>
-                <td class="is-num">${j.last_rows}</td>
-                <td class="t-mono">${esc(j.last_ended_at || t('common.dash'))}</td>
+                <td>${jobChip(j.last_status)}</td>
+                <td class="is-num">${j.last_ended_at ? fmt(j.last_rows, 0) : t('common.dash')}</td>
+                <td class="t-num" style="white-space:nowrap;">${j.last_ended_at ? dateTimeFr(j.last_ended_at) : t('common.dash')}</td>
                 <td style="font-size:12px;color:var(--text-low);">${esc(j.last_error || t('common.dash'))}</td>
               </tr>`).join('')}
             </tbody>
@@ -3187,7 +3253,7 @@
               <div style="display:flex;gap:6px;flex-wrap:wrap;">${(p.tags || []).map((t) => `<span class="c-chip c-chip--fait">${esc(t)}</span>`).join('')}</div>
             </article>`).join('') || `<p>${t('journal.noPosts')}</p>`}
         </div>
-        <p class="t-micro">${t('journal.articles', { total: data.pagination.total })}</p>
+        ${data.posts.length ? `<p class="t-micro">${t('journal.articles', { total: data.pagination.total })}</p>` : ''}
       </div>`;
   }
 
@@ -4316,7 +4382,8 @@
     try {
       data = await api('/api/v1/admin/operations');
     } catch (err) {
-      root.innerHTML = errorCard(err);
+      if (![401, 403].includes(err.status)) throw err;
+      root.innerHTML = authGate(t('ops.title'), err.status === 401 ? t('ops.loginRequired') : esc(err.message));
       return;
     }
     const elsewhere = [['/admin', 'jobs'], ['/recherche', 'research'], ['/donnees', 'quality']];
@@ -4422,6 +4489,8 @@
         ${row(t('obsidian.integrity'), integrity)}
         ${row(t('obsidian.lastExternalChange'), obsidianWhen(s.watcher?.last_refresh_at ?? null, 'obsidian.none'))}
       </dl>
+      ${s.notes_refused?.length ? `<div role="note" style="margin-top:12px;display:grid;gap:6px;"><span class="c-chip c-chip--warn" style="justify-self:start;">${t('obsidian.refused', { n: s.notes_refused.length })}</span>
+        <ul style="margin:0;padding-left:18px;font-size:13px;display:grid;gap:3px;">${s.notes_refused.map((n) => `<li><span class="t-mono">${esc(n.id)}</span> : ${t(`obsidian.refused.${n.code}`)}</li>`).join('')}</ul><p class="t-micro">${t('obsidian.refusedHint')}</p></div>` : ''}
       ${s.last_error ? `<p role="alert" style="margin-top:12px;"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(s.last_error)}</p>` : ''}`;
   }
 
@@ -4856,6 +4925,7 @@
       <div style="display:grid;gap:20px;" data-motion="off">
         ${pageHeader(t('settings.kicker'), t('settings.title'))}
         <p style="max-width:80ch;">${L('introFull')}</p>
+        <div id="desktop-card"></div>
         <form id="prefs-form" class="c-settings-grid" novalidate>
           <section class="c-card">
             <div class="c-card__label">${t('settings.language')}</div>
@@ -4946,6 +5016,7 @@
         ? L('contrastAdjusted').replace('{from}', a.requested).replace('{to}', a.color).replace('{ratio}', ratio)
         : L('contrastOk').replace('{ratio}', ratio);
     };
+    mountDesktopCard(document.getElementById('desktop-card'));
     const syncSwatches = () => root.querySelectorAll('[data-accent]').forEach((b) => b.setAttribute('aria-checked', String(prefs.accent === b.dataset.accent)));
     showContrast();
     form.addEventListener('submit', (e) => e.preventDefault());
@@ -5017,9 +5088,28 @@
     locale = normalized;
     document.documentElement.setAttribute('lang', normalized === 'en' ? 'en' : 'fr');
     try { localStorage.setItem('meridien_locale', normalized); } catch { /* stockage indisponible */ }
+    syncDesktopLocale();
     applyStaticLabels();
     await navigate(window.location.pathname, false);
     notify(t('settings.languageSaved', { lang: t(normalized === 'en' ? 'common.english' : 'common.french') }), 'ok');
+  }
+
+  /** Réglages propres à l'application installée ; absents dans un navigateur. */
+  /** Menus et écran de lancement de l'application de bureau dans la langue de l'interface. */
+  function syncDesktopLocale() { window.aegisDesktop?.update({ locale: locale === 'en' ? 'en' : 'fr' }); }
+
+  async function mountDesktopCard(host) {
+    const desk = window.aegisDesktop;
+    if (!desk || !host) return;
+    const s = await desk.settings();
+    if (!s) return;
+    host.innerHTML = panel(t('desktop.title'), `
+      ${choiceGroup({ name: 'desk-intro', label: t('desktop.intro'), options: ['full', 'short', 'none'].map((v) => ({ value: v, label: t(`desktop.intro.${v}`) })), selected: s.intro })}
+      ${choiceGroup({ name: 'desk-bg', label: t('desktop.background'), options: ['on', 'off'].map((v) => ({ value: v, label: t(`desktop.background.${v}`) })), selected: s.background ? 'on' : 'off' })}
+      <dl class="c-kv" style="max-width:680px;"><dt>${t('desktop.folder')}</dt><dd style="overflow-wrap:anywhere;">${esc(s.workspace || '')}</dd><dt>${t('desktop.version')}</dt><dd>${esc(s.version)}</dd></dl>
+      <div class="c-list__row" style="justify-content:flex-start;">${[['data', 'openFolder'], ['folder', 'changeFolder'], ['log', 'openLog'], ['quit', 'quit']].map(([id, k]) => `<button type="button" class="c-btn c-btn--sm" data-desk="${id}">${t(`desktop.${k}`)}</button>`).join('')}</div>`, { foot: t('desktop.note', desk.platform === 'darwin' ? { full: 'Ctrl Cmd F', quit: 'Cmd Q' } : { full: 'F11', quit: 'Ctrl Q' }) });
+    host.addEventListener('change', async () => { await desk.update({ intro: choiceValue(host, 'desk-intro'), background: choiceValue(host, 'desk-bg') === 'on' }); notify(t('desktop.saved'), 'ok'); });
+    host.querySelectorAll('[data-desk]').forEach((b) => b.addEventListener('click', () => desk.act(b.dataset.desk)));
   }
 
   function applyStaticLabels() {
@@ -5027,12 +5117,7 @@
       const key = el.getAttribute('data-i18n');
       if (key) el.textContent = t(key);
     });
-    const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-    const label = current === 'dark' ? t('common.themeToLight') : t('common.themeToDark');
-    if (themeBtn) {
-      themeBtn.setAttribute('aria-label', label);
-      themeBtn.setAttribute('title', label);
-    }
+    document.querySelectorAll('[data-i18n-aria]').forEach((el) => el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria'))));
     document.title = t('app.title', { brand: config.brandName });
   }
 
@@ -5047,8 +5132,12 @@
     [/^\/marche$/, renderMarket],
     [/^\/decisions$/, () => renderDecisions()],
     [/^\/decisions\/([^/]+)$/, (m) => renderDecision(decodeURIComponent(m[1]).toUpperCase())],
-    [/^\/simulation$/, renderSimulation],
-    [/^\/risque$/, renderRisk],
+    [/^\/portefeuille$/, () => renderPortfolio()],
+    [/^\/portefeuille\/exposition$/, () => renderPortfolio('exposure')],
+    [/^\/simulation$/, () => renderPortfolio('orders')],
+    [/^\/risque$/, () => renderRisk()],
+    [/^\/risque\/resistance$/, () => renderRisk('stress')],
+    [/^\/risque\/politique$/, () => renderRisk('policy')],
     [/^\/modeles$/, renderModels],
     [/^\/analyses$/, renderAnalyses],
     [/^\/analyses\/(.+)$/, (m) => renderCompany(decodeURIComponent(m[1]))],
@@ -5182,8 +5271,15 @@
       });
       // Panneau à tableau unique : les exports rejoignent son en-tête au lieu d'occuper une ligne.
       const head = table.closest('details') ? null : table.closest('.c-panel')?.querySelector('.c-panel__head');
+      const title2 = anchor.previousElementSibling;
       if (head && !head.querySelector('.c-table-tools')) head.lastElementChild.before(tools);
-      else anchor.before(tools);
+      else if (title2?.tagName === 'H2') {
+        // Tableau précédé de son titre : les exports se placent sur la même ligne.
+        const row = document.createElement('div');
+        row.className = 'c-head-row';
+        title2.before(row);
+        row.append(title2, tools);
+      } else anchor.before(tools);
     });
   }
 
@@ -5208,21 +5304,21 @@
     if (push && window.location.pathname !== clean) {
       window.history.pushState({}, '', clean);
     }
+    // Le lien le plus précis gagne : /risque/resistance n'allume pas aussi /risque.
+    const owner = navLinks.map((a) => a.getAttribute('href')).filter((h) => (h === '/' ? clean === '/' : clean === h || clean.startsWith(`${h}/`))).sort((a, b) => b.length - a.length)[0];
     navLinks.forEach((a) => {
       const href = a.getAttribute('href');
-      const active = href === '/' ? clean === '/' : clean === href || clean.startsWith(`${href}/`);
+      const active = href === owner;
       if (active) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     });
     navGroups.forEach((group) => {
-      group.classList.toggle('is-active', Boolean(group.querySelector('[aria-current="page"]')));
+      const active = Boolean(group.querySelector('[aria-current="page"]'));
+      group.classList.toggle('is-active', active);
+      if (active && clean !== '/') setGroupOpen(group, true);
     });
-    // Barre de navigation horizontale (écrans étroits) : le lien actif reste visible.
-    const current = navLinks.find((a) => a.getAttribute('aria-current') === 'page');
-    if (current && typeof current.scrollIntoView === 'function' && typeof window.matchMedia === 'function'
-      && window.matchMedia('(max-width: 980px)').matches) {
-      current.scrollIntoView({ block: 'nearest', inline: 'center' });
-    }
+    updateCrumb(clean);
+    setDrawer(false);
     disposeCharts();
     const match = ROUTES.map(([re, fn]) => [re.exec(clean), fn]).find(([m]) => m);
     // Le terminal s'affiche tout de suite : la page de garde ne couvre que le chargement du code, le squelette celui des données.
@@ -5234,6 +5330,8 @@
     } catch (err) {
       if (mine === navigationId) root.innerHTML = errorCard(err);
     }
+    // Première page affichée avec ses données : l'application de bureau attend ce signal pour lever l'écran de lancement.
+    if (mine === navigationId) document.documentElement.setAttribute('data-ready', '1');
   }
 
   function hideSplash() {
@@ -5265,7 +5363,7 @@
     try {
       const me = await api('/api/v1/auth/me', { background: true });
       badge.textContent = me.authenticated ? t('common.sessionNamed', { name: me.principal.name }) : t('common.notConnected');
-      badge.className = `c-chip ${me.authenticated ? 'c-chip--up' : 'c-chip--fait'}`;
+      badge.className = `c-session${me.authenticated ? ' is-on' : ''}`;
       refreshAlertsBadge(me.authenticated ? (me.principal.scopes || []) : null);
     } catch {
       badge.textContent = t('common.unknownSession');
@@ -5273,6 +5371,97 @@
   }
 
   const navGroups = [...document.querySelectorAll('.c-nav__group')];
+
+  // --- Catégories dépliables : une seule ouverte à la fois, état conservé d'une session à l'autre ---
+  const NAV_KEY = 'aegis_nav_open';
+  const navToggle = (group) => group.querySelector('.c-nav__toggle');
+  function setGroupOpen(group, open) {
+    navGroups.forEach((g) => {
+      const on = g === group ? open : open ? false : g.classList.contains('is-open');
+      g.classList.toggle('is-open', on);
+      const toggle = navToggle(g);
+      if (toggle) toggle.setAttribute('aria-expanded', String(on));
+    });
+    try { window.localStorage.setItem(NAV_KEY, open ? group.id : ''); } catch { /* sans stockage */ }
+  }
+  navGroups.forEach((group) => {
+    const toggle = navToggle(group);
+    if (toggle) toggle.addEventListener('click', () => setGroupOpen(group, !group.classList.contains('is-open')));
+  });
+  const mainNav = document.getElementById('main-nav');
+  if (mainNav) mainNav.addEventListener('keydown', (e) => {
+    const visible = navGroups.flatMap((g) => [navToggle(g), ...(g.classList.contains('is-open') ? g.querySelectorAll('a') : [])]);
+    const i = visible.indexOf(document.activeElement);
+    if (i < 0) return;
+    const group = visible[i].closest('.c-nav__group');
+    const target = { ArrowDown: visible[i + 1], ArrowUp: visible[i - 1], Home: visible[0], End: visible.at(-1) }[e.key];
+    if (target) target.focus();
+    else if (e.key === 'ArrowRight' && !group.classList.contains('is-open')) setGroupOpen(group, true);
+    else if (e.key === 'ArrowLeft' && group.classList.contains('is-open')) { setGroupOpen(group, false); navToggle(group).focus(); }
+    else return;
+    e.preventDefault();
+  });
+
+  function updateCrumb(pathname) {
+    const crumb = document.getElementById('crumb');
+    const link = navLinks.find((a) => a.getAttribute('aria-current') === 'page');
+    const group = navGroups.find((g) => g.classList.contains('is-active'));
+    if (!crumb) return;
+    const tail = link && pathname !== link.getAttribute('href') ? decodeURIComponent(pathname.split('/').at(-1)) : '';
+    crumb.innerHTML = [group && navToggle(group)?.textContent, link?.textContent, tail].filter(Boolean).map((s) => `<span>${esc(s)}</span>`).join('');
+  }
+
+  // --- Panneau de navigation des fenêtres étroites ---
+  const burger = document.getElementById('nav-burger');
+  const side = document.getElementById('app-side');
+  function setDrawer(open) {
+    if (!burger || !side) return;
+    side.classList.toggle('is-open', open);
+    burger.setAttribute('aria-expanded', String(open));
+  }
+  if (burger) burger.addEventListener('click', () => setDrawer(burger.getAttribute('aria-expanded') !== 'true'));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') setDrawer(false);
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === 'k') { e.preventDefault(); openFinder(); }
+  });
+
+  // --- Accès direct (Ctrl+K) : toutes les pages, y compris celles des catégories repliées ---
+  const plain = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function openFinder() {
+    if (document.querySelector('.c-finder')) return;
+    const pages = navGroups.flatMap((g) => [...g.querySelectorAll('a')].map((a) => ({ href: a.getAttribute('href'), label: a.textContent, group: navToggle(g).textContent })));
+    const dialog = document.createElement('dialog');
+    dialog.className = 'c-dialog c-finder';
+    dialog.setAttribute('aria-label', t('nav.find'));
+    dialog.innerHTML = `<input type="text" role="combobox" aria-expanded="true" aria-controls="finder-list" aria-label="${t('nav.find')}" placeholder="${t('nav.findHint')}" autocomplete="off" spellcheck="false"><ul id="finder-list" role="listbox"></ul>`;
+    document.body.appendChild(dialog);
+    const input = dialog.querySelector('input'); const list = dialog.querySelector('ul');
+    let hits = []; let at = 0;
+    const draw = () => {
+      const q = plain(input.value).trim();
+      hits = pages.filter((p) => !q || plain(`${p.group} ${p.label}`).includes(q)).sort((a, b) => Number(plain(b.label).startsWith(q)) - Number(plain(a.label).startsWith(q)));
+      const ticker = /^[a-z0-9.^-]{1,12}$/i.test(input.value.trim()) && input.value.trim().toUpperCase();
+      if (ticker && q.length > 1) hits.push({ href: `/analyses/${encodeURIComponent(ticker)}`, label: ticker, group: t('nav.findTicker') });
+      at = 0; mark();
+    };
+    const mark = () => {
+      list.innerHTML = hits.length ? hits.map((p, i) => `<li role="option" id="finder-${i}" aria-selected="${i === at}" data-href="${esc(p.href)}"><span>${esc(p.label)}</span><small>${esc(p.group)}</small></li>`).join('') : `<li class="is-empty">${t('nav.findNone')}</li>`;
+      input.setAttribute('aria-activedescendant', hits.length ? `finder-${at}` : '');
+      list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+    };
+    const go = (href) => { dialog.close(); if (href) navigate(href); };
+    input.addEventListener('input', draw);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % Math.max(1, hits.length); mark(); }
+      if (e.key === 'Enter') { e.preventDefault(); go(hits[at]?.href); }
+    });
+    dialog.addEventListener('click', (e) => { const li = e.target.closest('[data-href]'); if (li) go(li.dataset.href); else if (e.target === dialog) dialog.close(); });
+    dialog.addEventListener('close', () => dialog.remove());
+    draw();
+    dialog.showModal();
+  }
+  const finderButton = document.getElementById('nav-find');
+  if (finderButton) finderButton.addEventListener('click', openFinder);
   document.addEventListener('click', (e) => {
     const a = e.target.closest('a[data-link]');
     if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -5281,26 +5470,10 @@
   });
   window.addEventListener('popstate', () => navigate(window.location.pathname, false));
 
-  const themeBtn = document.getElementById('app-theme-btn');
-  const SUN_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
-  const MOON_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
   function applyTheme(theme) {
-    const selected = theme === 'light' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', selected);
-    if (themeBtn) {
-      themeBtn.innerHTML = selected === 'dark' ? SUN_ICON : MOON_ICON;
-      const label = selected === 'dark' ? t('common.themeToLight') : t('common.themeToDark');
-      themeBtn.setAttribute('aria-label', label);
-      themeBtn.setAttribute('title', label);
-    }
+    document.documentElement.setAttribute('data-theme', theme === 'light' ? 'light' : 'dark');
   }
   applyPreferences();
-  if (themeBtn) {
-    themeBtn.addEventListener('click', () => {
-      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      savePrefs({ ...prefs, theme: next });
-    });
-  }
   applyStaticLabels();
 
   // --- Interactions 3D : inclinaison douce des cartes au survol ---
@@ -5351,8 +5524,13 @@
     }, true);
   }
 
+  try {
+    const remembered = navGroups.find((g) => g.id === window.localStorage.getItem(NAV_KEY));
+    if (remembered && !navGroups.some((g) => g.classList.contains('is-open'))) setGroupOpen(remembered, true);
+  } catch { /* sans stockage */ }
   refreshSessionBadge();
   refreshHealth();
+  syncDesktopLocale();
   const startRoute = config.initialRoute || window.location.pathname;
   navigate(startRoute === '/' && prefs.home !== '/' ? prefs.home : startRoute, startRoute === '/' && prefs.home !== '/');
 })();

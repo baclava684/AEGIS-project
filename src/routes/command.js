@@ -58,7 +58,7 @@ export function commandCenter(ctx, now = new Date()) {
     decisions: { as_of: decisions.map((d) => d.as_of).sort().at(-1) ?? null, counts: Object.fromEntries(DECISION_STATES.map((s) => [s, decisions.filter((d) => d.state === s).length])), items: decisions },
     portfolio: report && { id: report.id, name: report.name, currency: report.currency, initial_cash: report.initial_cash, equity: report.equity, cash: report.cash, return_pct: report.return_pct, drawdown_pct: report.drawdown_pct, positions: report.positions.length, open_orders: report.open_orders, last_session: report.last_session, curve: report.curve.slice(-120).map((p) => [p.date, p.equity]) },
     risk: { protection: report?.protection ?? null, limits: report?.exposure.limits ?? null, policy_version: currentPolicy(db).version },
-    models: { total: models.length, validated: models.filter((m) => ['validated', 'simulation_active'].includes(m.status)).length, rejected: models.filter((m) => m.status === 'rejected').length, active: models.filter((m) => m.status === 'simulation_active').length, drift: drift.status },
+    models: { total: models.filter((m) => m.status !== 'retired').length, validated: models.filter((m) => ['validated', 'simulation_active'].includes(m.status)).length, rejected: models.filter((m) => m.status === 'rejected').length, active: models.filter((m) => m.status === 'simulation_active').length, drift: drift.status },
   };
 }
 

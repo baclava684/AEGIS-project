@@ -17,7 +17,7 @@
               <div style="display:flex;gap:6px;flex-wrap:wrap;">${(p.tags || []).map((t) => `<span class="c-chip c-chip--fait">${esc(t)}</span>`).join('')}</div>
             </article>`).join('') || `<p>${t('journal.noPosts')}</p>`}
         </div>
-        <p class="t-micro">${t('journal.articles', { total: data.pagination.total })}</p>
+        ${data.posts.length ? `<p class="t-micro">${t('journal.articles', { total: data.pagination.total })}</p>` : ''}
       </div>`;
   }
 

@@ -364,7 +364,8 @@ export class JobScheduler {
       vault_sync: async () => {
         const res = await this.vault.syncAllFromDb(this.db);
         const pending = this.vault.getStatus().pending_writes;
-        return { rows: res.written, degraded: pending > 0, details: { pending_writes: pending } };
+        const refused = (res.errors || []).slice(0, 20).map(({ id, code }) => ({ id, code }));
+        return { rows: res.written, degraded: pending > 0 || refused.length > 0, details: { pending_writes: pending, ...(refused.length ? { notes_refused: refused } : {}) } };
       },
       vault_backup: async () => {
         if (!this.vault.backupDir) throw new Error('VAULT_BACKUP_DIR requis pour sauvegarder SQLite.');
@@ -488,8 +489,9 @@ export class JobScheduler {
    * Reprise automatique au redémarrage (§11.2 & §21 étape 10) :
    * détecte les runs restés running sans bail valide, libère leurs verrous expirés,
    * rejoue la file vault persistante et relance chaque nom de job récupéré une fois par appel (pas de garantie exactly-once).
+   * `background` : ces relances ne font pas attendre l'appelant ; `drain()` les attend à l'arrêt.
    */
-  async recoverInterruptedJobs() {
+  async recoverInterruptedJobs({ background = false } = {}) {
     const recoveredJobs = [];
     let recoveredCount = 0;
     let deferredCount = 0;
@@ -524,13 +526,19 @@ export class JobScheduler {
     const replay = await this.vault.replayQueue();
 
     // Relancer de manière idempotente chaque job unique interrompu
-    const uniqueJobs = [...new Set(recoveredJobs)];
+    const uniqueJobs = [...new Set(recoveredJobs)].filter((jobName) => this.handlers[jobName]);
     const results = [];
-    for (const jobName of uniqueJobs) {
-      if (this.handlers[jobName]) {
+    const rerun = async () => {
+      for (const jobName of uniqueJobs) {
+        if (background && this.stopped) return; // arrêt demandé entre deux relances
         results.push(await this.runJob(jobName));
       }
-    }
+    };
+    if (background) {
+      const work = rerun().catch(() => {}); // chaque échec est déjà consigné dans job_runs
+      this.activeJobs.add(work);
+      work.then(() => this.activeJobs.delete(work));
+    } else await rerun();
 
     return { recovered_count: recoveredCount, deferred_count: deferredCount, replayed_vault_writes: replay.replayed, rerun_results: results };
   }
@@ -573,6 +581,18 @@ export class JobScheduler {
     while (this.activeJobs.size || this.activeHandlers.size) {
       await Promise.allSettled([...this.activeJobs, ...this.activeHandlers]);
     }
+  }
+
+  /**
+   * Arrêt sans attendre une longue collecte : libère les baux de cette instance. Les exécutions restent « running » et sont
+   * reprises dès le démarrage suivant, au lieu d'attendre l'expiration du bail (jusqu'à 20 min). À appeler juste avant la
+   * fin du processus : le bail perdu interdit toute écriture tardive (`writeFence.js`).
+   * @returns {string[]} tâches interrompues
+   */
+  abandon() {
+    const jobs = this.db.prepare('SELECT job FROM job_locks WHERE owner = ?').all(this.ownerId).map((row) => row.job);
+    this.db.prepare('DELETE FROM job_locks WHERE owner = ?').run(this.ownerId);
+    return jobs;
   }
 
   async #runJob(jobName, { customHandler = null } = {}) {
@@ -709,6 +729,7 @@ export class JobScheduler {
   start() {
     if (this.running) return;
     this.running = true;
+    this.stopped = false;
     for (const spec of this.specs) {
       if (!this.handlers[spec.name] || spec.paused) continue;
       this.#arm(spec);
@@ -768,6 +789,7 @@ export class JobScheduler {
     this.armedTimers.clear();
     this.nextRuns = {};
     this.running = false;
+    this.stopped = true;
   }
 
   getJobsStatus() {

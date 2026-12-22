@@ -6,7 +6,7 @@
       [rules, events, me] = await Promise.all([api('/api/v1/alerts/rules'), api('/api/v1/alerts/events?limit=100'), api('/api/v1/auth/me').catch(() => ({ authenticated: false }))]);
     } catch (err) {
       if (![401, 403].includes(err.status)) throw err;
-      root.innerHTML = `<section class="c-card" style="max-width:60ch;"><h1>${t('alerts.title')}</h1><p>${err.status === 401 ? t('alerts.loginRequired') : esc(err.message)}</p><a href="/admin" data-link class="c-btn">${t('research.lockedCta')}</a></section>`;
+      root.innerHTML = authGate(t('alerts.title'), err.status === 401 ? t('alerts.loginRequired') : esc(err.message));
       return;
     }
     const kindLabel = (k) => t(`alerts.kind.${k}`);

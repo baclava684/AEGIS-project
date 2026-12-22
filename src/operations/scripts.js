@@ -23,6 +23,8 @@ export function scriptEnv(config) {
   };
   // Héritée d'un lanceur de tests, cette variable changerait la sortie du processus enfant.
   delete env.NODE_TEST_CONTEXT;
+  // Application de bureau : `execPath` est Electron, qui n'exécute un script que dans ce mode.
+  if (process.versions.electron) env.ELECTRON_RUN_AS_NODE = '1';
   return env;
 }
 

@@ -1,0 +1,57 @@
+# Paquets de l'application de bureau. Le serveur est livré tel quel, sans dépendance, à côté de l'archive de l'interface.
+appId: com.aegis.terminal
+productName: AEGIS
+copyright: Licence MIT
+electronLanguages: [fr, en-US]
+directories: { output: ../dist/desktop, buildResources: build }
+files: [main.js, settings.js, strings.js, server-process.js, app-preload.cjs, launch-preload.cjs, launch/**, build/icon.*, build/tray.png, package.json]
+asar: true
+extraResources:
+  - from: ..
+    to: server
+    filter:
+      - package.json
+      - meridien.html
+      - openapi.yaml
+      - LICENSE
+      - THIRD_PARTY_NOTICES.md
+      - '*.md'
+      - src/**
+      - migrations/**
+      - assets/**
+      - vendor/**
+      - config/**
+      - scripts/*.js
+      - docs/**/*.md
+      - docs/**/*.json
+      - '!**/node_modules/**'
+npmRebuild: false
+publish: null
+win:
+  icon: build/icon.ico
+  target: [{ target: nsis, arch: [x64] }]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: AEGIS
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerLanguages: [fr_FR, en_US]
+  # Le dossier de données (base, vault, clés) n'est jamais supprimé par la désinstallation.
+  deleteAppDataOnUninstall: false
+linux:
+  icon: build/icons
+  category: Office
+  executableName: aegis
+  syncDesktopName: true
+  synopsis: Intelligence financière et gestion du risque
+  maintainer: AEGIS
+  target: [AppImage, deb]
+  desktop: { entry: { Name: AEGIS, GenericName: Terminal d'intelligence financière } }
+mac:
+  icon: build/icon.png
+  category: public.app-category.finance
+  target: [dmg]
