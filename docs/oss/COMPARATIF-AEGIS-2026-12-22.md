@@ -6,13 +6,13 @@ Aucun de ces projets n'a été exécuté ici : la colonne Performance décrit l'
 | Projet | Licence | Dernière activité | Commit lu | Décision |
 |---|---|---|---|---|
 | QuantConnect LEAN | Apache-2.0 | 2026-12-22 | `aac96bd` | Formules portées, moteur non intégré |
-| NautilusTrader | LGPL-3.0 | 2026-12-22 | `012cfaf` | Idées seulement |
-| Microsoft Qlib | MIT | 2026-12-09 | `8a16503` | Alpha158 porté |
-| FinRL | MIT | 2026-12-15 | `f99a934` | Écarté |
+| NautilusTrader | LGPL-3.0 | 2026-12-22 | `012cfaf` | Idées : états, limiteur de cadence |
+| Microsoft Qlib | MIT | 2026-12-09 | `8a16503` | Alpha158, modèle linéaire et TopkDropout portés |
+| FinRL | MIT | 2026-12-15 | `f99a934` | Turbulence portée et testée, apprentissage écarté |
 | vectorbt | Apache-2.0 + Commons Clause | 2026-11-28 | `16eae93` | Idées seulement |
 | backtesting.py | AGPL-3.0 | 2026-08-05 | `ca2e261` | Idées seulement |
-| Riskfolio-Lib | BSD-3-Clause | 2026-11-04 | `344b899` | Non intégré, piste CDaR |
-| PyPortfolioOpt | MIT | 2026-07-07 | `a6638d2` | Non intégré, déjà couvert |
+| Riskfolio-Lib | BSD-3-Clause | 2026-11-04 | `344b899` | CDaR portée et testée |
+| PyPortfolioOpt | MIT | 2026-07-07 | `a6638d2` | Ledoit-Wolf et variance minimale portés et testés |
 
 ## Fiches
 
@@ -59,14 +59,16 @@ Aucun de ces projets n'a été exécuté ici : la colonne Performance décrit l'
 - **Architecture** : optimisation convexe cvxpy, plus de vingt mesures de risque, HRP et HERC, cœur C++.
 - **Exigences** : Python ≥ 3.10, cvxpy ≥ 1.7, scipy, vectorbt. **Intégration** : moyenne, par un processus Python à part.
 - **Performance** : dépend du solveur ; lente sur les programmes coniques. **Sécurité** : extensions compilées.
-- **Valeur** : la CDaR (risque de repli) serait utile. À réévaluer si un rendement attendu est un jour validé.
+- **Valeur** : la CDaR est portée comme mesure et comme allocation. L'allocation échoue à la validation.
 
 ### PyPortfolioOpt
 - **Architecture** : 3 500 lignes claires : covariance rétrécie, frontière efficiente, Black-Litterman, HRP, CLA.
 - **Exigences** : Python ≥ 3.10, cvxpy, scipy. **Intégration** : moyenne. **Performance** : bonne à cette échelle.
-- **Sécurité** : rien de particulier. **Valeur** : covariance rétrécie et HRP existent déjà dans `src/engine/portfolio.js`.
+- **Sécurité** : rien de particulier. **Valeur** : estimateur Ledoit-Wolf exact et variance minimale portés. La volatilité baisse, pas le rendement par unité de risque.
 
 ## Conclusion
+
+Les méthodes portées ont été testées hors échantillon : aucune ne passe la validation (ADR-022).
 
 Aucune dépendance ajoutée. AEGIS traite des barres quotidiennes sur quelques centaines de titres dans un seul processus.
 Un second environnement (.NET, Rust ou Python scientifique) coûterait plus en exploitation et en sécurité qu'il n'apporterait.

@@ -9,10 +9,16 @@
  * @module engine/simulation/market
  */
 
+/** Une étude revalide les mêmes dates des centaines de fois : seules les dates valides sont mémorisées. */
+const knownDates = new Set();
+
 function isCivilDate(value) {
+  if (knownDates.has(value)) return true;
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  const valid = Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  if (valid && knownDates.size < 50_000) knownDates.add(value);
+  return valid;
 }
 
 function finitePositive(value) {
@@ -93,12 +99,17 @@ function upperBound(values, target) {
   return low;
 }
 
+/** Dates par titre, calculées une fois par jeu de barres (les barres normalisées ne changent pas). */
+const datesOf = new WeakMap();
+
 /**
  * Vue historique strictement bornée. Les méthodes renvoient des copies
  * figées : stocker une référence ne donne pas accès aux séances futures.
  */
 export function createHistoryView({ barsByTicker, calendar, currentDate, defaultLookback = 260 }) {
-  const datesByTicker = new Map([...barsByTicker].map(([ticker, rows]) => [ticker, rows.map((row) => row.date)]));
+  const cache = datesOf.get(barsByTicker) ?? new Map([...barsByTicker].map(([ticker, rows]) => [ticker, rows.map((row) => row.date)]));
+  datesOf.set(barsByTicker, cache);
+  const datesByTicker = cache;
   const tickers = Object.freeze([...barsByTicker.keys()].sort());
   const dateIndex = upperBound(calendar, currentDate) - 1;
   const visibleDates = Object.freeze(calendar.slice(0, dateIndex + 1));

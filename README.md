@@ -33,7 +33,7 @@ AEGIS (Autonomous Financial Intelligence & Risk Management System) adds four par
 - **Independent risk engine**: hard limits that no model or administrator can exceed, stress tests, suspension and emergency stop.
 - **Paper trading**: a persistent simulated portfolio, filled at the next session with costs. There is no broker connection.
 
-Models that fail validation are shown as rejected and cannot be activated. Today that includes all four tested strategies and the forecast itself: see the [validation study](docs/research/AEGIS-VALIDATION-2026-12.md) (`npm run research:validate`).
+Models that fail validation are shown as rejected and cannot be activated. Today that includes all ten tested strategies, six of them ported from open-source projects, and the forecast itself: see the [validation study](docs/research/AEGIS-VALIDATION-2026-12.md) (`npm run research:validate`).
 
 The project was previously called Méridien. Technical identifiers such as `MERIDIEN_*` and `Méridien-Vault` are [kept on purpose](docs/adr/021-identite-aegis.md).
 

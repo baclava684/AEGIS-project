@@ -34,7 +34,7 @@ Une décision ne crée pas d'ordre. Tout ordre passe par `src/risk/engine.js`. V
 | 3 | Mesure des décisions résolues (100 requises) | Temps : le journal se remplit chaque soir de séance |
 | 4 | Fondamentaux sur les titres suivis | Le module est indisponible sur 8 titres sur 8 dans la base de contrôle |
 | 5 | Dividendes dans la référence de l'étude | Historique de dividendes complet |
-| 6 | Mesure CDaR | Seulement si un rendement attendu est validé |
+| 6 | Autres familles de signaux (fondamentaux, publications) | Données point-in-time ; dix stratégies de prix déjà rejetées |
 
 ## 4. Revue de sécurité du nouveau périmètre
 
