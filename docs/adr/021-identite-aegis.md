@@ -40,11 +40,11 @@ The `mrd_` prefix of API keys and of the session cookie is an opaque format mark
 Stop the service, make a backup, then:
 
 - rename the variables of `.env` to `AEGIS_*`, and check `BRAND_NAME`, `DB_PATH`, `OBSIDIAN_VAULT_PATH` and `PRIMARY_LOCALE`.
-  Explicit paths keep working; an installation that relied on the default paths must rename its database file and vault folder,
-  otherwise AEGIS starts with an empty database;
+  Explicit paths keep working; an installation that relied on the default paths must rename its database file to `aegis.db` and its
+  vault folder to `AEGIS-Vault`. As long as the database is not renamed, AEGIS refuses to start and names the file it found
+  (`src/db/strayDatabase.js`): it never creates an empty database beside existing data;
 - update webhook receivers to the new signature header, and scripts to the new write header and command;
-- desktop application: rename the database file and the vault folder in its data folder before the first start, otherwise it reports
-  that your data is no longer there;
+- desktop application: same renaming, in its data folder; the launch screen shows the same message;
 - reinstall the browser shortcut, if you use it, and remove the previous one by hand;
 - expect browser preferences (theme, accent, language, consent) to return to their defaults once. An exported preferences file
   can still be imported.

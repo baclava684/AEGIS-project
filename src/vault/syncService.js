@@ -395,8 +395,7 @@ export class VaultSyncService {
     const current = {
       ...inspectVaultFolder(currentPath),
       path: currentPath,
-      // Emplacements par défaut : dossier de données de ce poste, sous l'ancien nom ou le nouveau.
-      is_default: ['AEGIS-Vault', 'AEGIS-Vault'].some((name) => samePath(path.resolve(String(currentPath || '')), path.resolve(HOME_DIR, name))),
+      is_default: samePath(path.resolve(String(currentPath || '')), path.resolve(HOME_DIR, 'AEGIS-Vault')),
       explicit: settings.sources?.vault_path === 'app' && settings.updated_by !== AUTO_RELOCATE_ACTOR,
     };
     const vaults = registry.vaults.map((v) => {

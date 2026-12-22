@@ -134,7 +134,7 @@ No code copied, no dependency added to the interface.
 xvfb-run -a node tests/browser/desktop-app.cjs dev captures
 ```
 
-Sixteen journeys on the installed application: launch, navigation, sizes, settings, calculations and backup, language, background,
+Seventeen journeys on the installed application: launch, navigation, sizes, settings, calculations and backup, language, background,
 failure, Quit button, closing during the animation, relaunch during shutdown, unreadable database, missing folder, silent interface,
 port taken, first launch.
 The GitHub check “Desktop application” replays them on the **installed** application, on Windows and Linux.
