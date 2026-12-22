@@ -55,11 +55,11 @@ test('toCsv : objets, tableaux, colonnes, en-têtes et profils', () => {
 
 test('csvFilename et cellText', () => {
   const day = new Date('2026-12-21T12:00:00Z');
-  assert.equal(csvFilename(['Prévisions', 'AIR.PA', null, ''], { date: day }), 'meridien-previsions-air-pa-2026-12-21.csv');
-  assert.equal(csvFilename('«»', { date: day }), 'meridien-export-2026-12-21.csv');
-  assert.equal(csvFilename('Architecture fournisseurs gratuits fiabilité latence', { date: day }), 'meridien-architecture-fournisseurs-gratuits-2026-12-21.csv', 'coupe sur un mot entier');
-  assert.equal(csvFilename('a'.repeat(60), { date: day }), `meridien-${'a'.repeat(40)}-2026-12-21.csv`);
-  assert.equal(csvFilename(['x'], { date: new Date('nope') }), 'meridien-x-date-inconnue.csv');
+  assert.equal(csvFilename(['Prévisions', 'AIR.PA', null, ''], { date: day }), 'aegis-previsions-air-pa-2026-12-21.csv');
+  assert.equal(csvFilename('«»', { date: day }), 'aegis-export-2026-12-21.csv');
+  assert.equal(csvFilename('Architecture fournisseurs gratuits fiabilité latence', { date: day }), 'aegis-architecture-fournisseurs-gratuits-2026-12-21.csv', 'coupe sur un mot entier');
+  assert.equal(csvFilename('a'.repeat(60), { date: day }), `aegis-${'a'.repeat(40)}-2026-12-21.csv`);
+  assert.equal(csvFilename(['x'], { date: new Date('nope') }), 'aegis-x-date-inconnue.csv');
   assert.equal(cellText('  AIR.PA \n  Airbus\n\n EUR '), 'AIR.PA · Airbus · EUR');
   assert.equal(cellText(null), '');
   assert.equal(engineCsv.toCsv, toCsv, 'src/engine/csv.js réexporte le noyau unique');
@@ -67,7 +67,7 @@ test('csvFilename et cellText', () => {
 });
 
 test('API : format=csv|excel sur prévisions, dividendes et export de données ; noyau servi au navigateur', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-csv-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-csv-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'bk') } });
   const server = createHttpServer(ctx);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -81,7 +81,7 @@ test('API : format=csv|excel sur prévisions, dividendes et export de données ;
     const csv = await fetch(`${base}/api/v1/forecasts?format=csv&ticker=AIR.PA`);
     assert.equal(csv.status, 200);
     assert.match(csv.headers.get('content-type'), /^text\/csv/);
-    assert.match(csv.headers.get('content-disposition'), /attachment; filename="meridien-previsions-air-pa-\d{4}-\d{2}-\d{2}\.csv"/);
+    assert.match(csv.headers.get('content-disposition'), /attachment; filename="aegis-previsions-air-pa-\d{4}-\d{2}-\d{2}\.csv"/);
     const text = await csv.text();
     const [header, first] = text.split('\r\n');
     assert.ok(header.split(',').includes('ticker') && header.split(',').includes('p50'));
@@ -105,7 +105,7 @@ test('API : format=csv|excel sur prévisions, dividendes et export de données ;
     }
     const dataExcel = await fetch(`${base}/api/v1/data/export?dataset=quotes&format=excel&ticker=AIR.PA`);
     assert.equal(dataExcel.status, 200);
-    assert.match(dataExcel.headers.get('content-disposition'), /meridien-quotes-air-pa-/);
+    assert.match(dataExcel.headers.get('content-disposition'), /aegis-quotes-air-pa-/);
     assert.equal((await fetch(`${base}/api/v1/data/export?dataset=quotes&format=xlsx`)).status, 400);
 
     const core = await fetch(`${base}/csv-core.js`);

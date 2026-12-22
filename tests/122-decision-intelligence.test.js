@@ -29,7 +29,7 @@ test('Registre : douze modules, extension sans réécriture, doublon refusé', (
   assert.ok(Math.abs(r.list().filter((m) => m.role === 'directional').reduce((s, m) => s + m.weight, 0) - 1) < 1e-9);
   r.register(mod(() => unavailable('x')));
   assert.equal(r.list().length, 13);
-  assert.throws(() => r.register(mod(() => null)), /déjà enregistré/);
+  assert.throws(() => r.register(mod(() => null)), /already registered/);
   assert.throws(() => new ModuleRegistry().register({ id: 'X' }), TypeError);
 });
 

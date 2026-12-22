@@ -13,7 +13,7 @@ export async function handle(c) {
     const { limit, offset } = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
     const country = urlObj.searchParams.get('country');
     const kind = urlObj.searchParams.get('kind');
-    if ((country && !['FR', 'US'].includes(country)) || (kind && !['document','transaction'].includes(kind))) return sendJson(res, 400, { error: 'Pays ou nature invalide.' });
+    if ((country && !['FR', 'US'].includes(country)) || (kind && !['document','transaction'].includes(kind))) return sendJson(res, 400, { error: 'Invalid country or kind.' });
     return sendJson(res, 200, listPolitical(db, { limit, offset, country, kind, ticker: urlObj.searchParams.get('ticker'), personId: urlObj.searchParams.get('person_id'), search: (urlObj.searchParams.get('search') || '').slice(0,150) }));
   }
   const politicalTicker = pathname.match(/^\/api\/v1\/political\/ticker\/([^/]+)$/);
@@ -26,7 +26,7 @@ export async function handle(c) {
     const principal = authorizeAdmin(req, res, 'admin:jobs');
     if (!principal) return true;
     const body = await readJsonBody(req);
-    if (!Array.isArray(body.records) || !body.records.length || body.records.length > 200) return sendJson(res, 400, { error: '1 à 200 lignes requises.' });
+    if (!Array.isArray(body.records) || !body.records.length || body.records.length > 200) return sendJson(res, 400, { error: '1 to 200 rows required.' });
     let records;
     try { records = body.records.map((record) => normalizeUsDisclosure(record)); }
     catch (err) { return sendJson(res, 400, { error: err.message }); }
@@ -37,19 +37,19 @@ export async function handle(c) {
   if (method === 'GET' && pathname === '/api/v1/movers') {
     const { limit } = parsePagination(urlObj, { defaultLimit: 20, maxLimit: 100 });
     const date = urlObj.searchParams.get('date') || marketDate(new Date(), config.timezone);
-    if (!isValidCivilDate(date) || date > marketDate(new Date(), config.timezone)) return sendJson(res, 400, { error: 'Date invalide ou future.' });
+    if (!isValidCivilDate(date) || date > marketDate(new Date(), config.timezone)) return sendJson(res, 400, { error: 'Invalid or future date.' });
     const country = urlObj.searchParams.get('country');
-    if (country !== null && !/^[A-Z]{2}$/.test(country)) return sendJson(res, 400, { error: 'Pays invalide (code ISO à deux lettres majuscules).' });
+    if (country !== null && !/^[A-Z]{2}$/.test(country)) return sendJson(res, 400, { error: 'Invalid country (two-letter uppercase ISO code).' });
     return sendJson(res, 200, computeMovers(db, { limit, date, country }));
   }
   if (method === 'GET' && pathname === '/api/v1/movers/signals') {
     const keys = [...urlObj.searchParams.keys()];
-    if (keys.some((k) => !['date', 'country', 'limit'].includes(k)) || new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Paramètres inconnus ou répétés.' });
+    if (keys.some((k) => !['date', 'country', 'limit'].includes(k)) || new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Unknown or repeated parameters.' });
     const { limit } = parsePagination(urlObj, { defaultLimit: 20, maxLimit: 100 });
     const date = urlObj.searchParams.get('date') || marketDate(new Date(), config.timezone);
-    if (!isValidCivilDate(date) || date > marketDate(new Date(), config.timezone)) return sendJson(res, 400, { error: 'Date invalide ou future.' });
+    if (!isValidCivilDate(date) || date > marketDate(new Date(), config.timezone)) return sendJson(res, 400, { error: 'Invalid or future date.' });
     const country = urlObj.searchParams.get('country');
-    if (country !== null && !/^[A-Z]{2}$/.test(country)) return sendJson(res, 400, { error: 'Pays invalide (code ISO à deux lettres majuscules).' });
+    if (country !== null && !/^[A-Z]{2}$/.test(country)) return sendJson(res, 400, { error: 'Invalid country (two-letter uppercase ISO code).' });
     return sendJson(res, 200, computeMarketSignals(db, { date, limit, country }));
   }
   return false;

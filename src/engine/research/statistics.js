@@ -82,7 +82,7 @@ export function normalCdf(value) {
 
 /** Inverse de la CDF normale standard (Acklam, via `statistics.normalQuantile`). */
 export function inverseNormalCdf(probability) {
-  if (!(probability > 0 && probability < 1)) throw new RangeError('probability doit appartenir à (0, 1).');
+  if (!(probability > 0 && probability < 1)) throw new RangeError('probability must be in (0, 1).');
   return normalQuantile(probability);
 }
 
@@ -97,7 +97,7 @@ export function benjaminiYekutieli(records, { pKey = 'p_value' } = {}) {
 }
 
 function adjustFalseDiscoveryRate(records, { pKey, method }) {
-  if (!Array.isArray(records)) throw new TypeError('records doit être un tableau.');
+  if (!Array.isArray(records)) throw new TypeError('records must be an array.');
   // Contrat research/ : une p-value null/undefined reste absente (jamais p=0),
   // les chaînes numériques sont acceptées. Le calcul des q-values est celui
   // du noyau (c(m) = Σ 1/i pour BY) ; alpha n'influe pas sur les q-values.

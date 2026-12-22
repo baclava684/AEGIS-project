@@ -3,14 +3,14 @@ import { isValidCivilDate, hasVerifiedClose } from './marketQuotes.js';
 
 // Seule l'attestation AUTOMATIQUE (quoteHistory.attestClose) est apposée à l'instant même de la collecte :
 // elle donne l'heure de collecte. Une attestation importée ou manuelle n'en dit rien (null).
-const collectedAt = (r) => (typeof r.close_verification === 'string' && r.close_verification.startsWith('Barre journalière relevée auprès de') ? r.close_verified_at : null);
+const collectedAt = (r) => (typeof r.close_verification === 'string' && /^(?:Daily bar retrieved from|Barre journalière relevée auprès de) /.test(r.close_verification) ? r.close_verified_at : null);
 
 /** Classement descriptif local : même date, pas de seed/legacy ni données futures. */
 export function computeMovers(db, { date = new Date().toISOString().slice(0, 10), limit = 20, country = null } = {}) {
-  if (!isValidCivilDate(date) || !Number.isInteger(limit) || limit < 1 || limit > 100 || (country !== null && (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)))) throw new Error('Date, limite ou pays invalide.');
+  if (!isValidCivilDate(date) || !Number.isInteger(limit) || limit < 1 || limit > 100 || (country !== null && (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)))) throw new Error('Invalid date, limit or country.');
   registerSourcePolicy(db);
   const dates = db.prepare(`SELECT DISTINCT q.date FROM quotes_daily q JOIN companies c ON c.ticker=q.ticker WHERE q.date <= ?
-    AND meridien_source_eligible(q.source)=1 ${country ? 'AND c.country=?' : ''} ORDER BY q.date DESC LIMIT 1`).get(...(country ? [date,country] : [date]));
+    AND aegis_source_eligible(q.source)=1 ${country ? 'AND c.country=?' : ''} ORDER BY q.date DESC LIMIT 1`).get(...(country ? [date,country] : [date]));
   const asOf = dates?.date || null;
   const rows = asOf ? db.prepare(`
     SELECT q.*, c.name, c.currency, c.country,
@@ -20,7 +20,7 @@ export function computeMovers(db, { date = new Date().toISOString().slice(0, 10)
     LEFT JOIN quotes_daily p ON p.ticker=q.ticker AND p.date=(
       SELECT MAX(p2.date) FROM quotes_daily p2 WHERE p2.ticker=q.ticker AND p2.date<q.date
     )
-    WHERE q.date=? AND meridien_source_eligible(q.source)=1
+    WHERE q.date=? AND aegis_source_eligible(q.source)=1
     ${country ? 'AND c.country=?' : ''}
     ORDER BY q.ticker
   `).all(...(country ? [asOf, country] : [asOf])) : [];
@@ -54,6 +54,6 @@ export function computeMovers(db, { date = new Date().toISOString().slice(0, 10)
     gainers: rank(data.filter((r) => r.change_pct > 0), (a,b) => b.change_pct-a.change_pct),
     losers: rank(data.filter((r) => r.change_pct < 0), (a,b) => a.change_pct-b.change_pct),
     active: rank(data.filter((r) => r.volume !== null), (a,b) => b.volume-a.volume),
-    warnings: ['Classement local, pas un palmarès exhaustif du marché.', 'Une source sans marqueur de démonstration ou de rejet n’est pas pour autant certifiée ou validée indépendamment.', 'Variation brute non corrigée des splits/dividendes ; comparer les dates et sources.', 'Les dates de stockage/mise à jour ne prouvent pas une récupération externe ; retrieved_at reste null si inconnu.', 'Une attestation de la clôture courante ne vaut pas attestation de la comparaison ; vérifier les deux observations.', 'Volumes en titres, non en valeur ; pas de comparaison de liquidité économique entre titres.'],
+    warnings: ['Local ranking, not an exhaustive market league table.', 'A source without a demo or rejection marker is not thereby certified or independently validated.', 'Raw change not corrected for splits/dividends; compare the dates and sources.', 'Storage/update dates do not prove an external retrieval; retrieved_at remains null if unknown.', 'Attestation of the current close does not amount to attestation of the comparison; check both observations.', 'Volumes in shares, not in value; no comparison of economic liquidity across securities.'],
   };
 }

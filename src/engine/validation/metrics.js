@@ -50,7 +50,7 @@ import { intervalScore, mean, mulberry32, pinballLoss, standardDeviation } from 
  * @returns {Omit<ForecastRecord,'date'|'dateIndex'|'ticker'>}
  */
 export function scoreForecast(forecast, actual, referencePrice) {
-  if (!(referencePrice > 0)) throw new RangeError('Le prix de référence doit être strictement positif.');
+  if (!(referencePrice > 0)) throw new RangeError('The reference price must be strictly positive.');
   const scale = referencePrice;
   const pinball = (pinballLoss(actual, forecast.p10, 0.1)
     + pinballLoss(actual, forecast.p50, 0.5)
@@ -248,12 +248,12 @@ export function blockBootstrapCi(records, { blockLength = 1, iterations = 2000, 
  * @returns {{p_value:number|null, min_p_value:number, observed_mean_diff:number|null, blocks:number, dates:number, block_length:number, iterations:number, exact:boolean}}
  */
 export function pairedBlockPermutation(recordsA, recordsB, { metric, blockLength = 1, iterations = 2000, seed = 20261202 } = {}) {
-  if (recordsA.length !== recordsB.length) throw new RangeError('Les deux règles doivent être évaluées sur les mêmes observations.');
+  if (recordsA.length !== recordsB.length) throw new RangeError('Both rules must be evaluated on the same observations.');
   const byDate = new Map();
   for (let index = 0; index < recordsA.length; index += 1) {
     const a = recordsA[index];
     const b = recordsB[index];
-    if (a.date !== b.date || a.ticker !== b.ticker) throw new RangeError('Appariement invalide : les enregistrements ne correspondent pas.');
+    if (a.date !== b.date || a.ticker !== b.ticker) throw new RangeError('Invalid pairing: the records do not match.');
     // `direction = null` signifie « aucun appel directionnel » : la paire
     // est exclue, jamais convertie en succès ou échec par coercition JS.
     if (metric === 'direction' && !((a.direction === 0 || a.direction === 1) && (b.direction === 0 || b.direction === 1))) continue;

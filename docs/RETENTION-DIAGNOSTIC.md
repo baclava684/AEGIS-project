@@ -1,129 +1,129 @@
-# Rétention et capacité — diagnostic sans purge
+# Retention and capacity — diagnostic without purge
 
-14 décembre 2026.
+December 14, 2026.
 
-## Ce qui est livré
+## What is delivered
 
-`src/db/retentionReport.js` et `scripts/db-retention-report.js` ajoutent une commande
-locale de diagnostic **sans opération de suppression**, sans chargement de `.env`
-et sans chemin de base implicite :
+`src/db/retentionReport.js` and `scripts/db-retention-report.js` add a local
+diagnostic command **with no delete operation**, without loading `.env`
+and without an implicit database path:
 
 ```sh
 npm run db:retention-report -- --db /chemin/vers/une-copie.sqlite \
   --as-of 2026-12-14 --older-than-days 365 --sample-limit 1000
 ```
 
-Le nombre 365 est un **exemple de simulation**, pas une durée adoptée pour les données.
-Sans `--older-than-days`, le seuil et les compteurs dépendant d’un seuil restent null.
-La date par défaut provient de l’horloge UTC du processus ; `--as-of` fixe une date
-reproductible pour un audit ou un test.
+The number 365 is a **simulation example**, not a duration adopted for the data.
+Without `--older-than-days`, the threshold and the counters depending on a threshold remain null.
+The default date comes from the process UTC clock; `--as-of` sets a reproducible
+date for an audit or a test.
 
-`--db` doit désigner un fichier SQLite existant. La connexion utilise
-`DatabaseSync(..., { readOnly:true })`. Une base absente n’est pas créée, une base
-ancienne n’est pas migrée. Il n’existe ni `--apply`, ni `--delete`, ni `--force`.
-Aucune source live, clé externe ou interface supplémentaire n’est nécessaire.
+`--db` must designate an existing SQLite file. The connection uses
+`DatabaseSync(..., { readOnly:true })`. A missing database is not created, an old
+database is not migrated. There is no `--apply`, `--delete` or `--force`.
+No live source, external key or additional interface is needed.
 
-## Contenu exact du rapport JSON
+## Exact content of the JSON report
 
-- `dry_run:true`, `rows_deleted:0`, aucune approbation de suppression ;
-- pages SQLite allouées, taille de page, freelist et espace réutilisable ;
-- taille des fichiers principal/WAL/SHM quand observable, sans leurs chemins ;
-- état d’un échantillon de file SEC : pending/needs_review et présence en watchlist ;
-- ancienneté de mise en file et de découverte des observations ;
-- dates futures ou non interprétables isolées ;
-- nombre d’observations échantillonnées liées à un travail encore en file,
-  y compris avec un CIK historique non paddé ;
-- troncature et périmètre de l’échantillonnage explicites.
+- `dry_run:true`, `rows_deleted:0`, no deletion approval;
+- allocated SQLite pages, page size, freelist and reusable space;
+- size of the main/WAL/SHM files when observable, without their paths;
+- state of a sample of the SEC queue: pending/needs_review and watchlist presence;
+- age of queuing and of discovery of the observations;
+- future or uninterpretable dates isolated;
+- number of sampled observations linked to work still queued,
+  including with a historical non-padded CIK;
+- truncation and sampling scope made explicit.
 
-Aucun nom de personne, titre de document, ticker, accession, contact, corps XML,
-contenu d’audit, montant financier ou chemin absolu de base n’est exporté. Les
-messages d’échec CLI restent génériques et ne reproduisent pas le chemin demandé.
+No person's name, document title, ticker, accession, contact, XML body,
+audit content, financial amount or absolute database path is exported. CLI
+failure messages remain generic and do not reproduce the requested path.
 
-Une table absente est signalée indisponible avec des métriques null, pas comme
-une file vide ou un inventaire de zéro lignes. Une table présente mais vide peut,
-elle, produire des compteurs zéro connus.
+A missing table is reported as unavailable with null metrics, not as
+an empty queue or an inventory of zero rows. A table that is present but empty can,
+for its part, produce known zero counters.
 
-## Bornes et calcul d’âge
+## Bounds and age calculation
 
-L’échantillon est limité à 1000 lignes par table par défaut, configurable de 1 à
-5000, avec une ligne supplémentaire pour détecter la troncature. Il est pris dans
-l’ordre des identifiants de stockage les plus bas : **pas nécessairement les dates
-les plus anciennes**. Aucun COUNT global ou tri intégral par ancienneté, aucune
-extrapolation du volume total n’est effectué.
+The sample is limited to 1000 rows per table by default, configurable from 1 to
+5000, with one additional row to detect truncation. It is taken in
+order of the lowest storage identifiers: **not necessarily the oldest
+dates**. No global COUNT or full sort by age, no
+extrapolation of the total volume is performed.
 
-Les observations liées à la file sont repérées par CIK canonique et accession via
-la clé existante. Les métriques ne consultent pas les transactions financières ou
-les détails d’audit. La lecture SQL se fait dans une courte transaction de lecture,
-refermée avant le retour ; une transaction appelante est refusée pour ne pas
-prolonger un snapshot qu’un autre appelant contrôlerait.
+Observations linked to the queue are identified by canonical CIK and accession via
+the existing key. The metrics do not consult financial transactions or
+audit details. The SQL read is done in a short read transaction,
+closed before returning; a caller transaction is refused so as not to
+prolong a snapshot that another caller would control.
 
-Pour `as_of=2026-12-14` et dix jours, le seuil est le 4 décembre à 00:00 UTC.
-« Ancien » signifie strictement avant ce seuil ; le reste de la journée du 14 est
-inclus dans la période observée. Le futur commence le 15 à 00:00 UTC. Un horodatage
-sans zone ou au calendrier impossible est inconnu, pas interprété dans le fuseau
-local. Aucun seuil n’est reconstitué si l’opérateur n’en fournit pas.
+For `as_of=2026-12-14` and ten days, the threshold is December 4 at 00:00 UTC.
+"Old" means strictly before this threshold; the rest of the day of the 14th is
+included in the observed period. The future begins on the 15th at 00:00 UTC. A timestamp
+without a time zone or with an impossible calendar date is unknown, not interpreted in the local
+time zone. No threshold is reconstructed if the operator does not provide one.
 
-## Ce que les tailles ne prouvent pas
+## What sizes do not prove
 
-Les pages de freelist sont **réutilisables** par SQLite. Elles ne constituent pas
-une promesse de place rendue au système de fichiers. `estimated_deletion_savings_bytes`
-reste null. Pas de VACUUM, checkpoint, sauvegarde ou déplacement de fichier déclenché.
+Freelist pages are **reusable** by SQLite. They are not
+a promise of space returned to the file system. `estimated_deletion_savings_bytes`
+remains null. No VACUUM, checkpoint, backup or file move is triggered.
 
-Les tailles des fichiers sont relevées séparément du snapshot SQL et peuvent
-changer avec une activité concurrente ; le rapport le signale. L’ouverture read-only
-n’ajoute aucune écriture applicative ou de schéma. SQLite peut néanmoins utiliser
-ses verrous et fichiers auxiliaires selon le mode WAL et l’environnement ; ce
-rapport ne certifie pas l’absence de toute activité de bas niveau du moteur.
+File sizes are read separately from the SQL snapshot and can
+change with concurrent activity; the report says so. Read-only opening
+adds no application or schema write. SQLite may nevertheless use
+its locks and auxiliary files depending on WAL mode and environment; this
+report does not certify the absence of any low-level engine activity.
 
-Ce n’est ni un contrôle d’intégrité, ni une prévision de croissance, ni un test de
-charge. Préférer une copie/sauvegarde SQLite cohérente pour l’analyse. Ne pas copier
-seulement le fichier principal d’une base WAL active en pensant obtenir un snapshot.
-Le mécanisme de sauvegarde vérifiée existant reste distinct.
+It is neither an integrity check, nor a growth forecast, nor a load
+test. Prefer a consistent SQLite copy/backup for the analysis. Do not copy
+only the main file of an active WAL database thinking you are getting a snapshot.
+The existing verified backup mechanism remains separate.
 
-## Règles conservatrices, sans décision juridique inventée
+## Conservative rules, without an invented legal decision
 
-| Catégorie | Traitement de cet outil |
+| Category | Handling by this tool |
 |---|---|
-| File SEC pending ou needs_review | Protégée ; l’âge ou la sortie de watchlist n’autorisent pas sa suppression |
-| Observations liées à un travail inachevé | Lien signalé, aucune suppression approuvée |
-| Autres observations SEC | Ancienneté simulée uniquement ; besoin de traçabilité à évaluer avant toute politique |
-| Transactions, cours, déclarations politiques | Non inspectés pour suppression et jamais modifiés |
-| Audit de revue | Aucun détail lu, aucune proposition de purge |
-| Sauvegardes et archives | Hors périmètre ; pas de suppression implicite |
+| SEC queue pending or needs_review | Protected; age or removal from the watchlist does not authorize its deletion |
+| Observations linked to unfinished work | Link reported, no deletion approved |
+| Other SEC observations | Simulated age only; traceability need to be assessed before any policy |
+| Transactions, prices, political disclosures | Not inspected for deletion and never modified |
+| Review audit | No detail read, no purge proposal |
+| Backups and archives | Out of scope; no implicit deletion |
 
-Aucune nouvelle durée légale ou contractuelle n’est imposée. La conservation
-existante n’est pas déclarée conforme par défaut : finalités, licences et exigences
-de protection des données doivent être établies pour choisir une durée appropriée.
-Tout futur effacement nécessite une politique explicite, sauvegarde vérifiée,
-simulation et validation de ses effets sur reprise, provenance et droits applicables.
+No new legal or contractual duration is imposed. Existing retention
+is not declared compliant by default: purposes, licenses and data protection
+requirements must be established to choose an appropriate duration.
+Any future erasure requires an explicit policy, a verified backup,
+simulation and validation of its effects on recovery, provenance and applicable rights.
 
-## Vérifications exécutées
+## Checks executed
 
-`tests/51-retention-report.test.js` ajoute **cinq tests** :
+`tests/51-retention-report.test.js` adds **five tests**:
 
-1. seuil UTC, frontière exacte, fuseau explicite, dates futures/invalides et travail ancien protégé ;
-2. absence de seuil inventé, tables absentes null, paramètres et transaction appelante refusés ;
-3. lecture tronquée et absence de contenu nominatif/identifiants dans le JSON ;
-4. fichier principal de même hash avant/après, version de schéma et contenu conservés,
-   aucune base manquante créée ;
-5. vraie exécution CLI : JSON valide, refus des options de suppression/arguments répétés,
-   erreurs sans chemin divulgué et aucun changement de fichier principal.
+1. UTC threshold, exact boundary, explicit time zone, future/invalid dates and protected old work;
+2. no invented threshold, missing tables null, parameters and caller transaction refused;
+3. truncated read and absence of personal content/identifiers in the JSON;
+4. main file with the same hash before/after, schema version and content preserved,
+   no missing database created;
+5. real CLI execution: valid JSON, refusal of deletion options/repeated arguments,
+   errors without disclosed path and no change to the main file.
 
-Dernier `npm run verify:all` : **400 tests / 23 suites / 0 échec**, syntaxe 187 JS,
-lint, contrats, build et smoke HTTP réussis. Fixtures synthétiques uniquement.
-Pas de diagnostic exécuté sur une base utilisateur active, de données supprimées,
-de contrôle live ou de nouveau test navigateur revendiqué.
+Latest `npm run verify:all`: **400 tests / 23 suites / 0 failed**, syntax 187 JS,
+lint, contracts, build and HTTP smoke passed. Synthetic fixtures only.
+No diagnostic run on an active user database, no data deleted,
+no live check or new browser test claimed.
 
-Codes CLI : 0 pour rapport/aide, 2 pour syntaxe d’arguments invalide, 1 pour paramètres
-de diagnostic invalides ou base non exploitable. Les avertissements expérimentaux
-Node SQLite peuvent apparaître sur stderr indépendamment du JSON de stdout.
+CLI codes: 0 for report/help, 2 for invalid argument syntax, 1 for invalid diagnostic
+parameters or unusable database. Node SQLite experimental warnings
+may appear on stderr independently of the JSON on stdout.
 
-## Limites restantes
+## Remaining limitations
 
-Pas d’exécuteur de purge, de calendrier de rétention, d’estimation fiable d’espace
-restitué, d’historique de croissance ou de vérification juridique. Le rapport ne
-remplace pas les limites de collecte et de concurrence des autres modules.
+No purge executor, retention schedule, reliable estimate of reclaimed
+space, growth history or legal verification. The report does not
+replace the collection and concurrency limitations of the other modules.
 
-Recherche préalable : revue des sauvegardes existantes, des schémas 012/013 et de
-la documentation des PRAGMA SQLite, notamment page_count/page_size/freelist_count :
+Prior research: review of the existing backups, of schemas 012/013 and of
+the SQLite PRAGMA documentation, notably page_count/page_size/freelist_count:
 https://www.sqlite.org/pragma.html.

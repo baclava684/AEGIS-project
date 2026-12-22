@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { performanceMetrics } from '../src/engine/discovery/backtest.js';
 
-// Test différentiel : métriques de Méridien contre quantstats (Apache-2.0), valeurs calculées hors runtime par
+// Test différentiel : métriques d’AEGIS contre quantstats (Apache-2.0), valeurs calculées hors runtime par
 // scripts/reference/quantstats_reference.py. Une égalité attendue est vérifiée à 1e-9 ; une différence de
 // convention est vérifiée telle quelle (relation exacte), jamais masquée par une tolérance large.
 const REF = JSON.parse(fs.readFileSync(new URL('./fixtures/quantstats-reference.json', import.meta.url), 'utf8'));
@@ -29,14 +29,14 @@ test('Métriques : conventions différentes de quantstats, vérifiées et docume
   for (const c of REF.cases) {
     const m = performanceMetrics(c.dates, c.equity, { riskFreeRatePct: 0 });
     const r = c.reference;
-    // CAGR : jours calendaires / 365,25 (Méridien) contre nombre de séances / 252 (quantstats) ; null sous un an.
+    // CAGR : jours calendaires / 365,25 (AEGIS) contre nombre de séances / 252 (quantstats) ; null sous un an.
     if (r.cagr_calendar_365_25 === null) assert.equal(m.cagr_pct, null, `${c.name} : CAGR non annualisé sous un an`);
     else close(m.cagr_pct / 100, r.cagr_calendar_365_25, 1e-9, `${c.name} CAGR calendaire`);
     // Sortino : même dénominateur (écart à la baisse sur toutes les séances), numérateur différent :
-    // Méridien = CAGR / (écart × √252) ; quantstats = moyenne arithmétique / écart × √252.
+    // AEGIS = CAGR / (écart × √252) ; quantstats = moyenne arithmétique / écart × √252.
     if (m.sortino !== null) {
       const den = r.downside_deviation_daily * Math.sqrt(252);
-      close(m.sortino, (m.cagr_pct / 100) / den, 1e-9, `${c.name} Sortino Méridien`);
+      close(m.sortino, (m.cagr_pct / 100) / den, 1e-9, `${c.name} Sortino AEGIS`);
       const returns = c.equity.slice(1).map((v, i) => v / c.equity[i] - 1);
       const meanDaily = returns.reduce((a, b) => a + b, 0) / returns.length;
       close(r.sortino_rf0, meanDaily / r.downside_deviation_daily * Math.sqrt(252), 1e-9, `${c.name} Sortino quantstats`);

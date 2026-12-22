@@ -11,17 +11,17 @@ test('Client SPA : le fichier servi est exactement l’assemblage des fragments,
   assert.equal(fs.readFileSync('src/web/appClient.js', 'utf8'), text, 'lancer npm run build:client');
   assert.ok(parts.length >= 10);
   assert.deepEqual([...parts].sort(), parts);
-  assert.match(text, /^\/\* Terminal web AEGIS/);
+  assert.match(text, /^\/\* AEGIS web terminal/);
   assert.ok(text.endsWith('})();\n'));
   for (const name of parts) assert.ok(text.includes(`// ===== src/web/client/${name} =====`), name);
   assert.ok(text.indexOf('src/web/client/00-core.js') < text.indexOf('src/web/client/95-navigation.js'));
 });
 
 test('Client SPA : fragment sans saut de ligne final refusé, dérive détectée par --check', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-client-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-client-'));
   try {
     fs.writeFileSync(path.join(dir, '00-a.js'), 'const a = 1;');
-    assert.throws(() => assembleClient(dir), /saut de ligne final/);
+    assert.throws(() => assembleClient(dir), /trailing newline/);
     fs.writeFileSync(path.join(dir, '00-a.js'), 'const a = 1;\n');
     fs.writeFileSync(path.join(dir, 'notes.txt'), 'ignoré');
     assert.deepEqual(assembleClient(dir).parts, ['00-a.js']);
@@ -29,5 +29,5 @@ test('Client SPA : fragment sans saut de ligne final refusé, dérive détectée
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-  assert.match(execFileSync(process.execPath, ['scripts/build-client.js', '--check'], { encoding: 'utf8' }), /à jour/);
+  assert.match(execFileSync(process.execPath, ['scripts/build-client.js', '--check'], { encoding: 'utf8' }), /up to date/);
 });

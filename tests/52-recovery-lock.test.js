@@ -12,7 +12,7 @@ function running(db,id,job='fixture') {db.prepare("INSERT INTO job_runs (id,job,
 function lock(db,expiry){db.prepare("INSERT INTO job_locks VALUES ('fixture','other','2026-12-14T00:00:00Z',?)").run(expiry);}
 
 test('Reprise : autre connexion avec bail valide non dépossédée ; après expiration une seule reprise',async()=>{
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'meridien-recovery-')),file=path.join(dir,'db.sqlite');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'aegis-recovery-')),file=path.join(dir,'db.sqlite');
   const a=openDatabase(file);migrateUp(a);const b=openDatabase(file);
   try {
     running(a,'live');lock(a,'2099-01-01T00:00:00Z');

@@ -100,14 +100,14 @@ export async function handle(c) {
   // ---- Décisions ----
   if (method === 'GET' && pathname === '/api/v1/decisions') {
     const state = urlObj.searchParams.get('state');
-    if (state && !DECISION_STATES.includes(state)) return sendJson(res, 400, { error: 'state invalide.' });
+    if (state && !DECISION_STATES.includes(state)) return sendJson(res, 400, { error: 'invalid state.' });
     return sendJson(res, 200, { states: DECISION_STATES, policy: DECISION_POLICY, decisions: latestDecisions(db, { state }) });
   }
   if (method === 'POST' && pathname === '/api/v1/decisions/refresh') {
     const principal = authorizeWrite(req, res, 'write:analyses');
     if (!principal) return true;
     const rl = security.checkRateLimit(`decisions:${ip}`, { maxRequests: 6, windowMs: 60_000 });
-    if (!rl.allowed) return sendJson(res, 429, { error: 'Limite atteinte : 6 calculs par minute.' }, { 'Retry-After': String(rl.retryAfterSec) });
+    if (!rl.allowed) return sendJson(res, 429, { error: 'Limit reached: 6 computations per minute.' }, { 'Retry-After': String(rl.retryAfterSec) });
     await readJsonBody(req);
     const out = await ctx.intelligence.refresh({ now });
     audit(principal, 'refresh_decisions', out.as_of);
@@ -117,9 +117,9 @@ export async function handle(c) {
   if (decision) {
     let ticker;
     try { ticker = decodeURIComponent(decision[1]).toUpperCase(); } catch { ticker = ''; }
-    if (!TICKER.test(ticker)) return sendJson(res, 400, { error: 'ticker invalide.' });
+    if (!TICKER.test(ticker)) return sendJson(res, 400, { error: 'invalid ticker.' });
     const detail = decisionDetail(db, ticker);
-    return detail ? sendJson(res, 200, detail) : sendJson(res, 404, { error: 'Aucune décision enregistrée pour ce titre.' });
+    return detail ? sendJson(res, 200, detail) : sendJson(res, 404, { error: 'No decision recorded for this stock.' });
   }
 
   // ---- Portefeuille simulé ----
@@ -154,7 +154,7 @@ export async function handle(c) {
   const orderMatch = pathname.match(/^\/api\/v1\/paper\/orders\/(pord_[a-f0-9]{18})(\/cancel)?$/);
   if (orderMatch && method === 'GET' && !orderMatch[2]) {
     const order = db.prepare('SELECT * FROM paper_orders WHERE id = ?').get(orderMatch[1]);
-    if (!order) return sendJson(res, 404, { error: 'Ordre introuvable.' });
+    if (!order) return sendJson(res, 404, { error: 'Order not found.' });
     return sendJson(res, 200, { order: publicOrder(order), events: db.prepare('SELECT from_status, to_status, session_date, detail, at FROM paper_order_events WHERE order_id = ? ORDER BY seq').all(order.id),
       fills: db.prepare('SELECT session_date, quantity, price, fee, slippage, bar_source FROM paper_fills WHERE order_id = ? ORDER BY session_date').all(order.id) });
   }
@@ -217,10 +217,10 @@ export async function handle(c) {
   if (model) {
     let id;
     try { id = decodeURIComponent(model[1]); } catch { id = ''; }
-    if (!/^[A-Za-z0-9._@:+-]{3,160}$/.test(id)) return sendJson(res, 400, { error: 'Identifiant de modèle invalide.' });
+    if (!/^[A-Za-z0-9._@:+-]{3,160}$/.test(id)) return sendJson(res, 400, { error: 'Invalid model identifier.' });
     if (method === 'GET' && !model[2]) {
       const m = getModel(db, id);
-      return m ? sendJson(res, 200, { model: m }) : sendJson(res, 404, { error: 'Modèle introuvable.' });
+      return m ? sendJson(res, 200, { model: m }) : sendJson(res, 404, { error: 'Model not found.' });
     }
     if (method === 'POST' && model[2]) {
       const principal = authorizeAdmin(req, res, 'admin:jobs');

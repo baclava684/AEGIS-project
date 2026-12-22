@@ -36,7 +36,7 @@ const config = (workers, runIndex) => ({
   validation: { folds: 3, minTrainDates: 120, maxCandidates: 3 },
   portfolio: { mode: 'long_short', topFraction: 0.3, maxWeight: 0.2, longOnly: false },
   costs: { transactionCostBps: 3, slippageBps: 1 },
-  artifactsDir: path.join(os.tmpdir(), `meridien-p4-9-bench-${workers}-${runIndex}-${process.pid}`),
+  artifactsDir: path.join(os.tmpdir(), `aegis-p4-9-bench-${workers}-${runIndex}-${process.pid}`),
 });
 
 async function once(workers, runIndex, bars) {
@@ -75,14 +75,14 @@ for (let r = 0; r < repeats; r += 1) {
     else if (signature !== reference.signature || res.validated !== reference.validated) {
       identical = false;
       const first = res.rows.findIndex((row, i) => JSON.stringify(row) !== JSON.stringify(reference.rows[i]));
-      process.stderr.write(`ÉCART workers=${w} : validés ${res.validated} vs ${reference.validated} ; première ligne différente #${first}\n`
+      process.stderr.write(`MISMATCH workers=${w}: validated ${res.validated} vs ${reference.validated}; first differing line #${first}\n`
         + (() => {
           const x = JSON.stringify(reference.rows[first] ?? null); const y = JSON.stringify(res.rows[first] ?? null);
           let k = 0; while (k < x.length && x[k] === y[k]) k += 1;
-          return `  écart à la position ${k} : référence « ${x.slice(Math.max(0, k - 120), k + 120)} »\n  ce run « ${y.slice(Math.max(0, k - 120), k + 120)} »\n`;
+          return `  mismatch at position ${k}: reference "${x.slice(Math.max(0, k - 120), k + 120)}"\n  this run "${y.slice(Math.max(0, k - 120), k + 120)}"\n`;
         })());
     }
-    process.stderr.write(`workers=${w} run ${r + 1}/${repeats} : ${(res.ms / 1000).toFixed(2)} s, ${res.experiments} expériences\n`);
+    process.stderr.write(`workers=${w} run ${r + 1}/${repeats}: ${(res.ms / 1000).toFixed(2)} s, ${res.experiments} experiments\n`);
   }
 }
 const baseline = median(times[workersList[0]]);
@@ -102,7 +102,7 @@ const report = {
     min_ms: Math.round(Math.min(...times[w])),
     speedup_vs_first_median: Number((baseline / median(times[w])).toFixed(3)),
   })),
-  note: 'Temps mural de engine.run() complet (recherche + validation + rapport) ; seule la recherche est parallélisée.',
+  note: 'Wall-clock time of the full engine.run() (search + validation + report); only the search is parallelized.',
 };
 console.log(JSON.stringify(report, null, 2));
 if (out) fs.writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`);

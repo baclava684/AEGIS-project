@@ -21,8 +21,8 @@ test('Secrets : formats à forte confiance détectés dans les fichiers suivis',
     ['aws-access-key', fake('aws=', 'AK', 'IA', 'ABCDEFGHIJKLMNOP')],
     ['github-token', fake('t = "', 'gh', 'p_', 'a'.repeat(36), '"')],
     ['google-api-key', fake('AI', 'za', 'B'.repeat(35))],
-    ['meridien-api-key', fake('Authorization: Bearer ', 'mrd', '_', 'k'.repeat(40))],
+    ['aegis-api-key', fake('Authorization: Bearer ', 'mrd', '_', 'k'.repeat(40))],
   ];
   for (const [rule, line] of cases) assert.deepEqual(scanText('f.js', line).map((f) => f.rule), [rule], rule);
-  assert.deepEqual(scanText('f.js', 'const key = "mrd_dev_admin_key_replace_in_prod"; const CONSENT_KEY = "meridien_consent_v1";'), []); // gitleaks:allow — marqueurs d’exemple, pas des secrets
+  assert.deepEqual(scanText('f.js', 'const key = "mrd_dev_admin_key_replace_in_prod"; const CONSENT_KEY = "aegis_consent_v1";'), []); // gitleaks:allow — marqueurs d’exemple, pas des secrets
 });

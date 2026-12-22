@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from '../src/config.js';
-import { auditMeridienFeatures, formatRecursiveTable } from '../src/engine/research/biasAudit.js';
+import { auditAegisFeatures, formatRecursiveTable } from '../src/engine/research/biasAudit.js';
 
 const argValue = (name) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -52,17 +52,17 @@ function loadBars(ticker, limit) {
 
 const real = loadBars(TICKER, BARS);
 const bars = real && real.length >= 200 ? real : syntheticBars(BARS);
-const source = bars === real ? `base (${TICKER})` : 'série synthétique de contrôle';
-const result = auditMeridienFeatures(bars);
+const source = bars === real ? `database (${TICKER})` : 'synthetic control series';
+const result = auditAegisFeatures(bars);
 
 if (process.argv.includes('--json')) {
   console.log(JSON.stringify({ source, ...result }, null, 2));
 } else {
-  console.log(`Audit de biais ${result.version} — ${bars.length} séances, ${source}\n`);
+  console.log(`Bias audit ${result.version} — ${bars.length} trading sessions, ${source}\n`);
   for (const [family, audit] of Object.entries(result.families)) {
     console.log(`## ${family}`);
-    console.log(`Anticipation : ${audit.biasedColumns.length ? `DÉTECTÉE (${audit.biasedColumns.join(', ')})` : 'aucune'} sur ${audit.lookahead.columns.length} colonnes, ${audit.lookahead.checkpoints.length} points de contrôle.`);
-    console.log(`Colonnes sensibles à l'amorçage (> 0,1 %) : ${audit.recursiveColumns.length}`);
+    console.log(`Look-ahead: ${audit.biasedColumns.length ? `DETECTED (${audit.biasedColumns.join(', ')})` : 'none'} across ${audit.lookahead.columns.length} columns, ${audit.lookahead.checkpoints.length} checkpoints.`);
+    console.log(`Warm-up sensitive columns (> 0.1%): ${audit.recursiveColumns.length}`);
     if (family === 'technical') console.log(`\n${formatRecursiveTable(audit.recursive)}`);
     console.log('');
   }

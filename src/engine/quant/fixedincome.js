@@ -43,21 +43,21 @@ const DAY_MS = 86400000;
 
 function toDate(value) {
   if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) throw new RangeError('date invalide');
+    if (Number.isNaN(value.getTime())) throw new RangeError('invalid date');
     return value;
   }
   if (typeof value === 'string') {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-    if (!match) throw new RangeError(`date attendue au format YYYY-MM-DD, obtenu ${JSON.stringify(value)}`);
+    if (!match) throw new RangeError(`expected a date in YYYY-MM-DD format, got ${JSON.stringify(value)}`);
     const [, y, m, d] = match;
     const date = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
     if (date.getUTCFullYear() !== Number(y) || date.getUTCMonth() !== Number(m) - 1
       || date.getUTCDate() !== Number(d)) {
-      throw new RangeError(`date calendriaire invalide : ${value}`);
+      throw new RangeError(`invalid calendar date: ${value}`);
     }
     return date;
   }
-  throw new RangeError('date attendue en Date UTC ou chaîne YYYY-MM-DD');
+  throw new RangeError('expected a date as a UTC Date or a YYYY-MM-DD string');
 }
 
 function daysBetween(start, end) {
@@ -75,7 +75,7 @@ function isLeapYear(year) {
  */
 export function yearFraction(start, end, dayCount = DEFAULT_DAY_COUNT) {
   if (!DAY_COUNT_CONVENTIONS.includes(dayCount)) {
-    throw new RangeError(`day_count inconnu ${JSON.stringify(dayCount)} ; attendu l'un de ${DAY_COUNT_CONVENTIONS.join(', ')}`);
+    throw new RangeError(`unknown day_count ${JSON.stringify(dayCount)}; expected one of ${DAY_COUNT_CONVENTIONS.join(', ')}`);
   }
   const s = toDate(start);
   const e = toDate(end);
@@ -119,7 +119,7 @@ function requireFinite(named) {
   for (const [name, value] of Object.entries(named)) {
     if (typeof value === 'number' && Number.isFinite(value)) continue;
     if (Array.isArray(value) && value.every((v) => Number.isFinite(v))) continue;
-    throw new RangeError(`${name} doit être fini, obtenu ${JSON.stringify(value)}`);
+    throw new RangeError(`${name} must be finite, got ${JSON.stringify(value)}`);
   }
 }
 
@@ -133,16 +133,16 @@ function requireFinite(named) {
 export function accruedInterest(face, couponRate, freq, lastCoupon, settlement,
   nextCoupon, dayCount = DEFAULT_DAY_COUNT) {
   requireFinite({ face, coupon_rate: couponRate, freq });
-  if (!(freq > 0)) throw new RangeError(`freq doit être strictement positif, obtenu ${freq}`);
+  if (!(freq > 0)) throw new RangeError(`freq must be strictly positive, got ${freq}`);
   const last = toDate(lastCoupon);
   const settle = toDate(settlement);
   const next = toDate(nextCoupon);
-  if (!(last.getTime() < next.getTime())) throw new RangeError('last_coupon doit précéder next_coupon');
+  if (!(last.getTime() < next.getTime())) throw new RangeError('last_coupon must precede next_coupon');
   if (settle.getTime() < last.getTime() || settle.getTime() > next.getTime()) {
-    throw new RangeError('settlement doit tomber dans [last_coupon, next_coupon]');
+    throw new RangeError('settlement must fall within [last_coupon, next_coupon]');
   }
   if (!DAY_COUNT_CONVENTIONS.includes(dayCount)) {
-    throw new RangeError(`day_count inconnu ${JSON.stringify(dayCount)}`);
+    throw new RangeError(`unknown day_count ${JSON.stringify(dayCount)}`);
   }
   if (settle.getTime() === last.getTime()) return 0;
   if (settle.getTime() === next.getTime()) return (face * couponRate) / freq;
@@ -155,11 +155,11 @@ export function accruedInterest(face, couponRate, freq, lastCoupon, settlement,
 /** Échéancier d'une obligation bullet : périodes 1..n et montants. */
 export function bondCashflows(face, couponRate, nPeriods, freq = 1) {
   requireFinite({ face, coupon_rate: couponRate, freq, n_periods: nPeriods });
-  if (!(face > 0)) throw new RangeError(`face doit être strictement positif, obtenu ${face}`);
+  if (!(face > 0)) throw new RangeError(`face must be strictly positive, got ${face}`);
   if (!Number.isInteger(nPeriods) || nPeriods <= 0) {
-    throw new RangeError(`n_periods doit être un entier strictement positif, obtenu ${nPeriods}`);
+    throw new RangeError(`n_periods must be a strictly positive integer, got ${nPeriods}`);
   }
-  if (!(freq > 0)) throw new RangeError(`freq doit être strictement positif, obtenu ${freq}`);
+  if (!(freq > 0)) throw new RangeError(`freq must be strictly positive, got ${freq}`);
   const periods = Array.from({ length: nPeriods }, (_, i) => i + 1);
   const amounts = new Array(nPeriods).fill((face * couponRate) / freq);
   amounts[nPeriods - 1] += face;
@@ -171,14 +171,14 @@ function discountFactors(ytm, periods, freq, compounding) {
   if (compounding === 'discrete') {
     const periodic = 1 + ytm / freq;
     if (!(periodic > 0)) {
-      throw new RangeError(`l'actualisation discrète exige 1 + ytm/freq > 0, obtenu ${periodic}`);
+      throw new RangeError(`discrete discounting requires 1 + ytm/freq > 0, got ${periodic}`);
     }
     return periods.map((p) => periodic ** -p);
   }
   if (compounding === 'continuous') {
     return periods.map((p) => Math.exp((-ytm * p) / freq));
   }
-  throw new RangeError(`compounding inconnu ${JSON.stringify(compounding)} ; attendu ${COMPOUNDING_CONVENTIONS.join(' | ')}`);
+  throw new RangeError(`unknown compounding ${JSON.stringify(compounding)}; expected ${COMPOUNDING_CONVENTIONS.join(' | ')}`);
 }
 
 /** Valeur actualisée d'une obligation bullet réglée sur une date de coupon. */
@@ -197,12 +197,12 @@ export function ytmSolve(price, face, couponRate, nPeriods, freq = 1,
   compounding = DEFAULT_COMPOUNDING, bracket = [-0.5, 10.0]) {
   const [low, high] = bracket;
   requireFinite({ price, bracket_low: low, bracket_high: high });
-  if (!(low < high)) throw new RangeError(`bracket doit être croissant, obtenu [${low}, ${high}]`);
+  if (!(low < high)) throw new RangeError(`bracket must be increasing, got [${low}, ${high}]`);
   const pvDiff = (y) => bondPrice(face, couponRate, y, nPeriods, freq, compounding) - price;
   const fLow = pvDiff(low);
   const fHigh = pvDiff(high);
   if (!Number.isFinite(fLow) || !Number.isFinite(fHigh) || fLow * fHigh > 0) {
-    throw new RangeError(`aucun rendement dans [${low}, ${high}] ne reprice cette obligation à ${price}`);
+    throw new RangeError(`no yield in [${low}, ${high}] reprices this bond to ${price}`);
   }
   let a = low;
   let b = high;
@@ -244,12 +244,12 @@ export function modifiedDuration(face, couponRate, ytm, nPeriods, freq = 1,
 export function keyRateDuration(face, couponRate, ytm, nPeriods, freq = 1,
   keyRates = DEFAULT_KEY_RATE_TENORS, compounding = DEFAULT_COMPOUNDING) {
   if (!Array.isArray(keyRates) || keyRates.length === 0) {
-    throw new RangeError('key_rates doit contenir au moins un tenor');
+    throw new RangeError('key_rates must contain at least one tenor');
   }
   requireFinite({ key_rates: keyRates });
   for (let i = 1; i < keyRates.length; i += 1) {
     if (!(keyRates[i] > keyRates[i - 1])) {
-      throw new RangeError(`key_rates doit être strictement croissants, obtenu ${JSON.stringify(keyRates)}`);
+      throw new RangeError(`key_rates must be strictly increasing, got ${JSON.stringify(keyRates)}`);
     }
   }
   const { periods, amounts } = bondCashflows(face, couponRate, nPeriods, freq);
@@ -314,7 +314,7 @@ export function dv01(face, couponRate, ytm, nPeriods, freq = 1,
  */
 export function effectiveDuration(reprice, yieldLevel, bump = 1e-4) {
   requireFinite({ yield_level: yieldLevel, bump });
-  if (!(bump > 0)) throw new RangeError(`bump doit être strictement positif, obtenu ${bump}`);
+  if (!(bump > 0)) throw new RangeError(`bump must be strictly positive, got ${bump}`);
   const base = reprice(yieldLevel);
   if (base === 0) throw new RangeError('base price is zero; effective duration is undefined');
   const down = reprice(yieldLevel - bump);
@@ -472,23 +472,23 @@ function nelderMead(fn, x0, { lo, hi, xatol = 1e-10, fatol = 1e-18, maxiter = 40
 export function fitYieldCurve(maturities, yields, model = 'svensson',
   decayBounds = CURVE_DECAY_BOUNDS, gridPoints = CURVE_DECAY_GRID) {
   if (model !== 'nelson_siegel' && model !== 'svensson') {
-    throw new RangeError(`modèle de courbe inconnu ${JSON.stringify(model)} ; attendu 'nelson_siegel' ou 'svensson'`);
+    throw new RangeError(`unknown curve model ${JSON.stringify(model)}; expected 'nelson_siegel' or 'svensson'`);
   }
   if (!Array.isArray(maturities) || !Array.isArray(yields)
     || maturities.length !== yields.length) {
-    throw new RangeError('maturities et yields doivent être 1-D de même longueur');
+    throw new RangeError('maturities and yields must be 1-D with the same length');
   }
   requireFinite({ maturities, yields });
   if (maturities.some((t) => !(t > 0))) throw new RangeError('maturities must be strictly positive');
   const nDecay = model === 'nelson_siegel' ? 1 : 2;
   const nParams = 2 * nDecay + 2;
   if (maturities.length < nParams) {
-    throw new RangeError(`${model} a ${nParams} paramètres mais seulement ${maturities.length} observations`);
+    throw new RangeError(`${model} has ${nParams} parameters but only ${maturities.length} observations`);
   }
   const [low, high] = decayBounds;
   requireFinite({ decay_bounds: [low, high] });
   if (!(0 < low && low < high)) {
-    throw new RangeError(`decay_bounds doit satisfaire 0 < low < high, obtenu [${low}, ${high}]`);
+    throw new RangeError(`decay_bounds must satisfy 0 < low < high, got [${low}, ${high}]`);
   }
   const grid = geomspace(low, high, gridPoints);
   let bestSsr = Infinity;

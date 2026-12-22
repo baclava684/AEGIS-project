@@ -18,28 +18,28 @@ export function createAuthorizers({ security, config }) {
     const principal = security.authenticateRequest(req);
     if (principal) {
       if (!security.isSafeMethod(req) && principal.via === 'session' && !security.csrfOk(req)) {
-        sendJson(res, 403, { error: 'En-tête X-Requested-With: meridien-spa requis pour une écriture par session.' });
+        sendJson(res, 403, { error: 'Header X-Requested-With: aegis-spa required for a session write.' });
         return null;
       }
       if (!security.hasScope(principal, scope)) {
-        sendJson(res, 403, { error: `Scope ${scope} requis.` });
+        sendJson(res, 403, { error: `Scope ${scope} required.` });
         return null;
       }
       const rl = security.checkRateLimit(`write:${principal.id}`, { maxRequests: rateLimit, windowMs });
       if (!rl.allowed) {
-        sendJson(res, 429, { error: 'Rate limit dépassé pour cette clé.' }, { 'Retry-After': String(rl.retryAfterSec) });
+        sendJson(res, 429, { error: 'Rate limit exceeded for this key.' }, { 'Retry-After': String(rl.retryAfterSec) });
         return null;
       }
       return principal;
     }
     if (requireAuth()) {
-      sendJson(res, 401, { error: 'Authentification requise (Authorization: Bearer <clé API> ou session).' });
+      sendJson(res, 401, { error: 'Authentication required (Authorization: Bearer <API key> or session).' });
       return null;
     }
     const ip = getClientIp(req, config.trustProxy);
     const rl = security.checkRateLimit(`write-demo:${ip}`, { maxRequests: rateLimit, windowMs });
     if (!rl.allowed) {
-      sendJson(res, 429, { error: 'Rate limit dépassé.' }, { 'Retry-After': String(rl.retryAfterSec) });
+      sendJson(res, 429, { error: 'Rate limit exceeded.' }, { 'Retry-After': String(rl.retryAfterSec) });
       return null;
     }
     return { id: 'local-demo', actor: `local-demo:${ip}`, scopes: [], via: 'demo', anonymous: true };
@@ -49,20 +49,20 @@ export function createAuthorizers({ security, config }) {
   function authorizeAdmin(req, res, scope = 'admin:jobs') {
     const principal = security.authenticateRequest(req);
     if (!principal) {
-      sendJson(res, 401, { error: 'Clé API requise.' });
+      sendJson(res, 401, { error: 'API key required.' });
       return null;
     }
     if (!security.isSafeMethod(req) && principal.via === 'session' && !security.csrfOk(req)) {
-      sendJson(res, 403, { error: 'En-tête X-Requested-With: meridien-spa requis pour une écriture par session.' });
+      sendJson(res, 403, { error: 'Header X-Requested-With: aegis-spa required for a session write.' });
       return null;
     }
     if (!security.hasScope(principal, scope)) {
-      sendJson(res, 403, { error: `Scope ${scope} requis.` });
+      sendJson(res, 403, { error: `Scope ${scope} required.` });
       return null;
     }
     const rl = security.checkRateLimit(`admin:${principal.id}`, { maxRequests: 120, windowMs: 60_000 });
     if (!rl.allowed) {
-      sendJson(res, 429, { error: 'Rate limit clé API dépassé.' }, { 'Retry-After': String(rl.retryAfterSec) });
+      sendJson(res, 429, { error: 'API key rate limit exceeded.' }, { 'Retry-After': String(rl.retryAfterSec) });
       return null;
     }
     return principal;

@@ -160,7 +160,7 @@
         <div class="l-stack" style="gap:12px;">
           ${panel(t('risk.protection'), `<p>${t('risk.protectionNote')}</p>${!state ? '' : writer ? `<form id="risk-protect" class="l-stack" style="gap:10px;"><div class="c-field"><label for="rk-reason">${t('risk.reasonField')}</label><input id="rk-reason" minlength="5" maxlength="500" required></div><div class="c-list__row" style="justify-content:flex-start;">${state === 'active' ? `<button class="c-btn c-btn--danger" value="suspend">${t('risk.suspend')}</button>` : ''}${state !== 'shutdown' ? `<button class="c-btn c-btn--danger" value="shutdown">${t('risk.shutdown')}</button>` : ''}${state !== 'active' && admin ? `<button class="c-btn c-btn--primary" value="resume">${t('risk.resume')}</button>` : ''}</div></form>` : loginHint('write:analyses')}`)}
           ${panel(t('risk.limits'), r.exposure ? limitBars(r.exposure.limits) : `<p>${t('risk.limitsEmpty')}</p>`)}
-          ${r.exposure ? sharePanel(t('risk.exposure'), r.exposure.sectors.map((x) => ({ label: x.sector || t('risk.unknownSector'), pct: x.weight_pct }))) : ''}
+          ${r.exposure ? sharePanel(t('risk.exposure'), r.exposure.sectors.map((x) => ({ label: x.sector ? storedText(x.sector) : t('risk.unknownSector'), pct: x.weight_pct }))) : ''}
           ${policyPanel(r.policy, admin)}
         </div>
       </div>

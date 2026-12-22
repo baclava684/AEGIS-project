@@ -19,7 +19,7 @@ function jsonResponse(status, body) {
 }
 
 async function startApp({ masterKey = MASTER, enableLiveFetch = false, fetchImpl, fmpApiKey = '' } = {}) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-providers-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-providers-'));
   const ctx = await createAppContext({
     startScheduler: false, skipSeed: true, skipBootstrapSync: true, silentLogs: true,
     fetchImpl: fetchImpl || (async () => jsonResponse(404, {})),
@@ -56,7 +56,7 @@ test('SecretBox : aller-retour, falsification, substitution de ligne et mauvaise
   assert.equal(masterKeyStatus('abc'), 'invalid');
   assert.equal(masterKeyStatus(MASTER), 'ok');
   assert.equal(masterKeyStatus(crypto.randomBytes(32).toString('hex')), 'ok');
-  assert.throws(() => new SecretBox({ masterKey: 'abc' }), /Clé maîtresse/);
+  assert.throws(() => new SecretBox({ masterKey: 'abc' }), /[Mm]aster key/);
 
   const box = new SecretBox({ masterKey: MASTER });
   const ref = { providerId: 'fmp', credentialId: 'pcred_a' };
@@ -86,8 +86,8 @@ test('SecretBox : aller-retour, falsification, substitution de ligne et mauvaise
 });
 
 test('Validation et classification des tests fournisseurs sans divulgation', () => {
-  assert.throws(() => validateSecretInput(undefined), /requis/);
-  assert.throws(() => validateSecretInput('court'), /entre 8/);
+  assert.throws(() => validateSecretInput(undefined), /required/);
+  assert.throws(() => validateSecretInput('court'), /between 8/);
   assert.throws(() => validateSecretInput('avec espace interne'), /ASCII/);
   assert.throws(() => validateSecretInput('é'.repeat(10)), /ASCII/);
   assert.equal(validateSecretInput(`  ${SECRET}\n`), SECRET);
@@ -239,7 +239,7 @@ test('Test fournisseur : ENABLE_LIVE_FETCH=false n’émet aucune requête ; ré
 });
 
 test('Adaptateur FMP : clé du registre relue à chaque appel, sans clé → erreur explicite sans réseau', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-fmp-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-fmp-'));
   const { openDatabase } = await import('../src/db/database.js');
   const { migrateUp } = await import('../src/db/migrator.js');
   const db = openDatabase(path.join(tmp, 'db.sqlite'));
@@ -253,7 +253,7 @@ test('Adaptateur FMP : clé du registre relue à chaque appel, sans clé → err
       fetchImpl: async (url, init) => { headers.push(init.headers.apikey); return jsonResponse(200, [{ symbol: 'AAPL', price: 10, timestamp: 1765800000 }]); },
       resolveSecret: () => current,
     });
-    await assert.rejects(adapters.quotes_fmp('AAPL'), /Admin › Fournisseurs/);
+    await assert.rejects(adapters.quotes_fmp('AAPL'), /Admin › Providers/);
     assert.equal(headers.length, 0);
     current = { value: 'stored_key_1', origin: 'stored' };
     await adapters.quotes_fmp('AAPL').catch(() => {});
@@ -270,7 +270,7 @@ test('Production : PROVIDER_SECRETS_KEY invalide ou réutilisée refusée', () =
   const base = { appEnv: 'production', vaultPath: '/srv/vault', vaultBackupDir: '/srv/backup', sessionSecret: crypto.randomBytes(32).toString('hex'), defaultAdminApiKey: crypto.randomBytes(32).toString('hex'), requireAuthForWrites: true, cookieSecure: true, vaultMode: 'filesystem', newsRssUrls: [], yahooChartUrls: [] };
   assert.ok(!productionConfigErrors({ ...base, providerSecretsKey: MASTER }).some((m) => m.includes('PROVIDER_SECRETS_KEY')));
   assert.ok(productionConfigErrors({ ...base, providerSecretsKey: 'faible' }).some((m) => m.includes('PROVIDER_SECRETS_KEY')));
-  assert.ok(productionConfigErrors({ ...base, providerSecretsKey: base.sessionSecret }).some((m) => m.includes('distincte')));
+  assert.ok(productionConfigErrors({ ...base, providerSecretsKey: base.sessionSecret }).some((m) => m.includes('distinct from')));
 });
 
 test('Sources : réassignation à chaud conservée et flux de résultats sous licence indépendant de FMP', async (t) => {

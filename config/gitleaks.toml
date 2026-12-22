@@ -1,24 +1,30 @@
-# Configuration gitleaks du dépôt — utilisée par la CI (job `secrets`) et
-# reproductible localement : `gitleaks git --config config/gitleaks.toml .`
+# Repository gitleaks configuration: used by CI (job `secrets`) and
+# reproducible locally: `gitleaks git --config config/gitleaks.toml .`
 #
-# Étendue aux règles par défaut ; seule allowance : la baseline revue de
-# detect-secrets (voir docs/AUDIT-2026-12-21.md §2.3). Ce fichier ne contient
-# que des empreintes SHA-1 non réversibles de faux positifs examinés un à un,
-# jamais de secret. Deux barrières complémentaires :
-#   - `scripts/audit-static.js` valide le schéma de la baseline à chaque exécution
-#     (chaque `hashed` doit être une empreinte hexadécimale de 40 caractères) ;
-#   - `scripts/check-secrets.js` (verify:all) le scanne toujours pour les formats
-#     à forte confiance (PEM, AWS, jetons…).
-# Une clé réelle collée dans ce fichier serait donc détectée par l'une des deux.
+# Extends the default rules; the only allowance is the reviewed detect-secrets
+# baseline (see docs/AUDIT-2026-12-21.md §2.3). That file contains only
+# non-reversible SHA-1 hashes of false positives reviewed one by one,
+# never a secret. Two complementary barriers:
+#   - `scripts/audit-static.js` validates the baseline schema on every run
+#     (each `hashed` must be a 40-character hexadecimal hash);
+#   - `scripts/check-secrets.js` (verify:all) still scans it for high-confidence
+#     formats (PEM, AWS, tokens…).
+# A real key pasted into that file would therefore be detected by one of the two.
 [extend]
 useDefault = true
 
 [[allowlists]]
-description = "Baseline revue detect-secrets : empreintes de faux positifs documentés (AUDIT-2026-12-21.md)"
+description = "Reviewed detect-secrets baseline: hashes of documented false positives (AUDIT-2026-12-21.md)"
 paths = ['''config/detect-secrets-baseline\.json''']
 
 [[allowlists]]
-description = "Faux positif revu : clé volontairement invalide d'un test de refus (vault REST), jamais une clé réelle"
+description = "Reviewed false positive: deliberately invalid key of a rejection test (REST vault), never a real key"
 condition = "AND"
 paths = ['''^tests/120-vault-settings-sync\.test\.js$''']
 regexes = ['''^mauvaise-cle-123$''']
+
+[[allowlists]]
+description = "Reviewed false positive: name of a localStorage entry (cookie consent), not a secret. One historical commit only"
+condition = "AND"
+commits = ["3a9b94f63e39f7071e8d76a0cc41de88e76d23a5"]
+regexes = ['''^[a-z]+_consent_v1$''']

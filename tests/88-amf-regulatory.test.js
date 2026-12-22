@@ -79,7 +79,7 @@ test('AMF : pagination jusqu’au total, puis arrêt', async () => {
 });
 
 test('AMF : ingestion live idempotente, filtrée par ISIN suivis, lecture API paginée', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-amf-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-amf-'));
   const ctx = await createAppContext({
     startScheduler: false, silentLogs: true, skipBootstrapSync: true, skipRecovery: true,
     configOverrides: {

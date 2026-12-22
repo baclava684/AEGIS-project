@@ -168,7 +168,7 @@ export function ossDefinitions(bars) {
         // Mesure impossible : on reste dans l'état précédent plutôt que de supposer le calme.
         return (t, { state }) => { const v = turbulence(t); return threshold === null || v === null ? state.exposure ?? 0 : v > threshold ? 0 : 1; };
       }) },
-    volatility_target: { role: 'protection', parameters: { ...P.volatility_target, origin: 'signal de volatilité validé par AEGIS' },
+    volatility_target: { role: 'protection', parameters: { ...P.volatility_target, origin: 'volatility signal validated by AEGIS' },
       build: overlay(panel, () => (t, { state }) => {
         const w = windowReturns(panel, t, P.volatility_target.lookback);
         if (!w) return state.exposure ?? 0;

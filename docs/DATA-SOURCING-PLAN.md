@@ -1,114 +1,114 @@
-# Plan d'approvisionnement en données — toutes les options
+# Data sourcing plan — all options
 
-Relevé du 2026-12-16. Statuts :
-- **Testé** : requête réelle réussie depuis cette session.
-- **Doc** : offre lue sur la page officielle du fournisseur, sans appel réel.
-- **nv** : non vérifié.
+Recorded on 2026-12-16. Statuses:
+- **Tested**: real request succeeded from this session.
+- **Doc**: offer read on the provider's official page, without a real call.
+- **nv**: not verified.
 
-Aucun compte n'a été créé et aucune condition acceptée : ces deux actions reviennent au propriétaire. Les prix
-sont mensuels, hors remise annuelle, tels qu'affichés le jour du relevé.
+No account was created and no terms accepted: both actions belong to the owner. Prices
+are monthly, excluding annual discounts, as displayed on the day of recording.
 
-## 1. Ce que l'algorithme consomme
+## 1. What the algorithm consumes
 
-D'après `src/engine/pipeline.js` et les migrations :
+According to `src/engine/pipeline.js` and the migrations:
 
-| Couche / besoin | Table | Champs critiques |
+| Layer / need | Table | Critical fields |
 |---|---|---|
-| Cours (référence, volatilité, backtests) | `quotes_daily` | OHLCV journalier, clôture attestée, historique long |
-| `fondamentaux` | `earnings` | CA, BPA, FCF, dette nette, marge EBIT, PER, **date de publication** (point-in-time), **consensus** `revenue_est` / `eps_est` |
-| `dividendes` | `dividends` | annonce, détachement, paiement, montant |
-| `macro` | `macro_signals` | taux de change ; à enrichir : taux, inflation |
-| `actualites`, `politique` | `news`, `regulatory_publications` | articles datés, rattachés à un titre |
-| `secteur` | — | signal relatif point-in-time (ADR-013) : indices ou ETF sectoriels |
-| Initiés, élus | `insider_transactions`, `political_disclosures` | déclarations officielles |
-| `discord` | `discord_forecasts` | bot officiel ou export autorisé |
-| Référentiel | `companies` | ISIN, LEI, secteur, devise |
+| Prices (reference, volatility, backtests) | `quotes_daily` | daily OHLCV, attested close, long history |
+| `fondamentaux` | `earnings` | revenue, EPS, FCF, net debt, EBIT margin, P/E, **publication date** (point-in-time), **consensus** `revenue_est` / `eps_est` |
+| `dividendes` | `dividends` | announcement, ex-dividend date, payment, amount |
+| `macro` | `macro_signals` | exchange rates; to be enriched: interest rates, inflation |
+| `actualites`, `politique` | `news`, `regulatory_publications` | dated items, linked to a stock |
+| `secteur` | — | point-in-time relative signal (ADR-013): sector indices or ETFs |
+| Insiders, elected officials | `insider_transactions`, `political_disclosures` | official disclosures |
+| `discord` | `discord_forecasts` | official bot or authorized export |
+| Reference data | `companies` | ISIN, LEI, sector, currency |
 
-## 2. Sources gratuites et officielles
+## 2. Free and official sources
 
-| Besoin | Source | Statut | Notes |
+| Need | Source | Status | Notes |
 |---|---|---|---|
-| Change | BCE Data Portal, série EXR | **Intégré, testé** | Licence SEBC : citer la source |
-| Taux, inflation | BCE : €STR (`EST`), courbe AAA 10 ans (`YC`), HICP (`ICP`) | **Testé** | Même API et même licence que EXR. Le 2026-12-15 : €STR 2,443 %, 10 ans 3,16 % ; HICP (dernière observation 2025-12, sur la série relevée) 1,9 %. Ajout simple au job `ingest_macro` |
-| Information réglementée FR | AMF Info-financière (DILA) | **Intégré, testé** | Licence Ouverte 2.0 |
-| Fondamentaux annuels UE cotés | filings.xbrl.org (rapports ESEF, XBRL International) | **Testé** | API JSON:API, faits IFRS au format xBRL-JSON. Annuel seulement. TotalEnergies : 8 dépôts, dont l'exercice 2025 publié le 2026-03-27. Pas d'Allemagne ni d'Irlande. Licence du site **nv** |
-| Fondamentaux US trimestriels | SEC `companyfacts` (XBRL) | Doc | Gratuit, User-Agent avec contact réel obligatoire : même blocage que Form 4 |
-| Initiés US | SEC Form 4 | Intégré, **bloqué** | Contact `SEC_CONTACT_EMAIL` manquant |
-| Initiés FR (MAR art. 19) | AMF BDIF | nv | Pas d'API documentée trouvée ; pas dans les jeux Info-financière |
-| Référentiel LEI ↔ ISIN | GLEIF API | Doc | Gratuit, sans clé, données CC0 |
-| Référentiel ticker ↔ ISIN | OpenFIGI | Doc | Gratuit, sans clé, débit limité |
-| Macro UE | Eurostat, OCDE | Doc | Gratuit, sans clé |
-| Macro US / mondiale | FRED | Doc | Gratuit mais **clé personnelle** : compte requis |
-| Macro FR | INSEE, Banque de France Webstat | Doc | Compte et clé gratuits requis |
-| Actualités ouvertes | GDELT DOC API | **Testé** (réponse 429) | Gratuit, limite 1 requête / 5 s, couverture mondiale multilingue. À appeler depuis l'hôte de production, pas via un proxy partagé |
-| Consensus compilé par l'émetteur | Pages « consensus » de certains émetteurs (ex. document « Consensus des analystes » diffusé via publicnow) | Doc | Officiel et gratuit, mais par société, irrégulier, PDF ; pas une API |
+| FX | ECB Data Portal, EXR series | **Integrated, tested** | ESCB license: cite the source |
+| Rates, inflation | ECB: €STR (`EST`), 10-year AAA curve (`YC`), HICP (`ICP`) | **Tested** | Same API and same license as EXR. On 2026-12-15: €STR 2.443%, 10-year 3.16%; HICP (last observation 2025-12, on the series recorded) 1.9%. Simple addition to the `ingest_macro` job |
+| French regulated information | AMF Info-financière (DILA) | **Integrated, tested** | Licence Ouverte 2.0 |
+| Annual fundamentals of listed EU companies | filings.xbrl.org (ESEF reports, XBRL International) | **Tested** | JSON:API, IFRS facts in xBRL-JSON format. Annual only. TotalEnergies: 8 filings, including fiscal year 2025 published on 2026-03-27. No Germany or Ireland. Site license **nv** |
+| Quarterly US fundamentals | SEC `companyfacts` (XBRL) | Doc | Free, User-Agent with a real contact required: same blocker as Form 4 |
+| US insiders | SEC Form 4 | Integrated, **blocked** | `SEC_CONTACT_EMAIL` contact missing |
+| French insiders (MAR art. 19) | AMF BDIF | nv | No documented API found; not in the Info-financière datasets |
+| LEI ↔ ISIN reference data | GLEIF API | Doc | Free, no key, CC0 data |
+| Ticker ↔ ISIN reference data | OpenFIGI | Doc | Free, no key, limited rate |
+| EU macro | Eurostat, OECD | Doc | Free, no key |
+| US / global macro | FRED | Doc | Free but **personal key**: account required |
+| French macro | INSEE, Banque de France Webstat | Doc | Free account and key required |
+| Open news | GDELT DOC API | **Tested** (429 response) | Free, limit of 1 request / 5 s, multilingual worldwide coverage. To be called from the production host, not through a shared proxy |
+| Consensus compiled by the issuer | "Consensus" pages of some issuers (e.g. the "Consensus des analystes" document distributed via publicnow) | Doc | Official and free, but per company, irregular, PDF; not an API |
 
-**Ce qui n'existe pas gratuitement sous licence claire :** cours historiques longs Euronext, consensus
-d'analystes européens structuré, indices sectoriels STOXX 600.
+**What does not exist for free under a clear license:** long Euronext price history, structured
+European analyst consensus, STOXX 600 sector indices.
 
-## 3. Sources gratuites non officielles (prototypage uniquement)
+## 3. Unofficial free sources (prototyping only)
 
-| Source | Couvre | Limite |
+| Source | Covers | Limitation |
 |---|---|---|
-| Stooq | Cours EOD, indices | Conditions non publiées (page 404) ; non officielle |
-| Yahoo `query1` | Cours, dividendes, calendrier, consensus de base | Les CGU limitent l'accès automatisé ; aucune licence d'API ; peut cesser sans préavis |
-| ABC Bourse, Zonebourse, Boursorama | Cours, consensus affichés | ABC Bourse interdit explicitement la récupération automatique ; les autres CGU sont nv. **Ne pas scraper** |
+| Stooq | EOD prices, indices | Terms not published (404 page); unofficial |
+| Yahoo `query1` | Prices, dividends, calendar, basic consensus | The terms of use restrict automated access; no API license; may stop without notice |
+| ABC Bourse, Zonebourse, Boursorama | Displayed prices, consensus | ABC Bourse explicitly forbids automated retrieval; the other terms are nv. **Do not scrape** |
 
-Méridien garde Stooq et Yahoo en repli. Leurs lignes sont étiquetées par source, et la production refuse
-les données de démonstration, mais pas ces sources : elles restent marquées « non officielles » dans
+AEGIS keeps Stooq and Yahoo as fallbacks. Their rows are labeled by source, and production refuses
+demo data, but not these sources: they remain marked "unofficial" in
 `docs/DATA_PROVIDER_MATRIX.md`.
 
-## 4. Offres payantes (pages officielles lues le 2026-12-16)
+## 4. Paid offers (official pages read on 2026-12-16)
 
-| Fournisseur | Gratuit | Moins cher | Couvre | Consensus | Euronext réel |
+| Provider | Free | Cheapest | Covers | Consensus | Real Euronext |
 |---|---|---|---|---|---|
-| **EODHD** | 20 appels/j, 1 an | EOD €19,99 ; Fundamentals €59,99 ; All-in-One €99,99 | Cours 30+ ans, dividendes, fondamentaux, calendrier, news | Non listé (à tester) | Oui (70+ places), Paris nv |
-| **FMP** | 250 appels/j, surtout US | $29 / $69 / $139 | Tout, dont estimations | **Euronext complet seulement à $139** (Ultimate) | Seulement en Ultimate |
-| **Twelve Data** | 800 appels/j, US | Grow $29 ; Pro $99 | EOD mondial, dividendes, calendrier ; états financiers dès $99 | Ultra ≥ $329 | Oui dès $29 (EOD) |
-| Marketstack | 100 req/mois | $9,99 | Cours, dividendes | Non | Paris nv |
-| Tiingo | 1 000 req/j | $30 | Cours, news (surtout US) | Non | nv |
-| Finnhub | US seulement | $3 500 pour le mondial | Complet | Oui | Seulement à $3 500 |
-| Massive (ex-Polygon), Alpaca | — | $29 / $99 | US seulement | Non | Non |
-| Interactive Brokers | Différé 15 min | Euronext L1 €91,50 | Temps réel | Non | Oui, cher pour de l'EOD |
-| Euronext NextHistory | — | Sur devis | Source primaire EOD et ajustements | Non | Oui |
-| LSEG, Bloomberg, FactSet, S&P, Morningstar | — | Sur devis, institutionnel (nv) | Complet, consensus I/B/E/S, etc. | Oui | Oui |
+| **EODHD** | 20 calls/day, 1 year | EOD €19.99; Fundamentals €59.99; All-in-One €99.99 | 30+ years of prices, dividends, fundamentals, calendar, news | Not listed (to be tested) | Yes (70+ exchanges), Paris nv |
+| **FMP** | 250 calls/day, mostly US | $29 / $69 / $139 | Everything, including estimates | **Full Euronext only at $139** (Ultimate) | Only in Ultimate |
+| **Twelve Data** | 800 calls/day, US | Grow $29; Pro $99 | Global EOD, dividends, calendar; financial statements from $99 | Ultra ≥ $329 | Yes from $29 (EOD) |
+| Marketstack | 100 req/month | $9.99 | Prices, dividends | No | Paris nv |
+| Tiingo | 1,000 req/day | $30 | Prices, news (mostly US) | No | nv |
+| Finnhub | US only | $3,500 for global | Complete | Yes | Only at $3,500 |
+| Massive (ex-Polygon), Alpaca | — | $29 / $99 | US only | No | No |
+| Interactive Brokers | 15 min delayed | Euronext L1 €91.50 | Real time | No | Yes, expensive for EOD |
+| Euronext NextHistory | — | Quote on request | Primary source for EOD and adjustments | No | Yes |
+| LSEG, Bloomberg, FactSet, S&P, Morningstar | — | Quote on request, institutional (nv) | Complete, I/B/E/S consensus, etc. | Yes | Yes |
 
-Licences : tous les plans « personnels » interdisent l'affichage à des tiers. Une plateforme ouverte à
-d'autres utilisateurs demande un plan « Business » ou une licence de redistribution.
+Licenses: all "personal" plans forbid display to third parties. A platform open to
+other users requires a "Business" plan or a redistribution license.
 
-OpenBB v5 ne fournit pas de données. C'est un agrégateur de sources surtout publiques (BCE, FRED, SEC, OCDE…) ;
-ses connecteurs FMP, Tiingo, Alpha Vantage et yfinance ont été retirés.
+OpenBB v5 does not provide data. It is an aggregator of mostly public sources (ECB, FRED, SEC, OECD…);
+its FMP, Tiingo, Alpha Vantage and yfinance connectors were removed.
 
-## 5. Recommandation par budget
+## 5. Recommendation by budget
 
-**0 €** (faisable maintenant, sans compte) :
-1. Ajouter €STR, le taux 10 ans et le HICP de la BCE à la couche `macro` : même adaptateur, même licence.
-2. Intégrer les fondamentaux annuels ESEF (filings.xbrl.org), en rattachant les émetteurs par LEI, que le flux
-   AMF fournit déjà. Le point-in-time est assuré par la date de publication du dépôt.
-3. Ajouter GLEIF (LEI) et OpenFIGI (ISIN ↔ ticker) au référentiel `companies`.
-4. Ajouter GDELT comme 4e source d'actualités, en respectant la limite de 1 requête / 5 s.
-5. Débloquer la SEC (Form 4 et `companyfacts`) : il suffit d'un contact réel dans `SEC_CONTACT_EMAIL`.
+**€0** (doable now, without an account):
+1. Add €STR, the 10-year rate and the ECB HICP to the `macro` layer: same adapter, same license.
+2. Integrate ESEF annual fundamentals (filings.xbrl.org), linking issuers by LEI, which the AMF
+   feed already provides. Point-in-time is ensured by the filing's publication date.
+3. Add GLEIF (LEI) and OpenFIGI (ISIN ↔ ticker) to the `companies` reference data.
+4. Add GDELT as a 4th news source, respecting the limit of 1 request / 5 s.
+5. Unblock the SEC (Form 4 and `companyfacts`): a real contact in `SEC_CONTACT_EMAIL` is enough.
 
-Limite de ce palier : pas de consensus, cours Euronext non officiels, pas de trimestriel UE.
+Limitation of this tier: no consensus, unofficial Euronext prices, no EU quarterly data.
 
-**~20–30 €/mois** : EODHD EOD (€19,99) **ou** Twelve Data Grow ($29).
-- Cours Euronext longs et ajustés, dividendes, calendrier (Twelve Data). Remplace Stooq et Yahoo.
-- C'est le meilleur gain par euro : les cours alimentent la référence des prévisions, les backtests, et
-  rendent possible la couche `secteur` via des ETF sectoriels UCITS.
+**~€20–30/month**: EODHD EOD (€19.99) **or** Twelve Data Grow ($29).
+- Long, adjusted Euronext prices, dividends, calendar (Twelve Data). Replaces Stooq and Yahoo.
+- This is the best gain per euro: prices feed the forecast reference and the backtests, and
+  make the `secteur` layer possible through UCITS sector ETFs.
 
-**~60–140 €/mois** :
-- EODHD All-in-One (€99,99) : cours, fondamentaux, calendrier, news. Le consensus est à vérifier sur
-  l'essai avant d'acheter.
-- **ou** FMP Ultimate ($139) : seule offre de ce relevé qui annonce un consensus Euronext complet.
-- Les deux ensemble dépassent le besoin : n'en prendre qu'un.
+**~€60–140/month**:
+- EODHD All-in-One (€99.99): prices, fundamentals, calendar, news. The consensus should be checked on
+  the trial before buying.
+- **or** FMP Ultimate ($139): the only offer in this record that advertises full Euronext consensus.
+- Both together exceed the need: take only one.
 
-## 6. Ce qui demande le propriétaire
+## 6. What requires the owner
 
-- **Un contact SEC** (`SEC_CONTACT_EMAIL`).
-- **Le choix et la souscription d'un plan payant**, si souhaité. Ensuite, saisir la clé dans
-  Admin › Fournisseurs : elle est chiffrée au repos.
-- **Une clé FRED / INSEE / Webstat**, si ces séries sont voulues.
-- **L'acceptation éventuelle de la licence gratuite** de Trading Agent Data. Ce service est connecté à cette
-  session : il couvre les comptes annuels INPI (France, annuel, souvent comptes sociaux) et la SEC.
-  Utiliser ses données vaut acceptation de sa licence ; il n'a donc pas été interrogé au-delà de sa
-  couverture.
+- **An SEC contact** (`SEC_CONTACT_EMAIL`).
+- **Choosing and subscribing to a paid plan**, if desired. Then enter the key in
+  Admin › Providers: it is encrypted at rest.
+- **A FRED / INSEE / Webstat key**, if these series are wanted.
+- **Possible acceptance of the free license** of Trading Agent Data. This service is connected to this
+  session: it covers INPI annual accounts (France, annual, often parent-company accounts) and the SEC.
+  Using its data amounts to accepting its license; it was therefore not queried beyond its
+  coverage.

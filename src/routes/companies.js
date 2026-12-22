@@ -77,15 +77,15 @@ export async function handle(c) {
     const principal = authorizeWrite(req, res, 'write:analyses');
     if (!principal) return true;
     const body = await readJsonBody(req, 4096);
-    if (!body || typeof body !== 'object' || Array.isArray(body)) return sendJson(res, 400, { error: 'Objet JSON requis.' });
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return sendJson(res, 400, { error: 'JSON object required.' });
     const ticker = String(body.ticker || '').trim().toUpperCase();
     const name = String(body.name || '').trim().slice(0, 120);
-    const sector = String(body.sector || 'Autre').trim().slice(0, 80);
+    const sector = String(body.sector || 'Other').trim().slice(0, 80);
     const country = String(body.country || (ticker.endsWith('.PA') ? 'FR' : 'US')).trim().toUpperCase().slice(0, 2);
     const currency = String(body.currency || (country === 'US' ? 'USD' : 'EUR')).trim().toUpperCase().slice(0, 3);
     const watchlist = body.watchlist === false ? 0 : 1;
     if (!/^[A-Z0-9.^_-]{1,24}$/.test(ticker) || !name || !/^[A-Z]{2}$/.test(country) || !/^[A-Z]{3}$/.test(currency)) {
-      return sendJson(res, 400, { error: 'Champs invalides (ticker, name, country ISO-2, currency ISO-3).' });
+      return sendJson(res, 400, { error: 'Invalid fields (ticker, name, country ISO-2, currency ISO-3).' });
     }
     const now = new Date().toISOString();
     const existing = db.prepare('SELECT * FROM companies WHERE ticker = ?').get(ticker);
@@ -105,9 +105,9 @@ export async function handle(c) {
     if (!principal) return true;
     const ticker = decodeURIComponent(watchlistMatch[1]).toUpperCase();
     const existing = db.prepare('SELECT ticker FROM companies WHERE ticker = ?').get(ticker);
-    if (!existing) return sendJson(res, 404, { error: `Société introuvable : ${ticker}` });
+    if (!existing) return sendJson(res, 404, { error: `Company not found: ${ticker}` });
     const body = await readJsonBody(req, 1024);
-    if (typeof body?.watchlist !== 'boolean') return sendJson(res, 400, { error: 'Champ watchlist booléen requis.' });
+    if (typeof body?.watchlist !== 'boolean') return sendJson(res, 400, { error: 'Boolean watchlist field required.' });
     db.prepare('UPDATE companies SET watchlist = ?, updated = ? WHERE ticker = ?').run(body.watchlist ? 1 : 0, new Date().toISOString(), ticker);
     security.audit({ actor: principal.actor, action: 'company_watchlist', resource: ticker, details: { watchlist: body.watchlist } });
     return sendJson(res, 200, { company: db.prepare('SELECT * FROM companies WHERE ticker = ?').get(ticker) });
@@ -123,7 +123,7 @@ export async function handle(c) {
   const factorsMatch = pathname.match(/^\/api\/v1\/companies\/([^/]+)\/factors$/);
   if (method === 'GET' && factorsMatch) {
     const ticker = decodeURIComponent(factorsMatch[1]);
-    if (!/^[A-Za-z0-9.^_-]{1,32}$/.test(ticker)) return sendJson(res, 400, { error: 'ticker invalide.' });
+    if (!/^[A-Za-z0-9.^_-]{1,32}$/.test(ticker)) return sendJson(res, 400, { error: 'invalid ticker.' });
     return sendJson(res, 200, companyFactorSnapshot(config.researchArtifactsDir, ticker));
   }
 
@@ -131,12 +131,12 @@ export async function handle(c) {
   const historyMatch = pathname.match(/^\/api\/v1\/companies\/([^/]+)\/history$/);
   if (method === 'GET' && historyMatch) {
     const ticker = decodeURIComponent(historyMatch[1]);
-    if (!/^[A-Za-z0-9.^_-]{1,32}$/.test(ticker)) return sendJson(res, 400, { error: 'ticker invalide.' });
+    if (!/^[A-Za-z0-9.^_-]{1,32}$/.test(ticker)) return sendJson(res, 400, { error: 'invalid ticker.' });
     const company = db.prepare('SELECT ticker, name, currency FROM companies WHERE ticker = ?').get(ticker);
-    if (!company) return sendJson(res, 404, { error: `Société introuvable : ${ticker}` });
+    if (!company) return sendJson(res, 404, { error: `Company not found: ${ticker}` });
     const range = String(urlObj.searchParams.get('range') || '1y').toLowerCase();
     const RANGE_DAYS = { '3m': 92, '6m': 183, '1y': 366, '3y': 1096, '5y': 1827, max: null };
-    if (!Object.hasOwn(RANGE_DAYS, range)) return sendJson(res, 400, { error: 'range doit valoir 3m, 6m, 1y, 3y, 5y ou max.' });
+    if (!Object.hasOwn(RANGE_DAYS, range)) return sendJson(res, 400, { error: 'range must be 3m, 6m, 1y, 3y, 5y or max.' });
     const quoteToday = marketDate(new Date(), marketSchedule(ticker)?.timezone || config.timezone);
     const days = RANGE_DAYS[range];
     const from = days === null ? '0000-01-01' : new Date(Date.parse(`${quoteToday}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
@@ -153,7 +153,7 @@ export async function handle(c) {
   if (method === 'GET' && companyMatch) {
     const ticker = decodeURIComponent(companyMatch[1]);
     const company = db.prepare('SELECT * FROM companies WHERE ticker = ?').get(ticker);
-    if (!company) return sendJson(res, 404, { error: `Société introuvable : ${ticker}` });
+    if (!company) return sendJson(res, 404, { error: `Company not found: ${ticker}` });
     const now = new Date();
     const today = marketDate(now, config.timezone);
     const quoteToday = marketDate(now, marketSchedule(ticker)?.timezone || config.timezone);
@@ -175,11 +175,11 @@ export async function handle(c) {
   const chartMatch = pathname.match(/^\/api\/v1\/charts\/([^/]+)$/);
   if (method === 'GET' && chartMatch) {
     const ticker = decodeURIComponent(chartMatch[1]);
-    if (!TICKER_PATTERN.test(ticker)) return sendJson(res, 400, { error: 'Ticker invalide.' });
+    if (!TICKER_PATTERN.test(ticker)) return sendJson(res, 400, { error: 'Invalid ticker.' });
     const sessionsRaw = urlObj.searchParams.get('sessions');
     const sessions = sessionsRaw === null ? CHART_SESSIONS.default : Number(sessionsRaw);
     if (!Number.isInteger(sessions) || sessions < CHART_SESSIONS.min || sessions > CHART_SESSIONS.max) {
-      return sendJson(res, 400, { error: `sessions doit être un entier entre ${CHART_SESSIONS.min} et ${CHART_SESSIONS.max}.` });
+      return sendJson(res, 400, { error: `sessions must be an integer between ${CHART_SESSIONS.min} and ${CHART_SESSIONS.max}.` });
     }
     try {
       return sendJson(res, 200, buildChartSeries(db, ticker, { sessions }));

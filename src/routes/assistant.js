@@ -11,16 +11,16 @@ export async function handle(c) {
     const reader = () => {
       const principal = security.authenticateRequest(req);
       if (principal) {
-        if (!security.hasScope(principal, 'read:data')) { sendJson(res, 403, { error: 'Scope read:data requis.' }); return null; }
+        if (!security.hasScope(principal, 'read:data')) { sendJson(res, 403, { error: 'Scope read:data required.' }); return null; }
         return principal;
       }
       if (!requireAuth()) return { id: 'local-demo', actor: 'local-demo', scopes: [], via: 'demo' };
-      sendJson(res, 401, { error: 'Authentification requise : les conversations sont propres à chaque clé.' });
+      sendJson(res, 401, { error: 'Authentication required: conversations belong to each key.' });
       return null;
     };
     const readObject = async () => {
       const body = await readJsonBody(req, 8192);
-      if (!body || typeof body !== 'object' || Array.isArray(body)) throw Object.assign(new Error('Objet JSON attendu.'), { statusCode: 400 });
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw Object.assign(new Error('JSON object expected.'), { statusCode: 400 });
       return body;
     };
     if (method === 'GET' && pathname === '/api/v1/assistant/conversations') {
@@ -50,7 +50,7 @@ export async function handle(c) {
       const principal = reader();
       if (!principal) return true;
       const format = urlObj.searchParams.get('format') || 'md';
-      if (!['md', 'json'].includes(format)) return sendJson(res, 400, { error: 'format : md ou json.' });
+      if (!['md', 'json'].includes(format)) return sendJson(res, 400, { error: 'format: md or json.' });
       const conversation = getConversation(db, principal.id, exportMatch[1]);
       const filename = `ASSISTANT--${conversation.id}.${format}`;
       if (format === 'json') {
@@ -82,9 +82,9 @@ export async function handle(c) {
           .then((created) => ({ strategy_slug: created.slug, name: created.name ?? null })),
         runExperiment: async (payload) => {
           // Même frontière que le laboratoire : scope research:run et quota de 4 lancements par heure.
-          if (!security.hasScope(principal, 'research:run')) throw Object.assign(new Error('Scope research:run requis pour lancer une expérience.'), { statusCode: 403 });
+          if (!security.hasScope(principal, 'research:run')) throw Object.assign(new Error('Scope research:run required to launch an experiment.'), { statusCode: 403 });
           const rl = security.checkRateLimit(`research:${principal.id}`, { maxRequests: 4, windowMs: 60 * 60 * 1000 });
-          if (!rl.allowed) throw Object.assign(new Error('Limite de recherches atteinte : 4 lancements par heure.'), { statusCode: 429 });
+          if (!rl.allowed) throw Object.assign(new Error('Research limit reached: 4 launches per hour.'), { statusCode: 429 });
           const result = ctx.research.run({
             ticker: payload.ticker, horizon: payload.horizon, candidateLimit: payload.candidate_limit, costsBps: payload.costs_bps,
             seed: 20261203, windows: payload.windows, hypothesis: payload.hypothesis, allowUnverified: false,
@@ -97,7 +97,7 @@ export async function handle(c) {
       security.audit({ actor: principal.actor, action: `assistant_action_${decision}`, resource: actionId, details: { status: outcome.status } });
       return sendJson(res, 200, { action: outcome });
     }
-    return sendJson(res, 404, { error: 'Route de l’assistant inconnue.' });
+    return sendJson(res, 404, { error: 'Unknown assistant route.' });
   }
   return false;
 }

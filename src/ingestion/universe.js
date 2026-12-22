@@ -9,7 +9,7 @@ import { fetchText as defaultFetchText } from './live.js';
 
 export const AMF_BASE_URL = 'https://www.info-financiere.gouv.fr/api/explore/v2.1/catalog/datasets/flux-amf-new-prod/records';
 export const YAHOO_CHART_BASE = 'https://query1.finance.yahoo.com/v8/finance/chart';
-const YAHOO_HEADERS = { 'User-Agent': 'Mozilla/5.0 (compatible; Meridien/1.0)' };
+const YAHOO_HEADERS = { 'User-Agent': 'Mozilla/5.0 (compatible; AEGIS/1.0)' };
 const F = {
   ticker: 'identificationsociete_iso_code_tkr_iso_cd_tkr',
   mch: 'identificationsociete_iso_code_tkr_iso_cd_mch',

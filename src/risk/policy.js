@@ -37,18 +37,18 @@ function invalid(message) {
 
 /** Fusionne une modification avec la politique courante ; refuse tout champ inconnu ou hors plafond dur. */
 export function validatePolicy(input, base = DEFAULT_POLICY) {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) throw invalid('Politique de risque : objet JSON requis.');
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw invalid('Risk policy: JSON object required.');
   const out = { ...base };
   for (const [key, value] of Object.entries(input)) {
     const field = Object.hasOwn(POLICY_FIELDS, key) ? POLICY_FIELDS[key] : null;
-    if (!field) throw invalid(`Politique de risque : champ inconnu (${String(key).slice(0, 40)}).`);
+    if (!field) throw invalid(`Risk policy: unknown field (${String(key).slice(0, 40)}).`);
     const [, min, max] = field;
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) throw invalid(`${key} doit être compris entre ${min} et ${max}.`);
-    if (INTEGER_FIELDS.has(key) && !Number.isInteger(value)) throw invalid(`${key} doit être un entier.`);
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) throw invalid(`${key} must be between ${min} and ${max}.`);
+    if (INTEGER_FIELDS.has(key) && !Number.isInteger(value)) throw invalid(`${key} must be an integer.`);
     out[key] = value;
   }
-  if (out.max_order_pct > out.max_position_pct) throw invalid('max_order_pct ne peut pas dépasser max_position_pct.');
-  if (out.max_position_pct > out.max_gross_exposure_pct) throw invalid('max_position_pct ne peut pas dépasser max_gross_exposure_pct.');
+  if (out.max_order_pct > out.max_position_pct) throw invalid('max_order_pct cannot exceed max_position_pct.');
+  if (out.max_position_pct > out.max_gross_exposure_pct) throw invalid('max_position_pct cannot exceed max_gross_exposure_pct.');
   return out;
 }
 
@@ -64,7 +64,7 @@ export function currentPolicy(db) {
 }
 
 export function updatePolicy(db, changes, { actor, reason, now = new Date() }) {
-  if (typeof reason !== 'string' || reason.trim().length < 5 || reason.length > 500) throw invalid('Motif requis (5 à 500 caractères).');
+  if (typeof reason !== 'string' || reason.trim().length < 5 || reason.length > 500) throw invalid('Reason required (5 to 500 characters).');
   const { policy } = currentPolicy(db);
   const next = validatePolicy(changes, policy);
   const at = now.toISOString();

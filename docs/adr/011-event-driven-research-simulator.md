@@ -1,38 +1,38 @@
-# ADR-011 — Simulateur événementiel de recherche isolé
+# ADR-011 — Isolated event-driven research simulator
 
-- **Date** : 2026-12-03
-- **Statut** : accepté, expérimental
-- **Portée** : `src/engine/simulation/`, `scripts/benchmark-simulation.js`
+- **Date**: 2026-12-03
+- **Status**: accepted, experimental
+- **Scope**: `src/engine/simulation/`, `scripts/benchmark-simulation.js`
 
-## Contexte
+## Context
 
-Le banc de prévision mesure des distributions P10/P50/P90, mais pas l'exécution
-d'un portefeuille. Les études Zipline/LEAN montrent l'intérêt d'une horloge
-causale et d'une exécution différée ; Backtrader sépare décision et mesure ;
-Vibe-Trading fournit des run cards. Backtrader est GPL-3.0 et StockSharp est
-sous EULA : aucun code de ces dépôts n'est repris.
+The forecasting bench measures P10/P50/P90 distributions, but not the execution
+of a portfolio. The Zipline/LEAN studies show the value of a causal clock and
+deferred execution; Backtrader separates decision and measurement;
+Vibe-Trading provides run cards. Backtrader is GPL-3.0 and StockSharp is
+under a EULA: no code from these repositories is reused.
 
-## Décision
+## Decision
 
-Implémenter un simulateur indépendant, sans dépendance, limité à la recherche
-et au paper trading :
+Implement an independent simulator, with no dependency, limited to research
+and paper trading:
 
-1. décision après la clôture de `t`, exécution à l'ouverture de `t+1` ;
-2. historique borné et figé, aucun accès à la série future ;
-3. frais, slippage, impact et volume explicites ;
-4. cibles de poids et ordres séparés, journal complet des ordres/exécutions ;
-5. run cards et empreintes de données ;
-6. protocoles de validation chronologiques et baselines ;
-7. `real_orders_enabled: false` et aucun connecteur de courtage.
+1. decision after the close of `t`, execution at the open of `t+1`;
+2. bounded and frozen history, no access to the future series;
+3. explicit fees, slippage, impact and volume;
+4. weight targets and orders kept separate, full log of orders/executions;
+5. run cards and data fingerprints;
+6. chronological validation protocols and baselines;
+7. `real_orders_enabled: false` and no brokerage connector.
 
-Le module n'est pas importé par le pipeline de production.
+The module is not imported by the production pipeline.
 
-## Conséquences
+## Consequences
 
-- Les backtests de stratégies deviennent possibles sans toucher au moteur de
-  prévision.
-- Les métriques sont nettes de coûts simulés, mais le modèle d'exécution reste
-  simplifié (pas de carnet, latence, marge, change ou fiscalité).
-- Toute intégration future exige une validation expérimentale et un nouvel ADR.
-- Les prix doivent être ajustés en amont ; les DGP synthétiques ne démontrent
-  aucune performance réelle.
+- Strategy backtests become possible without touching the forecasting
+  engine.
+- Metrics are net of simulated costs, but the execution model remains
+  simplified (no order book, latency, margin, FX or taxes).
+- Any future integration requires experimental validation and a new ADR.
+- Prices must be adjusted upstream; the synthetic DGPs demonstrate
+  no real performance.

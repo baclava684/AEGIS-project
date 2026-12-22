@@ -3,7 +3,7 @@
  * Le comportement vit dans `src/web/appClient.js` (servi sous /app.js) : aucun script inline,
  * ce qui permet une CSP stricte `script-src 'self' 'nonce-…'`.
  */
-import { I18N_CATALOG, normalizeLocale, translate } from './i18n.js';
+import { DEFAULT_LOCALE, I18N_CATALOG, normalizeLocale, translate } from './i18n.js';
 import { BRAND_COLORS, BRAND_NAME, markSvg } from './brand.js';
 import { APP_CSS } from './styles.js';
 import { vendorAssetPath } from './vendorAssets.js';
@@ -23,7 +23,7 @@ function absoluteSiteBase(value) {
   }
 }
 
-export function renderLiveAppHtml({ brandName = BRAND_NAME, initialRoute = '/', nonce = '', themeDefault = 'dark', locale = 'fr-FR', translations = I18N_CATALOG, siteUrl = '' } = {}) {
+export function renderLiveAppHtml({ brandName = BRAND_NAME, initialRoute = '/', nonce = '', themeDefault = 'dark', locale = DEFAULT_LOCALE, translations = I18N_CATALOG, siteUrl = '' } = {}) {
   const safeBrand = String(brandName).replace(/[<>&\"]/g, '');
   const nonceAttr = nonce ? ` nonce="${String(nonce).replace(/[^A-Za-z0-9+/=]/g, '')}"` : '';
   const theme = themeDefault === 'light' ? 'light' : 'dark';
@@ -65,7 +65,7 @@ export function renderLiveAppHtml({ brandName = BRAND_NAME, initialRoute = '/', 
       <div class="c-header__tools">
         <span class="c-mode"><span class="c-kind c-kind--simulated" data-i18n="common.simulationOnly">${tr('common.simulationOnly')}</span></span>
         <span class="c-chip c-chip--fait" id="session-badge">${tr('common.loading')}</span>
-        <a href="/meridien.html" class="c-btn c-btn--ghost c-btn--sm" data-i18n="nav.landing">${tr('nav.landing')}</a>
+        <a href="/aegis.html" class="c-btn c-btn--ghost c-btn--sm" data-i18n="nav.landing">${tr('nav.landing')}</a>
         <button type="button" class="c-btn c-btn--ghost c-btn--sm" id="app-theme-btn" aria-label="${tr('common.themeTitle')}" title="${tr('common.themeTitle')}"></button>
       </div>
     </div>

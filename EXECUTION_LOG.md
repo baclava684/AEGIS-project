@@ -1,7 +1,7 @@
 # Execution Log — OPERATION OVERDRIVE V8
 
-- **Project**: Méridien — Financial Intelligence & Quantitative Research Platform
-- **Branch**: `arena/788c7e0e-meridian-project`
+- **Project**: AEGIS — Financial Intelligence & Quantitative Research Platform
+- **Branch**: `arena/788c7e0e`
 - **Started**: 2026-12-14
 - **Prompt**: OPERATION OVERDRIVE MASTER PROMPT V8
 
@@ -24,7 +24,7 @@
 - `TECH_DEBT.md` — 18 debt items with severity, impact, exit criteria
 
 **Key findings**:
-- Méridien is mature, production-grade, zero-dependency, 330 tests passing
+- AEGIS is mature, production-grade, zero-dependency, 330 tests passing
 - V7 features missing: insider transactions, political disclosures, market movers, info trading
 - Composite score never validated (TD-001) — insider/political data could address this
 - No destructive changes needed — work is additive
@@ -88,394 +88,251 @@
 - APIs: 8 new read endpoints; no new write endpoints (scheduler-only ingestion)
 - Implementation order: Insider first (highest value, free, official)
 
-## Phase 5.1 — tranche insider et navigation (2026-12-14)
-
-- Migration 008, parseur Form 4, EDGAR et adaptateur intégré, circuit breaker,
-  persistance idempotente, scheduler, trois endpoints publics de lecture.
-- Page `/insider`, navigation en quatre panneaux de divulgation ; pas de lien
-  vers les fonctionnalités encore absentes. Fermeture Échap, clic extérieur,
-  sortie de focus et navigation ; état actif du groupe.
-- Revue critique : correction des balises SEC `rptOwnerCik/rptOwnerName`, index
-  JSON EDGAR, User-Agent avec contact réel obligatoire, espacement 150 ms,
-  lignes identiques et NULL préservés, plans inconnus null, pas d’agrégat trompeur.
-- L’interface n’attribue aucune devise non attestée et distingue les dérivés.
-- MCP `list_insider_transactions`, scope `read:data`, journal d’audit existant.
-- Ajout de tests 38 ; adaptation des attentes explicites migration/jobs/MCP et
-  scénarios de rollback. Premier verify : 8 échecs d’attentes, deuxième : 1 liste
-  MCP obsolète, troisième : 334 tests réussis, build et smoke réussis.
-- Documentation : `docs/INSIDER.md`, OpenAPI, MCP et architecture actualisés.
-- Aucun appel SEC réel ni audit visuel navigateur revendiqué. Les phases 5.2–8
-  ne sont pas terminées ; reprise dans `NEXT_ACTIONS.md`.
-
-## Intégration restante demandée (« fini tout »), 2026-12-14
-
-### Recherche avant extension
-- Reconsultation de HATVP open-data et premières lignes du CSV officiel, House Clerk
-  Financial Disclosure et accueil eFD Senate (liens dans le document politique).
-- Distinction patrimoine/intérêts vs transactions confirmée ; restrictions eFD
-  identifiées. Décision : pas d’acceptation automatique d’accord ni de scraper
-  PDF présenté comme fiable ; import US humain explicite, limites documentées.
-- Choix movers révisé : séries SQLite non fictives existantes, sans prétendre à un
-  screener exhaustif NASDAQ. Révision du plan initial documentée, pas dissimulée.
-
-### Code réellement ajouté
-- `009_political_disclosures` up/down, parseur CSV, collecte HATVP opt-in bornée,
-  import US avec dates/fourchettes/sources/revue, upsert transactionnel ; références
-  retirées désactivées publiquement après snapshot complet valide.
-- Circuit breaker et job politique hebdomadaire ; import admin/CSRF/audit et API.
-- Moteurs de classement local et de chronologie croisée avec exclusions seed,
-  symboles exacts, dates et sources ; aucun score prédictif.
-- Pages politique/movers/croisements, liens fiches et dashboard, pagination et routes
-  directes insider/titre, politique/personne et croisements/titre.
-- Page recherche reliée aux API administrateur existantes sans assouplir les données
-  attestées ni autoriser une promotion production.
-- Trois outils MCP supplémentaires : total 10 ; scheduler : total 17 jobs.
+## Phase 5.1 — insider tranche and navigation (2026-12-14)
 
-### Vérifications et raffinements
-- Tests 39–42 ajoutés ; tests existants migration/jobs/MCP adaptés.
-- `npm run verify:all` final : 168 fichiers JS syntaxiquement vérifiés,
-  **342 tests / 0 échec**, contrats, build et smoke HTTP réussis.
-- Installation temporaire hors dépôt de Playwright Core, Chromium npm et axe-core.
-  Lancement initial bloqué par bibliothèque native absente, résolu avec les libs
-  embarquées dans le paquet. Injection axe via CDP evaluate, sans désactiver la CSP.
-- Navigateur a trouvé un splash permanent et deux problèmes d’accessibilité
-  (contraste bouton, scroll horizontal sans focus). Corrections et nouveau contrôle :
-  20 combinaisons page/thème/largeur, aucune violation axe détectée, aucune erreur JS
-  ou débordement global ; formulaires et clavier réussis. Capture mobile inspectée.
-- Script reproductible `scripts/check-browser.js` et résultat anonymisé dans
-  `docs/verification/v8-browser.json`. Pas de lecteur d’écran humain revendiqué.
-- Swagger Parser temporaire a révélé des descriptions YAML inline non citées
-  (y compris préexistantes). Correction ; OpenAPI 3.1 validé avec **50 chemins**.
-- Documents architecture, API, sécurité, exploitation, tests et suivi actualisés.
+- Migration 008, Form 4 parser, EDGAR and built-in adapter, circuit breaker, idempotent persistence, scheduler, three public read endpoints.
+- `/insider` page, navigation as four disclosure panels; no link to features not yet available. Escape key, outside click, focus exit and navigation; active state of the group.
+- Critical review: fix of SEC tags `rptOwnerCik/rptOwnerName`, EDGAR JSON index, real contact required in the User-Agent, 150 ms spacing, identical rows and NULLs preserved, unknown plans null, no misleading aggregate.
+- The interface assigns no unverified currency and distinguishes derivatives.
+- MCP `list_insider_transactions`, scope `read:data`, existing audit log.
+- Added tests 38; adapted explicit expectations for migration/jobs/MCP and rollback scenarios. First verify: 8 expectation failures; second: 1 stale MCP list; third: 334 tests passed, build and smoke passed.
+- Documentation: `docs/INSIDER.md`, OpenAPI, MCP and architecture updated.
+- No real SEC call and no browser visual audit claimed. Phases 5.2–8 are not finished; resume in `NEXT_ACTIONS.md`.
 
-### Limites non maquillées
-Pas de validation réseau live SEC/HATVP, scraping US PDF/OCR, initiés FR/UE,
-screener global, validation indépendante des sources ou performance prédictive.
-Les fonctionnalités connexes existantes n’ont pas été requalifiées en production
-certifiée. Voir la matrice finale `docs/V8-DELIVERY.md`.
+## Remaining integration requested ("finish everything"), 2026-12-14
 
-## Continuation — résilience SEC (2026-12-14)
+### Research before extension
+- Re-checked HATVP open data and the first lines of the official CSV, House Clerk Financial Disclosure and the Senate eFD home page (links in the political document).
+- Distinction between assets/interests and transactions confirmed; eFD restrictions identified. Decision: no automatic acceptance of terms and no PDF scraper presented as reliable; explicit, human-driven US import, limits documented.
+- Movers choice revised: existing non-fictitious SQLite series, without claiming an exhaustive NASDAQ screener. Revision of the initial plan documented, not hidden.
 
-Recherche : relecture du transport, de la persistance et des tests, puis consultation
-de la page officielle SEC « Accessing EDGAR Data » (fair access, User-Agent, 10 req/s,
-index JSON). Pas de collecte live financière prétendue.
+### Code actually added
+- `009_political_disclosures` up/down, CSV parser, bounded opt-in HATVP collection, US import with dates/ranges/sources/review, transactional upsert; withdrawn references publicly disabled after a complete, valid snapshot.
+- Circuit breaker and weekly political job; admin/CSRF/audit import and API.
+- Local ranking and cross-referenced timeline engines with seed exclusions, exact symbols, dates and sources; no predictive score.
+- Political, movers and cross-reference pages; links to company briefs and dashboard; pagination and direct routes insider/stock, political/person and cross-reference/stock.
+- Search page connected to the existing administrator APIs, without loosening attested data or allowing promotion to production.
+- Three additional MCP tools: 10 in total; scheduler: 17 jobs in total.
 
-Implémentation : nouveau `secClient.js`, contacts/cache isolés, quota de processus,
-lecture streaming réellement bornée, timeouts couvrant attente/connexion/corps,
-annulation et nettoyage. Validation métadonnées stricte, document primaire
-prioritaire et index borné. Budget global 120 s configurable/plafonné 150 s sous le
-timeout scheduler de 180 s ; résultats partiels conservés et raisons transmises.
-Rotation en mémoire après interruption pour ne pas laisser la fin de liste sans
-passage à chaque collecte. Aucun changement UI, migration ou donnée existante.
+### Checks and refinements
+- Tests 39–42 added; existing migration/jobs/MCP tests adapted.
+- Final `npm run verify:all`: 168 JS files syntax-checked, **342 tests / 0 failures**, contracts, build and HTTP smoke test passed.
+- Temporary installation, outside the repository, of Playwright Core, npm Chromium and axe-core. Initial launch blocked by a missing native library, resolved with the libraries bundled in the package. axe injected via CDP evaluate, without disabling the CSP.
+- Browser check found a permanent splash screen and two accessibility problems (button contrast, horizontal scroll without focus). Fixes and a new check: 20 page/theme/width combinations, no axe violation, no JS error or global overflow; forms and keyboard passed. Mobile screenshot inspected.
+- Reproducible script `scripts/check-browser.js` and anonymized result in `docs/verification/v8-browser.json`. No human screen-reader testing claimed.
+- Temporary Swagger Parser revealed unquoted inline YAML descriptions (including pre-existing ones). Fixed; OpenAPI 3.1 validated with **50 paths**.
+- Architecture, API, security, operations, tests and tracking documents updated.
 
-Exécution : test 38 adapté à des Response natives ; suite 43, dix tests ajoutés,
-dont fermeture de connexion native locale et interruption globale partielle.
-`npm run verify:all` : 352 tests réussis / 0 échec, 170 fichiers JS syntaxiquement
-vérifiés, lint/contrats/build/smoke réussis. Pas de nouveau passage navigateur
-revendiqué car l’interface est inchangée. Limites : `docs/SEC-RESILIENCE.md`.
+### Limits, not glossed over
+No live network validation of SEC/HATVP, US PDF/OCR scraping, FR/EU insiders, global screener, independent validation of sources or predictive performance. Existing related features have not been re-qualified as certified production. See the final matrix `docs/V8-DELIVERY.md`.
 
-## Continuation — reprise SEC persistante (2026-12-14)
+## Continuation — SEC resilience (2026-12-14)
 
-Examen du code de migration, de l’adaptateur et de la suite 43 ; documentation
-SQLite UPSERT consultée avant implémentation. Décision : priorité de parcours
-persistante, distincte d’un registre de dépôts terminés ou d’une preuve financière.
+Research: review of transport, persistence and tests, then consultation of the official SEC page "Accessing EDGAR Data" (fair access, User-Agent, 10 req/s, JSON index). No live financial collection claimed.
 
-Ajout de la migration additive 010 et de `src/ingestion/checkpoints.js`. Relecture
-SQLite à chaque exécution, UPSERT lié, reprise après interruption, successeur si
-le titre a été retiré, remise à null après parcours et échec explicite si stockage
-indisponible. Ni permission supplémentaire ni secret dans le checkpoint.
+Implementation: new `secClient.js`, isolated contacts/cache, per-process quota, streaming reads truly bounded, timeouts covering wait/connection/body, cancellation and cleanup. Strict metadata validation, primary document prioritized, bounded index. Global budget of 120 s, configurable and capped at 150 s, below the scheduler timeout of 180 s; partial results kept and reasons passed on. In-memory rotation after an interruption, so the end of the list is not left unvisited on each collection. No UI change, migration or existing data change.
 
-Tests 44 : validation/isolation/idempotence, down/up préservant les cours,
-lecture dans un second processus, nouvelle connexion/adaptateur, watchlist changée
-et erreur d’écriture par trigger. Scénarios de rollback historiques conservés
-avec un niveau supplémentaire ; suite 43 maintenue.
-`npm run verify:all` : **356 tests réussis, 0 échec**, syntaxe 172 fichiers JS,
-lint/contrats/build/smoke réussis. Aucun test live SEC ou UI revendiqué ici.
-Documentation : `docs/SEC-CHECKPOINTS.md`, suivi et exploitation actualisés.
+Execution: test 38 adapted to native Response objects; suite 43, ten tests added, including a local native connection close and a partial global interruption. `npm run verify:all`: 352 tests passed / 0 failures, 170 JS files syntax-checked, lint/contracts/build/smoke passed. No new browser run claimed, as the interface is unchanged. Limits: `docs/SEC-RESILIENCE.md`.
 
+## Continuation — persistent SEC resume (2026-12-14)
 
-## Métadonnées SEC — 2026-12-14
+Review of the migration code, the adapter and suite 43; SQLite UPSERT documentation consulted before implementation. Decision: persistent traversal priority, distinct from a register of completed filings or a financial proof.
 
-Recherche SEC officielle puis migration additive 011 et normalisation des métadonnées. form_type, accepted_at et retrieved_at traversent submissions → extraction → persistance → API. Dates inconnues null, fuseaux explicites exigés ; enrichissement des seuls champs null sans écraser montants ou première métadonnée connue. Quatre tests 45 et assertions HTTP/idempotence 38 ; rollbacks 01/21/44 adaptés. `npm run verify:all` : 360 tests, 0 échec, syntaxe 174 fichiers JS, lint/contrats/build/smoke réussis. Pas de live SEC ni contrôle UI nouveau. Le registre autonome par accession reste ouvert, notamment pour les dépôts sans ligne exploitable.
+Added additive migration 010 and `src/ingestion/checkpoints.js`. SQLite re-read on each run, bound UPSERT, resume after interruption, successor if the stock was removed, reset to null after traversal, and explicit failure if storage is unavailable. No extra permission and no secret in the checkpoint.
 
+Tests 44: validation/isolation/idempotence, down/up preserving prices, read from a second process, new connection/adapter, changed watchlist and write error via trigger. Historical rollback scenarios kept, with one additional level; suite 43 maintained.
+`npm run verify:all`: **356 tests passed, 0 failures**, syntax 172 JS files, lint/contracts/build/smoke passed. No live SEC or UI test claimed here. Documentation: `docs/SEC-CHECKPOINTS.md`, tracking and operations updated.
 
-## Registre SEC — 2026-12-14
 
-Revue du chemin adaptateur/circuit breaker/service/job avant implémentation. Migration 012 et secObservations.js : historique indépendant par passage/accession/CIK, états discovered/fetch_failed/parse_failed/no_usable_rows/parsed. Transport même sur échec total ; annulation explicite sans publication. SAVEPOINT conjoint transactions/observations, méthode financière privée, contraintes de cohérence et URL SEC liée au dépôt. Sept tests 46 : parcours mixte et relecture, handler scheduler réel, rollback atomique et imbriqué, budget, annulation, provenance/migration, réouverture SQLite disque. Vérification finale `npm run verify:all` : 367 tests / 23 suites / 0 échec, syntaxe 176 JS, lint/contrats/build/smoke réussis. Rapport docs/SEC-OBSERVATIONS.md. Aucun live, nouvelle route ou contrôle navigateur revendiqué.
+## SEC metadata — 2026-12-14
 
+Official SEC research, then additive migration 011 and metadata normalization. form_type, accepted_at and retrieved_at flow through submissions → extraction → persistence → API. Unknown dates null, explicit time zones required; enrichment only of null fields, without overwriting amounts or the first known metadata. Four tests 45 and HTTP/idempotence assertions 38; rollbacks 01/21/44 adapted. `npm run verify:all`: 360 tests, 0 failures, syntax 174 JS files, lint/contracts/build/smoke passed. No live SEC run and no new UI check. The standalone register by accession remains open, notably for filings without a usable row.
 
-## Diagnostic SEC — 2026-12-14
 
-Revue des routes admin, sécurité, pagination et schéma 012 ; décision de diagnostic local borné, sans agrégation de tout l’historique. Ajout de secDiagnostics.js et GET /api/v1/admin/insider/observations (scope admin:jobs, clé/session, aucun contournement démonstration). Une lecture rowid descendante, 5000 + 1 lignes maximum ; filtres et compteurs explicitement locaux à la fenêtre, curseur exclusif pour l’historique. Quatre tests 47 dont 5001 fixtures/plan SQLite, validation, scopes, session et no-store ; smoke étendu. Premier test HTTP corrigé en créant explicitement la clé admin dans la fixture skipSeed, sans assouplissement d’authentification. Dernier verify:all : 371 tests / 23 suites / 0 échec, syntaxe 178 JS/lint/contrats/build/smoke réussis. Swagger Parser valide 51 chemins OpenAPI. Aucun changement UI ni live SEC. Rapport docs/SEC-DIAGNOSTICS.md.
+## SEC register — 2026-12-14
 
+Review of the adapter/circuit breaker/service/job path before implementation. Migration 012 and secObservations.js: independent history per pass/accession/CIK, states discovered/fetch_failed/parse_failed/no_usable_rows/parsed. Transport kept even on total failure; explicit cancellation without publication. Joint SAVEPOINT for transactions/observations, private financial method, consistency constraints, and SEC URL linked to the filing. Seven tests 46: mixed path and re-read, real scheduler handler, atomic and nested rollback, budget, cancellation, provenance/migration, reopening the SQLite file on disk. Final `npm run verify:all`: 367 tests / 23 suites / 0 failures, syntax 176 JS files, lint/contracts/build/smoke passed. Report docs/SEC-OBSERVATIONS.md. No live run, new route or browser check claimed.
 
-## Provenance des croisements — 2026-12-14
 
-Audit des croisements après 011 : confusion created_at/récupération SEC et exclusion de sources après LIMIT identifiées. Corrigées dans crossref.js ; stockage distinct, récupération inconnue null, form_type/accepted_at transmis, sources vides écartées, limit interne 1–100 validé. Trois tests 41 et assertions HTTP 38 ajoutés. verify:all : 374 tests, 23 suites, zéro échec, syntaxe 178 JS/lint/contrats/build/smoke. Chromium/axe ciblé : quatre combinaisons mobile/bureau clair/sombre sans erreur/violation/débordement (fixtures). Rapport docs/CROSSREF-PROVENANCE.md.
+## SEC diagnostics — 2026-12-14
 
+Review of admin routes, security, pagination and schema 012; decision for a bounded local diagnostic, without aggregating the whole history. Added secDiagnostics.js and GET /api/v1/admin/insider/observations (scope admin:jobs, key/session, no demo bypass). A descending rowid read, maximum 5000 + 1 rows; filters and counters explicitly local to the window, exclusive cursor for history. Four tests 47, including 5001 fixtures/SQLite plan, validation, scopes, session and no-store; smoke extended. The first HTTP test was fixed by explicitly creating the admin key in the skipSeed fixture, without relaxing authentication. Last verify:all: 371 tests / 23 suites / 0 failures, syntax 178 JS, lint/contracts/build/smoke passed. Swagger Parser validates 51 OpenAPI paths. No UI change and no live SEC. Report docs/SEC-DIAGNOSTICS.md.
 
-## Fiabilité movers — 2026-12-14
 
-Audit movers/schéma/hasVerifiedClose avant code. Provenance temporelle séparée, sources vides exclues, variations non finies écartées avec motif, attestations des deux clôtures distinctes, limite/pays internes validés. Trois tests 40 ajoutés et HTTP 42 enrichi. Formulaire pays vide préservé. Axe a révélé les liens de tableaux trop peu contrastés en sombre : couleur text-hi et soulignement ajoutés. verify:all final 377/0, 23 suites, syntaxe 178 JS/lint/contrats/build/smoke ; Chromium/axe 4/4 et formulaire sans pays 200. Preuve docs/verification/movers-provenance-browser.json. Rapport docs/MOVERS-RELIABILITY.md.
+## Cross-reference provenance — 2026-12-14
 
+Audit of cross-references after 011: confusion between created_at and SEC retrieval, and sources excluded after LIMIT, identified. Fixed in crossref.js; separate storage, unknown retrieval null, form_type/accepted_at passed through, empty sources discarded, internal limit 1–100 validated. Three tests in suite 41 and HTTP assertions 38 added. verify:all: 374 tests, 23 suites, zero failures, syntax 178 JS, lint/contracts/build/smoke. Targeted Chromium/axe: four mobile/desktop, light/dark combinations without error, violation or overflow (fixtures). Report docs/CROSSREF-PROVENANCE.md.
 
-## Interface diagnostic SEC — 2026-12-14
 
-Revue de renderAdmin/API/auth et du contrat de fenêtre avant implémentation. Panneau SEC lecture seule ajouté dans appClient : filtres, 25 lignes, pages/fenêtres, erreurs sans tableau périmé, réinitialisation, échappement et focus. Responsive cartes/grilles/tableaux et titre long corrigé après débordement navigateur. Harnais DOM 12 étendu à FormData(form), diagnostic vide/filtré vérifié, parcours auth/clés conservés. Premier verify a détecté le défaut du double DOM puis a été corrigé sans assouplir le produit. Dernier verify:all 377/0, 23 suites, syntaxe178/lint/contrats/build/smoke. Navigateur optionnel versionné tests/browser/sec-diagnostics.cjs : 4 combinaisons peuplées/axe sans erreur, parcours pagination/fenêtres/erreur/reprise/échappement et focus. Aucun live ou nouvelle écriture. Rapport docs/SEC-DIAGNOSTICS-UI.md.
+## Movers reliability — 2026-12-14
 
+Audit of movers/schema/hasVerifiedClose before code. Separate temporal provenance, empty sources excluded, non-finite variations discarded with reason, attestations of the two closes kept distinct, internal limit/country validated. Three tests in suite 40 added and HTTP 42 extended. Empty country form preserved. Axe revealed table links with insufficient contrast in dark mode: text-hi colour and underline added. Final verify:all 377 tests, 0 failures, 23 suites, syntax 178 JS/lint/contracts/build/smoke; Chromium/axe 4/4, and the form without country returns 200. Proof docs/verification/movers-provenance-browser.json. Report docs/MOVERS-RELIABILITY.md.
 
-## Politique commune de provenance — 2026-12-14
 
-Audit de cohérence des marqueurs source avant code, documentation Node SQLite consultée. Politique commune JS/SQLite ajoutée dans sourcePolicy.js, filtre avant LIMIT/date et prédécesseur movers. Helpers demo/unverified renforcés (espaces, casse, demonstration, tous sous-types unverified). UDF déterministe/directOnly installée par connexion sans schéma, compatible read-only. Cinq tests 48, dont matrice JS/SQL et vue interdite. verify:all 382/0, 23 suites, syntaxe180/lint/contrats/build/smoke. Pas de live ni nouveau contrôle navigateur. État courant consolidé dans docs/READINESS.md pour éviter les anciennes annonces contradictoires.
+## SEC diagnostics interface — 2026-12-14
 
+Review of renderAdmin/API/auth and the window contract before implementation. Read-only SEC panel added in appClient: filters, 25 rows, pages/windows, errors without a stale table, reset, escaping and focus. Responsive cards/grids/tables, and a long title fixed after browser overflow. DOM harness 12 extended to FormData(form); empty/filtered diagnostic verified; auth/key journeys kept. The first verify detected the double-DOM defect, which was then fixed without weakening the product. Last verify:all 377 tests, 0 failures, 23 suites, syntax 178/lint/contracts/build/smoke. Optional browser check versioned in tests/browser/sec-diagnostics.cjs: 4 populated/axe combinations without error, pagination/window/error/resume/escape journey and focus. No live or new write. Report docs/SEC-DIAGNOSTICS-UI.md.
 
-## File SEC durable — 2026-12-14
 
-Lecture du code et référence SQLite SAVEPOINT avant implémentation. Migration additive013 : file SEC avant archive/XML, intention commitée, reprise limitée5 par titre, revue après3 échecs sans purge. Acquittement sous SAVEPOINT financier/observations et vérification des lignes, protection contre réponse périmée. Annulation conserve intention sans publication, watchlist respectée, panne journal propagée. Sept tests49 dont vrai SIGKILL puis nouvelle connexion/reprise sans redécouverte, erreur financière, CIK contradictoire, revue et stale ack. verify:all final389/0,23suites,syntaxe182/lint/contrats/build/smoke. Pas de live/nouvelleUI. docs/SEC-DURABLE-QUEUE.md et readiness actualisés.
+## Shared provenance policy — 2026-12-14
 
+Audit of source-marker consistency before code; Node SQLite documentation consulted. Shared JS/SQLite policy added in sourcePolicy.js, filter applied before LIMIT/date, and movers predecessor. demo/unverified helpers strengthened (spaces, case, demonstration, all unverified subtypes). Deterministic UDF (directOnly) installed per connection without schema, compatible with read-only. Five tests 48, including a JS/SQL matrix and a forbidden view. verify:all 382 tests, 0 failures, 23 suites, syntax 180/lint/contracts/build/smoke. No live run and no new browser check. Current state consolidated in docs/READINESS.md to avoid earlier contradictory announcements.
 
-## Revue administrative de file SEC — 2026-12-14
 
-Revue file013/audit/admin avant code. secQueueAdmin.js : GET borné et POST reprise avec confirmation, motifs fermés, watchlist et CAS last_attempt_id/failure_count. Audit STRICT sous SAVEPOINT, rollback si indisponible. UI admin dédiée, pas de téléchargement. Six tests50, harnais12 enrichi et navigateur optionnel versionné (clavier/confirmation/audit/conflit,4combinaisons axe sans défaut). Test413 a révélé socket coupée et lecteur en caractères : buffers bornés/octets/décodage UTF8 assemblé/Connection close corrigés ; multioctet et split réseau testés. Finalverify395/0,23suites,syntaxe184/lint/contrats/build/smoke,OpenAPI53 validé. Aucune action sur file réelle ni live.
+## Durable SEC queue — 2026-12-14
 
+Reading of the code and SQLite SAVEPOINT reference before implementation. Additive migration 013: SEC queue before archive/XML, committed intent, retry limited to 5 per stock, review after 3 failures without purge. Acknowledgement under a financial/observations SAVEPOINT, with line verification and protection against a stale response. Cancellation keeps intent without publication, watchlist respected, journal failure propagated. Seven tests 49, including a real SIGKILL followed by a new connection/resume without rediscovery, a financial error, contradictory CIK, review and stale ack. Final verify: 389 tests, 0 failures, 23 suites, syntax 182/lint/contracts/build/smoke. No live run and no new UI. docs/SEC-DURABLE-QUEUE.md and readiness updated.
 
-## Diagnostic de rétention — 2026-12-14
 
-Audit sauvegardes/schémas012-013 et référence PRAGMA SQLite avant code. Ajout inspectRetention/reportRetentionFile et CLI db:retention-report : chemin explicite, readOnly, pas de .env/migration/purge/VACUUM/checkpoint, tailles pages/fichiers et échantillons bornés âge/file/observations liées. Seuil absent null, table absente inconnue, pas de données nominatives ou chemins exportés. Cinq tests51 incluant vrai CLI et hash fichier principal conservé. verify:all400/0,23suites,syntaxe187/lint/contrats/build/smoke. Aucun diagnostic utilisateur actif ou nouveau navigateur. Rapport docs/RETENTION-DIAGNOSTIC.md.
+## Administrative review of the SEC queue — 2026-12-14
 
+Review of queue 013/audit/admin before code. secQueueAdmin.js: bounded GET and POST resume with confirmation, closed reasons, watchlist and CAS on last_attempt_id/failure_count. STRICT audit under SAVEPOINT, with rollback if unavailable. Dedicated admin UI, no download. Six tests in suite 50; harness 12 extended and a versioned optional browser check (keyboard/confirmation/audit/conflict; 4 axe combinations without defect). Test 413 revealed a closed socket and a character-based reader: bounded buffers, bytes, assembled UTF-8 decoding and Connection close fixed; multibyte and network split tested. Final verify 395 tests, 0 failures, 23 suites, syntax 184/lint/contracts/build/smoke, OpenAPI 53 validated. No action on a real queue and no live run.
 
-## Respect des baux à la reprise — 2026-12-14
 
-Reprise scheduler sécurisée : recoverInterruptedJobs décide sous BEGIN IMMEDIATE et ne retire plus un bail futur ou illisible ; deferred_count rend les refus visibles. Un bail absent/expiré permet le classement recovered, avec rollback sur erreur. Trois tests52 (dont deux connexions SQLite, pas deux processus OS) et fixture06 corrigée vers expiration réelle. Dernier verify:all403tests/23suites/0échec,syntaxe188/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Pas de garantie multi-worker/exactly-once : fencing, horloge et effets externes restent ouverts ; déploiement mono-instance recommandé. Après crash avec bail futur, prévoir une nouvelle reprise après expiration si scheduler désactivé. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md.
+## Retention diagnostics — 2026-12-14
 
+Audit of backups and schemas 012–013, and SQLite PRAGMA reference, before code. Added inspectRetention/reportRetentionFile and CLI db:retention-report: explicit path, readOnly, no .env/migration/purge/VACUUM/checkpoint; page and file sizes, and bounded samples of age/queue/linked observations. Missing threshold: null; missing table: unknown; no personal data or paths exported. Five tests in suite 51, including the real CLI and the hash of the main file preserved. verify:all 400 tests, 0 failures, 23 suites, syntax 187/lint/contracts/build/smoke. No active user diagnostic and no new browser run. Report docs/RETENTION-DIAGNOSTIC.md.
 
-## Cycle de verrou scheduler — 2026-12-14
 
-Acquisition alignée sur reprise : expiration illisible bloquée, pas assimilée à un abandon. Échec INSERT initial job_runs : libération du bail de notre owner et aucun handler démarré. tests53 ajoute trois tests (invalidité/expiration, registre refusé puis relance réussie, ancien owner ne supprime pas successeur). verify:all406tests/23suites/0échec,syntaxe189/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md complété. Crash entre acquisition et registre ou base indisponible peuvent laisser un bail jusqu’à expiration ; fencing/multi-processus non certifiés, mono-instance recommandé.
+## Lease handling on resume — 2026-12-14
 
+Secure scheduler resume: recoverInterruptedJobs decides under BEGIN IMMEDIATE and no longer removes a future or unreadable lease; deferred_count makes refusals visible. A missing or expired lease allows classification as recovered, with rollback on error. Three tests in suite 52 (including two SQLite connections, not two OS processes), and fixture 06 corrected to a real expiry. Last verify:all 403 tests / 23 suites / 0 failures, syntax 188/lint/contracts/build/smoke. No schema, live run or user database changed. No multi-worker or exactly-once guarantee: fencing, clock and external effects remain open; single-instance deployment recommended. After a crash with a future lease, plan a new resume after expiry if the scheduler is disabled. Report docs/SCHEDULER-RECOVERY-SAFETY.md.
 
-## Vérification entre processus OS — 2026-12-14
 
-Passage aux processus OS réels : tests54 et workerIPC synthétique versionné, même fichierSQLiteWAL. 4workers→1acquisition ; ancienowner ne libère pas successeur ; reprise respecte handleractif ; SIGKILLréel laisse bail puis reprise après expirationexplicitementsimulée ; timeout conserveverroujusqu’àhandlerfini/drain. Focus3/3 puis10répétitions30/30. verify:all409/23/0,syntaxe190/lint/contrats/build/smoke. Aucun codeproductionmodifié dans cette tranche. Rapport portée exactly-once/multi-worker et conditionsrestantes.
+## Scheduler lock cycle — 2026-12-14
 
+Acquisition aligned with resume: unreadable expiry is blocked, not treated as abandonment. Initial job_runs INSERT failure: release of our owner's lease and no handler started. Tests in suite 53 add three tests (invalidity/expiry, registry refused then successful retry, old owner does not delete successor). verify:all 406 tests / 23 suites / 0 failures, syntax 189/lint/contracts/build/smoke. No schema, live run or user database changed. Report docs/SCHEDULER-RECOVERY-SAFETY.md completed. A crash between acquisition and registry, or an unavailable database, may leave a lease in place until it expires; fencing and multi-process operation are not certified, single instance recommended.
 
-## Fencing SQLite et quota partagé SEC — 2026-12-14
 
-Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables main existantes hors job_locks), contrôle owner/génération/expiration/validité monotone. Scheduler renouvelle dès exécution et backoff, ne ressuscite pas bail expiré, refuse retries/succès après perte ; libération conditionnée génération. Migration014 ajoute quotaSEC partagé par base, autorisations150ms sans crédits/réservations futures ; adaptateur injecte db au client, stockage indisponible ferme les départs. SIGSTOP/SIGCONT avec expirationréelle et successeur refuse ancienwriter ; quota4processus testé à horloge contrôlée. Tests54 cinq scénarios×10répétitions=50/50 ; tests55 cinq contrôlesfence/horloge/quota/backoff. Finalverify416/23/0,syntaxe193/lint/contrats/build/smoke. Migration rollbackfixtures réindexées après premierfull5échecs. Aucun nouveaupaquet/live/baseutilisateurmigrée. Sauvegardeavantmigration014. Limites : seules connexions/schema connus et handlersscopés protégés ; fichiersvault/effetsdistants/clientsSECsansquotaDb/interbases/IP restent hors garantie, donc mono-instanceproductionrecommandé. Voir docs/SCHEDULER-FENCING-AND-QUOTA.md.
+## Verification across OS processes — 2026-12-14
 
+Move to real OS processes: tests in suite 54 and a versioned synthetic workerIPC, same SQLite WAL file. 4 workers → 1 acquisition; old owner does not release successor; resume respects an active handler; real SIGKILL leaves the lease, then resume after an explicitly simulated expiry; timeout keeps the lock until the handler finishes/drains. Focused 3/3, then 10 repetitions 30/30. verify:all 409/23/0, syntax 190/lint/contracts/build/smoke. No production code changed in this slice. Report on the exactly-once/multi-worker scope and remaining conditions.
 
-## Résolution conflits PR #34 — 2026-12-14
 
-Intégration origin/main (54007fb) dans la branche courante, sans changer de branche. Quatre conflits résolus en conservant union des routes V8/settings/parametres, navigationgroupée accessible, traductions FR/EN et testsparamètres. Nouvelles clési18n pour navigationV8 ; usageslegacy missing remplacés par traductioncommune aprèslint26erreurs détectées. npmci puis verify:all final420tests/23suites/0échec,syntaxe194JS/lint/contrats/build/smoke. Pasdenouveautestbrowser ou live.
+## SQLite fencing and shared SEC quota — 2026-12-14
 
+Delivered: writeFence.js (AsyncLocalStorage + TEMP triggers on mutations of existing main tables, excluding job_locks), owner/generation/expiry/monotonic validity check. Scheduler renews on execution and on backoff, does not revive an expired lease, refuses retries/successes after loss; release conditioned on generation. Migration 014 adds a shared SEC quota per database: 150 ms authorizations without credits or future reservations; the adapter injects db into the client, and unavailable storage blocks departures. SIGSTOP/SIGCONT with real expiry and a successor: the old writer is refused; 4-process quota tested with a controlled clock. Tests in suite 54: five scenarios × 10 repetitions = 50/50; tests in suite 55: five controls (fence/clock/quota/backoff). Final verify 416/23/0, syntax 193/lint/contracts/build/smoke. Migration rollback fixtures reindexed after the first full run's 5 failures. No new package, live run or user database migrated. Backup taken before migration 014. Limits: only known connections/schema and scoped handlers are protected; vault files, remote effects, SEC clients without DB quota, cross-database and IP-based paths remain outside the guarantee, so single-instance production is recommended. See docs/SCHEDULER-FENCING-AND-QUOTA.md.
 
-## Registre fournisseurs et coffre de clés — 2026-12-15
 
-Branche `claude/busy-feynman-s2s2c5`. Baseline relevée avant travaux : verify:all 420/23/0. Livré :
-migration 015 (provider_settings, provider_credentials, index unique actif), `src/security/secretBox.js`
-(AES-256-GCM, HKDF, AAD fournisseur+ligne, empreinte HMAC), `src/ingestion/providerRegistry.js`
-(10 fournisseurs, `last_verified_at: null`, tests réels bornés à statuts fixes), getters/setters des
-sources dans `src/app.js`, clé FMP relue à chaque appel, garde Frankfurter dans `fetchMacro`, 5 routes
-admin + OpenAPI (58 chemins validés Swagger Parser), section admin responsive FR/EN, SECURITY.md,
-docs/PROVIDER-REGISTRY.md. Suite 56 (11 tests) ; tests de rollback réindexés pour 015. Revue sécurité
-indépendante : aucune fuite, 5 défauts corrigés + tests. verify:all final 431/23/0, syntaxe 197 JS,
-lint/contrats/build/smoke. Navigateur Chromium/axe : 4/4 (1440/390, clair/sombre), 0 erreur, 0
-débordement, 0 violation — `docs/verification/providers-admin-browser.json`. Aucun appel API réel aux
-fournisseurs (réseau sortant restreint) : classifications testées sur réponses simulées uniquement.
+## PR #34 conflict resolution — 2026-12-14
 
+Integrated origin/main (54007fb) into the current branch, without switching branch. Four conflicts resolved by keeping the union of V8/settings/parametres routes, the grouped accessible navigation, FR/EN translations and settings tests. New i18n keys for V8 navigation; legacy missing usages replaced with the common translation after 26 lint errors were detected. `npm ci`, then final verify:all 420 tests / 23 suites / 0 failures, syntax 194 JS, lint/contracts/build/smoke. No new browser or live test.
 
-## Rôles et permissions — 2026-12-15
 
-Livré : `src/security/roles.js` (8 scopes, 5 rôles, matrice dérivée), migration 016 (role, last_used_at,
-clés admin:jobs existantes promues owner), anti-escalade/anti-verrouillage/changement de rôle dans
-`auth.js`, routes `POST /api/v1/admin/api-keys/{id}/role` et `GET /api/v1/admin/permissions`, laboratoire
-sous `research:run`, audit sous `read:audit`, UI admin (rôles, dernière utilisation, matrice, confirmations,
-page « Ma session »). Suite 57 (5 tests), tests 12 ajustés (confirm instrumenté, message laboratoire),
-rollbacks réindexés pour 016. Revue sécurité indépendante : pas d'escalade ni XSS, 5 défauts corrigés.
-Le contrôle navigateur a trouvé un vrai bug (fieldset `hidden` annulé par `display:grid`), corrigé.
-verify:all 436/23/0, syntaxe 199 JS, OpenAPI 60 chemins validés. Navigateur : rôles 4/4 et fournisseurs
-4/4, 0 erreur, 0 débordement, 0 violation axe (`docs/verification/roles-admin-browser.json`).
+## Provider registry and key vault — 2026-12-15
 
+Branch `claude/busy-feynman-s2s2c5`. Baseline recorded before work: verify:all 420/23/0. Delivered:
+migration 015 (provider_settings, provider_credentials, unique active index), `src/security/secretBox.js` (AES-256-GCM, HKDF, provider+row AAD, HMAC fingerprint), `src/ingestion/providerRegistry.js` (10 providers, `last_verified_at: null`, real tests bounded to fixed statuses), getters/setters for sources in `src/app.js`, FMP key re-read on each call, Frankfurter guard in `fetchMacro`, 5 admin routes + OpenAPI (58 paths validated with Swagger Parser), responsive admin section FR/EN, SECURITY.md, docs/PROVIDER-REGISTRY.md. Suite 56 (11 tests); rollback tests reindexed for 015. Independent security review: no leak; 5 defects fixed + tests. Final verify:all 431/23/0, syntax 197 JS, lint/contracts/build/smoke. Chromium/axe browser: 4/4 (1440/390, light/dark), 0 errors, 0 overflow, 0 violations — `docs/verification/providers-admin-browser.json`. No real API call to the providers (restricted outbound network): classifications tested on simulated responses only.
 
-## Onglet Dividendes — 2026-12-15
 
-Livré : `src/engine/dividends.js` (calendrier point-in-time, rendement glissant recalculé avec calcul exposé,
-consolidation par source puis entre sources, annulés/estimés exclus, double comptage signalé, fréquence
-observée sur 24 mois réels, soutenabilité null), `GET /api/v1/dividends` et `/dividends/yields` (paramètres
-stricts), page `/dividendes` à onglets accessibles, entrée de navigation. Ingestion Yahoo : devises en
-sous-unité ignorées. Transversal : accent clair `#735720` (contraste puce 4,45 → ≥ 4,88), 4 paires composites
-dans check:contracts (15), règle `[hidden]` globale. Revue quant indépendante : 4 défauts vérifiés faussant le
-rendement + 7 points, corrigés et testés. Suites 58 (5), 09 et 12 étendues. verify:all 443/23/0 (dont 2 tests
-du lot P4-10 en cours), OpenAPI 62. Navigateur sur fixtures `fixture:browser-check` : 4/4, 0 violation axe.
+## Roles and permissions — 2026-12-15
 
+Delivered: `src/security/roles.js` (8 scopes, 5 roles, derived matrix), migration 016 (role, last_used_at, existing admin:jobs keys promoted to owner), anti-escalation/anti-lockout/role change in `auth.js`, routes `POST /api/v1/admin/api-keys/{id}/role` and `GET /api/v1/admin/permissions`, lab under `research:run`, audit under `read:audit`, admin UI (roles, last use, matrix, confirmations, "My session" page). Suite 57 (5 tests), tests 12 adjusted (instrumented confirm, lab message), rollbacks reindexed for 016. Independent security review: no escalation or XSS; 5 defects fixed. The browser check found a real bug (fieldset `hidden` overridden by `display:grid`), fixed. verify:all 436/23/0, syntax 199 JS, OpenAPI 60 paths validated. Browser: roles 4/4 and providers 4/4, 0 errors, 0 overflow, 0 axe violations (`docs/verification/roles-admin-browser.json`).
 
-## P4-11 et P4-10 (partiel) — 2026-12-15
 
-P4-11 : test SIGKILL réel (`tests/60-discovery-resume.test.js`) — reprise sans duplication ni réévaluation,
-résultat identique au run ininterrompu, 3/3 répétitions. Une première version trop stricte (ended_at) a
-été corrigée après diagnostic : transition d'élagage légitime, pas une relance. P4-10 : script à
-travailleurs avec IC Clopper-Pearson/Wilson (tests 59), campagne 300 runs nuls configuration défaut :
-5/300 = 1,67 % [0,54 % ; 3,85 %]. Configuration « matched » en cours. verify:all 444/23/0.
+## Dividends tab — 2026-12-15
 
-P4-10 terminé : configuration « matched » 9/300 = 3,00 % [1,38 % ; 5,62 %] (442 s). Les deux configurations
-sont sous α = 0,10 nominal, non nulles ; aucun seuil modifié.
+Delivered: `src/engine/dividends.js` (point-in-time calendar, rolling yield recalculated with the calculation exposed, consolidation per source then across sources, cancelled/estimated excluded, double counting flagged, frequency observed over 24 real months, sustainability null), `GET /api/v1/dividends` and `/dividends/yields` (strict parameters), accessible tabbed page `/dividendes`, navigation entry. Yahoo ingestion: currencies in sub-units ignored. Cross-cutting: light accent `#735720` (chip contrast 4.45 → ≥ 4.88), 4 composite pairs in check:contracts (15), global `[hidden]` rule. Independent quant review: 4 verified defects skewing the yield + 7 points, fixed and tested. Suites 58 (5), 09 and 12 extended. verify:all 443/23/0 (including 2 tests from the in-progress P4-10 batch), OpenAPI 62. Browser on `fixture:browser-check` fixtures: 4/4, 0 axe violations.
 
 
-## Alertes de marché — 2026-12-15
+## P4-11 and P4-10 (partial) — 2026-12-15
 
-Livré : migration 017 (alert_rules, alert_events, unicité règle/titre/observation), `src/engine/alerts.js`
-(variation %, volume relatif, franchissement ; cours éligibles seulement ; observation > 4 jours ignorée ;
-mention « aucune cause attribuée »), job `evaluate_alerts` (18 jobs), 7 routes `/api/v1/alerts/*` avec
-propriété par clé, page `/alertes` FR/EN. Suite 61 (4 tests), tests 11/12/13 étendus, rollbacks réindexés
-pour 017. verify:all 448/23/0, OpenAPI 68. Navigateur 4/4 sur cours fixtures. Revue indépendante en cours :
-ses correctifs éventuels feront l'objet d'un commit séparé.
+P4-11: real SIGKILL test (`tests/60-discovery-resume.test.js`) — resume without duplication or re-evaluation, result identical to the uninterrupted run, 3/3 repetitions. A first version that was too strict (ended_at) was corrected after diagnosis: it was a legitimate pruning transition, not a re-run. P4-10: worker script with Clopper-Pearson/Wilson confidence intervals (tests 59), campaign of 300 null runs with the default configuration: 5/300 = 1.67% [0.54%; 3.85%]. "Matched" configuration in progress. verify:all 444/23/0.
 
-Revue des alertes : 5 défauts vérifiés corrigés (séance non clôturée, clés révoquées, arrondi flottant,
-franchissement symétrique, audit/quota dédié) + test de régression. verify:all 449/0, navigateur 4/4.
+P4-10 finished: "matched" configuration 9/300 = 3.00% [1.38%; 5.62%] (442 s). Both configurations are below the nominal α = 0.10 and non-zero; no threshold changed.
 
-Dette des tests de migration résolue : `tests/helpers/migrations.js` lit `migrations/` ; 7 suites utilisent
-upFrom/downFrom. Preuve : migration 018 fictive ajoutée puis retirée, 42/42 sans modification. verify:all 449/0.
 
+## Market alerts — 2026-12-15
 
-## Discord sous Stratégies — 2026-12-15
+Delivered: migration 017 (alert_rules, alert_events, rule/stock/observation uniqueness), `src/engine/alerts.js` (% change, relative volume, threshold crossing; eligible quotes only; observations older than 4 days ignored; "no cause attributed" wording), `evaluate_alerts` job (18 jobs), 7 routes `/api/v1/alerts/*` with per-key ownership, `/alertes` page FR/EN. Suite 61 (4 tests), tests 11/12/13 extended, rollbacks reindexed for 017. verify:all 448/23/0, OpenAPI 68. Browser 4/4 on fixture quotes. Independent review in progress; any fixes will be a separate commit.
 
-§5.1 : Discord retiré du groupe « Signaux », placé sous Stratégies (groupe Analyses, retrait visuel),
-sous-navigation « Vue d’ensemble / Idées Discord » avec `aria-current` et fil d'Ariane sur /discord.
-Navigateur 4/4 (`docs/verification/strategies-nav-browser.json`), verify:all 449/0.
+Alert review: 5 verified defects fixed (unclosed trading session, revoked keys, floating-point rounding, symmetric crossing, dedicated audit/quota), plus a regression test. verify:all 449/0, browser 4/4.
 
+Migration test debt resolved: `tests/helpers/migrations.js` reads `migrations/`; 7 suites use upFrom/downFrom. Proof: fictitious migration 018 added then removed, 42/42 without modification. verify:all 449/0.
 
-## Alertes d'initiés — 2026-12-15
 
-Migration 018 (CHECK élargi par reconstruction sans cascade), types `insider_filing` et `insider_cluster`
-(SEC Form 4 locaux éligibles, groupement par date de dépôt, codes filtrables, 4/A signalé, langage neutre),
-formulaire et affichage dédiés. Suite 61 : 7 tests (dont migration 018). verify:all 451/0, OpenAPI 68,
-navigateur 4/4 avec déclarations fixtures. Les tests de migration n'ont pas eu à être modifiés.
+## Discord under Strategies — 2026-12-15
 
+§5.1: Discord removed from the "Signals" group and placed under Strategies (Analyses group, visual removal), with sub-navigation "Overview / Discord ideas" with `aria-current` and a breadcrumb on /discord. Browser 4/4 (`docs/verification/strategies-nav-browser.json`), verify:all 449/0.
 
-## Validation stricte mesurée — 2026-12-15
 
-Option `requireComputableChecks` (défaut false, empreintes inchangées) ; décision extraite en fonction pure
-(tests 62). Mesure appariée : nul 9 → 8/300 (seule la graine 2233 change), signal 68 → 68/100 (mêmes graines).
-Recommandation documentée (activer par défaut) ; décision laissée à l'utilisateur. verify:all 453/0.
+## Insider alerts — 2026-12-15
 
-Décision utilisateur : validation stricte activée par défaut (`requireComputableChecks: true`) ; script P4-10
-avec `--historical` pour l'ancien comportement. verify:all 453/0. Campagne élargie lancée ensuite.
+Migration 018 (CHECK widened by rebuild, without cascade), types `insider_filing` and `insider_cluster` (eligible local SEC Form 4 filings, grouping by filing date, filterable codes, 4/A flagged, neutral wording), dedicated form and display. Suite 61: 7 tests (including migration 018). verify:all 451/0, OpenAPI 68, browser 4/4 with fixture disclosures. The migration tests did not need to be modified.
 
 
-## Alertes élus, délais, dividendes et badge — 2026-12-15
+## Strict validation measured — 2026-12-15
 
-Migration 019, types political_transaction / disclosure_delay / dividend_event, badge « Alertes (N) ».
-Le contrôle navigateur a trouvé un défaut réel (badge non rafraîchi après « Évaluer maintenant »), corrigé.
-Suite 61 : 8 tests. verify:all 454/0, OpenAPI 68, navigateur 4/4.
+Option `requireComputableChecks` (default false, fingerprints unchanged); decision extracted into a pure function (tests 62). Paired measurement: null 9 → 8/300 (only seed 2233 changes), signal 68 → 68/100 (same seeds). Recommendation documented (enable by default); decision left to the user. verify:all 453/0.
 
+User decision: strict validation enabled by default (`requireComputableChecks: true`); P4-10 script with `--historical` for the former behaviour. verify:all 453/0. Expanded campaign launched afterwards.
 
-## Assistant de stratégie — 2026-12-15
 
-Migration 020, `src/engine/assistant.js` (déterministe, sans LLM externe), 5 routes, page /assistant sous
-Stratégies, exécution sur confirmation via proposeStrategy et research.run (expérience réellement exécutée en
-test). Correctif transversal : liens sans classe stylés (contraste AA sombre). verify:all 456/0, OpenAPI 72,
-navigateur : assistant, navigation stratégies, fournisseurs, rôles 4/4 chacun.
+## Elected-official alerts, delays, dividends and badge — 2026-12-15
 
+Migration 019, types political_transaction / disclosure_delay / dividend_event, "Alerts (N)" badge. The browser check found a real defect (badge not refreshed after "Evaluate now"), fixed. Suite 61: 8 tests. verify:all 454/0, OpenAPI 68, browser 4/4.
 
-## Réorganisation Obsidian (déléguée, fusionnée) — 2026-12-15
 
-Branche isolée fusionnée sans conflit : 00_Home (accueil + 8 cartes via upsertNote, liens vers fichiers
-existants seulement), 11 modèles écrits une seule fois hors index (même schéma que le modèle historique
-TEMPLATE--note-meridien.md, jamais réécrits), frontmatter standardisé, `npm run vault:audit` en lecture seule.
-Vérification sur la base fusionnée : verify:all 460/0 ; vault généré réel : 131 notes, 0 lien cassé, 0 orpheline.
+## Strategy assistant — 2026-12-15
 
+Migration 020, `src/engine/assistant.js` (deterministic, no external LLM), 5 routes, /assistant page under Strategies, execution on confirmation via proposeStrategy and research.run (experiment actually executed in test). Cross-cutting fix: unclassed links styled (dark-mode AA contrast). verify:all 456/0, OpenAPI 72, browser: assistant, strategies navigation, providers and roles 4/4 each.
 
-## Soutenabilité des dividendes — 2026-12-15
 
-Taux de distribution point-in-time (4 trimestres consécutifs publiés, sources éligibles, BPA > 0), couverture,
-signal « distribution > bénéfice », devise du BPA déclarée comme hypothèse. Suite 58 : 6 tests. Navigateur 4/4
-(fixtures : 97,6 %). verify:all 461/0.
+## Obsidian reorganization (delegated, merged) — 2026-12-15
 
+Isolated branch merged without conflict: 00_Home (home page + 8 cards via upsertNote, links to existing files only), 11 templates written once outside the index (same schema as the historical template TEMPLATE--note-aegis.md, never rewritten), standardized frontmatter, `npm run vault:audit` read-only. Check on the merged base: verify:all 460/0; generated real vault: 131 notes, 0 broken links, 0 orphans.
 
-## Outils MCP dividendes et alertes — 2026-12-15
 
-13 outils (list_dividend_events, get_dividend_yields, list_alert_events propriétaire seulement, même pour un
-administrateur). Tests 07/14/15/61 mis à jour. verify:all 462/0.
+## Dividend sustainability — 2026-12-15
 
+Point-in-time payout ratio (4 consecutive published quarters, eligible sources, EPS > 0), coverage, "payout > earnings" signal, EPS currency declared as an assumption. Suite 58: 6 tests. Browser 4/4 (fixtures: 97.6%). verify:all 461/0.
 
-## Données et intégrations + audit transversal du site — 2026-12-15
 
-Page /donnees et GET /api/v1/data/quality (ventilation éligibles/démonstration/non vérifiées par jeu de données,
-sources d'ingestion, fournisseurs pour les administrateurs). Audit navigateur de 24 routes × visiteur/admin ×
-2 largeurs × 2 thèmes = 192 combinaisons : 0 erreur JS, 0 débordement, 0 violation axe. verify:all 464/0.
+## MCP tools for dividends and alerts — 2026-12-15
 
-Campagne élargie P4-10 : strict = historique sur 1 000 nuls (23/1000) et 300 signal (215/300), aucune graine différente ;
-documenté comme garde-fou sans effet mesurable, pas comme amélioration chiffrée.
+13 tools (list_dividend_events, get_dividend_yields, list_alert_events owner-only, even for an administrator). Tests 07/14/15/61 updated. verify:all 462/0.
 
 
-## Signaux de marché complémentaires — 2026-12-15
+## Data and integrations + cross-site audit — 2026-12-15
 
-52 semaines (classés par dépassement relatif), gaps, volume relatif, volatilité 20/60 sur cours éligibles ;
-route /api/v1/movers/signals, section /movers, tests 67. verify:all 466/0, OpenAPI 73.
+Page /donnees and GET /api/v1/data/quality (breakdown of eligible/demo/unverified data per dataset, ingestion sources, providers for administrators). Browser audit of 24 routes × visitor/admin × 2 widths × 2 themes = 192 combinations: 0 JS errors, 0 overflow, 0 axe violations. verify:all 464/0.
 
+Expanded P4-10 campaign: strict = history on 1,000 null runs (23/1000) and 300 signal runs (215/300), no different seed; documented as a safeguard with no measurable effect, not as a quantified improvement.
 
-## P4-9 : évaluation parallèle (déterministe) et fusion P4-12 — 2026-12-15
 
-P4-12 (délégué, fusionné, 475/0) : FDR/HAC/PSR/DSR/PBO/Φ/Pearson de research/ délèguent au noyau discovery/ ;
-bugs corrigés : PBO du noyau (moitié des combinaisons seulement, 2/3 → 5/6 sur exemple manuel), Sharpe ≈ 1,5e15
-sur série constante dans research/. Re-mesure P4-10 avec PBO corrigé lancée (mêmes graines).
-P4-9 : `search.workers` (défaut 1) → pool worker_threads, concurrence bornée par échelon, écritures dans le fil
-principal ; résultats strictement identiques au séquentiel (tests 68). Gain de vitesse non encore mesuré sur cœurs
-libres. verify:all 477/0.
+## Additional market signals — 2026-12-15
 
+52-week signals (ranked by relative overshoot), gaps, relative volume, 20/60 volatility on eligible quotes; route /api/v1/movers/signals, section /movers, tests 67. verify:all 466/0, OpenAPI 73.
 
-## Fin de session — 2026-12-15
 
-- `4e0f521` research/ : `finiteValues` ne convertit plus null/undefined/''/booléens en 0 (P4-12, défaut 3). verify:all 478/0.
-- `9b29fcd` Obsidian : tableaux de bord natifs Bases (9 blocs, syntaxe vérifiée sur help.obsidian.md, YAML PyYAML 9/9) ;
-  rendement indiqué/forward écarté et documenté. verify:all 479/0.
-- `c613f44` Alertes dividendes : défaut corrigé (deuxième ligne d'une même ex-date perdue comme doublon), concordance
-  des sources, filtre `sources`, note de formulaire par type. Navigateur 4/4. verify:all 480/0.
-- `b156d3b` Import Discord dans l'assistant (§5.8), migration 021. Navigateur 4/4, OpenAPI 74. verify:all 484/0.
-- Re-mesure P4-10 après correction du PBO : 23/1000 = 2,30 % [1,46 ; 3,43], mêmes graines, PBO identique sur
-  1 000/1 000 runs (≤ 3 finalistes : les deux énumérations coïncident).
-- Signal après correction du PBO : 215/300 identique, mêmes graines (`d-signal-strict-pbofix-300.json`).
-- P4-9 mesuré (fichier enregistré) : ×1,20 (2 workers), ×1,30 (3 workers), run complet, 4 cœurs, médiane de 3 ;
-  une série antérieure non enregistrée donnait ×1,23 / ×1,43. Le premier passage du banc a
-  révélé un non-déterminisme rare : `listExperiments` triait par horodatage (ms) puis identifiant haché. Corrigé par
-  l'ordre d'insertion (rowid) ; test 68 qui échoue sur l'ancien code ; 9 runs identiques ; 100 graines P4-10 relancées
-  identiques champ par champ.
+## P4-9: parallel evaluation (deterministic) and P4-12 merge — 2026-12-15
 
+P4-12 (delegated, merged, 475/0): FDR/HAC/PSR/DSR/PBO/Φ/Pearson of research/ delegate to the discovery/ core. Bugs fixed: core PBO (only half of the combinations, 2/3 → 5/6 on a manual example), and Sharpe ≈ 1.5e15 on a constant series in research/. P4-10 re-measurement with the corrected PBO launched (same seeds). P4-9: `search.workers` (default 1) → worker_threads pool, concurrency bounded per step, writes on the main thread; results strictly identical to sequential (tests 68). Speed gain not yet measured on free cores. verify:all 477/0.
 
-## Intelligence open source — 2026-12-15/16
 
-Registre git de 318 dépôts (`docs/oss/registry.json`, classifieur de licences testé) ; catalogue et décisions
-(`docs/oss/CATALOGUE.md`, `decisions.json`). Intégrations : `b0ce9f7` (gitleaks/osv/semgrep : clé FMP dans
-l'historique, GCM, ReDoS, i18n), `a766e30` (sessions révocables, multi-PC 7/7), `d9fb106` (Form 4 X0508),
-`e3eb4ab` (métriques = quantstats à 1e-9 ; HRP vs PyPortfolioOpt), `3e5ddeb` (élus : titulaire, fourchette imprimée).
-Trois agents d'inspection interrompus par la limite d'usage sans résultat ; inspections faites directement.
+## End of session — 2026-12-15
 
-## Reality Engine — sources officielles réelles — 2026-12-16
+- `4e0f521` research/: `finiteValues` no longer converts null/undefined/''/booleans to 0 (P4-12, defect 3). verify:all 478/0.
+- `9b29fcd` Obsidian: native Bases dashboards (9 blocks, syntax checked against help.obsidian.md, YAML PyYAML 9/9); indicated/forward yield dropped and documented. verify:all 479/0.
+- `c613f44` Dividend alerts: defect fixed (second row for the same ex-date lost as a duplicate), source matching, `sources` filter, per-type form note. Browser 4/4. verify:all 480/0.
+- `b156d3b` Discord import into the assistant (§5.8), migration 021. Browser 4/4, OpenAPI 74. verify:all 484/0.
+- P4-10 re-measured after the PBO fix: 23/1000 = 2.30% [1.46; 3.43], same seeds, PBO identical on 1,000/1,000 runs (≤ 3 finalists: both enumerations coincide).
+- Signal after the PBO fix: 215/300, identical, same seeds (`d-signal-strict-pbofix-300.json`).
+- P4-9 measured (file recorded): ×1.20 (2 workers), ×1.30 (3 workers), full run, 4 cores, median of 3; an earlier unrecorded series gave ×1.23 / ×1.43. The first bench run revealed a rare non-determinism: `listExperiments` sorted by timestamp (ms) then by hashed identifier. Fixed by insertion order (rowid); test 68 fails on the old code; 9 identical runs; 100 P4-10 seeds rerun, identical field by field.
 
-Environnement cloud ouvert à `data-api.ecb.europa.eu`, `www.info-financiere.gouv.fr`, `data.sec.gov`,
-`www.sec.gov` (approuvé par le propriétaire). `afda655` : taux de change BCE Data Portal en source primaire
-(Frankfurter redirige désormais ; repli conservé), licence SEBC vérifiée, smoke réel 5 taux du 2026-12-15.
-`76610c6` : information réglementée AMF Info-financière (migration 025, job `ingest_regulatory`, API, fiche
-société), Licence Ouverte vérifiée, smoke réel 57 publications / 6 émetteurs. SEC : 403 sans contact
-User-Agent réel (bloqué, en attente du propriétaire). Table de vérité et matrice fournisseurs :
-`docs/FEATURE_TRUTH_TABLE.md`, `docs/DATA_PROVIDER_MATRIX.md`, index `docs/REALITY-ENGINE-INDEX.md`.
 
-## Passage intégral en mode réel — 2026-12-17
+## Open source intelligence — 2026-12-15/16
 
-`2ec7f2b` (séries macro BCE/Eurostat/OCDE, LEI/FIGI, GDELT, cours à clé, correctifs Frankfurter) et
-`49edafb` (mode réel par défaut, amorçage sans démo, 10 ans de cours attestés, ESEF, corrections révélées
-par les données réelles : collisions du coffre, course d'attestation, rendement 12 mois, croissance
-déclarée, santé restaurée). Puis : collecte des cours par paquets parallèles, délai RSS dédié, rendement
-12 mois et rendement bénéficiaire dérivé dans les stratégies. Vérifié sur base neuve via `npm start` :
-première collecte automatique en ~4 min, 24 pages parcourues connecté sans erreur, stratégie proposée et
-backtestée sur 765 séances réelles. Blocages externes : Stooq, GDELT et filings.xbrl.org coupés par le
-réseau cloud ; site AMF en maintenance lors d'une relecture ; SEC sans contact ; clés à créer.
+Git registry of 318 repositories (`docs/oss/registry.json`, licence classifier tested); catalogue and decisions (`docs/oss/CATALOGUE.md`, `decisions.json`). Integrations: `b0ce9f7` (gitleaks/osv/semgrep: FMP key in history, GCM, ReDoS, i18n), `a766e30` (revocable sessions, multi-PC 7/7), `d9fb106` (Form 4 X0508), `e3eb4ab` (metrics = quantstats at 1e-9; HRP vs PyPortfolioOpt), `3e5ddeb` (elected officials: holder, printed range). Three inspection agents interrupted by the usage limit without result; inspections done directly.
 
-## Densification et décisions fondées sur la preuve — 2026-12-17
+## Reality Engine — real official sources — 2026-12-16
 
-Univers coté à Paris (AMF + Yahoo, 520 sociétés), 1,2 M de séances réelles, dividendes de l'univers ;
-validation walk-forward du modèle (48 809 prévisions rejouées, ruptures non ajustées exclues) qui calibre les
-intervalles des prévisions (amélioration hors échantillon sur tous les indicateurs) ; prévisions quotidiennes ;
-stratégies sur l'univers filtré par la qualité des données ; garde-fou contre les rendements exceptionnels ;
-variables de marché 18× plus rapides (cache Intl). Prévisions réelles résolues : aucune encore (la première
-échéance à 3 mois tombe en mars 2027) — la calibration directionnelle reste donc neutre.
+Cloud environment opened to `data-api.ecb.europa.eu`, `www.info-financiere.gouv.fr`, `data.sec.gov`, `www.sec.gov` (approved by the owner). `afda655`: ECB exchange-rate Data Portal as primary source (Frankfurter now redirects; fallback kept), SEBC licence verified, real smoke test of 5 rates from 2026-12-15. `76610c6`: AMF Info-financière regulated information (migration 025, `ingest_regulatory` job, API, company brief), Licence Ouverte verified, real smoke test 57 publications / 6 issuers. SEC: 403 without a real User-Agent contact (blocked, awaiting the owner). Truth table and provider matrix: `docs/FEATURE_TRUTH_TABLE.md`, `docs/DATA_PROVIDER_MATRIX.md`, index `docs/REALITY-ENGINE-INDEX.md`.
+
+## Full switch to real mode — 2026-12-17
+
+`2ec7f2b` (ECB/Eurostat/OECD macro series, LEI/FIGI, GDELT, API-key quotes, Frankfurter fixes) and `49edafb` (real mode by default, bootstrap without demo, 10 years of attested quotes, ESEF, corrections revealed by real data: vault collisions, attestation race condition, 12-month yield, declared growth, restored health). Then: quote collection in parallel batches, dedicated RSS delay, 12-month yield and earnings yield derived in strategies. Verified on a fresh database via `npm start`: first automatic collection in ~4 min, 24 pages browsed while logged in without error, strategy proposed and backtested on 765 real sessions. External blockers: Stooq, GDELT and filings.xbrl.org blocked by the cloud network; AMF site under maintenance during one review; SEC without contact; keys still to be created.
+
+## Densification and evidence-based decisions — 2026-12-17
+
+Listed universe in Paris (AMF + Yahoo, 520 companies), 1.2 M real sessions, dividends for the universe; walk-forward validation of the model (48,809 replayed forecasts, unadjusted breaks excluded), which calibrates forecast intervals (out-of-sample improvement on all indicators); daily forecasts; strategies on the universe filtered by data quality; safeguard against exceptional returns; market variables 18× faster (Intl cache). Resolved real forecasts: none yet (the first 3-month horizon falls in March 2027), so directional calibration remains neutral.

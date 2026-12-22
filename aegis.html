@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<!--
+  AEGIS — DELIVERABLE A (standalone presentation, offline)
+  LANDING_VARIANT : 1 — single-file editorial page
+  No third-party requests, no CDN. When served by the engine, the page also shows the actual state of the instance.
+  The study figures come from docs/research/AEGIS-VALIDATION-2026-12.md. No quote or status is made up.
+-->
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AEGIS — Financial intelligence and risk management</title>
+  <meta name="description" content="AEGIS analyzes the market with twelve modules, explains each conclusion, applies independent risk control and operates only in simulation.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjQgMyA1NiA2MCI+PHRpdGxlPkFFR0lTPC90aXRsZT48c3R5bGU+LmJ7ZmlsbDojMEQxQjJBfS5re2ZpbGw6IzFENTI4M31AbWVkaWEgKHByZWZlcnMtY29sb3Itc2NoZW1lOmRhcmspey5ie2ZpbGw6I0U5RUVGMn0ua3tmaWxsOiM4NkI2RTB9fTwvc3R5bGU+PHBhdGggY2xhc3M9ImIiIGQ9Ik0yOCA2SDhWMzEuNUwxNC40IDQwLjVaTTM2IDZINTZWMzEuNUw0OS42IDQwLjVaTTMyIDE3TDM3LjYgMzFIMjYuNFoiLz48cGF0aCBjbGFzcz0iayIgZD0iTTI0LjQgMzZIMzkuNkw0NSA0OUwzMiA2MEwxOSA0OVoiLz48L3N2Zz4K">
+  <meta name="theme-color" content="#0A0F14">
+  <link rel="canonical" href="https://aegis.local/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:site_name" content="AEGIS">
+  <meta property="og:title" content="AEGIS — Your analyses never start from scratch again.">
+  <meta property="og:description" content="Explained decisions, independent risk, simulation only.">
+  <meta name="color-scheme" content="dark light">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "AEGIS",
+      "alternateName": "Autonomous Financial Intelligence & Risk Management System",
+      "applicationCategory": "FinanceApplication",
+      "url": "https://aegis.local/",
+      "inLanguage": "en-US",
+      "description": "Market analysis, explained decisions, independent risk control and a simulated portfolio."
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Does AEGIS place orders on the stock market?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. The application has no connection to a broker. Orders are executed in a simulator, on real prices that have already closed, with fees and slippage."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Why does it so often conclude that nothing should be done?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Because a positive signal is not enough. It also takes fresh data, modules that do not contradict each other, demonstrated predictive ability and an expected spread larger than the fees."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does the forecasting model beat the market?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Nothing demonstrates this to date. Its measured gain over the benchmark is too small to pass validation: it is shown as rejected, and decisions take this into account."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can a model override a risk limit?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Risk control is a separate module. It is applied to every order, and the absolute caps are set in the code."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What happens if a source goes down?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "The source is shown as down, a fallback source takes over when one exists, and a price that is too old blocks the conclusion instead of being used silently."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Where is my data?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "On your machine: a SQLite database and a local Obsidian vault. Your personal notes are never rewritten."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is this investment advice?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. The results are for information only, and any investment carries a risk of capital loss."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <style>
+    @font-face { font-family:"Plex Condensed"; font-weight:600; font-display:swap; src:url("/vendor/fonts/ibm-plex-sans-condensed-latin-600-normal.woff2") format("woff2"), url("vendor/ibm-plex/ibm-plex-sans-condensed-latin-600-normal.woff2") format("woff2"); }
+    @font-face { font-family:"Plex Sans"; font-weight:400; font-display:swap; src:url("/vendor/fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"), url("vendor/ibm-plex/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); }
+    @font-face { font-family:"Plex Sans"; font-weight:600; font-display:swap; src:url("/vendor/fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"), url("vendor/ibm-plex/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); }
+    :root { --bg-void:#070B0F; --bg-base:#0A0F14; --bg-elev-1:#0F161D; --bg-elev-2:#151E27; --bg-elev-3:#1E2935; --text-hi:#E9EEF2; --text-mid:#A9B5C0; --text-low:#8493A1; --text-invert:#0A0F14; --accent:#86B6E0; --up:#3DBE8B; --down:#EC6E67; --warn:#DDA23F; --brand-body:#E9EEF2; --brand-keel:#86B6E0; --cat-1:#5B9BD5; --cat-2:#D08C30; --cat-3:#B07BD8; --cat-4:#3AA57E; --s-3:12px; --line-base:rgba(158,184,209,.17); --line-strong:rgba(158,184,209,.34); --viz-grid:rgba(158,184,209,.12); --s-4:16px; }
+    [data-theme="light"] { --line-base:rgba(20,45,70,.17); --line-strong:rgba(20,45,70,.34); --viz-grid:rgba(20,45,70,.12); --bg-void:#E9EDF1; --bg-base:#F4F6F8; --bg-elev-1:#FFFFFF; --bg-elev-2:#ECF0F4; --bg-elev-3:#DDE4EA; --text-hi:#0D1B2A; --text-mid:#3A4754; --text-low:#52606D; --text-invert:#FFFFFF; --accent:#1D5283; --up:#0F6B4B; --down:#AD2F29; --warn:#7D5104; --brand-body:#0D1B2A; --brand-keel:#1D5283; --cat-1:#1F6CB0; --cat-2:#B06A00; --cat-3:#7A4FB5; --cat-4:#12805A; }
+    *,*::before,*::after { box-sizing:border-box; }
+    [hidden] { display:none !important; }
+    html { scroll-behavior:smooth; scroll-padding-top:76px; }
+    body { margin:0; background:var(--bg-base); color:var(--text-hi); font:400 16px/1.6 "Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif; -webkit-font-smoothing:antialiased; }
+    h1,h2,h3 { font-family:"Plex Condensed","Plex Sans",system-ui,sans-serif; font-weight:600; line-height:1.12; margin:0; text-wrap:balance; }
+    h1 { font-size:clamp(2.6rem,5.4vw,4.5rem); letter-spacing:-.015em; }
+    h2 { font-size:clamp(1.8rem,3.2vw,2.6rem); letter-spacing:-.01em; }
+    h3 { font-size:1.15rem; }
+    p { margin:0; max-width:62ch; color:var(--text-mid); text-wrap:pretty; }
+    a { color:var(--accent); }
+    :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+    .wrap { width:min(1200px,100% - 40px); margin-inline:auto; }
+    .u-skip { position:absolute; left:-999px; } .u-skip:focus { left:12px; top:12px; z-index:9; padding:8px 14px; background:var(--bg-elev-2); }
+    .u-hp { position:absolute; left:-9999px; }
+    header { position:sticky; top:0; z-index:5; background:var(--bg-void); border-bottom:1px solid var(--line-base); }
+    header .wrap { display:flex; align-items:center; gap:28px; min-height:60px; }
+    .brand { display:flex; align-items:center; gap:11px; color:var(--text-hi); text-decoration:none; font-weight:600; font-size:1.2rem; letter-spacing:.09em; }
+    .mark { width:30px; height:30px; }
+    header nav { display:flex; gap:22px; margin-left:auto; }
+    header nav a { color:var(--text-mid); text-decoration:none; font-size:14.5px; padding:6px 0; } header nav a:hover { color:var(--text-hi); }
+    .btn { display:inline-flex; align-items:center; justify-content:center; min-height:42px; padding:8px 18px; border:1px solid var(--line-strong); border-radius:3px; background:none; color:var(--text-hi); font:600 14.5px/1.2 inherit; font-family:inherit; text-decoration:none; cursor:pointer; transition:background-color .15s,border-color .15s; }
+    .btn:hover { background:var(--bg-elev-2); border-color:var(--text-mid); }
+    .btn--main, .c-btn--primary { background:var(--accent); border-color:var(--accent); color:var(--bg-void); }
+    [data-theme="light"] .btn--main, [data-theme="light"] .c-btn--primary { color:#fff; }
+    .btn--main:hover, .c-btn--primary:hover { background:var(--text-hi); border-color:var(--text-hi); color:var(--text-invert) !important; }
+    .btn[disabled], .c-btn[disabled] { opacity:.55; cursor:progress; }
+    .hero { padding:clamp(48px,8vw,104px) 0 clamp(40px,6vw,80px); display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.12fr); gap:clamp(32px,5vw,72px); align-items:center; }
+    .hero p { font-size:1.14rem; margin:22px 0 28px; }
+    .row { display:flex; flex-wrap:wrap; gap:10px; }
+    figure { margin:0; padding:20px; background:var(--bg-elev-1); border:1px solid var(--line-base); border-radius:4px; }
+    figure h2 { font-size:1.35rem; margin-bottom:12px; }
+    figure svg { width:100%; height:auto; display:block; }
+    figure path { fill:none; stroke-width:2; stroke-linejoin:round; } figure .g { stroke:var(--viz-grid); } figure text { font-size:13px; fill:var(--text-low); }
+    figure ul { list-style:none; margin:0 0 10px; padding:0; display:flex; flex-wrap:wrap; gap:4px 16px; font-size:13px; color:var(--text-mid); }
+    figure li { display:flex; align-items:center; gap:7px; } figure i { width:16px; border-top:2px solid; }
+    figcaption { margin-top:10px; font-size:13px; color:var(--text-low); }
+    section { border-top:1px solid var(--line-base); padding:clamp(52px,7vw,96px) 0; }
+    .lead { margin:14px 0 34px; font-size:1.06rem; }
+    .two { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.5fr); gap:clamp(28px,5vw,72px); align-items:start; }
+    dl.list { margin:0; border-top:1px solid var(--line-base); }
+    dl.list div { display:grid; grid-template-columns:minmax(150px,.8fr) 1.6fr; gap:8px 20px; padding:13px 0; border-bottom:1px solid var(--line-base); }
+    dt { font-weight:600; } dd { margin:0; color:var(--text-mid); }
+    .mods { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0 32px; }
+    .mods li { padding:14px 0; border-top:1px solid var(--line-base); display:grid; gap:2px; } .mods div { display:flex; justify-content:space-between; gap:10px; font-weight:600; }
+    .mods span { font-weight:400; font-size:13px; color:var(--text-low); } .mods .vote { color:var(--accent); } .mods small { font-size:14px; color:var(--text-mid); }
+    .scroll { overflow-x:auto; }
+    table { border-collapse:collapse; width:100%; font-size:15px; font-variant-numeric:tabular-nums; }
+    th,td { padding:11px 14px 11px 0; border-bottom:1px solid var(--line-base); text-align:right; } th:first-child { text-align:left; } thead th { font-size:13px; color:var(--text-low); font-weight:400; } tbody th { font-weight:600; } td small { color:var(--text-low); white-space:nowrap; }
+    .tag { font-size:13px; font-weight:600; } .down { color:var(--down); } .up { color:var(--up); } .warn { color:var(--warn); } .miss { color:var(--text-low); }
+    .live { display:flex; flex-wrap:wrap; gap:10px 34px; align-items:center; padding:16px 0; } .live[hidden] { display:none; } .live span { color:var(--text-mid); font-size:14.5px; } .live b { color:var(--text-hi); }
+    .livebar { background:var(--bg-elev-1); border-top:1px solid var(--line-base); }
+    details { border-bottom:1px solid var(--line-base); } details:first-of-type { border-top:1px solid var(--line-base); }
+    summary { cursor:pointer; padding:15px 0; font-weight:600; } details p { padding:0 0 18px; }
+    .c-form { display:grid; gap:6px; } .l-split { display:grid; grid-template-columns:1fr 1fr; gap:6px 16px; align-items:start; }
+    .c-field { display:grid; gap:5px; } .c-field label { font-size:14px; }
+    .c-field__input,.c-field__select,.c-field__textarea { width:100%; min-height:42px; padding:9px 11px; background:var(--bg-void); color:var(--text-hi); border:1px solid var(--line-strong); border-radius:3px; font:inherit; } .c-field__textarea { min-height:92px; resize:vertical; }
+    .c-field__error { color:var(--down); font-size:13.5px; line-height:1.4; min-height:1.4em; } .c-field--invalid .c-field__input,.c-field--invalid .c-field__textarea,.c-field--invalid .c-field__select { border-color:var(--down); }
+    .c-field__hint,.c-card__meta { font-size:13px; color:var(--text-low); } .c-check { display:flex; gap:10px; align-items:flex-start; }
+    .c-btn { min-height:42px; padding:8px 18px; border:1px solid var(--line-strong); border-radius:3px; font:600 14.5px "Plex Sans",system-ui,sans-serif; cursor:pointer; }
+    .c-chip--up { color:var(--up); font-weight:600; }
+    footer { background:var(--bg-void); border-top:1px solid var(--line-base); padding:34px 0; font-size:14px; } footer .wrap { display:grid; gap:18px; } footer .row a { color:var(--text-mid); margin-right:14px; }
+    dialog { width:min(620px,calc(100vw - 32px)); padding:24px; background:var(--bg-elev-1); color:var(--text-hi); border:1px solid var(--line-strong); border-radius:4px; } dialog::backdrop { background:rgba(5,9,13,.65); } dialog p { margin:0 0 12px; }
+    .consent { position:fixed; z-index:6; inset:auto 16px 16px auto; width:min(380px,calc(100vw - 32px)); padding:16px; background:var(--bg-elev-2); border:1px solid var(--line-strong); border-radius:4px; font-size:14px; } .consent[hidden] { display:none; } .consent .row { margin-top:12px; } .consent .btn { flex:1; min-height:38px; }
+    .toast { position:fixed; z-index:7; left:16px; bottom:16px; max-width:calc(100vw - 32px); padding:11px 15px; background:var(--bg-elev-3); border:1px solid var(--line-strong); border-radius:3px; } .toast:empty { display:none; }
+    @media (max-width:900px) { .hero,.two { grid-template-columns:minmax(0,1fr); } header nav { display:none; } #theme-toggle { margin-left:auto; } .mods { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media (max-width:560px) { .mods,.l-split,dl.list div { grid-template-columns:minmax(0,1fr); } header .wrap { gap:10px; } header .btn { padding:8px 12px; } figure { padding:14px; } figure text { font-size:17px; } header .btn { font-size:13px; } header .btn--main span { display:none; } header .btn--main { text-transform:capitalize; } }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto; } * { transition:none !important; animation:none !important; } }
+    @media print { header,.consent,#acces { display:none !important; } }
+  </style>
+</head>
+<body>
+  <a class="u-skip" href="#contenu">Skip to content</a>
+  <header><div class="wrap">
+    <a class="brand" href="#top"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path fill="var(--brand-body)" d="M28 6H8V31.5L14.4 40.5ZM36 6H56V31.5L49.6 40.5ZM32 17L37.6 31H26.4Z"/><path fill="var(--brand-keel)" d="M24.4 36H39.6L45 49L32 60L19 49Z"/></svg>AEGIS</a>
+    <nav aria-label="Sections"><a href="#decisions">Decisions</a><a href="#modules">Modules</a><a href="#risque">Risk</a><a href="#validation">Validation</a><a href="#questions">Questions</a><a href="#acces">Access</a></nav>
+    <button type="button" class="btn" id="theme-toggle">Light theme</button>
+    <a class="btn btn--main" data-terminal href="/" hidden aria-label="Open the terminal"><span>Open the&nbsp;</span>terminal</a>
+  </div></header>
+  <main id="contenu">
+    <div class="wrap hero" id="top">
+      <div>
+        <h1>Your analyses never start from scratch again.</h1>
+        <p>AEGIS gathers market data, has twelve modules examine it and explains each conclusion, with the evidence. It stops when evidence is missing. Everything happens in simulation.</p>
+        <div class="row"><a class="btn btn--main" href="#acces">Request access</a><a class="btn" href="#validation">See the test results</a></div>
+      </div>
+      <figure>
+        <h2>Ten strategies tested. Ten rejected.</h2>
+        <ul><li><i style="border-color:var(--text-mid);border-top-style:dashed"></i>Equal-weighted benchmark</li><li><i style="border-color:var(--cat-1)"></i>Inverse volatility</li><li><i style="border-color:var(--cat-2)"></i>Momentum 12-1</li><li><i style="border-color:var(--cat-3)"></i>Absolute momentum</li><li><i style="border-color:var(--cat-4)"></i>Regime filter</li></ul>
+        <svg viewBox="0 0 720 360" role="img" aria-label="Simulated value, base 100 in December 2018, through December 2026. None of the four plotted strategies clearly beats the equal-weighted benchmark. The figures are in the table of the Validation section."><line x1="42" x2="714" y1="288.1" y2="288.1" class="g"/><text x="36" y="292.1" text-anchor="end">100</text><line x1="42" x2="714" y1="211.3" y2="211.3" class="g"/><text x="36" y="215.3" text-anchor="end">125</text><line x1="42" x2="714" y1="134.4" y2="134.4" class="g"/><text x="36" y="138.4" text-anchor="end">150</text><line x1="42" x2="714" y1="57.6" y2="57.6" class="g"/><text x="36" y="61.6" text-anchor="end">175</text><text x="49.0" y="354" text-anchor="middle">2019</text><text x="133.0" y="354" text-anchor="middle">2020</text><text x="217.0" y="354" text-anchor="middle">2021</text><text x="301.0" y="354" text-anchor="middle">2022</text><text x="385.0" y="354" text-anchor="middle">2023</text><text x="469.0" y="354" text-anchor="middle">2024</text><text x="553.0" y="354" text-anchor="middle">2025</text><text x="637.0" y="354" text-anchor="middle">2026</text><path d="M42.0 299.7L49.0 277.7L56.0 259.0L63.0 260.8L70.0 235.7L77.0 258.3L84.0 247.2L91.0 233.5L98.0 251.6L105.0 228.6L112.0 222.9L119.0 212.7L126.0 209.2L133.0 211.1L140.0 228.7L147.0 320.8L154.0 323.7L161.0 315.9L168.0 288.2L175.0 290.5L182.0 287.6L189.0 299.8L196.0 301.3L203.0 242.5L210.0 235.5L217.0 243.8L224.0 210.8L231.0 200.9L238.0 191.1L245.0 183.6L252.0 181.6L259.0 183.0L266.0 174.2L273.0 175.3L280.0 163.7L287.0 174.2L294.0 149.8L301.0 156.4L308.0 171.0L315.0 185.6L322.0 192.5L329.0 187.6L336.0 215.4L343.0 214.5L350.0 212.4L357.0 238.8L364.0 207.3L371.0 185.7L378.0 197.5L385.0 157.6L392.0 134.9L399.0 148.7L406.0 134.0L413.0 137.2L420.0 142.4L427.0 121.3L434.0 133.9L441.0 149.1L448.0 169.4L455.0 139.7L462.0 117.2L469.0 122.8L476.0 109.4L483.0 86.8L490.0 92.2L497.0 84.4L504.0 119.5L511.0 128.2L518.0 129.5L525.0 128.2L532.0 130.9L539.0 149.4L546.0 141.5L553.0 104.6L560.0 90.9L567.0 98.0L574.0 112.8L581.0 91.2L588.0 107.2L595.0 88.0L602.0 93.9L609.0 83.4L616.0 69.3L623.0 75.1L630.0 66.3L637.0 56.4L644.0 29.0L651.0 85.1L658.0 58.8L665.0 38.5L672.0 23.7L679.0 20.3L686.0 36.5L693.0 54.0L700.0 58.6L707.0 50.0L714.0 50.7" style="stroke:var(--text-mid)" stroke-dasharray="5 4"/><path d="M42.0 298.9L49.0 280.0L56.0 265.8L63.0 264.2L70.0 244.2L77.0 260.7L84.0 250.0L91.0 239.7L98.0 255.1L105.0 233.1L112.0 230.3L119.0 220.1L126.0 217.4L133.0 216.1L140.0 231.9L147.0 320.4L154.0 321.6L161.0 314.5L168.0 289.0L175.0 290.7L182.0 289.4L189.0 298.1L196.0 299.8L203.0 251.9L210.0 244.4L217.0 249.9L224.0 225.7L231.0 213.6L238.0 202.6L245.0 195.5L252.0 191.6L259.0 190.5L266.0 182.1L273.0 183.7L280.0 174.2L287.0 184.2L294.0 162.4L301.0 166.6L308.0 179.1L315.0 191.7L322.0 194.7L329.0 194.3L336.0 219.7L343.0 218.2L350.0 218.1L357.0 243.8L364.0 214.5L371.0 192.9L378.0 203.6L385.0 169.2L392.0 147.4L399.0 159.2L406.0 141.0L413.0 147.3L420.0 154.9L427.0 136.1L434.0 146.1L441.0 159.4L448.0 176.0L455.0 148.2L462.0 130.3L469.0 131.0L476.0 116.7L483.0 95.1L490.0 100.2L497.0 93.0L504.0 125.9L511.0 132.9L518.0 131.6L525.0 127.3L532.0 131.1L539.0 148.4L546.0 144.2L553.0 108.4L560.0 91.5L567.0 90.2L574.0 100.3L581.0 84.6L588.0 102.4L595.0 86.7L602.0 95.8L609.0 88.0L616.0 75.5L623.0 80.1L630.0 73.0L637.0 65.0L644.0 34.9L651.0 82.9L658.0 59.3L665.0 47.6L672.0 34.6L679.0 29.7L686.0 47.7L693.0 63.7L700.0 67.1L707.0 51.9L714.0 51.6" style="stroke:var(--cat-1)"/><path d="M42.0 302.8L49.0 283.8L56.0 267.1L63.0 259.1L70.0 244.2L77.0 260.2L84.0 252.6L91.0 243.4L98.0 260.4L105.0 245.0L112.0 243.9L119.0 233.2L126.0 233.2L133.0 220.0L140.0 237.9L147.0 314.3L154.0 306.1L161.0 293.2L168.0 268.1L175.0 261.2L182.0 265.3L189.0 259.4L196.0 259.9L203.0 229.3L210.0 224.5L217.0 223.0L224.0 202.2L231.0 186.8L238.0 180.4L245.0 167.6L252.0 160.3L259.0 157.7L266.0 157.0L273.0 150.3L280.0 143.9L287.0 155.3L294.0 134.1L301.0 177.3L308.0 202.6L315.0 214.6L322.0 227.9L329.0 227.6L336.0 252.5L343.0 265.5L350.0 258.6L357.0 277.6L364.0 252.6L371.0 235.2L378.0 239.0L385.0 216.3L392.0 202.5L399.0 225.2L406.0 226.0L413.0 239.4L420.0 242.3L427.0 235.6L434.0 245.9L441.0 258.4L448.0 273.1L455.0 246.3L462.0 223.2L469.0 214.7L476.0 199.3L483.0 193.8L490.0 203.9L497.0 188.1L504.0 214.0L511.0 225.1L518.0 227.3L525.0 219.8L532.0 224.5L539.0 222.5L546.0 217.6L553.0 182.8L560.0 165.1L567.0 183.9L574.0 192.6L581.0 176.0L588.0 190.6L595.0 179.4L602.0 190.7L609.0 180.0L616.0 176.4L623.0 181.7L630.0 171.0L637.0 152.1L644.0 111.9L651.0 169.4L658.0 130.3L665.0 100.8L672.0 92.4L679.0 109.0L686.0 140.2L693.0 135.5L700.0 158.0L707.0 180.5L714.0 174.9" style="stroke:var(--cat-2)"/><path d="M42.0 302.8L49.0 283.8L56.0 267.1L63.0 259.1L70.0 244.2L77.0 260.2L84.0 252.6L91.0 243.4L98.0 260.4L105.0 245.0L112.0 243.9L119.0 233.2L126.0 233.2L133.0 220.0L140.0 237.9L147.0 314.3L154.0 306.1L161.0 294.1L168.0 269.0L175.0 262.2L182.0 266.3L189.0 260.4L196.0 260.8L203.0 230.4L210.0 220.2L217.0 218.1L224.0 197.0L231.0 181.4L238.0 174.9L245.0 162.0L252.0 154.6L259.0 151.9L266.0 151.2L273.0 144.4L280.0 137.9L287.0 149.5L294.0 128.0L301.0 171.8L308.0 197.4L315.0 209.5L322.0 223.0L329.0 222.8L336.0 247.9L343.0 261.1L350.0 250.8L357.0 271.1L364.0 245.6L371.0 239.1L378.0 241.4L385.0 219.0L392.0 205.8L399.0 226.0L406.0 226.8L413.0 240.1L420.0 243.0L427.0 236.3L434.0 246.6L441.0 259.1L448.0 273.8L455.0 247.0L462.0 224.0L469.0 215.5L476.0 200.1L483.0 194.7L490.0 204.8L497.0 189.0L504.0 214.8L511.0 225.8L518.0 228.0L525.0 220.5L532.0 225.2L539.0 223.3L546.0 218.3L553.0 183.7L560.0 166.0L567.0 184.7L574.0 193.4L581.0 170.0L588.0 182.8L595.0 171.4L602.0 182.9L609.0 172.0L616.0 168.4L623.0 173.8L630.0 163.0L637.0 143.7L644.0 102.6L651.0 161.2L658.0 121.4L665.0 91.4L672.0 82.8L679.0 99.7L686.0 131.4L693.0 126.7L700.0 149.7L707.0 172.6L714.0 166.9" style="stroke:var(--cat-3)"/><path d="M42.0 288.1L49.0 288.1L56.0 288.1L63.0 294.7L70.0 272.1L77.0 292.5L84.0 282.4L91.0 270.2L98.0 286.5L105.0 265.8L112.0 260.7L119.0 251.4L126.0 248.3L133.0 250.1L140.0 265.9L147.0 284.5L154.0 284.5L161.0 284.5L168.0 284.5L175.0 288.3L182.0 285.4L189.0 286.4L196.0 286.4L203.0 286.4L210.0 286.1L217.0 293.3L224.0 265.0L231.0 256.5L238.0 248.1L245.0 241.6L252.0 239.9L259.0 241.1L266.0 233.6L273.0 234.5L280.0 224.5L287.0 233.5L294.0 212.6L301.0 218.2L308.0 230.8L315.0 243.3L322.0 249.3L329.0 247.9L336.0 247.9L343.0 247.9L350.0 247.9L357.0 247.9L364.0 247.9L371.0 234.2L378.0 244.6L385.0 209.3L392.0 189.3L399.0 201.5L406.0 188.5L413.0 191.3L420.0 195.9L427.0 177.3L434.0 188.4L441.0 201.8L448.0 219.8L455.0 211.6L462.0 199.4L469.0 204.0L476.0 193.0L483.0 174.3L490.0 178.7L497.0 172.2L504.0 201.3L511.0 209.7L518.0 202.9L525.0 198.3L532.0 199.6L539.0 215.4L546.0 217.9L553.0 217.9L560.0 203.9L567.0 209.4L574.0 220.9L581.0 204.2L588.0 216.6L595.0 201.7L602.0 206.3L609.0 198.2L616.0 187.2L623.0 191.7L630.0 184.9L637.0 177.2L644.0 156.0L651.0 199.5L658.0 179.1L665.0 163.3L672.0 151.9L679.0 149.2L686.0 161.8L693.0 175.3L700.0 186.0L707.0 186.0L714.0 192.2" style="stroke:var(--cat-4)"/></svg>
+        <figcaption>Out-of-sample simulation on 40 stocks, December 2018 to December 2026, net of fees and slippage, base 100. Four of the ten strategies are plotted.</figcaption>
+      </figure>
+    </div>
+    <div class="livebar"><div class="wrap live" id="live" hidden></div></div>
+
+    <section id="decisions"><div class="wrap two">
+      <div><h2>Six possible conclusions, five of which say no</h2><p class="lead">A high score is never enough. Each conclusion keeps the list of modules consulted, the observed values, their source and their date.</p></div>
+      <dl class="list"><div><dt class="miss">Insufficient information</dt><dd>Data missing, too old or from an unreliable source.</dd></div><div><dt class="">Nothing to conclude</dt><dd>The signal is weak, or the evidence cancels out.</dd></div><div><dt class="warn">High uncertainty</dt><dd>The signal is positive, but a reliability condition is missing.</dd></div><div><dt class="down">Opportunity rejected</dt><dd>The evidence is negative, or the expected spread does not cover the fees.</dd></div><div><dt class="down">Blocked by risk</dt><dd>A limit forbids the trade, whatever the signal.</dd></div><div><dt class="up">Worth trying in simulation</dt><dd>All conditions are met. No order is created for all that.</dd></div></dl>
+    </div></section>
+
+    <section id="modules"><div class="wrap">
+      <h2>Twelve modules, one contract</h2>
+      <p class="lead">Four modules vote. The other eight push neither to buy nor to sell: they measure context, costs and uncertainty. A module without data declares itself unavailable.</p>
+      <ul class="mods"><li><div>Technical<span class="vote">Vote</span></div><small>Trend and RSI</small></li><li><div>Quantitative<span class="vote">Vote</span></div><small>Momentum and low volatility, ranked within the universe</small></li><li><div>Fundamental<span class="vote">Vote</span></div><small>Reported margin, earnings and revenue</small></li><li><div>Sentiment<span class="vote">Vote</span></div><small>Tone of news headlines, if the sample is large enough</small></li><li><div>Macroeconomics<span class="">Context</span></div><small>Rates, inflation, leading indicator</small></li><li><div>News<span class="">Context</span></div><small>Recent publications about the stock</small></li><li><div>Volatility<span class="">Context</span></div><small>Realized and weighted volatility</small></li><li><div>Correlation<span class="">Context</span></div><small>Beta and link to the market</small></li><li><div>Liquidity<span class="">Context</span></div><small>Traded volume and estimated bid-ask spread</small></li><li><div>Market regime<span class="">Context</span></div><small>Trend, breadth, volatility and Markov chain</small></li><li><div>Statistics<span class="">Context</span></div><small>Significance and distribution tails</small></li><li><div>Model uncertainty<span class="">Context</span></div><small>Replayed forecast performance</small></li></ul>
+    </div></section>
+
+    <section id="risque"><div class="wrap two">
+      <div><h2>Risk has the last word</h2><p class="lead">Risk control does not depend on any model. It examines every simulated order, suspends buying when the drawdown exceeds the threshold and resumes only on a human decision.</p><p>The caps are written into the code. No access right allows them to be exceeded.</p></div>
+      <div class="scroll" tabindex="0" role="region" aria-label="Risk limits"><table><thead><tr><th scope="col">Limit</th><th scope="col">Default</th><th scope="col">Cap</th></tr></thead><tbody><tr><th scope="row">Position size</th><td>10%</td><td>25%</td></tr><tr><th scope="row">Total exposure</th><td>80%</td><td>100%</td></tr><tr><th scope="row">Exposure per sector</th><td>30%</td><td>60%</td></tr><tr><th scope="row">Order size</th><td>5%</td><td>15%</td></tr><tr><th scope="row">Drawdown that triggers suspension</th><td>12%</td><td>30%</td></tr><tr><th scope="row">Share of daily volume</th><td>2%</td><td>10%</td></tr><tr><th scope="row">Annual volatility of the stock</th><td>60%</td><td>120%</td></tr><tr><th scope="row">Price age</th><td>3 trading sessions</td><td>10 trading sessions</td></tr></tbody></table></div>
+    </div></section>
+
+    <section id="validation"><div class="wrap">
+      <h2>Failures are published</h2>
+      <p class="lead">A strategy is validated only if it beats the benchmark by a statistical margin, period after period, and after fees. Protection methods are judged on the losses avoided, at equal exposure. None succeeded. A rejected model cannot be activated.</p>
+      <div class="scroll" tabindex="0" role="region" aria-label="Study results"><table><thead><tr><th scope="col">Strategy</th><th scope="col">Annual return</th><th scope="col">Worst drawdown</th><th scope="col">Sharpe</th><th scope="col">Annual difference from benchmark</th><th scope="col">Verdict</th></tr></thead><tbody><tr><th scope="row">Equal-weighted benchmark</th><td>+7.4%</td><td>−41.6%</td><td>0.25</td><td>—</td><td></td></tr><tr><th scope="row">Inverse volatility</th><td>+7.4%</td><td>−40.1%</td><td>0.27</td><td>−0.3% <small>[−3.2; 2.5]</small></td><td><span class="tag down">Rejected</span></td></tr><tr><th scope="row">Momentum 12-1</th><td>+4.0%</td><td>−40.0%</td><td>0.07</td><td>−2.9% <small>[−13.0; 6.9]</small></td><td><span class="tag down">Rejected</span></td></tr><tr><th scope="row">Absolute momentum</th><td>+4.2%</td><td>−40.0%</td><td>0.08</td><td>−2.7% <small>[−13.2; 7.5]</small></td><td><span class="tag down">Rejected</span></td></tr><tr><th scope="row">Regime filter</th><td>+3.4%</td><td>−21.9%</td><td>0.07</td><td>−4.7% <small>[−19.3; 12.1]</small></td><td><span class="tag down">Rejected</span></td></tr><tr><th scope="row">Model trained on 157 factors</th><td>+5.8%</td><td>−34.2%</td><td>0.16</td><td>−1.4% <small>[−8.7; 6.0]</small></td><td><span class="tag down">Rejected</span></td></tr><tr><th scope="row">Minimum variance</th><td>+6.3%</td><td>−34.2%</td><td>0.28</td><td>−2.0% <small>[−13.0; 9.1]</small></td><td><span class="tag down">Rejected</span></td></tr><tr><th scope="row">Minimum CDaR</th><td>+6.6%</td><td>−32.3%</td><td>0.28</td><td>−1.6% <small>[−12.0; 9.2]</small></td><td><span class="tag down">Rejected</span></td></tr><tr><th scope="row">Risk parity</th><td>+1.8%</td><td>−37.0%</td><td>−0.05</td><td>−6.1% <small>[−19.1; 7.2]</small></td><td><span class="tag down">Rejected</span></td></tr><tr><th scope="row">Target volatility</th><td>+3.9%</td><td>−25.5%</td><td>0.10</td><td>−4.2% <small>[−12.0; 5.0]</small></td><td><span class="tag down">Rejected</span></td></tr><tr><th scope="row">Exit on turbulence</th><td>+1.6%</td><td>−32.3%</td><td>−0.05</td><td>−6.1% <small>[−14.8; 3.8]</small></td><td><span class="tag down">Rejected</span></td></tr></tbody></table></div>
+      <p class="lead" style="margin-bottom:0;font-size:14.5px;">Current universe of 40 stocks: delisted companies are missing, which flatters the results. 99.5% intervals. Simulated performance is no indication of the future.</p>
+    </div></section>
+
+    <section id="questions"><div class="wrap two">
+      <h2>Direct questions</h2>
+      <div><details><summary>Does AEGIS place orders on the stock market?</summary><p>No. The application has no connection to a broker. Orders are executed in a simulator, on real prices that have already closed, with fees and slippage.</p></details><details><summary>Why does it so often conclude that nothing should be done?</summary><p>Because a positive signal is not enough. It also takes fresh data, modules that do not contradict each other, demonstrated predictive ability and an expected spread larger than the fees.</p></details><details><summary>Does the forecasting model beat the market?</summary><p>Nothing demonstrates this to date. Its measured gain over the benchmark is too small to pass validation: it is shown as rejected, and decisions take this into account.</p></details><details><summary>Can a model override a risk limit?</summary><p>No. Risk control is a separate module. It is applied to every order, and the absolute caps are set in the code.</p></details><details><summary>What happens if a source goes down?</summary><p>The source is shown as down, a fallback source takes over when one exists, and a price that is too old blocks the conclusion instead of being used silently.</p></details><details><summary>Where is my data?</summary><p>On your machine: a SQLite database and a local Obsidian vault. Your personal notes are never rewritten.</p></details><details><summary>Is this investment advice?</summary><p>No. The results are for information only, and any investment carries a risk of capital loss.</p></details></div>
+    </div></section>
+
+    <section id="acces"><div class="wrap two">
+      <div><h2>Request access</h2><p class="lead">AEGIS is installed on your machine or your server. The instance administrator approves each request.</p></div>
+      <div id="access-form-card">
+            <form id="access-form" class="c-form" novalidate>
+              <div class="l-split">
+                <div class="c-field" id="f-prenom">
+                  <label for="inp-prenom">First name *</label>
+                  <input id="inp-prenom" name="prenom" class="c-field__input" autocomplete="given-name" required aria-describedby="err-prenom">
+                  <span class="c-field__error" id="err-prenom" aria-live="polite"></span>
+                </div>
+                <div class="c-field" id="f-nom">
+                  <label for="inp-nom">Last name *</label>
+                  <input id="inp-nom" name="nom" class="c-field__input" autocomplete="family-name" required aria-describedby="err-nom">
+                  <span class="c-field__error" id="err-nom" aria-live="polite"></span>
+                </div>
+              </div>
+
+              <div class="l-split">
+                <div class="c-field" id="f-email">
+                  <label for="inp-email">Email *</label>
+                  <input id="inp-email" name="email" type="email" class="c-field__input" autocomplete="email" required aria-describedby="err-email">
+                  <span class="c-field__error" id="err-email" aria-live="polite"></span>
+                </div>
+                <div class="c-field" id="f-tel">
+                  <label for="inp-tel">Phone (optional)</label>
+                  <input id="inp-tel" name="telephone" type="tel" class="c-field__input" autocomplete="tel" placeholder="+33 6 00 00 00 00" aria-describedby="err-tel">
+                  <span class="c-field__error" id="err-tel" aria-live="polite"></span>
+                </div>
+              </div>
+
+              <div class="c-field" id="f-profil">
+                <label for="inp-profil">Profile *</label>
+                <select id="inp-profil" name="profil" class="c-field__select" required aria-describedby="err-profil">
+                  <option value="">Select…</option>
+                  <option value="particulier">Individual investor</option>
+                  <option value="professionnel">Analyst / Professional</option>
+                </select>
+                <span class="c-field__error" id="err-profil" aria-live="polite"></span>
+              </div>
+
+              <div class="c-field" id="f-objectif">
+                <label for="inp-objectif">Goal &amp; universe followed * <span class="t-mono" style="float:right;font-size:11px;color:var(--text-low);" id="obj-counter">0 / 240</span></label>
+                <textarea id="inp-objectif" name="objectif" class="c-field__textarea" maxlength="240" required aria-describedby="err-objectif" placeholder="E.g. tracking European dividend stocks, Obsidian integration…"></textarea>
+                <span class="c-field__error" id="err-objectif" aria-live="polite"></span>
+              </div>
+
+              <!-- Honeypot anti-spam -->
+              <div class="u-hp" aria-hidden="true">
+                <label for="inp-company">Company</label>
+                <input id="inp-company" name="_company" tabindex="-1" autocomplete="off">
+              </div>
+
+              <div class="c-field" id="f-rgpd">
+                <label class="c-check">
+                  <input id="inp-rgpd" name="rgpd" type="checkbox" required aria-describedby="err-rgpd">
+                  <span>I agree to the processing of my request in accordance with the <button type="button" class="js-open-legal" data-legal="confidentialite" style="background:none;border:0;color:var(--accent);text-decoration:underline;cursor:pointer;padding:0;font:inherit;">privacy policy</button>. *</span>
+                </label>
+                <span class="c-field__error" id="err-rgpd" aria-live="polite"></span>
+              </div>
+
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                <span class="c-field__hint">No data resold · anti-spam delay active.</span>
+                <button type="submit" class="c-btn c-btn--primary" id="access-submit-btn">Send request</button>
+              </div>
+            </form>
+      </div>
+    </div></section>
+  </main>
+  <footer><div class="wrap">
+    <a class="brand" href="#top"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path fill="var(--brand-body)" d="M28 6H8V31.5L14.4 40.5ZM36 6H56V31.5L49.6 40.5ZM32 17L37.6 31H26.4Z"/><path fill="var(--brand-keel)" d="M24.4 36H39.6L45 49L32 60L19 49Z"/></svg>AEGIS</a>
+    <p>The analyses, forecasts and simulations presented are for information only and do not constitute investment advice. Any investment carries a risk of capital loss.</p>
+    <div class="row"><a id="legal-mentions" href="#legal-mentions" class="js-open-legal" data-legal="mentions">Legal notice</a><a id="legal-confidentialite" href="#legal-confidentialite" class="js-open-legal" data-legal="confidentialite">Privacy</a><a id="legal-cgu" href="#legal-cgu" class="js-open-legal" data-legal="cgu">Terms of use</a><a id="legal-cookies" href="#legal-cookies" class="js-open-legal" data-legal="cookies">Local storage</a><a id="legal-avertissement" href="#legal-avertissement" class="js-open-legal" data-legal="avertissement">Disclaimer</a></div>
+  </div></footer>
+  <dialog id="legal-modal" aria-labelledby="legal-modal-title"><h2 id="legal-modal-title" style="font-size:1.4rem;margin-bottom:14px;">Legal information</h2><div id="legal-modal-body"></div><button type="button" class="btn" id="legal-modal-close">Close</button></dialog>
+  <aside class="consent" id="consent-banner" role="dialog" aria-label="Privacy preferences" hidden><p>No third-party requests. Do you allow local click measurement, without personal data?</p><div class="row"><button type="button" class="btn" id="consent-reject">Reject</button><button type="button" class="btn" id="consent-accept">Accept</button></div></aside>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script>
+  (() => {
+    'use strict';
+    let toastTimer = null;
+    function showToast(message) {
+      const el = document.getElementById('toast');
+      el.textContent = message;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.textContent = ''; }, 5000);
+    }
+    window.dataLayer = window.dataLayer || [];
+    const CONSENT_KEY = 'aegis_consent_v1'; // gitleaks:allow — name of a localStorage entry, not a secret
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function hasAnalyticsConsent() {
+      return localStorage.getItem(CONSENT_KEY) === 'accepted';
+    }
+
+    function track(event, params = {}) {
+      const essential = ['error_boundary', 'degraded_mode_shown'].includes(event);
+      if (!essential && !hasAnalyticsConsent()) return;
+      // Filtrage anti-PII strict
+      const safe = {};
+      for (const [k, v] of Object.entries(params)) {
+        if (/email|phone|tel|nom|prenom|name/i.test(k)) continue;
+        safe[k] = v;
+      }
+      window.dataLayer.push({ event, ts: new Date().toISOString(), ...safe });
+    }
+
+    const consentBanner = document.getElementById('consent-banner');
+    if (!localStorage.getItem(CONSENT_KEY)) {
+      consentBanner.hidden = false;
+    } else {
+      track('page_view', { page_path: '/', page_type: 'landing', locale: 'en-US' });
+    }
+    document.getElementById('consent-accept').addEventListener('click', () => {
+      localStorage.setItem(CONSENT_KEY, 'accepted');
+      consentBanner.hidden = true;
+      track('page_view', { page_path: '/', page_type: 'landing', locale: 'en-US' });
+      showToast('Preferences saved (local measurement allowed).');
+    });
+    document.getElementById('consent-reject').addEventListener('click', () => {
+      localStorage.setItem(CONSENT_KEY, 'rejected');
+      consentBanner.hidden = true;
+      showToast('Preferences saved (non-essential measurement disabled).');
+    });
+
+
+    const LEGAL_CONTENT = {
+      mentions: {
+        title: 'Legal notice',
+        html: '<p><strong>Publisher:</strong> AEGIS — private software instance for financial analysis and knowledge management.</p><p><strong>Hosting:</strong> Local instance / dedicated server chosen by the user. No portfolio data is hosted by a third party without explicit configuration.</p><p><strong>Contact:</strong> contact@aegis.local</p>'
+      },
+      confidentialite: {
+        title: 'Privacy policy (GDPR)',
+        html: '<p><strong>Legal basis:</strong> Explicit consent for access requests and local measurement; legitimate interest for technical security (anti-spam, audit log).</p><p><strong>Retention period:</strong> Access requests kept for 12 months maximum; technical logs 90 days; Obsidian notes under the user’s sole control.</p><p><strong>Rights:</strong> Access, rectification, erasure, portability and objection through the DPO (dpo@aegis.local).</p><p><strong>Processors:</strong> No transfer outside the EU by default.</p>'
+      },
+      cgu: {
+        title: 'Terms of use',
+        html: '<p>Access to AEGIS is by invitation. The user remains solely responsible for their financial decisions and for the compliance of the API keys and third-party sources they choose to connect.</p>'
+      },
+      cookies: {
+        title: 'Cookies & local storage',
+        html: '<p>AEGIS uses no advertising cookies and no third-party trackers. Only <code>localStorage</code> (theme choice and consent) is used locally.</p>'
+      },
+      avertissement: {
+        title: 'Investment disclaimer',
+        html: '<p>The analyses, P10–P90 ranges, calibration scores, generated strategies and weekly reports produced by AEGIS are strictly for information. They constitute neither investment advice nor a solicitation to buy or sell financial instruments. Any investment carries a risk of capital loss. Past performance is no indication of future performance.</p>'
+      }
+    };
+
+    const accessForm = document.getElementById('access-form');
+    const formLoadedAt = Date.now();
+    let formStarted = false;
+    const objInput = document.getElementById('inp-objectif');
+    objInput.addEventListener('input', () => {
+      document.getElementById('obj-counter').textContent = `${objInput.value.length} / 240`;
+    });
+
+    function validateField(id) {
+      const wrap = document.getElementById(`f-${id}`);
+      const err = document.getElementById(`err-${id}`);
+      const inp = wrap.querySelector('input, select, textarea');
+      let msg = '';
+      if (id === 'prenom' && inp.value.trim().length < 2) msg = 'Enter your first name (at least 2 characters).';
+      if (id === 'nom' && inp.value.trim().length < 2) msg = 'Enter your last name (at least 2 characters).';
+      if (id === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inp.value.trim())) msg = 'Invalid email address.';
+      if (id === 'tel' && inp.value.trim() !== '' && !/^\+?[0-9\s\-().]{8,20}$/.test(inp.value.trim())) msg = 'International phone format expected (e.g. +33 6 12 34 56 78).';
+      if (id === 'profil' && !inp.value) msg = 'Select a profile.';
+      if (id === 'objectif' && inp.value.trim().length < 15) msg = 'Describe your goal in at least 15 characters.';
+      if (id === 'rgpd' && !inp.checked) msg = 'Explicit GDPR consent is required.';
+
+      wrap.classList.toggle('c-field--invalid', Boolean(msg));
+      inp.setAttribute('aria-invalid', String(Boolean(msg)));
+      err.textContent = msg;
+      return !msg;
+    }
+
+    ['prenom', 'nom', 'email', 'tel', 'profil', 'objectif', 'rgpd'].forEach((id) => {
+      const inp = document.getElementById(`f-${id}`).querySelector('input, select, textarea');
+      inp.addEventListener('focus', () => {
+        if (!formStarted) { formStarted = true; track('form_start', { form_id: 'access_request' }); }
+      });
+      inp.addEventListener('blur', () => validateField(id));
+    });
+
+    accessForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const t0 = performance.now();
+      const fields = ['prenom', 'nom', 'email', 'tel', 'profil', 'objectif', 'rgpd'];
+      let firstInvalid = null;
+      for (const id of fields) {
+        if (!validateField(id) && !firstInvalid) {
+          firstInvalid = document.getElementById(`f-${id}`).querySelector('input, select, textarea');
+        }
+      }
+      if (firstInvalid) {
+        firstInvalid.focus();
+        track('submit_error', { form_id: 'access_request', error_code: 'validation', field_invalid: firstInvalid.name });
+        return;
+      }
+      // Anti-spam: honeypot + 2 s minimum delay
+      if (document.getElementById('inp-company').value.trim() !== '' || Date.now() - formLoadedAt < 2000) {
+        track('submit_error', { form_id: 'access_request', error_code: 'antispam', field_invalid: '_company' });
+        showToast('Anti-spam check: wait 2 seconds before sending.');
+        return;
+      }
+
+      const btn = document.getElementById('access-submit-btn');
+      btn.classList.add('is-loading');
+      btn.disabled = true;
+      track('form_submit', { form_id: 'access_request', fields_count: 6, has_phone: Boolean(document.getElementById('inp-tel').value.trim()) });
+
+      const payload = {
+        prenom: document.getElementById('inp-prenom').value.trim(),
+        nom: document.getElementById('inp-nom').value.trim(),
+        email: document.getElementById('inp-email').value.trim(),
+        telephone: document.getElementById('inp-tel').value.trim() || null,
+        profil: document.getElementById('inp-profil').value,
+        objectif: document.getElementById('inp-objectif').value.trim(),
+        rgpd: document.getElementById('inp-rgpd').checked,
+        _company: '',
+      };
+      const servedByEngine = location.protocol === 'http:' || location.protocol === 'https:';
+      let ref = null;
+      let status = 'pending';
+      let mode = 'demo';
+      let failure = null;
+      if (servedByEngine) {
+        try {
+          const res = await fetch('/api/v1/access-requests', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.reference) {
+            ref = data.reference;
+            status = data.status || 'pending';
+            mode = 'api';
+          } else {
+            failure = data.error || ('Request refused (HTTP ' + res.status + ').');
+          }
+        } catch (err) {
+          failure = 'Server unreachable: ' + err.message;
+        }
+      }
+      if (failure) {
+        btn.classList.remove('is-loading');
+        btn.disabled = false;
+        track('submit_error', { form_id: 'access_request', error_code: 'server', message: failure });
+        showToast(failure);
+        return;
+      }
+      if (!ref) ref = `ACC-DEMO-${Math.floor(100000 + Math.random() * 900000)}`;
+      const profil = payload.profil;
+      document.getElementById('access-form-card').innerHTML = `
+        <div style="display:grid;gap:14px;">
+          <span class="c-chip c-chip--up" style="width:fit-content;">Request recorded</span>
+          <h3>Reference <span class="t-mono t-accent">${ref}</span></h3>
+          ${mode === 'api'
+            ? `<p>Your request (profile: <strong>${profil}</strong>) has been recorded on the server. Status: <strong>${status}</strong>. Keep this reference: it will be requested when the administrator approves it.</p>`
+            : `<p>Your request (profile: <strong>${profil}</strong>) has been recorded locally in <strong>offline demo mode</strong>: no data was sent. Open the page from the AEGIS server to actually record it.</p>`}
+          <p class="c-card__meta">No personal data was sent to a third party.</p>
+        </div>
+      `;
+      track('submit_success', { form_id: 'access_request', reference: ref, mode, duration_ms: Math.round(performance.now() - t0) });
+    });
+
+    const legalModal = document.getElementById('legal-modal');
+    document.querySelectorAll('.js-open-legal').forEach((el) => el.addEventListener('click', (e) => {
+      e.preventDefault();
+      const data = LEGAL_CONTENT[el.dataset.legal];
+      if (!data) return;
+      document.getElementById('legal-modal-title').textContent = data.title;
+      document.getElementById('legal-modal-body').innerHTML = data.html;
+      legalModal.showModal();
+    }));
+    document.getElementById('legal-modal-close').addEventListener('click', () => legalModal.close());
+
+    const themeBtn = document.getElementById('theme-toggle');
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      themeBtn.textContent = theme === 'light' ? 'Dark theme' : 'Light theme';
+    }
+    applyTheme(localStorage.getItem('aegis_theme') === 'light' ? 'light' : 'dark');
+    themeBtn.addEventListener('click', () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      localStorage.setItem('aegis_theme', next);
+      applyTheme(next);
+    });
+
+    // Served by the engine: link to the terminal and actual state of the instance. Offline: nothing is shown.
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+      document.querySelectorAll('[data-terminal]').forEach((el) => { el.hidden = false; });
+      fetch('/api/v1/command-center', { headers: { Accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)).then((cc) => {
+        if (!cc) return;
+        const live = document.getElementById('live');
+        const regimes = { bullish: 'bullish', bearish: 'bearish', sideways: 'sideways', stress: 'stress' };
+        const add = (label, value) => {
+          if (value === null || value === undefined || value === '') return;
+          const span = document.createElement('span');
+          const b = document.createElement('b');
+          b.textContent = value;
+          span.append(`${label}: `, b);
+          live.append(span);
+        };
+        add('This instance, last trading session', cc.system.last_bar);
+        add('Quoted stocks in database', cc.system.tickers_with_quotes || null);
+        add('Market regime', cc.regime ? regimes[cc.regime.regime] || 'undetermined' : null);
+        add('Validated models', cc.models.total ? `${cc.models.validated} of ${cc.models.total}` : null);
+        live.hidden = !live.childElementCount;
+      }).catch(() => {});
+    }
+  })();
+  </script>
+</body>
+</html>

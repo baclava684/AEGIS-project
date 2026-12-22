@@ -23,15 +23,15 @@ function validCivilDate(value) {
 
 /** Alignement du feature au close t avec la cible log(C_(t+h)/C_t). */
 export function buildForwardReturnSamples(bars, horizon, { stride = horizon } = {}) {
-  if (!Array.isArray(bars) || bars.length < 2) throw new RangeError('Au moins deux bougies sont nécessaires.');
+  if (!Array.isArray(bars) || bars.length < 2) throw new RangeError('At least two candles are required.');
   if (!Number.isInteger(horizon) || horizon < 1 || horizon > 2520 || !Number.isInteger(stride) || stride < horizon) {
-    throw new RangeError('horizon doit être positif et stride doit être ≥ horizon (labels non chevauchants).');
+    throw new RangeError('horizon must be positive and stride must be ≥ horizon (non-overlapping labels).');
   }
   for (let index = 0; index < bars.length; index += 1) {
     const date = bars[index]?.date;
-    if (!validCivilDate(date)) throw new RangeError(`Date de barre invalide à l’indice ${index} : YYYY-MM-DD attendu.`);
+    if (!validCivilDate(date)) throw new RangeError(`Invalid bar date at index ${index}: expected YYYY-MM-DD.`);
     if (index > 0 && date <= bars[index - 1].date) {
-      throw new RangeError(`Série de barres non chronologique ou date dupliquée à l’indice ${index}.`);
+      throw new RangeError(`Bar series not chronological or duplicate date at index ${index}.`);
     }
   }
   const samples = [];
@@ -239,10 +239,10 @@ export function evaluateFactorWalkForward({
   contextFeatures = null,
 }) {
   if (!Array.isArray(bars) || !featureValues || typeof featureValues.length !== 'number' || featureValues.length !== bars.length) {
-    throw new TypeError('bars et featureValues doivent être alignés.');
+    throw new TypeError('bars and featureValues must be aligned.');
   }
-  if (!Number.isInteger(folds) || folds < 1 || folds > 20) throw new RangeError('folds doit être compris entre 1 et 20.');
-  if (!(evaluationFraction > 0 && evaluationFraction <= 1) || !Number.isFinite(costsBps) || costsBps < 0) throw new RangeError('Paramètres de validation invalides.');
+  if (!Number.isInteger(folds) || folds < 1 || folds > 20) throw new RangeError('folds must be between 1 and 20.');
+  if (!(evaluationFraction > 0 && evaluationFraction <= 1) || !Number.isFinite(costsBps) || costsBps < 0) throw new RangeError('Invalid validation parameters.');
   const samples = buildForwardReturnSamples(bars, horizon);
   const bounds = splitSampleBounds(samples);
   const requestedTestCount = bounds.devEnd - bounds.devStart;
@@ -252,7 +252,7 @@ export function evaluateFactorWalkForward({
       sample_count: samples.length,
       development: null,
       locked_out_of_sample: { status: 'not_evaluated' },
-      reason: `Au moins ${minSamples} observations non chevauchantes sont requises ; ${samples.length} disponibles.`,
+      reason: `At least ${minSamples} non-overlapping observations are required; ${samples.length} available.`,
     };
   }
   const evaluationStart = bounds.devStart + Math.floor(requestedTestCount * (1 - evaluationFraction));
@@ -318,7 +318,7 @@ export function evaluateLockedOutOfSample({
   minTrainingSamples = 20,
   contextFeatures = null,
 }) {
-  if (!Array.isArray(bars) || !featureValues || featureValues.length !== bars.length) throw new TypeError('bars et featureValues doivent être alignés.');
+  if (!Array.isArray(bars) || !featureValues || featureValues.length !== bars.length) throw new TypeError('bars and featureValues must be aligned.');
   const samples = buildForwardReturnSamples(bars, horizon);
   const bounds = splitSampleBounds(samples);
   const start = bounds.lockedStart;

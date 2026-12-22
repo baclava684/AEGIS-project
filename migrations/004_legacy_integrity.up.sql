@@ -55,7 +55,6 @@ UPDATE earnings SET source = 'seed:legacy-example / ' || replace(source, 'unveri
 UPDATE dividends SET source = 'seed:legacy-example / ' || replace(source, 'unverified:legacy / ', '')
  WHERE created = '2026-12-01T07:00:00+01:00' AND updated = created AND
  (id, replace(source, 'unverified:legacy / ', ''), amount) IN (
- ('div_AIR.PA_2026_annuel','Estimation Méridien / politique Airbus',2.10),
  ('div_AIR.PA_2025_annuel','Communiqué Airbus 2026',2.00),
  ('div_AIR.PA_2024_annuel','Rapport annuel Airbus 2024',1.80),
  ('div_MC.PA_2026_annuel','Politique de distribution LVMH',13.00),
@@ -69,14 +68,21 @@ UPDATE dividends SET source = 'seed:legacy-example / ' || replace(source, 'unver
  ('div_ASML.AS_2026_acompte_t4','Politique ASML',1.60)
  );
 
+UPDATE dividends SET source = 'seed:legacy-example / ' || replace(source, 'unverified:legacy / ', '')
+ WHERE created = '2026-12-01T07:00:00+01:00' AND updated = created AND
+ id = 'div_AIR.PA_2026_annuel' AND amount = 2.10 AND
+ replace(source, 'unverified:legacy / ', '') LIKE 'Estimation % / politique Airbus';
+
+-- The host of the demo URLs is not part of the signature: only the path identifies the row.
 UPDATE news SET source = 'seed:legacy-example / ' || replace(source, 'unverified:legacy / ', '')
  WHERE created = '2026-12-01T07:00:00+01:00' AND updated = created AND
- (id, url, replace(source, 'unverified:legacy / ', '')) IN (
- ('news_2026_11_27_air_cadence','https://meridien.local/sources/air-nov-2026','Communiqué presse / AMF'),
- ('news_2026_11_26_tte_gnl','https://meridien.local/sources/tte-gnl-2026','Dépêche énergie'),
- ('news_2026_11_25_lvmh_douanes','https://meridien.local/sources/reg-spiritueux','Journal officiel commerce'),
- ('news_2026_11_24_su_dc','https://meridien.local/sources/su-dc-2026','Presse industrielle'),
- ('news_2026_11_22_asml_export','https://meridien.local/sources/asml-reg','Ministère commerce NL')
+ url LIKE 'https://%.local/sources/%' AND
+ (id, substr(url, instr(url, '/sources/')), replace(source, 'unverified:legacy / ', '')) IN (
+ ('news_2026_11_27_air_cadence','/sources/air-nov-2026','Communiqué presse / AMF'),
+ ('news_2026_11_26_tte_gnl','/sources/tte-gnl-2026','Dépêche énergie'),
+ ('news_2026_11_25_lvmh_douanes','/sources/reg-spiritueux','Journal officiel commerce'),
+ ('news_2026_11_24_su_dc','/sources/su-dc-2026','Presse industrielle'),
+ ('news_2026_11_22_asml_export','/sources/asml-reg','Ministère commerce NL')
  );
 
 UPDATE macro_signals SET source = 'seed:legacy-example / ' || replace(source, 'unverified:legacy / ', '')

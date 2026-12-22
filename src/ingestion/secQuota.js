@@ -3,8 +3,8 @@
  * Le timeout/AbortSignal du client borne cette attente, y compris après recul d’horloge.
  */
 export function trySecPermit(db,now=Date.now()) {
-  if(!Number.isSafeInteger(now)||now<0)throw new Error('Horloge SEC invalide.');
-  if(db.isTransaction)throw new Error('Quota SEC nécessite sa propre transaction.');
+  if(!Number.isSafeInteger(now)||now<0)throw new Error('Invalid SEC clock.');
+  if(db.isTransaction)throw new Error('SEC quota requires its own transaction.');
   db.exec('BEGIN IMMEDIATE');
   try {
     const row=db.prepare('SELECT next_allowed_ms FROM sec_request_quota WHERE id=1').get();

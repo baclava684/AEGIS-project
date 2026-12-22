@@ -1,40 +1,40 @@
-# Identité et système de design AEGIS
+# AEGIS identity and design system
 
-## Symbole
+## Symbol
 
-Une clef de voûte sous un A : deux montants, un sommet et une base taillée en bouclier. Trois formes pleines, aucun
-dégradé, lisible à 16 px. Le tracé unique est dans `src/web/brand.js` ; `npm run build:brand` en déduit tous les fichiers
-et `npm run check:brand` vérifie qu'ils correspondent.
+A keystone under an A: two uprights, an apex and a base cut as a shield. Three solid shapes, no
+gradient, legible at 16 px. The single source path is in `src/web/brand.js`; `npm run build:brand` derives all files from it
+and `npm run check:brand` verifies that they match.
 
-| Usage | Fichier (`assets/brand/`) |
+| Use | File (`assets/brand/`) |
 |---|---|
-| Logo principal, fond sombre ou clair | `aegis-primary-dark.svg`, `aegis-primary-light.svg` |
-| Logo secondaire avec le nom complet | `aegis-secondary-*.svg` |
-| Version empilée | `aegis-stacked-*.svg` |
-| Symbole seul | `aegis-symbol-*.svg` |
-| Une seule couleur | `*-mono-black.svg`, `*-mono-white.svg` |
-| Icône d'application, chargement | `aegis-app-icon.svg`, `aegis-loader.svg` |
+| Primary logo, dark or light background | `aegis-primary-dark.svg`, `aegis-primary-light.svg` |
+| Secondary logo with the full name | `aegis-secondary-*.svg` |
+| Stacked version | `aegis-stacked-*.svg` |
+| Symbol alone | `aegis-symbol-*.svg` |
+| Single color | `*-mono-black.svg`, `*-mono-white.svg` |
+| Application icon, loader | `aegis-app-icon.svg`, `aegis-loader.svg` |
 
-Les favicons et icônes PNG sont dans `assets/icons/`. Le nom est vectorisé (IBM Plex Sans Condensed, OFL).
-Zone de protection : la largeur d'un montant. À éviter : ombre, dégradé, rotation, recoloration.
+Favicons and PNG icons are in `assets/icons/`. The name is converted to vector paths (IBM Plex Sans Condensed, OFL).
+Clear space: the width of one upright. Avoid: shadow, gradient, rotation, recoloring.
 
-## Jetons
+## Tokens
 
-Source unique : `THEME_TOKENS` et `APP_CSS` dans `src/web/styles.js`.
+Single source: `THEME_TOKENS` and `APP_CSS` in `src/web/styles.js`.
 
-- **Fonds** : quatre niveaux (`bg-void`, `bg-base`, `bg-elev-1`, `bg-elev-2`), séparés par des filets, sans ombre décorative.
-- **Accent** : bleu acier, réservé à l'action et à la sélection. Hausse, baisse et alerte ont leurs couleurs propres.
-- **Séries de graphique** : `--cat-1` à `--cat-4`, dans cet ordre fixe, contrôlées pour le daltonisme et le contraste.
-- **Typographie** : IBM Plex Sans (texte), Condensed (titres), Mono (codes et chiffres alignés). Fichiers locaux.
-- **Rayons** 2 à 4 px. **Animations** courtes, supprimées avec `prefers-reduced-motion`.
+- **Backgrounds**: four levels (`bg-void`, `bg-base`, `bg-elev-1`, `bg-elev-2`), separated by rules, without decorative shadow.
+- **Accent**: steel blue, reserved for actions and selection. Rise, fall and alert have their own colors.
+- **Chart series**: `--cat-1` to `--cat-4`, in this fixed order, checked for color blindness and contrast.
+- **Typography**: IBM Plex Sans (text), Condensed (headings), Mono (codes and aligned figures). Local files.
+- **Radii** 2 to 4 px. **Animations** short, removed with `prefers-reduced-motion`.
 
-La page `/styleguide` montre les composants réels.
+The `/styleguide` page shows the real components.
 
-## Nature des données
+## Nature of data
 
-Chaque panneau chiffré indique sa nature : réelle, historique, simulée, estimée ou manquante, avec un symbole et un mot,
-jamais la couleur seule. Une valeur inconnue s'affiche « Donnée manquante », jamais 0.
+Each panel with figures states its nature: real, historical, simulated, estimated or missing, with a symbol and a word,
+never color alone. An unknown value is displayed as "Missing data", never 0.
 
-## Règles de texte
+## Writing rules
 
-Phrases courtes, verbes d'action, motif avant détail. Pas de promesse de performance.
+Short sentences, action verbs, reason before detail. No performance promises.

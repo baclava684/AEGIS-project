@@ -11,7 +11,7 @@ import { ROOT_DIR } from '../config.js';
 export function scriptEnv(config) {
   const env = {
     ...process.env,
-    MERIDIEN_IGNORE_DOTENV: '1',
+    AEGIS_IGNORE_DOTENV: '1',
     NODE_ENV: config.appEnv,
     DB_PATH: config.dbPath,
     VAULT_BACKUP_DIR: config.vaultBackupDir,
@@ -37,7 +37,7 @@ function errorLine(stderr) {
 export function parseJsonOutput(stdout) {
   const text = String(stdout || '');
   const start = text.startsWith('{') ? 0 : text.indexOf('\n{') + 1;
-  if (!text.startsWith('{') && start === 0) throw new Error('Le script n’a produit aucun rapport lisible.');
+  if (!text.startsWith('{') && start === 0) throw new Error('The script produced no readable report.');
   return JSON.parse(text.slice(start).trim());
 }
 
@@ -54,8 +54,8 @@ export function runScript(name, args, { config, children, timeoutMs = 15 * 60_00
     }, (err, stdout, stderr) => {
       children.delete(child);
       const code = err ? err.code : 0;
-      if (err?.killed) return reject(new Error('Opération interrompue (délai dépassé ou arrêt du service).'));
-      if (!okCodes.includes(code)) return reject(new Error(errorLine(stderr) || `Le script s’est terminé avec le code ${code}.`));
+      if (err?.killed) return reject(new Error('Operation interrupted (timeout or service shutdown).'));
+      if (!okCodes.includes(code)) return reject(new Error(errorLine(stderr) || `The script exited with code ${code}.`));
       return resolve({ stdout, code });
     });
     children.add(child);

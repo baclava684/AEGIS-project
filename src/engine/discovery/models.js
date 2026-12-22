@@ -217,7 +217,7 @@ export class LogisticModel {
     Object.assign(this, { l2, standardize, maxIterations, tolerance });
   }
   fit(X, y) {
-    if (y.some((value) => value !== 0 && value !== 1)) throw new RangeError('Le logit attend des cibles 0/1.');
+    if (y.some((value) => value !== 0 && value !== 1)) throw new RangeError('Logit expects 0/1 targets.');
     const indices = y.map((_, index) => index);
     this.preprocessing_ = fitPreprocessing(X, indices, { standardize: this.standardize });
     const rows = X.map((row) => transformRow(row, this.preprocessing_));
@@ -586,7 +586,7 @@ export const MODEL_TYPES = Object.freeze({
 export function createModel(specification = { type: 'ridge' }) {
   const type = specification.type || 'ridge';
   const Model = MODEL_TYPES[type];
-  if (!Model) throw new RangeError(`Type de modèle inconnu : ${type}`);
+  if (!Model) throw new RangeError(`Unknown model type: ${type}`);
   const parameters = { ...specification };
   delete parameters.type;
   if (type === 'zero') parameters.target = 'zero';
@@ -594,7 +594,7 @@ export function createModel(specification = { type: 'ridge' }) {
 }
 
 export function regressionMetrics(actual, predicted) {
-  if (actual.length !== predicted.length) throw new RangeError('Vecteurs de métriques non alignés.');
+  if (actual.length !== predicted.length) throw new RangeError('Metric vectors not aligned.');
   const pairs = actual.map((value, index) => [value, predicted[index]])
     .filter(([left, right]) => Number.isFinite(left) && Number.isFinite(right));
   if (!pairs.length) return { n: 0, mse: null, rmse: null, mae: null, r2: null, pearson: null, spearman: null };

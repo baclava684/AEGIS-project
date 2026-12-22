@@ -1,76 +1,76 @@
-# Plan priorisé
+# Prioritized plan
 
-- **Date** : 2026-12-02 (Phase 5 du plan en dix phases)
-- **Critère** : criticité du défaut × valeur métier × risque ; qualité > vitesse,
-  petite amélioration démontrée > transformation superficielle.
+- **Date**: 2026-12-02 (Phase 5 of the ten-phase plan)
+- **Criterion**: defect criticality × business value × risk; quality > speed,
+  small demonstrated improvement > superficial transformation.
 
-## P0 — Défauts critiques (faussent les mesures ou les décisions)
+## P0 — Critical defects (distort measurements or decisions)
 
-| # | Défaut | Action | Statut |
+| # | Defect | Action | Status |
 |---|---|---|---|
-| P0-1 | DGP du banc : `volatilityPath` mort, régimes jamais injectés | Câbler `marketShock = volatilityPath[dayIndex] × t5`, supprimer `factorVolatility` | ✅ fait, testé |
-| P0-2 | `earnings LIMIT 1` : aucune tendance fondamentale possible | `LIMIT 8` point-in-time, `latestEarn = history[0]` | ✅ fait, testé |
-| P0-3 | Volume jamais analysé | `detectVolumeAnomalies()` (z robuste MAD) | ✅ fait, testé |
+| P0-1 | Bench DGP: `volatilityPath` dead, regimes never injected | Wire `marketShock = volatilityPath[dayIndex] × t5`, remove `factorVolatility` | ✅ done, tested |
+| P0-2 | `earnings LIMIT 1`: no fundamental trend possible | Point-in-time `LIMIT 8`, `latestEarn = history[0]` | ✅ done, tested |
+| P0-3 | Volume never analyzed | `detectVolumeAnomalies()` (robust MAD z) | ✅ done, tested |
 
-## P1 — Métriques exigées par la mission (avant/après objectivable)
+## P1 — Metrics required by the mission (objective before/after)
 
-| # | Manque | Action | Statut |
+| # | Gap | Action | Status |
 |---|---|---|---|
-| P1-1 | Pas de MAE/RMSE sur P50 | `scoreInterval` + `summarize` : `mae_pct`, `rmse_pct` | ✅ fait |
-| P1-2 | Pas de taux directionnel | `direction_correct` (null si P50 = référence) + `hit_rate_pct` | ✅ fait |
-| P1-3 | Pas de stabilité temporelle | Stabilité demi-échantillon (couverture 1ʳᵉ/2ᵉ moitié, écart) | ✅ fait |
-| P1-4 | Pas de Sharpe/Sortino/Calmar | `realized()` + `summarizeAllocation` : 4 métriques × 4 stratégies | ✅ fait |
-| P1-5 | Pas de mesure par régime | `regimeOf()` → `by_regime` (calme/modéré/stress) | ✅ fait |
+| P1-1 | No MAE/RMSE on P50 | `scoreInterval` + `summarize`: `mae_pct`, `rmse_pct` | ✅ done |
+| P1-2 | No directional rate | `direction_correct` (null if P50 = reference) + `hit_rate_pct` | ✅ done |
+| P1-3 | No temporal stability | Half-sample stability (1st/2nd half coverage, gap) | ✅ done |
+| P1-4 | No Sharpe/Sortino/Calmar | `realized()` + `summarizeAllocation`: 4 metrics × 4 strategies | ✅ done |
+| P1-5 | No measurement by regime | `regimeOf()` → `by_regime` (calm/moderate/stress) | ✅ done |
 
-## P2 — Détection d'intelligence (mission explicite)
+## P2 — Intelligence detection (explicit mission)
 
-| # | Manque | Action | Statut |
+| # | Gap | Action | Status |
 |---|---|---|---|
-| P2-1 | Aucun détecteur (anomalies, divergences, contradictions) | `src/engine/diagnostics.js` : 6 diagnostics, strictement descriptifs (ADR-010) | ✅ fait, 9 tests |
-| P2-2 | Exposition des diagnostics | artifacts + `epistemic` + `model_json.diagnostic_flags` | ✅ fait, testé |
-| P2-3 | EWMA dupliqué + 5 exports morts | Dédoublonnage (épinglage bit-à-bit) + suppression | ✅ fait |
-| P2-4 | Cible de calibration non réglable | Option `targetCoverage` (bornée 0,5–0,98) + `intervalOptions` | ✅ fait, testé |
+| P2-1 | No detector (anomalies, divergences, contradictions) | `src/engine/diagnostics.js`: 6 diagnostics, strictly descriptive (ADR-010) | ✅ done, 9 tests |
+| P2-2 | Exposure of diagnostics | artifacts + `epistemic` + `model_json.diagnostic_flags` | ✅ done, tested |
+| P2-3 | Duplicated EWMA + 5 dead exports | Deduplication (bit-for-bit pinning) + removal | ✅ done |
+| P2-4 | Calibration target not adjustable | `targetCoverage` option (bounded 0.5–0.98) + `intervalOptions` | ✅ done, tested |
 
-## P3 — Documentation et vérification (livrables de mission)
+## P3 — Documentation and verification (mission deliverables)
 
-| # | Livrable | Statut |
+| # | Deliverable | Status |
 |---|---|---|
-| P3-1 | Audit initial | ✅ `docs/AUDIT-INITIAL.md` |
-| P3-2 | Étude six dépôts | ✅ `docs/RESEARCH-SIX-REPOS.md` |
-| P3-3 | Analyse de licences | ✅ `docs/LICENSE-ANALYSIS.md` |
-| P3-4 | Architecture cible | ✅ `docs/TARGET-ARCHITECTURE.md` |
-| P3-5 | Benchmarks avant/après | ✅ `docs/BENCHMARKS.md` |
-| P3-6 | Guide de maintenance | ✅ `docs/MAINTENANCE.md` |
-| P3-7 | Limites + roadmap | ✅ `docs/LIMITATIONS-ROADMAP.md` |
-| P3-8 | ADR diagnostics + refresh ALGORITHM §9 | ✅ `adr/010`, `ALGORITHM.md` |
-| P3-9 | `verify:all` vert + commit | ✅ 91/91 tests |
+| P3-1 | Initial audit | ✅ `docs/AUDIT-INITIAL.md` |
+| P3-2 | Study of six repositories | ✅ `docs/RESEARCH-SIX-REPOS.md` |
+| P3-3 | Licence analysis | ✅ `docs/LICENSE-ANALYSIS.md` |
+| P3-4 | Target architecture | ✅ `docs/TARGET-ARCHITECTURE.md` |
+| P3-5 | Before/after benchmarks | ✅ `docs/BENCHMARKS.md` |
+| P3-6 | Maintenance guide | ✅ `docs/MAINTENANCE.md` |
+| P3-7 | Limits + roadmap | ✅ `docs/LIMITATIONS-ROADMAP.md` |
+| P3-8 | Diagnostics ADR + ALGORITHM §9 refresh | ✅ `adr/010`, `ALGORITHM.md` |
+| P3-9 | `verify:all` green + commit | ✅ 91/91 tests |
 
-## Écarté (volontairement) et raisons
+## Discarded (deliberately) and reasons
 
-| Élément | Raison |
+| Item | Reason |
 |---|---|
-| MAE/RMSE dans la scorecard production (`learning.js`) | Étendre la scorecard change un artefact de mesure déjà consommé par3 tests ; le banc démontre d'abord les métriques, l'extension fera l'objet d'une validation séparée (règle : pas de modification de production sans validation) |
-| Migration SQL dédiée pour les diagnostics | `epistemic_json` + `model_json` suffisent ; une migration ajouterait du risque sans valeur |
-| Calibration « forcée » pour améliorer le banc | Les 11 configurations testées dégradent toutes l'interval score vs non-calibré — forcer serait mentir ; défauts inchangés, compromis documenté |
-| Intégration de code des 6 dépôts | Licences (GPL/EULA) ou zéro-dépendance imposée ; adaptations conceptuelles uniquement — **exception ultérieure** : neuf méthodes MIT de Vibe-Trading réimplémentées et attribuées (2026-12-03, `LICENSE-ANALYSIS.md` §4), zéro dépendance runtime maintenu |
-| Ensembles de modèles / stacking | Nécessite des données réelles multiples et une validation OOS indépendante — roadmap, pas de fausse démonstration |
-| Ordres réels / connecteurs de trading | Interdit par la mission |
+| MAE/RMSE in the production scorecard (`learning.js`) | Extending the scorecard changes a measurement artifact already consumed by 3 tests; the bench demonstrates the metrics first, the extension will be subject to a separate validation (rule: no production change without validation) |
+| Dedicated SQL migration for diagnostics | `epistemic_json` + `model_json` are enough; a migration would add risk without value |
+| "Forced" calibration to improve the bench | All 11 configurations tested degrade the interval score vs uncalibrated — forcing would be lying; defaults unchanged, trade-off documented |
+| Integrating code from the 6 repositories | Licences (GPL/EULA) or zero-dependency imposed; conceptual adaptations only — **later exception**: nine MIT methods from Vibe-Trading reimplemented and attributed (2026-12-03, `LICENSE-ANALYSIS.md` §4), zero runtime dependencies maintained |
+| Model ensembles / stacking | Requires multiple real data sets and an independent OOS validation — roadmap, no fake demonstration |
+| Real orders / trading connectors | Forbidden by the mission |
 
-## P4 — Plateforme de découverte (phase du 2026-12-03)
+## P4 — Discovery platform (phase of 2026-12-03)
 
-| # | Manque | Action | Statut |
+| # | Gap | Action | Status |
 |---|---|---|---|
-| P4-1 | Aucune génération massive de variables | Registre scellé de 93 variables causales + transformations cross-sectionnelles | ✅ fait, testé (non-anticipation) |
-| P4-2 | Pas de criblage statistique | IC par date, Newey-West HAC, FDR BH/BY, redondance, stabilité | ✅ fait, testé |
-| P4-3 | Pas de séparation recherche / validation | Walk-forward purgé/embargoé, holdout scellé à usage unique, PBO, reality check | ✅ fait, testé |
-| P4-4 | Pas de recherche multi-objectif | Successive halving, NSGA-II, déduplication, checkpoints, Pareto | ✅ fait, testé |
-| P4-5 | Pas de traçabilité des essais | Base SQLite (runs, expériences, événements, artefacts SHA-256), échecs conservés | ✅ fait, testé |
-| P4-6 | Pas de simulation d'exécution réaliste | Poids cibles contraints, lag d'exécution, commission/slippage/impact, scénarios de coûts | ✅ fait, testé |
-| P4-7 | Agents sans cadre de permissions | Proposition/analyse uniquement ; validation et holdout interdits (testé) | ✅ fait, testé |
-| P4-8 | Performance insuffisante | Fenêtres O(n), arbres par histogrammes, caches séparés — mesuré (§8 des benchmarks) | ✅ fait, mesuré |
-| P4-9 | Échelle million d'expériences | Parallélisation workers + criblage par lots + campagne sur données réelles | 🟡 partiel : évaluation parallèle déterministe livrée (`search.workers`), ×1,20 (2 workers) et ×1,30 (3 workers) mesurés sur 4 cœurs (série précédente non enregistrée : ×1,23 / ×1,43) (`docs/experiments/P4-9-parallel-search.json`) ; ordre des expériences rendu indépendant de l'horloge ; criblage par lots et campagne sur données réelles ouverts |
-| P4-10 | Taux de faux positifs avec IC | 300 runs nuls par configuration : défaut 5/300 = 1,67 % [0,54 % ; 3,85 %], « matched » 9/300 = 3,00 % [1,38 % ; 5,62 %] puis 23/1 000 = 2,30 % [1,46 % ; 3,43 %] (IC 95 % Clopper-Pearson) ; validation stricte sans effet mesurable sur 1 300 runs appariés — `docs/experiments/P4-10-null-fpr.md` | ✅ mesuré (synthétique) |
-| P4-11 | Reprise après interruption en cours de run | Test SIGKILL réel en pleine recherche puis reprise : aucune duplication, aucune réévaluation (`started_at` inchangé), résultat identique au run ininterrompu (`tests/60-discovery-resume.test.js`, 3/3 répétitions) | ✅ fait, testé |
-| P4-12 | Duplication `engine/research/` (main) ↔ `engine/discovery/` | Comparer FDR/DSR/PBO sur les mêmes séries, faire de `discovery/` le noyau statistique et de `research/` la façade API | 🟡 statistiques faites : comparaison mesurée (`scripts/compare-statistics.js`, `docs/experiments/P4-12-statistics-comparison.json`), FDR/HAC/PSR/DSR/PBO/Φ/Pearson de `research/` délèguent au noyau, PBO du noyau corrigé (toutes les C(S,S/2) combinaisons), test 65 ; restent les helpers `mean`/`sampleVariance` de `research/` (coercition null→0) et la fusion walk-forward/recherche |
+| P4-1 | No massive generation of variables | Sealed registry of 93 causal variables + cross-sectional transformations | ✅ done, tested (no look-ahead) |
+| P4-2 | No statistical screening | Per-date IC, Newey-West HAC, FDR BH/BY, redundancy, stability | ✅ done, tested |
+| P4-3 | No research / validation separation | Purged/embargoed walk-forward, single-use sealed holdout, PBO, reality check | ✅ done, tested |
+| P4-4 | No multi-objective search | Successive halving, NSGA-II, deduplication, checkpoints, Pareto | ✅ done, tested |
+| P4-5 | No traceability of trials | SQLite database (runs, experiments, events, SHA-256 artifacts), failures kept | ✅ done, tested |
+| P4-6 | No realistic execution simulation | Constrained target weights, execution lag, commission/slippage/impact, cost scenarios | ✅ done, tested |
+| P4-7 | Agents without a permission framework | Proposal/analysis only; validation and holdout forbidden (tested) | ✅ done, tested |
+| P4-8 | Insufficient performance | O(n) windows, histogram trees, separate caches — measured (§8 of the benchmarks) | ✅ done, measured |
+| P4-9 | Million-experiment scale | Worker parallelization + batch screening + campaign on real data | 🟡 partial: deterministic parallel evaluation delivered (`search.workers`), ×1.20 (2 workers) and ×1.30 (3 workers) measured on 4 cores (previous series not recorded: ×1.23 / ×1.43) (`docs/experiments/P4-9-parallel-search.json`); experiment order made independent of the clock; batch screening and campaign on real data open |
+| P4-10 | False positive rate with CI | 300 null runs per configuration: default 5/300 = 1.67% [0.54%; 3.85%], "matched" 9/300 = 3.00% [1.38%; 5.62%] then 23/1,000 = 2.30% [1.46%; 3.43%] (95% Clopper-Pearson CI); strict validation without measurable effect over 1,300 paired runs — `docs/experiments/P4-10-null-fpr.md` | ✅ measured (synthetic) |
+| P4-11 | Resume after interruption mid-run | Real SIGKILL test in the middle of a search then resume: no duplication, no re-evaluation (`started_at` unchanged), result identical to the uninterrupted run (`tests/60-discovery-resume.test.js`, 3/3 repetitions) | ✅ done, tested |
+| P4-12 | Duplication `engine/research/` (main) ↔ `engine/discovery/` | Compare FDR/DSR/PBO on the same series, make `discovery/` the statistical core and `research/` the API facade | 🟡 statistics done: measured comparison (`scripts/compare-statistics.js`, `docs/experiments/P4-12-statistics-comparison.json`), FDR/HAC/PSR/DSR/PBO/Φ/Pearson of `research/` delegate to the core, core PBO fixed (all C(S,S/2) combinations), test 65; remaining: the `mean`/`sampleVariance` helpers of `research/` (null→0 coercion) and the walk-forward/search merge |
 
-Détail : `docs/DISCOVERY-PLATFORM.md` et `docs/DISCOVERY-REPORT.md`.
+Detail: `docs/DISCOVERY-PLATFORM.md` and `docs/DISCOVERY-REPORT.md`.

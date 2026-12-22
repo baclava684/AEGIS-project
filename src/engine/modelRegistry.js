@@ -80,13 +80,13 @@ export function syncRegistry(db, { now = new Date() } = {}) {
     if (run) {
       const span = db.prepare('SELECT MIN(issued_at) AS a, MAX(issued_at) AS b FROM model_replay_forecasts WHERE run_id = ?').get(run.id);
       out.push(upsert(db, {
-        name: 'meridien-forecast', version: run.model_version, kind: 'forecast', training: [span?.a?.slice(0, 10), span?.b?.slice(0, 10)], sources: ['quotes_daily'], parameters: { horizon: run.horizon },
+        name: 'aegis-forecast', version: run.model_version, kind: 'forecast', training: [span?.a?.slice(0, 10), span?.b?.slice(0, 10)], sources: ['quotes_daily'], parameters: { horizon: run.horizon },
         validation: { run_id: run.id, evaluated_at: run.created, tickers: run.tickers, n: run.n, brier: run.brier, brier_skill_score: run.brier_skill_score, coverage_p10_p90: run.coverage_p10_p90, pinball_mean: run.pinball_mean, location_bias: run.location_bias },
-        limitations: ['Validation par rejeu historique ; la direction n’a pas d’avantage démontré (ADR-013, ADR-019).'],
+        limitations: ['Validation by historical replay; direction has no demonstrated edge (ADR-013, ADR-019).'],
       }, at));
     }
     out.push(upsert(db, { name: 'aegis-decision', version: DECISION_VERSION, kind: 'decision', sources: ['quotes_daily', 'forecasts', 'news', 'earnings', 'macro_observations'], parameters: DECISION_POLICY, validation: { resolved: null },
-      limitations: ['Aucune décision n’a encore été suivie jusqu’à son terme : la qualité des conclusions n’est pas mesurée.'] }, at));
+      limitations: ['No decision has yet been followed to completion: the quality of the conclusions is not measured.'] }, at));
     return out;
   });
 }
@@ -106,9 +106,9 @@ export function recordStudy(db, study, { now = new Date() } = {}) {
     }, at));
     const r = study.regime;
     for (const [name, edge, groups, note] of [
-      ['aegis-regime-trend', r.trend_edge, r.by_regime, 'Rendement à 21 séances après un régime haussier moins celui après un régime baissier ou de stress.'],
-      ['aegis-regime-volatility', r.volatility_edge, r.by_volatility, 'Volatilité réalisée à 21 séances après un état élevé moins celle après un état bas.'],
-    ]) ids.push(upsert(db, { name, version: REGIME_VERSION, kind: 'regime', training: period, sources: ['quotes_daily'], parameters: REGIME_PARAMS, validation: { ...common, months: r.months, persistence: r.persistence, edge, groups, measure: note }, limitations: [...study.limitations, 'Les régimes passés ne se répètent pas à l’identique.'] }, at));
+      ['aegis-regime-trend', r.trend_edge, r.by_regime, '21-session return after a bullish regime minus that after a bearish or stress regime.'],
+      ['aegis-regime-volatility', r.volatility_edge, r.by_volatility, '21-session realized volatility after a high state minus that after a low state.'],
+    ]) ids.push(upsert(db, { name, version: REGIME_VERSION, kind: 'regime', training: period, sources: ['quotes_daily'], parameters: REGIME_PARAMS, validation: { ...common, months: r.months, persistence: r.persistence, edge, groups, measure: note }, limitations: [...study.limitations, 'Past regimes do not repeat identically.'] }, at));
     // Une ancienne version de l'étude ne reste ni affichée comme courante ni activable : la nouvelle mesure fait foi.
     db.prepare("UPDATE model_registry SET status = 'retired', updated = ? WHERE kind = 'strategy' AND version <> ? AND status <> 'retired'").run(at, study.study_version);
     return { status: 'completed', recorded: ids.length, demoted: ids.filter((x) => x.demoted).map((x) => x.id) };
@@ -127,11 +127,11 @@ export function getModel(db, id) { const r = db.prepare('SELECT * FROM model_reg
 
 /** Changement de statut demandé par un humain. La barrière est relue et recalculée : elle ne se contourne pas. */
 export function setModelStatus(db, id, status, { now = new Date() } = {}) {
-  if (!['candidate', 'simulation_active', 'retired'].includes(status)) throw fail('Statut admis : candidate, simulation_active ou retired.');
+  if (!['candidate', 'simulation_active', 'retired'].includes(status)) throw fail('Allowed status: candidate, simulation_active or retired.');
   const row = db.prepare('SELECT * FROM model_registry WHERE id = ?').get(id);
-  if (!row) throw fail('Modèle introuvable.', 404);
+  if (!row) throw fail('Model not found.', 404);
   const verdict = evaluateGate(row.kind, parse(row.validation_json));
-  if (status === 'simulation_active' && verdict.verdict !== 'passed') throw fail('Activation refusée : la barrière de validation n’est pas franchie.', 409);
+  if (status === 'simulation_active' && verdict.verdict !== 'passed') throw fail('Activation refused: the validation gate has not been passed.', 409);
   const next = status === 'candidate' ? { passed: 'validated', failed: 'rejected', not_evaluated: 'candidate' }[verdict.verdict] : status;
   db.prepare('UPDATE model_registry SET status = ?, updated = ? WHERE id = ?').run(next, now.toISOString(), id);
   return getModel(db, id);

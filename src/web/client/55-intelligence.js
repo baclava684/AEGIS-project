@@ -125,7 +125,7 @@
             <div class="c-card__label">${t('discord.recentSignals')}</div>
             ${data.forecasts.slice(0, 8).map((f) => `<div style="font-size:13px;display:grid;gap:2px;">
               <span class="t-micro">${esc(f.posted_at)} · ${esc(f.author)} · ${esc(f.source_slug)}</span>
-              <span>${esc(f.ticker || t('common.dash'))} ${esc(f.direction || '')} · ${t('discord.reference')} ${fmt(f.reference_price)} · ${t('discord.target')} ${fmt(f.target_price)} · <span class="t-mono">${esc(f.status)}</span></span>
+              <span>${esc(f.ticker || t('common.dash'))} ${storedLabel(f.direction)} · ${t('discord.reference')} ${fmt(f.reference_price)} · ${t('discord.target')} ${fmt(f.target_price)} · <span class="t-mono">${storedLabel(f.status)}</span></span>
             </div>`).join('') || `<p style="font-size:13px;">${t('discord.noSignals')}</p>`}
           </div>
         </div>
@@ -143,7 +143,7 @@
         </div>
         ${latest ? `
           <div class="c-card">
-            <div class="c-card__label"><span>${esc(latest.week_iso)} · ${t('reports.words', { n: latest.word_count })} · ${t('reports.status')} ${esc(latest.status)}</span>
+            <div class="c-card__label"><span>${esc(latest.week_iso)} · ${t('reports.words', { n: latest.word_count })} · ${t('reports.status')} ${storedLabel(latest.status)}</span>
               <a class="c-btn c-btn--ghost c-btn--sm" href="/api/v1/reports/${encodeURIComponent(latest.week_iso)}/markdown" download="RAPPORT--${esc(latest.week_iso)}.md">${t('reports.download')}</a>
             </div>
             <pre class="c-code" tabindex="0">${esc(latest.markdown)}</pre>
@@ -166,7 +166,7 @@
 
   async function renderStatus() {
     const h = await refreshHealth();
-    if (!h) throw new Error('API indisponible');
+    if (!h) throw new Error('API unavailable');
     root.innerHTML = `
       <div style="display:grid;gap:20px;">
         <h1>${t('status.title')}</h1>

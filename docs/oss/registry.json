@@ -1,6 +1,6 @@
 {
   "generated_at": "2026-12-21T01:15:52.394Z",
-  "method": "git ls-remote + clone --depth 1 --filter=blob:none ; aucun code exécuté",
+  "method": "git ls-remote + clone --depth 1 --filter=blob:none ; no code executed",
   "repositories": [
     {
       "id": "1",

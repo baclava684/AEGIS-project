@@ -103,9 +103,9 @@ export function summarizeSimulation({
       annualization: 252,
       risk_free_rate_source: Number.isFinite(riskFreeRatePct) ? 'user_supplied_unverified' : null,
       limitations: [
-        'Les métriques décrivent cette simulation, pas une performance future.',
-        'Les prix doivent être ajustés des splits et dividendes en amont ; le moteur ne les reconstitue pas.',
-        'Le slippage est un modèle déterministe, pas une garantie d’exécution de marché.',
+        'The metrics describe this simulation, not future performance.',
+        'Prices must be adjusted for splits and dividends upstream; the engine does not reconstruct them.',
+        'Slippage is a deterministic model, not a guarantee of market execution.',
       ],
     },
   };

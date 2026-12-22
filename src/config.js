@@ -12,14 +12,14 @@ export const ROOT_DIR = path.resolve(__dirname, '..');
  * - N'écrase jamais une variable déjà définie dans l'environnement (sémantique `--env-file`).
  * - Silencieux si le fichier est absent ou illisible : la config retombe sur les défauts.
  * - Exposé pour être testable ; appelé une fois au chargement du module.
- * - `MERIDIEN_IGNORE_DOTENV=1` désactive le chargement automatique (tests, smoke) : la
+ * - `AEGIS_IGNORE_DOTENV=1` désactive le chargement automatique (tests, smoke) : la
  *   configuration locale d'un opérateur (clé admin, base réelle) ne doit jamais fuir dans une
  *   exécution isolée. Un chemin explicite reste toujours chargé.
  */
 export function loadDotEnv(envPath) {
   if (typeof process.loadEnvFile !== 'function') return false;
   if (envPath === undefined) {
-    if (process.env.MERIDIEN_IGNORE_DOTENV === '1') return false;
+    if (process.env.AEGIS_IGNORE_DOTENV === '1') return false;
     envPath = path.join(ROOT_DIR, '.env');
   }
   try {
@@ -49,11 +49,11 @@ export function loadConfig(overrides = {}) {
     appEnv: process.env.NODE_ENV || 'development',
     brandName: resolveBrandName(process.env.BRAND_NAME),
     landingVariant: Number(process.env.LANDING_VARIANT || 1),
-    primaryLocale: process.env.PRIMARY_LOCALE || 'fr-FR',
+    primaryLocale: process.env.PRIMARY_LOCALE || 'en',
     timezone: process.env.TIMEZONE || 'Europe/Paris',
     themeDefault: process.env.THEME_DEFAULT === 'light' ? 'light' : 'dark',
     version: '1.0.0',
-    engineId: 'méridien-engine@1.0.0',
+    engineId: 'aegis-engine@1.0.0',
 
     host: process.env.HOST || '127.0.0.1',
     port: Number(process.env.PORT || 3000),
@@ -65,8 +65,8 @@ export function loadConfig(overrides = {}) {
     // Ne faire confiance à X-Forwarded-For QUE derrière un reverse proxy déclaré (sinon usurpation IP → contournement du rate-limit)
     trustProxy: boolEnv('TRUST_PROXY', false),
 
-    dbPath: path.resolve(ROOT_DIR, process.env.DB_PATH || './data/meridien.db'),
-    vaultPath: path.resolve(ROOT_DIR, process.env.OBSIDIAN_VAULT_PATH || './Méridien-Vault'),
+    dbPath: path.resolve(ROOT_DIR, process.env.DB_PATH || './data/aegis.db'),
+    vaultPath: path.resolve(ROOT_DIR, process.env.OBSIDIAN_VAULT_PATH || './AEGIS-Vault'),
     vaultBackupDir: path.resolve(ROOT_DIR, process.env.VAULT_BACKUP_DIR || './.vault-backups'),
     // Nombre de snapshots SQLite conservés (les plus récents) ; chaque snapshot est testé en restauration.
     sqliteBackupRetention: Math.min(365, intEnv('SQLITE_BACKUP_RETENTION', 14)),
@@ -113,11 +113,11 @@ export function loadConfig(overrides = {}) {
       process.env.NEWS_RSS_5_URL || '',
     ],
     newsRssNames: [
-      process.env.NEWS_RSS_1_NAME || 'AMF — actualités',
-      process.env.NEWS_RSS_2_NAME || 'BCE — communiqués',
-      process.env.NEWS_RSS_3_NAME || 'Flux RSS 3',
-      process.env.NEWS_RSS_4_NAME || 'Flux RSS 4',
-      process.env.NEWS_RSS_5_NAME || 'Flux RSS 5',
+      process.env.NEWS_RSS_1_NAME || 'AMF — news',
+      process.env.NEWS_RSS_2_NAME || 'ECB — press releases',
+      process.env.NEWS_RSS_3_NAME || 'RSS feed 3',
+      process.env.NEWS_RSS_4_NAME || 'RSS feed 4',
+      process.env.NEWS_RSS_5_NAME || 'RSS feed 5',
     ],
     dividendsFeedUrl: process.env.DIVIDENDS_FEED_URL || '',
     dividendsFeedToken: process.env.DIVIDENDS_FEED_TOKEN || '',
@@ -213,7 +213,7 @@ export function loadConfig(overrides = {}) {
 
     // Mutations HTTP protégées par clé API scoppée (défaut sécurisé). `false` = instance locale de démonstration.
     requireAuthForWrites: boolEnv('REQUIRE_AUTH_FOR_WRITES', true),
-    sessionSecret: process.env.SESSION_SECRET || 'meridien-dev-session-secret-replace-in-prod-32c',
+    sessionSecret: process.env.SESSION_SECRET || 'aegis-dev-session-secret-replace-in-prod-32c',
     sessionTtlMs: intEnv('SESSION_TTL_MS', 8 * 3600 * 1000),
     // À activer derrière TLS (le cookie de session n'est alors jamais envoyé en clair)
     cookieSecure: boolEnv('COOKIE_SECURE', false),
@@ -232,30 +232,30 @@ export const config = loadConfig();
 export function productionConfigErrors(cfg) {
   if (cfg.appEnv !== 'production') return [];
   const issues = [];
-  const unsafeSecret = (value) => typeof value !== 'string' || value.length < 32 || /change[-_ ]?me|replace[-_ ]?in[-_ ]?prod|mrd_dev|meridien-dev/i.test(value);
-  if (unsafeSecret(cfg.sessionSecret)) issues.push('SESSION_SECRET doit être aléatoire, distinct et comporter au moins 32 caractères.');
-  if (unsafeSecret(cfg.defaultAdminApiKey)) issues.push('DEFAULT_ADMIN_API_KEY doit être aléatoire et comporter au moins 32 caractères.');
-  if (cfg.sessionSecret === cfg.defaultAdminApiKey) issues.push('SESSION_SECRET et DEFAULT_ADMIN_API_KEY doivent être distincts.');
-  if (cfg.providerSecretsKey && masterKeyStatus(cfg.providerSecretsKey) !== 'ok') issues.push('PROVIDER_SECRETS_KEY doit contenir 32 octets aléatoires (base64 ou 64 caractères hexadécimaux).');
-  if (cfg.providerSecretsKey && [cfg.sessionSecret, cfg.defaultAdminApiKey].includes(cfg.providerSecretsKey)) issues.push('PROVIDER_SECRETS_KEY doit être distincte des autres secrets.');
-  if (cfg.requireAuthForWrites !== true) issues.push('REQUIRE_AUTH_FOR_WRITES doit rester activé.');
-  if (cfg.cookieSecure !== true) issues.push('COOKIE_SECURE=true est requis derrière HTTPS.');
+  const unsafeSecret = (value) => typeof value !== 'string' || value.length < 32 || /change[-_ ]?me|replace[-_ ]?in[-_ ]?prod|mrd_dev|aegis-dev/i.test(value);
+  if (unsafeSecret(cfg.sessionSecret)) issues.push('SESSION_SECRET must be random, distinct and at least 32 characters long.');
+  if (unsafeSecret(cfg.defaultAdminApiKey)) issues.push('DEFAULT_ADMIN_API_KEY must be random and at least 32 characters long.');
+  if (cfg.sessionSecret === cfg.defaultAdminApiKey) issues.push('SESSION_SECRET and DEFAULT_ADMIN_API_KEY must be distinct.');
+  if (cfg.providerSecretsKey && masterKeyStatus(cfg.providerSecretsKey) !== 'ok') issues.push('PROVIDER_SECRETS_KEY must contain 32 random bytes (base64 or 64 hexadecimal characters).');
+  if (cfg.providerSecretsKey && [cfg.sessionSecret, cfg.defaultAdminApiKey].includes(cfg.providerSecretsKey)) issues.push('PROVIDER_SECRETS_KEY must be distinct from the other secrets.');
+  if (cfg.requireAuthForWrites !== true) issues.push('REQUIRE_AUTH_FOR_WRITES must remain enabled.');
+  if (cfg.cookieSecure !== true) issues.push('COOKIE_SECURE=true is required behind HTTPS.');
   if ((cfg.vaultMode === 'rest' || (cfg.vaultMode === 'auto' && cfg.obsidianRestUrl)) && (!cfg.obsidianRestUrl || !cfg.obsidianRestKey)) {
-    issues.push('Le mode REST exige OBSIDIAN_REST_URL et OBSIDIAN_REST_KEY.');
+    issues.push('REST mode requires OBSIDIAN_REST_URL and OBSIDIAN_REST_KEY.');
   }
-  if (!['auto', 'filesystem', 'rest'].includes(cfg.vaultMode)) issues.push('OBSIDIAN_VAULT_MODE doit valoir auto, filesystem ou rest.');
-  if (cfg.vaultGitBackup !== undefined && !['ask', 'on', 'off'].includes(cfg.vaultGitBackup)) issues.push('VAULT_GIT_BACKUP doit valoir ask, on ou off.');
+  if (!['auto', 'filesystem', 'rest'].includes(cfg.vaultMode)) issues.push('OBSIDIAN_VAULT_MODE must be auto, filesystem or rest.');
+  if (cfg.vaultGitBackup !== undefined && !['ask', 'on', 'off'].includes(cfg.vaultGitBackup)) issues.push('VAULT_GIT_BACKUP must be ask, on or off.');
   const validHttps = (value) => {
     try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password && Boolean(url.hostname); }
     catch { return false; }
   };
-  if (cfg.obsidianRestUrl && (!cfg.obsidianRestTlsVerify || !validHttps(cfg.obsidianRestUrl))) issues.push('Le vault REST doit utiliser HTTPS avec vérification TLS en production.');
+  if (cfg.obsidianRestUrl && (!cfg.obsidianRestTlsVerify || !validHttps(cfg.obsidianRestUrl))) issues.push('The REST vault must use HTTPS with TLS verification in production.');
   // URL publique : sitemap, canonical et JSON-LD de la vitrine. Sans elle, ces
-  // signaux pointeraient vers l'origine de démonstration « meridien.local ».
-  if (!cfg.siteUrl) issues.push('SITE_URL est requis en production (URL publique HTTPS de l’instance, ex. https://exemple.org).');
-  else if (!validHttps(cfg.siteUrl)) issues.push('SITE_URL doit être une URL HTTPS sans identifiants.');
+  // signaux pointeraient vers l'origine de démonstration « aegis.local ».
+  if (!cfg.siteUrl) issues.push('SITE_URL is required in production (public HTTPS URL of the instance, e.g. https://example.org).');
+  else if (!validHttps(cfg.siteUrl)) issues.push('SITE_URL must be an HTTPS URL without credentials.');
   if (cfg.enableLiveFetch) {
-    if (!cfg.quotesPrimaryUrl || !cfg.quotesFallbackUrl) issues.push('Deux URL de cours sont requises en mode live.');
+    if (!cfg.quotesPrimaryUrl || !cfg.quotesFallbackUrl) issues.push('Two price URLs are required in live mode.');
     for (const [name, url] of [['QUOTES_PRIMARY_URL', cfg.quotesPrimaryUrl], ['QUOTES_FALLBACK_URL', cfg.quotesFallbackUrl],
       ...(cfg.newsRssUrls || []).map((url, i) => [`NEWS_RSS_${i + 1}_URL`, url]),
       ...(cfg.yahooChartUrls || []).map((url, i) => [`YAHOO_CHART_URL_${i + 1}`, url]),
@@ -263,21 +263,21 @@ export function productionConfigErrors(cfg) {
       ['FMP_BASE_URL', cfg.fmpBaseUrl], ['FRANKFURTER_BASE_URL', cfg.frankfurterBaseUrl],
       ['ECB_DATA_API_BASE', cfg.ecbDataApiBase], ['US_TREASURY_CSV_BASE', cfg.usTreasuryCsvBase],
       ['FRED_CSV_BASE', cfg.fredCsvBase], ['EUROSTAT_API_BASE', cfg.eurostatApiBase], ['AMF_BDIF_API_BASE', cfg.amfBdifApiBase]]) {
-      if (url && !validHttps(url)) issues.push(`${name} doit utiliser HTTPS, sans identifiants dans l’URL.`);
+      if (url && !validHttps(url)) issues.push(`${name} must use HTTPS, without credentials in the URL.`);
     }
-    if (cfg.fmpApiKey && (cfg.fmpApiKey.length < 12 || cfg.fmpApiKey.includes(' '))) issues.push('FMP_API_KEY doit être un jeton sans espace d’au moins 12 caractères.');
+    if (cfg.fmpApiKey && (cfg.fmpApiKey.length < 12 || cfg.fmpApiKey.includes(' '))) issues.push('FMP_API_KEY must be a token without spaces of at least 12 characters.');
     for (const [label, key] of [['ALPHA_VANTAGE_API_KEY', cfg.alphaVantageApiKey], ['FINNHUB_API_KEY', cfg.finnhubApiKey], ['TWELVE_DATA_API_KEY', cfg.twelveDataApiKey], ['TIINGO_API_KEY', cfg.tiingoApiKey], ['EODHD_API_KEY', cfg.eodhdApiKey]]) {
-      if (key && (key.length < 8 || /\s/.test(key))) issues.push(`${label} doit être un jeton sans espace d’au moins 8 caractères.`);
+      if (key && (key.length < 8 || /\s/.test(key))) issues.push(`${label} must be a token without spaces of at least 8 characters.`);
     }
   }
   if (cfg.discordBotToken) {
     try {
       const discord = new URL(cfg.discordApiBase);
       if (!validHttps(cfg.discordApiBase) || discord.hostname !== 'discord.com' || discord.port) throw new Error('origine');
-    } catch { issues.push('DISCORD_API_BASE doit viser l’API HTTPS officielle de discord.com.'); }
+    } catch { issues.push('DISCORD_API_BASE must point to the official HTTPS API of discord.com.'); }
   }
   const vault = path.resolve(cfg.vaultPath);
   const backups = path.resolve(cfg.vaultBackupDir);
-  if (backups === vault || backups.startsWith(vault + path.sep)) issues.push('VAULT_BACKUP_DIR doit être extérieur au vault.');
+  if (backups === vault || backups.startsWith(vault + path.sep)) issues.push('VAULT_BACKUP_DIR must be outside the vault.');
   return issues;
 }

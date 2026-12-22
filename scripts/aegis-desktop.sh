@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# AEGIS — lanceur bureau
-# Démarre le serveur local si nécessaire, puis ouvre le terminal en plein
-# écran dans un navigateur compatible. Aucune dépendance externe, idempotent.
+# AEGIS — desktop launcher
+# Starts the local server if needed, then opens the terminal in full
+# screen in a compatible browser. No external dependency, idempotent.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PORT="${PORT:-3000}"
 URL="http://localhost:${PORT}/"
-LOG="${TMPDIR:-/tmp}/meridien-server.log"
+LOG="${TMPDIR:-/tmp}/aegis-server.log"
 if [[ "${OSTYPE:-}" == darwin* ]]; then
-  DEFAULT_BROWSER_PROFILE="$HOME/Library/Application Support/Meridien/ChromiumProfile"
+  DEFAULT_BROWSER_PROFILE="$HOME/Library/Application Support/AEGIS/ChromiumProfile"
 else
-  DEFAULT_BROWSER_PROFILE="${XDG_DATA_HOME:-$HOME/.local/share}/meridien/chromium-profile"
+  DEFAULT_BROWSER_PROFILE="${XDG_DATA_HOME:-$HOME/.local/share}/aegis/chromium-profile"
 fi
-BROWSER_PROFILE="${MERIDIEN_BROWSER_PROFILE:-$DEFAULT_BROWSER_PROFILE}"
+BROWSER_PROFILE="${AEGIS_BROWSER_PROFILE:-$DEFAULT_BROWSER_PROFILE}"
 
 cd "$ROOT_DIR"
 
@@ -28,7 +28,7 @@ is_up() {
 }
 
 if ! is_up; then
-  # Serveur persistant : détaché du terminal, journalisé, tué proprement à la fermeture de session.
+  # Persistent server: detached from the terminal, logged, cleanly killed when the session closes.
   nohup node src/server.js >>"$LOG" 2>&1 &
   for _ in $(seq 1 40); do
     is_up && break
@@ -37,21 +37,21 @@ if ! is_up; then
 fi
 
 if ! is_up; then
-  MSG="AEGIS n'a pas pu démarrer. Journal : ${LOG}"
+  MSG="AEGIS could not start. Log: ${LOG}"
   command -v notify-send >/dev/null 2>&1 && notify-send "AEGIS" "$MSG"
   echo "$MSG" >&2
   exit 1
 fi
 
-# --start-fullscreen reproduit F11, contrairement à --kiosk qui le désactive.
-# Un profil dédié empêche une instance déjà ouverte du navigateur d'ignorer
-# les options de démarrage. Il conserve les réglages d’AEGIS entre les lancements.
-# MERIDIEN_BROWSER permet d'indiquer un exécutable Chromium non présent dans PATH.
+# --start-fullscreen reproduces F11, unlike --kiosk which disables it.
+# A dedicated profile prevents an already open browser instance from ignoring
+# the startup options. It keeps the AEGIS settings between launches.
+# AEGIS_BROWSER lets you point to a Chromium executable that is not in PATH.
 mkdir -p "$BROWSER_PROFILE"
 launch_fullscreen_browser() {
   local browser
   for browser in \
-    "${MERIDIEN_BROWSER:-}" \
+    "${AEGIS_BROWSER:-}" \
     google-chrome google-chrome-stable chromium chromium-browser \
     microsoft-edge microsoft-edge-stable brave-browser brave vivaldi-stable vivaldi; do
     if [ -n "$browser" ] && command -v "$browser" >/dev/null 2>&1; then
@@ -80,8 +80,8 @@ launch_macos_fullscreen_browser() {
   return 1
 }
 
-# Ouverture plein écran sous Linux / macOS, avec repli sur le navigateur par défaut.
-# F11 reste géré nativement par le navigateur pour quitter/réactiver le plein écran.
+# Full-screen opening on Linux / macOS, falling back to the default browser.
+# F11 is still handled natively by the browser to leave/re-enter full screen.
 if ! launch_fullscreen_browser && ! launch_macos_fullscreen_browser; then
   if command -v xdg-open >/dev/null 2>&1; then
     xdg-open "$URL" >/dev/null 2>&1 &
@@ -90,6 +90,6 @@ if ! launch_fullscreen_browser && ! launch_macos_fullscreen_browser; then
   elif command -v wslview >/dev/null 2>&1; then
     wslview "$URL" >/dev/null 2>&1 &
   else
-    echo "Ouvrez votre navigateur sur : $URL"
+    echo "Open your browser at: $URL"
   fi
 fi

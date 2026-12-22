@@ -17,7 +17,7 @@ import { canonicalize, sha256 } from './evidence.js';
 import { scoreForecast, summarizeRecords } from './validation/metrics.js';
 
 const GENESIS = '0'.repeat(64);
-const SCHEMA = 'meridien-forecast-ledger/v1';
+const SCHEMA = 'aegis-forecast-ledger/v1';
 const round = (value, digits = 4) => (Number.isFinite(value) ? Number(value.toFixed(digits)) : null);
 
 function isCivilDate(value) {
@@ -32,23 +32,23 @@ function isTimestamp(value) {
 
 function requireText(value, field, { min = 1, max = 2000 } = {}) {
   if (typeof value !== 'string' || value.trim().length < min || value.length > max) {
-    throw new RangeError(`${field} doit être un texte de ${min} à ${max} caractères.`);
+    throw new RangeError(`${field} must be a text of ${min} to ${max} characters.`);
   }
   return value.trim();
 }
 
 function requireTextArray(value, field, { minItems = 1, maxItems = 50 } = {}) {
   if (!Array.isArray(value) || value.length < minItems || value.length > maxItems) {
-    throw new RangeError(`${field} doit contenir ${minItems} à ${maxItems} éléments.`);
+    throw new RangeError(`${field} must contain ${minItems} to ${maxItems} elements.`);
   }
   return value.map((item, index) => requireText(item, `${field}[${index}]`, { min: 1, max: 1000 }));
 }
 
 function normalizeCitations(citations) {
-  if (!Array.isArray(citations)) throw new TypeError('citations doit être un tableau.');
-  if (citations.length > 100) throw new RangeError('Trop de citations.');
+  if (!Array.isArray(citations)) throw new TypeError('citations must be an array.');
+  if (citations.length > 100) throw new RangeError('Too many citations.');
   return citations.map((citation, index) => {
-    if (!citation || typeof citation !== 'object') throw new TypeError(`Citation ${index} invalide.`);
+    if (!citation || typeof citation !== 'object') throw new TypeError(`Invalid citation ${index}.`);
     const normalized = {
       evidence_id: requireText(citation.evidence_id, `citations[${index}].evidence_id`, { max: 100 }),
       source_type: requireText(citation.source_type, `citations[${index}].source_type`, { max: 40 }),
@@ -57,12 +57,12 @@ function normalizeCitations(citations) {
       retrieved_at: citation.retrieved_at ?? null,
       trust: 'untrusted',
     };
-    if (!/^[a-f0-9]{64}$/.test(normalized.content_sha256)) throw new RangeError(`Empreinte de citation ${index} invalide.`);
+    if (!/^[a-f0-9]{64}$/.test(normalized.content_sha256)) throw new RangeError(`Invalid citation hash ${index}.`);
     if (normalized.uri !== null && (typeof normalized.uri !== 'string' || normalized.uri.length > 2000)) {
-      throw new RangeError(`URI de citation ${index} invalide.`);
+      throw new RangeError(`Invalid citation URI ${index}.`);
     }
     if (normalized.retrieved_at !== null && !isTimestamp(normalized.retrieved_at)) {
-      throw new RangeError(`Date de récupération de citation ${index} invalide.`);
+      throw new RangeError(`Invalid citation retrieval date ${index}.`);
     }
     return normalized;
   });
@@ -90,7 +90,7 @@ function appendEntry(ledger, collection, body) {
 }
 
 /** Crée un registre vide. */
-export function createLedger({ name = 'prévisions', now = new Date().toISOString() } = {}) {
+export function createLedger({ name = 'forecasts', now = new Date().toISOString() } = {}) {
   return {
     schema: SCHEMA,
     version: '1.0.0',
@@ -126,29 +126,29 @@ export function appendForecast(ledger, {
   tags = [],
   recordedAt = new Date().toISOString(),
 } = {}) {
-  if (!ledger || ledger.schema !== SCHEMA) throw new TypeError('Registre invalide.');
-  if (!isTimestamp(recordedAt)) throw new RangeError('recordedAt invalide.');
+  if (!ledger || ledger.schema !== SCHEMA) throw new TypeError('Invalid ledger.');
+  if (!isTimestamp(recordedAt)) throw new RangeError('Invalid recordedAt.');
   const symbol = requireText(ticker, 'ticker', { max: 40 }).toUpperCase();
-  if (!isTimestamp(issuedAt)) throw new RangeError('issuedAt invalide.');
-  if (!isCivilDate(targetDate)) throw new RangeError('targetDate doit être une date civile YYYY-MM-DD valide.');
+  if (!isTimestamp(issuedAt)) throw new RangeError('Invalid issuedAt.');
+  if (!isCivilDate(targetDate)) throw new RangeError('targetDate must be a valid civil date YYYY-MM-DD.');
   if (!Number.isInteger(horizonDays) || horizonDays < 1 || horizonDays > 3650) {
-    throw new RangeError('horizonDays doit être un entier dans [1, 3650].');
+    throw new RangeError('horizonDays must be an integer in [1, 3650].');
   }
   if (Date.parse(`${targetDate}T00:00:00Z`) <= Date.parse(issuedAt)) {
-    throw new RangeError('targetDate doit être postérieure à issuedAt.');
+    throw new RangeError('targetDate must be after issuedAt.');
   }
   if (!(referencePrice > 0) || !(p10 > 0) || !(p50 > 0) || !(p90 > 0)) {
-    throw new RangeError('Les prix de référence et de prévision doivent être strictement positifs.');
+    throw new RangeError('Reference and forecast prices must be strictly positive.');
   }
-  if (!(p10 <= p50 && p50 <= p90)) throw new RangeError('Intervalle invalide : p10 ≤ p50 ≤ p90 requis.');
-  if (!model || typeof model !== 'object') throw new TypeError('model est requis.');
+  if (!(p10 <= p50 && p50 <= p90)) throw new RangeError('Invalid interval: p10 ≤ p50 ≤ p90 required.');
+  if (!model || typeof model !== 'object') throw new TypeError('model is required.');
   const normalizedModel = {
     name: requireText(model.name, 'model.name', { max: 120 }),
     version: requireText(model.version, 'model.version', { max: 80 }),
     parameters_sha256: model.parameters_sha256 ?? null,
   };
   if (normalizedModel.parameters_sha256 !== null && !/^[a-f0-9]{64}$/.test(normalizedModel.parameters_sha256)) {
-    throw new RangeError('model.parameters_sha256 invalide.');
+    throw new RangeError('Invalid model.parameters_sha256.');
   }
   const body = {
     type: 'forecast',
@@ -183,18 +183,18 @@ export function appendResolution(ledger, {
   citations = [],
   recordedAt = new Date().toISOString(),
 } = {}) {
-  if (!ledger || ledger.schema !== SCHEMA) throw new TypeError('Registre invalide.');
-  if (!isTimestamp(recordedAt)) throw new RangeError('recordedAt invalide.');
+  if (!ledger || ledger.schema !== SCHEMA) throw new TypeError('Invalid ledger.');
+  if (!isTimestamp(recordedAt)) throw new RangeError('Invalid recordedAt.');
   const forecast = ledger.forecasts.find((item) => item.id === forecastId);
-  if (!forecast) throw new RangeError(`Prévision inconnue : ${forecastId}.`);
+  if (!forecast) throw new RangeError(`Unknown forecast: ${forecastId}.`);
   if (ledger.resolutions.some((item) => item.forecast_id === forecastId)) {
-    throw new RangeError(`Prévision déjà résolue : ${forecastId}.`);
+    throw new RangeError(`Forecast already resolved: ${forecastId}.`);
   }
-  if (!isTimestamp(resolvedAt)) throw new RangeError('resolvedAt invalide.');
+  if (!isTimestamp(resolvedAt)) throw new RangeError('Invalid resolvedAt.');
   if (Date.parse(resolvedAt) < Date.parse(`${forecast.target_date}T00:00:00Z`)) {
-    throw new RangeError('Résolution antérieure à la date cible : look-ahead interdit.');
+    throw new RangeError('Resolution before the target date: look-ahead forbidden.');
   }
-  if (!(outcomePrice > 0)) throw new RangeError('outcomePrice doit être strictement positif.');
+  if (!(outcomePrice > 0)) throw new RangeError('outcomePrice must be strictly positive.');
   const body = {
     type: 'resolution',
     forecast_id: forecastId,
@@ -214,7 +214,7 @@ export function appendResolution(ledger, {
 /** Vérifie la chaîne d'empreintes, les références et l'unicité des résolutions. */
 export function verifyLedger(ledger) {
   const errors = [];
-  if (!ledger || ledger.schema !== SCHEMA) return { valid: false, errors: ['schéma de registre invalide'] };
+  if (!ledger || ledger.schema !== SCHEMA) return { valid: false, errors: ['invalid ledger schema'] };
   const entries = [
     ...ledger.forecasts.map((entry) => ({ collection: 'forecasts', entry })),
     ...ledger.resolutions.map((entry) => ({ collection: 'resolutions', entry })),
@@ -223,21 +223,21 @@ export function verifyLedger(ledger) {
   const forecastIds = new Set();
   const resolvedIds = new Set();
   entries.forEach(({ collection, entry }, index) => {
-    if (entry.ledger_sequence !== index + 1) errors.push(`séquence invalide à l'entrée ${index + 1}`);
-    if (entry.previous_hash !== previous) errors.push(`chaîne rompue à l'entrée ${index + 1}`);
-    if (entryHash(entry) !== entry.entry_hash) errors.push(`empreinte invalide à l'entrée ${index + 1}`);
+    if (entry.ledger_sequence !== index + 1) errors.push(`invalid sequence at entry ${index + 1}`);
+    if (entry.previous_hash !== previous) errors.push(`broken chain at entry ${index + 1}`);
+    if (entryHash(entry) !== entry.entry_hash) errors.push(`invalid hash at entry ${index + 1}`);
     if (collection === 'forecasts') {
-      if (forecastIds.has(entry.id)) errors.push(`prévision dupliquée : ${entry.id}`);
+      if (forecastIds.has(entry.id)) errors.push(`duplicate forecast: ${entry.id}`);
       forecastIds.add(entry.id);
     } else {
-      if (!forecastIds.has(entry.forecast_id)) errors.push(`résolution orpheline : ${entry.forecast_id}`);
-      if (resolvedIds.has(entry.forecast_id)) errors.push(`résolution dupliquée : ${entry.forecast_id}`);
+      if (!forecastIds.has(entry.forecast_id)) errors.push(`orphan resolution: ${entry.forecast_id}`);
+      if (resolvedIds.has(entry.forecast_id)) errors.push(`duplicate resolution: ${entry.forecast_id}`);
       resolvedIds.add(entry.forecast_id);
     }
     previous = entry.entry_hash;
   });
-  if (entries.length && previous !== ledger.head) errors.push('tête de registre incohérente');
-  if (!entries.length && ledger.head !== GENESIS) errors.push('registre vide avec tête non initiale');
+  if (entries.length && previous !== ledger.head) errors.push('inconsistent ledger head');
+  if (!entries.length && ledger.head !== GENESIS) errors.push('empty ledger with a non-initial head');
   return {
     valid: errors.length === 0,
     errors,
@@ -252,9 +252,9 @@ export function verifyLedger(ledger) {
  * métriques sont descriptives : couverture, pinball, erreur et direction.
  */
 export function evaluateLedger(ledger, { asOf = null, model = null, ticker = null, horizonDays = null } = {}) {
-  if (asOf !== null && !isTimestamp(asOf)) throw new RangeError('asOf invalide.');
+  if (asOf !== null && !isTimestamp(asOf)) throw new RangeError('Invalid asOf.');
   const verification = verifyLedger(ledger);
-  if (!verification.valid) throw new RangeError(`Registre altéré : ${verification.errors.join(', ')}.`);
+  if (!verification.valid) throw new RangeError(`Ledger tampered with: ${verification.errors.join(', ')}.`);
   const resolutionByForecast = new Map(ledger.resolutions.map((resolution) => [resolution.forecast_id, resolution]));
   const records = [];
   let pending = 0;
@@ -306,7 +306,7 @@ export function evaluateLedger(ledger, { asOf = null, model = null, ticker = nul
 /** Sérialisation déterministe après vérification d'intégrité. */
 export function serializeLedger(ledger) {
   const verification = verifyLedger(ledger);
-  if (!verification.valid) throw new RangeError(`Registre altéré : ${verification.errors.join(', ')}.`);
+  if (!verification.valid) throw new RangeError(`Ledger tampered with: ${verification.errors.join(', ')}.`);
   return `${JSON.stringify(canonicalize(ledger), null, 2)}\n`;
 }
 
@@ -314,7 +314,7 @@ export function serializeLedger(ledger) {
 export function parseLedger(text) {
   const ledger = JSON.parse(text);
   const verification = verifyLedger(ledger);
-  if (!verification.valid) throw new RangeError(`Registre altéré : ${verification.errors.join(', ')}.`);
+  if (!verification.valid) throw new RangeError(`Ledger tampered with: ${verification.errors.join(', ')}.`);
   return ledger;
 }
 
@@ -355,7 +355,7 @@ export function formatEvaluationSummary(evaluation) {
     mae_pct: metrics.mae_pct,
     pinball_pct: metrics.pinball_pct,
     hit_rate_pct: metrics.hit_rate_pct,
-    note: 'Indicateurs historiques sur prévisions échues ; aucune garantie de performance future.',
+    note: 'Historical indicators on matured forecasts; no guarantee of future performance.',
     coverage_gap_pct: metrics.coverage_pct === null ? null : round(metrics.coverage_pct - 80, 2),
   };
 }

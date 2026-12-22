@@ -1,3 +1,4 @@
+import { displayValue } from '../valueLabels.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -10,6 +11,7 @@ import {
   classifyVaultNotes, renderDashboardsBody, renderHomeBody, renderHubBody, templateDocument, wikilink,
 } from './organisation.js';
 import { getVerifiedContributorScore } from '../engine/discord.js';
+import { latestBySeries } from '../engine/macroSnapshot.js';
 import { hasVerifiedOutcome, hasVerifiedClose, isDemoSource, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 
 export const VAULT_FOLDERS = [
@@ -142,13 +144,13 @@ export function extractBlock(text, startMarker, endMarker) {
 }
 
 function lockedError() {
-  const err = new Error('Vault temporairement verrouillé ou indisponible');
+  const err = new Error('Vault temporarily locked or unavailable');
   err.code = 'VAULT_LOCKED';
   return err;
 }
 
 function invalidFilename(filename) {
-  const err = new Error(`Nom de fichier de note invalide (attendu : « nom.md ») : ${String(filename)}`);
+  const err = new Error(`Invalid note file name (expected: “name.md”): ${String(filename)}`);
   err.code = 'VAULT_INVALID_FILENAME';
   err.statusCode = 400;
   return err;
@@ -175,7 +177,7 @@ export class ObsidianVaultClient {
     restTlsVerify = true,
     db = null,
     logger = null,
-    engineId = 'méridien-engine@1.0.0',
+    engineId = 'aegis-engine@1.0.0',
     timezone = 'Europe/Paris',
     storage = null,
     gitBackupMode = 'ask',
@@ -194,7 +196,7 @@ export class ObsidianVaultClient {
     const mode = String(vaultMode || 'auto').toLowerCase();
     const wantsRest = mode === 'rest' || (mode === 'auto' && Boolean(restUrl) && Boolean(restKey));
     if (mode === 'rest' && !restUrl) {
-      throw new Error('OBSIDIAN_VAULT_MODE=rest exige OBSIDIAN_REST_URL (et OBSIDIAN_REST_KEY).');
+      throw new Error('OBSIDIAN_VAULT_MODE=rest requires OBSIDIAN_REST_URL (and OBSIDIAN_REST_KEY).');
     }
     const nextStorage = storage || (wantsRest
       ? new RestVaultStorage({ baseUrl: restUrl, apiKey: restKey, timeoutMs: restTimeoutMs, rejectUnauthorized: restTlsVerify })
@@ -222,7 +224,7 @@ export class ObsidianVaultClient {
    */
   reconfigure(options) {
     if (this.lockValue || ACTIVE_LOCKS.has(this.lockKey)) {
-      const err = new Error('Écriture vault en cours : réessayez dans quelques secondes.');
+      const err = new Error('Vault write in progress: try again in a few seconds.');
       err.code = 'VAULT_LOCKED';
       err.statusCode = 409;
       throw err;
@@ -273,7 +275,7 @@ export class ObsidianVaultClient {
 
   async ensureStructure() {
     await this.storage.mkdirs(VAULT_FOLDERS);
-    const template = '13_Templates/TEMPLATE--note-meridien.md';
+    const template = '13_Templates/TEMPLATE--note-aegis.md';
     const indexMd = '01_Entreprises/_Index.md';
     const templateExists = await this.storage.exists(template);
     const jsonExists = await this.storage.exists(INDEX_REL_PATH);
@@ -301,8 +303,8 @@ export class ObsidianVaultClient {
           // Même structure que `upsertNote` (frontmatter + AUTO/HUMAN) : sans cela, `integrityCheck()`
           // signalerait à tort un frontmatter manquant sur un vault tout neuf.
           const now = new Date().toISOString();
-          const autoBody = '# Index des entreprises suivies\n\n_(En attente de synchronisation)_';
-          const composedBody = `<!-- AUTO:START:index -->\n${autoBody}\n<!-- AUTO:END:index -->\n\n## Notes personnelles\n<!-- HUMAN:START -->\n\n<!-- HUMAN:END -->\n`;
+          const autoBody = '# Index of tracked companies\n\n_(Waiting for synchronization)_';
+          const composedBody = `<!-- AUTO:START:index -->\n${autoBody}\n<!-- AUTO:END:index -->\n\n## Personal notes\n<!-- HUMAN:START -->\n\n<!-- HUMAN:END -->\n`;
           const meta = {
             id: 'index_entreprises',
             type: 'company',
@@ -331,7 +333,7 @@ export class ObsidianVaultClient {
   }
 
   async #writeTemplates() {
-    const tplRel = '13_Templates/TEMPLATE--note-meridien.md';
+    const tplRel = '13_Templates/TEMPLATE--note-aegis.md';
     if (await this.storage.exists(tplRel)) return;
     await this.storage.write(tplRel, `---
 id: template_note
@@ -349,13 +351,13 @@ generated_by: ${this.engineId}
 hash: sha256:template
 ---
 <!-- AUTO:START:main -->
-## Contexte
-- Contenu généré automatiquement.
+## Context
+- Automatically generated content.
 <!-- AUTO:END:main -->
 
-## Notes personnelles
+## Personal notes
 <!-- HUMAN:START -->
-Espace réservé à l'utilisateur : jamais modifié par le moteur.
+Space reserved for the user: never modified by the engine.
 <!-- HUMAN:END -->
 `);
   }
@@ -382,9 +384,9 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
       const parsed = JSON.parse(raw);
       if (!parsed || !parsed.entries || typeof parsed.entries !== 'object' || Array.isArray(parsed.entries) ||
           Object.entries(parsed.entries).some(([id, entry]) => !entry || typeof entry !== 'object' || entry.id !== id || typeof entry.path !== 'string')) {
-        throw new Error('Index invalide');
+        throw new Error('Invalid index');
       }
-      if (parsed.duplicate_ids !== undefined && !Array.isArray(parsed.duplicate_ids)) throw new Error('Index invalide');
+      if (parsed.duplicate_ids !== undefined && !Array.isArray(parsed.duplicate_ids)) throw new Error('Invalid index');
       if (sig !== null) this.#indexCache = { sig, idx: parsed };
       return parsed;
     } catch {
@@ -511,7 +513,7 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
   #queueOrThrow(note, err, skipQueueOnFail) {
     if (skipQueueOnFail || !this.db) throw err;
     this.enqueueWrite(note, err.message);
-    this.logger?.warn(`Écriture vault mise en file persistante (${note.id})`, {
+    this.logger?.warn(`Vault write placed in the persistent queue (${note.id})`, {
       job: 'vault_sync',
       errorClass: 'transient',
       context: { note_id: note.id, reason: err.message, mode: this.mode },
@@ -530,7 +532,7 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
    */
   async upsertNote(note, { skipQueueOnFail = false, skipUnchanged = false } = {}) {
     if (!note || typeof note !== 'object' || !note.id) {
-      const err = new Error('Note invalide : `id` obligatoire.');
+      const err = new Error('Invalid note: `id` is required.');
       err.statusCode = 400;
       throw err;
     }
@@ -545,7 +547,7 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
     const sectionName = String(note.sectionName || note.type || 'main');
     // Le nom de section est interpolé dans un marqueur : il doit rester un identifiant simple.
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(sectionName)) {
-      const err = new Error(`Nom de section AUTO invalide : ${sectionName}`);
+      const err = new Error(`Invalid AUTO section name: ${sectionName}`);
       err.code = 'VAULT_INVALID_SECTION';
       err.statusCode = 400;
       throw err;
@@ -570,7 +572,7 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
       if (!indexed || !(await this.storage.exists(normalizeVaultRelPath(indexed.path)))) idx = await this.#rebuildIndexFromStorage();
       if ((idx.duplicate_ids || []).some((item) => item.id === note.id) ||
           (this.lastIntegrity?.duplicate_ids || []).some((item) => item.id === note.id)) {
-        const err = new Error(`Plusieurs notes portent l'identifiant ${note.id} : réconcilier les blocs HUMAN puis reconstruire l'index.`);
+        const err = new Error(`Several notes carry the identifier ${note.id}: reconcile the HUMAN blocks, then rebuild the index.`);
         err.code = 'VAULT_DUPLICATE_ID';
         throw err;
       }
@@ -582,7 +584,7 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
       let humanContent = '\n';
       // Régions non administrées : conservées octet pour octet autour des blocs gérés.
       let prefixOutsideAuto = '';
-      let middleOutsideAuto = '\n\n## Notes personnelles\n';
+      let middleOutsideAuto = '\n\n## Personal notes\n';
       let suffixOutsideHuman = '\n';
       let conflict = false;
       let created = note.created || now;
@@ -593,7 +595,7 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
       if (diskText !== null) {
         const { meta: oldMeta, body: oldBody } = parseFrontmatter(diskText);
         if (!oldMeta?.id || oldMeta.id !== note.id) {
-          const err = new Error(`Collision de nom : ${relPath} appartient à ${oldMeta?.id || 'un fichier sans identifiant'}, pas à ${note.id}.`);
+          const err = new Error(`Name collision: ${relPath} belongs to ${oldMeta?.id || 'a file without an identifier'}, not to ${note.id}.`);
           err.code = 'VAULT_FILENAME_COLLISION';
           throw err;
         }
@@ -602,7 +604,7 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
 
         const extractedHuman = extractBlock(oldBody, humanStart, humanEnd);
         if (extractedHuman === null || oldBody.split(humanStart).length !== 2 || oldBody.split(humanEnd).length !== 2) {
-          const err = new Error(`Bloc HUMAN absent, incomplet ou ambigu dans ${relPath} ; aucune écriture effectuée.`);
+          const err = new Error(`HUMAN block missing, incomplete or ambiguous in ${relPath}; nothing was written.`);
           err.code = 'VAULT_HUMAN_BLOCK_INVALID';
           throw err;
         }
@@ -622,7 +624,7 @@ Espace réservé à l'utilisateur : jamais modifié par le moteur.
         if (!oldAutoStart || !oldAutoEnd || !sameSection || autoStarts.length !== 1 || autoEnds.length !== 1 ||
             autoStartIdx < 0 || autoEndIdx < autoStartIdx + oldAutoStart.length || humanStartIdx < autoEndIdx + oldAutoEnd.length ||
             humanEndIdx < humanStartIdx + humanStart.length) {
-          const err = new Error(`Structure AUTO/HUMAN absente, ambiguë ou désordonnée dans ${relPath} ; aucune écriture effectuée.`);
+          const err = new Error(`AUTO/HUMAN structure missing, ambiguous or out of order in ${relPath}; nothing was written.`);
           err.code = 'VAULT_LAYOUT_INVALID';
           throw err;
         }
@@ -654,17 +656,17 @@ links: [${JSON.stringify(path.posix.basename(relPath, '.md'))}]
 tags: ["conflit"]
 generated_by: ${this.engineId}
 ---
-# Conflit détecté sur ${relPath}
+# Conflict detected on ${relPath}
 
-Le bloc \`AUTO:${sectionName}\` a été modifié manuellement hors moteur.
-La version manuelle a été sauvegardée ci-dessous sans aucune perte ; le bloc \`HUMAN\` de la note d'origine a été préservé octet pour octet.
+The \`AUTO:${sectionName}\` block was modified manually outside the engine.
+The manual version has been saved below without any loss; the \`HUMAN\` block of the original note was preserved byte for byte.
 
-## Extrait manuel détecté dans AUTO:${sectionName}
+## Manual excerpt detected in AUTO:${sectionName}
 \`\`\`markdown
 ${diskAuto.trim()}
 \`\`\`
 `);
-            this.logger?.warn(`Conflit détecté et journalisé pour ${note.id}`, {
+            this.logger?.warn(`Conflict detected and logged for ${note.id}`, {
               job: 'vault_sync',
               errorClass: 'transient',
               context: { note_id: note.id, conflict_file: conflictName },
@@ -820,7 +822,7 @@ ${diskAuto.trim()}
       exposed_strategies: exposedStrategies,
     };
 
-    this.logger?.info(`Consultation vault préalable exécutée pour ${ticker}`, {
+    this.logger?.info(`Preliminary vault lookup run for ${ticker}`, {
       job: 'vault_context',
       context: {
         ticker,
@@ -883,7 +885,7 @@ ${diskAuto.trim()}
     for (const c of companies) {
       const quoteToday = marketDate(new Date(), marketSchedule(c.ticker)?.timezone || this.timezone);
       const latestQ = db.prepare('SELECT ticker, close, date, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date <= ? ORDER BY date DESC LIMIT 1').get(c.ticker, quoteToday);
-      const quoteLabel = latestQ && isDemoSource(latestQ.source) ? 'démonstration (fictif)' : latestQ && hasVerifiedClose(latestQ) ? 'clôture attestée' : 'non attesté';
+      const quoteLabel = latestQ && isDemoSource(latestQ.source) ? 'demo (fictitious)' : latestQ && hasVerifiedClose(latestQ) ? 'attested close' : 'not attested';
       const coDivs = dividends.filter((d) => d.ticker === c.ticker);
       const coFcs = forecasts.filter((f) => f.ticker === c.ticker);
       const coRecos = recos.filter((r) => r.ticker === c.ticker);
@@ -906,18 +908,18 @@ ${diskAuto.trim()}
         source: { name: c.source, url: null, retrieved_at: c.updated },
         autoBody: `# ${c.ticker} — ${c.name}
 
-## Contexte
-- Secteur : [[SECTEUR--${slugify(c.sector)}]] (${c.sector}) · Pays : ${c.country} · ISIN : ${c.isin || 'inconnu'}
-- Dernier cours enregistré : ${latestQ ? `${latestQ.close} ${c.currency} (${latestQ.date}, ${quoteLabel}, source ${latestQ.source})` : 'donnée manquante'}
-- Prévisions enregistrées : ${coFcs.length} · Leçons apprises : ${coLessons.length}
-- Stratégies exposées : ${exposedStrats.map((s) => `[[STRAT--${s.slug}]]`).join(', ') || 'aucune'}
+## Context
+- Sector: [[SECTEUR--${slugify(c.sector)}]] (${displayValue(c.sector)}) · Country: ${c.country} · ISIN: ${c.isin || 'unknown'}
+- Last recorded price: ${latestQ ? `${latestQ.close} ${c.currency} (${latestQ.date}, ${quoteLabel}, source ${latestQ.source})` : 'missing data'}
+- Recorded forecasts: ${coFcs.length} · Lessons learned: ${coLessons.length}
+- Exposed strategies: ${exposedStrats.map((s) => `[[STRAT--${s.slug}]]`).join(', ') || 'none'}
 
-## Dividendes (annonce · détachement · versement)
-${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.currency}** (${d.yield_pct ?? 'N/A'} %) · statut ${d.status}${isDemoSource(d.source) ? ' · démonstration (fictif)' : ''} · source ${d.source} · Annonce ${d.announce_date || 'N/A'} · Détachement ${d.ex_date || 'N/A'} · Versement ${d.pay_date || 'N/A'}`).join('\n') || '- Aucun dividende enregistré.'}
+## Dividends (announcement · ex-dividend date · payment)
+${coDivs.map((d) => `- FY${d.fiscal_year} (${displayValue(d.label)}): **${d.amount} ${d.currency}** (${d.yield_pct ?? 'N/A'} %) · status ${d.status}${isDemoSource(d.source) ? ' · demo (fictitious)' : ''} · source ${d.source} · Announcement ${d.announce_date || 'N/A'} · Ex-dividend date ${d.ex_date || 'N/A'} · Payment ${d.pay_date || 'N/A'}`).join('\n') || '- No dividend recorded.'}
 `,
       });
       written += 1;
-      indexRows.push(`- [[${c.ticker}]] — ${c.name} (${c.sector}) · ${latestQ ? `${latestQ.close} ${c.currency} (${latestQ.date}, ${quoteLabel})` : 'N/A'}`);
+      indexRows.push(`- [[${c.ticker}]] — ${c.name} (${displayValue(c.sector)}) · ${latestQ ? `${latestQ.close} ${c.currency} (${latestQ.date}, ${quoteLabel})` : 'N/A'}`);
     }
 
     // Mettre à jour 01_Entreprises/_Index.md
@@ -930,7 +932,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
       status: 'active',
       links: companies.map((c) => c.ticker),
       tags: ['index'],
-      autoBody: `# Index des entreprises suivies\n\n${indexRows.join('\n')}`,
+      autoBody: `# Index of tracked companies\n\n${indexRows.join('\n')}`,
     });
 
     // 2. Dividendes (04_Dividendes)
@@ -944,12 +946,12 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
         links: [d.ticker],
         tags: ['dividende', slugify(d.ticker)],
         source: { name: d.source, url: null, retrieved_at: d.updated },
-        autoBody: `# Dividende ${d.ticker} — FY${d.fiscal_year} (${d.label})
-- Statut : ${d.status} · source : ${d.source}${isDemoSource(d.source) ? ' · EXEMPLE DE DÉMONSTRATION FICTIF' : ''}
-- Montant enregistré : **${d.amount} ${d.currency}** (rendement ${d.yield_pct === null ? 'donnée manquante' : `${d.yield_pct} %`})
-- Date d'annonce : ${d.announce_date || 'donnée manquante'}
-- Date de détachement (ex-dividende) : ${d.ex_date || 'donnée manquante'}
-- Date de versement : ${d.pay_date || 'donnée manquante'}`,
+        autoBody: `# Dividend ${d.ticker} — FY${d.fiscal_year} (${displayValue(d.label)})
+- Status: ${d.status} · source: ${d.source}${isDemoSource(d.source) ? ' · FICTITIOUS DEMO EXAMPLE' : ''}
+- Recorded amount: **${d.amount} ${d.currency}** (yield ${d.yield_pct === null ? 'missing data' : `${d.yield_pct} %`})
+- Announcement date: ${d.announce_date || 'missing data'}
+- Ex-dividend date: ${d.ex_date || 'missing data'}
+- Payment date: ${d.pay_date || 'missing data'}`,
       });
       written += 1;
     }
@@ -965,12 +967,12 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
         links: [e.ticker],
         tags: ['resultats', slugify(e.ticker)],
         source: { name: e.source, url: null, retrieved_at: e.date_publication },
-        autoBody: `# Résultats ${e.ticker} — ${e.period}
-- Source : ${e.source}${isDemoSource(e.source) ? ' · EXEMPLE DE DÉMONSTRATION FICTIF' : ''}
-- Date de publication : ${e.date_publication}
-- Chiffre d'affaires : ${e.revenue ?? 'null'} (estimation : ${e.revenue_est ?? 'null'})
-- FCF : ${e.fcf ?? 'null'} · Dette nette : ${e.net_debt ?? 'null'} · PER : ${e.per ?? 'null'}
-- Guidance : ${e.guidance || 'non communiquée'}`,
+        autoBody: `# Earnings ${e.ticker} — ${e.period}
+- Source: ${e.source}${isDemoSource(e.source) ? ' · FICTITIOUS DEMO EXAMPLE' : ''}
+- Publication date: ${e.date_publication}
+- Revenue: ${e.revenue ?? 'null'} (estimate: ${e.revenue_est ?? 'null'})
+- FCF: ${e.fcf ?? 'null'} · Net debt: ${e.net_debt ?? 'null'} · P/E: ${e.per ?? 'null'}
+- Guidance: ${e.guidance || 'not disclosed'}`,
       });
       written += 1;
     }
@@ -981,7 +983,7 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
     // serait cassé (contrôle d'intégrité). Les secteurs non suivis restent cités en texte brut.
     const trackedSectorSlugs = new Set([...sectorsSet].map((sec) => slugify(sec)));
     const sectorLinks = (list) => list.filter((sec) => trackedSectorSlugs.has(slugify(sec))).map((sec) => `SECTEUR--${slugify(sec)}`);
-    const sectorText = (list) => list.map((sec) => (trackedSectorSlugs.has(slugify(sec)) ? `[[SECTEUR--${slugify(sec)}]]` : `${sec} (secteur non suivi)`)).join(', ');
+    const sectorText = (list) => list.map((sec) => (trackedSectorSlugs.has(slugify(sec)) ? `[[SECTEUR--${slugify(sec)}]]` : `${displayValue(sec)} (untracked sector)`)).join(', ');
     for (const sec of sectorsSet) {
       const secCos = companies.filter((c) => c.sector === sec).map((c) => c.ticker);
       await syncUpsert({
@@ -991,14 +993,14 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
         status: 'active',
         links: secCos,
         tags: ['secteur', slugify(sec)],
-        autoBody: `# Secteur — ${sec}\n\nEntreprises suivies : ${secCos.map((t) => `[[${t}]]`).join(', ')}`,
+        autoBody: `# Sector — ${displayValue(sec)}\n\nTracked companies: ${secCos.map((t) => `[[${t}]]`).join(', ')}`,
       });
       written += 1;
     }
     // Une note par INDICATEUR (dernière période connue) : plusieurs indicateurs partagent un thème
     // (ex. cinq taux de change « Change et liquidité »), et un signal par jour multiplierait les notes.
     const latestByIndicator = new Map();
-    for (const m of macros) {
+    for (const m of latestBySeries(macros)) {
       const key = slugify(m.indicator || m.theme);
       const prev = latestByIndicator.get(key);
       if (!prev || String(m.period) > String(prev.period)) latestByIndicator.set(key, m);
@@ -1014,10 +1016,10 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
         tags: ['macro', slugify(m.theme)],
         source: { name: m.source, url: null, retrieved_at: m.updated },
         autoBody: `# Macro — ${m.theme}
-- Source : ${m.source}${isDemoSource(m.source) ? ' · EXEMPLE DE DÉMONSTRATION FICTIF' : ''}
-- Indicateur : ${m.indicator} = **${m.value ?? 'donnée manquante'} ${m.unit || ''}** (${m.period})
-- Direction : ${m.direction} · Durée d'impact : **${m.impact_duration_days} jours** · Degré de sérieux : **${m.severity}**
-- Secteurs exposés : ${sectorText(mSectors) || 'aucun'}`,
+- Source: ${m.source}${isDemoSource(m.source) ? ' · FICTITIOUS DEMO EXAMPLE' : ''}
+- Indicator: ${m.indicator} = **${m.value ?? 'missing data'} ${m.unit || ''}** (${m.period})
+- Direction: ${m.direction} · Impact duration: **${m.impact_duration_days} days** · Severity: **${m.severity}**
+- Exposed sectors: ${sectorText(mSectors) || 'none'}`,
       });
       written += 1;
     }
@@ -1048,13 +1050,13 @@ ${coDivs.map((d) => `- FY${d.fiscal_year} (${d.label}) : **${d.amount} ${d.curre
         source: { name: n.source, url: n.url, retrieved_at: n.updated },
         autoBody: `# ${n.title}
 
-## Contexte
-- Date : ${n.date} · Source : ${n.source}${isDemoSource(n.source) ? ' · EXEMPLE DE DÉMONSTRATION FICTIF' : ''} · Impact : **${n.impact}** · Sentiment : ${n.sentiment} · Réglementaire : ${n.regulation ? 'oui' : 'non'}
-- Entreprises liées : ${nTickers.map((t) => `[[${t}]]`).join(', ') || 'aucune'}
-- Prévisions ouvertes à revoir : ${impactedFcs.map((f) => `[[${f.id}]]`).join(', ') || 'aucune'}
-- Stratégies exposées : ${impactedStrats.map((s) => `[[STRAT--${s.slug}]]`).join(', ') || 'aucune'}
+## Context
+- Date: ${n.date} · Source: ${n.source}${isDemoSource(n.source) ? ' · FICTITIOUS DEMO EXAMPLE' : ''} · Impact: **${n.impact}** · Sentiment: ${n.sentiment} · Regulatory: ${n.regulation ? 'yes' : 'no'}
+- Related companies: ${nTickers.map((t) => `[[${t}]]`).join(', ') || 'none'}
+- Open forecasts to review: ${impactedFcs.map((f) => `[[${f.id}]]`).join(', ') || 'none'}
+- Exposed strategies: ${impactedStrats.map((s) => `[[STRAT--${s.slug}]]`).join(', ') || 'none'}
 
-## Synthèse
+## Summary
 ${n.summary}`,
       }, { skipUnchanged: true });
       written += 1;
@@ -1074,17 +1076,17 @@ ${n.summary}`,
         links: [f.ticker],
         tags: ['prevision', slugify(f.ticker), f.status],
         source: { name: f.source, url: null, retrieved_at: f.issued_at },
-        autoBody: `# Prévision ${f.ticker} (${f.horizon}) — ${f.id}
+        autoBody: `# Forecast ${f.ticker} (${f.horizon}) — ${f.id}
 
-## Contexte
-- Émise le ${f.issued_at} · Échéance : ${f.target_date} · Statut : **${f.status}** · Source : ${f.source}${isDemoSource(f.source) ? ' · PRÉVISION DE DÉMONSTRATION FICTIVE' : ''}
-- Référence : ${f.reference_price} · Fourchette : P10 **${f.p10}** · P50 **${f.p50}** (${f.expected_return_pct}%) · P90 **${f.p90}**
-- Confiance : ${f.confidence} · Mode dégradé : ${f.degraded ? 'OUI' : 'non'}
-${f.status === 'resolved' ? `- Résultat ${hasVerifiedOutcome(f, { timezone: this.timezone }) ? `attesté au ${f.outcome_quote_date} (source ${f.outcome_quote_source})` : 'non vérifié ou de démonstration'} : ${f.outcome_price} · Erreur : ${f.error_pct}% · Brier : ${hasVerifiedOutcome(f, { timezone: this.timezone }) && f.brier !== null ? f.brier : 'non retenu'}` : '- En attente de résolution à échéance.'}
+## Context
+- Issued on ${f.issued_at} · Target date: ${f.target_date} · Status: **${f.status}** · Source: ${f.source}${isDemoSource(f.source) ? ' · FICTITIOUS DEMO FORECAST' : ''}
+- Reference: ${f.reference_price} · Range: P10 **${f.p10}** · P50 **${f.p50}** (${f.expected_return_pct}%) · P90 **${f.p90}**
+- Confidence: ${f.confidence} · Degraded mode: ${f.degraded ? 'YES' : 'no'}
+${f.status === 'resolved' ? `- Outcome ${hasVerifiedOutcome(f, { timezone: this.timezone }) ? `attested as of ${f.outcome_quote_date} (source ${f.outcome_quote_source})` : 'unverified or demo'}: ${f.outcome_price} · Error: ${f.error_pct}% · Brier: ${hasVerifiedOutcome(f, { timezone: this.timezone }) && f.brier !== null ? f.brier : 'not retained'}` : '- Awaiting resolution at the target date.'}
 
-## Facteurs & Invalidations
-${drivers.map((d) => `- [${d.layer}] direction ${d.direction} (poids ${d.weight}) : ${d.label}`).join('\n')}
-${invalidation.map((inv) => `- Invalidation : ${inv.condition} → ${inv.action}`).join('\n')}`,
+## Factors & Invalidations
+${drivers.map((d) => `- [${displayValue(d.layer)}] direction ${d.direction} (weight ${d.weight}): ${d.label}`).join('\n')}
+${invalidation.map((inv) => `- Invalidation: ${inv.condition} → ${inv.action}`).join('\n')}`,
       });
       written += 1;
     }
@@ -1102,15 +1104,15 @@ ${invalidation.map((inv) => `- Invalidation : ${inv.condition} → ${inv.action}
         links: [r.ticker, r.forecast_id],
         tags: ['recommandation', r.action, slugify(r.ticker)],
         source: { name: r.source, url: null, retrieved_at: r.updated },
-        autoBody: `# Recommandation ${r.ticker} : ${r.action.toUpperCase()}
+        autoBody: `# Recommendation ${r.ticker}: ${r.action.toUpperCase()}
 
-## Contexte
-- Thèse : ${r.thesis}
-- Conviction : ${r.conviction} · Invalidation : ${r.invalidation_level} · Revue : ${r.review_date}
-- Prévision liée : [[${r.forecast_id}]]
+## Context
+- Thesis: ${r.thesis}
+- Conviction: ${r.conviction} · Invalidation: ${r.invalidation_level} · Review: ${r.review_date}
+- Related forecast: [[${r.forecast_id}]]
 
-## Arguments étiquetés
-${args.map((a) => `- [${a.tag}] ${a.text} _(source : ${a.source || 'modèle'})_`).join('\n')}`,
+## Tagged arguments
+${args.map((a) => `- [${a.tag}] ${a.text} _(source: ${a.source || 'model'})_`).join('\n')}`,
       });
       written += 1;
     }
@@ -1120,14 +1122,14 @@ ${args.map((a) => `- [${a.tag}] ${a.text} _(source : ${a.source || 'modèle'})_`
       const allocs = JSON.parse(s.allocations_json || '[]');
       const backtest = db.prepare('SELECT * FROM strategy_backtests WHERE strategy_slug = ? ORDER BY created DESC, id DESC LIMIT 1').get(s.slug);
       const legacy = backtest ? null : db.prepare('SELECT * FROM strategy_runs WHERE strategy_slug = ? ORDER BY created DESC, id DESC LIMIT 1').get(s.slug);
-      let performance = 'Aucun résultat historique enregistré.';
+      let performance = 'No historical result recorded.';
       if (backtest) {
         let methodology = {};
         try { methodology = JSON.parse(backtest.methodology_json); } catch { /* signale l'absence de méthode lisible */ }
-        const metric = (value) => value === null ? 'donnée manquante' : `${value} %`;
-        const limitations = Array.isArray(methodology.limitations) ? methodology.limitations : ['Méthodologie illisible : vérifier la base.'];
-        performance = `Reconstitution historique des cours, allocation actuelle — ${backtest.period} · ${backtest.observations} observations attestées · rendement ${metric(backtest.total_return)} · CAGR ${metric(backtest.cagr)} · drawdown ${metric(backtest.max_drawdown)}.\n- ${limitations.join(' ')}`;
-      } else if (legacy) performance = 'Ancienne simulation ou résultat non vérifié : méthode et sources insuffisamment documentées, ne pas interpréter comme un backtest.';
+        const metric = (value) => value === null ? 'missing data' : `${value} %`;
+        const limitations = Array.isArray(methodology.limitations) ? methodology.limitations : ['Unreadable methodology: check the database.'];
+        performance = `Historical price reconstruction, current allocation — ${backtest.period} · ${backtest.observations} attested observations · return ${metric(backtest.total_return)} · CAGR ${metric(backtest.cagr)} · drawdown ${metric(backtest.max_drawdown)}.\n- ${limitations.join(' ')}`;
+      } else if (legacy) performance = 'Old simulation or unverified result: method and sources insufficiently documented, do not interpret as a backtest.';
       await syncUpsert({
         id: s.id,
         type: 'strategy',
@@ -1136,15 +1138,15 @@ ${args.map((a) => `- [${a.tag}] ${a.text} _(source : ${a.source || 'modèle'})_`
         links: allocs.map((a) => a.ticker),
         tags: ['strategie', s.author, s.risk_level],
         source: { name: s.source, url: null, retrieved_at: s.updated },
-        autoBody: `# Stratégie — ${s.name}
-- Auteur : ${s.author} · Horizon : ${s.horizon} · Risque : ${s.risk_level} · Statut : ${s.status} · Source : ${s.source}
-- Thèse : ${s.thesis}
+        autoBody: `# Strategy — ${s.name}
+- Author: ${s.author} · Horizon: ${s.horizon} · Risk: ${s.risk_level} · Status: ${s.status} · Source: ${s.source}
+- Thesis: ${s.thesis}
 
-## Résultat et méthode
+## Result and method
 - ${performance}
 
 ## Allocation
-${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** — ${a.rationale}`).join('\n')}`,
+${allocs.map((a) => `- [[${a.ticker}]]: **${Math.round(a.weight * 100)} %** — ${a.rationale}`).join('\n')}`,
       });
       written += 1;
     }
@@ -1160,7 +1162,7 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
         status: 'active',
         links: members.map((c) => c.id),
         tags: ['discord', 'serveur'],
-        autoBody: `# Serveur Discord — ${server}\n\nContributeurs suivis : ${members.map((c) => `[[${c.id}]]`).join(', ') || 'aucun'}.`,
+        autoBody: `# Discord server — ${server}\n\nTracked contributors: ${members.map((c) => `[[${c.id}]]`).join(', ') || 'none'}.`,
       });
       written += 1;
     }
@@ -1174,10 +1176,10 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
         confidence: score.shrunk_score,
         links: [`SERVEUR--${slugify(c.server)}`],
         tags: ['discord', score.reliability_tier],
-        autoBody: `# Contributeur Discord — ${c.handle}
-- Serveur : ${c.server} · Résolutions directionnelles admissibles : **${score.n_resolved}** · Non attestées : ${score.n_unverified} · Autres exclusions : ${score.n_ineligible} · Hit rate : ${score.hit_rate ?? 'donnée manquante'}
-- Brier Discord : donnée manquante (la confiance d’extraction n’est pas une probabilité de réussite).
-- Score bayésien (α=20) : **${score.shrunk_score}** · Tier : **${score.reliability_tier}** · Poids couche 7 : ${score.layer_weight}`,
+        autoBody: `# Discord contributor — ${c.handle}
+- Server: ${c.server} · Eligible directional resolutions: **${score.n_resolved}** · Unattested: ${score.n_unverified} · Other exclusions: ${score.n_ineligible} · Hit rate: ${score.hit_rate ?? 'missing data'}
+- Discord Brier: missing data (extraction confidence is not a probability of success).
+- Bayesian score (α=20): **${score.shrunk_score}** · Tier: **${score.reliability_tier}** · Layer 7 weight: ${score.layer_weight}`,
       });
       written += 1;
     }
@@ -1191,10 +1193,10 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
         confidence: df.extraction_confidence,
         links: [df.ticker, `CONTRIB--${slugify(df.author)}`].filter(Boolean),
         tags: ['discord', 'prevision'],
-        autoBody: `# Signal Discord — ${df.ticker || 'N/A'} (${df.author})
-- Direction : ${df.direction} · Prix réf. : ${df.reference_price} · Cible : ${df.target_price} · Échéance : ${df.deadline}
-- Statut : ${df.status} · Confiance extraction : ${df.extraction_confidence}
-- Texte brut : > ${df.raw_text}`,
+        autoBody: `# Discord signal — ${df.ticker || 'N/A'} (${df.author})
+- Direction: ${df.direction} · Ref. price: ${df.reference_price} · Target: ${df.target_price} · Deadline: ${df.deadline}
+- Status: ${df.status} · Extraction confidence: ${df.extraction_confidence}
+- Raw text: > ${df.raw_text}`,
       });
       written += 1;
     }
@@ -1209,11 +1211,11 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
         status: l.applied ? 'applied' : 'open',
         links: [l.ticker, l.trigger_forecast].filter(Boolean),
         tags: ['apprentissage', l.responsible_layer, l.error_type],
-        autoBody: `# Enseignement — ${l.date} (${l.ticker || 'global'})
-- Prévision déclencheuse : ${l.trigger_forecast || 'N/A'} · Couche responsable : **${l.responsible_layer}**
-- Type d'erreur : ${l.error_type} (${l.error_pct ?? 'N/A'} %)
-- Analyse : ${l.description}
-- Changement de politique : ${l.policy_change}`,
+        autoBody: `# Lesson — ${l.date} (${l.ticker || 'global'})
+- Triggering forecast: ${l.trigger_forecast || 'N/A'} · Responsible layer: **${l.responsible_layer}**
+- Error type: ${l.error_type} (${l.error_pct ?? 'N/A'} %)
+- Analysis: ${l.description}
+- Policy change: ${l.policy_change}`,
       });
       written += 1;
     }
@@ -1300,7 +1302,7 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
         return res.queued ? null : res.path;
       } catch (err) {
         errors.push({ id: spec.id, code: err.code || 'ERROR', message: err.message });
-        this.logger?.warn(`Carte de contenu non régénérée (${spec.id})`, {
+        this.logger?.warn(`Map of content not regenerated (${spec.id})`, {
           job: 'vault_sync', errorClass: 'permanent', context: { note_id: spec.id, code: err.code || null },
         });
         return null;
@@ -1310,7 +1312,7 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
     const decisionTemplate = plan.hubs.modeles[0].find((rel) => rel.endsWith('/TEMPLATE--decision-architecture.md'));
     const hubLinks = [];
     for (const hub of HUB_SPECS) {
-      const body = renderHubBody(hub, plan, { templateLink: decisionTemplate ? wikilink(decisionTemplate, 'modèle de décision d’architecture') : null });
+      const body = renderHubBody(hub, plan, { templateLink: decisionTemplate ? wikilink(decisionTemplate, 'architecture decision template') : null });
       const rel = await write(hub, body, [], [hub.key]);
       if (rel) hubLinks.push({ hub, rel });
     }
@@ -1342,8 +1344,8 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
       const opts = { cwd: this.vaultPath, stdio: 'pipe' };
       if (!fs.existsSync(gitDir)) {
         execFileSync('git', ['init', '-q'], opts);
-        execFileSync('git', ['config', 'user.email', 'meridien-engine@local'], opts);
-        execFileSync('git', ['config', 'user.name', 'Méridien Engine'], opts);
+        execFileSync('git', ['config', 'user.email', 'aegis-engine@local'], opts);
+        execFileSync('git', ['config', 'user.name', 'AEGIS Engine'], opts);
       }
       // Une ancienne sauvegarde pouvait avoir suivi le verrou : le retirer aussi de l'index,
       // sans supprimer le fichier que nous détenons actuellement.
@@ -1352,7 +1354,7 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
       const staged = execFileSync('git', ['diff', '--cached', '--name-only'], opts).toString().trim();
       if (!staged) return { committed: false, files: 0 };
       const count = staged.split('\n').length;
-      execFileSync('git', ['commit', '-q', '-m', `sync: ${count} fichiers`], opts);
+      execFileSync('git', ['commit', '-q', '-m', `sync: ${count} files`], opts);
       return { committed: true, files: count };
     } finally {
       await this.#releaseLock();
@@ -1365,7 +1367,7 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
     await this.ensureStructure();
     const source = path.resolve(this.vaultPath);
     const backupRoot = path.resolve(this.backupDir);
-    if (backupRoot === source || backupRoot.startsWith(source + path.sep)) throw new Error('Le dossier des sauvegardes doit être extérieur au vault.');
+    if (backupRoot === source || backupRoot.startsWith(source + path.sep)) throw new Error('The backup folder must be outside the vault.');
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const dest = path.join(backupRoot, `vault-snapshot-${stamp}-${crypto.randomBytes(4).toString('hex')}`);
     await this.#acquireLock();
@@ -1376,7 +1378,7 @@ ${allocs.map((a) => `- [[${a.ticker}]] : **${Math.round(a.weight * 100)} %** —
         filter: (src) => {
           if (src.split(path.sep).some((part) => part === '.git' || part === LOCK_REL_PATH || part === `${LOCK_REL_PATH}.reclaim`)) return false;
           if (fs.lstatSync(src).isSymbolicLink()) {
-            const err = new Error('Snapshot refusé : lien symbolique dans le vault.');
+            const err = new Error('Snapshot refused: symbolic link in the vault.');
             err.code = 'VAULT_PATH_ESCAPE';
             throw err;
           }

@@ -124,7 +124,7 @@ export function regimeSwitchingMarket({ seed = 20261202, assets = 6, days = SYNT
         close: Number(prices.get(ticker).toFixed(4)),
         source: 'synthetic:benchmark',
         close_verified_at: `${iso}T19:00:00Z`,
-        close_verification: 'Benchmark synthétique',
+        close_verification: 'Synthetic benchmark',
       });
     });
   }
@@ -196,7 +196,7 @@ export function garchMarket({
         close: Number(prices.get(ticker).toFixed(4)),
         source: 'synthetic:garch',
         close_verified_at: `${iso}T19:00:00Z`,
-        close_verification: 'Benchmark synthétique GARCH',
+        close_verification: 'Synthetic GARCH benchmark',
       });
     });
   }
@@ -258,7 +258,7 @@ export function jumpDiffusionMarket({
         close: Number(prices.get(ticker).toFixed(4)),
         source: 'synthetic:jump',
         close_verified_at: `${iso}T19:00:00Z`,
-        close_verification: 'Benchmark synthétique à sauts',
+        close_verification: 'Synthetic jump benchmark',
       });
     });
   }
@@ -284,6 +284,6 @@ export const DGP_FAMILIES = Object.freeze({
 export function buildSyntheticMarket(family, options = {}) {
   // Propriété propre seulement : « constructor », « __proto__ »… ne sont pas des familles.
   const builder = Object.hasOwn(DGP_FAMILIES, family) ? DGP_FAMILIES[family] : null;
-  if (!builder) throw new RangeError(`Famille de DGP inconnue : ${family} (attendu : ${Object.keys(DGP_FAMILIES).join(', ')})`);
+  if (!builder) throw new RangeError(`Unknown DGP family: ${family} (expected: ${Object.keys(DGP_FAMILIES).join(', ')})`);
   return builder(options);
 }

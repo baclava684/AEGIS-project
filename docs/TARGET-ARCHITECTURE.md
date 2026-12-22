@@ -1,76 +1,76 @@
-# Architecture cible
+# Target architecture
 
-- **Date** : 2026-12-02 (Phase 4 du plan en dix phases)
-- **État** : l'architecture cible est **atteinte progressivement** ; ce document
-  décrit l'état visé et ce qui est déjà en place au terme des phases 5–6.
+- **Date**: 2026-12-02 (Phase 4 of the ten-phase plan)
+- **State**: the target architecture is being **reached progressively**; this document
+  describes the intended state and what is already in place at the end of phases 5–6.
 
-## 1. Vue d'ensemble
+## 1. Overview
 
-Le pipeline 5 étages existant reste la colonne vertébrale ; l'architecture
-cible l'enrichit de trois invariants transversaux : diagnostics descriptifs
-séparés du scoring, validation chronologique mesurée, et boucle d'apprentissage
-auditable.
+The existing 5-stage pipeline remains the backbone; the target architecture
+enriches it with three cross-cutting invariants: descriptive diagnostics
+separated from scoring, measured chronological validation, and an auditable
+learning loop.
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│ 1 INGEST    ingestion/validation/historisation/anomalies        │
-│    quotes_daily (volume inclus) → marketQuotes → validator      │
+│ 1 INGEST    ingestion/validation/historization/anomalies        │
+│    quotes_daily (volume included) → marketQuotes → validator    │
 ├─────────────────────────────────────────────────────────────────┤
-│ 2 CONTEXTE  vault Obsidian (leçons HUMAN) + contexte société    │
+│ 2 CONTEXT   Obsidian vault (HUMAN lessons) + company context    │
 ├─────────────────────────────────────────────────────────────────┤
-│ 3 ANALYSE   7 couches pondérées → composite_score [-1,1]        │
-│    + DIAGNOSTICS DESCRIPTIFS (ADR-010) — jamais dans le score   │
-│    volume · rendements · contradiction · divergence ·           │
-│    tendance fondamentale (8 publications) · sous-valorisation   │
+│ 3 ANALYSIS  7 weighted layers → composite_score [-1,1]          │
+│    + DESCRIPTIVE DIAGNOSTICS (ADR-010) — never in the score     │
+│    volume · returns · contradiction · divergence ·              │
+│    fundamental trend (8 publications) · undervaluation          │
 ├─────────────────────────────────────────────────────────────────┤
-│ 4 FORECAST  Student-t + EWMA λ0,965 + calibration rétrospective │
-│    P10/P50/P90 · scénarios · épistémique (faits/estimations/    │
-│    hypotheses + diagnostics) · invalidations                   │
+│ 4 FORECAST  Student-t + EWMA λ0.965 + retrospective calibration │
+│    P10/P50/P90 · scenarios · epistemics (facts/estimates/       │
+│    hypotheses + diagnostics) · invalidations                    │
 ├─────────────────────────────────────────────────────────────────┤
-│ 5 DÉCISION  recommandation validée + garde-fou Discord n≥20     │
+│ 5 DECISION  validated recommendation + Discord safeguard n≥20   │
 └─────────────────────────────────────────────────────────────────┘
          │                                    │
          ▼                                    ▼
-   scorecard (learning.js)            banc de mesure (benchmark)
-   couverture/Brier/pinball            + MAE/RMSE/hit rate/stabilité
+   scorecard (learning.js)            measurement bench (benchmark)
+   coverage/Brier/pinball             + MAE/RMSE/hit rate/stability
                                        + Sharpe/Sortino/Calmar
-                                       + couverture par régime
+                                       + coverage by regime
 ```
 
-## 2. Séparations de responsabilités (cible vs réel)
+## 2. Separation of responsibilities (target vs actual)
 
-| Bloc | Cible | État |
+| Block | Target | State |
 |---|---|---|
-| Ingestion / normalisation / validation / historisation | Couche 1 + `marketQuotes` + `validator` | ✅ en place |
-| Anomalies statistiques (volume, rendements) | `diagnostics.js`, descriptif | ✅ ajouté (Phase 6) |
-| Analyse quantitative | 7 couches, composite borné | ✅ en place |
-| Analyse fondamentale | couche `fondamentaux` + `fundamentalTrend` (8 publications) | ✅ étendu (Phase 6) |
-| Analyse « multi-agent » (hypothèses indépendantes, contradiction, synthèse tracée) | bloc `epistemic` (faits/estimations/hypotheses) + `signalContradiction` | ✅ étendu (Phase 6) |
-| Prévision probabiliste (horizons, hypothèses, incertitude, limites) | `forecasting.js` + `ALGORITHM.md` §3–4 | ✅ en place |
-| Backtest sans exécution réelle | `backtest.js` + banc synthétique ; simulateur événementiel `simulation/` (recherche) | ✅ en place ; simulateur 🧪 expérimental |
-| Risque (volatilité, drawdown, exposition, concentration, corrélation) | `portfolio.js` (HRP contraint) + métriques du banc | ✅ enrichi (Sharpe/Sortino/Calmar) |
-| Validation chronologique / walk-forward / OOS | profil reconstruit sur résultats résolus antérieurs + stabilité demi-échantillon + couverture par régime ; `simulation/validation.js` pour les stratégies | ✅ mesuré ; protocoles de stratégie 🧪 expérimentaux |
-| Détection de changement de régime | `detectMarketRegime` (descriptif) + régimes du banc | ✅ en place / mesuré |
-| Boucle d'apprentissage auditable (prévisions → issues → erreurs → réévaluation) | `learning.js` + `recalibration.js` + vault | ✅ en place |
-| Gouvernance des prévisions et preuves | `forecastTracker.js` + `evidence.js` : registre chaîné, citations non fiables, évaluation | 🧪 expérimental, non branché à la production |
-| Ensemble / hybrides quant-fundamental | — | ⏳ roadmap (`LIMITATIONS-ROADMAP.md`) |
+| Ingestion / normalization / validation / historization | Layer 1 + `marketQuotes` + `validator` | ✅ in place |
+| Statistical anomalies (volume, returns) | `diagnostics.js`, descriptive | ✅ added (Phase 6) |
+| Quantitative analysis | 7 layers, bounded composite | ✅ in place |
+| Fundamental analysis | `fondamentaux` layer + `fundamentalTrend` (8 publications) | ✅ extended (Phase 6) |
+| "Multi-agent" analysis (independent hypotheses, contradiction, traced synthesis) | `epistemic` block (facts/estimates/hypotheses) + `signalContradiction` | ✅ extended (Phase 6) |
+| Probabilistic forecast (horizons, hypotheses, uncertainty, limits) | `forecasting.js` + `ALGORITHM.md` §3–4 | ✅ in place |
+| Backtest without real execution | `backtest.js` + synthetic bench; event-driven simulator `simulation/` (research) | ✅ in place; simulator 🧪 experimental |
+| Risk (volatility, drawdown, exposure, concentration, correlation) | `portfolio.js` (constrained HRP) + bench metrics | ✅ enriched (Sharpe/Sortino/Calmar) |
+| Chronological validation / walk-forward / OOS | profile rebuilt on previously resolved results + half-sample stability + coverage by regime; `simulation/validation.js` for strategies | ✅ measured; strategy protocols 🧪 experimental |
+| Regime change detection | `detectMarketRegime` (descriptive) + bench regimes | ✅ in place / measured |
+| Auditable learning loop (forecasts → outcomes → errors → reassessment) | `learning.js` + `recalibration.js` + vault | ✅ in place |
+| Governance of forecasts and evidence | `forecastTracker.js` + `evidence.js`: chained ledger, untrusted citations, evaluation | 🧪 experimental, not wired into production |
+| Ensemble / quant-fundamental hybrids | — | ⏳ roadmap (`LIMITATIONS-ROADMAP.md`) |
 
-## 3. Règles invariantes maintenues
+## 3. Invariant rules maintained
 
-1. `null` = donnée absente, jamais 0 (y compris dans les nouveaux diagnostics).
-2. URLs relatives côté navigateur, aucune dépendance CDN.
-3. Blocs vault `HUMAN`, seuil Discord n≥20, pénalité de leçons bornée.
-4. Calibration strictement rétrospective (aucun résultat postérieur à l'émission).
-5. Diagnostics descriptifs **jamais** dans le score (ADR-010, test statique).
-6. Aucun ordre financier réel possible : backtest et paper trading uniquement.
-   Le simulateur événementiel et le registre de prévisions sont des modules de
-   recherche isolés ; leur intégration au pipeline exige une validation dédiée.
-7. `npm run verify:all` vert avant tout commit.
+1. `null` = absent data, never 0 (including in the new diagnostics).
+2. Relative URLs on the browser side, no CDN dependency.
+3. `HUMAN` vault blocks, Discord threshold n≥20, bounded lessons penalty.
+4. Strictly retrospective calibration (no result later than issuance).
+5. Descriptive diagnostics **never** in the score (ADR-010, static test).
+6. No real financial order possible: backtest and paper trading only.
+   The event-driven simulator and the forecast ledger are isolated research
+   modules; integrating them into the pipeline requires dedicated validation.
+7. `npm run verify:all` green before any commit.
 
-## 4. Dette résiduelle assumée
+## 4. Accepted residual debt
 
-- La scorecard production (`learning.js`) n'a pas encore MAE/RMSE/stabilité —
-  le banc les mesure en premier (démontré avant extension).
-- Les diagnostics ne sont pas persistés en colonnes SQL dédiées (JSON dans
-  `epistemic_json` / `model_json` suffisent, pas de migration).
-- Aucun ensemble de modèles (mean/median stacking) : voir roadmap.
+- The production scorecard (`learning.js`) does not yet have MAE/RMSE/stability;
+  the bench measures them first (demonstrated before extension).
+- Diagnostics are not persisted in dedicated SQL columns (JSON in
+  `epistemic_json` / `model_json` is enough, no migration).
+- No model ensemble (mean/median stacking): see roadmap.

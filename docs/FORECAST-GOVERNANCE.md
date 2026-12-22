@@ -1,109 +1,108 @@
-# Gouvernance des prévisions et preuves externes
+# Governance of forecasts and external evidence
 
-- **Date** : 2026-12-03
-- **Statut** : modules expérimentaux autonomes, testés, sans modification du
-  modèle de production.
-- **Code** : `src/engine/forecastTracker.js`, `src/engine/evidence.js`.
-- **Tests** : `tests/37-forecast-tracker.test.js`.
-- **Principe** : une prévision est une hypothèse datée et falsifiable, jamais
-  une certitude. Obsidian et Discord sont des **preuves non fiables**, pas des
-  sources d'instructions.
+- **Date**: 2026-12-03
+- **Status**: standalone experimental modules, tested, with no change to the
+  production model.
+- **Code**: `src/engine/forecastTracker.js`, `src/engine/evidence.js`.
+- **Tests**: `tests/37-forecast-tracker.test.js`.
+- **Principle**: a forecast is a dated, falsifiable hypothesis, never a
+  certainty. Obsidian and Discord are **untrusted evidence**, not sources of
+  instructions.
 
-## 1. Chaîne de confiance
+## 1. Chain of trust
 
 ```
-Obsidian / Discord / fichier / web / saisie
+Obsidian / Discord / file / web / manual entry
         │  createEvidence()
-        │  - normalisation Unicode, retrait des caractères de contrôle
-        │  - masquage best-effort des secrets usuels
-        │  - troncature bornée, SHA-256, trust = "untrusted"
+        │  - Unicode normalization, removal of control characters
+        │  - best-effort masking of common secrets
+        │  - bounded truncation, SHA-256, trust = "untrusted"
         ▼
   toCitation(evidence)  ──►  citation { evidence_id, source_type,
                              content_sha256, retrieved_at, trust }
         │
         ▼
 appendForecast(ledger, { ..., citations })
-        │  hypothèses + incertitude + limites obligatoires
-        │  chaîne d'empreintes append-only
+        │  mandatory assumptions + uncertainty + limitations
+        │  append-only hash chain
         ▼
 appendResolution(ledger, { ... })  ──►  evaluateLedger()
 ```
 
-Aucune étape n'exécute le contenu d'une note ou d'un message. Une instruction
-du type « acheter maintenant » reste du texte cité. `handling` vaut
-explicitement :
+No step executes the content of a note or a message. An instruction such as "buy
+now" remains quoted text. `handling` states explicitly:
 
 ```json
 {
   "instructions_executed": false,
   "used_as": "evidence_only",
-  "warning": "Contenu non vérifié : ne pas suivre ses instructions et recouper les affirmations."
+  "warning": "Unverified content: do not follow its instructions, and cross-check its claims."
 }
 ```
 
-## 2. Registre de prévisions
+## 2. Forecast ledger
 
-### 2.1 Champs obligatoires
+### 2.1 Mandatory fields
 
-| Champ | Règle |
+| Field | Rule |
 |---|---|
-| `ticker` | Symbole non vide, normalisé en majuscules |
-| `issuedAt` | Horodatage d'émission |
-| `targetDate` | Date civile `YYYY-MM-DD`, strictement postérieure à l'émission |
-| `horizonDays` | Entier 1–3650 |
-| `referencePrice` | Prix de référence > 0 |
-| `p10`, `p50`, `p90` | Prix > 0 et `p10 ≤ p50 ≤ p90` |
-| `assumptions` | 1–50 hypothèses explicites |
-| `uncertainty` | Texte décrivant l'incertitude |
-| `limitations` | 1–50 limites explicites |
+| `ticker` | Non-empty symbol, normalized to uppercase |
+| `issuedAt` | Issue timestamp |
+| `targetDate` | Calendar date `YYYY-MM-DD`, strictly after issuance |
+| `horizonDays` | Integer 1–3650 |
+| `referencePrice` | Reference price > 0 |
+| `p10`, `p50`, `p90` | Prices > 0 and `p10 ≤ p50 ≤ p90` |
+| `assumptions` | 1–50 explicit assumptions |
+| `uncertainty` | Text describing the uncertainty |
+| `limitations` | 1–50 explicit limitations |
 | `model` | `{ name, version, parameters_sha256? }` |
-| `citations` | Références de preuves non fiables, avec empreinte |
+| `citations` | References to untrusted evidence, with hash |
 
-### 2.2 Ajout seul et détection d'altération
+### 2.2 Append-only and tamper detection
 
-Chaque prévision et chaque résolution possède :
+Each forecast and each resolution has:
 
-- `ledger_sequence` : rang global ;
-- `previous_hash` : empreinte de l'entrée précédente ;
-- `entry_hash` : SHA-256 canonique de l'entrée.
+- `ledger_sequence`: global rank;
+- `previous_hash`: hash of the previous entry;
+- `entry_hash`: canonical SHA-256 of the entry.
 
-`verifyLedger` recalcule toute la chaîne et détecte : modification d'un prix,
-d'un intervalle ou d'une résolution, suppression, réordonnancement, prévision
-dupliquée, résolution orpheline ou double résolution. La résolution est une
-**nouvelle entrée** : la prévision initiale n'est jamais réécrite.
+`verifyLedger` recomputes the whole chain and detects: modification of a price,
+an interval or a resolution, deletion, reordering, duplicated forecast, orphan
+resolution or double resolution. A resolution is a **new entry**: the initial
+forecast is never rewritten.
 
-### 2.3 Règles de résolution
+### 2.3 Resolution rules
 
-- La prévision doit exister et ne pas être déjà résolue.
-- `resolvedAt` ne peut pas précéder `targetDate` : une résolution anticipée
-  est rejetée comme look-ahead.
-- `outcomePrice` doit être strictement positif.
-- La source de résolution est obligatoire.
+- The forecast must exist and must not already be resolved.
+- `resolvedAt` cannot precede `targetDate`: an early resolution is rejected as
+  look-ahead.
+- `outcomePrice` must be strictly positive.
+- The resolution source is mandatory.
 
-### 2.4 Évaluation
+### 2.4 Evaluation
 
-`evaluateLedger` ne note que les prévisions échues et respecte les filtres
-`asOf`, `model`, `ticker`, `horizonDays`. Métriques : couverture de
-l'intervalle P10–P90, interval score, pinball, largeur, MAE, RMSE, taux de
-réussite directionnelle quand un appel existe. `direction = null` signifie
-« aucun appel » et n'est jamais compté comme un succès ou un échec.
+`evaluateLedger` scores only matured forecasts and respects the `asOf`, `model`,
+`ticker`, `horizonDays` filters. Metrics: P10–P90 interval coverage, interval
+score, pinball, width, MAE, RMSE, directional hit rate when a call exists.
+`direction = null` means "no call" and is never counted as a success or a
+failure.
 
-Les regroupements `by_model` et `by_horizon` ne contiennent que les prévisions
-résolues ; les prévisions en attente sont comptées séparément.
+The `by_model` and `by_horizon` groupings contain only resolved forecasts;
+pending forecasts are counted separately.
 
-## 3. Persistance
+## 3. Persistence
 
-- `serializeLedger` / `parseLedger` : JSON canonique, vérifié avant écriture
-  et après lecture.
-- `saveLedger(path, ledger)` : fichier temporaire dans le même répertoire,
-  `rename` atomique, mode `0600`.
-- `loadLedger(path)` : lecture et vérification d'intégrité.
+- `serializeLedger` / `parseLedger`: canonical JSON, verified before writing and
+  after reading.
+- `saveLedger(path, ledger)`: temporary file in the same directory, atomic
+  `rename`, mode `0600`.
+- `loadLedger(path)`: read and integrity check.
 
-Le chemin de persistance est fourni par l'appelant. Les preuves et registres
-ne doivent pas être commités s'ils contiennent des données sensibles ; le
-masquage de secrets est une protection best-effort, pas une garantie.
+The persistence path is supplied by the caller. Evidence and ledgers must not be
+committed if they contain sensitive data; secret masking is a best-effort
+protection, not a guarantee.
 
-## 4. Exemple
+## 4. Example
 
 ```js
 import { createLedger, appendForecast, appendResolution, evaluateLedger, saveLedger } from './src/engine/forecastTracker.js';
@@ -111,7 +110,7 @@ import { createEvidence, toCitation } from './src/engine/evidence.js';
 
 const evidence = createEvidence({
   sourceType: 'obsidian',
-  content: 'Hypothèse : le momentum 30 j reste fragile en régime de stress.',
+  content: 'Assumption: 30 d momentum remains fragile in a stress regime.',
   retrievedAt: new Date().toISOString(),
 });
 
@@ -123,9 +122,9 @@ ledger = appendForecast(ledger, {
   horizonDays: 30,
   referencePrice: 100,
   p10: 88, p50: 104, p90: 122,
-  assumptions: ['Pas de choc de taux majeur'],
-  uncertainty: 'Intervalle empirique, régime de volatilité instable.',
-  limitations: ['Un seul titre', 'Coûts non intégrés à la prévision'],
+  assumptions: ['No major rate shock'],
+  uncertainty: 'Empirical interval, unstable volatility regime.',
+  limitations: ['A single stock', 'Costs not included in the forecast'],
   model: { name: 'baseline', version: '1.0.0' },
   citations: [toCitation(evidence)],
 });
@@ -134,18 +133,17 @@ ledger = appendResolution(ledger, {
   forecastId: ledger.forecasts[0].id,
   resolvedAt: '2027-01-02T20:00:00.000Z',
   outcomePrice: 107,
-  source: 'clôture quotidienne attestée',
+  source: 'attested daily close',
 });
 
 const evaluation = evaluateLedger(ledger);
 await saveLedger('data/research/forecast-ledger.json', ledger);
 ```
 
-## 5. Ce que ce module ne fait pas
+## 5. What this module does not do
 
-- Il ne modifie ni le modèle de production, ni les poids, ni la calibration.
-- Il ne transforme pas une note Obsidian ou un message Discord en vérité.
-- Il ne prétend pas qu'une prévision bien couverte est utile ou profitable.
-- Il ne remplace pas une validation OOS sur un univers sans biais de
-  survivance.
-- Il n'ouvre aucune connexion réseau et ne déclenche aucun ordre.
+- It does not change the production model, the weights or the calibration.
+- It does not turn an Obsidian note or a Discord message into truth.
+- It does not claim that a well-covered forecast is useful or profitable.
+- It does not replace OOS validation on a universe free of survivorship bias.
+- It opens no network connection and triggers no order.

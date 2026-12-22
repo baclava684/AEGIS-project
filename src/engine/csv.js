@@ -20,7 +20,7 @@ export function parseCsvLine(line) {
     else if (char === ',') { fields.push(current); current = ''; }
     else current += char;
   }
-  if (quoted) throw new RangeError('Champ CSV entre guillemets non terminé.');
+  if (quoted) throw new RangeError('Unterminated quoted CSV field.');
   fields.push(current);
   return fields.map((field) => field.trim());
 }

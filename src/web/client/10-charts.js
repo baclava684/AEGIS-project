@@ -101,7 +101,7 @@
     const setLegend = (bar) => {
       if (!legend) return;
       if (!bar) { legend.textContent = ''; return; }
-      legend.textContent = `${bar.date} · O ${fmtNum(bar.open)} · H ${fmtNum(bar.high)} · B ${fmtNum(bar.low)} · C ${fmtNum(bar.close)} ${currency || ''} · Vol ${bar.volume === null ? t('common.missing') : Number(bar.volume).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR')}`;
+      legend.textContent = `${bar.date} · O ${fmtNum(bar.open)} · H ${fmtNum(bar.high)} · ${locale === 'en' ? 'L' : 'B'} ${fmtNum(bar.low)} · C ${fmtNum(bar.close)} ${currency || ''} · Vol ${bar.volume === null ? t('common.missing') : Number(bar.volume).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR')}`;
     };
     chart.subscribeCrosshairMove((param) => {
       const key = param?.time && typeof param.time === 'string' ? param.time : null;

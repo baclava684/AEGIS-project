@@ -1,56 +1,56 @@
-# Matrice des fournisseurs de données — état vérifié
+# Data provider matrix — verified state
 
-Relevé du 2026-12-16, depuis l'environnement cloud de développement (proxy sortant à liste blanche).
-« Vérifié en réel » veut dire : une requête réelle a réussi **et** la réponse est passée par le parseur
-de production, puis a été persistée. Une source qui n'a pas pu être jointe d'ici n'est **pas** déclarée
-connectée, même si son adaptateur est testé sur fixtures.
+Recorded on 2026-12-16, from the cloud development environment (outbound proxy with an allowlist).
+"Verified live" means: a real request succeeded **and** the response went through the production
+parser, then was persisted. A source that could not be reached from here is **not** declared
+connected, even if its adapter is tested on fixtures.
 
-Le registre exécutable est `src/ingestion/providerRegistry.js` (vue Admin › Fournisseurs, test de
-connexion par fournisseur, aucun secret renvoyé). Ce document en donne l'état constaté.
+The executable registry is `src/ingestion/providerRegistry.js` (Admin › Providers view, connection
+test per provider, no secret returned). This document gives its observed state.
 
-| Fournisseur | Données | Accès | Statut code | Vérifié en réel le 2026-12-16 | Licence / conditions |
+| Provider | Data | Access | Code status | Verified live on 2026-12-16 | License / terms |
 |---|---|---|---|---|---|
-| **BCE Data Portal** (`ecb_data_portal`, source `macro_ecb_fx` ; séries BCE : `macro_ecb`) | Taux de référence EUR (EXR quotidien) | Public, sans clé | Intégré, **source primaire** du change | **Oui** : 5 taux du 2026-12-15 lus et persistés (`live:ecb-exr`), 0,7 à 8 s | Politique SEBC : réutilisation libre, citer « Source : statistiques BCE », ne pas modifier les valeurs |
-| **AMF / Info-financière** (`amf_info_financiere`, source `regulatory_amf`) | Information réglementée des émetteurs suivis (métadonnées + lien PDF DILA) | Public, sans clé | Intégré (nouveau) | **Oui** : 57 publications de 6 émetteurs suivis, 0,9 s | Licence Ouverte 2.0 (Etalab) ; données personnelles possibles dans les documents, mises à jour DILA à répercuter |
-| Frankfurter (`frankfurter`) | Mêmes taux BCE, republiés | Public, sans clé | Intégré, **repli** du change | Non : `api.frankfurter.app` redirige (301) vers `api.frankfurter.dev`, hôte non autorisé ici | À vérifier ; non nécessaire tant que la BCE répond |
-| SEC EDGAR (`sec_edgar`) | Form 4 (initiés US) | Public, **User-Agent avec contact réel obligatoire** | Intégré | Non : HTTP 403 « Request Rate Threshold Exceeded » sans contact déclaré | Conditions SEC « fair access » (10 req/s, UA identifiant) |
-| HATVP (`hatvp`) | Déclarations d'élus FR | Public | Intégré, **désactivé par défaut** (opt-in) | Non testé (hôte non autorisé ici) | Conditions à revérifier ; données personnelles, opt-in explicite |
-| Stooq (`stooq`) | Cours de clôture | Public, non documenté officiellement | Intégré | Non (hôte non autorisé ici) | Conditions à vérifier avant usage hors recherche personnelle |
-| Yahoo chart (`yahoo_chart`) | Cours, dividendes | **Non officiel** | Intégré (repli) | Non (hôte non autorisé ici) | Usage non documenté par Yahoo : à remplacer par une source sous licence pour un usage partagé |
-| FMP (`fmp`) | Cours, résultats | Clé API | Intégré, inactif sans clé | Non : aucune clé fournie | Selon le plan souscrit |
-| Alpha Vantage, Finnhub, Twelve Data | Cours | Clé API | Registre seulement | Non : aucune clé, aucun adaptateur de production | Selon le plan souscrit |
-| Flux RSS (`news_rss_1..3`) | Actualité | Public | Intégré, URL à fournir (`NEWS_RSS_*_URL`) | Non (aucune URL par défaut) | Selon chaque éditeur |
+| **ECB Data Portal** (`ecb_data_portal`, source `macro_ecb_fx`; ECB series: `macro_ecb`) | EUR reference rates (daily EXR) | Public, no key | Integrated, **primary source** for FX | **Yes**: 5 rates dated 2026-12-15 read and persisted (`live:ecb-exr`), 0.7 to 8 s | ESCB policy: free reuse, cite "Source: ECB statistics", do not modify the values |
+| **AMF / Info-financière** (`amf_info_financiere`, source `regulatory_amf`) | Regulated information of tracked issuers (metadata + DILA PDF link) | Public, no key | Integrated (new) | **Yes**: 57 publications from 6 tracked issuers, 0.9 s | Licence Ouverte 2.0 (Etalab); documents may contain personal data, DILA updates must be propagated |
+| Frankfurter (`frankfurter`) | Same ECB rates, republished | Public, no key | Integrated, **fallback** for FX | No: `api.frankfurter.app` redirects (301) to `api.frankfurter.dev`, a host not allowed here | To be verified; not needed while the ECB responds |
+| SEC EDGAR (`sec_edgar`) | Form 4 (US insiders) | Public, **User-Agent with a real contact required** | Integrated | No: HTTP 403 "Request Rate Threshold Exceeded" without a declared contact | SEC "fair access" terms (10 req/s, identifying UA) |
+| HATVP (`hatvp`) | Declarations of French elected officials | Public | Integrated, **disabled by default** (opt-in) | Not tested (host not allowed here) | Terms to be re-verified; personal data, explicit opt-in |
+| Stooq (`stooq`) | Closing prices | Public, not officially documented | Integrated | No (host not allowed here) | Terms to be verified before use beyond personal research |
+| Yahoo chart (`yahoo_chart`) | Prices, dividends | **Unofficial** | Integrated (fallback) | No (host not allowed here) | Usage not documented by Yahoo: to be replaced with a licensed source for shared use |
+| FMP (`fmp`) | Prices, results | API key | Integrated, inactive without a key | No: no key provided | Depends on the subscribed plan |
+| Alpha Vantage, Finnhub, Twelve Data | Prices | API key | Registry only | No: no key, no production adapter | Depends on the subscribed plan |
+| RSS feeds (`news_rss_1..3`) | News | Public | Integrated, URL to be supplied (`NEWS_RSS_*_URL`) | No (no default URL) | Depends on each publisher |
 
-## Ce qui reste bloqué, et pourquoi
+## What remains blocked, and why
 
-1. **SEC EDGAR** : il faut un User-Agent déclarant un contact réel (variable `SEC_CONTACT_EMAIL`). Elle n’est pas inventée et
-   l'adresse du propriétaire du compte n'est pas utilisée sans son accord explicite.
-2. **Cours de marché officiels** : Stooq et Yahoo ne sont pas des sources officielles ; aucune API gratuite et
-   documentée n'a été identifiée pour les cours Euronext. Pour un usage réel partagé, il faut une clé (FMP, Twelve Data, etc.), donc un
-   compte : création de compte et acceptation de conditions réservées au propriétaire.
-3. **Hôtes du proxy de développement** : seuls `data-api.ecb.europa.eu`, `www.info-financiere.gouv.fr`,
-   `data.sec.gov` et `www.sec.gov` ont été ajoutés pour cette session. En auto-hébergement, ces limites
-   n'existent pas ; `NODE_USE_ENV_PROXY=1` est nécessaire si un proxy HTTP sortant est imposé.
+1. **SEC EDGAR**: a User-Agent declaring a real contact is required (variable `SEC_CONTACT_EMAIL`). It is not made up, and
+   the account owner's address is not used without their explicit agreement.
+2. **Official market prices**: Stooq and Yahoo are not official sources; no free, documented API
+   was identified for Euronext prices. For real shared use, a key is needed (FMP, Twelve Data, etc.), hence an
+   account: account creation and acceptance of terms are reserved to the owner.
+3. **Development proxy hosts**: only `data-api.ecb.europa.eu`, `www.info-financiere.gouv.fr`,
+   `data.sec.gov` and `www.sec.gov` were added for this session. When self-hosting, these limits
+   do not exist; `NODE_USE_ENV_PROXY=1` is required if an outbound HTTP proxy is imposed.
 
-## Horodatage et fraîcheur
+## Timestamps and freshness
 
-- BCE : `period` = date de référence publiée (pas d'intrajournalier) ; publication vers 16 h CET les jours
-  ouvrés TARGET. Une date future est rejetée (garde-fou anti-anticipation).
-- AMF : `published_date` + `published_at_raw` tel que publié. Le flux annonce `+00:00` tout en déclarant
-  `timezone_uin_dat_amf=01:00` ; les heures rondes de 07:00 suggèrent une heure de Paris étiquetée UTC.
-  L'horodatage n'est donc pas converti ; seule la date sert aux tris et filtres.
-- `retrieved_at` est stocké pour chaque publication AMF et affiché sous la liste de la fiche société.
+- ECB: `period` = published reference date (no intraday); publication around 16:00 CET on TARGET
+  business days. A future date is rejected (anti-look-ahead safeguard).
+- AMF: `published_date` + `published_at_raw` as published. The feed announces `+00:00` while also declaring
+  `timezone_uin_dat_amf=01:00`; the round 07:00 times suggest a Paris time labeled as UTC.
+  The timestamp is therefore not converted; only the date is used for sorting and filtering.
+- `retrieved_at` is stored for each AMF publication and displayed below the list on the company brief.
 
-## Ajouts du 2026-12-17 (mode réel)
+## Additions of 2026-12-17 (live mode)
 
-| Source | Données | Statut | Vérifié en réel |
+| Source | Data | Status | Verified live |
 |---|---|---|---|
-| Yahoo chart (historique) | 10 ans de barres journalières, dividendes | Intégré (`quotes_history`, job 18:45) | **Oui** : 20 479 séances |
-| BCE / Eurostat / OCDE (séries) | €STR, taux de dépôt, courbe 2/10 ans, IPCH, chômage, indicateurs avancés | Intégré (`macro_series`, hors score) | **Oui** : 15 566 observations |
-| filings.xbrl.org (ESEF) | Fondamentaux annuels IFRS | Intégré (`fundamentals_esef`, job 07:10, 6 dépôts au plus par passage) | **Partiel** : L'Oréal, TotalEnergies, LVMH, puis coupure de l'hôte depuis le cloud |
-| GLEIF / OpenFIGI | LEI, FIGI | Intégré (`reference_identifiers`, hebdomadaire) | **Oui** : 8/8 |
-| Flux AMF, BCE | Actualités réglementaires et institutionnelles | Défaut de `NEWS_RSS_1/2` | **Oui** (AMF ponctuellement en maintenance) |
-| GDELT DOC 2.0 | Presse mondiale par société | Intégré (`news_gdelt`) | **Non** : coupé par le réseau cloud |
-| EODHD, Twelve Data, Alpha Vantage, Finnhub | Cours | Intégrés, actifs avec une clé gratuite | **Non** : aucune clé (compte à créer par le propriétaire) |
+| Yahoo chart (history) | 10 years of daily bars, dividends | Integrated (`quotes_history`, job 18:45) | **Yes**: 20,479 trading sessions |
+| ECB / Eurostat / OECD (series) | €STR, deposit rate, 2/10-year curve, HICP, unemployment, leading indicators | Integrated (`macro_series`, outside the score) | **Yes**: 15,566 observations |
+| filings.xbrl.org (ESEF) | Annual IFRS fundamentals | Integrated (`fundamentals_esef`, job 07:10, at most 6 filings per run) | **Partial**: L'Oréal, TotalEnergies, LVMH, then the host was cut off from the cloud |
+| GLEIF / OpenFIGI | LEI, FIGI | Integrated (`reference_identifiers`, weekly) | **Yes**: 8/8 |
+| AMF, ECB feeds | Regulatory and institutional news | Default of `NEWS_RSS_1/2` | **Yes** (AMF occasionally under maintenance) |
+| GDELT DOC 2.0 | Worldwide press per company | Integrated (`news_gdelt`) | **No**: cut off by the cloud network |
+| EODHD, Twelve Data, Alpha Vantage, Finnhub | Prices | Integrated, active with a free key | **No**: no key (account to be created by the owner) |
 
-Correctifs : Frankfurter `/v2` répondait 404 et la v1 ignore `quotes` (30 devises) → `/v1` + `symbols`.
+Fixes: Frankfurter `/v2` returned 404 and v1 ignores `quotes` (30 currencies) → `/v1` + `symbols`.

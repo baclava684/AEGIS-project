@@ -30,7 +30,7 @@ export class ResearchAgent {
     store = null,
     role = 'explorer',
   } = {}) {
-    if (!registry) throw new TypeError('ResearchAgent exige un registre de variables.');
+    if (!registry) throw new TypeError('ResearchAgent requires a feature registry.');
     this.id = id;
     this.registry = registry;
     this.searchConfig = searchConfig;
@@ -68,7 +68,7 @@ export class ResearchAgent {
     if (this.store) {
       this.store.addNote({
         author: this.id,
-        body: `${proposals.length} proposition(s) de recherche ; aucune certification, aucun accès holdout.`,
+        body: `${proposals.length} research proposal(s); no certification, no holdout access.`,
       });
     }
     return proposals;
@@ -93,19 +93,19 @@ export class ResearchAgent {
 
   /** Analyse descriptive d'une expérience, sans changer son statut. */
   analyze(experiment) {
-    if (!experiment) return { status: 'missing', observations: [], recommendation: 'Aucune expérience à analyser.' };
+    if (!experiment) return { status: 'missing', observations: [], recommendation: 'No experiment to analyze.' };
     const metrics = experiment.metrics?.metrics || experiment.metrics || {};
     const objectives = experiment.objectives || {};
     const observations = [];
-    if (Number.isFinite(metrics.rank_ic)) observations.push(`IC de rang hors échantillon : ${metrics.rank_ic.toFixed(4)}.`);
+    if (Number.isFinite(metrics.rank_ic)) observations.push(`Out-of-sample rank IC: ${metrics.rank_ic.toFixed(4)}.`);
     if (Number.isFinite(metrics.p_value)) observations.push(`p-value HAC : ${metrics.p_value.toExponential(2)}.`);
-    if (Number.isFinite(objectives.turnover)) observations.push(`Turnover simulé : ${objectives.turnover.toFixed(2)}.`);
-    if (Number.isFinite(metrics.fold_sign_consistency)) observations.push(`Cohérence de signe des plis : ${(metrics.fold_sign_consistency * 100).toFixed(0)} %.`);
+    if (Number.isFinite(objectives.turnover)) observations.push(`Simulated turnover: ${objectives.turnover.toFixed(2)}.`);
+    if (Number.isFinite(metrics.fold_sign_consistency)) observations.push(`Fold sign consistency: ${(metrics.fold_sign_consistency * 100).toFixed(0)}%.`);
     const recommendation = experiment.status === 'validated'
-      ? 'Candidat validé par le protocole indépendant ; seul le moteur peut décider du holdout.'
+      ? 'Candidate validated by the independent protocol; only the engine can decide on the holdout.'
       : experiment.status === 'failed'
-        ? 'Échec conservé dans l’historique ; ne pas présenter comme un résultat.'
-        : 'Hypothèse non certifiée : poursuivre l’analyse ou proposer une variante, sans toucher au holdout.';
+        ? 'Failure kept in the history; do not present it as a result.'
+        : 'Uncertified hypothesis: continue the analysis or propose a variant, without touching the holdout.';
     return {
       status: experiment.status,
       observations,
@@ -116,14 +116,14 @@ export class ResearchAgent {
   }
 
   certify() {
-    throw new Error('Privilège refusé : un agent de recherche ne peut pas certifier sa propre découverte.');
+    throw new Error('Privilege denied: a research agent cannot certify its own discovery.');
   }
 
   modifyValidation() {
-    throw new Error('Privilège refusé : un agent ne peut pas modifier les règles de validation.');
+    throw new Error('Privilege denied: an agent cannot modify the validation rules.');
   }
 
   accessHoldout() {
-    throw new Error('Privilège refusé : un agent ne peut pas accéder au holdout final.');
+    throw new Error('Privilege denied: an agent cannot access the final holdout.');
   }
 }

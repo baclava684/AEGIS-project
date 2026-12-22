@@ -1,36 +1,35 @@
-# ADR-012 — Registre de prévisions chaîné et preuves non fiables
+# ADR-012 — Chained forecast ledger and untrusted evidence
 
-- **Date** : 2026-12-03
-- **Statut** : accepté, expérimental
-- **Portée** : `src/engine/forecastTracker.js`, `src/engine/evidence.js`
+- **Date**: 2026-12-03
+- **Status**: accepted, experimental
+- **Scope**: `src/engine/forecastTracker.js`, `src/engine/evidence.js`
 
-## Contexte
+## Context
 
-La boucle d'apprentissage existante mesure les prévisions de production, mais
-les expériences ont besoin d'un support autonome, falsifiable et vérifiable.
-Les notes Obsidian et les messages Discord peuvent contenir des erreurs ou des
-instructions malveillantes. TradingAgents inspire la mémoire décision/résultat,
-sans reprise de code.
+The existing learning loop measures production forecasts, but experiments
+need a standalone, falsifiable and verifiable medium. Obsidian notes and
+Discord messages can contain errors or malicious instructions.
+TradingAgents inspires the decision/outcome memory, with no code reuse.
 
-## Décision
+## Decision
 
-1. Registre JSON en ajout seul : chaque entrée porte `ledger_sequence`,
-   `previous_hash` et `entry_hash` (SHA-256 canonique).
-2. Une prévision exige horizon, cible, intervalle P10/P50/P90, hypothèses,
-   incertitude, limites, modèle et citations.
-3. Une résolution est une nouvelle entrée ; elle ne peut précéder la cible et
-   ne peut être dupliquée.
-4. Les preuves sont `untrusted`, normalisées, bornées, expurgées au mieux des
-   secrets usuels et citées par empreinte. Leur contenu n'est jamais exécuté.
-5. Persistance atomique (`temp + rename`, mode 0600) et vérification à la
-   lecture.
-6. Aucun branchement automatique au modèle de production.
+1. Append-only JSON ledger: each entry carries `ledger_sequence`,
+   `previous_hash` and `entry_hash` (canonical SHA-256).
+2. A forecast requires horizon, target, P10/P50/P90 interval, assumptions,
+   uncertainty, limits, model and citations.
+3. A resolution is a new entry; it cannot precede the target and
+   cannot be duplicated.
+4. Evidence is `untrusted`, normalized, bounded, redacted on a best-effort
+   basis of usual secrets and cited by fingerprint. Its content is never executed.
+5. Atomic persistence (`temp + rename`, mode 0600) and verification on
+   read.
+6. No automatic connection to the production model.
 
-## Conséquences
+## Consequences
 
-- Une altération d'une prévision ou d'un résultat est détectable.
-- L'évaluation distingue prévisions résolues et en attente, et n'invente pas
-  de métrique sans résultat.
-- Le registre ne prouve ni la qualité d'une source, ni la profitabilité d'une
-  prévision. Son alimentation par des prévisions réelles reste une étape
-  ultérieure, soumise à validation.
+- Tampering with a forecast or an outcome is detectable.
+- Evaluation distinguishes resolved and pending forecasts, and does not invent
+  a metric without an outcome.
+- The ledger proves neither the quality of a source nor the profitability of a
+  forecast. Feeding it with real forecasts remains a later step, subject to
+  validation.

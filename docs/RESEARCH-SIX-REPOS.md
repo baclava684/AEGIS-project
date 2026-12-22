@@ -1,335 +1,308 @@
-# Étude approfondie de six dépôts de référence
+# In-depth study of six reference repositories
 
-- **Date** : 2026-12-02 (Phase 3 du plan en dix phases ; refonte source-level
-  après relecture — la première version s'arrêtait à une matrice de README).
-- **Méthode** : clones `--depth 50` dans `/tmp/studies/` (éphémère), lecture
-  des **sources** (pas seulement des README), comptage mesuré des fichiers,
-  lignes et fichiers de test, dates de dernier commit, licences vérifiées
-  dans les dépôts. Les compteurs `LOC` = `wc -l` sur les fichiers source
-  (commentaires et lignes vides compris) ; « fichiers de test » = noms
-  contenant `test`.
-- **Principe de réutilisation** : aucun code copié (voir
-  `docs/LICENSE-ANALYSIS.md`). Les adaptations sont conceptuelles, sauf les
-  méthodes purement statistiques explicitement attribuées (§8).
+- **Date**: 2026-12-02 (Phase 3 of the ten-phase plan; source-level rewrite
+  after review — the first version stopped at a README matrix).
+- **Method**: `--depth 50` clones in `/tmp/studies/` (ephemeral), reading of the
+  **sources** (not only the READMEs), measured counts of files, lines and test
+  files, last commit dates, licences verified in the repositories. The `LOC`
+  counters = `wc -l` on the source files (comments and blank lines included);
+  “test files” = names containing `test`.
+- **Reuse principle**: no code copied (see `docs/LICENSE-ANALYSIS.md`). Adaptations
+  are conceptual, except for purely statistical methods explicitly attributed (§8).
 
-## 0. Inventaire quantitatif mesuré
+## 0. Measured quantitative inventory
 
-| Dépôt | Fichiers source | LOC | Fichiers de test | Dernier commit | Licence |
+| Repository | Source files | LOC | Test files | Last commit | Licence |
 |---|---:|---:|---:|---|---|
-| QuantConnect **LEAN** | 5 114 (cs/py/ts) | 834 764 | 850 | 2026-12-02 | Apache-2.0 |
-| **Vibe-Trading** | 2 719 (py/ts) | 628 072 | 1 215 | 2026-12-02 | **MIT** (+NOTICE) |
-| **StockSharp** | 1 940 (cs) | 479 484 | 250 | 2026-11-29 | **EULA propriétaire** |
-| **Zipline** | 288 (py) | 114 070 | 88 | 2020-10-14 | Apache-2.0 |
-| **Backtrader** | 345 (py) | 55 529 | 95 | 2023-04 | **GPL-3.0** |
-| **TradingAgents** | 162 (ts) | 41 654 | **0** | 2026-11-25 (v1.0.1) | Apache-2.0 |
-| *Méridien (référence, 2026-12-03)* | *src : 19 262 LOC / tests : 8 152 LOC / scripts : 1 930 LOC* | — | *231 tests, 35 fichiers* | — | *décision utilisateur* |
+| QuantConnect **LEAN** | 5,114 (cs/py/ts) | 834,764 | 850 | 2026-12-02 | Apache-2.0 |
+| **Vibe-Trading** | 2,719 (py/ts) | 628,072 | 1,215 | 2026-12-02 | **MIT** (+NOTICE) |
+| **StockSharp** | 1,940 (cs) | 479,484 | 250 | 2026-11-29 | **Proprietary EULA** |
+| **Zipline** | 288 (py) | 114,070 | 88 | 2020-10-14 | Apache-2.0 |
+| **Backtrader** | 345 (py) | 55,529 | 95 | 2023-04 | **GPL-3.0** |
+| **TradingAgents** | 162 (ts) | 41,654 | **0** | 2026-11-25 (v1.0.1) | Apache-2.0 |
+| *AEGIS (reference, 2026-12-03)* | *src: 19,262 LOC / tests: 8,152 LOC / scripts: 1,930 LOC* | — | *231 tests, 35 files* | — | *user decision* |
 
-Les six dépôts représentent ~2,1 M de lignes étudiées. Méridien est deux
-ordres de grandeur plus petit : l'étude porte sur des **patrons** (motifs
-d'architecture, méthodes de mesure, disciplines de preuve), pas sur du code à
-transplanter.
+The six repositories represent ~2.1 M lines studied. AEGIS is two orders of
+magnitude smaller: the study concerns **patterns** (architectural motifs,
+measurement methods, proof disciplines), not code to transplant.
 
-## 1. Vibe-Trading (MIT) — le dépôt le plus proche fonctionnellement
+## 1. Vibe-Trading (MIT) — the repository closest functionally
 
-Lecture de `agent/backtest/` (régime, validation, métriques, run cards).
+Reading of `agent/backtest/` (regime, validation, metrics, run cards).
 
-### Mécanismes lus dans les sources
+### Mechanisms read in the sources
 
-- **`agent/backtest/validation.py` (649 lignes) — test de permutation**
-  (`monte_carlo_test`, L34) : mélange l'ordre des PnL de trades ; hypothèse
-  nulle « l'observé n'est pas meilleur qu'un ordre aléatoire des mêmes
-  trades » ; `p_value = count(sim ≥ observé) / n_simulations` (L98) ;
-  1 000 tirages, seed 42 ; bandes d'équité p5/p25/p50/p75/p95 pour un
-  fan-chart ; garde mémoire `keep_paths = n_simulations × n_pnls ≤ 2 000 000`
-  (L74). `_path_metrics` (L127) exige une équité strictement positive à
-  chaque étape, sinon `None` (jamais un résultat partiel silencieux).
-- **`validation.py` — IC bootstrap de Sharpe** (`bootstrap_sharpe_ci`, L152) :
-  1 000 résamples, percentile IC, validation d'arguments (booléens rejetés,
-  `n_bootstrap ≥ 1`), seed explicite.
-- **`validation.py` — walk-forward de cohérence** (`walk_forward_analysis`,
-  L248) : fenêtres séquentielles non chevauchées ; **les rendements de
-  frontière sont inclus** (commentaire L305 : un `pct_change` naif sur la
-  tranche « silently discarded all boundary moves ») ; `consistency_rate` =
-  fenêtres profitables / total ; la docstring ** borne le périmètre** :
-  « consistency diagnostic of an existing backtest, not parameter training
-  or OOS testing ».
-- **`agent/backtest/regime.py` (246 lignes) — densité d'arêtes**
-  (`compute_edge_density`, L24) : fraction des paires d'actifs dont le |ρ|
-  glissant (60 barres) franchit 0,5 — jauge scalaire « à quel point le
-  marché est fusionné » ; NaN pendant le warmup ; « undefined pairs are
-  missing evidence, not non-edges » (L50). **`detect_regimes` (L60)** :
-  machine à états à **hystérésis (Schmitt-trigger)** — entrée à 0,65,
-  sortie à 0,45, bande morte anti-oscillation ; lissage **rétrograde causAL**
-  (« A centered window here silently reads the future », L86).
-- **`agent/backtest/frozen.py`** : entrées d'expérience **figées et
-  vérifiées sha256**, sans réseau ; contrôle d'échappement de chemin
-  (`is_relative_to(root)`) contre les snapshots malveillants.
-- **`agent/backtest/run_card.py`** : « trust layer » — run card JSON +
-  Markdown par exécution : provenance du modèle, hash de fichiers,
-  inventaire des artefacts, métriques scalaires séparées des structurées.
-- **`agent/backtest/metrics.py`** : stats par raison de sortie, séries de
-  turnover (positions / trades / exécutions), `_tail_shape_metrics` (queue
-  de distribution), `effective_bars_per_year` dérivé de l'index réel.
+- **`agent/backtest/validation.py` (649 lines) — permutation test**
+  (`monte_carlo_test`, L34): shuffles the order of trade PnLs; null hypothesis
+  “the observed result is no better than a random ordering of the same
+  trades”; `p_value = count(sim ≥ observé) / n_simulations` (L98);
+  1,000 draws, seed 42; p5/p25/p50/p75/p95 equity bands for a fan chart; memory
+  guard `keep_paths = n_simulations × n_pnls ≤ 2 000 000` (L74).
+  `_path_metrics` (L127) requires strictly positive equity at each step, otherwise
+  `None` (never a silent partial result).
+- **`validation.py` — bootstrap CI of Sharpe** (`bootstrap_sharpe_ci`, L152):
+  1,000 resamples, percentile CI, argument validation (booleans rejected,
+  `n_bootstrap ≥ 1`), explicit seed.
+- **`validation.py` — consistency walk-forward** (`walk_forward_analysis`,
+  L248): sequential non-overlapping windows; **boundary returns are included**
+  (comment L305: a naive `pct_change` on the slice “silently discarded all
+  boundary moves”); `consistency_rate` = profitable windows / total; the
+  docstring **bounds the scope**: “consistency diagnostic of an existing backtest,
+  not parameter training or OOS testing”.
+- **`agent/backtest/regime.py` (246 lines) — edge density**
+  (`compute_edge_density`, L24): fraction of asset pairs whose rolling |ρ|
+  (60 bars) crosses 0.5 — a scalar gauge of “how merged the market is”; NaN during
+  warm-up; “undefined pairs are missing evidence, not non-edges” (L50).
+  **`detect_regimes` (L60)**: a state machine with **hysteresis (Schmitt trigger)**
+  — entry at 0.65, exit at 0.45, anti-oscillation dead band; **causal** backward
+  smoothing (“A centered window here silently reads the future”, L86).
+- **`agent/backtest/frozen.py`**: experiment inputs **frozen and sha256-verified**,
+  without network; path-escape check (`is_relative_to(root)`) against malicious
+  snapshots.
+- **`agent/backtest/run_card.py`**: “trust layer” — JSON + Markdown run card per
+  execution: model provenance, file hashes, artefact inventory, scalar metrics
+  kept separate from structured ones.
+- **`agent/backtest/metrics.py`**: stats by exit reason, turnover series
+  (positions / trades / executions), `_tail_shape_metrics` (distribution tail),
+  `effective_bars_per_year` derived from the actual index.
 
-### Ce que Méridien en retient
+### What AEGIS takes from it
 
-| Mécanisme Vibe | État dans Méridien |
+| Vibe mechanism | Status in AEGIS |
 |---|---|
-| Test de permutation + IC bootstrap | **Adopté au banc** (§8, `scripts/benchmark-algorithm.js`) ; restait noté « candidat » dans la feuille de route |
-| Walk-forward, rendements de frontière inclus | **Adopté au banc** : 5 fenêtres chronologiques + taux de consistance (`walk_forward` dans le JSON, §8) ; la stabilité demi-échantillon reste en complément |
-| Hystérésis de densité d'arêtes | **Adopté en code** (§8) : déclencheur de Schmitt sur le chemin de volatilité dans `detectMarketRegime` (`src/engine/forecasting.js`) |
-| Omega, inverse-volatilité, ERC, taux de diversification, turnover | **Adoptés en code** (§8) : `statistics.js`, `portfolio.js`, `backtest.js`, banc |
-| Entrées figées sha256 | Partiel : seed déterministe 20261202 + DGP figé ; snapshots hashés = item feuille de route |
-| Run card de provenance | Partiel : `correlation_id` + artefacts `stages.*` du pipeline ; run card dédiée = item feuille de route |
-| Docstring qui borne le périmètre (« pas de OOS ») | Discipline reprise : aucun chiffre du banc n'est présenté comme OOS réel (`docs/BENCHMARKS.md` §6) |
+| Permutation test + bootstrap CI | **Adopted in the bench** (§8, `scripts/benchmark-algorithm.js`); was still noted as a “candidate” in the roadmap |
+| Walk-forward, boundary returns included | **Adopted in the bench**: 5 chronological windows + consistency rate (`walk_forward` in the JSON, §8); half-sample stability remains as a complement |
+| Edge-density hysteresis | **Adopted in code** (§8): Schmitt trigger on the volatility path in `detectMarketRegime` (`src/engine/forecasting.js`) |
+| Omega, inverse volatility, ERC, diversification ratio, turnover | **Adopted in code** (§8): `statistics.js`, `portfolio.js`, `backtest.js`, bench |
+| Frozen sha256 inputs | Partial: deterministic seed 20261202 + frozen DGP; hashed snapshots = roadmap item |
+| Provenance run card | Partial: `correlation_id` + pipeline `stages.*` artefacts; dedicated run card = roadmap item |
+| Docstring bounding the scope (“no OOS”) | Discipline adopted: no bench figure is presented as real OOS (`docs/BENCHMARKS.md` §6) |
 
-## 2. TradingAgents (Apache-2.0) — 162 fichiers, **zéro test**
+## 2. TradingAgents (Apache-2.0) — 162 files, **zero tests**
 
-### Mécanismes lus dans les sources
+### Mechanisms read in the sources
 
-- **`src/agents/budget.ts` — budget de contexte** : estimation à 2
-  caractères/token, volontairement conservatrice (« market data tokenizes
-  densely: digits and tables ») ; quand ça ne tient plus, les **résultats les
-  plus anciens sont élagés en premier**, remplacés par un pointeur d'id
-  réutilisable ; **jamais** les rapports d'agents, skills chargés, ni les
-  résultats que le modèle n'a pas encore vus (L47 `elidable`).
-- **`src/agents/loop.ts` — caps** : plafonds `timeMs` / `turnTokens` ;
-  `capReached` → statut `capped` + **`WRAP_UP` forcé** (réponse finale
-  depuis ce qu'on a, en disant ce qui manque) ; période de grâce
-  `reserveMs` pour permettre cette réponse.
-- **`src/agents/prompts.ts`** : discipline de **citation par id** (`[e7]`,
-  L15) ; `DATA_NOT_INSTRUCTIONS` (les résultats outil sont des données, pas
-  des ordres) ; `COMPACTION_INSTRUCTIONS` (L105) : la synthèse conserve
-  instruments/dates, chiffres + outil + date, conclusions **avec ce
-  qu'elles reposaient**, inférences marquées comme inférences, questions
-  ouvertes ; `LESSON_SYSTEM` (L127) : revoir une décision « without
-  hindsight claims ».
-- **Mesure** : 162 fichiers TypeScript, 41 654 lignes, **0 fichier de test**
-  (`find -name '*test*'` → 0). Un agent LLM non testé, à coût non borné.
+- **`src/agents/budget.ts` — context budget**: estimate at 2 characters/token,
+  deliberately conservative (“market data tokenizes densely: digits and tables”);
+  when it no longer fits, the **oldest results are pruned first**, replaced by a
+  reusable id pointer; **never** agent reports, loaded skills, or results the model
+  has not yet seen (L47 `elidable`).
+- **`src/agents/loop.ts` — caps**: `timeMs` / `turnTokens` ceilings;
+  `capReached` → status `capped` + **forced `WRAP_UP`** (final answer from what is
+  available, stating what is missing); grace period `reserveMs` to allow that answer.
+- **`src/agents/prompts.ts`**: **citation by id** discipline (`[e7]`, L15);
+  `DATA_NOT_INSTRUCTIONS` (tool results are data, not orders);
+  `COMPACTION_INSTRUCTIONS` (L105): the summary keeps instruments/dates, figures +
+  tool + date, conclusions **with what they rested on**, inferences marked as
+  inferences, open questions; `LESSON_SYSTEM` (L127): review a decision “without
+  hindsight claims”.
+- **Measurement**: 162 TypeScript files, 41,654 lines, **0 test files**
+  (`find -name '*test*'` → 0). An untested LLM agent, with unbounded cost.
 
-### Ce que Méridien en retient
+### What AEGIS takes from it
 
-- Le bloc **`epistemic`** (faits / estimations / hypotheses,
-  `src/engine/pipeline.js` L492) reprend le flux « hypothèses indépendantes
-  → contradiction → synthèse tracée » sans LLM : le diagnostic de
-  contradiction entre couches (`src/engine/diagnostics.js` L142) matérialise
-  le débat, et l'étiquetage FAIT/ESTIMATION/HYPOTHÈSE du rapport hebdomadaire
-  reprend la règle « inférence marquée comme inférence ».
-- La leçon **sans revendication rétrospective** correspond à la boucle
-  `learning.js` (leçon = observation vérifiée, pénalité bornée, jamais
-  réécriture de l'historique).
-- **Rejeté** : agents LLM multiples (dépendance runtime, coût, 0 test) —
-  incompatible avec « zéro dépendance » et « pas de modification modèle sans
-  validation ».
+- The **`epistemic`** block (facts / estimates / hypotheses,
+  `src/engine/pipeline.js` L492) takes up the flow “independent hypotheses →
+  contradiction → traced synthesis” without an LLM: the cross-layer contradiction
+  diagnostic (`src/engine/diagnostics.js` L142) materialises the debate, and the
+  FACT/ESTIMATE/HYPOTHESIS labelling of the weekly report takes up the rule
+  “inference marked as inference”.
+- The lesson **without retrospective claims** corresponds to the `learning.js`
+  loop (lesson = verified observation, bounded penalty, never a rewrite of history).
+- **Rejected**: multiple LLM agents (runtime dependency, cost, 0 tests) —
+  incompatible with “zero dependencies” and “no model change without validation”.
 
-## 3. Backtrader (GPL-3.0) — couche d'analyse découplée, contagion GPL
+## 3. Backtrader (GPL-3.0) — decoupled analysis layer, GPL contagion
 
-### Mécanismes lus dans les sources
+### Mechanisms read in the sources
 
-- **`backtrader/analyzer.py` L89 — classe de base `Analyzer`** : lie
-  l'analyseur à la stratégie (`self.datas`, `notify_trade/order/cashvalue`),
-  cycle `start/stop/next/prenext`, et impose une seule contract :
-  **`get_analysis()` retourne un dict-like**. Le mode d'emploi est libre
-  (« The mode of operation is open and no pattern is preferred »).
-- **`backtrader/cerebro.py` L643** : `addanalyzer` / `addobserver` /
-  `addstrategy` — composition déclarative.
-- **`analyzers/` : 16 analyseurs** dont `sharpe.py` (conversion du taux sans
-  risque Days 252 / Weeks 52 / Months 12 / Years 1, option
-  `devstd_sample`), `sqn.py` L78 : `SQN = √n × moyenne / écart-type` avec la
-  réserve explicite **« reliable when the number of trades ≥ 30 »**,
-  `calmar`, `drawdown`, `tradeanalyzer`, `pyfolio`.
-- **`linebuffer.py`** : `LineBuffer` avec double mode `next()` / `once()` —
-  exécution événementielle ou vectorisée sur la même sémantique.
-- **49 indicateurs**, 95 fichiers de test, dernier commit 2023-04 (gelé).
+- **`backtrader/analyzer.py` L89 — base class `Analyzer`**: binds the analyser to
+  the strategy (`self.datas`, `notify_trade/order/cashvalue`), cycle
+  `start/stop/next/prenext`, and imposes a single contract: **`get_analysis()`
+  returns a dict-like**. The usage pattern is free (“The mode of operation is open
+  and no pattern is preferred”).
+- **`backtrader/cerebro.py` L643**: `addanalyzer` / `addobserver` /
+  `addstrategy` — declarative composition.
+- **`analyzers/`: 16 analysers**, including `sharpe.py` (risk-free rate conversion
+  Days 252 / Weeks 52 / Months 12 / Years 1, option `devstd_sample`), `sqn.py` L78:
+  `SQN = √n × moyenne / écart-type` with the explicit caveat **“reliable when
+  the number of trades ≥ 30”**, `calmar`, `drawdown`, `tradeanalyzer`, `pyfolio`.
+- **`linebuffer.py`**: `LineBuffer` with a dual `next()` / `once()` mode —
+  event-driven or vectorised execution on the same semantics.
+- **49 indicators**, 95 test files, last commit 2023-04 (frozen).
 
-### Ce que Méridien en retient
+### What AEGIS takes from it
 
-- **Concept uniquement (GPL incompatible avec zéro dépendance)** : les
-  métriques vivent dans une couche **découplée de la décision** — c'est
-  exactement la règle appliquée : Sharpe/Sortino/Calmar, MAE/RMSE, hit rate
-  et stabilité sont produits par `scripts/benchmark-algorithm.js`, jamais par
-  `src/engine/`.
-- L'exemple SQN (fiabilité seulement à n ≥ 30) **recoupe la règle de
-  recalibration** de Méridien (`src/engine/recalibration.js` L68 : pas de
-  modification si n < 30 dans le régime) — convergente, mais n'a pas été
-  copiée.
-- **Aucun code GPL intégré.**
+- **Concept only (GPL is incompatible with zero dependencies)**: metrics live in a
+  layer **decoupled from the decision** — exactly the rule applied: Sharpe/Sortino/Calmar,
+  MAE/RMSE, hit rate and stability are produced by `scripts/benchmark-algorithm.js`,
+  never by `src/engine/`.
+- The SQN example (reliability only at n ≥ 30) **intersects the recalibration rule**
+  of AEGIS (`src/engine/recalibration.js` L68: no change if n < 30 in the regime) —
+  convergent, but not copied.
+- **No GPL code incorporated.**
 
-## 4. Zipline (Apache-2.0) — horloge, coûts, ledger
+## 4. Zipline (Apache-2.0) — clock, costs, ledger
 
-### Mécanismes lus dans les sources
+### Mechanisms read in the sources
 
-- **`zipline/gens/sim_engine.pyx` L26** : horloge à événements
-  `BAR / SESSION_START / SESSION_END / BEFORE_TRADING_START_BAR` ;
-  `MinuteSimulationClock` yield (horodatage, type) — la simulation ne dépend
-  jamais du mur d'horloge.
-- **`gens/tradesimulation.py`** : `AlgorithmSimulator.transform` — par barre :
-  exécution des ordres → transactions → commissions → `metrics_tracker` ;
-  hooks `once_a_day` ; politiques d'annulation d'ordres explicites.
-- **`finance/slippage.py` L247 — `VolumeShareSlippage`** : impact
-  **quadratique** `prix × (1 ± price_impact × volume_share²)`,
-  `volume_limit` 2,5 % du volume de la barre par défaut, `price_impact` 0,1 ;
-  exception `LiquidityExceeded` plutôt qu'un remplissage partiel muet.
-  Base abstraite `SlippageModel` + `NoSlippage` / `FixedSlippage` /
-  `MarketImpactBase` interchangeables.
-- **`finance/commission.py`** : `CommissionModel` abstraite ; `PerShare`,
+- **`zipline/gens/sim_engine.pyx` L26**: event clock
+  `BAR / SESSION_START / SESSION_END / BEFORE_TRADING_START_BAR`;
+  `MinuteSimulationClock` yields (timestamp, type) — the simulation never depends
+  on the wall clock.
+- **`gens/tradesimulation.py`**: `AlgorithmSimulator.transform` — per bar: order
+  execution → transactions → commissions → `metrics_tracker`; `once_a_day` hooks;
+  explicit order-cancellation policies.
+- **`finance/slippage.py` L247 — `VolumeShareSlippage`**: **quadratic** impact
+  `prix × (1 ± price_impact × volume_share²)`, `volume_limit` 2.5 % of the bar's
+  volume by default, `price_impact` 0.1; a `LiquidityExceeded` exception rather
+  than a silent partial fill. Abstract base `SlippageModel` + interchangeable
+  `NoSlippage` / `FixedSlippage` / `MarketImpactBase`.
+- **`finance/commission.py`**: abstract `CommissionModel`; `PerShare`,
   `PerContract`, `PerTrade`, `NoCommission`.
-- **`finance/ledger.py` L41 — `PositionTracker`** : `execute_transaction`,
-  `handle_commission`, splits/dividendes ; stats **mises en cache sur
-  drapeau dirty** (L288) ; `PeriodStats = (net_liquidation, gross_leverage,
-  net_leverage)`.
+- **`finance/ledger.py` L41 — `PositionTracker`**: `execute_transaction`,
+  `handle_commission`, splits/dividends; stats **cached on a dirty flag** (L288);
+  `PeriodStats = (net_liquidation, gross_leverage, net_leverage)`.
 
-### Ce que Méridien en retient
+### What AEGIS takes from it
 
-- **Modèle de coûts modulaire** : `backtest.js` applique un coût
-  forfaitaire `transactionCostBps` et **documente honnêtement ce qu'il ne
-  couvre pas** (L187 : « ne couvre ni spread, ni slippage, ni impact de
-  marché »). Un slippage quadratique à la Zipline reste candidat, mais
-  exigerait des séries de volumes réelles — hors périmètre zéro dépendance
-  actuel.
-- La **séparation horloge / exécution / ledger** correspond aux étages du
-  pipeline Meridien (`ingest → context → analysis → forecast → decision →
-  persist`, artefacts `stages.*`).
+- **Modular cost model**: `backtest.js` applies a flat `transactionCostBps` cost and
+  **honestly documents what it does not cover** (L187: “covers neither spread, nor
+  slippage, nor market impact”). A Zipline-style quadratic slippage remains a
+  candidate, but would require real volume series — outside the current
+  zero-dependency scope.
+- The **separation clock / execution / ledger** corresponds to the AEGIS pipeline
+  stages (`ingest → context → analysis → forecast → decision → persist`, artefacts
+  `stages.*`).
 
-## 5. StockSharp (EULA propriétaire) — étude seule, aucun code
+## 5. StockSharp (proprietary EULA) — study only, no code
 
-### Mécanismes lus dans les sources
+### Mechanisms read in the sources
 
-- **`Algo.Testing/Emulation/MarketEmulator.cs` L7** : « Market emulator v2
-  with modular architecture » — enveloppe `MatchingEngineAdapter` et ajoute
-  volumes aléatoires, conversion tick/L1 → carnet, appariement de bougies,
-  commissions, limites de prix. L'émulation est un **adaptateur qui
-  enveloppe** l'adaptateur réel (décorateur), pas un mode parallèle.
-- **`Algo.Testing/EmulationMessageAdapter.cs`** : wrapper
-  `MessageAdapterWrapper` — tout le backtest est une **réduction de
-  messages** (générateur → adaptateur → portefeuille).
-- **`Algo.Testing/Generation/`** : `MarketDataGenerator`,
-  `MarketDepthGenerator`, `OrderLogGenerator`, `TradeGenerator` — données
-  synthétiques par couche d'observabilité.
-- **Échelle** : 1 940 fichiers C#, 479 484 lignes, 250 fichiers de test,
-  381 fichiers d'indicateurs.
+- **`Algo.Testing/Emulation/MarketEmulator.cs` L7**: “Market emulator v2 with
+  modular architecture” — wraps `MatchingEngineAdapter` and adds random volumes,
+  tick/L1 → order book conversion, candle matching, commissions, price limits.
+  Emulation is an **adapter that wraps** the real adapter (decorator), not a parallel mode.
+- **`Algo.Testing/EmulationMessageAdapter.cs`**: `MessageAdapterWrapper` wrapper —
+  the whole backtest is a **message reduction** (generator → adapter → portfolio).
+- **`Algo.Testing/Generation/`**: `MarketDataGenerator`, `MarketDepthGenerator`,
+  `OrderLogGenerator`, `TradeGenerator` — synthetic data per observability layer.
+- **Scale**: 1,940 C# files, 479,484 lines, 250 test files, 381 indicator files.
 
-### Ce que Méridien en retient
+### What AEGIS takes from it
 
-- **Aucun code** : licence EULA, usage étudié uniquement (voir
-  `docs/LICENSE-ANALYSIS.md`).
-- **Inspiration documentaire** : le pattern « émulateur = réduction de
-  messages » confirme que le banc synthétique de Méridien doit rester une
-  couche d'instrumentation distincte du moteur de décision (choix déjà
-  appliqué : le DGP vit dans `scripts/`, pas dans `src/engine/`).
+- **No code**: EULA licence, usage studied only (see `docs/LICENSE-ANALYSIS.md`).
+- **Documentary inspiration**: the “emulator = message reduction” pattern confirms
+  that the AEGIS synthetic bench must remain an instrumentation layer distinct from
+  the decision engine (choice already applied: the DGP lives in `scripts/`, not in
+  `src/engine/`).
 
-## 6. QuantConnect LEAN (Apache-2.0) — handlers remplaçables par configuration
+## 6. QuantConnect LEAN (Apache-2.0) — handlers replaceable by configuration
 
-### Mécanismes lus dans les sources
+### Mechanisms read in the sources
 
-- **`Engine/LeanEngineAlgorithmHandlers.cs` L37** : conteneur de **13
+- **`Engine/LeanEngineAlgorithmHandlers.cs` L37**: container of **13
   interfaces** — `IResultHandler`, `ISetupHandler`, `IDataFeed`,
   `ITransactionHandler`, `IRealTimeHandler`, `IMapFileProvider`,
   `IFactorFileProvider`, `IDataProvider`, `IDataCacheProvider`,
   `IObjectStore`, `IDataPermissionManager`, `IDataMonitor`…
-- **`FromConfiguration` (L229)** : chaque handler est résolu **par nom de
-  type en configuration** (`Config.Get("setup-handler", "ConsoleSetupHandler")`
-  → `composer.GetExportedValueByTypeName<T>`) : remplacer l'exécution
-  backtest par l'exécution live = changer une ligne de config.
-- **`Engine/LeanEngineSystemHandlers.cs`** : `IApi`, `IMessagingHandler`,
-  `IJobQueueHandler`, `ILeanManager` — séparés des handlers algorithme.
-- **`Engine/DataFeeds/`** : `AggregationManager : IDataAggregator`,
-  providers de chaînes **avec cache décorateur**
-  (`CachingFutureChainProvider`) ; **`Engine/TransactionHandlers/`** :
-  `ITransactionHandler` avec implémentations `Backtesting` et `Brokerage`.
-- **Échelle** : 5 114 fichiers, 834 764 lignes, 850 fichiers de test,
-  activité au jour de l'étude.
+- **`FromConfiguration` (L229)**: each handler is resolved **by type name in
+  configuration** (`Config.Get("setup-handler", "ConsoleSetupHandler")`
+  → `composer.GetExportedValueByTypeName<T>`): replacing backtest execution with live
+  execution = changing one configuration line.
+- **`Engine/LeanEngineSystemHandlers.cs`**: `IApi`, `IMessagingHandler`,
+  `IJobQueueHandler`, `ILeanManager` — separated from the algorithm handlers.
+- **`Engine/DataFeeds/`**: `AggregationManager : IDataAggregator`, symbol-chain
+  providers **with a decorator cache** (`CachingFutureChainProvider`);
+  **`Engine/TransactionHandlers/`**: `ITransactionHandler` with `Backtesting` and
+  `Brokerage` implementations.
+- **Scale**: 5,114 files, 834,764 lines, 850 test files, active on the day of the study.
 
-### Ce que Méridien en retient
+### What AEGIS takes from it
 
-- **Architecture plugin confirmée** : la granularité ingestion / analyse /
-  prévision / décision / persistance de Méridien est la bonne — les
-  diagnostics ajoutés (ADR-010) sont un « handler » descriptif qui
-  **n'alimente pas le scoring**, au même titre qu'un `IDataFeed` remplaçable
-  ne décide pas de la stratégie.
-- **Rejeté** : porter le framework complet (4 574 fichiers C# + Python pour
-  un besoin couvert par `pipeline.js` + scheduler).
+- **Plugin architecture confirmed**: the ingestion / analysis / forecast / decision /
+  persistence granularity of AEGIS is the right one — the diagnostics added (ADR-010)
+  are a descriptive “handler” that **does not feed the scoring**, in the same way that
+  a replaceable `IDataFeed` does not decide the strategy.
+- **Rejected**: porting the full framework (4,574 C# + Python files for a need covered
+  by `pipeline.js` + scheduler).
 
-## 7. Tableau de traçabilité (étude → emplacement Méridien)
+## 7. Traceability table (study → AEGIS location)
 
-| # | Mécanisme étudié | Dépôt (fichier) | Statut | Emplacement Méridien |
+| # | Mechanism studied | Repository (file) | Status | AEGIS location |
 |---|---|---|---|---|
-| 1 | Test de permutation + IC bootstrap | Vibe `validation.py` L34/L152 | **Adopté (banc)** | `scripts/benchmark-algorithm.js` §significance |
-| 2 | Walk-forward, frontières incluses | Vibe `validation.py` L248 | **Adopté (banc)** | `benchmark-algorithm.js` `walkForwardConsistency` (5 fenêtres + consistance) |
-| 3 | Hystérésis Schmitt de régime | Vibe `regime.py` L60 | **Adopté (code)** | `src/engine/forecasting.js` `detectMarketRegime` (bande 30–38 %) |
-| 3b | Ratio d'Omega | Vibe `metrics.py` L638 | **Adopté (code)** | `src/engine/statistics.js` `omegaRatio` ; `backtest.js` `risk_metrics.omega_ratio` |
-| 3c | Inverse-volatilité + ERC | Vibe `optimizers/equal_volatility.py`, `risk_parity.py` | **Adopté (code)** | `src/engine/portfolio.js` `equalVolatilityWeights`, `equalRiskContributionWeights` |
-| 3d | Taux de diversification | Vibe `risk_xray.py` L380 `_diversification` | **Adopté (code)** | `src/engine/portfolio.js` `diversificationRatio` (diagnostics HRP) |
-| 3e | Turnover `0,5 × Σ|Δw|` | Vibe `metrics.py` L501 `calc_turnover_series` | **Adopté (banc)** | `benchmark-algorithm.js` `turnoverBetweenWindows` |
-| 4 | Entrées figées sha256 / run card | Vibe `frozen.py`, `run_card.py` | Partiel | seed 20261202, `correlation_id`, `stages.*` |
-| 5 | Étiquetage épistémique, citation par id | TradingAgents `prompts.ts` | Adopté (concept) | `pipeline.js` L492 `epistemic` ; `weeklyReport.js` étiquettes |
-| 6 | Leçon sans hindsight | TradingAgents `LESSON_SYSTEM` | Adopté (concept) | `learning.js` (leçon vérifiée, pénalité min(0,12 ; 3×)) |
-| 7 | Caps + synthèse forcée | TradingAgents `loop.ts` | Rejeté (LLM) | — |
-| 8 | Métriques découplées de la décision | Backtrader `analyzer.py` | Adopté (principe) | `scripts/benchmark-algorithm.js` uniquement |
-| 9 | Réserves de fiabilité à n ≥ 30 | Backtrader `sqn.py` L46 | Convergent | `recalibration.js` L68 (règle n < 30) |
-| 10 | Horloge événementielle / ledger | Zipline `sim_engine.pyx` L26 | Adopté (structure) | étages `stages.*` du pipeline |
-| 11 | Slippage quadratique à volume | Zipline `slippage.py` L247 | Non adopté (données) | `backtest.js` L187 documente l'écart |
-| 12 | Émulateur = réduction de messages | StockSharp `MarketEmulator.cs` | Inspiration | DGP isolé dans `scripts/` |
-| 13 | Handlers remplaçables par config | LEAN `FromConfiguration` L229 | Adopté (principe) | 6 étages du pipeline, diagnostics non scorés |
+| 1 | Permutation test + bootstrap CI | Vibe `validation.py` L34/L152 | **Adopted (bench)** | `scripts/benchmark-algorithm.js` §significance |
+| 2 | Walk-forward, boundaries included | Vibe `validation.py` L248 | **Adopted (bench)** | `benchmark-algorithm.js` `walkForwardConsistency` (5 windows + consistency) |
+| 3 | Schmitt hysteresis of regime | Vibe `regime.py` L60 | **Adopted (code)** | `src/engine/forecasting.js` `detectMarketRegime` (band 30–38 %) |
+| 3b | Omega ratio | Vibe `metrics.py` L638 | **Adopted (code)** | `src/engine/statistics.js` `omegaRatio`; `backtest.js` `risk_metrics.omega_ratio` |
+| 3c | Inverse volatility + ERC | Vibe `optimizers/equal_volatility.py`, `risk_parity.py` | **Adopted (code)** | `src/engine/portfolio.js` `equalVolatilityWeights`, `equalRiskContributionWeights` |
+| 3d | Diversification ratio | Vibe `risk_xray.py` L380 `_diversification` | **Adopted (code)** | `src/engine/portfolio.js` `diversificationRatio` (HRP diagnostics) |
+| 3e | Turnover `0.5 × Σ|Δw|` | Vibe `metrics.py` L501 `calc_turnover_series` | **Adopted (bench)** | `benchmark-algorithm.js` `turnoverBetweenWindows` |
+| 4 | Frozen sha256 inputs / run card | Vibe `frozen.py`, `run_card.py` | Partial | seed 20261202, `correlation_id`, `stages.*` |
+| 5 | Epistemic labelling, citation by id | TradingAgents `prompts.ts` | Adopted (concept) | `pipeline.js` L492 `epistemic`; `weeklyReport.js` labels |
+| 6 | Lesson without hindsight | TradingAgents `LESSON_SYSTEM` | Adopted (concept) | `learning.js` (verified lesson, penalty min(0.12; 3×)) |
+| 7 | Caps + forced synthesis | TradingAgents `loop.ts` | Rejected (LLM) | — |
+| 8 | Metrics decoupled from the decision | Backtrader `analyzer.py` | Adopted (principle) | `scripts/benchmark-algorithm.js` only |
+| 9 | Reliability caveats at n ≥ 30 | Backtrader `sqn.py` L46 | Convergent | `recalibration.js` L68 (rule n < 30) |
+| 10 | Event clock / ledger | Zipline `sim_engine.pyx` L26 | Adopted (structure) | pipeline `stages.*` stages |
+| 11 | Quadratic volume slippage | Zipline `slippage.py` L247 | Not adopted (data) | `backtest.js` L187 documents the gap |
+| 12 | Emulator = message reduction | StockSharp `MarketEmulator.cs` | Inspiration | DGP isolated in `scripts/` |
+| 13 | Handlers replaceable by config | LEAN `FromConfiguration` L229 | Adopted (principle) | 6 pipeline stages, unscored diagnostics |
 
-## 8. Méthodes adoptées en code (cette itération)
+## 8. Methods adopted in code (this iteration)
 
-**Neuf méthodes de Vibe-Trading (licence MIT, méthodes statistiques
-génériques)** ont été adaptées et codées dans Méridien. Deux couches
-distinctes :
+**Nine methods from Vibe-Trading (MIT licence, generic statistical methods)**
+were adapted and coded in AEGIS. Two distinct layers:
 
-**Couche de mesure** — `scripts/benchmark-algorithm.js`, aucun comportement
-de décision modifié, champs **additifs** dans le JSON (contrôle neutre :
-0 retrait, 0 modification sur les métriques existantes) :
+**Measurement layer** — `scripts/benchmark-algorithm.js`, no decision behaviour
+modified, **additive** fields in the JSON (neutral control: 0 removed, 0 modified
+on existing metrics):
 
-1. **Test de permutation apparié** bilatéral (signes) sur les différences
-   interval score / pinball / MAE / couverture entre règle ancienne et v2.
-2. **IC bootstrap percentile 95 %** du Sharpe moyen par stratégie
-   (fenêtres rééchantillonnées avec remise).
-3. **Walk-forward à 5 fenêtres chronologiques** : couverture par fenêtre +
-   taux de consistance (fenêtres dont la couverture tient la cible − 10 pts).
-4. **Turnover entre fenêtres** `0,5 × Σ|Δw|` par stratégie — la frénésie de
-   rééquilibrage devient mesurable (glouton 0,138 ; HRP 0,082 ; inv-vol
-   0,005).
+1. **Paired permutation test** (two-sided, signs) on the differences in interval
+   score / pinball / MAE / coverage between the old rule and v2.
+2. **95 % percentile bootstrap CI** of the mean Sharpe per strategy
+   (windows resampled with replacement).
+3. **5-window chronological walk-forward**: coverage per window +
+   consistency rate (windows whose coverage holds the target − 10 pts).
+4. **Turnover between windows** `0.5 × Σ|Δw|` per strategy — rebalancing churn
+   becomes measurable (greedy 0.138; HRP 0.082; inv-vol 0.005).
 
-**Couche d'algorithme** — `src/engine/`, testée dans
-`tests/20-algorithm-core.test.js` (test « Prédation Vibe-Trading ») :
+**Algorithm layer** — `src/engine/`, tested in
+`tests/20-algorithm-core.test.js` (test “Prédation Vibe-Trading”):
 
-5. **Ratio d'Omega** (`omegaRatio`, gain seuil 0) : exposé dans
-   `risk_metrics.omega_ratio` du backtest.
-6. **Pondération inverse-volatilité** (`equalVolatilityWeights`) : règle de
-   référence au banc + composante déjà utilisée dans le mélange 85/15 HRP.
-7. **Contribution au risque égale** (`equalRiskContributionWeights`) :
-   itération multiplicative sans dépendance (SLSQP scipy remplacé), repli
-   inverse-volatilité assumé sur covariance dégénérée.
-8. **Taux de diversification** (`diversificationRatio`) : ajouté aux
-   diagnostics HRP (descriptif, jamais coté — ADR-010).
-9. **Déclencheur de Schmitt** dans `detectMarketRegime` : bande morte
-   30–38 % sur le chemin rétrograde de volatilité — supprime le
-   va-et-vient sur le seuil, seuil ponctuel et drawdown préservés.
+5. **Omega ratio** (`omegaRatio`, threshold gain 0): exposed in
+   `risk_metrics.omega_ratio` of the backtest.
+6. **Inverse-volatility weighting** (`equalVolatilityWeights`): reference rule in the
+   bench + component already used in the 85/15 HRP blend.
+7. **Equal risk contribution** (`equalRiskContributionWeights`): multiplicative
+   iteration without dependency (scipy SLSQP replaced), inverse-volatility fallback
+   assumed on a degenerate covariance.
+8. **Diversification ratio** (`diversificationRatio`): added to the HRP diagnostics
+   (descriptive, never scored — ADR-010).
+9. **Schmitt trigger** in `detectMarketRegime`: 30–38 % dead band on the backward
+   volatility path — removes threshold flip-flopping; point threshold and drawdown preserved.
 
-Tirages déterministes (seed 20261202, `mulberry32`). Attribution complète :
-commentaires d'en-tête dans chaque fichier + tableau
-`docs/LICENSE-ANALYSIS.md` §4.
+Deterministic draws (seed 20261202, `mulberry32`). Full attribution: header
+comments in each file + attribution table in `docs/LICENSE-ANALYSIS.md` §4.
 
-## 9. Choix rejetés et raisons
+## 9. Rejected choices and reasons
 
-| Élément | Dépôt | Raison du rejet |
+| Element | Repository | Reason for rejection |
 |---|---|---|
-| Framework event-driven complet | Backtrader, Zipline | Redondant avec le pipeline 6 étages ; réimplémentation inutile |
-| Code StockSharp | StockSharp | EULA propriétaire — aucune réutilisation possible |
-| Code Backtrader | Backtrader | GPL-3.0 — contagion incompatible avec zéro dépendance |
-| Agents LLM multiples, caps, compaction | TradingAgents | Dépendance LLM runtime, coût non borné, **0 test de leur part** |
-| Horloge/ledger LEAN complète | LEAN | 834 k lignes pour un besoin couvert par `pipeline.js` + scheduler |
-| Slippage quadratique | Zipline | Exige des volumes réels ; `transactionCostBps` + document honnête suffisent au périmètre actuel |
-| Emulateur par messages | StockSharp | Inspiration documentaire uniquement (licensure) |
+| Full event-driven framework | Backtrader, Zipline | Redundant with the 6-stage pipeline; useless re-implementation |
+| StockSharp code | StockSharp | Proprietary EULA — no reuse possible |
+| Backtrader code | Backtrader | GPL-3.0 — contagion incompatible with zero dependencies |
+| Multiple LLM agents, caps, compaction | TradingAgents | Runtime LLM dependency, unbounded cost, **0 tests** on their side |
+| Full LEAN clock/ledger | LEAN | 834k lines for a need covered by `pipeline.js` + scheduler |
+| Quadratic slippage | Zipline | Requires real volumes; `transactionCostBps` + honest documentation suffice for the current scope |
+| Message-based emulator | StockSharp | Documentary inspiration only (licensing) |
 
-## 10. Compatibilité et licence
+## 10. Compatibility and licence
 
-Voir `docs/LICENSE-ANALYSIS.md` §4 : **neuf méthodes** ont été adaptées en
-code (§8), toutes issues du seul dépôt **Vibe-Trading (MIT)** et toutes
-attribuées (commentaires d'en-tête + tableau d'attribution). Les autres
-dépôts restent conceptuels : Lean (Apache-2.0) et Zipline (Apache-2.0) sont
-étudiés sans copie de code, StockSharp (EULA) et backtrader (GPL-3.0) sont
-étudiés sans aucune réutilisation, TradingAgents est ignoré faute de tests
-et de licence exploitable. Aucun code GPL ou propriétaire n'est incorporé.
+See `docs/LICENSE-ANALYSIS.md` §4: **nine methods** were adapted into code (§8), all
+taken solely from the **Vibe-Trading (MIT)** repository and all attributed
+(header comments + attribution table). The other repositories remain conceptual:
+LEAN (Apache-2.0) and Zipline (Apache-2.0) are studied without code copying,
+StockSharp (EULA) and backtrader (GPL-3.0) are studied without any reuse,
+TradingAgents is ignored for lack of tests and of a usable licence. No GPL or
+proprietary code is incorporated.

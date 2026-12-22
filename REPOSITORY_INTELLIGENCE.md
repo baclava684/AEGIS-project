@@ -148,7 +148,7 @@
 - Content: professional activities, participations, functions, relatives' activities
 - **Note**: Parliamentary asset declarations are NOT published online (consultable only at prefecture; law prohibits publication). Only what HATVP publishes itself is shown.
 
-**Feasibility**: ✅ **HIGH** — Official open data, free, French, fits Méridien's FR-FR focus.
+**Feasibility**: ✅ **HIGH** — Official open data, free, French, fits AEGIS's FR-FR focus.
 
 ### 2.4 Recommendation
 
@@ -213,7 +213,7 @@
 
 ### 4.2 Existing Coverage
 
-Méridien already has:
+AEGIS already has:
 - News RSS ingestion (3 feeds)
 - Discord signal tracking
 - Insider transactions (proposed)
@@ -261,7 +261,7 @@ Méridien already has:
 - All new endpoints follow existing auth model (scoped keys, sessions, anti-CSRF)
 - All new writes require authentication
 - All new data respects `null` for missing (never `0`)
-- All new UI in French (FR-FR)
+- All new UI in English by default (French selectable in Settings)
 - All new URLs relative in browser
 
 ### 5.4 Testing
@@ -298,7 +298,7 @@ Méridien already has:
 | FMP | FMP terms | Free tier for personal use |
 | EODHD | EODHD terms | Paid; check redistribution |
 
-**Méridien**: No root LICENSE (L7). User decision required before redistribution.
+**AEGIS**: No root LICENSE (L7). User decision required before redistribution.
 
 ---
 
@@ -332,104 +332,98 @@ All V7 features are **feasible with free, official data sources** except US poli
 *Research completed 2026-12-14. Next: Phase 3 — User Discovery (interview).*
 
 
-## Mise à jour — 2026-12-14, tranche 5.1
+## Update — 2026-12-14, slice 5.1
 
-L’intégration EDGAR est désormais présente, mais les accès réels SEC ne sont pas vérifiés dans ce sandbox. Le contact factice initial a été remplacé par `SEC_CONTACT_EMAIL` obligatoire. Sources politiques et movers toujours à vérifier avant leur implémentation.
-
-
-## Résultats de recherche réexaminés et décisions appliquées
-
-Les pages HATVP open-data, catalogue CSV (en-tête et début), House Clerk Financial
-Disclosure et eFD Senate ont été consultées durant l’intégration. Le détail des
-sources est conservé dans `docs/POLITICAL-DISCLOSURES.md`.
-
-- HATVP : catalogue de documents, pas un flux d’opérations ; collecteur opt-in.
-- eFD : accord et restrictions d’usage, pas d’automatisation acceptant à la place
-  de l’utilisateur. Import US humain plutôt que faux scraper universel.
-- Movers : réutilisation des sources de cours existantes, pas d’affirmation de
-  couverture NASDAQ globale ni de repli gratuit payant déguisé.
-- Croisements : rapprochement exact et descriptif, pas de causalité ou indépendance
-  revendiquée. Pas d’utilisation de ces données comme dataset point-in-time certifié.
-
-Collecte complète des sources live non exécutée ; les schémas et parsers sont testés
-sur fixtures identifiées, sans transformer cela en preuve de disponibilité réelle.
+The EDGAR integration is now in place, but real SEC access has not been verified in this sandbox. The initial placeholder contact has been replaced by the mandatory `SEC_CONTACT_EMAIL`. Political and movers sources still need to be verified before implementation.
 
 
-## Continuation SEC — 2026-12-14
+## Re-examined research results and applied decisions
 
-Source officielle réexaminée : https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data — quota 10 req/s, User-Agent déclaré, téléchargement ciblé, index JSON et corrections/retraits ultérieurs. Le transport utilise 150 ms entre départs, sans prétendre consolider les corrections SEC ou valider le réseau live.
+The HATVP open-data pages, the CSV catalogue (header and start), the House Clerk Financial Disclosure and the Senate eFD were consulted during integration. Source details are kept in `docs/POLITICAL-DISCLOSURES.md`.
 
+- HATVP: a catalogue of documents, not a stream of transactions; opt-in collector.
+- eFD: agreement and usage restrictions; no automation accepting terms on the user's behalf. Manual US import rather than a fake universal scraper.
+- Movers: reuse of existing price sources; no claim of global NASDAQ coverage and no disguised paid fallback presented as free.
+- Cross-referencing: exact and descriptive matching; no causality or independence claimed. These data are not used as a certified point-in-time dataset.
 
-## Reprise persistante SEC — 2026-12-14
-
-Référence réexaminée : https://www.sqlite.org/lang_upsert.html. Priorité par clé source mise à jour avec ON CONFLICT DO UPDATE, sans écraser les autres sources. Choix d’une table interne additive plutôt que fichier JSON parallèle ; intégrée aux sauvegardes SQLite existantes.
-
-
-## Métadonnées SEC — 2026-12-14
-
-Référence SEC reconsultée : https://www.sec.gov/search-filings/edgar-application-programming-interfaces. Le JSON submissions est compact/colonnaire et ne constitue pas un historique exhaustif dans recent. Validation des longueurs optionnelles avant association aux accessions ; absence de fuseau rejetée au lieu d’une conversion dépendante du serveur.
+Full collection from live sources has not been run; schemas and parsers are tested on identified fixtures, without treating this as proof of real availability.
 
 
-## Registre SEC — 2026-12-14
+## SEC continuation — 2026-12-14
 
-Le circuit breaker propage l’erreur originale : les observations partielles peuvent traverser un échec total sans être écrites par le transport. Le job existant sait persister le lot dégradé. SAVEPOINT permet de combiner transactions et observations même dans une transaction appelante. La preuve de persistance couvre fermeture/réouverture SQLite disque, pas un crash au milieu du réseau.
-
-
-## Diagnostic SEC — 2026-12-14
-
-Le registre 012 dispose implicitement d’une clé rowid SQLite. Le diagnostic utilise cette clé existante en ordre descendant, avec borne exclusive et LIMIT 5001 ; le test EXPLAIN QUERY PLAN confirme la recherche par clé entière et l’absence de tri temporaire avec curseur. Pas d’index/migration supplémentaire, ni COUNT global. Ceci est une vérification locale de plan, pas un benchmark de production.
+Official source re-examined: https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data — 10 req/s limit, declared User-Agent, targeted download, JSON index, and later corrections/withdrawals. The transport uses 150 ms between requests, without claiming to consolidate SEC corrections or to validate the live network.
 
 
-## Provenance des croisements — 2026-12-14
+## Persistent SEC resumption — 2026-12-14
 
-Le schéma news.created représente un stockage local, pas une preuve d’heure de récupération externe. insider_transactions.retrieved_at existe depuis 011. Les croisements doivent préserver ces sémantiques ; le rendu dateTimeFr null utilise déjà le badge manquant. Le navigateur applique une transformation CSS en majuscules au badge et utilise meridien_theme pour le thème.
-
-
-## Fiabilité movers — 2026-12-14
-
-hasVerifiedClose exige ticker et date de séance en plus de source/horodatage/attestation : chaque observation de la paire doit les fournir. quotes_daily.updated est une écriture locale, pas une récupération attestée. Test navigateur sur données remplies nécessaire : tableau vide masquait les liens bleus par défaut peu contrastés en sombre.
+Reference re-examined: https://www.sqlite.org/lang_upsert.html. Priority per source key updated with `ON CONFLICT DO UPDATE`, without overwriting other sources. Choice of an additive internal table rather than a parallel JSON file; integrated into the existing SQLite backups.
 
 
-## Interface diagnostic SEC — 2026-12-14
+## SEC metadata — 2026-12-14
 
-Le harnais DOM Node ne reproduisait pas FormData(form), pourtant pris en charge nativement par les navigateurs : surface corrigée explicitement pour les doubles El. Les tableaux admin peuplés imposent min-width0 sur cartes/zone résultat et minmax0 sur grille mobile ; le défilement du tableau doit rester local, pas élargir la page.
-
-
-## Politique commune de provenance — 2026-12-14
-
-Node SQLite documentation consultée https://nodejs.org/api/sqlite.html ; API utilisée db.function avec deterministic/directOnly exécutée sous v22.22.3. Les connexions brutes read-only peuvent installer une fonction de connexion sans écrire dans le fichier. Pas de vue/contrainte persistée référençant la fonction.
+SEC reference re-consulted: https://www.sec.gov/search-filings/edgar-application-programming-interfaces. The submissions JSON is compact/columnar and is not an exhaustive history in `recent`. Optional-length validation before association with accessions; a missing time zone is rejected instead of a server-dependent conversion.
 
 
-## File SEC durable — 2026-12-14
+## SEC registry — 2026-12-14
 
-Référence https://www.sqlite.org/lang_savepoint.html consultée : RELEASE interne ne committe pas une transaction externe. L’adaptateur refuse donc une transaction appelante et committe découverte/intention avant await réseau. Le test SIGKILL prouve reprise de processus dans cet environnement, pas résilience matérielle universelle.
-
-
-## Revue administrative de file SEC — 2026-12-14
-
-security.audit existant absorbe les erreurs : impropre à la revue obligatoire. secQueueAdmin insère directement un audit minimal sous le SAVEPOINT de mise à jour, sans changer globalement ce service. Le lecteur JSON ancien détruisait la socket avant réponse413 et décodait chaque chunk UTF8 isolément ; tests réels ont motivé correction.
+The circuit breaker propagates the original error: partial observations can cross a total failure without being written by the transport. The existing job can persist the degraded batch. A SAVEPOINT allows combining transactions and observations even inside a caller's transaction. The persistence proof covers closing and reopening the on-disk SQLite database, not a crash in the middle of the network call.
 
 
-## Diagnostic de rétention — 2026-12-14
+## SEC diagnostic — 2026-12-14
 
-Référence https://www.sqlite.org/pragma.html consultée pour page_size/page_count/freelist_count. Pages libres réutilisables ne valent pas espace restitué. Une lecture WAL peut impliquer fichiers auxiliaires ; ne pas promettre absence universelle d’activité moteur. Taille filesystem séparée de snapshot SQL, donc non atomique avec les lignes.
-
-
-## Respect des baux à la reprise — 2026-12-14
-
-Reprise scheduler sécurisée : recoverInterruptedJobs décide sous BEGIN IMMEDIATE et ne retire plus un bail futur ou illisible ; deferred_count rend les refus visibles. Un bail absent/expiré permet le classement recovered, avec rollback sur erreur. Trois tests52 (dont deux connexions SQLite, pas deux processus OS) et fixture06 corrigée vers expiration réelle. Dernier verify:all403tests/23suites/0échec,syntaxe188/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Pas de garantie multi-worker/exactly-once : fencing, horloge et effets externes restent ouverts ; déploiement mono-instance recommandé. Après crash avec bail futur, prévoir une nouvelle reprise après expiration si scheduler désactivé. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md.
+Registry 012 implicitly has a SQLite rowid key. The diagnostic uses this existing key in descending order, with an exclusive bound and `LIMIT 5001`; the `EXPLAIN QUERY PLAN` test confirms the integer-key lookup and no temporary sort with the cursor. No extra index or migration, and no global `COUNT`. This is a local plan check, not a production benchmark.
 
 
-## Cycle de verrou scheduler — 2026-12-14
+## Provenance of cross-referencing — 2026-12-14
 
-Acquisition alignée sur reprise : expiration illisible bloquée, pas assimilée à un abandon. Échec INSERT initial job_runs : libération du bail de notre owner et aucun handler démarré. tests53 ajoute trois tests (invalidité/expiration, registre refusé puis relance réussie, ancien owner ne supprime pas successeur). verify:all406tests/23suites/0échec,syntaxe189/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md complété. Crash entre acquisition et registre ou base indisponible peuvent laisser un bail jusqu’à expiration ; fencing/multi-processus non certifiés, mono-instance recommandé.
-
-
-## Vérification entre processus OS — 2026-12-14
-
-La fixture scheduler ne possède pas de handler standard nommé fixture : après classification recovered, nouveau lancement synthétique vérifié explicitement par IPC. SIGKILL OS réel mais expiration changée en base pour éviter attente35s ; restriction documentée et aucune fausse preuve exactementunefois.
+The `news.created` column represents local storage, not proof of the external retrieval time. `insider_transactions.retrieved_at` exists since 011. Cross-referencing must preserve these semantics; null `dateTimeFr` rendering already uses the missing-data badge. The browser applies a CSS uppercase transform to the badge and uses `aegis_theme` for the theme.
 
 
-## Fencing SQLite et quota partagé SEC — 2026-12-14
+## Movers reliability — 2026-12-14
 
-Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables main existantes hors job_locks), contrôle owner/génération/expiration/validité monotone. Scheduler renouvelle dès exécution et backoff, ne ressuscite pas bail expiré, refuse retries/succès après perte ; libération conditionnée génération. Migration014 ajoute quotaSEC partagé par base, autorisations150ms sans crédits/réservations futures ; adaptateur injecte db au client, stockage indisponible ferme les départs. SIGSTOP/SIGCONT avec expirationréelle et successeur refuse ancienwriter ; quota4processus testé à horloge contrôlée. Tests54 cinq scénarios×10répétitions=50/50 ; tests55 cinq contrôlesfence/horloge/quota/backoff. Finalverify416/23/0,syntaxe193/lint/contrats/build/smoke. Migration rollbackfixtures réindexées après premierfull5échecs. Aucun nouveaupaquet/live/baseutilisateurmigrée. Sauvegardeavantmigration014. Limites : seules connexions/schema connus et handlersscopés protégés ; fichiersvault/effetsdistants/clientsSECsansquotaDb/interbases/IP restent hors garantie, donc mono-instanceproductionrecommandé. Voir docs/SCHEDULER-FENCING-AND-QUOTA.md.
+`hasVerifiedClose` requires ticker and session date in addition to source, timestamp and attestation: each observation of the pair must provide them. `quotes_daily.updated` is a local write, not an attested retrieval. A browser test on populated data is needed: an empty table hid default blue links with low contrast in dark mode.
+
+
+## SEC diagnostic interface — 2026-12-14
+
+The Node DOM harness did not reproduce `FormData(form)`, although browsers support it natively: the surface was explicitly corrected for the El test doubles. Populated admin tables require `min-width: 0` on cards and the result area, and `minmax(0, …)` on the mobile grid; table scrolling must stay local, not widen the page.
+
+
+## Shared provenance policy — 2026-12-14
+
+Node SQLite documentation consulted: https://nodejs.org/api/sqlite.html; the `db.function` API with `deterministic`/`directOnly` was run under v22.22.3. Raw read-only connections can install a connection function without writing to the file. No view or persisted constraint references the function.
+
+
+## Durable SEC queue — 2026-12-14
+
+Reference consulted: https://www.sqlite.org/lang_savepoint.html. An internal RELEASE does not commit an outer transaction. The adapter therefore refuses a caller's transaction and commits discovery/intent before the network await. The SIGKILL test proves process recovery in this environment, not universal hardware resilience.
+
+
+## Administrative review of the SEC queue — 2026-12-14
+
+The existing `security.audit` swallows errors: unsuitable for mandatory review. `secQueueAdmin` inserts a minimal audit directly under the update SAVEPOINT, without changing this service globally. The old JSON reader destroyed the socket before the 413 response and decoded each UTF-8 chunk in isolation; real tests motivated the fix.
+
+
+## Retention diagnostic — 2026-12-14
+
+Reference consulted for `page_size`/`page_count`/`freelist_count`: https://www.sqlite.org/pragma.html. Reusable free pages are not the same as space returned. A WAL read may involve auxiliary files; do not promise universal absence of engine activity. The filesystem size is separate from the SQL snapshot, so it is not atomic with the rows.
+
+
+## Lease handling on recovery — 2026-12-14
+
+Scheduler recovery is secured: `recoverInterruptedJobs` decides under `BEGIN IMMEDIATE` and no longer removes a future or unreadable lease; `deferred_count` makes refusals visible. A missing or expired lease allows the `recovered` classification, with rollback on error. Three tests added, 52 in total (two of them use two SQLite connections, not two OS processes), and fixture 06 corrected to a real expiry. Last `verify:all`: 403 tests / 23 suites / 0 failures; syntax check 188 / lint / contracts / build / smoke. No schema, live or user database changed. No multi-worker or exactly-once guarantee: fencing, clock and external effects remain open; single-instance deployment recommended. After a crash with a future lease, plan a new recovery after expiry if the scheduler is disabled. Report: `docs/SCHEDULER-RECOVERY-SAFETY.md`.
+
+
+## Scheduler lock cycle — 2026-12-14
+
+Lock acquisition is now aligned with recovery: an unreadable expiry is blocked, not treated as an abandonment. Failure of the initial `job_runs` INSERT releases the lease held by our owner, and no handler starts. Test count now 53, with three tests added (invalid/expired lease, registry refused then successful retry, a former owner does not delete its successor). `verify:all`: 406 tests / 23 suites / 0 failures; syntax check 189 / lint / contracts / build / smoke. No schema, live or user database changed. Report `docs/SCHEDULER-RECOVERY-SAFETY.md` completed. A crash between acquisition and the registry, or an unavailable database, can leave a lease in place until it expires; fencing and multi-process behaviour are not certified; single-instance deployment recommended.
+
+
+## Cross-OS-process verification — 2026-12-14
+
+The scheduler fixture has no standard handler named `fixture`: after the `recovered` classification, a new synthetic launch is explicitly verified via IPC. A real OS SIGKILL, but the expiry was changed in the database to avoid a 35 s wait; the restriction is documented and no false exactly-once proof is claimed.
+
+
+## SEC fencing and shared quota — 2026-12-14
+
+Delivered: `writeFence.js` (AsyncLocalStorage + TEMP triggers on mutations of the existing main tables, excluding `job_locks`), with owner, generation, expiry and monotonic validity checks. The scheduler renews on execution and backoff, does not revive an expired lease, and refuses retries or successes after a loss; release is conditioned on the generation. Migration 014 adds a shared SEC quota per database: 150 ms authorisations without credits or future reservations; the adapter injects the db into the client, and unavailable storage closes departures. SIGSTOP/SIGCONT with a real expiry and a successor: the successor refuses the old writer; quota across 4 processes tested with a controlled clock. Tests 54: five scenarios × 10 repetitions = 50/50; tests 55: five fence/clock/quota/backoff checks. Final `verify`: 416 / 23 / 0, syntax check 193 / lint / contracts / build / smoke. Migration rollback fixtures reindexed after the first full run's 5 failures. No new package; no live or user database migrated. Backup before migration 014. Limits: only known connections/schema and scoped handlers are protected; vault files, remote effects, SEC clients without DB quota, cross-database and IP quotas remain outside the guarantee, so single-instance production deployment is recommended. See `docs/SCHEDULER-FENCING-AND-QUOTA.md`.

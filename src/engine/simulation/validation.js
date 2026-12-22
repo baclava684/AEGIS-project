@@ -68,10 +68,10 @@ export function chronologicalSplits(dates, {
   expanding = true,
 } = {}) {
   if (!Array.isArray(dates) || dates.some((date) => typeof date !== 'string')) {
-    throw new TypeError('dates doit être un tableau de dates ISO.');
+    throw new TypeError('dates must be an array of ISO dates.');
   }
   const unique = [...new Set(dates)].sort();
-  if (unique.length < 4) throw new RangeError('Au moins quatre séances sont requises.');
+  if (unique.length < 4) throw new RangeError('At least four trading sessions are required.');
   const foldCount = Math.max(1, Math.floor(folds));
   const gap = Math.max(0, Math.floor(embargo));
   const defaultTest = Math.max(1, Math.floor(unique.length / (foldCount + 1)));
@@ -80,7 +80,7 @@ export function chronologicalSplits(dates, {
     ? Math.max(testLength, unique.length - testLength * foldCount)
     : Math.max(1, Math.floor(trainSize));
   if (initialTrain + gap + 1 >= unique.length) {
-    throw new RangeError('Fenêtre d’apprentissage/embargo trop longue pour les données.');
+    throw new RangeError('Training/embargo window too long for the data.');
   }
   const splits = [];
   for (let fold = 0; fold < foldCount; fold += 1) {
@@ -101,7 +101,7 @@ export function chronologicalSplits(dates, {
       embargoSessions: gap,
     });
   }
-  if (!splits.length) throw new RangeError('Aucun split walk-forward réalisable.');
+  if (!splits.length) throw new RangeError('No feasible walk-forward split.');
   return splits;
 }
 
@@ -170,7 +170,7 @@ export function runWalkForwardBacktest({
   expanding = true,
   ...engineConfig
 }) {
-  if (typeof strategyFactory !== 'function') throw new TypeError('strategyFactory doit être une fonction.');
+  if (typeof strategyFactory !== 'function') throw new TypeError('strategyFactory must be a function.');
   const normalized = normalizeMarketBars(bars);
   const splits = chronologicalSplits(normalized.calendar, { folds, trainSize, testSize, embargo, expanding });
   const initialCash = engineConfig.initialCash ?? 1_000_000;
@@ -193,7 +193,7 @@ export function runWalkForwardBacktest({
       embargoSessions: split.embargoSessions,
     });
     const strategy = typeof produced === 'function' ? produced : produced?.strategy;
-    if (typeof strategy !== 'function') throw new TypeError(`strategyFactory n'a pas produit de stratégie au pli ${split.fold}.`);
+    if (typeof strategy !== 'function') throw new TypeError(`strategyFactory did not produce a strategy on fold ${split.fold}.`);
     const testStartIndex = normalized.calendar.indexOf(split.testStart);
     const warmupDate = testStartIndex > 0 ? normalized.calendar[testStartIndex - 1] : split.testStart;
     const run = runEventBacktest({
@@ -205,7 +205,7 @@ export function runWalkForwardBacktest({
       endDate: split.testEnd,
     });
     const testDaily = run.daily.filter((row) => row.date >= split.testStart && row.date <= split.testEnd);
-    if (!testDaily.length) throw new RangeError(`Pli ${split.fold} sans séance de test.`);
+    if (!testDaily.length) throw new RangeError(`Fold ${split.fold} has no test session.`);
     const foldOrders = run.orders.filter((order) => order.createdAt >= split.testStart
       || order.fills.some((fill) => fill.date >= split.testStart && fill.date <= split.testEnd));
     const foldFills = run.fills.filter((fill) => fill.date >= split.testStart && fill.date <= split.testEnd);
@@ -240,7 +240,7 @@ export function runWalkForwardBacktest({
 
   const oosMetrics = metricsForDaily(oosDaily, initialCash, oosOrders, oosFills, engineConfig.riskFreeRatePct ?? null);
   return {
-    model: 'meridien-walk-forward',
+    model: 'aegis-walk-forward',
     version: '1.0.0',
     mode: 'research_backtest_only',
     real_orders_enabled: false,
@@ -261,9 +261,9 @@ export function runWalkForwardBacktest({
       metrics: oosMetrics,
     },
     limitations: [
-      'Les fenêtres de test sont chronologiques et ne sont jamais utilisées pour reconstruire la stratégie du pli.',
-      'Le chaînage des rendements suppose un réinvestissement intégral et un capital identique à chaque pli.',
-      'Les métriques hors échantillon restent historiques et ne constituent pas une prévision.',
+      'The test windows are chronological and are never used to rebuild the strategy for the fold.',
+      'Chaining the returns assumes full reinvestment and identical capital on each fold.',
+      'Out-of-sample metrics remain historical and do not constitute a forecast.',
     ],
   };
 }
@@ -275,7 +275,7 @@ export function parameterGrid(grid) {
   let combinations = [{}];
   for (const key of keys) {
     const values = grid[key];
-    if (!Array.isArray(values) || !values.length) throw new RangeError(`Grille vide pour ${key}.`);
+    if (!Array.isArray(values) || !values.length) throw new RangeError(`Empty grid for ${key}.`);
     combinations = combinations.flatMap((combination) => values.map((value) => ({ ...combination, [key]: value })));
   }
   return combinations;
@@ -306,11 +306,11 @@ export function runParameterSensitivity({
   endDate = null,
   ...engineConfig
 }) {
-  if (typeof strategyFactory !== 'function') throw new TypeError('strategyFactory doit être une fonction.');
+  if (typeof strategyFactory !== 'function') throw new TypeError('strategyFactory must be a function.');
   const combinations = parameterGrid(grid);
   const trials = combinations.map((parameters) => {
     const strategy = strategyFactory(parameters);
-    if (typeof strategy !== 'function') throw new TypeError('strategyFactory doit renvoyer une stratégie.');
+    if (typeof strategy !== 'function') throw new TypeError('strategyFactory must return a strategy.');
     const run = runEventBacktest({ bars, strategy, ...engineConfig, startDate, endDate });
     return { parameters, status: run.status, metrics: Object.fromEntries(TEST_METRICS.map((key) => [key, run.metrics[key]])) };
   });
@@ -319,20 +319,20 @@ export function runParameterSensitivity({
     metricDistribution(trials.map((trial) => trial.metrics[key])),
   ]));
   return {
-    model: 'meridien-parameter-sensitivity',
+    model: 'aegis-parameter-sensitivity',
     version: '1.0.0',
     mode: 'research_backtest_only',
     real_orders_enabled: false,
     trials,
     summary,
-    warning: 'Ne pas retenir le meilleur point de grille comme performance attendue : il maximise souvent le surapprentissage. Privilégier les zones stables et confirmer hors échantillon.',
+    warning: 'Do not take the best grid point as expected performance: it often maximizes overfitting. Prefer stable regions and confirm out of sample.',
   };
 }
 
 /** Sensibilité aux frais, au slippage et à la liquidité sur les mêmes barres. */
 export function runCostSensitivity({ bars, strategyFactory, scenarios, ...engineConfig }) {
-  if (typeof strategyFactory !== 'function') throw new TypeError('strategyFactory doit être une fonction.');
-  if (!Array.isArray(scenarios) || !scenarios.length) throw new RangeError('Au moins un scénario de coût est requis.');
+  if (typeof strategyFactory !== 'function') throw new TypeError('strategyFactory must be a function.');
+  if (!Array.isArray(scenarios) || !scenarios.length) throw new RangeError('At least one cost scenario is required.');
   const results = scenarios.map((scenario) => {
     const { name = 'scenario', ...costConfig } = scenario;
     const strategy = strategyFactory(scenario);
@@ -345,7 +345,7 @@ export function runCostSensitivity({ bars, strategyFactory, scenarios, ...engine
     };
   });
   return {
-    model: 'meridien-cost-sensitivity',
+    model: 'aegis-cost-sensitivity',
     version: '1.0.0',
     mode: 'research_backtest_only',
     real_orders_enabled: false,
@@ -358,13 +358,13 @@ export function runCostSensitivity({ bars, strategyFactory, scenarios, ...engine
  * sont calculés contre la variante de référence sur les mêmes barres/coûts.
  */
 export function runAblationStudy({ bars, variants, baseline = null, ...engineConfig }) {
-  if (!variants || !Object.keys(variants).length) throw new RangeError('Au moins une variante est requise.');
+  if (!variants || !Object.keys(variants).length) throw new RangeError('At least one variant is required.');
   const names = Object.keys(variants);
   const reference = baseline || names[0];
-  if (!variants[reference]) throw new RangeError(`Variante de référence inconnue : ${reference}.`);
+  if (!variants[reference]) throw new RangeError(`Unknown reference variant: ${reference}.`);
   const runs = {};
   for (const [name, factory] of Object.entries(variants)) {
-    if (typeof factory !== 'function') throw new TypeError(`Variante ${name} invalide.`);
+    if (typeof factory !== 'function') throw new TypeError(`Invalid variant ${name}.`);
     const strategy = factory();
     const run = runEventBacktest({ bars, strategy, ...engineConfig });
     runs[name] = {
@@ -383,7 +383,7 @@ export function runAblationStudy({ bars, variants, baseline = null, ...engineCon
     ])),
   ]));
   return {
-    model: 'meridien-ablation',
+    model: 'aegis-ablation',
     version: '1.0.0',
     mode: 'research_backtest_only',
     real_orders_enabled: false,
@@ -487,7 +487,7 @@ export function buildRunCard({
   notes = [],
   now = new Date().toISOString(),
 }) {
-  if (!run || !run.metrics) throw new TypeError('run est requis.');
+  if (!run || !run.metrics) throw new TypeError('run is required.');
   const identity = createHash('sha256').update(JSON.stringify({
     strategyName,
     parameters,
@@ -495,7 +495,7 @@ export function buildRunCard({
     config: run.config,
   })).digest('hex').slice(0, 16);
   return {
-    schema: 'meridien-run-card/v1',
+    schema: 'aegis-run-card/v1',
     run_id: `run_${identity}`,
     created_at: now,
     mode: 'research_backtest_only',
@@ -509,9 +509,9 @@ export function buildRunCard({
     warnings: run.warnings,
     notes,
     limitations: [
-      'Simulation historique, sans exécution réelle ni garantie de liquidité future.',
-      'Les prix doivent être ajustés des opérations sur titres en amont.',
-      'Les performances ne sont pas des prévisions ; toute réutilisation exige une validation hors échantillon.',
+      'Historical simulation, with no real execution and no guarantee of future liquidity.',
+      'Prices must be adjusted for corporate actions upstream.',
+      'Performance figures are not forecasts; any reuse requires out-of-sample validation.',
     ],
   };
 }

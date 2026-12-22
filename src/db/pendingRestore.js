@@ -31,9 +31,9 @@ export function listSnapshots(config) {
 
 /** Nom strict (aucun chemin) d'une sauvegarde existante → chemin absolu. */
 export function resolveSnapshot(config, name) {
-  if (typeof name !== 'string' || !SNAPSHOT_PATTERN.test(name)) throw Object.assign(new Error('Sauvegarde inconnue.'), { statusCode: 400 });
+  if (typeof name !== 'string' || !SNAPSHOT_PATTERN.test(name)) throw Object.assign(new Error('Unknown backup.'), { statusCode: 400 });
   const file = path.join(snapshotDir(config), name);
-  if (!fs.existsSync(file)) throw Object.assign(new Error('Sauvegarde introuvable.'), { statusCode: 404 });
+  if (!fs.existsSync(file)) throw Object.assign(new Error('Backup not found.'), { statusCode: 404 });
   return file;
 }
 

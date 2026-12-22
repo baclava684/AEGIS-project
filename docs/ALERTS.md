@@ -1,132 +1,132 @@
-# Alertes de marché
+# Market alerts
 
-Date : 15 décembre 2026 · migration `017_market_alerts` · cahier des charges §5.5.
+Date: 15 December 2026 · migration `017_market_alerts` · specification §5.5.
 
-## Avant / après
+## Before / after
 
-**Avant** : `/movers` classait les variations locales, sans règle personnelle, sans notification ni
-historique d'alertes.
+**Before**: `/movers` ranked local price changes, with no personal rule, no notification and no alert
+history.
 
-**Après** :
+**After**:
 
-- `src/engine/alerts.js` : trois types de règles —
-  - `price_change_pct` : variation ≥ seuil (hausse, baisse ou les deux) entre les deux dernières
-    observations éligibles ;
-  - `volume_ratio` : volume ≥ k × moyenne des `lookback` observations précédentes (5 à 60) ;
-  - `price_cross` : clôture qui franchit un niveau (au-dessus/en dessous), symbole obligatoire.
-- Périmètre : un symbole ou la watchlist au moment de l'évaluation.
-- Données : cours locaux éligibles uniquement (démonstration et non vérifiés exclus) ; séances clôturées
-  seulement ; observation de plus de 4 jours ignorée (données retardées) ; historique insuffisant compté,
-  jamais complété ; règles des clés révoquées ignorées.
-- Anti-doublon : (règle, titre, date d'observation) unique ; réévaluer est idempotent.
-- Chaque déclenchement conserve les deux observations comparées, leur source, l'attestation de clôture,
-  l'écart en jours, les paramètres et la mention explicite qu'aucune cause n'est attribuée.
-- Isolation : règles et déclenchements appartiennent à la clé API qui les crée ; une autre clé obtient 404.
-- Job `evaluate_alerts` (toutes les 5 min, 09:05–18:00 en semaine) et évaluation manuelle limitée à 6/min.
-- API `/api/v1/alerts/*` (7 routes, `openapi.yaml`), page `/alertes` (groupe « Signaux »), FR/EN.
+- `src/engine/alerts.js`: three rule types —
+  - `price_change_pct`: change ≥ threshold (up, down or both) between the last two
+    eligible observations;
+  - `volume_ratio`: volume ≥ k × average of the previous `lookback` observations (5 to 60);
+  - `price_cross`: close that crosses a level (above/below), symbol mandatory.
+- Scope: one symbol, or the watchlist at evaluation time.
+- Data: eligible local prices only (demo and unverified excluded); closed trading sessions
+  only; observation older than 4 days ignored (delayed data); insufficient history counted,
+  never filled in; rules of revoked keys ignored.
+- Deduplication: (rule, stock, observation date) unique; re-evaluating is idempotent.
+- Each trigger keeps the two compared observations, their source, the close attestation,
+  the gap in days, the parameters and the explicit statement that no cause is attributed.
+- Isolation: rules and triggers belong to the API key that creates them; another key gets 404.
+- `evaluate_alerts` job (every 5 min, 09:05–18:00 on weekdays) and manual evaluation limited to 6/min.
+- `/api/v1/alerts/*` API (7 routes, `openapi.yaml`), `/alertes` page ("Signals" group), FR/EN.
 
-## Extension : déclarations d'initiés (migration 018)
+## Extension: insider filings (migration 018)
 
-- `insider_filing` : nouvelle déclaration SEC Form 4 déposée dans les `window_days` derniers jours (1–30),
-  filtrable par codes (P achat, S vente, A attribution, M exercice, F retenue fiscale, G don) ; un
-  déclenchement par date de dépôt, regroupant les déclarations du jour (dédupliquées par accession).
-- `insider_cluster` : au moins `min_owners` déclarants distincts (2–20) dans `window_days` (1–90) ; nouveau
-  déclenchement seulement quand un dépôt plus récent prolonge le regroupement.
-- Chaque déclenchement expose déclarants et fonctions, codes, dates d'opération et de dépôt (distinctes),
-  dépôt amendé 4/A, liens Form 4 (hôte `www.sec.gov` uniquement), et la mention qu'aucune opération n'est
-  qualifiée de positive, négative ou suspecte. Sources de démonstration exclues.
-- Migration 018 : reconstruction ordonnée (sauvegarde des déclenchements, table enfant retirée avant la
-  parente) pour élargir le `CHECK` sans suppression en cascade ; rollback retirant seulement les règles
-  d'initiés. Testé (suite 61, test 7).
+- `insider_filing`: new SEC Form 4 filing submitted in the last `window_days` days (1–30),
+  filterable by code (P purchase, S sale, A award, M exercise, F tax withholding, G gift); one
+  trigger per filing date, grouping that day's filings (deduplicated by accession).
+- `insider_cluster`: at least `min_owners` distinct filers (2–20) within `window_days` (1–90); a new
+  trigger only when a more recent filing extends the cluster.
+- Each trigger exposes filers and roles, codes, transaction and filing dates (distinct),
+  amended 4/A filing, Form 4 links (host `www.sec.gov` only), and the statement that no transaction is
+  described as positive, negative or suspicious. Demo sources excluded.
+- Migration 018: ordered rebuild (backup of triggers, child table removed before the
+  parent) to widen the `CHECK` without cascading deletion; rollback removing only the
+  insider rules. Tested (suite 61, test 7).
 
-## Extension : élus, délais de déclaration, dividendes (migration 019)
+## Extension: elected officials, filing delays, dividends (migration 019)
 
-- `political_transaction` : transactions d'élus publiées dans la fenêtre (version courante seulement) ;
-  fourchette déclarée affichée telle quelle (jamais de montant exact), dates d'opération, de dépôt et de
-  publication distinctes, délai de déclaration, statut de vérification, lien vers le document officiel.
-- `disclosure_delay` : délai opération → dépôt supérieur à un seuil (initiés, élus ou les deux), dédoublonné
-  par dépôt ; « un délai long n'est pas, en soi, une irrégularité ».
-- `dividend_event` : ex-date connue dans l'horizon choisi ; annulés et événements non encore connus à la
-  date d'évaluation exclus.
-- Badge de navigation : « Alertes (N) » avec libellé accessible, rafraîchi à chaque rendu de la page.
-- Migration 019 : même reconstruction ordonnée que 018 ; le test 018 ne dépend plus des migrations suivantes.
+- `political_transaction`: elected officials' transactions published within the window (current version only);
+  declared range shown as is (never an exact amount), distinct transaction, filing and
+  publication dates, filing delay, verification status, link to the official document.
+- `disclosure_delay`: transaction → filing delay above a threshold (insiders, elected officials or both), deduplicated
+  by filing; "a long delay is not, in itself, an irregularity".
+- `dividend_event`: ex-date known within the chosen horizon; cancelled events and events not yet known at the
+  evaluation date excluded.
+- Navigation badge: "Alerts (N)" with an accessible label, refreshed at each render of the page.
+- Migration 019: same ordered rebuild as 018; the 018 test no longer depends on later migrations.
 
-## Dividendes : consolidation par ex-date et concordance des sources (15/12/2026)
+## Dividends: consolidation by ex-date and source agreement (15/12/2026)
 
-**Défaut corrigé.** La clé d'unicité des événements est (règle, ticker, date). Quand deux lignes partageaient
-une ex-date — deux sources, ou un versement ordinaire et un exceptionnel d'une même source — seule la première
-déclenchait ; les suivantes étaient comptées comme doublons et disparaissaient. Désormais, les lignes d'une
-ex-date sont consolidées avec la règle de l'onglet Dividendes (`consolidatePayments`) : versements d'une même
-source additionnés, sources comparées entre elles.
+**Defect fixed.** The event uniqueness key is (rule, ticker, date). When two rows shared
+an ex-date — two sources, or an ordinary and a special payment from the same source — only the first
+triggered; the following ones were counted as duplicates and disappeared. From now on, the rows of an
+ex-date are consolidated with the rule of the Dividends tab (`consolidatePayments`): payments from the same
+source added together, sources compared with each other.
 
-- `details.concordance` : `single_source`, `concordant` (≥ 2 sources distinctes, même montant au millionième et
-  même devise) ou `divergent`. En cas de divergence, `details.amount` est `null` et `details.sources` liste le
-  montant de chaque source : aucun montant n'est choisi à la place de l'utilisateur.
-- Paramètre `sources` : `any` (défaut, comportement des règles existantes), `concordant`, `divergent`.
-- `measured_value` vaut désormais le nombre de jours avant l'ex-date (comparé à `threshold` = horizon). Le
-  montant est dans `details.amount`. Les événements enregistrés avant ce changement gardent leur ancienne
-  valeur (le montant) ; l'interface lit le montant dans les détails pour les deux.
-- « Distinctes » ne veut pas dire « indépendantes » : deux fournisseurs peuvent reprendre la même origine.
-  L'interface le précise.
-- Test : `tests/61-alerts.test.js` (« une ex-date à plusieurs lignes ») — trois ex-dates (concordante,
-  divergente, deux versements d'une source), zéro faux doublon, filtres `concordant`/`divergent`.
+- `details.concordance`: `single_source`, `concordant` (≥ 2 distinct sources, same amount to the millionth and
+  same currency) or `divergent`. In case of divergence, `details.amount` is `null` and `details.sources` lists the
+  amount from each source: no amount is chosen on the user's behalf.
+- `sources` parameter: `any` (default, behaviour of existing rules), `concordant`, `divergent`.
+- `measured_value` is now the number of days before the ex-date (compared with `threshold` = horizon). The
+  amount is in `details.amount`. Events recorded before this change keep their old
+  value (the amount); the interface reads the amount from the details for both.
+- "Distinct" does not mean "independent": two providers may relay the same origin.
+  The interface states this.
+- Test: `tests/61-alerts.test.js` (case of an ex-date with several rows) — three ex-dates (concordant,
+  divergent, two payments from one source), zero false duplicates, `concordant`/`divergent` filters.
 
-## Revue indépendante
+## Independent review
 
-Aucune fuite entre propriétaires ni injection. Défauts vérifiés, corrigés et testés (suite 61, test 5) :
+No leak between owners and no injection. Defects verified, fixed and tested (suite 61, test 5):
 
-1. **Déclenchement figé sur un cours intrajournalier** : la ligne du jour est réécrite pendant la séance,
-   et l'anti-doublon empêchait toute correction → seule une séance clôturée est évaluée (ligne du jour
-   ignorée tant que sa clôture n'est pas attestée, compteur `session_not_closed`).
-2. **Règles de clés révoquées évaluées sans fin** → seules les règles de clés actives sont évaluées ;
-   « local-demo » seulement en démonstration explicite (`REQUIRE_AUTH_FOR_WRITES=false`).
-3. **Arrondi flottant** : 100 → 101,1 n'atteignait pas un seuil de 1,1 % → tolérance de 1e-9.
-4. **Franchissement asymétrique au niveau exact** → changement d'état : au-dessus = de < niveau à ≥ niveau ;
-   en dessous = de ≥ niveau à < niveau.
-5. **Audit et quota** : marquage lu et évaluation manuelle désormais audités ; l'évaluation a son propre quota
-   (6/min) au lieu de partager celui des autres écritures.
-6. Interface : seuil de volume affiché « × k », troncature de l'historique signalée.
+1. **Trigger frozen on an intraday price**: the current day's row is rewritten during the session,
+   and deduplication prevented any correction → only a closed session is evaluated (the current day's row
+   is ignored until its close is attested, `session_not_closed` counter).
+2. **Rules of revoked keys evaluated forever** → only rules of active keys are evaluated;
+   "local-demo" only in explicit demo mode (`REQUIRE_AUTH_FOR_WRITES=false`).
+3. **Floating-point rounding**: 100 → 101.1 did not reach a 1.1% threshold → tolerance of 1e-9.
+4. **Asymmetric crossing at the exact level** → change of state: above = from < level to ≥ level;
+   below = from ≥ level to < level.
+5. **Audit and quota**: mark-as-read and manual evaluation now audited; evaluation has its own quota
+   (6/min) instead of sharing that of other writes.
+6. Interface: volume threshold shown as "× k", history truncation reported.
 
-Non corrigé (documenté) : en démonstration, tous les visiteurs anonymes partagent le propriétaire
-« local-demo » ; un volume historique stocké à 0 au lieu de null abaisse la moyenne ; une correction
-ultérieure d'un cours antérieur ne réécrit pas un déclenchement déjà enregistré.
+Not fixed (documented): in demo mode, all anonymous visitors share the "local-demo"
+owner; a historical volume stored as 0 instead of null lowers the average; a later
+correction of an earlier price does not rewrite an already recorded trigger.
 
-## Vérification
+## Verification
 
-- `node --test tests/61-alerts.test.js` : validation stricte (12 entrées invalides), déclenchements exacts
-  (+10 %, −6 %, volume × 5, franchissement), démonstration exclue, anti-doublon, données anciennes,
-  historique insuffisant, isolation lecture/écriture/lecture marquée, cascade de suppression, limite de 50
-  règles ; API 401/403/404, propriété par clé, CSRF de session, audit, page servie.
-- Tests 11 et 13 : 18 jobs, fenêtre du nouveau job (samedi → lundi 09:05).
-- `tests/browser/alerts.cjs` sur instance isolée (cours `fixture:browser-check`, non réels) : invitation à se
-  connecter sans session, champs selon le type, création, évaluation (AIR.PA +6 % et MC.PA −6 %
-  déclenchent, ASML.AS +1 % non), réévaluation sans doublon, lecture, suppression non confirmée sans
-  écriture ; axe WCAG 2.2 AA, 1440/390 px, thèmes clair et sombre — `docs/verification/alerts-browser.json`.
+- `node --test tests/61-alerts.test.js`: strict validation (12 invalid inputs), exact triggers
+  (+10%, −6%, volume × 5, crossing), demo excluded, deduplication, old data,
+  insufficient history, read/write/mark-as-read isolation, cascading deletion, limit of 50
+  rules; API 401/403/404, ownership by key, session CSRF, audit, page served.
+- Tests 11 and 13: 18 jobs, window of the new job (Saturday → Monday 09:05).
+- `tests/browser/alerts.cjs` on an isolated instance (`fixture:browser-check` prices, not real): invitation to
+  sign in without a session, fields by type, creation, evaluation (AIR.PA +6% and MC.PA −6%
+  trigger, ASML.AS +1% does not), re-evaluation with no duplicate, mark as read, unconfirmed deletion with no
+  write; axe WCAG 2.2 AA, 1440/390 px, light and dark themes — `docs/verification/alerts-browser.json`.
 
-## Limites
+## Limitations
 
-- Univers local seulement : aucune alerte sur des titres non suivis ou sans cours éligibles.
-- Pas de notification hors application (courriel, push). Le badge de navigation est livré (migration 019).
-- Concordance limitée aux dividendes : les dépôts d'initiés et d'élus n'ont qu'une source officielle chacun
-  dans le dépôt (SEC, House Clerk/Sénat), il n'y a donc rien à rapprocher automatiquement.
-- Pas de rapprochement automatique avec des actualités (corrélation ≠ causalité).
+- Local universe only: no alert on stocks that are not followed or have no eligible prices.
+- No notification outside the application (email, push). The navigation badge is delivered (migration 019).
+- Agreement limited to dividends: insider and elected officials' filings each have only one official source
+  in the repository (SEC, House Clerk/Senate), so there is nothing to reconcile automatically.
+- No automatic matching with news (correlation ≠ causation).
 
-## Moniteurs : sortie de bande, publications AMF, santé des jobs (migration 032, 21/12/2026)
+## Monitors: band exit, AMF publications, job health (migration 032, 21/12/2026)
 
-- `forecast_band_exit` : la clôture **sort** de la bande P10–P90 de la dernière prévision ouverte et non échue du
-  titre (filtres `side` et `horizon`). Changement d'état comme `price_cross` : un déclenchement par sortie, pas un
-  par séance hors bande. Si la prévision a été émise après la séance précédente, celle-ci compte comme « dans la
-  bande » (la bande est construite autour du cours de référence). `threshold` = borne franchie, `details.forecast`
-  = identifiant, horizon, émission, échéance, P10/P50/P90. Rappel affiché : une prévision est jugée à l'échéance ;
-  une sortie temporaire ne l'invalide pas.
-- `regulatory_publication` : publications réglementaires AMF (`regulatory_publications`, Licence Ouverte) du titre
-  dans la fenêtre, regroupées par date de publication, filtrables par code de catégorie AMF ; lien vers le document
-  officiel. Sa présence ne dit rien de son contenu.
-- `job_health` (scope `admin:jobs`, sans ticker) : le planificateur appelle `recordJobHealthEvents` à chaque
-  exécution en échec (ou dégradée si `include_degraded`) ; un déclenchement par (règle, job, jour) ; message
-  d'erreur déjà masqué par le planificateur puis assaini (URL et jetons). Ignoré par l'évaluation de marché.
-- **Défaut corrigé** : les alertes de cours (`price_change_pct`, `volume_ratio`, `price_cross`) et d'initiés
-  étaient enregistrées sans rejoindre `new_events` ; elles n'atteignaient donc jamais les webhooks. Toutes les
-  insertions passent désormais par la même fonction.
-- Migration 032 : reconstruction ordonnée identique à 018/019 ; rollback retirant seulement les trois nouveaux types
+- `forecast_band_exit`: the close **leaves** the P10–P90 band of the stock's latest open, unmatured
+  forecast (`side` and `horizon` filters). A change of state like `price_cross`: one trigger per exit, not one
+  per session outside the band. If the forecast was issued after the previous session, that session counts as "inside the
+  band" (the band is built around the reference price). `threshold` = bound crossed, `details.forecast`
+  = identifier, horizon, issue, maturity, P10/P50/P90. Reminder displayed: a forecast is judged at maturity;
+  a temporary exit does not invalidate it.
+- `regulatory_publication`: AMF regulatory publications (`regulatory_publications`, Licence Ouverte) on the stock
+  within the window, grouped by publication date, filterable by AMF category code; link to the official
+  document. Its presence says nothing about its content.
+- `job_health` (scope `admin:jobs`, no ticker): the scheduler calls `recordJobHealthEvents` on each
+  failed run (or degraded run if `include_degraded`); one trigger per (rule, job, day); error
+  message already masked by the scheduler and then sanitised (URLs and tokens). Ignored by market evaluation.
+- **Defect fixed**: price alerts (`price_change_pct`, `volume_ratio`, `price_cross`) and insider alerts
+  were recorded without joining `new_events`; they therefore never reached the webhooks. All
+  insertions now go through the same function.
+- Migration 032: ordered rebuild identical to 018/019; rollback removing only the three new types
   (suite 109).

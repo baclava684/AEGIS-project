@@ -1,4 +1,4 @@
-# Technical Debt — Méridien
+# Technical Debt — AEGIS
 
 - **Date**: 2026-12-14 (OPERATION OVERDRIVE V8, Phase 1 — Discovery)
 - **Source**: `docs/LIMITATIONS-ROADMAP.md`, `docs/SESSION-NOTES.md`, code inspection
@@ -13,8 +13,8 @@
 - **Impact**: The bench measures **distribution** (coverage, interval score), not **direction**. The score tilt has no demonstrated predictive value (L15).
 - **Mitigation**: ADR-013 neutralized sector layer. Insider/political data (V7) could provide the missing timestamped signals.
 - **Exit criteria**: Directional rate > 50% with block CI excluding 50%, on timestamped data without leakage.
-- **Mesure du 2026-12-21** (`docs/DIRECTION-REPORT-2026-12-21.md`) : 528 titres parisiens, 10 ans, point-in-time. Exactitude équilibrée du modèle de production 50,3 % [49,8 ; 50,9] (30 j), 50,2 % [49,4 ; 51,0] (90 j), 50,0 % [48,8 ; 51,2] (180 j) : **ne bat pas le hasard**, ni la meilleure règle constante. Critère de sortie non atteint.
-- **Décision ADR-019** : appels `acheter`/`vendre` retirés (→ `surveiller`, motif tracé) tant que `DIRECTIONAL_SIGNAL_VALIDATED` n'est pas justifié par un nouveau rapport. La dette de *validation* reste ouverte ; la dette de *crédibilité* (afficher un appel non validé) est soldée.
+- **Measurement on 2026-12-21** (`docs/DIRECTION-REPORT-2026-12-21.md`): 528 Paris-listed stocks, 10 years, point-in-time. Balanced accuracy of the production model 50.3% [49.8; 50.9] (30 d), 50.2% [49.4; 51.0] (90 d), 50.0% [48.8; 51.2] (180 d): **does not beat chance**, nor the best constant rule. Exit criterion not met.
+- **ADR-019 decision**: `acheter`/`vendre` (buy/sell) calls withdrawn (→ `surveiller`, i.e. monitor, reason recorded) until `DIRECTIONAL_SIGNAL_VALIDATED` is justified by a new report. The *validation* debt remains open; the *credibility* debt (displaying an unvalidated call) is settled.
 
 ### TD-002: No Close Attestation from Live Connectors
 - **Severity**: High
@@ -22,10 +22,10 @@
 - **Impact**: Automatic resolution requires attested close ≥1 hour after normal local close. Without attestation, forecasts remain pending.
 - **Mitigation**: Explicitly documented; manual resolution preserved but excluded from calibration.
 - **Exit criteria**: Licensed data provider with attestation, or operator-provided proof workflow.
-- **État réel (2026-12-21) — l'énoncé ci-dessus est périmé** : une attestation automatique *mono-source* existe (`attestClose`, ≥ 1 h après la clôture) ; les 1 211 266 cours réels en base sont attestés ainsi. Sa limite est d'être déclarative : elle a attesté 444 barres fantômes du 2019-12-25 (désormais filtrées par le calendrier, TD-018).
-- **Corrigé** : en mode `QUOTE_FETCH_MODE=consensus`, la clôture recoupée était enregistrée **sans** attestation (inutilisable pour résolutions et backtests). Elle est désormais attestée seulement si ≥ 2 fournisseurs **distincts** concordent (`attestConsensusClose`, fournisseurs et écart nommés) ; une clôture contestée reste non attestée.
-- **Constat d'exploitation** : Stooq (source `quotes_primary` et repli d'historique) répond désormais par une page anti-robot (preuve de travail JavaScript). Le connecteur échoue proprement et bascule sur Yahoo, mais il n'existe plus de seconde source gratuite : un recoupement réel exige une clé fournisseur (Tiingo, EODHD, FMP… déjà pris en charge). Contourner la protection n'est pas envisagé.
-- **Reste** : aucune mesure empirique de la fiabilité mono-source contre une source indépendante n'a pu être faite ici (aucune seconde source joignable) ; à faire dès qu'une clé fournisseur est configurée.
+- **Current state (2026-12-21): the statement above is outdated**: a single-source automatic attestation exists (`attestClose`, ≥ 1 h after the close); all 1,211,266 real prices in the database are attested this way. Its limit is that it is declarative: it attested 444 phantom bars from 2019-12-25 (now filtered by the calendar, TD-018).
+- **Fixed**: in `QUOTE_FETCH_MODE=consensus` mode, the cross-checked close was stored **without** attestation (unusable for resolutions and backtests). It is now attested only if ≥ 2 **distinct** providers agree (`attestConsensusClose`, providers and gap named); a disputed close remains unattested.
+- **Operational finding**: Stooq (`quotes_primary` source and history fallback) now answers with an anti-bot page (JavaScript proof of work). The connector fails cleanly and falls back to Yahoo, but there is no longer a second free source: a real cross-check requires a provider key (Tiingo, EODHD, FMP… already supported). Bypassing the protection is not considered.
+- **Remaining**: no empirical measurement of single-source reliability against an independent source could be made here (no second source reachable); to do as soon as a provider key is configured.
 
 ---
 
@@ -76,7 +76,7 @@
 - **Impact**: On 41 windows, HRP Sharpe advantage vs free rules not distinguishable from noise.
 - **Mitigation**: Documented.
 - **Exit criteria**: Bootstrap CIs non-overlapping, or documented abandonment of Sharpe criterion for (RC dispersion, turnover) pair.
-- **Outil livré (2026-12-21)** : `src/engine/backtestSweep.js`, `GET /api/v1/strategies/{slug}/sweep`, bouton « Balayage » de la page Stratégies. Grille rééquilibrage × coûts, écart de Sharpe **apparié** par bootstrap par blocs (plus puissant que la comparaison d'IC séparés) contre buy-and-hold et 1/N, Sharpe déflaté et PBO. Mesure sur 5 grandes valeurs parisiennes (2021-2026, 1 281 séances) : aucune configuration ne se distingue du buy-and-hold ni de 1/N ; 1/N affiche un Sharpe supérieur de 0,15 mais non distinguable (IC [−0,38 ; +0,07]). La dette reste ouverte pour les stratégies du moteur : l'outil permet désormais de trancher stratégie par stratégie.
+- **Tool delivered (2026-12-21)**: `src/engine/backtestSweep.js`, `GET /api/v1/strategies/{slug}/sweep`, the “Sweep” button on the Strategies page. Rebalancing × cost grid, paired Sharpe gap by block bootstrap (more powerful than comparing separate CIs) against buy-and-hold and 1/N, deflated Sharpe and PBO. Measured on 5 large Paris-listed stocks (2021–2026, 1,281 trading sessions): no configuration is distinguishable from buy-and-hold or 1/N; 1/N shows a Sharpe 0.15 higher but not distinguishable (CI [−0.38; +0.07]). The debt remains open for the engine's strategies: the tool now makes it possible to decide strategy by strategy.
 
 ### TD-009: Risk Contribution Dispersion Higher with HRP (L3)
 - **Severity**: Medium
@@ -124,10 +124,10 @@
 - **Mitigation**: Documented.
 - **Exit criteria**: Registry fed with real expired forecasts; integration decision on evidence.
 
-### TD-015: No Root LICENSE (L7) — résolu (2026-12-15)
+### TD-015: No Root LICENSE (L7) — resolved (2026-12-15)
 - **Severity**: Low (legal)
 - **Description**: Repository had no project-wide license. `THIRD_PARTY_NOTICES.md` covered only listed components.
-- **Resolution**: `LICENSE` (MIT, copyright 2026 baclava684) ajouté à la racine, `package.json` déclare `"license": "MIT"`, README et `docs/LICENSE-ANALYSIS.md` mis à jour ; les notices tierces (Vibe-Trading MIT, statsmodels BSD-3) restent dans `THIRD_PARTY_NOTICES.md`. Test de garde : `tests/78-repo-hygiene.test.js`.
+- **Resolution**: `LICENSE` (MIT, copyright 2026 baclava684) added at the root; `package.json` declares `"license": "MIT"`; README and `docs/LICENSE-ANALYSIS.md` updated; third-party notices (Vibe-Trading MIT, statsmodels BSD-3) remain in `THIRD_PARTY_NOTICES.md`. Guard test: `tests/78-repo-hygiene.test.js`.
 
 ---
 
@@ -153,7 +153,7 @@
 - **Impact**: Expired holiday maturity generally pending; proof and calendar require human review.
 - **Mitigation**: Documented.
 - **Exit criteria**: Full exchange holiday calendar integration.
-- **Résolu pour les places suivies (2026-12-21)** : `src/engine/exchangeCalendar.js` (Euronext Paris/Amsterdam, Xetra, Borsa Italiana, LSE ; Pâques calculé, substitutions britanniques, fermetures exceptionnelles listées, séances écourtées des 24 et 31 décembre). Branché sur `expectedClosingDate` (échéance d'un jour férié → séance suivante), `hasVerifiedClose` (clôture écourtée, aucune attestation un jour férié) et l'ingestion d'historique (barres fantômes écartées). Vérifié contre 10 ans de séances parisiennes en base (aucun écart, hors 444 barres fantômes Yahoo du 2019-12-25 désormais filtrées ; purge : `npm run db:purge-holiday-bars`). Reste : fermetures exceptionnelles futures à ajouter à la main ; places non listées (US, Suisse…) gardent le report week-end seul.
+- **Resolved for tracked exchanges (2026-12-21)**: `src/engine/exchangeCalendar.js` (Euronext Paris/Amsterdam, Xetra, Borsa Italiana, LSE; Easter computed, British substitute holidays, listed exceptional closures, shortened sessions on 24 and 31 December). Wired into `expectedClosingDate` (maturity on a holiday → next session), `hasVerifiedClose` (shortened close, no attestation on a holiday) and history ingestion (phantom bars discarded). Verified against 10 years of Paris sessions in the database (no gap, except the 444 Yahoo phantom bars of 2019-12-25, now filtered; purge: `npm run db:purge-holiday-bars`). Remaining: future exceptional closures must be added by hand; unlisted exchanges (US, Switzerland…) keep only the weekend roll-forward.
 
 ---
 
@@ -187,129 +187,121 @@ All other debt is **documented and accepted** — the project explicitly chose h
 *Tech debt report completed 2026-12-14.*
 
 
-## Mise à jour — 2026-12-14, tranche 5.1
+## Update — 2026-12-14, slice 5.1
 
-Dette insider : pas de consolidation 4/A, pas de rattrapage historique, extraction XML limitée, pas de XML brut, heure EDGAR précise absente, budget global/annulation scheduler absent, pagination UI et audit visuel à compléter.
-
-
-## Dette après intégration V8
-
-Résolus dans la tranche : splash bloquant, scroll des tableaux non accessible au
-clavier, contraste des boutons sans variante, idempotence insider avec NULL,
-compteurs de migration/jobs/MCP obsolètes et descriptions YAML inline ambiguës.
-
-Dette ajoutée/assumée : extraction XML SEC limitée, amendements/historique et heures
-précises incomplets ; catalogue HATVP métadonnées seulement ; imports US humains
-sans OCR ; pas de screener global ; croisements descriptifs sans registre bitemporel
-ou validation d’indépendance. Tests navigateur principalement sur états vides,
-pas de test humain lecteur d’écran. La page laboratoire garde une vue JSON technique
-pour inspecter le protocole et les candidats, pas un éditeur visuel avancé.
-Voir `TASK_BACKLOG.md` pour les travaux ouverts sans euphémisme.
+Insider debt: no 4/A consolidation, no historical catch-up, limited XML extraction, no raw XML, exact EDGAR time absent, no global budget or scheduler cancellation, UI pagination and visual audit to be completed.
 
 
-## Continuation SEC — 2026-12-14
+## Debt after V8 integration
 
-Correctif au constat précédent : budget global/annulation, borne de lecture, contacts/cache isolés et rotation sont maintenant implémentés et testés (suite 43). Restent checkpoint persistant, quota multi-processus, historique/amendements/acceptation exacte et validation live. Les timers ne préemptent pas le parsing synchrone.
+Resolved in this slice: blocking splash screen, table scrolling not keyboard-accessible, button contrast without a variant, insider idempotence with NULL, obsolete migration/job/MCP counters and ambiguous inline YAML descriptions.
 
-
-## Reprise persistante SEC — 2026-12-14
-
-Résolu : curseur SEC perdu au redémarrage. La priorité est maintenant persistante SQLite (010), vérifiée par lecture dans un second processus et nouvel adaptateur. Restent checkpoint par dépôt, consolidation 4/A, historique, heure exacte et coordination multi-processus. Le dernier écrivain gagne si plusieurs adaptateurs directs contournent le verrou du job.
+Debt added or accepted: limited SEC XML extraction; amendments/history and precise times incomplete; HATVP catalogue metadata only; manual US imports without OCR; no global screener; descriptive cross-referencing without a bitemporal registry or independence validation. Browser tests mainly cover empty states; no human screen-reader test. The laboratory page keeps a technical JSON view to inspect the protocol and candidates, not an advanced visual editor.
+See `TASK_BACKLOG.md` for open work, stated without euphemism.
 
 
-## Métadonnées SEC — 2026-12-14
+## SEC continuation — 2026-12-14
 
-Résolu : perte du type 4/A et des temps d’acceptation/récupération sur les nouvelles lignes extraites. Restent registre indépendant par accession, formulaires sans transaction, versionnement des métadonnées corrigées à la source et consolidation des amendements. Les valeurs déjà connues ne sont pas écrasées silencieusement ; pas de journal de conflit actuellement.
-
-
-## Registre SEC — 2026-12-14
-
-Résolu : perte de toute trace de dépôt sans transaction et des échecs identifiables après passage du job. Nouveau registre append-only applicatif 012. Reste : écriture durable avant requête/reprise après crash, rétention/capacité, XML brut, historique complet et règles de consolidation. Un appel direct de l’adaptateur doit transmettre ses observations au stockage ; pas de persistance implicite réseau.
+Correction to the previous finding: global budget/cancellation, read bound, isolated contacts/cache and rotation are now implemented and tested (suite 43). Still open: persistent checkpoint, multi-process quota, exact history/amendments/acceptance, and live validation. Timers do not preempt synchronous parsing.
 
 
-## Diagnostic SEC — 2026-12-14
+## Persistent SEC resumption — 2026-12-14
 
-Résolu : nécessité d’ouvrir SQLite pour consulter les états du registre. Diagnostic API borné disponible ; l’UI graphique reste ouverte. Un parcours multi-requêtes sans borne before_id n’est pas un snapshot : les offsets de la première fenêtre peuvent bouger avec de nouvelles insertions. Les compteurs ne portent que sur la fenêtre et les curseurs ne sont pas des identifiants SEC durables.
-
-
-## Provenance des croisements — 2026-12-14
-
-Résolu : provenance temporelle perdue dans crossref et source de démonstration consommant le quota LIMIT. Les dates de récupération des actualités restent inconnues : pas d’imputation depuis created. Reste un registre point-in-time complet ; as_of n’est pas un état historique de la connaissance.
+Resolved: the SEC cursor was lost on restart. The priority is now persisted in SQLite (010), verified by a read from a second process and a new adapter. Still open: per-filing checkpoint, 4/A consolidation, history, exact time and multi-process coordination. The last writer wins if several direct adapters bypass the job lock.
 
 
-## Fiabilité movers — 2026-12-14
+## SEC metadata — 2026-12-14
 
-Résolu : fausse collecte issue de updated, variation infinie et attestations ambiguës dans movers. Reste classement SQL de tout l’univers local avant pagination de sortie, corporate actions, fraîcheur et calendrier complet. Compteurs exclusifs ne comptent pas les sources déjà exclues en SQL.
-
-
-## Interface diagnostic SEC — 2026-12-14
-
-Résolu : diagnostic uniquement accessible par API/SQLite. Panneau admin livré avec erreurs et navigation honnêtes. Les fenêtres restent des lectures successives non snapshot ; leur limite est visible. Le journal avant requête, la rétention et la validation live ne sont pas traités par cette UI.
+Resolved: loss of the 4/A type and of acceptance/retrieval times on newly extracted rows. Still open: independent per-accession registry, forms without transaction, versioning of metadata corrected at source, and amendment consolidation. Values already known are not silently overwritten; there is currently no conflict log.
 
 
-## Politique commune de provenance — 2026-12-14
+## SEC registry — 2026-12-14
 
-Résolu : divergence JS/SQL des marqueurs de démonstration et unverified. Reste authenticité d’une provenance mal étiquetée, validation de fournisseur/licence, politique de rétention et journal durable. UDF source appelée pour les lignes candidates : pas de benchmark grand univers revendiqué.
-
-
-## File SEC durable — 2026-12-14
-
-Résolu : travail de dépôt connu seulement en mémoire avant récupération XML. File013 reprise après SIGKILL, acquittement atomique conditionné à la tentative et aux lignes stockées. Restent UI/reprise humaine des needs_review, rétention, correction des métadonnées de file, leases multi-processus et crash avant commit de découverte. Pas de promesse exactly-once réseau.
+Resolved: loss of any trace of filings without a transaction and of identifiable failures after the job has run. New append-only application registry 012. Still open: durable write before the request and recovery after a crash, retention/capacity, raw XML, full history and consolidation rules. A direct call to the adapter must pass its observations to storage; no implicit network persistence.
 
 
-## Revue administrative de file SEC — 2026-12-14
+## SEC diagnostic — 2026-12-14
 
-Résolu : maintenance uniquement SQL des needs_review. Revue UI/API avec CAS et audit atomique livrée ; rétention, leases et journal de correction financière restent ouverts. Lecteur JSON corrigé en octets et décodage assemblé ; pas de timeout/antiDoS universel revendiqué. Les autres audits best-effort existants ne sont pas rendus stricts par cette tranche.
-
-
-## Diagnostic de rétention — 2026-12-14
-
-Résolu : absence de visibilité technique sûre sur allocation/freelist et ancienneté échantillonnée du registre/file. Restent durées approuvées, croissance, capacité cible et éventuelle purge revue/sauvegardée. Le rapport ne prédit pas les octets réellement récupérables et ne scanne pas tout l’historique.
+Resolved: the need to open SQLite to inspect registry states. A bounded diagnostic API is available; the graphical UI remains open. A multi-request traversal without a bounded `before_id` is not a snapshot: offsets in the first window can shift with new insertions. Counters only cover the window, and cursors are not durable SEC identifiers.
 
 
-## Respect des baux à la reprise — 2026-12-14
+## Provenance of cross-referencing — 2026-12-14
 
-Reprise scheduler sécurisée : recoverInterruptedJobs décide sous BEGIN IMMEDIATE et ne retire plus un bail futur ou illisible ; deferred_count rend les refus visibles. Un bail absent/expiré permet le classement recovered, avec rollback sur erreur. Trois tests52 (dont deux connexions SQLite, pas deux processus OS) et fixture06 corrigée vers expiration réelle. Dernier verify:all403tests/23suites/0échec,syntaxe188/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Pas de garantie multi-worker/exactly-once : fencing, horloge et effets externes restent ouverts ; déploiement mono-instance recommandé. Après crash avec bail futur, prévoir une nouvelle reprise après expiration si scheduler désactivé. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md.
-
-
-## Cycle de verrou scheduler — 2026-12-14
-
-Acquisition alignée sur reprise : expiration illisible bloquée, pas assimilée à un abandon. Échec INSERT initial job_runs : libération du bail de notre owner et aucun handler démarré. tests53 ajoute trois tests (invalidité/expiration, registre refusé puis relance réussie, ancien owner ne supprime pas successeur). verify:all406tests/23suites/0échec,syntaxe189/lint/contrats/build/smoke. Aucun schéma/live/base utilisateur modifié. Rapport docs/SCHEDULER-RECOVERY-SAFETY.md complété. Crash entre acquisition et registre ou base indisponible peuvent laisser un bail jusqu’à expiration ; fencing/multi-processus non certifiés, mono-instance recommandé.
+Resolved: temporal provenance lost in crossref, and the demo source consuming the `LIMIT` quota. News retrieval dates remain unknown: no imputation from `created`. Still open: a complete point-in-time registry; `as_of` is not a historical state of knowledge.
 
 
-## Vérification entre processus OS — 2026-12-14
+## Movers reliability — 2026-12-14
 
-Résolu : absence de tests OS multiprocessus de base pour scheduler. Restent expirationréellelongue, suspensions/horloge/fencingmutations/idempotenceeffets et quotas multiprocessus. Ne pas confondre SIGKILLréel+expiration simulée avec panne machine/exactly-once.
+Resolved: false collection coming from `updated`, infinite variation and ambiguous attestations in movers. Still open: SQL ranking of the entire local universe before output pagination, corporate actions, freshness and the full calendar. Exclusive counters do not count sources already excluded in SQL.
 
 
-## Fencing SQLite et quota partagé SEC — 2026-12-14
+## SEC diagnostic interface — 2026-12-14
 
-Livrés : writeFence.js (AsyncLocalStorage+triggersTEMP sur mutations des tables main existantes hors job_locks), contrôle owner/génération/expiration/validité monotone. Scheduler renouvelle dès exécution et backoff, ne ressuscite pas bail expiré, refuse retries/succès après perte ; libération conditionnée génération. Migration014 ajoute quotaSEC partagé par base, autorisations150ms sans crédits/réservations futures ; adaptateur injecte db au client, stockage indisponible ferme les départs. SIGSTOP/SIGCONT avec expirationréelle et successeur refuse ancienwriter ; quota4processus testé à horloge contrôlée. Tests54 cinq scénarios×10répétitions=50/50 ; tests55 cinq contrôlesfence/horloge/quota/backoff. Finalverify416/23/0,syntaxe193/lint/contrats/build/smoke. Migration rollbackfixtures réindexées après premierfull5échecs. Aucun nouveaupaquet/live/baseutilisateurmigrée. Sauvegardeavantmigration014. Limites : seules connexions/schema connus et handlersscopés protégés ; fichiersvault/effetsdistants/clientsSECsansquotaDb/interbases/IP restent hors garantie, donc mono-instanceproductionrecommandé. Voir docs/SCHEDULER-FENCING-AND-QUOTA.md.
+Resolved: the diagnostic was only accessible via API/SQLite. An admin panel has been delivered with honest errors and navigation. The windows remain successive reads, not snapshots; this limit is visible. The pre-request journal, retention and live validation are not handled by this UI.
+
+
+## Shared provenance policy — 2026-12-14
+
+Resolved: JS/SQL divergence in the demo and unverified markers. Still open: authenticity of wrongly labelled provenance, provider/licence validation, retention policy and a durable journal. The UDF source is called for candidate rows: no large-universe benchmark claimed.
+
+
+## Durable SEC queue — 2026-12-14
+
+Resolved: known filing work existed only in memory before XML retrieval. Queue 013 resumes after SIGKILL; atomic acknowledgement conditioned on the attempt and on stored rows. Still open: UI/human resumption of `needs_review` items, retention, correction of queue metadata, multi-process leases and crash before the discovery commit. No network exactly-once promise.
+
+
+## Administrative review of the SEC queue — 2026-12-14
+
+Resolved: SQL-only maintenance of `needs_review` items. UI/API review with CAS and atomic audit delivered; retention, leases and the financial-correction log remain open. The JSON reader was corrected to bytes and assembled decoding; no universal timeout or anti-DoS claimed. Other existing best-effort audits are not made strict by this slice.
+
+
+## Retention diagnostic — 2026-12-14
+
+Resolved: lack of safe technical visibility into allocation/freelist and sampled age of the registry/queue. Still open: approved durations, growth, target capacity and any reviewed/backed-up purge. The report does not predict the bytes actually reclaimable and does not scan the full history.
+
+
+## Lease handling on recovery — 2026-12-14
+
+Scheduler recovery is secured: `recoverInterruptedJobs` decides under `BEGIN IMMEDIATE` and no longer removes a future or unreadable lease; `deferred_count` makes refusals visible. A missing or expired lease allows the `recovered` classification, with rollback on error. Three tests added, 52 in total (two of them use two SQLite connections, not two OS processes), and fixture 06 corrected to a real expiry. Last `verify:all`: 403 tests / 23 suites / 0 failures; syntax check 188 / lint / contracts / build / smoke. No schema, live or user database changed. No multi-worker or exactly-once guarantee: fencing, clock and external effects remain open; single-instance deployment recommended. After a crash with a future lease, plan a new recovery after expiry if the scheduler is disabled. Report: `docs/SCHEDULER-RECOVERY-SAFETY.md`.
+
+
+## Scheduler lock cycle — 2026-12-14
+
+Lock acquisition is now aligned with recovery: an unreadable expiry is blocked, not treated as an abandonment. Failure of the initial `job_runs` INSERT releases the lease held by our owner, and no handler starts. Test count now 53, with three tests added (invalid/expired lease, registry refused then successful retry, a former owner does not delete its successor). `verify:all`: 406 tests / 23 suites / 0 failures; syntax check 189 / lint / contracts / build / smoke. No schema, live or user database changed. Report `docs/SCHEDULER-RECOVERY-SAFETY.md` completed. A crash between acquisition and the registry, or an unavailable database, can leave a lease in place until it expires; fencing and multi-process behaviour are not certified; single-instance deployment recommended.
+
+
+## Cross-OS-process verification — 2026-12-14
+
+Resolved: no basic multi-process OS tests for the scheduler. Still open: long real expiry, suspensions/clock/fencing, mutation idempotence of effects, and multi-process quotas. Do not confuse a real SIGKILL plus simulated expiry with a machine failure or exactly-once.
+
+
+## SEC fencing and shared quota — 2026-12-14
+
+Delivered: `writeFence.js` (AsyncLocalStorage + TEMP triggers on mutations of the existing main tables, excluding `job_locks`), with owner, generation, expiry and monotonic validity checks. The scheduler renews on execution and backoff, does not revive an expired lease, and refuses retries or successes after a loss; release is conditioned on the generation. Migration 014 adds a shared SEC quota per database: 150 ms authorisations without credits or future reservations; the adapter injects the db into the client, and unavailable storage closes departures. SIGSTOP/SIGCONT with a real expiry and a successor: the successor refuses the old writer; quota across 4 processes tested with a controlled clock. Tests 54: five scenarios × 10 repetitions = 50/50; tests 55: five fence/clock/quota/backoff checks. Final `verify`: 416 / 23 / 0, syntax check 193 / lint / contracts / build / smoke. Migration rollback fixtures reindexed after the first full run's 5 failures. No new package; no live or user database migrated. Backup before migration 014. Limits: only known connections/schema and scoped handlers are protected; vault files, remote effects, SEC clients without DB quota, cross-database and IP quotas remain outside the guarantee, so single-instance production deployment is recommended. See `docs/SCHEDULER-FENCING-AND-QUOTA.md`.
 
 ---
 
-## 6. Dette ouverte par l'audit 2026-12-21
+## 6. Debt opened by the 2026-12-21 audit
 
-### TD-A1 : `link()` Admin sans contrôle de protocole (P2)
-- **Description** : `mountProviders()` échappe l'URL mais accepterait un
-  `javascript:` si une URL devenait paramétrable (aujourd'hui : config interne).
-- **Correction** : réutiliser la validation de `intelligenceSource()`
-  (`https?` + pas d'identifiants) dans `link()`.
-- **Sortie** : test de régression XSS sur Admin › Fournisseurs.
+### TD-A1: Admin `link()` without protocol check (P2)
+- **Description**: `mountProviders()` escapes the URL but would accept a
+  `javascript:` URL if a URL became configurable (today: internal config only).
+- **Fix**: reuse the validation of `intelligenceSource()`
+  (`https?` and no credentials) in `link()`.
+- **Exit**: XSS regression test on Admin › Providers.
 
-### TD-A2 : aucun fournisseur live certifié par la chaîne de tests (P1)
-- **Description** : la CI n'a pas d'egress marché ; un connecteur peut se
-  briser sans échec de test. L'audit du 2026-12-21 n'a pas pu joindre une seule
-  API financière.
-- **Mitigation** : `npm run ops:check` + `/health` sur poste autorisé, après
-  toute montée de version.
-- **Sortie** : job manuel documenté dans RUNBOOK, ou connecteur synthétique
-  rejouant des réponses capturées.
+### TD-A2: no live provider certified by the test chain (P1)
+- **Description**: CI has no market egress; a connector can break without a
+  test failure. The 2026-12-21 audit could not reach a single financial API.
+- **Mitigation**: `npm run ops:check` and `/health` on an authorised machine,
+  after every version upgrade.
+- **Exit**: manual job documented in RUNBOOK, or a synthetic connector replaying
+  captured responses.
 
-### TD-A3 : binaires d'audit non rejouables hors CI (P3)
-- **Description** : shellcheck, gitleaks local, actionlint/zizmor non
-  téléchargeables depuis les environnements à egress restreinte.
-- **Mitigation** : la CI couvre gitleaks (binaire officiel épinglé) ; une
-  reproduction locale est possible via un miroir npm non officiel du même
-  version (usage reproduction uniquement, pas de confiance — exécution réelle
-  pendant l'audit 2026-12-21). shellcheck/actionlint restent à documenter.
+### TD-A3: audit binaries not replayable outside CI (P3)
+- **Description**: shellcheck, local gitleaks, actionlint/zizmor cannot be
+  downloaded from environments with restricted egress.
+- **Mitigation**: CI covers gitleaks (pinned official binary); local
+  reproduction is possible through an unofficial npm mirror of the same
+  version (reproduction use only, no trust; actual run during the 2026-12-21
+  audit). shellcheck/actionlint remain to be documented.

@@ -74,7 +74,7 @@ export async function runBootstrap({
 export async function createAppContext(options = {}) {
   const cfg = loadConfig(options.configOverrides || {});
   const configErrors = productionConfigErrors(cfg);
-  if (configErrors.length) throw new Error(`Configuration production refusée : ${configErrors.join(' ')}`);
+  if (configErrors.length) throw new Error(`Production configuration refused: ${configErrors.join(' ')}`);
   const logger = new Logger({ silent: Boolean(options.silentLogs) });
   const db = openDatabase(cfg.dbPath);
   logger.setDb(db);
@@ -88,14 +88,14 @@ export async function createAppContext(options = {}) {
     const unverifiedLegacyCount = countUnverifiedLegacyRows(db);
     const unsafeKey = db.prepare('SELECT id FROM api_keys WHERE key_hash = ? AND active = 1').get(hashApiKey('mrd_dev_admin_key_replace_in_prod'));
     if (demoCount || unverifiedLegacyCount || unsafeKey) {
-      throw new Error('Production refusée : base de démonstration, provenance historique à vérifier ou clé administrateur de développement encore active. Utiliser une base réelle vérifiée et révoquer la clé de développement.');
+      throw new Error('Production refused: demo database, historical provenance to verify, or development administrator key still active. Use a verified real database and revoke the development key.');
     }
     initializeLayerWeights(db);
     // Initialisation unique : ne jamais réactiver ni recréer une clé après révocation.
     if (db.prepare('SELECT COUNT(*) AS c FROM api_keys').get().c === 0) {
       // Clé propriétaire initiale : seule capable d'émettre ensuite d'autres clés administrateur (migration 016).
       db.prepare('INSERT INTO api_keys (id, name, key_hash, scopes_json, active, created, role) VALUES (?, ?, ?, ?, 1, ?, ?)')
-        .run('key_default_admin', 'Administrateur initial', hashApiKey(cfg.defaultAdminApiKey), JSON.stringify(['admin:jobs', 'admin:owner']), new Date().toISOString(), 'owner');
+        .run('key_default_admin', 'Initial administrator', hashApiKey(cfg.defaultAdminApiKey), JSON.stringify(['admin:jobs', 'admin:owner']), new Date().toISOString(), 'owner');
     }
   } else if (companyCount === 0 && options.skipSeed !== true) {
     if (cfg.seedDemoData) seedDatabase(db, { adminApiKey: cfg.defaultAdminApiKey });
@@ -251,10 +251,10 @@ export async function createAppContext(options = {}) {
     // Base réelle sans aucun cours : première collecte complète en arrière-plan (le serveur répond déjà).
     if (cfg.enableLiveFetch && needsInitialLoad(db)) {
       setImmediate(() => {
-        logger.info('Première collecte réelle lancée', { job: 'initial_load' });
+        logger.info('First real collection started', { job: 'initial_load' });
         runInitialLoad(scheduler, { logger })
-          .then((summary) => logger.info('Première collecte réelle terminée', { job: 'initial_load', context: { summary } }))
-          .catch(() => logger.warn('Première collecte réelle interrompue', { job: 'initial_load', errorClass: 'transient' }));
+          .then((summary) => logger.info('First real collection finished', { job: 'initial_load', context: { summary } }))
+          .catch(() => logger.warn('First real collection interrupted', { job: 'initial_load', errorClass: 'transient' }));
       });
     }
   }

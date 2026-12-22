@@ -1,76 +1,76 @@
-# SEC — travail durable avant récupération XML et reprise après crash
+# SEC — durable work before XML retrieval and resumption after a crash
 
-14 décembre 2026. Migration additive **013_sec_filing_queue**.
+December 14, 2026. Additive migration **013_sec_filing_queue**.
 
-## Garantie livrée et frontière exacte
+## Delivered guarantee and exact boundary
 
-Une fois les métadonnées submissions reçues, le collecteur inscrit les dépôts à
-traiter dans SQLite et **committe avant toute requête d’archive/index/XML de ces
-dépôts**. Une intention de tentative est également écrite avant la récupération.
-Une nouvelle exécution peut reprendre ce travail sans redemander catalogue ou
-submissions pour le titre concerné.
+Once the submissions metadata has been received, the collector records the filings
+to process in SQLite and **commits before any archive/index/XML request for those
+filings**. An attempt intent is also written before retrieval.
+A new run can resume this work without requesting the catalog or submissions
+again for the ticker concerned.
 
-Cela ne journalise pas les requêtes de catalogue/submissions avant connaissance
-d’une accession. Un crash avant le commit initial peut encore nécessiter une
-redécouverte. Une panne de machine/disque n’est pas équivalente au test SIGKILL
-réalisé ici : aucune garantie absolue de durabilité matérielle n’est revendiquée.
+This does not journal the catalog/submissions requests made before an accession
+is known. A crash before the initial commit can still require rediscovery. A
+machine/disk failure is not equivalent to the SIGKILL test performed here: no
+absolute guarantee of hardware durability is claimed.
 
-## Modèle et flux
+## Model and flow
 
-`sec_filing_queue` conserve CIK canonique sur dix chiffres + accession comme clé,
-ticker, date/type de dépôt, acceptation connue, document préféré, date de mise en
-file, compteurs de tentatives/échecs, dernière intention et code d’erreur contrôlé.
-Aucun XML, contact SEC, clé ou montant financier n’est stocké dans cette file.
+`sec_filing_queue` keeps the canonical ten-digit CIK + accession as the key,
+ticker, filing date/type, known acceptance, preferred document, enqueue date,
+attempt/failure counters, last intent and controlled error code.
+No XML, SEC contact, key or financial amount is stored in this queue.
 
-1. Pour chaque titre de la watchlist, lire au plus cinq entrées `pending`.
-2. S’il n’y en a pas, découvrir les cinq dépôts récents existants, les mettre en
-   file sans écraser les entrées déjà présentes, puis relire le travail `pending`.
-3. Avant récupération, enregistrer l’identifiant du passage et incrémenter la tentative.
-4. Extraire le document et renvoyer transactions/observations au service existant.
-5. Sous le même SAVEPOINT : écrire les transactions, observations, puis acquitter
-   la file pour les états `parsed` et `no_usable_rows` seulement.
+1. For each watchlist ticker, read at most five `pending` entries.
+2. If there are none, discover the existing five recent filings, enqueue them
+   without overwriting the entries already present, then re-read the `pending` work.
+3. Before retrieval, record the pass identifier and increment the attempt.
+4. Extract the document and return transactions/observations to the existing service.
+5. Under the same SAVEPOINT: write the transactions and observations, then
+   acknowledge the queue for the `parsed` and `no_usable_rows` states only.
 
-Pour `parsed`, l’acquittement vérifie que toutes les lignes annoncées du résultat
-sont effectivement présentes avec leur identité financière. Si une ligne a été
-rejetée et n’est pas déjà stockée, le lot est annulé au lieu de perdre le travail.
-Un XML portant un autre CIK émetteur que celui demandé est refusé par le collecteur.
+For `parsed`, the acknowledgement checks that all the rows announced by the result
+are actually present with their financial identity. If a row was rejected and is
+not already stored, the batch is rolled back instead of losing the work.
+An XML carrying an issuer CIK other than the requested one is refused by the collector.
 
-L’acquittement exige aussi le même `last_attempt_id` : une réponse ancienne ne peut
-pas effacer le travail d’une tentative plus récente. Le même lot peut être persisté
-plusieurs fois sans dupliquer les transactions ou observations.
+The acknowledgement also requires the same `last_attempt_id`: an old response
+cannot erase the work of a more recent attempt. The same batch can be persisted
+several times without duplicating transactions or observations.
 
-Le collecteur refuse d’opérer dans une transaction appelante : un RELEASE imbriqué
-ne garantirait pas le commit avant réseau. Il ne garde jamais une transaction SQL
-ouverte pendant un await réseau. Une panne de journal remonte comme
-`SEC_JOURNAL_FAILED`, y compris à travers `fetchInsider`, plutôt que devenir un
-succès vide ou une simple panne distante masquant le problème local.
+The collector refuses to operate inside a caller's transaction: a nested RELEASE
+would not guarantee the commit before the network. It never keeps an SQL
+transaction open during a network await. A journal failure is propagated as
+`SEC_JOURNAL_FAILED`, including through `fetchInsider`, rather than becoming an
+empty success or a plain remote outage hiding the local problem.
 
-## Reprises, échecs et annulation
+## Resumptions, failures and cancellation
 
-- Après crash ou résultat non persisté : le dépôt reste `pending`, et pourra être
-  téléchargé à nouveau. Une récupération répétée est assumée ; pas d’exactly-once réseau.
-- Après échec de récupération ou extraction : compteur d’échecs incrémenté.
-- Après **trois échecs** : état `needs_review`, conservé mais plus retenté automatiquement.
-  Ce seuil est un défaut technique explicite, pas une conclusion financière.
-- Les nouvelles découvertes peuvent alors progresser ; un titre avec dépôt en revue
-  reste signalé dégradé, même si de nouvelles transactions sont récupérées.
-- Une annulation externe laisse le travail durable disponible et son intention,
-  mais ne publie ni transactions ni observations accumulées ; elle n’incrémente pas
-  le compteur d’échecs du dépôt.
-- Un titre retiré de la watchlist n’est plus récupéré. Son travail reste conservé,
-  sans purge implicite ni contournement du périmètre utilisateur.
+- After a crash or a non-persisted result: the filing stays `pending`, and may be
+  downloaded again. Repeated retrieval is accepted; no network exactly-once.
+- After a retrieval or extraction failure: the failure counter is incremented.
+- After **three failures**: state `needs_review`, kept but no longer retried automatically.
+  This threshold is an explicit technical default, not a financial conclusion.
+- New discoveries can then progress; a ticker with a filing under review is still
+  reported as degraded, even if new transactions are retrieved.
+- An external cancellation leaves the durable work and its intent available, but
+  publishes neither accumulated transactions nor observations; it does not
+  increment the filing's failure counter.
+- A ticker removed from the watchlist is no longer retrieved. Its work is kept,
+  with no implicit purge or bypass of the user's scope.
 
-`no_usable_rows` acquitte le travail de parsing du passage, pas une complétude
-financière. Son observation dégradée reste dans le registre 012. Il ne certifie
-jamais l’absence de transaction.
+`no_usable_rows` acknowledges the parsing work of the pass, not financial
+completeness. Its degraded observation stays in the 012 ledger. It never
+certifies the absence of a transaction.
 
-## Exploitation
+## Operation
 
-Sauvegarder la base avant application de 013 au prochain démarrage du nouveau code.
-Aucune instance ou base utilisateur active n’a été migrée pour les tests. Les bases
-des aperçus temporaires ne prouvent pas la présence du dernier backend/migration.
+Back up the database before applying 013 at the next startup of the new code.
+No active instance or user database was migrated for the tests. The databases of
+the temporary previews do not prove that the latest backend/migration is present.
 
-Lecture locale de diagnostic sur une copie ou connexion autorisée :
+Local diagnostic read on a copy or an authorized connection:
 
 ```sql
 SELECT ticker, cik, accession_number, state, queued_at, attempt_count,
@@ -79,61 +79,61 @@ FROM sec_filing_queue
 ORDER BY queued_at, cik, accession_number;
 ```
 
-Le panneau admin actuel présente le registre d’observations 012, **pas** cette file.
-Une vue opérationnelle de la file et une commande admin de remise en attente après
-revue restent à ajouter. Ne pas modifier/supprimer des entrées en production sans
-sauvegarde et revue du document/erreur. Aucun reset ou purge automatique n’a été ajouté.
+The current admin panel shows the 012 observation ledger, **not** this queue.
+An operational view of the queue and an admin command to requeue after review
+remain to be added. Do not modify/delete entries in production without a backup
+and a review of the document/error. No automatic reset or purge was added.
 
-Une migration down de 013 supprime le travail non acquitté : opération à réserver
-à une maintenance autorisée avec sauvegarde. Elle ne supprime pas les transactions
-ou les observations ; leur conservation est testée.
+A down migration of 013 deletes the unacknowledged work: an operation to reserve
+for authorized maintenance with a backup. It does not delete transactions or
+observations; their preservation is tested.
 
-## Vérifications exécutées
+## Checks performed
 
-`tests/49-sec-queue.test.js` ajoute **sept tests** :
+`tests/49-sec-queue.test.js` adds **seven tests**:
 
-1. présence en base avant la première requête d’archive, acquittement après stockage
-   seulement, rollback sur erreur financière et refus d’acquitter sans lignes ;
-2. processus réellement tué par **SIGKILL** après intention écrite, nouvelle connexion,
-   reprise sans catalogue/submissions et absence de doublon ;
-3. trois échecs puis revue, nouvelle découverte non bloquée et titre restant dégradé ;
-4. panne stockage/transaction englobante refusées avant XML ; annulation sans
-   publication et travail conservé ;
-5. titre retiré, validation des métadonnées, down/up préservant une transaction ;
-6. ancienne tentative ne pouvant acquitter une plus récente ;
-7. XML d’un autre émetteur refusé et panne journal propagée au service.
+1. presence in the database before the first archive request, acknowledgement
+   only after storage, rollback on financial error and refusal to acknowledge without rows;
+2. process actually killed by **SIGKILL** after the intent is written, new
+   connection, resumption without catalog/submissions and no duplicate;
+3. three failures then review, new discovery not blocked and ticker staying degraded;
+4. storage failure/enclosing transaction refused before XML; cancellation without
+   publication and work kept;
+5. removed ticker, metadata validation, down/up preserving a transaction;
+6. old attempt unable to acknowledge a more recent one;
+7. XML from another issuer refused and journal failure propagated to the service.
 
-Les tests historiques 01/21/44/45/46 conservent leurs cibles de rollback avec un niveau
-supplémentaire. La suite réseau 43 utilise désormais SQLite en mémoire au lieu d’un
-double limité à quelques méthodes ; ses connexions sont fermées en fin de suite.
-Le registre 46 attend correctement seulement les dépôts encore en échec lors d’une
-reprise prioritaire, plutôt qu’une redécouverte de tous les dépôts déjà acquittés.
+The historical tests 01/21/44/45/46 keep their rollback targets with one
+additional level. Network suite 43 now uses in-memory SQLite instead of a double
+limited to a few methods; its connections are closed at the end of the suite.
+The 46 ledger correctly expects only the filings still in failure during a
+priority resumption, rather than a rediscovery of all already acknowledged filings.
 
-Dernier `npm run verify:all` : **389 tests / 23 suites / 0 échec**, syntaxe 182 JS,
-lint, contrats, build et smoke HTTP réussis. Tests de réseau simulés uniquement.
-Aucun nouveau contrôle navigateur, changement graphique ou accès SEC live revendiqué.
+Last `npm run verify:all`: **389 tests / 23 suites / 0 failed**, syntax on 182 JS,
+lint, contracts, build and HTTP smoke passed. Simulated network tests only.
+No new browser check, graphical change or live SEC access is claimed.
 
-## Limites restantes
+## Remaining limits
 
-Pas de lease inter-processus, quota distribué ou ordonnanceur partagé : conserver
-le verrou de job existant. Des appels directs concurrents peuvent redemander le
-même dépôt ; le contrôle de tentative empêche seulement un acquittement périmé.
+No inter-process lease, distributed quota or shared scheduler: keep the existing
+job lock. Concurrent direct calls can request the same filing again; the attempt
+check only prevents a stale acknowledgement.
 
-Une reprise traite au plus cinq entrées par titre. Elle privilégie le travail connu
-avant la découverte récente ; pas de garantie d’exhaustivité historique ou de délai
-de fraîcheur. Pas de journal complet des changements de métadonnées ni consolidation
-4/A. Une entrée existante garde les métadonnées de sa première mise en file.
+A resumption processes at most five entries per ticker. It favors known work over
+recent discovery; no guarantee of historical completeness or freshness delay.
+No complete log of metadata changes and no 4/A consolidation. An existing entry
+keeps the metadata of its first enqueue.
 
-La durabilité dépend de SQLite, du système de fichiers et des sauvegardes. Les
-observations de tentative précédant un crash ne sont pas reconstruites comme des
-échecs avérés : la file indique une intention inachevée, pas la cause du crash.
-La rétention/capacité et l’outillage de revue restent à concevoir explicitement.
+Durability depends on SQLite, the file system and backups. Attempt observations
+preceding a crash are not reconstructed as confirmed failures: the queue shows an
+unfinished intent, not the cause of the crash.
+Retention/capacity and review tooling still have to be designed explicitly.
 
-Recherche préalable : documentation SQLite SAVEPOINT consultée avant implémentation,
-notamment la différence entre RELEASE imbriqué et commit extérieur :
+Prior research: SQLite SAVEPOINT documentation consulted before implementation,
+in particular the difference between a nested RELEASE and an outer commit:
 https://www.sqlite.org/lang_savepoint.html.
 
 
-## Mise à jour — revue de la file
+## Update — queue review
 
-La file durable dispose désormais de son propre panneau admin et d’une commande de remise en attente après confirmation, contrôle de version/watchlist et audit strict. Aucun téléchargement immédiat. Voir `docs/SEC-QUEUE-REVIEW.md` ; les limites de rétention et de multi-processus restent ouvertes.
+The durable queue now has its own admin panel and a requeue command after confirmation, with version/watchlist checks and strict audit. No immediate download. See `docs/SEC-QUEUE-REVIEW.md`; the retention and multi-process limits remain open.

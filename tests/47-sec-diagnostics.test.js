@@ -70,7 +70,7 @@ test('SEC diagnostics : validation stricte sans interpolation SQL ni pagination 
 });
 
 test('SEC diagnostics HTTP : protection admin même en démonstration, session et validation sans effets de bord',async()=>{
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'meridien-sec-diagnostics-'));
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'aegis-sec-diagnostics-'));
   const ctx=await createAppContext({startScheduler:false,skipSeed:true,silentLogs:true,configOverrides:{dbPath:path.join(tmp,'db.sqlite'),vaultPath:path.join(tmp,'vault'),vaultBackupDir:path.join(tmp,'backup'),requireAuthForWrites:false,enableLiveFetch:false,enableLlm:false}});
   const server=createHttpServer(ctx);
   await new Promise((resolve)=>server.listen(0,'127.0.0.1',resolve));

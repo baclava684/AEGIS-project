@@ -46,15 +46,15 @@ export function buildMacroFeatures(db, { asOf = null } = {}) {
     ? db.prepare('SELECT id, indicator, value, unit, period, source, updated FROM macro_signals WHERE julianday(created) <= julianday(?)').all(asOf)
     : db.prepare('SELECT id, indicator, value, unit, period, source, updated FROM macro_signals').all();
 
-  const eurDfr = wrap(pickLatest(rows, (r) => /^ecb_deposit_rate_/i.test(r.id) || /facilit[eé] de d[eé]p[oô]t/i.test(r.indicator)));
-  const eurY10 = wrap(pickLatest(rows, (r) => /^ecb_yield_10y_/i.test(r.id) || (/rendement souverain/i.test(r.indicator) && /10\s*ans|10Y/i.test(r.indicator))));
-  const eurY2 = wrap(pickLatest(rows, (r) => /^ecb_yield_2y_/i.test(r.id) || (/rendement souverain/i.test(r.indicator) && /2\s*ans|2Y/i.test(r.indicator))));
+  const eurDfr = wrap(pickLatest(rows, (r) => /^ecb_deposit_rate_/i.test(r.id) || /deposit facility|facilit[eé] de d[eé]p[oô]t/i.test(r.indicator)));
+  const eurY10 = wrap(pickLatest(rows, (r) => /^ecb_yield_10y_/i.test(r.id) || (/sovereign yield|rendement souverain/i.test(r.indicator) && /10\s*ans|10Y/i.test(r.indicator))));
+  const eurY2 = wrap(pickLatest(rows, (r) => /^ecb_yield_2y_/i.test(r.id) || (/sovereign yield|rendement souverain/i.test(r.indicator) && /2\s*ans|2Y/i.test(r.indicator))));
   // Priorité BCE HICP ; repli automatique sur Eurostat prc_hicp_minr si absent.
-  const eurHicpEcb = wrap(pickLatest(rows, (r) => /^ecb_hicp_headline_/i.test(r.id) || (/ipch|hicp/i.test(r.indicator) && !/eurostat/i.test(r.indicator) && !/sous-jacent|core|xef|indice/i.test(r.indicator))));
+  const eurHicpEcb = wrap(pickLatest(rows, (r) => /^ecb_hicp_headline_/i.test(r.id) || (/ipch|hicp/i.test(r.indicator) && !/eurostat/i.test(r.indicator) && !/sous-jacent|core|xef|indice|index/i.test(r.indicator))));
   const eurHicpEurostat = wrap(pickLatest(rows, (r) => /^eurostat_hicp_rate_/i.test(r.id)));
   const eurHicp = eurHicpEcb || eurHicpEurostat;
   const eurHicpCore = wrap(pickLatest(rows, (r) => /^ecb_hicp_core_/i.test(r.id) || (/ipch|hicp/i.test(r.indicator) && /sous-jacent|core/i.test(r.indicator))));
-  const euUnrate = wrap(pickLatest(rows, (r) => /^eurostat_unrate_/i.test(r.id) || /ch[oô]mage zone euro/i.test(r.indicator)));
+  const euUnrate = wrap(pickLatest(rows, (r) => /^eurostat_unrate_/i.test(r.id) || /euro area unemployment|ch[oô]mage zone euro/i.test(r.indicator)));
 
   const ust3m = wrap(pickLatest(rows, (r) => /^ust_yield_3m_/i.test(r.id)));
   const ust2y = wrap(pickLatest(rows, (r) => /^ust_yield_2y_/i.test(r.id) || /^fred_dgs2_/i.test(r.id)));
@@ -68,8 +68,8 @@ export function buildMacroFeatures(db, { asOf = null } = {}) {
   const vix = wrap(pickLatest(rows, (r) => /^fred_vix_/i.test(r.id) || /\bVIX\b/i.test(r.indicator)));
   const hyOas = wrap(pickLatest(rows, (r) => /^fred_hy_oas_/i.test(r.id) || /high yield oas/i.test(r.indicator)));
   const igOas = wrap(pickLatest(rows, (r) => /^fred_ig_oas_/i.test(r.id) || /investment grade oas/i.test(r.indicator)));
-  const unrate = wrap(pickLatest(rows, (r) => /^fred_unrate_/i.test(r.id) || /ch[oô]mage us/i.test(r.indicator)));
-  const fxEurUsd = wrap(pickLatest(rows, (r) => /^macro_fx_EURUSD_/i.test(r.id) || r.indicator === 'Taux EUR/USD'));
+  const unrate = wrap(pickLatest(rows, (r) => /^fred_unrate_/i.test(r.id) || /us unemployment|ch[oô]mage us/i.test(r.indicator)));
+  const fxEurUsd = wrap(pickLatest(rows, (r) => /^macro_fx_EURUSD_/i.test(r.id) || r.indicator === 'EUR/USD rate' || r.indicator === 'Taux EUR/USD'));
 
   // Wave 6 : Liquidité USD (NY Fed), croissance (World Bank / IMF), cycle (OCDE), énergie (EIA), risque crypto (CoinGecko)
   const sofr = wrap(pickLatest(rows, (r) => /^nyfed_sofr_/i.test(r.id)));

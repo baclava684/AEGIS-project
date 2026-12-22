@@ -29,19 +29,19 @@ const DISCORD_MESSAGE_URL = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.co
 
 function optionalLabel(value, field) {
   if (value === undefined || value === null || value === '') return null;
-  if (typeof value !== 'string' || value.trim().length > MAX_LABEL) throw httpError(400, `${field} : texte de ${MAX_LABEL} caractères au plus.`);
+  if (typeof value !== 'string' || value.trim().length > MAX_LABEL) throw httpError(400, `${field}: text of ${MAX_LABEL} characters at most.`);
   return value.trim() || null;
 }
 
 /** Valide la saisie d'import. Les métadonnées sont facultatives ; elles ne sont jamais devinées. */
 export function validateDiscordImport(input) {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) throw httpError(400, 'Objet JSON attendu.');
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw httpError(400, 'JSON object expected.');
   const text = typeof input.text === 'string' ? input.text.replace(/\r\n?/g, '\n').trim() : '';
-  if (!text || text.length > MAX_IMPORT_TEXT) throw httpError(400, `Texte du message requis (1 à ${MAX_IMPORT_TEXT} caractères).`);
+  if (!text || text.length > MAX_IMPORT_TEXT) throw httpError(400, `Message text required (1 to ${MAX_IMPORT_TEXT} characters).`);
   let messageUrl = null;
   if (input.message_url !== undefined && input.message_url !== null && input.message_url !== '') {
     if (typeof input.message_url !== 'string' || !DISCORD_MESSAGE_URL.test(input.message_url.trim())) {
-      throw httpError(400, 'message_url : lien de message Discord attendu (https://discord.com/channels/…/…/…).');
+      throw httpError(400, 'message_url: Discord message link expected (https://discord.com/channels/…/…/…).');
     }
     messageUrl = input.message_url.trim();
   }
@@ -49,7 +49,7 @@ export function validateDiscordImport(input) {
   if (input.posted_at !== undefined && input.posted_at !== null && input.posted_at !== '') {
     const value = String(input.posted_at);
     if (!/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?)?$/.test(value) || Number.isNaN(Date.parse(value))) {
-      throw httpError(400, 'posted_at : date ISO 8601 attendue (AAAA-MM-JJ ou date et heure).');
+      throw httpError(400, 'posted_at: ISO 8601 date expected (YYYY-MM-DD or date and time).');
     }
     postedAt = value;
   }
@@ -121,7 +121,7 @@ export function extractDiscordMessage(rawText, { companies = [], strategies = []
   const promises = matchedPromises.filter((p) => !matchedPromises.some((q) => q !== p && q.includes(p)));
 
   const contradictions = [];
-  if (direction === 'contradictory') contradictions.push('Le message emploie à la fois un vocabulaire d’achat et de vente/vente à découvert.');
+  if (direction === 'contradictory') contradictions.push('The message uses both buy and sell/short-sell vocabulary.');
   const entries = levels.filter((l) => l.kind === 'entry').map((l) => l.value);
   const stops = levels.filter((l) => l.kind === 'stop').map((l) => l.value);
   const targets = levels.filter((l) => l.kind === 'target').map((l) => l.value);
@@ -129,10 +129,10 @@ export function extractDiscordMessage(rawText, { companies = [], strategies = []
     const [entry] = entries;
     const wrongStop = stops.filter((s) => (direction === 'long' ? s >= entry : s <= entry));
     const wrongTarget = targets.filter((t) => (direction === 'long' ? t <= entry : t >= entry));
-    if (wrongStop.length) contradictions.push(`Stop ${wrongStop.join(', ')} incohérent avec une position ${direction === 'long' ? 'acheteuse' : 'vendeuse'} entrée à ${entry}.`);
-    if (wrongTarget.length) contradictions.push(`Objectif ${wrongTarget.join(', ')} incohérent avec une position ${direction === 'long' ? 'acheteuse' : 'vendeuse'} entrée à ${entry}.`);
+    if (wrongStop.length) contradictions.push(`Stop ${wrongStop.join(', ')} inconsistent with a ${direction === 'long' ? 'long' : 'short'} position entered at ${entry}.`);
+    if (wrongTarget.length) contradictions.push(`Target ${wrongTarget.join(', ')} inconsistent with a ${direction === 'long' ? 'long' : 'short'} position entered at ${entry}.`);
   }
-  if (entries.length > 1) contradictions.push(`Plusieurs niveaux d’entrée cités (${entries.join(', ')}) : préciser lequel s’applique.`);
+  if (entries.length > 1) contradictions.push(`Several entry levels cited (${entries.join(', ')}): specify which one applies.`);
 
   // Confrontation aux cours locaux : un niveau très éloigné du dernier cours éligible est signalé, jamais corrigé.
   const priceChecks = [];
@@ -147,13 +147,13 @@ export function extractDiscordMessage(rawText, { companies = [], strategies = []
   }
 
   const missing = [];
-  if (!tickers.length) missing.push(unknownSymbols.length ? `Symbole(s) cité(s) non suivi(s) localement : ${unknownSymbols.join(', ')}.` : 'Aucun symbole suivi localement reconnu.');
-  else if (unknownSymbols.length) missing.push(`Symbole(s) non suivi(s) localement ignorés : ${unknownSymbols.join(', ')}.`);
-  if (direction === 'unspecified') missing.push('Sens de l’opération (achat, vente, vente à découvert) non précisé.');
-  if (!stops.length && idea?.max_drawdown_pct == null) missing.push('Aucun stop ni perte maximale : le risque n’est pas défini.');
-  if (!targets.length && !exitConditions.length) missing.push('Aucune condition de sortie ni objectif.');
-  if (!idea?.horizon && !/(intraday|swing|court terme|moyen terme|long terme|semaine|jours?|mois)/.test(n)) missing.push('Horizon de détention non précisé.');
-  if (!entries.length && !entryConditions.length) missing.push('Aucune condition ni niveau d’entrée.');
+  if (!tickers.length) missing.push(unknownSymbols.length ? `Cited symbol(s) not tracked locally: ${unknownSymbols.join(', ')}.` : 'No locally tracked symbol recognized.');
+  else if (unknownSymbols.length) missing.push(`Ignored symbol(s) not tracked locally: ${unknownSymbols.join(', ')}.`);
+  if (direction === 'unspecified') missing.push('Trade direction (buy, sell, short sell) not specified.');
+  if (!stops.length && idea?.max_drawdown_pct == null) missing.push('No stop or maximum loss: risk is not defined.');
+  if (!targets.length && !exitConditions.length) missing.push('No exit condition or target.');
+  if (!idea?.horizon && !/(intraday|swing|court terme|moyen terme|long terme|semaine|jours?|mois)/.test(n)) missing.push('Holding horizon not specified.');
+  if (!entries.length && !entryConditions.length) missing.push('No entry condition or level.');
 
   const ideaSectors = new Set((idea?.sectors || []).map((s) => norm(s)));
   const related = strategies
@@ -168,11 +168,11 @@ export function extractDiscordMessage(rawText, { companies = [], strategies = []
     .slice(0, 5);
 
   const biases = [
-    'Biais de sélection : un message publié a pu être choisi après coup parmi d’autres idées non publiées.',
-    'Aucun historique vérifié de l’auteur dans AEGIS : le seuil de fiabilité Discord (n ≥ 20 prévisions résolues) ne s’applique qu’aux sources autorisées synchronisées.',
-    'Un test historique ne reproduit pas les conditions d’exécution du message (prix réellement obtenus, liquidité, frais).',
+    'Selection bias: a published message may have been picked after the fact among other unpublished ideas.',
+    'No verified author track record in AEGIS: the Discord reliability threshold (n ≥ 20 resolved forecasts) applies only to authorized synced sources.',
+    'A historical test does not reproduce the execution conditions of the message (prices actually obtained, liquidity, fees).',
   ];
-  if (promises.length) biases.push(`Promesse invérifiable relevée (${promises.join(', ')}) : aucune performance n’est assurée.`);
+  if (promises.length) biases.push(`Unverifiable promise noted (${promises.join(', ')}): no performance is assured.`);
 
   return {
     symbols: { tracked: tickers, unknown: unknownSymbols },
@@ -189,7 +189,7 @@ export function extractDiscordMessage(rawText, { companies = [], strategies = []
     related_strategies: related,
     validation: {
       status: 'non_valide',
-      label: 'Hypothèse non validée : un message n’est jamais une stratégie valide par sa seule origine.',
+      label: 'Unvalidated hypothesis: a message is never a valid strategy merely because of its origin.',
     },
   };
 }

@@ -1,11 +1,10 @@
 /**
  * Dictionnaires d'interface du terminal web.
  *
- * Deux locales sont embarquées : fr-FR (par défaut, langue historique de
- * l'application) et en (interface anglaise). Le serveur injecte les deux
- * dictionnaires dans le shell HTML ; le client peut donc basculer sans requête
- * réseau. Une clé absente de la locale active retombe sur fr-FR, puis sur la
- * clé elle-même (jamais un libellé vide).
+ * Two locales are bundled: en (default) and fr-FR. The server injects both
+ * dictionaries into the HTML shell, so the client can switch without a network
+ * request. A key missing from the active locale falls back to en, then to the
+ * key itself (never an empty label).
  */
 import { AEGIS_EN, AEGIS_FR } from './i18nAegis.js';
 
@@ -1722,7 +1721,7 @@ const FR = {
   'obsidian.registry.stale.missing': 'Le dossier du vault configuré est introuvable.',
   'obsidian.registry.stale.not_obsidian': 'Le dossier configuré n’a jamais été ouvert comme vault dans Obsidian (pas de dossier .obsidian).',
   'obsidian.registry.stale.not_registered': 'Obsidian ne connaît pas le dossier configuré : votre vault a peut-être été déplacé.',
-  'obsidian.registry.stale.default_with_meridien_vault': 'AEGIS écrit dans son vault par défaut alors qu’Obsidian déclare un vault contenant déjà des notes AEGIS.',
+  'obsidian.registry.stale.default_with_aegis_vault': 'AEGIS écrit dans son vault par défaut alors qu’Obsidian déclare un vault contenant déjà des notes AEGIS.',
   'obsidian.registry.stale.other': 'Le vault configuré ne correspond pas aux vaults déclarés dans Obsidian.',
   'obsidian.registry.suggested': 'Vault correspondant :',
   'obsidian.registry.ambiguous': 'Plusieurs vaults correspondent : AEGIS ne choisit pas à votre place. Choisissez le bon dans la liste ci-dessous.',
@@ -3447,7 +3446,7 @@ const EN = {
   'obsidian.registry.stale.missing': 'The configured vault folder cannot be found.',
   'obsidian.registry.stale.not_obsidian': 'The configured folder was never opened as a vault in Obsidian (no .obsidian folder).',
   'obsidian.registry.stale.not_registered': 'Obsidian does not know the configured folder: your vault may have been moved.',
-  'obsidian.registry.stale.default_with_meridien_vault': 'AEGIS writes to its default vault while Obsidian declares a vault that already contains AEGIS notes.',
+  'obsidian.registry.stale.default_with_aegis_vault': 'AEGIS writes to its default vault while Obsidian declares a vault that already contains AEGIS notes.',
   'obsidian.registry.stale.other': 'The configured vault does not match the vaults declared in Obsidian.',
   'obsidian.registry.suggested': 'Matching vault:',
   'obsidian.registry.ambiguous': 'Several vaults match: AEGIS will not choose for you. Pick the right one in the list below.',
@@ -3459,12 +3458,12 @@ const EN = {
   'obsidian.syncDone': 'Obsidian synchronisation complete',
 };
 
-export const SUPPORTED_LOCALES = ['fr-FR', 'en'];
-export const DEFAULT_LOCALE = 'fr-FR';
+export const SUPPORTED_LOCALES = ['en', 'fr-FR'];
+export const DEFAULT_LOCALE = 'en';
 
 const CATALOG = { 'fr-FR': { ...FR, ...AEGIS_FR }, en: { ...EN, ...AEGIS_EN } };
 
-/** Accepte fr, fr-FR, fr_FR, en, en-US, en-GB… et retombe sur fr-FR. */
+/** Accepts fr, fr-FR, fr_FR, en, en-US, en-GB… and falls back to en. */
 export function normalizeLocale(value) {
   const raw = String(value || '').trim().toLowerCase().replace('_', '-');
   if (raw === 'fr' || raw.startsWith('fr-')) return 'fr-FR';
@@ -3475,7 +3474,7 @@ export function normalizeLocale(value) {
 /** Dictionnaire complet exposé au shell HTML (les deux locales). */
 export const I18N_CATALOG = CATALOG;
 
-/** Renvoie le dictionnaire d'une locale, ou fr-FR par défaut. */
+/** Dictionary of a locale, English by default. */
 export function messagesFor(locale) {
   return CATALOG[normalizeLocale(locale)] || CATALOG[DEFAULT_LOCALE];
 }

@@ -16,11 +16,11 @@ import { consumeProviderQuota } from './providerQuota.js';
  * - Les lignes arrivent de la plus récente à la plus ancienne (MM/DD/YYYY).
  */
 const TENOR_SPECS = Object.freeze([
-  { col: '3 Mo', key: '3m', label: 'Rendement US Treasury 3 mois (CMT)', duration: 15 },
-  { col: '2 Yr', key: '2y', label: 'Rendement US Treasury 2 ans (CMT)', duration: 30 },
-  { col: '5 Yr', key: '5y', label: 'Rendement US Treasury 5 ans (CMT)', duration: 45 },
-  { col: '10 Yr', key: '10y', label: 'Rendement US Treasury 10 ans (CMT)', duration: 60 },
-  { col: '30 Yr', key: '30y', label: 'Rendement US Treasury 30 ans (CMT)', duration: 90 },
+  { col: '3 Mo', key: '3m', label: 'US Treasury 3M yield (CMT)', duration: 15 },
+  { col: '2 Yr', key: '2y', label: 'US Treasury 2Y yield (CMT)', duration: 30 },
+  { col: '5 Yr', key: '5y', label: 'US Treasury 5Y yield (CMT)', duration: 45 },
+  { col: '10 Yr', key: '10y', label: 'US Treasury 10Y yield (CMT)', duration: 60 },
+  { col: '30 Yr', key: '30y', label: 'US Treasury 30Y yield (CMT)', duration: 90 },
 ]);
 
 function splitCsvLine(line) {
@@ -56,21 +56,21 @@ function parseTreasuryDate(raw) {
 export function parseUsTreasuryCsv(csvText, { maxDates = 10, now = new Date() } = {}) {
   const raw = String(csvText || '').trim();
   if (!raw || /^<!doctype\s+html|^<html/i.test(raw)) {
-    throw new Error('Réponse US Treasury CSV invalide.');
+    throw new Error('Invalid US Treasury CSV response.');
   }
   const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
-  if (lines.length < 2) throw new Error('CSV US Treasury vide.');
+  if (lines.length < 2) throw new Error('Empty US Treasury CSV.');
 
   const headers = splitCsvLine(lines[0]).map((h) => h.replace(/^\uFEFF/, '').trim());
   const dateIdx = headers.findIndex((h) => h.toLowerCase() === 'date');
-  if (dateIdx < 0) throw new Error('Colonne Date absente du CSV US Treasury.');
+  if (dateIdx < 0) throw new Error('Date column missing from the US Treasury CSV.');
 
   const colIdx = TENOR_SPECS.map((spec) => ({
     ...spec,
     idx: headers.findIndex((h) => h.toLowerCase() === spec.col.toLowerCase()),
   })).filter((s) => s.idx >= 0);
 
-  if (!colIdx.length) throw new Error('Aucune maturité US Treasury reconnue.');
+  if (!colIdx.length) throw new Error('No recognised US Treasury maturity.');
 
   const today = now.toISOString().slice(0, 10);
   const parsedRows = [];
@@ -109,7 +109,7 @@ export function parseUsTreasuryCsv(csvText, { maxDates = 10, now = new Date() } 
       const severity = Number(Math.min(1, Math.abs(delta) / 0.25).toFixed(3));
       signals.push({
         id: `ust_yield_${spec.key}_${row.date}`,
-        theme: 'Taux souverains US',
+        theme: 'US sovereign rates',
         indicator: spec.label,
         value: Number(val.toFixed(4)),
         unit: '%',
@@ -147,7 +147,7 @@ export async function fetchUsTreasuryYields({
     fetchImpl,
     timeoutMs,
     maxBytes: 2_000_000,
-    headers: { Accept: 'text/csv,*/*', 'User-Agent': 'Meridien/1.0' },
+    headers: { Accept: 'text/csv,*/*', 'User-Agent': 'AEGIS/1.0' },
   });
   return parseUsTreasuryCsv(res.text, { maxDates });
 }

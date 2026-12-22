@@ -118,11 +118,11 @@ function pickFactsByPeriod(factsRoot, tagList, { unitMatches, instant = false, a
 export function parseSecCompanyFacts(payload, ticker, { maxPeriods = 16 } = {}) {
   let data = payload;
   if (typeof payload === 'string') {
-    try { data = JSON.parse(payload); } catch { throw new Error(`Réponse SEC companyfacts illisible pour ${ticker}.`); }
+    try { data = JSON.parse(payload); } catch { throw new Error(`Unreadable SEC companyfacts response for ${ticker}.`); }
   }
   const facts = data?.facts;
   if (!facts || typeof facts !== 'object') {
-    throw new Error(`Structure SEC companyfacts invalide pour ${ticker}.`);
+    throw new Error(`Invalid SEC companyfacts structure for ${ticker}.`);
   }
   const cleanTicker = String(ticker || '').toUpperCase();
   const isMonetary = (u) => /^[A-Z]{3}$/.test(u);
@@ -205,7 +205,7 @@ export async function fetchSecCompanyFacts(ticker, { config, db = null, fetchImp
     maxResponseBytes: 25_000_000, // companyfacts peut atteindre 10–15 Mo pour les grandes capitalisations.
   });
   const cik = await getCikForTicker(ticker, { client });
-  if (!cik) throw new Error(`CIK SEC introuvable pour ${ticker}.`);
+  if (!cik) throw new Error(`SEC CIK not found for ${ticker}.`);
   const url = `https://data.sec.gov/api/xbrl/companyfacts/CIK${cik}.json`;
   const nowDate = now();
   const cached = db ? readHttpCacheEntry(db, 'sec_edgar', url, { now: nowDate }) : null;

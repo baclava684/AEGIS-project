@@ -18,8 +18,8 @@ const consensus = (extra = {}) => ({
 test('Attestation de consensus : deux fournisseurs distincts concordants, texte explicite', () => {
   const attested = attestConsensusClose(quote(), consensus(), { now: AFTER_CLOSE });
   assert.ok(hasVerifiedClose(attested, { now: AFTER_CLOSE }));
-  assert.match(attested.close_verification, /2 fournisseurs distincts \(stooq, yahoo_chart\)/);
-  assert.match(attested.close_verification, /écart maximal 9\.9 pb/);
+  assert.match(attested.close_verification, /2 distinct providers \(stooq, yahoo_chart\)/);
+  assert.match(attested.close_verification, /maximum spread 9\.9 bp/);
 });
 
 test('Attestation de consensus : refusée si contestée, démonstration, trop tôt ; un seul fournisseur → attestation simple', () => {
@@ -28,12 +28,12 @@ test('Attestation de consensus : refusée si contestée, démonstration, trop t�
   assert.equal(attestConsensusClose(quote(), consensus(), { now: new Date('2026-12-16T16:00:00Z') }).close_verified_at, undefined, 'avant clôture + 1 h');
   const sameProvider = attestConsensusClose(quote(), consensus({ contributing: [{ provider_id: 'yahoo_chart' }, { provider_id: 'yahoo_chart' }] }), { now: AFTER_CLOSE });
   assert.ok(sameProvider.close_verified_at, 'un seul fournisseur : attestation ordinaire');
-  assert.doesNotMatch(sameProvider.close_verification, /fournisseurs distincts/, 'jamais présentée comme un recoupement');
+  assert.doesNotMatch(sameProvider.close_verification, /distinct providers/, 'jamais présentée comme un recoupement');
   assert.equal(attestConsensusClose(null, consensus()), null);
 });
 
 test('Mode consensus de bout en bout : la ligne enregistrée est attestée (défaut corrigé), une divergence ne l’est pas', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-consensus-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-consensus-'));
   const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'bk') } });
   try {
     // Séance close depuis plus d'une heure, à la date du jour à Paris moins un jour ouvré : on fixe une date passée.
@@ -45,7 +45,7 @@ test('Mode consensus de bout en bout : la ligne enregistrée est attestée (déf
     const row = ctx.db.prepare('SELECT source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date = ?').get('AIR.PA', day);
     assert.match(row.source, /^consensus:/);
     assert.ok(row.close_verified_at, 'ligne de consensus attestée');
-    assert.match(row.close_verification, /fournisseurs distincts/);
+    assert.match(row.close_verification, /distinct providers/);
 
     ctx.ingestion.adapters.quotes_fallback = async (ticker) => ({ ticker, date: day, open: 100, high: 102, low: 99, close: 140, volume: 1000, currency: 'EUR', source: 'mock2' });
     const disputed = await ctx.ingestion.fetchQuote('AIR.PA', { forceRefresh: true, mode: 'consensus', maxSources: 2 });

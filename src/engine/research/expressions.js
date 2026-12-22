@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 
-export const EXPRESSION_GRAMMAR_VERSION = 'meridien-expression-grammar-1.0.0';
+export const EXPRESSION_GRAMMAR_VERSION = 'aegis-expression-grammar-1.0.0';
 const UNARY_OPS = new Set(['neg', 'abs', 'signed_log', 'tanh', 'rolling_zscore', 'lag', 'delta']);
 const BINARY_OPS = new Set(['add', 'sub', 'mul', 'safe_div', 'min', 'max']);
 
@@ -12,14 +12,14 @@ export function normalizeExpression(expression, { maxDepth = 5, maxNodes = 64, m
   let nodes = 0;
   const visit = (node, depth) => {
     nodes += 1;
-    if (nodes > maxNodes) throw new RangeError(`Expression dépasse maxNodes=${maxNodes}.`);
-    if (depth > maxDepth) throw new RangeError(`Expression dépasse maxDepth=${maxDepth}.`);
-    if (!node || typeof node !== 'object' || Array.isArray(node)) throw new TypeError('Nœud d’expression invalide.');
+    if (nodes > maxNodes) throw new RangeError(`Expression exceeds maxNodes=${maxNodes}.`);
+    if (depth > maxDepth) throw new RangeError(`Expression exceeds maxDepth=${maxDepth}.`);
+    if (!node || typeof node !== 'object' || Array.isArray(node)) throw new TypeError('Invalid expression node.');
     if (node.type === 'feature') {
-      if (typeof node.name !== 'string' || !/^[A-Za-z0-9_.-]{1,128}$/.test(node.name)) throw new TypeError('Nom de feature invalide.');
+      if (typeof node.name !== 'string' || !/^[A-Za-z0-9_.-]{1,128}$/.test(node.name)) throw new TypeError('Invalid feature name.');
       return { type: 'feature', name: node.name };
     }
-    if (!UNARY_OPS.has(node.op) && !BINARY_OPS.has(node.op)) throw new TypeError(`Opérateur interdit : ${String(node.op)}.`);
+    if (!UNARY_OPS.has(node.op) && !BINARY_OPS.has(node.op)) throw new TypeError(`Forbidden operator: ${String(node.op)}.`);
     if (BINARY_OPS.has(node.op)) {
       const left = visit(node.left, depth + 1);
       const right = visit(node.right, depth + 1);
@@ -33,7 +33,7 @@ export function normalizeExpression(expression, { maxDepth = 5, maxNodes = 64, m
     if (['rolling_zscore', 'lag', 'delta'].includes(node.op)) {
       const window = Number(node.window);
       if (!Number.isInteger(window) || window < 1 || window > maxWindow || (node.op === 'rolling_zscore' && window < 2)) {
-        throw new RangeError(`Fenêtre invalide pour ${node.op}.`);
+        throw new RangeError(`Invalid window for ${node.op}.`);
       }
       return { op: node.op, arg, window };
     }
@@ -44,11 +44,11 @@ export function normalizeExpression(expression, { maxDepth = 5, maxNodes = 64, m
 
 export function canonicalExpression(expression) {
   if (expression?.type === 'feature') return `f(${JSON.stringify(expression.name)})`;
-  if (!expression || typeof expression !== 'object') throw new TypeError('Expression invalide.');
+  if (!expression || typeof expression !== 'object') throw new TypeError('Invalid expression.');
   if (BINARY_OPS.has(expression.op)) return `${expression.op}(${canonicalExpression(expression.left)},${canonicalExpression(expression.right)})`;
   if (['rolling_zscore', 'lag', 'delta'].includes(expression.op)) return `${expression.op}[${expression.window}](${canonicalExpression(expression.arg)})`;
   if (UNARY_OPS.has(expression.op)) return `${expression.op}(${canonicalExpression(expression.arg)})`;
-  throw new TypeError(`Opérateur interdit : ${String(expression.op)}.`);
+  throw new TypeError(`Forbidden operator: ${String(expression.op)}.`);
 }
 
 export function expressionId(expression) {
@@ -78,7 +78,7 @@ const OP_FORMULAS = Object.freeze({
   add: 'x + y',
   sub: 'x − y',
   mul: 'x × y',
-  safe_div: 'x / y si |y| > 10⁻¹², sinon manquant',
+  safe_div: 'x / y if |y| > 10⁻¹², otherwise missing',
   min: 'min(x, y)',
   max: 'max(x, y)',
 });
@@ -111,7 +111,7 @@ export function describeExpression(expression, baseDefinitions = {}) {
     if (node.op === 'rolling_zscore') maximumLookback += node.window - 1;
     if (node.op === 'lag' || node.op === 'delta') maximumLookback += node.window;
     const formula = node.op === 'rolling_zscore'
-      ? `(x_t − moyenne(x, ${node.window})) / sd(x, ${node.window})`
+      ? `(x_t − mean(x, ${node.window})) / sd(x, ${node.window})`
       : node.op === 'lag' ? `x_(t-${node.window})`
         : node.op === 'delta' ? `x_t − x_(t-${node.window})`
           : OP_FORMULAS[node.op];
@@ -126,7 +126,7 @@ export function describeExpression(expression, baseDefinitions = {}) {
     transformation_operators: formulas,
     input_features: [...inputs].sort(),
     source_data: [...sources].sort(),
-    timestamp_requirements: 'Expression causale évaluée à la clôture t sur les features disponibles à t ; aucun opérateur ne lit une observation future.',
+    timestamp_requirements: 'Causal expression evaluated at close t on the features available at t; no operator reads a future observation.',
     availability: 'daily_bar_close_expression',
     lookback_observations: maximumLookback,
     point_in_time_safe: allPointInTimeSafe,
@@ -179,14 +179,14 @@ export function evaluateExpression(expression, featureValues, { maxWindow = 2520
     let out;
     if (node.type === 'feature') {
       out = featureValues?.[node.name];
-      if (!isFiniteArrayLike(out)) throw new RangeError(`Feature introuvable ou non vectorielle : ${node.name}.`);
+      if (!isFiniteArrayLike(out)) throw new RangeError(`Feature not found or not a vector: ${node.name}.`);
       memo.set(key, out);
       return out;
     }
     if (BINARY_OPS.has(node.op)) {
       const left = evaluate(node.left);
       const right = evaluate(node.right);
-      if (left.length !== right.length) throw new RangeError('Les features de l’expression doivent être alignées.');
+      if (left.length !== right.length) throw new RangeError('The expression features must be aligned.');
       out = new Float64Array(left.length).fill(NaN);
       for (let i = 0; i < left.length; i += 1) {
         const a = Number(left[i]);
@@ -200,7 +200,7 @@ export function evaluateExpression(expression, featureValues, { maxWindow = 2520
           case 'safe_div': if (Math.abs(b) > 1e-12) value = a / b; break;
           case 'min': value = Math.min(a, b); break;
           case 'max': value = Math.max(a, b); break;
-          default: throw new TypeError(`Opérateur interdit : ${node.op}.`);
+          default: throw new TypeError(`Forbidden operator: ${node.op}.`);
         }
         if (Number.isFinite(value)) out[i] = value;
       }
@@ -225,7 +225,7 @@ export function evaluateExpression(expression, featureValues, { maxWindow = 2520
           else if (node.op === 'abs') result = Math.abs(value);
           else if (node.op === 'signed_log') result = Math.sign(value) * Math.log1p(Math.abs(value));
           else if (node.op === 'tanh') result = Math.tanh(value);
-          else throw new TypeError(`Opérateur interdit : ${node.op}.`);
+          else throw new TypeError(`Forbidden operator: ${node.op}.`);
           if (Number.isFinite(result)) out[i] = result;
         }
       }
@@ -272,8 +272,8 @@ export function* generateExpressionCandidates(featureNames, {
   maxDepth = 3,
 } = {}) {
   if (!Array.isArray(featureNames) || featureNames.length === 0) return;
-  if (!Number.isInteger(limit) || limit < 1 || limit > 1_000_000) throw new RangeError('limit doit être compris entre 1 et 1 000 000.');
-  if (!Number.isInteger(seed)) throw new TypeError('seed doit être entier.');
+  if (!Number.isInteger(limit) || limit < 1 || limit > 1_000_000) throw new RangeError('limit must be between 1 and 1,000,000.');
+  if (!Number.isInteger(seed)) throw new TypeError('seed must be an integer.');
   const names = [...new Set(featureNames)].filter((name) => typeof name === 'string' && /^[A-Za-z0-9_.-]{1,128}$/.test(name)).sort();
   if (!names.length) return;
   const seen = new Set();
@@ -346,7 +346,7 @@ export function estimateExpressionSpaceSize(featureCount, {
 } = {}) {
   if (!Number.isInteger(featureCount) || featureCount < 1 || !Number.isInteger(maxDepth) || maxDepth < 0 ||
       !Number.isInteger(unaryOperatorCount) || unaryOperatorCount < 0 || !Number.isInteger(binaryOperatorCount) || binaryOperatorCount < 0) {
-    throw new RangeError('Paramètres de dimension d’expression invalides.');
+    throw new RangeError('Invalid expression dimension parameters.');
   }
   const counts = [includeLeaves ? BigInt(featureCount) : 0n];
   for (let depth = 1; depth <= maxDepth; depth += 1) {

@@ -1,21 +1,21 @@
-# ADR-003 : Modèle 7 couches, shrinkage bayésien Discord et recalibration bornée
+# ADR-003: 7-layer model, Bayesian shrinkage for Discord and bounded recalibration
 
-- **Statut** : Accepté
-- **Date** : 2026-12-01
-- **Évolution** : la couche secteur de production est neutralisée depuis le 2026-12-14 ; voir ADR-013.
+- **Status**: Accepted
+- **Date**: 2026-12-01
+- **Change**: the production sector layer has been neutralized since 2026-12-14; see ADR-013.
 
-## Contexte
-Les recommandations doivent éviter l'arbitraire, le sur-apprentissage sur petits échantillons et le biais de popularité communautaire.
+## Context
+Recommendations must avoid arbitrariness, overfitting on small samples and community popularity bias.
 
-## Décision
-- 7 couches pondérées (25 / 12 / 15 / 15 / 10 / 13 / 10 %) à décroissance exponentielle propre à chaque couche.
-- Discord : shrinkage bayésien vers 0,5 (`p̂ = (k + 20×0,5) / (n + 20)`), exclusion totale des contributeurs à `n < 20`, plafond individuel à 0,40 de la couche 7, et garde-fou imposant une rétrogradation en `surveiller` si Discord > 35 % sans corroboration d'une couche dure (1, 2 ou 6).
-- Recalibration des poids : strictement bloquée tant que `n < 30` prévisions résolues dans le régime courant ; bornée à ±0,03 par cycle dans `[0,05 ; 0,35]`.
-- **Révision v2 (2026-12-02)** : la recalibration prend en compte la force du
-  signal (`|direction| × intensité × sérieux × confiance de source`), une
-  demi-vie de 240 jours et un rétrécissement bayésien vers le taux de base ; la
-  normalisation est exacte (plus forts restes). Le forecast passe d'une normale
-  à bande fixe ±1,28 σ à une Student-t EWMA avec agrégation d'horizon et
-  calibration empirique conditionnée au régime. L'allocation passe d'un
-  classement glouton équipondéré à un HRP contraint. Voir
-  [docs/ALGORITHM.md](../ALGORITHM.md) et `scripts/benchmark-algorithm.js`.
+## Decision
+- 7 weighted layers (25 / 12 / 15 / 15 / 10 / 13 / 10 %) with an exponential decay specific to each layer.
+- Discord: Bayesian shrinkage toward 0.5 (`p̂ = (k + 20×0,5) / (n + 20)`), total exclusion of contributors with `n < 20`, individual cap of 0.40 of layer 7, and a safeguard forcing a downgrade to `surveiller` if Discord > 35% without corroboration from a hard layer (1, 2 or 6).
+- Weight recalibration: strictly blocked while `n < 30` resolved forecasts in the current regime; bounded to ±0.03 per cycle within `[0,05 ; 0,35]`.
+- **Revision v2 (2026-12-02)**: recalibration takes into account signal
+  strength (`|direction| × intensité × sérieux × confiance de source`), a
+  240-day half-life and Bayesian shrinkage toward the base rate; the
+  normalization is exact (largest remainders). The forecast moves from a normal
+  distribution with a fixed ±1.28 σ band to an EWMA Student-t with horizon
+  aggregation and regime-conditioned empirical calibration. The allocation moves
+  from an equal-weighted greedy ranking to a constrained HRP. See
+  [docs/ALGORITHM.md](../ALGORITHM.md) and `scripts/benchmark-algorithm.js`.

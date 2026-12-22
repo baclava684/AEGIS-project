@@ -92,7 +92,7 @@ test('contrainte de drawdown : une cible plus serrée réduit le plafond de posi
       assert.ok(allocation.weight <= constraints.applied.position_cap_pct / 100 + 1e-6, `${allocation.ticker} ${allocation.weight} > ${constraints.applied.position_cap_pct}`);
     }
     const raised = constraints.applied.position_cap_pct > constraints.requested.position_cap_pct;
-    assert.equal(raised, strategy.run.methodology.limitations.some((text) => /Plafond de position demandé .* infaisable/.test(text)));
+    assert.equal(raised, strategy.run.methodology.limitations.some((text) => /Requested position cap .* infeasible/.test(text)));
   }
   // Monotone croissant en la cible : plus on tolère de drawdown, plus on peut
   // concentrer ; plus on est strict, moins on concentre. (Le sens était inversé
@@ -148,5 +148,5 @@ test('proposeStrategy : données non attestées → aucune métrique inventée',
   assert.equal(strategy.run.methodology.risk_constraints.estimated_portfolio_volatility_pct, null);
   assert.equal(strategy.run.methodology.risk_constraints.target_volatility_respected, null);
   assert.equal(strategy.run.methodology.selection_diversification.average_pairwise_correlation, null);
-  assert.ok(strategy.run.methodology.limitations.some((text) => /biais d.anticipation/i.test(text)));
+  assert.ok(strategy.run.methodology.limitations.some((text) => /look-ahead and selection bias/i.test(text)));
 });

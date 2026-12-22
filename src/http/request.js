@@ -8,7 +8,7 @@ export async function readJsonBody(req, maxBytes = 256 * 1024) {
   // `application/json` : refuser les types « simple request » ferme la porte au CSRF
   // sur les endpoints publics (mode démonstration sans clé).
   if (contentType && contentType !== 'application/json') {
-    const err = new Error('Content-Type non supporté : application/json attendu.');
+    const err = new Error('Unsupported Content-Type: application/json expected.');
     err.statusCode = 415;
     throw err;
   }
@@ -22,7 +22,7 @@ export async function readJsonBody(req, maxBytes = 256 * 1024) {
       if (bytes > maxBytes) {
         tooLarge = true;
         chunks.length = 0;
-        const err = new Error('Corps de requête trop volumineux');
+        const err = new Error('Request body too large');
         err.statusCode = 413;
         reject(err);
         // Ne pas détruire la socket avant l’envoi du 413 ; aucune suite n’est conservée.
@@ -35,7 +35,7 @@ export async function readJsonBody(req, maxBytes = 256 * 1024) {
       const raw = Buffer.concat(chunks).toString('utf8');
       if (!raw.trim()) return resolve({});
       try { resolve(JSON.parse(raw)); } catch {
-        const err = new Error('JSON invalide');
+        const err = new Error('Invalid JSON');
         err.statusCode = 400;
         reject(err);
       }
@@ -63,7 +63,7 @@ export function parsePagination(urlObj, { defaultLimit = 100, maxLimit = 500 } =
   const limit = rawLimit === null ? defaultLimit : Number(rawLimit);
   const offset = rawOffset === null ? 0 : Number(rawOffset);
   if (!Number.isInteger(limit) || limit < 1 || !Number.isInteger(offset) || offset < 0) {
-    const err = new Error('Paramètres limit/offset invalides (entiers requis, limit ≥ 1, offset ≥ 0).');
+    const err = new Error('Invalid limit/offset parameters (integers required, limit ≥ 1, offset ≥ 0).');
     err.statusCode = 400;
     throw err;
   }

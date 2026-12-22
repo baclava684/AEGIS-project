@@ -114,7 +114,7 @@ test('holdout final : dates séparées et accès unique même après échec', ()
   assert.equal(vault.status().locked, false);
   assert.throws(() => vault.evaluateOnce({ candidateId: 'c1', evaluator: () => { throw new Error('échec'); } }), /échec/);
   assert.equal(vault.status().locked, true);
-  assert.throws(() => vault.evaluateOnce({ candidateId: 'c2', evaluator: () => 1 }), /déjà consommé/);
+  assert.throws(() => vault.evaluateOnce({ candidateId: 'c2', evaluator: () => 1 }), /already consumed/);
   store.close();
 });
 

@@ -176,7 +176,7 @@ export function ingestDiscordMessage(db, message, { knownTickers = [] } = {}) {
     INSERT OR IGNORE INTO contributors
     (id, handle, server, n_forecasts, n_resolved, n_correct, shrunk_score, reliability_tier, layer_weight, source, schema_version, created, updated)
     VALUES (?, ?, ?, 0, 0, 0, 0.5, 'insufficient_sample', 0, 'discord_engine', 1, ?, ?)
-  `).run(`contrib_${extracted.author}`, extracted.author, message.server || extracted.source_slug || 'inconnu', now, now);
+  `).run(`contrib_${extracted.author}`, extracted.author, message.server || extracted.source_slug || 'unknown', now, now);
 
   db.prepare('UPDATE contributors SET n_forecasts = n_forecasts + 1, updated = ? WHERE handle = ?')
     .run(now, extracted.author);
@@ -253,7 +253,7 @@ export function getVerifiedContributorScore(db, handle, { now = new Date(), time
 export function resolveDiscordForecast(db, forecastId, outcomePrice, { resolvedAt = new Date().toISOString(), quoteDate = null, quoteSource = null, quoteVerifiedAt = null, quoteVerification = null, timezone = 'Europe/Paris' } = {}) {
   const price = assertOutcomePrice(outcomePrice);
   const row = db.prepare('SELECT * FROM discord_forecasts WHERE id = ?').get(forecastId);
-  if (!row) throw httpError(404, `Prévision Discord introuvable : ${forecastId}`);
+  if (!row) throw httpError(404, `Discord forecast not found: ${forecastId}`);
   // Idempotence : une prévision déjà résolue n'est jamais recomptée dans contributors.* (invariant §3.4)
   if (row.status !== 'open') {
     return { id: forecastId, status: row.status, already_resolved: true, requested_outcome_price: price, dirCorrect: null, brier: null };
@@ -264,11 +264,11 @@ export function resolveDiscordForecast(db, forecastId, outcomePrice, { resolvedA
   }
 
   const resolvedTime = new Date(resolvedAt);
-  if (!Number.isFinite(resolvedTime.getTime()) || resolvedTime.getTime() > Date.now()) throw httpError(400, 'Date de résolution invalide ou future.');
+  if (!Number.isFinite(resolvedTime.getTime()) || resolvedTime.getTime() > Date.now()) throw httpError(400, 'Invalid or future resolution date.');
   const verified = hasVerifiedOutcome({ ...row, updated: resolvedAt, resolved_price: price, outcome_quote_date: quoteDate,
     outcome_quote_source: quoteSource, outcome_quote_verified_at: quoteVerifiedAt, outcome_quote_verification: quoteVerification },
   { now: resolvedTime, timezone });
-  if ((quoteVerifiedAt !== null || quoteVerification !== null) && !verified) throw httpError(400, 'Attestation de clôture incompatible avec l’échéance ou la date de résolution.');
+  if ((quoteVerifiedAt !== null || quoteVerification !== null) && !verified) throw httpError(400, 'Close attestation incompatible with the maturity or resolution date.');
   const priceMove = price - row.reference_price;
   const directional = ['bull', 'bear'].includes(row.direction) && hasExplicitReferencePrice(row);
   const dirCorrect = directional ? ((row.direction === 'bull' && priceMove > 0) || (row.direction === 'bear' && priceMove < 0)) : null;
@@ -288,7 +288,7 @@ export function resolveDiscordForecast(db, forecastId, outcomePrice, { resolvedA
     UPDATE discord_forecasts
     SET status = ?, resolved_price = ?, outcome = ?, brier = ?, updated = ?, outcome_quote_date = ?, outcome_quote_source = ?, outcome_quote_verified_at = ?, outcome_quote_verification = ?
     WHERE id = ? AND status = 'open'
-  `).run(status, price, `${verified ? 'Clôture attestée' : 'Prix fourni non vérifié'} ${price} vs réf ${row.reference_price}`, brier, now, quoteDate, quoteSource, quoteVerifiedAt, quoteVerification, forecastId);
+  `).run(status, price, `${verified ? 'Attested close' : 'Unverified supplied price'} ${price} vs ref ${row.reference_price}`, brier, now, quoteDate, quoteSource, quoteVerifiedAt, quoteVerification, forecastId);
   if (upd.changes === 0) {
     db.exec('COMMIT;');
     const current = db.prepare('SELECT status FROM discord_forecasts WHERE id = ?').get(forecastId);

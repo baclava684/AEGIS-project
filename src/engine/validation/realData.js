@@ -25,12 +25,12 @@ export const REAL_DATA_SOURCE = Object.freeze({
   url: 'https://github.com/plotly/datasets/blob/master/all_stocks_5yr.csv',
   raw_url: 'https://raw.githubusercontent.com/plotly/datasets/master/all_stocks_5yr.csv',
   repository_license: 'MIT',
-  content: 'Clôtures journalières des constituents du S&P 500 (2013-02-08 → 2018-02-07).',
+  content: 'Daily closes of S&P 500 constituents (2013-02-08 → 2018-02-07).',
   caveats: [
-    'Biais de survivance : seuls les titres présents dans l\'indice à la fin de la période figurent.',
-    'Aucune attestation de clôture : les variables sont en mode « all_available_degraded ».',
-    'Dividendes, divisions et frais ne sont pas modélisés (prix bruts Yahoo Finance).',
-    'Fenêtre unique de cinq ans : les conclusions ne valent pas pour d\'autres régimes de marché.',
+    'Survivorship bias: only stocks present in the index at the end of the period are included.',
+    'No close attestation: the features are in “all_available_degraded” mode.',
+    'Dividends, splits and fees are not modeled (raw Yahoo Finance prices).',
+    'Single five-year window: the conclusions do not hold for other market regimes.',
   ],
 });
 
@@ -49,7 +49,7 @@ export const REAL_DATA_SOURCE = Object.freeze({
  */
 export function parseStockCsv(text, { source = 'dataset:real', minObservations = 300 } = {}) {
   const lines = String(text || '').split(/\r?\n/).filter((line) => line.trim().length > 0);
-  if (!lines.length) throw new RangeError('CSV vide.');
+  if (!lines.length) throw new RangeError('Empty CSV.');
   const header = lines[0].split(',').map((column) => column.trim().toLowerCase());
   const dateIndex = header.indexOf('date');
   const closeIndex = header.indexOf('close');

@@ -13,7 +13,7 @@
 
 /** Dimanche de Pâques grégorien (algorithme anonyme de Meeus/Jones/Butcher). */
 export function easterSunday(year) {
-  if (!Number.isInteger(year) || year < 1583 || year > 9999) throw new RangeError(`Année hors calendrier grégorien : ${year}`);
+  if (!Number.isInteger(year) || year < 1583 || year > 9999) throw new RangeError(`Year outside the Gregorian calendar: ${year}`);
   const a = year % 19;
   const b = Math.floor(year / 100);
   const c = year % 100;
@@ -61,16 +61,16 @@ function monday(year, month, n) {
  */
 export const EXCEPTIONAL_CLOSURES = Object.freeze({
   L: Object.freeze({
-    '2002-06-03': 'Jubilé d’or (jour férié déplacé)',
-    '2002-06-04': 'Jubilé d’or',
+    '2002-06-03': 'Golden Jubilee (moved public holiday)',
+    '2002-06-04': 'Golden Jubilee',
     '2011-04-29': 'Mariage royal',
-    '2012-06-04': 'Jubilé de diamant (jour férié déplacé)',
-    '2012-06-05': 'Jubilé de diamant',
-    '2020-05-08': 'Jour de la Victoire (jour férié de mai déplacé)',
-    '2022-06-02': 'Jubilé de platine (jour férié déplacé)',
-    '2022-06-03': 'Jubilé de platine',
-    '2022-09-19': 'Funérailles nationales de la reine Elizabeth II',
-    '2023-05-08': 'Couronnement du roi Charles III',
+    '2012-06-04': 'Diamond Jubilee (moved public holiday)',
+    '2012-06-05': 'Diamond Jubilee',
+    '2020-05-08': 'Victory Day (moved May bank holiday)',
+    '2022-06-02': 'Platinum Jubilee (moved public holiday)',
+    '2022-06-03': 'Platinum Jubilee',
+    '2022-09-19': 'State funeral of Queen Elizabeth II',
+    '2023-05-08': 'Coronation of King Charles III',
   }),
 });
 
@@ -82,12 +82,12 @@ const LSE_MOVED = Object.freeze({
 function euronextHolidays(year) {
   const easter = easterSunday(year);
   return {
-    [iso(year, 1, 1)]: 'Jour de l’an',
+    [iso(year, 1, 1)]: 'New Year’s Day',
     [shift(easter, -2)]: 'Vendredi saint',
-    [shift(easter, 1)]: 'Lundi de Pâques',
-    [iso(year, 5, 1)]: 'Fête du travail',
+    [shift(easter, 1)]: 'Easter Monday',
+    [iso(year, 5, 1)]: 'Labor Day',
     [iso(year, 12, 25)]: 'Noël',
-    [iso(year, 12, 26)]: 'Lendemain de Noël',
+    [iso(year, 12, 26)]: 'Day after Christmas',
   };
 }
 
@@ -112,13 +112,13 @@ function lseHolidays(year) {
   const out = {};
   const add = (date, label) => { out[date] = label; };
   const newYear = iso(year, 1, 1);
-  add(weekday(newYear) === 6 ? shift(newYear, 2) : weekday(newYear) === 0 ? shift(newYear, 1) : newYear, 'Jour de l’an');
+  add(weekday(newYear) === 6 ? shift(newYear, 2) : weekday(newYear) === 0 ? shift(newYear, 1) : newYear, 'New Year’s Day');
   add(shift(easter, -2), 'Vendredi saint');
-  add(shift(easter, 1), 'Lundi de Pâques');
+  add(shift(easter, 1), 'Easter Monday');
   const moved = LSE_MOVED[year] || [];
-  if (!moved.includes('early_may')) add(monday(year, 5, 1), 'Jour férié de début mai');
-  if (!moved.includes('spring')) add(monday(year, 5, -1), 'Jour férié de printemps');
-  add(monday(year, 8, -1), 'Jour férié d’été');
+  if (!moved.includes('early_may')) add(monday(year, 5, 1), 'Early May bank holiday');
+  if (!moved.includes('spring')) add(monday(year, 5, -1), 'Spring bank holiday');
+  add(monday(year, 8, -1), 'Summer bank holiday');
   const christmas = iso(year, 12, 25);
   const boxing = iso(year, 12, 26);
   const dow = weekday(christmas);
@@ -145,7 +145,7 @@ const cache = new Map();
 /** Jours fériés (date → libellé) d'une place pour une année ; seuls les jours ouvrés (lundi-vendredi) sont retenus. */
 export function exchangeHolidays(market, year) {
   const spec = MARKETS[market];
-  if (!spec) throw new RangeError(`Place non prise en charge : ${String(market)} (attendu : ${SUPPORTED_EXCHANGES.join(', ')}).`);
+  if (!spec) throw new RangeError(`Unsupported exchange: ${String(market)} (expected: ${SUPPORTED_EXCHANGES.join(', ')}).`);
   const key = `${market}:${year}`;
   if (!cache.has(key)) {
     const all = spec.holidays(year);
@@ -156,7 +156,7 @@ export function exchangeHolidays(market, year) {
 
 function assertDate(date) {
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) {
-    throw new RangeError(`Date civile invalide : ${String(date)}`);
+    throw new RangeError(`Invalid civil date: ${String(date)}`);
   }
 }
 
@@ -181,7 +181,7 @@ export function nextTradingDay(market, date) {
     if (isTradingDay(market, current)) return current;
     current = shift(current, 1);
   }
-  throw new RangeError(`Aucune séance dans les 15 jours suivant ${date} (${market}).`);
+  throw new RangeError(`No trading session in the 15 days after ${date} (${market}).`);
 }
 
 /** Dernière séance ≤ `date`. */
@@ -192,7 +192,7 @@ export function previousTradingDay(market, date) {
     if (isTradingDay(market, current)) return current;
     current = shift(current, -1);
   }
-  throw new RangeError(`Aucune séance dans les 15 jours précédant ${date} (${market}).`);
+  throw new RangeError(`No trading session in the 15 days before ${date} (${market}).`);
 }
 
 /** Heure de clôture d'une séance écourtée (heure locale) ou null pour une séance normale. */

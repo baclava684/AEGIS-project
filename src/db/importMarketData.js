@@ -8,22 +8,22 @@ function dateOk(value) {
 function requiredText(value, label, max = 240) {
   if (typeof value !== 'string' || !value.trim() || value.length > max ||
       ((label === 'source' || label === 'close_verification') && isUntrustedSource(value.trim()))) {
-    throw new Error(`${label} manquant, invalide ou de provenance non fiable.`);
+    throw new Error(`${label} missing, invalid or from an untrusted source.`);
   }
   return value.trim();
 }
 function optionalNumber(value, label, { min = 0, integer = false } = {}) {
   if (value === undefined || value === null) return null;
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < min || (integer && !Number.isInteger(value))) throw new Error(`${label} doit être numérique et valide.`);
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < min || (integer && !Number.isInteger(value))) throw new Error(`${label} must be numeric and valid.`);
   return value;
 }
 
 /** Import explicite et transactionnel de données autorisées, sans fabrication de valeurs. */
 export function importMarketData(db, payload, { now = new Date(), timezone = 'Europe/Paris' } = {}) {
-  if (!payload || typeof payload !== 'object' || !Array.isArray(payload.companies) || !Array.isArray(payload.quotes || [])) throw new Error('Format attendu : { companies: [...], quotes: [...] }.');
+  if (!payload || typeof payload !== 'object' || !Array.isArray(payload.companies) || !Array.isArray(payload.quotes || [])) throw new Error('Expected format: { companies: [...], quotes: [...] }.');
   const companies = payload.companies.map((c) => {
     const ticker = requiredText(c?.ticker, 'ticker', 30).toUpperCase();
-    if (!/^[A-Z0-9][A-Z0-9.\-]*$/.test(ticker)) throw new Error(`Ticker invalide : ${ticker}`);
+    if (!/^[A-Z0-9][A-Z0-9.\-]*$/.test(ticker)) throw new Error(`Invalid ticker: ${ticker}`);
     return { ticker, name: requiredText(c.name, 'name'), sector: requiredText(c.sector, 'sector'), country: requiredText(c.country, 'country', 4).toUpperCase(),
       currency: requiredText(c.currency, 'currency', 4).toUpperCase(), source: requiredText(c.source, 'source'),
       isin: c.isin ? requiredText(c.isin, 'isin', 20) : null,
@@ -31,12 +31,12 @@ export function importMarketData(db, payload, { now = new Date(), timezone = 'Eu
       description: c.description ? requiredText(c.description, 'description', 2000) : null,
       market_cap: optionalNumber(c.market_cap, 'market_cap'), employees: optionalNumber(c.employees, 'employees', { integer: true }) };
   });
-  if (new Set(companies.map((c) => c.ticker)).size !== companies.length) throw new Error('Tickers dupliqués dans le fichier.');
+  if (new Set(companies.map((c) => c.ticker)).size !== companies.length) throw new Error('Duplicate tickers in the file.');
   const quotes = (payload.quotes || []).map((q) => {
     const ticker = requiredText(q?.ticker, 'ticker', 30).toUpperCase();
     const close = optionalNumber(q?.close, 'close', { min: Number.MIN_VALUE });
     const today = marketDate(now, marketSchedule(ticker)?.timezone || timezone);
-    if (close === null || !dateOk(q.date) || q.date > today) throw new Error(`Cours ou date invalide pour ${ticker}.`);
+    if (close === null || !dateOk(q.date) || q.date > today) throw new Error(`Invalid price or date for ${ticker}.`);
     const quote = { ticker, date: q.date, close, source: requiredText(q.source, 'source'),
       open: optionalNumber(q.open, 'open', { min: Number.MIN_VALUE }), high: optionalNumber(q.high, 'high', { min: Number.MIN_VALUE }),
       low: optionalNumber(q.low, 'low', { min: Number.MIN_VALUE }), adj_close: optionalNumber(q.adj_close, 'adj_close', { min: Number.MIN_VALUE }),
@@ -45,11 +45,11 @@ export function importMarketData(db, payload, { now = new Date(), timezone = 'Eu
     const hasEvidence = quote.close_verified_at !== null || quote.close_verification !== null;
     if (hasEvidence) {
       quote.close_verification = requiredText(quote.close_verification, 'close_verification', 500);
-      if (!hasVerifiedClose(quote, { now, timezone })) throw new Error(`Attestation de clôture invalide pour ${ticker} ${q.date}.`);
+      if (!hasVerifiedClose(quote, { now, timezone })) throw new Error(`Invalid close attestation for ${ticker} ${q.date}.`);
     }
     return quote;
   });
-  if (new Set(quotes.map((q) => `${q.ticker}:${q.date}`)).size !== quotes.length) throw new Error('Cours dupliqués dans le fichier.');
+  if (new Set(quotes.map((q) => `${q.ticker}:${q.date}`)).size !== quotes.length) throw new Error('Duplicate quotes in the file.');
   const nowIso = now.toISOString();
   db.exec('BEGIN;');
   try {
@@ -70,7 +70,7 @@ export function importMarketData(db, payload, { now = new Date(), timezone = 'Eu
       close_verification=CASE WHEN excluded.close_verified_at IS NOT NULL THEN excluded.close_verification
         WHEN quotes_daily.close=excluded.close AND quotes_daily.source=excluded.source THEN quotes_daily.close_verification ELSE NULL END`);
     for (const q of quotes) {
-      if (!db.prepare('SELECT 1 FROM companies WHERE ticker=?').get(q.ticker)) throw new Error(`Cours associé à une société inconnue : ${q.ticker}`);
+      if (!db.prepare('SELECT 1 FROM companies WHERE ticker=?').get(q.ticker)) throw new Error(`Quote linked to an unknown company: ${q.ticker}`);
       quoteStmt.run(`q_${q.ticker}_${q.date}`, q.ticker, q.date, q.open, q.high, q.low, q.close, q.volume, q.adj_close, q.source, nowIso, nowIso, q.close_verified_at, q.close_verification);
     }
     db.exec('COMMIT;');

@@ -14,7 +14,7 @@ import { JobScheduler } from '../src/scheduler/scheduler.js';
 import { ObsidianVaultClient } from '../src/vault/vaultClient.js';
 
 function makeDb() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-dsync-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-dsync-'));
   const db = openDatabase(path.join(tmp, 'dsync.db'));
   migrateUp(db);
   seedDatabase(db);
@@ -66,7 +66,7 @@ test('Discord sync : export JSON autorisé ingéré de façon idempotente (forma
 
     assert.throws(() => ingestDiscordExport(db, { exportPath: path.join(tmp, 'absent.json') }), /ENOENT/);
     fs.writeFileSync(path.join(tmp, 'bad.json'), '{oops', 'utf8');
-    assert.throws(() => ingestDiscordExport(db, { exportPath: path.join(tmp, 'bad.json') }), /JSON invalide/);
+    assert.throws(() => ingestDiscordExport(db, { exportPath: path.join(tmp, 'bad.json') }), /[Ii]nvalid JSON/);
 
     assert.deepEqual(normalizeDiscordExport([{ id: 1, author: 'a', content: 'x' }]).map((m) => m.id), ['1']);
     assert.deepEqual(normalizeDiscordExport({ messages: 'nope' }), []);
@@ -116,7 +116,7 @@ test('Discord sync : bot officiel (API mockée) incrémental par curseur, et ré
     const failing = await pollDiscordBot(db, { token: 'bot-token', apiBase: 'https://discord.test/fail', fetchImpl });
     assert.equal(failing.errors.length, 1);
     assert.match(failing.errors[0].error, /403/);
-    await assert.rejects(pollDiscordBot(db, { fetchImpl }), /DISCORD_BOT_TOKEN requis/);
+    await assert.rejects(pollDiscordBot(db, { fetchImpl }), /DISCORD_BOT_TOKEN required/);
 
     // Résolution à échéance : un signal échu est résolu avec la dernière clôture, un signal sans cours reste ouvert
     const due = ingestDiscordMessage(db, {
@@ -155,9 +155,9 @@ test('Job discord_ingest : silencieux sans configuration, ingère l’export con
     const silent = await scheduler.runJob('discord_ingest');
     assert.equal(silent.status, 'ok');
     assert.equal(silent.rows, 0);
-    assert.match(silent.details.note, /Aucune source Discord configurée/);
+    assert.match(silent.details.note, /No Discord source configured/);
     const persisted = JSON.parse(db.prepare("SELECT details_json FROM job_runs WHERE job = 'discord_ingest' ORDER BY started_at DESC LIMIT 1").get().details_json);
-    assert.match(persisted.note, /Aucune source Discord configurée/);
+    assert.match(persisted.note, /No Discord source configured/);
 
     const exportPath = path.join(tmp, 'job-export.json');
     fs.writeFileSync(exportPath, JSON.stringify([

@@ -16,15 +16,15 @@ export async function handle(c) {
   const { req, res, method, pathname, urlObj, ctx, db, security, authorizeWrite } = c;
   // ---- Qualité et provenance des données locales (comptes seulement, lecture publique comme l'aperçu) ----
   if (method === 'GET' && pathname === '/api/v1/macro') {
-    if ([...urlObj.searchParams.keys()].length) return sendJson(res, 400, { error: 'Aucun paramètre attendu.' });
+    if ([...urlObj.searchParams.keys()].length) return sendJson(res, 400, { error: 'No parameter expected.' });
     return sendJson(res, 200, buildMacroSnapshot(db));
   }
   if (method === 'GET' && pathname === '/api/v1/macro/features') {
-    if ([...urlObj.searchParams.keys()].length) return sendJson(res, 400, { error: 'Aucun paramètre attendu.' });
+    if ([...urlObj.searchParams.keys()].length) return sendJson(res, 400, { error: 'No parameter expected.' });
     return sendJson(res, 200, buildMacroFeatures(db));
   }
   if (method === 'GET' && pathname === '/api/v1/data/providers/health') {
-    if ([...urlObj.searchParams.keys()].length) return sendJson(res, 400, { error: 'Aucun paramètre attendu.' });
+    if ([...urlObj.searchParams.keys()].length) return sendJson(res, 400, { error: 'No parameter expected.' });
     return sendJson(res, 200, buildProviderHealthSummary({
       db,
       providers: ctx.providers,
@@ -36,22 +36,22 @@ export async function handle(c) {
   // ---- Usage LLM (journal migration 031 : aucun prompt ni secret, agrégats seulement) ----
   if (method === 'GET' && pathname === '/api/v1/ai/usage') {
     const keys = [...urlObj.searchParams.keys()];
-    if (keys.some((k) => k !== 'period') || new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Paramètres inconnus ou répétés.' });
+    if (keys.some((k) => k !== 'period') || new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Unknown or repeated parameters.' });
     const period = urlObj.searchParams.get('period') || 'today';
-    if (!LLM_USAGE_PERIODS.includes(period)) return sendJson(res, 400, { error: `Période invalide : attendu ${LLM_USAGE_PERIODS.join(', ')}.` });
+    if (!LLM_USAGE_PERIODS.includes(period)) return sendJson(res, 400, { error: `Invalid period: expected ${LLM_USAGE_PERIODS.join(', ')}.` });
     return sendJson(res, 200, summarizeLlmUsage(db, { period }));
   }
   if (method === 'GET' && pathname === '/api/v1/data/consensus') {
     const ticker = urlObj.searchParams.get('ticker')?.trim().toUpperCase() || null;
-    if (ticker && !/^[A-Z0-9.^_-]{1,24}$/.test(ticker)) return sendJson(res, 400, { error: 'ticker invalide.' });
+    if (ticker && !/^[A-Z0-9.^_-]{1,24}$/.test(ticker)) return sendJson(res, 400, { error: 'invalid ticker.' });
     const { limit } = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
     return sendJson(res, 200, { consensus: listQuoteConsensus(db, { ticker, limit }) });
   }
   if (method === 'GET' && pathname === '/api/v1/data/observations') {
     const ticker = urlObj.searchParams.get('ticker')?.trim().toUpperCase() || null;
     const providerId = urlObj.searchParams.get('provider')?.trim().toLowerCase() || null;
-    if (ticker && !/^[A-Z0-9.^_-]{1,24}$/.test(ticker)) return sendJson(res, 400, { error: 'ticker invalide.' });
-    if (providerId && !/^[a-z0-9_-]{1,40}$/.test(providerId)) return sendJson(res, 400, { error: 'provider invalide.' });
+    if (ticker && !/^[A-Z0-9.^_-]{1,24}$/.test(ticker)) return sendJson(res, 400, { error: 'invalid ticker.' });
+    if (providerId && !/^[a-z0-9_-]{1,40}$/.test(providerId)) return sendJson(res, 400, { error: 'invalid provider.' });
     const { limit } = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
     return sendJson(res, 200, { observations: listQuoteObservations(db, { ticker, providerId, limit }) });
   }
@@ -60,7 +60,7 @@ export async function handle(c) {
     if (!principal) return true;
     const body = await readJsonBody(req, 4096);
     const rawTicker = typeof body?.ticker === 'string' && body.ticker.trim() ? body.ticker.trim().toUpperCase() : null;
-    if (rawTicker && !/^[A-Z0-9.^_-]{1,24}$/.test(rawTicker)) return sendJson(res, 400, { error: 'ticker invalide.' });
+    if (rawTicker && !/^[A-Z0-9.^_-]{1,24}$/.test(rawTicker)) return sendJson(res, 400, { error: 'invalid ticker.' });
     const targets = rawTicker
       ? [rawTicker]
       : db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker LIMIT 12').all().map((r) => r.ticker);
@@ -83,9 +83,9 @@ export async function handle(c) {
     const maxAgeDays = body?.max_age_days === undefined ? 30 : Number(body.max_age_days);
     const maxEntries = body?.max_entries === undefined ? 500 : Number(body.max_entries);
     const obsMaxAgeDays = body?.obs_max_age_days === undefined ? 90 : Number(body.obs_max_age_days);
-    if (!Number.isInteger(maxAgeDays) || maxAgeDays < 0 || maxAgeDays > 365) return sendJson(res, 400, { error: 'max_age_days invalide (0–365).' });
-    if (!Number.isInteger(maxEntries) || maxEntries < 10 || maxEntries > 10_000) return sendJson(res, 400, { error: 'max_entries invalide (10–10000).' });
-    if (!Number.isInteger(obsMaxAgeDays) || obsMaxAgeDays < 1 || obsMaxAgeDays > 3650) return sendJson(res, 400, { error: 'obs_max_age_days invalide (1–3650).' });
+    if (!Number.isInteger(maxAgeDays) || maxAgeDays < 0 || maxAgeDays > 365) return sendJson(res, 400, { error: 'invalid max_age_days (0–365).' });
+    if (!Number.isInteger(maxEntries) || maxEntries < 10 || maxEntries > 10_000) return sendJson(res, 400, { error: 'invalid max_entries (10–10000).' });
+    if (!Number.isInteger(obsMaxAgeDays) || obsMaxAgeDays < 1 || obsMaxAgeDays > 3650) return sendJson(res, 400, { error: 'invalid obs_max_age_days (1–3650).' });
     const cache = pruneHttpCache(db, { maxAgeDays, maxEntries });
     const observationsDeleted = pruneQuoteObservations(db, { maxAgeDays: obsMaxAgeDays });
     security.audit({ actor: principal.actor, action: 'data_cache_prune', resource: 'http_cache', details: { ...cache, observations_deleted: observationsDeleted } });
@@ -93,7 +93,7 @@ export async function handle(c) {
   }
   if (method === 'GET' && pathname === '/api/v1/data/diagnostics') {
     const ticker = urlObj.searchParams.get('ticker')?.trim().toUpperCase() || null;
-    if (ticker && !/^[A-Z0-9.^_-]{1,24}$/.test(ticker)) return sendJson(res, 400, { error: 'ticker invalide.' });
+    if (ticker && !/^[A-Z0-9.^_-]{1,24}$/.test(ticker)) return sendJson(res, 400, { error: 'invalid ticker.' });
     return sendJson(res, 200, buildDataDiagnostics(db, { ticker }));
   }
   if (method === 'GET' && pathname === '/api/v1/data/capacity') {
@@ -129,13 +129,13 @@ export async function handle(c) {
     const body = await readJsonBody(req, 16_384);
     const concurrency = body?.concurrency === undefined ? 4 : Number(body.concurrency);
     if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 8) {
-      return sendJson(res, 400, { error: 'concurrency doit être un entier entre 1 et 8.' });
+      return sendJson(res, 400, { error: 'concurrency must be an integer between 1 and 8.' });
     }
     let targets;
     if (Array.isArray(body?.tickers) && body.tickers.length) {
-      if (body.tickers.length > 50) return sendJson(res, 400, { error: 'Maximum 50 tickers par lot.' });
+      if (body.tickers.length > 50) return sendJson(res, 400, { error: 'Maximum 50 tickers per batch.' });
       targets = [...new Set(body.tickers.map((t) => String(t).trim().toUpperCase()))];
-      if (targets.some((t) => !/^[A-Z0-9.^_-]{1,24}$/.test(t))) return sendJson(res, 400, { error: 'ticker invalide dans tickers.' });
+      if (targets.some((t) => !/^[A-Z0-9.^_-]{1,24}$/.test(t))) return sendJson(res, 400, { error: 'invalid ticker in tickers.' });
     } else {
       targets = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker').all().map((r) => r.ticker);
     }
@@ -148,14 +148,14 @@ export async function handle(c) {
     if (!principal) return true;
     const body = await readJsonBody(req, 2048);
     const name = typeof body?.name === 'string' && body.name.trim() ? body.name.trim() : null;
-    if (name && !/^[a-z0-9_]{1,48}$/.test(name)) return sendJson(res, 400, { error: 'name invalide.' });
+    if (name && !/^[a-z0-9_]{1,48}$/.test(name)) return sendJson(res, 400, { error: 'invalid name.' });
     const reset = ctx.ingestion.resetBreakers(name);
-    if (!reset) return sendJson(res, 404, { error: 'Circuit breaker inconnu.' });
+    if (!reset) return sendJson(res, 404, { error: 'Unknown circuit breaker.' });
     security.audit({ actor: principal.actor, action: 'data_breakers_reset', resource: name || 'all', details: { count: reset.length } });
     return sendJson(res, 200, { reset, sources: ctx.ingestion.getSourcesHealth() });
   }
   if (method === 'GET' && pathname === '/api/v1/data/quality') {
-    if ([...urlObj.searchParams.keys()].length) return sendJson(res, 400, { error: 'Aucun paramètre attendu.' });
+    if ([...urlObj.searchParams.keys()].length) return sendJson(res, 400, { error: 'No parameter expected.' });
     return sendJson(res, 200, { ...summarizeDataQuality(db), sources: ctx.ingestion.getSourcesHealth() });
   }
 
@@ -164,8 +164,8 @@ export async function handle(c) {
     const dataset = String(urlObj.searchParams.get('dataset') || 'quotes').toLowerCase();
     const format = String(urlObj.searchParams.get('format') || 'csv').toLowerCase();
     const ticker = urlObj.searchParams.get('ticker')?.trim().toUpperCase() || null;
-    if (ticker && !/^[A-Za-z0-9.^_-]{1,32}$/.test(ticker)) return sendJson(res, 400, { error: 'ticker invalide.' });
-    if (!['csv', 'json', 'excel'].includes(format)) return sendJson(res, 400, { error: 'format doit valoir csv, excel ou json.' });
+    if (ticker && !/^[A-Za-z0-9.^_-]{1,32}$/.test(ticker)) return sendJson(res, 400, { error: 'invalid ticker.' });
+    if (!['csv', 'json', 'excel'].includes(format)) return sendJson(res, 400, { error: 'format must be csv, excel or json.' });
     const queries = {
       quotes: ticker
         ? ['SELECT ticker, date, open, high, low, close, volume, adj_close, source FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 5000', [ticker]]
@@ -179,7 +179,7 @@ export async function handle(c) {
       macro: ['SELECT id, theme, indicator, value, unit, period, direction, severity, source FROM macro_signals ORDER BY period DESC, indicator ASC LIMIT 2000', []],
       news: ['SELECT id, date, title, source, url, sentiment, impact, regulation FROM news ORDER BY date DESC LIMIT 1000', []],
     };
-    if (!queries[dataset]) return sendJson(res, 400, { error: 'dataset invalide (quotes, dividends, earnings, macro, news).' });
+    if (!queries[dataset]) return sendJson(res, 400, { error: 'invalid dataset (quotes, dividends, earnings, macro, news).' });
     const rows = db.prepare(queries[dataset][0]).all(...queries[dataset][1]);
     if (format === 'json') {
       return sendJson(res, 200, { dataset, count: rows.length, rows });

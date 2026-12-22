@@ -20,8 +20,8 @@ export const EUROSTAT_CORE_SERIES = Object.freeze([
     id: 'eurostat_unrate_ea20',
     dataset: 'une_rt_m',
     params: { geo: 'EA20', s_adj: 'SA', age: 'TOTAL', unit: 'PC_ACT', sex: 'T' },
-    theme: 'Emploi et cycle zone euro',
-    indicator: 'Taux de chômage zone euro (Eurostat EA20)',
+    theme: 'Euro area employment and cycle',
+    indicator: 'Euro area unemployment rate (Eurostat EA20)',
     unit: '%',
     duration: 60,
     scale: 0.5,
@@ -31,7 +31,7 @@ export const EUROSTAT_CORE_SERIES = Object.freeze([
     dataset: 'prc_hicp_minr',
     params: { geo: 'EA', coicop: 'CP00', unit: 'RCH_A' },
     theme: 'Inflation zone euro',
-    indicator: 'IPCH zone euro — glissement annuel (Eurostat)',
+    indicator: 'Euro area HICP — year on year (Eurostat)',
     unit: '%',
     duration: 60,
     scale: 1.0,
@@ -41,7 +41,7 @@ export const EUROSTAT_CORE_SERIES = Object.freeze([
     dataset: 'prc_hicp_midx',
     params: { geo: 'EA', coicop: 'CP00', unit: 'I15' },
     theme: 'Inflation zone euro',
-    indicator: 'Indice IPCH zone euro (base 2015=100, Eurostat)',
+    indicator: 'Euro area HICP index (base 2015=100, Eurostat)',
     unit: 'index',
     duration: 60,
     scale: 2.0,
@@ -70,18 +70,18 @@ function orderedCategoryKeys(dim) {
 export function parseEurostatJsonStat(payload, spec, { maxObs = 5, now = new Date() } = {}) {
   let data = payload;
   if (typeof payload === 'string') {
-    try { data = JSON.parse(payload); } catch { throw new Error(`Réponse Eurostat illisible (${spec.id}).`); }
+    try { data = JSON.parse(payload); } catch { throw new Error(`Unreadable Eurostat response (${spec.id}).`); }
   }
   if (!data || typeof data !== 'object' || !Array.isArray(data.id) || !Array.isArray(data.size) || !data.dimension || typeof data.dimension !== 'object') {
-    throw new Error(`Structure JSON-stat Eurostat invalide (${spec.id}).`);
+    throw new Error(`Invalid Eurostat JSON-stat structure (${spec.id}).`);
   }
   const timeDimPos = data.id.findIndex((d) => String(d).toLowerCase() === 'time');
   if (timeDimPos < 0 || !data.size[timeDimPos]) {
-    throw new Error(`Dimension temporelle absente (${spec.id}).`);
+    throw new Error(`Time dimension missing (${spec.id}).`);
   }
   const timeDimName = data.id[timeDimPos];
   const timeKeys = orderedCategoryKeys(data.dimension[timeDimName]);
-  if (!timeKeys.length) throw new Error(`Série Eurostat vide (${spec.id}).`);
+  if (!timeKeys.length) throw new Error(`Empty Eurostat series (${spec.id}).`);
 
   // Calcul des strides row-major pour lire un cube JSON-stat quelle que soit l'ordre des dimensions.
   const strides = new Array(data.size.length).fill(1);
@@ -90,7 +90,7 @@ export function parseEurostatJsonStat(payload, spec, { maxObs = 5, now = new Dat
   }
   const values = data.value;
   if (!values || (typeof values !== 'object' && !Array.isArray(values))) {
-    throw new Error(`Valeurs Eurostat absentes (${spec.id}).`);
+    throw new Error(`Eurostat values missing (${spec.id}).`);
   }
   const statuses = data.status && typeof data.status === 'object' ? data.status : null;
   const readVal = (idx) => (Array.isArray(values) ? values[idx] : values[String(idx)]);
@@ -117,7 +117,7 @@ export function parseEurostatJsonStat(payload, spec, { maxObs = 5, now = new Dat
     obs.push({ period, value: val, flag: readStatus(flatIdx) });
   }
 
-  if (!obs.length) throw new Error(`Aucune observation Eurostat exploitable (${spec.id}).`);
+  if (!obs.length) throw new Error(`No usable Eurostat observation (${spec.id}).`);
   obs.sort((a, b) => a.period.localeCompare(b.period));
   const recent = maxObs ? obs.slice(-maxObs) : obs;
   const nowIso = now.toISOString();
@@ -188,7 +188,7 @@ export async function fetchEurostatMacroSeries({
         fetchImpl,
         timeoutMs,
         maxBytes: 2_000_000,
-        headers: { Accept: 'application/json', 'User-Agent': 'Meridien/1.0 (macro-research)' },
+        headers: { Accept: 'application/json', 'User-Agent': 'AEGIS/1.0 (macro-research)' },
         now,
       });
       items.push(...parseEurostatJsonStat(res.text, spec, { maxObs, now: ref }));
@@ -196,7 +196,7 @@ export async function fetchEurostatMacroSeries({
       failed.push(spec.id);
     }
   }
-  if (!items.length) throw new Error('Eurostat API indisponible pour toutes les séries.');
+  if (!items.length) throw new Error('Eurostat API unavailable for all series.');
   Object.defineProperty(items, 'failed_series', { value: failed, enumerable: false });
   return items;
 }

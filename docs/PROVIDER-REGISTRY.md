@@ -1,91 +1,91 @@
-# Registre des fournisseurs de données et coffre de clés
+# Data provider registry and key vault
 
-Date : 15 décembre 2026 · migration `015_provider_registry` · cahier des charges §5.6.
+Date: December 15, 2026 · migration `015_provider_registry` · specification §5.6.
 
-## Avant / après
+## Before / after
 
-**Avant** : chaque source était configurée uniquement par variables d'environnement (`FMP_API_KEY`,
-URL de cours, etc.). Aucune vue d'ensemble des fournisseurs, aucun moyen d'ajouter, tester,
-remplacer ou révoquer une clé depuis l'application, aucune désactivation d'une source sans
-redémarrage.
+**Before**: each source was configured only through environment variables (`FMP_API_KEY`,
+price URL, etc.). There was no overview of providers, no way to add, test,
+replace or revoke a key from the application, and no way to disable a source without
+a restart.
 
-**Après** :
+**After**:
 
-- `src/ingestion/providerRegistry.js` : catalogue déclaratif de 10 fournisseurs (SEC EDGAR, HATVP,
-  AMF/Info-financière, Frankfurter, Stooq, Yahoo chart, FMP, Alpha Vantage, Finnhub, Twelve Data) et
-  état local (activation, identifiant chiffré, dernier test).
-- `src/security/secretBox.js` : AES-256-GCM, HKDF-SHA256, AAD fournisseur + ligne, empreinte HMAC.
-- `src/app.js` : les sources d'ingestion lisent l'activation à chaque passage (getters) ; la clé FMP
-  est relue à chaque appel (coffre, puis `FMP_API_KEY`). Un changement dans l'admin s'applique sans
-  redémarrage.
-- API admin : `GET /api/v1/admin/providers`, `POST …/{id}/credential`, `…/credential/revoke`,
-  `…/enabled`, `…/test` (voir `openapi.yaml`).
-- UI : section « Fournisseurs de données et clés » de `/admin`, fiches responsives.
+- `src/ingestion/providerRegistry.js`: declarative catalog of 10 providers (SEC EDGAR, HATVP,
+  AMF/Info-financière, Frankfurter, Stooq, Yahoo chart, FMP, Alpha Vantage, Finnhub, Twelve Data) and
+  local state (activation, encrypted credential, last test).
+- `src/security/secretBox.js`: AES-256-GCM, HKDF-SHA256, AAD provider + row, HMAC fingerprint.
+- `src/app.js`: ingestion sources read activation on every run (getters); the FMP key
+  is re-read on every call (vault, then `FMP_API_KEY`). A change in the admin applies without
+  a restart.
+- Admin API: `GET /api/v1/admin/providers`, `POST …/{id}/credential`, `…/credential/revoke`,
+  `…/enabled`, `…/test` (see `openapi.yaml`).
+- UI: "Data providers and keys" section of `/admin`, responsive cards.
 
-## Règles d'honnêteté
+## Honesty rules
 
-- `last_verified_at` vaut `null` pour toutes les entrées : quotas, tarifs, couverture et délais n'ont
-  pas été vérifiés en ligne dans cette tranche. Les libellés disent « à vérifier », jamais
-  « gratuit garanti ».
-- `connection_state = verified` uniquement après un test API réussi enregistré. Un test non exécuté
-  (`live_disabled`) apparaît comme « Test non concluant ».
-- Alpha Vantage, Finnhub et Twelve Data sont `registry_only` : la clé peut être stockée et testée,
-  mais aucun adaptateur d'ingestion ne les consomme encore. AMF/Info-financière n'a pas de collecteur.
-- SEC EDGAR, HATVP, Stooq et Yahoo n'ont pas de test automatique ici (`not_supported`) : SEC exige
-  un contact réel et dispose de son propre quota/diagnostic.
+- `last_verified_at` is `null` for all entries: quotas, pricing, coverage and delays were
+  not verified online in this increment. Labels say "to be verified", never
+  "guaranteed free".
+- `connection_state = verified` only after a successful API test has been recorded. A test that did not run
+  (`live_disabled`) appears as "Inconclusive test".
+- Alpha Vantage, Finnhub and Twelve Data are `registry_only`: the key can be stored and tested,
+  but no ingestion adapter consumes them yet. AMF/Info-financière has no collector.
+- SEC EDGAR, HATVP, Stooq and Yahoo have no automatic test here (`not_supported`): SEC requires
+  a real contact and has its own quota/diagnostic.
 
-## Statuts de test
+## Test statuses
 
-| Statut | Signification |
+| Status | Meaning |
 |---|---|
-| `ok` | Réponse HTTP 2xx au format attendu |
-| `auth_failed` | 401/403 ou message d'erreur de clé du fournisseur |
-| `quota_exceeded` | 429 ou message de limite du fournisseur |
-| `unreachable` | Erreur réseau, délai ou refus de connexion |
-| `unexpected_response` | Statut ou format non reconnu |
-| `live_disabled` | `ENABLE_LIVE_FETCH=false` : aucun appel émis |
-| `not_supported` | Pas de test défini |
+| `ok` | HTTP 2xx response in the expected format |
+| `auth_failed` | 401/403 or a provider key error message |
+| `quota_exceeded` | 429 or a provider limit message |
+| `unreachable` | Network error, timeout or connection refused |
+| `unexpected_response` | Unrecognized status or format |
+| `live_disabled` | `ENABLE_LIVE_FETCH=false`: no call sent |
+| `not_supported` | No test defined |
 
-Les formats de réponse attendus (Alpha Vantage `Global Quote`, Finnhub `c`, Twelve Data `symbol`,
-FMP tableau) sont issus de la documentation publique connue et testés sur réponses simulées
-uniquement ; ils restent **non vérifiés contre les API réelles** dans cet environnement (réseau
-sortant limité).
+The expected response formats (Alpha Vantage `Global Quote`, Finnhub `c`, Twelve Data `symbol`,
+FMP array) come from known public documentation and were tested on simulated responses
+only; they remain **unverified against the real APIs** in this environment (limited outbound
+network).
 
-## Vérification
+## Verification
 
-- `node --test tests/56-provider-registry.test.js` : chiffrement, falsification, substitution,
-  mauvaise clé, validation, classification, 401/403/404/503, secret absent des réponses, de la base
-  et de l'audit, remplacement transactionnel, révocation et repli `.env`, désactivation effective,
-  test hors réseau sans requête, tests simulés, limite de débit, adaptateur FMP dynamique, contrôle
-  production.
-- `tests/browser/providers-admin.cjs` (optionnel, instance isolée) : saisie, champ vidé, secret absent
-  du DOM, test hors réseau, confirmation refusée sans écriture, désactivation/réactivation,
-  révocation, audit ; axe WCAG 2.2 AA, débordement, 1440/390 px, thèmes clair/sombre.
+- `node --test tests/56-provider-registry.test.js`: encryption, tampering, substitution,
+  wrong key, validation, classification, 401/403/404/503, secret absent from responses, from the database
+  and from the audit, transactional replacement, revocation and `.env` fallback, effective deactivation,
+  offline test without a request, simulated tests, rate limit, dynamic FMP adapter, production
+  check.
+- `tests/browser/providers-admin.cjs` (optional, isolated instance): input, cleared field, secret absent
+  from the DOM, offline test, confirmation refused without a write, deactivation/reactivation,
+  revocation, audit; axe WCAG 2.2 AA, overflow, 1440/390 px, light/dark themes.
 
-## Revue sécurité indépendante (relecteur en lecture seule)
+## Independent security review (read-only reviewer)
 
-Résultat : aucune fuite du secret (réponses, erreurs, journaux, audit, front), chiffrement correct,
-toutes les routes sous `admin:jobs`. Constats corrigés et couverts par des tests (suite 56) :
+Result: no secret leak (responses, errors, logs, audit, front end), encryption correct,
+all routes under `admin:jobs`. Findings fixed and covered by tests (suite 56):
 
-1. Désactiver Frankfurter ne coupait pas `fetchMacro()` → contrôle ajouté ; un test désactive chaque
-   fournisseur du catalogue et vérifie toutes ses sources, sans requête réseau.
-2. `/health` (public) pouvait écrire une ligne d'erreur à chaque lecture si une clé stockée devenait
-   illisible → avertissement unique par identifiant, métadonnées sous `context`.
-3. `ROLLBACK` possible après `COMMIT` → description calculée hors transaction.
-4. Corps JSON `null`/tableau → 400 au lieu de 500.
-5. Une clé `.env` ou un fournisseur sans clé ne pouvait jamais être « vérifié » → résultat du test
-   conservé sur `provider_settings` avec son origine (jamais hérité par une clé stockée ensuite).
+1. Disabling Frankfurter did not cut `fetchMacro()` → check added; a test disables each
+   provider in the catalog and checks all its sources, without any network request.
+2. `/health` (public) could write an error line on every read if a stored key became
+   unreadable → a single warning per credential, metadata under `context`.
+3. `ROLLBACK` possible after `COMMIT` → description computed outside the transaction.
+4. `null`/array JSON body → 400 instead of 500.
+5. A `.env` key or a provider without a key could never be "verified" → test result
+   kept on `provider_settings` with its origin (never inherited by a key stored later).
 
-Ajouts : refus des clés maîtresses à octet répété ; tentatives d'enregistrement refusées auditées
-sans donnée soumise ; test Frankfurter aligné sur le parseur de production.
+Additions: refusal of master keys made of a repeated byte; refused registration attempts audited
+without submitted data; Frankfurter test aligned with the production parser.
 
-Constat non corrigé (non vérifié) : l'adaptateur FMP historique envoie la clé à la fois en en-tête et
-en paramètre d'URL ; les journaux d'un proxy sortant peuvent donc la contenir. Le retrait du paramètre
-dépend du support de l'en-tête par FMP, non vérifiable ici.
+Finding not fixed (not verified): the historical FMP adapter sends the key both in a header and
+in a URL parameter; the logs of an outbound proxy may therefore contain it. Removing the parameter
+depends on FMP supporting the header, which cannot be verified here.
 
-## Limites
+## Limitations
 
-- Secrets d'instance, pas par utilisateur : le modèle de rôles (owner/admin/researcher/analyst/viewer)
-  n'est pas encore livré.
-- Pas de rotation assistée de `PROVIDER_SECRETS_KEY` (ressaisie requise).
-- Pas de suivi de consommation de quota par fournisseur au-delà du quota SEC existant.
+- Instance secrets, not per user: the role model (owner/admin/researcher/analyst/viewer)
+  has not been delivered yet.
+- No assisted rotation of `PROVIDER_SECRETS_KEY` (re-entry required).
+- No per-provider quota consumption tracking beyond the existing SEC quota.

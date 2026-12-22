@@ -16,7 +16,7 @@ async function context(tmp, extra = {}) {
 }
 
 test('Pipeline : une erreur de recommandation annule aussi la prévision et laisse la base utilisable', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-transaction-pipeline-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-transaction-pipeline-'));
   const ctx = await context(tmp);
   try {
     const before = ctx.db.prepare('SELECT COUNT(*) AS n FROM forecasts').get().n;
@@ -31,7 +31,7 @@ test('Pipeline : une erreur de recommandation annule aussi la prévision et lais
 });
 
 test('Résolution : rollback intégral en cas d’erreur, puis file persistante et replay idempotent après indisponibilité', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-transaction-learning-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-transaction-learning-'));
   const ctx = await context(tmp);
   try {
     const run = await ctx.pipeline.runForCompany('AIR.PA');
@@ -63,7 +63,7 @@ test('Résolution : rollback intégral en cas d’erreur, puis file persistante 
 });
 
 test('Replay vault : une version plus récente mise en file pendant l’écriture précédente ne disparaît pas', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-replay-version-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-replay-version-'));
   const ctx = await context(tmp);
   try {
     const old = { id: 'note_concurrente', type: 'news', filename: 'version.md', autoBody: '# Version ancienne' };
@@ -87,7 +87,7 @@ test('Replay vault : une version plus récente mise en file pendant l’écritur
 });
 
 test('Timeout scheduler : pas de nouvelle tentative tant que le handler précédent tourne encore', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-timeout-job-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-timeout-job-'));
   const specs = [{ name: 'healthcheck', schedule: { everyMs: 1000 }, timeoutMs: 25, window: 'test', retries: 3 }];
   const ctx = await context(tmp, { schedulerSpecs: specs });
   try {
@@ -95,7 +95,7 @@ test('Timeout scheduler : pas de nouvelle tentative tant que le handler précéd
     const gate = new Promise((resolve) => { finish = resolve; });
     let calls = 0;
     const first = await ctx.scheduler.runJob('healthcheck', { customHandler: async () => { calls++; await gate; return { rows: 1 }; } });
-    assert.equal(first.status, 'failed'); assert.match(first.error, /verrou conservé/);
+    assert.equal(first.status, 'failed'); assert.match(first.error, /lock kept/);
     assert.equal(calls, 1, 'aucune nouvelle tentative pendant le handler expiré');
     assert.equal(ctx.db.prepare("SELECT COUNT(*) AS n FROM job_locks WHERE job='healthcheck'").get().n, 1);
     assert.equal((await ctx.scheduler.runJob('healthcheck', { customHandler: async () => { calls++; return { rows: 1 }; } })).reason, 'lock_held');

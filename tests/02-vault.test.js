@@ -20,9 +20,9 @@ function countMarkdownFiles(dir) {
 }
 
 test('Vault Obsidian : double sync -> zéro doublon, édition HUMAN préservée sur 3 cycles, conflit détecté, file de reprise & backup Git', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-vault-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-vault-'));
   const db = openDatabase(path.join(tmp, 'test.db'));
-  const vaultPath = path.join(tmp, 'Méridien-Vault');
+  const vaultPath = path.join(tmp, 'AEGIS-Vault');
   const backupDir = path.join(tmp, 'backups');
 
   try {
@@ -111,9 +111,9 @@ test('Vault Obsidian : double sync -> zéro doublon, édition HUMAN préservée 
 });
 
 test('Vault : resynchronisation sans changement → aucune note réécrite ; index modifié hors processus → cache invalidé', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-vault-cache-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-vault-cache-'));
   const db = openDatabase(path.join(tmp, 'test.db'));
-  const vaultPath = path.join(tmp, 'Méridien-Vault');
+  const vaultPath = path.join(tmp, 'AEGIS-Vault');
   try {
     migrateUp(db);
     seedDatabase(db);
@@ -157,7 +157,7 @@ test('Vault : resynchronisation sans changement → aucune note réécrite ; ind
 });
 
 test('Vault : un secteur exposé sans société suivie est cité en texte, jamais lié (aucun lien cassé)', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-vault-sector-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-vault-sector-'));
   const db = openDatabase(path.join(tmp, 'test.db'));
   try {
     migrateUp(db);
@@ -171,7 +171,7 @@ test('Vault : un secteur exposé sans société suivie est cité en texte, jamai
     assert.equal(integrity.broken_links_count, 0, JSON.stringify(integrity.broken_links));
     const macroDir = path.join(tmp, 'vault', '08_Macro_Secteurs');
     const note = fs.readdirSync(macroDir).map((f) => fs.readFileSync(path.join(macroDir, f), 'utf8')).find((c) => c.includes('Indicateur fantôme'));
-    assert.match(note, /Secteur Fantôme \(secteur non suivi\)/);
+    assert.match(note, /Secteur Fantôme \(untracked sector\)/);
     assert.doesNotMatch(note, /\[\[SECTEUR--secteur-fantome\]\]/);
   } finally {
     closeDatabase(db);

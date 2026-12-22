@@ -43,7 +43,7 @@ export function parseGdeltArticles(payload, { ticker, now = new Date() } = {}) {
     const date = parseSeenDate(a?.seendate, now);
     if (!url || !title || !date || seen.has(url)) continue; // jamais antidaté ni daté du jour
     seen.add(url);
-    const domain = String(a.domain || '').toLowerCase().replace(/[^a-z0-9.-]/g, '') || 'inconnu';
+    const domain = String(a.domain || '').toLowerCase().replace(/[^a-z0-9.-]/g, '') || 'unknown';
     items.push({
       id: `news_${crypto.createHash('sha1').update(url).digest('hex').slice(0, 16)}`,
       date,
@@ -69,7 +69,7 @@ export async function fetchGdeltNews({
   companies = [], fetchText, fetchImpl = fetch, timeoutMs = 15_000, minIntervalMs = 5_500,
   sleep = defaultSleep, maxRecords = 25, timespan = '3d', now = new Date(),
 } = {}) {
-  if (typeof fetchText !== 'function') throw new Error('fetchText requis.');
+  if (typeof fetchText !== 'function') throw new Error('fetchText required.');
   const byUrl = new Map();
   const failed = [];
   let first = true;
@@ -82,7 +82,7 @@ export async function fetchGdeltNews({
     try {
       const text = await fetchText(url, { fetchImpl, timeoutMs, headers: { Accept: 'application/json' } });
       let payload;
-      try { payload = JSON.parse(text); } catch { throw new Error('Réponse GDELT illisible.'); }
+      try { payload = JSON.parse(text); } catch { throw new Error('Unreadable GDELT response.'); }
       for (const item of parseGdeltArticles(payload, { ticker: company.ticker, now })) {
         const prev = byUrl.get(item.url);
         if (!prev) byUrl.set(item.url, item);

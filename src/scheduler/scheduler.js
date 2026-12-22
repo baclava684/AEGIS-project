@@ -15,45 +15,45 @@ import { ingestDiscordExport, pollDiscordBot, resolveDueDiscordForecasts } from 
 import { nextRunAt, describeSchedule } from './calendar.js';
 
 function safeJobError(err) {
-  if (err?.code === 'JOB_TIMEOUT') return 'Délai du job dépassé ; exécution encore en cours, verrou conservé.';
+  if (err?.code === 'JOB_TIMEOUT') return 'Job timeout exceeded; still running, lock kept.';
   const safeCodes = new Set(['VAULT_LOCKED', 'VAULT_UNAVAILABLE', 'VAULT_DUPLICATE_ID', 'VAULT_FILENAME_COLLISION', 'VAULT_HUMAN_BLOCK_INVALID', 'VAULT_PATH_ESCAPE', 'ERR_SQLITE_ERROR']);
   const code = safeCodes.has(err?.code) ? ` (${err.code})` : '';
-  return `Échec du job${code} ; détails sensibles masqués.`;
+  return `Job failed${code}; sensitive details hidden.`;
 }
 
 export const JOB_SPECS = [
-  { name: 'ingest_quotes', schedule: { everyMs: 60_000, days: [1, 2, 3, 4, 5], from: '09:00', to: '17:35' }, timeoutMs: 60_000, window: '09:00-17:35 CET ouvrés', retries: 3 },
+  { name: 'ingest_quotes', schedule: { everyMs: 60_000, days: [1, 2, 3, 4, 5], from: '09:00', to: '17:35' }, timeoutMs: 60_000, window: '09:00-17:35 CET business days', retries: 3 },
   { name: 'ingest_news', schedule: { everyMs: 15 * 60_000 }, timeoutMs: 60_000, window: '24/7', retries: 3 },
   { name: 'ingest_dividends', schedule: { dailyAt: '06:10' }, timeoutMs: 15 * 60_000, window: '06:10 CET', retries: 3 },
   { name: 'ingest_earnings', schedule: { dailyAt: '06:20' }, timeoutMs: 120_000, window: '06:20 CET', retries: 3 },
-  { name: 'ingest_political', schedule: { weeklyAt: { weekday: 1, at: '06:40' } }, timeoutMs: 60_000, window: 'Lundi 06:40', retries: 2 },
+  { name: 'ingest_political', schedule: { weeklyAt: { weekday: 1, at: '06:40' } }, timeoutMs: 60_000, window: 'Monday 06:40', retries: 2 },
   { name: 'ingest_insider', schedule: { dailyAt: '06:30' }, timeoutMs: 180_000, window: '06:30 CET', retries: 3 },
-  { name: 'ingest_regulatory', schedule: { everyMs: 60 * 60_000, from: '06:00', to: '22:00' }, timeoutMs: 120_000, window: '06:00-22:00 CET, horaire', retries: 2 },
-  { name: 'ingest_universe', schedule: { weeklyAt: { weekday: 6, at: '06:30' } }, timeoutMs: 15 * 60_000, window: 'Samedi 06:30', retries: 1 },
-  { name: 'model_validation', schedule: { weeklyAt: { weekday: 0, at: '19:40' } }, timeoutMs: 45 * 60_000, window: 'Dimanche 19:40', retries: 1 },
-  { name: 'forecast_daily', schedule: { dailyAt: '19:05', days: [1, 2, 3, 4, 5] }, timeoutMs: 30 * 60_000, window: '19:05 CET ouvrés (après clôture et historique)', retries: 1 },
-  { name: 'ingest_quote_history', schedule: { dailyAt: '18:45' }, timeoutMs: 15 * 60_000, window: '18:45 CET (après clôture + 1 h)', retries: 2 },
+  { name: 'ingest_regulatory', schedule: { everyMs: 60 * 60_000, from: '06:00', to: '22:00' }, timeoutMs: 120_000, window: '06:00-22:00 CET, hourly', retries: 2 },
+  { name: 'ingest_universe', schedule: { weeklyAt: { weekday: 6, at: '06:30' } }, timeoutMs: 15 * 60_000, window: 'Saturday 06:30', retries: 1 },
+  { name: 'model_validation', schedule: { weeklyAt: { weekday: 0, at: '19:40' } }, timeoutMs: 45 * 60_000, window: 'Sunday 19:40', retries: 1 },
+  { name: 'forecast_daily', schedule: { dailyAt: '19:05', days: [1, 2, 3, 4, 5] }, timeoutMs: 30 * 60_000, window: '19:05 CET business days (after close and history)', retries: 1 },
+  { name: 'ingest_quote_history', schedule: { dailyAt: '18:45' }, timeoutMs: 15 * 60_000, window: '18:45 CET (after close + 1 h)', retries: 2 },
   { name: 'ingest_fundamentals', schedule: { dailyAt: '07:10' }, timeoutMs: 20 * 60_000, window: '07:10 CET', retries: 2 },
-  { name: 'ingest_macro_series', schedule: { everyMs: 6 * 60 * 60_000 }, timeoutMs: 15 * 60_000, window: '24/7, toutes les 6 h', retries: 2 },
-  { name: 'ingest_reference', schedule: { weeklyAt: { weekday: 0, at: '05:10' } }, timeoutMs: 20 * 60_000, window: 'Dimanche 05:10', retries: 2 },
-  { name: 'ingest_news_gdelt', schedule: { everyMs: 60 * 60_000, from: '06:00', to: '23:00' }, timeoutMs: 180_000, window: '06:00-23:00 CET, horaire', retries: 1 },
+  { name: 'ingest_macro_series', schedule: { everyMs: 6 * 60 * 60_000 }, timeoutMs: 15 * 60_000, window: '24/7, every 6 h', retries: 2 },
+  { name: 'ingest_reference', schedule: { weeklyAt: { weekday: 0, at: '05:10' } }, timeoutMs: 20 * 60_000, window: 'Sunday 05:10', retries: 2 },
+  { name: 'ingest_news_gdelt', schedule: { everyMs: 60 * 60_000, from: '06:00', to: '23:00' }, timeoutMs: 180_000, window: '06:00-23:00 CET, hourly', retries: 1 },
   { name: 'ingest_macro', schedule: { everyMs: 30 * 60_000 }, timeoutMs: 30_000, window: '24/7', retries: 3 },
   { name: 'discord_ingest', schedule: { everyMs: 30 * 60_000, from: '07:00', to: '23:00' }, timeoutMs: 90_000, window: '07:00-23:00 CET', retries: 2 },
-  { name: 'forecast_run', schedule: { weeklyAt: { weekday: 0, at: '18:00' } }, timeoutMs: 15 * 60_000, window: 'Dimanche 18:00 CET', retries: 2 },
-  { name: 'llm_analyze', schedule: { everyMs: 15 * 60_000, days: [1, 2, 3, 4, 5], from: '09:00', to: '17:35' }, timeoutMs: 20 * 60_000, window: '09:00-17:35 CET ouvrés', retries: 2 },
+  { name: 'forecast_run', schedule: { weeklyAt: { weekday: 0, at: '18:00' } }, timeoutMs: 15 * 60_000, window: 'Sunday 18:00 CET', retries: 2 },
+  { name: 'llm_analyze', schedule: { everyMs: 15 * 60_000, days: [1, 2, 3, 4, 5], from: '09:00', to: '17:35' }, timeoutMs: 20 * 60_000, window: '09:00-17:35 CET business days', retries: 2 },
   { name: 'resolve_forecasts', schedule: { dailyAt: '18:30' }, timeoutMs: 5 * 60_000, window: '18:30 CET', retries: 3 },
-  { name: 'score_and_learn', schedule: { weeklyAt: { weekday: 1, at: '05:30' } }, timeoutMs: 10 * 60_000, window: 'Lundi 05:30 CET', retries: 2 },
-  { name: 'weekly_report', schedule: { weeklyAt: { weekday: 1, at: '07:00' } }, timeoutMs: 10 * 60_000, window: 'Lundi 07:00 CET', retries: 1 },
-  { name: 'vault_sync', schedule: { everyMs: 5 * 60_000 }, timeoutMs: 60_000, window: '5 min + événementiel', retries: 3 },
+  { name: 'score_and_learn', schedule: { weeklyAt: { weekday: 1, at: '05:30' } }, timeoutMs: 10 * 60_000, window: 'Monday 05:30 CET', retries: 2 },
+  { name: 'weekly_report', schedule: { weeklyAt: { weekday: 1, at: '07:00' } }, timeoutMs: 10 * 60_000, window: 'Monday 07:00 CET', retries: 1 },
+  { name: 'vault_sync', schedule: { everyMs: 5 * 60_000 }, timeoutMs: 60_000, window: '5 min + event-driven', retries: 3 },
   { name: 'vault_backup', schedule: { dailyAt: '03:00' }, timeoutMs: 5 * 60_000, window: '03:00 CET', retries: 2 },
-  { name: 'integrity_check', schedule: { weeklyAt: { weekday: 0, at: '04:00' } }, timeoutMs: 10 * 60_000, window: 'Dimanche 04:00 CET', retries: 1 },
+  { name: 'integrity_check', schedule: { weeklyAt: { weekday: 0, at: '04:00' } }, timeoutMs: 10 * 60_000, window: 'Sunday 04:00 CET', retries: 1 },
   { name: 'healthcheck', schedule: { everyMs: 60_000 }, timeoutMs: 5_000, window: '1 min', retries: 1 },
   // Alertes de marché : après les cours, sur les seules observations locales éligibles (idempotent).
   // Portefeuille SIMULÉ puis décisions : après la collecte de l'historique du jour (18:45). Aucun ordre n'est créé seul.
-  { name: 'paper_process', schedule: { dailyAt: '19:20', days: [1, 2, 3, 4, 5] }, timeoutMs: 120_000, window: '19:20 CET ouvrés (simulation)', retries: 2 },
-  { name: 'intelligence_refresh', schedule: { dailyAt: '19:35', days: [1, 2, 3, 4, 5] }, timeoutMs: 5 * 60_000, window: '19:35 CET ouvrés', retries: 1 },
-  { name: 'strategy_validation', schedule: { weeklyAt: { weekday: 0, at: '20:40' } }, timeoutMs: 15 * 60_000, window: 'Dimanche 20:40', retries: 1 },
-  { name: 'evaluate_alerts', schedule: { everyMs: 5 * 60_000, days: [1, 2, 3, 4, 5], from: '09:05', to: '18:00' }, timeoutMs: 30_000, window: '09:05-18:00 CET ouvrés', retries: 2 },
+  { name: 'paper_process', schedule: { dailyAt: '19:20', days: [1, 2, 3, 4, 5] }, timeoutMs: 120_000, window: '19:20 CET business days (simulation)', retries: 2 },
+  { name: 'intelligence_refresh', schedule: { dailyAt: '19:35', days: [1, 2, 3, 4, 5] }, timeoutMs: 5 * 60_000, window: '19:35 CET business days', retries: 1 },
+  { name: 'strategy_validation', schedule: { weeklyAt: { weekday: 0, at: '20:40' } }, timeoutMs: 15 * 60_000, window: 'Sunday 20:40', retries: 1 },
+  { name: 'evaluate_alerts', schedule: { everyMs: 5 * 60_000, days: [1, 2, 3, 4, 5], from: '09:05', to: '18:00' }, timeoutMs: 30_000, window: '09:05-18:00 CET business days', retries: 2 },
 ];
 
 /** Job de recherche autonome volontairement séparé et désactivé par défaut. */
@@ -61,7 +61,7 @@ export const RESEARCH_JOB_SPEC = {
   name: 'research_discovery',
   schedule: { weeklyAt: { weekday: 0, at: '22:00' } },
   timeoutMs: 15 * 60_000,
-  window: 'Dimanche 22:00 (fuseau TIMEZONE, opt-in)',
+  window: 'Sunday 22:00 (TIMEZONE time zone, opt-in)',
   retries: 1,
 };
 
@@ -115,7 +115,7 @@ export class JobScheduler {
             rows += 1;
           });
         }
-        if (failed.length === tickers.length && tickers.length) throw new Error('Aucun cours obtenu (toutes les sources en échec).');
+        if (failed.length === tickers.length && tickers.length) throw new Error('No price obtained (all sources failed).');
         return { rows, degraded, details: { failed_tickers: failed } };
       },
       ingest_news: async () => {
@@ -261,8 +261,8 @@ export class JobScheduler {
             rows += details.export.accepted;
           } catch (err) {
             degraded = true;
-            details.export_error = 'Export Discord indisponible ou invalide.';
-            this.logger?.warn('Ingestion export Discord en échec', { job: 'discord_ingest', errorClass: 'transient', context: { error: details.export_error } });
+            details.export_error = 'Discord export unavailable or invalid.';
+            this.logger?.warn('Discord export ingestion failed', { job: 'discord_ingest', errorClass: 'transient', context: { error: details.export_error } });
           }
         }
         if (this.discord.botToken) {
@@ -272,12 +272,12 @@ export class JobScheduler {
             if (details.bot.errors.length > 0) degraded = true;
           } catch (err) {
             degraded = true;
-            details.bot_error = 'Synchronisation Discord indisponible.';
-            this.logger?.warn('Synchronisation bot Discord en échec', { job: 'discord_ingest', errorClass: 'transient', context: { error: details.bot_error } });
+            details.bot_error = 'Discord synchronisation unavailable.';
+            this.logger?.warn('Discord bot synchronization failed', { job: 'discord_ingest', errorClass: 'transient', context: { error: details.bot_error } });
           }
         }
         if (!this.discord.exportPath && !this.discord.botToken) {
-          details.note = 'Aucune source Discord configurée (DISCORD_EXPORT_PATH / DISCORD_BOT_TOKEN).';
+          details.note = 'No Discord source configured (DISCORD_EXPORT_PATH / DISCORD_BOT_TOKEN).';
         }
         details.resolution = resolveDueDiscordForecasts(this.db, { timezone: this.timezone });
         rows += details.resolution.resolved;
@@ -310,7 +310,7 @@ export class JobScheduler {
             rows += 1;
           } catch (err) {
             degraded = true;
-            this.logger?.warn(`Analyse LLM en échec pour ${t}`, { job: 'llm_analyze', errorClass: 'transient', context: { error: 'Échec du job (détails masqués).' } });
+            this.logger?.warn(`LLM analysis failed for ${t}`, { job: 'llm_analyze', errorClass: 'transient', context: { error: 'Job failed (details hidden).' } });
           }
         }
         if (llmProviders.length > 0 && this.pipeline.llm) {
@@ -353,11 +353,11 @@ export class JobScheduler {
         // Dépend de score_and_learn : ne publie pas si le dernier score_and_learn a échoué
         const lastLearn = this.db.prepare("SELECT status FROM job_runs WHERE job = 'score_and_learn' ORDER BY started_at DESC LIMIT 1").get();
         if (lastLearn && lastLearn.status === 'failed') {
-          throw new Error('Publication bloquée : score_and_learn en échec.');
+          throw new Error('Publication blocked: score_and_learn failed.');
         }
         const rep = await generateWeeklyReport(this.db, this.vault, { sourcesHealth: this.ingestion.getSourcesHealth(), timezone: this.timezone });
         if (!rep.validation.valid) {
-          throw new Error(`Rapport rejeté par le validateur : ${rep.validation.errors.join(' | ')}`);
+          throw new Error(`Report rejected by the validator: ${rep.validation.errors.join(' | ')}`);
         }
         return { rows: 1, degraded: rep.status === 'incomplet' };
       },
@@ -367,7 +367,7 @@ export class JobScheduler {
         return { rows: res.written, degraded: pending > 0, details: { pending_writes: pending } };
       },
       vault_backup: async () => {
-        if (!this.vault.backupDir) throw new Error('VAULT_BACKUP_DIR requis pour sauvegarder SQLite.');
+        if (!this.vault.backupDir) throw new Error('VAULT_BACKUP_DIR required to back up SQLite.');
         const sqliteDir = path.join(this.vault.backupDir, 'sqlite');
         const database = await backupDatabase(this.db, sqliteDir);
         // Une sauvegarde n'existe que si elle se restaure : essai réel à chaque exécution. Un échec fait
@@ -508,7 +508,7 @@ export class JobScheduler {
           deferredCount++;
           continue;
         }
-        this.db.prepare("UPDATE job_runs SET status = 'recovered', ended_at = ?, error = 'Bail absent ou expiré — reprise au démarrage' WHERE id = ? AND status = 'running'")
+        this.db.prepare("UPDATE job_runs SET status = 'recovered', ended_at = ?, error = 'Lease missing or expired — recovered at startup' WHERE id = ? AND status = 'running'")
           .run(now, run.id);
         if (lock) this.db.prepare('DELETE FROM job_locks WHERE job = ? AND owner = ? AND expires_at = ?').run(run.job, lock.owner, lock.expires_at);
         recoveredJobs.push(run.job);
@@ -540,7 +540,7 @@ export class JobScheduler {
     let timer = null;
     const timeout = new Promise((_, reject) => {
       timer = setTimeout(() => {
-        const err = new Error(`Timeout job ${jobName} après ${ms} ms`);
+        const err = new Error(`Job ${jobName} timed out after ${ms} ms`);
         err.code = 'JOB_TIMEOUT';
         err.inFlight = promise;
         reject(err);
@@ -578,7 +578,7 @@ export class JobScheduler {
   async #runJob(jobName, { customHandler = null } = {}) {
     const spec = this.specs.find((j) => j.name === jobName);
     const handler = customHandler || this.handlers[jobName];
-    if (!spec || !handler) throw new Error(`Job inconnu : ${jobName}`);
+    if (!spec || !handler) throw new Error(`Unknown job: ${jobName}`);
 
     if (!this.acquireLock(jobName, spec.timeoutMs + 30_000)) {
       return { job: jobName, skipped: true, reason: 'lock_held' };
@@ -624,14 +624,14 @@ export class JobScheduler {
     try {
       for (let attempt = 1; attempt <= spec.retries; attempt++) {
         lastAttempt = attempt;
-        if (leaseLost) { lastErr = 'Bail du job perdu ; nouvelle tentative refusée.'; break; }
+        if (leaseLost) { lastErr = 'Job lease lost; new attempt refused.'; break; }
         try {
           const work = Promise.resolve().then(() => runWithJobLease({db:this.db,job:jobName,owner:lease.owner,acquiredAt:lease.acquired_at,isValid:()=>!leaseLost && performance.now()<monotonicDeadline},handler));
           this.activeHandlers.add(work);
           work.then(() => this.activeHandlers.delete(work), () => this.activeHandlers.delete(work));
           const res = await this.#withTimeout(work, spec.timeoutMs, jobName);
           renew();
-          if (leaseLost) throw Object.assign(new Error('Bail perdu.'), {code:'JOB_LEASE_LOST'});
+          if (leaseLost) throw Object.assign(new Error('Lease lost.'), {code:'JOB_LEASE_LOST'});
           const status = res?.degraded ? 'degraded' : 'ok';
           const endedAt = new Date().toISOString();
           const details = res?.details ?? null;
@@ -642,7 +642,7 @@ export class JobScheduler {
           return { id: runId, job: jobName, status, attempt, rows: res?.rows ?? 0, details, correlation_id: cid };
         } catch (err) {
           lastErr = safeJobError(err);
-          this.logger?.warn(`Échec job ${jobName} (tentative ${attempt}/${spec.retries})`, {
+          this.logger?.warn(`Job ${jobName} failed (attempt ${attempt}/${spec.retries})`, {
             job: jobName,
             correlationId: cid,
             errorClass: attempt < spec.retries && err.code !== 'JOB_TIMEOUT' ? 'transient' : 'permanent',
@@ -664,8 +664,8 @@ export class JobScheduler {
       const endedAt = new Date().toISOString();
       this.db.prepare(`
         UPDATE job_runs SET ended_at = ?, status = 'failed', attempt = ?, error = ? WHERE id = ?
-      `).run(endedAt, lastAttempt, lastErr || 'Erreur inconnue', runId);
-      await this.#notifyJobHealth({ job: jobName, status: 'failed', attempt: lastAttempt, started_at: startedAt, ended_at: endedAt, correlation_id: cid, error: lastErr || 'Erreur inconnue' });
+      `).run(endedAt, lastAttempt, lastErr || 'Unknown error', runId);
+      await this.#notifyJobHealth({ job: jobName, status: 'failed', attempt: lastAttempt, started_at: startedAt, ended_at: endedAt, correlation_id: cid, error: lastErr || 'Unknown error' });
       return { id: runId, job: jobName, status: 'failed', error: lastErr, correlation_id: cid };
     } finally {
       if (inFlightAfterTimeout) {
@@ -695,7 +695,7 @@ export class JobScheduler {
       }
       return report;
     } catch (err) {
-      this.logger?.warn(`Notification de santé du job ${run.job} impossible`, { job: run.job, correlationId: run.correlation_id, context: { error: safeJobError(err) } });
+      this.logger?.warn(`Unable to send the health notification for job ${run.job}`, { job: run.job, correlationId: run.correlation_id, context: { error: safeJobError(err) } });
       return null;
     }
   }
@@ -722,7 +722,7 @@ export class JobScheduler {
    */
   setJobSchedule(jobName, schedule, { window } = {}) {
     const index = this.specs.findIndex((s) => s.name === jobName);
-    if (index === -1) throw new Error(`Job inconnu : ${jobName}`);
+    if (index === -1) throw new Error(`Unknown job: ${jobName}`);
     if (schedule) nextRunAt(schedule, new Date(), this.timezone); // lève si le calendrier est invalide
     const previous = this.specs[index];
     const spec = { ...previous, schedule: schedule || previous.schedule, paused: !schedule, ...(window ? { window } : {}) };

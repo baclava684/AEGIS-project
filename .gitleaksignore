@@ -1,10 +1,9 @@
-# Constats gitleaks examinés (docs/oss/SECURITY-SCAN.md). Chaque ligne = empreinte exacte d'un constat historique.
-# 1. INCIDENT RÉEL : clé Financial Modeling Prep commitée dans .env.example le 2026-12-02 (388d84b), retirée dans 2f7548d.
-#    Ignorée ici seulement pour que la CI détecte les NOUVEAUX secrets ; la clé doit être considérée comme compromise
-#    et révoquée par son propriétaire. Réécrire l'historique est une décision du propriétaire du dépôt.
+# Reviewed gitleaks findings (docs/oss/SECURITY-SCAN.md). Each line is the exact fingerprint of one historical finding.
+# 1. REAL INCIDENT: a Financial Modeling Prep key was committed in .env.example on 2026-12-02 (388d84b) and removed in 2f7548d.
+#    It is ignored here only so that CI detects NEW secrets; the key must be considered compromised and revoked by its owner.
+#    Rewriting history is the repository owner's decision.
 388d84bf0a22dcbefe6081e5cd4b7c20e89fca2a:.env.example:generic-api-key:41
-# 2. Faux positif : `CONSENT_KEY = 'meridien_consent_v1'` est un nom d'entrée localStorage (marqué gitleaks:allow depuis).
-3a9b94f63e39f7071e8d76a0cc41de88e76d23a5:meridien.html:generic-api-key:2228
-# 3. Faux positif : valeur factice d'un test du mode réel (`cle-proprietaire-de-test-…`, jamais une clé réelle) ;
-#    le test construit désormais la valeur à l'exécution.
+# 2. False positive: dummy value of a real-mode test (`cle-proprietaire-de-test-…`, never a real key); the test now builds
+#    the value at run time.
 49edafbd3f56f24ee1b51697464440b4700a13ca:tests/92-real-mode.test.js:generic-api-key:24
+# The false positive on the consent entry name is handled by a rule limited to its commit in config/gitleaks.toml.

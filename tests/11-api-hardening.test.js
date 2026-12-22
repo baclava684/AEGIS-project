@@ -7,7 +7,7 @@ import { createAppContext } from '../src/app.js';
 import { createHttpServer } from '../src/server.js';
 
 async function makeCtx(extraConfig = {}) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-api-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-api-'));
   const ctx = await createAppContext({
     startScheduler: false,
     silentLogs: true,
@@ -86,10 +86,10 @@ test('API : en-têtes de sécurité, CSP à nonce, routes SPA connues et 404 ré
     const notFound = await call(h.base, '/nimporte-quoi');
     assert.equal(notFound.status, 404, 'une route inconnue ne doit plus renvoyer le tableau de bord');
     assert.equal(notFound.headers.get('x-robots-tag'), 'noindex, nofollow');
-    assert.ok((await notFound.text()).includes('Page introuvable'));
+    assert.ok((await notFound.text()).includes('Page not found'));
     assert.equal((await call(h.base, '/styleguide')).headers.get('x-robots-tag'), 'noindex, nofollow');
 
-    const landing = await call(h.base, '/meridien.html');
+    const landing = await call(h.base, '/aegis.html');
     assert.equal(landing.status, 200);
     assert.match(landing.headers.get('content-security-policy'), /script-src 'unsafe-inline'/);
     assert.match(landing.headers.get('content-security-policy'), /connect-src 'self'/);
@@ -125,7 +125,7 @@ test('API : en-têtes de sécurité, CSP à nonce, routes SPA connues et 404 ré
 test('HTTP : HEAD renvoie les mêmes en-têtes que GET sans corps ; Allow exact sur 405', async () => {
   const h = await makeCtx();
   try {
-    for (const route of ['/', '/health', '/app.js', '/favicon.ico', '/meridien.html', '/sitemap.xml', '/api/v1/companies', '/inconnu']) {
+    for (const route of ['/', '/health', '/app.js', '/favicon.ico', '/aegis.html', '/sitemap.xml', '/api/v1/companies', '/inconnu']) {
       const head = await fetch(`${h.base}${route}`, { method: 'HEAD' });
       const get = await fetch(`${h.base}${route}`);
       assert.equal(head.status, get.status, `statut HEAD ${route}`);
@@ -145,28 +145,28 @@ test('HTTP : HEAD renvoie les mêmes en-têtes que GET sans corps ; Allow exact 
 });
 
 // ---------------------------------------------------------------------------
-// 1 ter. URL publique (SITE_URL) : sitemap, canonical et vitrine hors meridien.local
+// 1 ter. URL publique (SITE_URL) : sitemap, canonical et vitrine hors aegis.local
 // ---------------------------------------------------------------------------
 test('SEO : SITE_URL pilote sitemap, canonical et JSON-LD de la vitrine', async () => {
-  const h = await makeCtx({ siteUrl: 'https://meridien.example' });
+  const h = await makeCtx({ siteUrl: 'https://aegis.example' });
   try {
     const sitemap = await (await call(h.base, '/sitemap.xml')).text();
-    assert.match(sitemap, /<loc>https:\/\/meridien\.example\/analyses\/AIR\.PA<\/loc>/);
-    assert.ok(!sitemap.includes('meridien.local'), 'aucune origine de démonstration dans le sitemap');
+    assert.match(sitemap, /<loc>https:\/\/aegis\.example\/analyses\/AIR\.PA<\/loc>/);
+    assert.ok(!sitemap.includes('aegis.local'), 'aucune origine de démonstration dans le sitemap');
 
     const home = await (await call(h.base, '/')).text();
-    assert.match(home, /<link rel="canonical" href="https:\/\/meridien\.example\/">/);
-    assert.match(home, /<meta property="og:url" content="https:\/\/meridien\.example\/">/);
+    assert.match(home, /<link rel="canonical" href="https:\/\/aegis\.example\/">/);
+    assert.match(home, /<meta property="og:url" content="https:\/\/aegis\.example\/">/);
 
     const analysis = await (await call(h.base, '/analyses/AIR.PA')).text();
-    assert.match(analysis, /<link rel="canonical" href="https:\/\/meridien\.example\/analyses\/AIR\.PA">/);
+    assert.match(analysis, /<link rel="canonical" href="https:\/\/aegis\.example\/analyses\/AIR\.PA">/);
 
     const admin = await (await call(h.base, '/admin')).text();
     assert.ok(!admin.includes('rel="canonical"'), 'pas de canonical sur une route noindex');
 
-    const landing = await (await call(h.base, '/meridien.html')).text();
-    assert.match(landing, /<link rel="canonical" href="https:\/\/meridien\.example\/">/);
-    assert.ok(!landing.includes('https://meridien.local'), 'vitrine réécrite hors origine de démonstration');
+    const landing = await (await call(h.base, '/aegis.html')).text();
+    assert.match(landing, /<link rel="canonical" href="https:\/\/aegis\.example\/">/);
+    assert.ok(!landing.includes('https://aegis.local'), 'vitrine réécrite hors origine de démonstration');
   } finally {
     await teardown(h);
   }
@@ -176,11 +176,11 @@ test('SEO : sans SITE_URL, repli conservé sur l’origine de démonstration (d�
   const h = await makeCtx();
   try {
     const sitemap = await (await call(h.base, '/sitemap.xml')).text();
-    assert.match(sitemap, /<loc>https:\/\/meridien\.local\/<\/loc>/);
+    assert.match(sitemap, /<loc>https:\/\/aegis\.local\/<\/loc>/);
     const home = await (await call(h.base, '/')).text();
     assert.ok(!home.includes('rel="canonical"'), 'pas de canonical sans URL publique déclarée');
-    const landing = await (await call(h.base, '/meridien.html')).text();
-    assert.match(landing, /<link rel="canonical" href="https:\/\/meridien\.local\/">/);
+    const landing = await (await call(h.base, '/aegis.html')).text();
+    assert.match(landing, /<link rel="canonical" href="https:\/\/aegis\.local\/">/);
   } finally {
     await teardown(h);
   }
@@ -304,13 +304,13 @@ test('API : session cookie HttpOnly/SameSite=Strict, CSRF exigé en écriture, r
     const noCsrf = await call(base, '/api/v1/journal', { method: 'POST', headers: { Cookie: cookie }, body: { title: 'Session sans CSRF', body_md: 'y'.repeat(120) } });
     assert.equal(noCsrf.status, 403);
     // ... avec l'en-tête -> 201
-    const withCsrf = await call(base, '/api/v1/journal', { method: 'POST', headers: { Cookie: cookie, 'X-Requested-With': 'meridien-spa' }, body: { title: 'Session avec CSRF', body_md: 'z'.repeat(120) } });
+    const withCsrf = await call(base, '/api/v1/journal', { method: 'POST', headers: { Cookie: cookie, 'X-Requested-With': 'aegis-spa' }, body: { title: 'Session avec CSRF', body_md: 'z'.repeat(120) } });
     assert.equal(withCsrf.status, 201);
     // Lecture par cookie : pas d'en-tête requis
     assert.equal((await call(base, '/api/v1/admin/api-keys', { headers: { Cookie: cookie } })).status, 200);
 
     // Le pont MCP HTTP refuse une session cookie (clé API uniquement)
-    const mcpByCookie = await call(base, '/api/v1/mcp/call', { method: 'POST', headers: { Cookie: cookie, 'X-Requested-With': 'meridien-spa' }, body: { tool: 'get_company_context', arguments: { ticker: 'AIR.PA' } } });
+    const mcpByCookie = await call(base, '/api/v1/mcp/call', { method: 'POST', headers: { Cookie: cookie, 'X-Requested-With': 'aegis-spa' }, body: { tool: 'get_company_context', arguments: { ticker: 'AIR.PA' } } });
     assert.equal(mcpByCookie.status, 403);
 
     // Mauvaise clé / cookie falsifié
@@ -409,7 +409,7 @@ test('Journal : création/mise à jour idempotente, note vault 15_Journal, valid
 
     const body = {
       title: 'Lecture du carnet de commandes Airbus',
-      body_md: '# Commandes\n\n' + 'Le carnet de commandes constitue un indicateur avancé de la visibilité du chiffre d’affaires. '.repeat(4),
+      body_md: '# Commandes\n\n' + 'The order backlog is a leading indicator of revenue visibility. '.repeat(4),
       tags: ['Airbus', 'Industrie', 'airbus'],
     };
     const created = await call(base, '/api/v1/journal', { method: 'POST', body, headers: auth });

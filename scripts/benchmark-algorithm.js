@@ -108,7 +108,7 @@ function syntheticMarket({ seed = 20261202, assets = 6, days = SYNTHETIC_DAYS } 
         close: Number(prices.get(ticker).toFixed(4)),
         source: 'synthetic:benchmark',
         close_verified_at: `${iso}T19:00:00Z`,
-        close_verification: 'Benchmark synthétique',
+        close_verification: 'Synthetic benchmark',
       });
     });
   }
@@ -386,7 +386,7 @@ function forecastBenchmark(market, { evaluations = 120 } = {}) {
     new_student_t_ewma: summarize(newRecords),
     new_student_t_ewma_calibrated: summarize(calibratedRecords),
     significance: {
-      note: 'Test de permutation apparié bilatéral (signes, 2000 tirages, correction +1) — v2 minus ancien ; p faible = écart distinguishable du bruit, le sens est dans observed_mean_diff.',
+      note: 'Two-sided paired permutation test (signs, 2000 draws, +1 correction) — v2 minus old; low p = difference distinguishable from noise, the direction is in observed_mean_diff.',
       interval_score: permutationPValue(pairedDiff(newRecords, oldRecords, 'interval')),
       pinball: permutationPValue(pairedDiff(newRecords, oldRecords, 'pinball')),
       mae: permutationPValue(pairedDiff(newRecords, oldRecords, 'abs_error_pct')),
@@ -585,7 +585,7 @@ function main() {
     generated_at: new Date().toISOString(),
     seed: 20261202,
     synthetic_data: true,
-    disclaimer: 'Séries synthétiques déterministes, sans prétention de performance réelle ; mesure de qualité statistique uniquement.',
+    disclaimer: 'Deterministic synthetic series, with no claim of real performance; measures statistical quality only.',
     forecast,
     allocation,
   };
@@ -599,7 +599,7 @@ function main() {
     }
     const change = next[key] - previous[key];
     const relative = previous[key] !== 0 ? change / Math.abs(previous[key]) * 100 : null;
-    const verdict = lowerIsBetter ? (change < 0 ? 'amélioration' : 'dégradation') : (change > 0 ? 'amélioration' : 'dégradation');
+    const verdict = lowerIsBetter ? (change < 0 ? 'improvement' : 'degradation') : (change > 0 ? 'improvement' : 'degradation');
     return `${previous[key]} → ${next[key]} (${relative === null ? 'n/a' : `${relative >= 0 ? '+' : ''}${relative.toFixed(1)} %`}, ${verdict})`;
   };
   const coverageDelta = () => {
@@ -607,47 +607,47 @@ function main() {
     const next = forecast.new_student_t_ewma.coverage_pct;
     const previousGap = Math.abs(previous - 80);
     const nextGap = Math.abs(next - 80);
-    return `${previous} % → ${next} % (écart à la cible 80 % : ${previousGap.toFixed(1)} → ${nextGap.toFixed(1)} pts, ${nextGap < previousGap ? 'amélioration' : 'dégradation'})`;
+    return `${previous}% → ${next}% (gap to the 80% target: ${previousGap.toFixed(1)} → ${nextGap.toFixed(1)} pts, ${nextGap < previousGap ? 'improvement' : 'degradation'})`;
   };
-  console.log('Benchmark AEGIS — moteur v2 (données synthétiques déterministes)');
-  console.log(`Forecast : ${forecast.evaluations} prévisions à horizon ${forecast.horizon_days} séances`);
-  console.log(`  Couverture P10–P90 (cible 80 %) : ${coverageDelta()}`);
-  console.log(`  Pinball normalisé              : ${delta(forecast.new_student_t_ewma, forecast.old_normal_1_28_sigma, 'pinball_pct')}`);
-  console.log(`  Interval score normalisé       : ${delta(forecast.new_student_t_ewma, forecast.old_normal_1_28_sigma, 'interval_score_pct')}`);
-  console.log(`  Largeur moyenne P10–P90        : ${delta(forecast.new_student_t_ewma, forecast.old_normal_1_28_sigma, 'width_pct')}`);
-  console.log(`  MAE sur P50                    : ${delta(forecast.new_student_t_ewma, forecast.old_normal_1_28_sigma, 'mae_pct')}`);
-  console.log(`  RMSE sur P50                   : ${delta(forecast.new_student_t_ewma, forecast.old_normal_1_28_sigma, 'rmse_pct')}`);
+  console.log('AEGIS benchmark — engine v2 (deterministic synthetic data)');
+  console.log(`Forecast: ${forecast.evaluations} forecasts at a horizon of ${forecast.horizon_days} trading sessions`);
+  console.log(`  P10–P90 coverage (target 80%)   : ${coverageDelta()}`);
+  console.log(`  Normalised pinball             : ${delta(forecast.new_student_t_ewma, forecast.old_normal_1_28_sigma, 'pinball_pct')}`);
+  console.log(`  Normalised interval score      : ${delta(forecast.new_student_t_ewma, forecast.old_normal_1_28_sigma, 'interval_score_pct')}`);
+  console.log(`  Mean P10–P90 width             : ${delta(forecast.new_student_t_ewma, forecast.old_normal_1_28_sigma, 'width_pct')}`);
+  console.log(`  MAE on P50                     : ${delta(forecast.new_student_t_ewma, forecast.old_normal_1_28_sigma, 'mae_pct')}`);
+  console.log(`  RMSE on P50                    : ${delta(forecast.new_student_t_ewma, forecast.old_normal_1_28_sigma, 'rmse_pct')}`);
   const hitOld = forecast.old_normal_1_28_sigma.hit_rate_pct;
   const hitNew = forecast.new_student_t_ewma.hit_rate_pct;
-  console.log(`  Taux de direction (P50)        : ${hitOld ?? 'n/a'} % → ${hitNew ?? 'n/a'} % (${forecast.new_student_t_ewma.directional_calls} appels directionnels)`);
+  console.log(`  Directional hit rate (P50)     : ${hitOld ?? 'n/a'}% → ${hitNew ?? 'n/a'}% (${forecast.new_student_t_ewma.directional_calls} directional calls)`);
   const stability = forecast.new_student_t_ewma.stability;
-  console.log(`  Stabilité demi-échantillon    : couverture ${stability.first_half_coverage_pct} % → ${stability.second_half_coverage_pct} % (écart ${stability.coverage_gap_pts} pts)`);
+  console.log(`  Half-sample stability          : coverage ${stability.first_half_coverage_pct}% → ${stability.second_half_coverage_pct}% (gap ${stability.coverage_gap_pts} pts)`);
   const wf = forecast.new_student_t_ewma.walk_forward;
-  console.log(`  Walk-forward 5 fenêtres       : couverture [${wf.coverage_by_window.join(', ')}] % ; consistance ${wf.consistency_rate_pct} %`);
+  console.log(`  Walk-forward 5 windows         : coverage [${wf.coverage_by_window.join(', ')}]%; consistency ${wf.consistency_rate_pct}%`);
   const regimes = forecast.new_student_t_ewma.by_regime;
-  console.log(`  Couverture par régime (v2)     : calme ${regimes.calme.coverage_pct} %, modéré ${regimes.modere.coverage_pct} %, stress ${regimes.stress.coverage_pct} %`);
+  console.log(`  Coverage by regime (v2)        : calm ${regimes.calme.coverage_pct}%, moderate ${regimes.modere.coverage_pct}%, stress ${regimes.stress.coverage_pct}%`);
   const sig = forecast.significance;
-  const fmtP = (entry) => entry === null ? 'n/a' : `p = ${entry.p_value} (Δ moyen ${entry.observed_mean_diff})`;
-  console.log(`  Permutation v2−ancien          : interval ${fmtP(sig.interval_score)}, pinball ${fmtP(sig.pinball)}, MAE ${fmtP(sig.mae)}, couverture ${fmtP(sig.coverage)}`);
-  console.log(`  + calibration walk-forward    : couverture ${forecast.new_student_t_ewma_calibrated.coverage_pct} %, pinball ${forecast.new_student_t_ewma_calibrated.pinball_pct}, interval score ${forecast.new_student_t_ewma_calibrated.interval_score_pct}`);
-  console.log(`Allocation : ${allocation.windows} fenêtres de ${allocation.horizon_days} séances`);
-  console.log(`  Volatilité réalisée moyenne    : ${delta(allocation.new_hrp_constrained, allocation.old_greedy_equal_weight, 'realized_volatility_pct')}`);
-  console.log(`  Drawdown maximal moyen         : ${delta(allocation.new_hrp_constrained, allocation.old_greedy_equal_weight, 'realized_max_drawdown_pct', false)}`);
-  console.log(`  Rendement annualisé moyen      : ${delta(allocation.new_hrp_constrained, allocation.old_greedy_equal_weight, 'annualized_return_pct', false)}`);
-  console.log(`  Sharpe moyen                   : ${delta(allocation.new_hrp_constrained, allocation.old_greedy_equal_weight, 'sharpe', false)}`);
-  console.log(`  Sortino moyen                  : ${delta(allocation.new_hrp_constrained, allocation.old_greedy_equal_weight, 'sortino', false)}`);
-  console.log(`  Calmar moyen                   : ${delta(allocation.new_hrp_constrained, allocation.old_greedy_equal_weight, 'calmar', false)}`);
-  console.log(`  Équipondération même sélection : ${JSON.stringify(allocation.equal_weight_same_selection)}`);
-  console.log(`  HRP contraint                  : ${JSON.stringify(allocation.new_hrp_constrained)}`);
-  console.log(`  Contribution au risque max     : ${delta(allocation.new_hrp_constrained, allocation.equal_weight_same_selection, 'max_risk_contribution_pct')}`);
-  console.log(`  Dispersion des contributions   : ${delta(allocation.new_hrp_constrained, allocation.equal_weight_same_selection, 'risk_contribution_dispersion')}`);
+  const fmtP = (entry) => entry === null ? 'n/a' : `p = ${entry.p_value} (mean Δ ${entry.observed_mean_diff})`;
+  console.log(`  Permutation v2−previous        : interval ${fmtP(sig.interval_score)}, pinball ${fmtP(sig.pinball)}, MAE ${fmtP(sig.mae)}, coverage ${fmtP(sig.coverage)}`);
+  console.log(`  + walk-forward calibration    : coverage ${forecast.new_student_t_ewma_calibrated.coverage_pct}%, pinball ${forecast.new_student_t_ewma_calibrated.pinball_pct}, interval score ${forecast.new_student_t_ewma_calibrated.interval_score_pct}`);
+  console.log(`Allocation: ${allocation.windows} windows of ${allocation.horizon_days} trading sessions`);
+  console.log(`  Mean realized volatility       : ${delta(allocation.new_hrp_constrained, allocation.old_greedy_equal_weight, 'realized_volatility_pct')}`);
+  console.log(`  Mean maximum drawdown          : ${delta(allocation.new_hrp_constrained, allocation.old_greedy_equal_weight, 'realized_max_drawdown_pct', false)}`);
+  console.log(`  Mean annualized return         : ${delta(allocation.new_hrp_constrained, allocation.old_greedy_equal_weight, 'annualized_return_pct', false)}`);
+  console.log(`  Mean Sharpe                    : ${delta(allocation.new_hrp_constrained, allocation.old_greedy_equal_weight, 'sharpe', false)}`);
+  console.log(`  Mean Sortino                   : ${delta(allocation.new_hrp_constrained, allocation.old_greedy_equal_weight, 'sortino', false)}`);
+  console.log(`  Mean Calmar                    : ${delta(allocation.new_hrp_constrained, allocation.old_greedy_equal_weight, 'calmar', false)}`);
+  console.log(`  Equal weight, same selection   : ${JSON.stringify(allocation.equal_weight_same_selection)}`);
+  console.log(`  Constrained HRP                : ${JSON.stringify(allocation.new_hrp_constrained)}`);
+  console.log(`  Max risk contribution          : ${delta(allocation.new_hrp_constrained, allocation.equal_weight_same_selection, 'max_risk_contribution_pct')}`);
+  console.log(`  Contribution dispersion        : ${delta(allocation.new_hrp_constrained, allocation.equal_weight_same_selection, 'risk_contribution_dispersion')}`);
   const ci = allocation.sharpe_ci95;
-  const fmtCi = (entry) => entry === null ? 'n/a' : `[${entry.ci_low} ; ${entry.ci_high}] (moyenne ${entry.mean})`;
-  console.log(`  IC bootstrap 95 % du Sharpe    : ancien ${fmtCi(ci.old_greedy_equal_weight)} ; v2 ${fmtCi(ci.new_hrp_constrained)} ; HRP même sélection ${fmtCi(ci.hrp_same_selection)}`);
-  console.log(`  Règles simples (Vibe, MIT)     : inverse-vol sharpe ${allocation.inverse_volatility.sharpe} (disp ${allocation.inverse_volatility.risk_contribution_dispersion}) ; ERC sharpe ${allocation.equal_risk_contribution.sharpe} (disp ${allocation.equal_risk_contribution.risk_contribution_dispersion})`);
-  console.log(`  IC Sharpe règles simples       : inv-vol ${fmtCi(ci.inverse_volatility)} ; ERC ${fmtCi(ci.equal_risk_contribution)}`);
+  const fmtCi = (entry) => entry === null ? 'n/a' : `[${entry.ci_low}, ${entry.ci_high}] (mean ${entry.mean})`;
+  console.log(`  Sharpe 95% bootstrap CI        : old ${fmtCi(ci.old_greedy_equal_weight)}; v2 ${fmtCi(ci.new_hrp_constrained)}; HRP same selection ${fmtCi(ci.hrp_same_selection)}`);
+  console.log(`  Simple rules (Vibe, MIT)       : inverse-vol sharpe ${allocation.inverse_volatility.sharpe} (disp ${allocation.inverse_volatility.risk_contribution_dispersion}); ERC sharpe ${allocation.equal_risk_contribution.sharpe} (disp ${allocation.equal_risk_contribution.risk_contribution_dispersion})`);
+  console.log(`  Sharpe CI, simple rules        : inv-vol ${fmtCi(ci.inverse_volatility)}; ERC ${fmtCi(ci.equal_risk_contribution)}`);
   const turnover = allocation.turnover_between_windows;
-  console.log(`  Turnover moyen entre fenêtres  : ancien ${turnover.old_greedy_equal_weight} ; v2 ${turnover.new_hrp_constrained} ; inv-vol ${turnover.inverse_volatility} ; ERC ${turnover.equal_risk_contribution}`);
+  console.log(`  Mean turnover between windows  : old ${turnover.old_greedy_equal_weight}; v2 ${turnover.new_hrp_constrained}; inv-vol ${turnover.inverse_volatility}; ERC ${turnover.equal_risk_contribution}`);
 }
 
 main();

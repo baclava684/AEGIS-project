@@ -47,9 +47,9 @@ export class ModuleRegistry {
   #modules = new Map();
 
   register(module) {
-    if (!/^[a-z_]{3,40}$/.test(module?.id || '') || typeof module.analyse !== 'function' || !module.version || !['directional', 'context'].includes(module.role)) throw new TypeError('Module d’analyse invalide.');
-    if (module.role === 'directional' && !(module.weight > 0 && module.weight <= 1)) throw new TypeError(`Module ${module.id} : poids directionnel requis dans ]0, 1].`);
-    if (this.#modules.has(module.id)) throw new Error(`Module déjà enregistré : ${module.id}.`);
+    if (!/^[a-z_]{3,40}$/.test(module?.id || '') || typeof module.analyse !== 'function' || !module.version || !['directional', 'context'].includes(module.role)) throw new TypeError('Invalid analysis module.');
+    if (module.role === 'directional' && !(module.weight > 0 && module.weight <= 1)) throw new TypeError(`Module ${module.id}: directional weight required in ]0, 1].`);
+    if (this.#modules.has(module.id)) throw new Error(`Module already registered: ${module.id}.`);
     this.#modules.set(module.id, Object.freeze({ ...module }));
     return this;
   }

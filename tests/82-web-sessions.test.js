@@ -7,7 +7,7 @@ import { createAppContext } from '../src/app.js';
 import { createHttpServer } from '../src/server.js';
 
 async function makeCtx(extraConfig = {}) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-api-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-api-'));
   const ctx = await createAppContext({
     startScheduler: false,
     silentLogs: true,
@@ -44,7 +44,7 @@ async function teardown({ ctx, tmp, server }) {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
-const CSRF = { 'X-Requested-With': 'meridien-spa' };
+const CSRF = { 'X-Requested-With': 'aegis-spa' };
 async function login(base, apiKey, userAgent) {
   const res = await call(base, '/api/v1/auth/login', { method: 'POST', body: { api_key: apiKey }, headers: { 'User-Agent': userAgent } });
   assert.equal(res.status, 200);

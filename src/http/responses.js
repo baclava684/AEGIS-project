@@ -16,7 +16,7 @@ export const SECURITY_HEADERS = {
 };
 
 /** Posé sur la réponse d'une requête HEAD : mêmes en-têtes qu'en GET, corps supprimé (RFC 7231 §7.4.1). */
-export const HEAD_REQUEST = Symbol.for('meridien.headRequest');
+export const HEAD_REQUEST = Symbol.for('aegis.headRequest');
 
 export function sendJson(res, status, payload, extraHeaders = {}) {
   const body = JSON.stringify(payload);

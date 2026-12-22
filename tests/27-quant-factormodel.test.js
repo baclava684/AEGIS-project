@@ -7,7 +7,7 @@
 // pandas/scipy/statsmodels sur les mêmes données (voir /tmp/oracle).
 //
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 Meridian. Portions derived from Vibe-Trading
+// Copyright (c) 2026 AEGIS. Portions derived from Vibe-Trading
 // (https://github.com/HKUDS/Vibe-Trading, MIT).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -78,16 +78,16 @@ describe('quant.factormodel — standardisation', () => {
   it('gardes : effectif, winsorise, capitalisations manquantes, variance nulle', () => {
     const nine = Object.fromEntries(ASSETS10.slice(0, 9).map((a) => [a, VALUES[a]]));
     assert.throws(() => standardiseExposures(nine, { marketCaps: CAPS }),
-      /au moins 10 valeurs finies/);
+      /at least 10 finite values/);
     assert.throws(() => standardiseExposures(VALUES, { marketCaps: CAPS, winsorise: 0.5 }),
-      /dans \[0,0\.5\)/);
+      /in \[0,0\.5\)/);
     const capsPartial = Object.fromEntries(ASSETS10.filter((a) => a !== 'A09')
       .map((a) => [a, CAPS[a]]));
     assert.throws(() => standardiseExposures(VALUES, { marketCaps: capsPartial }),
-      /marketCaps manque/);
+      /marketCaps is missing/);
     const constant = Object.fromEntries(ASSETS10.map((a) => [a, 5]));
     assert.throws(() => standardiseExposures(constant, { marketCaps: CAPS }),
-      /ne varie pas/);
+      /does not vary/);
   });
 
   it('buildStyleExposures : recette par facteur, signe, cellules manquantes comptées', () => {
@@ -125,9 +125,9 @@ describe('quant.factormodel — standardisation', () => {
     assert.equal(panel.data[10][1], 0); // imputation zéro, comptée dans filled
     // Gardes.
     assert.throws(() => buildStyleExposures(frame([], [], [])),
-      /characteristics est vide/);
+      /characteristics is empty/);
     assert.throws(() => buildStyleExposures(frame(ASSETS10, ['unknown'],
-      ASSETS10.map(() => [1]))), /aucun facteur construisible/);
+      ASSETS10.map(() => [1]))), /no factor can be built/);
     assert.ok(MIN_CROSS_SECTION >= 10);
   });
 });
@@ -154,17 +154,17 @@ describe('quant.factormodel — WLS transversal', () => {
     const small = { A00: 0.01, A01: 0.02 };
     const smallPanel = frame(['A00', 'A01'], ['size', 'value'], [[1, 0.1], [-0.5, 0.4]]);
     assert.throws(() => crossSectionalFactorReturns(small, smallPanel),
-      /au moins 10 actifs/);
+      /at least 10 assets/);
     // Capitalisation manquante → refus.
     const capsPartial = Object.fromEntries(ASSETS10.filter((a) => a !== 'A09')
       .map((a) => [a, CAPS[a]]));
     assert.throws(() => crossSectionalFactorReturns(rets, expsFrame(),
-      { marketCaps: capsPartial }), /marketCaps doit être positif/);
+      { marketCaps: capsPartial }), /marketCaps must be positive/);
     // Facteur exactement collinéaire avec un autre → coefficients non identifiés.
     const collinear = frame(ASSETS10, ['size', 'value'],
       ASSETS10.map((_, i) => [SIZES[i], SIZES[i]]));
     assert.throws(() => crossSectionalFactorReturns(rets, collinear,
-      { marketCaps: CAPS }), /collinéaire/);
+      { marketCaps: CAPS }), /collinear/);
   });
 
   it('régression exacte : R² = 1 et coefficients récupérés', () => {
@@ -243,11 +243,11 @@ describe('quant.factormodel — IC de rendement', () => {
   it('gardes : aucune date qualifiée, méthode inconnue, cadres vides', () => {
     const tiny = frame(dates, ['A0', 'A1'], [[1, 2], [3, 4], [5, 6], [7, 8], [9, 10]]);
     assert.throws(() => factorIcAnalysis(tiny, tiny,
-      { method: 'spearman', minCrossSection: 3 }), /paires valides/);
+      { method: 'spearman', minCrossSection: 3 }), /valid pairs/);
     assert.throws(() => factorIcAnalysis(panel, fwd, { method: 'kendall' }),
-      /method doit être/);
+      /method must be/);
     assert.throws(() => factorIcAnalysis(frame([], [], []), fwd),
-      /ne peuvent pas être vides/);
+      /cannot be empty/);
   });
 
   it('IC de Pearson sans rangs (2 points → corrélation exacte)', () => {
@@ -285,7 +285,7 @@ describe('quant.factormodel — exposition, dérive, attribution', () => {
     const ghost = portfolioStyleExposure({ A0: 0.6, GHOST: 0.4 }, panel);
     assert.ok(Math.abs(ghost.unmatched_weight - 0.4) < 1e-12);
     assert.ok(Math.abs(ghost.size - 0.6) < 1e-12);
-    assert.throws(() => portfolioStyleExposure({}, panel), /holdings est vide/);
+    assert.throws(() => portfolioStyleExposure({}, panel), /holdings is empty/);
   });
 
   it('styleDrift : moyenne, écart-type (ddof=1), variation max et totale', () => {
@@ -302,8 +302,8 @@ describe('quant.factormodel — exposition, dérive, attribution', () => {
     // Garde : moins de 2 dates → RangeError (pandas renverrait NaN, parti pris
     // documenté du port).
     assert.throws(() => styleDrift(frame(['d1'], ['size'], [[0.4]])),
-      /au moins 2 dates/);
-    assert.throws(() => styleDrift(frame([], ['size'], [])), /au moins 2 dates/);
+      /at least 2 dates/);
+    assert.throws(() => styleDrift(frame([], ['size'], [])), /at least 2 dates/);
   });
 
   it('factorReturnAttribution : composantes somment au rendement total', () => {
@@ -327,7 +327,7 @@ describe('quant.factormodel — exposition, dérive, attribution', () => {
     assert.ok(Math.abs(partial.specific - 0.0) < 1e-15);
     // Aucun facteur commun → refus explicite.
     assert.throws(() => factorReturnAttribution({ momentum: 0.5 },
-      { size: 0.02 }, 0.01), /aucun facteur commun/);
+      { size: 0.02 }, 0.01), /no common factor/);
   });
 });
 
@@ -372,25 +372,25 @@ describe('quant.factormodel — décomposition du risque (Euler)', () => {
     const badCov = frame(['size', 'value'], ['size', 'value'],
       [[0.04, 0.5], [0.5, -0.09]]);
     assert.throws(() => factorRiskDecomposition(weights, exposures, badCov,
-      dSpecific), /semi-définie positive/);
+      dSpecific), /positive semi-definite/);
     // Asymétrie au-delà de 1e-8.
     const asymCov = frame(['size', 'value'], ['size', 'value'],
       [[0.04, 0.006], [0.007, 0.09]]);
     assert.throws(() => factorRiskDecomposition(weights, exposures, asymCov,
-      dSpecific), /symétrique/);
+      dSpecific), /symmetric/);
     assert.throws(() => factorRiskDecomposition(weights, exposures, fCov,
-      { A00: -0.01, A01: 0.03, A02: 0.01, A03: 0.05 }), /non négatif/);
+      { A00: -0.01, A01: 0.03, A02: 0.01, A03: 0.05 }), /non-negative/);
     assert.throws(() => factorRiskDecomposition({}, exposures, fCov, dSpecific),
-      /ne peut pas être vide/);
+      /cannot be empty/);
     assert.throws(() => factorRiskDecomposition({ A00: 0.4, A01: NaN }, exposures,
-      fCov, dSpecific), /non finies/);
+      fCov, dSpecific), /non-finite/);
     assert.throws(() => factorRiskDecomposition({ GHOST: 1 }, exposures, fCov,
-      dSpecific), /aucun actif commun/);
+      dSpecific), /no common asset/);
     assert.throws(() => factorRiskDecomposition(weights, exposures,
-      frame(['other'], ['other'], [[0.01]]), dSpecific), /aucun facteur commun/);
+      frame(['other'], ['other'], [[0.01]]), dSpecific), /no common factor/);
     const nanExposures = frame(['A00', 'A01'], ['size'], [[1], [null]]);
     assert.throws(() => factorRiskDecomposition({ A00: 1, A01: 1 }, nanExposures,
-      frame(['size'], ['size'], [[0.04]]), null), /non finies/);
+      frame(['size'], ['size'], [[0.04]]), null), /non-finite/);
   });
 
   it('actif présent dans les expositions mais sans poids : ignoré, pas d\'erreur', () => {

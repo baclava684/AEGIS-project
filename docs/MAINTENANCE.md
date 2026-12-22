@@ -1,114 +1,114 @@
-# Guide de maintenance et d'évolution
+# Maintenance and evolution guide
 
-- **Date** : 2026-12-02 (Phase 9 du plan en dix phases)
-- **Public** : mainteneur humain ou agent agissant sur ce dépôt.
-- **Périmètre** : faire évoluer le code sans casser les invariants ;
-  l'exploitation quotidienne est dans `RUNBOOK.md`.
+- **Date**: 2026-12-02 (Phase 9 of the ten-phase plan)
+- **Audience**: human maintainer or agent working on this repository.
+- **Scope**: evolve the code without breaking the invariants;
+  day-to-day operations are in `RUNBOOK.md`.
 
-## 1. Protocole non négociable (rappel AGENTS.md)
+## 1. Non-negotiable protocol (AGENTS.md reminder)
 
-1. Lire `AGENTS.md` (conventions, invariants, format de rapport).
-2. `npm ci` pour installer les outils de développement verrouillés, puis `npm run verify:all` **vert** avant tout commit :
-   syntaxe → ESLint → contrats → tests → build → smoke.
-3. Rapport final en **7 sections** (changements / tests / incomplet /
-   autonomie / accès / décisions par défaut / risques).
-4. Documentation et UI en **français (FR-FR)** ; `null` (jamais 0) pour une
-   donnée manquante ; URLs relatives côté navigateur.
+1. Read `AGENTS.md` (conventions, invariants, report format).
+2. `npm ci` to install the locked development tools, then `npm run verify:all` **green** before any commit:
+   syntax → ESLint → contracts → tests → build → smoke.
+3. Final report in **7 sections** (changes / tests / incomplete /
+   autonomy / access / default decisions / risks).
+4. Documentation and UI in **English by default** (French stays selectable in the
+   interface settings); `null` (never 0) for missing data; relative URLs on the browser side.
 
-## 2. Où modifier quoi
+## 2. Where to change what
 
-| Objectif | Fichier(s) | Piège connu |
+| Goal | File(s) | Known pitfall |
 |---|---|---|
-| Nouvelle statistique | `src/engine/statistics.js` | Fonctions pures, `null` si échantillon insuffisant, test dans `tests/20` |
-| Comportement prévisionnel | `src/engine/forecasting.js` | Aucune donnée postérieure à `now` ; EWMA partagé via `ewmaVariance` (ne pas re-coder en inline) |
-| Calibration | `src/engine/calibration.js` | Rétrospectif strict ; `targetCoverage` borné [0,5 ; 0,98] |
-| Score des couches | `src/engine/pipeline.js` (`addLayer`, `DEFAULT_LAYERS` dans `seed.js`) | Couche secteur neutralisée selon ADR-013 ; ne jamais faire entrer un diagnostic dans le composite (ADR-010) |
-| Diagnostics descriptifs | `src/engine/diagnostics.js` | **Jamais** importer pipeline/forecasting ; toujours exposer `applicable` |
-| Métriques de mesure | `scripts/benchmark-algorithm.js` | Seed figé ; ajouter une métrique = contrôle neutre requis (§4) |
-| Coûts / exécution | `src/engine/backtest.js`, `strategies.js`, `portfolio.js` | Fees/slippage toujours modélisés ; aucun ordre réel |
-| Simulateur événementiel | `src/engine/simulation/*` | Décision à `t`, exécution à `t+1` ; aucun ordre réel ; tests 35 |
-| Validation de stratégies | `src/engine/simulation/validation.js` | Splits chronologiques, embargo, OOS, coûts, ablation ; tests 36 |
-| Registre de prévisions | `src/engine/forecastTracker.js` | Append-only, hypothèses/incertitude/limites obligatoires, résolution non anticipée ; tests 37 |
-| Preuves externes | `src/engine/evidence.js` | Contenu non fiable, jamais d'instruction exécutée ; secrets masqués au mieux |
-| Harnais de prévision | `src/engine/validation/harness.js` | Alignement par date effective ; contexte borné sans `rows`/`start` ; tests 32 et 36 |
-| Scorecard | `src/engine/learning.js` | Modifier une métrique consommée par tests/05, 16, 20 exige une validation séparée |
-| Schéma SQL | `migrations/NNN_*.up.sql` + `.down.sql` | Jamais de migration sans `.down` ; relire `DEPENDENCIES.md` |
-| Contrats API | `openapi.yaml` | Les ajouts de champs réponse sont additives ; les changements de code d'erreur ne le sont pas |
+| New statistic | `src/engine/statistics.js` | Pure functions, `null` if the sample is too small, test in `tests/20` |
+| Forecasting behavior | `src/engine/forecasting.js` | No data later than `now`; EWMA shared through `ewmaVariance` (do not re-code it inline) |
+| Calibration | `src/engine/calibration.js` | Strictly retrospective; `targetCoverage` bounded [0.5; 0.98] |
+| Layer score | `src/engine/pipeline.js` (`addLayer`, `DEFAULT_LAYERS` in `seed.js`) | Sector layer neutralised per ADR-013; never feed a diagnostic into the composite (ADR-010) |
+| Descriptive diagnostics | `src/engine/diagnostics.js` | **Never** import pipeline/forecasting; always expose `applicable` |
+| Measurement metrics | `scripts/benchmark-algorithm.js` | Frozen seed; adding a metric = neutral control required (§4) |
+| Costs / execution | `src/engine/backtest.js`, `strategies.js`, `portfolio.js` | Fees/slippage always modeled; no real order |
+| Event-driven simulator | `src/engine/simulation/*` | Decision at `t`, execution at `t+1`; no real order; tests 35 |
+| Strategy validation | `src/engine/simulation/validation.js` | Chronological splits, embargo, OOS, costs, ablation; tests 36 |
+| Forecast ledger | `src/engine/forecastTracker.js` | Append-only, assumptions/uncertainty/limitations mandatory, no early resolution; tests 37 |
+| External evidence | `src/engine/evidence.js` | Untrusted content, never an executed instruction; secrets masked on a best-effort basis |
+| Forecasting harness | `src/engine/validation/harness.js` | Alignment by effective date; bounded context without `rows`/`start`; tests 32 and 36 |
+| Scorecard | `src/engine/learning.js` | Changing a metric consumed by tests/05, 16, 20 requires a separate validation |
+| SQL schema | `migrations/NNN_*.up.sql` + `.down.sql` | Never a migration without `.down`; re-read `DEPENDENCIES.md` |
+| API contracts | `openapi.yaml` | Added response fields are additive; error code changes are not |
 
-## 3. Ajouter une fonctionnalité type
+## 3. Adding a typical feature
 
-1. **Spécifier** dans le bon document (ALGORITHM.md pour le mathématique,
-   ADR pour une décision structurante, ce guide pour l'opérationnel).
-2. **Implémenter** avec `null`-safe et type JSDoc sur les fonctions exportées.
-3. **Tester** : unitaire déterministe (fixtures explicites, pas de réseau) +
-   intégration si le pipeline est touché.
-4. **Mesurer** : si la fonction touche au banc, exécuter le contrôle neutre (§4)
-   et mettre à jour `docs/BENCHMARKS.md` + `ALGORITHM.md` §9.
-5. **Documenter** : TESTS.md (ligne du nouveau fichier de test), et un des
-   livrables de mission si c'est un défaut d'audit.
-6. `npm run verify:all` puis commit (branche courante uniquement).
+1. **Specify** in the right document (ALGORITHM.md for the math,
+   ADR for a structural decision, this guide for operations).
+2. **Implement** `null`-safe, with JSDoc types on exported functions.
+3. **Test**: deterministic unit tests (explicit fixtures, no network) +
+   integration if the pipeline is touched.
+4. **Measure**: if the feature touches the benchmark, run the neutral control (§4)
+   and update `docs/BENCHMARKS.md` + `ALGORITHM.md` §9.
+5. **Document**: TESTS.md (line for the new test file), and one of the
+   mission deliverables if it is an audit defect.
+6. `npm run verify:all` then commit (current branch only).
 
-### Ajouter un diagnostic descriptif
+### Adding a descriptive diagnostic
 
-1. Fonction pure dans `diagnostics.js` avec entrées explicites et seuil
-   documenté en constante.
-2. Toujours renvoyer `applicable` (+ `reason` si `false`).
-3. L'ajouter à `runDiagnostics()` (les 6 clés sont assertées dans tests/03 et
-   tests/21 — mettre à jour les deux).
-4. Drapeau ASCII éventuel dans `diagnosticFlags()` + assertion dans tests/21.
-5. **Aucun** lien vers le score — un test statique le vérifie.
+1. Pure function in `diagnostics.js` with explicit inputs and a threshold
+   documented as a constant.
+2. Always return `applicable` (+ `reason` if `false`).
+3. Add it to `runDiagnostics()` (the 6 keys are asserted in tests/03 and
+   tests/21 — update both).
+4. Optional ASCII flag in `diagnosticFlags()` + assertion in tests/21.
+5. **No** link to the score — a static test checks this.
 
-## 4. Contrôle neutre du benchmark (obligatoire)
+## 4. Benchmark neutral control (mandatory)
 
-Toute modification de `scripts/benchmark-algorithm.js` qui prétend être
-**ajout de métrique** (et non changement de DGP) doit prouver sa neutralité :
+Any change to `scripts/benchmark-algorithm.js` that claims to be a
+**metric addition** (and not a DGP change) must prove its neutrality:
 
 ```bash
-# 1. Sauvegarder l'état de référence
+# 1. Save the reference state
 npm run benchmark:algorithm -- --json > /tmp/bench-ref.json
-# 2. Après modification
+# 2. After the change
 npm run benchmark:algorithm -- --json > /tmp/bench-new.json
-# 3. Comparer : seuls les NOUVEAUX champs et generated_at peuvent différer
+# 3. Compare: only the NEW fields and generated_at may differ
 ```
 
-Si une métrique **existante** change, c'est un changement de DGP ou un
-régression — le documenter explicitement dans `BENCHMARKS.md` (comme la
-correction du `volatilityPath`), ne jamais le présenter comme neutre.
+If an **existing** metric changes, it is a DGP change or a
+regression — document it explicitly in `BENCHMARKS.md` (as with the
+`volatilityPath` fix), never present it as neutral.
 
-## 5. Faire évoluer les diagnostics sans fausser les scores
+## 5. Evolving the diagnostics without distorting the scores
 
-Règle absolue (ADR-010) : un diagnostic qui influencerait `composite_score`
-doit d'abord être validé expérimentalement (OOS, scorecard, ablation) dans un
-ADR distinct. Procedure :
+Absolute rule (ADR-010): a diagnostic that would influence `composite_score`
+must first be validated experimentally (OOS, scorecard, ablation) in a
+separate ADR. Procedure:
 
-1. Expérience sur données séparées (banc ou historique attesté).
-2. Mesure : couverture, Brier, pinball, MAE/RMSE avant/après.
-3. ADR avec les chiffres ; seulement ensuite branchement éventuel.
-4. Jamais de branchement silencieux dans une mise à jour de maintenance.
+1. Experiment on separate data (benchmark or attested history).
+2. Measurement: coverage, Brier, pinball, MAE/RMSE before/after.
+3. ADR with the figures; only then a possible wiring.
+4. Never any silent wiring in a maintenance update.
 
-## 6. Dépendances et sécurité
+## 6. Dependencies and security
 
-- **Zéro dépendance runtime** : toute PR ajoutant une entrée `dependencies`
-  doit justifier dans `DEPENDENCIES.md` (licence vérifiée en premier —
+- **Zero runtime dependency**: any PR adding a `dependencies` entry
+  must justify it in `DEPENDENCIES.md` (license checked first —
   `docs/LICENSE-ANALYSIS.md`).
-- Secrets uniquement en variables d'environnement (`.env.example` donne les
-  noms, jamais de vraies valeurs).
-- Aucun script d'installation externe, aucun élévation de privilège.
+- Secrets only in environment variables (`.env.example` gives the
+  names, never real values).
+- No external install script, no privilege escalation.
 
-## 7. Surveillance de la santé du code
+## 7. Code health monitoring
 
-| Signal | Seuil d'action |
+| Signal | Action threshold |
 |---|---|
-| `npm run verify:all` | Doit être vert ; 1 échec = pas de commit |
-| Temps `npm test` | Dernière mesure locale : ~61 s ; comparer à environnement équivalent et investiguer une hausse > 50 % |
-| Nombre de tests | 330 au 2026-12-14 ; ne jamais en supprimer sans justification écrite |
-| Couverture de documents contractuels | `check-contracts.js` (15 docs, WCAG, budgets HTML) |
-| Benchmark `--json` | Comparer à `docs/BENCHMARKS.md` §3 à chaque release |
-| Dernier commit des dépendances étudiées | Réétudier un dépôt dormant depuis > 2 ans seulement si un besoin concret apparaît |
+| `npm run verify:all` | Must be green; 1 failure = no commit |
+| `npm test` duration | Last local measurement: ~61 s; compare on an equivalent environment and investigate an increase > 50% |
+| Number of tests | 330 as of 2026-12-14; never remove any without written justification |
+| Contract document coverage | `check-contracts.js` (15 docs, WCAG, HTML budgets) |
+| Benchmark `--json` | Compare with `docs/BENCHMARKS.md` §3 at each release |
+| Last commit of the studied dependencies | Re-study a repository dormant for > 2 years only if a concrete need appears |
 
-## 8. Reprise après interruption
+## 8. Resuming after an interruption
 
-L'état de la mission est entier dans le dépôt : `docs/` (livrables), `TESTS.md`
-(lignes de tests), `ALGORITHM.md` (maths), ce guide (procédure). Pour
-reprendre : `git status` → `npm run verify:all` → lire `docs/LIMITATIONS-ROADMAP.md`
-pour la suite priorisée.
+The mission state is entirely in the repository: `docs/` (deliverables), `TESTS.md`
+(test lines), `ALGORITHM.md` (math), this guide (procedure). To
+resume: `git status` → `npm run verify:all` → read `docs/LIMITATIONS-ROADMAP.md`
+for the prioritized next steps.

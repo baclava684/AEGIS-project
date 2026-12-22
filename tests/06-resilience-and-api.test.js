@@ -7,7 +7,7 @@ import { createAppContext } from '../src/app.js';
 import { createHttpServer } from '../src/server.js';
 
 test('Résilience, Scheduler, Sécurité API, Stratégies & MCP : source coupée -> mode dégradé ; job tué -> reprise sans doublon', async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'meridien-res-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-res-'));
   let failPrimaryQuote = true;
 
   const ctx = await createAppContext({
@@ -105,7 +105,7 @@ test('Résilience, Scheduler, Sécurité API, Stratégies & MCP : source coupée
       const okReq = await fetch(`${base}/api/v1/access-requests`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prenom: 'Claire', nom: 'Martin', email: `claire${i}@meridien.local`, profil: 'particulier', objectif: 'Suivi actions européennes à dividendes', rgpd: true }),
+        body: JSON.stringify({ prenom: 'Claire', nom: 'Martin', email: `claire${i}@aegis.local`, profil: 'particulier', objectif: 'Suivi actions européennes à dividendes', rgpd: true }),
       });
       assert.equal(okReq.status, 201);
     }
@@ -113,7 +113,7 @@ test('Résilience, Scheduler, Sécurité API, Stratégies & MCP : source coupée
     const rlRes = await fetch(`${base}/api/v1/access-requests`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prenom: 'Claire', nom: 'Martin', email: 'c5@meridien.local', profil: 'particulier', objectif: 'Test rate limit', rgpd: true }),
+      body: JSON.stringify({ prenom: 'Claire', nom: 'Martin', email: 'c5@aegis.local', profil: 'particulier', objectif: 'Test rate limit', rgpd: true }),
     });
     assert.equal(rlRes.status, 429);
 
