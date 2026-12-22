@@ -120,6 +120,16 @@ test('Barre pas encore collectée : attente ; trop vieille : l’ordre expire au
   db.close();
 });
 
+test('Cadence : une boucle d’achats est arrêtée le jour même et repart le lendemain', () => {
+  const { db } = setup();
+  updatePolicy(db, { max_orders_per_day: 2 }, { actor: 'test', reason: 'test de cadence' });
+  const results = [1, 2, 3].map(() => send(db, { quantity: 1 }));
+  assert.deepEqual(results.map((o) => o.status), ['accepted', 'accepted', 'rejected']);
+  assert.match(results[2].reason, /order_rate/);
+  assert.equal(send(db, { quantity: 1 }, NEXT[0]).status, 'accepted');
+  db.close();
+});
+
 test('Refus : risque enregistré et non exécuté, devise étrangère, entrées invalides', () => {
   const { db } = setup();
   const big = send(db, { quantity: 100_000 });

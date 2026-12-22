@@ -52,12 +52,14 @@ test('Étude : chronologique, univers causal, rupture de cours écartée et nomm
   assert.deepEqual(s.data.excluded.map((e) => e.ticker), ['T9.PA']);
   assert.ok(s.data.test_start > days[299], 'test strictement après la chauffe');
   for (const st of s.strategies) for (let i = 1; i < st.folds.length; i += 1) assert.ok(st.folds[i].start > st.folds[i - 1].end);
-  assert.equal(s.strategies.find((x) => x.name === 'momentum_12_1_top10').excess.confidence, 0.9875, 'corrigé des quatre comparaisons');
+  assert.equal(s.strategies.find((x) => x.name === 'momentum_12_1_top10').excess.confidence, 0.995, 'corrigé des dix comparaisons');
   const again = runValidationStudy(db, { config: CONFIG });
   assert.deepEqual(again, s, 'reproductible');
   recordStudy(db, s);
   const models = listModels(db);
-  assert.equal(models.length, 6);
+  assert.equal(models.length, 12);
+  assert.equal(models.find((m) => m.kind === 'strategy').validation.curve, undefined, 'liste légère par défaut');
+  assert.ok(listModels(db, { full: true }).filter((m) => m.kind === 'strategy').every((m) => m.validation.curve.length && m.validation.folds.length));
   assert.ok(models.every((m) => m.status !== 'simulation_active'));
   assert.ok(models.every((m) => m.validation.data_hash && m.limitations.length));
   assert.equal(recordStudy(db, { status: 'insufficient_history' }).recorded, 0);

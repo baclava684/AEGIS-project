@@ -16,7 +16,8 @@
 - **Reprendre** : administrateur seulement, avec un motif. La reprise n'est jamais automatique.
 - **Écart de rapprochement** : la simulation se suspend. Lire le journal de la page Risque avant de reprendre. Cause fréquente :
   un cours historique corrigé par la source après une exécution.
-- **Étude** : `npm run research:validate` (environ 20 s sur 528 titres) ou tâche du dimanche 20:40.
+- **« Achats demandés aujourd'hui » refusé** : la limite quotidienne est atteinte (page Risque, 20 par défaut). Chercher une boucle avant de l'augmenter.
+- **Étude** : `npm run research:validate` (environ 40 s sur 528 titres) ou tâche du dimanche 20:40.
 
 ## 2. Job échoué ou bloqué
 

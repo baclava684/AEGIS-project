@@ -1342,6 +1342,12 @@
     return panel(t('risk.policy'), table + form, { tag: `<span class="t-micro">${policy.version ? t('risk.policyVersion', { v: policy.version }) : t('risk.policyDefault')}</span>`, foot: t('risk.policyNote') });
   }
 
+  function riskSharesPanel(x) {
+    const max = Math.max(1, ...x.positions.map((p) => Math.abs(p.risk_share_pct)));
+    return panel(t('risk.shares'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.shares')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col">${t('risk.share')}</th><th scope="col" class="is-num">${t('risk.weight')}</th><th scope="col" class="is-num">${t('risk.calmWeight')}</th></tr></thead><tbody>${[...x.positions].sort((a, b) => b.risk_share_pct - a.risk_share_pct).map((p) => `<tr><th scope="row" class="t-mono">${esc(p.ticker)}</th><td data-value="${p.risk_share_pct}"><div class="c-meter" aria-hidden="true"><span style="width:${Math.max(0, p.risk_share_pct / max * 100).toFixed(0)}%;background:var(--cat-1);"></span></div><span class="t-num">${fmt(p.risk_share_pct, 1)} %</span></td><td class="is-num">${fmt(p.weight_pct, 1)} %</td><td class="is-num">${fmt(p.calmer_weight_pct, 1)} %</td></tr>`).join('')}</tbody></table></div>`,
+      { flush: true, tag: kindTag('estimated'), foot: `${t('risk.sharesNote', { now: `${fmt(x.volatility_pct, 1)} %`, calm: `${fmt(x.calmer_volatility_pct, 1)} %` })}${x.partial ? ` ${t('risk.sharesPartial')}` : ''}` });
+  }
+
   async function renderRisk() {
     root.innerHTML = skeleton();
     const [r, scopes] = await Promise.all([api('/api/v1/risk'), sessionScopes()]);
@@ -1357,12 +1363,14 @@
         { k: t('sim.drawdown'), v: val(r.drawdown_pct, 2, ' %') },
         { k: t('risk.var'), v: val(s?.var_95_1d_pct, 2, ' %'), n: s ? t('cc.sessions', { n: s.observations }) : '' },
         { k: t('risk.cvar'), v: val(s?.cvar_95_1d_pct, 2, ' %') },
+        { k: t('risk.cdar'), v: val(s?.cdar_95_pct, 1, ' %'), n: s ? t('risk.cdarNote') : '' },
         { k: t('risk.vol'), v: val(s?.volatility_pct, 1, ' %'), n: s ? `${t('risk.volOne')} : ${val(s.volatility_correlation_one_pct, 1, ' %')}` : '' },
         { k: t('risk.beta'), v: val(s?.beta), n: r.exposure ? `${t('risk.effective')} : ${val(r.exposure.effective_positions, 1)}` : '' },
       ])}
       <div class="c-asym">
         <div class="l-stack" style="gap:12px;">
           ${panel(t('risk.stress'), s ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.stress')}"><table class="c-table"><thead><tr><th scope="col">${t('risk.scenario')}</th><th scope="col">${t('risk.impact')}</th><th scope="col">${t('cc.status')}</th><th scope="col" class="is-num">${t('risk.covered')}</th></tr></thead><tbody>${s.scenarios.map((x) => `<tr><th scope="row">${t(`risk.sc.${x.id}`)}${x.start ? `<br><span class="t-micro">${esc(x.start)} – ${esc(x.end)}</span>` : ''}</th><td data-value="${x.impact_pct ?? ''}" style="white-space:nowrap;">${divergingBar(x.impact_pct, scale, { width: 110 })} <span class="t-num">${signed(x.impact_pct, 1, ' %')}</span></td><td>${kindTag(x.kind === 'historical' ? 'historical' : 'estimated')}</td><td class="is-num">${val(x.coverage_pct, 0, ' %')}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('risk.limitsEmpty')}</p></div>`, { flush: true, foot: s ? t('risk.stressNote') : '' })}
+          ${s?.risk_shares ? riskSharesPanel(s.risk_shares) : ''}
           ${s ? panel(t('risk.byPosition'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.byPosition')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('risk.beta')}</th><th scope="col" class="is-num">${t('risk.vol')}</th><th scope="col" class="is-num">${t('risk.worstGap')}</th><th scope="col" class="is-num">${t('risk.liquidate')}</th></tr></thead><tbody>${s.positions.map((p) => `<tr><td class="t-mono">${esc(p.ticker)}</td><td class="is-num">${val(p.beta)}</td><td class="is-num">${val(p.volatility_pct, 1, ' %')}</td><td class="is-num" title="${esc(p.worst_gap_date || '')}">${val(p.worst_gap_pct, 1, ' %')}</td><td class="is-num">${num(p.days_to_liquidate) !== null && p.days_to_liquidate < 0.01 ? '&lt; 0,01' : val(p.days_to_liquidate)}</td></tr>`).join('')}</tbody></table></div>`, { flush: true }) : ''}
           ${panel(t('risk.correlation'), correlationHeat(r.correlation, t('risk.correlation')), { tag: kindTag('historical'), foot: t('market.correlationNote', { n: r.correlation.window }) })}
           ${panel(t('risk.events'), r.events.length ? `<div style="padding:14px;max-height:360px;overflow:auto;" tabindex="0" role="region" aria-label="${t('risk.events')}"><ol class="c-timeline">${r.events.map((e) => `<li><strong>${t(`riskEvent.${e.kind}`)}</strong><div>${eventDetail(e.detail)}</div><span class="t-micro">${dateTimeFr(e.at)}</span></li>`).join('')}</ol></div>` : `<div class="c-empty"><p>${t('risk.noEvents')}</p></div>`, { flush: true })}
@@ -1400,12 +1408,14 @@
   function modelCard(m, admin) {
     const v = m.validation || {};
     const folds = v.folds || [];
-    const scale = Math.max(1, ...folds.map((f) => Math.abs(num(f.excess_pct) ?? 0)));
+    const protection = v.role === 'protection';
+    const gain = (f) => (protection ? f.drawdown_saved_pct : f.excess_pct);
+    const scale = Math.max(1, ...folds.map((f) => Math.abs(num(gain(f)) ?? 0)));
     const actions = admin ? `<div class="c-list__row" style="justify-content:flex-start;">${m.status === 'validated' ? `<button type="button" class="c-btn c-btn--primary c-btn--sm" data-model="${esc(m.id)}" data-status="simulation_active">${t('models.activate')}</button>` : ''}${m.status === 'simulation_active' ? `<button type="button" class="c-btn c-btn--sm" data-model="${esc(m.id)}" data-status="candidate">${t('models.deactivate')}</button>` : ''}${m.status !== 'retired' ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-model="${esc(m.id)}" data-status="retired">${t('models.retire')}</button>` : ''}</div>` : '';
     return `<details class="c-details"><summary><span style="flex:1;">${t(`models.name.${m.name}`)}</span><span class="t-micro">${t(`models.kind.${m.kind}`)}</span>${modelChip(m.status)}</summary>
       <div class="c-details__body"><div class="c-grid-2">
-        <div class="l-stack" style="gap:8px;"><h3>${t('models.gate')}</h3><div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('models.gate')}"><table class="c-table"><thead><tr><th scope="col"></th><th scope="col" class="is-num">${t('cc.observed')}</th><th scope="col" class="is-num">${t('cc.limit')}</th><th scope="col"></th></tr></thead><tbody>${m.gate.criteria.map((c) => `<tr><th scope="row">${t(`gate.${c.id}`)}</th><td class="is-num">${criterionText(c.value)}</td><td class="is-num">${criterionText(c.limit)}</td><td><span class="c-chip c-chip--${c.ok === null ? 'missing' : c.ok ? 'up' : 'down'}">${t(`models.${c.ok === null ? 'unknown' : c.ok ? 'pass' : 'fail'}`)}</span></td></tr>`).join('')}</tbody></table></div>
-          ${folds.length ? `<h3>${t('models.folds')}</h3><div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('models.folds')}"><table class="c-table"><thead><tr><th scope="col">${t('models.period')}</th><th scope="col" class="is-num">${t('models.foldReturn')}</th><th scope="col">${t('models.foldExcess')}</th></tr></thead><tbody>${folds.map((f) => `<tr><td class="t-num">${esc(f.start.slice(0, 7))} – ${esc(f.end.slice(0, 7))}</td><td class="is-num">${signed(f.return_pct, 1, ' %')}</td><td data-value="${f.excess_pct ?? ''}" style="white-space:nowrap;">${divergingBar(f.excess_pct, scale, { width: 80 })} <span class="t-num">${signed(f.excess_pct, 1, ' %')}</span></td></tr>`).join('')}</tbody></table></div>` : ''}</div>
+        <div class="l-stack" style="gap:8px;"><h3>${t('models.gate')}</h3>${protection ? `<p class="t-micro">${t('models.role.protection')}</p>` : ''}<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('models.gate')}"><table class="c-table"><thead><tr><th scope="col"></th><th scope="col" class="is-num">${t('cc.observed')}</th><th scope="col" class="is-num">${t('cc.limit')}</th><th scope="col"></th></tr></thead><tbody>${m.gate.criteria.map((c) => `<tr><th scope="row">${t(`gate.${c.id}`)}</th><td class="is-num">${criterionText(c.value)}</td><td class="is-num">${criterionText(c.limit)}</td><td><span class="c-chip c-chip--${c.ok === null ? 'missing' : c.ok ? 'up' : 'down'}">${t(`models.${c.ok === null ? 'unknown' : c.ok ? 'pass' : 'fail'}`)}</span></td></tr>`).join('')}</tbody></table></div>
+          ${folds.length ? `<h3>${t('models.folds')}</h3><div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('models.folds')}"><table class="c-table"><thead><tr><th scope="col">${t('models.period')}</th><th scope="col" class="is-num">${t('models.foldReturn')}</th><th scope="col">${t(protection ? 'models.saved' : 'models.foldExcess')}</th></tr></thead><tbody>${folds.map((f) => `<tr><td class="t-num">${esc(f.start.slice(0, 7))} – ${esc(f.end.slice(0, 7))}</td><td class="is-num">${signed(f.return_pct, 1, ' %')}</td><td data-value="${gain(f) ?? ''}" style="white-space:nowrap;">${divergingBar(gain(f), scale, { width: 80 })} <span class="t-num">${signed(gain(f), 1, ' %')}</span></td></tr>`).join('')}</tbody></table></div>` : ''}</div>
         <div class="l-stack" style="gap:8px;"><h3>${t('models.parameters')}</h3><dl class="c-kv"><dt>${t('models.trainingPeriod')}</dt><dd>${m.training_start ? `${esc(m.training_start)} – ${esc(m.training_end)}` : missingTag()}</dd>${v.test_start ? `<dt>${t('models.testPeriod')}</dt><dd>${esc(v.test_start)} – ${esc(v.test_end)}</dd>` : ''}${v.evaluated_at ? `<dt>${t('models.evaluatedAt')}</dt><dd>${dateFr(v.evaluated_at)}</dd>` : ''}<dt>${t('models.sources')}</dt><dd>${esc((m.data_sources || []).join(', '))}</dd>${Object.entries(m.parameters || {}).map(([k, x]) => `<dt class="t-mono">${esc(k)}</dt><dd>${esc(typeof x === 'object' ? JSON.stringify(x) : x)}</dd>`).join('')}</dl>
           <h3>${t('models.limitations')}</h3><ul class="c-list">${m.limitations.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>
       </div>${actions}<span class="t-micro">${esc(m.id)}</span></div></details>`;
@@ -1413,11 +1423,10 @@
 
   async function renderModels() {
     root.innerHTML = skeleton();
-    const [{ models }, scopes] = await Promise.all([api('/api/v1/models'), sessionScopes()]);
-    const strategies = models.filter((m) => m.kind === 'strategy');
-    const full = new Map((await Promise.all(strategies.map((m) => api(`/api/v1/models/${encodeURIComponent(m.id)}`).catch(() => null)))).filter(Boolean).map(({ model }) => [model.id, model]));
-    const detailed = models.map((m) => full.get(m.id) || m);
-    const curves = detailed.filter((m) => m.kind === 'strategy' && m.validation?.curve);
+    const [{ models }, scopes] = await Promise.all([api('/api/v1/models?detail=full'), sessionScopes()]);
+    const detailed = [...models].sort((a, b) => (a.status === 'retired') - (b.status === 'retired'));
+    const curves = detailed.filter((m) => m.kind === 'strategy' && m.status !== 'retired' && m.validation?.curve)
+      .sort((a, b) => (num(b.validation.metrics.sharpe) ?? -9) - (num(a.validation.metrics.sharpe) ?? -9));
     const first = curves[0]?.validation;
     const years = first ? (Date.parse(first.test_end) - Date.parse(first.test_start)) / 31_557_600_000 : null;
     const metricRow = (name, x, excess, status, dash) => `<tr><th scope="row">${name}</th><td class="is-num">${signed(x.cagr_pct, 1, ' %')}</td><td class="is-num">${val(x.volatility_annualized_pct, 1, ' %')}</td><td class="is-num">${val(x.sharpe)}</td><td class="is-num">${val(x.sortino)}</td><td class="is-num">${val(x.max_drawdown_pct, 1, ' %')}</td><td class="is-num">${val(x.average_exposure_pct, 0, ' %')}</td><td class="is-num">${val(num(x.total_turnover_pct) === null || !years ? null : x.total_turnover_pct / years, 0, ' %')}</td><td class="is-num">${dash ? t('common.dash') : `${signed(excess?.mean_pct, 1, ' %')}<br><span class="t-micro">${t('models.ci', { low: val(excess?.ci_low_pct, 1), high: val(excess?.ci_high_pct, 1) })}</span>`}</td><td>${status}</td></tr>`;

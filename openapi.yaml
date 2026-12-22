@@ -1275,6 +1275,8 @@ paths:
   /api/v1/models:
     get:
       summary: 'Registre de modèles et dérive'
+      parameters:
+        - { name: detail, in: query, schema: { type: string, enum: [full] }, description: 'full : ajoute périodes et courbes des modèles non retirés' }
       responses:
         "200": { description: "{ models, drift }" }
   /api/v1/models/{id}:
