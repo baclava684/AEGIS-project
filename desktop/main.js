@@ -184,15 +184,18 @@ function createWindow() {
     ...(maximize ? screen.getDisplayMatching({ x: 0, y: 0, ...bounds }).workArea : bounds), minWidth: 720, minHeight: 520, show: false, backgroundColor: NIGHT, title: 'AEGIS', icon: process.platform === 'darwin' ? undefined : path.join(HERE, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     // Linux : le cadre GTK peindrait une image claire avant la nôtre ; les boutons viennent de `titleBarOverlay`.
     frame: process.platform !== 'linux', autoHideMenuBar: true, titleBarStyle: 'hidden', ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 18, y: 17 } } : { titleBarOverlay: { ...NIGHT_CHROME, height: 47 } }),
-    // Windows 11 remplit la fenêtre de sa propre teinte (gris foncé) avant la première image : lui donner la nôtre.
+    // Liseré dans notre teinte, quelle que soit la couleur d'accentuation choisie dans Windows.
     ...(process.platform === 'win32' ? { accentColor: NIGHT } : {}),
     webPreferences: { preload: path.join(HERE, 'app-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });
   // Créée à sa taille finale : la retailler au moment de l'afficher laisserait passer un cadre vide.
   const settle = () => { if (maximize) win.maximize(); if (saved?.fullscreen) win.setFullScreen(true); mark('window'); };
-  // Windows et macOS peignent eux-mêmes le fond noir demandé : la fenêtre répond au clic sans attendre Chromium.
-  if (process.platform !== 'linux') { win.show(); settle(); }
-  else win.once('ready-to-show', () => {
+  // Affichée avec sa première image noire : plus tôt, Windows montre son propre gris. Si Chromium tarde (premier lancement,
+  // disque froid), elle l'est quand même au bout de 0,5 s : un clic doit toujours avoir une réponse.
+  if (process.platform !== 'linux') {
+    const reveal = () => { clearTimeout(limit); if (win && !win.isVisible() && !quitting) { win.show(); settle(); } };
+    const limit = setTimeout(reveal, 500); win.once('ready-to-show', reveal);
+  } else win.once('ready-to-show', () => {
     // X11 peint le fond clair du thème pendant une image : la fenêtre naît hors écran, puis se place une fois noire.
     const at = win.getBounds(); win.setPosition(-32_000, at.y); win.showInactive();
     setTimeout(() => { if (!win) return; win.setPosition(at.x, at.y); win.focus(); settle(); }, 50);
