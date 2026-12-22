@@ -1,0 +1,55 @@
+name: Release
+
+# Started by hand, on main only. Builds and tests the installers of the current commit, then publishes them
+# as the GitHub release of the version written in package.json. The download button of the README opens it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  installers:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/desktop.yml # zizmor: ignore[self-repository] -- actionlint 1.7 rejects the "$/" form
+    permissions:
+      contents: read
+
+  publish:
+    needs: installers
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # create the tag and the release
+      actions: read # download the installers built by this run
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the installers tested by this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name aegis-Windows --dir build/windows
+          gh run download "$GITHUB_RUN_ID" --name aegis-Linux --dir build/linux
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(jq -r .version package.json)"
+          mkdir release
+          # The three installers must exist: "find | xargs" would hide a missing one.
+          for kind in exe AppImage deb; do
+            file="$(find build -name "*.$kind" -not -path '*/captures/*' -print -quit)"
+            test -n "$file" || { echo "::error::no .$kind installer in this run"; exit 1; }
+            name="$(basename "$file" | tr ' ' '-')"
+            cp "$file" "release/$name"
+          done
+          (cd release && sha256sum -- * > SHA256SUMS.txt)
+          gh release create "v$version" release/* --target "$GITHUB_SHA" --latest \
+            --title "AEGIS $version (work in progress)" --notes-file .github/release-notes.md

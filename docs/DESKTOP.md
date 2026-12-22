@@ -4,9 +4,12 @@
 
 | System | File | Where to find it |
 |---|---|---|
-| Windows 10 and 11 | `AEGIS Setup 1.0.0.exe` | GitHub > Actions > “Desktop application” > latest run > `aegis-Windows` |
-| Linux | `.deb` or `.AppImage` | same page, `aegis-Linux` |
+| Windows 10 and 11 | `.exe` | [latest release](https://github.com/baclava684/AEGIS-project/releases/latest) |
+| Linux | `.deb` or `.AppImage` | same page |
 | macOS | to be built on a Mac: `npm run desktop:setup && npm run desktop:build` | — |
+
+Test builds of any branch: GitHub > Actions > “Desktop application” > latest run, kept 14 days. To publish a release: GitHub > Actions >
+“Release” > Run workflow, on `main`, after changing the version in `package.json` and `desktop/package.json`.
 
 On first launch, AEGIS asks where your data is. **If you already used AEGIS, choose the project folder** (the one that
 contains `data/` and `.env`): database, vault and keys are reused as they are. Otherwise, an `AEGIS` folder is created in your
