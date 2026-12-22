@@ -31,3 +31,6 @@ simulée. Rien ne s'affichait avant la fin. Le serveur répondait en 1,6 à 2,4 
 - L'ancien raccourci ouvre l'application si elle est présente, sinon le navigateur comme avant.
 - Fermer la fenêtre laisse la collecte active, comme avant. Le réglage est dans Paramètres.
 - Paquets non signés : Windows et macOS affichent un avertissement au premier lancement.
+- Le vault est une projection de la base : son indisponibilité dégrade l'état mais n'empêche jamais d'ouvrir ni d'utiliser
+  l'application. C'est ce qu'a montré l'essai de l'application installée, tuée puis relancée aussitôt.
+- Sous Windows, la fenêtre s'affiche avec sa première image noire, ou au plus tard après 0,5 s.
