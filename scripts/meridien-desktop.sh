@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
 # AEGIS — lanceur bureau
-# Démarre le serveur local si nécessaire, puis ouvre le terminal en plein
-# écran dans un navigateur compatible. Aucune dépendance externe, idempotent.
+# Ouvre l'application AEGIS si elle est présente (installée ou construite dans desktop/).
+# Sinon : démarre le serveur local et ouvre le terminal dans un navigateur, en plein écran.
+# MERIDIEN_BROWSER ou AEGIS_BROWSER_MODE=1 force le navigateur.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
@@ -18,6 +19,17 @@ fi
 BROWSER_PROFILE="${MERIDIEN_BROWSER_PROFILE:-$DEFAULT_BROWSER_PROFILE}"
 
 cd "$ROOT_DIR"
+
+if [ -z "${MERIDIEN_BROWSER:-}" ] && [ "${AEGIS_BROWSER_MODE:-0}" != "1" ]; then
+  # Le dossier du projet reste le dossier de données : les raccourcis existants retrouvent leur base et leur vault.
+  export AEGIS_HOME="${AEGIS_HOME:-$ROOT_DIR}"
+  for app in /opt/AEGIS/aegis /Applications/AEGIS.app/Contents/MacOS/AEGIS; do
+    [ -x "$app" ] && exec "$app"
+  done
+  if [ -x "$ROOT_DIR/desktop/node_modules/electron/dist/electron" ]; then
+    exec "$ROOT_DIR/desktop/node_modules/electron/dist/electron" "$ROOT_DIR/desktop"
+  fi
+fi
 
 is_up() {
   if command -v curl >/dev/null 2>&1; then

@@ -6,7 +6,8 @@
 
   const PREFS_KEY = 'meridien_prefs';
   const ACCENT_PRESETS = [
-    { id: 'steel', dark: '#86B6E0', light: '#1D5283' },
+    { id: 'platinum', dark: '#C6CFC9', light: '#2B3A33' },
+    { id: 'blue-steel', dark: '#86B6E0', light: '#1D5283' },
     { id: 'gold', dark: '#C8A96A', light: '#735720' },
     { id: 'blue', dark: '#6AA8FF', light: '#1F5FB8' },
     { id: 'emerald', dark: '#3FCF98', light: '#0E7350' },
@@ -16,14 +17,14 @@
   ];
   // Couleurs de hausse / baisse : classique, adaptée aux daltoniens (bleu/orange), convention asiatique.
   const MARKET_PALETTES = {
-    classic: { dark: ['#3DBE8B', '#EC6E67'], light: ['#0F6B4B', '#AD2F29'] },
+    classic: { dark: ['#35B881', '#E8675F'], light: ['#0F6B4B', '#AD2F29'] },
     colorblind: { dark: ['#5AA9FF', '#FF9F43'], light: ['#1F5FB8', '#A65300'] },
-    inverted: { dark: ['#EC6E67', '#3DBE8B'], light: ['#AD2F29', '#0F6B4B'] },
+    inverted: { dark: ['#E8675F', '#35B881'], light: ['#AD2F29', '#0F6B4B'] },
   };
-  const THEME_BG = { dark: '#0A0F14', light: '#F4F6F8' };
+  const THEME_BG = { dark: '#090C0B', light: '#F2F4F1' };
   const PREF_DEFAULTS = Object.freeze({
     theme: 'dark',            // dark | light | system
-    accent: 'steel',          // id de preset ou couleur #RRGGBB
+    accent: 'platinum',          // id de preset ou couleur #RRGGBB
     market: 'classic',        // classic | colorblind | inverted
     density: 'comfortable',   // compact | comfortable | spacious
     fontScale: '100',         // 90 | 100 | 110 | 125
@@ -48,7 +49,7 @@
     cardTilt: ['on', 'off'],
     width: ['standard', 'full'],
     sidebar: ['narrow', 'standard', 'wide'],
-    home: ['/', '/marche', '/decisions', '/simulation', '/risque', '/modeles', '/analyses', '/previsions', '/recommandations', '/strategies', '/insider', '/movers', '/dividendes', '/alertes', '/recherche', '/journal'],
+    home: ['/', '/marche', '/decisions', '/portefeuille', '/simulation', '/risque', '/modeles', '/analyses', '/previsions', '/recommandations', '/strategies', '/insider', '/movers', '/dividendes', '/alertes', '/recherche', '/journal'],
     refresh: ['0', '30', '60', '300'],
   };
   const HEX_RE = /^#[0-9a-f]{6}$/i;
@@ -176,8 +177,13 @@
       style.setProperty('--r-sm', radius[0]);
       style.setProperty('--r-md', radius[1]);
       style.setProperty('--r-lg', radius[2]);
-      style.setProperty('--side-w', { narrow: '188px', standard: '212px', wide: '264px' }[prefs.sidebar]);
+      style.setProperty('--side-w', { narrow: '208px', standard: '232px', wide: '264px' }[prefs.sidebar]);
       style.setProperty('--font-scale', String(Number(prefs.fontScale) / 100));
+    }
+    // Application de bureau : les boutons de la fenêtre prennent les teintes de l'en-tête.
+    if (window.aegisDesktop) {
+      const css = getComputedStyle(html);
+      window.aegisDesktop.update({ chrome: { color: css.getPropertyValue('--bg-void').trim(), symbolColor: css.getPropertyValue('--text-mid').trim() } });
     }
     html.setAttribute('data-density', prefs.density);
     html.setAttribute('data-font', prefs.font);

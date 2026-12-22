@@ -1,0 +1,104 @@
+name: Application de bureau
+
+# Construit les paquets, les installe pour de vrai et pilote l'application installée. Aucune publication.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['desktop/**', '.github/workflows/desktop.yml', 'scripts/check-windows-install.ps1', 'tests/browser/desktop-app.cjs']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      SHOTS: ${{ github.workspace }}/captures
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.16.0'
+      - name: Dépendances verrouillées de l'application
+        working-directory: desktop
+        run: npm ci
+
+      - name: Installeur Windows
+        if: runner.os == 'Windows'
+        working-directory: desktop
+        run: npx electron-builder --win
+      - name: Installer sans assistant, vérifier raccourci et icône
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/check-windows-install.ps1 -Captures "$env:SHOTS"
+      - name: Filmer le lancement depuis le raccourci du Bureau
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/check-windows-install.ps1 -Startup -Captures "$env:SHOTS"
+      - name: Piloter l'application installée (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          PLAYWRIGHT_MODULE: ${{ github.workspace }}/desktop/node_modules/playwright-core
+        run: node tests/browser/desktop-app.cjs "$env:AEGIS_EXE" "$env:SHOTS"
+      - name: Ancien lanceur, application installée
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/check-windows-install.ps1 -Launcher app
+      - name: Désinstaller, données conservées
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/check-windows-install.ps1 -Uninstall
+      - name: Ancien lanceur, sans application
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/check-windows-install.ps1 -Launcher browser
+
+      - name: Paquets Linux
+        if: runner.os == 'Linux'
+        working-directory: desktop
+        run: npx electron-builder --linux
+      - name: Installer le paquet et piloter l'application (Linux)
+        if: runner.os == 'Linux'
+        env:
+          PLAYWRIGHT_MODULE: ${{ github.workspace }}/desktop/node_modules/playwright-core
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb ./dist/desktop/*.deb
+          desktop-file-validate /usr/share/applications/aegis.desktop || true
+          test -f /usr/share/icons/hicolor/48x48/apps/aegis.png
+          xvfb-run -a -s "-screen 0 1440x900x24" node tests/browser/desktop-app.cjs /opt/AEGIS/aegis "$SHOTS"
+      - name: Lancer l'AppImage
+        if: runner.os == 'Linux'
+        run: |
+          export AEGIS_HOME="$RUNNER_TEMP/appimage" AEGIS_USER_DATA="$RUNNER_TEMP/appimage-profil" AEGIS_METRICS="$RUNNER_TEMP/appimage.json"
+          export ENABLE_LIVE_FETCH=false ENABLE_SCHEDULER=false PORT=3219
+          mkdir -p "$AEGIS_HOME"; touch "$AEGIS_HOME/.env"
+          xvfb-run -a -s "-screen 0 1440x900x24" ./dist/desktop/AEGIS-*.AppImage --appimage-extract-and-run --no-sandbox &
+          for _ in $(seq 90); do [ -s "$AEGIS_METRICS" ] && break; sleep 1; done
+          cat "$AEGIS_METRICS"
+          pkill -x aegis || true
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: aegis-${{ runner.os }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            dist/desktop/*.exe
+            dist/desktop/*.AppImage
+            dist/desktop/*.deb
+            captures

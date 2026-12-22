@@ -1,8 +1,8 @@
 /**
  * Identité AEGIS : géométrie du symbole et couleurs de marque.
  *
- * Le symbole est un écu découpé par un « A » laissé en réserve : deux flancs, un triangle central
- * et une quille d'accent. Aucune lettre n'est dessinée, c'est la découpe qui la forme.
+ * Trois verticales forment un écu. Celle du centre est un chandelier haussier : le marché, tenu entre deux flancs.
+ * Quatre rectangles et deux coupes, rien d'autre : le symbole reste lisible à 16 px (mèche et réserves ≥ 3 unités).
  * Source unique : la coque web, l'écran de connexion et `scripts/build-brand.js` (fichiers SVG/PNG)
  * utilisent ces tracés. Grille de 64 unités, marge de 6 à 8 unités.
  */
@@ -13,13 +13,13 @@ export const LEGACY_BRAND_NAMES = Object.freeze(['Méridien', 'Meridien', 'MÉRI
 
 export const MARK = Object.freeze({
   viewBox: '0 0 64 64',
-  body: 'M28 6H8V31.5L14.4 40.5ZM36 6H56V31.5L49.6 40.5ZM32 17L37.6 31H26.4Z',
-  keel: 'M24.4 36H39.6L45 49L32 60L19 49Z',
+  body: 'M7 15L22.5 8V53L7 37.5ZM57 15L41.5 8V53L57 37.5Z',
+  keel: 'M30 3H34V13H38.5V45H34V61H30V45H25.5V13H30Z',
 });
 
 export const BRAND_COLORS = Object.freeze({
-  dark: { body: '#E9EEF2', keel: '#86B6E0', bg: '#0A0F14' },
-  light: { body: '#0D1B2A', keel: '#1D5283', bg: '#F4F6F8' },
+  dark: { body: '#E8EAE6', keel: '#2FAE78', bg: '#080B0A' },
+  light: { body: '#101512', keel: '#0F7A50', bg: '#F2F4F1' },
 });
 
 /** Nom affiché : la valeur historique est traitée comme absente (ADR-021), tout autre nom est respecté. */

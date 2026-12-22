@@ -6,6 +6,8 @@ import { resolveBrandName } from './web/brand.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(__dirname, '..');
+/** Dossier de travail (`.env`, base, vault, sauvegardes). L'application installée le place hors de son dossier, en lecture seule. */
+export const HOME_DIR = process.env.MERIDIEN_HOME ? path.resolve(process.env.MERIDIEN_HOME) : ROOT_DIR;
 
 /**
  * Charge le fichier `.env` à la racine du dépôt (README, étape 1) dans `process.env`.
@@ -20,7 +22,7 @@ export function loadDotEnv(envPath) {
   if (typeof process.loadEnvFile !== 'function') return false;
   if (envPath === undefined) {
     if (process.env.MERIDIEN_IGNORE_DOTENV === '1') return false;
-    envPath = path.join(ROOT_DIR, '.env');
+    envPath = path.join(HOME_DIR, '.env');
   }
   try {
     if (!fs.existsSync(envPath)) return false;
@@ -65,9 +67,9 @@ export function loadConfig(overrides = {}) {
     // Ne faire confiance à X-Forwarded-For QUE derrière un reverse proxy déclaré (sinon usurpation IP → contournement du rate-limit)
     trustProxy: boolEnv('TRUST_PROXY', false),
 
-    dbPath: path.resolve(ROOT_DIR, process.env.DB_PATH || './data/meridien.db'),
-    vaultPath: path.resolve(ROOT_DIR, process.env.OBSIDIAN_VAULT_PATH || './Méridien-Vault'),
-    vaultBackupDir: path.resolve(ROOT_DIR, process.env.VAULT_BACKUP_DIR || './.vault-backups'),
+    dbPath: path.resolve(HOME_DIR, process.env.DB_PATH || './data/meridien.db'),
+    vaultPath: path.resolve(HOME_DIR, process.env.OBSIDIAN_VAULT_PATH || './Méridien-Vault'),
+    vaultBackupDir: path.resolve(HOME_DIR, process.env.VAULT_BACKUP_DIR || './.vault-backups'),
     // Nombre de snapshots SQLite conservés (les plus récents) ; chaque snapshot est testé en restauration.
     sqliteBackupRetention: Math.min(365, intEnv('SQLITE_BACKUP_RETENTION', 14)),
     obsidianRestUrl: process.env.OBSIDIAN_REST_URL || '',
@@ -189,7 +191,7 @@ export function loadConfig(overrides = {}) {
     directionalSignalValidated: boolEnv('DIRECTIONAL_SIGNAL_VALIDATED', false),
     // Référence explicite des backtests de stratégie (titre présent en base, même devise) ; vide = aucune comparaison.
     // Résultats d'études de recherche (ex. npm run research:alpha158), lus par l'API.
-    researchArtifactsDir: process.env.RESEARCH_ARTIFACTS_DIR || path.join(ROOT_DIR, 'data', 'research-artifacts'),
+    researchArtifactsDir: process.env.RESEARCH_ARTIFACTS_DIR || path.join(HOME_DIR, 'data', 'research-artifacts'),
     backtestBenchmarkTicker: (process.env.BACKTEST_BENCHMARK_TICKER || '').trim() || null,
 
     // Moteur LLM multi-fournisseurs : enrichissement des 7 couches d'analyse.

@@ -10,6 +10,14 @@
 6. N'exécuter **qu'un scheduler actif** par base, notamment au démarrage/reprise. Pour le vault REST, un seul processus écrivain est impératif. Le moteur peut démarrer sans sociétés en production, mais il n'a alors aucune donnée réelle à analyser.
 7. **Conteneur** : un `Dockerfile` minimal (Node 22, zéro dépendance runtime) est fourni. L'image écoute sur `0.0.0.0` à l'intérieur du conteneur et persiste `/app/data` (SQLite, vault, sauvegardes) dans un volume. Monter le volume hors du dépôt, injecter les secrets par variables d'environnement (`-e`/secrets d'orchestration) et ne jamais intégrer de `.env` à l'image. Le healthcheck natif interroge `/health`. Le scheduler reste unique par base : ne pas lancer deux répliques partageant le même volume.
 
+## 1 ter. Application de bureau
+
+- Installation, dossier de données et mesures : `docs/DESKTOP.md`.
+- Journal : Paramètres > Application de bureau > Ouvrir le journal.
+- La fenêtre fermée, la collecte continue ; quitter par Paramètres > Application de bureau, la zone de notification ou Ctrl+Q.
+- Quitter pendant une collecte : l'arrêt attend 4 s au plus, puis la tâche est interrompue proprement et reprend au lancement suivant (24 s pour `npm start`).
+- Une instance déjà lancée par `npm start` est réutilisée : il n'y a jamais deux planificateurs sur la même base.
+
 ## 1 bis. Simulation et risque
 
 - **Arrêter** : page Risque, « Suspendre » (les ventes restent possibles) ou « Arrêt d'urgence » (tout s'arrête, ordres annulés).
@@ -34,7 +42,8 @@
 ## 3. Vault divergent ou verrouillé
 
 1. Pour un diagnostic sans aucune écriture (ni verrou ni index), lancer `npm run vault:audit` (rapport JSON, code 0 ; voir `docs/OBSIDIAN-ORGANISATION.md`). Consulter ensuite `/api/v1/admin/vault/integrity` (POST authentifié) : doublons d'ID, liens cassés ou ambigus, index incohérent, blocs `HUMAN` mal formés, hashes différents. Ne pas effacer les notes humaines ; résoudre les ambiguïtés et conserver une copie. Les conflits `AUTO` sont enregistrés sous `00_Inbox/conflicts/` ; déplacer le contenu pertinent dans le bloc `HUMAN` de la note cible après examen.
-2. **Filesystem** : `.vault.lock` est acquis atomiquement. Un verrou bien formé de plus de 30 s n'est récupéré que si le PID enregistré est considéré mort. Un verrou mal formé est récupéré après 30 s d'après son mtime ; un `.vault.lock.reclaim` résiduel n'est récupéré qu'après une péremption longue. Le test PID suppose un espace de processus fiable : ne pas partager le vault entre machines/conteneurs avec espaces PID différents sans coordination externe.
+2. **Filesystem** : `.vault.lock` est acquis atomiquement. Un verrou bien formé de plus de 30 s n'est récupéré que si le PID enregistré est considéré mort, ou si le verrou date d'avant le démarrage de la machine (son PID a pu être réattribué). **Au démarrage**, un vault verrouillé, inaccessible ou en lecture seule n'empêche plus d'ouvrir l'application : l'état est dégradé et la synchronisation est retentée après 35 s, puis chaque minute. Un verrou mal formé est récupéré après 30 s d'après son mtime ; un `.vault.lock.reclaim` résiduel n'est récupéré qu'après une péremption longue. Le test PID suppose un espace de processus fiable : ne pas partager le vault entre machines/conteneurs avec espaces PID différents sans coordination externe.
+   **Note refusée** (repères `HUMAN` ou `AUTO` effacés, identifiant en double, nom déjà pris) : elle est laissée telle quelle, les autres sont synchronisées. La liste est dans Paramètres > Obsidian et dans le détail du job `vault_sync` (`notes_refused`).
 3. **REST** : le test puis l'écriture du verrou ne sont pas atomiques entre processus. Un seul écrivain est autorisé ; tout verrou résiduel, même ancien, exige un examen humain. Arrêter et vérifier tous les écrivains, conserver une copie du fichier de verrou et du vault, puis retirer le verrou orphelin par le moyen d'administration approprié avant redémarrage. Ne jamais le purger simplement parce que 30 s se sont écoulées.
 4. Après correction, rejouer la file via `POST /api/v1/admin/vault/replay-queue`, ou le job `vault_sync`, puis relancer le contrôle d'intégrité. Ne pas supposer qu'un rejeu a réussi tant que `remaining` ou `pending_writes` n'est pas nul. `npm run vault:sync` synchronise aussi la base et peut déclencher la reprise de jobs au démarrage : ne l'utiliser que lorsque les autres écrivains sont arrêtés.
 5. Les contrôles de symlinks détectent les liens présents mais ne ferment pas toutes les courses entre vérification et écriture. Réserver les permissions d'écriture du vault **et de ses répertoires parents** à des comptes de confiance. Un éditeur Obsidian qui ne respecte pas le verrou peut modifier une note entre sa lecture et son remplacement : suspendre les éditions humaines pendant la synchronisation, puis vérifier les blocs `HUMAN` et conserver des sauvegardes.

@@ -89,18 +89,16 @@
     const sc = data.scorecard;
     root.innerHTML = `
       <div style="display:grid;gap:20px;">
-        <h1>${t('forecasts.title')}</h1>
-        <div class="c-grid-4">
-          <div class="c-card"><div class="c-card__label">${t('forecasts.resolved')}</div><div class="c-card__value">${sc.n_resolved}</div><div class="t-micro">${t('dashboard.attested')} : ${sc.n_verified} · ${t('dashboard.excluded')} : ${sc.n_unverified}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('forecasts.hitRate')}</div><div class="c-card__value">${sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : t('common.missing')}</div><div class="t-micro"><a href="/registre" data-link>${t('forecasts.hitRateCaveat')}</a></div></div>
-          <div class="c-card"><div class="c-card__label">${t('forecasts.brierMean')}</div><div class="c-card__value t-accent">${sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : t('common.missing')}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('forecasts.coverage')}</div><div class="c-card__value">${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : t('common.missing')}</div></div>
-        </div>
-        <div class="c-grid-3">
-          <div class="c-card"><div class="c-card__label">${t('forecasts.logLoss')}</div><div class="c-card__value">${sc.log_loss_mean !== null && sc.log_loss_mean !== undefined ? fmt(sc.log_loss_mean, 3) : t('common.missing')}</div><div class="t-micro">${t('forecasts.lowerIsBetter')}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('forecasts.brierSkill')}</div><div class="c-card__value">${sc.brier_skill_score !== null && sc.brier_skill_score !== undefined ? fmt(sc.brier_skill_score, 3) : t('common.missing')}</div><div class="t-micro">${t('forecasts.baseRate')}</div></div>
-          <div class="c-card"><div class="c-card__label">${t('forecasts.pinball')}</div><div class="c-card__value">${sc.interval_metrics?.pinball_p50 !== null && sc.interval_metrics?.pinball_p50 !== undefined ? fmt(sc.interval_metrics.pinball_p50, 3) : t('common.missing')}</div><div class="t-micro">${t('forecasts.normalizedLoss')}</div></div>
-        </div>
+        ${pageHeader(t('nav.g.quant'), t('forecasts.title'), `<a href="/registre" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.trackRecord')}</a>`)}
+        ${strip([
+          { k: t('forecasts.resolved'), v: sc.n_resolved, n: `${t('dashboard.attested')} : ${sc.n_verified} · ${t('dashboard.excluded')} : ${sc.n_unverified}` },
+          { k: t('forecasts.hitRate'), v: sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : missingTag(), n: t('forecasts.hitRateCaveat') },
+          { k: t('forecasts.brierMean'), v: sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : missingTag() },
+          { k: t('forecasts.coverage'), v: sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : missingTag() },
+          { k: t('forecasts.logLoss'), v: num(sc.log_loss_mean) !== null ? fmt(sc.log_loss_mean, 3) : missingTag(), n: t('forecasts.lowerIsBetter') },
+          { k: t('forecasts.brierSkill'), v: num(sc.brier_skill_score) !== null ? fmt(sc.brier_skill_score, 3) : missingTag(), n: t('forecasts.baseRate') },
+          { k: t('forecasts.pinball'), v: num(sc.interval_metrics?.pinball_p50) !== null ? fmt(sc.interval_metrics.pinball_p50, 3) : missingTag(), n: t('forecasts.normalizedLoss') },
+        ])}
         ${walkForwardCard(validation.validation)}
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
@@ -121,26 +119,24 @@
             </tbody>
           </table>
         </div>
-        <p class="t-micro">${t('forecasts.pagination', { total: data.pagination.total, limit: data.pagination.limit })}</p>
+        <p class="t-micro">${t('forecasts.pagination', { total: data.pagination.total, shown: data.forecasts.length })}</p>
       </div>`;
   }
 
   async function renderRecommendations() {
     const data = await api('/api/v1/recommendations?limit=200');
-    const groups = { acheter: [], conserver: [], vendre: [], surveiller: [] };
-    for (const r of data.recommendations) (groups[r.action] || groups.conserver).push(r);
-    const col = (title, items, cls) => `
-      <div style="display:grid;gap:12px;align-content:start;">
-        <div class="t-micro ${cls}">${title} (${items.length})</div>
-        ${items.map((r) => `
-          <article class="c-card">
-            <div class="c-card__label"><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link style="color:var(--accent);text-decoration:none;">${esc(r.ticker)}</a><span>${t('recommendations.conviction', { n: fmt(r.conviction) })}</span></div>
-            <p style="font-size:13.5px;color:var(--text-hi);">${esc(r.thesis)}</p>
-            <div class="t-micro">${t('recommendations.invalidation', { x: esc(r.invalidation_level) })}</div>
-            <div class="t-micro">${t('recommendations.reviewDue', { date: esc(r.review_date) })}</div>
-          </article>`).join('') || `<div class="c-card"><span class="t-micro">${t('common.noRows')}</span></div>`}
-      </div>`;
-    root.innerHTML = `<div style="display:grid;gap:20px;"><h1>${t('recommendations.title')}</h1><div class="c-grid-3">${col(t('recommendations.buy'), groups.acheter, 't-up')}${col(t('recommendations.hold'), [...groups.conserver, ...groups.surveiller], 't-accent')}${col(t('recommendations.sell'), groups.vendre, 't-down')}</div></div>`;
+    const rows = data.recommendations;
+    const count = (...actions) => rows.filter((r) => actions.includes(r.action)).length;
+    const TONE = { acheter: 'up', vendre: 'down' };
+    const held = rows.length - count('acheter', 'vendre');
+    root.innerHTML = `<div class="l-stack">
+      ${pageHeader('', t('recommendations.title'), `<a href="/decisions" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.decisions')}</a>`)}
+      ${strip([{ k: t('recommendations.buy'), v: count('acheter') }, { k: t('recommendations.hold'), v: held }, { k: t('recommendations.sell'), v: count('vendre') }])}
+      <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table">
+        <thead><tr><th>${t('dashboard.ticker')}</th><th>${t('dashboard.reco')}</th><th class="is-num">${t('recommendations.convictionCol')}</th><th>${t('recommendations.thesisCol')}</th><th>${t('recommendations.invalidationCol')}</th><th>${t('recommendations.reviewCol')}</th></tr></thead>
+        <tbody>${rows.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link class="t-mono">${esc(r.ticker)}</a></td><td><span class="c-chip c-chip--${TONE[r.action] || 'fait'}">${esc(r.action)}</span></td><td class="is-num">${fmt(r.conviction)}</td>
+          <td style="min-width:260px;">${esc(r.thesis)}</td><td>${esc(r.invalidation_level)}</td><td class="t-num" style="white-space:nowrap;">${dateFr(r.review_date) || missingTag()}</td></tr>`).join('') || emptyRow(6, t('common.noRows'))}</tbody></table></div>
+    </div>`;
   }
 
   async function renderStrategies() {
@@ -164,7 +160,7 @@
                 <td class="is-num t-down">${s.max_drawdown !== null ? `${fmt(s.max_drawdown, 1)} %` : t('common.missing')}</td>
                 <td class="is-num">${s.dividend_yield !== null ? `${fmt(s.dividend_yield, 1)} %` : t('common.missing')}</td>
                 <td><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-sweep="${esc(s.slug)}" aria-label="${esc(t('sweep.runAria', { name: s.name }))}">${t('sweep.run')}</button></td>
-              </tr>`).join('')}
+              </tr>`).join('') || emptyRow(9, t('strategies.none'))}
             </tbody>
           </table>
         </div>
@@ -246,28 +242,26 @@
     });
   }
 
-  async function renderCalendar() {
+  async function renderCalendar({ all = false } = {}) {
     const data = await api('/api/v1/calendar');
+    const today = new Date().toISOString().slice(0, 10);
+    const upcoming = data.dividends.filter((d) => d.ex_date && d.ex_date >= today);
+    const past = data.dividends.filter((d) => !d.ex_date || d.ex_date < today).reverse();
+    const shown = all ? past : past.slice(0, 40);
+    const optional = [['yield_pct', t('calendar.yield'), (d) => `${fmt(d.yield_pct)} %`, true], ['announce_date', t('calendar.announcement'), (d) => dateFr(d.announce_date)], ['pay_date', t('calendar.payment'), (d) => dateFr(d.pay_date)]];
+    const dividendPanel = (title, rows, foot = '') => {
+      const present = optional.filter(([k]) => rows.some((d) => d[k]));
+      const absent = optional.filter((c) => !present.includes(c)).map(([, label]) => label);
+      return panel(title, rows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${title}"><table class="c-table">
+        <thead><tr><th>${t('calendar.exDate')}</th><th>${t('dashboard.ticker')}</th><th class="is-num">${t('calendar.amount')}</th>${present.map(([, label, , numeric]) => `<th${numeric ? ' class="is-num"' : ''}>${label}</th>`).join('')}<th>${t('calendar.fiscalYearCol')}</th><th>${t('calendar.kindCol')}</th></tr></thead>
+        <tbody>${rows.map((d) => `<tr><td class="t-num" style="white-space:nowrap;">${dateFr(d.ex_date) || missingTag()}</td><td><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="t-mono">${esc(d.ticker)}</a></td><td class="is-num">${fmt(d.amount)} ${esc(d.currency)}</td>${present.map(([k, , show, numeric]) => `<td class="${numeric ? 'is-num' : 't-num'}">${d[k] ? show(d) : missingTag()}</td>`).join('')}<td class="t-num">${esc(d.fiscal_year)}</td><td class="t-low">${esc(d.label)}</td></tr>`).join('')}</tbody></table></div>`
+        : emptyState(t('calendar.noUpcoming')), { flush: true, foot: [rows.length && absent.length ? t('calendar.absent', { list: absent.join(', ').toLowerCase() }) : '', foot].filter(Boolean).join(' ') });
+    };
     root.innerHTML = `
-      <div style="display:grid;gap:20px;">
-        <h1>${t('calendar.title')}</h1>
-        <p>${t('calendar.intro')}</p>
-        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
-          <table class="c-table">
-            <thead><tr><th>${t('dashboard.ticker')}</th><th>${t('calendar.fiscalYear')} / Type</th><th class="is-num">${t('calendar.amount')}</th><th class="is-num">${t('calendar.yield')}</th><th>${t('calendar.announcement')}</th><th>${t('calendar.exDate')}</th><th>${t('calendar.payment')}</th></tr></thead>
-            <tbody>
-              ${data.dividends.map((d) => `<tr>
-                <td class="t-mono"><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link style="color:var(--accent);">${esc(d.ticker)}</a></td>
-                <td>${t('calendar.fiscalYear', { n: d.fiscal_year })} · ${esc(d.label)}</td>
-                <td class="is-num">${fmt(d.amount)} ${esc(d.currency)}</td>
-                <td class="is-num">${d.yield_pct ? `${fmt(d.yield_pct)} %` : t('common.missing')}</td>
-                <td class="t-mono">${esc(d.announce_date || t('common.na'))}</td>
-                <td class="t-mono t-accent">${esc(d.ex_date || t('common.na'))}</td>
-                <td class="t-mono t-up">${esc(d.pay_date || t('common.na'))}</td>
-              </tr>`).join('')}
-            </tbody>
-          </table>
-        </div>
+      <div class="l-stack">
+        ${pageHeader('', t('calendar.title'), `<a href="/dividendes" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.dividends')}</a>`)}
+        ${dividendPanel(t('calendar.upcoming'), upcoming)}
+        ${dividendPanel(t('calendar.past'), shown, past.length > shown.length ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="calendar-all">${t('calendar.showAll', { n: fmt(past.length, 0) })}</button>` : '')}
         <div class="c-grid-2">
           <div class="c-card">
             <div class="c-card__label">${t('calendar.earnings')}</div>
@@ -279,5 +273,6 @@
           </div>
         </div>
       </div>`;
+    document.getElementById('calendar-all')?.addEventListener('click', () => renderCalendar({ all: true }));
   }
 

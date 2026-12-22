@@ -76,6 +76,7 @@ export const TECH_DOCUMENTS = Object.freeze([
   { file: 'docs/HISTORY-QUALITY.md', id: 'tech_module_history_quality', type: 'project', filename: 'MODULE--Qualite-historiques.md', tags: ['module', 'donnees', 'yfinance'] },
   { file: 'docs/AEGIS-AUDIT-ET-FEUILLE-DE-ROUTE.md', id: 'tech_aegis_overview', type: 'project', filename: 'AEGIS--Architecture-et-feuille-de-route.md', tags: ['aegis', 'architecture'] },
   { file: 'docs/design/AEGIS-BRAND.md', id: 'tech_aegis_brand', type: 'project', filename: 'AEGIS--Identite-et-design.md', tags: ['aegis', 'design'] },
+  { file: 'docs/DESKTOP.md', id: 'tech_aegis_desktop', type: 'project', filename: 'AEGIS--Application-de-bureau.md', tags: ['aegis', 'bureau', 'performance'] },
   { file: 'docs/research/AEGIS-VALIDATION-2026-12.md', id: 'tech_aegis_validation', type: 'project', filename: 'AEGIS--Etude-de-validation.md', tags: ['aegis', 'recherche', 'validation'] },
   { file: 'docs/oss/COMPARATIF-AEGIS-2026-12-22.md', id: 'tech_aegis_oss', type: 'project', filename: 'AEGIS--Comparatif-open-source.md', tags: ['aegis', 'open-source'] },
   { file: 'IMPLEMENTATION_STATUS.md', id: 'tech_aegis_status', type: 'project', filename: 'AEGIS--Etat-et-limites.md', tags: ['aegis', 'etat'] },
@@ -205,13 +206,14 @@ export async function syncTechnicalMemory(vault, { rootDir, providers = null } =
   try { views = providers?.list ? providers.list() : []; } catch { views = []; }
   const notes = [...buildAdrNotes(rootDir), ...buildDocumentNotes(rootDir), ...buildRepositoryNotes(rootDir), ...buildProviderNotes(views)];
   const result = { written: 0, unchanged: 0, failed: 0 };
-  for (const note of notes) {
+  await vault.batch(async () => { for (const note of notes) {
     try {
       const res = await vault.upsertNote(note, { skipUnchanged: true });
       if (res?.unchanged) result.unchanged += 1; else result.written += 1;
-    } catch {
+    } catch (err) {
+      if (err?.code === 'VAULT_SYNC_ABORTED') throw err; // arrêt demandé : ne pas parcourir le reste
       result.failed += 1;
     }
-  }
+  } });
   return result;
 }
