@@ -35,7 +35,7 @@ if ($Startup) {
   }
   "Images : $($frames.Count) ; premier noir AEGIS : $firstDark ms ; images blanches : $white"
   $line -join ' '
-  if (Test-Path $env:AEGIS_METRICS) { "MESURES $((Get-Content $env:AEGIS_METRICS -Raw) -replace '\s+', '')" } else { throw 'Le lancement ne s’est pas terminé.' }
+  if (Test-Path $env:AEGIS_METRICS) { "MESURES $((Get-Content $env:AEGIS_METRICS -Raw) -replace '\s+', '')" } else { throw "Le lancement ne s'est pas terminé." }
   if ($Captures) {
     New-Item -ItemType Directory -Force $Captures | Out-Null
     foreach ($f in $frames) { if ($f.Full) { $f.Full.Save((Join-Path $Captures ('lancement-{0:d5}.png' -f [int]$f.At))) } }
@@ -82,7 +82,7 @@ for ($x = 0; $x -lt $icon.Width; $x++) { for ($y = 0; $y -lt $icon.Height; $y++)
   if ($p.G -gt 110 -and $p.G -gt $p.R + 50) { $green++ } elseif ($p.R -gt 180 -and $p.G -gt 180) { $light++ } elseif ($p.R -lt 40 -and $p.G -lt 40) { $dark++ }
 } }
 "Icône installée $($icon.Width)x$($icon.Height) : vert $green, clair $light, sombre $dark pixels"
-if ($green -lt 40 -or $light -lt 80 -or $dark -lt 200) { throw 'L’exécutable installé ne porte pas l’icône AEGIS.' }
+if ($green -lt 40 -or $light -lt 80 -or $dark -lt 200) { throw "L'exécutable installé ne porte pas l'icône AEGIS." }
 if ($Captures) { New-Item -ItemType Directory -Force $Captures | Out-Null; $icon.Save((Join-Path $Captures 'icone-installee.png')) }
 $info = (Get-Item $exe).VersionInfo
 "Fiche du programme : $($info.ProductName) $($info.ProductVersion) - $($info.FileDescription)"
