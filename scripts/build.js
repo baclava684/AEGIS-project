@@ -19,7 +19,7 @@ const jsText = (aegisHtml.match(/<script>([\s\S]*?)<\/script>/) || ['', ''])[1];
 
 const manifest = {
   built_at: new Date().toISOString(),
-  version: '1.0.0',
+  version: '1.0.1',
   artifacts: {
     'aegis.html': {
       sha256_prefix: hash,
