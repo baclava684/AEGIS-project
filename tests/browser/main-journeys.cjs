@@ -29,7 +29,12 @@ const lang = locale === 'en' ? 'en' : 'fr'; const narrow = width < 900;
     assert.equal((await page.locator('#app-main h1').innerText()).trim(), plain('settings.title')); await clean('settings'); step(`language ${lang} and theme ${theme}, kept after a reload`);
 
     // 2. Menu, at the keyboard: one category open at a time, the current page is announced.
-    await open('/'); const toggle = page.locator('#nav-h-risque');
+    await open('/');
+    // Reduced motion: a change of theme shows at once. A transition, even of 0.01 ms, spreads level by level and leaves light text on a white page for a while.
+    const moving = await page.evaluate(() => { const html = document.documentElement; const { theme: kept } = html.dataset; document.getAnimations(); html.dataset.theme = kept === 'light' ? 'dark' : 'light'; const n = document.getAnimations().length; html.dataset.theme = kept; return n; });
+    assert.equal(moving, 0, 'elements still changing colour'); step('reduced motion: the theme changes at once');
+
+    const toggle = page.locator('#nav-h-risque');
     if (narrow) { assert.equal(await toggle.isVisible(), false, 'menu folded on a narrow screen'); await page.locator('#nav-burger').focus(); await page.keyboard.press('Enter'); assert.equal(await page.locator('#nav-burger').getAttribute('aria-expanded'), 'true'); await toggle.waitFor(); }
     await toggle.focus(); await page.keyboard.press('ArrowRight'); assert.equal(await toggle.getAttribute('aria-expanded'), 'true'); await page.locator('#main-nav a[href="/risque"]').waitFor();
     await page.keyboard.press('ArrowDown'); assert.equal(await page.evaluate(() => document.activeElement.getAttribute('href')), '/risque'); await page.keyboard.press('Enter');

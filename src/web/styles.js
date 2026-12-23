@@ -476,8 +476,8 @@ export const APP_CSS = `
     .c-splash__brand { font-family:var(--font-ui); font-weight:600; font-size:1.5rem; letter-spacing:.2em; margin-right:-.2em; }
     .c-splash__msg { font-size:13px; color:var(--text-mid); }
 
-    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration:0.01ms !important; animation:none !important; } .c-login__check circle, .c-login__check path { stroke-dashoffset:0; } }
-    [data-motion-pref="reduced"] *, [data-motion-pref="reduced"] *::before, [data-motion-pref="reduced"] *::after { transition-duration:0.01ms !important; animation:none !important; scroll-behavior:auto !important; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition:none !important; animation:none !important; } .c-login__check circle, .c-login__check path { stroke-dashoffset:0; } }
+    [data-motion-pref="reduced"] *, [data-motion-pref="reduced"] *::before, [data-motion-pref="reduced"] *::after { transition:none !important; animation:none !important; scroll-behavior:auto !important; }
     [data-motion-pref="reduced"] .c-login__check circle, [data-motion-pref="reduced"] .c-login__check path { stroke-dashoffset:0; }
     @media print { .c-header, .c-side, .c-footer, .c-degraded-banner, .c-table-tools { display:none !important; } .l-shell { display:block; } }
 `;
