@@ -1,7 +1,7 @@
 # DEPENDENCIES.md — Inventory and justifications
 
 **Contractual budget (§11.2)**: ≤ 25 external runtime packages.
-**Actual state**: **0 external runtime packages** (`dependencies: {}`); two development dependencies (`eslint`, `globals`) for targeted static rules. `package-lock.json` pins the development tree.
+**Actual state**: **0 external runtime packages** (`dependencies: {}`); three development dependencies: `eslint` and `globals` for targeted static rules, `fast-check` for property-based tests. `package-lock.json` pins the development tree.
 
 **Vendored browser library (1)**: TradingView Lightweight Charts™ 5.4.0 (Apache-2.0), copied into
 `vendor/lightweight-charts/` from the official npm package (`sha512` integrity of the tarball recorded in
@@ -30,6 +30,7 @@
 | Package | Role | Limit |
 |---|---|---|
 | `eslint` + `globals` (`devDependencies`) | Unused variables, undefined identifiers and targeted static rules via `npm run check:lint`; versions locked by `package-lock.json` | No full style lint or type checking. Not required to run the service. |
+| `fast-check` 5 (MIT, one dependency: `pure-rand`, MIT) | Property-based tests (`tests/161`): inputs are generated, then a failing one is reduced to its simplest form. Writing this reduction by hand would be a project of its own. On its first run it found that a note whose identifier looks like a number could not be updated | Fixed seed: a run is reproducible. 476 KB installed, never shipped. Alternatives: hand-written random loops (no reduction), Hypothesis (Python) |
 
 **Desktop application (`desktop/`, separate package)**: Electron 45 (MIT, window and embedded Node), electron-builder 26 (MIT, installers) and
 playwright-core (Apache-2.0, tests). The server and the interface do not depend on it. `overrides` forces fixed versions of `tar`, `plist`,

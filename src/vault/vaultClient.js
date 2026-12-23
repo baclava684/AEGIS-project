@@ -82,6 +82,13 @@ export function slugify(input) {
     .slice(0, 64) || 'item';
 }
 
+/**
+ * Textes qu'un scalaire YAML sans guillemets transformerait : vide, nombre, booléen, null, espaces en bordure ou
+ * caractère réservé en tête. Sans guillemets, l'identifiant « 2026 » était relu comme un nombre et la note ne
+ * pouvait plus être mise à jour.
+ */
+const AMBIGUOUS_YAML_TEXT = /^$|^[-+.]?\d[\d_]*(?:\.\d*)?(?:e[-+]?\d+)?$|^(?:true|false|null|yes|no|on|off|~)$|^[\s"'|>&*!%@`?-]|\s$/i;
+
 function serializeYamlValue(val) {
   if (val === null || val === undefined) return 'null';
   if (typeof val === 'number' || typeof val === 'boolean') return String(val);
@@ -93,7 +100,7 @@ function serializeYamlValue(val) {
     return `{ ${inner} }`;
   }
   const s = String(val);
-  if (/[:#\[\]{},\n]/.test(s) || s === '') return JSON.stringify(s);
+  if (/[:#\[\]{},\r\n]/.test(s) || AMBIGUOUS_YAML_TEXT.test(s)) return JSON.stringify(s);
   return s;
 }
 
@@ -506,7 +513,7 @@ Space reserved for the user: never modified by the engine.
       if (!meta?.id) continue;
       if (entries[meta.id]) {
         // Conserver les deux fichiers et refuser un upsert ambigu plutôt que perdre un bloc HUMAN.
-        duplicateIds.push({ id: meta.id, files: [entries[meta.id].path, rel] });
+        duplicateIds.push({ id: String(meta.id), files: [entries[meta.id].path, rel] });
         continue;
       }
       entries[meta.id] = {
@@ -681,7 +688,8 @@ Space reserved for the user: never modified by the engine.
       const diskText = await this.storage.read(relPath);
       if (diskText !== null) {
         const { meta: oldMeta, body: oldBody } = parseFrontmatter(diskText);
-        if (!oldMeta?.id || oldMeta.id !== note.id) {
+        // Comparaison en texte : les notes écrites avant les guillemets portent un identifiant relu comme nombre ou booléen.
+        if (oldMeta?.id === undefined || String(oldMeta.id) !== String(note.id)) {
           const err = new Error(`Name collision: ${relPath} belongs to ${oldMeta?.id || 'a file without an identifier'}, not to ${note.id}.`);
           err.code = 'VAULT_FILENAME_COLLISION';
           throw err;
