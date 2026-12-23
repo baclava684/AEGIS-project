@@ -9,7 +9,7 @@
 
 1. Read `AGENTS.md` (conventions, invariants, report format).
 2. `npm ci` to install the locked development tools, then `npm run verify:all` **green** before any commit:
-   syntax → ESLint → contracts → tests → build → smoke.
+   syntax → ESLint → types → contracts → tests → build → smoke.
 3. Final report in **7 sections** (changes / tests / incomplete /
    autonomy / access / default decisions / risks).
 4. Documentation and UI in **English by default** (French stays selectable in the
@@ -22,6 +22,7 @@
 | New statistic | `src/engine/statistics.js` | Pure functions, `null` if the sample is too small, test in `tests/20` |
 | Forecasting behavior | `src/engine/forecasting.js` | No data later than `now`; EWMA shared through `ewmaVariance` (do not re-code it inline) |
 | Calibration | `src/engine/calibration.js` | Strictly retrospective; `targetCoverage` bounded [0.5; 0.98] |
+| Types (`npm run check:types`) | JSDoc in `src/risk`, `src/paper`, `src/http`, `src/security`; rows in `src/db/rows.js` | No `any`, no `@ts-ignore`. A value from a request is `unknown` until checked (ADR-028) |
 | Function too complex (ESLint `complexity`) | `config/complexity.json` | Split it; the numbers only go down. After a simplification: `npm run check:complexity -- --tighten` |
 | Layer score | `src/engine/pipeline/layers.js` (`LAYER_SIGNALS`, `weighLayer`; `DEFAULT_LAYERS` in `seed.js`) | Sector layer neutralised per ADR-013; never feed a diagnostic into the composite (ADR-010) |
 | Descriptive diagnostics | `src/engine/diagnostics.js` | **Never** import pipeline/forecasting; always expose `applicable` |

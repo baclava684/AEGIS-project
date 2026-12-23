@@ -20,6 +20,7 @@
 - Test 140: with `REQUIRE_AUTH_FOR_PRIVATE_READS=true`, no route of `openapi.yaml` returns private data without a session.
 - Tests 147 to 149: exact outputs of the analysis pipeline, of the data routes and of the vault, compared with a record (`tests/fixtures/characterization/`).
   Answers, stored rows, files and order of the calls. `tests/helpers/characterization.js` explains how to display a difference.
+- Test 151: the types of `src/db/rows.js` match the migrations, every file of the checked folders is checked, and nothing hides an error.
 - Test 150: the complexity limit of `config/complexity.json` refuses a function that is too complex, and only goes down.
 - Evidence: `docs/verification/aegis-pages-browser.json`.
 
@@ -53,7 +54,8 @@ npm run discover                     # Reproducible discovery study (CLI, histor
 npm run benchmark:discovery          # Discovery engine bench (variables, scale, caches, calibration)
 npm run benchmark:simulation           # Synthetic bench of the event-driven simulator (walk-forward, costs, regimes)
 npm run check:syntax  # JS syntax, JSON-LD, zero CDN in aegis.html, zero browser localhost
-npm run check:lint    # ESLint: unused variables and selected static errors (no type checking)
+npm run check:lint    # ESLint: unused variables, selected static errors, complexity limit
+npm run check:types   # TypeScript on the files that start with // @ts-check (nothing is compiled)
 npm run check:client   # src/web/appClient.js = assembly of src/web/client/*.js (npm run build:client)
 npm run check:contracts # WCAG 2.2 AA contracts, weight budgets, mandatory docs
 npm run check:bias      # Bias audit: no look-ahead (indicators, Alpha158) — ADR-018

@@ -140,6 +140,15 @@ test('Tests de résistance : bêta retrouvé, crise rejouée, position sans hist
   db.close();
 });
 
+test('Stress: a cumulative loss that cannot be measured is missing, never 0 %', () => {
+  const db = freshDb(); const days = sessions(200, '2026-12-15'); addCompany(db, 'A.PA'); addSeries(db, 'A.PA', days, { price: 50, vol: 0.01, seed: 5 });
+  const run = () => stressPortfolio(db, { equity: 1000, positions: [{ ticker: 'A.PA', value: 500, quantity: 10 }] }, { asOf: days.at(-1), policy: DEFAULT_POLICY });
+  assert.ok(run().cdar_95_pct > 0);
+  // Two absurd prices: their ratio is beyond the largest number a computer can store.
+  for (const [i, close] of [[100, 1e-300], [101, 1e300]]) db.prepare('UPDATE quotes_daily SET close = ? WHERE date = ?').run(close, days[i]);
+  assert.equal(run().cdar_95_pct, null); db.close();
+});
+
 test('Faits de marché : titre inconnu ou figé reconnu comme tel', () => {
   const db = freshDb();
   addCompany(db, 'A.PA', { sector: 'Non classé' });

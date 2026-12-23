@@ -26,6 +26,8 @@ export function mean(values) {
 /**
  * Plain mean: a missing value makes the result NaN, where `mean` skips it. For computations on complete series (risk, regime, allocation),
  * where a hole must be seen rather than hidden.
+ * @param {readonly number[]} values
+ * @returns {number}
  */
 export function arithmeticMean(values) {
   let sum = 0;
@@ -77,6 +79,10 @@ export function quantileLerp(values, probability) {
   return clean[lower] + (clean[upper] - clean[lower]) * (position - lower);
 }
 
+/**
+ * @param {ReadonlyArray<number | null | undefined>} values
+ * @returns {number | null} null sans aucune valeur finie
+ */
 export function median(values) {
   return quantile(values, 0.5);
 }

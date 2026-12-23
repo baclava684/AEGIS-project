@@ -29,10 +29,12 @@
 
 | Package | Role | Limit |
 |---|---|---|
-| `eslint` + `globals` (`devDependencies`) | Unused variables, undefined identifiers and targeted static rules via `npm run check:lint`; versions locked by `package-lock.json` | No full style lint or type checking. Not required to run the service. |
+| `eslint` + `globals` (`devDependencies`) | Unused variables, undefined identifiers and targeted static rules via `npm run check:lint`; versions locked by `package-lock.json` | No full style lint. Not required to run the service. |
 | `fast-check` 5 (MIT, one dependency: `pure-rand`, MIT) | Property-based tests (`tests/161`): inputs are generated, then a failing one is reduced to its simplest form. Writing this reduction by hand would be a project of its own. On its first run it found that a note whose identifier looks like a number could not be updated | Fixed seed: a run is reproducible. 476 KB installed, never shipped. Alternatives: hand-written random loops (no reduction), Hypothesis (Python) |
 | `playwright-core` 1.66.1 (Apache-2.0, `devDependencies`) | Drives a real Chromium in `npm run check:browser` and in the CI job `browser`. Same version as in `desktop/`. No own dependency, no install script | Exact version: it decides which Chromium is downloaded, by a separate command. Never loaded by the server or the interface. |
 | `axe-core` 4.14.1 (MPL-2.0, `devDependencies`) | Accessibility rules (WCAG 2.2 AA) run inside the checked pages. No own dependency | Finds only what a program can find. Used unmodified and never shipped in the installers, so the MPL adds no obligation to AEGIS. |
+| `typescript` 7.1.2 (Apache-2.0, `devDependencies`) | Checks the types written in the comments (`npm run check:types`, ADR-028). Nothing is compiled: the application runs the original files. Node only removes types, it never checks them | Exact version: a new one can report new errors. One native program per system, installed by npm. 35 MB, never shipped. |
+| `@types/node` 22 (MIT, one dependency: `undici-types`, MIT) | Describes the Node functions to TypeScript, `node:sqlite` included | Follows the major version of Node required by AEGIS. |
 
 `playwright-core` and `axe-core` need a real browser: Node has no equivalent, and a simulated page measures neither a width, nor a contrast, nor a keyboard focus.
 

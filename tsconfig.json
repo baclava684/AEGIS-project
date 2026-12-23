@@ -1,0 +1,17 @@
+{
+  // Type checking of the JavaScript files that start with "// @ts-check": npm run check:types. Nothing is compiled or converted.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "strict": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "target": "es2024",
+    "lib": ["es2024"],
+    "module": "nodenext",
+    "types": ["node"],
+    "skipLibCheck": true
+  },
+  "include": ["src/risk/**/*.js", "src/paper/**/*.js", "src/http/**/*.js", "src/security/**/*.js", "src/db/rows.js", "src/db/transaction.js", "src/errors.js", "src/engine/simulation/execution.js"]
+}

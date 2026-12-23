@@ -1,9 +1,19 @@
+// @ts-check
 import { sendJson } from './responses.js';
 import { getClientIp } from './request.js';
 
 /**
+ * @typedef {import('node:http').IncomingMessage} Request
+ * @typedef {import('./responses.js').Response} Response
+ * @typedef {import('../security/auth.js').Principal} Principal
+ * @typedef {import('../security/auth.js').SecurityManager} SecurityManager
+ * @typedef {{ requireAuthForWrites?: boolean, requireAuthForPrivateReads?: boolean, trustProxy?: number | boolean }} AccessConfig
+ */
+
+/**
  * Autorisations d'écriture et d'administration, liées à `security`/`config` du serveur.
  * Aucun état par requête n'est capturé : `req` et `res` sont passés à chaque appel.
+ * @param {{ security: SecurityManager, config: AccessConfig }} server
  */
 export function createAuthorizers({ security, config }) {
   const requireAuth = () => config.requireAuthForWrites !== false;
@@ -13,6 +23,11 @@ export function createAuthorizers({ security, config }) {
    * - clé/session valide avec le scope requis → OK ;
    * - clé/session valide sans le scope → 403 ;
    * - aucun principal → 401 si `REQUIRE_AUTH_FOR_WRITES=true`, sinon principal de démonstration locale.
+   * @param {Request} req
+   * @param {Response} res
+   * @param {string} scope
+   * @param {{ rateLimit?: number, windowMs?: number }} [limits]
+   * @returns {Principal | null} null : la réponse de refus est déjà envoyée
    */
   function authorizeWrite(req, res, scope, { rateLimit = 60, windowMs = 60_000 } = {}) {
     const principal = security.authenticateRequest(req);
@@ -45,7 +60,13 @@ export function createAuthorizers({ security, config }) {
     return { id: 'local-demo', actor: `local-demo:${ip}`, scopes: [], via: 'demo', anonymous: true };
   }
 
-  /** Autorisation stricte (admin) : aucune exception de démonstration. */
+  /**
+   * Autorisation stricte (admin) : aucune exception de démonstration.
+   * @param {Request} req
+   * @param {Response} res
+   * @param {string} [scope]
+   * @returns {Principal | null} null : la réponse de refus est déjà envoyée
+   */
   function authorizeAdmin(req, res, scope = 'admin:jobs') {
     const principal = security.authenticateRequest(req);
     if (!principal) {
@@ -68,8 +89,13 @@ export function createAuthorizers({ security, config }) {
     return principal;
   }
 
-  /** Portfolio, journal (`read:data`) and HUMAN notes (`read:vault`): public unless REQUIRE_AUTH_FOR_PRIVATE_READS=true. */
+  /**
+   * Portfolio, journal (`read:data`) and HUMAN notes (`read:vault`): public unless REQUIRE_AUTH_FOR_PRIVATE_READS=true.
+   * @param {Request} req
+   * @param {string} [scope]
+   */
   const canReadPrivate = (req, scope = 'read:data') => !config.requireAuthForPrivateReads || security.hasScope(security.authenticateRequest(req), scope);
+  /** @param {Request} req @param {Response} res */
   function authorizePrivateRead(req, res) {
     if (canReadPrivate(req)) return true;
     if (security.authenticateRequest(req)) sendJson(res, 403, { error: 'Scope read:data required.' });

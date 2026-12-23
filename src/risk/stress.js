@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Tests de résistance et mesures de risque du portefeuille simulé, sur données locales réelles.
  *
@@ -11,6 +12,16 @@ import { historicalCvar, historicalVar } from '../engine/quant/risk.js';
 import { arithmeticMean, median } from '../engine/statistics.js';
 import { conditionalDrawdownAtRisk, ledoitWolfConstantCorrelation, minimumVariance } from '../engine/quant/allocation.js';
 import { annualVolatilityPct, correlation, loadBars, returnsOf } from './marketFacts.js';
+import { isNumber, round } from './numbers.js';
+
+/**
+ * @typedef {import('./marketFacts.js').DatedReturn} DatedReturn
+ * @typedef {import('./marketFacts.js').Bar} Bar
+ * @typedef {import('./policy.js').RiskPolicy} RiskPolicy
+ * @typedef {import('../db/rows.js').Database} Database
+ * @typedef {{ ticker: string, value: number, quantity: number }} StressPosition
+ * @typedef {StressPosition & { bars: Bar[], returns: DatedReturn[], beta: number | null, gap: DatedReturn | null, vol: number | null, days_to_liquidate: number | null }} MeasuredPosition
+ */
 
 export const HISTORICAL_SCENARIOS = Object.freeze([
   { id: 'q4_2018', start: '2018-10-01', end: '2018-12-27' },
@@ -21,40 +32,57 @@ export const MARKET_SHOCKS = Object.freeze([-0.1, -0.2, -0.35]);
 const LOOKBACK = 500;
 const MIN_OBSERVATIONS = 100;
 
-const round = (v, d = 4) => (Number.isFinite(v) ? Number(v.toFixed(d)) : null);
-
-/** Bêta par moindres carrés sur les dates communes ; `null` sous 100 observations. */
+/**
+ * Bêta par moindres carrés sur les dates communes ; `null` sous 100 observations.
+ * @param {DatedReturn[]} asset
+ * @param {DatedReturn[]} market
+ * @returns {number | null}
+ */
 export function beta(asset, market) {
   const m = new Map(market.map((r) => [r.date, r.value]));
-  const pairs = asset.filter((r) => m.has(r.date)).map((r) => [m.get(r.date), r.value]);
+  /** @type {Array<[number, number]>} */
+  const pairs = [];
+  for (const r of asset) { const value = m.get(r.date); if (value !== undefined) pairs.push([value, r.value]); }
   if (pairs.length < MIN_OBSERVATIONS) return null;
   const mx = arithmeticMean(pairs.map((p) => p[0])); const my = arithmeticMean(pairs.map((p) => p[1]));
   const sxx = pairs.reduce((s, [x]) => s + (x - mx) ** 2, 0);
   return sxx > 0 ? pairs.reduce((s, [x, y]) => s + (x - mx) * (y - my), 0) / sxx : null;
 }
 
-/** Marché de référence du risque : moyenne équipondérée des titres suivis (indépendante du moteur d'analyse). */
+/**
+ * Marché de référence du risque : moyenne équipondérée des titres suivis (indépendante du moteur d'analyse).
+ * @param {Database} db
+ * @param {string} asOf
+ */
 function marketProxy(db, asOf) {
+  /** @type {Map<string, number[]>} */
   const byDate = new Map();
-  const tickers = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1').all();
+  const tickers = /** @type {Array<{ ticker: string }>} */ (db.prepare('SELECT ticker FROM companies WHERE watchlist = 1').all());
   for (const { ticker } of tickers) for (const r of returnsOf(loadBars(db, ticker, { asOf, limit: LOOKBACK + 1 }))) {
-    if (!byDate.has(r.date)) byDate.set(r.date, []);
-    byDate.get(r.date).push(r.value);
+    const values = byDate.get(r.date);
+    if (values) values.push(r.value); else byDate.set(r.date, [r.value]);
   }
   return [...byDate].filter(([, v]) => v.length >= Math.max(3, tickers.length / 2)).map(([date, v]) => ({ date, value: arithmeticMean(v) })).sort((a, b) => a.date.localeCompare(b.date));
 }
 
-/** Rendements du portefeuille à composition actuelle, sur les dates où toutes les positions couvertes cotent. */
+/**
+ * Rendements du portefeuille à composition actuelle, sur les dates où toutes les positions couvertes cotent.
+ * @param {MeasuredPosition[]} rows
+ * @param {number} equity
+ */
 function portfolioReturns(rows, equity) {
   const maps = rows.map((r) => ({ w: r.value / equity, m: new Map(r.returns.map((x) => [x.date, x.value])) }));
   if (!maps.length) return [];
-  return [...maps[0].m.keys()].filter((d) => maps.every((x) => x.m.has(d))).sort().map((date) => ({ date, value: maps.reduce((s, x) => s + x.w * x.m.get(date), 0) }));
+  return [...maps[0].m.keys()].filter((d) => maps.every((x) => x.m.has(d))).sort().map((date) => ({ date, value: maps.reduce((s, x) => s + x.w * (x.m.get(date) ?? NaN), 0) }));
 }
 
 /**
  * Part de chaque position dans la variance du portefeuille, et poids de volatilité minimale à exposition égale.
  * La baisse de volatilité de cette méthode est mesurée hors échantillon ; aucun gain de rendement ne l'est
  * (docs/research/AEGIS-VALIDATION-2026-12.md). C'est un repère de risque, jamais un ordre.
+ * @param {MeasuredPosition[]} rows
+ * @param {number} equity
+ * @param {RiskPolicy} policy
  */
 function riskShares(rows, equity, policy) {
   const covered = rows.filter((r) => r.returns.length >= MIN_OBSERVATIONS);
@@ -62,10 +90,11 @@ function riskShares(rows, equity, policy) {
   const maps = covered.map((r) => new Map(r.returns.map((x) => [x.date, x.value])));
   const dates = [...maps[0].keys()].filter((d) => maps.every((m) => m.has(d))).sort();
   if (dates.length < MIN_OBSERVATIONS) return null;
-  const estimate = ledoitWolfConstantCorrelation(maps.map((m) => dates.map((d) => m.get(d))));
+  const estimate = ledoitWolfConstantCorrelation(maps.map((m) => dates.map((d) => m.get(d) ?? NaN)));
   if (!estimate) return null;
   const S = estimate.covariance;
   const w = covered.map((r) => r.value / equity);
+  /** @param {number[]} x */
   const variance = (x) => x.reduce((s, a, i) => s + a * x.reduce((q, b, j) => q + S[i][j] * b, 0), 0);
   const total = variance(w);
   if (!(total > 0)) return null;
@@ -79,9 +108,9 @@ function riskShares(rows, equity, policy) {
 }
 
 /**
- * @param {object} db
- * @param {{ equity:number, positions:Array<{ticker:string,value:number,quantity:number}> }} portfolio
- * @param {{ asOf:string, policy:object }} options
+ * @param {Database} db
+ * @param {{ equity: number, positions: StressPosition[] }} portfolio
+ * @param {{ asOf: string, policy: RiskPolicy }} options
  */
 export function stressPortfolio(db, portfolio, { asOf, policy }) {
   const { equity } = portfolio;
@@ -89,20 +118,23 @@ export function stressPortfolio(db, portfolio, { asOf, policy }) {
   if (!positions.length || !(equity > 0)) return null;
   const market = marketProxy(db, asOf);
   const rows = positions.map((p) => {
+    /** @type {DatedReturn | null} */
+    let gap = null;
     const bars = loadBars(db, p.ticker, { asOf, limit: 2600 });
     const returns = returnsOf(bars).slice(-LOOKBACK);
-    let gap = null;
-    for (let i = 1; i < bars.length; i += 1) if (bars[i].open > 0) { const g = bars[i].open / bars[i - 1].close - 1; if (gap === null || g < gap.value) gap = { value: g, date: bars[i].date }; }
+    for (let i = 1; i < bars.length; i += 1) { const { open, date } = bars[i]; if (open && open > 0) { const g = open / bars[i - 1].close - 1; if (gap === null || g < gap.value) gap = { value: g, date }; } }
     const volume = median(bars.slice(-20).map((b) => b.volume || 0));
-    const daily = volume > 0 ? volume * policy.max_volume_share_pct / 100 : null;
+    const daily = volume !== null && volume > 0 ? volume * policy.max_volume_share_pct / 100 : null;
     return { ...p, bars, returns, beta: beta(returns, market), gap, vol: annualVolatilityPct(returns, 250), days_to_liquidate: daily ? p.quantity / daily : null };
   });
+  /** @param {(row: MeasuredPosition) => number} fn */
   const lossOf = (fn) => {
     let loss = 0; let covered = 0;
-    for (const r of rows) { const v = fn(r); if (Number.isFinite(v)) { loss += r.value * v; covered += r.value; } }
+    for (const r of rows) { const v = fn(r); if (isNumber(v)) { loss += r.value * v; covered += r.value; } }
     const total = rows.reduce((s, r) => s + r.value, 0);
     return { impact_pct: covered > 0 ? round((loss / equity) * 100, 2) : null, coverage_pct: round((covered / total) * 100, 1) };
   };
+  /** @param {MeasuredPosition} r @param {string} date */
   const at = (r, date) => { const bar = r.bars.findLast((b) => b.date <= date); return bar && Date.parse(date) - Date.parse(bar.date) <= 10 * 86_400_000 ? bar.close : null; };
   const scenarios = [
     ...HISTORICAL_SCENARIOS.map((s) => ({ id: s.id, kind: 'historical', start: s.start, end: s.end, ...lossOf((r) => { const a = at(r, s.start); const b = at(r, s.end); return a && b ? b / a - 1 : NaN; }) })),
@@ -114,24 +146,32 @@ export function stressPortfolio(db, portfolio, { asOf, policy }) {
   const pr = portfolioReturns(covered, equity);
   const values = pr.map((r) => r.value);
   const enough = values.length >= MIN_OBSERVATIONS;
-  const vols = rows.every((r) => r.vol !== null);
+  const cdar = enough ? conditionalDrawdownAtRisk(values) : null;
+  // Une seule mesure absente rend la somme absente : jamais comptée comme nulle.
+  /** @param {(row: MeasuredPosition) => number | null} measure */
+  const weighted = (measure) => rows.reduce((/** @type {number | null} */ s, r) => { const v = measure(r); return s === null || v === null ? null : s + (r.value / equity) * v; }, 0);
   return {
     as_of: asOf,
     observations: values.length,
     uncovered: rows.filter((r) => r.returns.length < MIN_OBSERVATIONS).map((r) => r.ticker),
     var_95_1d_pct: enough ? round(historicalVar(values, 0.95) * 100, 2) : null,
     cvar_95_1d_pct: enough ? round(historicalCvar(values, 0.95) * 100, 2) : null,
-    cdar_95_pct: enough ? round(conditionalDrawdownAtRisk(values) * 100, 2) : null,
+    cdar_95_pct: cdar === null ? null : round(cdar * 100, 2),
     risk_shares: riskShares(rows, equity, policy),
     volatility_pct: enough ? round(annualVolatilityPct(pr, 250), 2) : null,
-    volatility_correlation_one_pct: vols ? round(rows.reduce((s, r) => s + (r.value / equity) * r.vol, 0), 2) : null,
-    beta: rows.every((r) => r.beta !== null) ? round(rows.reduce((s, r) => s + (r.value / equity) * r.beta, 0), 2) : null,
+    volatility_correlation_one_pct: round(weighted((r) => r.vol), 2),
+    beta: round(weighted((r) => r.beta), 2),
     scenarios,
     positions: rows.map((r) => ({ ticker: r.ticker, beta: round(r.beta, 2), volatility_pct: round(r.vol, 1), worst_gap_pct: r.gap ? round(r.gap.value * 100, 2) : null, worst_gap_date: r.gap?.date ?? null, days_to_liquidate: round(r.days_to_liquidate, 2) })),
   };
 }
 
-/** Matrice de corrélation (120 séances) ; une paire sans 60 dates communes reste `null`. */
+/**
+ * Matrice de corrélation (120 séances) ; une paire sans 60 dates communes reste `null`.
+ * @param {Database} db
+ * @param {string[]} tickers
+ * @param {{ asOf: string, window?: number }} options
+ */
 export function correlationMatrix(db, tickers, { asOf, window = 120 }) {
   const list = tickers.slice(0, 24);
   const returns = list.map((t) => returnsOf(loadBars(db, t, { asOf, limit: window + 1 })));
