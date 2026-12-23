@@ -391,7 +391,7 @@
       "reuse": "E",
       "score": null,
       "paths": [
-        "see docs/REPO-EVALUATION-MATRIX.md §5"
+        "see docs/archive/REPO-EVALUATION-MATRIX.md §5"
       ],
       "outcome": "Evaluated on 2026-12-03 (successive halving reimplemented).",
       "commit": "a2b99b2",

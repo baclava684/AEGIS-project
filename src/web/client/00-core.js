@@ -93,13 +93,29 @@
 
   /** Appels API : en-tête anti-CSRF sur toute écriture, erreurs typées. */
   let navigationId = 0;
+  /**
+   * Large answers already received: the server then says "unchanged" (304) instead of sending them again. In memory only, because the answers of
+   * the API must not reach the disk (`no-store`). Any write starts a new memory, signing out included: an answer still on its way goes to the old one.
+   */
+  let answers = new Map();
+  const ANSWERS_KEPT = 20;
+  function keepAnswer(memory, url, res, text) {
+    const etag = res.status === 200 ? res.headers.get('etag') : null;
+    if (!etag) return;
+    memory.delete(url);
+    memory.set(url, { etag, text });
+    if (memory.size > ANSWERS_KEPT) memory.delete(memory.keys().next().value);
+  }
   /** `background: true` : appel indépendant de la page affichée (badges, santé). */
   async function api(url, { background = false, ...opts } = {}) {
     const mine = navigationId;
     const method = String(opts.method || 'GET').toUpperCase();
     const headers = { ...(opts.headers || {}) };
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
-    if (method !== 'GET' && method !== 'HEAD') headers['X-Requested-With'] = 'aegis-spa';
+    if (method !== 'GET' && method !== 'HEAD') { headers['X-Requested-With'] = 'aegis-spa'; answers = new Map(); }
+    const memory = answers;
+    const kept = method === 'GET' ? memory.get(url) : undefined;
+    if (kept) headers['If-None-Match'] = kept.etag;
     let res = await fetch(url, { ...opts, method, headers, credentials: 'same-origin' });
     // Pendant l'initialisation, le serveur refuse une écriture avant tout traitement : la rejouer est sans risque.
     const retries = method === 'GET' ? 0 : 20;
@@ -108,7 +124,9 @@
       await new Promise((resolve) => { setTimeout(resolve, 1000); });
       res = await fetch(url, { ...opts, method, headers, credentials: 'same-origin' });
     }
-    const text = await res.text();
+    const unchanged = Boolean(kept) && res.status === 304;
+    const text = unchanged ? kept.text : await res.text();
+    if (method === 'GET') keepAnswer(memory, url, res, text);
     // La page a changé pendant la lecture : la réponse ne doit plus rien dessiner. L'attente est abandonnée.
     if (!background && method === 'GET' && mine !== navigationId) return new Promise(() => {});
     let data = {};
@@ -119,7 +137,7 @@
         data = { error: text.slice(0, 200) };
       }
     }
-    if (!res.ok) {
+    if (!res.ok && !unchanged) {
       const err = new Error(data.error || t('common.apiError', { status: res.status }));
       err.status = res.status;
       throw err;

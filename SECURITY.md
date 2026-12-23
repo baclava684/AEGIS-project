@@ -52,4 +52,4 @@ Please wait for the fix before you publish details. We credit you in the advisor
 
 ## Run your own instance safely
 
-Permissions, secrets, backups, key rotation and incident response are covered in [security operations](docs/SECURITY-OPERATIONS.md). Past security reviews: [audit](SECURITY_AUDIT.md) and [scan results](docs/oss/SECURITY-SCAN.md).
+Permissions, secrets, backups, key rotation and incident response are covered in [security operations](docs/SECURITY-OPERATIONS.md). Past security reviews: [audit](docs/archive/SECURITY_AUDIT.md) and [scan results](docs/oss/SECURITY-SCAN.md).

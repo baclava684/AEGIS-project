@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { etagOf } from '../http/body.js';
 import { sendText } from '../http/responses.js';
 import { renderLiveAppHtml } from '../web/appHtml.js';
 
@@ -64,10 +65,12 @@ export async function handle(c) {
       // canonical/og:url uniquement sur les routes publiques indexables (pas 404 ni noindex).
       siteUrl: known && !NOINDEX_ROUTES.has(pathname) ? config.siteUrl : '',
     });
-    const headers = { 'Content-Security-Policy': appCsp(nonce) };
+    // Each answer has its own nonce, a 304 too: the ETag is therefore the one of the page without it. The browser then joins the page it kept
+    // to a new policy, which works because no program is written inside the page (tests/153).
+    const headers = { 'Content-Security-Policy': appCsp(nonce), 'Cache-Control': 'no-cache' };
     if (!known) headers['X-Robots-Tag'] = 'noindex, nofollow';
     else if (NOINDEX_ROUTES.has(pathname)) headers['X-Robots-Tag'] = 'noindex, nofollow';
-    return sendText(res, known ? 200 : 404, html, 'text/html; charset=utf-8', headers);
+    return sendText(res, known ? 200 : 404, html, 'text/html; charset=utf-8', headers, { etag: etagOf(html.replaceAll(nonce, '')) });
   }
   return false;
 }

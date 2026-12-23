@@ -72,6 +72,15 @@ const lang = locale === 'en' ? 'en' : 'fr'; const narrow = width < 900;
     await open('/previsions'); await page.locator('#nav-find').click(); await finder.fill(plain('nav.journal')); await page.keyboard.press('Enter'); await page.waitForURL('**/journal'); await settled(page);
     await page.goBack(); await page.waitForURL('**/previsions'); await settled(page); await page.goForward(); await page.waitForURL('**/journal'); await settled(page); assert.equal(await page.locator('html').getAttribute('lang'), lang); step('back and forward');
 
+    // 9. Second visit, with the security policy active: the page and its program are not downloaded again (304 with a new nonce), and still work.
+    const visitor = await browser.newContext({ viewport: { width, height: 1000 } }); const second = await visitor.newPage(); const refused = [];
+    second.on('console', (m) => { if (m.type() === 'error') refused.push(m.text()); }); second.on('pageerror', (e) => refused.push(e.message));
+    const weigh = async () => { await second.goto(`${base}/methode`); await settled(second); return second.evaluate(() => ['navigation', 'resource'].flatMap((kind) => performance.getEntriesByType(kind)).filter((e) => e.entryType === 'navigation' || e.name.endsWith('/app.js')).map((e) => [e.transferSize, e.decodedBodySize])); };
+    const read = () => second.evaluate(() => [document.querySelector('#app-main h1').textContent, document.getElementById('app-config').textContent.length, document.styleSheets.length]);
+    const visit1 = await weigh(); const page1 = await read(); const visit2 = await weigh(); assert.deepEqual(await read(), page1, 'the page kept is complete'); await visitor.close();
+    for (const i of [0, 1]) { assert.ok(visit1[i][0] < visit1[i][1] / 3, `compressed: ${visit1[i]}`); assert.ok(visit2[i][0] < 2000, `reused: ${visit2[i]}`); }
+    assert.deepEqual(refused, [], 'nothing refused by the security policy'); step('second visit without a new download');
+
     assert.deepEqual(errors, [], 'no JavaScript error'); console.log(JSON.stringify({ ok: true, locale, theme, width, journeys: done.length }));
   } catch (err) {
     if (process.env.BROWSER_OUTPUT_DIR) await page.screenshot({ path: path.join(process.env.BROWSER_OUTPUT_DIR, `journeys-${lang}-${theme}-${width}.png`), fullPage: true }).catch(() => {});

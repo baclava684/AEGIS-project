@@ -5,7 +5,7 @@
 # is required. Revision of 2026-12-21: the SPA's HTML rendering through
 # template literals is excluded: escaping there is systematic (`esc()`),
 # `translate()` escapes missing keys, manual review recorded in
-# docs/AUDIT-2026-12-21.md.
+# docs/archive/AUDIT-2026-12-21.md.
 rules:
   - id: child-process-exec-injection
     languages: [javascript]

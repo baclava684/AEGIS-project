@@ -10,7 +10,7 @@ Thank you for being here. You do not need to be a developer or a finance expert:
 | Writing | Fix an unclear sentence. GitHub's pencil icon is enough. |
 | Accessibility | Go through a page with the keyboard or a screen reader and tell us where you got stuck. |
 | Research | [Share an experiment](https://github.com/baclava684/AEGIS-project/issues/new?template=experiment.md). Negative results count. |
-| Code | Pick a point from the [known limits](docs/LIMITATIONS-ROADMAP.md) or the [technical debt](TECH_DEBT.md) list, and say in an issue that you are on it. |
+| Code | Pick a line of the [next actions](docs/ROADMAP.md) or of the [known limits](docs/STATUS.md#known-limits), and say in an issue that you are on it. |
 
 Beginner tasks will carry the [`good first issue`](https://github.com/baclava684/AEGIS-project/labels/good%20first%20issue) label.
 

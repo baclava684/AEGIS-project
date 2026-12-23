@@ -423,6 +423,6 @@ test('MCP stdio : sans AEGIS_API_KEY → code 2 ; avec clé → initialize + too
   const ids = parsed.map((m) => m.id);
   assert.deepEqual(ids, [1, 2, 3], 'exactement une réponse par requête, aucune pour la notification');
   assert.equal(parsed[0].result.serverInfo.name, 'aegis-mcp');
-  assert.equal(parsed[1].result.tools.length, 21);
+  assert.equal(parsed[1].result.tools.length, 26);
   assert.ok(Array.isArray(parsed[2].result?.content), 'tools/call renvoie un résultat content[]');
 });

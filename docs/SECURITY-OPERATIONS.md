@@ -124,7 +124,7 @@ Earlier versions created an administrator key published in this repository. It n
 
 Limits retained: no cryptographic proof of document authenticity,
 no external pentest, no human screen-reader test. See
-`docs/V8-VERIFICATION.md` and `docs/POLITICAL-DISCLOSURES.md`.
+`docs/archive/V8-VERIFICATION.md` and `docs/POLITICAL-DISCLOSURES.md`.
 
 ## Data provider keys (encrypted vault, migration 015)
 

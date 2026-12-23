@@ -53,8 +53,7 @@ The existing resilience test 06 used a supposedly dead worker but a lease expiri
 in 2099. It now uses a genuinely expired lease; the new test explicitly covers
 the refusal to take over a future lease, rather than hiding this case.
 
-`npm run verify:all`: **403 tests, 23 suites, zero failures**; syntax 188 JS,
-lint, contracts, build and HTTP smoke passed. No new browser check,
+`npm run verify:all` passed at delivery. No new browser check,
 load, network failure or OS multi-process test performed in this increment: the
 new test uses two connections in a single process.
 
@@ -92,12 +91,11 @@ Three additional tests in `tests/53-lock-lifecycle.test.js` verify:
   then successful normal launch after removing the trigger;
 - release by an old owner without loss of its successor's lock.
 
-Latest `npm run verify:all`: **406 tests / 23 suites / 0 failed**, syntax 189 JS,
-lint, contracts, build and HTTP smoke passed. No OS multi-process or new
+`npm run verify:all` passed at delivery. No OS multi-process or new
 browser test claimed; the single-instance/fencing limitations set out above remain
 applicable. No migration or dependency added.
 
 
 ## Later development — fencing and quota
 
-The historical limitations concerning the absence of SQLite fencing, the absence of real pause tests and a purely per-process quota are now partially lifted: SQLite handlers fenced, SIGSTOP/SIGCONT with real expiry tested and SEC adapters with shared quota 014. See `docs/SCHEDULER-FENCING-AND-QUOTA.md` for the exact scope and the remaining limitations (external/vault/cross-database effects). Latest total: 416 tests / 0 failed.
+The historical limitations concerning the absence of SQLite fencing, the absence of real pause tests and a purely per-process quota are now partially lifted: SQLite handlers fenced, SIGSTOP/SIGCONT with real expiry tested and SEC adapters with shared quota 014. See `docs/SCHEDULER-FENCING-AND-QUOTA.md` for the exact scope and the remaining limitations (external/vault/cross-database effects).

@@ -72,10 +72,11 @@ assert(html.includes('consent-banner'), 'GDPR banner missing');
 assert(html.includes('never start from scratch'), '§15 hero H1 missing');
 assert(!/garantie de rendement|sans risque|imbattable|guaranteed return|risk[- ]free|unbeatable/i.test(html), 'Forbidden §25 term detected in aegis.html');
 
-// 3. Docs IA obligatoires (§12)
+// 3. Mandatory documents. Their links and the files they name are checked by scripts/check-docs.js.
 const requiredDocs = [
   'README.md', 'ARCHITECTURE.md', 'AGENTS.md', 'openapi.yaml', 'MCP.md',
-  'DEPENDENCIES.md', 'TESTS.md', 'RUNBOOK.md', 'SECURITY.md',
+  'DEPENDENCIES.md', 'TESTS.md', 'RUNBOOK.md', 'SECURITY.md', 'CONTRIBUTING.md', 'README.fr.md', 'THIRD_PARTY_NOTICES.md',
+  'docs/STATUS.md', 'docs/ROADMAP.md', 'docs/archive/README.md', 'docs/HOW-IT-WORKS.md', 'docs/MAINTENANCE.md', 'docs/SECURITY-OPERATIONS.md',
   'docs/adr/001-storage-sqlite-and-vault-split.md',
   'docs/adr/002-obsidian-vault-sync-and-locking.md',
   'docs/adr/003-seven-layer-scoring-and-calibration.md',
@@ -84,6 +85,8 @@ const requiredDocs = [
   'docs/adr/006-security-scopes-and-ai-interfaces.md',
   'docs/adr/020-aegis-decision-risque-simulation.md',
   'docs/adr/021-identite-aegis.md',
+  'docs/adr/025-only-checked-versions-are-delivered.md',
+  'docs/adr/026-http-surface-hosts-proxies-admin-key.md',
   'docs/design/AEGIS-BRAND.md',
 ];
 for (const doc of requiredDocs) {

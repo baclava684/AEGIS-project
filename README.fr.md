@@ -81,7 +81,7 @@ Pour les données réelles, Docker ou un serveur, suis le guide [Getting started
 - **Mises à jour automatiques :** l'application reçoit chaque changement dont tous les contrôles sont verts, l'essaie avant de l'utiliser et revient en arrière s'il ne démarre pas.
 - **Interface en français et en anglais.**
 
-[Fonctionnement](docs/HOW-IT-WORKS.md) · [Architecture](ARCHITECTURE.md) · [Algorithme](docs/ALGORITHM.md) · [Limites connues](docs/LIMITATIONS-ROADMAP.md) · [Toute la documentation](docs/)
+[Fonctionnement](docs/HOW-IT-WORKS.md) · [Architecture](ARCHITECTURE.md) · [Algorithme](docs/ALGORITHM.md) · [État actuel et limites](docs/STATUS.md) · [Prochaines actions](docs/ROADMAP.md) · [Toute la documentation](docs/)
 
 ## Ce que nous avons testé
 

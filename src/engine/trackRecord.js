@@ -12,7 +12,7 @@
  * dépassements bas/haut, et pour la direction (ADR-019) le taux de réussite **toujours** accompagné de la
  * meilleure règle constante et de l'exactitude équilibrée (50 % = hasard). Les intervalles de Wilson
  * supposent des observations indépendantes : les échéances qui se chevauchent et les titres d'une même date
- * sont corrélés, ils sont donc optimistes (voir docs/DIRECTION-REPORT-2026-12-21.md pour un bootstrap par dates).
+ * sont corrélés, ils sont donc optimistes (voir docs/research/DIRECTION-REPORT-2026-12-21.md pour un bootstrap par dates).
  *
  * Empreinte : chaîne SHA-256 des champs d'émission (immuables) de chaque prévision réelle, dans l'ordre
  * d'émission. Un tiers qui conserve l'empreinte publiée peut détecter toute réécriture d'une prévision passée.
@@ -172,7 +172,7 @@ export function buildTrackRecord(db, { now = new Date(), recentLimit = 200, dire
     directional_call: {
       validated: directionalSignalValidated === true,
       decision: 'ADR-019',
-      report: 'docs/DIRECTION-REPORT-2026-12-21.md',
+      report: 'docs/research/DIRECTION-REPORT-2026-12-21.md',
       summary: directionalSignalValidated === true
         ? 'Directional signal declared validated by the operator.'
         : 'The direction of the median does not beat chance over 10 years of Paris prices: no buy or sell call is issued.',

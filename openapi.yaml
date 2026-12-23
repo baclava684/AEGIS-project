@@ -19,6 +19,10 @@ info:
     **Host names** — any name other than `localhost`, an IP address, `HOST`, `SITE_URL` or `ALLOWED_HOSTS` receives 421
     (`code: unknown_host`) on every route.
 
+    **Size and reuse** — text and JSON answers from 1,400 bytes are compressed when `Accept-Encoding` allows it (`br`, then `gzip`).
+    A successful GET then carries a weak `ETag`: sent back in `If-None-Match`, it gives `304` without a body when nothing changed.
+    The answers of the API stay `Cache-Control: no-store`: keep them in memory, not on the disk.
+
     Manually entered prices are not attested and are excluded from calibration. Automatic
     resolution requires the exact trading session and a declarative attestation; the built-in live
     providers do not emit it, and the holiday/early-close calendar is incomplete.
@@ -2651,6 +2655,9 @@ paths:
   /api/v1/mcp/call:
     post:
       summary: Invoke an MCP tool (scoped API key required + audit — a session cookie is refused)
+      description: |
+        `MCP.md` gives the scope and the answer of each tool. `list_decisions`, `get_decision`, `get_risk_report`, `get_paper_portfolio`
+        and `list_paper_orders` need `read:data` and run while SQLite refuses any write. No tool creates an order or changes a limit.
       security:
         - ApiKeyAuth: []
         - ApiKeyHeader: []
@@ -2662,7 +2669,10 @@ paths:
               type: object
               required: [tool]
               properties:
-                tool: { type: string, example: get_company_context }
+                tool:
+                  type: string
+                  example: get_company_context
+                  enum: [get_macro_features, get_provider_health, get_quote_consensus, list_amf_filings, get_macro_snapshot, get_provider_usage, list_dividend_events, get_dividend_yields, list_alert_events, list_political_disclosures, get_market_movers, cross_reference_sources, list_insider_transactions, get_company_context, run_forecast, write_vault_note, list_open_forecasts, propose_strategy, resolve_forecast, get_chart_series, get_ai_usage, list_decisions, get_decision, get_risk_report, get_paper_portfolio, list_paper_orders]
                 arguments: { type: object }
       responses:
         "200": { description: "Tool result" }

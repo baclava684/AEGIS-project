@@ -67,8 +67,7 @@ The safeguards on market, time zone and closing time are not relaxed.
 5. new raw read-only connection, movers/crossref reads and unchanged schema
    version; SQL writes still refused.
 
-`npm run verify:all`: **382 tests / 23 suites / 0 failed**, syntax 180 JS,
-lint/contracts/build/smoke passed. The tests use fixtures only.
+`npm run verify:all` passed at delivery. The tests use fixtures only.
 No new browser check is claimed: the interface structure is
 unchanged; the previous UI evidence remains separate verification.
 

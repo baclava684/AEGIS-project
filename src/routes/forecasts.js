@@ -21,7 +21,7 @@ export async function handle(c) {
     const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
     const total = countRows(db, `SELECT COUNT(*) AS c FROM forecasts ${clause}`, ...params);
     const forecasts = db.prepare(`SELECT * FROM forecasts ${clause} ORDER BY issued_at DESC LIMIT ? OFFSET ?`).all(...params, pg.limit, pg.offset)
-      .map((f) => publicForecast(f, config.timezone));
+      .map((f) => publicForecast(f));
     if (format !== 'json') return sendCsv(res, forecasts, { format, filenameParts: ['previsions', ticker, status] });
     const scorecard = await computeCalibrationScorecard(db, null, { timezone: config.timezone });
     return sendJson(res, 200, { forecasts, scorecard, pagination: pageEnvelope(pg, total) });

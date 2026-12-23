@@ -140,7 +140,7 @@ Invariants:
   are counted separately.
 
 Documentation: `docs/DISCOVERY-PLATFORM.md` (design and measures),
-`docs/DISCOVERY-REPORT.md` (results and limits), CLI `npm run discover`.
+`docs/archive/DISCOVERY-REPORT.md` (results and limits), CLI `npm run discover`.
 
 
 ## V8 — insider filings (slice 5.1)
@@ -167,12 +167,12 @@ Contracts and limits: `docs/INSIDER.md`. Live SEC validation not performed.
   company briefs and the dashboard. The lab uses the existing administrator
   endpoints, with no promotion to production.
 - Admin political import API with anti-CSRF, atomic validation and audit.
-  Three additional read-only MCP tools; 13 MCP tools and 18 jobs in total on 2026-12-15 (current list of 21 tools: `MCP.md`).
+  Three additional read-only MCP tools (current list: `MCP.md`).
 - Fix for the initial splash and keyboard-accessible scrolling tables.
 
 See the contracts in `openapi.yaml`, `MCP.md` and the dedicated documents
 `docs/POLITICAL-DISCLOSURES.md`, `docs/MARKET-MOVERS.md`, `docs/CROSS-REFERENCING.md`.
-The limits of the initial plan are explicit in `docs/V8-DELIVERY.md`.
+Current limits: `docs/STATUS.md`.
 
 ### Isolated, cancellable SEC transport
 
@@ -192,72 +192,15 @@ The priority is not a list of processed filings: no skipped download,
 no promise of exhaustiveness. The existing job lock remains necessary.
 Additive migration 010 with no change to transactions, prices or public APIs.
 
+### What protects the SEC collection and the scheduler
 
-## SEC metadata — 2026-12-14
+| Need | Mechanism | Document |
+|---|---|---|
+| Know what happened to each filing | `sec_filing_observations` (012), written with the transactions of the pass | `docs/SEC-OBSERVATIONS.md` |
+| Not lose a known filing after a crash | `sec_filing_queue` (013), written before the download, acknowledged with the result | `docs/SEC-DURABLE-QUEUE.md` |
+| Date a transaction honestly | `form_type`, `accepted_at`, `retrieved_at` (011): null when unknown, never deduced | `docs/SEC-METADATA.md` |
+| Respect the limit of the SEC | A quota shared by the processes of a database (014) | `docs/SCHEDULER-FENCING-AND-QUOTA.md` |
+| Stop an old job from writing | Leases, generations and write fences (`writeFence.js`) | `docs/SCHEDULER-FENCING-AND-QUOTA.md` |
+| Exclude demo and unverified sources | One rule for JavaScript and SQL, applied before `LIMIT` | `docs/SOURCE-PROVENANCE-POLICY.md` |
 
-Migration 011: nullable form_type/accepted_at/retrieved_at on insider_transactions. secMetadata.js normalizes explicitly zoned timestamps to UTC, without extrapolation from filing_date. Persistence only fills null fields and preserves financial values. The 010 cursor stays independent and indicates no completeness.
-
-
-## SEC register — 2026-12-14
-
-sec_filing_observations (012) logs the observed terminal state of each filing discovered per pass. The adapter returns the observations without writing them, the service carries them even on total failure, the job persists them with the transactions under a SAVEPOINT. Key pass/accession/CIK, new attempt recorded in history, same batch idempotent. No network skip based on this history. It is not a log written before the request.
-
-
-## SEC diagnostics — 2026-12-14
-
-secDiagnostics.js provides a bounded operational view of register 012: one read of 5000 + 1 rows ordered by rowid, then filtering, internal pagination and a before_id cursor for older windows. No global historical count or coverage rate. admin:jobs route only, with no new table or write. The first unbounded window can move between requests; no multi-request snapshot guarantee.
-
-
-## Cross-reference provenance — 2026-12-14
-
-Cross-references: known retrieval and local storage exposed separately; SEC accepted_at/form_type do not change the filing filter. Seed/unverified/empty excluded before LIMIT, internal bound 1–100. News without an attested retrieval time: retrieved_at null, created presented only as stored_at.
-
-
-## Movers reliability — 2026-12-14
-
-Movers keeps the comparison with the available predecessor, without skipping an ineligible source; exclusions with unique reasons. retrieved_at stays null without evidence, created/updated exposed separately. Two hasVerifiedClose validations condition comparison_attested. No scoring/forecast coupling.
-
-
-## SEC diagnostics interface — 2026-12-14
-
-Administration mounts an independent diagnostics panel: read-only API, pagination25, window cursor stack, request generation and DOM connection check before applying. Local error handling so as not to break the other admin operations. No new job/table/endpoint/runtime dependency.
-
-
-## Common provenance policy — 2026-12-14
-
-The source policy is installed at the entry of the movers/crossref computations, once per connection object, without changing the schema. Same JS/SQLite predicate for non-empty provenance without known markers. An eligible provenance is not an attestation; coverage exposes source_policy and an explicit warning.
-
-
-## Durable SEC queue — 2026-12-14
-
-013 introduces a queue separate from the012 history. The queue keeps the work until the joint commit of the rows/observations and its acknowledgement. Resumption does not depend on the catalog for already known work. Log before archives/XML, not before catalog/submissions. Needs_review after3failures, no purge; distributed concurrency not covered.
-
-
-## Administrative review of the SEC queue — 2026-12-14
-
-secQueueAdmin separates bounded consultation from the resume command. The POST creates no job; it changes needs_review→pending under an attempt/counter comparison then STRICT audit, joint transaction. Cumulative attempts remain; cycle failures and the active intent are reset with an audited before-image. No lease or inter-request snapshot.
-
-
-## Retention diagnostics — 2026-12-14
-
-Standalone retention diagnostics without loading config. Existing readOnly connection, short read transaction, oldest samples by storage and not by date. Threshold not provided is null; ambiguous/future dates separated. No mutation, migration or purge executor. File measures explicitly distinct from the SQL snapshot.
-
-
-## Respecting leases on resume — 2026-12-14
-
-Secured scheduler resume: recoverInterruptedJobs decides under BEGIN IMMEDIATE and no longer removes a future or unreadable lease; deferred_count makes refusals visible. An absent/expired lease allows the recovered classification, with rollback on error. Three tests52 (including two SQLite connections, not two OS processes) and fixture06 corrected to real expiration. Last verify:all403tests/23suites/0failures, syntax188/lint/contracts/build/smoke. No schema/live/user database modified. No multi-worker/exactly-once guarantee: fencing, clock and external effects remain open; single-instance deployment recommended. After a crash with a future lease, plan a new resume after expiration if the scheduler is disabled. Report docs/SCHEDULER-RECOVERY-SAFETY.md.
-
-
-## Scheduler lock cycle — 2026-12-14
-
-Acquisition aligned with resume: unreadable expiration is blocked, not treated as abandonment. Failure of the initial job_runs INSERT: release of our owner's lease and no handler started. tests53 adds three tests (invalidity/expiration, registry refused then successful restart, old owner does not delete successor). verify:all406tests/23suites/0failures, syntax189/lint/contracts/build/smoke. No schema/live/user database modified. Report docs/SCHEDULER-RECOVERY-SAFETY.md completed. A crash between acquisition and registry, or an unavailable database, can leave a lease until expiration; fencing/multi-process not certified, single instance recommended.
-
-
-## Verification across OS processes — 2026-12-14
-
-Scheduler locks are leases per job name; OS tests of exclusivity while valid. They do not cover direct calls/inter-job effects/global quotas. External exactly-once requires target idempotence or a transactional protocol, not only a lock/SQLite transaction. Report docs/SCHEDULER-PROCESS-VERIFICATION.md.
-
-
-## SQLite fencing and shared SEC quota — 2026-12-14
-
-Delivered: writeFence.js (AsyncLocalStorage+TEMP triggers on mutations of existing main tables other than job_locks), owner/generation/expiration/monotonic validity check. The scheduler renews from execution and backoff, does not revive an expired lease, refuses retries/success after loss; release conditioned on generation. Migration014 adds a SEC quota shared per database, 150ms authorizations without credits/future reservations; the adapter injects db into the client, unavailable storage closes departures. SIGSTOP/SIGCONT with real expiration and successor refuses the old writer; 4-process quota tested with a controlled clock. Tests54 five scenarios×10repetitions=50/50; tests55 five fence/clock/quota/backoff checks. Final verify416/23/0, syntax193/lint/contracts/build/smoke. Migration rollback fixtures reindexed after first full5failures. No new package/live/user database migrated. Back up before migration014. Limits: only known connections/schema and scoped handlers are protected; vault files/remote effects/SEC clients without quotaDb/across databases/IPs remain outside the guarantee, so single-instance production recommended. See docs/SCHEDULER-FENCING-AND-QUOTA.md.
+A diagnostic is never a measure of coverage: no screen says that every filing of a market was collected.

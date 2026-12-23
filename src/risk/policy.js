@@ -1,9 +1,16 @@
+// @ts-check
 /**
  * Politique de risque : bornes configurables, plafonds durs non configurables.
  *
  * Ce module et `engine.js` n'importent RIEN du moteur d'analyse (`src/engine/intelligence`, `pipeline.js`…) :
  * un score, une confiance ou une prévision ne peuvent ni assouplir ni contourner une limite (ADR-020,
  * vérifié par tests/123-risk-engine.test.js).
+ */
+
+/**
+ * @typedef {keyof typeof POLICY_FIELDS} PolicyField
+ * @typedef {Record<PolicyField, number>} RiskPolicy toutes les bornes, dans leurs plafonds durs
+ * @typedef {{ version: number, policy: RiskPolicy, actor: string | null, reason: string | null, created: string | null, fallback: boolean }} CurrentPolicy
  */
 
 /** [valeur par défaut, minimum, maximum] — le maximum est un plafond dur, y compris pour un administrateur. */
@@ -27,22 +34,30 @@ export const POLICY_FIELDS = Object.freeze({
   gtc_sessions: [20, 1, 120],
 });
 
-export const DEFAULT_POLICY = Object.freeze(Object.fromEntries(Object.entries(POLICY_FIELDS).map(([k, v]) => [k, v[0]])));
+export const DEFAULT_POLICY = Object.freeze(/** @type {RiskPolicy} */ (Object.fromEntries(Object.entries(POLICY_FIELDS).map(([k, v]) => [k, v[0]]))));
+
+/** @param {string} key @returns {key is PolicyField} */
+const isPolicyField = (key) => Object.hasOwn(POLICY_FIELDS, key);
 
 const INTEGER_FIELDS = new Set(['max_positions', 'max_orders_per_day', 'min_history_sessions', 'max_data_age_sessions', 'gtc_sessions']);
 
+/** @param {string} message */
 function invalid(message) {
   return Object.assign(new Error(message), { statusCode: 400 });
 }
 
-/** Fusionne une modification avec la politique courante ; refuse tout champ inconnu ou hors plafond dur. */
+/**
+ * Fusionne une modification avec la politique courante ; refuse tout champ inconnu ou hors plafond dur.
+ * @param {unknown} input
+ * @param {RiskPolicy} [base]
+ * @returns {RiskPolicy}
+ */
 export function validatePolicy(input, base = DEFAULT_POLICY) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw invalid('Risk policy: JSON object required.');
   const out = { ...base };
-  for (const [key, value] of Object.entries(input)) {
-    const field = Object.hasOwn(POLICY_FIELDS, key) ? POLICY_FIELDS[key] : null;
-    if (!field) throw invalid(`Risk policy: unknown field (${String(key).slice(0, 40)}).`);
-    const [, min, max] = field;
+  for (const [key, value] of Object.entries(/** @type {Record<string, unknown>} */ (input))) {
+    if (!isPolicyField(key)) throw invalid(`Risk policy: unknown field (${String(key).slice(0, 40)}).`);
+    const [, min, max] = POLICY_FIELDS[key];
     if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) throw invalid(`${key} must be between ${min} and ${max}.`);
     if (INTEGER_FIELDS.has(key) && !Number.isInteger(value)) throw invalid(`${key} must be an integer.`);
     out[key] = value;
@@ -52,9 +67,13 @@ export function validatePolicy(input, base = DEFAULT_POLICY) {
   return out;
 }
 
-/** Politique en vigueur. Une version enregistrée illisible ou hors bornes ne désactive rien : les défauts s'appliquent. */
+/**
+ * Politique en vigueur. Une version enregistrée illisible ou hors bornes ne désactive rien : les défauts s'appliquent.
+ * @param {import('../db/rows.js').Database} db
+ * @returns {CurrentPolicy}
+ */
 export function currentPolicy(db) {
-  const row = db.prepare('SELECT version, policy_json, actor, reason, created FROM risk_policies ORDER BY version DESC LIMIT 1').get();
+  const row = /** @type {import('../db/rows.js').RiskPolicyRow | undefined} */ (db.prepare('SELECT version, policy_json, actor, reason, created FROM risk_policies ORDER BY version DESC LIMIT 1').get());
   if (!row) return { version: 0, policy: { ...DEFAULT_POLICY }, actor: null, reason: null, created: null, fallback: false };
   try {
     return { version: row.version, policy: validatePolicy(JSON.parse(row.policy_json)), actor: row.actor, reason: row.reason, created: row.created, fallback: false };
@@ -63,6 +82,11 @@ export function currentPolicy(db) {
   }
 }
 
+/**
+ * @param {import('../db/rows.js').Database} db
+ * @param {unknown} changes
+ * @param {{ actor: string, reason: unknown, now?: Date }} options
+ */
 export function updatePolicy(db, changes, { actor, reason, now = new Date() }) {
   if (typeof reason !== 'string' || reason.trim().length < 5 || reason.length > 500) throw invalid('Reason required (5 to 500 characters).');
   const { policy } = currentPolicy(db);

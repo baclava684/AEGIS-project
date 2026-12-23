@@ -87,6 +87,8 @@ The script validates the snapshot and refuses to restore if `-wal` or `-shm` fil
 
 A close must only be attested if an authorized source has explicitly verified it: provide together `close_verified_at` (ISO with time zone) and `close_verification` (actual description of the attestation). For supported exchanges (Euronext Paris and Amsterdam, Xetra, Borsa Italiana, London, and New York for tickers without a suffix), the timestamp must be at least one hour after the normal close and must not be in the future. The proof is a declaration, not a signature; the operator must verify the provider. Changing the price or its source without new proof invalidates the old one. A forecast must have been issued before the start of the session date to enter calibration.
 
+American shares (tickers without a suffix, such as `AAPL` or `BRK-B`) follow the calendar of New York. The 18:45 collection runs while New York is still open, so their close is attested the next evening. The first collection after this update reads ten years again for each of them, because only attested closes feed the model. If the database already holds American history, `npm run db:purge-holiday-bars` lists the bars copied on a holiday; it changes nothing without `-- --apply`.
+
 Configure `ENABLE_LIVE_FETCH=true`, the two price URLs, the desired RSS feeds, and if available `DIVIDENDS_FEED_URL`/`DIVIDENDS_FEED_TOKEN` and `EARNINGS_FEED_URL`/`EARNINGS_FEED_TOKEN`. In production, URLs must be HTTPS without embedded credentials; no redirect is followed. Check the usage rights, availability and quality of each provider. The built-in price connectors do **not** provide close attestation: a live quote alone does not unlock automatic resolution.
 
 **Universe and validation (densification).** The `ingest_universe` job (Saturday 06:30) discovers the Paris-listed issuers that publish regulated information (AMF Info-financière, `group_by` aggregation), validates each symbol on Yahoo (EUR, `EQUITY`, recent quote) and adds them outside the watchlist (`watchlist = 0`, sector "Non classé", `UNIVERSE_MAX`, `ENABLE_UNIVERSE`). Price history and dividends cover the whole universe (batches of 4 parallel requests); global view, forecasts, report and news stay centered on the watchlist. The `model_validation` job (Sunday 19:40, and during the first collection) replays the forecasting model walk-forward on the real history (one origin per month of sessions, resolution at 90 days, no data later than the origin, windows crossing an unadjusted ×2.5 break excluded); its results calibrate the width and bias of the intervals while resolved real forecasts are insufficient (`/api/v1/model/validation`, card on the Forecasts page). `forecast_daily` (19:05, business days) issues the watchlist forecasts after the day's history collection. A strategy can apply to the universe (`universe: true`): only companies with ≥ 500 sessions, no break over 3 years and median traded value ≥ €1M/day are eligible; a reported yield ≥ 8% (probable special payment) does not enter the dividend factor.
@@ -154,10 +156,6 @@ See [`docs/QUANTITATIVE-RESEARCH.md`](./docs/QUANTITATIVE-RESEARCH.md) for the f
    statistical protections and stay out of production. LLM/Discord/Obsidian keep
    their existing settings and permissions, no real key added by V8.
 
-On this session's preview, live network and scheduler are disabled, and historical
-demo data is explicitly flagged. This is not a real financial
-instance. The preview files are temporary and isolated from the repository.
-
 ### SEC collection budget
 
 `INSIDER_FETCH_BUDGET_MS=120000` by default, capped at 150000 ms under the 180000 ms
@@ -179,72 +177,22 @@ Restoring a backup also restores the traversal priority of that time.
 An old priority can cause re-reads, never proof of completeness.
 Do not run down migrations on an active service. See `docs/SEC-CHECKPOINTS.md`.
 
+### Reading and repairing the SEC collection
 
-## SEC metadata — 2026-12-14
+Migrations apply at the next start: back up first, and never run a down migration on an active service.
 
-Additive migration 011 is applied at startup of the new code; back up the database beforehand. Old rows keep null metadata until the matching retrieval. An acceptance time without an explicit time zone causes a metadata error for the stock, not an interpretation according to the local time zone. Do not bypass this validation to simulate coverage. See docs/SEC-METADATA.md.
+| Question | Where | To know |
+|---|---|---|
+| What was tried, filing by filing? | `/admin`, SEC filing diagnostics, or `GET /api/v1/admin/insider/observations` | The counters cover the displayed window only, never the market. If `history_truncated=true`, continue with `before_id=next_before_id` and `offset=0`, even when the page is empty. [Details](docs/SEC-DIAGNOSTICS.md) |
+| Which filings failed three times? | `/admin`, Durable SEC queue | They stay in `needs_review` and make the company degraded. Choose a reason and confirm: the filing is retried at a later run, not at once. A company outside the watchlist or an old version answers 409: reload. [Details](docs/SEC-QUEUE-REVIEW.md) |
+| Why is a collection date missing? | `stored_at` in the JSON | It is the time of the local insertion, never a proof of retrieval. [Details](docs/CROSSREF-PROVENANCE.md) |
+| Why did a row leave a ranking? | `excluded_by_reason` in the JSON | Demo and unverified sources are excluded, not deleted. [Details](docs/SOURCE-PROVENANCE-POLICY.md) |
+| How much space does the history take? | `npm run db:retention-report -- --db /path/to/a-copy.sqlite --as-of YYYY-MM-DD --older-than-days N` | It deletes nothing, and the threshold is a simulation. Use a consistent backup, never the main file alone of an active database. [Details](docs/RETENTION-DIAGNOSTIC.md) |
 
+An acceptance time without a time zone is an error for that company, never read as local time. Do not work around it.
 
-## SEC ledger — 2026-12-14
+### One instance only
 
-012 adds sec_filing_observations at the next startup of the new code. Back up before migration. The ingest_insider job exposes filing_observations in its details; a positive number does not mean success or a new transaction. A degraded batch may produce observations without a financial row. Plan for disk/backup growth; no automatic purge. Read docs/SEC-OBSERVATIONS.md for the states and local queries, and do not apply a down on an active service.
-
-
-## SEC diagnostics — 2026-12-14
-
-Local diagnostics available via GET /api/v1/admin/insider/observations with an admin:jobs key/session (see docs/SEC-DIAGNOSTICS.md). No additional migration. If history_truncated=true, continue with before_id=next_before_id and offset=0, even if data is empty after filters. Counts within the window only; complete_market_coverage stays false. Dates filter observed_at UTC. No new panel in /admin and no network activation.
-
-
-## Cross-reference provenance — 2026-12-14
-
-After the update, some timelines show Missing data in place of an old collection date: that date was a local insertion. The JSON keeps stored_at separately. No additional migration. See docs/CROSSREF-PROVENANCE.md; no retrieval must be inferred from stored_at.
-
-
-## Movers reliability — 2026-12-14
-
-Movers may now show Missing data for collection: updated is no longer reused as proof of retrieval. Read stored_at/updated_at and excluded_by_reason in JSON. An attested current close is not enough: comparison_attested requires both observations. No migration; see docs/MOVERS-RELIABILITY.md.
-
-
-## SEC diagnostics interface — 2026-12-14
-
-In /admin, SEC filing diagnostics section: filter then paginate, Older SEC window stays available even with no result if history is truncated. Reset diagnostics starts again from the beginning. The counts concern only the window and no button reruns the collector or repairs data. See docs/SEC-DIAGNOSTICS-UI.md. Existing admin:jobs key/session required.
-
-
-## Common provenance policy — 2026-12-14
-
-After the update, rows marked demo/démonstration or unverified with spaces may disappear from the rankings and computed attestations: conservative filtering fixed, not data deletion. No migration, new service or key. Old stored reports are not rewritten. See docs/SOURCE-PROVENANCE-POLICY.md and docs/READINESS.md.
-
-
-## Durable SEC queue — 2026-12-14
-
-Migration013 applies the SEC queue at the next startup of the code; back up beforehand. Examine sec_filing_queue read-only: state pending/needs_review, failure_count and last_error_code. Needs_review after3failures is not purged and makes the stock degraded; no human resume button yet. The 012 observations panel does not show this queue. Details and SELECT query: docs/SEC-DURABLE-QUEUE.md. Do not down013 on an active service: unacknowledged work deleted.
-
-
-## Administrative review of the SEC queue — 2026-12-14
-
-In /admin, Durable SEC queue — failure review: consult document/error, choose a real reason, confirm explicitly. The stock must be on the watchlist and the version current; otherwise409 and reload. Success announces a future attempt, not a download. sec_queue_retry audit mandatory; audit failure→rollback. Nopurge. Details docs/SEC-QUEUE-REVIEW.md. The JSON reader returns413 beyond4KB for review, without exposing the internal error.
-
-
-## Retention diagnostics — 2026-12-14
-
-Manual diagnostic: npm run db:retention-report -- --db /chemin/vers/une-copie.sqlite --as-of AAAA-MM-JJ --older-than-days N. The threshold is a simulation, not a legal/adopted duration. No --apply or purge. Without a threshold, dependent counts are null. Read truncation/availability; freelist is not returned space. Prefer a consistent backup, never an isolated copy of the main file of an active WAL. See docs/RETENTION-DIAGNOSTIC.md.
-
-
-## Respecting leases on recovery — 2026-12-14
-
-Scheduler recovery secured: recoverInterruptedJobs decides under BEGIN IMMEDIATE and no longer removes a future or unreadable lease; deferred_count makes refusals visible. An absent/expired lease allows classification as recovered, with rollback on error. Three tests52 (with two SQLite connections, not two OS processes) and fixture06 corrected to real expiry. Last verify:all403tests/23suites/0failed,syntax188/lint/contracts/build/smoke. No schema/live/user database modified. No multi-worker/exactly-once guarantee: fencing, clock and external effects remain open; single-instance deployment recommended. After a crash with a future lease, plan a new recovery after expiry if the scheduler is disabled. Report docs/SCHEDULER-RECOVERY-SAFETY.md.
-
-
-## Scheduler lock cycle — 2026-12-14
-
-Acquisition aligned with recovery: unreadable expiry is blocked, not treated as abandonment. Failure of the initial job_runs INSERT: release of our owner's lease and no handler started. tests53 adds three tests (invalidity/expiry, ledger refused then successful rerun, old owner does not delete successor). verify:all406tests/23suites/0failed,syntax189/lint/contracts/build/smoke. No schema/live/user database modified. Report docs/SCHEDULER-RECOVERY-SAFETY.md completed. A crash between acquisition and ledger, or an unavailable database, can leave a lease until expiry; fencing/multi-process not certified, single instance recommended.
-
-
-## Verification across OS processes — 2026-12-14
-
-Keep a single-instance deployment. The OS tests verify concurrency/SIGKILL/local timeout but do not certify multi-worker. Reproduction command: node --test tests/54-scheduler-processes.test.js ; temporary workers/databases automatic, no key. Crash expiry explicitly simulated. See docs/SCHEDULER-PROCESS-VERIFICATION.md before any extension.
-
-
-## SQLite fencing and shared SEC quota — 2026-12-14
-
-Delivered: writeFence.js (AsyncLocalStorage+TEMP triggers on mutations of existing main tables other than job_locks), owner/generation/expiry/monotonic validity check. The scheduler renews from execution and backoff, does not resurrect an expired lease, refuses retries/success after loss; release conditional on generation. Migration014 adds a SEC quota shared per database, 150ms authorizations with no credits/future reservations; the adapter injects db into the client, unavailable storage closes departures. SIGSTOP/SIGCONT with real expiry and successor refuses the old writer; quota with 4 processes tested with a controlled clock. Tests54 five scenarios×10repetitions=50/50 ; tests55 five fence/clock/quota/backoff checks. Final verify416/23/0,syntax193/lint/contracts/build/smoke. Migration rollback fixtures reindexed after first full run had 5 failures. No new package/live/user database migrated. Back up before migration014. Limitations: only known connections/schema and scoped handlers are protected; vault files/remote effects/SEC clients without quotaDb/cross-database/IP remain outside the guarantee, so single-instance production is recommended. See docs/SCHEDULER-FENCING-AND-QUOTA.md.
+Run a single server for a database. Leases and write fences stop two schedulers from writing the same thing in SQLite; they do not cover the vault,
+the network or another database. After a crash, a lease that has not expired is respected: the job runs again once it has.
+See [recovery](docs/SCHEDULER-RECOVERY-SAFETY.md) and [write fences](docs/SCHEDULER-FENCING-AND-QUOTA.md).

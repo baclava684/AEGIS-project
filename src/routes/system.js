@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT_DIR } from '../config.js';
 import { countDemoRows, countUnverifiedLegacyRows } from '../db/demoData.js';
-import { sendJson, sendText, HEAD_REQUEST } from '../http/responses.js';
+import { sendBody } from '../http/body.js';
+import { sendJson, sendText } from '../http/responses.js';
 import { sendFontAsset, sendVendorAsset } from '../web/vendorAssets.js';
 
 // Icônes/matière de marque : fichiers binaires servis depuis `assets/` (liste blanche stricte, pas de traversée).
@@ -26,14 +27,7 @@ function sendBrandAsset(res, pathname) {
   const filePath = path.join(ROOT_DIR, 'assets', relPath);
   if (!fs.existsSync(filePath)) return false;
   const body = fs.readFileSync(filePath);
-  res.writeHead(200, {
-    'Content-Type': contentType,
-    'Content-Length': String(body.length),
-    'Cache-Control': 'public, max-age=3600',
-    'X-Content-Type-Options': 'nosniff',
-  });
-  res.end(res[HEAD_REQUEST] ? undefined : body);
-  return true;
+  return sendBody(res, 200, body, { 'Content-Type': contentType, 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff' }, { fixed: true });
 }
 
 /**
@@ -121,13 +115,13 @@ export async function handle(c) {
   // 3. Code client du terminal (zéro dépendance, même origine) — chargé par le shell SPA
   if (method === 'GET' && pathname === '/app.js') {
     const js = fs.readFileSync(path.join(ROOT_DIR, 'src', 'web', 'appClient.js'), 'utf8');
-    return sendText(res, 200, js, 'application/javascript; charset=utf-8', { 'Cache-Control': 'no-cache' });
+    return sendText(res, 200, js, 'application/javascript; charset=utf-8', { 'Cache-Control': 'no-cache' }, { fixed: true });
   }
 
   // 3 a. Noyau CSV isomorphe, chargé à la demande par l'export des tableaux (import dynamique, même origine)
   if (method === 'GET' && pathname === '/csv-core.js') {
     const js = fs.readFileSync(path.join(ROOT_DIR, 'src', 'web', 'csvCore.js'), 'utf8');
-    return sendText(res, 200, js, 'text/javascript; charset=utf-8', { 'Cache-Control': 'no-cache' });
+    return sendText(res, 200, js, 'text/javascript; charset=utf-8', { 'Cache-Control': 'no-cache' }, { fixed: true });
   }
 
   // 3 bis. Identité visuelle : favicon, icônes PWA, manifeste (aucune dépendance externe)
@@ -140,12 +134,12 @@ export async function handle(c) {
     let html = fs.readFileSync(path.join(ROOT_DIR, 'aegis.html'), 'utf8');
     // URL publique de l'instance : canonical + JSON-LD de la vitrine suivent SITE_URL (aucune réécriture du fichier).
     if (config.siteUrl) html = html.split('https://aegis.local').join(config.siteUrl);
-    return sendText(res, 200, html, 'text/html; charset=utf-8', { 'Content-Security-Policy': LANDING_CSP });
+    return sendText(res, 200, html, 'text/html; charset=utf-8', { 'Content-Security-Policy': LANDING_CSP, 'Cache-Control': 'no-cache' }, { fixed: true });
   }
   if (method === 'GET' && pathname === '/openapi.yaml') {
     const specPath = path.join(ROOT_DIR, 'openapi.yaml');
     if (fs.existsSync(specPath)) {
-      return sendText(res, 200, fs.readFileSync(specPath, 'utf8'), 'application/yaml; charset=utf-8');
+      return sendText(res, 200, fs.readFileSync(specPath, 'utf8'), 'application/yaml; charset=utf-8', { 'Cache-Control': 'no-cache' }, { fixed: true });
     }
   }
   return false;

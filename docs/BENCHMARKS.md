@@ -194,7 +194,7 @@ real data, every unit of `0,5 × Σ|Δw|` is paid in fees.
 temporal heterogeneity: v2 coverage swings from 39% to 93% depending on the
 window, and none of the three models exceeds 2 windows out of 5 above the
 threshold. Temporal stability remains an open point
-(`LIMITATIONS-ROADMAP.md`), now *measured* instead of estimated.
+(`docs/archive/LIMITATIONS-ROADMAP.md`), now *measured* instead of estimated.
 
 ### 3.5 Returns: methodological caution
 
@@ -228,7 +228,7 @@ coverage metrics first.
 - No real profitability, no market edge (synthetic data).
 - No calibration gain (proven negative, documented).
 - No improvement of the production scorecard (not extended; see
-  `LIMITATIONS-ROADMAP.md`).
+  `docs/archive/LIMITATIONS-ROADMAP.md`).
 - ~~Coverage < 80% in the calm regime remains open~~ — **rectified**:
   single-seed artifact (§3.1, §7.1).
 
@@ -238,7 +238,7 @@ coverage metrics first.
 
 §1 to §6 rest on **one synthetic market, one seed, 846 dependent forecasts**.
 This section confronts them with independent evidence.
-Full reports: `docs/benchmarks/*.json`. Defect details: `AUDIT-2026-12-03.md`.
+Full reports: `docs/benchmarks/*.json`. Defect details: `docs/archive/AUDIT-2026-12-03.md`.
 
 ### 7.1 Multi-DGP robustness — `scripts/benchmark-robustness.js`
 
@@ -347,7 +347,7 @@ coverage of the real bench unchanged to the fourth decimal.
 > **Fix 2026-12-21**: the per-model balanced accuracies below read the call direction of the `neutre`
 > (neutral) model for all models (defect fixed). Overall hit rates and permutation tests are not affected.
 > Corrected measurement, on the Paris database (10 years) and with block CIs:
-> `docs/DIRECTION-REPORT-2026-12-21.md`.
+> `docs/research/DIRECTION-REPORT-2026-12-21.md`.
 
 The bench evaluates `compositeScore = 0`. In production, when only quotes are
 available, layer 6 is the only active one: the score equals
@@ -389,7 +389,7 @@ reactivated until a relative sector signal has passed independent validation.
 | A12: selection correlation | pairing by index: +1 on a pair whose real correlation is −1 | common dates: −1, no penalty |
 | A13: published cap | requested cap published (21%) while 25% was applied | effective cap published + explicit limitation |
 
-Tests: `tests/34-strategy-constraints.test.js` (3 tests; they fail against the
+Tests: `tests/34-strategy-constraints.test.js` (they fail against the
 previous behavior).
 
 ### 7.10 What remains undemonstrated

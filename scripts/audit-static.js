@@ -4,7 +4,7 @@
  * `check:secrets` et ESLint sans dépendance externe).
  *
  * Deux outils tiers, tous deux optionnels et installés hors des devDependencies
- * du dépôt (Python, voir docs/AUDIT-2026-12-21.md) :
+ * du dépôt (Python, voir docs/archive/AUDIT-2026-12-21.md) :
  *   1. semgrep  — règles locales `config/semgrep-rules.yml`, exécution hors ligne.
  *   2. detect-secrets (Yelp) — second regard indépendant sur les fichiers suivis.
  *

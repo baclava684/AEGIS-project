@@ -15,6 +15,7 @@ import { listQuoteConsensus } from '../ingestion/quoteRouter.js';
 import { marketDate } from '../engine/marketQuotes.js';
 import { buildChartSeries, CHART_SESSIONS } from '../engine/chartSeries.js';
 import { LLM_USAGE_PERIODS, summarizeLlmUsage } from '../engine/aiUsage.js';
+import { PORTFOLIO_TOOL_DEFINITIONS, runPortfolioTool } from './portfolioTools.js';
 
 export const MCP_TOOL_DEFINITIONS = [
   {
@@ -188,6 +189,7 @@ export const MCP_TOOL_DEFINITIONS = [
       },
     },
   },
+  ...PORTFOLIO_TOOL_DEFINITIONS,
 ];
 
 
@@ -338,13 +340,8 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
       result = summarizeLlmUsage(ctx.db, { period });
       break;
     }
-    default: {
-      // Inatteignable tant que le switch couvre MCP_TOOL_DEFINITIONS ; garde-fou explicite pour toute
-      // définition ajoutée sans implémentation (sinon erreur 500 opaque au lieu d'un message clair).
-      const err = new Error(`MCP tool declared but not implemented: ${toolName}`);
-      err.statusCode = 501;
-      throw err;
-    }
+    default: // Decisions, risk and simulated portfolio; also refuses a tool that is declared without an implementation.
+      result = runPortfolioTool(toolName, args, ctx.db);
   }
 
   ctx.security.audit({

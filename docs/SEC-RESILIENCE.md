@@ -50,8 +50,7 @@ a response without ending it: the timeout does close the connection.
 This is not a test against SEC servers. The other responses are synthetic
 fixtures, never presented as real transactions.
 
-`npm run verify:all` after the changes: **352 tests passed, 0 failed**, syntax on
-170 JS files, lint, contracts, build and smoke passed. No UI change: the browser
+`npm run verify:all` passed after the changes. No UI change: the browser
 check of the previous slice is not claimed as re-run.
 
 ## Remaining limits
@@ -71,4 +70,4 @@ check of the previous slice is not claimed as re-run.
 
 ## SEC metadata — 2026-12-14
 
-Addendum 011: storage of the explicitly zoned SEC acceptance, the form type and the local retrieval on transactions. This fixes the loss of these fields but not the complete history or real network validation. See docs/SEC-METADATA.md (360 tests green in total).
+Addendum 011: storage of the explicitly zoned SEC acceptance, the form type and the local retrieval on transactions. This fixes the loss of these fields but not the complete history or real network validation. See docs/SEC-METADATA.md.

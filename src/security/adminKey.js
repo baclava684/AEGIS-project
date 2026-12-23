@@ -1,23 +1,32 @@
+// @ts-check
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PUBLIC_ADMIN_KEY } from '../config.js';
 import { hashApiKey, insertInitialAdminKey } from '../db/seed.js';
+import { inTransaction } from '../db/transaction.js';
 
 /**
  * Administrator key of an installation where nobody chose one: drawn at random, given once, never logged.
  * Earlier versions used the key published in the repository; it is replaced in the databases that still have it.
  */
 const INITIAL_KEY_ID = 'key_default_admin';
+
+/**
+ * @typedef {import('../db/rows.js').Database} Database
+ * @typedef {'created' | 'replaced' | 'reset'} Reason
+ * @typedef {{ file: string | null, configured?: boolean }} Delivery where the key went; never the key itself
+ * @typedef {(key: string, context: { reason: Reason }) => Delivery} Deliver
+ */
+
 const randomKey = () => `mrd_${crypto.randomBytes(24).toString('hex')}`;
+/** @param {Database} db @param {string} key */
 const known = (db, key) => Boolean(db.prepare('SELECT 1 FROM api_keys WHERE key_hash = ?').get(hashApiKey(key)));
 
-function inTransaction(db, work) {
-  db.exec('BEGIN IMMEDIATE');
-  try { const out = work(); db.exec('COMMIT'); return out; } catch (err) { db.exec('ROLLBACK'); throw err; }
-}
-
-/** New secret for an existing key. Its identifier stays, because alerts and conversations belong to it; its sessions are closed. */
+/**
+ * New secret for an existing key. Its identifier stays, because alerts and conversations belong to it; its sessions are closed.
+ * @param {Database} db @param {string} id @param {string} key
+ */
 function replaceSecret(db, id, key) {
   db.prepare('UPDATE api_keys SET key_hash = ?, last_used_at = NULL WHERE id = ?').run(hashApiKey(key), id);
   db.prepare("UPDATE web_sessions SET revoked_at = ?, revoked_reason = 'key_revoked' WHERE key_id = ? AND revoked_at IS NULL").run(new Date().toISOString(), id);
@@ -26,10 +35,13 @@ function replaceSecret(db, id, key) {
 /**
  * Called at each start. Creates the first key, or replaces the published one; otherwise changes nothing and returns null.
  * Keys revoked on purpose are never created again. If `deliver` fails, nothing is saved.
+ * @param {Database} db
+ * @param {{ configured?: string, deliver: Deliver }} options
+ * @returns {(Delivery & { reason: Reason }) | null}
  */
 export function ensureAdminKey(db, { configured = '', deliver }) {
   return inTransaction(db, () => {
-    const published = db.prepare('SELECT id FROM api_keys WHERE key_hash = ? AND active = 1').get(hashApiKey(PUBLIC_ADMIN_KEY));
+    const published = /** @type {{ id: string } | undefined} */ (db.prepare('SELECT id FROM api_keys WHERE key_hash = ? AND active = 1').get(hashApiKey(PUBLIC_ADMIN_KEY)));
     if (!published && db.prepare('SELECT 1 FROM api_keys LIMIT 1').get()) return null;
     const reason = published ? 'replaced' : 'created';
     const own = configured && !known(db, configured) ? configured : null; const key = own || randomKey();
@@ -38,7 +50,11 @@ export function ensureAdminKey(db, { configured = '', deliver }) {
   });
 }
 
-/** Local command for a lost key: whoever can write to the database already controls it. */
+/**
+ * Local command for a lost key: whoever can write to the database already controls it.
+ * @param {Database} db
+ * @param {{ deliver: Deliver }} options
+ */
 export function resetAdminKey(db, { deliver }) {
   return inTransaction(db, () => {
     const key = randomKey();
@@ -54,7 +70,12 @@ const WHY = {
   reset: 'New administrator key. The previous one no longer works.',
 };
 
-/** On a terminal: shown once. Elsewhere (container, service, desktop application), the output is a log: a private file is written instead. */
+/**
+ * On a terminal: shown once. Elsewhere (container, service, desktop application), the output is a log: a private file is written instead.
+ * @param {string} key
+ * @param {{ reason: Reason, dir: string, out?: { isTTY?: boolean, write: (text: string) => unknown } }} options
+ * @returns {Delivery}
+ */
 export function deliverAdminKey(key, { reason, dir, out = process.stdout }) {
   if (out.isTTY) {
     out.write(`\n  ${WHY[reason]}\n\n      ${key}\n\n  Copy it now: it is not shown again. It opens a session in System > Administration.\n  Lost? Run: npm run admin:key\n\n`);

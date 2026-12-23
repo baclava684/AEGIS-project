@@ -1,3 +1,4 @@
+// @ts-check
 import crypto from 'node:crypto';
 
 /**
@@ -16,16 +17,27 @@ const IV_BYTES = 12;
 
 const GCM_TAG_BYTES = 16;
 
+/**
+ * @typedef {{ key_version: number, iv: string, ciphertext: string, auth_tag: string }} SealedSecret secret chiffré, tel qu'il est enregistré
+ * @typedef {{ providerId: string, credentialId: string }} SecretOwner fournisseur et ligne auxquels le chiffré est lié
+ */
+
 export class SecretBoxError extends Error {
+  /** @param {string} message @param {string} code */
   constructor(message, code) {
     super(message);
     this.code = code;
   }
 }
 
+/**
+ * @param {unknown} raw
+ * @returns {Buffer | null}
+ */
 export function parseMasterKey(raw) {
   if (typeof raw !== 'string' || raw.trim() === '') return null;
   const value = raw.trim();
+  /** @type {Buffer | null} */
   let buf = null;
   if (/^[0-9a-fA-F]{64}$/.test(value)) buf = Buffer.from(value, 'hex');
   else if (/^[A-Za-z0-9+/_-]+={0,2}$/.test(value)) {
@@ -38,7 +50,11 @@ export function parseMasterKey(raw) {
   return buf;
 }
 
-/** Diagnostic sans divulgation : `missing`, `invalid` ou `ok`. */
+/**
+ * Diagnostic sans divulgation : `missing`, `invalid` ou `ok`.
+ * @param {unknown} raw
+ * @returns {'missing' | 'invalid' | 'ok'}
+ */
 export function masterKeyStatus(raw) {
   if (typeof raw !== 'string' || raw.trim() === '') return 'missing';
   return parseMasterKey(raw) ? 'ok' : 'invalid';
@@ -46,16 +62,18 @@ export function masterKeyStatus(raw) {
 
 // FROZEN context label: every stored provider secret was sealed with keys derived from it. Changing it makes them
 // undecryptable. ADR-021 describes the re-encryption needed to replace it.
+/** @param {Buffer} master @param {string} label */
 function derive(master, label) {
   return Buffer.from(crypto.hkdfSync('sha256', master, Buffer.alloc(0), Buffer.from(`meridien:${label}:v1`), KEY_BYTES));
 }
 
+/** @param {string} providerId @param {string} credentialId */
 function aadFor(providerId, credentialId) {
   return Buffer.from(`provider=${providerId};credential=${credentialId}`, 'utf8');
 }
 
 export class SecretBox {
-  /** @param {{ masterKey: string, keyVersion?: number }} options */
+  /** @param {{ masterKey: unknown, keyVersion?: number }} options */
   constructor({ masterKey, keyVersion = 1 }) {
     const master = parseMasterKey(masterKey);
     if (!master) throw new SecretBoxError('Encryption master key missing or invalid (32 bytes base64 or 64 hex).', 'secrets_key_invalid');
@@ -70,6 +88,11 @@ export class SecretBox {
   #encKey;
   #fpKey;
 
+  /**
+   * @param {unknown} plaintext
+   * @param {SecretOwner} owner
+   * @returns {SealedSecret}
+   */
   seal(plaintext, { providerId, credentialId }) {
     if (typeof plaintext !== 'string' || plaintext.length === 0) throw new SecretBoxError('Empty secret.', 'secret_invalid');
     const iv = crypto.randomBytes(IV_BYTES);
@@ -84,6 +107,10 @@ export class SecretBox {
     };
   }
 
+  /**
+   * @param {SealedSecret | null | undefined} record
+   * @param {SecretOwner} owner
+   */
   open(record, { providerId, credentialId }) {
     if (!record || record.key_version !== this.keyVersion) {
       throw new SecretBoxError('Secret encrypted with another key version.', 'secret_key_version');
@@ -103,7 +130,10 @@ export class SecretBox {
     }
   }
 
-  /** Empreinte courte non réversible, stable pour un même secret et une même clé maîtresse. */
+  /**
+   * Empreinte courte non réversible, stable pour un même secret et une même clé maîtresse.
+   * @param {string} plaintext
+   */
   fingerprint(plaintext) {
     return crypto.createHmac('sha256', this.#fpKey).update(String(plaintext), 'utf8').digest('hex').slice(0, 12);
   }

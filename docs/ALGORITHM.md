@@ -266,7 +266,7 @@ of the intervals, the error on P50 and the dispersion of risk, not
 profitability. Walk-forward calibration remains unfavorable on this bench
 (coverage 69.7% but interval score 78.3 > 65.8 without calibration): the `CAL_*`
 defaults are therefore left at their values and this limit is documented
-(`docs/BENCHMARKS.md`, `docs/LIMITATIONS-ROADMAP.md`).
+(`docs/BENCHMARKS.md`, `docs/STATUS.md`).
 
 ## 10. Accepted limits
 

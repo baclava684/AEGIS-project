@@ -2,7 +2,7 @@
 # reproducible locally: `gitleaks git --config config/gitleaks.toml .`
 #
 # Extends the default rules; the only allowance is the reviewed detect-secrets
-# baseline (see docs/AUDIT-2026-12-21.md §2.3). That file contains only
+# baseline (see docs/archive/AUDIT-2026-12-21.md §2.3). That file contains only
 # non-reversible SHA-1 hashes of false positives reviewed one by one,
 # never a secret. Two complementary barriers:
 #   - `scripts/audit-static.js` validates the baseline schema on every run

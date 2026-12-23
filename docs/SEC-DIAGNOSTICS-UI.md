@@ -77,9 +77,7 @@ The DOM harness of `tests/12-spa-pages.test.js` was extended to represent
 The assertions also check the empty diagnostics and its filtered request, while
 keeping the existing login, approval and revocation flows.
 
-Last `npm run verify:all`: **377 tests, 23 suites, 0 failed**, syntax on 178 JS,
-lint, contracts, build and HTTP smoke passed. This figure does not count the four
-browser combinations as new unit tests.
+`npm run verify:all` passed at delivery. It does not include the four browser combinations.
 
 Optional run of the check, with external tools and fixture instance prepared:
 

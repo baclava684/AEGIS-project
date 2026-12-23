@@ -4,6 +4,10 @@
 - **Status**: accepted; decision 1 amended by [ADR-025](025-only-checked-versions-are-delivered.md): the application follows `stable`, not `main`
 - **Completes**: ADR-023
 
+> **Note of 2026-12-23**: the repository is public today. The two reasons below that rest on a private repository no longer hold by themselves.
+> Git stays, for the other reasons: one mechanism for a public repository and for a private copy, 12 MB per version instead of an installer, and
+> no token in AEGIS. The limits of the GitHub API without a token are in ADR-025.
+
 ## Context
 
 The installed application contained its own copy of the program: after each change, a new installer had to be built, downloaded and run. The
