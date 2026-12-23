@@ -35,7 +35,7 @@ icon → black window → launch screen (local file, its own process)
 | `desktop/main.js` | Window, service, errors, background. No slow work. |
 | `desktop/server-process.js` | Starts `src/server.js`, or reuses an instance that is already running |
 | `desktop/launch/` | Animation and messages. No remote resource. |
-| `desktop/shortcuts.js` | Windows: exact taskbar icon size, repair of earlier shortcuts |
+| `desktop/shortcuts.js` | Windows: repair of earlier shortcuts |
 | `desktop/settings.js` | Settings of this computer, data folder |
 | `desktop/strings.js` | Native texts in French and English; they follow the interface language |
 

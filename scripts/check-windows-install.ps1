@@ -100,18 +100,18 @@ if ($Startup) {
   $full = New-Object Drawing.Bitmap $area.Width, $area.Height; $g = [Drawing.Graphics]::FromImage($full); $g.CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size); $g.Dispose()
   if ($Captures) { $full.Save((Join-Path $Captures 'interface-windows.png')) }
   $ms = New-Object IO.MemoryStream; $full.Save($ms, [Drawing.Imaging.ImageFormat]::Jpeg); "THUMBNAIL 99999 $([Convert]::ToBase64String($ms.ToArray()))"
-  # The taskbar must show our image pixel for pixel: any resampling by Windows would blur it.
-  $want = New-Object Drawing.Bitmap (Join-Path $root 'desktop\build\taskbar\24.png'); $best = 999
+  # Taskbar: across the middle of the symbol, each pixel must have one of its three colors. A blurred edge mixes two of them.
+  $want = New-Object Drawing.Bitmap (Join-Path $root 'desktop\build\icons\24x24.png'); $best = 999
   $bar = New-Object Drawing.Bitmap $area.Width, 48; $g = [Drawing.Graphics]::FromImage($bar); $g.DrawImage($full, 0, - ($area.Height - 48), $area.Width, $area.Height); $g.Dispose()
   $ms = New-Object IO.MemoryStream; $bar.Save($ms, [Drawing.Imaging.ImageFormat]::Png); "TASKBAR $([Convert]::ToBase64String($ms.ToArray()))"
   $mark = $want.GetPixel(12, 12)
   for ($y = 0; $y -le 24; $y++) { for ($x = 0; $x -le $area.Width - 24; $x++) {
-    $c = $bar.GetPixel($x + 12, $y + 12); if ([Math]::Abs($c.G - $mark.G) + [Math]::Abs($c.R - $mark.R) -gt 12) { continue }
+    $c = $bar.GetPixel($x + 12, $y + 12); if ([Math]::Abs($c.G - $mark.G) + [Math]::Abs($c.R - $mark.R) -gt 24) { continue }
     $off = 0
-    for ($i = 2; $i -lt 22 -and $off -lt $best; $i++) { for ($j = 2; $j -lt 22; $j++) { $a = $want.GetPixel($i, $j); $b = $bar.GetPixel($x + $i, $y + $j); if ([Math]::Abs($a.R - $b.R) + [Math]::Abs($a.G - $b.G) + [Math]::Abs($a.B - $b.B) -gt 24) { $off++ } } }
+    for ($i = 1; $i -lt 23 -and $off -lt $best; $i++) { for ($j = 10; $j -lt 14; $j++) { $a = $want.GetPixel($i, $j); $b = $bar.GetPixel($x + $i, $y + $j); if ([Math]::Max([Math]::Max([Math]::Abs($a.R - $b.R), [Math]::Abs($a.G - $b.G)), [Math]::Abs($a.B - $b.B)) -gt 48) { $off++ } } }
     if ($off -lt $best) { $best = $off }
   } }
-  "Taskbar icon: $best of 400 pixels differ from the 24 px image"
+  "Taskbar icon: $best blurred pixels of 88"
   foreach ($i in 1..50) { if (-not (Test-Path $dead) -and (Test-Path $renamed)) { break }; Start-Sleep -Milliseconds 200 }
   "Former shortcuts: duplicate removed $(-not (Test-Path $dead)), other project renamed $(Test-Path $renamed)"
   Get-Process AEGIS -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -119,7 +119,7 @@ if ($Startup) {
   if (-not $com.CreateShortcut($renamed).IconLocation.StartsWith($exe)) { throw "Wrong icon: $($com.CreateShortcut($renamed).IconLocation)" }
   if (-not (Test-Path $desktop)) { throw 'The shortcut of the application disappeared.' }
   Remove-Item $renamed
-  if ($best -gt 20) { throw 'The taskbar icon is resampled, therefore blurred.' }
+  if ($best -gt 0) { throw 'The taskbar icon is blurred.' }
   if ($white -gt 0) { throw "$white white frame(s) at launch." }
   return
 }

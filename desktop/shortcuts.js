@@ -1,14 +1,10 @@
 /**
- * Windows icons: the taskbar image at its exact size, and shortcuts made by hand before the application existed.
+ * Windows shortcuts made by hand before the application existed.
  *
- * Those shortcuts start `<project>\assets\desktop\<name>.bat` and keep the icon file chosen on the day they were made: no installer
+ * They start `<project>\assets\desktop\<name>.bat` and keep the icon file chosen on the day they were made: no installer
  * ever touches them. They get the icon and the name of the application. What they open does not change, unless the script is gone.
  */
 import path from 'node:path';
-
-/** Windows draws taskbar icons at 24 px, times the scale of the screen. Any other size is resampled, therefore blurred. */
-export const TASKBAR_SIZES = Object.freeze([24, 30, 36, 42, 48, 54, 60, 72]);
-export const taskbarSize = (scale) => TASKBAR_SIZES.find((n) => n >= Math.round(24 * (Number(scale) || 1))) ?? TASKBAR_SIZES.at(-1);
 
 const win = path.win32;
 const LAUNCHER = /^"?([a-z]:\\[^"]*?)\\assets\\desktop\\[^\\"]+\.bat"?$/i;
