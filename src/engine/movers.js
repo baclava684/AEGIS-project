@@ -54,6 +54,6 @@ export function computeMovers(db, { date = new Date().toISOString().slice(0, 10)
     gainers: rank(data.filter((r) => r.change_pct > 0), (a,b) => b.change_pct-a.change_pct),
     losers: rank(data.filter((r) => r.change_pct < 0), (a,b) => a.change_pct-b.change_pct),
     active: rank(data.filter((r) => r.volume !== null), (a,b) => b.volume-a.volume),
-    warnings: ['Local ranking, not an exhaustive market league table.', 'A source without a demo or rejection marker is not thereby certified or independently validated.', 'Raw change not corrected for splits/dividends; compare the dates and sources.', 'Storage/update dates do not prove an external retrieval; retrieved_at remains null if unknown.', 'Attestation of the current close does not amount to attestation of the comparison; check both observations.', 'Volumes in shares, not in value; no comparison of economic liquidity across securities.'],
+    warnings: ['Local ranking, not an exhaustive market league table.', 'A source without a demo or rejection marker is not thereby certified or independently validated.', 'Raw change not corrected for splits/dividends; compare the dates and sources.', 'Storage and update dates do not prove when a price was collected: the collection time is missing when it is unknown.', 'Attestation of the current close does not amount to attestation of the comparison; check both observations.', 'Volumes in shares, not in value; no comparison of economic liquidity across securities.'],
   };
 }
