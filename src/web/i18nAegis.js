@@ -191,6 +191,7 @@ const ROWS = [
   ['alert.protection_suspended', 'Simulation suspendue', 'Simulation suspended'],
   ['alert.protection_shutdown', 'Arrêt d’urgence actif', 'Emergency shutdown active'],
   ['alert.reconciliation_failed', 'La réconciliation du portefeuille simulé a échoué', 'Simulated portfolio reconciliation failed'],
+  ['alert.limit_breached', 'Limite de risque dépassée', 'Risk limit exceeded'],
   ['alert.sources_down', 'Sources en panne', 'Sources down'],
   ['alert.job_failed', 'Tâche en échec', 'Failed task'],
   ['alert.market_drift', 'La distribution récente du marché s’écarte de la référence', 'Recent market distribution departs from the reference'],

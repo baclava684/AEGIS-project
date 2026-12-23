@@ -43,6 +43,7 @@ export function commandCenter(ctx, now = new Date()) {
   const alerts = [];
   if (report && report.protection.state !== 'active') alerts.push({ code: `protection_${report.protection.state}`, level: 'critical', detail: report.protection.reason });
   if (report && report.reconciliation?.ok === false) alerts.push({ code: 'reconciliation_failed', level: 'critical', detail: null });
+  for (const l of report?.exposure.limits ?? []) if (l.breached) alerts.push({ code: 'limit_breached', level: 'warning', detail: l.rule, observed: l.observed, limit: l.limit });
   if (health.sourcesDown.length) alerts.push({ code: 'sources_down', level: 'warning', detail: health.sourcesDown.join(', ') });
   for (const f of failures) alerts.push({ code: 'job_failed', level: 'warning', detail: f.job, at: f.started_at });
   if (drift.status === 'drift_detected') alerts.push({ code: 'market_drift', level: 'warning', detail: null, at: drift.as_of });
