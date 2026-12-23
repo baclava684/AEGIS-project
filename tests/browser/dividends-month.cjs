@@ -1,7 +1,7 @@
 // Contrôle navigateur optionnel de la vue mensuelle des dividendes (instance isolée avec au moins une ex-date éligible
 // dans le mois courant). Usage : DIV_MONTH_UI_BASE_URL=http://127.0.0.1:3093 node tests/browser/dividends-month.cjs [capture.png]
 const fs = require('node:fs'); const assert = require('node:assert/strict');
-const { axeSource, launch } = require('./support.cjs');
+const { loadAxe, launch } = require('./support.cjs');
 const base = process.env.DIV_MONTH_UI_BASE_URL;
 if (!base) throw new Error('DIV_MONTH_UI_BASE_URL required (isolated instance).');
 (async () => {
@@ -33,7 +33,7 @@ if (!base) throw new Error('DIV_MONTH_UI_BASE_URL required (isolated instance).'
     await page.getByRole('button', { name: 'Apply' }).click();
     await page.waitForFunction(() => document.querySelector('input[name="watchlist"]')?.checked === true && !document.getElementById('div-panel-month').hidden);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-    await page.evaluate(axeSource);
+    await loadAxe(page);
     const violations = await page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] })).violations.map((v) => `${v.id}:${v.nodes.length}`));
     if (process.argv[2] && width === 1440 && theme === 'dark') await page.screenshot({ path: process.argv[2] });
     out.push({ width, theme, errors, overflow, violations }); await ctx.close();

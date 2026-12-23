@@ -23,15 +23,26 @@ async function texts(locale) {
   return { t: (key, vars) => translate(locale, key, vars), families: new Set(Object.keys(I18N_CATALOG.en).filter((key) => key.includes('.')).map((key) => key.split('.')[0])) };
 }
 
+/**
+ * Makes axe available in the page. The status bar stays at the bottom of the screen: a button that happens to be under it counts as too small
+ * to touch, although scrolling frees it, and axe does not know. The bar therefore takes its place at the end of the page during the analysis.
+ */
+async function loadAxe(page) {
+  await page.addStyleTag({ content: '.c-footer{position:static!important}' });
+  if (!(await page.evaluate(() => Boolean(window.axe)))) await page.evaluate(axeSource);
+}
+
 /** What no page may show: horizontal overflow, accessibility violation, or a text key (`warning.no_news`) in place of a missing text. */
 async function audit(page, { families = null } = {}) {
   const issues = [];
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   if (overflow > 1) issues.push(`overflow ${overflow}px`);
-  // The status bar stays at the bottom of the screen and covers half a line there: scrolling frees it, axe does not know.
-  await page.addStyleTag({ content: '.c-footer{position:static!important}' });
+  // On a phone, a table that does not fit becomes one card per row (92-table-export.js). Only the grids keep a sideways scroll: they are read in both directions.
+  const cut = await page.evaluate(() => (window.innerWidth > 640 ? [] : [...document.querySelectorAll('.c-table-wrap:not(.c-month-grid) > table.c-table')].map((table) => table.parentElement).filter((wrap) => wrap.scrollWidth > wrap.clientWidth + 1)
+    .map((wrap) => wrap.getAttribute('aria-label') || 'table')));
+  if (cut.length) issues.push(`tables cut on a phone: ${cut.join(', ')}`);
+  await loadAxe(page);
   await page.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });
-  if (!(await page.evaluate(() => Boolean(window.axe)))) await page.evaluate(axeSource);
   const violations = await page.evaluate((tags) => window.axe.run(document, { runOnly: tags }).then((r) => r.violations.map((v) => `${v.id} (${v.impact}, ${v.nodes.length}): ${v.nodes.slice(0, 2).map((n) => n.target.join(' ')).join(' | ')}`)), WCAG);
   issues.push(...violations);
   if (families) {
@@ -42,4 +53,4 @@ async function audit(page, { families = null } = {}) {
   return issues;
 }
 
-module.exports = { chromium, launch, axeSource, settled, texts, audit, WCAG };
+module.exports = { chromium, launch, axeSource, loadAxe, settled, texts, audit, WCAG };
