@@ -6,6 +6,8 @@ import {
 import { rollingVarBacktest } from './riskModel.js';
 import { benchmarkStats, ratioStats } from './quant/portfolioStats.js';
 import {
+  annualizedSharpe,
+  annualizedSortino,
   clamp,
   downsideDeviation,
   hashSeed,
@@ -14,7 +16,9 @@ import {
   mean,
   mulberry32,
   omegaRatio,
+  periodicRate,
   quantile,
+  RATIO_DEFINITION,
   standardDeviation,
   ulcerIndex,
 } from './statistics.js';
@@ -82,7 +86,7 @@ function bootstrapConfidence(returns, { samples, seed }) {
   };
 }
 
-function advancedRiskMetrics(dates, values, returns, { maxDrawdownValue, cagr, rebalanceTurnover }) {
+function advancedRiskMetrics(dates, values, returns, { maxDrawdownValue, cagr, rebalanceTurnover, sortino }) {
   const dailyVolatility = standardDeviation(returns);
   const downside = downsideDeviation(returns, 0, 252);
   const expectedShortfall = historicalExpectedShortfall(returns, 0.05);
@@ -93,7 +97,8 @@ function advancedRiskMetrics(dates, values, returns, { maxDrawdownValue, cagr, r
   const lowerTail = quantile(returns, 0.05);
   const upperTail = quantile(returns, 0.95);
   return {
-    sortino: downside > 0 && cagr !== null ? round(cagr / (downside * 100)) : null,
+    sortino: round(sortino, 4),
+    ratio_definition: RATIO_DEFINITION,
     calmar: cagr !== null && maxDrawdownValue < 0 ? round(cagr / Math.abs(maxDrawdownValue)) : null,
     daily_volatility_pct: dailyVolatility === null ? null : round(dailyVolatility * 100, 4),
     downside_volatility_annualized_pct: downside === null ? null : round(downside * 100),
@@ -299,13 +304,15 @@ export function historicalBacktest(db, allocations, {
   const regularEnough = days > 0 && returns.length / days * 365.25 >= 200 && gaps.every((gap) => gap <= 7);
   const cagr = days >= 365 ? (ratio ** (365.25 / days) - 1) * 100 : null;
   const volatility = returns.length >= 20 && regularEnough ? Math.sqrt(variance * 252) * 100 : null;
-  const sharpe = Number.isFinite(riskFreeRatePct) && cagr !== null && volatility !== null && volatility > 0
-    ? (cagr - riskFreeRatePct) / volatility
-    : null;
+  // Un taux inconnu n'est pas un taux nul ; sous un an ou sur une série irrégulière, rien n'est annualisé.
+  const rfPerPeriod = Number.isFinite(riskFreeRatePct) ? periodicRate(riskFreeRatePct) : 0;
+  const annualizable = Number.isFinite(riskFreeRatePct) && cagr !== null && volatility !== null;
+  const sharpe = annualizable ? annualizedSharpe(returns, { rfPerPeriod }) : null;
   const riskMetrics = advancedRiskMetrics(dates, values, returns, {
     maxDrawdownValue,
     cagr,
     rebalanceTurnover,
+    sortino: annualizable ? annualizedSortino(returns, { rfPerPeriod }) : null,
   });
   riskMetrics.risk_free_rate_modeled = Number.isFinite(riskFreeRatePct);
   riskMetrics.risk_free_rate_pct = Number.isFinite(riskFreeRatePct) ? riskFreeRatePct : null;
@@ -314,10 +321,10 @@ export function historicalBacktest(db, allocations, {
   riskMetrics.longest_drawdown_observations = drawdown.longest_duration_observations;
   methodology.risk_metrics = riskMetrics;
   if (Number.isFinite(riskFreeRatePct)) methodology.limitations.push(`Sharpe computed with a supplied risk-free rate of ${riskFreeRatePct}%, not verified by AEGIS.`);
-  // Statistiques Lean / vectorbt (convention arithmétique, voir docs/PORTFOLIO-STATISTICS.md) :
-  // complémentaires du Sharpe historique ci-dessus (fondé sur le TCAC), sans le remplacer.
-  const rfPerPeriod = Number.isFinite(riskFreeRatePct) ? (1 + riskFreeRatePct / 100) ** (1 / 252) - 1 : 0;
-  methodology.ratio_statistics = returns.length >= 20 && regularEnough ? ratioStats(returns, { A: 252, rf: rfPerPeriod }) : null;
+  // Statistiques détaillées (docs/PORTFOLIO-STATISTICS.md), même définition ; le taux utilisé est dit, y compris quand il vaut 0 faute de mieux.
+  methodology.ratio_statistics = returns.length >= 20 && regularEnough
+    ? { ...ratioStats(returns, { A: 252, rf: rfPerPeriod, mar: rfPerPeriod }), risk_free_rate_pct: Number.isFinite(riskFreeRatePct) ? riskFreeRatePct : 0 }
+    : null;
   methodology.benchmark = benchmarkComparison(db, benchmarkTicker, dates, returns, { now, timezone, rfPerPeriod, comparableCurrency, currency: comparableCurrency ? currencies[0] : null, regularEnough });
   if (bootstrapSamples > 0 && returns.length >= 12) {
     methodology.bootstrap = bootstrapConfidence(returns, {

@@ -418,10 +418,13 @@ synthetic, OHLC are derived from closes and volume is constant. Full report:
 
 | Strategy | Full-sample return | Sharpe | Max DD | Chained OOS return | OOS Sharpe | OOS max DD |
 |---|---:|---:|---:|---:|---:|---:|
-| Equal-weight buy-and-hold | 13.95% | 0.253 | −37.04% | −2.32% | −0.067 | −36.73% |
-| Monthly equal weighting | 14.23% | 0.259 | −36.64% | −2.41% | −0.070 | −36.79% |
-| 63 d momentum top 2 absolute | 42.60% | 0.796 | −15.73% | 17.47% | 0.558 | −17.20% |
-| 63 d inverse volatility | 9.86% | 0.199 | −34.69% | −1.40% | −0.044 | −34.82% |
+| Equal-weight buy-and-hold | 13.95% | 0.358 | −37.04% | −2.32% | 0.081 | −36.73% |
+| Monthly equal weighting | 14.23% | 0.363 | −36.64% | −2.41% | 0.078 | −36.79% |
+| 63 d momentum top 2 absolute | 42.60% | 0.818 | −15.73% | 17.47% | 0.621 | −17.20% |
+| 63 d inverse volatility | 9.86% | 0.298 | −34.69% | −1.40% | 0.098 | −34.82% |
+
+Sharpe recomputed on 2026-12-23 with the arithmetic definition; earlier figures in [ADR-027](adr/027-one-definition-of-sharpe-and-sortino.md). It can be
+positive with a negative return: the mean of the daily returns ignores the loss caused by volatility.
 
 Cost sensitivity of monthly equal weighting:
 

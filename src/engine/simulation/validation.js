@@ -12,7 +12,7 @@
 
 import { createHash } from 'node:crypto';
 
-import { maxDrawdown, mean, mulberry32, standardDeviation } from '../statistics.js';
+import { annualizedSharpe, maxDrawdown, mean, mulberry32, periodicRate, standardDeviation } from '../statistics.js';
 import { runEventBacktest } from './engine.js';
 import { normalizeMarketBars } from './market.js';
 import { summarizeSimulation } from './metrics.js';
@@ -394,7 +394,7 @@ export function runAblationStudy({ bars, variants, baseline = null, ...engineCon
 }
 
 /** Performance par régime causal (date → étiquette), calculée sur les rendements. */
-export function regimePerformance(daily, regimes) {
+export function regimePerformance(daily, regimes, { riskFreeRatePct = 0 } = {}) {
   const groups = new Map();
   for (const row of daily) {
     const key = regimes.get(row.date);
@@ -413,7 +413,7 @@ export function regimePerformance(daily, regimes) {
       total_return_pct: round((equity.at(-1) - 1) * 100),
       mean_daily_return_pct: round(mean(returns) * 100),
       volatility_annualized_pct: returns.length >= 20 && volatility !== null ? round(volatility * Math.sqrt(252) * 100) : null,
-      sharpe: returns.length >= 20 && volatility > 0 ? round(mean(returns) / volatility * Math.sqrt(252)) : null,
+      sharpe: round(annualizedSharpe(returns, { rfPerPeriod: periodicRate(riskFreeRatePct) })),
       max_drawdown_pct: drawdown ? round(drawdown.max_drawdown * 100) : null,
       positive_days_pct: round(returns.filter((value) => value > 0).length / returns.length * 100, 2),
     };
@@ -431,7 +431,9 @@ export function blockBootstrapStrategy(daily, {
   iterations = 1000,
   confidence = 0.95,
   seed = 20261203,
+  riskFreeRatePct = 0,
 } = {}) {
+  const rfPerPeriod = periodicRate(riskFreeRatePct);
   const returns = daily.map((row) => row.daily_return).filter(Number.isFinite);
   if (returns.length < 4) {
     return { observations: returns.length, block_length: blockLength, iterations: 0, intervals: null };
@@ -449,10 +451,9 @@ export function blockBootstrapStrategy(daily, {
     }
     const equity = [1];
     for (const value of sampled) equity.push(equity.at(-1) * (1 + value));
-    const volatility = standardDeviation(sampled, { sample: true });
     const drawdown = maxDrawdown(equity);
     samples.total_return_pct.push((equity.at(-1) - 1) * 100);
-    samples.sharpe.push(volatility > 0 ? mean(sampled) / volatility * Math.sqrt(252) : null);
+    samples.sharpe.push(annualizedSharpe(sampled, { rfPerPeriod, minObservations: 4 }));
     samples.max_drawdown_pct.push(drawdown ? drawdown.max_drawdown * 100 : null);
   }
   const alpha = (1 - confidence) / 2;

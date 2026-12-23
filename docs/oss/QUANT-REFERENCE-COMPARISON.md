@@ -17,13 +17,10 @@ test: `tests/83-metrics-reference.test.js` (`src/engine/discovery/backtest.js : 
 | Historical VaR 5% (daily) | **identical to 1e-9** | linearly interpolated quantile (= default `numpy.quantile`). quantstats `value_at_risk` is parametric (normal): not comparable, not used |
 | Best / worst session | **identical to 1e-9** | — |
 | CAGR | **different convention** (tested) | AEGIS: calendar days / 365.25, `null` under one year; quantstats: number of sessions / 252. Gap observed on the 640-session series: −26.52% versus −25.75% |
-| Sortino | **different convention** (tested) | same denominator (downside deviation over all sessions × √252); AEGIS numerator = CAGR, quantstats = annualized arithmetic mean. The AEGIS Sortino is therefore not comparable with its own Sharpe (arithmetic) and is `null` under one year |
+| Sortino (rf = 0) | **identical to 1e-9** since [ADR-027](../adr/027-one-definition-of-sharpe-and-sortino.md) | annualized arithmetic mean / downside deviation over all sessions; `null` under one year in AEGIS |
 
-Internal consistency finding (not fixed, decision to be made): AEGIS has three sets of metrics —
-`discovery/backtest.js` (arithmetic Sharpe), `backtest.js` and `simulation/metrics.js` (geometric Sharpe
-`(CAGR − rf) / volatilité`), CAGR-based Sortino everywhere. These are defensible variants, but a Sharpe from the
-simulation and a Sharpe from discovery cannot be compared directly. Aligning the definitions would change published
-figures: to be decided explicitly (ADR), not in passing.
+The three sets of metrics found by this comparison (arithmetic or geometric Sharpe, CAGR-based Sortino) were aligned on 2026-12-23: one definition,
+one implementation, old and new figures listed in [ADR-027](../adr/027-one-definition-of-sharpe-and-sortino.md).
 
 ## 2. HRP allocation ↔ PyPortfolioOpt 1.6.0 (MIT)
 

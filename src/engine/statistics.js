@@ -173,6 +173,34 @@ export function downsideDeviation(returns, minimumAcceptableReturn = 0, annualiz
   return Math.sqrt(downside.reduce((sum, value) => sum + value, 0) / clean.length) * Math.sqrt(annualization);
 }
 
+/**
+ * Sharpe and Sortino: one definition for the whole of AEGIS (ADR-027), recorded beside each result. A result without it was computed with the
+ * earlier formula, (annual growth rate − rate) / volatility, which is lower by about half the volatility.
+ */
+export const RATIO_DEFINITION = 'arithmetic-excess';
+const MIN_RATIO_OBSERVATIONS = 20;
+
+/** Annual rate in percent to rate per period, compounded. */
+export function periodicRate(annualPct, periods = TRADING_DAYS_PER_YEAR) {
+  return (1 + annualPct / 100) ** (1 / periods) - 1;
+}
+
+/** Mean return above the rate / sample standard deviation (n − 1), annualized. Null under `minObservations` or without dispersion. */
+export function annualizedSharpe(returns, { rfPerPeriod = 0, periods = TRADING_DAYS_PER_YEAR, minObservations = MIN_RATIO_OBSERVATIONS } = {}) {
+  const clean = finiteValues(returns);
+  if (clean.length < minObservations) return null;
+  const deviation = standardDeviation(clean, { sample: true });
+  return deviation > EPSILON ? (mean(clean) - rfPerPeriod) / deviation * Math.sqrt(periods) : null;
+}
+
+/** Same numerator / downside deviation: only the returns below the rate, squared, averaged over all observations. */
+export function annualizedSortino(returns, { rfPerPeriod = 0, periods = TRADING_DAYS_PER_YEAR, minObservations = MIN_RATIO_OBSERVATIONS } = {}) {
+  const clean = finiteValues(returns);
+  if (clean.length < minObservations) return null;
+  const downside = downsideDeviation(clean, rfPerPeriod);
+  return downside > EPSILON ? (mean(clean) - rfPerPeriod) * periods / (downside * Math.sqrt(periods)) : null;
+}
+
 export function autocorrelation(values, lag = 1) {
   const clean = finiteValues(values);
   if (clean.length <= lag + 2) return null;

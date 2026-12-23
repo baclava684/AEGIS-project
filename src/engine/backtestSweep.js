@@ -16,14 +16,13 @@
  * au passé (biais de sélection), clôtures brutes sans dividendes.
  */
 import { historicalBacktest } from './backtest.js';
-import { clamp, hashSeed, mulberry32 } from './statistics.js';
+import { annualizedSharpe, clamp, hashSeed, mulberry32, periodicRate } from './statistics.js';
 import { deflatedSharpeRatio, probabilityOfBacktestOverfitting } from './research/statistics.js';
 
 export const SWEEP_VERSION = 'aegis-backtest-sweep-1.0.0';
 export const SWEEP_REBALANCE = Object.freeze(['none', 'monthly', 'quarterly', 'annually']);
 export const SWEEP_DEFAULT_COSTS_BPS = Object.freeze([0, 10, 25]);
 const MAX_COSTS = 5;
-const ANNUALIZATION = 252;
 
 const round = (value, digits = 4) => (Number.isFinite(value) ? Number(value.toFixed(digits)) : null);
 
@@ -33,16 +32,7 @@ function returnsFromCurve(curve) {
   return out;
 }
 
-/** Sharpe annualisé (convention arithmétique) ; null si écart-type nul ou moins de 20 rendements. */
-export function annualizedSharpe(returns, { rfPerPeriod = 0 } = {}) {
-  if (!Array.isArray(returns) || returns.length < 20) return null;
-  const excess = returns.map((r) => r - rfPerPeriod);
-  const mean = excess.reduce((a, b) => a + b, 0) / excess.length;
-  const variance = excess.reduce((a, r) => a + (r - mean) ** 2, 0) / (excess.length - 1);
-  // Seuil numérique : des rendements constants laissent une variance d'arrondi (~1e-34) qui ferait exploser le ratio.
-  if (!(Math.sqrt(variance) > 1e-12)) return null;
-  return (mean / Math.sqrt(variance)) * Math.sqrt(ANNUALIZATION);
-}
+export { annualizedSharpe };
 
 /**
  * Écart de Sharpe apparié (a − b) par bootstrap par blocs mobiles : les mêmes indices de blocs sont tirés pour
@@ -127,7 +117,8 @@ export function runBacktestSweep(db, allocations, {
   bootstrapSamples = 1000,
 } = {}) {
   const grid = validateGrid(rebalance, costsBps);
-  const rfPerPeriod = Number.isFinite(riskFreeRatePct) ? (1 + riskFreeRatePct / 100) ** (1 / ANNUALIZATION) - 1 : 0;
+  const rate = Number.isFinite(riskFreeRatePct) ? riskFreeRatePct : 0; // comparaison de configurations : le taux utilisé est renvoyé et affiché
+  const rfPerPeriod = periodicRate(rate);
   const common = { now, years, timezone, riskFreeRatePct, reinvestDividends: false };
   const equalWeights = allocations.map((a) => ({ ticker: a.ticker, weight: 1 / allocations.length }));
   const seed = hashSeed(`${allocations.map((a) => `${a.ticker}:${a.weight}`).join('|')}|${years}`);
@@ -198,6 +189,7 @@ export function runBacktestSweep(db, allocations, {
     end_date: reference.end_date,
     observations: reference.observations,
     grid: { rebalance: grid.rebalance, costs_bps: grid.costsBps },
+    risk_free_rate_pct: rate,
     bootstrap: { method: 'paired_moving_block', samples, confidence: 0.95 },
     configs: configs.map(({ returns: _returns, ...rest }) => rest),
     baselines: Object.fromEntries(Object.entries(baselines).map(([cost, b]) => [cost, {

@@ -2,6 +2,9 @@
 
 First part: version `aegis-study-1.0.0`, whose figures remain identical in version 2.0.0. Replay engine: `src/engine/simulation/`.
 
+> Added on 2026-12-23: the Sharpe ratios of this report use the formula of that time, (annual return − rate) / volatility. AEGIS now uses the arithmetic
+> mean, which gives values about 0.1 higher without any strategy being better. No verdict depends on it: see [ADR-027](../adr/027-one-definition-of-sharpe-and-sortino.md).
+
 ## Protocol
 
 - 40 liquid stocks, 2,561 trading sessions from 2016-12-19 to 2026-12-18. The first 504 are used for warm-up.

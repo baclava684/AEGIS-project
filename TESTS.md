@@ -9,6 +9,7 @@
 - Tests 136 and 137: a commit whose checks failed is never offered to installed applications, going back works, `stable` only moves forward.
 - Optional browser check: `tests/browser/aegis-pages.cjs` (36 pages, 1440 and 390 px, dark and light, axe WCAG 2.2 AA,
   then order, refusal, cancellation, suspension, stop, resume, policy, activation). Run it on a **copy** of the database.
+- Test 141: shared statistics bit-identical to the copies they replaced. Test 142: one definition of Sharpe and Sortino in every engine, compared with quantstats.
 - Test 138: foreign host names, one and two proxies, forged headers. Test 139: published administrator key replaced, random key given once, never logged.
 - Test 140: with `REQUIRE_AUTH_FOR_PRIVATE_READS=true`, no route of `openapi.yaml` returns private data without a session.
 - Evidence: `docs/verification/aegis-pages-browser.json`.

@@ -25,18 +25,16 @@ test('Métriques (discovery/backtest) = quantstats : Sharpe, volatilité, drawdo
   }
 });
 
-test('Métriques : conventions différentes de quantstats, vérifiées et documentées (CAGR, Sortino)', () => {
+test('Métriques : Sortino identique à quantstats ; CAGR de convention différente, vérifiée et documentée', () => {
   for (const c of REF.cases) {
     const m = performanceMetrics(c.dates, c.equity, { riskFreeRatePct: 0 });
     const r = c.reference;
     // CAGR : jours calendaires / 365,25 (AEGIS) contre nombre de séances / 252 (quantstats) ; null sous un an.
     if (r.cagr_calendar_365_25 === null) assert.equal(m.cagr_pct, null, `${c.name} : CAGR non annualisé sous un an`);
     else close(m.cagr_pct / 100, r.cagr_calendar_365_25, 1e-9, `${c.name} CAGR calendaire`);
-    // Sortino : même dénominateur (écart à la baisse sur toutes les séances), numérateur différent :
-    // AEGIS = CAGR / (écart × √252) ; quantstats = moyenne arithmétique / écart × √252.
+    // Sortino : même définition depuis l'ADR-027 (moyenne arithmétique / écart à la baisse sur toutes les séances × √252).
     if (m.sortino !== null) {
-      const den = r.downside_deviation_daily * Math.sqrt(252);
-      close(m.sortino, (m.cagr_pct / 100) / den, 1e-9, `${c.name} Sortino AEGIS`);
+      close(m.sortino, r.sortino_rf0, 1e-9, `${c.name} Sortino AEGIS`);
       const returns = c.equity.slice(1).map((v, i) => v / c.equity[i] - 1);
       const meanDaily = returns.reduce((a, b) => a + b, 0) / returns.length;
       close(r.sortino_rf0, meanDaily / r.downside_deviation_daily * Math.sqrt(252), 1e-9, `${c.name} Sortino quantstats`);
