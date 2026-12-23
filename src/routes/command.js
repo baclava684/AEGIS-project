@@ -8,6 +8,7 @@ import { archivePortfolio, cancelOrder, createPortfolio, portfolioReport, proces
 import { currentPolicy, updatePolicy } from '../risk/policy.js';
 import { isUntrustedSource } from '../engine/marketQuotes.js';
 import { isDemoSnapshot } from '../db/demoData.js';
+import { webAddress } from '../ingestion/webAddress.js';
 
 /**
  * Centre de commande AEGIS : régime, décisions, portefeuille simulé, risque et modèles.
@@ -100,7 +101,7 @@ export async function handle(c) {
     const pg = parsePagination(urlObj, { defaultLimit: 20, maxLimit: 100 });
     const rows = db.prepare('SELECT id, date, title, source, url, impact, regulation, tickers_json, created FROM news ORDER BY date DESC, rowid DESC LIMIT 1000').all().filter((r) => !isUntrustedSource(r.source));
     return sendJson(res, 200, { total: rows.length, limit: pg.limit, offset: pg.offset,
-      news: rows.slice(pg.offset, pg.offset + pg.limit).map(({ tickers_json: tickers, regulation, created, ...n }) => ({ ...n, url: /^https?:\/\//.test(n.url || '') ? n.url : null, regulation: regulation === 1, tickers: parse(tickers) || [], retrieved_at: created })) });
+      news: rows.slice(pg.offset, pg.offset + pg.limit).map(({ tickers_json: tickers, regulation, created, ...n }) => ({ ...n, url: webAddress(n.url), regulation: regulation === 1, tickers: parse(tickers) || [], retrieved_at: created })) });
   }
 
   // ---- Décisions ----
