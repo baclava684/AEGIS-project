@@ -18,8 +18,8 @@ problems in one session. Importing the libraries themselves would have added wei
 
 These pull requests are open: nothing is merged. None adds a runtime dependency. All execution remains simulated.
 
-**The most useful next step is not a library.** The simulator ignores the taxes on share purchases, which cost more than all the fees it
-counts (§7, first line).
+**The most useful follow-up was not a library.** The simulator ignored the taxes on share purchases, which cost more than all the fees it counted.
+[#77](https://github.com/baclava684/AEGIS-project/pull/77) adds them.
 
 ## 2. Method and limits
 
@@ -224,11 +224,11 @@ none. MehdiLahrach2003 only wrote the title "MIT License". Without a licence, th
 
 ## 7. Remaining opportunities
 
-By usefulness for the user. Nothing here is started.
+By usefulness for the user. Only the first one is done.
 
 | # | Opportunity | Evidence | Effort |
 |---:|---|---|---|
-| 1 | **Taxes on share purchases in the simulator** (France, United Kingdom, Italy) | The simulator counts 0.18% per order (10 + 8 basis points). The French tax alone is at least 0.4% on purchases of large French companies, according to 2026 budget documents; the rate in force must be confirmed in the tax code (article 235 ter ZD). No mention of it in the code | M |
+| 1 | **Taxes on share purchases in the simulator** (France, United Kingdom, Italy) | Done in [#77](https://github.com/baclava684/AEGIS-project/pull/77). The simulator counted 0.18% per order (10 + 8 basis points); the French tax alone is 0.4% on purchases of large French companies. The validation study and the backtests still ignore it | M, done |
 | 2 | **US trading calendar** | Unknown exchanges, US included, only skip weekends. The reference used in #71 also covers New York | M |
 | 3 | **Decide what to do with five unused modules** | `options`, `credit`, `fixedincome`, `performance` and `crossvalidation` in `src/engine/quant/` (2,377 lines) are used only by their own tests. Connect them to a page or remove them, before adding any new formula | S to L |
 | 4 | **SPA instead of the Reality Check** | #74. To be compared on real data first; it would let more candidates through, so the owner decides | S |
