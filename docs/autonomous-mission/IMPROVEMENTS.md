@@ -16,5 +16,9 @@
 | Reliability | One failing stock no longer stops the others | Reproduced, then tested | 92 |
 | Performance | Daily forecast lets the server answer | Longest freeze 951 → 36 ms | 92 |
 | Interface | Dates no longer one day early in America | New York: Dec 21 → Dec 22 for the same session | 93 |
-| Interface | No reliability score for a source never called | 31 sources showed 79/100 | 94 (open) |
-| Interface | Movers tables no longer cut | 3 → 0 at 1440, 1200 and 390 px; page 6,334 → 4,100 px | 94 (open) |
+| Interface | No reliability score for a source never called | 31 sources showed 79/100 | 94 |
+| Interface | Movers tables no longer cut | 3 → 0 at 1440, 1200 and 390 px; page 6,334 → 4,100 px | 94 |
+| Interface | "Today" is the day of the market | Wrong for 1 to 2 hours each night in Paris | 97 |
+| Interface | Macro signals and past ex-dates shown for the first time | 3 wrong names among about 1,400 fields read | 98 (open) |
+| Tests | Fields read by a page and never sent by the API | New browser check, about 20 s | 98 (open) |
+| Reports | Readable amounts, in the currency of the publication | 16400000000 → 16.4 billion EUR | 99 (open) |

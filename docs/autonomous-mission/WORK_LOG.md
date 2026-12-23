@@ -12,3 +12,6 @@
 - Pull request 92: one failing stock stopped the forecasts of the others.
 - Pages opened at real size with a portfolio, on three widths. Pull request 93: dates one day early in America. Pull request 94: score without a measure, cut tables.
 - Mistake: browser checks run together with the full suite. Three tests failed from the load; confirmed by three clean runs alone.
+- 22:47 Resumed. PR 94, 96 and 97 merged. `promo/` rendered after PR 91: two images, correct.
+- Eighteen demo pages looked at. PR 98: two panels without data since the first version, found by eye then by a tool that became a check. PR 99: raw amounts in the weekly report.
+- The same tool on the database of 505 stocks finds no other wrong name.
