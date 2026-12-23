@@ -13,6 +13,7 @@ import { attestClose, attestConsensusClose, persistQuoteHistory } from './quoteH
 import { rankQuoteSources, computeQuoteConsensus, persistQuoteConsensusResult, SOURCE_TO_PROVIDER } from './quoteRouter.js';
 import { recordProviderCall } from './providerMetrics.js';
 import { webAddress } from './webAddress.js';
+import { staleSeries } from './staleSeries.js';
 
 function toArray(value) {
   if (Array.isArray(value)) return value;
@@ -1005,6 +1006,14 @@ export class IngestionService {
     return restored;
   }
 
+  /** Result of a macro source. A series that no longer moves is reported like a source that is down: its last value stays, with its date. */
+  #macroResult(source, items, sourcesDown, rest) {
+    const stale = staleSeries(items).map(({ series, period }) => `${source}:${series} (no value since ${period})`);
+    if (stale.length) this.logger.warn('Macro series no longer updated by its source', { job: 'ingest_macro', errorClass: 'permanent', context: { series: stale } });
+    const down = [...sourcesDown, ...stale];
+    return { items, ...rest, degraded: Boolean(rest.degraded) || down.length > 0, sourcesDown: down };
+  }
+
   /** Collecte des séries officielles BCE Data Portal (SDMX REST CSV) et persistance dans macro_signals. */
   async fetchEcbMacro() {
     if (this.enableLiveFetch && this.configuredSources?.macro_ecb === false) {
@@ -1018,8 +1027,7 @@ export class IngestionService {
       const items = Array.isArray(result) ? result : (Array.isArray(result?.items) ? result.items : []);
       const written = this.persistMacro(items);
       const failed = Array.isArray(result?.failed_series) ? result.failed_series : (Array.isArray(result?.failed) ? result.failed : []);
-      const sourcesDown = failed.map((f) => `macro_ecb:${typeof f === 'string' ? f : f.series}`);
-      return { items, written, degraded: sourcesDown.length > 0, sourcesDown };
+      return this.#macroResult('macro_ecb', items, failed.map((f) => `macro_ecb:${typeof f === 'string' ? f : f.series}`), { written });
     } catch {
       this.logger.warn('ECB Data Portal unavailable', { job: 'ingest_macro', errorClass: 'transient' });
       return { items: [], written: 0, degraded: true, sourcesDown: ['macro_ecb'] };
@@ -1035,9 +1043,9 @@ export class IngestionService {
       return { items: [], written: 0, degraded: false, sourcesDown: [] };
     }
     try {
-      const items = await this.breakers.macro_us_treasury.execute(() => this.adapters.macro_us_treasury());
-      const written = this.persistMacro(Array.isArray(items) ? items : []);
-      return { items: Array.isArray(items) ? items : [], written, degraded: false, sourcesDown: [] };
+      const result = await this.breakers.macro_us_treasury.execute(() => this.adapters.macro_us_treasury());
+      const items = Array.isArray(result) ? result : [];
+      return this.#macroResult('macro_us_treasury', items, [], { written: this.persistMacro(items) });
     } catch {
       this.logger.warn('US Treasury CSV unavailable', { job: 'ingest_macro', errorClass: 'transient' });
       return { items: [], written: 0, degraded: true, sourcesDown: ['macro_us_treasury'] };
@@ -1057,15 +1065,14 @@ export class IngestionService {
       const items = Array.isArray(result) ? result : [];
       const written = this.persistMacro(items);
       const failed = Array.isArray(result?.failed_series) ? result.failed_series : [];
-      const sourcesDown = failed.map((s) => `macro_fred:${s}`);
-      return { items, written, degraded: sourcesDown.length > 0, sourcesDown };
+      return this.#macroResult('macro_fred', items, failed.map((s) => `macro_fred:${s}`), { written });
     } catch {
       this.logger.warn('FRED CSV unavailable', { job: 'ingest_macro', errorClass: 'transient' });
       return { items: [], written: 0, degraded: true, sourcesDown: ['macro_fred'] };
     }
   }
 
-  /** Collecte officielle Eurostat JSON-stat 2.0 (chômage EA20, IPCH zone euro — sans clé). */
+  /** Collecte officielle Eurostat JSON-stat 2.0 (chômage et IPCH de la zone euro — sans clé). */
   async fetchEurostatMacro() {
     if (this.enableLiveFetch && this.configuredSources?.macro_eurostat === false) {
       return { items: [], written: 0, disabled: true, degraded: false, sourcesDown: [] };
@@ -1078,8 +1085,7 @@ export class IngestionService {
       const items = Array.isArray(result) ? result : [];
       const written = this.persistMacro(items);
       const failed = Array.isArray(result?.failed_series) ? result.failed_series : [];
-      const sourcesDown = failed.map((s) => `macro_eurostat:${s}`);
-      return { items, written, degraded: sourcesDown.length > 0, sourcesDown };
+      return this.#macroResult('macro_eurostat', items, failed.map((s) => `macro_eurostat:${s}`), { written });
     } catch {
       this.logger.warn('Eurostat API unavailable', { job: 'ingest_macro', errorClass: 'transient' });
       return { items: [], written: 0, degraded: true, sourcesDown: ['macro_eurostat'] };
@@ -1135,12 +1141,8 @@ export class IngestionService {
     }
     try {
       const result = await this.breakers.macro_global.execute(() => this.adapters.macro_global());
-      return {
-        items: Array.isArray(result?.items) ? result.items : [],
-        written: Number(result?.written || 0),
-        degraded: Boolean(result?.degraded),
-        sourcesDown: Array.isArray(result?.sourcesDown) ? result.sourcesDown : [],
-      };
+      return this.#macroResult('macro_global', Array.isArray(result?.items) ? result.items : [], Array.isArray(result?.sourcesDown) ? result.sourcesDown : [],
+        { written: Number(result?.written || 0), degraded: result?.degraded });
     } catch {
       this.logger.warn('Global macro bundle unavailable', { job: 'ingest_macro', errorClass: 'transient' });
       return { items: [], written: 0, degraded: true, sourcesDown: ['macro_global'] };

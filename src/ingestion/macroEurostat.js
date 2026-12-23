@@ -17,11 +17,12 @@ export const EUROSTAT_API_BASE = 'https://ec.europa.eu/eurostat/api/disseminatio
 
 export const EUROSTAT_CORE_SERIES = Object.freeze([
   {
-    id: 'eurostat_unrate_ea20',
+    // The aggregate follows the number of members: 21 since Bulgaria joined in January 2026. The one of 20 members still answers, without any value.
+    id: 'eurostat_unrate_ea',
     dataset: 'une_rt_m',
-    params: { geo: 'EA20', s_adj: 'SA', age: 'TOTAL', unit: 'PC_ACT', sex: 'T' },
+    params: { geo: 'EA21', s_adj: 'SA', age: 'TOTAL', unit: 'PC_ACT', sex: 'T' },
     theme: 'Euro area employment and cycle',
-    indicator: 'Euro area unemployment rate (Eurostat EA20)',
+    indicator: 'Euro area unemployment rate (Eurostat EA21)',
     unit: '%',
     duration: 60,
     scale: 0.5,
@@ -29,7 +30,7 @@ export const EUROSTAT_CORE_SERIES = Object.freeze([
   {
     id: 'eurostat_hicp_rate_ea',
     dataset: 'prc_hicp_minr',
-    params: { geo: 'EA', coicop: 'CP00', unit: 'RCH_A' },
+    params: { geo: 'EA', coicop18: 'TOTAL', unit: 'RCH_A' },
     theme: 'Inflation zone euro',
     indicator: 'Euro area HICP — year on year (Eurostat)',
     unit: '%',
@@ -38,8 +39,9 @@ export const EUROSTAT_CORE_SERIES = Object.freeze([
   },
   {
     id: 'eurostat_hicp_index_ea',
-    dataset: 'prc_hicp_midx',
-    params: { geo: 'EA', coicop: 'CP00', unit: 'I15' },
+    // `prc_hicp_midx` stops at December 2025. Both give 129.56 for that month: the index continues here.
+    dataset: 'prc_hicp_minr',
+    params: { geo: 'EA', coicop18: 'TOTAL', unit: 'I15' },
     theme: 'Inflation zone euro',
     indicator: 'Euro area HICP index (base 2015=100, Eurostat)',
     unit: 'index',
