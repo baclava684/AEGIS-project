@@ -68,7 +68,7 @@ The numbers `TD-…` are cited by the code: never reuse one.
 | ID | Limit | It is closed when |
 |---|---|---|
 | TD-002 | A close is attested by the source that gave it. With `QUOTE_FETCH_MODE=consensus` two providers must agree, which needs a key | The reliability of the main source is measured against another |
-| TD-018 | The calendar covers the exchanges listed in `src/engine/exchangeCalendar.js`. Elsewhere only weekends are known, and an exceptional closure must be added by hand | Accepted |
+| TD-018 | The calendar covers Paris, Amsterdam, Xetra, Milan, London and New York (`src/engine/exchangeCalendar.js`). Elsewhere, Switzerland included, only weekends are known, and an exceptional closure must be added by hand | Accepted |
 | TD-A2 | The test chain never calls a live source: a connector can break without a failed test | A test that replays captured answers. Until then, `npm run ops:check -- --online` |
 
 There is no complete point-in-time history: the database knows when a row was stored, not everything that was known on a past day.

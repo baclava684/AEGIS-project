@@ -8,9 +8,17 @@ export function isValidCivilDate(value) {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-/** Place de cotation reconnue par le calendrier des séances (suffixe du ticker), ou null. */
+/** Action américaine : une à cinq lettres sans suffixe de place, classe d'actions comprise (`BRK-B`). Exclut `BTC-USD` et `^GSPC`. */
+const US_TICKER = /^[A-Z]{1,5}(?:-[A-Z]{1,2})?$/;
+
+/**
+ * Place de cotation reconnue par le calendrier des séances, ou null. C'est le suffixe du ticker ; sans suffixe, la place
+ * est `US` (NYSE et Nasdaq, même calendrier), comme pour les fournisseurs de cours et la SEC.
+ */
 export function exchangeOf(ticker) {
-  const suffix = String(ticker || '').toUpperCase().match(/\.([A-Z]+)$/)?.[1];
+  const symbol = String(ticker || '').toUpperCase();
+  if (US_TICKER.test(symbol)) return 'US';
+  const suffix = symbol.match(/\.([A-Z]+)$/)?.[1];
   return suffix && SUPPORTED_EXCHANGES.includes(suffix) ? suffix : null;
 }
 
@@ -57,11 +65,11 @@ const MARKET_SCHEDULES = {
   DE: { timezone: 'Europe/Berlin', closeHour: 17, closeMinute: 30 },
   MI: { timezone: 'Europe/Rome', closeHour: 17, closeMinute: 30 },
   L: { timezone: 'Europe/London', closeHour: 16, closeMinute: 30 },
+  US: { timezone: 'America/New_York', closeHour: 16, closeMinute: 0 },
 };
 
 export function marketSchedule(ticker) {
-  const suffix = String(ticker || '').toUpperCase().match(/\.([A-Z]+)$/)?.[1];
-  return suffix ? (MARKET_SCHEDULES[suffix] || null) : null;
+  return MARKET_SCHEDULES[exchangeOf(ticker)] || null;
 }
 
 /** ISO 4217 currency a filing declares in its source (`live:<esef|sec>:<CURRENCY>:<id>`), or null when none is declared. */
@@ -91,7 +99,7 @@ export function hasVerifiedClose(quote, { now = new Date() } = {}) {
       typeof quote?.source !== 'string' || !quote.source.trim() || isUntrustedSource(quote.source)) return false;
   const timestamp = Date.parse(verifiedAt);
   const [year, month, day] = date.split('-').map(Number);
-  // Séance écourtée (24 et 31 décembre selon la place) : la clôture réelle est plus tôt.
+  // Séance écourtée (24 et 31 décembre, lendemain de Thanksgiving, selon la place) : la clôture réelle est plus tôt.
   const exchange = exchangeOf(quote?.ticker);
   const early = exchange ? earlyCloseTime(exchange, date) : null;
   const close = zonedTimeToUtc({ year, month, day, hour: early?.hour ?? market.closeHour, minute: early?.minute ?? market.closeMinute }, market.timezone).getTime();

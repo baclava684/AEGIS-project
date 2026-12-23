@@ -2,15 +2,15 @@
  * Calendrier des séances des places suivies (TD-018) — jours fériés et séances écourtées, zéro dépendance.
  *
  * Règles publiées par les opérateurs (calendriers annuels Euronext, Deutsche Börse Xetra, Borsa Italiana,
- * London Stock Exchange), calculées pour toute année grégorienne : jours fixes, Vendredi saint et lundi de
- * Pâques (comput grégorien), jours fériés britanniques « premier/dernier lundi » et jours de substitution.
+ * London Stock Exchange, New York Stock Exchange), calculées pour toute année grégorienne : jours fixes, Vendredi saint et lundi de
+ * Pâques (comput grégorien), jours fériés britanniques et américains « n-ième lundi » et jours de substitution.
  * Les fermetures exceptionnelles connues sont listées explicitement (`EXCEPTIONAL_CLOSURES`) ; une fermeture
  * exceptionnelle future ne peut pas être devinée : elle doit être ajoutée ici.
  *
  * Vérification empirique (tests 111) : sur 10 ans de cours Euronext Paris en base, aucune séance n'est
  * enregistrée un jour férié calculé, et chaque jour ouvré sans aucune cotation est un jour férié calculé.
  * Vérification croisée (tests 160) : mêmes jours fermés et mêmes séances écourtées, de 2005 à 2027, que la
- * bibliothèque indépendante exchange_calendars.
+ * bibliothèque indépendante exchange_calendars. New York : aussi la liste officielle du NYSE, 2026 à 2028 (tests 165).
  */
 
 /** Dimanche de Pâques grégorien (algorithme anonyme de Meeus/Jones/Butcher). */
@@ -66,6 +66,7 @@ function weekdayOnOrBefore(date) {
 /**
  * Fermetures exceptionnelles connues (au-delà des règles annuelles).
  * LSE : jours fériés britanniques déplacés ou ajoutés par proclamation royale.
+ * US : attentats, ouragan et deuils nationaux (NYSE et Nasdaq ferment ensemble), depuis 2001.
  */
 export const EXCEPTIONAL_CLOSURES = Object.freeze({
   L: Object.freeze({
@@ -79,6 +80,18 @@ export const EXCEPTIONAL_CLOSURES = Object.freeze({
     '2022-06-03': 'Platinum Jubilee',
     '2022-09-19': 'State funeral of Queen Elizabeth II',
     '2023-05-08': 'Coronation of King Charles III',
+  }),
+  US: Object.freeze({
+    '2001-09-11': 'September 11 attacks',
+    '2001-09-12': 'September 11 attacks',
+    '2001-09-13': 'September 11 attacks',
+    '2001-09-14': 'September 11 attacks',
+    '2004-06-11': 'National day of mourning (Ronald Reagan)',
+    '2007-01-02': 'National day of mourning (Gerald Ford)',
+    '2012-10-29': 'Hurricane Sandy',
+    '2012-10-30': 'Hurricane Sandy',
+    '2018-12-05': 'National day of mourning (George H. W. Bush)',
+    '2025-01-09': 'National day of mourning (Jimmy Carter)',
   }),
 });
 
@@ -150,6 +163,37 @@ function lseHolidays(year) {
   return out;
 }
 
+/** Jour férié américain observé : le vendredi s'il tombe un samedi, le lundi s'il tombe un dimanche. */
+function observed(date) {
+  const day = weekday(date);
+  return day === 6 ? shift(date, -1) : day === 0 ? shift(date, 1) : date;
+}
+
+/** Quatrième jeudi de novembre (toujours du 22 au 28). */
+function thanksgiving(year) {
+  const from = iso(year, 11, 22);
+  return shift(from, (11 - weekday(from)) % 7);
+}
+
+/** NYSE et Nasdaq. Le 1er janvier tombant un samedi n'est pas observé le vendredi ; Juneteenth est férié depuis 2022. */
+function usHolidays(year) {
+  const newYear = iso(year, 1, 1);
+  const out = {
+    [weekday(newYear) === 0 ? shift(newYear, 1) : newYear]: 'New Year’s Day',
+    [monday(year, 1, 3)]: 'Martin Luther King Jr. Day',
+    [monday(year, 2, 3)]: 'Washington’s Birthday',
+    [shift(easterSunday(year), -2)]: 'Good Friday',
+    [monday(year, 5, -1)]: 'Memorial Day',
+    [observed(iso(year, 7, 4))]: 'Independence Day',
+    [monday(year, 9, 1)]: 'Labor Day',
+    [thanksgiving(year)]: 'Thanksgiving Day',
+    [observed(iso(year, 12, 25))]: 'Christmas Day',
+  };
+  if (year >= 2022) out[observed(iso(year, 6, 19))] = 'Juneteenth';
+  for (const [date, label] of Object.entries(EXCEPTIONAL_CLOSURES.US)) if (date.startsWith(`${year}-`)) out[date] = label;
+  return out;
+}
+
 /** Euronext : séance écourtée les 24 et 31 décembre eux-mêmes ; aucun report s'ils tombent un week-end. */
 const euronextEarlyClose = (date) => (['12-24', '12-31'].includes(date.slice(5)) ? [14, 5] : null);
 
@@ -159,12 +203,16 @@ const lseEarlyClose = (date) => (['12-24', '12-31'].some((day) => date === weekd
 /** Xetra : dernière séance de l'année, écourtée depuis 2010 ; Deutsche Börse le confirme chaque année par circulaire. */
 const xetraEarlyClose = (date) => (date >= '2010' && date === weekdayOnOrBefore(`${date.slice(0, 4)}-12-30`) ? [14, 0] : null);
 
+/** New York : 13:00 le 3 juillet, le lendemain de Thanksgiving et le 24 décembre, s'il y a séance (règle vérifiée depuis 2005). */
+const usEarlyClose = (date) => (['07-03', '12-24'].includes(date.slice(5)) || date === shift(thanksgiving(Number(date.slice(0, 4))), 1) ? [13, 0] : null);
+
 const MARKETS = Object.freeze({
   PA: { holidays: euronextHolidays, earlyClose: euronextEarlyClose },
   AS: { holidays: euronextHolidays, earlyClose: euronextEarlyClose },
   DE: { holidays: xetraHolidays, earlyClose: xetraEarlyClose },
   MI: { holidays: borsaItalianaHolidays, earlyClose: () => null },
   L: { holidays: lseHolidays, earlyClose: lseEarlyClose },
+  US: { holidays: usHolidays, earlyClose: usEarlyClose },
 });
 
 export const SUPPORTED_EXCHANGES = Object.freeze(Object.keys(MARKETS));

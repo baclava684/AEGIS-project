@@ -54,7 +54,7 @@ test('Xetra, Borsa Italiana, LSE : règles propres et jours de substitution', ()
   assert.equal(isTradingDay('L', '2022-05-30'), true, 'jour férié déplacé');
   for (const d of ['2022-06-02', '2022-06-03', '2022-09-19', '2023-05-08']) assert.equal(isTradingDay('L', d), false, d);
   assert.deepEqual(earlyCloseTime('L', '2024-12-24'), { hour: 12, minute: 30 });
-  assert.deepEqual(SUPPORTED_EXCHANGES, ['PA', 'AS', 'DE', 'MI', 'L']);
+  assert.deepEqual(SUPPORTED_EXCHANGES, ['PA', 'AS', 'DE', 'MI', 'L', 'US']);
   assert.throws(() => exchangeHolidays('NY', 2024), /Unsupported exchange/);
   assert.throws(() => isTradingDay('PA', '2024-02-30'), /[Ii]nvalid/);
 });
@@ -72,9 +72,9 @@ test('Échéances et attestations : jours fériés sautés, séance écourtée r
   assert.equal(expectedClosingDate('2026-12-25', { ticker: 'MC.PA' }), '2026-12-28');
   assert.equal(expectedClosingDate('2026-04-03', { ticker: 'MC.PA' }), '2026-04-07');
   assert.equal(expectedClosingDate('2026-12-25'), '2026-12-25', 'sans place : comportement historique (week-end seul)');
-  assert.equal(expectedClosingDate('2026-12-26', { ticker: 'AAPL' }), '2026-12-28', 'place non prise en charge : week-end seul');
+  assert.equal(expectedClosingDate('2026-12-26', { ticker: 'NESN.SW' }), '2026-12-28', 'place non prise en charge : week-end seul');
   assert.equal(isSessionDate('MC.PA', '2026-12-25'), false);
-  assert.equal(isSessionDate('XYZ', '2026-12-25'), true);
+  assert.equal(isSessionDate('NESN.SW', '2026-12-25'), true);
   const attested = (date, verifiedAt) => hasVerifiedClose({ ticker: 'MC.PA', date, source: 'live:quotes_primary', close_verified_at: verifiedAt, close_verification: 'relevé test' }, { now: new Date('2027-01-05T00:00:00Z') });
   assert.equal(attested('2026-12-24', '2026-12-24T14:30:00Z'), true, 'clôture 14:05 CET + 1 h = 14:05 UTC');
   assert.equal(attested('2026-12-24', '2026-12-24T13:30:00Z'), false, 'moins d’une heure après la clôture écourtée');
@@ -93,7 +93,7 @@ test('Barres fantômes : écartées à l’ingestion, barres de jour férié ré
   assert.deepEqual(out.bars.map((b) => b.date), ['2019-12-24', '2019-12-26', '2019-12-27']);
   assert.deepEqual(out.dropped, ['2019-12-25']);
   assert.deepEqual(out.suspicious, ['2019-12-26'], 'volume réel un jour férié : conservé, signalé');
-  assert.deepEqual(dropPhantomHolidayBars([bar('2019-12-25', 1)], 'AAPL').dropped, [], 'place inconnue : aucun filtrage');
+  assert.deepEqual(dropPhantomHolidayBars([bar('2019-12-25', 1)], 'NESN.SW').dropped, [], 'place inconnue : aucun filtrage');
   // Parseur Yahoo : la barre du 25 décembre recopiée par le fournisseur disparaît.
   const ts = (date) => Date.parse(`${date}T08:00:00Z`) / 1000;
   const payload = { chart: { result: [{ meta: { currency: 'EUR' }, timestamp: ['2019-12-24', '2019-12-25', '2019-12-27'].map(ts),
@@ -108,12 +108,12 @@ test('Purge des barres fantômes stockées : recensement exact, barres réelles 
   try {
     migrateUp(db);
     const company = db.prepare("INSERT INTO companies (id, ticker, name, sector, country, currency, watchlist, source, created, updated) VALUES (?, ?, ?, 'T', 'FR', 'EUR', 0, 'fixture:test', 'x', 'x')");
-    for (const [id, ticker] of [['c1', 'MC.PA'], ['c2', 'OR.PA'], ['c3', 'AAPL']]) company.run(id, ticker, ticker);
+    for (const [id, ticker] of [['c1', 'MC.PA'], ['c2', 'OR.PA'], ['c3', 'NESN.SW']]) company.run(id, ticker, ticker);
     const q = db.prepare('INSERT INTO quotes_daily (id, ticker, date, open, high, low, close, volume, source, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     q.run('q1', 'MC.PA', '2019-12-24', 413, 415.5, 412.5, 414.1, 65511, 'quotes_history:yahoo-chart', 'x', 'x');
     q.run('q2', 'MC.PA', '2019-12-25', 414.1, 414.1, 414.1, 414.1, 0, 'quotes_history:yahoo-chart', 'x', 'x');
     q.run('q3', 'OR.PA', '2019-12-25', 264.5, 266, 263, 264.5, 0, 'quotes_history:yahoo-chart', 'x', 'x');
-    q.run('q4', 'AAPL', '2019-12-25', 1, 1, 1, 1, 0, 'quotes_history:yahoo-chart', 'x', 'x');
+    q.run('q4', 'NESN.SW', '2019-12-25', 1, 1, 1, 1, 0, 'quotes_history:yahoo-chart', 'x', 'x');
     const { phantom, suspicious } = scanHolidayBars(db);
     assert.deepEqual(phantom.map((r) => r.id), ['q2']);
     assert.deepEqual(suspicious.map((r) => r.id), ['q3'], 'amplitude réelle : conservée pour examen');
