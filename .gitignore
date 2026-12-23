@@ -28,6 +28,9 @@ coverage/
 # nor committed to the MIT repository: see third_party/README.md
 /third_party/nofx/
 
+# Commit packaged in the installer, written by the "Desktop application" workflow
+desktop/build/commit
+
 # Promo video: intermediate renders , extracted frames and copied fonts (sources stay in promo/)
 promo/out/
 promo/public/fonts/

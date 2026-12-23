@@ -8,7 +8,8 @@
 | Linux | `.deb` or `.AppImage` | same page |
 | macOS | to be built on a Mac: `npm run desktop:setup && npm run desktop:build` | — |
 
-Test builds of any branch: GitHub > Actions > “Desktop application” > latest run, kept 14 days. To publish a release: GitHub > Actions >
+Test builds of any branch: GitHub > Actions > “Desktop application” > latest run, kept 14 days. A release is only needed for new users, or when
+`aegis.shell` changes. To publish one: GitHub > Actions >
 “Release” > Run workflow, on `main`, after changing the version in `package.json`, `desktop/package.json` and the
 download links of the two READMEs (a test checks that they match).
 
@@ -33,6 +34,8 @@ icon → black window → launch screen (local file, its own process)
 
 | File | Role |
 |---|---|
+| `desktop/boot.js` | First file run: packaged version, or last one received by update |
+| `desktop/updates.js` | Automatic updates |
 | `desktop/main.js` | Window, service, errors, background. No slow work. |
 | `desktop/server-process.js` | Starts `src/server.js`, or reuses an instance that is already running |
 | `desktop/launch/` | Animation and messages. No remote resource. |
@@ -57,6 +60,30 @@ icon → black window → launch screen (local file, its own process)
 | Vault locked or note damaged | The application opens anyway and reports it (see `RUNBOOK.md`, §3) |
 
 During the first seconds, a request that modifies data waits for initialization to finish, then goes through on its own.
+
+## Automatic updates
+
+The installed application follows the `main` branch of the repository: every change merged there reaches it without a new installer.
+
+1. Twenty seconds after the launch, then every ten minutes, it asks GitHub for the latest commit.
+2. If there is a new one, it downloads what changed into its own folder, never into your project or data folder.
+3. It starts this version once on an empty data folder, without network, and loads its interface.
+4. If all is well, a notification offers to restart. Otherwise the new version is in place at the next launch, or when you reopen the window
+   from the background. Nothing is replaced while you are working.
+
+| Situation | What AEGIS does |
+|---|---|
+| The new version does not start during the trial | It is refused; the current one stays; the next commit is tried |
+| It starts, then never displays its interface | The previous version comes back by itself |
+| The repository is private, or the session has expired | **Settings > Desktop application > Sign in to GitHub** |
+| Git is missing | A message says so once. [Install Git](https://git-scm.com/downloads), then **Check now** |
+| No connection | Next try ten minutes later |
+| The change needs a new installer (new Electron) | A message says so once: download it from the project page |
+
+The page **Settings > Desktop application** shows the version in use, the one that is waiting, and turns updates off.
+
+`git` does the download with the GitHub account already signed in on the computer. AEGIS never sees or stores a password or a token.
+Reasons and limits: [ADR-024](adr/024-automatic-updates.md).
 
 ## Commands
 
@@ -142,6 +169,14 @@ No code copied, no dependency added to the interface.
 xvfb-run -a node tests/browser/desktop-app.cjs dev captures
 ```
 
+```bash
+npm --prefix desktop run dist -- --linux dir
+xvfb-run -a node tests/browser/desktop-updates.cjs dist/desktop/linux-unpacked/aegis captures
+```
+
+The second one replays the updates from a local copy of the repository: good version, version that does not start, version that fails when it
+runs, window reopened from the background.
+
 Seventeen journeys on the installed application: launch, navigation, sizes, settings, calculations and backup, language, background,
 failure, Quit button, closing during the animation, relaunch during shutdown, unreadable database, missing folder, silent interface,
 port taken, first launch.
@@ -150,8 +185,9 @@ The GitHub check “Desktop application” replays them on the **installed** app
 ## Limits
 
 - macOS: configuration written, never built or tested.
-- Unsigned packages, no automatic update.
-- The application contains its own copy of the program: after a code change, you must rebuild and reinstall.
+- Unsigned packages.
+- Automatic updates need Git. They follow `main`, not the releases: a change that starts but behaves badly reaches you too.
+- Signing in to GitHub from the Settings page relies on Git Credential Manager, included in Git for Windows. It is not covered by the automatic checks.
 - 4K screen without a graphics card: 22 to 31 frames per second instead of 60. Lowering the resolution was tried and is even slower.
 - Display preferences depend on the port; a port that is permanently taken makes them revert to the original values.
 - Multiple screens: returning from an unplugged screen is tested by calculation, not on hardware.

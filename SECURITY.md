@@ -34,7 +34,7 @@ Please wait for the fix before you publish details. We credit you in the advisor
 | Version | Security fixes |
 | --- | --- |
 | Latest commit on `main` | Yes |
-| 1.0.x | Yes, delivered on `main` |
+| 1.1.x | Yes, delivered on `main`; the desktop application installs them by itself |
 | Anything older | No, please update |
 
 ## Scope

@@ -4,16 +4,20 @@
  * Ordre voulu : fenêtre noire → écran de lancement (fichier local) → serveur en processus séparé → interface chargée
  * sous l'écran de lancement → l'écran se retire. Rien de lent ne tourne ici : ce fil ne fait que relayer des messages.
  */
-import { app, BrowserWindow, WebContentsView, Menu, Notification, Tray, clipboard, dialog, ipcMain, nativeTheme, screen, session, shell, utilityProcess } from 'electron';
+import { app, BrowserWindow, WebContentsView, Menu, Notification, Tray, clipboard, dialog, ipcMain, nativeTheme, powerMonitor, screen, session, shell, utilityProcess } from 'electron';
+import { execFile } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Settings, isWorkspace, prepareWorkspace, visibleBounds } from './settings.js';
 import { launcherRoot, planRepair } from './shortcuts.js';
 import { text } from './strings.js';
+import { REPOSITORY, Updater, Versions } from './updates.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = app.isPackaged ? path.join(process.resourcesPath, 'server') : path.resolve(HERE, '..');
+// Version livrée avec l'installeur : serveur à côté de l'archive. Version reçue par mise à jour : dépôt complet, `desktop/` compris.
+const ROOT = app.isPackaged && HERE === app.getAppPath() ? path.join(process.resourcesPath, 'server') : path.resolve(HERE, '..');
 const NIGHT = '#050706';
 const NIGHT_CHROME = { color: NIGHT, symbolColor: '#A6ADA8' };
 const launchedAt = process.getCreationTime() || Date.now();
@@ -33,6 +37,9 @@ let settings; let win = null; let launch = null; let server = null; let tray = n
 let state = 'starting'; // starting → ready → (failed) ; `quitting` prime sur tout
 let origin = null; let quitting = false; let owned = false; let createdEnv = null; let watch = null;
 let pageChrome = NIGHT_CHROME;
+// `off` : aucune mise à jour (développement, tests). Une autre adresse : dépôt de test.
+const UPDATE_SOURCE = process.env.AEGIS_UPDATE_SOURCE || (app.isPackaged ? REPOSITORY : 'off');
+const versions = new Versions(path.join(app.getPath('userData'), 'updates')); let updater = null;
 const queue = [];
 const t = (key, vars) => text(settings?.get('locale'), key, vars);
 
@@ -149,6 +156,8 @@ function startServer(home) {
     // Arrêt propre demandé par l'application (restauration de base) : le service repart, puis la page se recharge.
     if (code === 0 && state === 'ready') { openLaunch(); startServer(home); return; }
     const cause = failure && CAUSES.find(([re]) => re.test(`${failure.code || ''} ${failure.message}`))?.[1];
+    // Disque plein, base verrouillée… : la nouvelle version n'y est pour rien. Sinon, si elle est à l'essai, la précédente revient.
+    if (cause) versions.forgive(); else if (state !== 'ready' && rollBack()) return;
     fail(state === 'ready' ? 'service.stopped' : 'start.failed', cause || (failure ? 'start.reported' : 'service.silent'), failure?.message || logTail());
   });
 }
@@ -163,7 +172,7 @@ async function restart(dir) {
 /** Adresse numérique : « localhost » ferait d'abord essayer IPv6, où rien n'écoute (jusqu'à 300 ms perdues sous Windows). */
 function openApp(port) {
   origin = `http://127.0.0.1:${port}`; clearTimeout(watch);
-  watch = setTimeout(() => fail('page.silent', 'page.silentBody'), 45_000);
+  watch = setTimeout(() => { if (!rollBack()) fail('page.silent', 'page.silentBody'); }, 45_000);
   win.webContents.loadURL(`${origin}/`).then(() => {
     // Page chargée mais jamais déclarée prête (instance d'une autre version, erreur dans la page) : elle est montrée telle
     // quelle. L'animation ne doit rien cacher.
@@ -199,6 +208,61 @@ async function repairShortcuts() {
     }
   }
 }
+
+// --- Mises à jour -----------------------------------------------------------------------------------------------------
+function writeLog(level, message) { try { fs.mkdirSync(path.dirname(logFile()), { recursive: true }); fs.appendFileSync(logFile(), `${JSON.stringify({ ts: new Date().toISOString(), level, job: 'updates', message })}\n`); } catch { /* journal indisponible */ } }
+/** Une AppImage relancée par son chemin interne ne se trouverait plus : elle repart de son propre fichier. */
+const relaunch = () => app.relaunch(process.env.APPIMAGE ? { execPath: process.env.APPIMAGE, args: process.argv.slice(1) } : undefined);
+/** Version à l'essai qui ne démarre pas, sans cause connue côté données : la précédente revient. */
+function rollBack() {
+  if (!updater || !versions.reject()) return false;
+  writeLog('error', 'The new version does not start: back to the previous one.'); relaunch(); quit(); return true;
+}
+/** Le code de la fenêtre ne peut pas être exécuté deux fois : on vérifie au moins qu'il se lit. */
+const readable = (file) => new Promise((resolve, reject) => { execFile(process.execPath, ['--check', file], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true, timeout: 30_000 }, (err, _out, text) => (err ? reject(new Error(`${path.basename(file)}: ${String(text || err.message).trim().slice(-300)}`)) : resolve())); });
+/** Essai d'une version : son service démarre sur un dossier vide, sans réseau, et sert l'interface. Aucune donnée réelle n'est lue. */
+async function tryOut(folder) {
+  const code = path.join(folder, 'desktop');
+  for (const name of fs.readdirSync(code).filter((n) => /\.c?js$/.test(n) && n !== 'boot.js')) await readable(path.join(code, name));
+  const home = fs.mkdtempSync(path.join(app.getPath('temp'), 'aegis-check-')); const secret = () => crypto.randomBytes(24).toString('hex');
+  const env = { ...process.env, AEGIS_HOME: home, AEGIS_IGNORE_DOTENV: '1', NODE_ENV: 'development', PORT: '0', HOST: '127.0.0.1', ENABLE_LIVE_FETCH: 'false', ENABLE_SCHEDULER: 'false', SEED_DEMO_DATA: 'false', VAULT_AUTO_RELOCATE: 'false', VAULT_GIT_BACKUP: 'off', OBSIDIAN_CONFIG_PATH: 'off', DEFAULT_ADMIN_API_KEY: secret(), SESSION_SECRET: secret() };
+  for (const name of ['DB_PATH', 'OBSIDIAN_VAULT_PATH', 'VAULT_BACKUP_DIR', 'OBSIDIAN_REST_URL', 'OBSIDIAN_REST_KEY']) delete env[name];
+  return new Promise((resolve, reject) => {
+    const child = utilityProcess.fork(path.join(folder, 'desktop', 'server-process.js'), [folder, home, ''], { serviceName: 'Update check', stdio: 'ignore', cwd: home, env });
+    let verdict = new Error('no answer'); let closing = null;
+    const finish = (err) => { if (closing) return; verdict = err; child.postMessage({ type: 'shutdown' }); closing = setTimeout(() => child.kill(), 10_000); };
+    const limit = setTimeout(() => finish(new Error('the service did not start in 90 s')), 90_000);
+    child.on('message', (m) => {
+      if (m.type === 'failed') verdict = new Error(m.message);
+      if (m.type !== 'step' || m.id !== 'server') return;
+      const get = async (route) => { const r = await fetch(`http://127.0.0.1:${m.detail.port}${route}`, { signal: AbortSignal.timeout(20_000) }); if (!r.ok) throw new Error(`${route}: ${r.status}`); return r.text(); };
+      Promise.all(['/health', '/', '/app.js'].map(get)).then(() => finish(null), finish);
+    });
+    child.on('exit', () => {
+      clearTimeout(limit); clearTimeout(closing); try { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* dossier temporaire */ }
+      if (verdict) reject(verdict); else resolve();
+    });
+  });
+}
+let announced = false; let notice = null;
+function notifyUpdate(title, body, onClick) { if (!Notification.isSupported()) return; notice = new Notification({ title, body }); notice.on('click', onClick); notice.show(); }
+/** États qui demandent une action de l'utilisateur, et le texte qui la dit. */
+const BLOCKED = { nogit: 'update.nogit', signin: 'update.signin', installer: 'update.installer' };
+async function checkUpdates({ interactive = false } = {}) {
+  if (!updater) return;
+  const status = await updater.check({ interactive }); if (quitting) return;
+  if (status === 'ready' && !announced) { announced = true; notifyUpdate(t('update.ready'), t('update.readyBody', { title: updater.summary().pending?.title || '' }), applyUpdate); }
+  // Ce qui demande une action (Git absent, compte non connecté, nouvel installeur) est dit une seule fois ; le détail reste dans les Paramètres.
+  else if (BLOCKED[status] && settings.get('updateNotice') !== status) { settings.set({ updateNotice: status }); notifyUpdate(t('update.blocked'), t(BLOCKED[status]), show); }
+  else if (['latest', 'ready'].includes(status) && settings.get('updateNotice')) settings.set({ updateNotice: null });
+}
+function startUpdates() {
+  if (UPDATE_SOURCE === 'off') return;
+  updater = new Updater({ versions, tryOut, source: UPDATE_SOURCE, log: writeLog });
+  const auto = () => { if (settings.get('updates') && !quitting) checkUpdates(); };
+  setTimeout(auto, Number(process.env.AEGIS_UPDATE_DELAY_MS) || 20_000); setInterval(auto, 10 * 60_000); powerMonitor.on('resume', () => setTimeout(auto, 15_000));
+}
+function applyUpdate() { if (quitting || !versions.read().pending) return false; relaunch(); quit(); return true; }
 
 // --- Fenêtre --------------------------------------------------------------------------------------------------------
 function createWindow() {
@@ -249,6 +313,8 @@ function openExternal(url) { try { if (['https:', 'http:', 'obsidian:'].includes
 
 function show() {
   if (!win) return;
+  // Fenêtre rouverte depuis l'arrière-plan : c'est le bon moment pour passer à la nouvelle version, rien n'est en cours à l'écran.
+  if (updater && state === 'ready' && !win.isVisible() && applyUpdate()) { if (Notification.isSupported()) new Notification({ title: 'AEGIS', body: t('update.applying') }).show(); return; }
   if (win.isMinimized()) win.restore();
   win.show(); win.focus();
 }
@@ -269,7 +335,8 @@ function labelTray() {
 }
 function quit() {
   if (quitting) return;
-  quitting = true;
+  quitting = true; updater?.close();
+  if (state === 'starting') versions.forgive();
   if (server && owned) {
     server.postMessage({ type: 'shutdown' });
     win?.hide();
@@ -293,6 +360,9 @@ async function act(id) {
   if (id === 'log') return shell.openPath(logFile());
   if (id === 'data') return shell.openPath(resolveWorkspace() || app.getPath('home'));
   if (id === 'quit') return quit();
+  if (id === 'update-check') return checkUpdates();
+  if (id === 'update-signin') return checkUpdates({ interactive: true });
+  if (id === 'update-apply') return applyUpdate();
   if (id === 'retry') return restart(resolveWorkspace());
   if (id === 'here') return useWorkspace(resolveWorkspace());
   if (id === 'create') return useWorkspace(defaultWorkspace());
@@ -301,7 +371,7 @@ async function act(id) {
     if (!dir) { if (!server) (resolveWorkspace() ? fail('folder.none', 'folder.noneBody') : askWorkspace()); return null; }
     if (!server) return useWorkspace(dir);
     if (!isWorkspace(dir)) prepareWorkspace(dir);
-    settings.set({ workspace: dir }); app.relaunch(); return quit();
+    settings.set({ workspace: dir }); relaunch(); return quit();
   }
   return null;
 }
@@ -315,19 +385,20 @@ ipcMain.on('launch', (event, message) => {
   else if (message.type === 'done') { marks.animation = message.detail; settleApp(); }
 });
 const fromApp = (event) => win && event.sender === win.webContents && origin && event.senderFrame?.origin === origin;
-ipcMain.on('app-ready', (event, rect) => { if (fromApp(event)) appReady(rect); });
-const publicSettings = () => ({ intro: settings.get('intro'), background: settings.get('background'), workspace: resolveWorkspace(), owned, version: app.getVersion() });
+ipcMain.on('app-ready', (event, rect) => { if (fromApp(event)) { if (owned) versions.confirm(); else versions.forgive(); appReady(rect); } });
+const publicSettings = () => ({ intro: settings.get('intro'), background: settings.get('background'), workspace: resolveWorkspace(), owned, version: app.getVersion(), updates: updater ? { enabled: settings.get('updates'), ...updater.summary() } : null });
 ipcMain.handle('desktop:settings', (event) => (fromApp(event) ? publicSettings() : null));
 ipcMain.handle('desktop:update', (event, changes) => {
   if (!fromApp(event)) return null;
-  const allowed = Object.fromEntries(['intro', 'background', 'locale'].filter((k) => changes?.[k] !== undefined && changes[k] !== settings.get(k)).map((k) => [k, changes[k]]));
+  const allowed = Object.fromEntries(['intro', 'background', 'locale', 'updates'].filter((k) => changes?.[k] !== undefined && changes[k] !== settings.get(k)).map((k) => [k, changes[k]]));
   if (Object.keys(allowed).length) settings.set(allowed);
   if (allowed.locale) { buildMenu(); labelTray(); }
+  if (allowed.updates === false && updater) versions.write({ pending: null });
   const { color, symbolColor } = changes?.chrome || {}; const hex = /^#[0-9a-f]{6}$/i;
   if (hex.test(color) && hex.test(symbolColor)) { pageChrome = { color, symbolColor }; paintChrome(); }
   return publicSettings();
 });
-ipcMain.handle('desktop:act', (event, id) => (fromApp(event) && ['log', 'data', 'folder', 'quit'].includes(id) ? act(id).then(() => true) : false));
+ipcMain.handle('desktop:act', (event, id) => (fromApp(event) && ['log', 'data', 'folder', 'quit', 'update-check', 'update-signin', 'update-apply'].includes(id) ? act(id).then(() => true) : false));
 
 function writeMetrics() { if (process.env.AEGIS_METRICS) fs.writeFileSync(process.env.AEGIS_METRICS, JSON.stringify(marks, null, 2)); }
 
@@ -336,7 +407,7 @@ let reopening = false;
 app.on('second-instance', () => {
   if (!quitting) { show(); return; }
   if (reopening) return;
-  reopening = true; app.relaunch();
+  reopening = true; relaunch();
   if (Notification.isSupported()) new Notification({ title: 'AEGIS', body: t('reopening') }).show();
 });
 app.on('activate', show);
@@ -348,5 +419,5 @@ app.whenReady().then(() => {
   // Sans langue déclarée, Chromium ne télécharge aucun dictionnaire.
   session.defaultSession.setSpellCheckerLanguages([]); session.defaultSession.setSpellCheckerEnabled(false);
   buildMenu(); createWindow(); openLaunch();
-  openWorkspace(resolveWorkspace());
+  openWorkspace(resolveWorkspace()); startUpdates();
 });
