@@ -86,7 +86,7 @@ export function dateInterval(rows, statistic, { iterations, seed, blockLength = 
   return { value: statistic(rows), low: values[Math.floor(0.025 * iterations)], high: values[Math.min(iterations - 1, Math.floor(0.975 * iterations))] };
 }
 
-const average = (key) => (rows) => arithmeticMean(rows.map((r) => r[key]));
+const meanOfColumn = (key) => (rows) => arithmeticMean(rows.map((r) => r[key]));
 const rootOf = (statistic) => (rows) => Math.sqrt(statistic(rows));
 
 /** Rule fixed before the computation: a bias is declared only when the whole interval is on one side of the right value. */
@@ -113,14 +113,14 @@ export function evaluateRiskForecasts(series, options = {}) {
     const bootstrap = { iterations: o.iterations, seed: o.seed };
     const forecasts = {};
     for (const name of VOLATILITY_FORECASTS) {
-      const ratio = dateInterval(dates, rootOf(average(`${name}.variance_ratio`)), bootstrap);
-      forecasts[name] = { ratio, verdict: verdict(ratio, 1), qlike: average(`${name}.qlike`)(dates),
+      const ratio = dateInterval(dates, rootOf(meanOfColumn(`${name}.variance_ratio`)), bootstrap);
+      forecasts[name] = { ratio, verdict: verdict(ratio, 1), qlike: meanOfColumn(`${name}.qlike`)(dates),
         // Same portfolios, same dates: a negative difference is better than the page. The calmest weights are other portfolios, so no comparison.
-        qlike_minus_page: ['page_250', 'calmest_weights'].includes(name) ? null : dateInterval(dates, (rows) => average(`${name}.qlike`)(rows) - average('page_250.qlike')(rows), bootstrap) };
+        qlike_minus_page: ['page_250', 'calmest_weights'].includes(name) ? null : dateInterval(dates, (rows) => meanOfColumn(`${name}.qlike`)(rows) - meanOfColumn('page_250.qlike')(rows), bootstrap) };
     }
-    const breach = dateInterval(dates, average('breach_rate'), bootstrap);
-    const calmer = { promised: average('calmer.promised')(dates), delivered: dateInterval(dates, average('calmer.delivered'), bootstrap),
-      shortfall: dateInterval(dates, (rows) => average('calmer.delivered')(rows) - average('calmer.promised')(rows), bootstrap) };
+    const breach = dateInterval(dates, meanOfColumn('breach_rate'), bootstrap);
+    const calmer = { promised: meanOfColumn('calmer.promised')(dates), delivered: dateInterval(dates, meanOfColumn('calmer.delivered'), bootstrap),
+      shortfall: dateInterval(dates, (rows) => meanOfColumn('calmer.delivered')(rows) - meanOfColumn('calmer.promised')(rows), bootstrap) };
     bySize[size] = { forecasts, calmer, var_95: { breach_rate: breach, verdict: verdict(breach, 0.05) }, dates };
   }
   return { options: { ...o, cap }, windows: starts.length, starts, by_size: bySize };
