@@ -108,7 +108,7 @@ an order book.
   `status = 'halted'` and an explicit reason.
 - Exposure: `maxPositionWeight`, `maxGrossExposure`.
 - Metrics: total return, CAGR (if ≥ 365 days), annualized volatility (252),
-  Sharpe if a risk-free rate is provided, Sortino, Calmar, maximum drawdown and
+  Sharpe and Sortino if a risk-free rate is provided (ADR-027), Calmar, maximum drawdown and
   duration, historical 95% VaR/ES, Omega, Ulcer, exposure, cash, turnover, fees,
   slippage, orders/executions.
 

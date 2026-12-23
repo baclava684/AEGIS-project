@@ -109,14 +109,11 @@ is exactly the corresponding statistic computed on the isolated window (consiste
 `ratioStats` and `benchmarkStats`). Drawdown: equity `cumprod(1 + r)` restarting from 1 at each
 window. Without a valid benchmark, `beta` stays `null`.
 
-## 6. Difference from the Sharpe of `backtest.js`
+## 6. Same definition as the rest of AEGIS
 
-The Sharpe of `src/engine/backtest.js` is `(CAGR − rf) / volatility`: geometric numerator in
-annual percentage (computed on calendar days, `null` under one year), denominator the annualized
-**population** standard deviation. This module computes the classic **arithmetic** Sharpe
-`mean(r − rf) / stdev1 × sqrt(A)`, defined from n = 2, with no duration condition. The two are not
-comparable: a CAGR is lower than the annualized arithmetic mean by roughly `σ²/2`. `backtest.js`
-is not modified; displaying both side by side requires labelling the method.
+Since [ADR-027](adr/027-one-definition-of-sharpe-and-sortino.md), strategies, simulation, laboratory and this module share `annualizedSharpe` and
+`annualizedSortino` (`src/engine/statistics.js`). This module accepts two returns or more and a separate `mar`; the others require 20 returns and use
+the risk-free rate as threshold.
 
 ## 7. Limits
 

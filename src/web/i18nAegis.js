@@ -606,6 +606,8 @@ const ROWS = [
   ['models.curves', 'Test hors échantillon des stratégies', 'Out-of-sample strategy test'],
   ['models.curvesNote', 'Base 100 le {start}. Exécution à la séance suivante, frais et glissement déduits, {n} titres. Les quatre meilleurs ratios de Sharpe sont tracés.', 'Rebased to 100 on {start}. Next-session execution, net of fees and slippage, {n} securities. The four best Sharpe ratios are plotted.'],
   ['models.compare', 'Comparaison', 'Comparison'],
+  ['models.ratioNote', 'Sharpe et Sortino : rendement moyen au-dessus du taux sans risque, ramené à l’année. Ils peuvent être positifs alors que le rendement annuel est négatif.', 'Sharpe and Sortino: average return above the risk-free rate, annualized. They can be positive while the annual return is negative.'],
+  ['models.ratioNoteOld', 'Sharpe et Sortino calculés avec l’ancienne formule, fondée sur le rendement annuel composé. La formule actuelle donnerait des Sharpe plus élevés d’environ 0,1, sans que les stratégies soient meilleures.', 'Sharpe and Sortino computed with the earlier formula, based on the compounded annual return. The current formula would give Sharpe ratios about 0.1 higher, without any strategy being better.'],
   ['models.model', 'Modèle', 'Model'],
   ['models.kind', 'Type', 'Kind'],
   ['models.kind.strategy', 'Stratégie', 'Strategy'],

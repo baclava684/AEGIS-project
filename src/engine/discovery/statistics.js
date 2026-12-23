@@ -14,8 +14,8 @@
  */
 
 import { normalCdf } from '../quant/linalg.js';
-import { normalQuantile } from '../statistics.js';
-import { averageRanks, clamp, mean, quantile, seededRandom, spearman, standardDeviation } from './canonical.js';
+import { mean, normalQuantile, quantileLerp } from '../statistics.js';
+import { averageRanks, clamp, seededRandom, spearman, standardDeviationDdof } from './canonical.js';
 
 /**
  * Variance de long terme de Newey–West (noyau de Bartlett) sur des résidus
@@ -101,7 +101,7 @@ export function falseDiscoveryRate(pValues, { alpha = 0.05, method = 'BH' } = {}
 export function sharpeRatio(returns, { annualization = 1, riskFreePerPeriod = 0 } = {}) {
   const clean = returns.filter(Number.isFinite).map((value) => value - riskFreePerPeriod);
   if (clean.length < 3) return null;
-  const sd = standardDeviation(clean, { ddof: 1 });
+  const sd = standardDeviationDdof(clean, { ddof: 1 });
   if (!(sd > 1e-18)) return null;
   return mean(clean) / sd * Math.sqrt(annualization);
 }
@@ -117,7 +117,7 @@ export function returnMoments(returns, { minObservations = 4 } = {}) {
   const n = clean.length;
   if (n < Math.max(2, minObservations)) return null;
   const avg = mean(clean);
-  const sd = standardDeviation(clean, { ddof: 1 });
+  const sd = standardDeviationDdof(clean, { ddof: 1 });
   if (!(sd > 1e-18)) return null;
   const central = clean.map((value) => value - avg);
   const m2 = mean(central.map((value) => value ** 2));
@@ -163,7 +163,7 @@ export function expectedMaxSharpe(trialSharpes, { trialCount = null } = {}) {
   const clean = (trialSharpes || []).filter(Number.isFinite);
   const count = trialCount ?? clean.length;
   if (!(count > 1)) return 0;
-  const variance = clean.length > 1 ? standardDeviation(clean, { ddof: 1 }) ** 2 : 0;
+  const variance = clean.length > 1 ? standardDeviationDdof(clean, { ddof: 1 }) ** 2 : 0;
   return expectedMaxSharpeFromVariance(variance, count);
 }
 
@@ -333,7 +333,7 @@ export function probabilityOfBacktestOverfitting(performanceMatrix, {
     overfit_combinations: overfit,
     logits,
     mean_rank_correlation: finiteRanks.length ? mean(finiteRanks) : null,
-    median_logit: quantile(logits, 0.5),
+    median_logit: quantileLerp(logits, 0.5),
     splits: selected,
     interpretation: overfit / logits.length > 0.5 ? 'risque_eleve' : 'risque_non_dominant',
   };
@@ -391,7 +391,7 @@ export function whiteRealityCheck(performanceMatrix, {
     iterations,
     observed_max_mean: observed,
     p_value: (extreme + 1) / (iterations + 1),
-    bootstrap_quantile_95: quantile(bootstrapMaxima, 0.95),
+    bootstrap_quantile_95: quantileLerp(bootstrapMaxima, 0.95),
     significant_at_95: (extreme + 1) / (iterations + 1) <= 0.05,
   };
 }

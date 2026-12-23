@@ -8,6 +8,7 @@
  */
 import { fitMarkovRegime } from '../quant/timeseries.js';
 import { isUntrustedSource } from '../marketQuotes.js';
+import { arithmeticMean, median } from '../statistics.js';
 
 export const REGIME_VERSION = 'aegis-regime-1.0.0';
 export const REGIME_PARAMS = Object.freeze({
@@ -17,8 +18,6 @@ export const REGIME_PARAMS = Object.freeze({
   liquidity_low: 0.6, liquidity_high: 1.8,
 });
 
-const median = (v) => { const s = [...v].sort((a, b) => a - b); const m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
-const avg = (v) => v.reduce((a, b) => a + b, 0) / v.length;
 
 /** Panier choisi sur la liquidité des 20 dernières séances connues à `asOf` (choix causal). */
 export function loadBasket(db, asOf, { size = REGIME_PARAMS.basket_size, lookback = REGIME_PARAMS.lookback } = {}) {
@@ -46,14 +45,14 @@ export function basketIndex(basket) {
   const need = Math.max(REGIME_PARAMS.min_constituents, basket.size / 2);
   let level = 100;
   return [...byDate].filter(([, values]) => values.length >= need).sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([date, values]) => { const ret = avg(values); level *= 1 + ret; return { date, ret, level }; });
+    .map(([date, values]) => { const ret = arithmeticMean(values); level *= 1 + ret; return { date, ret, level }; });
 }
 
 export function rollingVol(returns, window = 20) {
   const out = [];
   for (let i = window; i <= returns.length; i += 1) {
     const w = returns.slice(i - window, i);
-    const m = avg(w);
+    const m = arithmeticMean(w);
     out.push(Math.sqrt(w.reduce((s, v) => s + (v - m) ** 2, 0) / (window - 1) * 252));
   }
   return out;
@@ -68,7 +67,7 @@ export function classifyRegime({ index, breadth, liquidityRatio, markov = null }
   if (index.length < P.min_sessions) return { regime: 'undetermined', volatility_state: 'unknown', liquidity_state: 'unknown', uncertainty: null, metrics: { sessions: index.length }, votes: null };
   const levels = index.map((p) => p.level);
   const last = levels.at(-1);
-  const trend = last / avg(levels.slice(-200)) - 1;
+  const trend = last / arithmeticMean(levels.slice(-200)) - 1;
   const ret63 = last / levels.at(-64) - 1;
   const drawdown = 1 - last / Math.max(...levels.slice(-252));
   const vols = rollingVol(index.map((p) => p.ret));
@@ -99,7 +98,7 @@ function breadthOf(basket) {
   for (const bars of basket.values()) {
     if (bars.length < 200) continue;
     n += 1;
-    if (bars.at(-1).close > avg(bars.slice(-200).map((b) => b.close))) above += 1;
+    if (bars.at(-1).close > arithmeticMean(bars.slice(-200).map((b) => b.close))) above += 1;
   }
   return n >= REGIME_PARAMS.min_constituents ? above / n : null;
 }

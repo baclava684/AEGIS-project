@@ -8,14 +8,12 @@ import { ModuleRegistry, evidence, unavailable } from './contract.js';
 import { macd, rsi, sma } from '../indicators.js';
 import { adfTest } from '../quant/timeseries.js';
 import { historicalCvar, historicalVar } from '../quant/risk.js';
-import { autocorrelation, ewmaVariance, quantile } from '../statistics.js';
+import { arithmeticMean, autocorrelation, ewmaVariance, median } from '../statistics.js';
 import { annualVolatilityPct, correlation } from '../../risk/marketFacts.js';
 
 export const UNVALIDATED_CONFIDENCE = 0.4;
 const VERSION = '1.0.0';
 const clamp = (v, lo = -1, hi = 1) => Math.max(lo, Math.min(hi, v));
-const avg = (v) => v.reduce((a, b) => a + b, 0) / v.length;
-const median = (v) => quantile(v, 0.5);
 const daysBetween = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 
 const barsReady = (ctx, n) => (ctx.bars.length < n ? unavailable('insufficient_history', { metrics: { sessions: ctx.bars.length, required: n } }) : null);
@@ -80,7 +78,7 @@ const fundamental = {
     }
     if (!parts.length) return unavailable('fundamentals_not_comparable', { evidence: ev });
     if (age > 400) return { status: 'stale', metrics: { age_days: age }, evidence: ev, warnings: ['stale_fundamentals'] };
-    return { status: 'ok', score: avg(parts), confidence: UNVALIDATED_CONFIDENCE * Math.min(1, parts.length / 3), metrics: { age_days: age, components: parts.length }, evidence: ev, warnings: [] };
+    return { status: 'ok', score: arithmeticMean(parts), confidence: UNVALIDATED_CONFIDENCE * Math.min(1, parts.length / 3), metrics: { age_days: age, components: parts.length }, evidence: ev, warnings: [] };
   },
 };
 
@@ -106,7 +104,7 @@ const sentiment = {
     // Un ton nul peut signifier « neutre » ou « non mesuré » (GDELT) : seuls les titres au ton mesuré comptent.
     const scored = ctx.news.filter((n) => Number.isFinite(n.sentiment) && n.sentiment !== 0);
     if (scored.length < 3) return unavailable('sentiment_sample_too_small', { metrics: { scored: scored.length, required: 3 } });
-    const score = clamp(avg(scored.map((n) => n.sentiment)));
+    const score = clamp(arithmeticMean(scored.map((n) => n.sentiment)));
     return {
       status: 'ok', score, confidence: UNVALIDATED_CONFIDENCE * Math.min(1, scored.length / 10),
       metrics: { scored: scored.length, unscored: ctx.news.length - scored.length },
@@ -160,7 +158,7 @@ const correlationModule = {
     if (rho === null) return unavailable('insufficient_overlap');
     const market = new Map(ctx.marketReturns.map((r) => [r.date, r.value]));
     const pairs = own.filter((r) => market.has(r.date)).map((r) => [r.value, market.get(r.date)]);
-    const sd = (v) => { const m = avg(v); return Math.sqrt(avg(v.map((x) => (x - m) ** 2))); };
+    const sd = (v) => { const m = arithmeticMean(v); return Math.sqrt(arithmeticMean(v.map((x) => (x - m) ** 2))); };
     const beta = rho * sd(pairs.map((p) => p[0])) / sd(pairs.map((p) => p[1]));
     const held = ctx.held.map((h) => ({ ticker: h.ticker, value: correlation(own, h.returns) })).filter((h) => h.value !== null).sort((a, b) => b.value - a.value);
     return {
@@ -182,7 +180,7 @@ export function corwinSchultzSpread(bars) {
     const alpha = (Math.sqrt(2 * beta) - Math.sqrt(beta)) / k - Math.sqrt(gamma / k);
     values.push(Math.max(0, 2 * (Math.exp(alpha) - 1) / (1 + Math.exp(alpha))));
   }
-  return values.length >= 15 ? avg(values) : null;
+  return values.length >= 15 ? arithmeticMean(values) : null;
 }
 
 const liquidity = {
@@ -197,7 +195,7 @@ const liquidity = {
     for (let i = 1; i < recent.length; i += 1) if (recent[i].volume > 0) amihud.push(Math.abs(recent[i].close / recent[i - 1].close - 1) / (recent[i].volume * recent[i].close) * 1e6);
     return {
       status: 'ok',
-      metrics: { median_turnover: turnover, zero_volume_share: zero, estimated_spread_bps: spread === null ? null : spread * 10_000, amihud_per_million: amihud.length ? avg(amihud) : null },
+      metrics: { median_turnover: turnover, zero_volume_share: zero, estimated_spread_bps: spread === null ? null : spread * 10_000, amihud_per_million: amihud.length ? arithmeticMean(amihud) : null },
       evidence: [price(ctx, 'median_turnover', turnover, 'EUR'), price(ctx, 'estimated_spread_bps', spread === null ? null : spread * 10_000, 'bps', 'estimated')],
       warnings: turnover < 250_000 || zero > 0.1 ? ['illiquid'] : [],
     };
@@ -222,10 +220,10 @@ const statistical = {
   analyse(ctx) {
     const missing = barsReady(ctx, 252); if (missing) return missing;
     const r = ctx.returns.slice(-252).map((x) => x.value);
-    const m = avg(r);
+    const m = arithmeticMean(r);
     const s = Math.sqrt(r.reduce((a, v) => a + (v - m) ** 2, 0) / (r.length - 1));
     if (!(s > 0)) return unavailable('no_price_variation');
-    const kurt = avg(r.map((v) => ((v - m) / s) ** 4)) - 3;
+    const kurt = arithmeticMean(r.map((v) => ((v - m) / s) ** 4)) - 3;
     let adf = null;
     try { adf = adfTest(ctx.bars.slice(-252).map((b) => Math.log(b.close)), 0.05, { maxlag: 5 }); } catch { adf = null; }
     const tMean = m / (s / Math.sqrt(r.length));

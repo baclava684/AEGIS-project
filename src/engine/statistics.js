@@ -23,6 +23,16 @@ export function mean(values) {
   return clean.length ? clean.reduce((sum, value) => sum + value, 0) / clean.length : null;
 }
 
+/**
+ * Plain mean: a missing value makes the result NaN, where `mean` skips it. For computations on complete series (risk, regime, allocation),
+ * where a hole must be seen rather than hidden.
+ */
+export function arithmeticMean(values) {
+  let sum = 0;
+  for (const value of values) sum += value;
+  return sum / values.length;
+}
+
 export function variance(values, { sample = false } = {}) {
   const clean = finiteValues(values);
   if (clean.length < 2) return null;
@@ -50,6 +60,21 @@ export function quantile(values, probability) {
   if (lower === upper) return clean[lower];
   const fraction = position - lower;
   return clean[lower] * (1 - fraction) + clean[upper] * fraction;
+}
+
+/**
+ * Same quantile, interpolated as `a + (b − a)·t` (NumPy, pandas) instead of `a·(1 − t) + b·t`. The last digit can differ: recorded studies and
+ * experiments depend on it, so both are kept.
+ */
+export function quantileLerp(values, probability) {
+  const clean = finiteValues(values).sort((left, right) => left - right);
+  if (!clean.length) return null;
+  if (clean.length === 1) return clean[0];
+  const position = (clean.length - 1) * probability;
+  const lower = Math.floor(position);
+  const upper = Math.ceil(position);
+  if (lower === upper) return clean[lower];
+  return clean[lower] + (clean[upper] - clean[lower]) * (position - lower);
 }
 
 export function median(values) {
@@ -146,6 +171,34 @@ export function downsideDeviation(returns, minimumAcceptableReturn = 0, annualiz
   if (!clean.length) return null;
   const downside = clean.map((value) => Math.min(0, value - minimumAcceptableReturn) ** 2);
   return Math.sqrt(downside.reduce((sum, value) => sum + value, 0) / clean.length) * Math.sqrt(annualization);
+}
+
+/**
+ * Sharpe and Sortino: one definition for the whole of AEGIS (ADR-027), recorded beside each result. A result without it was computed with the
+ * earlier formula, (annual growth rate − rate) / volatility, which is lower by about half the volatility.
+ */
+export const RATIO_DEFINITION = 'arithmetic-excess';
+const MIN_RATIO_OBSERVATIONS = 20;
+
+/** Annual rate in percent to rate per period, compounded. */
+export function periodicRate(annualPct, periods = TRADING_DAYS_PER_YEAR) {
+  return (1 + annualPct / 100) ** (1 / periods) - 1;
+}
+
+/** Mean return above the rate / sample standard deviation (n − 1), annualized. Null under `minObservations` or without dispersion. */
+export function annualizedSharpe(returns, { rfPerPeriod = 0, periods = TRADING_DAYS_PER_YEAR, minObservations = MIN_RATIO_OBSERVATIONS } = {}) {
+  const clean = finiteValues(returns);
+  if (clean.length < minObservations) return null;
+  const deviation = standardDeviation(clean, { sample: true });
+  return deviation > EPSILON ? (mean(clean) - rfPerPeriod) / deviation * Math.sqrt(periods) : null;
+}
+
+/** Same numerator / downside deviation: only the returns below the rate, squared, averaged over all observations. */
+export function annualizedSortino(returns, { rfPerPeriod = 0, periods = TRADING_DAYS_PER_YEAR, minObservations = MIN_RATIO_OBSERVATIONS } = {}) {
+  const clean = finiteValues(returns);
+  if (clean.length < minObservations) return null;
+  const downside = downsideDeviation(clean, rfPerPeriod);
+  return downside > EPSILON ? (mean(clean) - rfPerPeriod) * periods / (downside * Math.sqrt(periods)) : null;
 }
 
 export function autocorrelation(values, lag = 1) {

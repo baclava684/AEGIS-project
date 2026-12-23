@@ -14,7 +14,8 @@
  */
 
 import { solveLinearSystem } from '../quant/linalg.js';
-import { mean, pearson, quantile, seededRandom, spearman, standardDeviation } from './canonical.js';
+import { mean, quantileLerp } from '../statistics.js';
+import { pearson, seededRandom, spearman, standardDeviationDdof } from './canonical.js';
 
 const EPSILON = 1e-12;
 
@@ -29,10 +30,10 @@ function fitPreprocessing(X, indices, { standardize = true } = {}) {
   const scales = new Array(count).fill(1);
   for (let feature = 0; feature < count; feature += 1) {
     const values = indices.map((index) => X[index][feature]).filter(Number.isFinite);
-    medians[feature] = values.length ? quantile(values, 0.5) : 0;
+    medians[feature] = values.length ? quantileLerp(values, 0.5) : 0;
     means[feature] = values.length ? mean(values) : 0;
     if (standardize) {
-      const sd = standardDeviation(values, { ddof: 0 });
+      const sd = standardDeviationDdof(values, { ddof: 0 });
       scales[feature] = sd > EPSILON ? sd : 1;
     }
   }
@@ -454,7 +455,7 @@ export class RandomForestModel {
     this.medians_ = new Array(count).fill(0);
     for (let feature = 0; feature < count; feature += 1) {
       const values = X.map((row) => row[feature]).filter(Number.isFinite);
-      this.medians_[feature] = values.length ? quantile(values, 0.5) : 0;
+      this.medians_[feature] = values.length ? quantileLerp(values, 0.5) : 0;
     }
     const prepared = X.map((row) => row.map((value, feature) => Number.isFinite(value) ? value : this.medians_[feature]));
     const binned = prepareBins(prepared, this.bins);
@@ -520,7 +521,7 @@ export class GradientBoostingModel {
     this.medians_ = new Array(count).fill(0);
     for (let feature = 0; feature < count; feature += 1) {
       const values = X.map((row) => row[feature]).filter(Number.isFinite);
-      this.medians_[feature] = values.length ? quantile(values, 0.5) : 0;
+      this.medians_[feature] = values.length ? quantileLerp(values, 0.5) : 0;
     }
     const prepared = X.map((row) => row.map((value, feature) => Number.isFinite(value) ? value : this.medians_[feature]));
     const binned = prepareBins(prepared, this.bins);

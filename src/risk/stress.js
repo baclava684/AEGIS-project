@@ -8,6 +8,7 @@
  * Une position sans historique suffisant est comptée dans `uncovered`, jamais supposée sans risque.
  */
 import { historicalCvar, historicalVar } from '../engine/quant/risk.js';
+import { arithmeticMean, median } from '../engine/statistics.js';
 import { conditionalDrawdownAtRisk, ledoitWolfConstantCorrelation, minimumVariance } from '../engine/quant/allocation.js';
 import { annualVolatilityPct, correlation, loadBars, returnsOf } from './marketFacts.js';
 
@@ -21,15 +22,13 @@ const LOOKBACK = 500;
 const MIN_OBSERVATIONS = 100;
 
 const round = (v, d = 4) => (Number.isFinite(v) ? Number(v.toFixed(d)) : null);
-const mean = (v) => v.reduce((a, b) => a + b, 0) / v.length;
-const median = (v) => { const s = [...v].sort((a, b) => a - b); const m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
 
 /** Bêta par moindres carrés sur les dates communes ; `null` sous 100 observations. */
 export function beta(asset, market) {
   const m = new Map(market.map((r) => [r.date, r.value]));
   const pairs = asset.filter((r) => m.has(r.date)).map((r) => [m.get(r.date), r.value]);
   if (pairs.length < MIN_OBSERVATIONS) return null;
-  const mx = mean(pairs.map((p) => p[0])); const my = mean(pairs.map((p) => p[1]));
+  const mx = arithmeticMean(pairs.map((p) => p[0])); const my = arithmeticMean(pairs.map((p) => p[1]));
   const sxx = pairs.reduce((s, [x]) => s + (x - mx) ** 2, 0);
   return sxx > 0 ? pairs.reduce((s, [x, y]) => s + (x - mx) * (y - my), 0) / sxx : null;
 }
@@ -42,7 +41,7 @@ function marketProxy(db, asOf) {
     if (!byDate.has(r.date)) byDate.set(r.date, []);
     byDate.get(r.date).push(r.value);
   }
-  return [...byDate].filter(([, v]) => v.length >= Math.max(3, tickers.length / 2)).map(([date, v]) => ({ date, value: mean(v) })).sort((a, b) => a.date.localeCompare(b.date));
+  return [...byDate].filter(([, v]) => v.length >= Math.max(3, tickers.length / 2)).map(([date, v]) => ({ date, value: arithmeticMean(v) })).sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /** Rendements du portefeuille à composition actuelle, sur les dates où toutes les positions couvertes cotent. */

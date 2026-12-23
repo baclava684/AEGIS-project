@@ -26,7 +26,7 @@ import { normalQuantile } from '../statistics.js';
  * vide) ou un booléen est ignoré, jamais compté comme 0 (AGENTS.md : « null
  * jamais 0 »). Les chaînes numériques (« 0.01 ») restent acceptées, comme avant.
  */
-export function finiteValues(values) {
+export function numericValues(values) {
   return Array.from(values || [], toFiniteOrNaN).filter(Number.isFinite);
 }
 
@@ -36,14 +36,14 @@ function toFiniteOrNaN(value) {
   return Number(value);
 }
 
-export function mean(values) {
-  const clean = finiteValues(values);
+export function numericMean(values) {
+  const clean = numericValues(values);
   if (!clean.length) return null;
   return clean.reduce((sum, value) => sum + value, 0) / clean.length;
 }
 
 export function sampleVariance(values) {
-  const clean = finiteValues(values);
+  const clean = numericValues(values);
   if (clean.length < 2) return null;
   const center = clean.reduce((sum, value) => sum + value, 0) / clean.length;
   return clean.reduce((sum, value) => sum + (value - center) ** 2, 0) / (clean.length - 1);
@@ -117,10 +117,10 @@ function adjustFalseDiscoveryRate(records, { pKey, method }) {
  * `discovery/` (`neweyWestLongRunVariance`).
  */
 export function hacMeanTest(values, { maxLag = null } = {}) {
-  const sample = finiteValues(values);
+  const sample = numericValues(values);
   const n = sample.length;
-  if (n < 3) return { n, mean: n ? mean(sample) : null, standard_error: null, t_statistic: null, p_value: null, bandwidth: 0 };
-  const center = mean(sample);
+  if (n < 3) return { n, mean: n ? numericMean(sample) : null, standard_error: null, t_statistic: null, p_value: null, bandwidth: 0 };
+  const center = numericMean(sample);
   const bandwidth = Math.min(n - 1, maxLag === null ? Math.floor(4 * (n / 100) ** (2 / 9)) : Math.max(0, Math.floor(maxLag)));
   const longRunVariance = Math.max(0, neweyWestLongRunVariance(sample.map((value) => value - center), bandwidth));
   const standardError = Math.sqrt(longRunVariance / n);
@@ -147,7 +147,7 @@ export function hacMeanTest(values, { maxLag = null } = {}) {
  * essayés. Formule E[max SR] et PSR : noyau `discovery/`.
  */
 export function deflatedSharpeRatio(values, { trials = 1, benchmarkSharpe = 0 } = {}) {
-  const sample = finiteValues(values);
+  const sample = numericValues(values);
   if (sample.length < 3 || !Number.isInteger(trials) || trials < 1 || !Number.isFinite(benchmarkSharpe)) {
     return { probability: null, sharpe: null, benchmark_sharpe: null, n: sample.length, trials, reason: 'insufficient_or_invalid_inputs' };
   }
