@@ -18,7 +18,7 @@ This document lets any authorized AI understand, modify and test AEGIS **without
 | New external connector | `src/ingestion/connectors.js` (adapter + dedicated `CircuitBreaker`); network adapter in `src/ingestion/live.js` + variables in `.env.example` |
 | New Discord source | `src/engine/discordSync.js` (only `bot_official` or `authorized_export`) |
 | New terminal page / route | fragment `src/web/client/NN-*.js` (rendering), then `npm run build:client` (assembles `src/web/appClient.js`, never edit it directly) + `SPA_ROUTES` in `src/routes/spa.js` + `openapi.yaml` if there is an API |
-| New scoring rule / layer | `src/engine/pipeline.js` + `src/engine/validator.js`; statistics in `src/engine/statistics.js`, forecasting in `forecasting.js`, calibration in `calibration.js` |
+| New scoring rule / layer | `src/engine/pipeline/layers.js` (`LAYER_SIGNALS`) + `src/engine/validator.js`; order of the five stages in `src/engine/pipeline.js`; statistics in `src/engine/statistics.js`, forecasting in `forecasting.js`, calibration in `calibration.js` |
 | New Obsidian note | `src/vault/vaultClient.js` through `upsertNote()` only |
 | New periodic job | `src/scheduler/scheduler.js` (`JOB_SPECS` + idempotent handler) |
 | New AI / MCP tool | `src/mcp/tools.js` + update `MCP.md` and `openapi.yaml` |

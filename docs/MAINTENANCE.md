@@ -22,7 +22,7 @@
 | New statistic | `src/engine/statistics.js` | Pure functions, `null` if the sample is too small, test in `tests/20` |
 | Forecasting behavior | `src/engine/forecasting.js` | No data later than `now`; EWMA shared through `ewmaVariance` (do not re-code it inline) |
 | Calibration | `src/engine/calibration.js` | Strictly retrospective; `targetCoverage` bounded [0.5; 0.98] |
-| Layer score | `src/engine/pipeline.js` (`addLayer`, `DEFAULT_LAYERS` in `seed.js`) | Sector layer neutralised per ADR-013; never feed a diagnostic into the composite (ADR-010) |
+| Layer score | `src/engine/pipeline/layers.js` (`LAYER_SIGNALS`, `weighLayer`; `DEFAULT_LAYERS` in `seed.js`) | Sector layer neutralised per ADR-013; never feed a diagnostic into the composite (ADR-010) |
 | Descriptive diagnostics | `src/engine/diagnostics.js` | **Never** import pipeline/forecasting; always expose `applicable` |
 | Measurement metrics | `scripts/benchmark-algorithm.js` | Frozen seed; adding a metric = neutral control required (§4) |
 | Costs / execution | `src/engine/backtest.js`, `strategies.js`, `portfolio.js` | Fees/slippage always modeled; no real order |

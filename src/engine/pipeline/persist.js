@@ -1,0 +1,129 @@
+import { httpError } from '../../errors.js';
+import { FORECAST_MODEL } from '../forecasting.js';
+import { referenceLabel } from './forecast.js';
+
+/**
+ * Revue humaine : une prévision dégradée (couche manquante), peu confiante, ou dont la part Discord
+ * a déclenché le garde-fou §9.6 est marquée `review_flagged` jusqu'à validation explicite.
+ */
+const needsReview = ({ degraded, confidence }, { downgraded, discordShare }) => degraded || confidence < 0.45 || downgraded || discordShare > 0.35;
+
+function storeForecast(db, forecast, { nowIso }, { projection, guardrail, diagnosticFlagList }) {
+  const { changes } = db.prepare(`
+    INSERT INTO forecasts
+    (id, ticker, issued_at, horizon, target_date, reference_price, p10, p50, p90, expected_return_pct, confidence, scenarios_json, drivers_json, invalidation_json, epistemic_json, sources_json, regime, degraded, missing_layers_json, status, review_flagged, correlation_id, source, schema_version, created, updated, model_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, 1, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      issued_at=excluded.issued_at, horizon=excluded.horizon, target_date=excluded.target_date, reference_price=excluded.reference_price,
+      p10=excluded.p10, p50=excluded.p50, p90=excluded.p90, expected_return_pct=excluded.expected_return_pct,
+      confidence=excluded.confidence, scenarios_json=excluded.scenarios_json, drivers_json=excluded.drivers_json,
+      invalidation_json=excluded.invalidation_json, epistemic_json=excluded.epistemic_json, sources_json=excluded.sources_json,
+      degraded=excluded.degraded, missing_layers_json=excluded.missing_layers_json, review_flagged=excluded.review_flagged,
+      correlation_id=excluded.correlation_id, source=excluded.source, updated=excluded.updated,
+      model_json=excluded.model_json
+    WHERE forecasts.status = 'open'
+  `).run(
+    forecast.id, forecast.ticker, forecast.issued_at, forecast.horizon, forecast.target_date,
+    forecast.reference_price, forecast.p10, forecast.p50, forecast.p90, forecast.expected_return_pct,
+    forecast.confidence, JSON.stringify(forecast.scenarios), JSON.stringify(forecast.drivers),
+    JSON.stringify(forecast.invalidation), JSON.stringify(forecast.epistemic), JSON.stringify(forecast.sources),
+    forecast.regime, forecast.degraded ? 1 : 0, JSON.stringify(forecast.missing_layers),
+    needsReview(forecast, guardrail) ? 1 : 0, forecast.correlation_id, forecast.source, nowIso, nowIso,
+    JSON.stringify({ ...projection.model, mean_return_pct: projection.mean_return_pct, market_regime: forecast.market_regime, calibration_scope: forecast.calibration_scope, diagnostic_flags: diagnosticFlagList }),
+  );
+  if (changes === 0) throw httpError(409, 'The forecast was resolved during the analysis; rerun the pipeline.');
+}
+
+function storeRecommendation(db, recommendation, { nowIso }) {
+  const { changes } = db.prepare(`
+    INSERT INTO recommendations
+    (id, ticker, forecast_id, action, conviction, thesis, arguments_json, risks_json, potential_json, expected_return, volatility, sector_comparison_json, invalidation_level, review_date, data_sources_json, status, source, schema_version, created, updated)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_cours', ?, 1, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      forecast_id=excluded.forecast_id, action=excluded.action, conviction=excluded.conviction, thesis=excluded.thesis,
+      arguments_json=excluded.arguments_json, risks_json=excluded.risks_json, potential_json=excluded.potential_json,
+      expected_return=excluded.expected_return, volatility=excluded.volatility, sector_comparison_json=excluded.sector_comparison_json,
+      invalidation_level=excluded.invalidation_level, review_date=excluded.review_date, data_sources_json=excluded.data_sources_json,
+      source=excluded.source, updated=excluded.updated
+    WHERE recommendations.status = 'en_cours'
+  `).run(
+    recommendation.id, recommendation.ticker, recommendation.forecast_id, recommendation.action,
+    recommendation.conviction, recommendation.thesis, JSON.stringify(recommendation.arguments),
+    JSON.stringify(recommendation.risks), JSON.stringify(recommendation.potential),
+    recommendation.expected_return, recommendation.volatility, JSON.stringify(recommendation.sector_comparison),
+    recommendation.invalidation_level, recommendation.review_date, JSON.stringify(recommendation.data_sources),
+    recommendation.source, nowIso, nowIso,
+  );
+  if (changes === 0) throw httpError(409, 'The recommendation was closed during the analysis; rerun the pipeline.');
+}
+
+/** PERSIST, base de données : la prévision et sa recommandation sont enregistrées ensemble, ou pas du tout. */
+export function storeDecision(db, run, { forecast, recommendation, projection, diagnosticFlagList }) {
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    storeForecast(db, forecast, run, { projection, guardrail: recommendation.guardrail, diagnosticFlagList });
+    storeRecommendation(db, recommendation, run);
+    db.exec('COMMIT;');
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  }
+}
+
+/** PERSIST, mémoire durable : note de la prévision. */
+export function forecastNote(filename, run, { forecast, recommendation, vaultContext, market, analysis, outlook }) {
+  const { ticker, horizon, nowIso, company } = run;
+  const { p10, p50, p90 } = forecast;
+  const { reference, refPrice, marketFeatures, quoteRes } = market;
+  const { projection, calibration } = outlook;
+  return {
+    id: forecast.id,
+    type: 'forecast',
+    ticker,
+    filename,
+    status: 'open',
+    confidence: forecast.confidence,
+    links: [ticker, recommendation.id],
+    tags: ['prevision', ticker.toLowerCase(), horizon.toLowerCase()],
+    source: { name: forecast.source, url: null, retrieved_at: nowIso },
+    autoBody: `# Forecast ${ticker} (${horizon})
+
+## Context (vault consulted at ${vaultContext.read_at})
+- Linked notes read before analysis: **${vaultContext.total_related_notes}** (including ${vaultContext.lessons.length} lesson(s)).
+- ${referenceLabel(reference, run, 'Unattested')} ref. price on ${reference.date} (source ${reference.source || 'unknown'}): **${refPrice} ${company.currency}** → P10 **${p10}** · P50 **${p50}** (${forecast.expected_return_pct}%) · P90 **${p90}**.
+- Confidence: **${forecast.confidence}** · Degraded mode: ${forecast.degraded ? `YES (${[...forecast.missing_layers, ...quoteRes.sourcesDown].join(', ')})` : 'no'}.
+- Model: **${FORECAST_MODEL.name} v${FORECAST_MODEL.version}** · Student-t ${projection.model.degrees_of_freedom} df · data quality ${(marketFeatures.quality.score * 100).toFixed(0)}% · layer coverage ${(analysis.signalCoverage * 100).toFixed(0)}%.
+- Calibration: ${calibration.scope} (${calibration.n} attested outcome(s), weight ${(projection.model.calibration_weight * 100).toFixed(0)}%) · interval scale ${projection.model.interval_scale_applied}.
+- Invalidation: ${forecast.invalidation[0].condition}.
+
+## Layers & weights
+${forecast.drivers.map((d) => `- **${d.layer}** (weight ${d.weight}, dir ${d.direction}): ${d.label}`).join('\n')}`,
+  };
+}
+
+/** PERSIST, mémoire durable : note de la recommandation. */
+export function recommendationNote(filename, { ticker, nowIso }, { forecast, recommendation }) {
+  return {
+    id: recommendation.id,
+    type: 'recommendation',
+    ticker,
+    filename,
+    status: 'en_cours',
+    confidence: recommendation.conviction,
+    links: [ticker, forecast.id],
+    tags: ['recommandation', recommendation.action, ticker.toLowerCase()],
+    source: { name: recommendation.source, url: null, retrieved_at: nowIso },
+    autoBody: `# Recommendation ${ticker}: ${recommendation.action.toUpperCase()}
+
+## Thesis
+${recommendation.thesis}
+
+## Tagged arguments
+${recommendation.arguments.map((a) => `- **[${a.tag}]** ${a.text} _(${a.source}, ${a.date})_`).join('\n')}
+
+## Safeguards
+- Invalidation: ${recommendation.invalidation_level}
+- Mandatory review date: ${recommendation.review_date}
+- Linked forecast: [[${forecast.id}]]`,
+  };
+}
