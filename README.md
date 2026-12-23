@@ -8,7 +8,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/status-work_in_progress-orange" alt="Status: work in progress">
-  <img src="https://img.shields.io/badge/version-1.0.0-2FAE78" alt="Version 1.0.0">
+  <img src="https://img.shields.io/badge/version-1.0.1-2FAE78" alt="Version 1.0.1">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2FAE78" alt="MIT license"></a>
   <a href="https://github.com/baclava684/AEGIS-project/actions/workflows/ci.yml"><img src="https://github.com/baclava684/AEGIS-project/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
   <img src="https://img.shields.io/badge/platforms-Windows_%7C_Linux_%7C_macOS-2FAE78" alt="Runs from source on Windows, Linux and macOS">
@@ -24,11 +24,11 @@
 <p align="center"><sub><a href="https://github.com/baclava684/AEGIS-project/raw/main/assets/promo.mp4"><strong>▶ Download the video with sound</strong></a> (44 s, 8 MB). Real screens in demo mode: every price and forecast is fictitious.</sub></p>
 
 <p align="center">
-  <a href="https://github.com/baclava684/AEGIS-project/releases/download/v1.0.0/AEGIS-Setup-1.0.0.exe"><img src="https://img.shields.io/badge/⬇_Download_for_Windows-0F7A50?style=for-the-badge" height="42" alt="Download AEGIS for Windows"></a>
-  <a href="https://github.com/baclava684/AEGIS-project/releases/download/v1.0.0/AEGIS-1.0.0.AppImage"><img src="https://img.shields.io/badge/⬇_Download_for_Linux-0F7A50?style=for-the-badge" height="42" alt="Download AEGIS for Linux"></a>
+  <a href="https://github.com/baclava684/AEGIS-project/releases/download/v1.0.1/AEGIS-Setup-1.0.1.exe"><img src="https://img.shields.io/badge/⬇_Download_for_Windows-0F7A50?style=for-the-badge" height="42" alt="Download AEGIS for Windows"></a>
+  <a href="https://github.com/baclava684/AEGIS-project/releases/download/v1.0.1/AEGIS-1.0.1.AppImage"><img src="https://img.shields.io/badge/⬇_Download_for_Linux-0F7A50?style=for-the-badge" height="42" alt="Download AEGIS for Linux"></a>
 </p>
 
-<p align="center"><sub>Windows 10 and 11 · Linux AppImage, or <a href="https://github.com/baclava684/AEGIS-project/releases/download/v1.0.0/aegis-desktop_1.0.0_amd64.deb">.deb</a> for Debian and Ubuntu · <a href="https://github.com/baclava684/AEGIS-project/releases/latest">all files and checksums</a><br>
+<p align="center"><sub>Windows 10 and 11 · Linux AppImage, or <a href="https://github.com/baclava684/AEGIS-project/releases/download/v1.0.1/aegis-desktop_1.0.1_amd64.deb">.deb</a> for Debian and Ubuntu · <a href="https://github.com/baclava684/AEGIS-project/releases/latest">all files and checksums</a><br>
 Not signed yet: Windows shows "Unknown publisher" (<a href="docs/DESKTOP.md">desktop guide</a>). macOS: use the <a href="#quick-start">quick start</a>.</sub></p>
 
 > [!IMPORTANT]
