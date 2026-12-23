@@ -23,7 +23,7 @@ if (stills.length) {
 } else {
   const mp4 = path.join(assets, 'promo.mp4');
   let last = -1;
-  await renderMedia({ ...common, codec: 'h264', crf: 20, x264Preset: 'medium', audioBitrate: '192k', imageFormat: 'jpeg', jpegQuality: 92, colorSpace: 'bt709', outputLocation: mp4, concurrency: '100%',
+  await renderMedia({ ...common, codec: 'h264', crf: 25, x264Preset: 'slower', encodingMaxRate: '4M', encodingBufferSize: '8M', audioBitrate: '160k', imageFormat: 'jpeg', jpegQuality: 92, colorSpace: 'bt709', outputLocation: mp4, concurrency: '100%',
     onProgress: ({ progress }) => { const p = Math.floor(progress * 10); if (p !== last) { last = p; console.log(`${p * 10} %`); } } });
   // Silent preview for the README: a few moments of the video, in seconds.
   const cuts = [[6.6, 8.5], [8.95, 12.3], [15.6, 17.4], [18.8, 20.6], [24.4, 27.6]];

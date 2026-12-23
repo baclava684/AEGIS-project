@@ -8,6 +8,8 @@ npm ci
 npm run render
 ```
 
+Keep `promo.mp4` under 10 MB: it is the limit for a video dropped into a GitHub comment with a free account.
+
 `npm run studio` opens the editor. `npm run render -- 12 30` renders still images at 12 s and 30 s in `out/`. `ffmpeg` must be installed. Set `CHROMIUM_PATH` to use an installed headless Chromium instead of downloading one.
 
 ## What is real

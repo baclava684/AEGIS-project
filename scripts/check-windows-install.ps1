@@ -55,6 +55,14 @@ if ($Startup) {
   $env:AEGIS_HOME = Join-Path $env:RUNNER_TEMP 'aegis-lancement'; New-Item -ItemType Directory -Force $env:AEGIS_HOME | Out-Null
   Set-Content (Join-Path $env:AEGIS_HOME '.env') "DEFAULT_ADMIN_API_KEY=$('t' * 40)`nSESSION_SECRET=$('s' * 40)`nENABLE_LIVE_FETCH=false`nENABLE_SCHEDULER=false`nPORT=3218"
   $env:AEGIS_USER_DATA = Join-Path $env:RUNNER_TEMP 'aegis-lancement-profil'; $env:AEGIS_METRICS = Join-Path $env:RUNNER_TEMP 'lancement.json'
+  # Two shortcuts made by hand before the application existed, with another icon: one whose script is gone, one of another project.
+  $folder = Split-Path $desktop; $exe = Target $desktop; $com = New-Object -ComObject WScript.Shell
+  $dead = Join-Path $folder 'Former launcher.lnk'; $other = Join-Path $folder 'Second launcher.lnk'; $renamed = Join-Path $folder 'AEGIS - other-project.lnk'
+  foreach ($case in @(@($dead, 'gone-project'), @($other, 'other-project'))) {
+    $bat = Join-Path $env:RUNNER_TEMP "$($case[1])\assets\desktop\Launcher.bat"; New-Item -ItemType File -Force $bat | Out-Null
+    $link = $com.CreateShortcut($case[0]); $link.TargetPath = $bat; $link.IconLocation = "$env:SystemRoot\System32\shell32.dll,3"; $link.Save()
+    if ($case[1] -eq 'gone-project') { Remove-Item $bat }
+  }
   $frames = New-Object Collections.ArrayList; $clock = [Diagnostics.Stopwatch]::StartNew()
   Start-Process $desktop
   while ($clock.ElapsedMilliseconds -lt 9000) {
@@ -92,7 +100,26 @@ if ($Startup) {
   $full = New-Object Drawing.Bitmap $area.Width, $area.Height; $g = [Drawing.Graphics]::FromImage($full); $g.CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size); $g.Dispose()
   if ($Captures) { $full.Save((Join-Path $Captures 'interface-windows.png')) }
   $ms = New-Object IO.MemoryStream; $full.Save($ms, [Drawing.Imaging.ImageFormat]::Jpeg); "THUMBNAIL 99999 $([Convert]::ToBase64String($ms.ToArray()))"
+  # Taskbar: across the middle of the symbol, each pixel must have one of its three colors. A blurred edge mixes two of them.
+  $want = New-Object Drawing.Bitmap (Join-Path $root 'desktop\build\icons\24x24.png'); $best = 999
+  $bar = New-Object Drawing.Bitmap $area.Width, 48; $g = [Drawing.Graphics]::FromImage($bar); $g.DrawImage($full, 0, - ($area.Height - 48), $area.Width, $area.Height); $g.Dispose()
+  $ms = New-Object IO.MemoryStream; $bar.Save($ms, [Drawing.Imaging.ImageFormat]::Png); "TASKBAR $([Convert]::ToBase64String($ms.ToArray()))"
+  $mark = $want.GetPixel(12, 12)
+  for ($y = 0; $y -le 24; $y++) { for ($x = 0; $x -le $area.Width - 24; $x++) {
+    $c = $bar.GetPixel($x + 12, $y + 12); if ([Math]::Abs($c.G - $mark.G) + [Math]::Abs($c.R - $mark.R) -gt 24) { continue }
+    $off = 0
+    for ($i = 1; $i -lt 23 -and $off -lt $best; $i++) { for ($j = 10; $j -lt 14; $j++) { $a = $want.GetPixel($i, $j); $b = $bar.GetPixel($x + $i, $y + $j); if ([Math]::Max([Math]::Max([Math]::Abs($a.R - $b.R), [Math]::Abs($a.G - $b.G)), [Math]::Abs($a.B - $b.B)) -gt 48) { $off++ } } }
+    if ($off -lt $best) { $best = $off }
+  } }
+  "Taskbar icon: $best blurred pixels of 88"
+  foreach ($i in 1..50) { if (-not (Test-Path $dead) -and (Test-Path $renamed)) { break }; Start-Sleep -Milliseconds 200 }
+  "Former shortcuts: duplicate removed $(-not (Test-Path $dead)), other project renamed $(Test-Path $renamed)"
   Get-Process AEGIS -ErrorAction SilentlyContinue | Stop-Process -Force
+  if ((Test-Path $dead) -or (Test-Path $other) -or -not (Test-Path $renamed)) { throw 'A former shortcut was not repaired.' }
+  if (-not $com.CreateShortcut($renamed).IconLocation.StartsWith($exe)) { throw "Wrong icon: $($com.CreateShortcut($renamed).IconLocation)" }
+  if (-not (Test-Path $desktop)) { throw 'The shortcut of the application disappeared.' }
+  Remove-Item $renamed
+  if ($best -gt 0) { throw 'The taskbar icon is blurred.' }
   if ($white -gt 0) { throw "$white white frame(s) at launch." }
   return
 }
