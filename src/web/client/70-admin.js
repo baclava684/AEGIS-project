@@ -54,7 +54,6 @@
           : state === 'disabled' ? 'c-chip--down' : 'c-chip--missing';
       return `<span class="c-chip ${kind}">${t(`providers.state.${state}`)}</span>`;
     };
-    const link = (url, label) => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="color:var(--text-hi);text-decoration:underline;text-underline-offset:.15em;">${esc(label)}</a>` : '');
     const render = (data) => {
       const storage = data.storage || {};
       const banner = storage.secrets_key === 'ok'
@@ -79,7 +78,7 @@
           ${data.providers.map((p) => {
             const cred = p.credential || {};
             const last = cred.last_test;
-            const links = [link(p.docs_url, t('providers.docs')), link(p.signup_url, t('providers.signup'))].filter(Boolean).join(' · ');
+            const links = [externalLink(p.docs_url, t('providers.docs')), externalLink(p.signup_url, t('providers.signup'))].filter(Boolean).join(' · ');
             return `<li class="c-card" data-provider-card="${esc(p.id)}" style="display:grid;gap:10px;align-content:start;min-width:0;">
               <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap;">
                 <h3 style="margin:0;font-size:15px;">${esc(p.name)}</h3>

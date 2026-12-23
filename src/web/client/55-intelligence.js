@@ -37,20 +37,8 @@
     ]);
     const rows = result.data || [];
     const amfRows = amfResult.data || [];
-    const amfLink = (url) => {
-      try {
-        const parsed = new URL(url);
-        return parsed.protocol === 'https:' && parsed.hostname === 'bdif.amf-france.org'
-          ? `<a href="${esc(parsed.href)}" target="_blank" rel="noopener noreferrer">${t('insider.amfPdf')}</a>` : t('common.missing');
-      } catch { return t('common.missing'); }
-    };
-    const sourceLink = (url) => {
-      try {
-        const parsed = new URL(url);
-        return parsed.protocol === 'https:' && parsed.hostname === 'www.sec.gov'
-          ? `<a href="${esc(parsed.href)}" target="_blank" rel="noopener noreferrer">${t('common.form4Link')}</a>` : t('common.missing');
-      } catch { return t('common.missing'); }
-    };
+    const amfLink = (url) => externalLink(url, t('insider.amfPdf'), { hosts: ['bdif.amf-france.org'], otherwise: t('common.missing') });
+    const sourceLink = (url) => externalLink(url, t('common.form4Link'), { hosts: ['www.sec.gov'], otherwise: t('common.missing') });
     root.innerHTML = `
       <section style="display:grid;gap:20px;">
         <h1>${t('insider.title')}</h1>

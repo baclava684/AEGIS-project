@@ -79,7 +79,6 @@ There is no complete point-in-time history: the database knows when a row was st
 |---|---|---|
 | TD-016 | No runtime dependency: the formulas are written here, so the tests carry the whole responsibility | Accepted |
 | TD-017 | The vault keeps the history; only the `HUMAN` blocks are a source of truth | Accepted |
-| TD-A1 | Admin › Providers does not check the protocol of the links it displays. They come from the code only | The check of `intelligenceSource()` is reused, with a test |
 | TD-A3 | shellcheck, actionlint and gitleaks run in CI, not in `verify:all` | Accepted |
 
 - One server, one scheduler and one writer. Leases and write fences protect the database, not effects outside it.
@@ -87,4 +86,4 @@ There is no complete point-in-time history: the database knows when a row was st
 - Nothing is deleted automatically, except old backups. `npm run db:retention-report` only measures.
 - No outside audit was made: neither security, nor legal, nor accessibility with a real screen reader. The browser checks use Chromium only.
 
-Closed: TD-015 (the repository has an MIT licence).
+Closed: TD-015 (the repository has an MIT licence), TD-A1 (every link to another site goes through `externalLink()`).
