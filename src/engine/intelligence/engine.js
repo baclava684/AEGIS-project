@@ -7,7 +7,7 @@ import { isUntrustedSource } from '../marketQuotes.js';
 import { evaluateOrder } from '../../risk/engine.js';
 import { currentPolicy } from '../../risk/policy.js';
 import { annualVolatilityPct, loadBars, marketFacts, returnsOf } from '../../risk/marketFacts.js';
-import { lastFinalDate, openPortfolio, portfolioView } from '../../paper/engine.js';
+import { committedTickers, lastFinalDate, openPortfolio, portfolioView } from '../../paper/engine.js';
 
 const MIN_UNIVERSE = 20;
 
@@ -69,7 +69,7 @@ export function computeIntelligence(db, { tickers = null, now = new Date(), regi
       news: eligible(db.prepare('SELECT date, title, source, sentiment, impact, regulation FROM news WHERE date >= ? AND substr(date, 1, 10) <= ? AND EXISTS (SELECT 1 FROM json_each(news.tickers_json) j WHERE j.value = ?) ORDER BY date DESC LIMIT 60').all(monthAgo, asOf, ticker)),
     };
     const modules = registry.list().map((m) => runModule(m, ctx));
-    const facts = marketFacts(db, ticker, { now, heldTickers: (view?.positions || []).map((p) => p.ticker) });
+    const facts = marketFacts(db, ticker, { now, heldTickers: view ? committedTickers(view) : [] });
     let risk = null;
     if (view) {
       // Contrôle à la taille maximale autorisée par ordre : si elle passe, une taille inférieure passe aussi.
