@@ -178,6 +178,12 @@ export function portfolioView(db, pf, { now = new Date() } = {}) {
   return { id: pf.id, buys_today: buysToday, cash: pf.cash, equity, positions, pending, peak_equity: pf.peak_equity, protection: pf.protection };
 }
 
+/**
+ * Titres auxquels un nouvel achat est comparé : les positions, et les achats qui attendent leur séance.
+ * @param {ReturnType<typeof portfolioView>} view
+ */
+export const committedTickers = (view) => [...new Set([...view.positions, ...view.pending.filter((o) => o.side === 'buy')].map((p) => p.ticker))];
+
 /** Contenu d'une requête : rien n'est supposé sur ses types. @param {unknown} body @returns {OrderSpec} */
 function normalizeOrder(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail('JSON object required.');
@@ -224,7 +230,7 @@ export function submitOrder(db, input, { actor, now = new Date(), origin = 'manu
     }
     const { policy, version } = currentPolicy(db);
     const view = portfolioView(db, pf, { now });
-    const facts = marketFacts(db, spec.ticker, { now, heldTickers: view.positions.map((p) => p.ticker) });
+    const facts = marketFacts(db, spec.ticker, { now, heldTickers: committedTickers(view) });
     if (!facts.known) throw fail(`Unknown stock: ${spec.ticker}.`, 404);
     // Le contrôle porte sur le prix le plus défavorable connu : un achat limite/stop au-dessus du cours compte à ce prix.
     const riskFacts = { ...facts, price: facts.price === null ? null : Math.max(facts.price, spec.limit_price || 0, spec.stop_price || 0) };

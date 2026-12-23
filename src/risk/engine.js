@@ -25,7 +25,8 @@ import { isNumber, round } from './numbers.js';
  * @property {number | null} data_age_sessions
  * @property {number | null} median_turnover
  * @property {number | null} annual_volatility_pct
- * @property {{ ticker: string, value: number } | null} max_correlation
+ * @property {{ ticker: string, value: number } | null} max_correlation la plus forte corrélation mesurée ; `null` sans aucune position comparable
+ * @property {string[]} [unmeasured_correlations] positions dont la corrélation n'est pas mesurable : elles interdisent un achat
  * @property {number | null} last_move_pct
  * @property {number} [purchase_tax_bps]
  * @property {boolean} source_ok
@@ -110,7 +111,11 @@ export function evaluateOrder({ policy, portfolio, order, market }) {
     + pendingFor((o) => (o.sector || null) === sector) + value, policy.max_sector_pct);
   const names = new Set([...portfolio.positions.map((p) => p.ticker), ...buys.map((o) => o.ticker), order.ticker]);
   check('position_count', names.size, policy.max_positions, names.size <= policy.max_positions);
-  if (market.max_correlation) check('correlation', market.max_correlation.value, policy.max_correlation, market.max_correlation.value <= policy.max_correlation);
+  // Un dépassement mesuré est montré avec sa valeur ; sinon, une seule position non comparable suffit à refuser.
+  const highest = market.max_correlation;
+  if (highest && highest.value > policy.max_correlation) check('correlation', highest.value, policy.max_correlation, false);
+  else if (market.unmeasured_correlations?.length) check('correlation', null, policy.max_correlation, false, { missing: true });
+  else if (highest) check('correlation', highest.value, policy.max_correlation, true);
   return { allowed: breaches.length === 0, breaches, checks };
 }
 

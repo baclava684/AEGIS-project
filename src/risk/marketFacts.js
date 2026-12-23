@@ -101,10 +101,13 @@ export function marketFacts(db, ticker, { now = new Date(), heldTickers = [] } =
   const turnover = recent.length >= 15 ? median(recent.map((b) => (b.volume && b.volume > 0 ? b.volume * b.close : 0))) : null;
   /** @type {{ ticker: string, value: number } | null} */
   let maxCorrelation = null;
-  for (const other of heldTickers) {
+  /** @type {string[]} */
+  const unmeasured = [];
+  for (const other of new Set(heldTickers)) {
     if (other === ticker) continue;
     const value = correlation(returns.slice(-CORR_WINDOW), returnsOf(loadBars(db, other, { asOf: today, limit: CORR_WINDOW + 1 })));
-    if (value !== null && (!maxCorrelation || value > maxCorrelation.value)) maxCorrelation = { ticker: other, value };
+    if (value === null) unmeasured.push(other);
+    else if (!maxCorrelation || value > maxCorrelation.value) maxCorrelation = { ticker: other, value };
   }
   const sector = company?.sector && company.sector !== 'Non classé' ? company.sector : null;
   const tax = purchaseTax({ ticker, isin: company?.isin }, today);
@@ -119,6 +122,7 @@ export function marketFacts(db, ticker, { now = new Date(), heldTickers = [] } =
     median_turnover: turnover,
     annual_volatility_pct: annualVolatilityPct(returns),
     max_correlation: maxCorrelation,
+    unmeasured_correlations: unmeasured,
     last_move_pct: lastReturn ? lastReturn.value * 100 : null,
     purchase_tax_bps: tax.bps,
     purchase_tax_status: tax.status,
