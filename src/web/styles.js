@@ -365,7 +365,7 @@ export const APP_CSS = `
     .c-empty { padding:18px 14px; display:grid; gap:8px; justify-items:start; }
     .c-empty strong { font-weight:600; color:var(--text-hi); }
     .c-details { border:1px solid var(--line-base); border-radius:var(--r-md); background:var(--bg-elev-1); }
-    .c-details > summary { cursor:pointer; list-style:none; display:flex; align-items:center; gap:10px; padding:10px 14px; min-height:42px; font-weight:500; }
+    .c-details > summary { cursor:pointer; list-style:none; display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:10px 14px; min-height:42px; font-weight:500; }
     .c-details > summary::-webkit-details-marker { display:none; }
     .c-details > summary::before { content:""; width:6px; height:6px; flex:none; border-right:1.5px solid var(--text-mid); border-bottom:1.5px solid var(--text-mid); transform:rotate(-45deg); transition:transform var(--dur-2) var(--ease-out-quart); }
     .c-details[open] > summary::before { transform:rotate(45deg); }
@@ -476,8 +476,8 @@ export const APP_CSS = `
     .c-splash__brand { font-family:var(--font-ui); font-weight:600; font-size:1.5rem; letter-spacing:.2em; margin-right:-.2em; }
     .c-splash__msg { font-size:13px; color:var(--text-mid); }
 
-    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration:0.01ms !important; animation:none !important; } .c-login__check circle, .c-login__check path { stroke-dashoffset:0; } }
-    [data-motion-pref="reduced"] *, [data-motion-pref="reduced"] *::before, [data-motion-pref="reduced"] *::after { transition-duration:0.01ms !important; animation:none !important; scroll-behavior:auto !important; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition:none !important; animation:none !important; } .c-login__check circle, .c-login__check path { stroke-dashoffset:0; } }
+    [data-motion-pref="reduced"] *, [data-motion-pref="reduced"] *::before, [data-motion-pref="reduced"] *::after { transition:none !important; animation:none !important; scroll-behavior:auto !important; }
     [data-motion-pref="reduced"] .c-login__check circle, [data-motion-pref="reduced"] .c-login__check path { stroke-dashoffset:0; }
     @media print { .c-header, .c-side, .c-footer, .c-degraded-banner, .c-table-tools { display:none !important; } .l-shell { display:block; } }
 `;

@@ -1,73 +1,97 @@
-/** Audit navigateur optionnel (outils installés hors dépendances runtime).
- * Voir docs/V8-VERIFICATION.md. Serveur de test isolé obligatoire, jamais production.
+#!/usr/bin/env node
+/**
+ * Browser checks on demo data: `npm run check:browser`.
+ *
+ *   npm run check:browser -- --only pages            # checks whose name contains "pages"
+ *   npm run check:browser -- --repeat 5              # five times in a row, to find an unstable check
+ *
+ * Each check receives its own AEGIS: a copy of the same demo, a free port, no network, temporary folders. Checks therefore run in parallel
+ * without sharing a session, a portfolio or a request limit. Chromium: `npx playwright-core install chromium`, or BROWSER_EXECUTABLE.
  */
+import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
-const toolsPath = process.env.BROWSER_TOOLS_PATH;
-const base = process.env.BROWSER_BASE_URL;
-if (!toolsPath || !base) throw new Error('BROWSER_TOOLS_PATH and BROWSER_BASE_URL required (isolated test instance).');
-const require = createRequire(path.resolve(toolsPath, 'package.json'));
-const { chromium: playwright } = require('playwright-core');
-const chromium = require('@sparticuz/chromium').default;
-const browser = await playwright.launch({
-  executablePath: await chromium.executablePath(), headless: true,
-  args: chromium.args.filter((arg) => !['--disable-web-security','--allow-running-insecure-content','--disable-site-isolation-trials'].includes(arg)),
-});
-const output = process.env.BROWSER_OUTPUT_DIR || 'data/research-artifacts/browser-v8';
-fs.mkdirSync(output, { recursive: true });
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
-const errors = [], checks = [];
-page.on('pageerror', (err) => errors.push(err.message));
-const assert = (ok, message) => { if (!ok) throw new Error(message); };
-let adminChecked = false;
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const option = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? fallback : process.argv[i + 1]; };
+const only = option('only', ''); const repeat = Number(option('repeat', 1)); const parallel = Number(option('parallel', Math.max(1, Math.min(4, os.availableParallelism() - 1))));
+const output = path.resolve(process.env.BROWSER_OUTPUT_DIR || path.join(os.tmpdir(), 'aegis-browser-results')); fs.mkdirSync(output, { recursive: true });
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-browser-')); const LIMIT_MS = 240_000;
+const owner = `mrd_test_${crypto.randomBytes(16).toString('hex')}`; const running = new Set();
+
+/** Every language, theme and width; visitor and owner alternate, so that each value of one meets each value of the others. */
+const COMBINATIONS = ['en', 'fr-FR'].flatMap((UI_LOCALE, l) => ['dark', 'light'].flatMap((UI_THEME, t) => ['1440', '390'].map((UI_WIDTH, w) => ({ UI_LOCALE, UI_THEME, UI_WIDTH, UI_VISITOR: String((l + t + w) % 2) }))));
+const named = (c) => `${c.UI_LOCALE.slice(0, 2)} ${c.UI_THEME} ${c.UI_WIDTH}`;
+const CHECKS = [
+  ...COMBINATIONS.map((c) => ({ name: `pages ${named(c)}`, file: 'aegis-pages.cjs', env: ({ base }) => ({ ...c, AEGIS_UI_PART: 'pages', AEGIS_UI_BASE_URL: base, AEGIS_UI_OWNER_KEY: owner }) })),
+  ...COMBINATIONS.map((c) => ({ name: `journeys ${named(c)}`, file: 'main-journeys.cjs', env: ({ base }) => ({ ...c, UI_BASE_URL: base, UI_OWNER_KEY: owner }) })),
+  { name: 'strategies', file: 'strategies-nav.cjs', env: ({ base }) => ({ NAV_UI_BASE_URL: base }) },
+  { name: 'exports', file: 'table-export.cjs', env: ({ base }) => ({ TABLE_EXPORT_BASE_URL: base }) },
+  { name: 'assistant', file: 'assistant.cjs', env: ({ base, keys }) => ({ ASSISTANT_UI_BASE_URL: base, ASSISTANT_UI_KEY: keys.analyst }) },
+  { name: 'discord import', file: 'discord-import.cjs', env: ({ base }) => ({ DISCORD_IMPORT_UI_BASE_URL: base }), args: ({ file }) => [file('analyst')] },
+  { name: 'two computers', file: 'multi-pc.cjs', env: ({ base }) => ({ MULTI_PC_BASE_URL: base }), args: ({ file }) => [file('owner'), file('analyst')] },
+  { name: 'roles', file: 'roles-admin.cjs', env: ({ base }) => ({ ROLES_UI_BASE_URL: base, ROLES_UI_OWNER_KEY: owner }) },
+  { name: 'providers', file: 'providers-admin.cjs', env: ({ base }) => ({ PROVIDERS_UI_BASE_URL: base, PROVIDERS_UI_ADMIN_KEY: owner }) },
+].filter((c) => c.name.includes(only));
+
+/** Starts AEGIS on a folder, on a port chosen by the system. */
+async function serve(dir) {
+  const child = spawn(process.execPath, [path.join(ROOT, 'src/server.js')], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, AEGIS_IGNORE_DOTENV: '1', AEGIS_HOME: dir, NODE_ENV: 'development', HOST: '127.0.0.1', PORT: '0',
+    SEED_DEMO_DATA: 'true', DEMO_SHOWCASE: 'true', ENABLE_LIVE_FETCH: 'false', ENABLE_SCHEDULER: 'false', ENABLE_LLM: 'false', DB_PATH: path.join(dir, 'aegis.db'), OBSIDIAN_VAULT_PATH: path.join(dir, 'vault'), VAULT_BACKUP_DIR: path.join(dir, 'backups'),
+    VAULT_GIT_BACKUP: 'off', VAULT_AUTO_RELOCATE: 'false', VAULT_WATCH: 'false', OBSIDIAN_CONFIG_PATH: 'off', DEFAULT_ADMIN_API_KEY: owner, SESSION_SECRET: 's'.repeat(40), PROVIDER_SECRETS_KEY: crypto.randomBytes(32).toString('hex'), SITE_URL: '', ALLOWED_HOSTS: '', TRUST_PROXY: '' } });
+  running.add(child); let log = ''; child.once('exit', () => running.delete(child));
+  const port = await new Promise((resolve, reject) => {
+    const late = setTimeout(() => reject(new Error(`AEGIS did not start in 60 s\n${log.slice(-2000)}`)), 60_000);
+    const read = (chunk) => { log += chunk; const found = /AEGIS started on http:\/\/127\.0\.0\.1:(\d+)/.exec(log); if (found) { clearTimeout(late); resolve(found[1]); } };
+    child.stdout.on('data', read); child.stderr.on('data', read); child.once('exit', (code) => { clearTimeout(late); reject(new Error(`AEGIS stopped (${code})\n${log.slice(-2000)}`)); });
+  });
+  const base = `http://127.0.0.1:${port}`;
+  for (const end = Date.now() + 60_000; ; await new Promise((r) => { setTimeout(r, 100); })) {
+    if ((await (await fetch(`${base}/health`)).json()).bootstrap === 'ready') break;
+    if (Date.now() > end) throw new Error('AEGIS did not finish its initialization in 60 s');
+  }
+  return { base, log: () => log, stop: () => new Promise((resolve) => { if (child.exitCode !== null) { resolve(); return; } child.once('exit', resolve); child.kill('SIGTERM'); setTimeout(() => child.kill('SIGKILL'), 8000).unref(); }) };
+}
+
+/** The demo is computed once, then copied. */
+async function prepare() {
+  const dir = path.join(work, 'demo'); fs.mkdirSync(dir); const server = await serve(dir); const keys = { owner };
+  for (const role of ['analyst', 'viewer']) {
+    const res = await fetch(`${server.base}/api/v1/admin/api-keys`, { method: 'POST', headers: { Authorization: `Bearer ${owner}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: role, role }) });
+    keys[role] = (await res.json()).api_key.key;
+  }
+  await server.stop(); for (const [name, key] of Object.entries(keys)) fs.writeFileSync(path.join(work, `${name}.key`), key, { mode: 0o600 });
+  return { dir, keys };
+}
+
+async function run(check, demo, round) {
+  const started = Date.now(); const dir = fs.mkdtempSync(path.join(work, 'run-')); fs.cpSync(demo.dir, dir, { recursive: true }); const server = await serve(dir);
+  const context = { base: server.base, keys: demo.keys, file: (name) => path.join(work, `${name}.key`) }; let text = '';
+  const code = await new Promise((resolve) => {
+    const child = spawn(process.execPath, [path.join(ROOT, 'tests/browser', check.file), ...(check.args?.(context) || [])], { cwd: ROOT, env: { ...process.env, BROWSER_OUTPUT_DIR: output, ...check.env(context) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    running.add(child); const add = (chunk) => { text += chunk; }; child.stdout.on('data', add); child.stderr.on('data', add);
+    const late = setTimeout(() => { text += `\nStopped after ${LIMIT_MS / 1000} s`; child.kill('SIGKILL'); }, LIMIT_MS); child.once('exit', (c) => { clearTimeout(late); running.delete(child); resolve(c ?? 1); });
+  });
+  await server.stop(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  console.log(`${code ? 'FAILED' : 'ok    '} ${check.name} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+  if (code) { const file = path.join(output, `${check.name.replaceAll(' ', '-')}-${round}.log`); fs.writeFileSync(file, `${text}\n--- AEGIS ---\n${server.log()}`); console.log(text.trim().slice(-3500)); }
+  return code === 0;
+}
+
+let failed = 0;
 try {
-  for (const theme of ['dark','light']) {
-    for (const width of [1440,390]) {
-      await page.setViewportSize({ width, height: 1000 });
-      for (const route of ['/insider','/politique','/movers','/cross-ref/AIR.PA','/recherche']) {
-        await page.goto(new URL(route,base).href);
-        await page.locator('#app-main h1').waitFor();
-        await page.locator('#app-splash').waitFor({ state:'hidden' });
-        await page.evaluate((value) => document.documentElement.setAttribute('data-theme',value), theme);
-        assert(!await page.locator('#app-main').innerText().then((text) => text.includes('API error')), `API error ${route}`);
-        const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
-        await page.evaluate(fs.readFileSync(require.resolve('axe-core/axe.min.js'),'utf8'));
-        const audit = await page.evaluate(async () => await window.axe.run(document, { runOnly:{ type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa'] } }));
-        checks.push({ theme, width, route, overflow, violations:audit.violations.map((v) => ({ id:v.id, impact:v.impact, targets:v.nodes.map((n) => n.target) })) });
-        if (width === 390 && route === '/politique' && theme === 'dark') await page.screenshot({ path:path.join(output,'politique-mobile.png'),fullPage:true });
-      }
-    }
+  if (!CHECKS.length) throw new Error(`No check is called "${only}".`);
+  const demo = await prepare();
+  for (let round = 1; round <= repeat; round += 1) {
+    const queue = [...CHECKS]; const started = Date.now(); let bad = 0;
+    await Promise.all(Array.from({ length: parallel }, async () => { for (let check = queue.shift(); check; check = queue.shift()) if (!(await run(check, demo, round))) bad += 1; }));
+    failed += bad; console.log(`Round ${round}/${repeat}: ${CHECKS.length - bad}/${CHECKS.length} checks passed in ${((Date.now() - started) / 1000).toFixed(0)} s`);
   }
-  await page.goto(new URL('/insider',base).href);
-  await page.locator('#app-splash').waitFor({state:'hidden'});
-  const toggle = page.getByRole('button',{name:'Signals',exact:true});
-  await toggle.focus(); await page.keyboard.press('Enter');
-  assert(await toggle.getAttribute('aria-expanded') === 'true','Keyboard menu closed');
-  await page.keyboard.press('Escape');
-  assert(await toggle.getAttribute('aria-expanded') === 'false','Escape does not close the menu');
-  await toggle.click(); await page.getByRole('link',{name:'Political disclosures',exact:true}).click();
-  await page.getByRole('heading',{name:'Political disclosures — documents and transactions'}).waitFor();
-  await page.getByLabel('Declarant',{exact:true}).fill('none');
-  await page.getByRole('button',{name:'Search',exact:true}).click();
-  await page.getByText('0 row(s)',{exact:false}).first().waitFor();
-  await page.goto(new URL('/cross-ref',base).href);
-  await page.getByLabel('Exact symbol').fill('AIR.PA');
-  await page.getByRole('button',{name:'Cross-reference documents'}).click();
-  await page.getByRole('heading',{name:/AIR.PA ·/}).waitFor();
-  if (process.env.BROWSER_ADMIN_KEY) {
-    await page.goto(new URL('/admin',base).href);
-    await page.getByLabel('API key',{exact:true}).fill(process.env.BROWSER_ADMIN_KEY);
-    await page.getByRole('button',{name:'Sign in',exact:true}).click();
-    await page.getByText('Pending access requests',{exact:false}).first().waitFor();
-    await page.goto(new URL('/recherche',base).href);
-    await page.getByRole('heading',{name:'Test a hypothesis'}).waitFor();
-    adminChecked = true;
-  }
-  const result = { checked_at:new Date().toISOString(),browser_version:browser.version(),checks,errors,keyboard:'passed',forms:'passed',research_admin:adminChecked?'passed':'not_checked' };
-  fs.writeFileSync(path.join(output,'results.json'),JSON.stringify(result,null,2));
-  console.log(JSON.stringify(result,null,2));
-  assert(!errors.length,'Browser JavaScript error');
-  assert(!checks.some((r) => r.overflow || r.violations.length),'Overflow or axe violation detected');
-} finally { await browser.close(); }
+} finally {
+  for (const child of running) child.kill('SIGKILL');
+  fs.rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+}
+if (failed) process.exitCode = 1;

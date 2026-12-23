@@ -106,7 +106,10 @@ export async function runLiveBackfill({
     let written = 0;
     const perTicker = {};
     const maxDateStmt = db.prepare("SELECT MAX(date) AS max_date FROM quotes_daily WHERE ticker = ? AND source NOT LIKE 'seed:%'");
+    const knownStmt = db.prepare('SELECT 1 FROM companies WHERE ticker = ?');
     const poolRes = await runBoundedPool(targetTickers, async (ticker) => {
+      // Sans société en base, aucun cours ne peut être enregistré : inutile de consommer un quota.
+      if (!knownStmt.get(ticker)) return { ticker, ok: false, provider: null, range: null, written: 0, error: 'unknown_ticker' };
       const latestReal = incremental ? maxDateStmt.get(ticker)?.max_date : null;
       const effectiveRange = incremental ? selectIncrementalRange(latestReal) : range;
       const providers = [
@@ -123,13 +126,14 @@ export async function runLiveBackfill({
           const rows = await run(ticker);
           if (Array.isArray(rows) && rows.length) {
             const bulk = bulkUpsertQuotes(db, rows, { defaultTicker: ticker });
-            return { ticker, ok: true, provider: name, range: effectiveRange, written: bulk.written, from: rows[0].date, to: rows.at(-1).date };
+            // Réponse sans aucune ligne exploitable : la source suivante est essayée.
+            if (bulk.written) return { ticker, ok: true, provider: name, range: effectiveRange, written: bulk.written, from: bulk.from, to: bulk.to };
           }
         } catch (err) {
           logger?.warn?.(`Price backfill (${name}) failed for ${ticker}`, { job: 'backfill', context: { error: safeErr(err) } });
         }
       }
-      return { ticker, ok: false, provider: null, range: effectiveRange, written: 0, error: 'indisponible' };
+      return { ticker, ok: false, provider: null, range: effectiveRange, written: 0, error: 'unavailable' };
     }, { concurrency: effConcurrency });
 
     peakConcurrency = Math.max(peakConcurrency, poolRes.stats.peak_concurrency);
@@ -310,7 +314,7 @@ export async function runLiveBackfill({
   const elapsedMs = Math.max(1, Date.now() - startedMs);
 
   return {
-    status: totalErrors > 0 && totalWritten === 0 ? 'error' : (totalErrors > 0 ? 'partial' : 'ok'),
+    status: totalErrors > 0 && totalWritten === 0 ? 'error' : (Object.values(sources).some((s) => ['error', 'partial'].includes(s.status)) ? 'partial' : 'ok'),
     started_at: startedAt,
     finished_at: new Date().toISOString(),
     tickers: targetTickers,

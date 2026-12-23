@@ -207,7 +207,7 @@ export async function runParallelByProvider(tasks, {
  * ~50× plus rapide qu'une écriture autocommit ligne à ligne.
  */
 export function bulkUpsertQuotes(db, rows, { defaultTicker = null, chunkSize = 500, now = new Date() } = {}) {
-  if (!db || !Array.isArray(rows) || !rows.length) return { written: 0, batches: 0, elapsed_ms: 0 };
+  if (!db || !Array.isArray(rows) || !rows.length) return { written: 0, from: null, to: null, batches: 0, elapsed_ms: 0 };
   const startedAt = Date.now();
   const ts = now.toISOString();
   const stmt = db.prepare(`
@@ -224,7 +224,10 @@ export function bulkUpsertQuotes(db, rows, { defaultTicker = null, chunkSize = 5
       updated = excluded.updated
   `);
 
-  let written = 0;
+  // Une date reçue deux fois ne compte que pour une ligne.
+  const stored = new Set();
+  let from = null;
+  let to = null;
   let batches = 0;
   const chunks = chunkArray(rows, chunkSize);
   for (const chunk of chunks) {
@@ -249,7 +252,9 @@ export function bulkUpsertQuotes(db, rows, { defaultTicker = null, chunkSize = 5
           ts,
           ts,
         );
-        written += 1;
+        stored.add(`${ticker}|${r.date}`);
+        if (!from || r.date < from) from = r.date;
+        if (!to || r.date > to) to = r.date;
       }
       if (ownTx) db.exec('COMMIT');
       batches += 1;
@@ -258,7 +263,7 @@ export function bulkUpsertQuotes(db, rows, { defaultTicker = null, chunkSize = 5
       throw err;
     }
   }
-  return { written, batches, elapsed_ms: Math.max(0, Date.now() - startedAt) };
+  return { written: stored.size, from, to, batches, elapsed_ms: Math.max(0, Date.now() - startedAt) };
 }
 
 /**

@@ -1,21 +1,17 @@
 // Contrôle navigateur optionnel de /alertes (instance isolée, cours fixtures « fixture:browser-check »).
-// Usage : ALERTS_UI_BASE_URL=http://127.0.0.1:3091 ALERTS_UI_KEY=<clé de test write:analyses> AXE_TOOLS_DIR=<dossier axe-core>
+// Usage : ALERTS_UI_BASE_URL=http://127.0.0.1:3091 ALERTS_UI_KEY=<clé de test write:analyses>
 //         node tests/browser/alerts.cjs [rapport.json]
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const { createRequire } = require('node:module');
-const { chromium } = require('playwright');
+const { axeSource, launch } = require('./support.cjs');
 
 const base = process.env.ALERTS_UI_BASE_URL;
 const key = process.env.ALERTS_UI_KEY;
 if (!base || !key) throw new Error('ALERTS_UI_BASE_URL and ALERTS_UI_KEY required (isolated instance).');
-const axeSource = process.env.AXE_TOOLS_DIR
-  ? fs.readFileSync(createRequire(path.join(process.env.AXE_TOOLS_DIR, 'package.json')).resolve('axe-core/axe.min.js'), 'utf8')
-  : null;
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await launch();
   const checks = [];
   const errors = [];
   let mutated = false;

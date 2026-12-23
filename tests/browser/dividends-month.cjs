@@ -1,12 +1,11 @@
 // Contrôle navigateur optionnel de la vue mensuelle des dividendes (instance isolée avec au moins une ex-date éligible
-// dans le mois courant). Usage : DIV_MONTH_UI_BASE_URL=http://127.0.0.1:3093 node tests/browser/dividends-month.cjs <dossier axe-core> [capture.png]
-const fs = require('node:fs'); const path = require('node:path'); const assert = require('node:assert/strict');
-const { createRequire } = require('node:module'); const { chromium } = require('playwright');
+// dans le mois courant). Usage : DIV_MONTH_UI_BASE_URL=http://127.0.0.1:3093 node tests/browser/dividends-month.cjs [capture.png]
+const fs = require('node:fs'); const assert = require('node:assert/strict');
+const { axeSource, launch } = require('./support.cjs');
 const base = process.env.DIV_MONTH_UI_BASE_URL;
 if (!base) throw new Error('DIV_MONTH_UI_BASE_URL required (isolated instance).');
-const axe = fs.readFileSync(createRequire(path.join(process.argv[2], 'package.json')).resolve('axe-core/axe.min.js'), 'utf8');
 (async () => {
-  const browser = await chromium.launch(); const out = [];
+  const browser = await launch(); const out = [];
   for (const width of [1440, 390]) for (const theme of ['dark', 'light']) {
     const ctx = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce' });
     const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
@@ -34,9 +33,9 @@ const axe = fs.readFileSync(createRequire(path.join(process.argv[2], 'package.js
     await page.getByRole('button', { name: 'Apply' }).click();
     await page.waitForFunction(() => document.querySelector('input[name="watchlist"]')?.checked === true && !document.getElementById('div-panel-month').hidden);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-    await page.evaluate(axe);
+    await page.evaluate(axeSource);
     const violations = await page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] })).violations.map((v) => `${v.id}:${v.nodes.length}`));
-    if (process.argv[3] && width === 1440 && theme === 'dark') await page.screenshot({ path: process.argv[3] });
+    if (process.argv[2] && width === 1440 && theme === 'dark') await page.screenshot({ path: process.argv[2] });
     out.push({ width, theme, errors, overflow, violations }); await ctx.close();
   }
   await browser.close(); console.log(JSON.stringify(out));

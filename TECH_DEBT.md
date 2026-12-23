@@ -298,6 +298,13 @@ Delivered: `writeFence.js` (AsyncLocalStorage + TEMP triggers on mutations of th
 - **Exit**: manual job documented in RUNBOOK, or a synthetic connector replaying
   captured responses.
 
+### TD-A4: laboratory, features of a single security ranked by name (P2)
+- **Description**: with only one security, `univariateFeatureTest` measures one correlation for the whole period, then `neweyWestTest` refuses it (fewer than 4
+  values). Every feature gets an empty score, and `selectFromFeatureTests` falls back to the alphabetical order.
+- **Impact**: `npm run discover` on one security keeps the first uncorrelated names, not the most useful ones. Two securities or more are not concerned,
+  as long as the cross-section has at least `minCrossSection` members (4 by default): below, the ranking is alphabetical too.
+- **Exit criteria**: rank by the measured correlation, or refuse a universe that is too small. It changes research results: to decide with an ADR.
+
 ### TD-A3: audit binaries not replayable outside CI (P3)
 - **Description**: shellcheck, local gitleaks, actionlint/zizmor cannot be
   downloaded from environments with restricted egress.

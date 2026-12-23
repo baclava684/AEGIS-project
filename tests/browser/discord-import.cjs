@@ -1,14 +1,13 @@
 // Contrôle navigateur optionnel de l'import de message Discord dans l'assistant (instance isolée, données de démonstration).
-// Usage : DISCORD_IMPORT_UI_BASE_URL=http://127.0.0.1:3093 node tests/browser/discord-import.cjs <analyst-key-file> <axe-core dir> [screenshot.png]
-const fs = require('node:fs'); const path = require('node:path'); const assert = require('node:assert/strict');
-const { createRequire } = require('node:module'); const { chromium } = require('playwright');
+// Usage : DISCORD_IMPORT_UI_BASE_URL=http://127.0.0.1:3093 node tests/browser/discord-import.cjs <analyst-key-file> [screenshot.png]
+const fs = require('node:fs'); const assert = require('node:assert/strict');
+const { axeSource, launch } = require('./support.cjs');
 const base = process.env.DISCORD_IMPORT_UI_BASE_URL;
 if (!base) throw new Error('DISCORD_IMPORT_UI_BASE_URL required (isolated instance).');
 const key = fs.readFileSync(process.argv[2], 'utf8').trim();
-const axe = fs.readFileSync(createRequire(path.join(process.argv[3], 'package.json')).resolve('axe-core/axe.min.js'), 'utf8');
 const MESSAGE = 'Gros setup momentum sur AIR.PA et $XYZW : achat à 160, stop 170, TP1 150. Garanti, to the moon ! https://example.com/chart.png <img src=x onerror=alert(1)>';
 (async () => {
-  const browser = await chromium.launch(); const out = []; let imported = false;
+  const browser = await launch(); const out = []; let imported = false;
   for (const width of [1440, 390]) for (const theme of ['dark', 'light']) {
     const ctx = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce' });
     const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
@@ -43,9 +42,9 @@ const MESSAGE = 'Gros setup momentum sur AIR.PA et $XYZW : achat à 160, stop 17
       assert.match(body, /\\<img src=x onerror=alert\(1\)\\>/, 'tag escaped in the export');
     }
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-    await page.evaluate(axe);
+    await page.evaluate(axeSource);
     const violations = await page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] })).violations.map((v) => `${v.id}:${v.nodes.length}`));
-    if (process.argv[4] && width === 1440 && theme === 'light') await page.screenshot({ path: process.argv[4], fullPage: true });
+    if (process.argv[3] && width === 1440 && theme === 'light') await page.screenshot({ path: process.argv[3], fullPage: true });
     out.push({ width, theme, errors, dialogs, overflow, violations }); await ctx.close();
   }
   await browser.close(); console.log(JSON.stringify(out));

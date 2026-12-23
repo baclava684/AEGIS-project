@@ -72,7 +72,7 @@ const ROUTES = new Map([
         const out = await ctx.ingestion.fetchConsensusQuote(t);
         results.push({ ticker: t, ok: true, status: out.consensus?.status || 'single_source', close: out.data?.close ?? null, spread_bps: out.consensus?.spread_bps ?? 0, providers_count: out.consensus?.providers_count ?? 1 });
       } catch {
-        results.push({ ticker: t, ok: false, error: 'indisponible' });
+        results.push({ ticker: t, ok: false, error: 'unavailable' });
       }
     }
     security.audit({ actor: principal.actor, action: 'quote_consensus_run', resource: rawTicker || 'watchlist', details: { tickers: targets.length } });

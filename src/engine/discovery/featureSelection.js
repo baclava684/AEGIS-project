@@ -346,7 +346,10 @@ export function fitPca(X, trainIndices, { components = 5, iterations = 200, tole
   const vectors = [];
   const eigenvalues = [];
   for (let component = 0; component < count; component += 1) {
-    let vector = new Array(featureCount).fill(1 / Math.sqrt(featureCount));
+    // Départ uniforme légèrement perturbé (graine fixe) : un départ exactement uniforme est
+    // orthogonal à certaines composantes (deux variables opposées) et ne les trouve jamais.
+    const jitter = seededRandom(component + 1);
+    let vector = Array.from({ length: featureCount }, () => (1 + 1e-3 * (jitter() - 0.5)) / Math.sqrt(featureCount));
     let eigenvalue = 0;
     for (let iteration = 0; iteration < iterations; iteration += 1) {
       const next = new Array(featureCount).fill(0);
@@ -372,7 +375,6 @@ export function fitPca(X, trainIndices, { components = 5, iterations = 200, tole
     }
     if (!vector || !(eigenvalue > tolerance)) break;
     vectors.push(vector);
-    eigenvalues.value = eigenvalues.value || [];
     eigenvalues.push(eigenvalue);
   }
   const totalVariance = covariance.reduce((sum, row, index) => sum + row[index], 0);

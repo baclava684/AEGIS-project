@@ -1,0 +1,45 @@
+// Shared by the browser checks of this folder: the browser, the accessibility engine and the rules every page must respect.
+// Playwright and axe-core are development tools: never shipped, never loaded by AEGIS.
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
+
+const axeSource = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+/** BROWSER_EXECUTABLE: a Chromium already on this machine, instead of the one installed by Playwright. */
+const launch = () => chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE || undefined });
+/** Fields of the API that a text names on purpose. */
+const API_FIELDS = new Set(['data.excluded']);
+const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+/** Page displayed with its data: no skeleton left, a title, the launch screen gone, typefaces loaded. */
+const settled = async (page) => {
+  await page.waitForFunction(() => document.querySelector('h1') && !document.querySelector('.c-skeleton, #app-main [aria-busy="true"]') && (document.getElementById('app-splash')?.hidden ?? true), null, { timeout: 20_000 });
+  await page.evaluate(() => document.fonts.ready.then(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); })));
+};
+
+/** Texts of a language, read from the application itself: a check never copies a label. */
+async function texts(locale) {
+  const { translate, I18N_CATALOG } = await import(pathToFileURL(path.resolve(__dirname, '../../src/web/i18n.js')).href);
+  return { t: (key, vars) => translate(locale, key, vars), families: new Set(Object.keys(I18N_CATALOG.en).filter((key) => key.includes('.')).map((key) => key.split('.')[0])) };
+}
+
+/** What no page may show: horizontal overflow, accessibility violation, or a text key (`warning.no_news`) in place of a missing text. */
+async function audit(page, { families = null } = {}) {
+  const issues = [];
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  if (overflow > 1) issues.push(`overflow ${overflow}px`);
+  // The status bar stays at the bottom of the screen and covers half a line there: scrolling frees it, axe does not know.
+  await page.addStyleTag({ content: '.c-footer{position:static!important}' });
+  await page.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });
+  if (!(await page.evaluate(() => Boolean(window.axe)))) await page.evaluate(axeSource);
+  const violations = await page.evaluate((tags) => window.axe.run(document, { runOnly: tags }).then((r) => r.violations.map((v) => `${v.id} (${v.impact}, ${v.nodes.length}): ${v.nodes.slice(0, 2).map((n) => n.target.join(' ')).join(' | ')}`)), WCAG);
+  issues.push(...violations);
+  if (families) {
+    // Closed sections included: their text is one click away.
+    const words = await page.evaluate(() => { const copy = document.querySelector('#app-main')?.cloneNode(true); copy?.querySelectorAll('script, style, code, pre, input, textarea').forEach((e) => e.remove()); return [...new Set(copy?.textContent.match(/(?<![\w./@-])[a-z][A-Za-z]*(?:\.[a-z_][\w]*)+(?![\w./@-])/g) || [])]; });
+    const raw = words.filter((w) => families.has(w.split('.')[0]) && !API_FIELDS.has(w)); if (raw.length) issues.push(`missing text: ${raw.join(', ')}`);
+  }
+  return issues;
+}
+
+module.exports = { chromium, launch, axeSource, settled, texts, audit, WCAG };
