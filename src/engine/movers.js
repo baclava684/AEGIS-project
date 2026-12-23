@@ -9,14 +9,14 @@ const collectedAt = (r) => (typeof r.close_verification === 'string' && /^(?:Dai
 export function computeMovers(db, { date = new Date().toISOString().slice(0, 10), limit = 20, country = null } = {}) {
   if (!isValidCivilDate(date) || !Number.isInteger(limit) || limit < 1 || limit > 100 || (country !== null && (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)))) throw new Error('Invalid date, limit or country.');
   registerSourcePolicy(db);
-  const dates = db.prepare(`SELECT DISTINCT q.date FROM quotes_daily q JOIN companies c ON c.ticker=q.ticker WHERE q.date <= ?
-    AND aegis_source_eligible(q.source)=1 ${country ? 'AND c.country=?' : ''} ORDER BY q.date DESC LIMIT 1`).get(...(country ? [date,country] : [date]));
-  const asOf = dates?.date || null;
+  // One look-up per company in the index (ticker, date). A search by date alone would read every bar of every stock: no index starts with the date.
+  const { latest: asOf } = db.prepare(`SELECT MAX((SELECT q.date FROM quotes_daily q WHERE q.ticker=c.ticker AND q.date<=?
+    AND aegis_source_eligible(q.source)=1 ORDER BY q.date DESC LIMIT 1)) AS latest FROM companies c ${country ? 'WHERE c.country=?' : ''}`).get(...(country ? [date, country] : [date]));
   const rows = asOf ? db.prepare(`
     SELECT q.*, c.name, c.currency, c.country,
       p.close AS previous_close, p.date AS previous_date, p.source AS previous_source,
       p.close_verified_at AS previous_verified_at, p.close_verification AS previous_verification
-    FROM quotes_daily q JOIN companies c ON c.ticker=q.ticker
+    FROM companies c CROSS JOIN quotes_daily q ON q.ticker=c.ticker
     LEFT JOIN quotes_daily p ON p.ticker=q.ticker AND p.date=(
       SELECT MAX(p2.date) FROM quotes_daily p2 WHERE p2.ticker=q.ticker AND p2.date<q.date
     )

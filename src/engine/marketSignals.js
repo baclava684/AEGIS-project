@@ -1,5 +1,5 @@
-import { isEligibleIntelligenceSource, registerSourcePolicy } from './sourcePolicy.js';
-import { isValidCivilDate, hasVerifiedClose } from './marketQuotes.js';
+import { registerSourcePolicy } from './sourcePolicy.js';
+import { addCalendarDays, isValidCivilDate, hasVerifiedClose } from './marketQuotes.js';
 import { standardDeviation } from './statistics.js';
 
 /**
@@ -11,6 +11,8 @@ import { standardDeviation } from './statistics.js';
 const DAY_MS = 86_400_000;
 const MAX_AGE_DAYS = 4;
 const HISTORY = 320;
+/** Observations needed for the gap, the volume and the volatility (80 returns). The yearly range is computed by the database. */
+const RECENT = 81;
 
 function invalid(message) {
   const err = new Error(message);
@@ -20,19 +22,27 @@ function invalid(message) {
 
 const daysBetween = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY_MS);
 
-/** Calcule les signaux d'un titre à partir de ses observations éligibles, de la plus récente à la plus ancienne. */
-export function signalsForSeries(rows, asOf) {
+/** Extrêmes des 365 jours qui précèdent la dernière observation, celle-ci exclue. */
+function yearlyRange([cur, ...past]) {
+  const since = cur ? addCalendarDays(cur.date, -365) : null;
+  const closes = past.filter((r) => r.date >= since).map((r) => r.close);
+  return { observations: closes.length, high: Math.max(...closes), low: Math.min(...closes) };
+}
+
+/**
+ * Calcule les signaux d'un titre à partir de ses observations éligibles, de la plus récente à la plus ancienne.
+ * `range` : extrêmes de l'année, déjà calculés par la base ; sinon tirés de `rows`.
+ */
+export function signalsForSeries(rows, asOf, range = yearlyRange(rows)) {
   const out = { high_52w: null, low_52w: null, gap: null, relative_volume: null, volatility_change: null, reasons: [] };
   if (!rows.length) { out.reasons.push('no_eligible_quote'); return out; }
   const [cur, prev] = rows;
   if (daysBetween(cur.date, asOf) > MAX_AGE_DAYS) { out.reasons.push('stale_observation'); return out; }
   // 52 semaines : observations des 365 jours précédant la dernière, au moins 200 pour conclure.
-  const window = rows.slice(1).filter((r) => daysBetween(r.date, cur.date) <= 365);
-  if (window.length >= 200) {
-    const maxPrev = Math.max(...window.map((r) => r.close));
-    const minPrev = Math.min(...window.map((r) => r.close));
-    if (cur.close > maxPrev) out.high_52w = { close: cur.close, previous_high: maxPrev, beyond_pct: (cur.close / maxPrev - 1) * 100, observations: window.length };
-    if (cur.close < minPrev) out.low_52w = { close: cur.close, previous_low: minPrev, beyond_pct: (1 - cur.close / minPrev) * 100, observations: window.length };
+  const { observations, high, low } = range;
+  if (observations >= 200) {
+    if (cur.close > high) out.high_52w = { close: cur.close, previous_high: high, beyond_pct: (cur.close / high - 1) * 100, observations };
+    if (cur.close < low) out.low_52w = { close: cur.close, previous_low: low, beyond_pct: (1 - cur.close / low) * 100, observations };
   } else out.reasons.push('history_below_200_for_52w');
   if (prev && Number.isFinite(cur.open) && cur.open > 0) {
     out.gap = { gap_pct: (cur.open / prev.close - 1) * 100, open: cur.open, previous_close: prev.close, previous_date: prev.date };
@@ -42,8 +52,8 @@ export function signalsForSeries(rows, asOf) {
     const avg = pastVol.reduce((s, v) => s + v, 0) / 20;
     if (avg > 0) out.relative_volume = { ratio: cur.volume / avg, volume: cur.volume, average_20: avg };
   } else out.reasons.push('volume_history_insufficient');
-  const closes = rows.slice(0, 81).map((r) => r.close);
-  if (closes.length === 81) {
+  const closes = rows.slice(0, RECENT).map((r) => r.close);
+  if (closes.length === RECENT) {
     const logReturns = closes.slice(0, 80).map((c, i) => Math.log(c / closes[i + 1]));
     const recent = standardDeviation(logReturns.slice(0, 20), { sample: true });
     const prior = standardDeviation(logReturns.slice(20, 80), { sample: true });
@@ -59,12 +69,15 @@ export function computeMarketSignals(db, { date, limit = 20, country = null } = 
   registerSourcePolicy(db);
   const companies = db.prepare(`SELECT ticker, name, country, currency FROM companies ${country ? 'WHERE country = ?' : ''} ORDER BY ticker`).all(...(country ? [country] : []));
   const stmt = db.prepare(`SELECT ticker, date, open, close, volume, source, close_verified_at, close_verification FROM quotes_daily
-    WHERE ticker = ? AND date <= ? AND aegis_source_eligible(source) = 1 AND close > 0 ORDER BY date DESC LIMIT ?`);
+    WHERE ticker = ? AND date <= ? AND aegis_source_eligible(source) = 1 AND close > 0 ORDER BY date DESC LIMIT ${RECENT}`);
+  const rangeStmt = db.prepare(`SELECT COUNT(*) AS observations, MAX(close) AS high, MIN(close) AS low FROM (SELECT close FROM quotes_daily
+    WHERE ticker = ? AND date < ? AND date >= ? AND aegis_source_eligible(source) = 1 AND close > 0 ORDER BY date DESC LIMIT ${HISTORY - 1})`);
   const highs = []; const lows = []; const gaps = []; const volumes = []; const vols = [];
   const coverage = { companies: companies.length, evaluated: 0, stale_or_missing: 0 };
   for (const c of companies) {
-    const rows = stmt.all(c.ticker, date, HISTORY).filter((r) => isEligibleIntelligenceSource(r.source));
-    const s = signalsForSeries(rows, date);
+    const rows = stmt.all(c.ticker, date);
+    const last = rows[0]?.date;
+    const s = signalsForSeries(rows, date, last && rangeStmt.get(c.ticker, last, addCalendarDays(last, -365)));
     if (s.reasons.includes('no_eligible_quote') || s.reasons.includes('stale_observation')) { coverage.stale_or_missing += 1; continue; }
     coverage.evaluated += 1;
     const base = { ticker: c.ticker, name: c.name, country: c.country, currency: c.currency, date: rows[0].date, source: rows[0].source, close_attested: hasVerifiedClose(rows[0]) };
