@@ -18,16 +18,18 @@
 <!-- VIDEO: after hosting the video on GitHub, paste its https://github.com/user-attachments/assets/… address alone on the next line. -->
 
 <p align="center">
-  <a href="https://github.com/baclava684/AEGIS-project/raw/main/assets/promo.mp4"><img src="assets/promo.gif" width="860" alt="Preview of the AEGIS video: the launch animation, the pages of the terminal, a P10 to P90 forecast, and a simulated order refused by the risk engine"></a>
+  <a href="https://github.com/baclava684/AEGIS-project/raw/main/assets/promo.mp4"><img src="assets/promo.webp" width="860" alt="The whole AEGIS video, without sound: the launch animation, the pages of the terminal, a P10 to P90 forecast, and a simulated order refused by the risk engine"></a>
 </p>
 
 <p align="center"><sub><a href="https://github.com/baclava684/AEGIS-project/raw/main/assets/promo.mp4"><strong>▶ Download the video with sound</strong></a> (44 s, 8 MB). Real screens in demo mode: every price and forecast is fictitious.</sub></p>
 
 <p align="center">
-  <a href="https://github.com/baclava684/AEGIS-project/releases/latest"><img src="https://img.shields.io/badge/Download_AEGIS-Windows_%7C_Linux-2FAE78?style=for-the-badge" height="42" alt="Download AEGIS for Windows or Linux"></a>
+  <a href="https://github.com/baclava684/AEGIS-project/releases/download/v1.0.0/AEGIS-Setup-1.0.0.exe"><img src="https://img.shields.io/badge/⬇_Download_for_Windows-0F7A50?style=for-the-badge" height="42" alt="Download AEGIS for Windows"></a>
+  <a href="https://github.com/baclava684/AEGIS-project/releases/download/v1.0.0/AEGIS-1.0.0.AppImage"><img src="https://img.shields.io/badge/⬇_Download_for_Linux-0F7A50?style=for-the-badge" height="42" alt="Download AEGIS for Linux"></a>
 </p>
 
-macOS has no installer yet: use the [quick start](#quick-start). The installers are not signed, so Windows shows "Unknown publisher" ([desktop guide](docs/DESKTOP.md)).
+<p align="center"><sub>Windows 10 and 11 · Linux AppImage, or <a href="https://github.com/baclava684/AEGIS-project/releases/download/v1.0.0/aegis-desktop_1.0.0_amd64.deb">.deb</a> for Debian and Ubuntu · <a href="https://github.com/baclava684/AEGIS-project/releases/latest">all files and checksums</a><br>
+Not signed yet: Windows shows "Unknown publisher" (<a href="docs/DESKTOP.md">desktop guide</a>). macOS: use the <a href="#quick-start">quick start</a>.</sub></p>
 
 > [!IMPORTANT]
 > **Work in progress.** AEGIS is a research tool, not investment advice. It has no broker connection and cannot place a real order. An integrated trading bot is planned; it is not available.
