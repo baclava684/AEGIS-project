@@ -17,7 +17,8 @@
 | [97](https://github.com/baclava684/AEGIS-project/pull/97) | "Today" in the calendars is the day of the market | Merged |
 | [98](https://github.com/baclava684/AEGIS-project/pull/98) | Two panels that never showed their data, and a check that finds them | Merged |
 | [99](https://github.com/baclava684/AEGIS-project/pull/99) | Weekly report: readable amounts | Merged |
-| [100](https://github.com/baclava684/AEGIS-project/pull/100) | On a phone, tables are read one row at a time | Open, waiting for CI |
+| [100](https://github.com/baclava684/AEGIS-project/pull/100) | On a phone, tables are read one row at a time | Merged |
+| [101](https://github.com/baclava684/AEGIS-project/pull/101) | Three Eurostat series had stopped, one of them in silence | Open, waiting for CI |
 
 Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 
@@ -28,6 +29,7 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | 85 | `verify` | A function named `average` looked like a private copy of the mean (project rule) | Renamed |
 | 86 | `verify` | `TextDecoder('windows-1252')` is wrong in Node 22.16, right in the version used locally | Own table; local checks now run on 22.16 |
 | 86 | `verify` | Test of `HEAD /health` failing at random, on `main` too | PR 88 |
+| 100 | `browser` | A button had moved under the fixed status bar, and axe counts a covered button as too small. Reproduced on purpose | The bar is moved away during the analysis, in the ten checks that did not do it |
 
 ## Conflicts resolved
 

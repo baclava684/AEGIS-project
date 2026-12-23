@@ -22,4 +22,7 @@
 | Interface | Macro signals and past ex-dates shown for the first time | 3 wrong names among about 1,400 fields read | 98 |
 | Tests | Fields read by a page and never sent by the API | New browser check, about 20 s | 98 |
 | Reports | Readable amounts, in the currency of the publication | 16400000000 → 16.4 billion EUR | 99 |
-| Interface | On a phone, tables are read one row at a time | Tables to scroll sideways at 390 px: 49 to 2 | 100 (open) |
+| Interface | On a phone, tables are read one row at a time | Tables to scroll sideways at 390 px: 49 to 2 | 100 |
+| Data | Three Eurostat series collected again | Checked on the real service: 15 observations, no failure | 101 (open) |
+| Data | A series that its source no longer updates is reported | A price index was a year old, without any warning | 101 (open) |
+| Tests | Real answers replayed for Eurostat and the OECD | 4 recorded answers | 101 (open) |

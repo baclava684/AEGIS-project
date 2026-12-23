@@ -11,6 +11,8 @@
 | Forecast jobs stop at the first failing stock | Reproduced with a stock without a price | PR 92 |
 | The Risk page freezes the server for about 0.4 s with 20 positions | Profile: many small parts, no single waste | To do: compute it in the worker, like the decisions |
 | The weekly model validation takes more than 2 minutes on 505 stocks | It lets the server answer between two stocks | To do: same worker |
+| Eurostat unemployment, inflation and price index had stopped | Real calls: empty aggregate, renamed parameter, frozen data set | PR 101 |
+| The OECD publishes no leading indicator for the euro area | 22 areas in the real answer | PR 101 |
 
 ## Checked and refuted
 

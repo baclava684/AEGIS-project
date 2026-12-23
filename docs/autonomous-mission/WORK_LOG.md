@@ -17,3 +17,7 @@
 - The same tool on the database of 505 stocks finds no other wrong name.
 - 23:05 PR 98 and 99 merged. PR 100: 49 tables to scroll sideways on a phone, now 2 (the correlation matrices).
 - A wrong guess on the way: I blamed the loading of the typefaces for a table still cut in French. Inspected, it was a label that could not wrap.
+- 23:15 Collectors called once against the real services. Eurostat: three dead series, PR 101. GLEIF, ECB, regulated information, ECB news: correct.
+- OECD: four errors 500, then none. I suspected two headers in turn; both tests were negative, and the same script works again. An outage of theirs: nothing changed in AEGIS.
+- PR 100 merged after a red check, explained in the pull request.
+- These calls use a generic client name. The very first network test of the mission, by hand, had used the public client name of AEGIS on six sites.

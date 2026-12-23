@@ -4,3 +4,5 @@
 |---|---|
 | Weekly usage allowance in its warning zone until 2026-12-26 02:00 UTC | Wake-ups may be skipped |
 | Yahoo 429, Stooq silent from this environment | Live price sources cannot be checked |
+| World Bank, New York Fed, IMF, BIS, FRED, US Treasury, AMF, CoinGecko refused by the network of this environment | Their collectors were not checked against the real services |
+| GDELT (429) and filings.xbrl.org (no answer) on 2026-12-23 | To try again later |
