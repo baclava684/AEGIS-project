@@ -9,7 +9,7 @@
 import { loadConfig } from '../src/config.js';
 import { openDatabase, closeDatabase } from '../src/db/database.js';
 import { migrateUp } from '../src/db/migrator.js';
-import { createLogger } from '../src/observability/logger.js';
+import { Logger } from '../src/logger.js';
 import { ProviderRegistry } from '../src/ingestion/providerRegistry.js';
 import { createLiveAdapters } from '../src/ingestion/live.js';
 import { IngestionService } from '../src/ingestion/connectors.js';
@@ -29,7 +29,7 @@ const concurrency = flag('concurrency') ? Math.max(1, Math.min(16, Number(flag('
 const config = loadConfig();
 const db = openDatabase(config.dbPath);
 migrateUp(db);
-const logger = createLogger({ db });
+const logger = new Logger({ db });
 
 try {
   if (diagOnly) {

@@ -27,9 +27,10 @@ function numberOrNull(value) {
  * Convertit un CSV en barres brutes.
  *
  * Les noms de colonnes sont insensibles à la casse. Alias acceptés : ticker,
- * symbol, name pour `symbol` ; adj_close est ignoré par le contrat OHLCV (les
- * ajustements doivent être une version de données explicite, pas un mélange
- * silencieux de close et adj_close).
+ * symbol, name pour `symbol`. L'ordre des noms ci-dessous fixe la priorité, jamais
+ * l'ordre des colonnes du fichier : adj_close n'est lu que si le fichier n'a pas
+ * de colonne close (les ajustements doivent être une version de données explicite,
+ * pas un mélange silencieux de close et adj_close).
  */
 export function parseMarketCsv(text, {
   symbol = null,
@@ -42,7 +43,7 @@ export function parseMarketCsv(text, {
   if (!lines.length) throw new RangeError('Empty CSV.');
   const separator = delimiter || (lines[0].includes('\t') ? '\t' : ',');
   const header = (separator === '\t' ? lines[0].split('\t') : parseCsvLine(lines[0])).map((column) => column.toLowerCase());
-  const find = (...names) => header.findIndex((column) => names.includes(column));
+  const find = (...names) => header.indexOf(names.find((name) => header.includes(name)));
   const indices = {
     date: find('date', 'datetime', 'timestamp', 'time'),
     symbol: find('symbol', 'ticker', 'name', 'asset'),
@@ -59,6 +60,7 @@ export function parseMarketCsv(text, {
   }
   const bars = [];
   const errors = [];
+  let rejected = 0;
   for (let lineIndex = 1; lineIndex < lines.length; lineIndex += 1) {
     const fields = separator === '\t' ? lines[lineIndex].split('\t').map((field) => field.trim()) : parseCsvLine(lines[lineIndex]);
     const value = (index) => index >= 0 ? fields[index] : null;
@@ -76,12 +78,13 @@ export function parseMarketCsv(text, {
       available_at: value(indices.availableAt) || null,
     };
     if (!row.symbol || !row.date || !(row.close > 0)) {
+      rejected += 1;
       if (errors.length < 20) errors.push({ line: lineIndex + 1, symbol: row.symbol || null, date: row.date || null });
       continue;
     }
     bars.push(row);
   }
-  return { bars, errors, columns: header, source, currency, timeframe };
+  return { bars, errors, rejected, columns: header, source, currency, timeframe };
 }
 
 /** Charge un CSV/JSON du disque. Les erreurs de parsing restent explicites. */
@@ -135,14 +138,14 @@ export function loadBarsFromDatabase(db, {
   return rows.map((row) => ({ ...row, timeframe, source: row.source || source }));
 }
 
-/** Résumé de provenance attaché au rapport d'ingestion. */
-export function ingestionProvenance({ format, source, path: filePath = null, rows, errors = [] }) {
+/** Résumé de provenance attaché au rapport d'ingestion. `errors` : exemples, `rejected` : nombre total. */
+export function ingestionProvenance({ format, source, path: filePath = null, rows, errors = [], rejected = errors.length }) {
   return {
     format,
     source,
     path: filePath,
     rows_read: rows,
-    rejected_or_unparseable: errors.length,
+    rejected_or_unparseable: rejected,
     error_examples: errors.slice(0, 20),
     read_at: new Date().toISOString(),
   };

@@ -100,7 +100,7 @@ function loadBars(options) {
     const parsed = loadMarketFile(options.input, { source: path.basename(options.input) });
     return {
       bars: parsed.bars,
-      provenance: ingestionProvenance({ format: parsed.format, source: parsed.source, path: parsed.path || options.input, rows: parsed.bars.length, errors: parsed.errors || [] }),
+      provenance: ingestionProvenance({ format: parsed.format, source: parsed.source, path: parsed.path || options.input, rows: parsed.bars.length, errors: parsed.errors || [], rejected: parsed.rejected }),
       dataset: { source: parsed.source, timeframe: '1d' },
     };
   }

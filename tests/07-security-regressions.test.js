@@ -254,6 +254,15 @@ test('Scheduler : start() planifie les 30 jobs, le timeout conserve le verrou ju
   }
 });
 
+test('Scheduler: runs started in the same millisecond never share an identifier', async (t) => {
+  const { ctx, tmp } = await makeCtx();
+  try {
+    const now = Date.now(); t.mock.method(Date, 'now', () => now);
+    const ids = new Set(); for (let i = 0; i < 1200; i += 1) ids.add((await ctx.scheduler.runJob('healthcheck', { customHandler: async () => ({ rows: 0 }) })).id);
+    assert.equal(ids.size, 1200);
+  } finally { ctx.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
 // ---------------------------------------------------------------------------
 // 6. Circuit breaker : HALF_OPEN ne laisse passer qu'une sonde
 // ---------------------------------------------------------------------------
