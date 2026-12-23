@@ -68,7 +68,7 @@
     "check:bias": "node scripts/audit-bias.js"
   },
   "devDependencies": {
-    "@types/node": "^22.20.8",
+    "@types/node": "^26.6.12",
     "axe-core": "4.14.1",
     "eslint": "^10.17.0",
     "fast-check": "^5.0.1",
