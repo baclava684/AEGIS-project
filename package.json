@@ -23,6 +23,7 @@
     "test:watch": "node --import ./tests/helpers/test-env.js --watch --test tests/*.test.js",
     "test:simulation": "node --import ./tests/helpers/test-env.js --test tests/35-event-simulation.test.js tests/36-research-validation.test.js tests/37-forecast-tracker.test.js",
     "benchmark:algorithm": "node scripts/benchmark-algorithm.js",
+    "benchmark:turbo": "node scripts/turbo-bench.js",
     "benchmark:discovery": "node scripts/benchmark-discovery.js",
     "benchmark:null-fpr": "node scripts/benchmark-null-fpr.js",
     "benchmark:quant-research": "node scripts/benchmark-quant-research.js",
