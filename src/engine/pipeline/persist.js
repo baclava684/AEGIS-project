@@ -6,7 +6,7 @@ import { referenceLabel } from './forecast.js';
  * Revue humaine : une prévision dégradée (couche manquante), peu confiante, ou dont la part Discord
  * a déclenché le garde-fou §9.6 est marquée `review_flagged` jusqu'à validation explicite.
  */
-const needsReview = ({ degraded, confidence }, { downgraded, discordShare }) => degraded || confidence < 0.45 || downgraded || discordShare > 0.35;
+export const needsReview = ({ degraded, confidence }, { downgraded, discordShare }) => degraded || confidence < 0.45 || downgraded || discordShare > 0.35;
 
 function storeForecast(db, forecast, { nowIso }, { projection, guardrail, diagnosticFlagList }) {
   const { changes } = db.prepare(`
