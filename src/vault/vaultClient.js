@@ -1,4 +1,3 @@
-import { displayValue } from '../valueLabels.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -6,14 +5,11 @@ import { execFileSync } from 'node:child_process';
 import { FsVaultStorage, RestVaultStorage, normalizeVaultRelPath } from './storage.js';
 import { escapeVaultStructuralMarkers } from './structural.js';
 import { autoMarkers, composeManagedNote, conflictNote, extractBlock, isUnchanged, noteLists, noteMeta, sha256, slugify, splitManagedNote } from './managedNote.js';
-import { forecastNoteName, recommendationNoteName } from './noteNames.js';
+import { COMPANY_INDEX_ID, NOTE_SECTIONS, readVaultSource } from './dbNotes.js';
 import {
   DASHBOARD_NOTE, HOME_NOTE, HUB_SPECS, NAV_FOLDER, NAV_SECTION, TEMPLATES_FOLDER, TEMPLATE_SPECS,
   classifyVaultNotes, renderDashboardsBody, renderHomeBody, renderHubBody, templateDocument, wikilink,
 } from './organisation.js';
-import { getVerifiedContributorScore } from '../engine/discord.js';
-import { latestBySeries } from '../engine/macroSnapshot.js';
-import { hasVerifiedOutcome, hasVerifiedClose, isDemoSource, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 
 export const VAULT_FOLDERS = [
   // Ajout additif (§5.11) : accueil et cartes de contenu. Les dossiers historiques ne bougent pas.
@@ -852,383 +848,25 @@ Space reserved for the user: never modified by the engine.
     // gérées sont inchangés n'est pas réécrite (ni `updated`, ni l'index) — un redémarrage
     // sur un vault à jour ne produit aucune écriture.
     const errors = [];
-    const syncUpsert = (note) => this.#syncNote((n) => this.upsertNote(n, { skipUnchanged: true }), note, errors);
+    const options = { skipUnchanged: true };
+    // Seules les actualités peuvent porter le même titre le même jour : leur nom de fichier est alors distingué.
+    const write = (note) => (note.type === 'news' ? this.#upsertWithDistinctName(note, options) : this.upsertNote(note, options));
     await this.ensureStructure();
     // Détecte également les doublons ajoutés hors de l'application depuis la dernière sync.
     await this.rebuildIndex();
-    let written = 0;
-
     // Rejouer la file persistante d'abord
     if (this.db) await this.replayQueue();
 
-    const companies = db.prepare('SELECT * FROM companies ORDER BY ticker ASC').all();
-    const strategies = db.prepare('SELECT * FROM strategies').all();
-    const newsList = db.prepare('SELECT * FROM news ORDER BY date DESC').all();
-    const forecasts = db.prepare('SELECT * FROM forecasts ORDER BY issued_at DESC').all();
-    const recos = db.prepare('SELECT * FROM recommendations ORDER BY created DESC').all();
-    const dividends = db.prepare('SELECT * FROM dividends ORDER BY ex_date DESC').all();
-    const earnings = db.prepare('SELECT * FROM earnings ORDER BY date_publication DESC').all();
-    const lessons = db.prepare('SELECT * FROM lessons ORDER BY date DESC').all();
-    const macros = db.prepare('SELECT * FROM macro_signals').all();
-    const contributors = db.prepare('SELECT * FROM contributors').all();
-    const discordFcs = db.prepare('SELECT * FROM discord_forecasts').all();
-    const reports = db.prepare('SELECT * FROM weekly_reports ORDER BY week_iso DESC').all();
-
-    // 1. Entreprises (01_Entreprises) + Index vivant
-    const indexRows = [];
-    for (const c of companies) {
-      const quoteToday = marketDate(new Date(), marketSchedule(c.ticker)?.timezone || this.timezone);
-      const latestQ = db.prepare('SELECT ticker, close, date, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date <= ? ORDER BY date DESC LIMIT 1').get(c.ticker, quoteToday);
-      const quoteLabel = latestQ && isDemoSource(latestQ.source) ? 'demo (fictitious)' : latestQ && hasVerifiedClose(latestQ) ? 'attested close' : 'not attested';
-      const coDivs = dividends.filter((d) => d.ticker === c.ticker);
-      const coFcs = forecasts.filter((f) => f.ticker === c.ticker);
-      const coRecos = recos.filter((r) => r.ticker === c.ticker);
-      const coLessons = lessons.filter((l) => l.ticker === c.ticker);
-      const exposedStrats = strategies.filter((s) => JSON.parse(s.allocations_json || '[]').some((a) => a.ticker === c.ticker));
-      const links = [
-        `SECTEUR--${slugify(c.sector)}`,
-        ...coFcs.slice(0, 3).map((f) => f.id),
-        ...coRecos.slice(0, 2).map((r) => r.id),
-        ...exposedStrats.map((s) => `STRAT--${s.slug}`),
-      ];
-      await syncUpsert({
-        id: c.id,
-        type: 'company',
-        ticker: c.ticker,
-        filename: `${c.ticker}.md`,
-        status: 'active',
-        links,
-        tags: [slugify(c.sector), c.country.toLowerCase(), 'entreprise'],
-        source: { name: c.source, url: null, retrieved_at: c.updated },
-        autoBody: `# ${c.ticker} — ${c.name}
-
-## Context
-- Sector: [[SECTEUR--${slugify(c.sector)}]] (${displayValue(c.sector)}) · Country: ${c.country} · ISIN: ${c.isin || 'unknown'}
-- Last recorded price: ${latestQ ? `${latestQ.close} ${c.currency} (${latestQ.date}, ${quoteLabel}, source ${latestQ.source})` : 'missing data'}
-- Recorded forecasts: ${coFcs.length} · Lessons learned: ${coLessons.length}
-- Exposed strategies: ${exposedStrats.map((s) => `[[STRAT--${s.slug}]]`).join(', ') || 'none'}
-
-## Dividends (announcement · ex-dividend date · payment)
-${coDivs.map((d) => `- FY${d.fiscal_year} (${displayValue(d.label)}): **${d.amount} ${d.currency}** (${d.yield_pct ?? 'N/A'} %) · status ${d.status}${isDemoSource(d.source) ? ' · demo (fictitious)' : ''} · source ${d.source} · Announcement ${d.announce_date || 'N/A'} · Ex-dividend date ${d.ex_date || 'N/A'} · Payment ${d.pay_date || 'N/A'}`).join('\n') || '- No dividend recorded.'}
-`,
-      });
-      written += 1;
-      indexRows.push(`- [[${c.ticker}]] — ${c.name} (${displayValue(c.sector)}) · ${latestQ ? `${latestQ.close} ${c.currency} (${latestQ.date}, ${quoteLabel})` : 'N/A'}`);
+    const source = readVaultSource(db, this.timezone);
+    let written = 0;
+    for (const notesOf of NOTE_SECTIONS) {
+      for (const note of notesOf(source)) {
+        await this.#syncNote(write, note, errors);
+        if (note.id !== COMPANY_INDEX_ID) written += 1;
+      }
     }
 
-    // Mettre à jour 01_Entreprises/_Index.md
-    await syncUpsert({
-      id: 'index_entreprises',
-      type: 'company',
-      folder: '01_Entreprises',
-      filename: '_Index.md',
-      sectionName: 'index',
-      status: 'active',
-      links: companies.map((c) => c.ticker),
-      tags: ['index'],
-      autoBody: `# Index of tracked companies\n\n${indexRows.join('\n')}`,
-    });
-
-    // 2. Dividendes (04_Dividendes)
-    for (const d of dividends) {
-      await syncUpsert({
-        id: d.id,
-        type: 'dividend',
-        ticker: d.ticker,
-        filename: `DIV--${d.ticker}--${d.fiscal_year}-${slugify(d.label)}${d.ex_date ? `-${d.ex_date}` : ''}.md`,
-        status: d.status,
-        links: [d.ticker],
-        tags: ['dividende', slugify(d.ticker)],
-        source: { name: d.source, url: null, retrieved_at: d.updated },
-        autoBody: `# Dividend ${d.ticker} — FY${d.fiscal_year} (${displayValue(d.label)})
-- Status: ${d.status} · source: ${d.source}${isDemoSource(d.source) ? ' · FICTITIOUS DEMO EXAMPLE' : ''}
-- Recorded amount: **${d.amount} ${d.currency}** (yield ${d.yield_pct === null ? 'missing data' : `${d.yield_pct} %`})
-- Announcement date: ${d.announce_date || 'missing data'}
-- Ex-dividend date: ${d.ex_date || 'missing data'}
-- Payment date: ${d.pay_date || 'missing data'}`,
-      });
-      written += 1;
-    }
-
-    // 3. Résultats (03_Resultats)
-    for (const e of earnings) {
-      await syncUpsert({
-        id: e.id,
-        type: 'earnings',
-        ticker: e.ticker,
-        filename: `${e.period}--${e.ticker}.md`,
-        status: 'published',
-        links: [e.ticker],
-        tags: ['resultats', slugify(e.ticker)],
-        source: { name: e.source, url: null, retrieved_at: e.date_publication },
-        autoBody: `# Earnings ${e.ticker} — ${e.period}
-- Source: ${e.source}${isDemoSource(e.source) ? ' · FICTITIOUS DEMO EXAMPLE' : ''}
-- Publication date: ${e.date_publication}
-- Revenue: ${e.revenue ?? 'null'} (estimate: ${e.revenue_est ?? 'null'})
-- FCF: ${e.fcf ?? 'null'} · Net debt: ${e.net_debt ?? 'null'} · P/E: ${e.per ?? 'null'}
-- Guidance: ${e.guidance || 'not disclosed'}`,
-      });
-      written += 1;
-    }
-
-    // 4. Macro & Secteurs (08_Macro_Secteurs)
-    const sectorsSet = new Set(companies.map((c) => c.sector));
-    // Seuls les secteurs d'au moins une société suivie ont une note : un lien vers un autre secteur
-    // serait cassé (contrôle d'intégrité). Les secteurs non suivis restent cités en texte brut.
-    const trackedSectorSlugs = new Set([...sectorsSet].map((sec) => slugify(sec)));
-    const sectorLinks = (list) => list.filter((sec) => trackedSectorSlugs.has(slugify(sec))).map((sec) => `SECTEUR--${slugify(sec)}`);
-    const sectorText = (list) => list.map((sec) => (trackedSectorSlugs.has(slugify(sec)) ? `[[SECTEUR--${slugify(sec)}]]` : `${displayValue(sec)} (untracked sector)`)).join(', ');
-    for (const sec of sectorsSet) {
-      const secCos = companies.filter((c) => c.sector === sec).map((c) => c.ticker);
-      await syncUpsert({
-        id: `sector_${slugify(sec)}`,
-        type: 'sector',
-        filename: `SECTEUR--${slugify(sec)}.md`,
-        status: 'active',
-        links: secCos,
-        tags: ['secteur', slugify(sec)],
-        autoBody: `# Sector — ${displayValue(sec)}\n\nTracked companies: ${secCos.map((t) => `[[${t}]]`).join(', ')}`,
-      });
-      written += 1;
-    }
-    // Une note par INDICATEUR (dernière période connue) : plusieurs indicateurs partagent un thème
-    // (ex. cinq taux de change « Change et liquidité »), et un signal par jour multiplierait les notes.
-    const latestByIndicator = new Map();
-    for (const m of latestBySeries(macros)) {
-      const key = slugify(m.indicator || m.theme);
-      const prev = latestByIndicator.get(key);
-      if (!prev || String(m.period) > String(prev.period)) latestByIndicator.set(key, m);
-    }
-    for (const [indicatorSlug, m] of latestByIndicator) {
-      const mSectors = JSON.parse(m.sectors_json || '[]');
-      await syncUpsert({
-        id: `macro_indicator_${indicatorSlug}`,
-        type: 'macro',
-        filename: `MACRO--${indicatorSlug}.md`,
-        status: 'active',
-        links: sectorLinks(mSectors),
-        tags: ['macro', slugify(m.theme)],
-        source: { name: m.source, url: null, retrieved_at: m.updated },
-        autoBody: `# Macro — ${m.theme}
-- Source: ${m.source}${isDemoSource(m.source) ? ' · FICTITIOUS DEMO EXAMPLE' : ''}
-- Indicator: ${m.indicator} = **${m.value ?? 'missing data'} ${m.unit || ''}** (${m.period})
-- Direction: ${m.direction} · Impact duration: **${m.impact_duration_days} days** · Severity: **${m.severity}**
-- Exposed sectors: ${sectorText(mSectors) || 'none'}`,
-      });
-      written += 1;
-    }
-
-    // 5. Actualités (09_Actualites) avec propagation graphe → entreprises → secteurs → prévisions ouvertes → stratégies
-    for (const n of newsList) {
-      const nTickers = JSON.parse(n.tickers_json || '[]');
-      const nSectors = JSON.parse(n.sectors_json || '[]');
-      const impactedFcs = forecasts.filter((f) => f.status === 'open' && nTickers.includes(f.ticker));
-      const impactedStrats = strategies.filter((s) => {
-        const secs = JSON.parse(s.sectors_json || '[]');
-        return secs.some((sec) => nSectors.includes(sec));
-      });
-      const links = [
-        ...nTickers,
-        ...sectorLinks(nSectors),
-        ...impactedFcs.map((f) => f.id),
-        ...impactedStrats.map((s) => `STRAT--${s.slug}`),
-      ];
-      await this.#syncNote((note) => this.#upsertWithDistinctName(note, { skipUnchanged: true }), {
-        id: n.id,
-        type: 'news',
-        ticker: nTickers[0] || null,
-        filename: `NEWS--${n.date}--${slugify(n.title)}.md`,
-        status: 'published',
-        links,
-        tags: ['actualite', n.impact, ...(n.regulation ? ['reglementation'] : [])],
-        source: { name: n.source, url: n.url, retrieved_at: n.updated },
-        autoBody: `# ${n.title}
-
-## Context
-- Date: ${n.date} · Source: ${n.source}${isDemoSource(n.source) ? ' · FICTITIOUS DEMO EXAMPLE' : ''} · Impact: **${n.impact}** · Sentiment: ${n.sentiment} · Regulatory: ${n.regulation ? 'yes' : 'no'}
-- Related companies: ${nTickers.map((t) => `[[${t}]]`).join(', ') || 'none'}
-- Open forecasts to review: ${impactedFcs.map((f) => `[[${f.id}]]`).join(', ') || 'none'}
-- Exposed strategies: ${impactedStrats.map((s) => `[[STRAT--${s.slug}]]`).join(', ') || 'none'}
-
-## Summary
-${n.summary}`,
-      }, errors);
-      written += 1;
-    }
-
-    // 6. Prévisions (05_Previsions)
-    for (const f of forecasts) {
-      const invalidation = JSON.parse(f.invalidation_json || '[]');
-      const drivers = JSON.parse(f.drivers_json || '[]');
-      await syncUpsert({
-        id: f.id,
-        type: 'forecast',
-        ticker: f.ticker,
-        filename: `${forecastNoteName(f)}.md`,
-        status: f.status,
-        confidence: f.confidence,
-        links: [f.ticker],
-        tags: ['prevision', slugify(f.ticker), f.status],
-        source: { name: f.source, url: null, retrieved_at: f.issued_at },
-        autoBody: `# Forecast ${f.ticker} (${f.horizon}) — ${f.id}
-
-## Context
-- Issued on ${f.issued_at} · Target date: ${f.target_date} · Status: **${f.status}** · Source: ${f.source}${isDemoSource(f.source) ? ' · FICTITIOUS DEMO FORECAST' : ''}
-- Reference: ${f.reference_price} · Range: P10 **${f.p10}** · P50 **${f.p50}** (${f.expected_return_pct}%) · P90 **${f.p90}**
-- Confidence: ${f.confidence} · Degraded mode: ${f.degraded ? 'YES' : 'no'}
-${f.status === 'resolved' ? `- Outcome ${hasVerifiedOutcome(f, { timezone: this.timezone }) ? `attested as of ${f.outcome_quote_date} (source ${f.outcome_quote_source})` : 'unverified or demo'}: ${f.outcome_price} · Error: ${f.error_pct}% · Brier: ${hasVerifiedOutcome(f, { timezone: this.timezone }) && f.brier !== null ? f.brier : 'not retained'}` : '- Awaiting resolution at the target date.'}
-
-## Factors & Invalidations
-${drivers.map((d) => `- [${displayValue(d.layer)}] direction ${d.direction} (weight ${d.weight}): ${d.label}`).join('\n')}
-${invalidation.map((inv) => `- Invalidation: ${inv.condition} → ${inv.action}`).join('\n')}`,
-      });
-      written += 1;
-    }
-
-    // 7. Recommandations (06_Recommandations)
-    for (const r of recos) {
-      const args = JSON.parse(r.arguments_json || '[]');
-      await syncUpsert({
-        id: r.id,
-        type: 'recommendation',
-        ticker: r.ticker,
-        filename: `${recommendationNoteName(r)}.md`,
-        status: r.status,
-        confidence: r.conviction,
-        links: [r.ticker, r.forecast_id],
-        tags: ['recommandation', r.action, slugify(r.ticker)],
-        source: { name: r.source, url: null, retrieved_at: r.updated },
-        autoBody: `# Recommendation ${r.ticker}: ${String(displayValue(r.action)).toUpperCase()}
-
-## Context
-- Thesis: ${r.thesis}
-- Conviction: ${r.conviction} · Invalidation: ${r.invalidation_level} · Review: ${r.review_date}
-- Related forecast: [[${r.forecast_id}]]
-
-## Tagged arguments
-${args.map((a) => `- [${a.tag}] ${a.text} _(source: ${a.source || 'model'})_`).join('\n')}`,
-      });
-      written += 1;
-    }
-
-    // 8. Stratégies (07_Strategies)
-    for (const s of strategies) {
-      const allocs = JSON.parse(s.allocations_json || '[]');
-      const backtest = db.prepare('SELECT * FROM strategy_backtests WHERE strategy_slug = ? ORDER BY created DESC, id DESC LIMIT 1').get(s.slug);
-      const legacy = backtest ? null : db.prepare('SELECT * FROM strategy_runs WHERE strategy_slug = ? ORDER BY created DESC, id DESC LIMIT 1').get(s.slug);
-      let performance = 'No historical result recorded.';
-      if (backtest) {
-        let methodology = {};
-        try { methodology = JSON.parse(backtest.methodology_json); } catch { /* signale l'absence de méthode lisible */ }
-        const metric = (value) => value === null ? 'missing data' : `${value} %`;
-        const limitations = Array.isArray(methodology.limitations) ? methodology.limitations : ['Unreadable methodology: check the database.'];
-        performance = `Historical price reconstruction, current allocation — ${backtest.period} · ${backtest.observations} attested observations · return ${metric(backtest.total_return)} · CAGR ${metric(backtest.cagr)} · drawdown ${metric(backtest.max_drawdown)}.\n- ${limitations.join(' ')}`;
-      } else if (legacy) performance = 'Old simulation or unverified result: method and sources insufficiently documented, do not interpret as a backtest.';
-      await syncUpsert({
-        id: s.id,
-        type: 'strategy',
-        filename: `STRAT--${s.slug}.md`,
-        status: s.status,
-        links: allocs.map((a) => a.ticker),
-        tags: ['strategie', s.author, s.risk_level],
-        source: { name: s.source, url: null, retrieved_at: s.updated },
-        autoBody: `# Strategy — ${s.name}
-- Author: ${s.author} · Horizon: ${s.horizon} · Risk: ${s.risk_level} · Status: ${s.status} · Source: ${s.source}
-- Thesis: ${s.thesis}
-
-## Result and method
-- ${performance}
-
-## Allocation
-${allocs.map((a) => `- [[${a.ticker}]]: **${Math.round(a.weight * 100)} %** — ${a.rationale}`).join('\n')}`,
-      });
-      written += 1;
-    }
-
-    // 9. Discord (10_Discord) : créer les cibles avant de lier les contributeurs.
-    const discordServers = [...new Set(contributors.map((c) => c.server).filter(Boolean))];
-    for (const server of discordServers) {
-      const members = contributors.filter((c) => c.server === server);
-      await syncUpsert({
-        id: `discord_server_${slugify(server)}`,
-        type: 'discord_source',
-        filename: `SERVEUR--${slugify(server)}.md`,
-        status: 'active',
-        links: members.map((c) => c.id),
-        tags: ['discord', 'serveur'],
-        autoBody: `# Discord server — ${server}\n\nTracked contributors: ${members.map((c) => `[[${c.id}]]`).join(', ') || 'none'}.`,
-      });
-      written += 1;
-    }
-    for (const c of contributors) {
-      const score = getVerifiedContributorScore(db, c.handle, { timezone: this.timezone });
-      await syncUpsert({
-        id: c.id,
-        type: 'discord_contributor',
-        filename: `CONTRIB--${slugify(c.handle)}.md`,
-        status: score.reliability_tier,
-        confidence: score.shrunk_score,
-        links: [`SERVEUR--${slugify(c.server)}`],
-        tags: ['discord', score.reliability_tier],
-        autoBody: `# Discord contributor — ${c.handle}
-- Server: ${c.server} · Eligible directional resolutions: **${score.n_resolved}** · Unattested: ${score.n_unverified} · Other exclusions: ${score.n_ineligible} · Hit rate: ${score.hit_rate ?? 'missing data'}
-- Discord Brier: missing data (extraction confidence is not a probability of success).
-- Bayesian score (α=20): **${score.shrunk_score}** · Tier: **${score.reliability_tier}** · Layer 7 weight: ${score.layer_weight}`,
-      });
-      written += 1;
-    }
-    for (const df of discordFcs) {
-      await syncUpsert({
-        id: df.id,
-        type: 'discord_forecast',
-        ticker: df.ticker,
-        filename: `DISCORD-FC--${df.posted_at.slice(0, 10)}--${slugify(df.id)}.md`,
-        status: df.status,
-        confidence: df.extraction_confidence,
-        links: [df.ticker, `CONTRIB--${slugify(df.author)}`].filter(Boolean),
-        tags: ['discord', 'prevision'],
-        autoBody: `# Discord signal — ${df.ticker || 'N/A'} (${df.author})
-- Direction: ${df.direction} · Ref. price: ${df.reference_price} · Target: ${df.target_price} · Deadline: ${df.deadline}
-- Status: ${df.status} · Extraction confidence: ${df.extraction_confidence}
-- Raw text: > ${df.raw_text}`,
-      });
-      written += 1;
-    }
-
-    // 10. Leçons d'apprentissage (11_Apprentissage)
-    for (const l of lessons) {
-      await syncUpsert({
-        id: l.id,
-        type: 'lesson',
-        ticker: l.ticker,
-        filename: `LESSON--${l.date}--${slugify(l.id)}.md`,
-        status: l.applied ? 'applied' : 'open',
-        links: [l.ticker, l.trigger_forecast].filter(Boolean),
-        tags: ['apprentissage', l.responsible_layer, l.error_type],
-        autoBody: `# Lesson — ${l.date} (${l.ticker || 'global'})
-- Triggering forecast: ${l.trigger_forecast || 'N/A'} · Responsible layer: **${l.responsible_layer}**
-- Error type: ${l.error_type} (${l.error_pct ?? 'N/A'} %)
-- Analysis: ${l.description}
-- Policy change: ${l.policy_change}`,
-      });
-      written += 1;
-    }
-
-    // 11. Rapports hebdomadaires (12_Rapports_Hebdo)
-    for (const rep of reports) {
-      await syncUpsert({
-        id: rep.id,
-        type: 'weekly_report',
-        filename: `RAPPORT--${rep.week_iso}.md`,
-        status: rep.status,
-        links: forecasts.slice(0, 5).map((f) => f.id),
-        tags: ['rapport-hebdo', rep.week_iso],
-        autoBody: rep.markdown,
-      });
-      written += 1;
-    }
-
-    // 12. Navigation (§5.11) : accueil + cartes de contenu, idempotentes et non bloquantes.
+    // Navigation (§5.11) : accueil + cartes de contenu, idempotentes et non bloquantes.
     const navigation = await this.buildNavigation();
 
     this.lastCheckedAt = new Date().toISOString();
