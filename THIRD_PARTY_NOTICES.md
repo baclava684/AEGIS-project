@@ -135,6 +135,10 @@ file **not distributed** in this repository:
 S&P 500 closes 2013-2018). The file is neither committed nor redistributed
 here; only its SHA-256 fingerprint appears in the benchmark reports.
 
+`tests/fixtures/exchange-calendars-reference.json` holds closed days and closing times computed with
+`exchange_calendars` 4.13.4 (Apache-2.0, https://github.com/gerrymanoim/exchange_calendars), used as an independent
+reference by tests 160. No code of this library is copied or shipped.
+
 ## 6. QuantConnect LEAN — portfolio statistics (Apache-2.0)
 
 `src/engine/quant/portfolioStats.js` is an adapted JavaScript port of
