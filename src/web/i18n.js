@@ -1857,7 +1857,7 @@ const EN = {
   'common.noRows': 'No rows',
   'common.session': 'Session',
   'common.sessionNamed': 'Session: {name}',
-  'common.notConnected': 'Not connected',
+  'common.notConnected': 'Not signed in',
   'common.unknownSession': 'Unknown session',
   'common.loading': 'Loading…',
   'common.loadingTerminal': 'Loading terminal…',
