@@ -19,6 +19,7 @@
 | Interface | No reliability score for a source never called | 31 sources showed 79/100 | 94 |
 | Interface | Movers tables no longer cut | 3 → 0 at 1440, 1200 and 390 px; page 6,334 → 4,100 px | 94 |
 | Interface | "Today" is the day of the market | Wrong for 1 to 2 hours each night in Paris | 97 |
-| Interface | Macro signals and past ex-dates shown for the first time | 3 wrong names among about 1,400 fields read | 98 (open) |
-| Tests | Fields read by a page and never sent by the API | New browser check, about 20 s | 98 (open) |
-| Reports | Readable amounts, in the currency of the publication | 16400000000 → 16.4 billion EUR | 99 (open) |
+| Interface | Macro signals and past ex-dates shown for the first time | 3 wrong names among about 1,400 fields read | 98 |
+| Tests | Fields read by a page and never sent by the API | New browser check, about 20 s | 98 |
+| Reports | Readable amounts, in the currency of the publication | 16400000000 → 16.4 billion EUR | 99 |
+| Interface | On a phone, tables are read one row at a time | Tables to scroll sideways at 390 px: 49 to 2 | 100 (open) |

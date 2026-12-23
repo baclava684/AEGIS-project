@@ -15,8 +15,9 @@
 | [95](https://github.com/baclava684/AEGIS-project/pull/95) | Types of Node 22 | Open, for the owner: undoes PR 90 |
 | [96](https://github.com/baclava684/AEGIS-project/pull/96) | Architecture document up to date | Merged |
 | [97](https://github.com/baclava684/AEGIS-project/pull/97) | "Today" in the calendars is the day of the market | Merged |
-| [98](https://github.com/baclava684/AEGIS-project/pull/98) | Two panels that never showed their data, and a check that finds them | Open, waiting for CI |
-| [99](https://github.com/baclava684/AEGIS-project/pull/99) | Weekly report: readable amounts | Open, waiting for CI |
+| [98](https://github.com/baclava684/AEGIS-project/pull/98) | Two panels that never showed their data, and a check that finds them | Merged |
+| [99](https://github.com/baclava684/AEGIS-project/pull/99) | Weekly report: readable amounts | Merged |
+| [100](https://github.com/baclava684/AEGIS-project/pull/100) | On a phone, tables are read one row at a time | Open, waiting for CI |
 
 Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 

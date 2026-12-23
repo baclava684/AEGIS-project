@@ -15,3 +15,5 @@
 - 22:47 Resumed. PR 94, 96 and 97 merged. `promo/` rendered after PR 91: two images, correct.
 - Eighteen demo pages looked at. PR 98: two panels without data since the first version, found by eye then by a tool that became a check. PR 99: raw amounts in the weekly report.
 - The same tool on the database of 505 stocks finds no other wrong name.
+- 23:05 PR 98 and 99 merged. PR 100: 49 tables to scroll sideways on a phone, now 2 (the correlation matrices).
+- A wrong guess on the way: I blamed the loading of the typefaces for a table still cut in French. Inspected, it was a label that could not wrap.

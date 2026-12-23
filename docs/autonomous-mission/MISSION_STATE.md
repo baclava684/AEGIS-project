@@ -23,9 +23,9 @@
 
 ## Current phase
 
-Third cycle. `main` is at `cda0d70`.
+Fourth cycle. `main` is at `c10af03`.
 
-- **To merge when every CI job is green, in this order:** PR 98, then PR 99 (its branch contains 98).
+- **To merge when every CI job is green:** PR 100.
 - **Waiting for the owner's decision:** PR 95. It undoes PR 90, which they merged (`@types/node` 26 on Node 22). Asked in the conversation, no answer yet.
 - Never run the browser checks and the full test suite at the same time: three tests fail from the load alone.
 - Chained branches: merge only if `git merge-tree` of `main` and the branch gives exactly the tree that CI tested.
