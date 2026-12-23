@@ -1,7 +1,7 @@
 {
  "GET /api/v1/macro": "200 generated_at total_series policy_rates yields inflation stress labor f | f0333a7ac9731d6692d42959",
  "GET /api/v1/macro?x=1": "400 No parameter expected. | d7b433e4213c3db54f71fda9",
- "GET /api/v1/macro/features": "200 as_of regime regime_reasons observed_count total_features coverage_pct | bffd3b73bbffdfa57de120b7",
+ "GET /api/v1/macro/features": "200 as_of regime regime_reasons observed_count total_features coverage_pct | 6ce6be76314cd261a90bbc2c",
  "GET /api/v1/macro/features?x=1": "400 No parameter expected. | d7b433e4213c3db54f71fda9",
  "GET /api/v1/data/providers/health": "200 generated_at total_providers zero_key_count free_key_count cache provi | e051d0f0a753f8bc45f89579",
  "GET /api/v1/data/providers/health?x=1": "400 No parameter expected. | d7b433e4213c3db54f71fda9",
