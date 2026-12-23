@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { ROOT_DIR } from '../src/config.js';
+import { TASKBAR_SIZES } from '../desktop/shortcuts.js';
 import { BRAND_COLORS, MARK } from '../src/web/brand.js';
 
 const BRAND_DIR = path.join(ROOT_DIR, 'assets', 'brand');
@@ -36,6 +37,18 @@ const appIcon = (c, size = 512, radius = 88, ratio = 0.62) => {
   const x = size / 2 - 32 * s;
   const y = size / 2 - 32 * s;
   return svg(size, size, `<rect width="${size}" height="${size}" rx="${radius}" fill="${c.bg}"/>${mark(c, `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${s.toFixed(4)})`)}`);
+};
+/**
+ * Small icon drawn on the pixel grid: every vertical and horizontal edge falls on a whole pixel, so nothing is blurred at its real size.
+ * Only the slanted edges are smoothed. Same shape as MARK, measured from its center (32, 32).
+ */
+const pixelIcon = (c, n) => {
+  const s = (n * 0.86) / 58; const mid = n / 2; const px = (u) => Math.sign(u) * Math.max(1, Math.round(Math.abs(u) * s));
+  const [wick, body] = [px(2), px(6.5)]; const inner = Math.max(body + 1, px(9.5)); const outer = px(25);
+  const at = (x, y) => `${mid + x} ${mid + y}`;
+  const flank = (k) => `M${at(k * outer, px(-17))}L${at(k * inner, px(-24))}L${at(k * inner, px(21))}L${at(k * outer, px(5.5))}Z`;
+  const bar = (half, top, bottom) => `M${at(-half, px(top))}H${mid + half}V${mid + px(bottom)}H${mid - half}Z`;
+  return svg(n, n, `<rect width="${n}" height="${n}" rx="${Math.round(n / 8)}" fill="${c.bg}"/><path fill="${c.body}" d="${flank(-1)}${flank(1)}"/><path fill="${c.keel}" d="${bar(wick, -29, 29)}${bar(body, -19, 13)}"/>`);
 };
 const mono = (fill) => ({ body: fill, keel: fill });
 /** Favicon : symbole seul, suit le thème du navigateur, sans fond pour rester lisible à 16 px. */
@@ -108,16 +121,19 @@ async function rasterize() {
   // iOS applique son propre masque : fond plein, coins droits.
   fs.writeFileSync(path.join(ICON_DIR, 'apple-touch-icon.png'), await shot(appIcon(dark, 512, 0), 180));
   const images = [];
-  // Petites tailles : le symbole occupe presque toute la tuile, sinon la réserve du « A » se bouche.
-  for (const size of [16, 20, 24, 32, 40, 48, 64, 128, 256]) images.push({ size, png: await shot(appIcon(dark, 512, 64, size <= 48 ? 0.86 : 0.66), size) });
+  // Tailles demandées par Windows de 100 à 300 % (16, 24, 32 et 48 px à l'échelle de l'écran) : sans elles, il réduit une autre image.
+  for (const size of [16, 20, 24, 28, 30, 32, 36, 40, 42, 48, 54, 60, 64, 72, 96, 128, 256]) images.push({ size, png: await shot(size <= 96 ? pixelIcon(dark, size) : appIcon(dark, 512, 64, 0.66), size) });
   fs.writeFileSync(path.join(ICON_DIR, 'favicon.ico'), ico(images));
   // Exécutable, installeur et raccourci de l'application de bureau.
   const desktopDir = path.join(ROOT_DIR, 'desktop', 'build');
   fs.writeFileSync(path.join(desktopDir, 'icon.ico'), ico(images));
   fs.copyFileSync(path.join(ICON_DIR, 'icon-1024.png'), path.join(desktopDir, 'icon.png'));
   fs.mkdirSync(path.join(desktopDir, 'icons'), { recursive: true });
-  for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) fs.writeFileSync(path.join(desktopDir, 'icons', `${size}x${size}.png`), await shot(appIcon(dark, 512, size <= 48 ? 64 : 88, size <= 48 ? 0.86 : 0.64), size));
-  fs.writeFileSync(path.join(desktopDir, 'tray.png'), await shot(appIcon(dark, 512, 64, 0.86), 32));
+  for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) fs.writeFileSync(path.join(desktopDir, 'icons', `${size}x${size}.png`), await shot(size <= 64 ? pixelIcon(dark, size) : appIcon(dark, 512, 88, 0.64), size));
+  // Barre des tâches de Windows (desktop/shortcuts.js) : une image par échelle d'écran.
+  fs.mkdirSync(path.join(desktopDir, 'taskbar'), { recursive: true });
+  for (const size of TASKBAR_SIZES) fs.writeFileSync(path.join(desktopDir, 'taskbar', `${size}.png`), await shot(pixelIcon(dark, size), size));
+  fs.writeFileSync(path.join(desktopDir, 'tray.png'), await shot(pixelIcon(dark, 32), 32));
   await browser.close();
 }
 

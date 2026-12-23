@@ -4,11 +4,12 @@
  * Ordre voulu : fenêtre noire → écran de lancement (fichier local) → serveur en processus séparé → interface chargée
  * sous l'écran de lancement → l'écran se retire. Rien de lent ne tourne ici : ce fil ne fait que relayer des messages.
  */
-import { app, BrowserWindow, WebContentsView, Menu, Notification, Tray, clipboard, dialog, ipcMain, nativeTheme, screen, session, shell, utilityProcess } from 'electron';
+import { app, BrowserWindow, WebContentsView, Menu, Notification, Tray, clipboard, dialog, ipcMain, nativeImage, nativeTheme, screen, session, shell, utilityProcess } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Settings, isWorkspace, prepareWorkspace, visibleBounds } from './settings.js';
+import { launcherRoot, planRepair, taskbarSize } from './shortcuts.js';
 import { text } from './strings.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -79,7 +80,7 @@ function closeLaunch() {
   const { view } = launch; launch = null; queue.length = 0; paintChrome();
   if (win && !win.isDestroyed()) { win.contentView.removeChildView(view); win.webContents.focus(); }
   if (!view.webContents.isDestroyed()) view.webContents.close();
-  mark('revealed'); writeMetrics();
+  mark('revealed'); writeMetrics(); repairShortcuts();
   if (createdEnv) announceKey();
 }
 
@@ -176,12 +177,37 @@ function appReady(rect) {
   tell({ type: 'step', id: 'interface', detail: {} }); tell({ type: 'ready', logo });
 }
 
+// --- Icônes de Windows ----------------------------------------------------------------------------------------------
+/** Image dessinée à la taille exacte de la barre des tâches : un .ico serait lu en 32 px puis réduit, donc flou. */
+const taskbarIcon = () => nativeImage.createFromPath(path.join(HERE, 'build', 'taskbar', `${taskbarSize(screen.getPrimaryDisplay().scaleFactor)}.png`));
+/** Anciens raccourcis faits à la main : icône et nom de l'application (règles dans `shortcuts.js`). */
+async function repairShortcuts() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  const exe = app.getPath('exe'); const roaming = app.getPath('appData');
+  const folders = [[app.getPath('desktop')], [path.join(roaming, 'Microsoft', 'Windows', 'Start Menu', 'Programs')], [path.join(roaming, 'Microsoft', 'Internet Explorer', 'Quick Launch', 'User Pinned', 'TaskBar'), true]];
+  for (const [dir, pinned] of folders) {
+    let names = []; try { names = fs.readdirSync(dir).filter((n) => /\.lnk$/i.test(n)); } catch { /* dossier absent */ }
+    for (const name of names) {
+      const file = path.join(dir, name);
+      try {
+        const link = shell.readShortcutLink(file); const root = launcherRoot(link.target); if (!root) continue;
+        // Le script imposait le dossier du projet. L'application le retient si elle n'en connaît aucun : mêmes données qu'avant.
+        const own = settings.get('workspace') || (isWorkspace(defaultWorkspace()) ? defaultWorkspace() : null);
+        if (!own && isWorkspace(root)) settings.set({ workspace: root });
+        const plan = planRepair({ file, target: link.target, icon: link.icon, exe, workspace: own || settings.get('workspace'), exists: fs.existsSync, pinned });
+        if (plan?.trash) await shell.trashItem(file);
+        else if (plan && shell.writeShortcutLink(file, 'update', { target: plan.target, cwd: plan.cwd, icon: plan.icon, iconIndex: 0 }) && plan.rename) fs.renameSync(file, plan.rename);
+      } catch { /* raccourci illisible ou protégé : laissé tel quel */ }
+    }
+  }
+}
+
 // --- Fenêtre --------------------------------------------------------------------------------------------------------
 function createWindow() {
   const saved = settings.get('window'); const bounds = visibleBounds(saved, screen.getAllDisplays()) || { width: 1440, height: 900 };
   const maximize = !saved || saved.maximized;
   win = new BrowserWindow({
-    ...(maximize ? screen.getDisplayMatching({ x: 0, y: 0, ...bounds }).workArea : bounds), minWidth: 720, minHeight: 520, show: false, backgroundColor: NIGHT, title: 'AEGIS', icon: process.platform === 'darwin' ? undefined : path.join(HERE, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+    ...(maximize ? screen.getDisplayMatching({ x: 0, y: 0, ...bounds }).workArea : bounds), minWidth: 720, minHeight: 520, show: false, backgroundColor: NIGHT, title: 'AEGIS', icon: process.platform === 'darwin' ? undefined : process.platform === 'win32' ? taskbarIcon() : path.join(HERE, 'build', 'icon.png'),
     // Linux : le cadre GTK peindrait une image claire avant la nôtre ; les boutons viennent de `titleBarOverlay`.
     frame: process.platform !== 'linux', autoHideMenuBar: true, titleBarStyle: 'hidden', ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 18, y: 17 } } : { titleBarOverlay: { ...NIGHT_CHROME, height: 47 } }),
     // Liseré dans notre teinte, quelle que soit la couleur d'accentuation choisie dans Windows.
@@ -231,7 +257,7 @@ function show() {
 function keepInBackground() {
   if (!tray) {
     try {
-      tray = new Tray(path.join(HERE, 'build', 'tray.png')); tray.on('click', show); labelTray();
+      tray = new Tray(path.join(HERE, 'build', process.platform === 'win32' ? 'icon.ico' : 'tray.png')); tray.on('click', show); labelTray();
     } catch { /* bureau sans zone de notification : l'icône de l'application rouvre la fenêtre */ }
   }
   if (!settings.get('backgroundNoticeShown') && Notification.isSupported()) {
@@ -324,5 +350,6 @@ app.whenReady().then(() => {
   // Sans langue déclarée, Chromium ne télécharge aucun dictionnaire.
   session.defaultSession.setSpellCheckerLanguages([]); session.defaultSession.setSpellCheckerEnabled(false);
   buildMenu(); createWindow(); openLaunch();
+  if (process.platform === 'win32') screen.on('display-metrics-changed', (_e, _d, changed) => { if (changed.includes('scaleFactor')) win?.setIcon(taskbarIcon()); });
   openWorkspace(resolveWorkspace());
 });

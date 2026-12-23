@@ -17,6 +17,7 @@ Four rectangles and two cuts, no gradient, legible at 16 px. The single source p
 
 Favicons and PNG icons are in `assets/icons/`. The name is converted to vector paths (IBM Plex Sans, weight 500,
 letter spacing 0.2 em, OFL). Windows icon, installer, taskbar and notification area: `desktop/build/`.
+Up to 96 px, icons are drawn on the pixel grid (`pixelIcon`), one image per screen scale: Windows never resamples them.
 Clear space: the width of one flank. Avoid: shadow, gradient, rotation, recoloring.
 
 ## Tokens
