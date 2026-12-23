@@ -15,7 +15,7 @@ const round = (v, d = 4) => (Number.isFinite(v) ? Number(v.toFixed(d)) : null);
  * @param {{ protection:string, equity:number, cash:number, positions:Array<{ticker:string,value:number,quantity:number,sector:string|null}>, pending?:Array<{ticker:string,side:string,value:number,quantity:number,sector:string|null}> }} input.portfolio
  * @param {{ ticker:string, side:'buy'|'sell', quantity:number }} input.order
  * @param {{ price:number|null, sector:string|null, history_sessions:number|null, data_age_sessions:number|null, median_turnover:number|null,
- *   annual_volatility_pct:number|null, max_correlation:{ticker:string,value:number}|null, last_move_pct:number|null, source_ok:boolean }} input.market
+ *   annual_volatility_pct:number|null, max_correlation:{ticker:string,value:number}|null, last_move_pct:number|null, purchase_tax_bps?:number, source_ok:boolean }} input.market
  */
 export function evaluateOrder({ policy, portfolio, order, market }) {
   const breaches = [];
@@ -61,8 +61,10 @@ export function evaluateOrder({ policy, portfolio, order, market }) {
 
   const buys = pending.filter((o) => o.side === 'buy');
   const pendingFor = (test) => buys.filter(test).reduce((s, o) => s + o.value, 0);
-  const costFactor = 1 + (policy.fee_bps + policy.slippage_bps) / 10_000;
-  check('cash', (value + pendingFor(() => true)) * costFactor, round(portfolio.cash), (value + pendingFor(() => true)) * costFactor <= portfolio.cash);
+  // Trésorerie nécessaire : prix, frais, glissement et taxe d'achat, propre à chaque titre (docs/PURCHASE-TAXES.md).
+  const withCosts = (amount, taxBps) => amount * (1 + (policy.fee_bps + policy.slippage_bps + (taxBps || 0)) / 10_000);
+  const cashNeeded = withCosts(value, market.purchase_tax_bps) + buys.reduce((s, o) => s + withCosts(o.value, o.purchase_tax_bps), 0);
+  check('cash', cashNeeded, round(portfolio.cash), cashNeeded <= portfolio.cash);
   const limitPct = (rule, amount, limit) => { const observed = pct(amount, portfolio.equity); check(rule, observed, limit, observed <= limit + 1e-9); };
   limitPct('order_size', value, policy.max_order_pct);
   limitPct('position_size', (held?.value || 0) + pendingFor((o) => o.ticker === order.ticker) + value, policy.max_position_pct);

@@ -22,6 +22,7 @@ const LIMITATIONS = Object.freeze([
   'Series broken by a corporate action not adjusted at the source: excluded from the universe and the benchmark (list in data.excluded).',
   'Survivorship bias: only securities still listed today are in the database; absolute performance is overstated.',
   'Dividends excluded from returns, for the strategies as for the benchmark.',
+  'Taxes on share purchases not counted: a strategy that trades more than the benchmark looks better than it would be.',
   'Past results: they do not predict future results.',
 ]);
 

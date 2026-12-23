@@ -8,7 +8,7 @@
  */
 import crypto from 'node:crypto';
 
-export const DECISION_VERSION = 'aegis-decision-1.0.0';
+export const DECISION_VERSION = 'aegis-decision-1.1.0';
 export const DECISION_STATES = Object.freeze(['no_actionable_conclusion', 'insufficient_information', 'elevated_uncertainty', 'simulation_candidate', 'opportunity_rejected', 'risk_restriction']);
 export const DECISION_POLICY = Object.freeze({
   min_score: 0.2, min_coverage: 0.5, min_directional_modules: 2, max_contradiction: 0.35, max_uncertainty: 0.6,
@@ -37,9 +37,9 @@ export function aggregate(modules, weights) {
   };
 }
 
-/** Coût aller-retour estimé (%) : frais + glissement de la politique + écart achat-vente estimé. */
-export function roundTripCostPct({ feeBps, slippageBps, spreadBps }) {
-  return { pct: round((2 * (feeBps + slippageBps) + (Number.isFinite(spreadBps) ? spreadBps : 0)) / 100), spread_included: Number.isFinite(spreadBps) };
+/** Coût aller-retour estimé (%) : frais + glissement de la politique, écart achat-vente estimé, taxe due à l'achat seulement. */
+export function roundTripCostPct({ feeBps, slippageBps, spreadBps, taxBps = 0 }) {
+  return { pct: round((2 * (feeBps + slippageBps) + (Number.isFinite(spreadBps) ? spreadBps : 0) + taxBps) / 100), spread_included: Number.isFinite(spreadBps), purchase_tax_pct: round(taxBps / 100) };
 }
 
 export function decide({ ticker, asOf, modules, weights, forecast, facts, costs, risk, regimeUncertainty, policy = DECISION_POLICY }) {

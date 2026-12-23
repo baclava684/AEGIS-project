@@ -26,6 +26,7 @@ This document lets any authorized AI understand, modify and test AEGIS **without
 | New AEGIS analysis module | `src/engine/intelligence/modules.js` (contract `contract.js`), then register it in `createDefaultRegistry()` |
 | Risk limit | `src/risk/policy.js` (bounds) + `src/risk/engine.js`; no import from `src/engine/intelligence/` or from a model |
 | Simulated order | `src/paper/`; transitions in `orders.js` |
+| Tax on share purchases | data in `config/purchase-taxes.json` (new French list each December, `docs/PURCHASE-TAXES.md`); rule in `src/engine/purchaseTax.js` |
 | Brand and colors | `src/web/brand.js`, `THEME_TOKENS` in `src/web/styles.js`, then `npm run build:brand` |
 | Menu page | `src/web/navigation.js` (once only), in addition to the route |
 | Desktop application | `desktop/`; launch step = a real `onPhase()` in `src/app.js` + one line in `launch.js`; native text = `desktop/strings.js` (French and English). Installed applications follow `stable`, which the Delivery workflow moves to each commit of `main` whose checks are all green (ADR-025): every green merge reaches them. Increase `aegis.shell` in `desktop/package.json` and `SHELL` in `desktop/boot.js` if a change needs a new installer (Electron, `boot.js`) |

@@ -56,7 +56,8 @@
         { k: t('sim.return'), v: `<span class="${signedClass(pf.return_pct)}">${signed(pf.return_pct, 2, ' %')}</span>`, n: t('sim.returnNote', { capital: `${fmt(pf.initial_cash, 0)} ${cur}` }) },
         { k: t('sim.drawdown'), v: val(pf.drawdown_pct, 2, ' %') },
         { k: t('sim.cash'), v: `${val(pf.cash, 0)} ${cur}` },
-        { k: t('sim.costs'), v: `${val(pf.costs.fees + pf.costs.slippage)} ${cur}`, n: t('sim.costsNote', { n: pf.costs.fills }) },
+        { k: t('sim.costs'), v: `${val(pf.costs.fees + pf.costs.taxes + pf.costs.slippage)} ${cur}`,
+          n: [t('sim.costsNote', { n: pf.costs.fills, tax: `${val(pf.costs.taxes)} ${cur}` }), pf.costs.purchases_without_tax ? t('sim.untaxed', { n: pf.costs.purchases_without_tax }) : '', pf.costs.tax_list_outdated ? t('sim.taxListOutdated') : ''].filter(Boolean).join('<br>') },
         { k: t('sim.dividends'), v: `${val(pf.dividends)} ${cur}`, n: pf.reconciliation.ok ? t('sim.reconciled') : `<span class="t-down">${t('sim.notReconciled')}</span>` },
       ])}
       ${overview ? `<div class="c-asym">
@@ -115,7 +116,7 @@
       host.innerHTML = panel(`${esc(order.ticker)} · ${t(`sim.${order.side}`)} ${fmt(order.quantity, 0)}`, `<div class="c-grid-3">
         <div class="l-stack" style="gap:8px;"><h3>${t('sim.events')}</h3><ol class="c-timeline">${events.map((ev) => `<li><div>${orderChip(ev.to_status)}</div><span class="t-micro">${dateTimeFr(ev.at)}${ev.session_date ? ` · ${esc(ev.session_date)}` : ''}${ev.detail ? ` · ${orderReason(ev.detail)}` : ''}</span></li>`).join('')}</ol></div>
         <div class="l-stack" style="gap:8px;"><h3>${t('sim.checks')}</h3><dl class="c-kv">${checks.map((k) => `<dt>${t(`rule.${k.rule}`)}</dt><dd class="${k.ok ? '' : 't-down'}">${k.missing ? t('kind.missing') : num(k.observed) === null ? (k.ok ? t('models.pass') : t('models.fail')) : `${fmt(k.observed)}${num(k.limit) === null ? '' : ` / ${fmt(k.limit)}`}`}</dd>`).join('')}</dl></div>
-        <div class="l-stack" style="gap:8px;"><h3>${t('sim.fills')}</h3>${fills.length ? `<dl class="c-kv">${fills.map((x) => `<dt>${esc(x.session_date)} · ${fmt(x.quantity, 0)} × ${fmt(x.price)}</dt><dd>${t('sim.costs')} ${fmt(x.fee + x.slippage)}</dd>`).join('')}</dl>` : `<p>${t('common.dash')}</p>`}</div></div>`, { tag: kindTag('simulated') });
+        <div class="l-stack" style="gap:8px;"><h3>${t('sim.fills')}</h3>${fills.length ? `<dl class="c-kv">${fills.map((x) => `<dt>${esc(x.session_date)} · ${fmt(x.quantity, 0)} × ${fmt(x.price)}</dt><dd>${t('sim.costs')} ${fmt(x.fee + (x.tax ?? 0) + x.slippage)}</dd>`).join('')}</dl>` : `<p>${t('common.dash')}</p>`}</div></div>`, { tag: kindTag('simulated') });
       host.focus();
       host.scrollIntoView({ block: 'nearest' });
     } catch (err) { notify(err.message, 'error'); }

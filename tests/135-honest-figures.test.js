@@ -74,7 +74,7 @@ test('Command center: every exceeded risk limit raises an alert, and only those'
     assert.deepEqual(alerts.map((a) => a.detail), center.risk.limits.filter((l) => l.breached).map((l) => l.rule));
     return alerts;
   };
-  assert.deepEqual(await raised(), [{ code: 'limit_breached', level: 'warning', detail: 'position_size', observed: 11.14, limit: 10 }]);
+  assert.deepEqual(await raised(), [{ code: 'limit_breached', level: 'warning', detail: 'position_size', observed: 11.16, limit: 10 }]);
   updatePolicy(db, { max_position_pct: 15 }, { actor: 'test', reason: 'wider position limit' });
   assert.deepEqual(await raised(), []);
 });

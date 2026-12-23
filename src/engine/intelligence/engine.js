@@ -77,7 +77,7 @@ export function computeIntelligence(db, { tickers = null, now = new Date(), regi
       const verdict = quantity > 0 ? evaluateOrder({ policy: riskPolicy, portfolio: view, order: { ticker, side: 'buy', quantity }, market: facts }) : { breaches: [{ rule: 'order_size', observed: null, limit: riskPolicy.max_order_pct }] };
       risk = { protection: view.protection, policy_version: version, breaches: verdict.breaches };
     }
-    return decide({ ticker, asOf, modules, weights, forecast: ctx.forecast, facts, risk, costs: { feeBps: riskPolicy.fee_bps, slippageBps: riskPolicy.slippage_bps }, regimeUncertainty: regime.uncertainty });
+    return decide({ ticker, asOf, modules, weights, forecast: ctx.forecast, facts, risk, costs: { feeBps: riskPolicy.fee_bps, slippageBps: riskPolicy.slippage_bps, taxBps: facts.purchase_tax_bps }, regimeUncertainty: regime.uncertainty });
   });
   return { as_of: asOf, regime, decisions, cross_section: cross ? { size: cross.size } : null };
 }
