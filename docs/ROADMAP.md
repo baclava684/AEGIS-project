@@ -23,10 +23,9 @@ How to use it: take one line, say in an issue that you are on it, and remove the
 | 1 | Decide what to do with five modules that no page uses: `options`, `credit`, `fixedincome`, `performance`, `crossvalidation` in `src/engine/quant/` | Connect them or remove them |
 | 2 | Count purchase taxes in the validation study and the backtests | Only the simulated portfolio counts them. It changes published results: old and new figures side by side |
 | 3 | Replay captured answers of the live sources in the tests | TD-A2 |
-| 4 | Check the protocol of the links in Admin › Providers | TD-A1 |
-| 5 | Follow `promo/` and the Docker image in Dependabot, and scan the image | Neither is followed today |
-| 6 | Rank the features of a small universe by their measure, or refuse it | TD-A4, with an ADR |
-| 7 | Mean error and stability in the production scorecard | TD-011 |
+| 4 | Follow `promo/` and the Docker image in Dependabot, and scan the image | Neither is followed today |
+| 5 | Rank the features of a small universe by their measure, or refuse it | TD-A4, with an ADR |
+| 6 | Mean error and stability in the production scorecard | TD-011 |
 
 ## Later
 
