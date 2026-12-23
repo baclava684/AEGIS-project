@@ -853,7 +853,9 @@ export class IngestionService {
 
   /**
    * Historique journalier réel des titres suivis : 10 ans au premier passage (moins de 200 séances
-   * en base), 1 mois ensuite. Échec isolé par titre ; clôtures attestées seulement après la séance.
+   * en base), 1 mois ensuite. Sur une place au calendrier connu, seules les clôtures attestées comptent :
+   * un historique relevé avant que sa place soit prise en charge est relu une fois en entier, sinon le modèle
+   * n'utiliserait que le dernier mois, seul attesté. Échec isolé par titre ; clôtures attestées seulement après la séance.
    */
   async fetchQuoteHistory({ tickers = null } = {}) {
     const name = 'quotes_history';
@@ -863,13 +865,14 @@ export class IngestionService {
     }
     // Tout l'univers (liste de suivi d'abord), par paquets de 4 requêtes parallèles.
     const list = tickers || this.db.prepare('SELECT ticker FROM companies ORDER BY watchlist DESC, ticker').all().map((r) => r.ticker);
-    const count = this.db.prepare("SELECT COUNT(*) AS n FROM quotes_daily WHERE ticker = ? AND source NOT LIKE 'seed:%'");
+    const count = this.db.prepare("SELECT COUNT(*) AS n, COUNT(close_verified_at) AS verified FROM quotes_daily WHERE ticker = ? AND source NOT LIKE 'seed:%'");
     let written = 0;
     let attested = 0;
     const failed = [];
     const providers = {};
     const one = async (ticker) => {
-      const range = count.get(ticker).n < 200 ? '10y' : '1mo';
+      const stored = count.get(ticker);
+      const range = (marketSchedule(ticker) ? stored.verified : stored.n) < 200 ? '10y' : '1mo';
       const history = await this.adapters[name](ticker, { range });
       const result = persistQuoteHistory(this.db, history.bars);
       written += result.written;

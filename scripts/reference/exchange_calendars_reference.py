@@ -10,7 +10,7 @@ import exchange_calendars as xc
 import pandas as pd
 
 FIRST, LAST = 2005, 2027
-MARKETS = {"PA": "XPAR", "AS": "XAMS", "DE": "XETR", "MI": "XMIL", "L": "XLON"}
+MARKETS = {"PA": "XPAR", "AS": "XAMS", "DE": "XETR", "MI": "XMIL", "L": "XLON", "US": "XNYS"}
 
 markets = {}
 for suffix, code in MARKETS.items():

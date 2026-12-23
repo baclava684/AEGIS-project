@@ -36,7 +36,7 @@ test('Attestation : jamais pendant la séance ni sur une source de démonstratio
   assert.match(after.close_verification, /automatic operator attestation, not cryptographic/);
   assert.equal(attestClose(bar, { now: DURING_SESSION }).close_verified_at, undefined, 'séance en cours : pas d’attestation');
   assert.equal(attestClose({ ...bar, source: 'seed:demo' }, { now: AFTER_CLOSE }).close_verified_at, undefined);
-  assert.equal(attestClose({ ...bar, ticker: 'MC' }, { now: AFTER_CLOSE }).close_verified_at, undefined, 'place inconnue : pas d’attestation');
+  assert.equal(attestClose({ ...bar, ticker: 'NESN.SW' }, { now: AFTER_CLOSE }).close_verified_at, undefined, 'place inconnue : pas d’attestation');
 });
 
 test('Historique : persistance idempotente, révision de clôture réattestée', () => {
