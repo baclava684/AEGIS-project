@@ -420,6 +420,35 @@ test('SPA : toutes les pages se rendent en anglais sans erreur', async () => {
   }
 });
 
+test('SPA: displayed figures say what they measure (filing currency, unmeasured risk, skill, exceeded limit)', async () => {
+  const s = await makeServer({ demoShowcase: true });
+  try {
+    s.ctx.db.prepare("UPDATE earnings SET source = 'live:esef:USD:filing-1', revenue = 52.1e9, fcf = 6.8e9 WHERE ticker = 'TTE.PA'").run();
+    s.ctx.db.prepare("UPDATE model_validation_runs SET brier_skill_score = 0.0018").run();
+    await s.ctx.pipeline.runForCompany('TTE.PA', { horizon: '3M' });
+    const expected = {
+      'fr-FR': { limit: /Limite de risque dépassée : Taille d’une position 11,1 \/ 10/, amounts: ['52,10 Md USD', '6,80 Md USD'], risk: 'Prob. non estimée', noSkill: 'Pas de compétence démontrée', skill: 'Meilleur que le taux de base', titles: ['TotalEnergies SE', 'Prévisions &amp; Calibration'] },
+      en: { limit: /Risk limit exceeded: Position size 11\.1 \/ 10/, amounts: ['52.10 bn USD', '6.80 bn USD'], risk: 'Prob. not estimated', noSkill: 'No demonstrated skill', skill: 'Better than the base rate', titles: ['TotalEnergies SE', 'Forecasts &amp; Calibration'] },
+    };
+    for (const [locale, e] of Object.entries(expected)) {
+      const ui = await bootClient(s.base, '/', locale);
+      await ui.waitFor(() => ui.root.innerHTML.includes('TTE.PA'), `accueil ${locale}`);
+      assert.match(ui.root.innerHTML, e.limit);
+      await ui.navigate('/analyses/TTE.PA', e.titles[0]);
+      for (const amount of e.amounts) assert.ok(ui.root.innerHTML.includes(amount), `${locale} ${amount}`);
+      assert.ok(!ui.root.innerHTML.includes('Md€'), locale);
+      assert.ok(ui.root.innerHTML.includes(e.risk), `${locale} ${e.risk}`);
+      await ui.navigate('/previsions', e.titles[1]);
+      assert.ok(ui.root.innerHTML.includes(e.noSkill) && !ui.root.innerHTML.includes(e.skill), `${locale}: 0.0018 is not a demonstrated skill`);
+      assert.doesNotMatch(ui.root.innerHTML, /t-up">0[.,]002/);
+    }
+  } finally {
+    await new Promise((resolve) => s.server.close(resolve));
+    s.ctx.close();
+    fs.rmSync(s.tmp, { recursive: true, force: true });
+  }
+});
+
 test('SPA : le shell SSR suit la locale du serveur et embarque les deux dictionnaires', async () => {
   const fr = await makeServer({ primaryLocale: 'fr-FR' });
   const en = await makeServer(); // English is the default
