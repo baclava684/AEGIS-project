@@ -30,6 +30,10 @@
 | Package | Role | Limit |
 |---|---|---|
 | `eslint` + `globals` (`devDependencies`) | Unused variables, undefined identifiers and targeted static rules via `npm run check:lint`; versions locked by `package-lock.json` | No full style lint or type checking. Not required to run the service. |
+| `playwright-core` 1.66.1 (Apache-2.0, `devDependencies`) | Drives a real Chromium in `npm run check:browser` and in the CI job `browser`. Same version as in `desktop/`. No own dependency, no install script | Exact version: it decides which Chromium is downloaded, by a separate command. Never loaded by the server or the interface. |
+| `axe-core` 4.14.1 (MPL-2.0, `devDependencies`) | Accessibility rules (WCAG 2.2 AA) run inside the checked pages. No own dependency | Finds only what a program can find. Used unmodified and never shipped in the installers, so the MPL adds no obligation to AEGIS. |
+
+Both need a real browser: Node has no equivalent, and a simulated page measures neither a width, nor a contrast, nor a keyboard focus.
 
 **Desktop application (`desktop/`, separate package)**: Electron 45 (MIT, window and embedded Node), electron-builder 26 (MIT, installers) and
 playwright-core (Apache-2.0, tests). The server and the interface do not depend on it. `overrides` forces fixed versions of `tar`, `plist`,
@@ -59,15 +63,16 @@ The local helpers cover a lazy grid, random search, a discrete TPE-like sampler,
 
 The reproducible reference point `npm run benchmark:quant-research` runs features + validation on 10,000 synthetic bars and 128 candidates in 2,237 ms in the sandbox (excluding generation, DB and attestation). It justifies keeping the bounded local engine for this precise profile; it does not allow any conclusion about a real multi-asset universe. No external framework was compared or integrated.
 
-## Optional V8 browser validation (2026-12-14)
+## First browser validation (2026-12-14)
 
 `playwright-core`, `@sparticuz/chromium`, `axe-core` and Swagger Parser were used
 **outside the repository**, in temporary directories, to check respectively the
 browser/accessibility and OpenAPI. They are neither runtime dependencies nor
-packages installed by `npm ci` here. Browser/axe versions are in
+packages installed by `npm ci` here (since the CI job `browser`, `playwright-core` and `axe-core` are
+`devDependencies`, see "Development tool"). Browser/axe versions of that validation are in
 `docs/verification/v8-browser.json`, the procedure in `docs/V8-VERIFICATION.md`.
-The optional command `npm run check:browser` requires an external installation and
-an isolated test instance; it is not part of the standard `verify:all`.
+`npm run check:browser` now prepares its own isolated instances; it stays outside `verify:all`, because it
+needs a browser.
 
 ## Open source tools used outside the repository (2026-12-15/16)
 

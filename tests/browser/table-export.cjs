@@ -2,31 +2,31 @@
 // Usage : TABLE_EXPORT_BASE_URL=http://127.0.0.1:3097 node tests/browser/table-export.cjs
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
+const { launch, settled } = require('./support.cjs');
 
 const base = process.env.TABLE_EXPORT_BASE_URL;
 if (!base) throw new Error('TABLE_EXPORT_BASE_URL required (isolated instance).');
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await launch();
   const errors = [];
   const checks = [];
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce', acceptDownloads: true });
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
-    // Tableau vide (calendrier des dividendes sans événement) : message explicite, aucun fichier.
+    // Tableau vide (calendrier des dividendes sans événement) : rien à exporter, donc aucun bouton.
     await page.goto(`${base}/dividendes`);
-    const emptyTools = page.locator('#app-main .c-table-tools').first();
-    await emptyTools.waitFor();
-    await emptyTools.getByRole('button', { name: /CSV/ }).click();
-    await page.waitForFunction(() => document.querySelector('#app-main .c-table-tools [data-export-status]').textContent.length > 0);
-    checks.push(`empty table: "${await emptyTools.locator('[data-export-status]').textContent()}"`);
-    for (const route of ['/', '/previsions', '/dividendes', '/donnees']) {
+    await settled(page);
+    assert.ok(await page.locator('#app-main table.c-table').count() > 0, 'the empty calendar is displayed');
+    assert.equal(await page.locator('#app-main .c-table-tools').count(), 0, 'no export button on an empty table');
+    checks.push('empty table: no export button');
+    for (const route of ['/', '/previsions', '/strategies', '/donnees']) {
       await page.goto(`${base}${route}`);
       await page.locator('#app-main table.c-table').first().waitFor({ timeout: 15000 });
       await page.waitForFunction(() => document.querySelectorAll('#app-main .c-table-tools').length > 0);
-      const tables = await page.locator('#app-main table.c-table:not([data-export="off"])').count();
+      await settled(page);
+      const tables = await page.locator('#app-main table.c-table:not([data-export="off"])').evaluateAll((all) => all.filter((table) => [...table.tBodies].some((body) => [...body.rows].some((row) => row.cells.length > 1))).length);
       const toolbars = await page.locator('#app-main .c-table-tools').count();
       assert.equal(toolbars, tables, `${route}: one export toolbar per exportable table (${toolbars}/${tables})`);
       checks.push(`${route}: ${tables} tables, ${toolbars} toolbars`);

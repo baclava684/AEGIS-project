@@ -64,7 +64,7 @@ then grants nothing (safe choice).
 - `node --test tests/57-roles.test.js`: definitions, derived matrix, up/down/up migration with an invalid
   JSON row left intact, 401/403/200 by role on 7 routes, business writes, MCP bridge,
   anti-escalation (creation, role, revocation), lockout protection, access request, `last_used_at`.
-- `tests/browser/roles-admin.cjs` (optional, isolated instance): creation by role, lab access
+- `tests/browser/roles-admin.cjs` (CI job `browser`): creation by role, lab access
   200 / audit 403 for the researcher, declined confirmations with no write, effective role change,
   revocation; axe WCAG 2.2 AA on the whole admin page, 1440/390 px, light and dark themes.
 

@@ -6,12 +6,31 @@
 - Test 131: no empty database beside existing data. Test 133: complete demo, computed by the real engines and always labelled as demo.
 - Test 129: navigation, launch screen, isolation, data folder, grouped synchronization.
 - Real desktop application: `tests/browser/desktop-app.cjs` (17 journeys, including calculations and a backup in the installed application), replayed on the installed packages by `.github/workflows/desktop.yml` for every pull request and every commit of `main`.
+- **Browser checks in CI** (job `browser`, `npm run check:browser`): Chromium on demo data. `aegis-pages.cjs` opens the 36 pages and `main-journeys.cjs`
+  plays the main journeys (settings, keyboard menu, search, sign-in, simulated orders, suspension), in English and French, dark and light, 1440 and 390 px.
+  Each page is checked for overflow, axe WCAG 2.2 AA violations, JavaScript errors and missing texts. The same job runs the strategies, exports, assistant,
+  Discord import, two computers, roles and providers scripts. Each check has its own copy of AEGIS. See "Browser checks" below.
+- Test 143: every warning of an analysis module has a text in both languages. Tests 144 to 146: cut, duplicated or unusable market files; backfill with a
+  failed, partial or interrupted source, then resumed; feature selection on the training sample only.
 - Tests 136 and 137: a commit whose checks failed is never offered to installed applications, going back works, `stable` only moves forward.
-- Optional browser check: `tests/browser/aegis-pages.cjs` (36 pages, 1440 and 390 px, dark and light, axe WCAG 2.2 AA,
+- Commands on real prices, by hand: `tests/browser/aegis-pages.cjs` with `AEGIS_UI_PART=actions` (sign-in,
   then order, refusal, cancellation, suspension, stop, resume, policy, activation). Run it on a **copy** of the database.
 - Test 138: foreign host names, one and two proxies, forged headers. Test 139: published administrator key replaced, random key given once, never logged.
 - Test 140: with `REQUIRE_AUTH_FOR_PRIVATE_READS=true`, no route of `openapi.yaml` returns private data without a session.
 - Evidence: `docs/verification/aegis-pages-browser.json`.
+
+## Browser checks
+
+```bash
+npx playwright-core install chromium      # once; or BROWSER_EXECUTABLE=/path/to/chromium
+npm run check:browser                     # everything
+npm run check:browser -- --only journeys  # the checks whose name contains "journeys"
+npm run check:browser -- --repeat 5       # five rounds in a row, to find an unstable check
+```
+
+Logs and screenshots of the failures go to `BROWSER_OUTPUT_DIR`. These scripts of `tests/browser/` stay **manual**, because they need made-up prices,
+dividends or SEC documents that the demo does not contain: `alerts`, `dividends`, `dividends-month`, `dividend-alerts`, `sec-diagnostics`, `sec-queue-review`.
+`site-pages` is manual too: the pages check covers its routes.
 
 ## Commands
 
@@ -129,7 +148,7 @@ catalog removal and size limit), `40-movers` (computations/exclusions),
 (admin import, reader refusal, session CSRF, audit, API and MCP). The DOM tests
 include the new journeys and the lab after login.
 
-`npm run check:browser` run with temporarily installed tools:
+V8 browser validation, run with temporarily installed tools:
 20 combinations on Chromium, 1440/390 px, light/dark, zero JS errors,
 zero global overflow and zero axe violations detected. Enter/Escape, forms,
 menu and authenticated lab checked. Result:

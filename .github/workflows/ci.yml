@@ -40,6 +40,35 @@ jobs:
       - name: Syntax, lint, contracts, tests, build and smoke
         run: npm run verify:all
 
+  browser:
+    # Real pages in Chromium, on demo data: main journeys and every page, in English and French, dark and light, 1440 and 390 px, with axe-core.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.16.0'
+          cache: 'npm'
+      - name: Install the locked development tools
+        run: npm ci --ignore-scripts
+      - name: Install the Chromium that matches the locked playwright-core
+        run: npx --no-install playwright-core install --with-deps --only-shell chromium
+      - name: Browser checks
+        env:
+          BROWSER_OUTPUT_DIR: ${{ runner.temp }}/browser
+        run: npm run check:browser
+      - name: Keep the logs and screenshots of the failed checks
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-failures
+          retention-days: 14
+          if-no-files-found: ignore
+          path: ${{ runner.temp }}/browser
+
   workflow-security:
     # Static analysis of workflows (actionlint, zizmor) and shell scripts (shellcheck),
     # pinned versions installed from PyPI.

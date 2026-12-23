@@ -1,7 +1,7 @@
 // Scénario d'acceptation « multi-PC » (cahier OSS, partie XV §5) dans Chromium : deux contextes de navigateur
 // indépendants (cookies et localStorage séparés, comme deux ordinateurs) avec la même clé, plus une autre clé.
 // Usage : MULTI_PC_BASE_URL=http://127.0.0.1:3094 node tests/browser/multi-pc.cjs <key A file> <other user key file> [report.json]
-const fs = require('node:fs'); const assert = require('node:assert/strict'); const { chromium } = require('playwright');
+const fs = require('node:fs'); const assert = require('node:assert/strict'); const { launch } = require('./support.cjs');
 const base = process.env.MULTI_PC_BASE_URL;
 if (!base) throw new Error('MULTI_PC_BASE_URL required (isolated instance).');
 const keyA = fs.readFileSync(process.argv[2], 'utf8').trim();
@@ -11,7 +11,7 @@ const steps = [];
 const step = (name, detail = {}) => { steps.push({ step: steps.length + 1, name, ...detail }); console.log(`✔ ${steps.length}. ${name}`); };
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await launch();
   const pcA = await browser.newContext({ userAgent: 'Mozilla/5.0 (AEGIS PC-A)' });
   const pcB = await browser.newContext({ userAgent: 'Mozilla/5.0 (AEGIS PC-B)' });
   try {

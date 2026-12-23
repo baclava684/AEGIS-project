@@ -58,7 +58,7 @@ network).
   and from the audit, transactional replacement, revocation and `.env` fallback, effective deactivation,
   offline test without a request, simulated tests, rate limit, dynamic FMP adapter, production
   check.
-- `tests/browser/providers-admin.cjs` (optional, isolated instance): input, cleared field, secret absent
+- `tests/browser/providers-admin.cjs` (CI job `browser`): input, cleared field, secret absent
   from the DOM, offline test, confirmation refused without a write, deactivation/reactivation,
   revocation, audit; axe WCAG 2.2 AA, overflow, 1440/390 px, light/dark themes.
 

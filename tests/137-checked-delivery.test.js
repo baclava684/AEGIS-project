@@ -64,7 +64,7 @@ test('Delivery: every check must be green on the commit pushed to main before `s
   assert.match(d.checks, /uses: \.\/\.github\/workflows\/ci\.yml/); assert.match(d.stable, /^ {4}needs: checks$/m);
   assert.match(d.stable, /node scripts\/advance-stable\.js "\$GITHUB_SHA"/);
   assert.match(workflow('ci'), /^ {2}workflow_call:/m); assert.match(workflow('desktop'), /^ {2}workflow_call:/m);
-  const ci = jobs(workflow('ci')); assert.deepEqual(Object.keys(ci).sort(), ['desktop', 'secrets', 'verify', 'workflow-security']);
+  const ci = jobs(workflow('ci')); assert.deepEqual(Object.keys(ci).sort(), ['browser', 'desktop', 'secrets', 'verify', 'workflow-security']);
   assert.match(ci.verify, /npm run verify:all/); assert.match(ci.desktop, /uses: \.\/\.github\/workflows\/desktop\.yml/);
   assert.match(workflow('desktop'), /os: \[windows-latest, ubuntu-latest\]/);
   // A skipped job, or a tolerated failure, would count as green.

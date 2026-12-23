@@ -65,7 +65,9 @@
     "check:bias": "node scripts/audit-bias.js"
   },
   "devDependencies": {
+    "axe-core": "4.14.1",
     "eslint": "^10.17.0",
-    "globals": "^17.15.0"
+    "globals": "^17.15.0",
+    "playwright-core": "1.66.1"
   }
 }

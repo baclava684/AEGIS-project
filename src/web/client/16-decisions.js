@@ -40,7 +40,7 @@
         <span class="c-chip c-chip--${m.status === 'ok' ? 'up' : m.status === 'invalid' ? 'down' : 'missing'}">${t(`decision.moduleStatus.${m.status}`)}</span></summary>
       <div class="c-details__body">
         ${m.evidence.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t(`module.${m.id}`)}"><table class="c-table"><tbody>${m.evidence.map((e) => `<tr><th scope="row">${t(`evidence.${e.id}`)}</th><td ${typeof e.value === 'number' ? 'class="is-num"' : ''}>${value(e)}</td><td>${sourceTag([e.source], kind[e.kind] || 'estimated')}</td><td class="t-micro">${esc(e.source || t('common.sourceUnknown'))}${e.observed_at ? ` · ${esc(String(e.observed_at).slice(0, 10))}` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
-        ${m.warnings.length ? `<ul class="c-list">${m.warnings.map((w) => `<li><span class="t-warn">${t(`warning.${w}`)}</span></li>`).join('')}</ul>` : ''}
+        ${m.warnings.length ? `<ul class="c-list">${m.warnings.map((w) => w.split(':')).map(([code, detail]) => `<li><span class="t-warn">${t(`warning.${code}`)}${detail ? ` (${esc(detail)})` : ''}</span></li>`).join('')}</ul>` : ''}
         <span class="t-micro">${esc(m.id)} ${esc(m.version)}</span>
       </div></details>`;
   }
