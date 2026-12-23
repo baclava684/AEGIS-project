@@ -14,7 +14,8 @@
  * @module engine/discovery/features
  */
 
-import { averageRanks, clamp, mean, stableId, standardDeviation } from './canonical.js';
+import { mean } from '../statistics.js';
+import { averageRanks, clamp, stableId, standardDeviationDdof } from './canonical.js';
 import { groupBarsBySymbol, forwardLabels, marketReturnByDate } from './data.js';
 
 const EPSILON = 1e-12;
@@ -759,7 +760,7 @@ export function buildFeatureDataset(bars, {
         if (present.length < 3) continue;
         const values = present.map((row) => row.features[specification.source]);
         const avg = mean(values);
-        const sd = standardDeviation(values, { ddof: 0 });
+        const sd = standardDeviationDdof(values, { ddof: 0 });
         if (!(sd > EPSILON)) continue;
         present.forEach((row) => { row.features[specification.id] = clamp((row.features[specification.source] - avg) / sd, -8, 8); });
       }

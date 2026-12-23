@@ -23,6 +23,16 @@ export function mean(values) {
   return clean.length ? clean.reduce((sum, value) => sum + value, 0) / clean.length : null;
 }
 
+/**
+ * Plain mean: a missing value makes the result NaN, where `mean` skips it. For computations on complete series (risk, regime, allocation),
+ * where a hole must be seen rather than hidden.
+ */
+export function arithmeticMean(values) {
+  let sum = 0;
+  for (const value of values) sum += value;
+  return sum / values.length;
+}
+
 export function variance(values, { sample = false } = {}) {
   const clean = finiteValues(values);
   if (clean.length < 2) return null;
@@ -50,6 +60,21 @@ export function quantile(values, probability) {
   if (lower === upper) return clean[lower];
   const fraction = position - lower;
   return clean[lower] * (1 - fraction) + clean[upper] * fraction;
+}
+
+/**
+ * Same quantile, interpolated as `a + (b − a)·t` (NumPy, pandas) instead of `a·(1 − t) + b·t`. The last digit can differ: recorded studies and
+ * experiments depend on it, so both are kept.
+ */
+export function quantileLerp(values, probability) {
+  const clean = finiteValues(values).sort((left, right) => left - right);
+  if (!clean.length) return null;
+  if (clean.length === 1) return clean[0];
+  const position = (clean.length - 1) * probability;
+  const lower = Math.floor(position);
+  const upper = Math.ceil(position);
+  if (lower === upper) return clean[lower];
+  return clean[lower] + (clean[upper] - clean[lower]) * (position - lower);
 }
 
 export function median(values) {

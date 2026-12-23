@@ -10,7 +10,7 @@
  */
 
 import crypto from 'node:crypto';
-import { hashSeed, mulberry32 } from '../statistics.js';
+import { hashSeed, mean, mulberry32 } from '../statistics.js';
 
 /** Sérialisation JSON déterministe : les clés d'objets sont triées. */
 export function canonicalize(value, { allowUndefined = false } = {}) {
@@ -75,35 +75,12 @@ export function normalFromRandom(random) {
   return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
 }
 
-/** Moyenne arithmétique, ou null si vide. */
-export function mean(values) {
-  const clean = values.filter(Number.isFinite);
-  return clean.length ? clean.reduce((sum, value) => sum + value, 0) / clean.length : null;
-}
-
-/** Écart-type d'échantillon (ddof=1) ou de population (ddof=0). */
-export function standardDeviation(values, { ddof = 1 } = {}) {
+/** Écart-type d'échantillon (ddof=1) ou de population (ddof=0 : vaut 0 pour une seule valeur, là où `statistics.js` renvoie `null`). */
+export function standardDeviationDdof(values, { ddof = 1 } = {}) {
   const clean = values.filter(Number.isFinite);
   if (clean.length <= ddof) return null;
   const avg = mean(clean);
   return Math.sqrt(clean.reduce((sum, value) => sum + (value - avg) ** 2, 0) / (clean.length - ddof));
-}
-
-/** Quantile empirique par interpolation linéaire (p dans [0,1]). */
-export function quantile(values, probability) {
-  const clean = values.filter(Number.isFinite).sort((left, right) => left - right);
-  if (!clean.length) return null;
-  if (clean.length === 1) return clean[0];
-  const position = (clean.length - 1) * probability;
-  const lower = Math.floor(position);
-  const upper = Math.ceil(position);
-  if (lower === upper) return clean[lower];
-  return clean[lower] + (clean[upper] - clean[lower]) * (position - lower);
-}
-
-/** Médiane. */
-export function median(values) {
-  return quantile(values, 0.5);
 }
 
 /** Rangs moyens (1..n), ex æquo traités par leur rang moyen. */

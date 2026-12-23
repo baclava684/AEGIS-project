@@ -5,12 +5,13 @@
  *  - CDaR et portefeuille à CDaR minimale : Riskfolio-Lib (BSD-3-Clause, 344b899), `CDaR_Abs`.
  * Avis de licence : THIRD_PARTY_NOTICES.md.
  */
+import { arithmeticMean } from '../statistics.js';
+
 const sum = (v) => { let s = 0; for (const x of v) s += x; return s; };
-const avg = (v) => sum(v) / v.length;
 
 export function sampleCovariance(series, ddof = 1) {
   const n = series.length; const T = series[0].length;
-  const centered = series.map((s) => { const m = avg(s); return Float64Array.from(s, (v) => v - m); });
+  const centered = series.map((s) => { const m = arithmeticMean(s); return Float64Array.from(s, (v) => v - m); });
   const S = Array.from({ length: n }, () => new Float64Array(n));
   for (let i = 0; i < n; i += 1) for (let j = i; j < n; j += 1) {
     let c = 0; for (let t = 0; t < T; t += 1) c += centered[i][t] * centered[j][t];
@@ -96,9 +97,9 @@ export function minimumCdar(series, cap, { alpha = 0.05, iterations = 400 } = {}
     let peak = -Infinity; let peakAt = 0; const dd = [];
     for (let t = 0; t <= T; t += 1) { let nav = 0; for (let i = 0; i < n; i += 1) nav += w[i] * cum[i][t]; if (nav > peak) { peak = nav; peakAt = t; } if (t) dd.push([peak - nav, peakAt, t]); }
     dd.sort((a, b) => b[0] - a[0]);
-    const worst = dd.slice(0, tail); const value = avg(worst.map((d) => d[0]));
+    const worst = dd.slice(0, tail); const value = arithmeticMean(worst.map((d) => d[0]));
     if (value < best.value) best = { value, w };
-    const g = cum.map((c) => avg(worst.map(([, p, t]) => c[p] - c[t])));
+    const g = cum.map((c) => arithmeticMean(worst.map(([, p, t]) => c[p] - c[t])));
     const norm = Math.sqrt(sum(g.map((x) => x * x))) || 1;
     w = projectCappedSimplex(w.map((x, i) => x - 0.1 / Math.sqrt(k) * g[i] / norm), cap);
   }

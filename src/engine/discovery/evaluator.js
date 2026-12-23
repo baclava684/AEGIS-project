@@ -17,7 +17,8 @@ import { SymbolicModel } from './symbolic.js';
 import { labelVector, selectFromFeatureTests, univariateFeatureTest } from './featureSelection.js';
 import { evaluatePredictions } from './validation.js';
 import { runBacktest, scoresToTargetWeights, costScenarios } from './backtest.js';
-import { mean, standardDeviation, stableId } from './canonical.js';
+import { mean } from '../statistics.js';
+import { stableId, standardDeviationDdof } from './canonical.js';
 
 /**
  * Plafonds distincts par cache : les matrices sont volumineuses (n × d) et
@@ -529,7 +530,7 @@ export function volatilityRegimeSplit(series, { window = 20 } = {}) {
   for (let index = 0; index < values.length; index += 1) {
     if (index + 1 < window) continue;
     const slice = values.slice(index + 1 - window, index + 1).map((item) => item.value);
-    const sd = standardDeviation(slice, { ddof: 1 });
+    const sd = standardDeviationDdof(slice, { ddof: 1 });
     if (Number.isFinite(sd)) volatility.push({ date: values[index].date, value: sd });
   }
   if (volatility.length < 6) return [];

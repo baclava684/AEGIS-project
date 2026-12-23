@@ -25,7 +25,7 @@
  */
 
 import { solveLinearSystem, matMul, transpose, studentTCdf, inverse } from './linalg.js';
-import { mean, standardDeviation } from '../statistics.js';
+import { mean, quantileLerp, standardDeviation } from '../statistics.js';
 
 const DEFAULT_WINSORISE = 0.025;
 const MARKET_FACTOR = 'market';
@@ -59,18 +59,6 @@ function frameColumn(frame, name) {
   return frame.data.map((row) => row[j]);
 }
 
-function quantile(sortedValues, q) {
-  // Linear interpolation (pandas default).
-  const n = sortedValues.length;
-  if (n === 0) return NaN;
-  if (n === 1) return sortedValues[0];
-  const position = (n - 1) * q;
-  const lower = Math.floor(position);
-  const upper = Math.ceil(position);
-  if (lower === upper) return sortedValues[lower];
-  return sortedValues[lower] + (position - lower) * (sortedValues[upper] - sortedValues[lower]);
-}
-
 function isFiniteRow(row) {
   return row.every((value) => Number.isFinite(value));
 }
@@ -92,8 +80,8 @@ export function standardiseExposures(values, { marketCaps = null, winsorise = DE
   let lower = -Infinity; let upper = Infinity;
   if (winsorise > 0) {
     const sorted = [...finite].sort((a, b) => a - b);
-    lower = quantile(sorted, winsorise);
-    upper = quantile(sorted, 1 - winsorise);
+    lower = quantileLerp(sorted, winsorise);
+    upper = quantileLerp(sorted, 1 - winsorise);
   }
   const clipped = {};
   for (const [asset, value] of entries) {

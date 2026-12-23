@@ -11,7 +11,7 @@ import { mapOrdered } from './evaluatorPool.js';
  * @module engine/discovery/search
  */
 
-import { canonicalize, normalFromRandom, seededRandom, sha256, standardDeviation } from './canonical.js';
+import { canonicalize, normalFromRandom, seededRandom, sha256, standardDeviationDdof } from './canonical.js';
 
 export class SearchSpace {
   constructor(dimensions = {}, { version = '1.0.0', name = 'search-space' } = {}) {
@@ -208,7 +208,7 @@ export class TpeSampler {
       const goodValues = good.map((item) => transform(item[name]));
       const badValues = bad.length ? bad.map((item) => transform(item[name])) : [transform(specification.min), transform(specification.max)];
       const bandwidthFor = (values) => {
-        const sd = standardDeviation(values, { ddof: 1 }) || (high - low) / 6;
+        const sd = standardDeviationDdof(values, { ddof: 1 }) || (high - low) / 6;
         return Math.max(sd * values.length ** (-0.2), (high - low) * 0.03, 1e-6);
       };
       const goodBandwidth = bandwidthFor(goodValues);

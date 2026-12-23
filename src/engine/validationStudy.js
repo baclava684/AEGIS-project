@@ -6,7 +6,7 @@
  * Limite conservée dans chaque résultat : l'univers local ne contient que des titres encore cotés (biais du survivant).
  */
 import { isUntrustedSource } from './marketQuotes.js';
-import { mean, mulberry32, standardDeviation } from './statistics.js';
+import { mean, median, mulberry32, standardDeviation } from './statistics.js';
 import { runWalkForwardBacktest } from './simulation/validation.js';
 import { equalWeightStrategy, inverseVolatilityStrategy, momentumTopKStrategy } from './simulation/strategies.js';
 import { conditionalDrawdownAtRisk } from './quant/allocation.js';
@@ -26,7 +26,6 @@ const LIMITATIONS = Object.freeze([
 ]);
 
 const round = (v, d = 4) => (Number.isFinite(v) ? Number(v.toFixed(d)) : null);
-const median = (v) => { const s = [...v].sort((a, b) => a - b); const m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
 
 /** Univers causal : titres présents dès le début et les plus échangés sur la seule période de chauffe. */
 export function loadStudyBars(db, { universe = STUDY_CONFIG.universe, warmup = STUDY_CONFIG.warmup_sessions, skip = 0 } = {}) {

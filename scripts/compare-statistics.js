@@ -26,9 +26,9 @@ import {
   probabilisticSharpeRatio,
   probabilityOfBacktestOverfitting as discoveryPbo,
 } from '../src/engine/discovery/statistics.js';
-import { mean as canonicalMean, normalFromRandom, pearson, seededRandom, standardDeviation } from '../src/engine/discovery/canonical.js';
+import { normalFromRandom, pearson, seededRandom, standardDeviationDdof } from '../src/engine/discovery/canonical.js';
 import { normalCdf as preciseNormalCdf } from '../src/engine/quant/linalg.js';
-import { normalQuantile } from '../src/engine/statistics.js';
+import { mean as canonicalMean, normalQuantile } from '../src/engine/statistics.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const COMPARISON_PATH = path.join(ROOT, 'docs/experiments/P4-12-statistics-comparison.json');
@@ -178,7 +178,7 @@ export function textbookPbo(matrixByCandidate, { partitions, tieRule = 'average'
   visit(0, []);
   const used = allCombinations ? combos : combos.filter((combo) => combo[0] === 0);
   const sharpeOf = (values) => {
-    const sd = standardDeviation(values, { ddof: 1 });
+    const sd = standardDeviationDdof(values, { ddof: 1 });
     return sd > 0 ? canonicalMean(values) / sd : -Infinity;
   };
   let overfit = 0;
@@ -297,9 +297,9 @@ export function runStatisticsComparison() {
     for (const [length, trials] of [[60, 50], [250, 200], [250, 2000]]) {
       const trialSharpes = Array.from({ length: trials }, (_, index) => {
         const series = gaussianSeries(seed * 7919 + index, length);
-        return canonicalMean(series) / standardDeviation(series, { ddof: 1 });
+        return canonicalMean(series) / standardDeviationDdof(series, { ddof: 1 });
       });
-      const empiricalSd = standardDeviation(trialSharpes, { ddof: 1 });
+      const empiricalSd = standardDeviationDdof(trialSharpes, { ddof: 1 });
       const theoreticalSd = 1 / Math.sqrt(length - 1);
       convention.push({
         seed, observations: length, trials,
@@ -360,11 +360,11 @@ export function runStatisticsComparison() {
     const right = fixtures[(index + 1) % fixtures.length].values;
     const n = Math.min(left.length, right.length);
     pearsonDiff.add(research.pearsonCorrelation(left, right), pearson(left.slice(0, n), right.slice(0, n)), `${fixtures[index].name}~next`);
-    meanDiff.add(research.mean(left), canonicalMean(left), fixtures[index].name);
-    sdDiff.add(research.sampleStandardDeviation(left), standardDeviation(left, { ddof: 1 }), fixtures[index].name);
+    meanDiff.add(research.numericMean(left), canonicalMean(left), fixtures[index].name);
+    sdDiff.add(research.sampleStandardDeviation(left), standardDeviationDdof(left, { ddof: 1 }), fixtures[index].name);
   }
   // Convention de coercition : research/ convertit null en 0 (Number(null) === 0).
-  meanDiff.add(research.mean([null, 1, 2]), canonicalMean([null, 1, 2]), 'null_coercion[null,1,2]');
+  meanDiff.add(research.numericMean([null, 1, 2]), canonicalMean([null, 1, 2]), 'null_coercion[null,1,2]');
   report.pearson = pearsonDiff.toJSON();
   report.mean = meanDiff.toJSON();
   report.sample_standard_deviation = sdDiff.toJSON();

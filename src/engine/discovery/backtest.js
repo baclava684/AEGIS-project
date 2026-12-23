@@ -15,7 +15,8 @@
  * @module engine/discovery/backtest
  */
 
-import { clamp, mean, quantile, standardDeviation } from './canonical.js';
+import { mean, quantileLerp } from '../statistics.js';
+import { clamp, standardDeviationDdof } from './canonical.js';
 
 const TRADING_DAYS = 252;
 
@@ -166,13 +167,13 @@ function maxDrawdown(equity) {
 export function performanceMetrics(dates, equity, { riskFreeRatePct = 0, turnover = 0, costs = 0 } = {}) {
   const returns = equity.slice(1).map((value, index) => equity[index] > 0 ? value / equity[index] - 1 : 0);
   const avg = mean(returns);
-  const sd = standardDeviation(returns, { ddof: 1 });
+  const sd = standardDeviationDdof(returns, { ddof: 1 });
   const downside = Math.sqrt(mean(returns.map((value) => Math.min(0, value) ** 2)) ?? 0);
   const cagr = annualizedReturn(equity, dates);
   const dailyRiskFree = (1 + riskFreeRatePct / 100) ** (1 / TRADING_DAYS) - 1;
   const excess = avg === null ? null : avg - dailyRiskFree;
   const drawdown = maxDrawdown(equity);
-  const var95 = quantile(returns, 0.05);
+  const var95 = quantileLerp(returns, 0.05);
   const tail = returns.filter((value) => value <= var95);
   return {
     observations: equity.length,
