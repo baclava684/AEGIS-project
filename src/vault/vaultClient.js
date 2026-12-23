@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { FsVaultStorage, RestVaultStorage, normalizeVaultRelPath } from './storage.js';
 import { escapeVaultStructuralMarkers } from './structural.js';
+import { autoMarkers, composeManagedNote, conflictNote, extractBlock, isUnchanged, noteLists, noteMeta, sha256, slugify, splitManagedNote } from './managedNote.js';
 import { forecastNoteName, recommendationNoteName } from './noteNames.js';
 import {
   DASHBOARD_NOTE, HOME_NOTE, HUB_SPECS, NAV_FOLDER, NAV_SECTION, TEMPLATES_FOLDER, TEMPLATE_SPECS,
@@ -69,18 +70,7 @@ export const NOTE_ERRORS = new Set(['VAULT_HUMAN_BLOCK_INVALID', 'VAULT_LAYOUT_I
 // Protection des écritures concurrentes au sein d'un même processus, y compris en mode REST.
 const ACTIVE_LOCKS = new Set();
 
-export function sha256(text) {
-  return `sha256:${crypto.createHash('sha256').update(String(text), 'utf8').digest('hex')}`;
-}
-
-export function slugify(input) {
-  return String(input || '')
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9.]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 64) || 'item';
-}
+export { extractBlock, sha256, slugify };
 
 function serializeYamlValue(val) {
   if (val === null || val === undefined) return 'null';
@@ -139,13 +129,6 @@ export function parseFrontmatter(markdown) {
   return { meta, body: markdown.slice(match[0].length) };
 }
 
-export function extractBlock(text, startMarker, endMarker) {
-  const sIdx = text.indexOf(startMarker);
-  const eIdx = text.indexOf(endMarker);
-  if (sIdx === -1 || eIdx === -1 || eIdx < sIdx) return null;
-  return text.slice(sIdx + startMarker.length, eIdx);
-}
-
 function lockedError() {
   const err = new Error('Vault temporarily locked or unavailable');
   err.code = 'VAULT_LOCKED';
@@ -158,6 +141,30 @@ function invalidFilename(filename) {
   err.statusCode = 400;
   return err;
 }
+
+/**
+ * Validation préalable du chemin : un `folder`/`filename` fourni par l'appelant ne doit jamais sortir du vault.
+ * Chaque partie est validée SÉPARÉMENT : un `filename` absolu (`/etc/passwd.md`) est refusé au lieu d'être
+ * silencieusement imbriqué sous le dossier de la note.
+ */
+function noteTarget(note) {
+  const safeFolder = normalizeVaultRelPath(note.folder || TYPE_TO_FOLDER[note.type] || '00_Inbox');
+  const safeFilename = normalizeVaultRelPath(note.filename);
+  const sectionName = String(note.sectionName || note.type || 'main');
+  return { requestedRel: `${safeFolder}/${safeFilename}`, sectionName, markers: autoMarkers(sectionName) };
+}
+
+const indexEntry = (meta, { id, path: rel, hash, autoHash }) => ({
+  id,
+  path: rel,
+  type: meta.type,
+  ticker: meta.ticker ?? null,
+  status: meta.status ?? null,
+  updated: meta.updated ?? null,
+  links: meta.links,
+  hash,
+  auto_hash: autoHash,
+});
 
 export class ObsidianVaultClient {
   /**
@@ -607,6 +614,66 @@ Space reserved for the user: never modified by the engine.
     return { queued: true, id: note.id, conflict: false };
   }
 
+  /** Index où la note est repérée. Un index partiel ou un fichier déplacé ne doit jamais recréer une seconde note. */
+  async #indexKnowing(id) {
+    let idx = await this.#loadIndex();
+    const indexed = idx.entries[id];
+    if (!indexed || !(await this.storage.exists(normalizeVaultRelPath(indexed.path)))) idx = await this.#completeIndex(idx, { vanished: Boolean(indexed) });
+    if ((idx.duplicate_ids || []).some((item) => item.id === id) ||
+        (this.lastIntegrity?.duplicate_ids || []).some((item) => item.id === id)) {
+      const err = new Error(`Several notes carry the identifier ${id}: reconcile the HUMAN blocks, then rebuild the index.`);
+      err.code = 'VAULT_DUPLICATE_ID';
+      throw err;
+    }
+    return idx;
+  }
+
+  /** Vérification de conflit sur bloc AUTO : si quelqu'un l'a modifié à la main, sa version est d'abord mise à l'abri. */
+  async #saveManualEdit(note, { relPath, sectionName, now, auto, expected }) {
+    if (!expected || auto === null || sha256(auto.trim()) === expected) return false;
+    const { filename, text } = conflictNote(note, { relPath, sectionName, auto, now, engineId: this.engineId, link: path.posix.basename(relPath, '.md') });
+    await this.storage.write(`00_Inbox/conflicts/${filename}`, text);
+    this.logger?.warn(`Conflict detected and logged for ${note.id}`, {
+      job: 'vault_sync',
+      errorClass: 'transient',
+      context: { note_id: note.id, conflict_file: filename },
+    });
+    return true;
+  }
+
+  /** Écrit la note et son entrée d'index, sauf si rien n'aurait changé. */
+  async #writeManaged(note, { idx, relPath, diskText, previous, conflict, markers, now, skipUnchanged }) {
+    // Le corps AUTO peut provenir d'une source externe (Discord, RSS, MCP…) :
+    // les marqueurs réservés sont neutralisés avant toute écriture.
+    const autoBodyTrimmed = escapeVaultStructuralMarkers(String(note.autoBody || '').trim());
+    const autoHash = sha256(autoBodyTrimmed);
+    const lists = noteLists(note);
+
+    if (skipUnchanged && previous && !conflict && isUnchanged(note, previous, { markers, autoHash, lists, engineId: this.engineId })) {
+      // Aucune écriture de note : seul l'index est réaligné si une édition HUMAN a changé l'empreinte.
+      const diskHash = sha256(diskText);
+      const entry = idx.entries[note.id];
+      if (!entry || entry.path !== relPath || entry.hash !== diskHash || entry.auto_hash !== autoHash) {
+        idx.entries[note.id] = indexEntry(previous.meta, { id: note.id, path: relPath, hash: diskHash, autoHash });
+        await this.#saveIndex(idx);
+      }
+      return { queued: false, id: note.id, path: relPath, conflict: false, unchanged: true, hash: diskHash };
+    }
+
+    const composedBody = composeManagedNote(previous?.regions, markers, autoBodyTrimmed);
+    const meta = noteMeta(note, previous?.meta, { now, engineId: this.engineId, lists, autoHash, body: composedBody });
+    const fullDoc = `${buildFrontmatter(meta)}\n${composedBody}`;
+    await this.storage.write(relPath, fullDoc);
+    if (this.#scan?.idx === idx) this.#scan.paths.add(relPath);
+
+    const hash = sha256(fullDoc);
+    idx.entries[note.id] = indexEntry(meta, { id: note.id, path: relPath, hash, autoHash });
+    await this.#saveIndex(idx);
+    this.lastSyncAt = now;
+
+    return { queued: false, id: note.id, path: relPath, conflict, hash };
+  }
+
   /**
    * Upsert idempotent par `id`.
    * - Zéro doublon garanti (lookup dans vault_index.json par `id`)
@@ -625,24 +692,7 @@ Space reserved for the user: never modified by the engine.
     if (!note.filename || !String(note.filename).endsWith('.md')) throw invalidFilename(note.filename);
     if (this.batchDepth) await this.#breathe();
 
-    // Validation préalable du chemin : un `folder`/`filename` fourni par l'appelant ne doit jamais sortir du vault.
-    // Chaque partie est validée SÉPARÉMENT : un `filename` absolu (`/etc/passwd.md`) est refusé au lieu d'être
-    // silencieusement imbriqué sous le dossier de la note.
-    const safeFolder = normalizeVaultRelPath(note.folder || TYPE_TO_FOLDER[note.type] || '00_Inbox');
-    const safeFilename = normalizeVaultRelPath(note.filename);
-    const requestedRel = `${safeFolder}/${safeFilename}`;
-    const sectionName = String(note.sectionName || note.type || 'main');
-    // Le nom de section est interpolé dans un marqueur : il doit rester un identifiant simple.
-    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(sectionName)) {
-      const err = new Error(`Invalid AUTO section name: ${sectionName}`);
-      err.code = 'VAULT_INVALID_SECTION';
-      err.statusCode = 400;
-      throw err;
-    }
-    const autoStart = `<!-- AUTO:START:${sectionName} -->`;
-    const autoEnd = `<!-- AUTO:END:${sectionName} -->`;
-    const humanStart = '<!-- HUMAN:START -->';
-    const humanEnd = '<!-- HUMAN:END -->';
+    const { requestedRel, sectionName, markers } = noteTarget(note);
 
     try {
       await this.ensureStructure();
@@ -653,32 +703,15 @@ Space reserved for the user: never modified by the engine.
     }
 
     try {
-      let idx = await this.#loadIndex();
-      // Un index partiel ou un fichier déplacé ne doit jamais recréer une seconde note.
-      const indexed = idx.entries[note.id];
-      if (!indexed || !(await this.storage.exists(normalizeVaultRelPath(indexed.path)))) idx = await this.#completeIndex(idx, { vanished: Boolean(indexed) });
-      if ((idx.duplicate_ids || []).some((item) => item.id === note.id) ||
-          (this.lastIntegrity?.duplicate_ids || []).some((item) => item.id === note.id)) {
-        const err = new Error(`Several notes carry the identifier ${note.id}: reconcile the HUMAN blocks, then rebuild the index.`);
-        err.code = 'VAULT_DUPLICATE_ID';
-        throw err;
-      }
+      const idx = await this.#indexKnowing(note.id);
       const existingEntry = idx.entries[note.id];
       // Seconde barrière : l'entrée d'index (ou un payload rejoué depuis vault_queue) peut avoir été corrompue
       const relPath = existingEntry ? normalizeVaultRelPath(existingEntry.path) : requestedRel;
 
       const now = new Date().toISOString();
-      let humanContent = '\n';
-      // Régions non administrées : conservées octet pour octet autour des blocs gérés.
-      let prefixOutsideAuto = '';
-      let middleOutsideAuto = '\n\n## Personal notes\n';
-      let suffixOutsideHuman = '\n';
-      let conflict = false;
-      let created = note.created || now;
-      let existingAliases = [];
-      let previous = null;
 
       const diskText = await this.storage.read(relPath);
+      let previous = null;
       if (diskText !== null) {
         const { meta: oldMeta, body: oldBody } = parseFrontmatter(diskText);
         if (!oldMeta?.id || oldMeta.id !== note.id) {
@@ -686,165 +719,12 @@ Space reserved for the user: never modified by the engine.
           err.code = 'VAULT_FILENAME_COLLISION';
           throw err;
         }
-        if (oldMeta?.created) created = oldMeta.created;
-        if (Array.isArray(oldMeta?.aliases)) existingAliases = oldMeta.aliases;
-
-        const extractedHuman = extractBlock(oldBody, humanStart, humanEnd);
-        if (extractedHuman === null || oldBody.split(humanStart).length !== 2 || oldBody.split(humanEnd).length !== 2) {
-          const err = new Error(`HUMAN block missing, incomplete or ambiguous in ${relPath}; nothing was written.`);
-          err.code = 'VAULT_HUMAN_BLOCK_INVALID';
-          throw err;
-        }
-        humanContent = extractedHuman;
-
-        // Repérer les marqueurs AUTO réellement présents : un renommage de type ne doit pas
-        // faire perdre les régions personnalisées ni empêcher la détection de conflit.
-        const autoStarts = [...oldBody.matchAll(/<!-- AUTO:START:([^>]+?) -->/g)];
-        const autoEnds = [...oldBody.matchAll(/<!-- AUTO:END:([^>]+?) -->/g)];
-        const humanStartIdx = oldBody.indexOf(humanStart);
-        const humanEndIdx = oldBody.indexOf(humanEnd);
-        const oldAutoStart = autoStarts.length === 1 ? autoStarts[0][0] : null;
-        const oldAutoEnd = autoEnds.length === 1 ? autoEnds[0][0] : null;
-        const autoStartIdx = oldAutoStart ? oldBody.indexOf(oldAutoStart) : -1;
-        const autoEndIdx = oldAutoEnd ? oldBody.indexOf(oldAutoEnd) : -1;
-        const sameSection = autoStarts[0]?.[1] === autoEnds[0]?.[1];
-        if (!oldAutoStart || !oldAutoEnd || !sameSection || autoStarts.length !== 1 || autoEnds.length !== 1 ||
-            autoStartIdx < 0 || autoEndIdx < autoStartIdx + oldAutoStart.length || humanStartIdx < autoEndIdx + oldAutoEnd.length ||
-            humanEndIdx < humanStartIdx + humanStart.length) {
-          const err = new Error(`AUTO/HUMAN structure missing, ambiguous or out of order in ${relPath}; nothing was written.`);
-          err.code = 'VAULT_LAYOUT_INVALID';
-          throw err;
-        }
-
-        // Tout ce qui n'appartient ni au bloc AUTO ni au bloc HUMAN est une région
-        // utilisateur : préfixe, section intermédiaire (y compris son titre) et suffixe.
-        prefixOutsideAuto = oldBody.slice(0, autoStartIdx);
-        middleOutsideAuto = oldBody.slice(autoEndIdx + oldAutoEnd.length, humanStartIdx);
-        suffixOutsideHuman = oldBody.slice(humanEndIdx + humanEnd.length);
-
-        // Vérification de conflit sur bloc AUTO (si quelqu'un a modifié le bloc AUTO à la main)
-        const diskAuto = extractBlock(oldBody, oldAutoStart, oldAutoEnd);
-        previous = { meta: oldMeta, autoStart: oldAutoStart, diskAuto };
-        if (existingEntry && existingEntry.auto_hash && diskAuto !== null) {
-          const currentDiskAutoHash = sha256(diskAuto.trim());
-          if (currentDiskAutoHash !== existingEntry.auto_hash) {
-            conflict = true;
-            const conflictName = `CONFLICT--${now.slice(0, 10)}--${slugify(note.id)}.md`;
-            const conflictRel = `00_Inbox/conflicts/${conflictName}`;
-            await this.storage.write(conflictRel, `---
-id: conflict_${slugify(note.id)}_${Date.now()}
-type: conflict
-ticker: ${note.ticker || 'null'}
-created: ${now}
-updated: ${now}
-source: { name: "AEGIS", url: null, retrieved_at: ${JSON.stringify(now)} }
-status: open
-links: [${JSON.stringify(path.posix.basename(relPath, '.md'))}]
-tags: ["conflit"]
-generated_by: ${this.engineId}
----
-# Conflict detected on ${relPath}
-
-The \`AUTO:${sectionName}\` block was modified manually outside the engine.
-The manual version has been saved below without any loss; the \`HUMAN\` block of the original note was preserved byte for byte.
-
-## Manual excerpt detected in AUTO:${sectionName}
-\`\`\`markdown
-${diskAuto.trim()}
-\`\`\`
-`);
-            this.logger?.warn(`Conflict detected and logged for ${note.id}`, {
-              job: 'vault_sync',
-              errorClass: 'transient',
-              context: { note_id: note.id, conflict_file: conflictName },
-            });
-          }
-        }
-
+        // Régions non administrées : conservées octet pour octet autour des blocs gérés.
+        previous = { meta: oldMeta, regions: splitManagedNote(oldBody, relPath) };
       }
+      const conflict = previous !== null && await this.#saveManualEdit(note, { relPath, sectionName, now, auto: previous.regions.auto, expected: existingEntry?.auto_hash });
 
-      // Le corps AUTO peut provenir d'une source externe (Discord, RSS, MCP…) :
-      // les marqueurs réservés sont neutralisés avant toute écriture.
-      const autoBodyTrimmed = escapeVaultStructuralMarkers(String(note.autoBody || '').trim());
-      const autoHash = sha256(autoBodyTrimmed);
-      const links = Array.isArray(note.links) ? [...new Set(note.links)] : [];
-      // Frontmatter standardisé : toute note générée porte au moins une étiquette (son type).
-      const tags = Array.isArray(note.tags) && note.tags.length ? [...new Set(note.tags)] : [slugify(note.type || 'note')];
-
-      if (skipUnchanged && previous && !conflict) {
-        const old = previous.meta;
-        const sameList = (a, b) => Array.isArray(a) && JSON.stringify(a) === JSON.stringify(b);
-        const aliases = Array.isArray(old.aliases) ? old.aliases.map(String) : [];
-        const unchanged = previous.autoStart === autoStart && previous.diskAuto !== null &&
-          sha256(previous.diskAuto.trim()) === autoHash && old.auto_hash === autoHash &&
-          old.type === note.type && (old.ticker ?? null) === (note.ticker ?? null) &&
-          old.status === (note.status || 'open') && (old.confidence ?? null) === (note.confidence ?? null) &&
-          sameList(old.links, links) && sameList(old.tags, tags) && old.schema_version === 1 &&
-          old.generated_by === this.engineId &&
-          [String(note.id), ...(Array.isArray(note.aliases) ? note.aliases.map(String) : [])].every((a) => aliases.includes(a));
-        if (unchanged) {
-          // Aucune écriture de note : seul l'index est réaligné si une édition HUMAN a changé l'empreinte.
-          const diskHash = sha256(diskText);
-          const entry = idx.entries[note.id];
-          if (!entry || entry.path !== relPath || entry.hash !== diskHash || entry.auto_hash !== autoHash) {
-            idx.entries[note.id] = {
-              id: note.id,
-              path: relPath,
-              type: old.type,
-              ticker: old.ticker ?? null,
-              status: old.status ?? null,
-              updated: old.updated ?? null,
-              links: old.links,
-              hash: diskHash,
-              auto_hash: autoHash,
-            };
-            await this.#saveIndex(idx);
-          }
-          return { queued: false, id: note.id, path: relPath, conflict: false, unchanged: true, hash: diskHash };
-        }
-      }
-
-      const composedBody =
-        `${prefixOutsideAuto}${autoStart}\n${autoBodyTrimmed}\n${autoEnd}${middleOutsideAuto}${humanStart}${humanContent}${humanEnd}${suffixOutsideHuman}`;
-
-      const meta = {
-        id: note.id,
-        type: note.type,
-        ticker: note.ticker ?? null,
-        created,
-        updated: note.updated || now,
-        source: note.source || { name: 'AEGIS', url: null, retrieved_at: now },
-        status: note.status || 'open',
-        confidence: note.confidence ?? null,
-        links,
-        // Obsidian résout [[id]] par l'alias, pas par le champ YAML id.
-        aliases: [...new Set([...existingAliases, ...(Array.isArray(note.aliases) ? note.aliases : []), String(note.id)])],
-        tags,
-        schema_version: 1,
-        generated_by: this.engineId,
-        auto_hash: autoHash,
-        hash: sha256(composedBody),
-      };
-
-      const fullDoc = `${buildFrontmatter(meta)}\n${composedBody}`;
-      await this.storage.write(relPath, fullDoc);
-      if (this.#scan?.idx === idx) this.#scan.paths.add(relPath);
-
-      idx.entries[note.id] = {
-        id: note.id,
-        path: relPath,
-        type: meta.type,
-        ticker: meta.ticker,
-        status: meta.status,
-        updated: meta.updated,
-        links: meta.links,
-        hash: sha256(fullDoc),
-        auto_hash: autoHash,
-      };
-      await this.#saveIndex(idx);
-      this.lastSyncAt = now;
-
-      return { queued: false, id: note.id, path: relPath, conflict, hash: idx.entries[note.id].hash };
+      return await this.#writeManaged(note, { idx, relPath, diskText, previous, conflict, markers, now, skipUnchanged });
     } catch (err) {
       // L'index a pu être modifié en mémoire avant l'échec : ne jamais le resservir depuis le cache. Dans un lot, un refus
       // prononcé AVANT toute modification (note abîmée, collision) garde l'index : rien n'y a changé.
