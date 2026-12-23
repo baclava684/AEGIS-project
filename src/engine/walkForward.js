@@ -21,6 +21,7 @@ import { FORECAST_MODEL, buildMarketFeatures, projectForecastDistribution } from
 import { addCalendarDays, isUntrustedSource } from './marketQuotes.js';
 import { empiricalIntervalCalibration } from './calibration.js';
 import { FORECAST_HORIZON_DAYS } from './horizons.js';
+import { DECISION_POLICY } from './intelligence/decision.js';
 
 export const WALK_FORWARD_VERSION = `${FORECAST_MODEL.name}@${FORECAST_MODEL.version}/wf-2`;
 // Variation d'une séance au-delà de ×2,5 (ou ÷2,5) : rupture probable d'opération sur titres (regroupement,
@@ -187,5 +188,6 @@ export function latestValidation(db, { horizon = '3M' } = {}) {
   const row = db.prepare('SELECT * FROM model_validation_runs WHERE horizon = ? ORDER BY created DESC LIMIT 1').get(horizon);
   if (!row) return null;
   const { details_json: details, ...rest } = row;
-  return { ...rest, details: JSON.parse(details || '{}') };
+  // Same threshold as the decision engine: a gain too small to count is not shown as a skill.
+  return { ...rest, skill_demonstrated: Number.isFinite(rest.brier_skill_score) && rest.brier_skill_score >= DECISION_POLICY.min_forecast_skill, details: JSON.parse(details || '{}') };
 }

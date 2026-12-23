@@ -6,7 +6,7 @@ import { validateForecast, validateRecommendation, applyDiscordGuardrail, applyD
 import { httpError } from '../errors.js';
 import { forecastNoteName, recommendationNoteName } from '../vault/noteNames.js';
 import { getVerifiedContributorScore, hasExplicitReferencePrice } from './discord.js';
-import { hasVerifiedOutcome, hasVerifiedClose, isDemoSource, isUntrustedSource, marketDate, marketSchedule, addCalendarDays } from './marketQuotes.js';
+import { filingCurrency, hasVerifiedOutcome, hasVerifiedClose, isDemoSource, isUntrustedSource, marketDate, marketSchedule, addCalendarDays } from './marketQuotes.js';
 import { buildCalibrationProfile, empiricalIntervalCalibration } from './calibration.js';
 import { replayCalibrationRows } from './walkForward.js';
 import { runDiagnostics, diagnosticFlags } from './diagnostics.js';
@@ -307,7 +307,7 @@ export class AnalysisPipeline {
           basis = `reported growth: revenue ${revGrowth === null ? 'N/A' : `${(revGrowth * 100).toFixed(1)}%`}, EPS ${epsGrowth === null ? 'N/A' : `${(epsGrowth * 100).toFixed(1)}%`}`;
         }
       }
-      const filingCurrency = String(latestEarn.source || '').match(/^live:(?:esef|sec):([A-Z]{3})/)?.[1] || company.currency;
+      const earningsCurrency = filingCurrency(latestEarn.source) || company.currency;
       const marginBonus = Number.isFinite(latestEarn.ebit_margin_pct) ? (latestEarn.ebit_margin_pct >= 15 ? 0.25 : 0.05) : 0;
       const dir = clamp(revSurprise * 8 + epsSurprise * 4 + marginBonus, -1, 1);
       await addLayer('fondamentaux', {
@@ -316,7 +316,7 @@ export class AnalysisPipeline {
         seriousness: 0.9,
         sourceConfidence: 0.95,
         ageDays: daysBetween(latestEarn.date_publication, nowMs),
-        label: `${latestEarn.period} · EBIT margin ${latestEarn.ebit_margin_pct ?? 'N/A'}%, FCF ${latestEarn.fcf ? `${(latestEarn.fcf / 1e9).toFixed(2)} bn ${filingCurrency}` : 'N/A'} · ${basis}`,
+        label: `${latestEarn.period} · EBIT margin ${latestEarn.ebit_margin_pct ?? 'N/A'}%, FCF ${latestEarn.fcf ? `${(latestEarn.fcf / 1e9).toFixed(2)} bn ${earningsCurrency}` : 'N/A'} · ${basis}`,
         evidence: [latestEarn.id],
       });
     } else {
@@ -705,8 +705,10 @@ export class AnalysisPipeline {
         { tag: 'HYPOTHÈSE', text: forecast.epistemic.hypotheses[0], source: 'aegis-engine', date: today },
       ],
       risks: [
-        { description: `Break of the technical and fundamental threshold at ${p10} ${company.currency}`, probability: projection.scenarios.bear, impact: 'fort', mitigation: 'Immediate review after 2 closes below the threshold' },
-        { description: `Macro deterioration in the ${displayValue(company.sector)} sector`, probability: Number(clamp(0.15 + (1 - marketFeatures.quality.score) * 0.35, 0.1, 0.5).toFixed(2)), impact: 'moyen', mitigation: 'Weekly monitoring of layer 3 indicators' },
+        // P10 is by definition the level the model expects to be crossed at the horizon in 10% of cases.
+        { description: `Close below P10 (${p10} ${company.currency}) at the ${horizon} horizon`, probability: 0.1, impact: 'fort', mitigation: 'Immediate review after 2 closes below the threshold' },
+        { description: `Macro deterioration in the ${displayValue(company.sector)} sector`, probability: null, // no macroeconomic model estimates it
+          impact: 'moyen', mitigation: 'Weekly monitoring of layer 3 indicators' },
       ],
       potential: {
         court: `${(expectedReturn * 100).toFixed(1)} % (${horizon})`,
