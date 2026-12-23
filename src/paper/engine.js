@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Portefeuille simulé persistant : ordres, exécution à la séance suivante, comptabilité et protections.
  *
@@ -18,7 +19,25 @@ import { currentPolicy } from '../risk/policy.js';
 import { marketFacts } from '../risk/marketFacts.js';
 import { OPEN_STATES, recordEvent, transition } from './orders.js';
 import { inTransaction } from '../db/transaction.js';
+import { isNumber } from '../risk/numbers.js';
 
+/**
+ * @typedef {import('../db/rows.js').Database} Database
+ * @typedef {import('../db/rows.js').PortfolioRow} PortfolioRow
+ * @typedef {import('../db/rows.js').OrderRow} OrderRow
+ * @typedef {import('../db/rows.js').FillRow} FillRow
+ * @typedef {import('../db/rows.js').Protection} Protection
+ * @typedef {import('../risk/policy.js').RiskPolicy} RiskPolicy
+ * @typedef {import('./orders.js').OrderState} OrderState
+ *
+ * @typedef {Pick<OrderRow, 'ticker' | 'side' | 'type' | 'quantity' | 'limit_price' | 'stop_price' | 'time_in_force' | 'client_order_id'>} OrderSpec demande validée
+ * @typedef {import('../risk/marketFacts.js').Bar} Bar
+ * @typedef {Bar & { open: number, high: number, low: number }} CompleteBar
+ * @typedef {{ ticker: string, quantity: number, cost_basis: number, sector: string | null, name: string | null, price: number | null, price_date: string | null, value: number }} ValuedPosition
+ * @typedef {{ kind: 'cash' | 'position' | 'history_revised', ticker?: string, expected: number, stored: number | null }} ReconciliationIssue
+ */
+
+/** @param {number} v */
 const cents = (v) => Math.round((v + Number.EPSILON) * 100) / 100;
 const TIMEZONE = 'Europe/Paris';
 /** Une barre du jour n'est définitive qu'après la collecte de l'historique (18:45). */
@@ -27,11 +46,33 @@ const MAX_ORDER_ERRORS = 3;
 /** Écart de clôture au-delà duquel l'historique a été révisé (split, correction) après une exécution. */
 const HISTORY_REVISION_TOLERANCE = 0.005;
 
+/** @param {string} message @param {number} [statusCode] @param {{ code?: string }} [extra] */
 const fail = (message, statusCode = 400, extra = {}) => Object.assign(new Error(message), { statusCode, ...extra });
+/** @param {string} prefix */
 const newId = (prefix) => `${prefix}_${crypto.randomBytes(9).toString('hex')}`;
 
+/**
+ * Valeur d'une requête, si elle est dans la liste.
+ * @template {string} T
+ * @param {readonly T[]} list
+ * @param {unknown} value
+ * @returns {value is T}
+ */
+const oneOf = (list, value) => list.some((item) => item === value);
+
+/** @param {Database} db @param {string} id */
+const orderRow = (db, id) => /** @type {OrderRow | undefined} */ (db.prepare('SELECT * FROM paper_orders WHERE id = ?').get(id));
+
+/** Ordre qui vient d'être écrit dans la même transaction. @param {Database} db @param {string} id @returns {OrderRow} */
+function storedOrder(db, id) {
+  const order = orderRow(db, id);
+  if (!order) throw fail('Order not found.', 404);
+  return order;
+}
+
+/** @param {Database} db @returns {PortfolioRow | null} */
 export function openPortfolio(db) {
-  return db.prepare('SELECT * FROM paper_portfolios WHERE archived_at IS NULL').get() || null;
+  return /** @type {PortfolioRow | undefined} */ (db.prepare('SELECT * FROM paper_portfolios WHERE archived_at IS NULL').get()) || null;
 }
 
 /** Dernier jour civil dont la séance est définitivement close. */
@@ -40,6 +81,10 @@ export function lastFinalDate(now = new Date()) {
   return zonedParts(now, TIMEZONE).hour >= SESSION_FINAL_HOUR ? today : addCalendarDays(today, -1);
 }
 
+/**
+ * @param {Database} db
+ * @param {{ name?: unknown, initialCash?: unknown, now?: Date }} [options]
+ */
 export function createPortfolio(db, { name = 'Simulated portfolio', initialCash, now = new Date() } = {}) {
   if (typeof name !== 'string' || !name.trim() || name.length > 80) throw fail('Name required (80 characters maximum).');
   if (typeof initialCash !== 'number' || !Number.isFinite(initialCash) || initialCash < 1_000 || initialCash > 100_000_000) throw fail('Virtual capital required, between 1,000 and 100,000,000 EUR.');
@@ -56,7 +101,11 @@ export function createPortfolio(db, { name = 'Simulated portfolio', initialCash,
   });
 }
 
-/** Archive le portefeuille ouvert : ses ordres ouverts sont annulés, tout son historique reste en base. */
+/**
+ * Archive le portefeuille ouvert : ses ordres ouverts sont annulés, tout son historique reste en base.
+ * @param {Database} db
+ * @param {{ now?: Date }} [options]
+ */
 export function archivePortfolio(db, { now = new Date() } = {}) {
   const at = now.toISOString();
   return inTransaction(db, () => {
@@ -68,27 +117,40 @@ export function archivePortfolio(db, { now = new Date() } = {}) {
   });
 }
 
+/** @param {Database} db @param {string} portfolioId */
 function openOrders(db, portfolioId) {
-  return db.prepare(`SELECT * FROM paper_orders WHERE portfolio_id = ? AND status IN (${OPEN_STATES.map(() => '?').join(',')}) ORDER BY created, id`).all(portfolioId, ...OPEN_STATES);
+  return /** @type {OrderRow[]} */ (db.prepare(`SELECT * FROM paper_orders WHERE portfolio_id = ? AND status IN (${OPEN_STATES.map(() => '?').join(',')}) ORDER BY created, id`).all(portfolioId, ...OPEN_STATES));
 }
 
+/** @param {Database} db @param {string} portfolioId @param {(order: OrderRow) => boolean} predicate @param {string} reason @param {string} at */
 function cancelOpenOrders(db, portfolioId, predicate, reason, at) {
   let n = 0;
   for (const order of openOrders(db, portfolioId)) if (predicate(order)) { transition(db, order, 'cancelled', { detail: reason, at }); n += 1; }
   return n;
 }
 
-/** Dernière clôture connue à une date (jamais postérieure), pour valoriser sans inventer de cours. */
+/**
+ * Dernière clôture connue à une date (jamais postérieure), pour valoriser sans inventer de cours.
+ * @param {Database} db @param {string} ticker @param {string} date
+ */
 function markAt(db, ticker, date) {
-  return db.prepare('SELECT date, close FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0 ORDER BY date DESC LIMIT 1').get(ticker, date) || null;
+  return /** @type {{ date: string, close: number } | undefined} */ (db.prepare('SELECT date, close FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0 ORDER BY date DESC LIMIT 1').get(ticker, date)) || null;
 }
 
-/** Taxe due par l'acheteur (docs/PURCHASE-TAXES.md), en points de base, à une date. */
-const taxBps = (db, ticker, date) => purchaseTax({ ticker, isin: db.prepare('SELECT isin FROM companies WHERE ticker = ?').get(ticker)?.isin }, date).bps;
+/** @param {Database} db @param {string} ticker */
+const companyOf = (db, ticker) => /** @type {Pick<import('../db/rows.js').CompanyRow, 'isin' | 'sector'> | undefined} */ (db.prepare('SELECT isin, sector FROM companies WHERE ticker = ?').get(ticker));
 
+/**
+ * Taxe due par l'acheteur (docs/PURCHASE-TAXES.md), en points de base, à une date.
+ * @param {Database} db @param {string} ticker @param {string} date
+ */
+const taxBps = (db, ticker, date) => purchaseTax({ ticker, isin: companyOf(db, ticker)?.isin }, date).bps;
+
+/** @param {Database} db @param {string} portfolioId @param {string} date @returns {ValuedPosition[]} */
 function positionsAt(db, portfolioId, date) {
-  return db.prepare(`SELECT p.ticker, p.quantity, p.cost_basis, c.sector, c.name FROM paper_positions p LEFT JOIN companies c ON c.ticker = p.ticker
-    WHERE p.portfolio_id = ? ORDER BY p.ticker`).all(portfolioId).map((p) => {
+  const rows = db.prepare(`SELECT p.ticker, p.quantity, p.cost_basis, c.sector, c.name FROM paper_positions p LEFT JOIN companies c ON c.ticker = p.ticker
+    WHERE p.portfolio_id = ? ORDER BY p.ticker`).all(portfolioId);
+  return /** @type {Array<Pick<ValuedPosition, 'ticker' | 'quantity' | 'cost_basis' | 'sector' | 'name'>>} */ (rows).map((p) => {
     const mark = markAt(db, p.ticker, date);
     return { ...p, sector: p.sector && p.sector !== 'Non classé' ? p.sector : null, price: mark?.close ?? null, price_date: mark?.date ?? null,
       // Sans aucun cours : valorisation prudente à zéro, signalée par price = null.
@@ -96,44 +158,57 @@ function positionsAt(db, portfolioId, date) {
   });
 }
 
-/** Vue consolidée utilisée par le moteur de risque et l'API. */
+/**
+ * Vue consolidée utilisée par le moteur de risque et l'API.
+ * @param {Database} db
+ * @param {PortfolioRow} pf
+ * @param {{ now?: Date }} [options]
+ */
 export function portfolioView(db, pf, { now = new Date() } = {}) {
   const positions = positionsAt(db, pf.id, lastFinalDate(now));
   const equity = cents(pf.cash + positions.reduce((s, p) => s + p.value, 0));
   const pending = openOrders(db, pf.id).map((o) => {
     const mark = markAt(db, o.ticker, lastFinalDate(now));
     const quantity = o.quantity - o.filled_quantity;
-    const sector = db.prepare('SELECT sector FROM companies WHERE ticker = ?').get(o.ticker)?.sector;
+    const sector = companyOf(db, o.ticker)?.sector;
     return { ticker: o.ticker, side: o.side, quantity, purchase_tax_bps: o.side === 'buy' ? taxBps(db, o.ticker, marketDate(now, TIMEZONE)) : 0, value: quantity * Math.max(mark?.close || 0, o.limit_price || 0, o.stop_price || 0), sector: sector && sector !== 'Non classé' ? sector : null };
   });
   // Toutes les demandes d'achat du jour comptent, refus compris : c'est la cadence qui est limitée.
-  const buysToday = db.prepare("SELECT COUNT(*) AS c FROM paper_orders WHERE portfolio_id = ? AND side = 'buy' AND decision_date = ?").get(pf.id, marketDate(now, TIMEZONE)).c;
+  const { c: buysToday } = /** @type {{ c: number }} */ (db.prepare("SELECT COUNT(*) AS c FROM paper_orders WHERE portfolio_id = ? AND side = 'buy' AND decision_date = ?").get(pf.id, marketDate(now, TIMEZONE)));
   return { id: pf.id, buys_today: buysToday, cash: pf.cash, equity, positions, pending, peak_equity: pf.peak_equity, protection: pf.protection };
 }
 
-function normalizeOrder(input) {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) throw fail('JSON object required.');
+/** Contenu d'une requête : rien n'est supposé sur ses types. @param {unknown} body @returns {OrderSpec} */
+function normalizeOrder(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail('JSON object required.');
+  const input = /** @type {Record<string, unknown>} */ (body);
   const ticker = String(input.ticker || '').trim().toUpperCase();
   if (!/^[A-Z0-9.^_-]{1,32}$/.test(ticker)) throw fail('invalid ticker.');
-  if (!['buy', 'sell'].includes(input.side)) throw fail('side must be buy or sell.');
+  const { side, quantity } = input;
+  if (!oneOf(['buy', 'sell'], side)) throw fail('side must be buy or sell.');
   const type = input.type ?? 'market';
-  if (!['market', 'limit', 'stop'].includes(type)) throw fail('type must be market, limit or stop.');
-  if (!Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 100_000_000) throw fail('quantity must be a positive integer.');
+  if (!oneOf(['market', 'limit', 'stop'], type)) throw fail('type must be market, limit or stop.');
+  if (typeof quantity !== 'number' || !Number.isInteger(quantity) || quantity < 1 || quantity > 100_000_000) throw fail('quantity must be a positive integer.');
+  /** @param {'limit_price' | 'stop_price'} name @param {boolean} required */
   const price = (name, required) => {
-    if (!required) { if (input[name] != null) throw fail(`${name} is not allowed for a ${type} order.`); return null; }
-    if (typeof input[name] !== 'number' || !(input[name] > 0) || !Number.isFinite(input[name])) throw fail(`${name} must be a positive price.`);
-    return input[name];
+    const value = input[name];
+    if (!required) { if (value != null) throw fail(`${name} is not allowed for a ${type} order.`); return null; }
+    if (typeof value !== 'number' || !(value > 0) || !Number.isFinite(value)) throw fail(`${name} must be a positive price.`);
+    return value;
   };
   const tif = input.time_in_force ?? 'day';
-  if (!['day', 'gtc'].includes(tif)) throw fail('time_in_force must be day or gtc.');
+  if (!oneOf(['day', 'gtc'], tif)) throw fail('time_in_force must be day or gtc.');
   const key = input.client_order_id;
   if (typeof key !== 'string' || !/^[A-Za-z0-9._:-]{1,64}$/.test(key)) throw fail('client_order_id required (1 to 64 characters: letters, digits, . _ : -).');
-  return { ticker, side: input.side, type, quantity: input.quantity, limit_price: price('limit_price', type === 'limit'), stop_price: price('stop_price', type === 'stop'), time_in_force: tif, client_order_id: key };
+  return { ticker, side, type, quantity, limit_price: price('limit_price', type === 'limit'), stop_price: price('stop_price', type === 'stop'), time_in_force: tif, client_order_id: key };
 }
 
 /**
  * Crée un ordre simulé. Rejouer la même requête avec le même `client_order_id` renvoie l'ordre existant ;
  * la même clé avec un contenu différent est refusée (409). Un refus du risque est enregistré, pas masqué.
+ * @param {Database} db
+ * @param {unknown} input
+ * @param {{ actor: string, now?: Date, origin?: string }} options
  */
 export function submitOrder(db, input, { actor, now = new Date(), origin = 'manual' }) {
   const spec = normalizeOrder(input);
@@ -142,7 +217,7 @@ export function submitOrder(db, input, { actor, now = new Date(), origin = 'manu
   return inTransaction(db, () => {
     const pf = openPortfolio(db);
     if (!pf) throw fail('No simulated portfolio open.', 404);
-    const existing = db.prepare('SELECT * FROM paper_orders WHERE portfolio_id = ? AND client_order_id = ?').get(pf.id, spec.client_order_id);
+    const existing = /** @type {OrderRow | undefined} */ (db.prepare('SELECT * FROM paper_orders WHERE portfolio_id = ? AND client_order_id = ?').get(pf.id, spec.client_order_id));
     if (existing) {
       if (existing.request_hash !== hash) throw fail('client_order_id already used for a different order.', 409);
       return { order: existing, duplicate: true };
@@ -154,6 +229,7 @@ export function submitOrder(db, input, { actor, now = new Date(), origin = 'manu
     // Le contrôle porte sur le prix le plus défavorable connu : un achat limite/stop au-dessus du cours compte à ce prix.
     const riskFacts = { ...facts, price: facts.price === null ? null : Math.max(facts.price, spec.limit_price || 0, spec.stop_price || 0) };
     const risk = evaluateOrder({ policy, portfolio: view, order: spec, market: riskFacts });
+    /** @type {OrderState} */
     let order = {
       id: newId('pord'), status: 'created', filled_quantity: 0, last_session: null, reason: null,
     };
@@ -173,23 +249,28 @@ export function submitOrder(db, input, { actor, now = new Date(), origin = 'manu
       if (facts.currency !== pf.currency) order = transition(db, order, 'rejected', { detail: `currency:${facts.currency}`, at });
       else order = transition(db, order, 'accepted', { at });
     }
-    return { order: db.prepare('SELECT * FROM paper_orders WHERE id = ?').get(order.id), duplicate: false };
+    return { order: storedOrder(db, order.id), duplicate: false };
   });
 }
 
+/** @param {Database} db @param {string} id @param {{ now?: Date }} [options] */
 export function cancelOrder(db, id, { now = new Date() } = {}) {
   return inTransaction(db, () => {
-    const order = db.prepare('SELECT * FROM paper_orders WHERE id = ?').get(id);
-    if (!order) throw fail('Order not found.', 404);
+    const order = storedOrder(db, id);
     if (order.status === 'cancelled') return order;
     transition(db, order, 'cancelled', { detail: 'user_request', at: now.toISOString() });
-    return db.prepare('SELECT * FROM paper_orders WHERE id = ?').get(id);
+    return storedOrder(db, id);
   });
 }
 
-/** Suspension, arrêt d'urgence ou reprise. La reprise est toujours une action humaine motivée. */
+/**
+ * Suspension, arrêt d'urgence ou reprise. La reprise est toujours une action humaine motivée.
+ * @param {Database} db
+ * @param {unknown} state
+ * @param {{ actor: string, reason: unknown, now?: Date }} options
+ */
 export function setProtection(db, state, { actor, reason, now = new Date() }) {
-  if (!['active', 'suspended', 'shutdown'].includes(state)) throw fail('Invalid protection state.');
+  if (!oneOf(['active', 'suspended', 'shutdown'], state)) throw fail('Invalid protection state.');
   if (typeof reason !== 'string' || reason.trim().length < 5 || reason.length > 500) throw fail('Reason required (5 to 500 characters).');
   return inTransaction(db, () => {
     const pf = openPortfolio(db);
@@ -204,6 +285,7 @@ export function setProtection(db, state, { actor, reason, now = new Date() }) {
   });
 }
 
+/** @param {Database} db @param {PortfolioRow} pf @param {Protection} state @param {{ actor: string, reason: string, at: string }} event */
 function applyProtection(db, pf, state, { actor, reason, at }) {
   db.prepare('UPDATE paper_portfolios SET protection = ?, protection_reason = ?, protection_since = ?, updated = ? WHERE id = ?')
     .run(state, state === 'active' ? null : reason, state === 'active' ? null : at, at, pf.id);
@@ -213,17 +295,29 @@ function applyProtection(db, pf, state, { actor, reason, at }) {
   else if (state === 'suspended') cancelOpenOrders(db, pf.id, (o) => o.side === 'buy', 'simulation_suspended', at);
 }
 
-const validBar = (b) => b && [b.open, b.high, b.low, b.close].every((v) => Number.isFinite(v) && v > 0)
+/** @param {Bar | undefined} b @returns {b is CompleteBar} */
+const validBar = (b) => b !== undefined && isNumber(b.open) && isNumber(b.high) && isNumber(b.low) && isNumber(b.close) && Math.min(b.open, b.high, b.low, b.close) > 0
   && b.high >= Math.max(b.open, b.close) - 1e-9 && b.low <= Math.min(b.open, b.close) + 1e-9 && !isUntrustedSource(b.source);
 
-/** Part d'un achat soumise à la taxe : elle porte sur les achats nets du jour, ventes du même titre déduites. */
+/**
+ * Part d'un achat soumise à la taxe : elle porte sur les achats nets du jour, ventes du même titre déduites.
+ * @param {Database} db @param {PortfolioRow} pf @param {OrderRow} order @param {string} session @param {number} quantity
+ */
 function taxableQuantity(db, pf, order, session, quantity) {
-  const { net } = db.prepare("SELECT COALESCE(SUM(CASE side WHEN 'buy' THEN quantity ELSE -quantity END), 0) AS net FROM paper_fills WHERE portfolio_id = ? AND ticker = ? AND session_date = ?").get(pf.id, order.ticker, session);
+  const { net } = /** @type {{ net: number }} */ (db.prepare("SELECT COALESCE(SUM(CASE side WHEN 'buy' THEN quantity ELSE -quantity END), 0) AS net FROM paper_fills WHERE portfolio_id = ? AND ticker = ? AND session_date = ?").get(pf.id, order.ticker, session));
   return Math.max(0, net + quantity) - Math.max(0, net);
 }
 
+/**
+ * Exécute un ordre sur une barre. `reason` dit pourquoi rien n'a été exécuté.
+ * @param {Database} db @param {PortfolioRow} pf @param {OrderRow} order @param {CompleteBar} bar @param {string} session @param {RiskPolicy} policy
+ * @param {Map<string, number>} volumeUsed volume déjà pris sur la séance, par titre
+ * @param {string} at
+ * @returns {{ order: OrderRow, reason: string | null }}
+ */
 function applyFill(db, pf, order, bar, session, policy, volumeUsed, at) {
   const remaining = order.quantity - order.filled_quantity;
+  const position = /** @type {{ quantity: number, cost_basis: number } | undefined} */ (db.prepare('SELECT quantity, cost_basis FROM paper_positions WHERE portfolio_id = ? AND ticker = ?').get(pf.id, order.ticker));
   const spec = { side: order.side, type: order.type, quantity: remaining, limitPrice: order.limit_price, stopPrice: order.stop_price };
   const costs = { feeBps: policy.fee_bps, slippageBps: policy.slippage_bps, maxVolumeShare: policy.max_volume_share_pct / 100 };
   let maxQuantity = Math.max(0, Math.floor((bar.volume || 0) * costs.maxVolumeShare) - (volumeUsed.get(order.ticker) || 0));
@@ -233,23 +327,22 @@ function applyFill(db, pf, order, bar, session, policy, volumeUsed, at) {
     // Marge de deux centimes : les arrondis du montant, des frais et de la taxe ne peuvent pas rendre la trésorerie négative.
     if (base !== null) maxQuantity = Math.min(maxQuantity, affordableBuyQuantity(base * (1 + policy.slippage_bps / 10_000), pf.cash - 0.02, { feeBps: policy.fee_bps + purchaseTaxBps }));
   } else {
-    const held = db.prepare('SELECT quantity FROM paper_positions WHERE portfolio_id = ? AND ticker = ?').get(pf.id, order.ticker)?.quantity || 0;
-    maxQuantity = Math.min(maxQuantity, held);
+    maxQuantity = Math.min(maxQuantity, position?.quantity || 0);
   }
   const fill = simulateFill(spec, bar, { ...costs, maxQuantity });
-  if (!(fill.quantity > 0)) return { order, reason: fill.reason === 'zero_quantity' ? 'capacity' : fill.reason };
+  if (fill.reason !== null) return { order, reason: fill.reason === 'zero_quantity' ? 'capacity' : fill.reason };
   const notional = cents(fill.notional);
   const fee = cents(fill.fee);
   const tax = purchaseTaxBps ? cents(taxableQuantity(db, pf, order, session, fill.quantity) * fill.price * purchaseTaxBps / 10_000) : 0;
   db.prepare(`INSERT INTO paper_fills (id, order_id, portfolio_id, ticker, side, session_date, quantity, price, fee, tax, slippage, bar_close, bar_source, created)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(newId('pfl'), order.id, pf.id, order.ticker, order.side, session, fill.quantity, fill.price, fee, tax, cents(fill.slippage), bar.close, bar.source, at);
-  const position = db.prepare('SELECT quantity, cost_basis FROM paper_positions WHERE portfolio_id = ? AND ticker = ?').get(pf.id, order.ticker);
   if (order.side === 'buy') {
     pf.cash = cents(pf.cash - notional - fee - tax);
     db.prepare(`INSERT INTO paper_positions (portfolio_id, ticker, quantity, cost_basis, updated) VALUES (?, ?, ?, ?, ?)
       ON CONFLICT(portfolio_id, ticker) DO UPDATE SET quantity = quantity + excluded.quantity, cost_basis = cost_basis + excluded.cost_basis, updated = excluded.updated`)
       .run(pf.id, order.ticker, fill.quantity, cents(notional + fee + tax), at);
   } else {
+    if (!position) throw fail('No position to sell.', 409, { code: 'PAPER_NO_POSITION' });
     pf.cash = cents(pf.cash + notional - fee);
     const left = position.quantity - fill.quantity;
     if (left === 0) db.prepare('DELETE FROM paper_positions WHERE portfolio_id = ? AND ticker = ?').run(pf.id, order.ticker);
@@ -261,15 +354,18 @@ function applyFill(db, pf, order, bar, session, policy, volumeUsed, at) {
   return { order: transition(db, order, filled === order.quantity ? 'filled' : 'partially_filled', { sessionDate: session, detail: `${fill.quantity} @ ${fill.price.toFixed(4)}`, at, filled }), reason: null };
 }
 
-/** Dividendes simulés, crédités bruts à la date de détachement sur la quantité détenue avant ce jour. */
+/**
+ * Dividendes simulés, crédités bruts à la date de détachement sur la quantité détenue avant ce jour.
+ * @param {Database} db @param {PortfolioRow} pf @param {string} session @param {string} at
+ */
 function creditDividends(db, pf, session, at) {
   const rows = db.prepare(`SELECT d.id, d.ticker, d.ex_date, d.amount, d.currency, d.source FROM dividends d
     WHERE d.ex_date > ? AND d.ex_date <= ? AND d.amount > 0
       AND d.ticker IN (SELECT DISTINCT ticker FROM paper_fills WHERE portfolio_id = ?)
       AND NOT EXISTS (SELECT 1 FROM paper_dividends x WHERE x.portfolio_id = ? AND x.dividend_id = d.id)`).all(pf.start_date, session, pf.id, pf.id);
-  for (const d of rows) {
+  for (const d of /** @type {Array<Pick<import('../db/rows.js').DividendRow, 'id' | 'ticker' | 'amount' | 'currency' | 'source'> & { ex_date: string }>} */ (rows)) {
     if (d.currency !== pf.currency || isUntrustedSource(d.source)) continue;
-    const quantity = db.prepare("SELECT COALESCE(SUM(CASE side WHEN 'buy' THEN quantity ELSE -quantity END), 0) AS q FROM paper_fills WHERE portfolio_id = ? AND ticker = ? AND session_date < ?").get(pf.id, d.ticker, d.ex_date).q;
+    const { q: quantity } = /** @type {{ q: number }} */ (db.prepare("SELECT COALESCE(SUM(CASE side WHEN 'buy' THEN quantity ELSE -quantity END), 0) AS q FROM paper_fills WHERE portfolio_id = ? AND ticker = ? AND session_date < ?").get(pf.id, d.ticker, d.ex_date));
     if (!(quantity > 0)) continue;
     const amount = cents(quantity * d.amount);
     db.prepare('INSERT INTO paper_dividends (portfolio_id, dividend_id, ticker, ex_date, quantity, amount) VALUES (?, ?, ?, ?, ?, ?)').run(pf.id, d.id, d.ticker, d.ex_date, quantity, amount);
@@ -277,8 +373,13 @@ function creditDividends(db, pf, session, at) {
   }
 }
 
+/** Nom court d'une erreur, sans son message (il peut contenir des données). @param {unknown} err */
+const errorName = (err) => String((err instanceof Error && 'code' in err && err.code) || (err instanceof Error ? err.name : 'Error')).slice(0, 40);
+
+/** @param {Database} db @param {PortfolioRow} pf @param {string} session @param {RiskPolicy} policy @param {string} at */
 function processSession(db, pf, session, policy, at) {
   creditDividends(db, pf, session, at);
+  /** @type {Map<string, number>} */
   const volumeUsed = new Map();
   // Ventes d'abord (elles libèrent du risque), puis achats, dans l'ordre d'arrivée.
   const queue = openOrders(db, pf.id).filter((o) => o.decision_date < session).sort((a, b) => (a.side === b.side ? 0 : a.side === 'sell' ? -1 : 1));
@@ -286,9 +387,10 @@ function processSession(db, pf, session, policy, at) {
     if (!isTradingDay(exchangeOf(order.ticker) || 'PA', session)) continue;
     db.exec('SAVEPOINT paper_order');
     try {
-      const bar = db.prepare('SELECT date, open, high, low, close, volume, source FROM quotes_daily WHERE ticker = ? AND date = ?').get(order.ticker, session);
-      let reason = validBar(bar) ? null : bar ? 'bar_incomplete' : 'no_market_bar';
-      if (!reason) ({ order, reason } = applyFill(db, pf, order, bar, session, policy, volumeUsed, at));
+      const bar = /** @type {Bar | undefined} */ (db.prepare('SELECT date, open, high, low, close, volume, source FROM quotes_daily WHERE ticker = ? AND date = ?').get(order.ticker, session));
+      /** @type {string | null} */
+      let reason = bar ? 'bar_incomplete' : 'no_market_bar';
+      if (validBar(bar)) ({ order, reason } = applyFill(db, pf, order, bar, session, policy, volumeUsed, at));
       const attempts = order.attempts + 1;
       db.prepare('UPDATE paper_orders SET attempts = ?, last_session = ? WHERE id = ?').run(attempts, session, order.id);
       if (OPEN_STATES.includes(order.status) && (order.time_in_force === 'day' || attempts >= policy.gtc_sessions)) {
@@ -298,11 +400,11 @@ function processSession(db, pf, session, policy, at) {
     } catch (err) {
       db.exec('ROLLBACK TO paper_order');
       db.exec('RELEASE paper_order');
-      const fresh = db.prepare('SELECT * FROM paper_orders WHERE id = ?').get(order.id);
-      pf.cash = db.prepare('SELECT cash FROM paper_portfolios WHERE id = ?').get(pf.id).cash;
-      const errors = db.prepare("SELECT COUNT(*) AS c FROM paper_order_events WHERE order_id = ? AND detail LIKE 'execution_error%'").get(order.id).c + 1;
-      const detail = `execution_error:${String(err.code || err.name).slice(0, 40)}`;
-      if (errors >= MAX_ORDER_ERRORS) transition(db, fresh, 'error', { sessionDate: session, detail, at });
+      const fresh = storedOrder(db, order.id);
+      pf.cash = /** @type {{ cash: number }} */ (db.prepare('SELECT cash FROM paper_portfolios WHERE id = ?').get(pf.id)).cash;
+      const { c: earlier } = /** @type {{ c: number }} */ (db.prepare("SELECT COUNT(*) AS c FROM paper_order_events WHERE order_id = ? AND detail LIKE 'execution_error%'").get(order.id));
+      const detail = `execution_error:${errorName(err)}`;
+      if (earlier + 1 >= MAX_ORDER_ERRORS) transition(db, fresh, 'error', { sessionDate: session, detail, at });
       else recordEvent(db, fresh.id, fresh.status, fresh.status, { sessionDate: session, detail, at });
     }
     // La trésorerie est écrite à chaque ordre : l'annulation d'un ordre fautif repart d'un état exact.
@@ -319,17 +421,22 @@ function processSession(db, pf, session, policy, at) {
   if (protection.changed) applyProtection(db, pf, protection.state, { actor: 'risk-engine', reason: `drawdown ${protection.drawdown_pct?.toFixed(2)} % ≥ ${policy.max_drawdown_pct} %`, at });
 }
 
-/** Traite toutes les séances closes et disponibles ; idempotent et reprenable. */
+/**
+ * Traite toutes les séances closes et disponibles ; idempotent et reprenable.
+ * @param {Database} db
+ * @param {{ now?: Date, maxSessions?: number, beforeCommit?: ((date: string) => void) | null }} [options]
+ */
 export function processPortfolio(db, { now = new Date(), maxSessions = 400, beforeCommit = null } = {}) {
   const pf0 = openPortfolio(db);
   if (!pf0) return { status: 'no_portfolio', sessions: 0, waiting_for: [] };
   const final = lastFinalDate(now);
   let sessions = 0;
+  /** @type {string[]} */
   let waiting = [];
   for (let date = addCalendarDays(pf0.last_session, 1); date <= final && sessions < maxSessions; date = addCalendarDays(date, 1)) {
     if (!isTradingDay('PA', date)) continue;
     const { policy } = currentPolicy(db);
-    const tickers = db.prepare(`SELECT ticker FROM paper_positions WHERE portfolio_id = ? UNION SELECT ticker FROM paper_orders WHERE portfolio_id = ? AND status IN ('accepted', 'partially_filled')`).all(pf0.id, pf0.id).map((r) => r.ticker);
+    const tickers = /** @type {Array<{ ticker: string }>} */ (db.prepare(`SELECT ticker FROM paper_positions WHERE portfolio_id = ? UNION SELECT ticker FROM paper_orders WHERE portfolio_id = ? AND status IN ('accepted', 'partially_filled')`).all(pf0.id, pf0.id)).map((r) => r.ticker);
     const missing = tickers.filter((ticker) => !db.prepare('SELECT 1 FROM quotes_daily WHERE ticker = ? AND date >= ? AND close > 0 LIMIT 1').get(ticker, date));
     // Barres pas encore collectées : attendre plutôt qu'expirer un ordre à tort, dans la limite de fraîcheur de la politique.
     if (missing.length && tradingDaysBetween('PA', date, final) < policy.max_data_age_sessions) { waiting = missing; break; }
@@ -345,30 +452,37 @@ export function processPortfolio(db, { now = new Date(), maxSessions = 400, befo
   return { status: waiting.length ? 'waiting_for_data' : 'up_to_date', sessions, waiting_for: waiting, reconciliation };
 }
 
-/** Rejoue les exécutions pour prouver trésorerie et positions ; toute divergence suspend la simulation. */
+/**
+ * Rejoue les exécutions pour prouver trésorerie et positions ; toute divergence suspend la simulation.
+ * @param {Database} db
+ * @param {{ now?: Date, enforce?: boolean }} [options]
+ */
 export function reconcile(db, { now = new Date(), enforce = true } = {}) {
   const pf = openPortfolio(db);
   if (!pf) return null;
-  const fills = db.prepare('SELECT * FROM paper_fills WHERE portfolio_id = ? ORDER BY session_date, rowid').all(pf.id);
+  const fills = /** @type {FillRow[]} */ (db.prepare('SELECT * FROM paper_fills WHERE portfolio_id = ? ORDER BY session_date, rowid').all(pf.id));
   let cash = pf.initial_cash;
+  /** @type {Map<string, number>} */
   const quantities = new Map();
+  /** @type {ReconciliationIssue[]} */
   const issues = [];
   for (const f of fills) {
     const notional = cents(f.quantity * f.price);
     cash = cents(f.side === 'buy' ? cash - notional - f.fee - (f.tax ?? 0) : cash + notional - f.fee);
     quantities.set(f.ticker, (quantities.get(f.ticker) || 0) + (f.side === 'buy' ? f.quantity : -f.quantity));
   }
-  for (const d of db.prepare('SELECT amount FROM paper_dividends WHERE portfolio_id = ?').all(pf.id)) cash = cents(cash + d.amount);
+  for (const d of /** @type {Array<{ amount: number }>} */ (db.prepare('SELECT amount FROM paper_dividends WHERE portfolio_id = ?').all(pf.id))) cash = cents(cash + d.amount);
   if (Math.abs(cash - pf.cash) > 0.005) issues.push({ kind: 'cash', expected: cash, stored: pf.cash });
-  const stored = new Map(db.prepare('SELECT ticker, quantity FROM paper_positions WHERE portfolio_id = ?').all(pf.id).map((p) => [p.ticker, p.quantity]));
+  const stored = new Map(/** @type {Array<{ ticker: string, quantity: number }>} */ (db.prepare('SELECT ticker, quantity FROM paper_positions WHERE portfolio_id = ?').all(pf.id)).map((p) => [p.ticker, p.quantity]));
   for (const ticker of new Set([...quantities.keys(), ...stored.keys()])) {
     if ((quantities.get(ticker) || 0) !== (stored.get(ticker) || 0)) issues.push({ kind: 'position', ticker, expected: quantities.get(ticker) || 0, stored: stored.get(ticker) || 0 });
   }
   // Historique révisé après exécution (split, correction fournisseur) sur une position encore ouverte.
   for (const ticker of stored.keys()) {
     const f = fills.findLast((x) => x.ticker === ticker);
-    const bar = f && db.prepare('SELECT close FROM quotes_daily WHERE ticker = ? AND date = ?').get(ticker, f.session_date);
-    if (f && (!bar || Math.abs(bar.close / f.bar_close - 1) > HISTORY_REVISION_TOLERANCE)) issues.push({ kind: 'history_revised', ticker, expected: f.bar_close, stored: bar?.close ?? null });
+    if (!f) continue;
+    const bar = /** @type {{ close: number } | undefined} */ (db.prepare('SELECT close FROM quotes_daily WHERE ticker = ? AND date = ?').get(ticker, f.session_date));
+    if (!bar || Math.abs(bar.close / f.bar_close - 1) > HISTORY_REVISION_TOLERANCE) issues.push({ kind: 'history_revised', ticker, expected: f.bar_close, stored: bar?.close ?? null });
   }
   if (issues.length && enforce && pf.protection === 'active') {
     const at = now.toISOString();
@@ -380,16 +494,20 @@ export function reconcile(db, { now = new Date(), enforce = true } = {}) {
   return { ok: issues.length === 0, issues };
 }
 
-/** État complet pour l'API (positions valorisées, courbe, expositions, réconciliation). */
+/**
+ * État complet pour l'API (positions valorisées, courbe, expositions, réconciliation).
+ * @param {Database} db
+ * @param {{ now?: Date, curveLimit?: number }} [options]
+ */
 export function portfolioReport(db, { now = new Date(), curveLimit = 1300 } = {}) {
   const pf = openPortfolio(db);
   if (!pf) return null;
   const view = portfolioView(db, pf, { now });
   const { policy, version } = currentPolicy(db);
-  const curve = db.prepare('SELECT date, cash, equity, gross_exposure, drawdown_pct, stale_marks FROM paper_equity WHERE portfolio_id = ? ORDER BY date DESC LIMIT ?').all(pf.id, curveLimit).reverse();
-  const costs = db.prepare(`SELECT COALESCE(SUM(fee), 0) AS fees, COALESCE(SUM(tax), 0) AS taxes, COALESCE(SUM(slippage), 0) AS slippage, COUNT(*) AS fills,
-    COUNT(*) FILTER (WHERE side = 'buy' AND tax IS NULL) AS untaxed FROM paper_fills WHERE portfolio_id = ?`).get(pf.id);
-  const dividends = db.prepare('SELECT COALESCE(SUM(amount), 0) AS total FROM paper_dividends WHERE portfolio_id = ?').get(pf.id).total;
+  const curve = /** @type {Array<Omit<import('../db/rows.js').EquityRow, 'portfolio_id'>>} */ (db.prepare('SELECT date, cash, equity, gross_exposure, drawdown_pct, stale_marks FROM paper_equity WHERE portfolio_id = ? ORDER BY date DESC LIMIT ?').all(pf.id, curveLimit)).reverse();
+  const costs = /** @type {{ fees: number, taxes: number, slippage: number, fills: number, untaxed: number }} */ (db.prepare(`SELECT COALESCE(SUM(fee), 0) AS fees, COALESCE(SUM(tax), 0) AS taxes, COALESCE(SUM(slippage), 0) AS slippage, COUNT(*) AS fills,
+    COUNT(*) FILTER (WHERE side = 'buy' AND tax IS NULL) AS untaxed FROM paper_fills WHERE portfolio_id = ?`).get(pf.id));
+  const { total: dividends } = /** @type {{ total: number }} */ (db.prepare('SELECT COALESCE(SUM(amount), 0) AS total FROM paper_dividends WHERE portfolio_id = ?').get(pf.id));
   return {
     mode: 'simulation',
     id: pf.id, name: pf.name, currency: pf.currency, start_date: pf.start_date, last_session: pf.last_session,

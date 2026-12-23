@@ -31,6 +31,7 @@
     "audit:static": "node scripts/audit-static.js",
     "check:lint": "eslint src scripts tests desktop/*.js && npm run check:complexity",
     "check:complexity": "node scripts/check-complexity.js",
+    "check:types": "tsc -p tsconfig.json",
     "build": "node scripts/build.js",
     "build:client": "node scripts/build-client.js",
     "build:brand": "node scripts/build-brand.js",
@@ -42,7 +43,7 @@
     "desktop:build": "npm --prefix desktop run dist",
     "desktop:browser": "bash scripts/aegis-desktop.sh",
     "desktop:install": "bash scripts/install-desktop-shortcut.sh",
-    "verify:all": "npm run check:syntax && npm run check:client && npm run check:brand && npm run check:secrets && npm run check:lint && npm run check:contracts && npm run check:bias && npm run test:coverage && npm run build && npm run smoke",
+    "verify:all": "npm run check:syntax && npm run check:client && npm run check:brand && npm run check:secrets && npm run check:lint && npm run check:types && npm run check:contracts && npm run check:bias && npm run test:coverage && npm run build && npm run smoke",
     "db:retention-report": "node scripts/db-retention-report.js",
     "admin:key": "node scripts/admin-key.js",
     "db:backup": "node scripts/db-backup.js",
@@ -67,10 +68,12 @@
     "check:bias": "node scripts/audit-bias.js"
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
     "axe-core": "4.14.1",
     "eslint": "^10.17.0",
     "fast-check": "^5.0.1",
     "globals": "^17.15.0",
-    "playwright-core": "1.66.1"
+    "playwright-core": "1.66.1",
+    "typescript": "7.1.2"
   }
 }

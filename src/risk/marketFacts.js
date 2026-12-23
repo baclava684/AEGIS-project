@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Faits de marché utilisés par les contrôles de risque, lus directement dans la base (aucun modèle, aucun score).
  * Toute mesure impossible vaut `null` : le moteur de risque la traite comme un refus d'achat, jamais comme un zéro.
@@ -7,26 +8,47 @@ import { exchangeOf, isUntrustedSource, marketDate } from '../engine/marketQuote
 import { previousTradingDay, tradingDaysBetween } from '../engine/exchangeCalendar.js';
 import { arithmeticMean, median } from '../engine/statistics.js';
 
+/**
+ * @typedef {import('../db/rows.js').Database} Database
+ * @typedef {Pick<import('../db/rows.js').QuoteRow, 'date' | 'open' | 'high' | 'low' | 'close' | 'volume' | 'source'>} Bar
+ * @typedef {{ date: string, value: number }} DatedReturn
+ */
+
 const VOL_WINDOW = 60;
 const CORR_WINDOW = 120;
 const MIN_CORR_OBSERVATIONS = 60;
 
-
-/** Barres chronologiques jusqu'à `asOf` inclus ; clôtures strictement positives uniquement. */
+/**
+ * Barres chronologiques jusqu'à `asOf` inclus ; clôtures strictement positives uniquement.
+ * @param {Database} db
+ * @param {string} ticker
+ * @param {{ asOf: string, limit?: number }} options
+ */
 export function loadBars(db, ticker, { asOf, limit = 260 }) {
-  return db.prepare(`SELECT date, open, high, low, close, volume, source FROM quotes_daily
-    WHERE ticker = ? AND date <= ? AND close > 0 ORDER BY date DESC LIMIT ?`).all(ticker, asOf, limit).reverse();
+  const rows = db.prepare(`SELECT date, open, high, low, close, volume, source FROM quotes_daily
+    WHERE ticker = ? AND date <= ? AND close > 0 ORDER BY date DESC LIMIT ?`).all(ticker, asOf, limit);
+  return /** @type {Bar[]} */ (rows).reverse();
 }
 
+/** @param {Bar[]} bars */
 export function returnsOf(bars) {
+  /** @type {DatedReturn[]} */
   const out = [];
   for (let i = 1; i < bars.length; i += 1) out.push({ date: bars[i].date, value: bars[i].close / bars[i - 1].close - 1 });
   return out;
 }
 
+/**
+ * @param {DatedReturn[]} a
+ * @param {DatedReturn[]} b
+ * @param {number} [minObservations]
+ * @returns {number | null}
+ */
 export function correlation(a, b, minObservations = MIN_CORR_OBSERVATIONS) {
   const other = new Map(b.map((r) => [r.date, r.value]));
-  const pairs = a.filter((r) => other.has(r.date)).map((r) => [r.value, other.get(r.date)]);
+  /** @type {Array<[number, number]>} */
+  const pairs = [];
+  for (const r of a) { const value = other.get(r.date); if (value !== undefined) pairs.push([r.value, value]); }
   if (pairs.length < minObservations) return null;
   const mx = arithmeticMean(pairs.map((p) => p[0]));
   const my = arithmeticMean(pairs.map((p) => p[1]));
@@ -35,6 +57,11 @@ export function correlation(a, b, minObservations = MIN_CORR_OBSERVATIONS) {
   return sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : null;
 }
 
+/**
+ * @param {DatedReturn[]} returns
+ * @param {number} [window]
+ * @returns {number | null}
+ */
 export function annualVolatilityPct(returns, window = VOL_WINDOW) {
   const values = returns.slice(-window).map((r) => r.value);
   if (values.length < Math.min(window, 40)) return null;
@@ -42,7 +69,13 @@ export function annualVolatilityPct(returns, window = VOL_WINDOW) {
   return Math.sqrt(values.reduce((s, v) => s + (v - m) ** 2, 0) / (values.length - 1) * 252) * 100;
 }
 
-/** Séances écoulées depuis la dernière barre (calendrier de la place, repli Euronext Paris). */
+/**
+ * Séances écoulées depuis la dernière barre (calendrier de la place, repli Euronext Paris).
+ * @param {string} ticker
+ * @param {string | null | undefined} lastDate
+ * @param {string} today
+ * @returns {number | null}
+ */
 export function dataAgeSessions(ticker, lastDate, today) {
   if (!lastDate) return null;
   const market = exchangeOf(ticker) || 'PA';
@@ -51,15 +84,22 @@ export function dataAgeSessions(ticker, lastDate, today) {
   return tradingDaysBetween(market, lastDate, previousTradingDay(market, yesterday));
 }
 
+/**
+ * @param {Database} db
+ * @param {string} ticker
+ * @param {{ now?: Date, heldTickers?: string[] }} [options]
+ */
 export function marketFacts(db, ticker, { now = new Date(), heldTickers = [] } = {}) {
   const today = marketDate(now);
-  const company = db.prepare('SELECT ticker, isin, sector, currency FROM companies WHERE ticker = ?').get(ticker);
+  const company = /** @type {Pick<import('../db/rows.js').CompanyRow, 'ticker' | 'isin' | 'sector' | 'currency'> | undefined} */ (db.prepare('SELECT ticker, isin, sector, currency FROM companies WHERE ticker = ?').get(ticker));
   const bars = loadBars(db, ticker, { asOf: today });
-  const count = db.prepare('SELECT COUNT(*) AS c FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0').get(ticker, today).c;
+  const { c: count } = /** @type {{ c: number }} */ (db.prepare('SELECT COUNT(*) AS c FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0').get(ticker, today));
   const last = bars.at(-1) || null;
   const returns = returnsOf(bars);
+  const lastReturn = returns.at(-1);
   const recent = bars.slice(-20);
-  const turnover = recent.length >= 15 ? median(recent.map((b) => (b.volume > 0 ? b.volume * b.close : 0))) : null;
+  const turnover = recent.length >= 15 ? median(recent.map((b) => (b.volume && b.volume > 0 ? b.volume * b.close : 0))) : null;
+  /** @type {{ ticker: string, value: number } | null} */
   let maxCorrelation = null;
   for (const other of heldTickers) {
     if (other === ticker) continue;
@@ -79,9 +119,9 @@ export function marketFacts(db, ticker, { now = new Date(), heldTickers = [] } =
     median_turnover: turnover,
     annual_volatility_pct: annualVolatilityPct(returns),
     max_correlation: maxCorrelation,
-    last_move_pct: returns.length ? returns.at(-1).value * 100 : null,
+    last_move_pct: lastReturn ? lastReturn.value * 100 : null,
     purchase_tax_bps: tax.bps,
     purchase_tax_status: tax.status,
-    source_ok: Boolean(last) && !isUntrustedSource(last.source),
+    source_ok: last !== null && !isUntrustedSource(last.source),
   };
 }
