@@ -99,8 +99,7 @@ time still does not attest instantaneous public availability.
 7. closing then reopening an SQLite database on disk, content kept.
 
 Rollback suites 01, 21, 44 and 45 keep their historical targets with one
-additional level. Final `npm run verify:all`: **367 tests, 23 suites,
-0 failed**, syntax on 176 JS files, lint, contracts, build and HTTP smoke passed.
+additional level. `npm run verify:all` passed at delivery.
 `git diff --check` and documentation contracts checked after writing.
 No live SEC collection or new browser verification is claimed.
 
@@ -132,7 +131,7 @@ and https://www.sqlite.org/lang_upsert.html.
 
 ## SEC diagnostics — 2026-12-14
 
-The ledger can now be consulted through the admin API without opening SQLite: GET /api/v1/admin/insider/observations. Bounded read by windows, filters and local counters; details in docs/SEC-DIAGNOSTICS.md. This addendum does not resolve the possible loss before a batch is persisted, or retention. Last full chain: 371 tests green.
+The ledger can now be consulted through the admin API without opening SQLite: GET /api/v1/admin/insider/observations. Bounded read by windows, filters and local counters; details in docs/SEC-DIAGNOSTICS.md. This addendum does not resolve the possible loss before a batch is persisted, or retention.
 
 
 ## Update — durable queue 013

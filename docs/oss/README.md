@@ -30,7 +30,7 @@ are reused rather than duplicated; the table in §6 shows where each requested d
 - **What is not in the registry**: stars, open issues, GitHub security advisories, GitHub release
   cadence (API unavailable). "Maintenance" is read from the date of the last commit and the tags.
 - **Code inspection**: 7 repositories read at file and symbol level, 5 tools run on AEGIS, 3 packages
-  measured, plus 8 repositories studied on 2026-12-03 (`docs/REPO-EVALUATION-MATRIX.md`). The 264 category D
+  measured, plus 8 repositories studied on 2026-12-03 (`docs/archive/REPO-EVALUATION-MATRIX.md`). The 264 category D
   entries have **not** been inspected beyond metadata.
 - Three parallel inspection agents were launched and then interrupted by the usage limit before any result;
   the inspections were then done directly.
@@ -86,7 +86,7 @@ Families detected across 305 reachable repositories: 247 permissive, 13 weak cop
 
 | Requested deliverable | Location |
 | --- | --- |
-| OPEN_SOURCE_DISCOVERY, OPEN_SOURCE_REPOSITORY_CATALOG, REPOSITORY_COMPARISON_MATRIX | `docs/oss/CATALOGUE.md` (+ `docs/REPO-EVALUATION-MATRIX.md`, `docs/RESEARCH-SIX-REPOS.md`) |
+| OPEN_SOURCE_DISCOVERY, OPEN_SOURCE_REPOSITORY_CATALOG, REPOSITORY_COMPARISON_MATRIX | `docs/oss/CATALOGUE.md` (+ `docs/archive/REPO-EVALUATION-MATRIX.md`, `docs/archive/RESEARCH-SIX-REPOS.md`) |
 | REPOSITORY_TECHNICAL_AUDIT, REPOSITORY_SOURCE_CODE_MAP | `docs/oss/CATALOGUE.md` §"Manual decisions" (paths and symbols); `docs/INSIDER.md`, `docs/POLITICAL-DISCLOSURES.md`, `docs/oss/QUANT-REFERENCE-COMPARISON.md` |
 | REPOSITORY_COMPATIBILITY_MATRIX | §1 above + "Reason" column of the catalogue |
 | REPOSITORY_LICENCE_AUDIT | §4 above + `docs/LICENSE-ANALYSIS.md` |
@@ -96,8 +96,8 @@ Families detected across 305 reachable repositories: 247 permissive, 13 weak cop
 | AI_AGENT_ARCHITECTURE | `docs/ASSISTANT.md`, `MCP.md` |
 | QUANT_RESEARCH_ARCHITECTURE | `docs/QUANTITATIVE-RESEARCH.md`, `docs/DISCOVERY-PLATFORM.md`, `docs/oss/QUANT-REFERENCE-COMPARISON.md` |
 | SECURITY_ARCHITECTURE | `SECURITY.md`, `docs/SECURITY-OPERATIONS.md`, `docs/oss/SECURITY-SCAN.md`, `docs/PERMISSIONS.md` |
-| INTEGRATION_BACKLOG, NEXT_ACTIONS | §5 above, `TASK_BACKLOG.md`, `NEXT_ACTIONS.md` |
-| INTEGRATION_LOG, EXECUTION_LOG | §3 above, `EXECUTION_LOG.md` |
+| INTEGRATION_BACKLOG, NEXT_ACTIONS | §5 above, `docs/ROADMAP.md` |
+| INTEGRATION_LOG, EXECUTION_LOG | §3 above, `docs/archive/EXECUTION_LOG.md` |
 | DEPENDENCY_CHANGELOG | `DEPENDENCIES.md` (no runtime dependency added; out-of-repository tools listed) |
-| TESTING_REPORT, PERFORMANCE_REPORT | `docs/op/REPORT-2026-12-15.md`, `docs/verification/multi-pc-2026-12-15.json`, `docs/experiments/` |
-| REMAINING_TECHNICAL_DEBT, IMPLEMENTATION_STATUS, TASK_BACKLOG | `IMPLEMENTATION_STATUS.md`, `TASK_BACKLOG.md` |
+| TESTING_REPORT, PERFORMANCE_REPORT | `docs/archive/REPORT-2026-12-15.md`, `docs/verification/multi-pc-2026-12-15.json`, `docs/experiments/` |
+| REMAINING_TECHNICAL_DEBT, IMPLEMENTATION_STATUS, TASK_BACKLOG | `docs/STATUS.md`, `docs/ROADMAP.md` |

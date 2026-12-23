@@ -79,14 +79,14 @@ once all its checks are green, desktop tests on Windows and Linux included. The 
 | It starts, then never displays its interface | The previous version comes back by itself |
 | A change is merged but one of its checks fails | Nothing: it is not offered. The next green change brings both |
 | Your installer is newer than the checked version | It stays until a newer version is checked. AEGIS never goes back to an older one |
-| The repository is private, or the session has expired | **Settings > Desktop application > Sign in to GitHub** |
+| GitHub asks for an account: private copy of the repository, or expired session | **Settings > Desktop application > Sign in to GitHub** |
 | Git is missing | A message says so once. [Install Git](https://git-scm.com/downloads), then **Check now** |
 | No connection | Next try ten minutes later |
 | The change needs a new installer (new Electron) | A message says so once: download it from the project page |
 
 The page **Settings > Desktop application** shows the version in use, the one that is waiting, and turns updates off.
 
-`git` does the download with the GitHub account already signed in on the computer. AEGIS never sees or stores a password or a token.
+The repository is public: `git` downloads without an account. For a private copy, it uses the GitHub account already signed in on the computer. AEGIS never sees or stores a password or a token.
 Reasons and limits: [ADR-024](adr/024-automatic-updates.md) and [ADR-025](adr/025-only-checked-versions-are-delivered.md).
 
 ## Commands

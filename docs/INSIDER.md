@@ -75,7 +75,7 @@ The `/insider/:ticker` route opens the filtered view directly.
 - No AMF/FR/EU coverage or insider alerts. Political disclosures and descriptive
   cross-referencing added in separately documented modules.
 - Simulated DOM tests, Chromium/axe audit run for the new pages (see
-  `docs/V8-VERIFICATION.md`), no human screen reader test.
+  `docs/archive/V8-VERIFICATION.md`), no human screen reader test.
 
 
 ## SEC transport hardening — 2026-12-14

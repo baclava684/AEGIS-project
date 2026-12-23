@@ -31,6 +31,7 @@ This document lets any authorized AI understand, modify and test AEGIS **without
 | Menu page | `src/web/navigation.js` (once only), in addition to the route |
 | Desktop application | `desktop/`; launch step = a real `onPhase()` in `src/app.js` + one line in `launch.js`; native text = `desktop/strings.js` (French and English). Installed applications follow `stable`, which the Delivery workflow moves to each commit of `main` whose checks are all green (ADR-025): every green merge reaches them. Increase `aegis.shell` in `desktop/package.json` and `SHELL` in `desktop/boot.js` if a change needs a new installer (Electron, `boot.js`) |
 | Promo video of the README | `promo/` (separate Remotion package, see `promo/README.md`); never shipped in the application or the Docker image |
+| Limit found or lifted, work to do | `docs/STATUS.md` (the only current state), `docs/ROADMAP.md` (the only list of next actions). A dated report goes to `docs/archive/` and is never rewritten |
 | New CLI command (read-only) | `src/cli/aegis.js` (`COMMANDS`) + `docs/CLI.md` + `tests/115-cli.test.js` |
 
 ## 3. Invariants that MUST NOT be broken
@@ -59,6 +60,7 @@ npm run verify:all
 # 1b. npm run check:secrets  (secrets: values in .env.example, token formats in tracked files)
 # 2. npm run check:lint      (ESLint: unused variables and selected static errors)
 # 3. npm run check:contracts (WCAG AA contrasts, budgets, mandatory docs; not a type check)
+# 3a. npm run check:docs     (called by 3: links, files named by the living documents, no number of tests written by hand)
 # 3b. npm run check:bias     (no look-ahead in the indicators and Alpha158; ADR-018)
 # 4. npm run test:coverage   (full unit + integration + resilience suite, coverage thresholds)
 # 5. npm run build           (dist/ artifacts + SHA-256 manifest)

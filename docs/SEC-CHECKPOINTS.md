@@ -60,8 +60,7 @@ active instance or user database was modified for this verification.
 
 The historical migration tests were adapted to 010 while keeping their rollback
 targets. Suite 43 is kept with an explicit storage double for the purely network
-tests. `npm run verify:all`: **356 tests / 0 failed**, syntax on 172 JS files,
-lint/contracts/build/smoke passed. No live SEC test or new browser check is
+tests. `npm run verify:all` passed at delivery. No live SEC test or new browser check is
 claimed: the interface and HTTP contracts are unchanged.
 
 ## Remaining limits

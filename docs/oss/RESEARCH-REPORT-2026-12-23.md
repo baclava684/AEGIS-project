@@ -1,7 +1,7 @@
 # Open source research report — 2026-12-23
 
 The 60 repositories of the request, 31 others found along the way, and what AEGIS gains from them. It completes the earlier work
-([README](README.md), [comparison of 2026-12-22](COMPARATIF-AEGIS-2026-12-22.md), [evaluation matrix](../REPO-EVALUATION-MATRIX.md)) instead of
+([README](README.md), [comparison of 2026-12-22](COMPARATIF-AEGIS-2026-12-22.md), [evaluation matrix](../archive/REPO-EVALUATION-MATRIX.md)) instead of
 redoing it. Every decision is also in [`decisions.json`](decisions.json) and in the [catalogue](CATALOGUE.md).
 
 ## 1. Summary

@@ -148,8 +148,8 @@ via `syncTechnicalMemory()` (`src/vault/techMemory.js`), only through `upsertNot
 | Notes | Type | Source of truth |
 |---|---|---|
 | `ADR--NNN-*.md` | `adr` | `docs/adr/*.md` |
-| `PROJET--Etat-de-preparation.md`, `PROJET--Sondage-sources-*.md`, `PROJET--Matrice-fournisseurs.md` | `project` | `docs/READINESS.md`, `docs/verification/LIVE-PROBE-*.md`, `docs/DATA_PROVIDER_MATRIX.md` |
-| `SECURITE--Audit.md` | `security_incident` | `SECURITY_AUDIT.md` |
+| `PROJET--Etat-de-preparation.md`, `PROJET--Sondage-sources-*.md`, `PROJET--Matrice-fournisseurs.md` | `project` | `docs/ROADMAP.md`, `docs/verification/LIVE-PROBE-*.md`, `docs/DATA_PROVIDER_MATRIX.md` |
+| `SECURITE--Audit.md` | `security_incident` | `docs/archive/SECURITY_AUDIT.md` |
 | `API--<fournisseur>.md` | `api_provider` | `PROVIDER_CATALOG` + local connection state |
 
 These notes appear in `MOC--Decisions-ADR.md`. They are copies: edit the repository

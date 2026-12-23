@@ -22,6 +22,7 @@
   Answers, stored rows, files and order of the calls. `tests/helpers/characterization.js` explains how to display a difference.
 - Test 150: the complexity limit of `config/complexity.json` refuses a function that is too complex, and only goes down.
 - Evidence: `docs/verification/aegis-pages-browser.json`.
+- Test 152: links of every document, files named by the living ones, no number of tests written by hand, one state and one list of next actions.
 
 ## Browser checks
 
@@ -56,10 +57,11 @@ npm run check:syntax  # JS syntax, JSON-LD, zero CDN in aegis.html, zero browser
 npm run check:lint    # ESLint: unused variables and selected static errors (no type checking)
 npm run check:client   # src/web/appClient.js = assembly of src/web/client/*.js (npm run build:client)
 npm run check:contracts # WCAG 2.2 AA contracts, weight budgets, mandatory docs
+npm run check:docs    # Links, files named by the living documents, no number of tests written by hand
 npm run check:bias      # Bias audit: no look-ahead (indicators, Alpha158) — ADR-018
 npm run build         # dist/ artifacts + SHA-256 manifest + budget check
 npm run smoke         # Full E2E HTTP journey (home → 401 then authenticated analysis → forecasts → report → journal → administration → /health)
-npm run verify:all    # Chains syntax + lint + contracts + tests (coverage) + build + smoke
+npm run verify:all    # Chains every check above + tests with coverage + build + smoke
 ```
 
 ## Covered scope
@@ -114,7 +116,7 @@ npm run verify:all    # Chains syntax + lint + contracts + tests (coverage) + bu
 | `tests/63-vault-organisation.test.js` | **Vault organization (§5.11)**: additive `00_Home/` (16 historical folders and paths unchanged), home + 8 content maps and 11 templates created via `upsertNote`/single creation, all wikilinks resolved, standard frontmatter; double sync = maps and templates identical byte for byte, zero duplicates; edited `HUMAN` blocks of a map and a template preserved byte for byte (including after regeneration); a map with an invalid `HUMAN` block reported without writing; `vault:audit` audit detecting broken link, orphan, missing/incomplete frontmatter, duplicate `id`/title, empty note, without any write (vault fingerprint unchanged, CLI exit code 0). |
 | `tests/78-repo-hygiene.test.js` | Repository contracts: parity between OpenAPI paths ↔ server `/api/v1` routes, FR/EN i18n keys identical and used, zero French text hardcoded outside `t()` in the SPA client, `.env.example` without duplicated keys and local/offline demo by default, `LICENSE` MIT + `package.json` field, unique suite prefixes, experimental `discovery`/`simulation` engines never imported by the production core. |
 
-**Last measurement on 2026-12-14**: `npm run verify:all` → **330 tests, 0 failures**, syntax, ESLint, contracts, build and smoke OK (about 72 s in this environment). Network, Discord and Obsidian REST integrations are tested with fixtures or simulated servers, **not** by connecting to a real account or provider. A successful local smoke run attests neither the market data nor a production deployment. The earlier measurement point of 327 tests (2026-12-03) is historical.
+Network, Discord and Obsidian REST integrations are tested with fixtures or simulated servers, **not** by connecting to a real account or provider. A successful local smoke run attests neither the market data nor a production deployment.
 
 ## Blocking thresholds
 
@@ -123,131 +125,3 @@ npm run verify:all    # Chains syntax + lint + contracts + tests (coverage) + bu
 - `aegis.html` < 700 KB raw, CSS gzip < 25 KB, JS gzip < 60 KB.
 
 `npm run lint` runs `check:syntax` then ESLint. ESLint covers unused variables and a targeted set of static errors; no type checking is enabled for now.
-
-## V8 — insider slice and navigation (2026-12-14)
-
-- `npm ci`: installation succeeded, npm audit reported 0 vulnerabilities.
-- `node --test tests/12-spa-pages.test.js tests/38-insider.test.js`: 6 tests passed.
-- `npm run verify:all`: syntax, ESLint, contracts, **334 tests / 0 failures**,
-  build with budgets OK and `Smoke E2E OK` (result of slice 5.1).
-- Added coverage: real SEC ownership tags, numbers/NULL, co-filers,
-  derivatives, row identity, simulated network index, 403, mandatory contact,
-  idempotent persistence, filters/pagination and invalid dates (400), MCP scope
-  refused and read audited, ingestion errors/completeness, empty page, exclusive
-  menus, Escape and closing on focus move.
-- The tests use explicitly identified synthetic fixtures.
-  They do not validate the accuracy of a real filing or EDGAR availability.
-- Automated contracts do not replace a full or visual WCAG audit.
-
-## V8 — politics/movers/cross-references/research integration (2026-12-14)
-
-Final result as executed: `npm run verify:all`, **342 tests, 0 failures**, syntax
-(168 JS files), ESLint, contracts, build/budgets and HTTP smoke passed.
-The smoke run includes `/insider`, `/politique`, `/movers`, `/cross-ref`,
-`/cross-ref/AIR.PA`, `/recherche` and the new API reads.
-
-Additions: `tests/39-political.test.js` (CSV, sources, dates, NULL, bounds, atomicity,
-catalog removal and size limit), `40-movers` (computations/exclusions),
-`41-crossref` (exact symbols/dates/JSON/no causality), `42-intelligence-api`
-(admin import, reader refusal, session CSRF, audit, API and MCP). The DOM tests
-include the new journeys and the lab after login.
-
-V8 browser validation, run with temporarily installed tools:
-20 combinations on Chromium, 1440/390 px, light/dark, zero JS errors,
-zero global overflow and zero axe violations detected. Enter/Escape, forms,
-menu and authenticated lab checked. Result:
-`docs/verification/v8-browser.json`. No real experiment launch needed
-for the browser check. The limits are detailed in `docs/V8-VERIFICATION.md`.
-
-OpenAPI 3.1 validated with Swagger Parser installed outside the repository: **50 paths**.
-This check also fixed pre-existing ambiguous inline YAML descriptions.
-No new runtime dependency was added.
-
-## SEC — resilience after V8 integration (2026-12-14)
-
-Last full `npm run verify:all` chain: **352 tests / 0 failures**, syntax
-170 JS files, ESLint, contracts, build/budgets and HTTP smoke passed.
-`tests/43-sec-resilience.test.js` adds 10 tests: isolation/quota, bounded stream,
-cancellation/timeout, cache and metadata, partial budget, watchlist rotation.
-An ephemeral HTTP server verifies effective cancellation with native fetch;
-no real SEC access is inferred from this local test. UI unchanged in this slice.
-See `docs/SEC-RESILIENCE.md` for the limits and exact scope.
-
-## SEC — persistent resume (2026-12-14)
-
-Last full verification: `npm run verify:all`, **356 tests / 0 failures**,
-syntax 172 JS files, lint, contracts, build and HTTP smoke passed.
-Suite 44: four tests, including reading SQLite in a second Node process then a
-new adapter, validation and isolation, rollback/replay preserving the prices,
-watchlist modification and write error. No real SEC network used.
-Details in `docs/SEC-CHECKPOINTS.md`; UI and OpenAPI unchanged.
-
-
-## SEC metadata — 2026-12-14
-
-Last verification: `npm run verify:all`, 360 tests / 0 failures, syntax 174 JS files, lint/contracts/build/smoke passed. Suite 45: four calendar/timezone tests, SEC metadata alignment, propagation through the adapter and reversible migration preserving rows. Suite 38: idempotent enrichment, no overwriting and HTTP assertions. No real SEC network and no new browser test.
-
-
-## SEC registry — 2026-12-14
-
-Last final verify:all: 367 tests / 23 suites / 0 failures, syntax 176 JS, lint/contracts/build/smoke passed. Suite 46: seven tests of mixed traversal, re-read/history, scheduler handler on total failure, atomicity and enclosing transaction, budget, cancellation, provenance/migration and reopening on disk. Historical rollbacks 01/21/44/45 adapted. No live SEC test and no new browser.
-
-
-## SEC diagnostic — 2026-12-14
-
-Last verify:all: 371 tests / 23 suites / 0 failures, syntax 178 JS files, lint/contracts/build/smoke passed. Suite 47: four tests of reads/counters/filters, 5001 observations and SQLite plan, strict validation, real admin/session/no-store HTTP and demo/reader refusal. Smoke: diagnostic 401 then 200. Swagger Parser: OpenAPI 3.1 valid, 51 paths. No new browser or live SEC test.
-
-
-## Cross-reference provenance — 2026-12-14
-
-Final verify:all: 374 tests / 23 suites / zero failures, syntax 178 JS/lint/contracts/build/smoke. Suite 41 enriched and HTTP assertions 38. Chromium 158/axe: four width/theme combinations on cross-references populated with fixtures; no problem detected. Evidence docs/verification/crossref-dates-browser.json. This targeted check does not replace the earlier V8 matrix or a human audit.
-
-
-## Movers reliability — 2026-12-14
-
-Last verify:all: 377 tests / 23 suites / zero failures, syntax 178 JS/lint/contracts/build/smoke. Movers tests 40 and HTTP 42 enriched. Targeted Chromium/axe, four populated combinations, form without country 200 and zero errors/violations/overflow. Evidence docs/verification/movers-provenance-browser.json. Dark contrast defect reproduced then fixed without excluding a rule.
-
-
-## SEC diagnostic interface — 2026-12-14
-
-Last verify:all 377 tests/23 suites/0 failures. SPA harness 12 enriched with empty/filtered admin diagnostic and browser-like FormData(form) support. Optional check tests/browser/sec-diagnostics.cjs: 5001 fixtures, 4 combinations filled light/dark/mobile/desktop; pagination/windows/error/resume/escaping/focus on light desktop. Evidence docs/verification/sec-diagnostics-ui-browser.json. No live SEC; zero detected axe problems does not replace a human audit.
-
-
-## Common provenance policy — 2026-12-14
-
-Last verify:all 382 tests/23 suites/0 failures, syntax180 JS/lint/contracts/build/smoke. Suite48: five JS/SQL tests, attestation safeguards, movers, crossref exclusion before LIMIT and new read-only connection. No new browser or live test. The earlier browser evidence keeps its scope and is not recounted.
-
-
-## Durable SEC queue — 2026-12-14
-
-Last verify:all389tests/23suites/0failures,syntax182JS/lint/contracts/build/smoke. Seven tests49 cover write before network, SIGKILL/resume, atomicity, review after 3failures, cancellation, watchlist/down-up, stale ack and contradictory CIK. Historical rollbacks01/21/44/45/46 adapted, suite43 moved to real in-memory SQLite. No new browser or liveSEC test.
-
-
-## Administrative review of the SEC queue — 2026-12-14
-
-Lastverify:all395tests/23suites/0failures,syntax184/lint/contracts/build/smoke. Six tests50 cover strictaudit/CAS/watchlist/boundedread/admin/CSRF/413UTF8/networksplit/maskederror. SPA12 harness enriched. Optionalbrowser sec-queue-review.cjs:4combinations without axeviolation/overflow/error, confirmation/keyboard/resume/audit/conflict workflows onlightdesktop. OpenAPI53 validated.
-
-
-## Retention diagnostic — 2026-12-14
-
-Lastverify:all400tests/23suites/0failures,syntax187JS/lint/contracts/build/smoke. Five tests51 for UTC/timezone/invalids, missing threshold/table, bound and confidentiality, readOnly/hash/schema inspection, real CLI/refusal to delete/database not created. No new browser, purge or live test; OpenAPI unchanged at53 paths.
-
-
-## Respecting leases on resume — 2026-12-14
-
-Secured scheduler resume: recoverInterruptedJobs decides under BEGIN IMMEDIATE and no longer removes a future or unreadable lease; deferred_count makes the refusals visible. An absent/expired lease allows the recovered classification, with rollback on error. Three tests52 (with two SQLite connections, not two OS processes) and fixture06 corrected to a real expiry. Last verify:all403tests/23suites/0failures,syntax188/lint/contracts/build/smoke. No schema/live/user database modified. No multi-worker/exactly-once guarantee: fencing, clock and external effects remain open; single-instance deployment recommended. After a crash with a future lease, plan a new resume after expiry if the scheduler is disabled. Report docs/SCHEDULER-RECOVERY-SAFETY.md.
-
-
-## Scheduler lock lifecycle — 2026-12-14
-
-Acquisition aligned with resume: unreadable expiry is blocked, not treated as abandonment. Failure of the initial job_runs INSERT: the lease of our owner is released and no handler is started. tests53 adds three tests (invalidity/expiry, registry refused then successful rerun, old owner does not delete successor). verify:all406tests/23suites/0failures,syntax189/lint/contracts/build/smoke. No schema/live/user database modified. Report docs/SCHEDULER-RECOVERY-SAFETY.md completed. A crash between acquisition and registry, or an unavailable database, can leave a lease until expiry; fencing/multi-process not certified, single instance recommended.
-
-
-## Verification across OS processes — 2026-12-14
-
-tests54/workerfixture: three real cross-process tests4workers/concurrency, SIGKILL/resume, timeout/activehandler. Threeinitial passes then10repetitions(30checks), not added to the total. verify:all409/23/0,syntax190/lint/contracts/build/smoke. Nonewbrowser/live test. docs/SCHEDULER-PROCESS-VERIFICATION.md.
-
-
-## SQLite fencing and shared SEC quota — 2026-12-14
-
-Delivered: writeFence.js (AsyncLocalStorage+TEMP triggers on mutations of existing main tables other than job_locks), owner/generation/expiry/monotonic validity check. The scheduler renews from execution and backoff onward, does not revive an expired lease, refuses retries/success after loss; release conditioned on generation. Migration014 adds an SEC quota shared per database, 150ms authorizations without future credits/reservations; the adapter injects db into the client, unavailable storage closes departures. SIGSTOP/SIGCONT with realexpiry and successor refuses the oldwriter; 4-process quota tested with a controlled clock. Tests54 five scenarios×10repetitions=50/50; tests55 five fence/clock/quota/backoff checks. Finalverify416/23/0,syntax193/lint/contracts/build/smoke. Migration rollbackfixtures reindexed after firstfull5failures. No newpackage/live/userdatabase migrated. Backupbeforemigration014. Limits: only known connections/schema and scopedhandlers are protected; vaultfiles/remoteeffects/SECclientswithoutquotaDb/cross-database/IP remain outside the guarantee, hence single-instanceproduction recommended. See docs/SCHEDULER-FENCING-AND-QUOTA.md.

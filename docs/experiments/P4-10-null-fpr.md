@@ -29,7 +29,7 @@ In "matched", run 2233 validates a false positive while PBO and Reality Check ar
 computed: disabled below 8 aligned dates). The validator (`src/engine/discovery/engine.js`, checks
 `pbo_ok` and `reality_check`) treats a **missing check as passed**. This behavior was not changed
 (it is a methodological decision, to be settled before any real campaign); it is recorded in
-`TASK_BACKLOG.md`.
+`docs/archive/TASK_BACKLOG.md`.
 
 ## Option `requireComputableChecks`: paired measurement (same seeds)
 

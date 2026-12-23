@@ -52,9 +52,9 @@ A model that fails validation is displayed as rejected and cannot be activated. 
 | Question | Result | Evidence |
 | --- | --- | --- |
 | Does a tested strategy beat an equal-weight benchmark? | **No.** 10 strategies tested, 10 rejected, including methods ported from Qlib, FinRL, PyPortfolioOpt and Riskfolio-Lib. | [Validation study](research/AEGIS-VALIDATION-2026-12.md) |
-| Does the forecast direction beat chance? | **No.** 50.3% balanced accuracy at 30 days, 95% CI [49.8, 50.9]. AEGIS therefore publishes ranges, not buy or sell calls. | [Direction report](DIRECTION-REPORT-2026-12-21.md) |
+| Does the forecast direction beat chance? | **No.** 50.3% balanced accuracy at 30 days, 95% CI [49.8, 50.9]. AEGIS therefore publishes ranges, not buy or sell calls. | [Direction report](research/DIRECTION-REPORT-2026-12-21.md) |
 | Is the forecast strong enough to drive decisions? | **No.** Brier skill gain of 0.0022; the gate requires 0.01. | [Validation study](research/AEGIS-VALIDATION-2026-12.md) |
-| Do the P10–P90 ranges hold? | **Approximately.** The nominal 80% band covered 83.7%, 82.9% and 79.7% of outcomes at 30, 90 and 180 days. | [Direction report](DIRECTION-REPORT-2026-12-21.md) |
+| Do the P10–P90 ranges hold? | **Approximately.** The nominal 80% band covered 83.7%, 82.9% and 79.7% of outcomes at 30, 90 and 180 days. | [Direction report](research/DIRECTION-REPORT-2026-12-21.md) |
 | Does the volatility regime carry information? | **Yes, on this sample.** High-volatility states preceded volatility 10.6 points higher over 21 sessions, interval [5.6, 16.7]. | [Validation study](research/AEGIS-VALIDATION-2026-12.md) |
 
-**Read these with care.** The direction report covers 528 Paris-listed stocks over 10 years; the validation study covers 40 liquid stocks from 2018 to 2026. Both use only companies still listed today, so absolute returns are overstated. A wide interval means "not demonstrated", not "proven to be zero". See the [known limits](LIMITATIONS-ROADMAP.md) and the [benchmarks](BENCHMARKS.md).
+**Read these with care.** The direction report covers 528 Paris-listed stocks over 10 years; the validation study covers 40 liquid stocks from 2018 to 2026. Both use only companies still listed today, so absolute returns are overstated. A wide interval means "not demonstrated", not "proven to be zero". See the [known limits](STATUS.md#known-limits) and the [benchmarks](BENCHMARKS.md).

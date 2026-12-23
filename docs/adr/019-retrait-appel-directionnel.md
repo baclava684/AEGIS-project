@@ -3,7 +3,7 @@
 - **Date**: 2026-12-21
 - **Status**: accepted
 - **Scope**: `src/engine/validator.js` (`applyDirectionalGate`), `src/engine/pipeline.js` (stage 5),
-  `src/config.js` (`DIRECTIONAL_SIGNAL_VALIDATED`), report `docs/DIRECTION-REPORT-2026-12-21.md`
+  `src/config.js` (`DIRECTIONAL_SIGNAL_VALIDATED`), report `docs/research/DIRECTION-REPORT-2026-12-21.md`
 
 ## Context
 

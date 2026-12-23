@@ -1,0 +1,90 @@
+# Current state
+
+The only document that says where AEGIS stands. What comes next is in the [roadmap](ROADMAP.md); older reports are in the [archive](archive/README.md).
+
+It contains no number of tests, pages or endpoints: they change with every merge. To know the state of the code you have, run:
+
+| Question | Command |
+|---|---|
+| Is this version sound? | `npm run verify:all` |
+| Is my installation ready (configuration, database, prices, backups)? | `npm run ops:check`, or `npm run ops:check -- --online` to probe the sources |
+| Which sources answer? | `GET /health`, or Admin › Providers |
+| Do the main journeys work in a browser? | `npm run check:browser` |
+
+## What works
+
+| Area | State | Read |
+|---|---|---|
+| Terminal, command center, presentation page, English and French | Working | [How AEGIS works](HOW-IT-WORKS.md) |
+| Forecasts P10, P50, P90 with reasons and invalidation | Working. The direction is **not** validated (TD-001) | [Algorithm](ALGORITHM.md) |
+| Decisions: twelve modules, six conclusions | Working. Too few resolved decisions to measure them | [ADR-020](adr/020-aegis-decision-risque-simulation.md) |
+| Risk engine, stress tests, emergency stop | Working, independent of the models | [Runbook](../RUNBOOK.md) |
+| Simulated portfolio | Working, with fees, slippage and purchase taxes. No real order exists | [Purchase taxes](PURCHASE-TAXES.md) |
+| Validation study and model registry | Working. Every strategy tested so far is rejected | [Study](research/AEGIS-VALIDATION-2026-12.md) |
+| Research laboratory | Working, experimental. It never changes production | [Discovery platform](DISCOVERY-PLATFORM.md) |
+| Prices, dividends, macro, regulated news, identifiers | Working on free official or public sources | [Provider matrix](DATA_PROVIDER_MATRIX.md) |
+| Obsidian vault, Discord, REST API, CLI, MCP | Working. Discord needs your own authorization | [MCP](../MCP.md), [CLI](CLI.md) |
+| Desktop application and its updates | Windows and Linux. macOS was never built. Installers are not signed | [Desktop](DESKTOP.md) |
+
+## What is partial
+
+| Area | What is missing |
+|---|---|
+| Fundamentals module | Often unavailable: few dated financial statements. The free ESEF source covers annual figures only |
+| Sentiment module | The sample of articles is often too small to conclude |
+| US insiders (SEC Form 4) | Needs `SEC_CONTACT_EMAIL`. Recent filings only; amendments (4/A) are identified but not merged |
+| French and EU insiders | No collector |
+| Public officials (France, HATVP) | Catalogue only, off by default. Declared assets are not read |
+| US political disclosures | Manual import by an administrator. No automatic collection |
+| Market movers | Ranks the prices of the local database, not a whole market |
+| Cross-references | Shows events close in time. It proves neither a link nor an independence of sources |
+| Second price source | Stooq now answers with an anti-bot page. A cross-check needs a provider key |
+
+## Known limits
+
+The numbers `TD-…` are cited by the code: never reuse one.
+
+### Forecasts and research
+
+| ID | Limit | It is closed when |
+|---|---|---|
+| TD-001 | The direction of the forecasts does not beat chance: 50.3% balanced accuracy at 30 days, interval [49.8, 50.9]. Buy and sell calls are withdrawn ([ADR-019](adr/019-retrait-appel-directionnel.md)) | A new report shows an interval above 50% on data without look-ahead |
+| TD-003 | Recalibrating the ranges does not improve the synthetic benchmark. The defaults are unchanged | A setting wins out of sample on two generators |
+| TD-004 | Every study uses companies still listed today: absolute returns are overstated | A universe with the delisted companies |
+| TD-005 | The first real benchmark covers a single rising market (2013-2018). The [direction report](research/DIRECTION-REPORT-2026-12-21.md) covers ten years, with the bias of TD-004 | Licensed data over a falling market |
+| TD-006 | Too few independent periods at 90 and 180 days: no significant difference does not mean no difference | At least 20 independent blocks at 90 days |
+| TD-007 | The coverage of the ranges varies a lot from one period to the next, mostly when volatility changes suddenly | Between 60% and 90% in each period |
+| TD-008 | The advantage of the allocation over simple rules is not demonstrated. The Sweep button of the Strategies page measures it | Intervals that do not overlap, or the criterion is abandoned |
+| TD-009 | The risk-parity allocation lowers the largest risk contribution but spreads the others more | Accepted, to watch |
+| TD-010 | The earnings trend needs three publications per company; most have fewer | Three attested periods per company |
+| TD-011 | The production scorecard gives neither the mean error nor the stability over time | A separate change, with its own validation |
+| TD-012 | The current forecast beats the old rule on one generator only | A significant advantage on two |
+| TD-013 | The event simulator has no order book, latency, margin or currency. It serves research and the validation study | A dedicated validation before any other use |
+| TD-014 | The append-only forecast ledger (`forecastTracker.js`) is tested but not fed by production | A decision, on evidence |
+| TD-A4 | The laboratory ranks features by name when a single security, or fewer than four, is studied | A rule decided in an ADR: it changes research results |
+
+### Data
+
+| ID | Limit | It is closed when |
+|---|---|---|
+| TD-002 | A close is attested by the source that gave it. With `QUOTE_FETCH_MODE=consensus` two providers must agree, which needs a key | The reliability of the main source is measured against another |
+| TD-018 | The calendar covers the exchanges listed in `src/engine/exchangeCalendar.js`. Elsewhere only weekends are known, and an exceptional closure must be added by hand | Accepted |
+| TD-A2 | The test chain never calls a live source: a connector can break without a failed test | A test that replays captured answers. Until then, `npm run ops:check -- --online` |
+
+There is no complete point-in-time history: the database knows when a row was stored, not everything that was known on a past day.
+
+### Structure and operations
+
+| ID | Limit | It is closed when |
+|---|---|---|
+| TD-016 | No runtime dependency: the formulas are written here, so the tests carry the whole responsibility | Accepted |
+| TD-017 | The vault keeps the history; only the `HUMAN` blocks are a source of truth | Accepted |
+| TD-A1 | Admin › Providers does not check the protocol of the links it displays. They come from the code only | The check of `intelligenceSource()` is reused, with a test |
+| TD-A3 | shellcheck, actionlint and gitleaks run in CI, not in `verify:all` | Accepted |
+
+- One server, one scheduler and one writer. Leases and write fences protect the database, not effects outside it.
+- The database is not encrypted on the disk.
+- Nothing is deleted automatically, except old backups. `npm run db:retention-report` only measures.
+- No outside audit was made: neither security, nor legal, nor accessibility with a real screen reader. The browser checks use Chromium only.
+
+Closed: TD-015 (the repository has an MIT licence).

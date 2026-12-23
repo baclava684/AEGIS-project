@@ -1,7 +1,7 @@
 # Discovery engine: design, guarantees, measurements
 
 This document describes what is actually implemented in
-`src/engine/discovery/` (6,796 lines of source, 38 dedicated tests; 327 tests in total with the existing suites), the
+`src/engine/discovery/` (its tests: §9), the
 invariants that are held, and the measurements made. It does not describe an intention:
 every guarantee listed is covered by a test or by the benchmark
 `scripts/benchmark-discovery.js`.
@@ -172,15 +172,13 @@ access the holdout. These three operations raise `Privilege denied`, tested.
 
 ## 9. Test coverage
 
-38 dedicated tests, added to the existing suites (327 tests in total, 0 failed):
-
-| File | Tests | What is pinned |
-| --- | ---: | --- |
-| `tests/73-discovery-data-features.test.js` | 9 | canonicalization, duplicates/dates, labels, **target aligned with execution lag**, coverage, sealed registry, **no look-ahead**, cross-sectional matrix |
-| `tests/74-discovery-statistics-validation.test.js` | 8 | HAC, BH/BY, PSR/DSR, PBO, reality check, purge/embargo, single-use holdout, models |
-| `tests/75-discovery-search-symbolic-store.test.js` | 8 | space/seeds, successive halving, NSGA-II, random search, expressions/GP, store (dedup, failures, checkpoints), agent permissions |
-| `tests/76-discovery-engine-integration.test.js` | 11 | null-world/signal calibration, single holdout, distinct counters, lineage, reproducibility, permutation invariance, **target/purge aligned with execution**, **protocol identity**, **disjoint validation window**, no holdout in the folds, agents |
-| `tests/77-discovery-cli.test.js` | 2 | end-to-end CLI study, database/report consistency, dry run without artefact |
+| File | What is pinned |
+| --- | --- |
+| `tests/73-discovery-data-features.test.js` | canonicalization, duplicates/dates, labels, **target aligned with execution lag**, coverage, sealed registry, **no look-ahead**, cross-sectional matrix |
+| `tests/74-discovery-statistics-validation.test.js` | HAC, BH/BY, PSR/DSR, PBO, reality check, purge/embargo, single-use holdout, models |
+| `tests/75-discovery-search-symbolic-store.test.js` | space/seeds, successive halving, NSGA-II, random search, expressions/GP, store (dedup, failures, checkpoints), agent permissions |
+| `tests/76-discovery-engine-integration.test.js` | null-world/signal calibration, single holdout, distinct counters, lineage, reproducibility, permutation invariance, **target/purge aligned with execution**, **protocol identity**, **disjoint validation window**, no holdout in the folds, agents |
+| `tests/77-discovery-cli.test.js` | end-to-end CLI study, database/report consistency, dry run without artefact |
 
 ## 10. Measurements
 
@@ -244,7 +242,7 @@ contract:
 **This is a duplication to deal with, not an asset.** Two engines that
 implement FDR/DSR/PBO separately can diverge. Immediate decision:
 neither one is removed without measurement; consolidation is recorded
-as task P4-12 in `docs/PLAN-PRIORISE.md`. Preferred path: make
+as task P4-12 in `docs/archive/PLAN-PRIORISE.md`. Preferred path: make
 `discovery/` the statistical core (causal features, holdout, costs) and
 `research/` the application facade (API, scheduler, application SQLite registry),
 removing the redundant implementations after non-regression tests.
@@ -252,4 +250,4 @@ removing the redundant implementations after non-regression tests.
 **P4-12 status:** the statistics are consolidated: `research/statistics.js`
 delegates FDR, the HAC kernel, PSR/DSR, PBO, Φ and Pearson to this module, with its
 documented conventions. Measurements and defects fixed:
-`docs/DISCOVERY-REPORT.md` §4 ter.
+`docs/archive/DISCOVERY-REPORT.md` §4 ter.

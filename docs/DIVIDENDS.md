@@ -35,7 +35,7 @@ with a stored `yield_pct` whose origin and price date were not exposed.
 ## Independent quantitative review
 
 The nominal computation (one ex-date, one payment, clean statuses) was judged correct. Defects verified,
-then fixed and covered by tests (suite 58, 5 tests):
+then fixed and covered by tests (suite 58):
 
 1. Ordinary + special on the same day from the same source: wrongly marked "divergent" (different
    amounts) or wrongly merged (equal amounts, yield halved) → sum per source,

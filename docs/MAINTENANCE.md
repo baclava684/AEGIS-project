@@ -45,8 +45,8 @@
    integration if the pipeline is touched.
 4. **Measure**: if the feature touches the benchmark, run the neutral control (§4)
    and update `docs/BENCHMARKS.md` + `ALGORITHM.md` §9.
-5. **Document**: TESTS.md (line for the new test file), and one of the
-   mission deliverables if it is an audit defect.
+5. **Document**: TESTS.md (line for the new test file). If a limit appears or disappears, `docs/STATUS.md`; if a line of `docs/ROADMAP.md` is
+   finished, remove it. Never write a number of tests: `npm run check:docs` refuses it.
 6. `npm run verify:all` then commit (current branch only).
 
 ### Adding a descriptive diagnostic
@@ -102,8 +102,8 @@ separate ADR. Procedure:
 |---|---|
 | `npm run verify:all` | Must be green; 1 failure = no commit |
 | `npm test` duration | Last local measurement: ~61 s; compare on an equivalent environment and investigate an increase > 50% |
-| Number of tests | 330 as of 2026-12-14; never remove any without written justification |
-| Contract document coverage | `check-contracts.js` (15 docs, WCAG, HTML budgets) |
+| Tests | Never remove any without written justification |
+| Contract document coverage | `check-contracts.js` (mandatory documents, WCAG, HTML budgets) |
 | Benchmark `--json` | Compare with `docs/BENCHMARKS.md` §3 at each release |
 | Last commit of the studied dependencies | Re-study a repository dormant for > 2 years only if a concrete need appears |
 
@@ -111,5 +111,5 @@ separate ADR. Procedure:
 
 The mission state is entirely in the repository: `docs/` (deliverables), `TESTS.md`
 (test lines), `ALGORITHM.md` (math), this guide (procedure). To
-resume: `git status` → `npm run verify:all` → read `docs/LIMITATIONS-ROADMAP.md`
-for the prioritized next steps.
+resume: `git status` → `npm run verify:all` → read `docs/STATUS.md`
+(current state and limits), then `docs/ROADMAP.md` (next actions).

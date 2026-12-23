@@ -46,8 +46,7 @@ additional route, permission, scheduler task or interface.
   amounts and of the first acceptance, assertions on the HTTP fields.
 - Rollback scenarios of suites 01, 21 and 44 adapted to the new migration, while
   keeping their historical targets.
-- `npm run verify:all`: **360 tests passed / 0 failed**, syntax on 174 JS files,
-  lint, contracts, build and HTTP smoke passed. Synthetic fixtures only.
+- `npm run verify:all` passed at delivery. Synthetic fixtures only.
 - No live SEC test or new browser check is claimed.
 
 ## Operation and limits
@@ -80,4 +79,4 @@ collection by the application. The test date cases are fixtures, not real filing
 
 ## SEC ledger — 2026-12-14
 
-The independent ledger left open in this slice has since been added by 012: see docs/SEC-OBSERVATIONS.md. It keeps observations per pass, not a coverage guarantee or a durable pre-request journal. The transaction metadata from 011 remains unchanged. Last global verification: 367 tests green.
+The independent ledger left open in this slice has since been added by 012: see docs/SEC-OBSERVATIONS.md. It keeps observations per pass, not a coverage guarantee or a durable pre-request journal. The transaction metadata from 011 remains unchanged.

@@ -71,7 +71,7 @@ The reproducible reference point `npm run benchmark:quant-research` runs feature
 browser/accessibility and OpenAPI. They are neither runtime dependencies nor
 packages installed by `npm ci` here (since the CI job `browser`, `playwright-core` and `axe-core` are
 `devDependencies`, see "Development tool"). Browser/axe versions of that validation are in
-`docs/verification/v8-browser.json`, the procedure in `docs/V8-VERIFICATION.md`.
+`docs/verification/v8-browser.json`, the procedure in `docs/archive/V8-VERIFICATION.md`.
 `npm run check:browser` now prepares its own isolated instances; it stays outside `verify:all`, because it
 needs a browser.
 
