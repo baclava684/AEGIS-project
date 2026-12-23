@@ -28,6 +28,12 @@ export const WALK_FORWARD_VERSION = `${FORECAST_MODEL.name}@${FORECAST_MODEL.ver
 // Variation d'une séance au-delà de ×2,5 (ou ÷2,5) : rupture probable d'opération sur titres (regroupement,
 // division) non ajustée par la source. Aucun facteur n'est inventé : les fenêtres qui la traversent sont exclues.
 export const BREAK_LOG_RETURN = Math.log(2.5);
+
+/**
+ * Replays needed to correct the intervals of a forecast. One threshold for the two questions "does this stock have enough of its own?" and "is there
+ * enough to correct?": with 20 for the first and 50 for the second, a stock with 20 to 49 replays, 3 to 5.5 years of prices, had no correction at all.
+ */
+export const MIN_REPLAYS_FOR_CALIBRATION = 50;
 const ORIGIN_UTC_TIME = 'T17:45:00.000Z'; // ≥ clôture + 1 h à Paris et Amsterdam, été comme hiver
 
 const round = (v, d = 4) => (Number.isFinite(v) ? Number(v.toFixed(d)) : null);
@@ -175,7 +181,7 @@ export async function runWalkForwardValidation(db, { horizon = '3M', now = new D
  * Lignes rejouées utilisables pour calibrer les intervalles à l'instant `now` : résolues avant `now`,
  * même horizon et même version du modèle ; du titre s'il en a assez, sinon de tout l'univers.
  */
-export function replayCalibrationRows(db, { ticker, horizon = '3M', now = new Date(), minPerTicker = 20 } = {}) {
+export function replayCalibrationRows(db, { ticker, horizon = '3M', now = new Date(), minPerTicker = MIN_REPLAYS_FOR_CALIBRATION } = {}) {
   const nowIso = now.toISOString();
   const own = db.prepare(`SELECT * FROM model_replay_forecasts WHERE model_version = ? AND horizon = ? AND ticker = ? AND resolved_at <= ?
     ORDER BY resolved_at ASC`).all(WALK_FORWARD_VERSION, horizon, ticker, nowIso);

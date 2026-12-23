@@ -93,7 +93,9 @@ test('Walk-forward : persistance, remplacement à chaque exécution, calibration
     const early = new Date(db.prepare('SELECT MIN(resolved_at) AS m FROM model_replay_forecasts').get().m);
     const c = replayCalibrationRows(db, { ticker: 'MC.PA', now: early });
     assert.ok(c.rows.every((row) => row.resolved_at <= early.toISOString()), 'jamais de résultat postérieur à now');
-    assert.equal(replayCalibrationRows(db, { ticker: 'MC.PA', now }).scope, 'walk_forward_ticker');
+    // 800 sessions give 22 replays: not enough to correct a stock with its own, so all stocks are used.
+    assert.equal(replayCalibrationRows(db, { ticker: 'MC.PA', now }).scope, 'walk_forward_universe');
+    assert.equal(replayCalibrationRows(db, { ticker: 'MC.PA', now, minPerTicker: 20 }).scope, 'walk_forward_ticker');
     assert.equal(replayCalibrationRows(db, { ticker: 'XX.PA', now }).scope, 'walk_forward_universe');
   } finally { closeDatabase(db); }
 });
