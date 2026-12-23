@@ -5,7 +5,7 @@
   const REGIME_TONE = { bullish: 'up', bearish: 'down', stress: 'down', sideways: 'fait' };
   const reasonText = (r) => {
     const d = (v) => (num(v) === null ? t('kind.missing') : fmt(v, Number.isInteger(v) ? 0 : Math.abs(v) < 0.1 ? 3 : 2));
-    if (r.code.startsWith('risk_')) return `${t(`rule.${r.code.slice(5)}`)} : ${d(r.value)} (${t('cc.limit')} ${d(r.limit)})`;
+    if (r.code.startsWith('risk_')) return `${t(`rule.${r.code.slice(5)}`)}${t('common.colon')}${d(r.value)} (${t('cc.limit')} ${d(r.limit)})`;
     return t(`reason.${r.code}`, { value: d(r.value), limit: d(r.limit) });
   };
   const protectionLabel = (p) => (p ? t(`risk.protection.${p.state}`) : t('risk.protection.none'));
@@ -47,8 +47,9 @@
     return `
       ${strip([
         { k: t('cc.engine'), v: s.running.length ? t('cc.running') : t(`cc.engine.${s.engine}`), n: t(`cc.engineNote.${s.data_mode === 'live' ? 'live' : 'local'}`), text: true },
-        { k: t('cc.sources'), v: `${src.ok} / ${src.total}`, n: src.ok === src.total ? t('cc.sourcesOk') : t('cc.sourcesNote', { degraded: src.degraded, down: src.down, never: src.never_run }) },
-        { k: t('cc.lastSync'), v: s.last_sync ? dateTimeFr(s.last_sync.ended_at) : missingTag(), n: s.last_sync ? jobLabel(s.last_sync.job) : '', text: true },
+        s.data_mode === 'live' ? { k: t('cc.sources'), v: `${src.ok} / ${src.total}`, n: src.ok === src.total ? t('cc.sourcesOk') : t('cc.sourcesNote', { degraded: src.degraded, down: src.down, never: src.never_run }) }
+          : { k: t('cc.sources'), v: t('cc.sourcesOff'), n: t('cc.sourcesOffNote', { n: src.total }), text: true },
+        { k: t('cc.lastSync'), v: s.last_sync ? dateTimeFr(s.last_sync.ended_at) : s.data_mode === 'live' ? missingTag() : t('cc.lastSyncOff'), n: s.last_sync ? jobLabel(s.last_sync.job) : '', text: true },
         { k: t('cc.lastBar'), v: s.last_bar ? dateFr(s.last_bar) : missingTag(), n: t('cc.lastBarNote', { n: s.tickers_with_quotes }), text: true },
         { k: t('cc.simulation'), v: protectionLabel(cc.risk.protection), n: pf ? esc(pf.name) : '', text: true },
         { k: t('cc.modelsValidated'), v: `${cc.models.validated} / ${cc.models.total}`, n: t('cc.modelsNote', { rejected: cc.models.rejected, active: cc.models.active }) },
@@ -89,17 +90,17 @@
       ${r ? `<div class="c-asym">
         ${panel(t('regime.index'), regimeChart(r, 280), { tag: kindTag('historical'), foot: t('regime.indexNote', { n: r.basket?.size ?? t('common.na') }) })}
         <div class="l-stack" style="gap:12px;">
-          ${panel(t('market.measures'), `<dl class="c-kv">${measures.map(([k, f]) => `<dt>${t(`market.m.${k}`)}</dt><dd>${f(m[k])}</dd>`).join('')}</dl><div class="c-list__row" style="justify-content:flex-start;">${Object.entries(r.votes || {}).map(([k, v]) => `<span class="c-chip">${t(`market.vote.${k}`)} : ${t(`market.vote.${v > 0 ? 'up' : v < 0 ? 'down' : 'flat'}`)}</span>`).join('')}</div>`, { tag: kindTag('estimated') })}
+          ${panel(t('market.measures'), `<dl class="c-kv">${measures.map(([k, f]) => `<dt>${t(`market.m.${k}`)}</dt><dd>${f(m[k])}</dd>`).join('')}</dl><div class="c-list__row" style="justify-content:flex-start;">${Object.entries(r.votes || {}).map(([k, v]) => `<span class="c-chip">${t(`market.vote.${k}`)}${t('common.colon')}${t(`market.vote.${v > 0 ? 'up' : v < 0 ? 'down' : 'flat'}`)}</span>`).join('')}</div>`, { tag: kindTag('estimated') })}
         </div></div>` : ''}
       <div class="c-grid-2">
-        ${panel(t('market.validity'), payload.validation.length ? `<ul class="c-list">${validityRows(payload.validation)}</ul>` : emptyState(t('market.validity.none')), { flush: true, link: seeLink('/modeles') })}
+        ${panel(t('market.validity'), payload.validation.length ? `<ul class="c-list">${validityRows(payload.validation)}</ul>` : emptyState(t('market.validity.none')), { flush: true, link: seeLink('/modeles'), foot: publishedStudyNote(payload.validation) })}
         ${panel(t('market.drift'), `<span><span class="c-chip c-chip--${drift.status === 'stable' ? 'up' : drift.status === 'drift_detected' ? 'warn' : 'missing'}">${t(`market.drift.${drift.status}`)}</span></span>${drift.market_distribution ? `<p>${t('market.driftNote', { recent: drift.recent_sessions, reference: drift.reference_sessions, p: fmt(drift.market_distribution.p_value, 2) })}</p>` : ''}<p class="t-micro">${t('market.historyNote', { n: payload.history.length })}</p>`)}
       </div>
       <div class="c-grid-2">
-        ${panel(t('market.macro'), macroRows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('market.macro')}"><table class="c-table"><thead><tr><th scope="col">${t('market.indicator')}</th><th scope="col" class="is-num">${t('cc.value')}</th><th scope="col">${t('market.period')}</th></tr></thead><tbody>${macroRows.map((x) => `<tr><td title="${esc(x.source || x.formula || '')}">${esc(x.indicator)}</td><td class="is-num">${val(x.value, 2)} ${esc(x.unit)}</td><td class="t-num">${esc(x.period)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty">${missingTag()}</div>`, { flush: true, tag: kindTag('real'), foot: t('market.macroSource') })}
+        ${panel(t('market.macro'), macroRows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('market.macro')}"><table class="c-table"><thead><tr><th scope="col">${t('market.indicator')}</th><th scope="col" class="is-num">${t('cc.value')}</th><th scope="col">${t('market.period')}</th></tr></thead><tbody>${macroRows.map((x) => `<tr><td title="${esc(x.source || x.formula || '')}">${esc(x.indicator)}</td><td class="is-num">${val(x.value, 2)} ${esc(x.unit)}</td><td class="t-num">${esc(x.period)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty">${missingTag()}</div>`, { flush: true, tag: sourceTag(macroRows.map((x) => x.source)), foot: t('market.macroSource') })}
         ${risk ? panel(t('market.correlation'), correlationHeat(risk.correlation, t('market.correlation')), { tag: kindTag('historical'), foot: t('market.correlationNote', { n: risk.correlation.window }) }) : ''}
       </div>
-      ${panel(t('market.news'), news?.news.length ? `<ul class="c-list">${news.news.map((n) => `<li>${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : `<span>${esc(n.title)}</span>`}<span class="t-micro">${dateFr(n.date)} · ${esc(n.source)}${n.tickers.length ? ` · ${esc(n.tickers.join(', '))}` : ''}</span></li>`).join('')}</ul>` : emptyState(t('market.newsEmpty')), { flush: true, tag: kindTag('real') })}
+      ${panel(t('market.news'), news?.news.length ? `<ul class="c-list">${news.news.map((n) => `<li>${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : `<span>${esc(n.title)}</span>`}<span class="t-micro">${dateFr(n.date)} · ${esc(n.source)}${n.tickers.length ? ` · ${esc(n.tickers.join(', '))}` : ''}</span></li>`).join('')}</ul>` : emptyState(t('market.newsEmpty')), { flush: true, tag: sourceTag((news?.news || []).map((n) => n.source)) })}
     </div>`;
     mountViz();
   }

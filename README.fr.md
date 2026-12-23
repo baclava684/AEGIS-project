@@ -60,7 +60,7 @@ cd AEGIS-project
 $env:SEED_DEMO_DATA="true"; $env:ENABLE_LIVE_FETCH="false"; $env:DB_PATH="./data/demo.db"; $env:OBSIDIAN_VAULT_PATH="./Demo-Vault"; npm start
 ```
 
-Ouvre <http://localhost:3000/analyses/AIR.PA>. Tu es dans la démo : les entreprises sont réelles, les chiffres sont fictifs. L'interface est en anglais par défaut ; choisis le français dans **Settings**. Appuie sur `Ctrl+C` pour arrêter.
+Ouvre <http://localhost:3000>. Tu es dans la démo : décisions, contrôles de risque et portefeuille simulé sur huit entreprises. Les entreprises sont réelles, leurs chiffres sont fictifs. Seule l'étude des stratégies, dans **Models and validation**, vient de cours réels. L'interface est en anglais par défaut ; choisis le français dans **Settings**. Appuie sur `Ctrl+C` pour arrêter.
 
 Pour les données réelles, Docker ou un serveur, suis le guide [Getting started](docs/GETTING-STARTED.md) (en anglais, comme toute la documentation).
 

@@ -58,7 +58,7 @@
     // Dividendes : montant consolidé lu dans les détails (null si sources divergentes → montants par source).
     const dividendAmount = (d) => {
       if (d.concordance === 'divergent') {
-        return `<span class="c-chip c-chip--warn">${t('alerts.sources.divergent')}</span><br><span class="t-micro">${(d.sources || []).map((x) => `${esc(x.source)} : ${x.amount === null || x.amount === undefined ? t('common.missing') : `${fmt(x.amount, 4)} ${esc(x.currency || '')}`}`).join('<br>')}</span>`;
+        return `<span class="c-chip c-chip--warn">${t('alerts.sources.divergent')}</span><br><span class="t-micro">${(d.sources || []).map((x) => `${esc(x.source)}${t('common.colon')}${x.amount === null || x.amount === undefined ? t('common.missing') : `${fmt(x.amount, 4)} ${esc(x.currency || '')}`}`).join('<br>')}</span>`;
       }
       const amount = d.amount === null || d.amount === undefined ? t('common.missing') : `${fmt(d.amount, 4)} ${esc(d.currency || '')}`;
       return d.concordance === 'concordant' ? `${amount}<br><span class="t-micro">${t('alerts.sources.concordantN', { n: d.source_count })}</span>` : amount;

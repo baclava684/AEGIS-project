@@ -191,7 +191,7 @@
         </section>
         <section class="c-card">
           <div class="c-card__label">${t('styleguide.dataKinds')}</div>
-          <div class="c-list__row" style="justify-content:flex-start;gap:18px;">${['real', 'historical', 'simulated', 'estimated', 'missing'].map(kindTag).join('')}</div>
+          <div class="c-list__row" style="justify-content:flex-start;gap:18px;">${['real', 'historical', 'simulated', 'estimated', 'demo', 'missing'].map(kindTag).join('')}</div>
           <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;">${[1, 2, 3, 4].map((n) => swatch(t('styleguide.series', { n }), `var(--cat-${n})`)).join('')}</div>
         </section>
         <section class="c-card">

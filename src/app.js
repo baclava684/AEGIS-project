@@ -4,6 +4,7 @@ import { openDatabase, closeDatabase } from './db/database.js';
 import { migrateUp } from './db/migrator.js';
 import { seedDatabase, hashApiKey, initializeLayerWeights } from './db/seed.js';
 import { countDemoRows, countUnverifiedLegacyRows } from './db/demoData.js';
+import { seedDemoShowcase } from './db/demoShowcase.js';
 import { initializeRealWorkspace, needsInitialLoad, runInitialLoad } from './db/realWorkspace.js';
 import { syncTechnicalMemory } from './vault/techMemory.js';
 import { VaultSyncService } from './vault/syncService.js';
@@ -21,6 +22,11 @@ import { IntelligenceService } from './engine/intelligence/service.js';
 import { createDefaultRegistry } from './engine/intelligence/modules.js';
 import { openPortfolio } from './paper/engine.js';
 import { currentPolicy } from './risk/policy.js';
+
+function seedDemo(db, cfg) {
+  seedDatabase(db, { adminApiKey: cfg.defaultAdminApiKey });
+  if (cfg.demoShowcase) seedDemoShowcase(db);
+}
 
 /**
  * Bootstrap lourd (seed, synchronisation vault, prévisions initiales, rapport
@@ -45,7 +51,7 @@ export async function runBootstrap({
   // production) ; sinon espace réel (liste de suivi déclarée, aucune donnée de marché inventée).
   const companyCount = db.prepare('SELECT COUNT(*) AS c FROM companies').get().c;
   if (companyCount === 0 && !skipSeed) {
-    if (config.seedDemoData && config.appEnv !== 'production') seedDatabase(db, { adminApiKey: config.defaultAdminApiKey });
+    if (config.seedDemoData && config.appEnv !== 'production') seedDemo(db, config);
     else initializeRealWorkspace(db, { adminApiKey: config.defaultAdminApiKey });
   }
 
@@ -123,7 +129,7 @@ export async function createAppContext(options = {}) {
         .run('key_default_admin', 'Initial administrator', hashApiKey(cfg.defaultAdminApiKey), JSON.stringify(['admin:jobs', 'admin:owner']), new Date().toISOString(), 'owner');
     }
   } else if (companyCount === 0 && options.skipSeed !== true) {
-    if (cfg.seedDemoData) seedDatabase(db, { adminApiKey: cfg.defaultAdminApiKey });
+    if (cfg.seedDemoData) seedDemo(db, cfg);
     else initializeRealWorkspace(db, { adminApiKey: cfg.defaultAdminApiKey });
   }
   if (cfg.appEnv === 'production' && companyCount === 0 && options.skipSeed !== true) {

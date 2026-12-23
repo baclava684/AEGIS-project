@@ -10,10 +10,20 @@ The [quick start](../README.md#quick-start) gives the commands. The demo runs on
 
 | Setting | Why |
 | --- | --- |
-| `SEED_DEMO_DATA=true` | Fills an empty database with fictitious companies, prices and notes. |
+| `SEED_DEMO_DATA=true` | Fills an empty database with fictitious prices, notes, decisions and a simulated portfolio. |
 | `ENABLE_LIVE_FETCH=false` | No request to a market-data source. |
 | `DB_PATH=./data/demo.db` | Keeps the demo apart from your real database. |
 | `OBSIDIAN_VAULT_PATH=./Demo-Vault` | Keeps the demo notes apart from your real vault. |
+
+Four pages to start with:
+
+- [Decision center](http://localhost:3000/decisions): one conclusion per company, with its reasons. AEGIS often concludes that it cannot conclude.
+- [Portfolio](http://localhost:3000/portefeuille): eight months of simulated trading, with costs and dividends.
+- [Simulated orders](http://localhost:3000/simulation): open **Details** on a rejected order to see which risk limit stopped it.
+- [Models and validation](http://localhost:3000/modeles): the published study on real prices, ten strategies tested and ten rejected.
+
+The demo is a snapshot dated 30 November 2026. AEGIS computed it with its own engines on a fictitious market, then froze it: decisions and
+orders are not recomputed on fictitious prices. A demo database created before this version keeps its old content; delete it to get the new one.
 
 Stop with `Ctrl+C`. To remove the demo, delete `data/demo.db*` and `Demo-Vault/`.
 
