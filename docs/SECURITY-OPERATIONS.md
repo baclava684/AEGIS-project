@@ -43,7 +43,7 @@ Generated API keys contain 192 random bits. AEGIS stores their SHA-256 hashes an
 
 ### Web sessions, REST API, and MCP
 
-- **Web terminal:** The HMAC-SHA256 signed `mrd_session` cookie uses `HttpOnly`, `SameSite=Strict`, and `Secure` when `COOKIE_SECURE=true`. Sessions default to eight hours (`SESSION_TTL_MS`). Session writes require `X-Requested-With: aegis-spa` for CSRF protection. Permissions are checked on each request.
+- **Web terminal:** The HMAC-SHA256 signed `mrd_session` cookie uses `HttpOnly`, `SameSite=Strict`, and `Secure` when `COOKIE_SECURE=true`. In that case its name becomes `__Host-mrd_session`, so another subdomain cannot plant a session. Sessions default to eight hours (`SESSION_TTL_MS`). Session writes require `X-Requested-With: aegis-spa` for CSRF protection. Permissions are checked on each request.
 - **API:** Protected writes accept a scoped Bearer key or an authorized session. Missing authentication returns `401`; insufficient scope returns `403`. Administration and manual jobs always require `admin:jobs`, even in demo mode.
 - **MCP:** `POST /api/v1/mcp/call` requires a key with the tool’s scope and rejects cookie sessions. The stdio server requires a valid `AEGIS_API_KEY` and exits with code `2` rather than falling back to an admin key. See the [MCP tool reference](../MCP.md).
 
