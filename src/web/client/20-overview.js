@@ -97,9 +97,7 @@
       <p class="t-micro">${t('company.regIntro', { total: payload.meta?.total ?? 0 })}</p>
       ${rows.length ? `<ul class="c-reg-list">${rows.map((r) => `<li>
           <span class="t-micro"><time datetime="${esc(r.published_date)}" title="${esc(r.published_at_raw)}">${esc(r.published_date)}</time> · ${esc(label(r))}${r.update_status && r.update_status !== 'NEW' ? ` · <span class="c-chip c-chip--warn">${esc(r.update_status)}</span>` : ''}</span>
-          ${r.document_url
-            ? `<a href="${esc(r.document_url)}" target="_blank" rel="noopener noreferrer">${esc(r.title)}<span class="u-sr-only"> — ${t('company.regOpen')}</span></a>`
-            : `<span>${esc(r.title)}</span> <span class="t-micro">${t('company.regNoDocument')}</span>`}
+          ${externalLink(r.document_url, `${esc(r.title)}<span class="u-sr-only"> — ${t('company.regOpen')}</span>`, { otherwise: `<span>${esc(r.title)}</span> <span class="t-micro">${t('company.regNoDocument')}</span>` })}
         </li>`).join('')}</ul>` : `<p>${t('company.regNone')}</p>`}
       <p class="t-micro">${esc(payload.meta?.attribution || '')} · ${esc(payload.meta?.licence || '')} · ${t('company.regRetrieved', { at: esc(rows[0]?.retrieved_at || t('common.na')) })}</p>`;
   }

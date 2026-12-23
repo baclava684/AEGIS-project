@@ -45,13 +45,7 @@
     });
   }
 
-  function intelligenceSource(url) {
-    try {
-      const parsed = new URL(url);
-      return ['https:', 'http:'].includes(parsed.protocol) && !parsed.username && !parsed.password
-        ? `<a href="${esc(parsed.href)}" target="_blank" rel="noopener noreferrer">${t('common.sourceLink')}</a>` : t('common.missing');
-    } catch { return t('common.missing'); }
-  }
+  const intelligenceSource = (url) => externalLink(url, t('common.sourceLink'), { http: true, otherwise: t('common.missing') });
 
   async function renderPolitical(filters = {}, offset = 0) {
     const query = new URLSearchParams({ limit: '50', offset: String(offset), ...filters });

@@ -58,6 +58,15 @@
   const storedText = (value) => (I18N[locale] || {})[`value.${value}`] ?? value ?? '';
   const storedLabel = (value) => esc(storedText(value));
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // The only way to link to another site. An address without credentials, in https (or http on request), and on one of `hosts` when they are known.
+  // `label` is HTML, already escaped. Otherwise `otherwise` is shown: an address that is not usable never becomes a link.
+  const externalLink = (url, label, { hosts = null, http = false, otherwise = '' } = {}) => {
+    let target;
+    try { target = new URL(url); } catch { return otherwise; }
+    const protocol = target.protocol === 'https:' || (http && target.protocol === 'http:');
+    return protocol && !target.username && !target.password && (!hosts || hosts.includes(target.hostname))
+      ? `<a href="${esc(target.href)}" target="_blank" rel="noopener noreferrer">${label}</a>` : otherwise;
+  };
   const dateFr = (iso) => {
     if (!iso) return null;
     const d = new Date(iso);
@@ -1208,7 +1217,7 @@
         ${panel(t('market.macro'), macroRows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('market.macro')}"><table class="c-table"><thead><tr><th scope="col">${t('market.indicator')}</th><th scope="col" class="is-num">${t('cc.value')}</th><th scope="col">${t('market.period')}</th></tr></thead><tbody>${macroRows.map((x) => `<tr><td title="${esc(x.source || x.formula || '')}">${esc(x.indicator)}</td><td class="is-num">${val(x.value, 2)} ${esc(x.unit)}</td><td class="t-num">${esc(x.period)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty">${missingTag()}</div>`, { flush: true, tag: sourceTag(macroRows.map((x) => x.source)), foot: t('market.macroSource') })}
         ${risk ? panel(t('market.correlation'), correlationHeat(risk.correlation, t('market.correlation')), { tag: kindTag('historical'), foot: t('market.correlationNote', { n: risk.correlation.window }) }) : ''}
       </div>
-      ${panel(t('market.news'), news?.news.length ? `<ul class="c-list">${news.news.map((n) => `<li>${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : `<span>${esc(n.title)}</span>`}<span class="t-micro">${dateFr(n.date)} · ${esc(n.source)}${n.tickers.length ? ` · ${esc(n.tickers.join(', '))}` : ''}</span></li>`).join('')}</ul>` : emptyState(t('market.newsEmpty')), { flush: true, tag: sourceTag((news?.news || []).map((n) => n.source)) })}
+      ${panel(t('market.news'), news?.news.length ? `<ul class="c-list">${news.news.map((n) => `<li>${externalLink(n.url, esc(n.title), { http: true, otherwise: `<span>${esc(n.title)}</span>` })}<span class="t-micro">${dateFr(n.date)} · ${esc(n.source)}${n.tickers.length ? ` · ${esc(n.tickers.join(', '))}` : ''}</span></li>`).join('')}</ul>` : emptyState(t('market.newsEmpty')), { flush: true, tag: sourceTag((news?.news || []).map((n) => n.source)) })}
     </div>`;
     mountViz();
   }
@@ -1632,9 +1641,7 @@
       <p class="t-micro">${t('company.regIntro', { total: payload.meta?.total ?? 0 })}</p>
       ${rows.length ? `<ul class="c-reg-list">${rows.map((r) => `<li>
           <span class="t-micro"><time datetime="${esc(r.published_date)}" title="${esc(r.published_at_raw)}">${esc(r.published_date)}</time> · ${esc(label(r))}${r.update_status && r.update_status !== 'NEW' ? ` · <span class="c-chip c-chip--warn">${esc(r.update_status)}</span>` : ''}</span>
-          ${r.document_url
-            ? `<a href="${esc(r.document_url)}" target="_blank" rel="noopener noreferrer">${esc(r.title)}<span class="u-sr-only"> — ${t('company.regOpen')}</span></a>`
-            : `<span>${esc(r.title)}</span> <span class="t-micro">${t('company.regNoDocument')}</span>`}
+          ${externalLink(r.document_url, `${esc(r.title)}<span class="u-sr-only"> — ${t('company.regOpen')}</span>`, { otherwise: `<span>${esc(r.title)}</span> <span class="t-micro">${t('company.regNoDocument')}</span>` })}
         </li>`).join('')}</ul>` : `<p>${t('company.regNone')}</p>`}
       <p class="t-micro">${esc(payload.meta?.attribution || '')} · ${esc(payload.meta?.licence || '')} · ${t('company.regRetrieved', { at: esc(rows[0]?.retrieved_at || t('common.na')) })}</p>`;
   }
@@ -2156,13 +2163,7 @@
     });
   }
 
-  function intelligenceSource(url) {
-    try {
-      const parsed = new URL(url);
-      return ['https:', 'http:'].includes(parsed.protocol) && !parsed.username && !parsed.password
-        ? `<a href="${esc(parsed.href)}" target="_blank" rel="noopener noreferrer">${t('common.sourceLink')}</a>` : t('common.missing');
-    } catch { return t('common.missing'); }
-  }
+  const intelligenceSource = (url) => externalLink(url, t('common.sourceLink'), { http: true, otherwise: t('common.missing') });
 
   async function renderPolitical(filters = {}, offset = 0) {
     const query = new URLSearchParams({ limit: '50', offset: String(offset), ...filters });
@@ -2510,13 +2511,8 @@
       </div>`;
     };
     // Lien vers le message d'origine : uniquement un lien de message Discord https (validé aussi côté serveur).
-    const discordLink = (url) => {
-      try {
-        const u = new URL(url);
-        return u.protocol === 'https:' && /^(?:(?:ptb|canary)\.)?discord(?:app)?\.com$/.test(u.hostname)
-          ? `<a href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">${t('assistant.import.openOriginal')} ↗</a>` : '';
-      } catch { return ''; }
-    };
+    const discordHosts = ['', 'ptb.', 'canary.'].flatMap((edition) => [`${edition}discord.com`, `${edition}discordapp.com`]);
+    const discordLink = (url) => externalLink(url, `${t('assistant.import.openOriginal')} ↗`, { hosts: discordHosts });
     const listBlock = (title, items, warn = false) => (items.length
       ? `<div><strong style="font-size:13px;">${title}</strong>${warn ? ` <span class="c-chip c-chip--warn">${items.length}</span>` : ''}<ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${items.map((x) => `<li>${x}</li>`).join('')}</ul></div>` : '');
     const originCard = (o) => {
@@ -2667,9 +2663,7 @@
     };
     const isInsider = (k) => k === 'insider_filing' || k === 'insider_cluster';
     const isDocument = (k) => ['political_transaction', 'disclosure_delay', 'dividend_event', 'regulatory_publication', 'job_health'].includes(k);
-    const safeLink = (url, label) => {
-      try { const u = new URL(url); return u.protocol === 'https:' ? `<a href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>` : ''; } catch { return ''; }
-    };
+    const safeLink = (url, label) => externalLink(url, `${esc(label)} ↗`);
     const range = (r) => (r.min === null && r.max === null ? t('common.missing') : `${r.min !== null ? fmt(r.min, 0) : '?'} – ${r.max !== null ? fmt(r.max, 0) : '?'} ${esc(r.currency || '')}`);
     const documentCells = (e) => {
       const d = e.details;
@@ -2707,9 +2701,7 @@
       : e.kind === 'political_transaction' ? t('alerts.filings', { n: e.measured_value })
         : e.kind === 'disclosure_delay' ? t('alerts.delay', { n: e.measured_value }) : e.kind === 'price_change_pct' ? `${fmt(e.measured_value, 2)} %` : e.kind === 'volume_ratio' ? `× ${fmt(e.measured_value, 2)}`
       : e.kind === 'insider_filing' ? t('alerts.filings', { n: e.measured_value }) : e.kind === 'insider_cluster' ? t('alerts.owners', { n: e.measured_value }) : fmt(e.measured_value, 4));
-    const secLink = (url) => {
-      try { const u = new URL(url); return u.protocol === 'https:' && u.hostname === 'www.sec.gov' ? `<a href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">Form 4 ↗</a>` : ''; } catch { return ''; }
-    };
+    const secLink = (url) => externalLink(url, 'Form 4 ↗', { hosts: ['www.sec.gov'] });
     const observationCell = (e) => (isInsider(e.kind)
       ? `${t('alerts.filedOn')} ${esc(dateFr(e.details.filing_dates.from) || e.details.filing_dates.from)}${e.details.filing_dates.to !== e.details.filing_dates.from ? ` → ${esc(dateFr(e.details.filing_dates.to) || e.details.filing_dates.to)}` : ''}<br><span class="t-micro">${t('alerts.transactedOn')} ${esc(dateFr(e.details.transaction_dates.from) || e.details.transaction_dates.from)}${e.details.transaction_dates.to !== e.details.transaction_dates.from ? ` → ${esc(dateFr(e.details.transaction_dates.to) || e.details.transaction_dates.to)}` : ''}</span>${e.details.amendments ? `<br><span class="c-chip c-chip--warn">${t('alerts.amended')}</span>` : ''}`
       : `${esc(dateFr(e.details.previous_date) || e.details.previous_date)} → ${esc(dateFr(e.observation_date) || e.observation_date)}<br><span class="t-micro">${t('alerts.evaluatedAt')} ${esc(dateTimeFr(e.triggered_at) || e.triggered_at)}</span>${e.details.gap_days > 4 ? `<br><span class="c-chip c-chip--warn">${t('alerts.gap', { n: e.details.gap_days })}</span>` : ''}`);
@@ -3105,20 +3097,8 @@
     ]);
     const rows = result.data || [];
     const amfRows = amfResult.data || [];
-    const amfLink = (url) => {
-      try {
-        const parsed = new URL(url);
-        return parsed.protocol === 'https:' && parsed.hostname === 'bdif.amf-france.org'
-          ? `<a href="${esc(parsed.href)}" target="_blank" rel="noopener noreferrer">${t('insider.amfPdf')}</a>` : t('common.missing');
-      } catch { return t('common.missing'); }
-    };
-    const sourceLink = (url) => {
-      try {
-        const parsed = new URL(url);
-        return parsed.protocol === 'https:' && parsed.hostname === 'www.sec.gov'
-          ? `<a href="${esc(parsed.href)}" target="_blank" rel="noopener noreferrer">${t('common.form4Link')}</a>` : t('common.missing');
-      } catch { return t('common.missing'); }
-    };
+    const amfLink = (url) => externalLink(url, t('insider.amfPdf'), { hosts: ['bdif.amf-france.org'], otherwise: t('common.missing') });
+    const sourceLink = (url) => externalLink(url, t('common.form4Link'), { hosts: ['www.sec.gov'], otherwise: t('common.missing') });
     root.innerHTML = `
       <section style="display:grid;gap:20px;">
         <h1>${t('insider.title')}</h1>
@@ -3591,7 +3571,6 @@
           : state === 'disabled' ? 'c-chip--down' : 'c-chip--missing';
       return `<span class="c-chip ${kind}">${t(`providers.state.${state}`)}</span>`;
     };
-    const link = (url, label) => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="color:var(--text-hi);text-decoration:underline;text-underline-offset:.15em;">${esc(label)}</a>` : '');
     const render = (data) => {
       const storage = data.storage || {};
       const banner = storage.secrets_key === 'ok'
@@ -3616,7 +3595,7 @@
           ${data.providers.map((p) => {
             const cred = p.credential || {};
             const last = cred.last_test;
-            const links = [link(p.docs_url, t('providers.docs')), link(p.signup_url, t('providers.signup'))].filter(Boolean).join(' · ');
+            const links = [externalLink(p.docs_url, t('providers.docs')), externalLink(p.signup_url, t('providers.signup'))].filter(Boolean).join(' · ');
             return `<li class="c-card" data-provider-card="${esc(p.id)}" style="display:grid;gap:10px;align-content:start;min-width:0;">
               <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap;">
                 <h3 style="margin:0;font-size:15px;">${esc(p.name)}</h3>

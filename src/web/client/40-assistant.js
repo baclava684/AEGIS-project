@@ -38,13 +38,8 @@
       </div>`;
     };
     // Lien vers le message d'origine : uniquement un lien de message Discord https (validé aussi côté serveur).
-    const discordLink = (url) => {
-      try {
-        const u = new URL(url);
-        return u.protocol === 'https:' && /^(?:(?:ptb|canary)\.)?discord(?:app)?\.com$/.test(u.hostname)
-          ? `<a href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">${t('assistant.import.openOriginal')} ↗</a>` : '';
-      } catch { return ''; }
-    };
+    const discordHosts = ['', 'ptb.', 'canary.'].flatMap((edition) => [`${edition}discord.com`, `${edition}discordapp.com`]);
+    const discordLink = (url) => externalLink(url, `${t('assistant.import.openOriginal')} ↗`, { hosts: discordHosts });
     const listBlock = (title, items, warn = false) => (items.length
       ? `<div><strong style="font-size:13px;">${title}</strong>${warn ? ` <span class="c-chip c-chip--warn">${items.length}</span>` : ''}<ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${items.map((x) => `<li>${x}</li>`).join('')}</ul></div>` : '');
     const originCard = (o) => {
