@@ -164,3 +164,11 @@ audited, isolated per key). Revoking a key marks its sessions. Cookies issued be
 accepted (sign in again once). Reference pattern: Better Auth server sessions (MIT, `listSessions`,
 `revokeSession`, `revokeOtherSessions`), reimplemented without a dependency. Tests: `tests/82-web-sessions.test.js`;
 two-context browser scenario: `tests/browser/multi-pc.cjs`.
+
+## Automatic updates of the desktop application
+
+The installed application runs the code of the `main` branch ([ADR-024](adr/024-automatic-updates.md)). **Whoever can write to `main` can run code
+on every computer that follows it.** Protect that branch: two-factor authentication for every account with write access, and a review before
+each merge. Turn updates off in **Settings > Desktop application** where this is not acceptable.
+
+Git checks the server certificate and the integrity of each commit. AEGIS runs it without the hooks of the user and never reads a credential.

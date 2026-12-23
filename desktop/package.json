@@ -1,10 +1,13 @@
 {
   "name": "aegis-desktop",
   "productName": "AEGIS",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
-  "main": "main.js",
+  "main": "boot.js",
+  "aegis": {
+    "shell": 1
+  },
   "license": "MIT",
   "description": "AEGIS — Financial intelligence and risk management",
   "author": {
