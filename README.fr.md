@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/statut-en_cours_de_développement-orange" alt="Statut : en cours de développement">
   <img src="https://img.shields.io/badge/version-1.1.0-2FAE78" alt="Version 1.1.0">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2FAE78" alt="Licence MIT"></a>
-  <a href="https://github.com/baclava684/AEGIS-project/actions/workflows/ci.yml"><img src="https://github.com/baclava684/AEGIS-project/actions/workflows/ci.yml/badge.svg?branch=main" alt="État de la CI"></a>
+  <a href="https://github.com/baclava684/AEGIS-project/actions/workflows/delivery.yml"><img src="https://github.com/baclava684/AEGIS-project/actions/workflows/delivery.yml/badge.svg?branch=main" alt="État de la CI"></a>
   <img src="https://img.shields.io/badge/plateformes-Windows_%7C_Linux_%7C_macOS-2FAE78" alt="Fonctionne depuis les sources sous Windows, Linux et macOS">
   <a href="https://nodejs.org/en/download"><img src="https://img.shields.io/badge/Node.js-22.16%2B-2FAE78" alt="Node.js 22.16 ou plus récent"></a>
 </p>
@@ -76,7 +76,7 @@ Pour les données réelles, Docker ou un serveur, suis le guide [Getting started
 - **Notes Obsidian :** du Markdown qu'AEGIS met à jour sans toucher à ce que tu as écrit.
 - **Suivi du marché :** dividendes, transactions de dirigeants, déclarations politiques et alertes.
 - **Interfaces ouvertes :** [serveur MCP](MCP.md) pour les assistants IA, [API REST](openapi.yaml) et [ligne de commande](docs/CLI.md).
-- **Mises à jour automatiques :** l'application suit ce dépôt, essaie chaque nouvelle version avant de l'utiliser et revient en arrière si elle ne démarre pas.
+- **Mises à jour automatiques :** l'application reçoit chaque changement dont tous les contrôles sont verts, l'essaie avant de l'utiliser et revient en arrière s'il ne démarre pas.
 - **Interface en français et en anglais.**
 
 [Fonctionnement](docs/HOW-IT-WORKS.md) · [Architecture](ARCHITECTURE.md) · [Algorithme](docs/ALGORITHM.md) · [Limites connues](docs/LIMITATIONS-ROADMAP.md) · [Toute la documentation](docs/)

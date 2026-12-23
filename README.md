@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/status-work_in_progress-orange" alt="Status: work in progress">
   <img src="https://img.shields.io/badge/version-1.1.0-2FAE78" alt="Version 1.1.0">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2FAE78" alt="MIT license"></a>
-  <a href="https://github.com/baclava684/AEGIS-project/actions/workflows/ci.yml"><img src="https://github.com/baclava684/AEGIS-project/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <a href="https://github.com/baclava684/AEGIS-project/actions/workflows/delivery.yml"><img src="https://github.com/baclava684/AEGIS-project/actions/workflows/delivery.yml/badge.svg?branch=main" alt="CI status"></a>
   <img src="https://img.shields.io/badge/platforms-Windows_%7C_Linux_%7C_macOS-2FAE78" alt="Runs from source on Windows, Linux and macOS">
   <a href="https://nodejs.org/en/download"><img src="https://img.shields.io/badge/Node.js-22.16%2B-2FAE78" alt="Node.js 22.16 or newer"></a>
 </p>
@@ -76,7 +76,7 @@ Ready for real data, Docker or a server? Follow [Getting started](docs/GETTING-S
 - **Obsidian notes:** Markdown that AEGIS updates without touching what you wrote.
 - **Market watch:** dividends, insider transactions, political disclosures and alerts.
 - **Open interfaces:** [MCP server](MCP.md) for AI assistants, [REST API](openapi.yaml) and [command line](docs/CLI.md).
-- **Automatic updates:** the desktop application follows this repository, tries each new version before using it, and goes back if it does not start.
+- **Automatic updates:** the desktop application receives each change whose checks are all green, tries it before using it, and goes back if it does not start.
 - **English and French** interface.
 
 [How it works](docs/HOW-IT-WORKS.md) · [Architecture](ARCHITECTURE.md) · [Algorithm](docs/ALGORITHM.md) · [Known limits](docs/LIMITATIONS-ROADMAP.md) · [All docs](docs/)

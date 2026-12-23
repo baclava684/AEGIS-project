@@ -8,7 +8,7 @@
 | Linux | `.deb` or `.AppImage` | same page |
 | macOS | to be built on a Mac: `npm run desktop:setup && npm run desktop:build` | — |
 
-Test builds of any branch: GitHub > Actions > “Desktop application” > latest run, kept 14 days.
+Test builds, kept 14 days: GitHub > Actions > “CI” > run of the pull request. For another branch, start “Desktop application” by hand.
 
 A release is only needed for new users, or when `aegis.shell` changes. To publish one: GitHub > Actions > “Release” > Run workflow, on `main`,
 after changing the version and the release notes (`.github/release-notes.md`). `tests/134-readme-downloads.test.js` fails until every place
@@ -64,9 +64,10 @@ During the first seconds, a request that modifies data waits for initialization 
 
 ## Automatic updates
 
-The installed application follows the `main` branch of the repository: every change merged there reaches it without a new installer.
+The installed application follows the checked versions of the project: every change merged into `main` reaches it without a new installer,
+once all its checks are green, desktop tests on Windows and Linux included. The branch `stable` points to the latest checked version.
 
-1. Twenty seconds after the launch, then every ten minutes, it asks GitHub for the latest commit.
+1. Twenty seconds after the launch, then every ten minutes, it asks GitHub for the latest checked version.
 2. If there is a new one, it downloads what changed into its own folder, never into your project or data folder.
 3. It starts this version once on an empty data folder, without network, and loads its interface.
 4. If all is well, a notification offers to restart. Otherwise the new version is in place at the next launch, or when you reopen the window
@@ -74,8 +75,10 @@ The installed application follows the `main` branch of the repository: every cha
 
 | Situation | What AEGIS does |
 |---|---|
-| The new version does not start during the trial | It is refused; the current one stays; the next commit is tried |
+| The new version does not start during the trial | It is refused; the current one stays; the next version is tried |
 | It starts, then never displays its interface | The previous version comes back by itself |
+| A change is merged but one of its checks fails | Nothing: it is not offered. The next green change brings both |
+| Your installer is newer than the checked version | It stays until a newer version is checked. AEGIS never goes back to an older one |
 | The repository is private, or the session has expired | **Settings > Desktop application > Sign in to GitHub** |
 | Git is missing | A message says so once. [Install Git](https://git-scm.com/downloads), then **Check now** |
 | No connection | Next try ten minutes later |
@@ -84,7 +87,7 @@ The installed application follows the `main` branch of the repository: every cha
 The page **Settings > Desktop application** shows the version in use, the one that is waiting, and turns updates off.
 
 `git` does the download with the GitHub account already signed in on the computer. AEGIS never sees or stores a password or a token.
-Reasons and limits: [ADR-024](adr/024-automatic-updates.md).
+Reasons and limits: [ADR-024](adr/024-automatic-updates.md) and [ADR-025](adr/025-only-checked-versions-are-delivered.md).
 
 ## Commands
 
@@ -181,13 +184,13 @@ runs, window reopened from the background.
 Seventeen journeys on the installed application: launch, navigation, sizes, settings, calculations and backup, language, background,
 failure, Quit button, closing during the animation, relaunch during shutdown, unreadable database, missing folder, silent interface,
 port taken, first launch.
-The GitHub check “Desktop application” replays them on the **installed** application, on Windows and Linux.
+The GitHub job “desktop” replays them on the **installed** application, on Windows and Linux.
 
 ## Limits
 
 - macOS: configuration written, never built or tested.
 - Unsigned packages.
-- Automatic updates need Git. They follow `main`, not the releases: a change that starts but behaves badly reaches you too.
+- Automatic updates need Git. They follow `stable`, not the releases: a change that passes every check but behaves badly reaches you too.
 - Signing in to GitHub from the Settings page relies on Git Credential Manager, included in Git for Windows. It is not covered by the automatic checks.
 - 4K screen without a graphics card: 22 to 31 frames per second instead of 60. Lowering the resolution was tried and is even slower.
 - Display preferences depend on the port; a port that is permanently taken makes them revert to the original values.

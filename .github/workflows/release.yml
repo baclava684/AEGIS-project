@@ -1,6 +1,6 @@
 name: Release
 
-# Started by hand, on main only. Builds and tests the installers of the current commit, then publishes them
+# Started by hand, on main only. Runs every check on the current commit, builds and tests its installers, then publishes them
 # as the GitHub release of the version written in package.json. The download button of the README opens it.
 on:
   workflow_dispatch:
@@ -13,14 +13,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  installers:
+  checks:
     if: github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/desktop.yml # zizmor: ignore[self-repository] -- actionlint 1.7 rejects the "$/" form
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository] -- actionlint 1.7 rejects the "$/" form
     permissions:
       contents: read
 
   publish:
-    needs: installers
+    needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

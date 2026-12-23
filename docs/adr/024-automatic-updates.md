@@ -1,7 +1,7 @@
 # ADR-024 — The desktop application follows the repository
 
 - **Date**: 2026-12-23
-- **Status**: accepted
+- **Status**: accepted; decision 1 amended by [ADR-025](025-only-checked-versions-are-delivered.md): the application follows `stable`, not `main`
 - **Completes**: ADR-023
 
 ## Context

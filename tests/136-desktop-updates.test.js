@@ -16,16 +16,21 @@ const BUNDLED = 'b'.repeat(40);
 /** A repository like ours, and an application installed from its first commit. */
 function setup({ tryOut = async () => {} } = {}) {
   const dir = tmp(); const work = path.join(dir, 'work'); fs.mkdirSync(work);
-  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.org', '-c', 'commit.gpgsign=false', ...args], { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  let clock = 1_800_000_000; // one minute between two commits: AEGIS compares their dates
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.org', '-c', 'commit.gpgsign=false', ...args], { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, GIT_COMMITTER_DATE: `${clock += 60} +0000` } }).trim();
   const put = (file, body) => { fs.mkdirSync(path.dirname(path.join(work, file)), { recursive: true }); fs.writeFileSync(path.join(work, file), body); };
-  const commit = (message) => { git('add', '-A'); git('commit', '-q', '--allow-empty', '-m', message); return git('rev-parse', 'HEAD'); };
+  /** Merged into `main`, checks failed or still running. */
+  const unchecked = (message) => { git('add', '-A'); git('commit', '-q', '--allow-empty', '-m', message); return git('rev-parse', 'HEAD'); };
+  /** What `scripts/advance-stable.js` does once every check is green. */
+  const deliver = (sha) => { git('update-ref', 'refs/heads/stable', sha); return sha; };
+  const commit = (message) => deliver(unchecked(message));
   git('init', '-q', '-b', 'main'); git('config', 'uploadpack.allowAnySHA1InWant', 'true');
   put('desktop/main.js', '// v1\n'); put('desktop/package.json', '{"aegis":{"shell":1}}\n'); put('src/server.js', 'export {};\n'); put('assets/promo.mp4', 'video'); put('assets/logo.svg', '<svg/>'); put('promo/a.js', ''); put('tests/a.js', '');
   const first = commit('first');
   const versions = new Versions(path.join(dir, 'updates')); const logs = [];
   const start = (bundled = first) => versions.start({ bundled, shell: 1 }); start();
   const updater = (more = {}) => new Updater({ versions, tryOut, source: pathToFileURL(work).href, log: (_l, m) => logs.push(m), ...more });
-  return { dir, work, git, put, commit, first, versions, start, updater, logs, clean: () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }) };
+  return { dir, work, git, put, commit, unchecked, deliver, first, versions, start, updater, logs, clean: () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }) };
 }
 
 test('Updates: a new commit is downloaded, tried, then used at the next start', async () => {
@@ -53,6 +58,43 @@ test('Updates: a version that does not start is refused once and for all, the ne
     assert.deepEqual(x.versions.read().failed, [bad]); assert.equal(fs.existsSync(x.versions.folder(bad)), false);
     assert.equal(await up.check(), 'refused');
     x.put('src/server.js', 'fixed'); x.commit('good'); assert.equal(await up.check(), 'ready');
+  } finally { x.clean(); }
+});
+
+test('Updates: a commit whose checks failed is never offered, downloaded or tried', async () => {
+  const tried = []; const x = setup({ tryOut: async (folder) => { tried.push(fs.readFileSync(path.join(folder, 'src/server.js'), 'utf8')); } });
+  try {
+    const up = x.updater(); x.put('src/server.js', 'starts, but its tests fail'); const red = x.unchecked('red');
+    assert.equal(await up.check(), 'latest'); assert.equal(x.versions.read().pending, null); assert.equal(x.start(), null, 'packaged version kept');
+    assert.throws(() => execFileSync('git', [`--git-dir=${up.repo}`, 'cat-file', '-e', red], { stdio: 'ignore' }), 'not even downloaded');
+    x.put('src/server.js', 'fixed'); const green = x.commit('green'); assert.equal(await up.check(), 'ready');
+    assert.deepEqual([x.versions.read().pending, tried], [green, ['fixed']]);
+  } finally { x.clean(); }
+});
+
+test('Updates: an application 1.1.0, which follows main, moves over to the checked versions', async () => {
+  const x = setup(); x.git('update-ref', '-d', 'refs/heads/stable');
+  try {
+    x.put('desktop/main.js', '// follows stable\n'); const switched = x.unchecked('the change of branch');
+    assert.equal(await x.updater({ branch: 'main' }).check(), 'ready'); const good = x.start(); x.versions.confirm();
+    const up = x.updater(); assert.equal(await up.check(), 'unpublished', 'its checks are still running'); assert.equal(x.start(), good);
+    x.deliver(x.first); assert.equal(await up.check(), 'latest', 'never back to an older version'); assert.equal(x.start(), good);
+    x.put('desktop/main.js', '// red\n'); x.unchecked('red'); assert.equal(await up.check(), 'latest');
+    x.deliver(switched); assert.equal(await up.check(), 'latest');
+    x.put('desktop/main.js', '// green\n'); const green = x.commit('green'); assert.equal(await up.check(), 'ready');
+    const next = x.start(); assert.equal(next, x.versions.folder(green)); x.start(); assert.equal(x.start(), good, 'going back still works');
+    assert.equal(await up.check(), 'refused');
+  } finally { x.clean(); }
+});
+
+test('Updates: an installer newer than the checked version is kept, a withdrawn version is not installed', async () => {
+  const x = setup();
+  try {
+    const up = x.updater(); x.put('desktop/main.js', '// v2\n'); const second = x.commit('v2'); assert.equal(await up.check(), 'ready');
+    x.deliver(x.first); assert.equal(await up.check(), 'latest'); assert.equal(x.versions.read().pending, null, 'withdrawn before its installation');
+    x.start(second); assert.equal(await up.check(), 'latest'); assert.equal(x.start(second), null, 'installer kept');
+    x.start(BUNDLED); x.deliver(second); assert.equal(await up.check(), 'ready', 'installer of an unknown commit: the checked version');
+    assert.throws(() => execFileSync('git', [`--git-dir=${up.repo}`, 'config', '--get-regexp', 'promisor|partialclone'], { stdio: 'ignore' }), 'a partial clone with a missing commit makes Git start itself without end');
   } finally { x.clean(); }
 });
 
@@ -109,7 +151,7 @@ test('Updates: causes of failure are told apart, and a failed check never throws
   try {
     assert.equal(await x.updater({ candidates: [path.join(x.dir, 'no-git')] }).check(), 'nogit');
     assert.equal(await x.updater({ source: pathToFileURL(path.join(x.dir, 'gone')).href }).check(), 'error');
-    assert.equal(await x.updater({ branch: 'gone' }).check(), 'error');
+    assert.equal(await x.updater({ branch: 'gone' }).check(), 'unpublished', 'no fallback to an unchecked branch');
     const up = x.updater(); const [a, b] = await Promise.all([up.check(), up.check()]); assert.deepEqual([a, b], ['latest', 'latest']);
   } finally { x.clean(); }
 });
@@ -136,6 +178,6 @@ test('Updates: installer level, setting, texts and packaging agree', () => {
   assert.match(read('desktop/electron-builder.yml'), /^files: \[boot\.js, main\.js, updates\.js, build\/commit,/m);
   assert.equal(sanitizeSettings({}).updates, true); assert.equal(sanitizeSettings({ updates: false }).updates, false); assert.equal(sanitizeSettings({ updateNotice: 'x' }).updateNotice, null);
   const labels = read('src/web/i18nAegis.js');
-  for (const s of ['idle', 'checking', 'downloading', 'testing', 'latest', 'ready', 'refused', 'installer', 'signin', 'nogit', 'offline', 'error']) assert.ok(labels.includes(`['desktop.update.${s}',`), s);
+  for (const s of ['idle', 'checking', 'downloading', 'testing', 'latest', 'unpublished', 'ready', 'refused', 'installer', 'signin', 'nogit', 'offline', 'error']) assert.ok(labels.includes(`['desktop.update.${s}',`), s);
   for (const s of ['nogit', 'signin', 'installer', 'ready', 'readyBody', 'applying', 'blocked']) assert.ok(TEXT_KEYS.includes(`update.${s}`), s);
 });

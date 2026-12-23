@@ -1,19 +1,26 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call: # "Delivery" (each commit of main) and "Release" run these same checks
 
 # Least privilege: read-only access to contents, no other token.
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # The name of the calling workflow keeps a delivery and a release from cancelling each other.
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# "Delivery" trusts this list: a job that is skipped, or allowed to fail, would count as green (tests/137-checked-delivery.test.js).
 jobs:
+  desktop:
+    # The application contains the whole program: any change can break it, not only those in desktop/.
+    uses: ./.github/workflows/desktop.yml # zizmor: ignore[self-repository] -- actionlint 1.7 rejects the "$/" form
+    permissions:
+      contents: read
+
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20
