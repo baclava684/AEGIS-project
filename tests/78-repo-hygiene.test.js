@@ -19,6 +19,8 @@ function serverApiRoutes(source) {
   for (const m of source.matchAll(/pathname === '([^']+)'/g)) {
     if (m[1].startsWith('/api/v1')) routes.add(m[1]);
   }
+  // Table de routes d'un module : `['GET /api/v1/macro', …]`.
+  for (const m of source.matchAll(/^\s*\['(?:GET|POST|PUT|PATCH|DELETE) (\/api\/v1[^']*)',/gm)) routes.add(m[1]);
   // Développe les groupes d'un motif de route : optionnels `(...)?`, alternances `(a|b)`,
   // puis remplace chaque paramètre restant `(...)` par `{}`.
   const expand = (pattern) => {
