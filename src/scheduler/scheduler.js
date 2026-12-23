@@ -293,39 +293,22 @@ export class JobScheduler {
         return { rows, degraded, details };
       },
       forecast_run: async () => {
-        const tickers = this.db.prepare('SELECT ticker FROM companies WHERE watchlist = 1').all().map((r) => r.ticker);
-        let rows = 0;
-        let degraded = false;
-        for (const t of tickers) {
-          const res = await this.pipeline.runForCompany(t);
-          if (res.forecast.degraded) degraded = true;
-          rows += 1;
-        }
-        return { rows, degraded };
+        const { rows, degraded, failed } = await this.#analyzeFollowed('forecast_run');
+        // Nothing worked: probably a general cause, so the whole job is tried again.
+        if (failed.length && !rows) throw new Error('No forecast made (every stock failed).');
+        return { rows, degraded, details: { failed_tickers: failed } };
       },
       llm_analyze: async () => {
         // Analyse temps réel multi-actions en heures de marché : le pipeline déterministe
         // + enrichissement LLM multi-fournisseurs (rotation des clés gratuites).
-        const tickers = this.db.prepare('SELECT ticker FROM companies WHERE watchlist = 1').all().map((r) => r.ticker);
-        let rows = 0;
-        let degraded = false;
         let llmDegraded = false;
         const llmProviders = this.pipeline.llm ? Object.keys(this.pipeline.llm.getHealth().sources) : [];
-        for (const t of tickers) {
-          try {
-            const res = await this.pipeline.runForCompany(t);
-            if (res.forecast.degraded) degraded = true;
-            rows += 1;
-          } catch (err) {
-            degraded = true;
-            this.logger?.warn(`LLM analysis failed for ${t}`, { job: 'llm_analyze', errorClass: 'transient', context: { error: 'Job failed (details hidden).' } });
-          }
-        }
+        const { rows, degraded, failed } = await this.#analyzeFollowed('llm_analyze');
         if (llmProviders.length > 0 && this.pipeline.llm) {
           const llmHealth = this.pipeline.llm.getHealth();
           llmDegraded = llmHealth.overall !== 'ok';
         }
-        return { rows, degraded: degraded || llmDegraded, details: { tickers: rows, llm_providers: llmProviders } };
+        return { rows, degraded: degraded || llmDegraded, details: { tickers: rows, failed_tickers: failed, llm_providers: llmProviders } };
       },
       resolve_forecasts: async () => {
         const now = new Date();
@@ -334,6 +317,7 @@ export class JobScheduler {
         let rows = 0;
         const pending = [];
         const vaultPending = [];
+        const failed = [];
         for (const fc of due) {
           const q = findClosingQuote(this.db, fc.ticker, fc.target_date, { now, timezone: this.timezone });
           if (!q || !hasVerifiedOutcome({ ...fc, resolved_at: now.toISOString(), outcome_price: q.close, outcome_quote_date: q.date,
@@ -342,12 +326,19 @@ export class JobScheduler {
             pending.push({ id: fc.id, ticker: fc.ticker, target_date: fc.target_date });
             continue;
           }
-          const outcome = await resolveForecast(this.db, this.vault, fc.id, q.close, { resolvedAt: now.toISOString(), quoteDate: q.date, quoteSource: q.source,
-            quoteVerifiedAt: q.close_verified_at, quoteVerification: q.close_verification, timezone: this.timezone });
-          if (outcome.vault_queued) vaultPending.push(fc.id);
-          rows += 1;
+          try {
+            const outcome = await resolveForecast(this.db, this.vault, fc.id, q.close, { resolvedAt: now.toISOString(), quoteDate: q.date, quoteSource: q.source,
+              quoteVerifiedAt: q.close_verified_at, quoteVerification: q.close_verification, timezone: this.timezone });
+            if (outcome.vault_queued) vaultPending.push(fc.id);
+            rows += 1;
+          } catch (err) {
+            // It stays open, and is tried again tomorrow.
+            this.#itemFailed(`Resolution failed for ${fc.id}`, 'resolve_forecasts', err);
+            failed.push({ id: fc.id, ticker: fc.ticker });
+          }
         }
-        return { rows, degraded: pending.length > 0 || vaultPending.length > 0, details: { due: due.length, pending, vault_pending: vaultPending } };
+        if (failed.length && !rows) throw new Error('No forecast resolved (every resolution failed).');
+        return { rows, degraded: pending.length > 0 || vaultPending.length > 0 || failed.length > 0, details: { due: due.length, pending, vault_pending: vaultPending, failed } };
       },
       score_and_learn: async () => {
         const recal = recalibrateWeights(this.db, { timezone: this.timezone });
@@ -456,6 +447,32 @@ export class JobScheduler {
         } };
       },
     };
+  }
+
+  /** One item of a job failed: logged, and the next ones go on. Without the lock or the database, no item can succeed: the job stops. */
+  #itemFailed(message, job, err) {
+    if (/JOB_LEASE_LOST|database is not open/.test(`${err?.code} ${err?.message}`)) throw err;
+    // The refusals of AEGIS (4xx) say what to do and contain nothing private. Any other message is hidden.
+    const error = err?.statusCode >= 400 && err.statusCode < 500 ? err.message : 'Details hidden.';
+    this.logger?.warn(message, { job, errorClass: 'transient', context: { error } });
+  }
+
+  /** Analysis of each followed stock. One failure does not deprive the others, and the server answers between two stocks. */
+  async #analyzeFollowed(job) {
+    const tickers = this.db.prepare('SELECT ticker FROM companies WHERE watchlist = 1').all().map((r) => r.ticker);
+    const failed = []; let rows = 0; let degraded = false;
+    for (const ticker of tickers) {
+      await new Promise((resolve) => { setImmediate(resolve); });
+      try {
+        const res = await this.pipeline.runForCompany(ticker);
+        if (res.forecast.degraded) degraded = true;
+        rows += 1;
+      } catch (err) {
+        this.#itemFailed(`Analysis failed for ${ticker}`, job, err);
+        failed.push(ticker);
+      }
+    }
+    return { rows, degraded: degraded || failed.length > 0, failed };
   }
 
   acquireLock(jobName, ttlMs = 120_000) {
