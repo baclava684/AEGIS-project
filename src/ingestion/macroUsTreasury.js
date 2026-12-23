@@ -1,6 +1,5 @@
 import { isValidCivilDate } from '../engine/marketQuotes.js';
 import { conditionalFetchText } from './httpCache.js';
-import { consumeProviderQuota } from './providerQuota.js';
 
 /**
  * Connecteur officiel U.S. Department of the Treasury — Daily Par Yield Curve Rates.
@@ -136,12 +135,12 @@ export async function fetchUsTreasuryYields({
   timeoutMs = 10_000,
   maxDates = 10,
 } = {}) {
-  consumeProviderQuota(db, 'us_treasury');
   const cleanBase = String(baseUrl).replace(/\/$/, '');
   const url = `${cleanBase}/${year}/all?type=daily_treasury_yield_curve&field_tdr_date_value=${year}&page&_format=csv`;
   const res = await conditionalFetchText({
     db,
     providerId: 'us_treasury',
+    quota: true,
     url,
     ttlMs: 6 * 3_600_000,
     fetchImpl,

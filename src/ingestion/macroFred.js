@@ -1,6 +1,5 @@
 import { isValidCivilDate } from '../engine/marketQuotes.js';
 import { conditionalFetchText } from './httpCache.js';
-import { consumeProviderQuota } from './providerQuota.js';
 
 /**
  * Connecteur officiel FRED (Federal Reserve Economic Data — St. Louis Fed).
@@ -102,11 +101,11 @@ export async function fetchFredMacroSeries({
   const failed = [];
   for (const spec of series) {
     try {
-      consumeProviderQuota(db, 'fred');
       const url = `${baseUrl}?id=${encodeURIComponent(spec.id)}&cosd=${encodeURIComponent(start)}`;
       const res = await conditionalFetchText({
         db,
         providerId: 'fred',
+        quota: true,
         url,
         ttlMs: 6 * 3_600_000,
         fetchImpl,

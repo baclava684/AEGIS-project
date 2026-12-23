@@ -1,5 +1,4 @@
 import { conditionalFetchText } from './httpCache.js';
-import { consumeProviderQuota } from './providerQuota.js';
 import { recordProviderCall } from './providerMetrics.js';
 import { bulkUpsertMacroSignals } from './batchPool.js';
 
@@ -66,13 +65,13 @@ export async function fetchPolygonQuote({
   now = () => new Date(),
 } = {}) {
   if (!apiKey) throw new Error('Polygon.io key missing (POLYGON_API_KEY or Admin › Providers).');
-  if (db) consumeProviderQuota(db, 'polygon_io', { now: now() });
   const sym = encodeURIComponent(String(ticker).toUpperCase());
   const url = `https://api.polygon.io/v2/aggs/ticker/${sym}/prev?adjusted=true`;
   const startedAt = Date.now();
   const res = await conditionalFetchText({
     db,
     providerId: 'polygon_io',
+    quota: true,
     url,
     logicalKey: `polygon:prev:${sym}`,
     ttlMs: 10 * 60_000,
@@ -94,13 +93,13 @@ export async function fetchEiaEnergyMacro({
   now = () => new Date(),
 } = {}) {
   if (!apiKey) throw new Error('EIA key missing (EIA_API_KEY or Admin › Providers).');
-  if (db) consumeProviderQuota(db, 'eia_open_data', { now: now() });
   // La clé EIA est obligatoire en paramètre de requête : on utilise une logicalKey sans secret
   // pour ne jamais stocker d'URL contenant la clé dans http_cache ou les messages d'erreur.
   const url = `https://api.eia.gov/v2/petroleum/pri/spt/data/?api_key=${encodeURIComponent(apiKey)}&frequency=daily&data[0]=value&facets[series][]=RWTC&facets[series][]=RBRTE&sort[0][column]=period&sort[0][direction]=desc&length=6`;
   const res = await conditionalFetchText({
     db,
     providerId: 'eia_open_data',
+    quota: true,
     url,
     logicalKey: 'eia:petrol-spot:rwtc-rbrte',
     ttlMs: 6 * 3600_000,
