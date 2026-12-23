@@ -268,6 +268,10 @@ deviation divided by 2.2) but **degrades the interval score** under GARCH (47.38
 against 42.97) and under jumps (65.19 against 60.58). It is not enabled by
 default.
 
+### 7.1 bis Risk figures out of sample — `scripts/benchmark-risk-forecasts.js`
+
+Report: [Does the Risk page underestimate the risk?](research/RISK-FORECASTS-2026-12-23.md).
+
 ### 7.2 First bench on real data — `scripts/benchmark-real-data.js`
 
 `plotly/datasets` `all_stocks_5yr.csv` (MIT), 498 stocks, 2013-02-08 →
