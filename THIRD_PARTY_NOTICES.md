@@ -125,6 +125,7 @@ DAMAGE.
 | Zipline | Apache-2.0 | No code reused — conceptual study |
 | QuantConnect LEAN | Apache-2.0 | No code reused — architectural reference |
 | TradingAgents | Apache-2.0 | No code reused — conceptual study |
+| arch (Kevin Sheppard) | NCSA | No code reused — reference p-values of tests 162, computed with version 9.0.0 |
 
 ## 5. Validation data
 
