@@ -2,6 +2,7 @@
  * Faits de marché utilisés par les contrôles de risque, lus directement dans la base (aucun modèle, aucun score).
  * Toute mesure impossible vaut `null` : le moteur de risque la traite comme un refus d'achat, jamais comme un zéro.
  */
+import { purchaseTax } from '../engine/purchaseTax.js';
 import { exchangeOf, isUntrustedSource, marketDate } from '../engine/marketQuotes.js';
 import { previousTradingDay, tradingDaysBetween } from '../engine/exchangeCalendar.js';
 
@@ -58,7 +59,7 @@ export function dataAgeSessions(ticker, lastDate, today) {
 
 export function marketFacts(db, ticker, { now = new Date(), heldTickers = [] } = {}) {
   const today = marketDate(now);
-  const company = db.prepare('SELECT ticker, sector, currency FROM companies WHERE ticker = ?').get(ticker);
+  const company = db.prepare('SELECT ticker, isin, sector, currency FROM companies WHERE ticker = ?').get(ticker);
   const bars = loadBars(db, ticker, { asOf: today });
   const count = db.prepare('SELECT COUNT(*) AS c FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0').get(ticker, today).c;
   const last = bars.at(-1) || null;
@@ -72,6 +73,7 @@ export function marketFacts(db, ticker, { now = new Date(), heldTickers = [] } =
     if (value !== null && (!maxCorrelation || value > maxCorrelation.value)) maxCorrelation = { ticker: other, value };
   }
   const sector = company?.sector && company.sector !== 'Non classé' ? company.sector : null;
+  const tax = purchaseTax({ ticker, isin: company?.isin }, today);
   return {
     known: Boolean(company),
     currency: company?.currency || null,
@@ -84,6 +86,8 @@ export function marketFacts(db, ticker, { now = new Date(), heldTickers = [] } =
     annual_volatility_pct: annualVolatilityPct(returns),
     max_correlation: maxCorrelation,
     last_move_pct: returns.length ? returns.at(-1).value * 100 : null,
+    purchase_tax_bps: tax.bps,
+    purchase_tax_status: tax.status,
     source_ok: Boolean(last) && !isUntrustedSource(last.source),
   };
 }

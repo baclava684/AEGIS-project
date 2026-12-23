@@ -427,8 +427,8 @@ test('SPA: displayed figures say what they measure (filing currency, unmeasured 
     s.ctx.db.prepare("UPDATE model_validation_runs SET brier_skill_score = 0.0018").run();
     await s.ctx.pipeline.runForCompany('TTE.PA', { horizon: '3M' });
     const expected = {
-      'fr-FR': { limit: /Limite de risque dépassée : Taille d’une position 11,1 \/ 10/, amounts: ['52,10 Md USD', '6,80 Md USD'], risk: 'Prob. non estimée', noSkill: 'Pas de compétence démontrée', skill: 'Meilleur que le taux de base', titles: ['TotalEnergies SE', 'Prévisions &amp; Calibration'] },
-      en: { limit: /Risk limit exceeded: Position size 11\.1 \/ 10/, amounts: ['52.10 bn USD', '6.80 bn USD'], risk: 'Prob. not estimated', noSkill: 'No demonstrated skill', skill: 'Better than the base rate', titles: ['TotalEnergies SE', 'Forecasts &amp; Calibration'] },
+      'fr-FR': { limit: /Limite de risque dépassée : Taille d’une position 11,2 \/ 10/, amounts: ['52,10 Md USD', '6,80 Md USD'], risk: 'Prob. non estimée', noSkill: 'Pas de compétence démontrée', skill: 'Meilleur que le taux de base', titles: ['TotalEnergies SE', 'Prévisions &amp; Calibration'] },
+      en: { limit: /Risk limit exceeded: Position size 11\.2 \/ 10/, amounts: ['52.10 bn USD', '6.80 bn USD'], risk: 'Prob. not estimated', noSkill: 'No demonstrated skill', skill: 'Better than the base rate', titles: ['TotalEnergies SE', 'Forecasts &amp; Calibration'] },
     };
     for (const [locale, e] of Object.entries(expected)) {
       const ui = await bootClient(s.base, '/', locale);

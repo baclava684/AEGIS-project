@@ -72,7 +72,7 @@ Ready for real data, Docker or a server? Follow [Getting started](docs/GETTING-S
 ## Features
 
 - **Forecasts:** ranges, sources and invalidation conditions for each company.
-- **Paper trading:** simulated orders with fees, slippage and a volume cap.
+- **Paper trading:** simulated orders with fees, purchase taxes, slippage and a volume cap.
 - **Risk center:** limits, stress tests and an emergency stop.
 - **Track record:** past forecasts compared with verified closing prices.
 - **Obsidian notes:** Markdown that AEGIS updates without touching what you wrote.

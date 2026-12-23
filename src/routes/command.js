@@ -167,7 +167,7 @@ export async function handle(c) {
     const order = db.prepare('SELECT * FROM paper_orders WHERE id = ?').get(orderMatch[1]);
     if (!order) return sendJson(res, 404, { error: 'Order not found.' });
     return sendJson(res, 200, { order: publicOrder(order), events: db.prepare('SELECT from_status, to_status, session_date, detail, at FROM paper_order_events WHERE order_id = ? ORDER BY seq').all(order.id),
-      fills: db.prepare('SELECT session_date, quantity, price, fee, slippage, bar_source FROM paper_fills WHERE order_id = ? ORDER BY session_date').all(order.id) });
+      fills: db.prepare('SELECT session_date, quantity, price, fee, tax, slippage, bar_source FROM paper_fills WHERE order_id = ? ORDER BY session_date').all(order.id) });
   }
   if (orderMatch && method === 'POST' && orderMatch[2]) {
     const principal = authorizeWrite(req, res, 'write:analyses');

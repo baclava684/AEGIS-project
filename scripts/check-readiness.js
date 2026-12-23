@@ -6,6 +6,7 @@ import { createLiveAdapters } from '../src/ingestion/live.js';
 import { RestVaultStorage } from '../src/vault/storage.js';
 import { hashApiKey } from '../src/db/seed.js';
 import { countDemoRows, countUnverifiedLegacyRows } from '../src/db/demoData.js';
+import { purchaseTaxListOutdated } from '../src/engine/purchaseTax.js';
 
 const online = process.argv.includes('--online');
 const issues = productionConfigErrors({ ...config, appEnv: 'production' });
@@ -15,6 +16,7 @@ if (!config.enableLiveFetch) issues.push('ENABLE_LIVE_FETCH is disabled.');
 if (!config.newsRssUrls.some(Boolean)) issues.push('No RSS feed configured.');
 if (!config.dividendsFeedUrl) issues.push('Dividend feed not configured.');
 if (!config.earningsFeedUrl) issues.push('Earnings feed not configured.');
+if (purchaseTaxListOutdated(new Date().toISOString().slice(0, 10))) issues.push('The French list of taxed shares is older than this year: update config/purchase-taxes.json (docs/PURCHASE-TAXES.md).');
 let db;
 try {
   if (!fs.existsSync(config.dbPath)) throw new Error('absent');
