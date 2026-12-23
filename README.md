@@ -18,16 +18,16 @@
 <!-- VIDEO: after hosting the video on GitHub, paste its https://github.com/user-attachments/assets/… address alone on the next line. -->
 
 <p align="center">
-  <a href="assets/promo.mp4"><img src="assets/promo.gif" width="860" alt="Preview of the AEGIS video: the launch animation, the pages of the terminal, a P10 to P90 forecast, and a simulated order refused by the risk engine"></a>
+  <a href="https://github.com/baclava684/AEGIS-project/raw/main/assets/promo.mp4"><img src="assets/promo.gif" width="860" alt="Preview of the AEGIS video: the launch animation, the pages of the terminal, a P10 to P90 forecast, and a simulated order refused by the risk engine"></a>
 </p>
 
-<p align="center"><sub><a href="assets/promo.mp4"><strong>▶ Watch the video with sound</strong></a> (44 s). Real screens in demo mode: every price and forecast is fictitious.</sub></p>
+<p align="center"><sub><a href="https://github.com/baclava684/AEGIS-project/raw/main/assets/promo.mp4"><strong>▶ Download the video with sound</strong></a> (44 s, 8 MB). Real screens in demo mode: every price and forecast is fictitious.</sub></p>
 
 <p align="center">
   <a href="https://github.com/baclava684/AEGIS-project/releases/latest"><img src="https://img.shields.io/badge/Download_AEGIS-Windows_%7C_Linux-2FAE78?style=for-the-badge" height="42" alt="Download AEGIS for Windows or Linux"></a>
 </p>
 
-> **TODO:** the first release is not published yet, so the download button leads nowhere for now. Use the [quick start](#quick-start) below, or the [test installers](docs/DESKTOP.md#install). macOS has no installer yet; it runs from source.
+macOS has no installer yet: use the [quick start](#quick-start). The installers are not signed, so Windows shows "Unknown publisher" ([desktop guide](docs/DESKTOP.md)).
 
 > [!IMPORTANT]
 > **Work in progress.** AEGIS is a research tool, not investment advice. It has no broker connection and cannot place a real order. An integrated trading bot is planned; it is not available.

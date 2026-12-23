@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Settings, isWorkspace, prepareWorkspace, visibleBounds } from './settings.js';
+import { launcherRoot, planRepair } from './shortcuts.js';
 import { text } from './strings.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -79,7 +80,7 @@ function closeLaunch() {
   const { view } = launch; launch = null; queue.length = 0; paintChrome();
   if (win && !win.isDestroyed()) { win.contentView.removeChildView(view); win.webContents.focus(); }
   if (!view.webContents.isDestroyed()) view.webContents.close();
-  mark('revealed'); writeMetrics();
+  mark('revealed'); writeMetrics(); repairShortcuts();
   if (createdEnv) announceKey();
 }
 
@@ -176,6 +177,29 @@ function appReady(rect) {
   tell({ type: 'step', id: 'interface', detail: {} }); tell({ type: 'ready', logo });
 }
 
+// --- Raccourcis de Windows ----------------------------------------------------------------------------------------------
+/** Anciens raccourcis faits à la main : icône et nom de l'application (règles dans `shortcuts.js`). */
+async function repairShortcuts() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  const exe = app.getPath('exe'); const roaming = app.getPath('appData');
+  const folders = [[app.getPath('desktop')], [path.join(roaming, 'Microsoft', 'Windows', 'Start Menu', 'Programs')], [path.join(roaming, 'Microsoft', 'Internet Explorer', 'Quick Launch', 'User Pinned', 'TaskBar'), true]];
+  for (const [dir, pinned] of folders) {
+    let names = []; try { names = fs.readdirSync(dir).filter((n) => /\.lnk$/i.test(n)); } catch { /* dossier absent */ }
+    for (const name of names) {
+      const file = path.join(dir, name);
+      try {
+        const link = shell.readShortcutLink(file); const root = launcherRoot(link.target); if (!root) continue;
+        // Le script imposait le dossier du projet. L'application le retient si elle n'en connaît aucun : mêmes données qu'avant.
+        const own = settings.get('workspace') || (isWorkspace(defaultWorkspace()) ? defaultWorkspace() : null);
+        if (!own && isWorkspace(root)) settings.set({ workspace: root });
+        const plan = planRepair({ file, target: link.target, icon: link.icon, exe, workspace: own || settings.get('workspace'), exists: fs.existsSync, pinned });
+        if (plan?.trash) await shell.trashItem(file);
+        else if (plan && shell.writeShortcutLink(file, 'update', { target: plan.target, cwd: plan.cwd, icon: plan.icon, iconIndex: 0 }) && plan.rename) fs.renameSync(file, plan.rename);
+      } catch { /* raccourci illisible ou protégé : laissé tel quel */ }
+    }
+  }
+}
+
 // --- Fenêtre --------------------------------------------------------------------------------------------------------
 function createWindow() {
   const saved = settings.get('window'); const bounds = visibleBounds(saved, screen.getAllDisplays()) || { width: 1440, height: 900 };
@@ -231,7 +255,7 @@ function show() {
 function keepInBackground() {
   if (!tray) {
     try {
-      tray = new Tray(path.join(HERE, 'build', 'tray.png')); tray.on('click', show); labelTray();
+      tray = new Tray(path.join(HERE, 'build', process.platform === 'win32' ? 'icon.ico' : 'tray.png')); tray.on('click', show); labelTray();
     } catch { /* bureau sans zone de notification : l'icône de l'application rouvre la fenêtre */ }
   }
   if (!settings.get('backgroundNoticeShown') && Notification.isSupported()) {

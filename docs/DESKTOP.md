@@ -4,13 +4,19 @@
 
 | System | File | Where to find it |
 |---|---|---|
-| Windows 10 and 11 | `AEGIS Setup 1.0.0.exe` | GitHub > Actions > “Desktop application” > latest run > `aegis-Windows` |
-| Linux | `.deb` or `.AppImage` | same page, `aegis-Linux` |
+| Windows 10 and 11 | `.exe` | [latest release](https://github.com/baclava684/AEGIS-project/releases/latest) |
+| Linux | `.deb` or `.AppImage` | same page |
 | macOS | to be built on a Mac: `npm run desktop:setup && npm run desktop:build` | — |
+
+Test builds of any branch: GitHub > Actions > “Desktop application” > latest run, kept 14 days. To publish a release: GitHub > Actions >
+“Release” > Run workflow, on `main`, after changing the version in `package.json` and `desktop/package.json`.
 
 On first launch, AEGIS asks where your data is. **If you already used AEGIS, choose the project folder** (the one that
 contains `data/` and `.env`): database, vault and keys are reused as they are. Otherwise, an `AEGIS` folder is created in your
 home folder, with an administration key specific to this computer.
+
+A shortcut made by hand before the application existed (`assets/desktop/*.bat`) keeps its old icon until AEGIS is started once after
+installation: it then gets the current icon and name, or goes to the recycle bin if it only duplicates the AEGIS shortcut.
 
 The installer is not signed: Windows shows “Unknown publisher”. A signing certificate would remove this warning.
 
@@ -29,6 +35,7 @@ icon → black window → launch screen (local file, its own process)
 | `desktop/main.js` | Window, service, errors, background. No slow work. |
 | `desktop/server-process.js` | Starts `src/server.js`, or reuses an instance that is already running |
 | `desktop/launch/` | Animation and messages. No remote resource. |
+| `desktop/shortcuts.js` | Windows: repair of earlier shortcuts |
 | `desktop/settings.js` | Settings of this computer, data folder |
 | `desktop/strings.js` | Native texts in French and English; they follow the interface language |
 

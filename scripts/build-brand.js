@@ -37,6 +37,30 @@ const appIcon = (c, size = 512, radius = 88, ratio = 0.62) => {
   const y = size / 2 - 32 * s;
   return svg(size, size, `<rect width="${size}" height="${size}" rx="${radius}" fill="${c.bg}"/>${mark(c, `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${s.toFixed(4)})`)}`);
 };
+/**
+ * Small icon drawn on the pixel grid: every vertical and horizontal edge falls on a whole pixel, so nothing is blurred at its real size.
+ * Only the slanted edges are smoothed. Same shape as MARK, measured from its center (32, 32).
+ *
+ * The taskbar never shows the 24 px image: Windows shrinks its "large" icon (32 px, times the scale of the screen) by a quarter.
+ * Measured on Windows (2026-12-23), an edge stays sharp if its position is a multiple of 4; LOSS is the share of the neighbour that
+ * leaks in otherwise, by position modulo 4. The large sizes trade a little accuracy for edges that survive.
+ */
+const LARGE = [32, 40, 48, 56, 64, 80, 96];
+const LOSS = [0, 0.25, 0.34, 0.09];
+const pixelIcon = (c, n) => {
+  const s = (n * 0.86) / 58; const mid = n / 2; const weight = LARGE.includes(n) ? 4 : 0;
+  /** Best whole distance from the center for edges placed on the given sides (-1: left or top, 1: right or bottom). */
+  const px = (u, sides, min = 1) => {
+    const cost = (d) => sides.reduce((sum, k) => sum + Math.abs(d - u * s) + weight * LOSS[(mid + k * d) % 4], 0);
+    let best = min; for (let d = min; d <= mid - 1; d += 1) if (cost(d) < cost(best)) best = d;
+    return best;
+  };
+  const wick = px(2, [-1, 1]); const body = px(6.5, [-1, 1]); const inner = px(9.5, [-1, 1], body + 1); const outer = px(25, [-1, 1]); const keel = px(29, [-1, 1]);
+  const at = (x, y) => `${mid + x} ${mid + y}`;
+  const flank = (k) => `M${at(k * outer, -px(17, [-1]))}L${at(k * inner, -px(24, [-1]))}L${at(k * inner, px(21, [1]))}L${at(k * outer, px(5.5, [1]))}Z`;
+  const bar = (half, top, bottom) => `M${at(-half, -top)}H${mid + half}V${mid + bottom}H${mid - half}Z`;
+  return svg(n, n, `<rect width="${n}" height="${n}" rx="${Math.round(n / 8)}" fill="${c.bg}"/><path fill="${c.body}" d="${flank(-1)}${flank(1)}"/><path fill="${c.keel}" d="${bar(wick, keel, keel)}${bar(body, px(19, [-1]), px(13, [1]))}"/>`);
+};
 const mono = (fill) => ({ body: fill, keel: fill });
 /** Favicon : symbole seul, suit le thème du navigateur, sans fond pour rester lisible à 16 px. */
 const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 3 58 58">${TITLE}<style>.b{fill:${light.body}}.k{fill:${light.keel}}@media (prefers-color-scheme:dark){.b{fill:${dark.body}}.k{fill:${dark.keel}}}</style><path class="b" d="${MARK.body}"/><path class="k" d="${MARK.keel}"/></svg>\n`;
@@ -108,16 +132,16 @@ async function rasterize() {
   // iOS applique son propre masque : fond plein, coins droits.
   fs.writeFileSync(path.join(ICON_DIR, 'apple-touch-icon.png'), await shot(appIcon(dark, 512, 0), 180));
   const images = [];
-  // Petites tailles : le symbole occupe presque toute la tuile, sinon la réserve du « A » se bouche.
-  for (const size of [16, 20, 24, 32, 40, 48, 64, 128, 256]) images.push({ size, png: await shot(appIcon(dark, 512, 64, size <= 48 ? 0.86 : 0.66), size) });
+  // Tailles demandées par Windows de 100 à 300 % : petite icône (16 px), liste (24), grande (32) et Bureau (48), à l'échelle de l'écran.
+  for (const size of [16, 20, 24, 28, 30, 32, 36, 40, 48, 56, 60, 64, 72, 80, 96, 128, 256]) images.push({ size, png: await shot(size <= 96 ? pixelIcon(dark, size) : appIcon(dark, 512, 64, 0.66), size) });
   fs.writeFileSync(path.join(ICON_DIR, 'favicon.ico'), ico(images));
   // Exécutable, installeur et raccourci de l'application de bureau.
   const desktopDir = path.join(ROOT_DIR, 'desktop', 'build');
   fs.writeFileSync(path.join(desktopDir, 'icon.ico'), ico(images));
   fs.copyFileSync(path.join(ICON_DIR, 'icon-1024.png'), path.join(desktopDir, 'icon.png'));
   fs.mkdirSync(path.join(desktopDir, 'icons'), { recursive: true });
-  for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) fs.writeFileSync(path.join(desktopDir, 'icons', `${size}x${size}.png`), await shot(appIcon(dark, 512, size <= 48 ? 64 : 88, size <= 48 ? 0.86 : 0.64), size));
-  fs.writeFileSync(path.join(desktopDir, 'tray.png'), await shot(appIcon(dark, 512, 64, 0.86), 32));
+  for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) fs.writeFileSync(path.join(desktopDir, 'icons', `${size}x${size}.png`), await shot(size <= 64 ? pixelIcon(dark, size) : appIcon(dark, 512, 88, 0.64), size));
+  fs.writeFileSync(path.join(desktopDir, 'tray.png'), await shot(pixelIcon(dark, 32), 32));
   await browser.close();
 }
 
