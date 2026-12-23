@@ -9,7 +9,8 @@
 | macOS | to be built on a Mac: `npm run desktop:setup && npm run desktop:build` | — |
 
 Test builds of any branch: GitHub > Actions > “Desktop application” > latest run, kept 14 days. To publish a release: GitHub > Actions >
-“Release” > Run workflow, on `main`, after changing the version in `package.json` and `desktop/package.json`.
+“Release” > Run workflow, on `main`, after changing the version in `package.json`, `desktop/package.json` and the
+download links of the two READMEs (a test checks that they match).
 
 On first launch, AEGIS asks where your data is. **If you already used AEGIS, choose the project folder** (the one that
 contains `data/` and `.env`): database, vault and keys are reused as they are. Otherwise, an `AEGIS` folder is created in your
