@@ -11,6 +11,9 @@
   then order, refusal, cancellation, suspension, stop, resume, policy, activation). Run it on a **copy** of the database.
 - Test 138: foreign host names, one and two proxies, forged headers. Test 139: published administrator key replaced, random key given once, never logged.
 - Test 140: with `REQUIRE_AUTH_FOR_PRIVATE_READS=true`, no route of `openapi.yaml` returns private data without a session.
+- Tests 147 to 149: exact outputs of the analysis pipeline, of the data routes and of the vault, compared with a record (`tests/fixtures/characterization/`).
+  Answers, stored rows, files and order of the calls. `tests/helpers/characterization.js` explains how to display a difference.
+- Test 150: the complexity limit of `config/complexity.json` refuses a function that is too complex, and only goes down.
 - Evidence: `docs/verification/aegis-pages-browser.json`.
 
 ## Commands
