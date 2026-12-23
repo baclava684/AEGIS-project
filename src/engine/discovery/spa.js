@@ -15,23 +15,19 @@
  */
 import { mulberry32 } from '../statistics.js';
 
-function average(values) {
-  let sum = 0;
-  for (let i = 0; i < values.length; i += 1) sum += values[i];
-  return sum / values.length;
-}
-
-/** Long-run variance of a series, matching a circular bootstrap with blocks of `blockLength`. */
-function circularLongRunVariance(values, blockLength) {
+/** Mean and long-run variance of a series, matching a circular bootstrap with blocks of `blockLength`. */
+function describe(values, blockLength) {
   const n = values.length;
-  const centre = average(values);
+  let sum = 0;
+  for (let i = 0; i < n; i += 1) sum += values[i];
+  const centre = sum / n;
   let total = 0;
   for (let lag = 0; lag < blockLength; lag += 1) {
     let covariance = 0;
     for (let i = 0; i < n; i += 1) covariance += (values[i] - centre) * (values[(i + lag) % n] - centre);
     total += (lag === 0 ? 1 : 2 * (1 - lag / blockLength)) * covariance;
   }
-  return Math.max(0, total / n);
+  return { mean: centre, variance: Math.max(0, total / n) };
 }
 
 /**
@@ -46,8 +42,7 @@ export function superiorPredictiveAbility(performanceMatrix, { blockLength = 5, 
   const length = Math.max(1, Math.min(Math.floor(blockLength), n));
   const candidates = Array.from({ length: width }, (_, column) => {
     const values = Float64Array.from(performanceMatrix, (row) => row[column]);
-    const variance = circularLongRunVariance(values, length);
-    const observed = average(values);
+    const { mean: observed, variance } = describe(values, length);
     // A candidate below this bound cannot be the best one: it is not re-centred, so it stops weighing on the result.
     const clearlyBad = observed < -Math.sqrt((variance / n) * 2 * Math.log(Math.log(n)));
     return { values, variance, observed, error: Math.sqrt(variance / n), centre: clearlyBad ? 0 : observed };
@@ -67,9 +62,9 @@ export function superiorPredictiveAbility(performanceMatrix, { blockLength = 5, 
     let best = -Infinity;
     for (const candidate of candidates) {
       for (let i = 0; i < n; i += 1) sample[i] = candidate.values[rows[i]];
-      const variance = circularLongRunVariance(sample, length);
+      const { mean, variance } = describe(sample, length);
       const error = variance > Number.EPSILON * candidate.variance ? Math.sqrt(variance / n) : candidate.error;
-      best = Math.max(best, (average(sample) - candidate.centre) / error);
+      best = Math.max(best, (mean - candidate.centre) / error);
     }
     if (best >= statistic) extreme += 1;
   }
