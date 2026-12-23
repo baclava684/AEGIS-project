@@ -167,7 +167,7 @@ Contracts and limits: `docs/INSIDER.md`. Live SEC validation not performed.
   company briefs and the dashboard. The lab uses the existing administrator
   endpoints, with no promotion to production.
 - Admin political import API with anti-CSRF, atomic validation and audit.
-  Three additional read-only MCP tools; 13 MCP tools and 18 jobs in total on 2026-12-15 (current list of 21 tools: `MCP.md`).
+  Three additional read-only MCP tools (current list: `MCP.md`).
 - Fix for the initial splash and keyboard-accessible scrolling tables.
 
 See the contracts in `openapi.yaml`, `MCP.md` and the dedicated documents

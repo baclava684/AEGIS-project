@@ -4,6 +4,9 @@
 // Chaque helper renvoie `true` : les modules de routes l'utilisent comme signal « requête traitée ».
 // ---------------------------------------------------------------------------
 import { csvFilename, toCsv } from '../web/csvCore.js';
+import { sendBody } from './body.js';
+
+export { HEAD_REQUEST } from './body.js';
 
 /** En-têtes de sécurité (toutes les réponses). */
 export const SECURITY_HEADERS = {
@@ -16,12 +19,9 @@ export const SECURITY_HEADERS = {
   'X-DNS-Prefetch-Control': 'off',
 };
 
-/** Posé sur la réponse d'une requête HEAD : mêmes en-têtes qu'en GET, corps supprimé (RFC 7231 §7.4.1). */
-export const HEAD_REQUEST = Symbol.for('aegis.headRequest');
-
 /**
- * @typedef {import('node:http').ServerResponse & { [HEAD_REQUEST]?: boolean }} Response
- * @typedef {Record<string, string>} Headers
+ * @typedef {import('./body.js').Response} Response
+ * @typedef {import('./body.js').Headers} Headers
  */
 
 /**
@@ -31,15 +31,7 @@ export const HEAD_REQUEST = Symbol.for('aegis.headRequest');
  * @param {Headers} [extraHeaders]
  */
 export function sendJson(res, status, payload, extraHeaders = {}) {
-  const body = JSON.stringify(payload);
-  res.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'Content-Length': String(Buffer.byteLength(body)),
-    ...extraHeaders,
-  });
-  res.end(res[HEAD_REQUEST] ? undefined : body);
-  return true;
+  return sendBody(res, status, JSON.stringify(payload), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extraHeaders });
 }
 
 /**
@@ -48,11 +40,10 @@ export function sendJson(res, status, payload, extraHeaders = {}) {
  * @param {string} text
  * @param {string} [contentType]
  * @param {Headers} [extraHeaders]
+ * @param {{ etag?: string, fixed?: boolean }} [options] see `sendBody`
  */
-export function sendText(res, status, text, contentType = 'text/plain; charset=utf-8', extraHeaders = {}) {
-  res.writeHead(status, { 'Content-Type': contentType, 'Content-Length': String(Buffer.byteLength(text)), ...extraHeaders });
-  res.end(res[HEAD_REQUEST] ? undefined : text);
-  return true;
+export function sendText(res, status, text, contentType = 'text/plain; charset=utf-8', extraHeaders = {}, options = {}) {
+  return sendBody(res, status, text, { 'Content-Type': contentType, ...extraHeaders }, options);
 }
 
 /**

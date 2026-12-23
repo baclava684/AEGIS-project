@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT_DIR } from '../config.js';
+import { sendBody } from '../http/body.js';
 
 const VENDOR_LIBS = ['lightweight-charts'];
 const cache = new Map();
@@ -60,14 +61,11 @@ export function sendVendorAsset(res, pathname) {
     res.end('Library integrity not verified: file refused.');
     return true;
   }
-  res.writeHead(200, {
+  return sendBody(res, 200, lib.body, {
     'Content-Type': 'application/javascript; charset=utf-8',
     'Cache-Control': 'public, max-age=31536000, immutable',
     'X-Content-Type-Options': 'nosniff',
-    ETag: `"${lib.sha256.slice(0, 32)}"`,
-  });
-  res.end(lib.body);
-  return true;
+  }, { fixed: true });
 }
 
 /** Polices IBM Plex : mêmes règles que les scripts (liste du manifeste, SHA-256 vérifié, même origine). */
@@ -93,14 +91,7 @@ export function sendFontAsset(res, pathname) {
     res.end('Font not found or integrity not verified.');
     return true;
   }
-  res.writeHead(200, {
-    'Content-Type': 'font/woff2',
-    'Content-Length': String(body.length),
-    'Cache-Control': 'public, max-age=31536000, immutable',
-    'X-Content-Type-Options': 'nosniff',
-  });
-  res.end(body);
-  return true;
+  return sendBody(res, 200, body, { 'Content-Type': 'font/woff2', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' });
 }
 
 /** Réservé aux tests : oublie les fichiers chargés. */

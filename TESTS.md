@@ -24,6 +24,8 @@
 - Test 150: the complexity limit of `config/complexity.json` refuses a function that is too complex, and only goes down.
 - Evidence: `docs/verification/aegis-pages-browser.json`.
 - Test 152: links of every document, files named by the living ones, no number of tests written by hand, one state and one list of next actions.
+- Test 153: compressed answers identical to the original, ETag and 304, a nonce that is new in every answer, private data never stored on the disk.
+- Test 154: MCP tools for decisions, risk and the simulated portfolio: same content as the API, and no tool able to create an order or change a limit.
 
 ## Browser checks
 

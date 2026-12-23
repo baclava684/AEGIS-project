@@ -20,16 +20,14 @@ How to use it: take one line, say in an issue that you are on it, and remove the
 
 | # | Action | Notes |
 |---:|---|---|
-| 1 | Compress `/`, `/app.js` and the large answers, and add an `ETag` | The nonce of the security policy changes with each answer |
-| 2 | Read-only MCP tools for decisions, risk and the simulated portfolio | No tool may create an order or change a limit |
-| 3 | Decide what to do with five modules that no page uses: `options`, `credit`, `fixedincome`, `performance`, `crossvalidation` in `src/engine/quant/` | Connect them or remove them |
-| 4 | Count purchase taxes in the validation study and the backtests | Only the simulated portfolio counts them. It changes published results: old and new figures side by side |
-| 5 | Replay captured answers of the live sources in the tests | TD-A2 |
-| 6 | Check the covariance forecasts out of sample | Nothing says today whether the risk page underestimates the risk |
-| 7 | Check the protocol of the links in Admin › Providers | TD-A1 |
-| 8 | Follow `promo/` and the Docker image in Dependabot, and scan the image | Neither is followed today |
-| 9 | Rank the features of a small universe by their measure, or refuse it | TD-A4, with an ADR |
-| 10 | Mean error and stability in the production scorecard | TD-011 |
+| 1 | Decide what to do with five modules that no page uses: `options`, `credit`, `fixedincome`, `performance`, `crossvalidation` in `src/engine/quant/` | Connect them or remove them |
+| 2 | Count purchase taxes in the validation study and the backtests | Only the simulated portfolio counts them. It changes published results: old and new figures side by side |
+| 3 | Replay captured answers of the live sources in the tests | TD-A2 |
+| 4 | Check the covariance forecasts out of sample | Nothing says today whether the risk page underestimates the risk |
+| 5 | Check the protocol of the links in Admin › Providers | TD-A1 |
+| 6 | Follow `promo/` and the Docker image in Dependabot, and scan the image | Neither is followed today |
+| 7 | Rank the features of a small universe by their measure, or refuse it | TD-A4, with an ADR |
+| 8 | Mean error and stability in the production scorecard | TD-011 |
 
 ## Later
 

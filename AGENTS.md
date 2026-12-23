@@ -21,7 +21,7 @@ This document lets any authorized AI understand, modify and test AEGIS **without
 | New scoring rule / layer | `src/engine/pipeline/layers.js` (`LAYER_SIGNALS`) + `src/engine/validator.js`; order of the five stages in `src/engine/pipeline.js`; statistics in `src/engine/statistics.js`, forecasting in `forecasting.js`, calibration in `calibration.js` |
 | New Obsidian note | content from the database in `src/vault/dbNotes.js` (`NOTE_SECTIONS`); written through `upsertNote()` of `src/vault/vaultClient.js` only |
 | New periodic job | `src/scheduler/scheduler.js` (`JOB_SPECS` + idempotent handler) |
-| New AI / MCP tool | `src/mcp/tools.js` + update `MCP.md` and `openapi.yaml` |
+| New AI / MCP tool | `src/mcp/tools.js` + update `MCP.md` and `openapi.yaml`. Decisions, risk and simulated portfolio: `src/mcp/portfolioTools.js`, reads only; no tool may create an order or change a limit |
 | New API route | domain module `src/routes/<domaine>.js` (`handle(c)` returns `true` if the request is handled); the evaluation order is `API_ROUTES` in `src/server.js` (overlapping patterns: do not reorder without checking); response helpers in `src/http/responses.js` |
 | New AEGIS analysis module | `src/engine/intelligence/modules.js` (contract `contract.js`), then register it in `createDefaultRegistry()` |
 | Risk limit | `src/risk/policy.js` (bounds) + `src/risk/engine.js`; no import from `src/engine/intelligence/` or from a model |
