@@ -16,6 +16,11 @@ updates:
         patterns:
           - "eslint*"
           - "globals"
+    ignore:
+      # The types follow the version of Node that AEGIS runs on (22). Newer ones accept functions that do not exist there.
+      - dependency-name: "@types/node"
+        update-types:
+          - version-update:semver-major
 
   # Electron suit Chromium : ses correctifs de sécurité ne doivent pas attendre.
   - package-ecosystem: npm
