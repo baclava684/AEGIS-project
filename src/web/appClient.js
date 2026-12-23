@@ -1132,7 +1132,7 @@
     const src = s.sources;
     const pf = cc.portfolio;
     const r = regimePayload?.regime;
-    const alerts = cc.alerts.length ? `<ul class="c-list">${cc.alerts.map((a) => `<li class="c-list__row"><span class="c-status c-status--${a.level === 'critical' ? 'down' : a.level === 'warning' ? 'degraded' : 'info'}"><span class="c-status__dot"></span><span>${t(`alert.${a.code}`)}${a.detail ? ` : ${jobLabel(a.detail)}` : ''}</span></span><span class="t-micro">${a.at ? dateTimeFr(a.at) : ''}</span></li>`).join('')}</ul>` : `<div class="c-empty"><p>${t('cc.noAlerts')}</p></div>`;
+    const alerts = cc.alerts.length ? `<ul class="c-list">${cc.alerts.map((a) => `<li class="c-list__row"><span class="c-status c-status--${a.level === 'critical' ? 'down' : a.level === 'warning' ? 'degraded' : 'info'}"><span class="c-status__dot"></span><span>${t(`alert.${a.code}`)}${a.detail ? `${t('common.colon')}${a.code === 'limit_breached' ? `${t(`rule.${a.detail}`)} ${val(a.observed, 1)} / ${fmt(a.limit, 0)}` : jobLabel(a.detail)}` : ''}</span></span><span class="t-micro">${a.at ? dateTimeFr(a.at) : ''}</span></li>`).join('')}</ul>` : `<div class="c-empty"><p>${t('cc.noAlerts')}</p></div>`;
     return `
       ${strip([
         { k: t('cc.engine'), v: s.running.length ? t('cc.running') : t(`cc.engine.${s.engine}`), n: t(`cc.engineNote.${s.data_mode === 'live' ? 'live' : 'local'}`), text: true },
@@ -1631,6 +1631,7 @@
     const rec = data.recommendations[0] || null;
     const div = data.dividends[0] || null;
     const earn = data.earnings[0] || null;
+    const billions = (v) => (Number.isFinite(v) ? t('company.billions', { v: fmt(v / 1e9), currency: esc(earn.currency) }) : t('common.missing'));
     const dividendStatus = (status) => { const key = `dividends.status.${status}`; const label = t(key); return !status || label === key ? t('common.unknownStatus') : label; };
     const args = rec ? parseJson(rec.arguments_json, []) : [];
     const risks = rec ? parseJson(rec.risks_json, []) : [];
@@ -1713,8 +1714,8 @@
           <div class="c-card">
             <div class="c-card__label">${t('company.fundamentals', { period: esc(earn?.period || t('common.na')) })}</div>
             <div style="font-size:13px;display:grid;gap:6px;">
-              <div>${t('company.revenue')} <strong class="t-num">${earn?.revenue ? `${fmt(earn.revenue / 1e9)} Md€` : t('common.missing')}</strong></div>
-              <div>${t('company.fcf')} <strong class="t-num">${earn?.fcf ? `${fmt(earn.fcf / 1e9)} Md€` : t('common.missing')}</strong></div>
+              <div>${t('company.revenue')} <strong class="t-num">${billions(earn?.revenue)}</strong></div>
+              <div>${t('company.fcf')} <strong class="t-num">${billions(earn?.fcf)}</strong></div>
               <div>${t('company.ebitMargin')} <strong class="t-num">${earn?.ebit_margin_pct !== null && earn?.ebit_margin_pct !== undefined ? `${fmt(earn.ebit_margin_pct, 1)} %` : t('common.missing')}</strong></div>
               <div>${t('company.per')} <strong class="t-num">${earn?.per ? `${fmt(earn.per, 1)}x` : t('common.missing')}</strong></div>
               <p style="margin-top:6px;">${esc(earn?.guidance || '')}</p>
@@ -1722,7 +1723,7 @@
           </div>
           <div class="c-card">
             <div class="c-card__label">${t('company.risks')}</div>
-            ${risks.map((r) => `<div style="font-size:13px;"><strong>${esc(r.description)}</strong><br><span class="t-micro">${t('company.probability')} ${Math.round((r.probability || 0) * 100)} % · ${t('company.impact')} ${storedLabel(r.impact)}</span></div>`).join('') || t('common.missing')}
+            ${risks.map((r) => `<div style="font-size:13px;"><strong>${esc(r.description)}</strong><br><span class="t-micro">${t('company.probability')} ${Number.isFinite(r.probability) ? `${Math.round(r.probability * 100)} %` : t('company.notEstimated')} · ${t('company.impact')} ${storedLabel(r.impact)}</span></div>`).join('') || t('common.missing')}
           </div>
           <div class="c-card">
             <div class="c-card__label">${t('company.lessons', { n: data.vault_context.lessons.length })}</div>
@@ -1825,7 +1826,7 @@
       <p class="t-micro">${t('wf.intro', { n: v.n, tickers: v.tickers, date: esc(dateTimeFr(v.created) || v.created), neff: num(s.effective_sample_size, 0) })}</p>
       <div class="c-grid-4">
         <div><div class="c-card__label">${t('wf.coverage')}</div><div class="c-card__value">${pct(v.coverage_p10_p90)}</div><div class="t-micro">${t('wf.coverageTarget')}</div></div>
-        <div><div class="c-card__label">${t('wf.bss')}</div><div class="c-card__value ${v.brier_skill_score < 0 ? 't-down' : 't-up'}">${num(v.brier_skill_score)}</div><div class="t-micro">${v.brier_skill_score < 0 ? t('wf.noSkill') : t('wf.skill')}</div></div>
+        <div><div class="c-card__label">${t('wf.bss')}</div><div class="c-card__value ${v.skill_demonstrated ? 't-up' : v.brier_skill_score < 0 ? 't-down' : ''}">${num(v.brier_skill_score)}</div><div class="t-micro">${v.skill_demonstrated ? t('wf.skill') : t('wf.noSkill')}</div></div>
         <div><div class="c-card__label">${t('wf.pinball')}</div><div class="c-card__value">${num(v.pinball_mean, 4)}</div><div class="t-micro">${t('forecasts.lowerIsBetter')}</div></div>
         <div><div class="c-card__label">${t('wf.scale')}</div><div class="c-card__value">${num(v.interval_scale, 2)}</div><div class="t-micro">${t('wf.bias', { bias: pct(v.location_bias) })}</div></div>
       </div>

@@ -14,7 +14,7 @@ import {
   returnsFromCommonCloses,
   riskContributions,
 } from './portfolio.js';
-import { hasVerifiedClose, isDemoSource, isUntrustedSource, marketDate, marketSchedule } from './marketQuotes.js';
+import { filingCurrency, hasVerifiedClose, isDemoSource, isUntrustedSource, marketDate, marketSchedule } from './marketQuotes.js';
 import { clamp, mean, median, simpleReturns, standardDeviation, medianAbsoluteDeviation } from './statistics.js';
 
 const STRATEGY_MODEL = 'aegis-multifactor-hrp-1.0.0';
@@ -232,13 +232,14 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
     // PER publié ; sinon rendement bénéficiaire dérivé du BPA déposé (dernier exercice connu à la date)
     // et de la dernière clôture attestée, UNIQUEMENT si la devise du dépôt est celle de la cotation
     // (aucune conversion de change n'est inventée).
+    const earningsCurrency = filingCurrency(earn?.source);
     let earningsYield = Number.isFinite(earn?.per) && earn.per > 0 ? 100 / earn.per : null;
     if (earningsYield === null && Number.isFinite(earn?.eps) && earn.eps > 0 && verifiedRows.length) {
-      const filingCurrency = String(earn.source || '').match(/^live:(?:esef|sec):([A-Z]{3})/)?.[1] || null;
       const lastClose = verifiedRows[verifiedRows.length - 1].close;
-      if (filingCurrency && filingCurrency === co.currency && Number.isFinite(lastClose) && lastClose > 0) earningsYield = (earn.eps / lastClose) * 100;
+      if (earningsCurrency && earningsCurrency === co.currency && Number.isFinite(lastClose) && lastClose > 0) earningsYield = (earn.eps / lastClose) * 100;
     }
-    const fcfYield = Number.isFinite(earn?.fcf) && Number.isFinite(co.market_cap) && co.market_cap > 0 ? earn.fcf / co.market_cap * 100 : null;
+    // Same rule for free cash flow; a source without a declared currency is in the listing currency.
+    const fcfYield = (earningsCurrency ?? co.currency) === co.currency && Number.isFinite(earn?.fcf) && Number.isFinite(co.market_cap) && co.market_cap > 0 ? earn.fcf / co.market_cap * 100 : null;
     const valueRaw = finiteMean([earningsYield, fcfYield]);
     const momentumRaw = features.volatility.measured && features.momentum.m63 !== null
       ? (Number.isFinite(features.momentum.risk_adjusted_63) ? features.momentum.risk_adjusted_63 : features.momentum.m63)
