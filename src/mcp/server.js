@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import readline from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { createAppContext } from '../app.js';
-import { loadConfig } from '../config.js';
+import { loadConfig, PUBLIC_ADMIN_KEY } from '../config.js';
 import { SecurityManager } from '../security/auth.js';
 import { MCP_TOOL_DEFINITIONS, invokeMcpTool } from './tools.js';
 
@@ -16,6 +16,10 @@ import { MCP_TOOL_DEFINITIONS, invokeMcpTool } from './tools.js';
 const rawKey = (process.env.AEGIS_API_KEY || '').trim();
 if (!rawKey) {
   console.error('AEGIS_API_KEY missing: set the API key (restricted scopes) before starting the MCP server.');
+  process.exit(2);
+}
+if (rawKey === PUBLIC_ADMIN_KEY) {
+  console.error('AEGIS_API_KEY is the key published with earlier versions: it no longer opens anything. Create a key with restricted scopes in System > Administration.');
   process.exit(2);
 }
 

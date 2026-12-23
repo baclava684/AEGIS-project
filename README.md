@@ -65,6 +65,8 @@ $env:SEED_DEMO_DATA="true"; $env:ENABLE_LIVE_FETCH="false"; $env:DB_PATH="./data
 
 Open <http://localhost:3000>. You are in the demo: decisions, risk checks and a simulated portfolio on eight companies. The companies are real, their figures are fictitious. Only the strategy study under **Models and validation** comes from real prices. Press `Ctrl+C` to stop.
 
+The terminal shows an administrator key once. You need it only to change something: enter it in **System > Administration**.
+
 Ready for real data, Docker or a server? Follow [Getting started](docs/GETTING-STARTED.md).
 
 ## Features

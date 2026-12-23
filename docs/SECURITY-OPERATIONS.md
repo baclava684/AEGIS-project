@@ -5,7 +5,7 @@ How to run your own AEGIS instance safely. To report a vulnerability, read the [
 [Production checklist](#production-checklist) · [Permissions](#access-and-permissions) · [Data protection](#protecting-research-data) · [Rotate credentials](#rotate-or-revoke-credentials) · [Incident response](#incident-response) · [Provider keys](#data-provider-keys-encrypted-vault-migration-015)
 
 > [!WARNING]
-> **Requiring a login for writes does not make your notes private.** Public company pages and `GET /api/v1/companies/{ticker}` can expose vault excerpts, including `HUMAN` notes. The `read:vault` scope protects the MCP tool, not public HTTP reads. Keep private deployments on a restricted network or require authentication at the reverse proxy for both pages and API routes.
+> **Requiring a login for writes does not make your notes private.** Public company pages and `GET /api/v1/companies/{ticker}` can expose vault excerpts, including `HUMAN` notes. The `read:vault` scope protects the MCP tool, not public HTTP reads. Set `REQUIRE_AUTH_FOR_PRIVATE_READS=true` to require a session for the portfolio, the risk page, the journal and the text of the notes. Prices, forecasts and decisions stay public: keep private deployments on a restricted network, or require authentication at the reverse proxy.
 
 ## Production checklist
 
@@ -13,7 +13,7 @@ Use this checklist **before connecting a real vault or exposing the terminal to 
 
 - [ ] Set `NODE_ENV=production`, `REQUIRE_AUTH_FOR_WRITES=true`, and `COOKIE_SECURE=true`. Never expose a demo with unauthenticated writes.
 - [ ] Generate separate random values of at least 32 characters for `SESSION_SECRET` and `DEFAULT_ADMIN_API_KEY`. Run `openssl rand -hex 32` separately for each. Keep secrets in a secret manager or environment, never in Git.
-- [ ] Serve traffic over HTTPS. Restrict direct access to the application port. Set `TRUST_PROXY=true` only if a trusted reverse proxy controls `X-Forwarded-For`.
+- [ ] Serve traffic over HTTPS. Restrict direct access to the application port. Set `TRUST_PROXY` to the number of trusted reverse proxies that add to `X-Forwarded-For` (`true` means one), and only behind them. List every other name of the instance in `ALLOWED_HOSTS`.
 - [ ] Use a dedicated database and vault. Remove development keys and exclude `seed:*` and `unverified:legacy*` data from production.
 - [ ] Restrict file access, including the vault’s parent directories. Use disk encryption: SQLite is not encrypted at rest by the application.
 - [ ] Run one scheduler per database and one writer per REST vault. Set `VAULT_BACKUP_DIR` outside the vault. Test restoring both stores from off-host backups on an isolated copy.
@@ -59,7 +59,9 @@ Generated API keys contain 192 random bits. AEGIS stores their SHA-256 hashes an
 | Login | 10 attempts per 5 minutes per IP |
 | Access requests | 5 per 10 minutes per IP, plus server-side validation and a honeypot |
 
-The server uses the socket IP unless `TRUST_PROXY=true`. Send `application/json`; clients without a content type are also accepted. Unsupported types return `415`, bodies over 256 KB return `413`, and malformed JSON or invalid pagination returns `400`. Use integer offsets and positive integer limits (default cap: 500).
+Only known host names are answered: `localhost`, IP addresses, `HOST`, `SITE_URL` and `ALLOWED_HOSTS`. Any other name returns `421`: this stops DNS rebinding, where a web site points its own name to your machine to read AEGIS through your browser.
+
+The server uses the address of the connection unless `TRUST_PROXY` is set. It then reads `X-Forwarded-For` from the right, one entry per declared proxy, so a client cannot choose its address. Send `application/json`; clients without a content type are also accepted. Unsupported types return `415`, bodies over 256 KB return `413`, and malformed JSON or invalid pagination returns `400`. Use integer offsets and positive integer limits (default cap: 500).
 
 The terminal uses a nonce-based Content Security Policy. The standalone page blocks external origins. Response headers restrict framing, MIME sniffing, referrer information, cross-origin access, browser permissions, and DNS prefetching. HSTS is sent only over secure connections.
 
@@ -89,7 +91,9 @@ For planned API key rotation:
 3. Revoke the old key using `POST /api/v1/admin/api-keys/{id}/revoke`. A key cannot revoke itself. Revocation invalidates its associated sessions.
 4. Review `GET /api/v1/admin/audit` for unexpected activity.
 
-Changing `DEFAULT_ADMIN_API_KEY` **does not rotate an existing key**. It only initializes an empty key table. Changing `SESSION_SECRET` and restarting invalidates all cookie sessions but leaves API keys valid.
+Changing `DEFAULT_ADMIN_API_KEY` **does not rotate an existing key**. It only initializes an empty key table. **Lost administrator key:** run `npm run admin:key` on the computer that holds the database. The old key stops working and its sessions are closed.
+
+Earlier versions created an administrator key published in this repository. It no longer opens anything, and AEGIS replaces it at the next start ([ADR-026](adr/026-http-surface-hosts-proxies-admin-key.md)): give the new key to the scripts and MCP clients that used it. Changing `SESSION_SECRET` and restarting invalidates all cookie sessions but leaves API keys valid.
 
 ## Incident response
 

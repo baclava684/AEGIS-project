@@ -5,7 +5,9 @@ info:
   description: |
     REST API and MCP entry point of the AEGIS platform — autonomous financial intelligence and risk management (simulation only).
 
-    **Authentication** — reads are public. Every write requires:
+    **Authentication** — reads are public. With `REQUIRE_AUTH_FOR_PRIVATE_READS=true`, the portfolio, risk and journal
+    reads require `read:data` (401 without a key or session, 403 without the scope), the text of the notes in a company
+    page is replaced by `null` without `read:vault`, and the command center returns `portfolio_locked: true`. Every write requires:
     - a scoped API key (`Authorization: Bearer <key>` or `X-API-Key`), or
     - an `mrd_session` session cookie (HttpOnly, SameSite=Strict) opened via `POST /api/v1/auth/login`,
       together with the `X-Requested-With: aegis-spa` header for unsafe requests (anti-CSRF).
@@ -13,6 +15,9 @@ info:
     The local demo mode (`REQUIRE_AUTH_FOR_WRITES=false`) reopens writes without a key;
     administration endpoints and the MCP bridge always remain protected. Public briefs
     may include excerpts and HUMAN notes from the vault: protect network access if needed.
+
+    **Host names** — any name other than `localhost`, an IP address, `HOST`, `SITE_URL` or `ALLOWED_HOSTS` receives 421
+    (`code: unknown_host`) on every route.
 
     Manually entered prices are not attested and are excluded from calibration. Automatic
     resolution requires the exact trading session and a declarative attestation; the built-in live

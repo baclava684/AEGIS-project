@@ -1,12 +1,15 @@
 import http from 'node:http';
+import path from 'node:path';
 import { createAppContext, runBootstrap } from './app.js';
 import { isMain } from './cli/isMain.js';
 import { loadConfig } from './config.js';
 import { applyPendingRestore } from './db/pendingRestore.js';
 import { needsInitialLoad, runInitialLoad } from './db/realWorkspace.js';
 import { createAuthorizers } from './http/context.js';
+import { allowedHosts, hostName, isAllowedHost } from './http/hosts.js';
 import { getClientIp } from './http/request.js';
 import { HEAD_REQUEST, SECURITY_HEADERS, sendJson } from './http/responses.js';
+import { deliverAdminKey, ensureAdminKey } from './security/adminKey.js';
 import * as access from './routes/access.js';
 import * as admin from './routes/admin.js';
 import * as alerts from './routes/alerts.js';
@@ -41,7 +44,15 @@ const API_ROUTES = [auth, command, companies, forecasts, strategies, discord, po
 
 export function createHttpServer(ctx) {
   const { db, security, config } = ctx;
-  const { requireAuth, authorizeWrite, authorizeAdmin } = createAuthorizers({ security, config });
+  const authorizers = createAuthorizers({ security, config });
+
+  const hosts = allowedHosts(config); const refused = new Set();
+  /** Each unknown name is logged once, and only the first ones: the log is also written to the database. */
+  const refuseHost = (res, header) => {
+    const name = hostName(header) || 'malformed';
+    if (refused.size < 20 && !refused.has(name)) { refused.add(name); ctx.logger?.warn('Request refused: unknown host name. If it is yours, add it to ALLOWED_HOSTS.', { job: 'http', context: { host: name.slice(0, 120) } }); }
+    return sendJson(res, 421, { error: 'AEGIS does not answer to this host name. If it is yours, add it to ALLOWED_HOSTS, then restart AEGIS.', code: 'unknown_host' });
+  };
 
   const activeRequests = new Set();
   const handleRequest = async (req, res) => {
@@ -50,6 +61,8 @@ export function createHttpServer(ctx) {
     const rawMethod = req.method || 'GET';
     const method = rawMethod === 'HEAD' ? 'GET' : rawMethod;
     if (rawMethod === 'HEAD') res[HEAD_REQUEST] = true;
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
+    if (!isAllowedHost(req.headers.host, hosts)) return refuseHost(res, req.headers.host);
     let urlObj;
     try {
       if (!req.url?.startsWith('/') || req.url.startsWith('//')) throw new Error('invalid target');
@@ -57,12 +70,11 @@ export function createHttpServer(ctx) {
     } catch { return sendJson(res, 400, { error: 'Invalid URL.' }); }
     const pathname = urlObj.pathname;
 
-    for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
     const isSecure = Boolean(req.socket?.encrypted) || (config.trustProxy && req.headers['x-forwarded-proto'] === 'https');
     if (isSecure) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 
     // Contexte de requête transmis aux modules de routes (créé par requête, jamais partagé).
-    const c = { req, res, method, pathname, urlObj, ip: null, ctx, db, config, security, requireAuth, authorizeWrite, authorizeAdmin };
+    const c = { req, res, method, pathname, urlObj, ip: null, ctx, db, config, security, ...authorizers };
 
     try {
       if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && ctx.bootstrapStatus && ctx.bootstrapStatus !== 'ready') {
@@ -191,14 +203,22 @@ export async function shutdownServer(server, ctx, { timeoutMs = 30_000, jobGrace
 /**
  * Démarre l'instance : restauration en attente, contexte, écoute HTTP, puis bootstrap différé.
  * Utilisé par `npm start` et par l'application de bureau (`desktop/server-process.js`).
+ * `onAdminKey` : une clé d'administration vient d'être créée ou remplacée ; `file` la contient quand il n'y a pas de terminal.
  * `bootstrapDelayMs` laisse l'interface s'afficher avant les synchronisations de fond ; `jobGraceMs` : voir `shutdownServer`.
  */
-export async function startServer({ onPhase = () => {}, onExit = (code) => process.exit(code), port = null, bootstrapDelayMs = 0, jobGraceMs = undefined } = {}) {
+export async function startServer({ onPhase = () => {}, onAdminKey = () => {}, onExit = (code) => process.exit(code), port = null, bootstrapDelayMs = 0, jobGraceMs = undefined } = {}) {
   const overrides = port === null ? {} : { port };
   // Restauration demandée depuis l'application (page Opérations) : avant toute ouverture de la base.
   const restore = applyPendingRestore(loadConfig());
   const ctx = await createAppContext({ configOverrides: overrides, onPhase, skipBootstrapSync: true, skipRecovery: true, startScheduler: false });
   if (restore) ctx.security.audit({ actor: restore.requested_by || 'system', action: restore.applied ? 'database_restore_applied' : 'database_restore_failed', resource: 'database', details: restore });
+  const adminKey = ensureAdminKey(ctx.db, { configured: ctx.config.defaultAdminApiKey, deliver: (key, { reason }) => deliverAdminKey(key, { reason, dir: path.dirname(ctx.config.dbPath) }) });
+  if (adminKey) {
+    const { reason, file } = adminKey;
+    ctx.security.audit({ actor: 'system', action: `admin_key_${reason}`, resource: 'api_keys' });
+    ctx.logger.info(file ? `Administrator key ${reason}. It is in ${file}: copy it, then delete the file.` : `Administrator key ${reason}.`, { job: 'server' });
+    if (file) onAdminKey({ reason, file });
+  }
   ctx.bootstrapStatus = 'starting';
   const server = createHttpServer(ctx);
   let stopping = false;

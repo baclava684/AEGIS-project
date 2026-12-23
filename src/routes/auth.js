@@ -1,3 +1,4 @@
+import { PUBLIC_ADMIN_KEY } from '../config.js';
 import { readJsonBody } from '../http/request.js';
 import { sendJson } from '../http/responses.js';
 
@@ -12,7 +13,9 @@ export async function handle(c) {
     const session = security.createSessionForKey(typeof body.api_key === 'string' ? body.api_key.trim() : '', { userAgent: req.headers['user-agent'] ?? null, ip });
     if (!session) {
       security.audit({ actor: `ip:${ip}`, action: 'auth_login_failed', resource: 'session' });
-      return sendJson(res, 401, { error: 'API key invalid or revoked.' });
+      return sendJson(res, 401, { error: body.api_key === PUBLIC_ADMIN_KEY
+        ? 'This key was published with earlier versions: it no longer opens AEGIS and was replaced at startup. Lost the new one? Run npm run admin:key.'
+        : 'API key invalid or revoked.' });
     }
     security.audit({ actor: session.principal.actor, action: 'auth_login', resource: `session:${session.payload.jti.slice(0, 8)}`, details: { via: 'cookie' } });
     return sendJson(res, 200, {

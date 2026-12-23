@@ -3,7 +3,7 @@
  *
  * Une base vide reçoit uniquement :
  * - les pondérations initiales du modèle (paramètres, pas des données de marché) ;
- * - la clé propriétaire initiale (DEFAULT_ADMIN_API_KEY), si aucune clé n'existe ;
+ * - la clé propriétaire initiale (DEFAULT_ADMIN_API_KEY si elle est définie, sinon `security/adminKey.js`), si aucune clé n'existe ;
  * - la liste de suivi déclarée dans `config/watchlist.json` (identités vérifiables : ticker, ISIN,
  *   secteur, devise), source `user:watchlist`.
  * Cours, dividendes, fondamentaux, actualités et macro viennent ensuite des sources live.
@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hashApiKey, initializeLayerWeights } from './seed.js';
+import { initializeLayerWeights, insertInitialAdminKey } from './seed.js';
 
 const DEFAULT_WATCHLIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'config', 'watchlist.json');
 const TICKER_RE = /^[A-Z0-9][A-Z0-9.-]{0,29}$/;
@@ -43,10 +43,7 @@ export function readWatchlist(file = DEFAULT_WATCHLIST) {
 export function initializeRealWorkspace(db, { adminApiKey, watchlistFile = DEFAULT_WATCHLIST } = {}) {
   initializeLayerWeights(db);
   const now = new Date().toISOString();
-  if (adminApiKey && db.prepare('SELECT COUNT(*) AS c FROM api_keys').get().c === 0) {
-    db.prepare('INSERT INTO api_keys (id, name, key_hash, scopes_json, active, created, role) VALUES (?, ?, ?, ?, 1, ?, ?)')
-      .run('key_default_admin', 'Initial administrator', hashApiKey(adminApiKey), JSON.stringify(['admin:jobs', 'admin:owner']), now, 'owner');
-  }
+  if (adminApiKey && db.prepare('SELECT COUNT(*) AS c FROM api_keys').get().c === 0) insertInitialAdminKey(db, adminApiKey);
   const companies = readWatchlist(watchlistFile);
   const insert = db.prepare(`INSERT OR IGNORE INTO companies
     (id, ticker, name, sector, country, currency, market_cap, employees, description, isin, watchlist, aliases_json, source, schema_version, created, updated)

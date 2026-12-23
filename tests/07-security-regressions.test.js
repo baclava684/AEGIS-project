@@ -395,7 +395,7 @@ test('MCP stdio : sans AEGIS_API_KEY → code 2 ; avec clé → initialize + too
   assert.equal(badKeyCode, 2, 'une clé inconnue doit être refusée avant bootstrap');
   assert.equal(fs.existsSync(path.join(tmp, 'mcp.db')), false, 'une clé invalide ne doit pas créer la base');
 
-  const withKey = spawn(process.execPath, [script], { env: { ...env, AEGIS_API_KEY: 'mrd_dev_admin_key_replace_in_prod' }, stdio: ['pipe', 'pipe', 'pipe'] });
+  const withKey = spawn(process.execPath, [script], { env: { ...env, AEGIS_API_KEY: process.env.DEFAULT_ADMIN_API_KEY }, stdio: ['pipe', 'pipe', 'pipe'] });
   const lines = [];
   withKey.stdout.on('data', (d) => lines.push(...String(d).split('\n').filter(Boolean)));
   const send = (obj) => withKey.stdin.write(`${JSON.stringify(obj)}\n`);

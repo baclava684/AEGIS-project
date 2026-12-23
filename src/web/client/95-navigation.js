@@ -31,7 +31,9 @@
       if (match) await match[1](match[0]);
       else renderNotFound();
     } catch (err) {
-      if (mine === navigationId) root.innerHTML = errorCard(err);
+      // Lectures privées protégées sur cette installation : on propose de se connecter, ce n'est pas une panne.
+      const title = navLinks.find((link) => link.getAttribute('href') === owner)?.textContent || '';
+      if (mine === navigationId) root.innerHTML = err?.status === 401 ? authGate(esc(title), t('cc.private')) : errorCard(err);
     }
     // Première page affichée avec ses données : l'application de bureau attend ce signal pour lever l'écran de lancement.
     if (mine === navigationId) document.documentElement.setAttribute('data-ready', '1');

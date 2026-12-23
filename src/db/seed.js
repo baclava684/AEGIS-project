@@ -31,6 +31,12 @@ export function hashApiKey(rawKey) {
   return crypto.createHash('sha256').update(String(rawKey)).digest('hex');
 }
 
+/** First key of an installation: the only one able to issue other administrator keys (migration 016). */
+export function insertInitialAdminKey(db, key, { id = 'key_default_admin' } = {}) {
+  db.prepare("INSERT INTO api_keys (id, name, key_hash, scopes_json, active, created, role) VALUES (?, 'Initial administrator', ?, ?, 1, ?, 'owner')")
+    .run(id, hashApiKey(key), JSON.stringify(['admin:jobs', 'admin:owner']), new Date().toISOString());
+}
+
 /** Initialisation des seuls paramètres du modèle, sans aucune donnée de démonstration. */
 export function initializeLayerWeights(db) {
   const now = new Date().toISOString();
@@ -40,7 +46,7 @@ export function initializeLayerWeights(db) {
   for (const layer of DEFAULT_LAYERS) insert.run(`lw_${layer.layer}_neutre`, layer.layer, layer.weight, layer.weight, layer.decay_days, now, now, now);
 }
 
-export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_prod' } = {}) {
+export function seedDatabase(db, { adminApiKey = '' } = {}) {
   const now = '2026-12-01T07:00:00+01:00';
   const source = 'seed:aegis-demo-2026';
 
@@ -326,7 +332,7 @@ export function seedDatabase(db, { adminApiKey = 'mrd_dev_admin_key_replace_in_p
       INSERT OR IGNORE INTO api_keys (id, name, key_hash, scopes_json, active, created)
       VALUES (?, ?, ?, ?, 1, ?)
     `);
-    insKey.run(
+    if (adminApiKey) insKey.run(
       'key_default_admin',
       'Local Dev Admin Key',
       hashApiKey(adminApiKey),

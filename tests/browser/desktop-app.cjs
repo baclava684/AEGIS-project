@@ -208,6 +208,20 @@ const win = (app, fn, arg) => app.evaluate(({ BrowserWindow }, [src, a]) => new 
     await closeAll(n);
     step('premier lancement : dossier choisi, clé unique, base créée');
   }
+
+  // 15. Dossier d'une version antérieure, avec la clé publiée dans le dépôt : remplacée, montrée une fois, l'ancienne n'ouvre plus rien.
+  const before = home('ancien'); const published = 'mrd_dev_admin_key_replace_in_prod'; fs.rmSync(path.join(before, 'data', 'aegis.db'), { force: true });
+  fs.writeFileSync(path.join(before, '.env'), fs.readFileSync(path.join(before, '.env'), 'utf8').replace(KEY, published));
+  const src = (file) => JSON.stringify(require('node:url').pathToFileURL(path.resolve(__dirname, '../../src', file)).href);
+  const made = spawnSync('node', ['--no-warnings', '--input-type=module', '-e', `import { openDatabase } from ${src('db/database.js')}; import { migrateUp } from ${src('db/migrator.js')}; import { seedDatabase } from ${src('db/seed.js')};
+    const db = openDatabase(${JSON.stringify(path.join(before, 'data', 'aegis.db'))}); migrateUp(db); seedDatabase(db, { adminApiKey: '${published}' }); db.close();`], { encoding: 'utf8' }); assert.equal(made.status, 0, made.stderr);
+  const k = await start({ data: 'ud5', aegisHome: before, settings: { intro: 'none' } }); await k.app.evaluate(({ dialog }) => { dialog.showMessageBox = async (_w, o) => { globalThis.keyNotice = o; return { response: 1 }; }; });
+  await k.launched(); const notice = await until(() => k.app.evaluate(() => globalThis.keyNotice), 'clé remplacée annoncée'); assert.match(notice.message, /was replaced/);
+  const file = path.join(before, 'data', 'admin-key.txt'); assert.ok(notice.detail.includes(file)); const fresh = /^mrd_[0-9a-f]{48}$/m.exec(fs.readFileSync(file, 'utf8'))[0];
+  const admin = async (key) => (await fetch('http://127.0.0.1:3217/api/v1/admin/jobs', { headers: { Authorization: `Bearer ${key}` } })).status;
+  assert.equal(await admin(fresh), 200); assert.equal(await admin(published), 401); assert.ok(!fs.readFileSync(path.join(k.userData, 'logs', 'aegis.log'), 'utf8').includes(fresh), 'jamais dans le journal');
+  await closeAll(k); step('clé publiée d’une ancienne version : remplacée et annoncée');
+
   fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   console.log(`\n${done.length} parcours réussis.`);
 })().catch((err) => { console.error(err); process.exit(1); });

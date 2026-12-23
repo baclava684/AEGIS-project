@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = path.join(REPO_ROOT, 'src', 'mcp', 'server.js');
-const ADMIN_KEY = 'mrd_dev_admin_key_replace_in_prod';
+const ADMIN_KEY = process.env.DEFAULT_ADMIN_API_KEY;
 
 function baseEnv(tmp) {
   return {

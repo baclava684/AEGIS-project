@@ -1,3 +1,5 @@
+import net from 'node:net';
+
 // ---------------------------------------------------------------------------
 // Lecture de la requête : corps JSON borné, IP cliente, pagination stricte.
 // ---------------------------------------------------------------------------
@@ -44,16 +46,20 @@ export async function readJsonBody(req, maxBytes = 256 * 1024) {
   });
 }
 
+/** Address written by a proxy. Some add the port: kept, it would give a new quota to each connection. */
+function forwardedAddress(entry = '') {
+  const [, v6, v4] = /^(?:\[([^\]]+)\](?::\d+)?|(\d+(?:\.\d+){3}):\d+)$/.exec(entry) || [];
+  const address = v6 || v4 || entry;
+  return net.isIP(address) ? address : null;
+}
+
 /**
- * IP cliente. `X-Forwarded-For` n'est honoré QUE si `TRUST_PROXY=true` (reverse proxy déclaré) :
- * sinon n'importe quel client forge l'en-tête et contourne le rate-limit par IP.
+ * Client address, used by the limits. Each proxy adds the address it saw at the END of `X-Forwarded-For`: only the last `trustProxy` entries
+ * come from trusted proxies, everything before them is written by the client. A missing or unreadable entry falls back to the connection.
  */
-export function getClientIp(req, trustProxy = false) {
-  if (trustProxy) {
-    const fwd = req.headers['x-forwarded-for'];
-    if (typeof fwd === 'string' && fwd.trim()) return fwd.split(',')[0].trim();
-  }
-  return req.socket?.remoteAddress || 'unknown';
+export function getClientIp(req, trustProxy = 0) {
+  const proxies = Number(trustProxy) || 0; const chain = String(req.headers['x-forwarded-for'] ?? '').split(',').map((entry) => entry.trim()).filter(Boolean);
+  return (proxies > 0 && forwardedAddress(chain[chain.length - proxies])) || req.socket?.remoteAddress || 'unknown';
 }
 
 /** Pagination stricte : `limit` (≥ 1, plafonné) et `offset` (≥ 0) doivent être des entiers. */

@@ -26,6 +26,8 @@ const TEXTS = {
   'folder.refused': ['Ce dossier ne peut pas être utilisé', 'This folder cannot be used'], 'folder.refusedBody': ['AEGIS doit pouvoir y écrire. Choisissez un autre dossier.', 'AEGIS must be able to write to it. Choose another folder.'],
   'key.title': ['Votre clé d’administration est prête', 'Your administration key is ready'],
   'key.body': ['Elle ouvre une session dans Système > Administration. Elle est enregistrée ici :\n{file}', 'It opens a session in System > Administration. It is saved here:\n{file}'],
+  'keyReplaced.title': ['Votre clé d’administration a été remplacée', 'Your administration key was replaced'],
+  'keyReplaced.body': ['L’ancienne était publiée avec AEGIS : elle ne fonctionne plus. La nouvelle ouvre une session dans Système > Administration. Copiez-la, puis supprimez ce fichier :\n{file}', 'The old one was published with AEGIS and no longer works. The new one opens a session in System > Administration. Copy it, then delete this file:\n{file}'],
   'key.copy': ['Copier la clé', 'Copy key'], close: ['Fermer', 'Close'],
   'tray.tip': ['AEGIS — collecte active', 'AEGIS — collecting data'], 'tray.open': ['Ouvrir AEGIS', 'Open AEGIS'],
   'bg.title': ['AEGIS reste actif', 'AEGIS is still running'],

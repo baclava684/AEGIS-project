@@ -43,6 +43,7 @@
     "desktop:install": "bash scripts/install-desktop-shortcut.sh",
     "verify:all": "npm run check:syntax && npm run check:client && npm run check:brand && npm run check:secrets && npm run check:lint && npm run check:contracts && npm run check:bias && npm run test:coverage && npm run build && npm run smoke",
     "db:retention-report": "node scripts/db-retention-report.js",
+    "admin:key": "node scripts/admin-key.js",
     "db:backup": "node scripts/db-backup.js",
     "db:restore": "node scripts/db-restore.js",
     "db:verify-backup": "node scripts/db-verify-backup.js",

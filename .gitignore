@@ -4,6 +4,7 @@
 
 # Runtime database, local vault & backups
 data/*.db
+data/admin-key.txt
 data/*.db-shm
 data/*.db-wal
 data/*.db.*

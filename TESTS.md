@@ -8,6 +8,8 @@
 - Real desktop application: `tests/browser/desktop-app.cjs` (17 journeys, including calculations and a backup in the installed application), replayed on the installed packages by `.github/workflows/desktop.yml`.
 - Optional browser check: `tests/browser/aegis-pages.cjs` (36 pages, 1440 and 390 px, dark and light, axe WCAG 2.2 AA,
   then order, refusal, cancellation, suspension, stop, resume, policy, activation). Run it on a **copy** of the database.
+- Test 138: foreign host names, one and two proxies, forged headers. Test 139: published administrator key replaced, random key given once, never logged.
+- Test 140: with `REQUIRE_AUTH_FOR_PRIVATE_READS=true`, no route of `openapi.yaml` returns private data without a session.
 - Evidence: `docs/verification/aegis-pages-browser.json`.
 
 ## Commands
