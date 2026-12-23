@@ -1,0 +1,155 @@
+{
+ "generator": "scripts/reference/arch_spa_reference.py",
+ "arch": "9.0.0",
+ "block_length": 5,
+ "cases": [
+  {
+   "name": "no signal",
+   "seed": 11,
+   "observations": 250,
+   "candidates": [
+    {
+     "mean": 0.0,
+     "volatility": 0.01
+    },
+    {
+     "mean": 0.0,
+     "volatility": 0.01
+    },
+    {
+     "mean": 0.0,
+     "volatility": 0.01
+    },
+    {
+     "mean": 0.0,
+     "volatility": 0.01
+    },
+    {
+     "mean": 0.0,
+     "volatility": 0.01
+    }
+   ],
+   "p_value": 0.5793
+  },
+  {
+   "name": "one good candidate",
+   "seed": 12,
+   "observations": 250,
+   "candidates": [
+    {
+     "mean": 0.0025,
+     "volatility": 0.01
+    },
+    {
+     "mean": 0.0,
+     "volatility": 0.01
+    },
+    {
+     "mean": 0.0,
+     "volatility": 0.01
+    },
+    {
+     "mean": 0.0,
+     "volatility": 0.01
+    },
+    {
+     "mean": 0.0,
+     "volatility": 0.01
+    }
+   ],
+   "p_value": 0.0774
+  },
+  {
+   "name": "one good candidate among bad and volatile ones",
+   "seed": 12,
+   "observations": 250,
+   "candidates": [
+    {
+     "mean": 0.0025,
+     "volatility": 0.01
+    },
+    {
+     "mean": 0.0,
+     "volatility": 0.01
+    },
+    {
+     "mean": 0.0,
+     "volatility": 0.01
+    },
+    {
+     "mean": -0.006,
+     "volatility": 0.03
+    },
+    {
+     "mean": -0.006,
+     "volatility": 0.03
+    },
+    {
+     "mean": -0.006,
+     "volatility": 0.03
+    },
+    {
+     "mean": -0.006,
+     "volatility": 0.03
+    },
+    {
+     "mean": -0.006,
+     "volatility": 0.03
+    },
+    {
+     "mean": -0.006,
+     "volatility": 0.03
+    },
+    {
+     "mean": -0.006,
+     "volatility": 0.03
+    },
+    {
+     "mean": -0.006,
+     "volatility": 0.03
+    },
+    {
+     "mean": -0.006,
+     "volatility": 0.03
+    },
+    {
+     "mean": -0.006,
+     "volatility": 0.03
+    },
+    {
+     "mean": -0.006,
+     "volatility": 0.03
+    },
+    {
+     "mean": -0.006,
+     "volatility": 0.03
+    }
+   ],
+   "p_value": 0.0258
+  },
+  {
+   "name": "only bad candidates",
+   "seed": 13,
+   "observations": 250,
+   "candidates": [
+    {
+     "mean": -0.006,
+     "volatility": 0.03
+    },
+    {
+     "mean": -0.006,
+     "volatility": 0.03
+    },
+    {
+     "mean": -0.006,
+     "volatility": 0.03
+    },
+    {
+     "mean": -0.006,
+     "volatility": 0.03
+    }
+   ],
+   "p_value": 0.7728
+  }
+ ]
+}

@@ -110,6 +110,7 @@ async function runOne({ seed, matched, strict = true, predictive = false }) {
         ?.filter((item) => item.checks?.fdr_significant && item.checks?.positive_rank_ic).length ?? 0,
       pbo: summary.independent_validation?.pbo?.pbo ?? null,
       reality_check_p: summary.independent_validation?.reality_check?.p_value ?? null,
+      spa_p: summary.independent_validation?.superior_predictive_ability?.p_value ?? null,
       error: null,
     };
   } catch (err) {

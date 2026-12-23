@@ -21,6 +21,7 @@ import { createStandardFeatureRegistry, buildFeatureDataset, FeatureCache } from
 import { assignFinalHoldout, assignValidationWindow, panelWalkForwardSplits, assertSplitIntegrity, HoldoutVault } from './validation.js';
 import { SearchSpace, configHash, successiveHalving, nsga2, randomSearch } from './search.js';
 import { falseDiscoveryRate, probabilityOfBacktestOverfitting, whiteRealityCheck } from './statistics.js';
+import { superiorPredictiveAbility } from './spa.js';
 import { ResearchStore } from './store.js';
 import { DiscoveryEvaluator, OBJECTIVE_DIRECTIONS, objectiveRecord, compactMetrics, compactObjectives, purgedDevelopmentIndices, dailyLongShortReturns, alignSeries } from './evaluator.js';
 
@@ -785,11 +786,13 @@ export class DiscoveryEngine {
     const series = completed.map((item) => dailyLongShortReturns(item.evaluation.predictions));
     let pbo = null;
     let realityCheck = null;
+    let spa = null; // reported next to the Reality Check, never used to accept or reject (ADR-040)
     if (completed.length >= 2) {
       const aligned = alignSeries(series);
       if (aligned.dates.length >= 8) {
         try { pbo = probabilityOfBacktestOverfitting(aligned.matrix, { partitions: 4, metric: 'sharpe' }); } catch (error) { pbo = { error: String(error.message || error) }; }
         try { realityCheck = whiteRealityCheck(aligned.matrix, { blockLength: 5, iterations: 1000, seed: this.config.seed }); } catch (error) { realityCheck = { error: String(error.message || error) }; }
+        try { spa = superiorPredictiveAbility(aligned.matrix, { blockLength: 5, iterations: 1000, seed: this.config.seed }); } catch (error) { spa = { error: String(error.message || error) }; }
       }
     }
     const validated = [];
@@ -809,6 +812,7 @@ export class DiscoveryEngine {
         checks,
         pbo: pbo ? { pbo: pbo.pbo, combinations: pbo.combinations, interpretation: pbo.interpretation } : null,
         reality_check: realityCheck ? { p_value: realityCheck.p_value, significant_at_95: realityCheck.significant_at_95 } : null,
+        superior_predictive_ability: spa ? { p_value: spa.p_value ?? null, informative_only: true } : null,
         checks_computable: { pbo: Number.isFinite(pbo?.pbo), reality_check: Number.isFinite(realityCheck?.p_value), required: validationConfig.requireComputableChecks === true },
         decision: passed ? 'validated' : 'rejected',
       };
@@ -825,7 +829,7 @@ export class DiscoveryEngine {
       if (position >= 0) evaluations[position] = { ...item, validation };
     }
     if (runId) this.store.saveCheckpoint(runId, 'independent_validation', { status: 'completed', tested: completed.length, validated: validated.length });
-    return { tested: completed.length, failed: evaluations.length - completed.length, validated, evaluations, fdr, pbo, realityCheck, trialCount };
+    return { tested: completed.length, failed: evaluations.length - completed.length, validated, evaluations, fdr, pbo, realityCheck, spa, trialCount };
   }
 
   async evaluateFinalHoldout({ prepared, evaluator, candidate, candidateId = null }) {
@@ -1045,6 +1049,7 @@ export class DiscoveryEngine {
         fdr: { method: validation.fdr.method, tested: validation.fdr.tested, rejected: validation.fdr.rejected },
         pbo: validation.pbo ? { pbo: validation.pbo.pbo, combinations: validation.pbo.combinations, interpretation: validation.pbo.interpretation } : null,
         reality_check: validation.realityCheck ? { p_value: validation.realityCheck.p_value, significant_at_95: validation.realityCheck.significant_at_95 } : null,
+        superior_predictive_ability: validation.spa ? { p_value: validation.spa.p_value ?? null, informative_only: true } : null,
         evaluations: validation.evaluations.map((item) => ({
           experiment_id: item.experimentId,
           candidate: item.candidate,
