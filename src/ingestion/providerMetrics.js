@@ -103,7 +103,7 @@ export function computeReliabilityScore(metric, {
   }
 
   const score = Math.round(Math.max(0, Math.min(100, successPts + latencyPts + quotaPts + breakerPts + freshnessPts)));
-  const cacheHitRatePct = total > 0 ? Math.round(((metric?.requests_304 || 0) / total) * 100) : 0;
+  const cacheHitRatePct = total > 0 ? Math.round(((metric?.requests_304 || 0) / total) * 100) : null;
   return {
     score,
     success_rate_pct: total > 0 ? Number(((ok / total) * 100).toFixed(1)) : null,
@@ -144,7 +144,8 @@ export function buildProviderHealthSummary({ db, providers = null, ingestion = n
       docs_url: p.docs_url,
       signup_url: p.signup_url,
       breaker_state: breakerState,
-      reliability_score: rel.score,
+      // Without a single call the score is only the neutral value that helps to choose a source: it is not a measure, so it is not shown.
+      reliability_score: m?.requests_total > 0 ? rel.score : null,
       success_rate_pct: rel.success_rate_pct,
       ewma_latency_ms: rel.ewma_latency_ms,
       cache_304_rate_pct: rel.cache_304_rate_pct,
@@ -166,7 +167,7 @@ export function buildProviderHealthSummary({ db, providers = null, ingestion = n
       cache_hits: cache.hits,
     };
   });
-  list.sort((a, b) => (a.priority - b.priority) || (b.reliability_score - a.reliability_score) || a.name.localeCompare(b.name));
+  list.sort((a, b) => (a.priority - b.priority) || ((b.reliability_score ?? -1) - (a.reliability_score ?? -1)) || a.name.localeCompare(b.name));
   return {
     generated_at: now.toISOString(),
     total_providers: list.length,

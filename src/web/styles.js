@@ -161,6 +161,10 @@ export const APP_CSS = `
     .c-page-head__actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
     .c-grid-4 { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; }
     .c-grid-3 { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; }
+    /* Tableaux côte à côte : une colonne de moins plutôt qu'un tableau coupé. */
+    .c-grid-tables { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 350px), 1fr)); gap:12px; align-items:start; }
+    .c-grid-tables > * { min-width:0; }
+    .u-nowrap { white-space:nowrap; }
     .c-grid-2 { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; }
     .c-asym { display:grid; grid-template-columns:minmax(0,7fr) minmax(0,5fr); gap:12px; align-items:start; }
     /* Centre de commande : un seul quadrillage, panneaux de même hauteur par rangée, quatre colonnes dès que l’écran le permet. */
@@ -298,6 +302,7 @@ export const APP_CSS = `
     #app-main a:not([class]) { color:var(--text-hi); text-decoration:underline; text-underline-offset:.15em; }
     .c-table { width:100%; border-collapse:collapse; font-size:13px; }
     .c-table th, .c-table td { padding:7px 14px; text-align:left; border-bottom:1px solid var(--line-subtle); }
+    .c-table--tight th, .c-table--tight td { padding-left:9px; padding-right:9px; }
     .c-table tbody tr:last-child > * { border-bottom:0; }
     .c-table thead th { background:transparent; font-family:var(--font-ui); font-size:12px; font-weight:400; color:var(--text-low); white-space:nowrap; border-bottom:1px solid var(--line-base); }
     .c-table tbody th { font-weight:500; color:var(--text-hi); }

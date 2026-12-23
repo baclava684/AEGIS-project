@@ -208,6 +208,12 @@ test('Quotas horaires & réserve de priorité (20 %) + score de fiabilité', () 
     const sBad = computeReliabilityScore({ requests_total: 10, requests_ok: 2, requests_304: 0, ewma_latency_ms: 4800, last_ok_at: null }, { quotaHeadroomPct: 0, breakerState: 'OPEN', now: t });
     assert.ok(sGood.score >= 85);
     assert.ok(sBad.score <= 30);
+    // A source never called has no reliability to show. The neutral score only helps to choose between sources.
+    const summary = buildProviderHealthSummary({ db, providers: { list: () => ['tiingo', 'never_called'].map((id) => ({ id, name: id, sources: [], auth_type: 'none' })) }, now: t });
+    const [called, never] = ['tiingo', 'never_called'].map((id) => summary.providers.find((x) => x.id === id));
+    assert.ok(called.reliability_score > 0 && called.requests_total === 1);
+    assert.deepEqual([never.reliability_score, never.cache_304_rate_pct, never.success_rate_pct, never.ewma_latency_ms, never.requests_total], [null, null, null, null, 0]);
+    assert.ok(computeReliabilityScore(null).score > 0);
   } finally {
     close();
   }
