@@ -50,6 +50,15 @@
   const storedText = (value) => (I18N[locale] || {})[`value.${value}`] ?? value ?? '';
   const storedLabel = (value) => esc(storedText(value));
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // The only way to link to another site. An address without credentials, in https (or http on request), and on one of `hosts` when they are known.
+  // `label` is HTML, already escaped. Otherwise `otherwise` is shown: an address that is not usable never becomes a link.
+  const externalLink = (url, label, { hosts = null, http = false, otherwise = '' } = {}) => {
+    let target;
+    try { target = new URL(url); } catch { return otherwise; }
+    const protocol = target.protocol === 'https:' || (http && target.protocol === 'http:');
+    return protocol && !target.username && !target.password && (!hosts || hosts.includes(target.hostname))
+      ? `<a href="${esc(target.href)}" target="_blank" rel="noopener noreferrer">${label}</a>` : otherwise;
+  };
   const dateFr = (iso) => {
     if (!iso) return null;
     const d = new Date(iso);
