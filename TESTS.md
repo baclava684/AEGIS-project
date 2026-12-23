@@ -5,7 +5,8 @@
 - Tests 122 to 128: decision, risk, simulation, registry and study, API, identity, open-source methods.
 - Test 131: no empty database beside existing data. Test 133: complete demo, computed by the real engines and always labelled as demo.
 - Test 129: navigation, launch screen, isolation, data folder, grouped synchronization.
-- Real desktop application: `tests/browser/desktop-app.cjs` (17 journeys, including calculations and a backup in the installed application), replayed on the installed packages by `.github/workflows/desktop.yml`.
+- Real desktop application: `tests/browser/desktop-app.cjs` (17 journeys, including calculations and a backup in the installed application), replayed on the installed packages by `.github/workflows/desktop.yml` for every pull request and every commit of `main`.
+- Tests 136 and 137: a commit whose checks failed is never offered to installed applications, going back works, `stable` only moves forward.
 - Optional browser check: `tests/browser/aegis-pages.cjs` (36 pages, 1440 and 390 px, dark and light, axe WCAG 2.2 AA,
   then order, refusal, cancellation, suspension, stop, resume, policy, activation). Run it on a **copy** of the database.
 - Evidence: `docs/verification/aegis-pages-browser.json`.

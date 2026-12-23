@@ -28,7 +28,7 @@ This document lets any authorized AI understand, modify and test AEGIS **without
 | Simulated order | `src/paper/`; transitions in `orders.js` |
 | Brand and colors | `src/web/brand.js`, `THEME_TOKENS` in `src/web/styles.js`, then `npm run build:brand` |
 | Menu page | `src/web/navigation.js` (once only), in addition to the route |
-| Desktop application | `desktop/`; launch step = a real `onPhase()` in `src/app.js` + one line in `launch.js`; native text = `desktop/strings.js` (French and English). Installed applications follow `main`: every merge reaches them. Increase `aegis.shell` in `desktop/package.json` and `SHELL` in `desktop/boot.js` if a change needs a new installer (Electron, `boot.js`) |
+| Desktop application | `desktop/`; launch step = a real `onPhase()` in `src/app.js` + one line in `launch.js`; native text = `desktop/strings.js` (French and English). Installed applications follow `stable`, which the Delivery workflow moves to each commit of `main` whose checks are all green (ADR-025): every green merge reaches them. Increase `aegis.shell` in `desktop/package.json` and `SHELL` in `desktop/boot.js` if a change needs a new installer (Electron, `boot.js`) |
 | Promo video of the README | `promo/` (separate Remotion package, see `promo/README.md`); never shipped in the application or the Docker image |
 | New CLI command (read-only) | `src/cli/aegis.js` (`COMMANDS`) + `docs/CLI.md` + `tests/115-cli.test.js` |
 

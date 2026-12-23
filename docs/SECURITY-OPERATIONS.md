@@ -167,8 +167,20 @@ two-context browser scenario: `tests/browser/multi-pc.cjs`.
 
 ## Automatic updates of the desktop application
 
-The installed application runs the code of the `main` branch ([ADR-024](adr/024-automatic-updates.md)). **Whoever can write to `main` can run code
-on every computer that follows it.** Protect that branch: two-factor authentication for every account with write access, and a review before
-each merge. Turn updates off in **Settings > Desktop application** where this is not acceptable.
+The installed application runs the code of the `stable` branch, which the "Delivery" workflow moves to each commit of `main` whose checks are all
+green ([ADR-025](adr/025-only-checked-versions-are-delivered.md)). The checks stop mistakes, not an attacker: **whoever can write to the
+repository can run code on every computer that follows it.** Protect both branches:
+
+- two-factor authentication for every account with write access;
+- `main`: a pull request, a review and green checks before each merge;
+- `stable`: no force push, no deletion. Do not require a pull request on it, the workflow could no longer move it.
+
+**A bad version was delivered?** Merge a revert into `main`: it is delivered like any change. Meanwhile, moving `stable` back to the last good
+commit protects the computers that do not have the bad version yet.
+
+**The history of `main` was rewritten?** The workflow refuses to move `stable`, which no longer leads to `main`. Point `stable` by hand, once, to
+the last green commit of the new `main`.
+
+Turn updates off in **Settings > Desktop application** where this is not acceptable.
 
 Git checks the server certificate and the integrity of each commit. AEGIS runs it without the hooks of the user and never reads a credential.
