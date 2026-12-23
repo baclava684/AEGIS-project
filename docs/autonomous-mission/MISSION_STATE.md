@@ -23,11 +23,11 @@
 
 ## Current phase
 
-First cycle done, second under way. `main` is at `736a7c2`; its delivery was running at the time of writing.
+Second cycle. `main` is at `1cc8031`. The owner is active: they merged 83, 90, 91 and 93 themselves on 2026-12-23 around 22:40 UTC.
 
-- **Waiting for the owner:** PR 83 (risk rule).
-- **Waiting for CI, then to merge:** PR 92.
-- **Dependabot:** PR 90 (`@types/node` 26) must not be merged, AEGIS runs on Node 22: an `ignore` rule is to be added. PR 91 (`promo/`) needs a test render.
+- **To merge when every CI job is green:** PR 94 (tables), PR 96 (documentation).
+- **Waiting for the owner's decision:** PR 95. It undoes PR 90, which they merged (`@types/node` 26 on Node 22).
+- Never run the browser checks and the full test suite at the same time: three tests fail from the load alone.
 
 ## Tools of this session
 

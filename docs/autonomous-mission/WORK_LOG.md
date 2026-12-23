@@ -10,3 +10,5 @@
 - A first correction of the unstable test was wrong: measured, it still failed 11 times of 50. The real cause was the compression of the answers.
 - Real-size timing of 68 routes and 13 jobs. Two of my measuring methods were wrong and were replaced before any conclusion.
 - Pull request 92: one failing stock stopped the forecasts of the others.
+- Pages opened at real size with a portfolio, on three widths. Pull request 93: dates one day early in America. Pull request 94: score without a measure, cut tables.
+- Mistake: browser checks run together with the full suite. Three tests failed from the load; confirmed by three clean runs alone.

@@ -2,14 +2,20 @@
 
 | PR | Subject | State |
 |---|---|---|
-| [83](https://github.com/baclava684/AEGIS-project/pull/83) | Correlation limit: unmeasured holdings and pending purchases | Open, for the owner (risk rule), CI green |
+| [83](https://github.com/baclava684/AEGIS-project/pull/83) | Correlation limit: unmeasured holdings and pending purchases | Merged by the owner |
 | [84](https://github.com/baclava684/AEGIS-project/pull/84) | Movers, signals and data quality no longer read every bar | Merged |
 | [85](https://github.com/baclava684/AEGIS-project/pull/85) | Risk page checked out of sample | Merged |
 | [86](https://github.com/baclava684/AEGIS-project/pull/86) | News: links that open, Atom articles, readable accents | Merged |
 | [87](https://github.com/baclava684/AEGIS-project/pull/87) | One function builds every link to another site (TD-A1) | Merged |
 | [88](https://github.com/baclava684/AEGIS-project/pull/88) | Fix a test that failed at random | Merged |
 | [89](https://github.com/baclava684/AEGIS-project/pull/89) | Docker image: clean stop, read-only program, built and scanned | Merged |
-| [92](https://github.com/baclava684/AEGIS-project/pull/92) | One failing stock no longer stops the forecasts of the others | Open, waiting for CI |
+| [92](https://github.com/baclava684/AEGIS-project/pull/92) | One failing stock no longer stops the forecasts of the others | Merged |
+| [93](https://github.com/baclava684/AEGIS-project/pull/93) | Dates are the same day in every time zone | Merged by the owner |
+| [94](https://github.com/baclava684/AEGIS-project/pull/94) | No score without a measure, Movers tables that fit | Open, waiting for CI |
+| [95](https://github.com/baclava684/AEGIS-project/pull/95) | Types of Node 22 | Open, for the owner: undoes PR 90 |
+| [96](https://github.com/baclava684/AEGIS-project/pull/96) | Architecture document up to date | Open, waiting for CI |
+
+Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 
 ## Failed checks and their cause
 
