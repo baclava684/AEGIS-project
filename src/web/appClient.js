@@ -69,6 +69,11 @@
   };
   // A session, an ex-dividend date or a deadline is a day, not an instant: JavaScript reads it as midnight UTC, which is the day before in America.
   // It is written in UTC, so that it stays the same day everywhere. An instant is written in the time zone of the reader.
+  /** Today for the market, as the server counts it: neither the day in UTC, late every night in Paris, nor the day of the reader's computer. */
+  const marketToday = (now = new Date()) => {
+    const part = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: config.timezone || 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now).map((p) => [p.type, p.value]));
+    return `${part.year}-${part.month}-${part.day}`;
+  };
   const isDay = (iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso);
   const dateFr = (iso) => {
     if (!iso) return null;
@@ -2087,7 +2092,7 @@
 
   async function renderCalendar({ all = false } = {}) {
     const data = await api('/api/v1/calendar');
-    const today = new Date().toISOString().slice(0, 10);
+    const today = marketToday();
     const upcoming = data.dividends.filter((d) => d.ex_date && d.ex_date >= today);
     const past = data.dividends.filter((d) => !d.ex_date || d.ex_date < today).reverse();
     const shown = all ? past : past.slice(0, 40);
@@ -2905,7 +2910,7 @@
   async function renderDividends(state = {}) {
     const tab = ['yields', 'month'].includes(state.tab) ? state.tab : 'calendar';
     // Mois affiché (AAAA-MM) : mois courant par défaut ; la grille ne montre que des ex-dates stockées, jamais estimées.
-    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(state.month || '') ? state.month : new Date().toISOString().slice(0, 7);
+    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(state.month || '') ? state.month : marketToday().slice(0, 7);
     const [monthYear, monthIndex] = month.split('-').map(Number);
     const monthDays = new Date(Date.UTC(monthYear, monthIndex, 0)).getUTCDate();
     const shiftMonth = (delta) => { const d = new Date(Date.UTC(monthYear, monthIndex - 1 + delta, 1)); return d.toISOString().slice(0, 7); };
@@ -2976,7 +2981,7 @@
     const cells = [...Array(firstWeekday).fill(null), ...Array.from({ length: monthDays }, (_, i) => i + 1)];
     while (cells.length % 7) cells.push(null);
     const weeks = Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
-    const today = new Date().toISOString().slice(0, 10);
+    const today = marketToday();
     const isoDay = (d) => `${month}-${String(d).padStart(2, '0')}`;
     const monthLabel = new Date(Date.UTC(monthYear, monthIndex - 1, 1)).toLocaleDateString(document.documentElement.lang || 'fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
     const weekdayNames = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(document.documentElement.lang || 'fr-FR', { weekday: 'short', timeZone: 'UTC' }));

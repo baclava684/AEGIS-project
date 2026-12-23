@@ -61,6 +61,11 @@
   };
   // A session, an ex-dividend date or a deadline is a day, not an instant: JavaScript reads it as midnight UTC, which is the day before in America.
   // It is written in UTC, so that it stays the same day everywhere. An instant is written in the time zone of the reader.
+  /** Today for the market, as the server counts it: neither the day in UTC, late every night in Paris, nor the day of the reader's computer. */
+  const marketToday = (now = new Date()) => {
+    const part = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: config.timezone || 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now).map((p) => [p.type, p.value]));
+    return `${part.year}-${part.month}-${part.day}`;
+  };
   const isDay = (iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso);
   const dateFr = (iso) => {
     if (!iso) return null;
