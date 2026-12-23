@@ -67,13 +67,17 @@
     return protocol && !target.username && !target.password && (!hosts || hosts.includes(target.hostname))
       ? `<a href="${esc(target.href)}" target="_blank" rel="noopener noreferrer">${label}</a>` : otherwise;
   };
+  // A session, an ex-dividend date or a deadline is a day, not an instant: JavaScript reads it as midnight UTC, which is the day before in America.
+  // It is written in UTC, so that it stays the same day everywhere. An instant is written in the time zone of the reader.
+  const isDay = (iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso);
   const dateFr = (iso) => {
     if (!iso) return null;
     const d = new Date(iso);
-    return Number.isNaN(d.getTime()) ? esc(String(iso).slice(0, 10)) : new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(d);
+    return Number.isNaN(d.getTime()) ? esc(String(iso).slice(0, 10)) : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', ...(isDay(iso) ? { timeZone: 'UTC' } : {}) }).format(d);
   };
   const dateTimeFr = (iso) => {
     if (!iso) return null;
+    if (isDay(iso)) return dateFr(iso); // no time is known: none is shown
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? esc(String(iso)) : new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' }).format(d);
   };
@@ -1035,7 +1039,7 @@
       const every = Math.ceil(at0.length / Math.max(2, Math.floor((W - pL) / 60)));
       at0 = at0.filter((_, k) => k % every === 0);
     }
-    const dateLabel = new Intl.DateTimeFormat(locale, years > 3 ? { year: 'numeric' } : { month: 'short', year: '2-digit' });
+    const dateLabel = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', year: years > 3 ? 'numeric' : '2-digit', ...(years > 3 ? {} : { month: 'short' }) });
     const xAxis = at0.map((i) => `<text x="${x(i).toFixed(1)}" y="${H - 5}" text-anchor="${x(i) - pL < 24 && years <= 3 ? 'start' : W - pR - x(i) < 24 ? 'end' : 'middle'}">${esc(dateLabel.format(new Date(dates[i])))}</text>`).join('');
     const lines = spec.series.map((s) => {
       const pts = s.points.filter((p) => Number.isFinite(p[1]));

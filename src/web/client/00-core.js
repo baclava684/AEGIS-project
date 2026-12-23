@@ -59,13 +59,17 @@
     return protocol && !target.username && !target.password && (!hosts || hosts.includes(target.hostname))
       ? `<a href="${esc(target.href)}" target="_blank" rel="noopener noreferrer">${label}</a>` : otherwise;
   };
+  // A session, an ex-dividend date or a deadline is a day, not an instant: JavaScript reads it as midnight UTC, which is the day before in America.
+  // It is written in UTC, so that it stays the same day everywhere. An instant is written in the time zone of the reader.
+  const isDay = (iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso);
   const dateFr = (iso) => {
     if (!iso) return null;
     const d = new Date(iso);
-    return Number.isNaN(d.getTime()) ? esc(String(iso).slice(0, 10)) : new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(d);
+    return Number.isNaN(d.getTime()) ? esc(String(iso).slice(0, 10)) : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', ...(isDay(iso) ? { timeZone: 'UTC' } : {}) }).format(d);
   };
   const dateTimeFr = (iso) => {
     if (!iso) return null;
+    if (isDay(iso)) return dateFr(iso); // no time is known: none is shown
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? esc(String(iso)) : new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' }).format(d);
   };

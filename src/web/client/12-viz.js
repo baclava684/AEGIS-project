@@ -74,7 +74,7 @@
       const every = Math.ceil(at0.length / Math.max(2, Math.floor((W - pL) / 60)));
       at0 = at0.filter((_, k) => k % every === 0);
     }
-    const dateLabel = new Intl.DateTimeFormat(locale, years > 3 ? { year: 'numeric' } : { month: 'short', year: '2-digit' });
+    const dateLabel = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', year: years > 3 ? 'numeric' : '2-digit', ...(years > 3 ? {} : { month: 'short' }) });
     const xAxis = at0.map((i) => `<text x="${x(i).toFixed(1)}" y="${H - 5}" text-anchor="${x(i) - pL < 24 && years <= 3 ? 'start' : W - pR - x(i) < 24 ? 'end' : 'middle'}">${esc(dateLabel.format(new Date(dates[i])))}</text>`).join('');
     const lines = spec.series.map((s) => {
       const pts = s.points.filter((p) => Number.isFinite(p[1]));
