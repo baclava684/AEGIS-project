@@ -12,7 +12,7 @@ test('FRED: one collection obtains every series, and the next one costs nothing'
   // Five calls per minute were allowed for twelve series in a row: the last seven were never collected, on any day.
   const db = freshDb(); let calls = 0;
   const day = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
-  const fetchImpl = async () => { calls += 1; return new Response(`observation_date,X\n${day},4.2\n`, { status: 200 }); };
+  const fetchImpl = async (url) => { calls += 1; return new Response(`observation_date,${new URL(url).searchParams.get('id')}\n${day},4.2\n`, { status: 200 }); };
   for (const round of ['first', 'second']) {
     const items = await fetchFredMacroSeries({ db, fetchImpl });
     assert.deepEqual([round, items.failed_series, items.length, calls], [round, [], FRED_CORE_SERIES.length, FRED_CORE_SERIES.length]);
