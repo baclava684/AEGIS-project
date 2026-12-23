@@ -1,6 +1,6 @@
 # AEGIS promo video
 
-Source of `assets/promo.mp4` (44 s, 1920 × 1080, 60 fps) and its silent preview `assets/promo.gif`, made with [Remotion](https://www.remotion.dev). This folder is a separate package: AEGIS does not need it, and it is not shipped with the application.
+Source of `assets/promo.mp4` (44 s, 1920 × 1080, 60 fps) and its silent version for the README, `assets/promo.webp`, made with [Remotion](https://www.remotion.dev). This folder is a separate package: AEGIS does not need it, and it is not shipped with the application.
 
 ```bash
 cd promo
