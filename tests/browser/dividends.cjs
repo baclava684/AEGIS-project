@@ -1,20 +1,16 @@
 // Contrôle navigateur optionnel de /dividendes (instance isolée peuplée de fixtures explicites).
-// Usage : DIVIDENDS_UI_BASE_URL=http://127.0.0.1:3091 AXE_TOOLS_DIR=<dossier axe-core> node tests/browser/dividends.cjs [rapport.json]
+// Usage : DIVIDENDS_UI_BASE_URL=http://127.0.0.1:3091 node tests/browser/dividends.cjs [rapport.json]
 // Les fixtures attendues (source « fixture:browser-check ») sont décrites dans docs/DIVIDENDS.md ; aucune n'est une donnée réelle.
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const { createRequire } = require('node:module');
-const { chromium } = require('playwright');
+const { axeSource, launch } = require('./support.cjs');
 
 const base = process.env.DIVIDENDS_UI_BASE_URL;
 if (!base) throw new Error('DIVIDENDS_UI_BASE_URL required (isolated instance).');
-const axeSource = process.env.AXE_TOOLS_DIR
-  ? fs.readFileSync(createRequire(path.join(process.env.AXE_TOOLS_DIR, 'package.json')).resolve('axe-core/axe.min.js'), 'utf8')
-  : null;
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await launch();
   const checks = [];
   const errors = [];
   try {

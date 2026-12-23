@@ -26,7 +26,7 @@
  * jamais d'exception : l'objet renvoyé garde toutes ses clés, à `null`.
  */
 
-import { mean, median, maxDrawdown, quantile, standardDeviation } from '../statistics.js';
+import { annualizedSharpe, annualizedSortino, mean, median, maxDrawdown, quantile, standardDeviation } from '../statistics.js';
 import { painIndex, ulcerIndex } from './risk.js';
 
 export const DEFAULT_PERIODS_PER_YEAR = 252;
@@ -227,12 +227,9 @@ export function ratioStats(returns, { A, rf, mar } = {}) {
   const annRet = geometricAnnualReturn(returns, periods);
   out.annualReturn = annRet;
   out.annualVolatility = sd === null ? null : finiteOrNull(sd * Math.sqrt(periods));
-  const sharpePerPeriod = safeDivide(avg - rate, sd);
-  out.sharpe = sharpePerPeriod === null ? null : finiteOrNull(sharpePerPeriod * Math.sqrt(periods));
+  out.sharpe = finiteOrNull(annualizedSharpe(returns, { rfPerPeriod: rate, periods, minObservations: 2 }));
 
-  const downside = Math.sqrt(mean(returns.map((value) => Math.min(value - threshold, 0) ** 2)));
-  const sortino = safeDivide((avg - threshold) * periods, downside * Math.sqrt(periods));
-  out.sortino = sortino;
+  out.sortino = finiteOrNull(annualizedSortino(returns, { rfPerPeriod: threshold, periods, minObservations: 2 }));
 
   if (returns.every((value) => value > -1)) {
     const equity = [1];

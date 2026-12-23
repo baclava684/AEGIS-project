@@ -12,7 +12,7 @@ What the terminal does today, how a forecast is made, and what our own tests fou
 | --- | --- |
 | **Explainable forecasts** | A P10–P50–P90 range per horizon, with its assumptions, sources and invalidation conditions. Each argument is labelled fact, estimate or hypothesis. |
 | **Independent risk control** | Position, exposure, drawdown, liquidity and correlation limits, stress tests and an emergency stop. The risk engine never sees a model's score, and neither the API nor an administrator can exceed its hard bounds. |
-| **Paper trading** | A persistent simulated portfolio. Orders fill at the next session at the earliest, with fees, slippage and a volume cap. |
+| **Paper trading** | A persistent simulated portfolio. Orders fill at the next session at the earliest, with fees, [purchase taxes](PURCHASE-TAXES.md), slippage and a volume cap. |
 | **Public track record** | Published forecasts compared with attested closing prices, and a hash chain that lets anyone who kept an earlier fingerprint detect a rewrite. |
 | **Obsidian vault** | Company, forecast and strategy notes in Markdown. Your `HUMAN` sections are never modified. |
 | **MCP server, REST API, CLI** | Connect an [AI assistant](../MCP.md) with scoped keys, use the [REST API](../openapi.yaml), or read results from the [command line](CLI.md). |

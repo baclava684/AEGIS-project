@@ -19,8 +19,8 @@ for a request to arrive before stopping the server. On a slow machine the server
 ## Decision
 
 1. **The application follows the branch `stable`.** Nobody works on it. It only points to a commit of `main`.
-2. **Only the checks move it.** The "Delivery" workflow runs on each commit of `main`: `verify`, `workflow-security`, `secrets` and the
-   desktop tests on Windows and Linux. If all are green, on that exact commit, `scripts/advance-stable.js` moves `stable` to it.
+2. **Only the checks move it.** The "Delivery" workflow runs on each commit of `main`: `verify`, `browser`, `workflow-security`,
+   `secrets` and the desktop tests on Windows and Linux. If all are green, on that exact commit, `scripts/advance-stable.js` moves `stable` to it.
 3. **It only moves forward**, along `main`, and in the order of the commit dates. The script never forces and refuses anything else.
 4. **An installation never goes back to an older version.** An installer can be ahead of `stable`. It waits there, because an older program
    must not open a database that a newer one has migrated. The application compares the dates of the two commits.

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { isValidCivilDate } from '../engine/marketQuotes.js';
+import { median } from '../engine/statistics.js';
 import { computeReliabilityScore, getProviderMetricsMap } from './providerMetrics.js';
 import { getProviderQuotaHeadroom } from './providerQuota.js';
 
@@ -49,12 +50,6 @@ export function detectScaleRatioHint(value, reference, { tolerance = 0.08 } = {}
 
 function hasTable(db, name) {
   return Boolean(db?.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name));
-}
-
-function median(values) {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
 function weightedMedian(entries) {

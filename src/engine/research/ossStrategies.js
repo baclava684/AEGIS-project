@@ -10,6 +10,7 @@
  */
 import { computeAlpha158 } from './alpha158.js';
 import { hierarchicalRiskParity } from '../portfolio.js';
+import { arithmeticMean, quantileLerp } from '../statistics.js';
 import { ledoitWolfConstantCorrelation, minimumCdar, minimumVariance, sampleCovariance, solveSpd } from '../quant/allocation.js';
 
 export const OSS_PARAMETERS = Object.freeze({
@@ -20,8 +21,6 @@ export const OSS_PARAMETERS = Object.freeze({
 });
 
 const sum = (v) => { let s = 0; for (const x of v) s += x; return s; };
-const avg = (v) => sum(v) / v.length;
-const quantile = (values, q) => { const s = [...values].sort((a, b) => a - b); const k = (s.length - 1) * q; const f = Math.floor(k); return s[f] + (s[Math.min(s.length - 1, f + 1)] - s[f]) * (k - f); };
 
 /** Panneau aligné sur le calendrier commun ; une clôture absente laisse un rendement `NaN`. */
 export function buildPanel(bars) {
@@ -57,9 +56,9 @@ export function turbulenceAt(panel, t, { lookback = OSS_PARAMETERS.turbulence.lo
   const keep = w.index.map((i, k) => [i, k]).filter(([i]) => Number.isFinite(panel.returns[i][t]));
   if (keep.length < 5 || keep.length < w.index.length * 0.8) return null;
   const { S } = sampleCovariance(keep.map(([, k]) => w.series[k]));
-  const d = keep.map(([i, k]) => panel.returns[i][t] - avg(w.series[k]));
+  const d = keep.map(([i, k]) => panel.returns[i][t] - arithmeticMean(w.series[k]));
   // Régularisation minime : remplace la pseudo-inverse amont quand deux titres sont colinéaires.
-  const ridge = 1e-6 * avg(S.map((row, i) => row[i])); S.forEach((row, i) => { row[i] += ridge; });
+  const ridge = 1e-6 * arithmeticMean(S.map((row, i) => row[i])); S.forEach((row, i) => { row[i] += ridge; });
   const x = solveSpd(S, d);
   // Divisé par le nombre de titres : comparable quand la composition change (écart assumé avec FinRL).
   return x ? sum(d.map((v, i) => v * x[i])) / d.length : null;
@@ -114,7 +113,7 @@ function fitLinear(data, panel, trainEnd, P) {
   const scale = Array.from({ length: p }, (_, j) => {
     const v = samples.map((s) => data[s.i].columns[j][s.k]).filter(Number.isFinite);
     if (!v.length) return null;
-    const m = quantile(v, 0.5); const mad = quantile(v.map((x) => Math.abs(x - m)), 0.5) * 1.4826;
+    const m = quantileLerp(v, 0.5); const mad = quantileLerp(v.map((x) => Math.abs(x - m)), 0.5) * 1.4826;
     return mad > 1e-12 ? [m, mad] : null;
   });
   const encode = (i, k) => Float64Array.from(scale, (s, j) => { const x = data[i].columns[j][k]; return s && Number.isFinite(x) ? Math.max(-P.clip, Math.min(P.clip, (x - s[0]) / s[1])) : 0; });
@@ -164,7 +163,7 @@ export function ossDefinitions(bars) {
     turbulence_guard: { role: 'protection', parameters: { ...P.turbulence, origin: 'FinRL' },
       build: overlay(panel, (split) => {
         const past = []; for (let t = P.turbulence.lookback + 1; t <= panel.at.get(split.trainEnd); t += 1) { const v = turbulence(t); if (v !== null) past.push(v); }
-        const threshold = past.length >= 100 ? quantile(past, P.turbulence.quantile) : null;
+        const threshold = past.length >= 100 ? quantileLerp(past, P.turbulence.quantile) : null;
         // Mesure impossible : on reste dans l'état précédent plutôt que de supposer le calme.
         return (t, { state }) => { const v = turbulence(t); return threshold === null || v === null ? state.exposure ?? 0 : v > threshold ? 0 : 1; };
       }) },
@@ -172,7 +171,7 @@ export function ossDefinitions(bars) {
       build: overlay(panel, () => (t, { state }) => {
         const w = windowReturns(panel, t, P.volatility_target.lookback);
         if (!w) return state.exposure ?? 0;
-        const basket = w.series[0].map((_, k) => avg(w.series.map((s) => s[k]))); const m = avg(basket);
+        const basket = w.series[0].map((_, k) => arithmeticMean(w.series.map((s) => s[k]))); const m = arithmeticMean(basket);
         const vol = Math.sqrt(sum(basket.map((v) => (v - m) ** 2)) / (basket.length - 1) * 252);
         const wanted = vol > 0 ? Math.min(1, P.volatility_target.target / vol) : 0;
         return state.exposure !== undefined && Math.abs(wanted - state.exposure) < P.volatility_target.band ? state.exposure : wanted;

@@ -9,6 +9,8 @@
  *
  * Vérification empirique (tests 111) : sur 10 ans de cours Euronext Paris en base, aucune séance n'est
  * enregistrée un jour férié calculé, et chaque jour ouvré sans aucune cotation est un jour férié calculé.
+ * Vérification croisée (tests 160) : mêmes jours fermés et mêmes séances écourtées, de 2005 à 2027, que la
+ * bibliothèque indépendante exchange_calendars.
  */
 
 /** Dimanche de Pâques grégorien (algorithme anonyme de Meeus/Jones/Butcher). */
@@ -55,6 +57,12 @@ function monday(year, month, n) {
   return shift(last, -((weekday(last) + 6) % 7));
 }
 
+/** `date`, ou le dernier jour ouvré (lundi-vendredi) qui la précède si elle tombe un week-end. */
+function weekdayOnOrBefore(date) {
+  const day = weekday(date);
+  return day === 6 ? shift(date, -1) : day === 0 ? shift(date, -2) : date;
+}
+
 /**
  * Fermetures exceptionnelles connues (au-delà des règles annuelles).
  * LSE : jours fériés britanniques déplacés ou ajoutés par proclamation royale.
@@ -91,7 +99,7 @@ function euronextHolidays(year) {
   };
 }
 
-function xetraHolidays(year) {
+function yearEndClosures(year) {
   return {
     ...euronextHolidays(year),
     [iso(year, 12, 24)]: 'Veille de Noël',
@@ -99,9 +107,21 @@ function xetraHolidays(year) {
   };
 }
 
+/**
+ * Xetra a fermé certains jours fériés allemands, sur décision annuelle de la Bourse de Francfort : lundi de
+ * Pentecôte en 2007 puis de 2015 à 2021, 3 octobre de 2014 à 2021, 31 octobre 2017. Séances normales depuis 2022.
+ */
+function xetraHolidays(year) {
+  const out = yearEndClosures(year);
+  if (year === 2007 || (year >= 2015 && year <= 2021)) out[shift(easterSunday(year), 50)] = 'Whit Monday';
+  if (year >= 2014 && year <= 2021) out[iso(year, 10, 3)] = 'German Unity Day';
+  if (year === 2017) out[iso(year, 10, 31)] = 'Reformation Day (500th anniversary)';
+  return out;
+}
+
 function borsaItalianaHolidays(year) {
   return {
-    ...xetraHolidays(year),
+    ...yearEndClosures(year),
     [iso(year, 8, 15)]: 'Ferragosto',
   };
 }
@@ -130,12 +150,21 @@ function lseHolidays(year) {
   return out;
 }
 
+/** Euronext : séance écourtée les 24 et 31 décembre eux-mêmes ; aucun report s'ils tombent un week-end. */
+const euronextEarlyClose = (date) => (['12-24', '12-31'].includes(date.slice(5)) ? [14, 5] : null);
+
+/** Londres : dernier jour ouvré jusqu'au 24 et jusqu'au 31 décembre (le vendredi si la date tombe un week-end). */
+const lseEarlyClose = (date) => (['12-24', '12-31'].some((day) => date === weekdayOnOrBefore(`${date.slice(0, 4)}-${day}`)) ? [12, 30] : null);
+
+/** Xetra : dernière séance de l'année, écourtée depuis 2010 ; Deutsche Börse le confirme chaque année par circulaire. */
+const xetraEarlyClose = (date) => (date >= '2010' && date === weekdayOnOrBefore(`${date.slice(0, 4)}-12-30`) ? [14, 0] : null);
+
 const MARKETS = Object.freeze({
-  PA: { holidays: euronextHolidays, earlyClose: { '12-24': [14, 5], '12-31': [14, 5] } },
-  AS: { holidays: euronextHolidays, earlyClose: { '12-24': [14, 5], '12-31': [14, 5] } },
-  DE: { holidays: xetraHolidays, earlyClose: {} },
-  MI: { holidays: borsaItalianaHolidays, earlyClose: {} },
-  L: { holidays: lseHolidays, earlyClose: { '12-24': [12, 30], '12-31': [12, 30] } },
+  PA: { holidays: euronextHolidays, earlyClose: euronextEarlyClose },
+  AS: { holidays: euronextHolidays, earlyClose: euronextEarlyClose },
+  DE: { holidays: xetraHolidays, earlyClose: xetraEarlyClose },
+  MI: { holidays: borsaItalianaHolidays, earlyClose: () => null },
+  L: { holidays: lseHolidays, earlyClose: lseEarlyClose },
 });
 
 export const SUPPORTED_EXCHANGES = Object.freeze(Object.keys(MARKETS));
@@ -201,7 +230,7 @@ export function earlyCloseTime(market, date) {
   const spec = MARKETS[market];
   if (!spec) throw new RangeError(`Place non prise en charge : ${String(market)}.`);
   if (!isTradingDay(market, date)) return null;
-  const close = spec.earlyClose[date.slice(5)];
+  const close = spec.earlyClose(date);
   return close ? { hour: close[0], minute: close[1] } : null;
 }
 

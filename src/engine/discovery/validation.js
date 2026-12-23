@@ -12,7 +12,8 @@
 
 import { directionalMetrics, regressionMetrics } from './models.js';
 import { deflatedSharpeRatio, neweyWestTest, probabilisticSharpeRatio, sharpeRatio } from './statistics.js';
-import { mean, spearman, standardDeviation } from './canonical.js';
+import { mean } from '../statistics.js';
+import { spearman, standardDeviationDdof } from './canonical.js';
 
 /** Sépare les dates de développement du holdout final (dernières dates). */
 export function assignFinalHoldout(dataset, { fraction = 0.2, startDate = null, minDates = 20 } = {}) {
@@ -258,9 +259,9 @@ export function evaluatePredictions(predictions, {
     dates: byDate.size,
     folds: folds.length,
     rank_ic: icTest.mean,
-    rank_ic_std: standardDeviation(icValues, { ddof: 1 }),
-    icir: icTest.mean !== null && standardDeviation(icValues, { ddof: 1 }) > 1e-12
-      ? icTest.mean / standardDeviation(icValues, { ddof: 1 }) : null,
+    rank_ic_std: standardDeviationDdof(icValues, { ddof: 1 }),
+    icir: icTest.mean !== null && standardDeviationDdof(icValues, { ddof: 1 }) > 1e-12
+      ? icTest.mean / standardDeviationDdof(icValues, { ddof: 1 }) : null,
     ic_t_statistic: icTest.t_statistic,
     p_value: icTest.p_value,
     hac_lag: icTest.lag,

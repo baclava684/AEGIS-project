@@ -9,7 +9,7 @@ info:
     reads require `read:data` (401 without a key or session, 403 without the scope), the text of the notes in a company
     page is replaced by `null` without `read:vault`, and the command center returns `portfolio_locked: true`. Every write requires:
     - a scoped API key (`Authorization: Bearer <key>` or `X-API-Key`), or
-    - an `mrd_session` session cookie (HttpOnly, SameSite=Strict) opened via `POST /api/v1/auth/login`,
+    - an `mrd_session` session cookie (`__Host-mrd_session` with `COOKIE_SECURE=true`; HttpOnly, SameSite=Strict) opened via `POST /api/v1/auth/login`,
       together with the `X-Requested-With: aegis-spa` header for unsafe requests (anti-CSRF).
 
     The local demo mode (`REQUIRE_AUTH_FOR_WRITES=false`) reopens writes without a key;
@@ -1095,7 +1095,7 @@ paths:
     get:
       summary: "Simulated portfolio (positions, curve, costs, reconciliation)"
       responses:
-        "200": { description: "{ mode, live_trading: false, portfolio | null }" }
+        "200": { description: "{ mode, live_trading: false, portfolio | null }. `portfolio.costs`: fees, taxes, slippage, fills, purchases_without_tax (made before taxes were counted), tax_list_outdated" }
   /api/v1/paper/portfolio:
     post:
       summary: "Open a simulated portfolio, or archive the open portfolio"

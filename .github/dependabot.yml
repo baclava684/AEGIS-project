@@ -1,6 +1,6 @@
 # Dependencies monitored automatically (see SECURITY.md).
 # Grouped weekly updates, without rewriting history: the repository only has
-# devDependencies (eslint, globals, fast-check) and no runtime dependency.
+# devDependencies (see DEPENDENCIES.md) and no runtime dependency.
 version: 2
 updates:
   - package-ecosystem: npm

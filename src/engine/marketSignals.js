@@ -1,5 +1,6 @@
 import { isEligibleIntelligenceSource, registerSourcePolicy } from './sourcePolicy.js';
 import { isValidCivilDate, hasVerifiedClose } from './marketQuotes.js';
+import { standardDeviation } from './statistics.js';
 
 /**
  * Signaux descriptifs de marché (cahier des charges §5.5) calculés sur les cours locaux éligibles :
@@ -18,13 +19,6 @@ function invalid(message) {
 }
 
 const daysBetween = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY_MS);
-
-function stdev(values) {
-  if (values.length < 2) return null;
-  const mean = values.reduce((s, v) => s + v, 0) / values.length;
-  const variance = values.reduce((s, v) => s + (v - mean) ** 2, 0) / (values.length - 1);
-  return Math.sqrt(variance);
-}
 
 /** Calcule les signaux d'un titre à partir de ses observations éligibles, de la plus récente à la plus ancienne. */
 export function signalsForSeries(rows, asOf) {
@@ -51,8 +45,8 @@ export function signalsForSeries(rows, asOf) {
   const closes = rows.slice(0, 81).map((r) => r.close);
   if (closes.length === 81) {
     const logReturns = closes.slice(0, 80).map((c, i) => Math.log(c / closes[i + 1]));
-    const recent = stdev(logReturns.slice(0, 20));
-    const prior = stdev(logReturns.slice(20, 80));
+    const recent = standardDeviation(logReturns.slice(0, 20), { sample: true });
+    const prior = standardDeviation(logReturns.slice(20, 80), { sample: true });
     if (recent !== null && prior > 0) out.volatility_change = { ratio: recent / prior, recent_20_annualized_pct: recent * Math.sqrt(252) * 100, prior_60_annualized_pct: prior * Math.sqrt(252) * 100 };
   } else out.reasons.push('history_below_81_for_volatility');
   return out;

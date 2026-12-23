@@ -17,6 +17,8 @@ export const DEFAULT_GRANTED_SCOPES = ['read:data', 'read:vault'];
 export const CSRF_HEADER = 'x-requested-with';
 export const CSRF_HEADER_VALUE = 'aegis-spa';
 export const SESSION_COOKIE = 'mrd_session';
+/** Behind HTTPS: with this prefix, the browser refuses a cookie set by another subdomain or without `Secure` (OWASP ASVS 5.0, 3.3.1 and 3.3.3). */
+export const SECURE_SESSION_COOKIE = `__Host-${SESSION_COOKIE}`;
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -320,7 +322,7 @@ export class SecurityManager {
     const key = extractApiKey(req);
     if (key) return this.verifyApiKey(key);
 
-    const token = parseCookies(req.headers?.cookie)[SESSION_COOKIE];
+    const token = parseCookies(req.headers?.cookie)[this.sessionCookieName];
     const session = this.verifySession(token);
     if (!session) return null;
     const row = this.db.prepare('SELECT * FROM api_keys WHERE id = ? AND active = 1').get(session.sub);
@@ -351,10 +353,15 @@ export class SecurityManager {
     return SAFE_METHODS.has(String(req.method || 'GET').toUpperCase());
   }
 
+  /** Only one name is accepted: reading the unprefixed cookie behind HTTPS would cancel the protection. */
+  get sessionCookieName() {
+    return this.cookieSecure ? SECURE_SESSION_COOKIE : SESSION_COOKIE;
+  }
+
   sessionCookieHeader(token, { clear = false } = {}) {
     const maxAge = clear ? 0 : Math.floor(this.sessionTtlMs / 1000);
     const parts = [
-      `${SESSION_COOKIE}=${clear ? '' : encodeURIComponent(token)}`,
+      `${this.sessionCookieName}=${clear ? '' : encodeURIComponent(token)}`,
       'Path=/',
       'HttpOnly',
       'SameSite=Strict',

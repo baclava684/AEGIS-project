@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import { affordableBuyQuantity, simulateFill, triggeredPrice } from '../engine/simulation/execution.js';
 import { addCalendarDays, exchangeOf, isUntrustedSource, marketDate } from '../engine/marketQuotes.js';
 import { isTradingDay, tradingDaysBetween } from '../engine/exchangeCalendar.js';
+import { purchaseTax, purchaseTaxListOutdated } from '../engine/purchaseTax.js';
 import { zonedParts } from '../scheduler/calendar.js';
 import { assessExposure, drawdownPct, evaluateOrder, protectionFor } from '../risk/engine.js';
 import { currentPolicy } from '../risk/policy.js';
@@ -82,6 +83,9 @@ function markAt(db, ticker, date) {
   return db.prepare('SELECT date, close FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0 ORDER BY date DESC LIMIT 1').get(ticker, date) || null;
 }
 
+/** Taxe due par l'acheteur (docs/PURCHASE-TAXES.md), en points de base, à une date. */
+const taxBps = (db, ticker, date) => purchaseTax({ ticker, isin: db.prepare('SELECT isin FROM companies WHERE ticker = ?').get(ticker)?.isin }, date).bps;
+
 function positionsAt(db, portfolioId, date) {
   return db.prepare(`SELECT p.ticker, p.quantity, p.cost_basis, c.sector, c.name FROM paper_positions p LEFT JOIN companies c ON c.ticker = p.ticker
     WHERE p.portfolio_id = ? ORDER BY p.ticker`).all(portfolioId).map((p) => {
@@ -100,7 +104,7 @@ export function portfolioView(db, pf, { now = new Date() } = {}) {
     const mark = markAt(db, o.ticker, lastFinalDate(now));
     const quantity = o.quantity - o.filled_quantity;
     const sector = db.prepare('SELECT sector FROM companies WHERE ticker = ?').get(o.ticker)?.sector;
-    return { ticker: o.ticker, side: o.side, quantity, value: quantity * Math.max(mark?.close || 0, o.limit_price || 0, o.stop_price || 0), sector: sector && sector !== 'Non classé' ? sector : null };
+    return { ticker: o.ticker, side: o.side, quantity, purchase_tax_bps: o.side === 'buy' ? taxBps(db, o.ticker, marketDate(now, TIMEZONE)) : 0, value: quantity * Math.max(mark?.close || 0, o.limit_price || 0, o.stop_price || 0), sector: sector && sector !== 'Non classé' ? sector : null };
   });
   // Toutes les demandes d'achat du jour comptent, refus compris : c'est la cadence qui est limitée.
   const buysToday = db.prepare("SELECT COUNT(*) AS c FROM paper_orders WHERE portfolio_id = ? AND side = 'buy' AND decision_date = ?").get(pf.id, marketDate(now, TIMEZONE)).c;
@@ -212,15 +216,22 @@ function applyProtection(db, pf, state, { actor, reason, at }) {
 const validBar = (b) => b && [b.open, b.high, b.low, b.close].every((v) => Number.isFinite(v) && v > 0)
   && b.high >= Math.max(b.open, b.close) - 1e-9 && b.low <= Math.min(b.open, b.close) + 1e-9 && !isUntrustedSource(b.source);
 
+/** Part d'un achat soumise à la taxe : elle porte sur les achats nets du jour, ventes du même titre déduites. */
+function taxableQuantity(db, pf, order, session, quantity) {
+  const { net } = db.prepare("SELECT COALESCE(SUM(CASE side WHEN 'buy' THEN quantity ELSE -quantity END), 0) AS net FROM paper_fills WHERE portfolio_id = ? AND ticker = ? AND session_date = ?").get(pf.id, order.ticker, session);
+  return Math.max(0, net + quantity) - Math.max(0, net);
+}
+
 function applyFill(db, pf, order, bar, session, policy, volumeUsed, at) {
   const remaining = order.quantity - order.filled_quantity;
   const spec = { side: order.side, type: order.type, quantity: remaining, limitPrice: order.limit_price, stopPrice: order.stop_price };
   const costs = { feeBps: policy.fee_bps, slippageBps: policy.slippage_bps, maxVolumeShare: policy.max_volume_share_pct / 100 };
   let maxQuantity = Math.max(0, Math.floor((bar.volume || 0) * costs.maxVolumeShare) - (volumeUsed.get(order.ticker) || 0));
+  const purchaseTaxBps = order.side === 'buy' ? taxBps(db, order.ticker, session) : 0;
   if (order.side === 'buy') {
     const base = triggeredPrice(spec, bar);
-    // Marge d'un centime : l'arrondi des frais ne peut pas rendre la trésorerie négative.
-    if (base !== null) maxQuantity = Math.min(maxQuantity, affordableBuyQuantity(base * (1 + policy.slippage_bps / 10_000), pf.cash - 0.02, { feeBps: policy.fee_bps }));
+    // Marge de deux centimes : les arrondis du montant, des frais et de la taxe ne peuvent pas rendre la trésorerie négative.
+    if (base !== null) maxQuantity = Math.min(maxQuantity, affordableBuyQuantity(base * (1 + policy.slippage_bps / 10_000), pf.cash - 0.02, { feeBps: policy.fee_bps + purchaseTaxBps }));
   } else {
     const held = db.prepare('SELECT quantity FROM paper_positions WHERE portfolio_id = ? AND ticker = ?').get(pf.id, order.ticker)?.quantity || 0;
     maxQuantity = Math.min(maxQuantity, held);
@@ -229,14 +240,15 @@ function applyFill(db, pf, order, bar, session, policy, volumeUsed, at) {
   if (!(fill.quantity > 0)) return { order, reason: fill.reason === 'zero_quantity' ? 'capacity' : fill.reason };
   const notional = cents(fill.notional);
   const fee = cents(fill.fee);
-  db.prepare(`INSERT INTO paper_fills (id, order_id, portfolio_id, ticker, side, session_date, quantity, price, fee, slippage, bar_close, bar_source, created)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(newId('pfl'), order.id, pf.id, order.ticker, order.side, session, fill.quantity, fill.price, fee, cents(fill.slippage), bar.close, bar.source, at);
+  const tax = purchaseTaxBps ? cents(taxableQuantity(db, pf, order, session, fill.quantity) * fill.price * purchaseTaxBps / 10_000) : 0;
+  db.prepare(`INSERT INTO paper_fills (id, order_id, portfolio_id, ticker, side, session_date, quantity, price, fee, tax, slippage, bar_close, bar_source, created)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(newId('pfl'), order.id, pf.id, order.ticker, order.side, session, fill.quantity, fill.price, fee, tax, cents(fill.slippage), bar.close, bar.source, at);
   const position = db.prepare('SELECT quantity, cost_basis FROM paper_positions WHERE portfolio_id = ? AND ticker = ?').get(pf.id, order.ticker);
   if (order.side === 'buy') {
-    pf.cash = cents(pf.cash - notional - fee);
+    pf.cash = cents(pf.cash - notional - fee - tax);
     db.prepare(`INSERT INTO paper_positions (portfolio_id, ticker, quantity, cost_basis, updated) VALUES (?, ?, ?, ?, ?)
       ON CONFLICT(portfolio_id, ticker) DO UPDATE SET quantity = quantity + excluded.quantity, cost_basis = cost_basis + excluded.cost_basis, updated = excluded.updated`)
-      .run(pf.id, order.ticker, fill.quantity, cents(notional + fee), at);
+      .run(pf.id, order.ticker, fill.quantity, cents(notional + fee + tax), at);
   } else {
     pf.cash = cents(pf.cash + notional - fee);
     const left = position.quantity - fill.quantity;
@@ -343,7 +355,7 @@ export function reconcile(db, { now = new Date(), enforce = true } = {}) {
   const issues = [];
   for (const f of fills) {
     const notional = cents(f.quantity * f.price);
-    cash = cents(f.side === 'buy' ? cash - notional - f.fee : cash + notional - f.fee);
+    cash = cents(f.side === 'buy' ? cash - notional - f.fee - (f.tax ?? 0) : cash + notional - f.fee);
     quantities.set(f.ticker, (quantities.get(f.ticker) || 0) + (f.side === 'buy' ? f.quantity : -f.quantity));
   }
   for (const d of db.prepare('SELECT amount FROM paper_dividends WHERE portfolio_id = ?').all(pf.id)) cash = cents(cash + d.amount);
@@ -375,7 +387,8 @@ export function portfolioReport(db, { now = new Date(), curveLimit = 1300 } = {}
   const view = portfolioView(db, pf, { now });
   const { policy, version } = currentPolicy(db);
   const curve = db.prepare('SELECT date, cash, equity, gross_exposure, drawdown_pct, stale_marks FROM paper_equity WHERE portfolio_id = ? ORDER BY date DESC LIMIT ?').all(pf.id, curveLimit).reverse();
-  const costs = db.prepare('SELECT COALESCE(SUM(fee), 0) AS fees, COALESCE(SUM(slippage), 0) AS slippage, COUNT(*) AS fills FROM paper_fills WHERE portfolio_id = ?').get(pf.id);
+  const costs = db.prepare(`SELECT COALESCE(SUM(fee), 0) AS fees, COALESCE(SUM(tax), 0) AS taxes, COALESCE(SUM(slippage), 0) AS slippage, COUNT(*) AS fills,
+    COUNT(*) FILTER (WHERE side = 'buy' AND tax IS NULL) AS untaxed FROM paper_fills WHERE portfolio_id = ?`).get(pf.id);
   const dividends = db.prepare('SELECT COALESCE(SUM(amount), 0) AS total FROM paper_dividends WHERE portfolio_id = ?').get(pf.id).total;
   return {
     mode: 'simulation',
@@ -388,7 +401,9 @@ export function portfolioReport(db, { now = new Date(), curveLimit = 1300 } = {}
       value: p.price === null ? null : p.value, weight_pct: p.price === null || !(view.equity > 0) ? null : (p.value / view.equity) * 100,
       unrealized_pnl: p.price === null ? null : cents(p.value - p.cost_basis) })),
     open_orders: view.pending.length,
-    costs: { fees: cents(costs.fees), slippage: cents(costs.slippage), fills: costs.fills },
+    // `purchases_without_tax` : exécutions antérieures au décompte des taxes, laissées telles quelles.
+    costs: { fees: cents(costs.fees), taxes: cents(costs.taxes), slippage: cents(costs.slippage), fills: costs.fills, purchases_without_tax: costs.untaxed,
+      tax_list_outdated: purchaseTaxListOutdated(marketDate(now, TIMEZONE)) },
     dividends: cents(dividends),
     exposure: assessExposure({ policy, portfolio: view }),
     policy_version: version,

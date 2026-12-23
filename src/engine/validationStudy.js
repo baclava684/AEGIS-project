@@ -6,14 +6,14 @@
  * Limite conservée dans chaque résultat : l'univers local ne contient que des titres encore cotés (biais du survivant).
  */
 import { isUntrustedSource } from './marketQuotes.js';
-import { mean, mulberry32, standardDeviation } from './statistics.js';
+import { mean, median, mulberry32, standardDeviation } from './statistics.js';
 import { runWalkForwardBacktest } from './simulation/validation.js';
 import { equalWeightStrategy, inverseVolatilityStrategy, momentumTopKStrategy } from './simulation/strategies.js';
 import { conditionalDrawdownAtRisk } from './quant/allocation.js';
 import { ossDefinitions } from './research/ossStrategies.js';
 import { REGIME_PARAMS, REGIME_VERSION, basketIndex, classifyRegime } from './intelligence/regime.js';
 
-export const STUDY_VERSION = 'aegis-study-2.0.0';
+export const STUDY_VERSION = 'aegis-study-2.1.0';
 export const STUDY_CONFIG = Object.freeze({ universe: 40, warmup_sessions: 504, folds: 5, embargo: 5, fee_bps: 10, slippage_bps: 8, max_volume_share: 0.05, initial_cash: 1_000_000, bootstrap: 10_000, block: 20, drawdown_block: 60, seed: 20261221, min_months: 60 });
 const BENCHMARK = 'equal_weight';
 /** Rupture de série (regroupement, scission non ajustés) : même seuil que l'univers des allocations (strategies.js). */
@@ -22,11 +22,11 @@ const LIMITATIONS = Object.freeze([
   'Series broken by a corporate action not adjusted at the source: excluded from the universe and the benchmark (list in data.excluded).',
   'Survivorship bias: only securities still listed today are in the database; absolute performance is overstated.',
   'Dividends excluded from returns, for the strategies as for the benchmark.',
+  'Taxes on share purchases not counted: a strategy that trades more than the benchmark looks better than it would be.',
   'Past results: they do not predict future results.',
 ]);
 
 const round = (v, d = 4) => (Number.isFinite(v) ? Number(v.toFixed(d)) : null);
-const median = (v) => { const s = [...v].sort((a, b) => a - b); const m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
 
 /** Univers causal : titres présents dès le début et les plus échangés sur la seule période de chauffe. */
 export function loadStudyBars(db, { universe = STUDY_CONFIG.universe, warmup = STUDY_CONFIG.warmup_sessions, skip = 0 } = {}) {
@@ -242,7 +242,7 @@ export function runValidationStudy(db, { config = STUDY_CONFIG } = {}) {
       name, role, protection: role === 'protection' ? compareProtection(paired.map((d) => d.daily_return), paired.map((d) => benchByDate.get(d.date)), ratio, { iterations: config.bootstrap, alpha: 0.05 / compared }) : null,
       sharpe_gain: name === BENCHMARK ? null : round(m.sharpe - bench.out_of_sample.metrics.sharpe, 3),
       parameters: definitions[name].parameters, benchmark: name === BENCHMARK ? null : BENCHMARK,
-      metrics: Object.fromEntries(['total_return_pct', 'cagr_pct', 'volatility_annualized_pct', 'sharpe', 'sortino', 'max_drawdown_pct', 'average_exposure_pct', 'total_turnover_pct', 'total_fees', 'total_slippage', 'expected_shortfall_95_daily_pct', 'fills'].map((k) => [k, m[k]])),
+      metrics: Object.fromEntries(['total_return_pct', 'cagr_pct', 'volatility_annualized_pct', 'sharpe', 'sortino', 'ratio_definition', 'max_drawdown_pct', 'average_exposure_pct', 'total_turnover_pct', 'total_fees', 'total_slippage', 'expected_shortfall_95_daily_pct', 'fills'].map((k) => [k, m[k]])),
       folds: run.folds.map((f, i) => ({ start: f.test.start, end: f.test.end, return_pct: f.metrics.total_return_pct, max_drawdown_pct: f.metrics.max_drawdown_pct, excess_pct: name === BENCHMARK ? null : round(f.metrics.total_return_pct - bench.folds[i].metrics.total_return_pct, 2),
         // Repli évité par rapport à la référence de même exposition (positif = mieux protégé).
         drawdown_saved_pct: role === 'protection' ? round(f.metrics.max_drawdown_pct - bench.folds[i].metrics.max_drawdown_pct * ratio, 2) : null })),

@@ -1,4 +1,8 @@
+import fs from 'node:fs';
 import globals from 'globals';
+
+/** Highest complexity of a function. Older files keep their own maximum, which only goes down (scripts/check-complexity.js). */
+const complexity = JSON.parse(fs.readFileSync(new URL('config/complexity.json', import.meta.url), 'utf8'));
 
 export default [
   // Fragments du client SPA : corps d'une IIFE unique, ils se référencent entre eux. ESLint analyse le fichier
@@ -36,4 +40,6 @@ export default [
       }],
     },
   },
+  { files: ['src/**/*.js', 'scripts/**/*.js', 'desktop/*.js'], rules: { complexity: ['error', complexity.limit] } },
+  ...Object.entries(complexity.exceptions).map(([file, max]) => ({ files: [file], rules: { complexity: ['error', max] } })),
 ];

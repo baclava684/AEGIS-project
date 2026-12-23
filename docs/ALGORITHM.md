@@ -183,7 +183,7 @@ mu = [ tanh(1.6 × score) × 0.11 × (h/90)^0.72
 - Optional rebalancing (`none`, `daily`, `monthly`, `quarterly`, `annually`)
   with a flat cost in basis points on turnover.
 - Metrics: total return, CAGR (≥ 365 days), annualized volatility (≥ 20 regular
-  returns), Sharpe if a risk-free rate is provided, drawdown, Sortino, Calmar,
+  returns), Sharpe and Sortino if a risk-free rate is provided (ADR-027), drawdown, Calmar,
   historical VaR/CVaR, tail ratio, Ulcer index, best and worst days, positive
   months, turnover.
 - Deterministic moving block bootstrap (seed derived from the allocation and the

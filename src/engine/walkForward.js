@@ -22,6 +22,7 @@ import { addCalendarDays, isUntrustedSource } from './marketQuotes.js';
 import { empiricalIntervalCalibration } from './calibration.js';
 import { FORECAST_HORIZON_DAYS } from './horizons.js';
 import { DECISION_POLICY } from './intelligence/decision.js';
+import { arithmeticMean } from './statistics.js';
 
 export const WALK_FORWARD_VERSION = `${FORECAST_MODEL.name}@${FORECAST_MODEL.version}/wf-2`;
 // Variation d'une séance au-delà de ×2,5 (ou ÷2,5) : rupture probable d'opération sur titres (regroupement,
@@ -30,7 +31,7 @@ export const BREAK_LOG_RETURN = Math.log(2.5);
 const ORIGIN_UTC_TIME = 'T17:45:00.000Z'; // ≥ clôture + 1 h à Paris et Amsterdam, été comme hiver
 
 const round = (v, d = 4) => (Number.isFinite(v) ? Number(v.toFixed(d)) : null);
-const mean = (values) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
+const meanOrNull = (values) => (values.length ? arithmeticMean(values) : null);
 
 /**
  * Rejoue un titre. `bars` : clôtures réelles (date, close, source), ordre quelconque.
@@ -98,22 +99,22 @@ export function summarizeReplay(rows, { now = new Date(), stepSessions = 21, hor
   const n = rows.length;
   if (!n) return { n: 0, coverage_p10_p90: null, below_p10: null, above_p90: null, brier: null, brier_reference: null, brier_skill_score: null, hit_rate: null, pinball_mean: null, mae_pct: null, effective_sample_size: 0, interval_calibration: null };
   const up = rows.map((r) => r.direction_correct);
-  const brier = mean(rows.map((r) => (r.confidence - r.direction_correct) ** 2));
-  const baseRate = mean(up);
+  const brier = meanOrNull(rows.map((r) => (r.confidence - r.direction_correct) ** 2));
+  const baseRate = meanOrNull(up);
   const brierReference = baseRate * (1 - baseRate);
   // Échéances qui se chevauchent : environ horizon / pas mensuel prévisions dépendantes par fenêtre.
   const overlap = Math.max(1, Math.round((horizonDays / 365.25 * 252) / stepSessions));
   return {
     n,
-    coverage_p10_p90: round(mean(rows.map((r) => r.in_band))),
-    below_p10: round(mean(rows.map((r) => (r.outcome_price < r.p10 ? 1 : 0)))),
-    above_p90: round(mean(rows.map((r) => (r.outcome_price > r.p90 ? 1 : 0)))),
+    coverage_p10_p90: round(meanOrNull(rows.map((r) => r.in_band))),
+    below_p10: round(meanOrNull(rows.map((r) => (r.outcome_price < r.p10 ? 1 : 0)))),
+    above_p90: round(meanOrNull(rows.map((r) => (r.outcome_price > r.p90 ? 1 : 0)))),
     brier: round(brier),
     brier_reference: round(brierReference),
     brier_skill_score: brierReference > 0 ? round(1 - brier / brierReference) : null,
     hit_rate: round(baseRate),
-    pinball_mean: round(mean(rows.map(pinball)), 5),
-    mae_pct: round(mean(rows.map((r) => Math.abs(r.outcome_price - r.p50) / r.reference_price * 100)), 2),
+    pinball_mean: round(meanOrNull(rows.map(pinball)), 5),
+    mae_pct: round(meanOrNull(rows.map((r) => Math.abs(r.outcome_price - r.p50) / r.reference_price * 100)), 2),
     effective_sample_size: round(n / overlap, 1),
     interval_calibration: empiricalIntervalCalibration(rows, { now }),
   };

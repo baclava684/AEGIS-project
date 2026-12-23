@@ -1,14 +1,8 @@
-import { hacMeanTest, mean, pearsonCorrelation, sampleStandardDeviation } from './statistics.js';
+import { median } from '../statistics.js';
+import { hacMeanTest, numericMean, pearsonCorrelation, sampleStandardDeviation } from './statistics.js';
 
 function clamp(value, lower, upper) {
   return Math.max(lower, Math.min(upper, value));
-}
-
-function median(values) {
-  const clean = values.filter(Number.isFinite).sort((a, b) => a - b);
-  if (!clean.length) return null;
-  const middle = Math.floor(clean.length / 2);
-  return clean.length % 2 ? clean[middle] : (clean[middle - 1] + clean[middle]) / 2;
 }
 
 function validClose(value) {
@@ -136,16 +130,16 @@ function summarize(records, horizon) {
   const gross = records.map((row) => row.gross_return);
   const net = records.map((row) => row.net_return);
   const sd = sampleStandardDeviation(net);
-  const sharpe = sd > 0 ? mean(net) / sd * Math.sqrt(252 / horizon) : null;
+  const sharpe = sd > 0 ? numericMean(net) / sd * Math.sqrt(252 / horizon) : null;
   const hac = hacMeanTest(net);
   const ic = pearsonCorrelation(records.map((row) => row.feature), records.map((row) => row.forward_return));
   const directional = records.filter((row) => Math.abs(row.position) > 1e-12);
   const correct = directional.filter((row) => Math.sign(row.position) === Math.sign(row.forward_return)).length;
   return {
     n: records.length,
-    gross_mean_return: mean(gross),
-    net_mean_return: mean(net),
-    net_mean_return_bps: mean(net) * 10000,
+    gross_mean_return: numericMean(gross),
+    net_mean_return: numericMean(net),
+    net_mean_return_bps: numericMean(net) * 10000,
     annualized_net_sharpe: sharpe,
     p_value_hac: hac.p_value,
     p_value_bandwidth: hac.bandwidth,
@@ -155,7 +149,7 @@ function summarize(records, horizon) {
     total_turnover: records.reduce((sum, row) => sum + row.turnover, 0),
     information_coefficient: ic,
     direction_accuracy: directional.length ? correct / directional.length : null,
-    cost_return_drag: mean(gross) - mean(net),
+    cost_return_drag: numericMean(gross) - numericMean(net),
   };
 }
 

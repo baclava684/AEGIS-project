@@ -17,6 +17,7 @@
  * Toutes les fonctions sont pures : mêmes entrées, mêmes sorties, aucune E/S ni horloge.
  */
 import { marketDate } from '../engine/marketQuotes.js';
+import { median } from '../engine/statistics.js';
 
 /** Seuils (voir docs/HISTORY-QUALITY.md). Gelés : toute modification est un changement de contrat. */
 export const QUALITY_THRESHOLDS = Object.freeze({
@@ -45,12 +46,6 @@ export const QUALITY_THRESHOLDS = Object.freeze({
 const PRICE_COLUMNS = ['open', 'high', 'low', 'close'];
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
-
-function median(values) {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = sorted.length >> 1;
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-}
 
 /** `round(ratio / 20) * 20 === 100` : ratio dans [90 ; 110[ (arrondi yfinance). */
 function isHundredFold(ratio) {

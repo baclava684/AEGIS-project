@@ -23,6 +23,8 @@ const RULES = [
   { spdx: 'MPL-2.0', family: 'weak_copyleft', re: /mozilla public license/i },
   { spdx: 'EPL', family: 'weak_copyleft', re: /eclipse public license/i },
   { spdx: 'Apache-2.0', family: 'permissive', re: /apache license[,\s]+version 2\.0/i },
+  // NCSA : préambule de la MIT, plus les conditions de redistribution de la BSD ; à distinguer de l'une et de l'autre.
+  { spdx: 'NCSA', family: 'permissive', re: /permission is hereby granted, free of charge[\s\S]{0,900}redistributions of source code must (retain|reproduce)/i },
   { spdx: 'MIT', family: 'permissive', re: /permission is hereby granted, free of charge/i },
   { spdx: 'BSD-3-Clause', family: 'permissive', re: /neither the name of .{0,200} nor the names of/is },
   { spdx: 'BSD-2-Clause', family: 'permissive', re: /redistribution and use in source and binary forms, with or without\s+modification, are permitted/i },
@@ -42,6 +44,7 @@ export function classifyLicence(text, manifestLicence = null) {
   const found = RULES.filter((r) => r.re.test(body));
   // « GPL » apparaît aussi dans les textes LGPL/AGPL (renvois) : ne garder GPL seul que s'il n'est pas expliqué par eux.
   let matches = found.filter((r) => !(r.spdx === 'GPL' && found.some((o) => o.spdx === 'LGPL' || o.spdx === 'AGPL-3.0')));
+  if (matches.some((r) => r.spdx === 'NCSA')) matches = matches.filter((r) => !['MIT', 'BSD-3-Clause', 'BSD-2-Clause'].includes(r.spdx));
   if (matches.some((r) => r.spdx === 'BSD-3-Clause')) matches = matches.filter((r) => r.spdx !== 'BSD-2-Clause');
   const spdxList = [...new Set(matches.map((r) => r.spdx))];
   const manifest = typeof manifestLicence === 'string' && manifestLicence.trim() ? manifestLicence.trim() : null;

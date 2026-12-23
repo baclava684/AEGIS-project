@@ -90,7 +90,7 @@ test('Agrégation : contradiction mesurée, traçabilité et coût aller-retour'
   const a = aggregate([vote('technical', 0.8), vote('quantitative', -0.8)], { technical: 0.5, quantitative: 0.5 });
   assert.deepEqual([a.score, a.contradiction, a.coverage], [0, 0.5, 1]);
   assert.equal(aggregate([], weights).score, null);
-  assert.deepEqual(roundTripCostPct({ feeBps: 10, slippageBps: 8, spreadBps: null }), { pct: 0.36, spread_included: false });
+  assert.deepEqual(roundTripCostPct({ feeBps: 10, slippageBps: 8, spreadBps: null }), { pct: 0.36, spread_included: false, purchase_tax_pct: 0 });
   const one = decideWith(); const two = decideWith();
   assert.equal(one.input_hash, two.input_hash, 'mêmes entrées → même empreinte');
   assert.notEqual(one.input_hash, decideWith({ regime: 0.3 }).input_hash);

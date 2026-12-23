@@ -9,11 +9,14 @@
  */
 
 import {
-  downsideDeviation,
+  RATIO_DEFINITION,
+  annualizedSharpe,
+  annualizedSortino,
   historicalExpectedShortfall,
   maxDrawdown,
   mean,
   omegaRatio,
+  periodicRate,
   standardDeviation,
   ulcerIndex,
 } from '../statistics.js';
@@ -59,7 +62,8 @@ export function summarizeSimulation({
   const dailyVolatility = standardDeviation(returns, { sample: true });
   const volatility = dailyVolatility !== null && returns.length >= 20 ? dailyVolatility * Math.sqrt(252) * 100 : null;
   const drawdown = maxDrawdown(equity);
-  const downside = downsideDeviation(returns, 0, 252);
+  const annualizable = cagr !== null && Number.isFinite(riskFreeRatePct);
+  const rate = { rfPerPeriod: annualizable ? periodicRate(riskFreeRatePct) : 0 };
   const tail = historicalExpectedShortfall(returns, 0.05);
   const exposures = equity.map((value, index) => (value > 0 ? positionsValue[index] / value : 0));
   const cashRatios = equity.map((value, index) => (value > 0 ? cash[index] / value : 1));
@@ -74,10 +78,9 @@ export function summarizeSimulation({
     total_return_pct: totalReturn === null ? null : round(totalReturn * 100),
     cagr_pct: cagr === null ? null : round(cagr),
     volatility_annualized_pct: volatility === null ? null : round(volatility),
-    sharpe: cagr !== null && volatility > 0 && Number.isFinite(riskFreeRatePct)
-      ? round((cagr - riskFreeRatePct) / volatility)
-      : null,
-    sortino: cagr !== null && downside > 0 ? round(cagr / (downside * 100)) : null,
+    sharpe: annualizable ? round(annualizedSharpe(returns, rate)) : null,
+    sortino: annualizable ? round(annualizedSortino(returns, rate)) : null,
+    ratio_definition: RATIO_DEFINITION,
     calmar: cagr !== null && drawdown?.max_drawdown < 0 ? round(cagr / Math.abs(drawdown.max_drawdown * 100)) : null,
     max_drawdown_pct: drawdown ? round(drawdown.max_drawdown * 100) : null,
     longest_drawdown_observations: drawdown?.longest_duration_observations ?? null,

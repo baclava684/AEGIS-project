@@ -5,19 +5,15 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const { createRequire } = require('node:module');
-const { chromium } = require('playwright');
+const { axeSource, launch } = require('./support.cjs');
 
 const base = process.env.PROVIDERS_UI_BASE_URL;
 const adminKey = process.env.PROVIDERS_UI_ADMIN_KEY;
 if (!base || !adminKey) throw new Error('PROVIDERS_UI_BASE_URL and PROVIDERS_UI_ADMIN_KEY required (isolated instance).');
-const axeSource = process.env.AXE_TOOLS_DIR
-  ? fs.readFileSync(createRequire(path.join(process.env.AXE_TOOLS_DIR, 'package.json')).resolve('axe-core/axe.min.js'), 'utf8')
-  : null;
 const SECRET = `ui_test_${Date.now()}_secret`;
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await launch();
   const checks = [];
   const errors = [];
   let mutated = false;
@@ -34,7 +30,8 @@ const SECRET = `ui_test_${Date.now()}_secret`;
         const panel = page.locator('#providers');
         await panel.getByRole('heading', { name: 'Data providers and keys' }).waitFor();
         await page.waitForFunction(() => !document.querySelector('#providers')?.hasAttribute('aria-busy') && document.querySelector('#providers [data-provider-card]'));
-        assert.equal(await panel.locator('[data-provider-card]').count(), 10, 'one card per provider');
+        const { providers } = await (await context.request.get(`${base}/api/v1/admin/providers`)).json();
+        assert.ok(providers.length >= 10); assert.equal(await panel.locator('[data-provider-card]').count(), providers.length, 'one card per provider');
 
         if (!mutated) {
           const requests = [];

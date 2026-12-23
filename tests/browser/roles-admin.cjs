@@ -4,18 +4,14 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const { createRequire } = require('node:module');
-const { chromium } = require('playwright');
+const { axeSource, launch } = require('./support.cjs');
 
 const base = process.env.ROLES_UI_BASE_URL;
 const ownerKey = process.env.ROLES_UI_OWNER_KEY;
 if (!base || !ownerKey) throw new Error('ROLES_UI_BASE_URL and ROLES_UI_OWNER_KEY required (isolated instance).');
-const axeSource = process.env.AXE_TOOLS_DIR
-  ? fs.readFileSync(createRequire(path.join(process.env.AXE_TOOLS_DIR, 'package.json')).resolve('axe-core/axe.min.js'), 'utf8')
-  : null;
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await launch();
   const checks = [];
   const errors = [];
   let mutated = false;
@@ -32,7 +28,7 @@ const axeSource = process.env.AXE_TOOLS_DIR
         const matrix = page.locator('section[aria-labelledby="adm-permissions-title"]');
         await matrix.getByRole('heading', { name: 'Roles and permissions' }).waitFor();
         assert.equal(await matrix.locator('tbody tr').count(), 9, 'nine capabilities');
-        const ownerRow = await matrix.locator('tbody tr').filter({ hasText: 'Administrator API keys' }).innerText();
+        const ownerRow = await matrix.locator('tbody tr').filter({ has: page.locator('th, td', { hasText: /^Administrator API keys/ }) }).innerText();
         assert.equal((ownerRow.match(/✓/g) || []).length, 1, 'only the owner manages administrator keys');
 
         if (!mutated) {

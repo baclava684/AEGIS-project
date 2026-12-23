@@ -154,6 +154,7 @@
 - **Mitigation**: Documented.
 - **Exit criteria**: Full exchange holiday calendar integration.
 - **Resolved for tracked exchanges (2026-12-21)**: `src/engine/exchangeCalendar.js` (Euronext Paris/Amsterdam, Xetra, Borsa Italiana, LSE; Easter computed, British substitute holidays, listed exceptional closures, shortened sessions on 24 and 31 December). Wired into `expectedClosingDate` (maturity on a holiday → next session), `hasVerifiedClose` (shortened close, no attestation on a holiday) and history ingestion (phantom bars discarded). Verified against 10 years of Paris sessions in the database (no gap, except the 444 Yahoo phantom bars of 2019-12-25, now filtered; purge: `npm run db:purge-holiday-bars`). Remaining: future exceptional closures must be added by hand; unlisted exchanges (US, Switzerland…) keep only the weekend roll-forward.
+- **Corrected against an independent reference (2026-12-23)**: a comparison with `exchange_calendars` 4.13.4 over 2005-2027 found 14 Xetra closures that AEGIS treated as sessions (Whit Monday 2007 and 2015-2021, 3 October 2014-2021 on weekdays, 31 October 2017) and 32 unknown shortened sessions (last session of the year on Xetra, Friday before a weekend 24 or 31 December in London). All five exchanges now match the reference exactly (tests 160). Databases with German history: run `npm run db:purge-holiday-bars` (read-only by default) to list copied bars on these dates.
 
 ---
 
@@ -297,6 +298,13 @@ Delivered: `writeFence.js` (AsyncLocalStorage + TEMP triggers on mutations of th
   after every version upgrade.
 - **Exit**: manual job documented in RUNBOOK, or a synthetic connector replaying
   captured responses.
+
+### TD-A4: laboratory, features of a single security ranked by name (P2)
+- **Description**: with only one security, `univariateFeatureTest` measures one correlation for the whole period, then `neweyWestTest` refuses it (fewer than 4
+  values). Every feature gets an empty score, and `selectFromFeatureTests` falls back to the alphabetical order.
+- **Impact**: `npm run discover` on one security keeps the first uncorrelated names, not the most useful ones. Two securities or more are not concerned,
+  as long as the cross-section has at least `minCrossSection` members (4 by default): below, the ranking is alphabetical too.
+- **Exit criteria**: rank by the measured correlation, or refuse a universe that is too small. It changes research results: to decide with an ADR.
 
 ### TD-A3: audit binaries not replayable outside CI (P3)
 - **Description**: shellcheck, local gitleaks, actionlint/zizmor cannot be

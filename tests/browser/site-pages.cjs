@@ -1,25 +1,20 @@
 // Contrôle navigateur transversal (instance isolée) : toutes les routes du terminal, visiteur puis session admin,
 // 1440/390 px, thèmes clair/sombre : erreurs JS, débordement horizontal, axe WCAG 2.2 AA, aria-current.
-// Usage : SITE_UI_BASE_URL=http://127.0.0.1:3091 SITE_UI_ADMIN_KEY=<clé de test> AXE_TOOLS_DIR=<dossier axe-core>
+// Usage : SITE_UI_BASE_URL=http://127.0.0.1:3091 SITE_UI_ADMIN_KEY=<clé de test>
 //         node tests/browser/site-pages.cjs [rapport.json]
 const fs = require('node:fs');
-const path = require('node:path');
 const assert = require('node:assert/strict');
-const { createRequire } = require('node:module');
-const { chromium } = require('playwright');
+const { axeSource, launch } = require('./support.cjs');
 
 const base = process.env.SITE_UI_BASE_URL;
 const adminKey = process.env.SITE_UI_ADMIN_KEY;
 if (!base || !adminKey) throw new Error('SITE_UI_BASE_URL and SITE_UI_ADMIN_KEY required (isolated instance).');
-const axeSource = process.env.AXE_TOOLS_DIR
-  ? fs.readFileSync(createRequire(path.join(process.env.AXE_TOOLS_DIR, 'package.json')).resolve('axe-core/axe.min.js'), 'utf8')
-  : null;
 const ROUTES = ['/', '/analyses', '/analyses/AIR.PA', '/previsions', '/recommandations', '/strategies', '/discord', '/assistant', '/calendrier',
   '/insider', '/politique', '/movers', '/dividendes', '/alertes', '/cross-ref', '/recherche', '/rapports', '/journal', '/methode',
   '/admin', '/donnees', '/acces', '/status', '/settings'];
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await launch();
   const results = [];
   const errors = [];
   try {

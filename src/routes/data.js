@@ -11,19 +11,21 @@ import { buildProviderHealthSummary } from '../ingestion/providerMetrics.js';
 import { getProviderUsageSummary } from '../ingestion/providerQuota.js';
 import { listQuoteConsensus, listQuoteObservations, pruneQuoteObservations } from '../ingestion/quoteRouter.js';
 
-/** Qualité, provenance et opérations sur les données locales : macro, fournisseurs, consensus, cache, diagnostics, export CSV/JSON. */
-export async function handle(c) {
-  const { req, res, method, pathname, urlObj, ctx, db, security, authorizeWrite } = c;
+/**
+ * Qualité, provenance et opérations sur les données locales : macro, fournisseurs, consensus, cache, diagnostics, export CSV/JSON.
+ * Une ligne par route : « MÉTHODE chemin » exact, puis ce qu'elle répond.
+ */
+const ROUTES = new Map([
   // ---- Qualité et provenance des données locales (comptes seulement, lecture publique comme l'aperçu) ----
-  if (method === 'GET' && pathname === '/api/v1/macro') {
+  ['GET /api/v1/macro', ({ res, urlObj, db }) => {
     if ([...urlObj.searchParams.keys()].length) return sendJson(res, 400, { error: 'No parameter expected.' });
     return sendJson(res, 200, buildMacroSnapshot(db));
-  }
-  if (method === 'GET' && pathname === '/api/v1/macro/features') {
+  }],
+  ['GET /api/v1/macro/features', ({ res, urlObj, db }) => {
     if ([...urlObj.searchParams.keys()].length) return sendJson(res, 400, { error: 'No parameter expected.' });
     return sendJson(res, 200, buildMacroFeatures(db));
-  }
-  if (method === 'GET' && pathname === '/api/v1/data/providers/health') {
+  }],
+  ['GET /api/v1/data/providers/health', ({ res, urlObj, ctx, db }) => {
     if ([...urlObj.searchParams.keys()].length) return sendJson(res, 400, { error: 'No parameter expected.' });
     return sendJson(res, 200, buildProviderHealthSummary({
       db,
@@ -32,30 +34,30 @@ export async function handle(c) {
       usage: getProviderUsageSummary(db),
       cacheStats: getCacheStats(db),
     }));
-  }
+  }],
   // ---- Usage LLM (journal migration 031 : aucun prompt ni secret, agrégats seulement) ----
-  if (method === 'GET' && pathname === '/api/v1/ai/usage') {
+  ['GET /api/v1/ai/usage', ({ res, urlObj, db }) => {
     const keys = [...urlObj.searchParams.keys()];
     if (keys.some((k) => k !== 'period') || new Set(keys).size !== keys.length) return sendJson(res, 400, { error: 'Unknown or repeated parameters.' });
     const period = urlObj.searchParams.get('period') || 'today';
     if (!LLM_USAGE_PERIODS.includes(period)) return sendJson(res, 400, { error: `Invalid period: expected ${LLM_USAGE_PERIODS.join(', ')}.` });
     return sendJson(res, 200, summarizeLlmUsage(db, { period }));
-  }
-  if (method === 'GET' && pathname === '/api/v1/data/consensus') {
+  }],
+  ['GET /api/v1/data/consensus', ({ res, urlObj, db }) => {
     const ticker = urlObj.searchParams.get('ticker')?.trim().toUpperCase() || null;
     if (ticker && !/^[A-Z0-9.^_-]{1,24}$/.test(ticker)) return sendJson(res, 400, { error: 'invalid ticker.' });
     const { limit } = parsePagination(urlObj, { defaultLimit: 50, maxLimit: 200 });
     return sendJson(res, 200, { consensus: listQuoteConsensus(db, { ticker, limit }) });
-  }
-  if (method === 'GET' && pathname === '/api/v1/data/observations') {
+  }],
+  ['GET /api/v1/data/observations', ({ res, urlObj, db }) => {
     const ticker = urlObj.searchParams.get('ticker')?.trim().toUpperCase() || null;
     const providerId = urlObj.searchParams.get('provider')?.trim().toLowerCase() || null;
     if (ticker && !/^[A-Z0-9.^_-]{1,24}$/.test(ticker)) return sendJson(res, 400, { error: 'invalid ticker.' });
     if (providerId && !/^[a-z0-9_-]{1,40}$/.test(providerId)) return sendJson(res, 400, { error: 'invalid provider.' });
     const { limit } = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
     return sendJson(res, 200, { observations: listQuoteObservations(db, { ticker, providerId, limit }) });
-  }
-  if (method === 'POST' && pathname === '/api/v1/data/consensus/run') {
+  }],
+  ['POST /api/v1/data/consensus/run', async ({ req, res, ctx, db, security, authorizeWrite }) => {
     const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 10 });
     if (!principal) return true;
     const body = await readJsonBody(req, 4096);
@@ -70,13 +72,13 @@ export async function handle(c) {
         const out = await ctx.ingestion.fetchConsensusQuote(t);
         results.push({ ticker: t, ok: true, status: out.consensus?.status || 'single_source', close: out.data?.close ?? null, spread_bps: out.consensus?.spread_bps ?? 0, providers_count: out.consensus?.providers_count ?? 1 });
       } catch {
-        results.push({ ticker: t, ok: false, error: 'indisponible' });
+        results.push({ ticker: t, ok: false, error: 'unavailable' });
       }
     }
     security.audit({ actor: principal.actor, action: 'quote_consensus_run', resource: rawTicker || 'watchlist', details: { tickers: targets.length } });
     return sendJson(res, 200, { results });
-  }
-  if (method === 'POST' && pathname === '/api/v1/data/cache/prune') {
+  }],
+  ['POST /api/v1/data/cache/prune', async ({ req, res, db, security, authorizeWrite }) => {
     const principal = authorizeWrite(req, res, 'admin:jobs', { rateLimit: 5 });
     if (!principal) return true;
     const body = await readJsonBody(req, 4096);
@@ -90,13 +92,13 @@ export async function handle(c) {
     const observationsDeleted = pruneQuoteObservations(db, { maxAgeDays: obsMaxAgeDays });
     security.audit({ actor: principal.actor, action: 'data_cache_prune', resource: 'http_cache', details: { ...cache, observations_deleted: observationsDeleted } });
     return sendJson(res, 200, { cache, observations_deleted: observationsDeleted, stats: getCacheStats(db) });
-  }
-  if (method === 'GET' && pathname === '/api/v1/data/diagnostics') {
+  }],
+  ['GET /api/v1/data/diagnostics', ({ res, urlObj, db }) => {
     const ticker = urlObj.searchParams.get('ticker')?.trim().toUpperCase() || null;
     if (ticker && !/^[A-Z0-9.^_-]{1,24}$/.test(ticker)) return sendJson(res, 400, { error: 'invalid ticker.' });
     return sendJson(res, 200, buildDataDiagnostics(db, { ticker }));
-  }
-  if (method === 'GET' && pathname === '/api/v1/data/capacity') {
+  }],
+  ['GET /api/v1/data/capacity', ({ res, ctx, db }) => {
     const health = buildProviderHealthSummary({ db, providers: ctx.providers, ingestion: ctx.ingestion });
     const breakers = ctx.ingestion.getSourcesHealth();
     const breakerValues = Object.values(breakers.sources || {});
@@ -122,8 +124,8 @@ export async function handle(c) {
         bulk_chunk_size: 500,
       },
     });
-  }
-  if (method === 'POST' && pathname === '/api/v1/data/consensus/batch') {
+  }],
+  ['POST /api/v1/data/consensus/batch', async ({ req, res, ctx, db, security, authorizeWrite }) => {
     const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 10 });
     if (!principal) return true;
     const body = await readJsonBody(req, 16_384);
@@ -142,8 +144,8 @@ export async function handle(c) {
     const batch = await ctx.ingestion.fetchConsensusBatch(targets, { concurrency });
     security.audit({ actor: principal.actor, action: 'quote_consensus_batch', resource: 'watchlist', details: { tickers: targets.length, concurrency } });
     return sendJson(res, 200, batch);
-  }
-  if (method === 'POST' && pathname === '/api/v1/data/breakers/reset') {
+  }],
+  ['POST /api/v1/data/breakers/reset', async ({ req, res, ctx, security, authorizeWrite }) => {
     const principal = authorizeWrite(req, res, 'admin:jobs', { rateLimit: 10 });
     if (!principal) return true;
     const body = await readJsonBody(req, 2048);
@@ -153,14 +155,14 @@ export async function handle(c) {
     if (!reset) return sendJson(res, 404, { error: 'Unknown circuit breaker.' });
     security.audit({ actor: principal.actor, action: 'data_breakers_reset', resource: name || 'all', details: { count: reset.length } });
     return sendJson(res, 200, { reset, sources: ctx.ingestion.getSourcesHealth() });
-  }
-  if (method === 'GET' && pathname === '/api/v1/data/quality') {
+  }],
+  ['GET /api/v1/data/quality', ({ res, urlObj, ctx, db }) => {
     if ([...urlObj.searchParams.keys()].length) return sendJson(res, 400, { error: 'No parameter expected.' });
     return sendJson(res, 200, { ...summarizeDataQuality(db), sources: ctx.ingestion.getSourcesHealth() });
-  }
+  }],
 
   // ---- Export CSV/JSON des jeux de données locaux (protection contre l'injection de formule CSV) ----
-  if (method === 'GET' && pathname === '/api/v1/data/export') {
+  ['GET /api/v1/data/export', ({ res, urlObj, db }) => {
     const dataset = String(urlObj.searchParams.get('dataset') || 'quotes').toLowerCase();
     const format = String(urlObj.searchParams.get('format') || 'csv').toLowerCase();
     const ticker = urlObj.searchParams.get('ticker')?.trim().toUpperCase() || null;
@@ -185,6 +187,11 @@ export async function handle(c) {
       return sendJson(res, 200, { dataset, count: rows.length, rows });
     }
     return sendCsv(res, rows, { format, filenameParts: [dataset, ticker] });
-  }
-  return false;
+  }],
+]);
+
+/** Répond si la requête correspond à une route de ce module ; sinon `false`, et le serveur interroge le module suivant. */
+export async function handle(c) {
+  const answer = ROUTES.get(`${c.method} ${c.pathname}`);
+  return answer ? answer(c) : false;
 }

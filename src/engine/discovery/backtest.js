@@ -15,7 +15,8 @@
  * @module engine/discovery/backtest
  */
 
-import { clamp, mean, quantile, standardDeviation } from './canonical.js';
+import { RATIO_DEFINITION, annualizedSharpe, annualizedSortino, mean, periodicRate, quantileLerp } from '../statistics.js';
+import { clamp, standardDeviationDdof } from './canonical.js';
 
 const TRADING_DAYS = 252;
 
@@ -165,14 +166,11 @@ function maxDrawdown(equity) {
 /** Métriques de performance d'une courbe de capital journalière. */
 export function performanceMetrics(dates, equity, { riskFreeRatePct = 0, turnover = 0, costs = 0 } = {}) {
   const returns = equity.slice(1).map((value, index) => equity[index] > 0 ? value / equity[index] - 1 : 0);
-  const avg = mean(returns);
-  const sd = standardDeviation(returns, { ddof: 1 });
-  const downside = Math.sqrt(mean(returns.map((value) => Math.min(0, value) ** 2)) ?? 0);
+  const sd = standardDeviationDdof(returns, { ddof: 1 });
   const cagr = annualizedReturn(equity, dates);
-  const dailyRiskFree = (1 + riskFreeRatePct / 100) ** (1 / TRADING_DAYS) - 1;
-  const excess = avg === null ? null : avg - dailyRiskFree;
+  const rate = { rfPerPeriod: periodicRate(riskFreeRatePct), minObservations: 2 };
   const drawdown = maxDrawdown(equity);
-  const var95 = quantile(returns, 0.05);
+  const var95 = quantileLerp(returns, 0.05);
   const tail = returns.filter((value) => value <= var95);
   return {
     observations: equity.length,
@@ -181,8 +179,9 @@ export function performanceMetrics(dates, equity, { riskFreeRatePct = 0, turnove
     total_return_pct: (equity.at(-1) / equity[0] - 1) * 100,
     cagr_pct: cagr === null ? null : cagr * 100,
     annualized_volatility_pct: sd === null ? null : sd * Math.sqrt(TRADING_DAYS) * 100,
-    sharpe: sd > 1e-15 && excess !== null ? excess / sd * Math.sqrt(TRADING_DAYS) : null,
-    sortino: downside > 1e-15 && cagr !== null ? (cagr - riskFreeRatePct / 100) / (downside * Math.sqrt(TRADING_DAYS)) : null,
+    sharpe: annualizedSharpe(returns, rate),
+    sortino: cagr === null ? null : annualizedSortino(returns, rate),
+    ratio_definition: RATIO_DEFINITION,
     calmar: cagr !== null && drawdown.max_drawdown < 0 ? cagr / Math.abs(drawdown.max_drawdown) : null,
     max_drawdown_pct: drawdown.max_drawdown * 100,
     longest_drawdown_observations: drawdown.longest_duration_observations,

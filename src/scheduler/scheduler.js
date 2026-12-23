@@ -614,7 +614,7 @@ export class JobScheduler {
 
     const lease = this.db.prepare('SELECT owner, acquired_at FROM job_locks WHERE job=?').get(jobName);
     const cid = newCorrelationId(`job_${jobName}`);
-    const runId = `run_${jobName}_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`;
+    const runId = `run_${jobName}_${Date.now()}_${crypto.randomBytes(8).toString('hex')}`;
     const startedAt = new Date().toISOString();
 
     try {

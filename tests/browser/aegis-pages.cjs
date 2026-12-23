@@ -1,48 +1,38 @@
 // Contrôle navigateur optionnel des pages AEGIS (instance isolée, jamais production : des ordres simulés y sont créés).
-// Usage : AEGIS_UI_BASE_URL=http://127.0.0.1:3090 AEGIS_UI_OWNER_KEY=<clé de test> AXE_TOOLS_DIR=<dossier avec axe-core>
+// Usage : AEGIS_UI_BASE_URL=http://127.0.0.1:3090 AEGIS_UI_OWNER_KEY=<clé de test>
 //         node tests/browser/aegis-pages.cjs [rapport.json]
 const fs = require('node:fs');
-const path = require('node:path');
 const assert = require('node:assert/strict');
-const { createRequire } = require('node:module');
-const { chromium } = require('playwright');
+const { audit, launch, settled, texts } = require('./support.cjs');
 
 const base = process.env.AEGIS_UI_BASE_URL;
 const ownerKey = process.env.AEGIS_UI_OWNER_KEY;
 if (!base || !ownerKey) throw new Error('AEGIS_UI_BASE_URL and AEGIS_UI_OWNER_KEY required (isolated instance).');
-const axeSource = process.env.AXE_TOOLS_DIR
-  ? fs.readFileSync(createRequire(path.join(process.env.AXE_TOOLS_DIR, 'package.json')).resolve('axe-core/axe.min.js'), 'utf8')
-  : null;
 const PAGES = ['/', '/marche', '/decisions', '/decisions/AIR.PA', '/portefeuille', '/portefeuille/exposition', '/simulation', '/risque', '/risque/resistance', '/risque/politique', '/modeles', '/analyses', '/analyses/AIR.PA', '/previsions', '/recommandations', '/strategies', '/calendrier', '/dividendes', '/movers', '/insider', '/politique', '/cross-ref', '/recherche', '/registre', '/discord', '/rapports', '/journal', '/methode', '/acces', '/status', '/donnees', '/alertes', '/admin', '/settings', '/styleguide', '/aegis.html'];
 const errors = [];
 let storageState = null; // une seule connexion : la route est limitée en débit
 
-async function session(browser, { width, theme, auth = true }) {
-  const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce', ...(auth ? { storageState } : {}), bypassCSP: Boolean(axeSource) });
-  await context.addInitScript((t) => { localStorage.setItem('aegis_theme', t); localStorage.setItem('aegis_consent_v1', 'rejected'); }, theme);
+async function session(browser, { width, theme, auth = true, locale = 'en' }) {
+  const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce', ...(auth ? { storageState } : {}), bypassCSP: true });
+  await context.addInitScript(([t, l]) => { localStorage.setItem('aegis_theme', t); localStorage.setItem('aegis_locale', l); localStorage.setItem('aegis_consent_v1', 'rejected'); }, [theme, locale]);
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(`${page.url()} ${e.message}`));
   page.on('dialog', (d) => d.accept());
   return { context, page };
 }
-const settled = (page) => page.waitForFunction(() => !document.querySelector('.c-skeleton') && document.querySelector('h1'), null, { timeout: 15000 });
-
 async function sweep(browser, options) {
   const { context, page } = await session(browser, options);
+  const { families } = await texts(options.locale);
   const issues = [];
   for (const url of PAGES) {
-    await page.goto(base + url);
-    try { await settled(page); } catch { errors.push(`${url}: rendering not finished (${options.width} ${options.theme})`); continue; }
-    await page.waitForTimeout(150);
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    if (overflow > 1) issues.push({ url, ...options, overflow });
-    if (axeSource) {
-      // La barre d'état collante recouvre à moitié la ligne située au bord de l'écran : le défilement la libère, axe non.
-      await page.addStyleTag({ content: '.c-footer{position:static!important}' });
-      await page.evaluate(axeSource);
-      const found = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((v) => ({ id: v.id, impact: v.impact, count: v.nodes.length, sample: v.nodes.slice(0, 2).map((n) => `${n.target.join(' ')} :: ${n.html.slice(0, 140)}`) }))));
-      for (const v of found) issues.push({ url, width: options.width, theme: options.theme, ...v });
-    }
+    const response = await page.goto(base + url);
+    if (response.status() !== 200) issues.push({ url, ...options, issues: [`HTTP ${response.status()}`] });
+    try { await settled(page); } catch { errors.push(`${url}: rendering not finished (${options.width} ${options.theme} ${options.locale})`); continue; }
+    const found = await audit(page, { families });
+    const link = page.locator(`#main-nav a[href="${url}"]`);
+    if (await link.count() && await link.first().getAttribute('aria-current') !== 'page') found.push('current page not announced in the menu');
+    if (url !== '/aegis.html' && await page.locator('html').getAttribute('lang') !== (options.locale === 'en' ? 'en' : 'fr')) found.push('wrong language');
+    if (found.length) issues.push({ url, ...options, issues: found });
   }
   await context.close();
   return issues;
@@ -129,24 +119,18 @@ async function journey(browser) {
 }
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await launch();
   try {
     const login = await browser.newContext();
     assert.equal((await login.request.post(`${base}/api/v1/auth/login`, { data: { api_key: ownerKey }, headers: { 'X-Requested-With': 'aegis-spa' } })).status(), 200);
     storageState = await login.storageState();
     await login.close();
-    const combos = [{ width: 1920, theme: 'dark' }, { width: 1440, theme: 'light' }, { width: 390, theme: 'dark' }, { width: 390, theme: 'light' }];
     const part = process.env.AEGIS_UI_PART; // `pages` ou `actions` pour lancer une seule partie
-    const issues = [];
-    // Le service limite à 600 lectures par minute et par poste : deux combinaisons à la fois, une pause entre les deux.
-    const pause = () => new Promise((r) => { setTimeout(r, 45_000); });
-    if (part !== 'actions') {
-      issues.push(...(await Promise.all(combos.slice(0, 2).map((c) => sweep(browser, c)))).flat()); await pause();
-      issues.push(...(await Promise.all(combos.slice(2).map((c) => sweep(browser, c)))).flat());
-      if (part !== 'pages') await pause();
-    }
+    // Une combinaison par exécution : le service limite à 600 lectures par minute et par poste. `auth` : visiteur ou propriétaire.
+    const combo = { width: Number(process.env.UI_WIDTH || 1440), theme: process.env.UI_THEME || 'dark', locale: process.env.UI_LOCALE || 'en', auth: process.env.UI_VISITOR !== '1' };
+    const issues = part === 'actions' ? [] : await sweep(browser, combo);
     const actions = part === 'pages' ? [] : await journey(browser);
-    const report = { pages: PAGES.length, combinations: combos.length, axe: Boolean(axeSource), page_errors: errors, issues, actions };
+    const report = { pages: PAGES.length, combination: combo, page_errors: errors, issues, actions };
     if (process.argv[2]) fs.writeFileSync(process.argv[2], `${JSON.stringify(report, null, 2)}\n`);
     console.log(JSON.stringify(report, null, 1));
     if (issues.length || errors.length) process.exitCode = 1;

@@ -1,5 +1,8 @@
 # Open source intelligence — AEGIS (operation of December 15–16, 2026)
 
+**Latest report: [research report of 2026-12-23](RESEARCH-REPORT-2026-12-23.md)** (91 repositories, comparisons by domain, what was adopted, what had aged
+in this page). The text below describes the operation of December 15–16.
+
 Entry point for the deliverables of the "OPEN-SOURCE CODE INTELLIGENCE" specification. Existing repository documents
 are reused rather than duplicated; the table in §6 shows where each requested deliverable is.
 

@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-16",
+  "updated_at": "2026-12-23",
   "scale": "OSS specification scoring grid: technical quality 20, compatibility 20, maintenance 15, security 15, licence 10, performance 10, docs/tests 5, integration cost 5. Only repositories whose code was read are scored.",
   "decisions": {
     "dgunning/edgartools": {
@@ -168,7 +168,7 @@
       "score": {
         "technical": 15,
         "compatibility": 7,
-        "maintenance": 8,
+        "maintenance": 7,
         "security": 12,
         "licence": 10,
         "performance": 7,
@@ -178,8 +178,8 @@
       "paths": [
         "pypfopt/hierarchical_portfolio.py: HRPOpt.optimize, _raw_hrp_allocation"
       ],
-      "outcome": "HRP comparison measured (L1 0.05–0.17); three design differences documented. 1.6.0 incompatible with SciPy 1.18 (private attribute removed).",
-      "commit": "pypi 1.6.0",
+      "outcome": "HRP comparison measured (L1 0.05-0.17); Ledoit-Wolf and minimum variance ported (ADR-022). Release 1.6.0 still fails with SciPy 1.18.1 (retried on 2026-12-23): not a reference to rely on.",
+      "commit": "a6638d2",
       "basis": "code read"
     },
     "polakowo/vectorbt": {
@@ -189,37 +189,39 @@
       "paths": [
         "LICENSE.md"
       ],
-      "outcome": "Apache-2.0 + Commons Clause (not OSI, resale forbidden): ideas only, already reimplemented (2026-12-03).",
-      "commit": "16eae93",
-      "basis": "licence only"
+      "outcome": "Apache-2.0 + Commons Clause: resale forbidden, not an open source licence. Ideas only.",
+      "commit": "78b4298",
+      "basis": "evaluation from the 2026-12-22 session"
     },
     "nautechsystems/nautilus_trader": {
-      "category": "E",
-      "reuse": "F",
+      "category": "C",
+      "reuse": "D",
       "score": null,
-      "paths": [],
-      "outcome": "LGPL-3.0, Rust/Python, live execution engine: out of scope (no real orders) and copyleft licence.",
-      "commit": null,
-      "basis": "licence only"
+      "paths": [
+        "see docs/oss/COMPARATIF-AEGIS-2026-12-22.md"
+      ],
+      "outcome": "Idea of the order rate limiter reused earlier (ADR-022). LGPL: no code copied.",
+      "commit": "8a5c0ad",
+      "basis": "evaluation from the 2026-12-22 session"
     },
     "tradingview/lightweight-charts": {
-      "category": "B",
+      "category": "A",
       "reuse": "A",
       "score": {
         "technical": 17,
-        "compatibility": 12,
-        "maintenance": 14,
+        "compatibility": 16,
+        "maintenance": 15,
         "security": 13,
         "licence": 9,
         "performance": 9,
         "docs_tests": 4,
-        "integration_cost": 3
+        "integration_cost": 4
       },
       "paths": [
-        "dist/lightweight-charts.standalone.production.js (200 KiB, 63 KiB gzip, fancy-canvas dependency)"
+        "dist/lightweight-charts.standalone.production.js (195 KB, 61 KB gzip)"
       ],
-      "outcome": "Candidate if a candlestick chart becomes necessary. Not integrated: the current SVG charts are enough, size budget and zero-dependency policy; product decision.",
-      "commit": "npm 5.4.0",
+      "outcome": "Vendored since ADR-016, version 5.4.0 is still the latest.",
+      "commit": "f095ffc",
       "basis": "package measured (size, licence, dependencies)"
     },
     "leeoniya/uPlot": {
@@ -258,8 +260,8 @@
       "paths": [
         "release binary v8.30.1 (checksum verified)"
       ],
-      "outcome": "Integrated into CI (secrets job, full history); found the FMP key incident.",
-      "commit": "v8.30.1",
+      "outcome": "In CI, version up to date.",
+      "commit": "5f6ec56",
       "basis": "tool run on AEGIS"
     },
     "google/osv-scanner": {
@@ -276,10 +278,10 @@
         "integration_cost": 4
       },
       "paths": [
-        "release binary v2.7.1 (checksum verified), offline OSV database"
+        "release v2.8.1 (checksum verified)"
       ],
-      "outcome": "Run: 0 vulnerabilities. Not added to CI (large offline database; npm audit covers the development tree).",
-      "commit": "v2.7.1",
+      "outcome": "Already in CI in version 2.8.0; 2.8.1 is out. Could not query its database here (network rule).",
+      "commit": "39c075a",
       "basis": "tool run on AEGIS"
     },
     "semgrep/semgrep": {
@@ -296,10 +298,10 @@
         "integration_cost": 4
       },
       "paths": [
-        "semgrep-rules/javascript rules (Semgrep Rules licence v1.0)"
+        "config/semgrep-rules.yml through npm run audit:static"
       ],
-      "outcome": "Run: 3 real defects fixed (GCM, ReDoS, prototype lookup) + i18n hardening. Not added to CI (rules licence to be re-read for automated use).",
-      "commit": "pypi 1.189.0",
+      "outcome": "Run again on 2026-12-23: no finding with the local rules. Public rules not rerun.",
+      "commit": "1ddf676",
       "basis": "tool run on AEGIS"
     },
     "microsoft/playwright": {
@@ -316,10 +318,11 @@
         "integration_cost": 4
       },
       "paths": [
-        "preinstalled in the environment"
+        "docs/src/electron-api/class-electron.md",
+        "playwright-core"
       ],
-      "outcome": "Used for all browser checks, including the two-context multi-PC scenario.",
-      "commit": "preinstalled",
+      "outcome": "Used by the desktop checks; browser checks in CI are the subject of PR 73.",
+      "commit": "fc76d16",
       "basis": "tool run on AEGIS"
     },
     "dequelabs/axe-core": {
@@ -336,31 +339,32 @@
         "integration_cost": 4
       },
       "paths": [
-        "axe.min.js injected by Playwright (outside the repository)"
+        "axe.min.js injected by Playwright"
       ],
-      "outcome": "WCAG 2.2 AA checks on modified screens. MPL-2.0: used as a tool, not distributed.",
-      "commit": "outside the repository",
+      "outcome": "WCAG checks; their place in CI is the subject of PR 73. MPL-2.0: used as a tool, not shipped.",
+      "commit": "a2d21d2",
       "basis": "tool run on AEGIS"
     },
     "dubzzz/fast-check": {
-      "category": "B",
+      "category": "A",
       "reuse": "A",
       "score": {
         "technical": 17,
-        "compatibility": 15,
-        "maintenance": 14,
-        "security": 13,
+        "compatibility": 17,
+        "maintenance": 15,
+        "security": 14,
         "licence": 10,
-        "performance": 8,
+        "performance": 9,
         "docs_tests": 5,
-        "integration_cost": 4
+        "integration_cost": 5
       },
       "paths": [
-        "npm 4.11.0 (pure-rand dependency)"
+        "tests/161-properties.test.js",
+        "website/docs/migration/from-4.x-to-5.x.md"
       ],
-      "outcome": "Recommended as a devDependency for property-based tests (parsers, consolidation, statistics). Not added in this session (DEPENDENCIES.md justification to be written).",
-      "commit": "npm 4.11.0",
-      "basis": "package measured (size, licence, dependencies)"
+      "outcome": "Added as a development dependency (PR 72); found a vault bug on its first run.",
+      "commit": "79d9dd4",
+      "basis": "tool run on AEGIS"
     },
     "yjs/yjs": {
       "category": "E",
@@ -373,14 +377,14 @@
     },
     "microsoft/qlib": {
       "category": "C",
-      "reuse": "E",
+      "reuse": "C",
       "score": null,
       "paths": [
-        "see docs/REPO-EVALUATION-MATRIX.md §5"
+        "see docs/oss/COMPARATIF-AEGIS-2026-12-22.md"
       ],
-      "outcome": "Evaluated on 2026-12-03 (ideas reimplemented).",
-      "commit": "5435523",
-      "basis": "evaluation from the 2026-12-03 session"
+      "outcome": "Alpha158 and factor analytics ported earlier. Activity has slowed (21 commits in 12 months).",
+      "commit": "8a16503",
+      "basis": "evaluation from the 2026-12-22 session"
     },
     "optuna/optuna": {
       "category": "C",
@@ -392,6 +396,657 @@
       "outcome": "Evaluated on 2026-12-03 (successive halving reimplemented).",
       "commit": "a2b99b2",
       "basis": "evaluation from the 2026-12-03 session"
+    },
+    "QuantConnect/Lean": {
+      "category": "C",
+      "reuse": "C",
+      "score": null,
+      "paths": [
+        "see docs/oss/COMPARATIF-AEGIS-2026-12-22.md"
+      ],
+      "outcome": "Statistics ported earlier. The engine (C#, live connectors) stays out.",
+      "commit": "b07eecf",
+      "basis": "evaluation from the 2026-12-22 session"
+    },
+    "AI4Finance-Foundation/FinRL": {
+      "category": "C",
+      "reuse": "C",
+      "score": null,
+      "paths": [
+        "see docs/oss/COMPARATIF-AEGIS-2026-12-22.md"
+      ],
+      "outcome": "Turbulence ported and rejected by validation (ADR-022). Reinforcement learning set aside.",
+      "commit": "f99a934",
+      "basis": "evaluation from the 2026-12-22 session"
+    },
+    "kernc/backtesting.py": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [],
+      "outcome": "AGPL-3.0, one security at a time. Ideas only.",
+      "commit": "ca2e261",
+      "basis": "evaluation from the 2026-12-22 session"
+    },
+    "JasonRaza/Quant": {
+      "category": "C",
+      "reuse": "E",
+      "score": {
+        "technical": 12,
+        "compatibility": 8,
+        "maintenance": 6,
+        "security": 9,
+        "licence": 10,
+        "performance": 5,
+        "docs_tests": 4,
+        "integration_cost": 3
+      },
+      "paths": [
+        "backtester/engine.py: BacktestEngine.run",
+        "ml_alpha/cv.py: PurgedWalkForward",
+        "backtester/strategies.py"
+      ],
+      "outcome": "Student project, honest and tidy. Purged walk-forward is correct; AEGIS already has it with an embargo. Fills at the close, without volume or partial execution. Nothing to add.",
+      "commit": "ecbd73c",
+      "basis": "code read"
+    },
+    "Anish-Guntreddi/quant-research-lab": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [
+        ".planning/codebase/CONCERNS.md",
+        "README.md"
+      ],
+      "outcome": "No licence: no right to reuse. Its own notes list ten strategies that return no signal and errors that are silenced.",
+      "commit": "8552813",
+      "basis": "documentation read"
+    },
+    "MehdiLahrach2003/Systematic-trading-and-risk-backtesting-framework": {
+      "category": "E",
+      "reuse": "F",
+      "score": {
+        "technical": 8,
+        "compatibility": 8,
+        "maintenance": 4,
+        "security": 7,
+        "licence": 2,
+        "performance": 5,
+        "docs_tests": 0,
+        "integration_cost": 3
+      },
+      "paths": [
+        "backtesting/engine.py: run_backtest",
+        "backtesting/var_backtest.py: kupiec_test",
+        "LICENSE"
+      ],
+      "outcome": "The licence file holds only the words \"MIT License\": no text, no author, so no clear right. No test. A position held from the first day costs nothing (pos.diff() of the first row), and the Kupiec test multiplies powers that underflow on about fifteen years of daily data; AEGIS uses logarithms.",
+      "commit": "49b419f",
+      "basis": "code read"
+    },
+    "chetanoid/quant-trading-projects": {
+      "category": "E",
+      "reuse": "F",
+      "score": {
+        "technical": 7,
+        "compatibility": 7,
+        "maintenance": 4,
+        "security": 6,
+        "licence": 10,
+        "performance": 4,
+        "docs_tests": 1,
+        "integration_cost": 3
+      },
+      "paths": [
+        "backtesting_engine.py"
+      ],
+      "outcome": "Portfolio of independent scripts, no test. Falls back silently to 16 prices of 1927-1928 when the network fails: the opposite of the missing-data rule of AEGIS.",
+      "commit": "7d5476e",
+      "basis": "code read"
+    },
+    "gapalacic/ml_quant-trading": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [
+        "docs/reality_check.md",
+        "git history"
+      ],
+      "outcome": "Copy of initial-d/ml-quant-trading under another account. Study the original if needed (GPU factors for Chinese stocks).",
+      "commit": "52c894e",
+      "basis": "documentation read"
+    },
+    "Vinayakjain7/Quant-Trading-System": {
+      "category": "C",
+      "reuse": "E",
+      "score": {
+        "technical": 11,
+        "compatibility": 8,
+        "maintenance": 5,
+        "security": 8,
+        "licence": 10,
+        "performance": 5,
+        "docs_tests": 4,
+        "integration_cost": 3
+      },
+      "paths": [
+        "src/quant/backtest.py: strategy_returns, compute_metrics",
+        "docs/FINDINGS.md"
+      ],
+      "outcome": "Seven commits by one person, but useful measurements: flat brokerage fees turned a gross gain into a loss on a small account. Sortino uses the deviation of negative returns only, which is not the usual definition. Includes a broker import, out of scope.",
+      "commit": "9745cd1",
+      "basis": "code read"
+    },
+    "WallStreetPete/awesome-open-source-trading": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [
+        "README.md"
+      ],
+      "outcome": "List of links, used for discovery only.",
+      "commit": "d0e685d",
+      "basis": "documentation read"
+    },
+    "dcajasn/Riskfolio-Lib": {
+      "category": "C",
+      "reuse": "C",
+      "score": null,
+      "paths": [
+        "see docs/oss/COMPARATIF-AEGIS-2026-12-22.md"
+      ],
+      "outcome": "CDaR ported earlier. Active again (last commit 2026-12-22).",
+      "commit": "d5ec086",
+      "basis": "evaluation from the 2026-12-22 session"
+    },
+    "skfolio/skfolio": {
+      "category": "B",
+      "reuse": "E",
+      "score": null,
+      "paths": [
+        "src/skfolio/model_selection/_covariance_forecast_evaluation.py (description of the diagnostics)",
+        "src/skfolio/model_selection/_combinatorial.py (list of functions)"
+      ],
+      "outcome": "Best reference of the domain today: active, tested, permissive. Its out-of-sample check of covariance forecasts is the next idea worth porting.",
+      "commit": "f6f4422",
+      "basis": "documentation read"
+    },
+    "apache/echarts": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [
+        "dist/echarts.min.js (1,095 KB, 359 KB gzip)"
+      ],
+      "outcome": "Six times the weight of the current library for chart types AEGIS already draws in SVG.",
+      "commit": "51b1f21",
+      "basis": "package measured (size, licence, dependencies)"
+    },
+    "plotly/plotly.js": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [
+        "plotly.js-dist-min (4,604 KB, 1,408 KB gzip)"
+      ],
+      "outcome": "Twenty-three times the weight of the current library.",
+      "commit": "169195f",
+      "basis": "package measured (size, licence, dependencies)"
+    },
+    "d3/d3": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [
+        "dist/d3.min.js (274 KB, 89 KB gzip)"
+      ],
+      "outcome": "A toolbox, not charts. The scales and paths AEGIS needs already exist in src/web/client/10-charts.js.",
+      "commit": "0462844",
+      "basis": "package measured (size, licence, dependencies)"
+    },
+    "recharts/recharts": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [],
+      "outcome": "Requires React.",
+      "commit": "229bfbc",
+      "basis": "metadata and licence"
+    },
+    "motiondivision/motion": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [
+        "dist/motion.js (204 KB, 70 KB gzip)"
+      ],
+      "outcome": "CSS transitions and a hand-written canvas are enough (measured comparison in docs/DESKTOP.md).",
+      "commit": "95c12c6",
+      "basis": "package measured (size, licence, dependencies)"
+    },
+    "greensock/GSAP": {
+      "category": "E",
+      "reuse": "E",
+      "score": null,
+      "paths": [
+        "dist/gsap.min.js (71 KB, 27 KB gzip)"
+      ],
+      "outcome": "Own \"no charge\" licence, not open source. One idea (lagSmoothing) already reused in the launch screen.",
+      "commit": "5e6c35f",
+      "basis": "package measured (size, licence, dependencies)"
+    },
+    "theatre-js/theatre": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [
+        "README.md"
+      ],
+      "outcome": "No public commit since 2024-04-11; the README says development moved to a private repository. Studio under AGPL.",
+      "commit": "6ea82b9",
+      "basis": "documentation read"
+    },
+    "pmndrs/react-spring": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [],
+      "outcome": "Requires React.",
+      "commit": "40c3ce8",
+      "basis": "metadata and licence"
+    },
+    "formkit/auto-animate": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [
+        "index.min.js (10 KB, 4 KB gzip)"
+      ],
+      "outcome": "The only light candidate. AEGIS redraws whole tables, and animating them would slow reading: no need found.",
+      "commit": "cdaef56",
+      "basis": "package measured (size, licence, dependencies)"
+    },
+    "rive-app/rive-wasm": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [
+        "@rive-app/canvas: rive.wasm (2,381 KB)"
+      ],
+      "outcome": "Weight, WebAssembly to load, and a file to draw in its own editor.",
+      "commit": "afd8c8e",
+      "basis": "package measured (size, licence, dependencies)"
+    },
+    "pmndrs/react-three-fiber": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [],
+      "outcome": "Requires React and Three.js: 921 KB in the comparison of docs/DESKTOP.md.",
+      "commit": "d23a8b4",
+      "basis": "metadata and licence"
+    },
+    "radix-ui/primitives": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [],
+      "outcome": "Requires React. Its keyboard rules come from the WAI-ARIA patterns, which can be followed without it.",
+      "commit": "d9c70c8",
+      "basis": "metadata and licence"
+    },
+    "shadcn-ui/ui": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [],
+      "outcome": "Requires React and Tailwind.",
+      "commit": "b37b8de",
+      "basis": "metadata and licence"
+    },
+    "tailwindlabs/tailwindcss": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [],
+      "outcome": "Would add a build step to replace the tokens of src/web/styles.js, which already work and are checked for contrast.",
+      "commit": "4a74dde",
+      "basis": "metadata and licence"
+    },
+    "OWASP/CheatSheetSeries": {
+      "category": "C",
+      "reuse": "E",
+      "score": null,
+      "paths": [],
+      "outcome": "Reference for reviews. CC-BY-SA: text not copied.",
+      "commit": "9b44ea2",
+      "basis": "metadata and licence"
+    },
+    "OWASP/ASVS": {
+      "category": "B",
+      "reuse": "E",
+      "score": null,
+      "paths": [
+        "5.0/en/0x12-V3-Web-Frontend-Security.md (3.3, 3.4)",
+        "5.0/en/0x15 and 0x16 (extracts)"
+      ],
+      "outcome": "Used as a checklist: two basic gaps found and fixed (PR 75). A complete review remains to be done.",
+      "commit": "55c2dab",
+      "basis": "documentation read"
+    },
+    "aquasecurity/trivy": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [],
+      "outcome": "Useful for the Docker image, which no check scans today. Not run in this session.",
+      "commit": "a3fa59c",
+      "basis": "evaluation from the 2026-12-21 session"
+    },
+    "trufflesecurity/trufflehog": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [],
+      "outcome": "AGPL. Its advantage, checking whether a key still works, means sending the key to its service. Gitleaks is enough.",
+      "commit": "3dc82c4",
+      "basis": "metadata and licence"
+    },
+    "PyCQA/bandit": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [],
+      "outcome": "Python only.",
+      "commit": "ed5626e",
+      "basis": "metadata and licence"
+    },
+    "pypa/pip-audit": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [],
+      "outcome": "Python only.",
+      "commit": "864264b",
+      "basis": "metadata and licence"
+    },
+    "renovatebot/renovate": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [],
+      "outcome": "More powerful than Dependabot, but AGPL and one more service to trust, for three package files.",
+      "commit": "d7ae5f8",
+      "basis": "metadata and licence"
+    },
+    "dependabot/dependabot-core": {
+      "category": "A",
+      "reuse": "A",
+      "score": {
+        "technical": 16,
+        "compatibility": 17,
+        "maintenance": 15,
+        "security": 14,
+        "licence": 10,
+        "performance": 8,
+        "docs_tests": 4,
+        "integration_cost": 5
+      },
+      "paths": [
+        ".github/dependabot.yml"
+      ],
+      "outcome": "In place for the root, desktop/ and the actions. It does not follow promo/ or the Docker image: see opportunities.",
+      "commit": "1489b7b",
+      "basis": "tool run on AEGIS"
+    },
+    "anchore/syft": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [],
+      "outcome": "scripts/build.js already writes a CycloneDX inventory without a tool.",
+      "commit": "ce24ad3",
+      "basis": "metadata and licence"
+    },
+    "anchore/grype": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [],
+      "outcome": "Overlaps with osv-scanner, already in CI.",
+      "commit": "6b0f2cd",
+      "basis": "metadata and licence"
+    },
+    "dependency-check/DependencyCheck": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [],
+      "outcome": "Java tool, built for Java projects. osv-scanner covers npm better.",
+      "commit": "f25f13d",
+      "basis": "metadata and licence"
+    },
+    "vitest-dev/vitest": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [],
+      "outcome": "node:test does the job: 933 tests in about 80 seconds, with coverage.",
+      "commit": "9492769",
+      "basis": "metadata and licence"
+    },
+    "pytest-dev/pytest": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [],
+      "outcome": "Python only.",
+      "commit": "35ace93",
+      "basis": "metadata and licence"
+    },
+    "HypothesisWorks/hypothesis": {
+      "category": "C",
+      "reuse": "E",
+      "score": null,
+      "paths": [],
+      "outcome": "Origin of the method, in Python. fast-check is its JavaScript equivalent.",
+      "commit": "4003edf",
+      "basis": "metadata and licence"
+    },
+    "GoogleChrome/lighthouse-ci": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [],
+      "outcome": "Made for public sites. AEGIS already limits its page weight in scripts/check-contracts.js.",
+      "commit": "57e41e1",
+      "basis": "metadata and licence"
+    },
+    "open-telemetry/opentelemetry-collector": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [],
+      "outcome": "A separate service, for systems made of several services.",
+      "commit": "0462d3d",
+      "basis": "metadata and licence"
+    },
+    "prometheus/prometheus": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [],
+      "outcome": "A separate service. Its text format could be offered by AEGIS without it: see opportunities.",
+      "commit": "9ca8353",
+      "basis": "metadata and licence"
+    },
+    "grafana/grafana": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [],
+      "outcome": "AGPL, separate service.",
+      "commit": "c1dd626",
+      "basis": "metadata and licence"
+    },
+    "getsentry/sentry": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [],
+      "outcome": "FSL licence, not open source; would send errors, and possibly private data, elsewhere.",
+      "commit": "3f59f73",
+      "basis": "metadata and licence"
+    },
+    "saidRaiss/observability-project": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [
+        "README.md",
+        "file tree"
+      ],
+      "outcome": "No licence, no code (Java services are in other repositories), last commit 2024-10-06.",
+      "commit": "6233484",
+      "basis": "documentation read"
+    },
+    "marcelloceschia/repolens": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [
+        "README.md",
+        "git history"
+      ],
+      "outcome": "Old copy of TheMorpheus407/RepoLens. Runs AI agents with shell access; its README warns of audits costing hundreds of dollars.",
+      "commit": "859b101",
+      "basis": "documentation read"
+    },
+    "marixxtela/visual-regression-accessibility-testing": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [
+        "README.md",
+        "file tree"
+      ],
+      "outcome": "One commit, no licence, tests a demo site. Its rule \"no automatic new reference image\" is sound.",
+      "commit": "b412136",
+      "basis": "documentation read"
+    },
+    "analysis-tools-dev/static-analysis": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [],
+      "outcome": "List of tools, used for discovery only.",
+      "commit": "c0c6fda",
+      "basis": "metadata and licence"
+    },
+    "md8-habibullah/awesome-senior-engineer-resources": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [
+        "file tree"
+      ],
+      "outcome": "One commit, a README of links. Nothing specific to AEGIS.",
+      "commit": "dae06e1",
+      "basis": "documentation read"
+    },
+    "bashtage/arch": {
+      "category": "B",
+      "reuse": "E",
+      "score": {
+        "technical": 18,
+        "compatibility": 8,
+        "maintenance": 14,
+        "security": 12,
+        "licence": 10,
+        "performance": 8,
+        "docs_tests": 5,
+        "integration_cost": 5
+      },
+      "paths": [
+        "arch/bootstrap/multiple_comparison.py: SPA, _KernelVariance"
+      ],
+      "outcome": "Reference implementation of the SPA test: p-values frozen in tests/162 (PR 74). NCSA licence (our classifier used to say MIT).",
+      "commit": "07f8035",
+      "basis": "code read"
+    },
+    "gerrymanoim/exchange_calendars": {
+      "category": "B",
+      "reuse": "E",
+      "score": {
+        "technical": 17,
+        "compatibility": 8,
+        "maintenance": 13,
+        "security": 12,
+        "licence": 10,
+        "performance": 8,
+        "docs_tests": 5,
+        "integration_cost": 5
+      },
+      "paths": [
+        "exchange_calendars/exchange_calendar_xetr.py",
+        "exchange_calendars/exchange_calendar_xlon.py"
+      ],
+      "outcome": "Reference for trading sessions: 14 wrong Xetra days and 32 unknown shortened sessions found in AEGIS (PR 71).",
+      "commit": "eb6e13d",
+      "basis": "code read"
+    },
+    "scikit-learn-contrib/MAPIE": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [
+        "mapie/regression/time_series_regression.py (list of functions)"
+      ],
+      "outcome": "Conformal intervals. AEGIS already rescales its P10-P90 band on resolved forecasts (src/engine/calibration.js); to be compared once enough real outcomes exist.",
+      "commit": "10765e4",
+      "basis": "metadata and licence"
+    },
+    "electron/fuses": {
+      "category": "D",
+      "reuse": "E",
+      "score": null,
+      "paths": [
+        "README.md"
+      ],
+      "outcome": "Hardens the packaged application, but two switches break AEGIS today: see opportunities.",
+      "commit": "9ba1bc5",
+      "basis": "documentation read"
+    },
+    "doyensec/electronegativity": {
+      "category": "E",
+      "reuse": "F",
+      "score": null,
+      "paths": [
+        "README.md"
+      ],
+      "outcome": "Archived by its author, who points to a commercial product.",
+      "commit": "0b4d345",
+      "basis": "documentation read"
+    },
+    "zizmorcore/zizmor": {
+      "category": "A",
+      "reuse": "A",
+      "score": {
+        "technical": 16,
+        "compatibility": 18,
+        "maintenance": 14,
+        "security": 14,
+        "licence": 10,
+        "performance": 9,
+        "docs_tests": 4,
+        "integration_cost": 5
+      },
+      "paths": [
+        ".github/workflows"
+      ],
+      "outcome": "In CI, latest version (1.33.1). Run again: no finding.",
+      "commit": "cb7d0e4",
+      "basis": "tool run on AEGIS"
     }
   }
 }

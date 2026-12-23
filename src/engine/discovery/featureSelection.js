@@ -14,7 +14,8 @@
  */
 
 import { falseDiscoveryRate, neweyWestTest } from './statistics.js';
-import { averageRanks, mean, pearson, quantile, seededRandom, spearman, standardDeviation } from './canonical.js';
+import { mean, quantileLerp } from '../statistics.js';
+import { averageRanks, pearson, seededRandom, spearman, standardDeviationDdof } from './canonical.js';
 import { profileFeature } from './features.js';
 
 /** Vecteur de cibles aligné sur les lignes du jeu de variables. */
@@ -81,9 +82,9 @@ export function univariateFeatureTest(dataset, featureId, targets, indices, {
     constant: profile.constant,
     dates: values.length,
     ic_mean: test.mean,
-    ic_std: standardDeviation(values, { ddof: 1 }),
-    icir: test.mean !== null && standardDeviation(values, { ddof: 1 }) > 1e-12
-      ? test.mean / standardDeviation(values, { ddof: 1 }) : null,
+    ic_std: standardDeviationDdof(values, { ddof: 1 }),
+    icir: test.mean !== null && standardDeviationDdof(values, { ddof: 1 }) > 1e-12
+      ? test.mean / standardDeviationDdof(values, { ddof: 1 }) : null,
     t_statistic: test.t_statistic,
     p_value: test.p_value,
     hac_lag: test.lag,
@@ -103,7 +104,7 @@ export function mutualInformation(featureValues, targetValues, { bins = 8 } = {}
     if (unique.length <= 1) return null;
     const actualBins = Math.min(bins, unique.length);
     const thresholds = [];
-    for (let index = 1; index < actualBins; index += 1) thresholds.push(quantile(unique, index / actualBins));
+    for (let index = 1; index < actualBins; index += 1) thresholds.push(quantileLerp(unique, index / actualBins));
     return [...new Set(thresholds)].sort((left, right) => left - right);
   };
   const xEdges = edges(pairs.map(([value]) => value));
@@ -309,7 +310,7 @@ function medianImputer(X, indices, featureCount) {
   const medians = new Array(featureCount).fill(0);
   for (let feature = 0; feature < featureCount; feature += 1) {
     const values = indices.map((index) => X[index][feature]).filter(Number.isFinite);
-    medians[feature] = values.length ? quantile(values, 0.5) : 0;
+    medians[feature] = values.length ? quantileLerp(values, 0.5) : 0;
   }
   return medians;
 }
@@ -328,7 +329,7 @@ export function fitPca(X, trainIndices, { components = 5, iterations = 200, tole
   const clean = trainIndices.map((index) => X[index].map((value, feature) => Number.isFinite(value) ? value : medians[feature]));
   for (let feature = 0; feature < featureCount; feature += 1) {
     means[feature] = mean(clean.map((row) => row[feature])) ?? 0;
-    const sd = standardDeviation(clean.map((row) => row[feature]), { ddof: 0 });
+    const sd = standardDeviationDdof(clean.map((row) => row[feature]), { ddof: 0 });
     scales[feature] = sd > 1e-12 ? sd : 1;
   }
   const standardized = clean.map((row) => row.map((value, feature) => (value - means[feature]) / scales[feature]));
@@ -345,7 +346,10 @@ export function fitPca(X, trainIndices, { components = 5, iterations = 200, tole
   const vectors = [];
   const eigenvalues = [];
   for (let component = 0; component < count; component += 1) {
-    let vector = new Array(featureCount).fill(1 / Math.sqrt(featureCount));
+    // Départ uniforme légèrement perturbé (graine fixe) : un départ exactement uniforme est
+    // orthogonal à certaines composantes (deux variables opposées) et ne les trouve jamais.
+    const jitter = seededRandom(component + 1);
+    let vector = Array.from({ length: featureCount }, () => (1 + 1e-3 * (jitter() - 0.5)) / Math.sqrt(featureCount));
     let eigenvalue = 0;
     for (let iteration = 0; iteration < iterations; iteration += 1) {
       const next = new Array(featureCount).fill(0);
@@ -371,7 +375,6 @@ export function fitPca(X, trainIndices, { components = 5, iterations = 200, tole
     }
     if (!vector || !(eigenvalue > tolerance)) break;
     vectors.push(vector);
-    eigenvalues.value = eigenvalues.value || [];
     eigenvalues.push(eigenvalue);
   }
   const totalVariance = covariance.reduce((sum, row, index) => sum + row[index], 0);
@@ -422,7 +425,7 @@ export function permutationImportance(predict, X, y, scoreFunction, {
       permuted.forEach((row, index) => { row[feature] = shuffled[index]; });
       losses.push(baseline - scoreFunction(y, predict(permuted)));
     }
-    result.push({ feature_index: feature, importance: mean(losses), std: standardDeviation(losses, { ddof: 1 }) });
+    result.push({ feature_index: feature, importance: mean(losses), std: standardDeviationDdof(losses, { ddof: 1 }) });
   }
   return { baseline, features: result.sort((left, right) => right.importance - left.importance) };
 }

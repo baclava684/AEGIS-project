@@ -29,7 +29,8 @@
     "benchmark:simulation": "node scripts/benchmark-simulation.js",
     "lint": "npm run check:syntax && npm run check:lint",
     "audit:static": "node scripts/audit-static.js",
-    "check:lint": "eslint src scripts tests desktop/*.js",
+    "check:lint": "eslint src scripts tests desktop/*.js && npm run check:complexity",
+    "check:complexity": "node scripts/check-complexity.js",
     "build": "node scripts/build.js",
     "build:client": "node scripts/build-client.js",
     "build:brand": "node scripts/build-brand.js",
@@ -65,8 +66,10 @@
     "check:bias": "node scripts/audit-bias.js"
   },
   "devDependencies": {
+    "axe-core": "4.14.1",
     "eslint": "^10.17.0",
     "fast-check": "^5.0.1",
-    "globals": "^17.15.0"
+    "globals": "^17.15.0",
+    "playwright-core": "1.66.1"
   }
 }

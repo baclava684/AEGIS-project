@@ -12,8 +12,9 @@ export function sessions(count, end) {
 }
 export function rng(seed) { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 2 ** 32; }; }
 
-export function addCompany(db, ticker, { sector = 'Industrie', currency = 'EUR', watchlist = 1 } = {}) {
-  db.prepare("INSERT INTO companies (id, ticker, name, sector, country, currency, watchlist, source, created, updated) VALUES (?, ?, ?, ?, 'FR', ?, ?, 'fixture:societe', 'x', 'x')").run(`co_${ticker}`, ticker, `Société ${ticker}`, sector, currency, watchlist);
+/** ISIN d'un pays fictif : aucune taxe d'achat, sauf dans les tests 164 qui en choisissent un autre. */
+export function addCompany(db, ticker, { sector = 'Industrie', currency = 'EUR', watchlist = 1, isin = 'XF0000000000' } = {}) {
+  db.prepare("INSERT INTO companies (id, ticker, name, sector, country, currency, isin, watchlist, source, created, updated) VALUES (?, ?, ?, ?, 'FR', ?, ?, ?, 'fixture:societe', 'x', 'x')").run(`co_${ticker}`, ticker, `Société ${ticker}`, sector, currency, isin, watchlist);
 }
 export function addBar(db, ticker, date, { open, high, low, close, volume = 1_000_000, source = 'fixture:cours' }) {
   const o = open ?? close;

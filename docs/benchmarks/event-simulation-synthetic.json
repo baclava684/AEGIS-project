@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "mode": "research_synthetic_only",
   "real_orders_enabled": false,
-  "warning": "DGP synthétique : OHLC dérivés des clôtures, volume constant. Aucun résultat de marché réel ou de profitabilité.",
-  "generated_at": "2026-12-03T21:40:08.454Z",
+  "warning": "Synthetic DGP: OHLC derived from closes, constant volume. No real market or profitability result.",
+  "generated_at": "2026-12-23T03:38:07.467Z",
   "seed": 20261202,
   "data": {
     "algorithm": "sha256",
@@ -37,7 +37,7 @@
       "total_return_pct": 13.9485,
       "cagr_pct": 6.1508,
       "volatility_annualized_pct": 24.3207,
-      "sharpe": 0.2529,
+      "sharpe": 0.3578,
       "max_drawdown_pct": -37.0447,
       "total_fees": 49.85,
       "total_slippage": 49.82,
@@ -49,7 +49,7 @@
       "total_return_pct": 14.2291,
       "cagr_pct": 6.2703,
       "volatility_annualized_pct": 24.206,
-      "sharpe": 0.259,
+      "sharpe": 0.3628,
       "max_drawdown_pct": -36.6376,
       "total_fees": 83.1,
       "total_slippage": 83.08,
@@ -61,7 +61,7 @@
       "total_return_pct": 42.5997,
       "cagr_pct": 17.6123,
       "volatility_annualized_pct": 22.1276,
-      "sharpe": 0.7959,
+      "sharpe": 0.818,
       "max_drawdown_pct": -15.7292,
       "total_fees": 616.82,
       "total_slippage": 616.8,
@@ -73,7 +73,7 @@
       "total_return_pct": 9.8585,
       "cagr_pct": 4.3918,
       "volatility_annualized_pct": 22.0408,
-      "sharpe": 0.1993,
+      "sharpe": 0.2978,
       "max_drawdown_pct": -34.6926,
       "total_fees": 103.98,
       "total_slippage": 103.96,
@@ -151,7 +151,7 @@
       ],
       "out_of_sample": {
         "total_return_pct": -2.3165,
-        "sharpe": -0.0672,
+        "sharpe": 0.0808,
         "max_drawdown_pct": -36.7296,
         "total_fees": 170.94,
         "observations": 320
@@ -226,7 +226,7 @@
       ],
       "out_of_sample": {
         "total_return_pct": -2.4132,
-        "sharpe": -0.07,
+        "sharpe": 0.0781,
         "max_drawdown_pct": -36.7875,
         "total_fees": 185.48,
         "observations": 320
@@ -301,7 +301,7 @@
       ],
       "out_of_sample": {
         "total_return_pct": 17.4658,
-        "sharpe": 0.5581,
+        "sharpe": 0.6214,
         "max_drawdown_pct": -17.2024,
         "total_fees": 370.3,
         "observations": 320
@@ -376,7 +376,7 @@
       ],
       "out_of_sample": {
         "total_return_pct": -1.4019,
-        "sharpe": -0.0439,
+        "sharpe": 0.0978,
         "max_drawdown_pct": -34.8247,
         "total_fees": 199.09,
         "observations": 320
@@ -395,7 +395,7 @@
       "metrics": {
         "total_return_pct": 14.4512,
         "cagr_pct": 6.3647,
-        "sharpe": 0.2629,
+        "sharpe": 0.3663,
         "max_drawdown_pct": -36.6395,
         "total_fees": 0,
         "total_turnover_pct": 169.93
@@ -412,7 +412,7 @@
       "metrics": {
         "total_return_pct": 14.2291,
         "cagr_pct": 6.2703,
-        "sharpe": 0.259,
+        "sharpe": 0.3628,
         "max_drawdown_pct": -36.6376,
         "total_fees": 83.1,
         "total_turnover_pct": 170.52
@@ -430,7 +430,7 @@
       "metrics": {
         "total_return_pct": 13.2693,
         "cagr_pct": 5.8611,
-        "sharpe": 0.242,
+        "sharpe": 0.3474,
         "max_drawdown_pct": -36.7343,
         "total_fees": 562.78,
         "total_turnover_pct": 170.98
@@ -546,8 +546,9 @@
         "total_return_pct": 13.9485,
         "cagr_pct": 6.1508,
         "volatility_annualized_pct": 24.3207,
-        "sharpe": 0.2529,
-        "sortino": 0.3801,
+        "sharpe": 0.3578,
+        "sortino": 0.5377,
+        "ratio_definition": "arithmetic-excess",
         "calmar": 0.166,
         "max_drawdown_pct": -37.0447,
         "longest_drawdown_observations": 312,
@@ -573,18 +574,18 @@
           "annualization": 252,
           "risk_free_rate_source": "user_supplied_unverified",
           "limitations": [
-            "Les métriques décrivent cette simulation, pas une performance future.",
-            "Les prix doivent être ajustés des splits et dividendes en amont ; le moteur ne les reconstitue pas.",
-            "Le slippage est un modèle déterministe, pas une garantie d’exécution de marché."
+            "The metrics describe this simulation, not future performance.",
+            "Prices must be adjusted for splits and dividends upstream; the engine does not reconstruct them.",
+            "Slippage is a deterministic model, not a guarantee of market execution."
           ]
         }
       },
       "warnings": [],
       "notes": [],
       "limitations": [
-        "Simulation historique, sans exécution réelle ni garantie de liquidité future.",
-        "Les prix doivent être ajustés des opérations sur titres en amont.",
-        "Les performances ne sont pas des prévisions ; toute réutilisation exige une validation hors échantillon."
+        "Historical simulation, with no real execution and no guarantee of future liquidity.",
+        "Prices must be adjusted for corporate actions upstream.",
+        "Performance figures are not forecasts; any reuse requires out-of-sample validation."
       ]
     },
     "equal_weight_monthly": {
@@ -642,8 +643,9 @@
         "total_return_pct": 14.2291,
         "cagr_pct": 6.2703,
         "volatility_annualized_pct": 24.206,
-        "sharpe": 0.259,
-        "sortino": 0.3899,
+        "sharpe": 0.3628,
+        "sortino": 0.5461,
+        "ratio_definition": "arithmetic-excess",
         "calmar": 0.1711,
         "max_drawdown_pct": -36.6376,
         "longest_drawdown_observations": 312,
@@ -669,18 +671,18 @@
           "annualization": 252,
           "risk_free_rate_source": "user_supplied_unverified",
           "limitations": [
-            "Les métriques décrivent cette simulation, pas une performance future.",
-            "Les prix doivent être ajustés des splits et dividendes en amont ; le moteur ne les reconstitue pas.",
-            "Le slippage est un modèle déterministe, pas une garantie d’exécution de marché."
+            "The metrics describe this simulation, not future performance.",
+            "Prices must be adjusted for splits and dividends upstream; the engine does not reconstruct them.",
+            "Slippage is a deterministic model, not a guarantee of market execution."
           ]
         }
       },
       "warnings": [],
       "notes": [],
       "limitations": [
-        "Simulation historique, sans exécution réelle ni garantie de liquidité future.",
-        "Les prix doivent être ajustés des opérations sur titres en amont.",
-        "Les performances ne sont pas des prévisions ; toute réutilisation exige une validation hors échantillon."
+        "Historical simulation, with no real execution and no guarantee of future liquidity.",
+        "Prices must be adjusted for corporate actions upstream.",
+        "Performance figures are not forecasts; any reuse requires out-of-sample validation."
       ]
     },
     "momentum_63_top2": {
@@ -738,8 +740,9 @@
         "total_return_pct": 42.5997,
         "cagr_pct": 17.6123,
         "volatility_annualized_pct": 22.1276,
-        "sharpe": 0.7959,
-        "sortino": 1.2047,
+        "sharpe": 0.818,
+        "sortino": 1.2382,
+        "ratio_definition": "arithmetic-excess",
         "calmar": 1.1197,
         "max_drawdown_pct": -15.7292,
         "longest_drawdown_observations": 262,
@@ -765,18 +768,18 @@
           "annualization": 252,
           "risk_free_rate_source": "user_supplied_unverified",
           "limitations": [
-            "Les métriques décrivent cette simulation, pas une performance future.",
-            "Les prix doivent être ajustés des splits et dividendes en amont ; le moteur ne les reconstitue pas.",
-            "Le slippage est un modèle déterministe, pas une garantie d’exécution de marché."
+            "The metrics describe this simulation, not future performance.",
+            "Prices must be adjusted for splits and dividends upstream; the engine does not reconstruct them.",
+            "Slippage is a deterministic model, not a guarantee of market execution."
           ]
         }
       },
       "warnings": [],
       "notes": [],
       "limitations": [
-        "Simulation historique, sans exécution réelle ni garantie de liquidité future.",
-        "Les prix doivent être ajustés des opérations sur titres en amont.",
-        "Les performances ne sont pas des prévisions ; toute réutilisation exige une validation hors échantillon."
+        "Historical simulation, with no real execution and no guarantee of future liquidity.",
+        "Prices must be adjusted for corporate actions upstream.",
+        "Performance figures are not forecasts; any reuse requires out-of-sample validation."
       ]
     },
     "inverse_volatility_63": {
@@ -834,8 +837,9 @@
         "total_return_pct": 9.8585,
         "cagr_pct": 4.3918,
         "volatility_annualized_pct": 22.0408,
-        "sharpe": 0.1993,
-        "sortino": 0.2996,
+        "sharpe": 0.2978,
+        "sortino": 0.4478,
+        "ratio_definition": "arithmetic-excess",
         "calmar": 0.1266,
         "max_drawdown_pct": -34.6926,
         "longest_drawdown_observations": 312,
@@ -861,18 +865,18 @@
           "annualization": 252,
           "risk_free_rate_source": "user_supplied_unverified",
           "limitations": [
-            "Les métriques décrivent cette simulation, pas une performance future.",
-            "Les prix doivent être ajustés des splits et dividendes en amont ; le moteur ne les reconstitue pas.",
-            "Le slippage est un modèle déterministe, pas une garantie d’exécution de marché."
+            "The metrics describe this simulation, not future performance.",
+            "Prices must be adjusted for splits and dividends upstream; the engine does not reconstruct them.",
+            "Slippage is a deterministic model, not a guarantee of market execution."
           ]
         }
       },
       "warnings": [],
       "notes": [],
       "limitations": [
-        "Simulation historique, sans exécution réelle ni garantie de liquidité future.",
-        "Les prix doivent être ajustés des opérations sur titres en amont.",
-        "Les performances ne sont pas des prévisions ; toute réutilisation exige une validation hors échantillon."
+        "Historical simulation, with no real execution and no guarantee of future liquidity.",
+        "Prices must be adjusted for corporate actions upstream.",
+        "Performance figures are not forecasts; any reuse requires out-of-sample validation."
       ]
     }
   }

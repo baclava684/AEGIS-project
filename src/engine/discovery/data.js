@@ -14,7 +14,8 @@
  */
 
 import crypto from 'node:crypto';
-import { canonicalize, mean, stableId } from './canonical.js';
+import { mean } from '../statistics.js';
+import { canonicalize, stableId } from './canonical.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
