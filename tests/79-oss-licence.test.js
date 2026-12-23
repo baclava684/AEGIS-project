@@ -29,6 +29,10 @@ test('Registre OSS : classification prudente des licences', () => {
   assert.deepEqual(classifyLicence(mpl).licences, ['MPL-2.0']);
   const gpl3 = 'GNU GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007 ... version 3 of the GNU Affero General Public License into a single combined work';
   assert.deepEqual([classifyLicence(gpl3).licences, classifyLicence(gpl3).family], [['GPL'], 'strong_copyleft']);
+  // NCSA (bibliothèque `arch`) : était annoncée MIT. Un titre seul, sans texte ni auteur, n'accorde aucun droit.
+  const ncsa = `${mit}\nRedistributions of source code must retain the above copyright notice.\nNeither the names of the author, nor the names of its contributors may be used`;
+  assert.deepEqual(classifyLicence(ncsa).licences, ['NCSA']);
+  assert.equal(classifyLicence('MIT License').requires_review, true);
   const dual = `${mit}\n\nLicensed under the Apache License, Version 2.0`;
   assert.equal(classifyLicence(dual).requires_review, true, 'double licence relue');
 });
