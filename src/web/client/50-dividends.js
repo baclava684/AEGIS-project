@@ -23,7 +23,7 @@
     let pastHint = '';
     if (filters.timing === 'upcoming' && !events.data.length) {
       const past = await api(`/api/v1/dividends?${new URLSearchParams(clean({ ...calendarQuery, timing: 'past', limit: '1' }))}`).catch(() => null);
-      const n = past?.meta?.total ?? 0;
+      const n = past?.pagination.total ?? 0;
       if (n > 0) pastHint = ` ${t('dividends.pastAvailable', { n })}`;
     }
     const missing = t('common.missing');
