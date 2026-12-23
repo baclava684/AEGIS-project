@@ -177,7 +177,7 @@
         ${strip([
           { k: t('status.global'), v: healthLabel(h), n: `${t('status.version')} ${esc(h.version)} · ${t('status.db')} ${esc(h.db)}`, text: true },
           { k: t('status.vault'), v: jobChip(h.vault.integrity), n: `${t('status.pendingFile')} ${h.vault.pending_writes} · ${t('status.mode')} ${esc(h.vault.mode)}`, text: true },
-          { k: t('status.externalSources'), v: jobChip(h.sources.overall), n: `${t('status.sourcesDownShort')} : ${esc((h.sources.sourcesDown || []).join(', ')) || t('status.noneDown')}`, text: true },
+          { k: t('status.externalSources'), v: jobChip(h.sources.overall), n: `${t('status.sourcesDownShort')}${t('common.colon')}${esc((h.sources.sourcesDown || []).join(', ')) || t('status.noneDown')}`, text: true },
           { k: t('status.jobsIssues'), v: (h.jobs_with_issues || []).length, n: (h.jobs_with_issues || []).map(jobLabel).join(', ') },
         ])}
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">

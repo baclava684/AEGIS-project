@@ -187,7 +187,7 @@
       const footer = document.getElementById('footer-health');
       footer.className = `c-status c-status--${h.status === 'ok' ? 'ok' : h.status === 'degraded' ? 'degraded' : 'down'}`;
       footer.innerHTML = `<span class="c-status__dot"></span><a href="/status" data-link>${healthLabel(h)}</a>`
-        + (h.bootstrap === 'starting' ? '' : ` · ${t('status.vaultShort')} : ${h.vault.checked_at || h.vault.synced_at ? dateTimeFr(h.vault.checked_at || h.vault.synced_at) : t('common.notSynced')}`)
+        + (h.bootstrap === 'starting' ? '' : ` · ${t('status.vaultShort')}${t('common.colon')}${h.vault.checked_at || h.vault.synced_at ? dateTimeFr(h.vault.checked_at || h.vault.synced_at) : t('common.notSynced')}`)
         + (h.vault.pending_writes ? ` · ${t('status.pendingFile')} ${h.vault.pending_writes}` : '');
 
       const banner = document.getElementById('degraded-banner');
@@ -210,7 +210,7 @@
     } catch (err) {
       const footer = document.getElementById('footer-health');
       footer.className = 'c-status c-status--down';
-      footer.innerHTML = `<span class="c-status__dot"></span>${t('common.apiUnavailable')} : ${esc(err.message)}`;
+      footer.innerHTML = `<span class="c-status__dot"></span>${t('common.apiUnavailable')}${t('common.colon')}${esc(err.message)}`;
       return null;
     }
   }
@@ -939,6 +939,9 @@
 
   /** Nature de la donnée : real | historical | simulated | estimated | missing. */
   const kindTag = (kind) => `<span class="c-kind c-kind--${kind}">${t(`kind.${kind}`)}</span>`;
+  /** Provenance badge: demo rows are never announced as real data. */
+  const isDemoRow = (source) => /^seed:/.test(String(source || ''));
+  const sourceTag = (sources, kind = 'real') => (sources.length ? kindTag(sources.some(isDemoRow) ? 'demo' : kind) : '');
   const missingTag = () => `<span class="c-chip c-chip--missing">${t('kind.missing')}</span>`;
   /** Nombre formaté, ou étiquette « Donnée manquante » : une valeur absente ne devient jamais 0. */
   const val = (v, d = 2, unit = '') => (num(v) === null ? missingTag() : `${fmt(v, d)}${unit}`);
@@ -1062,7 +1065,7 @@
 
   /** Barre centrée sur zéro (signal de −1 à +1, effet d'un scénario). */
   function divergingBar(value, max, { width = 120 } = {}) {
-    if (num(value) === null) return missingTag();
+    if (num(value) === null) return ''; // the number beside the bar already says that it is missing
     const half = Math.min(50, (Math.abs(value) / max) * 50);
     return `<span aria-hidden="true" style="position:relative;display:inline-block;width:${width}px;height:10px;background:var(--bg-elev-3);vertical-align:middle;"><span style="position:absolute;top:0;bottom:0;${value >= 0 ? 'left:50%' : `left:${(50 - half).toFixed(1)}%`};width:${half.toFixed(1)}%;background:var(${value >= 0 ? '--up' : '--down'});"></span><span style="position:absolute;top:-2px;bottom:-2px;left:50%;width:1px;background:var(--text-mid);"></span></span>`;
   }
@@ -1091,7 +1094,7 @@
   const REGIME_TONE = { bullish: 'up', bearish: 'down', stress: 'down', sideways: 'fait' };
   const reasonText = (r) => {
     const d = (v) => (num(v) === null ? t('kind.missing') : fmt(v, Number.isInteger(v) ? 0 : Math.abs(v) < 0.1 ? 3 : 2));
-    if (r.code.startsWith('risk_')) return `${t(`rule.${r.code.slice(5)}`)} : ${d(r.value)} (${t('cc.limit')} ${d(r.limit)})`;
+    if (r.code.startsWith('risk_')) return `${t(`rule.${r.code.slice(5)}`)}${t('common.colon')}${d(r.value)} (${t('cc.limit')} ${d(r.limit)})`;
     return t(`reason.${r.code}`, { value: d(r.value), limit: d(r.limit) });
   };
   const protectionLabel = (p) => (p ? t(`risk.protection.${p.state}`) : t('risk.protection.none'));
@@ -1133,8 +1136,9 @@
     return `
       ${strip([
         { k: t('cc.engine'), v: s.running.length ? t('cc.running') : t(`cc.engine.${s.engine}`), n: t(`cc.engineNote.${s.data_mode === 'live' ? 'live' : 'local'}`), text: true },
-        { k: t('cc.sources'), v: `${src.ok} / ${src.total}`, n: src.ok === src.total ? t('cc.sourcesOk') : t('cc.sourcesNote', { degraded: src.degraded, down: src.down, never: src.never_run }) },
-        { k: t('cc.lastSync'), v: s.last_sync ? dateTimeFr(s.last_sync.ended_at) : missingTag(), n: s.last_sync ? jobLabel(s.last_sync.job) : '', text: true },
+        s.data_mode === 'live' ? { k: t('cc.sources'), v: `${src.ok} / ${src.total}`, n: src.ok === src.total ? t('cc.sourcesOk') : t('cc.sourcesNote', { degraded: src.degraded, down: src.down, never: src.never_run }) }
+          : { k: t('cc.sources'), v: t('cc.sourcesOff'), n: t('cc.sourcesOffNote', { n: src.total }), text: true },
+        { k: t('cc.lastSync'), v: s.last_sync ? dateTimeFr(s.last_sync.ended_at) : s.data_mode === 'live' ? missingTag() : t('cc.lastSyncOff'), n: s.last_sync ? jobLabel(s.last_sync.job) : '', text: true },
         { k: t('cc.lastBar'), v: s.last_bar ? dateFr(s.last_bar) : missingTag(), n: t('cc.lastBarNote', { n: s.tickers_with_quotes }), text: true },
         { k: t('cc.simulation'), v: protectionLabel(cc.risk.protection), n: pf ? esc(pf.name) : '', text: true },
         { k: t('cc.modelsValidated'), v: `${cc.models.validated} / ${cc.models.total}`, n: t('cc.modelsNote', { rejected: cc.models.rejected, active: cc.models.active }) },
@@ -1175,17 +1179,17 @@
       ${r ? `<div class="c-asym">
         ${panel(t('regime.index'), regimeChart(r, 280), { tag: kindTag('historical'), foot: t('regime.indexNote', { n: r.basket?.size ?? t('common.na') }) })}
         <div class="l-stack" style="gap:12px;">
-          ${panel(t('market.measures'), `<dl class="c-kv">${measures.map(([k, f]) => `<dt>${t(`market.m.${k}`)}</dt><dd>${f(m[k])}</dd>`).join('')}</dl><div class="c-list__row" style="justify-content:flex-start;">${Object.entries(r.votes || {}).map(([k, v]) => `<span class="c-chip">${t(`market.vote.${k}`)} : ${t(`market.vote.${v > 0 ? 'up' : v < 0 ? 'down' : 'flat'}`)}</span>`).join('')}</div>`, { tag: kindTag('estimated') })}
+          ${panel(t('market.measures'), `<dl class="c-kv">${measures.map(([k, f]) => `<dt>${t(`market.m.${k}`)}</dt><dd>${f(m[k])}</dd>`).join('')}</dl><div class="c-list__row" style="justify-content:flex-start;">${Object.entries(r.votes || {}).map(([k, v]) => `<span class="c-chip">${t(`market.vote.${k}`)}${t('common.colon')}${t(`market.vote.${v > 0 ? 'up' : v < 0 ? 'down' : 'flat'}`)}</span>`).join('')}</div>`, { tag: kindTag('estimated') })}
         </div></div>` : ''}
       <div class="c-grid-2">
-        ${panel(t('market.validity'), payload.validation.length ? `<ul class="c-list">${validityRows(payload.validation)}</ul>` : emptyState(t('market.validity.none')), { flush: true, link: seeLink('/modeles') })}
+        ${panel(t('market.validity'), payload.validation.length ? `<ul class="c-list">${validityRows(payload.validation)}</ul>` : emptyState(t('market.validity.none')), { flush: true, link: seeLink('/modeles'), foot: publishedStudyNote(payload.validation) })}
         ${panel(t('market.drift'), `<span><span class="c-chip c-chip--${drift.status === 'stable' ? 'up' : drift.status === 'drift_detected' ? 'warn' : 'missing'}">${t(`market.drift.${drift.status}`)}</span></span>${drift.market_distribution ? `<p>${t('market.driftNote', { recent: drift.recent_sessions, reference: drift.reference_sessions, p: fmt(drift.market_distribution.p_value, 2) })}</p>` : ''}<p class="t-micro">${t('market.historyNote', { n: payload.history.length })}</p>`)}
       </div>
       <div class="c-grid-2">
-        ${panel(t('market.macro'), macroRows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('market.macro')}"><table class="c-table"><thead><tr><th scope="col">${t('market.indicator')}</th><th scope="col" class="is-num">${t('cc.value')}</th><th scope="col">${t('market.period')}</th></tr></thead><tbody>${macroRows.map((x) => `<tr><td title="${esc(x.source || x.formula || '')}">${esc(x.indicator)}</td><td class="is-num">${val(x.value, 2)} ${esc(x.unit)}</td><td class="t-num">${esc(x.period)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty">${missingTag()}</div>`, { flush: true, tag: kindTag('real'), foot: t('market.macroSource') })}
+        ${panel(t('market.macro'), macroRows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('market.macro')}"><table class="c-table"><thead><tr><th scope="col">${t('market.indicator')}</th><th scope="col" class="is-num">${t('cc.value')}</th><th scope="col">${t('market.period')}</th></tr></thead><tbody>${macroRows.map((x) => `<tr><td title="${esc(x.source || x.formula || '')}">${esc(x.indicator)}</td><td class="is-num">${val(x.value, 2)} ${esc(x.unit)}</td><td class="t-num">${esc(x.period)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty">${missingTag()}</div>`, { flush: true, tag: sourceTag(macroRows.map((x) => x.source)), foot: t('market.macroSource') })}
         ${risk ? panel(t('market.correlation'), correlationHeat(risk.correlation, t('market.correlation')), { tag: kindTag('historical'), foot: t('market.correlationNote', { n: risk.correlation.window }) }) : ''}
       </div>
-      ${panel(t('market.news'), news?.news.length ? `<ul class="c-list">${news.news.map((n) => `<li>${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : `<span>${esc(n.title)}</span>`}<span class="t-micro">${dateFr(n.date)} · ${esc(n.source)}${n.tickers.length ? ` · ${esc(n.tickers.join(', '))}` : ''}</span></li>`).join('')}</ul>` : emptyState(t('market.newsEmpty')), { flush: true, tag: kindTag('real') })}
+      ${panel(t('market.news'), news?.news.length ? `<ul class="c-list">${news.news.map((n) => `<li>${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : `<span>${esc(n.title)}</span>`}<span class="t-micro">${dateFr(n.date)} · ${esc(n.source)}${n.tickers.length ? ` · ${esc(n.tickers.join(', '))}` : ''}</span></li>`).join('')}</ul>` : emptyState(t('market.newsEmpty')), { flush: true, tag: sourceTag((news?.news || []).map((n) => n.source)) })}
     </div>`;
     mountViz();
   }
@@ -1231,7 +1235,7 @@
         ${m.role === 'directional' && m.status === 'ok' ? `<span style="white-space:nowrap;">${divergingBar(m.score, 1, { width: 72 })} <span class="t-num">${signed(m.score)}</span></span>` : ''}
         <span class="c-chip c-chip--${m.status === 'ok' ? 'up' : m.status === 'invalid' ? 'down' : 'missing'}">${t(`decision.moduleStatus.${m.status}`)}</span></summary>
       <div class="c-details__body">
-        ${m.evidence.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t(`module.${m.id}`)}"><table class="c-table"><tbody>${m.evidence.map((e) => `<tr><th scope="row">${t(`evidence.${e.id}`)}</th><td ${typeof e.value === 'number' ? 'class="is-num"' : ''}>${value(e)}</td><td>${kindTag(kind[e.kind] || 'estimated')}</td><td class="t-micro">${esc(e.source || t('common.sourceUnknown'))}${e.observed_at ? ` · ${esc(String(e.observed_at).slice(0, 10))}` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+        ${m.evidence.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t(`module.${m.id}`)}"><table class="c-table"><tbody>${m.evidence.map((e) => `<tr><th scope="row">${t(`evidence.${e.id}`)}</th><td ${typeof e.value === 'number' ? 'class="is-num"' : ''}>${value(e)}</td><td>${sourceTag([e.source], kind[e.kind] || 'estimated')}</td><td class="t-micro">${esc(e.source || t('common.sourceUnknown'))}${e.observed_at ? ` · ${esc(String(e.observed_at).slice(0, 10))}` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
         ${m.warnings.length ? `<ul class="c-list">${m.warnings.map((w) => `<li><span class="t-warn">${t(`warning.${w}`)}</span></li>`).join('')}</ul>` : ''}
         <span class="t-micro">${esc(m.id)} ${esc(m.version)}</span>
       </div></details>`;
@@ -1261,7 +1265,7 @@
           ${panel(t('decision.scenarios'), d.scenarios.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('decision.scenarios')}"><table class="c-table"><thead><tr><th scope="col">${t('risk.scenario')}</th><th scope="col" class="is-num">${t('decision.price')}</th><th scope="col">${t('decision.net')}</th></tr></thead><tbody>${d.scenarios.map((s) => `<tr><th scope="row">${t(`decision.scenario.${s.id}`)}</th><td class="is-num">${val(s.price)}</td><td data-value="${s.net_pct ?? ''}" style="white-space:nowrap;">${divergingBar(s.net_pct, scale, { width: 80 })} <span class="t-num">${signed(s.net_pct, 1, ' %')}</span></td></tr>`).join('')}</tbody></table></div>` : emptyState(t('reason.no_open_forecast')), { flush: true, tag: kindTag(d.scenarios.length ? 'estimated' : 'missing'), foot: d.forecast ? t('decision.scenariosNote', { issued: dateFr(d.forecast.issued_at), target: dateFr(d.forecast.target_date), costs: val(d.costs.pct) }) : '' })}
           ${panel(t('decision.uncertaintyParts'), `<ul class="c-bars">${Object.entries(d.uncertainty_parts).map(([k, v]) => barRow({ label: `${t(`decision.part.${k}`)} <span class="t-micro">${t('decision.partWeight', { w: weights[k] })}</span>`, value: num(v) ?? 0, max: 1, text: val(v * 100, 0, ' %') })).join('')}</ul>`)}
           ${panel(t('decision.riskCheck'), d.risk ? (d.risk.breaches.length ? `<ul class="c-list">${d.risk.breaches.map((b) => `<li class="c-list__row"><span>${t(`rule.${b.rule}`)}</span><span class="t-num">${val(b.observed)} / ${val(b.limit)}</span></li>`).join('')}</ul>` : `<p>${t('decision.riskOk')}</p>`) : `<p>${t('decision.riskNone')}</p>`, { link: seeLink('/risque'), flush: Boolean(d.risk?.breaches.length) })}
-          ${panel(t('decision.facts'), `<dl class="c-kv">${facts.map(([k, v]) => `<dt>${t(`decision.f.${k}`)}</dt><dd>${v}</dd>`).join('')}</dl>`, { tag: kindTag(f.source_ok ? 'real' : 'missing') })}
+          ${panel(t('decision.facts'), `<dl class="c-kv">${facts.map(([k, v]) => `<dt>${t(`decision.f.${k}`)}</dt><dd>${v}</dd>`).join('')}</dl>`, { tag: f.source_ok ? sourceTag([d.modules.flatMap((m) => m.evidence).find((e) => e.id === 'median_turnover')?.source]) : kindTag('missing') })}
           ${panel(t('decision.history'), `<ol class="c-timeline">${d.history.map((h) => `<li><div class="c-list__row"><span>${dateFr(h.as_of)}</span>${stateChip(h.state)}</div></li>`).join('')}</ol>`)}
         </div>
       </div>
@@ -1273,6 +1277,7 @@
 // Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   const ORDER_TONE = { filled: 'up', rejected: 'down', error: 'down', cancelled: 'missing', expired: 'missing', accepted: 'accent', partially_filled: 'accent' };
   const orderChip = (s) => `<span class="c-chip c-chip--${ORDER_TONE[s] || 'fait'}">${t(`order.${s}`)}</span>`;
+  const ORDER_REASONS = new Set(['not_triggered', 'no_market_bar', 'bar_incomplete', 'no_reported_volume', 'volume_cap', 'capacity', 'time_in_force', 'portfolio_archived']);
   const RULE_CODES = /^risk:([a-z_,]+)$/;
   /** Motif d'un ordre : codes du moteur de risque traduits, sinon texte du serveur échappé. */
   const orderReason = (reason) => {
@@ -1282,12 +1287,13 @@
     const fill = /^([\d.]+) @ ([\d.]+)$/.exec(reason);
     if (fill) return `${fmt(fill[1], 0)} × ${fmt(fill[2])}`;
     if (reason === 'user_request') return t('sim.byUser');
-    return ['emergency_shutdown', 'simulation_suspended'].includes(reason) ? t(`rule.${reason}`) : esc(reason);
+    if (['emergency_shutdown', 'simulation_suspended'].includes(reason)) return t(`rule.${reason}`);
+    return ORDER_REASONS.has(reason) ? t(`orderReason.${reason}`) : esc(reason);
   };
   /** Détail d'un événement de risque : « buy 900 AIR.PA — risk:cash » devient lisible, le reste est échappé tel quel. */
   const eventDetail = (detail) => {
     const m = /^(buy|sell) (\d+) (\S+) — (.+)$/.exec(detail || '');
-    return m ? `${t(`sim.${m[1]}`)} ${fmt(m[2], 0)} ${esc(m[3])} : ${orderReason(m[4])}` : esc(detail || '');
+    return m ? `${t(`sim.${m[1]}`)} ${fmt(m[2], 0)} ${esc(m[3])}${t('common.colon')}${orderReason(m[4])}` : esc(detail || '');
   };
   /** Clé d'idempotence d'un formulaire : un double clic ou une relance réseau ne crée qu'un ordre. */
   const orderKey = () => `ui-${typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`}`;
@@ -1423,8 +1429,8 @@
         { k: t('risk.var'), v: val(s?.var_95_1d_pct, 2, ' %'), n: s ? t('cc.sessions', { n: s.observations }) : '' },
         { k: t('risk.cvar'), v: val(s?.cvar_95_1d_pct, 2, ' %') },
         { k: t('risk.cdar'), v: val(s?.cdar_95_pct, 1, ' %'), n: s ? t('risk.cdarNote') : '' },
-        { k: t('risk.vol'), v: val(s?.volatility_pct, 1, ' %'), n: s ? `${t('risk.volOne')} : ${val(s.volatility_correlation_one_pct, 1, ' %')}` : '' },
-        { k: t('risk.beta'), v: val(s?.beta), n: r.exposure ? `${t('risk.effective')} : ${val(r.exposure.effective_positions, 1)}` : '' },
+        { k: t('risk.vol'), v: val(s?.volatility_pct, 1, ' %'), n: s ? `${t('risk.volOne')}${t('common.colon')}${val(s.volatility_correlation_one_pct, 1, ' %')}` : '' },
+        { k: t('risk.beta'), v: val(s?.beta), n: r.exposure ? `${t('risk.effective')}${t('common.colon')}${val(r.exposure.effective_positions, 1)}` : '' },
       ])}
       ${view === 'stress' ? `<div class="c-asym">
         ${panel(t('risk.stress'), s ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.stress')}"><table class="c-table"><thead><tr><th scope="col">${t('risk.scenario')}</th><th scope="col">${t('risk.impact')}</th><th scope="col">${t('cc.status')}</th><th scope="col" class="is-num">${t('risk.covered')}</th></tr></thead><tbody>${s.scenarios.map((x) => `<tr><th scope="row">${t(`risk.sc.${x.id}`)}${x.start ? `<br><span class="t-micro">${esc(x.start)} – ${esc(x.end)}</span>` : ''}</th><td data-value="${x.impact_pct ?? ''}" style="white-space:nowrap;">${divergingBar(x.impact_pct, scale, { width: 110 })} <span class="t-num">${signed(x.impact_pct, 1, ' %')}</span></td><td>${kindTag(x.kind === 'historical' ? 'historical' : 'estimated')}</td><td class="is-num">${val(x.coverage_pct, 0, ' %')}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('risk.limitsEmpty')}</p></div>`, { flush: true, foot: s ? t('risk.stressNote') : '' })}
@@ -1435,7 +1441,7 @@
       </div>` : `<div class="c-asym">
         <div class="l-stack" style="gap:12px;">
           ${s?.risk_shares ? riskSharesPanel(s.risk_shares) : ''}
-          ${s ? panel(t('risk.byPosition'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.byPosition')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('risk.beta')}</th><th scope="col" class="is-num">${t('risk.vol')}</th><th scope="col" class="is-num">${t('risk.worstGap')}</th><th scope="col" class="is-num">${t('risk.liquidate')}</th></tr></thead><tbody>${s.positions.map((p) => `<tr><td class="t-mono">${esc(p.ticker)}</td><td class="is-num">${val(p.beta)}</td><td class="is-num">${val(p.volatility_pct, 1, ' %')}</td><td class="is-num" title="${esc(p.worst_gap_date || '')}">${val(p.worst_gap_pct, 1, ' %')}</td><td class="is-num">${num(p.days_to_liquidate) !== null && p.days_to_liquidate < 0.01 ? '&lt; 0,01' : val(p.days_to_liquidate)}</td></tr>`).join('')}</tbody></table></div>`, { flush: true }) : ''}
+          ${s ? panel(t('risk.byPosition'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.byPosition')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('risk.beta')}</th><th scope="col" class="is-num">${t('risk.vol')}</th><th scope="col" class="is-num">${t('risk.worstGap')}</th><th scope="col" class="is-num">${t('risk.liquidate')}</th></tr></thead><tbody>${s.positions.map((p) => `<tr><td class="t-mono">${esc(p.ticker)}</td><td class="is-num">${val(p.beta)}</td><td class="is-num">${val(p.volatility_pct, 1, ' %')}</td><td class="is-num" title="${esc(p.worst_gap_date || '')}">${val(p.worst_gap_pct, 1, ' %')}</td><td class="is-num">${num(p.days_to_liquidate) !== null && p.days_to_liquidate < 0.01 ? `&lt; ${fmt(0.01, 2)}` : val(p.days_to_liquidate)}</td></tr>`).join('')}</tbody></table></div>`, { flush: true }) : ''}
         </div>
         <div class="l-stack" style="gap:12px;">
           ${panel(t('risk.protection'), `<p>${t('risk.protectionNote')}</p>${!state ? '' : writer ? `<form id="risk-protect" class="l-stack" style="gap:10px;"><div class="c-field"><label for="rk-reason">${t('risk.reasonField')}</label><input id="rk-reason" minlength="5" maxlength="500" required></div><div class="c-list__row" style="justify-content:flex-start;">${state === 'active' ? `<button class="c-btn c-btn--danger" value="suspend">${t('risk.suspend')}</button>` : ''}${state !== 'shutdown' ? `<button class="c-btn c-btn--danger" value="shutdown">${t('risk.shutdown')}</button>` : ''}${state !== 'active' && admin ? `<button class="c-btn c-btn--primary" value="resume">${t('risk.resume')}</button>` : ''}</div></form>` : loginHint('write:analyses')}`)}
@@ -1465,6 +1471,9 @@
   const modelChip = (s) => `<span class="c-chip c-chip--${MODEL_TONE[s] || 'fait'}">${t(`modelStatus.${s}`)}</span>`;
   const criterionText = (v) => (Array.isArray(v) ? v.map((x) => fmt(x, 2)).join(' – ') : val(v, Number.isInteger(v) ? 0 : 3));
 
+  /** The demo shows the measured results of the published study: they must not be read as fictitious, nor as local. */
+  const publishedStudyNote = (models) => (models.some((m) => m.validation?.published_report) ? t('models.published') : '');
+
   function modelCard(m, admin) {
     const v = m.validation || {};
     const folds = v.folds || [];
@@ -1493,6 +1502,7 @@
     root.innerHTML = `<div class="l-stack">
       ${pageHeader(t('models.kicker'), t('models.title'), `<a href="/recherche" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.researchLab')}</a><a href="/registre" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.trackRecord')}</a>`)}
       <p>${t('models.intro')}</p>
+      ${publishedStudyNote(models) ? `<div class="c-card" role="note">${kindTag('real')}<span>${publishedStudyNote(models)}</span></div>` : ''}
       ${first ? `${panel(t('models.curves'), viz({ label: t('models.curves'), height: 320, digits: 1, series: [{ name: t('models.benchmark'), color: 'var(--text-mid)', dash: true, points: first.benchmark_curve }, ...curves.slice(0, 4).map((m, i) => ({ name: t(`models.name.${m.name}`), color: `var(--cat-${i + 1})`, points: m.validation.curve }))] }), { tag: kindTag('simulated'), foot: t('models.curvesNote', { start: dateFr(first.test_start), n: first.universe_size ?? t('common.na') }) })}
       ${panel(t('models.compare'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('models.compare')}"><table class="c-table"><thead><tr><th scope="col">${t('models.model')}</th>${['cagr', 'vol', 'sharpe', 'sortino', 'maxDd', 'exposure', 'turnover', 'excess'].map((k) => `<th scope="col" class="is-num">${t(`models.${k}`)}</th>`).join('')}<th scope="col">${t('cc.status')}</th></tr></thead><tbody>${metricRow(t('models.benchmark'), first.benchmark_metrics, null, '', true)}${curves.map((m) => metricRow(t(`models.name.${m.name}`), m.validation.metrics, m.validation.excess, modelChip(m.status))).join('')}</tbody></table></div>`, { flush: true, tag: kindTag('simulated') })}` : ''}
       ${models.length ? detailed.map((m) => modelCard(m, scopes.includes('admin:jobs'))).join('') : `<section class="c-panel">${emptyState(t('models.empty'), t('models.emptyHint'))}</section>`}
@@ -1521,10 +1531,10 @@
         ${commandSections(cc, regimePayload)}
 
         ${panel(t('cc.forecastRecord'), strip([
-          { k: t('dashboard.resolved'), v: sc.n_resolved, n: `${t('dashboard.open')} : ${sc.n_open} · ${t('dashboard.attested')} : ${sc.n_verified} · ${t('dashboard.excluded')} : ${sc.n_unverified}` },
-          { k: t('dashboard.correctDirection'), v: sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : missingTag(), n: `${t('dashboard.coverage')} : ${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : t('common.na')}` },
+          { k: t('dashboard.resolved'), v: sc.n_resolved, n: `${t('dashboard.open')}${t('common.colon')}${sc.n_open} · ${t('dashboard.attested')}${t('common.colon')}${sc.n_verified} · ${t('dashboard.excluded')}${t('common.colon')}${sc.n_unverified}` },
+          { k: t('dashboard.correctDirection'), v: sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : missingTag(), n: `${t('dashboard.coverage')}${t('common.colon')}${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : t('common.na')}` },
           { k: t('dashboard.brierMean'), v: sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : missingTag(), n: t('dashboard.contractualTarget') },
-          { k: t('dashboard.companiesVault'), v: overview.companies.length, n: `${t('dashboard.vaultIntegrity')} : ${esc(health?.vault?.integrity || 'ok')}` },
+          { k: t('dashboard.companiesVault'), v: overview.companies.length, n: `${t('dashboard.vaultIntegrity')}${t('common.colon')}${esc(health?.vault?.integrity || 'ok')}` },
         ]), { flush: true, link: seeLink('/registre') })}
 
         <h2>${t('cc.companies')}</h2>
@@ -1892,7 +1902,7 @@
       <div style="display:grid;gap:20px;">
         ${pageHeader(t('nav.g.quant'), t('forecasts.title'), `<a href="/registre" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.trackRecord')}</a>`)}
         ${strip([
-          { k: t('forecasts.resolved'), v: sc.n_resolved, n: `${t('dashboard.attested')} : ${sc.n_verified} · ${t('dashboard.excluded')} : ${sc.n_unverified}` },
+          { k: t('forecasts.resolved'), v: sc.n_resolved, n: `${t('dashboard.attested')}${t('common.colon')}${sc.n_verified} · ${t('dashboard.excluded')}${t('common.colon')}${sc.n_unverified}` },
           { k: t('forecasts.hitRate'), v: sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : missingTag(), n: t('forecasts.hitRateCaveat') },
           { k: t('forecasts.brierMean'), v: sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : missingTag() },
           { k: t('forecasts.coverage'), v: sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : missingTag() },
@@ -1955,7 +1965,7 @@
                 <td><strong>${esc(s.name)}</strong><br><span class="t-micro">${esc(s.methodology?.label || t('common.missing'))} · ${esc(s.period || t('strategies.periodUnknown'))}${s.methodology?.demo_data ? ` · ${t('strategies.demoData')}` : ''}${s.methodology?.selection_unverified_data ? ` · ${t('strategies.provenance')}` : ''}${s.methodology?.selection_missing_volatility?.length ? ` · ${t('strategies.selectionRisk')}` : ''}</span><br><span class="t-micro">${esc(String(s.thesis || '').slice(0, 90))}</span></td>
                 <td><span class="c-chip ${s.author === 'engine' ? 'c-chip--estimation' : 'c-chip--fait'}">${esc(s.author)}</span></td>
                 <td class="t-mono">${storedLabel(s.status)}</td>
-                <td class="is-num t-up">${s.cagr !== null ? `${fmt(s.cagr, 1)} %` : t('common.missing')}</td>
+                <td class="is-num ${signedClass(s.cagr)}">${s.cagr !== null ? `${fmt(s.cagr, 1)} %` : t('common.missing')}</td>
                 <td class="is-num">${s.volatility !== null ? `${fmt(s.volatility, 1)} %` : t('common.missing')}</td>
                 <td class="is-num t-accent">${s.sharpe !== null ? fmt(s.sharpe, 2) : t('common.missing')}</td>
                 <td class="is-num t-down">${s.max_drawdown !== null ? `${fmt(s.max_drawdown, 1)} %` : t('common.missing')}</td>
@@ -2664,7 +2674,7 @@
     // Dividendes : montant consolidé lu dans les détails (null si sources divergentes → montants par source).
     const dividendAmount = (d) => {
       if (d.concordance === 'divergent') {
-        return `<span class="c-chip c-chip--warn">${t('alerts.sources.divergent')}</span><br><span class="t-micro">${(d.sources || []).map((x) => `${esc(x.source)} : ${x.amount === null || x.amount === undefined ? t('common.missing') : `${fmt(x.amount, 4)} ${esc(x.currency || '')}`}`).join('<br>')}</span>`;
+        return `<span class="c-chip c-chip--warn">${t('alerts.sources.divergent')}</span><br><span class="t-micro">${(d.sources || []).map((x) => `${esc(x.source)}${t('common.colon')}${x.amount === null || x.amount === undefined ? t('common.missing') : `${fmt(x.amount, 4)} ${esc(x.currency || '')}`}`).join('<br>')}</span>`;
       }
       const amount = d.amount === null || d.amount === undefined ? t('common.missing') : `${fmt(d.amount, 4)} ${esc(d.currency || '')}`;
       return d.concordance === 'concordant' ? `${amount}<br><span class="t-micro">${t('alerts.sources.concordantN', { n: d.source_count })}</span>` : amount;
@@ -2913,7 +2923,7 @@
       const c = r.calculation;
       const calc = r.yield_pct !== null
         ? t('dividends.calcLine', { sum: fmt(c.trailing_sum, 4), cur: esc(r.listing_currency), n: c.payments_in_window.length, close: fmt(c.reference_price.close, 2), date: esc(dateFr(c.reference_price.date) || c.reference_price.date) })
-        : `<span class="c-chip c-chip--missing">${reasonLabel(r.unavailable_reason)}</span>${r.unavailable_reason === 'divergent_sources' ? `<br><span style="font-size:12px;">${c.payments_in_window.filter((p) => p.divergent).map((p) => `${esc(p.ex_date)} : ${p.sources.map((src) => `${fmt(src.amount, 4)} ${esc(src.currency)} (${esc(src.source)})`).join(' ≠ ')}`).join('<br>')}</span>` : ''}`;
+        : `<span class="c-chip c-chip--missing">${reasonLabel(r.unavailable_reason)}</span>${r.unavailable_reason === 'divergent_sources' ? `<br><span style="font-size:12px;">${c.payments_in_window.filter((p) => p.divergent).map((p) => `${esc(p.ex_date)}${t('common.colon')}${p.sources.map((src) => `${fmt(src.amount, 4)} ${esc(src.currency)} (${esc(src.source)})`).join(' ≠ ')}`).join('<br>')}</span>` : ''}`;
       return `<tr>
         <td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a><br><span class="t-micro">${esc(r.name)} · ${esc(r.country)}</span></td>
         <td class="is-num">${r.yield_pct !== null ? `${fmt(r.yield_pct, 2)} %` : missing}</td>
@@ -3214,7 +3224,7 @@
         ${strip([
           { k: t('status.global'), v: healthLabel(h), n: `${t('status.version')} ${esc(h.version)} · ${t('status.db')} ${esc(h.db)}`, text: true },
           { k: t('status.vault'), v: jobChip(h.vault.integrity), n: `${t('status.pendingFile')} ${h.vault.pending_writes} · ${t('status.mode')} ${esc(h.vault.mode)}`, text: true },
-          { k: t('status.externalSources'), v: jobChip(h.sources.overall), n: `${t('status.sourcesDownShort')} : ${esc((h.sources.sourcesDown || []).join(', ')) || t('status.noneDown')}`, text: true },
+          { k: t('status.externalSources'), v: jobChip(h.sources.overall), n: `${t('status.sourcesDownShort')}${t('common.colon')}${esc((h.sources.sourcesDown || []).join(', ')) || t('status.noneDown')}`, text: true },
           { k: t('status.jobsIssues'), v: (h.jobs_with_issues || []).length, n: (h.jobs_with_issues || []).map(jobLabel).join(', ') },
         ])}
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
@@ -3429,7 +3439,7 @@
         </section>
         <section class="c-card">
           <div class="c-card__label">${t('styleguide.dataKinds')}</div>
-          <div class="c-list__row" style="justify-content:flex-start;gap:18px;">${['real', 'historical', 'simulated', 'estimated', 'missing'].map(kindTag).join('')}</div>
+          <div class="c-list__row" style="justify-content:flex-start;gap:18px;">${['real', 'historical', 'simulated', 'estimated', 'demo', 'missing'].map(kindTag).join('')}</div>
           <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;">${[1, 2, 3, 4].map((n) => swatch(t('styleguide.series', { n }), `var(--cat-${n})`)).join('')}</div>
         </section>
         <section class="c-card">
@@ -3738,7 +3748,7 @@
         const pg=report.pagination, cv=report.coverage;
         status.textContent=t('secDiag.windowStatus', { window: windows.length, scanned: cv.scanned, matched: pg.total_in_window, filings: report.summary.distinct_filings, page: Math.floor(offset/25)+1 });
         results.innerHTML=`<p>${cv.history_truncated?t('secDiag.truncated'):t('secDiag.end')}</p>
-          <ul>${Object.entries(report.summary.counts_by_status).map(([key,count])=>`<li>${esc(labels[key]||key)} : ${esc(count)}</li>`).join('')}</ul>
+          <ul>${Object.entries(report.summary.counts_by_status).map(([key,count])=>`<li>${esc(labels[key]||key)}${t('common.colon')}${esc(count)}</li>`).join('')}</ul>
           <p>${t('secDiag.note')}</p>
           <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('secDiag.tableAria')}"><table class="c-table">
             <caption>${t('secDiag.caption')}</caption>
@@ -3926,7 +3936,7 @@
       const canResearch = myScopes.includes('research:run');
       root.innerHTML = `
         <div style="display:grid;gap:24px;">
-          ${pageHeader(`${t('common.session')} : ${esc(me.principal.name)} · ${esc(me.principal.id)}`, t('admin.sessionTitle'), `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="adm-logout">${t('admin.logout')}</button>`)}
+          ${pageHeader(`${t('common.session')}${t('common.colon')}${esc(me.principal.name)} · ${esc(me.principal.id)}`, t('admin.sessionTitle'), `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="adm-logout">${t('admin.logout')}</button>`)}
           <section class="c-card">
             <div class="c-card__label">${t('admin.role')}</div>
             <p><span class="c-chip c-chip--fait">${esc(t(`role.${me.principal.role || 'custom'}`))}</span></p>
@@ -3963,7 +3973,7 @@
 
     root.innerHTML = `
       <div style="display:grid;gap:24px;">
-        ${pageHeader(`${t('common.session')} : ${esc(me.principal.name)} · ${esc(me.principal.id)}`, t('admin.title'), `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="adm-logout">${t('admin.logout')}</button>`)}
+        ${pageHeader(`${t('common.session')}${t('common.colon')}${esc(me.principal.name)} · ${esc(me.principal.id)}`, t('admin.title'), `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="adm-logout">${t('admin.logout')}</button>`)}
 
         <section class="c-card">
           <div class="c-card__label">${t('admin.pendingAccess', { n: requests.pagination.total })}</div>
@@ -4346,7 +4356,7 @@
       opsPaint(card, current);
     }
     button.disabled = !op.allowed;
-    notify(`${opsLabel(op.label_key, op.id)} : ${opsLabel(`ops.status.${current.status}`, current.status)}`, current.status === 'succeeded' ? 'ok' : 'error');
+    notify(`${opsLabel(op.label_key, op.id)}${t('common.colon')}${opsLabel(`ops.status.${current.status}`, current.status)}`, current.status === 'succeeded' ? 'ok' : 'error');
     if (current.status !== 'succeeded' || current.result?.shutting_down) return;
     // Une nouvelle sauvegarde ou une restauration préparée modifie les choix et bandeaux de la page.
     if (['backup', 'restore_prepare', 'restore_cancel'].includes(op.id) && card.isConnected) await renderOperations({ keep: { id: op.id, run: current } });

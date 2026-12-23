@@ -274,6 +274,7 @@ export const APP_CSS = `
     .c-kind--historical::before { background:linear-gradient(90deg, var(--text-mid) 50%, transparent 50%); }
     .c-kind--simulated::before { border-color:var(--info); transform:rotate(45deg) scale(.86); }
     .c-kind--estimated::before { border-radius:50%; border-color:var(--accent); }
+    .c-kind--demo::before { border-color:var(--warn); background:repeating-linear-gradient(135deg, var(--warn) 0 1.5px, transparent 1.5px 3px); }
     .c-kind--missing::before { border-style:dotted; border-color:var(--text-low); }
     .c-status { display:inline-flex; align-items:center; gap:8px; font-size:12.5px; color:var(--text-mid); }
     .c-status a { color:inherit; }

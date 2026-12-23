@@ -95,6 +95,8 @@ export function loadConfig(overrides = {}) {
     // Mode réel par défaut : sources live actives, aucune donnée de démonstration (SEED_DEMO_DATA=true pour l'ancienne démo).
     enableLiveFetch: boolEnv('ENABLE_LIVE_FETCH', true),
     seedDemoData: boolEnv('SEED_DEMO_DATA', false),
+    // Complete demo: price history, simulated portfolio, decisions and models (src/db/demoShowcase.js).
+    demoShowcase: boolEnv('DEMO_SHOWCASE', true),
     enableScheduler: boolEnv('ENABLE_SCHEDULER', true),
     enableResearchAutoRun: boolEnv('ENABLE_RESEARCH_AUTORUN', false),
     enablePoliticalFetch: boolEnv('ENABLE_POLITICAL_FETCH', false),

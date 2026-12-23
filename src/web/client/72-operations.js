@@ -145,7 +145,7 @@
       opsPaint(card, current);
     }
     button.disabled = !op.allowed;
-    notify(`${opsLabel(op.label_key, op.id)} : ${opsLabel(`ops.status.${current.status}`, current.status)}`, current.status === 'succeeded' ? 'ok' : 'error');
+    notify(`${opsLabel(op.label_key, op.id)}${t('common.colon')}${opsLabel(`ops.status.${current.status}`, current.status)}`, current.status === 'succeeded' ? 'ok' : 'error');
     if (current.status !== 'succeeded' || current.result?.shutting_down) return;
     // Une nouvelle sauvegarde ou une restauration préparée modifie les choix et bandeaux de la page.
     if (['backup', 'restore_prepare', 'restore_cancel'].includes(op.id) && card.isConnected) await renderOperations({ keep: { id: op.id, run: current } });
