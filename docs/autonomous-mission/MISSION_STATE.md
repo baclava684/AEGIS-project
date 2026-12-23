@@ -23,4 +23,15 @@
 
 ## Current phase
 
-First cycle: baseline, then highest-value defects.
+First cycle done, second under way. `main` is at `736a7c2`; its delivery was running at the time of writing.
+
+- **Waiting for the owner:** PR 83 (risk rule).
+- **Waiting for CI, then to merge:** PR 92.
+- **Dependabot:** PR 90 (`@types/node` 26) must not be merged, AEGIS runs on Node 22: an `ignore` rule is to be added. PR 91 (`promo/`) needs a test render.
+
+## Tools of this session
+
+In the scratchpad, lost with the container; the method is what matters:
+
+- a database of 505 stocks and 5 years (from `all_stocks_5yr.csv`, dates moved to the last Paris sessions), to time routes and jobs at real size;
+- a script that runs everything of `npm run verify:all` on a branch, in its own checkout, **with Node 22.16.0** (the version of CI and the oldest one supported).

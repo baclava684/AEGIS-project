@@ -6,10 +6,25 @@
 | A pending purchase was not compared for the correlation limit | Two correlated purchases accepted the same day | PR 83 |
 | `ARCHITECTURE.md` says five quant modules serve the validation scripts | Only their own tests import them | To correct |
 | `ARCHITECTURE.md` says there is no calendar of holidays | `exchangeCalendar.js` covers six markets | To correct |
-| Seven different link checkers in the client | `35`, `40`, `45` (two), `55` (two), `70` | To do (TD-A1) |
+| Eight link builders in the client, five rules | `14`, `20`, `35`, `40`, `45`, `55`, `70` | PR 87 |
+| Three routes read every bar and freeze the server | Timed on 505 stocks | PR 84 |
+| Forecast jobs stop at the first failing stock | Reproduced with a stock without a price | PR 92 |
+| The Risk page freezes the server for about 0.4 s with 20 positions | Profile: many small parts, no single waste | To do: compute it in the worker, like the decisions |
+| The weekly model validation takes more than 2 minutes on 505 stocks | It lets the server answer between two stocks | To do: same worker |
 
 ## Checked and refuted
 
 | Suspicion | Why it is not a problem |
 |---|---|
 | A news feed could put a `javascript:` link in the market page | `routes/command.js` only returns `http(s)` addresses, and the desktop shell only opens `https`, `http` and `obsidian` |
+| The Risk page underestimates the risk | No bias shown: ratio 1.00 [0.84 ; 1.18]. It is late in a shock (TD-019) |
+| Debian 13 has fewer fixable vulnerabilities than Debian 12 | Wrong count at first: fixes of other packages. Both have none |
+
+## Open source
+
+| Project | Use | Decision |
+|---|---|---|
+| OSV-Scanner 2.8.0 | Scan of the Docker image | Adopted: already used for the dependencies |
+| Trivy | Same need | Not needed: a second scanner for the same databases |
+| Node image on Alpine | Smaller image | Rejected: other C library, and its vulnerability database lists only what is fixed, so the counts cannot be compared |
+| Ledoit-Wolf, QLIKE (Patton, 2011) | Comparison of volatility forecasts | Used for the study only; the formula of the page does not change |

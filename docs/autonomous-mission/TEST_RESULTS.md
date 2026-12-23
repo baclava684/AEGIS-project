@@ -11,4 +11,12 @@
 | Unit and integration | 1075 tests: 1074 pass, 1 skipped, 0 fail, 94 s |
 | Coverage | Lines 96.92 %, branches 87.01 %, functions 95.66 % |
 
+| Browser | 23 of 23, 122 s |
+| Start-up | First 2.2 s, restart 0.35 s (demo data) |
+
 Durations were measured with other checks running on the same 4 cores: they are indicative.
+
+## `736a7c2`, Node 22.16.0
+
+1103 tests: 1102 pass, 1 skipped, 0 fail, 127 s with the static checks, the build and the smoke test.
+All CI jobs green on the merged commit's tree, `image` included.

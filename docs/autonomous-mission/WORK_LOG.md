@@ -6,3 +6,7 @@
 - Static checks, dependency audit and full test suite green on `main`.
 - Read the risk engine, simulated portfolio, HTTP server, link rendering and covariance code.
 - Pull request 83: two gaps in the correlation limit.
+- Pull requests 84 to 89 opened, checked and merged. Two were red first: see PULL_REQUESTS.md.
+- A first correction of the unstable test was wrong: measured, it still failed 11 times of 50. The real cause was the compression of the answers.
+- Real-size timing of 68 routes and 13 jobs. Two of my measuring methods were wrong and were replaced before any conclusion.
+- Pull request 92: one failing stock stopped the forecasts of the others.
