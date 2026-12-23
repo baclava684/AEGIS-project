@@ -62,6 +62,7 @@ export async function handle(c) {
       nonce,
       themeDefault: config.themeDefault,
       locale: config.primaryLocale,
+      timezone: config.timezone,
       // canonical/og:url uniquement sur les routes publiques indexables (pas 404 ni noindex).
       siteUrl: known && !NOINDEX_ROUTES.has(pathname) ? config.siteUrl : '',
     });

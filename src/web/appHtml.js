@@ -24,7 +24,7 @@ function absoluteSiteBase(value) {
   }
 }
 
-export function renderLiveAppHtml({ brandName = BRAND_NAME, initialRoute = '/', nonce = '', themeDefault = 'dark', locale = DEFAULT_LOCALE, translations = I18N_CATALOG, siteUrl = '' } = {}) {
+export function renderLiveAppHtml({ brandName = BRAND_NAME, initialRoute = '/', nonce = '', themeDefault = 'dark', locale = DEFAULT_LOCALE, translations = I18N_CATALOG, siteUrl = '', timezone = 'Europe/Paris' } = {}) {
   const safeBrand = String(brandName).replace(/[<>&\"]/g, '');
   const nonceAttr = nonce ? ` nonce="${String(nonce).replace(/[^A-Za-z0-9+/=]/g, '')}"` : '';
   const theme = themeDefault === 'light' ? 'light' : 'dark';
@@ -36,7 +36,7 @@ export function renderLiveAppHtml({ brandName = BRAND_NAME, initialRoute = '/', 
   const pageUrl = siteBase ? `${siteBase}${initialRoute === '/' ? '/' : initialRoute}` : '';
   const seoTags = pageUrl ? `\n  <link rel="canonical" href="${pageUrl}">\n  <meta property="og:url" content="${pageUrl}">` : '';
   // `<` est échappé pour qu'aucune valeur ne puisse fermer la balise de configuration
-  const bootConfig = JSON.stringify({ initialRoute, themeDefault: theme, locale: normalizedLocale, brandName: safeBrand, translations, chartLib: vendorAssetPath('lightweight-charts') }).replace(/</g, '\\u003c');
+  const bootConfig = JSON.stringify({ initialRoute, themeDefault: theme, locale: normalizedLocale, brandName: safeBrand, translations, timezone, chartLib: vendorAssetPath('lightweight-charts') }).replace(/</g, '\\u003c');
   return `<!DOCTYPE html>
 <html lang="${htmlLang}" data-theme="${theme}">
 <head>

@@ -244,7 +244,7 @@
 
   async function renderCalendar({ all = false } = {}) {
     const data = await api('/api/v1/calendar');
-    const today = new Date().toISOString().slice(0, 10);
+    const today = marketToday();
     const upcoming = data.dividends.filter((d) => d.ex_date && d.ex_date >= today);
     const past = data.dividends.filter((d) => !d.ex_date || d.ex_date < today).reverse();
     const shown = all ? past : past.slice(0, 40);

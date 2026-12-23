@@ -3,7 +3,7 @@
   async function renderDividends(state = {}) {
     const tab = ['yields', 'month'].includes(state.tab) ? state.tab : 'calendar';
     // Mois affiché (AAAA-MM) : mois courant par défaut ; la grille ne montre que des ex-dates stockées, jamais estimées.
-    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(state.month || '') ? state.month : new Date().toISOString().slice(0, 7);
+    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(state.month || '') ? state.month : marketToday().slice(0, 7);
     const [monthYear, monthIndex] = month.split('-').map(Number);
     const monthDays = new Date(Date.UTC(monthYear, monthIndex, 0)).getUTCDate();
     const shiftMonth = (delta) => { const d = new Date(Date.UTC(monthYear, monthIndex - 1 + delta, 1)); return d.toISOString().slice(0, 7); };
@@ -74,7 +74,7 @@
     const cells = [...Array(firstWeekday).fill(null), ...Array.from({ length: monthDays }, (_, i) => i + 1)];
     while (cells.length % 7) cells.push(null);
     const weeks = Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
-    const today = new Date().toISOString().slice(0, 10);
+    const today = marketToday();
     const isoDay = (d) => `${month}-${String(d).padStart(2, '0')}`;
     const monthLabel = new Date(Date.UTC(monthYear, monthIndex - 1, 1)).toLocaleDateString(document.documentElement.lang || 'fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
     const weekdayNames = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(document.documentElement.lang || 'fr-FR', { weekday: 'short', timeZone: 'UTC' }));
