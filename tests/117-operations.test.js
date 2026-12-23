@@ -13,7 +13,7 @@ import { openDatabase, closeDatabase } from '../src/db/database.js';
 import { migrateUp } from '../src/db/migrator.js';
 import { I18N_CATALOG } from '../src/web/i18n.js';
 
-const ADMIN = 'mrd_dev_admin_key_replace_in_prod';
+const ADMIN = process.env.DEFAULT_ADMIN_API_KEY;
 
 async function withServer(fn) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-ops-'));

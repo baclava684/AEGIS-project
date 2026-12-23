@@ -38,6 +38,7 @@ try {
   const { shutdown } = await startServer({
     port, bootstrapDelayMs: 2500, jobGraceMs: 4000,
     onPhase: (id, detail) => post({ type: 'step', id, detail }),
+    onAdminKey: (info) => post({ type: 'admin-key', ...info }),
     onExit: (code) => { post({ type: 'stopped', code }); setTimeout(() => process.exit(code), 50); },
   });
   process.parentPort.on('message', ({ data }) => { if (data?.type === 'shutdown') shutdown(); });

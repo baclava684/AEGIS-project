@@ -65,6 +65,8 @@ $env:SEED_DEMO_DATA="true"; $env:ENABLE_LIVE_FETCH="false"; $env:DB_PATH="./data
 
 Ouvre <http://localhost:3000>. Tu es dans la démo : décisions, contrôles de risque et portefeuille simulé sur huit entreprises. Les entreprises sont réelles, leurs chiffres sont fictifs. Seule l'étude des stratégies, dans **Models and validation**, vient de cours réels. L'interface est en anglais par défaut ; choisis le français dans **Settings**. Appuie sur `Ctrl+C` pour arrêter.
 
+Le terminal affiche une clé d'administration, une seule fois. Elle ne sert qu'à modifier quelque chose : saisis-la dans **Système > Administration**.
+
 Pour les données réelles, Docker ou un serveur, suis le guide [Getting started](docs/GETTING-STARTED.md) (en anglais, comme toute la documentation).
 
 ## Fonctionnalités

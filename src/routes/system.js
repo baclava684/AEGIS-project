@@ -111,7 +111,7 @@ export async function handle(c) {
   }
   if (method === 'GET' && pathname === '/sitemap.xml') {
     const tickers = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker ASC').all().map((r) => r.ticker);
-    const slugs = db.prepare('SELECT slug FROM journal_posts ORDER BY published_at DESC').all().map((r) => r.slug);
+    const slugs = config.requireAuthForPrivateReads ? [] : db.prepare('SELECT slug FROM journal_posts ORDER BY published_at DESC').all().map((r) => r.slug);
     const paths = ['/', '/marche', '/decisions', '/risque', '/modeles', '/methode', '/analyses', '/previsions', '/registre', '/recommandations', '/strategies', '/calendrier', '/discord', '/rapports', '/acces', '/journal',
       ...tickers.map((t) => `/analyses/${t}`), ...slugs.map((s) => `/journal/${s}`)];
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((p) => `  <url><loc>${config.siteUrl || 'https://aegis.local'}${p}</loc></url>`).join('\n')}\n</urlset>`;

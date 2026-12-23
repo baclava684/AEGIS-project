@@ -35,7 +35,7 @@ if (!app.requestSingleInstanceLock()) app.exit(0);
 
 let settings; let win = null; let launch = null; let server = null; let tray = null;
 let state = 'starting'; // starting → ready → (failed) ; `quitting` prime sur tout
-let origin = null; let quitting = false; let owned = false; let createdEnv = null; let watch = null;
+let origin = null; let quitting = false; let owned = false; let newKey = null; let watch = null;
 let pageChrome = NIGHT_CHROME;
 // `off` : aucune mise à jour (développement, tests). Une autre adresse : dépôt de test.
 const UPDATE_SOURCE = process.env.AEGIS_UPDATE_SOURCE || (app.isPackaged ? REPOSITORY : 'off');
@@ -88,7 +88,7 @@ function closeLaunch() {
   if (win && !win.isDestroyed()) { win.contentView.removeChildView(view); win.webContents.focus(); }
   if (!view.webContents.isDestroyed()) view.webContents.close();
   mark('revealed'); writeMetrics(); repairShortcuts();
-  if (createdEnv) announceKey();
+  if (newKey) announceKey();
 }
 
 /** Le logo de l'en-tête prend le relais du symbole animé avant que l'écran de lancement ne disparaisse. */
@@ -124,13 +124,14 @@ function openWorkspace(dir) {
 }
 function useWorkspace(dir) {
   try {
-    const made = prepareWorkspace(dir); if (made.created) createdEnv = made.env;
+    const made = prepareWorkspace(dir); if (made.created) newKey = { file: made.env };
     settings.set({ workspace: dir }); startServer(dir);
   } catch (err) { fail('folder.refused', 'folder.refusedBody', err.message); }
 }
 function announceKey() {
-  const key = /^DEFAULT_ADMIN_API_KEY=(.+)$/m.exec(fs.readFileSync(createdEnv, 'utf8'))?.[1]; const file = createdEnv; createdEnv = null;
-  dialog.showMessageBox(win, { type: 'info', title: 'AEGIS', message: t('key.title'), detail: t('key.body', { file }), buttons: [t('key.copy'), t('close')], defaultId: 0, cancelId: 1, noLink: true })
+  const { file, reason } = newKey; newKey = null; let content = ''; try { content = fs.readFileSync(file, 'utf8'); } catch { /* supprimé entre-temps : le chemin reste affiché */ }
+  const key = /^(?:DEFAULT_ADMIN_API_KEY=)?([0-9a-f]{64}|mrd_[0-9a-f]{48})$/m.exec(content)?.[1]; const [title, body] = reason === 'replaced' ? ['keyReplaced.title', 'keyReplaced.body'] : ['key.title', 'key.body'];
+  dialog.showMessageBox(win, { type: 'info', title: 'AEGIS', message: t(title), detail: t(body, { file }), buttons: [t('key.copy'), t('close')], defaultId: 0, cancelId: 1, noLink: true })
     .then(({ response }) => { if (response === 0 && key) clipboard.writeText(key); });
 }
 
@@ -142,7 +143,8 @@ function startServer(home) {
   const log = openLogStream(); child.stdout.pipe(log, { end: false }); child.stderr.pipe(log, { end: false });
   const slow = setTimeout(() => tell({ type: 'note', text: t('slow') }), 12_000);
   child.on('message', (m) => {
-    if (m.type === 'step') { mark(`step_${m.id}`); tell({ type: 'step', id: m.id, detail: m.detail }); if (m.id === 'server') { clearTimeout(slow); openApp(m.detail.port); } }
+    if (m.type === 'admin-key') newKey = { file: m.file, reason: m.reason };
+    else if (m.type === 'step') { mark(`step_${m.id}`); tell({ type: 'step', id: m.id, detail: m.detail }); if (m.id === 'server') { clearTimeout(slow); openApp(m.detail.port); } }
     else if (m.type === 'existing') {
       clearTimeout(slow); owned = false;
       for (const id of ['database', 'memory', 'sources', 'analysis', 'risk']) tell({ type: 'step', id, detail: { existing: true } });

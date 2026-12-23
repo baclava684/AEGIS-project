@@ -24,7 +24,7 @@ function plainExcerpt(markdown, max = 220) {
 
 /** Rapports hebdomadaires et journal d’analyse (publication + écriture idempotente dans le vault). */
 export async function handle(c) {
-  const { req, res, method, pathname, urlObj, ctx, db, config, security, authorizeWrite } = c;
+  const { req, res, method, pathname, urlObj, ctx, db, config, security, authorizeWrite, authorizePrivateRead } = c;
   // ---- Weekly reports ----
   if (method === 'GET' && pathname === '/api/v1/reports') {
     const pg = parsePagination(urlObj, { defaultLimit: 52, maxLimit: 200 });
@@ -51,6 +51,7 @@ export async function handle(c) {
   }
 
   // ---- Journal (notes d'analyse publiées) ----
+  if (method === 'GET' && /^\/api\/v1\/journal(\/|$)/.test(pathname) && !authorizePrivateRead(req, res)) return true;
   if (method === 'GET' && pathname === '/api/v1/journal') {
     const pg = parsePagination(urlObj, { defaultLimit: 20, maxLimit: 100 });
     const total = countRows(db, 'SELECT COUNT(*) AS c FROM journal_posts');

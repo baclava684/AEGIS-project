@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { config, productionConfigErrors } from '../src/config.js';
+import { config, productionConfigErrors, PUBLIC_ADMIN_KEY } from '../src/config.js';
 import { createLiveAdapters } from '../src/ingestion/live.js';
 import { RestVaultStorage } from '../src/vault/storage.js';
 import { hashApiKey } from '../src/db/seed.js';
@@ -22,7 +22,7 @@ try {
   const companyCount = db.prepare('SELECT COUNT(*) AS c FROM companies').get().c;
   const demoCount = countDemoRows(db);
   const unverifiedLegacyCount = countUnverifiedLegacyRows(db);
-  const unsafeKey = Boolean(db.prepare('SELECT 1 FROM api_keys WHERE active = 1 AND key_hash = ?').get(hashApiKey('mrd_dev_admin_key_replace_in_prod')));
+  const unsafeKey = Boolean(db.prepare('SELECT 1 FROM api_keys WHERE active = 1 AND key_hash = ?').get(hashApiKey(PUBLIC_ADMIN_KEY)));
   const tickersWithoutQuote = db.prepare("SELECT ticker FROM companies WHERE watchlist = 1 AND NOT EXISTS (SELECT 1 FROM quotes_daily q WHERE q.ticker=companies.ticker AND q.date >= date('now','-7 day') AND q.date <= date('now') AND q.close > 0)").all().length;
   checks.database = { status: 'ok', companies: companyCount, demo_rows: demoCount, unverified_legacy_rows: unverifiedLegacyCount, tickers_without_recent_quote: tickersWithoutQuote, dev_key_active: unsafeKey };
   if (!companyCount) issues.push('No real company recorded.');

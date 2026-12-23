@@ -32,11 +32,12 @@ test('Un Host malformé ne fait pas tomber le serveur et les erreurs 500 ne rév
   const ctx = { config: {}, security: {}, logger, db: { prepare() { throw new Error(secret); } } };
   const server = createHttpServer(ctx); await listen(server);
   try {
-    const raw = await new Promise((resolve, reject) => {
-      let text = ''; const socket = net.connect(server.address().port, '127.0.0.1', () => socket.write('GET /sitemap.xml HTTP/1.1\r\nHost: [\r\nConnection: close\r\n\r\n'));
+    const raw = (host) => new Promise((resolve, reject) => {
+      let text = ''; const socket = net.connect(server.address().port, '127.0.0.1', () => socket.write(`GET /sitemap.xml HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`));
       socket.on('data', (chunk) => { text += chunk; }); socket.on('end', () => resolve(text)); socket.on('error', reject);
     });
-    assert.match(raw, /500 Internal Server Error/); assert.doesNotMatch(raw, /secret-path-token/);
+    const malformed = await raw('['); assert.match(malformed, /^HTTP\/1\.1 421 /); assert.doesNotMatch(malformed, /secret-path-token/);
+    const failing = await raw('localhost'); assert.match(failing, /500 Internal Server Error/); assert.doesNotMatch(failing, /secret-path-token/);
     const res = await fetch(`http://127.0.0.1:${server.address().port}/app.js`); assert.equal(res.status, 200);
   } finally { await closeServer(server); }
 });

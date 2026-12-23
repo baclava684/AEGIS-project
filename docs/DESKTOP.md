@@ -166,6 +166,8 @@ No code copied, no dependency added to the interface.
 - The window never leaves the local service; an external link opens in the browser.
 - No request from Chromium to the outside (components, dictionaries and telemetry disabled, verified by network log).
 - `.env` created with owner-only read access, with three random secrets.
+- Folder of an earlier version that still has the administrator key published with AEGIS: the key is replaced at startup, a window gives the new one
+  once, and it is saved in `data/admin-key.txt` until you delete it.
 
 ## Verify
 
@@ -181,7 +183,7 @@ xvfb-run -a node tests/browser/desktop-updates.cjs dist/desktop/linux-unpacked/a
 The second one replays the updates from a local copy of the repository: good version, version that does not start, version that fails when it
 runs, window reopened from the background.
 
-Seventeen journeys on the installed application: launch, navigation, sizes, settings, calculations and backup, language, background,
+Journeys on the installed application: launch, navigation, sizes, settings, calculations and backup, language, background,
 failure, Quit button, closing during the animation, relaunch during shutdown, unreadable database, missing folder, silent interface,
 port taken, first launch.
 The GitHub job “desktop” replays them on the **installed** application, on Windows and Linux.

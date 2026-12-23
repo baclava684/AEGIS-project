@@ -13,7 +13,8 @@ import { isDemoSnapshot } from '../db/demoData.js';
 /**
  * Centre de commande AEGIS : régime, décisions, portefeuille simulé, risque et modèles.
  *
- * Lectures publiques, comme les prévisions et stratégies existantes (aucun acteur ni secret renvoyé).
+ * Lectures publiques, comme les prévisions et stratégies existantes (aucun acteur ni secret renvoyé) ; avec
+ * REQUIRE_AUTH_FOR_PRIVATE_READS=true, tout ce qui décrit le portefeuille demande une session.
  * Écritures : `write:analyses` pour simuler, annuler et ARRÊTER ; `admin:jobs` strict pour assouplir une limite,
  * reprendre après un arrêt ou changer le statut d'un modèle. Aucune route ne transmet d'ordre à un marché.
  */
@@ -26,7 +27,7 @@ const publicOrder = ({ risk_json: raw, request_hash: _h, actor: _a, portfolio_id
 const riskEvents = (db, limit = 50) => db.prepare('SELECT seq, kind, detail, at FROM risk_events ORDER BY seq DESC LIMIT ?').all(limit);
 
 /** Synthèse unique : tout provient de la base ou des connecteurs ; un élément absent vaut `null`. */
-export function commandCenter(ctx, now = new Date()) {
+export function commandCenter(ctx, now = new Date(), { portfolio: readable = true } = {}) {
   const { db } = ctx;
   const health = ctx.ingestion.getSourcesHealth();
   const statuses = Object.values(health.sources);
@@ -36,11 +37,11 @@ export function commandCenter(ctx, now = new Date()) {
   const regime = latestRegime(db);
   const decisions = latestDecisions(db);
   const first = decisions[0] ? decisionDetail(db, decisions[0].ticker, { history: 1 }) : null;
-  const report = portfolioReport(db, { now });
+  const report = readable ? portfolioReport(db, { now }) : null;
   const models = listModels(db);
   const drift = driftReport(db);
   const freshness = db.prepare('SELECT MAX(d) AS last_bar, COUNT(d) AS tickers FROM (SELECT (SELECT MAX(q.date) FROM quotes_daily q WHERE q.ticker = c.ticker) AS d FROM companies c)').get();
-  const alerts = [];
+  const alerts = readable ? [] : [{ code: 'portfolio_locked', level: 'info', detail: null }];
   if (report && report.protection.state !== 'active') alerts.push({ code: `protection_${report.protection.state}`, level: 'critical', detail: report.protection.reason });
   if (report && report.reconciliation?.ok === false) alerts.push({ code: 'reconciliation_failed', level: 'critical', detail: null });
   for (const l of report?.exposure.limits ?? []) if (l.breached) alerts.push({ code: 'limit_breached', level: 'warning', detail: l.rule, observed: l.observed, limit: l.limit });
@@ -49,7 +50,7 @@ export function commandCenter(ctx, now = new Date()) {
   if (drift.status === 'drift_detected') alerts.push({ code: 'market_drift', level: 'warning', detail: null, at: drift.as_of });
   if (!decisions.length) alerts.push({ code: 'decisions_never_computed', level: 'info', detail: null });
   return {
-    generated_at: now.toISOString(), mode: 'simulation', live_trading: false,
+    generated_at: now.toISOString(), mode: 'simulation', live_trading: false, portfolio_locked: !readable,
     system: {
       engine: ctx.config.enableScheduler === false ? 'manual' : 'automatic', data_mode: health.mode, sources: { total: statuses.length, ok: count('ok'), degraded: count('degraded'), down: count('down'), never_run: count('never_run'), disabled: count('disabled') },
       last_sync: lastSync, last_bar: freshness.last_bar, tickers_with_quotes: freshness.tickers,
@@ -65,6 +66,11 @@ export function commandCenter(ctx, now = new Date()) {
   };
 }
 
+/** The correlation module names the closest position held: that is portfolio data. */
+function withoutHoldings(decision) {
+  return { ...decision, modules: decision.modules?.map((m) => (m.metrics && 'closest_holding' in m.metrics ? { ...m, metrics: { ...m.metrics, closest_holding: null, closest_holding_correlation: null } } : m)) };
+}
+
 /** Couverture réelle de chaque module sur les dernières décisions (utilisable / total). */
 function moduleCoverage(db) {
   const rows = db.prepare(`SELECT record_json FROM decision_records d WHERE d.rowid = (SELECT x.rowid FROM decision_records x WHERE x.ticker = d.ticker ORDER BY x.as_of DESC, x.created DESC, x.rowid DESC LIMIT 1)`).all();
@@ -78,12 +84,12 @@ function moduleCoverage(db) {
 }
 
 export async function handle(c) {
-  const { req, res, method, pathname, urlObj, ip, ctx, db, security, authorizeWrite, authorizeAdmin } = c;
+  const { req, res, method, pathname, urlObj, ip, ctx, db, security, authorizeWrite, authorizeAdmin, canReadPrivate, authorizePrivateRead } = c;
   const now = new Date();
   const audit = (principal, action, resource, details = {}) => security.audit({ actor: principal.actor, action, resource, details });
 
   if (method === 'GET' && pathname === '/api/v1/command-center') {
-    const out = commandCenter(ctx, now);
+    const out = commandCenter(ctx, now, { portfolio: canReadPrivate(req) });
     const coverage = moduleCoverage(db);
     for (const m of out.system.modules) m.coverage = coverage.get(m.id) || m.coverage;
     return sendJson(res, 200, out);
@@ -123,10 +129,11 @@ export async function handle(c) {
     try { ticker = decodeURIComponent(decision[1]).toUpperCase(); } catch { ticker = ''; }
     if (!TICKER.test(ticker)) return sendJson(res, 400, { error: 'invalid ticker.' });
     const detail = decisionDetail(db, ticker);
-    return detail ? sendJson(res, 200, detail) : sendJson(res, 404, { error: 'No decision recorded for this stock.' });
+    return detail ? sendJson(res, 200, canReadPrivate(req) ? detail : withoutHoldings(detail)) : sendJson(res, 404, { error: 'No decision recorded for this stock.' });
   }
 
-  // ---- Portefeuille simulé ----
+  // ---- Portefeuille simulé et risque : une seule garde pour toutes leurs lectures ----
+  if (method === 'GET' && /^\/api\/v1\/(paper|risk)(\/|$)/.test(pathname) && !authorizePrivateRead(req, res)) return true;
   if (method === 'GET' && pathname === '/api/v1/paper') return sendJson(res, 200, { mode: 'simulation', live_trading: false, portfolio: portfolioReport(db, { now }) });
   if (method === 'POST' && pathname === '/api/v1/paper/portfolio') {
     const principal = authorizeWrite(req, res, 'write:analyses');

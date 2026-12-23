@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hostEntry } from './http/hosts.js';
 import { masterKeyStatus } from './security/secretBox.js';
 import { resolveBrandName } from './web/brand.js';
 
@@ -46,6 +47,15 @@ function intEnv(name, fallback) {
   return Number.isFinite(val) && val > 0 ? Math.floor(val) : fallback;
 }
 
+/** Key published in the repository: earlier versions created it in every development database. It never opens anything (`security/adminKey.js`). */
+export const PUBLIC_ADMIN_KEY = 'mrd_dev_admin_key_replace_in_prod';
+
+/** `TRUST_PROXY`: `true` means one proxy, a number means that many. Anything else means none. */
+function proxyCount(raw) {
+  const value = String(raw ?? '').trim().toLowerCase();
+  return /^\d{1,2}$/.test(value) ? Number(value) : Number(['true', 'yes', 'on'].includes(value));
+}
+
 export function loadConfig(overrides = {}) {
   const cfg = {
     appEnv: process.env.NODE_ENV || 'development',
@@ -64,8 +74,11 @@ export function loadConfig(overrides = {}) {
     // Requise et validée en production ; vide en développement = origine de démonstration.
     siteUrl: (process.env.SITE_URL || '').trim().replace(/\/+$/, ''),
 
-    // Ne faire confiance à X-Forwarded-For QUE derrière un reverse proxy déclaré (sinon usurpation IP → contournement du rate-limit)
-    trustProxy: boolEnv('TRUST_PROXY', false),
+    // Names this instance answers to, besides localhost, IP addresses, HOST and SITE_URL (DNS rebinding, `http/hosts.js`).
+    allowedHosts: (process.env.ALLOWED_HOSTS || '').split(',').map((name) => name.trim()).filter(Boolean),
+
+    // Number of trusted reverse proxies: X-Forwarded-For is only read behind them, from the right (`http/request.js`).
+    trustProxy: proxyCount(process.env.TRUST_PROXY),
 
     dbPath: path.resolve(HOME_DIR, process.env.DB_PATH || './data/aegis.db'),
     vaultPath: path.resolve(HOME_DIR, process.env.OBSIDIAN_VAULT_PATH || './AEGIS-Vault'),
@@ -217,11 +230,14 @@ export function loadConfig(overrides = {}) {
 
     // Mutations HTTP protégées par clé API scoppée (défaut sécurisé). `false` = instance locale de démonstration.
     requireAuthForWrites: boolEnv('REQUIRE_AUTH_FOR_WRITES', true),
+    // Portfolio, journal and HUMAN notes readable without a session by default, as always; `true` closes them.
+    requireAuthForPrivateReads: boolEnv('REQUIRE_AUTH_FOR_PRIVATE_READS', false),
     sessionSecret: process.env.SESSION_SECRET || 'aegis-dev-session-secret-replace-in-prod-32c',
     sessionTtlMs: intEnv('SESSION_TTL_MS', 8 * 3600 * 1000),
     // À activer derrière TLS (le cookie de session n'est alors jamais envoyé en clair)
     cookieSecure: boolEnv('COOKIE_SECURE', false),
-    defaultAdminApiKey: process.env.DEFAULT_ADMIN_API_KEY || 'mrd_dev_admin_key_replace_in_prod',
+    // Empty: a random key is created at the first start and given once.
+    defaultAdminApiKey: process.env.DEFAULT_ADMIN_API_KEY === PUBLIC_ADMIN_KEY ? '' : process.env.DEFAULT_ADMIN_API_KEY || '',
     discordBotToken: process.env.DISCORD_BOT_TOKEN || '',
     discordExportPath: process.env.DISCORD_EXPORT_PATH || '',
     discordApiBase: process.env.DISCORD_API_BASE || 'https://discord.com/api/v10',
@@ -258,6 +274,8 @@ export function productionConfigErrors(cfg) {
   // signaux pointeraient vers l'origine de démonstration « aegis.local ».
   if (!cfg.siteUrl) issues.push('SITE_URL is required in production (public HTTPS URL of the instance, e.g. https://example.org).');
   else if (!validHttps(cfg.siteUrl)) issues.push('SITE_URL must be an HTTPS URL without credentials.');
+  const badHosts = (cfg.allowedHosts || []).filter((entry) => !hostEntry(entry));
+  if (badHosts.length) issues.push(`ALLOWED_HOSTS expects exact host names, without wildcard: ${badHosts.map((entry) => entry.slice(0, 80)).join(', ')}.`);
   if (cfg.enableLiveFetch) {
     if (!cfg.quotesPrimaryUrl || !cfg.quotesFallbackUrl) issues.push('Two price URLs are required in live mode.');
     for (const [name, url] of [['QUOTES_PRIMARY_URL', cfg.quotesPrimaryUrl], ['QUOTES_FALLBACK_URL', cfg.quotesFallbackUrl],

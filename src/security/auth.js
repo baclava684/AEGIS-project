@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { PUBLIC_ADMIN_KEY } from '../config.js';
 import { hashApiKey } from '../db/seed.js';
 import { ALL_SCOPES, ROLES, ROLE_NAMES, inferRole, isPrivileged, scopesGrant } from './roles.js';
 
@@ -198,7 +199,7 @@ export class SecurityManager {
   }
 
   verifyApiKey(rawKey) {
-    if (!rawKey) return null;
+    if (!rawKey || rawKey === PUBLIC_ADMIN_KEY) return null;
     const h = hashApiKey(rawKey);
     const row = this.db.prepare('SELECT * FROM api_keys WHERE key_hash = ? AND active = 1').get(h);
     if (!row) return null;

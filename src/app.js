@@ -1,8 +1,8 @@
-import { loadConfig, productionConfigErrors, ROOT_DIR } from './config.js';
+import { loadConfig, productionConfigErrors, PUBLIC_ADMIN_KEY, ROOT_DIR } from './config.js';
 import { Logger } from './logger.js';
 import { openDatabase, closeDatabase } from './db/database.js';
 import { migrateUp } from './db/migrator.js';
-import { seedDatabase, hashApiKey, initializeLayerWeights } from './db/seed.js';
+import { seedDatabase, hashApiKey, initializeLayerWeights, insertInitialAdminKey } from './db/seed.js';
 import { countDemoRows, countUnverifiedLegacyRows } from './db/demoData.js';
 import { seedDemoShowcase } from './db/demoShowcase.js';
 import { initializeRealWorkspace, needsInitialLoad, runInitialLoad } from './db/realWorkspace.js';
@@ -117,17 +117,13 @@ export async function createAppContext(options = {}) {
   if (cfg.appEnv === 'production') {
     const demoCount = countDemoRows(db);
     const unverifiedLegacyCount = countUnverifiedLegacyRows(db);
-    const unsafeKey = db.prepare('SELECT id FROM api_keys WHERE key_hash = ? AND active = 1').get(hashApiKey('mrd_dev_admin_key_replace_in_prod'));
+    const unsafeKey = db.prepare('SELECT id FROM api_keys WHERE key_hash = ? AND active = 1').get(hashApiKey(PUBLIC_ADMIN_KEY));
     if (demoCount || unverifiedLegacyCount || unsafeKey) {
-      throw new Error('Production refused: demo database, historical provenance to verify, or development administrator key still active. Use a verified real database and revoke the development key.');
+      throw new Error('Production refused: demo database, historical provenance to verify, or development administrator key still active. Use a verified real database, and replace the development key with npm run admin:key.');
     }
     initializeLayerWeights(db);
     // Initialisation unique : ne jamais réactiver ni recréer une clé après révocation.
-    if (db.prepare('SELECT COUNT(*) AS c FROM api_keys').get().c === 0) {
-      // Clé propriétaire initiale : seule capable d'émettre ensuite d'autres clés administrateur (migration 016).
-      db.prepare('INSERT INTO api_keys (id, name, key_hash, scopes_json, active, created, role) VALUES (?, ?, ?, ?, 1, ?, ?)')
-        .run('key_default_admin', 'Initial administrator', hashApiKey(cfg.defaultAdminApiKey), JSON.stringify(['admin:jobs', 'admin:owner']), new Date().toISOString(), 'owner');
-    }
+    if (db.prepare('SELECT COUNT(*) AS c FROM api_keys').get().c === 0) insertInitialAdminKey(db, cfg.defaultAdminApiKey);
   } else if (companyCount === 0 && options.skipSeed !== true) {
     if (cfg.seedDemoData) seedDemo(db, cfg);
     else initializeRealWorkspace(db, { adminApiKey: cfg.defaultAdminApiKey });

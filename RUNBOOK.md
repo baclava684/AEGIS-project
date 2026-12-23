@@ -4,7 +4,7 @@
 
 1. Use **Node.js ≥ 22.16** and a database/vault reserved for the environment. Before any migration on an existing database, take and verify backups. Migrations 003 and 004 change provenance; `004.down` intentionally keeps its corrections and does not restore the old Discord Brier scores.
 2. Configure `NODE_ENV=production`, `REQUIRE_AUTH_FOR_WRITES=true`, `COOKIE_SECURE=true`, `SESSION_SECRET` and `DEFAULT_ADMIN_API_KEY`: two distinct random secrets of at least 32 characters. Also declare `SITE_URL` (public HTTPS URL of the instance, e.g. `https://exemple.org`): it feeds the sitemap, the canonical URLs and the structured data, and production refuses to start without it. Do not put real secrets in the repository. Plan for an HTTPS reverse proxy, a firewall, access control, a synchronized clock, monitoring and off-site backups; length alone does not prove entropy.
-3. The initial key is created only if the key table is empty. Changing `DEFAULT_ADMIN_API_KEY` does not replace an existing key: create and distribute a new admin key before revoking the old one. A revoked key is not reactivated on restart.
+3. The initial key is created only if the key table is empty; without `DEFAULT_ADMIN_API_KEY` (development only), it is random and given once, on the terminal or in `admin-key.txt` next to the database. Lost key: `npm run admin:key`. Installation opened by another name than `SITE_URL`: `ALLOWED_HOSTS`; answer 421 means that a name is missing. Changing `DEFAULT_ADMIN_API_KEY` does not replace an existing key: create and distribute a new admin key before revoking the old one. A revoked key is not reactivated on restart.
 4. `npm run migrate`, then import authorized data as described below. **Never use `npm run seed` in production.** The server refuses `seed:*` and `unverified:legacy*` sources and the active development key; examine and correct the data with its provenance rather than artificially relabelling it. The absence of these markers does not prove that all historical archives are reliable: audit in particular old reports and strategies whose provenance was not kept.
 5. `npm run ops:check` examines the configuration, the database, recent prices and the backups, without probing the network; `npm run ops:check -- --online` probes the configured sources from the environment that will run the application. This diagnostic does not certify the data, the licences, external TLS or a restore. Check these points manually.
 6. Run **only one active scheduler** per database, notably at startup/resume. For the REST vault, a single writer process is imperative. The engine can start with no companies in production, but it then has no real data to analyze.
@@ -34,7 +34,7 @@
 3. After dealing with the cause and confirming the handler has stopped, an administrator can rerun the job:
    ```bash
    curl -X POST http://127.0.0.1:3000/api/v1/jobs/vault_sync/run \
-     -H "Authorization: Bearer $DEFAULT_ADMIN_API_KEY"
+     -H "Authorization: Bearer $AEGIS_ADMIN_KEY"
    ```
    Here the key must be available in the shell environment; do not paste it into the history. `200` covers `ok`, `degraded` **and** `skipped: true, reason: lock_held`; check the body. A final failure returns `500`.
 4. After an abrupt stop, start a single process. `recoverInterruptedJobs()` marks the runs left `running`, replays the vault queue then reruns the affected jobs; it assumes that no other scheduler is still working. A run already marked `failed` by timeout is not considered `running` and is not resumed automatically. Calendar occurrences missed during the outage are not all caught up.
@@ -123,7 +123,7 @@ The ledger can be consulted with an administration key (`admin:jobs` scope). The
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/v1/admin/research/run \
-  -H "Authorization: Bearer $DEFAULT_ADMIN_API_KEY" \
+  -H "Authorization: Bearer $AEGIS_ADMIN_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"ticker":"AIR.PA","horizon":5,"candidate_limit":128,"costs_bps":10,"seed":20261203}'
 ```

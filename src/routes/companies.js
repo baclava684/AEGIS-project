@@ -43,9 +43,15 @@ function companyFactorSnapshot(dir, ticker) {
   };
 }
 
+/** Counts and links stay; the text of the notes goes, excerpts included: they can contain the HUMAN block. */
+function withoutNotes(context) {
+  const strip = (note) => ({ ...note, meta: null, human_notes: null, excerpt: null });
+  return { ...Object.fromEntries(Object.entries(context).map(([key, value]) => [key, Array.isArray(value) ? value.map(strip) : value])), vault_path: null };
+}
+
 /** Sociétés, aperçu global, historique OHLCV, graphiques et déclenchement de l’analyse. */
 export async function handle(c) {
-  const { req, res, method, pathname, urlObj, ctx, db, config, security, authorizeWrite } = c;
+  const { req, res, method, pathname, urlObj, ctx, db, config, security, authorizeWrite, canReadPrivate } = c;
   // ---- Overview ----
   if (method === 'GET' && pathname === '/api/v1/overview') {
     const now = new Date();
@@ -166,7 +172,8 @@ export async function handle(c) {
       .map((f) => publicForecast(f, config.timezone));
     const recommendations = db.prepare('SELECT * FROM recommendations WHERE ticker = ? AND julianday(created) <= julianday(?) ORDER BY julianday(created) DESC LIMIT 10').all(ticker, now.toISOString());
     const lessons = db.prepare('SELECT * FROM lessons WHERE ticker = ? ORDER BY date DESC').all(ticker);
-    const vault_context = await ctx.vault.getCompanyContext(ticker);
+    const context = await ctx.vault.getCompanyContext(ticker);
+    const vault_context = canReadPrivate(req, 'read:vault') ? context : withoutNotes(context);
     return sendJson(res, 200, { company, quotes, earnings, dividends, forecasts, recommendations, lessons, vault_context, intelligence: /^[A-Za-z0-9.^_-]{1,24}$/.test(ticker) ? crossReference(db, ticker, { asOf: today }) : null });
   }
 

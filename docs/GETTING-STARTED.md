@@ -25,6 +25,8 @@ Four pages to start with:
 The demo is a snapshot dated 30 November 2026. AEGIS computed it with its own engines on a fictitious market, then froze it: decisions and
 orders are not recomputed on fictitious prices. A demo database created before this version keeps its old content; delete it to get the new one.
 
+**Reading needs no account. To change something**, open a session in **System > Administration** with the administrator key: the terminal shows it once, at the first start. Lost it? Run `npm run admin:key` with the same settings.
+
 Stop with `Ctrl+C`. To remove the demo, delete `data/demo.db*` and `Demo-Vault/`.
 
 No Git? [Download the ZIP](https://github.com/baclava684/AEGIS-project/archive/refs/heads/main.zip), extract it and run the last command of the quick start in that folder.
@@ -50,6 +52,8 @@ In the project folder:
    ```bash
    npm start
    ```
+
+   The first start shows your administrator key once. Copy it: it opens a session in **System > Administration**. If it is lost, run `npm run admin:key`.
 
 Next time, `npm start` is enough. If a page does not load, check <http://localhost:3000/health> and the terminal logs. Behind an outbound proxy, set `NODE_USE_ENV_PROXY=1`, and `NODE_EXTRA_CA_CERTS` if it re-signs TLS.
 
@@ -80,5 +84,13 @@ docker build -t aegis .
 ```
 
 ```bash
-docker run --rm -p 127.0.0.1:3000:3000 -v aegis-data:/app/data aegis
+docker run --rm --name aegis -p 127.0.0.1:3000:3000 -v aegis-data:/app/data aegis
 ```
+
+The administrator key is in the volume, not in the logs. Copy it, then delete the file:
+
+```bash
+docker exec aegis cat /app/data/admin-key.txt
+```
+
+Opening AEGIS by another name than `localhost` or an IP address, for example `http://nas.local:3000`? Add `-e ALLOWED_HOSTS=nas.local`.

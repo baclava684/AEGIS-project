@@ -68,5 +68,14 @@ export function createAuthorizers({ security, config }) {
     return principal;
   }
 
-  return { requireAuth, authorizeWrite, authorizeAdmin };
+  /** Portfolio, journal (`read:data`) and HUMAN notes (`read:vault`): public unless REQUIRE_AUTH_FOR_PRIVATE_READS=true. */
+  const canReadPrivate = (req, scope = 'read:data') => !config.requireAuthForPrivateReads || security.hasScope(security.authenticateRequest(req), scope);
+  function authorizePrivateRead(req, res) {
+    if (canReadPrivate(req)) return true;
+    if (security.authenticateRequest(req)) sendJson(res, 403, { error: 'Scope read:data required.' });
+    else sendJson(res, 401, { error: 'Sign in to read this page: private data is protected on this installation.' });
+    return false;
+  }
+
+  return { requireAuth, authorizeWrite, authorizeAdmin, canReadPrivate, authorizePrivateRead };
 }

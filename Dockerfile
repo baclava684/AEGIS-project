@@ -1,7 +1,8 @@
 # Minimal container image for AEGIS (zero runtime dependencies).
 # Local start:
 #   docker build -t aegis .
-#   docker run --rm -p 127.0.0.1:3000:3000 -v aegis-data:/app/data aegis
+#   docker run --rm --name aegis -p 127.0.0.1:3000:3000 -v aegis-data:/app/data aegis
+#   docker exec aegis cat /app/data/admin-key.txt   # administrator key, created at the first start
 # In production, provide the secrets and the public URL, and enable the strict checks:
 #   docker run --rm -p 3000:3000 \
 #     -e NODE_ENV=production -e COOKIE_SECURE=true \
