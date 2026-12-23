@@ -3,7 +3,7 @@ import path from 'node:path';
 import { buildChartSeries, CHART_SESSIONS, TICKER_PATTERN } from '../engine/chartSeries.js';
 import { crossReference } from '../engine/crossref.js';
 import { computeCalibrationScorecard } from '../engine/learning.js';
-import { hasVerifiedClose, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+import { filingCurrency, hasVerifiedClose, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { readJsonBody, parsePagination, pageEnvelope, countRows } from '../http/request.js';
 import { sendJson } from '../http/responses.js';
 import { publicForecast } from '../http/serializers.js';
@@ -159,7 +159,8 @@ export async function handle(c) {
     const quoteToday = marketDate(now, marketSchedule(ticker)?.timezone || config.timezone);
     const quotes = db.prepare('SELECT * FROM quotes_daily WHERE ticker = ? AND date <= ? ORDER BY date DESC LIMIT 90').all(ticker, quoteToday)
       .map((q) => ({ ...q, close_verified: hasVerifiedClose(q, { timezone: config.timezone }) }));
-    const earnings = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? ORDER BY date_publication DESC').all(ticker, today);
+    const earnings = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? ORDER BY date_publication DESC').all(ticker, today)
+      .map((e) => ({ ...e, currency: filingCurrency(e.source) || company.currency }));
     const dividends = db.prepare('SELECT * FROM dividends WHERE ticker = ? ORDER BY fiscal_year DESC').all(ticker);
     const forecasts = db.prepare('SELECT * FROM forecasts WHERE ticker = ? AND julianday(issued_at) <= julianday(?) ORDER BY julianday(issued_at) DESC LIMIT 10').all(ticker, now.toISOString())
       .map((f) => publicForecast(f, config.timezone));

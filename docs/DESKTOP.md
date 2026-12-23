@@ -8,10 +8,11 @@
 | Linux | `.deb` or `.AppImage` | same page |
 | macOS | to be built on a Mac: `npm run desktop:setup && npm run desktop:build` | — |
 
-Test builds of any branch: GitHub > Actions > “Desktop application” > latest run, kept 14 days. A release is only needed for new users, or when
-`aegis.shell` changes. To publish one: GitHub > Actions >
-“Release” > Run workflow, on `main`, after changing the version in `package.json`, `desktop/package.json` and the
-download links of the two READMEs (a test checks that they match).
+Test builds of any branch: GitHub > Actions > “Desktop application” > latest run, kept 14 days.
+
+A release is only needed for new users, or when `aegis.shell` changes. To publish one: GitHub > Actions > “Release” > Run workflow, on `main`,
+after changing the version and the release notes (`.github/release-notes.md`). `tests/134-readme-downloads.test.js` fails until every place
+that states the version agrees. The download links of the two READMEs answer only once the release is published: run it right after merging.
 
 On first launch, AEGIS asks where your data is. **If you already used AEGIS, choose the project folder** (the one that
 contains `data/` and `.env`): database, vault and keys are reused as they are. Otherwise, an `AEGIS` folder is created in your

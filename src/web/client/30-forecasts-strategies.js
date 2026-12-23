@@ -14,7 +14,7 @@
       <p class="t-micro">${t('wf.intro', { n: v.n, tickers: v.tickers, date: esc(dateTimeFr(v.created) || v.created), neff: num(s.effective_sample_size, 0) })}</p>
       <div class="c-grid-4">
         <div><div class="c-card__label">${t('wf.coverage')}</div><div class="c-card__value">${pct(v.coverage_p10_p90)}</div><div class="t-micro">${t('wf.coverageTarget')}</div></div>
-        <div><div class="c-card__label">${t('wf.bss')}</div><div class="c-card__value ${v.brier_skill_score < 0 ? 't-down' : 't-up'}">${num(v.brier_skill_score)}</div><div class="t-micro">${v.brier_skill_score < 0 ? t('wf.noSkill') : t('wf.skill')}</div></div>
+        <div><div class="c-card__label">${t('wf.bss')}</div><div class="c-card__value ${v.skill_demonstrated ? 't-up' : v.brier_skill_score < 0 ? 't-down' : ''}">${num(v.brier_skill_score)}</div><div class="t-micro">${v.skill_demonstrated ? t('wf.skill') : t('wf.noSkill')}</div></div>
         <div><div class="c-card__label">${t('wf.pinball')}</div><div class="c-card__value">${num(v.pinball_mean, 4)}</div><div class="t-micro">${t('forecasts.lowerIsBetter')}</div></div>
         <div><div class="c-card__label">${t('wf.scale')}</div><div class="c-card__value">${num(v.interval_scale, 2)}</div><div class="t-micro">${t('wf.bias', { bias: pct(v.location_bias) })}</div></div>
       </div>

@@ -116,6 +116,7 @@
     const rec = data.recommendations[0] || null;
     const div = data.dividends[0] || null;
     const earn = data.earnings[0] || null;
+    const billions = (v) => (Number.isFinite(v) ? t('company.billions', { v: fmt(v / 1e9), currency: esc(earn.currency) }) : t('common.missing'));
     const dividendStatus = (status) => { const key = `dividends.status.${status}`; const label = t(key); return !status || label === key ? t('common.unknownStatus') : label; };
     const args = rec ? parseJson(rec.arguments_json, []) : [];
     const risks = rec ? parseJson(rec.risks_json, []) : [];
@@ -198,8 +199,8 @@
           <div class="c-card">
             <div class="c-card__label">${t('company.fundamentals', { period: esc(earn?.period || t('common.na')) })}</div>
             <div style="font-size:13px;display:grid;gap:6px;">
-              <div>${t('company.revenue')} <strong class="t-num">${earn?.revenue ? `${fmt(earn.revenue / 1e9)} Md€` : t('common.missing')}</strong></div>
-              <div>${t('company.fcf')} <strong class="t-num">${earn?.fcf ? `${fmt(earn.fcf / 1e9)} Md€` : t('common.missing')}</strong></div>
+              <div>${t('company.revenue')} <strong class="t-num">${billions(earn?.revenue)}</strong></div>
+              <div>${t('company.fcf')} <strong class="t-num">${billions(earn?.fcf)}</strong></div>
               <div>${t('company.ebitMargin')} <strong class="t-num">${earn?.ebit_margin_pct !== null && earn?.ebit_margin_pct !== undefined ? `${fmt(earn.ebit_margin_pct, 1)} %` : t('common.missing')}</strong></div>
               <div>${t('company.per')} <strong class="t-num">${earn?.per ? `${fmt(earn.per, 1)}x` : t('common.missing')}</strong></div>
               <p style="margin-top:6px;">${esc(earn?.guidance || '')}</p>
@@ -207,7 +208,7 @@
           </div>
           <div class="c-card">
             <div class="c-card__label">${t('company.risks')}</div>
-            ${risks.map((r) => `<div style="font-size:13px;"><strong>${esc(r.description)}</strong><br><span class="t-micro">${t('company.probability')} ${Math.round((r.probability || 0) * 100)} % · ${t('company.impact')} ${storedLabel(r.impact)}</span></div>`).join('') || t('common.missing')}
+            ${risks.map((r) => `<div style="font-size:13px;"><strong>${esc(r.description)}</strong><br><span class="t-micro">${t('company.probability')} ${Number.isFinite(r.probability) ? `${Math.round(r.probability * 100)} %` : t('company.notEstimated')} · ${t('company.impact')} ${storedLabel(r.impact)}</span></div>`).join('') || t('common.missing')}
           </div>
           <div class="c-card">
             <div class="c-card__label">${t('company.lessons', { n: data.vault_context.lessons.length })}</div>

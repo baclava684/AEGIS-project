@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { CLI_VERSION } from '../src/cli/aegis.js';
+import { config } from '../src/config.js';
 
 const read = (file) => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const { version } = JSON.parse(read('package.json'));
@@ -15,6 +17,16 @@ test('README: one click downloads the installer of the current version', () => {
     assert.deepEqual([...new Set(linked)], [version], `${file}: no link to another version`);
     assert.ok(text.includes(`badge/version-${version}-`), `${file}: version badge`);
   }
+});
+
+test('Version: the same one in the server, the command line, the build, the lockfiles and the release notes', () => {
+  assert.deepEqual({ server: config.version, cli: CLI_VERSION }, { server: version, cli: version });
+  assert.match(read('scripts/build.js'), new RegExp(`version: '${version.replaceAll('.', '\\.')}'`));
+  for (const file of ['package-lock.json', 'desktop/package-lock.json']) {
+    const lock = JSON.parse(read(file));
+    assert.deepEqual([lock.version, lock.packages[''].version], [version, version], file);
+  }
+  assert.ok(read('.github/release-notes.md').includes(`## What's new in ${version}\n`));
 });
 
 test('README: the video shown is the whole video', () => {

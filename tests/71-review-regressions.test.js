@@ -162,16 +162,19 @@ test('Arrêt : une requête et un handler en cours finissent avant fermeture de 
   const dir = temp(); const ctx = await context(dir); const server = createHttpServer(ctx); await listen(server);
   const handler = gate(); let closed = false; const oldClose = ctx.close.bind(ctx); ctx.close = () => { closed = true; oldClose(); };
   const work = ctx.scheduler.runJob('healthcheck', { customHandler: async () => { await handler.promise; return { rows: 1 }; } });
-  let response; const responseDone = new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port: server.address().port, path: '/api/v1/auth/login', method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': '2', Connection: 'close' } }, (res) => { response = res; res.resume(); res.on('end', resolve); });
-    req.on('error', reject); req.flushHeaders(); setTimeout(() => req.end('{}'), 60);
+  const received = new Promise((resolve) => { server.once('request', resolve); });
+  let request; let response; let shutdown; const responseDone = new Promise((resolve, reject) => {
+    request = http.request({ host: '127.0.0.1', port: server.address().port, path: '/api/v1/auth/login', method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': '2', Connection: 'close' } }, (res) => { response = res; res.resume(); res.on('end', resolve); });
+    request.on('error', reject); request.flushHeaders();
   });
   try {
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    const shutdown = shutdownServer(server, ctx, { timeoutMs: 2000 });
+    // No fixed delay: a busy machine could stop the server before the request reaches it (refused connection).
+    await received;
+    shutdown = shutdownServer(server, ctx, { timeoutMs: 2000 });
+    request.end('{}'); // the body arrives once the shutdown has started
     await responseDone; assert.equal(response.statusCode, 401); assert.equal(closed, false);
     handler.release(); await work; await shutdown; assert.equal(closed, true);
-  } finally { handler.release(); if (!closed) { await closeServer(server); ctx.close(); } fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { handler.release(); await shutdown?.catch(() => {}); if (!closed) { await closeServer(server); ctx.close(); } fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('Pendant le bootstrap la santé est dégradée et les écritures sont indisponibles', async () => {
