@@ -6,11 +6,14 @@ const NAMED = Object.freeze({
   lsquo: '‘', rsquo: '’', sbquo: '‚', ldquo: '“', rdquo: '”', bdquo: '„', laquo: '«', raquo: '»', lsaquo: '‹', rsaquo: '›', ndash: '–', mdash: '—', hellip: '…', bull: '•', middot: '·',
   euro: '€', pound: '£', yen: '¥', cent: '¢', copy: '©', reg: '®', trade: '™', deg: '°', plusmn: '±', times: '×', frac12: '½', sect: '§',
 });
-/** Characters 128 to 159 do not exist in HTML: browsers read them as Windows-1252, and many feeds rely on it (`&#146;` is an apostrophe). */
-const windows1252 = new TextDecoder('windows-1252');
+/**
+ * Characters 128 to 159 do not exist in HTML: browsers read them as Windows-1252, and many feeds rely on it (`&#146;` is an apostrophe).
+ * Written out, with a space for the five unused codes: the `TextDecoder` of Node 22.16 reads this range as Latin-1.
+ */
+const WINDOWS_1252 = '€ ‚ƒ„…†‡ˆ‰Š‹Œ Ž  ‘’“”•–—˜™š›œ žŸ';
 
 function character(code) {
-  if (code >= 0x80 && code <= 0x9f) return windows1252.decode(Uint8Array.of(code));
+  if (code >= 0x80 && code <= 0x9f) return WINDOWS_1252[code - 0x80].trim();
   const control = code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d;
   return control || code === 0x7f || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) ? '' : String.fromCodePoint(code);
 }

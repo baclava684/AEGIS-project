@@ -61,4 +61,6 @@ test('Text: an entity is decoded once, and never becomes a marker of the vault o
   for (const hidden of ['&#x3C;!-- HUMAN:START --&#x3E;', '&#60;!-- HUMAN:END --&#62;', '&lt;!-- AUTO:START:main --&gt;']) assert.equal(hasVaultStructuralMarker(title(hidden)), false, hidden);
   assert.equal(title('&#0;&#xD800;&#x110000;&#99999999999;&#7;'), 'x y');
   assert.equal(title('&unknown; AT&T'), 'x &unknown; AT&T y');
+  // The limits of the Windows-1252 table, and one of its unused codes.
+  assert.equal(title('&#128;&#142;&#145;&#150;&#x99;&#159;&#129;'), 'x €Ž‘–™Ÿ y');
 });
