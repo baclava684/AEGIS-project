@@ -18,7 +18,7 @@ It contains no number of tests, pages or endpoints: they change with every merge
 | Terminal, command center, presentation page, English and French | Working | [How AEGIS works](HOW-IT-WORKS.md) |
 | Forecasts P10, P50, P90 with reasons and invalidation | Working. The direction is **not** validated (TD-001) | [Algorithm](ALGORITHM.md) |
 | Decisions: twelve modules, six conclusions | Working. Too few resolved decisions to measure them | [ADR-020](adr/020-aegis-decision-risque-simulation.md) |
-| Risk engine, stress tests, emergency stop | Working, independent of the models | [Runbook](../RUNBOOK.md) |
+| Risk engine, stress tests, emergency stop | Working, independent of the models. The volatility and the loss shown are right on average, late in a shock (TD-019) | [Runbook](../RUNBOOK.md), [risk forecasts](research/RISK-FORECASTS-2026-12-23.md) |
 | Simulated portfolio | Working, with fees, slippage and purchase taxes. No real order exists | [Purchase taxes](PURCHASE-TAXES.md) |
 | Validation study and model registry | Working. Every strategy tested so far is rejected | [Study](research/AEGIS-VALIDATION-2026-12.md) |
 | Research laboratory | Working, experimental. It never changes production | [Discovery platform](DISCOVERY-PLATFORM.md) |
@@ -61,6 +61,7 @@ The numbers `TD-…` are cited by the code: never reuse one.
 | TD-012 | The current forecast beats the old rule on one generator only | A significant advantage on two |
 | TD-013 | The event simulator has no order book, latency, margin or currency. It serves research and the validation study | A dedicated validation before any other use |
 | TD-014 | The append-only forecast ledger (`forecastTracker.js`) is tested but not fed by production | A decision, on evidence |
+| TD-019 | The volatility and the VaR of the Risk page follow the past year: in the month of a shock, the realised volatility was about twice the predicted one ([measured](research/RISK-FORECASTS-2026-12-23.md) on 2013-2018) | A formula with a significant advantage out of sample |
 | TD-A4 | The laboratory ranks features by name when a single security, or fewer than four, is studied | A rule decided in an ADR: it changes research results |
 
 ### Data
@@ -79,7 +80,6 @@ There is no complete point-in-time history: the database knows when a row was st
 |---|---|---|
 | TD-016 | No runtime dependency: the formulas are written here, so the tests carry the whole responsibility | Accepted |
 | TD-017 | The vault keeps the history; only the `HUMAN` blocks are a source of truth | Accepted |
-| TD-A1 | Admin › Providers does not check the protocol of the links it displays. They come from the code only | The check of `intelligenceSource()` is reused, with a test |
 | TD-A3 | shellcheck, actionlint and gitleaks run in CI, not in `verify:all` | Accepted |
 
 - One server, one scheduler and one writer. Leases and write fences protect the database, not effects outside it.
@@ -87,4 +87,4 @@ There is no complete point-in-time history: the database knows when a row was st
 - Nothing is deleted automatically, except old backups. `npm run db:retention-report` only measures.
 - No outside audit was made: neither security, nor legal, nor accessibility with a real screen reader. The browser checks use Chromium only.
 
-Closed: TD-015 (the repository has an MIT licence).
+Closed: TD-015 (the repository has an MIT licence), TD-A1 (every link to another site goes through `externalLink()`).

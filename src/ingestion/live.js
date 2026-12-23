@@ -34,6 +34,8 @@ import { ESEF_BASE_URL, extractEsefFundamentals, fetchTextCapped, parseEsefIndex
 import { lookupLeiByIsin, mapIsinsToFigi } from './identifiers.js';
 import { fetchGdeltNews } from './gdelt.js';
 import { parseCsvLine } from '../engine/csv.js';
+import { decodeEntities } from './htmlEntities.js';
+import { webAddress } from './webAddress.js';
 
 const USER_AGENT = 'AEGIS/1.0 (+https://aegis.local)';
 
@@ -203,14 +205,6 @@ export function parseYahooChart(payload, ticker, sourceName = 'quotes_fallback')
   };
 }
 
-function decodeEntities(text) {
-  return String(text)
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ')
-    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
-    .replace(/&amp;/g, '&');
-}
-
 function stripTags(html) {
   // Décoder AVANT de retirer les balises : une entrée `&lt;!-- HUMAN:END --&gt;`
   // ne doit pas redevenir un marqueur actif après le nettoyage.
@@ -224,6 +218,19 @@ function tagValue(block, name) {
   const cdata = value.match(/^<!\[CDATA\[([\s\S]*?)\]\]>$/);
   if (cdata) value = cdata[1];
   return value;
+}
+
+/**
+ * Links of a feed item. `page`: the article, that is the RSS link or the Atom link without `rel` or with `rel="alternate"` (RFC 4287).
+ * `raw`: the first link as written, which some stored identifiers come from: it must not change.
+ */
+function itemLinks(block) {
+  const text = tagValue(block, 'link');
+  const rss = text && !text.includes('<') ? text.trim() : null;
+  const attribute = (tag, name) => tag.match(new RegExp(`\\s${name}=["']([^"']+)["']`, 'i'))?.[1] ?? null;
+  const atom = [...block.matchAll(/<link\s[^>]*>/gi)].map(([tag]) => ({ href: attribute(tag, 'href'), rel: attribute(tag, 'rel') })).filter((l) => l.href);
+  const page = rss || atom.find((l) => !l.rel || l.rel.toLowerCase() === 'alternate')?.href;
+  return { page: page ? webAddress(decodeEntities(page)) : null, raw: rss || atom[0]?.href || null };
 }
 
 // Un parseur Date permissif peut transformer « 30 Feb » en 2 mars. Ne conserver
@@ -305,10 +312,8 @@ export function parseRssFeed(xml, { sourceName = 'RSS feed', companies = [], now
   for (const block of blocks) {
     const title = stripTags(tagValue(block, 'title'));
     if (!title) continue;
-    const linkTag = tagValue(block, 'link');
-    const atomHref = block.match(/<link[^>]*\shref=["']([^"']+)["']/i);
-    const link = (linkTag && !linkTag.includes('<') ? linkTag.trim() : null) || (atomHref ? atomHref[1] : null);
-    const guid = tagValue(block, 'guid') || tagValue(block, 'id') || link || title;
+    const link = itemLinks(block);
+    const guid = tagValue(block, 'guid') || tagValue(block, 'id') || link.raw || title;
     // Atom « updated » peut dater une modification, pas la publication initiale.
     const rawDate = tagValue(block, 'pubDate') || tagValue(block, 'published') || tagValue(block, 'dc:date');
     const parsedDate = parsePublishedDate(rawDate);
@@ -329,7 +334,7 @@ export function parseRssFeed(xml, { sourceName = 'RSS feed', companies = [], now
       date,
       title: title.slice(0, 280),
       source: sourceName,
-      url: link || null,
+      url: link.page,
       summary,
       sentiment,
       tickers,

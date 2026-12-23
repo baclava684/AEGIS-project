@@ -12,6 +12,7 @@ import { persistMacroObservations } from './macroSeries.js';
 import { attestClose, attestConsensusClose, persistQuoteHistory } from './quoteHistory.js';
 import { rankQuoteSources, computeQuoteConsensus, persistQuoteConsensusResult, SOURCE_TO_PROVIDER } from './quoteRouter.js';
 import { recordProviderCall } from './providerMetrics.js';
+import { webAddress } from './webAddress.js';
 
 function toArray(value) {
   if (Array.isArray(value)) return value;
@@ -540,7 +541,7 @@ export class IngestionService {
       }
       const impact = ['fort', 'moyen', 'faible'].includes(item.impact) ? item.impact : 'moyen';
       stmt.run(
-        item.id, item.date, String(item.title).slice(0, 280), item.source || 'unknown', item.url ?? null,
+        item.id, item.date, String(item.title).slice(0, 280), item.source || 'unknown', webAddress(item.url),
         String(item.summary || item.title).slice(0, 2000), Math.max(-1, Math.min(1, sentiment)),
         JSON.stringify(toArray(item.tickers ?? item.tickers_json)),
         JSON.stringify(toArray(item.sectors ?? item.sectors_json)),

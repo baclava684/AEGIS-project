@@ -125,13 +125,15 @@ test('API : en-têtes de sécurité, CSP à nonce, routes SPA connues et 404 ré
 test('HTTP : HEAD renvoie les mêmes en-têtes que GET sans corps ; Allow exact sur 405', async () => {
   const h = await makeCtx();
   try {
-    for (const route of ['/', '/health', '/app.js', '/favicon.ico', '/aegis.html', '/sitemap.xml', '/api/v1/companies', '/inconnu']) {
-      const head = await fetch(`${h.base}${route}`, { method: 'HEAD' });
-      const get = await fetch(`${h.base}${route}`);
-      assert.equal(head.status, get.status, `statut HEAD ${route}`);
-      assert.equal(head.headers.get('content-type'), get.headers.get('content-type'), `content-type HEAD ${route}`);
-      assert.equal(head.headers.get('content-length'), get.headers.get('content-length'), `content-length HEAD ${route}`);
-      assert.equal(await head.text(), '', `corps vide attendu pour HEAD ${route}`);
+    for (const route of ['/', '/health', '/app.js', '/favicon.ico', '/aegis.html', '/sitemap.xml', '/api/v1/companies', '/inconnu']) for (const encoding of ['identity', 'gzip']) {
+      // /health contains the time: its compressed length changes from one call to the next.
+      if (route === '/health' && encoding === 'gzip') continue;
+      const headers = { 'Accept-Encoding': encoding }; const label = `HEAD ${route} (${encoding})`;
+      const head = await fetch(`${h.base}${route}`, { method: 'HEAD', headers });
+      const get = await fetch(`${h.base}${route}`, { headers });
+      assert.equal(head.status, get.status, `statut ${label}`);
+      for (const name of ['content-type', 'content-length', 'content-encoding']) assert.equal(head.headers.get(name), get.headers.get(name), `${name} ${label}`);
+      assert.equal(await head.text(), '', `corps vide attendu pour ${label}`);
     }
     const options = await fetch(`${h.base}/`, { method: 'OPTIONS' });
     assert.equal(options.status, 405);
