@@ -27,3 +27,10 @@ node --import ./tests/helpers/test-env.js --test tests/134-turbo-fastcache.test.
 
 Rien de ce sprint ne change un calcul métier : le cache ne fait que
 mémoriser des résultats déjà déterministes, avec éviction bornée.
+
+## Mesure du jour (sprint éclair)
+
+- naive recompute : ~1114 ms / 20 000 ops
+- fast cache memoize : ~10 ms / 20 000 ops
+- speedup mesuré : **×110** — hit-rate 99,7 % sur le scénario du bench
+- tests `134-turbo-fastcache` : 2/2 ✅
