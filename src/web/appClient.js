@@ -2117,7 +2117,7 @@
           </div>
           <div class="c-card">
             <div class="c-card__label">${t('calendar.macro')}</div>
-            ${data.macro.map((m) => `<div style="font-size:13px;"><span class="t-micro">${esc(m.date)} · ${t('calendar.severity')} ${esc(m.severity)}</span><p>${esc(m.title)}</p></div>`).join('') || t('common.missing')}
+            ${data.macro.map((m) => `<div style="font-size:13px;display:flex;justify-content:space-between;gap:10px;"><span>${esc(m.indicator)}<br><span class="t-micro">${esc(m.period)} · ${t('calendar.severity')} ${fmt(m.severity, 2)} · ${esc(m.source)}</span></span><span class="t-mono t-accent u-nowrap">${num(m.value) === null ? missingTag() : `${fmt(m.value, 2)} ${esc(m.unit || '')}`}</span></div>`).join('') || t('common.missing')}
           </div>
         </div>
       </div>`;
@@ -2930,7 +2930,7 @@
     let pastHint = '';
     if (filters.timing === 'upcoming' && !events.data.length) {
       const past = await api(`/api/v1/dividends?${new URLSearchParams(clean({ ...calendarQuery, timing: 'past', limit: '1' }))}`).catch(() => null);
-      const n = past?.meta?.total ?? 0;
+      const n = past?.pagination.total ?? 0;
       if (n > 0) pastHint = ` ${t('dividends.pastAvailable', { n })}`;
     }
     const missing = t('common.missing');
