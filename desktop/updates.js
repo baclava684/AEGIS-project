@@ -1,7 +1,8 @@
 /**
- * Automatic updates: the installed application follows the `main` branch of the repository.
+ * Automatic updates: the installed application follows the `stable` branch of the repository, which only receives commits of `main` whose
+ * checks are all green (ADR-025).
  *
- * Each new commit is copied into its own folder, started once on an empty data folder, and only then used at the next start. A version
+ * Each new version is copied into its own folder, started once on an empty data folder, and only then used at the next start. A version
  * that does not start is dropped and the previous one comes back. Nothing here touches the data folder or the user's own copy of the project.
  * Git does the download, with the GitHub account already signed in on the computer: AEGIS never reads, asks for or stores a password.
  *
@@ -12,7 +13,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const REPOSITORY = 'https://github.com/baclava684/AEGIS-project.git';
-export const BRANCH = 'main';
+/** Moved by `scripts/advance-stable.js` only. Installed applications read this name: never rename it. */
+export const BRANCH = 'stable';
 /** Folders of the repository that the application does not need. */
 const LEFT_OUT = ['promo', 'tests', 'assets/promo*', '.github', 'third_party'];
 /** Unconfirmed starts allowed before a version is judged broken: one may simply have been closed too early. */
@@ -145,15 +147,27 @@ export class Updater {
     if (!fs.existsSync(path.join(this.repo, 'HEAD'))) await this.run(['init', '--quiet', '--bare', '--template=', this.repo]);
     await git(['config', 'remote.origin.url', this.source]);
     const remote = (await git(['ls-remote', 'origin', `refs/heads/${this.branch}`], { interactive })).split(/\s/)[0];
-    if (!isSha(remote)) throw new Error(`Branch ${this.branch} not found.`);
-    const s = this.versions.read();
+    // No checked version yet: wait. Falling back to another branch would deliver a commit nobody checked.
+    if (!isSha(remote)) return 'unpublished';
+    const s = this.versions.read(); const running = s.current || s.bundled;
+    const stay = () => { if (s.pending) this.versions.write({ pending: null }); return 'latest'; };
     if (remote === s.pending) return 'ready';
-    if (remote === (s.current || s.bundled)) { if (s.pending) this.versions.write({ pending: null }); return 'latest'; }
+    if (remote === running) return stay();
     if (s.failed.includes(remote)) return s.pending ? 'ready' : 'refused';
 
     this.status = 'downloading';
     // The whole commit at once, then only what changed: a partial clone would ask GitHub for the files one by one.
-    await git(['fetch', '--quiet', '--no-tags', '--depth=1', 'origin', remote], { interactive, timeout: 600_000 });
+    const has = (sha) => git(['cat-file', '-e', `${sha}^{commit}`]).then(() => true, () => false);
+    // Each commit keeps a reference: without one, Git does not tell the server what is already here and downloads everything again.
+    const fetch = async (sha, name) => { if (!(await has(sha))) await git(['fetch', '--quiet', '--no-tags', '--depth=1', 'origin', `+${sha}:refs/aegis/${name}`], { interactive, timeout: 600_000 }); };
+    await fetch(remote, 'next');
+    // An installer, or an application 1.1.0 that followed `main`, can be ahead of the checked version. It waits there: going back would open
+    // the database with an older program.
+    if (isSha(running)) {
+      await fetch(running, 'running').catch((err) => { if (['offline', 'signin'].includes(err.problem)) throw err; }); // else: unknown commit, test build
+      const dateOf = async (sha) => Number(await git(['log', '-1', '--format=%ct', sha]));
+      if (await has(running) && await dateOf(remote) < await dateOf(running)) return stay();
+    }
     const needs = Number(JSON.parse(await git(['show', `${remote}:desktop/package.json`])).aegis?.shell) || 1;
     if (needs > s.shell) return 'installer';
     const [date, ...text] = (await git(['log', '-1', '--format=%cI%n%s%n%b', remote])).split('\n').filter(Boolean);

@@ -1,0 +1,40 @@
+name: Delivery
+
+# Each commit of main goes through every check, then becomes the version that the installed applications receive (branch "stable", ADR-025).
+# A commit with a red check stays on main and reaches nobody.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # Checks in progress are finished, not cancelled: otherwise frequent merges would keep every version from being delivered.
+  group: delivery
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository] -- actionlint 1.7 rejects the "$/" form
+    permissions:
+      contents: read
+
+  stable:
+    # verify, workflow-security, secrets and desktop (Windows and Linux): all green, on this commit.
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # move the branch "stable"; no dependency is installed in this job
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Move stable to this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          node scripts/advance-stable.js "$GITHUB_SHA"

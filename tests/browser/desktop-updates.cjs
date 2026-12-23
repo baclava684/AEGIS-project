@@ -18,7 +18,9 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-maj-')); const source =
 const sandbox = process.platform === 'linux' && process.getuid() === 0 ? ['--no-sandbox'] : [];
 const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.org', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd: fs.existsSync(source) ? source : tmp, encoding: 'utf8' }).trim();
 const edit = (file, change) => { const at = path.join(source, file); fs.writeFileSync(at, change(fs.readFileSync(at, 'utf8'))); };
-const commit = (title) => { git('commit', '-qam', title); return git('rev-parse', 'HEAD'); };
+const merge = (title) => { git('commit', '-qam', title); return git('rev-parse', 'HEAD'); };
+/** Merged, then every check is green: only then does `stable` move, and the application follows `stable`. */
+const commit = (title) => { const sha = merge(title); git('branch', '-f', 'stable', sha); return sha; };
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 async function until(fn, label, ms = 60_000) { const end = Date.now() + ms; for (;;) { const v = await Promise.resolve().then(fn).catch(() => null); if (v) return v; if (Date.now() > end) throw new Error(`Timed out: ${label}\n${log()}`); await wait(200); } }
 const state = () => JSON.parse(fs.readFileSync(path.join(userData, 'updates', 'state.json'), 'utf8'));
@@ -46,10 +48,17 @@ const step = (name) => console.log(`ok - ${name}`);
   fs.writeFileSync(path.join(home, '.env'), `DEFAULT_ADMIN_API_KEY=${KEY}\nSESSION_SECRET=${'s'.repeat(40)}\nENABLE_LIVE_FETCH=false\nENABLE_SCHEDULER=false\nVAULT_GIT_BACKUP=off\nVAULT_AUTO_RELOCATE=false\nPORT=${PORT}\n`);
   const bump = (v) => edit('src/config.js', (s) => s.replace(/version: '[^']+',/, `version: '${v}',`));
 
+  git('branch', '-f', 'stable'); bump('8.9.0'); const red = merge('Its checks failed');
+  let a = await start(); const before = (await health()).version; assert.notEqual(before, '8.9.0');
+  await until(() => state().checkedAt, 'first check'); assert.equal(state().pending, null); assert.equal(fs.existsSync(path.join(userData, 'updates', 'versions')), false, 'nothing downloaded');
+  await a.page.goto(`http://127.0.0.1:${PORT}/settings`); await a.page.locator('[data-desk="update-check"]').click();
+  await until(async () => /up to date/.test(await a.page.locator('#desk-update').textContent()), 'nothing offered'); assert.equal(state().pending, null); assert.equal(await a.page.locator('[data-desk="update-apply"]').count(), 0);
+  step(`commit whose checks failed (${red.slice(0, 7)}): never offered`);
+
   bump('9.0.0'); edit('desktop/strings.js', (s) => s.replace("['Fichier', 'File']", "['Fichier', 'File 9']")); const good = commit('Nine arrives');
-  let a = await start(); const before = (await health()).version; assert.notEqual(before, '9.0.0');
+  await a.page.locator('[data-desk="update-check"]').click();
   await until(() => state().pending === good, 'update prepared', 180_000); assert.equal((await health()).version, before, 'the running version is not replaced under the user');
-  await a.page.goto(`http://127.0.0.1:${PORT}/settings`); await a.page.locator('[data-desk="update-apply"]').waitFor();
+  await a.page.locator('[data-desk="update-apply"]').waitFor();
   assert.match(await a.page.locator('#desk-update').textContent(), /New version ready[\s\S]*Nine arrives/); if (process.argv[3]) await a.page.screenshot({ path: path.join(process.argv[3], '8-update-ready.png') });
   await stop(a); step('new commit: downloaded, tried, offered');
 

@@ -3,9 +3,7 @@ name: Desktop application
 # Builds the packages, installs them for real and drives the installed application. No publishing.
 on:
   workflow_dispatch:
-  workflow_call: # the "Release" workflow publishes the installers built here
-  push:
-    paths: ['desktop/**', '.github/workflows/desktop.yml', 'scripts/check-windows-install.ps1', 'tests/browser/desktop-app.cjs', 'tests/browser/desktop-updates.cjs']
+  workflow_call: # "CI" runs it for every pull request, every commit of main and every release, which publishes the installers built here
 
 permissions:
   contents: read
