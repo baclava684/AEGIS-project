@@ -127,5 +127,5 @@ jobs:
       # so another unmerged branch would make every PR fail.
       - name: Scan the Git history
         # --config: extends the default rules + documented allowance for the
-        # detect-secrets (config/gitleaks.toml, see docs/AUDIT-2026-12-21.md §2.3).
+        # detect-secrets (config/gitleaks.toml, see docs/archive/AUDIT-2026-12-21.md §2.3).
         run: ./gitleaks git --redact --config config/gitleaks.toml --exit-code 1 --log-opts="HEAD" .

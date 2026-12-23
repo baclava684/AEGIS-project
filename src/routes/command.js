@@ -2,12 +2,11 @@ import { parsePagination, readJsonBody } from '../http/request.js';
 import { sendJson } from '../http/responses.js';
 import { decisionDetail, latestDecisions, latestRegime, regimeHistory } from '../engine/intelligence/service.js';
 import { DECISION_POLICY, DECISION_STATES } from '../engine/intelligence/decision.js';
-import { defaultTickers } from '../engine/intelligence/engine.js';
+import { paperOrders, paperPortfolio, riskReport } from '../engine/portfolioViews.js';
 import { driftReport, getModel, listModels, setModelStatus } from '../engine/modelRegistry.js';
-import { archivePortfolio, cancelOrder, createPortfolio, lastFinalDate, openPortfolio, portfolioReport, portfolioView, processPortfolio, setProtection, submitOrder } from '../paper/engine.js';
-import { currentPolicy, POLICY_FIELDS, updatePolicy } from '../risk/policy.js';
+import { archivePortfolio, cancelOrder, createPortfolio, portfolioReport, processPortfolio, setProtection, submitOrder } from '../paper/engine.js';
+import { currentPolicy, updatePolicy } from '../risk/policy.js';
 import { isUntrustedSource } from '../engine/marketQuotes.js';
-import { correlationMatrix, stressPortfolio } from '../risk/stress.js';
 import { isDemoSnapshot } from '../db/demoData.js';
 
 /**
@@ -19,12 +18,10 @@ import { isDemoSnapshot } from '../db/demoData.js';
  * reprendre après un arrêt ou changer le statut d'un modèle. Aucune route ne transmet d'ordre à un marché.
  */
 const TICKER = /^[A-Z0-9.^_-]{1,32}$/;
-const ORDER_FIELDS = 'id, client_order_id, ticker, side, type, quantity, filled_quantity, limit_price, stop_price, time_in_force, status, decision_date, last_session, attempts, reason, origin, created, updated';
 
 const DEMO_FIXED = { error: 'The demo is a fixed snapshot: nothing is recomputed on fictitious prices. Start AEGIS with real data to compute your own results.', code: 'demo_snapshot' };
 const parse = (raw) => { try { return JSON.parse(raw); } catch { return null; } };
 const publicOrder = ({ risk_json: raw, request_hash: _h, actor: _a, portfolio_id: _p, expires_on: _e, ...order }) => ({ ...order, ...(raw === undefined ? {} : { risk: parse(raw) }) });
-const riskEvents = (db, limit = 50) => db.prepare('SELECT seq, kind, detail, at FROM risk_events ORDER BY seq DESC LIMIT ?').all(limit);
 
 /** Synthèse unique : tout provient de la base ou des connecteurs ; un élément absent vaut `null`. */
 export function commandCenter(ctx, now = new Date(), { portfolio: readable = true } = {}) {
@@ -134,7 +131,7 @@ export async function handle(c) {
 
   // ---- Portefeuille simulé et risque : une seule garde pour toutes leurs lectures ----
   if (method === 'GET' && /^\/api\/v1\/(paper|risk)(\/|$)/.test(pathname) && !authorizePrivateRead(req, res)) return true;
-  if (method === 'GET' && pathname === '/api/v1/paper') return sendJson(res, 200, { mode: 'simulation', live_trading: false, portfolio: portfolioReport(db, { now }) });
+  if (method === 'GET' && pathname === '/api/v1/paper') return sendJson(res, 200, paperPortfolio(db, { now }));
   if (method === 'POST' && pathname === '/api/v1/paper/portfolio') {
     const principal = authorizeWrite(req, res, 'write:analyses');
     if (!principal) return true;
@@ -150,10 +147,7 @@ export async function handle(c) {
   }
   if (method === 'GET' && pathname === '/api/v1/paper/orders') {
     const pg = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
-    const pf = openPortfolio(db);
-    if (!pf) return sendJson(res, 200, { total: 0, limit: pg.limit, offset: pg.offset, orders: [] });
-    return sendJson(res, 200, { total: db.prepare('SELECT COUNT(*) AS c FROM paper_orders WHERE portfolio_id = ?').get(pf.id).c, limit: pg.limit, offset: pg.offset,
-      orders: db.prepare(`SELECT ${ORDER_FIELDS} FROM paper_orders WHERE portfolio_id = ? ORDER BY created DESC, rowid DESC LIMIT ? OFFSET ?`).all(pf.id, pg.limit, pg.offset) });
+    return sendJson(res, 200, paperOrders(db, pg));
   }
   if (method === 'POST' && pathname === '/api/v1/paper/orders') {
     const principal = authorizeWrite(req, res, 'write:analyses');
@@ -186,21 +180,7 @@ export async function handle(c) {
   }
 
   // ---- Risque ----
-  if (method === 'GET' && pathname === '/api/v1/risk') {
-    const { version, policy, reason, created, fallback } = currentPolicy(db);
-    const report = portfolioReport(db, { now });
-    const pf = openPortfolio(db);
-    const asOf = lastFinalDate(now);
-    const held = report?.positions.map((p) => p.ticker) || [];
-    return sendJson(res, 200, {
-      mode: 'simulation', as_of: asOf,
-      policy: { version, values: policy, reason, created, fallback, bounds: Object.fromEntries(Object.entries(POLICY_FIELDS).map(([k, [def, min, max]]) => [k, { default: def, min, max }])) },
-      protection: report?.protection ?? null, drawdown_pct: report?.drawdown_pct ?? null, exposure: report?.exposure ?? null,
-      stress: pf ? stressPortfolio(db, portfolioView(db, pf, { now }), { asOf, policy }) : null,
-      correlation: { scope: held.length >= 2 ? 'portfolio' : 'watchlist', ...correlationMatrix(db, held.length >= 2 ? held : defaultTickers(db), { asOf }) },
-      events: riskEvents(db),
-    });
-  }
+  if (method === 'GET' && pathname === '/api/v1/risk') return sendJson(res, 200, riskReport(db, { now }));
   if (method === 'PUT' && pathname === '/api/v1/risk/policy') {
     const principal = authorizeAdmin(req, res, 'admin:jobs');
     if (!principal) return true;

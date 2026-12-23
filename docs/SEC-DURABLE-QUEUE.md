@@ -109,8 +109,7 @@ limited to a few methods; its connections are closed at the end of the suite.
 The 46 ledger correctly expects only the filings still in failure during a
 priority resumption, rather than a rediscovery of all already acknowledged filings.
 
-Last `npm run verify:all`: **389 tests / 23 suites / 0 failed**, syntax on 182 JS,
-lint, contracts, build and HTTP smoke passed. Simulated network tests only.
+`npm run verify:all` passed at delivery. Simulated network tests only.
 No new browser check, graphical change or live SEC access is claimed.
 
 ## Remaining limits

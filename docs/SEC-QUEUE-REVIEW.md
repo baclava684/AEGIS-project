@@ -97,8 +97,7 @@ Evidence: `docs/verification/sec-queue-review-browser.json`. The accounts and
 filings used are exclusively synthetic, on an isolated instance without
 live/scheduler. No active user queue entry was requeued.
 
-Last `npm run verify:all`: **395 tests / 23 suites / 0 failed**, syntax on 184 JS,
-lint, contracts, build and HTTP smoke passed. OpenAPI 3.1: **53 paths validated**.
+`npm run verify:all` passed at delivery, and OpenAPI 3.1 was validated.
 The first oversized body test actually failed with a cut connection; the reader
 was fixed rather than relaxing the expected 413 assertion.
 

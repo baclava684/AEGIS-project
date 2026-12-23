@@ -48,8 +48,7 @@ exclusion reasons. No migration, new route, key or runtime dependency.
   current-only attestation then attested pair, bounds and country, numeric
   overflow, empty source and predecessor not bypassed.
 - Suite 42: HTTP 400 on an invalid country or an explicitly passed empty one.
-- Final `npm run verify:all`: **377 tests / 23 suites / 0 failed**, syntax 178 JS,
-  lint/contracts/build/smoke passed.
+- `npm run verify:all` passed at delivery.
 - Chromium 158/axe: four combinations 1440/390 px × light/dark, with a
   ranking populated with synthetic prices, display of the missing badge, JSON
   consistency and form refresh without a country (HTTP 200). No axe

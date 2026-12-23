@@ -104,8 +104,7 @@ schema as before the addition of 014, without weakening the financial preservati
 The first full run flagged five rollback fixtures offset by one
 version; they were fixed and the full chain re-run successfully.
 
-**Latest `npm run verify:all`: 416 tests / 23 suites / 0 failed**, syntax 193 JS,
-lint, contracts, build and HTTP smoke passed. No new browser or live source
+`npm run verify:all` passed at delivery. No new browser or live source
 test. All databases used are temporary and synthetic.
 
 ## Installation / operation
@@ -136,4 +135,4 @@ cannot be declared on the basis of local scheduler tests alone.
 
 Technical reference consulted for the review of TEMP triggers and RAISE:
 https://www.sqlite.org/lang_createtrigger.html. See also
-`docs/SCHEDULER-PROCESS-VERIFICATION.md` for the distinction between lock and exactly-once.
+`docs/archive/SCHEDULER-PROCESS-VERIFICATION.md` for the distinction between lock and exactly-once.

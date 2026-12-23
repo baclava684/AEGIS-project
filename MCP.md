@@ -1,6 +1,6 @@
 # MCP.md — Model Context Protocol interface (AEGIS)
 
-AEGIS exposes 21 secured tools, reachable either via **stdio JSON-RPC 2.0** (`npm run mcp`, with `AEGIS_API_KEY` **mandatory in the environment** — the server refuses to start without a key, with an inactive/revoked key or with the key published by earlier versions, exit code 2), or via **HTTP** (`POST /api/v1/mcp/call` with `Authorization: Bearer <key>` — a terminal session cookie is refused, `403`). Every invocation is subject to a scope check and logged in `audit_log`.
+AEGIS exposes the tools below, reachable either via **stdio JSON-RPC 2.0** (`npm run mcp`, with `AEGIS_API_KEY` **mandatory in the environment** — the server refuses to start without a key, with an inactive/revoked key or with the key published by earlier versions, exit code 2), or via **HTTP** (`POST /api/v1/mcp/call` with `Authorization: Bearer <key>` — a terminal session cookie is refused, `403`). Every invocation is subject to a scope check and logged in `audit_log`.
 
 Rules of the stdio transport: a request without `id` (JSON-RPC notification, e.g. `notifications/initialized`) never receives a response; a business error (unknown tool `-32000`, insufficient scope `-32002`, note path refused) is returned as a JSON-RPC error without stopping the server. Arguments are validated server-side against `inputSchema` (`required`, types and enumerations) before the business logic; a violation returns `-32602`. File names passed to `write_vault_note` are confined to the vault (`VAULT_PATH_ESCAPE` otherwise).
 
@@ -106,3 +106,21 @@ All six tools are read-only (`read:data`), read the local database only, and exp
 | `list_amf_filings` | `ticker` optional | Local catalogue of AMF BDIF manager transactions (MAR art. 19), with official PDF links. |
 | `get_provider_health` | none | Reliability score, latency, remaining free quota and HTTP cache per provider. |
 | `get_provider_usage` | none | UTC counters (minute and day) of provider quota use. |
+
+### 22–26. Decisions, risk and simulated portfolio
+
+All five tools are read-only (`read:data`, the scope that already opens the same pages of the API). They read the local database only.
+
+| Tool | Input | Output |
+| --- | --- | --- |
+| `list_decisions` | `state` optional, one of the six conclusions | Latest decision for each stock: conclusion, score, confidence, uncertainty, reasons for and against, and the policy applied. |
+| `get_decision` | `ticker` required | One decision in full: modules with their evidence and sources, facts, costs, limits checked, last 10 decisions. `404` when there is none. |
+| `get_risk_report` | none | Policy with its bounds, protection state, drawdown, exposure against each limit, stress tests, correlations, last risk events. |
+| `get_paper_portfolio` | none | `portfolio`: cash, equity, positions, costs, exposure, reconciliation, last 60 sessions of the curve. `null` when none is open. |
+| `list_paper_orders` | `limit` optional (1–200, default 50) | Latest simulated orders with their status and the reason of a refusal. |
+
+**No tool can create or cancel an order, change a limit, restart after a stop or activate a model.** A person does it, in the terminal or with the API.
+While one of these tools runs, SQLite refuses every write (`PRAGMA query_only`); `tests/154-mcp-portfolio-tools.test.js` also calls every tool of this
+page with the arguments of an order and checks that the portfolio and the policy did not move.
+
+The money is fictitious, and a decision is an analysis in simulation: neither an order nor advice.

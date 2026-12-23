@@ -46,8 +46,7 @@ date remains accessible in the JSON `stored_at`.
   UTC acceptance, old null rows, exclusion before LIMIT/truncation,
   strict limit and unknown news retrieval.
 - Suite 38: HTTP cross-reference assertions on metadata coming from persistence.
-- `npm run verify:all`: **374 tests / 23 suites / 0 failed**, syntax 178 JS,
-  lint, contracts, build and HTTP smoke passed.
+- `npm run verify:all` passed at delivery.
 - Chromium 158 and axe: four combinations (1440/390 px × light/dark), two
   synthetic transactions including one without a known retrieval, display of the
   badge and JSON consistency, zero JS error, axe violation detected or overflow.

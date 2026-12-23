@@ -21,7 +21,7 @@ This document lets any authorized AI understand, modify and test AEGIS **without
 | New scoring rule / layer | `src/engine/pipeline/layers.js` (`LAYER_SIGNALS`) + `src/engine/validator.js`; order of the five stages in `src/engine/pipeline.js`; statistics in `src/engine/statistics.js`, forecasting in `forecasting.js`, calibration in `calibration.js` |
 | New Obsidian note | content from the database in `src/vault/dbNotes.js` (`NOTE_SECTIONS`); written through `upsertNote()` of `src/vault/vaultClient.js` only |
 | New periodic job | `src/scheduler/scheduler.js` (`JOB_SPECS` + idempotent handler) |
-| New AI / MCP tool | `src/mcp/tools.js` + update `MCP.md` and `openapi.yaml` |
+| New AI / MCP tool | `src/mcp/tools.js` + update `MCP.md` and `openapi.yaml`. Decisions, risk and simulated portfolio: `src/mcp/portfolioTools.js`, reads only; no tool may create an order or change a limit |
 | New API route | domain module `src/routes/<domaine>.js` (`handle(c)` returns `true` if the request is handled); the evaluation order is `API_ROUTES` in `src/server.js` (overlapping patterns: do not reorder without checking); response helpers in `src/http/responses.js` |
 | New AEGIS analysis module | `src/engine/intelligence/modules.js` (contract `contract.js`), then register it in `createDefaultRegistry()` |
 | Risk limit | `src/risk/policy.js` (bounds) + `src/risk/engine.js`; no import from `src/engine/intelligence/` or from a model |
@@ -31,6 +31,7 @@ This document lets any authorized AI understand, modify and test AEGIS **without
 | Menu page | `src/web/navigation.js` (once only), in addition to the route |
 | Desktop application | `desktop/`; launch step = a real `onPhase()` in `src/app.js` + one line in `launch.js`; native text = `desktop/strings.js` (French and English). Installed applications follow `stable`, which the Delivery workflow moves to each commit of `main` whose checks are all green (ADR-025): every green merge reaches them. Increase `aegis.shell` in `desktop/package.json` and `SHELL` in `desktop/boot.js` if a change needs a new installer (Electron, `boot.js`) |
 | Promo video of the README | `promo/` (separate Remotion package, see `promo/README.md`); never shipped in the application or the Docker image |
+| Limit found or lifted, work to do | `docs/STATUS.md` (the only current state), `docs/ROADMAP.md` (the only list of next actions). A dated report goes to `docs/archive/` and is never rewritten |
 | New CLI command (read-only) | `src/cli/aegis.js` (`COMMANDS`) + `docs/CLI.md` + `tests/115-cli.test.js` |
 
 ## 3. Invariants that MUST NOT be broken
@@ -57,8 +58,10 @@ npm run verify:all
 # 1. npm run check:syntax    (JS syntax, JSON-LD, zero CDN, zero browser localhost)
 # 1a. npm run check:client   (src/web/appClient.js identical to the assembly of src/web/client/*.js)
 # 1b. npm run check:secrets  (secrets: values in .env.example, token formats in tracked files)
-# 2. npm run check:lint      (ESLint: unused variables and selected static errors)
+# 2. npm run check:lint      (ESLint: unused variables, selected static errors, complexity limit)
+# 2a. npm run check:types    (TypeScript on the files that start with // @ts-check; nothing is compiled, ADR-028)
 # 3. npm run check:contracts (WCAG AA contrasts, budgets, mandatory docs; not a type check)
+# 3a. npm run check:docs     (called by 3: links, files named by the living documents, no number of tests written by hand)
 # 3b. npm run check:bias     (no look-ahead in the indicators and Alpha158; ADR-018)
 # 4. npm run test:coverage   (full unit + integration + resilience suite, coverage thresholds)
 # 5. npm run build           (dist/ artifacts + SHA-256 manifest)

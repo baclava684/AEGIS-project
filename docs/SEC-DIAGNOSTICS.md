@@ -97,10 +97,8 @@ No commitment to a multi-request snapshot or to retention after manual deletion 
 4. real HTTP server: 401, 403, admin access, session, no-store, validation and no
    modification of the ledger or transactions, even in demo mode.
 
-The HTTP smoke also checks 401 then 200 with an empty ledger. Last run of
-`npm run verify:all`: **371 tests, 23 suites, 0 failed**, syntax on 178 JS files,
-lint, contracts, build and smoke passed. OpenAPI 3.1 validated with Swagger Parser:
-**51 paths**. `git diff --check` and documentation contracts checked after writing.
+The HTTP smoke also checks 401 then 200 with an empty ledger. `npm run verify:all`
+passed at delivery, and OpenAPI 3.1 was validated with Swagger Parser. `git diff --check` and documentation contracts checked after writing.
 
 The first HTTP run of the test detected the absence of an initial key on a
 database created with skipSeed; the fixture now creates its admin key explicitly.

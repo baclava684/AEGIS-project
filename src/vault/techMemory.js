@@ -67,19 +67,19 @@ export function buildAdrNotes(rootDir) {
 
 /** Documents d'état versionnés publiés tels quels (source de vérité : le dépôt). */
 export const TECH_DOCUMENTS = Object.freeze([
-  { file: 'docs/READINESS.md', id: 'tech_readiness', type: 'project', filename: 'PROJET--Etat-de-preparation.md', tags: ['projet', 'preparation'] },
+  { file: 'docs/ROADMAP.md', id: 'tech_readiness', type: 'project', filename: 'PROJET--Etat-de-preparation.md', tags: ['projet', 'preparation'] },
   { file: 'docs/verification/LIVE-PROBE-2026-12-21.md', id: 'tech_live_probe_2026_12_21', type: 'project', filename: 'PROJET--Sondage-sources-2026-12-21.md', tags: ['projet', 'sources', 'verification'] },
   { file: 'docs/DATA_PROVIDER_MATRIX.md', id: 'tech_provider_matrix', type: 'project', filename: 'PROJET--Matrice-fournisseurs.md', tags: ['projet', 'sources'] },
-  { file: 'SECURITY_AUDIT.md', id: 'tech_security_audit', type: 'security_incident', filename: 'SECURITE--Audit.md', tags: ['securite', 'audit'] },
+  { file: 'docs/archive/SECURITY_AUDIT.md', id: 'tech_security_audit', type: 'security_incident', filename: 'SECURITE--Audit.md', tags: ['securite', 'audit'] },
   { file: 'docs/ALPHA158.md', id: 'tech_module_alpha158', type: 'project', filename: 'MODULE--Alpha158.md', tags: ['module', 'recherche', 'qlib'] },
   { file: 'docs/PORTFOLIO-STATISTICS.md', id: 'tech_module_portfolio_stats', type: 'project', filename: 'MODULE--Statistiques-portefeuille.md', tags: ['module', 'quant', 'lean'] },
   { file: 'docs/HISTORY-QUALITY.md', id: 'tech_module_history_quality', type: 'project', filename: 'MODULE--Qualite-historiques.md', tags: ['module', 'donnees', 'yfinance'] },
-  { file: 'docs/AEGIS-AUDIT-ET-FEUILLE-DE-ROUTE.md', id: 'tech_aegis_overview', type: 'project', filename: 'AEGIS--Architecture-et-feuille-de-route.md', tags: ['aegis', 'architecture'] },
+  { file: 'ARCHITECTURE.md', id: 'tech_aegis_overview', type: 'project', filename: 'AEGIS--Architecture-et-feuille-de-route.md', tags: ['aegis', 'architecture'] },
   { file: 'docs/design/AEGIS-BRAND.md', id: 'tech_aegis_brand', type: 'project', filename: 'AEGIS--Identite-et-design.md', tags: ['aegis', 'design'] },
   { file: 'docs/DESKTOP.md', id: 'tech_aegis_desktop', type: 'project', filename: 'AEGIS--Application-de-bureau.md', tags: ['aegis', 'bureau', 'performance'] },
   { file: 'docs/research/AEGIS-VALIDATION-2026-12.md', id: 'tech_aegis_validation', type: 'project', filename: 'AEGIS--Etude-de-validation.md', tags: ['aegis', 'recherche', 'validation'] },
   { file: 'docs/oss/COMPARATIF-AEGIS-2026-12-22.md', id: 'tech_aegis_oss', type: 'project', filename: 'AEGIS--Comparatif-open-source.md', tags: ['aegis', 'open-source'] },
-  { file: 'IMPLEMENTATION_STATUS.md', id: 'tech_aegis_status', type: 'project', filename: 'AEGIS--Etat-et-limites.md', tags: ['aegis', 'etat'] },
+  { file: 'docs/STATUS.md', id: 'tech_aegis_status', type: 'project', filename: 'AEGIS--Etat-et-limites.md', tags: ['aegis', 'etat'] },
   { file: 'RUNBOOK.md', id: 'tech_aegis_runbook', type: 'project', filename: 'AEGIS--Exploitation.md', tags: ['aegis', 'installation', 'configuration'] },
   { file: 'DEPENDENCIES.md', id: 'tech_aegis_dependencies', type: 'project', filename: 'AEGIS--Dependances.md', tags: ['aegis', 'dependances'] },
   { file: 'TESTS.md', id: 'tech_aegis_tests', type: 'project', filename: 'AEGIS--Tests.md', tags: ['aegis', 'tests'] },

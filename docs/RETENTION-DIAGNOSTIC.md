@@ -109,8 +109,7 @@ simulation and validation of its effects on recovery, provenance and applicable 
 5. real CLI execution: valid JSON, refusal of deletion options/repeated arguments,
    errors without disclosed path and no change to the main file.
 
-Latest `npm run verify:all`: **400 tests / 23 suites / 0 failed**, syntax 187 JS,
-lint, contracts, build and HTTP smoke passed. Synthetic fixtures only.
+`npm run verify:all` passed at delivery. Synthetic fixtures only.
 No diagnostic run on an active user database, no data deleted,
 no live check or new browser test claimed.
 
