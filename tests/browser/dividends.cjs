@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const { axeSource, launch } = require('./support.cjs');
+const { axeSource, loadAxe, launch } = require('./support.cjs');
 
 const base = process.env.DIVIDENDS_UI_BASE_URL;
 if (!base) throw new Error('DIVIDENDS_UI_BASE_URL required (isolated instance).');
@@ -46,7 +46,7 @@ if (!base) throw new Error('DIVIDENDS_UI_BASE_URL required (isolated instance).'
         await page.waitForTimeout(300);
         let axeViolations = null;
         if (axeSource) {
-          await page.evaluate(axeSource);
+          await loadAxe(page);
           for (const tab of ['Yields', 'Calendar']) {
             await page.getByRole('tab', { name: tab }).click();
             const result = await page.evaluate(async () => await window.axe.run(document.querySelector('#app-main'), { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] } }));
