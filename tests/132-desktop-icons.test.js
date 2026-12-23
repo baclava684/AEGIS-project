@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { TASKBAR_SIZES, launcherRoot, planRepair, taskbarSize } from '../desktop/shortcuts.js';
+import { launcherRoot, planRepair } from '../desktop/shortcuts.js';
 
 const exe = 'C:\\Users\\me\\AppData\\Local\\Programs\\aegis-desktop\\AEGIS.exe';
 const root = 'C:\\Users\\me\\My project'; const old = `${root}\\assets\\desktop\\Old.bat`; const script = `${root}\\assets\\desktop\\AEGIS.bat`;
@@ -33,13 +33,9 @@ test('Former shortcuts: nothing left to do once repaired; pinned ones keep their
   assert.deepEqual(plan([main, script], { pinned: true }), { target: script, cwd: root, icon: exe });
 });
 
-test('Taskbar: one image per screen scale, never resampled', () => {
-  assert.deepEqual([1, 1.25, 1.5, 1.75, 2, 2.5, 3].map(taskbarSize), [24, 30, 36, 42, 48, 60, 72]);
-  assert.deepEqual([undefined, 0, 9].map(taskbarSize), [24, 24, 72]);
-  for (const n of TASKBAR_SIZES) assert.deepEqual(pngSize(fs.readFileSync(new URL(`../desktop/build/taskbar/${n}.png`, import.meta.url))), [n, n]);
+test('icon.ico: an image for each size Windows asks for, from 100 to 300 %', () => {
   const ico = fs.readFileSync(new URL('../desktop/build/icon.ico', import.meta.url));
-  const sizes = Array.from({ length: ico.readUInt16LE(4) }, (_, i) => pngSize(ico, ico.readUInt32LE(6 + 16 * i + 12))[0]);
-  for (const n of [16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 96, 256]) assert.ok(sizes.includes(n), `icon.ico: ${n} px`);
-  const files = fs.readFileSync(new URL('../desktop/electron-builder.yml', import.meta.url), 'utf8');
-  assert.match(files, /files: \[.*shortcuts\.js.*build\/taskbar\/\*\.png/);
+  const sizes = Array.from({ length: ico.readUInt16LE(4) }, (_, i) => pngSize(ico, ico.readUInt32LE(6 + 16 * i + 12)));
+  for (const n of [16, 20, 24, 30, 32, 36, 40, 48, 56, 64, 72, 80, 96, 256]) assert.ok(sizes.some(([w, h]) => w === n && h === n), `${n} px`);
+  assert.match(fs.readFileSync(new URL('../desktop/electron-builder.yml', import.meta.url), 'utf8'), /^files: \[.*shortcuts\.js/m, 'shipped with the application');
 });
