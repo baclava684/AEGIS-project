@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-export const DEFAULTS = Object.freeze({ workspace: null, intro: 'full', background: true, backgroundNoticeShown: false, locale: 'en', window: null });
+export const DEFAULTS = Object.freeze({ workspace: null, intro: 'full', background: true, backgroundNoticeShown: false, updates: true, updateNotice: null, locale: 'en', window: null });
 const INTROS = ['full', 'short', 'none'];
 
 export function sanitizeSettings(raw) {
@@ -14,6 +14,8 @@ export function sanitizeSettings(raw) {
     intro: INTROS.includes(s.intro) ? s.intro : DEFAULTS.intro,
     background: typeof s.background === 'boolean' ? s.background : DEFAULTS.background,
     backgroundNoticeShown: s.backgroundNoticeShown === true,
+    updates: typeof s.updates === 'boolean' ? s.updates : DEFAULTS.updates,
+    updateNotice: ['nogit', 'signin', 'installer'].includes(s.updateNotice) ? s.updateNotice : null,
     locale: s.locale === 'fr' ? 'fr' : 'en',
     window: bounds ? { width: w.width, height: w.height, x: Number.isInteger(w.x) ? w.x : null, y: Number.isInteger(w.y) ? w.y : null, maximized: w.maximized === true, fullscreen: w.fullscreen === true } : null,
   };

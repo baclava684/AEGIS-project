@@ -8,7 +8,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/statut-en_cours_de_développement-orange" alt="Statut : en cours de développement">
-  <img src="https://img.shields.io/badge/version-1.0.1-2FAE78" alt="Version 1.0.1">
+  <img src="https://img.shields.io/badge/version-1.1.0-2FAE78" alt="Version 1.1.0">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2FAE78" alt="Licence MIT"></a>
   <a href="https://github.com/baclava684/AEGIS-project/actions/workflows/ci.yml"><img src="https://github.com/baclava684/AEGIS-project/actions/workflows/ci.yml/badge.svg?branch=main" alt="État de la CI"></a>
   <img src="https://img.shields.io/badge/plateformes-Windows_%7C_Linux_%7C_macOS-2FAE78" alt="Fonctionne depuis les sources sous Windows, Linux et macOS">
@@ -24,12 +24,13 @@
 <p align="center"><sub><a href="https://github.com/baclava684/AEGIS-project/raw/main/assets/promo.mp4"><strong>▶ Télécharger la vidéo avec le son</strong></a> (44 s, 8 Mo, en anglais). Vrais écrans en mode démo : tous les prix et toutes les prévisions sont fictifs.</sub></p>
 
 <p align="center">
-  <a href="https://github.com/baclava684/AEGIS-project/releases/download/v1.0.1/AEGIS-Setup-1.0.1.exe"><img src="https://img.shields.io/badge/⬇_Télécharger_pour_Windows-0F7A50?style=for-the-badge" height="42" alt="Télécharger AEGIS pour Windows"></a>
-  <a href="https://github.com/baclava684/AEGIS-project/releases/download/v1.0.1/AEGIS-1.0.1.AppImage"><img src="https://img.shields.io/badge/⬇_Télécharger_pour_Linux-0F7A50?style=for-the-badge" height="42" alt="Télécharger AEGIS pour Linux"></a>
+  <a href="https://github.com/baclava684/AEGIS-project/releases/download/v1.1.0/AEGIS-Setup-1.1.0.exe"><img src="https://img.shields.io/badge/⬇_Télécharger_pour_Windows-0F7A50?style=for-the-badge" height="42" alt="Télécharger AEGIS pour Windows"></a>
+  <a href="https://github.com/baclava684/AEGIS-project/releases/download/v1.1.0/AEGIS-1.1.0.AppImage"><img src="https://img.shields.io/badge/⬇_Télécharger_pour_Linux-0F7A50?style=for-the-badge" height="42" alt="Télécharger AEGIS pour Linux"></a>
 </p>
 
-<p align="center"><sub>Windows 10 et 11 · Linux AppImage, ou <a href="https://github.com/baclava684/AEGIS-project/releases/download/v1.0.1/aegis-desktop_1.0.1_amd64.deb">.deb</a> pour Debian et Ubuntu · <a href="https://github.com/baclava684/AEGIS-project/releases/latest">tous les fichiers et sommes de contrôle</a><br>
-Pas encore signé : Windows affiche « Éditeur inconnu » (<a href="docs/DESKTOP.md">guide de l'application</a>). macOS : passe par le <a href="#démarrage-rapide">démarrage rapide</a>.</sub></p>
+<p align="center"><sub>Windows 10 et 11 · Linux AppImage, ou <a href="https://github.com/baclava684/AEGIS-project/releases/download/v1.1.0/aegis-desktop_1.1.0_amd64.deb">.deb</a> pour Debian et Ubuntu · <a href="https://github.com/baclava684/AEGIS-project/releases/latest">tous les fichiers et sommes de contrôle</a><br>
+Pas encore signé : Windows affiche « Éditeur inconnu » (<a href="docs/DESKTOP.md">guide de l'application</a>). macOS : passe par le <a href="#démarrage-rapide">démarrage rapide</a>.<br>
+Ensuite, l'application <a href="docs/DESKTOP.md#automatic-updates">se met à jour toute seule</a>, avec <a href="https://git-scm.com/downloads">Git</a>.</sub></p>
 
 > [!IMPORTANT]
 > **En cours de développement.** AEGIS est un outil de recherche, pas un conseil en investissement. Il n'est relié à aucun courtier et ne peut pas passer d'ordre réel. Un bot de trading intégré est prévu ; il n'est pas disponible.
@@ -75,6 +76,7 @@ Pour les données réelles, Docker ou un serveur, suis le guide [Getting started
 - **Notes Obsidian :** du Markdown qu'AEGIS met à jour sans toucher à ce que tu as écrit.
 - **Suivi du marché :** dividendes, transactions de dirigeants, déclarations politiques et alertes.
 - **Interfaces ouvertes :** [serveur MCP](MCP.md) pour les assistants IA, [API REST](openapi.yaml) et [ligne de commande](docs/CLI.md).
+- **Mises à jour automatiques :** l'application suit ce dépôt, essaie chaque nouvelle version avant de l'utiliser et revient en arrière si elle ne démarre pas.
 - **Interface en français et en anglais.**
 
 [Fonctionnement](docs/HOW-IT-WORKS.md) · [Architecture](ARCHITECTURE.md) · [Algorithme](docs/ALGORITHM.md) · [Limites connues](docs/LIMITATIONS-ROADMAP.md) · [Toute la documentation](docs/)

@@ -31,6 +31,13 @@ const TEXTS = {
   'bg.title': ['AEGIS reste actif', 'AEGIS is still running'],
   'bg.body': ['La collecte continue en arrière-plan. Pour tout arrêter : icône de la zone de notification > Quitter, ou {keys} dans la fenêtre.', 'Data collection continues in the background. To stop everything: notification area icon > Quit, or {keys} in the window.'],
   reopening: ['AEGIS termine son arrêt et se rouvre dans un instant.', 'AEGIS is finishing its shutdown and will reopen in a moment.'],
+  'update.ready': ['Nouvelle version d’AEGIS prête', 'A new version of AEGIS is ready'],
+  'update.readyBody': ['{title}\nCliquez pour redémarrer maintenant, ou continuez : elle sera en place au prochain lancement.', '{title}\nClick to restart now, or carry on: it will be in place at the next launch.'],
+  'update.applying': ['Mise à jour en cours. AEGIS se rouvre dans un instant.', 'Updating. AEGIS will reopen in a moment.'],
+  'update.blocked': ['AEGIS ne peut pas se mettre à jour', 'AEGIS cannot update itself'],
+  'update.nogit': ['Git est absent de cet ordinateur. Installez-le depuis git-scm.com, puis relancez AEGIS.', 'Git is missing on this computer. Install it from git-scm.com, then restart AEGIS.'],
+  'update.signin': ['Connectez votre compte GitHub : Paramètres > Application de bureau.', 'Connect your GitHub account: Settings > Desktop application.'],
+  'update.installer': ['Cette mise à jour demande un nouvel installeur, disponible sur la page de téléchargement.', 'This update needs a new installer, available on the download page.'],
   'menu.file': ['Fichier', 'File'], 'menu.folder': ['Changer de dossier de données…', 'Change data folder…'], 'menu.edit': ['Édition', 'Edit'], 'menu.view': ['Affichage', 'View'],
   'menu.reload': ['Recharger', 'Reload'], 'menu.reset': ['Taille réelle', 'Actual size'], 'menu.in': ['Agrandir', 'Zoom in'], 'menu.out': ['Réduire', 'Zoom out'], 'menu.full': ['Plein écran', 'Full screen'],
 };

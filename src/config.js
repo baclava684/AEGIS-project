@@ -54,7 +54,7 @@ export function loadConfig(overrides = {}) {
     primaryLocale: process.env.PRIMARY_LOCALE || 'en',
     timezone: process.env.TIMEZONE || 'Europe/Paris',
     themeDefault: process.env.THEME_DEFAULT === 'light' ? 'light' : 'dark',
-    version: '1.0.1',
+    version: '1.1.0',
     engineId: 'aegis-engine@1.0.0',
 
     host: process.env.HOST || '127.0.0.1',

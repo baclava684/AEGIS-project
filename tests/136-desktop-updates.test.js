@@ -1,0 +1,141 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { REPOSITORY, Updater, Versions, gitCandidates, gitProblem } from '../desktop/updates.js';
+import { sanitizeSettings } from '../desktop/settings.js';
+import { TEXT_KEYS } from '../desktop/strings.js';
+
+const read = (file) => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-updates-'));
+const BUNDLED = 'b'.repeat(40);
+
+/** A repository like ours, and an application installed from its first commit. */
+function setup({ tryOut = async () => {} } = {}) {
+  const dir = tmp(); const work = path.join(dir, 'work'); fs.mkdirSync(work);
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.org', '-c', 'commit.gpgsign=false', ...args], { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const put = (file, body) => { fs.mkdirSync(path.dirname(path.join(work, file)), { recursive: true }); fs.writeFileSync(path.join(work, file), body); };
+  const commit = (message) => { git('add', '-A'); git('commit', '-q', '--allow-empty', '-m', message); return git('rev-parse', 'HEAD'); };
+  git('init', '-q', '-b', 'main'); git('config', 'uploadpack.allowAnySHA1InWant', 'true');
+  put('desktop/main.js', '// v1\n'); put('desktop/package.json', '{"aegis":{"shell":1}}\n'); put('src/server.js', 'export {};\n'); put('assets/promo.mp4', 'video'); put('assets/logo.svg', '<svg/>'); put('promo/a.js', ''); put('tests/a.js', '');
+  const first = commit('first');
+  const versions = new Versions(path.join(dir, 'updates')); const logs = [];
+  const start = (bundled = first) => versions.start({ bundled, shell: 1 }); start();
+  const updater = (more = {}) => new Updater({ versions, tryOut, source: pathToFileURL(work).href, log: (_l, m) => logs.push(m), ...more });
+  return { dir, work, git, put, commit, first, versions, start, updater, logs, clean: () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }) };
+}
+
+test('Updates: a new commit is downloaded, tried, then used at the next start', async () => {
+  const tried = []; const x = setup({ tryOut: async (folder) => { tried.push(fs.readFileSync(path.join(folder, 'desktop/main.js'), 'utf8')); } });
+  try {
+    const up = x.updater();
+    assert.equal(await up.check(), 'latest', 'the installer already contains this commit');
+    x.put('desktop/main.js', '// v2\n'); const second = x.commit('Merge pull request #7 from me/branch\n\nA readable title');
+    assert.equal(await up.check(), 'ready'); assert.deepEqual(tried, ['// v2\n']);
+    assert.equal(up.summary().current.commit, x.first.slice(0, 7), 'the running version does not change');
+    assert.deepEqual([up.summary().pending.commit, up.summary().pending.title], [second.slice(0, 7), 'A readable title']);
+    assert.equal(await up.check(), 'ready'); assert.equal(tried.length, 1, 'not prepared twice');
+    const folder = x.start(); assert.equal(fs.readFileSync(path.join(folder, 'desktop/main.js'), 'utf8'), '// v2\n');
+    assert.ok(fs.existsSync(path.join(folder, 'assets/logo.svg')));
+    for (const left of ['promo', 'tests', 'assets/promo.mp4']) assert.equal(fs.existsSync(path.join(folder, left)), false, left);
+    x.versions.confirm(); assert.equal(await up.check(), 'latest'); assert.equal(x.start(), folder, 'still there at the following starts');
+  } finally { x.clean(); }
+});
+
+test('Updates: a version that does not start is refused once and for all, the next one is taken', async () => {
+  const x = setup({ tryOut: async (folder) => { if (/broken/.test(fs.readFileSync(path.join(folder, 'src/server.js'), 'utf8'))) throw new Error('boom'); } });
+  try {
+    const up = x.updater(); x.put('src/server.js', 'broken'); const bad = x.commit('bad');
+    assert.equal(await up.check(), 'refused'); assert.match(x.logs.at(-1), /refused: boom/); assert.equal(x.start(), null, 'packaged version kept');
+    assert.deepEqual(x.versions.read().failed, [bad]); assert.equal(fs.existsSync(x.versions.folder(bad)), false);
+    assert.equal(await up.check(), 'refused');
+    x.put('src/server.js', 'fixed'); x.commit('good'); assert.equal(await up.check(), 'ready');
+  } finally { x.clean(); }
+});
+
+test('Updates: back to the previous version if the new one never displays its interface', async () => {
+  const x = setup();
+  try {
+    const up = x.updater(); x.put('desktop/main.js', '// v2\n'); x.commit('v2'); await up.check(); const good = x.start(); x.versions.confirm();
+    x.put('desktop/main.js', '// v3\n'); const third = x.commit('v3'); await up.check(); const bad = x.start(); assert.notEqual(bad, good);
+    x.versions.forgive(); assert.equal(x.start(), bad, 'closed by the user during the launch: no blame');
+    assert.equal(x.start(), bad); assert.equal(x.start(), good, 'two starts without an interface: the previous version is back');
+    assert.equal(await up.check(), 'refused'); assert.ok(x.versions.read().failed.includes(third));
+    assert.equal(x.versions.reject(), false, 'a confirmed version is never thrown away');
+    x.put('desktop/main.js', '// v4\n'); x.commit('v4'); await up.check(); x.start(); assert.equal(x.versions.reject(), true); assert.equal(x.start(), good);
+  } finally { x.clean(); }
+});
+
+test('Updates: another installer wins, old copies are removed', async () => {
+  const x = setup();
+  try {
+    const up = x.updater();
+    for (const n of [2, 3, 4]) { x.put('desktop/main.js', `// v${n}\n`); x.commit(`v${n}`); await up.check(); assert.ok(x.start()); x.versions.confirm(); }
+    assert.equal(fs.readdirSync(path.join(x.versions.dir, 'versions')).length, 2, 'current and previous');
+    assert.equal(x.start(BUNDLED), null); assert.equal(x.versions.read().bundled, BUNDLED); x.versions.prune();
+    assert.equal(fs.readdirSync(path.join(x.versions.dir, 'versions')).length, 0);
+  } finally { x.clean(); }
+});
+
+test('Updates: an update that needs another installer is announced, not applied', async () => {
+  const x = setup();
+  try { x.put('desktop/package.json', '{"aegis":{"shell":2}}'); x.commit('new Electron'); assert.equal(await x.updater().check(), 'installer'); assert.equal(x.start(), null); } finally { x.clean(); }
+});
+
+test('Updates: files arrive as they are in the repository, and no Git hook of the user runs', async () => {
+  const x = setup(); const home = path.join(x.dir, 'home'); const hooks = path.join(home, 'hooks'); fs.mkdirSync(hooks, { recursive: true });
+  fs.writeFileSync(path.join(hooks, 'post-checkout'), `#!/bin/sh\ntouch "${path.join(home, 'ran')}"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(home, 'gitconfig'), `[core]\n\tautocrlf = true\n\thooksPath = ${hooks.replaceAll('\\', '/')}\n`);
+  const before = process.env.GIT_CONFIG_GLOBAL; process.env.GIT_CONFIG_GLOBAL = path.join(home, 'gitconfig');
+  try {
+    x.put('src/server.js', 'one\ntwo\n'); const sha = x.commit('lines'); assert.equal(await x.updater().check(), 'ready');
+    assert.equal(fs.readFileSync(path.join(x.versions.folder(sha), 'src/server.js'), 'utf8'), 'one\ntwo\n'); fs.rmSync(path.join(home, 'ran'), { force: true });
+    x.put('src/server.js', 'three\n'); execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.org', '-c', 'core.hooksPath=/none', 'commit', '-qam', 'again'], { cwd: x.work, stdio: 'ignore' });
+    assert.equal(await x.updater().check(), 'ready'); assert.equal(fs.existsSync(path.join(home, 'ran')), false);
+  } finally { if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL; else process.env.GIT_CONFIG_GLOBAL = before; x.clean(); }
+});
+
+test('Updates: causes of failure are told apart, and a failed check never throws', async () => {
+  assert.equal(gitProblem("fatal: could not read Username for 'https://github.com': terminal prompts disabled"), 'signin');
+  assert.equal(gitProblem('fatal: Cannot prompt because user interactivity has been disabled.'), 'signin');
+  assert.equal(gitProblem("remote: Repository not found.\nfatal: repository 'https://github.com/a/b.git/' not found"), 'signin');
+  assert.equal(gitProblem("fatal: unable to access 'https://github.com/a/b.git/': The requested URL returned error: 403"), 'signin');
+  assert.equal(gitProblem("fatal: unable to access 'https://github.com/a/b.git/': Could not resolve host: github.com"), 'offline');
+  assert.equal(gitProblem('fatal: bad object'), 'error');
+  const x = setup();
+  try {
+    assert.equal(await x.updater({ candidates: [path.join(x.dir, 'no-git')] }).check(), 'nogit');
+    assert.equal(await x.updater({ source: pathToFileURL(path.join(x.dir, 'gone')).href }).check(), 'error');
+    assert.equal(await x.updater({ branch: 'gone' }).check(), 'error');
+    const up = x.updater(); const [a, b] = await Promise.all([up.check(), up.check()]); assert.deepEqual([a, b], ['latest', 'latest']);
+  } finally { x.clean(); }
+});
+
+test('Updates: a damaged state file means the packaged version', () => {
+  const dir = tmp();
+  try {
+    const v = new Versions(dir);
+    for (const bad of ['', '{', 'null', '{"current":"../../evil","pending":42,"failed":"x","trial":{"sha":"y"},"info":[]}']) { fs.writeFileSync(v.file, bad); assert.equal(v.start({ bundled: 'x', shell: 1 }), null, bad); }
+    fs.writeFileSync(v.file, JSON.stringify({ bundled: 'x', current: 'c'.repeat(40) })); assert.equal(v.start({ bundled: 'x', shell: 1 }), null, 'folder deleted');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('Updates: Git is searched in its usual Windows places', () => {
+  const env = { LOCALAPPDATA: 'C:\\L', ProgramFiles: 'C:\\P' };
+  assert.deepEqual(gitCandidates({ platform: 'win32', env, list: () => ['app-3.4.1', 'packages', 'app-3.5.0'] }), ['git', 'C:\\P\\Git\\cmd\\git.exe', 'C:\\L\\Programs\\Git\\cmd\\git.exe',
+    'C:\\L\\GitHubDesktop\\app-3.5.0\\resources\\app\\git\\cmd\\git.exe', 'C:\\L\\GitHubDesktop\\app-3.4.1\\resources\\app\\git\\cmd\\git.exe']);
+});
+
+test('Updates: installer level, setting, texts and packaging agree', () => {
+  assert.match(REPOSITORY, /^https:\/\/github\.com\/baclava684\/AEGIS-project\.git$/);
+  const pkg = JSON.parse(read('desktop/package.json')); assert.equal(pkg.main, 'boot.js');
+  assert.equal(Number(/^const SHELL = (\d+);$/m.exec(read('desktop/boot.js'))[1]), pkg.aegis.shell, 'boot.js and package.json');
+  assert.match(read('desktop/electron-builder.yml'), /^files: \[boot\.js, main\.js, updates\.js, build\/commit,/m);
+  assert.equal(sanitizeSettings({}).updates, true); assert.equal(sanitizeSettings({ updates: false }).updates, false); assert.equal(sanitizeSettings({ updateNotice: 'x' }).updateNotice, null);
+  const labels = read('src/web/i18nAegis.js');
+  for (const s of ['idle', 'checking', 'downloading', 'testing', 'latest', 'ready', 'refused', 'installer', 'signin', 'nogit', 'offline', 'error']) assert.ok(labels.includes(`['desktop.update.${s}',`), s);
+  for (const s of ['nogit', 'signin', 'installer', 'ready', 'readyBody', 'applying', 'blocked']) assert.ok(TEXT_KEYS.includes(`update.${s}`), s);
+});

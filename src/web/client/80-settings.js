@@ -205,13 +205,23 @@
     if (!desk || !host) return;
     const s = await desk.settings();
     if (!s) return;
+    const up = s.updates; // null: a version run from the sources does not update itself
+    const version = (v) => (v ? `${esc(v.commit)}${v.date ? ` · ${dateTimeFr(v.date)}` : ''}${v.title ? `<br><span class="t-micro">${esc(v.title)}</span>` : ''}` : '');
+    const state = up && (up.pending ? 'ready' : up.status); const button = ([id, k, main]) => `<button type="button" class="c-btn c-btn--sm${main ? ' c-btn--primary' : ''}" data-desk="${id}">${t(`desktop.${k}`)}</button>`;
     host.innerHTML = panel(t('desktop.title'), `
       ${choiceGroup({ name: 'desk-intro', label: t('desktop.intro'), options: ['full', 'short', 'none'].map((v) => ({ value: v, label: t(`desktop.intro.${v}`) })), selected: s.intro })}
       ${choiceGroup({ name: 'desk-bg', label: t('desktop.background'), options: ['on', 'off'].map((v) => ({ value: v, label: t(`desktop.background.${v}`) })), selected: s.background ? 'on' : 'off' })}
-      <dl class="c-kv" style="max-width:680px;"><dt>${t('desktop.folder')}</dt><dd style="overflow-wrap:anywhere;">${esc(s.workspace || '')}</dd><dt>${t('desktop.version')}</dt><dd>${esc(s.version)}</dd></dl>
-      <div class="c-list__row" style="justify-content:flex-start;">${[['data', 'openFolder'], ['folder', 'changeFolder'], ['log', 'openLog'], ['quit', 'quit']].map(([id, k]) => `<button type="button" class="c-btn c-btn--sm" data-desk="${id}">${t(`desktop.${k}`)}</button>`).join('')}</div>`, { foot: t('desktop.note', desk.platform === 'darwin' ? { full: 'Ctrl Cmd F', quit: 'Cmd Q' } : { full: 'F11', quit: 'Ctrl Q' }) });
-    host.addEventListener('change', async () => { await desk.update({ intro: choiceValue(host, 'desk-intro'), background: choiceValue(host, 'desk-bg') === 'on' }); notify(t('desktop.saved'), 'ok'); });
-    host.querySelectorAll('[data-desk]').forEach((b) => b.addEventListener('click', () => desk.act(b.dataset.desk)));
+      ${up ? choiceGroup({ name: 'desk-updates', label: t('desktop.updates'), options: ['on', 'off'].map((v) => ({ value: v, label: t(`desktop.updates.${v}`) })), selected: up.enabled ? 'on' : 'off' }) : ''}
+      <dl class="c-kv" style="max-width:680px;"><dt>${t('desktop.folder')}</dt><dd style="overflow-wrap:anywhere;">${esc(s.workspace || '')}</dd><dt>${t('desktop.version')}</dt><dd>${esc(s.version)}${up?.current ? ` · ${version(up.current)}` : ''}</dd>${up ? `<dt>${t('desktop.update')}</dt><dd id="desk-update" role="status">${t(`desktop.update.${state}`)}${up.pending ? `<br>${version(up.pending)}` : up.checkedAt ? `<br><span class="t-micro">${t('desktop.checkedAt', { date: dateTimeFr(up.checkedAt) })}</span>` : ''}</dd>` : ''}</dl>
+      ${up ? `<div class="c-list__row" style="justify-content:flex-start;">${[...(up.pending ? [['update-apply', 'updateApply', true]] : []), ...(state === 'signin' ? [['update-signin', 'updateSignin', true]] : []), ['update-check', 'updateCheck']].map(button).join('')}</div>` : ''}
+      <div class="c-list__row" style="justify-content:flex-start;">${[['data', 'openFolder'], ['folder', 'changeFolder'], ['log', 'openLog'], ['quit', 'quit']].map(button).join('')}</div>`, { foot: t('desktop.note', desk.platform === 'darwin' ? { full: 'Ctrl Cmd F', quit: 'Cmd Q' } : { full: 'F11', quit: 'Ctrl Q' }) });
+    host.onchange = async () => { await desk.update({ intro: choiceValue(host, 'desk-intro'), background: choiceValue(host, 'desk-bg') === 'on', ...(up ? { updates: choiceValue(host, 'desk-updates') === 'on' } : {}) }); notify(t('desktop.saved'), 'ok'); };
+    host.querySelectorAll('[data-desk]').forEach((b) => b.addEventListener('click', async () => {
+      const looking = ['update-check', 'update-signin'].includes(b.dataset.desk);
+      if (looking) { b.disabled = true; document.getElementById('desk-update').textContent = t('desktop.update.checking'); }
+      await desk.act(b.dataset.desk);
+      if (looking && host.isConnected) await mountDesktopCard(host);
+    }));
   }
 
   function applyStaticLabels() {

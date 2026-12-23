@@ -5,13 +5,14 @@ on:
   workflow_dispatch:
   workflow_call: # the "Release" workflow publishes the installers built here
   push:
-    paths: ['desktop/**', '.github/workflows/desktop.yml', 'scripts/check-windows-install.ps1', 'tests/browser/desktop-app.cjs']
+    paths: ['desktop/**', '.github/workflows/desktop.yml', 'scripts/check-windows-install.ps1', 'tests/browser/desktop-app.cjs', 'tests/browser/desktop-updates.cjs']
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}
+  # The name of the workflow keeps a push to main from cancelling the installers of a release in progress.
+  group: desktop-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -25,6 +26,8 @@ jobs:
     env:
       SHOTS: ${{ github.workspace }}/captures
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      # Only the update check below turns updates on, from a local copy of the repository.
+      AEGIS_UPDATE_SOURCE: 'off'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,6 +38,9 @@ jobs:
       - name: Locked application dependencies
         working-directory: desktop
         run: npm ci
+      - name: Commit packaged in the installer (automatic updates start from it)
+        shell: bash
+        run: printf '%s' "$GITHUB_SHA" > desktop/build/commit
 
       - name: Windows installer
         if: runner.os == 'Windows'
@@ -54,6 +60,12 @@ jobs:
         env:
           PLAYWRIGHT_MODULE: ${{ github.workspace }}/desktop/node_modules/playwright-core
         run: node tests/browser/desktop-app.cjs "$env:AEGIS_EXE" "$env:SHOTS"
+      - name: Automatic updates of the installed application (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          PLAYWRIGHT_MODULE: ${{ github.workspace }}/desktop/node_modules/playwright-core
+        run: node tests/browser/desktop-updates.cjs "$env:AEGIS_EXE" "$env:SHOTS"
       - name: Old launcher, application installed
         if: runner.os == 'Windows'
         shell: pwsh
@@ -81,6 +93,7 @@ jobs:
           desktop-file-validate /usr/share/applications/aegis.desktop || true
           test -f /usr/share/icons/hicolor/48x48/apps/aegis.png
           xvfb-run -a -s "-screen 0 1440x900x24" node tests/browser/desktop-app.cjs /opt/AEGIS/aegis "$SHOTS"
+          xvfb-run -a -s "-screen 0 1440x900x24" node tests/browser/desktop-updates.cjs /opt/AEGIS/aegis "$SHOTS"
       - name: Launch the AppImage
         if: runner.os == 'Linux'
         run: |

@@ -15,7 +15,7 @@ import { buildProposal } from '../engine/assistant.js';
 import { isUntrustedSource } from '../engine/marketQuotes.js';
 import { SNAPSHOT_PATTERN } from '../db/backup.js';
 
-export const CLI_VERSION = '1.0.1';
+export const CLI_VERSION = '1.1.0';
 
 const USAGE = `AEGIS — command-line interface (read-only)
 
