@@ -4,7 +4,7 @@
 //         node tests/browser/site-pages.cjs [rapport.json]
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const { axeSource, launch } = require('./support.cjs');
+const { axeSource, loadAxe, launch } = require('./support.cjs');
 
 const base = process.env.SITE_UI_BASE_URL;
 const adminKey = process.env.SITE_UI_ADMIN_KEY;
@@ -40,7 +40,7 @@ const ROUTES = ['/', '/analyses', '/analyses/AIR.PA', '/previsions', '/recommand
             let violations = [];
             if (axeSource) {
               await page.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });
-              if (!(await page.evaluate(() => Boolean(window.axe)))) await page.evaluate(axeSource);
+              await loadAxe(page);
               const r = await page.evaluate(async () => await window.axe.run(document.querySelector('#app-main'), { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] } }));
               violations = r.violations.map((v) => ({ id: v.id, nodes: v.nodes.length, targets: v.nodes.slice(0, 2).map((n) => n.target) }));
             }

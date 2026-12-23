@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const { axeSource, launch } = require('./support.cjs');
+const { axeSource, loadAxe, launch } = require('./support.cjs');
 
 const base = process.env.ROLES_UI_BASE_URL;
 const ownerKey = process.env.ROLES_UI_OWNER_KEY;
@@ -95,7 +95,7 @@ if (!base || !ownerKey) throw new Error('ROLES_UI_BASE_URL and ROLES_UI_OWNER_KE
         await page.waitForTimeout(300);
         let axeViolations = null;
         if (axeSource) {
-          await page.evaluate(axeSource);
+          await loadAxe(page);
           const result = await page.evaluate(async () => await window.axe.run(document.querySelector('#app-main'), { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] } }));
           axeViolations = result.violations.map((v) => ({ id: v.id, nodes: v.nodes.length, targets: v.nodes.slice(0, 3).map((n) => n.target) }));
         }

@@ -2,7 +2,7 @@
 // Usage : NAV_UI_BASE_URL=http://127.0.0.1:3091 node tests/browser/strategies-nav.cjs [rapport.json]
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const { axeSource, launch } = require('./support.cjs');
+const { axeSource, loadAxe, launch } = require('./support.cjs');
 
 const base = process.env.NAV_UI_BASE_URL;
 if (!base) throw new Error('NAV_UI_BASE_URL required (isolated instance).');
@@ -34,7 +34,7 @@ if (!base) throw new Error('NAV_UI_BASE_URL required (isolated instance).');
         await page.waitForTimeout(300);
         let axeViolations = null;
         if (axeSource) {
-          await page.evaluate(axeSource);
+          await loadAxe(page);
           const result = await page.evaluate(async () => await window.axe.run(document.querySelector('#app-main'), { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] } }));
           axeViolations = result.violations.map((v) => ({ id: v.id, nodes: v.nodes.length, targets: v.nodes.slice(0, 3).map((n) => n.target) }));
         }

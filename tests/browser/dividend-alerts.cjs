@@ -2,7 +2,7 @@
 // Prépare : deux sources concordantes (20/12) et divergentes (22/12) pour un même titre, une règle dividend_event.
 // Usage : DIV_ALERTS_UI_BASE_URL=http://127.0.0.1:3093 node tests/browser/dividend-alerts.cjs <fichier-clé> [capture.png]
 const fs = require('node:fs'); const assert = require('node:assert/strict');
-const { axeSource, launch } = require('./support.cjs');
+const { loadAxe, launch } = require('./support.cjs');
 const base = process.env.DIV_ALERTS_UI_BASE_URL; if (!base) throw new Error('DIV_ALERTS_UI_BASE_URL required (isolated instance).'); const key = fs.readFileSync(process.argv[2], 'utf8').trim();
 (async () => {
   const browser = await launch(); const out = [];
@@ -17,7 +17,7 @@ const base = process.env.DIV_ALERTS_UI_BASE_URL; if (!base) throw new Error('DIV
     await page.locator('#al-kind input[value="dividend_event"] + span').click();
     assert.ok(await page.locator('#al-div-sources').isVisible()); assert.match(await page.locator('#app-main').innerText(), /only documents from eligible sources/i); assert.doesNotMatch(await page.locator('#app-main').innerText(), /two latest available closed sessions/i);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-    await page.evaluate(axeSource);
+    await loadAxe(page);
     const violations = await page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] })).violations.map((v) => v.id));
     if (process.argv[3] && width === 1440 && theme === 'dark') await page.screenshot({ path: process.argv[3], fullPage: false });
     out.push({ width, theme, errors, overflow, violations }); await ctx.close();

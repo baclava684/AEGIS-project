@@ -108,6 +108,30 @@
     });
   }
 
+  // ---- Small screens: a table that does not fit is read row by row, one card per row ----
+  // Only where a sideways scroll would be needed: a table that fits stays a table, and so does a grid (month, correlations), which is read in both directions.
+  const smallScreen = typeof matchMedia === 'function' ? matchMedia('(max-width: 640px)') : null;
+  const LONG_TEXT = 34;
+  function stackTables(scope) {
+    if (!smallScreen?.matches) return;
+    scope.querySelectorAll('.c-table-wrap:not(.c-month-grid) > table.c-table:not(.c-table--cards):not(.c-dashboard-table)').forEach((table) => {
+      const headings = table.tHead ? [...table.tHead.rows[table.tHead.rows.length - 1].cells].map((cell) => cell.textContent.trim()) : [];
+      const wrap = table.parentElement;
+      const columns = headings.length || Math.max(0, ...[...table.rows].map((row) => row.cells.length));
+      if (columns < 3 || wrap.scrollWidth <= wrap.clientWidth + 1) return;
+      table.classList.add('c-table--cards');
+      // A browser forgets that this is a table as soon as its display changes: the roles say it again to screen readers.
+      const role = (elements, name) => [...elements].forEach((el) => { if (!el.hasAttribute('role')) el.setAttribute('role', name); });
+      role([table], 'table'); role([table.tHead, ...table.tBodies].filter(Boolean), 'rowgroup'); role(table.rows, 'row'); role(table.querySelectorAll('thead th'), 'columnheader');
+      for (const body of table.tBodies) for (const row of body.rows) [...row.cells].forEach((cell, i) => {
+        role([cell], cell.tagName === 'TH' ? 'rowheader' : 'cell');
+        if (row.cells.length !== columns) return; // a message over the whole width
+        if (headings[i]) cell.dataset.label = headings[i];
+        if (i === 0 || cell.textContent.trim().length > LONG_TEXT || cell.querySelector('button, input, a.c-btn')) cell.dataset.wide = '';
+      });
+    });
+  }
+
   // Environnements sans MutationObserver (DOM minimal de test) : pas d'export, rendu inchangé.
   let enhanceScheduled = false;
   const scheduleFrame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
@@ -115,7 +139,9 @@
     new MutationObserver(() => {
       if (enhanceScheduled) return;
       enhanceScheduled = true;
-      scheduleFrame(() => { enhanceScheduled = false; enhanceTables(root); });
+      scheduleFrame(() => { enhanceScheduled = false; enhanceTables(root); stackTables(root); });
     }).observe(root, { childList: true, subtree: true });
+    smallScreen?.addEventListener?.('change', () => stackTables(root)); // a phone that is turned, a window made narrower
+    root.addEventListener('toggle', () => stackTables(root), true); // a closed section has no width: its table is measured when it opens
   }
 
