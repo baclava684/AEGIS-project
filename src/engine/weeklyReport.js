@@ -2,7 +2,7 @@ import { displayValue } from '../valueLabels.js';
 import { computeCalibrationScorecard } from './learning.js';
 import { listStrategies } from './strategies.js';
 import { httpError } from '../errors.js';
-import { addCalendarDays, marketDate, hasVerifiedClose, isDemoSource } from './marketQuotes.js';
+import { addCalendarDays, filingCurrency, marketDate, hasVerifiedClose, isDemoSource } from './marketQuotes.js';
 import { countDemoRows, countUnverifiedLegacyRows } from '../db/demoData.js';
 
 export const BANNED_PLATITUDES = [
@@ -169,6 +169,13 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
     };
   });
   const display = (value, unit = '') => value === null || value === undefined ? 'Missing data' : `${value}${unit}`;
+  /** Amount of a publication: "16.4 billion EUR". The currency is the one its source declares, never the one of the listing. */
+  const amount = (value, source) => {
+    if (!Number.isFinite(value)) return 'Missing data';
+    const [scale, name] = Math.abs(value) >= 1e9 ? [1e9, ' billion'] : Math.abs(value) >= 1e6 ? [1e6, ' million'] : [1, ''];
+    const text = new Intl.NumberFormat('en', { maximumFractionDigits: scale === 1 ? 2 : 1 }).format(value / scale);
+    return `${text}${name} ${filingCurrency(source) ?? '(currency not declared)'}`;
+  };
   const table = (value) => String(value ?? 'Missing data').replace(/\|/g, '/').replace(/[\r\n]+/g, ' ');
   const latestDividend = db.prepare('SELECT * FROM dividends WHERE ticker = ? AND (announce_date IS NULL OR announce_date <= ?) AND julianday(created) <= julianday(?) ORDER BY fiscal_year DESC LIMIT 1');
   const latestEarnings = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC LIMIT 1');
@@ -180,7 +187,7 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
     const relevantNews = news.find((n) => { try { return JSON.parse(n.tickers_json || '[]').includes(co.ticker); } catch { return false; } });
     const quoteLabel = quote && isDemoSource(quote.source) ? 'demo (fictitious)' : quote && hasVerifiedClose(quote, { now }) ? 'attested close' : 'recorded, not attested';
     const quoteText = quote ? `The latest price (${quoteLabel}) is **${quote.close} ${co.currency}**, dated ${quote.date} (source: ${quote.source}). It must not be mistaken for a real-time quote if the date is old.` : 'No usable price is recorded for this company as of the report date; no substitute value is used.';
-    const earnText = earn ? `The latest publication in the database is ${earn.period}, dated ${earn.date_publication} (source: ${earn.source}); revenue ${display(earn.revenue)}, EBIT margin ${display(earn.ebit_margin_pct, ' %')}, FCF ${display(earn.fcf)} and guidance “${earn.guidance || 'not disclosed'}”.` : 'No dated earnings publication is available in the database for this company.';
+    const earnText = earn ? `The latest publication in the database is ${earn.period}, dated ${earn.date_publication} (source: ${earn.source}); revenue ${amount(earn.revenue, earn.source)}, EBIT margin ${display(earn.ebit_margin_pct, ' %')}, FCF ${amount(earn.fcf, earn.source)} and guidance “${earn.guidance || 'not disclosed'}”.` : 'No dated earnings publication is available in the database for this company.';
     const forecastText = fc ? `Forecast ${fc.id}, issued on ${fc.issued_at.slice(0, 10)} with target date ${fc.target_date}, gives P10 ${fc.p10}, P50 ${fc.p50} and P90 ${fc.p90} ${co.currency}, with a confidence of ${fc.confidence}. This is a model estimate, not an observed result.` : 'No open forecast is available: no P10, P50 or P90 target is invented.';
     const recommendationText = rec ? `The recorded recommendation is “${displayValue(rec.action)}” with a conviction of ${rec.conviction}; its invalidation level is ${rec.invalidation_level} and its review date is ${rec.review_date}.` : 'No associated active recommendation is available; no substitute advice or invalidation level is created.';
     const divText = div ? `Latest dividend declared in the database: fiscal year ${div.fiscal_year}, ${div.amount} ${div.currency}, status ${div.status}, source ${div.source}. The ex-dividend and payment dates are ${div.ex_date || 'not provided'} and ${div.pay_date || 'not provided'}.` : 'No dividend known as of the report date is available in the database.';
@@ -216,8 +223,8 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
   }).join('\n') || '- No strategy recorded.';
   const macroLines = macros.map((m) => `- ${m.indicator}: ${display(m.value, ` ${m.unit || ''}`)}; period ${m.period}; source ${m.source}; internal severity ${m.severity}.`).join('\n') || '- No macro indicator recorded.';
   const newsLines = news.map((n) => `- ${n.date} — ${n.title} (source: ${n.source}).`).join('\n') || '- No news collected for the period.';
-  const decisionTable = decisionRows.map((r) => `| ${table(r.ticker)} | ${table(r.name)} | ${table(displayValue(r.action))} | ${table(r.conviction)} | ${table(r.p50)} ${table(r.currency)} | ${table(r.target_date)} | ${table(r.invalidation)} |`).join('\n') || '| Missing data | No company | — | — | — | — | — |';
-  const riskLines = risks.map((r) => `- **${r.ticker}**: ${r.description}; model probability ${r.probability === null ? 'not provided' : `${r.probability * 100} %`}; impact ${r.impact || 'not provided'}; invalidation: ${r.invalidation || 'not provided'}.`).join('\n') || '- No structured risk from an active recommendation is recorded.';
+  const decisionTable = decisionRows.map((r) => `| ${table(r.ticker)} | ${table(r.name)} | ${table(displayValue(r.action))} | ${table(r.conviction)} | ${r.p50 === null ? table(null) : `${table(r.p50)} ${table(r.currency)}`} | ${table(r.target_date)} | ${table(r.invalidation)} |`).join('\n') || '| Missing data | No company | — | — | — | — | — |';
+  const riskLines = risks.map((r) => `- **${r.ticker}**: ${r.description}; model probability ${r.probability === null ? 'not provided' : `${Number((r.probability * 100).toFixed(1))} %`}; impact ${r.impact || 'not provided'}; invalidation: ${r.invalidation || 'not provided'}.`).join('\n') || '- No structured risk from an active recommendation is recorded.';
   const annex = [
     ...openFcs.slice(0, 6).map((f) => `- [[${f.id}]] — forecast ${f.ticker}, target date ${f.target_date}.`),
     ...recos.slice(0, 4).map((r) => `- [[${r.id}]] — recommendation ${r.ticker}, review ${r.review_date}.`),
