@@ -25,9 +25,8 @@ How to use it: take one line, say in an issue that you are on it, and remove the
 | 3 | Replay captured answers of the live sources in the tests | TD-A2 |
 | 4 | Check the covariance forecasts out of sample | Nothing says today whether the risk page underestimates the risk |
 | 5 | Check the protocol of the links in Admin › Providers | TD-A1 |
-| 6 | Follow `promo/` and the Docker image in Dependabot, and scan the image | Neither is followed today |
-| 7 | Rank the features of a small universe by their measure, or refuse it | TD-A4, with an ADR |
-| 8 | Mean error and stability in the production scorecard | TD-011 |
+| 6 | Rank the features of a small universe by their measure, or refuse it | TD-A4, with an ADR |
+| 7 | Mean error and stability in the production scorecard | TD-011 |
 
 ## Later
 

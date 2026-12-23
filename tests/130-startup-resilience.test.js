@@ -136,6 +136,17 @@ test('Quitter pendant une longue collecte : arrêt rapide, bail libéré, repris
   } finally { release({ rows: 0 }); ctx.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('A stop during a collection fits in the 10 seconds of `docker stop`', async () => {
+  const dir = temp(); const ctx = await context(dir); const server = createHttpServer(ctx); await listen(server); let release = () => {};
+  try {
+    let started; const running = new Promise((resolve) => { started = resolve; });
+    ctx.scheduler.handlers.ingest_reference = () => { started(); return new Promise((resolve) => { release = resolve; }); };
+    ctx.scheduler.runJob('ingest_reference').catch(() => {}); await running;
+    const t0 = performance.now(); await shutdownServer(server, ctx); const ms = performance.now() - t0;
+    assert.ok(ms < 8_000, `${Math.round(ms)} ms with the default settings`);
+  } finally { release({ rows: 0 }); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('Création en série : coût linéaire, index final complet', async () => {
   const dir = temp();
   try {

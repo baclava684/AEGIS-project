@@ -1,0 +1,51 @@
+name: Container
+
+# The Docker image, built, used and scanned. Apart from "CI": a problem of the registry or of the base image must not hold back the
+# version of the desktop application, which does not contain the image.
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - .github/workflows/container.yml
+      - scripts/check-container.sh
+      - scripts/check-image-scan.js
+      - src/operations/imageScan.js
+      - src/server.js
+      - src/config.js
+      - package-lock.json
+  schedule:
+    - cron: '23 5 * * 1' # every Monday: new vulnerabilities appear without any change here
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build, start, stop and restart
+        run: scripts/check-container.sh aegis:check
+      - name: Scan with OSV-Scanner 2.8.0 (checksum verified)
+        env:
+          OSV_VERSION: v2.8.0
+        run: |
+          set -euo pipefail
+          base="https://github.com/google/osv-scanner/releases/download/${OSV_VERSION}"
+          curl -sSfL -o "$RUNNER_TEMP/osv-scanner" "${base}/osv-scanner_linux_amd64"
+          curl -sSfL -o "$RUNNER_TEMP/osv.sha" "${base}/osv-scanner_SHA256SUMS"
+          (cd "$RUNNER_TEMP" && grep " osv-scanner_linux_amd64$" osv.sha | awk '{print $1"  osv-scanner"}' | sha256sum -c -)
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          docker save aegis:check -o "$RUNNER_TEMP/image.tar"
+          # Exit code 1: vulnerabilities found. The next line decides which ones matter. Any other code is a failure of the scan.
+          "$RUNNER_TEMP/osv-scanner" scan image --archive "$RUNNER_TEMP/image.tar" --format json --output-file "$RUNNER_TEMP/scan.json" || [ "$?" -eq 1 ]
+          node scripts/check-image-scan.js "$RUNNER_TEMP/scan.json"

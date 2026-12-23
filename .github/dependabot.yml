@@ -35,3 +35,30 @@ updates:
       time: "06:00"
       timezone: Europe/Paris
     open-pull-requests-limit: 5
+
+  # The promo video is never shipped, but it runs on the machine that renders it.
+  - package-ecosystem: npm
+    directory: "/promo"
+    schedule:
+      interval: monthly
+      time: "06:00"
+      timezone: Europe/Paris
+    open-pull-requests-limit: 2
+    groups:
+      promo:
+        patterns:
+          - "*"
+
+  # Base image, pinned by its digest. Node 22 is the version the tests run on: another major version is a decision, not an update.
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Paris
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: node
+        update-types:
+          - version-update:semver-major
