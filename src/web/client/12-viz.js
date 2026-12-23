@@ -5,6 +5,9 @@
 
   /** Nature de la donnée : real | historical | simulated | estimated | missing. */
   const kindTag = (kind) => `<span class="c-kind c-kind--${kind}">${t(`kind.${kind}`)}</span>`;
+  /** Provenance badge: demo rows are never announced as real data. */
+  const isDemoRow = (source) => /^seed:/.test(String(source || ''));
+  const sourceTag = (sources, kind = 'real') => (sources.length ? kindTag(sources.some(isDemoRow) ? 'demo' : kind) : '');
   const missingTag = () => `<span class="c-chip c-chip--missing">${t('kind.missing')}</span>`;
   /** Nombre formaté, ou étiquette « Donnée manquante » : une valeur absente ne devient jamais 0. */
   const val = (v, d = 2, unit = '') => (num(v) === null ? missingTag() : `${fmt(v, d)}${unit}`);
@@ -128,7 +131,7 @@
 
   /** Barre centrée sur zéro (signal de −1 à +1, effet d'un scénario). */
   function divergingBar(value, max, { width = 120 } = {}) {
-    if (num(value) === null) return missingTag();
+    if (num(value) === null) return ''; // the number beside the bar already says that it is missing
     const half = Math.min(50, (Math.abs(value) / max) * 50);
     return `<span aria-hidden="true" style="position:relative;display:inline-block;width:${width}px;height:10px;background:var(--bg-elev-3);vertical-align:middle;"><span style="position:absolute;top:0;bottom:0;${value >= 0 ? 'left:50%' : `left:${(50 - half).toFixed(1)}%`};width:${half.toFixed(1)}%;background:var(${value >= 0 ? '--up' : '--down'});"></span><span style="position:absolute;top:-2px;bottom:-2px;left:50%;width:1px;background:var(--text-mid);"></span></span>`;
   }

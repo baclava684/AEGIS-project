@@ -9,6 +9,7 @@ const ROWS = [
   // Coque
   ['app.title', '{brand} — Intelligence financière et gestion du risque', '{brand} — Financial intelligence and risk management'],
   ['app.description', 'Analyse de marché multi-modules, décisions expliquées, contrôle du risque indépendant et portefeuille simulé. Aucun ordre réel.', 'Multi-module market analysis, explained decisions, independent risk control and a simulated portfolio. No real orders.'],
+  ['common.colon', ' : ', ': '],
   ['common.simulationOnly', 'Simulation uniquement', 'Simulation only'],
   ['common.skip', 'Aller au contenu principal', 'Skip to main content'],
   ['common.notAdvice', 'Outil d’aide à la décision. Aucun conseil en investissement, aucun ordre réel.', 'Decision support only. Not investment advice, no real orders.'],
@@ -135,6 +136,7 @@ const ROWS = [
   ['kind.historical', 'Historique', 'Historical'],
   ['kind.simulated', 'Simulé', 'Simulated'],
   ['kind.estimated', 'Estimé', 'Estimated'],
+  ['kind.demo', 'Donnée de démonstration', 'Demo data'],
   ['kind.missing', 'Donnée manquante', 'Missing data'],
 
   // Communs
@@ -165,6 +167,9 @@ const ROWS = [
   ['cc.engineNote.local', 'Collecte en direct désactivée', 'Live collection off'],
   ['cc.running', 'Calcul en cours', 'Computing now'],
   ['cc.sources', 'Sources', 'Sources'],
+  ['cc.sourcesOff', 'Hors ligne', 'Offline'],
+  ['cc.sourcesOffNote', '{n} sources connues, aucune interrogée', '{n} sources known, none queried'],
+  ['cc.lastSyncOff', 'Aucune', 'None'],
   ['cc.sourcesNote', '{degraded} dégradée(s), {down} en panne, {never} jamais lancée(s)', '{degraded} degraded, {down} down, {never} never run'],
   ['cc.lastSync', 'Dernière collecte', 'Last collection'],
   ['cc.lastBar', 'Dernière séance connue', 'Latest session'],
@@ -233,6 +238,7 @@ const ROWS = [
   ['market.drift', 'Dérive du marché', 'Market drift'],
   ['market.drift.stable', 'Stable', 'Stable'],
   ['market.drift.drift_detected', 'Dérive détectée', 'Drift detected'],
+  ['market.drift.unavailable', 'Pas encore mesurable', 'Not measurable yet'],
   ['market.drift.insufficient_data', 'Données insuffisantes', 'Insufficient data'],
   ['market.driftNote', 'Test de Kolmogorov-Smirnov : {recent} dernières séances contre {reference} de référence, p = {p}.', 'Kolmogorov-Smirnov test: last {recent} sessions against {reference} reference sessions, p = {p}.'],
   ['market.correlation', 'Corrélations entre titres suivis', 'Correlations between tracked securities'],
@@ -378,6 +384,14 @@ const ROWS = [
   ['warning.skill_not_demonstrated', 'Capacité prédictive non démontrée', 'Predictive skill not demonstrated'],
 
   // Portefeuille simulé
+  ['orderReason.not_triggered', 'Prix demandé jamais atteint', 'Requested price never reached'],
+  ['orderReason.no_market_bar', 'Aucun cours ce jour-là', 'No price that day'],
+  ['orderReason.bar_incomplete', 'Cours incomplet ou non fiable', 'Incomplete or untrusted price'],
+  ['orderReason.no_reported_volume', 'Volume non publié', 'No reported volume'],
+  ['orderReason.volume_cap', 'Volume du marché insuffisant', 'Not enough market volume'],
+  ['orderReason.capacity', 'Trésorerie, titres ou volume insuffisants', 'Not enough cash, shares or volume'],
+  ['orderReason.time_in_force', 'Durée de validité écoulée', 'Validity period over'],
+  ['orderReason.portfolio_archived', 'Portefeuille archivé', 'Portfolio archived'],
   ['sim.kicker', 'Simulation {date}', 'Simulation {date}'],
   ['sim.title', 'Portefeuille simulé', 'Simulated portfolio'],
   ['sim.none', 'Aucun portefeuille simulé ouvert', 'No simulated portfolio is open'],
@@ -556,6 +570,7 @@ const ROWS = [
   // Modèles
   ['models.kicker', 'Laboratoire de recherche', 'Research laboratory'],
   ['models.title', 'Modèles et validation', 'Models and validation'],
+  ['models.published', 'Ces résultats sont réels : ils viennent de l’étude de validation AEGIS sur 40 actions cotées, pas des cours fictifs de la démonstration. Elle a été refaite sur un autre téléchargement des cours, qui commence deux séances plus tard : certains rendements diffèrent du rapport publié, jusqu’à 3 points par an. Les verdicts sont les mêmes.', 'These results are real: they come from the AEGIS validation study on 40 listed stocks, not from the fictitious demo prices. The study was run again on another download of the prices, starting two sessions later: some returns differ from the published report, by up to 3 points a year. The verdicts are the same.'],
   ['models.intro', 'Un modèle qui échoue à sa validation est rejeté et ne peut pas être activé. Aucun modèle ne s’active seul.', 'A model that fails validation is rejected and cannot be activated. No model activates itself.'],
   ['models.empty', 'Aucun modèle enregistré', 'No model registered'],
   ['models.emptyHint', 'Le registre se remplit après la validation hebdomadaire, ou avec la commande npm run research:validate.', 'The registry fills after the weekly validation, or with the npm run research:validate command.'],

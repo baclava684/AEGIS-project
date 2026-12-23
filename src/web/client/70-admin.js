@@ -232,7 +232,7 @@
         const pg=report.pagination, cv=report.coverage;
         status.textContent=t('secDiag.windowStatus', { window: windows.length, scanned: cv.scanned, matched: pg.total_in_window, filings: report.summary.distinct_filings, page: Math.floor(offset/25)+1 });
         results.innerHTML=`<p>${cv.history_truncated?t('secDiag.truncated'):t('secDiag.end')}</p>
-          <ul>${Object.entries(report.summary.counts_by_status).map(([key,count])=>`<li>${esc(labels[key]||key)} : ${esc(count)}</li>`).join('')}</ul>
+          <ul>${Object.entries(report.summary.counts_by_status).map(([key,count])=>`<li>${esc(labels[key]||key)}${t('common.colon')}${esc(count)}</li>`).join('')}</ul>
           <p>${t('secDiag.note')}</p>
           <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('secDiag.tableAria')}"><table class="c-table">
             <caption>${t('secDiag.caption')}</caption>
@@ -420,7 +420,7 @@
       const canResearch = myScopes.includes('research:run');
       root.innerHTML = `
         <div style="display:grid;gap:24px;">
-          ${pageHeader(`${t('common.session')} : ${esc(me.principal.name)} · ${esc(me.principal.id)}`, t('admin.sessionTitle'), `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="adm-logout">${t('admin.logout')}</button>`)}
+          ${pageHeader(`${t('common.session')}${t('common.colon')}${esc(me.principal.name)} · ${esc(me.principal.id)}`, t('admin.sessionTitle'), `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="adm-logout">${t('admin.logout')}</button>`)}
           <section class="c-card">
             <div class="c-card__label">${t('admin.role')}</div>
             <p><span class="c-chip c-chip--fait">${esc(t(`role.${me.principal.role || 'custom'}`))}</span></p>
@@ -457,7 +457,7 @@
 
     root.innerHTML = `
       <div style="display:grid;gap:24px;">
-        ${pageHeader(`${t('common.session')} : ${esc(me.principal.name)} · ${esc(me.principal.id)}`, t('admin.title'), `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="adm-logout">${t('admin.logout')}</button>`)}
+        ${pageHeader(`${t('common.session')}${t('common.colon')}${esc(me.principal.name)} · ${esc(me.principal.id)}`, t('admin.title'), `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="adm-logout">${t('admin.logout')}</button>`)}
 
         <section class="c-card">
           <div class="c-card__label">${t('admin.pendingAccess', { n: requests.pagination.total })}</div>

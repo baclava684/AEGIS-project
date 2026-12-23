@@ -1,4 +1,5 @@
 import { processPortfolio } from '../paper/engine.js';
+import { isDemoSnapshot } from '../db/demoData.js';
 import { runWalkForwardValidation } from '../engine/walkForward.js';
 import { evaluateAlerts, recordJobHealthEvents } from '../engine/alerts.js';
 import { dispatchAlertWebhooks } from '../engine/alertNotify.js';
@@ -20,6 +21,9 @@ function safeJobError(err) {
   const code = safeCodes.has(err?.code) ? ` (${err.code})` : '';
   return `Job failed${code}; sensitive details hidden.`;
 }
+
+/** The demo is a fixed snapshot: these jobs would replace it with refusals, since the engines never use demo prices. */
+const DEMO_SKIPPED = Object.freeze({ rows: 0, details: { skipped: 'demo_snapshot' } });
 
 export const JOB_SPECS = [
   { name: 'ingest_quotes', schedule: { everyMs: 60_000, days: [1, 2, 3, 4, 5], from: '09:00', to: '17:35' }, timeoutMs: 60_000, window: '09:00-17:35 CET business days', retries: 3 },
@@ -189,20 +193,24 @@ export class JobScheduler {
       },
       // Validation walk-forward du modèle sur l'historique réel ; calibre les intervalles des prévisions.
       model_validation: async () => {
+        if (isDemoSnapshot(this.db)) return DEMO_SKIPPED;
         const r = await runWalkForwardValidation(this.db, { timezone: this.timezone });
         return { rows: r.n, degraded: r.n === 0, details: { run_id: r.run_id, tickers: r.tickers, coverage_p10_p90: r.coverage_p10_p90, brier_skill_score: r.brier_skill_score, pinball_mean: r.pinball_mean, interval_scale: r.interval_calibration?.interval_scale ?? null, duration_ms: r.duration_ms } };
       },
       paper_process: async () => {
+        if (isDemoSnapshot(this.db)) return DEMO_SKIPPED;
         const r = processPortfolio(this.db);
         return { rows: r.sessions, degraded: r.status === 'waiting_for_data' || r.reconciliation?.ok === false, details: { status: r.status, waiting_for: r.waiting_for, reconciled: r.reconciliation?.ok ?? null } };
       },
       intelligence_refresh: async () => {
+        if (isDemoSnapshot(this.db)) return DEMO_SKIPPED;
         if (!this.intelligence) return { rows: 0, details: { skipped: 'service_unavailable' } };
         const r = await this.intelligence.refresh();
         return { rows: r.new_records, details: { as_of: r.as_of, regime: r.regime, decisions: r.decisions } };
       },
       // Étude walk-forward des stratégies et du régime : met à jour le registre, n'active jamais un modèle.
       strategy_validation: async () => {
+        if (isDemoSnapshot(this.db)) return DEMO_SKIPPED;
         if (!this.intelligence) return { rows: 0, details: { skipped: 'service_unavailable' } };
         const r = await this.intelligence.study();
         return { rows: r.recorded, degraded: r.status !== 'completed', details: { status: r.status, demoted: r.demoted ?? [] } };

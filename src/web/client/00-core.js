@@ -179,7 +179,7 @@
       const footer = document.getElementById('footer-health');
       footer.className = `c-status c-status--${h.status === 'ok' ? 'ok' : h.status === 'degraded' ? 'degraded' : 'down'}`;
       footer.innerHTML = `<span class="c-status__dot"></span><a href="/status" data-link>${healthLabel(h)}</a>`
-        + (h.bootstrap === 'starting' ? '' : ` · ${t('status.vaultShort')} : ${h.vault.checked_at || h.vault.synced_at ? dateTimeFr(h.vault.checked_at || h.vault.synced_at) : t('common.notSynced')}`)
+        + (h.bootstrap === 'starting' ? '' : ` · ${t('status.vaultShort')}${t('common.colon')}${h.vault.checked_at || h.vault.synced_at ? dateTimeFr(h.vault.checked_at || h.vault.synced_at) : t('common.notSynced')}`)
         + (h.vault.pending_writes ? ` · ${t('status.pendingFile')} ${h.vault.pending_writes}` : '');
 
       const banner = document.getElementById('degraded-banner');
@@ -202,7 +202,7 @@
     } catch (err) {
       const footer = document.getElementById('footer-health');
       footer.className = 'c-status c-status--down';
-      footer.innerHTML = `<span class="c-status__dot"></span>${t('common.apiUnavailable')} : ${esc(err.message)}`;
+      footer.innerHTML = `<span class="c-status__dot"></span>${t('common.apiUnavailable')}${t('common.colon')}${esc(err.message)}`;
       return null;
     }
   }

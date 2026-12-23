@@ -4,6 +4,9 @@
   const modelChip = (s) => `<span class="c-chip c-chip--${MODEL_TONE[s] || 'fait'}">${t(`modelStatus.${s}`)}</span>`;
   const criterionText = (v) => (Array.isArray(v) ? v.map((x) => fmt(x, 2)).join(' – ') : val(v, Number.isInteger(v) ? 0 : 3));
 
+  /** The demo shows the measured results of the published study: they must not be read as fictitious, nor as local. */
+  const publishedStudyNote = (models) => (models.some((m) => m.validation?.published_report) ? t('models.published') : '');
+
   function modelCard(m, admin) {
     const v = m.validation || {};
     const folds = v.folds || [];
@@ -32,6 +35,7 @@
     root.innerHTML = `<div class="l-stack">
       ${pageHeader(t('models.kicker'), t('models.title'), `<a href="/recherche" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.researchLab')}</a><a href="/registre" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.trackRecord')}</a>`)}
       <p>${t('models.intro')}</p>
+      ${publishedStudyNote(models) ? `<div class="c-card" role="note">${kindTag('real')}<span>${publishedStudyNote(models)}</span></div>` : ''}
       ${first ? `${panel(t('models.curves'), viz({ label: t('models.curves'), height: 320, digits: 1, series: [{ name: t('models.benchmark'), color: 'var(--text-mid)', dash: true, points: first.benchmark_curve }, ...curves.slice(0, 4).map((m, i) => ({ name: t(`models.name.${m.name}`), color: `var(--cat-${i + 1})`, points: m.validation.curve }))] }), { tag: kindTag('simulated'), foot: t('models.curvesNote', { start: dateFr(first.test_start), n: first.universe_size ?? t('common.na') }) })}
       ${panel(t('models.compare'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('models.compare')}"><table class="c-table"><thead><tr><th scope="col">${t('models.model')}</th>${['cagr', 'vol', 'sharpe', 'sortino', 'maxDd', 'exposure', 'turnover', 'excess'].map((k) => `<th scope="col" class="is-num">${t(`models.${k}`)}</th>`).join('')}<th scope="col">${t('cc.status')}</th></tr></thead><tbody>${metricRow(t('models.benchmark'), first.benchmark_metrics, null, '', true)}${curves.map((m) => metricRow(t(`models.name.${m.name}`), m.validation.metrics, m.validation.excess, modelChip(m.status))).join('')}</tbody></table></div>`, { flush: true, tag: kindTag('simulated') })}` : ''}
       ${models.length ? detailed.map((m) => modelCard(m, scopes.includes('admin:jobs'))).join('') : `<section class="c-panel">${emptyState(t('models.empty'), t('models.emptyHint'))}</section>`}

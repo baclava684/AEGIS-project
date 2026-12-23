@@ -8,6 +8,7 @@ import { archivePortfolio, cancelOrder, createPortfolio, lastFinalDate, openPort
 import { currentPolicy, POLICY_FIELDS, updatePolicy } from '../risk/policy.js';
 import { isUntrustedSource } from '../engine/marketQuotes.js';
 import { correlationMatrix, stressPortfolio } from '../risk/stress.js';
+import { isDemoSnapshot } from '../db/demoData.js';
 
 /**
  * Centre de commande AEGIS : régime, décisions, portefeuille simulé, risque et modèles.
@@ -19,6 +20,7 @@ import { correlationMatrix, stressPortfolio } from '../risk/stress.js';
 const TICKER = /^[A-Z0-9.^_-]{1,32}$/;
 const ORDER_FIELDS = 'id, client_order_id, ticker, side, type, quantity, filled_quantity, limit_price, stop_price, time_in_force, status, decision_date, last_session, attempts, reason, origin, created, updated';
 
+const DEMO_FIXED = { error: 'The demo is a fixed snapshot: nothing is recomputed on fictitious prices. Start AEGIS with real data to compute your own results.', code: 'demo_snapshot' };
 const parse = (raw) => { try { return JSON.parse(raw); } catch { return null; } };
 const publicOrder = ({ risk_json: raw, request_hash: _h, actor: _a, portfolio_id: _p, expires_on: _e, ...order }) => ({ ...order, ...(raw === undefined ? {} : { risk: parse(raw) }) });
 const riskEvents = (db, limit = 50) => db.prepare('SELECT seq, kind, detail, at FROM risk_events ORDER BY seq DESC LIMIT ?').all(limit);
@@ -109,6 +111,7 @@ export async function handle(c) {
     const rl = security.checkRateLimit(`decisions:${ip}`, { maxRequests: 6, windowMs: 60_000 });
     if (!rl.allowed) return sendJson(res, 429, { error: 'Limit reached: 6 computations per minute.' }, { 'Retry-After': String(rl.retryAfterSec) });
     await readJsonBody(req);
+    if (isDemoSnapshot(db)) return sendJson(res, 409, DEMO_FIXED);
     const out = await ctx.intelligence.refresh({ now });
     audit(principal, 'refresh_decisions', out.as_of);
     return sendJson(res, 200, out);
@@ -168,6 +171,7 @@ export async function handle(c) {
   if (method === 'POST' && pathname === '/api/v1/paper/process') {
     const principal = authorizeWrite(req, res, 'write:analyses');
     if (!principal) return true;
+    if (isDemoSnapshot(db)) return sendJson(res, 409, DEMO_FIXED);
     const out = processPortfolio(db, { now });
     audit(principal, 'paper_process', out.status, { sessions: out.sessions });
     return sendJson(res, 200, out);
