@@ -172,7 +172,7 @@ test('macroGlobal : 8 parseurs zero-key officiels + fetchGlobalMacroBundle paral
       if (u.includes('/effr/')) return new Response(JSON.stringify({ refRates: [{ effectiveDate: '2026-12-15', type: 'EFFR', percentRate: 4.30 }] }), { status: 200 });
       if (u.includes('imf.org')) return new Response(JSON.stringify({ values: { NGDP_RPCH: { FRA: { 2025: 1.0 } } } }), { status: 200 });
       if (u.includes('bis.org')) return new Response('REF_AREA,TIME_PERIOD,OBS_VALUE\nUS,2026-11,4.5', { status: 200 });
-      if (u.includes('oecd.org')) return new Response('REF_AREA,TIME_PERIOD,OBS_VALUE\nEA20,2026-11,100.6', { status: 200 });
+      if (u.includes('oecd.org')) return new Response('REF_AREA,TIME_PERIOD,OBS_VALUE\nG4E,2026-11,100.6', { status: 200 });
       if (u.includes('coingecko')) return new Response(JSON.stringify({ bitcoin: { usd: 99000, usd_24h_change: 1.2 } }), { status: 200 });
       return new Response('nope', { status: 404 });
     };
@@ -187,7 +187,7 @@ test('macroGlobal : 8 parseurs zero-key officiels + fetchGlobalMacroBundle paral
     assert.equal(fp.features.sofr_effr_spread_bps.value, 25); // stress funding >= 20 bps
     assert.equal(fp.features.gdp_growth_ea_pct.value, 1.4);
     assert.equal(fp.features.gdp_growth_us_pct.value, 2.3);
-    assert.equal(fp.features.oecd_cli_ea.value, 100.6);
+    assert.equal(fp.features.oecd_cli_g4e.value, 100.6);
     assert.equal(fp.features.btc_usd.value, 99000);
     assert.equal(fp.regime, 'stress');
 

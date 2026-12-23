@@ -76,7 +76,8 @@ export function buildMacroFeatures(db, { asOf = null } = {}) {
   const effr = wrap(pickLatest(rows, (r) => /^nyfed_effr_/i.test(r.id)));
   const gdpEa = wrap(pickLatest(rows, (r) => /^wb_gdp_emu_/i.test(r.id) || /^imf_ngdp_rpch_eur_/i.test(r.id)));
   const gdpUs = wrap(pickLatest(rows, (r) => /^wb_gdp_usa_/i.test(r.id) || /^imf_ngdp_rpch_usa_/i.test(r.id)));
-  const oecdCliEa = wrap(pickLatest(rows, (r) => /^oecd_cli_(ea20|ea19|eur)_/i.test(r.id)));
+  // The OECD publishes no indicator for the euro area: this one covers its four major European countries, the United Kingdom included.
+  const oecdCliG4e = wrap(pickLatest(rows, (r) => /^oecd_cli_g4e_/i.test(r.id)));
   const wtiUsd = wrap(pickLatest(rows, (r) => /^eia_wti_/i.test(r.id)));
   const btcUsd = wrap(pickLatest(rows, (r) => /^cg_btc_usd_/i.test(r.id)));
 
@@ -166,7 +167,7 @@ export function buildMacroFeatures(db, { asOf = null } = {}) {
     us_unemployment_pct: unrate,
     gdp_growth_ea_pct: gdpEa,
     gdp_growth_us_pct: gdpUs,
-    oecd_cli_ea: oecdCliEa,
+    oecd_cli_g4e: oecdCliG4e,
     wti_crude_usd: wtiUsd,
     dxy_broad_index: dxyBroad,
     fx_eur_usd: fxEurUsd,
