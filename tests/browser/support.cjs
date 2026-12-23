@@ -28,6 +28,10 @@ async function audit(page, { families = null } = {}) {
   const issues = [];
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   if (overflow > 1) issues.push(`overflow ${overflow}px`);
+  // On a phone, a table that does not fit becomes one card per row (92-table-export.js). Only the grids keep a sideways scroll: they are read in both directions.
+  const cut = await page.evaluate(() => (window.innerWidth > 640 ? [] : [...document.querySelectorAll('.c-table-wrap:not(.c-month-grid) > table.c-table')].map((table) => table.parentElement).filter((wrap) => wrap.scrollWidth > wrap.clientWidth + 1)
+    .map((wrap) => wrap.getAttribute('aria-label') || 'table')));
+  if (cut.length) issues.push(`tables cut on a phone: ${cut.join(', ')}`);
   // The status bar stays at the bottom of the screen and covers half a line there: scrolling frees it, axe does not know.
   await page.addStyleTag({ content: '.c-footer{position:static!important}' });
   await page.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });

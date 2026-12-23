@@ -129,6 +129,11 @@ export const APP_CSS = `
     .c-nav a[aria-current="page"]::before { content:""; position:absolute; z-index:1; left:24px; top:7px; bottom:7px; width:2px; background:var(--brand-keel); }
     .l-content { min-width:0; display:flex; flex-direction:column; }
     @media (max-width:1240px) { .c-find { min-width:0; } .c-find > span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; } .c-find { padding:0 6px; } }
+    /* Sans clavier, le raccourci ne dit rien : le bouton montre son nom. */
+    @media (max-width:640px), (hover:none) and (pointer:coarse) {
+      .c-find { padding:0 11px; } .c-find kbd { display:none; }
+      .c-find > span { position:static; width:auto; height:auto; overflow:visible; clip-path:none; }
+    }
     @media (max-width:980px) {
       .l-shell { grid-template-columns:minmax(0,1fr); }
       .c-burger { display:grid; } .c-brand { width:auto; }
@@ -324,6 +329,19 @@ export const APP_CSS = `
       .c-dashboard-table td, .c-dashboard-table td.is-num { padding:4px 14px; border:0; text-align:left; white-space:normal; }
       .c-dashboard-table td::before { content:attr(data-label); display:block; margin-bottom:2px; font-family:var(--font-ui); font-size:12px; color:var(--text-low); }
       .c-dashboard-table .c-dash-price__meta { max-width:none; margin-left:0; text-align:left; }
+    }
+
+    /* Petit écran : un tableau trop large se lit ligne par ligne (classe posée par 92-table-export.js, seulement s'il déborde). */
+    @media (max-width: 640px) {
+      .c-table--cards, .c-table--cards tbody { display:block; width:100%; }
+      .c-table--cards thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+      .c-table--cards tbody tr { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px 14px; padding:12px 14px; border-bottom:1px solid var(--line-subtle); }
+      .c-table--cards tbody tr:last-child { border-bottom:0; }
+      .c-table--cards tbody :is(th, td), .c-table--cards tbody td.is-num { display:block; min-width:0; padding:0; border:0; text-align:left; white-space:normal; overflow-wrap:anywhere; }
+      .c-table--cards tbody [data-wide], .c-table--cards tbody [colspan] { grid-column:1 / -1; }
+      .c-table--cards tbody [data-label]::before { content:attr(data-label); display:block; margin-bottom:1px; font-family:var(--font-ui); font-size:12px; font-weight:400; color:var(--text-low); }
+      .c-table--cards tbody [data-label]:empty { display:none; }
+      .c-table--cards tbody .c-chip { white-space:normal; }
     }
 
     /* --- Graphiques --- */
