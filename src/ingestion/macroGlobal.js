@@ -1,5 +1,4 @@
 import { conditionalFetchText } from './httpCache.js';
-import { consumeProviderQuota } from './providerQuota.js';
 import { bulkUpsertMacroSignals } from './batchPool.js';
 
 /**
@@ -305,7 +304,6 @@ export async function fetchGlobalMacroBundle({
     if (!allowed(providerId)) return;
     tasks.push((async () => {
       try {
-        if (db) consumeProviderQuota(db, providerId, { now: now() });
         const rows = await fn();
         items.push(...rows);
       } catch (err) {
@@ -317,7 +315,7 @@ export async function fetchGlobalMacroBundle({
   pushTask('world_bank', async () => {
     const base = config.worldBankApiBase || 'https://api.worldbank.org/v2';
     const res = await conditionalFetchText({
-      db, providerId: 'world_bank',
+      db, providerId: 'world_bank', quota: true,
       url: `${base}/country/EMU;USA;FRA;DEU/indicator/NY.GDP.MKTP.KD.ZG?format=json&per_page=100`,
       ttlMs: 24 * 3600_000, fetchImpl, timeoutMs, now,
     });
@@ -327,8 +325,8 @@ export async function fetchGlobalMacroBundle({
   pushTask('ny_fed_markets', async () => {
     const base = config.nyFedApiBase || 'https://markets.newyorkfed.org/api';
     const [sofrRes, effrRes] = await Promise.all([
-      conditionalFetchText({ db, providerId: 'ny_fed_markets', url: `${base}/rates/secured/sofr/last/5.json`, ttlMs: 3600_000, fetchImpl, timeoutMs, now }),
-      conditionalFetchText({ db, providerId: 'ny_fed_markets', url: `${base}/rates/unsecured/effr/last/5.json`, ttlMs: 3600_000, fetchImpl, timeoutMs, now }),
+      conditionalFetchText({ db, providerId: 'ny_fed_markets', quota: true, url: `${base}/rates/secured/sofr/last/5.json`, ttlMs: 3600_000, fetchImpl, timeoutMs, now }),
+      conditionalFetchText({ db, providerId: 'ny_fed_markets', quota: true, url: `${base}/rates/unsecured/effr/last/5.json`, ttlMs: 3600_000, fetchImpl, timeoutMs, now }),
     ]);
     return [
       ...parseNyFedRatesJson(sofrRes.text, { expectedType: 'SOFR' }).slice(0, 1),
@@ -339,7 +337,7 @@ export async function fetchGlobalMacroBundle({
   pushTask('imf_sdmx', async () => {
     const base = config.imfApiBase || 'https://www.imf.org/external/datamapper/api/v1';
     const res = await conditionalFetchText({
-      db, providerId: 'imf_sdmx',
+      db, providerId: 'imf_sdmx', quota: true,
       url: `${base}/NGDP_RPCH/USA/FRA/DEU/EUR/CHN/JPN`,
       ttlMs: 24 * 3600_000, fetchImpl, timeoutMs, now,
     });
@@ -349,7 +347,7 @@ export async function fetchGlobalMacroBundle({
   pushTask('bis_stats', async () => {
     const base = config.bisApiBase || 'https://stats.bis.org/api/v2/data/dataflow/BIS';
     const res = await conditionalFetchText({
-      db, providerId: 'bis_stats',
+      db, providerId: 'bis_stats', quota: true,
       url: `${base}/WS_CBP/1.0/M.US+XM+GB+JP+CH?lastNObservations=1&format=csv`,
       ttlMs: 12 * 3600_000, fetchImpl, timeoutMs, now,
     });
@@ -359,7 +357,7 @@ export async function fetchGlobalMacroBundle({
   pushTask('oecd_sdmx', async () => {
     const base = config.oecdApiBase || 'https://sdmx.oecd.org/public/rest/data';
     const res = await conditionalFetchText({
-      db, providerId: 'oecd_sdmx',
+      db, providerId: 'oecd_sdmx', quota: true,
       url: `${base}/OECD.SDD.STES,DSD_STES@DF_CLI/.M.LI...AA...H?lastNObservations=1&format=csvfilewithlabels`,
       ttlMs: 12 * 3600_000, fetchImpl, timeoutMs, now,
     });
@@ -369,7 +367,7 @@ export async function fetchGlobalMacroBundle({
   pushTask('coingecko_public', async () => {
     const base = config.coingeckoApiBase || 'https://api.coingecko.com/api/v3';
     const res = await conditionalFetchText({
-      db, providerId: 'coingecko_public',
+      db, providerId: 'coingecko_public', quota: true,
       url: `${base}/simple/price?ids=bitcoin,ethereum&vs_currencies=usd,eur&include_24hr_change=true`,
       ttlMs: 15 * 60_000, fetchImpl, timeoutMs, now,
     });

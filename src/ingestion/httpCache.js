@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { recordProviderCall } from './providerMetrics.js';
+import { consumeProviderQuota } from './providerQuota.js';
 
 /**
  * Cache HTTP conditionnel persistant (ETag / Last-Modified / 304 Not Modified) avec :
@@ -178,6 +179,7 @@ export async function conditionalFetchText({
   allowStaleOnError = true,
   now = () => new Date(),
   bypassFresh = false,
+  quota = false, // true: the call counts in the quota of the provider. An answer read from the cache costs nothing.
 } = {}) {
   const nowDate = now();
   const canCache = Boolean(db && hasCacheTable(db) && providerId && ttlMs > 0);
@@ -317,6 +319,7 @@ export async function conditionalFetchText({
     throw lastError || new Error(`Connection unavailable (${providerId || 'source'}).`);
   };
 
+  if (quota) consumeProviderQuota(db, providerId, { now: nowDate });
   const promise = execute();
   inFlightRequests.set(flightKey, promise);
   try {

@@ -1,6 +1,5 @@
 import { isValidCivilDate } from '../engine/marketQuotes.js';
 import { conditionalFetchText } from './httpCache.js';
-import { consumeProviderQuota } from './providerQuota.js';
 
 /**
  * Connecteur officiel Eurostat Dissemination API 1.0 (format JSON-stat 2.0).
@@ -180,11 +179,11 @@ export async function fetchEurostatMacroSeries({
   const failed = [];
   for (const spec of series) {
     try {
-      consumeProviderQuota(db, 'eurostat');
       const url = buildEurostatUrl(spec, { baseUrl, sinceTimePeriod });
       const res = await conditionalFetchText({
         db,
         providerId: 'eurostat',
+        quota: true,
         url,
         ttlMs,
         fetchImpl,

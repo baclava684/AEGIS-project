@@ -160,7 +160,7 @@ export const PROVIDER_CATALOG = Object.freeze([
     pricing: 'public',
     coverage: 'Volatility (VIX), credit spreads (HY/IG OAS), 10Y−2Y slope, Fed Funds, US employment and inflation.',
     delay: 'Daily or monthly depending on the series (one business day of delay on some series).',
-    quota_note: 'Local conditional HTTP cache (6 h); politeness cap 5/min, 120/day.',
+    quota_note: 'Local conditional HTTP cache (6 h); politeness cap 15/min, 120/day.',
     license_note: 'St. Louis Fed public data / check ICE BofA third-party rights before redistribution.',
     integration_status: 'integrated',
     sources: ['macro_fred'],

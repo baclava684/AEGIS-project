@@ -11,7 +11,8 @@ export const PROVIDER_QUOTA_LIMITS = Object.freeze({
   eodhd: { minute: null, hour: null, day: 20, label: 'EODHD (free: 20/day, 1 yr adjusted EOD)' },
   fmp: { minute: null, hour: null, day: 250, label: 'FMP (free: ~250/day, indicative)' },
   stooq: { minute: null, hour: null, day: 100, label: 'Stooq (strict daily quota since 2026)' },
-  fred: { minute: 5, hour: null, day: 120, label: 'Public FRED CSV (no key, local politeness: 5/min, 120/day)' },
+  // One collection asks for 12 series in a row, one call each, then nothing for 6 h.
+  fred: { minute: 15, hour: null, day: 120, label: 'Public FRED CSV (no key, local politeness: 15/min, 120/day)' },
   us_treasury: { minute: 5, hour: null, day: 60, label: 'US Treasury CSV (no key, local politeness: 5/min, 60/day)' },
   eurostat: { minute: 5, hour: null, day: 120, label: 'Eurostat JSON-stat 2.0 (no key, local politeness: 5/min, 120/day)' },
   world_bank: { minute: 5, hour: null, day: 60, label: 'World Bank API v2 (no key, local politeness: 5/min, 60/day)' },
