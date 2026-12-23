@@ -610,7 +610,7 @@ paths:
       summary: Latest walk-forward validation of the forecast model (real history)
       description: Market model forecasts replayed point-in-time and resolved at 90 days — P10–P90 coverage, Brier, skill score, pinball loss, calibrated interval scale and median bias, per-stock detail. validation null if never run.
       responses:
-        '200': { description: "validation (summary, details.summary, details.per_ticker) or null" }
+        '200': { description: "validation (summary, skill_demonstrated, details.summary, details.per_ticker) or null" }
   /api/v1/macro/series:
     get:
       summary: Catalog of official macro series (ECB, Eurostat, OECD) with latest observation

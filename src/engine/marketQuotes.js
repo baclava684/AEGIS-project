@@ -64,6 +64,11 @@ export function marketSchedule(ticker) {
   return suffix ? (MARKET_SCHEDULES[suffix] || null) : null;
 }
 
+/** ISO 4217 currency a filing declares in its source (`live:<esef|sec>:<CURRENCY>:<id>`), or null when none is declared. */
+export function filingCurrency(source) {
+  return /^live:(?:esef|sec):([A-Z]{3})(?::|$)/.exec(String(source || ''))?.[1] ?? null;
+}
+
 export function isDemoSource(value) {
   return /^seed:|(?:^|[/: _-])demo(?:[/: _-]|$)|(?:dé|de)monstration/i.test(String(value || '').trim());
 }
