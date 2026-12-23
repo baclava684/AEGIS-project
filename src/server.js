@@ -170,10 +170,16 @@ function retryVaultSync(ctx, delayMs = 35_000) {
 }
 
 /**
+ * Time given to a running job at shutdown. `docker stop` kills the process after 10 s: a longer wait would end every stop during a collection
+ * with a kill, without closing the database. An interrupted job starts again at the next launch.
+ */
+export const JOB_GRACE_MS = 6_000;
+
+/**
  * Drain bootstrap, HTTP handlers and jobs (including timed-out handlers) before closing SQLite.
  * `jobGraceMs` : une collecte réseau peut durer 15 min ; passé ce délai elle est interrompue et reprendra au démarrage suivant.
  */
-export async function shutdownServer(server, ctx, { timeoutMs = 30_000, jobGraceMs = timeoutMs * 0.8 } = {}) {
+export async function shutdownServer(server, ctx, { timeoutMs = 30_000, jobGraceMs = JOB_GRACE_MS } = {}) {
   ctx.shuttingDown = true;
   ctx.scheduler.stop();
   ctx.bootstrapAbort?.abort(); // une première synchronisation s'arrête entre deux notes, elle reprendra au prochain démarrage

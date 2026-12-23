@@ -2,6 +2,8 @@
 .gitignore
 .github
 node_modules
+desktop
+tests
 coverage
 dist
 .env

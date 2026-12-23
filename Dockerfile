@@ -10,7 +10,8 @@
 #     -e SESSION_SECRET="$(openssl rand -hex 32)" \
 #     -e DEFAULT_ADMIN_API_KEY="$(openssl rand -hex 32)" \
 #     -v aegis-data:/app/data aegis
-FROM node:22-bookworm-slim
+# Exact version and content: the same commit always gives the same image. Dependabot proposes the next one (.github/dependabot.yml).
+FROM node:22.24.0-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298
 
 WORKDIR /app
 
@@ -26,8 +27,9 @@ COPY package.json package-lock.json ./
 # No runtime dependency: the development tools are not needed in the image.
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 
+# The program belongs to root: the application can only write in its volume. `docker run --read-only` works too.
 COPY . .
-RUN mkdir -p /app/data && chown -R node:node /app
+RUN mkdir -p /app/data && chown node:node /app/data
 
 USER node
 EXPOSE 3000
