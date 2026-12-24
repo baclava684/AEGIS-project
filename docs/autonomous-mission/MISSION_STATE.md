@@ -23,7 +23,7 @@
 
 ## Current phase
 
-Eighth cycle. `main` is at `9bc4a35`. To merge when green: PR 108.
+Eighth cycle. `main` is at `63773f9`. No pull request of the mission is open.
 
 - **Waiting for the owner:** nothing.
 - Never run the browser checks and the full test suite at the same time: three tests fail from the load alone.
