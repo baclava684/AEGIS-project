@@ -9,6 +9,7 @@ import { fetchHouseClerkCatalog } from './houseClerk.js';
 import { createExtraProviderAdapters } from './extraAdapters.js';
 import { consumeProviderQuota } from './providerQuota.js';
 import { recordProviderCall } from './providerMetrics.js';
+import { countedFetch } from './countedFetch.js';
 import { fetchGlobalMacroBundle } from './macroGlobal.js';
 import { fetchPolygonQuote, fetchEiaEnergyMacro } from './extraMarketAdapters.js';
 /**
@@ -28,6 +29,7 @@ import { createInsiderAdapter } from './insider.js';
 import { fetchAmfPublications } from './amf.js';
 import { fetchMacroSeries } from './macroSeries.js';
 import { fetchQuoteHistory } from './quoteHistory.js';
+import { withLastClose } from './yahooLastClose.js';
 import { assessHistory, parseYahooSplits, yahooSessionDate } from './historyQuality.js';
 import { buildUniverse, discoverParisIssuers, validateYahooSymbol } from './universe.js';
 import { fetchFollowedEsef } from './esefFollowed.js';
@@ -171,7 +173,7 @@ export function parseYahooChart(payload, ticker, sourceName = 'quotes_fallback')
       throw new Error(`Unreadable JSON response for ${ticker}`);
     }
   }
-  const result = data?.chart?.result?.[0];
+  const result = withLastClose(data?.chart?.result?.[0]);
   if (!result) {
     throw new Error(`No price data for ${ticker}`);
   }
@@ -197,7 +199,8 @@ export function parseYahooChart(payload, ticker, sourceName = 'quotes_fallback')
   };
   return {
     ticker,
-    date: requireQuoteDate(new Date(epoch * 1000).toISOString().slice(0, 10), ticker),
+    // In the time of the exchange: Sydney opens at 23:00 UTC the day before.
+    date: requireQuoteDate(yahooSessionDate(epoch, meta.exchangeTimezoneName), ticker),
     open: idx >= 0 ? scale(quote.open?.[idx]) : null,
     high: idx >= 0 ? scale(quote.high?.[idx]) : null,
     low: idx >= 0 ? scale(quote.low?.[idx]) : null,
@@ -488,7 +491,7 @@ export function parseYahooHistory(payload, ticker, { sourceName = 'yahoo:history
   if (typeof payload === 'string') {
     try { data = JSON.parse(payload); } catch { throw new Error(`Unreadable Yahoo history for ${ticker}.`); }
   }
-  const result = data?.chart?.result?.[0];
+  const result = withLastClose(data?.chart?.result?.[0]);
   if (!result || !Array.isArray(result.timestamp)) {
     throw new Error(`Empty Yahoo history for ${ticker}.`);
   }
@@ -620,7 +623,8 @@ export function parseEcbExrCsv(text) {
  * - actualités : trois flux RSS indépendants.
  * - macro : BCE Data Portal (taux de référence officiels), puis Frankfurter (republication BCE), sans clé.
  */
-export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecret = null }) {
+export function createLiveAdapters({ db, config, fetchImpl: rawFetch = fetch, resolveSecret = null }) {
+  const fetchImpl = countedFetch(db, rawFetch);
   // Détection de sociétés dans les actualités : liste de suivi seulement (les noms abrégés de l'univers
   // élargi produiraient des faux positifs).
   const companies = db.prepare('SELECT ticker, name, sector, aliases_json FROM companies WHERE watchlist = 1').all();
@@ -809,7 +813,7 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
     // Séries macro officielles (BCE, Eurostat, OCDE) : historique complet au premier passage.
     macro_series: () => {
       const has = db.prepare('SELECT 1 FROM macro_observations WHERE series_id = ? LIMIT 1');
-      return fetchMacroSeries({ fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 30_000), hasHistory: (id) => has.get(id) !== undefined });
+      return fetchMacroSeries({ fetchText, fetchImpl: countedFetch(db, rawFetch, () => 'macro_official'), timeoutMs: Math.max(timeoutMs, 30_000), hasHistory: (id) => has.get(id) !== undefined });
     },
     // Référentiel : LEI (GLEIF) et FIGI (OpenFIGI) des sociétés dont l'ISIN est connu.
     reference_identifiers: async () => {

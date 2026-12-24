@@ -4,6 +4,8 @@ import { listStrategies } from './strategies.js';
 import { httpError } from '../errors.js';
 import { addCalendarDays, filingCurrency, marketDate, hasVerifiedClose, isDemoSource } from './marketQuotes.js';
 import { countDemoRows, countUnverifiedLegacyRows } from '../db/demoData.js';
+import { readable } from './readable.js';
+import { bySeverity, latestMacros } from './macroSnapshot.js';
 
 export const BANNED_PLATITUDES = [
   'remains to be seen',
@@ -120,7 +122,8 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
   const recos = db.prepare("SELECT * FROM recommendations WHERE status = 'en_cours' AND julianday(created) <= julianday(?) ORDER BY julianday(created) DESC").all(nowIso);
   const strategies = listStrategies(db);
   const news = db.prepare('SELECT * FROM news WHERE date BETWEEN ? AND ? AND julianday(created) <= julianday(?) ORDER BY date DESC LIMIT 10').all(weekStart, today, nowIso);
-  const macros = db.prepare('SELECT * FROM macro_signals WHERE julianday(created) <= julianday(?) ORDER BY severity DESC LIMIT 5').all(nowIso);
+  // An old figure judged severe would otherwise stay "the latest" for ever.
+  const macros = latestMacros(db, nowIso).sort(bySeverity).slice(0, 5);
   const lessons = db.prepare('SELECT * FROM lessons WHERE date BETWEEN ? AND ? ORDER BY date DESC LIMIT 10').all(weekStart, today);
   const scorecard = await computeCalibrationScorecard(db, vault, { now, timezone });
   const downSources = Array.isArray(sourcesHealth?.sourcesDown) ? sourcesHealth.sourcesDown : [];
@@ -186,7 +189,7 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
     const div = latestDividend.get(co.ticker, today, nowIso);
     const relevantNews = news.find((n) => { try { return JSON.parse(n.tickers_json || '[]').includes(co.ticker); } catch { return false; } });
     const quoteLabel = quote && isDemoSource(quote.source) ? 'demo (fictitious)' : quote && hasVerifiedClose(quote, { now }) ? 'attested close' : 'recorded, not attested';
-    const quoteText = quote ? `The latest price (${quoteLabel}) is **${quote.close} ${co.currency}**, dated ${quote.date} (source: ${quote.source}). It must not be mistaken for a real-time quote if the date is old.` : 'No usable price is recorded for this company as of the report date; no substitute value is used.';
+    const quoteText = quote ? `The latest price (${quoteLabel}) is **${readable(quote.close)} ${co.currency}**, dated ${quote.date} (source: ${quote.source}). It must not be mistaken for a real-time quote if the date is old.` : 'No usable price is recorded for this company as of the report date; no substitute value is used.';
     const earnText = earn ? `The latest publication in the database is ${earn.period}, dated ${earn.date_publication} (source: ${earn.source}); revenue ${amount(earn.revenue, earn.source)}, EBIT margin ${display(earn.ebit_margin_pct, ' %')}, FCF ${amount(earn.fcf, earn.source)} and guidance “${earn.guidance || 'not disclosed'}”.` : 'No dated earnings publication is available in the database for this company.';
     const forecastText = fc ? `Forecast ${fc.id}, issued on ${fc.issued_at.slice(0, 10)} with target date ${fc.target_date}, gives P10 ${fc.p10}, P50 ${fc.p50} and P90 ${fc.p90} ${co.currency}, with a confidence of ${fc.confidence}. This is a model estimate, not an observed result.` : 'No open forecast is available: no P10, P50 or P90 target is invented.';
     const recommendationText = rec ? `The recorded recommendation is “${displayValue(rec.action)}” with a conviction of ${rec.conviction}; its invalidation level is ${rec.invalidation_level} and its review date is ${rec.review_date}.` : 'No associated active recommendation is available; no substitute advice or invalidation level is created.';
@@ -221,7 +224,7 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
     const isDemo = s.methodology?.demo_data || /seed:/i.test(s.source || '');
     return `- **${s.name}**: ${kind}${isDemo ? ' — demo data' : ''}${s.methodology?.selection_unverified_data ? ' — selection provenance to be checked' : ''}; period ${s.period || 'not provided'}; CAGR ${display(s.cagr, ' %')}; volatility ${display(s.volatility, ' %')}; drawdown ${display(s.max_drawdown, ' %')}.`;
   }).join('\n') || '- No strategy recorded.';
-  const macroLines = macros.map((m) => `- ${m.indicator}: ${display(m.value, ` ${m.unit || ''}`)}; period ${m.period}; source ${m.source}; internal severity ${m.severity}.`).join('\n') || '- No macro indicator recorded.';
+  const macroLines = macros.map((m) => `- ${m.indicator}: ${display(Number.isFinite(m.value) ? Number(m.value.toFixed(4)) : m.value, ` ${m.unit || ''}`)}; period ${m.period}; source ${m.source}; internal severity ${m.severity}.`).join('\n') || '- No macro indicator recorded.';
   const newsLines = news.map((n) => `- ${n.date} — ${n.title} (source: ${n.source}).`).join('\n') || '- No news collected for the period.';
   const decisionTable = decisionRows.map((r) => `| ${table(r.ticker)} | ${table(r.name)} | ${table(displayValue(r.action))} | ${table(r.conviction)} | ${r.p50 === null ? table(null) : `${table(r.p50)} ${table(r.currency)}`} | ${table(r.target_date)} | ${table(r.invalidation)} |`).join('\n') || '| Missing data | No company | — | — | — | — | — |';
   const riskLines = risks.map((r) => `- **${r.ticker}**: ${r.description}; model probability ${r.probability === null ? 'not provided' : `${Number((r.probability * 100).toFixed(1))} %`}; impact ${r.impact || 'not provided'}; invalidation: ${r.invalidation || 'not provided'}.`).join('\n') || '- No structured risk from an active recommendation is recorded.';
