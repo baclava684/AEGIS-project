@@ -60,6 +60,7 @@
     "discover": "node scripts/discover.js",
     "check:browser": "node scripts/check-browser.js",
     "check:secrets": "node scripts/check-secrets.js",
+    "check:sources": "node scripts/check-sources.js",
     "oss:registry": "node scripts/oss-registry-refresh.js",
     "bootstrap:real": "node scripts/bootstrap-real.js",
     "research:alpha158": "node scripts/research-alpha158.js",
