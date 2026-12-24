@@ -7,16 +7,32 @@ export const macroSeriesKey = (id) => String(id).replace(/_\d{4}(?:-[A-Z]?\d{1,2
  */
 export const NOT_A_PROJECTION = "NOT (id LIKE 'imf!_%' ESCAPE '!' AND substr(period, 1, 4) > ?)";
 
-/** Latest observation of each series: a series whose label changed must not appear twice. */
-export function latestBySeries(rows) {
+function latestBy(rows, keyOf) {
   const latest = new Map();
   for (const r of rows) {
-    const key = macroSeriesKey(r.id);
-    const previous = latest.get(key);
-    if (!previous || String(r.period) > String(previous.period)) latest.set(key, r);
+    const previous = latest.get(keyOf(r));
+    if (!previous || String(r.period) > String(previous.period)) latest.set(keyOf(r), r);
   }
-  return rows.filter((r) => latest.get(macroSeriesKey(r.id)) === r);
+  return rows.filter((r) => latest.get(keyOf(r)) === r);
 }
+
+/** Latest observation of each series: a series whose label changed must not appear twice. */
+export const latestBySeries = (rows) => latestBy(rows, (r) => macroSeriesKey(r.id));
+
+/**
+ * The macro figures known at a moment: the latest observation of each series. Every collection adds one row per period, every working day for interest rates: all the rows
+ * together describe the past months, not the situation.
+ * @param {import('node:sqlite').DatabaseSync} db
+ * @param {string} nowIso nothing recorded later is read
+ * @returns {any[]} rows of `macro_signals`, in the order of their arrival
+ */
+export function latestMacros(db, nowIso) {
+  const rows = db.prepare(`SELECT * FROM macro_signals WHERE ${NOT_A_PROJECTION} AND julianday(created) <= julianday(?) ORDER BY rowid`).all(nowIso.slice(0, 4), nowIso);
+  return latestBy(latestBySeries(rows), (r) => r.indicator);
+}
+
+/** The most severe first; the label decides between equals, so that the order does not depend on the arrival. */
+export const bySeverity = (a, b) => b.severity - a.severity || a.indicator.localeCompare(b.indicator);
 
 /**
  * Synthèse des derniers signaux macroéconomiques stockés localement (`macro_signals`).

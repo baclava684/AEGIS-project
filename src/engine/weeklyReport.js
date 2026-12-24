@@ -5,6 +5,7 @@ import { httpError } from '../errors.js';
 import { addCalendarDays, filingCurrency, marketDate, hasVerifiedClose, isDemoSource } from './marketQuotes.js';
 import { countDemoRows, countUnverifiedLegacyRows } from '../db/demoData.js';
 import { readable } from './readable.js';
+import { bySeverity, latestMacros } from './macroSnapshot.js';
 
 export const BANNED_PLATITUDES = [
   'remains to be seen',
@@ -121,9 +122,8 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
   const recos = db.prepare("SELECT * FROM recommendations WHERE status = 'en_cours' AND julianday(created) <= julianday(?) ORDER BY julianday(created) DESC").all(nowIso);
   const strategies = listStrategies(db);
   const news = db.prepare('SELECT * FROM news WHERE date BETWEEN ? AND ? AND julianday(created) <= julianday(?) ORDER BY date DESC LIMIT 10').all(weekStart, today, nowIso);
-  // The latest period of each indicator, then the most severe ones: an old figure judged severe would otherwise stay "the latest" for ever.
-  const macros = db.prepare(`SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY indicator ORDER BY period DESC, julianday(created) DESC) AS recency
-    FROM macro_signals WHERE julianday(created) <= julianday(?)) WHERE recency = 1 ORDER BY severity DESC, indicator LIMIT 5`).all(nowIso);
+  // An old figure judged severe would otherwise stay "the latest" for ever.
+  const macros = latestMacros(db, nowIso).sort(bySeverity).slice(0, 5);
   const lessons = db.prepare('SELECT * FROM lessons WHERE date BETWEEN ? AND ? ORDER BY date DESC LIMIT 10').all(weekStart, today);
   const scorecard = await computeCalibrationScorecard(db, vault, { now, timezone });
   const downSources = Array.isArray(sourcesHealth?.sourcesDown) ? sourcesHealth.sourcesDown : [];
