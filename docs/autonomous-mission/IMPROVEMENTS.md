@@ -86,3 +86,4 @@
 | Performance | Forecasts page: only what it shows | 2,295 → 88 kB, same text | 158 |
 | Data | European report without figures downloaded once in three months | Every day, 20 MB each | 159 |
 | Performance | Resolved forecasts read once, latest decision searched once per stock | 48 stocks, eleven months: home page 1,593 → 109 ms, Forecasts page 1,586 → 156 ms, forecasts of an evening 39.6 → 5.9 s; command center 385 → 17 ms with 8 stocks | 160 |
+| Performance | Notes already up to date are not touched by the synchronisation | Eleven months, nothing new: 3,315 → 809 ms every five minutes, and 8,000 fewer lock files each time | 161 |

@@ -93,3 +93,4 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [158](https://github.com/baclava684/AEGIS-project/pull/158) | The Forecasts page receives 88 kB instead of 2.3 MB | Merged by the reviewing session, every check green |
 | [159](https://github.com/baclava684/AEGIS-project/pull/159) | A European report without usable figures is downloaded once, not every day | Merged `dba68e0` |
 | [160](https://github.com/baclava684/AEGIS-project/pull/160) | Home page, forecasts and command center no longer slow down with the months of use | Merged `dce354a` |
+| [161](https://github.com/baclava684/AEGIS-project/pull/161) | Synchronising the notes no longer touches those already up to date | Open, merged once green |
