@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createAppContext } from '../src/app.js';
 import { createHttpServer } from '../src/server.js';
 
-/** Every route of openapi.yaml, which check:contracts keeps complete. */
+/** Every route of openapi.yaml, which tests/78 keeps complete. */
 function documentedRoutes() {
   const routes = []; let inPaths = false; let current = null;
   for (const line of fs.readFileSync(new URL('../openapi.yaml', import.meta.url), 'utf8').split('\n')) {

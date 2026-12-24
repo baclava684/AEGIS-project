@@ -24,7 +24,7 @@ test('Every reason is written in both languages', () => {
   const source = fs.readFileSync(new URL('../src/scheduler/jobReasons.js', import.meta.url), 'utf8');
   const codes = [...new Set([...source.matchAll(/'([a-z]+_[a-z_]+)'/g)].map((m) => m[1]))]
     .filter((code) => !['insufficient_history', 'skipped_insufficient_verified_history', 'waiting_for_data'].includes(code)); // statuses that are read, not reasons
-  assert.equal(codes.length, 15, codes.join());
+  assert.equal(codes.length, 16, codes.join());
   assert.ok(Object.keys(I18N_CATALOG).length >= 2);
   for (const code of [...codes, 'failed']) for (const [locale, texts] of Object.entries(I18N_CATALOG)) assert.ok(texts[`reason.${code}`], `${locale} ${code}`);
 });

@@ -17,6 +17,7 @@ export function degradedReasons(detailsJson) {
     .filter(([, items]) => items.length).map(([code, items]) => ({ code, items }));
   const counted = [
     ['stocks_failed', countOf(d.failed_tickers) + countOf(d.failed)],
+    ['stocks_stopped', countOf(d.stopped_tickers)],
     ['series_failed', countOf(d.failed_series)],
     ['price_awaited', countOf(d.pending)],
     ['notes_waiting', countOf(d.pending_writes) + countOf(d.vault_pending)],

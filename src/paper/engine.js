@@ -13,6 +13,7 @@ import { affordableBuyQuantity, simulateFill, triggeredPrice } from '../engine/s
 import { addCalendarDays, exchangeOf, isUntrustedSource, marketDate } from '../engine/marketQuotes.js';
 import { isTradingDay, tradingDaysBetween } from '../engine/exchangeCalendar.js';
 import { purchaseTax, purchaseTaxListOutdated } from '../engine/purchaseTax.js';
+import { stoppedStocks } from '../engine/stoppedStocks.js';
 import { zonedParts } from '../scheduler/calendar.js';
 import { assessExposure, drawdownPct, evaluateOrder, protectionFor } from '../risk/engine.js';
 import { currentPolicy } from '../risk/policy.js';
@@ -427,6 +428,9 @@ function processSession(db, pf, session, policy, at) {
   if (protection.changed) applyProtection(db, pf, protection.state, { actor: 'risk-engine', reason: `drawdown ${protection.drawdown_pct?.toFixed(2)} % ≥ ${policy.max_drawdown_pct} %`, at });
 }
 
+/** Stocks held, or waiting for an order. @param {Database} db @param {string} portfolioId */
+const tickersOf = (db, portfolioId) => /** @type {Array<{ ticker: string }>} */ (db.prepare(`SELECT ticker FROM paper_positions WHERE portfolio_id = ? UNION SELECT ticker FROM paper_orders WHERE portfolio_id = ? AND status IN ('accepted', 'partially_filled')`).all(portfolioId, portfolioId)).map((r) => r.ticker);
+
 /**
  * Traite toutes les séances closes et disponibles ; idempotent et reprenable.
  * @param {Database} db
@@ -439,11 +443,12 @@ export function processPortfolio(db, { now = new Date(), maxSessions = 400, befo
   let sessions = 0;
   /** @type {string[]} */
   let waiting = [];
+  // A stock that has stopped trading will not get its bar: waiting for it would delay the orders of all the others.
+  const stopped = new Set(stoppedStocks(db, tickersOf(db, pf0.id)).map((stock) => stock.ticker));
   for (let date = addCalendarDays(pf0.last_session, 1); date <= final && sessions < maxSessions; date = addCalendarDays(date, 1)) {
     if (!isTradingDay('PA', date)) continue;
     const { policy } = currentPolicy(db);
-    const tickers = /** @type {Array<{ ticker: string }>} */ (db.prepare(`SELECT ticker FROM paper_positions WHERE portfolio_id = ? UNION SELECT ticker FROM paper_orders WHERE portfolio_id = ? AND status IN ('accepted', 'partially_filled')`).all(pf0.id, pf0.id)).map((r) => r.ticker);
-    const missing = tickers.filter((ticker) => !db.prepare('SELECT 1 FROM quotes_daily WHERE ticker = ? AND date >= ? AND close > 0 LIMIT 1').get(ticker, date));
+    const missing = tickersOf(db, pf0.id).filter((ticker) => !stopped.has(ticker) && !db.prepare('SELECT 1 FROM quotes_daily WHERE ticker = ? AND date >= ? AND close > 0 LIMIT 1').get(ticker, date));
     // Barres pas encore collectées : attendre plutôt qu'expirer un ordre à tort, dans la limite de fraîcheur de la politique.
     if (missing.length && tradingDaysBetween('PA', date, final) < policy.max_data_age_sessions) { waiting = missing; break; }
     inTransaction(db, () => {
