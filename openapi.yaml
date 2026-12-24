@@ -1115,7 +1115,7 @@ paths:
     get:
       summary: "Simulated portfolio (positions, curve, costs, reconciliation)"
       responses:
-        "200": { description: "{ mode, live_trading: false, portfolio | null }. `portfolio.costs`: fees, taxes, slippage, fills, purchases_without_tax (made before taxes were counted), tax_list_outdated" }
+        "200": { description: "{ mode, live_trading: false, portfolio | null }. `portfolio.costs`: fees, taxes, slippage, fills, purchases_without_tax (made before taxes were counted), tax_list_outdated. `portfolio.splits`: stock splits applied (ticker, ex_date, ratio, quantity_before, quantity_after, cash)" }
   /api/v1/paper/portfolio:
     post:
       summary: "Open a simulated portfolio, or archive the open portfolio"
