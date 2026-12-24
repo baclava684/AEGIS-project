@@ -52,6 +52,9 @@ const JOB_SOURCES = Object.freeze({
 });
 
 /** Libellé `source` persisté par adaptateur de taux de change (tous publient les taux de référence BCE). */
+/** Asked only when the source before them does not answer, or when an administrator starts a backfill: never having been asked is their normal state. */
+const STANDBY_SOURCES = new Set(['quotes_fallback', 'macro_frankfurter', 'macro_global']);
+
 const MACRO_FX_SOURCE_LABELS = Object.freeze({ macro_ecb_fx: 'live:ecb-exr', macro_frankfurter: 'live:frankfurter-ecb' });
 /** Identifiant du registre fournisseurs (télémétrie provider_metrics) par adaptateur de change. */
 const MACRO_FX_PROVIDER_IDS = Object.freeze({ macro_ecb_fx: 'ecb_data_portal', macro_frankfurter: 'frankfurter' });
@@ -1255,7 +1258,7 @@ export class IngestionService {
     }
     const entries = Object.entries(out);
     const sourcesDown = entries.filter(([, v]) => v.status === 'down' || v.status === 'degraded').map(([k]) => k);
-    const sourcesUnverified = entries.filter(([, v]) => v.status === 'never_run').map(([k]) => k);
+    const sourcesUnverified = entries.filter(([k, v]) => v.status === 'never_run' && !STANDBY_SOURCES.has(k)).map(([k]) => k);
     const sourcesDisabled = entries.filter(([, v]) => v.status === 'disabled').map(([k]) => k);
     const configured = entries.filter(([, v]) => v.status !== 'disabled');
     const allDown = configured.length > 0 && configured.every(([, v]) => v.status === 'down');

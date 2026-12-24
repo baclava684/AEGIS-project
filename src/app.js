@@ -219,6 +219,11 @@ export async function createAppContext(options = {}) {
   defineSource('earnings_feed', () => Boolean(cfg.earningsFeedUrl) || Boolean(resolveSecret('fmp')));
   // SEC EDGAR exige un contact réel (User-Agent) : sans SEC_CONTACT_EMAIL, source en attente (désactivée), pas en panne.
   defineSource('insider_edgar', () => Boolean(cfg.secContactEmail));
+  // Second uses of the same keys. Without them, these sources would wait for ever for an answer to a request that is never sent, and AEGIS would never say that all is well.
+  defineSource('sec_companyfacts', () => Boolean(cfg.secContactEmail));
+  defineSource('dividends_twelve_data', () => Boolean(resolveSecret('twelve_data')));
+  defineSource('earnings_alpha_vantage', () => Boolean(resolveSecret('alpha_vantage')));
+  for (const name of ['earnings_finnhub', 'news_finnhub']) defineSource(name, () => Boolean(resolveSecret('finnhub')));
 
   const ingestion = new IngestionService({
     db,
