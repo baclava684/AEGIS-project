@@ -127,3 +127,6 @@
 - 16:52 PR 168: a file that did not change is not read again, an index that would be the same is not written again. Freeze 2.5 → 0.85 s with 48 stocks, 0.4 → 0.13 s with 8. Files and index identical. A first measure was wrong: my tool simulated a date earlier than that of the files; done again at the real date.
 - 16:52 Audit of the simulated portfolio, of the risk and of the weekly report given to a subagent (Opus, high), read only.
 - 16:55 `improvement/data-holder-filings`: Form 4 that a company files as a holder of another one.
+- 16:59 Audit of the simulated portfolio back: seven findings, all reproduced by its scripts; 250 random portfolios agree with an independent book. Five are corrected (PR 170 and the next one). Two are rules to choose, for the owner: see NEXT_ACTIONS.
+- 17:01 Checked on Yahoo: the dividend of NVIDIA of March 2024 (0.04) is now given as 0.004, after the split of June.
+- 17:04 PR 169 and 170 opened.

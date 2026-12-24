@@ -101,3 +101,5 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [166](https://github.com/baclava684/AEGIS-project/pull/166) | A backup awaited by a restoration is kept; a missing notes folder is not replaced | Merged `678b37a` from the account of the owner, not by this session |
 | [167](https://github.com/baclava684/AEGIS-project/pull/167) | Updates start again after a download cut short; settings read as they are typed | Merged `288c695` from the account of the owner, not by this session |
 | [168](https://github.com/baclava684/AEGIS-project/pull/168) | Only the notes that changed are read again: shorter freezes every five minutes | Open, waits for the owner |
+| [169](https://github.com/baclava684/AEGIS-project/pull/169) | What a company files as a holder of another one is no longer an error | Open, waits for the owner |
+| [170](https://github.com/baclava684/AEGIS-project/pull/170) | Simulated portfolio: sessions on their final prices, orders of the day of a split cancelled | Open, waits for the owner (simulation) |

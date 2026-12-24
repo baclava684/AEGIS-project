@@ -94,3 +94,5 @@
 | Reliability | The backup awaited by a restoration is kept; no empty notes folder in the place of a missing one | Reproduced, then tested | 166 |
 | Desktop | A Git lock left by a power cut no longer blocks the updates; `.env` and Settings read as typed | Reproduced, then tested | 167 |
 | Performance | Only the notes that changed are read again; an unchanged index is not written again | Longest freeze every five minutes: 2.5 → 0.85 s (48 stocks), 0.4 → 0.13 s (8 stocks); about 1.2 GB a day less written | 168 |
+| Data | Form 4 filed by a company as a holder of another one: put away, no longer an error for ever | Reproduced, then tested | 169 |
+| Simulation | A session waits for its evening prices; orders of the day of a split cancelled; a closed exchange is not awaited | History one day late: same orders, curve and reconciliation as in time | 170 |
