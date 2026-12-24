@@ -100,8 +100,8 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [165](https://github.com/baclava684/AEGIS-project/pull/165) | Alerts: a later document of the same day is no longer lost | Merged `716d22d` from the account of the owner, not by this session |
 | [166](https://github.com/baclava684/AEGIS-project/pull/166) | A backup awaited by a restoration is kept; a missing notes folder is not replaced | Merged `678b37a` from the account of the owner, not by this session |
 | [167](https://github.com/baclava684/AEGIS-project/pull/167) | Updates start again after a download cut short; settings read as they are typed | Merged `288c695` from the account of the owner, not by this session |
-| [168](https://github.com/baclava684/AEGIS-project/pull/168) | Only the notes that changed are read again: shorter freezes every five minutes | Open, waits for the owner |
-| [169](https://github.com/baclava684/AEGIS-project/pull/169) | What a company files as a holder of another one is no longer an error | Open, waits for the owner |
-| [170](https://github.com/baclava684/AEGIS-project/pull/170) | Simulated portfolio: sessions on their final prices, orders of the day of a split cancelled | Open, waits for the owner (simulation) |
+| [168](https://github.com/baclava684/AEGIS-project/pull/168) | Only the notes that changed are read again: shorter freezes every five minutes | Merged `a35362d`, approved by the owner |
+| [169](https://github.com/baclava684/AEGIS-project/pull/169) | What a company files as a holder of another one is no longer an error | Merged `c85a1bc`, approved by the owner |
+| [170](https://github.com/baclava684/AEGIS-project/pull/170) | Simulated portfolio: sessions on their final prices, orders of the day of a split cancelled | Merged `4fd4b0e`, approved by the owner |
 | [171](https://github.com/baclava684/AEGIS-project/pull/171) | AEGIS can run as a background service | Not of this session: opened by another one of the owner |
-| [172](https://github.com/baclava684/AEGIS-project/pull/172) | In the simulated portfolio, a dividend counts once | Open, waits for the owner (ADR-046, a rule to confirm) |
+| [172](https://github.com/baclava684/AEGIS-project/pull/172) | In the simulated portfolio, a dividend counts once | Merged `4c657c6`, approved by the owner |

@@ -132,3 +132,6 @@
 - 17:04 PR 169 and 170 opened.
 - 17:12 PR 172 opened. 250 random portfolios on the four open branches merged together: no gap with the independent book (8,647 fills, 1,395 dividends).
 - 17:14 PR 171 (background service) comes from another session of the owner and also used ADR-045 and the test number 230: mine became ADR-046 and 231. No file in common.
+- 17:21 The owner approves the merge of 168, 169, 170 and 172. 168 merged at once.
+- 17:25 The checks of 169 and 170 then failed: a test that I had added with 168 compared the date of a file to the exact millisecond (10 failures out of 16 here; it had passed by luck). The application is not concerned. Corrected in 169: 0 failure out of 40. Lesson: run a new test that depends on a clock or on a drive many times.
+- 17:36 to 17:46 PR 169, 170 and 172 merged one after the other, each with `main` and green. `main` `4c657c6`: same code as the assembled one tested here, delivered.
