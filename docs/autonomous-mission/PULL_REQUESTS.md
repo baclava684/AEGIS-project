@@ -90,5 +90,5 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [155](https://github.com/baclava684/AEGIS-project/pull/155) | ADR-044: the band is calibrated on all stocks together, the median is not shifted | Approved by the owner, merged `32236de` |
 | [156](https://github.com/baclava684/AEGIS-project/pull/156) | The recommendations page shows the present one of each stock | Merged `87f8c77` |
 | [157](https://github.com/baclava684/AEGIS-project/pull/157) | A late answer of the assistant no longer brings back the conversation that was left | Merged `8de4613`; the delivery works again |
-| [158](https://github.com/baclava684/AEGIS-project/pull/158) | The Forecasts page receives 88 kB instead of 2.3 MB | Open, in the queue |
-| [159](https://github.com/baclava684/AEGIS-project/pull/159) | A European report without usable figures is downloaded once, not every day | Open, in the queue |
+| [158](https://github.com/baclava684/AEGIS-project/pull/158) | The Forecasts page receives 88 kB instead of 2.3 MB | Merged by the reviewing session, every check green |
+| [159](https://github.com/baclava684/AEGIS-project/pull/159) | A European report without usable figures is downloaded once, not every day | Merged `dba68e0` |

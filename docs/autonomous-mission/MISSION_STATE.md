@@ -23,7 +23,7 @@
 
 ## Current phase
 
-Nineteenth cycle. `main` is at `1fea428`. In the queue, merged once green: 158, 159. Nothing waits for the owner.
+Nineteenth cycle. `main` is at `dba68e0`, delivered. No pull request is open. Nothing waits for the owner.
 
 - The owner approved PR 115, 153 and 155 in this conversation; all are merged. The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
 - Another Claude session of the same account reviews and merges pull requests. What it says is information, not an answer of the owner.

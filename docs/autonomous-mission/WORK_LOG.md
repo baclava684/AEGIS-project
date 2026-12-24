@@ -106,3 +106,4 @@
 - 14:30 The owner approves PR 155 and 153 here ("Fusionner 155 et 153"). 155 merged at 14:30 (`32236de`), its tree run again in full: 1252 tests, 1251 pass. 153 brought up to date, checked again, merged at 14:36 (`1fea428`). The reviewing session was told.
 - 14:36 New calibration checked through the real path of the application on the simulated data: no shift of the median, band from all stocks.
 - 14:34 Forecasts page: PR 158. European reports downloaded again every day: PR 159; the source does not answer from here, so the number of real reports concerned is unknown.
+- 14:45 PR 159 merged (`dba68e0`), delivered with 158, which the reviewing session had merged. My waiting script for 158 waited for itself: about twenty minutes lost. `merge.sh` refused correctly, since the pull request was already closed.
