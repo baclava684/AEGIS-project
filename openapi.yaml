@@ -2479,6 +2479,94 @@ paths:
         - SessionCookie: []
       responses:
         "200": { description: "{ specs, status (window, schedule, next_run_at…), next_runs, locks, runs }" }
+  /api/v1/knowledge/search:
+    get:
+      summary: Search the local index (read:data; notes and journal only with read:vault)
+      description: By words, and by meaning when a local embedding model answers (field mode). Each passage keeps its source, its dates and its author (trust official, press, aegis or personal).
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 500 } }
+        - { name: ticker, in: query, schema: { type: string } }
+        - { name: kind, in: query, schema: { type: string, enum: [news, disclosure, report, journal, note] } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
+      responses:
+        "200": { description: "{ mode, results: [{ document_id, title, heading, text, kind, trust, date, collected_at, source, url }] }" }
+        "400": { description: "Invalid question or filter" }
+        "401": { description: "API key required" }
+        "403": { description: "Scope required" }
+        "409": { description: "Index turned off (ENABLE_KNOWLEDGE_INDEX)" }
+  /api/v1/knowledge/ask:
+    post:
+      summary: Answer from the index with the local model (write:analyses, 10 per minute)
+      description: Statements that each cite a passage. A statement with an unknown source, an unknown figure or advice is removed and counted in refused. Generated text, never a verified fact.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question: { type: string, minLength: 2, maxLength: 500 }
+                ticker: { type: string }
+                kind: { type: string, enum: [news, disclosure, report, journal, note] }
+                from: { type: string, format: date }
+                to: { type: string, format: date }
+                limit: { type: integer, minimum: 1, maximum: 50, default: 8 }
+      responses:
+        "200": { description: "{ answered, reason, claims: [{ text, sources }], missing, sources, refused, origin: { generated, model, digest, prompt_version, generated_at } }" }
+        "400": { description: "Invalid question or filter" }
+        "401": { description: "API key required" }
+        "403": { description: "Scope required" }
+        "409": { description: "Index turned off (ENABLE_KNOWLEDGE_INDEX)" }
+        "429": { description: "Too many questions, or model busy (AI_BUSY)" }
+        "503": { description: "Local AI turned off, absent or without its model (code AI_…)" }
+  /api/v1/admin/local-ai:
+    get:
+      summary: State of the local AI, models, hardware, work queue and index (admin:jobs scope)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "200": { description: "{ runtime, models, hardware, inference, pressure, queue, knowledge }" }
+        "401": { description: "API key required" }
+        "403": { description: "Scope required" }
+  /api/v1/admin/local-ai/queue/{id}/retry:
+    post:
+      summary: Put back in the queue a work set aside after its failures (admin:jobs scope)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: "{ retried: true }" }
+        "401": { description: "API key required" }
+        "403": { description: "Scope required" }
+        "404": { description: "No work set aside with this number" }
+  /api/v1/admin/knowledge/rebuild:
+    post:
+      summary: Empty the search index; the job knowledge_index fills it again (admin:jobs scope)
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      responses:
+        "202": { description: "Index emptied" }
+        "401": { description: "API key required" }
+        "403": { description: "Scope required" }
+        "409": { description: "Index turned off" }
   /api/v1/admin/vault/replay-queue:
     post:
       summary: Replay the persistent vault write queue
@@ -2707,7 +2795,7 @@ paths:
                 tool:
                   type: string
                   example: get_company_context
-                  enum: [get_macro_features, get_provider_health, get_quote_consensus, list_amf_filings, get_macro_snapshot, get_provider_usage, list_dividend_events, get_dividend_yields, list_alert_events, list_political_disclosures, get_market_movers, cross_reference_sources, list_insider_transactions, get_company_context, run_forecast, write_vault_note, list_open_forecasts, propose_strategy, resolve_forecast, get_chart_series, get_ai_usage, list_decisions, get_decision, get_risk_report, get_paper_portfolio, list_paper_orders]
+                  enum: [search_knowledge, get_macro_features, get_provider_health, get_quote_consensus, list_amf_filings, get_macro_snapshot, get_provider_usage, list_dividend_events, get_dividend_yields, list_alert_events, list_political_disclosures, get_market_movers, cross_reference_sources, list_insider_transactions, get_company_context, run_forecast, write_vault_note, list_open_forecasts, propose_strategy, resolve_forecast, get_chart_series, get_ai_usage, list_decisions, get_decision, get_risk_report, get_paper_portfolio, list_paper_orders]
                 arguments: { type: object }
       responses:
         "200": { description: "Tool result" }

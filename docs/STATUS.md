@@ -26,6 +26,7 @@ It contains no number of tests, pages or endpoints: they change with every merge
 | Prices, dividends, macro, regulated news, identifiers | Working on free official or public sources | [Provider matrix](DATA_PROVIDER_MATRIX.md) |
 | Obsidian vault, Discord, REST API, CLI, MCP | Working. Discord needs your own authorization | [MCP](../MCP.md), [CLI](CLI.md) |
 | Background service (systemd, launchd, Task Scheduler) | Start, crash and freeze are tested. The installation on a real session is not, nor a run of several weeks | [Background services](local-ai-infrastructure/BACKGROUND_SERVICES.md) |
+| Search index and local AI | Off by default. Tested with a simulated model server; **no real model has been run yet**, so neither the quality nor the speed of the answers is known | [Architecture](local-ai-infrastructure/ARCHITECTURE.md) |
 | Desktop application and its updates | Windows and Linux. macOS was never built. Installers are not signed | [Desktop](DESKTOP.md) |
 
 ## What is partial

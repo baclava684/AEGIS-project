@@ -197,11 +197,13 @@
           <h2 id="ops-group-${group}" style="margin:0;font-size:18px;">${t(`ops.group.${group}`)}</h2>
           <div class="c-grid-2" style="align-items:start;">${data.operations.filter((op) => op.group === group).map((op) => opsCardHtml(op, data.backups)).join('')}</div>
         </section>`).join('')}
+        <section data-local-ai aria-labelledby="ops-group-ai" style="display:grid;gap:12px;"><h2 id="ops-group-ai" style="margin:0;font-size:18px;">${t('ai.title')}</h2></section>
         <section class="c-card">
           <div class="c-card__label">${t('ops.elsewhere')}</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">${elsewhere.map(([href, key]) => `<a href="${href}" data-link class="c-btn c-btn--ghost c-btn--sm">${t(`ops.link.${key}`)}</a>`).join('')}</div>
         </section>
       </div>`;
+    fillLocalAi(root.querySelector('[data-local-ai]'));
     for (const op of data.operations) {
       const card = root.querySelector(`[data-ops-card="${op.id}"]`);
       if (!card) continue;

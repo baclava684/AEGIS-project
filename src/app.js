@@ -17,6 +17,7 @@ import { createLiveAdapters } from './ingestion/live.js';
 import { ProviderRegistry } from './ingestion/providerRegistry.js';
 import { createLlmRouter, resolveLlmProviders } from './engine/llm.js';
 import { recordLlmCall } from './engine/aiUsage.js';
+import { LocalIntelligence } from './ai/service.js';
 import { AnalysisPipeline } from './engine/pipeline.js';
 import { JobScheduler } from './scheduler/scheduler.js';
 import { SecurityManager } from './security/auth.js';
@@ -267,6 +268,8 @@ export async function createAppContext(options = {}) {
   const research = new QuantResearchEngine({ db, logger });
   // Décisions, régime et étude de validation : calcul dans un fil séparé, connexion en lecture seule.
   const intelligence = new IntelligenceService({ db, dbPath: cfg.dbPath });
+  // Model on this computer and search index. It receives neither the pipeline nor the risk engine: a generated text cannot change a forecast or an order.
+  const localIntelligence = new LocalIntelligence({ db, vault, config: cfg, logger, fetchImpl: options.fetchImpl, provider: options.localAiProvider });
   phase('analysis', { modules: createDefaultRegistry().list().length });
   const scheduler = new JobScheduler({
     db,
@@ -275,6 +278,7 @@ export async function createAppContext(options = {}) {
     pipeline,
     research,
     intelligence,
+    extraJobs: localIntelligence.jobs(),
     researchAutoRun: cfg.enableResearchAutoRun,
     production: cfg.appEnv === 'production',
     alertsAllowDemoOwner: cfg.requireAuthForWrites === false,
@@ -327,11 +331,13 @@ export async function createAppContext(options = {}) {
     security,
     research,
     intelligence,
+    localIntelligence,
     providers,
     vaultSync,
     close() {
       scheduler.stop();
       vaultSync.close().catch(() => {});
+      localIntelligence.close();
       closeDatabase(db);
     },
   };

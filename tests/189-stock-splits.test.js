@@ -7,6 +7,7 @@ import { priceInSharesOf, splitsBehind } from '../src/engine/stockSplits.js';
 import { resolveForecast } from '../src/engine/learning.js';
 import { migrateDown, migrateUp } from '../src/db/migrator.js';
 import { addCompany, freshDb, sessions } from './helpers/market-fixture.js';
+import { downFrom } from './helpers/migrations.js';
 
 const T = 'A.PA'; const DAYS = sessions(420, '2026-12-22'); const START = DAYS.at(-40); const at = (date) => new Date(`${date}T19:30:00Z`); const next = (date, n = 1) => DAYS[DAYS.indexOf(date) + n];
 /** 100 on every day, in the shares of the start, with a few cents of movement. */
@@ -94,6 +95,6 @@ test('Only an announced split that explains the measured change is accepted', ()
 });
 
 test('Migration 041 goes both ways without touching the portfolio', () => {
-  const db = setup(); run(db, START, next(START, 3), []); const before = JSON.stringify(portfolioReport(db, { now: at(next(START, 3)) })); migrateDown(db, 1); assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name IN ('stock_splits', 'paper_splits')").get().n, 0);
+  const db = setup(); run(db, START, next(START, 3), []); const before = JSON.stringify(portfolioReport(db, { now: at(next(START, 3)) })); migrateDown(db, downFrom('041').length); assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name IN ('stock_splits', 'paper_splits')").get().n, 0);
   migrateUp(db); assert.equal(JSON.stringify(portfolioReport(db, { now: at(next(START, 3)) })), before);
 });

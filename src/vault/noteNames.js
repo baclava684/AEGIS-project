@@ -13,3 +13,6 @@ export function forecastNoteName(forecast) {
 export function recommendationNoteName(recommendation) {
   return `RECO--${recommendation.created.slice(0, 10)}--${recommendation.ticker}--${idSuffix(recommendation.id)}`;
 }
+
+/** Note written by a local model. Never read back by an analysis (`getCompanyContext`) nor by the search index. */
+export const AI_NOTE_TYPE = 'ai_brief';

@@ -79,7 +79,7 @@ export const RESEARCH_JOB_SPEC = {
 };
 
 export class JobScheduler {
-  constructor({ db, vault, ingestion, pipeline, logger, backoffMs = [2000, 8000, 30000], discord = {}, timezone = 'Europe/Paris', specs = JOB_SPECS, research = null, intelligence = null, researchAutoRun = false, production = false, alertsAllowDemoOwner = false, config = null, fetchImpl = fetch }) {
+  constructor({ db, vault, ingestion, pipeline, logger, backoffMs = [2000, 8000, 30000], discord = {}, timezone = 'Europe/Paris', specs = JOB_SPECS, research = null, intelligence = null, researchAutoRun = false, production = false, alertsAllowDemoOwner = false, config = null, fetchImpl = fetch, extraJobs = [] }) {
     this.db = db;
     installJobWriteFence(db);
     this.vault = vault;
@@ -100,6 +100,8 @@ export class JobScheduler {
     this.specs = this.researchAutoRun && !specs.some((spec) => spec.name === RESEARCH_JOB_SPEC.name)
       ? [...specs, RESEARCH_JOB_SPEC]
       : specs;
+    // Opt-in jobs brought by a module (`src/ai/service.js`): absent from the list, and not only paused, while it is turned off.
+    if (extraJobs.length) this.specs = [...this.specs, ...extraJobs.map((job) => job.spec)];
     this.ownerId = `worker_${process.pid}_${crypto.randomBytes(3).toString('hex')}`;
     this.timers = [];
     // Minuterie armée par job : permet de replanifier un job à chaud (`setJobSchedule`).
@@ -114,7 +116,7 @@ export class JobScheduler {
     this.activeHandlers = new Set();
     this.nextRuns = {};
     this.running = false;
-    this.handlers = this.#buildHandlers();
+    this.handlers = { ...this.#buildHandlers(), ...Object.fromEntries(extraJobs.map((job) => [job.spec.name, job.run])) };
   }
 
   #buildHandlers() {

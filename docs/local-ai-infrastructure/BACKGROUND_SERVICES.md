@@ -21,6 +21,7 @@ One process does the work, whether the window is open or not. The decision and t
 | A source fails | Its circuit breaker opens; the other sources go on | `src/ingestion/circuitBreaker.js` |
 | The notes cannot be written | They wait in `vault_queue`; the data is already in SQLite | [ADR-002](../adr/002-obsidian-vault-sync-and-locking.md) |
 | A job is too long | It is marked failed, keeps its lease until its real end, and never runs twice at once | [Scheduler fencing](../SCHEDULER-FENCING-AND-QUOTA.md) |
+| The local model is absent, slow or wrong | Its work waits or is set aside in `work_items`; the collection and the index go on | `src/ai/service.js`, `src/queue/workQueue.js` |
 | The service is stopped | 6 s for the running jobs, then they are given back for the next start | `shutdownServer` in `src/server.js` |
 
 ## What was verified

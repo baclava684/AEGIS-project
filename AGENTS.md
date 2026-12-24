@@ -24,6 +24,8 @@ This document lets any authorized AI understand, modify and test AEGIS **without
 | New AI / MCP tool | `src/mcp/tools.js` + update `MCP.md` and `openapi.yaml`. Decisions, risk and simulated portfolio: `src/mcp/portfolioTools.js`, reads only; no tool may create an order or change a limit |
 | New API route | domain module `src/routes/<domaine>.js` (`handle(c)` returns `true` if the request is handled); the evaluation order is `API_ROUTES` in `src/server.js` (overlapping patterns: do not reorder without checking); response helpers in `src/http/responses.js` |
 | New AEGIS analysis module | `src/engine/intelligence/modules.js` (contract `contract.js`), then register it in `createDefaultRegistry()` |
+| Local AI: provider, task | `src/ai/providers/` (same four methods) and `src/ai/runtime.js`; task and its instructions in `src/ai/tasks.js`; no import from `src/risk/`, `src/paper/` or `src/engine/pipeline*`, and none in the other direction |
+| Source of the search index | `src/knowledge/documents.js`; raise `INDEX_VERSION` in `src/knowledge/store.js` |
 | Risk limit | `src/risk/policy.js` (bounds) + `src/risk/engine.js`; no import from `src/engine/intelligence/` or from a model |
 | Simulated order | `src/paper/`; transitions in `orders.js` |
 | Tax on share purchases | data in `config/purchase-taxes.json` (new French list each December, `docs/PURCHASE-TAXES.md`); rule in `src/engine/purchaseTax.js` |
@@ -48,6 +50,8 @@ This document lets any authorized AI understand, modify and test AEGIS **without
 10. **Sector signal**: a stock's own momentum must not be labelled or used as a sector signal. The `secteur` layer stays unavailable in the score until a point-in-time relative signal is validated in accordance with ADR-013.
 
 11. **Simulation only**: no brokerage connector, no live mode. The risk engine stays independent of the models, a decision never creates an order and a rejected model cannot be activated (ADR-020).
+
+12. **Generated text stays apart**: what a local model writes is marked as generated, keeps its model and sources, and never enters the index, a forecast, a decision or the risk engine. A local model has no tool and never answers from a remote server (ADR-046).
 
 ## 4. Mandatory protocol before any commit
 
