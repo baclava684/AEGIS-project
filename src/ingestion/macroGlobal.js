@@ -1,5 +1,6 @@
 import { conditionalFetchText } from './httpCache.js';
 import { bulkUpsertMacroSignals } from './batchPool.js';
+import { OECD_HEADERS } from './macroSeries.js';
 
 /**
  * Connecteurs institutionnels mondiaux ZERO-KEY (8 sources officielles complémentaires) :
@@ -355,7 +356,7 @@ export async function fetchGlobalMacroBundle({
     const res = await conditionalFetchText({
       db, providerId: 'bis_stats', quota: true,
       url: `${base}/WS_CBPOL/1.0/M.US+XM+GB+JP+CH?lastNObservations=1&format=csv`,
-      headers: { 'User-Agent': 'AEGIS/1.0 (macro-research)' },
+      headers: { 'User-Agent': 'AEGIS/1.0 (macro-research)', 'Accept-Language': 'en' },
       ttlMs: 12 * 3600_000, fetchImpl, timeoutMs, now,
     });
     return parseBisPolicyCsv(res.text);
@@ -366,6 +367,7 @@ export async function fetchGlobalMacroBundle({
     const res = await conditionalFetchText({
       db, providerId: 'oecd_sdmx', quota: true,
       url: `${base}/OECD.SDD.STES,DSD_STES@DF_CLI/.M.LI...AA...H?lastNObservations=1&format=csvfilewithlabels`,
+      headers: { ...OECD_HEADERS },
       ttlMs: 12 * 3600_000, fetchImpl, timeoutMs, now,
     });
     return parseOecdCliCsv(res.text);
