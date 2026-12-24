@@ -34,8 +34,9 @@ test('Weekly report: a price without the noise of single precision', async () =>
   assert.equal(db.prepare('SELECT close FROM quotes_daily').get().close, 207.399994, 'what is stored does not change');
 });
 
-test('A number for a text', () => {
-  assert.deepEqual([207.399994, 1254, 24.465, 3.2798342713, 0.066678, 0, -1.23456, null, undefined, 'N/A', Number.NaN].map(readable), [207.4, 1254, 24.46, 3.2798, 0.0667, 0, -1.2346, null, undefined, 'N/A', Number.NaN]);
+test('A price for a text: without the noise, and never rounded to nothing', () => {
+  assert.deepEqual([207.399994, 208.550003, 1254, 24.465, 0.066678, 12345.67, 0.00012, 0, null, undefined, 'N/A', Number.NaN].map(readable), [207.4, 208.55, 1254, 24.465, 0.066678, 12345.67, 0.00012, 0, null, undefined, 'N/A', Number.NaN]);
+  for (let cents = 1; cents < 1_000_000; cents += 7) assert.equal(readable(Math.fround(cents / 100)), cents / 100);
 });
 
 test('Stock page: the forecast is in the currency of the stock', () => {
