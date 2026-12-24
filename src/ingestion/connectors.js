@@ -14,6 +14,7 @@ import { rankQuoteSources, computeQuoteConsensus, persistQuoteConsensusResult, S
 import { recordProviderCall } from './providerMetrics.js';
 import { webAddress } from './webAddress.js';
 import { staleSeries } from './staleSeries.js';
+import { isUsListing, visitFollowed } from './checkpoints.js';
 import { quotedInSubunit } from './currencyUnits.js';
 import { measureRestatement, persistRestatedHistory } from './restatement.js';
 
@@ -510,16 +511,16 @@ export class IngestionService {
     }
     // Actualités société complémentaires via Finnhub (uniquement si activé et clé présente).
     if (this.enableLiveFetch && typeof this.adapters.news_finnhub === 'function' && this.configuredSources?.quotes_finnhub !== false && this.configuredSources?.news_finnhub !== false) {
-      const tickers = this.db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker LIMIT 10').all().map((r) => r.ticker);
-      for (const ticker of tickers) {
+      const visit = async (ticker) => {
         try {
           const items = await this.breakers.news_finnhub.execute(() => this.adapters.news_finnhub(ticker));
           if (Array.isArray(items)) collected.push(...items);
-        } catch {
-          // Complément optionnel : ne casse pas le flux principal, journalisé en avertissement discret.
-          break;
-        }
-      }
+          return true;
+        } catch { return false; } // Complément optionnel : ne casse pas le flux principal.
+      };
+      // The free plan refuses the other listings: they come after the American ones, never in their way.
+      await visitFollowed(this.db, 'news_finnhub', { limit: 10, keep: isUsListing }, visit);
+      await visitFollowed(this.db, 'news_finnhub_other', { limit: 10, keep: (ticker) => !isUsListing(ticker) }, visit);
     }
     const dedup = new Map();
     for (const item of collected) {
@@ -727,15 +728,13 @@ export class IngestionService {
       }
     }
     if (this.enableLiveFetch && typeof this.adapters.dividends_twelve_data === 'function' && this.configuredSources?.quotes_twelve_data !== false && this.configuredSources?.dividends_twelve_data !== false && all.length === 0) {
-      const tickers = this.db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker LIMIT 10').all().map((r) => r.ticker);
-      for (const ticker of tickers) {
+      await visitFollowed(this.db, 'dividends_twelve_data', { limit: 10 }, async (ticker) => {
         try {
           const rows = await this.breakers.dividends_twelve_data.execute(() => this.adapters.dividends_twelve_data(ticker));
           if (Array.isArray(rows)) all.push(...rows);
-        } catch {
-          break; // Quota ou plan atteint : arrêt propre.
-        }
-      }
+          return true;
+        } catch { return false; } // Quota ou plan atteint : arrêt propre.
+      });
     }
     const byId = new Map();
     for (const item of all) {
@@ -764,29 +763,25 @@ export class IngestionService {
       }
     }
     if (this.enableLiveFetch) {
-      const tickers = this.db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker LIMIT 12').all().map((r) => r.ticker);
       if (typeof this.adapters.sec_companyfacts === 'function' && this.configuredSources?.sec_companyfacts !== false) {
-        for (const ticker of tickers) {
-          if (ticker.includes('.')) continue; // CIK EDGAR pour émetteurs US
+        await visitFollowed(this.db, 'sec_companyfacts', { limit: 12, keep: isUsListing }, async (ticker) => {
           try {
             const rows = await this.breakers.sec_companyfacts.execute(() => this.adapters.sec_companyfacts(ticker));
             if (Array.isArray(rows)) all.push(...rows);
           } catch { /* continuer sur les autres tickers */ }
-        }
+        });
       }
       if (all.length === 0) {
         for (const [srcName, gate] of [['earnings_finnhub', 'quotes_finnhub'], ['earnings_alpha_vantage', 'quotes_alpha_vantage']]) {
           if (typeof this.adapters[srcName] !== 'function' || this.configuredSources?.[gate] === false || this.configuredSources?.[srcName] === false) continue;
-          let gotAny = false;
-          for (const ticker of tickers) {
+          await visitFollowed(this.db, srcName, { limit: 12 }, async (ticker) => {
             try {
               const rows = await this.breakers[srcName].execute(() => this.adapters[srcName](ticker));
-              if (Array.isArray(rows) && rows.length) { all.push(...rows); gotAny = true; }
-            } catch {
-              break; // Quota ou clé absente
-            }
-          }
-          if (gotAny) break;
+              if (Array.isArray(rows)) all.push(...rows);
+              return true;
+            } catch { return false; } // Quota ou clé absente
+          });
+          if (all.length) break;
         }
       }
     }

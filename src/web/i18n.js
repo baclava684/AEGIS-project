@@ -217,6 +217,7 @@ const FR = {
   'analyses.open': 'Ouvrir',
 
   'company.relatedNotes': 'Vault notes liées : {n}',
+  'company.notesUnavailable': 'Notes Obsidian indisponibles pour l’instant',
   'company.dividendStatus': 'Dividende ({status})',
   'company.announceDate': 'Date d’annonce',
   'company.exDate': 'Détachement (ex)',
@@ -1964,6 +1965,7 @@ const EN = {
   'analyses.open': 'Open',
 
   'company.relatedNotes': 'Linked vault notes: {n}',
+  'company.notesUnavailable': 'Obsidian notes unavailable for now',
   'company.dividendStatus': 'Dividend ({status})',
   'company.announceDate': 'Announcement date',
   'company.exDate': 'Ex-date',

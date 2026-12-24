@@ -2,6 +2,7 @@ import { displayValue } from '../valueLabels.js';
 import crypto from 'node:crypto';
 import { registerSourcePolicy } from './sourcePolicy.js';
 import { extractDiscordMessage, validateDiscordImport } from './discordImport.js';
+import { excludedStocks, namesStock } from './ideaStocks.js';
 
 /**
  * Assistant de stratégie intégré (cahier des charges §5.7) — mode déterministe.
@@ -42,16 +43,9 @@ const BLOCKED_INTENTS = ['passe un ordre', 'passer un ordre', 'achete pour moi',
 export function parseIdea(text, { companies }) {
   const raw = String(text || '');
   const n = norm(raw);
-  const tokens = new Set(raw.toUpperCase().match(/[A-Z0-9][A-Z0-9.^_-]{0,23}/g) || []);
-  const tickers = companies.filter((c) => tokens.has(c.ticker.toUpperCase())).map((c) => c.ticker);
+  const exclusions = excludedStocks(raw, companies);
+  const tickers = companies.map((c) => c.ticker).filter((ticker) => namesStock(raw, ticker) && !exclusions.includes(ticker));
   const sectors = [...new Set(companies.map((c) => c.sector).filter((s) => s && (n.includes(norm(s)) || n.includes(norm(displayValue(s))))))];
-  const exclusions = [];
-  const exclMatch = n.match(/(?:sans|hors|exclure|excluding|without)\s+([a-z0-9 ,.^_-]+)/);
-  if (exclMatch) {
-    for (const c of companies) {
-      if (exclMatch[1].includes(norm(c.ticker)) || (c.name && exclMatch[1].includes(norm(c.name)))) exclusions.push(c.ticker);
-    }
-  }
   let risk = null;
   if (/(prudent|faible risque|peu risque|low risk|conservat|defensi)/.test(n)) risk = 'faible';
   else if (/(agressi|risque eleve|high risk|speculati|dynamique)/.test(n)) risk = 'elevee';
@@ -66,7 +60,7 @@ export function parseIdea(text, { companies }) {
   const maxDrawdown = dd ? Number(dd[1].replace(',', '.')) : null;
   const families = Object.entries(HYPOTHESIS_FAMILIES).filter(([, f]) => f.keywords.some((k) => n.includes(k))).map(([key]) => key);
   const blocked = BLOCKED_INTENTS.some((k) => n.includes(k));
-  return { tickers, sectors, exclusions: [...new Set(exclusions)], risk, horizon, max_drawdown_pct: maxDrawdown, families, blocked };
+  return { tickers, sectors, exclusions, risk, horizon, max_drawdown_pct: maxDrawdown, families, blocked };
 }
 
 /** Disponibilité mesurée des données (cours éligibles et dividendes) pour chaque titre cité. */
