@@ -30,9 +30,10 @@ import { fetchMacroSeries } from './macroSeries.js';
 import { fetchQuoteHistory } from './quoteHistory.js';
 import { assessHistory, parseYahooSplits, yahooSessionDate } from './historyQuality.js';
 import { buildUniverse, discoverParisIssuers, validateYahooSymbol } from './universe.js';
-import { ESEF_BASE_URL, extractEsefFundamentals, fetchTextCapped, parseEsefIndex, selectEsefFilings } from './xbrlFundamentals.js';
+import { fetchFollowedEsef } from './esefFollowed.js';
 import { lookupLeiByIsin, mapIsinsToFigi } from './identifiers.js';
-import { fetchGdeltNews } from './gdelt.js';
+import { readIngestionCheckpoint, startingAt, writeIngestionCheckpoint } from './checkpoints.js';
+import { FAILURES_IN_A_ROW, fetchGdeltNews } from './gdelt.js';
 import { parseCsvLine } from '../engine/csv.js';
 import { decodeEntities } from './htmlEntities.js';
 import { webAddress } from './webAddress.js';
@@ -793,41 +794,7 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
       // Latence BCE observée de 0,6 à plus de 8 s : délai propre plus long que le délai général.
       return parseEcbExrCsv(await fetchText(url, { fetchImpl, timeoutMs: Math.max(timeoutMs, 20_000), headers: { Accept: 'text/csv' } }));
     },
-    // Fondamentaux annuels ESEF (filings.xbrl.org) des sociétés dont le LEI est connu. Seuls les dépôts
-    // pas encore intégrés sont téléchargés (un rapport xBRL-JSON pèse ~20 Mo). Échec isolé par société.
-    fundamentals_esef: async () => {
-      const companies = db.prepare("SELECT ticker, lei FROM companies WHERE watchlist = 1 AND lei IS NOT NULL AND lei <> '' ORDER BY ticker").all();
-      const known = new Set(db.prepare("SELECT source FROM earnings WHERE source LIKE 'live:esef:%'").all().map((r) => r.source.split(':').slice(3).join(':')));
-      const rows = [];
-      const failed = [];
-      let skipped = 0;
-      let downloads = 0;
-      const MAX_DOWNLOADS = 6; // sobriété : ~20 Mo par rapport ; le reste au passage suivant (job quotidien)
-      const pause = () => new Promise((resolve) => setTimeout(resolve, 3_000));
-      const headers = { Accept: 'application/vnd.api+json, application/json', 'User-Agent': 'AEGIS/1.0 (personal research; ESEF)' };
-      for (const c of companies) {
-        let filings;
-        try {
-          const filter = JSON.stringify([{ name: 'entity.identifier', op: 'eq', val: c.lei }]);
-          filings = selectEsefFilings(parseEsefIndex(await fetchTextCapped(`${ESEF_BASE_URL}/api/filings?filter=${encodeURIComponent(filter)}&page%5Bsize%5D=20&sort=-period_end`,
-            { fetchImpl, timeoutMs: Math.max(timeoutMs, 30_000), headers })));
-        } catch { failed.push(`${c.ticker}:index`); continue; }
-        for (const filing of filings.slice(0, 3)) {
-          if (known.has(filing.fxoId)) { skipped += 1; continue; }
-          if (downloads >= MAX_DOWNLOADS) break;
-          const url = new URL(filing.jsonUrl, ESEF_BASE_URL);
-          if (url.origin !== new URL(ESEF_BASE_URL).origin) continue;
-          if (downloads > 0) await pause();
-          downloads += 1;
-          try {
-            const text = await fetchTextCapped(url.toString(), { fetchImpl, timeoutMs: 120_000, headers });
-            const row = extractEsefFundamentals(text, { ticker: c.ticker, periodEnd: filing.periodEnd, publishedDate: filing.publishedDate, lei: c.lei, filingId: filing.fxoId });
-            if (row) rows.push(row);
-          } catch { failed.push(`${c.ticker}:${filing.periodEnd}`); }
-        }
-      }
-      return { rows, failed, skipped, downloads };
-    },
+    fundamentals_esef: () => fetchFollowedEsef({ db, fetchImpl, timeoutMs }),
     // Univers coté à Paris : émetteurs publiant de l'information réglementée (AMF), symbole validé sur Yahoo.
     universe_paris: async () => {
       const existing = db.prepare('SELECT ticker, isin FROM companies').all();
@@ -851,11 +818,14 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
       const rows = db.prepare("SELECT ticker, isin, lei, figi FROM companies WHERE isin IS NOT NULL AND isin <> ''").all();
       const updates = new Map(rows.map((r) => [r.ticker, { ticker: r.ticker }]));
       const failed = [];
+      let inARow = 0;
       for (const r of rows.filter((x) => !x.lei)) {
+        if (inARow >= FAILURES_IN_A_ROW) break; // GLEIF does not answer: the others at the next pass
         try {
           const found = await lookupLeiByIsin({ isin: r.isin, fetchText, fetchImpl, timeoutMs });
           if (found.lei) updates.get(r.ticker).lei = found.lei;
-        } catch { failed.push(`gleif:${r.ticker}`); }
+          inARow = 0;
+        } catch { failed.push(`gleif:${r.ticker}`); inARow += 1; }
       }
       const figiJobs = rows.filter((x) => !x.figi).map((x) => ({ isin: x.isin, exchCode: /\.PA$/i.test(x.ticker) ? 'FP' : /\.AS$/i.test(x.ticker) ? 'NA' : null }));
       if (figiJobs.length) {
@@ -873,9 +843,12 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
     // Actualités GDELT : sans clé, 1 requête / 5 s ; tonalité lexicale du titre (comme les flux RSS).
     news_gdelt: async () => {
       if (!config.enableGdelt) throw new Error('GDELT disabled (ENABLE_GDELT=false).');
-      const companies = db.prepare('SELECT ticker, name, aliases_json FROM companies WHERE watchlist = 1 ORDER BY ticker').all()
-        .map((c) => ({ ticker: c.ticker, name: c.name, aliases: safeAliases(c.aliases_json) }));
+      const followed = new Map(db.prepare('SELECT ticker, name, aliases_json FROM companies WHERE watchlist = 1 ORDER BY ticker').all()
+        .map((c) => [c.ticker, { ticker: c.ticker, name: c.name, aliases: safeAliases(c.aliases_json) }]));
+      // About 80 companies fit in one pass: a longer list goes on at the next one, an hour later.
+      const companies = startingAt([...followed.keys()], readIngestionCheckpoint(db, 'news_gdelt')?.nextTicker ?? null).map((ticker) => followed.get(ticker));
       const result = await fetchGdeltNews({ companies, fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 15_000) });
+      writeIngestionCheckpoint(db, 'news_gdelt', result.next_ticker);
       // Tonalité, impact et caractère réglementaire : même heuristique que les flux RSS (titre seul).
       const sectorByTicker = new Map(db.prepare('SELECT ticker, sector FROM companies').all().map((c) => [c.ticker, c.sector]));
       for (const item of result.items) {

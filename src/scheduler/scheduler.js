@@ -43,7 +43,7 @@ export const JOB_SPECS = [
   { name: 'ingest_fundamentals', schedule: { dailyAt: '07:10' }, timeoutMs: 20 * 60_000, window: '07:10 CET', retries: 2 },
   { name: 'ingest_macro_series', schedule: { everyMs: 6 * 60 * 60_000 }, timeoutMs: 15 * 60_000, window: '24/7, every 6 h', retries: 2 },
   { name: 'ingest_reference', schedule: { weeklyAt: { weekday: 0, at: '05:10' } }, timeoutMs: 20 * 60_000, window: 'Sunday 05:10', retries: 2 },
-  { name: 'ingest_news_gdelt', schedule: { everyMs: 60 * 60_000, from: '06:00', to: '23:00' }, timeoutMs: 180_000, window: '06:00-23:00 CET, hourly', retries: 1 },
+  { name: 'ingest_news_gdelt', schedule: { everyMs: 60 * 60_000, from: '06:00', to: '23:00' }, timeoutMs: 10 * 60_000, window: '06:00-23:00 CET, hourly', retries: 1 },
   { name: 'ingest_macro', schedule: { everyMs: 30 * 60_000 }, timeoutMs: 120_000, window: '24/7', retries: 3 },
   { name: 'discord_ingest', schedule: { everyMs: 30 * 60_000, from: '07:00', to: '23:00' }, timeoutMs: 90_000, window: '07:00-23:00 CET', retries: 2 },
   { name: 'forecast_run', schedule: { weeklyAt: { weekday: 0, at: '18:00' } }, timeoutMs: 15 * 60_000, window: 'Sunday 18:00 CET', retries: 2 },
@@ -235,7 +235,7 @@ export class JobScheduler {
       },
       ingest_fundamentals: async () => {
         const r = await this.ingestion.fetchFundamentals();
-        return { rows: r.written, degraded: r.degraded, details: { fetched: r.fetched ?? 0, skipped_known_filings: r.skipped ?? 0, failed_tickers: r.failed || [], disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
+        return { rows: r.written, degraded: r.degraded, details: { fetched: r.fetched ?? 0, skipped_known_filings: r.skipped ?? 0, postponed: r.postponed ?? 0, failed_tickers: r.failed || [], disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
       },
       ingest_macro_series: async () => {
         const r = await this.ingestion.fetchMacroSeries();
@@ -247,7 +247,7 @@ export class JobScheduler {
       },
       ingest_news_gdelt: async () => {
         const r = await this.ingestion.fetchGdelt();
-        return { rows: r.written, degraded: r.degraded, details: { fetched: r.fetched ?? 0, failed_tickers: r.failed || [], disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
+        return { rows: r.written, degraded: r.degraded, details: { fetched: r.fetched ?? 0, postponed: r.postponed ?? 0, failed_tickers: r.failed || [], disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
       },
       ingest_macro: async () => {
         // At the same time: they do not depend on each other. One after the other, a slow ECB was enough to go over the time of the job, once every value had arrived.
