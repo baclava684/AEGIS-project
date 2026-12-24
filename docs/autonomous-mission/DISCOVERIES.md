@@ -13,6 +13,11 @@
 | The weekly model validation takes more than 2 minutes on 505 stocks | It lets the server answer between two stocks | To do: same worker |
 | Eurostat unemployment, inflation and price index had stopped | Real calls: empty aggregate, renamed parameter, frozen data set | PR 101 |
 | The OECD publishes no leading indicator for the euro area | 22 areas in the real answer | PR 101 |
+| AEGIS allowed itself 5 calls a minute to FRED for 12 series in a row | Reproduced on `main`: 5 of 12, always the same | PR 102 |
+| The quota was spent before reading the cache | A day of 48 Eurostat collections: 6 real calls, failures from 20:00 UTC | PR 102 |
+| Two thresholds (20 and 50) left a gap without interval correction | 5 years of prices give 47 replays | PR 104 |
+| The uncorrected median is slightly worse than "the price will not move" | 9.40% against 9.21% on 21,925 replays; +0.19 points, 95% [+0.04, +0.36] | TD-020, for the owner |
+| 90 calendar days count as 90 sessions of a year of 252 | Read in `projectForecastDistribution` | TD-020 |
 
 ## Checked and refuted
 

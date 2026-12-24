@@ -21,3 +21,7 @@
 - OECD: four errors 500, then none. I suspected two headers in turn; both tests were negative, and the same script works again. An outage of theirs: nothing changed in AEGIS.
 - PR 100 merged after a red check, explained in the pull request.
 - These calls use a generic client name. The very first network test of the mission, by hand, had used the public client name of AEGIS on six sites.
+- 23:39 The owner merged PR 95 (Node 22 types), then PR 101 at 23:41.
+- 23:40 First run of the weekly check: a false alarm on FRED led to a real defect, PR 102.
+- 23:50 Mean error of the forecasts measured on real prices: worse than "no change". Looking for the reason led to the calibration gap, PR 104.
+- Mistakes of this cycle: a commit made before reading the result of its test (the fake FRED had a wrong column name, corrected in the next commit); two failed starts of a measuring script; a screen check that only tested English at first.

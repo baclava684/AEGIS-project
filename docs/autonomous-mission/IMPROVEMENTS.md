@@ -23,6 +23,10 @@
 | Tests | Fields read by a page and never sent by the API | New browser check, about 20 s | 98 |
 | Reports | Readable amounts, in the currency of the publication | 16400000000 → 16.4 billion EUR | 99 |
 | Interface | On a phone, tables are read one row at a time | Tables to scroll sideways at 390 px: 49 to 2 | 100 |
-| Data | Three Eurostat series collected again | Checked on the real service: 15 observations, no failure | 101 (open) |
-| Data | A series that its source no longer updates is reported | A price index was a year old, without any warning | 101 (open) |
-| Tests | Real answers replayed for Eurostat and the OECD | 4 recorded answers | 101 (open) |
+| Data | Three Eurostat series collected again | Checked on the real service: 15 observations, no failure | 101 |
+| Data | A series that its source no longer updates is reported | A price index was a year old, without any warning | 101 |
+| Tests | Real answers replayed for Eurostat and the OECD | 4 recorded answers | 101 |
+| Data | FRED: every series collected | 5 of 12 before, 12 of 12 after, with a fake FRED that always answers | 102 |
+| Data | Only a real call counts in the quota of a source | Eurostat: 8 failed collections a day before, 0 after | 102 |
+| Tests | Weekly call of the free sources | Names the three dead Eurostat series when the former connector is put back | 103 (open) |
+| Quant | Interval correction for stocks with 20 to 49 replays | Out of sample: band 37.7% to 29.9%, coverage 89.1% to 82.1%, pinball 2.995 to 2.761 | 104 (open) |

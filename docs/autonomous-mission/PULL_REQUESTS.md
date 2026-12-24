@@ -12,13 +12,16 @@
 | [92](https://github.com/baclava684/AEGIS-project/pull/92) | One failing stock no longer stops the forecasts of the others | Merged |
 | [93](https://github.com/baclava684/AEGIS-project/pull/93) | Dates are the same day in every time zone | Merged by the owner |
 | [94](https://github.com/baclava684/AEGIS-project/pull/94) | No score without a measure, Movers tables that fit | Merged |
-| [95](https://github.com/baclava684/AEGIS-project/pull/95) | Types of Node 22 | Open, for the owner: undoes PR 90 |
+| [95](https://github.com/baclava684/AEGIS-project/pull/95) | Types of Node 22 | Merged by the owner on 2026-12-23 at 23:39 |
 | [96](https://github.com/baclava684/AEGIS-project/pull/96) | Architecture document up to date | Merged |
 | [97](https://github.com/baclava684/AEGIS-project/pull/97) | "Today" in the calendars is the day of the market | Merged |
 | [98](https://github.com/baclava684/AEGIS-project/pull/98) | Two panels that never showed their data, and a check that finds them | Merged |
 | [99](https://github.com/baclava684/AEGIS-project/pull/99) | Weekly report: readable amounts | Merged |
 | [100](https://github.com/baclava684/AEGIS-project/pull/100) | On a phone, tables are read one row at a time | Merged |
-| [101](https://github.com/baclava684/AEGIS-project/pull/101) | Three Eurostat series had stopped, one of them in silence | Open, waiting for CI |
+| [101](https://github.com/baclava684/AEGIS-project/pull/101) | Three Eurostat series had stopped, one of them in silence | Merged by the owner |
+| [102](https://github.com/baclava684/AEGIS-project/pull/102) | Seven of the twelve FRED series were never collected | Merged |
+| [103](https://github.com/baclava684/AEGIS-project/pull/103) | The free official sources are called for real every week | Open, waiting for CI |
+| [104](https://github.com/baclava684/AEGIS-project/pull/104) | Stocks with 3 to 5.5 years of prices had no interval correction | Open, for the owner |
 
 Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 

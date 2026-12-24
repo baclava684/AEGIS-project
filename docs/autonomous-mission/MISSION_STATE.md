@@ -23,10 +23,10 @@
 
 ## Current phase
 
-Fifth cycle. `main` is at `da1859b`.
+Sixth cycle. `main` is at `4119f00`.
 
-- **To merge when every CI job is green:** PR 101.
-- **Waiting for the owner's decision:** PR 95. It undoes PR 90, which they merged (`@types/node` 26 on Node 22). Asked in the conversation, no answer yet.
+- **To merge when every CI job is green:** PR 103.
+- **Waiting for the owner:** PR 104 (interval correction) and the one of `improvement/quant-forecast-error` (mean error): forecast calculations.
 - Never run the browser checks and the full test suite at the same time: three tests fail from the load alone.
 - Chained branches: merge only if `git merge-tree` of `main` and the branch gives exactly the tree that CI tested.
 
