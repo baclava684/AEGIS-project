@@ -110,3 +110,4 @@
 - 15:04 Check-in. Weekly validation of strategies profiled: 12 to 16 s from the first month, 13 ms of freeze at most, does not grow. Nothing to do.
 - 15:05 The simulated base with six times as many stocks (48): 1.6 s without any answer at each visit of the home page, 40 s for the forecasts of an evening. Resolved forecasts read and checked again each time; latest decision searched once per decision ever made. PR 160: 109 ms and 5.9 s, results identical on two bases at three dates.
 - 15:12 The full suite found what my comparison had not: a change made without a new date was not seen. Every number read now counts. A new test skipped itself because of my own guard: corrected.
+- 15:21 PR 160 merged (`dce354a`). The other pages measured with 48 stocks: all under 110 ms. The list of weekly reports weighs 1.4 MB after eleven months, but takes 28 ms on the same computer: left as it is.
