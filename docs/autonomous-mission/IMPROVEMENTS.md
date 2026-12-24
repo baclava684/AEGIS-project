@@ -62,3 +62,7 @@
 | Reliability | World press and European accounts: a long watchlist in several passes; a silent source asked three times, not once per stock | 43 followed stocks: press job failed every hour (276 s for 180 s) → ok; silent source 878 s → 56 s and 1,292 s → 90 s (simulated network) | 130 |
 | Performance | First collection: rates, regulated information and news before the Paris market | Real installation: first news after 636 s → 66 s; OECD refusing: 12 requests and 98 s → 3 and 24 s | 131 |
 | Data | OECD: requests name a language; a repeated error 500 turns the weekly check red | Real source: 0 → 1,292 values; 14 → 36 worldwide indicators | 132 |
+| Data | Dividends of stocks quoted in hundredths read in the currency, with a check against the price | Real data: HSBC, BP, Lloyds and five others had no yield → 0.9 to 4.7 % | 133 |
+| Data | Last close of European stocks found in the morning | 24 December, 07:35 UTC: forecasts of 11 stocks made from the prices of the 22nd → of the 23rd | 134 |
+| Interface | Latest macro figures in the report, currency of the stock, prices without the noise of storage | Inflation of September shown as the latest → November | 135 |
+| Data | Movers compared at the latest date that half of the stocks have reached | Real installation: 0 stock compared → 525 | 137 |

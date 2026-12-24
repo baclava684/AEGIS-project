@@ -55,3 +55,8 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/data-silent-sources` (130) | `b014dd4` | 1169: 1168 pass, 1 skipped | CI only |
 | `improvement/performance-news-first` (131), with `main` `889cec5` | `6e50fa2` | 1170: 1169 pass, 1 skipped | 24/24 on `2466909` |
 | `improvement/data-oecd-language` (132), with `main` `65bc4e5` | `69079fa` | 1173: 1172 pass, 1 skipped | 24/24 |
+| `improvement/data-london-dividends` (133) | `9ba4cf2` | 1174: 1173 pass, 1 skipped | 24/24 |
+| `improvement/data-last-close` (134), with `main` `8cff1a7` | `217d4a5` | 1184: 1183 pass, 1 skipped | 24/24 on `52828c0`, and in CI |
+| `improvement/data-movers-date` (137), with `main` `47525db` | `6692dcd` | 1187: 1186 pass, 1 skipped | 24/24 |
+| `improvement/frontend-real-figures` (135) | `fbfddbf` | 1178: 1177 pass, 1 skipped | 24/24 on `7206dc9`, before the change of rounding |
+| `improvement/quant-macro-latest` (136) | `dce857c` | 1176: 1175 pass, 1 skipped | CI only |

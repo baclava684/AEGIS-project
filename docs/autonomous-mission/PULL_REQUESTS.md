@@ -49,7 +49,12 @@
 | [129](https://github.com/baclava684/AEGIS-project/pull/129) | First forecasts in seconds after an installation, not in five minutes | Merged, `a8aafb8` |
 | [130](https://github.com/baclava684/AEGIS-project/pull/130) | World press and European accounts: long watchlists in several passes, silent sources asked three times | Merged, `889cec5` |
 | [131](https://github.com/baclava684/AEGIS-project/pull/131) | A new installation gets its news and rates in a minute, not after the Paris market | Merged, `65bc4e5` |
-| [132](https://github.com/baclava684/AEGIS-project/pull/132) | The leading indicators of the OECD arrive again | Open, CI running |
+| [132](https://github.com/baclava684/AEGIS-project/pull/132) | The leading indicators of the OECD arrive again | Merged, `e4cefe5` |
+| [133](https://github.com/baclava684/AEGIS-project/pull/133) | Dividends of London, Johannesburg and Tel Aviv stocks | Merged, `329f042` |
+| [134](https://github.com/baclava684/AEGIS-project/pull/134) | In the morning, the prices of European stocks were one session late | Merged, `47525db` |
+| [135](https://github.com/baclava684/AEGIS-project/pull/135) | Figures as they are: latest macro figures in the report, currency of the stock, readable prices | Merged, `8cff1a7` |
+| [136](https://github.com/baclava684/AEGIS-project/pull/136) | The macro layer of the forecasts fades with the age of the installation (ADR-043) | **Open, for the owner** |
+| [137](https://github.com/baclava684/AEGIS-project/pull/137) | Movers: one stock ahead of the others no longer empties the page | Merged, `9ffd60a` |
 
 Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 
@@ -64,4 +69,4 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 
 ## Conflicts resolved
 
-`docs/ROADMAP.md`, twice: neighbouring lines removed by different branches. Both removals kept. `RUNBOOK.md`, once (PR 130 and 131, two sentences of one paragraph): both kept.
+`docs/ROADMAP.md`, twice: neighbouring lines removed by different branches. Both removals kept. `RUNBOOK.md`, once (PR 130 and 131, two sentences of one paragraph): both kept. `quoteHistory.js`, once (PR 133 and 134, two imports): both kept.

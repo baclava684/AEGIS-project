@@ -141,3 +141,14 @@ Done three times on 24 December, 8 followed stocks, without the list of the Pari
 ### Node asks every source for "any language"
 
 `fetch` adds `Accept-Language: *` when a request names no language. The OECD answers 500 to it, except from its cache (PR 132). Eight other sources compared: no difference. Lesson: an error 500 that lasts can come from the request.
+
+### What the pages show with real data
+
+Reading every page with the data of a real installation found in one hour what 1,170 tests had not: PR 134, 135 and 136. Still to do:
+
+- World Bank, New York Fed, IMF, BIS, OECD (indicators), BLS, INSEE and CoinGecko are never collected by a scheduled job, only by the backfill an administrator starts. The weekly report still counts them as unverified, and 20 of the 28 "macro variables" stay empty. Collecting them would add about 22 signals to the macro layer of the forecasts (growth above 0 counts as +1, the price of bitcoin too): to be decided by the owner, after PR 136.
+- "Never called" on the Data page: also shown for sources that were called, but whose connector keeps no count (AMF, GLEIF, GDELT, HATVP, Frankfurter).
+
+### Yahoo leaves the last close empty before the opening
+
+37 European stocks out of 38 on 24 December at 07:34 UTC, none of the 11 others. The close is in `meta.regularMarketPrice` of the same answer. Then, 15 minutes after the opening, this field becomes the price of the new day: the close of the day before is nowhere in the daily answer until Yahoo fills the bar. A request with `range=1d` still gives it (`chartPreviousClose`). Followed every five minutes on 24 December in `watch-bars.txt` (scratchpad).

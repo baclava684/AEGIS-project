@@ -65,3 +65,10 @@
 - 07:00 World press and European accounts: PR 130, merged (`889cec5`).
 - 07:10 News and rates before the Paris list: PR 131, merged (`65bc4e5`). Both deliveries succeeded.
 - 07:15 OECD: PR 132. **Second mistake of mine:** the weekly check had shown these errors in three runs, and I had taken them for an outage.
+- 07:25 PR 132 merged (`e4cefe5`), delivered. London dividends: PR 133, merged (`329f042`).
+- 07:33 Pages read with the data of the real installation of the morning. Prices one session late before the opening: PR 134.
+- 07:45 Old inflation figure in the report, "€" written in the page of a stock, raw numbers: PR 135, merged (`8cff1a7`). The recorded scenarios refused my first rounding, which turned a tiny price into 0.
+- 07:56 The macro layer averages every figure ever recorded: PR 136, for the owner.
+- 08:12 Real closes compared for PR 134. Waiting was useful: just after the opening the answer of Yahoo had changed, and the first version of the fix found nothing. Extended, checked again.
+- 08:20 24 closes out of 25 equal to the "previous close" of the new day; the 25th (EDP) confirmed by its hourly prices. PR 134 merged (`47525db`).
+- 08:30 Page of the movers empty with real data: PR 137, merged (`9ffd60a`).
