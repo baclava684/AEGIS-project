@@ -5,6 +5,7 @@ import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync, backup } from 'node:sqlite';
 import { Worker } from 'node:worker_threads';
+import { compressOlder, isCompressed, readNote } from './compressedCopy.js';
 
 /**
  * Runs a check of this file in a separate thread, on finished files only, never on the live database.
@@ -96,7 +97,7 @@ export function restoreDatabase(snapshotPath, dbPath, { overwrite = false, now =
  * Files written by `backupDatabase`, and no other file of the directory. The timestamp and the random suffix identify
  * them, not the name prefix: snapshots taken under another prefix stay listed, restorable and rotated.
  */
-export const SNAPSHOT_PATTERN = /^[a-z]+-\d{4}-\d{2}-\d{2}T[\d-]+Z-[0-9a-f]{8}\.sqlite$/;
+export const SNAPSHOT_PATTERN = /^[a-z]+-\d{4}-\d{2}-\d{2}T[\d-]+Z-[0-9a-f]{8}\.sqlite(?:\.gz)?$/;
 
 /** Opens a finished copy, which nobody writes to any more. A simple read-only opening leaves two empty files (-wal, -shm) next to it, each time. */
 function openCopy(file) {
@@ -115,6 +116,7 @@ export function countOwnRows(db) {
 
 const counted = new Map(); // a backup never changes once it has its name
 function ownRowsOf(file) {
+  if (isCompressed(file)) return readNote(file)?.own_rows ?? 0;
   if (!counted.has(file)) {
     let rows = 0; // an unreadable backup has nothing to give back
     try { const db = openCopy(file); try { rows = countOwnRows(db); } finally { db.close(); } } catch { /* 0 */ }
@@ -189,6 +191,12 @@ export function verifyRestore(snapshotPath, { expectedMigrations = null, tmpRoot
   }
 }
 
+/** Copies of a folder, most recent first: the ISO date of the name sorts them. */
+export const snapshotNames = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => SNAPSHOT_PATTERN.test(name)).sort().reverse() : []);
+
+/** The copies before the two last ones, compressed. @param {string} dir @param {{ budgetMs?: number }} [options] */
+export const compressBackups = (dir, options = {}) => compressOlder(dir, snapshotNames(dir), { ownRows: ownRowsOf, ...options });
+
 /**
  * Rétention des snapshots SQLite : conserve les `keepLast` plus récents (et toujours `protect`), supprime
  * les autres ainsi que les fichiers `.part` de plus de 24 h (sauvegarde interrompue). Ne touche à aucun
@@ -218,7 +226,7 @@ export function pruneBackups(backupDir, { keepLast = 14, protect = null, now = n
   });
   const removedPartial = [];
   for (const e of entries) {
-    if (!e.name.endsWith('.sqlite.part') || !SNAPSHOT_PATTERN.test(e.name.slice(0, -'.part'.length))) continue;
+    if (!e.name.endsWith('.part') || !SNAPSHOT_PATTERN.test(e.name.slice(0, -'.part'.length))) continue;
     const age = now.getTime() - fs.statSync(path.join(dir, e.name)).mtimeMs;
     if (age > 86_400_000) { fs.rmSync(path.join(dir, e.name), { force: true }); removedPartial.push(e.name); }
   }

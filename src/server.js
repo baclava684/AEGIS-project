@@ -209,7 +209,7 @@ export async function shutdownServer(server, ctx, { timeoutMs = 30_000, jobGrace
 export async function startServer({ onPhase = () => {}, onAdminKey = () => {}, onExit = (code) => process.exit(code), port = null, bootstrapDelayMs = 0, jobGraceMs = undefined } = {}) {
   const overrides = port === null ? {} : { port };
   // Restauration demandée depuis l'application (page Opérations) : avant toute ouverture de la base.
-  const restore = applyPendingRestore(loadConfig());
+  const restore = await applyPendingRestore(loadConfig());
   const ctx = await createAppContext({ configOverrides: overrides, onPhase, skipBootstrapSync: true, skipRecovery: true, startScheduler: false });
   if (restore) ctx.security.audit({ actor: restore.requested_by || 'system', action: restore.applied ? 'database_restore_applied' : 'database_restore_failed', resource: 'database', details: restore });
   const adminKey = ensureAdminKey(ctx.db, { configured: ctx.config.defaultAdminApiKey, deliver: (key, { reason }) => deliverAdminKey(key, { reason, dir: path.dirname(ctx.config.dbPath) }) });
