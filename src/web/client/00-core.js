@@ -198,7 +198,10 @@
 
   /** Nom lisible d'une tâche ou d'une source de cours ; l'identifiant technique sert de repli. */
   const jobLabel = (name) => { const key = `job.${name}`; const label = t(key); return label === key ? esc(name) : label; };
-  const SOURCE_NAMES = { quotes_fallback: 'Yahoo Finance', quotes_tiingo: 'Tiingo', quotes_fmp: 'FMP', quotes_twelve_data: 'Twelve Data', quotes_eodhd: 'EODHD', quotes_polygon: 'Polygon', quotes_finnhub: 'Finnhub', quotes_alpha_vantage: 'Alpha Vantage' };
+  const SOURCE_NAMES = { quotes_fallback: 'Yahoo Finance', quotes_tiingo: 'Tiingo', quotes_fmp: 'FMP', quotes_twelve_data: 'Twelve Data', quotes_eodhd: 'EODHD', quotes_polygon: 'Polygon', quotes_finnhub: 'Finnhub', quotes_alpha_vantage: 'Alpha Vantage',
+    macro_ecb: 'ECB', macro_ecb_fx: 'ECB', macro_frankfurter: 'Frankfurter', macro_us_treasury: 'US Treasury', macro_fred: 'FRED', macro_eurostat: 'Eurostat', macro_eia: 'EIA', news_gdelt: 'GDELT', news_finnhub: 'Finnhub',
+    fundamentals_esef: 'filings.xbrl.org', sec_companyfacts: 'SEC', insider_edgar: 'SEC EDGAR', regulatory_amf: 'AMF', amf_bdif: 'AMF BDIF', political_hatvp: 'HATVP', political_house_clerk: 'US House Clerk',
+    dividends_yahoo: 'Yahoo Finance', dividends_twelve_data: 'Twelve Data', earnings_finnhub: 'Finnhub', earnings_alpha_vantage: 'Alpha Vantage' };
   function sourceLabel(code) {
     if (!code) return t('common.sourceUnknown');
     const base = String(code).split(':')[0];

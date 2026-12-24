@@ -206,7 +206,10 @@
 
   /** Nom lisible d'une tâche ou d'une source de cours ; l'identifiant technique sert de repli. */
   const jobLabel = (name) => { const key = `job.${name}`; const label = t(key); return label === key ? esc(name) : label; };
-  const SOURCE_NAMES = { quotes_fallback: 'Yahoo Finance', quotes_tiingo: 'Tiingo', quotes_fmp: 'FMP', quotes_twelve_data: 'Twelve Data', quotes_eodhd: 'EODHD', quotes_polygon: 'Polygon', quotes_finnhub: 'Finnhub', quotes_alpha_vantage: 'Alpha Vantage' };
+  const SOURCE_NAMES = { quotes_fallback: 'Yahoo Finance', quotes_tiingo: 'Tiingo', quotes_fmp: 'FMP', quotes_twelve_data: 'Twelve Data', quotes_eodhd: 'EODHD', quotes_polygon: 'Polygon', quotes_finnhub: 'Finnhub', quotes_alpha_vantage: 'Alpha Vantage',
+    macro_ecb: 'ECB', macro_ecb_fx: 'ECB', macro_frankfurter: 'Frankfurter', macro_us_treasury: 'US Treasury', macro_fred: 'FRED', macro_eurostat: 'Eurostat', macro_eia: 'EIA', news_gdelt: 'GDELT', news_finnhub: 'Finnhub',
+    fundamentals_esef: 'filings.xbrl.org', sec_companyfacts: 'SEC', insider_edgar: 'SEC EDGAR', regulatory_amf: 'AMF', amf_bdif: 'AMF BDIF', political_hatvp: 'HATVP', political_house_clerk: 'US House Clerk',
+    dividends_yahoo: 'Yahoo Finance', dividends_twelve_data: 'Twelve Data', earnings_finnhub: 'Finnhub', earnings_alpha_vantage: 'Alpha Vantage' };
   function sourceLabel(code) {
     if (!code) return t('common.sourceUnknown');
     const base = String(code).split(':')[0];
@@ -3259,6 +3262,18 @@
   const JOB_TONE = { ok: 'up', failed: 'down', down: 'down', degraded: 'warn', running: 'accent' };
   const jobChip = (s) => `<span class="c-chip c-chip--${JOB_TONE[s] || 'missing'}">${['ok', 'failed', 'down', 'degraded', 'running', 'never_run'].includes(s) ? t(`health.${s}`) : esc(s)}</span>`;
 
+  /** Names of the sources, each once: the ECB answers at two addresses. */
+  const sourceNames = (codes) => [...new Map((codes || []).map((code) => [sourceLabel(code).replace(/<[^>]+>/g, ''), sourceLabel(code)])).values()].join(', ');
+
+  /** The jobs to check come first; the others keep the order of the day. */
+  const urgency = (job) => ['degraded', 'failed'].indexOf(job.last_status);
+
+  /** Why a job failed or is incomplete, in plain words. */
+  function jobReason(job) {
+    if (job.last_error) return t('reason.failed');
+    return (job.reasons || []).map(({ code, count, items = [] }) => t(`reason.${code}`, { n: count, items: code === 'sources_down' ? sourceNames(items) : items.map(storedLabel).join(', ') })).join('<br>') || t('common.dash');
+  }
+
   async function renderStatus() {
     const h = await refreshHealth();
     if (!h) throw new Error('API unavailable');
@@ -3268,20 +3283,20 @@
         ${strip([
           { k: t('status.global'), v: healthLabel(h), n: `${t('status.version')} ${esc(h.version)} · ${t('status.db')} ${esc(h.db)}`, text: true },
           { k: t('status.vault'), v: jobChip(h.vault.integrity), n: `${t('status.pendingFile')} ${h.vault.pending_writes} · ${t('status.mode')} ${esc(h.vault.mode)}`, text: true },
-          { k: t('status.externalSources'), v: jobChip(h.sources.overall), n: `${t('status.sourcesDownShort')}${t('common.colon')}${esc((h.sources.sourcesDown || []).join(', ')) || t('status.noneDown')}`, text: true },
+          { k: t('status.externalSources'), v: jobChip(h.sources.overall), n: `${t('status.sourcesDownShort')}${t('common.colon')}${sourceNames(h.sources.sourcesDown) || t('status.noneDown')}`, text: true },
           { k: t('status.jobsIssues'), v: (h.jobs_with_issues || []).length, n: (h.jobs_with_issues || []).map(jobLabel).join(', ') },
         ])}
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
             <thead><tr><th>${t('status.job')}</th><th>${t('status.window')}</th><th>${t('status.lastStatus')}</th><th class="is-num">${t('status.rows')}</th><th>${t('status.lastEnd')}</th><th>${t('status.error')}</th></tr></thead>
             <tbody>
-              ${Object.entries(h.jobs).map(([name, j]) => `<tr>
+              ${Object.entries(h.jobs).sort(([, a], [, b]) => urgency(b) - urgency(a)).map(([name, j]) => `<tr>
                 <td>${jobLabel(name)} <span class="t-micro t-mono">${esc(name)}</span></td>
                 <td>${esc(j.window)}</td>
                 <td>${jobChip(j.last_status)}</td>
                 <td class="is-num">${j.last_ended_at ? fmt(j.last_rows, 0) : t('common.dash')}</td>
                 <td class="t-num" style="white-space:nowrap;">${j.last_ended_at ? dateTimeFr(j.last_ended_at) : t('common.dash')}</td>
-                <td style="font-size:12px;color:var(--text-low);">${esc(j.last_error || t('common.dash'))}</td>
+                <td style="font-size:12px;color:var(--text-low);">${jobReason(j)}</td>
               </tr>`).join('')}
             </tbody>
           </table>
