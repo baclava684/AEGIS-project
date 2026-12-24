@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * Dividends of the simulated portfolio (ADR-045): one payment counts once, whatever the number of sources that report it, with the rules of the Dividends page.
+ * Dividends of the simulated portfolio (ADR-046): one payment counts once, whatever the number of sources that report it, with the rules of the Dividends page.
  */
 import { COUNTED_STATUSES, consolidatePayments } from '../engine/dividends.js';
 import { isUntrustedSource } from '../engine/marketQuotes.js';
