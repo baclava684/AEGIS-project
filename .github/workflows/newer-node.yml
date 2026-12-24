@@ -1,0 +1,36 @@
+name: Newer Node
+
+# AEGIS says "Node.js 22.16 or newer", and the download page of Node gives a newer one. "CI" only runs the oldest: here, the tests run on the following versions.
+# Apart from "CI" and "Delivery": neither depends on it. The desktop application brings its own Node.
+on:
+  schedule:
+    - cron: '53 4 * * 1' # every Monday
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: newer-node
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['24', '26']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install the tools of the tests
+        run: npm ci --ignore-scripts
+      - name: Run the tests, then start the application
+        run: npm test && npm run smoke
