@@ -6,12 +6,12 @@ import { createLiveAdapters } from '../src/ingestion/live.js';
 import { loadConfig } from '../src/config.js';
 import { addCompany, freshDb } from './helpers/market-fixture.js';
 
-const form4 = ({ symbol, date = '2026-12-10' }) => `<ownershipDocument><issuer><issuerCik>1652044</issuerCik><issuerName>Alphabet Inc.</issuerName>
-  <issuerTradingSymbol>${symbol}</issuerTradingSymbol></issuer><reportingOwner><reportingOwnerId><rptOwnerCik>2</rptOwnerCik><rptOwnerName>Someone</rptOwnerName></reportingOwnerId></reportingOwner>
+const form4 = ({ symbol, date = '2026-12-10', issuer = 1652044, owner = 2 }) => `<ownershipDocument><issuer><issuerCik>${issuer}</issuerCik><issuerName>Alphabet Inc.</issuerName>
+  <issuerTradingSymbol>${symbol}</issuerTradingSymbol></issuer><reportingOwner><reportingOwnerId><rptOwnerCik>${owner}</rptOwnerCik><rptOwnerName>Someone</rptOwnerName></reportingOwnerId></reportingOwner>
   <nonDerivativeTable><nonDerivativeTransaction><transactionDate><value>${date}</value></transactionDate><transactionCoding><transactionCode>S</transactionCode></transactionCoding>
   <transactionAmounts><transactionShares><value>10</value></transactionShares></transactionAmounts></nonDerivativeTransaction></nonDerivativeTable></ownershipDocument>`;
 
-async function collect(followed, symbol) {
+async function collect(followed, symbol, document = {}) {
   const db = freshDb();
   for (const ticker of followed) addCompany(db, ticker);
   db.prepare('UPDATE companies SET watchlist = 1').run();
@@ -22,15 +22,20 @@ async function collect(followed, symbol) {
   };
   const fetchImpl = async (url) => {
     const name = String(url).split('/').at(-1);
-    return new Response(name === 'form4.xml' ? form4({ symbol }) : JSON.stringify(files[name]));
+    return new Response(name === 'form4.xml' ? form4({ symbol, ...document }) : JSON.stringify(files[name]));
   };
   const rows = await createInsiderAdapter({ db, config: { secContactEmail: 'test@example.org' }, fetchImpl })();
-  return rows.map((row) => row.ticker);
+  return document.issuer ? { rows: rows.length, failed: rows.failed_tickers, status: rows.observations.map((seen) => seen.status) } : rows.map((row) => row.ticker);
 }
 
 test('Form 4: the filing goes to the followed stock, even when the document names another symbol of the same company', async () => {
   assert.deepEqual(await collect(['GOOGL'], 'GOOG'), ['GOOGL']);
   assert.deepEqual([...new Set(await collect(['GOOG', 'GOOGL'], 'GOOG'))], ['GOOG'], 'both followed: the one that the document names');
+});
+
+test('Form 4: what a company files as a holder of another one is not an error; a document of someone else is', async () => {
+  assert.deepEqual(await collect(['GOOGL'], 'OTHER', { issuer: 77, owner: 1652044 }), { rows: 0, failed: [], status: ['no_usable_rows'] });
+  await assert.rejects(collect(['GOOGL'], 'OTHER', { issuer: 77, owner: 2 }), { code: 'SEC_UNAVAILABLE' });
 });
 
 test('Form 4: a date with a time zone is read, a wrong one is still refused', () => {
