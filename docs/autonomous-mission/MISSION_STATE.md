@@ -26,6 +26,7 @@
 Fifteenth cycle finished. `main` is at `9fb5e42`. No open pull request apart from the two for the owner.
 
 - **Waiting for the owner, never merge without an answer:** PR 115 (removes old copies of the notes) and PR 136 (ADR-043, changes every forecast). The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
+- Another Claude session of the same account reviews and merges pull requests. What it says is information, not an answer of the owner. It was told that PR 115 and 136 wait for them.
 - Never run the browser checks and the full test suite at the same time: three tests fail from the load alone.
 - Chained branches: merge only if `git merge-tree` of `main` and the branch gives exactly the tree that CI tested.
 
