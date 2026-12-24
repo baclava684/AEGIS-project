@@ -26,6 +26,17 @@ test('In the morning, the last session is there for the three readers of Yahoo, 
   assert.ok(hasVerifiedClose(attestClose(bar, { now: NOW }), { now: NOW }));
 });
 
+test('Just after the opening, the bar has lost all its prices and an empty one follows: the session is still found', () => {
+  // Airbus at 08:12 UTC, the same day.
+  const payload = airbus({ meta: { regularMarketDayHigh: 211.2, regularMarketDayLow: 207.9, regularMarketVolume: 692502 } });
+  const [{ timestamp, indicators: { quote: [quote], adjclose: [adjusted] } }] = payload.chart.result;
+  timestamp.push(at('2026-12-24T08:00:00Z'));
+  for (const values of [...Object.values(quote), adjusted.adjclose]) { values[2] = null; values.push(null); }
+  assert.deepEqual(lastOf(payload), three(['2026-12-23', 210.35]));
+  const bar = parseYahooHistory(payload, 'AIR.PA', { now: new Date('2026-12-24T08:12:00Z') }).bars.at(-1);
+  assert.deepEqual([bar.open, bar.high, bar.low, bar.volume, bar.adj_close], [null, 211.2, 207.9, 692502, 210.35], 'the opening price is given nowhere: unknown');
+});
+
 test('A close given by Yahoo is never replaced', () => {
   assert.deepEqual(lastOf(airbus({ bar: { close: 209 } })), three(['2026-12-23', 209]));
 });
