@@ -1173,6 +1173,33 @@
         <td style="min-width:150px;">${d.reasons[0] ? reasonText(d.reasons[0]) : t('common.dash')}</td></tr>`).join('')}</tbody></table></div>`;
   }
 
+  /** Collection under way, or no price at all: on the first day, "missing data" everywhere looks like a failure. */
+  function collectionText(system) {
+    const { sequence, last_bar: lastBar } = system;
+    if (sequence) return `<strong>${t(sequence.first ? 'cc.firstCollection' : 'cc.collecting')}</strong><span>${t('cc.collectingStep', { step: sequence.step, total: sequence.total, job: jobLabel(sequence.job) })}</span>${sequence.first ? `<span class="t-micro">${t('cc.firstCollectionHint')}</span>` : ''}`;
+    if (lastBar) return '';
+    return `<strong>${t('cc.noPrices')}</strong><span>${t(system.data_mode === 'live' ? 'cc.noPricesLive' : 'cc.noPricesLocal')}</span>`;
+  }
+  let collectionTimer = null;
+  function collectionNotice(system) {
+    const text = collectionText(system);
+    clearTimeout(collectionTimer);
+    // Followed as long as there is something to wait for, also in the first seconds, before the collection starts.
+    if (system.sequence || (!system.last_bar && system.data_mode === 'live')) collectionTimer = setTimeout(() => followCollection(Boolean(system.sequence), text), 5000);
+    return text ? `<div id="collection-notice" class="c-card" role="status">${text}</div>` : '';
+  }
+  /** Updates the notice alone, and only when it changes: the page is not redrawn under the user's hands, and a screen reader does not repeat it. Once finished, the page is drawn again with the new figures. */
+  async function followCollection(running, shown) {
+    const notice = document.getElementById('collection-notice');
+    if (!notice) return;
+    const system = await api('/api/v1/command-center').then((answer) => answer.system, () => null); // no answer: tried again in 5 s
+    if (!notice.isConnected) return;
+    if (running && system && !system.sequence) { await renderDashboard(); return; }
+    const text = system ? collectionText(system) : shown;
+    if (text !== shown) notice.innerHTML = text;
+    collectionTimer = setTimeout(() => followCollection(running || Boolean(system?.sequence), text), 5000);
+  }
+
   /** Synthèse AEGIS affichée en tête de la page d'accueil. */
   function commandSections(cc, regimePayload) {
     const s = cc.system;
@@ -1579,6 +1606,7 @@
           <a href="/rapports" data-link class="c-btn c-btn--ghost c-btn--sm">${t('dashboard.weeklyReport')}</a>
           <a href="/cross-ref" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.crossref')}</a>
           <a href="/movers" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.movers')}</a>`)}
+        ${collectionNotice(cc.system)}
         ${commandSections(cc, regimePayload)}
 
         ${panel(t('cc.forecastRecord'), strip([
@@ -1979,7 +2007,7 @@
         ])}
         ${errorByMonthCard(sc.median_error)}
         ${walkForwardCard(validation.validation)}
-        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
+        ${data.forecasts.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
             <thead><tr><th>${t('forecasts.issued')}</th><th>${t('dashboard.ticker')}</th><th>${t('forecasts.horizon')}</th><th class="is-num">${t('forecasts.reference')}</th><th class="is-num">${t('analyses.p50')}</th><th>${t('forecasts.model')}</th><th class="is-num">${t('forecasts.realized')}</th><th class="is-num">${t('forecasts.errorPct')}</th><th class="is-num">${t('forecasts.brier')}</th><th>${t('common.status')}</th></tr></thead>
             <tbody>
@@ -1998,7 +2026,7 @@
             </tbody>
           </table>
         </div>
-        <p class="t-micro">${t('forecasts.pagination', { total: data.pagination.total, shown: data.forecasts.length })}</p>
+        <p class="t-micro">${t('forecasts.pagination', { total: data.pagination.total, shown: data.forecasts.length })}</p>` : `<section class="c-panel">${emptyState(t('forecasts.none'), t('forecasts.noneHint'))}</section>`}
       </div>`;
   }
 
@@ -2128,19 +2156,19 @@
     const past = data.dividends.filter((d) => !d.ex_date || d.ex_date < today).reverse();
     const shown = all ? past : past.slice(0, 40);
     const optional = [['yield_pct', t('calendar.yield'), (d) => `${fmt(d.yield_pct)} %`, true], ['announce_date', t('calendar.announcement'), (d) => dateFr(d.announce_date)], ['pay_date', t('calendar.payment'), (d) => dateFr(d.pay_date)]];
-    const dividendPanel = (title, rows, foot = '') => {
+    const dividendPanel = (title, rows, foot = '', none = 'calendar.noUpcoming') => {
       const present = optional.filter(([k]) => rows.some((d) => d[k]));
       const absent = optional.filter((c) => !present.includes(c)).map(([, label]) => label);
       return panel(title, rows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${title}"><table class="c-table">
         <thead><tr><th>${t('calendar.exDate')}</th><th>${t('dashboard.ticker')}</th><th class="is-num">${t('calendar.amount')}</th>${present.map(([, label, , numeric]) => `<th${numeric ? ' class="is-num"' : ''}>${label}</th>`).join('')}<th>${t('calendar.fiscalYearCol')}</th><th>${t('calendar.kindCol')}</th></tr></thead>
         <tbody>${rows.map((d) => `<tr><td class="t-num" style="white-space:nowrap;">${dateFr(d.ex_date) || missingTag()}</td><td><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="t-mono">${esc(d.ticker)}</a></td><td class="is-num">${fmt(d.amount)} ${esc(d.currency)}</td>${present.map(([k, , show, numeric]) => `<td class="${numeric ? 'is-num' : 't-num'}">${d[k] ? show(d) : missingTag()}</td>`).join('')}<td class="t-num">${esc(d.fiscal_year)}</td><td class="t-low">${storedLabel(d.label)}</td></tr>`).join('')}</tbody></table></div>`
-        : emptyState(t('calendar.noUpcoming')), { flush: true, foot: [rows.length && absent.length ? t('calendar.absent', { list: absent.join(', ').toLowerCase() }) : '', foot].filter(Boolean).join(' ') });
+        : emptyState(t(none)), { flush: true, foot: [rows.length && absent.length ? t('calendar.absent', { list: absent.join(', ').toLowerCase() }) : '', foot].filter(Boolean).join(' ') });
     };
     root.innerHTML = `
       <div class="l-stack">
         ${pageHeader('', t('calendar.title'), `<a href="/dividendes" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.dividends')}</a>`)}
         ${dividendPanel(t('calendar.upcoming'), upcoming)}
-        ${dividendPanel(t('calendar.past'), shown, past.length > shown.length ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="calendar-all">${t('calendar.showAll', { n: fmt(past.length, 0) })}</button>` : '')}
+        ${dividendPanel(t('calendar.past'), shown, past.length > shown.length ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="calendar-all">${t('calendar.showAll', { n: fmt(past.length, 0) })}</button>` : '', 'calendar.noPast')}
         <div class="c-grid-2">
           <div class="c-card">
             <div class="c-card__label">${t('calendar.earnings')}</div>

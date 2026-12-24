@@ -37,6 +37,33 @@
         <td style="min-width:150px;">${d.reasons[0] ? reasonText(d.reasons[0]) : t('common.dash')}</td></tr>`).join('')}</tbody></table></div>`;
   }
 
+  /** Collection under way, or no price at all: on the first day, "missing data" everywhere looks like a failure. */
+  function collectionText(system) {
+    const { sequence, last_bar: lastBar } = system;
+    if (sequence) return `<strong>${t(sequence.first ? 'cc.firstCollection' : 'cc.collecting')}</strong><span>${t('cc.collectingStep', { step: sequence.step, total: sequence.total, job: jobLabel(sequence.job) })}</span>${sequence.first ? `<span class="t-micro">${t('cc.firstCollectionHint')}</span>` : ''}`;
+    if (lastBar) return '';
+    return `<strong>${t('cc.noPrices')}</strong><span>${t(system.data_mode === 'live' ? 'cc.noPricesLive' : 'cc.noPricesLocal')}</span>`;
+  }
+  let collectionTimer = null;
+  function collectionNotice(system) {
+    const text = collectionText(system);
+    clearTimeout(collectionTimer);
+    // Followed as long as there is something to wait for, also in the first seconds, before the collection starts.
+    if (system.sequence || (!system.last_bar && system.data_mode === 'live')) collectionTimer = setTimeout(() => followCollection(Boolean(system.sequence), text), 5000);
+    return text ? `<div id="collection-notice" class="c-card" role="status">${text}</div>` : '';
+  }
+  /** Updates the notice alone, and only when it changes: the page is not redrawn under the user's hands, and a screen reader does not repeat it. Once finished, the page is drawn again with the new figures. */
+  async function followCollection(running, shown) {
+    const notice = document.getElementById('collection-notice');
+    if (!notice) return;
+    const system = await api('/api/v1/command-center').then((answer) => answer.system, () => null); // no answer: tried again in 5 s
+    if (!notice.isConnected) return;
+    if (running && system && !system.sequence) { await renderDashboard(); return; }
+    const text = system ? collectionText(system) : shown;
+    if (text !== shown) notice.innerHTML = text;
+    collectionTimer = setTimeout(() => followCollection(running || Boolean(system?.sequence), text), 5000);
+  }
+
   /** Synthèse AEGIS affichée en tête de la page d'accueil. */
   function commandSections(cc, regimePayload) {
     const s = cc.system;

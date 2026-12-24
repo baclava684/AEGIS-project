@@ -315,7 +315,7 @@ export async function createAppContext(options = {}) {
     if (cfg.enableLiveFetch && needsInitialLoad(db)) {
       setImmediate(() => {
         logger.info('First real collection started', { job: 'initial_load' });
-        runInitialLoad(scheduler, { logger })
+        runInitialLoad(scheduler, { logger, first: true })
           .then((summary) => logger.info('First real collection finished', { job: 'initial_load', context: { summary } }))
           .catch(() => logger.warn('First real collection interrupted', { job: 'initial_load', errorClass: 'transient' }));
       });

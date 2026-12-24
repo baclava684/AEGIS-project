@@ -60,6 +60,7 @@ export function commandCenter(ctx, now = new Date(), { portfolio: readable = tru
       last_sync: lastSync, last_bar: freshness.last_bar, tickers_with_quotes: freshness.tickers,
       modules: (first?.modules || []).map((m) => ({ id: m.id, role: m.role, version: m.version, coverage: { ok: 0, total: 0 } })),
       running: ctx.intelligence.running,
+      sequence: ctx.scheduler.sequence ?? null, // collection under way, step by step
     },
     alerts,
     regime: regime && { as_of: regime.as_of, regime: regime.regime, volatility_state: regime.volatility_state, liquidity_state: regime.liquidity_state, uncertainty: regime.uncertainty },
