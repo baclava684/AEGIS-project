@@ -60,11 +60,11 @@ test('Calendrier : les 30 jobs respectent leur fenêtre documentée', () => {
   assert.equal(nextRunAt(spec('ingest_news'), wed).getTime() - wed.getTime(), 15 * 60_000);
   assert.equal(nextRunAt(spec('vault_sync'), wed).getTime() - wed.getTime(), 5 * 60_000);
   assert.equal(nextRunAt(spec('healthcheck'), wed).getTime() - wed.getTime(), 60_000);
-  // Alertes : toutes les 5 min en semaine 09:05–18:00 ; samedi → lundi 09:05.
+  // Alertes : toutes les 5 min, 07:00–23:00, tous les jours.
   assert.equal(hhmm(nextRunAt(spec('evaluate_alerts'), wed)), '09:35');
-  const saturday = nextRunAt(spec('evaluate_alerts'), at('2026-12-05T10:00:00Z'));
-  assert.equal(ymd(saturday), '2026-12-07');
-  assert.equal(hhmm(saturday), '09:05');
+  const saturday = nextRunAt(spec('evaluate_alerts'), at('2026-12-05T22:00:00Z'));
+  assert.equal(ymd(saturday), '2026-12-06');
+  assert.equal(hhmm(saturday), '07:00');
 
   // Discord : 07:00–23:00 ; à 23:30 on attend le lendemain 07:00
   const late = at('2026-12-02T22:30:00Z');
