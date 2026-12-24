@@ -116,3 +116,7 @@ After the first slow delivery I wrote "nothing to correct". The second one, two 
 ### Price alerts after a split: a statement of ADR-041 corrected
 
 I had written that a split could trigger the price alerts. Reading the code and simulating showed the opposite: they are evaluated the next morning, on divided prices, and look for a crossing. They became silent for ever. Corrected in the document and in the code (PR 126).
+
+### What the catch-up of PR 124 costs
+
+I had written "several minutes" without measuring. With 505 stocks, 43 followed, and a fake price provider that answers in 0.3 s: 1 min 40 s, of which 39 s for the prices, 38 s for the validation of the forecasts, 16 s for the strategies. Pages: 6 ms at the median, under 0.4 s 95 times out of 100. The worst was 4 s, during the check of the backup (PR 127: 0.7 s). Not measured: all the live sources together.

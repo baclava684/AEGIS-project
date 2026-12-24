@@ -53,3 +53,4 @@
 - 04:55 Check-in. Two deliveries slowed down by fonts: PR 125, merged. Sleep of the computer and long intervals added to PR 124. Delivery of `d8d1349` succeeded: splits, stopped stocks and first hours are on installed applications.
 - 05:09 Delivery of `bf0e136` succeeded. Price alerts after a split: PR 126. A forced push was refused, and `merge.sh` refused to merge a version that was not the tested one; corrected with an ordinary commit.
 - 05:29 PR 126 merged (`24943ba`).
+- 05:29 Cost of the catch-up measured on the real-size database. Backups checked aside: PR 127. One commit was made before its test was read (it failed: two files left behind); corrected in the next one.
