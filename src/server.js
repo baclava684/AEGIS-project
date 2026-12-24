@@ -21,6 +21,7 @@ import * as data from './routes/data.js';
 import * as discord from './routes/discord.js';
 import * as forecasts from './routes/forecasts.js';
 import * as intelligence from './routes/intelligence.js';
+import * as knowledge from './routes/knowledge.js';
 import * as ops from './routes/ops.js';
 import * as operations from './routes/operations.js';
 import * as political from './routes/political.js';
@@ -40,7 +41,7 @@ export { buildHealthPayload } from './routes/system.js';
  * donc ne jamais réordonner sans vérifier les chevauchements. Chaque module renvoie `true` s'il a répondu.
  */
 const API_ROUTES = [auth, command, companies, forecasts, strategies, discord, political, assistant, alerts, data,
-  intelligence, reportsJournal, access, admin, research, vaultRoutes, ops, operations];
+  intelligence, reportsJournal, access, admin, research, vaultRoutes, ops, operations, knowledge];
 
 export function createHttpServer(ctx) {
   const { db, security, config } = ctx;

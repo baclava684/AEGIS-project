@@ -81,11 +81,11 @@ test('MCP stdio : parcours JSON-RPC complet sur une instance isolée (initialize
     assert.ok(typeof init.result.protocolVersion === 'string' && init.result.protocolVersion.length > 0);
     assert.deepEqual(init.result.capabilities, { tools: {} });
     assert.equal(list.id, 2);
-    assert.equal(list.result.tools.length, 26);
+    assert.equal(list.result.tools.length, 27);
     const tools = list.result.tools;
     assert.deepEqual(
       tools.map((t) => t.name).sort(),
-      ['cross_reference_sources', 'get_ai_usage', 'get_chart_series', 'get_company_context', 'get_decision', 'get_dividend_yields', 'get_macro_features', 'get_macro_snapshot', 'get_market_movers', 'get_paper_portfolio', 'get_provider_health', 'get_provider_usage', 'get_quote_consensus', 'get_risk_report', 'list_alert_events', 'list_amf_filings', 'list_decisions', 'list_dividend_events', 'list_insider_transactions', 'list_open_forecasts', 'list_paper_orders', 'list_political_disclosures', 'propose_strategy', 'resolve_forecast', 'run_forecast', 'write_vault_note'],
+      ['cross_reference_sources', 'get_ai_usage', 'get_chart_series', 'get_company_context', 'get_decision', 'get_dividend_yields', 'get_macro_features', 'get_macro_snapshot', 'get_market_movers', 'get_paper_portfolio', 'get_provider_health', 'get_provider_usage', 'get_quote_consensus', 'get_risk_report', 'list_alert_events', 'list_amf_filings', 'list_decisions', 'list_dividend_events', 'list_insider_transactions', 'list_open_forecasts', 'list_paper_orders', 'list_political_disclosures', 'propose_strategy', 'resolve_forecast', 'run_forecast', 'search_knowledge', 'write_vault_note'],
     );
     const expectedScopes = {
       get_decision: 'read:data',
@@ -93,6 +93,7 @@ test('MCP stdio : parcours JSON-RPC complet sur une instance isolée (initialize
       get_risk_report: 'read:data',
       list_decisions: 'read:data',
       list_paper_orders: 'read:data',
+      search_knowledge: 'read:data',
       cross_reference_sources: 'read:data',
       get_ai_usage: 'read:data',
       get_chart_series: 'read:data',

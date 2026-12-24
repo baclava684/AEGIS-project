@@ -18,7 +18,7 @@ function documentedRoutes() {
   return routes;
 }
 /** An identifier of the right shape: with another one, the route would answer 404 before looking at the key. */
-const IDS = [['/paper/orders/', `pord_${'0'.repeat(18)}`], ['/alerts/rules/', `alr_${'0'.repeat(16)}`], ['/alerts/webhooks/', `wh_${'0'.repeat(16)}`], ['/assistant/conversations/', `cnv_${'0'.repeat(16)}`], ['/assistant/actions/', `act_${'0'.repeat(16)}`], ['/admin/providers/', 'fred'], ['/admin/operations/', 'db_backup']];
+const IDS = [['/local-ai/queue/', '1'], ['/paper/orders/', `pord_${'0'.repeat(18)}`], ['/alerts/rules/', `alr_${'0'.repeat(16)}`], ['/alerts/webhooks/', `wh_${'0'.repeat(16)}`], ['/assistant/conversations/', `cnv_${'0'.repeat(16)}`], ['/assistant/actions/', `act_${'0'.repeat(16)}`], ['/admin/providers/', 'fred'], ['/admin/operations/', 'db_backup']];
 const WORDS = { decision: 'confirm', action: 'approve', ticker: 'MC.PA' };
 const address = (route) => route.replace(/\{(\w+)\}/g, (_, name) => WORDS[name] ?? IDS.find(([part]) => route.includes(part))?.[1] ?? 'demo-model');
 /** Open on purpose: leave one's own session, ask for an access. */

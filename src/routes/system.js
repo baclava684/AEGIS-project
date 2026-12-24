@@ -80,6 +80,7 @@ export function buildHealthPayload(ctx) {
     vault,
     sources,
     llm: llmHealth,
+    ...ctx.localIntelligence?.health(), // optional by design: its absence never degrades the status
     jobs,
   };
 }

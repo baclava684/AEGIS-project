@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { localAiConfig } from './ai/config.js';
 import { hostEntry } from './http/hosts.js';
 import { masterKeyStatus } from './security/secretBox.js';
 import { resolveBrandName } from './web/brand.js';
@@ -256,6 +257,9 @@ export function loadConfig(overrides = {}) {
       MODELSCOPE_API_KEY: process.env.MODELSCOPE_API_KEY || '',
       COHERE_API_KEY: process.env.COHERE_API_KEY || '',
     },
+
+    // Model on this computer and search index (off by default): src/ai/config.js, docs/local-ai-infrastructure/.
+    ...localAiConfig(process.env),
 
     // Mutations HTTP protégées par clé API scoppée (défaut sécurisé). `false` = instance locale de démonstration.
     requireAuthForWrites: boolEnv('REQUIRE_AUTH_FOR_WRITES', true),

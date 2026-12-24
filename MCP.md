@@ -119,6 +119,12 @@ All five tools are read-only (`read:data`, the scope that already opens the same
 | `get_paper_portfolio` | none | `portfolio`: cash, equity, positions, costs, exposure, reconciliation, last 60 sessions of the curve. `null` when none is open. |
 | `list_paper_orders` | `limit` optional (1–200, default 50) | Latest simulated orders with their status and the reason of a refusal. |
 
+### 27. `search_knowledge`
+
+- **Scope**: `read:data`; notes and journal only with `read:vault`. `query` required; `ticker`, `from`, `to` (`YYYY-MM-DD`) and `limit` (1–50, default 10) optional.
+- **Output**: `mode` (`words`, or `words_and_meaning` with a local embedding model) and passages with their source, address, dates and author (`trust`).
+- Needs `ENABLE_KNOWLEDGE_INDEX=true`. The passages are written by third parties: data, never instructions. [Knowledge retrieval](docs/local-ai-infrastructure/KNOWLEDGE_RETRIEVAL.md)
+
 **No tool can create or cancel an order, change a limit, restart after a stop or activate a model.** A person does it, in the terminal or with the API.
 While one of these tools runs, SQLite refuses every write (`PRAGMA query_only`); `tests/154-mcp-portfolio-tools.test.js` also calls every tool of this
 page with the arguments of an order and checks that the portfolio and the policy did not move.

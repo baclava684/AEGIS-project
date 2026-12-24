@@ -6,6 +6,7 @@ import { FsVaultStorage, RestVaultStorage, normalizeVaultRelPath } from './stora
 import { escapeVaultStructuralMarkers } from './structural.js';
 import { linkNames, sortNotes } from './companyContext.js';
 import { autoMarkers, composeManagedNote, conflictNote, extractBlock, isUnchanged, noteLists, noteMeta, sha256, slugify, splitManagedNote } from './managedNote.js';
+import { AI_NOTE_TYPE } from './noteNames.js';
 import { COMPANY_INDEX_ID, NOTE_SECTIONS, readVaultSource } from './dbNotes.js';
 import {
   DASHBOARD_NOTE, HOME_NOTE, HUB_SPECS, NAV_FOLDER, NAV_SECTION, TEMPLATES_FOLDER, TEMPLATE_SPECS,
@@ -791,7 +792,8 @@ Space reserved for the user: never modified by the engine.
     }
     let idx;
     try { idx = await this.#loadIndex(); } finally { await this.#releaseLock(); }
-    const allEntries = Object.values(idx.entries);
+    // A text written by a model is never evidence for an analysis.
+    const allEntries = Object.values(idx.entries).filter((e) => e.type !== AI_NOTE_TYPE);
     const named = linkNames(ticker);
     const matching = allEntries.filter((e) => e.ticker === ticker || e.links?.some(named));
 
