@@ -357,8 +357,10 @@ export class VaultSyncService {
       ? { ...this.settings.server_defaults, rest_key: this.baseConfig.obsidianRestKey || '' }
       : preview.candidate;
     if (this.watcher) { await this.watcher.close(); this.watcher = null; }
-    const wasSeen = this.seen.has(previousSettings.vault_path);
-    this.seen.forget(); // chosen in Settings, where the page says that the folder will be made if it is not there
+    // Only a folder chosen in Settings is made when it is not there. Another setting saved while the drive is unplugged must not make an empty one in its place.
+    const chosen = Boolean(preview?.patch.vault_path);
+    const wasSeen = chosen && this.seen.has(previousSettings.vault_path);
+    if (chosen) this.seen.forget();
     this.vault.reconfigure(vaultClientOptions(nextSettings, this.baseConfig));
     try {
       if (reset) resetVaultSettings(this.db);
@@ -372,6 +374,7 @@ export class VaultSyncService {
     this.detectionCache = null;
     this.#syncConfig();
     this.lastError = this.settings.rest_key_error || null;
+    if (this.vault.getStatus().missing) return null; // nothing to make: the synchronization says that the folder is awaited
     try {
       await this.vault.ensureStructure();
       return null;
@@ -605,7 +608,8 @@ export class VaultSyncService {
 
   /** État complet pour la carte « Obsidian » des Paramètres. */
   status() {
-    const vaultStatus = this.vault ? this.vault.getStatus() : null;
+    /** @type {Record<string, any>} */
+    const vaultStatus = this.vault?.getStatus() ?? {};
     const last = this.db.prepare('SELECT status, started_at, ended_at, rows, error FROM job_runs WHERE job = ? ORDER BY started_at DESC LIMIT 1').get(JOB) || null;
     const spec = this.scheduler?.specs.find((s) => s.name === JOB) || null;
     let watcher;
@@ -614,14 +618,15 @@ export class VaultSyncService {
     else if (!this.settings.watch_changes) watcher = { state: 'disabled' };
     else watcher = { state: 'stopped' };
     return {
-      mode: vaultStatus?.mode ?? null,
+      mode: vaultStatus.mode ?? null,
       configured_mode: this.settings.vault_mode,
       path: this.vault?.mode === 'filesystem' ? this.vault.vaultPath : null,
       rest_origin: this.vault?.mode === 'rest' ? safeOrigin(this.vault.restUrl) : null,
-      available: vaultStatus?.available ?? false,
-      pending_writes: vaultStatus?.pending_writes ?? null,
-      integrity: vaultStatus?.integrity ?? 'unchecked',
-      last_note_written_at: vaultStatus?.synced_at ?? null,
+      available: vaultStatus.available ?? false,
+      folder_missing: Boolean(vaultStatus.missing),
+      pending_writes: vaultStatus.pending_writes ?? null,
+      integrity: vaultStatus.integrity ?? 'unchecked',
+      last_note_written_at: vaultStatus.synced_at ?? null,
       notes_refused: (this.vault?.lastSyncErrors || []).slice(0, 20).map(({ id, code }) => ({ id, code })),
       last_sync: last ? { status: last.status, started_at: last.started_at, ended_at: last.ended_at, rows: last.rows, error: last.error } : null,
       last_full_sync: this.lastFullSync,

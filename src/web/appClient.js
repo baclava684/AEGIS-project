@@ -4974,7 +4974,11 @@
       const button = form.querySelector('[data-obs-action="save"]');
       if (!intervalValid()) { showErrors([t('obsidian.intervalInvalid')]); interval.focus(); return; }
       const body = collect();
-      if (!Object.keys(body).length) { notify(t('obsidian.noChange'), 'info'); return; }
+      if (!Object.keys(body).length) {
+        // The folder is gone and will not come back: chosen again as it is, it is made again, empty.
+        if (!data.status?.folder_missing || !window.confirm(t('obsidian.confirmRecreate', { path: s.vault_path }))) { notify(t('obsidian.noChange'), 'info'); return; }
+        body.vault_path = s.vault_path;
+      }
       busy(button, () => save(body));
     });
 
