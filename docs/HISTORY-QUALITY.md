@@ -94,3 +94,8 @@ analyze prices to choose the direction of the correction.
 - Session hours are not checked: a holiday with a "phantom" bar is not detected.
 - The time zone is valid only if Yahoo provides `exchangeTimezoneName`; without it, the date stays
   in UTC.
+
+## A split, seen by the daily collection
+
+These checks only flag. Since [ADR-041](adr/041-stock-splits.md), the collection also recognises a change of the past prices, reads the whole history again, and applies an
+announced split to the simulated portfolio and to the judging of the forecasts.

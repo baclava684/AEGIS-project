@@ -1,0 +1,38 @@
+/**
+ * Stock splits (ADR-041): when the provider announces one AND the stored prices confirm its ratio, it is recorded, and what was written in the old shares follows.
+ */
+
+/** Closes are rounded: the ratio read from the prices and the announced one never match exactly. */
+const TOLERANCE = 0.01;
+
+/**
+ * The announced splits that explain a change of the past prices: the most recent ones, whose product is the measured ratio. `null`: another cause, and nothing
+ * but the prices may change.
+ * @param {number} factor new price ÷ stored price, measured on days before the split
+ * @param {Array<{ date: string, ratio: number }>} announced
+ * @param {string} measuredOn last of the days on which the factor was measured
+ */
+export function splitsBehind(factor, announced, measuredOn) {
+  const found = [];
+  let product = 1;
+  for (const split of [...(announced || [])].filter((s) => s.date > measuredOn && s.ratio > 0 && s.ratio !== 1).sort((a, b) => b.date.localeCompare(a.date))) {
+    found.unshift(split);
+    product *= split.ratio;
+    if (Math.abs(factor * product - 1) <= TOLERANCE) return found;
+  }
+  return null;
+}
+
+/** Records a split. `false` when it is already known. */
+export function recordSplit(db, { ticker, date, ratio, source, at }) {
+  return db.prepare('INSERT OR IGNORE INTO stock_splits (ticker, ex_date, ratio, source, detected_at) VALUES (?, ?, ?, ?, ?)').run(ticker, date, ratio, source, at).changes === 1;
+}
+
+/**
+ * A price of today in the shares of an earlier day. A published forecast is never rewritten: the price that judges it is brought back to its shares.
+ * @param {string} since day on which the forecast was made
+ */
+export function priceInSharesOf(db, ticker, since, price) {
+  const rows = db.prepare('SELECT ratio FROM stock_splits WHERE ticker = ? AND ex_date > ?').all(ticker, String(since).slice(0, 10));
+  return rows.length ? Number(rows.reduce((value, row) => value * row.ratio, price).toFixed(6)) : price;
+}
