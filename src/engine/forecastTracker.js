@@ -15,16 +15,11 @@ import { dirname } from 'node:path';
 
 import { canonicalize, sha256 } from './evidence.js';
 import { scoreForecast, summarizeRecords } from './validation/metrics.js';
+import { isCivilDate } from '../civilDate.js';
 
 const GENESIS = '0'.repeat(64);
 const SCHEMA = 'aegis-forecast-ledger/v1';
 const round = (value, digits = 4) => (Number.isFinite(value) ? Number(value.toFixed(digits)) : null);
-
-function isCivilDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-}
 
 function isTimestamp(value) {
   return typeof value === 'string' && value.length >= 10 && Number.isFinite(Date.parse(value));

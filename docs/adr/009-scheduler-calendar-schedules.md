@@ -15,4 +15,4 @@ The 13 jobs declared a readable window ("Sunday 18:00 CET", "09:00-17:35 CET on 
 
 ## Consequences
 - Behavior is deterministic and verifiable without the real clock (`tests/13-scheduler-calendar.test.js`), including daylight saving time.
-- The documented windows are now enforced; a job missed while the process was stopped does not catch up on past occurrences (it resumes from the next one), which is the expected behavior for prices and news.
+- The documented windows are now enforced; a job missed while the process was stopped does not catch up on past occurrences (it resumes from the next one), which is the expected behavior for prices and news. Amended by [ADR-042](042-catch-up-of-missed-jobs.md): daily and weekly jobs are run once at start-up when they were missed.

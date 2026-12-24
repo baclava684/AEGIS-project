@@ -1,15 +1,9 @@
 import crypto from 'node:crypto';
+import { isCivilDate } from '../../civilDate.js';
 
 export const FEATURE_ENGINE_VERSION = 'aegis-feature-engine-1.0.0';
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DEFAULT_WINDOWS = Object.freeze([5, 10, 20, 63, 126, 252]);
-
-function isCivilDate(value) {
-  if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
 
 function finiteOrNaN(value) {
   if (value === null || value === undefined || value === '') return NaN;

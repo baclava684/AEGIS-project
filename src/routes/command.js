@@ -10,6 +10,7 @@ import { isUntrustedSource } from '../engine/marketQuotes.js';
 import { isDemoSnapshot } from '../db/demoData.js';
 import { snapshotBeforeLoss } from '../db/pendingRestore.js';
 import { webAddress } from '../ingestion/webAddress.js';
+import { stoppedFollowed } from '../engine/stoppedStocks.js';
 
 /**
  * Centre de commande AEGIS : régime, décisions, portefeuille simulé, risque et modèles.
@@ -46,6 +47,8 @@ export function commandCenter(ctx, now = new Date(), { portfolio: readable = tru
   for (const l of report?.exposure.limits ?? []) if (l.breached) alerts.push({ code: 'limit_breached', level: 'warning', detail: l.rule, observed: l.observed, limit: l.limit });
   const saved = snapshotBeforeLoss(ctx.config, db);
   if (saved) alerts.push({ code: 'data_missing', level: 'critical', detail: null, at: saved.created_at });
+  if (ctx.vault?.getStatus().missing) alerts.push({ code: 'vault_missing', level: 'critical', detail: null });
+  for (const stock of stoppedFollowed(db)) alerts.push({ code: 'stock_stopped', level: 'warning', detail: stock.ticker, at: stock.last });
   if (health.sourcesDown.length) alerts.push({ code: 'sources_down', level: 'warning', detail: health.sourcesDown.join(', ') });
   for (const f of failures) alerts.push({ code: 'job_failed', level: 'warning', detail: f.job, at: f.started_at });
   if (drift.status === 'drift_detected') alerts.push({ code: 'market_drift', level: 'warning', detail: null, at: drift.as_of });
@@ -57,6 +60,7 @@ export function commandCenter(ctx, now = new Date(), { portfolio: readable = tru
       last_sync: lastSync, last_bar: freshness.last_bar, tickers_with_quotes: freshness.tickers,
       modules: (first?.modules || []).map((m) => ({ id: m.id, role: m.role, version: m.version, coverage: { ok: 0, total: 0 } })),
       running: ctx.intelligence.running,
+      sequence: ctx.scheduler.sequence ?? null, // collection under way, step by step
     },
     alerts,
     regime: regime && { as_of: regime.as_of, regime: regime.regime, volatility_state: regime.volatility_state, liquidity_state: regime.liquidity_state, uncertainty: regime.uncertainty },

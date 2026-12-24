@@ -1,6 +1,7 @@
 import { httpError } from '../../errors.js';
 import { FORECAST_MODEL } from '../forecasting.js';
 import { referenceLabel } from './forecast.js';
+import { readable } from '../readable.js';
 
 /**
  * Revue humaine : une prévision dégradée (couche manquante), peu confiante, ou dont la part Discord
@@ -90,7 +91,7 @@ export function forecastNote(filename, run, { forecast, recommendation, vaultCon
 
 ## Context (vault consulted at ${vaultContext.read_at})
 - Linked notes read before analysis: **${vaultContext.total_related_notes}** (including ${vaultContext.lessons.length} lesson(s)).
-- ${referenceLabel(reference, run, 'Unattested')} ref. price on ${reference.date} (source ${reference.source || 'unknown'}): **${refPrice} ${company.currency}** → P10 **${p10}** · P50 **${p50}** (${forecast.expected_return_pct}%) · P90 **${p90}**.
+- ${referenceLabel(reference, run, 'Unattested')} ref. price on ${reference.date} (source ${reference.source || 'unknown'}): **${readable(refPrice)} ${company.currency}** → P10 **${p10}** · P50 **${p50}** (${forecast.expected_return_pct}%) · P90 **${p90}**.
 - Confidence: **${forecast.confidence}** · Degraded mode: ${forecast.degraded ? `YES (${[...forecast.missing_layers, ...quoteRes.sourcesDown].join(', ')})` : 'no'}.
 - Model: **${FORECAST_MODEL.name} v${FORECAST_MODEL.version}** · Student-t ${projection.model.degrees_of_freedom} df · data quality ${(marketFeatures.quality.score * 100).toFixed(0)}% · layer coverage ${(analysis.signalCoverage * 100).toFixed(0)}%.
 - Calibration: ${calibration.scope} (${calibration.n} attested outcome(s), weight ${(projection.model.calibration_weight * 100).toFixed(0)}%) · interval scale ${projection.model.interval_scale_applied}.

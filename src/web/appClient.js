@@ -54,6 +54,8 @@
   const fmt = (n, d = 2) => (n === null || n === undefined || Number.isNaN(Number(n))
     ? null
     : new Intl.NumberFormat(locale, { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n)));
+  /** Amount for one share: two decimals, four when it has more. A payment of 0.0158 pounds is not 0.02. */
+  const perShare = (n) => fmt(n, Math.abs(Number(n) * 100 - Math.round(Number(n) * 100)) < 1e-6 ? 2 : 4);
   // Display label of a value stored in French (action, status, sector…): translated when known, shown as is otherwise.
   const storedText = (value) => (I18N[locale] || {})[`value.${value}`] ?? value ?? '';
   const storedLabel = (value) => esc(storedText(value));
@@ -206,7 +208,10 @@
 
   /** Nom lisible d'une tâche ou d'une source de cours ; l'identifiant technique sert de repli. */
   const jobLabel = (name) => { const key = `job.${name}`; const label = t(key); return label === key ? esc(name) : label; };
-  const SOURCE_NAMES = { quotes_fallback: 'Yahoo Finance', quotes_tiingo: 'Tiingo', quotes_fmp: 'FMP', quotes_twelve_data: 'Twelve Data', quotes_eodhd: 'EODHD', quotes_polygon: 'Polygon', quotes_finnhub: 'Finnhub', quotes_alpha_vantage: 'Alpha Vantage' };
+  const SOURCE_NAMES = { quotes_fallback: 'Yahoo Finance', quotes_tiingo: 'Tiingo', quotes_fmp: 'FMP', quotes_twelve_data: 'Twelve Data', quotes_eodhd: 'EODHD', quotes_polygon: 'Polygon', quotes_finnhub: 'Finnhub', quotes_alpha_vantage: 'Alpha Vantage',
+    macro_ecb: 'ECB', macro_ecb_fx: 'ECB', macro_frankfurter: 'Frankfurter', macro_us_treasury: 'US Treasury', macro_fred: 'FRED', macro_eurostat: 'Eurostat', macro_eia: 'EIA', news_gdelt: 'GDELT', news_finnhub: 'Finnhub',
+    fundamentals_esef: 'filings.xbrl.org', sec_companyfacts: 'SEC', insider_edgar: 'SEC EDGAR', regulatory_amf: 'AMF', amf_bdif: 'AMF BDIF', political_hatvp: 'HATVP', political_house_clerk: 'US House Clerk',
+    dividends_yahoo: 'Yahoo Finance', dividends_twelve_data: 'Twelve Data', earnings_finnhub: 'Finnhub', earnings_alpha_vantage: 'Alpha Vantage' };
   function sourceLabel(code) {
     if (!code) return t('common.sourceUnknown');
     const base = String(code).split(':')[0];
@@ -688,7 +693,7 @@
     const setLegend = (bar) => {
       if (!legend) return;
       if (!bar) { legend.textContent = ''; return; }
-      legend.textContent = `${bar.date} · O ${fmtNum(bar.open)} · H ${fmtNum(bar.high)} · ${locale === 'en' ? 'L' : 'B'} ${fmtNum(bar.low)} · C ${fmtNum(bar.close)} ${currency || ''} · Vol ${bar.volume === null ? t('common.missing') : Number(bar.volume).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR')}`;
+      legend.textContent = `${dateFr(bar.date)} · O ${fmtNum(bar.open)} · H ${fmtNum(bar.high)} · ${locale === 'en' ? 'L' : 'B'} ${fmtNum(bar.low)} · C ${fmtNum(bar.close)} ${currency || ''} · Vol ${bar.volume === null ? t('common.missing') : Number(bar.volume).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR')}`;
     };
     chart.subscribeCrosshairMove((param) => {
       const key = param?.time && typeof param.time === 'string' ? param.time : null;
@@ -729,7 +734,7 @@
       });
       if (markers) {
         markers.setMarkers(useLine ? [] : (data.dividends || []).filter((d) => barsByTime.has(d.ex_date)).map((d) => ({
-          time: d.ex_date, position: 'belowBar', color: theme.accent, shape: 'circle', text: `D ${fmt(d.amount)}`,
+          time: d.ex_date, position: 'belowBar', color: theme.accent, shape: 'circle', text: `D ${perShare(d.amount)}`,
         })));
       }
       // Rendre le conteneur visible AVANT l'ajustement : sur un conteneur masqué la largeur vaut 0.
@@ -932,11 +937,11 @@
       const c = bars[i];
       if (!caption) return;
       caption.textContent = t('company.candlesCaption', {
-        date: c.date,
-        open: c.open ?? '—',
-        high: c.high ?? '—',
-        low: c.low ?? '—',
-        close: c.close ?? '—',
+        date: dateFr(c.date),
+        open: fmt(c.open) ?? '—',
+        high: fmt(c.high) ?? '—',
+        low: fmt(c.low) ?? '—',
+        close: fmt(c.close) ?? '—',
       });
     };
     const focus = (i) => {
@@ -1170,6 +1175,38 @@
         <td style="min-width:150px;">${d.reasons[0] ? reasonText(d.reasons[0]) : t('common.dash')}</td></tr>`).join('')}</tbody></table></div>`;
   }
 
+  /** Collection under way, or no price at all: on the first day, "missing data" everywhere looks like a failure. */
+  function collectionText(system) {
+    const { sequence, last_bar: lastBar } = system;
+    if (sequence) return `<strong>${t(sequence.first ? 'cc.firstCollection' : sequence.missed ? 'cc.catchingUp' : 'cc.collecting')}</strong><span>${t('cc.collectingStep', { step: sequence.step, total: sequence.total, job: jobLabel(sequence.job) })}</span>${sequence.first ? `<span class="t-micro">${t('cc.firstCollectionHint')}</span>` : ''}`;
+    if (lastBar) return '';
+    return `<strong>${t('cc.noPrices')}</strong><span>${t(system.data_mode === 'live' ? 'cc.noPricesLive' : 'cc.noPricesLocal')}</span>`;
+  }
+  let collectionTimer = null;
+  const resultsOf = (cc) => `${cc.system.last_bar}|${cc.decisions.as_of}`;
+  function collectionNotice(cc) {
+    const { system } = cc;
+    const text = collectionText(system);
+    clearTimeout(collectionTimer);
+    // Followed as long as there is something to wait for, also in the first seconds, before the collection starts.
+    if (system.sequence || (!system.last_bar && system.data_mode === 'live')) collectionTimer = setTimeout(() => followCollection(Boolean(system.sequence), text, resultsOf(cc)), 5000);
+    return text ? `<div id="collection-notice" class="c-card" role="status">${text}</div>` : '';
+  }
+  /** Updates the notice alone, and only when it changes: the page is not redrawn under the user's hands, and a screen reader does not repeat it. Once finished, the page is drawn again with the new figures. */
+  async function followCollection(running, shown, results) {
+    const notice = document.getElementById('collection-notice');
+    if (!notice) return;
+    const answer = await api('/api/v1/command-center').catch(() => null); // no answer: tried again in 5 s
+    const system = answer?.system;
+    if (!notice.isConnected) return;
+    // The first forecasts and decisions are there long before the end: shown at once, unless the user is in the middle of something on this page.
+    const arrived = answer && resultsOf(answer) !== results && !root.contains(document.activeElement);
+    if (arrived || (running && system && !system.sequence)) { await renderDashboard(); return; }
+    const text = system ? collectionText(system) : shown;
+    if (text !== shown) notice.innerHTML = text;
+    collectionTimer = setTimeout(() => followCollection(running || Boolean(system?.sequence), text, results), 5000);
+  }
+
   /** Synthèse AEGIS affichée en tête de la page d'accueil. */
   function commandSections(cc, regimePayload) {
     const s = cc.system;
@@ -1177,7 +1214,9 @@
     const pf = cc.portfolio;
     const locked = cc.portfolio_locked ? emptyState(t('cc.private'), '', `<a href="/admin" data-link class="c-btn c-btn--sm">${t('cc.loginToRead')}</a>`) : '';
     const r = regimePayload?.regime;
-    const alerts = cc.alerts.length ? `<ul class="c-list">${cc.alerts.map((a) => `<li class="c-list__row"><span class="c-status c-status--${a.level === 'critical' ? 'down' : a.level === 'warning' ? 'degraded' : 'info'}"><span class="c-status__dot"></span><span>${t(`alert.${a.code}`)}${a.detail ? `${t('common.colon')}${a.code === 'limit_breached' ? `${t(`rule.${a.detail}`)} ${val(a.observed, 1)} / ${fmt(a.limit, 0)}` : jobLabel(a.detail)}` : ''}</span></span><span class="t-micro">${a.at ? dateTimeFr(a.at) : ''}</span></li>`).join('')}</ul>` : `<div class="c-empty"><p>${t('cc.noAlerts')}</p></div>`;
+    const alertText = (a) => (a.code === 'stock_stopped' ? t('alert.stock_stopped', { ticker: esc(a.detail), date: dateFr(a.at) })
+      : `${t(`alert.${a.code}`)}${a.detail ? `${t('common.colon')}${a.code === 'limit_breached' ? `${t(`rule.${a.detail}`)} ${val(a.observed, 1)} / ${fmt(a.limit, 0)}` : jobLabel(a.detail)}` : ''}`);
+    const alerts = cc.alerts.length ? `<ul class="c-list">${cc.alerts.map((a) => `<li class="c-list__row"><span class="c-status c-status--${a.level === 'critical' ? 'down' : a.level === 'warning' ? 'degraded' : 'info'}"><span class="c-status__dot"></span><span>${alertText(a)}</span></span><span class="t-micro">${a.at && a.code !== 'stock_stopped' ? dateTimeFr(a.at) : ''}</span></li>`).join('')}</ul>` : `<div class="c-empty"><p>${t('cc.noAlerts')}</p></div>`;
     return `
       ${strip([
         { k: t('cc.engine'), v: s.running.length ? t('cc.running') : t(`cc.engine.${s.engine}`), n: t(`cc.engineNote.${s.data_mode === 'live' ? 'live' : 'local'}`), text: true },
@@ -1322,7 +1361,7 @@
 // Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   const ORDER_TONE = { filled: 'up', rejected: 'down', error: 'down', cancelled: 'missing', expired: 'missing', accepted: 'accent', partially_filled: 'accent' };
   const orderChip = (s) => `<span class="c-chip c-chip--${ORDER_TONE[s] || 'fait'}">${t(`order.${s}`)}</span>`;
-  const ORDER_REASONS = new Set(['not_triggered', 'no_market_bar', 'bar_incomplete', 'no_reported_volume', 'volume_cap', 'capacity', 'time_in_force', 'portfolio_archived']);
+  const ORDER_REASONS = new Set(['not_triggered', 'no_market_bar', 'bar_incomplete', 'no_reported_volume', 'volume_cap', 'capacity', 'time_in_force', 'portfolio_archived', 'stock_split']);
   const RULE_CODES = /^risk:([a-z_,]+)$/;
   /** Motif d'un ordre : codes du moteur de risque traduits, sinon texte du serveur échappé. */
   const orderReason = (reason) => {
@@ -1342,6 +1381,10 @@
   };
   /** Clé d'idempotence d'un formulaire : un double clic ou une relance réseau ne crée qu'un ordre. */
   const orderKey = () => `ui-${typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`}`;
+
+  /** "4 for 1", or "1 for 10" for a reverse split. A provider ratio such as 1.5 reads "3 for 2". */
+  const splitWords = (ratio) => { for (let old = 1; old <= 100; old += 1) if (Math.abs(ratio * old - Math.round(ratio * old)) < 1e-6 && Math.round(ratio * old) > 0) return t('sim.splitRatio', { a: Math.round(ratio * old), b: old }); return `× ${fmt(ratio, 4)}`; };
+  const splitNotes = (pf) => (pf.splits || []).map((s) => `<p class="t-micro">${t('sim.splitNote', { ticker: esc(s.ticker), ratio: splitWords(s.ratio), date: dateFr(s.ex_date), before: fmt(s.quantity_before, 0), after: fmt(s.quantity_after, 0) })}${s.cash > 0 ? ` ${t('sim.splitCash', { amount: `${val(s.cash)} ${esc(pf.currency)}` })}` : ''}</p>`).join('');
 
   function sharePanel(title, rows, foot = '') {
     const max = Math.max(1, ...rows.map((r) => r.pct));
@@ -1384,7 +1427,7 @@
         ${panel(t('sim.curve'), equityPoints.length > 1 ? viz({ label: t('sim.curve'), height: 240, digits: 0, series: [{ name: t('sim.curve'), color: 'var(--info)', points: equityPoints, area: true }] }) : `<p>${t('sim.curveEmpty')}</p>`, { tag: kindTag('simulated') })}
         ${equityPoints.length > 1 ? panel(t('sim.drawdownCurve'), viz({ label: t('sim.drawdownCurve'), height: 240, digits: 2, unit: ' %', zero: true, series: [{ name: t('sim.drawdown'), color: 'var(--down)', points: pf.curve.map((p) => [p.date, -p.drawdown_pct]), area: true }] }), { tag: kindTag('simulated'), link: seeLink('/risque') }) : ''}
       </div>
-        ${panel(t('sim.positions'), pf.positions.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.positions')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col" class="is-num">${t('sim.costBasis')}</th><th scope="col" class="is-num">${t('sim.price')}</th><th scope="col" class="is-num">${t('sim.value')}</th><th scope="col" class="is-num">${t('sim.weight')}</th><th scope="col" class="is-num">${t('sim.pnl')}</th></tr></thead><tbody>${pf.positions.map((p) => `<tr><td><a href="/decisions/${encodeURIComponent(p.ticker)}" data-link class="t-mono" title="${esc(p.name || '')}">${esc(p.ticker)}</a></td><td class="is-num">${fmt(p.quantity, 0)}</td><td class="is-num">${val(p.cost_basis)}</td><td class="is-num" title="${esc(p.price_date || '')}">${val(p.price)}</td><td class="is-num">${val(p.value)}</td><td class="is-num">${val(p.weight_pct, 1, ' %')}</td><td class="is-num ${signedClass(p.unrealized_pnl)}">${signed(p.unrealized_pnl)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noPositions')}</p></div>`, { flush: true, link: seeLink('/portefeuille/exposition') })}` : ''}
+        ${panel(t('sim.positions'), pf.positions.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.positions')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col" class="is-num">${t('sim.costBasis')}</th><th scope="col" class="is-num">${t('sim.price')}</th><th scope="col" class="is-num">${t('sim.value')}</th><th scope="col" class="is-num">${t('sim.weight')}</th><th scope="col" class="is-num">${t('sim.pnl')}</th></tr></thead><tbody>${pf.positions.map((p) => `<tr><td><a href="/decisions/${encodeURIComponent(p.ticker)}" data-link class="t-mono" title="${esc(p.name || '')}">${esc(p.ticker)}</a></td><td class="is-num">${fmt(p.quantity, 0)}</td><td class="is-num">${val(p.cost_basis)}</td><td class="is-num" title="${esc(p.price_date || '')}">${val(p.price)}</td><td class="is-num">${val(p.value)}</td><td class="is-num">${val(p.weight_pct, 1, ' %')}</td><td class="is-num ${signedClass(p.unrealized_pnl)}">${signed(p.unrealized_pnl)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noPositions')}</p></div>`, { flush: true, link: seeLink('/portefeuille/exposition'), foot: splitNotes(pf) })}` : ''}
       ${view === 'exposure' ? `<div class="c-grid-2">
         ${sharePanel(t('sim.allocation'), [...pf.exposure.weights.map((w) => ({ label: w.ticker, pct: w.weight_pct })), { label: t('sim.cash'), pct: (pf.cash / pf.equity) * 100 }])}
         ${sharePanel(t('risk.exposure'), pf.exposure.sectors.map((x) => ({ label: x.sector ? storedText(x.sector) : t('risk.unknownSector'), pct: x.weight_pct })))}
@@ -1574,6 +1617,7 @@
           <a href="/rapports" data-link class="c-btn c-btn--ghost c-btn--sm">${t('dashboard.weeklyReport')}</a>
           <a href="/cross-ref" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.crossref')}</a>
           <a href="/movers" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.movers')}</a>`)}
+        ${collectionNotice(cc)}
         ${commandSections(cc, regimePayload)}
 
         ${panel(t('cc.forecastRecord'), strip([
@@ -1604,7 +1648,7 @@
           ${overview.upcoming_dividends.length ? `<div class="c-dash-dividends">
             ${overview.upcoming_dividends.map((d) => `
               <div>
-                <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><strong class="t-mono">${esc(d.ticker)}</strong><span class="t-mono t-accent">${fmt(d.amount)} ${esc(d.currency)} (${d.yield_pct ? `${fmt(d.yield_pct)} %` : t('common.na')})</span></div>
+                <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><strong class="t-mono">${esc(d.ticker)}</strong><span class="t-mono t-accent">${perShare(d.amount)} ${esc(d.currency)} (${d.yield_pct ? `${fmt(d.yield_pct)} %` : t('common.na')})</span></div>
                 <div class="t-micro">${t('dashboard.announcement')} ${esc(d.announce_date || t('common.na'))} · ${t('dashboard.exDate')} ${esc(d.ex_date || t('common.na'))} · ${t('dashboard.payment')} ${esc(d.pay_date || t('common.na'))}</div>
               </div>
             `).join('')}
@@ -1700,7 +1744,7 @@
             <div class="c-card__label">${t('company.historyTitle')} <span class="t-accent">${fc ? t('company.horizon', { h: esc(fc.horizon) }) : ''}</span></div>
             ${renderChartShell(data.quotes, fc)}
             <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding-top:10px;border-top:1px solid var(--line-subtle);">
-              <div><div class="t-micro">${t('company.dividendStatus', { status: dividendStatus(div?.status) })}</div><div class="t-num">${div ? `${fmt(div.amount)} ${esc(div.currency)}` : t('common.missing')}</div></div>
+              <div><div class="t-micro">${t('company.dividendStatus', { status: dividendStatus(div?.status) })}</div><div class="t-num">${div ? `${perShare(div.amount)} ${esc(div.currency)}` : t('common.missing')}</div></div>
               <div><div class="t-micro">${t('company.announceDate')}</div><div class="t-num">${dateFr(div?.announce_date) || t('common.missing')}</div></div>
               <div><div class="t-micro">${t('company.exDate')}</div><div class="t-num t-accent">${dateFr(div?.ex_date) || t('common.missing')}</div></div>
               <div><div class="t-micro">${t('company.paymentDate')}</div><div class="t-num">${dateFr(div?.pay_date) || t('common.missing')}</div></div>
@@ -1712,9 +1756,9 @@
               <div class="c-card__label">${t('company.forecastTitle')} ${fc?.degraded ? `<span class="c-chip c-chip--warn">${t('company.degraded')}</span>` : ''}${reviewChip(fc)}</div>
               ${fc ? `
                 <div class="c-grid-3">
-                  <div><div class="t-micro">${t('company.p10')}</div><div class="t-num t-down">${fmt(fc.p10)} €</div></div>
-                  <div><div class="t-micro">${t('company.p50', { x: fc.expected_return_pct })}</div><div class="t-num t-accent">${fmt(fc.p50)} €</div></div>
-                  <div><div class="t-micro">${t('company.p90')}</div><div class="t-num t-up">${fmt(fc.p90)} €</div></div>
+                  <div><div class="t-micro">${t('company.p10')}</div><div class="t-num t-down">${fmt(fc.p10)} ${esc(c.currency)}</div></div>
+                  <div><div class="t-micro">${t('company.p50', { x: fmt(fc.expected_return_pct) })}</div><div class="t-num t-accent">${fmt(fc.p50)} ${esc(c.currency)}</div></div>
+                  <div><div class="t-micro">${t('company.p90')}</div><div class="t-num t-up">${fmt(fc.p90)} ${esc(c.currency)}</div></div>
                 </div>
                 <div style="font-size:13px;color:var(--text-mid);">${invs.map((i) => `<div>• <strong>${t('company.invalidation')}</strong> ${esc(i.condition)}</div>`).join('')}</div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -1974,7 +2018,7 @@
         ])}
         ${errorByMonthCard(sc.median_error)}
         ${walkForwardCard(validation.validation)}
-        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
+        ${data.forecasts.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
             <thead><tr><th>${t('forecasts.issued')}</th><th>${t('dashboard.ticker')}</th><th>${t('forecasts.horizon')}</th><th class="is-num">${t('forecasts.reference')}</th><th class="is-num">${t('analyses.p50')}</th><th>${t('forecasts.model')}</th><th class="is-num">${t('forecasts.realized')}</th><th class="is-num">${t('forecasts.errorPct')}</th><th class="is-num">${t('forecasts.brier')}</th><th>${t('common.status')}</th></tr></thead>
             <tbody>
@@ -1993,7 +2037,7 @@
             </tbody>
           </table>
         </div>
-        <p class="t-micro">${t('forecasts.pagination', { total: data.pagination.total, shown: data.forecasts.length })}</p>
+        <p class="t-micro">${t('forecasts.pagination', { total: data.pagination.total, shown: data.forecasts.length })}</p>` : `<section class="c-panel">${emptyState(t('forecasts.none'), t('forecasts.noneHint'))}</section>`}
       </div>`;
   }
 
@@ -2123,19 +2167,19 @@
     const past = data.dividends.filter((d) => !d.ex_date || d.ex_date < today).reverse();
     const shown = all ? past : past.slice(0, 40);
     const optional = [['yield_pct', t('calendar.yield'), (d) => `${fmt(d.yield_pct)} %`, true], ['announce_date', t('calendar.announcement'), (d) => dateFr(d.announce_date)], ['pay_date', t('calendar.payment'), (d) => dateFr(d.pay_date)]];
-    const dividendPanel = (title, rows, foot = '') => {
+    const dividendPanel = (title, rows, foot = '', none = 'calendar.noUpcoming') => {
       const present = optional.filter(([k]) => rows.some((d) => d[k]));
       const absent = optional.filter((c) => !present.includes(c)).map(([, label]) => label);
       return panel(title, rows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${title}"><table class="c-table">
         <thead><tr><th>${t('calendar.exDate')}</th><th>${t('dashboard.ticker')}</th><th class="is-num">${t('calendar.amount')}</th>${present.map(([, label, , numeric]) => `<th${numeric ? ' class="is-num"' : ''}>${label}</th>`).join('')}<th>${t('calendar.fiscalYearCol')}</th><th>${t('calendar.kindCol')}</th></tr></thead>
-        <tbody>${rows.map((d) => `<tr><td class="t-num" style="white-space:nowrap;">${dateFr(d.ex_date) || missingTag()}</td><td><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="t-mono">${esc(d.ticker)}</a></td><td class="is-num">${fmt(d.amount)} ${esc(d.currency)}</td>${present.map(([k, , show, numeric]) => `<td class="${numeric ? 'is-num' : 't-num'}">${d[k] ? show(d) : missingTag()}</td>`).join('')}<td class="t-num">${esc(d.fiscal_year)}</td><td class="t-low">${storedLabel(d.label)}</td></tr>`).join('')}</tbody></table></div>`
-        : emptyState(t('calendar.noUpcoming')), { flush: true, foot: [rows.length && absent.length ? t('calendar.absent', { list: absent.join(', ').toLowerCase() }) : '', foot].filter(Boolean).join(' ') });
+        <tbody>${rows.map((d) => `<tr><td class="t-num" style="white-space:nowrap;">${dateFr(d.ex_date) || missingTag()}</td><td><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="t-mono">${esc(d.ticker)}</a></td><td class="is-num">${perShare(d.amount)} ${esc(d.currency)}</td>${present.map(([k, , show, numeric]) => `<td class="${numeric ? 'is-num' : 't-num'}">${d[k] ? show(d) : missingTag()}</td>`).join('')}<td class="t-num">${esc(d.fiscal_year)}</td><td class="t-low">${storedLabel(d.label)}</td></tr>`).join('')}</tbody></table></div>`
+        : emptyState(t(none)), { flush: true, foot: [rows.length && absent.length ? t('calendar.absent', { list: absent.join(', ').toLowerCase() }) : '', foot].filter(Boolean).join(' ') });
     };
     root.innerHTML = `
       <div class="l-stack">
         ${pageHeader('', t('calendar.title'), `<a href="/dividendes" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.dividends')}</a>`)}
         ${dividendPanel(t('calendar.upcoming'), upcoming)}
-        ${dividendPanel(t('calendar.past'), shown, past.length > shown.length ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="calendar-all">${t('calendar.showAll', { n: fmt(past.length, 0) })}</button>` : '')}
+        ${dividendPanel(t('calendar.past'), shown, past.length > shown.length ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="calendar-all">${t('calendar.showAll', { n: fmt(past.length, 0) })}</button>` : '', 'calendar.noPast')}
         <div class="c-grid-2">
           <div class="c-card">
             <div class="c-card__label">${t('calendar.earnings')}</div>
@@ -2260,7 +2304,7 @@
       <h1>${t('movers.title')}</h1>
       <p>${t('movers.intro')}</p>
       <form id="movers-filters" class="c-card c-filters"><label class="c-field">${t('movers.dateLimit')} <input type="date" name="date" value="${esc(filters.date || result.requested_date)}"></label><label class="c-field">${t('movers.companyCountry')} <input name="country" value="${esc(filters.country || '')}" maxlength="2" pattern="[A-Za-z]{2}" placeholder="FR"></label><button type="submit" class="c-btn">${t('movers.refresh')}</button></form>
-      <p>${t('movers.summary', { date: esc(result.as_of || t('movers.none')), comparable: result.coverage.comparable, excluded: result.coverage.excluded })}${listed.some((r) => !r.close_attested) ? `<br><span class="t-micro">○ ${t('movers.attestationMissing')}</span>` : ''}</p>
+      <p>${t('movers.summary', { date: esc(result.as_of || t('movers.none')), comparable: result.coverage.comparable, excluded: result.coverage.excluded })}${result.more_recent ? ` ${t('movers.moreRecent', { n: result.more_recent })}` : ''}${listed.some((r) => !r.close_attested) ? `<br><span class="t-micro">○ ${t('movers.attestationMissing')}</span>` : ''}</p>
       <div class="c-grid-tables">${ranking(t('movers.gainers'),result.gainers)}${ranking(t('movers.losers'),result.losers)}${ranking(t('movers.mostActive'),result.active)}</div>
       <div class="c-card">${result.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}</div>
       <h2>${t('signals.title')}</h2>
@@ -2280,13 +2324,25 @@
     });
   }
 
+  /** The whole watchlist, always: a followed stock that is not shown could not be paused. Then a few others. */
+  function watchlistStocks({ companies = [], pagination }, isAdmin) {
+    const shown = companies.filter((c, i) => c.watchlist || i < 40);
+    const hidden = (pagination?.total ?? shown.length) - shown.length;
+    return `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+          ${shown.map((c) => isAdmin
+            ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-wl-toggle="${esc(c.ticker)}" data-wl="${c.watchlist ? '1' : '0'}">${esc(c.ticker)} · ${c.watchlist ? t('data.watchlistActive') : t('data.watchlistPaused')}</button>`
+            : `<span class="c-chip ${c.watchlist ? 'c-chip--up' : 'c-chip--missing'}">${esc(c.ticker)}</span>`).join('')}
+        </div>
+        ${hidden > 0 ? `<p class="t-micro" style="margin:0;">${t('data.watchlistHidden', { n: fmt(hidden, 0) })}</p>` : ''}`;
+  }
+
   /** Données et intégrations : qualité et provenance par jeu de données, sources d'ingestion, fournisseurs. */
   async function renderData() {
     const [q, me, macro, companiesRes, fabric, featPack, consensusRes, diag, cap] = await Promise.all([
       api('/api/v1/data/quality'),
       api('/api/v1/auth/me'),
       api('/api/v1/macro').catch(() => ({ policy_rates: [], yields: [], inflation: [], stress: [], labor: [], fx_rates: [], derived: [], total_series: 0 })),
-      api('/api/v1/companies?limit=200').catch(() => ({ companies: [] })),
+      api('/api/v1/companies?limit=200&order=followed').catch(() => ({ companies: [] })),
       api('/api/v1/data/providers/health').catch(() => ({ total_providers: 0, zero_key_count: 0, free_key_count: 0, cache: { entries: 0, total_hits: 0, total_bytes: 0, expired_entries: 0, coalesced_hits: 0, retries_executed: 0, stale_fallbacks: 0 }, providers: [] })),
       api('/api/v1/macro/features').catch(() => ({ regime: 'unknown', regime_reasons: [], observed_count: 0, total_features: 28, coverage_pct: 0, features: {} })),
       api('/api/v1/data/consensus?limit=30').catch(() => ({ consensus: [] })),
@@ -2300,7 +2356,6 @@
     const macroRegime = (regime) => t(`data.regime.${['constructive', 'late_cycle', 'stress', 'crisis'].includes(regime) ? regime : 'unknown'}`);
     const regimeChipClass = (r) => (r === 'constructive' ? 'c-chip--up' : r === 'crisis' ? 'c-chip--down' : r === 'unknown' ? 'c-chip--missing' : 'c-chip--warn');
     const scoreChipClass = (s) => (s >= 80 ? 'c-chip--up' : s >= 55 ? 'c-chip--warn' : 'c-chip--down');
-    const allCompanies = companiesRes.companies || [];
     const isAdmin = Boolean(me.authenticated && (me.principal.scopes || []).includes('admin:jobs'));
     const pct = (a, b) => (b > 0 ? `${fmt((a / b) * 100, 1)} %` : t('common.dash'));
     const statusChip = (st) => `<span class="c-chip ${st === 'ok' ? 'c-chip--up' : st === 'down' ? 'c-chip--down' : st === 'disabled' ? 'c-chip--missing' : 'c-chip--warn'}">${t(`data.sourceStatus.${['ok', 'down', 'degraded', 'never_run', 'disabled'].includes(st) ? st : 'degraded'}`)}</span>`;
@@ -2417,11 +2472,7 @@
           <label class="c-field">${t('data.watchlistSector')} <input name="sector" maxlength="80" placeholder="Technologie"></label>
           <button type="submit" class="c-btn c-btn--primary c-btn--sm">${t('data.watchlistAdd')}</button>
         </form>` : ''}
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
-          ${allCompanies.slice(0, 40).map((c) => isAdmin
-            ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-wl-toggle="${esc(c.ticker)}" data-wl="${c.watchlist ? '1' : '0'}">${esc(c.ticker)} · ${c.watchlist ? t('data.watchlistActive') : t('data.watchlistPaused')}</button>`
-            : `<span class="c-chip ${c.watchlist ? 'c-chip--up' : 'c-chip--missing'}">${esc(c.ticker)}</span>`).join('')}
-        </div>
+        ${watchlistStocks(companiesRes, isAdmin)}
       </section>
       <section class="c-card" aria-labelledby="data-export-title">
         <h2 id="data-export-title">${t('data.exportTitle')}</h2>
@@ -2695,6 +2746,7 @@
       if (r.kind === 'forecast_band_exit') return t('alerts.desc.band', { side: t(`alerts.side.${p.side}`), horizon: p.horizon ? esc(p.horizon) : t('alerts.anyHorizon') });
       if (r.kind === 'regulatory_publication') return t('alerts.desc.regulatory', { days: p.window_days, types: p.type_codes ? esc(p.type_codes.join(', ')) : t('alerts.allTypes') });
       if (r.kind === 'job_health') return t('alerts.desc.jobHealth', { jobs: p.jobs ? esc(p.jobs.join(', ')) : t('alerts.allJobs'), degraded: p.include_degraded ? t('alerts.withDegraded') : '' });
+      const level = (price) => fmt(price, Number.isInteger(price) ? 0 : price < 1 ? 4 : 2);
       if (r.kind === 'price_change_pct') return t('alerts.desc.change', { pct: fmt(p.threshold_pct, 2), dir: t(`alerts.dir.${p.direction}`) });
       if (r.kind === 'volume_ratio') return t('alerts.desc.volume', { ratio: fmt(p.min_ratio, 2), n: p.lookback });
       if (r.kind === 'insider_filing') return t('alerts.desc.insiderFiling', { days: p.window_days, codes: p.codes ? esc(p.codes.join(', ')) : t('alerts.allCodes') });
@@ -2702,7 +2754,7 @@
       if (r.kind === 'political_transaction') return t('alerts.desc.political', { days: p.window_days });
       if (r.kind === 'disclosure_delay') return t('alerts.desc.delay', { n: p.max_days, scope: t(`alerts.scope.${p.scope}`), days: p.window_days });
       if (r.kind === 'dividend_event') return `${t('alerts.desc.dividend', { days: p.horizon_days })}${p.sources && p.sources !== 'any' ? ` · ${t(`alerts.sources.${p.sources}`)}` : ''}`;
-      return t('alerts.desc.cross', { level: fmt(p.level, 4), dir: t(`alerts.dir.${p.direction}`) });
+      return `${t('alerts.desc.cross', { level: level(p.level), dir: t(`alerts.dir.${p.direction}`).toLowerCase() })}${p.split_date ? ` ${t('alerts.desc.afterSplit', { typed: level(p.typed_level), date: dateFr(p.split_date) })}` : ''}`;
     };
     const isInsider = (k) => k === 'insider_filing' || k === 'insider_cluster';
     const isDocument = (k) => ['political_transaction', 'disclosure_delay', 'dividend_event', 'regulatory_publication', 'job_health'].includes(k);
@@ -3259,6 +3311,18 @@
   const JOB_TONE = { ok: 'up', failed: 'down', down: 'down', degraded: 'warn', running: 'accent' };
   const jobChip = (s) => `<span class="c-chip c-chip--${JOB_TONE[s] || 'missing'}">${['ok', 'failed', 'down', 'degraded', 'running', 'never_run'].includes(s) ? t(`health.${s}`) : esc(s)}</span>`;
 
+  /** Names of the sources, each once: the ECB answers at two addresses. */
+  const sourceNames = (codes) => [...new Map((codes || []).map((code) => [sourceLabel(code).replace(/<[^>]+>/g, ''), sourceLabel(code)])).values()].join(', ');
+
+  /** The jobs to check come first; the others keep the order of the day. */
+  const urgency = (job) => ['degraded', 'failed'].indexOf(job.last_status);
+
+  /** Why a job failed or is incomplete, in plain words. */
+  function jobReason(job) {
+    if (job.last_error) return t('reason.failed');
+    return (job.reasons || []).map(({ code, count, items = [] }) => t(`reason.${code}`, { n: count, items: code === 'sources_down' ? sourceNames(items) : items.map(storedLabel).join(', ') })).join('<br>') || t('common.dash');
+  }
+
   async function renderStatus() {
     const h = await refreshHealth();
     if (!h) throw new Error('API unavailable');
@@ -3268,20 +3332,20 @@
         ${strip([
           { k: t('status.global'), v: healthLabel(h), n: `${t('status.version')} ${esc(h.version)} · ${t('status.db')} ${esc(h.db)}`, text: true },
           { k: t('status.vault'), v: jobChip(h.vault.integrity), n: `${t('status.pendingFile')} ${h.vault.pending_writes} · ${t('status.mode')} ${esc(h.vault.mode)}`, text: true },
-          { k: t('status.externalSources'), v: jobChip(h.sources.overall), n: `${t('status.sourcesDownShort')}${t('common.colon')}${esc((h.sources.sourcesDown || []).join(', ')) || t('status.noneDown')}`, text: true },
+          { k: t('status.externalSources'), v: jobChip(h.sources.overall), n: `${t('status.sourcesDownShort')}${t('common.colon')}${sourceNames(h.sources.sourcesDown) || t('status.noneDown')}`, text: true },
           { k: t('status.jobsIssues'), v: (h.jobs_with_issues || []).length, n: (h.jobs_with_issues || []).map(jobLabel).join(', ') },
         ])}
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
             <thead><tr><th>${t('status.job')}</th><th>${t('status.window')}</th><th>${t('status.lastStatus')}</th><th class="is-num">${t('status.rows')}</th><th>${t('status.lastEnd')}</th><th>${t('status.error')}</th></tr></thead>
             <tbody>
-              ${Object.entries(h.jobs).map(([name, j]) => `<tr>
+              ${Object.entries(h.jobs).sort(([, a], [, b]) => urgency(b) - urgency(a)).map(([name, j]) => `<tr>
                 <td>${jobLabel(name)} <span class="t-micro t-mono">${esc(name)}</span></td>
                 <td>${esc(j.window)}</td>
                 <td>${jobChip(j.last_status)}</td>
                 <td class="is-num">${j.last_ended_at ? fmt(j.last_rows, 0) : t('common.dash')}</td>
                 <td class="t-num" style="white-space:nowrap;">${j.last_ended_at ? dateTimeFr(j.last_ended_at) : t('common.dash')}</td>
-                <td style="font-size:12px;color:var(--text-low);">${esc(j.last_error || t('common.dash'))}</td>
+                <td style="font-size:12px;color:var(--text-low);">${jobReason(j)}</td>
               </tr>`).join('')}
             </tbody>
           </table>
@@ -4086,14 +4150,15 @@
             <div class="c-card__label" style="margin-top:8px;">${t('admin.jobs')}</div>
             <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
               <table class="c-table">
-                <thead><tr><th>${t('admin.job')}</th><th>${t('common.status')}</th><th class="is-num">${t('status.rows')}</th><th></th></tr></thead>
+                <thead><tr><th>${t('admin.job')}</th><th>${t('common.status')}</th><th class="is-num">${t('status.rows')}</th><th>${t('status.lastEnd')}</th><th></th></tr></thead>
                 <tbody>
-                  ${jobs.specs.map((s) => `<tr>
-                    <td class="t-mono">${esc(s.name)}<br><span class="t-micro">${esc(s.window)}</span></td>
-                    <td><span class="c-chip ${jobs.status[s.name]?.last_status === 'ok' ? 'c-chip--up' : jobs.status[s.name]?.last_status === 'failed' ? 'c-chip--down' : 'c-chip--fait'}">${esc(jobs.status[s.name]?.last_status || 'never_run')}</span></td>
-                    <td class="is-num">${jobs.status[s.name]?.last_rows ?? 0}</td>
+                  ${jobs.specs.map((s) => { const last = jobs.status[s.name]; return `<tr>
+                    <td>${jobLabel(s.name)} <span class="t-micro t-mono">${esc(s.name)}</span><br><span class="t-micro">${esc(s.window)}</span></td>
+                    <td>${jobChip(last?.last_status || 'never_run')}</td>
+                    <td class="is-num">${last?.last_ended_at ? fmt(last.last_rows, 0) : t('common.dash')}</td>
+                    <td class="t-num" style="white-space:nowrap;">${last?.last_ended_at ? dateTimeFr(last.last_ended_at) : t('common.dash')}</td>
                     <td class="is-num"><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-run-job="${esc(s.name)}">${t('admin.run')}</button></td>
-                  </tr>`).join('')}
+                  </tr>`; }).join('')}
                 </tbody>
               </table>
             </div>
@@ -4196,7 +4261,11 @@
       btn.disabled = true;
       try {
         const out = await api(`/api/v1/jobs/${encodeURIComponent(btn.dataset.runJob)}/run`, { method: 'POST', body: '{}' });
-        notify(`${t('admin.job')} ${out.job} : ${out.status} (${out.rows} ${t('status.rows')}).`, out.status === 'failed' ? 'error' : 'ok');
+        const [, status, rows, ended] = btn.closest('tr').cells;
+        status.innerHTML = jobChip(out.status);
+        rows.textContent = fmt(out.rows ?? 0, 0);
+        ended.textContent = dateTimeFr(new Date().toISOString());
+        notify(`${jobLabel(out.job)}${t('common.colon')}${status.textContent}`, out.status === 'failed' ? 'error' : 'ok');
       } catch (err) {
         notify(err.message, 'error');
       } finally {

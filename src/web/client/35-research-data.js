@@ -107,7 +107,7 @@
       <h1>${t('movers.title')}</h1>
       <p>${t('movers.intro')}</p>
       <form id="movers-filters" class="c-card c-filters"><label class="c-field">${t('movers.dateLimit')} <input type="date" name="date" value="${esc(filters.date || result.requested_date)}"></label><label class="c-field">${t('movers.companyCountry')} <input name="country" value="${esc(filters.country || '')}" maxlength="2" pattern="[A-Za-z]{2}" placeholder="FR"></label><button type="submit" class="c-btn">${t('movers.refresh')}</button></form>
-      <p>${t('movers.summary', { date: esc(result.as_of || t('movers.none')), comparable: result.coverage.comparable, excluded: result.coverage.excluded })}${listed.some((r) => !r.close_attested) ? `<br><span class="t-micro">○ ${t('movers.attestationMissing')}</span>` : ''}</p>
+      <p>${t('movers.summary', { date: esc(result.as_of || t('movers.none')), comparable: result.coverage.comparable, excluded: result.coverage.excluded })}${result.more_recent ? ` ${t('movers.moreRecent', { n: result.more_recent })}` : ''}${listed.some((r) => !r.close_attested) ? `<br><span class="t-micro">○ ${t('movers.attestationMissing')}</span>` : ''}</p>
       <div class="c-grid-tables">${ranking(t('movers.gainers'),result.gainers)}${ranking(t('movers.losers'),result.losers)}${ranking(t('movers.mostActive'),result.active)}</div>
       <div class="c-card">${result.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}</div>
       <h2>${t('signals.title')}</h2>
@@ -127,13 +127,25 @@
     });
   }
 
+  /** The whole watchlist, always: a followed stock that is not shown could not be paused. Then a few others. */
+  function watchlistStocks({ companies = [], pagination }, isAdmin) {
+    const shown = companies.filter((c, i) => c.watchlist || i < 40);
+    const hidden = (pagination?.total ?? shown.length) - shown.length;
+    return `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+          ${shown.map((c) => isAdmin
+            ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-wl-toggle="${esc(c.ticker)}" data-wl="${c.watchlist ? '1' : '0'}">${esc(c.ticker)} · ${c.watchlist ? t('data.watchlistActive') : t('data.watchlistPaused')}</button>`
+            : `<span class="c-chip ${c.watchlist ? 'c-chip--up' : 'c-chip--missing'}">${esc(c.ticker)}</span>`).join('')}
+        </div>
+        ${hidden > 0 ? `<p class="t-micro" style="margin:0;">${t('data.watchlistHidden', { n: fmt(hidden, 0) })}</p>` : ''}`;
+  }
+
   /** Données et intégrations : qualité et provenance par jeu de données, sources d'ingestion, fournisseurs. */
   async function renderData() {
     const [q, me, macro, companiesRes, fabric, featPack, consensusRes, diag, cap] = await Promise.all([
       api('/api/v1/data/quality'),
       api('/api/v1/auth/me'),
       api('/api/v1/macro').catch(() => ({ policy_rates: [], yields: [], inflation: [], stress: [], labor: [], fx_rates: [], derived: [], total_series: 0 })),
-      api('/api/v1/companies?limit=200').catch(() => ({ companies: [] })),
+      api('/api/v1/companies?limit=200&order=followed').catch(() => ({ companies: [] })),
       api('/api/v1/data/providers/health').catch(() => ({ total_providers: 0, zero_key_count: 0, free_key_count: 0, cache: { entries: 0, total_hits: 0, total_bytes: 0, expired_entries: 0, coalesced_hits: 0, retries_executed: 0, stale_fallbacks: 0 }, providers: [] })),
       api('/api/v1/macro/features').catch(() => ({ regime: 'unknown', regime_reasons: [], observed_count: 0, total_features: 28, coverage_pct: 0, features: {} })),
       api('/api/v1/data/consensus?limit=30').catch(() => ({ consensus: [] })),
@@ -147,7 +159,6 @@
     const macroRegime = (regime) => t(`data.regime.${['constructive', 'late_cycle', 'stress', 'crisis'].includes(regime) ? regime : 'unknown'}`);
     const regimeChipClass = (r) => (r === 'constructive' ? 'c-chip--up' : r === 'crisis' ? 'c-chip--down' : r === 'unknown' ? 'c-chip--missing' : 'c-chip--warn');
     const scoreChipClass = (s) => (s >= 80 ? 'c-chip--up' : s >= 55 ? 'c-chip--warn' : 'c-chip--down');
-    const allCompanies = companiesRes.companies || [];
     const isAdmin = Boolean(me.authenticated && (me.principal.scopes || []).includes('admin:jobs'));
     const pct = (a, b) => (b > 0 ? `${fmt((a / b) * 100, 1)} %` : t('common.dash'));
     const statusChip = (st) => `<span class="c-chip ${st === 'ok' ? 'c-chip--up' : st === 'down' ? 'c-chip--down' : st === 'disabled' ? 'c-chip--missing' : 'c-chip--warn'}">${t(`data.sourceStatus.${['ok', 'down', 'degraded', 'never_run', 'disabled'].includes(st) ? st : 'degraded'}`)}</span>`;
@@ -264,11 +275,7 @@
           <label class="c-field">${t('data.watchlistSector')} <input name="sector" maxlength="80" placeholder="Technologie"></label>
           <button type="submit" class="c-btn c-btn--primary c-btn--sm">${t('data.watchlistAdd')}</button>
         </form>` : ''}
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
-          ${allCompanies.slice(0, 40).map((c) => isAdmin
-            ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-wl-toggle="${esc(c.ticker)}" data-wl="${c.watchlist ? '1' : '0'}">${esc(c.ticker)} · ${c.watchlist ? t('data.watchlistActive') : t('data.watchlistPaused')}</button>`
-            : `<span class="c-chip ${c.watchlist ? 'c-chip--up' : 'c-chip--missing'}">${esc(c.ticker)}</span>`).join('')}
-        </div>
+        ${watchlistStocks(companiesRes, isAdmin)}
       </section>
       <section class="c-card" aria-labelledby="data-export-title">
         <h2 id="data-export-title">${t('data.exportTitle')}</h2>

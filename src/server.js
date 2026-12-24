@@ -4,7 +4,7 @@ import { createAppContext, runBootstrap } from './app.js';
 import { isMain } from './cli/isMain.js';
 import { loadConfig } from './config.js';
 import { applyPendingRestore } from './db/pendingRestore.js';
-import { needsInitialLoad, runInitialLoad } from './db/realWorkspace.js';
+import { startBackgroundWork } from './db/realWorkspace.js';
 import { createAuthorizers } from './http/context.js';
 import { allowedHosts, hostName, isAllowedHost } from './http/hosts.js';
 import { getClientIp } from './http/request.js';
@@ -136,13 +136,7 @@ export function startDeferredBootstrap(ctx, bootstrap = runBootstrap) {
       ctx.scheduler.start();
       ctx.vaultSync?.start();
       if (ctx.vaultProblem) retryVaultSync(ctx);
-      // Base réelle sans aucun cours : première collecte complète en arrière-plan.
-      if (ctx.config.enableLiveFetch && needsInitialLoad(ctx.db)) {
-        ctx.logger.info('First real collection started', { job: 'initial_load' });
-        runInitialLoad(ctx.scheduler, { logger: ctx.logger })
-          .then((summary) => ctx.logger.info('First real collection finished', { job: 'initial_load', context: { summary } }))
-          .catch(() => ctx.logger.warn('First real collection interrupted', { job: 'initial_load', errorClass: 'transient' }));
-      }
+      startBackgroundWork(ctx);
     }
   }).catch((err) => {
     ctx.bootstrapStatus = 'failed';

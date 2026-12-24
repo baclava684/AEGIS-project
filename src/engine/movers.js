@@ -10,8 +10,11 @@ export function computeMovers(db, { date = new Date().toISOString().slice(0, 10)
   if (!isValidCivilDate(date) || !Number.isInteger(limit) || limit < 1 || limit > 100 || (country !== null && (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)))) throw new Error('Invalid date, limit or country.');
   registerSourcePolicy(db);
   // One look-up per company in the index (ticker, date). A search by date alone would read every bar of every stock: no index starts with the date.
-  const { latest: asOf } = db.prepare(`SELECT MAX((SELECT q.date FROM quotes_daily q WHERE q.ticker=c.ticker AND q.date<=?
-    AND aegis_source_eligible(q.source)=1 ORDER BY q.date DESC LIMIT 1)) AS latest FROM companies c ${country ? 'WHERE c.country=?' : ''}`).get(...(country ? [date, country] : [date]));
+  const lastDates = db.prepare(`SELECT (SELECT q.date FROM quotes_daily q WHERE q.ticker=c.ticker AND q.date<=?
+    AND aegis_source_eligible(q.source)=1 ORDER BY q.date DESC LIMIT 1) AS last FROM companies c ${country ? 'WHERE c.country=?' : ''}`)
+    .all(...(country ? [date, country] : [date])).map((r) => r.last).filter(Boolean).sort().reverse();
+  // The latest date that at least half of the stocks have reached. The very latest one would leave the followed stocks alone all day long, as only they get the price of the day.
+  const asOf = lastDates[Math.ceil(lastDates.length / 2) - 1] ?? null;
   const rows = asOf ? db.prepare(`
     SELECT q.*, c.name, c.currency, c.country,
       p.close AS previous_close, p.date AS previous_date, p.source AS previous_source,
@@ -49,7 +52,7 @@ export function computeMovers(db, { date = new Date().toISOString().slice(0, 10)
   }
   const rank = (values, fn) => [...values].sort((a, b) => fn(a, b) || a.ticker.localeCompare(b.ticker)).slice(0, limit);
   return {
-    as_of: asOf, requested_date: date, universe: 'local_companies_non_demo',
+    as_of: asOf, more_recent: lastDates.filter((last) => last > asOf).length, requested_date: date, universe: 'local_companies_non_demo',
     coverage: { observations: rows.length, comparable: data.length, excluded: rows.length - data.length, excluded_by_reason: excludedByReason, whole_market: false, source_policy:'exclude_marked_demo_unverified_or_blank_v1' },
     gainers: rank(data.filter((r) => r.change_pct > 0), (a,b) => b.change_pct-a.change_pct),
     losers: rank(data.filter((r) => r.change_pct < 0), (a,b) => a.change_pct-b.change_pct),

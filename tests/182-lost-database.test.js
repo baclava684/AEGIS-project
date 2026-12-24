@@ -44,6 +44,16 @@ test('Without a loss, only the last backups are kept, and an unreadable one prot
   const small = backups([9, 1, 1]); pruneBackups(small.dir, { keepLast: 1 }); assert.deepEqual(small.days(), [3]); fs.rmSync(small.dir, { recursive: true });
 });
 
+test('Reading a backup leaves nothing next to it, and what earlier versions left is removed', async () => {
+  const h = home(); const ctx = await start(h); await ctx.scheduler.runJob('vault_backup'); commandCenter(ctx);
+  const dir = path.join(h.vaultBackupDir, 'sqlite'); const [snapshot] = fs.readdirSync(dir); assert.equal(fs.readdirSync(dir).length, 1);
+  const old = snapshot.replace(/^aegis-\d{4}/, 'aegis-2025');
+  for (const [name, content] of [[`${snapshot}-wal`, ''], [`${snapshot}-shm`, 'x'], [`${old}-shm`, 'x'], ['mine-wal', ''], [`${old}-wal`, 'data']]) fs.writeFileSync(path.join(dir, name), content);
+  pruneBackups(dir, {});
+  assert.deepEqual(fs.readdirSync(dir).sort(), [snapshot, `${old}-shm`, `${old}-wal`, 'mine-wal'].sort(), 'only the empty ones, and only those of a backup');
+  ctx.close(); fs.rmSync(h.dir, { recursive: true });
+});
+
 test('AEGIS started on an emptied database says so, with the date of the backup', async () => {
   const h = home();
   const first = await start(h); await first.scheduler.runJob('vault_backup');

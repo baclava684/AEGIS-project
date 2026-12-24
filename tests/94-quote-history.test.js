@@ -67,15 +67,15 @@ test('Historique : repli Stooq quand Yahoo échoue ; échec isolé par titre', a
   const db = openDatabase(':memory:'); migrateUp(db);
   try {
     for (const t of ['MC.PA', 'OR.PA']) db.prepare("INSERT INTO companies (ticker,name,sector,country,currency,source,created,updated) VALUES (?, ?, 'x','FR','EUR','test','x','x')").run(t, t);
-    const ranges = [];
+    const asked = [];
     const adapter = async (ticker, { range }) => {
-      ranges.push(range);
+      asked.push(`${ticker} ${range}`);
       if (ticker === 'OR.PA') throw new Error('HS');
       return parseYahooHistory(YAHOO, 'MC.PA', { now: AFTER_CLOSE });
     };
-    const r = await new IngestionService({ db, logger, adapters: { quotes_history: adapter } }).fetchQuoteHistory();
+    const r = await new IngestionService({ db, logger, adapters: { quotes_history: adapter }, historyRetryMs: 0 }).fetchQuoteHistory();
     assert.deepEqual(r.failed, ['OR.PA']);
     assert.equal(r.written, 23);
-    assert.deepEqual(ranges, ['10y', '10y'], 'premier passage : 10 ans');
+    assert.deepEqual(asked, ['MC.PA 10y', 'OR.PA 10y', 'OR.PA 10y'], 'premier passage : 10 ans ; le titre refusé est redemandé une fois');
   } finally { closeDatabase(db); }
 });

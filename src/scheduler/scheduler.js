@@ -7,13 +7,16 @@ import crypto from 'node:crypto';
 import { installJobWriteFence, runWithJobLease } from './writeFence.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { backupDatabase, pruneBackups, verifyRestore } from '../db/backup.js';
+import { backupDatabase, pruneBackups, verifyRestoreAside } from '../db/backup.js';
 import { newCorrelationId } from '../logger.js';
 import { resolveForecast, recalibrateWeights, computeCalibrationScorecard } from '../engine/learning.js';
 import { generateWeeklyReport } from '../engine/weeklyReport.js';
-import { findClosingQuote, marketDate, hasVerifiedClose, hasVerifiedOutcome } from '../engine/marketQuotes.js';
+import { attestableFrom, expectedClosingDate, findClosingQuote, marketDate, hasVerifiedClose, hasVerifiedOutcome } from '../engine/marketQuotes.js';
 import { ingestDiscordExport, pollDiscordBot, resolveDueDiscordForecasts } from '../engine/discordSync.js';
 import { nextRunAt, describeSchedule } from './calendar.js';
+import { degradedReasons } from './jobReasons.js';
+import { hasFixedTime } from './catchUp.js';
+import { stoppedFollowed } from '../engine/stoppedStocks.js';
 
 function safeJobError(err) {
   if (err?.code === 'JOB_TIMEOUT') return 'Job timeout exceeded; still running, lock kept.';
@@ -40,12 +43,13 @@ export const JOB_SPECS = [
   { name: 'ingest_fundamentals', schedule: { dailyAt: '07:10' }, timeoutMs: 20 * 60_000, window: '07:10 CET', retries: 2 },
   { name: 'ingest_macro_series', schedule: { everyMs: 6 * 60 * 60_000 }, timeoutMs: 15 * 60_000, window: '24/7, every 6 h', retries: 2 },
   { name: 'ingest_reference', schedule: { weeklyAt: { weekday: 0, at: '05:10' } }, timeoutMs: 20 * 60_000, window: 'Sunday 05:10', retries: 2 },
-  { name: 'ingest_news_gdelt', schedule: { everyMs: 60 * 60_000, from: '06:00', to: '23:00' }, timeoutMs: 180_000, window: '06:00-23:00 CET, hourly', retries: 1 },
-  { name: 'ingest_macro', schedule: { everyMs: 30 * 60_000 }, timeoutMs: 30_000, window: '24/7', retries: 3 },
+  { name: 'ingest_news_gdelt', schedule: { everyMs: 60 * 60_000, from: '06:00', to: '23:00' }, timeoutMs: 10 * 60_000, window: '06:00-23:00 CET, hourly', retries: 1 },
+  { name: 'ingest_macro', schedule: { everyMs: 30 * 60_000 }, timeoutMs: 120_000, window: '24/7', retries: 3 },
   { name: 'discord_ingest', schedule: { everyMs: 30 * 60_000, from: '07:00', to: '23:00' }, timeoutMs: 90_000, window: '07:00-23:00 CET', retries: 2 },
   { name: 'forecast_run', schedule: { weeklyAt: { weekday: 0, at: '18:00' } }, timeoutMs: 15 * 60_000, window: 'Sunday 18:00 CET', retries: 2 },
   { name: 'llm_analyze', schedule: { everyMs: 15 * 60_000, days: [1, 2, 3, 4, 5], from: '09:00', to: '17:35' }, timeoutMs: 20 * 60_000, window: '09:00-17:35 CET business days', retries: 2 },
-  { name: 'resolve_forecasts', schedule: { dailyAt: '18:30' }, timeoutMs: 5 * 60_000, window: '18:30 CET', retries: 3 },
+  // After the collection of the closes, and before the forecasts of the day, which are calibrated on the resolved ones.
+  { name: 'resolve_forecasts', schedule: { dailyAt: '19:00' }, timeoutMs: 5 * 60_000, window: '19:00 CET (after close and history)', retries: 3 },
   { name: 'score_and_learn', schedule: { weeklyAt: { weekday: 1, at: '05:30' } }, timeoutMs: 10 * 60_000, window: 'Monday 05:30 CET', retries: 2 },
   { name: 'weekly_report', schedule: { weeklyAt: { weekday: 1, at: '07:00' } }, timeoutMs: 10 * 60_000, window: 'Monday 07:00 CET', retries: 1 },
   { name: 'vault_sync', schedule: { everyMs: 5 * 60_000 }, timeoutMs: 60_000, window: '5 min + event-driven', retries: 3 },
@@ -57,8 +61,12 @@ export const JOB_SPECS = [
   { name: 'paper_process', schedule: { dailyAt: '19:20', days: [1, 2, 3, 4, 5] }, timeoutMs: 120_000, window: '19:20 CET business days (simulation)', retries: 2 },
   { name: 'intelligence_refresh', schedule: { dailyAt: '19:35', days: [1, 2, 3, 4, 5] }, timeoutMs: 5 * 60_000, window: '19:35 CET business days', retries: 1 },
   { name: 'strategy_validation', schedule: { weeklyAt: { weekday: 0, at: '20:40' } }, timeoutMs: 15 * 60_000, window: 'Sunday 20:40', retries: 1 },
-  { name: 'evaluate_alerts', schedule: { everyMs: 5 * 60_000, days: [1, 2, 3, 4, 5], from: '09:05', to: '18:00' }, timeoutMs: 30_000, window: '09:05-18:00 CET business days', retries: 2 },
+  // Well after the collection of the closes (18:45) and of the publications (until 22:00): otherwise an alert on the session of a Friday arrives on Monday. A few milliseconds each time.
+  { name: 'evaluate_alerts', schedule: { everyMs: 5 * 60_000, from: '07:00', to: '23:00' }, timeoutMs: 30_000, window: '07:00-23:00 CET, every 5 min', retries: 2 },
 ];
+
+/** Beyond this delay, a timer did not fire late because AEGIS was busy: the computer was asleep. */
+const LATE_MS = 5 * 60_000;
 
 /** Job de recherche autonome volontairement séparé et désactivé par défaut. */
 export const RESEARCH_JOB_SPEC = {
@@ -95,6 +103,12 @@ export class JobScheduler {
     this.timers = [];
     // Minuterie armée par job : permet de replanifier un job à chaud (`setJobSchedule`).
     this.armedTimers = new Map();
+    /** Collection under way, step by step (`runInitialLoad`). */
+    this.sequence = null;
+    /** Called when the computer wakes up after the time of a daily or weekly job (`startBackgroundWork`). */
+    this.onMissed = null;
+    this.clock = null;
+    this.lastCheck = 0;
     this.activeJobs = new Set();
     this.activeHandlers = new Set();
     this.nextRuns = {};
@@ -223,7 +237,7 @@ export class JobScheduler {
       },
       ingest_fundamentals: async () => {
         const r = await this.ingestion.fetchFundamentals();
-        return { rows: r.written, degraded: r.degraded, details: { fetched: r.fetched ?? 0, skipped_known_filings: r.skipped ?? 0, failed_tickers: r.failed || [], disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
+        return { rows: r.written, degraded: r.degraded, details: { fetched: r.fetched ?? 0, skipped_known_filings: r.skipped ?? 0, postponed: r.postponed ?? 0, failed_tickers: r.failed || [], disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
       },
       ingest_macro_series: async () => {
         const r = await this.ingestion.fetchMacroSeries();
@@ -235,22 +249,15 @@ export class JobScheduler {
       },
       ingest_news_gdelt: async () => {
         const r = await this.ingestion.fetchGdelt();
-        return { rows: r.written, degraded: r.degraded, details: { fetched: r.fetched ?? 0, failed_tickers: r.failed || [], disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
+        return { rows: r.written, degraded: r.degraded, details: { fetched: r.fetched ?? 0, postponed: r.postponed ?? 0, failed_tickers: r.failed || [], disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
       },
       ingest_macro: async () => {
-        const result = await this.ingestion.fetchMacro();
-        let extraWritten = 0;
-        let extraDegraded = false;
-        const extraDown = [];
-        if (this.ingestion.enableLiveFetch) {
-          for (const method of ['fetchEcbMacro', 'fetchUsTreasuryMacro', 'fetchFredMacro', 'fetchEurostatMacro']) {
-            if (typeof this.ingestion[method] !== 'function') continue;
-            const res = await this.ingestion[method]();
-            extraWritten += res.written || 0;
-            if (res.degraded) extraDegraded = true;
-            if (res.sourcesDown?.length) extraDown.push(...res.sourcesDown);
-          }
-        }
+        // At the same time: they do not depend on each other. One after the other, a slow ECB was enough to go over the time of the job, once every value had arrived.
+        const others = this.ingestion.enableLiveFetch ? ['fetchEcbMacro', 'fetchUsTreasuryMacro', 'fetchFredMacro', 'fetchEurostatMacro'].filter((method) => typeof this.ingestion[method] === 'function') : [];
+        const [result, ...extra] = await Promise.all([this.ingestion.fetchMacro(), ...others.map((method) => this.ingestion[method]())]);
+        const extraWritten = extra.reduce((sum, res) => sum + (res.written || 0), 0);
+        const extraDegraded = extra.some((res) => res.degraded);
+        const extraDown = extra.flatMap((res) => res.sourcesDown || []);
         return {
           rows: result.items.length + extraWritten,
           degraded: Boolean(result.degraded || extraDegraded),
@@ -293,22 +300,22 @@ export class JobScheduler {
         return { rows, degraded, details };
       },
       forecast_run: async () => {
-        const { rows, degraded, failed } = await this.#analyzeFollowed('forecast_run');
+        const { rows, degraded, failed, stopped, missingLayers } = await this.#analyzeFollowed('forecast_run');
         // Nothing worked: probably a general cause, so the whole job is tried again.
         if (failed.length && !rows) throw new Error('No forecast made (every stock failed).');
-        return { rows, degraded, details: { failed_tickers: failed } };
+        return { rows, degraded, details: { failed_tickers: failed, stopped_tickers: stopped, missing_layers: missingLayers } };
       },
       llm_analyze: async () => {
         // Analyse temps réel multi-actions en heures de marché : le pipeline déterministe
         // + enrichissement LLM multi-fournisseurs (rotation des clés gratuites).
         let llmDegraded = false;
         const llmProviders = this.pipeline.llm ? Object.keys(this.pipeline.llm.getHealth().sources) : [];
-        const { rows, degraded, failed } = await this.#analyzeFollowed('llm_analyze');
+        const { rows, degraded, failed, stopped, missingLayers } = await this.#analyzeFollowed('llm_analyze');
         if (llmProviders.length > 0 && this.pipeline.llm) {
           const llmHealth = this.pipeline.llm.getHealth();
           llmDegraded = llmHealth.overall !== 'ok';
         }
-        return { rows, degraded: degraded || llmDegraded, details: { tickers: rows, failed_tickers: failed, llm_providers: llmProviders } };
+        return { rows, degraded: degraded || llmDegraded, details: { tickers: rows, failed_tickers: failed, stopped_tickers: stopped, missing_layers: missingLayers, llm_providers: llmProviders, sources_down: llmDegraded ? this.pipeline.llm.getHealth().sourcesDown : [] } };
       },
       resolve_forecasts: async () => {
         const now = new Date();
@@ -316,6 +323,7 @@ export class JobScheduler {
         const due = this.db.prepare("SELECT * FROM forecasts WHERE status = 'open' AND target_date <= ?").all(today);
         let rows = 0;
         const pending = [];
+        let notYet = 0;
         const vaultPending = [];
         const failed = [];
         for (const fc of due) {
@@ -323,7 +331,9 @@ export class JobScheduler {
           if (!q || !hasVerifiedOutcome({ ...fc, resolved_at: now.toISOString(), outcome_price: q.close, outcome_quote_date: q.date,
             outcome_quote_source: q.source, outcome_quote_verified_at: q.close_verified_at, outcome_quote_verification: q.close_verification },
           { now, timezone: this.timezone })) {
-            pending.push({ id: fc.id, ticker: fc.ticker, target_date: fc.target_date });
+            // New York closes after the collection of the evening: its close comes with the one of the next day, and nothing is wrong until then.
+            if (this.#closeExpectedAt(fc) > now) notYet += 1;
+            else pending.push({ id: fc.id, ticker: fc.ticker, target_date: fc.target_date });
             continue;
           }
           try {
@@ -338,7 +348,7 @@ export class JobScheduler {
           }
         }
         if (failed.length && !rows) throw new Error('No forecast resolved (every resolution failed).');
-        return { rows, degraded: pending.length > 0 || vaultPending.length > 0 || failed.length > 0, details: { due: due.length, pending, vault_pending: vaultPending, failed } };
+        return { rows, degraded: pending.length > 0 || vaultPending.length > 0 || failed.length > 0, details: { due: due.length, pending, not_yet_closed: notYet, vault_pending: vaultPending, failed } };
       },
       score_and_learn: async () => {
         const recal = recalibrateWeights(this.db, { timezone: this.timezone });
@@ -358,7 +368,7 @@ export class JobScheduler {
         if (!rep.validation.valid) {
           throw new Error(`Report rejected by the validator: ${rep.validation.errors.join(' | ')}`);
         }
-        return { rows: 1, degraded: rep.status === 'incomplet' };
+        return { rows: 1, degraded: rep.status === 'incomplet', details: { report_gaps: rep.issues.length } };
       },
       vault_sync: async () => {
         const res = await this.vault.syncAllFromDb(this.db);
@@ -375,24 +385,27 @@ export class JobScheduler {
         const expectedMigrations = this.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map((r) => r.version);
         let restoreTest;
         try {
-          restoreTest = verifyRestore(database.path, { expectedMigrations });
+          restoreTest = await verifyRestoreAside(database.path, { expectedMigrations });
         } catch (err) {
           // Snapshot non restaurable : mis en quarantaine (hors rétention, jamais pris pour une sauvegarde valide).
           try { fs.renameSync(database.path, `${database.path}.restore-failed`); } catch { /* déjà absent */ }
           throw err;
         }
         const retention = pruneBackups(sqliteDir, { keepLast: this.config?.sqliteBackupRetention ?? 14, protect: database.path });
+        // The notes folder is gone: the database is saved all the same. A failure would start the job again, and use up the kept backups.
+        if (this.vault.getStatus?.().missing) return { rows: 1, degraded: true, details: { database: { ...database, restore_test: restoreTest, retention }, vault: { created: false, skipped: 'folder_missing' } } };
         const gitRes = await this.vault.gitBackup();
         const snap = await this.vault.createSnapshot();
         return { rows: gitRes.files + (snap.created ? 1 : 0) + 1, degraded: !snap.created, details: { database: { ...database, restore_test: restoreTest, retention }, vault: snap, git: gitRes } };
       },
       integrity_check: async () => {
         const report = await this.vault.integrityCheck();
-        return { rows: report.total_files, degraded: !report.ok };
+        const problems = ['missing_frontmatter', 'malformed_human_blocks', 'duplicate_ids', 'hash_mismatches', 'missing_index_entries', 'orphaned_index_entries', 'broken_links', 'ambiguous_links'];
+        return { rows: report.total_files, degraded: !report.ok, details: { notes_to_check: problems.reduce((sum, key) => sum + (report[`${key}_count`] ?? report[key]?.length ?? 0), 0) } };
       },
       healthcheck: async () => {
         const src = this.ingestion.getSourcesHealth();
-        return { rows: Object.keys(src.sources).length, degraded: src.overall !== 'ok' };
+        return { rows: Object.keys(src.sources).length, degraded: src.overall !== 'ok', details: { sources_down: src.sourcesDown || [] } };
       },
       evaluate_alerts: async () => {
         const report = evaluateAlerts(this.db, { asOf: marketDate(new Date(), this.timezone), allowDemoOwner: this.alertsAllowDemoOwner });
@@ -449,6 +462,13 @@ export class JobScheduler {
     };
   }
 
+  /** When the close on which a forecast is judged should be in the database: the first collection after it can be attested. Never known for an unknown exchange: expected at once. */
+  #closeExpectedAt({ ticker, target_date: deadline }) {
+    const attestable = attestableFrom(ticker, expectedClosingDate(deadline, { ticker }));
+    const collection = JOB_SPECS.find((job) => job.name === 'ingest_quote_history').schedule;
+    return attestable ? nextRunAt(collection, new Date(attestable.getTime() - 1), this.timezone) : new Date(0);
+  }
+
   /** One item of a job failed: logged, and the next ones go on. Without the lock or the database, no item can succeed: the job stops. */
   #itemFailed(message, job, err) {
     if (/JOB_LEASE_LOST|database is not open/.test(`${err?.code} ${err?.message}`)) throw err;
@@ -459,20 +479,22 @@ export class JobScheduler {
 
   /** Analysis of each followed stock. One failure does not deprive the others, and the server answers between two stocks. */
   async #analyzeFollowed(job) {
-    const tickers = this.db.prepare('SELECT ticker FROM companies WHERE watchlist = 1').all().map((r) => r.ticker);
-    const failed = []; let rows = 0; let degraded = false;
+    // A forecast made today from the price of several weeks ago would be published as if it were of today, and could never be judged.
+    const stopped = stoppedFollowed(this.db).map((stock) => stock.ticker);
+    const tickers = this.db.prepare('SELECT ticker FROM companies WHERE watchlist = 1').all().map((r) => r.ticker).filter((ticker) => !stopped.includes(ticker));
+    const failed = []; const missingLayers = new Set(); let rows = 0; let degraded = false;
     for (const ticker of tickers) {
       await new Promise((resolve) => { setImmediate(resolve); });
       try {
         const res = await this.pipeline.runForCompany(ticker);
-        if (res.forecast.degraded) degraded = true;
+        if (res.forecast.degraded) { degraded = true; for (const layer of res.forecast.missing_layers || []) if (layer !== 'secteur') missingLayers.add(layer); } // never available, by design (ADR-013)
         rows += 1;
       } catch (err) {
         this.#itemFailed(`Analysis failed for ${ticker}`, job, err);
         failed.push(ticker);
       }
     }
-    return { rows, degraded: degraded || failed.length > 0, failed };
+    return { rows, degraded: degraded || failed.length > 0 || stopped.length > 0, failed, stopped, missingLayers: [...missingLayers].sort() };
   }
 
   acquireLock(jobName, ttlMs = 120_000) {
@@ -759,7 +781,33 @@ export class JobScheduler {
       if (!this.handlers[spec.name] || spec.paused) continue;
       this.#arm(spec);
     }
+    this.lastCheck = Date.now();
+    this.clock = setInterval(() => this.#checkClock(), 60_000);
+    this.clock.unref?.();
   }
+
+  /**
+   * Every minute: a clock that jumped means that the computer was asleep. On Linux, timers do not count the sleep: every job would run as many hours late. On Windows
+   * they all fire at once: the forecasts would start before the prices arrive. The timers are set again, and the missed jobs are run in order (ADR-042).
+   */
+  #checkClock() {
+    const now = Date.now();
+    const slept = Math.abs(now - this.lastCheck) > LATE_MS;
+    this.lastCheck = now;
+    if (!slept || !this.running) return;
+    for (const spec of this.specs) {
+      const timer = this.armedTimers.get(spec.name);
+      if (!timer) continue; // running now: it sets its own timer again when it ends
+      clearTimeout(timer);
+      this.timers = this.timers.filter((item) => item !== timer);
+      this.armedTimers.delete(spec.name);
+      this.#arm(spec);
+    }
+    this.onMissed?.();
+  }
+
+  /** @param {string} due */
+  #isLate(due) { return Date.now() - Date.parse(due) > LATE_MS; }
 
   /**
    * Remplace à chaud le calendrier d'un job (ex. intervalle de `vault_sync` réglé dans l'application).
@@ -792,6 +840,11 @@ export class JobScheduler {
       this.timers = this.timers.filter((item) => item !== timer);
       if (this.armedTimers.get(spec.name) === timer) this.armedTimers.delete(spec.name);
       if (!this.running) return;
+      if (this.onMissed && hasFixedTime(spec.schedule) && this.#isLate(next.toISOString())) {
+        this.#arm(spec);
+        this.onMissed();
+        return;
+      }
       try {
         await this.runJob(spec.name);
       } catch {
@@ -809,6 +862,7 @@ export class JobScheduler {
   }
 
   stop() {
+    clearInterval(this.clock);
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
     this.armedTimers.clear();
@@ -831,6 +885,7 @@ export class JobScheduler {
         last_ended_at: last ? last.ended_at : null,
         last_rows: last ? last.rows : 0,
         last_error: last ? last.error : null,
+        reasons: last?.status === 'degraded' ? degradedReasons(last.details_json) : [],
       };
     }
     return out;

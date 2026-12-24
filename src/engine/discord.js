@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { assertOutcomePrice, httpError } from '../errors.js';
 import { expectedClosingDate, hasVerifiedOutcome, isValidCivilDate } from './marketQuotes.js';
+import { priceInSharesOf } from './stockSplits.js';
 
 const REFERENCE_PRICE_RE = /(?:prix\s+d['’]entr[ée]e|entr[ée]e|zone(?:\s+d['’]achat)?|cours(?:\s+actuel)?|à|@)\s*(?:[:=]|à)?\s*(\d+(?:[.,]\d+)?)(?![\d/\-]|[.,]\d)/gi;
 const TARGET_WORD_RE = /\b(?:cible|objectif|target|tp|retour)\b/gi;
@@ -251,12 +252,12 @@ export function getVerifiedContributorScore(db, handle, { now = new Date(), time
 }
 
 export function resolveDiscordForecast(db, forecastId, outcomePrice, { resolvedAt = new Date().toISOString(), quoteDate = null, quoteSource = null, quoteVerifiedAt = null, quoteVerification = null, timezone = 'Europe/Paris' } = {}) {
-  const price = assertOutcomePrice(outcomePrice);
+  const givenPrice = assertOutcomePrice(outcomePrice);
   const row = db.prepare('SELECT * FROM discord_forecasts WHERE id = ?').get(forecastId);
   if (!row) throw httpError(404, `Discord forecast not found: ${forecastId}`);
   // Idempotence : une prévision déjà résolue n'est jamais recomptée dans contributors.* (invariant §3.4)
   if (row.status !== 'open') {
-    return { id: forecastId, status: row.status, already_resolved: true, requested_outcome_price: price, dirCorrect: null, brier: null };
+    return { id: forecastId, status: row.status, already_resolved: true, requested_outcome_price: givenPrice, dirCorrect: null, brier: null };
   }
   if (row.reference_price === null) {
     db.prepare("UPDATE discord_forecasts SET status = 'non vérifiable', updated = ? WHERE id = ?").run(new Date().toISOString(), forecastId);
@@ -265,6 +266,7 @@ export function resolveDiscordForecast(db, forecastId, outcomePrice, { resolvedA
 
   const resolvedTime = new Date(resolvedAt);
   if (!Number.isFinite(resolvedTime.getTime()) || resolvedTime.getTime() > Date.now()) throw httpError(400, 'Invalid or future resolution date.');
+  const price = priceInSharesOf(db, row.ticker, row.posted_at, givenPrice);
   const verified = hasVerifiedOutcome({ ...row, updated: resolvedAt, resolved_price: price, outcome_quote_date: quoteDate,
     outcome_quote_source: quoteSource, outcome_quote_verified_at: quoteVerifiedAt, outcome_quote_verification: quoteVerification },
   { now: resolvedTime, timezone });

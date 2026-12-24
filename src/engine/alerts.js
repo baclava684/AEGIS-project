@@ -3,6 +3,7 @@ import { isEligibleIntelligenceSource, registerSourcePolicy } from './sourcePoli
 import { isValidCivilDate, hasVerifiedClose } from './marketQuotes.js';
 import { consolidatePayments } from './dividends.js';
 import { FORECAST_HORIZON_DAYS } from './horizons.js';
+import { priceInSharesOf } from './stockSplits.js';
 
 /**
  * Alertes de marché (cahier des charges §5.5).
@@ -211,6 +212,22 @@ export function markAlertEventsRead(db, ownerKeyId, { ids = null, all = false } 
   let updated = 0;
   for (const id of new Set(ids)) updated += stmt.run(ts, id, ownerKeyId).changes;
   return { updated };
+}
+
+/**
+ * A stock split (ADR-041): "below 300" on a stock that is now worth 90 would never ring again. The level follows, and keeps what the user typed. A rule made on the day of
+ * the split or later was already typed in the new shares.
+ * @param {{ ticker: string, exDate: string, ratio: number, at: string }} split
+ * @returns {number} rules changed
+ */
+export function applySplitToAlerts(db, { ticker, exDate, ratio, at }) {
+  const rules = db.prepare("SELECT id, params_json FROM alert_rules WHERE kind = 'price_cross' AND ticker = ? AND substr(created_at, 1, 10) < ?").all(ticker, exDate);
+  const update = db.prepare('UPDATE alert_rules SET params_json = ?, updated_at = ? WHERE id = ?');
+  for (const rule of rules) {
+    const params = JSON.parse(rule.params_json);
+    update.run(JSON.stringify({ ...params, level: Number((params.level / ratio).toFixed(6)), typed_level: params.typed_level ?? params.level, split_date: exDate }), at, rule.id);
+  }
+  return rules.length;
 }
 
 /**
@@ -459,14 +476,16 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
         // Bande P10–P90 de la dernière prévision ouverte émise au plus tard à la séance observée et non échue.
         const forecast = bandForecastStmt.get(ticker, current.date, current.date, params.horizon, params.horizon);
         if (!forecast) { report.skipped.no_open_forecast += 1; continue; }
-        const inBand = (close) => close >= forecast.p10 && close <= forecast.p90;
+        const inShares = (close) => priceInSharesOf(db, ticker, forecast.issued_at, close); // a forecast made before a split
+        const observed = inShares(current.close);
+        const inBand = (close) => inShares(close) >= forecast.p10 && inShares(close) <= forecast.p90;
         // Changement d'état : la séance précédente était dans la bande (ou antérieure à l'émission, la bande
         // étant construite autour du cours de référence) et la séance observée en sort.
         const issuedDate = forecast.issued_at.slice(0, 10);
         const previousInside = previous.date < issuedDate || inBand(previous.close);
-        const side = current.close > forecast.p90 ? 'above' : current.close < forecast.p10 ? 'below' : null;
+        const side = observed > forecast.p90 ? 'above' : observed < forecast.p10 ? 'below' : null;
         hit = previousInside && side !== null && (params.side === 'either' || params.side === side);
-        measured = current.close;
+        measured = observed;
         threshold = side === 'below' ? forecast.p10 : forecast.p90;
         if (hit) bandContext = { forecast_id: forecast.id, horizon: forecast.horizon, issued_at: forecast.issued_at, target_date: forecast.target_date,
           reference_price: forecast.reference_price, p10: forecast.p10, p50: forecast.p50, p90: forecast.p90, side };

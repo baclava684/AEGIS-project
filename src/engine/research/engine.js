@@ -9,6 +9,7 @@ import {
 } from './statistics.js';
 import { successiveHalving } from './search.js';
 import { evaluateFactorWalkForward, evaluateLockedOutOfSample, summarizeValidationResult } from './validation.js';
+import { isCivilDate } from '../../civilDate.js';
 
 export const RESEARCH_ENGINE_VERSION = 'aegis-research-engine-1.0.0';
 const DEFAULT_CANDIDATE_LIMIT = 384;
@@ -25,12 +26,6 @@ function stableStringify(value) {
 
 function randomId(prefix) {
   return `${prefix}_${crypto.randomBytes(12).toString('hex')}`;
-}
-
-function isCivilDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
 function validationScore(evaluation) {

@@ -29,6 +29,8 @@ idempotency, permission and quota rules remain unchanged.
 - After a pass without interruption, `next_ticker` returns to null. This means
   end of traversal, **not** success of every request or exhaustive market coverage.
 - Empty watchlist: no change to the state and no network call.
+- The same table says where to start again for the world press (`news_gdelt`) and for the European annual
+  accounts (`fundamentals_esef`), whose passes also end before the end of a long watchlist.
 - A checkpoint read/write error is propagated; there is no silent fallback to a
   volatile state claimed to be durable.
 

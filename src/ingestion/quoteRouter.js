@@ -3,6 +3,7 @@ import { isValidCivilDate } from '../engine/marketQuotes.js';
 import { median } from '../engine/statistics.js';
 import { computeReliabilityScore, getProviderMetricsMap } from './providerMetrics.js';
 import { getProviderQuotaHeadroom } from './providerQuota.js';
+import { currencyLabel } from './currencyUnits.js';
 
 /**
  * Routeur intelligent multi-sources & moteur de consensus de cours (migration 026).
@@ -167,7 +168,7 @@ export function computeQuoteConsensus(observations, {
   // Garde-fou devise : ne jamais calculer une médiane entre GBX (pence) et GBP (livres) ou USD et EUR.
   const currencyCounts = new Map();
   for (const o of pool) {
-    const ccy = typeof o.currency === 'string' && o.currency.trim() ? o.currency.trim().toUpperCase() : null;
+    const ccy = currencyLabel(o.currency);
     if (ccy) currencyCounts.set(ccy, (currencyCounts.get(ccy) || 0) + 1);
   }
   const currencyMismatchList = [];
@@ -179,7 +180,7 @@ export function computeQuoteConsensus(observations, {
       dominantCurrency = rankedCcy[0][0];
       const nextPool = [];
       for (const o of pool) {
-        const ccy = typeof o.currency === 'string' && o.currency.trim() ? o.currency.trim().toUpperCase() : null;
+        const ccy = currencyLabel(o.currency);
         if (!ccy || ccy === dominantCurrency) nextPool.push(o);
         else currencyMismatchList.push({ ...o, anomaly_flag: 'currency_mismatch', deviation_bps: null });
       }

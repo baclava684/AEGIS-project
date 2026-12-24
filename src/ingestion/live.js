@@ -9,6 +9,7 @@ import { fetchHouseClerkCatalog } from './houseClerk.js';
 import { createExtraProviderAdapters } from './extraAdapters.js';
 import { consumeProviderQuota } from './providerQuota.js';
 import { recordProviderCall } from './providerMetrics.js';
+import { countedFetch } from './countedFetch.js';
 import { fetchGlobalMacroBundle } from './macroGlobal.js';
 import { fetchPolygonQuote, fetchEiaEnergyMacro } from './extraMarketAdapters.js';
 /**
@@ -28,14 +29,17 @@ import { createInsiderAdapter } from './insider.js';
 import { fetchAmfPublications } from './amf.js';
 import { fetchMacroSeries } from './macroSeries.js';
 import { fetchQuoteHistory } from './quoteHistory.js';
+import { withLastClose } from './yahooLastClose.js';
 import { assessHistory, parseYahooSplits, yahooSessionDate } from './historyQuality.js';
 import { buildUniverse, discoverParisIssuers, validateYahooSymbol } from './universe.js';
-import { ESEF_BASE_URL, extractEsefFundamentals, fetchTextCapped, parseEsefIndex, selectEsefFilings } from './xbrlFundamentals.js';
+import { fetchFollowedEsef } from './esefFollowed.js';
 import { lookupLeiByIsin, mapIsinsToFigi } from './identifiers.js';
-import { fetchGdeltNews } from './gdelt.js';
+import { readIngestionCheckpoint, startingAt, writeIngestionCheckpoint } from './checkpoints.js';
+import { FAILURES_IN_A_ROW, fetchGdeltNews } from './gdelt.js';
 import { parseCsvLine } from '../engine/csv.js';
 import { decodeEntities } from './htmlEntities.js';
 import { webAddress } from './webAddress.js';
+import { closeBefore, currencyUnit, dividendInMajorUnit, inMajorUnit, quotedInSubunit } from './currencyUnits.js';
 
 const USER_AGENT = 'AEGIS/1.0 (+https://aegis.local)';
 
@@ -134,6 +138,7 @@ export function parseStooqCsv(csv, ticker, sourceName = 'quotes_primary') {
   if (/^<!doctype\s+html|^<html[\s>]/i.test(raw)) {
     throw new Error(`Unexpected HTML response from Stooq for ${ticker} (probable verification/quota)`);
   }
+  if (quotedInSubunit(ticker)) throw new Error(`Stooq gives no currency for ${ticker}, quoted in hundredths: not read.`);
   const lines = raw.split(/\r?\n/).filter(Boolean);
   if (lines.length < 2) throw new Error(`Empty CSV response for ${ticker}`);
   const header = lines[0].split(',').map((h) => h.trim().toLowerCase());
@@ -168,12 +173,12 @@ export function parseYahooChart(payload, ticker, sourceName = 'quotes_fallback')
       throw new Error(`Unreadable JSON response for ${ticker}`);
     }
   }
-  const result = data?.chart?.result?.[0];
+  const result = withLastClose(data?.chart?.result?.[0]);
   if (!result) {
     throw new Error(`No price data for ${ticker}`);
   }
   const meta = result.meta || {};
-  const { currency, factor } = normalizeYahooSubunit(meta.currency);
+  const { currency, factor } = currencyUnit(meta.currency);
   const timestamps = Array.isArray(result.timestamp) ? result.timestamp : [];
   const quote = result.indicators?.quote?.[0] || {};
   let idx = -1;
@@ -194,7 +199,8 @@ export function parseYahooChart(payload, ticker, sourceName = 'quotes_fallback')
   };
   return {
     ticker,
-    date: requireQuoteDate(new Date(epoch * 1000).toISOString().slice(0, 10), ticker),
+    // In the time of the exchange: Sydney opens at 23:00 UTC the day before.
+    date: requireQuoteDate(yahooSessionDate(epoch, meta.exchangeTimezoneName), ticker),
     open: idx >= 0 ? scale(quote.open?.[idx]) : null,
     high: idx >= 0 ? scale(quote.high?.[idx]) : null,
     low: idx >= 0 ? scale(quote.low?.[idx]) : null,
@@ -425,8 +431,7 @@ export function parseFmpQuote(payload, ticker, sourceName = 'quotes_primary') {
   const epochDate = row.date ? '' : (row.regularMarketTime ? new Date(Number(row.regularMarketTime) * 1000).toISOString().slice(0, 10) : '');
   const date = requireQuoteDate(rawDate || epochDate, ticker);
   if (!close || close <= 0) throw new Error(`Price unavailable for ${ticker}`);
-  const rawCcy = typeof row.currency === 'string' && row.currency.trim() ? row.currency.trim().toUpperCase() : null;
-  return {
+  const { currency, ...quote } = inMajorUnit({
     ticker,
     date,
     open: numOrNull(row.open ?? row.regularMarketOpen),
@@ -434,9 +439,9 @@ export function parseFmpQuote(payload, ticker, sourceName = 'quotes_primary') {
     low: numOrNull(row.low ?? row.regularMarketDayLow),
     close,
     volume: numOrNull(row.volume),
-    ...(rawCcy && /^[A-Z]{3}$/.test(rawCcy) ? { currency: rawCcy } : {}),
     source: `${sourceName}:fmp-quote-json`,
-  };
+  }, row.currency);
+  return currency ? { ...quote, currency } : quote;
 }
 
 /**
@@ -452,15 +457,13 @@ export function parseYahooDividends(payload, ticker) {
   const dividends = result?.events?.dividends;
   if (!result || typeof result !== 'object') throw new Error(`Invalid Yahoo dividend response for ${ticker}.`);
   if (!dividends || typeof dividends !== 'object') return [];
-  // Devises en sous-unité (pence GBp/GBX, ZAc, ILA) : les mettre en majuscules les ferait passer pour
-  // GBP/ZAR/ILS avec un montant 100× trop grand. Aucune conversion supposée : versements ignorés.
-  const rawCurrency = String(result.meta?.currency || '').trim();
-  if (/^(GBp|GBX|ZAc|ILA)$/.test(rawCurrency)) return [];
+  const rawCurrency = result.meta?.currency;
+  const { currency } = currencyUnit(rawCurrency);
   return Object.values(dividends).map((dividend) => {
     const timestamp = Number(dividend.date);
     if (!Number.isFinite(timestamp) || timestamp <= 0) return null;
     const date = new Date(timestamp * 1000).toISOString().slice(0, 10);
-    const amount = Number(dividend.amount);
+    const amount = dividendInMajorUnit(Number(dividend.amount), rawCurrency, closeBefore(result, timestamp));
     return {
       id: `div_yahoo_${ticker}_${date}`,
       ticker,
@@ -472,25 +475,11 @@ export function parseYahooDividends(payload, ticker) {
       announce_date: null,
       ex_date: date,
       pay_date: null,
-      currency: String(result.meta?.currency || '').trim().toUpperCase(),
+      currency,
       status: 'unknown',
       source: 'live:yahoo-dividends',
     };
-  }).filter((row) => row && Number.isFinite(row.amount) && row.amount > 0 && /^[A-Z]{3}$/.test(row.currency));
-}
-
-/** Conversion explicite de sous-unités monétaires pour cours/historique Yahoo uniquement. */
-const SUBUNIT_CURRENCY_MAP = Object.freeze({
-  GBp: { currency: 'GBP', factor: 0.01 },
-  GBX: { currency: 'GBP', factor: 0.01 },
-  ZAc: { currency: 'ZAR', factor: 0.01 },
-  ILA: { currency: 'ILS', factor: 0.01 },
-});
-
-export function normalizeYahooSubunit(rawCurrency) {
-  const code = String(rawCurrency || '').trim();
-  if (SUBUNIT_CURRENCY_MAP[code]) return SUBUNIT_CURRENCY_MAP[code];
-  return { currency: /^[A-Z]{3}$/.test(code) ? code : null, factor: 1 };
+  }).filter((row) => row && Number.isFinite(row.amount) && row.amount > 0 && row.currency);
 }
 
 /**
@@ -502,12 +491,12 @@ export function parseYahooHistory(payload, ticker, { sourceName = 'yahoo:history
   if (typeof payload === 'string') {
     try { data = JSON.parse(payload); } catch { throw new Error(`Unreadable Yahoo history for ${ticker}.`); }
   }
-  const result = data?.chart?.result?.[0];
+  const result = withLastClose(data?.chart?.result?.[0]);
   if (!result || !Array.isArray(result.timestamp)) {
     throw new Error(`Empty Yahoo history for ${ticker}.`);
   }
   const meta = result.meta || {};
-  const { currency, factor } = normalizeYahooSubunit(meta.currency);
+  const { currency, factor } = currencyUnit(meta.currency);
   const quote = result.indicators?.quote?.[0] || {};
   const adjclose = result.indicators?.adjclose?.[0]?.adjclose || [];
   const rows = [];
@@ -634,7 +623,8 @@ export function parseEcbExrCsv(text) {
  * - actualités : trois flux RSS indépendants.
  * - macro : BCE Data Portal (taux de référence officiels), puis Frankfurter (republication BCE), sans clé.
  */
-export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecret = null }) {
+export function createLiveAdapters({ db, config, fetchImpl: rawFetch = fetch, resolveSecret = null }) {
+  const fetchImpl = countedFetch(db, rawFetch);
   // Détection de sociétés dans les actualités : liste de suivi seulement (les noms abrégés de l'univers
   // élargi produiraient des faux positifs).
   const companies = db.prepare('SELECT ticker, name, sector, aliases_json FROM companies WHERE watchlist = 1').all();
@@ -806,41 +796,7 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
       // Latence BCE observée de 0,6 à plus de 8 s : délai propre plus long que le délai général.
       return parseEcbExrCsv(await fetchText(url, { fetchImpl, timeoutMs: Math.max(timeoutMs, 20_000), headers: { Accept: 'text/csv' } }));
     },
-    // Fondamentaux annuels ESEF (filings.xbrl.org) des sociétés dont le LEI est connu. Seuls les dépôts
-    // pas encore intégrés sont téléchargés (un rapport xBRL-JSON pèse ~20 Mo). Échec isolé par société.
-    fundamentals_esef: async () => {
-      const companies = db.prepare("SELECT ticker, lei FROM companies WHERE watchlist = 1 AND lei IS NOT NULL AND lei <> '' ORDER BY ticker").all();
-      const known = new Set(db.prepare("SELECT source FROM earnings WHERE source LIKE 'live:esef:%'").all().map((r) => r.source.split(':').slice(3).join(':')));
-      const rows = [];
-      const failed = [];
-      let skipped = 0;
-      let downloads = 0;
-      const MAX_DOWNLOADS = 6; // sobriété : ~20 Mo par rapport ; le reste au passage suivant (job quotidien)
-      const pause = () => new Promise((resolve) => setTimeout(resolve, 3_000));
-      const headers = { Accept: 'application/vnd.api+json, application/json', 'User-Agent': 'AEGIS/1.0 (personal research; ESEF)' };
-      for (const c of companies) {
-        let filings;
-        try {
-          const filter = JSON.stringify([{ name: 'entity.identifier', op: 'eq', val: c.lei }]);
-          filings = selectEsefFilings(parseEsefIndex(await fetchTextCapped(`${ESEF_BASE_URL}/api/filings?filter=${encodeURIComponent(filter)}&page%5Bsize%5D=20&sort=-period_end`,
-            { fetchImpl, timeoutMs: Math.max(timeoutMs, 30_000), headers })));
-        } catch { failed.push(`${c.ticker}:index`); continue; }
-        for (const filing of filings.slice(0, 3)) {
-          if (known.has(filing.fxoId)) { skipped += 1; continue; }
-          if (downloads >= MAX_DOWNLOADS) break;
-          const url = new URL(filing.jsonUrl, ESEF_BASE_URL);
-          if (url.origin !== new URL(ESEF_BASE_URL).origin) continue;
-          if (downloads > 0) await pause();
-          downloads += 1;
-          try {
-            const text = await fetchTextCapped(url.toString(), { fetchImpl, timeoutMs: 120_000, headers });
-            const row = extractEsefFundamentals(text, { ticker: c.ticker, periodEnd: filing.periodEnd, publishedDate: filing.publishedDate, lei: c.lei, filingId: filing.fxoId });
-            if (row) rows.push(row);
-          } catch { failed.push(`${c.ticker}:${filing.periodEnd}`); }
-        }
-      }
-      return { rows, failed, skipped, downloads };
-    },
+    fundamentals_esef: () => fetchFollowedEsef({ db, fetchImpl, timeoutMs }),
     // Univers coté à Paris : émetteurs publiant de l'information réglementée (AMF), symbole validé sur Yahoo.
     universe_paris: async () => {
       const existing = db.prepare('SELECT ticker, isin FROM companies').all();
@@ -857,18 +813,21 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
     // Séries macro officielles (BCE, Eurostat, OCDE) : historique complet au premier passage.
     macro_series: () => {
       const has = db.prepare('SELECT 1 FROM macro_observations WHERE series_id = ? LIMIT 1');
-      return fetchMacroSeries({ fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 30_000), hasHistory: (id) => has.get(id) !== undefined });
+      return fetchMacroSeries({ fetchText, fetchImpl: countedFetch(db, rawFetch, () => 'macro_official'), timeoutMs: Math.max(timeoutMs, 30_000), hasHistory: (id) => has.get(id) !== undefined });
     },
     // Référentiel : LEI (GLEIF) et FIGI (OpenFIGI) des sociétés dont l'ISIN est connu.
     reference_identifiers: async () => {
       const rows = db.prepare("SELECT ticker, isin, lei, figi FROM companies WHERE isin IS NOT NULL AND isin <> ''").all();
       const updates = new Map(rows.map((r) => [r.ticker, { ticker: r.ticker }]));
       const failed = [];
+      let inARow = 0;
       for (const r of rows.filter((x) => !x.lei)) {
+        if (inARow >= FAILURES_IN_A_ROW) break; // GLEIF does not answer: the others at the next pass
         try {
           const found = await lookupLeiByIsin({ isin: r.isin, fetchText, fetchImpl, timeoutMs });
           if (found.lei) updates.get(r.ticker).lei = found.lei;
-        } catch { failed.push(`gleif:${r.ticker}`); }
+          inARow = 0;
+        } catch { failed.push(`gleif:${r.ticker}`); inARow += 1; }
       }
       const figiJobs = rows.filter((x) => !x.figi).map((x) => ({ isin: x.isin, exchCode: /\.PA$/i.test(x.ticker) ? 'FP' : /\.AS$/i.test(x.ticker) ? 'NA' : null }));
       if (figiJobs.length) {
@@ -886,9 +845,12 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
     // Actualités GDELT : sans clé, 1 requête / 5 s ; tonalité lexicale du titre (comme les flux RSS).
     news_gdelt: async () => {
       if (!config.enableGdelt) throw new Error('GDELT disabled (ENABLE_GDELT=false).');
-      const companies = db.prepare('SELECT ticker, name, aliases_json FROM companies WHERE watchlist = 1 ORDER BY ticker').all()
-        .map((c) => ({ ticker: c.ticker, name: c.name, aliases: safeAliases(c.aliases_json) }));
+      const followed = new Map(db.prepare('SELECT ticker, name, aliases_json FROM companies WHERE watchlist = 1 ORDER BY ticker').all()
+        .map((c) => [c.ticker, { ticker: c.ticker, name: c.name, aliases: safeAliases(c.aliases_json) }]));
+      // About 80 companies fit in one pass: a longer list goes on at the next one, an hour later.
+      const companies = startingAt([...followed.keys()], readIngestionCheckpoint(db, 'news_gdelt')?.nextTicker ?? null).map((ticker) => followed.get(ticker));
       const result = await fetchGdeltNews({ companies, fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 15_000) });
+      writeIngestionCheckpoint(db, 'news_gdelt', result.next_ticker);
       // Tonalité, impact et caractère réglementaire : même heuristique que les flux RSS (titre seul).
       const sectorByTicker = new Map(db.prepare('SELECT ticker, sector FROM companies').all().map((c) => [c.ticker, c.sector]));
       for (const item of result.items) {

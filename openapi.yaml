@@ -99,10 +99,26 @@ components:
             synced_at: { type: [string, "null"], description: "Dernière note écrite" }
             checked_at: { type: [string, "null"], description: "Dernière synchronisation complète, même sans rien à écrire" }
             pending_writes: { type: integer }
+            missing: { type: boolean, description: "Notes folder already used, and gone: the notes wait in the queue." }
             available: { type: boolean }
             integrity: { type: string, enum: [ok, degraded, unchecked] }
         sources: { type: object }
-        jobs: { type: object }
+        jobs:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              last_status: { type: string }
+              reasons:
+                type: array
+                description: "Why the last run is degraded: a code and a count. Names only for sources and forecast layers, never for the stocks followed."
+                items:
+                  type: object
+                  required: [code]
+                  properties:
+                    code: { type: string }
+                    count: { type: integer }
+                    items: { type: array, items: { type: string } }
     Forecast:
       type: object
       required: [id, ticker, issued_at, horizon, target_date, reference_price, p10, p50, p90, confidence, status]
@@ -595,13 +611,13 @@ paths:
   /api/v1/movers:
     get:
       summary: Gainers, losers and volumes over the non-fictitious local universe
-      description: Raw observations at a common date, not an exhaustive screener or real time. Change against the previous available observation, not necessarily the previous session. retrieved_at is null if the external retrieval is unknown; stored_at and updated_at describe storage. Current and previous attestations are separate; the comparison is attested only if both are. Non-finite changes excluded with counters by reason.
+      description: Raw observations at a common date, the latest one that at least half of the stocks have reached, not an exhaustive screener or real time. more_recent counts the stocks that already have a later price. Change against the previous available observation, not necessarily the previous session. retrieved_at is null if the external retrieval is unknown; stored_at and updated_at describe storage. Current and previous attestations are separate; the comparison is attested only if both are. Non-finite changes excluded with counters by reason.
       parameters:
         - { name: date, in: query, schema: { type: string, format: date } }
         - { name: country, in: query, description: Company country, schema: { type: string, pattern: '^[A-Z]{2}$' } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
       responses:
-        '200': { description: "as_of, requested_date, universe, coverage, gainers, losers, active and warnings. Sources, dates and attestation status per row." }
+        '200': { description: "as_of, more_recent, requested_date, universe, coverage, gainers, losers, active and warnings. Sources, dates and attestation status per row." }
         '400': { description: "Future/invalid date or invalid pagination" }
   /api/v1/cross-ref/{ticker}:
     get:
@@ -806,6 +822,7 @@ paths:
     get:
       summary: List of tracked companies
       parameters:
+        - { name: order, in: query, description: "followed: the watchlist first, then by symbol. By symbol otherwise", schema: { type: string, enum: [followed] } }
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
@@ -1099,7 +1116,7 @@ paths:
     get:
       summary: "Simulated portfolio (positions, curve, costs, reconciliation)"
       responses:
-        "200": { description: "{ mode, live_trading: false, portfolio | null }. `portfolio.costs`: fees, taxes, slippage, fills, purchases_without_tax (made before taxes were counted), tax_list_outdated" }
+        "200": { description: "{ mode, live_trading: false, portfolio | null }. `portfolio.costs`: fees, taxes, slippage, fills, purchases_without_tax (made before taxes were counted), tax_list_outdated. `portfolio.splits`: stock splits applied (ticker, ex_date, ratio, quantity_before, quantity_after, cash)" }
   /api/v1/paper/portfolio:
     post:
       summary: "Open a simulated portfolio, or archive the open portfolio"

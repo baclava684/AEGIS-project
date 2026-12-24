@@ -32,7 +32,7 @@
 ## Real sources
 
 `npm run check:sources` calls the free official sources for real, with a temporary database and no key. It fails only when a source answers and
-AEGIS can no longer use the answer; a source out of service is reported, not a failure. It runs every Wednesday (`.github/workflows/sources.yml`),
+AEGIS can no longer use the answer, or when it answers "500" twice, a minute apart; a source out of service is reported, not a failure. It runs every Wednesday (`.github/workflows/sources.yml`),
 apart from CI and delivery. `-- --only eurostat` limits it to the sources whose name contains "eurostat".
 
 ## The tests, ahead of time

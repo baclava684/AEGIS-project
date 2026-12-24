@@ -12,6 +12,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initializeLayerWeights, insertInitialAdminKey } from './seed.js';
+import { missedJobs } from '../scheduler/catchUp.js';
+import { isDemoSnapshot } from './demoData.js';
 
 const DEFAULT_WATCHLIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'config', 'watchlist.json');
 const TICKER_RE = /^[A-Z0-9][A-Z0-9.-]{0,29}$/;
@@ -57,8 +59,13 @@ export function initializeRealWorkspace(db, { adminApiKey, watchlistFile = DEFAU
  * Première collecte réelle (base sans aucun cours réel) : référentiel, historique de cours, dividendes,
  * fondamentaux, change, séries macro, information réglementée, actualités, cours du jour, puis prévisions et
  * rapport hebdomadaire.
- * Séquentiel ; un job en échec n'arrête pas les suivants. Renvoie le résumé par job.
+ * Séquentiel ; un job en échec n'arrête pas les suivants. Renvoie le résumé par job. `scheduler.sequence` says how far it is, for the home page.
  */
+/** Seconds each, and they do not depend on the list of the Paris market, whose 500 stocks take several minutes. */
+const QUICK_SOURCES = Object.freeze(['ingest_macro', 'ingest_regulatory', 'ingest_news']);
+/** Before everything else, on the followed stocks alone: prices, then rates and news. The forecasts are made with the prices, again with the news, and again at the end with everything. */
+const FIRST_RESULTS_JOBS = Object.freeze(['ingest_quote_history', 'ingest_dividends', 'forecast_run', 'intelligence_refresh', ...QUICK_SOURCES, 'forecast_run', 'intelligence_refresh']);
+
 export const INITIAL_LOAD_JOBS = Object.freeze([
   'ingest_universe', 'ingest_reference', 'ingest_quote_history', 'model_validation', 'ingest_dividends', 'ingest_fundamentals', 'ingest_macro',
   'ingest_macro_series', 'ingest_regulatory', 'ingest_news', 'ingest_news_gdelt', 'ingest_quotes', 'forecast_run', 'strategy_validation', 'intelligence_refresh', 'weekly_report',
@@ -68,10 +75,44 @@ export function needsInitialLoad(db) {
   return db.prepare("SELECT COUNT(*) AS c FROM quotes_daily WHERE source NOT LIKE 'seed:%'").get().c === 0;
 }
 
-export async function runInitialLoad(scheduler, { logger = null, jobs = INITIAL_LOAD_JOBS, onStep = null } = {}) {
+/** Time left to the window and to the first pages before the computer is put to work. */
+const CATCH_UP_DELAY_MS = 30_000;
+
+/**
+ * Once AEGIS is ready: the first collection of a new installation, or the jobs missed while it was off or asleep (ADR-042).
+ * @param {{ db: any, scheduler: any, config: any, logger: any }} ctx
+ */
+export function startBackgroundWork({ db, scheduler, config, logger }, { delayMs = CATCH_UP_DELAY_MS } = {}) {
+  const run = (label, options) => {
+    logger.info(`${label} started`, { job: 'initial_load', context: { jobs: options.jobs ?? null } });
+    return runInitialLoad(scheduler, { logger, ...options })
+      .then((summary) => logger.info(`${label} finished`, { job: 'initial_load', context: { summary } }))
+      .catch(() => logger.warn(`${label} interrupted`, { job: 'initial_load', errorClass: 'transient' }));
+  };
+  let waiting = null;
+  const catchUp = () => {
+    waiting ??= new Promise((resolve) => {
+      setTimeout(() => {
+        waiting = null;
+        const jobs = scheduler.running && !scheduler.sequence ? missedJobs(scheduler) : [];
+        resolve(jobs.length ? run('Catching up on missed jobs', { jobs, missed: true }) : undefined);
+      }, delayMs).unref();
+    });
+    return waiting;
+  };
+  const allowed = config.catchUpMissedJobs && !isDemoSnapshot(db);
+  if (allowed) scheduler.onMissed = catchUp; // the same after a sleep, once the network has had time to come back
+  // Base réelle sans aucun cours : première collecte complète en arrière-plan (le serveur répond déjà).
+  if (config.enableLiveFetch && needsInitialLoad(db)) return run('First real collection', { first: true, jobs: [...FIRST_RESULTS_JOBS, ...INITIAL_LOAD_JOBS.filter((job) => !QUICK_SOURCES.includes(job))] });
+  return allowed ? catchUp() : Promise.resolve();
+}
+
+export async function runInitialLoad(scheduler, { logger = null, jobs = INITIAL_LOAD_JOBS, onStep = null, first = false, missed = false } = {}) {
   const summary = [];
-  for (const name of jobs) {
-    if (!scheduler.handlers?.[name]) continue;
+  const list = jobs.filter((name) => scheduler.handlers?.[name]);
+  for (const [index, name] of list.entries()) {
+    if (scheduler.stopped) break;
+    scheduler.sequence = { first, missed, step: index + 1, total: list.length, job: name };
     const started = Date.now();
     try {
       const result = await scheduler.runJob(name);
@@ -82,5 +123,6 @@ export async function runInitialLoad(scheduler, { logger = null, jobs = INITIAL_
     }
     onStep?.(summary.at(-1));
   }
+  scheduler.sequence = null;
   return summary;
 }

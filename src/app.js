@@ -8,7 +8,7 @@ import { snapshotBeforeLoss, snapshotDir } from './db/pendingRestore.js';
 import { seedDatabase, hashApiKey, initializeLayerWeights, insertInitialAdminKey } from './db/seed.js';
 import { countDemoRows, countUnverifiedLegacyRows } from './db/demoData.js';
 import { seedDemoShowcase } from './db/demoShowcase.js';
-import { initializeRealWorkspace, needsInitialLoad, runInitialLoad } from './db/realWorkspace.js';
+import { initializeRealWorkspace, startBackgroundWork } from './db/realWorkspace.js';
 import { syncTechnicalMemory } from './vault/techMemory.js';
 import { VaultSyncService } from './vault/syncService.js';
 import { IngestionService } from './ingestion/connectors.js';
@@ -68,7 +68,13 @@ export async function runBootstrap({
       const openFcCount = db.prepare("SELECT COUNT(*) AS c FROM forecasts WHERE status = 'open'").get().c;
       if (openFcCount === 0 && config.appEnv !== 'production') {
         const tickers = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 AND EXISTS (SELECT 1 FROM quotes_daily q WHERE q.ticker = companies.ticker) ORDER BY ticker LIMIT 5').all();
-        for (const { ticker } of tickers) await pipeline.runForCompany(ticker);
+        for (const { ticker } of tickers) {
+          try { await pipeline.runForCompany(ticker); } catch (err) {
+            // One stock without a usable price (a computer whose clock is late, for example) must not prevent AEGIS from starting.
+            if (isVaultTrouble(err) || err?.statusCode !== 422) throw err;
+            logger?.warn(`No first forecast for ${ticker}`, { job: 'bootstrap', errorClass: 'transient', context: { ticker, error: err.message } });
+          }
+        }
       }
       const repCount = db.prepare('SELECT COUNT(*) AS c FROM weekly_reports').get().c;
       const actualCompanies = db.prepare('SELECT COUNT(*) AS c FROM companies').get().c;
@@ -305,15 +311,7 @@ export async function createAppContext(options = {}) {
   if (options.startScheduler !== false && cfg.enableScheduler) {
     scheduler.start();
     vaultSync.start();
-    // Base réelle sans aucun cours : première collecte complète en arrière-plan (le serveur répond déjà).
-    if (cfg.enableLiveFetch && needsInitialLoad(db)) {
-      setImmediate(() => {
-        logger.info('First real collection started', { job: 'initial_load' });
-        runInitialLoad(scheduler, { logger })
-          .then((summary) => logger.info('First real collection finished', { job: 'initial_load', context: { summary } }))
-          .catch(() => logger.warn('First real collection interrupted', { job: 'initial_load', errorClass: 'transient' }));
-      });
-    }
+    setImmediate(() => { startBackgroundWork({ db, scheduler, config: cfg, logger }); });
   }
 
   return {

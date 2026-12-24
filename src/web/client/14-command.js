@@ -37,6 +37,38 @@
         <td style="min-width:150px;">${d.reasons[0] ? reasonText(d.reasons[0]) : t('common.dash')}</td></tr>`).join('')}</tbody></table></div>`;
   }
 
+  /** Collection under way, or no price at all: on the first day, "missing data" everywhere looks like a failure. */
+  function collectionText(system) {
+    const { sequence, last_bar: lastBar } = system;
+    if (sequence) return `<strong>${t(sequence.first ? 'cc.firstCollection' : sequence.missed ? 'cc.catchingUp' : 'cc.collecting')}</strong><span>${t('cc.collectingStep', { step: sequence.step, total: sequence.total, job: jobLabel(sequence.job) })}</span>${sequence.first ? `<span class="t-micro">${t('cc.firstCollectionHint')}</span>` : ''}`;
+    if (lastBar) return '';
+    return `<strong>${t('cc.noPrices')}</strong><span>${t(system.data_mode === 'live' ? 'cc.noPricesLive' : 'cc.noPricesLocal')}</span>`;
+  }
+  let collectionTimer = null;
+  const resultsOf = (cc) => `${cc.system.last_bar}|${cc.decisions.as_of}`;
+  function collectionNotice(cc) {
+    const { system } = cc;
+    const text = collectionText(system);
+    clearTimeout(collectionTimer);
+    // Followed as long as there is something to wait for, also in the first seconds, before the collection starts.
+    if (system.sequence || (!system.last_bar && system.data_mode === 'live')) collectionTimer = setTimeout(() => followCollection(Boolean(system.sequence), text, resultsOf(cc)), 5000);
+    return text ? `<div id="collection-notice" class="c-card" role="status">${text}</div>` : '';
+  }
+  /** Updates the notice alone, and only when it changes: the page is not redrawn under the user's hands, and a screen reader does not repeat it. Once finished, the page is drawn again with the new figures. */
+  async function followCollection(running, shown, results) {
+    const notice = document.getElementById('collection-notice');
+    if (!notice) return;
+    const answer = await api('/api/v1/command-center').catch(() => null); // no answer: tried again in 5 s
+    const system = answer?.system;
+    if (!notice.isConnected) return;
+    // The first forecasts and decisions are there long before the end: shown at once, unless the user is in the middle of something on this page.
+    const arrived = answer && resultsOf(answer) !== results && !root.contains(document.activeElement);
+    if (arrived || (running && system && !system.sequence)) { await renderDashboard(); return; }
+    const text = system ? collectionText(system) : shown;
+    if (text !== shown) notice.innerHTML = text;
+    collectionTimer = setTimeout(() => followCollection(running || Boolean(system?.sequence), text, results), 5000);
+  }
+
   /** Synthèse AEGIS affichée en tête de la page d'accueil. */
   function commandSections(cc, regimePayload) {
     const s = cc.system;
@@ -44,7 +76,9 @@
     const pf = cc.portfolio;
     const locked = cc.portfolio_locked ? emptyState(t('cc.private'), '', `<a href="/admin" data-link class="c-btn c-btn--sm">${t('cc.loginToRead')}</a>`) : '';
     const r = regimePayload?.regime;
-    const alerts = cc.alerts.length ? `<ul class="c-list">${cc.alerts.map((a) => `<li class="c-list__row"><span class="c-status c-status--${a.level === 'critical' ? 'down' : a.level === 'warning' ? 'degraded' : 'info'}"><span class="c-status__dot"></span><span>${t(`alert.${a.code}`)}${a.detail ? `${t('common.colon')}${a.code === 'limit_breached' ? `${t(`rule.${a.detail}`)} ${val(a.observed, 1)} / ${fmt(a.limit, 0)}` : jobLabel(a.detail)}` : ''}</span></span><span class="t-micro">${a.at ? dateTimeFr(a.at) : ''}</span></li>`).join('')}</ul>` : `<div class="c-empty"><p>${t('cc.noAlerts')}</p></div>`;
+    const alertText = (a) => (a.code === 'stock_stopped' ? t('alert.stock_stopped', { ticker: esc(a.detail), date: dateFr(a.at) })
+      : `${t(`alert.${a.code}`)}${a.detail ? `${t('common.colon')}${a.code === 'limit_breached' ? `${t(`rule.${a.detail}`)} ${val(a.observed, 1)} / ${fmt(a.limit, 0)}` : jobLabel(a.detail)}` : ''}`);
+    const alerts = cc.alerts.length ? `<ul class="c-list">${cc.alerts.map((a) => `<li class="c-list__row"><span class="c-status c-status--${a.level === 'critical' ? 'down' : a.level === 'warning' ? 'degraded' : 'info'}"><span class="c-status__dot"></span><span>${alertText(a)}</span></span><span class="t-micro">${a.at && a.code !== 'stock_stopped' ? dateTimeFr(a.at) : ''}</span></li>`).join('')}</ul>` : `<div class="c-empty"><p>${t('cc.noAlerts')}</p></div>`;
     return `
       ${strip([
         { k: t('cc.engine'), v: s.running.length ? t('cc.running') : t(`cc.engine.${s.engine}`), n: t(`cc.engineNote.${s.data_mode === 'live' ? 'live' : 'local'}`), text: true },

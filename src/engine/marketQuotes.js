@@ -1,12 +1,8 @@
 import { zonedParts, zonedTimeToUtc } from '../scheduler/calendar.js';
 import { SUPPORTED_EXCHANGES, earlyCloseTime, isTradingDay, nextTradingDay } from './exchangeCalendar.js';
+import { isCivilDate as isValidCivilDate } from '../civilDate.js';
 
-/** Refuse notamment les dates normalisées implicitement par JavaScript (30 février, etc.). */
-export function isValidCivilDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
+export { isValidCivilDate };
 
 /** Action américaine : une à cinq lettres sans suffixe de place, classe d'actions comprise (`BRK-B`). Exclut `BTC-USD` et `^GSPC`. */
 const US_TICKER = /^[A-Z]{1,5}(?:-[A-Z]{1,2})?$/;
@@ -98,12 +94,18 @@ export function hasVerifiedClose(quote, { now = new Date() } = {}) {
   if (typeof quote?.close_verification !== 'string' || !quote.close_verification.trim() ||
       typeof quote?.source !== 'string' || !quote.source.trim() || isUntrustedSource(quote.source)) return false;
   const timestamp = Date.parse(verifiedAt);
+  return Number.isFinite(timestamp) && timestamp >= attestableFrom(quote.ticker, date).getTime() && timestamp <= now.getTime();
+}
+
+/** From when the close of a session can be attested: an hour after it, in the time of the exchange. `null` for an exchange whose hours are not known. */
+export function attestableFrom(ticker, date) {
+  const market = marketSchedule(ticker);
+  if (!market || !isValidCivilDate(date)) return null;
   const [year, month, day] = date.split('-').map(Number);
   // Séance écourtée (24 et 31 décembre, lendemain de Thanksgiving, selon la place) : la clôture réelle est plus tôt.
-  const exchange = exchangeOf(quote?.ticker);
+  const exchange = exchangeOf(ticker);
   const early = exchange ? earlyCloseTime(exchange, date) : null;
-  const close = zonedTimeToUtc({ year, month, day, hour: early?.hour ?? market.closeHour, minute: early?.minute ?? market.closeMinute }, market.timezone).getTime();
-  return Number.isFinite(timestamp) && timestamp >= close + 3600000 && timestamp <= now.getTime();
+  return new Date(zonedTimeToUtc({ year, month, day, hour: early?.hour ?? market.closeHour, minute: early?.minute ?? market.closeMinute }, market.timezone).getTime() + 3600000);
 }
 
 /** Les résultats historiques ou manuels sans provenance ne servent pas à calibrer le modèle.

@@ -9,11 +9,13 @@ import { StaleWhileRevalidateCache, CACHE_TTLS } from './cache.js';
 import { hasVerifiedClose, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { persistRegulatoryPublications } from './amf.js';
 import { persistMacroObservations } from './macroSeries.js';
-import { attestClose, attestConsensusClose, persistQuoteHistory } from './quoteHistory.js';
+import { attestClose, attestConsensusClose, hasMissingSessions, persistQuoteHistory } from './quoteHistory.js';
 import { rankQuoteSources, computeQuoteConsensus, persistQuoteConsensusResult, SOURCE_TO_PROVIDER } from './quoteRouter.js';
 import { recordProviderCall } from './providerMetrics.js';
 import { webAddress } from './webAddress.js';
 import { staleSeries } from './staleSeries.js';
+import { quotedInSubunit } from './currencyUnits.js';
+import { measureRestatement, persistRestatedHistory } from './restatement.js';
 
 function toArray(value) {
   if (Array.isArray(value)) return value;
@@ -54,6 +56,10 @@ const MACRO_FX_SOURCE_LABELS = Object.freeze({ macro_ecb_fx: 'live:ecb-exr', mac
 /** Identifiant du registre fournisseurs (télémétrie provider_metrics) par adaptateur de change. */
 const MACRO_FX_PROVIDER_IDS = Object.freeze({ macro_ecb_fx: 'ecb_data_portal', macro_frankfurter: 'frankfurter' });
 
+/** Stocks asked a second time by the collection of the histories, and the pause before each. */
+const HISTORY_RETRIES = 40;
+const HISTORY_RETRY_MS = 3000;
+
 export class IngestionService {
   /**
    * @param {object} opts
@@ -61,8 +67,9 @@ export class IngestionService {
    * @param {object} [opts.liveAdapters]    adaptateurs réseau construits par `createLiveAdapters()`
    * @param {object} [opts.adapters]        surcharges explicites (tests, fournisseurs spécifiques)
    */
-  constructor({ db, logger, enableLiveFetch = false, adapters = {}, liveAdapters = null, configuredSources = null, timezone = 'Europe/Paris', quoteFetchMode = 'failover', quoteOutlierBps = 200, quotaReserveRatio = 0.2 }) {
+  constructor({ db, logger, enableLiveFetch = false, adapters = {}, liveAdapters = null, configuredSources = null, timezone = 'Europe/Paris', quoteFetchMode = 'failover', quoteOutlierBps = 200, quotaReserveRatio = 0.2, historyRetryMs = HISTORY_RETRY_MS }) {
     this.db = db;
+    this.historyRetryMs = historyRetryMs;
     this.logger = logger;
     this.enableLiveFetch = enableLiveFetch;
     this.configuredSources = configuredSources;
@@ -203,6 +210,7 @@ export class IngestionService {
         date > marketDate(new Date(), marketSchedule(ticker)?.timezone || this.timezone)) {
       throw new Error(`Invalid or undated price for ${ticker}`);
     }
+    if (quotedInSubunit(ticker) && !q.currency) throw new Error(`Price of ${ticker} without a currency: pence or pounds, it is not known.`);
     if ((q.close_verified_at != null || q.close_verification != null) && !hasVerifiedClose(q, { timezone: this.timezone })) {
       throw new Error(`Invalid close attestation for ${ticker}`);
     }
@@ -880,12 +888,20 @@ export class IngestionService {
     const providers = {};
     const one = async (ticker) => {
       const stored = count.get(ticker);
-      const range = (marketSchedule(ticker) ? stored.verified : stored.n) < 200 ? '10y' : '1mo';
-      const history = await this.adapters[name](ticker, { range });
-      const result = persistQuoteHistory(this.db, history.bars);
+      const today = marketDate(new Date(), marketSchedule(ticker)?.timezone || 'Europe/Paris');
+      let reason = (marketSchedule(ticker) ? stored.verified : stored.n) < 200 ? 'first_history' : hasMissingSessions(this.db, ticker, today) ? 'missing_sessions' : null;
+      let history = await this.adapters[name](ticker, { range: reason ? '10y' : '1mo' });
+      const restatement = measureRestatement(this.db, ticker, history.bars);
+      if (restatement && !reason) {
+        // Nothing is written if this second request fails: the difference is still there tomorrow, and seen again.
+        reason = 'restated';
+        history = await this.adapters[name](ticker, { range: '10y' });
+      }
+      const result = restatement ? persistRestatedHistory(this.db, ticker, history, restatement) : persistQuoteHistory(this.db, history.bars);
+      if (restatement) this.logger.warn(`Past prices changed by the provider (${ticker})`, { job: 'ingest_quote_history', errorClass: 'transient', context: { ticker, splits: result.splits } });
       written += result.written;
       attested += result.attested;
-      providers[ticker] = { provider: history.provider, bars: history.bars.length, range };
+      providers[ticker] = { provider: history.provider, bars: history.bars.length, range: reason ? '10y' : '1mo', ...(reason ? { reason } : {}), ...(result.splits?.length ? { splits: result.splits } : {}) };
     };
     for (let i = 0; i < list.length; i += 4) {
       const batch = list.slice(i, i + 4);
@@ -895,6 +911,18 @@ export class IngestionService {
         failed.push(batch[k]);
         this.logger.warn(`Price history unavailable (${batch[k]})`, { job: 'ingest_quote_history', errorClass: 'transient', context: { source: name, ticker: batch[k] } });
       });
+    }
+    // A provider that answers for some stocks and not for others asks to slow down: once more, one stock at a time, after a pause. Otherwise these stocks would
+    // have no history until the next evening. Three failures in a row: it does not want to answer.
+    if (failed.length && failed.length < list.length) {
+      const again = failed.splice(0, HISTORY_RETRIES);
+      let inARow = 0;
+      for (const ticker of again) {
+        if (inARow < 3) await new Promise((resolve) => { setTimeout(resolve, this.historyRetryMs); });
+        const done = inARow < 3 && await one(ticker).then(() => true, () => false);
+        inARow = done ? 0 : inARow + 1;
+        if (!done) failed.push(ticker);
+      }
     }
     // Disjoncteur : succès si au moins un titre a abouti, échec si tous ont échoué.
     if (list.length && failed.length === list.length) this.breakers[name].recordFailure(new Error('History unavailable for all stocks'));
@@ -928,14 +956,14 @@ export class IngestionService {
   /** Fondamentaux annuels ESEF → table earnings (upsert par ticker + période, point-in-time). */
   fetchFundamentals() {
     return this.#runSource('fundamentals_esef', 'ingest_fundamentals', (r) => ({
-      written: this.persistEarnings(r.rows), fetched: r.rows.length, skipped: r.skipped, downloads: r.downloads, failed: r.failed, degraded: r.failed.length > 0,
+      written: this.persistEarnings(r.rows), fetched: r.rows.length, skipped: r.skipped, downloads: r.downloads, postponed: r.postponed ?? 0, failed: r.failed, degraded: r.failed.length > 0,
     }));
   }
 
   /** Actualités GDELT (tonalité lexicale du titre, comme les flux RSS). */
   fetchGdelt() {
     return this.#runSource('news_gdelt', 'ingest_news_gdelt', (r) => ({
-      written: this.persistNews(r.items), fetched: r.items.length, failed: r.failed_tickers, degraded: r.failed_tickers.length > 0,
+      written: this.persistNews(r.items), fetched: r.items.length, postponed: r.postponed ?? 0, failed: r.failed_tickers, degraded: r.failed_tickers.length > 0,
     }));
   }
 

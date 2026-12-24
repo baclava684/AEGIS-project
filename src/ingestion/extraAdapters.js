@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { isValidCivilDate } from '../engine/marketQuotes.js';
 import { consumeProviderQuota } from './providerQuota.js';
 import { recordProviderCall } from './providerMetrics.js';
+import { currencyUnit, inMajorUnit } from './currencyUnits.js';
 
 /**
  * Adaptateurs et parseurs réels pour les 3 fournisseurs à clé gratuite précédemment
@@ -229,7 +230,7 @@ export function parseTwelveDataQuote(payload, ticker, source = 'quotes_twelve_da
     throw new Error(`Twelve Data price unavailable for ${ticker}.`);
   }
   const vol = numOrNull(data.volume);
-  return {
+  return inMajorUnit({
     ticker,
     date,
     open: numOrNull(data.open),
@@ -237,9 +238,8 @@ export function parseTwelveDataQuote(payload, ticker, source = 'quotes_twelve_da
     low: numOrNull(data.low),
     close,
     volume: vol !== null && vol >= 0 ? Math.round(vol) : null,
-    currency: typeof data.currency === 'string' && data.currency.trim() ? data.currency.trim() : null,
     source: `${source}:twelve-data-quote`,
-  };
+  }, data.currency);
 }
 
 export function parseTwelveDataTimeSeries(payload, ticker, { source = 'twelve_data:time_series' } = {}) {
@@ -254,7 +254,7 @@ export function parseTwelveDataTimeSeries(payload, ticker, { source = 'twelve_da
     const close = numOrNull(bar?.close);
     if (!isValidCivilDate(date) || close === null || close <= 0) continue;
     const vol = numOrNull(bar?.volume);
-    rows.push({
+    rows.push(inMajorUnit({
       ticker,
       date,
       open: numOrNull(bar?.open),
@@ -264,7 +264,7 @@ export function parseTwelveDataTimeSeries(payload, ticker, { source = 'twelve_da
       adj_close: null,
       volume: vol !== null && vol >= 0 ? Math.round(vol) : null,
       source,
-    });
+    }, data.meta?.currency));
   }
   rows.sort((a, b) => a.date.localeCompare(b.date));
   return rows;
@@ -274,7 +274,9 @@ export function parseTwelveDataDividends(payload, ticker) {
   const data = parseJson(payload, 'Twelve Data');
   assertTwelveDataBody(data);
   const list = Array.isArray(data.dividends) ? data.dividends : [];
-  const currency = typeof data.meta?.currency === 'string' ? data.meta.currency.trim().toUpperCase() : null;
+  // In pence or in pounds? Twelve Data does not say it for a dividend: not read.
+  const { currency, factor } = currencyUnit(data.meta?.currency);
+  if (factor !== 1) return [];
   return list.map((row) => {
     const exDate = String(row?.ex_date || '').slice(0, 10);
     const amount = numOrNull(row?.amount);

@@ -8,9 +8,11 @@
  * source nommée au moins une heure après la clôture de la place (règle `hasVerifiedClose`). Elle n'est
  * jamais apposée sur la séance en cours ni sur une source de démonstration.
  */
-import { exchangeOf, hasVerifiedClose, isUntrustedSource, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+import { addCalendarDays, exchangeOf, hasVerifiedClose, isUntrustedSource, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { isTradingDay } from '../engine/exchangeCalendar.js';
 import { assessHistory, parseYahooSplits } from './historyQuality.js';
+import { closeBefore, currencyUnit, dividendInMajorUnit, quotedInSubunit } from './currencyUnits.js';
+import { withLastClose } from './yahooLastClose.js';
 
 const DEFAULT_YAHOO = 'https://query1.finance.yahoo.com/v8/finance/chart/{ticker}';
 const MAX_BARS = 6_000; // ~ 24 ans de séances : borne de sécurité
@@ -87,27 +89,29 @@ const num = (value) => (value === null || value === undefined || value === '' ||
 /** Réponse Yahoo chart (interval=1d) → barres journalières + dividendes. */
 export function parseYahooHistory(payload, ticker, { now = new Date(), sourceName = 'quotes_history' } = {}) {
   const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
-  const result = data?.chart?.result?.[0];
+  const result = withLastClose(data?.chart?.result?.[0]);
   if (!result) throw new Error(`History unavailable for ${ticker}.`);
   const timezone = marketSchedule(ticker)?.timezone || result.meta?.exchangeTimezoneName || 'Europe/Paris';
   const ts = Array.isArray(result.timestamp) ? result.timestamp : [];
   const q = result.indicators?.quote?.[0] || {};
   const adj = result.indicators?.adjclose?.[0]?.adjclose || [];
   const today = marketDate(now, timezone);
+  const { currency, factor } = currencyUnit(result.meta?.currency);
+  const price = (value) => { const n = num(value); return n === null ? null : factor === 1 ? n : Number((n * factor).toFixed(6)); };
   const byDate = new Map();
   for (let i = 0; i < ts.length && i < MAX_BARS * 2; i += 1) {
-    const close = num(q.close?.[i]);
+    const close = price(q.close?.[i]);
     if (!Number.isFinite(Number(ts[i])) || close === null || close <= 0) continue; // barre vide : ignorée, jamais 0
     const date = sessionDate(Number(ts[i]), timezone);
     if (!isValidCivilDate(date) || date > today) continue;
     if (byDate.has(date)) continue; // doublon de date : première barre conservée (yfinance keep='first')
     byDate.set(date, {
-      ticker, date, open: num(q.open?.[i]), high: num(q.high?.[i]), low: num(q.low?.[i]), close,
-      volume: num(q.volume?.[i]), adj_close: num(adj[i]), source: `${sourceName}:yahoo-chart`,
+      ticker, date, open: price(q.open?.[i]), high: price(q.high?.[i]), low: price(q.low?.[i]), close,
+      volume: num(q.volume?.[i]), adj_close: price(adj[i]), source: `${sourceName}:yahoo-chart`,
     });
   }
   const dividends = Object.values(result.events?.dividends || {})
-    .map((d) => ({ date: Number.isFinite(Number(d?.date)) ? sessionDate(Number(d.date), timezone) : null, amount: num(d?.amount) }))
+    .map((d) => ({ date: Number.isFinite(Number(d?.date)) ? sessionDate(Number(d.date), timezone) : null, amount: num(d?.amount) === null ? null : dividendInMajorUnit(num(d.amount), result.meta?.currency, closeBefore(result, Number(d.date))) }))
     .filter((d) => d.date && isValidCivilDate(d.date) && d.date <= today && d.amount !== null && d.amount > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
   const holidays = dropPhantomHolidayBars([...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)), ticker);
@@ -121,12 +125,13 @@ export function parseYahooHistory(payload, ticker, { now = new Date(), sourceNam
     splits,
     quality: assessHistory(bars, { ticker, splits }).summary,
     holiday_bars: { dropped: holidays.dropped, suspicious: holidays.suspicious },
-    currency: typeof result.meta?.currency === 'string' ? result.meta.currency : null,
+    currency,
   };
 }
 
 /** CSV Stooq complet (`Date,Open,High,Low,Close,Volume`) → barres journalières. */
 export function parseStooqHistory(csv, ticker, { now = new Date(), sourceName = 'quotes_history' } = {}) {
+  if (quotedInSubunit(ticker)) throw new Error(`Stooq gives no currency for ${ticker}, quoted in hundredths: not read.`);
   const lines = String(csv || '').trim().split(/\r?\n/).filter(Boolean);
   if (lines.length < 2) throw new Error(`Empty Stooq history for ${ticker}.`);
   const header = lines[0].toLowerCase().split(',').map((h) => h.trim());
@@ -178,12 +183,25 @@ export async function fetchQuoteHistory({ ticker, range = '1mo', fetchText, fetc
   throw new Error(`History unavailable for ${ticker} (${errors.join(', ')}).`);
 }
 
+/** No exchange that AEGIS follows closes for so long: beyond, sessions are missing. */
+const LONGEST_CLOSURE_DAYS = 10;
+
+/**
+ * Sessions missing from the last year: AEGIS was off, and a month of prices is not enough to catch up. A stock suspended for real is asked in full each day,
+ * for a year at most: one request, as for the others.
+ * @param {string} today
+ */
+export function hasMissingSessions(db, ticker, today) {
+  const dates = db.prepare("SELECT date FROM quotes_daily WHERE ticker = ? AND source NOT LIKE 'seed:%' AND date >= ? ORDER BY date").all(ticker, addCalendarDays(today, -365)).map((row) => row.date);
+  return [...dates, today].some((date, i, all) => i > 0 && Date.parse(date) - Date.parse(all[i - 1]) > LONGEST_CLOSURE_DAYS * 86_400_000);
+}
+
 /**
  * Persistance idempotente (clé ticker + date). Une barre déjà attestée garde son attestation tant que
  * la clôture ne change pas ; une révision de clôture retire l'attestation puis la réappose si la règle
- * l'accepte encore.
+ * l'accepte encore. `alsoWrite` : écrit dans la même transaction, tout ou rien.
  */
-export function persistQuoteHistory(db, bars, { now = new Date() } = {}) {
+export function persistQuoteHistory(db, bars, { now = new Date(), alsoWrite = null } = {}) {
   const stamp = now.toISOString();
   const stmt = db.prepare(`
     INSERT INTO quotes_daily (id, ticker, date, open, high, low, close, volume, adj_close, source, schema_version, created, updated, close_verified_at, close_verification)
@@ -211,6 +229,7 @@ export function persistQuoteHistory(db, bars, { now = new Date() } = {}) {
         row.volume ?? null, row.adj_close ?? null, row.source, stamp, stamp, row.close_verified_at ?? null, row.close_verification ?? null);
       written += 1;
     }
+    alsoWrite?.();
     db.exec('COMMIT');
   } catch (err) {
     db.exec('ROLLBACK');
