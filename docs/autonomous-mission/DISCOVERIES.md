@@ -112,3 +112,7 @@ After the first slow delivery I wrote "nothing to correct". The second one, two 
 
 - Linux timers do not count the sleep: every job ran as many hours late. Windows timers all fire at the wake-up: forecasts and prices started together. Simulated with a clock of our own; a real computer was not put to sleep.
 - A job repeated every 6 hours starts its count again at each start: the macro series were never collected again with less than six hours of use a day. Both added to PR 124.
+
+### Price alerts after a split: a statement of ADR-041 corrected
+
+I had written that a split could trigger the price alerts. Reading the code and simulating showed the opposite: they are evaluated the next morning, on divided prices, and look for a crossing. They became silent for ever. Corrected in the document and in the code (PR 126).

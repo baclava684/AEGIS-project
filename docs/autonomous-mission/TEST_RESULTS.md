@@ -47,3 +47,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/frontend-first-hours` (123), with `main` `d6b5fb4` | `a6730a3` | 1142: 1141 pass, 1 skipped | 24/24 on `21d7792` |
 | `improvement/reliability-missed-jobs` (124), on top of 123 | `abbc61d` | 1146: 1145 pass, 1 skipped | 24/24 |
 | `improvement/reliability-missed-jobs` (124), with the sleep | `54a1fbd` | 1148: 1147 pass, 1 skipped | 24/24 |
+| `improvement/data-alerts-after-split` (126) | same code as `b5bb2fc` | 1145: 1144 pass, 1 skipped | 24/24 on `84673c1`, one word before |
