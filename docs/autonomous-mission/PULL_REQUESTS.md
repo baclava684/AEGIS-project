@@ -106,8 +106,8 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [171](https://github.com/baclava684/AEGIS-project/pull/171) | AEGIS can run as a background service | Not of this session: opened by another one of the owner |
 | [172](https://github.com/baclava684/AEGIS-project/pull/172) | In the simulated portfolio, a dividend counts once | Merged `4c657c6`, approved by the owner |
 | [171](https://github.com/baclava684/AEGIS-project/pull/171), [173](https://github.com/baclava684/AEGIS-project/pull/173) | Background service; local AI foundation | Of another session of the owner, merged |
-| [174](https://github.com/baclava684/AEGIS-project/pull/174) | Filling the history never mixes prices of two bases, nor replaces a verified close | Open, waits for the owner |
-| [175](https://github.com/baclava684/AEGIS-project/pull/175) | A price that nobody quoted is never stored; FMP and American symbols of Stooq work | Open, waits for the owner |
-| [176](https://github.com/baclava684/AEGIS-project/pull/176) | Several programs can start together on the same database | Open, waits for the owner |
-| [177](https://github.com/baclava684/AEGIS-project/pull/177) | Two strategies of the same name never draw the same identifier | Open, waits for the owner |
-| [178](https://github.com/baclava684/AEGIS-project/pull/178) | The same forecasts on every version of Node, checked each week on 24 and 26 | Open, waits for the owner |
+| [174](https://github.com/baclava684/AEGIS-project/pull/174) | Filling the history never mixes prices of two bases, nor replaces a verified close | Merged `63d89e1`, approved by the owner |
+| [175](https://github.com/baclava684/AEGIS-project/pull/175) | A price that nobody quoted is never stored; FMP and American symbols of Stooq work | Merged `d68d234`, approved by the owner |
+| [176](https://github.com/baclava684/AEGIS-project/pull/176) | Several programs can start together on the same database | Merged `8bb4b7a`, approved by the owner |
+| [177](https://github.com/baclava684/AEGIS-project/pull/177) | Two strategies of the same name never draw the same identifier | Merged `1c4c4c1`, approved by the owner |
+| [178](https://github.com/baclava684/AEGIS-project/pull/178) | The same forecasts on every version of Node, checked each week on 24 and 26 | Merged `2a6d657`, approved by the owner |

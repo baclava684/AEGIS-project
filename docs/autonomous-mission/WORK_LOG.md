@@ -143,3 +143,6 @@
 - 20:57 Full run of 174, 175 and 176 assembled: one failure, on a test that none of them touches. Two strategies had drawn the same random end (65,536 values): a rare but real error of the application. PR 177.
 - 21:01 174, 175, 176 and 177 wait for the owner.
 - 21:10 Full run on Node 24.24 and 26.15, that the README allows and that no check covered: one failure, the same on both. `10 ** -4` is not the same number: a forecast on a stock at the lowest prices differed. PR 178, with a weekly check. All green on the three versions at 21:20.
+- 22:37 The owner approves the merge of the five. 176, 177, 174 and 178 merged one after the other, each with `main` and green, until 22:55.
+- 22:51 The check of 175 failed on an older test of the MCP bridge: it counted the pieces of the output instead of its lines. The application is not concerned. Corrected in 175, merged at 23:00.
+- 23:05 `main` `d68d234`: full run green, delivered. The assembled version had also passed three full runs in a row.
