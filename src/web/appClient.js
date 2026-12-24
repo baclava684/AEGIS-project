@@ -4150,14 +4150,15 @@
             <div class="c-card__label" style="margin-top:8px;">${t('admin.jobs')}</div>
             <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
               <table class="c-table">
-                <thead><tr><th>${t('admin.job')}</th><th>${t('common.status')}</th><th class="is-num">${t('status.rows')}</th><th></th></tr></thead>
+                <thead><tr><th>${t('admin.job')}</th><th>${t('common.status')}</th><th class="is-num">${t('status.rows')}</th><th>${t('status.lastEnd')}</th><th></th></tr></thead>
                 <tbody>
-                  ${jobs.specs.map((s) => `<tr>
-                    <td class="t-mono">${esc(s.name)}<br><span class="t-micro">${esc(s.window)}</span></td>
-                    <td><span class="c-chip ${jobs.status[s.name]?.last_status === 'ok' ? 'c-chip--up' : jobs.status[s.name]?.last_status === 'failed' ? 'c-chip--down' : 'c-chip--fait'}">${esc(jobs.status[s.name]?.last_status || 'never_run')}</span></td>
-                    <td class="is-num">${jobs.status[s.name]?.last_rows ?? 0}</td>
+                  ${jobs.specs.map((s) => { const last = jobs.status[s.name]; return `<tr>
+                    <td>${jobLabel(s.name)} <span class="t-micro t-mono">${esc(s.name)}</span><br><span class="t-micro">${esc(s.window)}</span></td>
+                    <td>${jobChip(last?.last_status || 'never_run')}</td>
+                    <td class="is-num">${last?.last_ended_at ? fmt(last.last_rows, 0) : t('common.dash')}</td>
+                    <td class="t-num" style="white-space:nowrap;">${last?.last_ended_at ? dateTimeFr(last.last_ended_at) : t('common.dash')}</td>
                     <td class="is-num"><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-run-job="${esc(s.name)}">${t('admin.run')}</button></td>
-                  </tr>`).join('')}
+                  </tr>`; }).join('')}
                 </tbody>
               </table>
             </div>
@@ -4260,7 +4261,11 @@
       btn.disabled = true;
       try {
         const out = await api(`/api/v1/jobs/${encodeURIComponent(btn.dataset.runJob)}/run`, { method: 'POST', body: '{}' });
-        notify(`${t('admin.job')} ${out.job} : ${out.status} (${out.rows} ${t('status.rows')}).`, out.status === 'failed' ? 'error' : 'ok');
+        const [, status, rows, ended] = btn.closest('tr').cells;
+        status.innerHTML = jobChip(out.status);
+        rows.textContent = fmt(out.rows ?? 0, 0);
+        ended.textContent = dateTimeFr(new Date().toISOString());
+        notify(`${jobLabel(out.job)}${t('common.colon')}${status.textContent}`, out.status === 'failed' ? 'error' : 'ok');
       } catch (err) {
         notify(err.message, 'error');
       } finally {
