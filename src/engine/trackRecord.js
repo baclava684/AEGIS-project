@@ -10,20 +10,21 @@
  *
  * Mesures : couverture de la fourchette P10–P90 face à la cible de 80 % (intervalle de Wilson à 95 %),
  * dépassements bas/haut, et pour la direction (ADR-019) le taux de réussite **toujours** accompagné de la
- * meilleure règle constante et de l'exactitude équilibrée (50 % = hasard). Les intervalles de Wilson
- * supposent des observations indépendantes : les échéances qui se chevauchent et les titres d'une même date
- * sont corrélés, ils sont donc optimistes (voir docs/research/DIRECTION-REPORT-2026-12-21.md pour un bootstrap par dates).
+ * meilleure règle constante et de l'exactitude équilibrée (50 % = hasard). Les intervalles tiennent compte des titres
+ * d'une même date et des échéances qui se chevauchent (ADR-049) ; tant que la période est trop courte, il n'y en a pas,
+ * et la fourchette n'a pas de verdict.
  *
  * Empreinte : chaîne SHA-256 des champs d'émission (immuables) de chaque prévision réelle, dans l'ordre
  * d'émission. Un tiers qui conserve l'empreinte publiée peut détecter toute réécriture d'une prévision passée.
  */
 import crypto from 'node:crypto';
+import { dayNumber, dependentInterval, scoreInterval } from './dependentSamples.js';
 import { FORECAST_HORIZON_DAYS } from './horizons.js';
 import { isUntrustedSource } from './marketQuotes.js';
 import { attestedForecasts } from './resolvedForecasts.js';
 import { WALK_FORWARD_VERSION } from './walkForward.js';
 
-export const TRACK_RECORD_VERSION = 'aegis-track-record-1.0.0';
+export const TRACK_RECORD_VERSION = 'aegis-track-record-2.0.0';
 export const NOMINAL_BAND_COVERAGE = 0.8;
 /** Fixed first link of the published chain. Changing it would look like a rewrite of every past forecast. */
 const GENESIS_HEAD = 'fc79ca88ee8932c3d68fe7cadf60709eb2915adf9f4e92fab88a4bc177134bcb';
@@ -34,45 +35,47 @@ const round = (value, digits = 4) => (value === null || value === undefined || !
 export function wilsonInterval(successes, n, { z = 1.959964 } = {}) {
   if (!Number.isInteger(n) || n <= 0) return null;
   if (!Number.isFinite(successes) || successes < 0 || successes > n) throw new RangeError('successes must be between 0 and n.');
-  const p = successes / n;
-  const denominator = 1 + (z * z) / n;
-  const centre = (p + (z * z) / (2 * n)) / denominator;
-  const half = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / denominator;
-  return [round(Math.max(0, centre - half)), round(Math.min(1, centre + half))];
+  return scoreInterval(successes / n, n, z).map((bound) => round(bound));
+}
+
+/** Fourchette calibrée si l'intervalle contient la cible ; sinon trop étroite ou trop large ; « trop tôt » sans intervalle. */
+function bandVerdict(interval) {
+  if (!interval) return 'trop_tot';
+  if (interval[1] < NOMINAL_BAND_COVERAGE) return 'trop_etroite';
+  return interval[0] > NOMINAL_BAND_COVERAGE ? 'trop_large' : 'conforme';
 }
 
 /**
  * Agrège des compteurs en statistiques publiables.
  * @param {{n:number, inBand:number, below:number, above:number, hits:number, directional:number, up:number, calledUp:number, upHits:number, downHits:number}} c
+ * @param {{days: Array<{day:number, n:number, inBand:number, directional:number, hits:number}>, horizonDays: number}} [issued] compteurs par jour d'émission ; sans eux, les
+ *   observations sont supposées indépendantes
  */
-export function summarizeCounts(c) {
+export function summarizeCounts(c, issued) {
   if (!c || !c.n) {
     return { n: 0, band: null, direction: null };
   }
   const down = c.directional - c.up;
   const recallUp = c.up ? c.upHits / c.up : null;
   const recallDown = down ? c.downHits / down : null;
+  const interval = (successes, total) => (issued
+    ? dependentInterval(issued.days.map((day) => ({ day: day.day, n: day[total], successes: day[successes] })), issued.horizonDays)?.map((bound) => round(bound)) ?? null
+    : wilsonInterval(c[successes], c[total]));
+  const coverageInterval = interval('inBand', 'n');
   return {
     n: c.n,
     band: {
       nominal: NOMINAL_BAND_COVERAGE,
       coverage: round(c.inBand / c.n),
-      coverage_ci95: wilsonInterval(c.inBand, c.n),
+      coverage_ci95: coverageInterval,
       below_p10: round(c.below / c.n),
       above_p90: round(c.above / c.n),
-      // Fourchette calibrée si l'intervalle de Wilson contient la cible ; sinon trop étroite ou trop large.
-      verdict: (() => {
-        const ci = wilsonInterval(c.inBand, c.n);
-        if (!ci) return null;
-        if (ci[1] < NOMINAL_BAND_COVERAGE) return 'trop_etroite';
-        if (ci[0] > NOMINAL_BAND_COVERAGE) return 'trop_large';
-        return 'conforme';
-      })(),
+      verdict: bandVerdict(coverageInterval),
     },
     direction: c.directional ? {
       n: c.directional,
       hit_rate: round(c.hits / c.directional),
-      hit_rate_ci95: wilsonInterval(c.hits, c.directional),
+      hit_rate_ci95: interval('hits', 'directional'),
       best_constant_rule: round(Math.max(c.up, down) / c.directional),
       best_constant_rule_label: c.up >= down ? 'toujours_haussier' : 'toujours_baissier',
       balanced_accuracy: recallUp === null || recallDown === null ? null : round((recallUp + recallDown) / 2),
@@ -113,6 +116,15 @@ function countsFromRows(rows) {
   return c;
 }
 
+/** Statistiques d'un ensemble de prévisions réelles, avec leurs jours d'émission. */
+function summarizeRows(rows) {
+  const byDay = Map.groupBy(rows, (row) => dayNumber(row.issued_at));
+  return summarizeCounts(countsFromRows(rows), {
+    days: [...byDay].map(([day, issued]) => ({ day, ...countsFromRows(issued) })),
+    horizonDays: Math.max(...rows.map((row) => FORECAST_HORIZON_DAYS[row.horizon]), 1),
+  });
+}
+
 /** Chaîne SHA-256 des champs d'émission (dans l'ordre d'émission puis d'identifiant). */
 export function registryFingerprint(rows) {
   let head = GENESIS_HEAD;
@@ -138,10 +150,12 @@ export function buildTrackRecord(db, { now = new Date(), recentLimit = 200, dire
   const attested = new Set(attestedForecasts(db, { now }).map((r) => r.id));
   const verified = resolved.filter((r) => attested.has(r.id) && [r.p10, r.p50, r.p90, r.reference_price, r.outcome_price].every(Number.isFinite));
   const horizons = Object.keys(FORECAST_HORIZON_DAYS);
-  const byHorizon = Object.fromEntries(horizons.map((h) => [h, summarizeCounts(countsFromRows(verified.filter((r) => r.horizon === h)))]));
+  const byHorizon = Object.fromEntries(horizons.map((h) => [h, summarizeRows(verified.filter((r) => r.horizon === h))]));
 
   const replayRows = db.prepare(`SELECT horizon, ${COUNT_COLUMNS}, COUNT(DISTINCT ticker) AS tickers, MIN(issued_at) AS first_issued, MAX(resolved_at) AS last_resolved
     FROM model_replay_forecasts WHERE model_version = ? GROUP BY horizon ORDER BY horizon`).all(WALK_FORWARD_VERSION);
+  const replayDays = Map.groupBy(db.prepare(`SELECT horizon, substr(issued_at, 1, 10) AS date, ${COUNT_COLUMNS}
+    FROM model_replay_forecasts WHERE model_version = ? GROUP BY horizon, date`).all(WALK_FORWARD_VERSION), (row) => row.horizon);
 
   return {
     version: TRACK_RECORD_VERSION,
@@ -153,7 +167,7 @@ export function buildTrackRecord(db, { now = new Date(), recentLimit = 200, dire
       resolved_verified: verified.length,
       resolved_unverified: resolved.length - verified.length,
       excluded_untrusted: all.length - published.length,
-      overall: summarizeCounts(countsFromRows(verified)),
+      overall: summarizeRows(verified),
       by_horizon: byHorizon,
       fingerprint: registryFingerprint(published),
       recent: verified.slice(-recentLimit).reverse().map((r) => ({
@@ -167,9 +181,10 @@ export function buildTrackRecord(db, { now = new Date(), recentLimit = 200, dire
     replay: {
       model_version: WALK_FORWARD_VERSION,
       by_horizon: Object.fromEntries(replayRows.map((row) => [row.horizon, {
-        ...summarizeCounts(row), tickers: row.tickers, first_issued: row.first_issued, last_resolved: row.last_resolved,
+        ...summarizeCounts(row, { days: replayDays.get(row.horizon).map((day) => ({ ...day, day: dayNumber(day.date) })), horizonDays: FORECAST_HORIZON_DAYS[row.horizon] }),
+        tickers: row.tickers, first_issued: row.first_issued, last_resolved: row.last_resolved,
       }])),
-      note: 'Point-in-time replay of the production model on real history; overlapping maturities (optimistic intervals). These are not published forecasts.',
+      note: 'Point-in-time replay of the production model on real history; the intervals allow for overlapping maturities and stocks that move together. These are not published forecasts.',
     },
     directional_call: {
       validated: directionalSignalValidated === true,

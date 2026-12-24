@@ -11,7 +11,7 @@
     const s = v.details?.summary || {};
     return `<section class="c-card" aria-labelledby="wf-title">
       <h2 id="wf-title">${t('wf.title')}</h2>
-      <p class="t-micro">${t('wf.intro', { n: v.n, tickers: v.tickers, date: esc(dateTimeFr(v.created) || v.created), neff: num(s.effective_sample_size, 0) })}</p>
+      <p class="t-micro">${t('wf.intro', { n: v.n, tickers: v.tickers, date: esc(dateTimeFr(v.created) || v.created), size: s.effective_sample_size ? t('wf.size', { neff: fmt(s.effective_sample_size, 0) }) : '' })}</p>
       <div class="c-grid-4">
         <div><div class="c-card__label">${t('wf.coverage')}</div><div class="c-card__value">${pct(v.coverage_p10_p90)}</div><div class="t-micro">${t('wf.coverageTarget')}</div></div>
         <div><div class="c-card__label">${t('wf.bss')}</div><div class="c-card__value ${v.skill_demonstrated ? 't-up' : v.brier_skill_score < 0 ? 't-down' : ''}">${num(v.brier_skill_score)}</div><div class="t-micro">${v.skill_demonstrated ? t('wf.skill') : t('wf.noSkill')}</div></div>
@@ -44,7 +44,7 @@
     const missing = t('common.missing');
     const share = (x) => (x === null || x === undefined ? missing : `${fmt(x * 100, 1)} %`);
     const ci = (pair) => (Array.isArray(pair) ? `<br><span class="t-micro">${t('registry.ci', { lo: fmt(pair[0] * 100, 1), hi: fmt(pair[1] * 100, 1) })}</span>` : '');
-    const verdictChip = (v) => (v ? `<span class="c-chip ${v === 'conforme' ? 'c-chip--up' : 'c-chip--warn'}">${t(`registry.verdict.${v}`)}</span>` : missing);
+    const verdictChip = (v) => (v ? `<span class="c-chip ${{ conforme: 'c-chip--up', trop_tot: 'c-chip--missing' }[v] || 'c-chip--warn'}">${t(`registry.verdict.${v}`)}</span>` : missing);
     const statsRows = (byHorizon) => Object.entries(byHorizon).map(([h, s]) => `<tr>
         <td>${esc(h)}</td>
         <td class="is-num" data-value="${s.n}">${fmt(s.n, 0)}</td>
