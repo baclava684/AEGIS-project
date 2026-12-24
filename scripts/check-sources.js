@@ -14,17 +14,17 @@ import path from 'node:path';
 process.env.AEGIS_IGNORE_DOTENV = '1'; // the settings and the keys of this computer have nothing to do here
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : '';
 
+const { noteCall, probeSources } = await import('../src/operations/sourceProbe.js');
 /** Every call is noted before it starts: without an answer, it stays without a status. */
-const calls = []; const realFetch = globalThis.fetch;
+const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
-  const call = { url: String(input?.url ?? input), status: null }; calls.push(call);
+  const call = { url: String(input?.url ?? input), status: null }; noteCall(call);
   try {
     const response = await realFetch(input, init); call.status = response.status;
     return response;
   } catch (err) { call.error = err.cause?.code || err.name; throw err; }
 };
 const { createAppContext } = await import('../src/app.js');
-const { probeSources } = await import('../src/operations/sourceProbe.js');
 const { fetchEsefFundamentals } = await import('../src/ingestion/xbrlFundamentals.js');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-sources-'));
@@ -55,7 +55,7 @@ const collectors = Object.fromEntries(Object.entries({
 }).filter(([name]) => name.includes(only)));
 
 let outcomes;
-try { outcomes = await probeSources(collectors, { calls }); } finally { ctx.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+try { outcomes = await probeSources(collectors); } finally { ctx.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 const lines = ['| Source | State | Collected | Failed |', '|---|---|---:|---|',
   ...outcomes.map(({ name, state, collected, failed }) => `| ${name} | ${state} | ${collected} | ${failed.join(', ') || '—'} |`)];
 const changed = outcomes.filter(({ state }) => state === 'changed');
