@@ -254,6 +254,7 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
     if (!(fill.quantity > 0)) {
       order.reason = fill.reason;
       if (order.timeInForce === 'day') order.status = order.filledQuantity > 0 ? 'partial' : 'expired';
+      else order.status = 'open'; // `gtc`: tried again at the next session
       return;
     }
     recordFill(order, date, fill);
@@ -301,6 +302,7 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
     return result;
   };
 
+  const presented = new Set();
   for (const date of activeDates) {
     const todayBars = barsAt(barsByTicker, date);
     const dayOrders = [];
@@ -315,7 +317,7 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
     const explicit = pendingOrders;
     pendingOrders = [];
     const allOrders = [...targetOrders, ...explicit];
-    for (const order of allOrders) orders.push(order);
+    for (const order of allOrders) if (!presented.has(order)) { presented.add(order); orders.push(order); } // an order carried over is still one order
     dayOrders.push(...allOrders);
     const sellOrders = allOrders.filter((order) => order.side === 'sell');
     const buyOrders = allOrders.filter((order) => order.side === 'buy');
