@@ -22,6 +22,8 @@
 | IMF projections taken for the latest figure; `EUR` and `WS_CBP` do not exist | Reproduced; names found at the BIS and in public projects | PR 106 |
 | From 26 December, a test takes 25 December for a trading day | Suite run with a shifted clock on eight dates | PR 107 |
 | Two sources publish one file per year, empty in the first days of January | Read, then replayed | PR 107 |
+| The range of a chart was counted from today, not from the last price | Text of the 37 demo pages compared today, in 100 and in 250 days | PR 109 |
+| Twelve source files that no entry point reaches | Import graph from the server, the scripts and the desktop application | PR 110 for six; the others are described in an ADR or a guide |
 
 ## Checked and refuted
 

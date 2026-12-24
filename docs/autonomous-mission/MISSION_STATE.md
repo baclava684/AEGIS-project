@@ -23,9 +23,9 @@
 
 ## Current phase
 
-Eighth cycle. `main` is at `63773f9`. No pull request of the mission is open.
+Ninth cycle. `main` is at `6b82abb`.
 
-- **Waiting for the owner:** nothing.
+- **Waiting for the owner:** PR 110, removal of six modules that nothing uses. Never merge it without an answer.
 - Never run the browser checks and the full test suite at the same time: three tests fail from the load alone.
 - Chained branches: merge only if `git merge-tree` of `main` and the branch gives exactly the tree that CI tested.
 

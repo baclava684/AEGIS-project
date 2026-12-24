@@ -26,6 +26,8 @@
 | [106](https://github.com/baclava684/AEGIS-project/pull/106) | BIS policy rates and IMF growth asked for data that does not exist | Merged |
 | [107](https://github.com/baclava684/AEGIS-project/pull/107) | From 26 December, a test would have blocked every delivery | Merged |
 | [108](https://github.com/baclava684/AEGIS-project/pull/108) | Eight more sources are called for real every week | Merged |
+| [109](https://github.com/baclava684/AEGIS-project/pull/109) | The range of a chart is counted from the last price | Merged |
+| [110](https://github.com/baclava684/AEGIS-project/pull/110) | Remove six modules that nothing uses | Open, the decision of the owner |
 
 Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 

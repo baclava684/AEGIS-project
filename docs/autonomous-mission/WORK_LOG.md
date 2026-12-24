@@ -32,3 +32,5 @@
 - 00:50 Scheduled wake-up. Sources that need no key added to the weekly check, PR 108.
 - 00:52 The yearly file of the US House led to the question of 1 January, and `faketime` to the test that would have blocked every delivery from 26 December. PR 107, merged at 01:36.
 - Mistakes of this cycle: "no package to install" in the workflow Clock (the tests need two); a test dividend with an invalid creation date, never shown, that the demo hid until the run 400 days ahead; two false alarms of the source check, corrected before the merge.
+- 01:42 The demo and its fixed dates: only the chart was a problem, and its cause also concerns real installations. PR 109. My earlier statement, "the three-month chart will be empty", was right for the button and incomplete: the default one-year chart was shrinking too.
+- Unused modules: PR 110, left to the owner.

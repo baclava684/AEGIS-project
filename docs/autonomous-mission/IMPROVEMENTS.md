@@ -37,3 +37,5 @@
 | Reliability | US Treasury and US House in the first days of January | Three forms of an empty year replayed | 107 |
 | Tests | Workflow "Clock": the suite ahead of time, every Monday | First run on GitHub: green for the three dates | 107 |
 | Tests | Eight more sources in the weekly check | Yahoo, HATVP, US House and the long histories answer | 108 |
+| Frontend | Chart of a stock whose last price is old | Demo in 250 days: 255 sessions instead of 66 over a year, 66 instead of none over three months | 109 |
+| Architecture | Six modules that nothing uses, ready to remove | 3972 lines, coverage unchanged at 97.0% | 110 (open) |
