@@ -54,3 +54,4 @@
 - 05:09 Delivery of `bf0e136` succeeded. Price alerts after a split: PR 126. A forced push was refused, and `merge.sh` refused to merge a version that was not the tested one; corrected with an ordinary commit.
 - 05:29 PR 126 merged (`24943ba`).
 - 05:29 Cost of the catch-up measured on the real-size database. Backups checked aside: PR 127. One commit was made before its test was read (it failed: two files left behind); corrected in the next one.
+- 05:41 The owner merged PR 124. `merge.sh` refused PR 127, whose tests had been run without it; `main` merged in, every check again, merged at 05:49 (`427abe6`).
