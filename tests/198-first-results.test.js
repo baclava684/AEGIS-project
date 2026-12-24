@@ -12,7 +12,9 @@ const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 test('First collection: prices, forecasts and decisions of the followed stocks before the slow sources, then everything', async () => {
   const db = freshDb(); addCompany(db, 'A.PA'); const ran = []; const scheduler = { handlers: Object.fromEntries(INITIAL_LOAD_JOBS.map((job) => [job, true])), runJob: async (job) => { ran.push(job); return { status: 'ok' }; } };
   await startBackgroundWork({ db, scheduler, logger, config: { enableLiveFetch: true, catchUpMissedJobs: true } });
-  assert.deepEqual(ran.slice(0, 4), ['ingest_quote_history', 'ingest_dividends', 'forecast_run', 'intelligence_refresh']); assert.deepEqual(ran.slice(4), [...INITIAL_LOAD_JOBS]);
+  const quick = ['ingest_macro', 'ingest_regulatory', 'ingest_news'];
+  assert.deepEqual(ran.slice(0, 9), ['ingest_quote_history', 'ingest_dividends', 'forecast_run', 'intelligence_refresh', ...quick, 'forecast_run', 'intelligence_refresh']);
+  assert.deepEqual(ran.slice(9), INITIAL_LOAD_JOBS.filter((job) => !quick.includes(job)), 'nothing else is left out, and nothing is asked twice');
   const slow = ['ingest_fundamentals', 'ingest_macro_series', 'ingest_news_gdelt', 'ingest_universe']; assert.ok(slow.every((job) => ran.indexOf(job) > ran.indexOf('forecast_run'))); assert.ok(ran.lastIndexOf('forecast_run') > ran.lastIndexOf('ingest_news_gdelt'), 'made again with everything');
 });
 
