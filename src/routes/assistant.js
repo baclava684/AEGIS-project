@@ -85,12 +85,13 @@ export async function handle(c) {
       return sendText(res, 200, conversationToMarkdown(conversation), 'text/markdown; charset=utf-8', { 'Content-Disposition': `attachment; filename="${filename}"` });
     }
     const convMatch = pathname.match(/^\/api\/v1\/assistant\/conversations\/(cnv_[a-f0-9]{16})(\/messages)?$/);
-    if (method === 'GET' && convMatch && !convMatch[2]) {
+    const ownPage = Boolean(convMatch) && !convMatch[2];
+    if (method === 'GET' && ownPage) {
       const principal = reader();
       if (!principal) return true;
       return sendJson(res, 200, { conversation: getConversation(db, principal.id, convMatch[1]) });
     }
-    if (method === 'DELETE' && convMatch && !convMatch[2]) {
+    if (method === 'DELETE' && ownPage) {
       const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 30 });
       if (!principal) return true;
       deleteConversation(db, principal.id, convMatch[1]);
