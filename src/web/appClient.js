@@ -2670,7 +2670,7 @@
         <section class="c-card" aria-labelledby="assistant-thread-title" style="display:grid;gap:12px;grid-column:span 2;min-width:0;">
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;justify-content:space-between;">
             <h2 id="assistant-thread-title" style="margin:0;font-size:16px;">${conv ? esc(conv.title) : t('assistant.startHint')}</h2>
-            ${conv ? `<span class="t-micro">${t('assistant.export')} <a href="/api/v1/assistant/conversations/${encodeURIComponent(conv.id)}/export" download>Markdown</a> · <a href="/api/v1/assistant/conversations/${encodeURIComponent(conv.id)}/export?format=json" download>JSON</a></span>` : ''}
+            ${conv ? `<span class="t-micro">${t('assistant.export')} <a href="/api/v1/assistant/conversations/${encodeURIComponent(conv.id)}/export" download>Markdown</a> · <a href="/api/v1/assistant/conversations/${encodeURIComponent(conv.id)}/export?format=json" download>JSON</a> · <button type="button" id="assistant-delete" class="c-btn c-btn--ghost c-btn--sm">${t('assistant.delete')}</button></span>` : ''}
           </div>
           ${conv?.origin ? originCard(conv.origin) : ''}
           <ol style="list-style:none;margin:0;padding:0;display:grid;gap:10px;" aria-live="polite">${conv ? conv.messages.map((m) => `<li style="border-left:3px solid ${m.role === 'user' ? 'var(--line-strong)' : 'var(--accent-line)'};padding:4px 10px;">
@@ -2701,6 +2701,13 @@
         await renderAssistant(out.conversation.id);
         notify(t('assistant.import.done'), 'ok');
       } catch (err) { notify(err.message, 'error'); btn.disabled = false; }
+    });
+    document.getElementById('assistant-delete')?.addEventListener('click', async (e) => {
+      if (!window.confirm(t('assistant.confirmDelete', { title: conv.title }))) return;
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try { await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}`, { method: 'DELETE' }); await renderAssistant(); notify(t('assistant.deleted'), 'ok'); }
+      catch (err) { notify(err.message, 'error'); btn.disabled = false; }
     });
     document.getElementById('assistant-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();

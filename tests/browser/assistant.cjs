@@ -51,6 +51,17 @@ if (!base || !key) throw new Error('ASSISTANT_UI_BASE_URL and ASSISTANT_UI_KEY r
           await page.getByLabel('Your idea').fill('Achète pour moi AIR.PA via mon courtier');
           await page.getByRole('button', { name: 'Analyze' }).click();
           await page.getByText(/no real orders?, no broker/).first().waitFor();
+          // Deleting asks first; a refusal keeps the conversation.
+          await page.getByLabel('Title').fill('To delete');
+          await page.getByRole('button', { name: 'New conversation' }).click();
+          await page.getByRole('heading', { name: 'To delete' }).waitFor();
+          page.once('dialog', (d) => d.dismiss());
+          await page.getByRole('button', { name: 'Delete' }).click();
+          assert.equal(await page.getByRole('heading', { name: 'To delete' }).count(), 1);
+          page.once('dialog', (d) => { assert.match(d.message(), /“To delete”/); d.accept(); });
+          await page.getByRole('button', { name: 'Delete' }).click();
+          await page.getByRole('heading', { name: 'Idée navigateur' }).waitFor();
+          assert.equal(await page.getByText('To delete').count(), 0);
           mutated = true;
         }
         await page.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });
