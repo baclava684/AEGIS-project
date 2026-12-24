@@ -25,6 +25,7 @@ const FR = {
   'export.aria': 'Exporter {format} : tableau « {name} »',
   'export.done': '{n} lignes exportées : {file}',
   'export.empty': 'Aucune ligne à exporter.',
+  'table.more': 'Afficher {n} lignes de plus ({shown} sur {total} affichées)',
   'export.failed': 'Export impossible : {message}',
   'common.quoted': '« {text} »',
   'app.splashAria': 'Chargement du terminal {brand}',
@@ -308,7 +309,7 @@ const FR = {
   'forecasts.brier': 'Brier',
   'forecasts.attested': 'attesté',
   'forecasts.unverified': 'non vérifié ou démo',
-  'forecasts.pagination': '{total} prévision(s), {shown} affichée(s)',
+  'forecasts.pagination': '{total} prévision(s), dont {shown} dans cette liste',
 
   'recommendations.title': 'Recommandations datées',
   'recommendations.buy': 'Acheter',
@@ -1765,6 +1766,7 @@ const EN = {
   'export.aria': 'Export {format}: “{name}” table',
   'export.done': '{n} rows exported: {file}',
   'export.empty': 'No rows to export.',
+  'table.more': 'Show {n} more rows ({shown} of {total} shown)',
   'export.failed': 'Export failed: {message}',
   'common.quoted': '“{text}”',
   'app.splashAria': 'Loading the {brand} terminal',
@@ -2048,7 +2050,7 @@ const EN = {
   'forecasts.brier': 'Brier',
   'forecasts.attested': 'verified',
   'forecasts.unverified': 'unverified or demo',
-  'forecasts.pagination': '{total} forecast(s), {shown} shown',
+  'forecasts.pagination': '{total} forecast(s), {shown} of them in this list',
 
   'recommendations.title': 'Dated recommendations',
   'recommendations.buy': 'Buy',

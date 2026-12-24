@@ -132,16 +132,44 @@
     });
   }
 
+  // ---- Small screens: a list longer than two screens shows its first rows, and the rest on request ----
+  const FIRST_ROWS = 10; const MORE_ROWS = 50;
+  const rowsShown = new Map(); // by list: a page that refreshes itself keeps what was unfolded
+  const shortened = new WeakMap(); // table -> its last row and its button, to see that the content was replaced
+  function shortenTables(scope) {
+    if (!smallScreen?.matches) return;
+    [...scope.querySelectorAll('table.c-table')].forEach((table, index) => {
+      const rows = [...table.tBodies].flatMap((body) => [...body.rows]); const before = shortened.get(table);
+      if (before && before.last === rows.at(-1)) return;
+      before?.more.remove(); shortened.delete(table);
+      if (rows.length <= FIRST_ROWS + 2 || table.getBoundingClientRect().height <= 2 * window.innerHeight) return;
+      const list = `${location.pathname} ${index}`; const more = document.createElement('button');
+      more.type = 'button'; more.className = 'c-btn c-btn--ghost c-table-more'; more.setAttribute('data-more-rows', '');
+      // The rows stay in the page: the exports have them all, and a wider screen shows them.
+      const show = (count) => {
+        rows.forEach((row, i) => row.toggleAttribute('data-rest', i >= count)); more.hidden = count >= rows.length;
+        more.textContent = t('table.more', { n: Math.min(MORE_ROWS, rows.length - count), shown: count, total: rows.length });
+      };
+      let count = Math.min(rowsShown.get(list) ?? FIRST_ROWS, rows.length); show(count);
+      more.addEventListener('click', () => {
+        const next = rows[count]; count = Math.min(count + MORE_ROWS, rows.length); rowsShown.set(list, count); show(count);
+        next.tabIndex = -1; next.focus({ preventScroll: true }); // the keyboard and the screen reader go on from the first new row
+      });
+      (table.closest('.c-table-wrap') || table).after(more); shortened.set(table, { last: rows.at(-1), more });
+    });
+  }
+
   // Environnements sans MutationObserver (DOM minimal de test) : pas d'export, rendu inchangé.
   let enhanceScheduled = false;
+  const fitSmallScreen = () => { stackTables(root); shortenTables(root); };
   const scheduleFrame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
   if (root && typeof MutationObserver === 'function') {
     new MutationObserver(() => {
       if (enhanceScheduled) return;
       enhanceScheduled = true;
-      scheduleFrame(() => { enhanceScheduled = false; enhanceTables(root); stackTables(root); });
+      scheduleFrame(() => { enhanceScheduled = false; enhanceTables(root); fitSmallScreen(); });
     }).observe(root, { childList: true, subtree: true });
-    smallScreen?.addEventListener?.('change', () => stackTables(root)); // a phone that is turned, a window made narrower
-    root.addEventListener('toggle', () => stackTables(root), true); // a closed section has no width: its table is measured when it opens
+    smallScreen?.addEventListener?.('change', fitSmallScreen); // a phone that is turned, a window made narrower
+    root.addEventListener('toggle', fitSmallScreen, true); // a closed section has no width: its table is measured when it opens
   }
 
