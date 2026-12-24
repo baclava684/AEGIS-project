@@ -28,6 +28,11 @@ test('Every way of naming a failure counts', () => {
     { state: 'unavailable', failed: ['dividends_yahoo:MC.PA'], collected: 1 });
 });
 
+test('One answer for several series: its outage is an outage, whatever their number', () => {
+  assert.equal(state({ items: [], failed: ['fr', 'de', 'us', 'g7'] }, call('oecd', 500)), 'unavailable');
+  assert.equal(state({ items: [], failed: ['fr', 'de', 'us', 'g7'] }, call('oecd', 200)), 'changed');
+});
+
 test('In a group, an outage does not hide a change', () => {
   assert.equal(state({ items: [1], sourcesDown: ['oecd'] }, call('oecd', 500), call('imf', 200)), 'unavailable');
   assert.equal(state({ items: [1], sourcesDown: ['oecd', 'imf'] }, call('oecd', 500), call('imf', 200)), 'changed');

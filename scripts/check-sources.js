@@ -26,6 +26,9 @@ globalThis.fetch = async (input, init) => {
 };
 const { createAppContext } = await import('../src/app.js');
 const { fetchEsefFundamentals } = await import('../src/ingestion/xbrlFundamentals.js');
+const { fetchText } = await import('../src/ingestion/live.js');
+const { fetchMacroSeries, MACRO_SERIES } = await import('../src/ingestion/macroSeries.js');
+const { staleSeries } = await import('../src/ingestion/staleSeries.js');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-sources-'));
 const ctx = await createAppContext({ startScheduler: false, silentLogs: true, skipBootstrapSync: true, skipRecovery: true, configOverrides: {
@@ -33,6 +36,11 @@ const ctx = await createAppContext({ startScheduler: false, silentLogs: true, sk
 const { ingestion } = ctx;
 // Two followed stocks and one company report (about 20 MB): enough to see a change, and light for free services.
 ctx.db.exec("UPDATE companies SET watchlist = 0 WHERE ticker NOT IN ('MC.PA', 'TTE.PA')");
+/** One source at a time: the OECD gives four series in one answer, and its outage would count for more failures than calls. */
+const history = (provider) => async () => {
+  const { items, failed } = await fetchMacroSeries({ fetchText, series: MACRO_SERIES.filter((s) => s.provider === provider) });
+  return { items, failed: [...failed, ...staleSeries(items).map(({ series, period }) => `${series} (no value since ${period})`)] };
+};
 const collectors = Object.fromEntries(Object.entries({
   'ecb rates, yields, inflation': () => ingestion.fetchEcbMacro(),
   'exchange rates (ecb, else frankfurter)': () => ingestion.fetchMacro(),
@@ -43,7 +51,9 @@ const collectors = Object.fromEntries(Object.entries({
   'gleif, openfigi': () => ingestion.fetchReferenceIdentifiers(),
   'regulated information (france)': () => ingestion.fetchRegulatory(),
   'news feeds': () => ingestion.fetchNews(),
-  'long macro histories (ecb, eurostat, oecd)': () => ingestion.fetchMacroSeries(),
+  'long histories, ecb': history('ecb'),
+  'long histories, eurostat': history('eurostat'),
+  'long histories, oecd': history('oecd'),
   // One stock, one failure: `sourcesDown` would count it a second time.
   'yahoo prices (one stock)': async () => { const { written, failed } = await ingestion.fetchQuoteHistory({ tickers: ['MC.PA'] }); return { written, failed }; },
   'yahoo dividends': () => ingestion.fetchDividends(),
