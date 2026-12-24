@@ -51,3 +51,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/performance-backup-aside` (127) | `23a0c62` | 1147: 1146 pass, 1 skipped | 24/24 |
 | the same, with `main` `0492306` (PR 124 and 126) | `e6462f5` | 1153: 1152 pass, 1 skipped | 24/24 |
 | `improvement/data-london-prices` (128) | `86a5615` | 1158: 1157 pass, 1 skipped | 24/24 on `ba31c47` |
+| `improvement/performance-first-results` (129) | `a6eb3fb` | 1162: 1161 pass, 1 skipped | 24/24 |

@@ -124,3 +124,12 @@ I had written "several minutes" without measuring. With 505 stocks, 43 followed,
 ### London prices in pence
 
 Two readers of the same Yahoo answer, two units: the quote of the day was converted, the evening history was not. FMP and Twelve Data write `GBp`; `toUpperCase()` turned it into `GBP` without converting, which also defeated the guard that compares the currencies of the sources. Checked with the real answer for HSBC (GBp 1218). Not checked: the unit of Stooq (no answer from here), hence refused for London.
+
+### A real first collection, from an empty folder
+
+Done three times on 24 December, 8 followed stocks, without the list of the Paris market, with a neutral User-Agent. It works from beginning to end: 20,464 prices, 8 forecasts, 8 decisions, 75 dividends, 15,579 macro values, in 5 min 15 s; the home page never took more than 0.21 s.
+
+- Prices in 5 s, first forecasts after 301 s: they waited for sources that did not even answer (PR 129).
+- `ingest_macro`: 30.8 s one after the other, for a limit of 30 s. Marked as failed with every value received (PR 129).
+- Yahoo refuses some stocks when it is asked too often; nothing asked again before the next evening (PR 129).
+- Not reachable from here: FRED, US Treasury. Not answering that morning: `filings.xbrl.org`, GDELT.

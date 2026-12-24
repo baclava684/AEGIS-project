@@ -57,3 +57,4 @@
 - 05:41 The owner merged PR 124. `merge.sh` refused PR 127, whose tests had been run without it; `main` merged in, every check again, merged at 05:49 (`427abe6`).
 - 05:50 Delivery of `427abe6` succeeded. London prices: PR 128.
 - 06:05 PR 128 merged (`7e5c8ee`).
+- 06:05 Real first collection from an empty folder, three times: PR 129.
