@@ -10,6 +10,7 @@ import { countDemoRows, countUnverifiedLegacyRows } from './db/demoData.js';
 import { seedDemoShowcase } from './db/demoShowcase.js';
 import { initializeRealWorkspace, startBackgroundWork } from './db/realWorkspace.js';
 import { syncTechnicalMemory } from './vault/techMemory.js';
+import { isVaultTrouble } from './vault/trouble.js';
 import { VaultSyncService } from './vault/syncService.js';
 import { IngestionService } from './ingestion/connectors.js';
 import { createLiveAdapters } from './ingestion/live.js';
@@ -101,11 +102,6 @@ export async function runBootstrap({
     await scheduler.recoverInterruptedJobs({ background: true });
   }
   return { vaultProblem };
-}
-
-/** Panne du vault ou de son dossier (codes `VAULT_*`, `EACCES`, `ENOSPC`…), hors arrêt demandé et hors erreur SQLite (`ERR_…`). */
-function isVaultTrouble(err) {
-  return err?.code !== 'VAULT_SYNC_ABORTED' && /^(VAULT_[A-Z_]+|E[A-Z]+)$/.test(String(err?.code || ''));
 }
 
 /** An update changes the structure of the database: a backup first. Without room for it, the update goes on, since each migration is undone if it fails. */

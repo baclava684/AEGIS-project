@@ -76,7 +76,8 @@ test('Vault, one note: same file, same refusals, same disk accesses in the same 
 });
 
 test('Vault, full synchronization: same notes, same result, same disk accesses in the same order as recorded', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: NOW }); const db = freshDb(); seedDatabase(db); const v = openVault(t, db);
+  t.mock.timers.enable({ apis: ['Date'], now: NOW }); t.mock.method(performance, 'now', () => Date.now()); // otherwise a busy computer lists the folder more often
+  const db = freshDb(); seedDatabase(db); const v = openVault(t, db);
   const insert = (table, row) => { const keys = Object.keys(row); db.prepare(`INSERT INTO ${table} (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).run(...Object.values(row)); };
   const base = { source: 'fixture:check', created: '2026-12-10T00:00:00Z', updated: '2026-12-10T00:00:00Z' };
   // What the demo does not contain: an attested price, news with the same title, an untracked sector, an attested outcome, a price reconstruction, a lesson and a report.

@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { FsVaultStorage, RestVaultStorage, normalizeVaultRelPath } from './storage.js';
 import { escapeVaultStructuralMarkers } from './structural.js';
+import { linkNames, sortNotes } from './companyContext.js';
 import { autoMarkers, composeManagedNote, conflictNote, extractBlock, isUnchanged, noteLists, noteMeta, sha256, slugify, splitManagedNote } from './managedNote.js';
 import { COMPANY_INDEX_ID, NOTE_SECTIONS, readVaultSource } from './dbNotes.js';
 import {
@@ -763,7 +764,8 @@ Space reserved for the user: never modified by the engine.
     let idx;
     try { idx = await this.#loadIndex(); } finally { await this.#releaseLock(); }
     const allEntries = Object.values(idx.entries);
-    const matching = allEntries.filter((e) => e.ticker === ticker || (e.links && e.links.some((l) => l.includes(ticker))));
+    const named = linkNames(ticker);
+    const matching = allEntries.filter((e) => e.ticker === ticker || e.links?.some(named));
 
     const readNote = async (entry) => {
       let raw;
@@ -780,16 +782,10 @@ Space reserved for the user: never modified by the engine.
     };
 
     const notes = (await Promise.all(matching.map(readNote))).filter(Boolean);
-    const analyses = notes.filter((n) => n.type === 'company' || n.type === 'forecast' || n.type === 'earnings').slice(0, 5);
-    const openRecommendations = notes.filter((n) => n.type === 'recommendation' && (n.status === 'open' || n.status === 'en_cours'));
-    const openForecasts = notes.filter((n) => n.type === 'forecast' && n.status === 'open');
-    const resolvedForecasts = notes.filter((n) => n.type === 'forecast' && n.status === 'resolved');
-    const lessons = notes.filter((n) => n.type === 'lesson');
-    const cutoff30 = Date.now() - 30 * 86400000;
-    const recentNews = notes.filter((n) => n.type === 'news' && (!n.updated || Date.parse(n.updated) >= cutoff30));
+    const sorted = sortNotes(notes);
     const exposedStrategies = (await Promise.all(
       allEntries
-        .filter((e) => e.type === 'strategy' && (e.links?.includes(ticker) || e.links?.some((l) => l.includes(ticker))))
+        .filter((e) => e.type === 'strategy' && e.links?.some(named))
         .map(readNote),
     )).filter(Boolean);
 
@@ -799,12 +795,7 @@ Space reserved for the user: never modified by the engine.
       vault_path: this.getStatus().path,
       vault_mode: this.mode,
       total_related_notes: notes.length,
-      analyses,
-      open_recommendations: openRecommendations,
-      open_forecasts: openForecasts,
-      resolved_forecasts: resolvedForecasts,
-      lessons,
-      recent_news: recentNews,
+      ...sorted,
       exposed_strategies: exposedStrategies,
     };
 
@@ -813,9 +804,9 @@ Space reserved for the user: never modified by the engine.
       context: {
         ticker,
         total_notes: notes.length,
-        lessons: lessons.length,
-        open_forecasts: openForecasts.length,
-        recent_news: recentNews.length,
+        lessons: sorted.lessons.length,
+        open_forecasts: sorted.open_forecasts.length,
+        recent_news: sorted.recent_news.length,
         mode: this.mode,
       },
     });
@@ -1158,6 +1149,7 @@ Space reserved for the user: never modified by the engine.
       integrity: this.lastIntegrity ? (this.lastIntegrity.ok ? 'ok' : 'degraded') : 'unchecked',
       available: !this.simulateUnavailable,
       missing: Boolean(this.storage.missing?.()), // folder already used, and gone: the notes wait in the queue
+      unreachable: Boolean(this.storage.unreachable?.()), // Obsidian closed, in REST mode
     };
   }
 }

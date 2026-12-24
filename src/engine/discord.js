@@ -1,19 +1,35 @@
 import crypto from 'node:crypto';
 import { assertOutcomePrice, httpError } from '../errors.js';
-import { expectedClosingDate, hasVerifiedOutcome, isValidCivilDate } from './marketQuotes.js';
+import { addCalendarDays, expectedClosingDate, hasVerifiedOutcome, isValidCivilDate } from './marketQuotes.js';
+import { AMOUNT, amountValue, isAmbiguous, isTime } from './amounts.js';
 import { priceInSharesOf } from './stockSplits.js';
 
-const REFERENCE_PRICE_RE = /(?:prix\s+d['’]entr[ée]e|entr[ée]e|zone(?:\s+d['’]achat)?|cours(?:\s+actuel)?|à|@)\s*(?:[:=]|à)?\s*(\d+(?:[.,]\d+)?)(?![\d/\-]|[.,]\d)/gi;
+const REFERENCE_PRICE_RE = new RegExp(String.raw`(?:prix\s+d['’]entr[ée]e|entr[ée]e|zone(?:\s+d['’]achat)?|cours(?:\s+actuel)?|à|@)\s*(?:[:=]|à)?\s*(${AMOUNT})(?![\d/\-]|[.,]\d)`, 'gi');
+const TARGET_PRICE_RE = new RegExp(String.raw`(?:cible|objectif|target|tp|retour)\s*(?:(?:de|est|cours|prix)\s*)*(?:à|:|=)?\s*(${AMOUNT})\s*€?`, 'i');
+/** What the author does decides before what the author feels: "Vente après le rebond" is a sale. */
+const ACTION_RE = /\b(?:(long|achat|acheter|renforcer)|(short|vente|vendre))\b/;
+const HOPE_RE = /\b(?:haussier|bull|rebond|cible haute)\b/;
+const FEAR_RE = /\b(?:baissier|bear|prudence|repli|chute|baisse)\b/;
+/** "Long terme" is a horizon, not a purchase. */
+const HORIZON_RE = /\b(?:long|moyen|court|short|medium)[- ]?terme?s?\b/g;
+/** Beyond this distance from the last close, a price was probably misread, or is of something else. */
+const PLAUSIBLE_GAP = 0.5;
 const TARGET_WORD_RE = /\b(?:cible|objectif|target|tp|retour)\b/gi;
 const ENTRY_WORD_RE = /(?:\b(?:achat|acheter|long|short|vente|vendre|position)\b|entr[ée]e|prix\s+d['’]achat)/gi;
 const TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
-/** Les formes ambiguës (« objectif de cours à 200 », durée ou pourcentage) ne sont pas un prix d'entrée. */
+/** Les formes ambiguës (« objectif de cours à 200 », durée, heure ou pourcentage) ne sont pas un prix d'entrée. */
 function referencePriceFromText(rawText) {
+  const written = writtenReferencePrice(rawText);
+  return written === null ? null : amountValue(written);
+}
+
+/** The price as it is written, or null. */
+function writtenReferencePrice(rawText) {
   const text = String(rawText || '');
   for (const match of text.matchAll(REFERENCE_PRICE_RE)) {
     const end = match.index + match[0].length;
-    if (/^\s*(?:%|mois\b|jours?\b|semaines?\b|ans?\b)/i.test(text.slice(end))) continue;
+    if (/^\s*(?:%|mois\b|jours?\b|semaines?\b|ans?\b)/i.test(text.slice(end)) || isTime(text.slice(end))) continue;
     const clause = text.slice(0, match.index).split(/[;,\n]/).at(-1);
     const targetAt = [...clause.matchAll(TARGET_WORD_RE)].at(-1)?.index ?? -1;
     const entryAt = [...clause.matchAll(ENTRY_WORD_RE)].at(-1)?.index ?? -1;
@@ -22,8 +38,8 @@ function referencePriceFromText(rawText) {
     // un objectif déjà chiffré peut en revanche être reconnue.
     if (targetAt >= 0 && entryAt < targetAt && !(entryLabel && /\d/.test(clause.slice(targetAt)))) continue;
     if (/^(?:à|@)/i.test(match[0]) && !/(?:\$?[A-Z]{2,5}\.(?:PA|AS|DE|MI|L)\b|\$[A-Z]{2,5}\b|achat|acheter|long|short|vente|vendre|cours|entr[ée]e|zone)/i.test(clause)) continue;
-    const value = Number(match[1].replace(',', '.'));
-    if (Number.isFinite(value) && value > 0) return value;
+    const value = amountValue(match[1]);
+    if (Number.isFinite(value) && value > 0) return match[1];
   }
   return null;
 }
@@ -38,16 +54,41 @@ const SHRINKAGE_ALPHA = 20;
 const MIN_RESOLVED_FOR_RELIABILITY = 20;
 const MAX_CONTRIBUTOR_SHARE = 0.4;
 
-/**
- * Extraction par règles (et hook optionnel LLM si connecté) des prévisions Discord.
- * Une extraction peu confiante ou privée de ticker, prix d'entrée, direction ou échéance
- * explicites nécessite une revue humaine (`needs_human_review = 1`).
- */
 /** Blancs horizontaux répétés → un espace ; lignes vides répétées → un saut de ligne (analyse linéaire). */
 export function normalizeWhitespace(value) {
   return String(value || '').replace(/[^\S\n]+/g, ' ').replace(/ ?\n[\s]*/g, '\n');
 }
 
+/** Sense of the operation, from the words of a normalised message. */
+function directionOf(scan) {
+  const lower = scan.toLowerCase().replace(HORIZON_RE, ' ');
+  const [, buys, sells] = ACTION_RE.exec(lower) ?? [];
+  const [hope, fear] = [HOPE_RE.test(lower), FEAR_RE.test(lower)];
+  return buys || (!sells && hope && !fear) ? 'bull' : sells || (fear && !hope) ? 'bear' : 'neutral';
+}
+
+/** Day on which the forecast is due: a date to come, or a number of months from the message. */
+function deadlineOf(scan, postedAt) {
+  // Sans échéance ni horizon explicite, aucune date n'est inventée. A date before the message is what it talks about, not when the forecast is due.
+  const posted = Number.isFinite(Date.parse(postedAt)) ? String(postedAt).slice(0, 10) : '';
+  const [date] = [...scan.matchAll(/\b(20\d{2}-\d{2}-\d{2})\b/g)].map((match) => match[1]).filter((day) => day > posted);
+  if (date) return expectedClosingDate(date) ? date : null;
+  const months = Number(scan.match(/\b(\d{1,3})\s*mois\b/i)?.[1] ?? 0);
+  if (!(months > 0 && months <= 120) || !posted) return null;
+  const base = new Date(postedAt);
+  const day = base.getUTCDate();
+  base.setUTCDate(1);
+  base.setUTCMonth(base.getUTCMonth() + months);
+  const lastDay = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + 1, 0)).getUTCDate();
+  base.setUTCDate(Math.min(day, lastDay));
+  return base.toISOString().slice(0, 10);
+}
+
+/**
+ * Extraction par règles (et hook optionnel LLM si connecté) des prévisions Discord.
+ * Une extraction peu confiante ou privée de ticker, prix d'entrée, direction ou échéance
+ * explicites nécessite une revue humaine (`needs_human_review = 1`).
+ */
 export function extractDiscordForecast(rawText, { author, sourceSlug, postedAt, knownTickers = [] }) {
   const text = String(rawText || '');
   // Copie normalisée pour les expressions régulières : une suite de blancs devient un espace, une suite de lignes vides
@@ -62,30 +103,16 @@ export function extractDiscordForecast(rawText, { author, sourceSlug, postedAt, 
     if (matched) ticker = matched;
   }
 
-  // Détection direction
-  const lower = scan.toLowerCase();
-  let direction = 'neutral';
-  if (/\b(long|achat|acheter|haussier|bull|renforcer|rebond|cible haute)\b/.test(lower)) direction = 'bull';
-  else if (/\b(short|vente|vendre|baissier|bear|prudence|repli|chute|baisse)\b/.test(lower)) direction = 'bear';
+  const direction = directionOf(scan);
 
   // Détection prix de référence & cible
-  const targetMatch = scan.match(/(?:cible|objectif|target|tp|retour)\s*(?:(?:de|est|cours|prix)\s*)*(?:à|:|=)?\s*(\d+(?:[.,]\d+)?)\s*€?/i);
-  const referencePrice = referencePriceFromText(scan);
-  const targetPrice = targetMatch ? Number(targetMatch[1].replace(',', '.')) : null;
+  const targetMatch = scan.match(TARGET_PRICE_RE);
+  const writtenReference = writtenReferencePrice(scan);
+  const referencePrice = writtenReference === null ? null : amountValue(writtenReference);
+  const targetPrice = targetMatch && !isTime(scan.slice(targetMatch.index + targetMatch[0].length)) ? amountValue(targetMatch[1]) : null;
+  const ambiguous = [writtenReference, targetMatch?.[1]].some((written) => written && isAmbiguous(written));
 
-  // Sans échéance ni horizon explicite, aucune date n'est inventée.
-  const dateMatch = scan.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
-  let deadline = dateMatch && expectedClosingDate(dateMatch[1]) ? dateMatch[1] : null;
-  const monthsMatch = !dateMatch && scan.match(/\b(\d{1,3})\s*mois\b/i);
-  if (monthsMatch && Number(monthsMatch[1]) > 0 && Number(monthsMatch[1]) <= 120 && Number.isFinite(Date.parse(postedAt))) {
-    const base = new Date(postedAt);
-    const day = base.getUTCDate();
-    base.setUTCDate(1);
-    base.setUTCMonth(base.getUTCMonth() + Number(monthsMatch[1]));
-    const lastDay = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + 1, 0)).getUTCDate();
-    base.setUTCDate(Math.min(day, lastDay));
-    deadline = base.toISOString().slice(0, 10);
-  }
+  const deadline = deadlineOf(scan, postedAt);
 
   let confidence = 0.25;
   if (ticker) confidence += 0.25;
@@ -107,8 +134,15 @@ export function extractDiscordForecast(rawText, { author, sourceSlug, postedAt, 
     target_price: targetPrice,
     deadline,
     extraction_confidence: confidence,
-    needs_human_review: confidence < 0.7 || !ticker || referencePrice === null || direction === 'neutral' || !deadline ? 1 : 0,
+    needs_human_review: confidence < 0.7 || ambiguous || !ticker || referencePrice === null || direction === 'neutral' || !deadline ? 1 : 0,
   };
+}
+
+/** The price of a message against the last close known when it was posted. Without a recent close, nothing can be said. */
+function isPlausible(db, { ticker, reference_price: price, posted_at: postedAt }) {
+  const day = postedAt.slice(0, 10);
+  const last = db.prepare("SELECT close FROM quotes_daily WHERE ticker = ? AND date <= ? AND date >= ? AND close > 0 AND source NOT LIKE 'seed:%' ORDER BY date DESC LIMIT 1").get(ticker, day, addCalendarDays(day, -10));
+  return !last || Math.abs(price / priceInSharesOf(db, ticker, postedAt, last.close) - 1) <= PLAUSIBLE_GAP;
 }
 
 /**
@@ -157,6 +191,8 @@ export function ingestDiscordMessage(db, message, { knownTickers = [] } = {}) {
   if (!hasExplicitReferencePrice(extracted) || !extracted.ticker) {
     return { accepted: false, reason: 'missing_reference_price_or_ticker', extracted };
   }
+
+  if (!isPlausible(db, extracted)) extracted.needs_human_review = 1;
 
   const now = new Date().toISOString();
   db.exec('BEGIN IMMEDIATE;');
