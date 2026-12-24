@@ -56,6 +56,10 @@ const MACRO_FX_SOURCE_LABELS = Object.freeze({ macro_ecb_fx: 'live:ecb-exr', mac
 /** Identifiant du registre fournisseurs (télémétrie provider_metrics) par adaptateur de change. */
 const MACRO_FX_PROVIDER_IDS = Object.freeze({ macro_ecb_fx: 'ecb_data_portal', macro_frankfurter: 'frankfurter' });
 
+/** Stocks asked a second time by the collection of the histories, and the pause before each. */
+const HISTORY_RETRIES = 40;
+const HISTORY_RETRY_MS = 3000;
+
 export class IngestionService {
   /**
    * @param {object} opts
@@ -63,8 +67,9 @@ export class IngestionService {
    * @param {object} [opts.liveAdapters]    adaptateurs réseau construits par `createLiveAdapters()`
    * @param {object} [opts.adapters]        surcharges explicites (tests, fournisseurs spécifiques)
    */
-  constructor({ db, logger, enableLiveFetch = false, adapters = {}, liveAdapters = null, configuredSources = null, timezone = 'Europe/Paris', quoteFetchMode = 'failover', quoteOutlierBps = 200, quotaReserveRatio = 0.2 }) {
+  constructor({ db, logger, enableLiveFetch = false, adapters = {}, liveAdapters = null, configuredSources = null, timezone = 'Europe/Paris', quoteFetchMode = 'failover', quoteOutlierBps = 200, quotaReserveRatio = 0.2, historyRetryMs = HISTORY_RETRY_MS }) {
     this.db = db;
+    this.historyRetryMs = historyRetryMs;
     this.logger = logger;
     this.enableLiveFetch = enableLiveFetch;
     this.configuredSources = configuredSources;
@@ -906,6 +911,18 @@ export class IngestionService {
         failed.push(batch[k]);
         this.logger.warn(`Price history unavailable (${batch[k]})`, { job: 'ingest_quote_history', errorClass: 'transient', context: { source: name, ticker: batch[k] } });
       });
+    }
+    // A provider that answers for some stocks and not for others asks to slow down: once more, one stock at a time, after a pause. Otherwise these stocks would
+    // have no history until the next evening. Three failures in a row: it does not want to answer.
+    if (failed.length && failed.length < list.length) {
+      const again = failed.splice(0, HISTORY_RETRIES);
+      let inARow = 0;
+      for (const ticker of again) {
+        if (inARow < 3) await new Promise((resolve) => { setTimeout(resolve, this.historyRetryMs); });
+        const done = inARow < 3 && await one(ticker).then(() => true, () => false);
+        inARow = done ? 0 : inARow + 1;
+        if (!done) failed.push(ticker);
+      }
     }
     // Disjoncteur : succès si au moins un titre a abouti, échec si tous ont échoué.
     if (list.length && failed.length === list.length) this.breakers[name].recordFailure(new Error('History unavailable for all stocks'));
