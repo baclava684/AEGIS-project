@@ -627,7 +627,9 @@ export function createLiveAdapters({ db, config, fetchImpl: rawFetch = fetch, re
   const fetchImpl = countedFetch(db, rawFetch);
   // Détection de sociétés dans les actualités : liste de suivi seulement (les noms abrégés de l'univers
   // élargi produiraient des faux positifs).
-  const companies = db.prepare('SELECT ticker, name, sector, aliases_json FROM companies WHERE watchlist = 1').all();
+  // Lue à chaque collecte : une action suivie depuis le démarrage est reconnue tout de suite.
+  const followedStmt = db.prepare('SELECT ticker, name, sector, aliases_json FROM companies WHERE watchlist = 1');
+  const followedCompanies = () => followedStmt.all();
   const timeoutMs = config.liveFetchTimeoutMs || 8_000;
   const urlFor = (template, ticker) => String(template)
     .replaceAll('{ticker}', encodeURIComponent(ticker))
@@ -646,7 +648,7 @@ export function createLiveAdapters({ db, config, fetchImpl: rawFetch = fetch, re
     return async () => parseRssFeed(
       // Flux institutionnels volumineux (AMF ~230 Ko) : délai propre (NEWS_FETCH_TIMEOUT_MS, 20 s par défaut).
       await fetchText(url, { fetchImpl, timeoutMs: config.newsFetchTimeoutMs ?? timeoutMs, headers: { Accept: 'application/rss+xml, application/xml, text/xml' } }),
-      { sourceName: name, companies },
+      { sourceName: name, companies: followedCompanies() },
     );
   };
 
@@ -787,7 +789,7 @@ export function createLiveAdapters({ db, config, fetchImpl: rawFetch = fetch, re
       const apiKey = (resolveSecret ? resolveSecret('polygon_io')?.value : config.polygonApiKey) || '';
       return fetchPolygonQuote({ db, apiKey, ticker, fetchImpl, timeoutMs });
     },
-    amf_bdif: async () => fetchAmfBdifDeclarations({ companies, baseUrl: config.amfBdifApiBase, db, fetchImpl, timeoutMs }),
+    amf_bdif: async () => fetchAmfBdifDeclarations({ companies: followedCompanies(), baseUrl: config.amfBdifApiBase, db, fetchImpl, timeoutMs }),
     // Change de référence BCE (série EXR) : source primaire du job ingest_macro (Frankfurter en repli).
     macro_ecb_fx: async () => {
       const currencies = config.fxQuoteCurrencies.filter((currency) => /^[A-Z]{3}$/.test(currency) && currency !== 'EUR');
