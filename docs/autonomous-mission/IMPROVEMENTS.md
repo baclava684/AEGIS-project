@@ -57,4 +57,4 @@
 | CI | Chromium installed without nine unused font packages | Step of 1,026 and 1,106 s in two deliveries (10 to 34 s otherwise) → 5 s in the first run | 125 |
 | Data | Price alerts follow a stock split; the band of an earlier forecast is compared in its own shares | "Below 300", split of 4 for 1, then a real fall of 19 %: no alert → alert on the right day | 126 |
 | Performance | Backups checked in a separate thread | 505 stocks: pages frozen for 1.7 s then 2.4 s → 1 ms | 127 |
-| Data | London prices read in pounds from every source; a price without a unit is refused; stored histories repaired by themselves | Stock worth 11.05 pounds: 1,105 every evening → 11.05 | 128 (open) |
+| Data | London prices read in pounds from every source; a price without a unit is refused; stored histories repaired by themselves | Stock worth 11.05 pounds: 1,105 every evening → 11.05 | 128 |

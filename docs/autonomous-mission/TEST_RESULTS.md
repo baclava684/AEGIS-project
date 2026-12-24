@@ -50,4 +50,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/data-alerts-after-split` (126) | same code as `b5bb2fc` | 1145: 1144 pass, 1 skipped | 24/24 on `84673c1`, one word before |
 | `improvement/performance-backup-aside` (127) | `23a0c62` | 1147: 1146 pass, 1 skipped | 24/24 |
 | the same, with `main` `0492306` (PR 124 and 126) | `e6462f5` | 1153: 1152 pass, 1 skipped | 24/24 |
-| `improvement/data-london-prices` (128) | see the pull request | 1158: 1157 pass, 1 skipped | 24/24 on `ba31c47` |
+| `improvement/data-london-prices` (128) | `86a5615` | 1158: 1157 pass, 1 skipped | 24/24 on `ba31c47` |

@@ -56,3 +56,4 @@
 - 05:29 Cost of the catch-up measured on the real-size database. Backups checked aside: PR 127. One commit was made before its test was read (it failed: two files left behind); corrected in the next one.
 - 05:41 The owner merged PR 124. `merge.sh` refused PR 127, whose tests had been run without it; `main` merged in, every check again, merged at 05:49 (`427abe6`).
 - 05:50 Delivery of `427abe6` succeeded. London prices: PR 128.
+- 06:05 PR 128 merged (`7e5c8ee`).
