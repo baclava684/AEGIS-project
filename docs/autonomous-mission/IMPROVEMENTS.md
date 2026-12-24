@@ -33,3 +33,7 @@
 | Data | World Bank growth: four countries instead of two; IMF: six areas, without projections | On the real services, from GitHub: 28 values before, 36 after | 106 |
 | Tests | The source check gives the answer of each address | The refusals of the BIS and of the AMF are now visible | 106 |
 | Quant | The Forecasts page compares the mean error with "the price will not move", month by month | Closes TD-011 | 105 |
+| Reliability | Six tests that failed because of the date alone, the first from 26 December to 12 February | The suite passes 14, 45, 120 and 432 days ahead | 107 |
+| Reliability | US Treasury and US House in the first days of January | Three forms of an empty year replayed | 107 |
+| Tests | Workflow "Clock": the suite ahead of time, every Monday | First run on GitHub: green for the three dates | 107 |
+| Tests | Eight more sources in the weekly check | Yahoo, HATVP, US House and the long histories answer | 108 (open) |

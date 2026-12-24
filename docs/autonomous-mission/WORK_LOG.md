@@ -29,3 +29,6 @@
 - TD-020 measured: a median on the price of the day and real sessions help without a learned correction (loss 2.855 instead of 2.951) and bring nothing with it (2.852 against 2.843). Low priority; PR 105 corrected.
 - Two hypotheses of mine refuted: the ECB does not refuse GitHub (a passing outage), and the World Bank did not fail by chance (it is slow the first time it receives an address; predicted, then confirmed by a second identical run).
 - One subagent used to read the pages of the BIS and of the IMF: both are blocked by the network of this session, nothing was read.
+- 00:50 Scheduled wake-up. Sources that need no key added to the weekly check, PR 108.
+- 00:52 The yearly file of the US House led to the question of 1 January, and `faketime` to the test that would have blocked every delivery from 26 December. PR 107, merged at 01:36.
+- Mistakes of this cycle: "no package to install" in the workflow Clock (the tests need two); a test dividend with an invalid creation date, never shown, that the demo hid until the run 400 days ahead; two false alarms of the source check, corrected before the merge.

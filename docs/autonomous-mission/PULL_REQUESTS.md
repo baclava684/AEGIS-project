@@ -24,6 +24,8 @@
 | [104](https://github.com/baclava684/AEGIS-project/pull/104) | Stocks with 3 to 5.5 years of prices had no interval correction | Merged by the owner on 2026-12-24 at 00:40 |
 | [105](https://github.com/baclava684/AEGIS-project/pull/105) | Do the forecasts do better than "the price will not move"? | Merged by the owner on 2026-12-24 at 00:40 |
 | [106](https://github.com/baclava684/AEGIS-project/pull/106) | BIS policy rates and IMF growth asked for data that does not exist | Merged |
+| [107](https://github.com/baclava684/AEGIS-project/pull/107) | From 26 December, a test would have blocked every delivery | Merged |
+| [108](https://github.com/baclava684/AEGIS-project/pull/108) | Eight more sources are called for real every week | Open, waiting for CI |
 
 Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 
