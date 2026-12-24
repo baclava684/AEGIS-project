@@ -23,7 +23,7 @@
 
 ## Current phase
 
-Thirteenth cycle. `main` is at `4eeaa25`.
+Thirteenth cycle. `main` is at `47972e1`.
 
 - **Waiting for the owner, never merge without an answer:** PR 114 (while the notes folder is missing, no forecast: right, or go on without the notes?) and PR 115 (removes old copies of the notes: allowed?). Both are green or in CI, and merge together without conflict. Also useful to know: does the AMF source work on their computer?
 - Never run the browser checks and the full test suite at the same time: three tests fail from the load alone.

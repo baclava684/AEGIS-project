@@ -64,3 +64,9 @@ The same work repeated, memory read after a complete cleanup. Demo database and 
 | 14 pages and API routes, 5 times per round (about 10,400 answers) | 149 | 18.9 → 19.9 MB | 131 → 137 MB | Levels off, no leak seen |
 
 Not measured: the collection from the live sources, and several real days. A first measurement of the pages was worthless: the rate limiter had refused most requests (429).
+
+### Weekly validation of the forecasts, profiled
+
+47 % of the time went into checking that dates are real ones (`assertDate` 25 %, `isValidCivilDate` 15 %, `validDate` 6 %). Rejected: a cache of the dates (memory, and one more thing to clear), a worker thread (not needed at 34 s with pauses of 67 ms). What remains is spread thin: `hasVerifiedClose` 13 %, `quantile` 9 %.
+
+Two mistakes of measurement, corrected before publishing: the fingerprint of the results contained the duration of the run, so it changed at each run; the number of real days expected by the test was counted wrongly by hand (157,422 instead of 157,419).

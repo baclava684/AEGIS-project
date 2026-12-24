@@ -36,3 +36,5 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/reliability-missing-vault` (114) | `7cb0ad1` | 1110: 1109 pass, 1 skipped | 24/24 |
 | `improvement/reliability-vault-copies` (115) | `c0e7ba6` | 1109: 1108 pass, 1 skipped | 24/24 |
 | `improvement/frontend-job-reasons` (116) | `7804863` | 1107: 1106 pass, 1 skipped | 24/24 |
+| `improvement/performance-date-check` (117) | `cec53b4` | 1107: 1106 pass, 1 skipped | 24/24 |
+| the same, with `main` `47972e1` | `c67bdbb` | 1110: 1109 pass, 1 skipped | 24/24 |
