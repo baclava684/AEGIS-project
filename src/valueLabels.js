@@ -16,6 +16,7 @@ export const VALUE_LABELS = Object.freeze({
   'proposée': ['proposée', 'proposed'],
   non_valide: ['non validée', 'not validated'],
   open: ['ouverte', 'open'],
+  resolved: ['échue', 'resolved'],
   'réalisée': ['réalisée', 'fulfilled'],
   'non réalisée': ['non réalisée', 'not fulfilled'],
   'non vérifiable': ['non vérifiable', 'not verifiable'],

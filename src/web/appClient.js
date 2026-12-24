@@ -1988,7 +1988,7 @@
                 <td class="is-num">${f.outcome_price !== null ? `${fmt(f.outcome_price)}<br><span class="t-micro">${f.outcome_verified ? t('forecasts.attested') : t('forecasts.unverified')}</span>` : t('common.missing')}</td>
                 <td class="is-num">${f.error_pct !== null ? `${fmt(f.error_pct, 1)} %` : t('common.dash')}</td>
                 <td class="is-num">${f.outcome_verified && f.brier !== null ? fmt(f.brier, 3) : t('common.dash')}</td>
-                <td><span class="c-chip ${f.status === 'open' ? 'c-chip--estimation' : 'c-chip--fait'}">${esc(f.status)}</span>${reviewChip(f)}</td>
+                <td><span class="c-chip ${f.status === 'open' ? 'c-chip--estimation' : 'c-chip--fait'}">${storedLabel(f.status)}</span>${reviewChip(f)}</td>
               </tr>`).join('')}
             </tbody>
           </table>
@@ -2297,6 +2297,7 @@
     const consensusRows = consensusRes.consensus || [];
     const diagRows = diag.tickers || [];
     const featEntries = Object.entries(featPack.features || {});
+    const macroRegime = (regime) => t(`data.regime.${['constructive', 'late_cycle', 'stress', 'crisis'].includes(regime) ? regime : 'unknown'}`);
     const regimeChipClass = (r) => (r === 'constructive' ? 'c-chip--up' : r === 'crisis' ? 'c-chip--down' : r === 'unknown' ? 'c-chip--missing' : 'c-chip--warn');
     const scoreChipClass = (s) => (s >= 80 ? 'c-chip--up' : s >= 55 ? 'c-chip--warn' : 'c-chip--down');
     const allCompanies = companiesRes.companies || [];
@@ -2335,7 +2336,7 @@
       </section>
       <section class="c-card" aria-labelledby="data-features-title">
         <h2 id="data-features-title">${t('data.featuresTitle')}</h2>
-        <p style="margin:0 0 8px;"><span class="c-chip ${regimeChipClass(featPack.regime)}">${t(`data.regime.${['constructive', 'late_cycle', 'stress', 'crisis', 'unknown'].includes(featPack.regime) ? featPack.regime : 'unknown'}`)}</span> <span class="t-micro">${t('data.featuresRegime', { regime: esc(featPack.regime), obs: featPack.observed_count || 0, total: featPack.total_features || 0, pct: fmt(featPack.coverage_pct || 0, 0) })}</span></p>
+        <p style="margin:0 0 8px;"><span class="c-chip ${regimeChipClass(featPack.regime)}">${macroRegime(featPack.regime)}</span> <span class="t-micro">${t('data.featuresCoverage', { obs: featPack.observed_count || 0, total: featPack.total_features || 0, pct: fmt(featPack.coverage_pct || 0, 0) })}</span></p>
         ${featEntries.length ? `<div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));">${featEntries.map(([k, v]) => `<div style="border:1px solid var(--line-base);border-radius:6px;padding:8px;">
           <div class="t-micro">${t(`data.feat.${k}`)}</div>
           <div style="font-size:15px;font-weight:600;">${v ? `${fmt(v.value, v.unit === 'rate' ? 4 : v.unit === 'bps' ? 0 : 2)}${v.unit && v.unit !== 'rate' && v.unit !== 'index' ? ` ${esc(v.unit)}` : ''}` : t('common.dash')}</div>
