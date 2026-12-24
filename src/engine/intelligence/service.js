@@ -76,10 +76,16 @@ export function regimeHistory(db, limit = 250) {
   return db.prepare('SELECT as_of, regime, volatility_state, liquidity_state, uncertainty FROM market_regimes ORDER BY as_of DESC LIMIT ?').all(limit);
 }
 
+/**
+ * Latest decision of each stock (`d`), one search per stock. The condition used to be checked on each row of the history: a search per decision ever made, each one longer
+ * with every day of use.
+ */
+export const LATEST_DECISIONS = `(SELECT DISTINCT ticker FROM decision_records) t CROSS JOIN decision_records d
+    ON d.rowid = (SELECT x.rowid FROM decision_records x WHERE x.ticker = t.ticker ORDER BY x.as_of DESC, x.created DESC, x.rowid DESC LIMIT 1)`;
+
 /** Dernière décision de chaque titre, sans le détail des modules. */
 export function latestDecisions(db, { state = null } = {}) {
-  return db.prepare(`SELECT d.*, c.name, c.sector FROM decision_records d JOIN companies c ON c.ticker = d.ticker
-    WHERE d.rowid = (SELECT x.rowid FROM decision_records x WHERE x.ticker = d.ticker ORDER BY x.as_of DESC, x.created DESC, x.rowid DESC LIMIT 1) ${state ? 'AND d.state = ?' : ''}
+  return db.prepare(`SELECT d.*, c.name, c.sector FROM ${LATEST_DECISIONS} JOIN companies c ON c.ticker = d.ticker ${state ? 'WHERE d.state = ?' : ''}
     ORDER BY d.ticker`).all(...(state ? [state] : [])).map((d) => {
     const r = parse(d.record_json, {});
     return { id: d.id, ticker: d.ticker, name: d.name, sector: d.sector, as_of: d.as_of, state: d.state, score: d.score, confidence: d.confidence, uncertainty: d.uncertainty, net_edge_pct: d.net_edge_pct,

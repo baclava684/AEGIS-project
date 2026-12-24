@@ -15,6 +15,7 @@ import { recalibrateLayerWeights } from './recalibration.js';
 import { forecastError } from './forecastError.js';
 import { priceInSharesOf } from './stockSplits.js';
 import { partAtFault } from './partAtFault.js';
+import { attestedForecasts, resolvedForecasts } from './resolvedForecasts.js';
 import { readable } from './readable.js';
 
 async function replayForecastLessons(db, vault, forecastId) {
@@ -141,8 +142,8 @@ export function recalibrateWeights(db, options = {}) {
 }
 
 export async function computeCalibrationScorecard(db, vault = null, { now = new Date(), timezone = 'Europe/Paris' } = {}) {
-  const allResolved = db.prepare("SELECT * FROM forecasts WHERE status = 'resolved' ORDER BY resolved_at ASC").all();
-  const resolved = allResolved.filter((row) => hasVerifiedOutcome(row, { now, timezone }));
+  const allResolved = resolvedForecasts(db);
+  const resolved = attestedForecasts(db, { now });
   const openCount = db.prepare("SELECT COUNT(*) AS c FROM forecasts WHERE status = 'open'").get().c;
   const n = resolved.length;
   const rounded = (value, digits) => value === null || !Number.isFinite(value) ? null : Number(value.toFixed(digits));
@@ -215,26 +216,12 @@ export async function computeCalibrationScorecard(db, vault = null, { now = new 
   // Performance par couche : force du signal utilisée comme pondération, donc
   // une couche à faible conviction ne peut pas dominer le diagnostic.
   const layerStats = new Map();
-  for (const row of resolved) {
-    let drivers = [];
-    try {
-      const parsed = JSON.parse(row.drivers_json || '[]');
-      drivers = Array.isArray(parsed) ? parsed : [];
-    } catch { drivers = []; }
-    const actualSign = (row.outcome_price - row.reference_price) >= 0 ? 1 : -1;
-    for (const driver of drivers) {
-      if (!driver?.layer || !Number.isFinite(driver.direction) || driver.direction === 0) continue;
-      const intensity = clamp(Number(driver.intensity ?? 1), 0, 1);
-      const seriousness = clamp(Number(driver.seriousness ?? 1), 0, 1);
-      const sourceConfidence = clamp(Number(driver.source_confidence ?? 1), 0, 1);
-      const strength = clamp(Math.abs(driver.direction) * intensity * seriousness * sourceConfidence, 0, 1);
-      if (strength < 0.03) continue;
-      if (!layerStats.has(driver.layer)) layerStats.set(driver.layer, { layer: driver.layer, signals: 0, weighted_strength: 0, weighted_hits: 0 });
-      const stat = layerStats.get(driver.layer);
-      stat.signals += 1;
-      stat.weighted_strength += strength;
-      stat.weighted_hits += strength * (Math.sign(driver.direction) === actualSign ? 1 : 0);
-    }
+  for (const { layer, strength, agrees } of resolved.flatMap((row) => row.signals)) {
+    if (!layerStats.has(layer)) layerStats.set(layer, { layer, signals: 0, weighted_strength: 0, weighted_hits: 0 });
+    const stat = layerStats.get(layer);
+    stat.signals += 1;
+    stat.weighted_strength += strength;
+    stat.weighted_hits += agrees ? strength : 0;
   }
   const layerPerformance = [...layerStats.values()].map((stat) => {
     const raw = stat.weighted_strength > 0 ? stat.weighted_hits / stat.weighted_strength : null;

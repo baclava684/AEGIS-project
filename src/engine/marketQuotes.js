@@ -42,9 +42,16 @@ export function isSessionDate(ticker, date) {
   return day !== 0 && day !== 6;
 }
 
+const marketDays = new Map();
 export function marketDate(now = new Date(), timezone = 'Europe/Paris') {
+  const quarter = `${timezone}|${Math.floor(now.getTime() / 900_000)}`; // time zones differ by whole quarters of an hour: the day is the same during each
+  const known = marketDays.get(quarter);
+  if (known) return known;
   const parts = zonedParts(now, timezone);
-  return `${parts.year}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+  const day = `${parts.year}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+  if (marketDays.size >= 5_000) marketDays.clear();
+  marketDays.set(quarter, day);
+  return day;
 }
 
 /** Décalage de dates civiles, indépendant des changements d'heure. */
