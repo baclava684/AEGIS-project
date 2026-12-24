@@ -5,6 +5,7 @@
 import { persistQuoteHistory } from './quoteHistory.js';
 import { recordSplit, splitsBehind } from '../engine/stockSplits.js';
 import { applySplitToPortfolio } from '../paper/splits.js';
+import { applySplitToAlerts } from '../engine/alerts.js';
 
 const DAYS_COMPARED = 3;
 
@@ -29,7 +30,7 @@ export function measureRestatement(db, ticker, bars) {
 }
 
 /**
- * Replaces the prices, records the splits that explain the change, and applies them to the simulated portfolio: all of it, or nothing.
+ * Replaces the prices, records the splits that explain the change, and applies them to the simulated portfolio and to the price alerts: all of it, or nothing.
  * @param {{ bars: Array<{ date: string, close: number }>, splits?: Array<{ date: string, ratio: number }>, provider?: string }} history whole history
  * @param {{ factor: number, on: string }} restatement
  */
@@ -41,7 +42,7 @@ export function persistRestatedHistory(db, ticker, history, { factor, on }, { no
     for (const { date, ratio } of splits) {
       if (!recordSplit(db, { ticker, date, ratio, source: `quotes_history:${history.provider || 'unknown'}`, at })) continue;
       const price = history.bars.find((bar) => bar.date >= date)?.close ?? history.bars.at(-1).close;
-      applied.push({ date, ratio, portfolio: applySplitToPortfolio(db, { ticker, exDate: date, ratio, price, at }) });
+      applied.push({ date, ratio, portfolio: applySplitToPortfolio(db, { ticker, exDate: date, ratio, price, at }), alerts: applySplitToAlerts(db, { ticker, exDate: date, ratio, at }) });
     }
   } });
   return { ...result, splits: applied };

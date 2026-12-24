@@ -28,7 +28,10 @@ month of the purchase, and offered no way out but a new portfolio.
    prices change, and the existing protection stops the simulation.
 3. **Apply, in the same transaction as the prices.** Shares multiplied; fraction of a share paid in cash; amount paid unchanged; waiting orders cancelled, because their
    quantity and price no longer mean anything.
-4. **Never rewrite what was recorded.** Fills and published forecasts keep their figures. Positions are proved from the fills and the splits (`paper_splits`). The price that
+4. **Make the price alerts follow.** "Below 300" on a stock that is now worth 90 would never ring again, without a word. The level is divided by the ratio; the page shows
+   the level that the user had typed. (Added after the first version, which said by mistake that a split could trigger these alerts: they are evaluated the next morning, on
+   prices that are already divided.)
+5. **Never rewrite what was recorded.** Fills and published forecasts keep their figures. Positions are proved from the fills and the splits (`paper_splits`). The price that
    judges a forecast is brought back to the shares of its day.
 
 ## Rejected
@@ -39,7 +42,6 @@ month of the purchase, and offered no way out but a new portfolio.
 
 ## Limits
 
-- Price alerts (`price_cross`) keep the level typed by the user: a split can trigger them.
 - On the day of the split, between the opening and the collection of 18:45, the figures on screen mix old shares and new prices.
 - Prices older than ten years are not read again.
 - A split that took place before this version, and more than a month ago, is not corrected.
