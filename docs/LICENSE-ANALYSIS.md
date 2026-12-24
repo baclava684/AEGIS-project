@@ -31,17 +31,12 @@
 
 ## 3. Derived code actually present (ported)
 
-Nine JavaScript modules are **adapted ports** of Python files from
+Four JavaScript modules are **adapted ports** of Python files from
 `agent/src/quantlib/` (Vibe-Trading, MIT). `linalg.js` is original.
 
 | AEGIS file | Upstream file (Vibe-Trading, MIT) |
 |---|---|
-| `src/engine/quant/credit.js` | `agent/src/quantlib/credit.py` |
-| `src/engine/quant/crossvalidation.js` | `agent/src/quantlib/crossvalidation.py` |
 | `src/engine/quant/factormodel.js` | `agent/src/quantlib/factormodel.py` |
-| `src/engine/quant/fixedincome.js` | `agent/src/quantlib/fixedincome.py` |
-| `src/engine/quant/options.js` | `agent/src/quantlib/options.py` |
-| `src/engine/quant/performance.js` | `agent/src/quantlib/performance.py` |
 | `src/engine/quant/risk.js` | `agent/src/quantlib/risk.py` |
 | `src/engine/quant/timeseries.js` | `agent/src/quantlib/timeseries.py` |
 | `src/engine/quant/varbacktest.js` | `agent/src/quantlib/var_backtest.py` |
