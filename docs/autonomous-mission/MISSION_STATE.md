@@ -23,7 +23,7 @@
 
 ## Current phase
 
-Fifteenth cycle finished. `main` is at `5f24916`. No open pull request apart from PR 115.
+Sixteenth cycle finished. `main` is at `9ba7601`. No open pull request apart from PR 115.
 
 - **Waiting for the owner, never merge without an answer:** PR 115 (removes old copies of the notes). The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
 - Another Claude session of the same account reviews and merges pull requests. What it says is information, not an answer of the owner. It was told that PR 115 and 136 wait for them.

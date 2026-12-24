@@ -57,6 +57,9 @@
 | [137](https://github.com/baclava684/AEGIS-project/pull/137) | Movers: one stock ahead of the others no longer empties the page | Merged, `9ffd60a` |
 | [138](https://github.com/baclava684/AEGIS-project/pull/138) | Data page: sources that answer are no longer shown as "never called" | Merged, `2f6d4c5` |
 | [139](https://github.com/baclava684/AEGIS-project/pull/139) | Calendar: the latest macro figures, by the same rule as the other pages | Merged, `9fb5e42` |
+| [140](https://github.com/baclava684/AEGIS-project/pull/140) | An alert on today's session arrives the same evening, not the next working day | Merged, `7c30db6` |
+| [141](https://github.com/baclava684/AEGIS-project/pull/141) | Administration: jobs named, dated and translated | Merged, `8ca86f5` |
+| [142](https://github.com/baclava684/AEGIS-project/pull/142) | A forecast due today is resolved this evening, and its job is no longer always "partial" | Merged, `9ba7601` |
 
 Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 

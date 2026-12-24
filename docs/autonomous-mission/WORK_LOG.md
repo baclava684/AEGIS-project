@@ -78,3 +78,8 @@
 - 08:50 English pages read with real data: no French left. Calendar: old macro figures first, PR 139, merged (`9fb5e42`). PR 135 had missed two rules of the Market page (renamed series, IMF projections): corrected there, and PR 136 uses the same selection.
 - 08:55 Message of another Claude session of the same account, which reviews and merges pull requests. It had left PR 136 open because old IMF projections turned the direction of the macro layer round (`dce857c`). Replayed: true on that version (-0.08 → +0.55), corrected in `e57d015`, pushed before its message was read. Answered with the facts. **Correction:** this journal says "the owner merged" for PR 114, 120, 124 and earlier ones. GitHub only shows the account, which both share: it may have been that session.
 - 09:41 PR 136 merged from the account of the owner (`5f24916`), not by this session: by them, or by the session that reviews. The owner has not answered here. The tree of `main` is the one tested on `e57d015`.
+- 10:41 Check-in. PR 136 delivered. Private pages read with real data (alerts, research, administration, insiders).
+- 10:45 Alert rules lived over four months of real prices and counted again by hand: 65, 28 and 6 triggers, all equal. But evaluated until 18:00 only, before the closes are collected: PR 140, merged (`7c30db6`).
+- 10:55 Table of the jobs in the Administration: PR 141, merged (`8ca86f5`). My first browser check expected a year of four digits; the English date has two.
+- 11:00 The same mistake of hours for the resolution of forecasts, 18:30 before 18:45: PR 142. Two errors in my measuring tool on the way (a stand-in for the notes folder, then summer time), both corrected before the results were used.
+- 11:12 PR 142 merged (`9ba7601`).

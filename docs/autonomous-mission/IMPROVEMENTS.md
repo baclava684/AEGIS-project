@@ -68,3 +68,6 @@
 | Data | Movers compared at the latest date that half of the stocks have reached | Real installation: 0 stock compared → 525 | 137 |
 | Data | Calls of six sources counted on the Data page | "Never called" after 515 identifiers and 14,287 values read → status and latency | 138 |
 | Interface | Calendar: latest figure of each macro series | 26 rows → 14 today; the list no longer grows with the days of use | 139 |
+| Data | Alerts evaluated from 07:00 to 23:00, every day | Alert on a session: 14 h 19 after the collection (62 h 19 on a Friday) → 5 minutes | 140 |
+| Interface | Jobs of the Administration named, dated, translated; the row follows a job started from the page | "evaluate_alerts, never_run, 0 rows" → name, state and date | 141 |
+| Reliability | Forecasts resolved after the collection of the closes; a close that cannot exist yet is not an anomaly | Four months of real prices: 107 evenings of 113 marked partial → 0; resolved one day late → the same evening | 142 |

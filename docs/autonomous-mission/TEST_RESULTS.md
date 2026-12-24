@@ -62,3 +62,6 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/quant-macro-latest` (136), with `main` `9fb5e42` | `e57d015` | 1196: 1195 pass, 1 skipped | CI only |
 | `improvement/data-count-every-call` (138) | `a5c0192` | 1192: 1191 pass, 1 skipped | CI only |
 | `improvement/data-latest-macros` (139), with `main` `2f6d4c5` | `5ee9d44` | 1195: 1194 pass, 1 skipped | 24/24 |
+| `improvement/data-alerts-same-evening` (140) | `b024ffe` | 1198: 1197 pass, 1 skipped | 24/24 |
+| `improvement/frontend-admin-jobs` (141), with `main` `7c30db6` | `e773cd7` | 1198: 1197 pass, 1 skipped | 24/24 before that merge, and in CI |
+| `improvement/data-resolve-same-evening` (142), with `main` `8ca86f5` | `2c91f98` | 1202: 1201 pass, 1 skipped | CI only |
