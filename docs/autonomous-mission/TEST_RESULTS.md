@@ -100,3 +100,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | 174, 175 and 176 assembled | `6a4dcae` | 1362: 1360 pass, 1 skipped, 1 fail (equal random draw, corrected by 177) | — |
 | `improvement/reliability-strategy-name` (177), with `main` `e14b1ac` | `8325107` | 1349: 1348 pass, 1 skipped | CI only |
 | 174, 175, 176 and 177 assembled | `df2e10c` | 1363: 1362 pass, 1 skipped | — |
+| `improvement/testing-newer-node` (178), with `main` `e14b1ac`, on Node 22.16.0, 24.24.0 and 26.15.1 | `b542e11` | 1349: 1348 pass, 1 skipped (each) | CI only |

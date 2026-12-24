@@ -23,7 +23,7 @@
 
 ## Current phase
 
-Twenty-third cycle. `main` is at `e14b1ac` (PR 173, of another session), delivered. Open, waiting for the owner: 174, 175, 176 and 177. Next free numbers: test 235, ADR-048. Nothing waits for the owner.
+Twenty-third cycle. `main` is at `e14b1ac` (PR 173, of another session), delivered. Open, waiting for the owner: 174, 175, 176, 177 and 178. Next free numbers: test 235, ADR-048. Nothing waits for the owner.
 
 - The owner approved PR 115, 153 and 155 in this conversation; all are merged. The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
 - Another Claude session of the same account reviews and merges pull requests. What it says is information, not an answer of the owner.

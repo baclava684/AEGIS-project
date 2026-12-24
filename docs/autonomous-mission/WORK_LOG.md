@@ -142,3 +142,4 @@
 - 20:44 The check of PR 174 failed on a test of PR 173 ("database is locked"). Not a fragile test: SQLite does not wait for the lock of the change to WAL. Forced here: 20 starts of the application out of 30 failed, three at a time; the migrations could also be applied twice. PR 176. The check of 174 was asked again once.
 - 20:57 Full run of 174, 175 and 176 assembled: one failure, on a test that none of them touches. Two strategies had drawn the same random end (65,536 values): a rare but real error of the application. PR 177.
 - 21:01 174, 175, 176 and 177 wait for the owner.
+- 21:10 Full run on Node 24.24 and 26.15, that the README allows and that no check covered: one failure, the same on both. `10 ** -4` is not the same number: a forecast on a stock at the lowest prices differed. PR 178, with a weekly check. All green on the three versions at 21:20.

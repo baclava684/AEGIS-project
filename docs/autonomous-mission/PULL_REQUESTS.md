@@ -110,3 +110,4 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [175](https://github.com/baclava684/AEGIS-project/pull/175) | A price that nobody quoted is never stored; FMP and American symbols of Stooq work | Open, waits for the owner |
 | [176](https://github.com/baclava684/AEGIS-project/pull/176) | Several programs can start together on the same database | Open, waits for the owner |
 | [177](https://github.com/baclava684/AEGIS-project/pull/177) | Two strategies of the same name never draw the same identifier | Open, waits for the owner |
+| [178](https://github.com/baclava684/AEGIS-project/pull/178) | The same forecasts on every version of Node, checked each week on 24 and 26 | Open, waits for the owner |
