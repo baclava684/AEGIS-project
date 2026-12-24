@@ -51,6 +51,24 @@ if (!base) throw new Error('TABLE_EXPORT_BASE_URL required (isolated instance).'
     assert.ok(!/Export (CSV|Excel)/.test(csvText), 'buttons are not exported');
     assert.match(await tools.locator('[data-export-status]').textContent(), /rows exported/);
     checks.push(`export: ${excel.suggestedFilename()} / ${csv.suggestedFilename()} ; header "${csvText.split('\r\n')[0].slice(0, 80)}"`);
+    // On a phone, a long list shows its first ten rows, then the rest on request. The export has them all, and the choice is kept.
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', acceptDownloads: true });
+    const small = await phone.newPage(); small.on('pageerror', (e) => errors.push(e.message));
+    await small.goto(`${base}/previsions`); await small.locator('[data-more-rows]').waitFor(); await settled(small);
+    const rows = small.locator('#app-main table.c-table', { has: small.locator('tr[data-rest]') }).locator('tbody tr'); const total = await rows.count();
+    const visible = () => small.locator('#app-main table.c-table tbody tr:visible').count();
+    assert.ok(total > 12 && await visible() === 10, `${await visible()} of ${total} rows shown at first`);
+    assert.match(await small.locator('[data-more-rows]').innerText(), new RegExp(`^Show ${total - 10} more rows \\(10 of ${total} shown\\)$`));
+    const [all] = await Promise.all([small.waitForEvent('download'), small.locator('.c-table-tools').getByRole('button', { name: /CSV/ }).first().click()]);
+    assert.equal(fs.readFileSync(await all.path(), 'utf8').trim().split('\r\n').length, total + 1, 'the export has the rows that are not shown');
+    await small.locator('[data-more-rows]').click(); assert.equal(await visible(), total); assert.equal(await small.locator('[data-more-rows]').isVisible(), false);
+    assert.equal(await small.evaluate(() => [...document.activeElement.parentElement.rows].indexOf(document.activeElement)), 10, 'focus on the first new row');
+    await small.evaluate(() => document.querySelector('#app-main a[data-link]').click()); await small.waitForFunction(() => location.pathname !== '/previsions'); await settled(small);
+    await small.goBack(); await small.waitForFunction(() => document.querySelectorAll('#app-main table.c-table tbody tr').length > 12); await settled(small);
+    assert.equal(await visible(), total, 'still unfolded when the page is displayed again');
+    await small.reload(); await small.locator('[data-more-rows]').waitFor(); await small.setViewportSize({ width: 1000, height: 844 });
+    assert.deepEqual([await visible(), await small.locator('[data-more-rows]').isVisible()], [total, false], 'a wider screen shows everything');
+    checks.push(`phone: 10 of ${total} rows, then all of them`);
     assert.deepEqual(errors, [], 'no JavaScript error');
     console.log(JSON.stringify({ ok: true, checks }, null, 2));
   } finally {

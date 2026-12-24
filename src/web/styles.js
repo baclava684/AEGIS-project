@@ -332,6 +332,7 @@ export const APP_CSS = `
     }
 
     /* Petit écran : un tableau trop large se lit ligne par ligne (classe posée par 92-table-export.js, seulement s'il déborde). */
+    .c-table-more { display:none; }
     @media (max-width: 640px) {
       .c-table--cards, .c-table--cards tbody { display:block; width:100%; }
       .c-table--cards thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
@@ -342,6 +343,8 @@ export const APP_CSS = `
       .c-table--cards tbody [data-label]::before { content:attr(data-label); display:block; margin-bottom:1px; font-family:var(--font-ui); font-size:12px; font-weight:400; color:var(--text-low); }
       .c-table--cards tbody [data-label]:empty { display:none; }
       .c-table--cards tbody .c-chip { white-space:normal; }
+      .c-table-more:not([hidden]) { display:flex; width:100%; justify-content:center; margin-top:10px; }
+      .c-table tbody tr[data-rest] { display:none !important; }
     }
 
     /* --- Graphiques --- */

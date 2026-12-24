@@ -41,6 +41,9 @@ async function audit(page, { families = null } = {}) {
   const cut = await page.evaluate(() => (window.innerWidth > 640 ? [] : [...document.querySelectorAll('.c-table-wrap:not(.c-month-grid) > table.c-table')].map((table) => table.parentElement).filter((wrap) => wrap.scrollWidth > wrap.clientWidth + 1)
     .map((wrap) => wrap.getAttribute('aria-label') || 'table')));
   if (cut.length) issues.push(`tables cut on a phone: ${cut.join(', ')}`);
+  const long = await page.evaluate(() => (innerWidth > 640 ? [] : [...document.querySelectorAll('table.c-table')].filter((table) => table.getBoundingClientRect().height > 2 * innerHeight
+    && [...table.tBodies].flatMap((body) => [...body.rows]).filter((row) => row.checkVisibility()).length > 12).map((table) => table.closest('section, .c-card')?.querySelector('h1, h2, h3')?.textContent.trim() || 'table')));
+  if (long.length) issues.push(`lists longer than two screens on a phone: ${long.join(', ')}`);
   await loadAxe(page);
   await page.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });
   const violations = await page.evaluate((tags) => window.axe.run(document, { runOnly: tags }).then((r) => r.violations.map((v) => `${v.id} (${v.impact}, ${v.nodes.length}): ${v.nodes.slice(0, 2).map((n) => n.target.join(' ')).join(' | ')}`)), WCAG);

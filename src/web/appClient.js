@@ -1988,7 +1988,7 @@
                 <td class="is-num">${f.outcome_price !== null ? `${fmt(f.outcome_price)}<br><span class="t-micro">${f.outcome_verified ? t('forecasts.attested') : t('forecasts.unverified')}</span>` : t('common.missing')}</td>
                 <td class="is-num">${f.error_pct !== null ? `${fmt(f.error_pct, 1)} %` : t('common.dash')}</td>
                 <td class="is-num">${f.outcome_verified && f.brier !== null ? fmt(f.brier, 3) : t('common.dash')}</td>
-                <td><span class="c-chip ${f.status === 'open' ? 'c-chip--estimation' : 'c-chip--fait'}">${esc(f.status)}</span>${reviewChip(f)}</td>
+                <td><span class="c-chip ${f.status === 'open' ? 'c-chip--estimation' : 'c-chip--fait'}">${storedLabel(f.status)}</span>${reviewChip(f)}</td>
               </tr>`).join('')}
             </tbody>
           </table>
@@ -2297,6 +2297,7 @@
     const consensusRows = consensusRes.consensus || [];
     const diagRows = diag.tickers || [];
     const featEntries = Object.entries(featPack.features || {});
+    const macroRegime = (regime) => t(`data.regime.${['constructive', 'late_cycle', 'stress', 'crisis'].includes(regime) ? regime : 'unknown'}`);
     const regimeChipClass = (r) => (r === 'constructive' ? 'c-chip--up' : r === 'crisis' ? 'c-chip--down' : r === 'unknown' ? 'c-chip--missing' : 'c-chip--warn');
     const scoreChipClass = (s) => (s >= 80 ? 'c-chip--up' : s >= 55 ? 'c-chip--warn' : 'c-chip--down');
     const allCompanies = companiesRes.companies || [];
@@ -2335,7 +2336,7 @@
       </section>
       <section class="c-card" aria-labelledby="data-features-title">
         <h2 id="data-features-title">${t('data.featuresTitle')}</h2>
-        <p style="margin:0 0 8px;"><span class="c-chip ${regimeChipClass(featPack.regime)}">${t(`data.regime.${['constructive', 'late_cycle', 'stress', 'crisis', 'unknown'].includes(featPack.regime) ? featPack.regime : 'unknown'}`)}</span> <span class="t-micro">${t('data.featuresRegime', { regime: esc(featPack.regime), obs: featPack.observed_count || 0, total: featPack.total_features || 0, pct: fmt(featPack.coverage_pct || 0, 0) })}</span></p>
+        <p style="margin:0 0 8px;"><span class="c-chip ${regimeChipClass(featPack.regime)}">${macroRegime(featPack.regime)}</span> <span class="t-micro">${t('data.featuresCoverage', { obs: featPack.observed_count || 0, total: featPack.total_features || 0, pct: fmt(featPack.coverage_pct || 0, 0) })}</span></p>
         ${featEntries.length ? `<div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));">${featEntries.map(([k, v]) => `<div style="border:1px solid var(--line-base);border-radius:6px;padding:8px;">
           <div class="t-micro">${t(`data.feat.${k}`)}</div>
           <div style="font-size:15px;font-weight:600;">${v ? `${fmt(v.value, v.unit === 'rate' ? 4 : v.unit === 'bps' ? 0 : 2)}${v.unit && v.unit !== 'rate' && v.unit !== 'index' ? ` ${esc(v.unit)}` : ''}` : t('common.dash')}</div>
@@ -5369,17 +5370,45 @@
     });
   }
 
+  // ---- Small screens: a list longer than two screens shows its first rows, and the rest on request ----
+  const FIRST_ROWS = 10; const MORE_ROWS = 50;
+  const rowsShown = new Map(); // by list: a page that refreshes itself keeps what was unfolded
+  const shortened = new WeakMap(); // table -> its last row and its button, to see that the content was replaced
+  function shortenTables(scope) {
+    if (!smallScreen?.matches) return;
+    [...scope.querySelectorAll('table.c-table')].forEach((table, index) => {
+      const rows = [...table.tBodies].flatMap((body) => [...body.rows]); const before = shortened.get(table);
+      if (before && before.last === rows.at(-1)) return;
+      before?.more.remove(); shortened.delete(table);
+      if (rows.length <= FIRST_ROWS + 2 || table.getBoundingClientRect().height <= 2 * window.innerHeight) return;
+      const list = `${location.pathname} ${index}`; const more = document.createElement('button');
+      more.type = 'button'; more.className = 'c-btn c-btn--ghost c-table-more'; more.setAttribute('data-more-rows', '');
+      // The rows stay in the page: the exports have them all, and a wider screen shows them.
+      const show = (count) => {
+        rows.forEach((row, i) => row.toggleAttribute('data-rest', i >= count)); more.hidden = count >= rows.length;
+        more.textContent = t('table.more', { n: Math.min(MORE_ROWS, rows.length - count), shown: count, total: rows.length });
+      };
+      let count = Math.min(rowsShown.get(list) ?? FIRST_ROWS, rows.length); show(count);
+      more.addEventListener('click', () => {
+        const next = rows[count]; count = Math.min(count + MORE_ROWS, rows.length); rowsShown.set(list, count); show(count);
+        next.tabIndex = -1; next.focus({ preventScroll: true }); // the keyboard and the screen reader go on from the first new row
+      });
+      (table.closest('.c-table-wrap') || table).after(more); shortened.set(table, { last: rows.at(-1), more });
+    });
+  }
+
   // Environnements sans MutationObserver (DOM minimal de test) : pas d'export, rendu inchangé.
   let enhanceScheduled = false;
+  const fitSmallScreen = () => { stackTables(root); shortenTables(root); };
   const scheduleFrame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
   if (root && typeof MutationObserver === 'function') {
     new MutationObserver(() => {
       if (enhanceScheduled) return;
       enhanceScheduled = true;
-      scheduleFrame(() => { enhanceScheduled = false; enhanceTables(root); stackTables(root); });
+      scheduleFrame(() => { enhanceScheduled = false; enhanceTables(root); fitSmallScreen(); });
     }).observe(root, { childList: true, subtree: true });
-    smallScreen?.addEventListener?.('change', () => stackTables(root)); // a phone that is turned, a window made narrower
-    root.addEventListener('toggle', () => stackTables(root), true); // a closed section has no width: its table is measured when it opens
+    smallScreen?.addEventListener?.('change', fitSmallScreen); // a phone that is turned, a window made narrower
+    root.addEventListener('toggle', fitSmallScreen, true); // a closed section has no width: its table is measured when it opens
   }
 
   // ===== src/web/client/95-navigation.js =====
