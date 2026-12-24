@@ -822,6 +822,7 @@ paths:
     get:
       summary: List of tracked companies
       parameters:
+        - { name: order, in: query, description: "followed: the watchlist first, then by symbol. By symbol otherwise", schema: { type: string, enum: [followed] } }
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:

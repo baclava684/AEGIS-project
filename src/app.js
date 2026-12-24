@@ -68,7 +68,13 @@ export async function runBootstrap({
       const openFcCount = db.prepare("SELECT COUNT(*) AS c FROM forecasts WHERE status = 'open'").get().c;
       if (openFcCount === 0 && config.appEnv !== 'production') {
         const tickers = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 AND EXISTS (SELECT 1 FROM quotes_daily q WHERE q.ticker = companies.ticker) ORDER BY ticker LIMIT 5').all();
-        for (const { ticker } of tickers) await pipeline.runForCompany(ticker);
+        for (const { ticker } of tickers) {
+          try { await pipeline.runForCompany(ticker); } catch (err) {
+            // One stock without a usable price (a computer whose clock is late, for example) must not prevent AEGIS from starting.
+            if (isVaultTrouble(err) || err?.statusCode !== 422) throw err;
+            logger?.warn(`No first forecast for ${ticker}`, { job: 'bootstrap', errorClass: 'transient', context: { ticker, error: err.message } });
+          }
+        }
       }
       const repCount = db.prepare('SELECT COUNT(*) AS c FROM weekly_reports').get().c;
       const actualCompanies = db.prepare('SELECT COUNT(*) AS c FROM companies').get().c;

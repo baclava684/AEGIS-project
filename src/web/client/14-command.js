@@ -44,7 +44,9 @@
     const pf = cc.portfolio;
     const locked = cc.portfolio_locked ? emptyState(t('cc.private'), '', `<a href="/admin" data-link class="c-btn c-btn--sm">${t('cc.loginToRead')}</a>`) : '';
     const r = regimePayload?.regime;
-    const alerts = cc.alerts.length ? `<ul class="c-list">${cc.alerts.map((a) => `<li class="c-list__row"><span class="c-status c-status--${a.level === 'critical' ? 'down' : a.level === 'warning' ? 'degraded' : 'info'}"><span class="c-status__dot"></span><span>${t(`alert.${a.code}`)}${a.detail ? `${t('common.colon')}${a.code === 'limit_breached' ? `${t(`rule.${a.detail}`)} ${val(a.observed, 1)} / ${fmt(a.limit, 0)}` : jobLabel(a.detail)}` : ''}</span></span><span class="t-micro">${a.at ? dateTimeFr(a.at) : ''}</span></li>`).join('')}</ul>` : `<div class="c-empty"><p>${t('cc.noAlerts')}</p></div>`;
+    const alertText = (a) => (a.code === 'stock_stopped' ? t('alert.stock_stopped', { ticker: esc(a.detail), date: dateFr(a.at) })
+      : `${t(`alert.${a.code}`)}${a.detail ? `${t('common.colon')}${a.code === 'limit_breached' ? `${t(`rule.${a.detail}`)} ${val(a.observed, 1)} / ${fmt(a.limit, 0)}` : jobLabel(a.detail)}` : ''}`);
+    const alerts = cc.alerts.length ? `<ul class="c-list">${cc.alerts.map((a) => `<li class="c-list__row"><span class="c-status c-status--${a.level === 'critical' ? 'down' : a.level === 'warning' ? 'degraded' : 'info'}"><span class="c-status__dot"></span><span>${alertText(a)}</span></span><span class="t-micro">${a.at && a.code !== 'stock_stopped' ? dateTimeFr(a.at) : ''}</span></li>`).join('')}</ul>` : `<div class="c-empty"><p>${t('cc.noAlerts')}</p></div>`;
     return `
       ${strip([
         { k: t('cc.engine'), v: s.running.length ? t('cc.running') : t(`cc.engine.${s.engine}`), n: t(`cc.engineNote.${s.data_mode === 'live' ? 'live' : 'local'}`), text: true },

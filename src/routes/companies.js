@@ -128,7 +128,7 @@ export async function handle(c) {
   if (method === 'GET' && pathname === '/api/v1/companies') {
     const pg = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
     const total = countRows(db, 'SELECT COUNT(*) AS c FROM companies');
-    const rows = db.prepare('SELECT * FROM companies ORDER BY ticker ASC LIMIT ? OFFSET ?').all(pg.limit, pg.offset);
+    const rows = db.prepare(`SELECT * FROM companies ORDER BY ${urlObj.searchParams.get('order') === 'followed' ? 'watchlist DESC, ' : ''}ticker ASC LIMIT ? OFFSET ?`).all(pg.limit, pg.offset);
     return sendJson(res, 200, { companies: rows, pagination: pageEnvelope(pg, total) });
   }
 

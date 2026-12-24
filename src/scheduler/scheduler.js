@@ -15,6 +15,7 @@ import { findClosingQuote, marketDate, hasVerifiedClose, hasVerifiedOutcome } fr
 import { ingestDiscordExport, pollDiscordBot, resolveDueDiscordForecasts } from '../engine/discordSync.js';
 import { nextRunAt, describeSchedule } from './calendar.js';
 import { degradedReasons } from './jobReasons.js';
+import { stoppedFollowed } from '../engine/stoppedStocks.js';
 
 function safeJobError(err) {
   if (err?.code === 'JOB_TIMEOUT') return 'Job timeout exceeded; still running, lock kept.';
@@ -294,22 +295,22 @@ export class JobScheduler {
         return { rows, degraded, details };
       },
       forecast_run: async () => {
-        const { rows, degraded, failed, missingLayers } = await this.#analyzeFollowed('forecast_run');
+        const { rows, degraded, failed, stopped, missingLayers } = await this.#analyzeFollowed('forecast_run');
         // Nothing worked: probably a general cause, so the whole job is tried again.
         if (failed.length && !rows) throw new Error('No forecast made (every stock failed).');
-        return { rows, degraded, details: { failed_tickers: failed, missing_layers: missingLayers } };
+        return { rows, degraded, details: { failed_tickers: failed, stopped_tickers: stopped, missing_layers: missingLayers } };
       },
       llm_analyze: async () => {
         // Analyse temps réel multi-actions en heures de marché : le pipeline déterministe
         // + enrichissement LLM multi-fournisseurs (rotation des clés gratuites).
         let llmDegraded = false;
         const llmProviders = this.pipeline.llm ? Object.keys(this.pipeline.llm.getHealth().sources) : [];
-        const { rows, degraded, failed, missingLayers } = await this.#analyzeFollowed('llm_analyze');
+        const { rows, degraded, failed, stopped, missingLayers } = await this.#analyzeFollowed('llm_analyze');
         if (llmProviders.length > 0 && this.pipeline.llm) {
           const llmHealth = this.pipeline.llm.getHealth();
           llmDegraded = llmHealth.overall !== 'ok';
         }
-        return { rows, degraded: degraded || llmDegraded, details: { tickers: rows, failed_tickers: failed, missing_layers: missingLayers, llm_providers: llmProviders, sources_down: llmDegraded ? this.pipeline.llm.getHealth().sourcesDown : [] } };
+        return { rows, degraded: degraded || llmDegraded, details: { tickers: rows, failed_tickers: failed, stopped_tickers: stopped, missing_layers: missingLayers, llm_providers: llmProviders, sources_down: llmDegraded ? this.pipeline.llm.getHealth().sourcesDown : [] } };
       },
       resolve_forecasts: async () => {
         const now = new Date();
@@ -463,7 +464,9 @@ export class JobScheduler {
 
   /** Analysis of each followed stock. One failure does not deprive the others, and the server answers between two stocks. */
   async #analyzeFollowed(job) {
-    const tickers = this.db.prepare('SELECT ticker FROM companies WHERE watchlist = 1').all().map((r) => r.ticker);
+    // A forecast made today from the price of several weeks ago would be published as if it were of today, and could never be judged.
+    const stopped = stoppedFollowed(this.db).map((stock) => stock.ticker);
+    const tickers = this.db.prepare('SELECT ticker FROM companies WHERE watchlist = 1').all().map((r) => r.ticker).filter((ticker) => !stopped.includes(ticker));
     const failed = []; const missingLayers = new Set(); let rows = 0; let degraded = false;
     for (const ticker of tickers) {
       await new Promise((resolve) => { setImmediate(resolve); });
@@ -476,7 +479,7 @@ export class JobScheduler {
         failed.push(ticker);
       }
     }
-    return { rows, degraded: degraded || failed.length > 0, failed, missingLayers: [...missingLayers].sort() };
+    return { rows, degraded: degraded || failed.length > 0 || stopped.length > 0, failed, stopped, missingLayers: [...missingLayers].sort() };
   }
 
   acquireLock(jobName, ttlMs = 120_000) {

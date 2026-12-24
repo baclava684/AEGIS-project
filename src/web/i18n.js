@@ -707,6 +707,7 @@ const FR = {
   'data.watchlistSector': 'Secteur',
   'data.watchlistActive': 'Suivi',
   'data.watchlistPaused': 'En pause',
+  'data.watchlistHidden': '{n} autres titres connus, non suivis, ne sont pas affichés.',
   'providers.backfillIncremental': 'Mise à jour incrémentale',
 
   'admin.role': 'Rôle',
@@ -2448,6 +2449,7 @@ const EN = {
   'data.watchlistSector': 'Sector',
   'data.watchlistActive': 'Tracked',
   'data.watchlistPaused': 'Paused',
+  'data.watchlistHidden': '{n} other known stocks, not followed, are not shown.',
   'providers.backfillIncremental': 'Incremental update',
 
   'admin.role': 'Role',
