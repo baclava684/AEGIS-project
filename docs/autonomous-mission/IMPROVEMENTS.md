@@ -43,7 +43,10 @@
 | Tests | The check of the fields presses one button of each kind on 37 pages | About 100 buttons, 1600 fields, stable over three rounds | 111 |
 | Frontend | Long lists on a phone | Analyses 20 screens to 5, overview 19 to 6, forecasts 17 to 5; the 37 pages of the demo 205 to 172 | 112 |
 | Reliability | Emptied database: said on the home page, its last good backup never deleted; a backup before each update of the structure; full disk recognised | Loss, alert and restore replayed from end to end; 26 ms for 14 backups at 164 MB | 113 |
-| Reliability | Missing notes folder: said, waited for, never replaced; the database still backed up | Folder removed and put back during a run: 260 notes, text of the user intact | 114 (open) |
+| Reliability | Missing notes folder: said, waited for, never replaced; the database still backed up | Folder removed and put back during a run: 260 notes, text of the user intact | 114 |
 | Reliability | Nightly copies of the notes: 14 days, 8 weeks, then one per month; an unfinished copy has another name | 82 MB of notes: 10 nights 816 MB (measured); after a year 32 copies instead of 365 (computed) | 115 (open) |
 | Frontend | Status page: the reason of every incomplete job, in the language of the page; jobs to check first | Demo data: 0 of 3 incomplete jobs explained before, 3 of 3 after | 116 |
 | Performance | Weekly validation of the forecasts: a date is checked from its digits; one function instead of ten copies | 498 stocks: 78.6 → 34.2 s, typical pause 155 → 67 ms, 21,925 rows identical | 117 |
+| Data | Prices of the days when AEGIS was off are collected | Off for three months: 42 sessions missing for ever → 0 | 118 |
+| Reliability | A database read by another program at start-up: wait instead of stopping | 8 failed starts of 40 → 0 of 80 | 119 |
+| Quantitative | Stock splits: prices, shares and judging of forecasts change together (ADR-041) | Split of 4 for 1: false loss of 2,570 EUR → none; band of the next forecasts −64/+83 % → −10/+9 % | 120 (open) |

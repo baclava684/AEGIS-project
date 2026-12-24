@@ -38,3 +38,7 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/frontend-job-reasons` (116) | `7804863` | 1107: 1106 pass, 1 skipped | 24/24 |
 | `improvement/performance-date-check` (117) | `cec53b4` | 1107: 1106 pass, 1 skipped | 24/24 |
 | the same, with `main` `47972e1` | `c67bdbb` | 1110: 1109 pass, 1 skipped | 24/24 |
+| `improvement/data-missing-sessions` (118) | `4e28009` | 1120: 1119 pass, 1 skipped | 24/24 on `7f2526c` |
+| `improvement/reliability-wait-for-lock` (119) | `d27f924` | 1117: 1116 pass, 1 skipped | 24/24 |
+| `improvement/quant-stock-splits` (120) | `2e8710c` | 1132: **1 failed** (a negative price got 404 instead of 400), corrected | 24/24 |
+| the same, corrected | `898f8c0` | 1132: 1131 pass, 1 skipped | 24/24 |

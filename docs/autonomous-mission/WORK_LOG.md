@@ -44,3 +44,4 @@
 - 03:10 Memory after a long run: no leak seen. A job "degraded" without a reason, met on the way: PR 116.
 - 03:21 Weekly validation twice as fast, PR 117. PR 116 green on every CI job, merged at 03:29.
 - 03:34 PR 117 green on every CI job, merged (`414c5e7`). To check at the next wake-up: the delivery of `414c5e7`.
+- 03:35 What happens when a stock splits: false loss, false fall, forecasts misjudged. On the way: sessions missing for ever after an absence (PR 118, merged), start-up stopped by a locked database (PR 119, merged). Splits: PR 120, for the owner. The owner merged PR 114 at 03:41.

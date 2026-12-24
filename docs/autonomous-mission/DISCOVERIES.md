@@ -70,3 +70,16 @@ Not measured: the collection from the live sources, and several real days. A fir
 47 % of the time went into checking that dates are real ones (`assertDate` 25 %, `isValidCivilDate` 15 %, `validDate` 6 %). Rejected: a cache of the dates (memory, and one more thing to clear), a worker thread (not needed at 34 s with pauses of 67 ms). What remains is spread thin: `hasVerifiedClose` 13 %, `quantile` 9 %.
 
 Two mistakes of measurement, corrected before publishing: the fingerprint of the results contained the duration of the run, so it changed at each run; the number of real days expected by the test was counted wrongly by hand (157,422 instead of 157,419).
+
+### Stock splits, simulated through the real code
+
+A provider divides the past prices after a split (Nvidia, 7 June 2024: 120.89 at Yahoo today, about 1,209 on that day). AEGIS re-read one month and kept the rest. Consequences and measures: ADR-041 in PR 120.
+
+- A protection already existed (`history_revised`), but it only saw a split within a month of the purchase. Correcting the prices alone would have woken it up and blocked the portfolio with no way out: prices, shares and forecasts had to go together.
+- Same principle as yfinance (Apache-2.0), already followed by the project: detect, never repair a price. Rejected: multiplying the stored prices; dividing the figures of published forecasts.
+
+### A red check that was a real defect
+
+`verify` failed on PR 118 in a test that has nothing to do with it (search killed halfway). First hypothesis: PR 117 made the search too fast to be killed. Measured: wrong, the window is 5 s before and after. The measurement showed the real cause: 8 starts of 40 stopped with "database is locked", because the waiting time was asked after the first lock (PR 119).
+
+A delivery took 19 minutes instead of 4: downloading Chromium lasted 17 minutes on GitHub's side. Nothing to correct.
