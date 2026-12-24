@@ -15,6 +15,9 @@
     if (['emergency_shutdown', 'simulation_suspended'].includes(reason)) return t(`rule.${reason}`);
     return ORDER_REASONS.has(reason) ? t(`orderReason.${reason}`) : esc(reason);
   };
+  /** Dividends of the shares held that the portfolio could not count, and why. */
+  const heldBackDividends = (list) => (list?.length ? `<div class="c-card" role="note"><strong>${t('sim.heldTitle')}</strong>${list.slice(0, 5).map((d) => `<p class="t-micro" style="margin:0;">${t(`sim.held.${d.reason}`, {
+    ticker: esc(d.ticker), date: dateFr(d.ex_date), amounts: d.sources.map((s) => esc(`${perShare(s.amount)} ${s.currency ?? ''}`.trim())).join(' · ') })}</p>`).join('')}</div>` : '');
   /** Détail d'un événement de risque : « buy 900 AIR.PA — risk:cash » devient lisible, le reste est échappé tel quel. */
   const eventDetail = (detail) => {
     const m = /^(buy|sell) (\d+) (\S+) — (.+)$/.exec(detail || '');
@@ -64,6 +67,7 @@
           n: [t('sim.costsNote', { n: pf.costs.fills, tax: `${val(pf.costs.taxes)} ${cur}` }), pf.costs.purchases_without_tax ? t('sim.untaxed', { n: pf.costs.purchases_without_tax }) : '', pf.costs.tax_list_outdated ? t('sim.taxListOutdated') : ''].filter(Boolean).join('<br>') },
         { k: t('sim.dividends'), v: `${val(pf.dividends)} ${cur}`, n: pf.reconciliation.ok ? t('sim.reconciled') : `<span class="t-down">${t('sim.notReconciled')}</span>` },
       ])}
+      ${heldBackDividends(pf.dividends_held_back)}
       ${overview ? `<div class="c-asym">
         ${panel(t('sim.curve'), equityPoints.length > 1 ? viz({ label: t('sim.curve'), height: 240, digits: 0, series: [{ name: t('sim.curve'), color: 'var(--info)', points: equityPoints, area: true }] }) : `<p>${t('sim.curveEmpty')}</p>`, { tag: kindTag('simulated') })}
         ${equityPoints.length > 1 ? panel(t('sim.drawdownCurve'), viz({ label: t('sim.drawdownCurve'), height: 240, digits: 2, unit: ' %', zero: true, series: [{ name: t('sim.drawdown'), color: 'var(--down)', points: pf.curve.map((p) => [p.date, -p.drawdown_pct]), area: true }] }), { tag: kindTag('simulated'), link: seeLink('/risque') }) : ''}

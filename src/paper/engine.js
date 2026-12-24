@@ -18,6 +18,7 @@ import { zonedParts } from '../scheduler/calendar.js';
 import { assessExposure, drawdownPct, evaluateOrder, protectionFor } from '../risk/engine.js';
 import { currentPolicy } from '../risk/policy.js';
 import { marketFacts } from '../risk/marketFacts.js';
+import { dueDividends } from './dividends.js';
 import { OPEN_STATES, recordEvent, transition } from './orders.js';
 import { appliedSplits, priceToday, sharesFrom } from './splits.js';
 import { inTransaction } from '../db/transaction.js';
@@ -364,21 +365,16 @@ function applyFill(db, pf, order, bar, session, policy, volumeUsed, at) {
 
 /**
  * Dividendes simulés, crédités bruts à la date de détachement sur la quantité détenue avant ce jour.
- * @param {Database} db @param {PortfolioRow} pf @param {string} session @param {string} at
+ * @param {Database} db @param {PortfolioRow} pf @param {string} session
  */
-function creditDividends(db, pf, session, at) {
-  const rows = db.prepare(`SELECT d.id, d.ticker, d.ex_date, d.amount, d.currency, d.source FROM dividends d
-    WHERE d.ex_date > ? AND d.ex_date <= ? AND d.amount > 0
-      AND d.ticker IN (SELECT DISTINCT ticker FROM paper_fills WHERE portfolio_id = ?)
-      AND NOT EXISTS (SELECT 1 FROM paper_dividends x WHERE x.portfolio_id = ? AND x.dividend_id = d.id)`).all(pf.start_date, session, pf.id, pf.id);
-  for (const d of /** @type {Array<Pick<import('../db/rows.js').DividendRow, 'id' | 'ticker' | 'amount' | 'currency' | 'source'> & { ex_date: string }>} */ (rows)) {
-    if (d.currency !== pf.currency || isUntrustedSource(d.source)) continue;
-    const held = /** @type {FillRow[]} */ (db.prepare('SELECT * FROM paper_fills WHERE portfolio_id = ? AND ticker = ? AND session_date < ? ORDER BY session_date, rowid').all(pf.id, d.ticker, d.ex_date));
-    const quantity = sharesFrom(held, appliedSplits(db, pf.id, d.ticker).filter((split) => split.ex_date <= d.ex_date));
-    if (!(quantity > 0)) continue;
-    const amount = cents(quantity * d.amount);
-    db.prepare('INSERT INTO paper_dividends (portfolio_id, dividend_id, ticker, ex_date, quantity, amount) VALUES (?, ?, ?, ?, ?, ?)').run(pf.id, d.id, d.ticker, d.ex_date, quantity, amount);
-    pf.cash = cents(pf.cash + amount);
+function creditDividends(db, pf, session) {
+  const insert = db.prepare('INSERT INTO paper_dividends (portfolio_id, dividend_id, ticker, ex_date, quantity, amount) VALUES (?, ?, ?, ?, ?, ?)');
+  for (const { ticker, ex_date: exDate, quantity, payments } of dueDividends(db, pf, session)) {
+    for (const payment of payments) {
+      const amount = cents(quantity * payment.amount);
+      insert.run(pf.id, payment.id, ticker, exDate, quantity, amount);
+      pf.cash = cents(pf.cash + amount);
+    }
   }
 }
 
@@ -387,7 +383,7 @@ const errorName = (err) => String((err instanceof Error && 'code' in err && err.
 
 /** @param {Database} db @param {PortfolioRow} pf @param {string} session @param {RiskPolicy} policy @param {string} at */
 function processSession(db, pf, session, policy, at) {
-  creditDividends(db, pf, session, at);
+  creditDividends(db, pf, session);
   /** @type {Map<string, number>} */
   const volumeUsed = new Map();
   // Ventes d'abord (elles libèrent du risque), puis achats, dans l'ordre d'arrivée.
@@ -562,6 +558,8 @@ export function portfolioReport(db, { now = new Date(), curveLimit = 1300 } = {}
     costs: { fees: cents(costs.fees), taxes: cents(costs.taxes), slippage: cents(costs.slippage), fills: costs.fills, purchases_without_tax: costs.untaxed,
       tax_list_outdated: purchaseTaxListOutdated(marketDate(now, TIMEZONE)) },
     dividends: cents(dividends),
+    // Never counted in silence, nor left out in silence: the page says which ones and why.
+    dividends_held_back: dueDividends(db, pf, pf.last_session).filter((due) => due.reason).map(({ ticker, ex_date, reason, sources }) => ({ ticker, ex_date, reason, sources })),
     splits: db.prepare('SELECT ticker, ex_date, ratio, quantity_before, quantity_after, cash FROM paper_splits WHERE portfolio_id = ? ORDER BY ex_date DESC LIMIT 20').all(pf.id),
     exposure: assessExposure({ policy, portfolio: view }),
     policy_version: version,
