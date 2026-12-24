@@ -85,3 +85,4 @@
 | Security | MCP: the key is checked at each call; private notes only with `read:vault` | A revoked key worked until the server was restarted → stops at the next call | 153 |
 | Performance | Forecasts page: only what it shows | 2,295 → 88 kB, same text | 158 |
 | Data | European report without figures downloaded once in three months | Every day, 20 MB each | 159 |
+| Performance | Resolved forecasts read once, latest decision searched once per stock | 48 stocks, eleven months: home page 1,593 → 109 ms, Forecasts page 1,586 → 156 ms, forecasts of an evening 39.6 → 5.9 s; command center 385 → 17 ms with 8 stocks | 160 |

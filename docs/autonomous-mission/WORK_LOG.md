@@ -107,3 +107,6 @@
 - 14:36 New calibration checked through the real path of the application on the simulated data: no shift of the median, band from all stocks.
 - 14:34 Forecasts page: PR 158. European reports downloaded again every day: PR 159; the source does not answer from here, so the number of real reports concerned is unknown.
 - 14:45 PR 159 merged (`dba68e0`), delivered with 158, which the reviewing session had merged. My waiting script for 158 waited for itself: about twenty minutes lost. `merge.sh` refused correctly, since the pull request was already closed.
+- 15:04 Check-in. Weekly validation of strategies profiled: 12 to 16 s from the first month, 13 ms of freeze at most, does not grow. Nothing to do.
+- 15:05 The simulated base with six times as many stocks (48): 1.6 s without any answer at each visit of the home page, 40 s for the forecasts of an evening. Resolved forecasts read and checked again each time; latest decision searched once per decision ever made. PR 160: 109 ms and 5.9 s, results identical on two bases at three dates.
+- 15:12 The full suite found what my comparison had not: a change made without a new date was not seen. Every number read now counts. A new test skipped itself because of my own guard: corrected.
