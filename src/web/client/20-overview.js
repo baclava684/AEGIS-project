@@ -125,7 +125,7 @@
       <div style="display:grid;gap:22px;">
         <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;">
           <div>
-            <span class="t-micro">${storedLabel(c.sector)} · ISIN ${esc(c.isin || t('common.na'))} · ${t('company.relatedNotes', { n: data.vault_context.total_related_notes })}</span>
+            <span class="t-micro">${storedLabel(c.sector)} · ISIN ${esc(c.isin || t('common.na'))} · ${data.vault_context ? t('company.relatedNotes', { n: data.vault_context.total_related_notes }) : t('company.notesUnavailable')}</span>
             <h1>${esc(c.ticker)} — ${esc(c.name)}</h1>
           </div>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
@@ -210,7 +210,7 @@
             ${risks.map((r) => `<div style="font-size:13px;"><strong>${esc(r.description)}</strong><br><span class="t-micro">${t('company.probability')} ${Number.isFinite(r.probability) ? `${Math.round(r.probability * 100)} %` : t('company.notEstimated')} · ${t('company.impact')} ${storedLabel(r.impact)}</span></div>`).join('') || t('common.missing')}
           </div>
           <div class="c-card">
-            <div class="c-card__label">${t('company.lessons', { n: data.vault_context.counts.lessons })}</div>
+            <div class="c-card__label">${t('company.lessons', { n: data.vault_context?.counts.lessons ?? data.lessons.length })}</div>
             ${data.lessons.map((l) => `<div style="font-size:13px;"><span class="t-micro">${esc(l.date)} · ${storedLabel(l.responsible_layer)}</span><p>${esc(l.description)}</p></div>`).join('') || `<p style="font-size:13px;">${t('company.noLessons')}</p>`}
           </div>
         </div>

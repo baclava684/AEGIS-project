@@ -169,15 +169,15 @@ test('Opérations : restauration différée appliquée une seule fois, base pré
     const snapshot = await backupDatabase(db, path.join(config.vaultBackupDir, 'sqlite'));
     db.exec("UPDATE marker SET v = 'après'");
     closeDatabase(db);
-    assert.equal(applyPendingRestore(config), null);
+    assert.equal(await applyPendingRestore(config), null);
     assert.throws(() => stagePendingRestore(config, '../live.db'), (err) => err.statusCode === 400);
     stagePendingRestore(config, path.basename(snapshot.path), { actor: 'test' });
     assert.equal(readPendingRestore(config).snapshot, path.basename(snapshot.path));
-    const outcome = applyPendingRestore(config);
+    const outcome = await applyPendingRestore(config);
     assert.equal(outcome.applied, true, outcome.error);
     assert.ok(fs.existsSync(path.join(tmp, outcome.previous)));
     assert.equal(readPendingRestore(config), null);
-    assert.equal(applyPendingRestore(config), null);
+    assert.equal(await applyPendingRestore(config), null);
     db = openDatabase(config.dbPath);
     assert.equal(db.prepare('SELECT v FROM marker').get().v, 'avant');
     closeDatabase(db);

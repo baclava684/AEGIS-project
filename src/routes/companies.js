@@ -8,6 +8,7 @@ import { readJsonBody, parsePagination, pageEnvelope, countRows } from '../http/
 import { sendJson } from '../http/responses.js';
 import { publicForecast } from '../http/serializers.js';
 import { latestNotes } from '../vault/companyContext.js';
+import { isVaultTrouble } from '../vault/trouble.js';
 
 /**
  * Lit la dernière étude Alpha158 (`alpha158-ic-AAAA-MM-JJ.json`) et extrait la position d'une
@@ -50,11 +51,33 @@ function withoutNotes(context) {
   return { ...Object.fromEntries(Object.entries(context).map(([key, value]) => [key, Array.isArray(value) ? value.map(strip) : value])), vault_path: null };
 }
 
+/** Notes of a company, or null when they cannot be read (folder unplugged, Obsidian closed): prices and forecasts are shown all the same. */
+async function notesOf(vault, ticker, mayRead) {
+  try {
+    const context = latestNotes(await vault.getCompanyContext(ticker));
+    return mayRead ? context : withoutNotes(context);
+  } catch (err) { if (!isVaultTrouble(err)) throw err; return null; }
+}
+
 /** First day of a chart, counted from the last price and not from today: a delisted stock, or a computer switched off for months, would have an empty chart. */
 function rangeStart(db, ticker, days, today) {
   if (days === null) return '0000-01-01';
   const last = db.prepare('SELECT MAX(date) AS d FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0').get(ticker, today).d ?? today;
   return new Date(Date.parse(`${last}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
+}
+
+async function analyze({ req, res, ctx, security, authorizeWrite }, ticker) {
+  const principal = authorizeWrite(req, res, 'write:analyses');
+  if (!principal) return true;
+  const body = await readJsonBody(req);
+  let result;
+  try { result = await ctx.pipeline.runForCompany(ticker, { horizon: body.horizon || '3M' }); }
+  catch (err) {
+    if (!isVaultTrouble(err)) throw err;
+    return sendJson(res, 503, { error: 'No analysis for now: it starts by reading your notes, and they cannot be read (folder missing, or Obsidian closed).' });
+  }
+  security.audit({ actor: principal.actor, action: 'run_analysis', resource: ticker, correlationId: result.artifacts.correlation_id });
+  return sendJson(res, 201, { ...result, vaultContext: latestNotes(result.vaultContext) });
 }
 
 /** Sociétés, aperçu global, historique OHLCV, graphiques et déclenchement de l’analyse. */
@@ -180,8 +203,7 @@ export async function handle(c) {
       .map((f) => publicForecast(f));
     const recommendations = db.prepare('SELECT * FROM recommendations WHERE ticker = ? AND julianday(created) <= julianday(?) ORDER BY julianday(created) DESC LIMIT 10').all(ticker, now.toISOString());
     const lessons = db.prepare('SELECT * FROM lessons WHERE ticker = ? ORDER BY date DESC').all(ticker);
-    const context = latestNotes(await ctx.vault.getCompanyContext(ticker));
-    const vault_context = canReadPrivate(req, 'read:vault') ? context : withoutNotes(context);
+    const vault_context = await notesOf(ctx.vault, ticker, canReadPrivate(req, 'read:vault'));
     return sendJson(res, 200, { company, quotes, earnings, dividends, forecasts, recommendations, lessons, vault_context, intelligence: /^[A-Za-z0-9.^_-]{1,24}$/.test(ticker) ? crossReference(db, ticker, { asOf: today }) : null });
   }
 
@@ -208,14 +230,6 @@ export async function handle(c) {
 
   // Trigger company analysis pipeline (vault read → 7 layers → forecast → reco → persist)
   const analyzeMatch = pathname.match(/^\/api\/v1\/companies\/([^/]+)\/analyze$/);
-  if (method === 'POST' && analyzeMatch) {
-    const principal = authorizeWrite(req, res, 'write:analyses');
-    if (!principal) return true;
-    const ticker = decodeURIComponent(analyzeMatch[1]);
-    const body = await readJsonBody(req);
-    const result = await ctx.pipeline.runForCompany(ticker, { horizon: body.horizon || '3M' });
-    security.audit({ actor: principal.actor, action: 'run_analysis', resource: ticker, correlationId: result.artifacts.correlation_id });
-    return sendJson(res, 201, { ...result, vaultContext: latestNotes(result.vaultContext) });
-  }
+  if (method === 'POST' && analyzeMatch) return analyze(c, decodeURIComponent(analyzeMatch[1]));
   return false;
 }

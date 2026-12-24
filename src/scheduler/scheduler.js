@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { installJobWriteFence, runWithJobLease } from './writeFence.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { backupDatabase, pruneBackups, verifyRestoreAside } from '../db/backup.js';
+import { backupDatabase, compressBackups, pruneBackups, verifyRestoreAside } from '../db/backup.js';
 import { newCorrelationId } from '../logger.js';
 import { resolveForecast, recalibrateWeights, computeCalibrationScorecard } from '../engine/learning.js';
 import { generateWeeklyReport } from '../engine/weeklyReport.js';
@@ -395,11 +395,13 @@ export class JobScheduler {
           throw err;
         }
         const retention = pruneBackups(sqliteDir, { keepLast: this.config?.sqliteBackupRetention ?? 14, protect: database.path });
+        const older = await compressBackups(sqliteDir);
+        const saved = { ...database, restore_test: restoreTest, retention, older };
         // The notes folder is gone: the database is saved all the same. A failure would start the job again, and use up the kept backups.
-        if (this.vault.getStatus?.().missing) return { rows: 1, degraded: true, details: { database: { ...database, restore_test: restoreTest, retention }, vault: { created: false, skipped: 'folder_missing' } } };
+        if (this.vault.getStatus?.().missing) return { rows: 1, degraded: true, details: { database: saved, vault: { created: false, skipped: 'folder_missing' } } };
         const gitRes = await this.vault.gitBackup();
         const snap = await this.vault.createSnapshot();
-        return { rows: gitRes.files + (snap.created ? 1 : 0) + 1, degraded: !snap.created, details: { database: { ...database, restore_test: restoreTest, retention }, vault: snap, git: gitRes } };
+        return { rows: gitRes.files + (snap.created ? 1 : 0) + 1, degraded: !snap.created, details: { database: saved, vault: snap, git: gitRes } };
       },
       integrity_check: async () => {
         const report = await this.vault.integrityCheck();
