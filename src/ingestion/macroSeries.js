@@ -124,8 +124,11 @@ export function seriesUrl(series, { since = null, baseUrls = BASE_URLS, areas: a
   throw new Error(`Unknown macro provider: ${series.provider}`);
 }
 
+/** Node adds `Accept-Language: *` to a request that names no language, and the OECD answers "500 Internal server error" to it (seen on 2026-12-24), unless its cache already has the answer. */
+export const OECD_HEADERS = Object.freeze({ 'Accept-Language': 'en' });
+
 function headersFor(series) {
-  if (series.provider === 'oecd') return { Accept: 'application/vnd.sdmx.data+csv' };
+  if (series.provider === 'oecd') return { Accept: 'application/vnd.sdmx.data+csv', ...OECD_HEADERS };
   if (series.provider === 'eurostat') return { Accept: 'application/json' };
   return { Accept: 'text/csv' };
 }

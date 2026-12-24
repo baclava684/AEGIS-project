@@ -68,3 +68,9 @@ test('The late calls of a collector that was stopped are not blamed on the next 
   assert.ok(slow.calls.every((c) => c.url.startsWith('slow')));
   assert.ok(next.calls.every((c) => c.url === 'next'), JSON.stringify(next.calls));
 });
+
+test('An internal error that is still there after the pause is a request that the source does not accept', async () => {
+  const collect = (...statuses) => async () => { const status = statuses.shift(); noteCall(call('a', status)); return status === 200 ? { items: [1], sourcesDown: [] } : { items: [], sourcesDown: ['a'] }; };
+  const outcomes = await probeSources({ oecd: collect(500, 500), passing: collect(500, 200), maintenance: collect(503, 503), then_closed: collect(500, 503) }, { wait: async () => {} });
+  assert.deepEqual(outcomes.map((o) => o.state), ['changed', 'ok', 'unavailable', 'unavailable']);
+});
