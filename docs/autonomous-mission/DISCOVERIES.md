@@ -83,3 +83,7 @@ A provider divides the past prices after a split (Nvidia, 7 June 2024: 120.89 at
 `verify` failed on PR 118 in a test that has nothing to do with it (search killed halfway). First hypothesis: PR 117 made the search too fast to be killed. Measured: wrong, the window is 5 s before and after. The measurement showed the real cause: 8 starts of 40 stopped with "database is locked", because the waiting time was asked after the first lock (PR 119).
 
 A delivery took 19 minutes instead of 4: downloading Chromium lasted 17 minutes on GitHub's side. Nothing to correct.
+
+### Access rights, every documented route called
+
+146 routes, without a key, with a read-only key, and with the key of another analyst: no flaw. 50 routes can be read without a key, which `SECURITY.md` documents. Kept as a test in PR 121. First attempt misleading: with an identifier of the wrong shape, ten routes answered 404 or 400 before looking at the key.

@@ -38,6 +38,7 @@
 | [118](https://github.com/baclava684/AEGIS-project/pull/118) | Collect the prices missed while AEGIS was off | Merged, `12c8e09` |
 | [119](https://github.com/baclava684/AEGIS-project/pull/119) | Wait for a locked database at start-up instead of stopping | Merged, `4bf170e` |
 | [120](https://github.com/baclava684/AEGIS-project/pull/120) | Stock splits: prices, simulated portfolio and forecasts change together | Open, for the owner |
+| [121](https://github.com/baclava684/AEGIS-project/pull/121) | Test: no route that writes answers without a key, or with a read-only key | Open; to merge when every CI job is green |
 
 Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 
