@@ -53,7 +53,7 @@
     const equityPoints = pf.curve.map((p) => [p.date, p.equity]);
     const orders_ = view === 'orders'; const overview = view === 'overview';
     root.innerHTML = `<div class="l-stack">
-      ${pageHeader(t('sim.kicker', { date: pf.last_session ? t('cc.asOf', { date: dateFr(pf.last_session) }) : '' }), view === 'exposure' ? t('nav.exposure') : orders_ ? t('nav.simulation') : esc(pf.name), writer && !orders_ ? '' : writer ? `<button type="button" class="c-btn c-btn--sm" id="sim-process">${t('sim.process')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" id="sim-archive">${t('sim.archive')}</button>` : `<a href="/admin" data-link class="c-btn c-btn--ghost c-btn--sm">${t('cc.loginToAct')}</a>`)}
+      ${pageHeader(t('sim.kicker', { date: pf.last_session ? t('cc.asOf', { date: dateFr(pf.last_session) }) : '' }), view === 'exposure' ? t('nav.exposure') : orders_ ? t('nav.simulation') : storedLabel(pf.name), writer && !orders_ ? '' : writer ? `<button type="button" class="c-btn c-btn--sm" id="sim-process">${t('sim.process')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" id="sim-archive">${t('sim.archive')}</button>` : `<a href="/admin" data-link class="c-btn c-btn--ghost c-btn--sm">${t('cc.loginToAct')}</a>`)}
       ${pf.protection.state !== 'active' ? `<div class="c-card" role="alert" style="border-color:var(--down);"><strong>${t(`risk.protection.${pf.protection.state}`)}</strong><span>${esc(pf.protection.reason || '')}</span></div>` : ''}
       ${strip([
         { k: t('sim.equity'), v: `${val(pf.equity, 0)} ${cur}`, n: kindTag('simulated') },

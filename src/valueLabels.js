@@ -1,3 +1,5 @@
+import { STORED_TEXTS } from './storedTexts.js';
+
 /**
  * Display labels of the values stored in French in SQLite, the vault and the configuration (actions, statuses, regimes,
  * layers, sectors). The stored value never changes: only its display is translated. Format: value → [French, English].
@@ -69,6 +71,7 @@ export const VALUE_LABELS = Object.freeze({
   incomplet: ['incomplet', 'incomplete'],
   published: ['publié', 'published'],
   rejected: ['rejeté', 'rejected'],
+  ...STORED_TEXTS,
 });
 
 /** English label of a stored value, or the value itself when it has none. */

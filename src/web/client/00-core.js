@@ -51,6 +51,13 @@
   // Display label of a value stored in French (action, status, sector…): translated when known, shown as is otherwise.
   const storedText = (value) => (I18N[locale] || {})[`value.${value}`] ?? value ?? '';
   const storedLabel = (value) => esc(storedText(value));
+  /** Name of a macroeconomic indicator: known whole, or made of a known name and a pair of currencies or a country. */
+  const indicatorLabel = (name) => {
+    const [, pair] = /^([A-Z]{3}\/[A-Z]{3}) rate$/.exec(name) || [];
+    const [, base, area] = /^(.+) \(([A-Z]{2,5})\)$/.exec(name) || [];
+    if (pair) return t('macro.fxRate', { pair });
+    return area && storedText(name) === name ? `${storedLabel(base)} (${area})` : storedLabel(name);
+  };
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // The only way to link to another site. An address without credentials, in https (or http on request), and on one of `hosts` when they are known.
   // `label` is HTML, already escaped. Otherwise `otherwise` is shown: an address that is not usable never becomes a link.

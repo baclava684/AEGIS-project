@@ -105,7 +105,7 @@
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('dividends.tabCalendar')}"><table class="c-table">
           <thead><tr><th>${t('dividends.colCompany')}</th><th class="is-num">${t('dividends.colAmount')}</th><th>${t('dividends.colExDate')}</th><th>${t('dividends.colPayDate')}</th><th>${t('dividends.colAnnounce')}</th><th>${t('dividends.colRecord')}</th><th>${t('dividends.colStatus')}</th><th>${t('dividends.colSource')}</th></tr></thead>
           <tbody>${calendarRows}</tbody></table></div>
-        <div class="c-card">${events.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}</div>
+        <div class="c-card">${events.warnings.map((w) => `<p>${storedLabel(w)}</p>`).join('')}</div>
       </section>
       <section role="tabpanel" id="div-panel-month" aria-labelledby="div-tab-month" ${tab === 'month' ? '' : 'hidden'} style="display:grid;gap:12px;">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
@@ -125,7 +125,7 @@
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('dividends.tabYields')}"><table class="c-table">
           <thead><tr><th>${t('dividends.colCompany')}</th><th class="is-num">${t('dividends.colYield')}</th><th>${t('dividends.colCalc')}</th><th>${t('dividends.colFrequency')}</th><th>${t('dividends.colFlags')}</th><th>${t('dividends.colSustainability')}</th></tr></thead>
           <tbody>${yieldRows}</tbody></table></div>
-        <div class="c-card">${yields.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}</div>
+        <div class="c-card">${yields.warnings.map((w) => `<p>${storedLabel(w)}</p>`).join('')}</div>
       </section>
     </section>`;
     const tabs = [...root.querySelectorAll('[role="tab"]')];
