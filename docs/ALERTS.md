@@ -22,7 +22,8 @@ history.
 - Each trigger keeps the two compared observations, their source, the close attestation,
   the gap in days, the parameters and the explicit statement that no cause is attributed.
 - Isolation: rules and triggers belong to the API key that creates them; another key gets 404.
-- `evaluate_alerts` job (every 5 min, 09:05–18:00 on weekdays) and manual evaluation limited to 6/min.
+- `evaluate_alerts` job (every 5 min, 07:00–23:00 every day) and manual evaluation limited to 6/min. The closes of the
+  day are collected at 18:45: an alert on today's session arrives the same evening.
 - `/api/v1/alerts/*` API (7 routes, `openapi.yaml`), `/alertes` page ("Signals" group), FR/EN.
 
 ## Extension: insider filings (migration 018)
@@ -97,7 +98,7 @@ correction of an earlier price does not rewrite an already recorded trigger.
   (+10%, −6%, volume × 5, crossing), demo excluded, deduplication, old data,
   insufficient history, read/write/mark-as-read isolation, cascading deletion, limit of 50
   rules; API 401/403/404, ownership by key, session CSRF, audit, page served.
-- Tests 11 and 13: 18 jobs, window of the new job (Saturday → Monday 09:05).
+- Tests 11 and 13: 18 jobs, window of the new job.
 - `tests/browser/alerts.cjs` on an isolated instance (`fixture:browser-check` prices, not real): invitation to
   sign in without a session, fields by type, creation, evaluation (AIR.PA +6% and MC.PA −6%
   trigger, ASML.AS +1% does not), re-evaluation with no duplicate, mark as read, unconfirmed deletion with no

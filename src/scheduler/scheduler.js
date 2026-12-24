@@ -60,7 +60,8 @@ export const JOB_SPECS = [
   { name: 'paper_process', schedule: { dailyAt: '19:20', days: [1, 2, 3, 4, 5] }, timeoutMs: 120_000, window: '19:20 CET business days (simulation)', retries: 2 },
   { name: 'intelligence_refresh', schedule: { dailyAt: '19:35', days: [1, 2, 3, 4, 5] }, timeoutMs: 5 * 60_000, window: '19:35 CET business days', retries: 1 },
   { name: 'strategy_validation', schedule: { weeklyAt: { weekday: 0, at: '20:40' } }, timeoutMs: 15 * 60_000, window: 'Sunday 20:40', retries: 1 },
-  { name: 'evaluate_alerts', schedule: { everyMs: 5 * 60_000, days: [1, 2, 3, 4, 5], from: '09:05', to: '18:00' }, timeoutMs: 30_000, window: '09:05-18:00 CET business days', retries: 2 },
+  // Well after the collection of the closes (18:45) and of the publications (until 22:00): otherwise an alert on the session of a Friday arrives on Monday. A few milliseconds each time.
+  { name: 'evaluate_alerts', schedule: { everyMs: 5 * 60_000, from: '07:00', to: '23:00' }, timeoutMs: 30_000, window: '07:00-23:00 CET, every 5 min', retries: 2 },
 ];
 
 /** Beyond this delay, a timer did not fire late because AEGIS was busy: the computer was asleep. */
