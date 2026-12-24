@@ -194,9 +194,9 @@ export function hasMissingSessions(db, ticker, today) {
 /**
  * Persistance idempotente (clé ticker + date). Une barre déjà attestée garde son attestation tant que
  * la clôture ne change pas ; une révision de clôture retire l'attestation puis la réappose si la règle
- * l'accepte encore.
+ * l'accepte encore. `alsoWrite` : écrit dans la même transaction, tout ou rien.
  */
-export function persistQuoteHistory(db, bars, { now = new Date() } = {}) {
+export function persistQuoteHistory(db, bars, { now = new Date(), alsoWrite = null } = {}) {
   const stamp = now.toISOString();
   const stmt = db.prepare(`
     INSERT INTO quotes_daily (id, ticker, date, open, high, low, close, volume, adj_close, source, schema_version, created, updated, close_verified_at, close_verification)
@@ -224,6 +224,7 @@ export function persistQuoteHistory(db, bars, { now = new Date() } = {}) {
         row.volume ?? null, row.adj_close ?? null, row.source, stamp, stamp, row.close_verified_at ?? null, row.close_verification ?? null);
       written += 1;
     }
+    alsoWrite?.();
     db.exec('COMMIT');
   } catch (err) {
     db.exec('ROLLBACK');

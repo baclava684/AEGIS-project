@@ -14,6 +14,7 @@ import { rankQuoteSources, computeQuoteConsensus, persistQuoteConsensusResult, S
 import { recordProviderCall } from './providerMetrics.js';
 import { webAddress } from './webAddress.js';
 import { staleSeries } from './staleSeries.js';
+import { measureRestatement, persistRestatedHistory } from './restatement.js';
 
 function toArray(value) {
   if (Array.isArray(value)) return value;
@@ -881,12 +882,19 @@ export class IngestionService {
     const one = async (ticker) => {
       const stored = count.get(ticker);
       const today = marketDate(new Date(), marketSchedule(ticker)?.timezone || 'Europe/Paris');
-      const reason = (marketSchedule(ticker) ? stored.verified : stored.n) < 200 ? 'first_history' : hasMissingSessions(this.db, ticker, today) ? 'missing_sessions' : null;
-      const history = await this.adapters[name](ticker, { range: reason ? '10y' : '1mo' });
-      const result = persistQuoteHistory(this.db, history.bars);
+      let reason = (marketSchedule(ticker) ? stored.verified : stored.n) < 200 ? 'first_history' : hasMissingSessions(this.db, ticker, today) ? 'missing_sessions' : null;
+      let history = await this.adapters[name](ticker, { range: reason ? '10y' : '1mo' });
+      const restatement = measureRestatement(this.db, ticker, history.bars);
+      if (restatement && !reason) {
+        // Nothing is written if this second request fails: the difference is still there tomorrow, and seen again.
+        reason = 'restated';
+        history = await this.adapters[name](ticker, { range: '10y' });
+      }
+      const result = restatement ? persistRestatedHistory(this.db, ticker, history, restatement) : persistQuoteHistory(this.db, history.bars);
+      if (restatement) this.logger.warn(`Past prices changed by the provider (${ticker})`, { job: 'ingest_quote_history', errorClass: 'transient', context: { ticker, splits: result.splits } });
       written += result.written;
       attested += result.attested;
-      providers[ticker] = { provider: history.provider, bars: history.bars.length, range: reason ? '10y' : '1mo', ...(reason ? { reason } : {}) };
+      providers[ticker] = { provider: history.provider, bars: history.bars.length, range: reason ? '10y' : '1mo', ...(reason ? { reason } : {}), ...(result.splits?.length ? { splits: result.splits } : {}) };
     };
     for (let i = 0; i < list.length; i += 4) {
       const batch = list.slice(i, i + 4);

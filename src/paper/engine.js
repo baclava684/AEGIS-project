@@ -19,6 +19,7 @@ import { assessExposure, drawdownPct, evaluateOrder, protectionFor } from '../ri
 import { currentPolicy } from '../risk/policy.js';
 import { marketFacts } from '../risk/marketFacts.js';
 import { OPEN_STATES, recordEvent, transition } from './orders.js';
+import { appliedSplits, priceToday, sharesFrom } from './splits.js';
 import { inTransaction } from '../db/transaction.js';
 import { isNumber } from '../risk/numbers.js';
 
@@ -372,7 +373,8 @@ function creditDividends(db, pf, session, at) {
       AND NOT EXISTS (SELECT 1 FROM paper_dividends x WHERE x.portfolio_id = ? AND x.dividend_id = d.id)`).all(pf.start_date, session, pf.id, pf.id);
   for (const d of /** @type {Array<Pick<import('../db/rows.js').DividendRow, 'id' | 'ticker' | 'amount' | 'currency' | 'source'> & { ex_date: string }>} */ (rows)) {
     if (d.currency !== pf.currency || isUntrustedSource(d.source)) continue;
-    const { q: quantity } = /** @type {{ q: number }} */ (db.prepare("SELECT COALESCE(SUM(CASE side WHEN 'buy' THEN quantity ELSE -quantity END), 0) AS q FROM paper_fills WHERE portfolio_id = ? AND ticker = ? AND session_date < ?").get(pf.id, d.ticker, d.ex_date));
+    const held = /** @type {FillRow[]} */ (db.prepare('SELECT * FROM paper_fills WHERE portfolio_id = ? AND ticker = ? AND session_date < ? ORDER BY session_date, rowid').all(pf.id, d.ticker, d.ex_date));
+    const quantity = sharesFrom(held, appliedSplits(db, pf.id, d.ticker).filter((split) => split.ex_date <= d.ex_date));
     if (!(quantity > 0)) continue;
     const amount = cents(quantity * d.amount);
     db.prepare('INSERT INTO paper_dividends (portfolio_id, dividend_id, ticker, ex_date, quantity, amount) VALUES (?, ?, ?, ?, ?, ?)').run(pf.id, d.id, d.ticker, d.ex_date, quantity, amount);
@@ -473,15 +475,18 @@ export function reconcile(db, { now = new Date(), enforce = true } = {}) {
   if (!pf) return null;
   const fills = /** @type {FillRow[]} */ (db.prepare('SELECT * FROM paper_fills WHERE portfolio_id = ? ORDER BY session_date, rowid').all(pf.id));
   let cash = pf.initial_cash;
-  /** @type {Map<string, number>} */
-  const quantities = new Map();
+  /** @type {Map<string, FillRow[]>} */
+  const byTicker = new Map();
   /** @type {ReconciliationIssue[]} */
   const issues = [];
   for (const f of fills) {
     const notional = cents(f.quantity * f.price);
     cash = cents(f.side === 'buy' ? cash - notional - f.fee - (f.tax ?? 0) : cash + notional - f.fee);
-    quantities.set(f.ticker, (quantities.get(f.ticker) || 0) + (f.side === 'buy' ? f.quantity : -f.quantity));
+    byTicker.set(f.ticker, [...(byTicker.get(f.ticker) || []), f]);
   }
+  const splits = new Map([...byTicker.keys()].map((ticker) => [ticker, appliedSplits(db, pf.id, ticker)]));
+  const quantities = new Map([...byTicker].map(([ticker, list]) => [ticker, sharesFrom(list, splits.get(ticker) || [])]));
+  for (const s of /** @type {Array<{ cash: number }>} */ (db.prepare('SELECT cash FROM paper_splits WHERE portfolio_id = ?').all(pf.id))) cash = cents(cash + s.cash);
   for (const d of /** @type {Array<{ amount: number }>} */ (db.prepare('SELECT amount FROM paper_dividends WHERE portfolio_id = ?').all(pf.id))) cash = cents(cash + d.amount);
   if (Math.abs(cash - pf.cash) > 0.005) issues.push({ kind: 'cash', expected: cash, stored: pf.cash });
   const stored = new Map(/** @type {Array<{ ticker: string, quantity: number }>} */ (db.prepare('SELECT ticker, quantity FROM paper_positions WHERE portfolio_id = ?').all(pf.id)).map((p) => [p.ticker, p.quantity]));
@@ -493,7 +498,8 @@ export function reconcile(db, { now = new Date(), enforce = true } = {}) {
     const f = fills.findLast((x) => x.ticker === ticker);
     if (!f) continue;
     const bar = /** @type {{ close: number } | undefined} */ (db.prepare('SELECT close FROM quotes_daily WHERE ticker = ? AND date = ?').get(ticker, f.session_date));
-    if (!bar || Math.abs(bar.close / f.bar_close - 1) > HISTORY_REVISION_TOLERANCE) issues.push({ kind: 'history_revised', ticker, expected: f.bar_close, stored: bar?.close ?? null });
+    const expected = priceToday(f.bar_close, f, splits.get(ticker) || []);
+    if (!bar || Math.abs(bar.close / expected - 1) > HISTORY_REVISION_TOLERANCE) issues.push({ kind: 'history_revised', ticker, expected, stored: bar?.close ?? null });
   }
   if (issues.length && enforce && pf.protection === 'active') {
     const at = now.toISOString();
@@ -534,6 +540,7 @@ export function portfolioReport(db, { now = new Date(), curveLimit = 1300 } = {}
     costs: { fees: cents(costs.fees), taxes: cents(costs.taxes), slippage: cents(costs.slippage), fills: costs.fills, purchases_without_tax: costs.untaxed,
       tax_list_outdated: purchaseTaxListOutdated(marketDate(now, TIMEZONE)) },
     dividends: cents(dividends),
+    splits: db.prepare('SELECT ticker, ex_date, ratio, quantity_before, quantity_after, cash FROM paper_splits WHERE portfolio_id = ? ORDER BY ex_date DESC LIMIT 20').all(pf.id),
     exposure: assessExposure({ policy, portfolio: view }),
     policy_version: version,
     curve,

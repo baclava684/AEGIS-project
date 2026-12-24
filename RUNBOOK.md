@@ -19,6 +19,10 @@
 - **"Buys requested today" refused**: the daily limit is reached (Risk page, 20 by default). Look for a loop before raising it.
 - **Study**: `npm run research:validate` (about 40 s on 528 stocks) or the Sunday 20:40 task.
 
+**Stock split.** When the provider announces a split and the prices confirm it, the evening collection reads the whole history again, multiplies the shares held, pays the fraction
+of a share in cash and cancels the waiting orders of that stock ([ADR-041](docs/adr/041-stock-splits.md)). The portfolio page says so. If the past prices change without an announced
+split, the simulation is suspended with the reason `reconciliation failed`: compare the position with the operation published by the company.
+
 ## 1 ter. Desktop application
 
 - Installation, data folder and measurements: `docs/DESKTOP.md`.
