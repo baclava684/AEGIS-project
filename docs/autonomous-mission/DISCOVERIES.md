@@ -25,6 +25,8 @@
 | The range of a chart was counted from today, not from the last price | Text of the 37 demo pages compared today, in 100 and in 250 days | PR 109 |
 | Twelve source files that no entry point reaches | Import graph from the server, the scripts and the desktop application | PR 110 for six; the others are described in an ADR or a guide |
 | 42 buttons say "Failed to fetch" and the sign-out says nothing when the server does not answer | Each one pressed on a page just loaded, with the writes cut | PR 111 |
+| A list of 41 cards is 15 screens long on a phone | Length of the 37 pages at 390 px | PR 112 |
+| Three codes shown as they are stored on the French pages | The 37 pages compared in both languages | PR 112 |
 
 ## Checked and refuted
 
@@ -33,6 +35,7 @@
 | A news feed could put a `javascript:` link in the market page | `routes/command.js` only returns `http(s)` addresses, and the desktop shell only opens `https`, `http` and `obsidian` |
 | The Risk page underestimates the risk | No bias shown: ratio 1.00 [0.84 ; 1.18]. It is late in a shock (TD-019) |
 | Debian 13 has fewer fixable vulnerabilities than Debian 12 | Wrong count at first: fixes of other packages. Both have none |
+| Fields read after a click may not exist, as in PR 98 | About 100 buttons pressed: none is missing |
 
 ## Open source
 
@@ -42,4 +45,3 @@
 | Trivy | Same need | Not needed: a second scanner for the same databases |
 | Node image on Alpine | Smaller image | Rejected: other C library, and its vulnerability database lists only what is fixed, so the counts cannot be compared |
 | Ledoit-Wolf, QLIKE (Patton, 2011) | Comparison of volatility forecasts | Used for the study only; the formula of the page does not change |
-| Fields read after a click may not exist, as in PR 98 | About 100 buttons pressed: none is missing |

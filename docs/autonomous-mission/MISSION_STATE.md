@@ -23,7 +23,7 @@
 
 ## Current phase
 
-Tenth cycle. `main` is at `0229398`.
+Eleventh cycle. `main` is at `243adbe`.
 
 - **Waiting for the owner:** PR 110, removal of six modules that nothing uses. Never merge it without an answer.
 - Never run the browser checks and the full test suite at the same time: three tests fail from the load alone.

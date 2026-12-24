@@ -41,3 +41,4 @@
 | Architecture | Six modules that nothing uses, ready to remove | 3972 lines, coverage unchanged at 97.0% | 110 (open) |
 | Frontend | Buttons without an answer: words in the language of the page, sign-out included | 43 buttons: 42 "Failed to fetch" and 1 silent before, none after, in both languages | 111 |
 | Tests | The check of the fields presses one button of each kind on 37 pages | About 100 buttons, 1600 fields, stable over three rounds | 111 |
+| Frontend | Long lists on a phone | Analyses 20 screens to 5, overview 19 to 6, forecasts 17 to 5; the 37 pages of the demo 205 to 172 | 112 |
