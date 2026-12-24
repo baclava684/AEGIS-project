@@ -88,3 +88,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/reliability-alerts-same-day` (165), with `main` `f89fa9f` | `a7f2e98` | 1268: 1267 pass, 1 skipped | CI only |
 | `improvement/desktop-update-and-settings` (167), with `main` `f89fa9f` | `f751cdf` | 1269: 1268 pass, 1 skipped | CI only |
 | `main` with 163 to 167 | `678b37a` | 1286: 1285 pass, 1 skipped | CI |
+| `improvement/performance-vault-reading` (168), with `main` `678b37a` | `8473c4c` | 1291: 1290 pass, 1 skipped | CI only |

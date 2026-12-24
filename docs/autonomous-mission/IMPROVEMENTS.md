@@ -93,3 +93,4 @@
 | Alerts | A later document of the same day completes the alert; corrections and joint filings counted right | Reproduced, then tested | 165 |
 | Reliability | The backup awaited by a restoration is kept; no empty notes folder in the place of a missing one | Reproduced, then tested | 166 |
 | Desktop | A Git lock left by a power cut no longer blocks the updates; `.env` and Settings read as typed | Reproduced, then tested | 167 |
+| Performance | Only the notes that changed are read again; an unchanged index is not written again | Longest freeze every five minutes: 2.5 → 0.85 s (48 stocks), 0.4 → 0.13 s (8 stocks); about 1.2 GB a day less written | 168 |

@@ -123,3 +123,7 @@
 - 16:09 PR 163 was merged at 16:05 (`7acda14`) from the account of the owner: by the owner or by their other session, not by this one. Delivered.
 - 16:14 PR 164, 165, 166 and 167 opened. Merged together on a trial checkout: no conflict, 71 related tests pass.
 - 16:28 PR 164 and 165 (16:15), then 167 and 166 (16:21) were merged from the account of the owner, not by this session. `main` `678b37a`: full run green, delivered. No pull request is open.
+- 16:41 Third part of 24 December. The simulated base with 48 stocks: pages at 167 ms at most, scheduled jobs measured. The synchronisation of the notes froze the application for 2.5 s every five minutes (0.4 s with 8 stocks).
+- 16:52 PR 168: a file that did not change is not read again, an index that would be the same is not written again. Freeze 2.5 → 0.85 s with 48 stocks, 0.4 → 0.13 s with 8. Files and index identical. A first measure was wrong: my tool simulated a date earlier than that of the files; done again at the real date.
+- 16:52 Audit of the simulated portfolio, of the risk and of the weekly report given to a subagent (Opus, high), read only.
+- 16:55 `improvement/data-holder-filings`: Form 4 that a company files as a holder of another one.
