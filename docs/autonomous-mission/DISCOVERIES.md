@@ -156,3 +156,19 @@ Reading every page with the data of a real installation found in one hour what 1
 ### Hours of the jobs against the hour of the data
 
 The closes of the day are attested from 18:30 and collected at 18:45. Two jobs that need them ran before: the alerts (until 18:00) and the resolution of forecasts (18:30). The others were checked in the list: forecasts 19:05, simulation 19:20, decisions 19:35, all after. To check whenever a job is added.
+
+### Twenty overlapping forecasts are one observation
+
+A forecast is made every day for three months ahead. From the 20th resolved one of a stock, AEGIS calibrated the next on those 20 only. Compared with real prices, one forecast per session, using at each date only what was resolved:
+
+| Rule | 48 stocks, 2022–2026 | 48 other stocks, 2019–2026 |
+|---|---:|---:|
+| Until now | 5.565, band 86.2 % | 6.388, band 85.6 % |
+| No correction | 5.287, 88.1 % | 5.934, 86.9 % |
+| All stocks together, median not shifted (ADR-044) | 5.188, 80.6 % | 5.832, 80.0 % |
+
+The correction of the **confidence** has the same overlap and was not measured. The median itself does hardly better than "the price will not move", and worse on the eight default stocks.
+
+### What grows with use (eleven simulated months, 8 stocks)
+
+Database 11 → 63 MB, notes 427 → 8,283 files, backups 200,598 files and 1.6 GB before PR 151, `forecasts?limit=100` 1.15 MB, `strategy_validation` 13 to 16 s, `vault_sync` 1.3 → 3.4 s. The copies of the notes stay complete folders. Hard links would save most of it, but an editor that writes in place would change every linked copy: rejected.

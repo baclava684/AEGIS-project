@@ -93,3 +93,9 @@
 - 13:14 PR 144 merged (`079fcd3`). **Mistake in my tools:** two full runs shared the same checkouts at the same time. Both stopped, results thrown away, a lock added, runs made again.
 - 13:13 Two tests that depend on the speed of the computer: PR 146. The recorded one failed 13 times out of 14 under load, never now. The one of the scheduler failed in CI and could not be reproduced here: said so in the pull request.
 - 13:16 Backups of the database: 616 MB each for the whole Paris market, fourteen kept. Compressed: 69 MB. Measured on the real file: 8.6 s, longest freeze 59 ms. For the owner, since it touches their backups.
+- 13:20 Pages read with the data of the simulation. The first copy of the notes held a lock of the running simulation: the page of a company answered 500. That came from my copy, but led to two real defects: AEGIS did not start with Obsidian closed (REST mode of the server), and a company page fell entirely without the notes. PR 152, merged at 13:37.
+- 13:25 A lesson blames a layer that was right. Looking for the real cause: the correction of the median learned from past forecasts, in 570 errors out of 896.
+- 13:29 to 13:41 Seven rules of calibration compared on ten years of real prices, 48 stocks, then confirmed on 48 others: PR 155, for the owner. The current rule is the worst, behind no correction at all.
+- 13:41 PR 149 merged. PR 151, left to the owner, merged from the shared account half a minute later, not by this session. Delivered with success. The reviewing session was told that 153 and 155 wait for the owner.
+- 13:43 Lessons: PR 154. **Correction:** the simulation lasted eleven months, not a year. My limit of 50 minutes stopped it on 1 December; two texts said "a year", corrected in the pull request.
+- 13:48 Recommendations page: PR 156.

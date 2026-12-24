@@ -72,3 +72,8 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/security-mcp-revoked-key` | `9f5a7d2` | 1211: 1210 pass, 1 skipped | CI only |
 | `improvement/frontend-assistant-reading` (147) | `ce79ad8` | 1214: 1212 pass, 1 skipped, **1 fail**: the recorded test corrected by PR 146 | CI only |
 | `improvement/performance-notes-growth` (148), with `main` `f414ddf` | `74f1b41` | 1219: 1218 pass, 1 skipped | CI only |
+| `improvement/data-us-accounts` (149) | `7379476` | 1217: 1216 pass, 1 skipped | CI only |
+| `improvement/frontend-assistant-delete` (150) | `65698b7` | 1214: 1213 pass, 1 skipped | CI only |
+| `improvement/reliability-compressed-backups` (151) | `15cb128` | 1228: 1227 pass, 1 skipped | CI only |
+| `improvement/reliability-without-notes` (152), before `main` was merged in | `2241874` | 1230: 1228 pass, 1 skipped, **1 fail**: the recorded test corrected by PR 146, missing from that version | CI only |
+| `improvement/quant-pooled-band` (155), with `main` `0e99230` | `a7fe314` | 1247: 1246 pass, 1 skipped | CI only |

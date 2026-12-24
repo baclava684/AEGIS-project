@@ -1,11 +1,10 @@
 # Next actions of the mission
 
-1. Merge 146, 147, 148, then `improvement/data-us-accounts` and `improvement/frontend-assistant-delete`. Leave `improvement/security-mcp-revoked-key` and `improvement/reliability-compressed-backups` to the owner.
-2. Private notes are given to a key without `read:vault` by `run_forecast` (MCP) and `POST …/analyze`: add to the pull request of the MCP key once 148 is merged.
-3. To propose to the owner: scheduled collection of the worldwide sources (see DISCOVERIES.md), and whether they count in the forecasts.
-4. Read the end of the simulated year (`year.txt`), then the pages with its data.
-5. European reports read without giving any figure are downloaded again at each round (20 MB each).
-6. To propose to the owner: every forecast is "degraded" as soon as one layer is missing, for example when a stock had no regulatory news.
-7. TD-020, low priority: an ADR for the owner.
+1. Check that 154, 150 and 156 are merged and delivered. Leave 153 and 155 to the owner; bring them up to date with `main` when it changes.
+2. Measure the correction of the confidence on overlapping forecasts, as PR 155 did for the band.
+3. Weight of `GET /api/v1/forecasts?limit=100`: 1.15 MB for the Forecasts page.
+4. European reports read without giving any figure are downloaded again at each round (20 MB each).
+5. To propose to the owner: scheduled collection of the worldwide sources, and whether they count in the forecasts; every forecast "degraded" as soon as one layer is missing; REST mode chosen in the application: wait for Obsidian instead of going back to another folder.
+6. TD-020, low priority: an ADR for the owner.
 
 Put aside: computing the Risk page in the worker. It would slow down every small portfolio to save 0.4 s on those of 20 positions.

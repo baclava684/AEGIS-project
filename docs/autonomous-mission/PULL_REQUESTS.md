@@ -78,6 +78,14 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [143](https://github.com/baclava684/AEGIS-project/pull/143) | AEGIS can say that all is well | Merged `4d0dcea` |
 | [144](https://github.com/baclava684/AEGIS-project/pull/144) | Discord messages: amounts, hours, horizons and dates | Merged `079fcd3` |
 | [145](https://github.com/baclava684/AEGIS-project/pull/145) | Two jobs partial at every run without a reason | Merged `f414ddf` |
-| [146](https://github.com/baclava684/AEGIS-project/pull/146) | Two tests no longer depend on the speed of the computer | Open, checks running |
-| [147](https://github.com/baclava684/AEGIS-project/pull/147) | The assistant recognises the stocks that a sentence names | Open, checks running |
-| [148](https://github.com/baclava684/AEGIS-project/pull/148) | A new forecast no longer writes every past news note again | Open, checks running |
+| [146](https://github.com/baclava684/AEGIS-project/pull/146) | Two tests no longer depend on the speed of the computer | Merged `288b375` |
+| [147](https://github.com/baclava684/AEGIS-project/pull/147) | The assistant recognises the stocks that a sentence names | Merged `28b40e0` |
+| [148](https://github.com/baclava684/AEGIS-project/pull/148) | A new forecast no longer writes every past news note again | Merged `ed0a7a3` |
+| [149](https://github.com/baclava684/AEGIS-project/pull/149) | Every followed stock has its turn, not only the first in alphabetical order | Merged `0e99230` |
+| [150](https://github.com/baclava684/AEGIS-project/pull/150) | A conversation of the assistant can be deleted | Open, in the queue |
+| [151](https://github.com/baclava684/AEGIS-project/pull/151) | Older database backups take nine times less disk | Left to the owner; merged from the shared account at 13:41, not by this session (`cbe2b1e`) |
+| [152](https://github.com/baclava684/AEGIS-project/pull/152) | AEGIS starts, and shows a company, without the notes | Merged `a0eb704` |
+| [153](https://github.com/baclava684/AEGIS-project/pull/153) | MCP: a revoked key stops at once; private notes only for keys that may read them | **Open, for the owner** (access rights) |
+| [154](https://github.com/baclava684/AEGIS-project/pull/154) | A lesson names what really misled the forecast | Open, in the queue |
+| [155](https://github.com/baclava684/AEGIS-project/pull/155) | ADR-044: the band is calibrated on all stocks together, the median is not shifted | **Open, for the owner** (changes every forecast) |
+| [156](https://github.com/baclava684/AEGIS-project/pull/156) | The recommendations page shows the present one of each stock | Open, in the queue |

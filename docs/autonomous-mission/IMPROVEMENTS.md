@@ -76,3 +76,8 @@
 | Reliability | A row that waits for a person, or a provider in reserve, no longer makes a job partial | At every run → never | 145 |
 | Tests | Clock fixed in the recorded test of the notes | Under load: 13 failures of 14 → 0 | 146 |
 | Performance | A forecast no longer writes past news and reports again | Six simulated months: 171 notes, 1,195 kB → 6 notes, 72 kB; notes in a company page 1,199 kB → 88 kB; recent news 138 → 22, as in the database | 148 |
+| Data | American accounts, Finnhub news, Twelve Data dividends: each followed stock has its turn | 12 stocks of Paris before "MSFT": no American account ever read → all read | 149 |
+| Reliability | Older backups of the database compressed after a full comparison | 616 MB → 69 MB each; 8.6 s, longest freeze 59 ms | 151 |
+| Reliability | AEGIS starts, and shows prices and forecasts, without the notes | No start / error 500 → works, and says it | 152 |
+| Learning | A lesson names the part of the forecast that misled it | Eleven simulated months: 1,146 lessons of 1,215 named something else | 154 |
+| Interface | Latest recommendation of each stock | 200 rows, 11,141 pixels → 8 rows, 1,000 pixels | 156 |
