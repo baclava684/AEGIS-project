@@ -18,8 +18,10 @@ const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf
 const calls = []; const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const call = { url: String(input?.url ?? input), status: null }; calls.push(call);
-  const response = await realFetch(input, init); call.status = response.status;
-  return response;
+  try {
+    const response = await realFetch(input, init); call.status = response.status;
+    return response;
+  } catch (err) { call.error = err.cause?.code || err.name; throw err; }
 };
 const { createAppContext } = await import('../src/app.js');
 const { probeSources } = await import('../src/operations/sourceProbe.js');
@@ -30,7 +32,7 @@ const ctx = await createAppContext({ startScheduler: false, silentLogs: true, sk
 const { ingestion } = ctx;
 const collectors = Object.fromEntries(Object.entries({
   'ecb rates, yields, inflation': () => ingestion.fetchEcbMacro(),
-  'ecb exchange rates': () => ingestion.fetchMacro(),
+  'exchange rates (ecb, else frankfurter)': () => ingestion.fetchMacro(),
   eurostat: () => ingestion.fetchEurostatMacro(),
   'us treasury': () => ingestion.fetchUsTreasuryMacro(),
   fred: () => ingestion.fetchFredMacro(),
@@ -45,8 +47,11 @@ try { outcomes = await probeSources(collectors, { calls }); } finally { ctx.clos
 const lines = ['| Source | State | Collected | Failed |', '|---|---|---:|---|',
   ...outcomes.map(({ name, state, collected, failed }) => `| ${name} | ${state} | ${collected} | ${failed.join(', ') || '—'} |`)];
 const changed = outcomes.filter(({ state }) => state === 'changed');
-if (changed.length) lines.push('', `${changed.length} source(s) changed: they answer, and AEGIS cannot use all of the answer. See the addresses below, then the connector.`, '',
-  ...[...new Map(calls.map((c) => [c.url, c])).values()].map(({ url, status }) => `- ${status ?? 'no answer'} ${url}`));
+if (changed.length) lines.push('', `${changed.length} source(s) changed: they answer, and AEGIS cannot use all of the answer. See the addresses below, then the connector.`);
+// An outage repeated week after week is a refusal: the answers tell one from the other.
+for (const { name, calls: answers } of outcomes.filter(({ state }) => state === 'changed' || state === 'unavailable')) {
+  lines.push('', `**${name}**`, '', ...answers.map(({ url, status, error }) => `- ${status ?? `no answer (${error ?? 'too long'})`} ${url}`));
+}
 console.log(lines.join('\n'));
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
 process.exitCode = changed.length ? 1 : 0;

@@ -37,6 +37,7 @@ test('An outage is given a second chance after a pause, a change is not', async 
     paused: collect('paused', [[503, bad], [null, bad]]), changed: collect('changed', [[400, bad]]),
   }, { calls, pauseMs: 5, wait: async (ms) => { waits.push(ms); } });
   assert.deepEqual(outcomes.map(({ name, state: s }) => [name, s]), [['fine', 'ok'], ['back', 'ok'], ['down', 'unavailable'], ['paused', 'unavailable'], ['changed', 'changed']]);
+  assert.deepEqual(outcomes.map((o) => o.calls.map((c) => c.status)), [[200], [200], [503], [503], [400]], 'the last answer of each address');
   assert.deepEqual([asked, waits], [['fine', 'back', 'down', 'paused', 'changed', 'back', 'down', 'paused'], [5]]);
 });
 

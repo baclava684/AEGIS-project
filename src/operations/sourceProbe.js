@@ -36,6 +36,7 @@ export function classifyRun({ result, calls }) {
 /**
  * Runs each collector once, and a second time after a pause when its source was out of service.
  * @param {Record<string, () => Promise<any>>} collectors
+ * @returns {Promise<Array<{ name: string, state: string, failed: string[], collected: number, calls: Call[] }>>} `calls`: last answer of each address
  * @param {{ calls: Call[], pauseMs?: number, timeoutMs?: number, wait?: (ms: number) => Promise<void> }} options `calls`: list that the observed `fetch` fills
  */
 export async function probeSources(collectors, { calls, pauseMs = 60_000, timeoutMs = 120_000, wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }) }) {
@@ -43,7 +44,8 @@ export async function probeSources(collectors, { calls, pauseMs = 60_000, timeou
     const from = calls.length; let timer;
     const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('too long')), timeoutMs); });
     const result = await Promise.race([collect(), late]).catch(() => null).finally(() => clearTimeout(timer));
-    return classifyRun({ result, calls: calls.slice(from) });
+    const own = calls.slice(from);
+    return { ...classifyRun({ result, calls: own }), calls: [...new Map(own.map((call) => [call.url, call])).values()] };
   };
   const states = new Map();
   for (const [name, collect] of Object.entries(collectors)) states.set(name, await once(collect));
