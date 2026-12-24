@@ -53,3 +53,14 @@
 | Trivy | Same need | Not needed: a second scanner for the same databases |
 | Node image on Alpine | Smaller image | Rejected: other C library, and its vulnerability database lists only what is fixed, so the counts cannot be compared |
 | Ledoit-Wolf, QLIKE (Patton, 2011) | Comparison of volatility forecasts | Used for the study only; the formula of the page does not change |
+
+### Memory after a long run
+
+The same work repeated, memory read after a complete cleanup. Demo database and 260 notes, one run each.
+
+| Work | Rounds | Heap, round 3 → last | Process | Verdict |
+|---|---|---|---|---|
+| 5 jobs (notes, check, health, alerts, forecasts) | 227 | 17.4 → 18.2 MB | 122 → 123 MB | No leak seen |
+| 14 pages and API routes, 5 times per round (about 10,400 answers) | 149 | 18.9 → 19.9 MB | 131 → 137 MB | Levels off, no leak seen |
+
+Not measured: the collection from the live sources, and several real days. A first measurement of the pages was worthless: the rate limiter had refused most requests (429).

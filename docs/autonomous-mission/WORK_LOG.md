@@ -41,3 +41,4 @@
 - My first criterion for a loss, the size of the file, was wrong; a test with a small database showed it. What counts is what cannot be downloaded again.
 - 02:54 Missing notes folder, PR 114. A test on the number of files in the backup folder showed a leftover that my PR 113 made more frequent; corrected in the same pull request.
 - 03:03 Copies of the notes, PR 115. PR 114 green on every CI job at 03:09, left open for the owner.
+- 03:10 Memory after a long run: no leak seen. A job "degraded" without a reason, met on the way: PR 116.
