@@ -81,3 +81,5 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `main` after 155 | `32236de` | 1252: 1251 pass, 1 skipped | CI only |
 | `improvement/performance-resolved-forecasts` (160), with `main` `dba68e0` | `0d916a8` | 1259: 1258 pass, 1 skipped | CI only |
 | `improvement/performance-notes-index` (161), with `main` `dce354a` | `ba6cc8c` | 1260: 1259 pass, 1 skipped | CI only |
+| `improvement/frontend-french-labels` (162), with `main` `f89fa9f` | `1c6fa8d` | 1263: 1262 pass, 1 skipped | 24/24 |
+| `improvement/data-sec-current-period` (163), with `main` `f89fa9f` | `a3be821` | 1264: 1263 pass, 1 skipped | CI only |

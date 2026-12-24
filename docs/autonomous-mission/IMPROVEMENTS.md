@@ -87,3 +87,5 @@
 | Data | European report without figures downloaded once in three months | Every day, 20 MB each | 159 |
 | Performance | Resolved forecasts read once, latest decision searched once per stock | 48 stocks, eleven months: home page 1,593 → 109 ms, Forecasts page 1,586 → 156 ms, forecasts of an evening 39.6 → 5.9 s; command center 385 → 17 ms with 8 stocks | 160 |
 | Performance | Notes already up to date are not touched by the synchronisation | Eleven months, nothing new: 3,315 → 809 ms every five minutes, and 8,000 fewer lock files each time | 161 |
+| Interface | In French, indicators, warnings and prices of providers are in French; a test finds a new one without French | No English sentence left on the six pages read again | 162 |
+| Data | Accounts of American companies: the period of each filing | Eight companies: 4 → 280 values out of 321 agree with an independent reading; the 41 others are diluted against basic earnings per share | 163 |

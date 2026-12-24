@@ -172,3 +172,9 @@ The correction of the **confidence** has the same overlap. Measured on the same 
 ### What grows with use (eleven simulated months, 8 stocks)
 
 Database 11 → 63 MB, notes 427 → 8,283 files, backups 200,598 files and 1.6 GB before PR 151, `forecasts?limit=100` 1.15 MB, `strategy_validation` 13 to 16 s, `vault_sync` 1.3 → 3.4 s. The copies of the notes stay complete folders. Hard links would save most of it, but an editor that writes in place would change every linked copy: rejected.
+
+## 24 December, second audit of the collection and of the desktop application
+
+- `companyfacts` of the SEC: `fy`, `fp` and `filed` describe the filing, not the fact. The repository already had a reader that knew it (`extractSecFundamentals`), but the application used the other one. A second reader of the same data is a cheap and strong check: 317 differences appeared at once.
+- `data.sec.gov` answers a generic client name; `www.sec.gov` wants a contact address.
+- The growth between two years only exists for European filings (`FY2025`): American periods are named `2026-FY`. Extending it would change the forecasts: for the owner to decide.

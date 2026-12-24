@@ -113,3 +113,10 @@
 - 15:21 PR 160 merged (`dce354a`). The other pages measured with 48 stocks: all under 110 ms. The list of weekly reports weighs 1.4 MB after eleven months, but takes 28 ms on the same computer: left as it is.
 - 15:27 Synchronisation of the notes after eleven simulated months: 3.4 s every five minutes, partly because of my PR 148 (each news item searched through all the forecasts). PR 161: 0.8 s. The 8,283 files are identical at the end of a same day lived with the two versions.
 - 15:38 PR 161 merged (`f89fa9f`), delivered. Dependencies: no known vulnerability in the three packages, nothing worth updating (`globals` 17.15.1 only).
+- 15:45 The owner asks to go on. Two audits given to subagents (Sonnet, high): public filings; desktop application and operations. 8 findings each, every one checked again before a change.
+- 15:47 All pages read again in French on the eleven simulated months: names of indicators, warnings, provider prices were in English. PR 162, merged at 15:57 (`a448092`).
+- 15:52 American accounts (finding 1): confirmed on the public files of the SEC. Apple 2026: 391.0 bn read instead of 478.8. On eight companies, 4 values out of 321 agreed with an independent reading. PR 163.
+- 15:59 The merge of PR 163 was refused by the automatic check of permissions of the session. Not tried in another way; the pull request waits for the owner, and the following ones too.
+- 15:53 to 16:02 Four branches: awaited backup and missing notes folder; filings of followed stocks; alerts of the same day; updates and settings as typed.
+- 16:02 The first full run of `improvement/reliability-pending-restore` was cut by a time limit that I had set too short: run again.
+- 16:03 Form 4 of real companies could not be read to check the symbols: www.sec.gov wants a contact address, and none was given without the owner's agreement.
