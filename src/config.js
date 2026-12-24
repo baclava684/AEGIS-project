@@ -54,6 +54,13 @@ export function reserveRatio(raw) {
   return Number.isFinite(value) ? Math.max(0, Math.min(0.8, value)) : 0.2;
 }
 
+/** Minutes of silence before the service is started again: 30 when it is not given or not a number, 0 = never. A long calculation takes minutes, so never less than 5. @param {unknown} raw */
+export function watchdogMinutes(raw) {
+  const value = String(raw ?? '').trim() === '' ? NaN : Number(raw);
+  if (!Number.isFinite(value) || value < 0) return 30;
+  return value === 0 ? 0 : Math.max(5, value);
+}
+
 /** Key published in the repository: earlier versions created it in every development database. It never opens anything (`security/adminKey.js`). */
 export const PUBLIC_ADMIN_KEY = 'mrd_dev_admin_key_replace_in_prod';
 
@@ -131,6 +138,8 @@ export function loadConfig(overrides = {}) {
     enableScheduler: boolEnv('ENABLE_SCHEDULER', true),
     // At start-up, run once the daily and weekly jobs whose time went by while AEGIS was off (ADR-042).
     catchUpMissedJobs: boolEnv('CATCH_UP_MISSED_JOBS', true),
+    // Background service only (scripts/service-run.js): minutes without an answer of the main thread before it is started again. 0 = never.
+    serviceWatchdogMinutes: watchdogMinutes(process.env.SERVICE_WATCHDOG_MINUTES),
     enableResearchAutoRun: boolEnv('ENABLE_RESEARCH_AUTORUN', false),
     enablePoliticalFetch: boolEnv('ENABLE_POLITICAL_FETCH', false),
     secContactEmail: process.env.SEC_CONTACT_EMAIL || '',
