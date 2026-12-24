@@ -13,7 +13,7 @@
           <a href="/rapports" data-link class="c-btn c-btn--ghost c-btn--sm">${t('dashboard.weeklyReport')}</a>
           <a href="/cross-ref" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.crossref')}</a>
           <a href="/movers" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.movers')}</a>`)}
-        ${collectionNotice(cc.system)}
+        ${collectionNotice(cc)}
         ${commandSections(cc, regimePayload)}
 
         ${panel(t('cc.forecastRecord'), strip([

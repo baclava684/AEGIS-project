@@ -1,5 +1,6 @@
 import { isValidCivilDate } from '../engine/marketQuotes.js';
 import { conditionalFetchText } from './httpCache.js';
+import { runBoundedPool } from './batchPool.js';
 
 /**
  * Connecteur officiel Banque Centrale Européenne (ECB Data Portal — SDMX REST 2.1).
@@ -171,9 +172,9 @@ export async function fetchEcbMacroSeries({
   timeoutMs = 10_000,
   series = ECB_SERIES,
 } = {}) {
-  const items = [];
+  const found = new Map();
   const failed = [];
-  for (const meta of series) {
+  await runBoundedPool(series, async (meta) => {
     const url = buildEcbSeriesUrl(meta, { baseUrl, lastN: 5 });
     try {
       const res = await conditionalFetchText({
@@ -189,11 +190,12 @@ export async function fetchEcbMacroSeries({
           'User-Agent': 'AEGIS/1.0 (macro-research)',
         },
       });
-      items.push(parseEcbCsvSeries(res.text, meta));
+      found.set(meta.id, parseEcbCsvSeries(res.text, meta));
     } catch {
       failed.push(meta.id);
     }
-  }
+  }, { concurrency: 3 }); // about 3 seconds for each answer
+  const items = series.filter((meta) => found.has(meta.id)).map((meta) => found.get(meta.id));
   if (!items.length) throw new Error('ECB Data Portal unavailable for all series.');
   Object.defineProperty(items, 'failed_series', { value: failed, enumerable: false });
   return items;

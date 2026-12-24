@@ -44,7 +44,7 @@ export const JOB_SPECS = [
   { name: 'ingest_macro_series', schedule: { everyMs: 6 * 60 * 60_000 }, timeoutMs: 15 * 60_000, window: '24/7, every 6 h', retries: 2 },
   { name: 'ingest_reference', schedule: { weeklyAt: { weekday: 0, at: '05:10' } }, timeoutMs: 20 * 60_000, window: 'Sunday 05:10', retries: 2 },
   { name: 'ingest_news_gdelt', schedule: { everyMs: 60 * 60_000, from: '06:00', to: '23:00' }, timeoutMs: 180_000, window: '06:00-23:00 CET, hourly', retries: 1 },
-  { name: 'ingest_macro', schedule: { everyMs: 30 * 60_000 }, timeoutMs: 30_000, window: '24/7', retries: 3 },
+  { name: 'ingest_macro', schedule: { everyMs: 30 * 60_000 }, timeoutMs: 120_000, window: '24/7', retries: 3 },
   { name: 'discord_ingest', schedule: { everyMs: 30 * 60_000, from: '07:00', to: '23:00' }, timeoutMs: 90_000, window: '07:00-23:00 CET', retries: 2 },
   { name: 'forecast_run', schedule: { weeklyAt: { weekday: 0, at: '18:00' } }, timeoutMs: 15 * 60_000, window: 'Sunday 18:00 CET', retries: 2 },
   { name: 'llm_analyze', schedule: { everyMs: 15 * 60_000, days: [1, 2, 3, 4, 5], from: '09:00', to: '17:35' }, timeoutMs: 20 * 60_000, window: '09:00-17:35 CET business days', retries: 2 },
@@ -250,19 +250,12 @@ export class JobScheduler {
         return { rows: r.written, degraded: r.degraded, details: { fetched: r.fetched ?? 0, failed_tickers: r.failed || [], disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
       },
       ingest_macro: async () => {
-        const result = await this.ingestion.fetchMacro();
-        let extraWritten = 0;
-        let extraDegraded = false;
-        const extraDown = [];
-        if (this.ingestion.enableLiveFetch) {
-          for (const method of ['fetchEcbMacro', 'fetchUsTreasuryMacro', 'fetchFredMacro', 'fetchEurostatMacro']) {
-            if (typeof this.ingestion[method] !== 'function') continue;
-            const res = await this.ingestion[method]();
-            extraWritten += res.written || 0;
-            if (res.degraded) extraDegraded = true;
-            if (res.sourcesDown?.length) extraDown.push(...res.sourcesDown);
-          }
-        }
+        // At the same time: they do not depend on each other. One after the other, a slow ECB was enough to go over the time of the job, once every value had arrived.
+        const others = this.ingestion.enableLiveFetch ? ['fetchEcbMacro', 'fetchUsTreasuryMacro', 'fetchFredMacro', 'fetchEurostatMacro'].filter((method) => typeof this.ingestion[method] === 'function') : [];
+        const [result, ...extra] = await Promise.all([this.ingestion.fetchMacro(), ...others.map((method) => this.ingestion[method]())]);
+        const extraWritten = extra.reduce((sum, res) => sum + (res.written || 0), 0);
+        const extraDegraded = extra.some((res) => res.degraded);
+        const extraDown = extra.flatMap((res) => res.sourcesDown || []);
         return {
           rows: result.items.length + extraWritten,
           degraded: Boolean(result.degraded || extraDegraded),

@@ -45,23 +45,28 @@
     return `<strong>${t('cc.noPrices')}</strong><span>${t(system.data_mode === 'live' ? 'cc.noPricesLive' : 'cc.noPricesLocal')}</span>`;
   }
   let collectionTimer = null;
-  function collectionNotice(system) {
+  const resultsOf = (cc) => `${cc.system.last_bar}|${cc.decisions.as_of}`;
+  function collectionNotice(cc) {
+    const { system } = cc;
     const text = collectionText(system);
     clearTimeout(collectionTimer);
     // Followed as long as there is something to wait for, also in the first seconds, before the collection starts.
-    if (system.sequence || (!system.last_bar && system.data_mode === 'live')) collectionTimer = setTimeout(() => followCollection(Boolean(system.sequence), text), 5000);
+    if (system.sequence || (!system.last_bar && system.data_mode === 'live')) collectionTimer = setTimeout(() => followCollection(Boolean(system.sequence), text, resultsOf(cc)), 5000);
     return text ? `<div id="collection-notice" class="c-card" role="status">${text}</div>` : '';
   }
   /** Updates the notice alone, and only when it changes: the page is not redrawn under the user's hands, and a screen reader does not repeat it. Once finished, the page is drawn again with the new figures. */
-  async function followCollection(running, shown) {
+  async function followCollection(running, shown, results) {
     const notice = document.getElementById('collection-notice');
     if (!notice) return;
-    const system = await api('/api/v1/command-center').then((answer) => answer.system, () => null); // no answer: tried again in 5 s
+    const answer = await api('/api/v1/command-center').catch(() => null); // no answer: tried again in 5 s
+    const system = answer?.system;
     if (!notice.isConnected) return;
-    if (running && system && !system.sequence) { await renderDashboard(); return; }
+    // The first forecasts and decisions are there long before the end: shown at once, unless the user is in the middle of something on this page.
+    const arrived = answer && resultsOf(answer) !== results && !root.contains(document.activeElement);
+    if (arrived || (running && system && !system.sequence)) { await renderDashboard(); return; }
     const text = system ? collectionText(system) : shown;
     if (text !== shown) notice.innerHTML = text;
-    collectionTimer = setTimeout(() => followCollection(running || Boolean(system?.sequence), text), 5000);
+    collectionTimer = setTimeout(() => followCollection(running || Boolean(system?.sequence), text, results), 5000);
   }
 
   /** Synthèse AEGIS affichée en tête de la page d'accueil. */

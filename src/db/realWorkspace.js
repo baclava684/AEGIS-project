@@ -61,6 +61,9 @@ export function initializeRealWorkspace(db, { adminApiKey, watchlistFile = DEFAU
  * rapport hebdomadaire.
  * Séquentiel ; un job en échec n'arrête pas les suivants. Renvoie le résumé par job. `scheduler.sequence` says how far it is, for the home page.
  */
+/** Before everything else, on the followed stocks alone: prices arrive in seconds, and the slow sources in minutes. The forecasts are made again at the end, with everything. */
+const FIRST_RESULTS_JOBS = Object.freeze(['ingest_quote_history', 'ingest_dividends', 'forecast_run', 'intelligence_refresh']);
+
 export const INITIAL_LOAD_JOBS = Object.freeze([
   'ingest_universe', 'ingest_reference', 'ingest_quote_history', 'model_validation', 'ingest_dividends', 'ingest_fundamentals', 'ingest_macro',
   'ingest_macro_series', 'ingest_regulatory', 'ingest_news', 'ingest_news_gdelt', 'ingest_quotes', 'forecast_run', 'strategy_validation', 'intelligence_refresh', 'weekly_report',
@@ -98,7 +101,7 @@ export function startBackgroundWork({ db, scheduler, config, logger }, { delayMs
   const allowed = config.catchUpMissedJobs && !isDemoSnapshot(db);
   if (allowed) scheduler.onMissed = catchUp; // the same after a sleep, once the network has had time to come back
   // Base réelle sans aucun cours : première collecte complète en arrière-plan (le serveur répond déjà).
-  if (config.enableLiveFetch && needsInitialLoad(db)) return run('First real collection', { first: true });
+  if (config.enableLiveFetch && needsInitialLoad(db)) return run('First real collection', { first: true, jobs: [...FIRST_RESULTS_JOBS, ...INITIAL_LOAD_JOBS] });
   return allowed ? catchUp() : Promise.resolve();
 }
 
