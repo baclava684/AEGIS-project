@@ -404,7 +404,7 @@ function* lessonNotes({ lessons }) {
       links: [l.ticker, l.trigger_forecast].filter(Boolean),
       tags: ['apprentissage', l.responsible_layer, l.error_type],
       autoBody: `# Lesson — ${l.date} (${l.ticker || 'global'})
-- Triggering forecast: ${l.trigger_forecast || 'N/A'} · Responsible layer: **${l.responsible_layer}**
+- Triggering forecast: ${l.trigger_forecast || 'N/A'} · Part at fault: **${displayValue(l.responsible_layer)}**
 - Error type: ${l.error_type} (${l.error_pct ?? 'N/A'} %)
 - Analysis: ${l.description}
 - Policy change: ${l.policy_change}`,
