@@ -18,29 +18,25 @@ function attestedOutcomes(db, { ticker, horizon, regime, now, timezone }) {
 }
 
 /**
- * ÉTAGE 4, calibration strictement rétrospective : seules les prévisions résolues
- * avant `now`, attestées et antérieures à la séance sont retenues.
+ * ÉTAGE 4, calibration strictement rétrospective : seuls des résultats antérieurs à `now` sont retenus.
+ *
+ * - Confidence: from the forecasts published by this installation, once resolved and attested.
+ * - Width of the band: from the replays of the market model on the past prices of all stocks together (ADR-044). The published forecasts of one stock are not enough: made
+ *   every day for three months ahead, twenty of them overlap almost entirely and count as about one observation.
+ * - Median: never shifted. The past error of the median says nothing of the next one (ADR-044), and its direction is not validated (ADR-019).
  */
 function calibrate(db, run, marketFeatures) {
-  const { ticker, horizon, now, timezone } = run;
+  const { horizon, now, timezone } = run;
   const regimeVolatility = marketFeatures.volatility.measured ? marketFeatures.volatility.annualized : null;
   const { scope, rows } = attestedOutcomes(db, run);
   const profile = buildCalibrationProfile(rows, { now, timezone, regimeVolatility });
-  profile.scope = scope;
-  // Peu de résultats réels résolus : les INTERVALLES (largeur et biais de médiane) sont calibrés sur la
-  // validation walk-forward du modèle de marché (prévisions rejouées sur l'historique réel, résolues avant
-  // `now`). La calibration directionnelle reste réservée aux résultats réels. Avec une preuve large
-  // (≥ 100 prévisions effectives), le resserrement est moins bridé : réglage retenu hors échantillon
-  // (2021-2026, 560 prévisions : couverture 93,9 % → 86,3 %, pinball 0,0321 → 0,0302).
-  if ((profile.intervals?.n ?? 0) >= 20) return profile;
-  const replay = replayCalibrationRows(db, { ticker, horizon, now });
-  if (replay.rows.length < MIN_REPLAYS_FOR_CALIBRATION) return profile;
-  let intervals = empiricalIntervalCalibration(replay.rows, { now, regimeVolatility });
-  if (intervals.effective_sample_size >= 100) {
-    intervals = empiricalIntervalCalibration(replay.rows, { now, regimeVolatility, maximumNarrowing: 0.3, narrowingResistance: 1 });
-  }
-  profile.intervals = { ...intervals, basis: replay.scope };
-  profile.scope = `${scope}+${replay.scope}`;
+  const replayed = replayCalibrationRows(db, { horizon, now });
+  const enough = replayed.length >= MIN_REPLAYS_FOR_CALIBRATION;
+  let intervals = empiricalIntervalCalibration(enough ? replayed : [], { now, regimeVolatility });
+  // Avec une preuve large (≥ 100 prévisions effectives), le resserrement est moins bridé.
+  if (intervals.effective_sample_size >= 100) intervals = empiricalIntervalCalibration(replayed, { now, regimeVolatility, maximumNarrowing: 0.3, narrowingResistance: 1 });
+  profile.intervals = { ...intervals, location_bias: 0, basis: enough ? 'walk_forward_universe' : 'none' };
+  profile.scope = enough ? `${scope}+walk_forward_universe` : scope;
   return profile;
 }
 

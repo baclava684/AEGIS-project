@@ -29,10 +29,7 @@ export const WALK_FORWARD_VERSION = `${FORECAST_MODEL.name}@${FORECAST_MODEL.ver
 // division) non ajustée par la source. Aucun facteur n'est inventé : les fenêtres qui la traversent sont exclues.
 export const BREAK_LOG_RETURN = Math.log(2.5);
 
-/**
- * Replays needed to correct the intervals of a forecast. One threshold for the two questions "does this stock have enough of its own?" and "is there
- * enough to correct?": with 20 for the first and 50 for the second, a stock with 20 to 49 replays, 3 to 5.5 years of prices, had no correction at all.
- */
+/** Replays needed, all stocks together, to correct the width of the band of a forecast. */
 export const MIN_REPLAYS_FOR_CALIBRATION = 50;
 const ORIGIN_UTC_TIME = 'T17:45:00.000Z'; // ≥ clôture + 1 h à Paris et Amsterdam, été comme hiver
 
@@ -177,18 +174,28 @@ export async function runWalkForwardValidation(db, { horizon = '3M', now = new D
   return { run_id: runId, tickers: list.length, ...summary, excluded_corporate_action_windows: excludedBreaks, tickers_with_breaks: tickersWithBreaks.length, duration_ms: Date.now() - started };
 }
 
+const CALIBRATION_YEARS = 4; // an older result weighs less than 2 % (half-life of 240 days): it is only kept where there are few
+const CALIBRATION_ROWS = 1500; // as good as 50,000 (ADR-044), thirty times faster
+const recentReplays = new WeakMap(); // the same rows serve every stock of a run
+
 /**
- * Lignes rejouées utilisables pour calibrer les intervalles à l'instant `now` : résolues avant `now`,
- * même horizon et même version du modèle ; du titre s'il en a assez, sinon de tout l'univers.
+ * Replayed forecasts of all stocks together, resolved before `now`: what the width of the band is calibrated on. When there are many, an even share of the
+ * recent ones in the order of their resolution, so that every period and every stock keeps its place.
+ * @returns {object[]}
  */
-export function replayCalibrationRows(db, { ticker, horizon = '3M', now = new Date(), minPerTicker = MIN_REPLAYS_FOR_CALIBRATION } = {}) {
+export function replayCalibrationRows(db, { horizon = '3M', now = new Date() } = {}) {
   const nowIso = now.toISOString();
-  const own = db.prepare(`SELECT * FROM model_replay_forecasts WHERE model_version = ? AND horizon = ? AND ticker = ? AND resolved_at <= ?
-    ORDER BY resolved_at ASC`).all(WALK_FORWARD_VERSION, horizon, ticker, nowIso);
-  if (own.length >= minPerTicker) return { scope: 'walk_forward_ticker', rows: own };
-  const universe = db.prepare(`SELECT * FROM model_replay_forecasts WHERE model_version = ? AND horizon = ? AND resolved_at <= ?
-    ORDER BY resolved_at ASC`).all(WALK_FORWARD_VERSION, horizon, nowIso);
-  return { scope: universe.length ? 'walk_forward_universe' : 'none', rows: universe };
+  const { run, n } = db.prepare('SELECT MAX(run_id) AS run, COUNT(*) AS n FROM model_replay_forecasts WHERE model_version = ? AND horizon = ?').get(WALK_FORWARD_VERSION, horizon);
+  const key = [run, n, horizon, nowIso.slice(0, 10)].join('|');
+  if (recentReplays.get(db)?.key !== key) {
+    const all = db.prepare(`SELECT ticker, horizon, reference_price, p10, p50, p90, outcome_price, resolved_at FROM model_replay_forecasts
+      WHERE model_version = ? AND horizon = ? AND resolved_at <= ? ORDER BY resolved_at ASC, ticker ASC`).all(WALK_FORWARD_VERSION, horizon, `${nowIso.slice(0, 10)}T23:59:59.999Z`);
+    const since = addCalendarDays(nowIso.slice(0, 10), -365 * CALIBRATION_YEARS);
+    const recent = all.slice(-Math.max(CALIBRATION_ROWS, all.filter((row) => row.resolved_at > since).length));
+    const step = Math.max(1, recent.length / CALIBRATION_ROWS);
+    recentReplays.set(db, { key, rows: Array.from({ length: Math.min(recent.length, CALIBRATION_ROWS) }, (_, i) => recent[Math.floor(i * step)]) });
+  }
+  return recentReplays.get(db).rows.filter((row) => row.resolved_at <= nowIso);
 }
 
 export function latestValidation(db, { horizon = '3M' } = {}) {

@@ -72,7 +72,6 @@ mu = [ tanh(1.6 × score) × 0.11 × (h/90)^0.72
      − 0.25 × ρ₁ × last_return ]
      × regime_multiplier
      × (0.30 + 0.70 q) × (0.45 + 0.55 coverage)
-   + log(1 + location_bias)
    − 0.5 σ_h² × (0.5 + 0.5 q)          # volatility drag
 ```
 
@@ -87,7 +86,7 @@ mu = [ tanh(1.6 × score) × 0.11 × (h/90)^0.72
 - **Parameter uncertainty** added in quadrature:
   `σ_h² × (0.04 + 0.32(1−q) + 0.18(1−coverage) + 0.15·[volatility not measured])`.
 - **Empirical interval correction** (see §4): `[p10, p90]` is widened or
-  cautiously tightened, never by more than 10%.
+  tightened, never by more than 30%.
 - `p50 = reference × e^mu`; levels rounded and strictly ordered even on very
   small prices.
 - **`mean_return_pct` ≠ P50**: `mean_return_pct` is the **lognormal** mean
@@ -114,17 +113,22 @@ mu = [ tanh(1.6 × score) × 0.11 × (h/90)^0.72
   Probabilities stay within `(0.001, 0.999)`.
 - Diagnostics: Brier, log-loss, Brier skill against the base rate, ECE/MCE,
   binned reliability curve.
-- **Interval calibration**: on already resolved forecasts, the standardized
-  error `|realized − p50| / half-width` is measured. The scale is the 80%
-  weighted quantile; it is bounded to `[0.9, 3]` (never more than 10%
-  tightening) and shrunk toward 1 according to `n_eff/(n_eff+20)`.
+- **Interval calibration** (ADR-044): on the forecasts of the market model replayed
+  on the past prices of **all stocks together**, resolved before the forecast, the
+  standardized error `|realized − p50| / half-width` is measured. The scale is the
+  80% weighted quantile, shrunk toward 1 according to `n_eff/(n_eff+20)`. At least
+  50 replays; when there are more than 1,500, an even share of 1,500 among those
+  of the last four years.
+  - **The median is never shifted.** Its past error was used until 2026-12-24 and
+    made it worse.
   - **Prudence asymmetry**: widening is treated as less risky than tightening;
-    tightening is reduced (factor 0.4) and capped at 10%.
+    tightening is reduced (factor 0.4) and capped at 10%. With at least
+    100 effective replays, it is not reduced, and capped at 30%.
   - **Regime conditioning**: each sample is weighted by the similarity between
     its implied volatility (deduced from its P10–P90 width) and the current
     volatility, with an exponential kernel of width 0.45 in log. A sample from a
     very different regime no longer dictates the scale.
-- **Scope hierarchy**: `ticker_horizon` if there are at least 20 outcomes for
+- **Scope hierarchy of the confidence**: `ticker_horizon` if there are at least 20 outcomes for
   the same stock/horizon pair, otherwise `regime` if at least 30 in the regime,
   otherwise `global`. The scope used is exposed in `forecast.calibration_scope`.
 
