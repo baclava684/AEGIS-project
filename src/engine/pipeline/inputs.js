@@ -1,5 +1,5 @@
 import { isDemoSource, isUntrustedSource } from '../marketQuotes.js';
-import { latestMacros } from '../latestMacros.js';
+import { latestMacros } from '../macroSnapshot.js';
 
 /** ÉTAGE 3, lecture : données de support connues à l'instant de l'analyse (jamais une ligne créée ou publiée après). */
 export function loadInputs(db, run, { reference, quotes }) {

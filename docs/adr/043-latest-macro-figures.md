@@ -22,8 +22,9 @@ Nothing had changed in the economy. After a year, the layer had almost disappear
 
 ## Decision
 
-The layer reads the latest period of each indicator (`src/engine/latestMacros.js`). Its formula does not change. An old period recorded late does not replace a recent one,
-and nothing recorded after the moment of the analysis is read.
+The layer reads the latest observation of each series, with the selection that the Market page, the calendar and the weekly report already share (`latestMacros` in
+`src/engine/macroSnapshot.js`). Its formula does not change. An old period recorded late does not replace a recent one, a series whose label changed counts once, the
+projections of the IMF are not observations, and nothing recorded after the moment of the analysis is read.
 
 With the same data the contribution is now -0.0052 for Airbus, whatever the number of days.
 
