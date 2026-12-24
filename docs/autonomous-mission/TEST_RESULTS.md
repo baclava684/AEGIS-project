@@ -91,3 +91,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/performance-vault-reading` (168), with `main` `678b37a` | `8473c4c` | 1291: 1290 pass, 1 skipped | CI only |
 | `improvement/data-holder-filings` (169), with `main` `678b37a` | `95726d7` | 1287: 1286 pass, 1 skipped | CI only |
 | `improvement/quant-paper-sessions` (170), with `main` `678b37a` | `9500fd6` | 1290: 1289 pass, 1 skipped | CI only |
+| `improvement/quant-paper-dividends` (172), with `main` `678b37a` | `3412c91` | 1291: 1290 pass, 1 skipped | 24/24 |

@@ -96,3 +96,4 @@
 | Performance | Only the notes that changed are read again; an unchanged index is not written again | Longest freeze every five minutes: 2.5 → 0.85 s (48 stocks), 0.4 → 0.13 s (8 stocks); about 1.2 GB a day less written | 168 |
 | Data | Form 4 filed by a company as a holder of another one: put away, no longer an error for ever | Reproduced, then tested | 169 |
 | Simulation | A session waits for its evening prices; orders of the day of a split cancelled; a closed exchange is not awaited | History one day late: same orders, curve and reconciliation as in time | 170 |
+| Simulation | A dividend counts once, on the shares and the amount of its day; those that cannot be counted are said | Same dividend from two sources: 200 → 100 EUR; late dividend after a split of 4 for 1: 20 → 80 EUR | 172 |

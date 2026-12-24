@@ -130,3 +130,5 @@
 - 16:59 Audit of the simulated portfolio back: seven findings, all reproduced by its scripts; 250 random portfolios agree with an independent book. Five are corrected (PR 170 and the next one). Two are rules to choose, for the owner: see NEXT_ACTIONS.
 - 17:01 Checked on Yahoo: the dividend of NVIDIA of March 2024 (0.04) is now given as 0.004, after the split of June.
 - 17:04 PR 169 and 170 opened.
+- 17:12 PR 172 opened. 250 random portfolios on the four open branches merged together: no gap with the independent book (8,647 fills, 1,395 dividends).
+- 17:14 PR 171 (background service) comes from another session of the owner and also used ADR-045 and the test number 230: mine became ADR-046 and 231. No file in common.

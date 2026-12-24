@@ -178,3 +178,8 @@ Database 11 → 63 MB, notes 427 → 8,283 files, backups 200,598 files and 1.6 
 - `companyfacts` of the SEC: `fy`, `fp` and `filed` describe the filing, not the fact. The repository already had a reader that knew it (`extractSecFundamentals`), but the application used the other one. A second reader of the same data is a cheap and strong check: 317 differences appeared at once.
 - `data.sec.gov` answers a generic client name; `www.sec.gov` wants a contact address.
 - The growth between two years only exists for European filings (`FY2025`): American periods are named `2026-FY`. Extending it would change the forecasts: for the owner to decide.
+
+## 24 December, simulated portfolio
+
+- A reconciliation that adds up the same rows as the engine cannot see a row that should not be there: the dividend counted twice was "reconciled". The independent book of the audit found it.
+- Yahoo restates past dividends after a split, as it does for prices. Checked: NVIDIA, March 2024, 0.04 paid, 0.004 shown today.

@@ -103,3 +103,5 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [168](https://github.com/baclava684/AEGIS-project/pull/168) | Only the notes that changed are read again: shorter freezes every five minutes | Open, waits for the owner |
 | [169](https://github.com/baclava684/AEGIS-project/pull/169) | What a company files as a holder of another one is no longer an error | Open, waits for the owner |
 | [170](https://github.com/baclava684/AEGIS-project/pull/170) | Simulated portfolio: sessions on their final prices, orders of the day of a split cancelled | Open, waits for the owner (simulation) |
+| [171](https://github.com/baclava684/AEGIS-project/pull/171) | AEGIS can run as a background service | Not of this session: opened by another one of the owner |
+| [172](https://github.com/baclava684/AEGIS-project/pull/172) | In the simulated portfolio, a dividend counts once | Open, waits for the owner (ADR-046, a rule to confirm) |
