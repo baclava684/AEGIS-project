@@ -28,6 +28,7 @@ import { createInsiderAdapter } from './insider.js';
 import { fetchAmfPublications } from './amf.js';
 import { fetchMacroSeries } from './macroSeries.js';
 import { fetchQuoteHistory } from './quoteHistory.js';
+import { withLastClose } from './yahooLastClose.js';
 import { assessHistory, parseYahooSplits, yahooSessionDate } from './historyQuality.js';
 import { buildUniverse, discoverParisIssuers, validateYahooSymbol } from './universe.js';
 import { fetchFollowedEsef } from './esefFollowed.js';
@@ -171,7 +172,7 @@ export function parseYahooChart(payload, ticker, sourceName = 'quotes_fallback')
       throw new Error(`Unreadable JSON response for ${ticker}`);
     }
   }
-  const result = data?.chart?.result?.[0];
+  const result = withLastClose(data?.chart?.result?.[0]);
   if (!result) {
     throw new Error(`No price data for ${ticker}`);
   }
@@ -197,7 +198,8 @@ export function parseYahooChart(payload, ticker, sourceName = 'quotes_fallback')
   };
   return {
     ticker,
-    date: requireQuoteDate(new Date(epoch * 1000).toISOString().slice(0, 10), ticker),
+    // In the time of the exchange: Sydney opens at 23:00 UTC the day before.
+    date: requireQuoteDate(yahooSessionDate(epoch, meta.exchangeTimezoneName), ticker),
     open: idx >= 0 ? scale(quote.open?.[idx]) : null,
     high: idx >= 0 ? scale(quote.high?.[idx]) : null,
     low: idx >= 0 ? scale(quote.low?.[idx]) : null,
@@ -490,7 +492,7 @@ export function parseYahooHistory(payload, ticker, { sourceName = 'yahoo:history
   if (typeof payload === 'string') {
     try { data = JSON.parse(payload); } catch { throw new Error(`Unreadable Yahoo history for ${ticker}.`); }
   }
-  const result = data?.chart?.result?.[0];
+  const result = withLastClose(data?.chart?.result?.[0]);
   if (!result || !Array.isArray(result.timestamp)) {
     throw new Error(`Empty Yahoo history for ${ticker}.`);
   }

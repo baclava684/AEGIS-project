@@ -12,6 +12,7 @@ import { addCalendarDays, exchangeOf, hasVerifiedClose, isUntrustedSource, isVal
 import { isTradingDay } from '../engine/exchangeCalendar.js';
 import { assessHistory, parseYahooSplits } from './historyQuality.js';
 import { currencyUnit, quotedInSubunit } from './currencyUnits.js';
+import { withLastClose } from './yahooLastClose.js';
 
 const DEFAULT_YAHOO = 'https://query1.finance.yahoo.com/v8/finance/chart/{ticker}';
 const MAX_BARS = 6_000; // ~ 24 ans de séances : borne de sécurité
@@ -88,7 +89,7 @@ const num = (value) => (value === null || value === undefined || value === '' ||
 /** Réponse Yahoo chart (interval=1d) → barres journalières + dividendes. */
 export function parseYahooHistory(payload, ticker, { now = new Date(), sourceName = 'quotes_history' } = {}) {
   const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
-  const result = data?.chart?.result?.[0];
+  const result = withLastClose(data?.chart?.result?.[0]);
   if (!result) throw new Error(`History unavailable for ${ticker}.`);
   const timezone = marketSchedule(ticker)?.timezone || result.meta?.exchangeTimezoneName || 'Europe/Paris';
   const ts = Array.isArray(result.timestamp) ? result.timestamp : [];
