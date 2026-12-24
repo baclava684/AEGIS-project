@@ -1,6 +1,6 @@
 # Next actions of the mission
 
-1. Check that 161 is merged and delivered.
+1. (done) 161 merged and delivered.
 2. (done) `vault_sync`: PR 161.
 3. The simulated base with 48 stocks (`widen.mjs`): other pages and jobs.
 4. To propose to the owner: scheduled collection of the worldwide sources, and whether they count in the forecasts; every forecast "degraded" as soon as one layer is missing; REST mode chosen in the application: wait for Obsidian instead of going back to another folder.

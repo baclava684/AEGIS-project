@@ -112,3 +112,4 @@
 - 15:12 The full suite found what my comparison had not: a change made without a new date was not seen. Every number read now counts. A new test skipped itself because of my own guard: corrected.
 - 15:21 PR 160 merged (`dce354a`). The other pages measured with 48 stocks: all under 110 ms. The list of weekly reports weighs 1.4 MB after eleven months, but takes 28 ms on the same computer: left as it is.
 - 15:27 Synchronisation of the notes after eleven simulated months: 3.4 s every five minutes, partly because of my PR 148 (each news item searched through all the forecasts). PR 161: 0.8 s. The 8,283 files are identical at the end of a same day lived with the two versions.
+- 15:38 PR 161 merged (`f89fa9f`), delivered. Dependencies: no known vulnerability in the three packages, nothing worth updating (`globals` 17.15.1 only).
