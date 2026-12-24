@@ -24,7 +24,7 @@ function aside(task, ...args) {
 export const verifyRestoreAside = (snapshotPath, options = {}) => aside('verifyRestore', snapshotPath, options);
 
 export function verifyDatabase(filename) {
-  const check = new DatabaseSync(filename, { readOnly: true });
+  const check = openCopy(filename);
   try {
     const result = check.prepare('PRAGMA integrity_check').get();
     if (!result || Object.values(result)[0] !== 'ok') throw new Error('SQLite integrity_check verification failed.');
