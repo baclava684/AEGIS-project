@@ -83,8 +83,7 @@ test('Historique OHLCV : plages, tri croissant, valeurs inconnues à null, valid
 
     // Une barre au cours d'ouverture inconnu (0 en base) est renvoyée à null.
     const last = max.bars.at(-1);
-    // The prices of the demo stop on a fixed day: this bar is dated yesterday, so that it is always within the last three months.
-    ctx.db.prepare("INSERT INTO quotes_daily (id, ticker, date, open, high, low, close, volume, source, created, updated) VALUES ('unknown_open', ?, ?, 0, ?, ?, ?, 1, 'seed:test', 'x', 'x')").run(ticker, daysAgo(1), last.high, last.low, last.close);
+    ctx.db.prepare('UPDATE quotes_daily SET open = 0 WHERE ticker = ? AND date = ?').run(ticker, last.date);
     const short = await (await fetch(`${base}/api/v1/companies/${encodeURIComponent(ticker)}/history?range=3m`)).json();
     assert.ok(short.count <= max.count);
     assert.equal(short.bars.at(-1).open, null);
@@ -95,6 +94,23 @@ test('Historique OHLCV : plages, tri croissant, valeurs inconnues à null, valid
     assert.equal((await fetch(`${base}/api/v1/companies/${encodeURIComponent(ticker)}/history?range=20y`)).status, 400);
     assert.equal((await fetch(`${base}/api/v1/companies/INCONNU.XX/history`)).status, 404);
     assert.equal((await fetch(`${base}/api/v1/companies/${encodeURIComponent('a b<')}/history`)).status, 400);
+  });
+});
+
+test('Chart: "3 months" are the last three months of prices, even when the last price is old', async () => {
+  await withServer(async (base, ctx) => {
+    // Last price 200 days ago: counted from today, the ranges of 3 and 6 months were empty.
+    ctx.db.prepare("INSERT INTO companies (id, ticker, name, sector, country, currency, source, created, updated) VALUES ('old', 'OLD.PA', 'Old', 'x', 'FR', 'EUR', 'test', 'x', 'x')").run();
+    const insert = ctx.db.prepare("INSERT INTO quotes_daily (id, ticker, date, close, source, created, updated) VALUES (?, 'OLD.PA', ?, 10, 'test', 'x', 'x')");
+    for (let age = 200; age < 700; age += 1) insert.run(`old_${age}`, daysAgo(age));
+    const read = async (range) => (await fetch(`${base}/api/v1/companies/OLD.PA/history?range=${range}`)).json();
+    for (const [range, days] of [['3m', 92], ['6m', 183], ['1y', 366]]) {
+      const { from, to, count } = await read(range);
+      assert.deepEqual([range, from, to, count], [range, daysAgo(200 + days), daysAgo(200), days + 1]);
+    }
+    assert.equal((await read('max')).count, 500);
+    ctx.db.prepare("DELETE FROM quotes_daily WHERE ticker = 'OLD.PA'").run();
+    assert.deepEqual([(await read('3m')).count, (await read('3m')).from], [0, null]);
   });
 });
 
