@@ -28,6 +28,12 @@
 - Test 153: compressed answers identical to the original, ETag and 304, a nonce that is new in every answer, private data never stored on the disk.
 - Test 154: MCP tools for decisions, risk and the simulated portfolio: same content as the API, and no tool able to create an order or change a limit.
 
+## Real sources
+
+`npm run check:sources` calls the free official sources for real, with a temporary database and no key. It fails only when a source answers and
+AEGIS can no longer use the answer; a source out of service is reported, not a failure. It runs every Wednesday (`.github/workflows/sources.yml`),
+apart from CI and delivery. `-- --only eurostat` limits it to the sources whose name contains "eurostat".
+
 ## Browser checks
 
 ```bash

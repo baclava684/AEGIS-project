@@ -1,0 +1,30 @@
+name: Sources
+
+# Do the free official sources still answer what AEGIS expects? Apart from "CI" and "Delivery": neither depends on it.
+# A failed run stays red in the Actions tab; GitHub also notifies the last person who changed the schedule below, if their settings allow it.
+on:
+  schedule:
+    - cron: '41 4 * * 3' # every Wednesday
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sources
+  cancel-in-progress: true
+
+jobs:
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.16.0'
+      # No package to install: AEGIS has no runtime dependency.
+      - name: Call each source once
+        run: node scripts/check-sources.js
