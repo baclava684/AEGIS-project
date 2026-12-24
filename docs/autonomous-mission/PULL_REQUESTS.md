@@ -30,6 +30,7 @@
 | [110](https://github.com/baclava684/AEGIS-project/pull/110) | Remove six modules that nothing uses | Open, the decision of the owner |
 | [111](https://github.com/baclava684/AEGIS-project/pull/111) | When AEGIS does not answer, every button says so | Merged |
 | [112](https://github.com/baclava684/AEGIS-project/pull/112) | On a phone, a long list shows its first ten rows | Merged |
+| [113](https://github.com/baclava684/AEGIS-project/pull/113) | A lost database is said, and its last good backup is kept | Open, waiting for CI |
 
 Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 

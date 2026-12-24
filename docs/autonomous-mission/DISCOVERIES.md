@@ -27,6 +27,8 @@
 | 42 buttons say "Failed to fetch" and the sign-out says nothing when the server does not answer | Each one pressed on a page just loaded, with the writes cut | PR 111 |
 | A list of 41 cards is 15 screens long on a phone | Length of the 37 pages at 390 px | PR 112 |
 | Three codes shown as they are stored on the French pages | The 37 pages compared in both languages | PR 112 |
+| An emptied database starts without a word, and the rotation deletes every good backup in 14 days | Tried on a copy | PR 113 |
+| "disk I/O error" on a full disk is taken for a fault of the new version | Disk of 6 MB, filled | PR 113 |
 
 ## Checked and refuted
 
@@ -36,6 +38,9 @@
 | The Risk page underestimates the risk | No bias shown: ratio 1.00 [0.84 ; 1.18]. It is late in a shock (TD-019) |
 | Debian 13 has fewer fixable vulnerabilities than Debian 12 | Wrong count at first: fixes of other packages. Both have none |
 | Fields read after a click may not exist, as in PR 98 | About 100 buttons pressed: none is missing |
+| An old database may not survive the updates | Bases of 1.0.0 and of 4 December: 33 updates, no row lost; going back to 1.0.0 works |
+| Two copies on the same database may damage it | Locks and retries, database intact |
+| An emptied database may erase Obsidian notes | 260 notes before, 260 after |
 
 ## Open source
 

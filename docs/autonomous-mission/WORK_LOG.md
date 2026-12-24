@@ -37,3 +37,5 @@
 - 01:53 Check of the fields extended to what appears after a click. No missing field, but a silent sign-out and an English message everywhere. PR 111.
 - Mistakes of this cycle: a first measure counted 20 silent buttons, because the message of the button before was still on screen; measured again on a page just loaded, there was one.
 - 02:12 Long lists on a phone, PR 112. My guess of "200 screens with 500 stocks" was wrong: the page lists the followed stocks only, 20 screens.
+- 02:30 What happens when things go badly, on copies. Updates, going back, damaged file, two copies: fine. Emptied file and full disk: PR 113.
+- My first criterion for a loss, the size of the file, was wrong; a test with a small database showed it. What counts is what cannot be downloaded again.

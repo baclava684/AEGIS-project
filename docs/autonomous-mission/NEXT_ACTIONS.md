@@ -6,9 +6,7 @@
 
 Not explored yet, to be measured before deciding anything:
 
-4. What happens when things go badly: damaged database, full disk, vault folder removed, computer that goes to sleep during a job.
-5. Update of an old installation: start the current version on a database made by version 1.0.0, with real data.
-6. Memory and CPU over several hours, with the scheduler running.
-7. Two copies of AEGIS on the same database.
+4. A computer that goes to sleep during a job; the vault folder removed or unplugged while AEGIS runs.
+5. Memory and CPU over several hours, with the scheduler running.
 
 Put aside: computing the Risk page in the worker. It would slow down every small portfolio to save 0.4 s on those of 20 positions.
