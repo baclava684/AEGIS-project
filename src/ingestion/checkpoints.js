@@ -17,3 +17,11 @@ export function writeIngestionCheckpoint(db, source, nextTicker) {
     ON CONFLICT(source) DO UPDATE SET next_ticker=excluded.next_ticker,updated_at=excluded.updated_at`)
     .run(source,nextTicker,updatedAt);
 }
+
+/** The followed stocks in alphabetical order, starting with the one where the previous pass stopped, or the next one if it is no longer followed. */
+export function startingAt(tickers, nextTicker) {
+  const exact = tickers.indexOf(nextTicker);
+  const successor = nextTicker === null ? -1 : tickers.findIndex((ticker) => ticker >= nextTicker);
+  const start = exact >= 0 ? exact : Math.max(0, successor);
+  return [...tickers.slice(start), ...tickers.slice(0, start)];
+}

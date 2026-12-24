@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { normalizeSecTimestamp, normalizeSecForm } from './secMetadata.js';
 import { isValidCivilDate } from '../engine/marketQuotes.js';
 import { createSecClient } from './secClient.js';
-import { readIngestionCheckpoint, writeIngestionCheckpoint } from './checkpoints.js';
+import { readIngestionCheckpoint, startingAt, writeIngestionCheckpoint } from './checkpoints.js';
 
 function sections(xml, tag) {
   return [...String(xml).matchAll(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, 'gi'))].map((m) => m[1]);
@@ -229,11 +229,7 @@ export function createInsiderAdapter({ db, config, fetchImpl = fetch }) {
     const watched = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker').all().map((row) => row.ticker);
     if (!watched.length) return [];
     // Relire chaque fois : nouvel adaptateur/processus et modifications de watchlist.
-    const nextTicker = readIngestionCheckpoint(db,'insider_edgar')?.nextTicker ?? null;
-    const exact = watched.indexOf(nextTicker);
-    const successor = nextTicker === null ? -1 : watched.findIndex((ticker) => ticker >= nextTicker);
-    const start = exact >= 0 ? exact : Math.max(0,successor);
-    const tickers = [...watched.slice(start),...watched.slice(0,start)];
+    const tickers = startingAt(watched,readIngestionCheckpoint(db,'insider_edgar')?.nextTicker ?? null);
     const controller = new AbortController();
     const signal = externalSignal ? AbortSignal.any([externalSignal,controller.signal]) : controller.signal;
     const timer = setTimeout(() => controller.abort(), budgetMs);
