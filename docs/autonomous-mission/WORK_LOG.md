@@ -34,3 +34,5 @@
 - Mistakes of this cycle: "no package to install" in the workflow Clock (the tests need two); a test dividend with an invalid creation date, never shown, that the demo hid until the run 400 days ahead; two false alarms of the source check, corrected before the merge.
 - 01:42 The demo and its fixed dates: only the chart was a problem, and its cause also concerns real installations. PR 109. My earlier statement, "the three-month chart will be empty", was right for the button and incomplete: the default one-year chart was shrinking too.
 - Unused modules: PR 110, left to the owner.
+- 01:53 Check of the fields extended to what appears after a click. No missing field, but a silent sign-out and an English message everywhere. PR 111.
+- Mistakes of this cycle: a first measure counted 20 silent buttons, because the message of the button before was still on screen; measured again on a page just loaded, there was one.

@@ -28,6 +28,7 @@
 | [108](https://github.com/baclava684/AEGIS-project/pull/108) | Eight more sources are called for real every week | Merged |
 | [109](https://github.com/baclava684/AEGIS-project/pull/109) | The range of a chart is counted from the last price | Merged |
 | [110](https://github.com/baclava684/AEGIS-project/pull/110) | Remove six modules that nothing uses | Open, the decision of the owner |
+| [111](https://github.com/baclava684/AEGIS-project/pull/111) | When AEGIS does not answer, every button says so | Merged |
 
 Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 

@@ -24,6 +24,7 @@
 | Two sources publish one file per year, empty in the first days of January | Read, then replayed | PR 107 |
 | The range of a chart was counted from today, not from the last price | Text of the 37 demo pages compared today, in 100 and in 250 days | PR 109 |
 | Twelve source files that no entry point reaches | Import graph from the server, the scripts and the desktop application | PR 110 for six; the others are described in an ADR or a guide |
+| 42 buttons say "Failed to fetch" and the sign-out says nothing when the server does not answer | Each one pressed on a page just loaded, with the writes cut | PR 111 |
 
 ## Checked and refuted
 
@@ -41,3 +42,4 @@
 | Trivy | Same need | Not needed: a second scanner for the same databases |
 | Node image on Alpine | Smaller image | Rejected: other C library, and its vulnerability database lists only what is fixed, so the counts cannot be compared |
 | Ledoit-Wolf, QLIKE (Patton, 2011) | Comparison of volatility forecasts | Used for the study only; the formula of the page does not change |
+| Fields read after a click may not exist, as in PR 98 | About 100 buttons pressed: none is missing |

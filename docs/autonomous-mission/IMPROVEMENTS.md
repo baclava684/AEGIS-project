@@ -39,3 +39,5 @@
 | Tests | Eight more sources in the weekly check | Yahoo, HATVP, US House and the long histories answer | 108 |
 | Frontend | Chart of a stock whose last price is old | Demo in 250 days: 255 sessions instead of 66 over a year, 66 instead of none over three months | 109 |
 | Architecture | Six modules that nothing uses, ready to remove | 3972 lines, coverage unchanged at 97.0% | 110 (open) |
+| Frontend | Buttons without an answer: words in the language of the page, sign-out included | 43 buttons: 42 "Failed to fetch" and 1 silent before, none after, in both languages | 111 |
+| Tests | The check of the fields presses one button of each kind on 37 pages | About 100 buttons, 1600 fields, stable over three rounds | 111 |
