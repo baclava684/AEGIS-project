@@ -101,3 +101,4 @@
 - 13:48 Recommendations page: PR 156.
 - 13:49 PR 150 merged with every check green. **Then its new browser check failed on `main`, on PR 154 and on PR 156: the delivery of `a3e9d3f` failed.** Installed applications stayed on `cbe2b1e`. My check did not wait for the right sentence, and there was a real defect behind: a late answer of the assistant drew the conversation that had been left.
 - 13:55 Reproduced on purpose by holding the answer back: 0 of 2 with the application of `main`, 3 of 3 with the correction. PR 157. Lesson: a new browser check has to be run several times, and made to fail on the old version, before it is merged.
+- 14:01 PR 157 merged (`8de4613`), delivered: `main` is healthy again after 12 minutes. 14:05 PR 154, 14:10 PR 156 merged. PR 153 and 155 brought up to date with `main`.
