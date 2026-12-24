@@ -1,6 +1,6 @@
 {
- "empty vault": "103 written, 0 refused, 127 files, 131 writes | 5bc0c846c9b4dbab5074dc2e",
- "nothing new": "103 written, 0 refused, 127 files, 1 writes | b1db68c775af988852e1c119",
+ "empty vault": "103 written, 0 refused, 127 files, 131 writes | d8eb7876781a23e19db8117d",
+ "nothing new": "103 written, 0 refused, 127 files, 1 writes | 81ee86b42449ab9352b2a40a",
  "folder 00_Home": "10 files | 1efc04b977821c44c3767015",
  "folder 01_Entreprises": "9 files | 4f34e869e154be05be39f913",
  "folder 03_Resultats": "8 files | a465b4ff9092db6da3ae222b",
@@ -11,10 +11,10 @@
  "folder 08_Macro_Secteurs": "13 files | 910ae2a6f7d3ab47a9fdc114",
  "folder 09_Actualites": "7 files | ac09e11ee868c782ac6f2d64",
  "folder 10_Discord": "11 files | 4cf48c807928aa094bee6326",
- "folder 11_Apprentissage": "2 files | db682a84b9a1ef0731d80629",
+ "folder 11_Apprentissage": "2 files | fcdbcdb05c702946492da76d",
  "folder 12_Rapports_Hebdo": "1 files | b998ffb57afdee9170fe60c1",
  "folder 13_Templates": "12 files | 83ca59a7ad47ede75177445e",
- "folder vault_index.json": "1 files | 7577c8a32157d46b1ee77f84",
- "one damaged note, one conflict, changed data": "101 written, 1 refused, 128 files, 7 writes | f57ae56d2b791ef0a3b929a4",
- "rows with missing values": "111 written, 1 refused, 138 files, 23 writes | 426fd9fbf3d5ea6e496fa98a"
+ "folder vault_index.json": "1 files | 504296ce0fd8db704f1e3238",
+ "one damaged note, one conflict, changed data": "101 written, 1 refused, 128 files, 7 writes | 9b619431ce1dbdacf7c2e6d5",
+ "rows with missing values": "111 written, 1 refused, 138 files, 23 writes | 547527c7ee504f1300d10e90"
 }

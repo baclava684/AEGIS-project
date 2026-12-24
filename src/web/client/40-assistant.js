@@ -1,6 +1,8 @@
 // Fragment du client SPA — Assistant de stratégie.
 // Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
+  let assistantView = 0; // an answer that arrives late does not bring back the conversation that was left meanwhile
   async function renderAssistant(selectedId = null) {
+    const view = (assistantView += 1);
     let list;
     try { list = await api('/api/v1/assistant/conversations'); }
     catch (err) {
@@ -10,6 +12,7 @@
     }
     const currentId = selectedId || list.conversations[0]?.id || null;
     const conv = currentId ? (await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}`)).conversation : null;
+    if (view !== assistantView) return;
     const actionLabel = (a) => (a.kind === 'save_strategy'
       ? t('assistant.action.save', { risk: storedLabel(a.payload.risk_level), horizon: esc(a.payload.horizon), dd: fmt(a.payload.max_drawdown_pct, 0) })
       : t('assistant.action.run', { ticker: esc(a.payload.ticker), windows: esc(a.payload.windows.join('/')) }));
@@ -99,7 +102,7 @@
         <section class="c-card" aria-labelledby="assistant-thread-title" style="display:grid;gap:12px;grid-column:span 2;min-width:0;">
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;justify-content:space-between;">
             <h2 id="assistant-thread-title" style="margin:0;font-size:16px;">${conv ? esc(conv.title) : t('assistant.startHint')}</h2>
-            ${conv ? `<span class="t-micro">${t('assistant.export')} <a href="/api/v1/assistant/conversations/${encodeURIComponent(conv.id)}/export" download>Markdown</a> · <a href="/api/v1/assistant/conversations/${encodeURIComponent(conv.id)}/export?format=json" download>JSON</a></span>` : ''}
+            ${conv ? `<span class="t-micro">${t('assistant.export')} <a href="/api/v1/assistant/conversations/${encodeURIComponent(conv.id)}/export" download>Markdown</a> · <a href="/api/v1/assistant/conversations/${encodeURIComponent(conv.id)}/export?format=json" download>JSON</a> · <button type="button" id="assistant-delete" class="c-btn c-btn--ghost c-btn--sm">${t('assistant.delete')}</button></span>` : ''}
           </div>
           ${conv?.origin ? originCard(conv.origin) : ''}
           <ol style="list-style:none;margin:0;padding:0;display:grid;gap:10px;" aria-live="polite">${conv ? conv.messages.map((m) => `<li style="border-left:3px solid ${m.role === 'user' ? 'var(--line-strong)' : 'var(--accent-line)'};padding:4px 10px;">
@@ -131,13 +134,20 @@
         notify(t('assistant.import.done'), 'ok');
       } catch (err) { notify(err.message, 'error'); btn.disabled = false; }
     });
+    document.getElementById('assistant-delete')?.addEventListener('click', async (e) => {
+      if (!window.confirm(t('assistant.confirmDelete', { title: conv.title }))) return;
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try { await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}`, { method: 'DELETE' }); await renderAssistant(); notify(t('assistant.deleted'), 'ok'); }
+      catch (err) { notify(err.message, 'error'); btn.disabled = false; }
+    });
     document.getElementById('assistant-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const text = String(new FormData(e.currentTarget).get('text') || '').trim();
       if (!text) return;
       const btn = e.currentTarget.querySelector('button[type="submit"]');
       btn.disabled = true;
-      try { await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}/messages`, { method: 'POST', body: JSON.stringify({ text }) }); await renderAssistant(currentId); }
+      try { await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}/messages`, { method: 'POST', body: JSON.stringify({ text }) }); if (view === assistantView) await renderAssistant(currentId); }
       catch (err) { notify(err.message, 'error'); btn.disabled = false; }
     });
     root.querySelectorAll('[data-action-confirm]').forEach((btn) => btn.addEventListener('click', async () => {

@@ -50,7 +50,27 @@ if (!base || !key) throw new Error('ASSISTANT_UI_BASE_URL and ASSISTANT_UI_KEY r
           // Demande d'ordre réel refusée.
           await page.getByLabel('Your idea').fill('Achète pour moi AIR.PA via mon courtier');
           await page.getByRole('button', { name: 'Analyze' }).click();
-          await page.getByText(/no real orders?, no broker/).first().waitFor();
+          // In the thread: a sentence at the bottom of the page says nearly the same from the start.
+          await page.locator('section[aria-labelledby="assistant-thread-title"] li', { hasText: 'no broker, no payments' }).first().waitFor();
+          // An answer that arrives after another conversation was opened does not bring the first one back.
+          const thread2 = page.locator('section[aria-labelledby="assistant-thread-title"]');
+          await page.route('**/messages', async (route) => { const answer = await route.fetch(); await new Promise((r) => { setTimeout(r, 900); }); await route.fulfill({ response: answer }); });
+          await page.getByLabel('Your idea').fill('Momentum sur AIR.PA');
+          await page.getByRole('button', { name: 'Analyze' }).click();
+          // Deleting asks first; a refusal keeps the conversation.
+          await page.getByLabel('Title').fill('To delete');
+          await page.getByRole('button', { name: 'New conversation' }).click();
+          await page.getByRole('heading', { name: 'To delete' }).waitFor();
+          await page.waitForTimeout(1_400);
+          assert.equal(await thread2.getByRole('heading', { name: 'To delete' }).count(), 1, 'the late answer did not bring back the other conversation');
+          await page.unroute('**/messages');
+          page.once('dialog', (d) => d.dismiss());
+          await page.getByRole('button', { name: 'Delete' }).click();
+          assert.equal(await page.getByRole('heading', { name: 'To delete' }).count(), 1);
+          page.once('dialog', (d) => { assert.match(d.message(), /“To delete”/); d.accept(); });
+          await page.getByRole('button', { name: 'Delete' }).click();
+          await page.getByRole('heading', { name: 'Idée navigateur' }).waitFor();
+          assert.equal(await page.getByText('To delete').count(), 0);
           mutated = true;
         }
         await page.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });

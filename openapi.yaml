@@ -361,6 +361,21 @@ paths:
       responses:
         "200": { description: "{ conversation: { messages, actions, origin } } — origin non-null for a Discord import (original text, metadata, extraction, verification derived from actions)" }
         "404": { description: "Conversation introuvable" }
+    delete:
+      summary: Delete a conversation of the calling key, with its messages, proposed actions and imported message (write:analyses)
+      description: What a confirmed action created (strategy, experiment) stays.
+      security:
+        - ApiKeyAuth: []
+        - ApiKeyHeader: []
+        - SessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^cnv_[a-f0-9]{16}$' } }
+      responses:
+        "200": { description: "{ deleted: id }" }
+        "401": { description: "Authentification requise" }
+        "403": { description: "Insufficient write:analyses scope or anti-CSRF" }
+        "404": { description: "Conversation not found (or belongs to another key)" }
+        "429": { description: "Rate limit" }
   /api/v1/assistant/conversations/{id}/export:
     get:
       summary: Export a conversation (Markdown or JSON report), owner only (read:data)
@@ -1058,6 +1073,7 @@ paths:
     get:
       summary: List of dated and labeled recommendations
       parameters:
+        - { name: current, in: query, required: false, schema: { type: string, enum: ["1"] }, description: "Only the latest one of each followed stock, purchases and sales first" }
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
