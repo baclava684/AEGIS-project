@@ -152,9 +152,9 @@
               <div class="c-card__label">${t('company.forecastTitle')} ${fc?.degraded ? `<span class="c-chip c-chip--warn">${t('company.degraded')}</span>` : ''}${reviewChip(fc)}</div>
               ${fc ? `
                 <div class="c-grid-3">
-                  <div><div class="t-micro">${t('company.p10')}</div><div class="t-num t-down">${fmt(fc.p10)} €</div></div>
-                  <div><div class="t-micro">${t('company.p50', { x: fc.expected_return_pct })}</div><div class="t-num t-accent">${fmt(fc.p50)} €</div></div>
-                  <div><div class="t-micro">${t('company.p90')}</div><div class="t-num t-up">${fmt(fc.p90)} €</div></div>
+                  <div><div class="t-micro">${t('company.p10')}</div><div class="t-num t-down">${fmt(fc.p10)} ${esc(c.currency)}</div></div>
+                  <div><div class="t-micro">${t('company.p50', { x: fmt(fc.expected_return_pct) })}</div><div class="t-num t-accent">${fmt(fc.p50)} ${esc(c.currency)}</div></div>
+                  <div><div class="t-micro">${t('company.p90')}</div><div class="t-num t-up">${fmt(fc.p90)} ${esc(c.currency)}</div></div>
                 </div>
                 <div style="font-size:13px;color:var(--text-mid);">${invs.map((i) => `<div>• <strong>${t('company.invalidation')}</strong> ${esc(i.condition)}</div>`).join('')}</div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">

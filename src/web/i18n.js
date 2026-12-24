@@ -234,7 +234,7 @@ const FR = {
   'company.forecastTitle': 'Prévision & Invalidation',
   'company.degraded': 'Dégradée',
   'company.p10': 'P10',
-  'company.p50': 'P50 ({x}%)',
+  'company.p50': 'P50 ({x} %)',
   'company.p90': 'P90',
   'company.invalidation': 'Invalidation :',
   'company.reviewRequest': 'Demander une revue humaine',

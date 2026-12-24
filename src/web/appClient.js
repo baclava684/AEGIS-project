@@ -693,7 +693,7 @@
     const setLegend = (bar) => {
       if (!legend) return;
       if (!bar) { legend.textContent = ''; return; }
-      legend.textContent = `${bar.date} · O ${fmtNum(bar.open)} · H ${fmtNum(bar.high)} · ${locale === 'en' ? 'L' : 'B'} ${fmtNum(bar.low)} · C ${fmtNum(bar.close)} ${currency || ''} · Vol ${bar.volume === null ? t('common.missing') : Number(bar.volume).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR')}`;
+      legend.textContent = `${dateFr(bar.date)} · O ${fmtNum(bar.open)} · H ${fmtNum(bar.high)} · ${locale === 'en' ? 'L' : 'B'} ${fmtNum(bar.low)} · C ${fmtNum(bar.close)} ${currency || ''} · Vol ${bar.volume === null ? t('common.missing') : Number(bar.volume).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR')}`;
     };
     chart.subscribeCrosshairMove((param) => {
       const key = param?.time && typeof param.time === 'string' ? param.time : null;
@@ -937,11 +937,11 @@
       const c = bars[i];
       if (!caption) return;
       caption.textContent = t('company.candlesCaption', {
-        date: c.date,
-        open: c.open ?? '—',
-        high: c.high ?? '—',
-        low: c.low ?? '—',
-        close: c.close ?? '—',
+        date: dateFr(c.date),
+        open: fmt(c.open) ?? '—',
+        high: fmt(c.high) ?? '—',
+        low: fmt(c.low) ?? '—',
+        close: fmt(c.close) ?? '—',
       });
     };
     const focus = (i) => {
@@ -1756,9 +1756,9 @@
               <div class="c-card__label">${t('company.forecastTitle')} ${fc?.degraded ? `<span class="c-chip c-chip--warn">${t('company.degraded')}</span>` : ''}${reviewChip(fc)}</div>
               ${fc ? `
                 <div class="c-grid-3">
-                  <div><div class="t-micro">${t('company.p10')}</div><div class="t-num t-down">${fmt(fc.p10)} €</div></div>
-                  <div><div class="t-micro">${t('company.p50', { x: fc.expected_return_pct })}</div><div class="t-num t-accent">${fmt(fc.p50)} €</div></div>
-                  <div><div class="t-micro">${t('company.p90')}</div><div class="t-num t-up">${fmt(fc.p90)} €</div></div>
+                  <div><div class="t-micro">${t('company.p10')}</div><div class="t-num t-down">${fmt(fc.p10)} ${esc(c.currency)}</div></div>
+                  <div><div class="t-micro">${t('company.p50', { x: fmt(fc.expected_return_pct) })}</div><div class="t-num t-accent">${fmt(fc.p50)} ${esc(c.currency)}</div></div>
+                  <div><div class="t-micro">${t('company.p90')}</div><div class="t-num t-up">${fmt(fc.p90)} ${esc(c.currency)}</div></div>
                 </div>
                 <div style="font-size:13px;color:var(--text-mid);">${invs.map((i) => `<div>• <strong>${t('company.invalidation')}</strong> ${esc(i.condition)}</div>`).join('')}</div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
