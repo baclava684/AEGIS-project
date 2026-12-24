@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { localAiConfig } from './ai/config.js';
 import { hostEntry } from './http/hosts.js';
 import { masterKeyStatus } from './security/secretBox.js';
-import { resolveBrandName } from './web/brand.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(__dirname, '..');
@@ -85,7 +84,6 @@ export function pathSetting(raw, fallback, home = HOME_DIR) {
 export function loadConfig(overrides = {}) {
   const cfg = {
     appEnv: process.env.NODE_ENV || 'development',
-    brandName: resolveBrandName(process.env.BRAND_NAME),
     landingVariant: Number(process.env.LANDING_VARIANT || 1),
     primaryLocale: process.env.PRIMARY_LOCALE || 'en',
     timezone: process.env.TIMEZONE || 'Europe/Paris',
