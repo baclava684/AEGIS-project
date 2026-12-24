@@ -82,6 +82,8 @@ The `vault_backup` job runs at **03:00 in `TIMEZONE`**: it produces a verified S
   of that backup, and never deletes it. This is what an emptied file looks like, after a power cut or a synchronisation conflict. Restore it in Operations. If
   starting again from nothing was intended, move that backup out of the folder.
 
+**Copies of the notes** (`VAULT_BACKUP_DIR/vault-snapshot-*`, one complete folder each night): AEGIS keeps every copy of the last 14 days, the first of each of the last 8 weeks, and the first of each month without limit. Days and weeks are counted among those that have a copy, so a computer left off loses nothing. The other copies are removed, once the new one is complete. A copy being made is called `.part-vault-snapshot-*`: never restore from it. To keep a copy for ever, rename it or move it: only the names given by AEGIS are touched.
+
 For a consistent restore point, stop all writers and the scheduler, check that no work is in progress, then back up SQLite and the vault without resuming in between. `npm run db:backup` creates a private file in `VAULT_BACKUP_DIR/sqlite/`; back up the stopped vault with a reliable, encrypted external process. While running, the SQLite snapshot alone stays consistent in WAL mode, but is not a joint backup with the vault. The job's local snapshots exclude `.git` and the locks. The automatic trial covers restoring the database; keep backups off the machine, check permissions and also test restoring the vault.
 
 SQLite restore, **service stopped**:
