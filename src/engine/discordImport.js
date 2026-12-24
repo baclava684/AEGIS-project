@@ -11,6 +11,7 @@
  */
 
 import { normalizeWhitespace } from './discord.js';
+import { AMOUNT, amountValue, isTime } from './amounts.js';
 
 export const MAX_IMPORT_TEXT = 4000;
 const MAX_LABEL = 120;
@@ -68,7 +69,7 @@ const SELL_WORDS = ['vendre', 'vends', 'vente', 'sell', 'alleger'];
 const PROMISES = ['garanti', 'sans risque', 'risque zero', '100 %', '100%', 'x10', 'x100', 'to the moon', 'moon', 'can t lose', 'cant lose', 'sur a 100', 'jackpot'];
 const ENTRY_KEYS = ['entree', 'entry', 'achat sous', 'buy below', 'acheter sous', 'cassure', 'breakout', 'si casse', 'au dessus de', 'au-dessus de', 'zone d achat'];
 const EXIT_KEYS = ['stop', 'sl', 'stop loss', 'stop-loss', 'tp', 'take profit', 'objectif', 'target', 'sortie', 'exit', 'cible'];
-const LEVEL_RE = /\b(stop[- ]?loss|stop|sl|tp\d?|take[- ]profit|objectif|target|cible|entr[ée]e|entry|achat|buy|sortie|exit)\s*(?:[:=@à]|a|at|vers|sous|au-dessus de|au dessus de)?\s*(\d{1,7}(?:[.,]\d{1,6})?)\s*(?:€|\$|eur|usd)?/giu;
+const LEVEL_RE = new RegExp(String.raw`\b(stop[- ]?loss|stop|sl|tp\d?|take[- ]profit|objectif|target|cible|entr[ée]e|entry|achat|buy|sortie|exit)\s*(?:[:=@à]|a|at|vers|sous|au-dessus de|au dessus de)?\s*(${AMOUNT})\s*(?:€|\$|eur|usd)?`, 'giu');
 
 function hasWord(n, word) {
   const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -81,6 +82,12 @@ function levelKind(keyword) {
   if (k.startsWith('tp') || k.startsWith('takeprofit') || k === 'objectif' || k === 'target' || k === 'cible') return 'target';
   if (k === 'sortie' || k === 'exit') return 'exit';
   return 'entry';
+}
+
+/** Prices named by the message: entry, stop, target, exit. */
+function levelsOf(text) {
+  return [...text.matchAll(LEVEL_RE)].filter((m) => !isTime(text.slice(m.index + m[0].length))).slice(0, MAX_ITEMS)
+    .map((m) => ({ kind: levelKind(m[1]), keyword: m[1], value: amountValue(m[2]), text: m[0].trim() }));
 }
 
 function sentences(text) {
@@ -108,11 +115,7 @@ export function extractDiscordMessage(rawText, { companies = [], strategies = []
   const isSell = SELL_WORDS.some((w) => hasWord(nd, w));
   const direction = isLong && (isShort || isSell) ? 'contradictory' : isLong ? 'long' : isShort ? 'short' : isSell ? 'sell' : 'unspecified';
 
-  const levels = [];
-  for (const m of text.matchAll(LEVEL_RE)) {
-    levels.push({ kind: levelKind(m[1]), keyword: m[1], value: Number(m[2].replace(',', '.')), text: m[0].trim() });
-    if (levels.length >= MAX_ITEMS) break;
-  }
+  const levels = levelsOf(text);
   const entryConditions = lines.filter((s) => ENTRY_KEYS.some((k) => norm(s).includes(k))).slice(0, 5);
   const exitConditions = lines.filter((s) => EXIT_KEYS.some((k) => hasWord(norm(s), k))).slice(0, 5);
   const links = [...new Set(text.match(/https?:\/\/[^\s<>"')\]]+/g) || [])].slice(0, MAX_ITEMS);
