@@ -361,6 +361,7 @@ const FR = {
   'calendar.payment': 'Versement',
   'calendar.earnings': 'Publications de résultats',
   'calendar.macro': 'Signaux macro',
+  'macro.fxRate': 'Taux de change {pair}',
   'calendar.severity': 'sévérité',
 
   'discord.title': 'Observatoire Discord — Fiabilité mesurée',
@@ -2113,6 +2114,7 @@ const EN = {
   'calendar.payment': 'Payment',
   'calendar.earnings': 'Earnings releases',
   'calendar.macro': 'Macro signals',
+  'macro.fxRate': '{pair} exchange rate',
   'calendar.severity': 'severity',
 
   'discord.title': 'Discord observatory — Measured reliability',

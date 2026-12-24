@@ -109,7 +109,7 @@
       <form id="movers-filters" class="c-card c-filters"><label class="c-field">${t('movers.dateLimit')} <input type="date" name="date" value="${esc(filters.date || result.requested_date)}"></label><label class="c-field">${t('movers.companyCountry')} <input name="country" value="${esc(filters.country || '')}" maxlength="2" pattern="[A-Za-z]{2}" placeholder="FR"></label><button type="submit" class="c-btn">${t('movers.refresh')}</button></form>
       <p>${t('movers.summary', { date: esc(result.as_of || t('movers.none')), comparable: result.coverage.comparable, excluded: result.coverage.excluded })}${result.more_recent ? ` ${t('movers.moreRecent', { n: result.more_recent })}` : ''}${listed.some((r) => !r.close_attested) ? `<br><span class="t-micro">○ ${t('movers.attestationMissing')}</span>` : ''}</p>
       <div class="c-grid-tables">${ranking(t('movers.gainers'),result.gainers)}${ranking(t('movers.losers'),result.losers)}${ranking(t('movers.mostActive'),result.active)}</div>
-      <div class="c-card">${result.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}</div>
+      <div class="c-card">${result.warnings.map((w) => `<p>${storedLabel(w)}</p>`).join('')}</div>
       <h2>${t('signals.title')}</h2>
       <p class="t-micro" style="margin:0;">${t('signals.coverage', { evaluated: signals.coverage.evaluated, total: signals.coverage.companies, stale: signals.coverage.stale_or_missing })}</p>
       <div class="c-grid-tables">
@@ -119,7 +119,7 @@
         ${signalTable(t('signals.relVolume'), signals.relative_volume, (r) => `× ${fmt(r.ratio, 2)}`, (r) => t('signals.relVolumeDetail', { v: fmt(r.volume, 0), avg: fmt(r.average_20, 0) }))}
         ${signalTable(t('signals.volChange'), signals.volatility_change, (r) => `× ${fmt(r.ratio, 2)}`, (r) => t('signals.volDetail', { recent: fmt(r.recent_20_annualized_pct, 1), prior: fmt(r.prior_60_annualized_pct, 1) }))}
       </div>
-      <div class="c-card">${signals.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}</div>
+      <div class="c-card">${signals.warnings.map((w) => `<p>${storedLabel(w)}</p>`).join('')}</div>
     </section>`;
     document.getElementById('movers-filters').addEventListener('submit', (e) => {
       e.preventDefault(); const form = new FormData(e.currentTarget);
@@ -250,7 +250,7 @@
             <td>${d.latest_eligible_date ? esc(dateFr(String(d.latest_eligible_date).slice(0, 10)) || d.latest_eligible_date) : t('common.missing')}</td>
             <td style="font-size:12px;">${d.top_sources.map((src) => `${esc(src.source)} (${src.rows})${src.eligible ? '' : ` <span class="c-chip c-chip--missing">${t('data.excludedChip')}</span>`}`).join('<br>') || t('common.dash')}</td>
           </tr>`).join('')}</tbody></table></div>
-        ${q.notes.map((n) => `<p class="t-micro" style="margin:0;">${esc(n)}</p>`).join('')}
+        ${q.notes.map((n) => `<p class="t-micro" style="margin:0;">${storedLabel(n)}</p>`).join('')}
       </section>
       <section class="c-card" aria-labelledby="data-sources-title">
         <h2 id="data-sources-title">${t('data.sourcesTitle')}</h2>
@@ -263,7 +263,7 @@
         <h2 id="data-macro-title">${t('data.macroTitle')}</h2>
         ${macroRows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('data.macroTitle')}"><table class="c-table">
           <thead><tr><th>${t('data.macroColIndicator')}</th><th class="is-num">${t('data.macroColValue')}</th><th>${t('data.macroColPeriod')}</th><th>${t('data.macroColSource')}</th></tr></thead>
-          <tbody>${macroRows.map((m) => `<tr><td>${esc(m.indicator)}${m.kind === 'calculated' ? ` <span class="c-chip c-chip--warn">${t('data.macroCalculated')}</span>` : ''}</td><td class="is-num">${fmt(m.value, m.unit === 'rate' ? 4 : 2)}${m.unit && m.unit !== 'rate' ? ` ${esc(m.unit)}` : ''}</td><td>${esc(m.period)}</td><td class="t-micro">${esc(m.source || (m.sources || []).join(', '))}</td></tr>`).join('')}</tbody>
+          <tbody>${macroRows.map((m) => `<tr><td>${indicatorLabel(m.indicator)}${m.kind === 'calculated' ? ` <span class="c-chip c-chip--warn">${t('data.macroCalculated')}</span>` : ''}</td><td class="is-num">${fmt(m.value, m.unit === 'rate' ? 4 : 2)}${m.unit && m.unit !== 'rate' ? ` ${storedLabel(m.unit)}` : ''}</td><td>${esc(m.period)}</td><td class="t-micro">${esc(m.source || (m.sources || []).join(', '))}</td></tr>`).join('')}</tbody>
         </table></div>` : `<p class="t-micro" style="margin:0;">${t('data.macroEmpty')}</p>`}
       </section>
       <section class="c-card" aria-labelledby="data-watchlist-title">
