@@ -1,11 +1,37 @@
-import { createConversation, listConversations, getConversation, postMessage, decideAction, importDiscordMessage, conversationToMarkdown } from '../engine/assistant.js';
+import { createConversation, deleteConversation, listConversations, getConversation, postMessage, decideAction, importDiscordMessage, conversationToMarkdown } from '../engine/assistant.js';
 import { proposeStrategy } from '../engine/strategies.js';
 import { readJsonBody } from '../http/request.js';
 import { sendJson, sendText } from '../http/responses.js';
 
+/** A person confirms or rejects a proposed action: only a confirmed one runs. */
+async function decideActionRoute({ req, res, ctx, db, config, security, authorizeWrite }, actionMatch) {
+  const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 30 });
+  if (!principal) return true;
+  const [, actionId, decision] = actionMatch;
+  const executors = {
+    saveStrategy: (payload) => proposeStrategy(db, ctx.vault, payload, { timezone: config.timezone, benchmarkTicker: config.backtestBenchmarkTicker })
+      .then((created) => ({ strategy_slug: created.slug, name: created.name ?? null })),
+    runExperiment: async (payload) => {
+      // Même frontière que le laboratoire : scope research:run et quota de 4 lancements par heure.
+      if (!security.hasScope(principal, 'research:run')) throw Object.assign(new Error('Scope research:run required to launch an experiment.'), { statusCode: 403 });
+      const rl = security.checkRateLimit(`research:${principal.id}`, { maxRequests: 4, windowMs: 60 * 60 * 1000 });
+      if (!rl.allowed) throw Object.assign(new Error('Research limit reached: 4 launches per hour.'), { statusCode: 429 });
+      const result = ctx.research.run({
+        ticker: payload.ticker, horizon: payload.horizon, candidateLimit: payload.candidate_limit, costsBps: payload.costs_bps,
+        seed: 20261203, windows: payload.windows, hypothesis: payload.hypothesis, allowUnverified: false,
+        actor: principal.actor, production: config.appEnv === 'production',
+      });
+      return { experiment_id: result.experiment_id, decision: result.decision, candidates_generated: result.candidates_generated, ticker: result.ticker };
+    },
+  };
+  const outcome = await decideAction(db, principal.id, actionId, decision, { actor: principal.actor, executors });
+  security.audit({ actor: principal.actor, action: `assistant_action_${decision}`, resource: actionId, details: { status: outcome.status } });
+  return sendJson(res, 200, { action: outcome });
+}
+
 /** Assistant de stratégie : conversations par clé, imports Discord et actions exécutées après confirmation. */
 export async function handle(c) {
-  const { req, res, method, pathname, urlObj, ctx, db, config, security, requireAuth, authorizeWrite } = c;
+  const { req, res, method, pathname, urlObj, db, security, requireAuth, authorizeWrite } = c;
   // ---- Assistant de stratégie : conversations par clé, actions exécutées après confirmation ----
   if (pathname.startsWith('/api/v1/assistant/')) {
     const reader = () => {
@@ -64,6 +90,13 @@ export async function handle(c) {
       if (!principal) return true;
       return sendJson(res, 200, { conversation: getConversation(db, principal.id, convMatch[1]) });
     }
+    if (method === 'DELETE' && convMatch && !convMatch[2]) {
+      const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 30 });
+      if (!principal) return true;
+      deleteConversation(db, principal.id, convMatch[1]);
+      security.audit({ actor: principal.actor, action: 'assistant_conversation_delete', resource: convMatch[1] });
+      return sendJson(res, 200, { deleted: convMatch[1] });
+    }
     if (method === 'POST' && convMatch && convMatch[2]) {
       const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 30 });
       if (!principal) return true;
@@ -73,30 +106,7 @@ export async function handle(c) {
       return sendJson(res, 201, { conversation });
     }
     const actionMatch = pathname.match(/^\/api\/v1\/assistant\/actions\/(act_[a-f0-9]{16})\/(confirm|reject)$/);
-    if (method === 'POST' && actionMatch) {
-      const principal = authorizeWrite(req, res, 'write:analyses', { rateLimit: 30 });
-      if (!principal) return true;
-      const [, actionId, decision] = actionMatch;
-      const executors = {
-        saveStrategy: (payload) => proposeStrategy(db, ctx.vault, payload, { timezone: config.timezone, benchmarkTicker: config.backtestBenchmarkTicker })
-          .then((created) => ({ strategy_slug: created.slug, name: created.name ?? null })),
-        runExperiment: async (payload) => {
-          // Même frontière que le laboratoire : scope research:run et quota de 4 lancements par heure.
-          if (!security.hasScope(principal, 'research:run')) throw Object.assign(new Error('Scope research:run required to launch an experiment.'), { statusCode: 403 });
-          const rl = security.checkRateLimit(`research:${principal.id}`, { maxRequests: 4, windowMs: 60 * 60 * 1000 });
-          if (!rl.allowed) throw Object.assign(new Error('Research limit reached: 4 launches per hour.'), { statusCode: 429 });
-          const result = ctx.research.run({
-            ticker: payload.ticker, horizon: payload.horizon, candidateLimit: payload.candidate_limit, costsBps: payload.costs_bps,
-            seed: 20261203, windows: payload.windows, hypothesis: payload.hypothesis, allowUnverified: false,
-            actor: principal.actor, production: config.appEnv === 'production',
-          });
-          return { experiment_id: result.experiment_id, decision: result.decision, candidates_generated: result.candidates_generated, ticker: result.ticker };
-        },
-      };
-      const outcome = await decideAction(db, principal.id, actionId, decision, { actor: principal.actor, executors });
-      security.audit({ actor: principal.actor, action: `assistant_action_${decision}`, resource: actionId, details: { status: outcome.status } });
-      return sendJson(res, 200, { action: outcome });
-    }
+    if (method === 'POST' && actionMatch) return decideActionRoute(c, actionMatch);
     return sendJson(res, 404, { error: 'Unknown assistant route.' });
   }
   return false;
