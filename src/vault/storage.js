@@ -226,6 +226,17 @@ export class FsVaultStorage {
     walk(this.rootPath, '');
     return out.sort();
   }
+
+  /**
+   * State of a listed file without reading it: the same as the last time, the file has not changed. The change date (`ctime`) also moves when a tool restores the old
+   * modification date. `null`: to be read. That is the case of a link (refused by `read`) and of a file changed within two seconds, the precision of some drives: a
+   * second change in the same instant would not be seen.
+   */
+  stamp(rel) {
+    let st; try { st = fs.lstatSync(path.join(this.rootPath, rel), { bigint: true }); } catch { return null; }
+    const changed = Number((st.mtimeNs > st.ctimeNs ? st.mtimeNs : st.ctimeNs) / 1_000_000n);
+    return st.isFile() && Date.now() - changed > 2000 ? `${st.dev}:${st.ino}:${st.size}:${st.mtimeNs}:${st.ctimeNs}` : null;
+  }
 }
 
 // ---------------------------------------------------------------------------
