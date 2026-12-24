@@ -5,6 +5,6 @@
 3. (done) The simulated base with 48 stocks: PR 168. Left: the database read in one go by the synchronisation (0.8 s with 48 stocks).
 4. To propose to the owner: scheduled collection of the worldwide sources, and whether they count in the forecasts; every forecast "degraded" as soon as one layer is missing; REST mode chosen in the application: wait for Obsidian instead of going back to another folder; growth between two years for American companies; **cancelling an order after its session has opened** (possible today: the simulation can look better than reality); **the liquidity limit**, which three orders of 36 shares pass although one of 60 is refused (it does not count the waiting orders, unlike the other limits).
 5. TD-020, low priority: an ADR for the owner.
-6. Parts that no audit has read: `alpha158.js`, `tpe.js`, `factormodel.js`, the accuracy of GARCH, the coverage of the bootstrap interval of the strategies.
+6. (done: `alpha158.js` and GARCH, nothing wrong) Parts that no audit has read: `tpe.js`, `factormodel.js`, the coverage of the bootstrap interval of the strategies.
 
 Put aside: the weekly validation of strategies (does not grow, blocks nothing); computing the Risk page in the worker.

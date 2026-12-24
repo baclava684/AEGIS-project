@@ -156,3 +156,4 @@
 - 23:48 Weights of the layers: compared with chance, each result once, bounds held (ADR-050). One older test had the old rule in its data; its data changed, not its assertions.
 - Lesson: a pull request whose base is another branch can be merged into that branch by mistake. Next time, wait for the first one to be merged, or open both on `main`.
 - 23:49 PR 183 (weights of the layers) opened. 180, 182 and 183 wait for the owner.
+- 23:55 Two parts that the audit had not read, compared with reference libraries. The 157 indicators of `alpha158.js` against pandas: 58,445 values, no gap (`CORD60` is empty on both sides, because of days without volume). GARCH against the Python package `arch` on 24 simulated series: volatility for the next day within 2 % on the series of 1,250 days, up to 18 % apart on those of 250, where the model is hardly determined. The application does not use this function. Nothing to correct.

@@ -108,3 +108,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/quant-sweep-verdict` (181), on top of 180 | `3448aff` | 1372: 1371 pass, 1 skipped | 24/24 |
 | `improvement/quant-registry-verdict` (182), with `main` `d68d234` | `7f971bf` | 1369: 1368 pass, 1 skipped | 24/24 |
 | `improvement/quant-layer-weights` (183), with `main` `d68d234` | `5645a2b` | 1369: 1368 pass, 1 skipped | 24/24 |
+| 180 (with 181), 182 and 183 assembled with `main` `f52b7b7` | `8dc3517` | 1382: 1381 pass, 1 skipped | — |
