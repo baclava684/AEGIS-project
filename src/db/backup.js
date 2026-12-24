@@ -204,14 +204,15 @@ export const compressBackups = (dir, options = {}) => compressOlder(dir, snapsho
  * database emptied by accident would have replaced every good backup after `keepLast` days.
  *
  * @param {string} backupDir
- * @param {{keepLast?: number, protect?: string|null, now?: Date}} [options]
+ * @param {{keepLast?: number, protect?: string|null|(string|null|undefined)[], now?: Date}} [options] `protect`: copies never removed, by name or path, compressed since or not
  * @returns {{kept: number, removed: string[], removed_partial: string[]}}
  */
 export function pruneBackups(backupDir, { keepLast = 14, protect = null, now = new Date() } = {}) {
   if (!Number.isInteger(keepLast) || keepLast < 1) throw new RangeError('keepLast must be an integer ≥ 1.');
   const dir = path.resolve(backupDir);
   if (!fs.existsSync(dir)) return { kept: 0, removed: [], removed_partial: [] };
-  const protectedName = protect ? path.basename(protect) : null;
+  const plainName = (file) => path.basename(file).replace(/\.gz$/, '');
+  const kept = new Set([protect].flat().filter(Boolean).map(plainName));
   const entries = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile());
   const snapshots = entries.filter((e) => SNAPSHOT_PATTERN.test(e.name))
     .map((e) => ({ name: e.name, mtime: fs.statSync(path.join(dir, e.name)).mtimeMs }))
@@ -220,7 +221,7 @@ export function pruneBackups(backupDir, { keepLast = 14, protect = null, now = n
   const beforeLoss = snapshots.length > keepLast ? lastBeforeLoss(dir, snapshots, ownRowsOf(path.join(dir, snapshots[0].name))) : null;
   const removed = [];
   snapshots.forEach((snap, index) => {
-    if (index < keepLast || snap.name === protectedName || snap === beforeLoss) return;
+    if (index < keepLast || kept.has(plainName(snap.name)) || snap === beforeLoss) return;
     fs.rmSync(path.join(dir, snap.name), { force: true });
     removed.push(snap.name);
   });

@@ -8,6 +8,7 @@ import { installJobWriteFence, runWithJobLease } from './writeFence.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { backupDatabase, compressBackups, pruneBackups, verifyRestoreAside } from '../db/backup.js';
+import { readPendingRestore } from '../db/pendingRestore.js';
 import { newCorrelationId } from '../logger.js';
 import { resolveForecast, recalibrateWeights, computeCalibrationScorecard } from '../engine/learning.js';
 import { generateWeeklyReport } from '../engine/weeklyReport.js';
@@ -394,7 +395,9 @@ export class JobScheduler {
           try { fs.renameSync(database.path, `${database.path}.restore-failed`); } catch { /* déjà absent */ }
           throw err;
         }
-        const retention = pruneBackups(sqliteDir, { keepLast: this.config?.sqliteBackupRetention ?? 14, protect: database.path });
+        // The copy that the owner asked to restore at the next start stays, even if AEGIS runs for days before that.
+        const awaited = this.config?.dbPath ? readPendingRestore(this.config)?.snapshot : null;
+        const retention = pruneBackups(sqliteDir, { keepLast: this.config?.sqliteBackupRetention ?? 14, protect: [database.path, awaited] });
         const older = await compressBackups(sqliteDir);
         const saved = { ...database, restore_test: restoreTest, retention, older };
         // The notes folder is gone: the database is saved all the same. A failure would start the job again, and use up the kept backups.
