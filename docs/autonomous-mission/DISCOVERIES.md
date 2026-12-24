@@ -151,4 +151,4 @@ Reading every page with the data of a real installation found in one hour what 1
 
 ### Yahoo leaves the last close empty before the opening
 
-37 European stocks out of 38 on 24 December at 07:34 UTC, none of the 11 others. The close is in `meta.regularMarketPrice` of the same answer. Then, 15 minutes after the opening, this field becomes the price of the new day: the close of the day before is nowhere in the daily answer until Yahoo fills the bar. A request with `range=1d` still gives it (`chartPreviousClose`). Followed every five minutes on 24 December in `watch-bars.txt` (scratchpad).
+37 European stocks out of 38 on 24 December at 07:34 UTC, none of the 11 others. The close is in `meta.regularMarketPrice` of the same answer. Then, 15 minutes after the opening, this field becomes the price of the new day: the close of the day before is nowhere in the daily answer until Yahoo fills the bar. A request with `range=1d` still gives it (`chartPreviousClose`). Followed every five minutes on 24 December: missing from 08:15 to 08:37 UTC.

@@ -66,3 +66,5 @@
 | Data | Last close of European stocks found in the morning | 24 December, 07:35 UTC: forecasts of 11 stocks made from the prices of the 22nd → of the 23rd | 134 |
 | Interface | Latest macro figures in the report, currency of the stock, prices without the noise of storage | Inflation of September shown as the latest → November | 135 |
 | Data | Movers compared at the latest date that half of the stocks have reached | Real installation: 0 stock compared → 525 | 137 |
+| Data | Calls of six sources counted on the Data page | "Never called" after 515 identifiers and 14,287 values read → status and latency | 138 |
+| Interface | Calendar: latest figure of each macro series | 26 rows → 14 today; the list no longer grows with the days of use | 139 |

@@ -72,3 +72,7 @@
 - 08:12 Real closes compared for PR 134. Waiting was useful: just after the opening the answer of Yahoo had changed, and the first version of the fix found nothing. Extended, checked again.
 - 08:20 24 closes out of 25 equal to the "previous close" of the new day; the 25th (EDP) confirmed by its hourly prices. PR 134 merged (`47525db`).
 - 08:30 Page of the movers empty with real data: PR 137, merged (`9ffd60a`).
+- 08:38 Yahoo filled the bars of the 23rd at 08:37 UTC: 37 closes out of 37 equal to the ones read by PR 134. Window without a close: about 20 minutes, no follow-up needed. Deliveries of `47525db` and `9ffd60a` succeeded.
+- 08:40 Simulation lived day after day from 1 September to 22 December on the real prices: 19 fills. Counted again by hand from the fills, the prices and the dividends: cash, dividends and value equal to the cent. Risk page: consistent; stocks without a sector share one limit. Nothing to correct on these pages.
+- 08:45 Calls of six sources counted: PR 138, merged (`2f6d4c5`).
+- 08:50 English pages read with real data: no French left. Calendar: old macro figures first, PR 139, merged (`9fb5e42`). PR 135 had missed two rules of the Market page (renamed series, IMF projections): corrected there, and PR 136 uses the same selection.

@@ -55,6 +55,8 @@
 | [135](https://github.com/baclava684/AEGIS-project/pull/135) | Figures as they are: latest macro figures in the report, currency of the stock, readable prices | Merged, `8cff1a7` |
 | [136](https://github.com/baclava684/AEGIS-project/pull/136) | The macro layer of the forecasts fades with the age of the installation (ADR-043) | **Open, for the owner** |
 | [137](https://github.com/baclava684/AEGIS-project/pull/137) | Movers: one stock ahead of the others no longer empties the page | Merged, `9ffd60a` |
+| [138](https://github.com/baclava684/AEGIS-project/pull/138) | Data page: sources that answer are no longer shown as "never called" | Merged, `2f6d4c5` |
+| [139](https://github.com/baclava684/AEGIS-project/pull/139) | Calendar: the latest macro figures, by the same rule as the other pages | Merged, `9fb5e42` |
 
 Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 

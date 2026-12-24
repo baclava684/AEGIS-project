@@ -59,4 +59,6 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/data-last-close` (134), with `main` `8cff1a7` | `217d4a5` | 1184: 1183 pass, 1 skipped | 24/24 on `52828c0`, and in CI |
 | `improvement/data-movers-date` (137), with `main` `47525db` | `6692dcd` | 1187: 1186 pass, 1 skipped | 24/24 |
 | `improvement/frontend-real-figures` (135) | `fbfddbf` | 1178: 1177 pass, 1 skipped | 24/24 on `7206dc9`, before the change of rounding |
-| `improvement/quant-macro-latest` (136) | `dce857c` | 1176: 1175 pass, 1 skipped | CI only |
+| `improvement/quant-macro-latest` (136), with `main` `9fb5e42` | `e57d015` | 1196: 1195 pass, 1 skipped | CI only |
+| `improvement/data-count-every-call` (138) | `a5c0192` | 1192: 1191 pass, 1 skipped | CI only |
+| `improvement/data-latest-macros` (139), with `main` `2f6d4c5` | `5ee9d44` | 1195: 1194 pass, 1 skipped | 24/24 |

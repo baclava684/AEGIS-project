@@ -23,7 +23,7 @@
 
 ## Current phase
 
-Fourteenth cycle finished. `main` is at `9ffd60a`. No open pull request apart from the two for the owner.
+Fifteenth cycle finished. `main` is at `9fb5e42`. No open pull request apart from the two for the owner.
 
 - **Waiting for the owner, never merge without an answer:** PR 115 (removes old copies of the notes) and PR 136 (ADR-043, changes every forecast). The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
 - Never run the browser checks and the full test suite at the same time: three tests fail from the load alone.
