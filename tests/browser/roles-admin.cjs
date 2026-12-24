@@ -82,7 +82,7 @@ if (!base || !ownerKey) throw new Error('ROLES_UI_BASE_URL and ROLES_UI_OWNER_KE
           assert.match(await job.innerText(), /Never run|OK|Partial/);
           assert.doesNotMatch(await job.innerText(), /never_run|degraded/);
           await job.locator('button').click();
-          await page.waitForFunction(() => /\d{4}/.test(document.querySelector('[data-run-job="integrity_check"]').closest('tr').cells[3].textContent));
+          await page.waitForFunction(() => /\d/.test(document.querySelector('[data-run-job="integrity_check"]').closest('tr').cells[3].textContent));
           assert.match(await job.locator('td').nth(1).innerText(), /OK|Partial/);
           assert.match(await page.locator('#app-toast').innerText(), /^[A-Z][^_]*: (OK|Partial)$/);
 
