@@ -340,6 +340,14 @@
     load();
   }
 
+  /** Without an answer, the session may still be open: on a shared computer, it must be said. */
+  async function signOut() {
+    try { await api('/api/v1/auth/logout', { method: 'POST' }); } catch (err) { notify(`${t('admin.stillSignedIn')} ${err.message}`, 'error'); return; }
+    notify(t('admin.loggedOut'), 'ok');
+    await refreshSessionBadge();
+    await renderAdmin();
+  }
+
   async function renderAdmin() {
     const me = await api('/api/v1/auth/me');
     if (!me.authenticated) {
@@ -433,12 +441,7 @@
           <section id="sessions" class="c-card" aria-labelledby="sessions-title"></section>
         </div>`;
       mountSessions(document.getElementById('sessions'));
-      document.getElementById('adm-logout').addEventListener('click', async () => {
-        await api('/api/v1/auth/logout', { method: 'POST' });
-        notify(t('admin.loggedOut'), 'ok');
-        await refreshSessionBadge();
-        await renderAdmin();
-      });
+      document.getElementById('adm-logout').addEventListener('click', signOut);
       return;
     }
 
@@ -592,12 +595,7 @@
         </div>`;
     };
 
-    document.getElementById('adm-logout').addEventListener('click', async () => {
-      await api('/api/v1/auth/logout', { method: 'POST' });
-      notify(t('admin.loggedOut'), 'ok');
-      await refreshSessionBadge();
-      await renderAdmin();
-    });
+    document.getElementById('adm-logout').addEventListener('click', signOut);
 
     root.querySelectorAll('[data-approve]').forEach((btn) => btn.addEventListener('click', async () => {
       btn.disabled = true;
