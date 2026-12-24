@@ -41,7 +41,9 @@ test('Notes: only the file that changed is read, even with the same size and its
   const before = (await look()).index.entries.journal_two.hash;
   fs.writeFileSync(file('two'), fs.readFileSync(file('two'), 'utf8').replace('\ntwo\n', '\nTWO\n'));
   fs.utimesSync(file('two'), atime, mtime);
-  assert.deepEqual([fs.statSync(file('two')).size, fs.statSync(file('two')).mtimeMs], [size, mtime.getTime()]);
+  const now = fs.statSync(file('two'));
+  assert.equal(now.size, size);
+  assert.ok(Math.abs(now.mtimeMs - mtime.getTime()) < 1, 'the former date, to the precision of the drive');
   const { read, index, saved } = await look();
   assert.deepEqual([read, saved], [['two.md'], true]);
   assert.notEqual(index.entries.journal_two.hash, before);
