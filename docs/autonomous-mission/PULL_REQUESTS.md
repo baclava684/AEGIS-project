@@ -108,3 +108,4 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [171](https://github.com/baclava684/AEGIS-project/pull/171), [173](https://github.com/baclava684/AEGIS-project/pull/173) | Background service; local AI foundation | Of another session of the owner, merged |
 | [174](https://github.com/baclava684/AEGIS-project/pull/174) | Filling the history never mixes prices of two bases, nor replaces a verified close | Open, waits for the owner |
 | [175](https://github.com/baclava684/AEGIS-project/pull/175) | A price that nobody quoted is never stored; FMP and American symbols of Stooq work | Open, waits for the owner |
+| [176](https://github.com/baclava684/AEGIS-project/pull/176) | Several programs can start together on the same database | Open, waits for the owner |

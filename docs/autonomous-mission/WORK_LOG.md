@@ -139,3 +139,4 @@
 - 18:46 to 20:29 Interrupted: usage limit of the account. No work was done in between.
 - 20:30 Audit of the prices (subagent, Sonnet, high) taken up again: five findings, all reproduced again here. Indicators and holidays of 2026 and 2027 agree with separate computations.
 - 20:38 to 20:41 PR 174 (filling the history) and 175 (live prices) opened.
+- 20:44 The check of PR 174 failed on a test of PR 173 ("database is locked"). Not a fragile test: SQLite does not wait for the lock of the change to WAL. Forced here: 20 starts of the application out of 30 failed, three at a time; the migrations could also be applied twice. PR 176. The check of 174 was asked again once.

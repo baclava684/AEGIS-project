@@ -96,3 +96,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `main` `e14b1ac` under TZ Pacific/Auckland and America/Los_Angeles | `e14b1ac` | 1348: 1347 pass, 1 skipped (each) | — |
 | `improvement/data-price-basis` (174), with `main` `e14b1ac` | `10851b3` | 1353: 1352 pass, 1 skipped | CI only |
 | `improvement/data-live-quotes` (175), with `main` `e14b1ac` | `6bf8619` | 1353: 1352 pass, 1 skipped | CI only |
+| `improvement/reliability-simultaneous-start` (176), with `main` `e14b1ac` | `856de0a` | 1352: 1351 pass, 1 skipped | CI only |

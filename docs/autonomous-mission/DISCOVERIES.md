@@ -188,3 +188,8 @@ Database 11 → 63 MB, notes 427 → 8,283 files, backups 200,598 files and 1.6 
 
 - Tiingo, EODHD and Alpha Vantage give the prices as they were traded; Yahoo and Twelve Data divide them by the splits. A history must have one basis: `measureRestatement`, written for the splits, also recognises an answer of the other kind.
 - Stooq resets the connections from this environment: nothing could be checked there.
+
+## 24 December, SQLite
+
+- `PRAGMA journal_mode = WAL` on a file that is not yet in this mode does not wait for `busy_timeout`: it has to be asked again. A comment of the code said the contrary.
+- A list of migrations read before the lock is out of date once the lock is held.
