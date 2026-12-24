@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { shareWithOtherProcesses } from '../db/database.js';
 
 /** Raise it when a table, the cutting of the texts or the documents read change: the index is then built again. */
 const INDEX_VERSION = '1';
@@ -25,7 +26,8 @@ const SCHEMA = `
 function connect(file) {
   const db = new DatabaseSync(file);
   try {
-    db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
+    shareWithOtherProcesses(db);
+    db.exec('PRAGMA synchronous = NORMAL;');
     const isNew = () => !db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'meta'").get();
     if (isNew()) {
       db.exec('BEGIN IMMEDIATE'); // the server and the MCP bridge can start together: only one makes the tables
