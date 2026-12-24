@@ -91,16 +91,15 @@ test('Walk-forward : persistance, remplacement à chaque exécution, calibration
     assert.equal(v.model_version, WALK_FORWARD_VERSION);
     assert.equal(v.details.per_ticker.length, 2);
     const early = new Date(db.prepare('SELECT MIN(resolved_at) AS m FROM model_replay_forecasts').get().m);
-    const c = replayCalibrationRows(db, { ticker: 'MC.PA', now: early });
-    assert.ok(c.rows.every((row) => row.resolved_at <= early.toISOString()), 'jamais de résultat postérieur à now');
-    // 800 sessions give 22 replays: not enough to correct a stock with its own, so all stocks are used.
-    assert.equal(replayCalibrationRows(db, { ticker: 'MC.PA', now }).scope, 'walk_forward_universe');
-    assert.equal(replayCalibrationRows(db, { ticker: 'MC.PA', now, minPerTicker: 20 }).scope, 'walk_forward_ticker');
-    assert.equal(replayCalibrationRows(db, { ticker: 'XX.PA', now }).scope, 'walk_forward_universe');
+    const c = replayCalibrationRows(db, { now: early });
+    assert.ok(c.length > 0 && c.every((row) => row.resolved_at <= early.toISOString()), 'jamais de résultat postérieur à now');
+    assert.equal(replayCalibrationRows(db, { now }).length, n1, 'all stocks together');
+    assert.equal(replayCalibrationRows(db, { now: early }).length, c.length, 'also after a later reading');
+    assert.equal(replayCalibrationRows(db, { horizon: '1M', now }).length, 0);
   } finally { closeDatabase(db); }
 });
 
-test('Pipeline : intervalles calibrés par le walk-forward quand aucun résultat réel n’est résolu', async () => {
+test('Pipeline : intervalles calibrés par le walk-forward', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-wf-'));
   const ctx = await createAppContext({
     startScheduler: false, silentLogs: true, skipRecovery: true,
@@ -111,7 +110,7 @@ test('Pipeline : intervalles calibrés par le walk-forward quand aucun résultat
     for (const b of series(1500, { seed: 5, start: '2021-01-01' })) ins.run(`q_MC.PA_${b.date}`, 'MC.PA', b.date, b.close);
     await runWalkForwardValidation(ctx.db);
     const res = await ctx.pipeline.runForCompany('MC.PA');
-    assert.match(res.forecast.model.calibration_scope, /walk_forward_(ticker|universe)/);
+    assert.match(res.forecast.model.calibration_scope, /walk_forward_universe$/);
   } finally { ctx.close(); }
 });
 
@@ -137,4 +136,20 @@ test('Walk-forward : une rupture non ajustée (regroupement ×100) exclut les fe
     assert.ok(!(r.issued_at.slice(0, 10) < breakDate && r.outcome_date >= breakDate), 'aucune prévision ne traverse la rupture');
   }
   assert.ok(rows.every((r) => Math.abs(r.outcome_price / r.reference_price) < 10));
+});
+
+test('Calibration of the band: at most 1,500 replays, recent ones, of every stock and every period', () => {
+  const db = openDatabase(':memory:'); migrateUp(db);
+  const insert = db.prepare(`INSERT INTO model_replay_forecasts (id, run_id, model_version, ticker, horizon, issued_at, target_date, reference_price, p10, p50, p90, confidence, outcome_price, outcome_date, resolved_at, direction_correct, in_band, created)
+    VALUES (?, 'r', ?, ?, '3M', 'x', 'x', 100, 90, 100, 110, 0.5, 100, 'x', ?, 1, 1, 'x')`);
+  const now = new Date('2026-12-17T20:00:00Z');
+  for (let month = 0; month < 120; month += 1) for (let k = 0; k < 40; k += 1) insert.run(`${month}_${k}`, WALK_FORWARD_VERSION, `S${k}`, new Date(now.getTime() - (month + 1) * 30 * 86_400_000).toISOString());
+  const rows = replayCalibrationRows(db, { now });
+  assert.equal(rows.length, 1500);
+  assert.ok(rows[0].resolved_at > '2022-12-01', 'last four years');
+  assert.equal(new Set(rows.map((row) => row.ticker)).size, 40);
+  assert.equal(new Set(rows.map((row) => row.resolved_at.slice(0, 10))).size, 48);
+  db.prepare('DELETE FROM model_replay_forecasts WHERE CAST(substr(ticker, 2) AS INTEGER) > 4').run();
+  assert.equal(replayCalibrationRows(db, { now }).length, 600, 'few: all of them, whatever their age');
+  closeDatabase(db);
 });
