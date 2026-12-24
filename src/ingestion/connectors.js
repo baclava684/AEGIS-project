@@ -831,10 +831,16 @@ export class IngestionService {
     }
   }
 
+  /** A long series that its source no longer updates counts among the failed ones: its last value stays, with its date. */
+  #withStaleSeries({ items, failed }) {
+    const all = [...failed, ...staleSeries(items).map(({ series, period }) => `${series} (no value since ${period})`)];
+    return { failed: all, degraded: all.length > 0 };
+  }
+
   /** Séries macro officielles (BCE, Eurostat, OCDE) → macro_observations (hors score). */
   fetchMacroSeries() {
     return this.#runSource('macro_series', 'ingest_macro_series', (r) => ({
-      written: persistMacroObservations(this.db, r.items), fetched: r.items.length, failed: r.failed, degraded: r.failed.length > 0,
+      written: persistMacroObservations(this.db, r.items), fetched: r.items.length, ...this.#withStaleSeries(r),
     }));
   }
 

@@ -14,13 +14,17 @@
 /** No answer, too many calls, access refused to this machine, or a fault of the server: nothing that a change in AEGIS would solve. */
 const isOutage = ({ status }) => status === null || status === 401 || status === 403 || status === 429 || status >= 500;
 
+/** The collectors name what they did not obtain in three ways: whole sources, series or stocks, and stocks of a source that worked for others. */
+const failuresOf = (result) => [...(result?.sourcesDown ?? []), ...(result?.failed ?? []), ...(result?.sourcesIncomplete ?? []).flatMap(({ source, failed_tickers: tickers }) => tickers.map((ticker) => `${source}:${ticker}`))];
+
 /**
- * @param {{ result?: { items?: unknown[], written?: number, disabled?: boolean, degraded?: boolean, sourcesDown?: string[] } | null, calls: Call[] }} run
+ * @param {{ result?: { items?: unknown[], written?: number, disabled?: boolean, degraded?: boolean, sourcesDown?: string[], failed?: string[],
+ *   sourcesIncomplete?: Array<{ source: string, failed_tickers: string[] }> } | null, calls: Call[] }} run
  * @returns {{ state: 'ok' | 'unavailable' | 'changed' | 'disabled', failed: string[], collected: number }}
  */
 export function classifyRun({ result, calls }) {
   if (result?.disabled || !calls.length) return { state: 'disabled', failed: [], collected: 0 };
-  const failed = result?.sourcesDown ?? [];
+  const failed = failuresOf(result);
   const collected = result?.items?.length || result?.written || 0;
   // The last answer of an address counts: a collector may try again by itself.
   const last = new Map(calls.map((call) => [call.url, call]));

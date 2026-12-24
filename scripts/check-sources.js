@@ -25,11 +25,14 @@ globalThis.fetch = async (input, init) => {
 };
 const { createAppContext } = await import('../src/app.js');
 const { probeSources } = await import('../src/operations/sourceProbe.js');
+const { fetchEsefFundamentals } = await import('../src/ingestion/xbrlFundamentals.js');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-sources-'));
 const ctx = await createAppContext({ startScheduler: false, silentLogs: true, skipBootstrapSync: true, skipRecovery: true, configOverrides: {
-  dbPath: path.join(dir, 'sources.db'), vaultPath: path.join(dir, 'vault'), vaultBackupDir: path.join(dir, 'backups'), enableLiveFetch: true, enableLlm: false, enableScheduler: false, seedDemoData: false } });
+  dbPath: path.join(dir, 'sources.db'), vaultPath: path.join(dir, 'vault'), vaultBackupDir: path.join(dir, 'backups'), enableLiveFetch: true, enablePoliticalFetch: true, enableLlm: false, enableScheduler: false, seedDemoData: false } });
 const { ingestion } = ctx;
+// Two followed stocks and one company report (about 20 MB): enough to see a change, and light for free services.
+ctx.db.exec("UPDATE companies SET watchlist = 0 WHERE ticker NOT IN ('MC.PA', 'TTE.PA')");
 const collectors = Object.fromEntries(Object.entries({
   'ecb rates, yields, inflation': () => ingestion.fetchEcbMacro(),
   'exchange rates (ecb, else frankfurter)': () => ingestion.fetchMacro(),
@@ -40,6 +43,15 @@ const collectors = Object.fromEntries(Object.entries({
   'gleif, openfigi': () => ingestion.fetchReferenceIdentifiers(),
   'regulated information (france)': () => ingestion.fetchRegulatory(),
   'news feeds': () => ingestion.fetchNews(),
+  'long macro histories (ecb, eurostat, oecd)': () => ingestion.fetchMacroSeries(),
+  // One stock, one failure: `sourcesDown` would count it a second time.
+  'yahoo prices (one stock)': async () => { const { written, failed } = await ingestion.fetchQuoteHistory({ tickers: ['MC.PA'] }); return { written, failed }; },
+  'yahoo dividends': () => ingestion.fetchDividends(),
+  'company reports (filings.xbrl.org)': async () => ({ items: await fetchEsefFundamentals({ lei: 'IOG4E947OATN0KJYSD45', ticker: 'MC.PA', maxFilings: 1 }) }),
+  gdelt: () => ingestion.fetchGdelt(),
+  'amf, directors and officers': () => ingestion.fetchAmfBdif(),
+  'hatvp (france)': () => ingestion.fetchPolitical(),
+  'us house': () => ingestion.fetchHouseClerk(),
 }).filter(([name]) => name.includes(only)));
 
 let outcomes;

@@ -21,6 +21,13 @@ test('The three failures of Eurostat in 2026 are changes', () => {
   assert.equal(state({ items: [], sourcesDown: [] }, call('a', 200)), 'changed', 'nothing left, and nobody complains');
 });
 
+test('Every way of naming a failure counts', () => {
+  // A long series, a stock of a source that worked for the others: only `sourcesDown` was read.
+  assert.deepEqual(classifyRun({ result: { written: 5, sourcesDown: [], failed: ['oecd_cli_fr'] }, calls: [call('a', 200)] }), { state: 'changed', failed: ['oecd_cli_fr'], collected: 5 });
+  assert.deepEqual(classifyRun({ result: { items: [1], sourcesDown: [], sourcesIncomplete: [{ source: 'dividends_yahoo', failed_tickers: ['MC.PA'] }] }, calls: [call('a', 429), call('b', 200)] }),
+    { state: 'unavailable', failed: ['dividends_yahoo:MC.PA'], collected: 1 });
+});
+
 test('In a group, an outage does not hide a change', () => {
   assert.equal(state({ items: [1], sourcesDown: ['oecd'] }, call('oecd', 500), call('imf', 200)), 'unavailable');
   assert.equal(state({ items: [1], sourcesDown: ['oecd', 'imf'] }, call('oecd', 500), call('imf', 200)), 'changed');
