@@ -142,18 +142,22 @@
   }
 
   async function renderRecommendations() {
-    const data = await api('/api/v1/recommendations?limit=200');
-    const rows = data.recommendations;
+    const [now, past] = await Promise.all([api('/api/v1/recommendations?current=1&limit=500'), api('/api/v1/recommendations?limit=200')]);
+    const rows = now.recommendations;
+    const current = new Set(rows.map((r) => r.id));
+    const previous = past.recommendations.filter((r) => !current.has(r.id));
     const count = (...actions) => rows.filter((r) => actions.includes(r.action)).length;
     const TONE = { acheter: 'up', vendre: 'down' };
-    const held = rows.length - count('acheter', 'vendre');
+    const table = (list) => `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table">
+        <thead><tr><th>${t('dashboard.ticker')}</th><th>${t('recommendations.dateCol')}</th><th>${t('dashboard.reco')}</th><th class="is-num">${t('recommendations.convictionCol')}</th><th>${t('recommendations.thesisCol')}</th><th>${t('recommendations.invalidationCol')}</th><th>${t('recommendations.reviewCol')}</th></tr></thead>
+        <tbody>${list.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link class="t-mono">${esc(r.ticker)}</a></td><td class="t-num" style="white-space:nowrap;">${dateFr(String(r.created).slice(0, 10))}</td><td><span class="c-chip c-chip--${TONE[r.action] || 'fait'}">${storedLabel(r.action)}</span></td><td class="is-num">${fmt(r.conviction)}</td>
+          <td style="min-width:260px;">${esc(r.thesis)}</td><td>${esc(r.invalidation_level)}</td><td class="t-num" style="white-space:nowrap;">${dateFr(r.review_date) || missingTag()}</td></tr>`).join('') || emptyRow(7, t('common.noRows'))}</tbody></table></div>`;
     root.innerHTML = `<div class="l-stack">
       ${pageHeader('', t('recommendations.title'), `<a href="/decisions" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.decisions')}</a>`)}
-      ${strip([{ k: t('recommendations.buy'), v: count('acheter') }, { k: t('recommendations.hold'), v: held }, { k: t('recommendations.sell'), v: count('vendre') }])}
-      <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table">
-        <thead><tr><th>${t('dashboard.ticker')}</th><th>${t('dashboard.reco')}</th><th class="is-num">${t('recommendations.convictionCol')}</th><th>${t('recommendations.thesisCol')}</th><th>${t('recommendations.invalidationCol')}</th><th>${t('recommendations.reviewCol')}</th></tr></thead>
-        <tbody>${rows.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link class="t-mono">${esc(r.ticker)}</a></td><td><span class="c-chip c-chip--${TONE[r.action] || 'fait'}">${storedLabel(r.action)}</span></td><td class="is-num">${fmt(r.conviction)}</td>
-          <td style="min-width:260px;">${esc(r.thesis)}</td><td>${esc(r.invalidation_level)}</td><td class="t-num" style="white-space:nowrap;">${dateFr(r.review_date) || missingTag()}</td></tr>`).join('') || emptyRow(6, t('common.noRows'))}</tbody></table></div>
+      ${strip([{ k: t('recommendations.buy'), v: count('acheter') }, { k: t('recommendations.hold'), v: rows.length - count('acheter', 'vendre') }, { k: t('recommendations.sell'), v: count('vendre') }])}
+      <p class="t-micro">${t('recommendations.currentIntro')}</p>
+      ${table(rows)}
+      ${previous.length ? `<details><summary>${t('recommendations.previous', { n: fmt(previous.length, 0), total: fmt(past.pagination.total - rows.length, 0) })}</summary>${table(previous)}</details>` : ''}
     </div>`;
   }
 

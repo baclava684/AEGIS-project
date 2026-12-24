@@ -69,6 +69,12 @@ export async function handle(c) {
   // ---- Recommendations ----
   if (method === 'GET' && pathname === '/api/v1/recommendations') {
     const pg = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
+    if (urlObj.searchParams.get('current') === '1') {
+      // The present one of each followed stock: a new one is made every day, and the older ones wait for their date.
+      const current = db.prepare(`SELECT r.* FROM companies c JOIN recommendations r ON r.id = (SELECT id FROM recommendations WHERE ticker = c.ticker ORDER BY created DESC, id DESC LIMIT 1)
+        WHERE c.watchlist = 1 ORDER BY CASE r.action WHEN 'acheter' THEN 0 WHEN 'vendre' THEN 1 ELSE 2 END, r.conviction DESC, r.ticker`).all();
+      return sendJson(res, 200, { recommendations: current.slice(pg.offset, pg.offset + pg.limit), pagination: pageEnvelope(pg, current.length) });
+    }
     const total = countRows(db, 'SELECT COUNT(*) AS c FROM recommendations');
     const recommendations = db.prepare('SELECT * FROM recommendations ORDER BY created DESC LIMIT ? OFFSET ?').all(pg.limit, pg.offset);
     return sendJson(res, 200, { recommendations, pagination: pageEnvelope(pg, total) });
