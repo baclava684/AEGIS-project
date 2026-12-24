@@ -14,6 +14,7 @@ import { rankQuoteSources, computeQuoteConsensus, persistQuoteConsensusResult, S
 import { recordProviderCall } from './providerMetrics.js';
 import { webAddress } from './webAddress.js';
 import { staleSeries } from './staleSeries.js';
+import { quotedInSubunit } from './currencyUnits.js';
 import { measureRestatement, persistRestatedHistory } from './restatement.js';
 
 function toArray(value) {
@@ -204,6 +205,7 @@ export class IngestionService {
         date > marketDate(new Date(), marketSchedule(ticker)?.timezone || this.timezone)) {
       throw new Error(`Invalid or undated price for ${ticker}`);
     }
+    if (quotedInSubunit(ticker) && !q.currency) throw new Error(`Price of ${ticker} without a currency: pence or pounds, it is not known.`);
     if ((q.close_verified_at != null || q.close_verification != null) && !hasVerifiedClose(q, { timezone: this.timezone })) {
       throw new Error(`Invalid close attestation for ${ticker}`);
     }

@@ -4,6 +4,7 @@ import { pruneHttpCache } from './httpCache.js';
 import { pruneQuoteObservations } from './quoteRouter.js';
 import { buildDataDiagnostics } from './dataDiagnostics.js';
 import { runBoundedPool, bulkUpsertQuotes } from './batchPool.js';
+import { quotedInSubunit } from './currencyUnits.js';
 
 /**
  * Orchestrateur de backfill historique live haute capacité (Wave 6).
@@ -123,7 +124,9 @@ export async function runLiveBackfill({
         if (typeof ingestion.adapters[name] !== 'function') continue;
         if (ingestion.configuredSources?.[name] === false) continue;
         try {
-          const rows = await run(ticker);
+          const answer = await run(ticker);
+          // London, Johannesburg, Tel Aviv: without a currency, pence and pounds cannot be told apart.
+          const rows = quotedInSubunit(ticker) && Array.isArray(answer) ? answer.filter((row) => row.currency) : answer;
           if (Array.isArray(rows) && rows.length) {
             const bulk = bulkUpsertQuotes(db, rows, { defaultTicker: ticker });
             // Réponse sans aucune ligne exploitable : la source suivante est essayée.
