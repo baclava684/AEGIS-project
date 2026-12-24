@@ -7,6 +7,7 @@ import { parseTwelveDataDividends, parseTwelveDataQuote, parseTwelveDataTimeSeri
 import { fetchQuoteHistory, parseStooqHistory, parseYahooHistory } from '../src/ingestion/quoteHistory.js';
 import { computeQuoteConsensus } from '../src/ingestion/quoteRouter.js';
 import { isTradingDay } from '../src/engine/exchangeCalendar.js';
+import { priceInSharesOf } from '../src/engine/stockSplits.js';
 import { addBar, addCompany, freshDb } from './helpers/market-fixture.js';
 
 const T = 'HSBA.L'; const DAYS = Array.from({ length: 420 }, (_, i) => new Date(Date.now() - (420 - i) * 86_400_000).toISOString().slice(0, 10)).filter((date) => isTradingDay('L', date)); const LAST = DAYS.at(-1);
@@ -49,5 +50,8 @@ test('A history already stored in pence is repaired by itself the next evening',
   const db = freshDb(); addCompany(db, T, { currency: 'GBP' }); for (const date of DAYS.slice(0, -1)) addBar(db, T, date, { close: pence(date), source: 'quotes_history:yahoo-chart' }); addBar(db, T, LAST, { close: pence(LAST) / 100, source: 'quotes_fallback:chart-json' }); const asked = [];
   const quotes_history = async (ticker, { range }) => { asked.push(range); return parseYahooHistory(yahoo(range === '10y' ? DAYS : DAYS.slice(-22)), ticker); }; const service = new IngestionService({ db, enableLiveFetch: true, adapters: { quotes_history }, logger });
   const first = await service.fetchQuoteHistory({ tickers: [T] }); const rows = db.prepare('SELECT date, close FROM quotes_daily ORDER BY date').all(); assert.ok(rows.every((row) => Math.abs(row.close - pence(row.date) / 100) < 1e-9)); assert.equal(rows.length, DAYS.length); assert.equal(asked.at(-1), '10y');
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM stock_splits').get().n, 0, 'not taken for a split'); assert.deepEqual(first.failed, []);
+  assert.deepEqual(first.failed, []); assert.deepEqual(db.prepare('SELECT ratio, source FROM stock_splits').all().map((row) => ({ ...row })), [{ ratio: 100, source: 'unit:hundredths' }]);
+  // A forecast published on the prices in pence is judged in pence, and one made since then in pounds.
+  assert.equal(priceInSharesOf(db, T, DAYS.at(-9), 11.05), 1105); assert.equal(priceInSharesOf(db, T, new Date().toISOString(), 11.05), 11.05);
+  await service.fetchQuoteHistory({ tickers: [T] }); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM stock_splits').get().n, 1, 'once');
 });

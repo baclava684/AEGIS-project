@@ -4,10 +4,12 @@
  */
 import { persistQuoteHistory } from './quoteHistory.js';
 import { recordSplit, splitsBehind } from '../engine/stockSplits.js';
+import { quotedInSubunit } from './currencyUnits.js';
 import { applySplitToPortfolio } from '../paper/splits.js';
 import { applySplitToAlerts } from '../engine/alerts.js';
 
 const DAYS_COMPARED = 3;
+const PENCE_IN_A_POUND = 100;
 
 /**
  * The oldest days in common decide: they all moved, by the same factor. Different roundings do not reach 1 %.
@@ -39,6 +41,8 @@ export function persistRestatedHistory(db, ticker, history, { factor, on }, { no
   const splits = splitsBehind(factor, history.splits, on) || [];
   const applied = [];
   const result = persistQuoteHistory(db, history.bars, { now, alsoWrite: () => {
+    // A history that earlier versions stored in pence. The forecasts made on it stay in pence: this line lets them be judged in their own unit (`priceInSharesOf`).
+    if (quotedInSubunit(ticker) && Math.abs(factor * PENCE_IN_A_POUND - 1) < 0.005) recordSplit(db, { ticker, date: at.slice(0, 10), ratio: PENCE_IN_A_POUND, source: 'unit:hundredths', at });
     for (const { date, ratio } of splits) {
       if (!recordSplit(db, { ticker, date, ratio, source: `quotes_history:${history.provider || 'unknown'}`, at })) continue;
       const price = history.bars.find((bar) => bar.date >= date)?.close ?? history.bars.at(-1).close;
