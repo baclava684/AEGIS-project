@@ -29,6 +29,7 @@ import {
 } from './settings.js';
 import { httpError } from '../errors.js';
 import { HOME_DIR } from '../config.js';
+import { seenFolder } from './seenFolder.js';
 import {
   AUTO_RELOCATE_ACTOR, detectVaultRelocation, inspectVaultFolder, readObsidianRegistry, samePath,
 } from './obsidianRegistry.js';
@@ -69,6 +70,7 @@ export class VaultSyncService {
     this.lastRelocation = null;
     this.detectionCache = null;
     this.settings = resolveVaultSettings({ db, config: this.baseConfig });
+    this.seen = seenFolder(config.dbPath);
   }
 
   /**
@@ -83,12 +85,12 @@ export class VaultSyncService {
       if (this.settings.vault_mode === 'rest' && (!this.settings.rest_url || !this.settings.rest_key)) {
         throw new Error(this.settings.rest_key_error || 'REST mode without a usable URL or key');
       }
-      const vault = new ObsidianVaultClient({ ...vaultClientOptions(this.settings, this.baseConfig), ...extra });
+      const vault = new ObsidianVaultClient({ ...vaultClientOptions(this.settings, this.baseConfig), seen: this.seen, ...extra });
       this.#syncConfig();
       return vault;
     } catch (err) {
       this.#fallBackToServer(`Unusable vault settings (${err.message}): server configuration applied.`);
-      return new ObsidianVaultClient({ ...vaultClientOptions(this.#serverSettings(), this.baseConfig), ...extra });
+      return new ObsidianVaultClient({ ...vaultClientOptions(this.#serverSettings(), this.baseConfig), seen: this.seen, ...extra });
     }
   }
 
@@ -125,6 +127,8 @@ export class VaultSyncService {
     try {
       await vault.ensureStructure();
     } catch (err) {
+      // Unplugged drive: neither another folder, nor a refusal to start. The notes wait in the queue until it is back.
+      if (vault.getStatus().missing) { this.lastError = err.message; return; }
       const fromApp = Object.values(this.settings.sources || {}).includes('app');
       if (!fromApp || this.settings.fallback) throw err;
       this.#fallBackToServer(`Vault configured in the application unreachable at startup (${safeMessage(err)}): server configuration applied.`);
@@ -345,11 +349,14 @@ export class VaultSyncService {
       ? { ...this.settings.server_defaults, rest_key: this.baseConfig.obsidianRestKey || '' }
       : preview.candidate;
     if (this.watcher) { await this.watcher.close(); this.watcher = null; }
+    const wasSeen = this.seen.has(previousSettings.vault_path);
+    this.seen.forget(); // chosen in Settings, where the page says that the folder will be made if it is not there
     this.vault.reconfigure(vaultClientOptions(nextSettings, this.baseConfig));
     try {
       if (reset) resetVaultSettings(this.db);
       else persistVaultSettings({ db: this.db, config: this.baseConfig, preview, actor });
     } catch (err) {
+      if (wasSeen) this.seen.remember(previousSettings.vault_path);
       this.vault.reconfigure(vaultClientOptions(previousSettings, this.baseConfig));
       throw err;
     }

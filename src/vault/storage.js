@@ -58,6 +58,18 @@ export class FsVaultStorage {
   constructor(rootPath) {
     this.kind = 'filesystem';
     this.rootPath = path.resolve(rootPath);
+    /** The folder has already been used: if it is not there, it is gone, and must not be made again. */
+    this.known = false;
+  }
+
+  /** Folder already used and no longer there: unplugged drive, folder moved or removed. An unplugged drive can also leave an empty folder behind. */
+  missing() {
+    if (!this.known) return false;
+    try { return fs.readdirSync(this.rootPath).length === 0; } catch (err) { return err.code === 'ENOENT' || err.code === 'ENOTDIR'; }
+  }
+
+  #refuseIfMissing() {
+    if (this.missing()) throw unavailable('The notes folder is missing: unplugged drive, or folder moved. AEGIS waits for it.');
   }
 
   #abs(rel) {
@@ -69,7 +81,7 @@ export class FsVaultStorage {
     // autoriserait un dossier du vault à rediriger l'écriture vers l'extérieur.
     let current = this.rootPath;
     try { if (fs.lstatSync(current).isSymbolicLink()) throw pathEscape(rel); }
-    catch (err) { if (err.code !== 'ENOENT') throw err; }
+    catch (err) { if (err.code !== 'ENOENT') throw err; this.#refuseIfMissing(); }
     for (const part of safe.split('/')) {
       current = path.join(current, part);
       try { if (fs.lstatSync(current).isSymbolicLink()) throw pathEscape(rel); }
@@ -79,6 +91,7 @@ export class FsVaultStorage {
   }
 
   async mkdirs(folders) {
+    this.#refuseIfMissing();
     for (const folder of folders) {
       const abs = this.#abs(folder);
       fs.mkdirSync(abs, { recursive: true });
@@ -131,6 +144,7 @@ export class FsVaultStorage {
    * - verrou de récupération `.reclaim` résiduel : même règle de péremption.
    */
   async acquireLock(rel, value, staleMs) {
+    this.#refuseIfMissing();
     const abs = this.#abs(rel);
     const create = () => {
       try { fs.writeFileSync(abs, value, { encoding: 'utf8', flag: 'wx', mode: 0o600 }); return true; }

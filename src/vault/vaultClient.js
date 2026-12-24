@@ -178,6 +178,7 @@ export class ObsidianVaultClient {
    * @param {string} [opts.restKey]       clé Bearer du plugin REST
    * @param {'auto'|'filesystem'|'rest'} [opts.vaultMode] `auto` : REST si `restUrl` + `restKey` sont fournis
    * @param {object} [opts.storage]       backend injecté (tests)
+   * @param {{ has: (folder: string) => boolean, remember: (folder: string) => void }} [opts.seen] folder already used, kept from one start to the next
    * @param {'ask'|'on'|'off'} [opts.gitBackupMode] historique Git : `ask` (défaut) ne crée jamais de dépôt
    */
   constructor({
@@ -194,8 +195,10 @@ export class ObsidianVaultClient {
     timezone = 'Europe/Paris',
     storage = null,
     gitBackupMode = 'ask',
+    seen = null,
   } = {}) {
     this.db = db;
+    this.seen = seen;
     this.logger = logger;
     this.engineId = engineId;
     this.timezone = timezone;
@@ -222,6 +225,7 @@ export class ObsidianVaultClient {
     this.restTlsVerify = restTlsVerify;
     this.gitBackupMode = gitBackupMode === 'on' || gitBackupMode === 'off' ? gitBackupMode : 'ask';
     this.storage = nextStorage;
+    if (nextStorage.kind === 'filesystem' && this.seen?.has(vaultPath)) nextStorage.known = true;
     this.mode = this.storage.kind;
     this.lockKey = this.storage.rootPath || this.storage.baseUrl || String(vaultPath || restUrl);
     this.lastSyncAt = null;
@@ -322,6 +326,7 @@ export class ObsidianVaultClient {
 
   async #ensureStructureNow() {
     await this.storage.mkdirs(VAULT_FOLDERS);
+    if (this.storage.known === false) { this.storage.known = true; this.seen?.remember(this.vaultPath); }
     const template = '13_Templates/TEMPLATE--note-aegis.md';
     const indexMd = '01_Entreprises/_Index.md';
     const templateExists = await this.storage.exists(template);
@@ -1148,6 +1153,7 @@ Space reserved for the user: never modified by the engine.
       pending_writes: pendingWrites,
       integrity: this.lastIntegrity ? (this.lastIntegrity.ok ? 'ok' : 'degraded') : 'unchecked',
       available: !this.simulateUnavailable,
+      missing: Boolean(this.storage.missing?.()), // folder already used, and gone: the notes wait in the queue
     };
   }
 }

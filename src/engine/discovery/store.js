@@ -143,9 +143,9 @@ export class ResearchStore {
     this.clock = clock || (() => new Date().toISOString());
     if (filePath !== ':memory:') fs.mkdirSync(path.dirname(path.resolve(filePath)), { recursive: true });
     this.db = new DatabaseSync(filePath);
+    this.db.exec('PRAGMA busy_timeout = 5000;'); // first: the next line needs a lock, and must wait for it
     this.db.exec('PRAGMA journal_mode = WAL;');
     this.db.exec('PRAGMA foreign_keys = ON;');
-    this.db.exec('PRAGMA busy_timeout = 5000;');
     this.db.exec(SCHEMA);
     this.setMeta('schema_version', '1');
     this.setMeta('engine', 'aegis-discovery');
