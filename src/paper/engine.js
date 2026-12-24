@@ -10,7 +10,7 @@
  */
 import crypto from 'node:crypto';
 import { affordableBuyQuantity, simulateFill, triggeredPrice } from '../engine/simulation/execution.js';
-import { addCalendarDays, exchangeOf, isUntrustedSource, marketDate } from '../engine/marketQuotes.js';
+import { addCalendarDays, attestableFrom, exchangeOf, hasVerifiedClose, isUntrustedSource, marketDate } from '../engine/marketQuotes.js';
 import { isTradingDay, tradingDaysBetween } from '../engine/exchangeCalendar.js';
 import { purchaseTax, purchaseTaxListOutdated } from '../engine/purchaseTax.js';
 import { stoppedStocks } from '../engine/stoppedStocks.js';
@@ -434,6 +434,28 @@ function processSession(db, pf, session, policy, at) {
 const tickersOf = (db, portfolioId) => /** @type {Array<{ ticker: string }>} */ (db.prepare(`SELECT ticker FROM paper_positions WHERE portfolio_id = ? UNION SELECT ticker FROM paper_orders WHERE portfolio_id = ? AND status IN ('accepted', 'partially_filled')`).all(portfolioId, portfolioId)).map((r) => r.ticker);
 
 /**
+ * A bar written during the session, by the collection of the day: its high, low and close are not those of the evening. An exchange whose hours are not known cannot be judged.
+ * @param {{ ticker: string, date: string, updated: string, source: string, close_verified_at: string | null, close_verification: string | null }} bar @param {Date} now
+ */
+function isProvisional(bar, now) {
+  const from = attestableFrom(bar.ticker, bar.date);
+  return from !== null && Date.parse(bar.updated) < from.getTime() && !hasVerifiedClose(bar, { now });
+}
+
+/**
+ * Stocks whose final bar of the session has not arrived. An exchange that was closed that day will never give one.
+ * @param {Database} db @param {string[]} tickers @param {string} date @param {Date} now
+ */
+function awaitedBars(db, tickers, date, now) {
+  const next = db.prepare('SELECT ticker, date, updated, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date >= ? AND close > 0 ORDER BY date LIMIT 1');
+  return tickers.filter((ticker) => {
+    if (!isTradingDay(exchangeOf(ticker) || 'PA', date)) return false;
+    const bar = /** @type {Parameters<typeof isProvisional>[0] | undefined} */ (next.get(ticker, date));
+    return !bar || (bar.date === date && isProvisional(bar, now));
+  });
+}
+
+/**
  * Traite toutes les séances closes et disponibles ; idempotent et reprenable.
  * @param {Database} db
  * @param {{ now?: Date, maxSessions?: number, beforeCommit?: ((date: string) => void) | null }} [options]
@@ -450,7 +472,7 @@ export function processPortfolio(db, { now = new Date(), maxSessions = 400, befo
   for (let date = addCalendarDays(pf0.last_session, 1); date <= final && sessions < maxSessions; date = addCalendarDays(date, 1)) {
     if (!isTradingDay('PA', date)) continue;
     const { policy } = currentPolicy(db);
-    const missing = tickersOf(db, pf0.id).filter((ticker) => !stopped.has(ticker) && !db.prepare('SELECT 1 FROM quotes_daily WHERE ticker = ? AND date >= ? AND close > 0 LIMIT 1').get(ticker, date));
+    const missing = awaitedBars(db, tickersOf(db, pf0.id).filter((ticker) => !stopped.has(ticker)), date, now);
     // Barres pas encore collectées : attendre plutôt qu'expirer un ordre à tort, dans la limite de fraîcheur de la politique.
     if (missing.length && tradingDaysBetween('PA', date, final) < policy.max_data_age_sessions) { waiting = missing; break; }
     inTransaction(db, () => {

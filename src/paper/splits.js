@@ -51,14 +51,15 @@ export function sharesFrom(fills, splits) {
 
 /**
  * Applies a split to the open portfolio, inside the transaction that replaces the prices: a position is never valued with one without the other. Like the
- * exchange, it cancels the waiting orders: their quantity and their price no longer mean anything.
+ * exchange, it cancels the waiting orders: their quantity and their price no longer mean anything. That holds for every order still waiting, whatever its day: until this
+ * moment, the position and the prices on screen were in the old shares.
  * @param {Database} db
  * @param {{ ticker: string, exDate: string, ratio: number, price: number, at: string }} split `price`: first close after the split, for the fraction of a share
  */
 export function applySplitToPortfolio(db, { ticker, exDate, ratio, price, at }) {
   const pf = /** @type {{ id: string, cash: number } | undefined} */ (db.prepare('SELECT id, cash FROM paper_portfolios WHERE archived_at IS NULL').get());
   if (!pf) return null;
-  const orders = /** @type {OrderRow[]} */ (db.prepare(`SELECT * FROM paper_orders WHERE portfolio_id = ? AND ticker = ? AND decision_date < ? AND status IN (${OPEN_STATES.map(() => '?').join(', ')})`).all(pf.id, ticker, exDate, ...OPEN_STATES));
+  const orders = /** @type {OrderRow[]} */ (db.prepare(`SELECT * FROM paper_orders WHERE portfolio_id = ? AND ticker = ? AND status IN (${OPEN_STATES.map(() => '?').join(', ')})`).all(pf.id, ticker, ...OPEN_STATES));
   for (const order of orders) transition(db, order, 'cancelled', { detail: 'stock_split', at });
   const position = /** @type {{ quantity: number, cost_basis: number } | undefined} */ (db.prepare('SELECT quantity, cost_basis FROM paper_positions WHERE portfolio_id = ? AND ticker = ?').get(pf.id, ticker));
   if (!position) return { cancelled: orders.length };

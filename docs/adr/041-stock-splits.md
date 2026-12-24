@@ -27,7 +27,8 @@ month of the purchase, and offered no way out but a new portfolio.
 2. **Confirm.** A split is recorded (`stock_splits`) only when the provider announces it **and** its ratio explains the measured factor, within 1 %. Otherwise only the
    prices change, and the existing protection stops the simulation.
 3. **Apply, in the same transaction as the prices.** Shares multiplied; fraction of a share paid in cash; amount paid unchanged; waiting orders cancelled, because their
-   quantity and price no longer mean anything.
+   quantity and price no longer mean anything. That holds for every order still waiting when the split is applied, those of the day of the split included: until then,
+   the position and the prices on screen were in the old shares.
 4. **Make the price alerts follow.** "Below 300" on a stock that is now worth 90 would never ring again, without a word. The level is divided by the ratio; the page shows
    the level that the user had typed. (Added after the first version, which said by mistake that a split could trigger these alerts: they are evaluated the next morning, on
    prices that are already divided.)
