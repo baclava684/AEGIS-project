@@ -103,3 +103,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/testing-newer-node` (178), with `main` `e14b1ac`, on Node 22.16.0, 24.24.0 and 26.15.1 | `b542e11` | 1349: 1348 pass, 1 skipped (each) | CI only |
 | 174 to 178 assembled | `23b1fc5` | 1364: 1363 pass, 1 skipped | — |
 | `main` with 174 to 178 | `d68d234` | 1364: 1363 pass, 1 skipped | CI |
+| `main` under heavy load, twice | `d68d234` | 1364: 1363 pass, 1 skipped (each) | — |

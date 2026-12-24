@@ -146,3 +146,5 @@
 - 22:37 The owner approves the merge of the five. 176, 177, 174 and 178 merged one after the other, each with `main` and green, until 22:55.
 - 22:51 The check of 175 failed on an older test of the MCP bridge: it counted the pieces of the output instead of its lines. The application is not concerned. Corrected in 175, merged at 23:00.
 - 23:05 `main` `d68d234`: full run green, delivered. The assembled version had also passed three full runs in a row.
+- 23:10 Two full runs of `main` `d68d234` on a machine loaded on purpose (four other processes, eight test files at a time): 1,363 pass each time. No fragile test left was found this way.
+- 23:11 Audit of the statistics and of the tests on the past given to a subagent (Opus, high), read only.
