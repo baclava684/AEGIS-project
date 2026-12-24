@@ -35,7 +35,8 @@ for (const seed of [1, 2, 3]) {
     const { db, bars, countryOf } = messyDb(seed);
     for (const country of [null, 'FR', 'DE', 'IT']) for (const date of ['2026-12-23', DAYS[300], DAYS[5], '2001-01-01']) {
       const known = bars.filter((b) => b.date <= date && (!country || countryOf(b.ticker) === country));
-      const asOf = known.filter((b) => isEligibleIntelligenceSource(b.source)).sort(newestFirst)[0]?.date ?? null;
+      const last = [...new Set(known.map((b) => b.ticker))].map((ticker) => known.filter((b) => b.ticker === ticker && isEligibleIntelligenceSource(b.source)).sort(newestFirst)[0]?.date).filter(Boolean).sort().reverse();
+      const asOf = last.find((day) => last.filter((other) => other >= day).length * 2 >= last.length) ?? null; // reached by half of the stocks
       const expected = new Map(known.filter((b) => b.date === asOf && isEligibleIntelligenceSource(b.source)).map((b) => {
         const previous = known.filter((p) => p.ticker === b.ticker && p.date < asOf).sort(newestFirst)[0];
         return [b.ticker, previous && isEligibleIntelligenceSource(previous.source) ? (b.close / previous.close - 1) * 100 : null];
