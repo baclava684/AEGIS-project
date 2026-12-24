@@ -28,16 +28,17 @@ function issuedBy(sorted, date, count) {
   return sorted.slice(low, low + count);
 }
 
-/** Open forecasts of each stock, latest first: thousands of news items look for theirs. */
-function openForecasts(forecasts) {
-  const open = new Map();
-  for (const forecast of forecasts) {
-    if (forecast.status !== 'open') continue;
-    if (!open.has(forecast.ticker)) open.set(forecast.ticker, []);
-    open.get(forecast.ticker).push(forecast);
+/** Rows of each stock, in the same order: thousands of notes look for theirs. */
+function byTicker(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    if (!groups.has(row.ticker)) groups.set(row.ticker, []);
+    groups.get(row.ticker).push(row);
   }
-  return open;
+  return groups;
 }
+
+const openForecasts = (forecasts) => byTicker(forecasts.filter((forecast) => forecast.status === 'open'));
 
 /** Lit en une fois les lignes à écrire. */
 export function readVaultSource(db, timezone) {
@@ -78,14 +79,15 @@ function trackedSectors(companies) {
 /** Entreprises (01_Entreprises), puis leur index vivant. */
 function* companyNotes({ db, timezone, companies, dividends, forecasts, recos, lessons, strategies }) {
   const indexRows = [];
+  const [dividendsOf, forecastsOf, recosOf, lessonsOf] = [dividends, forecasts, recos, lessons].map(byTicker);
   for (const c of companies) {
     const quoteToday = marketDate(new Date(), marketSchedule(c.ticker)?.timezone || timezone);
     const latestQ = db.prepare('SELECT ticker, close, date, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date <= ? ORDER BY date DESC LIMIT 1').get(c.ticker, quoteToday);
     const quoteLabel = latestQ && isDemoSource(latestQ.source) ? 'demo (fictitious)' : latestQ && hasVerifiedClose(latestQ) ? 'attested close' : 'not attested';
-    const coDivs = dividends.filter((d) => d.ticker === c.ticker);
-    const coFcs = forecasts.filter((f) => f.ticker === c.ticker);
-    const coRecos = recos.filter((r) => r.ticker === c.ticker);
-    const coLessons = lessons.filter((l) => l.ticker === c.ticker);
+    const coDivs = dividendsOf.get(c.ticker) ?? [];
+    const coFcs = forecastsOf.get(c.ticker) ?? [];
+    const coRecos = recosOf.get(c.ticker) ?? [];
+    const coLessons = lessonsOf.get(c.ticker) ?? [];
     const exposedStrats = strategies.filter((s) => JSON.parse(s.allocations_json || '[]').some((a) => a.ticker === c.ticker));
     const links = [
       `SECTEUR--${slugify(c.sector)}`,
