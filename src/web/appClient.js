@@ -1870,6 +1870,23 @@
     </section>`;
   }
 
+  /** Does the median do better than "the price will not move", and does it stay true month after month? */
+  function errorByMonthCard(error) {
+    if (!error?.by_month?.length) return '';
+    const verdict = (m) => (!m.enough ? `<span class="t-micro">${t('forecasts.tooFew')}</span>` : `<span class="c-chip ${m.better ? 'c-chip--up' : 'c-chip--warn'}">${t(m.better ? 'forecasts.better' : 'forecasts.notBetter')}</span>`);
+    return `<section class="c-card" aria-labelledby="err-title">
+      <h2 id="err-title">${t('forecasts.errorTitle')}</h2>
+      <p>${error.months_compared ? t('forecasts.errorStability', { better: error.months_better, months: error.months_compared }) : t('forecasts.errorNoMonth')}</p>
+      <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('forecasts.errorTable')}">
+        <table class="c-table">
+          <thead><tr><th>${t('forecasts.month')}</th><th class="is-num">${t('forecasts.checked')}</th><th class="is-num">${t('forecasts.meanError')}</th><th class="is-num">${t('forecasts.noChange')}</th><th>${t('forecasts.comparison')}</th></tr></thead>
+          <tbody>${[...error.by_month].reverse().map((m) => `<tr><td class="t-mono">${esc(m.month)}</td><td class="is-num">${fmt(m.n, 0)}</td><td class="is-num">${fmt(m.mean_error_pct, 1)} %</td><td class="is-num">${fmt(m.no_change_error_pct, 1)} %</td><td>${verdict(m)}</td></tr>`).join('')}</tbody>
+        </table>
+      </div>
+      <p class="t-micro">${t('forecasts.errorCaveat')}</p>
+    </section>`;
+  }
+
   async function renderRegistry() {
     const record = await api('/api/v1/track-record');
     const missing = t('common.missing');
@@ -1945,8 +1962,9 @@
           { k: t('forecasts.coverage'), v: sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : missingTag() },
           { k: t('forecasts.logLoss'), v: num(sc.log_loss_mean) !== null ? fmt(sc.log_loss_mean, 3) : missingTag(), n: t('forecasts.lowerIsBetter') },
           { k: t('forecasts.brierSkill'), v: num(sc.brier_skill_score) !== null ? fmt(sc.brier_skill_score, 3) : missingTag(), n: t('forecasts.baseRate') },
-          { k: t('forecasts.pinball'), v: num(sc.interval_metrics?.pinball_p50) !== null ? fmt(sc.interval_metrics.pinball_p50, 3) : missingTag(), n: t('forecasts.normalizedLoss') },
+          { k: t('forecasts.meanError'), v: num(sc.median_error?.mean_error_pct) !== null ? `${fmt(sc.median_error.mean_error_pct, 1)} %` : missingTag(), n: num(sc.median_error?.no_change_error_pct) !== null ? t('forecasts.noChangeError', { error: fmt(sc.median_error.no_change_error_pct, 1) }) : '' },
         ])}
+        ${errorByMonthCard(sc.median_error)}
         ${walkForwardCard(validation.validation)}
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">

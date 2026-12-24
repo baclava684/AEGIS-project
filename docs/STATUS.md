@@ -57,11 +57,11 @@ The numbers `TD-…` are cited by the code: never reuse one.
 | TD-008 | The advantage of the allocation over simple rules is not demonstrated. The Sweep button of the Strategies page measures it | Intervals that do not overlap, or the criterion is abandoned |
 | TD-009 | The risk-parity allocation lowers the largest risk contribution but spreads the others more | Accepted, to watch |
 | TD-010 | The earnings trend needs three publications per company; most have fewer | Three attested periods per company |
-| TD-011 | The production scorecard gives neither the mean error nor the stability over time | A separate change, with its own validation |
 | TD-012 | The current forecast beats the old rule on one generator only | A significant advantage on two |
 | TD-013 | The event simulator has no order book, latency, margin or currency. It serves research and the validation study | A dedicated validation before any other use |
 | TD-014 | The append-only forecast ledger (`forecastTracker.js`) is tested but not fed by production | A decision, on evidence |
 | TD-019 | The volatility and the VaR of the Risk page follow the past year: in the month of a shock, the realised volatility was about twice the predicted one ([measured](research/RISK-FORECASTS-2026-12-23.md) on 2013-2018) | A formula with a significant advantage out of sample |
+| TD-020 | Without correction, the median of the forecasts is slightly less accurate than "the price will not move": 9.40% of error against 9.21%, on 21,925 replays of 2013-2018. It is placed half the variance below the price of the day, and 90 calendar days count as 90 sessions, which also makes the band about 20% too wide. The correction learned from replays absorbs both, once there are 50 | Compare a median equal to the price of the day, out of sample, then an ADR: it changes every forecast |
 | TD-A4 | The laboratory ranks features by name when a single security, or fewer than four, is studied | A rule decided in an ADR: it changes research results |
 
 ### Data
