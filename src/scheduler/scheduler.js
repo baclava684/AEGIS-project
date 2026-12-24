@@ -15,6 +15,7 @@ import { findClosingQuote, marketDate, hasVerifiedClose, hasVerifiedOutcome } fr
 import { ingestDiscordExport, pollDiscordBot, resolveDueDiscordForecasts } from '../engine/discordSync.js';
 import { nextRunAt, describeSchedule } from './calendar.js';
 import { degradedReasons } from './jobReasons.js';
+import { hasFixedTime } from './catchUp.js';
 import { stoppedFollowed } from '../engine/stoppedStocks.js';
 
 function safeJobError(err) {
@@ -62,6 +63,9 @@ export const JOB_SPECS = [
   { name: 'evaluate_alerts', schedule: { everyMs: 5 * 60_000, days: [1, 2, 3, 4, 5], from: '09:05', to: '18:00' }, timeoutMs: 30_000, window: '09:05-18:00 CET business days', retries: 2 },
 ];
 
+/** Beyond this delay, a timer did not fire late because AEGIS was busy: the computer was asleep. */
+const LATE_MS = 5 * 60_000;
+
 /** Job de recherche autonome volontairement séparé et désactivé par défaut. */
 export const RESEARCH_JOB_SPEC = {
   name: 'research_discovery',
@@ -99,6 +103,10 @@ export class JobScheduler {
     this.armedTimers = new Map();
     /** Collection under way, step by step (`runInitialLoad`). */
     this.sequence = null;
+    /** Called when the computer wakes up after the time of a daily or weekly job (`startBackgroundWork`). */
+    this.onMissed = null;
+    this.clock = null;
+    this.lastCheck = 0;
     this.activeJobs = new Set();
     this.activeHandlers = new Set();
     this.nextRuns = {};
@@ -768,7 +776,33 @@ export class JobScheduler {
       if (!this.handlers[spec.name] || spec.paused) continue;
       this.#arm(spec);
     }
+    this.lastCheck = Date.now();
+    this.clock = setInterval(() => this.#checkClock(), 60_000);
+    this.clock.unref?.();
   }
+
+  /**
+   * Every minute: a clock that jumped means that the computer was asleep. On Linux, timers do not count the sleep: every job would run as many hours late. On Windows
+   * they all fire at once: the forecasts would start before the prices arrive. The timers are set again, and the missed jobs are run in order (ADR-042).
+   */
+  #checkClock() {
+    const now = Date.now();
+    const slept = Math.abs(now - this.lastCheck) > LATE_MS;
+    this.lastCheck = now;
+    if (!slept || !this.running) return;
+    for (const spec of this.specs) {
+      const timer = this.armedTimers.get(spec.name);
+      if (!timer) continue; // running now: it sets its own timer again when it ends
+      clearTimeout(timer);
+      this.timers = this.timers.filter((item) => item !== timer);
+      this.armedTimers.delete(spec.name);
+      this.#arm(spec);
+    }
+    this.onMissed?.();
+  }
+
+  /** @param {string} due */
+  #isLate(due) { return Date.now() - Date.parse(due) > LATE_MS; }
 
   /**
    * Remplace à chaud le calendrier d'un job (ex. intervalle de `vault_sync` réglé dans l'application).
@@ -801,6 +835,11 @@ export class JobScheduler {
       this.timers = this.timers.filter((item) => item !== timer);
       if (this.armedTimers.get(spec.name) === timer) this.armedTimers.delete(spec.name);
       if (!this.running) return;
+      if (this.onMissed && hasFixedTime(spec.schedule) && this.#isLate(next.toISOString())) {
+        this.#arm(spec);
+        this.onMissed();
+        return;
+      }
       try {
         await this.runJob(spec.name);
       } catch {
@@ -818,6 +857,7 @@ export class JobScheduler {
   }
 
   stop() {
+    clearInterval(this.clock);
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
     this.armedTimers.clear();

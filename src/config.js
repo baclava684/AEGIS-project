@@ -111,6 +111,8 @@ export function loadConfig(overrides = {}) {
     // Complete demo: price history, simulated portfolio, decisions and models (src/db/demoShowcase.js).
     demoShowcase: boolEnv('DEMO_SHOWCASE', true),
     enableScheduler: boolEnv('ENABLE_SCHEDULER', true),
+    // At start-up, run once the daily and weekly jobs whose time went by while AEGIS was off (ADR-042).
+    catchUpMissedJobs: boolEnv('CATCH_UP_MISSED_JOBS', true),
     enableResearchAutoRun: boolEnv('ENABLE_RESEARCH_AUTORUN', false),
     enablePoliticalFetch: boolEnv('ENABLE_POLITICAL_FETCH', false),
     secContactEmail: process.env.SEC_CONTACT_EMAIL || '',

@@ -8,7 +8,7 @@ import { snapshotBeforeLoss, snapshotDir } from './db/pendingRestore.js';
 import { seedDatabase, hashApiKey, initializeLayerWeights, insertInitialAdminKey } from './db/seed.js';
 import { countDemoRows, countUnverifiedLegacyRows } from './db/demoData.js';
 import { seedDemoShowcase } from './db/demoShowcase.js';
-import { initializeRealWorkspace, needsInitialLoad, runInitialLoad } from './db/realWorkspace.js';
+import { initializeRealWorkspace, startBackgroundWork } from './db/realWorkspace.js';
 import { syncTechnicalMemory } from './vault/techMemory.js';
 import { VaultSyncService } from './vault/syncService.js';
 import { IngestionService } from './ingestion/connectors.js';
@@ -311,15 +311,7 @@ export async function createAppContext(options = {}) {
   if (options.startScheduler !== false && cfg.enableScheduler) {
     scheduler.start();
     vaultSync.start();
-    // Base réelle sans aucun cours : première collecte complète en arrière-plan (le serveur répond déjà).
-    if (cfg.enableLiveFetch && needsInitialLoad(db)) {
-      setImmediate(() => {
-        logger.info('First real collection started', { job: 'initial_load' });
-        runInitialLoad(scheduler, { logger, first: true })
-          .then((summary) => logger.info('First real collection finished', { job: 'initial_load', context: { summary } }))
-          .catch(() => logger.warn('First real collection interrupted', { job: 'initial_load', errorClass: 'transient' }));
-      });
-    }
+    setImmediate(() => { startBackgroundWork({ db, scheduler, config: cfg, logger }); });
   }
 
   return {

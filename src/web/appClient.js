@@ -1176,7 +1176,7 @@
   /** Collection under way, or no price at all: on the first day, "missing data" everywhere looks like a failure. */
   function collectionText(system) {
     const { sequence, last_bar: lastBar } = system;
-    if (sequence) return `<strong>${t(sequence.first ? 'cc.firstCollection' : 'cc.collecting')}</strong><span>${t('cc.collectingStep', { step: sequence.step, total: sequence.total, job: jobLabel(sequence.job) })}</span>${sequence.first ? `<span class="t-micro">${t('cc.firstCollectionHint')}</span>` : ''}`;
+    if (sequence) return `<strong>${t(sequence.first ? 'cc.firstCollection' : sequence.missed ? 'cc.catchingUp' : 'cc.collecting')}</strong><span>${t('cc.collectingStep', { step: sequence.step, total: sequence.total, job: jobLabel(sequence.job) })}</span>${sequence.first ? `<span class="t-micro">${t('cc.firstCollectionHint')}</span>` : ''}`;
     if (lastBar) return '';
     return `<strong>${t('cc.noPrices')}</strong><span>${t(system.data_mode === 'live' ? 'cc.noPricesLive' : 'cc.noPricesLocal')}</span>`;
   }
