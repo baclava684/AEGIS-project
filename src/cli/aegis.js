@@ -13,7 +13,7 @@ import { toCsv } from '../web/csvCore.js';
 import { buildTrackRecord } from '../engine/trackRecord.js';
 import { buildProposal } from '../engine/assistant.js';
 import { isUntrustedSource } from '../engine/marketQuotes.js';
-import { SNAPSHOT_PATTERN } from '../db/backup.js';
+import { snapshotNames } from '../db/backup.js';
 
 export const CLI_VERSION = '1.1.0';
 
@@ -99,7 +99,7 @@ function commandStatus(db, { options, dbPath, backupDir }) {
     ? db.prepare(`SELECT job, status, started_at, ended_at FROM job_runs r WHERE started_at = (SELECT MAX(started_at) FROM job_runs WHERE job = r.job) ORDER BY job`).all()
     : [];
   const snapshotsDir = path.join(backupDir, 'sqlite');
-  const snapshots = fs.existsSync(snapshotsDir) ? fs.readdirSync(snapshotsDir).filter((n) => SNAPSHOT_PATTERN.test(n)).sort() : [];
+  const snapshots = snapshotNames(snapshotsDir);
   const status = {
     database: { path: path.resolve(dbPath), bytes: fs.statSync(path.resolve(dbPath)).size },
     companies: one('SELECT COUNT(*) AS n FROM companies').n,
@@ -109,7 +109,7 @@ function commandStatus(db, { options, dbPath, backupDir }) {
       resolved: one("SELECT COUNT(*) AS n FROM forecasts WHERE status = 'resolved'").n,
     },
     jobs: { latest: jobs, with_issues: jobs.filter((j) => ['failed', 'degraded'].includes(j.status)).map((j) => j.job) },
-    backups: { directory: snapshotsDir, count: snapshots.length, latest: snapshots.at(-1) ?? null },
+    backups: { directory: snapshotsDir, count: snapshots.length, latest: snapshots[0] ?? null },
   };
   if (format === 'json') return JSON.stringify(status, null, 2);
   return [
