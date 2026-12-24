@@ -4,6 +4,7 @@ import { detectMarketRegime, modelExplanation, projectForecastDistribution } fro
 import { hasVerifiedClose, hasVerifiedOutcome, isDemoSource } from '../marketQuotes.js';
 import { MIN_REPLAYS_FOR_CALIBRATION, replayCalibrationRows } from '../walkForward.js';
 import { addDaysIso } from './shared.js';
+import { readable } from '../readable.js';
 
 /** Résultats attestés les plus proches du titre analysé : le titre s'il y en a assez, sinon le régime, sinon tous. */
 function attestedOutcomes(db, { ticker, horizon, regime, now, timezone }) {
@@ -69,7 +70,7 @@ export function referenceLabel(reference, { ticker, now }, unattested) {
 function statedFacts(run, { reference, refPrice }, { latestEarn, latestDiv }, { latestConsensus, macroFeatures }) {
   const { currency, sector } = run.company; const demo = (row) => (isDemoSource(row.source) ? ' (demo, fictitious)' : '');
   const facts = [
-    `${referenceLabel(reference, run, 'Recorded but unattested')} reference price on ${reference.date}: ${refPrice} ${currency} (source: ${reference.source || 'SQLite'}).`,
+    `${referenceLabel(reference, run, 'Recorded but unattested')} reference price on ${reference.date}: ${readable(refPrice)} ${currency} (source: ${reference.source || 'SQLite'}).`,
     latestEarn ? `Latest publication in the database${demo(latestEarn)} ${latestEarn.period} (${latestEarn.date_publication}): ${latestEarn.guidance || 'no guidance provided'}.` : `Company classified in the ${displayValue(sector)} sector.`,
     latestDiv ? `Recorded dividend${demo(latestDiv)} FY${latestDiv.fiscal_year}: ${latestDiv.amount} ${latestDiv.currency} (yield ${latestDiv.yield_pct === null ? 'missing data' : `${latestDiv.yield_pct}%`}), status ${latestDiv.status}, ex-dividend ${latestDiv.ex_date || 'N/A'}.` : 'No dividend recorded in the database.',
   ];
