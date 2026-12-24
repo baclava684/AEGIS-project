@@ -12,11 +12,13 @@ import { recordProviderCall } from './providerMetrics.js';
  * Extrait uniquement des faits normalisés `us-gaap` / `ifrs-full` / `dei` :
  * aucune valeur n'est extrapolée ni annualisée à partir d'un trimestre isolé.
  */
+// Le total d'abord : le chiffre d'affaires « contrats » n'en est parfois qu'une partie (Walmart : sans les abonnements).
 const REVENUE_TAGS = [
-  ['us-gaap', 'RevenueFromContractWithCustomerExcludingAssessedTax'],
   ['us-gaap', 'Revenues'],
+  ['us-gaap', 'RevenueFromContractWithCustomerExcludingAssessedTax'],
   ['us-gaap', 'SalesRevenueNet'],
   ['us-gaap', 'RevenueFromContractWithCustomerIncludingAssessedTax'],
+  ['us-gaap', 'RevenuesNetOfInterestExpense'], // banques : seul chiffre d'affaires de leurs trimestres
   ['ifrs-full', 'Revenue'],
 ];
 
@@ -63,14 +65,41 @@ function durationDays(item) {
   return Math.round((Date.parse(`${item.end}T00:00:00Z`) - Date.parse(`${item.start}T00:00:00Z`)) / 86_400_000);
 }
 
+const ALLOWED_FORMS = ['10-K', '10-Q', '20-F', '40-F', '6-K'];
+
+/** Période du dépôt si la durée du flux est celle d'un exercice ou d'un trimestre isolé, sinon null. */
+function flowPeriod(item) {
+  const period = validPeriodKey(item);
+  const days = period ? durationDays(item) : null;
+  if (days === null) return null;
+  return (period.endsWith('-FY') ? days >= 330 && days <= 400 : days >= 60 && days <= 120) ? period : null;
+}
+
+/**
+ * Clôture de la période que chaque dépôt présente : la fin la plus tardive de ses flux. `fy` et `fp` décrivent le DÉPÔT, pas le fait : un 10-K porte aussi, sous le
+ * même exercice, les deux années précédentes et l'ancien bilan. Sans cette date, on lirait l'année la plus ancienne.
+ */
+function currentEnds(factsRoot, tagLists) {
+  const ends = new Map();
+  for (const [taxonomy, tag] of tagLists.flat()) {
+    for (const item of Object.values(factsRoot?.[taxonomy]?.[tag]?.units || {}).flat()) {
+      if (!ALLOWED_FORMS.includes(String(item?.form || '').toUpperCase())) continue;
+      const period = flowPeriod(item);
+      if (period && item.end > (ends.get(period) ?? '')) ends.set(period, item.end);
+    }
+  }
+  return ends;
+}
+
 /**
  * Sélectionne les faits par période (`YYYY-Q1..Q3` ou `YYYY-FY`) en filtrant :
  * - les formulaires officiels (10-Q, 10-K, 20-F, 40-F, 6-K)
  * - l'unité explicite (`USD`, `EUR`, `USD/shares`, etc.)
+ * - la clôture présentée par le dépôt (`ends`) : ni les années de comparaison, ni l'ancien bilan
  * - la cohérence de durée pour les flux (trimestre ≈ 60–120 j, annuel ≈ 330–400 j) afin
  *   d'éviter de mélanger un cumul 9 mois avec un trimestre isolé.
  */
-function pickFactsByPeriod(factsRoot, tagList, { unitMatches, instant = false, allowedForms = ['10-K', '10-Q', '20-F', '40-F', '6-K'] } = {}) {
+function pickFactsByPeriod(factsRoot, tagList, { unitMatches, ends, instant = false }) {
   const out = new Map();
   for (const [taxonomy, tag] of tagList) {
     const units = factsRoot?.[taxonomy]?.[tag]?.units;
@@ -79,17 +108,11 @@ function pickFactsByPeriod(factsRoot, tagList, { unitMatches, instant = false, a
       if (!unitMatches(unitName) || !Array.isArray(entries)) continue;
       for (const item of entries) {
         if (!item || typeof item.val !== 'number' || !Number.isFinite(item.val)) continue;
-        if (!allowedForms.includes(String(item.form || '').toUpperCase())) continue;
+        if (!ALLOWED_FORMS.includes(String(item.form || '').toUpperCase())) continue;
         const filed = String(item.filed || '');
         if (!isValidCivilDate(filed)) continue;
-        const period = validPeriodKey(item);
-        if (!period) continue;
-        if (!instant) {
-          const days = durationDays(item);
-          if (days === null) continue;
-          const isFy = period.endsWith('-FY');
-          if (isFy ? (days < 330 || days > 400) : (days < 60 || days > 120)) continue;
-        }
+        const period = instant ? validPeriodKey(item) : flowPeriod(item);
+        if (!period || item.end !== ends.get(period)) continue;
         const key = `${period}|${unitName}`;
         const prev = out.get(period);
         // Priorité au premier tag canonique, puis au dépôt le plus récent (rectificatif / restatement).
@@ -128,14 +151,15 @@ export function parseSecCompanyFacts(payload, ticker, { maxPeriods = 16 } = {}) 
   const isMonetary = (u) => /^[A-Z]{3}$/.test(u);
   const isPerShare = (u) => /^[A-Z]{3}\/shares$/i.test(u);
 
-  const revenues = pickFactsByPeriod(facts, REVENUE_TAGS, { unitMatches: isMonetary });
-  const eps = pickFactsByPeriod(facts, EPS_TAGS, { unitMatches: isPerShare });
-  const ocf = pickFactsByPeriod(facts, OCF_TAGS, { unitMatches: isMonetary });
-  const capex = pickFactsByPeriod(facts, CAPEX_TAGS, { unitMatches: isMonetary });
-  const ebit = pickFactsByPeriod(facts, EBIT_TAGS, { unitMatches: isMonetary });
-  const debtLt = pickFactsByPeriod(facts, DEBT_LT_TAGS, { unitMatches: isMonetary, instant: true });
-  const debtSt = pickFactsByPeriod(facts, DEBT_ST_TAGS, { unitMatches: isMonetary, instant: true });
-  const cash = pickFactsByPeriod(facts, CASH_TAGS, { unitMatches: isMonetary, instant: true });
+  const ends = currentEnds(facts, [REVENUE_TAGS, EPS_TAGS, OCF_TAGS, EBIT_TAGS]);
+  const revenues = pickFactsByPeriod(facts, REVENUE_TAGS, { unitMatches: isMonetary, ends });
+  const eps = pickFactsByPeriod(facts, EPS_TAGS, { unitMatches: isPerShare, ends });
+  const ocf = pickFactsByPeriod(facts, OCF_TAGS, { unitMatches: isMonetary, ends });
+  const capex = pickFactsByPeriod(facts, CAPEX_TAGS, { unitMatches: isMonetary, ends });
+  const ebit = pickFactsByPeriod(facts, EBIT_TAGS, { unitMatches: isMonetary, ends });
+  const debtLt = pickFactsByPeriod(facts, DEBT_LT_TAGS, { unitMatches: isMonetary, ends, instant: true });
+  const debtSt = pickFactsByPeriod(facts, DEBT_ST_TAGS, { unitMatches: isMonetary, ends, instant: true });
+  const cash = pickFactsByPeriod(facts, CASH_TAGS, { unitMatches: isMonetary, ends, instant: true });
 
   const periods = [...new Set([...revenues.keys(), ...eps.keys()])].sort((a, b) => b.localeCompare(a)).slice(0, maxPeriods);
   const rows = [];
