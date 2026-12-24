@@ -71,3 +71,8 @@
 | Data | Alerts evaluated from 07:00 to 23:00, every day | Alert on a session: 14 h 19 after the collection (62 h 19 on a Friday) → 5 minutes | 140 |
 | Interface | Jobs of the Administration named, dated, translated; the row follows a job started from the page | "evaluate_alerts, never_run, 0 rows" → name, state and date | 141 |
 | Reliability | Forecasts resolved after the collection of the closes; a close that cannot exist yet is not an anomaly | Four months of real prices: 107 evenings of 113 marked partial → 0; resolved one day late → the same evening | 142 |
+| Reliability | "Partial service" no longer shown when all is well | Best case: always partial → operational | 143 |
+| Data | Discord amounts read whole, hours are not prices, the action decides before the horizon | "Achat à 1 200 €" = 1 € → 1,200 € | 144 |
+| Reliability | A row that waits for a person, or a provider in reserve, no longer makes a job partial | At every run → never | 145 |
+| Tests | Clock fixed in the recorded test of the notes | Under load: 13 failures of 14 → 0 | 146 |
+| Performance | A forecast no longer writes past news and reports again | Six simulated months: 171 notes, 1,195 kB → 6 notes, 72 kB; notes in a company page 1,199 kB → 88 kB; recent news 138 → 22, as in the database | 148 |

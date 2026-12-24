@@ -75,3 +75,9 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 ## Conflicts resolved
 
 `docs/ROADMAP.md`, twice: neighbouring lines removed by different branches. Both removals kept. `RUNBOOK.md`, once (PR 130 and 131, two sentences of one paragraph): both kept. `quoteHistory.js`, once (PR 133 and 134, two imports): both kept.
+| [143](https://github.com/baclava684/AEGIS-project/pull/143) | AEGIS can say that all is well | Merged `4d0dcea` |
+| [144](https://github.com/baclava684/AEGIS-project/pull/144) | Discord messages: amounts, hours, horizons and dates | Merged `079fcd3` |
+| [145](https://github.com/baclava684/AEGIS-project/pull/145) | Two jobs partial at every run without a reason | Merged `f414ddf` |
+| [146](https://github.com/baclava684/AEGIS-project/pull/146) | Two tests no longer depend on the speed of the computer | Open, checks running |
+| [147](https://github.com/baclava684/AEGIS-project/pull/147) | The assistant recognises the stocks that a sentence names | Open, checks running |
+| [148](https://github.com/baclava684/AEGIS-project/pull/148) | A new forecast no longer writes every past news note again | Open, checks running |

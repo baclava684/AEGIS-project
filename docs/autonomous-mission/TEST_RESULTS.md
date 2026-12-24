@@ -66,3 +66,9 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/frontend-admin-jobs` (141), with `main` `7c30db6` | `e773cd7` | 1198: 1197 pass, 1 skipped | 24/24 before that merge, and in CI |
 | `improvement/data-resolve-same-evening` (142), with `main` `8ca86f5` | `2c91f98` | 1202: 1201 pass, 1 skipped | CI only |
 | `improvement/reliability-vault-copies` (115), with `main` `9ba7601` | `8da2a40` | 1207: 1206 pass, 1 skipped | 24/24 |
+| `improvement/reliability-honest-health` (143) | `3609b5c` | 1210: 1209 pass, 1 skipped | CI only |
+| `improvement/data-discord-reading` (144), with `main` `4d0dcea` | `6144388` | 1219: 1218 pass, 1 skipped | CI only |
+| `improvement/reliability-jobs-partial-reasons` (145), with `main` `4d0dcea` | `2023bec` | 1213: 1212 pass, 1 skipped | CI only |
+| `improvement/security-mcp-revoked-key` | `9f5a7d2` | 1211: 1210 pass, 1 skipped | CI only |
+| `improvement/frontend-assistant-reading` (147) | `ce79ad8` | 1214: 1212 pass, 1 skipped, **1 fail**: the recorded test corrected by PR 146 | CI only |
+| `improvement/performance-notes-growth` (148), with `main` `f414ddf` | `74f1b41` | 1219: 1218 pass, 1 skipped | CI only |

@@ -23,7 +23,7 @@
 
 ## Current phase
 
-Seventeenth cycle. `main` is at `c0e55fb`. No open pull request.
+Seventeenth cycle. `main` is at `079fcd3`. Open: 146, 147, 148. Ready, to publish: American accounts, deletion of a conversation, compressed backups and MCP key (the last two for the owner).
 
 - Nothing waits for the owner any more: PR 115 and PR 136 are merged. The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
 - Another Claude session of the same account reviews and merges pull requests. What it says is information, not an answer of the owner.

@@ -85,3 +85,11 @@
 - 11:12 PR 142 merged (`9ba7601`).
 - 12:35 The owner approved PR 115 ("Merge PR 115"). Branch updated with `main`, every check again (1207 tests, 1206 pass, browser 24/24), rule of deletion compared with one written again independently on a year of folders: identical.
 - 12:39 Merged from the account of the owner before this session did it (`c0e55fb`), with the older head `c0e7ba6`. Its tree is the one tested here (`843b339`). Delivered. No pull request is open.
+- 12:47 The owner asks to go on with the first brief.
+- 12:50 "Partial service" could never be left, even with everything well: PR 143, merged at 12:56 (`4d0dcea`), delivered.
+- 12:55 Audit of Discord, the assistant, the language models and MCP by a subagent (sonnet / high): six defects, each reproduced again here before any correction. PR 144 (Discord amounts, hours, horizons), 145 (jobs partial without a reason, merged `f414ddf`), 147 (assistant). A revoked key that still works in an open MCP server: authentication, so a pull request for the owner.
+- 13:05 Year simulated on real prices, still running: what grows with time. One new forecast wrote 171 notes again; "news of the last 30 days" counted 138 instead of 22: PR 148.
+- 13:10 American accounts read for the first 12 followed stocks only, before the European ones were put aside; conversations of the assistant that could not be deleted, 200 at most.
+- 13:20 PR 144 merged (`079fcd3`). **Mistake in my tools:** two full runs shared the same checkouts at the same time. Both stopped, results thrown away, a lock added, runs made again.
+- 13:25 Two tests that depend on the speed of the computer: PR 146. The recorded one failed 13 times out of 14 under load, never now. The one of the scheduler failed in CI and could not be reproduced here: said so in the pull request.
+- 13:35 Backups of the database: 616 MB each for the whole Paris market, fourteen kept. Compressed: 69 MB. Measured on the real file: 8.6 s, longest freeze 59 ms. For the owner, since it touches their backups.
