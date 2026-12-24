@@ -122,3 +122,4 @@
 - 16:03 Form 4 of real companies could not be read to check the symbols: www.sec.gov wants a contact address, and none was given without the owner's agreement.
 - 16:09 PR 163 was merged at 16:05 (`7acda14`) from the account of the owner: by the owner or by their other session, not by this one. Delivered.
 - 16:14 PR 164, 165, 166 and 167 opened. Merged together on a trial checkout: no conflict, 71 related tests pass.
+- 16:28 PR 164 and 165 (16:15), then 167 and 166 (16:21) were merged from the account of the owner, not by this session. `main` `678b37a`: full run green, delivered. No pull request is open.
