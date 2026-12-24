@@ -183,19 +183,21 @@ export async function pollDiscordBot(db, { token, apiBase = 'https://discord.com
 export function resolveDueDiscordForecasts(db, { now = new Date(), timezone = 'Europe/Paris', today = marketDate(now, timezone) } = {}) {
   const due = db.prepare("SELECT * FROM discord_forecasts WHERE status = 'open' AND deadline IS NOT NULL AND deadline <= ?").all(today);
   let resolved = 0;
-  let skipped = 0;
+  let toReview = 0;
+  const pending = [];
   for (const row of due) {
+    // A person has to read it first: nothing is late, and no close will change that.
+    if (row.needs_human_review !== 0 || !['bull', 'bear'].includes(row.direction) || !hasExplicitReferencePrice(row)) { toReview += 1; continue; }
     const quote = findClosingQuote(db, row.ticker, row.deadline, { now, timezone, today });
-    if (row.needs_human_review !== 0 || !['bull', 'bear'].includes(row.direction) || !hasExplicitReferencePrice(row) ||
-        !quote || !hasVerifiedOutcome({ ...row, updated: now.toISOString(), resolved_price: quote.close, outcome_quote_date: quote.date,
+    if (!quote || !hasVerifiedOutcome({ ...row, updated: now.toISOString(), resolved_price: quote.close, outcome_quote_date: quote.date,
       outcome_quote_source: quote.source, outcome_quote_verified_at: quote.close_verified_at, outcome_quote_verification: quote.close_verification },
     { now, timezone })) {
-      skipped += 1; // clôture ou provenance valide absente : ne pas inventer de résultat
+      pending.push({ id: row.id, ticker: row.ticker, target_date: row.deadline }); // clôture ou provenance valide absente : ne pas inventer de résultat
       continue;
     }
     resolveDiscordForecast(db, row.id, quote.close, { resolvedAt: now.toISOString(), quoteDate: quote.date, quoteSource: quote.source,
       quoteVerifiedAt: quote.close_verified_at, quoteVerification: quote.close_verification, timezone });
     resolved += 1;
   }
-  return { due: due.length, resolved, skipped };
+  return { due: due.length, resolved, skipped: toReview + pending.length, to_review: toReview, pending };
 }
