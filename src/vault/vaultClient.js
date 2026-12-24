@@ -511,37 +511,65 @@ Space reserved for the user: never modified by the engine.
     finally { await this.#releaseLock(); }
   }
 
+  /** Entry of each file as it was last read, with the state of the file at that moment (`stamp`). A file without identifier has none. */
+  #filesRead = new Map();
+  /** State of vault_index.json just after the last complete reading. */
+  #builtIndex = null;
+
+  async #readEntry(rel) {
+    const content = await this.storage.read(rel);
+    const meta = content === null ? null : parseFrontmatter(content).meta;
+    if (!meta?.id) return null;
+    return {
+      id: meta.id,
+      path: rel,
+      type: meta.type || 'unknown',
+      ticker: meta.ticker || null,
+      status: meta.status || null,
+      updated: meta.updated || null,
+      links: Array.isArray(meta.links) ? meta.links : [],
+      hash: sha256(content),
+      auto_hash: meta.auto_hash || null,
+    };
+  }
+
+  /**
+   * The index as the files say it. All of them are looked at, so that any change made in Obsidian is seen; only those that changed are read again: thousands of notes read
+   * in one go, every five minutes, made the whole application wait. Nothing changed at all: the index on the disk is left as it is.
+   */
   async #rebuildIndexFromStorage() {
     const entries = {};
     const duplicateIds = [];
     const files = await this.#listNotes();
+    const known = this.#filesRead;
+    const now = new Map();
+    let changed = files.length !== known.size;
     for (const rel of files) {
       if (this.batchExclusive) await this.#breathe();
-      const content = await this.storage.read(rel);
-      if (content === null) continue;
-      const { meta } = parseFrontmatter(content);
-      if (!meta?.id) continue;
-      if (entries[meta.id]) {
+      const stamp = this.storage.stamp?.(rel) ?? null;
+      const last = known.get(rel);
+      const same = stamp !== null && last?.stamp === stamp;
+      const entry = same ? last.entry : await this.#readEntry(rel);
+      if (!same) changed = true;
+      now.set(rel, { stamp, entry });
+      if (!entry) continue;
+      if (entries[entry.id]) {
         // Conserver les deux fichiers et refuser un upsert ambigu plutôt que perdre un bloc HUMAN.
-        duplicateIds.push({ id: String(meta.id), files: [entries[meta.id].path, rel] });
+        duplicateIds.push({ id: String(entry.id), files: [entries[entry.id].path, rel] });
         continue;
       }
-      entries[meta.id] = {
-        id: meta.id,
-        path: rel,
-        type: meta.type || 'unknown',
-        ticker: meta.ticker || null,
-        status: meta.status || null,
-        updated: meta.updated || null,
-        links: Array.isArray(meta.links) ? meta.links : [],
-        hash: sha256(content),
-        auto_hash: meta.auto_hash || null,
-      };
+      entries[entry.id] = entry;
     }
-    const idx = { schema_version: 1, updated_at: new Date().toISOString(), entries, duplicate_ids: duplicateIds };
-    await this.#saveIndex(idx, { now: true });
-    this.#scan = { idx, paths: new Set(files), checkedAt: performance.now() };
+    this.#filesRead = now;
     this.lastIntegrity = null; // la reconstruction invalide l'ancien rapport, un nouveau contrôle est nécessaire
+    const cached = this.#indexCache;
+    const kept = !changed && !this.#indexDirty && cached && cached.sig === this.#builtIndex && cached.sig === await this.#indexSignature();
+    const idx = kept ? cached.idx : { schema_version: 1, updated_at: new Date().toISOString(), entries, duplicate_ids: duplicateIds };
+    if (!kept) {
+      await this.#saveIndex(idx, { now: true });
+      this.#builtIndex = this.#indexCache?.sig ?? null;
+    }
+    this.#scan = { idx, paths: new Set(files), checkedAt: performance.now() };
     return idx;
   }
 
@@ -880,6 +908,7 @@ Space reserved for the user: never modified by the engine.
     // Rejouer la file persistante d'abord
     if (this.db) await this.replayQueue();
 
+    await this.#breathe(); // the folder has just been looked at, in one go
     const source = readVaultSource(db, this.timezone);
     let written = 0;
     for (const notesOf of NOTE_SECTIONS) {
