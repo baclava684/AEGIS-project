@@ -406,7 +406,7 @@ const FR = {
   'status.lastSync': 'Dernière synchro',
   'status.rows': 'Lignes',
   'status.lastEnd': 'Dernière fin',
-  'status.error': 'Erreur',
+  'status.error': 'Motif',
 
   'journal.kicker': 'Notes d’analyse · DB + vault',
   'journal.title': 'Journal',
@@ -2147,7 +2147,7 @@ const EN = {
   'status.lastSync': 'Last sync',
   'status.rows': 'Rows',
   'status.lastEnd': 'Last end',
-  'status.error': 'Error',
+  'status.error': 'Reason',
 
   'journal.kicker': 'Analysis notes · DB + vault',
   'journal.title': 'Journal',

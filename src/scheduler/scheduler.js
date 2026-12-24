@@ -14,6 +14,7 @@ import { generateWeeklyReport } from '../engine/weeklyReport.js';
 import { findClosingQuote, marketDate, hasVerifiedClose, hasVerifiedOutcome } from '../engine/marketQuotes.js';
 import { ingestDiscordExport, pollDiscordBot, resolveDueDiscordForecasts } from '../engine/discordSync.js';
 import { nextRunAt, describeSchedule } from './calendar.js';
+import { degradedReasons } from './jobReasons.js';
 
 function safeJobError(err) {
   if (err?.code === 'JOB_TIMEOUT') return 'Job timeout exceeded; still running, lock kept.';
@@ -293,22 +294,22 @@ export class JobScheduler {
         return { rows, degraded, details };
       },
       forecast_run: async () => {
-        const { rows, degraded, failed } = await this.#analyzeFollowed('forecast_run');
+        const { rows, degraded, failed, missingLayers } = await this.#analyzeFollowed('forecast_run');
         // Nothing worked: probably a general cause, so the whole job is tried again.
         if (failed.length && !rows) throw new Error('No forecast made (every stock failed).');
-        return { rows, degraded, details: { failed_tickers: failed } };
+        return { rows, degraded, details: { failed_tickers: failed, missing_layers: missingLayers } };
       },
       llm_analyze: async () => {
         // Analyse temps réel multi-actions en heures de marché : le pipeline déterministe
         // + enrichissement LLM multi-fournisseurs (rotation des clés gratuites).
         let llmDegraded = false;
         const llmProviders = this.pipeline.llm ? Object.keys(this.pipeline.llm.getHealth().sources) : [];
-        const { rows, degraded, failed } = await this.#analyzeFollowed('llm_analyze');
+        const { rows, degraded, failed, missingLayers } = await this.#analyzeFollowed('llm_analyze');
         if (llmProviders.length > 0 && this.pipeline.llm) {
           const llmHealth = this.pipeline.llm.getHealth();
           llmDegraded = llmHealth.overall !== 'ok';
         }
-        return { rows, degraded: degraded || llmDegraded, details: { tickers: rows, failed_tickers: failed, llm_providers: llmProviders } };
+        return { rows, degraded: degraded || llmDegraded, details: { tickers: rows, failed_tickers: failed, missing_layers: missingLayers, llm_providers: llmProviders, sources_down: llmDegraded ? this.pipeline.llm.getHealth().sourcesDown : [] } };
       },
       resolve_forecasts: async () => {
         const now = new Date();
@@ -358,7 +359,7 @@ export class JobScheduler {
         if (!rep.validation.valid) {
           throw new Error(`Report rejected by the validator: ${rep.validation.errors.join(' | ')}`);
         }
-        return { rows: 1, degraded: rep.status === 'incomplet' };
+        return { rows: 1, degraded: rep.status === 'incomplet', details: { report_gaps: rep.issues.length } };
       },
       vault_sync: async () => {
         const res = await this.vault.syncAllFromDb(this.db);
@@ -388,11 +389,12 @@ export class JobScheduler {
       },
       integrity_check: async () => {
         const report = await this.vault.integrityCheck();
-        return { rows: report.total_files, degraded: !report.ok };
+        const problems = ['missing_frontmatter', 'malformed_human_blocks', 'duplicate_ids', 'hash_mismatches', 'missing_index_entries', 'orphaned_index_entries', 'broken_links', 'ambiguous_links'];
+        return { rows: report.total_files, degraded: !report.ok, details: { notes_to_check: problems.reduce((sum, key) => sum + (report[`${key}_count`] ?? report[key]?.length ?? 0), 0) } };
       },
       healthcheck: async () => {
         const src = this.ingestion.getSourcesHealth();
-        return { rows: Object.keys(src.sources).length, degraded: src.overall !== 'ok' };
+        return { rows: Object.keys(src.sources).length, degraded: src.overall !== 'ok', details: { sources_down: src.sourcesDown || [] } };
       },
       evaluate_alerts: async () => {
         const report = evaluateAlerts(this.db, { asOf: marketDate(new Date(), this.timezone), allowDemoOwner: this.alertsAllowDemoOwner });
@@ -460,19 +462,19 @@ export class JobScheduler {
   /** Analysis of each followed stock. One failure does not deprive the others, and the server answers between two stocks. */
   async #analyzeFollowed(job) {
     const tickers = this.db.prepare('SELECT ticker FROM companies WHERE watchlist = 1').all().map((r) => r.ticker);
-    const failed = []; let rows = 0; let degraded = false;
+    const failed = []; const missingLayers = new Set(); let rows = 0; let degraded = false;
     for (const ticker of tickers) {
       await new Promise((resolve) => { setImmediate(resolve); });
       try {
         const res = await this.pipeline.runForCompany(ticker);
-        if (res.forecast.degraded) degraded = true;
+        if (res.forecast.degraded) { degraded = true; for (const layer of res.forecast.missing_layers || []) if (layer !== 'secteur') missingLayers.add(layer); } // never available, by design (ADR-013)
         rows += 1;
       } catch (err) {
         this.#itemFailed(`Analysis failed for ${ticker}`, job, err);
         failed.push(ticker);
       }
     }
-    return { rows, degraded: degraded || failed.length > 0, failed };
+    return { rows, degraded: degraded || failed.length > 0, failed, missingLayers: [...missingLayers].sort() };
   }
 
   acquireLock(jobName, ttlMs = 120_000) {
@@ -831,6 +833,7 @@ export class JobScheduler {
         last_ended_at: last ? last.ended_at : null,
         last_rows: last ? last.rows : 0,
         last_error: last ? last.error : null,
+        reasons: last?.status === 'degraded' ? degradedReasons(last.details_json) : [],
       };
     }
     return out;
