@@ -12,6 +12,14 @@ import { forecastNoteName, recommendationNoteName } from './noteNames.js';
 /** Seule note qui n'est pas comptée comme écrite : elle ne décrit aucune ligne de la base. */
 export const COMPANY_INDEX_ID = 'index_entreprises';
 
+const CITED_FORECASTS = 3;
+
+/**
+ * Forecasts already issued on that day, latest first. A later one has read the news and does not have to be reviewed for it; citing it too
+ * would write every past note again at each new forecast.
+ */
+const issuedBy = (forecasts, date) => forecasts.filter((f) => f.issued_at.slice(0, 10) <= String(date).slice(0, 10));
+
 /** Lit en une fois les lignes à écrire. */
 export function readVaultSource(db, timezone) {
   const companies = db.prepare('SELECT * FROM companies ORDER BY ticker ASC').all();
@@ -197,7 +205,7 @@ function* newsNotes({ newsList, forecasts, strategies, sectors }) {
   for (const n of newsList) {
     const nTickers = JSON.parse(n.tickers_json || '[]');
     const nSectors = JSON.parse(n.sectors_json || '[]');
-    const impactedFcs = forecasts.filter((f) => f.status === 'open' && nTickers.includes(f.ticker));
+    const impactedFcs = issuedBy(forecasts, n.date).filter((f) => f.status === 'open' && nTickers.includes(f.ticker)).slice(0, CITED_FORECASTS);
     const impactedStrats = strategies.filter((s) => {
       const secs = JSON.parse(s.sectors_json || '[]');
       return secs.some((sec) => nSectors.includes(sec));
@@ -412,7 +420,7 @@ function* reportNotes({ reports, forecasts }) {
       type: 'weekly_report',
       filename: `RAPPORT--${rep.week_iso}.md`,
       status: rep.status,
-      links: forecasts.slice(0, 5).map((f) => f.id),
+      links: issuedBy(forecasts, rep.published_at).slice(0, 5).map((f) => f.id),
       tags: ['rapport-hebdo', rep.week_iso],
       autoBody: rep.markdown,
     };

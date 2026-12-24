@@ -9,7 +9,7 @@ Rules of the stdio transport: a request without `id` (JSON-RPC notification, e.g
 ### 1. `get_company_context`
 - **Required scope**: `read:vault`
 - **Input**: `{ "ticker": "AIR.PA" }`
-- **Output**: `{ ticker, read_at, vault_path, total_related_notes, analyses[], open_recommendations[], open_forecasts[], resolved_forecasts[], lessons[], recent_news[], exposed_strategies[] }`
+- **Output**: `{ ticker, read_at, vault_path, total_related_notes, analyses[], open_recommendations[], open_forecasts[], resolved_forecasts[], lessons[], recent_news[], exposed_strategies[], counts }`. Each list holds its 10 latest notes and every one in which a person wrote; `counts` gives the full numbers.
 
 ### 2. `run_forecast`
 - **Required scope**: `write:analyses`

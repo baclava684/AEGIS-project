@@ -7,6 +7,7 @@ import { filingCurrency, hasVerifiedClose, marketDate, marketSchedule } from '..
 import { readJsonBody, parsePagination, pageEnvelope, countRows } from '../http/request.js';
 import { sendJson } from '../http/responses.js';
 import { publicForecast } from '../http/serializers.js';
+import { latestNotes } from '../vault/companyContext.js';
 
 /**
  * Lit la dernière étude Alpha158 (`alpha158-ic-AAAA-MM-JJ.json`) et extrait la position d'une
@@ -179,7 +180,7 @@ export async function handle(c) {
       .map((f) => publicForecast(f));
     const recommendations = db.prepare('SELECT * FROM recommendations WHERE ticker = ? AND julianday(created) <= julianday(?) ORDER BY julianday(created) DESC LIMIT 10').all(ticker, now.toISOString());
     const lessons = db.prepare('SELECT * FROM lessons WHERE ticker = ? ORDER BY date DESC').all(ticker);
-    const context = await ctx.vault.getCompanyContext(ticker);
+    const context = latestNotes(await ctx.vault.getCompanyContext(ticker));
     const vault_context = canReadPrivate(req, 'read:vault') ? context : withoutNotes(context);
     return sendJson(res, 200, { company, quotes, earnings, dividends, forecasts, recommendations, lessons, vault_context, intelligence: /^[A-Za-z0-9.^_-]{1,24}$/.test(ticker) ? crossReference(db, ticker, { asOf: today }) : null });
   }
@@ -214,7 +215,7 @@ export async function handle(c) {
     const body = await readJsonBody(req);
     const result = await ctx.pipeline.runForCompany(ticker, { horizon: body.horizon || '3M' });
     security.audit({ actor: principal.actor, action: 'run_analysis', resource: ticker, correlationId: result.artifacts.correlation_id });
-    return sendJson(res, 201, result);
+    return sendJson(res, 201, { ...result, vaultContext: latestNotes(result.vaultContext) });
   }
   return false;
 }
