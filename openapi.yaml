@@ -99,6 +99,7 @@ components:
             synced_at: { type: [string, "null"], description: "Dernière note écrite" }
             checked_at: { type: [string, "null"], description: "Dernière synchronisation complète, même sans rien à écrire" }
             pending_writes: { type: integer }
+            missing: { type: boolean, description: "Notes folder already used, and gone: the notes wait in the queue." }
             available: { type: boolean }
             integrity: { type: string, enum: [ok, degraded, unchecked] }
         sources: { type: object }

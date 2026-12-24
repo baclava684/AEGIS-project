@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import os from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { DatabaseSync, backup } from 'node:sqlite';
 
 function verifyDatabase(filename) {
@@ -79,6 +80,12 @@ export function restoreDatabase(snapshotPath, dbPath, { overwrite = false, now =
  */
 export const SNAPSHOT_PATTERN = /^[a-z]+-\d{4}-\d{2}-\d{2}T[\d-]+Z-[0-9a-f]{8}\.sqlite$/;
 
+/** Opens a finished copy, which nobody writes to any more. A simple read-only opening leaves two empty files (-wal, -shm) next to it, each time. */
+function openCopy(file) {
+  const url = pathToFileURL(path.resolve(file)); url.searchParams.set('mode', 'ro'); url.searchParams.set('immutable', '1');
+  return new DatabaseSync(url, { readOnly: true });
+}
+
 /** What nobody can download again. Prices, dividends and news come back by themselves after a loss, and would hide it. */
 const OWN_TABLES = ['forecasts', 'recommendations', 'lessons', 'weekly_reports', 'journal_posts', 'strategies', 'discord_forecasts', 'paper_portfolios',
   'paper_orders', 'paper_equity', 'alert_rules', 'assistant_messages'];
@@ -92,7 +99,7 @@ const counted = new Map(); // a backup never changes once it has its name
 function ownRowsOf(file) {
   if (!counted.has(file)) {
     let rows = 0; // an unreadable backup has nothing to give back
-    try { const db = new DatabaseSync(file, { readOnly: true }); try { rows = countOwnRows(db); } finally { db.close(); } } catch { /* 0 */ }
+    try { const db = openCopy(file); try { rows = countOwnRows(db); } finally { db.close(); } } catch { /* 0 */ }
     counted.set(file, rows);
   }
   return counted.get(file);
@@ -110,7 +117,7 @@ function ownRowsOf(file) {
 export const lastBeforeLoss = (dir, snapshots, rows) => snapshots.find(({ name }) => { const saved = ownRowsOf(path.join(dir, name)); return saved >= 2 * rows && saved - rows >= 10; }) ?? null;
 
 function tableCounts(filename) {
-  const db = new DatabaseSync(filename, { readOnly: true });
+  const db = openCopy(filename);
   try {
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => r.name);
     const counts = {};
@@ -196,6 +203,13 @@ export function pruneBackups(backupDir, { keepLast = 14, protect = null, now = n
     if (!e.name.endsWith('.sqlite.part') || !SNAPSHOT_PATTERN.test(e.name.slice(0, -'.part'.length))) continue;
     const age = now.getTime() - fs.statSync(path.join(dir, e.name)).mtimeMs;
     if (age > 86_400_000) { fs.rmSync(path.join(dir, e.name), { force: true }); removedPartial.push(e.name); }
+  }
+  // Left by the readings of earlier versions. A `-wal` file that is not empty holds data: it stays.
+  for (const e of entries) {
+    const base = e.name.replace(/-(?:wal|shm)$/, '');
+    if (base === e.name || !SNAPSHOT_PATTERN.test(base)) continue;
+    const wal = path.join(dir, `${base}-wal`);
+    if (!fs.existsSync(wal) || fs.statSync(wal).size === 0) for (const suffix of ['-wal', '-shm']) fs.rmSync(path.join(dir, `${base}${suffix}`), { force: true });
   }
   return { kept: snapshots.length - removed.length, removed, removed_partial: removedPartial };
 }

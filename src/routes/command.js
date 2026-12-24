@@ -46,6 +46,7 @@ export function commandCenter(ctx, now = new Date(), { portfolio: readable = tru
   for (const l of report?.exposure.limits ?? []) if (l.breached) alerts.push({ code: 'limit_breached', level: 'warning', detail: l.rule, observed: l.observed, limit: l.limit });
   const saved = snapshotBeforeLoss(ctx.config, db);
   if (saved) alerts.push({ code: 'data_missing', level: 'critical', detail: null, at: saved.created_at });
+  if (ctx.vault?.getStatus().missing) alerts.push({ code: 'vault_missing', level: 'critical', detail: null });
   if (health.sourcesDown.length) alerts.push({ code: 'sources_down', level: 'warning', detail: health.sourcesDown.join(', ') });
   for (const f of failures) alerts.push({ code: 'job_failed', level: 'warning', detail: f.job, at: f.started_at });
   if (drift.status === 'drift_detected') alerts.push({ code: 'market_drift', level: 'warning', detail: null, at: drift.as_of });
