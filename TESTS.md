@@ -34,6 +34,12 @@
 AEGIS can no longer use the answer; a source out of service is reported, not a failure. It runs every Wednesday (`.github/workflows/sources.yml`),
 apart from CI and delivery. `-- --only eurostat` limits it to the sources whose name contains "eurostat".
 
+## The tests, ahead of time
+
+`scripts/check-later.sh 45` runs the suite as if it were 45 days later, for Node and for SQLite (`apt install faketime`). A test can fail because
+of the date alone: one of them did, from 26 December to mid-February, because it took 25 December for a trading day. GitHub runs it every Monday
+for 14, 45 and 120 days ahead (`.github/workflows/clock.yml`), apart from CI and delivery.
+
 ## Browser checks
 
 ```bash

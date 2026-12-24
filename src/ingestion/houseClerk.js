@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { isValidCivilDate } from '../engine/marketQuotes.js';
+import { latestYearlyFile } from './yearlyFile.js';
 
 /**
  * Catalogue public des déclarations financières de la Chambre des représentants US (STOCK Act).
@@ -167,7 +168,8 @@ export function parseHouseClerkXml(xml, { retrievedAt = new Date().toISOString()
 }
 
 /** Télécharge l'archive officielle annuelle House Clerk et extrait les derniers PTR. */
-export async function fetchHouseClerkCatalog({ year = new Date().getUTCFullYear(), fetchImpl = fetch, timeoutMs = 20_000, limit = 200 } = {}) {
+export async function fetchHouseClerkCatalog({ year = null, now = new Date(), fetchImpl = fetch, timeoutMs = 20_000, limit = 200 } = {}) {
+  if (year === null) return latestYearlyFile((y) => fetchHouseClerkCatalog({ year: y, now, fetchImpl, timeoutMs, limit }), { now, isEmpty: (catalog) => !catalog.items.length });
   const url = houseCatalogUrl(year);
   const res = await fetchImpl(url, {
     redirect: 'error',
@@ -186,5 +188,5 @@ export async function fetchHouseClerkCatalog({ year = new Date().getUTCFullYear(
     chunks.push(Buffer.from(chunk));
   }
   const xml = extractXmlFromZip(Buffer.concat(chunks, size));
-  return parseHouseClerkXml(xml, { limit });
+  return parseHouseClerkXml(xml, { limit, retrievedAt: now.toISOString() });
 }
