@@ -70,7 +70,7 @@ export const FAILURES_IN_A_ROW = 3;
  * @returns {Promise<{ items: object[], failed_tickers: string[], next_ticker: string|null, postponed: number }>}
  */
 export async function fetchGdeltNews({
-  companies = [], fetchText, fetchImpl = fetch, timeoutMs = 15_000, minIntervalMs = 5_500, budgetMs = 150_000,
+  companies = [], fetchText, fetchImpl = fetch, timeoutMs = 15_000, minIntervalMs = 5_500, budgetMs = 9 * 60_000,
   sleep = defaultSleep, clock = () => performance.now(), maxRecords = 25, timespan = '3d', now = new Date(),
 } = {}) {
   if (typeof fetchText !== 'function') throw new Error('fetchText required.');

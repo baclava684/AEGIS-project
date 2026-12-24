@@ -845,7 +845,7 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
       if (!config.enableGdelt) throw new Error('GDELT disabled (ENABLE_GDELT=false).');
       const followed = new Map(db.prepare('SELECT ticker, name, aliases_json FROM companies WHERE watchlist = 1 ORDER BY ticker').all()
         .map((c) => [c.ticker, { ticker: c.ticker, name: c.name, aliases: safeAliases(c.aliases_json) }]));
-      // About 25 companies fit in one pass: a longer list goes on at the next one, an hour later.
+      // About 80 companies fit in one pass: a longer list goes on at the next one, an hour later.
       const companies = startingAt([...followed.keys()], readIngestionCheckpoint(db, 'news_gdelt')?.nextTicker ?? null).map((ticker) => followed.get(ticker));
       const result = await fetchGdeltNews({ companies, fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 15_000) });
       writeIngestionCheckpoint(db, 'news_gdelt', result.next_ticker);

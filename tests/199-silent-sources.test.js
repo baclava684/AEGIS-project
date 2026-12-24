@@ -5,8 +5,9 @@ import { migrateUp } from '../src/db/migrator.js';
 import { readIngestionCheckpoint, startingAt, writeIngestionCheckpoint } from '../src/ingestion/checkpoints.js';
 import { fetchFollowedEsef } from '../src/ingestion/esefFollowed.js';
 import { fetchGdeltNews } from '../src/ingestion/gdelt.js';
+import { JOB_SPECS } from '../src/scheduler/scheduler.js';
 
-const companies = Array.from({ length: 43 }, (_, i) => ({ ticker: `S${String(i).padStart(2, '0')}.PA`, name: `Company ${i}` }));
+const companies = Array.from({ length: 100 }, (_, i) => ({ ticker: `S${String(i).padStart(2, '0')}.PA`, name: `Company ${i}` }));
 const article = (n) => JSON.stringify({ articles: [{ url: `https://news.example/${n}`, title: `Article ${n}`, seendate: '20261223T101500Z', domain: 'news.example' }] });
 const NOW = new Date('2026-12-24T08:00:00Z');
 
@@ -27,17 +28,21 @@ function gdelt(list, answers) {
   return { run, asked, elapsed: () => ms };
 }
 
-test('News: with 43 followed stocks, a pass ends before the 180 s of its job and the next one goes on from there', async () => {
+test('News: 43 followed stocks fit in one pass; with 100, it ends before its job is cut off and the next one goes on from there', async () => {
+  const limit = JOB_SPECS.find((job) => job.name === 'ingest_news_gdelt').timeoutMs;
+  const usual = gdelt(companies.slice(0, 43), () => true);
+  assert.equal((await usual.run()).postponed, 0);
+  assert.ok(usual.elapsed() < limit, `${usual.elapsed()} ms`);
   const first = gdelt(companies, () => true);
   const a = await first.run();
-  assert.ok(first.elapsed() < 180_000, `${first.elapsed()} ms`);
+  assert.ok(first.elapsed() < limit - 15_000, `${first.elapsed()} ms`);
   assert.equal(a.items.length, first.asked.length);
   assert.equal(a.next_ticker, companies[first.asked.length].ticker);
-  assert.equal(a.postponed, 43 - first.asked.length);
+  assert.equal(a.postponed, 100 - first.asked.length);
   const order = startingAt(companies.map((c) => c.ticker), a.next_ticker).map((ticker) => companies.find((c) => c.ticker === ticker));
   const second = gdelt(order, () => true);
   await second.run();
-  assert.equal(new Set([...first.asked, ...second.asked]).size, 43, 'two passes are enough for everybody');
+  assert.equal(new Set([...first.asked, ...second.asked]).size, 100, 'two passes are enough for everybody');
 });
 
 test('News: a source that answers nobody is asked three times, and the job says that it is down', async () => {
