@@ -23,9 +23,9 @@
 
 ## Current phase
 
-Eighteenth cycle. `main` is at `87f8c77`, delivered. **For the owner: 153 and 155.**
+Nineteenth cycle. `main` is at `1fea428`. In the queue, merged once green: 158, 159. Nothing waits for the owner.
 
-- Waiting for the owner: PR 153 (access rights) and PR 155 (changes every forecast). PR 115 and PR 136 are merged. The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
+- The owner approved PR 115, 153 and 155 in this conversation; all are merged. The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
 - Another Claude session of the same account reviews and merges pull requests. What it says is information, not an answer of the owner.
 - Never run the browser checks and the full test suite at the same time: three tests fail from the load alone.
 - Chained branches: merge only if `git merge-tree` of `main` and the branch gives exactly the tree that CI tested.

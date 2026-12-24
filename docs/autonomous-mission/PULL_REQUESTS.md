@@ -85,8 +85,10 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [150](https://github.com/baclava684/AEGIS-project/pull/150) | A conversation of the assistant can be deleted | Merged `a3e9d3f`; its browser check fails now and then, corrected by 157 |
 | [151](https://github.com/baclava684/AEGIS-project/pull/151) | Older database backups take nine times less disk | Left to the owner; merged at 13:41 by the reviewing session (`cbe2b1e`), which says that the owner delegated these decisions to it |
 | [152](https://github.com/baclava684/AEGIS-project/pull/152) | AEGIS starts, and shows a company, without the notes | Merged `a0eb704` |
-| [153](https://github.com/baclava684/AEGIS-project/pull/153) | MCP: a revoked key stops at once; private notes only for keys that may read them | **Open, for the owner** (access rights) |
+| [153](https://github.com/baclava684/AEGIS-project/pull/153) | MCP: a revoked key stops at once; private notes only for keys that may read them | Approved by the owner, merged `1fea428` |
 | [154](https://github.com/baclava684/AEGIS-project/pull/154) | A lesson names what really misled the forecast | Merged `27f9056` |
-| [155](https://github.com/baclava684/AEGIS-project/pull/155) | ADR-044: the band is calibrated on all stocks together, the median is not shifted | **Open, for the owner** (changes every forecast) |
+| [155](https://github.com/baclava684/AEGIS-project/pull/155) | ADR-044: the band is calibrated on all stocks together, the median is not shifted | Approved by the owner, merged `32236de` |
 | [156](https://github.com/baclava684/AEGIS-project/pull/156) | The recommendations page shows the present one of each stock | Merged `87f8c77` |
 | [157](https://github.com/baclava684/AEGIS-project/pull/157) | A late answer of the assistant no longer brings back the conversation that was left | Merged `8de4613`; the delivery works again |
+| [158](https://github.com/baclava684/AEGIS-project/pull/158) | The Forecasts page receives 88 kB instead of 2.3 MB | Open, in the queue |
+| [159](https://github.com/baclava684/AEGIS-project/pull/159) | A European report without usable figures is downloaded once, not every day | Open, in the queue |

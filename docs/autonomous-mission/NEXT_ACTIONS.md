@@ -1,10 +1,9 @@
 # Next actions of the mission
 
-1. Check the delivery of `87f8c77`. Leave 153 and 155 to the owner; bring them up to date with `main` when it changes.
-2. (done) Correction of the confidence measured: no better than a coin with or without it, nothing to change.
-3. Weight of `GET /api/v1/forecasts?limit=100`: 1.15 MB for the Forecasts page.
-4. European reports read without giving any figure are downloaded again at each round (20 MB each).
-5. To propose to the owner: scheduled collection of the worldwide sources, and whether they count in the forecasts; every forecast "degraded" as soon as one layer is missing; REST mode chosen in the application: wait for Obsidian instead of going back to another folder.
-6. TD-020, low priority: an ADR for the owner.
+1. Check that 158 and 159 are merged and delivered.
+2. The scorecard of the forecasts is computed on all resolved forecasts at each visit of the home, Forecasts and report pages (about 170 ms after eleven simulated months): keep it until a forecast is resolved.
+3. `strategy_validation` takes 13 to 16 s after eleven simulated months: what grows?
+4. To propose to the owner: scheduled collection of the worldwide sources, and whether they count in the forecasts; every forecast "degraded" as soon as one layer is missing; REST mode chosen in the application: wait for Obsidian instead of going back to another folder.
+5. TD-020, low priority: an ADR for the owner.
 
 Put aside: computing the Risk page in the worker. It would slow down every small portfolio to save 0.4 s on those of 20 positions.

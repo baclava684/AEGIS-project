@@ -81,3 +81,7 @@
 | Reliability | AEGIS starts, and shows prices and forecasts, without the notes | No start / error 500 → works, and says it | 152 |
 | Learning | A lesson names the part of the forecast that misled it | Eleven simulated months: 1,146 lessons of 1,215 named something else | 154 |
 | Interface | Latest recommendation of each stock | 200 rows, 11,141 pixels → 8 rows, 1,000 pixels | 156 |
+| Quant | ADR-044: band calibrated on all stocks together, median not shifted | 48 stocks not used to choose the rule: loss 6.388 → 5.832, band 85.6 → 80.0 % for a target of 80 % | 155 |
+| Security | MCP: the key is checked at each call; private notes only with `read:vault` | A revoked key worked until the server was restarted → stops at the next call | 153 |
+| Performance | Forecasts page: only what it shows | 2,295 → 88 kB, same text | 158 |
+| Data | European report without figures downloaded once in three months | Every day, 20 MB each | 159 |
