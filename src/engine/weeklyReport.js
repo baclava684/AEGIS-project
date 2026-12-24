@@ -132,7 +132,8 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
   if (downSources.length) issues.push(`Degraded sources: ${downSources.join(', ')}`);
   if (sourcesHealth?.mode === 'local') issues.push('External connectors disabled: only local data is used');
   if (sourcesHealth?.sourcesUnverified?.length) issues.push(`Unverified sources: ${sourcesHealth.sourcesUnverified.join(', ')}`);
-  if (sourcesHealth?.sourcesDisabled?.length) issues.push(`Unconfigured sources: ${sourcesHealth.sourcesDisabled.join(', ')}`);
+  // Optional: no key, or switched off by choice. Said in the report, but the week is not incomplete for that.
+  const optional = sourcesHealth?.sourcesDisabled ?? [];
   const demo = countDemoRows(db) > 0;
   const unverifiedLegacy = countUnverifiedLegacyRows(db) > 0;
   const reportSource = demo ? 'seed:derived-report / weekly-report-engine'
@@ -238,7 +239,7 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
 
 - **Observed period:** ${weekStart} to ${today} · **Generated on:** ${nowIso}
 - **Quality:** ${issues.length ? `incomplete — ${[...new Set(issues)].join('; ')}` : 'no coverage anomaly detected by these checks'}.
-- **Scope:** ${companies.length} companies · ${openFcs.length} open forecasts · ${scorecard.n_resolved} resolved forecasts in the database.
+- **Scope:** ${companies.length} companies · ${openFcs.length} open forecasts · ${scorecard.n_resolved} resolved forecasts in the database.${optional.length ? ` Optional sources that are not configured: ${optional.join(', ')}.` : ''}
 - **Provenance:** the data shown is that of the database and of its declared sources; its presence does not constitute independent verification.
 
 ## 1. Key fact of the week
