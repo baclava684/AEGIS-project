@@ -100,3 +100,4 @@
 | Data | Filling the history: prices in the shares of today, verified closes kept, no session on a holiday | NVIDIA, 7 June 2024: 1208 → 120.8 (answer in the shape of Tiingo) | 174 |
 | Data | Sources that disagree: no average stored; FMP read; `.us` for Stooq | 101 and 202: 151.5 stored before, the price of the evening kept now | 175 |
 | Reliability | Several programs can start together on the same database | Three starts at the same instant: 20 failures out of 30 → 0 out of 30 | 176 |
+| Reliability | A strategy never draws an identifier already taken | About one chance in two of an error after 300 strategies of the same name (computed) → none | 177 |
