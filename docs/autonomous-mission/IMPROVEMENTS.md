@@ -59,3 +59,6 @@
 | Performance | Backups checked in a separate thread | 505 stocks: pages frozen for 1.7 s then 2.4 s → 1 ms | 127 |
 | Data | London prices read in pounds from every source; a price without a unit is refused; stored histories repaired by themselves | Stock worth 11.05 pounds: 1,105 every evening → 11.05 | 128 |
 | Performance | First collection: followed stocks first; macro sources together; refused stocks asked again | Real installation: first forecasts after 301 s → 3 and 32 s; `ingest_macro` failed at 30 s → 14 to 16 s | 129 |
+| Reliability | World press and European accounts: a long watchlist in several passes; a silent source asked three times, not once per stock | 43 followed stocks: press job failed every hour (276 s for 180 s) → ok; silent source 878 s → 56 s and 1,292 s → 90 s (simulated network) | 130 |
+| Performance | First collection: rates, regulated information and news before the Paris market | Real installation: first news after 636 s → 66 s; OECD refusing: 12 requests and 98 s → 3 and 24 s | 131 |
+| Data | OECD: requests name a language; a repeated error 500 turns the weekly check red | Real source: 0 → 1,292 values; 14 → 36 worldwide indicators | 132 |

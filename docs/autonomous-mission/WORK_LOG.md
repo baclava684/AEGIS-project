@@ -59,3 +59,9 @@
 - 06:05 PR 128 merged (`7e5c8ee`).
 - 06:05 Real first collection from an empty folder, three times: PR 129.
 - 06:34 PR 129 merged (`a8aafb8`). Delivery of `7e5c8ee` succeeded.
+- 06:41 Check-in. Delivery of `a8aafb8` succeeded. Real first collection with the list of the Paris market.
+- 06:49 **Mistake in my measurements, found and corrected.** 595 of 604 stocks were refused by Yahoo (429): the cause was my test tool, which replaced the client name of AEGIS by a bare one. With a name of the same form: 180 requests in a row accepted, against 3 or 4. The refusals described with PR 129 came from there too; its second attempt is harmless, but rarely useful.
+- 06:49 Second run, correct: 519 stocks in 28 s, 1.2 million prices in 59 s, everything in 13 min 18 s.
+- 07:00 World press and European accounts: PR 130, merged (`889cec5`).
+- 07:10 News and rates before the Paris list: PR 131, merged (`65bc4e5`). Both deliveries succeeded.
+- 07:15 OECD: PR 132. **Second mistake of mine:** the weekly check had shown these errors in three runs, and I had taken them for an outage.

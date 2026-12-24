@@ -19,11 +19,11 @@
 
 - The session works while a turn is running, then sleeps until the next scheduled wake-up. It does not work continuously for 72 hours, and time asleep is never reported as work.
 - The weekly usage allowance was already in its warning zone at the start. It resets on 2026-12-26 at 02:00 UTC. If it runs out, wake-ups before that time may do nothing.
-- Yahoo Finance answers 429 and Stooq does not answer from here: live prices cannot be verified.
+- Stooq does not answer from here. Yahoo answers normally **when the client name has the form that AEGIS uses** (`Mozilla/5.0 (compatible; …)`); it refuses a bare name after four requests. The test tools now keep the form and replace only the name.
 
 ## Current phase
 
-Thirteenth cycle. `main` is at `a8aafb8`.
+Fourteenth cycle. `main` is at `65bc4e5`; PR 132 (OECD) in CI.
 
 - **Waiting for the owner, never merge without an answer:** PR 115 (removes old copies of the notes). The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
 - Never run the browser checks and the full test suite at the same time: three tests fail from the load alone.

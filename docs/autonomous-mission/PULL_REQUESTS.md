@@ -47,6 +47,9 @@
 | [127](https://github.com/baclava684/AEGIS-project/pull/127) | Check the backups without freezing the pages | Merged, `427abe6` |
 | [128](https://github.com/baclava684/AEGIS-project/pull/128) | Read London prices in pounds from every source | Merged, `7e5c8ee` |
 | [129](https://github.com/baclava684/AEGIS-project/pull/129) | First forecasts in seconds after an installation, not in five minutes | Merged, `a8aafb8` |
+| [130](https://github.com/baclava684/AEGIS-project/pull/130) | World press and European accounts: long watchlists in several passes, silent sources asked three times | Merged, `889cec5` |
+| [131](https://github.com/baclava684/AEGIS-project/pull/131) | A new installation gets its news and rates in a minute, not after the Paris market | Merged, `65bc4e5` |
+| [132](https://github.com/baclava684/AEGIS-project/pull/132) | The leading indicators of the OECD arrive again | Open, CI running |
 
 Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 
@@ -61,4 +64,4 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 
 ## Conflicts resolved
 
-`docs/ROADMAP.md`, twice: neighbouring lines removed by different branches. Both removals kept.
+`docs/ROADMAP.md`, twice: neighbouring lines removed by different branches. Both removals kept. `RUNBOOK.md`, once (PR 130 and 131, two sentences of one paragraph): both kept.

@@ -52,3 +52,6 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | the same, with `main` `0492306` (PR 124 and 126) | `e6462f5` | 1153: 1152 pass, 1 skipped | 24/24 |
 | `improvement/data-london-prices` (128) | `86a5615` | 1158: 1157 pass, 1 skipped | 24/24 on `ba31c47` |
 | `improvement/performance-first-results` (129) | `a6eb3fb` | 1162: 1161 pass, 1 skipped | 24/24 |
+| `improvement/data-silent-sources` (130) | `b014dd4` | 1169: 1168 pass, 1 skipped | CI only |
+| `improvement/performance-news-first` (131), with `main` `889cec5` | `6e50fa2` | 1170: 1169 pass, 1 skipped | 24/24 on `2466909` |
+| `improvement/data-oecd-language` (132), with `main` `65bc4e5` | `69079fa` | 1173: 1172 pass, 1 skipped | 24/24 |

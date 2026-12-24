@@ -133,3 +133,11 @@ Done three times on 24 December, 8 followed stocks, without the list of the Pari
 - `ingest_macro`: 30.8 s one after the other, for a limit of 30 s. Marked as failed with every value received (PR 129).
 - Yahoo refuses some stocks when it is asked too often; nothing asked again before the next evening (PR 129).
 - Not reachable from here: FRED, US Treasury. Not answering that morning: `filings.xbrl.org`, GDELT.
+
+### The same, with the list of the Paris market (default setting)
+
+519 stocks found out of 610 issuers (79 unknown to Yahoo, 4 without a recent price, 1 fund), 1,206,217 prices, 1,370 dividends, 48,661 replayed forecasts, in 13 min 18 s, with tests running on the same machine. Longest steps: identifiers 139 s (limit of OpenFIGI without a key), OECD and other long series 148 s (PR 131, 132), press 118 s and accounts 84 s without an answer (PR 130), validation 96 s, prices 59 s.
+
+### Node asks every source for "any language"
+
+`fetch` adds `Accept-Language: *` when a request names no language. The OECD answers 500 to it, except from its cache (PR 132). Eight other sources compared: no difference. Lesson: an error 500 that lasts can come from the request.

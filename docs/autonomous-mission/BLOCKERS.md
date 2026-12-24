@@ -3,7 +3,7 @@
 | Blocker | Consequence |
 |---|---|
 | Weekly usage allowance in its warning zone until 2026-12-26 02:00 UTC | Wake-ups may be skipped |
-| Yahoo 429, Stooq silent from this environment | Live price sources cannot be checked |
+| Stooq silent from this environment | Not checked. Yahoo works (its 429 came from my test tool) |
 | World Bank, New York Fed, IMF, BIS, FRED, US Treasury, AMF, CoinGecko refused by the network of this environment | Their collectors were not checked against the real services |
 | GDELT (429) and filings.xbrl.org (no answer) on 2026-12-23 | To try again later |
 | BIS (503) and one feed of the AMF (503), from GitHub too | Not confirmed. To be tried on the computer of the owner |
