@@ -77,6 +77,15 @@ if (!base || !ownerKey) throw new Error('ROLES_UI_BASE_URL and ROLES_UI_OWNER_KE
           assert.equal((await changed).status(), 200);
           assert.equal((await context.request.get(`${base}/api/v1/admin/research/experiments`, asResearcher)).status(), 403, 'analyst: no more lab access');
 
+          // Jobs: named and dated like on the status page, and the row follows a run started from here.
+          const job = page.locator('tr', { has: page.locator('[data-run-job="integrity_check"]') });
+          assert.match(await job.innerText(), /Never run|OK|Partial/);
+          assert.doesNotMatch(await job.innerText(), /never_run|degraded/);
+          await job.locator('button').click();
+          await page.waitForFunction(() => /\d/.test(document.querySelector('[data-run-job="integrity_check"]').closest('tr').cells[3].textContent));
+          assert.match(await job.locator('td').nth(1).innerText(), /OK|Partial/);
+          assert.match(await page.locator('#app-toast').innerText(), /^[A-Z][^_]*: (OK|Partial)$/);
+
           // Révocation avec confirmation.
           await page.waitForFunction((id) => document.querySelector(`[data-revoke="${id}"]`), body.api_key.id);
           page.once('dialog', (d) => d.dismiss());
