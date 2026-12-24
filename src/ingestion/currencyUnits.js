@@ -34,3 +34,33 @@ export function inMajorUnit(row, rawCurrency) {
 
 /** Label to compare two providers: a price in pence is never of the same currency as a price in pounds. */
 export const currencyLabel = (rawCurrency) => (currencyUnit(rawCurrency).factor === 1 ? String(rawCurrency || '').trim().toUpperCase() || null : String(rawCurrency).trim());
+
+/**
+ * What a payment can be, as a share of the price: from 0.1 % to 25.5 % for the 551 payments of 48 stocks of London, Johannesburg and Tel Aviv read on 2026-12-24.
+ * An amount in pounds among pence is a hundred times too small, and falls outside.
+ */
+const PAYMENT_SHARE = Object.freeze({ least: 0.0008, most: 0.5 });
+
+/**
+ * A dividend published beside prices in hundredths is in hundredths too. Yahoo does not say so: the payments of BP, HSBC and ICL are those of their shares listed in
+ * New York. `null` if the price does not confirm it, or if there is no price.
+ * @param {number} amount @param {unknown} rawCurrency @param {number | null} price as published, before the dividend
+ * @returns {number | null}
+ */
+export function dividendInMajorUnit(amount, rawCurrency, price) {
+  const { factor } = currencyUnit(rawCurrency);
+  if (factor === 1) return amount;
+  if (!price || !(amount >= price * PAYMENT_SHARE.least && amount <= price * PAYMENT_SHARE.most)) return null;
+  return Number((amount * factor).toFixed(6));
+}
+
+/** Last close published before a moment, in the unit of the provider. @param {any} result of a Yahoo chart @param {number} at in seconds */
+export function closeBefore(result, at) {
+  const closes = result?.indicators?.quote?.[0]?.close ?? [];
+  let last = null;
+  for (const [i, time] of (result?.timestamp ?? []).entries()) {
+    if (time >= at) break;
+    if (closes[i] > 0) last = closes[i];
+  }
+  return last;
+}
