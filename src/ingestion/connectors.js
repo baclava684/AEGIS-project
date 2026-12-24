@@ -3,7 +3,7 @@ import { persistSecObservations } from './secObservations.js';
 import { normalizeSecTimestamp, normalizeSecForm } from './secMetadata.js';
 import { persistPolitical } from './political.js';
 import { runBoundedPool } from './batchPool.js';
-import { persistRegulatoryFilings } from './amfBdif.js';
+import { matchStoredFilings, persistRegulatoryFilings } from './amfBdif.js';
 import { CircuitBreaker } from './circuitBreaker.js';
 import { StaleWhileRevalidateCache, CACHE_TTLS } from './cache.js';
 import { hasVerifiedClose, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
@@ -1136,6 +1136,8 @@ export class IngestionService {
       const result = await this.breakers.amf_bdif.execute(() => this.adapters.amf_bdif());
       const items = Array.isArray(result?.items) ? result.items : [];
       const written = persistRegulatoryFilings(this.db, items);
+      if (result?.complete === false) this.logger.warn('AMF BDIF: older declarations may be missing', { job: 'ingest_insider', context: { read: items.length } });
+      matchStoredFilings(this.db, this.db.prepare('SELECT ticker, name, aliases_json FROM companies WHERE watchlist = 1').all());
       return { items, written, skipped: result?.skipped || 0, degraded: false, sourcesDown: [] };
     } catch {
       this.logger.warn('AMF BDIF unavailable', { job: 'ingest_insider', errorClass: 'transient' });

@@ -122,10 +122,16 @@ export function parseAmfBdifResponse(payload, { companies = [], retrievedAt = ne
     });
   }
 
-  return { items, skipped, total: Number.isInteger(data.total) ? data.total : data.result.length };
+  return { items, skipped, received: data.result.length, total: Number.isInteger(data.total) ? data.total : data.result.length };
 }
 
-/** Récupère les dernières déclarations de dirigeants publiées dans AMF BDIF (cache HTTP conditionnel ETag / 304). */
+const MAX_PAGES = 5;
+
+/**
+ * Déclarations de dirigeants publiées dans AMF BDIF depuis la dernière collecte (cache HTTP conditionnel ETag / 304). Les plus récentes viennent d'abord : on lit page
+ * après page jusqu'à retrouver une déclaration déjà enregistrée. Une seule page ne suffit pas après une journée chargée ou quelques jours sans AEGIS.
+ * `complete: false` : la limite de pages est atteinte, ou une page suivante n'a pas répondu ; ce qui a été lu est rendu.
+ */
 export async function fetchAmfBdifDeclarations({
   companies = [],
   baseUrl = AMF_BDIF_API_BASE,
@@ -133,33 +139,60 @@ export async function fetchAmfBdifDeclarations({
   ttlMs = 30 * 60_000,
   fetchImpl = fetch,
   timeoutMs = 12_000,
-  size = 50,
+  size = 100,
 } = {}) {
-  const safeSize = Math.max(1, Math.min(100, Number.isInteger(size) ? size : 50));
+  const safeSize = Math.max(1, Math.min(100, Number.isInteger(size) ? size : 100));
   const cleanBase = String(baseUrl || AMF_BDIF_API_BASE).replace(/\/$/, '');
-  const url = `${cleanBase}/informations?from=0&size=${safeSize}&typesInformation=DD`;
-  let res;
-  try {
-    res = await conditionalFetchText({
-      db,
-      providerId: 'amf_info_financiere',
-      url,
-      ttlMs,
-      fetchImpl,
-      timeoutMs,
-      maxBytes: 5_000_000,
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': 'AEGIS/1.0 (regulatory-research)',
-      },
-    });
-  } catch (err) {
-    if (/HTTP 500 depuis amf_info_financiere/.test(err?.message || '')) {
-      throw new Error('HTTP 500 from AMF BDIF (some non-EU IP addresses are filtered by the AMF).');
+  const readPage = async (page) => {
+    try {
+      const res = await conditionalFetchText({
+        db,
+        providerId: 'amf_info_financiere',
+        url: `${cleanBase}/informations?from=${page * safeSize}&size=${safeSize}&typesInformation=DD`,
+        ttlMs,
+        fetchImpl,
+        timeoutMs,
+        maxBytes: 5_000_000,
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'AEGIS/1.0 (regulatory-research)',
+        },
+      });
+      return parseAmfBdifResponse(res.text, { companies });
+    } catch (err) {
+      if (page > 0) return null; // les pages déjà lues restent bonnes
+      if (/HTTP 500 from amf_info_financiere/.test(err?.message || '')) {
+        throw new Error('HTTP 500 from AMF BDIF (some non-EU IP addresses are filtered by the AMF).');
+      }
+      throw err;
     }
-    throw err;
+  };
+  const stored = db?.prepare("SELECT 1 FROM regulatory_filings WHERE source = 'amf_bdif' AND source_id = ?");
+  const items = new Map();
+  let skipped = 0;
+  let total = 0;
+  let complete = false;
+  for (let page = 0; page < MAX_PAGES && !complete; page += 1) {
+    const read = await readPage(page);
+    if (!read) break;
+    for (const item of read.items) items.set(item.source_id, item);
+    skipped += read.skipped;
+    total = read.total;
+    complete = read.received < safeSize || read.items.some((item) => stored?.get(item.source_id));
   }
-  return parseAmfBdifResponse(res.text, { companies });
+  return { items: [...items.values()], skipped, total, complete };
+}
+
+/** Déclarations déjà enregistrées d'une société suivie depuis : elles reçoivent son symbole. */
+export function matchStoredFilings(db, companies) {
+  const names = db.prepare("SELECT DISTINCT issuer_name FROM regulatory_filings WHERE source = 'amf_bdif' AND ticker IS NULL").all();
+  const update = db.prepare("UPDATE regulatory_filings SET ticker = ? WHERE source = 'amf_bdif' AND ticker IS NULL AND issuer_name = ?");
+  let matched = 0;
+  for (const { issuer_name: name } of names) {
+    const ticker = matchIssuerTicker(name, companies);
+    if (ticker) matched += Number(update.run(ticker, name).changes);
+  }
+  return matched;
 }
 
 /** Persistance idempotente dans `regulatory_filings`. */

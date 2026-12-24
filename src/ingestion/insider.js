@@ -58,6 +58,9 @@ function transactionFootnotes(entry, texts) {
   return [...byId.values()];
 }
 
+/** The day of an `xs:date`, which may carry a time zone (2026-12-10-05:00). */
+const civilDay = (value) => value?.replace(/^(\d{4}-\d{2}-\d{2})(?:Z|[+-]\d{2}:\d{2})$/, '$1') ?? null;
+
 export function parseForm4Xml(xml, context = {}) {
   if (typeof xml !== 'string' || xml.length > 5_000_000 || /<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error('Unsupported ownership XML.');
   if (!sections(xml, 'ownershipDocument').length) throw new Error('Missing ownership document.');
@@ -77,7 +80,7 @@ export function parseForm4Xml(xml, context = {}) {
   const notes = footnoteTexts(xml);
   for (const [tag, instrument] of [['nonDerivativeTransaction', 'non_derivative'], ['derivativeTransaction', 'derivative']]) {
     sections(xml, tag).forEach((entry, index) => {
-      const date = text(entry, 'transactionDate');
+      const date = civilDay(text(entry, 'transactionDate'));
       const code = text(entry, 'transactionCode');
       if (!isValidCivilDate(date) || !code) return;
       const shares = number(text(entry, 'transactionShares'));
@@ -88,7 +91,7 @@ export function parseForm4Xml(xml, context = {}) {
       const deemed = text(entry, 'deemedExecutionDate');
       const footnotes = transactionFootnotes(entry, notes);
       const derivative = instrument === 'derivative';
-      const civil = (value) => (isValidCivilDate(value) ? value : null);
+      const civil = (value) => (isValidCivilDate(civilDay(value)) ? civilDay(value) : null);
       // Champs complémentaires (migration 023) : inconnu = null, jamais une valeur par défaut.
       const details = {
         security_title: clip(text(entry, 'securityTitle'), 200),
@@ -218,6 +221,9 @@ export async function fetchForm4(cik, accessionNumber, options = {}) {
   throw new Error('Ownership XML not found.');
 }
 
+/** The document names one symbol of the company, not always the one that is followed (GOOG for GOOGL, BRK-B for BRK.B). To call once the number of the company is checked. */
+const nameFollowed = (rows, ticker, watched) => { for (const row of rows) if (!watched.includes(row.ticker)) row.ticker = ticker; };
+
 /** Une exécution a un budget global inférieur au timeout scheduler (180 s). */
 export function createInsiderAdapter({ db, config, fetchImpl = fetch }) {
   const client = createSecClient({ contact: config.secContactEmail, fetchImpl, quotaDb: db, timeoutMs: config.liveFetchTimeoutMs || 8000 });
@@ -271,6 +277,7 @@ export function createInsiderAdapter({ db, config, fetchImpl = fetch }) {
               observation.filing_url=url;
               const parsed = parseForm4Xml(xml,{ cik,ticker,issuerName:ticker,accessionNumber:filing.accessionNumber,filingDate:filing.filingDate,filingUrl:url,formType:filing.formType,acceptedAt:filing.acceptedAt,retrievedAt:observation.retrieved_at });
               if(parsed.some((row)=>Number(row.cik)!==Number(cik)))throw new Error('SEC issuer mismatch.');
+              nameFollowed(parsed,ticker,watched);
               // Pas de succès silencieux pour une pièce sans identité exploitable.
               observation.row_count=parsed.length;
               observation.status=parsed.length ? 'parsed' : 'no_usable_rows';
