@@ -46,7 +46,8 @@ const RSS_FIXTURE = `<?xml version="1.0" encoding="UTF-8"?>
 test('Connecteurs live : parseurs purs (Stooq, chart JSON, RSS, flux JSON) et détection de tickers', () => {
   assert.equal(stooqSymbol('AIR.PA'), 'air.fr');
   assert.equal(stooqSymbol('ASML.AS'), 'asml.nl');
-  assert.equal(stooqSymbol('BRK-B'), 'brk-b');
+  assert.equal(stooqSymbol('BRK-B'), 'brk-b.us');
+  assert.equal(stooqSymbol('^SPX'), '^spx');
 
   const stooq = parseStooqCsv('Date,Time,Open,High,Low,Close,Volume\n2026-12-01,17:35,171.2,173.4,170.8,172.9,1234567\n', 'AIR.PA');
   assert.deepEqual(stooq, {
