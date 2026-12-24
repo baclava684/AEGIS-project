@@ -302,6 +302,7 @@ export async function fetchGlobalMacroBundle({
   const sourcesDown = [];
   const tasks = [];
   const today = now().toISOString().slice(0, 10);
+  const year = now().getUTCFullYear();
 
   const pushTask = (providerId, fn) => {
     if (!allowed(providerId)) return;
@@ -319,8 +320,8 @@ export async function fetchGlobalMacroBundle({
     const base = config.worldBankApiBase || 'https://api.worldbank.org/v2';
     const res = await conditionalFetchText({
       db, providerId: 'world_bank', quota: true,
-      // One line per country and per year since 1960: 100 lines only held the first two countries.
-      url: `${base}/country/EMU;USA;FRA;DEU/indicator/NY.GDP.MKTP.KD.ZG?format=json&per_page=1000`,
+      // One line per country and per year. Since 1960, the 100 lines of the page only held the first two countries: ten years are enough.
+      url: `${base}/country/EMU;USA;FRA;DEU/indicator/NY.GDP.MKTP.KD.ZG?format=json&per_page=100&date=${year - 10}:${year}`,
       ttlMs: 24 * 3600_000, fetchImpl, timeoutMs, now,
     });
     return parseWorldBankJson(res.text, { idPrefix: 'wb_gdp', indicatorLabel: 'Real GDP growth', unit: '%' });

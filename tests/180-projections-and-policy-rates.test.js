@@ -43,10 +43,11 @@ test('BIS and IMF are asked for data that exists', async () => {
 });
 
 test('World Bank: the four countries fit in the only page that is asked for', async () => {
-  // Like the World Bank: one line per country and year since 1960, latest year first, cut at `per_page`.
+  // Like the World Bank: one line per country and year since 1960, latest year first, limited to the years of `date`, cut at `per_page`.
   const fetchImpl = async (url) => {
     const { pathname, searchParams } = new URL(url); const countries = /country\/([^/]+)\//.exec(pathname)[1].split(';');
-    const lines = countries.flatMap((iso) => Array.from({ length: 66 }, (_, i) => ({ countryiso3code: iso, date: String(2025 - i), value: 1 + i / 100 })));
+    const [from, to] = (searchParams.get('date') ?? '1960:2100').split(':').map(Number);
+    const lines = countries.flatMap((iso) => Array.from({ length: 66 }, (_, i) => ({ countryiso3code: iso, date: String(2025 - i), value: 1 + i / 100 }))).filter((l) => Number(l.date) >= from && Number(l.date) <= to);
     return new Response(JSON.stringify([{ total: lines.length }, lines.slice(0, Number(searchParams.get('per_page')))]), { status: 200 });
   };
   const { items } = await fetchGlobalMacroBundle({ include: ['world_bank'], now: () => NOW, fetchImpl });
