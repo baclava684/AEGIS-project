@@ -1149,6 +1149,7 @@ Space reserved for the user: never modified by the engine.
       integrity: this.lastIntegrity ? (this.lastIntegrity.ok ? 'ok' : 'degraded') : 'unchecked',
       available: !this.simulateUnavailable,
       missing: Boolean(this.storage.missing?.()), // folder already used, and gone: the notes wait in the queue
+      unreachable: Boolean(this.storage.unreachable?.()), // Obsidian closed, in REST mode
     };
   }
 }
