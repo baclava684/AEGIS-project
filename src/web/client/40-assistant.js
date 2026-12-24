@@ -1,6 +1,8 @@
 // Fragment du client SPA — Assistant de stratégie.
 // Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
+  let assistantView = 0; // an answer that arrives late does not bring back the conversation that was left meanwhile
   async function renderAssistant(selectedId = null) {
+    const view = (assistantView += 1);
     let list;
     try { list = await api('/api/v1/assistant/conversations'); }
     catch (err) {
@@ -10,6 +12,7 @@
     }
     const currentId = selectedId || list.conversations[0]?.id || null;
     const conv = currentId ? (await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}`)).conversation : null;
+    if (view !== assistantView) return;
     const actionLabel = (a) => (a.kind === 'save_strategy'
       ? t('assistant.action.save', { risk: storedLabel(a.payload.risk_level), horizon: esc(a.payload.horizon), dd: fmt(a.payload.max_drawdown_pct, 0) })
       : t('assistant.action.run', { ticker: esc(a.payload.ticker), windows: esc(a.payload.windows.join('/')) }));
@@ -144,7 +147,7 @@
       if (!text) return;
       const btn = e.currentTarget.querySelector('button[type="submit"]');
       btn.disabled = true;
-      try { await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}/messages`, { method: 'POST', body: JSON.stringify({ text }) }); await renderAssistant(currentId); }
+      try { await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}/messages`, { method: 'POST', body: JSON.stringify({ text }) }); if (view === assistantView) await renderAssistant(currentId); }
       catch (err) { notify(err.message, 'error'); btn.disabled = false; }
     });
     root.querySelectorAll('[data-action-confirm]').forEach((btn) => btn.addEventListener('click', async () => {

@@ -210,7 +210,7 @@
             ${risks.map((r) => `<div style="font-size:13px;"><strong>${esc(r.description)}</strong><br><span class="t-micro">${t('company.probability')} ${Number.isFinite(r.probability) ? `${Math.round(r.probability * 100)} %` : t('company.notEstimated')} · ${t('company.impact')} ${storedLabel(r.impact)}</span></div>`).join('') || t('common.missing')}
           </div>
           <div class="c-card">
-            <div class="c-card__label">${t('company.lessons', { n: data.vault_context?.counts.lessons ?? data.lessons.length })}</div>
+            <div class="c-card__label">${t('company.lessons', { n: data.vault_context?.counts.lessons ?? data.lessons.length })}${data.lessons.length < (data.vault_context?.counts.lessons ?? 0) ? ` · ${t('company.lessonsLatest', { n: data.lessons.length })}` : ''}</div>
             ${data.lessons.map((l) => `<div style="font-size:13px;"><span class="t-micro">${esc(l.date)} · ${storedLabel(l.responsible_layer)}</span><p>${esc(l.description)}</p></div>`).join('') || `<p style="font-size:13px;">${t('company.noLessons')}</p>`}
           </div>
         </div>
