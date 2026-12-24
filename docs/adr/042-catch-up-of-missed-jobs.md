@@ -1,7 +1,7 @@
 # ADR-042 — Jobs missed while AEGIS was closed or asleep are run once
 
 - **Date**: 2026-12-24
-- **Status**: proposed, for the owner to decide. Amends the last consequence of [ADR-009](009-scheduler-calendar-schedules.md)
+- **Status**: accepted, in force since 2026-12-24 (PR 124). Amends the last consequence of [ADR-009](009-scheduler-calendar-schedules.md)
 
 ## Context
 

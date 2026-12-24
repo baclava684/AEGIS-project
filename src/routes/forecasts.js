@@ -4,6 +4,13 @@ import { sendCsv, sendJson, tabularFormat } from '../http/responses.js';
 import { buildTrackRecord } from '../engine/trackRecord.js';
 import { publicForecast } from '../http/serializers.js';
 
+/** What a table of forecasts shows. The reasons, the sources and the details of the model of 200 forecasts weigh 2 MB. */
+function listed(forecast) {
+  const { id, ticker, horizon, issued_at, target_date, status, reference_price, p10, p50, p90, confidence, degraded, review_flagged, outcome_price, outcome_verified, error_pct, brier, model } = forecast;
+  return { id, ticker, horizon, issued_at, target_date, status, reference_price, p10, p50, p90, confidence, degraded, review_flagged, outcome_price, outcome_verified, error_pct, brier,
+    model: model && { version: model.version, degrees_of_freedom: model.degrees_of_freedom, calibration_scope: model.calibration_scope } };
+}
+
 /** Prévisions (liste, résolution, revue humaine) et recommandations. */
 export async function handle(c) {
   const { req, res, method, pathname, urlObj, ctx, db, config, security, authorizeWrite } = c;
@@ -24,7 +31,7 @@ export async function handle(c) {
       .map((f) => publicForecast(f));
     if (format !== 'json') return sendCsv(res, forecasts, { format, filenameParts: ['previsions', ticker, status] });
     const scorecard = await computeCalibrationScorecard(db, null, { timezone: config.timezone });
-    return sendJson(res, 200, { forecasts, scorecard, pagination: pageEnvelope(pg, total) });
+    return sendJson(res, 200, { forecasts: urlObj.searchParams.get('view') === 'list' ? forecasts.map(listed) : forecasts, scorecard, pagination: pageEnvelope(pg, total) });
   }
 
   // ---- Registre public des prévisions (lecture publique, agrégats + dernières prévisions résolues attestées) ----

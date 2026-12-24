@@ -1,7 +1,7 @@
 # ADR-043 — The macro layer of the forecasts reads the latest figure of each indicator
 
 - **Date**: 2026-12-24
-- **Status**: proposed, for the owner to decide: it changes the result of every forecast
+- **Status**: accepted, in force since 2026-12-24 (PR 136): it changes the result of every forecast
 
 ## Context
 

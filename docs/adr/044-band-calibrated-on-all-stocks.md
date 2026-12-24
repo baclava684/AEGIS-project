@@ -1,7 +1,7 @@
 # ADR-044 — The band is calibrated on all stocks together, and the median is not shifted
 
 - **Date**: 2026-12-24
-- **Status**: proposed, for the owner to decide: it changes the result of every forecast
+- **Status**: accepted, in force since 2026-12-24 (PR 155): it changes the result of every forecast
 
 ## Context
 
