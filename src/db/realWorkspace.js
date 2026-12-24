@@ -12,6 +12,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initializeLayerWeights, insertInitialAdminKey } from './seed.js';
+import { missedJobs } from '../scheduler/catchUp.js';
+import { isDemoSnapshot } from './demoData.js';
 
 const DEFAULT_WATCHLIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'config', 'watchlist.json');
 const TICKER_RE = /^[A-Z0-9][A-Z0-9.-]{0,29}$/;
@@ -68,11 +70,37 @@ export function needsInitialLoad(db) {
   return db.prepare("SELECT COUNT(*) AS c FROM quotes_daily WHERE source NOT LIKE 'seed:%'").get().c === 0;
 }
 
-export async function runInitialLoad(scheduler, { logger = null, jobs = INITIAL_LOAD_JOBS, onStep = null, first = false } = {}) {
+/** Time left to the window and to the first pages before the computer is put to work. */
+const CATCH_UP_DELAY_MS = 30_000;
+
+/**
+ * Once AEGIS is ready: the first collection of a new installation, or the jobs missed while it was off (ADR-042).
+ * @param {{ db: any, scheduler: any, config: any, logger: any }} ctx
+ */
+export function startBackgroundWork({ db, scheduler, config, logger }, { delayMs = CATCH_UP_DELAY_MS } = {}) {
+  const run = (label, options) => {
+    logger.info(`${label} started`, { job: 'initial_load', context: { jobs: options.jobs ?? null } });
+    return runInitialLoad(scheduler, { logger, ...options })
+      .then((summary) => logger.info(`${label} finished`, { job: 'initial_load', context: { summary } }))
+      .catch(() => logger.warn(`${label} interrupted`, { job: 'initial_load', errorClass: 'transient' }));
+  };
+  // Base réelle sans aucun cours : première collecte complète en arrière-plan (le serveur répond déjà).
+  if (config.enableLiveFetch && needsInitialLoad(db)) return run('First real collection', { first: true });
+  if (!config.catchUpMissedJobs || isDemoSnapshot(db)) return Promise.resolve();
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      const jobs = scheduler.running ? missedJobs(scheduler) : [];
+      resolve(jobs.length ? run('Catching up on missed jobs', { jobs, missed: true }) : undefined);
+    }, delayMs).unref();
+  });
+}
+
+export async function runInitialLoad(scheduler, { logger = null, jobs = INITIAL_LOAD_JOBS, onStep = null, first = false, missed = false } = {}) {
   const summary = [];
   const list = jobs.filter((name) => scheduler.handlers?.[name]);
   for (const [index, name] of list.entries()) {
-    scheduler.sequence = { first, step: index + 1, total: list.length, job: name };
+    if (scheduler.stopped) break;
+    scheduler.sequence = { first, missed, step: index + 1, total: list.length, job: name };
     const started = Date.now();
     try {
       const result = await scheduler.runJob(name);

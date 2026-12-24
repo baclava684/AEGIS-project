@@ -15,7 +15,7 @@ test('The home page can follow the first collection, step by step, until the end
     const system = () => commandCenter(ctx).system; assert.deepEqual([system().sequence, system().last_bar], [null, null], 'a new installation: no price, and it says so');
     const seen = []; ctx.scheduler.runJob = async (name) => { seen.push(system().sequence); if (name === 'forecast_run') throw new Error('down'); return { status: 'ok' }; };
     await runInitialLoad(ctx.scheduler, { jobs: ['ingest_quote_history', 'not_a_job', 'forecast_run', 'weekly_report'], first: true });
-    assert.deepEqual(seen, [{ first: true, step: 1, total: 3, job: 'ingest_quote_history' }, { first: true, step: 2, total: 3, job: 'forecast_run' }, { first: true, step: 3, total: 3, job: 'weekly_report' }]); assert.equal(system().sequence, null, 'finished, even when a step failed');
+    assert.deepEqual(seen, [{ first: true, missed: false, step: 1, total: 3, job: 'ingest_quote_history' }, { first: true, missed: false, step: 2, total: 3, job: 'forecast_run' }, { first: true, missed: false, step: 3, total: 3, job: 'weekly_report' }]); assert.equal(system().sequence, null, 'finished, even when a step failed');
   } finally { ctx.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
