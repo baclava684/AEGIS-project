@@ -374,8 +374,7 @@ async function act(id) {
     const dir = await chooseWorkspace();
     if (!dir) { if (!server) (resolveWorkspace() ? fail('folder.none', 'folder.noneBody') : askWorkspace()); return null; }
     if (!server) return useWorkspace(dir);
-    if (!isWorkspace(dir)) prepareWorkspace(dir);
-    settings.set({ workspace: dir }); relaunch(); return quit();
+    settings.set({ newKey: prepareWorkspace(dir).created, workspace: dir }); relaunch(); return quit();
   }
   return null;
 }
@@ -423,5 +422,6 @@ app.whenReady().then(() => {
   // Sans langue déclarée, Chromium ne télécharge aucun dictionnaire.
   session.defaultSession.setSpellCheckerLanguages([]); session.defaultSession.setSpellCheckerEnabled(false);
   buildMenu(); createWindow(); openLaunch();
+  if (settings.get('newKey')) { newKey = { file: path.join(resolveWorkspace(), '.env') }; settings.set({ newKey: false }); }
   openWorkspace(resolveWorkspace()); startUpdates();
 });

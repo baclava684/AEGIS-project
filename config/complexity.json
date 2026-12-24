@@ -2,7 +2,7 @@
   "limit": 30,
   "exceptions": {
     "src/app.js": 41,
-    "src/config.js": 90,
+    "src/config.js": 84,
     "src/db/retentionReport.js": 35,
     "src/engine/alerts.js": 96,
     "src/engine/backtest.js": 65,

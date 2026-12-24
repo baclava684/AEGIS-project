@@ -33,6 +33,9 @@ const BROAD_ROOTS = ['/', '/home', '/root', '/var', '/tmp', '/mnt', '/media', '/
 // Sous-dossiers du dépôt qui ne doivent jamais recevoir de notes.
 const REPO_PROTECTED = ['src', 'migrations', 'node_modules', '.git', 'scripts', 'tests', 'config', 'dist', 'bin', 'vendor', 'third_party', 'assets', 'docs', 'data'];
 
+// Clés USB et disques externes de Fedora, Arch, openSUSE : `/run/media/<utilisateur>/<disque>`.
+const REMOVABLE = /^\/run\/media\/[^/]+\/[^/]+(?:\/|$)/;
+
 const isInside = (child, parent) => child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
 const sameOrNested = (a, b) => isInside(a, b) || isInside(b, a);
 const toBool = (v) => (v === null || v === undefined ? null : v === 1 || v === true);
@@ -192,7 +195,7 @@ export function validateVaultPath(raw, { config, rootDir = ROOT_DIR, countNotes 
   const errors = [];
   const checks = { exists: false, is_directory: false, writable: false, will_create: false, looks_like_obsidian: false, markdown_files: null };
   if (typeof raw !== 'string' || !raw.trim()) return { path: null, errors: ['Vault path required.'], checks };
-  const input = raw.trim();
+  const input = raw.trim().replace(/^(["'])(.*)\1$/, '$2').trim(); // "Copy as path" of Windows puts quotes around it
   if (input.length > 1024 || input.includes('\0')) return { path: null, errors: ['Invalid vault path.'], checks };
   const expanded = expandHome(input);
   if (!path.isAbsolute(expanded)) return { path: null, errors: ['The vault path must be absolute (e.g. /home/me/Obsidian/AEGIS or ~/Obsidian/AEGIS).'], checks };
@@ -204,7 +207,7 @@ export function validateVaultPath(raw, { config, rootDir = ROOT_DIR, countNotes 
     if (BROAD_ROOTS.includes(norm) || norm === path.parse(norm).root || norm === path.resolve(os.homedir())) {
       out.push('This folder is too broad: choose a subfolder dedicated to the vault.');
     }
-    if (SYSTEM_TREES.some((dir) => isInside(norm, dir)) || /^[A-Za-z]:\\(Windows|Program Files)/i.test(norm)) {
+    if ((SYSTEM_TREES.some((dir) => isInside(norm, dir)) && !REMOVABLE.test(norm)) || /^[A-Za-z]:\\(Windows|Program Files)/i.test(norm)) {
       out.push('A system folder cannot host the vault.');
     }
     const repo = path.resolve(rootDir);

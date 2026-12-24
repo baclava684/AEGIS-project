@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-export const DEFAULTS = Object.freeze({ workspace: null, intro: 'full', background: true, backgroundNoticeShown: false, updates: true, updateNotice: null, locale: 'en', window: null });
+export const DEFAULTS = Object.freeze({ workspace: null, intro: 'full', background: true, backgroundNoticeShown: false, updates: true, updateNotice: null, locale: 'en', newKey: false, window: null });
 const INTROS = ['full', 'short', 'none'];
 
 export function sanitizeSettings(raw) {
@@ -17,6 +17,7 @@ export function sanitizeSettings(raw) {
     updates: typeof s.updates === 'boolean' ? s.updates : DEFAULTS.updates,
     updateNotice: ['nogit', 'signin', 'installer'].includes(s.updateNotice) ? s.updateNotice : null,
     locale: s.locale === 'fr' ? 'fr' : 'en',
+    newKey: s.newKey === true, // the folder was made just before a restart: its key is still to be shown
     window: bounds ? { width: w.width, height: w.height, x: Number.isInteger(w.x) ? w.x : null, y: Number.isInteger(w.y) ? w.y : null, maximized: w.maximized === true, fullscreen: w.fullscreen === true } : null,
   };
 }
