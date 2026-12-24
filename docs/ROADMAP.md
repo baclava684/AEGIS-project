@@ -24,7 +24,7 @@ How to use it: take one line, say in an issue that you are on it, and remove the
 | 2 | Count purchase taxes in the validation study and the backtests | Only the simulated portfolio counts them. It changes published results: old and new figures side by side |
 | 3 | Replay captured answers of the live sources in the tests | TD-A2 |
 | 4 | Rank the features of a small universe by their measure, or refuse it | TD-A4, with an ADR |
-| 5 | Mean error and stability in the production scorecard | TD-011 |
+| 5 | Correct the formula of the forecasts that have no learned correction yet | TD-020, low priority, with an ADR |
 
 ## Later
 

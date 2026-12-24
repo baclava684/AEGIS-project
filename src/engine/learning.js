@@ -12,6 +12,7 @@ import {
 } from './statistics.js';
 import { summarizeBinaryCalibration } from './calibration.js';
 import { recalibrateLayerWeights } from './recalibration.js';
+import { forecastError } from './forecastError.js';
 
 async function replayForecastLessons(db, vault, forecastId) {
   if (!vault || vault.db !== db || typeof vault.replayQueue !== 'function') return false;
@@ -191,6 +192,8 @@ export async function computeCalibrationScorecard(db, vault = null, { now = new 
     note: 'Losses normalized in % of the reference price; lower = better.',
   };
 
+  const medianError = forecastError(priceRows, { timezone });
+
   const horizons = [...new Set(resolved.map((f) => f.horizon || 'inconnu'))].sort();
   const coverageByHorizon = Object.fromEntries(horizons.map((horizon) => {
     const rows = resolved.filter((f) => (f.horizon || 'inconnu') === horizon);
@@ -289,6 +292,7 @@ export async function computeCalibrationScorecard(db, vault = null, { now = new 
     coverage_p10_p90: coverage, coverage_target_ok: coverage === null ? null : coverage >= 73 && coverage <= 87,
     directional_bias: bias, brier_alert_3w: brierAlert3w,
     interval_metrics: intervalMetrics,
+    median_error: medianError,
     coverage_by_horizon: coverageByHorizon,
     layer_performance: layerPerformance,
     windows: { '3M': windowStats(90), '6M': windowStats(180), '12M': windowStats(365) },
@@ -312,6 +316,7 @@ export async function computeCalibrationScorecard(db, vault = null, { now = new 
 - Mean log-loss: **${display(logLossMean)}** · Brier skill: **${display(scorecard.brier_skill_score)}** · ECE: **${display(scorecard.expected_calibration_error)}**
 - P10–P90 coverage: **${display(coverage, '%')}** (target 73–87%)
 - Normalized pinball: **P10 ${display(intervalMetrics.pinball_p10)} · P50 ${display(intervalMetrics.pinball_p50)} · P90 ${display(intervalMetrics.pinball_p90)}**; interval score **${display(intervalMetrics.mean_interval_score_pct)}**
+- Mean error of the median: **${display(medianError.mean_error_pct, '%')}**, against **${display(medianError.no_change_error_pct, '%')}** for "the price will not move"; better in ${medianError.months_better} of ${medianError.months_compared} months with enough forecasts
 - Reliability curve: ${curveText}
 - Performance by layer (accuracy weighted by signal strength): ${layerText}
 - Directional bias: **${display(bias)}**

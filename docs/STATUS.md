@@ -58,11 +58,11 @@ The numbers `TD-…` are cited by the code: never reuse one.
 | TD-008 | The advantage of the allocation over simple rules is not demonstrated. The Sweep button of the Strategies page measures it | Intervals that do not overlap, or the criterion is abandoned |
 | TD-009 | The risk-parity allocation lowers the largest risk contribution but spreads the others more | Accepted, to watch |
 | TD-010 | The earnings trend needs three publications per company; most have fewer | Three attested periods per company |
-| TD-011 | The production scorecard gives neither the mean error nor the stability over time | A separate change, with its own validation |
 | TD-012 | The current forecast beats the old rule on one generator only | A significant advantage on two |
 | TD-013 | The event simulator has no order book, latency, margin or currency. It serves research and the validation study | A dedicated validation before any other use |
 | TD-014 | The append-only forecast ledger (`forecastTracker.js`) is tested but not fed by production | A decision, on evidence |
 | TD-019 | The volatility and the VaR of the Risk page follow the past year: in the month of a shock, the realised volatility was about twice the predicted one ([measured](research/RISK-FORECASTS-2026-12-23.md) on 2013-2018) | A formula with a significant advantage out of sample |
+| TD-020 | Until 50 replays are available, the band of a forecast has no learned correction, and two choices of the formula show: 90 calendar days count as 90 sessions of a year of 252, and the median is placed half the variance below the price of the day. On prices of 2013-2018: a band of 36.6% that holds 88.7% of the prices, against 30.7% and 82.7% with both corrected (target: 80%). Once the correction applies, the difference disappears (loss of 2.84% against 2.85%) | Low priority: it only concerns a new installation. An ADR, since it changes its forecasts |
 | TD-A4 | The laboratory ranks features by name when a single security, or fewer than four, is studied | A rule decided in an ADR: it changes research results |
 
 ### Data
