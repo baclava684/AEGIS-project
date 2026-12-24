@@ -37,9 +37,11 @@
 | [117](https://github.com/baclava684/AEGIS-project/pull/117) | Weekly validation of the forecasts twice as fast: check a date from its digits | Merged, `414c5e7` |
 | [118](https://github.com/baclava684/AEGIS-project/pull/118) | Collect the prices missed while AEGIS was off | Merged, `12c8e09` |
 | [119](https://github.com/baclava684/AEGIS-project/pull/119) | Wait for a locked database at start-up instead of stopping | Merged, `4bf170e` |
-| [120](https://github.com/baclava684/AEGIS-project/pull/120) | Stock splits: prices, simulated portfolio and forecasts change together | Open, for the owner |
+| [120](https://github.com/baclava684/AEGIS-project/pull/120) | Stock splits: prices, simulated portfolio and forecasts change together | Merged by the owner, `d6b5fb4` |
 | [121](https://github.com/baclava684/AEGIS-project/pull/121) | Test: no route that writes answers without a key, or with a read-only key | Merged, `37339a7` |
 | [122](https://github.com/baclava684/AEGIS-project/pull/122) | A stock that stops trading no longer holds up the others | Merged, `b9b4471` |
+| [123](https://github.com/baclava684/AEGIS-project/pull/123) | Tell a new user that the first collection is under way | Merged, `d8d1349` |
+| [124](https://github.com/baclava684/AEGIS-project/pull/124) | Run once at start-up the jobs missed while AEGIS was closed | Open, for the owner |
 
 Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 

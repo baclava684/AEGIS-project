@@ -49,6 +49,8 @@
 | Performance | Weekly validation of the forecasts: a date is checked from its digits; one function instead of ten copies | 498 stocks: 78.6 → 34.2 s, typical pause 155 → 67 ms, 21,925 rows identical | 117 |
 | Data | Prices of the days when AEGIS was off are collected | Off for three months: 42 sessions missing for ever → 0 | 118 |
 | Reliability | A database read by another program at start-up: wait instead of stopping | 8 failed starts of 40 → 0 of 80 | 119 |
-| Quantitative | Stock splits: prices, shares and judging of forecasts change together (ADR-041) | Split of 4 for 1: false loss of 2,570 EUR → none; band of the next forecasts −64/+83 % → −10/+9 % | 120 (open) |
+| Quantitative | Stock splits: prices, shares and judging of forecasts change together (ADR-041) | Split of 4 for 1: false loss of 2,570 EUR → none; band of the next forecasts −64/+83 % → −10/+9 % | 120 |
 | Security | Access rights of every documented route that writes, tested without a key and with a read-only key | No flaw found; two routes broken on purpose were reported | 121 |
 | Reliability | A stock that stops trading: recognised, said, no more forecasts, no more delay for the others; the whole watchlist can be paused | Four months simulated: 18 forecasts → 2; orders of the other stocks three sessions late → on time | 122 |
+| Frontend | First collection said and followed on the home page; empty forecasts and calendar explained | "Missing data" everywhere → the step, and what comes next | 123 |
+| Reliability | Daily and weekly jobs missed while AEGIS was closed are run once at start-up (ADR-042) | Computer switched off every evening: 0 of 19 jobs ever ran → 19 | 124 (open) |

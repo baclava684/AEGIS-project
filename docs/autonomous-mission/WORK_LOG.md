@@ -49,3 +49,4 @@
 - 04:21 PR 121 merged (`37339a7`).
 - 04:22 A stock that stops trading, simulated for four months: PR 122.
 - 04:35 PR 122 merged (`b9b4471`).
+- 04:36 First hours of a new user: PR 123, merged. Jobs missed while AEGIS is closed: PR 124, for the owner. The owner merged PR 120 at 04:41; it was then tested together with 121 and 122: green.

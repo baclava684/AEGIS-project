@@ -96,3 +96,10 @@ A delivery took 19 minutes instead of 4: downloading Chromium lasted 17 minutes 
 - With a clock that is late, a stock without a past price prevented AEGIS from starting.
 
 Rejected: recognising it by the age of the price. After holidays with AEGIS off, or when the provider is down, every stock would have "stopped". The other stocks are the reference.
+
+### The first hours of a new user
+
+- During the first collection, every page said "Missing data" and nothing said why (PR 123).
+- **The 19 daily and weekly jobs only ran if AEGIS was open at their exact time.** Simulated over two weeks: mornings, office hours or evenings only, none of them ever ran. ADR-009 had accepted it "for prices and news", without looking at the forecasts, the simulation and the backups. PR 124.
+- Rejected for the catch-up: every missed occurrence (it would invent forecasts of past days); starting AEGIS with the computer.
+- Not verified: a real first collection from the live sources, from beginning to end.

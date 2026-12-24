@@ -44,3 +44,5 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | the same, corrected | `898f8c0` | 1132: 1131 pass, 1 skipped | 24/24 |
 | `improvement/testing-access-rights` (121) | `1c29a84` | 1121: 1120 pass, 1 skipped | not run: no application code |
 | `improvement/reliability-stopped-stock` (122) | `ebc4c85` | 1127: 1126 pass, 1 skipped | 24/24 |
+| `improvement/frontend-first-hours` (123), with `main` `d6b5fb4` | `a6730a3` | 1142: 1141 pass, 1 skipped | 24/24 on `21d7792` |
+| `improvement/reliability-missed-jobs` (124), on top of 123 | `abbc61d` | 1146: 1145 pass, 1 skipped | 24/24 |

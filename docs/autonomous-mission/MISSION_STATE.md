@@ -23,9 +23,9 @@
 
 ## Current phase
 
-Thirteenth cycle. `main` is at `b9b4471`.
+Thirteenth cycle. `main` is at `d8d1349`.
 
-- **Waiting for the owner, never merge without an answer:** PR 115 (removes old copies of the notes) and PR 120 (stock splits: accounts of the simulation, migration 041). The owner merged PR 114 on 24 December at 03:41: no forecast while the notes folder is missing. Also useful to know: does the AMF source work on their computer?
+- **Waiting for the owner, never merge without an answer:** PR 115 (removes old copies of the notes) and PR 124 (jobs missed while AEGIS was closed: amends ADR-009). The owner merged PR 114 at 03:41 and PR 120 (splits, migration 041) at 04:41 on 24 December. Also useful to know: does the AMF source work on their computer?
 - Never run the browser checks and the full test suite at the same time: three tests fail from the load alone.
 - Chained branches: merge only if `git merge-tree` of `main` and the branch gives exactly the tree that CI tested.
 
