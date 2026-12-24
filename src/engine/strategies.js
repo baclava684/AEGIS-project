@@ -143,6 +143,14 @@ function allocationRationale(item) {
   return `Yield ${item.divYield === null ? 'missing data' : `${item.divYield.toFixed(2)}%`}, volatility ${item.vol === null ? 'missing data' : `${item.vol.toFixed(1)}%`}, sector ${displayValue(item.co.sector)}. Multifactor score ${item.model_score}/100${strengths.length ? `; ${strengths.join(', ')}` : ''}${item.quality === 'demo' ? '; demo data' : item.quality === 'unverified' ? '; provenance to be verified' : ''}.`;
 }
 
+/** Short name that no strategy has: four characters are 65,536 possibilities, and two strategies of the same name drew the same one from time to time. */
+function freeSlug(db, name) {
+  const taken = db.prepare('SELECT 1 FROM strategies WHERE slug = ?');
+  let slug;
+  do slug = `${name}-${crypto.randomBytes(2).toString('hex')}`; while (taken.get(slug));
+  return slug;
+}
+
 /** Sociétés de l'univers élargi aux données assez longues, continues et liquides pour une allocation. */
 export function eligibleUniverseCompanies(db, { minSessions = 500, minMedianTurnover = 1_000_000, breakLogReturn = Math.log(2.5) } = {}) {
   const rowsStmt = db.prepare("SELECT close, volume FROM quotes_daily WHERE ticker = ? AND close > 0 AND source NOT LIKE 'seed:%' ORDER BY date DESC LIMIT 756");
@@ -454,7 +462,7 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
   const backtestSource = selectionDemo ? 'seed:derived-backtest / quotes_daily'
     : selectionUnverified ? 'unverified:legacy-derived / quotes_daily' : 'quotes_daily';
   const stratName = name || `Strategy ${risk_level} · ${horizon} (${yield_ratio}% div.)`;
-  const slug = `${slugify(stratName)}-${crypto.randomBytes(2).toString('hex')}`;
+  const slug = freeSlug(db, slugify(stratName));
   const id = `strat_${slug}`;
   const runId = `backtest_${slug}`;
   const usedSectors = [...new Set(allocations.map((a) => a.sector))];
