@@ -41,3 +41,12 @@ export function latestNotes(context) {
     ...Object.fromEntries(lists.map(([key, notes]) => [key, notes.filter((note, i) => i < LATEST || note.human_notes)])),
   };
 }
+
+/** What goes out of AEGIS: the latest notes, and for someone without the right to read them (`read:vault`), their number, names and dates only. */
+export const notesFor = (context, mayRead) => (mayRead ? latestNotes(context) : withoutNotes(latestNotes(context)));
+
+/** Counts and links stay; the text of the notes goes, excerpts included: they can contain the HUMAN block. */
+function withoutNotes(context) {
+  const strip = (note) => ({ ...note, meta: null, human_notes: null, excerpt: null });
+  return { ...Object.fromEntries(Object.entries(context).map(([key, value]) => [key, Array.isArray(value) ? value.map(strip) : value])), vault_path: null };
+}

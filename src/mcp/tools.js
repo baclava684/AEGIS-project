@@ -16,7 +16,7 @@ import { marketDate } from '../engine/marketQuotes.js';
 import { buildChartSeries, CHART_SESSIONS } from '../engine/chartSeries.js';
 import { LLM_USAGE_PERIODS, summarizeLlmUsage } from '../engine/aiUsage.js';
 import { PORTFOLIO_TOOL_DEFINITIONS, runPortfolioTool } from './portfolioTools.js';
-import { latestNotes } from '../vault/companyContext.js';
+import { latestNotes, notesFor } from '../vault/companyContext.js';
 
 export const MCP_TOOL_DEFINITIONS = [
   {
@@ -302,7 +302,7 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
       break;
     case 'run_forecast':
       result = await ctx.pipeline.runForCompany(args.ticker, { horizon: args.horizon || '3M' });
-      result = { ...result, vaultContext: latestNotes(result.vaultContext) };
+      result = { ...result, vaultContext: notesFor(result.vaultContext, ctx.security.hasScope(principal, 'read:vault')) };
       break;
     case 'write_vault_note':
       result = await ctx.vault.upsertNote({
