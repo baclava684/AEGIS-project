@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { installJobWriteFence, runWithJobLease } from './writeFence.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { backupDatabase, pruneBackups, verifyRestore } from '../db/backup.js';
+import { backupDatabase, pruneBackups, verifyRestoreAside } from '../db/backup.js';
 import { newCorrelationId } from '../logger.js';
 import { resolveForecast, recalibrateWeights, computeCalibrationScorecard } from '../engine/learning.js';
 import { generateWeeklyReport } from '../engine/weeklyReport.js';
@@ -387,7 +387,7 @@ export class JobScheduler {
         const expectedMigrations = this.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map((r) => r.version);
         let restoreTest;
         try {
-          restoreTest = verifyRestore(database.path, { expectedMigrations });
+          restoreTest = await verifyRestoreAside(database.path, { expectedMigrations });
         } catch (err) {
           // Snapshot non restaurable : mis en quarantaine (hors rétention, jamais pris pour une sauvegarde valide).
           try { fs.renameSync(database.path, `${database.path}.restore-failed`); } catch { /* déjà absent */ }
