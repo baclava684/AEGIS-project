@@ -23,7 +23,7 @@
 
 ## Current phase
 
-Thirteenth cycle. `main` is at `bf0e136`.
+Thirteenth cycle. `main` is at `24943ba`.
 
 - **Waiting for the owner, never merge without an answer:** PR 115 (removes old copies of the notes) and PR 124 (jobs missed while AEGIS was closed: amends ADR-009). The owner merged PR 114 at 03:41 and PR 120 (splits, migration 041) at 04:41 on 24 December. Also useful to know: does the AMF source work on their computer?
 - Never run the browser checks and the full test suite at the same time: three tests fail from the load alone.

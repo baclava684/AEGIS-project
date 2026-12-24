@@ -55,4 +55,4 @@
 | Frontend | First collection said and followed on the home page; empty forecasts and calendar explained | "Missing data" everywhere → the step, and what comes next | 123 |
 | Reliability | Daily and weekly jobs missed while AEGIS was closed are run once at start-up (ADR-042) | Computer switched off every evening: 0 of 19 jobs ever ran → 19 | 124 (open) |
 | CI | Chromium installed without nine unused font packages | Step of 1,026 and 1,106 s in two deliveries (10 to 34 s otherwise) → 5 s in the first run | 125 |
-| Data | Price alerts follow a stock split; the band of an earlier forecast is compared in its own shares | "Below 300", split of 4 for 1, then a real fall of 19 %: no alert → alert on the right day | 126 (open) |
+| Data | Price alerts follow a stock split; the band of an earlier forecast is compared in its own shares | "Below 300", split of 4 for 1, then a real fall of 19 %: no alert → alert on the right day | 126 |

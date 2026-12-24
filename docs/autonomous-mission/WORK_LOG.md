@@ -52,3 +52,4 @@
 - 04:36 First hours of a new user: PR 123, merged. Jobs missed while AEGIS is closed: PR 124, for the owner. The owner merged PR 120 at 04:41; it was then tested together with 121 and 122: green.
 - 04:55 Check-in. Two deliveries slowed down by fonts: PR 125, merged. Sleep of the computer and long intervals added to PR 124. Delivery of `d8d1349` succeeded: splits, stopped stocks and first hours are on installed applications.
 - 05:09 Delivery of `bf0e136` succeeded. Price alerts after a split: PR 126. A forced push was refused, and `merge.sh` refused to merge a version that was not the tested one; corrected with an ordinary commit.
+- 05:29 PR 126 merged (`24943ba`).

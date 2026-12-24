@@ -43,7 +43,7 @@
 | [123](https://github.com/baclava684/AEGIS-project/pull/123) | Tell a new user that the first collection is under way | Merged, `d8d1349` |
 | [124](https://github.com/baclava684/AEGIS-project/pull/124) | Run once the jobs missed while AEGIS was closed or asleep | Open, for the owner |
 | [125](https://github.com/baclava684/AEGIS-project/pull/125) | CI: install Chromium without 22 MB of unused fonts | Merged, `bf0e136` |
-| [126](https://github.com/baclava684/AEGIS-project/pull/126) | A price alert follows a stock split | Open; to merge when every CI job is green |
+| [126](https://github.com/baclava684/AEGIS-project/pull/126) | A price alert follows a stock split | Merged, `24943ba` |
 
 Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 
