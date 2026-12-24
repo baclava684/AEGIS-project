@@ -30,9 +30,12 @@ history.
 
 - `insider_filing`: new SEC Form 4 filing submitted in the last `window_days` days (1–30),
   filterable by code (P purchase, S sale, A award, M exercise, F tax withholding, G gift); one
-  trigger per filing date, grouping that day's filings (deduplicated by accession).
-- `insider_cluster`: at least `min_owners` distinct filers (2–20) within `window_days` (1–90); a new
-  trigger only when a more recent filing extends the cluster.
+  trigger per filing date, grouping that day's filings (deduplicated by accession). A filing that arrives later for the
+  same date completes the trigger, which becomes unread again and is sent to the webhooks again (24/12/2026; the same
+  holds for elected officials, filing delays and AMF publications: before, the later document was lost).
+- `insider_cluster`: at least `min_owners` separate filers (2–20) within `window_days` (1–90); a new
+  trigger only when a more recent filing extends the cluster. The filers of one joint filing (a fund, its manager and
+  its owner) declare the same transactions: they count once.
 - Each trigger exposes filers and roles, codes, transaction and filing dates (distinct),
   amended 4/A filing, Form 4 links (host `www.sec.gov` only), and the statement that no transaction is
   described as positive, negative or suspicious. Demo sources excluded.
@@ -46,7 +49,7 @@ history.
   declared range shown as is (never an exact amount), distinct transaction, filing and
   publication dates, filing delay, verification status, link to the official document.
 - `disclosure_delay`: transaction → filing delay above a threshold (insiders, elected officials or both), deduplicated
-  by filing; "a long delay is not, in itself, an irregularity".
+  by filing; a correction (4/A) counts only when the filer marks the transaction as late, since it repeats the others; "a long delay is not, in itself, an irregularity".
 - `dividend_event`: ex-date known within the chosen horizon; cancelled events and events not yet known at the
   evaluation date excluded.
 - Navigation badge: "Alerts (N)" with an accessible label, refreshed at each render of the page.

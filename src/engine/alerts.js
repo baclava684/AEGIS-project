@@ -230,9 +230,29 @@ export function applySplitToAlerts(db, { ticker, exDate, ratio, at }) {
   return rules.length;
 }
 
+/** Number of documents behind an event: publications, disclosures, late filings or Form 4. */
+const documentCount = (details) => details.count ?? details.accession_count ?? 0;
+
+/**
+ * Filers who acted separately. Those of one filing (a fund, its manager and its owner) declare the same transactions together: they count once.
+ * @param {{ accession_number: string, reporting_owner_cik: string }[]} rows
+ */
+export function separateFilers(rows) {
+  const group = new Map(); // filer → another one of the same group, or itself
+  const root = (cik) => { let at = cik; while (group.get(at) !== at) at = group.get(at); return at; };
+  const firstOf = new Map(); // filing → its first filer
+  for (const { accession_number: filing, reporting_owner_cik: cik } of rows) {
+    if (!group.has(cik)) group.set(cik, cik);
+    if (firstOf.has(filing)) group.set(root(cik), root(firstOf.get(filing)));
+    else firstOf.set(filing, cik);
+  }
+  return [...group.keys()].filter((cik) => group.get(cik) === cik).length;
+}
+
 /**
  * Évalue toutes les règles actives (ou celles d'un propriétaire) à la date `asOf`.
- * Retourne un rapport ; les déclenchements déjà enregistrés ne sont jamais dupliqués.
+ * Retourne un rapport ; les déclenchements déjà enregistrés ne sont jamais dupliqués. Un document de plus à la même date complète le déclenchement, qui redevient
+ * non lu : un avertissement du soir ne doit pas disparaître derrière un avis du matin.
  */
 export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, allowDemoOwner = false } = {}) {
   if (!isValidCivilDate(asOf)) throw httpError(400, 'Invalid reference date.');
@@ -248,6 +268,8 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
   const insert = db.prepare(`INSERT OR IGNORE INTO alert_events
     (id, rule_id, owner_key_id, ticker, observation_date, triggered_at, measured_value, threshold, details_json)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const sameDay = db.prepare('SELECT id, details_json FROM alert_events WHERE rule_id = ? AND ticker = ? AND observation_date = ?');
+  const complete = db.prepare('UPDATE alert_events SET triggered_at = ?, measured_value = ?, threshold = ?, details_json = ?, read_at = NULL WHERE id = ?');
   const report = { as_of: asOf, rules: rules.length, checked: 0, triggered: 0, duplicates_ignored: 0, new_events: [], skipped: { insufficient_data: 0, stale_observation: 0, session_not_closed: 0, no_open_forecast: 0 } };
   const cache = new Map();
   const history = (ticker, n) => {
@@ -268,6 +290,7 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
     ORDER BY COALESCE(publication_date, filing_date), id`);
   const insiderDelayStmt = db.prepare(`SELECT accession_number, reporting_owner_name, transaction_date, filing_date, transaction_code, filing_url, source
     FROM insider_transactions WHERE ticker = ? AND filing_date > ? AND filing_date <= ? AND aegis_source_eligible(source) = 1
+      AND (form_type IS NOT '4/A' OR transaction_timeliness = 'L') -- a correction repeats transactions declared in time: only the filer can say that one is late
     ORDER BY filing_date, accession_number`);
   const dividendStmt = db.prepare(`SELECT id, label, amount, currency, ex_date, pay_date, announce_date, status, source, created FROM dividends
     WHERE ticker = ? AND ex_date > ? AND ex_date <= ? AND aegis_source_eligible(source) = 1 AND status NOT IN ('cancelled')
@@ -283,9 +306,14 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
     ORDER BY issued_at DESC, id LIMIT 1`);
   const neutral = 'Public document: no transaction is labeled positive, negative, suspicious or illegal.';
   const record = (rule, ticker, obsDate, measured, threshold, details) => {
-    const id = `ale_${crypto.randomBytes(8).toString('hex')}`;
-    const res = insert.run(id, rule.id, rule.owner_key_id, ticker, obsDate, triggeredAt, measured, threshold, JSON.stringify(details));
-    if (res.changes) {
+    let id = `ale_${crypto.randomBytes(8).toString('hex')}`;
+    let isNew = insert.run(id, rule.id, rule.owner_key_id, ticker, obsDate, triggeredAt, measured, threshold, JSON.stringify(details)).changes > 0;
+    if (!isNew) {
+      const known = sameDay.get(rule.id, ticker, obsDate);
+      isNew = documentCount(details) > documentCount(JSON.parse(known.details_json));
+      if (isNew) { id = known.id; complete.run(triggeredAt, measured, threshold, JSON.stringify(details), id); }
+    }
+    if (isNew) {
       report.triggered += 1;
       report.new_events.push({
         id,
@@ -441,9 +469,9 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
           for (const r of rows) byDate.set(r.filing_date, [...(byDate.get(r.filing_date) || []), r]);
           for (const [filingDate, list] of byDate) insertEvent(filingDate, new Set(list.map((r) => r.accession_number)).size, 1, list);
         } else {
-          const owners = new Set(rows.map((r) => r.reporting_owner_cik));
+          const filers = separateFilers(rows);
           // Nouvelle observation seulement quand un dépôt plus récent prolonge le regroupement.
-          if (owners.size >= params.min_owners) insertEvent(rows.at(-1).filing_date, owners.size, params.min_owners, rows);
+          if (filers >= params.min_owners) insertEvent(rows.at(-1).filing_date, filers, params.min_owners, rows);
         }
       }
       continue;
