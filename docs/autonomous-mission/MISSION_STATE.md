@@ -23,9 +23,9 @@
 
 ## Current phase
 
-Seventh cycle. `main` is at `c4e2a1e`.
+Seventh cycle. `main` is at `954bcbd`. No pull request of the mission is open.
 
-- **Waiting for the owner:** PR 104 (interval correction) and PR 105 (mean error): forecast calculations.
+- **Waiting for the owner:** nothing.
 - Never run the browser checks and the full test suite at the same time: three tests fail from the load alone.
 - Chained branches: merge only if `git merge-tree` of `main` and the branch gives exactly the tree that CI tested.
 

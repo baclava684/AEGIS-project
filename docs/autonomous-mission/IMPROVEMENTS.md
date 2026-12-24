@@ -29,6 +29,7 @@
 | Data | FRED: every series collected | 5 of 12 before, 12 of 12 after; confirmed on the real FRED by the first run on GitHub (60 values) | 102 |
 | Data | Only a real call counts in the quota of a source | Eurostat: 8 failed collections a day before, 0 after | 102 |
 | Tests | Weekly call of the free sources | Names the three dead Eurostat series when the former connector is put back | 103 |
-| Quant | Interval correction for stocks with 20 to 49 replays | Out of sample: band 37.7% to 29.9%, coverage 89.1% to 82.1%, pinball 2.995 to 2.761 | 104 (open) |
+| Quant | Interval correction for stocks with 20 to 49 replays | Out of sample: band 37.7% to 29.9%, coverage 89.1% to 82.1%, pinball 2.995 to 2.761 | 104 |
 | Data | World Bank growth: four countries instead of two; IMF: six areas, without projections | On the real services, from GitHub: 28 values before, 36 after | 106 |
 | Tests | The source check gives the answer of each address | The refusals of the BIS and of the AMF are now visible | 106 |
+| Quant | The Forecasts page compares the mean error with "the price will not move", month by month | Closes TD-011 | 105 |

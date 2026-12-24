@@ -20,3 +20,7 @@ Durations were measured with other checks running on the same 4 cores: they are 
 
 1103 tests: 1102 pass, 1 skipped, 0 fail, 127 s with the static checks, the build and the smoke test.
 All CI jobs green on the merged commit's tree, `image` included.
+
+## 2026-12-24, `main` at `954bcbd` (PR 104, 105 and 106 together)
+
+Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and smoke pass; 24 browser checks of 24.

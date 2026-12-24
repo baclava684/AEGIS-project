@@ -21,8 +21,8 @@
 | [101](https://github.com/baclava684/AEGIS-project/pull/101) | Three Eurostat series had stopped, one of them in silence | Merged by the owner |
 | [102](https://github.com/baclava684/AEGIS-project/pull/102) | Seven of the twelve FRED series were never collected | Merged |
 | [103](https://github.com/baclava684/AEGIS-project/pull/103) | The free official sources are called for real every week | Merged |
-| [104](https://github.com/baclava684/AEGIS-project/pull/104) | Stocks with 3 to 5.5 years of prices had no interval correction | Open, for the owner |
-| [105](https://github.com/baclava684/AEGIS-project/pull/105) | Do the forecasts do better than "the price will not move"? | Open, for the owner |
+| [104](https://github.com/baclava684/AEGIS-project/pull/104) | Stocks with 3 to 5.5 years of prices had no interval correction | Merged by the owner on 2026-12-24 at 00:40 |
+| [105](https://github.com/baclava684/AEGIS-project/pull/105) | Do the forecasts do better than "the price will not move"? | Merged by the owner on 2026-12-24 at 00:40 |
 | [106](https://github.com/baclava684/AEGIS-project/pull/106) | BIS policy rates and IMF growth asked for data that does not exist | Merged |
 
 Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
