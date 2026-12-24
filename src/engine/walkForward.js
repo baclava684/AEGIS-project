@@ -14,9 +14,10 @@
  *
  * Point-in-time : aucune donnée postérieure à la date d'origine n'entre dans la projection. Les clôtures
  * historiques sont traitées comme observées à la date d'origine (attestation en mémoire, jamais persistée).
- * Les échéances de 90 jours se chevauchent d'un mois à l'autre : les échantillons sont autocorrélés, la
- * taille d'échantillon effective est inférieure au nombre de lignes (indiqué dans le résumé).
+ * Les échéances de 90 jours se chevauchent d'un mois à l'autre et les titres bougent ensemble : la taille
+ * d'échantillon effective, mesurée sur les jours d'émission (ADR-049), est bien inférieure au nombre de lignes.
  */
+import { dayNumber, effectiveSample } from './dependentSamples.js';
 import { FORECAST_MODEL, buildMarketFeatures, projectForecastDistribution } from './forecasting.js';
 import { addCalendarDays, isUntrustedSource } from './marketQuotes.js';
 import { empiricalIntervalCalibration } from './calibration.js';
@@ -98,15 +99,15 @@ function pinball(row) {
 }
 
 /** Résumé de qualité ; `now` borne la calibration d'intervalle (pondération temporelle). */
-export function summarizeReplay(rows, { now = new Date(), stepSessions = 21, horizonDays = 90 } = {}) {
+export function summarizeReplay(rows, { now = new Date(), horizonDays = 90 } = {}) {
   const n = rows.length;
   if (!n) return { n: 0, coverage_p10_p90: null, below_p10: null, above_p90: null, brier: null, brier_reference: null, brier_skill_score: null, hit_rate: null, pinball_mean: null, mae_pct: null, effective_sample_size: 0, interval_calibration: null };
   const up = rows.map((r) => r.direction_correct);
   const brier = meanOrNull(rows.map((r) => (r.confidence - r.direction_correct) ** 2));
   const baseRate = meanOrNull(up);
   const brierReference = baseRate * (1 - baseRate);
-  // Échéances qui se chevauchent : environ horizon / pas mensuel prévisions dépendantes par fenêtre.
-  const overlap = Math.max(1, Math.round((horizonDays / 365.25 * 252) / stepSessions));
+  const byDay = Map.groupBy(rows, (row) => dayNumber(row.issued_at));
+  const sample = effectiveSample([...byDay].map(([day, issued]) => ({ day, n: issued.length, successes: issued.filter((row) => row.in_band).length })), horizonDays);
   return {
     n,
     coverage_p10_p90: round(meanOrNull(rows.map((r) => r.in_band))),
@@ -118,7 +119,7 @@ export function summarizeReplay(rows, { now = new Date(), stepSessions = 21, hor
     hit_rate: round(baseRate),
     pinball_mean: round(meanOrNull(rows.map(pinball)), 5),
     mae_pct: round(meanOrNull(rows.map((r) => Math.abs(r.outcome_price - r.p50) / r.reference_price * 100)), 2),
-    effective_sample_size: round(n / overlap, 1),
+    effective_sample_size: sample ? round(sample.size, 1) : null,
     interval_calibration: empiricalIntervalCalibration(rows, { now }),
   };
 }
@@ -143,10 +144,10 @@ export async function runWalkForwardValidation(db, { horizon = '3M', now = new D
     const rows = replaySeries(barsStmt.all(ticker), { ticker, horizon, stepSessions, minHistory, timezone });
     all.push(...rows);
     if (rows.excluded_breaks) { excludedBreaks += rows.excluded_breaks; tickersWithBreaks.push(ticker); }
-    const s = summarizeReplay(rows, { now, stepSessions });
+    const s = summarizeReplay(rows, { now });
     perTicker.push({ ticker, n: s.n, coverage_p10_p90: s.coverage_p10_p90, brier_skill_score: s.brier_skill_score, mae_pct: s.mae_pct });
   }
-  const summary = summarizeReplay(all, { now, stepSessions });
+  const summary = summarizeReplay(all, { now });
   const runId = `wf_${horizon}_${now.toISOString().replace(/[^0-9]/g, '').slice(0, 14)}`;
   const created = now.toISOString();
   db.exec('BEGIN IMMEDIATE');

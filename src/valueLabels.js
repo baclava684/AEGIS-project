@@ -64,6 +64,7 @@ export const VALUE_LABELS = Object.freeze({
   conforme: ['calibrée', 'calibrated'],
   trop_large: ['trop large', 'too wide'],
   trop_etroite: ['trop étroite', 'too narrow'],
+  trop_tot: ['trop tôt pour le dire', 'too early to tell'],
   'Dividende Yahoo': ['Dividende Yahoo', 'Yahoo dividend'],
   'Dividende Twelve Data': ['Dividende Twelve Data', 'Twelve Data dividend'],
   'Non précisé': ['Non précisé', 'Unspecified'],

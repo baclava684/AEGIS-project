@@ -107,7 +107,7 @@ test('API : /api/v1/track-record public, export CSV, paramètres stricts, page /
     const res = await fetch(`${base}/api/v1/track-record`);
     assert.equal(res.status, 200, 'lecture publique sans clé');
     const body = await res.json();
-    assert.equal(body.version, 'aegis-track-record-1.0.0');
+    assert.equal(body.version, 'aegis-track-record-2.0.0');
     assert.ok(body.live && body.replay && body.directional_call);
     const csv = await fetch(`${base}/api/v1/track-record?format=csv`);
     assert.match(csv.headers.get('content-type'), /^text\/csv/);
