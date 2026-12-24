@@ -79,7 +79,7 @@ test('Calendrier : les 30 jobs respectent leur fenêtre documentée', () => {
   assert.equal(hhmm(nextRunAt(spec('ingest_dividends'), at('2026-12-02T05:00:00Z'))), '06:10');
   assert.equal(ymd(nextRunAt(spec('ingest_dividends'), at('2026-12-02T05:30:00Z'))), '2026-12-03');
   assert.equal(hhmm(nextRunAt(spec('ingest_earnings'), at('2026-12-02T05:00:00Z'))), '06:20');
-  assert.equal(hhmm(nextRunAt(spec('resolve_forecasts'), at('2026-12-02T08:00:00Z'))), '18:30');
+  assert.equal(hhmm(nextRunAt(spec('resolve_forecasts'), at('2026-12-02T08:00:00Z'))), '19:00');
   assert.equal(hhmm(nextRunAt(spec('vault_backup'), at('2026-12-02T08:00:00Z'))), '03:00');
   assert.equal(ymd(nextRunAt(spec('vault_backup'), at('2026-12-02T08:00:00Z'))), '2026-12-03');
 
