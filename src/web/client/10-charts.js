@@ -142,7 +142,7 @@
       });
       if (markers) {
         markers.setMarkers(useLine ? [] : (data.dividends || []).filter((d) => barsByTime.has(d.ex_date)).map((d) => ({
-          time: d.ex_date, position: 'belowBar', color: theme.accent, shape: 'circle', text: `D ${fmt(d.amount)}`,
+          time: d.ex_date, position: 'belowBar', color: theme.accent, shape: 'circle', text: `D ${perShare(d.amount)}`,
         })));
       }
       // Rendre le conteneur visible AVANT l'ajustement : sur un conteneur masqué la largeur vaut 0.

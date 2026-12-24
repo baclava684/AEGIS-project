@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { IngestionService } from '../src/ingestion/connectors.js';
 import { currencyLabel, currencyUnit, quotedInSubunit } from '../src/ingestion/currencyUnits.js';
-import { parseFmpQuote, parseStooqCsv, parseYahooChart, parseYahooHistory as parseLongHistory } from '../src/ingestion/live.js';
+import { parseFmpQuote, parseStooqCsv, parseYahooChart, parseYahooDividends, parseYahooHistory as parseLongHistory } from '../src/ingestion/live.js';
 import { parseTwelveDataDividends, parseTwelveDataQuote, parseTwelveDataTimeSeries } from '../src/ingestion/extraAdapters.js';
 import { fetchQuoteHistory, parseStooqHistory, parseYahooHistory } from '../src/ingestion/quoteHistory.js';
 import { computeQuoteConsensus } from '../src/ingestion/quoteRouter.js';
@@ -36,7 +36,6 @@ test('A price whose unit is not known is refused, not guessed', async () => {
   const csv = `Date,Open,High,Low,Close,Volume\n${LAST},1100,1110,1090,1100,1000`; assert.throws(() => parseStooqHistory(csv, T), /hundredths/); assert.throws(() => parseStooqCsv(csv, T), /hundredths/); assert.equal(parseStooqHistory(csv, 'MC.PA').bars[0].close, 1100);
   await assert.rejects(fetchQuoteHistory({ ticker: T, fetchText: async (url) => { if (/yahoo/.test(url)) throw new Error('down'); return csv; } }), /History unavailable/);
   assert.deepEqual(parseTwelveDataDividends({ meta: { currency: 'GBp' }, dividends: [{ ex_date: LAST, amount: 10 }] }, T), []); assert.equal(parseTwelveDataDividends({ meta: { currency: 'USD' }, dividends: [{ ex_date: LAST, amount: 1 }] }, 'AAPL').length, 1);
-  assert.deepEqual(parseYahooHistory(yahoo(DAYS.slice(-3), 'GBp', { dividends: { 1: { date: Date.parse(LAST) / 1000, amount: 10 } } }), T).dividends, []);
   const db = freshDb(); addCompany(db, T, { currency: 'GBP' }); addCompany(db, 'MC.PA'); const quote = (ticker, extra) => ({ ticker, date: LAST, open: 1100, high: 1110, low: 1090, close: 1100, volume: 1, source: 'x', ...extra });
   const ask = async (ticker, extra) => { const service = new IngestionService({ db, enableLiveFetch: true, adapters: { quotes_primary: async () => quote(ticker, extra) }, logger }); await service.fetchQuote(ticker).catch(() => null); return db.prepare('SELECT close FROM quotes_daily WHERE ticker = ?').get(ticker)?.close ?? null; };
   assert.equal(await ask(T, {}), null); assert.equal(await ask('MC.PA', {}), 1100); assert.equal(await ask(T, { currency: 'GBP', open: 11, high: 11.1, low: 10.9, close: 11 }), 11);
@@ -54,4 +53,18 @@ test('A history already stored in pence is repaired by itself the next evening',
   // A forecast published on the prices in pence is judged in pence, and one made since then in pounds.
   assert.equal(priceInSharesOf(db, T, DAYS.at(-9), 11.05), 1105); assert.equal(priceInSharesOf(db, T, new Date().toISOString(), 11.05), 11.05);
   await service.fetchQuoteHistory({ tickers: [T] }); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM stock_splits').get().n, 1, 'once');
+});
+
+test('A London dividend is in pence like its price, and read in pounds; an amount that its price does not confirm is not read', () => {
+  const paid = (amount, currency = 'GBp', days = DAYS.slice(-5)) => yahoo(days, currency, { dividends: { 1: { date: Date.parse(`${LAST}T08:00:00Z`) / 1000, amount } } });
+  const both = (payload, ticker = T) => [parseYahooDividends(payload, ticker).map((d) => [d.ex_date, d.amount, d.currency]), parseYahooHistory(payload, ticker).dividends.map((d) => [d.date, d.amount])];
+  // HSBC, 5 November 2026: 7.69 pence, 10 US cents on its New York listing.
+  assert.deepEqual(both(paid(7.6926003)), [[[LAST, 0.076926, 'GBP']], [[LAST, 0.076926]]]);
+  // The largest one seen, Aviva in 2022: a quarter of the price.
+  assert.deepEqual(both(paid(280))[0], [[LAST, 2.8, 'GBP']]);
+  for (const wrong of [0.076926, 769.26]) assert.deepEqual(both(paid(wrong)), [[], []], `${wrong}: another unit`);
+  assert.deepEqual(both(paid(7.69, 'GBp', [LAST])), [[], []], 'no price before it');
+  assert.deepEqual(parseYahooDividends(paid(81.4, 'ILA'), 'LUMI.TA').map((d) => [d.amount, d.currency]), [[0.814, 'ILS']]);
+  // Where prices are not in hundredths nothing changes, with or without a price.
+  assert.deepEqual(both(paid(0.0001, 'EUR', [LAST]), 'MC.PA'), [[[LAST, 0.0001, 'EUR']], [[LAST, 0.0001]]]);
 });
