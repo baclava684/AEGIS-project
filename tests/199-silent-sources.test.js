@@ -79,11 +79,11 @@ function followed(count) {
   return db;
 }
 /** filings.xbrl.org with three yearly reports per company, none of which can be read. */
-function filings(answers = () => true) {
+function filings(answers = () => true, report = 'not json') {
   const asked = { index: [], reports: [] };
   const fetchImpl = async (url) => {
     const u = decodeURIComponent(String(url));
-    if (!u.includes('/api/filings')) { asked.reports.push(u); return new Response('not json'); }
+    if (!u.includes('/api/filings')) { asked.reports.push(u); return new Response(report); }
     const lei = /"val":"(\w+)"/.exec(u)[1];
     asked.index.push(lei);
     if (!answers(lei)) throw new Error('connection closed');
@@ -117,6 +117,15 @@ test('Accounts: reports that cannot be read at the beginning of the list no long
     }
     assert.deepEqual(days, [[LEI(0), LEI(1)], [LEI(2), LEI(3)], [LEI(4), LEI(0)]]);
   } finally { db.close(); }
+});
+
+test('Accounts: a report of 20 MB read without any figure is downloaded once, not every day; one that cannot be read is tried again', async (t) => {
+  const db = followed(2);
+  t.after(() => db.close());
+  t.mock.timers.enable({ apis: ['Date'], now: NOW });
+  const passes = async (source, days) => { const counts = []; for (const day of days) { t.mock.timers.setTime(NOW.getTime() + day * 86_400_000); source.asked.reports.length = 0; const { failed } = await esef(db, source.fetchImpl); counts.push([source.asked.reports.length, failed.length]); } return counts; };
+  assert.deepEqual(await passes(filings(() => true, 'cut in the mid'), [0, 1]), [[6, 6], [6, 6]]);
+  assert.deepEqual(await passes(filings(() => true, '{"facts":{}}'), [2, 3, 60, 100]), [[6, 0], [0, 0], [0, 0], [6, 0]], 'again after three months');
 });
 
 test('Where to start: the stock itself, the next one if it is no longer followed, otherwise the beginning', () => {
