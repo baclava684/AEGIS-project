@@ -10,7 +10,8 @@
   plays the main journeys (settings, keyboard menu, search, sign-in, simulated orders, suspension), in English and French, dark and light, 1440 and 390 px.
   Each page is checked for overflow, axe WCAG 2.2 AA violations, JavaScript errors and missing texts. The same job runs the strategies, exports, assistant,
   Discord import, two computers, roles and providers scripts. `answer-fields.cjs` opens every page of the menu and fails when a page reads a field
-  that no answer of the API contains: a wrong name shows nothing, and no other test sees it. Each check has its own copy of AEGIS. See "Browser checks" below.
+  that no answer of the API contains: a wrong name shows nothing, and no other test sees it. It also presses one button of each kind with the writes
+  cut: an action that has no answer must say so. Each check has its own copy of AEGIS. See "Browser checks" below.
 - Test 143: every warning of an analysis module has a text in both languages. Tests 144 to 146: cut, duplicated or unusable market files; backfill with a
   failed, partial or interrupted source, then resumed; feature selection on the training sample only.
 - Tests 136 and 137: a commit whose checks failed is never offered to installed applications, going back works, `stable` only moves forward.
