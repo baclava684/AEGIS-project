@@ -43,3 +43,4 @@
 | Tests | The check of the fields presses one button of each kind on 37 pages | About 100 buttons, 1600 fields, stable over three rounds | 111 |
 | Frontend | Long lists on a phone | Analyses 20 screens to 5, overview 19 to 6, forecasts 17 to 5; the 37 pages of the demo 205 to 172 | 112 |
 | Reliability | Emptied database: said on the home page, its last good backup never deleted; a backup before each update of the structure; full disk recognised | Loss, alert and restore replayed from end to end; 26 ms for 14 backups at 164 MB | 113 |
+| Reliability | Missing notes folder: said, waited for, never replaced; the database still backed up | Folder removed and put back during a run: 260 notes, text of the user intact | 114 (open) |

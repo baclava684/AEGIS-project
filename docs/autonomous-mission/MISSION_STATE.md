@@ -23,9 +23,9 @@
 
 ## Current phase
 
-Twelfth cycle finished: PR 113 merged. No pull request of the mission is open.
+Thirteenth cycle. `main` is at `4eeaa25`.
 
-- **Waiting for the owner:** nothing. Useful to know: does the AMF source work on their computer?
+- **Waiting for the owner:** PR 114. While the notes folder is missing, should AEGIS stop computing forecasts (what the PR does), or go on without the notes? Never merge it without an answer. Also useful to know: does the AMF source work on their computer?
 - Never run the browser checks and the full test suite at the same time: three tests fail from the load alone.
 - Chained branches: merge only if `git merge-tree` of `main` and the branch gives exactly the tree that CI tested.
 
