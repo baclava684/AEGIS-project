@@ -25,3 +25,7 @@
 - 23:40 First run of the weekly check: a false alarm on FRED led to a real defect, PR 102.
 - 23:50 Mean error of the forecasts measured on real prices: worse than "no change". Looking for the reason led to the calibration gap, PR 104.
 - Mistakes of this cycle: a commit made before reading the result of its test (the fake FRED had a wrong column name, corrected in the next commit); two failed starts of a measuring script; a screen check that only tested English at first.
+- 2026-12-24 00:12 The four sources without an answer looked at one by one, PR 106.
+- TD-020 measured: a median on the price of the day and real sessions help without a learned correction (loss 2.855 instead of 2.951) and bring nothing with it (2.852 against 2.843). Low priority; PR 105 corrected.
+- Two hypotheses of mine refuted: the ECB does not refuse GitHub (a passing outage), and the World Bank did not fail by chance (it is slow the first time it receives an address; predicted, then confirmed by a second identical run).
+- One subagent used to read the pages of the BIS and of the IMF: both are blocked by the network of this session, nothing was read.

@@ -23,7 +23,7 @@
 
 ## Current phase
 
-Sixth cycle. `main` is at `1889535`.
+Seventh cycle. `main` is at `c4e2a1e`.
 
 - **Waiting for the owner:** PR 104 (interval correction) and PR 105 (mean error): forecast calculations.
 - Never run the browser checks and the full test suite at the same time: three tests fail from the load alone.

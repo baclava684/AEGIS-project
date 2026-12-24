@@ -18,6 +18,8 @@
 | Two thresholds (20 and 50) left a gap without interval correction | 5 years of prices give 47 replays | PR 104 |
 | The uncorrected median is slightly worse than "the price will not move" | 9.40% against 9.21% on 21,925 replays; +0.19 points, 95% [+0.04, +0.36] | TD-020, for the owner |
 | 90 calendar days count as 90 sessions of a year of 252 | Read in `projectForecastDistribution` | TD-020 |
+| World Bank: 100 lines only held two countries of four | Six values counted instead of eight | PR 106 |
+| IMF projections taken for the latest figure; `EUR` and `WS_CBP` do not exist | Reproduced; names found at the BIS and in public projects | PR 106 |
 
 ## Checked and refuted
 

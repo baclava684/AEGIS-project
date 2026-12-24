@@ -23,6 +23,7 @@
 | [103](https://github.com/baclava684/AEGIS-project/pull/103) | The free official sources are called for real every week | Merged |
 | [104](https://github.com/baclava684/AEGIS-project/pull/104) | Stocks with 3 to 5.5 years of prices had no interval correction | Open, for the owner |
 | [105](https://github.com/baclava684/AEGIS-project/pull/105) | Do the forecasts do better than "the price will not move"? | Open, for the owner |
+| [106](https://github.com/baclava684/AEGIS-project/pull/106) | BIS policy rates and IMF growth asked for data that does not exist | Merged |
 
 Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 
