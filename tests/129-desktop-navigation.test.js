@@ -62,7 +62,7 @@ test('Processus principal : isolation, liste fermée d’actions, aucun accès N
 });
 
 test('Réglages du poste : valeurs aberrantes ignorées, écriture atomique, écran débranché', () => {
-  assert.deepEqual(sanitizeSettings({ intro: 'x', background: 'oui', workspace: 'relatif', window: { width: 5, height: 5 } }), { workspace: null, intro: 'full', background: true, backgroundNoticeShown: false, updates: true, updateNotice: null, locale: 'en', window: null });
+  assert.deepEqual(sanitizeSettings({ intro: 'x', background: 'oui', workspace: 'relatif', window: { width: 5, height: 5 } }), { workspace: null, intro: 'full', background: true, backgroundNoticeShown: false, updates: true, updateNotice: null, locale: 'en', newKey: false, window: null });
   const dir = tmp(); const file = path.join(dir, 'a', 'settings.json'); const s = new Settings(file);
   s.set({ intro: 'short', background: false }); assert.equal(new Settings(file).get('intro'), 'short');
   fs.writeFileSync(file, '{abîmé'); assert.equal(new Settings(file).get('intro'), 'full');

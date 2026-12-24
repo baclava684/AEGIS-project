@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hostEntry } from './http/hosts.js';
@@ -47,6 +48,12 @@ function intEnv(name, fallback) {
   return Number.isFinite(val) && val > 0 ? Math.floor(val) : fallback;
 }
 
+/** Share of a free quota that is kept aside: 0 (nothing) to 0.8, 0.2 when it is not given or not a number. @param {unknown} raw */
+export function reserveRatio(raw) {
+  const value = String(raw ?? '').trim() === '' ? NaN : Number(raw);
+  return Number.isFinite(value) ? Math.max(0, Math.min(0.8, value)) : 0.2;
+}
+
 /** Key published in the repository: earlier versions created it in every development database. It never opens anything (`security/adminKey.js`). */
 export const PUBLIC_ADMIN_KEY = 'mrd_dev_admin_key_replace_in_prod';
 
@@ -54,6 +61,17 @@ export const PUBLIC_ADMIN_KEY = 'mrd_dev_admin_key_replace_in_prod';
 function proxyCount(raw) {
   const value = String(raw ?? '').trim().toLowerCase();
   return /^\d{1,2}$/.test(value) ? Number(value) : Number(['true', 'yes', 'on'].includes(value));
+}
+
+/**
+ * Folder or file typed in `.env`. `~/` is the home folder, as in Settings. The parser of `.env` turns the `\n` of a path between double quotes ("C:\Users\nina")
+ * into a line break: it is put back. Earlier versions made a folder named `~`: when it is there, it holds the data and stays the one in use.
+ * @param {string | undefined} raw @param {string} fallback
+ */
+export function pathSetting(raw, fallback, home = HOME_DIR) {
+  const typed = (raw || fallback).trim().replaceAll('\n', '\\n');
+  const literal = path.resolve(home, typed);
+  return /^~[\\/]/.test(typed) && !fs.existsSync(literal) ? path.join(os.homedir(), typed.slice(2)) : literal;
 }
 
 export function loadConfig(overrides = {}) {
@@ -80,9 +98,9 @@ export function loadConfig(overrides = {}) {
     // Number of trusted reverse proxies: X-Forwarded-For is only read behind them, from the right (`http/request.js`).
     trustProxy: proxyCount(process.env.TRUST_PROXY),
 
-    dbPath: path.resolve(HOME_DIR, process.env.DB_PATH || './data/aegis.db'),
-    vaultPath: path.resolve(HOME_DIR, process.env.OBSIDIAN_VAULT_PATH || './AEGIS-Vault'),
-    vaultBackupDir: path.resolve(HOME_DIR, process.env.VAULT_BACKUP_DIR || './.vault-backups'),
+    dbPath: pathSetting(process.env.DB_PATH, './data/aegis.db'),
+    vaultPath: pathSetting(process.env.OBSIDIAN_VAULT_PATH, './AEGIS-Vault'),
+    vaultBackupDir: pathSetting(process.env.VAULT_BACKUP_DIR, './.vault-backups'),
     // Nombre de snapshots SQLite conservés (les plus récents) ; chaque snapshot est testé en restauration.
     sqliteBackupRetention: Math.min(365, intEnv('SQLITE_BACKUP_RETENTION', 14)),
     obsidianRestUrl: process.env.OBSIDIAN_REST_URL || '',
@@ -154,7 +172,7 @@ export function loadConfig(overrides = {}) {
     // Mode de routage des cours : failover (défaut) ou consensus multi-sources.
     quoteFetchMode: process.env.QUOTE_FETCH_MODE === 'consensus' ? 'consensus' : 'failover',
     quoteOutlierBps: intEnv('QUOTE_OUTLIER_BPS', 200),
-    quotaReserveRatio: Math.max(0, Math.min(0.8, Number(process.env.QUOTA_RESERVE_RATIO ?? 0.2) || 0.2)),
+    quotaReserveRatio: reserveRatio(process.env.QUOTA_RESERVE_RATIO),
     // Clé maîtresse du stockage chiffré des clés fournisseurs (Admin › Fournisseurs).
     // 32 octets aléatoires en base64 ou hex ; sans elle, aucune clé fournisseur n'est stockée.
     providerSecretsKey: process.env.PROVIDER_SECRETS_KEY || '',
@@ -169,7 +187,7 @@ export function loadConfig(overrides = {}) {
     // Les clés de cours gratuites (EODHD, Twelve Data, Alpha Vantage, Finnhub) sont déclarées plus haut.
     openFigiApiKey: process.env.OPENFIGI_API_KEY || '',
     // Actualités GDELT (gratuit, sans clé, 1 requête / 5 s) : désactivable.
-    enableGdelt: (process.env.ENABLE_GDELT ?? 'true') !== 'false',
+    enableGdelt: boolEnv('ENABLE_GDELT', true),
     // Univers élargi : émetteurs cotés à Paris (AMF + Yahoo), hors liste de suivi (watchlist = 0).
     enableUniverse: boolEnv('ENABLE_UNIVERSE', true),
     universeMax: intEnv('UNIVERSE_MAX', 600),

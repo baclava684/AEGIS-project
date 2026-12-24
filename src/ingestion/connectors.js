@@ -5,6 +5,7 @@ import { persistPolitical } from './political.js';
 import { runBoundedPool } from './batchPool.js';
 import { persistRegulatoryFilings } from './amfBdif.js';
 import { CircuitBreaker } from './circuitBreaker.js';
+import { reserveRatio } from '../config.js';
 import { StaleWhileRevalidateCache, CACHE_TTLS } from './cache.js';
 import { hasVerifiedClose, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { persistRegulatoryPublications } from './amf.js';
@@ -80,7 +81,7 @@ export class IngestionService {
     this.timezone = timezone;
     this.quoteFetchMode = quoteFetchMode === 'consensus' ? 'consensus' : 'failover';
     this.quoteOutlierBps = Number.isFinite(quoteOutlierBps) && quoteOutlierBps > 0 ? quoteOutlierBps : 200;
-    this.quotaReserveRatio = Math.max(0, Math.min(0.8, Number(quotaReserveRatio) || 0.2));
+    this.quotaReserveRatio = reserveRatio(quotaReserveRatio);
     this.cache = new StaleWhileRevalidateCache();
 
     // Au moins 2 sources pour les cours (primaire + repli), 3 pour les news (RSS indépendants)

@@ -97,6 +97,22 @@ async function rename(from, to) {
   }
 }
 
+/**
+ * Git leaves its lock files when it is killed (power cut, computer switched off), and then refuses every later download. Nobody else uses this folder and the longest
+ * command has ten minutes: an older lock belongs to nobody.
+ */
+export function removeStaleLocks(repo, { now = Date.now(), olderThanMs = 15 * 60_000 } = {}) {
+  const removed = [];
+  for (const dir of ['.', 'refs', 'refs/aegis']) {
+    let names = []; try { names = fs.readdirSync(path.join(repo, dir)); } catch { continue; }
+    for (const name of names.filter((n) => n.endsWith('.lock'))) {
+      const file = path.join(repo, dir, name);
+      try { if (now - fs.statSync(file).mtimeMs > olderThanMs) { fs.rmSync(file); removed.push(name); } } catch { /* gone, or in use: Git says so */ }
+    }
+  }
+  return removed;
+}
+
 /** Why Git failed, in one word the interface can explain. */
 export function gitProblem(stderr) {
   if (/authentication failed|could not read (username|password)|terminal prompts disabled|interactivity has been disabled|repository .*not found|error: 40[13]|permission denied/i.test(stderr)) return 'signin';
@@ -145,6 +161,7 @@ export class Updater {
     if (!(await this.findGit())) return 'nogit';
     const git = (args, options) => this.run([`--git-dir=${this.repo}`, ...args], options);
     if (!fs.existsSync(path.join(this.repo, 'HEAD'))) await this.run(['init', '--quiet', '--bare', '--template=', this.repo]);
+    const stale = removeStaleLocks(this.repo); if (stale.length) this.log('info', `Update: locks of an interrupted download removed (${stale.join(', ')})`);
     await git(['config', 'remote.origin.url', this.source]);
     const remote = (await git(['ls-remote', 'origin', `refs/heads/${this.branch}`], { interactive })).split(/\s/)[0];
     // No checked version yet: wait. Falling back to another branch would deliver a commit nobody checked.
