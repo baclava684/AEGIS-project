@@ -9,6 +9,7 @@ import { fetchHouseClerkCatalog } from './houseClerk.js';
 import { createExtraProviderAdapters } from './extraAdapters.js';
 import { consumeProviderQuota } from './providerQuota.js';
 import { recordProviderCall } from './providerMetrics.js';
+import { countedFetch } from './countedFetch.js';
 import { fetchGlobalMacroBundle } from './macroGlobal.js';
 import { fetchPolygonQuote, fetchEiaEnergyMacro } from './extraMarketAdapters.js';
 /**
@@ -622,7 +623,8 @@ export function parseEcbExrCsv(text) {
  * - actualités : trois flux RSS indépendants.
  * - macro : BCE Data Portal (taux de référence officiels), puis Frankfurter (republication BCE), sans clé.
  */
-export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecret = null }) {
+export function createLiveAdapters({ db, config, fetchImpl: rawFetch = fetch, resolveSecret = null }) {
+  const fetchImpl = countedFetch(db, rawFetch);
   // Détection de sociétés dans les actualités : liste de suivi seulement (les noms abrégés de l'univers
   // élargi produiraient des faux positifs).
   const companies = db.prepare('SELECT ticker, name, sector, aliases_json FROM companies WHERE watchlist = 1').all();
@@ -811,7 +813,7 @@ export function createLiveAdapters({ db, config, fetchImpl = fetch, resolveSecre
     // Séries macro officielles (BCE, Eurostat, OCDE) : historique complet au premier passage.
     macro_series: () => {
       const has = db.prepare('SELECT 1 FROM macro_observations WHERE series_id = ? LIMIT 1');
-      return fetchMacroSeries({ fetchText, fetchImpl, timeoutMs: Math.max(timeoutMs, 30_000), hasHistory: (id) => has.get(id) !== undefined });
+      return fetchMacroSeries({ fetchText, fetchImpl: countedFetch(db, rawFetch, () => 'macro_official'), timeoutMs: Math.max(timeoutMs, 30_000), hasHistory: (id) => has.get(id) !== undefined });
     },
     // Référentiel : LEI (GLEIF) et FIGI (OpenFIGI) des sociétés dont l'ISIN est connu.
     reference_identifiers: async () => {
