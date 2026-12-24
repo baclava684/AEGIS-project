@@ -132,6 +132,14 @@
     memory.set(url, { etag, text });
     if (memory.size > ANSWERS_KEPT) memory.delete(memory.keys().next().value);
   }
+  /**
+   * `fetch`, with words for "no answer at all". The browser only says "Failed to fetch", in English, in the middle of a French page. A reading can be
+   * tried again; an action may have been done before the connection was lost, and must be checked first.
+   */
+  const send = (url, options) => fetch(url, options).catch((cause) => {
+    throw Object.assign(new Error(t(options.method === 'GET' ? 'common.noAnswer' : 'common.noAnswerAction'), { cause }), { noAnswer: true });
+  });
+
   /** `background: true` : appel indépendant de la page affichée (badges, santé). */
   async function api(url, { background = false, ...opts } = {}) {
     const mine = navigationId;
@@ -142,13 +150,13 @@
     const memory = answers;
     const kept = method === 'GET' ? memory.get(url) : undefined;
     if (kept) headers['If-None-Match'] = kept.etag;
-    let res = await fetch(url, { ...opts, method, headers, credentials: 'same-origin' });
+    let res = await send(url, { ...opts, method, headers, credentials: 'same-origin' });
     // Pendant l'initialisation, le serveur refuse une écriture avant tout traitement : la rejouer est sans risque.
     const retries = method === 'GET' ? 0 : 20;
     for (let i = 0; i < retries && res.status === 503 && res.headers.get('retry-after') === '1'; i += 1) {
       if (i === 0) notify(t('health.bootWait'));
       await new Promise((resolve) => { setTimeout(resolve, 1000); });
-      res = await fetch(url, { ...opts, method, headers, credentials: 'same-origin' });
+      res = await send(url, { ...opts, method, headers, credentials: 'same-origin' });
     }
     const unchanged = Boolean(kept) && res.status === 304;
     const text = unchanged ? kept.text : await res.text();
@@ -3891,6 +3899,14 @@
     load();
   }
 
+  /** Without an answer, the session may still be open: on a shared computer, it must be said. */
+  async function signOut() {
+    try { await api('/api/v1/auth/logout', { method: 'POST' }); } catch (err) { notify(`${t('admin.stillSignedIn')} ${err.message}`, 'error'); return; }
+    notify(t('admin.loggedOut'), 'ok');
+    await refreshSessionBadge();
+    await renderAdmin();
+  }
+
   async function renderAdmin() {
     const me = await api('/api/v1/auth/me');
     if (!me.authenticated) {
@@ -3984,12 +4000,7 @@
           <section id="sessions" class="c-card" aria-labelledby="sessions-title"></section>
         </div>`;
       mountSessions(document.getElementById('sessions'));
-      document.getElementById('adm-logout').addEventListener('click', async () => {
-        await api('/api/v1/auth/logout', { method: 'POST' });
-        notify(t('admin.loggedOut'), 'ok');
-        await refreshSessionBadge();
-        await renderAdmin();
-      });
+      document.getElementById('adm-logout').addEventListener('click', signOut);
       return;
     }
 
@@ -4143,12 +4154,7 @@
         </div>`;
     };
 
-    document.getElementById('adm-logout').addEventListener('click', async () => {
-      await api('/api/v1/auth/logout', { method: 'POST' });
-      notify(t('admin.loggedOut'), 'ok');
-      await refreshSessionBadge();
-      await renderAdmin();
-    });
+    document.getElementById('adm-logout').addEventListener('click', signOut);
 
     root.querySelectorAll('[data-approve]').forEach((btn) => btn.addEventListener('click', async () => {
       btn.disabled = true;
