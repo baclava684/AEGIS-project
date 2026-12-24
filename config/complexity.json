@@ -35,12 +35,12 @@
     "src/engine/weeklyReport.js": 72,
     "src/ingestion/amfBdif.js": 37,
     "src/ingestion/backfill.js": 64,
-    "src/ingestion/batchPool.js": 40,
+    "src/ingestion/batchPool.js": 35,
     "src/ingestion/connectors.js": 50,
     "src/ingestion/dataDiagnostics.js": 64,
     "src/ingestion/historyQuality.js": 38,
     "src/ingestion/httpCache.js": 51,
-    "src/ingestion/insider.js": 35,
+    "src/ingestion/insider.js": 34,
     "src/ingestion/live.js": 34,
     "src/ingestion/macroEurostat.js": 34,
     "src/ingestion/political.js": 60,
@@ -69,7 +69,6 @@
     "src/vault/audit.js": 31,
     "src/vault/organisation.js": 34,
     "src/vault/settings.js": 42,
-    "src/vault/syncService.js": 31,
     "src/vault/vaultClient.js": 39,
     "src/web/appClient.js": 78
   }

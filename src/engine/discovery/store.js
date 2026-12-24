@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { shareWithOtherProcesses } from '../../db/database.js';
 import { canonicalize, stableId } from './canonical.js';
 
 const SCHEMA = `
@@ -143,8 +144,7 @@ export class ResearchStore {
     this.clock = clock || (() => new Date().toISOString());
     if (filePath !== ':memory:') fs.mkdirSync(path.dirname(path.resolve(filePath)), { recursive: true });
     this.db = new DatabaseSync(filePath);
-    this.db.exec('PRAGMA busy_timeout = 5000;'); // first: the next line needs a lock, and must wait for it
-    this.db.exec('PRAGMA journal_mode = WAL;');
+    shareWithOtherProcesses(this.db);
     this.db.exec('PRAGMA foreign_keys = ON;');
     this.db.exec(SCHEMA);
     this.setMeta('schema_version', '1');
