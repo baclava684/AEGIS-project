@@ -23,7 +23,7 @@
 
 ## Current phase
 
-Thirteenth cycle. `main` is at `7e5c8ee`.
+Thirteenth cycle. `main` is at `a8aafb8`.
 
 - **Waiting for the owner, never merge without an answer:** PR 115 (removes old copies of the notes). The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
 - Never run the browser checks and the full test suite at the same time: three tests fail from the load alone.

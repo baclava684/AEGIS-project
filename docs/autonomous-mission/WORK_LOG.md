@@ -58,3 +58,4 @@
 - 05:50 Delivery of `427abe6` succeeded. London prices: PR 128.
 - 06:05 PR 128 merged (`7e5c8ee`).
 - 06:05 Real first collection from an empty folder, three times: PR 129.
+- 06:34 PR 129 merged (`a8aafb8`). Delivery of `7e5c8ee` succeeded.
