@@ -173,10 +173,15 @@ mu = [ tanh(1.6 × score) × 0.11 × (h/90)^0.72
 - Time weighting (240-day half-life) **and** weighting by signal strength
   (`|direction| × intensity × seriousness × source confidence`), without double
   counting the direction.
-- Accuracy shrunk toward the base rate: `(hits + 12 × base_rate) / (n_eff + 12)`.
-- Adjustment bounded to ±0.03 per cycle, weights kept within `[0.05, 0.35]`,
-  then normalized to a sum of **exactly** 1 by the largest remainder method (no
-  residual rounding error).
+- Accuracy compared with **chance for this layer** (ADR-050): a layer that says "up"
+  with a frequency `c` in a market that rises with a frequency `u` is right
+  `u × c + (1 − u) × (1 − c)` of the time without any skill. The accuracy is shrunk
+  toward this value: `(hits + 12 × chance) / (n_eff + 12)`.
+- **Each result counts once**: the adjustment is multiplied by the share of the
+  results that are newer than the last recalibration.
+- Adjustment bounded to ±0.03 per cycle, then normalized to a sum of **exactly** 1
+  by the largest remainder method. The weights stay within `[0.05, 0.35]`, also after
+  this normalization.
 - Each layer exposes `effective_observations`, `brier`, `brier_skill_score`,
   `calibration_error`; the historical `recalibrateWeights(db, options)` contract
   is unchanged and delegates to this implementation.
