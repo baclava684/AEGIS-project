@@ -137,7 +137,7 @@ test('macroGlobal : 8 parseurs zero-key officiels + fetchGlobalMacroBundle paral
   assert.equal(nyf[0].value, 4.35);
 
   const imf = parseImfDataMapperJson({
-    values: { NGDP_RPCH: { USA: { 2024: 2.8, 2025: 2.2 }, EUR: { 2025: 1.1 } } },
+    values: { NGDP_RPCH: { USA: { 2024: 2.8, 2025: 2.2 }, EURO: { 2025: 1.1 } } },
   }, { indicatorCode: 'NGDP_RPCH', indicatorLabel: 'PIB FMI' });
   assert.equal(imf.length, 2);
 

@@ -1,3 +1,5 @@
+import { NOT_A_PROJECTION } from './macroSnapshot.js';
+
 /**
  * Pack de 28 variables macroéconomiques normalisées pour l'algorithme (`pipeline`, `quant`, `/donnees`).
  *
@@ -29,6 +31,17 @@ function wrap(row, kind = 'observed') {
   };
 }
 
+/** Stored signals, those known on the date `asOf` if there is one, without the projections for later years. */
+function readSignals(db, asOf) {
+  const year = String(new Date(asOf ?? Date.now()).getUTCFullYear());
+  return asOf
+    ? db.prepare(`SELECT id, indicator, value, unit, period, source, updated FROM macro_signals WHERE ${NOT_A_PROJECTION} AND julianday(created) <= julianday(?)`).all(year, asOf)
+    : db.prepare(`SELECT id, indicator, value, unit, period, source, updated FROM macro_signals WHERE ${NOT_A_PROJECTION}`).all(year);
+}
+
+/** Growth measured by the World Bank first; without it, the estimate of the IMF. */
+const latestGrowth = (rows, worldBank, imf) => wrap(pickLatest(rows, (r) => worldBank.test(r.id)) || pickLatest(rows, (r) => imf.test(r.id)));
+
 export function buildMacroFeatures(db, { asOf = null } = {}) {
   const hasTable = db?.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='macro_signals'").get();
   if (!hasTable) {
@@ -42,9 +55,7 @@ export function buildMacroFeatures(db, { asOf = null } = {}) {
       features: {},
     };
   }
-  const rows = asOf
-    ? db.prepare('SELECT id, indicator, value, unit, period, source, updated FROM macro_signals WHERE julianday(created) <= julianday(?)').all(asOf)
-    : db.prepare('SELECT id, indicator, value, unit, period, source, updated FROM macro_signals').all();
+  const rows = readSignals(db, asOf);
 
   const eurDfr = wrap(pickLatest(rows, (r) => /^ecb_deposit_rate_/i.test(r.id) || /deposit facility|facilit[eé] de d[eé]p[oô]t/i.test(r.indicator)));
   const eurY10 = wrap(pickLatest(rows, (r) => /^ecb_yield_10y_/i.test(r.id) || (/sovereign yield|rendement souverain/i.test(r.indicator) && /10\s*ans|10Y/i.test(r.indicator))));
@@ -74,8 +85,8 @@ export function buildMacroFeatures(db, { asOf = null } = {}) {
   // Wave 6 : Liquidité USD (NY Fed), croissance (World Bank / IMF), cycle (OCDE), énergie (EIA), risque crypto (CoinGecko)
   const sofr = wrap(pickLatest(rows, (r) => /^nyfed_sofr_/i.test(r.id)));
   const effr = wrap(pickLatest(rows, (r) => /^nyfed_effr_/i.test(r.id)));
-  const gdpEa = wrap(pickLatest(rows, (r) => /^wb_gdp_emu_/i.test(r.id) || /^imf_ngdp_rpch_eur_/i.test(r.id)));
-  const gdpUs = wrap(pickLatest(rows, (r) => /^wb_gdp_usa_/i.test(r.id) || /^imf_ngdp_rpch_usa_/i.test(r.id)));
+  const gdpEa = latestGrowth(rows, /^wb_gdp_emu_/i, /^imf_ngdp_rpch_euro?_/i);
+  const gdpUs = latestGrowth(rows, /^wb_gdp_usa_/i, /^imf_ngdp_rpch_usa_/i);
   // The OECD publishes no indicator for the euro area: this one covers its four major European countries, the United Kingdom included.
   const oecdCliG4e = wrap(pickLatest(rows, (r) => /^oecd_cli_g4e_/i.test(r.id)));
   const wtiUsd = wrap(pickLatest(rows, (r) => /^eia_wti_/i.test(r.id)));
