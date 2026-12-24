@@ -4,8 +4,26 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync, backup } from 'node:sqlite';
+import { Worker } from 'node:worker_threads';
 
-function verifyDatabase(filename) {
+/**
+ * Runs a check of this file in a separate thread, on finished files only, never on the live database.
+ * @param {'verifyDatabase' | 'verifyRestore'} task
+ * @param {...any} args
+ */
+function aside(task, ...args) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./checkWorker.js', import.meta.url), { workerData: { task, args } });
+    worker.once('message', resolve);
+    worker.once('error', reject); // the error of the check itself, with its message
+    worker.once('exit', (code) => reject(new Error(`Check of the backup stopped (${code}).`))); // without effect once it has answered
+  });
+}
+
+/** `verifyRestore` without freezing the server. @param {string} snapshotPath @param {{ expectedMigrations?: string[] | null, tmpRoot?: string }} [options] */
+export const verifyRestoreAside = (snapshotPath, options = {}) => aside('verifyRestore', snapshotPath, options);
+
+export function verifyDatabase(filename) {
   const check = new DatabaseSync(filename, { readOnly: true });
   try {
     const result = check.prepare('PRAGMA integrity_check').get();
@@ -33,7 +51,7 @@ export async function backupDatabase(db, backupDir, { now = new Date() } = {}) {
   try {
     await backup(db, temp);
     fs.chmodSync(temp, 0o600);
-    verifyDatabase(temp);
+    await aside('verifyDatabase', temp);
     fs.renameSync(temp, dest);
     removeTemporary(temp);
     return { created: true, path: dest, bytes: fs.statSync(dest).size, integrity: 'ok' };
