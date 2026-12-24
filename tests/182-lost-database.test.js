@@ -81,3 +81,13 @@ test('Without a folder for the backup, the update is done and the missing backup
   assert.equal(second.db.prepare("SELECT COUNT(*) AS n FROM errors WHERE message = 'No backup before the update of the database'").get().n, 1);
   second.close(); fs.rmSync(h.dir, { recursive: true });
 });
+
+test('Desktop application: a full or unplugged disk is a cause of its own, not a fault of the new version', () => {
+  const main = fs.readFileSync(new URL('../desktop/main.js', import.meta.url), 'utf8');
+  const causes = [...main.slice(main.indexOf('const CAUSES = ['), main.indexOf('];', main.indexOf('const CAUSES = ['))).matchAll(/\[\/(.+?)\/i, '(cause\.\w+)'\]/g)].map(([, source, cause]) => [new RegExp(source, 'i'), cause]);
+  const causeOf = (message) => causes.find(([pattern]) => pattern.test(message))?.[1];
+  // Messages of SQLite and of Node, as they are written on a full disk, a damaged file, a locked one and a folder that cannot be written.
+  assert.deepEqual(['ERR_SQLITE_ERROR disk I/O error', 'ENOSPC: no space left on device, write', 'file is not a database', 'database is locked', 'EACCES: permission denied'].map(causeOf),
+    ['cause.io', 'cause.full', 'cause.corrupt', 'cause.busy', 'cause.denied']);
+  assert.equal(causeOf('Cannot read properties of undefined'), undefined, 'a real fault of a version is still one');
+});

@@ -59,6 +59,8 @@ const logTail = () => {
 /** Causes connues, dites simplement avec quoi faire. Le message technique reste affiché en dessous. */
 const CAUSES = [
   [/not a database|malformed|SQLITE_CORRUPT/i, 'cause.corrupt'], [/SQLITE_BUSY|database is locked/i, 'cause.busy'], [/ENOSPC|disk is full/i, 'cause.full'],
+  // On a full disk, SQLite cannot even create its journal, and only says "disk I/O error".
+  [/disk I\/O error|SQLITE_IOERR|\bEIO\b/i, 'cause.io'],
   [/EACCES|EPERM|EROFS|readonly/i, 'cause.denied'], [/Production configuration refused/i, 'cause.production'],
 ];
 
