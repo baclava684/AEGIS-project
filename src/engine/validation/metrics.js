@@ -268,12 +268,12 @@ export function pairedBlockPermutation(recordsA, recordsB, { metric, blockLength
   const dates = perDate.length;
   if (dates < 4) return { p_value: null, min_p_value: 1, observed_mean_diff: null, blocks: 0, dates, block_length: blockLength, iterations, exact: false };
   const length = Math.max(1, Math.min(Math.floor(blockLength) || 1, dates));
-  const blockMeans = [];
+  // Sums, not means: the last block can be shorter, and each date must weigh the same in the permutations as in the observed mean.
+  const blockSums = [];
   for (let start = 0; start < dates; start += length) {
-    const slice = perDate.slice(start, start + length);
-    blockMeans.push(mean(slice));
+    blockSums.push(perDate.slice(start, start + length).reduce((sum, value) => sum + value, 0));
   }
-  const blocks = blockMeans.length;
+  const blocks = blockSums.length;
   const observed = mean(perDate);
   // Énumération exacte quand le nombre de configurations reste raisonnable.
   const exact = blocks <= 16;
@@ -283,15 +283,15 @@ export function pairedBlockPermutation(recordsA, recordsB, { metric, blockLength
   if (exact) {
     for (let mask = 0; mask < 2 ** blocks; mask += 1) {
       let sum = 0;
-      for (let index = 0; index < blocks; index += 1) sum += (mask >> index) & 1 ? -blockMeans[index] : blockMeans[index];
-      if (Math.abs(sum / blocks) >= Math.abs(observed) - 1e-12) extreme += 1;
+      for (let index = 0; index < blocks; index += 1) sum += (mask >> index) & 1 ? -blockSums[index] : blockSums[index];
+      if (Math.abs(sum / dates) >= Math.abs(observed) - 1e-12) extreme += 1;
       total += 1;
     }
   } else {
     for (let iteration = 0; iteration < iterations; iteration += 1) {
       let sum = 0;
-      for (let index = 0; index < blocks; index += 1) sum += random() < 0.5 ? -blockMeans[index] : blockMeans[index];
-      if (Math.abs(sum / blocks) >= Math.abs(observed) - 1e-12) extreme += 1;
+      for (let index = 0; index < blocks; index += 1) sum += random() < 0.5 ? -blockSums[index] : blockSums[index];
+      if (Math.abs(sum / dates) >= Math.abs(observed) - 1e-12) extreme += 1;
       total += 1;
     }
   }
@@ -333,9 +333,10 @@ export function meanSignFlipTest(series, { blockLength = 1, iterations = 2000, s
     return { p_value: null, min_p_value: 1, observed_mean: n ? round(mean(clean), 6) : null, blocks: 0, observations: n, block_length: blockLength, iterations: 0, exact: false };
   }
   const length = Math.max(1, Math.min(Math.floor(blockLength) || 1, n));
-  const blockMeans = [];
-  for (let start = 0; start < n; start += length) blockMeans.push(mean(clean.slice(start, start + length)));
-  const blocks = blockMeans.length;
+  // Sums, not means: the last block can be shorter, and each date must weigh the same in the permutations as in the observed mean.
+  const blockSums = [];
+  for (let start = 0; start < n; start += length) blockSums.push(clean.slice(start, start + length).reduce((sum, value) => sum + value, 0));
+  const blocks = blockSums.length;
   const observed = mean(clean);
   const exact = blocks <= 16;
   const random = mulberry32(seed);
@@ -344,15 +345,15 @@ export function meanSignFlipTest(series, { blockLength = 1, iterations = 2000, s
   if (exact) {
     for (let mask = 0; mask < 2 ** blocks; mask += 1) {
       let sum = 0;
-      for (let index = 0; index < blocks; index += 1) sum += (mask >> index) & 1 ? -blockMeans[index] : blockMeans[index];
-      if (Math.abs(sum / blocks) >= Math.abs(observed) - 1e-12) extreme += 1;
+      for (let index = 0; index < blocks; index += 1) sum += (mask >> index) & 1 ? -blockSums[index] : blockSums[index];
+      if (Math.abs(sum / n) >= Math.abs(observed) - 1e-12) extreme += 1;
       total += 1;
     }
   } else {
     for (let iteration = 0; iteration < iterations; iteration += 1) {
       let sum = 0;
-      for (let index = 0; index < blocks; index += 1) sum += random() < 0.5 ? -blockMeans[index] : blockMeans[index];
-      if (Math.abs(sum / blocks) >= Math.abs(observed) - 1e-12) extreme += 1;
+      for (let index = 0; index < blocks; index += 1) sum += random() < 0.5 ? -blockSums[index] : blockSums[index];
+      if (Math.abs(sum / n) >= Math.abs(observed) - 1e-12) extreme += 1;
       total += 1;
     }
   }

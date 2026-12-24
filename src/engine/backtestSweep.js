@@ -154,7 +154,7 @@ export function runBacktestSweep(db, allocations, {
 
   // Tests multiples : la meilleure configuration est jugée contre le maximum attendu sous l'hypothèse nulle.
   const best = configs.reduce((top, c) => ((c.metrics.sharpe ?? -Infinity) > (top?.metrics.sharpe ?? -Infinity) ? c : top), null);
-  const deflated = best ? deflatedSharpeRatio(best.returns, { trials: configs.length }) : null;
+  const deflated = best ? deflatedSharpeRatio(best.returns.map((value) => value - rfPerPeriod), { trials: configs.length }) : null;
   let pbo = null;
   if (configs.length >= 2) {
     const n = configs[0].returns.length;

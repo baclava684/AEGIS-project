@@ -24,6 +24,8 @@ import {
 const DAY_MS = 86400000;
 const round = (value, digits = 4) => (Number.isFinite(value) ? Number(value.toFixed(digits)) : null);
 
+const returnsAlong = (path) => path.slice(1).map((value, index) => (path[index] > 0 ? value / path[index] - 1 : null)).filter(Number.isFinite);
+
 /**
  * @param {Object} input
  * @param {string[]} input.dates
@@ -37,6 +39,8 @@ const round = (value, digits = 4) => (Number.isFinite(value) ? Number(value.toFi
  * @param {Object[]} input.fills
  * @param {number} input.initialCash
  * @param {number|null} input.riskFreeRatePct
+ * @param {number} [input.startingEquity] value just before the first date, when the first date is itself a day of results (the test part of a walk-forward): without
+ *   it, a loss of that day is in the total return, but not in the drawdown nor in the volatility
  */
 export function summarizeSimulation({
   dates,
@@ -50,8 +54,10 @@ export function summarizeSimulation({
   fills,
   initialCash,
   riskFreeRatePct = null,
+  startingEquity,
 }) {
-  const returns = equity.slice(1).map((value, index) => (equity[index] > 0 ? value / equity[index] - 1 : null)).filter(Number.isFinite);
+  const path = [startingEquity, ...equity].filter(Number.isFinite);
+  const returns = returnsAlong(path);
   const days = dates.length > 1
     ? Math.round((Date.parse(`${dates.at(-1)}T00:00:00Z`) - Date.parse(`${dates[0]}T00:00:00Z`)) / DAY_MS)
     : 0;
@@ -61,7 +67,7 @@ export function summarizeSimulation({
     : null;
   const dailyVolatility = standardDeviation(returns, { sample: true });
   const volatility = dailyVolatility !== null && returns.length >= 20 ? dailyVolatility * Math.sqrt(252) * 100 : null;
-  const drawdown = maxDrawdown(equity);
+  const drawdown = maxDrawdown(path);
   const annualizable = cagr !== null && Number.isFinite(riskFreeRatePct);
   const rate = { rfPerPeriod: annualizable ? periodicRate(riskFreeRatePct) : 0 };
   const tail = historicalExpectedShortfall(returns, 0.05);
@@ -87,7 +93,7 @@ export function summarizeSimulation({
     value_at_risk_95_daily_pct: tail.value_at_risk === null ? null : round(tail.value_at_risk * 100),
     expected_shortfall_95_daily_pct: tail.expected_shortfall === null ? null : round(tail.expected_shortfall * 100),
     omega_ratio: omegaRatio(returns, 0),
-    ulcer_index_pct: equity.length ? round(ulcerIndex(equity)) : null,
+    ulcer_index_pct: equity.length ? round(ulcerIndex(path)) : null,
     positive_days_pct: returns.length ? round(returns.filter((value) => value > 0).length / returns.length * 100, 2) : null,
     average_exposure_pct: exposures.length ? round(mean(exposures) * 100, 2) : null,
     average_cash_pct: cashRatios.length ? round(mean(cashRatios) * 100, 2) : null,

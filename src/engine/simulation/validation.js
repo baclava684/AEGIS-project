@@ -128,6 +128,7 @@ function metricsForDaily(daily, initialCash, orders = [], fills = [], riskFreeRa
     orders,
     fills,
     initialCash,
+    startingEquity: initialCash,
     riskFreeRatePct,
   });
 }
