@@ -23,7 +23,7 @@
 
 ## Current phase
 
-Thirteenth cycle. `main` is at `37339a7`.
+Thirteenth cycle. `main` is at `b9b4471`.
 
 - **Waiting for the owner, never merge without an answer:** PR 115 (removes old copies of the notes) and PR 120 (stock splits: accounts of the simulation, migration 041). The owner merged PR 114 on 24 December at 03:41: no forecast while the notes folder is missing. Also useful to know: does the AMF source work on their computer?
 - Never run the browser checks and the full test suite at the same time: three tests fail from the load alone.

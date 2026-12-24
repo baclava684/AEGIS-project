@@ -1,7 +1,7 @@
 # Next actions of the mission
 
 1. PR 115 and PR 120: wait for the owner. Before a merge: merge `main` into the branch, and every check again.
-2. PR 122: merge when every CI job is green (`merge.sh 122 improvement/reliability-stopped-stock`), then check the delivery.
+2. Check that the delivery of `b9b4471` succeeded.
 3. Discover: price alerts after a split (once PR 120 is decided); a purchase of a listed company by another, paid in shares; the first hours of a new user without demo data.
 4. TD-020, low priority: an ADR for the owner.
 
