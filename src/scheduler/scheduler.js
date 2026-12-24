@@ -294,9 +294,12 @@ export class JobScheduler {
         if (!this.discord.exportPath && !this.discord.botToken) {
           details.note = 'No Discord source configured (DISCORD_EXPORT_PATH / DISCORD_BOT_TOKEN).';
         }
-        details.resolution = resolveDueDiscordForecasts(this.db, { timezone: this.timezone });
-        rows += details.resolution.resolved;
-        if (details.resolution.skipped) degraded = true;
+        const { pending, ...resolution } = resolveDueDiscordForecasts(this.db, { timezone: this.timezone });
+        const now = new Date();
+        const late = pending.filter((row) => this.#closeExpectedAt(row) <= now);
+        Object.assign(details, { resolution, pending: late });
+        rows += resolution.resolved;
+        if (late.length) degraded = true;
         return { rows, degraded, details };
       },
       forecast_run: async () => {
@@ -313,7 +316,7 @@ export class JobScheduler {
         const { rows, degraded, failed, stopped, missingLayers } = await this.#analyzeFollowed('llm_analyze');
         if (llmProviders.length > 0 && this.pipeline.llm) {
           const llmHealth = this.pipeline.llm.getHealth();
-          llmDegraded = llmHealth.overall !== 'ok';
+          llmDegraded = llmHealth.sourcesDown.length > 0; // a provider kept in reserve and never needed is not a failure
         }
         return { rows, degraded: degraded || llmDegraded, details: { tickers: rows, failed_tickers: failed, stopped_tickers: stopped, missing_layers: missingLayers, llm_providers: llmProviders, sources_down: llmDegraded ? this.pipeline.llm.getHealth().sourcesDown : [] } };
       },
