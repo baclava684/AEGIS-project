@@ -1,7 +1,7 @@
 # ADR-041 — Stock splits: prices, simulated portfolio and forecasts change together
 
 - **Date**: 2026-12-24
-- **Status**: proposed, for the owner to decide
+- **Status**: accepted, in force since 2026-12-24 (PR 120)
 
 ## Context
 

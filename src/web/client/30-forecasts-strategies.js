@@ -102,7 +102,7 @@
   }
 
   async function renderPrevisions() {
-    const [data, validation] = await Promise.all([api('/api/v1/forecasts?limit=200'), api('/api/v1/model/validation').catch(() => ({ validation: null }))]);
+    const [data, validation] = await Promise.all([api('/api/v1/forecasts?limit=200&view=list'), api('/api/v1/model/validation').catch(() => ({ validation: null }))]);
     const sc = data.scorecard;
     root.innerHTML = `
       <div style="display:grid;gap:20px;">
