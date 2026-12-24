@@ -15,10 +15,29 @@ export const COMPANY_INDEX_ID = 'index_entreprises';
 const CITED_FORECASTS = 3;
 
 /**
- * Forecasts already issued on that day, latest first. A later one has read the news and does not have to be reviewed for it; citing it too
- * would write every past note again at each new forecast.
+ * Forecasts already issued on that day, among a list sorted latest first. A later one has read the news and does not have to be reviewed for it; citing it too would write
+ * every past note again at each new forecast.
  */
-const issuedBy = (forecasts, date) => forecasts.filter((f) => f.issued_at.slice(0, 10) <= String(date).slice(0, 10));
+function issuedBy(sorted, date, count) {
+  const day = String(date).slice(0, 10);
+  let [low, high] = [0, sorted.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (sorted[middle].issued_at.slice(0, 10) <= day) high = middle; else low = middle + 1;
+  }
+  return sorted.slice(low, low + count);
+}
+
+/** Open forecasts of each stock, latest first: thousands of news items look for theirs. */
+function openForecasts(forecasts) {
+  const open = new Map();
+  for (const forecast of forecasts) {
+    if (forecast.status !== 'open') continue;
+    if (!open.has(forecast.ticker)) open.set(forecast.ticker, []);
+    open.get(forecast.ticker).push(forecast);
+  }
+  return open;
+}
 
 /** Lit en une fois les lignes à écrire. */
 export function readVaultSource(db, timezone) {
@@ -202,10 +221,12 @@ function* macroNotes({ macros, sectors }) {
 
 /** Actualités (09_Actualites) avec propagation graphe → entreprises → secteurs → prévisions ouvertes → stratégies. */
 function* newsNotes({ newsList, forecasts, strategies, sectors }) {
+  const open = openForecasts(forecasts);
   for (const n of newsList) {
     const nTickers = JSON.parse(n.tickers_json || '[]');
     const nSectors = JSON.parse(n.sectors_json || '[]');
-    const impactedFcs = issuedBy(forecasts, n.date).filter((f) => f.status === 'open' && nTickers.includes(f.ticker)).slice(0, CITED_FORECASTS);
+    const impactedFcs = [...new Set(nTickers)].flatMap((ticker) => issuedBy(open.get(ticker) ?? [], n.date, CITED_FORECASTS))
+      .sort((a, b) => (a.issued_at < b.issued_at ? 1 : a.issued_at > b.issued_at ? -1 : 0)).slice(0, CITED_FORECASTS);
     const impactedStrats = strategies.filter((s) => {
       const secs = JSON.parse(s.sectors_json || '[]');
       return secs.some((sec) => nSectors.includes(sec));
@@ -420,7 +441,7 @@ function* reportNotes({ reports, forecasts }) {
       type: 'weekly_report',
       filename: `RAPPORT--${rep.week_iso}.md`,
       status: rep.status,
-      links: issuedBy(forecasts, rep.published_at).slice(0, 5).map((f) => f.id),
+      links: issuedBy(forecasts, rep.published_at, 5).map((f) => f.id),
       tags: ['rapport-hebdo', rep.week_iso],
       autoBody: rep.markdown,
     };
