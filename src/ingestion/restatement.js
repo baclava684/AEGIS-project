@@ -1,0 +1,48 @@
+/**
+ * Past prices changed by the provider, as after a split. Writing only the last month would leave a false fall, or a false rise, where the new prices meet the
+ * old ones (ADR-041).
+ */
+import { persistQuoteHistory } from './quoteHistory.js';
+import { recordSplit, splitsBehind } from '../engine/stockSplits.js';
+import { applySplitToPortfolio } from '../paper/splits.js';
+
+const DAYS_COMPARED = 3;
+
+/**
+ * The oldest days in common decide: they all moved, by the same factor. Different roundings do not reach 1 %.
+ * @param {Array<{ date: string, close: number }>} bars
+ * @returns {{ factor: number, on: string } | null} `on`: last of the days compared
+ */
+export function measureRestatement(db, ticker, bars) {
+  const stored = db.prepare("SELECT close FROM quotes_daily WHERE ticker = ? AND date = ? AND close > 0 AND source NOT LIKE 'seed:%'");
+  const factors = [];
+  let on = null;
+  for (const bar of [...bars].sort((a, b) => a.date.localeCompare(b.date))) {
+    const row = stored.get(ticker, bar.date);
+    if (!row) continue;
+    factors.push(bar.close / row.close);
+    on = bar.date;
+    if (factors.length === DAYS_COMPARED) break;
+  }
+  const moved = factors.length === DAYS_COMPARED && factors.every((f) => Math.abs(f - 1) > 0.01 && Math.abs(f / factors[0] - 1) < 0.005);
+  return moved ? { factor: factors[0], on } : null;
+}
+
+/**
+ * Replaces the prices, records the splits that explain the change, and applies them to the simulated portfolio: all of it, or nothing.
+ * @param {{ bars: Array<{ date: string, close: number }>, splits?: Array<{ date: string, ratio: number }>, provider?: string }} history whole history
+ * @param {{ factor: number, on: string }} restatement
+ */
+export function persistRestatedHistory(db, ticker, history, { factor, on }, { now = new Date() } = {}) {
+  const at = now.toISOString();
+  const splits = splitsBehind(factor, history.splits, on) || [];
+  const applied = [];
+  const result = persistQuoteHistory(db, history.bars, { now, alsoWrite: () => {
+    for (const { date, ratio } of splits) {
+      if (!recordSplit(db, { ticker, date, ratio, source: `quotes_history:${history.provider || 'unknown'}`, at })) continue;
+      const price = history.bars.find((bar) => bar.date >= date)?.close ?? history.bars.at(-1).close;
+      applied.push({ date, ratio, portfolio: applySplitToPortfolio(db, { ticker, exDate: date, ratio, price, at }) });
+    }
+  } });
+  return { ...result, splits: applied };
+}

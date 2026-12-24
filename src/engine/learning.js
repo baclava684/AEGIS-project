@@ -13,6 +13,7 @@ import {
 import { summarizeBinaryCalibration } from './calibration.js';
 import { recalibrateLayerWeights } from './recalibration.js';
 import { forecastError } from './forecastError.js';
+import { priceInSharesOf } from './stockSplits.js';
 
 async function replayForecastLessons(db, vault, forecastId) {
   if (!vault || vault.db !== db || typeof vault.replayQueue !== 'function') return false;
@@ -28,16 +29,17 @@ async function replayForecastLessons(db, vault, forecastId) {
  * L'écriture distante a lieu après COMMIT et peut être rejouée sans doubler la leçon.
  */
 export async function resolveForecast(db, vault, forecastId, outcomePrice, { resolvedAt = new Date().toISOString(), quoteDate = null, quoteSource = null, quoteVerifiedAt = null, quoteVerification = null, timezone = 'Europe/Paris' } = {}) {
-  const price = assertOutcomePrice(outcomePrice);
+  const givenPrice = assertOutcomePrice(outcomePrice);
   const fc = db.prepare('SELECT * FROM forecasts WHERE id = ?').get(forecastId);
   if (!fc) throw httpError(404, `Forecast not found: ${forecastId}`);
+  const price = priceInSharesOf(db, fc.ticker, fc.issued_at, givenPrice);
   if (fc.status !== 'open') {
     const vaultQueued = await replayForecastLessons(db, vault, forecastId);
     const outcomeVerified = hasVerifiedOutcome(fc, { timezone });
     return {
       forecast_id: forecastId, outcome_price: fc.outcome_price,
       outcome_quote_date: fc.outcome_quote_date ?? null, outcome_quote_source: fc.outcome_quote_source ?? null,
-      outcome_verified: outcomeVerified, requested_outcome_price: price,
+      outcome_verified: outcomeVerified, requested_outcome_price: givenPrice,
       error_pct: fc.error_pct, direction_correct: fc.direction_correct === null ? null : Boolean(fc.direction_correct),
       in_band: fc.in_band === null ? null : Boolean(fc.in_band), brier: outcomeVerified ? fc.brier : null,
       lesson: null, vault_queued: vaultQueued, already_resolved: true,
