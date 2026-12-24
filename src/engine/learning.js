@@ -14,6 +14,8 @@ import { summarizeBinaryCalibration } from './calibration.js';
 import { recalibrateLayerWeights } from './recalibration.js';
 import { forecastError } from './forecastError.js';
 import { priceInSharesOf } from './stockSplits.js';
+import { partAtFault } from './partAtFault.js';
+import { readable } from './readable.js';
 
 async function replayForecastLessons(db, vault, forecastId) {
   if (!vault || vault.db !== db || typeof vault.replayQueue !== 'function') return false;
@@ -22,6 +24,11 @@ async function replayForecastLessons(db, vault, forecastId) {
   for (const row of pending) await vault.replayQueue({ noteId: row.note_id });
   return Boolean(db.prepare(`SELECT 1 FROM vault_queue q JOIN lessons l ON l.id = q.note_id
     WHERE l.trigger_forecast = ? LIMIT 1`).get(forecastId));
+}
+
+function misled(fault, part) {
+  if (fault.key === 'no_part') return 'No part of the forecast pointed the wrong way: the move was larger than expected';
+  return `What misled it most: ${part}${fault.direction === null ? '' : `, a layer that pointed ${fault.direction > 0 ? 'up' : 'down'}`}`;
 }
 
 /**
@@ -62,31 +69,26 @@ export async function resolveForecast(db, vault, forecastId, outcomePrice, { res
   let lesson = null;
   let note = null;
   if (verified && (Math.abs(errorPct) > 10 || directionCorrect === 0)) {
-    const drivers = JSON.parse(fc.drivers_json || '[]');
-    const actualSign = actualMove >= 0 ? 1 : -1;
-    let worst = drivers[0] || { layer: 'fondamentaux', direction: 0, weight: 0.25 };
-    let worstPenalty = -Infinity;
-    for (const d of drivers) {
-      const penalty = Math.sign(d.direction || 0) !== actualSign ? Math.abs((d.direction || 0) * (d.weight || 0.1)) : 0;
-      if (penalty > worstPenalty) { worstPenalty = penalty; worst = d; }
-    }
+    const fault = partAtFault(fc, price);
+    const isLayer = fault.direction !== null;
+    const part = displayValue(fault.key);
     const errorType = directionCorrect === 0 ? 'direction_fausse' : 'amplitude_hors_cible';
     const suffix = crypto.createHash('sha256').update(forecastId).digest('hex').slice(0, 12);
     const lessonId = `lesson_${resolvedAt.slice(0, 10)}_${slugify(fc.ticker)}_${suffix}`;
     lesson = {
       id: lessonId, date: resolvedAt.slice(0, 10), ticker: fc.ticker, trigger_forecast: forecastId,
-      responsible_layer: worst.layer, error_type: errorType, error_pct: errorPct,
-      description: `${errorPct}% gap on ${fc.ticker} (actual ${price} vs P50 ${fc.p50}, direction ${directionCorrect ? 'correct' : 'wrong'}). Layer mainly at fault: ${worst.layer} (predicted direction ${worst.direction}).`,
-      policy_change: `Closer monitoring of layer ${worst.layer}; eligible for bounded recalibration at the next weekly cycle (if n ≥ 30).`,
+      responsible_layer: fault.key, error_type: errorType, error_pct: errorPct,
+      description: `${errorPct}% gap on ${fc.ticker} (actual ${readable(price)} vs P50 ${readable(fc.p50)}, direction ${directionCorrect ? 'correct' : 'wrong'}). ${misled(fault, part)}.`,
+      policy_change: isLayer ? `Closer monitoring of layer ${part}; eligible for bounded recalibration at the next weekly cycle (if n ≥ 30).` : 'No layer of information to correct.',
     };
     note = {
       id: lesson.id, type: 'lesson', ticker: fc.ticker,
       filename: `LESSON--${lesson.date}--${slugify(fc.ticker)}-${suffix}.md`, status: 'open',
-      links: [fc.ticker, forecastId], tags: ['apprentissage', worst.layer, errorType],
+      links: [fc.ticker, forecastId], tags: ['apprentissage', fault.key, errorType],
       source: { name: 'learning-engine', url: null, retrieved_at: resolvedAt },
       autoBody: `# Lesson — ${fc.ticker} (${lesson.date})
 - Triggering forecast: [[${forecastId}]]
-- Responsible layer: **${worst.layer}** · Type: **${errorType}** (${errorPct}%)
+- Part at fault: **${part}** · Type: **${errorType}** (${errorPct}%)
 - Finding: ${lesson.description}
 - Action: ${lesson.policy_change}`,
     };

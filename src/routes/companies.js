@@ -194,7 +194,7 @@ export async function handle(c) {
     const forecasts = db.prepare('SELECT * FROM forecasts WHERE ticker = ? AND julianday(issued_at) <= julianday(?) ORDER BY julianday(issued_at) DESC LIMIT 10').all(ticker, now.toISOString())
       .map((f) => publicForecast(f));
     const recommendations = db.prepare('SELECT * FROM recommendations WHERE ticker = ? AND julianday(created) <= julianday(?) ORDER BY julianday(created) DESC LIMIT 10').all(ticker, now.toISOString());
-    const lessons = db.prepare('SELECT * FROM lessons WHERE ticker = ? ORDER BY date DESC').all(ticker);
+    const lessons = db.prepare('SELECT * FROM lessons WHERE ticker = ? ORDER BY date DESC, id DESC LIMIT 10').all(ticker);
     const vault_context = await notesOf(ctx.vault, ticker, canReadPrivate(req, 'read:vault'));
     return sendJson(res, 200, { company, quotes, earnings, dividends, forecasts, recommendations, lessons, vault_context, intelligence: /^[A-Za-z0-9.^_-]{1,24}$/.test(ticker) ? crossReference(db, ticker, { asOf: today }) : null });
   }
