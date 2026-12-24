@@ -64,7 +64,7 @@ export function buildHealthPayload(ctx) {
 
   let status = 'ok';
   if (!dbOk || !vault.available) status = 'down';
-  else if ((ctx.bootstrapStatus && ctx.bootstrapStatus !== 'ready') || sources.overall !== 'ok' || llmHealth.overall === 'down' || unverifiedLegacy || vault.pending_writes > 0 || vault.integrity !== 'ok' || jobsWithIssues.length > 0 ||
+  else if (vault.missing || (ctx.bootstrapStatus && ctx.bootstrapStatus !== 'ready') || sources.overall !== 'ok' || llmHealth.overall === 'down' || unverifiedLegacy || vault.pending_writes > 0 || vault.integrity !== 'ok' || jobsWithIssues.length > 0 ||
     (ctx.config.appEnv === 'production' && scheduler !== 'running')) status = 'degraded';
 
   return {
