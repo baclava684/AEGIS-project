@@ -26,6 +26,7 @@ import {
   trendRegression,
   winsorize,
 } from './statistics.js';
+import { isCivilDate } from '../civilDate.js';
 
 export const FORECAST_MODEL = Object.freeze({
   name: 'aegis-robust-logreturn',
@@ -36,16 +37,10 @@ export const FORECAST_MODEL = Object.freeze({
 
 const DAY_MS = 86400000;
 
-function validDate(value) {
-  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-    Number.isFinite(Date.parse(`${value}T00:00:00Z`)) &&
-    new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
-}
-
 function deduplicateQuotes(quotes) {
   const byDate = new Map();
   for (const quote of quotes || []) {
-    if (!quote || !validDate(quote.date) || !Number.isFinite(quote.close) || quote.close <= 0) continue;
+    if (!quote || !isCivilDate(quote.date) || !Number.isFinite(quote.close) || quote.close <= 0) continue;
     byDate.set(quote.date, { ...quote });
   }
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));

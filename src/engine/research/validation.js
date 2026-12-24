@@ -1,5 +1,6 @@
 import { median } from '../statistics.js';
 import { hacMeanTest, numericMean, pearsonCorrelation, sampleStandardDeviation } from './statistics.js';
+import { isCivilDate } from '../../civilDate.js';
 
 function clamp(value, lower, upper) {
   return Math.max(lower, Math.min(upper, value));
@@ -7,12 +8,6 @@ function clamp(value, lower, upper) {
 
 function validClose(value) {
   return Number.isFinite(Number(value)) && Number(value) > 0;
-}
-
-function validCivilDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const timestamp = Date.parse(`${value}T00:00:00Z`);
-  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
 }
 
 /** Alignement du feature au close t avec la cible log(C_(t+h)/C_t). */
@@ -23,7 +18,7 @@ export function buildForwardReturnSamples(bars, horizon, { stride = horizon } = 
   }
   for (let index = 0; index < bars.length; index += 1) {
     const date = bars[index]?.date;
-    if (!validCivilDate(date)) throw new RangeError(`Invalid bar date at index ${index}: expected YYYY-MM-DD.`);
+    if (!isCivilDate(date)) throw new RangeError(`Invalid bar date at index ${index}: expected YYYY-MM-DD.`);
     if (index > 0 && date <= bars[index - 1].date) {
       throw new RangeError(`Bar series not chronological or duplicate date at index ${index}.`);
     }
