@@ -135,12 +135,16 @@ test('Scheduler : start() arme les 30 jobs sur leur prochaine échéance, exécu
       specs: [{ name: 'healthcheck', schedule: { everyMs: 20 }, timeoutMs: 2_000, window: 'test', retries: 1 }],
     });
     fast.start();
-    await new Promise((resolve) => setTimeout(resolve, 140));
+    // As long as it takes on a busy computer: a fixed wait of 140 ms was not always enough for a second run.
+    const count = (table) => db.prepare(`SELECT COUNT(*) AS c FROM ${table} WHERE job = 'healthcheck'`).get().c;
+    const until = async (done) => { for (const end = Date.now() + 10_000; !done() && Date.now() < end;) await new Promise((resolve) => setTimeout(resolve, 10)); };
+    await until(() => count('job_runs') >= 2);
     assert.ok(fast.timers.length <= 1, 'les timers déclenchés ne s’accumulent pas');
     fast.stop();
-    const runs = db.prepare("SELECT COUNT(*) AS c FROM job_runs WHERE job = 'healthcheck'").get().c;
+    await until(() => count('job_locks') === 0); // a run may have been going on
+    const runs = count('job_runs');
     assert.ok(runs >= 2, `le job doit s'être exécuté plusieurs fois (${runs})`);
-    assert.equal(db.prepare("SELECT COUNT(*) AS c FROM job_locks WHERE job = 'healthcheck'").get().c, 0, 'verrou libéré');
+    assert.equal(count('job_locks'), 0, 'verrou libéré');
 
     // runJob() fonctionne même hors fenêtre (déclenchement manuel)
     const manual = await scheduler.runJob('ingest_quotes');
