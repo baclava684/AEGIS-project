@@ -51,3 +51,4 @@
 | Reliability | A database read by another program at start-up: wait instead of stopping | 8 failed starts of 40 → 0 of 80 | 119 |
 | Quantitative | Stock splits: prices, shares and judging of forecasts change together (ADR-041) | Split of 4 for 1: false loss of 2,570 EUR → none; band of the next forecasts −64/+83 % → −10/+9 % | 120 (open) |
 | Security | Access rights of every documented route that writes, tested without a key and with a read-only key | No flaw found; two routes broken on purpose were reported | 121 |
+| Reliability | A stock that stops trading: recognised, said, no more forecasts, no more delay for the others; the whole watchlist can be paused | Four months simulated: 18 forecasts → 2; orders of the other stocks three sessions late → on time | 122 (open) |

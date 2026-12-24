@@ -43,3 +43,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/quant-stock-splits` (120) | `2e8710c` | 1132: **1 failed** (a negative price got 404 instead of 400), corrected | 24/24 |
 | the same, corrected | `898f8c0` | 1132: 1131 pass, 1 skipped | 24/24 |
 | `improvement/testing-access-rights` (121) | `1c29a84` | 1121: 1120 pass, 1 skipped | not run: no application code |
+| `improvement/reliability-stopped-stock` (122) | `ebc4c85` | 1127: 1126 pass, 1 skipped | 24/24 |

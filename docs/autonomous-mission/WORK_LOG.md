@@ -47,3 +47,4 @@
 - 03:35 What happens when a stock splits: false loss, false fall, forecasts misjudged. On the way: sessions missing for ever after an absence (PR 118, merged), start-up stopped by a locked database (PR 119, merged). Splits: PR 120, for the owner. The owner merged PR 114 at 03:41.
 - 04:11 Deliveries up to `12c8e09` succeeded. PR 120 green on every CI job, left for the owner. Access rights checked on 146 routes: no flaw, PR 121.
 - 04:21 PR 121 merged (`37339a7`).
+- 04:22 A stock that stops trading, simulated for four months: PR 122.

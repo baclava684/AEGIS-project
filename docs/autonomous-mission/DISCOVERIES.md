@@ -87,3 +87,12 @@ A delivery took 19 minutes instead of 4: downloading Chromium lasted 17 minutes 
 ### Access rights, every documented route called
 
 146 routes, without a key, with a read-only key, and with the key of another analyst: no flaw. 50 routes can be read without a key, which `SECURITY.md` documents. Kept as a test in PR 121. First attempt misleading: with an identifier of the wrong shape, ten routes answered 404 or 400 before looking at the key.
+
+### A followed stock that stops trading, simulated for four months
+
+- One dead stock kept the whole simulated portfolio three sessions late (`max_data_age_sessions`), for ever.
+- A forecast was published every evening from the price of 31 August, as if it were of the day.
+- The page that pauses a stock showed 40 stocks by symbol out of 505.
+- With a clock that is late, a stock without a past price prevented AEGIS from starting.
+
+Rejected: recognising it by the age of the price. After holidays with AEGIS off, or when the provider is down, every stock would have "stopped". The other stocks are the reference.
