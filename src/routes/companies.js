@@ -49,6 +49,13 @@ function withoutNotes(context) {
   return { ...Object.fromEntries(Object.entries(context).map(([key, value]) => [key, Array.isArray(value) ? value.map(strip) : value])), vault_path: null };
 }
 
+/** First day of a chart, counted from the last price and not from today: a delisted stock, or a computer switched off for months, would have an empty chart. */
+function rangeStart(db, ticker, days, today) {
+  if (days === null) return '0000-01-01';
+  const last = db.prepare('SELECT MAX(date) AS d FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0').get(ticker, today).d ?? today;
+  return new Date(Date.parse(`${last}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
+}
+
 /** Sociétés, aperçu global, historique OHLCV, graphiques et déclenchement de l’analyse. */
 export async function handle(c) {
   const { req, res, method, pathname, urlObj, ctx, db, config, security, authorizeWrite, canReadPrivate } = c;
@@ -145,7 +152,7 @@ export async function handle(c) {
     if (!Object.hasOwn(RANGE_DAYS, range)) return sendJson(res, 400, { error: 'range must be 3m, 6m, 1y, 3y, 5y or max.' });
     const quoteToday = marketDate(new Date(), marketSchedule(ticker)?.timezone || config.timezone);
     const days = RANGE_DAYS[range];
-    const from = days === null ? '0000-01-01' : new Date(Date.parse(`${quoteToday}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
+    const from = rangeStart(db, ticker, days, quoteToday);
     // Valeurs inconnues conservées à null (jamais 0) ; bornées à 10 000 barres.
     const bars = db.prepare(`SELECT date, open, high, low, close, volume, adj_close, source FROM quotes_daily
       WHERE ticker = ? AND date >= ? AND date <= ? AND close IS NOT NULL AND close > 0 ORDER BY date ASC LIMIT 10000`).all(ticker, from, quoteToday)
