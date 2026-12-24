@@ -74,7 +74,7 @@ export function needsInitialLoad(db) {
 const CATCH_UP_DELAY_MS = 30_000;
 
 /**
- * Once AEGIS is ready: the first collection of a new installation, or the jobs missed while it was off (ADR-042).
+ * Once AEGIS is ready: the first collection of a new installation, or the jobs missed while it was off or asleep (ADR-042).
  * @param {{ db: any, scheduler: any, config: any, logger: any }} ctx
  */
 export function startBackgroundWork({ db, scheduler, config, logger }, { delayMs = CATCH_UP_DELAY_MS } = {}) {
@@ -84,15 +84,22 @@ export function startBackgroundWork({ db, scheduler, config, logger }, { delayMs
       .then((summary) => logger.info(`${label} finished`, { job: 'initial_load', context: { summary } }))
       .catch(() => logger.warn(`${label} interrupted`, { job: 'initial_load', errorClass: 'transient' }));
   };
+  let waiting = null;
+  const catchUp = () => {
+    waiting ??= new Promise((resolve) => {
+      setTimeout(() => {
+        waiting = null;
+        const jobs = scheduler.running && !scheduler.sequence ? missedJobs(scheduler) : [];
+        resolve(jobs.length ? run('Catching up on missed jobs', { jobs, missed: true }) : undefined);
+      }, delayMs).unref();
+    });
+    return waiting;
+  };
+  const allowed = config.catchUpMissedJobs && !isDemoSnapshot(db);
+  if (allowed) scheduler.onMissed = catchUp; // the same after a sleep, once the network has had time to come back
   // Base réelle sans aucun cours : première collecte complète en arrière-plan (le serveur répond déjà).
   if (config.enableLiveFetch && needsInitialLoad(db)) return run('First real collection', { first: true });
-  if (!config.catchUpMissedJobs || isDemoSnapshot(db)) return Promise.resolve();
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      const jobs = scheduler.running ? missedJobs(scheduler) : [];
-      resolve(jobs.length ? run('Catching up on missed jobs', { jobs, missed: true }) : undefined);
-    }, delayMs).unref();
-  });
+  return allowed ? catchUp() : Promise.resolve();
 }
 
 export async function runInitialLoad(scheduler, { logger = null, jobs = INITIAL_LOAD_JOBS, onStep = null, first = false, missed = false } = {}) {
