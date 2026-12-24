@@ -123,3 +123,27 @@ test('API assistant : 401, isolation, propositions vérifiées, confirmation obl
   assert.equal(typeof outcome.result.decision, 'string');
   assert.ok(app.ctx.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action LIKE 'assistant_%'").get().n >= 6);
 });
+
+test('Assistant : une conversation se supprime, par sa clé seulement, et libère une place', async () => {
+  const { ctx, call, close } = await startApp();
+  try {
+    const [mine, other] = ['a', 'b'].map((name) => ctx.security.createApiKey({ name, scopes: ['read:data', 'write:analyses'] }).key);
+    const reader = ctx.security.createApiKey({ name: 'r', scopes: ['read:data'] }).key;
+    const create = () => call('POST', '/api/v1/assistant/conversations', mine, { title: 'x' });
+    const { id } = (await create()).body.conversation;
+    const url = `/api/v1/assistant/conversations/${id}`;
+    const { conversation } = (await call('POST', `${url}/messages`, mine, { text: 'Stratégie prudente momentum' })).body;
+    const [action] = conversation.actions;
+    assert.equal((await call('POST', `/api/v1/assistant/actions/${action.id}/confirm`, mine, {})).body.action.status, 'executed');
+    const strategies = ctx.db.prepare('SELECT COUNT(*) AS n FROM strategies').get().n;
+    assert.deepEqual([(await call('DELETE', url)).status, (await call('DELETE', url, reader)).status, (await call('DELETE', url, other)).status], [401, 403, 404]);
+    const copy = ctx.db.prepare("INSERT INTO assistant_conversations SELECT ?, owner_key_id, 'y', created_at, updated_at FROM assistant_conversations WHERE id = ?");
+    for (let i = 1; i < 200; i += 1) copy.run(`cnv_${String(i).padStart(16, '0')}`, id);
+    assert.equal((await create()).status, 409);
+    assert.deepEqual((await call('DELETE', url, mine)).body, { deleted: id });
+    assert.deepEqual([(await call('GET', url, mine)).status, (await call('DELETE', url, mine)).status, (await create()).status], [404, 404, 201]);
+    for (const table of ['assistant_messages', 'assistant_actions']) assert.equal(ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE conversation_id = ?`).get(id).n, 0, table);
+    assert.equal(ctx.db.prepare('SELECT COUNT(*) AS n FROM strategies').get().n, strategies, 'the strategy already saved stays');
+    assert.equal(ctx.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'assistant_conversation_delete' AND resource = ?").get(id).n, 1);
+  } finally { await close(); }
+});

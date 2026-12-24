@@ -174,11 +174,17 @@ function conversationRow(db, ownerKeyId, id) {
 export function createConversation(db, ownerKeyId, { title } = {}, { now = new Date() } = {}) {
   const clean = typeof title === 'string' && title.trim() ? title.trim().slice(0, 120) : 'New idea';
   const count = db.prepare('SELECT COUNT(*) AS n FROM assistant_conversations WHERE owner_key_id = ?').get(ownerKeyId).n;
-  if (count >= 200) throw httpError(409, 'Limit of 200 conversations reached.');
+  if (count >= 200) throw httpError(409, 'Limit of 200 conversations reached: delete one to start another.');
   const id = `cnv_${crypto.randomBytes(8).toString('hex')}`;
   const ts = now.toISOString();
   db.prepare('INSERT INTO assistant_conversations (id, owner_key_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run(id, ownerKeyId, clean, ts, ts);
   return { id, title: clean, created_at: ts, updated_at: ts };
+}
+
+/** Its messages, proposed actions and imported message go with it; what a confirmed action created (strategy, experiment) stays. */
+export function deleteConversation(db, ownerKeyId, id) {
+  conversationRow(db, ownerKeyId, id);
+  db.prepare('DELETE FROM assistant_conversations WHERE id = ? AND owner_key_id = ?').run(String(id), ownerKeyId);
 }
 
 export function listConversations(db, ownerKeyId) {
