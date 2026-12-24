@@ -24,7 +24,7 @@ import { fetchPolygonQuote, fetchEiaEnergyMacro } from './extraMarketAdapters.js
  * Les parseurs sont purs et testés sur fixtures : aucune dépendance réseau dans les tests.
  */
 import crypto from 'node:crypto';
-import { isValidCivilDate } from '../engine/marketQuotes.js';
+import { isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { createInsiderAdapter } from './insider.js';
 import { fetchAmfPublications } from './amf.js';
 import { fetchMacroSeries } from './macroSeries.js';
@@ -101,10 +101,10 @@ function countWords(text, words) {
   return count;
 }
 
-/** `AIR.PA` -> `air.fr` (convention Stooq pour Euronext). */
+/** `AIR.PA` -> `air.fr` (convention Stooq pour Euronext), `AAPL` -> `aapl.us`, as for the history (`stooqHistorySymbol`). An index (`^SPX`) has no suffix. */
 export function stooqSymbol(ticker) {
   const [code, market] = String(ticker || '').split('.');
-  const suffix = market ? STOOQ_SUFFIX[market.toUpperCase()] : null;
+  const suffix = market ? STOOQ_SUFFIX[market.toUpperCase()] : /^[A-Z]/i.test(code) && 'us';
   return suffix ? `${code.toLowerCase()}.${suffix}` : code.toLowerCase();
 }
 
@@ -415,8 +415,8 @@ export function normalizeEarnings(rows) {
 }
 
 /**
- * Cours Financial Modeling Prep : `/quote` renvoie un tableau contenant
- * `price`, `date`, `open`, `high`, `low`, `volume` et `changesPercentage`.
+ * Cours Financial Modeling Prep : `/quote` renvoie un tableau contenant `price`, `open`, `volume`, et `date`, `high`, `low` (ancienne API) ou
+ * `timestamp` (secondes), `dayHigh`, `dayLow` (API `/stable`, celle qui est configurée). La date est celle de la place.
  * Le marché de listing peut différer du code ticker d’origine ; la cotation n’est pas attestée de clôture.
  */
 export function parseFmpQuote(payload, ticker, sourceName = 'quotes_primary') {
@@ -428,15 +428,16 @@ export function parseFmpQuote(payload, ticker, sourceName = 'quotes_primary') {
   if (!row || typeof row !== 'object') throw new Error(`No price data for ${ticker}`);
   const close = numOrNull(row.price ?? row.close ?? row.regularMarketPrice);
   const rawDate = String(row.date ?? '');
-  const epochDate = row.date ? '' : (row.regularMarketTime ? new Date(Number(row.regularMarketTime) * 1000).toISOString().slice(0, 10) : '');
+  const seconds = Number(row.timestamp ?? row.regularMarketTime);
+  const epochDate = seconds > 0 ? marketDate(new Date(seconds * 1000), marketSchedule(ticker)?.timezone) : '';
   const date = requireQuoteDate(rawDate || epochDate, ticker);
   if (!close || close <= 0) throw new Error(`Price unavailable for ${ticker}`);
   const { currency, ...quote } = inMajorUnit({
     ticker,
     date,
     open: numOrNull(row.open ?? row.regularMarketOpen),
-    high: numOrNull(row.high ?? row.regularMarketDayHigh),
-    low: numOrNull(row.low ?? row.regularMarketDayLow),
+    high: numOrNull(row.high ?? row.dayHigh ?? row.regularMarketDayHigh),
+    low: numOrNull(row.low ?? row.dayLow ?? row.regularMarketDayLow),
     close,
     volume: numOrNull(row.volume),
     source: `${sourceName}:fmp-quote-json`,

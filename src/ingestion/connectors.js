@@ -208,6 +208,20 @@ export class IngestionService {
     );
   }
 
+  /**
+   * Price to show when the sources disagree. The middle of two prices was never quoted by anyone: the price already stored for that day stays, otherwise the one of the
+   * preferred source is taken (in the currency of the stock, if the disagreement is about it), without attestation. The disagreement itself is recorded apart.
+   */
+  #disputedQuote(ticker, consensus, observations) {
+    const stored = this.db.prepare("SELECT ticker, date, open, high, low, close, volume, source FROM quotes_daily WHERE ticker = ? AND date = ? AND close > 0 AND source NOT LIKE 'seed:%'").get(ticker, consensus.quote_date);
+    if (stored) return { ...stored, stored: true };
+    const currency = this.db.prepare('SELECT currency FROM companies WHERE ticker = ?').get(ticker)?.currency;
+    const contributing = new Set(consensus.contributing.map((c) => c.provider_id));
+    const candidates = observations.filter((o) => contributing.has(o.provider_id) && o.date === consensus.quote_date);
+    const { open, high, low, close, volume, source, source_name: name } = candidates.find((o) => o.currency === currency) ?? candidates[0];
+    return { ticker, date: consensus.quote_date, open, high, low, close, volume, source: source || name };
+  }
+
   #validateQuote(ticker, q) {
     const date = String(q?.date || '');
     if (q?.ticker !== ticker || !Number.isFinite(q?.close) || q.close <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
@@ -281,7 +295,7 @@ export class IngestionService {
         // Clôture de consensus : attestée seulement si ≥ 2 fournisseurs distincts concordent (TD-002) ; une
         // clôture contestée reste non attestée (exclue des résolutions et backtests). Défaut corrigé : la ligne
         // de consensus était auparavant enregistrée sans attestation, donc inutilisable.
-        const quote = attestConsensusClose({
+        const quote = consensus.status === 'disputed' ? this.#disputedQuote(ticker, consensus, observations) : attestConsensusClose({
           ticker,
           date: consensus.quote_date,
           open: consensus.open,
@@ -293,7 +307,7 @@ export class IngestionService {
             ? `consensus:${consensus.contributing.map((c) => c.provider_id).join('+')}`
             : (consensus.contributing[0]?.source_name || 'consensus'),
         }, consensus);
-        this.#persistQuoteRow(ticker, quote, quote.source);
+        if (!quote.stored) this.#persistQuoteRow(ticker, quote, quote.source);
         const result = {
           data: quote,
           consensus: { ...consensus, observations: undefined },

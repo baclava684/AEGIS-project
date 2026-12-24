@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
+import readline from 'node:readline';
 import { spawn } from 'node:child_process';
 import { createAppContext } from '../src/app.js';
 import { createHttpServer } from '../src/server.js';
@@ -406,7 +407,8 @@ test('MCP stdio : sans AEGIS_API_KEY → code 2 ; avec clé → initialize + too
 
   const withKey = spawn(process.execPath, [script], { env: { ...env, AEGIS_API_KEY: process.env.DEFAULT_ADMIN_API_KEY }, stdio: ['pipe', 'pipe', 'pipe'] });
   const lines = [];
-  withKey.stdout.on('data', (d) => lines.push(...String(d).split('\n').filter(Boolean)));
+  // One answer per line: a piece of the output can stop in the middle of an answer.
+  readline.createInterface({ input: withKey.stdout }).on('line', (line) => { if (line) lines.push(line); });
   const send = (obj) => withKey.stdin.write(`${JSON.stringify(obj)}\n`);
   send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
   send({ jsonrpc: '2.0', method: 'notifications/initialized' });
