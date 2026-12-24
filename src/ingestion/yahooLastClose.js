@@ -4,7 +4,7 @@ const known = (value) => value !== null && value !== undefined && Number.isFinit
 
 /**
  * From the night until the next opening, Yahoo leaves the close of the last daily bar of European stocks empty. The same answer gives it as the "market price", next to the
- * bar's own highest, lowest and volume: seen on 37 stocks out of 37 on 2026-12-24. Without it, AEGIS opened in the morning was a whole session late.
+ * bar's own highest, lowest and volume: seen on 37 European stocks out of 38 on 2026-12-24. Without it, AEGIS opened in the morning was a whole session late.
  *
  * It is read there on three conditions: the price is of the session of this bar; that session is over, according to the hours given by Yahoo itself, which know about
  * short days; and the price lies between the lowest and the highest of the bar. Otherwise the close stays unknown.
