@@ -9,7 +9,7 @@ import { StaleWhileRevalidateCache, CACHE_TTLS } from './cache.js';
 import { hasVerifiedClose, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { persistRegulatoryPublications } from './amf.js';
 import { persistMacroObservations } from './macroSeries.js';
-import { attestClose, attestConsensusClose, persistQuoteHistory } from './quoteHistory.js';
+import { attestClose, attestConsensusClose, hasMissingSessions, persistQuoteHistory } from './quoteHistory.js';
 import { rankQuoteSources, computeQuoteConsensus, persistQuoteConsensusResult, SOURCE_TO_PROVIDER } from './quoteRouter.js';
 import { recordProviderCall } from './providerMetrics.js';
 import { webAddress } from './webAddress.js';
@@ -880,12 +880,13 @@ export class IngestionService {
     const providers = {};
     const one = async (ticker) => {
       const stored = count.get(ticker);
-      const range = (marketSchedule(ticker) ? stored.verified : stored.n) < 200 ? '10y' : '1mo';
-      const history = await this.adapters[name](ticker, { range });
+      const today = marketDate(new Date(), marketSchedule(ticker)?.timezone || 'Europe/Paris');
+      const reason = (marketSchedule(ticker) ? stored.verified : stored.n) < 200 ? 'first_history' : hasMissingSessions(this.db, ticker, today) ? 'missing_sessions' : null;
+      const history = await this.adapters[name](ticker, { range: reason ? '10y' : '1mo' });
       const result = persistQuoteHistory(this.db, history.bars);
       written += result.written;
       attested += result.attested;
-      providers[ticker] = { provider: history.provider, bars: history.bars.length, range };
+      providers[ticker] = { provider: history.provider, bars: history.bars.length, range: reason ? '10y' : '1mo', ...(reason ? { reason } : {}) };
     };
     for (let i = 0; i < list.length; i += 4) {
       const batch = list.slice(i, i + 4);

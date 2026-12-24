@@ -8,7 +8,7 @@
  * source nommée au moins une heure après la clôture de la place (règle `hasVerifiedClose`). Elle n'est
  * jamais apposée sur la séance en cours ni sur une source de démonstration.
  */
-import { exchangeOf, hasVerifiedClose, isUntrustedSource, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+import { addCalendarDays, exchangeOf, hasVerifiedClose, isUntrustedSource, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { isTradingDay } from '../engine/exchangeCalendar.js';
 import { assessHistory, parseYahooSplits } from './historyQuality.js';
 
@@ -176,6 +176,19 @@ export async function fetchQuoteHistory({ ticker, range = '1mo', fetchText, fetc
     errors.push('stooq: no bars');
   } catch { errors.push('stooq'); }
   throw new Error(`History unavailable for ${ticker} (${errors.join(', ')}).`);
+}
+
+/** No exchange that AEGIS follows closes for so long: beyond, sessions are missing. */
+const LONGEST_CLOSURE_DAYS = 10;
+
+/**
+ * Sessions missing from the last year: AEGIS was off, and a month of prices is not enough to catch up. A stock suspended for real is asked in full each day,
+ * for a year at most: one request, as for the others.
+ * @param {string} today
+ */
+export function hasMissingSessions(db, ticker, today) {
+  const dates = db.prepare("SELECT date FROM quotes_daily WHERE ticker = ? AND source NOT LIKE 'seed:%' AND date >= ? ORDER BY date").all(ticker, addCalendarDays(today, -365)).map((row) => row.date);
+  return [...dates, today].some((date, i, all) => i > 0 && Date.parse(date) - Date.parse(all[i - 1]) > LONGEST_CLOSURE_DAYS * 86_400_000);
 }
 
 /**
