@@ -79,6 +79,36 @@ export function restoreDatabase(snapshotPath, dbPath, { overwrite = false, now =
  */
 export const SNAPSHOT_PATTERN = /^[a-z]+-\d{4}-\d{2}-\d{2}T[\d-]+Z-[0-9a-f]{8}\.sqlite$/;
 
+/** What nobody can download again. Prices, dividends and news come back by themselves after a loss, and would hide it. */
+const OWN_TABLES = ['forecasts', 'recommendations', 'lessons', 'weekly_reports', 'journal_posts', 'strategies', 'discord_forecasts', 'paper_portfolios',
+  'paper_orders', 'paper_equity', 'alert_rules', 'assistant_messages'];
+
+export function countOwnRows(db) {
+  const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name));
+  return OWN_TABLES.filter((table) => tables.has(table)).reduce((sum, table) => sum + db.prepare(`SELECT COUNT(*) AS n FROM "${table}"`).get().n, 0);
+}
+
+const counted = new Map(); // a backup never changes once it has its name
+function ownRowsOf(file) {
+  if (!counted.has(file)) {
+    let rows = 0; // an unreadable backup has nothing to give back
+    try { const db = new DatabaseSync(file, { readOnly: true }); try { rows = countOwnRows(db); } finally { db.close(); } } catch { /* 0 */ }
+    counted.set(file, rows);
+  }
+  return counted.get(file);
+}
+
+/**
+ * Last backup made before the user lost data: it holds at least twice as much of what cannot be downloaded again. A file emptied by a power cut or by a
+ * synchronisation conflict starts AEGIS without any error, on a new database.
+ * @template {{ name: string }} T
+ * @param {string} dir
+ * @param {T[]} snapshots most recent first
+ * @param {number} rows what the database holds now
+ * @returns {T | null}
+ */
+export const lastBeforeLoss = (dir, snapshots, rows) => snapshots.find(({ name }) => { const saved = ownRowsOf(path.join(dir, name)); return saved >= 2 * rows && saved - rows >= 10; }) ?? null;
+
 function tableCounts(filename) {
   const db = new DatabaseSync(filename, { readOnly: true });
   try {
@@ -137,7 +167,8 @@ export function verifyRestore(snapshotPath, { expectedMigrations = null, tmpRoot
 /**
  * Rétention des snapshots SQLite : conserve les `keepLast` plus récents (et toujours `protect`), supprime
  * les autres ainsi que les fichiers `.part` de plus de 24 h (sauvegarde interrompue). Ne touche à aucun
- * fichier qui ne suit pas le nommage de `backupDatabase`.
+ * fichier qui ne suit pas le nommage de `backupDatabase`. The last backup made before a loss is always kept: without this, a
+ * database emptied by accident would have replaced every good backup after `keepLast` days.
  *
  * @param {string} backupDir
  * @param {{keepLast?: number, protect?: string|null, now?: Date}} [options]
@@ -153,9 +184,10 @@ export function pruneBackups(backupDir, { keepLast = 14, protect = null, now = n
     .map((e) => ({ name: e.name, mtime: fs.statSync(path.join(dir, e.name)).mtimeMs }))
     // Le nom horodaté (ISO) trie chronologiquement ; la date de modification départage les égalités.
     .sort((a, b) => b.name.localeCompare(a.name) || b.mtime - a.mtime);
+  const beforeLoss = snapshots.length > keepLast ? lastBeforeLoss(dir, snapshots, ownRowsOf(path.join(dir, snapshots[0].name))) : null;
   const removed = [];
   snapshots.forEach((snap, index) => {
-    if (index < keepLast || snap.name === protectedName) return;
+    if (index < keepLast || snap.name === protectedName || snap === beforeLoss) return;
     fs.rmSync(path.join(dir, snap.name), { force: true });
     removed.push(snap.name);
   });
