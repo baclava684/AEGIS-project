@@ -20,11 +20,10 @@ How to use it: take one line, say in an issue that you are on it, and remove the
 
 | # | Action | Notes |
 |---:|---|---|
-| 1 | Decide what to do with five modules that no page uses: `options`, `credit`, `fixedincome`, `performance`, `crossvalidation` in `src/engine/quant/` | Connect them or remove them |
-| 2 | Count purchase taxes in the validation study and the backtests | Only the simulated portfolio counts them. It changes published results: old and new figures side by side |
-| 3 | Replay captured answers of the live sources in the tests | TD-A2 |
-| 4 | Rank the features of a small universe by their measure, or refuse it | TD-A4, with an ADR |
-| 5 | Correct the formula of the forecasts that have no learned correction yet | TD-020, low priority, with an ADR |
+| 1 | Count purchase taxes in the validation study and the backtests | Only the simulated portfolio counts them. It changes published results: old and new figures side by side |
+| 2 | Replay captured answers of the live sources in the tests | TD-A2 |
+| 3 | Rank the features of a small universe by their measure, or refuse it | TD-A4, with an ADR |
+| 4 | Correct the formula of the forecasts that have no learned correction yet | TD-020, low priority, with an ADR |
 
 ## Later
 

@@ -10,12 +10,7 @@ that notice.
 
 | AEGIS file | Upstream work | Upstream license | Nature |
 |---|---|---|---|
-| `src/engine/quant/credit.js` | `agent/src/quantlib/credit.py` | MIT (Vibe-Trading) | Adapted JavaScript port |
-| `src/engine/quant/crossvalidation.js` | `agent/src/quantlib/crossvalidation.py` | MIT (Vibe-Trading) | Adapted JavaScript port |
 | `src/engine/quant/factormodel.js` | `agent/src/quantlib/factormodel.py` | MIT (Vibe-Trading) | Adapted JavaScript port |
-| `src/engine/quant/fixedincome.js` | `agent/src/quantlib/fixedincome.py` | MIT (Vibe-Trading) | Adapted JavaScript port |
-| `src/engine/quant/options.js` | `agent/src/quantlib/options.py` | MIT (Vibe-Trading) | Adapted JavaScript port |
-| `src/engine/quant/performance.js` | `agent/src/quantlib/performance.py` | MIT (Vibe-Trading) | Adapted JavaScript port |
 | `src/engine/quant/risk.js` | `agent/src/quantlib/risk.py` | MIT (Vibe-Trading) | Adapted JavaScript port |
 | `src/engine/quant/timeseries.js` | `agent/src/quantlib/timeseries.py` | MIT (Vibe-Trading) | Adapted JavaScript port |
 | `src/engine/quant/varbacktest.js` | `agent/src/quantlib/var_backtest.py` | MIT (Vibe-Trading) | Adapted JavaScript port |

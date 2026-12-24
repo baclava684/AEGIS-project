@@ -24,7 +24,6 @@
     "src/engine/marketQuotes.js": 39,
     "src/engine/modelRegistry.js": 41,
     "src/engine/movers.js": 33,
-    "src/engine/quant/options.js": 40,
     "src/engine/quant/timeseries.js": 38,
     "src/engine/research/engine.js": 95,
     "src/engine/research/expressions.js": 36,
