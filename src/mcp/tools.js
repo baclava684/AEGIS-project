@@ -16,6 +16,7 @@ import { marketDate } from '../engine/marketQuotes.js';
 import { buildChartSeries, CHART_SESSIONS } from '../engine/chartSeries.js';
 import { LLM_USAGE_PERIODS, summarizeLlmUsage } from '../engine/aiUsage.js';
 import { PORTFOLIO_TOOL_DEFINITIONS, runPortfolioTool } from './portfolioTools.js';
+import { latestNotes } from '../vault/companyContext.js';
 
 export const MCP_TOOL_DEFINITIONS = [
   {
@@ -87,7 +88,7 @@ export const MCP_TOOL_DEFINITIONS = [
   {
     name: 'get_company_context',
     requiredScope: 'read:vault',
-    description: 'Reads the Obsidian vault for a company (last 5 analyses, open recommendations, forecasts, lessons, 30-day news, exposed strategies).',
+    description: 'Reads the Obsidian vault for a company (last 5 analyses, open recommendations, forecasts, lessons, 30-day news, exposed strategies): the 10 latest notes of each list, those with personal notes, and the full counts.',
     inputSchema: {
       type: 'object',
       required: ['ticker'],
@@ -297,10 +298,11 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
       result = ctx.db.prepare('SELECT * FROM insider_transactions WHERE ticker = ? ORDER BY transaction_date DESC, id DESC LIMIT 100').all(args.ticker.toUpperCase());
       break;
     case 'get_company_context':
-      result = await ctx.vault.getCompanyContext(args.ticker);
+      result = latestNotes(await ctx.vault.getCompanyContext(args.ticker));
       break;
     case 'run_forecast':
       result = await ctx.pipeline.runForCompany(args.ticker, { horizon: args.horizon || '3M' });
+      result = { ...result, vaultContext: latestNotes(result.vaultContext) };
       break;
     case 'write_vault_note':
       result = await ctx.vault.upsertNote({
