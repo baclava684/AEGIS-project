@@ -2,7 +2,7 @@ import { displayValue } from '../../valueLabels.js';
 import { buildCalibrationProfile, empiricalIntervalCalibration } from '../calibration.js';
 import { detectMarketRegime, modelExplanation, projectForecastDistribution } from '../forecasting.js';
 import { hasVerifiedClose, hasVerifiedOutcome, isDemoSource } from '../marketQuotes.js';
-import { replayCalibrationRows } from '../walkForward.js';
+import { MIN_REPLAYS_FOR_CALIBRATION, replayCalibrationRows } from '../walkForward.js';
 import { addDaysIso } from './shared.js';
 
 /** Résultats attestés les plus proches du titre analysé : le titre s'il y en a assez, sinon le régime, sinon tous. */
@@ -33,7 +33,7 @@ function calibrate(db, run, marketFeatures) {
   // (2021-2026, 560 prévisions : couverture 93,9 % → 86,3 %, pinball 0,0321 → 0,0302).
   if ((profile.intervals?.n ?? 0) >= 20) return profile;
   const replay = replayCalibrationRows(db, { ticker, horizon, now });
-  if (replay.rows.length < 50) return profile;
+  if (replay.rows.length < MIN_REPLAYS_FOR_CALIBRATION) return profile;
   let intervals = empiricalIntervalCalibration(replay.rows, { now, regimeVolatility });
   if (intervals.effective_sample_size >= 100) {
     intervals = empiricalIntervalCalibration(replay.rows, { now, regimeVolatility, maximumNarrowing: 0.3, narrowingResistance: 1 });
