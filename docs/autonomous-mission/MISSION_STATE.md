@@ -23,10 +23,9 @@
 
 ## Current phase
 
-Sixth cycle. `main` is at `4119f00`.
+Sixth cycle. `main` is at `1889535`.
 
-- **To merge when every CI job is green:** PR 103.
-- **Waiting for the owner:** PR 104 (interval correction) and the one of `improvement/quant-forecast-error` (mean error): forecast calculations.
+- **Waiting for the owner:** PR 104 (interval correction) and PR 105 (mean error): forecast calculations.
 - Never run the browser checks and the full test suite at the same time: three tests fail from the load alone.
 - Chained branches: merge only if `git merge-tree` of `main` and the branch gives exactly the tree that CI tested.
 
