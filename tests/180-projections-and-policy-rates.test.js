@@ -41,3 +41,14 @@ test('BIS and IMF are asked for data that exists', async () => {
   assert.ok(asked.some((u) => u.endsWith('/BIS/WS_CBPOL/1.0/M.US+XM+GB+JP+CH?lastNObservations=1&format=csv')), asked.join(' '));
   assert.ok(asked.some((u) => u.endsWith('/NGDP_RPCH/USA/FRA/DEU/EURO/CHN/JPN')), asked.join(' '));
 });
+
+test('World Bank: the four countries fit in the only page that is asked for', async () => {
+  // Like the World Bank: one line per country and year since 1960, latest year first, cut at `per_page`.
+  const fetchImpl = async (url) => {
+    const { pathname, searchParams } = new URL(url); const countries = /country\/([^/]+)\//.exec(pathname)[1].split(';');
+    const lines = countries.flatMap((iso) => Array.from({ length: 66 }, (_, i) => ({ countryiso3code: iso, date: String(2025 - i), value: 1 + i / 100 })));
+    return new Response(JSON.stringify([{ total: lines.length }, lines.slice(0, Number(searchParams.get('per_page')))]), { status: 200 });
+  };
+  const { items } = await fetchGlobalMacroBundle({ include: ['world_bank'], now: () => NOW, fetchImpl });
+  assert.deepEqual(items.map((i) => i.id).sort(), ['wb_gdp_deu_2025', 'wb_gdp_emu_2025', 'wb_gdp_fra_2025', 'wb_gdp_usa_2025']);
+});

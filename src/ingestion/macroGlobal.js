@@ -319,7 +319,8 @@ export async function fetchGlobalMacroBundle({
     const base = config.worldBankApiBase || 'https://api.worldbank.org/v2';
     const res = await conditionalFetchText({
       db, providerId: 'world_bank', quota: true,
-      url: `${base}/country/EMU;USA;FRA;DEU/indicator/NY.GDP.MKTP.KD.ZG?format=json&per_page=100`,
+      // One line per country and per year since 1960: 100 lines only held the first two countries.
+      url: `${base}/country/EMU;USA;FRA;DEU/indicator/NY.GDP.MKTP.KD.ZG?format=json&per_page=1000`,
       ttlMs: 24 * 3600_000, fetchImpl, timeoutMs, now,
     });
     return parseWorldBankJson(res.text, { idPrefix: 'wb_gdp', indicatorLabel: 'Real GDP growth', unit: '%' });
