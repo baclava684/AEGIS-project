@@ -89,3 +89,7 @@
 | Performance | Notes already up to date are not touched by the synchronisation | Eleven months, nothing new: 3,315 → 809 ms every five minutes, and 8,000 fewer lock files each time | 161 |
 | Interface | In French, indicators, warnings and prices of providers are in French; a test finds a new one without French | No English sentence left on the six pages read again | 162 |
 | Data | Accounts of American companies: the period of each filing | Eight companies: 4 → 280 values out of 321 agree with an independent reading; the 41 others are diluted against basic earnings per share | 163 |
+| Data | Form 4, AMF directors and news reach every followed stock, also one followed since the start | 250 new declarations: 50 read before, all of them now (simulated catalogue) | 164 |
+| Alerts | A later document of the same day completes the alert; corrections and joint filings counted right | Reproduced, then tested | 165 |
+| Reliability | The backup awaited by a restoration is kept; no empty notes folder in the place of a missing one | Reproduced, then tested | 166 |
+| Desktop | A Git lock left by a power cut no longer blocks the updates; `.env` and Settings read as typed | Reproduced, then tested | 167 |

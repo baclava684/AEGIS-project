@@ -95,4 +95,8 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [160](https://github.com/baclava684/AEGIS-project/pull/160) | Home page, forecasts and command center no longer slow down with the months of use | Merged `dce354a` |
 | [161](https://github.com/baclava684/AEGIS-project/pull/161) | Synchronising the notes no longer touches those already up to date | Merged `f89fa9f` |
 | [162](https://github.com/baclava684/AEGIS-project/pull/162) | In French, indicators, warnings and provider prices are in French | Merged `a448092` |
-| [163](https://github.com/baclava684/AEGIS-project/pull/163) | American accounts: read the period of each filing | Open, waits for the owner: the automatic check of permissions refused the merge |
+| [163](https://github.com/baclava684/AEGIS-project/pull/163) | American accounts: read the period of each filing | Merged `7acda14` at 16:05 from the account of the owner, not by this session |
+| [164](https://github.com/baclava684/AEGIS-project/pull/164) | Every public filing of a followed stock reaches it | Open, waits for the owner |
+| [165](https://github.com/baclava684/AEGIS-project/pull/165) | Alerts: a later document of the same day is no longer lost | Open, waits for the owner |
+| [166](https://github.com/baclava684/AEGIS-project/pull/166) | A backup awaited by a restoration is kept; a missing notes folder is not replaced | Open, waits for the owner |
+| [167](https://github.com/baclava684/AEGIS-project/pull/167) | Updates start again after a download cut short; settings read as they are typed | Open, waits for the owner |
