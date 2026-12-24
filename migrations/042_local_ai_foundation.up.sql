@@ -1,4 +1,4 @@
--- Migration 042: local AI foundation (ADR-046). Nothing is written here while ENABLE_LOCAL_AI=false.
+-- Migration 042: local AI foundation (ADR-047). Nothing is written here while ENABLE_LOCAL_AI=false.
 -- The search index is not here: it can be rebuilt, and has its own file next to the database.
 
 -- Work that must survive a restart. One row per subject (kind, key): a newer version replaces the one that waits.

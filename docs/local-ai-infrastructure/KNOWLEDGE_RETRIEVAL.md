@@ -14,7 +14,7 @@ A regulated publication is known by its **title only**: AEGIS does not collect i
 ## Measured
 
 On 30,000 passages with vectors of 768 numbers, on a server with 4 threads, medians of 9: words 4 ms, meaning 213 ms, meaning for one stock 4 ms. Writing: 0.4 ms per document. File: 170 MB.
-The search by meaning blocks the process while it compares. Above 100,000 passages, review the choice of [ADR-046](../adr/046-local-ai-and-knowledge-index.md).
+The search by meaning blocks the process while it compares. Above 100,000 passages, review the choice of [ADR-047](../adr/047-local-ai-and-knowledge-index.md).
 
 These are synthetic texts: they measure the speed. The relevance is **not measured**: it needs real questions with known answers ([roadmap](../ROADMAP.md)).
 

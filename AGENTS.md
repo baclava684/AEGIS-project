@@ -51,7 +51,7 @@ This document lets any authorized AI understand, modify and test AEGIS **without
 
 11. **Simulation only**: no brokerage connector, no live mode. The risk engine stays independent of the models, a decision never creates an order and a rejected model cannot be activated (ADR-020).
 
-12. **Generated text stays apart**: what a local model writes is marked as generated, keeps its model and sources, and never enters the index, a forecast, a decision or the risk engine. A local model has no tool and never answers from a remote server (ADR-046).
+12. **Generated text stays apart**: what a local model writes is marked as generated, keeps its model and sources, and never enters the index, a forecast, a decision or the risk engine. A local model has no tool and never answers from a remote server (ADR-047).
 
 ## 4. Mandatory protocol before any commit
 

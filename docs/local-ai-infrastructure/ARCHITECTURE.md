@@ -1,6 +1,6 @@
 # Local AI infrastructure
 
-What was already there, what was added, and what is not proven. Decisions: [ADR-045](../adr/045-background-service.md) and [ADR-046](../adr/046-local-ai-and-knowledge-index.md).
+What was already there, what was added, and what is not proven. Decisions: [ADR-045](../adr/045-background-service.md) and [ADR-047](../adr/047-local-ai-and-knowledge-index.md).
 
 ```
  authorized sources ─► collectors ─► validation, deduplication ─► SQLite (truth) ─► forecasts, decisions, risk, simulation

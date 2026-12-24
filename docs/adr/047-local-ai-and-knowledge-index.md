@@ -1,4 +1,4 @@
-# ADR-046 — A model on this computer, and an index to find the documents again
+# ADR-047 — A model on this computer, and an index to find the documents again
 
 - **Date**: 2026-12-24
 - **Status**: accepted. Off by default. Completes [ADR-001](001-storage-sqlite-and-vault-split.md) and [ADR-012](012-forecast-ledger-untrusted-evidence.md)
