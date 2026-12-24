@@ -11,6 +11,7 @@ import { countDemoRows } from '../src/db/demoData.js';
 import { INITIAL_LOAD_JOBS, initializeRealWorkspace, needsInitialLoad, readWatchlist, runInitialLoad } from '../src/db/realWorkspace.js';
 import { IngestionService } from '../src/ingestion/connectors.js';
 import { parseYahooHistory, persistQuoteHistory } from '../src/ingestion/quoteHistory.js';
+import { daysAgo } from './helpers/days.js';
 
 const logger = { info() {}, warn() {}, error() {} };
 const YAHOO = fs.readFileSync(new URL('./fixtures/yahoo-chart-mcpa-1mo.json', import.meta.url), 'utf8');
@@ -126,8 +127,8 @@ test('Pipeline réel : rendement 12 mois calculé, croissance déclarée sans co
     const now = new Date().toISOString();
     const div = ctx.db.prepare(`INSERT INTO dividends (id, ticker, fiscal_year, label, amount, yield_pct, announce_date, ex_date, pay_date, currency, status, source, schema_version, created, updated)
       VALUES (?, 'MC.PA', ?, 'Dividende', ?, NULL, NULL, ?, NULL, 'EUR', 'paid', 'live:yahoo-dividends', 1, ?, ?)`);
-    div.run('d1', 2026, 7.5, '2026-04-28', now, now);
-    div.run('d2', 2026, 5.5, '2026-12-01', now, now);
+    div.run('d1', 2026, 7.5, daysAgo(240), now, now);
+    div.run('d2', 2026, 5.5, daysAgo(23), now, now);
     const earn = ctx.db.prepare(`INSERT INTO earnings (id, ticker, period, date_publication, revenue, eps, ebit_margin_pct, source, schema_version, created, updated)
       VALUES (?, 'MC.PA', ?, ?, ?, ?, NULL, 'live:esef:EUR:test', 1, ?, ?)`);
     earn.run('e1', 'FY2023', '2024-04-02', 86153000000, 30.34, now, now);

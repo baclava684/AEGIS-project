@@ -1,5 +1,6 @@
 import { isValidCivilDate } from '../engine/marketQuotes.js';
 import { conditionalFetchText } from './httpCache.js';
+import { latestYearlyFile } from './yearlyFile.js';
 
 /**
  * Connecteur officiel U.S. Department of the Treasury — Daily Par Yield Curve Rates.
@@ -127,14 +128,17 @@ export function parseUsTreasuryCsv(csvText, { maxDates = 10, now = new Date() } 
   return signals;
 }
 
+/** Rates of the last ten sessions. `year` imposes a file; without it, the one that holds the latest rates on the date `now`. */
 export async function fetchUsTreasuryYields({
   baseUrl = 'https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv',
-  year = new Date().getUTCFullYear(),
+  year = null,
+  now = new Date(),
   db = null,
   fetchImpl = fetch,
   timeoutMs = 10_000,
   maxDates = 10,
 } = {}) {
+  if (year === null) return latestYearlyFile((y) => fetchUsTreasuryYields({ baseUrl, year: y, now, db, fetchImpl, timeoutMs, maxDates }), { now, isEmpty: (rows) => !rows.length });
   const cleanBase = String(baseUrl).replace(/\/$/, '');
   const url = `${cleanBase}/${year}/all?type=daily_treasury_yield_curve&field_tdr_date_value=${year}&page&_format=csv`;
   const res = await conditionalFetchText({
@@ -148,5 +152,5 @@ export async function fetchUsTreasuryYields({
     maxBytes: 2_000_000,
     headers: { Accept: 'text/csv,*/*', 'User-Agent': 'AEGIS/1.0' },
   });
-  return parseUsTreasuryCsv(res.text, { maxDates });
+  return parseUsTreasuryCsv(res.text, { maxDates, now });
 }

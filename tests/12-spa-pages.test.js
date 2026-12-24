@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import { createAppContext } from '../src/app.js';
 import { createHttpServer } from '../src/server.js';
 import { I18N_CATALOG } from '../src/web/i18n.js';
+import { daysAgo } from './helpers/days.js';
 
 // ---------------------------------------------------------------------------
 // Harnais DOM minimal : suffisant pour exécuter `src/web/appClient.js` hors navigateur
@@ -207,6 +208,9 @@ async function makeServer(overrides = {}) {
 test('SPA : toutes les pages se rendent sans erreur (vue globale, analyses, société, prévisions, recommandations, stratégies, calendrier, Discord, rapports, journal, méthode, accès, styleguide, santé, 404)', async () => {
   const s = await makeServer();
   try {
+    // The dates of the demo are fixed: its last dividend goes ex in May 2027. This one is always to come.
+    s.ctx.db.prepare(`INSERT INTO dividends (id, ticker, fiscal_year, label, amount, yield_pct, announce_date, ex_date, pay_date, currency, status, source, schema_version, created, updated)
+      VALUES ('to_come', 'AIR.PA', 2026, 'Dividende', 1.8, 1.1, NULL, ?, NULL, 'EUR', 'announced', 'seed:test', 1, ?, ?)`).run(daysAgo(-20), daysAgo(1), daysAgo(1));
     const ui = await bootClient(s.base, '/');
     await ui.waitFor(() => ui.root.innerHTML.includes('Bilan des prévisions'), 'tableau de bord');
     assert.ok(ui.root.innerHTML.includes('Brier score moyen'));
