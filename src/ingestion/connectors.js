@@ -956,14 +956,14 @@ export class IngestionService {
   /** Fondamentaux annuels ESEF → table earnings (upsert par ticker + période, point-in-time). */
   fetchFundamentals() {
     return this.#runSource('fundamentals_esef', 'ingest_fundamentals', (r) => ({
-      written: this.persistEarnings(r.rows), fetched: r.rows.length, skipped: r.skipped, downloads: r.downloads, failed: r.failed, degraded: r.failed.length > 0,
+      written: this.persistEarnings(r.rows), fetched: r.rows.length, skipped: r.skipped, downloads: r.downloads, postponed: r.postponed ?? 0, failed: r.failed, degraded: r.failed.length > 0,
     }));
   }
 
   /** Actualités GDELT (tonalité lexicale du titre, comme les flux RSS). */
   fetchGdelt() {
     return this.#runSource('news_gdelt', 'ingest_news_gdelt', (r) => ({
-      written: this.persistNews(r.items), fetched: r.items.length, failed: r.failed_tickers, degraded: r.failed_tickers.length > 0,
+      written: this.persistNews(r.items), fetched: r.items.length, postponed: r.postponed ?? 0, failed: r.failed_tickers, degraded: r.failed_tickers.length > 0,
     }));
   }
 

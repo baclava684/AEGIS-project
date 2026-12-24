@@ -61,23 +61,34 @@ export function parseGdeltArticles(payload, { ticker, now = new Date() } = {}) {
   return items;
 }
 
+/** A source that fails for this many stocks in a row does not want to answer: asking for the others would only take time. */
+export const FAILURES_IN_A_ROW = 3;
+
 /**
- * Séquentiel, espacé de `minIntervalMs`, échec isolé par société.
- * @returns {{items: object[], failed_tickers: string[]}}
+ * One company after another, `minIntervalMs` apart. The pass ends by itself before the job is cut off: `next_ticker` says where the next one has to start.
+ * It throws if GDELT answered for no company at all.
+ * @returns {Promise<{ items: object[], failed_tickers: string[], next_ticker: string|null, postponed: number }>}
  */
 export async function fetchGdeltNews({
-  companies = [], fetchText, fetchImpl = fetch, timeoutMs = 15_000, minIntervalMs = 5_500,
-  sleep = defaultSleep, maxRecords = 25, timespan = '3d', now = new Date(),
+  companies = [], fetchText, fetchImpl = fetch, timeoutMs = 15_000, minIntervalMs = 5_500, budgetMs = 150_000,
+  sleep = defaultSleep, clock = () => performance.now(), maxRecords = 25, timespan = '3d', now = new Date(),
 } = {}) {
   if (typeof fetchText !== 'function') throw new Error('fetchText required.');
   const byUrl = new Map();
   const failed = [];
-  let first = true;
-  for (const company of companies) {
+  const started = clock();
+  let asked = 0;
+  let answered = 0;
+  let inARow = 0;
+  let firstOfRow = 0;
+  let next = companies.length;
+  for (const [index, company] of companies.entries()) {
+    if (inARow >= FAILURES_IN_A_ROW) { next = firstOfRow; break; } // these ones first, next time
+    if (clock() - started >= budgetMs) { next = index; break; }
     const query = buildGdeltQuery(company);
     if (!query) { failed.push(company?.ticker ?? ''); continue; }
-    if (!first) await sleep(minIntervalMs);
-    first = false;
+    if (asked) await sleep(minIntervalMs);
+    asked += 1;
     const url = `${GDELT_URL}?query=${encodeURIComponent(query)}&mode=artlist&maxrecords=${maxRecords}&format=json&sort=datedesc&timespan=${timespan}`;
     try {
       const text = await fetchText(url, { fetchImpl, timeoutMs, headers: { Accept: 'application/json' } });
@@ -88,9 +99,14 @@ export async function fetchGdeltNews({
         if (!prev) byUrl.set(item.url, item);
         else if (!prev.tickers.includes(company.ticker)) prev.tickers.push(company.ticker);
       }
+      answered += 1;
+      inARow = 0;
     } catch {
       failed.push(company.ticker);
+      if (!inARow) firstOfRow = index;
+      inARow += 1;
     }
   }
-  return { items: [...byUrl.values()], failed_tickers: failed };
+  if (asked && !answered) throw new Error('GDELT answered for no company.');
+  return { items: [...byUrl.values()], failed_tickers: failed, next_ticker: companies[next]?.ticker ?? null, postponed: companies.length - next };
 }

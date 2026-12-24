@@ -235,7 +235,7 @@ export class JobScheduler {
       },
       ingest_fundamentals: async () => {
         const r = await this.ingestion.fetchFundamentals();
-        return { rows: r.written, degraded: r.degraded, details: { fetched: r.fetched ?? 0, skipped_known_filings: r.skipped ?? 0, failed_tickers: r.failed || [], disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
+        return { rows: r.written, degraded: r.degraded, details: { fetched: r.fetched ?? 0, skipped_known_filings: r.skipped ?? 0, postponed: r.postponed ?? 0, failed_tickers: r.failed || [], disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
       },
       ingest_macro_series: async () => {
         const r = await this.ingestion.fetchMacroSeries();
@@ -247,7 +247,7 @@ export class JobScheduler {
       },
       ingest_news_gdelt: async () => {
         const r = await this.ingestion.fetchGdelt();
-        return { rows: r.written, degraded: r.degraded, details: { fetched: r.fetched ?? 0, failed_tickers: r.failed || [], disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
+        return { rows: r.written, degraded: r.degraded, details: { fetched: r.fetched ?? 0, postponed: r.postponed ?? 0, failed_tickers: r.failed || [], disabled: r.disabled || false, local_only: r.local_only || false, sources_down: r.sourcesDown } };
       },
       ingest_macro: async () => {
         // At the same time: they do not depend on each other. One after the other, a slow ECB was enough to go over the time of the job, once every value had arrived.
