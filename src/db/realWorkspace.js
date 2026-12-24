@@ -57,7 +57,7 @@ export function initializeRealWorkspace(db, { adminApiKey, watchlistFile = DEFAU
  * Première collecte réelle (base sans aucun cours réel) : référentiel, historique de cours, dividendes,
  * fondamentaux, change, séries macro, information réglementée, actualités, cours du jour, puis prévisions et
  * rapport hebdomadaire.
- * Séquentiel ; un job en échec n'arrête pas les suivants. Renvoie le résumé par job.
+ * Séquentiel ; un job en échec n'arrête pas les suivants. Renvoie le résumé par job. `scheduler.sequence` says how far it is, for the home page.
  */
 export const INITIAL_LOAD_JOBS = Object.freeze([
   'ingest_universe', 'ingest_reference', 'ingest_quote_history', 'model_validation', 'ingest_dividends', 'ingest_fundamentals', 'ingest_macro',
@@ -68,10 +68,11 @@ export function needsInitialLoad(db) {
   return db.prepare("SELECT COUNT(*) AS c FROM quotes_daily WHERE source NOT LIKE 'seed:%'").get().c === 0;
 }
 
-export async function runInitialLoad(scheduler, { logger = null, jobs = INITIAL_LOAD_JOBS, onStep = null } = {}) {
+export async function runInitialLoad(scheduler, { logger = null, jobs = INITIAL_LOAD_JOBS, onStep = null, first = false } = {}) {
   const summary = [];
-  for (const name of jobs) {
-    if (!scheduler.handlers?.[name]) continue;
+  const list = jobs.filter((name) => scheduler.handlers?.[name]);
+  for (const [index, name] of list.entries()) {
+    scheduler.sequence = { first, step: index + 1, total: list.length, job: name };
     const started = Date.now();
     try {
       const result = await scheduler.runJob(name);
@@ -82,5 +83,6 @@ export async function runInitialLoad(scheduler, { logger = null, jobs = INITIAL_
     }
     onStep?.(summary.at(-1));
   }
+  scheduler.sequence = null;
   return summary;
 }

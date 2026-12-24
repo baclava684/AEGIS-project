@@ -97,6 +97,8 @@ export class JobScheduler {
     this.timers = [];
     // Minuterie armée par job : permet de replanifier un job à chaud (`setJobSchedule`).
     this.armedTimers = new Map();
+    /** Collection under way, step by step (`runInitialLoad`). */
+    this.sequence = null;
     this.activeJobs = new Set();
     this.activeHandlers = new Set();
     this.nextRuns = {};

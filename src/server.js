@@ -139,7 +139,7 @@ export function startDeferredBootstrap(ctx, bootstrap = runBootstrap) {
       // Base réelle sans aucun cours : première collecte complète en arrière-plan.
       if (ctx.config.enableLiveFetch && needsInitialLoad(ctx.db)) {
         ctx.logger.info('First real collection started', { job: 'initial_load' });
-        runInitialLoad(ctx.scheduler, { logger: ctx.logger })
+        runInitialLoad(ctx.scheduler, { logger: ctx.logger, first: true })
           .then((summary) => ctx.logger.info('First real collection finished', { job: 'initial_load', context: { summary } }))
           .catch(() => ctx.logger.warn('First real collection interrupted', { job: 'initial_load', errorClass: 'transient' }));
       }
