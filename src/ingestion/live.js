@@ -36,6 +36,7 @@ import { fetchGdeltNews } from './gdelt.js';
 import { parseCsvLine } from '../engine/csv.js';
 import { decodeEntities } from './htmlEntities.js';
 import { webAddress } from './webAddress.js';
+import { currencyUnit, inMajorUnit, quotedInSubunit } from './currencyUnits.js';
 
 const USER_AGENT = 'AEGIS/1.0 (+https://aegis.local)';
 
@@ -134,6 +135,7 @@ export function parseStooqCsv(csv, ticker, sourceName = 'quotes_primary') {
   if (/^<!doctype\s+html|^<html[\s>]/i.test(raw)) {
     throw new Error(`Unexpected HTML response from Stooq for ${ticker} (probable verification/quota)`);
   }
+  if (quotedInSubunit(ticker)) throw new Error(`Stooq gives no currency for ${ticker}, quoted in hundredths: not read.`);
   const lines = raw.split(/\r?\n/).filter(Boolean);
   if (lines.length < 2) throw new Error(`Empty CSV response for ${ticker}`);
   const header = lines[0].split(',').map((h) => h.trim().toLowerCase());
@@ -173,7 +175,7 @@ export function parseYahooChart(payload, ticker, sourceName = 'quotes_fallback')
     throw new Error(`No price data for ${ticker}`);
   }
   const meta = result.meta || {};
-  const { currency, factor } = normalizeYahooSubunit(meta.currency);
+  const { currency, factor } = currencyUnit(meta.currency);
   const timestamps = Array.isArray(result.timestamp) ? result.timestamp : [];
   const quote = result.indicators?.quote?.[0] || {};
   let idx = -1;
@@ -425,8 +427,7 @@ export function parseFmpQuote(payload, ticker, sourceName = 'quotes_primary') {
   const epochDate = row.date ? '' : (row.regularMarketTime ? new Date(Number(row.regularMarketTime) * 1000).toISOString().slice(0, 10) : '');
   const date = requireQuoteDate(rawDate || epochDate, ticker);
   if (!close || close <= 0) throw new Error(`Price unavailable for ${ticker}`);
-  const rawCcy = typeof row.currency === 'string' && row.currency.trim() ? row.currency.trim().toUpperCase() : null;
-  return {
+  const { currency, ...quote } = inMajorUnit({
     ticker,
     date,
     open: numOrNull(row.open ?? row.regularMarketOpen),
@@ -434,9 +435,9 @@ export function parseFmpQuote(payload, ticker, sourceName = 'quotes_primary') {
     low: numOrNull(row.low ?? row.regularMarketDayLow),
     close,
     volume: numOrNull(row.volume),
-    ...(rawCcy && /^[A-Z]{3}$/.test(rawCcy) ? { currency: rawCcy } : {}),
     source: `${sourceName}:fmp-quote-json`,
-  };
+  }, row.currency);
+  return currency ? { ...quote, currency } : quote;
 }
 
 /**
@@ -479,20 +480,6 @@ export function parseYahooDividends(payload, ticker) {
   }).filter((row) => row && Number.isFinite(row.amount) && row.amount > 0 && /^[A-Z]{3}$/.test(row.currency));
 }
 
-/** Conversion explicite de sous-unités monétaires pour cours/historique Yahoo uniquement. */
-const SUBUNIT_CURRENCY_MAP = Object.freeze({
-  GBp: { currency: 'GBP', factor: 0.01 },
-  GBX: { currency: 'GBP', factor: 0.01 },
-  ZAc: { currency: 'ZAR', factor: 0.01 },
-  ILA: { currency: 'ILS', factor: 0.01 },
-});
-
-export function normalizeYahooSubunit(rawCurrency) {
-  const code = String(rawCurrency || '').trim();
-  if (SUBUNIT_CURRENCY_MAP[code]) return SUBUNIT_CURRENCY_MAP[code];
-  return { currency: /^[A-Z]{3}$/.test(code) ? code : null, factor: 1 };
-}
-
 /**
  * Historique complet OHLCV + clôture ajustée Yahoo (`range=5y&interval=1d`).
  * Les sous-unités (`GBp`, `GBX`, `ZAc`, `ILA`) sont explicitement converties en unité majeure (÷100).
@@ -507,7 +494,7 @@ export function parseYahooHistory(payload, ticker, { sourceName = 'yahoo:history
     throw new Error(`Empty Yahoo history for ${ticker}.`);
   }
   const meta = result.meta || {};
-  const { currency, factor } = normalizeYahooSubunit(meta.currency);
+  const { currency, factor } = currencyUnit(meta.currency);
   const quote = result.indicators?.quote?.[0] || {};
   const adjclose = result.indicators?.adjclose?.[0]?.adjclose || [];
   const rows = [];

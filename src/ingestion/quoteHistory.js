@@ -11,6 +11,7 @@
 import { addCalendarDays, exchangeOf, hasVerifiedClose, isUntrustedSource, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { isTradingDay } from '../engine/exchangeCalendar.js';
 import { assessHistory, parseYahooSplits } from './historyQuality.js';
+import { currencyUnit, quotedInSubunit } from './currencyUnits.js';
 
 const DEFAULT_YAHOO = 'https://query1.finance.yahoo.com/v8/finance/chart/{ticker}';
 const MAX_BARS = 6_000; // ~ 24 ans de séances : borne de sécurité
@@ -94,19 +95,22 @@ export function parseYahooHistory(payload, ticker, { now = new Date(), sourceNam
   const q = result.indicators?.quote?.[0] || {};
   const adj = result.indicators?.adjclose?.[0]?.adjclose || [];
   const today = marketDate(now, timezone);
+  const { currency, factor } = currencyUnit(result.meta?.currency);
+  const price = (value) => { const n = num(value); return n === null ? null : factor === 1 ? n : Number((n * factor).toFixed(6)); };
   const byDate = new Map();
   for (let i = 0; i < ts.length && i < MAX_BARS * 2; i += 1) {
-    const close = num(q.close?.[i]);
+    const close = price(q.close?.[i]);
     if (!Number.isFinite(Number(ts[i])) || close === null || close <= 0) continue; // barre vide : ignorée, jamais 0
     const date = sessionDate(Number(ts[i]), timezone);
     if (!isValidCivilDate(date) || date > today) continue;
     if (byDate.has(date)) continue; // doublon de date : première barre conservée (yfinance keep='first')
     byDate.set(date, {
-      ticker, date, open: num(q.open?.[i]), high: num(q.high?.[i]), low: num(q.low?.[i]), close,
-      volume: num(q.volume?.[i]), adj_close: num(adj[i]), source: `${sourceName}:yahoo-chart`,
+      ticker, date, open: price(q.open?.[i]), high: price(q.high?.[i]), low: price(q.low?.[i]), close,
+      volume: num(q.volume?.[i]), adj_close: price(adj[i]), source: `${sourceName}:yahoo-chart`,
     });
   }
-  const dividends = Object.values(result.events?.dividends || {})
+  // Yahoo does not say whether a dividend is in pence or in pounds: unknown, so not read (as in live.js).
+  const dividends = factor !== 1 ? [] : Object.values(result.events?.dividends || {})
     .map((d) => ({ date: Number.isFinite(Number(d?.date)) ? sessionDate(Number(d.date), timezone) : null, amount: num(d?.amount) }))
     .filter((d) => d.date && isValidCivilDate(d.date) && d.date <= today && d.amount !== null && d.amount > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -121,12 +125,13 @@ export function parseYahooHistory(payload, ticker, { now = new Date(), sourceNam
     splits,
     quality: assessHistory(bars, { ticker, splits }).summary,
     holiday_bars: { dropped: holidays.dropped, suspicious: holidays.suspicious },
-    currency: typeof result.meta?.currency === 'string' ? result.meta.currency : null,
+    currency,
   };
 }
 
 /** CSV Stooq complet (`Date,Open,High,Low,Close,Volume`) → barres journalières. */
 export function parseStooqHistory(csv, ticker, { now = new Date(), sourceName = 'quotes_history' } = {}) {
+  if (quotedInSubunit(ticker)) throw new Error(`Stooq gives no currency for ${ticker}, quoted in hundredths: not read.`);
   const lines = String(csv || '').trim().split(/\r?\n/).filter(Boolean);
   if (lines.length < 2) throw new Error(`Empty Stooq history for ${ticker}.`);
   const header = lines[0].toLowerCase().split(',').map((h) => h.trim());
