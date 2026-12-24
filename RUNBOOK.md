@@ -70,6 +70,13 @@ Everything is set in **Settings → Obsidian** (administrator session, `admin:jo
 
 The `vault_backup` job runs at **03:00 in `TIMEZONE`**: it produces a verified SQLite snapshot (`integrity_check` and `foreign_key_check`), then a Git commit (only if Git history is allowed or already present, see § 3 bis) and a filesystem snapshot of the vault. Each SQLite snapshot then undergoes a **real trial restore** (`verifyRestore`: same path as `db:restore`, into a temporary directory, then a count of each table and a check of the expected migrations). A snapshot that fails is renamed `*.sqlite.restore-failed` (quarantine, never reused) and the job fails; a `job_health` alert rule (Alerts page, `admin:jobs` scope) then warns the operator, by webhook if `ENABLE_ALERT_WEBHOOKS=true`. Retention: the `SQLITE_BACKUP_RETENTION` most recent snapshots (14 by default); files with other names are never touched. Measurement on the real database (640 MB, 1.28 M rows): backup 4 s, trial restore 5 s. The two snapshots are **not atomic together**. In REST mode, SQLite is backed up but the remote vault is neither committed nor backed up automatically; the job is then degraded. Plan an external backup of the REST vault.
 
+**Two more protections of the database:**
+
+- a backup is made at start-up when an update is about to change the structure of an existing database. Without room for it, the update goes on and the log says so;
+- when a backup holds at least twice as many forecasts, orders, reports and notes as the database, AEGIS shows "Data may be missing" on the home page, with the date
+  of that backup, and never deletes it. This is what an emptied file looks like, after a power cut or a synchronisation conflict. Restore it in Operations. If
+  starting again from nothing was intended, move that backup out of the folder.
+
 For a consistent restore point, stop all writers and the scheduler, check that no work is in progress, then back up SQLite and the vault without resuming in between. `npm run db:backup` creates a private file in `VAULT_BACKUP_DIR/sqlite/`; back up the stopped vault with a reliable, encrypted external process. While running, the SQLite snapshot alone stays consistent in WAL mode, but is not a joint backup with the vault. The job's local snapshots exclude `.git` and the locks. The automatic trial covers restoring the database; keep backups off the machine, check permissions and also test restoring the vault.
 
 SQLite restore, **service stopped**:

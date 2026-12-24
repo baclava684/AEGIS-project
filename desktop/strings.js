@@ -3,6 +3,7 @@ const TEXTS = {
   'cause.corrupt': ['La base de données est illisible ou endommagée. Remplacez data/aegis.db par une sauvegarde (dossier .vault-backups/sqlite), puis réessayez.', 'The database is unreadable or damaged. Replace data/aegis.db with a backup (.vault-backups/sqlite folder), then try again.'],
   'cause.busy': ['La base est utilisée par un autre programme. Fermez-le, puis réessayez.', 'The database is in use by another program. Close it, then try again.'],
   'cause.full': ['Le disque est plein. Libérez de l’espace, puis réessayez.', 'The disk is full. Free some space, then try again.'],
+  'cause.io': ['AEGIS ne peut pas lire ou écrire sa base : le disque est plein, débranché ou en panne. Libérez de l’espace ou rebranchez-le, puis réessayez.', 'AEGIS cannot read or write its database: the disk is full, unplugged or failing. Free some space or plug it back in, then try again.'],
   'cause.denied': ['AEGIS n’a pas le droit d’écrire dans le dossier de données. Vérifiez ses autorisations ou choisissez-en un autre.', 'AEGIS is not allowed to write to the data folder. Check its permissions or choose another one.'],
   'cause.production': ['La configuration du fichier .env est refusée en mode production.', 'The .env configuration is rejected in production mode.'],
   retry: ['Réessayer', 'Try again'], openLog: ['Ouvrir le journal', 'Open log'], changeFolder: ['Changer de dossier', 'Change folder'], quit: ['Quitter', 'Quit'],

@@ -217,6 +217,7 @@ const ROWS = [
   ['alert.protection_shutdown', 'Arrêt d’urgence actif', 'Emergency shutdown active'],
   ['alert.reconciliation_failed', 'La réconciliation du portefeuille simulé a échoué', 'Simulated portfolio reconciliation failed'],
   ['alert.limit_breached', 'Limite de risque dépassée', 'Risk limit exceeded'],
+  ['alert.data_missing', 'Des données manquent peut-être : la sauvegarde de cette date contient bien plus de prévisions, d’ordres et de notes que la base. Restaurez-la dans Opérations, ou retirez-la si c’est voulu', 'Data may be missing: the backup of this date holds many more forecasts, orders and notes than the database. Restore it in Operations, or remove it if this is intended'],
   ['alert.sources_down', 'Sources en panne', 'Sources down'],
   ['alert.job_failed', 'Tâche en échec', 'Failed task'],
   ['alert.market_drift', 'La distribution récente du marché s’écarte de la référence', 'Recent market distribution departs from the reference'],

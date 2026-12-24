@@ -27,6 +27,13 @@ function listMigrationVersions() {
     .sort();
 }
 
+/** Migrations that an existing database has not received yet. Empty for a new database: it has nothing to lose. */
+export function pendingMigrations(db) {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'").get()) return [];
+  const applied = new Set(db.prepare('SELECT version FROM schema_migrations').all().map((r) => r.version));
+  return applied.size ? listMigrationVersions().filter((version) => !applied.has(version)) : [];
+}
+
 export function migrateUp(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (

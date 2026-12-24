@@ -1,7 +1,10 @@
+import path from 'node:path';
 import { loadConfig, productionConfigErrors, PUBLIC_ADMIN_KEY, ROOT_DIR } from './config.js';
 import { Logger } from './logger.js';
 import { openDatabase, closeDatabase } from './db/database.js';
-import { migrateUp } from './db/migrator.js';
+import { migrateUp, pendingMigrations } from './db/migrator.js';
+import { backupDatabase } from './db/backup.js';
+import { snapshotBeforeLoss, snapshotDir } from './db/pendingRestore.js';
 import { seedDatabase, hashApiKey, initializeLayerWeights, insertInitialAdminKey } from './db/seed.js';
 import { countDemoRows, countUnverifiedLegacyRows } from './db/demoData.js';
 import { seedDemoShowcase } from './db/demoShowcase.js';
@@ -99,6 +102,24 @@ function isVaultTrouble(err) {
   return err?.code !== 'VAULT_SYNC_ABORTED' && /^(VAULT_[A-Z_]+|E[A-Z]+)$/.test(String(err?.code || ''));
 }
 
+/** An update changes the structure of the database: a backup first. Without room for it, the update goes on, since each migration is undone if it fails. */
+async function backupBeforeUpdate(db, cfg, logger) {
+  const pending = pendingMigrations(db);
+  if (!pending.length || cfg.dbPath === ':memory:') return;
+  try {
+    const { path: file, bytes } = await backupDatabase(db, snapshotDir(cfg));
+    logger.info('Database backed up before the update', { job: 'startup', context: { file: path.basename(file), bytes, migrations: pending.length } });
+  } catch (err) {
+    logger.warn('No backup before the update of the database', { job: 'startup', errorClass: 'transient', context: { error: err.code || err.message, migrations: pending.length } });
+  }
+}
+
+/** A database that was emptied starts like a new one: without a word, the user would only see that everything is gone. */
+function warnAboutLoss(db, cfg, logger) {
+  const saved = snapshotBeforeLoss(cfg, db);
+  if (saved) logger.warn('A backup holds much more data than the database', { job: 'startup', errorClass: 'permanent', context: { backup: saved.name } });
+}
+
 export async function createAppContext(options = {}) {
   const cfg = loadConfig(options.configOverrides || {});
   const configErrors = productionConfigErrors(cfg);
@@ -110,7 +131,9 @@ export async function createAppContext(options = {}) {
   logger.setDb(db);
 
   try {
+  await backupBeforeUpdate(db, cfg, logger);
   const applied = migrateUp(db);
+  warnAboutLoss(db, cfg, logger);
   phase('database', { migrations_applied: applied.length });
 
   const companyCount = db.prepare('SELECT COUNT(*) AS c FROM companies').get().c;
