@@ -1,4 +1,5 @@
 import { isDemoSource, isUntrustedSource } from '../marketQuotes.js';
+import { latestMacros } from '../latestMacros.js';
 
 /** ÉTAGE 3, lecture : données de support connues à l'instant de l'analyse (jamais une ligne créée ou publiée après). */
 export function loadInputs(db, run, { reference, quotes }) {
@@ -10,7 +11,7 @@ export function loadInputs(db, run, { reference, quotes }) {
   const earningsHistory = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC LIMIT 8').all(ticker, today, nowIso);
   const latestEarn = earningsHistory[0] ?? null;
   const latestDiv = db.prepare('SELECT * FROM dividends WHERE ticker = ? AND (announce_date IS NULL OR announce_date <= ?) AND julianday(created) <= julianday(?) ORDER BY fiscal_year DESC LIMIT 1').get(ticker, today, nowIso);
-  const allMacros = db.prepare('SELECT * FROM macro_signals WHERE julianday(created) <= julianday(?)').all(nowIso);
+  const allMacros = latestMacros(db, nowIso);
   // Filtre société/secteur AVANT la limite : sinon, avec un volume réel d'actualités, les dépêches
   // d'autres titres évinçaient celles du titre analysé.
   const recentNews = db.prepare(`SELECT * FROM news WHERE date <= ? AND julianday(created) <= julianday(?)
