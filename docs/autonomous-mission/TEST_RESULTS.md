@@ -65,3 +65,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/data-alerts-same-evening` (140) | `b024ffe` | 1198: 1197 pass, 1 skipped | 24/24 |
 | `improvement/frontend-admin-jobs` (141), with `main` `7c30db6` | `e773cd7` | 1198: 1197 pass, 1 skipped | 24/24 before that merge, and in CI |
 | `improvement/data-resolve-same-evening` (142), with `main` `8ca86f5` | `2c91f98` | 1202: 1201 pass, 1 skipped | CI only |
+| `improvement/reliability-vault-copies` (115), with `main` `9ba7601` | `8da2a40` | 1207: 1206 pass, 1 skipped | 24/24 |

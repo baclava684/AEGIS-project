@@ -83,3 +83,5 @@
 - 10:55 Table of the jobs in the Administration: PR 141, merged (`8ca86f5`). My first browser check expected a year of four digits; the English date has two.
 - 11:00 The same mistake of hours for the resolution of forecasts, 18:30 before 18:45: PR 142. Two errors in my measuring tool on the way (a stand-in for the notes folder, then summer time), both corrected before the results were used.
 - 11:12 PR 142 merged (`9ba7601`).
+- 12:35 The owner approved PR 115 ("Merge PR 115"). Branch updated with `main`, every check again (1207 tests, 1206 pass, browser 24/24), rule of deletion compared with one written again independently on a year of folders: identical.
+- 12:39 Merged from the account of the owner before this session did it (`c0e55fb`), with the older head `c0e7ba6`. Its tree is the one tested here (`843b339`). Delivered. No pull request is open.

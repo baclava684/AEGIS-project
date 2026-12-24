@@ -32,7 +32,7 @@
 | [112](https://github.com/baclava684/AEGIS-project/pull/112) | On a phone, a long list shows its first ten rows | Merged |
 | [113](https://github.com/baclava684/AEGIS-project/pull/113) | A lost database is said, and its last good backup is kept | Merged |
 | [114](https://github.com/baclava684/AEGIS-project/pull/114) | A missing notes folder is never replaced by a new one | Merged by the owner, `b62bb5e` |
-| [115](https://github.com/baclava684/AEGIS-project/pull/115) | Thin out the nightly copies of the notes instead of keeping them all | Open, for the owner |
+| [115](https://github.com/baclava684/AEGIS-project/pull/115) | Thin out the nightly copies of the notes instead of keeping them all | Merged at 12:39 from the account of the owner, `c0e55fb`, after their explicit approval |
 | [116](https://github.com/baclava684/AEGIS-project/pull/116) | Status page: say why a job is incomplete, and show those jobs first | Merged, `47972e1` |
 | [117](https://github.com/baclava684/AEGIS-project/pull/117) | Weekly validation of the forecasts twice as fast: check a date from its digits | Merged, `414c5e7` |
 | [118](https://github.com/baclava684/AEGIS-project/pull/118) | Collect the prices missed while AEGIS was off | Merged, `12c8e09` |
