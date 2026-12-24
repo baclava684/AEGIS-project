@@ -43,3 +43,4 @@
 - 03:03 Copies of the notes, PR 115. PR 114 green on every CI job at 03:09, left open for the owner.
 - 03:10 Memory after a long run: no leak seen. A job "degraded" without a reason, met on the way: PR 116.
 - 03:21 Weekly validation twice as fast, PR 117. PR 116 green on every CI job, merged at 03:29.
+- 03:34 PR 117 green on every CI job, merged (`414c5e7`). To check at the next wake-up: the delivery of `414c5e7`.

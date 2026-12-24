@@ -46,4 +46,4 @@
 | Reliability | Missing notes folder: said, waited for, never replaced; the database still backed up | Folder removed and put back during a run: 260 notes, text of the user intact | 114 (open) |
 | Reliability | Nightly copies of the notes: 14 days, 8 weeks, then one per month; an unfinished copy has another name | 82 MB of notes: 10 nights 816 MB (measured); after a year 32 copies instead of 365 (computed) | 115 (open) |
 | Frontend | Status page: the reason of every incomplete job, in the language of the page; jobs to check first | Demo data: 0 of 3 incomplete jobs explained before, 3 of 3 after | 116 |
-| Performance | Weekly validation of the forecasts: a date is checked from its digits; one function instead of ten copies | 498 stocks: 78.6 → 34.2 s, typical pause 155 → 67 ms, 21,925 rows identical | 117 (open) |
+| Performance | Weekly validation of the forecasts: a date is checked from its digits; one function instead of ten copies | 498 stocks: 78.6 → 34.2 s, typical pause 155 → 67 ms, 21,925 rows identical | 117 |
