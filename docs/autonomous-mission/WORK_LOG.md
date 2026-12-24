@@ -40,3 +40,4 @@
 - 02:30 What happens when things go badly, on copies. Updates, going back, damaged file, two copies: fine. Emptied file and full disk: PR 113.
 - My first criterion for a loss, the size of the file, was wrong; a test with a small database showed it. What counts is what cannot be downloaded again.
 - 02:54 Missing notes folder, PR 114. A test on the number of files in the backup folder showed a leftover that my PR 113 made more frequent; corrected in the same pull request.
+- 03:03 Copies of the notes, PR 115. PR 114 green on every CI job at 03:09, left open for the owner.

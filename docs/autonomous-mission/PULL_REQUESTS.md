@@ -32,6 +32,7 @@
 | [112](https://github.com/baclava684/AEGIS-project/pull/112) | On a phone, a long list shows its first ten rows | Merged |
 | [113](https://github.com/baclava684/AEGIS-project/pull/113) | A lost database is said, and its last good backup is kept | Merged |
 | [114](https://github.com/baclava684/AEGIS-project/pull/114) | A missing notes folder is never replaced by a new one | Open, for the owner |
+| [115](https://github.com/baclava684/AEGIS-project/pull/115) | Thin out the nightly copies of the notes instead of keeping them all | Open, for the owner |
 
 Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 

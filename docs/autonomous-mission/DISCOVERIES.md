@@ -31,7 +31,7 @@
 | "disk I/O error" on a full disk is taken for a fault of the new version | Disk of 6 MB, filled | PR 113 |
 | When the notes folder disappears while AEGIS runs, a new one is made without a word, with the generated notes only (131 instead of 260) | Folder renamed during a run | PR 114 |
 | Reading a backup leaves two empty files next to it | Seen by a test that counted the files | PR 114 |
-| The daily copies of the notes are never deleted | Read in `createSnapshot`: no rotation | Next |
+| The daily copies of the notes are never deleted | 10 nights: 816 MB for 82 MB of notes | PR 115. Rule of restic and Borg (days, weeks, months), written for AEGIS. Rejected: sharing unchanged files between copies, because editing a restored note would change the older copies |
 
 ## Checked and refuted
 

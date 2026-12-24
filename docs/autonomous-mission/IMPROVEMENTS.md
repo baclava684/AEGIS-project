@@ -44,3 +44,4 @@
 | Frontend | Long lists on a phone | Analyses 20 screens to 5, overview 19 to 6, forecasts 17 to 5; the 37 pages of the demo 205 to 172 | 112 |
 | Reliability | Emptied database: said on the home page, its last good backup never deleted; a backup before each update of the structure; full disk recognised | Loss, alert and restore replayed from end to end; 26 ms for 14 backups at 164 MB | 113 |
 | Reliability | Missing notes folder: said, waited for, never replaced; the database still backed up | Folder removed and put back during a run: 260 notes, text of the user intact | 114 (open) |
+| Reliability | Nightly copies of the notes: 14 days, 8 weeks, then one per month; an unfinished copy has another name | 82 MB of notes: 10 nights 816 MB (measured); after a year 32 copies instead of 365 (computed) | 115 (open) |
