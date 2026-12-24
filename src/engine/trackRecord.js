@@ -19,7 +19,8 @@
  */
 import crypto from 'node:crypto';
 import { FORECAST_HORIZON_DAYS } from './horizons.js';
-import { hasVerifiedOutcome, isUntrustedSource } from './marketQuotes.js';
+import { isUntrustedSource } from './marketQuotes.js';
+import { attestedForecasts } from './resolvedForecasts.js';
 import { WALK_FORWARD_VERSION } from './walkForward.js';
 
 export const TRACK_RECORD_VERSION = 'aegis-track-record-1.0.0';
@@ -130,11 +131,12 @@ export function registryFingerprint(rows) {
  */
 export function buildTrackRecord(db, { now = new Date(), recentLimit = 200, directionalSignalValidated = false } = {}) {
   const all = db.prepare(`SELECT id, ticker, horizon, issued_at, target_date, reference_price, p10, p50, p90, status, resolved_at, outcome_price,
-      outcome_quote_date, outcome_quote_source, outcome_quote_verified_at, outcome_quote_verification, source, sources_json, direction_correct, in_band
+      outcome_quote_date, outcome_quote_source, outcome_quote_verified_at, outcome_quote_verification, source, direction_correct, in_band
     FROM forecasts ORDER BY issued_at ASC, id ASC`).all();
   const published = all.filter((r) => !isUntrustedSource(r.source));
   const resolved = published.filter((r) => r.status === 'resolved');
-  const verified = resolved.filter((r) => hasVerifiedOutcome(r, { now }) && [r.p10, r.p50, r.p90, r.reference_price, r.outcome_price].every(Number.isFinite));
+  const attested = new Set(attestedForecasts(db, { now }).map((r) => r.id));
+  const verified = resolved.filter((r) => attested.has(r.id) && [r.p10, r.p50, r.p90, r.reference_price, r.outcome_price].every(Number.isFinite));
   const horizons = Object.keys(FORECAST_HORIZON_DAYS);
   const byHorizon = Object.fromEntries(horizons.map((h) => [h, summarizeCounts(countsFromRows(verified.filter((r) => r.horizon === h)))]));
 

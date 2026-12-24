@@ -1,6 +1,6 @@
 import { parsePagination, readJsonBody } from '../http/request.js';
 import { sendJson } from '../http/responses.js';
-import { decisionDetail, latestDecisions, latestRegime, regimeHistory } from '../engine/intelligence/service.js';
+import { decisionDetail, LATEST_DECISIONS, latestDecisions, latestRegime, regimeHistory } from '../engine/intelligence/service.js';
 import { DECISION_POLICY, DECISION_STATES } from '../engine/intelligence/decision.js';
 import { paperOrders, paperPortfolio, riskReport } from '../engine/portfolioViews.js';
 import { driftReport, getModel, listModels, setModelStatus } from '../engine/modelRegistry.js';
@@ -79,7 +79,7 @@ function withoutHoldings(decision) {
 
 /** Couverture réelle de chaque module sur les dernières décisions (utilisable / total). */
 function moduleCoverage(db) {
-  const rows = db.prepare(`SELECT record_json FROM decision_records d WHERE d.rowid = (SELECT x.rowid FROM decision_records x WHERE x.ticker = d.ticker ORDER BY x.as_of DESC, x.created DESC, x.rowid DESC LIMIT 1)`).all();
+  const rows = db.prepare(`SELECT d.record_json FROM ${LATEST_DECISIONS}`).all();
   const out = new Map();
   for (const { record_json: raw } of rows) for (const m of parse(raw)?.modules || []) {
     const c = out.get(m.id) || { ok: 0, total: 0 };

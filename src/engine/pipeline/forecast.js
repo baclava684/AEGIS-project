@@ -1,15 +1,15 @@
 import { displayValue } from '../../valueLabels.js';
 import { buildCalibrationProfile, empiricalIntervalCalibration } from '../calibration.js';
 import { detectMarketRegime, modelExplanation, projectForecastDistribution } from '../forecasting.js';
-import { hasVerifiedClose, hasVerifiedOutcome, isDemoSource } from '../marketQuotes.js';
+import { hasVerifiedClose, isDemoSource } from '../marketQuotes.js';
+import { attestedForecasts } from '../resolvedForecasts.js';
 import { MIN_REPLAYS_FOR_CALIBRATION, replayCalibrationRows } from '../walkForward.js';
 import { addDaysIso } from './shared.js';
 import { readable } from '../readable.js';
 
 /** Résultats attestés les plus proches du titre analysé : le titre s'il y en a assez, sinon le régime, sinon tous. */
-function attestedOutcomes(db, { ticker, horizon, regime, now, timezone }) {
-  const resolvedRows = db.prepare("SELECT * FROM forecasts WHERE status = 'resolved' ORDER BY resolved_at ASC").all();
-  const verified = resolvedRows.filter((row) => hasVerifiedOutcome(row, { now, timezone }));
+function attestedOutcomes(db, { ticker, horizon, regime, now }) {
+  const verified = attestedForecasts(db, { now });
   const sameTicker = verified.filter((row) => row.ticker === ticker && row.horizon === horizon);
   if (sameTicker.length >= 20) return { scope: 'ticker_horizon', rows: sameTicker };
   const sameRegime = verified.filter((row) => row.regime === regime);
