@@ -1,6 +1,12 @@
 /** Stable key of a macro series: the observation id without its period suffix (`ecb_yield_10y_2026-12-18` → `ecb_yield_10y`). */
 export const macroSeriesKey = (id) => String(id).replace(/_\d{4}(?:-[A-Z]?\d{1,2})*$/i, '');
 
+/**
+ * The IMF publishes its figures with several years of projections, and AEGIS once stored the last one as the latest observation. SQL condition, with the
+ * current year as its parameter: these rows stay in the database and are no longer read.
+ */
+export const NOT_A_PROJECTION = "NOT (id LIKE 'imf!_%' ESCAPE '!' AND substr(period, 1, 4) > ?)";
+
 /** Latest observation of each series: a series whose label changed must not appear twice. */
 export function latestBySeries(rows) {
   const latest = new Map();
@@ -28,11 +34,11 @@ export function buildMacroSnapshot(db) {
     FROM macro_signals m
     INNER JOIN (
       SELECT indicator, MAX(period) AS max_period
-      FROM macro_signals
+      FROM macro_signals WHERE ${NOT_A_PROJECTION}
       GROUP BY indicator
     ) latest ON latest.indicator = m.indicator AND latest.max_period = m.period
     ORDER BY m.theme ASC, m.indicator ASC
-  `).all();
+  `).all(String(new Date().getUTCFullYear()));
 
   // Dédoublonnage strict si plusieurs sources partagent la même période la plus récente.
   const dedup = new Map();

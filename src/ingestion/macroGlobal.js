@@ -6,7 +6,7 @@ import { bulkUpsertMacroSignals } from './batchPool.js';
  * - World Bank API v2 (croissance PIB réel EMU/USA/FRA/DEU)
  * - NY Fed Markets Data API (SOFR, EFFR, OBFR — liquidité et stress financement USD)
  * - IMF DataMapper API v1 (PIB réel, dette publique % PIB, inflation)
- * - BIS SDMX CSV API v2 (taux directeurs banques centrales WS_CBP)
+ * - BIS SDMX CSV API v2 (taux directeurs banques centrales WS_CBPOL)
  * - OECD SDMX CSV API (Composite Leading Indicator CLI)
  * - US BLS Public API v2 (CPI-U, chômage, NFP — POST JSON officiel)
  * - INSEE BDM SDMX (séries souveraines françaises IPC / chômage)
@@ -98,16 +98,19 @@ export function parseNyFedRatesJson(rawText, { expectedType = null } = {}) {
   return out.sort((a, b) => b.period.localeCompare(a.period));
 }
 
-/** 3) IMF DataMapper API v1 JSON : `{ values: { INDICATOR: { COUNTRY: { "2025": 2.4 } } } }` */
-export function parseImfDataMapperJson(rawText, { indicatorCode, indicatorLabel = 'IMF', unit = '%', countries = ['USA', 'FRA', 'DEU', 'EUR', 'CHN', 'JPN'] } = {}) {
+/**
+ * 3) IMF DataMapper API v1 JSON : `{ values: { INDICATOR: { COUNTRY: { "2025": 2.4 } } } }`. The answer goes on for several years after the current
+ * one: these are projections, and the last year of the list is not the latest observation. `EURO` is the euro area.
+ */
+export function parseImfDataMapperJson(rawText, { indicatorCode, indicatorLabel = 'IMF', unit = '%', countries = ['USA', 'FRA', 'DEU', 'EURO', 'CHN', 'JPN'], now = new Date() } = {}) {
   const parsed = typeof rawText === 'string' ? JSON.parse(rawText) : rawText;
   const block = parsed?.values?.[indicatorCode];
   if (!block || typeof block !== 'object') return [];
-  const out = [];
+  const out = []; const currentYear = String(now.getUTCFullYear());
   for (const iso of countries) {
     const series = block[iso];
     if (!series || typeof series !== 'object') continue;
-    const years = Object.keys(series).filter((y) => /^\d{4}$/.test(y) && Number.isFinite(strictNum(series[y]))).sort();
+    const years = Object.keys(series).filter((y) => /^\d{4}$/.test(y) && y <= currentYear && Number.isFinite(strictNum(series[y]))).sort();
     if (!years.length) continue;
     const latestYear = years.at(-1);
     const val = strictNum(series[latestYear]);
@@ -153,7 +156,7 @@ export function parseBisPolicyCsv(rawText) {
         period,
         direction: 0,
         severity: 0.4,
-        source: 'live:bis-sdmx:ws_cbp',
+        source: 'live:bis-sdmx:ws_cbpol',
       });
     }
   }
@@ -299,6 +302,7 @@ export async function fetchGlobalMacroBundle({
   const sourcesDown = [];
   const tasks = [];
   const today = now().toISOString().slice(0, 10);
+  const year = now().getUTCFullYear();
 
   const pushTask = (providerId, fn) => {
     if (!allowed(providerId)) return;
@@ -316,7 +320,8 @@ export async function fetchGlobalMacroBundle({
     const base = config.worldBankApiBase || 'https://api.worldbank.org/v2';
     const res = await conditionalFetchText({
       db, providerId: 'world_bank', quota: true,
-      url: `${base}/country/EMU;USA;FRA;DEU/indicator/NY.GDP.MKTP.KD.ZG?format=json&per_page=100`,
+      // One line per country and per year. Since 1960, the 100 lines of the page only held the first two countries: ten years are enough.
+      url: `${base}/country/EMU;USA;FRA;DEU/indicator/NY.GDP.MKTP.KD.ZG?format=json&per_page=100&date=${year - 10}:${year}`,
       ttlMs: 24 * 3600_000, fetchImpl, timeoutMs, now,
     });
     return parseWorldBankJson(res.text, { idPrefix: 'wb_gdp', indicatorLabel: 'Real GDP growth', unit: '%' });
@@ -338,17 +343,19 @@ export async function fetchGlobalMacroBundle({
     const base = config.imfApiBase || 'https://www.imf.org/external/datamapper/api/v1';
     const res = await conditionalFetchText({
       db, providerId: 'imf_sdmx', quota: true,
-      url: `${base}/NGDP_RPCH/USA/FRA/DEU/EUR/CHN/JPN`,
+      url: `${base}/NGDP_RPCH/USA/FRA/DEU/EURO/CHN/JPN`,
+      headers: { Accept: 'application/json', 'User-Agent': 'AEGIS/1.0 (macro-research)' },
       ttlMs: 24 * 3600_000, fetchImpl, timeoutMs, now,
     });
-    return parseImfDataMapperJson(res.text, { indicatorCode: 'NGDP_RPCH', indicatorLabel: 'IMF real GDP', unit: '%' });
+    return parseImfDataMapperJson(res.text, { indicatorCode: 'NGDP_RPCH', indicatorLabel: 'IMF real GDP growth, estimate of the year', unit: '%', now: now() });
   });
 
   pushTask('bis_stats', async () => {
     const base = config.bisApiBase || 'https://stats.bis.org/api/v2/data/dataflow/BIS';
     const res = await conditionalFetchText({
       db, providerId: 'bis_stats', quota: true,
-      url: `${base}/WS_CBP/1.0/M.US+XM+GB+JP+CH?lastNObservations=1&format=csv`,
+      url: `${base}/WS_CBPOL/1.0/M.US+XM+GB+JP+CH?lastNObservations=1&format=csv`,
+      headers: { 'User-Agent': 'AEGIS/1.0 (macro-research)' },
       ttlMs: 12 * 3600_000, fetchImpl, timeoutMs, now,
     });
     return parseBisPolicyCsv(res.text);
