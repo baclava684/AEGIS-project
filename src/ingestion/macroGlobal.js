@@ -353,6 +353,7 @@ export async function fetchGlobalMacroBundle({
     const res = await conditionalFetchText({
       db, providerId: 'bis_stats', quota: true,
       url: `${base}/WS_CBPOL/1.0/M.US+XM+GB+JP+CH?lastNObservations=1&format=csv`,
+      headers: { 'User-Agent': 'AEGIS/1.0 (macro-research)' },
       ttlMs: 12 * 3600_000, fetchImpl, timeoutMs, now,
     });
     return parseBisPolicyCsv(res.text);
