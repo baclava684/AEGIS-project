@@ -7,7 +7,7 @@ import { filingCurrency, hasVerifiedClose, marketDate, marketSchedule } from '..
 import { readJsonBody, parsePagination, pageEnvelope, countRows } from '../http/request.js';
 import { sendJson } from '../http/responses.js';
 import { publicForecast } from '../http/serializers.js';
-import { latestNotes } from '../vault/companyContext.js';
+import { notesFor } from '../vault/companyContext.js';
 import { isVaultTrouble } from '../vault/trouble.js';
 
 /**
@@ -45,18 +45,10 @@ function companyFactorSnapshot(dir, ticker) {
   };
 }
 
-/** Counts and links stay; the text of the notes goes, excerpts included: they can contain the HUMAN block. */
-function withoutNotes(context) {
-  const strip = (note) => ({ ...note, meta: null, human_notes: null, excerpt: null });
-  return { ...Object.fromEntries(Object.entries(context).map(([key, value]) => [key, Array.isArray(value) ? value.map(strip) : value])), vault_path: null };
-}
-
 /** Notes of a company, or null when they cannot be read (folder unplugged, Obsidian closed): prices and forecasts are shown all the same. */
 async function notesOf(vault, ticker, mayRead) {
-  try {
-    const context = latestNotes(await vault.getCompanyContext(ticker));
-    return mayRead ? context : withoutNotes(context);
-  } catch (err) { if (!isVaultTrouble(err)) throw err; return null; }
+  try { return notesFor(await vault.getCompanyContext(ticker), mayRead); }
+  catch (err) { if (!isVaultTrouble(err)) throw err; return null; }
 }
 
 /** First day of a chart, counted from the last price and not from today: a delisted stock, or a computer switched off for months, would have an empty chart. */
@@ -77,7 +69,7 @@ async function analyze({ req, res, ctx, security, authorizeWrite }, ticker) {
     return sendJson(res, 503, { error: 'No analysis for now: it starts by reading your notes, and they cannot be read (folder missing, or Obsidian closed).' });
   }
   security.audit({ actor: principal.actor, action: 'run_analysis', resource: ticker, correlationId: result.artifacts.correlation_id });
-  return sendJson(res, 201, { ...result, vaultContext: latestNotes(result.vaultContext) });
+  return sendJson(res, 201, { ...result, vaultContext: notesFor(result.vaultContext, security.hasScope(principal, 'read:vault')) });
 }
 
 /** Sociétés, aperçu global, historique OHLCV, graphiques et déclenchement de l’analyse. */
