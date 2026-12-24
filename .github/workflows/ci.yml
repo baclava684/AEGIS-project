@@ -56,7 +56,12 @@ jobs:
       - name: Install the locked development tools
         run: npm ci --ignore-scripts
       - name: Install the Chromium that matches the locked playwright-core
-        run: npx --no-install playwright-core install --with-deps --only-shell chromium
+        # The runner already has every library that Chromium needs. `--with-deps` only added 22 MB of Asian fonts, which AEGIS does not use, from a mirror
+        # that took 17 minutes on 24 December 2026. The system packages are still installed if the browser does not start.
+        run: |
+          npx --no-install playwright-core install --only-shell chromium
+          node -e "require('playwright-core').chromium.launch().then((browser) => browser.close())" \
+            || npx --no-install playwright-core install-deps chromium
       - name: Browser checks
         env:
           BROWSER_OUTPUT_DIR: ${{ runner.temp }}/browser
