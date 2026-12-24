@@ -221,8 +221,26 @@ export async function fetchForm4(cik, accessionNumber, options = {}) {
   throw new Error('Ownership XML not found.');
 }
 
-/** The document names one symbol of the company, not always the one that is followed (GOOG for GOOGL, BRK-B for BRK.B). To call once the number of the company is checked. */
-const nameFollowed = (rows, ticker, watched) => { for (const row of rows) if (!watched.includes(row.ticker)) row.ticker = ticker; };
+/**
+ * The SEC lists under a company the Form 4 of its insiders, and also those that it files itself on the shares it holds in another one (Berkshire, banks, funds). These say
+ * nothing of its own insiders: nothing to keep, and nothing to check either.
+ */
+function declaresAsHolder(xml, cik) {
+  const issuer = text(sections(xml, 'issuer')[0] || '', 'issuerCik');
+  return Boolean(issuer) && Number(issuer) !== Number(cik) && sections(xml, 'reportingOwner').some((owner) => Number(text(owner, 'rptOwnerCik')) === Number(cik));
+}
+
+/**
+ * Transactions of a Form 4 of the company `context.cik`. `read: false`: nothing usable was found where there should be something. The document names one symbol of the
+ * company, not always the one that is followed (GOOG for GOOGL, BRK-B for BRK.B).
+ */
+function form4Rows(xml, context, watched) {
+  if (declaresAsHolder(xml, context.cik)) return { rows: [], read: true };
+  const rows = parseForm4Xml(xml, context);
+  if (rows.some((row) => Number(row.cik) !== Number(context.cik))) throw new Error('SEC issuer mismatch.');
+  for (const row of rows) if (!watched.includes(row.ticker)) row.ticker = context.ticker;
+  return { rows, read: rows.length > 0 };
+}
 
 /** Une exécution a un budget global inférieur au timeout scheduler (180 s). */
 export function createInsiderAdapter({ db, config, fetchImpl = fetch }) {
@@ -275,13 +293,11 @@ export function createInsiderAdapter({ db, config, fetchImpl = fetch }) {
               signal.throwIfAborted();
               observation.retrieved_at=new Date().toISOString();
               observation.filing_url=url;
-              const parsed = parseForm4Xml(xml,{ cik,ticker,issuerName:ticker,accessionNumber:filing.accessionNumber,filingDate:filing.filingDate,filingUrl:url,formType:filing.formType,acceptedAt:filing.acceptedAt,retrievedAt:observation.retrieved_at });
-              if(parsed.some((row)=>Number(row.cik)!==Number(cik)))throw new Error('SEC issuer mismatch.');
-              nameFollowed(parsed,ticker,watched);
+              const { rows:parsed, read } = form4Rows(xml,{ cik,ticker,issuerName:ticker,accessionNumber:filing.accessionNumber,filingDate:filing.filingDate,filingUrl:url,formType:filing.formType,acceptedAt:filing.acceptedAt,retrievedAt:observation.retrieved_at },watched);
               // Pas de succès silencieux pour une pièce sans identité exploitable.
               observation.row_count=parsed.length;
               observation.status=parsed.length ? 'parsed' : 'no_usable_rows';
-              if (!parsed.length) failed.add(ticker);
+              if (!read) failed.add(ticker);
               transactions.push(...parsed);
             } catch (err) {
               if (err?.code==='SEC_JOURNAL_FAILED') throw err;

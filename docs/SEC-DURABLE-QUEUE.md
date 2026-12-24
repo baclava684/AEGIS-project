@@ -64,6 +64,10 @@ empty success or a plain remote outage hiding the local problem.
 completeness. Its degraded observation stays in the 012 ledger. It never
 certifies the absence of a transaction.
 
+The SEC also lists under a company the Form 4 that it files itself, as a holder of another company (Berkshire, banks,
+funds). They end as `no_usable_rows`, without marking the company as incomplete: they say nothing of its own insiders.
+A document of another issuer where the company is not a filer is still refused.
+
 ## Operation
 
 Back up the database before applying 013 at the next startup of the new code.
