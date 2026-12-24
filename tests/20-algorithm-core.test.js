@@ -650,3 +650,21 @@ test('A3 — le régime est descriptif : il n\'entre dans aucune formule de dér
     .map((regime) => projectForecastDistribution(features, { regime, horizonDays: 90 }).model.log_drift);
   assert.equal(new Set(drifts).size, 1, `la dérive varie avec le régime : ${drifts.join(', ')}`);
 });
+
+test('Prévisions : une action à très bas prix garde trois niveaux distincts, et la même espérance que les autres', () => {
+  const quotes = syntheticQuotes({ days: 420 });
+  const options = { now: new Date('2025-07-25T20:00:00Z'), ticker: 'AAA.PA', timezone: 'Europe/Paris' };
+  const last = quotes.filter((quote) => quote.date <= '2025-07-25').at(-1).close;
+  const at = (price) => {
+    const scaled = quotes.map((quote) => ({ ...quote, close: quote.close * price / last }));
+    const { p10, p50, p90 } = projectForecastDistribution(buildMarketFeatures(scaled, options), { compositeScore: 0.4, signalCoverage: 0.85, horizonDays: 90, regime: 'neutre' });
+    return { p10, p50, p90, expected: p50 / price - 1 };
+  };
+  const usual = at(100).expected;
+  for (const price of [0.0001, 0.0003, 0.0009]) {
+    const level = at(price);
+    assert.ok(level.p10 < level.p50 && level.p50 < level.p90, JSON.stringify(level));
+    assert.ok(Math.abs(level.expected - usual) < 0.01, `${price}: ${level.expected} against ${usual}`);
+    for (const value of [level.p10, level.p50, level.p90]) assert.ok(String(value).length <= 8, `readable: ${value}`);
+  }
+});

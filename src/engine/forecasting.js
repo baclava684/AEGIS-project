@@ -187,19 +187,21 @@ export function buildMarketFeatures(quotes, {
 }
 
 function priceDecimals(referencePrice) {
+  // Below a tenth of a cent, four decimals leave no room for three different levels: a stock at 0.0001 would be expected at 0.0002, that is +100 %.
+  if (referencePrice < 0.001) return 6;
   if (referencePrice < 1) return 4;
   if (referencePrice < 20) return 3;
   return 2;
 }
 
 function roundPrice(value, decimals) {
-  return Number(Math.max(0.0001, value).toFixed(decimals));
+  return Number(Math.max(0.000001, value).toFixed(decimals));
 }
 
 /** Garantit des niveaux strictement ordonnés même sur les très petits prix. */
 function orderedPriceLevels(referencePrice, logLower, logMedian, logUpper) {
   const decimals = priceDecimals(referencePrice);
-  const step = 10 ** -decimals;
+  const step = Number((10 ** -decimals).toFixed(decimals)); // 10 ** -4 is 0.00009999999999999999 in Node 22, and 0.0001 in Node 24
   let p50 = roundPrice(referencePrice * Math.exp(logMedian), decimals);
   let p10 = roundPrice(referencePrice * Math.exp(logLower), decimals);
   let p90 = roundPrice(referencePrice * Math.exp(logUpper), decimals);
