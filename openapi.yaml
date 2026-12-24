@@ -611,13 +611,13 @@ paths:
   /api/v1/movers:
     get:
       summary: Gainers, losers and volumes over the non-fictitious local universe
-      description: Raw observations at a common date, not an exhaustive screener or real time. Change against the previous available observation, not necessarily the previous session. retrieved_at is null if the external retrieval is unknown; stored_at and updated_at describe storage. Current and previous attestations are separate; the comparison is attested only if both are. Non-finite changes excluded with counters by reason.
+      description: Raw observations at a common date, the latest one that at least half of the stocks have reached, not an exhaustive screener or real time. more_recent counts the stocks that already have a later price. Change against the previous available observation, not necessarily the previous session. retrieved_at is null if the external retrieval is unknown; stored_at and updated_at describe storage. Current and previous attestations are separate; the comparison is attested only if both are. Non-finite changes excluded with counters by reason.
       parameters:
         - { name: date, in: query, schema: { type: string, format: date } }
         - { name: country, in: query, description: Company country, schema: { type: string, pattern: '^[A-Z]{2}$' } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
       responses:
-        '200': { description: "as_of, requested_date, universe, coverage, gainers, losers, active and warnings. Sources, dates and attestation status per row." }
+        '200': { description: "as_of, more_recent, requested_date, universe, coverage, gainers, losers, active and warnings. Sources, dates and attestation status per row." }
         '400': { description: "Future/invalid date or invalid pagination" }
   /api/v1/cross-ref/{ticker}:
     get:
