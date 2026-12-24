@@ -183,3 +183,8 @@ Database 11 → 63 MB, notes 427 → 8,283 files, backups 200,598 files and 1.6 
 
 - A reconciliation that adds up the same rows as the engine cannot see a row that should not be there: the dividend counted twice was "reconciled". The independent book of the audit found it.
 - Yahoo restates past dividends after a split, as it does for prices. Checked: NVIDIA, March 2024, 0.04 paid, 0.004 shown today.
+
+## 24 December, prices
+
+- Tiingo, EODHD and Alpha Vantage give the prices as they were traded; Yahoo and Twelve Data divide them by the splits. A history must have one basis: `measureRestatement`, written for the splits, also recognises an answer of the other kind.
+- Stooq resets the connections from this environment: nothing could be checked there.

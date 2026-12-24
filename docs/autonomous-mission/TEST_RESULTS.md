@@ -93,3 +93,6 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/quant-paper-sessions` (170), with `main` `678b37a` | `9500fd6` | 1290: 1289 pass, 1 skipped | CI only |
 | `improvement/quant-paper-dividends` (172), with `main` `678b37a` | `3412c91` | 1291: 1290 pass, 1 skipped | 24/24 |
 | `main` with 168, 169, 170 and 172 | `4c657c6` | 1301: 1300 pass, 1 skipped | CI |
+| `main` `e14b1ac` under TZ Pacific/Auckland and America/Los_Angeles | `e14b1ac` | 1348: 1347 pass, 1 skipped (each) | — |
+| `improvement/data-price-basis` (174), with `main` `e14b1ac` | `10851b3` | 1353: 1352 pass, 1 skipped | CI only |
+| `improvement/data-live-quotes` (175), with `main` `e14b1ac` | `6bf8619` | 1353: 1352 pass, 1 skipped | CI only |

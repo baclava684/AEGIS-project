@@ -105,3 +105,6 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [170](https://github.com/baclava684/AEGIS-project/pull/170) | Simulated portfolio: sessions on their final prices, orders of the day of a split cancelled | Merged `4fd4b0e`, approved by the owner |
 | [171](https://github.com/baclava684/AEGIS-project/pull/171) | AEGIS can run as a background service | Not of this session: opened by another one of the owner |
 | [172](https://github.com/baclava684/AEGIS-project/pull/172) | In the simulated portfolio, a dividend counts once | Merged `4c657c6`, approved by the owner |
+| [171](https://github.com/baclava684/AEGIS-project/pull/171), [173](https://github.com/baclava684/AEGIS-project/pull/173) | Background service; local AI foundation | Of another session of the owner, merged |
+| [174](https://github.com/baclava684/AEGIS-project/pull/174) | Filling the history never mixes prices of two bases, nor replaces a verified close | Open, waits for the owner |
+| [175](https://github.com/baclava684/AEGIS-project/pull/175) | A price that nobody quoted is never stored; FMP and American symbols of Stooq work | Open, waits for the owner |

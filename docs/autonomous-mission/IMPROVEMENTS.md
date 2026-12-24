@@ -97,3 +97,5 @@
 | Data | Form 4 filed by a company as a holder of another one: put away, no longer an error for ever | Reproduced, then tested | 169 |
 | Simulation | A session waits for its evening prices; orders of the day of a split cancelled; a closed exchange is not awaited | History one day late: same orders, curve and reconciliation as in time | 170 |
 | Simulation | A dividend counts once, on the shares and the amount of its day; those that cannot be counted are said | Same dividend from two sources: 200 → 100 EUR; late dividend after a split of 4 for 1: 20 → 80 EUR | 172 |
+| Data | Filling the history: prices in the shares of today, verified closes kept, no session on a holiday | NVIDIA, 7 June 2024: 1208 → 120.8 (answer in the shape of Tiingo) | 174 |
+| Data | Sources that disagree: no average stored; FMP read; `.us` for Stooq | 101 and 202: 151.5 stored before, the price of the evening kept now | 175 |
