@@ -13,6 +13,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
+    "service": "node scripts/service.js",
     "migrate": "node scripts/migrate.js",
     "seed": "node scripts/seed.js",
     "vault:sync": "node scripts/vault-sync.js",

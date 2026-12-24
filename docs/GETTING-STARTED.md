@@ -70,6 +70,7 @@ The demo settings are not safe for a public deployment. Read the [runbook](../RU
 | Task | Command |
 | --- | --- |
 | Restart automatically during development | `npm run dev` |
+| Run in the background, started with your session ([guide](local-ai-infrastructure/DEPLOYMENT.md)) | `npm run service -- install` |
 | Create a verified SQLite backup | `npm run db:backup` |
 | Restore, with the service stopped | `npm run db:restore -- backup.sqlite` |
 | Import market data you are allowed to use | `npm run import:market -- prices.json` |

@@ -32,7 +32,8 @@ How to use it: take one line, say in an issue that you are on it, and remove the
 - **Market movers**: a defined universe, corporate actions, adjusted prices.
 - **Accounts**: named users with their own keys. A product decision first.
 - **Quality**: a test with a real screen reader, Firefox and Safari, load tests, an outside security review, the rest of level 1 of OWASP ASVS.
-- **Desktop**: a macOS build, and the Electron switches that need a new installer.
+- **Background service**: install it on a real Windows, macOS and Linux session, then measure a run of 30 days (restarts, memory, missed jobs).
+- **Desktop**: start with the session, for those who do not have Node; a macOS build, and the Electron switches that need a new installer.
 - **Research**: compare the SPA test with the Reality Check on real data ([ADR-040](adr/040-spa-next-to-the-reality-check.md)), and merge the two research engines only if a measure justifies it.
 - **Vault**: notes for insiders, political disclosures and alerts.
 
