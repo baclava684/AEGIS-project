@@ -2,6 +2,7 @@ import { proposeStrategy, listStrategies } from '../engine/strategies.js';
 import { readJsonBody } from '../http/request.js';
 import { sendJson } from '../http/responses.js';
 import { runBacktestSweep, SWEEP_DEFAULT_COSTS_BPS, SWEEP_REBALANCE } from '../engine/backtestSweep.js';
+import { bySeverity, latestMacros } from '../engine/macroSnapshot.js';
 
 /** Stratégies (liste, proposition) et calendrier (dividendes, résultats, macro). */
 export async function handle(c) {
@@ -48,7 +49,7 @@ export async function handle(c) {
   if (method === 'GET' && pathname === '/api/v1/calendar') {
     const dividends = db.prepare('SELECT * FROM dividends ORDER BY ex_date ASC').all();
     const earnings = db.prepare('SELECT * FROM earnings ORDER BY date_publication DESC').all();
-    const macro = db.prepare('SELECT * FROM macro_signals ORDER BY severity DESC').all();
+    const macro = latestMacros(db, new Date().toISOString()).sort(bySeverity);
     return sendJson(res, 200, { dividends, earnings, macro });
   }
   return false;
