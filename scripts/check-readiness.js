@@ -7,6 +7,7 @@ import { RestVaultStorage } from '../src/vault/storage.js';
 import { hashApiKey } from '../src/db/seed.js';
 import { countDemoRows, countUnverifiedLegacyRows } from '../src/db/demoData.js';
 import { purchaseTaxListOutdated } from '../src/engine/purchaseTax.js';
+import { snapshotNames } from '../src/db/backup.js';
 
 const online = process.argv.includes('--online');
 const issues = productionConfigErrors({ ...config, appEnv: 'production' });
@@ -40,7 +41,7 @@ const isRest = config.vaultMode === 'rest' || (config.vaultMode === 'auto' && co
 checks.vault = { mode: isRest ? 'rest' : 'filesystem', status: isRest ? 'non_verifie' : (fs.existsSync(config.vaultPath) ? 'present' : 'absent') };
 if (!isRest && checks.vault.status === 'absent') issues.push('File system vault not found.');
 const sqliteDir = path.join(config.vaultBackupDir, 'sqlite');
-const backups = fs.existsSync(sqliteDir) ? fs.readdirSync(sqliteDir).filter((name) => name.endsWith('.sqlite')).length : 0;
+const backups = snapshotNames(sqliteDir).length;
 checks.backups = { sqlite_snapshots: backups, vault_snapshots: fs.existsSync(config.vaultBackupDir) ? fs.readdirSync(config.vaultBackupDir).filter((name) => name.startsWith('vault-snapshot-')).length : 0 };
 if (!backups) issues.push('No SQLite backup found.');
 if (!isRest && !checks.backups.vault_snapshots) issues.push('No vault snapshot found.');
