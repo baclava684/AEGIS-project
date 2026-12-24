@@ -10,6 +10,7 @@ import {
   DASHBOARD_NOTE, HOME_NOTE, HUB_SPECS, NAV_FOLDER, NAV_SECTION, TEMPLATES_FOLDER, TEMPLATE_SPECS,
   classifyVaultNotes, renderDashboardsBody, renderHomeBody, renderHubBody, templateDocument, wikilink,
 } from './organisation.js';
+import { finishCopy, PART_PREFIX, pruneSnapshots } from './snapshots.js';
 
 export const VAULT_FOLDERS = [
   // Ajout additif (§5.11) : accueil et cartes de contenu. Les dossiers historiques ne bougent pas.
@@ -1004,7 +1005,7 @@ Space reserved for the user: never modified by the engine.
     }
   }
 
-  /** Snapshot Mode 1 distinct à chaque exécution, sans copier le verrou ou le dépôt Git. */
+  /** Snapshot Mode 1 distinct à chaque exécution, sans copier le verrou ou le dépôt Git. The old copies are then thinned out (`snapshots.js`). */
   async createSnapshot() {
     if (this.mode !== 'filesystem' || !this.backupDir) return { created: false, skipped: this.mode === 'rest' ? 'rest' : 'no_backup_dir' };
     await this.ensureStructure();
@@ -1012,11 +1013,13 @@ Space reserved for the user: never modified by the engine.
     const backupRoot = path.resolve(this.backupDir);
     if (backupRoot === source || backupRoot.startsWith(source + path.sep)) throw new Error('The backup folder must be outside the vault.');
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const dest = path.join(backupRoot, `vault-snapshot-${stamp}-${crypto.randomBytes(4).toString('hex')}`);
+    const name = `vault-snapshot-${stamp}-${crypto.randomBytes(4).toString('hex')}`;
+    const dest = path.join(backupRoot, name);
+    const part = path.join(backupRoot, `${PART_PREFIX}${name}`);
     await this.#acquireLock();
     try {
-      fs.mkdirSync(dest, { recursive: true, mode: 0o700 });
-      fs.cpSync(source, dest, {
+      fs.mkdirSync(part, { recursive: true, mode: 0o700 });
+      fs.cpSync(source, part, {
         recursive: true,
         filter: (src) => {
           if (src.split(path.sep).some((part) => part === '.git' || part === LOCK_REL_PATH || part === `${LOCK_REL_PATH}.reclaim`)) return false;
@@ -1028,13 +1031,14 @@ Space reserved for the user: never modified by the engine.
           return true;
         },
       });
-      return { created: true, path: dest };
+      await finishCopy(part, dest);
     } catch (err) {
-      fs.rmSync(dest, { recursive: true, force: true });
+      fs.rmSync(part, { recursive: true, force: true });
       throw err;
     } finally {
       await this.#releaseLock();
     }
+    return { created: true, path: dest, retention: pruneSnapshots(backupRoot) }; // only once the new copy is complete
   }
 
   async integrityCheck() {
