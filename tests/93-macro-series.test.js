@@ -70,3 +70,15 @@ test('Macro : collecte isolée par série, rattrapage puis relecture, upsert ide
     assert.ok(future.items.every((i) => i.period_date <= '2026-12-14'));
   } finally { closeDatabase(db); }
 });
+
+test('A grouped request that fails is not sent again for each of its series', async () => {
+  const series = MACRO_SERIES.filter((s) => s.provider === 'oecd');
+  assert.ok(series.length > 1);
+  const flows = new Set(series.map((s) => s.flow)).size;
+  let asked = 0;
+  let waited = 0;
+  const r = await fetchMacroSeries({ fetchText, series, today: '2026-12-16', fetchImpl: async () => { asked += 1; return new Response('slow down', { status: 429 }); }, sleep: async (ms) => { waited += ms; } });
+  assert.deepEqual(r.failed, series.map((s) => s.id));
+  assert.equal(asked, 3 * flows, 'three attempts per request, not per series');
+  assert.ok(waited <= flows * 24_500, `${waited} ms`);
+});

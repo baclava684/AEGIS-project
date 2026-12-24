@@ -143,8 +143,10 @@ export async function fetchMacroSeries({
   const items = [];
   const failed = [];
   const responses = new Map(); // requête OCDE groupée : une réponse partagée par les séries du même flux
+  const refused = new Map(); // and so is its failure: the source is not asked again, three times over, for each of them
   const get = async (url, s) => {
     if (responses.has(url)) return responses.get(url);
+    if (refused.has(url)) throw refused.get(url);
     let lastError;
     // Jusqu'à trois tentatives espacées (délai dépassé, 429, 503) : la BCE dépasse parfois 30 s et
     // l'OCDE limite le débit par fenêtres de temps.
@@ -156,6 +158,7 @@ export async function fetchMacroSeries({
         return body;
       } catch (err) { lastError = err; }
     }
+    refused.set(url, lastError);
     throw lastError;
   };
   let first = true;
@@ -170,7 +173,7 @@ export async function fetchMacroSeries({
       } else {
         url = seriesUrl(s, { since });
       }
-      if (!first && !responses.has(url)) await sleep(pauseMs);
+      if (!first && !responses.has(url) && !refused.has(url)) await sleep(pauseMs);
       first = false;
       const body = await get(url, s);
       const points = s.provider === 'eurostat' ? parseJsonStat(body) : parseSdmxCsv(body, { refArea: s.refArea || null });

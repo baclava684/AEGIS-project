@@ -61,8 +61,10 @@ export function initializeRealWorkspace(db, { adminApiKey, watchlistFile = DEFAU
  * rapport hebdomadaire.
  * Séquentiel ; un job en échec n'arrête pas les suivants. Renvoie le résumé par job. `scheduler.sequence` says how far it is, for the home page.
  */
-/** Before everything else, on the followed stocks alone: prices arrive in seconds, and the slow sources in minutes. The forecasts are made again at the end, with everything. */
-const FIRST_RESULTS_JOBS = Object.freeze(['ingest_quote_history', 'ingest_dividends', 'forecast_run', 'intelligence_refresh']);
+/** Seconds each, and they do not depend on the list of the Paris market, whose 500 stocks take several minutes. */
+const QUICK_SOURCES = Object.freeze(['ingest_macro', 'ingest_regulatory', 'ingest_news']);
+/** Before everything else, on the followed stocks alone: prices, then rates and news. The forecasts are made with the prices, again with the news, and again at the end with everything. */
+const FIRST_RESULTS_JOBS = Object.freeze(['ingest_quote_history', 'ingest_dividends', 'forecast_run', 'intelligence_refresh', ...QUICK_SOURCES, 'forecast_run', 'intelligence_refresh']);
 
 export const INITIAL_LOAD_JOBS = Object.freeze([
   'ingest_universe', 'ingest_reference', 'ingest_quote_history', 'model_validation', 'ingest_dividends', 'ingest_fundamentals', 'ingest_macro',
@@ -101,7 +103,7 @@ export function startBackgroundWork({ db, scheduler, config, logger }, { delayMs
   const allowed = config.catchUpMissedJobs && !isDemoSnapshot(db);
   if (allowed) scheduler.onMissed = catchUp; // the same after a sleep, once the network has had time to come back
   // Base réelle sans aucun cours : première collecte complète en arrière-plan (le serveur répond déjà).
-  if (config.enableLiveFetch && needsInitialLoad(db)) return run('First real collection', { first: true, jobs: [...FIRST_RESULTS_JOBS, ...INITIAL_LOAD_JOBS] });
+  if (config.enableLiveFetch && needsInitialLoad(db)) return run('First real collection', { first: true, jobs: [...FIRST_RESULTS_JOBS, ...INITIAL_LOAD_JOBS.filter((job) => !QUICK_SOURCES.includes(job))] });
   return allowed ? catchUp() : Promise.resolve();
 }
 
