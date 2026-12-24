@@ -36,3 +36,27 @@ test('MCP: a key revoked or restricted while the server is open stops at the nex
   assert.deepEqual([error.code, error.data.status], [-32001, 401]);
   assert.match(error.message, /revoked/);
 });
+
+test('A key that may start an analysis but not read the notes does not receive them in the answer', async (t) => {
+  const { createAppContext } = await import('../src/app.js');
+  const { createHttpServer } = await import('../src/server.js');
+  const { invokeMcpTool } = await import('../src/mcp/tools.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-notes-scope-'));
+  const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(dir, 'a.db'), vaultPath: path.join(dir, 'v'), vaultBackupDir: path.join(dir, 'b'),
+    enableLiveFetch: false, enableLlm: false, enableScheduler: false, seedDemoData: true } });
+  const server = createHttpServer(ctx);
+  await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  t.after(async () => { server.closeAllConnections(); await new Promise((resolve) => { server.close(resolve); }); ctx.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const secret = 'What I really think of this company';
+  const file = path.join(dir, 'v', '01_Entreprises', 'AIR.PA.md');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/<!-- HUMAN:START -->[\s\S]*?<!-- HUMAN:END -->/, `<!-- HUMAN:START -->\n${secret}\n<!-- HUMAN:END -->`));
+  for (const [scopes, seen] of [[['write:analyses'], false], [['write:analyses', 'read:vault'], true]]) {
+    const { key } = ctx.security.createApiKey({ name: 'k', scopes });
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/companies/AIR.PA/analyze`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: '{}' });
+    assert.equal(res.status, 201);
+    assert.equal((await res.text()).includes(secret), seen, `HTTP, ${scopes}`);
+    const answer = await invokeMcpTool({ toolName: 'run_forecast', args: { ticker: 'AIR.PA' }, principal: ctx.security.verifyApiKey(key), ctx });
+    assert.equal(JSON.stringify(answer).includes(secret), seen, `MCP, ${scopes}`);
+    assert.ok(answer.forecast.p50 > 0);
+  }
+});
