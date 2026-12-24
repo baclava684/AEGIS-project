@@ -25,3 +25,21 @@ export function startingAt(tickers, nextTicker) {
   const start = exact >= 0 ? exact : Math.max(0, successor);
   return [...tickers.slice(start), ...tickers.slice(0, start)];
 }
+
+/** US listings carry no exchange suffix. The SEC, and the free plan of Finnhub, know no others. */
+export const isUsListing = (ticker) => !ticker.includes('.');
+
+/**
+ * Visits the followed stocks, at most `limit` per pass, each pass going on where the previous one stopped: every stock has its turn, not only the first in alphabetical order.
+ * `visit` returns false to end the pass (quota reached); the next one then starts after that stock, so that one which is always refused does not stop the others for ever.
+ */
+export async function visitFollowed(db, source, { limit, keep = () => true }, visit) {
+  const followed = db.prepare('SELECT ticker FROM companies WHERE watchlist = 1 ORDER BY ticker').all().map((row) => row.ticker).filter(keep);
+  const turn = startingAt(followed, readIngestionCheckpoint(db, source)?.nextTicker ?? null);
+  let visited = 0;
+  for (const ticker of turn.slice(0, limit)) {
+    visited += 1;
+    if (await visit(ticker) === false) break;
+  }
+  if (turn.length) writeIngestionCheckpoint(db, source, turn[visited % turn.length]);
+}
