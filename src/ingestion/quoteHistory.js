@@ -11,7 +11,7 @@
 import { addCalendarDays, exchangeOf, hasVerifiedClose, isUntrustedSource, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { isTradingDay } from '../engine/exchangeCalendar.js';
 import { assessHistory, parseYahooSplits } from './historyQuality.js';
-import { currencyUnit, quotedInSubunit } from './currencyUnits.js';
+import { closeBefore, currencyUnit, dividendInMajorUnit, quotedInSubunit } from './currencyUnits.js';
 import { withLastClose } from './yahooLastClose.js';
 
 const DEFAULT_YAHOO = 'https://query1.finance.yahoo.com/v8/finance/chart/{ticker}';
@@ -110,9 +110,8 @@ export function parseYahooHistory(payload, ticker, { now = new Date(), sourceNam
       volume: num(q.volume?.[i]), adj_close: price(adj[i]), source: `${sourceName}:yahoo-chart`,
     });
   }
-  // Yahoo does not say whether a dividend is in pence or in pounds: unknown, so not read (as in live.js).
-  const dividends = factor !== 1 ? [] : Object.values(result.events?.dividends || {})
-    .map((d) => ({ date: Number.isFinite(Number(d?.date)) ? sessionDate(Number(d.date), timezone) : null, amount: num(d?.amount) }))
+  const dividends = Object.values(result.events?.dividends || {})
+    .map((d) => ({ date: Number.isFinite(Number(d?.date)) ? sessionDate(Number(d.date), timezone) : null, amount: num(d?.amount) === null ? null : dividendInMajorUnit(num(d.amount), result.meta?.currency, closeBefore(result, Number(d.date))) }))
     .filter((d) => d.date && isValidCivilDate(d.date) && d.date <= today && d.amount !== null && d.amount > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
   const holidays = dropPhantomHolidayBars([...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)), ticker);

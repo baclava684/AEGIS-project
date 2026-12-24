@@ -38,7 +38,7 @@ import { FAILURES_IN_A_ROW, fetchGdeltNews } from './gdelt.js';
 import { parseCsvLine } from '../engine/csv.js';
 import { decodeEntities } from './htmlEntities.js';
 import { webAddress } from './webAddress.js';
-import { currencyUnit, inMajorUnit, quotedInSubunit } from './currencyUnits.js';
+import { closeBefore, currencyUnit, dividendInMajorUnit, inMajorUnit, quotedInSubunit } from './currencyUnits.js';
 
 const USER_AGENT = 'AEGIS/1.0 (+https://aegis.local)';
 
@@ -456,15 +456,13 @@ export function parseYahooDividends(payload, ticker) {
   const dividends = result?.events?.dividends;
   if (!result || typeof result !== 'object') throw new Error(`Invalid Yahoo dividend response for ${ticker}.`);
   if (!dividends || typeof dividends !== 'object') return [];
-  // Devises en sous-unité (pence GBp/GBX, ZAc, ILA) : les mettre en majuscules les ferait passer pour
-  // GBP/ZAR/ILS avec un montant 100× trop grand. Aucune conversion supposée : versements ignorés.
-  const rawCurrency = String(result.meta?.currency || '').trim();
-  if (/^(GBp|GBX|ZAc|ILA)$/.test(rawCurrency)) return [];
+  const rawCurrency = result.meta?.currency;
+  const { currency } = currencyUnit(rawCurrency);
   return Object.values(dividends).map((dividend) => {
     const timestamp = Number(dividend.date);
     if (!Number.isFinite(timestamp) || timestamp <= 0) return null;
     const date = new Date(timestamp * 1000).toISOString().slice(0, 10);
-    const amount = Number(dividend.amount);
+    const amount = dividendInMajorUnit(Number(dividend.amount), rawCurrency, closeBefore(result, timestamp));
     return {
       id: `div_yahoo_${ticker}_${date}`,
       ticker,
@@ -476,11 +474,11 @@ export function parseYahooDividends(payload, ticker) {
       announce_date: null,
       ex_date: date,
       pay_date: null,
-      currency: String(result.meta?.currency || '').trim().toUpperCase(),
+      currency,
       status: 'unknown',
       source: 'live:yahoo-dividends',
     };
-  }).filter((row) => row && Number.isFinite(row.amount) && row.amount > 0 && /^[A-Z]{3}$/.test(row.currency));
+  }).filter((row) => row && Number.isFinite(row.amount) && row.amount > 0 && row.currency);
 }
 
 /**
