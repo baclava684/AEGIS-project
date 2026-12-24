@@ -376,6 +376,14 @@ test('API : pagination stricte (limit/offset, total, has_more) et 400 sur param�
       assert.equal(res.status, 400, `?${bad} doit être refusé`);
     }
     const capped = await (await call(base, '/api/v1/forecasts?limit=100000')).json();
+    const list = await (await call(base, '/api/v1/forecasts?limit=100000&view=list')).json();
+    assert.deepEqual([list.pagination, list.scorecard.n_resolved, list.scorecard.n_open], [capped.pagination, capped.scorecard.n_resolved, capped.scorecard.n_open]);
+    assert.ok(list.forecasts.length > 0 && !('drivers_json' in list.forecasts[0]) && !('sources_json' in list.forecasts[0]));
+    for (const [i, { model, ...light }] of list.forecasts.entries()) {
+      const full = capped.forecasts[i];
+      for (const [key, value] of Object.entries(light)) assert.deepEqual(value, full[key], key);
+      assert.deepEqual([model?.version, model?.calibration_scope], [full.model?.version, full.model?.calibration_scope]);
+    }
     assert.equal(capped.pagination.limit, 500, 'limit est plafonné');
 
     const companies = await (await call(base, '/api/v1/companies?limit=3')).json();

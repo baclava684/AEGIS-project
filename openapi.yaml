@@ -1004,6 +1004,7 @@ paths:
         - name: ticker
           in: query
           schema: { type: string, example: AIR.PA }
+        - { name: view, in: query, required: false, schema: { type: string, enum: [list] }, description: "list: only the columns of a table, without the reasons, the sources and the details of the model (JSON only)" }
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
         - $ref: "#/components/parameters/TabularFormat"
