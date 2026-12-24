@@ -1,11 +1,15 @@
 import { readIngestionCheckpoint, startingAt, writeIngestionCheckpoint } from './checkpoints.js';
 import { FAILURES_IN_A_ROW } from './gdelt.js';
+import { readHttpCacheEntry, writeHttpCacheEntry } from './httpCache.js';
 import { ESEF_BASE_URL, extractEsefFundamentals, fetchTextCapped, parseEsefIndex, selectEsefFilings } from './xbrlFundamentals.js';
 
 const SOURCE = 'fundamentals_esef';
 const HEADERS = { Accept: 'application/vnd.api+json, application/json', 'User-Agent': 'AEGIS/1.0 (personal research; ESEF)' };
 /** An xBRL-JSON report weighs about 20 MB: a few a day, the others at the next passes. */
 const MAX_DOWNLOADS = 6;
+/** A report read without finding any figure is not downloaded again for three months: it would be every day. Change the number when the reading improves. */
+const EMPTY_REPORT_DAYS = 90;
+const emptyReport = (filing) => `no-figures-1:${filing.fxoId}`;
 
 const indexUrl = (lei) => {
   const filter = JSON.stringify([{ name: 'entity.identifier', op: 'eq', val: lei }]);
@@ -31,6 +35,7 @@ export async function fetchFollowedEsef({ db, fetchImpl, timeoutMs, pause = () =
       const text = await fetchTextCapped(url.toString(), { fetchImpl, timeoutMs: 120_000, headers: HEADERS });
       const row = extractEsefFundamentals(text, { ticker, periodEnd: filing.periodEnd, publishedDate: filing.publishedDate, lei: leis.get(ticker), filingId: filing.fxoId });
       if (row) result.rows.push(row);
+      else writeHttpCacheEntry(db, SOURCE, emptyReport(filing), { bodyText: 'read, no figures', ttlMs: EMPTY_REPORT_DAYS * 86_400_000 });
     } catch { result.failed.push(`${ticker}:${filing.periodEnd}`); }
   };
   let answered = 0;
@@ -51,7 +56,7 @@ export async function fetchFollowedEsef({ db, fetchImpl, timeoutMs, pause = () =
       continue;
     }
     const recent = filings.slice(0, 3);
-    const missing = recent.filter((filing) => !known.has(filing.fxoId));
+    const missing = recent.filter((filing) => !known.has(filing.fxoId) && !readHttpCacheEntry(db, SOURCE, emptyReport(filing))?.fresh);
     if (result.downloads + missing.length > MAX_DOWNLOADS) { next = index; break; } // all of its accounts, at the next pass
     result.skipped += recent.length - missing.length;
     for (const filing of missing) await download(ticker, filing);
