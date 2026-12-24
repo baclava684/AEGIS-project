@@ -9,6 +9,7 @@ import { createHttpServer } from '../src/server.js';
 import { ROOT_DIR } from '../src/config.js';
 import { renderLiveAppHtml } from '../src/web/appHtml.js';
 import { vendorAssetPath, vendorAssetsStatus, resetVendorCache } from '../src/web/vendorAssets.js';
+import { daysAgo } from './helpers/days.js';
 
 async function withServer(fn) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-chart-'));
@@ -82,7 +83,8 @@ test('Historique OHLCV : plages, tri croissant, valeurs inconnues à null, valid
 
     // Une barre au cours d'ouverture inconnu (0 en base) est renvoyée à null.
     const last = max.bars.at(-1);
-    ctx.db.prepare('UPDATE quotes_daily SET open = 0 WHERE ticker = ? AND date = ?').run(ticker, last.date);
+    // The prices of the demo stop on a fixed day: this bar is dated yesterday, so that it is always within the last three months.
+    ctx.db.prepare("INSERT INTO quotes_daily (id, ticker, date, open, high, low, close, volume, source, created, updated) VALUES ('unknown_open', ?, ?, 0, ?, ?, ?, 1, 'seed:test', 'x', 'x')").run(ticker, daysAgo(1), last.high, last.low, last.close);
     const short = await (await fetch(`${base}/api/v1/companies/${encodeURIComponent(ticker)}/history?range=3m`)).json();
     assert.ok(short.count <= max.count);
     assert.equal(short.bars.at(-1).open, null);

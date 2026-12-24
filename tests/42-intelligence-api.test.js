@@ -6,8 +6,9 @@ import path from 'node:path';
 import { createAppContext } from '../src/app.js';
 import { createHttpServer } from '../src/server.js';
 import { invokeMcpTool } from '../src/mcp/tools.js';
+import { daysAgo } from './helpers/days.js';
 
-const transaction = { source:'house_clerk',source_id:'fixture:line1',person_id:'fixture',person_name:'Fixture Person',document_type:'PTR',record_kind:'transaction',ticker:'FIX',ticker_verified:true,asset_name:'Fixture Inc',transaction_type:'purchase',transaction_date:'2026-11-01',filing_date:'2026-12-01',amount_min:1001,amount_max:15000,currency:'USD',source_url:'https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/fixture.pdf',reviewed:true,lawful_access_confirmed:true };
+const transaction = { source:'house_clerk',source_id:'fixture:line1',person_id:'fixture',person_name:'Fixture Person',document_type:'PTR',record_kind:'transaction',ticker:'FIX',ticker_verified:true,asset_name:'Fixture Inc',transaction_type:'purchase',transaction_date:daysAgo(50),filing_date:daysAgo(20),amount_min:1001,amount_max:15000,currency:'USD',source_url:'https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/fixture.pdf',reviewed:true,lawful_access_confirmed:true };
 
 test('Intelligence HTTP/MCP : pages, validation, import admin audité, lecture et refus des privilèges insuffisants', async () => {
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'aegis-intelligence-'));

@@ -1,0 +1,41 @@
+name: Clock
+
+# The test suite, run as if it were a later day. A test that builds its dates without the market holidays failed from 26 December to
+# mid-February: it would have blocked every delivery for seven weeks. Here, such a failure is seen weeks before it matters.
+# Apart from "CI" and "Delivery": neither depends on it.
+on:
+  schedule:
+    - cron: '23 4 * * 1' # every Monday
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clock
+  cancel-in-progress: true
+
+jobs:
+  later:
+    name: in ${{ matrix.days }} days
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        days: [14, 45, 120]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.16.0'
+      - name: Install the tool that shifts the clock, for Node and for SQLite
+        run: sudo apt-get update -q && sudo apt-get install -y -q faketime
+      - name: Install the tools of the tests
+        run: npm ci --ignore-scripts
+      - name: Run the tests
+        env:
+          DAYS: ${{ matrix.days }}
+        run: ./scripts/check-later.sh "$DAYS"

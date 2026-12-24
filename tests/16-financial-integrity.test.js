@@ -6,7 +6,7 @@ import path from 'node:path';
 import { openDatabase, closeDatabase } from '../src/db/database.js';
 import { migrateUp } from '../src/db/migrator.js';
 import { importMarketData } from '../src/db/importMarketData.js';
-import { findClosingQuote, expectedClosingDate, hasVerifiedClose, marketDate } from '../src/engine/marketQuotes.js';
+import { findClosingQuote, expectedClosingDate, hasVerifiedClose, isSessionDate, marketDate } from '../src/engine/marketQuotes.js';
 import { historicalBacktest } from '../src/engine/backtest.js';
 import { computeCalibrationScorecard, recalibrateWeights, resolveForecast } from '../src/engine/learning.js';
 import { generateWeeklyReport } from '../src/engine/weeklyReport.js';
@@ -295,7 +295,8 @@ test('Stratégies : volatilité de sélection absente si historique court, calcu
     const days = [];
     for (let back = 1; days.length < 30; back++) {
       const day = new Date(midnight - back * 86400000);
-      if (day.getUTCDay() !== 0 && day.getUTCDay() !== 6) days.push(day.toISOString().slice(0, 10));
+      // Market holidays too: a close of 25 December is refused, and this test failed every year from 26 December to mid-February.
+      if (isSessionDate('AAA.PA', day.toISOString().slice(0, 10))) days.push(day.toISOString().slice(0, 10));
     }
     const quotes = days.map((day, i) => quote('AAA.PA', day, 100 + i * 0.2 + (i % 3), proof(day)));
     importMarketData(h.db, { companies: [company('AAA.PA')], quotes: quotes.slice(0, 3) }, { now });

@@ -12,6 +12,7 @@ import {
 } from '../src/engine/discordSync.js';
 import { JobScheduler } from '../src/scheduler/scheduler.js';
 import { ObsidianVaultClient } from '../src/vault/vaultClient.js';
+import { daysAgo } from './helpers/days.js';
 
 function makeDb() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-dsync-'));
@@ -144,6 +145,8 @@ test('Discord sync : bot officiel (API mockée) incrémental par curseur, et ré
 test('Job discord_ingest : silencieux sans configuration, ingère l’export configuré et résout les échéances', async () => {
   const { db, tmp } = makeDb();
   try {
+    // The forecasts of the demo expire from February 2027 on: without a price, they would make the job degraded.
+    db.exec('UPDATE discord_forecasts SET deadline = NULL');
     const scheduler = new JobScheduler({
       db,
       vault: null,
@@ -161,7 +164,7 @@ test('Job discord_ingest : silencieux sans configuration, ingère l’export con
 
     const exportPath = path.join(tmp, 'job-export.json');
     fs.writeFileSync(exportPath, JSON.stringify([
-      { id: '7001', author: 'v_delacroix', content: 'Long $AIR.PA à 172€, cible 190€.', timestamp: '2026-12-01T09:00:00Z', source_slug: 'bourse-europe-alpha' },
+      { id: '7001', author: 'v_delacroix', content: 'Long $AIR.PA à 172€, cible 190€.', timestamp: `${daysAgo(20)}T09:00:00Z`, source_slug: 'bourse-europe-alpha' },
     ]), 'utf8');
     const configured = new JobScheduler({
       db,
