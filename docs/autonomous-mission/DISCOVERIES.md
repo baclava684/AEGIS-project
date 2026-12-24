@@ -120,3 +120,7 @@ I had written that a split could trigger the price alerts. Reading the code and 
 ### What the catch-up of PR 124 costs
 
 I had written "several minutes" without measuring. With 505 stocks, 43 followed, and a fake price provider that answers in 0.3 s: 1 min 40 s, of which 39 s for the prices, 38 s for the validation of the forecasts, 16 s for the strategies. Pages: 6 ms at the median, under 0.4 s 95 times out of 100. The worst was 4 s, during the check of the backup (PR 127: 0.7 s). Not measured: all the live sources together.
+
+### London prices in pence
+
+Two readers of the same Yahoo answer, two units: the quote of the day was converted, the evening history was not. FMP and Twelve Data write `GBp`; `toUpperCase()` turned it into `GBP` without converting, which also defeated the guard that compares the currencies of the sources. Checked with the real answer for HSBC (GBp 1218). Not checked: the unit of Stooq (no answer from here), hence refused for London.
