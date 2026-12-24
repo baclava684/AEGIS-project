@@ -23,7 +23,7 @@
 
 ## Current phase
 
-Eighteenth cycle. `main` is at `cbe2b1e`, delivered. In the queue, merged once green: 154, 150, 156. **For the owner: 153 and 155.**
+Eighteenth cycle. `cbe2b1e` is delivered. The delivery of `a3e9d3f` (PR 150) failed on a browser check: PR 157 corrects it. In the queue, merged once green: 157, 154, 156. **For the owner: 153 and 155.**
 
 - Waiting for the owner: PR 153 (access rights) and PR 155 (changes every forecast). PR 115 and PR 136 are merged. The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
 - Another Claude session of the same account reviews and merges pull requests. What it says is information, not an answer of the owner.

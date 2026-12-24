@@ -167,7 +167,7 @@ A forecast is made every day for three months ahead. From the 20th resolved one 
 | No correction | 5.287, 88.1 % | 5.934, 86.9 % |
 | All stocks together, median not shifted (ADR-044) | 5.188, 80.6 % | 5.832, 80.0 % |
 
-The correction of the **confidence** has the same overlap and was not measured. The median itself does hardly better than "the price will not move", and worse on the eight default stocks.
+The correction of the **confidence** has the same overlap. Measured on the same 48 other stocks, 2019–2026, 9,237 forecasts: Brier score 0.2506 with it, 0.2478 without, 0.2497 learned on all stocks, 0.2500 for a coin. No rule stands out from a coin: nothing changed. The median itself does hardly better than "the price will not move", and worse on the eight default stocks.
 
 ### What grows with use (eleven simulated months, 8 stocks)
 

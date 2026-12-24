@@ -99,3 +99,5 @@
 - 13:41 PR 149 merged. PR 151, left to the owner, merged from the shared account half a minute later, not by this session. Delivered with success. The reviewing session was told that 153 and 155 wait for the owner.
 - 13:43 Lessons: PR 154. **Correction:** the simulation lasted eleven months, not a year. My limit of 50 minutes stopped it on 1 December; two texts said "a year", corrected in the pull request.
 - 13:48 Recommendations page: PR 156.
+- 13:49 PR 150 merged with every check green. **Then its new browser check failed on `main`, on PR 154 and on PR 156: the delivery of `a3e9d3f` failed.** Installed applications stayed on `cbe2b1e`. My check did not wait for the right sentence, and there was a real defect behind: a late answer of the assistant drew the conversation that had been left.
+- 13:55 Reproduced on purpose by holding the answer back: 0 of 2 with the application of `main`, 3 of 3 with the correction. PR 157. Lesson: a new browser check has to be run several times, and made to fail on the old version, before it is merged.

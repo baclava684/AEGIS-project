@@ -76,4 +76,5 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/frontend-assistant-delete` (150) | `65698b7` | 1214: 1213 pass, 1 skipped | CI only |
 | `improvement/reliability-compressed-backups` (151) | `15cb128` | 1228: 1227 pass, 1 skipped | CI only |
 | `improvement/reliability-without-notes` (152), before `main` was merged in | `2241874` | 1230: 1228 pass, 1 skipped, **1 fail**: the recorded test corrected by PR 146, missing from that version | CI only |
-| `improvement/quant-pooled-band` (155), with `main` `0e99230` | `a7fe314` | 1247: 1246 pass, 1 skipped | CI only |
+| `improvement/quant-pooled-band` (155), with `main` `0e99230` | `a7fe314` | 1247: 1246 pass, 1 skipped | 24/24 |
+| `main` after 151 | `cbe2b1e` | 1244: 1243 pass, 1 skipped | CI only |
