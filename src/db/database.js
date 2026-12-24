@@ -3,14 +3,31 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { assertNoStrayDatabase } from './strayDatabase.js';
 
+const SQLITE_BUSY = 5;
+const WAIT_MS = 5000;
+
+/**
+ * Waits for the locks of the other processes, and writes in a separate journal (WAL). SQLite does not wait for the lock that this change needs, whatever `busy_timeout`
+ * says: two programs that open the same new file at the same moment (the server and the bridge of an AI assistant) would stop one of them with "database is locked".
+ * @param {import('node:sqlite').DatabaseSync} db
+ */
+export function shareWithOtherProcesses(db) {
+  db.exec(`PRAGMA busy_timeout = ${WAIT_MS};`);
+  for (const until = Date.now() + WAIT_MS; ;) {
+    try { db.exec('PRAGMA journal_mode = WAL;'); return; } catch (err) {
+      if ((err.errcode & 0xff) !== SQLITE_BUSY || Date.now() > until) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10 + Math.random() * 20);
+    }
+  }
+}
+
 export function openDatabase(dbPath) {
   if (dbPath !== ':memory:') {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
     assertNoStrayDatabase(dbPath);
   }
   const db = new DatabaseSync(dbPath);
-  db.exec('PRAGMA busy_timeout = 5000;'); // first: the next line needs a lock, and must wait for it
-  db.exec('PRAGMA journal_mode = WAL;');
+  shareWithOtherProcesses(db);
   db.exec('PRAGMA synchronous = NORMAL;');
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec('PRAGMA temp_store = MEMORY;');

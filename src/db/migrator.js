@@ -20,7 +20,7 @@ function repairLegacy003(db) {
   }
 }
 
-function listMigrationVersions() {
+export function listMigrationVersions() {
   return fs.readdirSync(MIGRATIONS_DIR)
     .filter((f) => f.endsWith('.up.sql'))
     .map((f) => f.replace(/\.up\.sql$/, ''))
@@ -46,12 +46,16 @@ export function migrateUp(db) {
   );
   const versions = listMigrationVersions();
   const newlyApplied = [];
+  // Another program may be migrating the same database (the server and the bridge of an AI assistant, just after an update): each one waits for the other, then looks
+  // again, under the lock, at what is left to do. With the list read at the start, a migration could be applied twice.
+  const isApplied = db.prepare('SELECT 1 FROM schema_migrations WHERE version = ?');
 
   for (const version of versions) {
     if (applied.has(version)) continue;
     const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, `${version}.up.sql`), 'utf8');
-    db.exec('BEGIN;');
+    db.exec('BEGIN IMMEDIATE;');
     try {
+      if (isApplied.get(version)) { db.exec('COMMIT;'); continue; }
       if (version === '004_legacy_integrity') repairLegacy003(db);
       db.exec(sql);
       db.prepare('INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (?, ?)')
