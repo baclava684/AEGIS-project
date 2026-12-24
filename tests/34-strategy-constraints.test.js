@@ -13,6 +13,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 
 import { openDatabase } from '../src/db/database.js';
 import { migrateUp } from '../src/db/migrator.js';
@@ -149,4 +150,15 @@ test('proposeStrategy : données non attestées → aucune métrique inventée',
   assert.equal(strategy.run.methodology.risk_constraints.target_volatility_respected, null);
   assert.equal(strategy.run.methodology.selection_diversification.average_pairwise_correlation, null);
   assert.ok(strategy.run.methodology.limitations.some((text) => /look-ahead and selection bias/i.test(text)));
+});
+
+test('proposeStrategy : deux stratégies du même nom ne prennent jamais le même identifiant', async (t) => {
+  const db = createDatabase();
+  setupPool(db);
+  const drawn = ['aaaa', 'aaaa', 'aaaa', 'bbbb'];
+  const real = crypto.randomBytes;
+  t.mock.method(crypto, 'randomBytes', (size) => (size === 2 && drawn.length ? Buffer.from(drawn.shift(), 'hex') : real(size)));
+  const [first, second] = [await proposeStrategy(db, null, {}), await proposeStrategy(db, null, {})];
+  assert.match(first.slug, /-aaaa$/);
+  assert.match(second.slug, /-bbbb$/, 'drawn again while the first one is taken');
 });
