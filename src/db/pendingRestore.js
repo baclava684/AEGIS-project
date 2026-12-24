@@ -6,6 +6,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { withPlainCopy } from './compressedCopy.js';
 import { countOwnRows, lastBeforeLoss, restoreDatabase, SNAPSHOT_PATTERN } from './backup.js';
 
 const pendingPath = (config) => `${config.dbPath}.restore-pending.json`;
@@ -35,8 +36,9 @@ export const snapshotBeforeLoss = (config, db) => lastBeforeLoss(snapshotDir(con
 /** Nom strict (aucun chemin) d'une sauvegarde existante → chemin absolu. */
 export function resolveSnapshot(config, name) {
   if (typeof name !== 'string' || !SNAPSHOT_PATTERN.test(name)) throw Object.assign(new Error('Unknown backup.'), { statusCode: 400 });
-  const file = path.join(snapshotDir(config), name);
-  if (!fs.existsSync(file)) throw Object.assign(new Error('Backup not found.'), { statusCode: 404 });
+  // Listed, or chosen for the next start, before the night that compressed it.
+  const file = [name, `${name}.gz`].map((candidate) => path.join(snapshotDir(config), candidate)).find((candidate) => fs.existsSync(candidate));
+  if (!file) throw Object.assign(new Error('Backup not found.'), { statusCode: 404 });
   return file;
 }
 
@@ -57,7 +59,7 @@ export function cancelPendingRestore(config) {
 }
 
 /** À appeler uniquement avant l'ouverture de la base par le serveur. Renvoie `null` sans demande en attente. */
-export function applyPendingRestore(config, { now = new Date() } = {}) {
+export async function applyPendingRestore(config, { now = new Date() } = {}) {
   if (!fs.existsSync(pendingPath(config))) return null;
   const request = readPendingRestore(config) || {};
   cancelPendingRestore(config);
@@ -66,7 +68,8 @@ export function applyPendingRestore(config, { now = new Date() } = {}) {
     at: now.toISOString(), previous: null, error: null,
   };
   try {
-    const restored = restoreDatabase(resolveSnapshot(config, request.snapshot), config.dbPath, { overwrite: true, now });
+    const restored = await withPlainCopy(resolveSnapshot(config, request.snapshot), (file) => restoreDatabase(file, config.dbPath, { overwrite: true, now }),
+      { tmpRoot: path.dirname(path.resolve(config.dbPath)) });
     outcome.applied = true;
     outcome.previous = restored.previous ? path.basename(restored.previous) : null;
   } catch (err) {
