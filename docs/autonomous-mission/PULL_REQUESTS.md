@@ -41,7 +41,8 @@
 | [121](https://github.com/baclava684/AEGIS-project/pull/121) | Test: no route that writes answers without a key, or with a read-only key | Merged, `37339a7` |
 | [122](https://github.com/baclava684/AEGIS-project/pull/122) | A stock that stops trading no longer holds up the others | Merged, `b9b4471` |
 | [123](https://github.com/baclava684/AEGIS-project/pull/123) | Tell a new user that the first collection is under way | Merged, `d8d1349` |
-| [124](https://github.com/baclava684/AEGIS-project/pull/124) | Run once at start-up the jobs missed while AEGIS was closed | Open, for the owner |
+| [124](https://github.com/baclava684/AEGIS-project/pull/124) | Run once the jobs missed while AEGIS was closed or asleep | Open, for the owner |
+| [125](https://github.com/baclava684/AEGIS-project/pull/125) | CI: install Chromium without 22 MB of unused fonts | Merged, `bf0e136` |
 
 Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 

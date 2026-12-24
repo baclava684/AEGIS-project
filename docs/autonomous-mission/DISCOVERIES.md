@@ -103,3 +103,12 @@ Rejected: recognising it by the age of the price. After holidays with AEGIS off,
 - **The 19 daily and weekly jobs only ran if AEGIS was open at their exact time.** Simulated over two weeks: mornings, office hours or evenings only, none of them ever ran. ADR-009 had accepted it "for prices and news", without looking at the forecasts, the simulation and the backups. PR 124.
 - Rejected for the catch-up: every missed occurrence (it would invent forecasts of past days); starting AEGIS with the computer.
 - Not verified: a real first collection from the live sources, from beginning to end.
+
+### Slow deliveries: a wrong conclusion corrected
+
+After the first slow delivery I wrote "nothing to correct". The second one, two hours later, showed the opposite. The log says that Chromium was not the cause: 22 MB of Asian fonts came from an Ubuntu mirror at 23 kB/s. The runner already had every library (PR 125).
+
+### The computer sleeps, or AEGIS is used a few hours a day
+
+- Linux timers do not count the sleep: every job ran as many hours late. Windows timers all fire at the wake-up: forecasts and prices started together. Simulated with a clock of our own; a real computer was not put to sleep.
+- A job repeated every 6 hours starts its count again at each start: the macro series were never collected again with less than six hours of use a day. Both added to PR 124.

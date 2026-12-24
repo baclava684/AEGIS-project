@@ -54,3 +54,4 @@
 | Reliability | A stock that stops trading: recognised, said, no more forecasts, no more delay for the others; the whole watchlist can be paused | Four months simulated: 18 forecasts → 2; orders of the other stocks three sessions late → on time | 122 |
 | Frontend | First collection said and followed on the home page; empty forecasts and calendar explained | "Missing data" everywhere → the step, and what comes next | 123 |
 | Reliability | Daily and weekly jobs missed while AEGIS was closed are run once at start-up (ADR-042) | Computer switched off every evening: 0 of 19 jobs ever ran → 19 | 124 (open) |
+| CI | Chromium installed without nine unused font packages | Step of 1,026 and 1,106 s in two deliveries (10 to 34 s otherwise) → 5 s in the first run | 125 |
