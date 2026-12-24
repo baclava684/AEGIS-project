@@ -202,9 +202,12 @@ export async function runParallelByProvider(tasks, {
   };
 }
 
+/** An absent or empty value is not zero. */
+const givenNumber = (value) => (value === null || value === undefined || (typeof value === 'string' && !value.trim()) ? NaN : Number(value));
+
 /**
  * Insertion/upsert SQLite par lots transactionnels (500 lignes/tx) pour `quotes_daily`.
- * ~50× plus rapide qu'une écriture autocommit ligne à ligne.
+ * ~50× plus rapide qu'une écriture autocommit ligne à ligne. An attested close stays: these rows are not attested, and replacing it would leave its attestation on another price.
  */
 export function bulkUpsertQuotes(db, rows, { defaultTicker = null, chunkSize = 500, now = new Date() } = {}) {
   if (!db || !Array.isArray(rows) || !rows.length) return { written: 0, from: null, to: null, batches: 0, elapsed_ms: 0 };
@@ -222,10 +225,12 @@ export function bulkUpsertQuotes(db, rows, { defaultTicker = null, chunkSize = 5
       adj_close = COALESCE(excluded.adj_close, quotes_daily.adj_close),
       source = excluded.source,
       updated = excluded.updated
+    WHERE quotes_daily.close_verified_at IS NULL
   `);
 
   // Une date reçue deux fois ne compte que pour une ligne.
   const stored = new Set();
+  const kept = new Set();
   let from = null;
   let to = null;
   let batches = 0;
@@ -236,9 +241,9 @@ export function bulkUpsertQuotes(db, rows, { defaultTicker = null, chunkSize = 5
     try {
       for (const r of chunk) {
         const ticker = (r?.ticker || defaultTicker || '').toUpperCase();
-        const close = r?.close === null || r?.close === undefined || (typeof r?.close === 'string' && !r.close.trim()) ? NaN : Number(r.close);
+        const close = givenNumber(r?.close);
         if (!ticker || !r?.date || !Number.isFinite(close) || close <= 0) continue;
-        stmt.run(
+        const { changes } = stmt.run(
           `q_${ticker}_${r.date}`,
           ticker,
           r.date,
@@ -252,7 +257,7 @@ export function bulkUpsertQuotes(db, rows, { defaultTicker = null, chunkSize = 5
           ts,
           ts,
         );
-        stored.add(`${ticker}|${r.date}`);
+        (changes ? stored : kept).add(`${ticker}|${r.date}`);
         if (!from || r.date < from) from = r.date;
         if (!to || r.date > to) to = r.date;
       }
@@ -263,7 +268,7 @@ export function bulkUpsertQuotes(db, rows, { defaultTicker = null, chunkSize = 5
       throw err;
     }
   }
-  return { written: stored.size, from, to, batches, elapsed_ms: Math.max(0, Date.now() - startedAt) };
+  return { written: stored.size, kept: kept.size, usable: stored.size + kept.size, from, to, batches, elapsed_ms: Math.max(0, Date.now() - startedAt) };
 }
 
 /**

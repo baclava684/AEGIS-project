@@ -5,6 +5,8 @@ import { pruneQuoteObservations } from './quoteRouter.js';
 import { buildDataDiagnostics } from './dataDiagnostics.js';
 import { runBoundedPool, bulkUpsertQuotes } from './batchPool.js';
 import { quotedInSubunit } from './currencyUnits.js';
+import { dropPhantomHolidayBars } from './quoteHistory.js';
+import { measureRestatement } from './restatement.js';
 
 /**
  * Orchestrateur de backfill historique live haute capacité (Wave 6).
@@ -25,6 +27,13 @@ export const BACKFILL_SECTIONS = Object.freeze([
   'amf',
   'political',
 ]);
+
+/** Bars of a provider that can be stored: no copy of the day before on a holiday, and never a price whose unit is not known. */
+function usableBars(ticker, answer) {
+  if (!Array.isArray(answer)) return [];
+  // London, Johannesburg, Tel Aviv: without a currency, pence and pounds cannot be told apart.
+  return dropPhantomHolidayBars(quotedInSubunit(ticker) ? answer.filter((row) => row.currency) : answer, ticker).bars;
+}
 
 /** Choisit la fenêtre Yahoo minimale nécessaire selon la dernière date stockée en base. */
 export function selectIncrementalRange(latestDate, now = new Date()) {
@@ -120,23 +129,27 @@ export async function runLiveBackfill({
         ['history_eodhd', (t) => ingestion.adapters.history_eodhd?.(t, incremental && latestReal ? latestReal : undefined)],
         ['history_alpha_vantage', (t) => ingestion.adapters.history_alpha_vantage?.(t)],
       ];
+      let otherBasis = false;
       for (const [name, run] of providers) {
         if (typeof ingestion.adapters[name] !== 'function') continue;
         if (ingestion.configuredSources?.[name] === false) continue;
         try {
           const answer = await run(ticker);
-          // London, Johannesburg, Tel Aviv: without a currency, pence and pounds cannot be told apart.
-          const rows = quotedInSubunit(ticker) && Array.isArray(answer) ? answer.filter((row) => row.currency) : answer;
-          if (Array.isArray(rows) && rows.length) {
+          const rows = usableBars(ticker, answer);
+          // Prices before and after a split do not mix: another source may do, and the collection of the evening replaces the whole history when it is the stored one that is old.
+          if (measureRestatement(db, ticker, rows)) {
+            otherBasis = true;
+            logger?.warn?.(`Price backfill (${name}) for ${ticker}: not on the same basis as the stored history, left out`, { job: 'backfill' });
+          } else if (rows.length) {
             const bulk = bulkUpsertQuotes(db, rows, { defaultTicker: ticker });
             // Réponse sans aucune ligne exploitable : la source suivante est essayée.
-            if (bulk.written) return { ticker, ok: true, provider: name, range: effectiveRange, written: bulk.written, from: bulk.from, to: bulk.to };
+            if (bulk.usable) return { ticker, ok: true, provider: name, range: effectiveRange, written: bulk.written, kept: bulk.kept, from: bulk.from, to: bulk.to };
           }
         } catch (err) {
           logger?.warn?.(`Price backfill (${name}) failed for ${ticker}`, { job: 'backfill', context: { error: safeErr(err) } });
         }
       }
-      return { ticker, ok: false, provider: null, range: effectiveRange, written: 0, error: 'unavailable' };
+      return { ticker, ok: false, provider: null, range: effectiveRange, written: 0, error: otherBasis ? 'other_price_basis' : 'unavailable' };
     }, { concurrency: effConcurrency });
 
     peakConcurrency = Math.max(peakConcurrency, poolRes.stats.peak_concurrency);
