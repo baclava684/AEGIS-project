@@ -148,3 +148,11 @@
 - 23:05 `main` `d68d234`: full run green, delivered. The assembled version had also passed three full runs in a row.
 - 23:10 Two full runs of `main` `d68d234` on a machine loaded on purpose (four other processes, eight test files at a time): 1,363 pass each time. No fragile test left was found this way.
 - 23:11 Audit of the statistics and of the tests on the past given to a subagent (Opus, high), read only.
+- 23:21 Audit of the statistics back: eight findings with a script each. Seven reproduced again here; the eighth (cost of a rebalancing) read in the code. The agent also found correct, by simulation, the tests of stationarity, the paired bootstrap, the tail fit and the regimes, among others.
+- 23:30 PR 180: four wrong figures of the tests on the past (first day of a walk-forward, risk-free rate in the deflated Sharpe, orders "until cancelled", sign test by blocks).
+- 23:36 PR 181, on top of 180: "beats buy-and-hold" is compared with what chance gives over all the configurations tried (ADR-048).
+- 23:41 The account of the owner merged PR 179 (of another session) into `main`, and PR 181 into **its base, the branch of PR 180**, not into `main`. PR 180 then held both changes while its description said that no rule changed. Description and title corrected at about 23:47; the content is exactly the one tested here.
+- 23:44 PR 182: the verdict of the Registry allows for stocks that move together (ADR-049). Five ways to compute the interval were compared by simulation before choosing.
+- 23:48 Weights of the layers: compared with chance, each result once, bounds held (ADR-050). One older test had the old rule in its data; its data changed, not its assertions.
+- Lesson: a pull request whose base is another branch can be merged into that branch by mistake. Next time, wait for the first one to be merged, or open both on `main`.
+- 23:49 PR 183 (weights of the layers) opened. 180, 182 and 183 wait for the owner.

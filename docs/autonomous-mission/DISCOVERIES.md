@@ -193,3 +193,22 @@ Database 11 → 63 MB, notes 427 → 8,283 files, backups 200,598 files and 1.6 
 
 - `PRAGMA journal_mode = WAL` on a file that is not yet in this mode does not wait for `busy_timeout`: it has to be asked again. A comment of the code said the contrary.
 - A list of migrations read before the lock is out of date once the lock is held.
+
+## Statistics and tests on the past (24 December, 23:20)
+
+| Finding | Measured | What was done |
+|---|---|---|
+| "Beats buy-and-hold, after correction" on noise, in a rising market | 11.7 % of the time, for 2.5 % announced | PR 180, ADR-048 |
+| Sound bands declared badly calibrated in the Registry | 46 % of the time, for 5 % expected | PR 182, ADR-049 |
+| Weights of the layers follow the direction of the market, and move without new results | 0.143 to 0.31 in 26 weeks for "always down" | PR 183, ADR-050 |
+| Deflated Sharpe without the risk-free rate | 98.3 % instead of 91.2 % | PR 180 |
+| Orders "until cancelled" of the simulator never tried again | 0 fill instead of 1 | PR 180 |
+| First day of a walk-forward missing from the drawdown | 0 % instead of −20 % | PR 180 |
+| Sign test by blocks: p = 0 possible | 8.3 % of rejections instead of 6.25 % | PR 180 |
+| A rebalancing pays its cost on half of the euros traded | 0.25 point at 100 bp, about 0.01 to 0.05 at the usual costs (estimate) | Nothing: `docs/ALGORITHM.md` counts the turnover one way. To change only if the owner wants it |
+
+Methods adopted, written again for AEGIS without copying code: largest gap over the trials (White 2000; Romano and Wolf 2005), variance of dependent data (Newey and West 1987), accuracy against
+chance (Pesaran and Timmermann 1992). Rejected: Bonferroni (too severe for configurations that are almost the same), blocks of one horizon (7 to 12 % of wrong verdicts), balanced accuracy for the
+layers (not defined for one that always says the same thing).
+
+Not checked by this audit: formulas of `alpha158.js`, `tpe.js`, `factormodel.js`, accuracy of GARCH, coverage of the bootstrap interval of the strategies.
