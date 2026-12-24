@@ -100,6 +100,7 @@ components:
             checked_at: { type: [string, "null"], description: "Dernière synchronisation complète, même sans rien à écrire" }
             pending_writes: { type: integer }
             missing: { type: boolean, description: "Notes folder already used, and gone: the notes wait in the queue." }
+            unreachable: { type: boolean, description: "REST mode: Obsidian did not answer the last request, most often because it is closed." }
             available: { type: boolean }
             integrity: { type: string, enum: [ok, degraded, unchecked] }
         sources: { type: object }

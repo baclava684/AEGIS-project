@@ -48,6 +48,7 @@ export function commandCenter(ctx, now = new Date(), { portfolio: readable = tru
   const saved = snapshotBeforeLoss(ctx.config, db);
   if (saved) alerts.push({ code: 'data_missing', level: 'critical', detail: null, at: saved.created_at });
   if (ctx.vault?.getStatus().missing) alerts.push({ code: 'vault_missing', level: 'critical', detail: null });
+  if (ctx.vault?.getStatus().unreachable) alerts.push({ code: 'vault_unreachable', level: 'critical', detail: null });
   for (const stock of stoppedFollowed(db)) alerts.push({ code: 'stock_stopped', level: 'warning', detail: stock.ticker, at: stock.last });
   if (health.sourcesDown.length) alerts.push({ code: 'sources_down', level: 'warning', detail: health.sourcesDown.join(', ') });
   for (const f of failures) alerts.push({ code: 'job_failed', level: 'warning', detail: f.job, at: f.started_at });

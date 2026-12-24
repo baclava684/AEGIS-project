@@ -30,6 +30,7 @@ import {
 import { httpError } from '../errors.js';
 import { HOME_DIR } from '../config.js';
 import { seenFolder } from './seenFolder.js';
+import { isVaultTrouble } from './trouble.js';
 import {
   AUTO_RELOCATE_ACTOR, detectVaultRelocation, inspectVaultFolder, readObsidianRegistry, samePath,
 } from './obsidianRegistry.js';
@@ -121,7 +122,8 @@ export class VaultSyncService {
   /**
    * Structure initiale au démarrage. Si un réglage enregistré dans l'application rend le vault injoignable
    * (ex. mode REST alors qu'Obsidian est fermé), l'application démarre quand même sur la configuration
-   * serveur : sinon le réglage fautif ne pourrait plus être corrigé depuis l'interface.
+   * serveur : sinon le réglage fautif ne pourrait plus être corrigé depuis l'interface. When that one does not answer either, AEGIS starts without the notes: they
+   * wait, and the synchronisation is tried again (`retryVaultSync`). Prices, forecasts and the portfolio do not need them to be read.
    */
   async ensureStartupStructure(vault) {
     try {
@@ -130,11 +132,17 @@ export class VaultSyncService {
       // Unplugged drive: neither another folder, nor a refusal to start. The notes wait in the queue until it is back.
       if (vault.getStatus().missing) { this.lastError = err.message; return; }
       const fromApp = Object.values(this.settings.sources || {}).includes('app');
-      if (!fromApp || this.settings.fallback) throw err;
+      if (!fromApp || this.settings.fallback) { this.#startWithoutNotes(err); return; }
       this.#fallBackToServer(`Vault configured in the application unreachable at startup (${safeMessage(err)}): server configuration applied.`);
       vault.reconfigure(vaultClientOptions(this.settings, this.baseConfig));
-      await vault.ensureStructure();
+      try { await vault.ensureStructure(); } catch (serverErr) { this.#startWithoutNotes(serverErr); }
     }
+  }
+
+  #startWithoutNotes(err) {
+    if (!isVaultTrouble(err)) throw err;
+    this.lastError = safeMessage(err);
+    this.logger?.warn?.('Notes unavailable at startup: AEGIS starts without them and tries again', { job: JOB, errorClass: 'transient', context: { code: err.code } });
   }
 
   attach({ vault, scheduler, providers = null }) {

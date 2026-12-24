@@ -273,6 +273,7 @@ export class RestVaultStorage {
     this.timeoutMs = timeoutMs;
     this.rejectUnauthorized = rejectUnauthorized;
     this.requestImpl = requestImpl;
+    this.lastFailed = false;
     if (!this.baseUrl) throw new Error('OBSIDIAN_REST_URL is required for the vault’s REST mode.');
     // Agent dédié SANS keep-alive : après un redémarrage du plugin, un socket poolé réutilisé
     // échouerait en « socket hang up » au lieu de retenter proprement sur une connexion neuve.
@@ -297,15 +298,22 @@ export class RestVaultStorage {
       headers['Content-Type'] = 'text/markdown; charset=utf-8';
       headers['Content-Length'] = String(Buffer.byteLength(body, 'utf8'));
     }
-    return this.requestImpl(this.#url(rel), {
-      method,
-      headers,
-      body,
-      timeoutMs: this.timeoutMs,
-      rejectUnauthorized: this.rejectUnauthorized,
-      agent: this.agent,
-    });
+    try {
+      const answer = await this.requestImpl(this.#url(rel), {
+        method,
+        headers,
+        body,
+        timeoutMs: this.timeoutMs,
+        rejectUnauthorized: this.rejectUnauthorized,
+        agent: this.agent,
+      });
+      this.lastFailed = false;
+      return answer;
+    } catch (err) { this.lastFailed = true; throw err; }
   }
+
+  /** Obsidian did not answer the last request: closed, most often. */
+  unreachable() { return this.lastFailed; }
 
   /**
    * Test de connexion sans écriture : listage de la racine (`GET /vault/`), qui exige l'authentification.
