@@ -13,6 +13,7 @@ import { runInitialLoad, INITIAL_LOAD_JOBS } from '../db/realWorkspace.js';
 import { cancelPendingRestore, listSnapshots, resolveSnapshot, stagePendingRestore } from '../db/pendingRestore.js';
 import { auditVault } from '../vault/audit.js';
 import { parseJsonOutput } from './scripts.js';
+import { isCivilDate } from '../civilDate.js';
 
 export const TICKER_RE = /^[A-Z0-9^][A-Z0-9.^_-]{0,29}$/;
 export const IMPORT_MAX_BYTES = 5 * 1024 * 1024;
@@ -43,9 +44,7 @@ export function validateParams(operation, input, { config }) {
       value = Number(value);
       if (!Number.isInteger(value) || value < spec.min || value > spec.max) throw bad(`${spec.name}: integer between ${spec.min} and ${spec.max} expected.`);
     } else if (spec.type === 'date') {
-      const ok = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`))
-        && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
-      if (!ok) throw bad(`${spec.name}: YYYY-MM-DD date expected.`);
+      if (!isCivilDate(value)) throw bad(`${spec.name}: YYYY-MM-DD date expected.`);
     } else if (spec.type === 'tickers') {
       const list = String(value).split(/[\s,;]+/).map((v) => v.trim().toUpperCase()).filter(Boolean);
       if (list.length > spec.max || list.some((t) => !TICKER_RE.test(t))) throw bad(`${spec.name}: at most ${spec.max} valid tickers.`);

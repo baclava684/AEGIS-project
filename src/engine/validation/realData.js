@@ -1,3 +1,4 @@
+import { isCivilDate } from '../../civilDate.js';
 /**
  * Moteur de validation — chargement de données de marché réelles.
  *
@@ -11,13 +12,6 @@
  *
  * @module engine/validation/realData
  */
-
-/** Date civile ISO stricte : rejette aussi les dates normalisées par Date.parse (30 février). */
-function isCivilDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-}
 
 /** Source de référence utilisée par le banc de données réelles. */
 export const REAL_DATA_SOURCE = Object.freeze({

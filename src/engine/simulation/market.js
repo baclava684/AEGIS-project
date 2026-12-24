@@ -1,3 +1,5 @@
+import { isCivilDate } from '../../civilDate.js';
+
 /**
  * Données de marché du simulateur événementiel.
  *
@@ -8,18 +10,6 @@
  *
  * @module engine/simulation/market
  */
-
-/** Une étude revalide les mêmes dates des centaines de fois : seules les dates valides sont mémorisées. */
-const knownDates = new Set();
-
-function isCivilDate(value) {
-  if (knownDates.has(value)) return true;
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  const valid = Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-  if (valid && knownDates.size < 50_000) knownDates.add(value);
-  return valid;
-}
 
 function finitePositive(value) {
   return Number.isFinite(value) && value > 0;

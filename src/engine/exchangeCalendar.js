@@ -1,3 +1,5 @@
+import { civilWeekday, isCivilDate } from '../civilDate.js';
+
 /**
  * Calendrier des séances des places suivies (TD-018) — jours fériés et séances écourtées, zéro dépendance.
  *
@@ -41,25 +43,21 @@ function shift(date, days) {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
-function weekday(date) {
-  return new Date(`${date}T00:00:00Z`).getUTCDay();
-}
-
 /** n-ième lundi (n ≥ 1) ou dernier lundi (n = -1) du mois. */
 function monday(year, month, n) {
   if (n > 0) {
     const first = iso(year, month, 1);
-    const offset = (8 - weekday(first)) % 7;
+    const offset = (8 - civilWeekday(first)) % 7;
     return shift(first, offset + (n - 1) * 7);
   }
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const last = iso(year, month, lastDay);
-  return shift(last, -((weekday(last) + 6) % 7));
+  return shift(last, -((civilWeekday(last) + 6) % 7));
 }
 
 /** `date`, ou le dernier jour ouvré (lundi-vendredi) qui la précède si elle tombe un week-end. */
 function weekdayOnOrBefore(date) {
-  const day = weekday(date);
+  const day = civilWeekday(date);
   return day === 6 ? shift(date, -1) : day === 0 ? shift(date, -2) : date;
 }
 
@@ -145,7 +143,7 @@ function lseHolidays(year) {
   const out = {};
   const add = (date, label) => { out[date] = label; };
   const newYear = iso(year, 1, 1);
-  add(weekday(newYear) === 6 ? shift(newYear, 2) : weekday(newYear) === 0 ? shift(newYear, 1) : newYear, 'New Year’s Day');
+  add(civilWeekday(newYear) === 6 ? shift(newYear, 2) : civilWeekday(newYear) === 0 ? shift(newYear, 1) : newYear, 'New Year’s Day');
   add(shift(easter, -2), 'Vendredi saint');
   add(shift(easter, 1), 'Easter Monday');
   const moved = LSE_MOVED[year] || [];
@@ -154,7 +152,7 @@ function lseHolidays(year) {
   add(monday(year, 8, -1), 'Summer bank holiday');
   const christmas = iso(year, 12, 25);
   const boxing = iso(year, 12, 26);
-  const dow = weekday(christmas);
+  const dow = civilWeekday(christmas);
   if (dow === 6) { add(shift(christmas, 2), 'Noël (substitution)'); add(shift(boxing, 2), 'Boxing Day (substitution)'); }
   else if (dow === 0) { add(shift(christmas, 2), 'Noël (substitution)'); add(boxing, 'Boxing Day'); }
   else if (dow === 5) { add(christmas, 'Noël'); add(shift(boxing, 2), 'Boxing Day (substitution)'); }
@@ -165,21 +163,21 @@ function lseHolidays(year) {
 
 /** Jour férié américain observé : le vendredi s'il tombe un samedi, le lundi s'il tombe un dimanche. */
 function observed(date) {
-  const day = weekday(date);
+  const day = civilWeekday(date);
   return day === 6 ? shift(date, -1) : day === 0 ? shift(date, 1) : date;
 }
 
 /** Quatrième jeudi de novembre (toujours du 22 au 28). */
 function thanksgiving(year) {
   const from = iso(year, 11, 22);
-  return shift(from, (11 - weekday(from)) % 7);
+  return shift(from, (11 - civilWeekday(from)) % 7);
 }
 
 /** NYSE et Nasdaq. Le 1er janvier tombant un samedi n'est pas observé le vendredi ; Juneteenth est férié depuis 2022. */
 function usHolidays(year) {
   const newYear = iso(year, 1, 1);
   const out = {
-    [weekday(newYear) === 0 ? shift(newYear, 1) : newYear]: 'New Year’s Day',
+    [civilWeekday(newYear) === 0 ? shift(newYear, 1) : newYear]: 'New Year’s Day',
     [monday(year, 1, 3)]: 'Martin Luther King Jr. Day',
     [monday(year, 2, 3)]: 'Washington’s Birthday',
     [shift(easterSunday(year), -2)]: 'Good Friday',
@@ -226,13 +224,13 @@ export function exchangeHolidays(market, year) {
   const key = `${market}:${year}`;
   if (!cache.has(key)) {
     const all = spec.holidays(year);
-    cache.set(key, Object.freeze(Object.fromEntries(Object.entries(all).filter(([date]) => ![0, 6].includes(weekday(date))).sort())));
+    cache.set(key, Object.freeze(Object.fromEntries(Object.entries(all).filter(([date]) => ![0, 6].includes(civilWeekday(date))).sort())));
   }
   return cache.get(key);
 }
 
 function assertDate(date) {
-  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) {
+  if (!isCivilDate(date)) {
     throw new RangeError(`Invalid civil date: ${String(date)}`);
   }
 }
@@ -246,7 +244,7 @@ export function holidayName(market, date) {
 /** Vrai si la place tient séance ce jour civil (hors week-end et jours fériés). */
 export function isTradingDay(market, date) {
   assertDate(date);
-  if ([0, 6].includes(weekday(date))) return false;
+  if ([0, 6].includes(civilWeekday(date))) return false;
   return holidayName(market, date) === null;
 }
 
