@@ -2746,7 +2746,7 @@
       if (r.kind === 'political_transaction') return t('alerts.desc.political', { days: p.window_days });
       if (r.kind === 'disclosure_delay') return t('alerts.desc.delay', { n: p.max_days, scope: t(`alerts.scope.${p.scope}`), days: p.window_days });
       if (r.kind === 'dividend_event') return `${t('alerts.desc.dividend', { days: p.horizon_days })}${p.sources && p.sources !== 'any' ? ` · ${t(`alerts.sources.${p.sources}`)}` : ''}`;
-      return t('alerts.desc.cross', { level: fmt(p.level, 4), dir: t(`alerts.dir.${p.direction}`) });
+      return `${t('alerts.desc.cross', { level: fmt(p.level, 4), dir: t(`alerts.dir.${p.direction}`) })}${p.split_date ? ` ${t('alerts.desc.afterSplit', { typed: fmt(p.typed_level, 4), date: dateFr(p.split_date) })}` : ''}`;
     };
     const isInsider = (k) => k === 'insider_filing' || k === 'insider_cluster';
     const isDocument = (k) => ['political_transaction', 'disclosure_delay', 'dividend_event', 'regulatory_publication', 'job_health'].includes(k);
