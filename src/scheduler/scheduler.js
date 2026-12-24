@@ -11,7 +11,7 @@ import { backupDatabase, pruneBackups, verifyRestoreAside } from '../db/backup.j
 import { newCorrelationId } from '../logger.js';
 import { resolveForecast, recalibrateWeights, computeCalibrationScorecard } from '../engine/learning.js';
 import { generateWeeklyReport } from '../engine/weeklyReport.js';
-import { findClosingQuote, marketDate, hasVerifiedClose, hasVerifiedOutcome } from '../engine/marketQuotes.js';
+import { attestableFrom, expectedClosingDate, findClosingQuote, marketDate, hasVerifiedClose, hasVerifiedOutcome } from '../engine/marketQuotes.js';
 import { ingestDiscordExport, pollDiscordBot, resolveDueDiscordForecasts } from '../engine/discordSync.js';
 import { nextRunAt, describeSchedule } from './calendar.js';
 import { degradedReasons } from './jobReasons.js';
@@ -48,7 +48,8 @@ export const JOB_SPECS = [
   { name: 'discord_ingest', schedule: { everyMs: 30 * 60_000, from: '07:00', to: '23:00' }, timeoutMs: 90_000, window: '07:00-23:00 CET', retries: 2 },
   { name: 'forecast_run', schedule: { weeklyAt: { weekday: 0, at: '18:00' } }, timeoutMs: 15 * 60_000, window: 'Sunday 18:00 CET', retries: 2 },
   { name: 'llm_analyze', schedule: { everyMs: 15 * 60_000, days: [1, 2, 3, 4, 5], from: '09:00', to: '17:35' }, timeoutMs: 20 * 60_000, window: '09:00-17:35 CET business days', retries: 2 },
-  { name: 'resolve_forecasts', schedule: { dailyAt: '18:30' }, timeoutMs: 5 * 60_000, window: '18:30 CET', retries: 3 },
+  // After the collection of the closes, and before the forecasts of the day, which are calibrated on the resolved ones.
+  { name: 'resolve_forecasts', schedule: { dailyAt: '19:00' }, timeoutMs: 5 * 60_000, window: '19:00 CET (after close and history)', retries: 3 },
   { name: 'score_and_learn', schedule: { weeklyAt: { weekday: 1, at: '05:30' } }, timeoutMs: 10 * 60_000, window: 'Monday 05:30 CET', retries: 2 },
   { name: 'weekly_report', schedule: { weeklyAt: { weekday: 1, at: '07:00' } }, timeoutMs: 10 * 60_000, window: 'Monday 07:00 CET', retries: 1 },
   { name: 'vault_sync', schedule: { everyMs: 5 * 60_000 }, timeoutMs: 60_000, window: '5 min + event-driven', retries: 3 },
@@ -322,6 +323,7 @@ export class JobScheduler {
         const due = this.db.prepare("SELECT * FROM forecasts WHERE status = 'open' AND target_date <= ?").all(today);
         let rows = 0;
         const pending = [];
+        let notYet = 0;
         const vaultPending = [];
         const failed = [];
         for (const fc of due) {
@@ -329,7 +331,9 @@ export class JobScheduler {
           if (!q || !hasVerifiedOutcome({ ...fc, resolved_at: now.toISOString(), outcome_price: q.close, outcome_quote_date: q.date,
             outcome_quote_source: q.source, outcome_quote_verified_at: q.close_verified_at, outcome_quote_verification: q.close_verification },
           { now, timezone: this.timezone })) {
-            pending.push({ id: fc.id, ticker: fc.ticker, target_date: fc.target_date });
+            // New York closes after the collection of the evening: its close comes with the one of the next day, and nothing is wrong until then.
+            if (this.#closeExpectedAt(fc) > now) notYet += 1;
+            else pending.push({ id: fc.id, ticker: fc.ticker, target_date: fc.target_date });
             continue;
           }
           try {
@@ -344,7 +348,7 @@ export class JobScheduler {
           }
         }
         if (failed.length && !rows) throw new Error('No forecast resolved (every resolution failed).');
-        return { rows, degraded: pending.length > 0 || vaultPending.length > 0 || failed.length > 0, details: { due: due.length, pending, vault_pending: vaultPending, failed } };
+        return { rows, degraded: pending.length > 0 || vaultPending.length > 0 || failed.length > 0, details: { due: due.length, pending, not_yet_closed: notYet, vault_pending: vaultPending, failed } };
       },
       score_and_learn: async () => {
         const recal = recalibrateWeights(this.db, { timezone: this.timezone });
@@ -456,6 +460,13 @@ export class JobScheduler {
         } };
       },
     };
+  }
+
+  /** When the close on which a forecast is judged should be in the database: the first collection after it can be attested. Never known for an unknown exchange: expected at once. */
+  #closeExpectedAt({ ticker, target_date: deadline }) {
+    const attestable = attestableFrom(ticker, expectedClosingDate(deadline, { ticker }));
+    const collection = JOB_SPECS.find((job) => job.name === 'ingest_quote_history').schedule;
+    return attestable ? nextRunAt(collection, new Date(attestable.getTime() - 1), this.timezone) : new Date(0);
   }
 
   /** One item of a job failed: logged, and the next ones go on. Without the lock or the database, no item can succeed: the job stops. */
