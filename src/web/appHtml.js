@@ -24,8 +24,7 @@ function absoluteSiteBase(value) {
   }
 }
 
-export function renderLiveAppHtml({ brandName = BRAND_NAME, initialRoute = '/', nonce = '', themeDefault = 'dark', locale = DEFAULT_LOCALE, translations = I18N_CATALOG, siteUrl = '', timezone = 'Europe/Paris' } = {}) {
-  const safeBrand = String(brandName).replace(/[<>&\"]/g, '');
+export function renderLiveAppHtml({ initialRoute = '/', nonce = '', themeDefault = 'dark', locale = DEFAULT_LOCALE, translations = I18N_CATALOG, siteUrl = '', timezone = 'Europe/Paris' } = {}) {
   const nonceAttr = nonce ? ` nonce="${String(nonce).replace(/[^A-Za-z0-9+/=]/g, '')}"` : '';
   const theme = themeDefault === 'light' ? 'light' : 'dark';
   const normalizedLocale = normalizeLocale(locale);
@@ -36,13 +35,13 @@ export function renderLiveAppHtml({ brandName = BRAND_NAME, initialRoute = '/', 
   const pageUrl = siteBase ? `${siteBase}${initialRoute === '/' ? '/' : initialRoute}` : '';
   const seoTags = pageUrl ? `\n  <link rel="canonical" href="${pageUrl}">\n  <meta property="og:url" content="${pageUrl}">` : '';
   // `<` est échappé pour qu'aucune valeur ne puisse fermer la balise de configuration
-  const bootConfig = JSON.stringify({ initialRoute, themeDefault: theme, locale: normalizedLocale, brandName: safeBrand, translations, timezone, chartLib: vendorAssetPath('lightweight-charts') }).replace(/</g, '\\u003c');
+  const bootConfig = JSON.stringify({ initialRoute, themeDefault: theme, locale: normalizedLocale, brandName: BRAND_NAME, translations, timezone, chartLib: vendorAssetPath('lightweight-charts') }).replace(/</g, '\\u003c');
   return `<!DOCTYPE html>
 <html lang="${htmlLang}" data-theme="${theme}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${tr('app.title', { brand: safeBrand })}</title>
+  <title>${tr('app.title', { brand: BRAND_NAME })}</title>
   <meta name="description" content="${tr('app.description')}">${seoTags}
   <meta name="color-scheme" content="dark light">
   <link rel="icon" href="/favicon.svg?v=4" type="image/svg+xml">
@@ -62,7 +61,7 @@ export function renderLiveAppHtml({ brandName = BRAND_NAME, initialRoute = '/', 
       <button type="button" class="c-burger" id="nav-burger" aria-expanded="false" aria-controls="app-side" data-i18n-aria="nav.menu" aria-label="${tr('nav.menu')}"><i></i><i></i><i></i></button>
       <a href="/" class="c-brand" data-link>
         ${markSvg({ className: 'c-brand__logo' })}
-        <span>${safeBrand}</span>
+        <span>${BRAND_NAME}</span>
       </a>
       <div class="c-crumb" id="crumb" aria-hidden="true"></div>
       <div class="c-header__tools">
@@ -90,11 +89,11 @@ export function renderLiveAppHtml({ brandName = BRAND_NAME, initialRoute = '/', 
       : `<p class="t-micro">${tr('common.loadingTerminal')}</p>`}
   </main>
 
-  <div id="app-splash" class="c-splash" role="status" aria-label="${tr('app.splashAria', { brand: safeBrand })}" aria-live="polite">
+  <div id="app-splash" class="c-splash" role="status" aria-label="${tr('app.splashAria', { brand: BRAND_NAME })}" aria-live="polite">
     <div class="c-splash__inner">
       ${markSvg({ className: 'c-splash__mark' })}
       <div class="c-splash__text">
-        <div class="c-splash__brand">${safeBrand}</div>
+        <div class="c-splash__brand">${BRAND_NAME}</div>
         <div class="c-splash__msg">${tr('common.loadingTerminal')}</div>
       </div>
     </div>

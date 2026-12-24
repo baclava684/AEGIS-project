@@ -6,6 +6,7 @@
  * Source unique : la coque web, l'écran de connexion et `scripts/build-brand.js` (fichiers SVG/PNG)
  * utilisent ces tracés. Grille de 64 unités, marge de 6 à 8 unités.
  */
+/** The only displayed name: no setting changes it (ADR-021). */
 export const BRAND_NAME = 'AEGIS';
 export const BRAND_FULL_NAME = 'AEGIS — Autonomous Financial Intelligence & Risk Management System';
 
@@ -19,11 +20,6 @@ export const BRAND_COLORS = Object.freeze({
   dark: { body: '#E8EAE6', keel: '#2FAE78', bg: '#080B0A' },
   light: { body: '#101512', keel: '#0F7A50', bg: '#F2F4F1' },
 });
-
-/** Displayed name: `BRAND_NAME` when set, AEGIS otherwise (ADR-021). */
-export function resolveBrandName(value) {
-  return String(value ?? '').trim() || BRAND_NAME;
-}
 
 /** Symbole en ligne, coloré par les variables CSS du thème actif. */
 export function markSvg({ className = '', label = '' } = {}) {

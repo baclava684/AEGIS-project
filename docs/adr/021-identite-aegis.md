@@ -19,7 +19,7 @@ documentation. French remains selectable in the interface settings.
 | Webhook signature header | `X-Aegis-Signature` |
 | Model, schema and engine identifiers | `aegis-*` |
 
-No alias is kept. `BRAND_NAME` still lets an operator display another name.
+No alias is kept, and no setting changes the displayed name: a `BRAND_NAME` line left in an old `.env` is ignored.
 
 ## Values frozen for data compatibility
 
@@ -39,7 +39,7 @@ The `mrd_` prefix of API keys and of the session cookie is an opaque format mark
 
 Stop the service, make a backup, then:
 
-- rename the variables of `.env` to `AEGIS_*`, and check `BRAND_NAME`, `DB_PATH`, `OBSIDIAN_VAULT_PATH` and `PRIMARY_LOCALE`.
+- rename the variables of `.env` to `AEGIS_*`, and check `DB_PATH`, `OBSIDIAN_VAULT_PATH` and `PRIMARY_LOCALE`.
   Explicit paths keep working; an installation that relied on the default paths must rename its database file to `aegis.db` and its
   vault folder to `AEGIS-Vault`. As long as the database is not renamed, AEGIS refuses to start and names the file it found
   (`src/db/strayDatabase.js`): it never creates an empty database beside existing data;

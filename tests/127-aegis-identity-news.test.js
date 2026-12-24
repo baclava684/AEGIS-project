@@ -6,15 +6,23 @@ import path from 'node:path';
 import { createAppContext } from '../src/app.js';
 import { createHttpServer } from '../src/server.js';
 import { addCompany } from './helpers/market-fixture.js';
-import { MARK, resolveBrandName } from '../src/web/brand.js';
+import { MARK } from '../src/web/brand.js';
 import { THEME_TOKENS } from '../src/web/styles.js';
 import { DEFAULT_LOCALE, I18N_CATALOG, normalizeLocale } from '../src/web/i18n.js';
 import { VALUE_LABELS, displayValue } from '../src/valueLabels.js';
 import { latestBySeries, macroSeriesKey } from '../src/engine/macroSnapshot.js';
 
-test('Marque : un nom vide devient AEGIS, un nom choisi est respecté', () => {
-  for (const v of [undefined, null, '', '  ']) assert.equal(resolveBrandName(v), 'AEGIS');
-  assert.equal(resolveBrandName('Desk Alpha'), 'Desk Alpha');
+test('Marque : la fenêtre s’appelle AEGIS, même si un ancien `.env` contient un autre nom', async (t) => {
+  const before = process.env.BRAND_NAME; process.env.BRAND_NAME = 'Former Name';
+  t.after(() => { if (before === undefined) delete process.env.BRAND_NAME; else process.env.BRAND_NAME = before; });
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-name-')); t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const ctx = await createAppContext({ startScheduler: false, skipSeed: true, skipBootstrapSync: true, silentLogs: true, configOverrides: { dbPath: path.join(tmp, 'db.sqlite'), vaultPath: path.join(tmp, 'vault'), vaultBackupDir: path.join(tmp, 'bk') } });
+  const server = createHttpServer(ctx); await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const page = await (await fetch(`http://127.0.0.1:${server.address().port}/`)).text();
+    assert.match(page, /<title>AEGIS — /, 'title, shown by the taskbar'); assert.match(page, /<span>AEGIS<\/span>/, 'top left of the window');
+    assert.doesNotMatch(page, /Former Name/);
+  } finally { await new Promise((r) => server.close(r)); ctx.close(); }
 });
 
 test('Marque : les fichiers SVG et la présentation partagent un seul tracé et les couleurs des thèmes', () => {

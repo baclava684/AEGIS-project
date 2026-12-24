@@ -57,7 +57,6 @@ export async function handle(c) {
     const known = SPA_ROUTES.some((re) => re.test(pathname));
     const nonce = crypto.randomBytes(16).toString('base64');
     const html = renderLiveAppHtml({
-      brandName: config.brandName,
       initialRoute: known ? pathname : '/404',
       nonce,
       themeDefault: config.themeDefault,
