@@ -314,6 +314,9 @@ const FR = {
 
   'recommendations.title': 'Recommandations datées',
   'recommendations.buy': 'Acheter',
+  'recommendations.dateCol': 'Date',
+  'recommendations.currentIntro': 'La recommandation actuelle de chaque action suivie. Une nouvelle est faite chaque jour de Bourse.',
+  'recommendations.previous': 'Recommandations précédentes : les {n} plus récentes sur {total}',
   'recommendations.hold': 'Conserver / Surveiller',
   'recommendations.sell': 'Vendre',
   'recommendations.conviction': 'Conviction {n}',
@@ -2059,6 +2062,9 @@ const EN = {
 
   'recommendations.title': 'Dated recommendations',
   'recommendations.buy': 'Buy',
+  'recommendations.dateCol': 'Date',
+  'recommendations.currentIntro': 'The present recommendation of each followed stock. A new one is made every trading day.',
+  'recommendations.previous': 'Previous recommendations: the latest {n} of {total}',
   'recommendations.hold': 'Hold / Watch',
   'recommendations.sell': 'Sell',
   'recommendations.conviction': 'Conviction {n}',

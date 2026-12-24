@@ -1058,6 +1058,7 @@ paths:
     get:
       summary: List of dated and labeled recommendations
       parameters:
+        - { name: current, in: query, required: false, schema: { type: string, enum: ["1"] }, description: "Only the latest one of each followed stock, purchases and sales first" }
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
