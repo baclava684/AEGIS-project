@@ -212,6 +212,7 @@ const ROWS = [
   ['cc.engineNote.local', 'Collecte en direct désactivée', 'Live collection off'],
   ['cc.firstCollection', 'Première collecte en cours', 'First collection under way'],
   ['cc.collecting', 'Collecte en cours', 'Collection under way'],
+  ['cc.catchingUp', 'AEGIS rattrape les tâches prévues pendant qu’il était fermé', 'AEGIS is catching up on the jobs that were due while it was closed'],
   ['cc.collectingStep', 'Étape {step} sur {total} : {job}', 'Step {step} of {total}: {job}'],
   ['cc.firstCollectionHint', 'AEGIS télécharge dix ans de cours pour vos titres, puis calcule les premières prévisions. Les données manquantes ci-dessous se remplissent au fur et à mesure. Laissez AEGIS ouvert ; cette page se met à jour toute seule.', 'AEGIS downloads ten years of prices for your stocks, then computes the first forecasts. The missing data below fills in along the way. Leave AEGIS open; this page updates by itself.'],
   ['cc.noPrices', 'Aucun cours pour l’instant', 'No price yet'],

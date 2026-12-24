@@ -108,6 +108,20 @@ function nextWindowStart(afterMs, schedule, timeZone) {
   throw new Error('No scheduling window found in the next 8 days.');
 }
 
+/** Last time of a daily or weekly `schedule`, at `from` or before. */
+export function previousRunAt(schedule, from = new Date(), timeZone = 'Europe/Paris') {
+  const at = schedule.dailyAt ?? schedule.weeklyAt?.at;
+  if (!at) throw new Error('Invalid schedule: dailyAt or weeklyAt expected.');
+  const days = schedule.dailyAt ? schedule.days : [schedule.weeklyAt.weekday];
+  const [hour, minute] = String(at).split(':').map(Number);
+  const { year, month, day } = zonedParts(from, timeZone);
+  for (let i = 0; i < 8; i++) {
+    const candidate = zonedTimeToUtc({ ...addDays({ year, month, day }, -i), hour, minute }, timeZone);
+    if (candidate.getTime() <= from.getTime() && (!Array.isArray(days) || days.includes(zonedParts(candidate, timeZone).weekday))) return candidate;
+  }
+  throw new Error('No scheduling day found in the last 8 days.');
+}
+
 /** Prochain instant d'exécution d'une `schedule`, strictement après `from`. */
 export function nextRunAt(schedule, from = new Date(), timeZone = 'Europe/Paris') {
   const fromDate = from instanceof Date ? from : new Date(from);
