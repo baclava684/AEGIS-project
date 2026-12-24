@@ -848,6 +848,22 @@ Space reserved for the user: never modified by the engine.
     }
   }
 
+  /**
+   * Notes that the last synchronisation found up to date: what was to be written, and the file as it was. When both are the same again, there is nothing to do. Without this,
+   * each of thousands of notes was read twice, with a lock file made and removed, every five minutes.
+   */
+  #upToDate = new Map();
+
+  async #syncUnlessUpToDate(write, note, { files, errors }) {
+    const file = files.get(note.id);
+    const state = file && `${sha256(JSON.stringify(note))} ${file}`;
+    if (state && this.#upToDate.get(note.id) === state) return this.#breathe();
+    this.#upToDate.delete(note.id);
+    const result = await this.#syncNote(write, note, errors);
+    if (state && result?.unchanged) this.#upToDate.set(note.id, state);
+    return undefined;
+  }
+
   async #syncAllFromDb(db) {
     // Resynchronisation complète idempotente : une note dont le bloc AUTO et les métadonnées
     // gérées sont inchangés n'est pas réécrite (ni `updated`, ni l'index) — un redémarrage
@@ -858,7 +874,9 @@ Space reserved for the user: never modified by the engine.
     const write = (note) => (note.type === 'news' ? this.#upsertWithDistinctName(note, options) : this.upsertNote(note, options));
     await this.ensureStructure();
     // Détecte également les doublons ajoutés hors de l'application depuis la dernière sync.
-    await this.rebuildIndex();
+    const { entries, duplicate_ids: duplicates } = await this.rebuildIndex();
+    // The files as they have just been read. A note present twice is refused by each write: none is left out then.
+    const files = new Map(duplicates.length ? [] : Object.values(entries).map((entry) => [String(entry.id), entry.hash]));
     // Rejouer la file persistante d'abord
     if (this.db) await this.replayQueue();
 
@@ -866,7 +884,7 @@ Space reserved for the user: never modified by the engine.
     let written = 0;
     for (const notesOf of NOTE_SECTIONS) {
       for (const note of notesOf(source)) {
-        await this.#syncNote(write, note, errors);
+        await this.#syncUnlessUpToDate(write, note, { files, errors });
         if (note.id !== COMPANY_INDEX_ID) written += 1;
       }
     }
