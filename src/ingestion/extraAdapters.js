@@ -329,6 +329,24 @@ export function parseTiingoPrices(payload, ticker, { source = 'tiingo:daily' } =
   }
   rows.sort((a, b) => a.date.localeCompare(b.date));
   if (!rows.length) throw new Error(`No valid Tiingo bar for ${ticker}.`);
+  return inSharesOfToday(rows, new Map(data.map((bar) => [String(bar?.date || '').slice(0, 10), numOrNull(bar?.splitFactor)])));
+}
+
+/**
+ * Tiingo gives the prices as they were traded, and the ratio of each split on its day (`splitFactor`). The history of AEGIS is in the shares of today, like that of Yahoo:
+ * the prices before a split are divided by its ratio, the volumes multiplied. `adjClose` would also take the dividends off.
+ */
+function inSharesOfToday(rows, splitOn) {
+  let ratio = 1;
+  const divided = (value) => (value === null ? null : Number((value / ratio).toFixed(6)));
+  for (const row of [...rows].reverse()) {
+    if (ratio !== 1) {
+      for (const field of ['open', 'high', 'low', 'close']) row[field] = divided(row[field]);
+      if (row.volume !== null) row.volume = Math.round(row.volume * ratio);
+    }
+    const split = splitOn.get(row.date);
+    if (split > 0) ratio *= split;
+  }
   return rows;
 }
 
