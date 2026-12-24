@@ -29,6 +29,7 @@
 | Three codes shown as they are stored on the French pages | The 37 pages compared in both languages | PR 112 |
 | An emptied database starts without a word, and the rotation deletes every good backup in 14 days | Tried on a copy | PR 113 |
 | "disk I/O error" on a full disk is taken for a fault of the new version | Disk of 6 MB, filled | PR 113 |
+| When the notes folder disappears while AEGIS runs, a new one is made without a word, with the generated notes only (131 instead of 260) | Folder renamed during a run | To be corrected |
 
 ## Checked and refuted
 
