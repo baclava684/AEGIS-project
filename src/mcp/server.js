@@ -77,8 +77,7 @@ if (!preAuth) {
 }
 
 const ctx = await createAppContext({ startScheduler: false, silentLogs: true });
-const principal = ctx.security.verifyApiKey(rawKey);
-if (!principal) {
+if (!ctx.security.verifyApiKey(rawKey)) {
   console.error('AEGIS_API_KEY invalid or revoked (no active key matches).');
   ctx.close();
   process.exit(2);
@@ -127,6 +126,12 @@ rl.on('line', async (line) => {
     }
 
     if (req.method === 'tools/call') {
+      // At each call: this process can stay open for days, and a key revoked or restricted in the meantime must stop there, as it does over HTTP.
+      const principal = ctx.security.verifyApiKey(rawKey);
+      if (!principal) {
+        send({ jsonrpc: '2.0', id: req.id, error: { code: -32001, message: 'API key revoked: start the MCP server again with an active key.', data: { status: 401 } } });
+        return;
+      }
       try {
         const out = await invokeMcpTool({
           toolName: req.params?.name,
