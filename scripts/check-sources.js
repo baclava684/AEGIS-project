@@ -14,22 +14,33 @@ import path from 'node:path';
 process.env.AEGIS_IGNORE_DOTENV = '1'; // the settings and the keys of this computer have nothing to do here
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : '';
 
+const { noteCall, probeSources } = await import('../src/operations/sourceProbe.js');
 /** Every call is noted before it starts: without an answer, it stays without a status. */
-const calls = []; const realFetch = globalThis.fetch;
+const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
-  const call = { url: String(input?.url ?? input), status: null }; calls.push(call);
+  const call = { url: String(input?.url ?? input), status: null }; noteCall(call);
   try {
     const response = await realFetch(input, init); call.status = response.status;
     return response;
   } catch (err) { call.error = err.cause?.code || err.name; throw err; }
 };
 const { createAppContext } = await import('../src/app.js');
-const { probeSources } = await import('../src/operations/sourceProbe.js');
+const { fetchEsefFundamentals } = await import('../src/ingestion/xbrlFundamentals.js');
+const { fetchText } = await import('../src/ingestion/live.js');
+const { fetchMacroSeries, MACRO_SERIES } = await import('../src/ingestion/macroSeries.js');
+const { staleSeries } = await import('../src/ingestion/staleSeries.js');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-sources-'));
 const ctx = await createAppContext({ startScheduler: false, silentLogs: true, skipBootstrapSync: true, skipRecovery: true, configOverrides: {
-  dbPath: path.join(dir, 'sources.db'), vaultPath: path.join(dir, 'vault'), vaultBackupDir: path.join(dir, 'backups'), enableLiveFetch: true, enableLlm: false, enableScheduler: false, seedDemoData: false } });
+  dbPath: path.join(dir, 'sources.db'), vaultPath: path.join(dir, 'vault'), vaultBackupDir: path.join(dir, 'backups'), enableLiveFetch: true, enablePoliticalFetch: true, enableLlm: false, enableScheduler: false, seedDemoData: false } });
 const { ingestion } = ctx;
+// Two followed stocks and one company report (about 20 MB): enough to see a change, and light for free services.
+ctx.db.exec("UPDATE companies SET watchlist = 0 WHERE ticker NOT IN ('MC.PA', 'TTE.PA')");
+/** One source at a time: the OECD gives four series in one answer, and its outage would count for more failures than calls. */
+const history = (provider) => async () => {
+  const { items, failed } = await fetchMacroSeries({ fetchText, series: MACRO_SERIES.filter((s) => s.provider === provider) });
+  return { items, failed: [...failed, ...staleSeries(items).map(({ series, period }) => `${series} (no value since ${period})`)] };
+};
 const collectors = Object.fromEntries(Object.entries({
   'ecb rates, yields, inflation': () => ingestion.fetchEcbMacro(),
   'exchange rates (ecb, else frankfurter)': () => ingestion.fetchMacro(),
@@ -40,10 +51,21 @@ const collectors = Object.fromEntries(Object.entries({
   'gleif, openfigi': () => ingestion.fetchReferenceIdentifiers(),
   'regulated information (france)': () => ingestion.fetchRegulatory(),
   'news feeds': () => ingestion.fetchNews(),
+  'long histories, ecb': history('ecb'),
+  'long histories, eurostat': history('eurostat'),
+  'long histories, oecd': history('oecd'),
+  // One stock, one failure: `sourcesDown` would count it a second time.
+  'yahoo prices (one stock)': async () => { const { written, failed } = await ingestion.fetchQuoteHistory({ tickers: ['MC.PA'] }); return { written, failed }; },
+  'yahoo dividends': () => ingestion.fetchDividends(),
+  'company reports (filings.xbrl.org)': async () => ({ items: await fetchEsefFundamentals({ lei: 'IOG4E947OATN0KJYSD45', ticker: 'MC.PA', maxFilings: 1 }) }),
+  gdelt: () => ingestion.fetchGdelt(),
+  'amf, directors and officers': () => ingestion.fetchAmfBdif(),
+  'hatvp (france)': () => ingestion.fetchPolitical(),
+  'us house': () => ingestion.fetchHouseClerk(),
 }).filter(([name]) => name.includes(only)));
 
 let outcomes;
-try { outcomes = await probeSources(collectors, { calls }); } finally { ctx.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+try { outcomes = await probeSources(collectors); } finally { ctx.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 const lines = ['| Source | State | Collected | Failed |', '|---|---|---:|---|',
   ...outcomes.map(({ name, state, collected, failed }) => `| ${name} | ${state} | ${collected} | ${failed.join(', ') || '—'} |`)];
 const changed = outcomes.filter(({ state }) => state === 'changed');
