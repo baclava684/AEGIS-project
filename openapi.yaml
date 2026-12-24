@@ -102,7 +102,22 @@ components:
             available: { type: boolean }
             integrity: { type: string, enum: [ok, degraded, unchecked] }
         sources: { type: object }
-        jobs: { type: object }
+        jobs:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              last_status: { type: string }
+              reasons:
+                type: array
+                description: "Why the last run is degraded: a code and a count. Names only for sources and forecast layers, never for the stocks followed."
+                items:
+                  type: object
+                  required: [code]
+                  properties:
+                    code: { type: string }
+                    count: { type: integer }
+                    items: { type: array, items: { type: string } }
     Forecast:
       type: object
       required: [id, ticker, issued_at, horizon, target_date, reference_price, p10, p50, p90, confidence, status]
