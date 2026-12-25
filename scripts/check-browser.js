@@ -5,7 +5,7 @@
  *   npm run check:browser -- --only pages            # checks whose name contains "pages"
  *   npm run check:browser -- --repeat 5              # five times in a row, to find an unstable check
  *
- * Each check receives its own AEGIS: a copy of the same demo, a free port, no network, temporary folders. Checks therefore run in parallel
+ * Each check receives its own AEGIS: a copy of the same demo, a free port, no network, temporary folders, and the data of `tests/browser/fixtures.mjs` when it needs some. Checks therefore run in parallel
  * without sharing a session, a portfolio or a request limit. Chromium: `npx playwright-core install chromium`, or BROWSER_EXECUTABLE.
  */
 import { spawn } from 'node:child_process';
@@ -13,7 +13,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import * as fixtures from '../tests/browser/fixtures.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const option = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? fallback : process.argv[i + 1]; };
@@ -36,6 +38,12 @@ const CHECKS = [
   { name: 'two computers', file: 'multi-pc.cjs', env: ({ base }) => ({ MULTI_PC_BASE_URL: base }), args: ({ file }) => [file('owner'), file('analyst')] },
   { name: 'roles', file: 'roles-admin.cjs', env: ({ base }) => ({ ROLES_UI_BASE_URL: base, ROLES_UI_OWNER_KEY: owner }) },
   { name: 'providers', file: 'providers-admin.cjs', env: ({ base }) => ({ PROVIDERS_UI_BASE_URL: base, PROVIDERS_UI_ADMIN_KEY: owner }) },
+  { name: 'alerts', file: 'alerts.cjs', prepare: fixtures.alerts, env: ({ base, keys }) => ({ ALERTS_UI_BASE_URL: base, ALERTS_UI_KEY: keys.analyst }) },
+  { name: 'dividends', file: 'dividends.cjs', prepare: fixtures.dividends, env: ({ base }) => ({ DIVIDENDS_UI_BASE_URL: base }) },
+  { name: 'dividends of a month', file: 'dividends-month.cjs', prepare: fixtures.dividends, env: ({ base }) => ({ DIV_MONTH_UI_BASE_URL: base }) },
+  { name: 'dividend alerts', file: 'dividend-alerts.cjs', prepare: fixtures.dividends, env: ({ base }) => ({ DIV_ALERTS_UI_BASE_URL: base }), args: ({ file }) => [file('analyst')] },
+  { name: 'sec diagnostics', file: 'sec-diagnostics.cjs', prepare: fixtures.secObservations, env: ({ base, file }) => ({ SEC_UI_BASE_URL: base, SEC_UI_KEY_FILE: file('owner') }) },
+  { name: 'sec queue', file: 'sec-queue-review.cjs', prepare: fixtures.secQueue, env: ({ base, file }) => ({ SEC_UI_BASE_URL: base, SEC_UI_KEY_FILE: file('owner') }) },
 ].filter((c) => c.name.includes(only));
 
 /** Starts AEGIS on a folder, on a port chosen by the system. */
@@ -69,7 +77,9 @@ async function prepare() {
 }
 
 async function run(check, demo, round) {
-  const started = Date.now(); const dir = fs.mkdtempSync(path.join(work, 'run-')); fs.cpSync(demo.dir, dir, { recursive: true }); const server = await serve(dir);
+  const started = Date.now(); const dir = fs.mkdtempSync(path.join(work, 'run-')); fs.cpSync(demo.dir, dir, { recursive: true });
+  if (check.prepare) { const db = new DatabaseSync(path.join(dir, 'aegis.db')); try { check.prepare(db); } finally { db.close(); } }
+  const server = await serve(dir);
   const context = { base: server.base, keys: demo.keys, file: (name) => path.join(work, `${name}.key`) }; let text = '';
   const code = await new Promise((resolve) => {
     const child = spawn(process.execPath, [path.join(ROOT, 'tests/browser', check.file), ...(check.args?.(context) || [])], { cwd: ROOT, env: { ...process.env, BROWSER_OUTPUT_DIR: output, ...check.env(context) }, stdio: ['ignore', 'pipe', 'pipe'] });

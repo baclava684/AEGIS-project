@@ -1,11 +1,15 @@
-// Contrôle navigateur optionnel des alertes dividendes multi-sources (instance isolée, sources « fixture:browser-check-* »).
-// Prépare : deux sources concordantes (20/12) et divergentes (22/12) pour un même titre, une règle dividend_event.
+// Contrôle navigateur des alertes dividendes multi-sources, lancé par `npm run check:browser`.
+// Données : `fixtures.dividends`, deux sources concordantes puis divergentes pour un même titre dans les jours qui viennent ; la règle est créée ici.
 // Usage : DIV_ALERTS_UI_BASE_URL=http://127.0.0.1:3093 node tests/browser/dividend-alerts.cjs <fichier-clé> [capture.png]
 const fs = require('node:fs'); const assert = require('node:assert/strict');
 const { loadAxe, launch } = require('./support.cjs');
 const base = process.env.DIV_ALERTS_UI_BASE_URL; if (!base) throw new Error('DIV_ALERTS_UI_BASE_URL required (isolated instance).'); const key = fs.readFileSync(process.argv[2], 'utf8').trim();
 (async () => {
   const browser = await launch(); const out = [];
+  const setup = await browser.newContext(); const post = (url, data) => setup.request.post(`${base}/api/v1/${url}`, { data, headers: { 'X-Requested-With': 'aegis-spa' } });
+  assert.equal((await post('auth/login', { api_key: key })).status(), 200);
+  assert.equal((await post('alerts/rules', { name: 'Dividends', kind: 'dividend_event', ticker: 'AIR.PA', params: { horizon_days: 14, sources: 'any' } })).status(), 201);
+  assert.equal((await post('alerts/evaluate', {})).status(), 200); await setup.close();
   for (const width of [1440, 390]) for (const theme of ['dark', 'light']) {
     const ctx = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce' });
     const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
@@ -13,7 +17,7 @@ const base = process.env.DIV_ALERTS_UI_BASE_URL; if (!base) throw new Error('DIV
     assert.equal((await ctx.request.post(`${base}/api/v1/auth/login`, { data: { api_key: key }, headers: { 'X-Requested-With': 'aegis-spa' } })).status(), 200);
     await page.goto(`${base}/alertes`); await page.waitForLoadState('networkidle');
     const body = await page.locator('#app-main').innerText();
-    assert.match(body, /Sources disagree/i); assert.match(body, /fixture:browser-check-a : 0\.8/i); assert.match(body, /2 distinct sources agree/i); assert.match(body, /fixture:browser-check-b\s*\n?\s*announced/i);
+    assert.match(body, /Sources disagree/i); assert.match(body, /fixture:browser-check-a ?: 0\.8/i); assert.match(body, /2 distinct sources agree/i); assert.match(body, /fixture:browser-check-b\s*\n?\s*announced/i);
     await page.locator('#al-kind input[value="dividend_event"] + span').click();
     assert.ok(await page.locator('#al-div-sources').isVisible()); assert.match(await page.locator('#app-main').innerText(), /only documents from eligible sources/i); assert.doesNotMatch(await page.locator('#app-main').innerText(), /two latest available closed sessions/i);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);

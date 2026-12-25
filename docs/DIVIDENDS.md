@@ -68,7 +68,7 @@ kept (required by the specification) but without emphasis and under a warning.
   yield never reused), API (strict validation, seed excluded), page served.
 - `tests/12-spa-pages.test.js`: `/dividendes` rendering on a demo database (no fictitious dividend
   presented as real, tabs present).
-- `tests/browser/dividends.cjs` on an isolated instance populated with `fixture:browser-check`
+- `tests/browser/dividends.cjs`, run on each pull request, on an isolated instance populated with `fixture:browser-check`
   fixtures (not real): navigation link `aria-current`, calendar, missing record date, keyboard
   tabs, divergence, currency, high yield; axe WCAG 2.2 AA on both tabs, 1440/390 px,
   light/dark themes — `docs/verification/dividends-browser.json`.

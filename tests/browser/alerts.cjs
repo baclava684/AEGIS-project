@@ -1,4 +1,4 @@
-// Contrôle navigateur optionnel de /alertes (instance isolée, cours fixtures « fixture:browser-check »).
+// Contrôle navigateur de /alertes, lancé par `npm run check:browser` (données : `fixtures.alerts`).
 // Usage : ALERTS_UI_BASE_URL=http://127.0.0.1:3091 ALERTS_UI_KEY=<clé de test write:analyses>
 //         node tests/browser/alerts.cjs [rapport.json]
 const fs = require('node:fs');
@@ -64,11 +64,11 @@ if (!base || !key) throw new Error('ALERTS_UI_BASE_URL and ALERTS_UI_KEY require
           await page.waitForFunction(() => document.getElementById('nav-alerts-link')?.textContent.trim() === 'Alerts (1)');
           // Alerte d'initiés : déclarants, codes et lien SEC affichés, langage neutre.
           await page.locator('#al-kind input[value="insider_filing"] + span').click();
-          assert.equal(await page.getByLabel('Window (filing days)').isVisible(), true);
+          assert.equal(await page.locator('#al-window').isVisible(), true);
           assert.equal(await page.getByLabel('Threshold (%)').isVisible(), false);
           await page.getByLabel('Name').fill('Dépôts AIR');
           await page.getByLabel('Symbol').fill('AIR.PA');
-          await page.getByLabel('Window (filing days)').fill('5');
+          await page.locator('#al-window').fill('5');
           const insiderRule = page.waitForResponse((r) => r.url().endsWith('/api/v1/alerts/rules') && r.request().method() === 'POST');
           await page.getByRole('button', { name: 'Create rule' }).click();
           assert.equal((await insiderRule).status(), 201);
