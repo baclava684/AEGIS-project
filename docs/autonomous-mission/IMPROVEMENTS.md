@@ -110,3 +110,4 @@
 | Strategies | The sweep opens for a strategy with the default name; a journal title can hold a dot | 404 before, the table now | 185 |
 | Interface | Strategies and Models in the language of the page | 16 sentences left in English in French, internal codes in the names → none on these pages | 186 |
 | Interface | What the server refuses is said in the language of the page | About 100 sentences shown in English in French → none of those a person can meet, watched by a test | 187, open |
+| Interface | The reasons, risks and limits of a forecast in the language of the page; no raw code left as a name | Read on 30 pages in both languages: English clean; in French, only the reports (by decision), names and addresses stay in English | 188, open |

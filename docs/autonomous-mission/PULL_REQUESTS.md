@@ -120,3 +120,4 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [185](https://github.com/baclava684/AEGIS-project/pull/185) | The sweep opens for a strategy with the default name; a journal title can hold a dot | Merged `4f30bec`, approved by the owner |
 | [186](https://github.com/baclava684/AEGIS-project/pull/186) | Strategies and Models: every text in the language of the page | Merged `a40117b`, approved by the owner |
 | [187](https://github.com/baclava684/AEGIS-project/pull/187) | What the server refuses is said in the language of the page | Open, waits for the owner |
+| [188](https://github.com/baclava684/AEGIS-project/pull/188) | The reasons of a forecast are given in the language of the page | Open, waits for the owner. Built on 187 |
