@@ -141,6 +141,7 @@
 
   /** Données et intégrations : qualité et provenance par jeu de données, sources d'ingestion, fournisseurs. */
   async function renderData() {
+    const again = drawAgain(renderData);
     const [q, me, macro, companiesRes, fabric, featPack, consensusRes, diag, cap] = await Promise.all([
       api('/api/v1/data/quality'),
       api('/api/v1/auth/me'),
@@ -298,7 +299,7 @@
           const out = await api('/api/v1/data/consensus/batch', { method: 'POST', body: JSON.stringify({ concurrency: 4 }) });
           const st = out.throughput || {};
           notify(t('data.consensusBatchDone', { ok: st.succeeded || 0, total: st.total || 0, rps: fmt(st.items_per_sec || 0, 1), peak: st.peak_concurrency || 1 }), 'ok');
-          await renderData();
+          await again();
         } catch (err) {
           notify(err.message, 'error');
           btn.disabled = false;
@@ -310,7 +311,7 @@
         try {
           const out = await api('/api/v1/data/breakers/reset', { method: 'POST', body: '{}' });
           notify(t('data.breakersResetDone', { n: (out.reset || []).length }), 'ok');
-          await renderData();
+          await again();
         } catch (err) {
           notify(err.message, 'error');
           btn.disabled = false;
@@ -323,7 +324,7 @@
           const out = await api('/api/v1/data/cache/prune', { method: 'POST', body: '{}' });
           const removed = (out.cache?.deleted_expired || 0) + (out.cache?.deleted_overflow || 0);
           notify(t('data.fabricPruneDone', { cache: removed, obs: out.observations_deleted || 0 }), 'ok');
-          await renderData();
+          await again();
         } catch (err) {
           notify(err.message, 'error');
           btn.disabled = false;
@@ -336,7 +337,7 @@
         try {
           const out = await api('/api/v1/data/consensus/run', { method: 'POST', body: '{}' });
           notify(t('data.consensusDone', { n: (out.results || []).length }), 'ok');
-          await renderData();
+          await again();
         } catch (err) {
           notify(err.message, 'error');
           btn.disabled = false;
@@ -350,13 +351,13 @@
         try {
           await api('/api/v1/companies', { method: 'POST', body: JSON.stringify({ ticker, name: f.get('name'), sector: f.get('sector') || 'Autre', watchlist: true }) });
           notify(t('data.watchlistSaved', { ticker }), 'ok');
-          await renderData();
+          await again();
         } catch (err) { notify(err.message, 'error'); }
       });
       root.querySelectorAll('[data-wl-toggle]').forEach((btn) => btn.addEventListener('click', async () => {
         try {
           await api(`/api/v1/companies/${encodeURIComponent(btn.dataset.wlToggle)}/watchlist`, { method: 'POST', body: JSON.stringify({ watchlist: btn.dataset.wl !== '1' }) });
-          await renderData();
+          await again();
         } catch (err) { notify(err.message, 'error'); }
       }));
       mountProviders(document.getElementById('providers'));

@@ -146,6 +146,11 @@
     throw Object.assign(new Error(t(options.method === 'GET' ? 'common.noAnswer' : 'common.noAnswerAction'), { cause }), { noAnswer: true });
   });
 
+  const drawAgain = (draw) => {
+    const address = window.location.pathname;
+    return async (...args) => { if (window.location.pathname === address) await draw(...args); };
+  };
+
   async function api(url, { background = false, ...opts } = {}) {
     const mine = navigationId;
     const method = String(opts.method || 'GET').toUpperCase();
@@ -155,7 +160,9 @@
     const memory = answers;
     const kept = method === 'GET' ? memory.get(url) : undefined;
     if (kept) headers['If-None-Match'] = kept.etag;
-    let res = await send(url, { ...opts, method, headers, credentials: 'same-origin' });
+    const left = () => !background && method === 'GET' && mine !== navigationId;
+    let res;
+    try { res = await send(url, { ...opts, method, headers, credentials: 'same-origin' }); } catch (err) { if (left()) return new Promise(() => {}); throw err; }
     const retries = method === 'GET' ? 0 : 20;
     for (let i = 0; i < retries && res.status === 503 && res.headers.get('retry-after') === '1'; i += 1) {
       if (i === 0) notify(t('health.bootWait'));
@@ -165,12 +172,13 @@
     const unchanged = Boolean(kept) && res.status === 304;
     const text = unchanged ? kept.text : await res.text();
     if (method === 'GET') keepAnswer(memory, url, res, text);
-    if (!background && method === 'GET' && mine !== navigationId) return new Promise(() => {});
+    if (left()) return new Promise(() => {});
     let data = {};
     if (text) {
       try {
         data = JSON.parse(text);
       } catch {
+        if (res.ok) throw new Error(t('common.notAegis'));
         data = { error: text.slice(0, 200) };
       }
     }
@@ -1213,6 +1221,7 @@
   }
   // ===== src/web/client/16-decisions.js =====
   async function renderDecisions(state = '') {
+    const again = drawAgain(renderDecisions);
     if (!state) root.innerHTML = skeleton();
     const [data, scopes] = await Promise.all([api('/api/v1/decisions'), sessionScopes()]);
     const all = data.decisions;
@@ -1237,8 +1246,8 @@
       refresh.classList.add('is-loading'); refresh.setAttribute('aria-busy', 'true');
       try {
         const out = await api('/api/v1/decisions/refresh', { method: 'POST', body: '{}' });
-        notify(t('decisions.refreshed', { n: out.decisions.length }), 'ok');
-        if (window.location.pathname === '/decisions') await renderDecisions(state);
+        notify(t('decisions.refreshed', { n: out.decisions }), 'ok');
+        await again(state);
       } catch (err) { notify(err.message, 'error'); } finally { refresh.classList.remove('is-loading'); refresh.removeAttribute('aria-busy'); }
     });
   }
@@ -1320,6 +1329,7 @@
   }
 
   async function renderPortfolio(view = 'overview') {
+    const again = drawAgain(renderPortfolio);
     root.innerHTML = skeleton();
     const [{ portfolio: pf }, ordersPayload, scopes] = await Promise.all([api('/api/v1/paper'), api('/api/v1/paper/orders?limit=100'), sessionScopes()]);
     const writer = canDo(scopes, 'write:analyses');
@@ -1330,7 +1340,7 @@
       const form = document.getElementById('sim-create');
       if (writer && form) form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        try { await api('/api/v1/paper/portfolio', { method: 'POST', body: JSON.stringify({ name: document.getElementById('sim-name').value, initial_cash: Number(document.getElementById('sim-cash').value) }) }); await renderPortfolio(view); } catch (err) { notify(err.message, 'error'); }
+        try { await api('/api/v1/paper/portfolio', { method: 'POST', body: JSON.stringify({ name: document.getElementById('sim-name').value, initial_cash: Number(document.getElementById('sim-cash').value) }) }); await again(view); } catch (err) { notify(err.message, 'error'); }
       });
       return;
     }
@@ -1374,7 +1384,7 @@
       <div id="sim-order-detail" tabindex="-1"></div>
     </div>`;
     mountViz();
-    const act = async (fn, done) => { try { const out = await fn(); notify(done(out), 'ok'); await renderPortfolio(view); } catch (err) { notify(err.message, 'error'); } };
+    const act = async (fn, done) => { try { const out = await fn(); notify(done(out), 'ok'); await again(view); } catch (err) { notify(err.message, 'error'); } };
     root.querySelectorAll('[data-order]').forEach((b) => b.addEventListener('click', () => showOrder(b.dataset.order)));
     root.querySelectorAll('[data-cancel-order]').forEach((b) => b.addEventListener('click', () => act(() => api(`/api/v1/paper/orders/${b.dataset.cancelOrder}/cancel`, { method: 'POST', body: '{}' }), () => t('sim.cancelled'))));
     if (!writer || !orders_) return;
@@ -1394,7 +1404,7 @@
         const { order, duplicate } = await api('/api/v1/paper/orders', { method: 'POST', body: JSON.stringify(body) });
         key = orderKey();
         notify(duplicate ? t('sim.duplicate') : order.status === 'rejected' ? t('sim.rejected', { reason: orderReason(order.reason) }) : t('sim.accepted'), order.status === 'rejected' ? 'error' : 'ok');
-        await renderPortfolio(view);
+        await again(view);
       } catch (err) { result.textContent = err.message; result.className = 't-down'; }
     });
   }
@@ -1427,6 +1437,7 @@
   }
 
   async function renderRisk(view = 'overview') {
+    const again = drawAgain(renderRisk);
     root.innerHTML = skeleton();
     const [r, scopes] = await Promise.all([api('/api/v1/risk'), sessionScopes()]);
     const writer = canDo(scopes, 'write:analyses');
@@ -1467,14 +1478,14 @@
       e.preventDefault();
       const action = e.submitter?.value;
       if (!action || (action === 'shutdown' && !window.confirm(t('risk.shutdownConfirm')))) return;
-      try { await api(`/api/v1/risk/${action}`, { method: 'POST', body: JSON.stringify({ reason: document.getElementById('rk-reason').value }) }); notify(t('risk.done'), 'ok'); await renderRisk(view); } catch (err) { notify(err.message, 'error'); }
+      try { await api(`/api/v1/risk/${action}`, { method: 'POST', body: JSON.stringify({ reason: document.getElementById('rk-reason').value }) }); notify(t('risk.done'), 'ok'); await again(view); } catch (err) { notify(err.message, 'error'); }
     });
     const policyForm = document.getElementById('risk-policy');
     if (admin && policyForm) policyForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const changes = Object.fromEntries(Object.entries(r.policy.values).map(([k, v]) => [k, document.getElementById(`rp-${k}`).value, v]).filter(([, raw, v]) => raw !== '' && Number(raw) !== v).map(([k, raw]) => [k, Number(raw)]));
       if (!Object.keys(changes).length) { notify(t('risk.policyUnchanged')); return; }
-      try { const out = await api('/api/v1/risk/policy', { method: 'PUT', body: JSON.stringify({ changes, reason: document.getElementById('rp-reason').value }) }); notify(t('risk.policySaved', { v: out.version }), 'ok'); await renderRisk(view); } catch (err) { notify(err.message, 'error'); }
+      try { const out = await api('/api/v1/risk/policy', { method: 'PUT', body: JSON.stringify({ changes, reason: document.getElementById('rp-reason').value }) }); notify(t('risk.policySaved', { v: out.version }), 'ok'); await again(view); } catch (err) { notify(err.message, 'error'); }
     });
   }
   // ===== src/web/client/18-models.js =====
@@ -1501,6 +1512,7 @@
   }
 
   async function renderModels() {
+    const again = drawAgain(renderModels);
     root.innerHTML = skeleton();
     const [{ models }, scopes] = await Promise.all([api('/api/v1/models?detail=full'), sessionScopes()]);
     const detailed = [...models].sort((a, b) => (a.status === 'retired') - (b.status === 'retired'));
@@ -1519,7 +1531,7 @@
     </div>`;
     mountViz();
     root.querySelectorAll('[data-model]').forEach((b) => b.addEventListener('click', async () => {
-      try { await api(`/api/v1/models/${encodeURIComponent(b.dataset.model)}/status`, { method: 'POST', body: JSON.stringify({ status: b.dataset.status }) }); notify(t('models.statusSaved'), 'ok'); await renderModels(); } catch (err) { notify(err.message, 'error'); }
+      try { await api(`/api/v1/models/${encodeURIComponent(b.dataset.model)}/status`, { method: 'POST', body: JSON.stringify({ status: b.dataset.status }) }); notify(t('models.statusSaved'), 'ok'); await again(); } catch (err) { notify(err.message, 'error'); }
     }));
   }
   // ===== src/web/client/20-overview.js =====
@@ -1622,6 +1634,7 @@
   }
 
   async function renderCompany(ticker) {
+    const again = drawAgain(renderCompany);
     const [data, candlePayload] = await Promise.all([
       api(`/api/v1/companies/${encodeURIComponent(ticker)}`),
       api(`/api/v1/charts/${encodeURIComponent(ticker)}?sessions=120`).catch(() => null),
@@ -1782,7 +1795,7 @@
       try {
         await api(`/api/v1/companies/${encodeURIComponent(ticker)}/analyze`, { method: 'POST', body: JSON.stringify({ horizon: '3M' }) });
         notify(t('company.restartDone'), 'ok');
-        await renderCompany(ticker);
+        await again(ticker);
       } catch (err) {
         notify(err.message, 'error');
         btn.disabled = false;
@@ -1800,7 +1813,7 @@
             body: JSON.stringify({ flagged: fc.review_flagged !== 1, reason: t('company.reviewReason') }),
           });
           notify(fc.review_flagged === 1 ? t('company.reviewFlagCleared') : t('company.reviewRequested'), 'ok');
-          await renderCompany(ticker);
+          await again(ticker);
         } catch (err) {
           notify(err.message, 'error');
           reviewBtn.disabled = false;
@@ -1976,6 +1989,7 @@
   }
 
   async function renderStrategies() {
+    const again = drawAgain(renderStrategies);
     const data = await api('/api/v1/strategies');
     root.innerHTML = `
       <div style="display:grid;gap:22px;">
@@ -2075,7 +2089,7 @@
           }),
         });
         notify(t('strategies.saved'), 'ok');
-        await renderStrategies();
+        await again();
       } catch (err) {
         notify(err.message, 'error');
       }
@@ -2257,6 +2271,7 @@
   }
 
   async function renderData() {
+    const again = drawAgain(renderData);
     const [q, me, macro, companiesRes, fabric, featPack, consensusRes, diag, cap] = await Promise.all([
       api('/api/v1/data/quality'),
       api('/api/v1/auth/me'),
@@ -2414,7 +2429,7 @@
           const out = await api('/api/v1/data/consensus/batch', { method: 'POST', body: JSON.stringify({ concurrency: 4 }) });
           const st = out.throughput || {};
           notify(t('data.consensusBatchDone', { ok: st.succeeded || 0, total: st.total || 0, rps: fmt(st.items_per_sec || 0, 1), peak: st.peak_concurrency || 1 }), 'ok');
-          await renderData();
+          await again();
         } catch (err) {
           notify(err.message, 'error');
           btn.disabled = false;
@@ -2426,7 +2441,7 @@
         try {
           const out = await api('/api/v1/data/breakers/reset', { method: 'POST', body: '{}' });
           notify(t('data.breakersResetDone', { n: (out.reset || []).length }), 'ok');
-          await renderData();
+          await again();
         } catch (err) {
           notify(err.message, 'error');
           btn.disabled = false;
@@ -2439,7 +2454,7 @@
           const out = await api('/api/v1/data/cache/prune', { method: 'POST', body: '{}' });
           const removed = (out.cache?.deleted_expired || 0) + (out.cache?.deleted_overflow || 0);
           notify(t('data.fabricPruneDone', { cache: removed, obs: out.observations_deleted || 0 }), 'ok');
-          await renderData();
+          await again();
         } catch (err) {
           notify(err.message, 'error');
           btn.disabled = false;
@@ -2452,7 +2467,7 @@
         try {
           const out = await api('/api/v1/data/consensus/run', { method: 'POST', body: '{}' });
           notify(t('data.consensusDone', { n: (out.results || []).length }), 'ok');
-          await renderData();
+          await again();
         } catch (err) {
           notify(err.message, 'error');
           btn.disabled = false;
@@ -2466,13 +2481,13 @@
         try {
           await api('/api/v1/companies', { method: 'POST', body: JSON.stringify({ ticker, name: f.get('name'), sector: f.get('sector') || 'Autre', watchlist: true }) });
           notify(t('data.watchlistSaved', { ticker }), 'ok');
-          await renderData();
+          await again();
         } catch (err) { notify(err.message, 'error'); }
       });
       root.querySelectorAll('[data-wl-toggle]').forEach((btn) => btn.addEventListener('click', async () => {
         try {
           await api(`/api/v1/companies/${encodeURIComponent(btn.dataset.wlToggle)}/watchlist`, { method: 'POST', body: JSON.stringify({ watchlist: btn.dataset.wl !== '1' }) });
-          await renderData();
+          await again();
         } catch (err) { notify(err.message, 'error'); }
       }));
       mountProviders(document.getElementById('providers'));
@@ -2482,6 +2497,7 @@
   // ===== src/web/client/40-assistant.js =====
   let assistantView = 0; // an answer that arrives late does not bring back the conversation that was left meanwhile
   async function renderAssistant(selectedId = null) {
+    const again = drawAgain(renderAssistant);
     const view = (assistantView += 1);
     let list;
     try { list = await api('/api/v1/assistant/conversations'); }
@@ -2598,7 +2614,7 @@
       e.preventDefault();
       try {
         const out = await api('/api/v1/assistant/conversations', { method: 'POST', body: JSON.stringify({ title: String(new FormData(e.currentTarget).get('title') || '').trim() }) });
-        await renderAssistant(out.conversation.id);
+        await again(out.conversation.id);
       } catch (err) { notify(err.message, 'error'); }
     });
     document.getElementById('assistant-import').addEventListener('submit', async (e) => {
@@ -2609,7 +2625,7 @@
       btn.disabled = true;
       try {
         const out = await api('/api/v1/assistant/imports/discord', { method: 'POST', body: JSON.stringify({ text: field('text'), message_url: field('message_url'), server_label: field('server_label'), author_label: field('author_label'), posted_at: field('posted_at') }) });
-        await renderAssistant(out.conversation.id);
+        await again(out.conversation.id);
         notify(t('assistant.import.done'), 'ok');
       } catch (err) { notify(err.message, 'error'); btn.disabled = false; }
     });
@@ -2617,7 +2633,7 @@
       if (!window.confirm(t('assistant.confirmDelete', { title: conv.title }))) return;
       const btn = e.currentTarget;
       btn.disabled = true;
-      try { await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}`, { method: 'DELETE' }); await renderAssistant(); notify(t('assistant.deleted'), 'ok'); }
+      try { await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}`, { method: 'DELETE' }); await again(); notify(t('assistant.deleted'), 'ok'); }
       catch (err) { notify(err.message, 'error'); btn.disabled = false; }
     });
     document.getElementById('assistant-form')?.addEventListener('submit', async (e) => {
@@ -2626,24 +2642,25 @@
       if (!text) return;
       const btn = e.currentTarget.querySelector('button[type="submit"]');
       btn.disabled = true;
-      try { await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}/messages`, { method: 'POST', body: JSON.stringify({ text }) }); if (view === assistantView) await renderAssistant(currentId); }
+      try { await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}/messages`, { method: 'POST', body: JSON.stringify({ text }) }); if (view === assistantView) await again(currentId); }
       catch (err) { notify(err.message, 'error'); btn.disabled = false; }
     });
     root.querySelectorAll('[data-action-confirm]').forEach((btn) => btn.addEventListener('click', async () => {
       if (!window.confirm(t('assistant.confirmPrompt', { action: btn.dataset.actionLabel }))) return;
       btn.disabled = true;
-      try { const out = await api(`/api/v1/assistant/actions/${encodeURIComponent(btn.dataset.actionConfirm)}/confirm`, { method: 'POST', body: '{}' }); await renderAssistant(currentId); notify(t(`assistant.status.${out.action.status}`), out.action.status === 'executed' ? 'ok' : 'error'); }
+      try { const out = await api(`/api/v1/assistant/actions/${encodeURIComponent(btn.dataset.actionConfirm)}/confirm`, { method: 'POST', body: '{}' }); await again(currentId); notify(t(`assistant.status.${out.action.status}`), out.action.status === 'executed' ? 'ok' : 'error'); }
       catch (err) { notify(err.message, 'error'); btn.disabled = false; }
     }));
     root.querySelectorAll('[data-action-reject]').forEach((btn) => btn.addEventListener('click', async () => {
       btn.disabled = true;
-      try { await api(`/api/v1/assistant/actions/${encodeURIComponent(btn.dataset.actionReject)}/reject`, { method: 'POST', body: '{}' }); await renderAssistant(currentId); }
+      try { await api(`/api/v1/assistant/actions/${encodeURIComponent(btn.dataset.actionReject)}/reject`, { method: 'POST', body: '{}' }); await again(currentId); }
       catch (err) { notify(err.message, 'error'); btn.disabled = false; }
     }));
   }
 
   // ===== src/web/client/45-alerts.js =====
   async function renderAlerts() {
+    const again = drawAgain(renderAlerts);
     let rules, events, me;
     try {
       [rules, events, me] = await Promise.all([api('/api/v1/alerts/rules'), api('/api/v1/alerts/events?limit=100'), api('/api/v1/auth/me').catch(() => ({ authenticated: false }))]);
@@ -2845,7 +2862,7 @@
     kindSelect.addEventListener('change', syncKind);
     const status = document.getElementById('alerts-status');
     const act = async (fn, okMessage) => {
-      try { await fn(); await renderAlerts(); if (okMessage) notify(okMessage, 'ok'); }
+      try { await fn(); await again(); if (okMessage) notify(okMessage, 'ok'); }
       catch (err) { notify(err.message, 'error'); if (status) status.textContent = err.message; }
     };
     document.getElementById('alert-form').addEventListener('submit', (e) => {
@@ -2883,7 +2900,7 @@
     document.getElementById('alerts-evaluate').addEventListener('click', async () => {
       try {
         const out = await api('/api/v1/alerts/evaluate', { method: 'POST', body: '{}' });
-        await renderAlerts();
+        await again();
         const msg = t('alerts.evaluated', { triggered: out.report.triggered, checked: out.report.checked, insufficient: out.report.skipped.insufficient_data, stale: out.report.skipped.stale_observation, open: out.report.skipped.session_not_closed });
         const st = document.getElementById('alerts-status');
         if (st) st.textContent = msg;
@@ -3177,6 +3194,7 @@
   }
 
   async function renderReports(week = null) {
+    const again = drawAgain(renderReports);
     const data = await api('/api/v1/reports');
     const latest = data.reports.find((r) => r.week_iso === week) || data.reports[0] || null;
     const sections = latest ? [...latest.markdown.matchAll(/^## (.+)$/gm)].map((x) => x[1].trim()) : [];
@@ -3201,7 +3219,7 @@
       try {
         await api('/api/v1/reports/generate', { method: 'POST', body: '{}' });
         notify(t('reports.saved'), 'ok');
-        await renderReports();
+        await again();
       } catch (err) {
         notify(err.message, 'error');
         btn.disabled = false;
@@ -3844,10 +3862,11 @@
     try { await api('/api/v1/auth/logout', { method: 'POST' }); } catch (err) { notify(`${t('admin.stillSignedIn')} ${err.message}`, 'error'); return; }
     notify(t('admin.loggedOut'), 'ok');
     await refreshSessionBadge();
-    await renderAdmin();
+    await navigate(window.location.pathname, false); // the page on the screen may show what only the session could read
   }
 
   async function renderAdmin() {
+    const again = drawAgain(renderAdmin);
     const me = await api('/api/v1/auth/me');
     if (!me.authenticated) {
       root.innerHTML = `
@@ -3905,7 +3924,7 @@
           if (success) success.hidden = false;
           notify(t('admin.sessionOpened'), 'ok');
           await refreshSessionBadge();
-          setTimeout(() => { renderAdmin().catch(() => {}); }, 700);
+          setTimeout(() => { again().catch(() => {}); }, 700);
         } catch (err) {
           button.classList.remove('is-loading');
           card.classList.remove('is-connecting');
@@ -4100,7 +4119,7 @@
       btn.disabled = true;
       try {
         const out = await api(`/api/v1/admin/access-requests/${encodeURIComponent(btn.dataset.approve)}/approve`, { method: 'POST', body: '{}' });
-        await renderAdmin();
+        await (window.location.pathname === '/admin' ? renderAdmin() : navigate('/admin')); // shown only once: whoever has gone elsewhere is brought back to it
         showIssuedKey(t('admin.keyIssuedFor', { ref: out.reference }), out.api_key.key);
       } catch (err) {
         notify(err.message, 'error');
@@ -4112,7 +4131,7 @@
       try {
         await api(`/api/v1/admin/access-requests/${encodeURIComponent(btn.dataset.reject)}/reject`, { method: 'POST', body: JSON.stringify({ note: t('admin.rejectNote') }) });
         notify(t('admin.requestRejected'), 'ok');
-        await renderAdmin();
+        await again();
       } catch (err) {
         notify(err.message, 'error');
         btn.disabled = false;
@@ -4124,7 +4143,7 @@
       try {
         await api(`/api/v1/admin/api-keys/${encodeURIComponent(btn.dataset.revoke)}/revoke`, { method: 'POST' });
         notify(t('admin.keyRevoked'), 'ok');
-        await renderAdmin();
+        await again();
       } catch (err) {
         notify(err.message, 'error');
         btn.disabled = false;
@@ -4156,7 +4175,7 @@
       try {
         await api(`/api/v1/admin/api-keys/${encodeURIComponent(id)}/role`, { method: 'POST', body: JSON.stringify({ role }) });
         notify(t('admin.roleChanged'), 'ok');
-        await renderAdmin();
+        await again();
       } catch (err) {
         notify(err.message, 'error');
         btn.disabled = false;
@@ -4170,7 +4189,7 @@
         : { role };
       try {
         const out = await api('/api/v1/admin/api-keys', { method: 'POST', body: JSON.stringify({ name: document.getElementById('adm-key-name').value.trim(), ...grant }) });
-        await renderAdmin();
+        await (window.location.pathname === '/admin' ? renderAdmin() : navigate('/admin')); // shown only once: whoever has gone elsewhere is brought back to it
         showIssuedKey(t('admin.keyCreated', { name: out.api_key.name }), out.api_key.key);
       } catch (err) {
         notify(err.message, 'error');
@@ -5411,6 +5430,7 @@
       if (active && clean !== '/') setGroupOpen(group, true);
     });
     updateCrumb(clean);
+    updateTitle(clean);
     setDrawer(false);
     disposeCharts();
     const match = ROUTES.map(([re, fn]) => [re.exec(clean), fn]).find(([m]) => m);
@@ -5423,7 +5443,9 @@
       const title = navLinks.find((link) => link.getAttribute('href') === owner)?.textContent || '';
       if (mine === navigationId) root.innerHTML = err?.status === 401 ? authGate(esc(title), t('cc.private')) : errorCard(err);
     }
-    if (mine === navigationId) document.documentElement.setAttribute('data-ready', '1');
+    if (mine !== navigationId) return;
+    updateTitle(clean);
+    document.documentElement.setAttribute('data-ready', '1');
   }
 
   function hideSplash() {
@@ -5492,13 +5514,25 @@
     e.preventDefault();
   });
 
+  const lastPart = (link, pathname) => {
+    if (!link || pathname === link.getAttribute('href')) return '';
+    const raw = pathname.split('/').at(-1);
+    try { return decodeURIComponent(raw); } catch { return raw; }
+  };
+
   function updateCrumb(pathname) {
     const crumb = document.getElementById('crumb');
     const link = navLinks.find((a) => a.getAttribute('aria-current') === 'page');
     const group = navGroups.find((g) => g.classList.contains('is-active'));
     if (!crumb) return;
-    const tail = link && pathname !== link.getAttribute('href') ? decodeURIComponent(pathname.split('/').at(-1)) : '';
+    const tail = lastPart(link, pathname);
     crumb.innerHTML = [group && navToggle(group)?.textContent, link?.textContent, tail].filter(Boolean).map((s) => `<span>${esc(s)}</span>`).join('');
+  }
+
+  function updateTitle(pathname) {
+    const link = navLinks.find((a) => a.getAttribute('aria-current') === 'page');
+    const name = link ? [lastPart(link, pathname), link.dataset.i18n ? t(link.dataset.i18n) : link.textContent].filter(Boolean).join(' · ') : root.querySelector('h1')?.textContent.trim();
+    document.title = name && pathname !== '/' ? `${name} — ${config.brandName}` : t('app.title', { brand: config.brandName });
   }
 
   const burger = document.getElementById('nav-burger');

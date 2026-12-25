@@ -37,6 +37,7 @@
 
   /** Portefeuille (synthèse), exposition et ordres : trois pages sur la même réponse d'API. */
   async function renderPortfolio(view = 'overview') {
+    const again = drawAgain(renderPortfolio);
     root.innerHTML = skeleton();
     const [{ portfolio: pf }, ordersPayload, scopes] = await Promise.all([api('/api/v1/paper'), api('/api/v1/paper/orders?limit=100'), sessionScopes()]);
     const writer = canDo(scopes, 'write:analyses');
@@ -47,7 +48,7 @@
       const form = document.getElementById('sim-create');
       if (writer && form) form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        try { await api('/api/v1/paper/portfolio', { method: 'POST', body: JSON.stringify({ name: document.getElementById('sim-name').value, initial_cash: Number(document.getElementById('sim-cash').value) }) }); await renderPortfolio(view); } catch (err) { notify(err.message, 'error'); }
+        try { await api('/api/v1/paper/portfolio', { method: 'POST', body: JSON.stringify({ name: document.getElementById('sim-name').value, initial_cash: Number(document.getElementById('sim-cash').value) }) }); await again(view); } catch (err) { notify(err.message, 'error'); }
       });
       return;
     }
@@ -91,7 +92,7 @@
       <div id="sim-order-detail" tabindex="-1"></div>
     </div>`;
     mountViz();
-    const act = async (fn, done) => { try { const out = await fn(); notify(done(out), 'ok'); await renderPortfolio(view); } catch (err) { notify(err.message, 'error'); } };
+    const act = async (fn, done) => { try { const out = await fn(); notify(done(out), 'ok'); await again(view); } catch (err) { notify(err.message, 'error'); } };
     root.querySelectorAll('[data-order]').forEach((b) => b.addEventListener('click', () => showOrder(b.dataset.order)));
     root.querySelectorAll('[data-cancel-order]').forEach((b) => b.addEventListener('click', () => act(() => api(`/api/v1/paper/orders/${b.dataset.cancelOrder}/cancel`, { method: 'POST', body: '{}' }), () => t('sim.cancelled'))));
     if (!writer || !orders_) return;
@@ -111,7 +112,7 @@
         const { order, duplicate } = await api('/api/v1/paper/orders', { method: 'POST', body: JSON.stringify(body) });
         key = orderKey();
         notify(duplicate ? t('sim.duplicate') : order.status === 'rejected' ? t('sim.rejected', { reason: orderReason(order.reason) }) : t('sim.accepted'), order.status === 'rejected' ? 'error' : 'ok');
-        await renderPortfolio(view);
+        await again(view);
       } catch (err) { result.textContent = err.message; result.className = 't-down'; }
     });
   }
@@ -148,6 +149,7 @@
 
   /** Vue du risque, tests de résistance, politique : trois pages sur la même réponse d'API. */
   async function renderRisk(view = 'overview') {
+    const again = drawAgain(renderRisk);
     root.innerHTML = skeleton();
     const [r, scopes] = await Promise.all([api('/api/v1/risk'), sessionScopes()]);
     const writer = canDo(scopes, 'write:analyses');
@@ -188,13 +190,13 @@
       e.preventDefault();
       const action = e.submitter?.value;
       if (!action || (action === 'shutdown' && !window.confirm(t('risk.shutdownConfirm')))) return;
-      try { await api(`/api/v1/risk/${action}`, { method: 'POST', body: JSON.stringify({ reason: document.getElementById('rk-reason').value }) }); notify(t('risk.done'), 'ok'); await renderRisk(view); } catch (err) { notify(err.message, 'error'); }
+      try { await api(`/api/v1/risk/${action}`, { method: 'POST', body: JSON.stringify({ reason: document.getElementById('rk-reason').value }) }); notify(t('risk.done'), 'ok'); await again(view); } catch (err) { notify(err.message, 'error'); }
     });
     const policyForm = document.getElementById('risk-policy');
     if (admin && policyForm) policyForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const changes = Object.fromEntries(Object.entries(r.policy.values).map(([k, v]) => [k, document.getElementById(`rp-${k}`).value, v]).filter(([, raw, v]) => raw !== '' && Number(raw) !== v).map(([k, raw]) => [k, Number(raw)]));
       if (!Object.keys(changes).length) { notify(t('risk.policyUnchanged')); return; }
-      try { const out = await api('/api/v1/risk/policy', { method: 'PUT', body: JSON.stringify({ changes, reason: document.getElementById('rp-reason').value }) }); notify(t('risk.policySaved', { v: out.version }), 'ok'); await renderRisk(view); } catch (err) { notify(err.message, 'error'); }
+      try { const out = await api('/api/v1/risk/policy', { method: 'PUT', body: JSON.stringify({ changes, reason: document.getElementById('rp-reason').value }) }); notify(t('risk.policySaved', { v: out.version }), 'ok'); await again(view); } catch (err) { notify(err.message, 'error'); }
     });
   }

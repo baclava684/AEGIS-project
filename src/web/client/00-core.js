@@ -174,6 +174,15 @@
     throw Object.assign(new Error(t(options.method === 'GET' ? 'common.noAnswer' : 'common.noAnswerAction'), { cause }), { noAnswer: true });
   });
 
+  /**
+   * Draws a page again after an action, unless the person has gone to another page meanwhile. An analysis takes seconds: its end brought them back to its page, under the address of the
+   * other one. Prepared when the page is drawn: `const again = drawAgain(renderReports)`, then `await again()` once the action is done.
+   */
+  const drawAgain = (draw) => {
+    const address = window.location.pathname;
+    return async (...args) => { if (window.location.pathname === address) await draw(...args); };
+  };
+
   /** `background: true` : appel indépendant de la page affichée (badges, santé). */
   async function api(url, { background = false, ...opts } = {}) {
     const mine = navigationId;
@@ -184,7 +193,10 @@
     const memory = answers;
     const kept = method === 'GET' ? memory.get(url) : undefined;
     if (kept) headers['If-None-Match'] = kept.etag;
-    let res = await send(url, { ...opts, method, headers, credentials: 'same-origin' });
+    // La page a changé pendant la lecture : la réponse, ou son absence, ne doit plus rien dessiner. L'attente est abandonnée.
+    const left = () => !background && method === 'GET' && mine !== navigationId;
+    let res;
+    try { res = await send(url, { ...opts, method, headers, credentials: 'same-origin' }); } catch (err) { if (left()) return new Promise(() => {}); throw err; }
     // Pendant l'initialisation, le serveur refuse une écriture avant tout traitement : la rejouer est sans risque.
     const retries = method === 'GET' ? 0 : 20;
     for (let i = 0; i < retries && res.status === 503 && res.headers.get('retry-after') === '1'; i += 1) {
@@ -195,13 +207,14 @@
     const unchanged = Boolean(kept) && res.status === 304;
     const text = unchanged ? kept.text : await res.text();
     if (method === 'GET') keepAnswer(memory, url, res, text);
-    // La page a changé pendant la lecture : la réponse ne doit plus rien dessiner. L'attente est abandonnée.
-    if (!background && method === 'GET' && mine !== navigationId) return new Promise(() => {});
+    if (left()) return new Promise(() => {});
     let data = {};
     if (text) {
       try {
         data = JSON.parse(text);
       } catch {
+        // Something else answered in place of AEGIS (a proxy, another program on the same port): said as such, before the page looks for figures in it.
+        if (res.ok) throw new Error(t('common.notAegis'));
         data = { error: text.slice(0, 200) };
       }
     }

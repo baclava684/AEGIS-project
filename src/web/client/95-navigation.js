@@ -21,6 +21,7 @@
       if (active && clean !== '/') setGroupOpen(group, true);
     });
     updateCrumb(clean);
+    updateTitle(clean);
     setDrawer(false);
     disposeCharts();
     const match = ROUTES.map(([re, fn]) => [re.exec(clean), fn]).find(([m]) => m);
@@ -36,7 +37,9 @@
       if (mine === navigationId) root.innerHTML = err?.status === 401 ? authGate(esc(title), t('cc.private')) : errorCard(err);
     }
     // Première page affichée avec ses données : l'application de bureau attend ce signal pour lever l'écran de lancement.
-    if (mine === navigationId) document.documentElement.setAttribute('data-ready', '1');
+    if (mine !== navigationId) return;
+    updateTitle(clean);
+    document.documentElement.setAttribute('data-ready', '1');
   }
 
   function hideSplash() {
@@ -107,13 +110,27 @@
     e.preventDefault();
   });
 
+  /** Last part of an address, for a page under the one of the menu: the stock of `/analyses/AIR.PA`. A `%` typed by hand must not stop the page. */
+  const lastPart = (link, pathname) => {
+    if (!link || pathname === link.getAttribute('href')) return '';
+    const raw = pathname.split('/').at(-1);
+    try { return decodeURIComponent(raw); } catch { return raw; }
+  };
+
   function updateCrumb(pathname) {
     const crumb = document.getElementById('crumb');
     const link = navLinks.find((a) => a.getAttribute('aria-current') === 'page');
     const group = navGroups.find((g) => g.classList.contains('is-active'));
     if (!crumb) return;
-    const tail = link && pathname !== link.getAttribute('href') ? decodeURIComponent(pathname.split('/').at(-1)) : '';
+    const tail = lastPart(link, pathname);
     crumb.innerHTML = [group && navToggle(group)?.textContent, link?.textContent, tail].filter(Boolean).map((s) => `<span>${esc(s)}</span>`).join('');
+  }
+
+  /** Name of the page in the tab, in the history of the browser and for a screen reader: `AIR.PA · Sociétés — AEGIS`. A page without a link in the menu has its own title. */
+  function updateTitle(pathname) {
+    const link = navLinks.find((a) => a.getAttribute('aria-current') === 'page');
+    const name = link ? [lastPart(link, pathname), link.dataset.i18n ? t(link.dataset.i18n) : link.textContent].filter(Boolean).join(' · ') : root.querySelector('h1')?.textContent.trim();
+    document.title = name && pathname !== '/' ? `${name} — ${config.brandName}` : t('app.title', { brand: config.brandName });
   }
 
   // --- Panneau de navigation des fenêtres étroites ---

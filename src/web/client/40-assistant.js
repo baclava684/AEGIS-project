@@ -2,6 +2,7 @@
 // Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   let assistantView = 0; // an answer that arrives late does not bring back the conversation that was left meanwhile
   async function renderAssistant(selectedId = null) {
+    const again = drawAgain(renderAssistant);
     const view = (assistantView += 1);
     let list;
     try { list = await api('/api/v1/assistant/conversations'); }
@@ -119,7 +120,7 @@
       e.preventDefault();
       try {
         const out = await api('/api/v1/assistant/conversations', { method: 'POST', body: JSON.stringify({ title: String(new FormData(e.currentTarget).get('title') || '').trim() }) });
-        await renderAssistant(out.conversation.id);
+        await again(out.conversation.id);
       } catch (err) { notify(err.message, 'error'); }
     });
     document.getElementById('assistant-import').addEventListener('submit', async (e) => {
@@ -130,7 +131,7 @@
       btn.disabled = true;
       try {
         const out = await api('/api/v1/assistant/imports/discord', { method: 'POST', body: JSON.stringify({ text: field('text'), message_url: field('message_url'), server_label: field('server_label'), author_label: field('author_label'), posted_at: field('posted_at') }) });
-        await renderAssistant(out.conversation.id);
+        await again(out.conversation.id);
         notify(t('assistant.import.done'), 'ok');
       } catch (err) { notify(err.message, 'error'); btn.disabled = false; }
     });
@@ -138,7 +139,7 @@
       if (!window.confirm(t('assistant.confirmDelete', { title: conv.title }))) return;
       const btn = e.currentTarget;
       btn.disabled = true;
-      try { await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}`, { method: 'DELETE' }); await renderAssistant(); notify(t('assistant.deleted'), 'ok'); }
+      try { await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}`, { method: 'DELETE' }); await again(); notify(t('assistant.deleted'), 'ok'); }
       catch (err) { notify(err.message, 'error'); btn.disabled = false; }
     });
     document.getElementById('assistant-form')?.addEventListener('submit', async (e) => {
@@ -147,18 +148,18 @@
       if (!text) return;
       const btn = e.currentTarget.querySelector('button[type="submit"]');
       btn.disabled = true;
-      try { await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}/messages`, { method: 'POST', body: JSON.stringify({ text }) }); if (view === assistantView) await renderAssistant(currentId); }
+      try { await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}/messages`, { method: 'POST', body: JSON.stringify({ text }) }); if (view === assistantView) await again(currentId); }
       catch (err) { notify(err.message, 'error'); btn.disabled = false; }
     });
     root.querySelectorAll('[data-action-confirm]').forEach((btn) => btn.addEventListener('click', async () => {
       if (!window.confirm(t('assistant.confirmPrompt', { action: btn.dataset.actionLabel }))) return;
       btn.disabled = true;
-      try { const out = await api(`/api/v1/assistant/actions/${encodeURIComponent(btn.dataset.actionConfirm)}/confirm`, { method: 'POST', body: '{}' }); await renderAssistant(currentId); notify(t(`assistant.status.${out.action.status}`), out.action.status === 'executed' ? 'ok' : 'error'); }
+      try { const out = await api(`/api/v1/assistant/actions/${encodeURIComponent(btn.dataset.actionConfirm)}/confirm`, { method: 'POST', body: '{}' }); await again(currentId); notify(t(`assistant.status.${out.action.status}`), out.action.status === 'executed' ? 'ok' : 'error'); }
       catch (err) { notify(err.message, 'error'); btn.disabled = false; }
     }));
     root.querySelectorAll('[data-action-reject]').forEach((btn) => btn.addEventListener('click', async () => {
       btn.disabled = true;
-      try { await api(`/api/v1/assistant/actions/${encodeURIComponent(btn.dataset.actionReject)}/reject`, { method: 'POST', body: '{}' }); await renderAssistant(currentId); }
+      try { await api(`/api/v1/assistant/actions/${encodeURIComponent(btn.dataset.actionReject)}/reject`, { method: 'POST', body: '{}' }); await again(currentId); }
       catch (err) { notify(err.message, 'error'); btn.disabled = false; }
     }));
   }

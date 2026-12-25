@@ -345,10 +345,11 @@
     try { await api('/api/v1/auth/logout', { method: 'POST' }); } catch (err) { notify(`${t('admin.stillSignedIn')} ${err.message}`, 'error'); return; }
     notify(t('admin.loggedOut'), 'ok');
     await refreshSessionBadge();
-    await renderAdmin();
+    await navigate(window.location.pathname, false); // the page on the screen may show what only the session could read
   }
 
   async function renderAdmin() {
+    const again = drawAgain(renderAdmin);
     const me = await api('/api/v1/auth/me');
     if (!me.authenticated) {
       root.innerHTML = `
@@ -406,7 +407,7 @@
           if (success) success.hidden = false;
           notify(t('admin.sessionOpened'), 'ok');
           await refreshSessionBadge();
-          setTimeout(() => { renderAdmin().catch(() => {}); }, 700);
+          setTimeout(() => { again().catch(() => {}); }, 700);
         } catch (err) {
           button.classList.remove('is-loading');
           card.classList.remove('is-connecting');
@@ -602,7 +603,7 @@
       btn.disabled = true;
       try {
         const out = await api(`/api/v1/admin/access-requests/${encodeURIComponent(btn.dataset.approve)}/approve`, { method: 'POST', body: '{}' });
-        await renderAdmin();
+        await (window.location.pathname === '/admin' ? renderAdmin() : navigate('/admin')); // shown only once: whoever has gone elsewhere is brought back to it
         showIssuedKey(t('admin.keyIssuedFor', { ref: out.reference }), out.api_key.key);
       } catch (err) {
         notify(err.message, 'error');
@@ -614,7 +615,7 @@
       try {
         await api(`/api/v1/admin/access-requests/${encodeURIComponent(btn.dataset.reject)}/reject`, { method: 'POST', body: JSON.stringify({ note: t('admin.rejectNote') }) });
         notify(t('admin.requestRejected'), 'ok');
-        await renderAdmin();
+        await again();
       } catch (err) {
         notify(err.message, 'error');
         btn.disabled = false;
@@ -627,7 +628,7 @@
       try {
         await api(`/api/v1/admin/api-keys/${encodeURIComponent(btn.dataset.revoke)}/revoke`, { method: 'POST' });
         notify(t('admin.keyRevoked'), 'ok');
-        await renderAdmin();
+        await again();
       } catch (err) {
         notify(err.message, 'error');
         btn.disabled = false;
@@ -659,7 +660,7 @@
       try {
         await api(`/api/v1/admin/api-keys/${encodeURIComponent(id)}/role`, { method: 'POST', body: JSON.stringify({ role }) });
         notify(t('admin.roleChanged'), 'ok');
-        await renderAdmin();
+        await again();
       } catch (err) {
         notify(err.message, 'error');
         btn.disabled = false;
@@ -673,7 +674,7 @@
         : { role };
       try {
         const out = await api('/api/v1/admin/api-keys', { method: 'POST', body: JSON.stringify({ name: document.getElementById('adm-key-name').value.trim(), ...grant }) });
-        await renderAdmin();
+        await (window.location.pathname === '/admin' ? renderAdmin() : navigate('/admin')); // shown only once: whoever has gone elsewhere is brought back to it
         showIssuedKey(t('admin.keyCreated', { name: out.api_key.name }), out.api_key.key);
       } catch (err) {
         notify(err.message, 'error');

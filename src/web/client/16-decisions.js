@@ -1,6 +1,7 @@
 // Fragment du client SPA — Centre de décision : liste des conclusions et dossier d'un titre.
 // Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function renderDecisions(state = '') {
+    const again = drawAgain(renderDecisions);
     if (!state) root.innerHTML = skeleton();
     const [data, scopes] = await Promise.all([api('/api/v1/decisions'), sessionScopes()]);
     const all = data.decisions;
@@ -25,8 +26,8 @@
       refresh.classList.add('is-loading'); refresh.setAttribute('aria-busy', 'true');
       try {
         const out = await api('/api/v1/decisions/refresh', { method: 'POST', body: '{}' });
-        notify(t('decisions.refreshed', { n: out.decisions.length }), 'ok');
-        if (window.location.pathname === '/decisions') await renderDecisions(state);
+        notify(t('decisions.refreshed', { n: out.decisions }), 'ok');
+        await again(state);
       } catch (err) { notify(err.message, 'error'); } finally { refresh.classList.remove('is-loading'); refresh.removeAttribute('aria-busy'); }
     });
   }
