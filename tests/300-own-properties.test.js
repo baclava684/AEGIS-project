@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { splitManagedNote } from '../src/vault/managedNote.js';
 import { ObsidianVaultClient, ownProperties, parseFrontmatter } from '../src/vault/vaultClient.js';
 import { rng } from './helpers/market-fixture.js';
 
@@ -77,4 +78,11 @@ test('Whatever is typed anywhere in a note is still in the folder after any sequ
       if (random() < 0.7) await update(pick(notes)); const all = files(dir).map((name) => fs.readFileSync(name, 'utf8')).join('\n'); for (const { word: w, place: p } of typed) assert.ok(all.includes(w), `seed ${seed}, step ${k} (${place}): ${w}, typed in: ${p}`);
     }
   }
+});
+
+test('A note whose marks are damaged is refused, whichever mark it is; blocks side by side are not', () => {
+  const [A, Z, H, E] = ['<!-- AUTO:START:x -->', '<!-- AUTO:END:x -->', '<!-- HUMAN:START -->', '<!-- HUMAN:END -->']; const split = (...parts) => splitManagedNote(parts.join('mine'), 'N.md');
+  for (const parts of [[A, Z, H], [A, Z, E], [A, Z], [A, Z, E, H], [A, Z, H, H, E], [A, Z, H, E, E], [A, Z, H, E, H]]) assert.throws(() => split(...parts), { code: 'VAULT_HUMAN_BLOCK_INVALID' }, parts.join(' '));
+  for (const parts of [[A, H, E], [Z, H, E], [H, E], [Z, A, H, E], [H, E, A, Z], [A, H, Z, E], [A, H, E, Z], [A, A, Z, H, E], [A, Z, Z, H, E], [A, '<!-- AUTO:END:y -->', H, E]]) assert.throws(() => split(...parts), { code: 'VAULT_LAYOUT_INVALID' }, parts.join(' '));
+  assert.deepEqual(splitManagedNote(A + Z + H + E, 'N.md'), { prefix: '', middle: '', human: '', suffix: '', autoStart: A, auto: '' }); const { prefix, auto, middle, human, suffix } = splitManagedNote(`1${A}2${Z}3${H}4${E}5`, 'N.md'); assert.deepEqual([prefix, auto, middle, human, suffix], ['1', '2', '3', '4', '5']);
 });
