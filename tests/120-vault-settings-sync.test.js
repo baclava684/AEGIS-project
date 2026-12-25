@@ -129,7 +129,7 @@ test('Réglages vault : priorité réglage enregistré > configuration serveur, 
     assert.throws(() => parseVaultSettingsInput({ sync_interval_minutes: 0 }), /integer between 1 and 1440/);
     assert.throws(() => parseVaultSettingsInput({ sync_interval_minutes: 1441 }), /integer between 1 and 1440/);
     assert.throws(() => parseVaultSettingsInput({ vault_mode: 'ftp' }), /Invalid mode/);
-    assert.throws(() => parseVaultSettingsInput({ inconnu: 1 }), /Champs inconnus/);
+    assert.throws(() => parseVaultSettingsInput({ inconnu: 1 }), /Unknown fields/);
     assert.throws(() => parseVaultSettingsInput({ rest_key: 'a b' }), /without spaces/);
   } finally {
     closeDatabase(db);

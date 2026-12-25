@@ -280,7 +280,7 @@ export function parseVaultSettingsInput(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw httpError(400, 'JSON object expected.');
   const allowed = new Set([...FIELDS, 'rest_key', 'clear_rest_key']);
   const unknown = Object.keys(body).filter((k) => !allowed.has(k));
-  if (unknown.length) throw httpError(400, `Champs inconnus : ${unknown.map((k) => String(k).slice(0, 40)).join(', ')}.`);
+  if (unknown.length) throw httpError(400, `Unknown fields: ${unknown.map((k) => String(k).slice(0, 40)).join(', ')}.`);
   const errors = [];
   const patch = {};
   const has = (k) => Object.prototype.hasOwnProperty.call(body, k);
