@@ -49,6 +49,15 @@ test('Regulated information: each publication with its company, its language and
   assert.deepEqual([persistRegulatoryPublications(db, records), listRegulatoryPublications(db, { ticker: 'MC.PA' }).data.length], [4, 2]);
 });
 
+test('Company reports: the accounts of a year, and nothing where the company uses words of its own', async () => {
+  const [row, ...others] = await answer('company-reports'); assert.equal(others.length, 0);
+  assert.deepEqual([row.id, row.date_publication, row.revenue, row.eps], ['earn_TTE.PA_FY2025', '2026-03-27', 201_196_000_000, 5.84]);
+  // Its investments bear a name of its own (`tot:PurchaseOfPropertyPlantAndEquipmentAndIntangibleAssets`), and its long-term debt may or may not hold the part due within the year.
+  assert.deepEqual([row.fcf, row.net_debt, row.ebit_margin_pct], [null, null, null], 'unknown, not guessed');
+  // Published on 27 March in French and indexed on 7 April in both languages: the first date counts, and the accounts are in dollars.
+  assert.equal(row.source, 'live:esef:USD:529900S21EQ1BO4ESM68-2025-12-31-ESEF-FR-0');
+});
+
 test('Each recording says where it comes from, under which licence and when', () => {
   for (const name of Object.keys(RECORDINGS)) {
     const { source, licence, recorded, answers } = JSON.parse(fs.readFileSync(new URL(`./fixtures/live/${name}.json`, import.meta.url), 'utf8'));

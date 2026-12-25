@@ -28,7 +28,7 @@ export const DASHBOARD_NOTE = Object.freeze({ id: 'moc_tableaux_de_bord', filena
  */
 export const DASHBOARD_SPECS = Object.freeze([
   { key: 'projets', title: 'Projects and development status', types: ['project'], groupBy: 'status', columns: ['status', 'updated'] },
-  { key: 'recherche', title: 'Recherche quantitative', types: ['research', 'model', 'feature', 'lesson', 'calibration'], groupBy: 'type', columns: ['type', 'status', 'updated'] },
+  { key: 'recherche', title: 'Quantitative research', types: ['research', 'model', 'feature', 'lesson', 'calibration'], groupBy: 'type', columns: ['type', 'status', 'updated'] },
   { key: 'experiences', title: 'Experiments', types: ['experiment'], groupBy: 'status', columns: ['status', 'confidence', 'updated'] },
   { key: 'previsions', title: 'Forecasts and recommendations', types: ['forecast', 'recommendation'], groupBy: 'type', columns: ['ticker', 'status', 'confidence', 'updated'] },
   { key: 'intelligence', title: 'Market intelligence', types: ['news', 'macro', 'dividend', 'market_event', 'earnings'], groupBy: 'type', columns: ['ticker', 'status', 'updated'] },
