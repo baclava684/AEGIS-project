@@ -166,3 +166,5 @@
 - 00:19 Delivery of `main` `24ca483` (183 and 184) done.
 - 00:25 PR 186: the pages Strategies and Models in the language of the page. Its base is `main`, though it is built on 185, so that it cannot be merged into the wrong branch.
 - Lesson: after a change of a page, use the page with the values that AEGIS proposes by default, not only those of the tests.
+- 00:28 The owner approves the merge of 185 and 186: merged at 00:28 (`4f30bec`) and 00:29 (`a40117b`), each with every check green. The files of `main` are exactly those tested here.
+- 00:30 The buttons of eleven pages pressed with their default values, on the simulated year: no other broken one. The refusals of the server showed in English in French: PR 187 at 00:38.
