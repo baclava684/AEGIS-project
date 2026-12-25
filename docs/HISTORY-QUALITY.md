@@ -101,7 +101,10 @@ One case is not left to a human, because it needs no interpretation: a close mor
 `src/engine/marketQuotes.js`). On 1,206,217 real sessions of 527 stocks, seven are 55 % to 99.99 % away and all the others less than 2 % (closing auction, rounding).
 
 - Such a close is **not recorded**, by any source: the session stays unknown, as when the source leaves it empty, and the next source is asked. An import file that holds one is refused.
+- The sessions **without a trade** that repeat it go with it. When the prices that were asked for start among these copies, they are known by the price that comes back: more than five times
+  away without a single trade, then near the former price again. A price that stays is kept (consolidation of shares).
 - One that AEGIS recorded before is **taken out** at the next daily collection. A price imported by the person is left as it is.
+- When a split makes AEGIS read the whole history again, a session that is refused does not keep its price from before the split.
 - Each one is written in the journal, with its date, its close and the prices of the session. The source is asked again each day: a corrected close is recorded.
 
 What was done with such a price before (a forecast judged, a simulated trade, an alert) is not rewritten.

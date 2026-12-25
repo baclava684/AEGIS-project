@@ -184,15 +184,21 @@ export async function fetchQuoteHistory({ ticker, range = '1mo', fetchText, fetc
   throw new Error(`History unavailable for ${ticker} (${errors.join(', ')}).`);
 }
 
+/** What AEGIS reads by itself, as opposed to a file that the person imported. */
+const OWN_SOURCES = /^(quotes|history|yahoo|tiingo|twelve_data|eodhd|alpha_vantage|polygon|finnhub|fmp|stooq|consensus)[_:]/;
 /**
  * Closes that AEGIS stored from its sources and that their own session contradicts: taken out, as if the source had given none. A single one, divided by a hundred, takes the volatility
  * of a stock from 27 % to 1,352 % a year, sets alerts off and can value or trade a simulated position at that price. The source is asked again each day, and may have corrected it.
  * @returns {Array<{ date: string, close: number, low: number, high: number }>}
  */
 export function dropContradictedCloses(db, ticker) {
-  const rows = db.prepare("SELECT id, date, close, low, high FROM quotes_daily WHERE ticker = ? AND high > 0 AND low > 0 AND (close < low OR close > high) AND substr(source, 1, 7) = 'quotes_'").all(ticker).filter(contradictsItsSession);
-  const remove = db.prepare('DELETE FROM quotes_daily WHERE id = ?');
-  return rows.map(({ id, ...bar }) => { remove.run(id); return bar; });
+  const rows = db.prepare('SELECT id, date, close, low, high, source FROM quotes_daily WHERE ticker = ? AND high > 0 AND low > 0 AND (close < low OR close > high)').all(ticker)
+    .filter((row) => OWN_SOURCES.test(row.source) && contradictsItsSession(row));
+  const next = db.prepare('SELECT id, date, open, high, low, close, volume, source FROM quotes_daily WHERE ticker = ? AND date > ? ORDER BY date LIMIT 1'); const remove = db.prepare('DELETE FROM quotes_daily WHERE id = ?');
+  // The sessions without a trade that follow repeat the same close.
+  const repeats = (row, after) => row && OWN_SOURCES.test(row.source) && !(row.volume > 0) && [row.open, row.high, row.low, row.close].every((price) => price === after.close);
+  for (const row of [...rows]) for (let copy = next.get(ticker, row.date); repeats(copy, row); copy = next.get(ticker, copy.date)) rows.push(copy);
+  return rows.map(({ id, date, close, low, high }) => { remove.run(id); return { date, close, low, high }; });
 }
 
 /** No exchange that AEGIS follows closes for so long: beyond, sessions are missing. */
