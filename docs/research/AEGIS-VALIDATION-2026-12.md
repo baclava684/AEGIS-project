@@ -78,3 +78,34 @@ Minimum variance and minimum CDaR showed lower volatility. The hypothesis was wr
 - **Retained use**: the Risk page shows each position's share of risk and the calmest weights, as a reference point.
 
 Reproduce: `npm run research:validate -- --confirm`.
+
+## Study 2.2.0 — the taxes paid by the buyer (2026-12-25)
+
+A buyer of French, Italian or British shares pays a tax ([rates and lists](../PURCHASE-TAXES.md)). The studies above did not count it, which favoured the
+strategies that trade the most. The simulated portfolio, the decisions and the strategies of the application already counted it.
+
+Everything else is as before: same method, parameters and bar. The two columns below come from the same prices (40 stocks, 39 of them in Paris, test from
+2018-12-20 to 2026-12-16), so they differ by the taxes only. They are not the figures of the first tables: the period moved by four sessions, and
+the Sharpe ratio changed definition ([ADR-027](../adr/027-one-definition-of-sharpe-and-sortino.md)).
+
+| Strategy | Traded per year (times the capital) | Annual return, before → after | Sharpe, before → after | Return gap to the benchmark, before | after |
+|---|---:|---:|---:|---|---|
+| Equal-weight benchmark | 1.2 | 8.23% → 7.93% | 0.37 → 0.36 | — | — |
+| Inverse volatility | 1.8 | 8.09% → 7.70% | 0.38 → 0.36 | −0.42 [−3.19 ; 2.25] | −0.50 [−3.27 ; 2.18] |
+| Minimum variance | 2.5 | 6.72% → 6.19% | 0.36 → 0.32 | −2.36 [−13.64 ; 8.79] | −2.58 [−13.85 ; 8.57] |
+| 15% target volatility | 2.7 | 4.61% → 4.12% | 0.21 → 0.18 | −4.29 [−12.08 ; 4.47] | −4.48 [−12.32 ; 4.36] |
+| Regime filter | 3.0 | 3.82% → 3.27% | 0.16 → 0.12 | −5.10 [−19.59 ; 11.15] | −5.34 [−19.77 ; 10.92] |
+| Minimum CDaR | 3.8 | 6.93% → 6.22% | 0.36 → 0.31 | −2.05 [−12.90 ; 8.54] | −2.43 [−13.31 ; 8.13] |
+| Hierarchical risk parity | 3.9 | 2.01% → 1.27% | 0.04 → 0.00 | −6.66 [−19.91 ; 6.68] | −7.10 [−20.33 ; 6.23] |
+| Linear model on Alpha158 (Qlib) | 5.8 | 8.29% → 7.28% | 0.36 → 0.32 | +0.28 [−7.99 ; 8.58] | −0.37 [−8.60 ; 7.90] |
+| Momentum 12-1, 10 stocks | 7.1 | 5.40% → 4.25% | 0.24 → 0.18 | −2.40 [−12.56 ; 7.13] | −3.20 [−13.39 ; 6.40] |
+| Absolute momentum, 10 stocks | 7.5 | 5.12% → 3.91% | 0.22 → 0.17 | −2.62 [−12.99 ; 7.17] | −3.48 [−13.88 ; 6.27] |
+| Turbulence exit (FinRL) | 32.2 | 2.35% → −2.60% | 0.07 → −0.21 | −6.07 [−14.89 ; 3.46] | −10.65 [−20.02 ; −0.59] |
+
+- **No verdict changes**: the ten strategies were rejected and stay so. The losses from a peak, which judge the protection methods, move by 0.2 point at most except
+  for the turbulence exit and hierarchical risk parity, where they get worse.
+- **The learned model of Qlib** was the only one ahead of the benchmark, by 0.28 point a year. It is now behind it.
+- **The turbulence exit** is the only one whose whole interval is below zero: it does worse than holding the stocks, and not by chance alone.
+- The French list known is that of 2026. Before, the rate is that of the day and the companies those of that list.
+
+The confirmation test above keeps its protocol, written before its computation: it still counts no tax, and gives the same figures.
