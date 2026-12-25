@@ -5121,6 +5121,7 @@
       }
       const d = out.sync?.details || {};
       statusBox.innerHTML = obsidianStatusHtml(out.status);
+      if (out.sync?.status === 'running') { result.innerHTML = `<p role="status"><span class="c-chip c-chip--warn">${t('obsidian.syncStatus.running')}</span> ${t('obsidian.syncGoesOn')}</p>`; return; }
       const parts = [t('obsidian.syncWritten', { n: esc(d.written ?? out.sync?.rows ?? 0) })];
       if (d.git?.committed) parts.push(t('obsidian.syncGit', { n: esc(d.git.files) }));
       if (d.git?.skipped === 'consent_required') parts.push(t('obsidian.git.syncConsent'));
