@@ -1,5 +1,6 @@
 import { isEligibleIntelligenceSource, registerSourcePolicy } from './sourcePolicy.js';
-import { isValidCivilDate, hasVerifiedClose } from './marketQuotes.js';
+import { filingCurrency, isValidCivilDate, hasVerifiedClose } from './marketQuotes.js';
+import { inSharesOf } from './stockSplits.js';
 
 /**
  * Dividendes (cahier des charges §5.4) : calendrier et rendement glissant **descriptifs**.
@@ -126,6 +127,24 @@ export function trailingEps(rows, asOf) {
   return { value: last4.reduce((sum, r) => sum + r.eps, 0), reason: null, periods: last4.map((r) => r.period), published_through: last4[0].date_publication };
 }
 
+const FINANCIAL_YEAR = /^(?:FY\d{4}|\d{4}-FY)$/;
+/** Between two annual reports, plus the months a late one takes. */
+const FINANCIAL_YEAR_MAX_AGE_DAYS = 460;
+
+/**
+ * EPS of twelve months: the last four quarters when all of them are published, else the last financial year. A European company often publishes one year at a time, and an
+ * American one gives its fourth quarter only inside the annual report: without the second rule, almost no company would have a payout ratio.
+ */
+export function yearlyEps(rows, asOf) {
+  const quarters = trailingEps(rows, asOf);
+  if (quarters.value !== null) return { ...quarters, basis: 'last_4_quarters' };
+  const year = rows.filter((r) => r.date_publication <= asOf && isEligibleIntelligenceSource(r.source) && FINANCIAL_YEAR.test(r.period) && daysBetween(r.date_publication, asOf) <= FINANCIAL_YEAR_MAX_AGE_DAYS)
+    .sort((a, b) => b.date_publication.localeCompare(a.date_publication))[0];
+  if (!year) return { ...quarters, basis: null };
+  const found = Number.isFinite(year.eps);
+  return { value: found ? year.eps : null, reason: found ? null : 'missing_eps', periods: [year.period], published_through: year.date_publication, basis: 'last_financial_year' };
+}
+
 function validateCommon({ asOf, country, currency, ticker, limit, offset }) {
   if (!isValidCivilDate(asOf)) throw invalid('Invalid reference date (YYYY-MM-DD).');
   if (country !== null && (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country))) throw invalid('Invalid country (two-letter ISO code).');
@@ -213,30 +232,34 @@ export function listDividendEvents(db, {
 }
 
 /**
- * Rendement glissant 12 mois par société : Σ versements (ex-date dans ]asOf−365 j ; asOf]) ÷ dernier
- * cours éligible ≤ asOf (au plus 10 jours d'ancienneté), même devise. Chaque ligne explique son calcul
- * ou la raison de son absence (`yield_pct: null`).
+ * Taux de distribution glissant = dividendes détachés sur 12 mois ÷ BPA de 12 mois (`yearlyEps`), en actions d'aujourd'hui.
+ * Calculé seulement si le rendement l'est (mêmes versements, même devise de versement que la cotation) et si le BPA est dans cette devise :
+ * TotalEnergies publie en dollars et verse des euros, les diviser l'un par l'autre ne voudrait rien dire.
  */
-/**
- * Taux de distribution glissant = dividendes détachés sur 12 mois ÷ BPA des 4 derniers trimestres publiés.
- * Calculé seulement si le rendement l'est (mêmes versements, même devise de versement que la cotation).
- */
-function sustainabilityFor(trailingSum, earningsRows, asOf, yieldReason) {
-  const eps = trailingEps(earningsRows, asOf);
+function sustainabilityFor(trailingSum, earningsRows, asOf, yieldReason, currency) {
+  const eps = yearlyEps(earningsRows, asOf);
+  const declared = [...new Set(earningsRows.filter((r) => eps.periods.includes(r.period)).map((r) => filingCurrency(r.source)))];
+  const other = declared.find((code) => code !== null && code !== currency);
   const base = {
-    trailing_eps: eps.value, eps_periods: eps.periods, eps_published_through: eps.published_through ?? null,
+    trailing_eps: eps.value, eps_basis: eps.basis, eps_periods: eps.periods, eps_published_through: eps.published_through ?? null, eps_currency: other ?? currency,
     earnings_cover: null, payout_ratio: null,
     // Le flux de trésorerie libre stocké est un total d'entreprise : sans nombre d'actions, aucune couverture par action.
     free_cash_flow_cover: null,
-    currency_assumption: 'EPS assumed to be expressed in the quote currency (the earnings currency is not stored).',
+    currency_assumption: declared.includes(null) ? 'EPS assumed to be expressed in the quote currency (its source declares none).' : null,
   };
-  if (yieldReason !== null || trailingSum === null) return { ...base, reason: 'Yield not computed: payout ratio not computed.' };
-  if (eps.value === null) return { ...base, reason: `Trailing EPS unavailable (${eps.reason}).` };
-  if (!(eps.value > 0)) return { ...base, reason: 'Trailing EPS negative or zero: payout ratio not meaningful.', flags: ['non_positive_earnings'] };
+  if (yieldReason !== null || trailingSum === null) return { ...base, reason: 'The yield is not computed, so the payout is not either.' };
+  if (eps.value === null) return { ...base, reason: eps.reason === 'missing_eps' ? 'The last published accounts give no earnings per share.' : 'No earnings per share published for the last twelve months.' };
+  if (other) return { ...base, reason: `Earnings per share published in ${other}, dividends paid in ${currency}: not compared.` };
+  if (!(eps.value > 0)) return { ...base, reason: 'Earnings per share negative or zero: a payout ratio would mean nothing.', flags: ['non_positive_earnings'] };
   const payout = trailingSum / eps.value;
   return { ...base, payout_ratio: payout, earnings_cover: 1 / payout, reason: null, flags: payout > 1 ? ['payout_above_earnings'] : [] };
 }
 
+/**
+ * Rendement glissant 12 mois par société : Σ versements (ex-date dans ]asOf−365 j ; asOf]) ÷ dernier
+ * cours éligible ≤ asOf (au plus 10 jours d'ancienneté), même devise. Chaque ligne explique son calcul
+ * ou la raison de son absence (`yield_pct: null`).
+ */
 export function computeDividendYields(db, { asOf = new Date().toISOString().slice(0, 10), country = null, currency = null, ticker = null, watchlistOnly = false, limit = 100, offset = 0 } = {}) {
   validateCommon({ asOf, country, currency, ticker, limit, offset });
   registerSourcePolicy(db);
@@ -311,7 +334,8 @@ export function computeDividendYields(db, { asOf = new Date().toISOString().slic
       },
       observed_frequency: frequency,
       flags,
-      sustainability: sustainabilityFor(trailingSum, earningsStmt.all(company.ticker), asOf, reason),
+      sustainability: sustainabilityFor(trailingSum, earningsStmt.all(company.ticker)
+        .map((r) => (Number.isFinite(r.eps) ? { ...r, eps: inSharesOf(db, company.ticker, { value: r.eps, from: r.date_publication }) } : r)), asOf, reason, company.currency),
     });
   }
   const ranked = rows.filter((r) => r.yield_pct !== null).sort((a, b) => b.yield_pct - a.yield_pct || a.ticker.localeCompare(b.ticker));

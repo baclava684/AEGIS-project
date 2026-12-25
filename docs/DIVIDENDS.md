@@ -86,11 +86,12 @@ kept (required by the specification) but without emphasis and under a warning.
   marker. Annualizing it by guessing from the label would amount to fabricating a figure. Condition for resuming:
   a source that publishes future announcements with a structured distribution type (ordinary /
   special), then a dedicated column via migration.
-- Partial sustainability: payout ratio = dividends gone ex over 12 months ÷ EPS of the last 4 consecutive
-  quarters published no later than the reference date (eligible sources). Negative or zero EPS → no ratio;
-  a distribution exceeding earnings is flagged. The EPS currency is not stored: assumed equal to the quote
-  currency (assumption displayed). Free cash flow coverage and leverage: not computed (share
-  count unavailable).
+- Partial sustainability: payout ratio = dividends gone ex over 12 months ÷ EPS of twelve months, from accounts
+  published no later than the reference date (eligible sources): the last 4 consecutive quarters, else the last
+  financial year published within 460 days. `eps_basis` says which. The EPS follow the splits recorded since.
+  Negative or zero EPS → no ratio; a distribution exceeding earnings is flagged. EPS that the filing declares in
+  another currency than the dividends are not compared; a source that declares no currency is assumed to use the
+  quote currency (assumption displayed). Free cash flow coverage and leverage: not computed (share count unavailable).
 - Monthly view delivered ("Month" tab, 15/12/2026): Monday–Sunday grid on large screens, agenda of only the days
   with events below 980 px, previous/next month navigation (focus kept), shared filters;
   one company per day, sources listed, "N concordant sources" or "Divergent sources". Only stored
