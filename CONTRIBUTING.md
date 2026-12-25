@@ -29,6 +29,7 @@ This installs the development tools only: AEGIS itself has no runtime dependency
 | When | Command |
 | --- | --- |
 | While you work | `npm test` |
+| You changed a calculation, and wonder whether a test would notice an error in it | `npm run check:mutants -- src/risk/engine.js` (last commit, about a minute) |
 | One file | `node --import ./tests/helpers/test-env.js --test tests/02-vault.test.js` |
 | Before you open a pull request | `npm run verify:all` |
 
