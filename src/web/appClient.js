@@ -1586,7 +1586,7 @@
         <div class="l-stack" style="gap:8px;"><h3>${t('models.gate')}</h3>${protection ? `<p class="t-micro">${t('models.role.protection')}</p>` : ''}<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('models.gate')}"><table class="c-table"><thead><tr><th scope="col"></th><th scope="col" class="is-num">${t('cc.observed')}</th><th scope="col" class="is-num">${t('cc.limit')}</th><th scope="col"></th></tr></thead><tbody>${m.gate.criteria.map((c) => `<tr><th scope="row">${t(`gate.${c.id}`)}</th><td class="is-num">${criterionText(c.value)}</td><td class="is-num">${criterionText(c.limit)}</td><td><span class="c-chip c-chip--${c.ok === null ? 'missing' : c.ok ? 'up' : 'down'}">${t(`models.${c.ok === null ? 'unknown' : c.ok ? 'pass' : 'fail'}`)}</span></td></tr>`).join('')}</tbody></table></div>
           ${folds.length ? `<h3>${t('models.folds')}</h3><div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('models.folds')}"><table class="c-table"><thead><tr><th scope="col">${t('models.period')}</th><th scope="col" class="is-num">${t('models.foldReturn')}</th><th scope="col">${t(protection ? 'models.saved' : 'models.foldExcess')}</th></tr></thead><tbody>${folds.map((f) => `<tr><td class="t-num">${esc(f.start.slice(0, 7))} – ${esc(f.end.slice(0, 7))}</td><td class="is-num">${signed(f.return_pct, 1, ' %')}</td><td data-value="${gain(f) ?? ''}" style="white-space:nowrap;">${divergingBar(gain(f), scale, { width: 80 })} <span class="t-num">${signed(gain(f), 1, ' %')}</span></td></tr>`).join('')}</tbody></table></div>` : ''}</div>
         <div class="l-stack" style="gap:8px;"><h3>${t('models.parameters')}</h3><dl class="c-kv"><dt>${t('models.trainingPeriod')}</dt><dd>${m.training_start ? `${esc(m.training_start)} – ${esc(m.training_end)}` : missingTag()}</dd>${v.test_start ? `<dt>${t('models.testPeriod')}</dt><dd>${esc(v.test_start)} – ${esc(v.test_end)}</dd>` : ''}${v.evaluated_at ? `<dt>${t('models.evaluatedAt')}</dt><dd>${dateFr(v.evaluated_at)}</dd>` : ''}<dt>${t('models.sources')}</dt><dd>${esc((m.data_sources || []).join(', '))}</dd>${Object.entries(m.parameters || {}).map(([k, x]) => `<dt class="t-mono">${esc(k)}</dt><dd>${esc(typeof x === 'object' ? JSON.stringify(x) : x)}</dd>`).join('')}</dl>
-          <h3>${t('models.limitations')}</h3><ul class="c-list">${m.limitations.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>
+          <h3>${t('models.limitations')}</h3><ul class="c-list">${m.limitations.map((l) => `<li>${storedLabel(l)}</li>`).join('')}</ul></div>
       </div>${actions}<span class="t-micro">${esc(m.id)}</span></div></details>`;
   }
 
@@ -2072,6 +2072,13 @@
     </div>`;
   }
 
+  /** What AEGIS was asked for, in the language of the page; the words of a strategy that it did not write stay as they are. */
+  function strategySummary(s) {
+    if (!String(s.source || '').includes('strategy-engine')) return esc(String(s.thesis || ''));
+    const { max_drawdown_pct: drawdown } = JSON.parse(s.constraints_json || '{}');
+    return t('strategies.summary', { horizon: t(`strategies.horizon.${s.horizon}`), risk: storedLabel(s.risk_level), drawdown: fmt(drawdown, 0) });
+  }
+
   async function renderStrategies() {
     const data = await api('/api/v1/strategies');
     root.innerHTML = `
@@ -2084,8 +2091,8 @@
             <thead><tr><th>${t('strategies.column')}</th><th>${t('strategies.author')}</th><th>${t('strategies.status')}</th><th class="is-num">${t('strategies.cagr')}</th><th class="is-num">${t('strategies.volatility')}</th><th class="is-num">${t('strategies.sharpe')}</th><th class="is-num">${t('strategies.maxDrawdown')}</th><th class="is-num">${t('strategies.dividendYield')}</th><th>${t('sweep.column')}</th></tr></thead>
             <tbody>
               ${data.strategies.map((s) => `<tr>
-                <td><strong>${esc(s.name)}</strong><br><span class="t-micro">${esc(s.methodology?.label || t('common.missing'))} · ${esc(s.period || t('strategies.periodUnknown'))}${s.methodology?.demo_data ? ` · ${t('strategies.demoData')}` : ''}${s.methodology?.selection_unverified_data ? ` · ${t('strategies.provenance')}` : ''}${s.methodology?.selection_missing_volatility?.length ? ` · ${t('strategies.selectionRisk')}` : ''}</span><br><span class="t-micro">${esc(String(s.thesis || '').slice(0, 90))}</span></td>
-                <td><span class="c-chip ${s.author === 'engine' ? 'c-chip--estimation' : 'c-chip--fait'}">${esc(s.author)}</span></td>
+                <td><strong>${esc(s.name)}</strong><br><span class="t-micro">${s.methodology?.label ? storedLabel(s.methodology.label) : t('common.missing')} · ${s.start_date && s.end_date ? `${dateFr(s.start_date)} → ${dateFr(s.end_date)}` : s.period ? storedLabel(s.period) : t('strategies.periodUnknown')}${s.methodology?.demo_data ? ` · ${t('strategies.demoData')}` : ''}${s.methodology?.selection_unverified_data ? ` · ${t('strategies.provenance')}` : ''}${s.methodology?.selection_missing_volatility?.length ? ` · ${t('strategies.selectionRisk')}` : ''}</span><br><span class="t-micro">${strategySummary(s)}</span></td>
+                <td><span class="c-chip ${s.author === 'engine' ? 'c-chip--estimation' : 'c-chip--fait'}">${t(s.author === 'engine' ? 'strategies.byEngine' : 'strategies.byUser')}</span></td>
                 <td class="t-mono">${storedLabel(s.status)}</td>
                 <td class="is-num ${signedClass(s.cagr)}">${s.cagr !== null ? `${fmt(s.cagr, 1)} %` : t('common.missing')}</td>
                 <td class="is-num">${s.volatility !== null ? `${fmt(s.volatility, 1)} %` : t('common.missing')}</td>
@@ -2131,13 +2138,14 @@
           return;
         }
         const v = sweep.verdict;
+        const best = sweep.configs.find((c) => c.id === v.best_config);
         const baseline = sweep.baselines[String(sweep.grid.costs_bps[0])];
         sweepPanel.innerHTML = `<h2>${t('sweep.title', { name: esc(strategy.name) })}</h2>
-          <p class="t-micro">${esc(sweep.period)} · ${t('sweep.meta', { n: fmt(sweep.observations, 0), configs: v.configs_tested, samples: sweep.bootstrap.samples })}</p>
+          <p class="t-micro">${dateFr(sweep.start_date)} → ${dateFr(sweep.end_date)} · ${t('sweep.meta', { n: fmt(sweep.observations, 0), configs: v.configs_tested, samples: sweep.bootstrap.samples })}</p>
           <p><span class="c-chip ${v.beats_buy_and_hold ? 'c-chip--up' : 'c-chip--warn'}">${v.beats_buy_and_hold ? t('sweep.beatsBh') : t('sweep.notBeatsBh')}</span>
             <span class="c-chip ${v.beats_equal_weight ? 'c-chip--up' : 'c-chip--warn'}">${v.beats_equal_weight ? t('sweep.beatsEw') : t('sweep.notBeatsEw')}</span></p>
           <p class="t-micro">${t('sweep.trials', { n: v.configs_tested, bh: chance(v.p_buy_and_hold), ew: chance(v.p_equal_weight) })}</p>
-          <p class="t-micro">${t('sweep.deflated', { p: v.deflated_sharpe_probability === null ? '—' : fmt(v.deflated_sharpe_probability * 100, 1), pbo: v.pbo === null ? '—' : fmt(v.pbo * 100, 1), best: esc(v.best_config || '—') })}</p>
+          <p class="t-micro">${t('sweep.deflated', { p: v.deflated_sharpe_probability === null ? '—' : fmt(v.deflated_sharpe_probability * 100, 1), pbo: v.pbo === null ? '—' : fmt(v.pbo * 100, 1), best: best ? `${t(`sweep.rebalance.${best.rebalance}`)}, ${t('sweep.cost', { bps: best.cost_bps })}` : '—' })}</p>
           <p class="t-micro">${t('sweep.baselines', { bhSharpe: fmt(baseline.buy_and_hold.sharpe, 3), bhReturn: metricPct(baseline.buy_and_hold.total_return_pct), ewSharpe: fmt(baseline.equal_weight_monthly.sharpe, 3), ewReturn: metricPct(baseline.equal_weight_monthly.total_return_pct), cost: sweep.grid.costs_bps[0] })} ${t('sweep.rate', { rate: fmt(sweep.risk_free_rate_pct, 2) })}</p>
           <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sweep.tableAria')}"><table class="c-table">
             <thead><tr><th>${t('sweep.colConfig')}</th><th class="is-num">${t('strategies.sharpe')}</th><th class="is-num">${t('sweep.colReturn')}</th><th class="is-num">${t('strategies.maxDrawdown')}</th><th class="is-num">${t('sweep.colTurnover')}</th><th class="is-num">${t('sweep.colVsBh')}</th><th class="is-num">${t('sweep.colVsEw')}</th></tr></thead>
@@ -2150,20 +2158,21 @@
               <td class="is-num" data-value="${c.vs_buy_and_hold?.difference ?? ''}">${c.rebalance === 'none' ? t('sweep.reference') : diffCell(c.vs_buy_and_hold)}</td>
               <td class="is-num" data-value="${c.vs_equal_weight?.difference ?? ''}">${diffCell(c.vs_equal_weight)}</td>
             </tr>`).join('')}</tbody></table></div>
-          <ul class="t-micro">${sweep.limitations.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
+          <ul class="t-micro">${sweep.limitations.map((l) => `<li>${storedLabel(l)}</li>`).join('')}</ul>`;
         sweepPanel.scrollIntoView({ block: 'start', behavior: 'auto' });
       } catch (err) {
         sweepPanel.innerHTML = `<p>${esc(err.message)}</p>`;
       }
     }));
 
+    const defaultName = () => t('strategies.defaultName', { risk: storedText(choiceValue(document.getElementById('live-strat-form'), 'risk')), share: num(document.getElementById('ls-yield').value) ?? 0 });
     document.getElementById('live-strat-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
         await api('/api/v1/strategies/propose', {
           method: 'POST',
           body: JSON.stringify({
-            name: document.getElementById('ls-name').value || null,
+            name: document.getElementById('ls-name').value.trim() || defaultName(),
             risk_level: choiceValue(document.getElementById('live-strat-form'), 'risk'),
             max_drawdown_pct: num(document.getElementById('ls-dd').value),
             yield_ratio: num(document.getElementById('ls-yield').value),
