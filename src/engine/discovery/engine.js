@@ -25,7 +25,8 @@ import { superiorPredictiveAbility } from './spa.js';
 import { ResearchStore } from './store.js';
 import { DiscoveryEvaluator, OBJECTIVE_DIRECTIONS, objectiveRecord, compactMetrics, compactObjectives, purgedDevelopmentIndices, dailyLongShortReturns, alignSeries } from './evaluator.js';
 
-export const DISCOVERY_VERSION = '1.0.0';
+/** 1.0.1 (2026-12-25): Ridge and Elastic Net with missing values, constant of the logistic regression (tests/291). */
+export const DISCOVERY_VERSION = '1.0.1';
 
 export const DEFAULT_DISCOVERY_CONFIG = Object.freeze({
   version: DISCOVERY_VERSION,
